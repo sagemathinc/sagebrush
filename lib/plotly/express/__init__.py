@@ -293,10 +293,11 @@ class Figure:
         self._legend_title = legend_title
         for t in self.data:
             if t.hovertemplate is None:
-                hover = ["%s=%%{%s}" % (name, key) for name, key in zip(self._axis_titles, ("x", "y", "z"))]
-                if legend_title is not None:
-                    hover.insert(0, "%s=%s" % (legend_title, t.name))
-                t.hovertemplate = "<br>".join(hover) + "<extra></extra>"
+                # One field per label, as plotly's: an axis with the color's label takes over its (first) place.
+                hover = {} if legend_title is None else {legend_title: t.name}
+                for name, key in zip(self._axis_titles, ("x", "y", "z")):
+                    hover[name] = "%%{%s}" % key
+                t.hovertemplate = "<br>".join("%s=%s" % field for field in hover.items()) + "<extra></extra>"
 
     def update_traces(self, patch=None, selector=None, row=None, col=None, secondary_y=None, overwrite=False,
                       **kwargs):
@@ -661,8 +662,14 @@ def line_3d(data_frame=None, x=None, y=None, z=None, color=None, labels=None, ti
             traces.append(_Trace([cols[0][j] for j in idx], [cols[1][j] for j in idx], [cols[2][j] for j in idx],
                                  str(k), palette[i % len(palette)],
                                  [_json_column([v[j] for j in idx], dtype) for v, dtype in originals]))
-        # An array (not a column name) is named by its argument, so labels renames it by "color", as x/y/z above.
-        legend_title = labels.get(color, color) if isinstance(color, str) else labels.get("color", "color")
+        # An array (not a column name) is named by its own name (a Series'), else by its argument, "color"; labels
+        # renames it by that name.
+        name = color if isinstance(color, str) else getattr(color, "name", None)
+        name = name if isinstance(name, str) else "color"
+        legend_title = labels.get(name, name)
+        if not isinstance(legend_title, str):
+            raise TypeError("line_3d(labels=...): the label of %r must be a str, not %s"
+                            % (name, type(legend_title).__name__))
     return Figure(traces, names, title, legend_title)
 
 
