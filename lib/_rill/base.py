@@ -412,28 +412,7 @@ def _factor_ops(sess, call, op, vs):
         # or at equal lengths both, the first's first, without names under a dim (ordered("a") * factor(c("a",
         # "b")) is a factor, and a dimensioned factor keeps its dim on either side); two different dims are
         # non-conformable)
-        methods = ['"Ops.%s"' % k for k in kinds]
-        sess.warn('Incompatible methods (%s, %s) for "%s"' % (methods[0], methods[1], op))
-        a, b = vs
-        la, lb = len(a.data), len(b.data)
-        if "dim" in a.attrs and "dim" in b.attrs and a.attrs["dim"].data != b.attrs["dim"].data:
-            raise RError("non-conformable arrays", call)
-        r = arith(sess, call, [(None, RVector(v.type, v.data)) for v in vs])
-        if la == 0 or lb == 0:
-            # (an empty operand: none beside a dimensioned nonempty one, as R 4.5.3 gives integer(0); else the
-            # first's, as before; R's own result here can depend on whether an operand is a temporary, backlog)
-            other = b if la == 0 else a
-            attrs = {} if len(other.data) and "dim" in other.attrs else dict(a.attrs)
-        elif la == lb:
-            attrs = {**b.attrs, **a.attrs}
-            if "dim" in attrs:
-                attrs.pop("names", None)
-        else:
-            longer, shorter = (a, b) if la > lb else (b, a)
-            if "dim" in shorter.attrs:
-                raise NotSupported("arithmetic between a dimensioned factor and a longer one")
-            attrs = dict(longer.attrs)
-        return RVector(r.type, r.data, attrs)
+        return _incompatible_ops(sess, call, op, ["Ops.%s" % k for k in kinds], *vs)
     if "ordered" in kinds and "factor" not in kinds:
         method, msg = "Ops.ordered", "'%s' is not meaningful for ordered factors" % op
     else:
@@ -442,6 +421,31 @@ def _factor_ops(sess, call, op, vs):
     n = max(len(v.data) for v in vs)
     with mem.reserve(n, "logical"):
         return RVector("logical", [None] * n)
+
+
+def _incompatible_ops(sess, call, op, methods, a, b):
+    """R's rule for two operands whose Ops methods differ (methods, the two methods' names in operand order): a warning
+    without a call, then the internal arithmetic on the bare values, with arithmetic's attributes (below)."""
+    sess.warn('Incompatible methods ("%s", "%s") for "%s"' % (methods[0], methods[1], op))
+    la, lb = len(a.data), len(b.data)
+    if "dim" in a.attrs and "dim" in b.attrs and a.attrs["dim"].data != b.attrs["dim"].data:
+        raise RError("non-conformable arrays", call)
+    r = arith(sess, call, [(None, RVector(v.type, v.data)) for v in (a, b)])
+    if la == 0 or lb == 0:
+        # (an empty operand: none beside a dimensioned nonempty one, as R 4.5.3 gives integer(0); else the
+        # first's, as before; R's own result here can depend on whether an operand is a temporary, backlog)
+        other = b if la == 0 else a
+        attrs = {} if len(other.data) and "dim" in other.attrs else dict(a.attrs)
+    elif la == lb:
+        attrs = {**b.attrs, **a.attrs}
+        if "dim" in attrs:
+            attrs.pop("names", None)
+    else:
+        longer, shorter = (a, b) if la > lb else (b, a)
+        if "dim" in shorter.attrs:
+            raise NotSupported("arithmetic between a dimensioned factor and a longer one")
+        attrs = dict(longer.attrs)
+    return RVector(r.type, r.data, attrs)
 
 
 def _is_table(v):

@@ -334,6 +334,36 @@ test("formatting a complex Date is refused", () => {
   }
 });
 
+// (#3644) a Date and a factor, on either side and with any arithmetic operator: R 4.5.3 warns that the Date's method
+// and Ops.factor (Ops.ordered) are incompatible and does the internal arithmetic, with both operands' attributes (a
+// longer factor's class, so a malformed factor); it was refused, or -.Date's or Ops.Date's error
+test("Date arithmetic with a factor warns of incompatible methods and computes on the codes", () => {
+  const warned = (methods: string, op: string) => `Warning message:\nIncompatible methods (${methods}) for "${op}" \n`;
+  const malformed = "Error in as.character.factor(x) : malformed factor\n" +
+    "Calls: <Anonymous> ... print.factor -> as.character -> as.character.factor\nIn addition: ";
+  for (const [src, stdout, stderr, status] of [
+    ['as.Date(0) - factor("a")', '[1] "1969-12-31"\n', warned('"-.Date", "Ops.factor"', "-"), 0],
+    ['as.Date(5) + factor("a")', '[1] "1970-01-07"\n', warned('"+.Date", "Ops.factor"', "+"), 0],
+    ['as.Date(5) - ordered("a")', '[1] "1970-01-05"\n', warned('"-.Date", "Ops.ordered"', "-"), 0],
+    ['as.numeric(factor("a") - as.Date(0))', "[1] 1\n", warned('"Ops.factor", "-.Date"', "-"), 0],
+    ['as.Date(1) * factor("a")', '[1] "1970-01-02"\n', warned('"Ops.Date", "Ops.factor"', "*"), 0],
+    ['as.numeric(factor("a") ^ as.Date(3))', "[1] 1\n", warned('"Ops.factor", "Ops.Date"', "^"), 0],
+    ['x <- as.Date(5L) - factor("a"); typeof(x)', '[1] "integer"\n', warned('"-.Date", "Ops.factor"', "-"), 0],
+    ['as.Date(c(a = 1, b = 2)) - factor(c("b", NA))', '           a            b \n"1970-01-01"           NA \n',
+     warned('"-.Date", "Ops.factor"', "-"), 0],
+    ['class(as.Date(1) - factor(c("a", "b")))', '[1] "factor"\n', warned('"-.Date", "Ops.factor"', "-"), 0],
+    ['as.Date(5) - factor(c("a", "b"))', "", malformed + warned('"-.Date", "Ops.factor"', "-"), 1],
+    ['factor("a") + as.Date(5)', "", malformed + warned('"Ops.factor", "+.Date"', "+"), 1],
+  ] as const) {
+    const r = rill(src, ROOT);
+    assert.deepEqual([r.stdout, r.stderr, r.status], [stdout, stderr, status], src);
+  }
+  // (with an empty operand R's attributes can depend on whether an operand is a temporary: refused)
+  const r = rill('as.Date(numeric(0)) - factor("a")', ROOT);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /doesn't support Date arithmetic with a factor and an empty operand yet/);
+});
+
 // (the automatic Codex review of #3580 at 0e75aac8, and the second review at fb33895a) a classed value and a complex array give a
 // complex Date, which the Date functions don't take: a host error before; refused
 test("an operator on a classed value and a complex array is refused", () => {
