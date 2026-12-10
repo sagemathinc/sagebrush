@@ -1543,6 +1543,18 @@ let remoteMod = null, remoteLoad = null, remoteSw = null, pairedSw = null, paire
 // (one of your enrolled computers, through the relay: its picker values are "relay:<remote id>", one switch for them all)
 let relayedSw = null, relayedStart = null;
 let hostSw = null, hostStart = null, hostLoad = null;
+// (a module import that failed (a 503, a dropped connection) is remembered as failed by the browser for its URL: the
+//  next try asks again under a fresh one, so Retry reaches the server instead of the same rejection (Codex #7872 r1, 1))
+const moduleTries = new Map();
+function loadModule(path) {
+  const n = moduleTries.get(path) ?? 0;
+  return import(new URL(path + (n ? `?try=${n}` : ""), location.href).href).catch((e) => {
+    moduleTries.set(path, n + 1);
+    if (path === "/agents/fleet/host.js") hostLoad = null;
+    else remoteLoad = null;
+    throw e;
+  });
+}
 // (the machine's Files pane: made on first use, hidden whenever the notebook leaves the machine)
 let hostFilesEl = null, hostFilesView = null, hostBindBC = null;
 const pickedKind = () => (kernelPick.value.startsWith("relay:") ? "relayed" : kernelPick.value.startsWith("host:") ? "host" : kernelPick.value);
@@ -1620,16 +1632,24 @@ function restoreLocal() {
 async function useRemote() {
   // (This browser: the notebook's own interpreter; useKernel ends remote compute and any pending attempt)
   const kind = pickedKind();
-  if (kind !== "gpu" && kind !== "paired" && kind !== "relayed" && kind !== "host") return useKernel(current.id);
+  if (kind !== "gpu" && kind !== "paired" && kind !== "relayed" && kind !== "host") {
+    // (This browser chosen: a remote choice's actions (Retry, Allow…) leave with it (Codex #7872 r1, 4))
+    hostBindBC?.close(); hostBindBC = null;
+    remoteActions([]);
+    return useKernel(current.id);
+  }
   // (nothing runs in the interpreter being replaced from this moment: see pendingKernel)
   nb.setKernel(pendingKernel(kind === "relayed" ? kernelPick.selectedOptions[0]?.dataset.name ?? "your computer" : kind === "paired" ? "your computer" : "remote compute"));
   const gen = ++remoteGen, id = current.id, relayValue = kernelPick.value;
+  // (a machine of the fleet: the status says it's connecting from now on, so a "ready" this browser's interpreter said
+  //  while the notebook was shown again never stands for the machine (Codex #7872 r1, 2))
+  if (kind === "host") { remoteActions([]); statusEl.textContent = `${kernelPick.selectedOptions[0]?.dataset.name || hostName || "your machine"}: connecting…`; }
   remoteSw?.leave(); // (an attempt begun before this one ends now, even while this one loads)
   pairedSw?.leave();
   relayedSw?.leave(); // (another computer too: its attempt ends now, so a late bind can't install over this choice)
   hostSw?.leave();
   try {
-    remoteLoad ??= import(new URL("sagebrush-remote.js", location.href).href);
+    remoteLoad ??= loadModule("sagebrush-remote.js");
     const mod = await remoteLoad;
     if (gen !== remoteGen || current.id !== id || pickedKind() !== kind) return;
     remoteMod = mod;
@@ -1653,7 +1673,7 @@ async function useRemote() {
       return;
     }
     if (kind === "host") {
-      hostLoad ??= import(new URL("/agents/fleet/host.js", location.href).href);
+      hostLoad ??= loadModule("/agents/fleet/host.js");
       const hostMod = await hostLoad;
       if (gen !== remoteGen || current.id !== id || pickedKind() !== kind) return;
       // (the machine's name from its verified certificate, and whether this browser is allowed yet)
@@ -5884,7 +5904,7 @@ async function toggleHostFiles() {
   }
   hostFilesEl.hidden = false;
   if (!hostFilesView) {
-    hostLoad ??= import(new URL("/agents/fleet/host.js", location.href).href);
+    hostLoad ??= loadModule("/agents/fleet/host.js");
     const hostMod = await hostLoad;
     hostFilesView = hostMod.mountFilesFor(hostFilesEl, kernelPick.value.slice(5));
     // (leaving with unsaved edits in the host files pane: the page asks, as for its own files. Added only once the pane

@@ -5,10 +5,14 @@
 //   1. the page opens with the machine chosen (the button names it), and a kernel that can't connect stays the choice:
 //      the status says so and offers Retry; a Run is told it isn't connected and never runs in This browser;
 //   2. another document shown in the page (File > New, as a sync's reopen or a first save shows the notebook again):
-//      the machine stays chosen and the new notebook connects to it; the page never falls back to This browser by
+//      the machine stays chosen and the new notebook connects to it, each kernel stream opened to that machine's id; the page never falls back to This browser by
 //      itself (the Dec 9 bug: both pickers switched to Browser the moment the person typed);
 //   3. the machine's module failing (its fleet can't be read): the machine stays chosen, "not connected" with Retry,
-//      a Run sent nowhere.
+//      a Run sent nowhere;
+//   4. the machine's module answering 503 once: Retry asks the server again and reaches the machine (Codex r1, 1);
+//   5. after such a failure, This browser chosen: Retry and the other actions go with the machine (Codex r1, 4);
+//   6. another document shown while the fleet is slow to answer: the status says the machine is connecting, never
+//      This browser's "ready" (Codex r1, 2).
 //   bun web/build.ts && node web/test-remote-host-page.mjs      (CHROME=... for another browser binary)
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -25,10 +29,11 @@ const HOST = "rwpehpiivqhr3i2qqz45o4gqx4";
 //  window.__hostInfoFails set, reading the fleet fails)
 const STUB = `
 export async function hostInfo(ref) {
+  if (globalThis.__hostInfoDelay) await new Promise((r) => setTimeout(r, globalThis.__hostInfoDelay));
   if (globalThis.__hostInfoFails) throw Object.assign(new Error("couldn't read your fleet"), { code: "no_fleet" });
   return { id: ref, name: "planb", fleet: "f".repeat(26), allowed: true };
 }
-export async function openHostKernelSocket() { globalThis.__opens = (globalThis.__opens ?? 0) + 1; throw Object.assign(new Error("the host refused the channel"), { code: "unreachable" }); }
+export async function openHostKernelSocket(id) { globalThis.__opens = (globalThis.__opens ?? 0) + 1; (globalThis.__openIds ??= []).push(id); throw Object.assign(new Error("the host refused the channel"), { code: "unreachable" }); }
 export function mountFilesFor(el) { el.textContent = "files on planb"; return { dirty: () => false, close() {} }; }
 export function mountTerminalFor(el) { el.textContent = "terminal"; return { close() {} }; }
 `;
@@ -45,12 +50,16 @@ try {
   ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
   await new Promise((r) => (ws.onopen = r));
   let n = 0;
+  // (the stand-in module's requests, and how many of the next ones answer 503)
+  let moduleRequests = 0, fail503 = 0;
   const waiting = new Map();
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); }
     else if (m.method === "Fetch.requestPaused") {
+      moduleRequests++;
+      if (fail503 > 0) { fail503--; send("Fetch.fulfillRequest", { requestId: m.params.requestId, responseCode: 503, responseHeaders: [{ name: "Content-Type", value: "text/plain" }], body: Buffer.from("busy").toString("base64") }); return; }
       send("Fetch.fulfillRequest", { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "text/javascript" }, { name: "Cross-Origin-Resource-Policy", value: "same-origin" }], body: Buffer.from(STUB).toString("base64") });
     }
   };
@@ -99,6 +108,9 @@ try {
   await until(`(globalThis.__opens ?? 0) > ${opensBefore} || document.querySelector('#kernelpick').value !== 'host:${HOST}'`, 30000);
   ok((await pick()) === `host:${HOST}` && /planb/.test(await button()), "2: another notebook shown (File > New): planb stays chosen, never Browser by itself (the Dec 9 bug)", { pick: await pick(), button: await button(), status: await status() });
   ok((await ev("globalThis.__opens ?? 0")) > opensBefore, "2: the new notebook connects to planb at once");
+  // (every kernel stream is opened to the chosen machine by its id: the first connection's and the new notebook's)
+  const ids = await ev("globalThis.__openIds ?? []");
+  ok(ids.length >= 2 && ids.every((x) => x === HOST), "2: each kernel stream (the first and the new notebook's) is opened to planb by its id (Codex r1, 3)", ids);
   await ev(WATCH);
   await ev("(() => { const nb = sagebrush.notebook; nb.setInput(nb.cells()[0], '7*6'); return nb.run(nb.cells()[0]).then(() => true, () => true); })()");
   await sleep(500);
@@ -114,6 +126,41 @@ try {
   await ev("(() => { const nb = sagebrush.notebook; nb.setInput(nb.cells()[0], '1+1'); return nb.run(nb.cells()[0]).then(() => true, () => true); })()");
   await sleep(500);
   ok((await ev("window.__localRuns.length")) === 0 && /isn't connected/.test(await ev("sagebrush.notebook.cells()[0].out.textContent")), "3: a Run is told it isn't connected; nothing runs in This browser");
+
+  const hasRetry = () => ev("[...document.querySelectorAll('button')].some((b) => b.textContent === 'Retry')");
+  // ---- 4. the machine's module answers 503 once: Retry fetches it again and reaches the machine
+  fail503 = 1;
+  await open(false);
+  await until(`/not connected/.test(document.querySelector('#status').textContent)`, 30000);
+  const req4 = moduleRequests, opens4 = await ev("globalThis.__opens ?? 0");
+  ok((await pick()) === `host:${HOST}` && (await hasRetry()), "4: the module answered 503: the machine stays chosen, 'not connected', with Retry", { pick: await pick(), status: await status() });
+  await ev("[...document.querySelectorAll('button')].find((b) => b.textContent === 'Retry').click(), true");
+  await until(`(globalThis.__opens ?? 0) > ${opens4}`, 30000).catch(() => {});
+  ok(moduleRequests > req4 && (await ev("globalThis.__opens ?? 0")) > opens4, "4: Retry asks the server for the module again and the page tries the machine's channel", { requests: moduleRequests - req4, status: await status() });
+
+  // ---- 5. after a failure, This browser chosen: the machine's Retry goes with it
+  fail503 = 1;
+  await open(false);
+  await until(`/not connected/.test(document.querySelector('#status').textContent)`, 30000);
+  ok(await hasRetry(), "5: (set-up) the module failed and Retry is offered");
+  await ev("(() => { const p = document.querySelector('#kernelpick'); p.value = 'local'; p.dispatchEvent(new Event('change')); return true; })()");
+  await until("document.querySelector('#kernelpick').value === 'local'", 10000);
+  await sleep(300);
+  ok(!(await hasRetry()), "5: This browser chosen: Retry is gone", { status: await status() });
+  await ev("(() => { const nb = sagebrush.notebook; nb.setInput(nb.cells()[0], '8*7'); return nb.run(nb.cells()[0]).then(() => true, () => true); })()");
+  await until("/56/.test(sagebrush.notebook.cells()[0].out.textContent)", 60000).catch(() => {});
+  ok(/56/.test(await ev("sagebrush.notebook.cells()[0].out.textContent")), "5: and code runs in This browser, as chosen");
+
+  // ---- 6. another document shown while the fleet is slow: the status says the machine is connecting
+  await open(false);
+  await until(`(globalThis.__opens ?? 0) >= 1 && /not connected|couldn't connect|refused/.test(document.querySelector('#status').textContent)`, 30000);
+  const opens6 = await ev("globalThis.__opens ?? 0");
+  await ev("globalThis.__hostInfoDelay = 4000; true");
+  await ev(`document.querySelector('#filebtn').click(); document.querySelector('[data-f="new"]').click(); true`);
+  await until(`/connecting/.test(document.querySelector('#status').textContent)`, 10000).catch(() => {});
+  const st6 = await status(), opensNow = await ev("globalThis.__opens ?? 0");
+  ok(opensNow === opens6 && (await pick()) === `host:${HOST}` && /planb: connecting/.test(st6) && !/ready/.test(st6), "6: shown again while the fleet answers slowly: 'planb: connecting…', not This browser's 'ready'", { status: st6, pick: await pick(), opens: opensNow - opens6 });
+  await ev("globalThis.__hostInfoDelay = 0; true");
 } catch (e) {
   ok(false, `the test itself failed: ${e?.message ?? e}`);
 } finally {
