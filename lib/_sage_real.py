@@ -1885,6 +1885,10 @@ class RealNumberMP:
 
     def __hash__(self):
         if self._special:
+            # (an infinity hashes as the equal float, which it equals: a cache keyed by RealField(24)(inf)
+            # finds float('inf'), as Sage's; audit B1390. NaN equals nothing, so its hash is free)
+            if self._special in ("+inf", "-inf"):
+                return hash(float(self._special.replace("inf", "") + "inf"))
             return hash(self._special)
         if _huge(self._m, self._e):
             # Python's hash of the rational m 2^e, without forming it
