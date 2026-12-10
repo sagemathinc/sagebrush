@@ -3,12 +3,16 @@
 // and #579's checks.3): fake Chromes, no browser.  A timeout lists the profile (none, empty, populated); given the
 // process, one that exits fails at once with its code and the tail of its stderr, one that can't be started fails at
 // once in words, a chatty one's stderr is drained and cut to its last CHROME_STDERR_TAIL bytes, and one that says its
-// port still gives it.  Each check against its own fake.
+// port still gives it, but not before its first line is complete.  devtoolsPage asks /json again while it is refused
+// or shows no page yet, waits for a slow answer but never past its deadline, fails at once when Chrome exits, and
+// fails at its deadline in words; startChrome({ page: true }) retries a Chrome that exits before a page (#3576).
+// Each check against its own fake.
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CHROME_START_MS, CHROME_STDERR_TAIL, PROFILE_LIST_MAX, devtoolsPort, startChrome } from "./test-port.mjs";
+import { createServer } from "node:http";
+import { CHROME_START_MS, CHROME_STDERR_TAIL, PROFILE_LIST_MAX, devtoolsPage, devtoolsPort, freePort, startChrome } from "./test-port.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "sb-devtools-port-"));
 let failed = 0, passed = 0;
@@ -216,6 +220,73 @@ try {
     const r = await failure(devtoolsPort(profile, 30_000, { child }));
     check(r.port === 43210, "a Chrome that says its port gives it", r);
     child.kill("SIGKILL");
+  }
+  // (8) devtoolsPage (#3576): Chrome announces its port before its DevTools listener takes connections, so a
+  // /json refused at first (ECONNREFUSED), then answered with no page, then with one, still gives the page
+  {
+    const port = await freePort();
+    let asked = 0;
+    const server = createServer((_, res) => { asked++; res.setHeader("content-type", "application/json"); res.end(JSON.stringify(asked < 3 ? [] : [{ type: "page", webSocketDebuggerUrl: "ws://127.0.0.1:1/page" }])); });
+    const later = setTimeout(() => server.listen(port, "127.0.0.1"), 700);
+    try {
+      const r = await failure(devtoolsPage(port, 10_000));
+      check(r.port?.webSocketDebuggerUrl === "ws://127.0.0.1:1/page" && asked === 3 && r.ms >= 600, "a /json refused, then without a page, is asked again until it shows one", { ...r, asked });
+    } finally { clearTimeout(later); server.close(); }
+  }
+  // (9) devtoolsPage on a port nothing listens on: fails at its deadline, saying the last reason
+  {
+    const port = await freePort();
+    const r = await failure(devtoolsPage(port, 1000));
+    check(/showed no page within 1 s \(last: .*ECONNREFUSED.*\)/.test(r.message ?? "") && r.ms >= 900 && r.ms < 5000, "a /json that never answers fails at its deadline, in words, with its code", r);
+  }
+  // (a fake DevTools serving one page, each answer `delay` ms late)
+  const pageServer = async (delay) => {
+    const server = createServer((_, res) => setTimeout(() => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify([{ type: "page", webSocketDebuggerUrl: "ws://127.0.0.1:1/page" }])); }, delay));
+    await new Promise((r) => server.listen(0, "127.0.0.1", r));
+    return { server, port: /** @type {import("node:net").AddressInfo} */ (server.address()).port };
+  };
+  // (10) a slow but valid /json answer (2.4 s) is waited for, not cut off by a per-ask limit
+  {
+    const { server, port } = await pageServer(2400);
+    try {
+      const r = await failure(devtoolsPage(port, 10_000));
+      check(r.port?.type === "page" && r.ms >= 2300, "a /json answered 2.4 s late still gives the page", r);
+    } finally { server.closeAllConnections(); server.close(); }
+  }
+  // (11) no ask outlives the deadline: a page served after it is not given back
+  {
+    const { server, port } = await pageServer(80);
+    try {
+      const r = await failure(devtoolsPage(port, 20));
+      check(/showed no page within 0.02 s/.test(r.message ?? "") && r.ms < 80, "a page served after the deadline is not given back", r);
+    } finally { server.closeAllConnections(); server.close(); }
+  }
+  // (12) a partial announcement ("4", then "43213\n...") is not taken for the port: the complete line is waited for
+  {
+    const { child, profile } = fake("partial", `import { mkdirSync, writeFileSync } from "node:fs"; mkdirSync(process.argv[2]); writeFileSync(process.argv[2] + "/DevToolsActivePort", "4"); setTimeout(() => writeFileSync(process.argv[2] + "/DevToolsActivePort", "43213\\n/devtools/browser/x\\n"), 400); setTimeout(() => {}, 60_000);`);
+    const r = await failure(devtoolsPort(profile, 30_000, { child }));
+    check(r.port === 43213, "a partial first line of DevToolsActivePort is not taken for the port", r);
+    child.kill("SIGKILL");
+  }
+  // (13) a Chrome that says its port and exits before serving /json: devtoolsPage fails at once, in words, and
+  // startChrome({ page: true }) retries it
+  {
+    const { server, port } = await pageServer(0);
+    const closed = await freePort();
+    const says = (name, p, exit) => fake(name, `import { mkdirSync, writeFileSync } from "node:fs"; mkdirSync(process.argv[2]); writeFileSync(process.argv[2] + "/DevToolsActivePort", "${p}\\n/devtools/browser/x\\n"); ${exit ? `process.stderr.write("[fake] gone", () => process.exit(7));` : "setTimeout(() => {}, 60_000);"}`);
+    const children = [];
+    try {
+      const gone = says("gone", closed, true);
+      children.push(gone.child);
+      const r1 = await failure(devtoolsPage(closed, 10_000, { child: gone.child }));
+      check(/Chrome exited \(7\) after saying its DevTools port/.test(r1.message ?? "") && /\[fake\] gone/.test(r1.message ?? "") && r1.ms < 3000, "a Chrome that exits after saying its port fails devtoolsPage at once", r1);
+      const started = await failure(startChrome((attempt) => join(dir, `page-${attempt}-profile`), (_, attempt) => {
+        const f = says(`page-${attempt}`, attempt === 1 ? closed : port, attempt === 1);
+        children.push(f.child);
+        return f.child;
+      }, 10_000, { page: true }).then((x) => x.page));
+      check(started.port?.type === "page" && children.length === 3, "startChrome({ page: true }) retries a Chrome that exits before showing a page", { ...started, launches: children.length - 1 });
+    } finally { for (const c of children) c.kill("SIGKILL"); server.close(); }
   }
 } finally {
   rmSync(dir, { recursive: true, force: true });
