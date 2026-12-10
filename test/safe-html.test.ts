@@ -139,6 +139,24 @@ test("safe HTML: what Jupyter notebooks use survives", () => {
   assert.equal(render('<span style="color:green">**Answer**</span>'), '<p><span style="color: green"><strong>Answer</strong></span></p>\n');
 });
 
+// A number attribute is read as HTML reads an integer: an optional sign, then digits, leading zeros allowed; kept
+// within a 32-bit long, written without leading zeros. A font's size keeps its sign ("+1" is relative). (#5748)
+test("safe HTML: an <ol start>, <li value>, colspan or font size with a sign, leading zeros or over 4 digits is kept", () => {
+  assert.equal(safeHtml('<ol start="+10000"><li>a</li></ol>'), '<ol start="10000"><li>a</li></ol>');
+  assert.equal(safeHtml('<ol start="00000000001"><li>a</li></ol>'), '<ol start="1"><li>a</li></ol>');
+  assert.equal(safeHtml('<ol start=" -42 "><li>a</li></ol>'), '<ol start="-42"><li>a</li></ol>');
+  assert.equal(safeHtml('<ol start="-0"><li>a</li></ol>'), '<ol start="0"><li>a</li></ol>');
+  assert.equal(safeHtml('<ol start="2147483647"><li>a</li></ol>'), '<ol start="2147483647"><li>a</li></ol>');
+  assert.equal(safeHtml('<ol start="-2147483648"><li>a</li></ol>'), '<ol start="-2147483648"><li>a</li></ol>');
+  assert.equal(safeHtml('<ol><li value="+5">a</li><li value="007">b</li></ol>'), '<ol><li value="5">a</li><li value="7">b</li></ol>');
+  assert.equal(safeHtml('<table><tr><td colspan="+2" rowspan="03">x</td></tr></table>'), '<table><tr><td colspan="2" rowspan="3">x</td></tr></table>');
+  assert.equal(safeHtml('<font size="+1">a</font><font size="-2">b</font><font size="5">c</font>'), '<font size="+1">a</font><font size="-2">b</font><font size="5">c</font>');
+  // (not an integer, or outside a 32-bit long: dropped)
+  for (const v of ["", "+", "-", "1.5", "1e3", "0x10", "+-1", "1 2", "2147483648", "-2147483649", "99999999999"])
+    assert.equal(safeHtml(`<ol start="${v}"><li>a</li></ol>`), "<ol><li>a</li></ol>", JSON.stringify(v));
+  assert.equal(render('<ol start="+10000"><li>a</li></ol>'), '<ol start="10000"><li>a</li></ol>');
+});
+
 // An <iframe> (IPython's IFrame, YouTubeVideo and VimeoVideo; one in a
 // notebook's Markdown) is not embedded: one whose src is an https address,
 // safe as a link (safeLink, as <a href>), becomes a link to it opening in a

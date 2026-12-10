@@ -66,6 +66,13 @@ export function safeStyle(css: string): string {
 }
 
 export const SIZE = /^\d+(?:\.\d+)?(?:px|%|em|rem)?$/i;
+/** An integer as HTML reads one (an optional sign, then digits; leading zeros allowed), kept only within a 32-bit
+ * signed long, as browsers read it, and written without leading zeros (and without its sign unless keepSign). */
+function integer(value: string, keepSign: boolean): string | null {
+  const m = /^([-+]?)0*(\d{1,10})$/.exec(value.trim());
+  if (!m || Number(m[2]) > (m[1] === "-" ? 2147483648 : 2147483647)) return null;
+  return keepSign ? m[1] + m[2] : String(Number(m[1] + m[2]));
+}
 /** An attribute's value as kept, checked by its name (and tag), or null: every attribute but an image's src, which
  * its caller checks (safe-html.ts safeImage, safe-preview.ts its own addresses). */
 export function attributeValue(tag: string, name: string, value: string): string | null {
@@ -73,7 +80,9 @@ export function attributeValue(tag: string, name: string, value: string): string
     case "style": { const s = safeStyle(value); return s || null; }
     case "href": return tag === "a" ? safeLink(value) : null;
     case "width": case "height": case "border": case "cellpadding": case "cellspacing": return SIZE.test(value.trim()) ? value.trim() : null;
-    case "colspan": case "rowspan": case "span": case "start": case "value": case "size": return /^-?\d{1,4}$/.test(value.trim()) ? value.trim() : null;
+    case "colspan": case "rowspan": case "span": case "start": case "value": return integer(value, false);
+    // (a font's size keeps its sign: "+1" and "-1" are relative to the base size, "1" is not)
+    case "size": return integer(value, true);
     case "align": return /^(left|right|center|justify)$/i.test(value.trim()) ? value.trim() : null;
     case "valign": return /^(top|middle|bottom|baseline)$/i.test(value.trim()) ? value.trim() : null;
     case "dir": return /^(ltr|rtl|auto)$/i.test(value.trim()) ? value.trim() : null;
