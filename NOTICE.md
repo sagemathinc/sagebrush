@@ -315,6 +315,13 @@ translation of MINPACK-2's dcsrch and dcstep), `ScalarFunction`
 `OptimizeResult`'s printing (`scipy/_lib/_util.py`) and `minimize` and
 `minimize_scalar` (`_minimize.py`), so that iterates and counts are SciPy's.
 
+`lib/scipy/signal.py` follows SciPy 1.18's peak finding
+(`scipy/signal/_peak_finding.py` and `_peak_finding_utils.pyx`):
+`find_peaks`' conditions and their order, the local maxima and plateau
+midpoints, the distance rule, `peak_prominences`' bases within `wlen` and
+`peak_widths`' interpolated crossings, as Python loops, so that indices and
+properties are SciPy's.
+
 `lib/scipy/interpolate.py` is SciPy 1.18's `scipy/interpolate` code,
 docstrings removed and adapted to Sagebrush's NumPy: `interp1d` and `PPoly`
 (`_interpolate.py`), `_Interpolator1D` (`_polyint.py`) and

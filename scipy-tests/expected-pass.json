@@ -7,6 +7,7 @@
   "test_optimize_memory.py",
   "test_quad.py",
   "test_samples.py",
+  "test_signal.py",
   "test_special.py",
   "test_special_edges.py",
   "test_special_logistic.py",
