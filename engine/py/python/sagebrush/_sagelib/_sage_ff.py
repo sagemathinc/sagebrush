@@ -2327,11 +2327,13 @@ class FiniteField_ext:
         if isinstance(x, _F):
             return self._make([int(self._prime_field(x))])
         if isinstance(x, (list, tuple)):
-            if any(_is_symbolic(c) for c in x):
-                # (as Sage: a symbolic coefficient is refused as a symbolic value is, (SR(1/5), 1) too; GF(p)
-                # alone converts one by its value)
+            cs = list(x)  # (once: x's iterator may not restart)
+            if isinstance(x, tuple) and not (self._p == 2 and self._q >= 2 ** 16) and any(_is_symbolic(c) for c in cs):
+                # (as Sage 10.10: a tuple holding a symbolic value is a TypeError in its givaro (q < 2^16) and
+                # pari fields, (SR(1/5), 1) too; a list converts it by value, as GF(p) does, and so does a
+                # tuple in its ntl fields, GF(2^n) for 2^n >= 2^16)
                 raise TypeError("unable to convert %r to %r" % (x, self))
-            return self._reduce([int(GF(self._p)(c)) for c in x])
+            return self._reduce([int(GF(self._p)(c)) for c in cs])
         if type(x).__name__ == "Expression" and _is_symbolic(x):
             # (Sage refuses every symbolic value here, SR(2) too; an Expression's list() and degree() made it
             # look like a polynomial, and SR(1/2) became 2)

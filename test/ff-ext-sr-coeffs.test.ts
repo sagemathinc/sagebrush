@@ -1,6 +1,7 @@
-// Issue #5389 (and #5387): an extension field refuses a coefficient list or tuple holding a symbolic value, as it
-// refuses a symbolic value itself (Sage 10.10: GF(257^2, 'c', modulus=[3,0,1])((SR(1/5), 1)) is a TypeError), while
-// GF(p) alone still converts a symbolic constant by its value.
+// Issue #5389 (and #5387): a coefficient tuple holding a symbolic value is a TypeError in Sage 10.10's givaro
+// (q < 2^16) and pari extension fields (GF(257^2, 'c', modulus=[3,0,1])((SR(1/5), 1))), while a coefficient
+// list converts it by value, as GF(p) does, and so does a tuple in its ntl fields (GF(2^n), 2^n >= 2^16).
+// Rows checked with Sage 10.10 by the PR's review.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -19,21 +20,31 @@ function rows(setup: string, cases: [string, string][]) {
   assert.deepEqual(run.stdout.trimEnd().split("\n"), cases.map(([, expected]) => expected));
 }
 
-for (const [field, gen, p] of [["GF(257**2, 'c', modulus=[3,0,1])", "c", 257], ["GF(9, 'a')", "a", 3]] as const) {
-  test(`#5389 symbolic coefficients in ${field}`, () => {
-    rows(`k = ${field}`, [
-      ["k((SR(QQ(1)/5), 1))", "TypeError"],
-      ["k([SR(QQ(1)/5), 1])", "TypeError"],
-      ["k((SR(2), 1))", "TypeError"],
-      ["k([1, SR(pi)])", "TypeError"],
-      ["k([SR(0)])", "TypeError"],
-      // non-symbolic coefficients still convert
-      ["k((QQ(1)/5, 1))", `ok ${gen} + ${p === 257 ? 103 : 2}`],
-      ["k([2, 1])", `ok ${gen} + 2`],
-      ["k((GF(k.characteristic())(2), 1))", `ok ${gen} + 2`],
-      ["k([])", "ok 0"],
-      // GF(p) itself is unchanged: a symbolic constant converts by its value (#5351)
-      [`GF(${p})(SR(QQ(1)/5))`, `ok ${p === 257 ? 103 : 2}`],
-    ]);
-  });
-}
+test("#5389 symbolic coefficients in a pari field, GF(257^2)", () => {
+  rows("k = GF(257**2, 'c', modulus=[3,0,1])", [
+    ["k((SR(QQ(1)/5), 1))", "TypeError"],
+    ["k((SR(2), 1))", "TypeError"],
+    ["k([SR(QQ(1)/5), 1])", "ok c + 103"],
+    ["k([SR(0)])", "ok 0"],
+    ["k([2, 1])", "ok c + 2"],
+    ["GF(257)(SR(QQ(1)/5))", "ok 103"],
+  ]);
+});
+
+test("#5389 symbolic coefficients in a givaro field, GF(9)", () => {
+  rows("k = GF(9, 'a')", [
+    ["k((SR(QQ(1)/2), 1))", "TypeError"],
+    ["k([SR(QQ(1)/2), 1])", "ok a + 2"],
+    ["k([QQ(1)/3, SR(0)])", "ZeroDivisionError"],
+    ["k([2, 1])", "ok a + 2"],
+    // a list subclass whose iterator doesn't restart: its coefficients are read once
+    ["(lambda L: k(L([2, 1])))(type('L', (list,), {'__iter__': lambda self: self.__dict__.setdefault('it', list.__iter__(self))}))", "ok a + 2"],
+  ]);
+});
+
+test("#5389 symbolic coefficients in an ntl field, GF(2^16)", () => {
+  rows("k = GF(2**16, 'a')", [
+    ["k([SR(1), 1])", "ok a + 1"],
+    ["k((SR(1), 1))", "ok a + 1"],
+  ]);
+});
