@@ -1081,21 +1081,42 @@ def lineplot(data=None, *, x=None, y=None, hue=None, size=None, style=None, unit
              style_order=None, estimator="mean", errorbar=("ci", 95), n_boot=1000, seed=None, orient="x", sort=True,
              err_style="band", err_kws=None, legend="auto", ci="deprecated", ax=None, **kwargs):
     """A line through y against x, or a sequence's values against their index: one value per x (repeated x values,
-    which seaborn averages with a confidence band, are not in Sagebrush)."""
+    which seaborn averages with a confidence band, are not in Sagebrush).  Wide-form data (a DataFrame, a dict, a 2-D
+    array or a list of vectors, without x and y): one line per numeric column against its index, each in a color and
+    dash style of its own, with a legend of the columns' names, as seaborn's."""
     if hue is not None or size is not None or style is not None or units is not None:
         raise _unsupported("lineplot's hue, size, style and units")
     if ax is None:
         ax = plt.gca()
     if x is None and y is None:
+        wide = _wide_lines(data)
+        if wide is not None:
+            _wide_lineplot(ax, *wide, palette=palette, dashes=dashes, legend=legend, orient=orient, sort=sort,
+                           kwargs=kwargs)
+            return ax
         ys = np.asarray(data, dtype=float).ravel()
         idx = getattr(data, "index", None)
         # (a Series' index; a list's index is a method)
         xs = np.asarray(list(idx), dtype=float) if idx is not None and not callable(idx) else np.arange(ys.size, dtype=float)
+        # (a Series' index name and its own name label the axes, as seaborn's)
         xl = yl = None
+        if _is_series(data):
+            xl, yl = getattr(data.index, "name", None), _name(data)
+            xl = None if xl is None else str(xl)
     else:
         xs = np.asarray(data[x] if isinstance(x, str) else x, dtype=float).ravel()
         ys = np.asarray(data[y] if isinstance(y, str) else y, dtype=float).ravel()
         xl, yl = _label(data, x), _label(data, y)
+    xs, ys = _line_xy(xs, ys, orient, sort)
+    # (no color given: the Axes' next one, so each line takes the next color of the cycle)
+    ax.plot(xs.tolist(), ys.tolist(), **kwargs)
+    _layer(ax, kind="line", x=xs.tolist(), y=ys.tolist())
+    _labels(ax, xl, yl)
+    return ax
+
+
+def _line_xy(xs, ys, orient, sort):
+    """A line's points as lineplot draws them: rows missing either value left out, sorted along orient's variable."""
     if xs.size != ys.size:
         raise ValueError("All arrays must be of the same length")
     # (rows missing either value are left out, as seaborn drops them)
@@ -1110,11 +1131,98 @@ def lineplot(data=None, *, x=None, y=None, hue=None, size=None, style=None, unit
         # (sorted along orient's variable)
         o = np.argsort(key, kind="mergesort")
         xs, ys = xs[o], ys[o]
-    # (no color given: the Axes' next one, so each line takes the next color of the cycle)
-    ax.plot(xs.tolist(), ys.tolist(), **kwargs)
-    _layer(ax, kind="line", x=xs.tolist(), y=ys.tolist())
-    _labels(ax, xl, yl)
-    return ax
+    return xs, ys
+
+
+def _wide_lines(data):
+    """Wide-form data as lineplot takes it: ([(key, x values, y values)], x label, legend title), one entry per
+    numeric column of a DataFrame (against its index), key of a dict, column of a 2-D array or vector of a list of
+    vectors (each against its own index, a Series', else 0, 1, ...); None for one vector (a Series, a list, a 1-D
+    array)."""
+    def own(v):
+        vals = v.tolist() if hasattr(v, "tolist") else list(v)
+        return (list(v.index) if _is_series(v) else list(range(len(vals)))), vals
+    xname = title = None
+    if data is None or _is_series(data) or isinstance(data, str):
+        return None
+    if _is_frame(data):
+        idx = list(data.index)
+        cols = [(c, idx, data[c].tolist()) for c in data.columns]
+        xname, title = getattr(data.index, "name", None), getattr(data.columns, "name", None)
+    elif isinstance(data, dict):
+        cols = [(k,) + own(v) for k, v in data.items()]
+    elif hasattr(data, "ndim"):
+        if data.ndim != 2:
+            return None
+        a = np.asarray(data)
+        cols = [(j, list(range(a.shape[0])), a[:, j].tolist()) for j in range(a.shape[1])]
+    else:
+        seq = list(data)
+        if not seq or not all(hasattr(v, "__len__") and not isinstance(v, str) for v in seq):
+            return None
+        # (a list of Series: each its name, else its position)
+        cols = [((_name(v) if _name(v) is not None else i),) + own(v) for i, v in enumerate(seq)]
+    # (columns of numbers (or booleans) only, as seaborn's; one with no rows is no level of the legend either)
+    cols = [c for c in cols if len(c[2]) and all(_missing_value(v) or _is_number(v) or isinstance(v, bool)
+                                                 or type(v).__name__ == "bool_" for v in c[2])]
+    return cols, (None if xname is None else str(xname)), (None if title is None else str(title))
+
+
+def _dash_styles(n):
+    """seaborn's dash styles for n lines: solid, four fixed ones, then, for m = 3, 4, ... segments, a long dash
+    (3, 1.25) a times and short ones m - a times, and (4, 1) m - a times and short ones a times, for a = 1, ..., m - 1
+    (as seaborn 0.13.2 draws them)."""
+    out = ["", (4, 1.5), (1, 1), (3, 1.25, 1.5, 1.25), (5, 1, 1, 1)]
+    m = 3
+    while len(out) < n:
+        for a in range(1, m):
+            out.append((3, 1.25) * a + (1.25, 1.25) * (m - a))
+            out.append((4, 1) * (m - a) + (1, 1) * a)
+        m += 1
+    return out[:n]
+
+
+def _wide_lineplot(ax, cols, xname, title, palette, dashes, legend, orient, sort, kwargs):
+    if legend and isinstance(legend, str) and legend not in ("auto", "brief", "full"):
+        raise ValueError("`legend` must be 'auto', 'brief', 'full', or a boolean.")
+    keys = [c[0] for c in cols]
+    n = len(keys)
+    # (each column's color: the color cycle when it has enough colors, else seaborn's husl palette, or the palette's)
+    if isinstance(palette, dict):
+        missing = [k for k in keys if k not in palette]
+        if missing:
+            raise ValueError("The palette dictionary is missing keys: {%s}" % ", ".join(repr(k) for k in missing))
+        colors = [_rgb(palette[k]) for k in keys]
+    elif palette is None:
+        n_cycle = len(plt.rcParams["axes.prop_cycle"].by_key()["color"])
+        colors = color_palette(None, n) if n <= n_cycle else color_palette("husl", n)
+    elif isinstance(palette, (list, tuple)):
+        colors = [_rgb(palette[i % len(palette)]) for i in range(n)]
+    else:
+        colors = color_palette(palette, n)
+    # (each column's dash style: seaborn's, none, or those given, in a list or by key)
+    if dashes is True:
+        styles = _dash_styles(n)
+    elif not dashes:
+        styles = [""] * n
+    elif isinstance(dashes, dict):
+        styles = [dashes[k] for k in keys]
+    else:
+        styles = [dashes[i] for i in range(n)]
+    styles = ["-" if not d else (0, tuple(d)) for d in styles]
+    # (a color given is the columns' colors', as seaborn's)
+    kw = {k: v for k, v in kwargs.items() if k not in ("color", "c")}
+    for (key, xs, ys), col, ls in zip(cols, colors, styles):
+        lx, ly = _line_xy(np.asarray(xs, dtype=float), np.asarray(ys, dtype=float), orient, sort)
+        if lx.size:
+            ax.plot(lx.tolist(), ly.tolist(), **{**kw, "color": col, "linestyle": ls})
+            _layer(ax, kind="line", x=lx.tolist(), y=ly.tolist(), label=str(key))
+    if legend and cols:
+        # (the legend's entries are empty lines in each column's color and dashes, as seaborn adds them)
+        handles = [ax.plot([], [], **{**kw, "color": col, "linestyle": ls, "label": str(key)})[0]
+                   for key, col, ls in zip(keys, colors, styles)]
+        ax.legend(handles, [str(k) for k in keys], **({"title": title} if title else {}))
+    _labels(ax, xname, None)
 
 
 class JointGrid:
