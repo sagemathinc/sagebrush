@@ -1328,7 +1328,10 @@ class Quiver(Primitive):
                                       "supported by Sagebrush's matplotlib")
         T = self._screen(P) if (both or one) else None
         eps = 1.0 if both else self._eps(P) if one else None
-        wpx = self.width * P.w
+        # (the axes' width as matplotlib's bbox.width: negative in a box of negative width (negative spacing), so its
+        # shaft widths run the other way, mirroring each arrow through its point, and an "xy" length is negative: a dot)
+        sw = -P.w if getattr(P, "mirror", (False, False))[0] else P.w
+        wpx = self.width * sw
         # (lengths in shaft widths: a / (scale * width) with a in axes widths, as numpy divides: by 0, inf or nan)
         den = self.scale * self.width
         out, run, run_fill = [], [], None
@@ -1348,7 +1351,7 @@ class Quiver(Primitive):
                 ang_xy = math.atan2(dy, dx)
                 len_xy = math.hypot(dx, dy) / eps if eps else math.nan
             # (a in axes widths: scale units "xy" measure pixels, as matplotlib's widthu_per_lenu)
-            a = (len_xy if sa else _np_abs(u, v)) / P.w if su == "xy" else _np_abs(u, v, o.get("single"))
+            a = (len_xy if sa else _np_abs(u, v)) / sw if su == "xy" else _np_abs(u, v, o.get("single"))
             if o.get("single"):
                 n = _f32(a * _f32(1.0 / den)) if den else (math.inf if a > 0 else math.nan)
             else:
@@ -3182,16 +3185,17 @@ class Panel:
                     if a is not None and c is not None:
                         boxes.append((min(a[0], c[0]), min(a[1], c[1]), max(a[0], c[0]), max(a[1], c[1])))
             elif isinstance(p, AxLine) and math.isfinite(p.value):
-                # (a reference line: a segment across its span of the axes, as matplotlib's line in axes coordinates)
+                # (a reference line: a segment across its span of the axes, as matplotlib's line in axes coordinates, and
+                # as drawn: from the box's own first corner)
                 f0, f1 = p.span
                 if p.vertical:
                     q = P.map(p.value, P.ylo, clamp=False)
                     if q is not None:
-                        segs.append(((q[0], P.top + P.h * (1 - f0)), (q[0], P.top + P.h * (1 - f1))))
+                        segs.append(((q[0], P.frac(0, f0)[1]), (q[0], P.frac(0, f1)[1])))
                 else:
                     q = P.map(P.xlo, p.value, clamp=False)
                     if q is not None:
-                        segs.append(((P.left + P.w * f0, q[1]), (P.left + P.w * f1, q[1])))
+                        segs.append(((P.frac(f0, 0)[0], q[1]), (P.frac(f1, 0)[0], q[1])))
 
         def crosses(a, b, x0, y0, x1, y1):
             # (a segment meeting the box: an end inside, or crossing one of its sides)
@@ -3289,32 +3293,39 @@ class Panel:
         if isinstance(loc, int):
             loc = LEGEND_LOCS[loc] if 1 <= loc < len(LEGEND_LOCS) else "upper right"
         anchor = o.get("legend_anchor")
-        if anchor is not None and not isinstance(loc, tuple):
-            # (bbox_to_anchor: the legend's loc corner or side at that point, or within that box (x, y, width,
-            # height), in axes fractions, borderaxespad inside it, as matplotlib's; outside the axes as well; 'best'
-            # scored within that box)
-            bx, bw = P.left + anchor[0] * P.w, (anchor[2] * P.w if len(anchor) == 4 else 0.0)
-            bh = anchor[3] * P.h if len(anchor) == 4 else 0.0
-            by = P.top + (1 - anchor[1]) * P.h - bh
-            pad = o.get("legend_pad", 0.5 * 10 * 100 / 72 * k)  # (borderaxespad in font sizes: the legend's)
-
-            def place_in(loc):
-                return (bx + pad if "left" in loc else bx + bw - w - pad if "right" in loc else bx + (bw - w) / 2,
-                        by + pad if "upper" in loc else by + bh - h - pad if "lower" in loc else by + (bh - h) / 2)
-            if loc == "best":
-                loc = self._best_legend_loc(P, place_in, w, h)
-            lx, ly = place_in(loc)
-        elif isinstance(loc, tuple):  # (its lower left corner at axes fractions)
-            lx, ly = P.left + loc[0] * P.w, P.top + (1 - loc[1]) * P.h - h
+        # (the box the legend is placed in, as matplotlib's: its first corner (x0, y0), y0 the pixel row of its
+        # bottom, and its signed width and height (up), so a box of negative width or height (negative spacing)
+        # is measured from its own first corner, as transAxes maps it.  bbox_to_anchor: a point (x, y), or a box
+        # (x, y, width, height) in axes fractions, whose corners are sorted again as matplotlib's TransformedBbox
+        # does (a positive width stays positive in a mirrored box); else the axes' own box)
+        if anchor is None:
+            mx, my = P.mirror
+            x0, cw = (P.left + P.w, -P.w) if mx else (P.left, P.w)
+            y0, ch = (P.top, -P.h) if my else (P.top + P.h, P.h)
         else:
-            # (the legend centred on the axes in the directions its loc
-            # doesn't name: "center right" is halfway up, "upper center"
-            # halfway across)
-            pad = o.get("legend_pad", 8 * k)
+            x0, y0 = P.frac(anchor[0], anchor[1])
+            cw = ch = 0.0
+            if len(anchor) == 4:
+                xb, yb = P.frac(anchor[0] + anchor[2], anchor[1] + anchor[3])
+                lo, hi = sorted((x0, xb))
+                x0, cw = (lo, hi - lo) if anchor[2] >= 0 else (hi, lo - hi)
+                lo, hi = sorted((-y0, -yb))
+                (u0, u1) = (lo, hi) if anchor[3] >= 0 else (hi, lo)
+                y0, ch = -u0, u1 - u0
+        if isinstance(loc, tuple):
+            # (its lower left corner at those fractions of the box: the axes', or bbox_to_anchor's)
+            lx, ly = x0 + loc[0] * cw, y0 - loc[1] * ch - h
+        else:
+            # (the legend's loc corner or side in that box, borderaxespad (in font sizes: the legend's) inside it,
+            # and centred in the directions its loc doesn't name: "center right" is halfway up, "upper center"
+            # halfway across; outside the axes as well, where bbox_to_anchor or a negative box puts it; 'best'
+            # scored the same way)
+            pad = o.get("legend_pad", 0.5 * 10 * 100 / 72 * k if anchor is not None else 8 * k)
 
             def place(loc):
-                return (P.left + pad if "left" in loc else P.left + P.w - w - pad if "right" in loc else P.left + (P.w - w) / 2,
-                        P.top + P.h - h - pad if "lower" in loc else P.top + pad if "upper" in loc else P.top + (P.h - h) / 2)
+                fx = 0 if "left" in loc else 1 if "right" in loc else 0.5
+                fy = 1 if "upper" in loc else 0 if "lower" in loc else 0.5
+                return x0 + pad + fx * (cw - 2 * pad - w), y0 - pad - fy * (ch - 2 * pad - h) - h
             if loc == "best":
                 loc = self._best_legend_loc(P, place, w, h)
             lx, ly = place(loc)
