@@ -1767,9 +1767,10 @@ PLOT_DEFAULT = Closure("x", "y", "type", "xlim", "ylim", "log", "main", "sub", "
 
 # arity (the operators and c() take any arguments and aren't listed)
 FORMALS = {
-    # (plot is R's generic, plot(x, y, ...): plot.default's formals (PLOT_DEFAULT) are matched once x is known not to
-    # be an object another method takes; points.default's and lines.default's formals, ?plot.default)
-    "plot": Closure("x", "y", DOTS, required=("x",)),
+    # (plot is R's generic: only x is evaluated before dispatch (eval.LAZY_DOTS), the rest reaching graphics.plot
+    # unevaluated; plot.default's formals (PLOT_DEFAULT) are matched once x is known not to be an object another
+    # method takes, before any other argument is forced; points.default's and lines.default's formals, ?plot.default)
+    "plot": Closure("x", DOTS, required=("x",)),
     "points": Closure("x", "y", "type", DOTS, required=("x",)),
     "lines": Closure("x", "y", "type", DOTS, required=("x",)),
     "abline": Closure("a", "b", "h", "v", "reg", "coef", "untf", DOTS),

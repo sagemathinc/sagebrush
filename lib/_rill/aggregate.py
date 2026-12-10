@@ -117,14 +117,20 @@ def aggregate(sess, call, args):
         return _formula_method(sess, call, x, rest)
     if is_df(x):
         got, extra = _matched(call, rest, _sig("x", "by", "FUN", "...", "simplify", "drop"), "aggregate.data.frame")
-        if "by" in got:
+        by_expr = got["by"].expr if isinstance(got.get("by"), LazyArg) else None
+        if isinstance(by_expr, Lang) and isinstance(by_expr.fn, Sym) and by_expr.fn.name == "~":
+            # (a formula written as by, as x |> aggregate(len ~ supp, FUN = mean) passes it: R 4.5.3's
+            # aggregate.data.frame takes it to aggregate.formula(x = by, data = x, FUN = FUN, ...).  Only a formula
+            # written there is taken, so nothing is forced before FUN, as R forces it; one-sided, R's error in that
+            # method; simplify or drop, which R passes on to aggregate.data.frame; and FUN as a string, which R
+            # looks up in the caller's frame: none fitted)
+            fun = got.get("FUN")
+            fun_expr = fun.expr if isinstance(fun, LazyArg) else fun
+            if len(by_expr.args) != 2 or "simplify" in got or "drop" in got or \
+                    (isinstance(fun_expr, RVector) and fun_expr.type == "character"):
+                raise NotSupported("aggregate() of a data frame by a formula in this form")
             by = force_arg(sess, got["by"])
             if is_formula(by):
-                # (a formula as by, as x |> aggregate(len ~ supp, FUN = mean) passes it: R 4.5.3's
-                # aggregate.data.frame calls aggregate.formula(x = by, data = x, FUN = FUN, ...); a one-sided one
-                # is that method's error under that call, not fitted)
-                if len(by.args) != 2:
-                    raise NotSupported("aggregate() of a data frame by a one-sided formula")
                 return _formula_method(sess, call, by, [("data", x)] + [(n, v) for n, v in rest if v is not got["by"]])
             got["by"] = by
         from .frames import nrow_of

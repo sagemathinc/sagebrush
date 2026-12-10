@@ -433,6 +433,10 @@ def plot(sess, call, args):
         # arguments, not plot.default's, which aren't matched here; dates go on to their refusal below)
         raise NotSupported("plot() of an object of class \"%s\"" % cls.data[0])
     args = _plot_default_args(call, args)
+    # (the other arguments forced only now, after plot.default's matching: R 4.5.3, plot(1:3, y = stop("y"),
+    # pan = 1) is the matching error, never y's)
+    from .eval import LazyArg, force_arg
+    args = [(name, force_arg(sess, v) if isinstance(v, LazyArg) else v) for name, v in args]
     frames = ["plot", "plot.default", "plot.xy"]
     own = ("x", "y", "type", "xlim", "ylim", "main", "xlab", "ylab")
     _check_dots(args, own, "plot")

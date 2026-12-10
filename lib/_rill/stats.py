@@ -691,6 +691,12 @@ def _matrix(sess, call, x, use, method, cor):
     nr, nc = d
     if any(e is None or e != e for e in x.data):
         raise NotSupported("cor() and cov() of a matrix with NA or NaN")
+    if use == "pairwise.complete.obs":
+        # (R 4.5.3 gives a constant column's own correlation NA there, not 1: not fitted)
+        raise NotSupported("cor() and cov() of a matrix with use = \"pairwise.complete.obs\"")
+    if nc == 0 or (nr == 0 and use != "everything"):
+        # (no columns is a 0 x 0 matrix, or R's "'x' is empty" with use = "all.obs": not fitted)
+        raise NotSupported("cor() and cov() of a matrix with no rows or no columns")
     names = None
     dn = x.attrs.get("dimnames")
     if dn is not None and isinstance(dn, RList) and len(dn.data) == 2 and dn.data[1] is not NULL:
