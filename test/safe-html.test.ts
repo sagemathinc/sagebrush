@@ -120,6 +120,21 @@ test("safe HTML: XSS payloads come out harmless, as a browser parses them", () =
   assert.deepEqual(bad, []);
 });
 
+test("safe HTML: list starts and other integers are read as a browser reads them (#5698)", () => {
+  // (HTML's rules for parsing integers: leading whitespace, a sign, leading zeros, anything after the digits ignored)
+  assert.equal(safeHtml('<ol start="+10000"><li>x</li></ol>'), '<ol start="10000"><li>x</li></ol>');
+  assert.equal(safeHtml('<ol start="00000000001"><li>x</li></ol>'), '<ol start="1"><li>x</li></ol>');
+  assert.equal(safeHtml('<ol start="-0005"><li value=" +07">x</li><li value="12abc">y</li></ol>'), '<ol start="-5"><li value="7">x</li><li value="12">y</li></ol>');
+  assert.equal(safeHtml('<ol start="2147483647"></ol><ol start="-2147483648"></ol><ol start="-0"></ol>'), '<ol start="2147483647"></ol><ol start="-2147483648"></ol><ol start="0"></ol>');
+  // (no integer, or one out of range: ignored by a browser, dropped here)
+  for (const v of ["2147483648", "99999999999", "x1", "", "+", "- 3", "\u00a01"]) assert.equal(safeHtml(`<ol start="${v}"></ol>`), "<ol></ol>", v);
+  // (colspan, rowspan, span and <font size> by the same rules, a browser clamping them; size keeps its sign: "+1" is relative)
+  assert.equal(safeHtml('<table><tr><td colspan="+02" rowspan=" 0100000">a</td><td colspan="-3" rowspan="2147483648">b</td></tr></table>'),
+    '<table><tr><td colspan="2" rowspan="100000">a</td><td colspan="-3">b</td></tr></table>');
+  assert.equal(safeHtml('<font size="+1">a</font><font size="-02">b</font><font size="-0">c</font><font size="5px">d</font><font size="big">e</font>'),
+    '<font size="+1">a</font><font size="-2">b</font><font size="-0">c</font><font size="5">d</font><font>e</font>');
+});
+
 test("safe HTML: what Jupyter notebooks use survives", () => {
   assert.equal(safeHtml('<span style="color:green">'), '<span style="color: green">');
   assert.equal(safeHtml("<b>bold</b> <u>under</u> <i>it</i>"), "<b>bold</b> <u>under</u> <i>it</i>");

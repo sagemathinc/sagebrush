@@ -73,7 +73,13 @@ export function attributeValue(tag: string, name: string, value: string): string
     case "style": { const s = safeStyle(value); return s || null; }
     case "href": return tag === "a" ? safeLink(value) : null;
     case "width": case "height": case "border": case "cellpadding": case "cellspacing": return SIZE.test(value.trim()) ? value.trim() : null;
-    case "colspan": case "rowspan": case "span": case "start": case "value": case "size": return /^-?\d{1,4}$/.test(value.trim()) ? value.trim() : null;
+    case "colspan": case "rowspan": case "span": case "start": case "value": case "size": {
+      // (as a browser reads them, by HTML's rules for parsing integers: leading whitespace, a sign, leading zeros, and
+      //  anything after the digits ignored; one beyond 32 bits ignored. A browser clamps colspan, rowspan and <font
+      //  size> itself; size keeps its sign, "+1" being relative)
+      const m = /^[\t\n\f\r ]*([-+]?)(\d+)/.exec(value), n = m ? +m[0] : 0.5;
+      return n === (n | 0) ? (name === "size" ? m![1] + +m![2] : "" + n) : null;
+    }
     case "align": return /^(left|right|center|justify)$/i.test(value.trim()) ? value.trim() : null;
     case "valign": return /^(top|middle|bottom|baseline)$/i.test(value.trim()) ? value.trim() : null;
     case "dir": return /^(ltr|rtl|auto)$/i.test(value.trim()) ? value.trim() : null;
