@@ -80,6 +80,55 @@ for name, f in [
     ("big.float-after", lambda: r.random_sample((2**63, 1.5))),
     ("big.intp-max", lambda: r.randint(0, 5, 2**63 - 1)),
     ("big.intp-min", lambda: r.randint(0, 5, -2**63)),
+    # more than 64 dimensions refused before any dimension's own error
+    ("rank.rand", lambda: r.rand(2**63, *([0] * 64))),
+    ("rank.g.random", lambda: g.random((2**63,) + (0,) * 64)),
+    ("rank.negative", lambda: r.random_sample((-1,) + (0,) * 64)),
+    ("rank.bool", lambda: r.random_sample((False,) + (0,) * 64)),
+    ("rank.randint", lambda: r.randint(0, 5, (2**63,) + (0,) * 64)),
+    ("rank.g.integers", lambda: g.integers(0, 5, (2**63,) + (0,) * 64)),
+    # integer draws: a size with no elements is read first, any other after the bounds
+    ("order.g.integers-ge", lambda: g.integers(5, 5, size=2**63)),
+    ("order.g.integers-high", lambda: g.integers(0, 2**63 + 1, size=2**63)),
+    ("order.g.integers-negative", lambda: g.integers(5, 5, size=(2, -1))),
+    ("order.g.integers-low", lambda: g.integers(-1, 5, size=-1, dtype=np.uint8)),
+    ("order.g.integers-zero", lambda: g.integers(5, 5, size=0)),
+    ("order.g.integers-zero-big", lambda: g.integers(5, 5, size=(0, 2**63))),
+    ("order.g.integers-zero-float", lambda: g.integers(5, 5, size=(0, 1.5))),
+    ("order.g.integers-float", lambda: g.integers(5, 5, size=(2, 1.5))),
+    ("order.randint-ge", lambda: r.randint(5, 5, size=2**63)),
+    ("order.randint-high", lambda: r.randint(0, 2**63 + 1, size=2**63)),
+    ("order.randint-high-int8", lambda: r.randint(0, 200, size=(2, -1), dtype=np.int8)),
+    ("order.randint-zero", lambda: r.randint(5, 5, size=(0,))),
+    ("order.randint-zero-negative", lambda: r.randint(5, 5, size=(0, -1))),
+    ("order.randint-dtype", lambda: r.randint(0, 5, 2**63, dtype=float)),
+    # the range checked before the size
+    ("order.g.uniform-reversed", lambda: g.uniform(5, 0, size=2**63)),
+    ("order.g.uniform-nan", lambda: g.uniform(float("nan"), 1, size=2**63)),
+    ("order.g.uniform-reversed-negative", lambda: g.uniform(5, 0, size=-1)),
+    ("order.g.uniform-array", lambda: g.uniform([5, 1], 2, size=(3,))),
+    ("order.uniform-nan", lambda: r.uniform(float("nan"), 1, size=2**63)),
+    ("order.uniform-inf-array", lambda: r.uniform([float("-inf"), 1], 1, size=(3,))),
+    ("order.uniform-reversed", lambda: r.uniform(5, 0, size=2**63)),
+    # a 1-d array is a shape
+    ("array.big", lambda: r.random_sample(np.array([0, 2**63], dtype=np.uint64))),
+    ("array.shape", lambda: r.random_sample(np.array([2, 3])).shape),
+    ("array.randint", lambda: r.randint(0, 5, np.array([2, 2])).shape),
+    ("array.g.integers-zero", lambda: g.integers(5, 5, np.array([0, 2])).shape),
+    ("array.g.random-empty", lambda: g.random(np.array([], dtype=np.int64)).shape),
+    ("array.negative", lambda: g.random(np.array([2, -1]))),
+    ("array.float", lambda: r.random_sample(np.array([2.0, 3.0]))),
+    ("array.bool", lambda: r.random_sample(np.array([True, True]))),
+    ("array.2d", lambda: r.random_sample(np.array([[2, 3]]))),
+    # without replacement: the shape checked before the sample is compared with the population
+    ("noreplace.big", lambda: r.choice(5, (2, 2**63), replace=False)),
+    ("noreplace.g.big", lambda: g.choice(5, (2, 2**63), replace=False)),
+    ("noreplace.big-first", lambda: r.choice(5, (2**63, 2), replace=False)),
+    ("noreplace.negative", lambda: r.choice(5, (2, -1), replace=False)),
+    ("noreplace.negative-big", lambda: r.choice(5, (-1, 2**63), replace=False)),
+    ("noreplace.g.negative-big", lambda: g.choice(5, (2**63, -1), replace=False)),
+    ("noreplace.p", lambda: r.choice(5, (2, 2**63), replace=False, p=[0.2] * 5)),
+    ("noreplace.ok", lambda: r.choice(5, (2, 2), replace=False).shape),
 ]:
     show(name, f)
 
@@ -100,3 +149,24 @@ s = Size()
 show("stateful-index", lambda: (r2.random_sample(s).shape, s.calls, r2.random_sample()))
 s2 = Size()
 show("stateful-index-randint", lambda: (r2.randint(9, size=s2).shape, s2.calls))
+
+
+class Index:
+    """A dimension with only __index__: integer draws multiply size's entries first, so it is refused there."""
+
+    def __init__(self, v):
+        self.v = v
+
+    def __index__(self):
+        return self.v
+
+
+r3 = np.random.RandomState(7)
+g3 = np.random.default_rng(7)
+show("index-only", lambda: (r3.randint(0, 5, size=(Index(2),)).shape, g3.integers(0, 5, size=(Index(2),)).shape))
+show("index.randint", lambda: r3.randint(0, 5, size=(-1, Index(2**63))))
+show("index.randint-2", lambda: r3.randint(0, 5, size=(2, Index(2))))
+show("index.randint-first", lambda: r3.randint(5, 5, size=(Index(2), 0)))
+show("index.g.integers", lambda: g3.integers(0, 5, size=(-1, Index(2**63))))
+show("index.random_sample", lambda: r3.random_sample((2, Index(2))).shape)
+show("index.state", lambda: (r3.random(), g3.random()))
