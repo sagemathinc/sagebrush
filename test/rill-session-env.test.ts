@@ -21,7 +21,7 @@ const HOST = { RILL_HOST_SECRET: "do-not-leak-7c1e", HOME: "/host/home/should/no
 test("no host variable is visible: by name, in the full listing, or through a default", { timeout: 300000 }, () => {
   const res = run([
     'print(Sys.getenv("RILL_HOST_SECRET")); print(Sys.getenv("RILL_HOST_SECRET", unset = NA))\n',
-    "n <- names(Sys.getenv()); print(paste(n, collapse = ",")); print(Sys.getenv(n[n != \"SAGEBRUSH_VERSION\"], names = FALSE))\n",
+    "n <- names(Sys.getenv()); print(paste(n, collapse = \",\")); print(Sys.getenv(n[n != \"SAGEBRUSH_VERSION\"], names = FALSE))\n",
     'print(Sys.getenv("HOME")); print(R.home())\n',
   ], HOST);
   assert.deepEqual(res[0], ['[1] ""\n[1] NA\n', "", 0]);
