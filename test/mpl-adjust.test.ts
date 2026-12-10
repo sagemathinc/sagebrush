@@ -140,3 +140,21 @@ for ws, hs in ((-3, -3), (-3, .2), (.2, -3)):
     "411.6 24.0 123.6 96.0 | 339.6 132.0",
   ]);
 });
+
+test("a line with an end far off the canvas, as a negative box's signed aspect can put it, keeps its direction: clipped to the drawing's limits, not each coordinate clamped (#4589)", () => {
+  const out = run(["-c", `
+import re, matplotlib.pyplot as plt
+fig, axs = plt.subplots(1, 2, figsize=(6.4, 4.8))
+ax = axs[0]
+ax.set_xlim(0, 1)
+ax.set_ylim(0, 1600)
+ax.set_aspect("equal")
+ax.plot([0, .6], [0, 960], color="#123456")
+fig.subplots_adjust(left=.35, bottom=.35, right=.65, top=.65, wspace=-3)
+s = fig._svg(background=False)
+print(re.findall(r'<path d="([^"]*)" fill="none" stroke="#123456"', s)[0])
+`]);
+  // (matplotlib 3.11.2's transData puts the line's ends at (224, -153360) and (108.8, 30960) px from the top-left; the
+  // segment where it crosses y = -100000 starts at x 190.65, and it crosses the figure's middle row, y 240, at x 128)
+  assert.equal(out.trim(), "M190.65 -100000L108.8 30960");
+});
