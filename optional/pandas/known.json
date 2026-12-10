@@ -92,6 +92,16 @@
       "reason": "pandas computes the exact int64; Sagebrush's numpy holds int64 exactly only up to 2**53 so far (a numpy follow-up in this lane), so the value is refused rather than rounded"
     },
     {
+      "case": "value.set-int64-beyond-2-53",
+      "message": "int64 values beyond 2**53 are not supported yet",
+      "reason": "pandas stores the exact int64; Sagebrush's numpy holds int64 exactly only up to 2**53 so far, so the whole assignment is refused before any value is written (the column is left as it was)"
+    },
+    {
+      "case": "value.set-frame-int64-beyond-2-53",
+      "message": "int64 values beyond 2**53 are not supported yet",
+      "reason": "pandas stores the exact int64; Sagebrush's numpy holds int64 exactly only up to 2**53 so far, so the whole assignment is refused before any value is written (the column is left as it was)"
+    },
+    {
       "case": "value.sum-beyond-2-53",
       "message": "int64 values beyond 2**53 are not supported yet",
       "reason": "pandas computes the exact int64; Sagebrush's numpy holds int64 exactly only up to 2**53 so far (a numpy follow-up in this lane), so the value is refused rather than rounded"
@@ -1470,11 +1480,6 @@
       "case": "apply.changing-frame-columns-name-signed-nan-axis1",
       "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
       "reason": "a func that changes the frame it is applied over (here the columns' name, nan to -nan): pandas takes some of the frame (with axis=1 the rows, and their index's name) before the first call and reads the rest as it is then, so Sagebrush refuses after the call that changed it rather than give a different result"
-    },
-    {
-      "case": "apply.changing-frame-partial-write-axis1",
-      "message": "DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this",
-      "reason": "a func whose write to the frame it is applied over fails midway (here [99, 2**63 as a float] into an int64 column: 99 is written, then the second value overflows): pandas rejects the whole write with TypeError and leaves the frame as it was, while Sagebrush has written the first value, so Sagebrush refuses after that call rather than give a different result"
     },
     {
       "case": "qcut.category",

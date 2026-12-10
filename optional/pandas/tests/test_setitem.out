@@ -366,3 +366,361 @@ dtype: object
 0    1180591620717411303424
 1                         1
 dtype: object
+== partial.frame-col-0
+!! TypeError: Invalid value '[99, 9.223372036854776e+18]' for dtype 'int64'
+
+   0  1
+0  1  2
+1  3  4
+== partial.series-0
+!! TypeError: Invalid value '[99, 98, 9.223372036854776e+18]' for dtype 'int64'
+
+0    1
+1    2
+2    3
+dtype: int64
+== partial.frame-col-1
+!! TypeError: Invalid value '[99, 9223372036854775808]' for dtype 'int64'
+
+   0  1
+0  1  2
+1  3  4
+== partial.series-1
+!! TypeError: Invalid value '[99, 98, 9223372036854775808]' for dtype 'int64'
+
+0    1
+1    2
+2    3
+dtype: int64
+== partial.frame-col-2
+!! TypeError: Invalid value '[99, -9223372036854775809]' for dtype 'int64'
+
+   0  1
+0  1  2
+1  3  4
+== partial.series-2
+!! TypeError: Invalid value '[99, 98, -9223372036854775809]' for dtype 'int64'
+
+0    1
+1    2
+2    3
+dtype: int64
+== partial.frame-col-3
+!! TypeError: Invalid value '[99, 1180591620717411303424]' for dtype 'int64'
+
+   0  1
+0  1  2
+1  3  4
+== partial.series-3
+!! TypeError: Invalid value '[99, 98, 1180591620717411303424]' for dtype 'int64'
+
+0    1
+1    2
+2    3
+dtype: int64
+== partial.frame-col-4
+!! TypeError: Invalid value '[99, -1.8446744073709552e+19]' for dtype 'int64'
+
+   0  1
+0  1  2
+1  3  4
+== partial.series-4
+!! TypeError: Invalid value '[99, 98, -1.8446744073709552e+19]' for dtype 'int64'
+
+0    1
+1    2
+2    3
+dtype: int64
+== partial.frame-col-5
+!! TypeError: Invalid value '[99, np.float64(9.223372036854776e+18)]' for dtype 'int64'
+
+   0  1
+0  1  2
+1  3  4
+== partial.series-5
+!! TypeError: Invalid value '[99, 98, np.float64(9.223372036854776e+18)]' for dtype 'int64'
+
+0    1
+1    2
+2    3
+dtype: int64
+== partial.frame-col-6
+!! TypeError: Invalid value '[99, inf]' for dtype 'int64'
+
+   0  1
+0  1  2
+1  3  4
+== partial.series-6
+!! TypeError: Invalid value '[99, 98, inf]' for dtype 'int64'
+
+0    1
+1    2
+2    3
+dtype: int64
+== partial.frame-col-7
+!! TypeError: Invalid value '[99, 1.5]' for dtype 'int64'
+
+   0  1
+0  1  2
+1  3  4
+== partial.series-7
+!! TypeError: Invalid value '[99, 98, 1.5]' for dtype 'int64'
+
+0    1
+1    2
+2    3
+dtype: int64
+== partial.frame-col-8
+!! TypeError: Invalid value '[99, 'a']' for dtype 'int64'
+
+   0  1
+0  1  2
+1  3  4
+== partial.series-8
+!! TypeError: Invalid value '[99, 98, 'a']' for dtype 'int64'
+
+0    1
+1    2
+2    3
+dtype: int64
+== partial.frame-tuple
+!! TypeError: Invalid value '(99, 9.223372036854776e+18)' for dtype 'int64'
+
+   0  1
+0  1  2
+1  3  4
+== partial.frame-ndarray
+!! TypeError: Invalid value '[9.90000000e+01 9.22337204e+18]' for dtype 'int64'
+
+   0  1
+0  1  2
+1  3  4
+== partial.frame-series
+!! TypeError: Invalid value '0    9.900000e+01
+1    9.223372e+18
+dtype: float64' for dtype 'int64'
+
+   0  1
+0  1  2
+1  3  4
+== partial.frame-block
+!! TypeError: Invalid value '[98, 9.223372036854776e+18]' for dtype 'int64'
+
+    0  1
+0  99  2
+1  97  4
+== partial.frame-scalar-float
+!! TypeError: Invalid value '9.223372036854776e+18' for dtype 'int64'
+
+   0  1
+0  1  2
+1  3  4
+== partial.series-positions
+!! TypeError: Invalid value '[99, 9223372036854775808]' for dtype 'int64'
+
+0    1
+1    2
+2    3
+dtype: int64
+== partial.series-mask
+!! TypeError: Invalid value '[99, 9.223372036854776e+18]' for dtype 'int64'
+
+0    1
+1    2
+2    3
+dtype: int64
+== partial.series-ndarray
+!! TypeError: Invalid value '[9.90000000e+01 9.80000000e+01 9.22337204e+18]' for dtype 'int64'
+
+0    1
+1    2
+2    3
+dtype: int64
+== partial.series-ndarray-fits
+
+0                     99
+1                     98
+2    4611686018427387904
+dtype: int64
+== partial.float32-list
+!! TypeError: Invalid value '[9.0, 'x', 7.0]' for dtype 'float32'
+
+0    1.0
+1    2.0
+2    3.0
+dtype: float32
+== partial.bool-list
+!! TypeError: Invalid value '[False, 'x', True]' for dtype 'bool'
+
+0     True
+1    False
+2     True
+dtype: bool
+== partial.str-list
+!! TypeError: Invalid value for dtype 'str'. Value should be a string or missing value (or array of those).
+
+0    a
+1    b
+2    e
+dtype: str
+== partial.datetime-list
+!! TypeError: Invalid value '[Timestamp('2021-01-01 00:00:00'), 5]' for dtype 'datetime64[us]'
+
+0   2020-01-01
+1   2020-01-02
+dtype: datetime64[us]
+== partial.scalar-fits--9.223372036854776e+18
+
+0   -9223372036854775808
+1                      2
+2                      3
+dtype: int64
+== partial.scalar-fits-4.611686018427388e+18
+
+0    4611686018427387904
+1                      2
+2                      3
+dtype: int64
+== partial.scalar-fits-9007199254740994.0
+
+0    9007199254740994
+1                   2
+2                   3
+dtype: int64
+== partial.apply-refused-write-axis1
+
+0    1
+1    1
+dtype: int64
+== review.series-object
+
+0    new
+1      3
+dtype: object
+== review.series-datetime
+
+0   2021-01-01
+dtype: datetime64[us]
+== review.series-str-missing
+
+0      x
+1    NaN
+dtype: str
+== review.series-category
+
+0    a
+1    b
+dtype: str
+== review.frame-cell-list
+!! TypeError: Invalid value '1.5' for dtype 'int64'
+
+   0  1
+0  1  2
+1  3  4
+== review.series-cell-list
+!! TypeError: Invalid value '[1.5]' for dtype 'int64'
+
+0    1
+1    2
+dtype: int64
+== review.block-ndarray
+!! TypeError: Invalid value '[98.   1.5]' for dtype 'int64'
+
+    0  1
+0  99  2
+1  97  4
+== review.block-tuple
+!! TypeError: Invalid value '[98.   1.5]' for dtype 'int64'
+
+    0  1
+0  99  2
+1  97  4
+== review.series-loc-refused
+!! TypeError: Invalid value '[ 1.5 99. ]' for dtype 'int64'
+
+0    1
+1    2
+dtype: int64
+== review.series-loc-aligned
+
+0    98
+1    99
+dtype: int64
+== review.series-loc-aligned-longer
+
+a    1
+b    7
+dtype: int64
+== review.series-iloc-positional
+
+0    99
+1    98
+dtype: int64
+== review.frame-loc-refused
+!! TypeError: Invalid value '[1.5 2. ]' for dtype 'int64'
+
+   0  1
+0  1  2
+1  3  4
+== review.frame-loc-aligned
+
+    0  1
+0  98  2
+1  99  4
+== review.missing-and-str
+!! TypeError: Invalid value '[nan, 'x']' for dtype 'int64'
+
+0    1
+1    2
+dtype: int64
+== review.frame-index
+!! TypeError: Invalid value 'Index([99, 'x'], dtype='object')' for dtype 'int64'
+
+   a
+0  1
+1  2
+== review.series-str-values
+!! TypeError: Invalid value '<StringArray>
+['x', 'y']
+Length: 2, dtype: str' for dtype 'int64'
+
+0    1
+1    2
+dtype: int64
+== review.series-str-missing-values
+!! TypeError: Invalid value '<StringArray>
+['x', nan]
+Length: 2, dtype: str' for dtype 'int64'
+
+0    1
+1    2
+dtype: int64
+== review.series-object-values
+!! TypeError: Invalid value '['x' 1]' for dtype 'int64'
+
+0    1
+1    2
+dtype: int64
+== review.series-datetime-values
+!! TypeError: Invalid value '<DatetimeArray>
+['2021-01-01 00:00:00', 'NaT']
+Length: 2, dtype: datetime64[us]' for dtype 'int64'
+
+0    1
+1    2
+dtype: int64
+== review.series-category-values
+!! TypeError: Invalid value '['a', 'b']
+Categories (2, str): ['a', 'b']' for dtype 'int64'
+
+0    1
+1    2
+dtype: int64
+== review.frame-str-series
+!! TypeError: Invalid value '0    x
+1    y
+dtype: str' for dtype 'int64'
+
+   0  1
+0  1  2
+1  3  4
