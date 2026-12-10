@@ -13,7 +13,7 @@ export function setKatex(f, tree) { renderToString = f; renderToHTMLTree = tree 
 import { CAT, isCs, catOf, codeOf, depthOf } from "./demo-machine.mjs";
 import { TEXT_SYMBOLS, ACCENTS, SIZES, COLORS } from "./symbols.mjs";
 import { renderTikz, TikzError, TIKZ_LIMITS, utf8Len, designWidth } from "./tikz.mjs";
-import { itemOf, isCodeEnv, UNSUPPORTED_ENVS, stateOf, savedStates, mathPart, inlineHtml, blockHtml, mathFailHtml, whyRejected, staleTitle, STALE_TITLE, isPy, isMagma, isNonSage } from "./sagetex.mjs";
+import { itemOf, isCodeEnv, UNSUPPORTED_ENVS, stateOf, savedStates, savedPrefix, SKIPPABLE_ERRS, mathPart, inlineHtml, blockHtml, mathFailHtml, whyRejected, staleTitle, STALE_TITLE, isPy, isMagma, isNonSage } from "./sagetex.mjs";
 
 // ------------------------------------------------------------------ helpers
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" };
@@ -1332,11 +1332,23 @@ class Renderer {
   // a saved box: its HTML and SageTeX items, by the box's name as written (\saved); shown by \usebox, its items then
   // shown too (a box never used is never shown, as in TeX)
   boxName(a) { return this.str(a).trim(); }
-  saveBox(a, fn) { const [h, keys] = this.captured(fn); this.boxes.set(this.boxName(a), { h, keys: [...new Set(keys)] }); }
+  saveBox(a, fn) { const [h, keys] = this.captured(fn); this.boxes.set(this.boxName(a), { h, keys: [...new Set(keys)] }); for (const k of keys) (this.boxed ??= new Set()).add(k); }
   captured(fn) { const prev = this.sageField; this.sageField = []; try { return [fn(), this.sageField]; } finally { this.sageField = prev; } }
   // (acmart's and IEEEtran's \\maketitle print no date, \\date{} given or not; amsart's only one given. Its SageTeX is
   //  hidden, as TeX never writes it out: skipped by the runners, the body's items still run, issue #3594)
   noDate() { return /^(acmart|IEEEtran)$/.test(this.cls || ""); }
+  // the items TeX never typesets, so SageTeX never writes them out (#3594): a title field's, which the renderer shows
+  // only where \\maketitle, \\titlepage or beamer's furniture prints that field; in beamer, not \\title's or \\author's
+  // unless usepdftitle=false (they are the PDF's title and author, read by TeX even if never printed), and none when the
+  // furniture was shortened or left out (a field cut or left out there is still typeset by TeX)
+  untypesetKeys() {
+    const ks = new Set();
+    if (this.cls === "beamer" && (this.bz || this.bover)) return ks;
+    const fields = this.cls !== "beamer" ? Object.keys(this.metaSage) : ["institute", "date", ...(/(^|,)\s*usepdftitle\s*=\s*false\s*(,|$)/.test(this.clsOpt) ? ["title", "author"] : [])];
+    // (not a saved box's, shown there by \\usebox: TeX typesets it where the box is saved)
+    for (const f of fields) for (const k of [...(this.metaSage[f] ?? []), ...(this.bshortSage?.[f] ?? [])]) if (!this.boxed?.has(k)) ks.add(k);
+    return ks;
+  }
   titleHtml() {
     const m = this.meta;
     if (!m.title && !m.author) return "";
@@ -1353,7 +1365,7 @@ class Renderer {
     const nodes = buildTree(events, this.sageItems);
     // (saved results, `sagebrush latex run`'s file: item n's counts while it and every item before it are the code that
     //  was run, the code running in order in one session; sagetex.mjs savedStates)
-    if (this.opts.sage && Array.isArray(this.opts.sage.saved)) this.sageStates = savedStates(this.sageItems, this.opts.sage.saved);
+    if (this.opts.sage && Array.isArray(this.opts.sage.saved)) { this.savedPre = savedPrefix(this.sageItems, this.opts.sage.saved); this.sageStates = savedStates(this.sageItems, this.opts.sage.saved, this.opts.sage.savedCut); }
     // preamble: definitions and metadata only (its text output is discarded)
     const di = nodes.findIndex((x) => x.t === "doc");
     const pre = di >= 0 ? nodes.slice(0, di) : [];
@@ -1367,8 +1379,9 @@ class Renderer {
     let chunks = flow.finish();
     this.chunkPos = chunks.map((_, k) => flow.rootPos[k] ?? -1);
     // SageTeX S1 (astra4 S1E01-A3): an item the preview never showed (in an argument the renderer drops, the
-    // preamble, ...) is never run: it is hidden, said once at the top; the runners skip it, the later items still run
-    // (as TeX never writes it out, #3594)
+    // preamble, an unused box, ...) is never run: it is hidden, refused (it stops the rest), said once at the top; one
+    // TeX never typesets either (untypesetKeys) is skipped, the later items still run, as SageTeX never writes it out
+    // (#3594), said once too
     // (a title field's items are shown if the title block is printed (a \maketitle or \titlepage chunk) and has that
     //  field, as titleHtml writes it)
     // eslint-disable-next-line no-control-regex
@@ -1378,10 +1391,22 @@ class Renderer {
     }
     // (and those beamer's furniture shows: engine/beamer.mjs)
     if (this.furnishShown) this.furnishShown();
-    const hidden = this.sageItems.filter((it, k) => !this.sageShown.has(k));
-    for (const it of hidden) if (!it.err) it.err = "hidden";
-    if (hidden.length) this.chunkPos.unshift(-1);
-    if (hidden.length) chunks.unshift('<div class="sagestate"><span class="sagechip s-error">' + esc(hidden.length + (hidden.some(isNonSage) ? " code item" : " Sage code item") + (hidden.length === 1 ? "" : "s") + " can't be run: " + whyRejected({ err: "hidden" })) + "</span></div>");
+    const never = this.untypesetKeys(), hidden = [], untyped = [];
+    this.sageItems.forEach((it, k) => {
+      if (this.sageShown.has(k)) return;
+      if (never.has(k) && (!it.err || SKIPPABLE_ERRS.has(it.err))) { it.err = "untypeset"; untyped.push(it); }
+      else { if (!it.err) it.err = "hidden"; hidden.push(it); }
+    });
+    // (saved results read before what the document prints was known (sagetex.mjs savedPrefix): if they were run with an
+    //  item printed that now isn't, or the other way, the items after it ran with other code before them; the renderer
+    //  draws the document again with the results cut there (render()), their values stale)
+    if (this.opts.sage && Array.isArray(this.opts.sage.saved) && this.opts.sage.savedCut === undefined) {
+      const fin = savedPrefix(this.sageItems, this.opts.sage.saved, true);
+      if (fin < this.savedPre) this.savedCut = fin;
+    }
+    const note = (xs, cls, words, err) => { if (!xs.length) return; this.chunkPos.unshift(-1); chunks.unshift('<div class="sagestate"><span class="sagechip ' + cls + '">' + esc(xs.length + (xs.some(isNonSage) ? " code item" : " Sage code item") + (xs.length === 1 ? "" : "s") + words + whyRejected({ err })) + "</span></div>"); };
+    note(untyped, "s-notrun", " not run: ", "untypeset");
+    note(hidden, "s-error", " can't be run: ", "hidden");
     // resolve references, the table of contents and the title block
     // (the AMS classes' abstracts written before \maketitle: in the title block when it is printed, else where written;
     //  the authors' addresses at the end)
@@ -1823,8 +1848,10 @@ class PicParser {
 
 // ------------------------------------------------------------------ entry
 export function render(events, intern, opts) {
-  const R = new Renderer(opts);
-  const chunks = R.run(events, intern);
+  let R = new Renderer(opts);
+  let chunks = R.run(events, intern);
+  // (saved results run with other items printed than now: drawn again, the results cut there, Renderer.run)
+  if (R.savedCut !== undefined) { R = new Renderer(Object.assign({}, opts, { sage: Object.assign({}, opts.sage, { savedCut: R.savedCut }) })); chunks = R.run(events, intern); }
   const cites = R.cites ? { all: R.cites.all, keys: [...R.cites.keys.values()], over: R.cites.over, ...(R.cites.allAt !== undefined ? { allAt: R.cites.allAt } : {}) } : { all: false, keys: [], over: false };
   const unknown = [...R.unknown].sort((a, b) => b[1] - a[1]).slice(0, 40);
   return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.problems, cites, beamer: R.cls === "beamer", needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer), stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };

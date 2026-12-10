@@ -95,14 +95,14 @@ export function checkResult(file: string, text: string, r: EngineCheck, images: 
   //  those not run yet, one warning saying how to run them)
   const last = (m?: string) => String(m ?? "").split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "";
   const code = r.sage.map((it, k) => ({ n: k + 1, mode: String(it.mode), line: lineOf(text, it.at ?? -1),
-    state: it.err === "hidden" ? "skipped" : it.err ? `refused: ${it.err}` : it.s === "ok" ? "ok" : it.s === "error" ? `error: ${last(it.msg)}` : it.s === "blocked" ? "blocked" : "not run" }));
+    state: it.err === "untypeset" ? "skipped" : it.err ? `refused: ${it.err}` : it.s === "ok" ? "ok" : it.s === "error" ? `error: ${last(it.msg)}` : it.s === "blocked" ? "blocked" : "not run" }));
   let notRun = 0;
   // (with any PythonTeX or Magma item, "code item": board's rule, as the preview's banner)
   const what = code.some((c) => /^(py|magma)/.test(c.mode)) ? "code item" : "SageTeX item";
   for (const c of code) {
     if (c.state.startsWith("refused") || c.state.startsWith("error")) problems.push({ severity: "error", kind: "code", name: String(c.n), line: c.line, message: `${what} ${c.n} (${c.mode}) ${c.state.startsWith("refused") ? "can't be run" : "failed"}: ${c.state.replace(/^(refused|error): /, "")}` });
     // (one the document never typesets isn't run, as in TeX, and doesn't stop the rest: a warning, #3594)
-    else if (c.state === "skipped") problems.push({ severity: "warning", kind: "code", name: String(c.n), line: c.line, message: `${what} ${c.n} (${c.mode}) isn't run: it is in something the document doesn't typeset (the preamble, a dropped argument, a title field that isn't printed, ...)` });
+    else if (c.state === "skipped") problems.push({ severity: "warning", kind: "code", name: String(c.n), line: c.line, message: `${what} ${c.n} (${c.mode}) isn't run: it is in a title field the document never prints, so, as in TeX, it never runs` });
     else if (c.state === "blocked") problems.push({ severity: "warning", kind: "code", name: String(c.n), line: c.line, message: `${what} ${c.n} (${c.mode}): ${BLOCKED}` });
     else if (c.state === "not run") notRun++;
   }

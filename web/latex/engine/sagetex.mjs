@@ -167,12 +167,17 @@ const WHY = {
   optstoolong: () => "the \\sageplot options are over 1 KiB",
   plotopts: (it) => "this preview supports only width= and height= (a length, or a fraction of \\textwidth) in \\sageplot's options, not: " + (it.name.length > 300 ? it.name.slice(0, 300) + "\u2026" : it.name),
   hidden: () => "this code is inside something the preview doesn't show (an unsupported command's argument, the preamble, or a dropped argument), so it can't be run here",
+  untypeset: () => "this code is in a title field the document never prints (no \\maketitle or \\titlepage prints it, no theme draws it), so, as in TeX, it isn't run",
 };
+// (what the preview can't read in an item's code or options; an item TeX never typesets is skipped even so, as SageTeX
+//  never writes it out: its code is never read (#3594). Not a structural one: an unbalanced or unterminated argument)
+export const SKIPPABLE_ERRS = new Set(["cs", "active", "empty", "toolong", "tabs", "optstoolong", "plotopts"]);
 export const whyRejected = (it) => (WHY[it.err] ? WHY[it.err](it) : "the code can't be read") + ": not run";
-/** An item the document never typesets (err "hidden": the preamble, a dropped argument, a title field \\maketitle doesn't
- * print, beamer furniture the theme doesn't draw): SageTeX never writes it out, so it never runs. The runners skip it
- * (state "skipped"), and the items after it still run, as with TeX (issue #3594); a refused item stops them. */
-export const isSkipped = (it) => it?.err === "hidden";
+/** An item the document never typesets (err "untypeset": in a title field no \\maketitle or \\titlepage prints and no
+ * beamer theme draws, render.mjs): SageTeX never writes it out, so it never runs. The runners skip it (state "skipped"),
+ * and the items after it still run, as with TeX (issue #3594). Any other item the preview doesn't show (err "hidden": an
+ * unused box, a dropped argument, the preamble: TeX may still typeset it) is refused, and stops them, as before. */
+export const isSkipped = (it) => it?.err === "untypeset";
 
 // the state the page sent for item n, if it is for this very item (its key); otherwise "not run"
 // a math region's failed or blocked items, shown after the formula (astra4 S1E01-A1: a boxed "?" alone hides why)
@@ -206,6 +211,20 @@ export function plotOptions(opts) {
   else if (dims.width !== undefined) css.push("height:auto");
   return { style: css.join(";"), ignored };
 }
+/** How many of the saved results are for these very items (savedStates' prefix). Before the renderer knows what the
+ *  document prints (`strict` false), a skipped result (#3594) is taken for the item at its place if it is the same code:
+ *  its key has err "untypeset", which the item gets only then. Once it knows (`strict`, the items as rendered), the
+ *  keys alone: a skipped result for an item now printed, or a run result for one now never typeset, ends the prefix (the
+ *  items after it ran without it, or with it: their values are stale, the renderer's second pass). */
+export function savedPrefix(items, saved, strict = false) {
+  let k = 0;
+  for (; k < items.length && k < saved.length; k++) {
+    const x = saved[k];
+    if (!x || typeof x !== "object" || !["ok", "error", "blocked", "stale", "skipped"].includes(x.s)) break;
+    if (x.key !== itemKey(!strict && x.s === "skipped" ? { ...items[k], err: "untypeset" } : items[k])) break;
+  }
+  return k;
+}
 // a results file's states (`sagebrush latex run`: [{key, s, latex?, src?, msg?}]) for these items, in order, as long
 // as each is for the very item at its place (its key) and every one before it is too; only ok, error, blocked and
 // skipped states, with the fields the renderer shows (each checked again where it is shown: inlineHtml, mathPart).
@@ -214,16 +233,11 @@ export function plotOptions(opts) {
 // (an item whose code is unchanged, after an edit above it), or else the one at its place if that is of the same kind
 // and its code is in the document no more (an item edited in place). A new item, or one whose last Run failed, is
 // not run.
-export function savedStates(items, saved) {
+// `cut`: the prefix at most that long (the renderer's second pass, savedPrefix).
+export function savedStates(items, saved, cut = Infinity) {
   const out = [];
-  let k = 0;
-  for (; k < items.length && k < saved.length; k++) {
-    const x = saved[k];
-    // (a skipped one (#3594) was run's hidden item: its key has err "hidden", which the renderer gives only after this,
-    //  once it knows what the document shows: the same item, if the same code at the same place)
-    if (!x || typeof x !== "object" || x.key !== itemKey(x.s === "skipped" && !items[k].err ? { ...items[k], err: "hidden" } : items[k]) || !["ok", "error", "blocked", "stale", "skipped"].includes(x.s)) break;
-    out.push(shown(x, x.s));
-  }
+  const k = Math.min(savedPrefix(items, saved), cut);
+  for (let q = 0; q < k; q++) out.push(shown(saved[q], saved[q].s));
   const keys = items.map(itemKey), now = new Set(keys), unused = new Map();
   for (let j = k; j < saved.length; j++) {
     const x = saved[j];

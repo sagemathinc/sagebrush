@@ -15,7 +15,7 @@ import { spawn } from "node:child_process";
 import { seenOf, driver, runnable, parseOutput, statesOf, BLOCKED, tally, resultsText, msgOf, MARK, RUN_LIMITS, RESULTS_FORMAT, runAndSave, sessionOf, sandboxEngine, SANDBOX_FAILED, folderFiles, runIn, DEPS_MARK, parseDeps, depsWith, wsReader, checkedResults } from "./run-core.mjs";
 import { Engine, installPythontex } from "./engine/pipeline.mjs";
 import * as pythontexCode from "./engine/pythontex.mjs";
-import { itemKey, savedStates, stateOf, RUN_HINT, PRESENT_RUN_HINT, WRAPPER_VERSION, MAX_RESULT, safeRel, depsOf, staleOf, staleOfSync, sha256hex, readComplete, DEPS_MAX, inlineHtml, blockHtml, mathPart } from "./engine/sagetex.mjs";
+import { itemKey, savedStates, stateOf, STALE_TITLE, RUN_HINT, PRESENT_RUN_HINT, WRAPPER_VERSION, MAX_RESULT, safeRel, depsOf, staleOf, staleOfSync, sha256hex, readComplete, DEPS_MAX, inlineHtml, blockHtml, mathPart } from "./engine/sagetex.mjs";
 import { interactsOf, interactsHtml, INTERACT_LIMITS } from "./interact.ts";
 
 const results = [];
@@ -32,26 +32,30 @@ const item = (mode, code, extra = {}) => { const it = real(mode, code, extra); r
   const st = statesOf(its, [{ s: "ok" }], "");
   check("statesOf: a refused item says why, the next one is not run (M4)", st[1].s === "error" && /TeX command/.test(st[1].msg) && st[2].s === "blocked" && st[2].msg === BLOCKED, st);
   check("statesOf: every state has its item's key", st.every((s, k) => s.key === its[k].key), st);
-  // (an item the document never typesets (hidden: the preamble, a title field not printed, ...) is skipped, not refused:
+  // (an item the document never typesets (untypeset: a title field not printed) is skipped, not refused:
   //  never sent, no result of its own (the next item gets got[0]), never an error, and the items after it still run, as
   //  TeX never writes it out (#3594); first, between others, last, several, and after a failure; a refused one still stops)
-  const hid = (code) => item("sage", code, { err: "hidden" });
+  const hid = (code) => item("sage", code, { err: "untypeset" });
   const sk = [hid("1/0"), item("silent", "x = 1"), hid("2/0"), hid("3/0"), item("sage", "x + 1"), hid("4/0")];
   const skq = runnable(sk), skst = statesOf(sk, [{ s: "ok" }, { s: "ok", latex: "2" }], "");
   check("runnable: a hidden item is skipped, the items after it are still sent (#3594)", JSON.stringify(skq) === JSON.stringify([{ mode: "silent", code: "x = 1" }, { mode: "sage", code: "x + 1" }]), skq);
   check("statesOf: a hidden item is skipped (no error, ran: false) and the results stay aligned (#3594)", skst.map((x) => x.s + (x.latex ? "=" + x.latex : "")).join() === "skipped,ok,skipped,skipped,ok=2,skipped"
-    && skst.filter((x) => x.s === "skipped").every((x) => x.ran === false && /doesn't show/.test(x.msg)) && skst.every((x, k) => x.key === sk[k].key) && JSON.stringify(tally(skst)) === JSON.stringify({ ran: 2, failed: 0 }), skst);
+    && skst.filter((x) => x.s === "skipped").every((x) => x.ran === false && /never prints/.test(x.msg)) && skst.every((x, k) => x.key === sk[k].key) && JSON.stringify(tally(skst)) === JSON.stringify({ ran: 2, failed: 0 }), skst);
   const skf = statesOf([item("sage", "1/0"), hid("y"), item("sage", "2")], [{ s: "error", msg: "ZeroDivisionError" }], "");
   check("statesOf: a hidden item after a failed one is still skipped (never run either way), the next one blocked", skf.map((x) => x.s).join() === "error,skipped,blocked", skf);
   const skr = [hid("1"), item("sage", "x", { err: "cs", name: "foo" }), item("sage", "2")];
   check("runnable/statesOf: a refused item after a hidden one still stops the rest", runnable(skr).length === 0 && statesOf(skr, [], "").map((x) => x.s).join() === "skipped,error,blocked", statesOf(skr, [], ""));
   check("statesOf: only hidden items: nothing sent, every one skipped", runnable([hid("1"), hid("2")]).length === 0 && statesOf([hid("1"), hid("2")], [], "").every((x) => x.s === "skipped"));
+  // (one the preview doesn't show but TeX may typeset (err "hidden": an unused box, a dropped argument, the preamble) is
+  //  refused, and stops the rest, as before)
+  const rfh = [item("sage", "1/0", { err: "hidden" }), item("sage", "2")];
+  check("runnable/statesOf: a hidden (not untypeset) item is refused and stops the rest", runnable(rfh).length === 0 && statesOf(rfh, [], "").map((x) => x.s).join() === "error,blocked", statesOf(rfh, [], ""));
   // (the results file's skipped state read back by the renderer, which marks an item hidden only after reading it: the
   //  items after it keep their own results, not stale; the date \\maketitle doesn't print (acmart), then the body's)
   const skDoc = "\\documentclass{acmart}\n\\usepackage{sagetex}\n\\title{T}\\date{$\\sage{1/0}$}\n\\begin{document}\n\\maketitle\nBody $\\sage{2+3}$.\n\\end{document}\n";
   const skIts = new Engine().update(skDoc).sageItems, skFile = JSON.parse(resultsText(statesOf(skIts.map((x) => ({ ...x, key: itemKey(x) })), [{ s: "ok", latex: "5" }], "")));
   const skBack = new Engine({ sage: { saved: skFile.items } }).update(skDoc);
-  check("savedStates: a skipped item's state doesn't make the items after it stale (#3594)", skIts[0].err === "hidden" && skFile.items.map((x) => x.s).join() === "skipped,ok"
+  check("savedStates: a skipped item's state doesn't make the items after it stale (#3594)", skIts[0].err === "untypeset" && skFile.items.map((x) => x.s).join() === "skipped,ok"
     && skBack.sageStates[1]?.s === "ok" && skBack.sageStates[1].latex === "5" && stateOf(skBack.sageStates, 1, skIts[1]).s === "ok", { file: skFile.items, back: skBack.sageStates });
   const cut = statesOf([item("silent", "a"), item("sage", "b")], [{ s: "ok" }], "the run was stopped");
   check("statesOf: an item after the session stopped says so", cut[1].s === "error" && cut[1].msg === "not run: the run was stopped", cut);
@@ -300,10 +304,20 @@ const sage = (code) => new Promise((res) => {
     const rst = statesOf(rs, parseOutput(rr.out), "");
     check("stop: a refused item says why, and stops the rest; nothing after it is sent", runnable(rs).length === 1 && rst[0].s === "ok" && rst[1].s === "error" && /TeX command/.test(rst[1].msg) && rst[2].s === "blocked" && rst[2].msg === BLOCKED, rst);
     // (a hidden item that would fail never runs, so it never stops the rest: the next items run in the session (#3594))
-    const hs = [item("sage", "1/0", { err: "hidden" }), item("silent", "h_ = 2"), item("sage", "h_ + 3")];
+    const hs = [item("sage", "1/0", { err: "untypeset" }), item("silent", "h_ = 2"), item("sage", "h_ + 3")];
     const hr = await sage(driver(runnable(hs)));
     const hst = statesOf(hs, parseOutput(hr.out), "");
     check("skip: a hidden 1/0 isn't run, and the items after it are (#3594)", hst.map((x) => x.s).join() === "skipped,ok,ok" && hst[2].latex === "5" && !/ZeroDivision/.test(hr.out), { hst, out: hr.out.slice(0, 500) });
+    // (results reused after the title's visibility changed (Codex's #8502 review, 1): the title's item sets a name the
+    //  body reads, so the body's value depends on whether the title was printed when it ran: 9 with \\maketitle, 1
+    //  without. Read back with the other visibility, the body's value is stale, in both directions; with the same, ok)
+    const tdoc = (mk) => "\\documentclass{article}\n\\usepackage{sagetex}\n\\title{$\\sage{globals().update(revvalue=9) or 0}$}\n\\begin{document}\n" + (mk ? "\\maketitle\n" : "") + "Body $\\sage{globals().get('revvalue', 1)}$.\n\\end{document}\n";
+    const tran = async (mk) => { const its = new Engine().update(tdoc(mk)).sageItems.map((x) => ({ ...x, key: itemKey(x) })); const r = await sage(driver(runnable(its))); return JSON.parse(resultsText(statesOf(its, parseOutput(r.out), ""))).items; };
+    const without = await tran(false), withT = await tran(true);
+    const bodyAs = (mk, saved) => { const e = new Engine({ sage: { saved } }).update(tdoc(mk)); return e.sageStates[1]?.s + "=" + e.sageStates[1]?.latex + (e.chunks.join("").includes(STALE_TITLE) ? " marked" : ""); };
+    const vis = { runs: [without.map((x) => x.s + "=" + (x.latex ?? "")).join(), withT.map((x) => x.s + "=" + (x.latex ?? "")).join()], addMaketitle: bodyAs(true, without), removeMaketitle: bodyAs(false, withT), same0: bodyAs(false, without), same1: bodyAs(true, withT) };
+    check("visibility changed since the run: the body's value is stale, both ways (#8502 review 1)", vis.runs[0] === "skipped=,ok=1" && vis.runs[1] === "ok=0,ok=9" && vis.addMaketitle === "stale=1 marked" && vis.removeMaketitle === "stale=9 marked"
+      && vis.same0 === "ok=1" && vis.same1 === "ok=9", vis);
     // (a result over its cap, or a plot that isn't an SVG, fails before the next item runs (daybreak3's STOP-RESULT-1):
     //  the driver checks it as statesOf does, so the later item's code never ran)
     const big = [item("pyblock", "print('x' * 131072)"), item("pycode", "later = 1")];

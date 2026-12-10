@@ -481,10 +481,26 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   const dateDoc = (cls) => "\\documentclass{" + cls + "}\n\\usepackage{sagetex}\n\\title{T}\\author{A}\\date{Computed $\\sage{1/0}$}\n\\begin{document}\n\\maketitle\nBody value $\\sage{2+3}$.\n\\end{document}\n";
   const dRun = (cls) => { const its = new Engine().update(dateDoc(cls)).sageItems.map((x, k) => ({ ...x, key: "k" + k })); const q = runnable(its); return q.map((x) => x.code).join("|") + ":" + statesOf(its, q.map((x) => (x.code === "1/0" ? { s: "error", msg: "ZeroDivisionError" } : { s: "ok", latex: "5" })), "").map((x) => x.s + (x.latex ? "=" + x.latex : "")).join(); };
   check("title-date-sage-never-blocks-body", dRun("acmart") === "2+3:skipped,ok=5" && dRun("IEEEtran") === "2+3:skipped,ok=5" && dRun("article") === "1/0|2+3:error,blocked" && !/Computed/.test(new Engine().update(dateDoc("acmart")).chunks.join("")), ["acmart", "IEEEtran", "article"].map(dRun));
-  // (the same for a beamer field the theme doesn't draw (Rochester's footline): skipped, the frame's item still runs)
-  const furn = new Engine().update(sageDeck("Rochester", "\\title{Long \\sage{1/0}}").replace("x\\end{frame}", "$\\sage{2+3}$\\end{frame}")).sageItems.map((x, k) => ({ ...x, key: "k" + k }));
-  const fq = runnable(furn), fst = statesOf(furn, [{ s: "ok", latex: "5" }], "");
-  check("beamer-furniture-sage-hidden-never-blocks", furn.length === 2 && furn[0].err === "hidden" && JSON.stringify(fq) === JSON.stringify([{ mode: "sage", code: "2+3" }]) && fst[0].s === "skipped" && fst[0].ran === false && fst[1].s === "ok" && fst[1].latex === "5", { furn, fq, fst });
+  // (the same for a beamer field the theme doesn't draw (Rochester's footline), with usepdftitle=false: skipped, the
+  //  frame's item still runs. With beamer's default, \\title and \\author are the PDF's title and author, which TeX reads
+  //  (pdfLaTeX with SageTeX: "Undefined control sequence" at \\begin{document}): refused, as before, and it stops the
+  //  rest; \\date and \\institute aren't read so, and are skipped)
+  const furnOf = (opts, field) => new Engine().update(sageDeck("Rochester", field + "{Long \\sage{1/0}}").replace("{beamer}", opts + "{beamer}").replace("x\\end{frame}", "$\\sage{2+3}$\\end{frame}")).sageItems.map((x, k) => ({ ...x, key: "k" + k }));
+  const furnRun = (its) => { const q = runnable(its); return q.map((x) => x.code).join("|") + ":" + statesOf(its, q.map(() => ({ s: "ok", latex: "5" })), "").map((x) => x.s + (x.latex ? "=" + x.latex : "")).join(); };
+  const furnCases = { pdfFalse: furnRun(furnOf("[usepdftitle=false]", "\\title")), pdfFalseAuthor: furnRun(furnOf("[usepdftitle=false]", "\\author")), dflt: furnRun(furnOf("", "\\title")), dfltAuthor: furnRun(furnOf("", "\\author")), dfltDate: furnRun(furnOf("", "\\date")), dfltInst: furnRun(furnOf("", "\\institute")) };
+  check("beamer-furniture-sage-hidden-never-blocks", furnCases.pdfFalse === "2+3:skipped,ok=5" && furnCases.pdfFalseAuthor === "2+3:skipped,ok=5" && furnCases.dflt === ":error,blocked" && furnCases.dfltAuthor === ":error,blocked"
+    && furnCases.dfltDate === "2+3:skipped,ok=5" && furnCases.dfltInst === "2+3:skipped,ok=5", furnCases);
+  // (an item TeX does typeset though the preview doesn't show it stays refused, and stops the rest, as before #3594's
+  //  skip: an unused box (TeX typesets it at \\sbox), \\marginpar's left argument, a box's item used in an unprinted
+  //  \\title, preamble text)
+  const artOf = (pre, body) => new Engine().update("\\documentclass[twoside]{article}\n\\usepackage{sagetex}\n" + pre + "\\begin{document}\n" + body + "\nBody $\\sage{2+3}$.\n\\end{document}\n").sageItems.map((x, k) => ({ ...x, key: "k" + k }));
+  const typeset = { sbox: furnRun(artOf("", "\\newsavebox{\\unused}\\sbox{\\unused}{$\\sage{1/0}$}")), marginpar: furnRun(artOf("", "\\marginpar[$\\sage{1/0}$]{Right}")),
+    boxInTitle: furnRun(artOf("\\newsavebox{\\a}\\sbox{\\a}{$\\sage{1/0}$}\\title{\\usebox{\\a}}\n", "")), preamble: furnRun(artOf("Preamble $\\sage{1/0}$\n", "")) };
+  check("hidden-but-typeset-sage-still-refused", Object.values(typeset).every((x) => x === ":error,blocked"), typeset);
+  // (an item in an unprinted title is skipped even if the preview can't read its options or code (TeX never reads it):
+  //  \\sageplot[angle=90] (plotopts), \\sage{\\foo} (a TeX command))
+  const unread = { plotopts: furnRun(artOf("\\title{Unused \\sageplot[angle=90]{plot(sin, (0,1))}}\n", "")), cs: furnRun(artOf("\\title{Unused $\\sage{\\foo}$}\n", "")) };
+  check("untypeset-sage-skipped-even-if-unreadable", unread.plotopts === "2+3:skipped,ok=5" && unread.cs === "2+3:skipped,ok=5", unread);
   // (the frame number is beamer's counter, which [noframenumbering] doesn't step (daybreak3, FURN644-FRAME-NO-1): TeX's
   //  1/2, 1/2, 2/2; a plain frame steps it, unless [noframenumbering] too; data-frame stays the frame's index)
   const nums = (src) => [...html(src).matchAll(/<span class="fno">([^<]*)<\/span>/g)].map((m) => m[1]);
