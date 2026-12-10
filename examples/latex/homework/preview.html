@@ -143,10 +143,12 @@ html.tex-print .page.tex-preview { contain: none; overflow: visible; }
 .tex-page .minipage { display: inline-block; vertical-align: middle; }
 .tex-page .minipage.va-t { vertical-align: top; }
 .tex-page .minipage.va-b { vertical-align: bottom; }
-.tex-page .bcols > .col-t { align-self: baseline; }
-.tex-page .bcols > .col-T { align-self: flex-start; }
-.tex-page .bcols > .col-b { align-self: last baseline; }
-.tex-page .bcols > .col-c { align-self: center; }
+.tex-page .bcols { white-space: nowrap; margin: .3em 0; }
+.tex-page .bcols > .minipage { white-space: normal; }
+.tex-page .bcols > .col-t { vertical-align: baseline; baseline-source: first; }
+.tex-page .bcols > .col-b { vertical-align: baseline; baseline-source: last; }
+.tex-page .bcols > .col-T { vertical-align: top; }
+.tex-page .bcols > .col-c { vertical-align: middle; }
 .tex-page .minipage .p { text-indent: 0; }
 .tex-page ul.list, .tex-page ol.list { list-style: none; margin: .5em 0; padding-left: 2.2em; }
 .tex-page ul.list li, .tex-page ol.list li { position: relative; margin: .2em 0; }

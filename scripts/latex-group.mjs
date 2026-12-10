@@ -215,11 +215,11 @@ export const LATEX_LAZY = {
 //  323,172 / 110,132), + 64)
 // (337,705 raw / 115,961 gzip: Dec 7 2026, R0 above on its merge with master 9e09a708, after the clean-room TikZ
 //  (#5731): 337,641 / 115,897 measured on the shipped build (+11,342 / +4,371 over master's 326,299 / 111,526), + 64)
-// (339,477 raw / 116,540 gzip: Dec 9 2026, beamer's columns as a talk writes them: [t], [T], [b], [c] read (the last
-//  wins, the class's [t] the default), a column's own [pos] and overlay, the short form \column<ov>[pos]{width} a group of
-//  its own, widths as TeX reads them: 339,413 / 116,476 measured on the shipped build (+1,772 / +579 over master's
+// (340,006 raw / 116,695 gzip: Dec 9 2026, beamer's columns as a talk writes them: [t], [T], [b], [c] read (the last
+//  wins, the class's [t] the default), a column's own [pos] (inline blocks on one baseline) and overlay (its action), the short form \column<ov>[pos]{width} a group of
+//  its own, widths as TeX reads them: 339,942 / 116,631 measured on the shipped build (+1,772 / +579 over master's
 //  337,641 / 115,897), + 64)
-export const LATEX_CAPS = { raw: 339477, gzip: 116540 };
+export const LATEX_CAPS = { raw: 340006, gzip: 116695 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
