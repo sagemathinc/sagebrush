@@ -1618,6 +1618,18 @@ class RealNumberMP:
         # nonzero number and the infinities
         self._neg = bool(neg) and not m and special in (None, "nan")
 
+    def __getstate__(self):
+        # (a pickle keeps a zero's sign but not a NaN's, as Sage's: #4628)
+        return None, {"_R": self._R, "_m": self._m, "_e": self._e, "_special": self._special,
+                      "_neg": self._neg and not self._special}
+
+    # (a copy is the number itself, -NaN's sign included: numbers are immutable)
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return self
+
     def _signbit(self):
         """Whether the sign is negative, a zero's (-0) and a NaN's included."""
         return self._m < 0 or self._neg or self._special == "-inf"
@@ -2310,7 +2322,8 @@ class RealNumberMP:
             0.75000
         """
         if self._special == "nan":
-            return self
+            # (a new NaN, without -NaN's sign, as Sage's: #4628)
+            return self._nan()
         if self._special in ("+inf", "-inf"):
             # (an infinity's: a zero with its sign, as MPFR's)
             return RealNumberMP(self._R, 0, 0, None, self._special == "-inf")
@@ -2431,6 +2444,10 @@ class RealNumberMP:
             (1.00000000000000e-400, 1.00000000000000e400)
         """
         R = self._R
+        if self._special == "nan":
+            # (a new NaN, without -NaN's sign, and with all=True its negation, as Sage's: #4628)
+            r = self._nan()
+            return [r, -r] if all else r
         if self._special == "-inf" or self._m < 0:
             if not extend:
                 raise ValueError("negative number has no real square root")
@@ -2834,8 +2851,11 @@ class RealNumberMP:
         t = self._small("sinh")
         if t is not None:
             return t
+        if self._special == "nan":
+            # (a new NaN, without -NaN's sign, as Sage's: #4628)
+            return self._nan()
         if self._special or self._m == 0:
-            return self  # (sinh of +-oo and nan is itself)
+            return self  # (sinh of +-oo is itself)
         big = self._big_hyp()
         if big is not None:
             return big
@@ -2920,6 +2940,9 @@ class RealNumberMP:
         t = self._small("arcsinh")
         if t is not None:
             return t
+        if self._special == "nan":
+            # (a new NaN, without -NaN's sign, as Sage's: #4628)
+            return self._nan()
         if self._special or self._m == 0:
             return self
         if self._m < 0:
@@ -3097,7 +3120,10 @@ class RealNumberMP:
             (+infinity, +infinity, NaN)
         """
         R = self._R
-        if self._special == "+inf" or self._special == "nan":
+        if self._special == "nan":
+            # (a new NaN, without -NaN's sign, as Sage's: #4628)
+            return self._nan()
+        if self._special == "+inf":
             return self
         if self._special == "-inf":
             raise NotImplementedError("log_gamma(-infinity) is not available in sagebrush yet (Sage raises an error too)")

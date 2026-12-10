@@ -33,3 +33,28 @@ test("a negated RealField(p) NaN keeps its sign in sign_mantissa_exponent() (#46
     "NaN True False True False False 0 True True\n" +
     "(-1, 0, -4611686018427387903) (1, 0, -4611686018427387903) (-1, 0, 0)\n");
 });
+
+// Only -x, abs(x), copies and a conversion keep or set a NaN's sign: frac,
+// sqrt, sinh, arcsinh and log_gamma give a new NaN, sqrt(all=True) both NaNs,
+// and a pickle drops the sign (a zero's is kept), as Sage 10.10's (review of
+// #10427).
+test("RealField(p) functions and pickles of -NaN give a NaN without its sign (#4628)", () => {
+  const r = run([
+    "import copy, pickle",
+    "R = RealField(80); x = -R('NaN')",
+    "print([getattr(x, f)().sign_mantissa_exponent()[0] for f in ['frac', 'sinh', 'arcsinh', 'log_gamma', 'sqrt']])",
+    "print([v.sign_mantissa_exponent()[0] for v in x.sqrt(all=True)], [v.sign_mantissa_exponent()[0] for v in RealField(3)('NaN').sqrt(all=True)])",
+    "print([pickle.loads(pickle.dumps(x, protocol=p)).sign_mantissa_exponent()[0] for p in (2, 3, 4, 5)])",
+    "print([pickle.loads(pickle.dumps(v, protocol=4)) for v in (-R(0), R(-1.5), R('-inf'))])",
+    "print(copy.copy(x).sign_mantissa_exponent()[0], copy.deepcopy(x).sign_mantissa_exponent()[0], copy.copy(-R(0)))",
+    "print(R('inf').sinh(), R(0).arcsinh(), R('inf').log_gamma(), R(4).sqrt(all=True))",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.stderr.slice(-400));
+  assert.equal(r.stdout,
+    "[1, 1, 1, 1, 1]\n" +
+    "[1, -1] [1, -1]\n" +
+    "[1, 1, 1, 1]\n" +
+    "[-0.00000000000000000000000, -1.5000000000000000000000, -infinity]\n" +
+    "-1 -1 -0.00000000000000000000000\n" +
+    "+infinity 0.00000000000000000000000 +infinity [2.0000000000000000000000, -2.0000000000000000000000]\n");
+});
