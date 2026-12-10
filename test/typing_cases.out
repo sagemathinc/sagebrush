@@ -130,3 +130,59 @@ True [('T', 'R'), ('T', 'R'), ('T', 'R'), ('T', 'R'), ('T', 'R'), ('T', 'R'), ('
 False []
 True [('D', 'A'), ('D', 'A'), ('D', 'A'), ('D', 'A'), ('D', 'A'), ('D', 'A'), ('D', 'A')]
 True [('B', 'A'), ('E', 'G')]
+TypeVar __name__ True <member '__name__' of 'typing.TypeVar' objects> TypeVar.__name__ True None
+TypeVar __covariant__ True <member '__covariant__' of 'typing.TypeVar' objects> TypeVar.__covariant__ True None
+TypeVar __contravariant__ True <member '__contravariant__' of 'typing.TypeVar' objects> TypeVar.__contravariant__ True None
+TypeVar __infer_variance__ True <member '__infer_variance__' of 'typing.TypeVar' objects> TypeVar.__infer_variance__ True None
+TypeVar __bound__ False <attribute '__bound__' of 'typing.TypeVar' objects> TypeVar.__bound__ True None
+TypeVar __constraints__ False <attribute '__constraints__' of 'typing.TypeVar' objects> TypeVar.__constraints__ True None
+TypeVar __default__ False <attribute '__default__' of 'typing.TypeVar' objects> TypeVar.__default__ True None
+TypeVar evaluate_bound False <attribute 'evaluate_bound' of 'typing.TypeVar' objects> TypeVar.evaluate_bound True None
+TypeVar evaluate_constraints False <attribute 'evaluate_constraints' of 'typing.TypeVar' objects> TypeVar.evaluate_constraints True None
+TypeVar evaluate_default False <attribute 'evaluate_default' of 'typing.TypeVar' objects> TypeVar.evaluate_default True None
+ParamSpec __name__ True <member '__name__' of 'typing.ParamSpec' objects> ParamSpec.__name__ True None
+ParamSpec __bound__ True <member '__bound__' of 'typing.ParamSpec' objects> ParamSpec.__bound__ True None
+ParamSpec __covariant__ True <member '__covariant__' of 'typing.ParamSpec' objects> ParamSpec.__covariant__ True None
+ParamSpec __contravariant__ True <member '__contravariant__' of 'typing.ParamSpec' objects> ParamSpec.__contravariant__ True None
+ParamSpec __infer_variance__ True <member '__infer_variance__' of 'typing.ParamSpec' objects> ParamSpec.__infer_variance__ True None
+ParamSpec args False <attribute 'args' of 'typing.ParamSpec' objects> ParamSpec.args True Represents positional arguments.
+ParamSpec kwargs False <attribute 'kwargs' of 'typing.ParamSpec' objects> ParamSpec.kwargs True Represents keyword arguments.
+ParamSpec __default__ False <attribute '__default__' of 'typing.ParamSpec' objects> ParamSpec.__default__ True The default value for this ParamSpec.
+ParamSpec evaluate_default False <attribute 'evaluate_default' of 'typing.ParamSpec' objects> ParamSpec.evaluate_default True None
+TypeVarTuple __name__ True <member '__name__' of 'typing.TypeVarTuple' objects> TypeVarTuple.__name__ True None
+TypeVarTuple __default__ False <attribute '__default__' of 'typing.TypeVarTuple' objects> TypeVarTuple.__default__ True The default value for this TypeVarTuple.
+TypeVarTuple evaluate_default False <attribute 'evaluate_default' of 'typing.TypeVarTuple' objects> TypeVarTuple.evaluate_default True None
+ParamSpecArgs __origin__ True <member '__origin__' of 'typing.ParamSpecArgs' objects> ParamSpecArgs.__origin__ True None
+ParamSpecKwargs __origin__ True <member '__origin__' of 'typing.ParamSpecKwargs' objects> ParamSpecKwargs.__origin__ True None
+TypeAliasType __name__ True <member '__name__' of 'typing.TypeAliasType' objects> TypeAliasType.__name__ True None
+TypeAliasType __parameters__ False <attribute '__parameters__' of 'typing.TypeAliasType' objects> TypeAliasType.__parameters__ True None
+TypeAliasType __type_params__ False <attribute '__type_params__' of 'typing.TypeAliasType' objects> TypeAliasType.__type_params__ True None
+TypeAliasType __value__ False <attribute '__value__' of 'typing.TypeAliasType' objects> TypeAliasType.__value__ True None
+TypeAliasType evaluate_value False <attribute 'evaluate_value' of 'typing.TypeAliasType' objects> TypeAliasType.evaluate_value True None
+T True T True True
+TypeVar __name__ readonly attribute
+TypeVar __name__ readonly attribute
+TypeVar __covariant__ readonly attribute
+TypeVar __covariant__ readonly attribute
+TypeVar __bound__ attribute '__bound__' of 'typing.TypeVar' objects is not writable
+TypeVar __bound__ attribute '__bound__' of 'typing.TypeVar' objects is not writable
+ParamSpec __bound__ readonly attribute
+ParamSpec __bound__ readonly attribute
+ParamSpec args attribute 'args' of 'typing.ParamSpec' objects is not writable
+ParamSpec args attribute 'args' of 'typing.ParamSpec' objects is not writable
+ParamSpecArgs __origin__ readonly attribute
+ParamSpecArgs __origin__ readonly attribute
+TypeVarTuple __name__ readonly attribute
+TypeVarTuple __name__ readonly attribute
+TypeAliasType __name__ readonly attribute
+TypeAliasType __name__ readonly attribute
+TypeAliasType __value__ attribute '__value__' of 'typing.TypeAliasType' objects is not writable
+TypeAliasType __value__ attribute '__value__' of 'typing.TypeAliasType' objects is not writable
+0 readonly attribute T
+1 readonly attribute T
+2 readonly attribute T
+T True <class 'int'>
+TypeError descriptor '__name__' for 'typing.TypeVar' objects doesn't apply to a 'int' object
+TypeError descriptor '__name__' for 'typing.TypeVar' objects doesn't apply to a 'int' object
+AttributeError readonly attribute
+TypeError descriptor '__bound__' for 'typing.TypeVar' objects doesn't apply to a 'int' object

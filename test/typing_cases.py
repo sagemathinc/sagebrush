@@ -448,3 +448,40 @@ def union_eq_sizes_and_probe():
 
 
 union_eq_sizes_and_probe()
+
+
+# (the C types' descriptors, as CPython's: Py_READONLY members a member_descriptor, the other attributes a setter-less
+# getset_descriptor, each named by the tp_name, "typing.TypeVar"; a member's store "readonly attribute", a getset's
+# "... is not writable"; a wrong receiver refused (#6059))
+def c_type_descriptors():
+    import inspect
+    P = ParamSpec("P")
+    for cls in (TypeVar, ParamSpec, TypeVarTuple, typing.ParamSpecArgs, typing.ParamSpecKwargs, TypeAliasType):
+        for k, v in cls.__dict__.items():
+            if (not k.startswith("_") or k.startswith("__")) and k != "__module__":  # (TypeAliasType's: not yet its getset)
+                if inspect.ismemberdescriptor(v) or inspect.isgetsetdescriptor(v):
+                    print(cls.__name__, k, inspect.ismemberdescriptor(v), v, v.__qualname__, v.__objclass__ is cls, v.__doc__)
+    T = TypeVar("T", bound=int, covariant=True)
+    d = TypeVar.__dict__["__name__"]
+    print(d.__get__(T), d.__get__(None, TypeVar) is d, T.__name__, T.__covariant__, P.args.__origin__ is P)
+    for o, n in ((T, "__name__"), (T, "__covariant__"), (T, "__bound__"), (P, "__bound__"), (P, "args"), (P.args, "__origin__"),
+                 (TypeVarTuple("Ts"), "__name__"), (TypeAliasType("A", int), "__name__"), (TypeAliasType("A", int), "__value__")):
+        for f in (lambda: setattr(o, n, 1), lambda: delattr(o, n)):
+            try:
+                f(); print("no error")
+            except AttributeError as e:
+                print(type(o).__name__, n, e)
+    for i in range(3):  # (a site read and stored again and again: its cache never takes the store)
+        try:
+            T.__name__ += "x"
+        except AttributeError as e:
+            print(i, e, T.__name__)
+    print(T.__name__, T.__covariant__, T.__bound__)
+    for f in (lambda: d.__get__(1), lambda: d.__set__(1, "x"), lambda: d.__set__(T, "x"), lambda: TypeVar.__dict__["__bound__"].__get__(1)):
+        try:
+            f()
+        except (TypeError, AttributeError) as e:
+            print(type(e).__name__, e)
+
+
+c_type_descriptors()
