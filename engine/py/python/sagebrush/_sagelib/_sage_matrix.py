@@ -4247,6 +4247,16 @@ def block_matrix(*args, **kwds):
     for j, w in enumerate(widths):
         if w is None:
             widths[j] = heights[j] if j < len(heights) else 1
+    # (the sizes above come from the first matrix in each row and column;
+    # every other matrix block must agree with them, as in Sage, even when
+    # the shared dimension is 0)
+    for i, r in enumerate(grid):
+        for j, b in enumerate(r):
+            if is_m(b):
+                if b.nrows() != heights[i]:
+                    raise ValueError("incompatible submatrix heights")
+                if b.ncols() != widths[j]:
+                    raise ValueError("incompatible submatrix widths")
     _shape(sum(heights), sum(widths))
     if base is None:
         base = sa.QQ if any(is_m(b) and b._base is sa.QQ for r in grid for b in r) or any(
