@@ -647,3 +647,49 @@ None
       - A number that will be interpreted as a color
         according to scatter3d.marker.colorscale
       - A list or array of any of the above
+== bad-msize-np-complex
+!! ValueError: 
+    Invalid element(s) received for the 'size' property of scatter3d.marker
+        Invalid elements include: [np.complex64(-0-1j)]
+
+    The 'size' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msize-np-complex-nan
+!! ValueError: 
+    Invalid element(s) received for the 'size' property of scatter3d.marker
+        Invalid elements include: [np.complex128(nan+0j), np.complex128(-1+0j)]
+
+    The 'size' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msize-py-complex
+!! TypeError: '<=' not supported between instances of 'int' and 'complex'
+== bad-msize-np-big-uint
+!! ValueError: 
+    Invalid element(s) received for the 'size' property of scatter3d.marker
+        Invalid elements include: [-1]
+
+    The 'size' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msize-np-big-int
+!! ValueError: 
+    Invalid element(s) received for the 'size' property of scatter3d.marker
+        Invalid elements include: [np.int64(-9223372036854775808)]
+
+    The 'size' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msize-np-complex-scalar
+!! ValueError: 
+    Invalid value of type 'numpy.complex64' received for the 'size' property of scatter3d.marker
+        Received value: np.complex64(-0-1j)
+
+    The 'size' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+      - A tuple, list, or one-dimensional numpy array of the above
+== msize-np-big-uint-scalar
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid'}, 'marker': {'size': 9007199254740993, 'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== width-np-big-int-scalar
+[{'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'color': '#636efa', 'dash': 'solid', 'width': 9223372036854775807}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]

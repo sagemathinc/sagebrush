@@ -118,12 +118,24 @@ class Number(_Validator):
         return desc + self._array_line()
 
     def in_range(self, e):
-        return not self.has_min_max or self.min_val <= e <= self.max_val  # (NaN is out of every range)
+        if not self.has_min_max:
+            return True
+        # (a NumPy number compared as NumPy compares it, by its exact value: an integer past 2**53 too, and a
+        # complex number in NumPy's order, its real part and then its imaginary part)
+        if _numpy_scalar(e, "integer"):
+            e = int(e)
+        elif _numpy_scalar(e, "complexfloating"):
+            e = complex(e)
+            return (self.min_val, 0) <= (e.real, e.imag) <= (self.max_val, 0)
+        return self.min_val <= e <= self.max_val  # (NaN is out of every range)
 
     def invalid_elements(self, v):
         if _is_homogeneous_array(v):
-            # (plotly takes an array of integers or floats only, then checks its values' range)
+            # (plotly takes an array of integers or floats only, by its own dtype before converting it: a pandas
+            # str or object column is not numeric; then checks its values' range)
             import numpy as np
+            if getattr(getattr(v, "dtype", None), "kind", "iuf") not in "iuf":
+                self.raise_invalid_val(v)
             a = np.asarray(v)
             if a.dtype.kind not in "iuf":
                 self.raise_invalid_val(v)
@@ -138,7 +150,7 @@ class Number(_Validator):
         self.refuse_array(v)
         if not isinstance(v, numbers.Number) or _numpy_scalar(v, "bool", "bool_"):
             self.raise_invalid_val(v)
-        if self.has_min_max and not (self.min_val <= v <= self.max_val):
+        if not self.in_range(v):
             self.raise_invalid_val(v)
         return v
 
