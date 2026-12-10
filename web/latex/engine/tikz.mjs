@@ -13,7 +13,7 @@
 // Geometry: the picture's user space is TeX points (1 cm = 72.27/2.54 pt), y up; a path is lines and cubic Béziers in
 // user space, mapped by the current affine transform at the end (an affine map takes a Bézier to a Bézier exactly).
 
-import { expandForeach, plotHandler, plotSamples, smoothCurve } from "./tikz-plot.mjs";
+import { dimenSp, expandForeach, plotHandler, plotSamples, smoothCurve } from "./tikz-plot.mjs";
 export const TIKZ_LIMITS = {
   ITEMS: 20000,            // path segments in one picture
   EXPAND: 10000,           // \foreach body expansions in one picture, all loops together
@@ -153,6 +153,9 @@ export function evalMath(text) {
         i += m[0].length; let v = parseFloat(m[0]);
         ws();
         const u = /^(pt|cm|mm|in|bp|pc|sp|em|ex)(?![A-Za-z])/.exec(s.slice(i));
+        // (pgfmath holds a number as a TeX dimension, so a plain decimal, or one in pt, is read to the nearest sp,
+        //  2^-16 pt: 0.0002 is 13sp and 0.0002*10000 is 1.98364, as TeX Live draws it. Larger ones stay as they are.)
+        if (m[0] === m[1] && v < 16384 && (!u || u[1] === "pt")) v = dimenSp(m[0] + "pt") / 65536;
         if (u) { i += u[0].length; v *= UNITS[u[1]]; units = true; }
         return v;
       }

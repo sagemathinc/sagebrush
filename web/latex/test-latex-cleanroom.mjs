@@ -89,6 +89,24 @@ const same = (a, b) => a.length === b.length && a.every((p, i) => p.length === b
     check(got && same(got, [want]), "tikz " + id, { source, got, err, want });
   }
 
+  // #5738: pgfmath reads a number into sp, so a tiny domain's end 0.0002 is 13sp, and TeX Live's plot of
+  // \x*10000 ends at about 56.44pt (2cm, 56.91pt, from the exact decimal). The same for samples at, a
+  // negative domain, a coordinate and a number in pt; a number with another unit, an exponent or past 16383 is as written.
+  for (const [what, source, y] of [
+    ["tiny domain", String.raw`\draw plot[domain=0:0.0002,samples=4] (0,{\x*10000});`, 56.44],
+    ["tiny samples at", String.raw`\draw plot[samples at={0,0.0002}] (0,{\x*10000});`, 56.44],
+    ["tiny negative domain", String.raw`\draw plot[domain=0:-0.0002,samples=4] (0,{\x*10000});`, -56.44],
+    ["tiny coordinate", String.raw`\draw (0,0) -- (0,{0.0002*10000});`, 56.44],
+    ["tiny coordinate in pt", String.raw`\draw (0,0) -- (0,{0.0002pt*10000});`, 1.98],
+  ]) {
+    let got = null, err = null;
+    try { got = paths(source)?.[0]?.at(-1); } catch (e) { err = e.why ?? e.message; }
+    check(got && got[1] === 0 && Math.abs(got[2] - y) <= TOL, "tikz sp-rounded number: " + what, { source, got, err, y });
+  }
+  check(evalMath("0.0002*10000").v === 130000 / 65536 && evalMath("-0.0002").v === -13 / 65536
+    && evalMath("1e-4*10000").v === 1 && evalMath("16384.00001").v === 16384.00001 && evalMath("0.5cm").v === 0.5 * 72.27 / 2.54,
+  "pgfmath numbers read to the nearest sp", [evalMath("0.0002*10000").v, evalMath("16384.00001").v]);
+
   const nested = "1/-".repeat(TIKZ_LIMITS.EXPR_DEPTH + 1) + "1";
   let why = null;
   try { paths(`\\draw plot[samples at={1,2}] (\\x,{${nested}});`); } catch (e) { why = e.why; }
