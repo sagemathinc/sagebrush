@@ -7,6 +7,7 @@ import { FakeFileSync } from "./file-sync.ts";
 import { projectPort, PROJECT_BOUNDS } from "./project-port.ts";
 import { fileHandler } from "../shell/file-channel.ts";
 import { attachProjectFiles } from "./notebook-files.ts";
+import { relayChannel, writeAnswer, relayRoom, RELAY_JSON, RELAY_LIST, RELAY_LIST_ENTRIES } from "../file-relay.ts";
 
 let failures = 0;
 const ok = (c, msg) => {
@@ -586,6 +587,46 @@ function session(opts = {}) {
   a.take({ fileReq: { op: "openw", args: { path: "/course/hw1/x.txt", create: true, trunc: true, excl: false } }, body: null, fileId: 1 });
   for (let i = 0; i < 50 && !counts.length; i++) await new Promise((r) => setTimeout(r, 10));
   ok(counts.at(-1) === 1, `a write pending: the page told (${counts})`);
+}
+
+// A folder of 10,000 entries lists through the relay however its names escape in JSON (#5460: 10,000 names of 249 '"'
+// and five digits, 5 MB as JSON, were E2BIG in 4 MiB); a listing still too large is refused in words
+{
+  const fs = new FakeFileSync();
+  fs.addFolder("/course/hw1/d");
+  let names = [];
+  const real = fs.list.bind(fs);
+  fs.list = async (d) => (d === "course/hw1/d" ? names.map((name) => ({ name, isDir: false, size: 0, version: "v1" })) : real(d));
+  const answers = [];
+  const a = attachProjectFiles({ postMessage: (m) => answers.push(m) }, { files: fs, gen: 1, folder: "/course/hw1" });
+  let id = 0;
+  // the page's answer to a list, then the worker's request answered with it on its own buffer, as a plain worker's is
+  const list = async (ns) => {
+    names = ns;
+    a.fresh();
+    const n = ++id;
+    a.take({ fileReq: { op: "list", args: { path: "/course/hw1/d" } }, body: null, fileId: n });
+    for (let i = 0; i < 500 && !answers.some((m) => m.fileAns === n); i++) await new Promise((r) => setTimeout(r, 10));
+    const m = answers.find((m) => m.fileAns === n);
+    const ch = relayChannel((q) => writeAnswer(q.buffer, m.status, m.bytes), new Int32Array(new SharedArrayBuffer(4)));
+    try {
+      return ch.request({ op: "list", args: { path: "/course/hw1/d" } }).json;
+    } catch (e) {
+      return { code: e.code, message: e.message };
+    }
+  };
+  ok(RELAY_LIST_ENTRIES === PROJECT_BOUNDS.entries && relayRoom("list") === RELAY_LIST && relayRoom("stat") === RELAY_JSON, `a listing's room is for ${PROJECT_BOUNDS.entries} entries (${RELAY_LIST} bytes); a stat's stays ${RELAY_JSON}`);
+  const quotes = Array.from({ length: 10_000 }, (_, i) => '"'.repeat(249) + String(i).padStart(5, "0"));
+  const r1 = await list(quotes);
+  ok(Array.isArray(r1) && r1.length === 10_000 && r1.every((x, i) => x === quotes[i]), `10,000 names of 249 '"' and five digits (${JSON.stringify(quotes).length} bytes as JSON): all listed (${JSON.stringify(r1).slice(0, 80)})`);
+  // (the worst: 255 bytes, each a control character, 6 bytes as \u00XX)
+  const ctl = (len) => Array.from({ length: 10_000 }, (_, i) => "\x01".repeat(len - 5) + [...String(i).padStart(5, "0")].map((d) => String.fromCharCode(14 + +d)).join(""));
+  const worst = ctl(255);
+  const r2 = await list(worst);
+  ok(Array.isArray(r2) && r2.length === 10_000 && r2.every((x, i) => x === worst[i]), `10,000 names of 255 control characters (${JSON.stringify(worst).length} bytes as JSON): all listed`);
+  const r3 = await list(ctl(256));
+  ok(r3?.code === "E2BIG" && /listing is \d+ bytes, more than the \d+ a file request carries/.test(r3.message), `names longer than 255 bytes, past the room: E2BIG in words (${JSON.stringify(r3).slice(0, 160)})`);
+  await a.close();
 }
 
 console.log(failures ? `${failures} FAILED` : "all passed");
