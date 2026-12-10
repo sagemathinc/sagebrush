@@ -19,12 +19,21 @@ __all__ = ["seed", "rand", "randn", "random", "random_sample", "ranf", "sample",
            "choice", "shuffle", "permutation", "RandomState", "Generator", "default_rng", "get_state", "set_state"]
 
 
+_INTP_MAX = 2**63 - 1
+
+
 def _dim(d):
     # (one dimension of a shape, as NumPy reads it: through __index__, so a NumPy integer is an int; a bool or a
-    # float is refused)
+    # float is refused; then past intp refused)
     if isinstance(d, (bool, _np.bool_)):
         raise TypeError("an integer is required")
-    return _nonneg_dim(_operator.index(d))
+    return _intp_dim(_operator.index(d))
+
+
+def _intp_dim(n):
+    if n > _INTP_MAX or n < -_INTP_MAX - 1:
+        raise ValueError("Maximum allowed dimension exceeded")
+    return n
 
 
 def _nonneg_dim(n):
@@ -33,11 +42,20 @@ def _nonneg_dim(n):
     return n
 
 
+def _dims(ds):
+    # (every dimension read and range-checked, in order, before any is refused as negative, as NumPy's shape
+    # conversion: (-1, 2**63) is past intp, not negative)
+    dims = [_dim(d) for d in ds]
+    for n in dims:
+        _nonneg_dim(n)
+    return dims
+
+
 def _size(size):
     if size is None:
         return None
     if isinstance(size, (tuple, list)):
-        return [_dim(d) for d in size]
+        return _dims(size)
     # (__index__ read once, as NumPy reads it)
     if not isinstance(size, (bool, _np.bool_)):
         try:
@@ -45,12 +63,12 @@ def _size(size):
         except TypeError:
             n = None
         if n is not None:
-            return [_nonneg_dim(n)]
+            return [_nonneg_dim(_intp_dim(n))]
     raise TypeError(f"expected a sequence of integers or a single integer, got '{size}'")
 
 
 def _sz(*args):
-    return [_dim(d) for d in args] if args else None
+    return _dims(args) if args else None
 
 
 def _scalar_or(x):
@@ -203,8 +221,8 @@ class RandomState:
         return _gamma(self._g, shape, scale, size)
 
     def randint(self, low, high=None, size=None, dtype=int):
-        # (Python ints for the bounds and a non-negative size, the default dtype: the draw at once, as below)
-        if dtype is int and type(low) is int and type(high) is int and type(size) is int and low < high and size >= 0:
+        # (Python ints for the bounds and a non-negative intp size, the default dtype: the draw at once, as below)
+        if dtype is int and type(low) is int and type(high) is int and type(size) is int and low < high and 0 <= size <= _INTP_MAX:
             return _r.bounded(self._g, low, high - 1, [size], False)
         if high is None:
             low, high = 0, low

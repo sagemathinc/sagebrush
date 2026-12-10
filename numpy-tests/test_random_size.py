@@ -1,6 +1,7 @@
 # A draw's size as NumPy reads it: NumPy integers are sizes (scikit-learn
 # passes them), bools, floats and negative sizes are refused, with NumPy's
-# errors, by RandomState, the module functions and Generator alike.
+# errors, by RandomState, the module functions and Generator alike; one past
+# intp is NumPy's "Maximum allowed dimension exceeded".
 import numpy as np
 
 
@@ -55,6 +56,30 @@ for name, f in [
     ("negative.rand", lambda: r.rand(-1)),
     ("negative.randint", lambda: r.randint(3, size=-2)),
     ("negative.tuple", lambda: r.random_sample((2, -1))),
+    # past intp: "Maximum allowed dimension exceeded", every dimension read before any is refused as negative (#6429)
+    ("big.randint", lambda: r.randint(0, 5, 2**63)),
+    ("big.randint-tuple", lambda: r.randint(0, 5, (2**63,))),
+    ("big.randint-2**64", lambda: r.randint(0, 5, 2**64)),
+    ("big.randint-uint64", lambda: r.randint(0, 5, np.uint64(2**63))),
+    ("big.randint-low", lambda: r.randint(0, 5, -2**63 - 1)),
+    ("big.randint-int8", lambda: r.randint(0, 5, 2**63, dtype=np.int8)),
+    ("big.random_sample", lambda: r.random_sample(2**63)),
+    ("big.rand", lambda: r.rand(2, 2**63)),
+    ("big.rand-negative", lambda: r.rand(-1, 2**63)),
+    ("big.randn", lambda: r.randn(2**63)),
+    ("big.normal", lambda: r.normal(0, 1, (2**63, -1))),
+    ("big.poisson", lambda: r.poisson(3.0, (0, 2**63))),
+    ("big.choice", lambda: r.choice(5, 2**63)),
+    ("big.module", lambda: np.random.randint(0, 5, 2**63)),
+    ("big.g.integers", lambda: g.integers(0, 5, 2**63)),
+    ("big.g.random", lambda: g.random((-1, 2**63))),
+    ("big.g.normal", lambda: g.normal(size=2**63)),
+    ("big.g.choice", lambda: g.choice(5, 2**63)),
+    ("big.bool-first", lambda: r.random_sample((True, 2**63))),
+    ("big.bool-after", lambda: r.random_sample((2**63, True))),
+    ("big.float-after", lambda: r.random_sample((2**63, 1.5))),
+    ("big.intp-max", lambda: r.randint(0, 5, 2**63 - 1)),
+    ("big.intp-min", lambda: r.randint(0, 5, -2**63)),
 ]:
     show(name, f)
 
