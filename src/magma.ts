@@ -1470,7 +1470,7 @@ class Parser {
       if (tooDeep(lines.map((l) => saveInd + l))) lines = withoutFrames(lines);
     }
     // (what its frame shows, and how it prints: function(x) ... end function)
-    lines.push(`_m._fninfo(${name}, ${frameLabel(frame)}, ${frame.line}, ${paramNames(p.names)}, ${fn.procedure ? "True" : "False"})`);
+    lines.push(`_m._fninfo(${name}, ${frameLabel(frame)}, ${frame.line}, ${paramNames(p.names)}, ${fn.procedure ? "True" : "False"}, ${JSON.stringify(p.optNames.join(","))})`);
     this.assigned.length = a0;
     if (!this.capturing && !this.compRead) this.uses.length = 0;
     return lines;
@@ -1784,12 +1784,13 @@ class Parser {
     // (Magma evaluates a call's parameters before its arguments, and of a parameter given twice keeps the first:
     // where the order could show (a literal can't do anything, a name's read can fail) or a name is repeated, the
     // callee is bound to them first, _m._kwc(f, "P", v, ...), and called with the arguments: no deeper, no new scope)
-    const literal = (x: string) => /^(?:-?\d+|True|False|None|"[^"\\]*")$/.test(x);
-    const repeated = new Set(kw.map(([k]) => k)).size < kw.length;
-    if (repeated || (kw.some(([, v]) => !literal(v)) && pos.some((x) => !literal(x)))) {
+    // (a call with parameters always goes through _m._kwc, which checks a user program's arguments and parameters
+    // before it starts, in Magma's words: a parameter it doesn't declare is never bound to one of its arguments or
+    // captured names, #7438)
+    if (kw.length) {
       return { code: pos.join(", "), refs, refPos, kwc: kw.map(([k, v]) => `${JSON.stringify(k)}, ${v}`).join(", ") };
     }
-    return { code: [...pos, ...opts].join(", "), refs, refPos };
+    return { code: pos.join(", "), refs, refPos };
   }
 
   postfix(card = false): string {
@@ -1822,7 +1823,7 @@ class Parser {
         }
         // a procedure statement's call: the callee is told which arguments
         // are references (_m._refcall), as AssignNames checks them
-        if (a.kwc) e = `_m._kwc(${e}, ${a.kwc})`;
+        if (a.kwc) e = `_m._kwc(${e}, ${lp.line}, ${lp.col}, ${a.kwc})`;
         if (a.refs.length) e = `_m._refcall(${e}, [${a.refPos.join(", ")}], ${a.code})`;
         else {
           // (a callee that isn't a name, 2(3), (f)(x), g()(3), goes through _m._call too, which refuses a value
