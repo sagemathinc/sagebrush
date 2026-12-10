@@ -33,6 +33,7 @@ import { notebookFileText, boardFileText } from "./file-bytes";
 import { Images } from "../board/images";
 import { tauri } from "../tauri-ipc";
 import { boardPictureFiles } from "./board-pictures";
+import { ATTACH_ROOT, imageFolder } from "./image-store";
 
 export type DiskStat = { path: string; dir: boolean; size: number; mtime: number; sha256?: string | null };
 /** What the page expects a file to be (disk.rs Expect). */
@@ -197,6 +198,11 @@ async function importAt(ws: any, d: string, alias: Map<string, string>, rev: Map
 }
 
 const enc = new TextEncoder(), dec = new TextDecoder();
+/** The id of the board whose pictures' folder (board-pictures.ts) holds workspace path `p` (or is it), else null. */
+const pictureBoard = (p: string | undefined): string | null => {
+  const m = p?.startsWith(ATTACH_ROOT + "/board-") ? /^([A-Za-z0-9_-]+)(\/|$)/.exec(p.slice(ATTACH_ROOT.length + 7)) : null;
+  return m && imageFolder("board", m[1]) ? m[1] : null;
+};
 export async function sha256Hex(b: Uint8Array): Promise<string> {
   return [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
@@ -403,9 +409,11 @@ export class DiskMirror {
   /** A notebook's save (its id): its file's contents, read now, written.  (Its path is read with them; once known, the
    * task merges into a write of that file still waiting, as add does.)  A notebook that isn't in the workspace (one
    * opened from a file on the computer) has nothing to write here. */
-  docSaved(ref: string) {
+  docSaved(ref: string) { this.saved("notebook", ref); }
+  /** A notebook's or board's contents (by its id) written, its path read with them (docSaved). */
+  private saved(kind: "notebook" | "board", ref: string) {
     const slot: Write = { k: "write", path: "", bytes: Promise.resolve(null), capture: async () => {
-      const p: string | undefined = await this.ws.pathOf("notebook", ref);
+      const p: string | undefined = await this.ws.pathOf(kind, ref);
       if (!p) return null;
       slot.path = p;
       return fileBytes(this.ws, p);
@@ -519,6 +527,12 @@ export class DiskMirror {
 
   private op(op: any) {
     if (op.origin === "server" || this.quiet.has(op.path)) return;
+    this.task(op);
+    // (a file of a board's pictures made, changed, moved or removed (#4362): the board's file, which embeds them
+    // (fileBytes), written again after it; a board's copy makes the board before it copies its pictures)
+    for (const ref of new Set([pictureBoard(op.path), pictureBoard(op.to)])) if (ref) this.saved("board", ref);
+  }
+  private task(op: any) {
     const p: string = op.path, to: string | undefined = op.to;
     switch (op.op) {
       case "create":

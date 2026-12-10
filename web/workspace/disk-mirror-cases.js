@@ -733,6 +733,29 @@ async function cases() {
     check(r.files === 1 && r.skipped.length === 1 && r.skipped[0][0] === "/bad.ipynb" && disk.files.has("/bad.ipynb"), "a file the import can't open: reported (" + JSON.stringify(r.skipped) + "), left on disk");
   }
 
+  // ---- 9b. a board's picture files (#4362): a picture made, changed or removed after the board was written (Duplicate
+  // makes the copy, then copies its pictures) writes the board again, so its file embeds them as direct serialization
+  {
+    const disk = memDisk(), ws = await launch(), m = mirror(ws, disk);
+    const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+    const name = "i" + (await W.sha256Hex(png)).slice(0, 32);
+    const b = await ws.create("/p.board.json", { content: { title: "p", nodes: [], images: { [name]: { w: 1, h: 1 } } } });
+    await ws.create(`/Attachments/board-${b.ref}/${name}.png`, { content: png });
+    await m.drain(5000);
+    const same = async (p) => text(disk, p) === dec(await W.fileBytes(ws, p));
+    check((await same("/p.board.json")) && text(disk, "/p.board.json").includes("data:image/png"), "a board's picture file made after the board: the board's file on disk embeds it");
+    const d = await ws.duplicate("/p.board.json");
+    await m.drain(5000);
+    check(d.path !== "/p.board.json" && (await same(d.path)) && text(disk, d.path).includes("data:image/png") && disk.files.has(W.toDisk(`/Attachments/board-${d.ref}/${name}.png`)), `Duplicate of a board with a picture file: the copy's file on disk embeds it, as direct serialization (${d.path})`);
+    await ws.remove(`/Attachments/board-${d.ref}/${name}.png`);
+    await m.drain(5000);
+    check((await same(d.path)) && !text(disk, d.path).includes("data:image/png") && (await same("/p.board.json")), "a board's picture file put in Trash: the board's file on disk written again without it");
+    await ws.restore((await ws.list("/Trash")).find((e) => e.path.endsWith(`${name}.png`)).path);
+    await m.drain(5000);
+    check((await same(d.path)) && text(disk, d.path).includes("data:image/png"), "a board's picture file restored: the board's file on disk embeds it again");
+    m.close();
+  }
+
   // ---- 10. a large workspace's import, timed (an observation)
   {
     const disk = memDisk();
