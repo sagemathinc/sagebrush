@@ -462,11 +462,12 @@
 /* (on a phone, the top bar's one line with room for its title: no Share button, since what it offers is File ▸ Download
    ▸ HTML, there too; the name a size down) */
 @media (max-width: 600px) { :where(.sbb, .sbb-layer) [data-sbb=sharebtn] { display: none; } [data-sbb=home] { font-size: 17px; } }
-/* (a narrow phone, below 400 px: the bar fits the window, the account at its right end whole. Sagebrush is its S, a
+/* (a narrow phone, below 460 px: the bar fits the window, the account at its right end whole. Sagebrush is its S, a
    44-px target still; ⤢ is in ⋯, Show everything (0); the paused board's Run is ▶ Run, its name still the whole
-   "Run this board's code". Wider, none of this shows) */
+   "Run this board's code". Wider, none of this shows. Not 400: the wide bar of the default board, signed out, is
+   about 420 px at its narrowest (435 in DejaVu Sans), so from 400 px its Sign in went past the window's edge) */
 :where(.sbb, .sbb-layer) .menu .sbb-narrow, :where(.sbb, .sbb-layer) .menu .sbb-pagelist { display: none; }
-@media (max-width: 399.98px) {
+@media (max-width: 459.98px) {
   [data-sbb=top] { gap: 3px; padding-right: 8px; }
   .sbb-wide { display: none; }
   [data-sbb=home] { display: inline-flex; align-items: center; justify-content: flex-start; min-width: 44px; min-height: 44px; margin: -6px 0; }
