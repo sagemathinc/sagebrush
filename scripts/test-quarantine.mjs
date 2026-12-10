@@ -210,6 +210,23 @@ test("outer", async (t) => { await t.test("inner flake", () => { throw new Error
     assert.deepEqual(everyNth.ok, ["weighted wc"], "no weights file: shard 3 of 4 is every 4th file from the 3rd");
     assert.match(everyNth.err, /quarantine: no shard weights \(ENOENT\): every 4th file/);
     n += 3;
+    // (and with SB_TEST_WEIGHTS unset, as in CI, the committed weights reach it: four of its files, in path order, with
+    // distinct seconds (so one per shard, whatever the slots) whose shard 3 by weight isn't the every-Nth one)
+    const committed = JSON.parse(readFileSync(WEIGHTS, "utf8"));
+    const names = Object.keys(committed).filter((x) => /^dist\/test\/[a-z0-9_.-]+\.test\.js$/.test(x)).sort();
+    let four = null;
+    for (let i = 0; i + 4 <= names.length && !four; i++) {
+      const fs = names.slice(i, i + 4);
+      if (new Set(fs.map((x) => committed[x])).size === 4 && shardFiles(fs, [3, 4], committed)[0] !== fs[2]) four = fs;
+    }
+    assert.ok(four, "the committed weights have four files that weighted packing places apart from every Nth");
+    const base = four.map((x) => x.slice("dist/test/".length).replace(/\.test\.js$/, ".test.mjs"));
+    for (const x of base) put(x, `test(${JSON.stringify(`committed ${x}`)}, () => {});`);
+    const ci = wrap(base, { shard: "3/4", env: { SB_TEST_WEIGHTS: undefined } });
+    assert.equal(ci.status, 0, ci.out + ci.err);
+    assert.deepEqual(ci.ok, [`committed ${base.find((x) => at(x) === shardFiles(four, [3, 4], committed)[0])}`], "shard 3 of 4 by the committed weights");
+    assert.doesNotMatch(ci.err, /no shard weights/);
+    n += 4;
     // (Codex's second case: a longer title containing the quarantined one runs, and passes)
     const longer = wrap(["q.test.mjs", "longer.test.mjs"]);
     assert.equal(longer.status, 0);
