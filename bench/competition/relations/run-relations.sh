@@ -19,7 +19,7 @@
 # Settings (environment): DATE (default today, UTC), WORK (~/bench-work, as in
 # ../vm-run.sh), SAGEBRUSH_DIR ($WORK/sagebrush), SAGE, CORES, CAP (900),
 # BIG_CAP (1800), FLATTER_ARGS (extra flatter options; default none).
-# Everything goes to results/<date>/: parts/<engine>/<id>.{json,log,exit},
+# Everything goes to results/<date>/: parts/<engine>/<id>.{json,log,exit[,deadline]},
 # logs/, env.txt, inputs.sha256, the merged <engine>.json, table.md, checks.json.
 set -uo pipefail
 
@@ -103,11 +103,14 @@ part() {
     "$1" "$2" "$3" "$4" "$RES/parts/$1/$2.json"
 }
 
-# status_of ENGINE ID: the status in the case's answer ("timeout" after a kill).
+# status_of ENGINE ID: the status in the case's answer ("timeout" after a kill
+# at the limit: timeout's TERM, 124, or its -k KILL, 137 with ID.deadline).
 status_of() {
   local code
   code=$(cat "$RES/parts/$1/$2.exit" 2>/dev/null)
-  [ "$code" = 124 ] || [ "$code" = 137 ] && { echo timeout; return; }
+  if [ "$code" = 124 ] || { [ "$code" = 137 ] && [ -e "$RES/parts/$1/$2.deadline" ]; }; then
+    echo timeout; return
+  fi
   python3 -c 'import json,sys
 try: print(json.load(open(sys.argv[1]))["results"][sys.argv[2]]["status"])
 except Exception: print("error")' "$RES/parts/$1/$2.json" "$2"
@@ -115,7 +118,7 @@ except Exception: print("error")' "$RES/parts/$1/$2.json" "$2"
 
 # run_engine ENGINE CORE: walk every case in size order on that core.
 run_engine() {
-  local eng=$1 core=$2 cmd id cols digits cap code st t tc td skip
+  local eng=$1 core=$2 cmd id cols digits cap code st t tc td skip t1
   local timeouts=()
   mkdir -p "$RES/parts/$eng"
   cmd=$(command_for "$eng")
@@ -138,12 +141,15 @@ run_engine() {
     fi
     cap=$CAP
     case " $BIG_CASES " in *" $id "*) cap=$BIG_CAP ;; esac
+    rm -f "$RES/parts/$eng/$id.deadline"; t1=$(date +%s)
     # shellcheck disable=SC2086
     env BENCH_CAP="$cap" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 RAYON_NUM_THREADS=1 FLINT_NUM_THREADS=1 \
       timeout -k 30 $((cap + 120)) taskset -c "$core" $cmd "$REL/inputs" "$RES/parts/$eng/$id.json" "$id" \
       >"$RES/parts/$eng/$id.log" 2>&1
     code=$?
     echo "$code" >"$RES/parts/$eng/$id.exit"
+    # the limit passed: an exit 137 is timeout's -k KILL, not an early one (status_of)
+    [ $(($(date +%s) - t1)) -ge $((cap + 120)) ] && date -u +%FT%TZ >"$RES/parts/$eng/$id.deadline"
     st=$(status_of "$eng" "$id")
     [ "$st" = timeout ] && timeouts+=("$cols:$digits")
     log "  $eng $id: $st (exit $code)"
