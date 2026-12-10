@@ -268,3 +268,60 @@ t("string of 4096", lambda: len(mpl.rcParams.__setitem__("axes.prop_cycle", "cyc
     "string of 4096 4096",
   ]);
 });
+
+test("font lists read as matplotlib's validate_stringlist (values: matplotlib 3.11.1): __getitem__-only sequences, a str subclass's split, the key's ValueError; copy() keeps the lists themselves (#8829 review)", () => {
+  const out = run(`
+import numpy as np
+import matplotlib as mpl
+def t(label, f):
+    try:
+        print(label, repr(f()))
+    except Exception as e:
+        print(label, type(e).__name__, e)
+def put(v, k="font.family"):
+    mpl.rcParams[k] = v
+    return mpl.rcParams[k]
+class G:
+    def __getitem__(self, i):
+        return ("serif", "", "monospace")[i]
+class S(str):
+    def split(self, *a, **k):
+        return ["override", ""]
+class D:
+    def __str__(self):
+        return "display"
+    def __repr__(self):
+        return "representation"
+class BadIter:
+    def __iter__(self):
+        raise ValueError("iv")
+def gen(e):
+    yield "serif"
+    raise e
+t("getitem", lambda: put(G()))
+t("getitem fantasy", lambda: put(G(), "font.fantasy"))
+t("str subclass", lambda: put(S("source")))
+t("0-d array", lambda: put(np.array("serif")))
+t("generator ValueError", lambda: put(gen(ValueError("input stream error"))))
+t("generator TypeError", lambda: put(gen(TypeError("tt"))))
+t("iter ValueError", lambda: put(BadIter()))
+t("display", lambda: put(D()))
+t("display item", lambda: put([D()]))
+p = mpl.RcParams({"font.family": ["serif"], "figure.figsize": [3.0, 2.0]})
+q = p.copy()
+p["font.family"].append("monospace")
+print("copy", q["font.family"], type(q).__name__)
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "getitem ['serif', 'monospace']",
+    "getitem fantasy ['serif', 'monospace']",
+    "str subclass ['override']",
+    "0-d array ValueError Key font.family: Expected str or other non-set iterable, but got serif",
+    "generator ValueError ValueError Key font.family: input stream error",
+    "generator TypeError TypeError tt",
+    "iter ValueError ValueError Key font.family: iv",
+    "display ValueError Key font.family: Expected str or other non-set iterable, but got display",
+    "display item ValueError Key font.family: Could not convert representation to str",
+    "copy ['serif', 'monospace'] RcParams",
+  ]);
+});

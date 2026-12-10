@@ -86,7 +86,10 @@ class RcParams(dict):
         return self[key]
 
     def copy(self):
-        return RcParams(self)
+        # (the values as they are, not validated again: a list in the copy is the original's, as matplotlib's)
+        c = RcParams()
+        dict.update(c, self)
+        return c
 
     def find_all(self, pattern):
         p = _re.compile(pattern)
@@ -212,19 +215,33 @@ def _v_bool(key, v):
 
 def _v_stringlist(key, v):
     """A list of names as matplotlib's validate_stringlist reads it (font.family and the font lists): a string's
-    comma-separated fields, stripped, the empty ones dropped; or any other iterable but a set, its empty strings
-    dropped and every other item a string"""
+    comma-separated fields (its own split), stripped, the empty ones dropped; or any other iterable but a set (one
+    with __getitem__ alone too), its empty strings dropped and every other item a string, read one at a time; a
+    ValueError while reading it is the key's"""
     if isinstance(v, str):
-        return [f.strip() for f in _fields(v) if f.strip()]
-    if isinstance(v, (set, frozenset)) or not hasattr(v, "__iter__"):
-        _bad(key, "Expected str or other non-set iterable, but got %r" % (v,))
+        return [f.strip() for f in v.split(",") if f.strip()]
+    it = None
+    if not isinstance(v, (set, frozenset)):
+        try:
+            it = iter(v)
+        except TypeError:
+            pass
+        except ValueError as e:
+            _bad(key, e)
+    if it is None:
+        _bad(key, "Expected str or other non-set iterable, but got %s" % (v,))
     out = []
-    for x in v:
+    while True:
+        try:
+            x = next(it)
+        except StopIteration:
+            return out
+        except ValueError as e:
+            _bad(key, e)
         if not isinstance(x, str):
             _bad(key, "Could not convert %r to str" % (x,))
         if x:
             out.append(str(x))
-    return out
 
 
 def _v_axisbelow(key, v):
