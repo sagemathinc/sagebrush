@@ -415,3 +415,44 @@ show("r1 flat index kinds", lambda: [flat_set((np.array([0, 5]),), 4).tolist(), 
                                      flat_set(np.array([-1, -6]), [3, 4]).tolist()])
 show("r1 flat bool list", lambda: flat_set([True, False] * 3, [5, 6]))
 show("r1 flat index errors", lambda: flat_set(np.array([0, 6]), 1))
+# one position: a sequence or array refused (NumPy's single-item words), but into a bool array its truth
+def flat_one(dt, k, v):
+    a = np.arange(6).reshape(2, 3).astype(dt).T
+    try:
+        a.flat[k] = v
+        return a.ravel().tolist()
+    except Exception as e:
+        return [type(e).__name__, str(e)]
+for dt in ("bool", "int8", "int32", "int64", "uint8", "float32", "float64", "complex128"):
+    show(f"r2 flat single {dt}", lambda: [flat_one(dt, k, v) for k in (0, -1, 3)
+                                         for v in ([5], np.array([5]), np.array([[5]]), [[2.5]], [5, 6], np.array([5, 6]), [], np.array(5), (5,), [0], 0.0, np.array([0]))])
+show("r2 flat single bool more", lambda: [flat_one("bool", 0, v) for v in (np.array([]), np.zeros((1, 1, 1)), "x", None, np.float64(0), [[0]])])
+show("r2 flat single contiguous", lambda: (lambda a: (a.flat.__setitem__(0, [5]), a.tolist())[1])(np.zeros(3, bool)))
+# an index or value sharing the array's memory: read as the writes go, as NumPy's flatiter reads them
+def alias(mk, k, v):
+    a = mk()
+    try:
+        a.flat[k(a)] = v(a)
+        return a.tolist()
+    except Exception as e:
+        return [type(e).__name__, str(e), a.tolist()]
+show("r2 alias", lambda: [
+    alias(lambda: np.zeros(3, int), lambda a: np.array([0, 6, 1]), lambda a: 7),
+    alias(lambda: np.array([1, 0, 2]), lambda a: a, lambda a: [9, 8, 7]),
+    alias(lambda: np.array([1, 0, 2]), lambda a: a[::-1], lambda a: [9, 8, 7]),
+    alias(lambda: np.array([2, 0, 1]), lambda a: a, lambda a: [1, 2, 0]),
+    alias(lambda: np.array([2, 0, 1]), lambda a: a, lambda a: [0, 0, 0]),
+    alias(lambda: np.array([[1, 0, 2], [0, 1, 2]]).T, lambda a: a[:, 0], lambda a: [5, 4, 3]),
+    alias(lambda: np.array([[1, 0], [2, 3]]).T, lambda a: a.ravel(), lambda a: [3, 1, 0, 2]),
+    alias(lambda: np.array([-1, 0, 2]), lambda a: a, lambda a: [-3, 8, 7]),
+    alias(lambda: np.array([1, 2, 3]), lambda a: [1, 2], lambda a: a),
+    alias(lambda: np.array([1, 2, 3]), lambda a: slice(1, 3), lambda a: a),
+    alias(lambda: np.array([1.0, 2, 3]), lambda a: [1, 2], lambda a: a),
+    alias(lambda: np.array([[1, 2], [3, 4]]).T, lambda a: [1, 2, 3], lambda a: a[0]),
+    alias(lambda: np.array([True, False, True]), lambda a: a, lambda a: [False, True]),
+    alias(lambda: np.zeros(3, int), lambda a: [0, 6, 1], lambda a: 7),
+    alias(lambda: np.zeros(3, int), lambda a: [0, -4, 1], lambda a: 7),
+    alias(lambda: np.zeros(3, int), lambda a: slice(None), lambda a: [1, 2]),
+    alias(lambda: np.array([1, 0, 2], np.int32), lambda a: a, lambda a: [9, 8, 7]),
+    alias(lambda: np.array([1.0, 0, 2]), lambda a: a.astype(int), lambda a: [9, 8, 7]),
+    alias(lambda: np.zeros(6, int), lambda a: np.array([[0, 7], [1, 2]]), lambda a: 1)])
