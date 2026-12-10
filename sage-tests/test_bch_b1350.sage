@@ -1,0 +1,31 @@
+# BCH generator polynomials over explicit roots, parity checks, syndromes and the default decoder; the error-erasure
+# decoder's input space; against Sage (audit B1350 P1 items 1-3 and 5, B1337 item 1, B1383 item 14)
+def t(label, fn):
+    try: print(label, "|", fn())
+    except Exception as e: print(label, "| ERR", type(e).__name__)
+for q in [4, 8, 9, 16, 25, 27, 49, 81, 121]:
+    F = GF(q, 'b'); g = F.gen()
+    t("explicit root GF(%d)" % q, lambda: codes.BCHCode(F, q - 1, 2, primitive_root=g).generator_polynomial())
+    t("explicit root GF(%d) offset 2" % q, lambda: codes.BCHCode(F, q - 1, 2, primitive_root=g, offset=2).generator_polynomial())
+F9 = GF(9, 'a', modulus=PolynomialRing(GF(3), 't')([1, 0, 1]))
+t("non-primitive modulus", lambda: codes.BCHCode(F9, 4, 2, primitive_root=F9.gen()).generator_polynomial())
+K = GF(9, 'z')
+t("root in an extension", lambda: codes.BCHCode(GF(3), 8, 2, primitive_root=K.gen()).generator_polynomial())
+for (q, n, d) in [(2, 3, 2), (2, 7, 3), (2, 15, 5), (3, 8, 3), (4, 5, 2)]:
+    B = codes.BCHCode(GF(q), n, d)
+    t("H %s" % ((q, n, d),), lambda: B.parity_check_matrix().rows())
+    t("radius %s" % ((q, n, d),), lambda: B.decoder().decoding_radius())
+B = codes.BCHCode(GF(2), 3, 2)
+for v in ([0, 0, 1], [1, 0, 0], [0, 1, 0], [1, 1, 1]):
+    t("syndrome %s" % v, lambda: B.syndrome(vector(GF(2), v)))
+t("decode 001", lambda: B.decode_to_code(vector(GF(2), [0, 0, 1])))
+t("decode 111", lambda: B.decode_to_code(vector(GF(2), [1, 1, 1])))
+B7 = codes.BCHCode(GF(2), 7, 3)
+t("B7 decode one error", lambda: B7.decode_to_code(vector(GF(2), [1, 0, 0, 0, 0, 0, 0])))
+t("B7 UnderlyingGRS radius", lambda: B7.decoder('UnderlyingGRS').decoding_radius())
+C = codes.GeneralizedReedSolomonCode([GF(5)(0), GF(5)(1)], 1)
+I = C.decoder("ErrorErasure").input_space()
+t("input space", lambda: I)
+t("input zero", lambda: (C.zero(), vector(GF(2), [0, 0])) in I)
+t("input erasure", lambda: (vector(GF(5), [1, 2]), vector(GF(2), [0, 1])) in I)
+t("input wrong field", lambda: (vector(GF(5), [1, 2]), vector(GF(3), [0, 0])) in I)
