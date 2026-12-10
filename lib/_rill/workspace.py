@@ -70,13 +70,13 @@ def _target(sess, call, args, what):
 def _ls_args(sess, call, args):
     """ls()'s arguments, read unevaluated (eval.UNEVALUATED) and forced in order.  A name that doesn't evaluate
     is R's warning and is ignored when envir is given (R 4.5.3: ls(frobnicate, envir = globalenv()))."""
-    from .eval import RError as _RError, force_arg
+    from .eval import force_arg
     out = []
     for f, a in args:
         if f == "name":
             try:
                 out.append((f, force_arg(sess, a)))
-            except _RError:
+            except RError:
                 if _arg(args, "envir") is None:
                     raise NotSupported("ls() of a name that isn't a variable")
                 from .fmt import deparse
