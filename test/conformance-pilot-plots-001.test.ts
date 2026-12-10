@@ -17,7 +17,7 @@ function equal(got: any, want: any): boolean {
     if (!/^[a-f0-9]{16}$/.test(got.float64) || !/^[a-f0-9]{16}$/.test(want.float64)) return false;
     const a = Buffer.from(got.float64, "hex").readDoubleBE();
     const b = Buffer.from(want.float64, "hex").readDoubleBE();
-    // Artist coordinates, limits and histogram densities only. Labels/counts/errors stay exact.
+    // Artist coordinates, limits and histogram counts/densities only. Integers/labels/errors stay exact.
     if (!Number.isFinite(a) || !Number.isFinite(b) || (a === 0 && b === 0)) return false;
     return Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(b));
   }
@@ -44,6 +44,22 @@ test("pilot plots 001 comparator rejects shape, discrete, nonfinite and signed-z
   assert.equal(check(wrong, want, known), "KNOWN");
   assert.throws(() => check({ ...wrong, value: [f(3)] }, want, known), /KNOWN observation changed/);
   assert.equal(check(want, want, known), "match", "correction is visible and goes green");
+});
+
+test("pilot plots 001 histogram counts are recorded as float64, never truncated to integers (#3895)", () => {
+  const input = read("cases.json"), golden = read("golden.json");
+  const hist = input.cases.filter((c: any) => c.group === "histogram");
+  assert.ok(hist.length >= 9);
+  for (const c of hist) {
+    assert.doesNotMatch(c.expression, /\bint\(/, c.id);
+    const counts = golden.cases.find((r: any) => r.id === c.id).value[0];
+    assert.ok(counts.length > 0 && counts.every(bits), `${c.id} counts are float64 leaves`);
+  }
+  // A wrong fractional count no longer encodes to the reference's value.
+  const want = golden.cases.find((r: any) => r.id === "PLOT-hist-0").value;
+  assert.deepEqual(want[0], [f(4), f(4)]);
+  assert.equal(equal([[f(4.25), f(4.25)], want[1]], want), false);
+  assert.throws(() => check({ id: "PLOT-hist-0", value: [[f(4.25), f(4.25)], want[1]], warnings: [] }, golden.cases.find((r: any) => r.id === "PLOT-hist-0")), /unmarked mismatch/);
 });
 
 test("pilot plots 001: real Matplotlib 3.11.1 structured artist observations", { timeout: 180000 }, async t => {
