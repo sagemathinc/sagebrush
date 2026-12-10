@@ -392,6 +392,54 @@ show("type.__subclasscheck__(A, ClassLike(C))", lambda: type.__subclasscheck__(A
 show("A.__subclasscheck__(1)", lambda: A.__subclasscheck__(1))
 show("A.__instancecheck__(ClassLike(B) obj)", lambda: A.__instancecheck__(ClassOf(ClassLike(B))))
 
+
+class NoneCheckMeta(type):
+    __subclasscheck__ = None
+
+
+class NoneCheck(metaclass=NoneCheckMeta):
+    pass
+
+
+class StaticCheckMeta(type):
+    __subclasscheck__ = staticmethod(lambda x: x == 42)
+
+
+class StaticCheck(metaclass=StaticCheckMeta):
+    pass
+
+
+class ListBasesMeta(type):
+    @property
+    def __bases__(cls):
+        return []
+
+
+class WithListBasesMeta(metaclass=ListBasesMeta):
+    pass
+
+
+class StaticHooks:
+    __bases__ = ()
+    __instancecheck__ = staticmethod(lambda x: x == 42)
+    __subclasscheck__ = staticmethod(lambda x: x == 42)
+
+
+cl_goal = ClassLike()
+cl_miss = ClassLike()
+cl_deep = cl_goal
+for i in range(16000):
+    cl_deep = ClassLike(cl_deep, cl_miss)
+show("issubclass 42 NoneCheck", lambda: issubclass(42, NoneCheck))
+show("issubclass 42 StaticCheck", lambda: issubclass(42, StaticCheck))
+show("issubclass 3 StaticCheck", lambda: issubclass(3, StaticCheck))
+show("issubclass WithListBasesMeta base", lambda: issubclass(WithListBasesMeta, cl_base))
+show("42 in StaticHooks()", lambda: isinstance(42, StaticHooks()))
+show("issubclass 42 StaticHooks()", lambda: issubclass(42, StaticHooks()))
+show("issubclass deep goal", lambda: issubclass(cl_deep, cl_goal))
+show("deep obj in goal", lambda: isinstance(ClassOf(cl_deep), cl_goal))
+show("issubclass deep ClassLike()", lambda: issubclass(cl_deep, ClassLike()))
+
 print("== invalidation: __class__ assignment, a __class__ added after first use")
 e = C()
 show("e in A", lambda: isinstance(e, A))

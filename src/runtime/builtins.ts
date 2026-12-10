@@ -3,7 +3,7 @@
 import { writeSync, readSync } from "fs";
 import {
   T, PyType, FloatBox, PyDict, DONE, NotImplemented, Ellipsis, typeOf, typeName, lookupType, isType, raise, builtin, sig, tuple, hooks,
-  isinstance, getattr, getattrOpt, NO_ATTR, setattr, delattr, callObj, callKw, bindArgs, dunderOf, dictSet, dictGet, hasInstanceDict, PyBytes, builtinType, checkArity, unbox,
+  isinstance, getattr, getattrOpt, NO_ATTR, setattr, delattr, callObj, callKw, bindArgs, dictSet, dictGet, hasInstanceDict, PyBytes, builtinType, checkArity, unbox,
   raiseNameError, abstractBases, abstractIsSubclass,
 } from "./object";
 import * as O from "./ops";
@@ -437,7 +437,9 @@ function metaCheck(spec: any, name: "__instancecheck__" | "__subclasscheck__"): 
   const ic = name === "__instancecheck__";
   if ((ic ? m.$icVer : m.$scVer) !== m.$ver) {
     const f = lookupType(m, name);
-    const v = f === T.type.$dict.get(name) ? undefined : dunderOf(f);
+    // (bound as Python binds a special method: a staticmethod, a callable
+    // object, None's TypeError; not a raw call of whatever the attribute is)
+    const v = f === undefined || f === T.type.$dict.get(name) ? undefined : O.specialOf(spec, f, name);
     if (ic) {
       m.$icVer = m.$ver;
       m.$ic = v;
@@ -476,7 +478,7 @@ function isinstanceOne(x: any, t: PyType, spec: any): boolean {
     return false;
   }
   if (!isType(spec)) {
-    const ic = dunderOf(lookupType(typeOf(spec), "__instancecheck__"));
+    const ic = O.lookupSpecial(spec, "__instancecheck__");
     if (ic !== undefined) return O.truth(ic(spec, x));
     if (abstractBases(spec) === undefined) raise(T.TypeError, "isinstance() arg 2 must be a type, a tuple of types, or a union");
     // (a class-like spec: x.__class__, when x has one, walked by its __bases__)
@@ -517,9 +519,10 @@ function subclassHook(spec: any, c: PyType): boolean {
 function issubclassImpl(c: any, spec: any): boolean {
   if (Array.isArray(spec) && (spec as any).$t === true) return spec.some((s) => issubclassImpl(c, s));
   if (!isType(spec)) {
-    const sc = dunderOf(lookupType(typeOf(spec), "__subclasscheck__"));
+    const sc = O.lookupSpecial(spec, "__subclasscheck__");
     if (sc !== undefined) return O.truth(sc(spec, c));
-    if (!isType(c) && abstractBases(c) === undefined) raise(T.TypeError, "issubclass() arg 1 must be a class");
+    // (arg 1 checked by its __bases__ even when it is a type, as CPython's)
+    if (abstractBases(c) === undefined) raise(T.TypeError, "issubclass() arg 1 must be a class");
     if (abstractBases(spec) === undefined) raise(T.TypeError, "issubclass() arg 2 must be a class, a tuple of classes, or a union");
     return abstractIsSubclass(c, spec);
   }

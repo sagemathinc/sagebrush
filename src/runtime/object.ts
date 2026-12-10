@@ -886,16 +886,31 @@ export function abstractBases(c: any): any[] | undefined {
   const b = getattrOpt(c, "__bases__");
   return Array.isArray(b) && (b as any).$t === true ? b : undefined;
 }
+// The walk is depth-first in __bases__ order, as CPython's recursion, but on
+// an explicit stack: a deep acyclic graph is no RecursionError. A node met
+// again on its own path is a cycle, which CPython recurses (or, through
+// single bases, loops) on forever; it is a RecursionError here, not a hang.
 export function abstractIsSubclass(d: any, c: any): boolean {
+  const frames: { node: any; bases: any[]; i: number }[] = [];
+  const path = new Set<any>();
   for (;;) {
     if (d === c) return true;
+    if (path.has(d)) raise(T.RecursionError, "maximum recursion depth exceeded in __subclasscheck__");
     const b = abstractBases(d);
-    if (b === undefined || b.length === 0) return false;
-    if (b.length > 1) {
-      for (let i = 0; i < b.length; i++) if (abstractIsSubclass(b[i], c)) return true;
-      return false;
+    if (b !== undefined && b.length > 0) {
+      path.add(d);
+      frames.push({ node: d, bases: b, i: 0 });
     }
-    d = b[0];
+    for (;;) {
+      const f = frames[frames.length - 1];
+      if (f === undefined) return false;
+      if (f.i < f.bases.length) {
+        d = f.bases[f.i++];
+        break;
+      }
+      frames.pop();
+      path.delete(f.node);
+    }
   }
 }
 

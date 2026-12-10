@@ -140,6 +140,15 @@ A.__subclasscheck__(ClassLike(B)) -> True
 type.__subclasscheck__(A, ClassLike(C)) -> False
 A.__subclasscheck__(1) -> raises TypeError issubclass() arg 1 must be a class
 A.__instancecheck__(ClassLike(B) obj) -> False
+issubclass 42 NoneCheck -> raises TypeError 'NoneType' object is not callable
+issubclass 42 StaticCheck -> True
+issubclass 3 StaticCheck -> False
+issubclass WithListBasesMeta base -> raises TypeError issubclass() arg 1 must be a class
+42 in StaticHooks() -> True
+issubclass 42 StaticHooks() -> True
+issubclass deep goal -> True
+deep obj in goal -> True
+issubclass deep ClassLike() -> False
 == invalidation: __class__ assignment, a __class__ added after first use
 e in A -> False
 e in A after e.__class__ = B -> True
