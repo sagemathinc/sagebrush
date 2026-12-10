@@ -194,6 +194,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:dimnames": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:double": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
