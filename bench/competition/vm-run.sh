@@ -239,7 +239,7 @@ command_for() {
 }
 
 run_system() {
-  local sys=$1 id cmd t0 code
+  local sys=$1 id cmd t0 t1 code
   mkdir -p "$RES/parts/$sys"
   t0=$(date +%s)
   log "run $sys"
@@ -250,12 +250,15 @@ run_system() {
     fi
     cmd=$(command_for "$sys" "$id")
     [ -n "$cmd" ] || continue
+    rm -f "$RES/parts/$sys/$id.deadline"; t1=$(date +%s)
     # shellcheck disable=SC2086
     env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 RAYON_NUM_THREADS=1 FLINT_NUM_THREADS=1 \
       timeout -k 10 "$LIMIT" taskset -c "$CORE" $cmd "$HERE/inputs" "$RES/parts/$sys/$id.json" "$id" \
       >"$RES/parts/$sys/$id.log" 2>&1
     code=$?
     echo "$code" >"$RES/parts/$sys/$id.exit"
+    # the limit passed: an exit 137 is timeout's -k KILL, not an early one (check.py --merge)
+    [ $(($(date +%s) - t1)) -ge "$LIMIT" ] && date -u +%FT%TZ >"$RES/parts/$sys/$id.deadline"
     log "  $sys $id: exit $code"
   done
   python3 "$HERE/check.py" --merge "$RES" "$sys"

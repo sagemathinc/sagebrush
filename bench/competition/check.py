@@ -31,8 +31,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # ---------------------------------------------------------------- merging parts
 
 def merge(resdir, system):
-    """parts/SYSTEM/ID.json is the driver's output for one problem and
-    parts/SYSTEM/ID.exit its exit status (written by vm-run.sh)."""
+    """parts/SYSTEM/ID.json is the driver's output for one problem,
+    parts/SYSTEM/ID.exit its exit status and parts/SYSTEM/ID.deadline there
+    when the time limit passed while it ran (written by vm-run.sh)."""
     pdir = os.path.join(resdir, "parts", system)
     doc = {"system": system, "version": None, "results": {}}
     ids = sorted({f.rsplit(".", 1)[0] for f in os.listdir(pdir)}) if os.path.isdir(pdir) else []
@@ -50,9 +51,10 @@ def merge(resdir, system):
             except ValueError:
                 r = None
         if r is None:
-            # timeout exits 124 when its TERM ends the driver and 137 when its
-            # -k KILL does (vm-run.sh, run-relations.sh's status_of): both are timeouts.
-            if code in ("124", "137"):
+            # timeout exits 124 when its TERM ends the driver at the limit and
+            # 137 when its -k KILL does; 137 is any SIGKILL, so it is a timeout
+            # only when the runner saw the limit pass (ID.deadline).
+            if code == "124" or (code == "137" and os.path.exists(os.path.join(pdir, pid + ".deadline"))):
                 r = {"status": "timeout", "error": "killed by the per-problem time limit"}
             else:
                 r = {"status": "error", "error": "the driver exited with status %s and wrote no answer" % code}
