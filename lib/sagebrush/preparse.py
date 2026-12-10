@@ -277,13 +277,14 @@ def _fstring(lit, raw=False):
             j += 1
         inner, ls = _strip(lit[i + 1:j])
         expr = _expression(inner)
-        if lit[:1] == "'" and sys.version_info < (3, 12):
+        if lit[:1] == "'" and lit[:3] != "'''" and sys.version_info < (3, 12):
             # (before Python 3.12 a field can't reuse its string's quote: the quotes the preparser adds,
             # ComplexNumber(0, '1'), are then the other kind; from 3.12 on they stay as Sage writes them, so a debug
-            # field, f'{1j=}', shows Sage's text; the field's own strings are still placeholders here)
+            # field, f'{1j=}', shows Sage's text; the field's own strings are still placeholders here. A ''' string
+            # only ends at three quotes, so 3.10 already takes the preparser's single ones in its fields: kept as is)
             debug = re.fullmatch(r"(.*[^=!<>])(=\s*)", inner, re.S)
             text = _restore(_expression(debug.group(1)), ls) + debug.group(2) if debug else ""
-            if debug and "'" in text and not raw and lit[:3] != "'''":
+            if debug and "'" in text and not raw:
                 # (a debug field whose text has the string's quote: written out as the literal text Python 3.12
                 # would show, quote escaped, then the value, as = gives it: repr unless a conversion or a format
                 # spec follows; so f'{1j=}' shows ComplexNumber(0, '1')= on 3.10 too)
