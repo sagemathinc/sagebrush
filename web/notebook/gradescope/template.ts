@@ -34,7 +34,9 @@ const docOf = (nb: { store?: unknown }): unknown => {
   const s = nb.store as { id?: unknown } | null | undefined;
   return s && typeof s.id === "string" ? `id:${s.id}` : (s ?? nb);
 };
-const same = (a: Outline | null, b: Outline | null) => (a && b ? outlineHash(a) === outlineHash(b) && JSON.stringify(a.exercises.map((e) => e.title)) === JSON.stringify(b.exercises.map((e) => e.title)) : a === b);
+// (all of what the layout's short name is made of, and the titles: two layouts may share a short name)
+const layoutOf = (o: Outline) => JSON.stringify([o.v, o.paper, o.exercises.map((e) => [e.id, e.cell, e.pages, e.title])]);
+const same = (a: Outline | null, b: Outline | null) => (a && b ? layoutOf(a) === layoutOf(b) : a === b);
 
 export async function openTemplate(host: Host): Promise<void> {
   dialogStyle();
@@ -67,6 +69,8 @@ export async function openTemplate(host: Host): Promise<void> {
   let fresh = found.source !== "saved";
   // (the instructor has changed the exercises, a budget or the paper since the dialog opened)
   let edited = false;
+  // (the rows were read again as a write landed, and aren't measured yet: Save outline and the PDF held until they are)
+  let reloading = false;
   const contentOf = new Map<string, number>();
 
   const paperSel = el("select", {}, el("option", { value: "letter", textContent: "Letter" }), el("option", { value: "a4", textContent: "A4" }));
@@ -98,15 +102,19 @@ export async function openTemplate(host: Host): Promise<void> {
   const outline = (): Outline | null => (rows.length ? { v: 1, paper, exercises: rows.map((e) => ({ ...e })) } : null);
   const live = () => new Map(nb.cells().map((c) => [c.id, c]));
 
-  // (the handout's own pages per exercise, without outputs; a fresh outline's budgets follow them)
-  async function remeasure() {
-    const o = outline();
-    contentOf.clear();
-    if (!o) return;
+  // (the handout's own pages per exercise, without outputs; a fresh outline's budgets follow them. Only the last
+  // measure begun counts: one begun before it, of other rows or paper, changes nothing and says so)
+  let measuring = 0;
+  async function remeasure(): Promise<boolean> {
+    const o = outline(), gen = ++measuring;
+    if (!o) { contentOf.clear(); return true; }
     const { sections: secs } = sections(doc().cells, o.exercises);
     const measured = await measure(secs, live(), paper, { outputs: false });
+    if (gen !== measuring) return false;
+    contentOf.clear();
     secs.forEach((s, i) => contentOf.set(s.exercise.id, contentPages(measured[i], paper)));
     if (fresh) for (const e of rows) e.pages = Math.min(LIMITS.pages, Math.max(1, (contentOf.get(e.id) ?? 0) + 1));
+    return true;
   }
 
   function draw() {
@@ -127,8 +135,8 @@ export async function openTemplate(host: Host): Promise<void> {
     drawList();
     removeBtn.hidden = !saved;
     removeBtn.disabled = busy;
-    saveBtn.disabled = busy || !o;
-    pdfBtn.disabled = !o;
+    saveBtn.disabled = busy || reloading || !o;
+    pdfBtn.disabled = reloading || !o;
   }
   function drawStatus() {
     const total = 1 + rows.reduce((a, e) => a + e.pages, 0);
@@ -151,7 +159,8 @@ export async function openTemplate(host: Host): Promise<void> {
   }
   async function redraw() {
     status.textContent = "Measuring the exercises…";
-    await remeasure();
+    if (!(await remeasure())) return;
+    reloading = false;
     draw();
   }
 
@@ -262,8 +271,9 @@ export async function openTemplate(host: Host): Promise<void> {
   // (a write under way as the dialog opens followed as soon as it settles, the exercises measured or not: Saved or
   // why not then, not once they are. One that lands in this document after the dialog read it (made through a store
   // left before this document was opened again from disk) changes the saved outline: the dialog then shows the outline
-  // as it would open now, unless the instructor has edited the one shown)
-  let measured = false, again = false;
+  // as it would open now, unless the instructor has edited the one shown: shown at once, so that an edit is made to
+  // them, and measured, a measure under way of the rows read at open giving way)
+  let measured = false;
   if (pending) {
     const before = saved;
     void pending.then(() => {
@@ -276,14 +286,14 @@ export async function openTemplate(host: Host): Promise<void> {
         paperSel.value = paper = found.outline?.paper ?? "letter";
         rows = (found.outline?.exercises ?? []).map((e) => ({ ...e }));
         fresh = found.source !== "saved";
+        reloading = true;
       }
-      if (measured) { if (reload) void redraw(); else draw(); }
-      else { again = reload; drawNote(); removeBtn.hidden = !saved; removeBtn.disabled = false; }
+      if (measured) draw();
+      else { drawNote(); removeBtn.hidden = !saved; removeBtn.disabled = false; }
+      if (reload) void redraw();
     });
   }
   await redraw();
   measured = true;
-  // (the rows reloaded while they were first measured: measured again, as they are now)
-  if (again) await redraw();
   if (found.error) note.textContent = `The saved outline couldn't be read (${found.error}); Save outline replaces it.`;
 }
