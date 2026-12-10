@@ -40,3 +40,33 @@ input space | The Cartesian product of (Vector space of dimension 2 over Finite 
 input zero | True
 input erasure | True
 input wrong field | False
+R2 full space decodes its own word | (1, 0, 0, 0, 0, 0, 0)
+R2 full space syndrome decoder | ERR TypeError
+R2 full space parity check dims | (0, 0)
+R5 beyond radius GF(4) | (1, 1, 1, 1, 1)
+R5 offset 2 not in base field | ERR ValueError
+R6 zero word length 63 | (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+R6 radius 0 huge field | (1, 1)
+R7 grs_decoder Syndrome radius | 1
+R7 grs_decoder Syndrome decodes | (0, 0, 0)
+R7 grs_decoder unknown | ERR ValueError
+R8 class through codes.decoders | 1
+R8 grs_code | [7, 5, 3] Reed-Solomon Code over GF(8)
+R8 grs_decoder | Key equation decoder for [7, 5, 3] Reed-Solomon Code over GF(8)
+R8 decoder_type | ['always-succeed', 'hard-decision']
+R8 bch_to_grs | [7, 5, 3] Reed-Solomon Code over GF(8)
+R8 grs of BCH(GF(2),7,3,{}) points, multipliers | ((1, z3, z3^2, z3 + 1, z3^2 + z3, z3^2 + z3 + 1, z3^2 + 1), (1, 1, 1, 1, 1, 1, 1))
+R8 grs of BCH(GF(2),7,3,{'offset': 2}) points, multipliers | ((1, z3, z3^2, z3 + 1, z3^2 + z3, z3^2 + z3 + 1, z3^2 + 1), (1, z3^2 + 1, z3^2 + z3 + 1, z3^2 + z3, z3 + 1, z3^2, z3))
+R8 grs of BCH(GF(2),7,3,{'jump_size': 3}) points, multipliers | ((1, z3 + 1, z3^2 + 1, z3^2, z3^2 + z3 + 1, z3, z3^2 + z3), (1, z3^2, z3^2 + z3, z3^2 + 1, z3, z3 + 1, z3^2 + z3 + 1))
+R8 grs of BCH(GF(2),7,3,{'jump_size': -1}) points, multipliers | ((1, z3^2 + 1, z3^2 + z3 + 1, z3^2 + z3, z3 + 1, z3^2, z3), (1, z3^2 + z3 + 1, z3 + 1, z3, z3^2 + 1, z3^2 + z3, z3^2))
+R8 grs of BCH(GF(2),7,3,{'offset': 0}) points, multipliers | ((1, z3, z3^2, z3 + 1, z3^2 + z3, z3^2 + z3 + 1, z3^2 + 1), (1, z3, z3^2, z3 + 1, z3^2 + z3, z3^2 + z3 + 1, z3^2 + 1))
+R8 grs of BCH(GF(3),8,3) | ([8, 6, 3] Generalized Reed-Solomon Code over GF(9), (2, 2, 2, 2, 2, 2, 2, 2))
+R9 wrong length | ERR ValueError
+R9 length 1 decoder | ERR ValueError
+R9 decodes one error | (0, 0, 0, 0, 0, 0, 0)
+R9 decode_to_message | (1, 0, 0, 0)
+R10 ZZ vector pair in input space | True
+R10 GF(2) received word for a GF(4) code | True
+R11 element of the input space | ((0, 0), (0, 1))
+R11 cartesian factors | (Vector space of dimension 2 over Finite Field of size 5, Vector space of dimension 2 over Finite Field of size 2)
+R11 equals the channel's output space | True
