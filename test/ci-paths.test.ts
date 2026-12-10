@@ -1278,7 +1278,7 @@ test("shadow plan: mapped paths give their jobs plus the gates; an unmapped path
   assert.equal(plan(["lib/_matlab.py"], { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).mapped, false, "only a pull request gets a plan");
 });
 
-test("shadow plan: shadow only, no other output changes with it", () => {
+test("shadow plan: shadow only, today's selection is still output beside it", () => {
   const files = ["lib/_matlab_numeric.py"];
   const withPlan = classify(files);
   const { shadow_plan, ...rest } = withPlan;
@@ -1291,4 +1291,12 @@ test("shadow plan: shadow only, no other output changes with it", () => {
 test("shadow plan: ci.yml logs it in the changes job, for pull requests, through env (no expression in the script)", () => {
   const yml = readFileSync(join(__dirname, "..", "..", ".github", "workflows", "ci.yml"), "utf8");
   assert.match(yml, /- name: the path-aware plan, shadow only[^\n]*\n\s+if: github\.event_name == 'pull_request'\n\s+env:\n\s+SHADOW_PLAN: \$\{\{ steps\.paths\.outputs\.shadow_plan \}\}\n\s+run: echo "shadow_plan \$SHADOW_PLAN" \| tee -a "\$GITHUB_STEP_SUMMARY"/);
+  // (every job the plan names, run or skip, is a ci.yml job: a renamed job can't silently drop out of the plan)
+  const jobs = new Set([...yml.split("\njobs:\n")[1].matchAll(/^ {2}([a-z0-9-]+):$/gm)].map((m) => m[1]));
+  const src = readFileSync(join(__dirname, "..", "..", "scripts", "ci-paths.mjs"), "utf8");
+  const named = [...src.slice(src.indexOf("export const SHADOW_ALWAYS"), src.indexOf("export function shadowPlan")).matchAll(/"([a-z0-9-]+)"/g)].map((m) => m[1]);
+  const ruleNames = new Set(["matlab", "numpy", "sage", "latex"]);
+  const jobNames = named.filter((n) => !ruleNames.has(n));
+  assert.ok(jobNames.length > 30);
+  for (const j of jobNames) assert.ok(jobs.has(j), `${j} is not a ci.yml job`);
 });
