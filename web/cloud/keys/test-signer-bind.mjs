@@ -59,7 +59,7 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", tls: { cert: readFile
   if (page) return new Response(page[0], { headers: { "content-security-policy": PAGE_CSP, "x-frame-options": "DENY", "cache-control": "no-store", "content-type": page[1] } });
   if (url.pathname === "/blank") return new Response("<!doctype html>", { headers: { "content-type": "text/html" } });
   switch (url.pathname) {
-    case "/api/fleet/v1/session": return json(200, { account: ACCOUNT, reauth_ms: S.reauthAt ?? (S.reauthAge > 60_000 ? Date.now() - S.reauthAge : S.signedInAt), now_ms: Date.now(), fresh_ms: 5 * 60_000 });
+    case "/api/fleet/v1/session": if (S.sessionFailOnce) { S.sessionFailOnce = false; return json(503, {}); } if (S.signedOut) return json(401, { error: "unauthenticated" }); return json(200, { account: ACCOUNT, reauth_ms: S.reauthAt ?? (S.reauthAge > 60_000 ? Date.now() - S.reauthAge : S.signedInAt), now_ms: Date.now(), fresh_ms: 5 * 60_000 });
     case "/api/fleet/v1/fleet": return S.fleet ? json(200, { fleet: S.fleet, aud: AUD }) : json(404, { error: "no_fleet" });
     case "/api/fleet/v1/chain": {
       if (req.method === "GET") {
@@ -283,6 +283,36 @@ try {
   await P3.click("Don't allow");
   await W.until(`heard.some((m) => m.type === "sagebrush.bind.refused")`);
   ok(chainPosts() === before && (await W.ev(`heard`)).find((m) => m.type === "sagebrush.bind.refused")?.reason === "declined", "B-12: Don't allow: 'refused' (declined) to the site, nothing sent");
+  // ---- B-17: not signed in at all when the hosts page opens #bind (the Dec 9 rehearsal: a sign-in in the popup itself
+  //  landed on the plain page, its pair form, and the hosts page saw the window close). The sign-in goes in a tab of
+  //  its own: this window keeps #bind and its opener, shows no pair form, and after "I've signed in: continue" the bind
+  //  goes through as ever
+  {
+    await closePopups();
+    S.signedOut = true;
+    await W.ev(`(heard.length = 0, openSigner())`);
+    const P4 = await popup();
+    await P4.until(`[...document.querySelectorAll("a")].some((a) => a.textContent === "Sign in (opens a new tab)")`);
+    const link = await P4.ev(`(() => { const a = [...document.querySelectorAll("a")].find((x) => x.textContent === "Sign in (opens a new tab)"); return { href: a.getAttribute("href"), target: a.target, rel: a.rel }; })()`);
+    const kept = await P4.ev(`location.hash === "#bind" && !!window.opener && !document.getElementById("app").textContent.includes("Pair a machine")`);
+    ok(link.target === "_blank" && /noopener/.test(link.rel) && link.href.startsWith("/auth/login?") && kept && (await W.ev(`heard.length`)) === 0,
+      "B-17: #bind, not signed in: the sign-in opens in a new tab; this window keeps #bind and its opener, shows no pair form, says nothing to the site yet", { link, kept });
+    S.signedOut = false;
+    S.reauthAt = Date.now();
+    // (Codex #7869 round 1: one transient 503 on Continue; the button comes back, and Continue works in this window)
+    S.sessionFailOnce = true;
+    await P4.click("I've signed in: continue");
+    await P4.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "I've signed in: continue" && !b.disabled)`);
+    ok((await W.ev(`heard.length`)) === 0 && (await P4.ev(`location.hash === "#bind" && !!window.opener`)), "B-17: a transient 503 on Continue: Continue is enabled again in the same window, which keeps #bind and its opener");
+    await P4.click("I've signed in: continue");
+    await W.until(`heard.some((m) => m.type === "sagebrush.bind.ready")`);
+    const before = chainPosts();
+    await W.ev(`send(${JSON.stringify({ type: "sagebrush.bind.request", fleet, ...(await W.ev(`newKey()`)) })})`);
+    await P4.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Allow")`);
+    await P4.click("Allow");
+    await W.until(`heard.some((m) => m.type === "sagebrush.bind.done")`);
+    ok(chainPosts() === before + 1, "B-17: after signing in and Continue, the same window binds: 'done' to the site, one entry");
+  }
   // ---- the "ready" goes only to the site's origin: a stranger that opened the signer hears nothing
   {
     await closePopups();

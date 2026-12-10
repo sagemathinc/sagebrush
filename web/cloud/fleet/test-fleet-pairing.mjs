@@ -461,7 +461,7 @@ let happy;
   ok(errorOf(await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, core.newId()), cert })) === "approval_mismatch", "A-4: an approval for another pairing: approval_mismatch");
   const swapped = { ...subjectOf(g.h), name: "evil-box" };
   ok(errorOf(await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing, { subject: swapped }), cert })) === "approval_mismatch", "A-5: an approval naming other than the stored host: approval_mismatch");
-  ok(errorOf(await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing, { auth: NOW - 300_001 }), cert })) === "stale_auth", "A-6: a sign-in older than 5 minutes: stale_auth");
+  ok(errorOf(await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing, { auth: NOW - 900_001 }), cert })) === "stale_auth", "A-6: a sign-in older than 15 minutes: stale_auth");
   const otherH = await hostOf();
   ok(errorOf(await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing), cert: await certOf(f, otherH) })) === "approval_mismatch", "A-7: a cert naming other keys: approval_mismatch");
   // (an approval spent on a claim whose pairHost failed is never accepted again)
@@ -613,14 +613,14 @@ for (const order of ["B-first", "A-first"]) {
   ok(w.r.status === 403 && w.r.json?.error === "approval_stale" && (await certs(w.g.h)) === 0, "T-3: the approval's window ends before the claim: approval_stale", w.r.json);
   const wt = await go({ at: NOW - 300_000, auth: NOW }, 299_999);
   ok(wt.r.status === 200, "T-3: its twin: certified", wt.r.json);
-  const a = await go({ at: NOW, auth: NOW - 299_999 }, 2);
-  ok(a.r.status === 401 && a.r.json?.error === "stale_auth" && (await certs(a.g.h)) === 0, "T-4: the sign-in passes 5 minutes old before the claim: stale_auth", a.r.json);
-  const at = await go({ at: NOW, auth: NOW - 299_999 }, 1);
+  const a = await go({ at: NOW, auth: NOW - 899_999 }, 2);
+  ok(a.r.status === 401 && a.r.json?.error === "stale_auth" && (await certs(a.g.h)) === 0, "T-4: the sign-in passes 15 minutes old before the claim: stale_auth", a.r.json);
+  const at = await go({ at: NOW, auth: NOW - 899_999 }, 1);
   ok(at.r.status === 200, "T-4: its twin: certified", at.r.json);
-  // (the checks' own sample still decides first: a sign-in time more than 5 minutes ahead at the checks is refused there,
-  // though it would be within 5 minutes of the later claim)
+  // (the checks' own sample still decides first: a sign-in time more than the 5-minute skew ahead at the checks is refused
+  // there, though it would be within it at the later claim)
   const ahead = await go({ at: NOW, auth: NOW + 300_001 }, 2);
-  ok(ahead.r.status === 401 && ahead.r.json?.error === "stale_auth" && (await certs(ahead.g.h)) === 0, "T-4: a sign-in time 5 min + 1 ms ahead at the checks: stale_auth, before the claim", ahead.r.json);
+  ok(ahead.r.status === 401 && ahead.r.json?.error === "stale_auth" && (await certs(ahead.g.h)) === 0, "T-4: a sign-in time 5 min + 1 ms ahead at the checks (the skew, not the 15-minute age): stale_auth, before the claim", ahead.r.json);
   const d = await go({}, 1000, "die-after-claim");
   const held = (await all("SELECT claim_until_ms FROM fleet_pairings WHERE pairing = ?1", d.g.pairing))[0];
   ok(held?.claim_until_ms === NOW + 1000 + P.PAIRING_CLAIM_MS, "T-5: the lease runs from the claim's sample", held);
@@ -712,8 +712,8 @@ for (const order of ["B-first", "A-first"]) {
   };
   let t = await tryWith(NOW, "none");
   ok(t.r.status === 401 && t.r.json?.error === "stale_auth" && t.none, "RA-1: a session never re-authenticated (another session of the account, say): stale_auth, and no approval, claim, certificate or host written", t.r.json);
-  t = await tryWith(NOW, NOW - 400_000);
-  ok(t.r.status === 401 && t.r.json?.error === "stale_auth" && t.none, "RA-2: a re-authentication older than 5 minutes under an approval signed now: stale_auth", t.r.json);
+  t = await tryWith(NOW, NOW - 1_000_000);
+  ok(t.r.status === 401 && t.r.json?.error === "stale_auth" && t.none, "RA-2: a re-authentication older than 15 minutes under an approval signed now: stale_auth", t.r.json);
   t = await tryWith(NOW - 1000, NOW - 1001);
   ok(t.r.status === 401 && t.r.json?.error === "stale_auth" && t.none, "RA-3: auth_time_ms = reauth_ms + 1: stale_auth", t.r.json);
   // (another session of the same account: the approving request carries its OWN session's value, here never
