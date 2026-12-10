@@ -4239,20 +4239,47 @@ def block_matrix(*args, **kwds):
                 raise ValueError("must specify the number of rows or columns")
             grid = [L[i * k:(i + 1) * k] for i in range(k)]
     is_m = lambda b: isinstance(b, Matrix)
+    for r in grid:
+        for b in r:
+            if isinstance(b, (str, bytes)):
+                raise ValueError("a block must be a matrix or a ring element, not %r" % (b,))
     heights = [next((b.nrows() for b in r if is_m(b)), None) for r in grid]
-    if any(len(r) != len(grid[0]) for r in grid):
-        # Rows of different numbers of blocks have no common columns to
-        # subdivide.  Without subdivisions (as Sage) each block row is built
-        # by itself: its height from its matrices, a scalar a square block of
-        # that height, and every row of the same total width.
-        if subdivide:
-            raise ValueError("list of rows is not valid (rows are wrong types or lengths)")
-        if None in heights:
-            raise ValueError("insufficient information to determine dimensions")
-        row_widths = [[b.ncols() if is_m(b) else heights[i] for b in r] for i, r in enumerate(grid)]
-        if any(sum(w) != sum(row_widths[0]) for w in row_widths):
-            raise ValueError("the rows of a matrix must have the same length")
-        widths = row_widths[0]
+    ragged = any(len(r) != len(grid[0]) for r in grid)
+    if ragged and subdivide:
+        # (rows of different numbers of blocks have no common columns to subdivide)
+        raise ValueError("list of rows is not valid (rows are wrong types or lengths)")
+    if any(is_m(b) and b.nrows() != heights[i] for i, r in enumerate(grid) for b in r):
+        raise ValueError("incompatible submatrix heights")
+    if ragged:
+        # Without subdivisions (as Sage) each block row is built by itself.
+        # A nonzero scalar in a row of known height is c times the square
+        # identity; another scalar is as wide as the matrices of its column
+        # where they agree on one width, or else the rest of its row's width,
+        # which the rows made only of known widths decide.  A row of scalars
+        # alone is as high as its first block is wide; an empty row is 0 high.
+        col = {}
+        for r in grid:
+            for j, b in enumerate(r):
+                if is_m(b):
+                    col[j] = b.ncols() if col.get(j, b.ncols()) == b.ncols() else -1
+        row_widths = [[b.ncols() if is_m(b) else heights[i] if heights[i] is not None and b != 0 else (
+            col[j] if col.get(j, -1) >= 0 else None) for j, b in enumerate(r)] for i, r in enumerate(grid)]
+        known = {sum(w) for w in row_widths if None not in w}
+        if len(known) != 1:
+            raise ValueError("incompatible submatrix widths" if known else "insufficient information to determine submatrix widths")
+        total = known.pop()
+        for w in row_widths:
+            if None in w:
+                if w.count(None) > 1:
+                    raise ValueError("insufficient information to determine submatrix widths")
+                rest = total - sum(x for x in w if x is not None)
+                if rest < 0:
+                    raise ValueError("incompatible submatrix widths")
+                w[w.index(None)] = rest
+        for i, r in enumerate(grid):
+            if heights[i] is None:
+                heights[i] = row_widths[i][0] if r else 0
+        widths = [total]
     else:
         row_widths = None
         widths = [next((r[j].ncols() for r in grid if is_m(r[j])), None) for j in range(len(grid[0]))]
@@ -4262,8 +4289,6 @@ def block_matrix(*args, **kwds):
         for j, w in enumerate(widths):
             if w is None:
                 widths[j] = heights[j] if j < len(heights) else 1
-    if any(is_m(b) and b.nrows() != heights[i] for i, r in enumerate(grid) for b in r):
-        raise ValueError("incompatible submatrix heights")
     _shape(sum(heights), sum(widths))
     if base is None:
         base = sa.QQ if any(is_m(b) and b._base is sa.QQ for r in grid for b in r) or any(

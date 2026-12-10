@@ -312,7 +312,6 @@ test("block_matrix: ragged block rows without subdivisions, refused with them; b
     "show(lambda: block_matrix([[A, 0], [A]], subdivide=True))\n" +
     "show(lambda: block_matrix([[A, 0], [A]]))\n" +
     "show(lambda: block_matrix([[B], [A, A, A]], subdivide=False))\n" +
-    "show(lambda: block_matrix([[B], [A, 0], [0]], subdivide=False))\n" +
     "show(lambda: block_matrix([[C, B]]))\n" +
     "show(lambda: block_matrix([[B, C]], subdivide=False))\n" +
     "show(lambda: block_matrix([[C, B], [A, A]], subdivide=False))\n";
@@ -322,11 +321,34 @@ test("block_matrix: ragged block rows without subdivisions, refused with them; b
     "(3, 4) [1, 2, 7, 0, 3, 4, 0, 7, 1, 1, 2, 3] ([], [])",
     "ValueError list of rows is not valid (rows are wrong types or lengths)",
     "ValueError list of rows is not valid (rows are wrong types or lengths)",
-    "ValueError the rows of a matrix must have the same length",
-    "ValueError insufficient information to determine dimensions",
+    "ValueError incompatible submatrix widths",
     "ValueError incompatible submatrix heights",
     "ValueError incompatible submatrix heights",
     "ValueError incompatible submatrix heights",
+    "",
+  ].join("\n"));
+});
+
+test("block_matrix of ragged block rows infers a scalar's width from its column or its row, and its height (PR #10429 review)", () => {
+  // (values and refusals as Sage 10.10's, from the review: a zero takes its
+  // column's width or the rest of its row, a row of scalars alone is as high
+  // as they are wide, two unknown widths in a row are refused, an empty row
+  // is 0 high, heights are checked before widths, a string is not a block;
+  // and the widths of 8000 block rows are summed once each, not 8000 times)
+  const src = "A = matrix(ZZ, [[1]]); B = matrix(ZZ, [[2, 3]]); C = matrix(ZZ, [[1, 2], [3, 4]]); D = matrix(ZZ, [[4, 5, 6, 7]])\n" +
+    "Z = matrix(ZZ, 1, 0); E = matrix(ZZ, 0, 0)\n" +
+    "def f(g):\n try:\n  m = block_matrix(g, subdivide=False); print(m.dimensions(), m.list())\n except ValueError as e:\n  print('ValueError', e)\n" +
+    "f([[B, A, Z], [0, A]]); f([[D], [A, 0]]); f([[B, B, Z], [3, 4]]); f([[A, 0, A, 0], [D]]); f([[], [E]]); f([[A, C], [D]]); f([[B], [A, '3']])\n" +
+    "f([[E] * 8000] + [[E]] * 8000)\n";
+  assert.equal(cli("--sage", "-c", src), [
+    "(2, 3) [2, 3, 1, 0, 0, 1]",
+    "(2, 4) [4, 5, 6, 7, 1, 0, 0, 0]",
+    "(3, 4) [2, 3, 2, 3, 3, 0, 4, 0, 0, 3, 0, 4]",
+    "ValueError insufficient information to determine submatrix widths",
+    "(0, 0) []",
+    "ValueError incompatible submatrix heights",
+    "ValueError a block must be a matrix or a ring element, not '3'",
+    "(0, 0) []",
     "",
   ].join("\n"));
 });
