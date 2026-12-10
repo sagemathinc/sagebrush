@@ -121,6 +121,36 @@
    "stdout": ""
   },
   {
+   "id": "env3-mget-ifnotfound-length",
+   "status": 1,
+   "stderr": "Error in mget(c(\"a\", \"b\", \"c\"), ifnotfound = list(1, 2)) : \n  wrong length for 'ifnotfound' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-mget-ifnotfound-length-vector",
+   "status": 1,
+   "stderr": "Error in mget(c(\"a\", \"b\", \"c\"), ifnotfound = 1:2) : \n  wrong length for 'ifnotfound' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-mget-ifnotfound-empty",
+   "status": 1,
+   "stderr": "Error in mget(\"a\", ifnotfound = list()) : \n  wrong length for 'ifnotfound' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-mget-ifnotfound-in-function",
+   "status": 1,
+   "stderr": "Error in mget(c(\"a\", \"b\"), ifnotfound = list(1, 2, 3)) : \n  wrong length for 'ifnotfound' argument\nCalls: f -> mget\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-mget-ifnotfound-fits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "named list()\n$a\n[1] 1\n\n$b\n[1] 2\n\n$a\n[1] \"same\"\n\n$b\n[1] \"same\"\n\n"
+  },
+  {
    "id": "env3-mget-empty-name",
    "status": 1,
    "stderr": "Error in mget(\"\") : invalid name in position 1\nExecution halted\n",
@@ -299,6 +329,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "$logic\n[1] 0.5\n\n$beta\n[1] 4.535125\n\n$a\n[1] 5.5\n\n[1] 0.500000 4.535125 5.500000\n$logic\n25% 50% 75% \n0.0 0.5 1.0 \n\n$beta\n      25%       50%       75% \n0.2516074 1.0000000 5.0536690 \n\n$a\n 25%  50%  75% \n3.25 5.50 7.75 \n\n"
+  },
+  {
+   "id": "env3-eapply-values-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$b\n[1] 2\n\n$a\n[1] 1\n\n[1] 10\nP\ncall\ncall\n$p\n[1] 1\n\n$q\n[1] 2\n\n"
   },
   {
    "id": "env3-eapply-not-env",

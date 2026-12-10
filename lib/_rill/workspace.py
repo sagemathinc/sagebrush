@@ -84,14 +84,15 @@ def ls(sess, call, args):
             raise NotSupported("ls(pattern =) other than one string")
         from .rregex import translate
         try:
-            rx = re.compile(translate(pattern.data[0], list(env), "ls(pattern =)"), re.DOTALL)
+            rx = re.compile(translate(pattern.data[0], env, "ls(pattern =)"), re.DOTALL)
         except re.error:
             raise NotSupported("ls(pattern =) with a pattern Rill can't compile as a regular expression")
     if not srt and frame is False:
         raise NotSupported("ls(sorted = FALSE) of a with() environment")
     # (counted first, without a copy: the result and its sort keys are reserved before either is built)
     n = sum(1 for k in env if every or not k.startswith("."))
-    with mem.reserve(n, "character", (n, "character")):
+    # (sorted: the names' sort keys; in R's order instead, order()'s chains)
+    with mem.reserve(n, "character", (n, "character") if srt else (n, "list")):
         names = envs.order(sess, frame, every, "ls(sorted = FALSE)") if not srt else \
             sorted((k for k in env if every or not k.startswith(".")), key=key)
         return RVector("character", [k for k in names if rx is None or rx.search(k)])

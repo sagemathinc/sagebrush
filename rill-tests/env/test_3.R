@@ -89,6 +89,19 @@ mget(c("x", "nope", "y"), ifnotfound = list(NULL))
 mget(character(0))
 #-- env3-mget-missing
 mget(c("a", "b"))
+#-- env3-mget-ifnotfound-length
+mget(c("a", "b", "c"), ifnotfound = list(1, 2))
+#-- env3-mget-ifnotfound-length-vector
+mget(c("a", "b", "c"), ifnotfound = 1:2)
+#-- env3-mget-ifnotfound-empty
+mget("a", ifnotfound = list())
+#-- env3-mget-ifnotfound-in-function
+f <- function() { a <- 1; mget(c("a", "b"), ifnotfound = list(1, 2, 3)) }
+f()
+#-- env3-mget-ifnotfound-fits
+mget(character(0), ifnotfound = list())
+mget(c("a", "b"), ifnotfound = list(1, 2))
+mget(c("a", "b"), ifnotfound = list("same"))
 #-- env3-mget-empty-name
 mget("")
 #-- env3-empty-names
@@ -265,6 +278,16 @@ env$logic <- c(TRUE, FALSE, FALSE, TRUE)
 eapply(env, mean)
 unlist(eapply(env, mean, USE.NAMES = FALSE))
 eapply(env, quantile, probs = 1:3/4)
+#-- env3-eapply-values-first
+e <- new.env(hash = FALSE)
+e$a <- 1
+e$b <- 2
+eapply(e, function(x) { e$a <- 10; x })
+e$a
+e2 <- new.env()
+delayedAssign("p", { cat("P\n"); 1 }, assign.env = e2)
+e2$q <- 2
+eapply(e2, function(x) { cat("call\n"); x })
 #-- env3-eapply-not-env
 eapply(list(1), mean)
 #-- env3-list2env

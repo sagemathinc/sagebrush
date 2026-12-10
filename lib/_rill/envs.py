@@ -315,7 +315,7 @@ def _size(v, call):
         return HASH_SIZE
     if isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1 and v.data[0] is not None:
         n = v.data[0]
-        if n == int(n) and 1 <= n <= 2 ** 31 - 1:
+        if n == n and abs(n) != float("inf") and n == int(n) and 1 <= n <= 2 ** 31 - 1:
             return int(n)
     raise NotSupported("new.env(size =) other than a positive whole number")
 
@@ -483,8 +483,8 @@ def mget(sess, call, args):
             fallback = [RVector(missing.type, [e]) for e in missing.data]
         else:
             raise NotSupported("mget(ifnotfound =) of this kind of value")
-        if not fallback:
-            raise RError("invalid '%s' argument" % "ifnotfound", call)
+        if len(fallback) not in (1, len(x.data)):
+            raise RError("wrong length for 'ifnotfound' argument", call)
         if any(isinstance(f, (RClosure, RBuiltin)) for f in fallback):
             raise NotSupported("mget(ifnotfound =) with a function")
     n = len(x.data)
@@ -498,7 +498,7 @@ def mget(sess, call, args):
                 if missing is MISSING:
                     # (R names no call: "Error: value for 'a' not found", in curly quotes)
                     raise RError("value for ‘%s’ not found" % name)
-                v = fallback[i % len(fallback)]
+                v = fallback[i if len(fallback) > 1 else 0]
             out.append(_value(sess, v))
         return RList(out, {"names": RVector("character", list(x.data))})
 
@@ -633,7 +633,14 @@ def nargs(sess, call, args):
     return RVector("integer", [len(frame.call.args)])
 
 
+def _count(sess, frame, every, what):
+    """How many names order() will give, counted without a copy (the reservations come before the list)."""
+    bindings = _bindings(sess, frame, what)
+    return bindings, sum(1 for k in bindings if every or not k.startswith("."))
+
+
 def _values(sess, frame, every, what):
+    """Inside a reservation of the names (order() holds them, and a hashed environment's chains)."""
     names = order(sess, frame, every, what)
     bindings = _bindings(sess, frame, what)
     if any(bindings[n] is MISSING for n in names):
@@ -653,11 +660,13 @@ def as_list(sess, call, args):
     srt = _arg(args, "sorted")
     srt = False if srt is None else _flag(srt, "sorted")
     frame = _frame(sess, x, call, "as.list()")
-    names, bindings = _values(sess, frame, every, "as.list()")
-    if srt:
-        names = sorted(names, key=key)
-    with mem.reserve(len(names), "list", (len(names), "character")):
-        return RList([_value(sess, bindings[n]) for n in names], {"names": RVector("character", names)})
+    _, n = _count(sess, frame, every, "as.list()")
+    # (the result, its names, and order()'s chains and sort keys while they are built)
+    with mem.reserve(n, "list", (n, "character"), (n, "list"), (n, "character")):
+        names, bindings = _values(sess, frame, every, "as.list()")
+        if srt:
+            names = sorted(names, key=key)
+        return RList([_value(sess, bindings[k]) for k in names], {"names": RVector("character", names)})
 
 
 def _as_list_value(x, args):
@@ -689,13 +698,20 @@ def _eapply(sess, call, args, _args, _condition, _force, _invoke, _target):
     target = yield from _target(sess, vals["FUN"], call)
     every = _flag((yield from _force(vals["all.names"], call)), "all.names") if "all.names" in vals else False
     use = _condition((yield from _force(vals["USE.NAMES"], call)), call) if "USE.NAMES" in vals else True
-    names, bindings = _values(sess, frame, every, "eapply()")
-    with mem.reserve(len(names), "list", (len(names), "character")):
-        out = []
+    _, count = _count(sess, frame, every, "eapply()")
+    # (the result, its names, the values taken first, and order()'s chains)
+    with mem.reserve(count, "list", (count, "character"), (count, "list"), (count, "list")):
+        names, bindings = _values(sess, frame, every, "eapply()")
+        # (R takes every value, forcing promises, before the first call: a FUN that changes the environment
+        # doesn't change what the later calls get)
+        values = []
         for n in names:
             v = bindings[n]
             if isinstance(v, _Promise):
                 v = yield v
+            values.append(v)
+        out = []
+        for v in values:
             out.append((yield _invoke(target, [(None, v)], extra)))
         return RList(out, {"names": RVector("character", names)} if use else None)
 
@@ -731,9 +747,10 @@ def env_subassign2(sess, x, i, value, call):
 
 
 def env_names(sess, x):
-    names_ = order(sess, _frame(sess, x, None, "names()"), True, "names()")
-    with mem.reserve(len(names_), "character"):
-        return RVector("character", names_)
+    frame = _frame(sess, x, None, "names()")
+    _, n = _count(sess, frame, True, "names()")
+    with mem.reserve(n, "character", (n, "list")):
+        return RVector("character", order(sess, frame, True, "names()"))
 
 
 def env_length(sess, x):
