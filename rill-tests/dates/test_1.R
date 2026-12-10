@@ -467,3 +467,24 @@ range(5, use.names = as.Date(1)); range(as.Date(5), use.names = as.Date(1))
 #-- date-strings-year-before-first
 paste(as.Date(c(0, -784352321872, 1e12)))
 x <- as.Date(c(-784352321872, -784352321507, -784352321506, -784352321873, -784352321872.5)); paste(x); toupper(x); sprintf("%s", x)
+#-- as-character-date-format-warns
+as.character(as.Date(0), format = "%Y")
+as.character(as.Date(c(0, NA, 1e5)), format = "%d", tz = "UTC")
+as.character(as.Date(numeric(0)), format = NULL)
+f <- function(d) as.character(d, format = NA); f(as.Date(1))
+#-- as-character-date-no-format-quiet
+as.character(as.Date(0), tz = "UTC")
+as.character(as.Date(0), form = "%Y")
+as.character(as.Date(0), format.x = "%Y")
+#-- as-character-date-digits-twice
+as.character(as.Date(0), digits = 1, digits = 2, format = "%Y")
+#-- as-character-date-digits-twice-dots
+f <- function(...) as.character(as.Date(0), digits = 1, ...); f(digits = 2, format = "%Y")
+#-- as-character-date-outdec-twice
+as.character(as.Date(0), OutDec = ".", OutDec = ".", format = "%Y")
+#-- as-character-date-digits-partial-twice
+as.character(as.Date(0), dig = 1, di = 2, format = "%Y")
+#-- as-character-date-digits-once
+as.character(as.Date(0), dig = 1, digits = 2, format = "%Y")
+as.character(as.Date(0), tz = 1, tz = 2)
+as.character(as.Date(0), digits = 1, OutDec = ".", d = 2)
