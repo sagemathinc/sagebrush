@@ -239,6 +239,53 @@ for o in (GACls(), GAStatic(), GAInst(), GAStaticRaising(), GANotCallable(), GAt
         show(label + " attribute", lambda: getattr(o, name))
 
 
+# A classmethod wrapping a callable instance (bound to the class as a method over that object), as __getattr__,
+# __getattribute__ and a plain class attribute; a classmethod of a non-callable is its TypeError at the call
+class ClsHook:
+    def __call__(self, cls, name):
+        return cls.__name__ + " clshook " + name
+
+
+class GAClsCallable:
+    x = property()
+    __getattr__ = classmethod(ClsHook())
+    m = classmethod(ClsHook())
+
+
+class GAttrClsCallable:
+    __getattribute__ = classmethod(ClsHook())
+
+
+class GAClsNotCallable:
+    __getattr__ = classmethod(5)
+
+
+for o in (GAClsCallable(), GAttrClsCallable(), GAClsNotCallable()):
+    for name in ("x", "y"):
+        label = type(o).__name__ + "." + name
+        probe(label, o, name)
+        show(label + " attribute", lambda: getattr(o, name))
+show("GAClsCallable.m('q')", lambda: GAClsCallable.m("q"))
+show("GAClsCallable().m(name='kw')", lambda: GAClsCallable().m(name="kw"))
+show("GAClsCallable.m.__func__", lambda: type(GAClsCallable.m.__func__).__name__)
+
+# Dotted attribute syntax (o.x, not getattr) on each kind of hook
+show("GACls().x dotted", lambda: GACls().x)
+show("GACls().y dotted", lambda: GACls().y)
+show("GAStatic().x dotted", lambda: GAStatic().x)
+show("GAStatic().y dotted", lambda: GAStatic().y)
+show("GAInst().x dotted", lambda: GAInst().x)
+show("GAInst().absent dotted", lambda: GAInst().absent)
+show("GAStaticRaising().key dotted", lambda: GAStaticRaising().key)
+show("GANotCallable().x dotted", lambda: GANotCallable().x)
+show("GAttrStatic().x dotted", lambda: GAttrStatic().x)
+show("GAttrCls().late dotted", lambda: GAttrCls().late)
+show("GAClsCallable().x dotted", lambda: GAClsCallable().x)
+show("GAClsCallable().y dotted", lambda: GAClsCallable().y)
+show("GAttrClsCallable().x dotted", lambda: GAttrClsCallable().x)
+show("GAClsNotCallable().x dotted", lambda: GAClsNotCallable().x)
+
+
 class Slotted:
     __slots__ = ("a", "b")
 

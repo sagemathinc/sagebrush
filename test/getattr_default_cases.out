@@ -167,6 +167,41 @@ GAttrCls.key attribute -> 'GAttrCls ga key'
 GAttrCls.late hasattr -> True
 GAttrCls.late getattr -> 'then hook late'
 GAttrCls.late attribute -> 'then hook late'
+GAClsCallable.x hasattr -> True
+GAClsCallable.x getattr -> 'GAClsCallable clshook x'
+GAClsCallable.x attribute -> 'GAClsCallable clshook x'
+GAClsCallable.y hasattr -> True
+GAClsCallable.y getattr -> 'GAClsCallable clshook y'
+GAClsCallable.y attribute -> 'GAClsCallable clshook y'
+GAttrClsCallable.x hasattr -> True
+GAttrClsCallable.x getattr -> 'GAttrClsCallable clshook x'
+GAttrClsCallable.x attribute -> 'GAttrClsCallable clshook x'
+GAttrClsCallable.y hasattr -> True
+GAttrClsCallable.y getattr -> 'GAttrClsCallable clshook y'
+GAttrClsCallable.y attribute -> 'GAttrClsCallable clshook y'
+GAClsNotCallable.x hasattr -> raises TypeError 'int' object is not callable
+GAClsNotCallable.x getattr -> raises TypeError 'int' object is not callable
+GAClsNotCallable.x attribute -> raises TypeError 'int' object is not callable
+GAClsNotCallable.y hasattr -> raises TypeError 'int' object is not callable
+GAClsNotCallable.y getattr -> raises TypeError 'int' object is not callable
+GAClsNotCallable.y attribute -> raises TypeError 'int' object is not callable
+GAClsCallable.m('q') -> 'GAClsCallable clshook q'
+GAClsCallable().m(name='kw') -> 'GAClsCallable clshook kw'
+GAClsCallable.m.__func__ -> 'ClsHook'
+GACls().x dotted -> 'GACls hook x'
+GACls().y dotted -> 'GACls hook y'
+GAStatic().x dotted -> 'static hook x'
+GAStatic().y dotted -> 'static hook y'
+GAInst().x dotted -> 'callable hook x'
+GAInst().absent dotted -> raises AttributeError absent
+GAStaticRaising().key dotted -> raises KeyError 'k'
+GANotCallable().x dotted -> raises TypeError 'int' object is not callable
+GAttrStatic().x dotted -> 'static ga x'
+GAttrCls().late dotted -> 'then hook late'
+GAClsCallable().x dotted -> 'GAClsCallable clshook x'
+GAClsCallable().y dotted -> 'GAClsCallable clshook y'
+GAttrClsCallable().x dotted -> 'GAttrClsCallable clshook x'
+GAClsNotCallable().x dotted -> raises TypeError 'int' object is not callable
 slot set hasattr -> True
 slot set getattr -> 1
 slot unset hasattr -> False

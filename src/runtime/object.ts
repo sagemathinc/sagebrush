@@ -486,10 +486,13 @@ export function missingArg(f: any, name: string, kwonly = false): never {
 }
 
 export function bindMethod(f: any, self: any): any {
-  const m: any = (...a: any[]) => f(self, ...a);
+  // (a callable object, a classmethod's or method(obj, self)'s: called through callObj, as CPython's method calls
+  // its __func__; a non-callable one is callObj's TypeError at the call)
+  const fn = typeof f === "function";
+  const m: any = fn ? (...a: any[]) => f(self, ...a) : (...a: any[]) => callObj(f, [self, ...a]);
   m.$self = self;
   // (__func__: a builtin method's receiver-checking form, never the raw function)
-  m.$func = f.$owner !== undefined ? selfChecked(f) : f;
+  m.$func = fn && f.$owner !== undefined ? selfChecked(f) : f;
   m.$kw = (pos: any[], names: string[], values: any[]) => callKw(f, [self, ...pos], names, values);
   m.$kwPos = true;
   return m;
