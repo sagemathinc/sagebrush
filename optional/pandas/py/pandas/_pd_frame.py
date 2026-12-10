@@ -1383,40 +1383,48 @@ class DataFrame(object):
         self._pd_index = index
 
     def _pd_set_column(self, label, value):
-        """df[label] = value: replace (or add) the whole column."""
+        """df[label] = value: replace (or add) the whole column.  Nothing
+        changes unless it succeeds (a frame without rows takes its rows from
+        the value only then)."""
         n = len(self)
         if isinstance(value, DataFrame):
             raise _unsupported("DataFrame[label] = DataFrame")
+        try:
+            p = self._pd_columns._pd_positions(label)
+        except KeyError:
+            p = None
+        if isinstance(p, list):
+            raise _unsupported("setting a duplicated column label")
+        rows = None
         if isinstance(value, Series) and not n and len(value):
             # (a frame without rows takes a Series' rows: its index, named as the frame's when that has a name, and
             # the frame's columns all missing on them, as pandas 3.1's _ensure_valid_index)
-            self._pd_grow_rows(value.index.copy())
+            rows = value.index.copy()
             col = value._pd_col.copy()
         elif isinstance(value, Series):
             s = value if value.index.equals(self._pd_index) else value._pd_reindex(self._pd_index)
             col = s._pd_col.copy()
         elif _is_scalar(value):
-            # (no rows: still the scalar's dtype)
-            col = column_from([value] * n) if n else column_from([value]).take([])
+            # (a numpy scalar keeps its dtype, as pandas' column of it; no rows: still the scalar's dtype)
+            if isinstance(value, np.generic) and str(value.dtype) in INTS + FLOATS + ("bool",):
+                col = column_from(np.full(n, value, dtype=value.dtype))
+            else:
+                col = column_from([value] * n) if n else column_from([value]).take([])
         else:
             # (an empty list is float64, numpy's empty array, as in the constructor)
             col = column_from(value, "float64" if isinstance(value, (list, tuple)) and not len(value) else None)
             if not n and len(col):
                 # (values for a frame without rows set its length, likewise)
-                self._pd_grow_rows(default_index(len(col)))
+                rows = default_index(len(col))
             elif len(col) != n:
                 raise ValueError("Length of values (%d) does not match length of index (%d)" % (len(col), n))
-        try:
-            p = self._pd_columns._pd_positions(label)
-        except KeyError:
-            p = None
+        if rows is not None:
+            self._pd_grow_rows(rows)
         if p is None:
             self._pd_cols.append(col)
             # (the column axis keeps its name)
             name = self._pd_columns.name
             self._pd_columns = Index(self._pd_columns.tolist() + [label], name=name) if len(self._pd_columns) or not isinstance(self._pd_columns, RangeIndex) else Index([label], name=name)
-        elif isinstance(p, list):
-            raise _unsupported("setting a duplicated column label")
         else:
             self._pd_cols[p] = col
 

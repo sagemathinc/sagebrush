@@ -385,16 +385,19 @@ def string_bounds(s):
     """A string slice bound on a DatetimeIndex, as pandas 3.1 reads it: the
     first and last microsecond of the period it names, by its resolution (a
     year '2024', a month '2024-01', a day, a minute, a second, a millisecond
-    for 1 to 3 digits of fraction, else a microsecond); None for 'NaT' and ''.
-    A string that isn't a time is DateParseError (a ValueError)."""
+    for 1 to 3 digits of fraction, else a microsecond); None for 'NaT'.
+    A string that isn't a time ('' and blanks, a month 0 too) is
+    DateParseError (a ValueError)."""
     t = s.strip()
+    if not t:
+        raise DateParseError("Unknown datetime string format, unable to parse: %s" % s)
     if t in _NAT_TEXT:
         return None
     m = re.fullmatch(r"(\d{4})(?:-(\d{2}))?", t)
     if m:
         y = int(m.group(1))
         mo = int(m.group(2)) if m.group(2) else None
-        lo = _checked(t, y, mo or 1, 1)
+        lo = _checked(t, y, 1 if mo is None else mo, 1)
         hi = datetime(y + 1, 1, 1) if mo is None else datetime(y + (mo == 12), mo % 12 + 1, 1)
         span = (hi - lo).days * 86400 * 10 ** 6
     else:

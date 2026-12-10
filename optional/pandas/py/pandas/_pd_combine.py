@@ -6,7 +6,7 @@ import numpy as np
 
 from ._pd_column import Column
 from ._pd_dtypes import INTS, FLOATS
-from ._pd_datetime import DT, NAT_INT
+from ._pd_datetime import DT, NAT_INT, NaT
 from . import _pd_indexing as X
 
 __all__ = ["join_dtype", "join_columns", "join_indexes", "join_labels", "keep_positions", "kept_index", "count_values"]
@@ -139,7 +139,8 @@ def join_labels(indexes, how, sort):
         labels = list(seen)
     if sort:
         try:
-            labels = sorted(labels)
+            # (NaT after every time, as pandas sorts times)
+            labels = sorted(labels, key=lambda v: (v is NaT, 0 if v is NaT else v))
         except TypeError:
             pass
     return Index(labels, name=_common_name(indexes))

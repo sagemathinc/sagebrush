@@ -1,9 +1,13 @@
 # Times as labels, compared with pandas 3.1 itself: a DatetimeIndex looking up another index's labels when a
 # Series is aligned (apply, assign, a dict of Series), label slices of a DatetimeIndex (string periods, NaT,
 # increasing, decreasing and unsorted indexes), DatetimeIndex.equals, a frame without rows given a column,
-# Timestamp.fold and isoformat(timespec=), qcut with no quantiles, and the column axis' name kept.  Generic data.
+# Timestamp.fold and isoformat(timespec=), qcut with no quantiles, and the column axis' name kept; dates beside
+# missing labels, NaT, None and NaN kept apart in joins and lookups, the order of a join's labels, reindexing
+# repeated labels, a failed assignment changing nothing, slice bounds that aren't times, numpy scalars' dtypes in
+# a new column.  Generic data.
 import datetime as dt
 import warnings
+import numpy as np
 import pandas as pd
 from _cases import case
 
@@ -154,3 +158,105 @@ case("name.time-label", lambda: named(pd.DataFrame({"v": [1]}), T("2024-01-01"),
 case("name.replace", lambda: named(pd.DataFrame({"v": [1]}), "v", 3))
 case("name.first", lambda: named(pd.DataFrame(index=[0]), "v", 3))
 case("name.empty", lambda: named(pd.DataFrame(), "v", [3]))
+
+
+# Missing labels and dates beside a DatetimeIndex, as pandas keeps them: an object index of dates with a None (or
+# NaN) is not converted to times, and NaT, None and NaN are three different labels
+def labels(r):
+    return (r.tolist(), [repr(v) for v in r.index])
+
+
+def onto_two_days(lab):
+    frame = pd.DataFrame(index=pd.DatetimeIndex(["2024-01-01", "2024-01-02"]))
+    frame["a"] = pd.Series([7, 8], index=lab)
+    return cols(frame)
+
+
+for lab in [[dt.date(2024, 1, 1), None], [dt.date(2024, 1, 1), float("nan")], [dt.date(2024, 1, 1), pd.NaT],
+            [T("2024-01-01"), None], ["2024-01-01", None], [dt.date(2024, 1, 1), dt.date(2024, 1, 2)]]:
+    case("onto-days %r" % (lab,), lambda: onto_two_days(lab))
+an = pd.Series([1.0, 2.0], index=pd.DatetimeIndex([T("2024-01-01"), None]))
+an_int = pd.Series([1, 2], index=pd.DatetimeIndex(["2024-01-01", None]))
+days = pd.Series([1, 2], index=pd.DatetimeIndex(["2024-01-01", "2024-01-02"]))
+OTHERS = [[dt.date(2024, 1, 1), None], [dt.date(2024, 1, 1), float("nan")], pd.Index([dt.date(2024, 1, 1), pd.NaT], dtype=object),
+          pd.Index([T("2024-01-01"), None], dtype=object), pd.Index([pd.NaT], dtype=object), pd.Index([None], dtype=object),
+          pd.Index([float("nan")], dtype=object), pd.Index([float("nan")]), [dt.date(2024, 1, 1), dt.date(2024, 1, 2)],
+          pd.Index([None, T("2024-01-01")], dtype=object), pd.Index([T("2024-01-01"), pd.NaT], dtype=object), ["2024-01-01", None],
+          pd.Index([1, None], dtype=object)]
+for k, idx in enumerate(OTHERS):
+    o = pd.Series([10.0, 20.0][:len(idx)], index=idx)
+    case("add.an %d" % k, lambda: labels(an + o))
+    case("radd.an %d" % k, lambda: labels(o + an))
+    case("add.an-int %d" % k, lambda: labels(an_int + pd.Series([10, 20][:len(idx)], index=idx)))
+case("sub.fill", lambda: labels(an.sub(pd.Series([10.0, 20.0], index=[dt.date(2024, 1, 1), None]), fill_value=0)))
+for idx in [[dt.date(2024, 1, 1)], [dt.datetime(2024, 1, 1)], pd.Index([T("2024-01-01")], dtype=object), ["2024-01-01"],
+            [dt.date(2024, 1, 2), dt.date(2024, 1, 3)]]:
+    case("add.days %r" % (idx,), lambda: labels(days + pd.Series([10, 20][:len(idx)], index=idx)))
+    case("radd.days %r" % (idx,), lambda: labels(pd.Series([10, 20][:len(idx)], index=idx) + days))
+
+# The order of such a join's labels: merged where both indexes increase, else sorted by kind (missing ones last)
+# where they compare, else as they came
+T2 = T("2024-01-02")
+for k, (a, b) in enumerate([(["b", "a"], pd.DatetimeIndex([T("2024-01-01")])), (pd.DatetimeIndex([T2, T("2024-01-01")]), ["x"]),
+             (pd.DatetimeIndex([T2, T("2024-01-01")]), [1]), ([2, 1], pd.DatetimeIndex([T2, T("2024-01-01")])),
+             ([1, 2], pd.DatetimeIndex([T2, T("2024-01-01")])), (pd.DatetimeIndex([T("2024-01-01"), T2]), pd.Index([None, 2], dtype=object)),
+             (pd.DatetimeIndex([T("2024-01-01"), T2]), pd.Index([2, None], dtype=object)), (pd.DatetimeIndex([T("2024-01-01"), None]), ["b", "a"]),
+             (pd.DatetimeIndex([T("2024-01-01"), T2]), ["b", "a"])]):
+    case("order %d" % k, lambda: labels(pd.Series(range(len(a)), index=a) + pd.Series(range(len(b)), index=b)))
+
+
+def onto_objects(idx):
+    frame = pd.DataFrame(index=pd.Index(idx, dtype=object))
+    frame["a"] = an_int
+    return cols(frame)
+
+
+for idx in [[1, pd.NaT], ["x", pd.NaT], [1, None], [1, float("nan")], [1, T("2024-01-01")]]:
+    case("onto-objects %r" % (idx,), lambda: onto_objects(idx))
+for key in [[1, pd.NaT], ["x", pd.NaT], [1, T("2024-01-01")], [pd.NaT, None], [None, pd.NaT]]:
+    case("loc.an %r" % (key,), lambda: an_int.loc[key].tolist())
+
+# A Series with repeated labels is reindexed only onto its very labels, else pandas' ValueError
+rep = pd.Series([1, 2], index=pd.DatetimeIndex(["2024-01-01", "2024-01-01"]))
+for idx in [["2024-01-01", "invalid"], ["2024-01-01", "2024-01-02"], ["2024-01-01", 1], [1, 2], [], rep.index,
+            [T("2024-01-01"), T("2024-01-01")]]:
+    case("reindex.rep %r" % (idx,), lambda: pd.Series(rep, index=idx).tolist())
+case("reindex.rep-assign", lambda: cols(setcol(pd.DataFrame(index=["2024-01-01", "invalid"]), rep)))
+case("reindex.rep-frame", lambda: pd.DataFrame(rep, index=["x"]).shape)
+case("reindex.rep-objects", lambda: pd.Series(pd.Series([1, 2], index=["a", "a"]), index=["b"]).tolist())
+
+
+# A failed assignment leaves the frame as it was
+def failed(frame, value):
+    try:
+        frame["x"] = value
+    except Exception:
+        pass
+    return frame.shape, frame.index.tolist(), frame.columns.tolist()
+
+
+case("failed.repeated", lambda: failed(pd.DataFrame([], columns=["x", "x"]), pd.Series([1, 2], index=["a", "b"])))
+
+# Slice bounds that aren't times
+one_day = pd.Series([1], index=pd.DatetimeIndex(["2024-01-01"]))
+for b in ["", " ", "2024-00", "2024-13", "2024-00-01", "2024-01-00", "2024-01-32", "2024-02-30", "nat"]:
+    case("loc.bound %r:" % b, lambda: one_day.loc[b:].tolist())
+    case("loc.bound :%r" % b, lambda: one_day.loc[:b].tolist())
+
+
+# A numpy scalar keeps its dtype in a new column, with rows or without
+def scalar_column(n, v):
+    frame = pd.DataFrame({"a": range(n)}) if n else pd.DataFrame()
+    frame["v"] = v
+    return cols(frame)
+
+
+for v in [np.int8(2), np.uint8(255), np.int16(2), np.uint16(2), np.int32(2), np.uint32(2), np.float32(2), np.bool_(True), np.float64(2)]:
+    case("scalar.empty %s" % type(v).__name__, lambda: scalar_column(0, v))
+    case("scalar.rows %s" % type(v).__name__, lambda: scalar_column(2, v))
+case("scalar.assign", lambda: cols(pd.DataFrame().assign(v=np.int8(2))))
+case("scalar.beside", lambda: cols(setcol(pd.DataFrame({"v": []}), np.int8(2))))
+
+# qcut with no quantiles checks duplicates= first
+for x, q, d in [(["a", "b"], [], "bad"), (["a", "b"], [], "raise"), ([1, 2], [], "bad"), (["a", "b"], [0, 1], "bad")]:
+    case("qcut %r %r %r" % (x, q, d), lambda: pd.qcut(x, q, duplicates=d))
