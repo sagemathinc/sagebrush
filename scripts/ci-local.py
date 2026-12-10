@@ -134,10 +134,18 @@ def _ignored(paths):
     return {x[2:] for x in r.stdout.decode("utf-8", "surrogateescape").split("\0") if x.startswith("./")}
 
 
+def _nested_repo(full):
+    """Whether the directory full is another git repository's work tree (its own .git, a directory or a file)."""
+    return os.path.lexists(os.path.join(full, ".git"))
+
+
 def _holds_kept(rel):
-    """Whether anything under the directory rel (trailing /) is a kept path (symlinks not followed)."""
+    """Whether anything under the directory rel (trailing /) is a kept path or another repository, which is never
+    removed (git clean -X keeps it too: Codex's final round on #7931) (symlinks not followed)."""
     for dirpath, dirnames, filenames in os.walk(os.path.join(ROOT, rel.rstrip("/"))):
         base = os.path.relpath(dirpath, ROOT)
+        if ".git" in dirnames or ".git" in filenames:
+            return True
         for name in dirnames + filenames:
             if KEEP_IGNORED.search(name if base == "." else f"{base}/{name}"):
                 return True
@@ -162,6 +170,9 @@ def ignored_to_clean():
             continue
         full = os.path.join(ROOT, p.rstrip("/"))
         isdir = p.endswith("/") and os.path.isdir(full) and not os.path.islink(full)
+        # (another repository inside this one, ignored or not: left whole, its own commits and all)
+        if isdir and _nested_repo(full):
+            continue
         if ign is None:
             ign = p in _ignored([p])
         if isdir and (not ign or _holds_kept(p)):

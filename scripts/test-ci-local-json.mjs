@@ -130,6 +130,21 @@ print(json.dumps(cl.ignored_to_clean()))`], { cwd: cw, encoding: "utf8", env: ba
     ok(w.status === 0 && gone("cache/stale.js") && gone(":cache") && gone(":(cache)") && gone("node_modules\n"), `the ignored output goes (${w.status} ${w.stderr.trim().split("\n").pop()})`);
     ok(["cache/node_modules/pkg/index.js", "node_modules/pkg/index.js", "engine/target/release/lib.rlib", "wasm/\nengine.wasm", "node_modules/.keep", "wasm/.keep"].every((f) => existsSync(join(k, f))), "kept: node_modules anywhere (inside an ignored directory too, and beside a tracked file), cargo's target, wasm/'s ignored contents");
     ok(/inherited=none/.test(w.stdout), "a step's environment doesn't carry CI_LOCAL_CLEAN_IGNORED (a ci-local it runs isn't told to clean)");
+    // (another repository inside, ignored (:cache/) or deeper in an ignored directory (gen/repo/, gen/ holding nothing kept): left whole, its own
+    //  commit and all, as git clean -X leaves it: Codex's final round on #7931)
+    writeFileSync(join(k, ".gitignore"), readFileSync(join(k, ".gitignore"), "utf8") + "/gen/\n");
+    for (const d of [":cache", "gen/repo"]) {
+      mkdirSync(join(k, d), { recursive: true });
+      spawnSync("git", ["init", "-q"], { cwd: join(k, d) });
+      writeFileSync(join(k, d, "work.txt"), "w");
+      spawnSync("git", ["add", "work.txt"], { cwd: join(k, d) });
+      spawnSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "local only"], { cwd: join(k, d) });
+    }
+    writeFileSync(join(k, "gen", "stale2.js"), "x");
+    const nl = run(k, join(k, "scripts", "ci-local.py"), ["--list-clean"]).stdout;
+    const nw = run(k, join(k, "scripts", "ci-local.py"), ["--keep-going"], { CI_LOCAL_CLEAN_IGNORED: "1" });
+    const kept2 = [":cache", "gen/repo"].every((d) => existsSync(join(k, d, ".git")) && existsSync(join(k, d, "work.txt")) && spawnSync("git", ["log", "--oneline"], { cwd: join(k, d), encoding: "utf8" }).stdout.includes("local only"));
+    ok(nw.status === 0 && kept2 && !/:cache|gen\/repo/.test(nl) && !existsSync(join(k, "gen", "stale2.js")), `a repository inside, ignored or deeper in an ignored directory, is left whole, and the output beside it goes (${nl.trim().split("\n").join(" ")})`);
     // (a removal that fails: the run stops before the job, never runs beside the stale output)
     if (process.getuid?.() !== 0) {
       mkdirSync(join(k, "out"), { recursive: true });
