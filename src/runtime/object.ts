@@ -1998,9 +1998,9 @@ function primitiveKey(k: any): any {
   return undefined;
 }
 
-function bucketEntry(d: PyDict, k: any, create: boolean, h: number = keyHash(d, k)): any {
+function bucketEntry(d: PyDict, k: any, create: boolean, h: number = keyHash(d, k), scan = true): any {
   let list = d.$buckets?.get(h);
-  if (list !== undefined) {
+  if (list !== undefined && scan) {
     for (const e of list) if (e.k === k || hooks.eq(e.k, k)) return e;
   }
   if (!create) return undefined;
@@ -2009,6 +2009,17 @@ function bucketEntry(d: PyDict, k: any, create: boolean, h: number = keyHash(d, 
   if (list === undefined) d.$buckets.set(h, (list = []));
   list.push(e);
   return e;
+}
+
+// (the entry of an object key equal to k, of hash h, still in d: when the comparisons that found one took it out of
+// the dict, a clear() or a deletion in a key's __eq__, the lookup starts again, as CPython's does when its table
+// changed under it)
+function liveEntry(d: PyDict, k: any, h: number): any {
+  for (;;) {
+    if (d.$buckets === null) return undefined;
+    const e = bucketEntry(d, k, false, h);
+    if (e === undefined || d.$buckets?.get(h)?.includes(e) === true) return e;
+  }
 }
 
 // A dict over a class namespace (index.ts's ClassMap) takes str keys
@@ -2028,25 +2039,44 @@ export function dictKeyHash(d: PyDict, k: any): number | undefined {
   return primitiveKey(k) !== undefined ? undefined : keyHash(d, k);
 }
 
-export function dictGet(d: PyDict, k: any, kh?: number): any {
-  if (typeof k === "string") return d.$m.get(k);
+// The Map key under which d holds k, or undefined. A str, or any other primitive key, not in $m may still equal an
+// object key of the same hash in $buckets: a str subclass's K('0') with a __hash__ of its own that returns str's is
+// found by '0', as CPython's lookup compares.
+export function dictFind(d: PyDict, k: any, kh?: number): any {
+  if (typeof k === "string") {
+    if (d.$m.has(k)) return k;
+    return d.$buckets === null ? undefined : liveEntry(d, k, keyHash(d, k));
+  }
   strOnly(d, k);
   const p = primitiveKey(k);
   if (p !== undefined) {
-    const v = d.$m.get(p);
-    if (v !== undefined || d.$buckets === null || typeof p === "string" || p === null) return v;
-    const e = bucketEntry(d, k, false);
-    return e === undefined ? undefined : d.$m.get(e);
+    if (d.$m.has(p)) return p;
+    return d.$buckets === null || p === null ? undefined : liveEntry(d, k, keyHash(d, k));
   }
   const h = kh ?? keyHash(d, k); // (unhashable keys raise even on a miss)
-  const e = d.$buckets === null ? undefined : bucketEntry(d, k, false, h);
-  if (e !== undefined) return d.$m.get(e);
-  const a = numAlias(d, k, h);
-  return a === undefined ? undefined : d.$m.get(a);
+  return liveEntry(d, k, h) ?? numAlias(d, k, h);
+}
+
+export function dictGet(d: PyDict, k: any, kh?: number): any {
+  if (typeof k === "string") {
+    const v = d.$m.get(k);
+    if (v !== undefined || d.$buckets === null) return v;
+  }
+  const mk = dictFind(d, k, kh);
+  return mk === undefined ? undefined : d.$m.get(mk);
 }
 
 export function dictSet(d: PyDict, k: any, v: any, kh?: number): void {
   if (typeof k === "string") {
+    if (d.$buckets !== null && !d.$m.has(k)) {
+      const e = liveEntry(d, k, keyHash(d, k));
+      if (e !== undefined) {
+        const x = d.$it;
+        if (x === null) d.$m.set(e, v);
+        else put(d, x, e, v);
+        return;
+      }
+    }
     const x = d.$it;
     if (x === null) d.$m.set(k, v);
     else put(d, x, k, v);
@@ -2055,8 +2085,8 @@ export function dictSet(d: PyDict, k: any, v: any, kh?: number): void {
   strOnly(d, k);
   const p = primitiveKey(k);
   if (p !== undefined) {
-    if (typeof p !== "string" && p !== null && d.$buckets !== null && !d.$m.has(p)) {
-      const e = bucketEntry(d, k, false);
+    if (p !== null && d.$buckets !== null && !d.$m.has(p)) {
+      const e = liveEntry(d, k, keyHash(d, k));
       if (e !== undefined) {
         const x = d.$it;
         if (x === null) d.$m.set(e, v);
@@ -2074,8 +2104,11 @@ export function dictSet(d: PyDict, k: any, v: any, kh?: number): void {
     else put(d, x, p, v);
     return;
   }
+  // (one lookup, then the key a number or a str already there is equal to, d={'a': 1}; d[K('a')] = 2 keeping 'a',
+  // else a new entry)
   const h = kh ?? keyHash(d, k);
-  if (d.$hasNum && (d.$buckets === null || bucketEntry(d, k, false, h) === undefined)) {
+  let e = liveEntry(d, k, h);
+  if (e === undefined) {
     const a = numAlias(d, k, h);
     if (a !== undefined) {
       const x = d.$it;
@@ -2083,8 +2116,8 @@ export function dictSet(d: PyDict, k: any, v: any, kh?: number): void {
       else put(d, x, a, v);
       return;
     }
+    e = bucketEntry(d, k, true, h, false); // (a new entry: the lookup above compared k with each already)
   }
-  const e = bucketEntry(d, k, true, h);
   // (read after the key's __eq__ and __hash__ have run, which may make the
   // dict's first iterator)
   const x = d.$it;
@@ -2105,33 +2138,37 @@ function beforeDelete(x: DictMeta): void {
   }
 }
 
+// (the entry under Map key mk, dictFind's, taken out of d)
+function removeFound(d: PyDict, mk: any): void {
+  if (mk !== null && typeof mk === "object") {
+    const list = d.$buckets!.get(mk.h)!;
+    list.splice(list.indexOf(mk), 1);
+  } else {
+    d.$orig?.delete(mk);
+    d.$nidx = null;
+  }
+  d.$m.delete(mk);
+}
+
 export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
   if (typeof k !== "string") strOnly(d, k);
   const x = d.$it;
   if (x !== null) beforeDelete(x);
-  const p = primitiveKey(k);
-  if (p !== undefined) {
-    d.$orig?.delete(p);
-    if (d.$m.delete(p)) {
-      d.$nidx = null;
-      return true;
-    }
-    if (typeof p === "string" || p === null || d.$buckets === null) return false;
-  }
-  const h = kh ?? keyHash(d, k);
-  const e = d.$buckets === null ? undefined : bucketEntry(d, k, false, h);
-  if (e === undefined) {
-    const a = p === undefined ? numAlias(d, k, h) : undefined;
-    if (a !== undefined) {
-      d.$orig?.delete(a);
-      d.$nidx = null;
-      return d.$m.delete(a);
-    }
-    return false;
-  }
-  const list = d.$buckets!.get(e.h)!;
-  list.splice(list.indexOf(e), 1);
-  return d.$m.delete(e);
+  const mk = dictFind(d, k, kh);
+  if (mk === undefined) return false;
+  removeFound(d, mk);
+  return true;
+}
+
+// k's value taken out of d, or undefined when there is no such key: k looked up once, as CPython's dict_pop
+export function dictPop(d: PyDict, k: any, kh?: number): any {
+  const mk = dictFind(d, k, kh);
+  if (mk === undefined) return undefined;
+  const v = d.$m.get(mk);
+  const x = d.$it;
+  if (x !== null) beforeDelete(x);
+  removeFound(d, mk);
+  return v;
 }
 
 // Convert a Map key back to the Python key object.

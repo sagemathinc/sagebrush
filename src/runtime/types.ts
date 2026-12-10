@@ -8,7 +8,7 @@ import {
   checkArity, ListLayout, TupleLayout, T, PyType, FloatBox, PyDict, dictMeta, PyBytes, PyByteArray, checkResizable, DONE, NotImplemented, Ellipsis,
   builtinType, markRaised, objectType, typeOf, typeName, lookupType, isType, raise, pyfn, builtin, sig, tuple,
   isinstance, getattr, getattrOpt, NO_ATTR, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
-  bindMethod, bindArgs, genericDelattr, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, storeSlot, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
+  bindMethod, bindArgs, genericDelattr, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, storeSlot, dictDelete, dictPop, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
   hooks, unbox, toPyExc, instanceDict, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords,
   dunderFn, dunderOf, setSlotMemberProto, setDescrMissProbe,
   callDescrHook, callDescrGet,
@@ -3424,13 +3424,11 @@ method(dict, "pop", (d: PyDict, k: any, dflt: any = undefined) => {
   // (but a class namespace's dict refuses a key other than a str even
   // when empty, daybreak2's HARD-E4A-1)
   const empty = d.$m.size === 0 && (d as any).$strOnly !== true;
-  const kh = empty ? undefined : dictKeyHash(d, k);
-  const v = empty ? undefined : dictGet(d, k, kh);
+  const v = empty ? undefined : dictPop(d, k);
   if (v === undefined) {
     if (dflt !== undefined) return dflt;
     throw markRaised(T.KeyError(k));
   }
-  dictDelete(d, k, kh);
   return v;
 });
 method(dict, "popitem", (d: PyDict) => {

@@ -221,3 +221,139 @@ for v in (2**63, 2**63 - 1, -1):
         print('set', v, e.characters_written)
     except (AttributeError, ValueError) as x:
         print('set', v, type(x).__name__, x)
+# dict merges as CPython's dict_merge (#3679): a dict subclass with its own
+# __iter__ by its keys() and __getitem__, any other dict by its storage with
+# the stored hashes (no __hash__ called again); a plain str finds an equal
+# str subclass key with a __hash__ of its own
+class DIter(dict):
+    def __iter__(self): return iter(['mode'])
+    def keys(self): return ['mode']
+    def __getitem__(self, k): return dict.__getitem__(self, k).upper()
+class DKeys(dict):
+    def keys(self): return ['mode']
+    def __getitem__(self, k): return dict.__getitem__(self, k).upper()
+for C in (DIter, DKeys):
+    m = C(mode='stored'); u = {}; u.update(m); v = {}; v |= m
+    print(C.__name__, dict(m), m.copy(), type(m.copy()).__name__, {**m}, u, v, m | {}, {} | m)
+import collections
+od = collections.OrderedDict(a=1, b=2, c=3); od.move_to_end('a')
+print(list(dict(od)), list({**od}), list(od.copy()))
+hashes = [0]
+class HCount(str):
+    def __hash__(self):
+        hashes[0] += 1
+        return str.__hash__(self)
+class OCount:
+    def __init__(self, v): self.v = v
+    def __hash__(self):
+        hashes[0] += 1
+        return hash(self.v)
+    def __eq__(self, o): return isinstance(o, OCount) and o.v == self.v
+class DPlain(dict): pass
+src = {HCount('a'): 1, HCount('b'): 2, OCount(3): 3, 4: 4, 'z': 5}
+for name, f in [('dict', lambda: dict(src)), ('splat', lambda: {**src}), ('update', lambda: {}.update(src)), ('or', lambda: src | {}), ('ior', lambda: src.copy().__ior__(src)), ('copy', lambda: src.copy()), ('subclass', lambda: dict(DPlain(src)))]:
+    hashes[0] = 0; r = f(); print(name, hashes[0], r == src or r)
+class KOwn(str):
+    def __hash__(self): return str.__hash__(self)
+class KPlain(str): pass
+e = {KOwn('0'): 1}
+print('0' in e, KPlain('0') in e, e.get('0'), e['0'], e.setdefault('0', 9), {KOwn('0'): 1} == {'0': 1}, {'0': 1} == {KOwn('0'): 1})
+e['0'] = 2; print(e, [type(k).__name__ for k in e], len(e))
+del e['0']; print(e)
+e = {KOwn('0'): 1, 5: 2}; print(e.pop('0'), e, e.pop(KPlain('5'), 'none'))
+s = {KOwn('0')}; print('0' in s, KPlain('0') in s); s.add('0'); print(len(s)); s.discard('0'); print(s)
+print({KOwn('0')} & {'0'}, {'0'} - {KOwn('0')}, {'0'} <= {KOwn('0')}, dict.fromkeys([KOwn('0'), '0']), {**{KOwn('0'): 1}, '0': 2})
+# (review of #8937) a lookup whose comparison clears or deletes from the dict
+# starts again; a class body's __iter__ = dict.__iter__ keeps the storage
+# path; keys taken by attribute (an instance's own too), all listed before any
+# value, a missing one a pairs update for dict() and a TypeError for {**};
+# an empty dict's copy() empty; a copy compares no keys; pop compares once
+class KClear(str):
+    __hash__ = str.__hash__
+    def __eq__(self, o):
+        dc.clear(); return str.__eq__(self, o)
+dc = {KClear('a'): 1}; dc['a'] = 2
+print([(type(k).__name__, v) for k, v in dc.items()], dc.get('a'))
+del_once = [False]
+class KDel(str):
+    def __hash__(self): return str.__hash__(self)
+    def __eq__(self, o):
+        if type(o) is str and del_once[0]:
+            del_once[0] = False; dict.__delitem__(dc, self); return True
+        return str.__eq__(self, o)
+class OSameHash:
+    def __hash__(self): return hash('a')
+    def __eq__(self, o): return False
+for op in ('del', 'pop'):
+    kd, osh = KDel('a'), OSameHash(); dc = {kd: 1, osh: 2}; del_once[0] = True
+    try:
+        if op == 'del': del dc['a']
+        else: dc.pop('a')
+    except KeyError as x: print(op, 'KeyError', x)
+    print(op, len(dc), list(dc.values()), dc.get(osh))
+class DIterAlias(dict):
+    __iter__ = dict.__iter__
+    def keys(self): return ['alias']
+    def __getitem__(self, k): return 'override'
+m = DIterAlias(stored=0)
+print(dict(m), m.copy(), {**m}, m | {}, {} | m, (lambda **kw: kw)(**m))
+class DInstKeys(dict):
+    def __iter__(self): return iter([])
+    def keys(self): return ['class']
+    def __getitem__(self, k): return k.upper()
+m = DInstKeys(); m.keys = lambda: ['instance']
+print(dict(m), m.copy(), {**m})
+class DGetattr(DInstKeys):
+    def __getattribute__(self, n):
+        if n == 'keys': return lambda: ['ga']
+        return object.__getattribute__(self, n)
+m = DGetattr(); print(dict(m), m.copy(), {**m})
+class MInstKeys:
+    def keys(self): return ['c']
+    def __getitem__(self, k): return k * 2
+m = MInstKeys(); m.keys = lambda: ['i']; print(dict(m), {**m})
+class DKeysFail(dict):
+    def __iter__(self): return iter([])
+    def keys(self):
+        yield 'a'; raise ValueError('boom')
+for f in (lambda t: t.update(DKeysFail(a='A')), lambda t: t.__ior__(DKeysFail(a='A'))):
+    dst = {}
+    try: f(dst)
+    except ValueError as x: print('ValueError', x)
+    print(dst)
+class DNoKeys(dict):
+    @property
+    def keys(self): raise AttributeError('nokeys')
+    def __iter__(self): yield ('pair', 7)
+class DNoKeysPlain(dict):
+    @property
+    def keys(self): raise AttributeError('nokeys')
+class MAttrErr:
+    def keys(self): return ['a']
+    def __getitem__(self, k): raise AttributeError('inner')
+class MBadKeys:
+    def keys(self): return 5
+    def __getitem__(self, k): return 1
+for f in (lambda: dict(DNoKeys()), lambda: {**DNoKeys()}, lambda: {}.update(DNoKeys()), lambda: DNoKeys().copy(), lambda: DNoKeys(a=1).copy(),
+          lambda: {} | DNoKeys(), lambda: (lambda **k: k)(**DNoKeys()), lambda: {**[('a', 1)]}, lambda: {**5}, lambda: dict(5),
+          lambda: dict(DNoKeysPlain(a=1)), lambda: {**DNoKeysPlain(a=1)}, lambda: DNoKeysPlain(ab=1).copy(),
+          lambda: {**MAttrErr()}, lambda: dict(MAttrErr()), lambda: {**MBadKeys()}, lambda: dict(MBadKeys())):
+    try: print(f())
+    except Exception as x: print(type(x).__name__, x)
+eqs = [0]
+class CLabel:
+    def __init__(self, l): self.l = l
+    def __hash__(self): return 7
+    def __eq__(self, o): eqs[0] += 1; return isinstance(o, CLabel) and o.l == self.l
+cx, cy = CLabel('x'), CLabel('y'); dl = {cx: 1, cy: 2}
+for f in (lambda: dl.copy(), lambda: dict(dl), lambda: {**dl}):
+    eqs[0] = 0; r = f(); print(eqs[0], list(r.values()))
+eqs[0] = 0; r = {1: 1}; r.update(dl); print(eqs[0], list(r.values()))
+cy.l = 'x'; print(list(dl.copy().values()), list(dict(dl).values()), list({**dl}.values()))
+eq_log = []
+class KLog(str):
+    __hash__ = str.__hash__
+    def __eq__(self, o): eq_log.append('eq'); return str.__eq__(self, o)
+for f in (lambda t: t.pop('a'), lambda t: t.pop(KLog('a')), lambda t: t.__delitem__('a'), lambda t: t.__setitem__('a', 3), lambda t: t.setdefault('a', 5)):
+    t = {KLog('a'): 1}; eq_log.clear(); print(f(t), eq_log, t)
+ka = {'a': 1}; ka[KOwn('a')] = 2; print(ka, [type(k).__name__ for k in ka])
