@@ -402,7 +402,8 @@ print("rereview ok")
 from sagebrush.sage import RIF, QQbar, AA, I, limit, exp, oo, integrate, acosh, pi, graphs, Graph, GF, ZZ, QQ, PolynomialRing
 raises(ValueError, AA, QQbar(I) / 10**100)
 _a = var("a")
-assert str(integrate(1 / sqrt(_a**2 - _xs**2), _xs)) == "arcsin(x/abs(a))"
+# (right for a < 0 and for complex a too, #3738; arcsin(x/abs(a)) is not at a = i)
+assert str(integrate(1 / sqrt(_a**2 - _xs**2), _xs)) == "arctan(x/sqrt(a^2 - x^2))"
 assert limit(exp(_xs**2 + _xs) / (exp(_xs**2) + 1), x=oo) == oo and limit(exp(_xs**2 - _xs) / (exp(_xs**2) + 1), x=oo) == 0
 _eps = SR("1/10^400"); _F = integrate(_eps * (acosh(-_xs) - I * pi), _xs)
 assert "integrate" in str(_F) or (_F.diff(_xs) - _eps * (acosh(-_xs) - I * pi)).simplify_full() == 0

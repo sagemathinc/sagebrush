@@ -1561,19 +1561,22 @@ impl<'a> Ctx<'a> {
         let th = sym(&tn);
         let (st, ct) = (sin(&th), cos(&th));
         // (kind, A, x(t), sqrt(Q)(t), dx/dt)
+        // A and the roots of +-c are any square roots (sqrt_even): A^2 = +-c/a
+        // and root^2 = Q hold for every value of the parameters, and the way
+        // back below uses only those, so no |b| (|b|^2 is not b^2 for complex b)
         let (kind, big_a) = if na && pc {
-            ("sin", sqrt_pos(&div(&cc, &neg(&a))))
+            ("sin", sqrt_even(&div(&cc, &neg(&a))))
         } else if pa && pc {
-            ("tan", sqrt_pos(&div(&cc, &a)))
+            ("tan", sqrt_even(&div(&cc, &a)))
         } else if pa && nc {
-            ("sec", sqrt_pos(&div(&neg(&cc), &a)))
+            ("sec", sqrt_even(&div(&neg(&cc), &a)))
         } else {
             return None;
         };
         let (xt, root, dx) = match kind {
-            "sin" => (mul2(&big_a, &st), mul2(&sqrt_pos(&cc), &ct), mul2(&big_a, &ct)),
-            "tan" => (mul2(&big_a, &div(&st, &ct)), div(&sqrt_pos(&cc), &ct), div(&big_a, &pow(&ct, &int(2)))),
-            _ => (div(&big_a, &ct), mul2(&sqrt_pos(&neg(&cc)), &div(&st, &ct)), mul2(&big_a, &div(&st, &pow(&ct, &int(2))))),
+            "sin" => (mul2(&big_a, &st), mul2(&sqrt_even(&cc), &ct), mul2(&big_a, &ct)),
+            "tan" => (mul2(&big_a, &div(&st, &ct)), div(&sqrt_even(&cc), &ct), div(&big_a, &pow(&ct, &int(2)))),
+            _ => (div(&big_a, &ct), mul2(&sqrt_even(&neg(&cc)), &div(&st, &ct)), mul2(&big_a, &div(&st, &pow(&ct, &int(2))))),
         };
         // the integrand in t: Q^(k/2) -> root^k, x -> x(t)
         let g = map_pow(f, &mut |bb, e| {
@@ -1593,18 +1596,33 @@ impl<'a> Ctx<'a> {
         let rule = format!("trigonometric substitution x = {}", crate::to_string(&subs(&xt, &[(th.clone(), sym("t"))])));
         step(&rule, f, x, || {
             let h = inner.int(&g, depth + 1)?;
-            // back through the triangle: sin t, cos t and t itself in x
+            // back through the triangle: sin t, cos t and t itself in x.
+            // s(x), c(x) below satisfy s^2 + c^2 = 1 identically, and t(x) =
+            // arctan(s/c) has t' = s' c - s c', the derivative of a t with
+            // sin t = s, cos t = c: right for any choice of the roots, so
+            // for complex parameters too. arcsin(x/A) is that t only when
+            // cos(arcsin(x/A)) = sqrt(Q)/sqrt(c), which holds for positive
+            // numbers A and c (Sage's form) but not for 1/sqrt(y^2 - x^2) at
+            // y = i, so it is kept for numbers only.
             let h = expand(&multiple_angles(&h, &th));
             let y = div(&xs, &big_a);
             let (s_x, c_x, t_x) = match kind {
-                "sin" => (y.clone(), div(&sqrt(&qq), &sqrt_pos(&cc)), fun1(Fun::Asin, &y)),
+                "sin" => {
+                    let cos = div(&sqrt(&qq), &sqrt_even(&cc));
+                    let t = if free_symbols(&a).is_empty() && free_symbols(&cc).is_empty() {
+                        fun1(Fun::Asin, &y)
+                    } else {
+                        fun1(Fun::Atan, &div(&y, &cos))
+                    };
+                    (y.clone(), cos, t)
+                }
                 "tan" => {
-                    let sec = div(&sqrt(&qq), &sqrt_pos(&cc));
+                    let sec = div(&sqrt(&qq), &sqrt_even(&cc));
                     (div(&y, &sec), recip(&sec), fun1(Fun::Atan, &y))
                 }
                 _ => {
                     // t = arctan(tan t): an antiderivative for both signs of x
-                    let tan = div(&sqrt(&qq), &sqrt_pos(&neg(&cc)));
+                    let tan = div(&sqrt(&qq), &sqrt_even(&neg(&cc)));
                     (div(&tan, &y), recip(&y), fun1(Fun::Atan, &tan))
                 }
             };
@@ -1663,27 +1681,6 @@ fn positive(e: &Expr) -> bool {
         Kind::Add(v) => v.iter().all(term),
         _ => !e.is_zero() && term(e),
     }
-}
-
-/// sqrt of a positive expression, with sqrt(c a^2) = sqrt(c) a for a
-/// positive parameter a (as Maxima's answers assume).
-fn sqrt_pos(e: &Expr) -> Expr {
-    if let Kind::Add(_) = &e.kind {
-        return sqrt(e);
-    }
-    let (c, rest) = split_coeff(e);
-    let mut out = vec![sqrt(&num(c))];
-    for f in factors(&rest) {
-        let (b, k) = base_exp(&f);
-        match k.as_i64() {
-            // sqrt(b^(2j)) = |b|^j: b itself only for even j or b > 0
-            // (asin(x/a) is not an antiderivative of 1/sqrt(a^2 - x^2) for a < 0)
-            Some(k) if k % 2 == 0 && ((k / 2) % 2 == 0 || crate::domain::positive_const(&b)) => out.push(pow(&b, &int(k / 2))),
-            Some(k) if k % 2 == 0 => out.push(pow(&fun1(Fun::Abs, &b), &int(k / 2))),
-            _ => out.push(sqrt(&f)),
-        }
-    }
-    mul(out)
 }
 
 /// A square root of c b1^(2 j1) b2^(2 j2) ... as sqrt(c) b1^j1 b2^j2 ...,

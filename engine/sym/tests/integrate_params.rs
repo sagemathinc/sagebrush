@@ -6,10 +6,12 @@
 //! was arctan(x/abs(y))/abs(y), whose derivative at x = 0, y = i is 1 where
 //! the integrand is -1; Sage 10.10 gives arctan(x/y)/y.
 //!
-//! Inverse square roots keep master's real-parameter forms, checked at real
-//! y only: the principal root there gave the opposite derivative at a regular
-//! complex point (Codex's #2551 review), and a form right for every complex
-//! parameter is the tech-debt issue linked from the PR.
+//! Inverse square roots and the other trigonometric substitutions hold for
+//! complex parameters too (#3738): arcsin(x/abs(y)) for 1/sqrt(y^2 - x^2) is
+//! not an antiderivative at y = i, and the principal root in its place gave
+//! the opposite derivative at a regular complex point (the #2551 review).
+//! Now t = arctan(sin t/cos t) comes back with any square roots, as in
+//! arctan(x/sqrt(y^2 - x^2)), and numbers keep Sage's arcsin(x/2).
 use sagebrush_sym::{diff::diff, eval::to_c64, expr::subs, integrate::integrate, parse::parse, to_string};
 
 const CASES: [&str; 7] = [
@@ -69,11 +71,41 @@ fn inverse_square_roots_hold_for_real_parameters() {
     }
 }
 
+/// The x = A sin t, A tan t and A sec t substitutions with a parameter
+/// (#3738): abs(y) and abs(y)^2 were right for real y only.
+const TRIG_SUBST: [&str; 11] = [
+    "sqrt(y^2-x^2)",
+    "x^2/sqrt(y^2-x^2)",
+    "(y^2-x^2)^(3/2)",
+    "1/(x^2*sqrt(y^2-x^2))",
+    "1/sqrt(y^2-(x-1)^2)",
+    "1/sqrt(2*y^2-3*x^2)",
+    "sqrt(x^2+y^2)",
+    "sqrt(x^2-y^2)",
+    "1/sqrt(x^2-y^2)",
+    "1/(x*sqrt(x^2-y^2))",
+    "1/sqrt(3*y^2+5*x^2)",
+];
+
+#[test]
+fn inverse_square_roots_hold_for_complex_parameters() {
+    for f in INV_SQRT.iter().chain(TRIG_SUBST.iter()) {
+        check(f, &["2", "-2", "I", "1+I", "1-2*I", "-3+I/2"]);
+    }
+}
+
+#[test]
+fn numbers_keep_sages_arcsin() {
+    for (f, want) in [("1/sqrt(1-x^2)", "arcsin(x)"), ("1/sqrt(4-x^2)", "arcsin(1/2*x)")] {
+        assert_eq!(to_string(&integrate(&parse(f), "x").unwrap()), want, "{f}");
+    }
+}
+
 #[test]
 fn the_reviews_inverse_square_root_point() {
     // integrate(1/sqrt(y^4 - z^4 x^2), x) differentiated at x = 1, y = 1 - 2i, z = 5 + 2i, a regular
     // point (radicand -48 - 816i, off the principal cut): the principal-root form of the first
-    // round gave the negated integrand there; master's form, kept, gives the integrand
+    // round gave the negated integrand there
     let f = parse("1/sqrt(y^4-z^4*x^2)");
     let g = integrate(&f, "x").unwrap();
     let (a, b) = (at_z(&diff(&g, "x"), "1", "1-2*I", "5+2*I"), at_z(&f, "1", "1-2*I", "5+2*I"));
