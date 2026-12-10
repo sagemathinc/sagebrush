@@ -47,7 +47,11 @@ features_raw = json.dumps(__cpu_features__, sort_keys=True, separators=(',', ':'
 raw = {'cpu': cpu, 'features': __cpu_features__, 'runtime': runtime.getvalue(), 'threadpools': pools}
 
 def redact(text):
-    text = re.sub(r"/(?:[A-Za-z0-9_.+~-]+/?)+", '<absolute-path>', text)
+    """A path may contain spaces: a quoted one is redacted to its closing quote, with
+    any pieces pprint splits a long string into; an unquoted one to the end of line."""
+    text = re.sub(r"""(['"])/(?:\\.|(?!\1)[^\\\n])*\1(?:\s*(['"])(?:\\.|(?!\2)[^\\\n])*\2)*""",
+                  r"\1<absolute-path>\1", text)
+    text = re.sub(r"""/[^'"\n]*""", "<absolute-path>", text)
     return re.sub(r"node='[^']*'", "node='<host>'", text)
 
 parser = argparse.ArgumentParser()

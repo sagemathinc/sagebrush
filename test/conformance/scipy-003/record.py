@@ -15,8 +15,13 @@ import scipy
 from observe import observe
 
 def public_runtime_report(raw):
-    """Preserve runtime metadata while removing machine-specific paths and hostnames."""
-    redacted = re.sub(r"/(?:[A-Za-z0-9_.+~-]+/?)+", "<absolute-path>", raw)
+    """Preserve runtime metadata while removing machine-specific paths and hostnames.
+
+    A path may contain spaces: a quoted one is redacted to its closing quote, with
+    any pieces pprint splits a long string into; an unquoted one to the end of line."""
+    redacted = re.sub(r"""(['"])/(?:\\.|(?!\1)[^\\\n])*\1(?:\s*(['"])(?:\\.|(?!\2)[^\\\n])*\2)*""",
+                      r"\1<absolute-path>\1", raw)
+    redacted = re.sub(r"""/[^'"\n]*""", "<absolute-path>", redacted)
     return re.sub(r"node='[^']*'", "node='<host>'", redacted)
 
 def public_cpu_report(raw):
@@ -62,7 +67,7 @@ provenance = {
         'note': 'Instruction Flags line omitted; CPU identity and runtime dispatch metadata retained.'},
     'environment': required, 'active_dispatch': active, 'cpu_features_digest': public_cpu_features(__cpu_features__),
     'numpy_config_and_runtime': public_runtime_report(report.getvalue()),
-    'runtime_redaction': {'format': 'absolute-path-and-host-redacted-v1',
+    'runtime_redaction': {'format': 'absolute-path-and-host-redacted-v2',
         'raw_sha256': hashlib.sha256(report.getvalue().encode()).hexdigest(),
         'note': 'Absolute paths and runtime hostname replaced; versions, CPU and numerical observations unchanged.'},
     'packages': subprocess.check_output([sys.executable, '-m', 'pip', 'freeze'], text=True),
