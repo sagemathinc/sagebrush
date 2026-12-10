@@ -7,7 +7,11 @@ _Builtin = NotImplementedError
 
 
 class NotImplementedError(_Builtin, AttributeError):
-    pass
+    def __reduce__(self):
+        # (pickled and copied as the builtin it is named for, with the message, its instance dict kept and its name
+        # and obj not: pandas has no such class to unpickle as)
+        state = {k: v for k, v in (_Builtin.__getstate__(self) or {}).items() if k not in ("name", "obj", "args")}
+        return (_Builtin, (str(self),), state or None)
 
 
 NotImplementedError.__module__ = "pandas"
@@ -66,6 +70,12 @@ class Hook:
         self.what = what
 
     def __call__(self, name):
+        # (pandas' module and a name of pandas' outside the subset: the refusal, which `from pandas import name`'s
+        # ImportError says, its AttributeError dropped as CPython's)
+        if self.what == "pandas":
+            from ._pd_names import PANDAS
+            if name in PANDAS:
+                return ": " + str(unsupported_name(name))
         return (": %s.%s is not in Sagebrush yet (to find what is: sagebrush --search %s --mode python,"
                 " or the search box)" % (self.what, name, name))
 

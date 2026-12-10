@@ -1,9 +1,8 @@
 # A pandas name outside the subset on an object raises an error that is both a NotImplementedError (the subset's
 # refusal) and an AttributeError, so that hasattr() gives False and getattr() with a default gives the default, as
-# for a name that pandas lacks; the message is the refusal's. A name of the pandas module itself raises the builtin
-# NotImplementedError only, so that `from pandas import name` keeps the message (from-import turns an
-# AttributeError into a bare ImportError). pandas has these names, so this test's .out is Sagebrush's
-# (sagebrush-only.txt).
+# for a name that pandas lacks; the message is the refusal's. A name of the pandas module itself raises the same
+# error, and `from pandas import name`, which turns an AttributeError into an ImportError, says the refusal in that
+# ImportError's message. pandas has these names, so this test's .out is Sagebrush's (sagebrush-only.txt).
 import builtins
 import pandas as pd
 from _cases import case
@@ -39,20 +38,29 @@ for what, obj, name, have in objects:
     if have is not None:
         case(what + ".present-name", lambda: hasattr(obj, have))
 
-# (the module: the builtin NotImplementedError alone, from attribute access and from a from-import, with the message;
-# a name pandas lacks too is an AttributeError, a present name found)
-def from_import():
+# (the module: the refusal that is also an AttributeError, as an object's, with its name and obj; a from-import an
+# ImportError that says the refusal; a name pandas lacks too is an AttributeError, a present name found)
+def from_import(name="pivot_table"):
     try:
-        from pandas import pivot_table  # noqa: F401
+        exec("from pandas import " + name, {})
     except Exception as e:
         return e
     return None
 
 
+case("module.hasattr", lambda: [hasattr(pd, n) for n in ("pivot_table", "read_fwf", "api")])
+case("module.getattr-default", lambda: [getattr(pd, n, "default") for n in ("pivot_table", "read_fwf", "api")])
 case("module.error", lambda: (type(raised(pd, "pivot_table")).__name__, str(raised(pd, "pivot_table"))))
-case("module.bases", lambda: (type(raised(pd, "pivot_table")) is builtins.NotImplementedError,
+case("module.bases", lambda: (isinstance(raised(pd, "pivot_table"), builtins.NotImplementedError),
                               isinstance(raised(pd, "pivot_table"), AttributeError)))
-case("module.from-import", lambda: (type(from_import()) is builtins.NotImplementedError, str(from_import())))
+case("module.error-name-obj", lambda: (raised(pd, "read_fwf").name, raised(pd, "read_fwf").obj is pd))
+case("module.from-import", lambda: [(type(from_import(n)).__name__, str(from_import(n)), from_import(n).name_from)
+                                    for n in ("pivot_table", "api")])
+# (the refusal pickles and copies as the builtin NotImplementedError, with its message and instance dict)
+case("refusal-pickle", lambda: [(lambda e: (lambda r, c: (type(r) is builtins.NotImplementedError, str(r) == str(e),
+                                                          r.extra, type(c) is builtins.NotImplementedError))(
+    __import__("pickle").loads(__import__("pickle").dumps(e)), __import__("copy").copy(e)))(
+    (lambda e: (setattr(e, "extra", 1), e)[1])(raised(o, n))) for o, n in ((pd, "read_fwf"), (s, "divmod"))])
 case("module.missing-name", lambda: (hasattr(pd, "no_such_name"), type(raised(pd, "no_such_name")).__name__))
 case("module.present-name", lambda: hasattr(pd, "concat"))
 

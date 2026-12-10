@@ -68,12 +68,20 @@ False
 (True, True)
 == dt.missing-name
 (False, 'NotImplementedError')
+== module.hasattr
+[False, False, False]
+== module.getattr-default
+['default', 'default', 'default']
 == module.error
 ('NotImplementedError', "pandas.pivot_table is not in Sagebrush's pandas 0.x subset")
 == module.bases
-(True, False)
+(True, True)
+== module.error-name-obj
+('read_fwf', True)
 == module.from-import
-(True, "pandas.pivot_table is not in Sagebrush's pandas 0.x subset")
+[('ImportError', "cannot import name 'pivot_table' from 'pandas': pandas.pivot_table is not in Sagebrush's pandas 0.x subset", 'pivot_table'), ('ImportError', "cannot import name 'api' from 'pandas': pandas.api is not in Sagebrush's pandas 0.x subset", 'api')]
+== refusal-pickle
+[(True, True, 1, True), (True, True, 1, True)]
 == module.missing-name
 (False, 'AttributeError')
 == module.present-name

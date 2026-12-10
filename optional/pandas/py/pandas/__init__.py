@@ -17,7 +17,7 @@ from ._pd_excel import read_excel
 from ._pd_toplevel import isna, notna, isnull, notnull, concat, melt
 from ._pd_numeric import to_numeric
 from . import errors
-from ._pd_errors import hint as _hint, missing as _missing
+from ._pd_errors import hint as _hint, missing as _missing, unsupported_name as _unsupported_name, context as _context
 
 # (pandas' public classes report the module pandas, as pandas 3's do: <class 'pandas.Series'>)
 for _cls in (Index, RangeIndex, DatetimeIndex, Series, DataFrame, Categorical, CategoricalDtype, StringDtype, Timestamp,
@@ -44,7 +44,8 @@ import pandas as _self  # noqa: E402
 def __getattr__(name):
     from ._pd_names import PANDAS
     if name in PANDAS:
-        # (the builtin NotImplementedError, not the one that is also an AttributeError: `from pandas import name`
-        # turns an AttributeError into a bare ImportError, losing the message)
-        raise NotImplementedError("pandas.%s is not in Sagebrush's pandas 0.x subset" % name)
+        # (the refusal that is also an AttributeError, as on an object, so that hasattr() gives False and getattr()
+        # with a default the default; `from pandas import name` turns it into an ImportError, which says the refusal
+        # through __sagebrush_missing__)
+        raise _context(_unsupported_name(name), name, _self)
     raise _missing("module 'pandas' has no attribute '%s'" % name, __sagebrush_missing__, name, _self)
