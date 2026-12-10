@@ -62,6 +62,111 @@ __getattribute__ TypeError hasattr -> raises TypeError bad from __getattribute__
 __getattribute__ TypeError getattr -> raises TypeError bad from __getattribute__
 __getattribute__ always raising hasattr -> False
 __getattribute__ always raising getattr -> <default>
+GACls.x hasattr -> True
+GACls.x getattr -> 'GACls hook x'
+GACls.x attribute -> 'GACls hook x'
+GACls.y hasattr -> True
+GACls.y getattr -> 'GACls hook y'
+GACls.y attribute -> 'GACls hook y'
+GACls.absent hasattr -> True
+GACls.absent getattr -> 'GACls hook absent'
+GACls.absent attribute -> 'GACls hook absent'
+GACls.key hasattr -> True
+GACls.key getattr -> 'GACls hook key'
+GACls.key attribute -> 'GACls hook key'
+GACls.late hasattr -> True
+GACls.late getattr -> 'GACls hook late'
+GACls.late attribute -> 'GACls hook late'
+GAStatic.x hasattr -> True
+GAStatic.x getattr -> 'static hook x'
+GAStatic.x attribute -> 'static hook x'
+GAStatic.y hasattr -> True
+GAStatic.y getattr -> 'static hook y'
+GAStatic.y attribute -> 'static hook y'
+GAStatic.absent hasattr -> True
+GAStatic.absent getattr -> 'static hook absent'
+GAStatic.absent attribute -> 'static hook absent'
+GAStatic.key hasattr -> True
+GAStatic.key getattr -> 'static hook key'
+GAStatic.key attribute -> 'static hook key'
+GAStatic.late hasattr -> True
+GAStatic.late getattr -> 'static hook late'
+GAStatic.late attribute -> 'static hook late'
+GAInst.x hasattr -> True
+GAInst.x getattr -> 'callable hook x'
+GAInst.x attribute -> 'callable hook x'
+GAInst.y hasattr -> True
+GAInst.y getattr -> 'callable hook y'
+GAInst.y attribute -> 'callable hook y'
+GAInst.absent hasattr -> False
+GAInst.absent getattr -> <default>
+GAInst.absent attribute -> raises AttributeError absent
+GAInst.key hasattr -> True
+GAInst.key getattr -> 'callable hook key'
+GAInst.key attribute -> 'callable hook key'
+GAInst.late hasattr -> True
+GAInst.late getattr -> 'callable hook late'
+GAInst.late attribute -> 'callable hook late'
+GAStaticRaising.x hasattr -> False
+GAStaticRaising.x getattr -> <default>
+GAStaticRaising.x attribute -> raises AttributeError 'object' object has no attribute 'x'
+GAStaticRaising.y hasattr -> False
+GAStaticRaising.y getattr -> <default>
+GAStaticRaising.y attribute -> raises AttributeError 'object' object has no attribute 'y'
+GAStaticRaising.absent hasattr -> False
+GAStaticRaising.absent getattr -> <default>
+GAStaticRaising.absent attribute -> raises AttributeError 'object' object has no attribute 'absent'
+GAStaticRaising.key hasattr -> raises KeyError 'k'
+GAStaticRaising.key getattr -> raises KeyError 'k'
+GAStaticRaising.key attribute -> raises KeyError 'k'
+GAStaticRaising.late hasattr -> False
+GAStaticRaising.late getattr -> <default>
+GAStaticRaising.late attribute -> raises AttributeError 'object' object has no attribute 'late'
+GANotCallable.x hasattr -> raises TypeError 'int' object is not callable
+GANotCallable.x getattr -> raises TypeError 'int' object is not callable
+GANotCallable.x attribute -> raises TypeError 'int' object is not callable
+GANotCallable.y hasattr -> raises TypeError 'int' object is not callable
+GANotCallable.y getattr -> raises TypeError 'int' object is not callable
+GANotCallable.y attribute -> raises TypeError 'int' object is not callable
+GANotCallable.absent hasattr -> raises TypeError 'int' object is not callable
+GANotCallable.absent getattr -> raises TypeError 'int' object is not callable
+GANotCallable.absent attribute -> raises TypeError 'int' object is not callable
+GANotCallable.key hasattr -> raises TypeError 'int' object is not callable
+GANotCallable.key getattr -> raises TypeError 'int' object is not callable
+GANotCallable.key attribute -> raises TypeError 'int' object is not callable
+GANotCallable.late hasattr -> raises TypeError 'int' object is not callable
+GANotCallable.late getattr -> raises TypeError 'int' object is not callable
+GANotCallable.late attribute -> raises TypeError 'int' object is not callable
+GAttrStatic.x hasattr -> True
+GAttrStatic.x getattr -> 'static ga x'
+GAttrStatic.x attribute -> 'static ga x'
+GAttrStatic.y hasattr -> True
+GAttrStatic.y getattr -> 'static ga y'
+GAttrStatic.y attribute -> 'static ga y'
+GAttrStatic.absent hasattr -> True
+GAttrStatic.absent getattr -> 'static ga absent'
+GAttrStatic.absent attribute -> 'static ga absent'
+GAttrStatic.key hasattr -> True
+GAttrStatic.key getattr -> 'static ga key'
+GAttrStatic.key attribute -> 'static ga key'
+GAttrStatic.late hasattr -> True
+GAttrStatic.late getattr -> 'static ga late'
+GAttrStatic.late attribute -> 'static ga late'
+GAttrCls.x hasattr -> True
+GAttrCls.x getattr -> 'GAttrCls ga x'
+GAttrCls.x attribute -> 'GAttrCls ga x'
+GAttrCls.y hasattr -> True
+GAttrCls.y getattr -> 'GAttrCls ga y'
+GAttrCls.y attribute -> 'GAttrCls ga y'
+GAttrCls.absent hasattr -> True
+GAttrCls.absent getattr -> 'GAttrCls ga absent'
+GAttrCls.absent attribute -> 'GAttrCls ga absent'
+GAttrCls.key hasattr -> True
+GAttrCls.key getattr -> 'GAttrCls ga key'
+GAttrCls.key attribute -> 'GAttrCls ga key'
+GAttrCls.late hasattr -> True
+GAttrCls.late getattr -> 'then hook late'
+GAttrCls.late attribute -> 'then hook late'
 slot set hasattr -> True
 slot set getattr -> 1
 slot unset hasattr -> False
