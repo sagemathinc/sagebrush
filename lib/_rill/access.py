@@ -102,8 +102,21 @@ def index(sess, call, args):
     from .frames import index_df, is_df
     if is_df(args[0][1]):
         return index_df(args[0][1], args, call)
+    from .mat import dims
+    drop = None
+    if dims(args[0][1]) is None and any(name == "drop" for name, _ in args[1:]):
+        # (drop = is `[`'s own argument, never a subscript: x[, drop = TRUE] of a vector is x; a factor's drop = TRUE
+        # keeps only the levels its elements use, R 4.5.3)
+        drops = [v for name, v in args[1:] if name == "drop"]
+        d = drops[0]
+        if len(drops) > 1 or not (isinstance(d, RVector) and d.type == "logical" and len(d.data) == 1 and d.data[0] is not None):
+            raise NotSupported("`[`(drop =) other than one TRUE or FALSE")
+        drop = d.data[0]
+        args = [args[0]] + [(name, v) for name, v in args[1:] if name != "drop"]
+        # (x[, drop =]: the empty subscript left is the whole vector)
+        if len(args) == 2 and args[1][1] is MISSING:
+            args = args[:1]
     if len(args) > 2:
-        from .mat import dims
         x = args[0][1]
         if dims(x) is not None and set(x.attrs) <= {"dim", "dimnames"}:
             return _matrix_element(x, args[1:], call)
@@ -117,13 +130,23 @@ def index(sess, call, args):
     if x is NULL:
         return NULL
     i = args[1][1] if len(args) > 1 else MISSING
-    if i is MISSING:
-        return x
     from .factors import is_factor, make
+    if i is MISSING and not (drop and is_factor(x)):
+        return x
     if is_factor(x):
         # (a factor's elements keep its levels and class, R 4.5.3)
-        picked = index(sess, call, [(None, RVector("integer", x.data, {"names": x.attrs["names"]} if "names" in x.attrs else None)), args[1]])
-        return make(picked.data, list(x.attrs["levels"].data), "ordered" in x.attrs["class"].data,
+        names = {"names": x.attrs["names"]} if "names" in x.attrs else None
+        picked = (RVector("integer", x.data, names) if i is MISSING
+                  else index(sess, call, [(None, RVector("integer", x.data, names)), args[1]]))
+        levels = list(x.attrs["levels"].data)
+        codes = picked.data
+        if drop:
+            # (only the levels the elements use, in level order; NA stays NA)
+            used = sorted({c for c in codes if c is not None})
+            remap = {c: k + 1 for k, c in enumerate(used)}
+            levels = [levels[c - 1] for c in used]
+            codes = [None if c is None else remap[c] for c in codes]
+        return make(codes, levels, "ordered" in x.attrs["class"].data,
                     picked.attrs.get("names") if picked.attrs else None)
     if has_class(x, "Date") or has_class(x, "difftime"):
         from .dates import bare, one_extent_kept, restore
