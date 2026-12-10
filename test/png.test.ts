@@ -85,6 +85,80 @@ for c, f, af in (("#808080", None, None), ("g", None, None), ("tab:blue", None, 
   }
 });
 
+test("stacked pixel markers leave an artist or a twin's host of their own color as it is, follow axis('off'), an opaque #rgba face and any color, and stay translucent in an SVG (#8408)", () => {
+  // (matplotlib 3.11.1's Agg colors, from the review of #8408; each channel within 1, as above)
+  const got = py(`
+import io, re
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
+def png(fig):
+    b = io.BytesIO()
+    fig.savefig(b, format="png")
+    plt.close(fig)
+    a = plt.imread(io.BytesIO(b.getvalue()))
+    return a
+def setup(face=None, axface="white"):
+    plt.rcParams["axes.facecolor"] = axface
+    fig = plt.figure(figsize=(1, 1), dpi=100, **({"facecolor": face} if face else {}))
+    ax = fig.add_axes([0, 0, 1, 1])
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    return fig, ax
+def at(a, r, c):
+    return [round(float(x) * 255) for x in a[r, c]][:3]
+P = ([0.505] * 100, [0.505] * 100, ",")
+fig, ax = setup("k")
+ax.axis("off")
+ax.add_patch(Rectangle((.2, .4), .6, .2, color="white"))
+ax.plot(*P, color="white", alpha=0.01)
+a = png(fig)
+print("rect", sorted({tuple(at(a, r, c)) for r in range(42, 58) for c in range(22, 78)}))
+fig, ax = setup(axface="#808080")
+t = ax.twinx()
+t.set_ylim(0, 1)
+t.plot(*P, color="#808080", alpha=0.01)
+a = png(fig)
+print("twin", sorted({tuple(at(a, r, c)) for r in range(40, 60) for c in range(40, 60)}))
+fig, ax = setup(axface="black")
+ax.axis("off")
+ax.plot(*P, color="#808080", alpha=0.01)
+a = png(fig)
+print("axis off", sorted({tuple(at(a, r, c)) for r in range(100) for c in range(100)}))
+for f in ("#000f", "#000000ff"):
+    fig, ax = setup(axface=f)
+    ax.plot(*P, color="white", alpha=0.01)
+    a = png(fig)
+    print(f, sorted({tuple(at(a, r, c)) for r in range(100) for c in range(100)}))
+fig, ax = setup("#233cfd")
+ax.axis("off")
+ax.plot([0.505] * 10, [0.505] * 10, ",", color="#897701", alpha=0.14)
+a = png(fig)
+print("flat", sorted({tuple(at(a, r, c)) for r in range(100) for c in range(100)}))
+fig, ax = setup(axface="black")
+ax.plot(*P, color="white", alpha=0.004)
+b = io.StringIO()
+fig.savefig(b, format="svg")
+plt.close(fig)
+print("svg", re.findall(r'fill="(white|#[0-9a-f]{6})" fill-opacity="([0-9.]+)" d="M', b.getvalue()))
+`).trim().split("\n");
+  const rows = Object.fromEntries(got.map((l) => [l.slice(0, l.indexOf(" ")), l.slice(l.indexOf(" ") + 1)]));
+  const px = (s: string) => [...s.matchAll(/\((\d+), (\d+), (\d+)\)/g)].map((m) => m.slice(1, 4).map(Number));
+  const near = (p: number[], q: number[]) => p.every((v, k) => Math.abs(v - q[k]) <= 1);
+  // (a white rectangle under white markers stays white; a twin's markers of the host's color leave it as it is)
+  assert.deepEqual(px(rows.rect), [[255, 255, 255]], rows.rect);
+  assert.deepEqual(px(rows.twin), [[128, 128, 128]], rows.twin);
+  // (axis('off') hides the styled patch: the marker over the white figure)
+  const sets: [string, number[][]][] = [["axis", [[134, 134, 134], [255, 255, 255]]], ["#000f", [[0, 0, 0], [143, 143, 143]]],
+    ["#000000ff", [[0, 0, 0], [143, 143, 143]]], ["flat", [[35, 60, 253], [112, 104, 53]]]];
+  for (const [k, want] of sets) {
+    const g = px(rows[k]);
+    assert.equal(g.length, want.length, `${k}: ${rows[k]}`);
+    assert.ok(want.every((w) => g.some((p) => near(p, w))), `${k}: ${rows[k]} against ${JSON.stringify(want)}`);
+  }
+  // (an SVG's viewer blends the layers, so the stack keeps its opacity there: not the renderer's 0, which draws nothing)
+  assert.match(rows.svg, /'white', '0\.39/, rows.svg);
+});
+
 test("bars' edges as matplotlib draws them: edgecolor= (ec=) and linewidth= (lw=), one or one per bar, with alpha; a width alone draws none", () => {
   // (each channel within 1, as above)
   const parse = (out: string) => out.trim().split("\n").map((l) => ({

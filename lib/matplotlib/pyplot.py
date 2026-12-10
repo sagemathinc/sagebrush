@@ -4280,6 +4280,9 @@ class Axes:
             o["yaxis_side"], o["ylabel_rotation"] = "right", 90
             for k in ("facecolor", "xlabel", "xminor", "xminor_seq"):
                 o.pop(k, None)
+        if self._opts.get("_axis_off"):
+            # (axis('off') hides the Axes' patch too, its facecolor with it, as matplotlib's)
+            o.pop("facecolor", None)
         return Panel(prims, **o)
 
 
@@ -4870,12 +4873,12 @@ class Figure:
         # (the pixel marker ',' is one pixel of this PNG: 100 / dpi SVG units)
         old = _pixel_size(100.0 / dpi) if dpi > 0 and math.isfinite(dpi) else None
         # (and the opaque colors under its axes' data, for its layers: the axes' white patch, the figure's background)
-        old_bg = _pixel_background(None if transparent else (255, 255, 255),
-                                   _rgb(background) if background.endswith("ff") else None)
+        old_bg = _pixel_background((None if transparent else (255, 255, 255),
+                                    _rgb(background) if background.endswith("ff") else None))
         try:
             svg = self._svg(background=False, grow=tight, raster=True)
         finally:
-            _pixel_background(*old_bg)
+            _pixel_background(old_bg)
             if old is not None:
                 _pixel_size(old)
         if not transparent:
