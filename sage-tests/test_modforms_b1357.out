@@ -1,0 +1,46 @@
+1 MF(3,2) with MF(4,2) | ERR NotImplementedError
+1 MF(3,2) with itself | ERR NotImplementedError
+1 CF(3,6) with MF(3,6) | ERR NotImplementedError
+1 MF(3,2) alone | 2
+2 CF(6,10) row 5 to O(q^7) | q^6 + O(q^7)
+2 CF(6,10) default prec | [11, 11, 11, 11, 11, 11, 11]
+2 CF(6,10) valuations | [1, 2, 3, 4, 5, 6, 7]
+2 CF(1,12) default prec | [6]
+2 CF(11,2) default prec | [6]
+2 CF(12,4) default prec | [6]
+2 CF(5,8) default prec | [6]
+2 CF(37,2) default prec | [6]
+2 CF(30,2) default prec | [6]
+2 CF(1,36) default prec | [6]
+2 CF(23,2) default prec | [6]
+2 CF(6,10) explicit 7 | q^6 + O(q^7)
+3 Modular Group SL(2,Z) weight 9/2 | 1
+3 Congruence Subgroup Gamma0(2) weight 9/2 | 2
+3 Congruence Subgroup Gamma0(4) weight 9/2 | 3
+3 Congruence Subgroup Gamma0(11) weight 9/2 | 5
+3 Congruence Subgroup Gamma0(36) weight 9/2 | 27
+3 Modular Group SL(2,Z) weight 1/2 | 1
+3 Congruence Subgroup Gamma0(2) weight 1/2 | 1
+3 Congruence Subgroup Gamma0(4) weight 1/2 | 1
+3 Congruence Subgroup Gamma0(11) weight 1/2 | 1
+3 Congruence Subgroup Gamma0(36) weight 1/2 | 3
+3 Modular Group SL(2,Z) weight 3/2 | 1
+3 Congruence Subgroup Gamma0(2) weight 3/2 | 1
+3 Congruence Subgroup Gamma0(4) weight 3/2 | 1
+3 Congruence Subgroup Gamma0(11) weight 3/2 | 2
+3 Congruence Subgroup Gamma0(36) weight 3/2 | 9
+3 Modular Group SL(2,Z) weight 5/2 | 1
+3 Congruence Subgroup Gamma0(2) weight 5/2 | 1
+3 Congruence Subgroup Gamma0(4) weight 5/2 | 2
+3 Congruence Subgroup Gamma0(11) weight 5/2 | 3
+3 Congruence Subgroup Gamma0(36) weight 5/2 | 15
+3 Modular Group SL(2,Z) weight 4 | 1
+3 Congruence Subgroup Gamma0(2) weight 4 | 1
+3 Congruence Subgroup Gamma0(4) weight 4 | 2
+3 Congruence Subgroup Gamma0(11) weight 4 | 4
+3 Congruence Subgroup Gamma0(36) weight 4 | 24
+3 Modular Group SL(2,Z) weight 2 | 1
+3 Congruence Subgroup Gamma0(2) weight 2 | 1
+3 Congruence Subgroup Gamma0(4) weight 2 | 1
+3 Congruence Subgroup Gamma0(11) weight 2 | 2
+3 Congruence Subgroup Gamma0(36) weight 2 | 12
