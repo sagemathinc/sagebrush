@@ -49,25 +49,17 @@ class _Signature:
 
 
 def wrapped_inspect_signature(callback):
-    # (no inspect module here: a callback's parameter names from its code, as inspect.signature has them, a bound
-    # method's or a callable object's self left out; only _wrap_callback asks, for the intermediate_result form)
-    skip = 0
-    f = callback
-    if hasattr(f, "__func__"):
-        f, skip = f.__func__, 1
-    elif not hasattr(f, "__code__") and hasattr(getattr(type(f), "__call__", None), "__code__"):
-        f, skip = type(f).__call__, 1
-    c = getattr(f, "__code__", None)
-    if c is None:
+    # (inspect.signature, as SciPy's _wrap_callback asks it: a partial, __wrapped__, __signature__, a class and a
+    # callable object read as CPython reads them, and a partial whose arguments don't bind is its ValueError. But a
+    # builtin here mostly carries no __text_signature__, where CPython's does: one left without a signature for that
+    # reason reads as no names, the positional form, which a builtin's CPython signature also chooses)
+    import inspect
+    try:
+        return inspect.signature(callback)
+    except ValueError as e:
+        if not str(e).startswith(("no signature found for builtin", "callable ")):
+            raise
         return _Signature({})
-    n = c.co_argcount + c.co_kwonlyargcount
-    names = list(c.co_varnames[skip:n])
-    if c.co_flags & 4:
-        names.append(c.co_varnames[n])
-        n += 1
-    if c.co_flags & 8:
-        names.append(c.co_varnames[n])
-    return _Signature(dict.fromkeys(names))
 
 
 def issymmetric(a):
