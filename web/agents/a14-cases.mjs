@@ -525,7 +525,7 @@ export async function runA14({ site, ok, want = () => true }) {
     const quiet = await A.quiet(1000), bar = await Q.bar();
     ok(said && quiet && A.hellos === h0 && A.upgrades === u0 && bar.status === COPY.otherTab && bar.act === "Connect" && !(await Q.connected()) && (await P.connected()), "A14-3d: a new tab while the first is connected says the other tab has Claude (no attempt, no hello); the first stays connected", { said, quiet, bar });
     // (#1688: meanwhile this tab isn't the scripted demo: its header says where Claude is, no preview banner, Send inert)
-    const look = () => Q.ev(`({ who: document.querySelector('#who').textContent, banner: document.querySelector('#banner').textContent })`);
+    const look = () => Q.ev(`({ who: document.querySelector('#who').textContent, banner: (document.querySelector('#banner')?.textContent ?? '') })`);
     // (in a new chat of its own: one the demo could otherwise answer)
     const n0 = await Q.ev(`document.querySelectorAll('#threads .thread').length`);
     await Q.ev(`(document.querySelector('#new').click(), true)`);
