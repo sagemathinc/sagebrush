@@ -3986,7 +3986,15 @@ r.update(run(("ncol(mutate(w, y = TRUE))", "ncol(mutate(w, y = TRUE, z = FALSE))
               "ncol(tibble(x = wx, y = TRUE, z = FALSE))", "ncol(as_tibble(list(x = wx, y = TRUE, z = FALSE)))",
               "ncol(mutate(w, y = TRUE, y = NULL, z = FALSE))", "ncol(mutate(w, y = TRUE, y = FALSE))",
               "ncol(mutate(w, y = TRUE, z = y, y = NULL, t = FALSE))",
-              "ncol(mutate(w, y = TRUE, z = y, y = NULL, z = NULL, t = FALSE))"),
+              "ncol(mutate(w, y = TRUE, z = y, y = NULL, z = NULL, t = FALSE))",
+              "ncol(mutate(w, y = TRUE, z = \`names<-\`(y, NULL), y = NULL, t = FALSE))"),
+             3 * 1024 * 1024 // 2))
+# (every way Rill shares a column's data list inside mutate(): the alias stays reserved while live, and once both
+# references are gone nothing is left reserved)
+shares = ["y", "(y)", "invisible(y)", "y[]", "\`names<-\`(y, NULL)",
+          "{v <- y; names(v) <- NULL; v}", "{v <- y; v}"]
+r.update(run(tuple("ncol(mutate(w, y = TRUE, z = %s, y = NULL, t = FALSE))" % e for e in shares)
+             + tuple("ncol(mutate(w, y = TRUE, z = %s, y = NULL, z = NULL, t = FALSE))" % e for e in shares),
              3 * 1024 * 1024 // 2))
 # (with room for both buffers, the replacement is admitted and every reservation is given back)
 ok = run(("ncol(mutate(w, y = TRUE, y = FALSE))",), 4 * 1024 * 1024)
@@ -4013,8 +4021,15 @@ print(json.dumps(r))
     // goes, it is given back)
     "ncol(mutate(w, y = TRUE, z = y, y = NULL, t = FALSE))": "refused",
     "ncol(mutate(w, y = TRUE, z = y, y = NULL, z = NULL, t = FALSE))": 2,
+    // (an alias through a wrapper on the same data counts too)
+    "ncol(mutate(w, y = TRUE, z = \`names<-\`(y, NULL), y = NULL, t = FALSE))": "refused",
     "roomy ncol(mutate(w, y = TRUE, y = FALSE))": 2,
   };
+  for (const e of ["y", "(y)", "invisible(y)", "y[]", "`names<-`(y, NULL)",
+                   "{v <- y; names(v) <- NULL; v}", "{v <- y; v}"]) {
+    want[`ncol(mutate(w, y = TRUE, z = ${e}, y = NULL, t = FALSE))`] = "refused";
+    want[`ncol(mutate(w, y = TRUE, z = ${e}, y = NULL, z = NULL, t = FALSE))`] = 2;
+  }
   for (const k of Object.keys(want)) want[k + " open"] = 0;
   assert.deepEqual(got, want);
 });

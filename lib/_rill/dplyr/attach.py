@@ -72,11 +72,11 @@ class _Held:
     """The reservations of the columns an operation has recycled, by buffer, open until its result is built
     (`with _Held() as hold:`), so the live ones are admitted together.  A buffer's reservation is given back only
     when no live column refers to it any more (prune(), after each change to the columns): a column removed or
-    replaced keeps it while another column aliases the same buffer (mutate(d, y = TRUE, z = y, y = NULL)), and
+    replaced keeps it while another column aliases the same buffer (mutate(d, y = TRUE, z = y, y = NULL), even through a wrapper on the same data), and
     a replaced one keeps it until the replacement is installed, both being live while the new one is built."""
 
     def __init__(self):
-        self.open = {}      # id(buffer) -> (buffer, reservation)
+        self.open = {}      # id(buffer) -> (buffer, reservation); the buffer is a column's data list
 
     def __enter__(self):
         return self
@@ -87,13 +87,10 @@ class _Held:
         self.open.clear()
         return False
 
-    def add(self, buffer, reservation):
-        reservation.__enter__()
-        self.open[id(buffer)] = (buffer, reservation)
-
     def prune(self, live):
-        """Give back the reservations of the buffers none of the `live` columns refers to."""
-        keep = {id(c) for c in live}
+        """Give back the reservations of the buffers none of the `live` columns' data refers to: by the data list,
+        not the vector around it, since a wrapper can share it (`names<-`(y, NULL) is a new vector on y's data)."""
+        keep = {id(c.data) for c in live}
         for k in [k for k in self.open if k not in keep]:
             self.open.pop(k)[1].__exit__(None, None, None)
 
@@ -117,7 +114,7 @@ def _recycled(v, n, hold=None):
         except BaseException:
             r.__exit__(None, None, None)
             raise
-        hold.open[id(out)] = (out, r)
+        hold.open[id(out.data)] = (out.data, r)
         return out
     raise NotSupported("a value whose length is neither the number of rows nor one")
 
