@@ -85,6 +85,17 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
   assert.deepEqual(refs("class D:\n    x = 1\n    def m(self, p=x):\n        return x"), ["x"]);
   assert.deepEqual(refs("class D:\n    def m(self, p=y):\n        return p\n    y = 5"), ["y"]);
   assert.deepEqual(refs("class D:\n    z = 1\n    del z\n    a = z"), ["z"]);
+  // (only after the arm that deletes it: the other arms of an if, a match, or a try's handlers and else still read
+  // the class's, issue #5482)
+  assert.deepEqual(refs("class C:\n    x = 1\n    if flag: del x\n    else: result = x"), ["flag"]);
+  assert.deepEqual(refs("class C:\n    x = 1\n    if flag: result = x\n    elif g: del x"), ["flag", "g"]);
+  assert.deepEqual(refs("class C:\n    x = 1\n    if flag: del x\n    result = x"), ["flag", "x"]);
+  assert.deepEqual(refs("class C:\n    x = 1\n    if flag:\n        del x\n        x = 2\n    result = x"), ["flag"]);
+  assert.deepEqual(refs("class C:\n    x = 1\n    if a:\n        if b: del x\n        else: r = x\n    else: s = x\n    t = x"), ["a", "b", "x"]);
+  assert.deepEqual(refs("class C:\n    x = 1\n    match v:\n        case 1: del x\n        case _: result = x"), ["v"]);
+  assert.deepEqual(refs("class C:\n    x = 1\n    try: f()\n    except E: del x\n    except F: r = x\n    else: s = x"), ["E", "F", "f"]);
+  assert.deepEqual(refs("class C:\n    x = 1\n    try: f()\n    except E: del x\n    finally: result = x"), ["E", "f", "x"]);
+  assert.deepEqual(refs("class C:\n    x = 1\n    try:\n        del x\n    except E: result = x"), ["E", "x"]);
   assert.deepEqual(refs("class A[T]:\n    def hello(self, x: T) -> T:\n        T"), []);
   assert.deepEqual(refs("y += 4"), ["y"]);
   // (a function at the top level may be called before the definition below it)

@@ -264,13 +264,25 @@ class Visitor {
       this.blocks.pop();
     } else if (t === "Try" || t === "TryStar") {
       for (const s of node.body) this.visit(s);
-      for (const h of node.handlers) {
-        this.obscured.push(h.name ?? null);
-        this.visit(h);
-        this.obscured.pop();
-      }
-      for (const s of node.orelse) this.visit(s);
+      this.arms([
+        ...node.handlers.map((h: Node) => () => {
+          this.obscured.push(h.name ?? null);
+          this.visit(h);
+          this.obscured.pop();
+        }),
+        () => {
+          for (const s of node.orelse) this.visit(s);
+        },
+      ]);
       for (const s of node.finalbody) this.visit(s);
+    } else if (t === "If") {
+      this.visit(node.test);
+      this.arms([node.body, node.orelse].map((arm: Node[]) => () => {
+        for (const s of arm) this.visit(s);
+      }));
+    } else if (t === "Match") {
+      this.visit(node.subject);
+      this.arms(node.cases.map((c: Node) => () => this.visit(c)));
     } else if (t === "TypeAlias") {
       this.visit(node.name);
       this.blocks.push(new Block(Scope.Annotation));
@@ -278,6 +290,24 @@ class Visitor {
       this.visit(node.value);
       this.blocks.pop();
     } else this.children(node);
+  }
+
+  // (ours) the arms of an if, a match, or a try's handlers and else, of which
+  // at most one runs: a class body's `del x` in one leaves x the class's in
+  // the others, and after them all x may be the global's (issue #5482)
+  arms(arms: (() => void)[]): void {
+    const b = this.blocks[this.blocks.length - 1];
+    const before = [...b.defs];
+    const gone = new Set<string>();
+    for (const arm of arms) {
+      arm();
+      for (const n of before) {
+        if (b.defs.has(n)) continue;
+        gone.add(n);
+        b.defs.add(n);
+      }
+    }
+    for (const n of gone) b.defs.delete(n);
   }
 
   // A function's or class's signature, then all of it (marimo's
