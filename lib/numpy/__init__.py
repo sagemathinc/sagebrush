@@ -5320,72 +5320,223 @@ def isscalar(element):
             or isinstance(element, numbers.Number))
 
 
-def _nextafter32(a, b):
-    import struct
-    if a != a or b != b:
-        return float("nan")
-    if a == b:
-        return b
-    if a == 0.0:
-        tiny = struct.unpack("<f", struct.pack("<I", 1))[0]
-        return tiny if b > 0 else -tiny
-    i = struct.unpack("<I", struct.pack("<f", a))[0]
-    i = i + 1 if (b > a) == (a > 0) else i - 1
-    return struct.unpack("<f", struct.pack("<I", i))[0]
-
-
 _NEXTAFTER_UNSUPPORTED = ("ufunc 'nextafter' not supported for the input types, and the inputs could not be safely "
                           "coerced to any supported types according to the casting rule ''safe''")
 
 
-def _nextafter_dtype(x1, x2):
-    """NumPy 2's loop for nextafter: the first of float16, float32 and float64
-    that both operands cast to safely, a Python int, float or complex being
-    weak (NEP 50): an int counts as the other operand's type (int64 for a
-    bool), a float as the other's if that is a float, else float64."""
-    def weak(x):
-        if isinstance(x, (ndarray, generic)) or isinstance(x, _builtins.bool):
-            return None
-        return "i" if isinstance(x, int) else "f" if isinstance(x, float) else "c" if isinstance(x, complex) else None
-    w1, w2 = weak(x1), weak(x2)
-    if "c" in (w1, w2):
-        raise TypeError(_NEXTAFTER_UNSUPPORTED)
-    if w1 and w2:
-        kinds = [dtype(int64) if w == "i" else dtype(float64) for w in (w1, w2)]
-    elif w1 or w2:
-        w, strong = (w1, x2) if w1 else (w2, x1)
-        s = asarray(strong).dtype
-        if w == "i":
-            t = dtype(int64) if s.kind == "b" else s
+def _fp_report(name, over=False, under=False, invalid=False):
+    """A ufunc call's floating-point errors as NumPy reports them after its loop: each kind once, in NumPy's order
+    (overflow, underflow, invalid), under the error state (np.errstate): a RuntimeWarning, a FloatingPointError at the
+    first kind set to raise, a message printed, or nothing"""
+    for kind, hit, what in (("over", over, "overflow"), ("under", under, "underflow"), ("invalid", invalid, "invalid value")):
+        if not hit:
+            continue
+        mode, msg = _err[kind], what + " encountered in " + name
+        if mode == "warn":
+            import warnings
+            warnings.warn(msg, RuntimeWarning, stacklevel=3)
+        elif mode == "raise":
+            raise FloatingPointError(msg)
+        elif mode == "print":
+            import sys
+            print("Warning: " + msg, file=sys.stderr)
+        elif mode == "call":
+            raise NameError("python callback specified for %s (in  %s) but no function found." % (what, name))
+        elif mode == "log":
+            raise NameError("log specified for %s (in %s) but no object with write method found." % (what, name))
+
+
+def _float_operand(x, unsupported):
+    """A float-only ufunc's operand (nextafter's, spacing's) as NumPy takes it: (value, weak). An exact Python int,
+    float or complex is weak (NEP 50: a subclass of int or float is not, so an int subclass is an int64, converted by
+    its value, never its __float__); anything else is converted once (an array-like's __array__ called once, B1410),
+    a NumPy scalar's subclass in its scalar type's precision (a float32 subclass is a float32); another number
+    (Fraction, Decimal) is an object to NumPy, which has no loop for it"""
+    import numbers
+    t = type(x)
+    if t is int or t is float or t is complex:
+        return x, True
+    if isinstance(x, generic):
+        for c in t.__mro__:
+            if c.__module__ == __name__ and c.__name__ in _SCALAR_NAMES:
+                return asarray(x, c), False
+    elif not isinstance(x, (ndarray, int, float, complex)) and isinstance(x, numbers.Number):
+        raise TypeError(unsupported)
+    return asarray(x), False
+
+
+_SCALAR_NAMES = frozenset(_INT_NAMES + ("float32", "float64", "complex64", "complex128", "bool"))
+
+
+def _float_loop(ops, unsupported, name):
+    """NumPy 2's loop for a float-only ufunc (nextafter, spacing): the first of float16, float32 and float64 that
+    every operand casts to safely, a weak Python int counting as the other operand's type (int64 for a bool, or alone),
+    a weak float as the other's if that is a float, else float64; a complex, string or object operand refused"""
+    strong = [asarray(v).dtype for v, w in ops if not w]
+    weak = [v for v, w in ops if w]
+    if _builtins.any(isinstance(v, complex) for v in weak) or _builtins.any(k.kind not in "biuf" for k in strong):
+        raise TypeError(unsupported)
+    kinds = list(strong)
+    for v in weak:
+        s = strong[0] if strong else None
+        if isinstance(v, int):
+            kinds.append(dtype(int64) if s is None or s.kind == "b" else s)
         else:
-            t = s if s.kind == "f" else dtype(float64)
-        kinds = [s, t]
-    else:
-        kinds = [asarray(x1).dtype, asarray(x2).dtype]
-    if _builtins.any(k.kind == "c" for k in kinds):
-        raise TypeError(_NEXTAFTER_UNSUPPORTED)
+            kinds.append(s if s is not None and s.kind == "f" else dtype(float64))
     if _builtins.all(k.kind == "b" or (k.kind in "iu" and k.itemsize == 1) for k in kinds):
-        raise NotImplementedError("nextafter: NumPy computes this in float16 (for bool, int8 and uint8 inputs), "
-                                  "which Sagebrush does not have")
+        raise NotImplementedError("%s: NumPy computes this in float16 (for bool, int8 and uint8 inputs), "
+                                  "which Sagebrush does not have" % name)
     if _builtins.all(k == float32 or k.kind == "b" or (k.kind in "iu" and k.itemsize <= 2) for k in kinds):
         return dtype(float32)
     return dtype(float64)
 
 
-def nextafter(x1, x2, out=None, **kw):
-    """The next floating-point value after x1 towards x2, elementwise, in
-    NumPy 2's dtype (float32 for float32 with a Python float, for instance)."""
+def _float_in(v, weak, dt):
+    # (a weak Python int straight to the loop's type (70000 with an int16); strings refused (_np.numeric), never
+    # parsed by astype)
+    return _np.numeric(float(v) if weak and isinstance(v, int) else v).astype(dt) if weak else asarray(v).astype(dt)
+
+
+def _float_out(out):
+    """A ufunc's out= as NumPy parses it, before anything is computed: None, an array, or a tuple of one of those"""
+    if isinstance(out, tuple):
+        if len(out) != 1:
+            raise ValueError("The 'out' tuple must have exactly one entry per ufunc output")
+        out = out[0]
+    if out is not None and not isinstance(out, ndarray):
+        raise TypeError("return arrays must be of ArrayType")
+    return out
+
+
+def _float_out_shape(shapes, out):
+    # (NumPy's iterator: the operands broadcast together, and with out if given, out itself not stretched)
+    shapes = shapes + ([] if out is None else [out.shape])
+    try:
+        b = broadcast_shapes(*shapes)
+    except ValueError:
+        raise ValueError("operands could not be broadcast together with shapes %s "
+                         % " ".join(_shape_text(s) for s in shapes)) from None
+    if out is not None and b != out.shape:
+        raise ValueError("non-broadcastable output operand with shape %s doesn't match the broadcast shape %s"
+                         % (_shape_text(out.shape), _shape_text(b)))
+
+
+def _fbits_layout(dt):
+    # (struct code, sign bit, exponent mask, quiet bit, mantissa bits)
+    return ("I", 1 << 31, 0xFF << 23, 1 << 22, 23) if dt.itemsize == 4 else ("Q", 1 << 63, 0x7FF << 52, 1 << 51, 52)
+
+
+def _fbits(a, code):
+    """An array's elements' bit patterns, C order, as Python ints (uint64 arrays can't hold them all)"""
+    import struct
+    return struct.unpack("<%d%s" % (a.size, code), a.tobytes())
+
+
+def _from_fbits(bits, dt, shape, code):
+    if not bits:
+        return empty(shape, dt)  # (NumPy's empty result: strides all 0)
+    import struct
+    return frombuffer(struct.pack("<%d%s" % (len(bits), code), *bits), dt).reshape(shape).copy()
+
+
+def _float_ufunc(name, xs, out, kw, step):
+    """A float-only ufunc (nextafter, spacing) computed on its operands' bits, so a NaN keeps its sign and payload:
+    the operands converted once and promoted as NumPy's, out= checked before anything is computed (its type, its
+    same-kind cast, read-only, shape: out untouched where refused), the result stored, then the floating-point errors
+    the loop met reported under np.errstate"""
     if kw:
-        raise NotImplementedError("nextafter: %s are not implemented in Sagebrush" % ", ".join(sorted(kw)))
-    dt = _nextafter_dtype(x1, x2)
-    # a weak Python int goes straight to the loop's type (70000 with an int16);
-    # strings refused (_np.numeric), never parsed by astype
-    a, b = (_np.numeric(float(x) if isinstance(x, int) and not isinstance(x, _builtins.bool) else x).astype(dt) for x in (x1, x2))
-    a, b = broadcast_arrays(a, b)
-    step = _nextafter32 if dt == float32 else _math.nextafter
-    vals = [step(p, q) for p, q in zip(a.ravel().tolist(), b.ravel().tolist())]
-    res = array(vals, dtype=dt).reshape(a.shape)
-    return _out(res[()] if res.ndim == 0 else res, out, "nextafter")
+        raise NotImplementedError("%s: %s are not implemented in Sagebrush" % (name, ", ".join(sorted(kw))))
+    out = _float_out(out)
+    unsupported = ("ufunc '%s' not supported for the input types, and the inputs could not be safely coerced to any "
+                   "supported types according to the casting rule ''safe''" % name)
+    ops = [_float_operand(x, unsupported) for x in xs]
+    dt = _float_loop(ops, unsupported, name)
+    _out_cast(name, dt, out, "same_kind")
+    _out_writeable(out)
+    arrs = [_float_in(v, w, dt) for v, w in ops]
+    _float_out_shape([a.shape for a in arrs], out)
+    arrs = broadcast_arrays(*arrs)
+    code, S, E, Q, m = _fbits_layout(dt)
+    bits, flags = step(*[_fbits(a, code) for a in arrs], S=S, E=E, Q=Q, m=m)
+    res = _from_fbits(bits, dt, arrs[0].shape, code)
+    if out is not None:
+        _store(out, res, name)
+        res = out
+    elif res.ndim == 0:
+        res = res[()]
+    _fp_report(name, *flags)
+    return res
+
+
+def _nextafter_bits(xs, ys, S, E, Q, m):
+    # (NumPy's npy_nextafter on bit patterns: a NaN target, else a NaN x, quieted (a signalling one is invalid); equal
+    # values give y (its zero's sign); a zero steps to the smallest subnormal of y's sign; else one step towards y.
+    # A finite x stepped to an infinity overflows; a step to a subnormal or zero underflows)
+    M = S - 1
+    over = under = invalid = False
+    r = []
+    for x, y in zip(xs, ys):
+        ax, ay = x & M, y & M
+        if ax > E or ay > E:
+            if (ax > E and not x & Q) or (ay > E and not y & Q):
+                invalid = True
+            r.append((y if ay > E else x) | Q)
+            continue
+        if x == y or (ax == 0 and ay == 0):
+            r.append(y)
+            continue
+        if ax == 0:
+            v = (y & S) | 1
+        else:
+            neg = x & S
+            # (x's magnitude grows where y is beyond it, away from zero)
+            grows = ((-ay if y & S else ay) > (-ax if neg else ax)) != (neg != 0)
+            v = x + 1 if grows else x - 1
+        e = v & E
+        if e == E:
+            over = True
+        elif e == 0:
+            under = True
+        r.append(v)
+    return r, (over, under, invalid)
+
+
+def _spacing_bits(xs, S, E, Q, m):
+    # (NumPy's npy_spacing on bit patterns: the next value away from zero, less x, exactly; an infinity gives NaN, a
+    # NaN itself quieted (a signalling one is invalid), a zero of either sign the smallest positive subnormal, the
+    # largest finite magnitude an infinity of its sign, with overflow; a nonzero x whose next value is subnormal
+    # underflows, as NumPy's step reports it (a zero does not))
+    M = S - 1
+    over = under = invalid = False
+    r = []
+    for x in xs:
+        ax = x & M
+        if ax > E:
+            invalid = invalid or not x & Q
+            r.append(x | Q)
+        elif ax == E:
+            r.append(E | Q)
+        elif ax == 0:
+            r.append(1)
+        elif (ax + 1) & E == E:
+            over = True
+            r.append((x & S) | E)
+        else:
+            e = ax >> m
+            under = under or not (ax + 1) & E
+            r.append((x & S) | (1 if e <= 1 else ((e - m) << m if e > m else 1 << (e - 1))))
+    return r, (over, under, invalid)
+
+
+def nextafter(x1, x2, out=None, **kw):
+    """The next floating-point value after x1 towards x2, elementwise, in NumPy 2's dtype (float32 for float32 with a
+    Python float, for instance), bit for bit (a NaN's sign and payload kept), with NumPy's floating-point errors"""
+    return _float_ufunc("nextafter", (x1, x2), out, kw, _nextafter_bits)
+
+
+def spacing(x, out=None, **kw):
+    """The distance from x to the nearest adjacent number away from zero (its sign x's), elementwise, as NumPy's"""
+    return _float_ufunc("spacing", (x,), out, kw, _spacing_bits)
 
 
 # ------------------------------------------------------------------ ndarray methods with keyword arguments
