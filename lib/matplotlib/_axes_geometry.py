@@ -69,8 +69,10 @@ def _cell(ax, bounds=True):
     nrows, ncols = ax._grid
     x, y = rect[0], rect[1]
     fig = ax.figure
+    # (the parameters it was placed with, when a refused subplots_adjust left it where it was: as matplotlib's)
     return grid_bbox(nrows, ncols, min(nrows - 1, int(round(y * nrows))), min(ncols - 1, int(round(x * ncols))),
-                     getattr(fig, "_subplotpars", None) or getattr(fig, "_subplotpars0", None))
+                     getattr(ax, "_pars_kept", None) or getattr(fig, "_subplotpars", None)
+                     or getattr(fig, "_subplotpars0", None))
 
 
 def _cumsum(ratios, space, total):
@@ -225,6 +227,9 @@ def position(ax, original=False):
         if getattr(ax, "_bounds", None) is not None:
             # (a colorbar's axes moved with set_position: that box, its aspect still applied)
             pb = Bbox.from_bounds(*ax._bounds)
+        elif getattr(ax, "_box_kept", None) is not None:
+            # (one a refused subplots_adjust left where it was, its parent moved: that box, as matplotlib's)
+            pb = ax._box_kept
     if original:
         return pb
     fig_aspect = ax.figure._size[1] / ax.figure._size[0]
@@ -610,7 +615,8 @@ def set_position(ax, pos):
         l, b, w, h = (float(v) for v in pos)
     ax = root(ax)
     # (a grid subplot's cell kept, so subplots_adjust can put it back there, as matplotlib's does)
-    if getattr(ax, "_grid", None) is not None and getattr(ax, "_grid_cell", None) is None:
+    if ((getattr(ax, "_grid", None) is not None or getattr(ax, "_subplotspec", None) is not None)
+            and getattr(ax, "_grid_cell", None) is None):
         ax._grid_cell = (ax._rect, ax._opts.get("exact"))
     ax._rect = (l, 1 - b - h, w, h)
     ax._bounds = (l, b, w, h)
