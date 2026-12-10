@@ -43,6 +43,19 @@ class RunawayArg extends Error { constructor(text) { super("runaway argument"); 
 const L = true, S = false;
 // (secnumdepth and tocdepth by class, as TeX Live 2025's classes set them)
 export const depthOf = (cls) => (/^(book|report|scrbook|scrreprt)$/.test(cls) ? 2 : cls === "memoir" ? 1 : 3);
+// (TeX Live's document classes, the ones papers and notes use, by name (from its file lists, not their code): a
+//  \documentclass naming none of them is looked for beside the .tex as \input looks, and, not there, latex check warns,
+//  as pdfLaTeX stops at "File `x.cls' not found" (#5850). A class missing from this list is only a warning, never more)
+const TEXLIVE_CLASSES = new Set(("article report book letter slides proc minimal ltxdoc ltxguide ltnews l3doc " +
+  "amsart amsbook amsproc amsdtx amsldoc scrartcl scrreprt scrbook scrlttr2 scrdoc memoir beamer standalone subfiles " +
+  "extarticle extreport extbook extletter extproc artikel1 artikel2 artikel3 rapport1 rapport3 boek boek3 brief " +
+  "elsarticle elsart revtex4 revtex4-1 revtex4-2 aastex aastex6 aastex61 aastex62 aastex63 aastex631 aastex7 IEEEtran " +
+  "IEEEconf acmart llncs svjour svjour3 svmono svmult svproc mnras aa achemso nature iopart jfm jss lipics-v2021 " +
+  "oasics-v2021 eptcs aomart ijmart kluwer tufte-book tufte-handout kaobook kaohandt elegantbook elegantpaper " +
+  "elegantnote yathesis moderncv res exam examdesign flashcards leaflet octavo novel screenplay combine powerdot " +
+  "prosper seminar foils ffslides tikzposter a0poster sciposter baposter beamerswitch dinbrief isodoc newlfm " +
+  "ucthesis uwthesis lni ctexart ctexrep ctexbook ctexbeamer jarticle jbook jreport ujarticle ujbook ujreport " +
+  "ltjsarticle ltjsbook ltjarticle ltjbook bxjsarticle bxjsbook ltugboat ltugproc").split(" "));
 const ARG_MODES = new Map([["footnote", [S, L]], ["caption", [L, L]], ["thanks", [L, L]],
   ...["newcommand", "renewcommand", "providecommand", "DeclareRobustCommand"].map((n) => [n, [S, S, L]])]);
 function guardRunaway(name, fn) {
@@ -370,6 +383,14 @@ export class Machine extends CoreMachine {
     P.prim("documentclass", function (t) {
       const opt = this.readOptRaw(); const cls = this.readArgString();
       this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true);
+      // (a class not TeX Live's: asked of the host by its file name, as \input asks; none there, marked for latex check)
+      const nm = cls.trim();
+      if (!TEXLIVE_CLASSES.has(nm)) {
+        const f = nm + ".cls";
+        this.mark({ k: "inref", name: f });
+        const r = INPUT_RESOLVE ? INPUT_RESOLVE(f) : this.files.has(this.mainDir + f) ? { key: this.mainDir + f } : { why: "not found" };
+        if (!r || !r.key || !this.files.has(r.key)) this.mark({ k: "err", code: "class", name: nm, text: r?.why || "not found" });
+      }
       // (the class's secnumdepth and tocdepth, as TeX Live's classes set them: book, report and KOMA's two 2, memoir 1, the
       //  rest (article) 3; so an \addtocounter on them starts from the class's value)
       { const d = depthOf(cls); for (const c of ["secnumdepth", "tocdepth"]) { const r = this.counterReg(c); if (r >= 0) this.regSet(r, d, true); } }

@@ -1474,6 +1474,38 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   check("check-input-no-docpath", old.problems.every((p) => p.file === undefined && p.input_line === undefined) && old.problems.filter((p) => ["zzd", "zze", "zzf"].includes(p.name)).every((p) => p.line === 4), old.problems.map((p) => [p.name, p.line]));
 }
 
+// ---- latex check: a \documentclass whose class is neither TeX Live's nor a .cls beside the .tex is said, at its line
+// (#5850: pdfLaTeX stops with "File `fubarnoclass.cls' not found"; check said "no problems"); a known class, with
+// options or spaces, or one whose .cls is beside the .tex, says nothing, and a known one isn't asked of the host
+{
+  const { engineInputs } = await import("./inputs.ts");
+  const { checkResult } = await import("./check.ts");
+  const run = (src, known = new Map()) => {
+    const ei = engineInputs("/ex/main.tex", known), r = new Engine().update(src, { cold: true, inputs: { files: ei.files, resolve: ei.resolve, version: 1 } });
+    return { r, res: checkResult("main.tex", src, { outcome: String(r.stats.outcome), beamer: !!r.beamer, problems: r.problems, frames: r.frames, sage: [] }, [], "/ex/main.tex") };
+  };
+  const cls = (res) => res.problems.filter((p) => p.kind === "class");
+  const BODY = "\n\\begin{document}Body.\\end{document}\n";
+  const gone = new Map([["/ex/fubarnoclass.cls.tex", { absent: true }], ["/ex/fubarnoclass.cls", { absent: true }]]);
+  const miss = run("\\documentclass{fubarnoclass}" + BODY, gone);
+  const p = cls(miss.res);
+  check("check-class-missing", p.length === 1 && p[0].name === "fubarnoclass" && p[0].line === 1 && p[0].severity === "warning" && /File `fubarnoclass\.cls' not found/.test(p[0].message) && /fubarnoclass\.cls not found in /.test(p[0].message), miss.res.problems);
+  check("check-class-asked-of-host", miss.r.inputRefs.includes("fubarnoclass.cls"), miss.r.inputRefs);
+  // (on a later line, with options: that line)
+  const later = cls(run("% a paper\n\\documentclass[11pt,a4paper]{fubarnoclass}" + BODY, gone).res);
+  check("check-class-missing-line", later.length === 1 && later[0].line === 2, later);
+  // (beside the .tex: found, nothing said)
+  const here = run("\\documentclass{fubarnoclass}" + BODY, new Map([["/ex/fubarnoclass.cls.tex", { absent: true }], ["/ex/fubarnoclass.cls", { text: "\\LoadClass{article}\n" }]]));
+  check("check-class-local", cls(here.res).length === 0, here.res.problems);
+  // (TeX Live's: nothing said, nothing asked)
+  const bad = [];
+  for (const c of ["article", "report", "book", "amsart", "scrartcl", "memoir", "beamer", "revtex4-2", "IEEEtran", "acmart", " article ", "[12pt]{article"]) {
+    const src = (c.startsWith("[") ? "\\documentclass" + c + "}" : "\\documentclass{" + c + "}") + BODY, { r, res } = run(src);
+    if (cls(res).length || r.inputRefs.some((n) => n.endsWith(".cls"))) bad.push([c, res.problems, r.inputRefs]);
+  }
+  check("check-class-known", bad.length === 0, bad);
+}
+
 // ---- envclose.ts (P1a): the close a "}" typed after \begin{X} adds, or none
 {
   const at = (t) => [t.replace("|", ""), t.indexOf("|")];
