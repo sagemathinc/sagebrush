@@ -142,8 +142,36 @@ class LazyLinear(interp1d):
 print(float(LazyLinear([0., 1.], [10., 20.])(0.5)))
 y = np.arange(65536.).reshape(8, 8192)
 print(interp1d(np.linspace(0., 1., 8), y, axis=0, bounds_error=False)([0.37, 0.58]).shape)
+# (the width is checked before the points are: _fast_points and _evaluate_points called for 16 columns, whose result
+# is _evaluate_points' own (the general path not run), neither for 17 or 8192, on axis 0 or the default last axis of
+# the transposed data, and the values the general path's either way)
+import scipy.interpolate as si
+calls = []
+fast, points, general = si._fast_points, interp1d._evaluate_points, si._Interpolator1D.__call__
+def spy_points(self, vs, s):
+    r = points(self, vs, s)
+    calls.append('points' if r[0] is not None else 'points declined')
+    return r
+si._fast_points = lambda x: calls.append('fast') or fast(x)
+interp1d._evaluate_points = spy_points
+si._Interpolator1D.__call__ = lambda self, x: calls.append('general') or general(self, x)
+try:
+    for ncols in (16, 17, 8192):
+        for axis in (0, -1):
+            calls.clear()
+            y = np.arange(8. * ncols).reshape(8, ncols)
+            f = interp1d(np.linspace(0., 1., 8), y if axis == 0 else y.T, axis=axis, bounds_error=False)
+            r = f([0.37, 0.58, 0.62, 0.78])
+            c = list(calls)
+            g = general(f, [0.37, 0.58, 0.62, 0.78])
+            print(ncols, axis, r.shape, c, r.tobytes() == g.tobytes())
+finally:
+    si._fast_points, interp1d._evaluate_points, si._Interpolator1D.__call__ = fast, points, general
 `);
-  assert.equal(out, ["9.0", "0000000000000040785600000000f07f", "ValueError", "15.0", "(2, 8192)", ""].join("\n"));
+  assert.equal(out, ["9.0", "0000000000000040785600000000f07f", "ValueError", "15.0", "(2, 8192)",
+    "16 0 (4, 16) ['fast', 'points'] True", "16 -1 (16, 4) ['fast', 'points'] True",
+    "17 0 (4, 17) ['general'] True", "17 -1 (17, 4) ['general'] True",
+    "8192 0 (4, 8192) ['general'] True", "8192 -1 (8192, 4) ['general'] True", ""].join("\n"));
 });
 
 test("interp1d's linear points on 1-d data in one runtime call: the general path's result, view, bytes and errors", () => {
