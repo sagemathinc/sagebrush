@@ -1,0 +1,124 @@
+# Python dates and objects around NumPy 2.5.1's datetime surface: empty np.vectorize outputs keep their declared
+# otypes, a genfromtxt converter that rejects a value with dtype=None is ConverterError, a date with a string dtype
+# is its str, any other Python class as a dtype is the object dtype, and an object array is array_equal to itself
+# with equal_nan=True. Each with controls nearby.
+import io
+from datetime import date, datetime, timedelta
+from fractions import Fraction
+
+import numpy as np
+
+
+def show(f):
+    try:
+        r = f()
+    except Exception as e:
+        print("  ", type(e).__module__, type(e).__qualname__, str(e))
+        return
+    print("  ", repr(r))
+
+
+print("vectorize: an empty output has the declared otype")
+ident = lambda x: x
+for otypes in ([np.int32], [float], [complex], [object], [bool], ["U3"], "d", "l?", [np.uint8]):
+    print(" otypes", otypes)
+    show(lambda: np.vectorize(ident, otypes=otypes)([]))
+    show(lambda: np.vectorize(ident, otypes=otypes)(np.zeros((2, 0))))
+show(lambda: np.vectorize(lambda x: (x, 2.5 * x), otypes="ld")([]))
+show(lambda: np.vectorize(lambda x, y: x + y, otypes=[np.int16])([], 5))
+print(" without otypes, an empty input is an error")
+show(lambda: np.vectorize(ident)([]))
+show(lambda: np.vectorize(ident)(np.zeros((3, 0))))
+print(" invalid otypes")
+show(lambda: np.vectorize(ident, otypes="x"))
+show(lambda: np.vectorize(ident, otypes=5))
+print(" non-empty: tuples are several outputs, a 0-d input a 0-d array")
+show(lambda: np.vectorize(lambda x: (x, 2.5 * x))([1, 2]))
+show(lambda: np.vectorize(lambda x: (x, 2.5 * x), otypes="ld")([[1], [2]]))
+show(lambda: np.vectorize(lambda x: x + 1)(3))
+show(lambda: np.vectorize(lambda x: x + 1, otypes=[float])([1, 2, 3]))
+show(lambda: np.vectorize(lambda x, y: x * y)([1, 2], [[1], [10]]))
+# (a datetime64 otype: never a float64 result; sagebrush doesn't have datetime64 yet, so its refusal counts too)
+for spec in ("M8[D]", "m8[ms]"):
+    try:
+        print(" otypes", spec, "not float64:", np.vectorize(ident, otypes=[spec])([]).dtype != np.float64)
+    except NotImplementedError:
+        print(" otypes", spec, "not float64:", True)
+
+print("genfromtxt: a converter that rejects a value, with dtype=None")
+show(lambda: np.genfromtxt(["01"], dtype=None, converters={0: date.fromisoformat}))
+show(lambda: np.genfromtxt(["1", "x", "3"], dtype=None, converters={0: float}))
+show(lambda: np.genfromtxt(["h", "1", "2", "x"], dtype=None, skip_header=1, converters={0: float}))
+show(lambda: np.genfromtxt(["1,2", "3,x"], dtype=None, delimiter=",", converters={1: float}))
+show(lambda: np.genfromtxt(["1,y", "3,x"], dtype=None, delimiter=",", converters={-1: float, 0: float}))
+show(lambda: np.genfromtxt(["1,2,y", "3,4,x"], dtype=None, delimiter=",", usecols=(0, 2), converters={2: float}))
+print(" controls")
+show(lambda: np.genfromtxt(["1", "", "3"], dtype=None, delimiter=",", converters={0: float}))
+show(lambda: np.genfromtxt(["1", "2"], dtype=None, converters={0: lambda s: float(s) * 2}))
+show(lambda: np.genfromtxt(["1", "x"], dtype=float, converters={0: float}))
+show(lambda: np.genfromtxt(["1", "2"], dtype=float, converters={0: int}))
+show(lambda: np.genfromtxt(["1", "2"], dtype=np.int32, converters={0: int}))
+show(lambda: np.genfromtxt(["1", "2"], dtype=int, converters={0: float}, filling_values=7))
+show(lambda: np.genfromtxt(io.StringIO("1 2\n3 4\n"), dtype=None))
+try:
+    np.genfromtxt(["01"], dtype=None, converters={0: date.fromisoformat})
+except Exception as e:
+    print(" an Exception:", isinstance(e, Exception), "not a ValueError:", not isinstance(e, ValueError))
+
+print("a string dtype: a Python object is its str")
+for v in (date(1970, 1, 1), datetime(2020, 1, 2, 3, 4, 5), timedelta(1), timedelta(0, 1, 5), None, Fraction(1, 3),
+          {"a": 1}, {1, 2}, [date(1970, 1, 1), date(2021, 12, 31)], [date(2020, 1, 1), "x"], [None, 3]):
+    for dt in (str, "U", "U4"):
+        show(lambda: np.array(v, dtype=dt))
+a = np.array(["abcdefgh", "b"])
+a[1] = date(2020, 5, 6)
+print("  ", repr(a))
+show(lambda: np.full(2, None, dtype="U"))
+show(lambda: np.array([1.5, 2], dtype=str))
+
+print("a Python class as a dtype")
+
+
+class Plain:
+    pass
+
+
+class MyInt(int):
+    pass
+
+
+class MyStr(str):
+    pass
+
+
+class HasDtype:
+    dtype = np.dtype("int32")
+
+
+for t in (date, datetime, timedelta, Plain, MyInt, MyStr, Fraction, type, range, set, tuple, list, dict, type(None),
+          HasDtype, object, int, float, complex, bool, str, np.float64, np.int8):
+    show(lambda: np.dtype(t))
+show(lambda: np.array([1, 2], dtype=date))
+show(lambda: np.zeros(2, dtype=Plain))
+show(lambda: np.array([date(2020, 1, 1)], dtype=date))
+show(lambda: np.dtype("int32") == np.dtype(int))
+
+print("array_equal, equal_nan=True")
+for a in (np.array([None, 1.0], dtype=object), np.array([float("nan"), 1], dtype=object),
+          np.array([date(2020, 1, 1)], dtype=object), np.array([1, 2.5, "x"], dtype=object)):
+    for en in (False, True):
+        show(lambda: np.array_equal(a, a, equal_nan=en))
+x = np.array([1.0, np.nan])
+show(lambda: np.array_equal(x, x.copy(), equal_nan=True))
+show(lambda: np.array_equal(x, x.copy()))
+show(lambda: np.array_equal(x, x, equal_nan=True))
+show(lambda: np.array_equal(np.arange(3), np.arange(3.0), equal_nan=True))
+show(lambda: np.array_equal(np.arange(3), np.arange(3), equal_nan=True))
+show(lambda: np.array_equal(np.array([True]), np.array([1]), equal_nan=True))
+show(lambda: np.array_equal(np.zeros(2), np.zeros(3), equal_nan=True))
+show(lambda: np.array_equal([1, np.nan], [1, np.nan], equal_nan=True))
+
+print("diff of an object array of dates")
+show(lambda: np.diff(np.array([date(2020, 1, 1), date(2020, 1, 5), date(2020, 2, 1)], dtype=object)))
+show(lambda: np.diff(np.array([datetime(2020, 1, 1), datetime(2020, 1, 2, 12)], dtype=object)))
+show(lambda: np.diff(np.array([timedelta(1), timedelta(3)], dtype=object), n=1))

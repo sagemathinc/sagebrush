@@ -142,6 +142,12 @@ export function toDtype(x: any, dflt: DType | null = null, bigEndianOk = false):
     if (n) return D[n];
     if (strSpec(x) !== null || /^>U *\d*$/.test(x)) strRefuse();
     if (objSpec(x)) objRefuse();
+    // (a datetime64 or timedelta64 dtype, which NumPy has and this numpy doesn't: refused, never "not understood")
+    if (/^[<>=|]?(M8|m8|M|m|datetime64|timedelta64)(\[(\d*)(Y|M|W|D|h|m|s|ms|us|μs|ns|ps|fs|as)\])?$/.test(x)) {
+      raise(T.NotImplementedError, `dtype '${x}': datetime64 and timedelta64 are not supported by sagebrush's numpy yet`);
+    }
+    // (bytes and void dtypes: refused too)
+    if (/^[<>=|]?[SV]\d*$/.test(x)) raise(T.NotImplementedError, `dtype '${x}': ${x.includes("S") ? "bytes" : "void"} arrays are not supported by sagebrush's numpy yet`);
     raise(T.TypeError, `data type '${x}' not understood`);
   }
   const t = typeDtypes.get(x);
@@ -153,6 +159,8 @@ export function toDtype(x: any, dflt: DType | null = null, bigEndianOk = false):
   if (x === T.complex) return D.complex128;
   if (strSpec(x) !== null) strRefuse();
   if (objSpec(x)) objRefuse();
+  // (bytes is NumPy's 'S' dtype, memoryview its 'V')
+  if (x === T.bytes || x === T.memoryview) raise(T.NotImplementedError, `dtype ${x === T.bytes ? "bytes ('S')" : "memoryview ('V')"}: ${x === T.bytes ? "bytes" : "void"} arrays are not supported by sagebrush's numpy yet`);
   const dt = Obj.getattr(x, "dtype", null);
   if (dt instanceof DType) return dt;
   if (dt instanceof StrDType) strRefuse();
@@ -5180,7 +5188,13 @@ function strFromPy(x: any, dtype: any, objOK = false): StrArray | NDArray {
     // (None, a dict, any object among strings: NumPy's object array, for a caller that takes one)
     if (w === null) {
       if (objOK && dtype === null) throw OBJS;
-      strRefuse();
+      // (a string dtype given: None, a date, any other plain object is its str, as NumPy's; bytes (decoded by
+      // NumPy), buffers, sequences and array-likes are refused, never their repr)
+      if (!given || !plainStrLeaf(v)) strRefuse();
+      const s = F.str(v);
+      vals.push(s);
+      len = Math.max(len, cpLen(s));
+      return;
     }
     // (a Python int past int64 and uint64 among strings: an object array, as NumPy's; one past int64 only counts as
     // uint64's 20 characters)
@@ -5194,6 +5208,17 @@ function strFromPy(x: any, dtype: any, objOK = false): StrArray | NDArray {
   const out = new StrArray(strDtype(n), vals.map((s) => strStore(s, n)), shape.slice(), allocStrides(shape));
   admitArray(shape, out.dt as unknown as DType);
   return given || dtype === null || dtype === undefined ? out : strAstype(out, dtype);
+}
+function plainStrLeaf(v: any): boolean {
+  if (v === null || v === undefined) return true;
+  const t = Obj.typeOf(v);
+  if (t === T.bytes || t === T.bytearray || t === T.memoryview || Obj.isinstance(v, T.bytes) || Obj.isinstance(v, T.bytearray)) return false;
+  // (NumPy's sequence test: __getitem__ but not a dict's, whose str it takes)
+  if (Obj.lookupType(t, "__getitem__") !== undefined && !Obj.isinstance(v, T.dict)) return false;
+  for (const name of ["__array__", "__array_interface__", "__array_struct__", "__buffer__"]) {
+    if (Obj.lookupType(t, name) !== undefined) return false;
+  }
+  return true;
 }
 // a value given to a string array (setitem, fill, full, where): each element
 // as str gives it
@@ -5453,7 +5478,21 @@ function objSpec(x: any): boolean {
   if (x === null || x === undefined) return false;
   if (x instanceof ObjDType) return true;
   if (x === T.object || (objScalarType !== null && x === objScalarType)) return true;
+  if (Obj.isType(x)) return otherClassObj(x);
   return typeof x === "string" && (x === "O" || x === "|O" || x === "=O" || x === "<O" || x === "object" || x === "object_" || x === "O8");
+}
+// NumPy's rule for a Python class as a dtype (descriptor.c, _convert_from_type): exactly int, float, complex, bool,
+// str, bytes and memoryview have their own dtypes, as do NumPy's scalar types and a class with a dtype attribute;
+// every other class is the object dtype (np.dtype(datetime.date), and a subclass of int, are dtype('O')). NumPy's
+// scalar types and their subclasses, bytes and memoryview stay with toDtype (which refuses what it lacks)
+function otherClassObj(x: any): boolean {
+  if (x === T.int || x === T.float || x === T.complex || x === T.bool || x === T.str || x === T.bytes || x === T.memoryview) return false;
+  if (strSpec(x) !== null) return false;
+  for (const c of x.$mro as any[]) {
+    if (c === T.object) continue;
+    if (typeDtypes.has(c) || Obj.getattr(c, "__module__", null) === "numpy") return false;
+  }
+  return Obj.getattr(x, "dtype", null) === null;
 }
 // (an object array's references: a plain JS array, one 8-byte slot an element, admitted against the session's heap
 // before it is made)
