@@ -1,0 +1,163 @@
+0 Integer Ring
+1 Integer Ring
+1 Integer Ring
+0 Integer Ring
+1 Integer Ring
+1 Integer Ring
+[ 1, 0 ]
+{ 0, 1 }
+
+>> g([1/2]);
+    ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+>> g(1/2);
+    ^
+Runtime error in map application: Could not lift into map's codomain
+
+2 Rational Field
+3 Finite field of size 5
+2 Finite field of size 5
+1 Finite field of size 5
+0 Finite field of size 2
+
+>> (1/2) @@ f;
+         ^
+Runtime error in '@@': Could not lift into map's codomain
+
+
+>> (1/2) @@ Coercion(Q, F);
+         ^
+Runtime error in '@@': Could not lift into map's codomain
+
+
+>> (1/3) @@ Coercion(Z, Q);
+         ^
+Runtime error in '@@': Application of map failed
+
+
+>> (F!1) @@ Coercion(GF(5), F);
+         ^
+Runtime error in '@@': Application of map failed
+
+
+>> (GF(4).1) @@ Coercion(GF(2), GF(4));
+             ^
+Runtime error in '@@': Application of map failed
+
+1 Finite field of size 2^2
+2
+[ 1, 0 ]
+{ 0, 1 }
+{@ 0, 1 @}
+[ 1, 0, 1 ]
+[]
+
+>> [1/2] @@ f;
+         ^
+Runtime error in '@@': Element is not in the domain of the map
+
+
+>> [F!1] @@ Coercion(GF(5), F);
+         ^
+Runtime error in '@@': Element is not in the domain of the map
+
+
+>> [1/3] @@ Coercion(Z, Q);
+         ^
+Runtime error in '@@': Element is not in the domain of the map
+
+
+>> {* 1 *} @@ f;
+           ^
+Runtime error in '@@': Could not lift into map's codomain
+
+1 Integer Ring
+[ 1, 2 ]
+[ 1, 2 ]
+1
+{@ 1 @}
+{ 1 }
+[ 1 ]
+
+>> Coercion(GF(5), Z)([[1, 2]]);
+                     ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+>> Coercion(GF(5), Z)([1/5]);
+                     ^
+Runtime error in map application: Element is not in the domain of the map
+
+1 Finite field of size 5
+[ 1, 0 ]
+[ 1, 0, 1 ]
+{ 1 }
+[]
+[]
+[ 0, 0, 0 ]
+
+>> Coercion(Z, F)([1/2]);
+                 ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+>> Coercion(Z, F)(1/2);
+                 ^
+Runtime error in map application: Could not coerce into map's domain
+
+
+>> Coercion(Z, F)({* 1 *});
+                 ^
+Runtime error in map application: Could not coerce into map's domain
+
+
+>> Coercion(Z, F)(<1>);
+                 ^
+Runtime error in map application: Could not coerce into map's domain
+
+[ 1, 2 ]
+[ 1, 0 ]
+[ 1, 2 ]
+1/2
+
+>> Coercion(Q, F)(1/2);
+                 ^
+Runtime error in map application: Application of map failed
+
+
+>> Coercion(Q, Z)(1/2);
+                 ^
+Runtime error in map application: Application of map failed
+
+
+>> Coercion(Q, Z)([1/2]);
+                 ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+>> Coercion(GF(5), Q)(7);
+                     ^
+Runtime error in map application: Application of map failed
+
+
+>> Coercion(GF(5), Q)([7]);
+                     ^
+Runtime error in map application: Element is not in the domain of the map
+
+{ 1 }
+[ 1 ]
+[ 1, 2, 0 ]
+[
+    1,
+    2
+]
+2*x + 1
+2*x + 1
+
+>> [x, 2] @@ Coercion(Z, P);
+          ^
+Runtime error in '@@': Element is not in the domain of the map
+
+end
