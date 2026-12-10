@@ -143,6 +143,29 @@ const git = (cwd, ...args) => sh(cwd, "git", args);
       const r = W.run({ repo: src, master: A, head: B, tree: A, jobs: ["x"], dir: dst, env: null }, () => {});
       ok(r.error === "merge" && typeof r.detail === "string" && r.detail.length > 0, `fetched, then a merge-tree failure stops as "merge" (${r.error}: ${r.detail})`);
     } finally { rmSync(src, { recursive: true, force: true }); rmSync(dst, { recursive: true, force: true }); }
+    // (#5655: a failed step's message is redacted in the worker's log too, every line of it, not only in its detail: a
+    //  ci-local.py --list-json that writes a secret to stderr, and a fetch whose stderr names one)
+    const pl = mkdtempSync(join(tmpdir(), "pretest-redact-log-"));
+    try {
+      const g = (cwd, ...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" });
+      const src = join(pl, "src"), dst = join(pl, "dst"), wasm = join(pl, "wasm");
+      mkdirSync(join(src, "scripts"), { recursive: true }); mkdirSync(wasm);
+      writeFileSync(join(wasm, "sagebrush-engine.wasm"), "built");
+      writeFileSync(join(src, "scripts", "ci-local.py"), "import sys\nsys.stderr.write('token=first\\npassword=sample\\n')\nsys.exit(1)\n");
+      writeFileSync(join(src, ".gitignore"), "wasm/\n");
+      g(src, "init", "-q"); g(src, "config", "uploadpack.allowAnySHA1InWant", "true"); g(src, "add", "."); g(src, "commit", "-qm", "a");
+      const A = g(src, "rev-parse", "HEAD").stdout.trim(), T = g(src, "rev-parse", "HEAD^{tree}").stdout.trim();
+      g(pl, "init", "-q", dst);
+      const logged = [];
+      const r = W.run({ repo: src, master: A, head: A, tree: T, jobs: ["x"], dir: dst, wasmDir: wasm, env: null }, (s) => logged.push(s));
+      ok(r.error === "no_plan" && r.detail === "ci-local.py --list-json failed: password=[redacted]" && logged.some((s) => s.includes("password=[redacted]")) && !logged.some((s) => s.includes("sample")),
+        `a failed --list-json's stderr is redacted in the worker's log as in its detail (${r.error}: ${JSON.stringify(logged)})`);
+      const lf = [];
+      g(pl, "init", "-q", join(pl, "dst2"));
+      const f = W.run({ repo: join(pl, "password=sample"), master: "1".repeat(40), head: "2".repeat(40), tree: "1".repeat(40), jobs: ["x"], dir: join(pl, "dst2"), env: null }, (s) => lf.push(s));
+      ok(f.error === "fetch" && lf.length === 1 && lf[0].includes("[redacted]") && !lf[0].includes("sample") && lf[0].split("\n").length > 1, `a failed fetch's stderr is logged redacted, every line kept (${JSON.stringify(lf)})`);
+      ok(W.redactLines("a token=x\n\n b password=y \n") === "a token=[redacted]\nb password=[redacted]" && W.redactLines(null) === "", "redactLines: every line redacted, empty ones dropped; nothing for a non-string");
+    } finally { rmSync(pl, { recursive: true, force: true }); }
   }
   // (the controller redacts again, and keeps a worker's detail out of the posted line and the log: runs.jsonl only)
   {

@@ -112,6 +112,8 @@ export function redactLine(text) {
     .replace(/[A-Za-z0-9+\/=_-]{40,}/g, "[redacted]").trim();
 }
 const clip = (s, max) => { const b = Buffer.from(s, "utf8"); return b.length > max ? b.subarray(0, max).toString("utf8").replace(/\uFFFD+$/, "") : s; };
+// (every line of a text redacted, empty ones dropped: a failed step's message as the worker logs it)
+export const redactLines = (text) => (typeof text === "string" ? text : "").split("\n").map(redactLine).filter(Boolean).join("\n");
 export function redact(text, max = DETAIL_MAX) {
   const last = (typeof text === "string" ? text : "").split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "";
   return clip(redactLine(last), max);
@@ -403,8 +405,9 @@ export function writeResult(out, result) {
 export function run(a, log = (s) => process.stderr.write(s + "\n")) {
   const result = { v: 1, tree: null, commit: null, failed: true, interrupted: null, unresolved: null, error: null, detail: null, jobs: [], started_ms: Date.now(), finished_ms: null };
   const done = (error) => ((result.error = error), (result.finished_ms = Date.now()), result);
-  // (a step that failed: its message logged, and its last line, redacted, kept as the result's detail)
-  const fail = (error, message) => (log(message), (result.detail = redact(message) || null), done(error));
+  // (a step that failed: its message logged, every line redacted (it's PR-controlled text, as the detail is: #5655), and
+  //  its last line, redacted, kept as the result's detail)
+  const fail = (error, message) => (log(redactLines(message)), (result.detail = redact(message) || null), done(error));
   try {
     ENV = { ...process.env, ...imageEnv(a.env), ...(a.tmp ? { TMPDIR: a.tmp } : {}) };
   } catch (e) {
