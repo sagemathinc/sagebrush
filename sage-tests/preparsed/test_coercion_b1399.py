@@ -1,5 +1,5 @@
 # Generated from ../test_coercion_b1399.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_4 = Integer(4); _sage_const_3 = Integer(3); _sage_const_7 = Integer(7); _sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_2 = Integer(2); _sage_const_5 = Integer(5); _sage_const_3p0 = RealNumber('3.0'); _sage_const_10p0 = RealNumber('10.0'); _sage_const_1024 = Integer(1024)# Rings and coercion (audit B1399): conversions, base changes, mixed arithmetic and comparisons, as Sage 10.10
+_sage_const_4 = Integer(4); _sage_const_3 = Integer(3); _sage_const_7 = Integer(7); _sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_2 = Integer(2); _sage_const_5 = Integer(5); _sage_const_3p0 = RealNumber('3.0'); _sage_const_10p0 = RealNumber('10.0'); _sage_const_1024 = Integer(1024); _sage_const_1p0 = RealNumber('1.0'); _sage_const_100 = Integer(100); _sage_const_6 = Integer(6)# Rings and coercion (audit B1399): conversions, base changes, mixed arithmetic and comparisons, as Sage 10.10
 import numpy as np
 def t(f):
     try:
@@ -35,4 +35,11 @@ t(lambda: GF(_sage_const_7 )(_sage_const_3 )**RR('1.5'))
 t(lambda: GF(_sage_const_7 )(_sage_const_3 )**RR('2'))
 t(lambda: QQ(_sage_const_2 **_sage_const_1024 ) + float('-inf'))
 t(lambda: QQ(_sage_const_2 **_sage_const_1024 ) + float('inf'))
+t(lambda: (QQ(_sage_const_1 )/_sage_const_3  == _sage_const_1p0 /_sage_const_3 , _sage_const_1p0 /_sage_const_3  == QQ(_sage_const_1 )/_sage_const_3 , QQ(_sage_const_1 )/_sage_const_3  < _sage_const_1p0 /_sage_const_3 , QQ(_sage_const_1 )/_sage_const_3  != _sage_const_1p0 /_sage_const_3 , QQ(_sage_const_1 )/_sage_const_3  == RDF(_sage_const_1 /_sage_const_3 ), QQ(_sage_const_1 )/_sage_const_3  == RealField(_sage_const_100 )(_sage_const_1 )/_sage_const_3 ))
+t(lambda: (lambda s: (s, parent(s)))(GF(_sage_const_5 )['x'].gen() + ZZ['x'].gen()))
+t(lambda: (lambda s: (s, parent(s)))(ZZ['x'].gen() + GF(_sage_const_5 )['x'].gen()))
+t(lambda: (lambda s: (s, parent(s)))(GF(_sage_const_5 )['x'].gen() - ZZ['x'](_sage_const_7 )))
+t(lambda: (lambda s: (s, parent(s)))(Zmod(_sage_const_6 )['x'].gen() + GF(_sage_const_3 )['x'].gen()))
+t(lambda: (lambda s: (s, parent(s)))(GF(_sage_const_3 )['x'].gen() + Zmod(_sage_const_6 )['x'].gen()))
+t(lambda: (lambda s: (s, parent(s)))(Zmod(_sage_const_6 )['x'](_sage_const_4 ) * GF(_sage_const_3 )['x'].gen()))
 print("end")

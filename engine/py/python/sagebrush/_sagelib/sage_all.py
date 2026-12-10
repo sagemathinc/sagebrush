@@ -610,6 +610,10 @@ def _rational_cmp(name):
         # __complex__: its reflected method never sees a converted operand, as both are compared in RDF
         # or CDF in Sage; an object that only reports float or complex as its __class__ takes the exact
         # comparison below, as on master, never a rounded rational)
+        if _real_kind(b) in ("rr", "rdf"):
+            # (an element of RR, RealField(p) or RDF: in its field, where QQ coerces, as Sage's QQ(1)/3 == 1.0/3 is
+            # True; the exact comparison said False)
+            return cmp(b.parent()(a), b)
         if _parents._numpy_kind(t) == "float":
             # (a NumPy float, a float subclass in Sagebrush's NumPy and not in NumPy's: in its own precision, as
             # Sage's QQ(1/3) == numpy.float32(1/3) is True; Fraction's exact comparison said False)

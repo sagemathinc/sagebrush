@@ -73,6 +73,11 @@
   "class": "none",
   "owner": "finite fields + configuration"
  },
+ "lib/_sage_ff.py :: _coerces_quietly :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage finite rings",
+  "reason": "an undecided coercion between two rings is taken as none (the pair keeps Sage's TypeError); refuses nothing itself"
+ },
  "lib/_sage_ff.py :: _ff_bounded :: return lambda: NotImplementedError(\"%s of elements of %r and %r is not supported yet (subfields are computed here only in fields of at most %s elements%s)\" % (what, A, B, _ffsub().embed_max_text(), _ffsub().work_clause())) #0": {
   "class": "3",
   "owner": "finite fields + configuration"
