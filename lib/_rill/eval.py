@@ -53,7 +53,7 @@ CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply"}
 LAZY_DOTS = {"outer", "rm", "with", "det", "aggregate"} | CALLBACK_DOTS
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
-UNEVALUATED = {"library", "require", "suppressPackageStartupMessages"} | HELP_FORMS
+UNEVALUATED = {"library", "require", "suppressPackageStartupMessages", "data"} | HELP_FORMS
 UNFORCED = object()
 EMPTY_DOT = object()
 
@@ -326,9 +326,11 @@ class Session:
             return RBuiltin(name)
         if name in DATASETS:
             # #2516 registers data.frame when its representation is available.
-            if name in FRAME_DATASETS and "data.frame" in self.builtins:
-                from . import datasets, frames
-                return datasets.make_dataset(name, frames.make_df, frames._auto_rows)
+            if "data.frame" in self.builtins:
+                from . import datasets
+                v = datasets.value(name)
+                if v is not None:
+                    return v
             raise NotSupported("dataset '%s'" % name)
         raise RError("object '%s' not found" % name + _later(name))
 

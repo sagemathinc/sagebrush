@@ -502,6 +502,10 @@
    "decision": "internal",
    "why": "exact arithmetic only (mean's exact sum)"
   },
+  "import:contextlib": {
+   "decision": "internal",
+   "why": "ExitStack holding the dplyr verbs' memory reservations; no I/O"
+  },
   "import:math": {
    "decision": "internal",
    "why": "arithmetic only"
@@ -1129,6 +1133,10 @@
   "import:datetime": {
    "decision": "internal",
    "why": "Gregorian calendar arithmetic on supplied day counts"
+  },
+  "builtin:data": {
+   "decision": "internal",
+   "why": "copies datasets Rill itself stores (rill-data, recorded values) into the global environment; its names are read unevaluated, never run, and any package but datasets is R's error"
   },
   "builtin:library": {
    "decision": "internal",
