@@ -3,7 +3,7 @@
 // the workspace's top; .tex added first), read by the host (the page from the workspace, the CLI from the folder it
 // runs in, each with its own read rules), bounded here, and given to the engine as a snapshot: the engine never reads
 // a file itself (engine/pipeline.mjs inputs, engine/demo-machine.mjs doInput). Pure: test-latex-units.mjs checks it.
-import { texCandidates, bibCandidates, notFoundWhy } from "./images";
+import { texCandidates, bibCandidates, clsCandidates, notFoundWhy } from "./images";
 import { openBytes, EDIT_MAX } from "./save";
 
 /** At most this many included files, of at most EDIT_MAX bytes each and INPUT_BOUNDS.total in all. */
@@ -28,9 +28,10 @@ export function engineInputs(docPath: string, known: Map<string, Known>, relativ
   const bbl = jobname + ".bbl";
   const bblPath = docPath.slice(0, slash + 1) + bbl;
   // (a \bibliography's .bib, by its name as BibTeX finds it: ".bib" added unless written, never a .tex)
-  const candidates = (name: string) => name === bbl ? { ok: true as const, paths: [bblPath], searched: [docPath.slice(0, Math.max(slash, 1))] } : /\.bib$/i.test(name) ? bibCandidates(name, docPath) : texCandidates(name, docPath);
+  const candidates = (name: string) => name === bbl ? { ok: true as const, paths: [bblPath], searched: [docPath.slice(0, Math.max(slash, 1))] } : /\.bib$/i.test(name) ? bibCandidates(name, docPath) : /\.cls$/i.test(name) ? clsCandidates(name, docPath) : texCandidates(name, docPath);
   let made = false;
-  const resolve = (name: string): { key?: string; why?: string } => {
+  // (absent: every place it may be was looked at and holds no file, as against a file not looked at or refused)
+  const resolve = (name: string): { key?: string; why?: string; absent?: true } => {
     if (name === bbl && made) return { key: bblPath };
     const c = candidates(name);
     if (!c.ok) return { why: c.why };
@@ -41,11 +42,15 @@ export function engineInputs(docPath: string, known: Map<string, Known>, relativ
       if ("text" in k) return { key: p };
       if ("why" in k) return { why: k.why };
     }
-    return { why: notFoundWhy(docPath, c.searched, [], relativeToFile, name) };
+    return { why: notFoundWhy(docPath, c.searched, [], relativeToFile, name), absent: true };
   };
+  // (a \documentclass's .cls, read only to know it is there, is asked for last, once no \input file is wanted: so it never
+  //  takes one of the INPUT_BOUNDS.files an \input file needs)
   const wanted = (names: string[]): string[] => {
     const out: string[] = [];
-    for (const name of names) {
+    const cls = names.filter((n) => /\.cls$/i.test(n) && n !== bbl);
+    for (const name of [...names.filter((n) => !cls.includes(n)), ...cls]) {
+      if (out.length && cls.includes(name)) break;
       const c = candidates(name);
       if (!c.ok) continue;
       for (const p of c.paths) {
