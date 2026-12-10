@@ -100,6 +100,8 @@ function walrusBinds(n: any, name: string): "no" | "yes" | "maybe" {
 /** The occurrences of global `name` in a module's AST. */
 function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
   const out: Occurrence[] = [];
+  // (the defs and annotated assignments of a class body whose annotations walkClass walks after the body: walk skips them)
+  const lateAnnotations = new Set<any>();
   // the names a function (or lambda, comprehension) body binds, minus its
   // `global`s (with `walrus` false: not counting `:=`; with `annotations`, a
   // function's: counting `x: int`, which makes x local there)
@@ -195,6 +197,9 @@ function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
     type State = boolean | "maybe";
     const join = (a: State, b: State): State => (a === b ? a : "maybe");
     let bound: State = false;
+    // (the annotations of what the body defines are read when asked for, Python 3.14, from the class's namespace as it
+    // is then, normally made: walked after the body, in its final state, #5580 review)
+    const late: [any, [any, string][]][] = [];
     // (the states anywhere in try bodies being walked, for their handlers)
     const tries: { s: State }[] = [];
     const note = () => { for (const t of tries) t.s = join(t.s, bound); };
@@ -238,6 +243,7 @@ function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
     const one = (st: any, at: [any, string][]): void => {
       note();
       const u = (key: string, ...more: [any, string][]): [any, string][] => [...at, [st, key], ...more];
+      if (st._type === "FunctionDef" || st._type === "AsyncFunctionDef" || st._type === "AnnAssign") { lateAnnotations.add(st); late.push([st, at]); }
       switch (st._type) {
         case "If": {
           expr(st.test, u("test"));
@@ -339,12 +345,18 @@ function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
       note();
     };
     block(n.body, p("body"));
+    for (const [st, at] of late) {
+      const a = st.args;
+      if (st._type === "AnnAssign") { if (st.simple && st.target?._type === "Name") walk(st.annotation, now(), stmt, [...at, [st, "annotation"]], outer); continue; }
+      walk(st.returns, now(), stmt, [...at, [st, "returns"]], outer);
+      walk([...a.posonlyargs, ...a.args, ...a.kwonlyargs, a.vararg, a.kwarg].filter(Boolean).map((x: any) => x.annotation), now(), stmt, [...at, [st, "annotations"]], outer);
+    }
     // (a class with keywords, as `metaclass=M`, may get its namespace from M.__prepare__, which can hold the name: a
     // read the class body itself evaluates (its statements, the defaults, decorators and bases of what it defines; not
     // the bodies of its functions, classes and comprehensions) that is renamed cannot be, B1303-4, Codex round 1 item 6)
-    // (in a function, a class with bases only may inherit such a metaclass: a read of its own name, the module's or
-    // the prepared namespace's, is refused too, #5580)
-    if (n.keywords?.length || (outer && own && n.bases?.length)) {
+    // (a class with bases only may inherit such a metaclass: a read of a name its body binds, before it does, the
+    // module's or the prepared namespace's, is refused too, in a function or not, #5580)
+    if (n.keywords?.length || (own && n.bases?.length)) {
       for (const o of out.slice(before)) {
         if (o.store || o.global) continue;
         const inner = o.path.slice(path.length + 1).some(([q, k]) => ((q._type === "FunctionDef" || q._type === "AsyncFunctionDef" || q._type === "Lambda" || q._type === "ClassDef") && k === "body") || k === "elt" || k === "generators");
@@ -382,10 +394,10 @@ function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
         walk(n.decorator_list, shadowed, stmt, under("decorator_list"), fn);
         walk(n.args?.defaults, shadowed, stmt, under("args"), fn);
         walk(n.args?.kw_defaults, shadowed, stmt, under("args"), fn);
-        walk(n.returns, shadowed, stmt, under("returns"), fn);
-        // (annotations: evaluated when asked for, Python 3.14)
+        // (annotations: evaluated when asked for, Python 3.14; a class body's, by walkClass)
+        if (!lateAnnotations.has(n)) walk(n.returns, shadowed, stmt, under("returns"), fn);
         const a = n.args;
-        if (a) walk([...a.posonlyargs, ...a.args, ...a.kwonlyargs, a.vararg, a.kwarg].filter(Boolean).map((x: any) => x.annotation), shadowed, stmt, under("annotations"), fn);
+        if (a && !lateAnnotations.has(n)) walk([...a.posonlyargs, ...a.args, ...a.kwonlyargs, a.vararg, a.kwarg].filter(Boolean).map((x: any) => x.annotation), shadowed, stmt, under("annotations"), fn);
         if (n._type !== "Lambda" && n.name === name && !shadowed) {
           const p = defName(n);
           if (p) out.push({ line: n.lineno, col: p[0], end: p[1], store: true, stmt, path, def: n });
@@ -485,7 +497,7 @@ function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
         const inFunction = !!scope && scope[0]._type !== "ClassDef";
         walk(n.target, shadowed, stmt, under("target"), fn);
         walk(n.value, shadowed, stmt, under("value"), fn);
-        if (n.simple && n.target?._type === "Name" && !inFunction) walk(n.annotation, shadowed, stmt, under("annotation"), fn);
+        if (n.simple && n.target?._type === "Name" && !inFunction && !lateAnnotations.has(n)) walk(n.annotation, shadowed, stmt, under("annotation"), fn);
         return;
       }
     }

@@ -637,12 +637,43 @@ test("a class in a function reading a name its body binds later, with keywords o
   // (a read the class body evaluates: a method's default and a comprehension's first iterable)
   assert.equal(run(["x=1", "x=2", "def f(x):\n    class C(object):\n        def g(self, v=x): return v\n        x=3\nf(8)\nprint(x)"]), null);
   assert.equal(run(["x=1", "x=2", "def f(x):\n    class C(object):\n        y = [i for i in x]\n        x=3\nf([8])\nprint(x)"]), null);
+  // (not in a function, or in one without its own x: a base's metaclass may still prepare the name, Codex review of
+  // #10604, 1; CPython prints 9 here)
+  const nine = "class M(type):\n    @classmethod\n    def __prepare__(m, name, bases): return {'x': 9}\nclass B(metaclass=M): pass\n";
+  assert.equal(run(["x=1", "x=2", nine + "def f():\n    class C(B):\n        print(x)\n        x=3\nf()\nprint(x)"]), null);
+  assert.equal(run(["x=1", "x=2", nine + "class C(B):\n    print(x)\n    x=3\nprint(x)"]), null);
+  // (a function written before the definition and called there may be called again after it: refused, as for a class
+  // without bases; keeping the name would read the first x from a later call, review 3)
+  assert.equal(run(["x=1", "def f(x):\n    class C(object):\n        print(x)\n        x=3\nf(8)\nx=2", "f(8)\nprint(x)"]), null);
+  assert.equal(run(["x=1", "def f(x):\n    class C:\n        print(x)\n        x=3\nf(8)\nx=2", "print(x)"]), null);
   // renamed or kept as before: a class without keywords or bases (the module's x); a name the body does not bind (the
-  // function's); a read after the body binds it (the class's); a method body's read (the function's); a class with
-  // bases at module level
+  // function's); a read after the body binds it (the class's); a method body's read (the function's)
   assert.equal(run(["x=1", "x=2", "def f(x):\n    class C:\n        print(x)\n        x=3\nf(x)"])?.c2, `def f(x):\n    class C:\n        print(x${P}2)\n        x=3\nf(x${P}2)`);
   assert.equal(run(["x=1", "x=2", "def f(x):\n    class C(object):\n        y = x\n    return C.y\nprint(f(8), x)"])?.c2, `def f(x):\n    class C(object):\n        y = x\n    return C.y\nprint(f(8), x${P}2)`);
   assert.equal(run(["x=1", "x=2", "def f(x):\n    class C(object):\n        x=3\n        y = x\n    return C.y\nprint(f(8), x)"])?.c2, `def f(x):\n    class C(object):\n        x=3\n        y = x\n    return C.y\nprint(f(8), x${P}2)`);
   assert.equal(run(["x=1", "x=2", "def f(x):\n    class C(metaclass=type):\n        def g(self): return x\n        x=3\n    return C().g()\nprint(f(8), x)"])?.c2, `def f(x):\n    class C(metaclass=type):\n        def g(self): return x\n        x=3\n    return C().g()\nprint(f(8), x${P}2)`);
-  assert.equal(run(["x=1", "x=2", "class C(object):\n    y = x\n    x=3\nprint(C.y)"])?.c2, `class C(object):\n    y = x${P}2\n    x=3\nprint(C.y)`);
+  // (a class with bases reading a name it does not bind: the module's, renamed as before)
+  assert.equal(run(["x=1", "x=2", "class C(object):\n    y = x\nprint(C.y)"])?.c2, `class C(object):\n    y = x${P}2\nprint(C.y)`);
+});
+
+test("an annotation in a class body is read when asked for, from the class's namespace as it then is (Codex review of #10604, 2)", () => {
+  const P = "\u02b9";
+  const run = (codes: string[]) => {
+    const cells = codes.map((code, i) => { const a = analyzeCell(code, "c" + i, { mode: "python" }); return { id: "c" + i, code, defines: a.defs.has("x"), reads: a.refs.has("x") }; });
+    const taken = new Set(codes.flatMap((c) => [...c.matchAll(/[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*/gu)].map((m) => m[0])));
+    const m = renameRedefinitions(cells, "x", taken, "python", P);
+    return m === null ? null : Object.fromEntries(m);
+  };
+  // (a method's annotation naming what the class binds after it: the class's, kept (CPython prints 3), with bases or
+  // not (the latter was renamed, and read the module's), in a function or not)
+  const g = "def g(self) -> x: pass\n";
+  for (const head of ["class C(object):", "class C:"]) {
+    const c = "def f(x):\n    " + head + "\n        " + g + "        x=3\n        print(g.__annotations__['return'])\nf(8)\nprint(x)";
+    assert.equal(run(["x=1", "x=2", c])?.c2, c.replace(/print\(x\)$/, `print(x${P}2)`));
+  }
+  assert.equal(run(["x=1", "x=2", "class C:\n    def g(self, v: x): pass\n    x=3\nprint(x)"])?.c2, `class C:\n    def g(self, v: x): pass\n    x=3\nprint(x${P}2)`);
+  assert.equal(run(["x=1", "x=2", "class C:\n    y: x\n    x=3\nprint(C.__annotations__, x)"])?.c2, `class C:\n    y: x\n    x=3\nprint(C.__annotations__, x${P}2)`);
+  // (a name the class does not bind: the module's, renamed as before; bound in one branch only: refused)
+  assert.equal(run(["x=1", "x=2", "class C:\n    def g(self) -> x: pass\nprint(x)"])?.c2, `class C:\n    def g(self) -> x${P}2: pass\nprint(x${P}2)`);
+  assert.equal(run(["x=1", "x=2\nk=0", "class C:\n    def g(self) -> x: pass\n    if k: x=3\nprint(x)"]), null);
 });
