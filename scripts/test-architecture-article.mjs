@@ -71,6 +71,12 @@ assert.ok(!/^Last updated .*`aaaaaaaa`\.$/m.test(map.split("## Start here")[1].s
 for (const page of [map, readme]) { assert.match(page, /Last updated 2026-10-25, at sagebrush \[`aaaaaaaa`\]\(https:\/\/github\.com\/sagemathinc\/sagebrush\/tree\/a{40}\)\./); n++; }
 assert.match(readme, /\]\(01-the-map\.md\)/, "the series' page links its article (web/build-articles.ts requires it)"); n++;
 assert.match(readme, /\/board\/\?doc=\/articles\/architecture\/architecture\.board\.json/, "the interactive board's link"); n++;
+// the README's claim about the notes' links is the board's: "each" only when every note has one (#5042)
+const said = ([first, ...refs]) => { const d = board(refs); d.nodes[0].ref = first; return pages(d, r)[`${DIR}/README.md`].split("\n").find((l) => l.startsWith("How Sagebrush is built")); }; // (the first ref is the start note's)
+assert.match(said([url("src/x.ts"), url("README.md")]), /notes, and each note links to the one file that best shows its idea, pinned to a commit\.$/, "every note linked"); n++;
+assert.match(said([url("src/x.ts"), url("README.md"), undefined]), /notes, and most notes link to the one file that best shows their idea, pinned to a commit\.$/, "a note without a link"); n++;
+assert.match(said([url("src/x.ts"), undefined, undefined]), /notes, and some notes link to/, "fewer than half linked"); n++;
+assert.match(said([undefined]), /a few short notes\.$/, "no note linked: no claim"); n++;
 
 // the real board: its links check out at its commit, and the pages are current
 const real = JSON.parse(readFileSync(join(root, BOARD), "utf8"));

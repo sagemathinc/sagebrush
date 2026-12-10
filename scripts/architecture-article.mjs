@@ -145,8 +145,12 @@ export function pages(doc, { commit, date }) {
       if (n.ref) map.push(`Source: ${codeLink(n.ref)}`, "");
     }
   }
+  // (how many notes link to code is the board's to say: "each" only when every note has a ref)
+  const notes = items(doc).filter((n) => n.kind !== "group"), linked = notes.filter((n) => n.ref).length;
+  const links = linked === notes.length ? ", and each note links to the one file that best shows its idea, pinned to a commit"
+    : linked === 0 ? "" : `, and ${2 * linked > notes.length ? "most" : "some"} notes link to the one file that best shows their idea, pinned to a commit`;
   const readme = [...header("The architecture"),
-    "How Sagebrush is built, as one map: the Rust engine, pyjs (Python 3.14 compiled to JavaScript), the browser app, the command line, sync, sharing, the servers, and the checks every change passes. Each part has a few short notes, and each note links to the one file that best shows its idea, pinned to a commit.",
+    `How Sagebrush is built, as one map: the Rust engine, pyjs (Python 3.14 compiled to JavaScript), the browser app, the command line, sync, sharing, the servers, and the checks every change passes. Each part has a few short notes${links}.`,
     "",
     `**[Open the map as an interactive board](${VIEWER})**: pan, zoom in for details, and press Play for a guided tour. It works on a phone too.`,
     "",

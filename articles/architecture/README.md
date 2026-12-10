@@ -3,7 +3,7 @@
 <!-- (written from architecture.board.json by scripts/architecture-article.mjs: edit the board, then run it with --write) -->
 # The architecture
 
-How Sagebrush is built, as one map: the Rust engine, pyjs (Python 3.14 compiled to JavaScript), the browser app, the command line, sync, sharing, the servers, and the checks every change passes. Each part has a few short notes, and each note links to the one file that best shows its idea, pinned to a commit.
+How Sagebrush is built, as one map: the Rust engine, pyjs (Python 3.14 compiled to JavaScript), the browser app, the command line, sync, sharing, the servers, and the checks every change passes. Each part has a few short notes, and most notes link to the one file that best shows their idea, pinned to a commit.
 
 **[Open the map as an interactive board](/board/?doc=/articles/architecture/architecture.board.json)**: pan, zoom in for details, and press Play for a guided tour. It works on a phone too.
 
