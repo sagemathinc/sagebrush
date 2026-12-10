@@ -4,6 +4,7 @@
 // called function's name; the HTML gives back the source exactly, whatever it is. No browser needed.
 //   bun web/notebook/test-highlight-r.mjs
 import { highlightR } from "./highlight-r.js";
+import { highlightMarkdown } from "./highlight.js";
 import { tokensFromHtml } from "../code/tokens.ts";
 
 let checks = 0, failed = 0;
@@ -50,6 +51,44 @@ check(has("`my f`(1)", "hf", "`my f`") && plain("`a # b` <- 1", "# b` <- 1") && 
 check(has("x |> head()", "hf", "head") && has("x |> head()", "hk", "|>"), "a pipe into a call");
 check(plain("x[1]; y$z; l[[2]]", "y") && has("x[1]", "hn", "1"), "indexing and $ are plain");
 check(has("café(1)", "hf", "café"), "a non-ASCII name");
+// (no keyword, number or call is part of a longer name: the text either side of each such span is no name's)
+const at = (src) => {
+  // [class, start, end] for each span, read off the HTML
+  const out = [];
+  let k = 0;
+  for (const m of highlightR(src).matchAll(/<span class="(h[a-z])">([^<]*)<\/span>|([^<]+)/g)) {
+    const len = (m[2] ?? m[3]).replace(/&lt;/g, "<").replace(/&amp;/g, "&").length;
+    if (m[1]) out.push([m[1], k, k + len]);
+    k += len;
+  }
+  return out;
+};
+const NAMEC = /[\p{L}\p{N}._]/u;
+for (const src of ["TRUEx <- iff + NAx", "is.na(x); x.if <- NA_real_x", "Inf2 + NaNa; NULL.x; .NA; for_ <- 1", "functionx(1); inx; elsey; repeat2",
+  "x1if <- 2L; a2 <- 1e3x; f.TRUE(1)", "NA_integer_1 + FALSE_ + break.x; next1", "while.f(1); café_if <- TRUEé"]) {
+  for (const [cls, s, e] of at(src)) {
+    if (cls === "hk" && !NAMEC.test(src[s])) continue; // (<-, %op%, \: not names)
+    check(!NAMEC.test(src[s - 1] ?? "") && !NAMEC.test(src[e] ?? ""), `no ${cls} span is part of a longer name: ${JSON.stringify(src.slice(s, e))} in ${JSON.stringify(src)}`);
+  }
+}
+
+// a Markdown cell's editor: given the notebook's fence highlighter (as its rendered fences are), an r fence is R, not
+// one string; the highlighter is given the info string's first word ("" for none); a fence it doesn't highlight (null)
+// is a string, and with none, Python and Sage fences are Python as before
+{
+  const asR = (code, lang) => (/^r$/i.test(lang) ? highlightR(code).replace(/\n$/, "") : null);
+  const md = "```r\nx <- c(1L) # comment\n```\n";
+  const html = highlightMarkdown(md, false, asR);
+  check(html.includes('<span class="hk">&lt;-</span>') && html.includes('<span class="hf">c</span>') && html.includes('<span class="hn">1L</span>') &&
+    html.includes('<span class="hc"># comment</span>') && !html.includes('<span class="hs">x'), "an r fence in a Markdown cell's editor is R: " + JSON.stringify(html));
+  check(html.replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&amp;/g, "&") === md + "\n", "...and gives back the source exactly");
+  const langs = [];
+  highlightMarkdown("```R {.x}\na\n```\n\n~~~\nb\n~~~\n", false, (code, lang) => (langs.push(lang), null));
+  check(JSON.stringify(langs) === '["R",""]', "the fence highlighter is given the info string's first word: " + JSON.stringify(langs));
+  check(highlightMarkdown("```matlab\nx = 1\n```\n", false, asR).includes('<span class="hs">x = 1\n</span>'), "a fence it doesn't highlight is a string");
+  check(highlightMarkdown("```python\ndef f(): pass\n```\n").includes('<span class="hk">def</span>') &&
+    highlightMarkdown(md).includes('<span class="hs">x &lt;- c(1L) # comment\n</span>'), "without one, Python fences are Python, others strings");
+}
 
 // the HTML: only & and < are escaped, and it gives back the source exactly (code/tokens.ts reads it back), whatever the text
 const samples = [

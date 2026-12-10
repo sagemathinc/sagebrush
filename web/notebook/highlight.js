@@ -28,7 +28,9 @@ export function highlight(src, sage) {
 // code (fenced Python or Sage highlighted as code), links, HTML, and math
 // ($...$, $$...$$, \(...\), \[...\]) with its TeX: delimiters, \commands,
 // digits, letters and the {}^_& structure.  Colours only, so the text keeps
-// the textarea's widths.
+// the textarea's widths.  `fence(code, lang)`, if given, highlights a fence's
+// body as the rendered Markdown does (lang: the info string's first word, ""
+// for none; null: not highlighted), so an R notebook's r fences are R.
 const MD = new RegExp([
   /^(```|~~~)([^\n]*)\n([\s\S]*?)(?:^(\1[ \t]*)$|$(?![\s\S]))/.source, // 1-4 fenced code
   /(\$\$[\s\S]*?(?:\$\$|$(?![\s\S]))|\\\[[\s\S]*?(?:\\\]|$(?![\s\S])))/.source, // 5 display math
@@ -49,14 +51,15 @@ function highlightTex(t) {
     (_, c, d, l, st, o) => (c ? span("hk", c) : d ? span("hn", d) : l ? span("hb", l) : st ? span("hp", st) : esc(o)));
   return span("hd", open) + inner + span("hd", close);
 }
-export function highlightMarkdown(src, sage) {
+export function highlightMarkdown(src, sage, fence) {
   let out = "", last = 0;
   for (const m of src.matchAll(MD)) {
     out += esc(src.slice(last, m.index));
     last = m.index + m[0].length;
     if (m[1]) {
       const lang = m[2].trim().toLowerCase(), code = m[3];
-      const body = /^(py|python|python3|sage|ipython|)$/.test(lang) ? highlight(code, sage || lang === "sage").slice(0, -1) : span("hs", code);
+      const hl = fence ? fence(code, m[2].trim().split(/\s/)[0]) : /^(py|python|python3|sage|ipython|)$/.test(lang) ? highlight(code, sage || lang === "sage").slice(0, -1) : null;
+      const body = hl ?? span("hs", code);
       out += span("hp", m[1] + m[2] + "\n") + body + span("hp", m[4] ?? "");
     } else if (m[5]) out += highlightTex(m[5]);
     else if (m[6]) out += span("hp", m[6]) + span("hs", m[7]) + span("hp", m[6]);

@@ -327,7 +327,7 @@ export function createNotebook(root, opts = {}) {
   const index = (cell) => cells().indexOf(cell);
   function paint(cell) {
     // (R: plain text until it has a highlighter of its own)
-    cell.hl.innerHTML = cell.type === "code" ? (isMatlab() ? highlightMatlab(cell.ta.value) : isMagma() ? highlightMagma(cell.ta.value) : isR() ? highlightR(cell.ta.value) : highlight(cell.ta.value, isSage())) : cell.type === "markdown" ? highlightMarkdown(cell.ta.value, isSage()) : esc(cell.ta.value) + "\n";
+    cell.hl.innerHTML = cell.type === "code" ? (isMatlab() ? highlightMatlab(cell.ta.value) : isMagma() ? highlightMagma(cell.ta.value) : isR() ? highlightR(cell.ta.value) : highlight(cell.ta.value, isSage())) : cell.type === "markdown" ? highlightMarkdown(cell.ta.value, isSage(), mdHighlight) : esc(cell.ta.value) + "\n";
     // (a Markdown cell's blocks: its text changed elsewhere, merged, undone, an agent's)
     if (cell.blocks && cell.ta.value !== cell.blocksText) { cell.blocksText = cell.ta.value; cell.blocks.value = cell.ta.value; }
   }
@@ -2417,10 +2417,13 @@ export function createNotebook(root, opts = {}) {
     relabel();
   }
   // Highlight fenced Python/Sage (MATLAB, Magma, R) code in Markdown as in code cells.
-  const mdHighlight = (code, lang) => (/^(matlab|m)$/i.test(lang ?? "") || (!lang && isMatlab()) ? highlightMatlab(code).replace(/\n$/, "")
-    : /^(magma|mag)$/i.test(lang ?? "") || (!lang && isMagma()) ? highlightMagma(code).replace(/\n$/, "")
-    : /^r$/i.test(lang ?? "") || (!lang && isR()) ? highlightR(code).replace(/\n$/, "")
-    : !lang || /^(python|py|python3|sage|ipython)$/i.test(lang) ? highlight(code, /sage/i.test(lang) || (!lang && isSage())).replace(/\n$/, "") : null);
+  // (a declaration, not a const: paint, above, uses it for a Markdown cell's editor too)
+  function mdHighlight(code, lang) {
+    return /^(matlab|m)$/i.test(lang ?? "") || (!lang && isMatlab()) ? highlightMatlab(code).replace(/\n$/, "")
+      : /^(magma|mag)$/i.test(lang ?? "") || (!lang && isMagma()) ? highlightMagma(code).replace(/\n$/, "")
+      : /^r$/i.test(lang ?? "") || (!lang && isR()) ? highlightR(code).replace(/\n$/, "")
+      : !lang || /^(python|py|python3|sage|ipython)$/i.test(lang) ? highlight(code, /sage/i.test(lang) || (!lang && isSage())).replace(/\n$/, "") : null;
+  }
   // (a fence the selection is in (a caret inside it, or a range over some of its text) isn't drawn again while it is:
   // its nodes, and so the selection and the browser's state for it, stay as they are; it is drawn in the notebook's
   // language once the selection leaves it)
@@ -2475,7 +2478,7 @@ export function createNotebook(root, opts = {}) {
     const b = new BlockEditor(cell.ta.value, {
       render: (src) => renderMarkdown(src, { highlight: mdHighlight, attachments: cell.attachments, fileImage, fileFolder, pixels, remote: remotePictures(), cocalcBlobs, myst: mystFor(cell, true) }),
       typeset: (el) => typesetMath(el),
-      highlight: (src) => highlightMarkdown(src, isSage()),
+      highlight: (src) => highlightMarkdown(src, isSage(), mdHighlight),
       placeholder: "Text: Markdown, with math: $x^2$",
       tabIndents: true,
       // (the person's own edit: the block editor's paste, a block split or joined, has no input event of its own, so it
