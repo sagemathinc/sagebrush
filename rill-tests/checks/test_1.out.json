@@ -1,0 +1,331 @@
+{
+ "cases": [
+  {
+   "id": "stopifnot-pass",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ok\n"
+  },
+  {
+   "id": "stopifnot-empty-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ok\n"
+  },
+  {
+   "id": "stopifnot-no-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ok\n"
+  },
+  {
+   "id": "stopifnot-false",
+   "status": 1,
+   "stderr": "Error: 1 == 2 is not TRUE\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopifnot-not-all",
+   "status": 1,
+   "stderr": "Error: c(TRUE, FALSE) are not all TRUE\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopifnot-na",
+   "status": 1,
+   "stderr": "Error: NA is not TRUE\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopifnot-null",
+   "status": 1,
+   "stderr": "Error: NULL are not all TRUE\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopifnot-number",
+   "status": 1,
+   "stderr": "Error: 1 is not TRUE\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopifnot-string",
+   "status": 1,
+   "stderr": "Error: \"a\" is not TRUE\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopifnot-first-failure-stops",
+   "status": 1,
+   "stderr": "Error: 2 < 1 is not TRUE\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopifnot-named-message",
+   "status": 1,
+   "stderr": "Error: x must be positive\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopifnot-all-equal-pass",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ok\n"
+  },
+  {
+   "id": "stopifnot-all-equal-fail",
+   "status": 1,
+   "stderr": "Error: 1 and 2 are not equal:\n  Mean relative difference: 1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopifnot-in-function",
+   "status": 1,
+   "stderr": "Error in f(-1) : x > 0 is not TRUE\nCalls: f -> stopifnot\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopifnot-in-nested-function",
+   "status": 1,
+   "stderr": "Error in g(\"a\") : is.numeric(y) is not TRUE\nCalls: f -> g -> stopifnot\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopifnot-caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Error : 1 > 2 is not TRUE\n"
+  },
+  {
+   "id": "stopifnot-invisible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "identical-same-double",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "identical-integer-double",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "identical-nan-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "identical-nan-nan",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "identical-zero-negative-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "identical-na-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "identical-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "identical-names-same",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "identical-lists",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "identical-lists-differ",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "identical-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "identical-null-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "identical-lengths",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "identical-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "identical-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "identical-factor-levels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "identical-function-itself",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "try-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "try-value-assigned",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "try-error-printed",
+   "status": 0,
+   "stderr": "Error in try(stop(\"boom\")) : boom\n",
+   "stdout": "after\n"
+  },
+  {
+   "id": "try-error-silent",
+   "status": 0,
+   "stderr": "",
+   "stdout": "after\n"
+  },
+  {
+   "id": "try-error-positional-silent",
+   "status": 0,
+   "stderr": "",
+   "stdout": "silent\n"
+  },
+  {
+   "id": "try-error-class",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"try-error\"\n"
+  },
+  {
+   "id": "try-error-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Error in try(stop(\"boom\"), silent = TRUE) : boom\n"
+  },
+  {
+   "id": "try-error-inherits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "try-error-in-function",
+   "status": 0,
+   "stderr": "Error in f() : in f\n",
+   "stdout": "ok\n"
+  },
+  {
+   "id": "try-error-builtin",
+   "status": 0,
+   "stderr": "Error in sqrt(\"a\") : non-numeric argument to mathematical function\n",
+   "stdout": ""
+  },
+  {
+   "id": "try-error-long",
+   "status": 0,
+   "stderr": "Error in try(stop(\"a fairly long error message that will go well past the usual line width limit\")) : \n  a fairly long error message that will go well past the usual line width limit\n",
+   "stdout": ""
+  },
+  {
+   "id": "try-error-long-call",
+   "status": 0,
+   "stderr": "Error in f(1, 2) : a message of some length\n",
+   "stdout": ""
+  },
+  {
+   "id": "try-error-block",
+   "status": 0,
+   "stderr": "Error in try({ : b\n",
+   "stdout": "a\nd\n"
+  },
+  {
+   "id": "try-error-inside-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Error in try(stop(\"y\"), silent = TRUE) : y\n"
+  },
+  {
+   "id": "try-warning-passes",
+   "status": 0,
+   "stderr": "Warning message:\nIn log(-1) : NaNs produced\n",
+   "stdout": "[1] NaN\nafter\n"
+  },
+  {
+   "id": "try-nested",
+   "status": 0,
+   "stderr": "Error in try(stop(\"inner\")) : inner\n",
+   "stdout": "after\n"
+  },
+  {
+   "id": "try-in-loop",
+   "status": 0,
+   "stderr": "Error in try(if (i == 2) stop(\"two\") else cat(i, \"\\n\")) : two\n",
+   "stdout": "1 \n3 \ndone\n"
+  },
+  {
+   "id": "try-invisible-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "try-error-condition-class",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"simpleError\" \"error\"       \"condition\"  \n"
+  },
+  {
+   "id": "try-error-condition-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"message\" \"call\"   \n"
+  }
+ ],
+ "file": "rill-tests/checks/test_1.R",
+ "format": "rill-out",
+ "v": 1
+}

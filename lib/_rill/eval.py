@@ -110,6 +110,27 @@ class _ErrorCondition:
         self.message = message
 
 
+class _TryHandler:
+    """try()'s handler on the continuation stack (catch_error): the call and its silent flag."""
+    __slots__ = ("call", "silent")
+
+    def __init__(self, call, silent):
+        self.call = call
+        self.silent = silent
+
+
+def _try_condition(message):
+    """try-error's "condition" attribute as R 4.5.3 gives it: a simpleError whose call is try's own internals
+    (printing it, $ and str() of it stay refused, so only class(), names() and length() read it)."""
+    from .parse import parse
+    return RList([chr_([message]), parse("doTryCatch(return(expr), name, parentenv, handler)")[0]],
+                 {"names": chr_(["message", "call"]), "class": chr_(["simpleError", "error", "condition"])})
+
+
+def _run_one(expr):
+    return (yield expr)
+
+
 class Callback:
     """A builtin's suspended work, yielding calls to the evaluator's trampoline.  frame_call: for a builtin that is a
     closure in R (library, require), the call of the innermost frame what its yields evaluate run under: a stop() or
@@ -597,7 +618,7 @@ class Session:
         target = self.attached_function(name)
         if target is not None:
             return self._invoke(target, call, konts)
-        if name in ("missing", "on.exit", "Recall", "ifelse", "tryCatch"):
+        if name in ("missing", "on.exit", "Recall", "ifelse", "tryCatch", "try"):
             return self._closure_special(name, call, konts)
         return self._enter_builtin(name, call, konts)
 
@@ -714,6 +735,8 @@ class Session:
         if name == "ifelse":
             from .apply import ifelse
             return self._resume(Callback(ifelse(self, call)), None, konts)
+        if name == "try":
+            return self._try(call, konts)
         if name == "tryCatch":
             args = call.args
             vals = {tag or "expr": value for tag, value in args}
@@ -746,6 +769,25 @@ class Session:
         self.depth -= 1
         self.visible = True
         return "return", None, lgl([self._is_missing(arg.name, frame)])
+
+    def _try(self, call, konts):
+        """try(expr, silent): expr's value, or on an R error the error's report (on stderr unless silent) as an
+        invisible "try-error" string.  expr runs under try's own frame (a stop() in it names try's call, as R's
+        try is a closure); silent must be TRUE or FALSE as written."""
+        from .args import Closure, match
+        plan = match(call, Closure("expr", "silent", "outFile"), "try")
+        vals = {name: value for (_, value), name in zip(call.args, plan)}
+        if "outFile" in vals:
+            raise NotSupported("try(outFile =)")
+        expr = vals.get("expr", MISSING)
+        if expr is MISSING:
+            raise NotSupported("try() without an expression")
+        silent = vals.get("silent", lgl([False]))
+        if not (isinstance(silent, RVector) and silent.type == "logical" and len(silent.data) == 1
+                and silent.data[0] is not None and not silent.attrs):
+            raise NotSupported("try(silent =) other than TRUE or FALSE")
+        konts.append(("catch_error", _TryHandler(call, silent.data[0])))
+        return self._resume(Callback(_run_one(expr), preserve_visibility=True, frame_call=call), None, konts)
 
     def _on_exit(self, call):
         from .args import Closure, match
@@ -810,6 +852,18 @@ class Session:
                 return self._loop_step(handler, konts)
             self.visible = False
             return "return", None, NULL
+        if isinstance(handler, _TryHandler):
+            # (the error's report as R's try writes it, its call or try's own, never a "Calls:" line; the
+            #  catch_error entry unwound above is no call of its own)
+            from . import _error_text
+            # (an error with no call is "Error : message" in try's report, R 4.5.3)
+            text = (_error_text(signal.message, signal.call) if signal.call is not None
+                    else "Error : " + signal.message) + "\n"
+            if not handler.silent:
+                self.write_err(text)
+            self.visible = False
+            return "return", None, RVector("character", [text], {"class": chr_(["try-error"]),
+                                                                "condition": _try_condition(signal.message)})
         if handler is not None:
             return "eval", Callback.call(handler, [(None, _ErrorCondition(signal.message))]), None
         raise signal

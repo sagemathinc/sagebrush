@@ -1621,6 +1621,8 @@ def _lazy(module, name):
             from .equal import ENTRIES
         elif module == "workspace":
             from .workspace import ENTRIES
+        elif module == "checks":
+            from .checks import ENTRIES
         elif module == "lm":
             from .lm import ENTRIES
         elif module == "library":
@@ -1757,6 +1759,10 @@ isFALSE_ = _lazy("equal", "isFALSE")
 all_equal_ = _lazy("equal", "all.equal")
 ls_ = _lazy("workspace", "ls")
 rm_ = _lazy("workspace", "rm")
+identical_ = _lazy("checks", "identical")
+stopifnot_ = _lazy("checks", "stopifnot")
+# (stopifnot reads each argument unevaluated, as R deparses it in its message)
+stopifnot_.unevaluated = True
 exists_ = _lazy("workspace", "exists")
 
 
@@ -1956,6 +1962,9 @@ FORMALS["isFALSE"] = Closure("x", required=("x",))
 FORMALS["all.equal"] = Closure("target", "current", DOTS, required=("target",))
 FORMALS["ls"] = Closure("name", "pos", "envir", "all.names", "pattern", "sorted")
 FORMALS["rm"] = Closure(DOTS, "list", "pos", "envir", "inherits")
+FORMALS["identical"] = Closure("x", "y", "num.eq", "single.NA", "attrib.as.set", "ignore.bytecode",
+                               "ignore.environment", "ignore.srcref", "extptr.as.ref")
+FORMALS["stopifnot"] = Closure(DOTS, "exprs", "exprObject", "local")
 FORMALS["exists"] = Closure("x", "where", "envir", "frame", "mode", "inherits", required=("x",))
 FORMALS["Im"] = Primitive("z")
 for _f in ("is.numeric", "is.character", "is.logical", "is.integer", "is.double", "is.complex", "is.null", "is.na",
@@ -2004,6 +2013,8 @@ BUILTINS["all.equal"] = all_equal_
 BUILTINS["ls"] = ls_
 BUILTINS["rm"] = rm_
 BUILTINS["exists"] = exists_
+BUILTINS["identical"] = identical_
+BUILTINS["stopifnot"] = stopifnot_
 # (R's packages: one registry, packages.py; library() and require() read their package unevaluated)
 library_ = _lazy("library", "library")
 require_ = _lazy("library", "require")
