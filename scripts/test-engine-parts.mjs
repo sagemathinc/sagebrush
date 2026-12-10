@@ -50,7 +50,20 @@ ok(JSON.stringify(cp.strategy.matrix.part) === '["a","b"]' && cp.strategy["fail-
 const build = cp.steps.find((s) => s.name === "CPython extension");
 ok(build && !build.if && /maturin build --release/.test(build.run) && /pip install engine\/py\/dist/.test(build.run), "the extension is built and installed in both parts");
 const step = (p) => cp.steps.filter((s) => s.if === `matrix.part == '${p}'`);
-const lines = (p) => step(p).flatMap((s) => s.run.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#")));
+// (#4462: a row is the command bash runs, so its comment goes: a # that starts a word, outside quotes, to the end of
+// the line; a quoted or escaped #, or one inside a word, stays)
+const uncomment = (l) => {
+  let q = null;
+  for (let i = 0; i < l.length; i++) {
+    const c = l[i];
+    if (q) { if (c === q) q = null; else if (c === "\\" && q === '"') i++; }
+    else if (c === "'" || c === '"') q = c;
+    else if (c === "\\") i++;
+    else if (c === "#" && (i === 0 || /[\s|&;()<>]/.test(l[i - 1]))) return l.slice(0, i);
+  }
+  return l;
+};
+const lines = (p) => step(p).flatMap((s) => s.run.split("\n").map((l) => uncomment(l).trim()).filter((l) => l));
 ok(step("a").length === 1 && step("b").length === 1, "one test step per part");
 const a = lines("a"), b = lines("b");
 ok(a.length >= 15 && b.length >= 15 && a.every((l) => !b.includes(l)), `each part runs its own tests, none in both (${a.length} and ${b.length})`);
@@ -120,6 +133,21 @@ for (const [part, actual] of [["a", a], ["b", b]]) {
     n++;
   }
 }
+// (#4462: a trailing comment leaves the invocation as it is; a # that bash keeps stays part of the row)
+for (const [l, want] of [
+  ["python3 engine/py/test_factor_callback.py # Callback coverage", "python3 engine/py/test_factor_callback.py"],
+  ["python3 engine/py/test_factor_callback.py\t#tab", "python3 engine/py/test_factor_callback.py"],
+  ["python3 x.py;# after ;", "python3 x.py;"],
+  ["# a whole-line comment", ""],
+  ["python3 x.py a#b", "python3 x.py a#b"],
+  ["python3 x.py '# quoted' \"# too\" \\#escaped", "python3 x.py '# quoted' \"# too\" \\#escaped"],
+  ["python3 x.py \"a\\\" # in\" # out", "python3 x.py \"a\\\" # in\""],
+]) ok(uncomment(l).trim() === want, `uncomment ${JSON.stringify(l)} is ${JSON.stringify(want)}`);
+checkPythonPart(b.map((l) => l === "python3 engine/py/test_factor_callback.py" ? uncomment(`${l} # Callback coverage`).trim() : l), "b");
+n++;
+assert.throws(() => checkPythonPart(b.map((l) => l === "python3 engine/py/test_factor_callback.py" ? `${l} '# not a comment'` : l), "b"),
+  /complete intended invocations/, "part b: a quoted # is an argument, refused");
+n++;
 ok(cp.steps.every((s) => !s.run || s === build || step("a").includes(s) || step("b").includes(s) || !/python3 (engine\/py|bench|sage-tests|test)\//.test(s.run)), "no test runs outside the two parts' steps");
 
 // ---- make test packs each part as a unit of its own: ci-local plans one run per part
