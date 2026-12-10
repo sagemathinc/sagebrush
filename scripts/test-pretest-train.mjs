@@ -199,14 +199,23 @@ try {
   {
     // (#4470: shadow mode reaches the completed check run through measureTrain, not only trainConclusion)
     const shadowText = /^Pretest shadow: a measurement only, posted as neutral\./m;
-    const notShadow = !shadowText.test(last[1].output.summary) && !shadowText.test(last2.output.summary) && /^Pretest: success only when/m.test(last[1].output.summary);
-    for (const [id, head, outcome] of [["1", t1, "red"], ["2", t2, "green"]]) {
+    const gating = /^Pretest: success only when/m;
+    const notShadow = !shadowText.test(last[1].output.summary) && !shadowText.test(last2.output.summary) && gating.test(last[1].output.summary) && gating.test(last2.output.summary);
+    // (lanes: train 1 runs the whole plan on 2 shards, train 2's Train-Jobs one; train 4 has no Train-Base, so no check opens)
+    for (const [id, head, outcome, lanes] of [["1", t1, "red", 2], ["2", t2, "green", 1], ["4", t4, "infra", null]]) {
       posts.length = 0;
       const l = await T.measureTrain({ ...a, shadow: true }, vm, { id, head }, opts);
       const done = posts.filter((p) => p[1].status === "completed");
       const body = done.at(-1)?.[1];
-      ok(l.outcome === outcome && done.length === 1 && body.conclusion === "neutral" && shadowText.test(body.output.summary) && JSON.parse(body.output.text).outcome === outcome,
-        `in shadow mode a ${outcome} train's completed check run is neutral, with the informational shadow summary`);
+      ok(l.outcome === outcome && done.length === 1 && body.conclusion === "neutral" && shadowText.test(body.output.summary) && !gating.test(body.output.summary) && JSON.parse(body.output.text).outcome === outcome,
+        `in shadow mode ${outcome === "infra" ? "an" : "a"} ${outcome} train's completed check run is neutral, with the informational shadow summary`);
+      // (shadow mode still shows progress: the check opens in progress, each lane updates it, and the same check completes)
+      const progress = lanes === null
+        ? posts.length === 1 && posts[0][0] === null && posts[0][1].head_sha === head
+        : posts.length === lanes + 2 && posts[0][0] === null && posts[0][1].status === "in_progress" && posts[0][1].head_sha === head
+          && posts.slice(1, -1).every((p) => p[0] === 901 && p[1].status === undefined) && posts.at(-1)[0] === 901;
+      ok(progress, lanes === null ? `in shadow mode a train with no Train-Base posts one completed check run on its head`
+        : `in shadow mode a ${outcome} train's check run opens in progress, updates per lane (${lanes}), and completes on the same check run`);
     }
     ok(notShadow, "out of shadow mode the same trains' summaries are the gating text, never the shadow one");
   }
