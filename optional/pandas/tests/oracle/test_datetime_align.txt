@@ -1,0 +1,412 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+== apply.str-and-time
+
+                       a    b
+2024-01-01           1.0  NaN
+2024-01-01 00:00:00  NaN  2.0
+== dict.str-and-time
+[('a', [1.0, nan], 'float64'), ('b', [nan, 7.0], 'float64')]
+== assign.dates
+[('x', [7], 'int64')]
+== assign.dates-none
+[('a', [1, 2], 'int64')]
+== assign.strs
+[('a', [7, 7], 'int64')]
+== assign.strs-none
+[('a', [1, 2], 'int64')]
+== assign.strs-mdy
+[('a', [7], 'int64')]
+== assign.strs-bad
+[('a', [nan, nan], 'float64')]
+== assign.strs-bad-day
+[('a', [nan, nan], 'float64')]
+== assign.time-and-date
+[('a', [7, 7], 'int64')]
+== assign.time-and-str
+[('a', [7.0, nan], 'float64')]
+== assign.datetime-and-str
+[('a', [7.0, nan], 'float64')]
+== assign.ints
+[('a', [nan, nan], 'float64')]
+== assign.nat
+[('a', [2, 1], 'int64')]
+== dict.nat
+[('a', [2, 1], 'int64')]
+== assign.onto-times-strs
+[('a', [nan], 'float64')]
+== assign.onto-times-dates
+[('a', [7], 'int64')]
+== add.float-and-str
+[nan, nan, nan]
+== add.int-and-str
+[nan, nan, nan]
+== series.index-mixed
+[nan, 7.0]
+== loc.list ['2024-01-01', Timestamp('2024-01-03 00:00:00')]
+!! KeyError: "['2024-01-01'] not in index"
+== loc.list ['2024-01-01', '2024-01-03 00:00']
+[1.0, 3.0]
+== loc.list [datetime.date(2024, 1, 1), Timestamp('2024-01-03 00:00:00')]
+[1.0, 3.0]
+== loc.list [datetime.datetime(2024, 1, 1, 0, 0), 'x']
+!! KeyError: "['x'] not in index"
+== loc.list [Timestamp('2024-01-02 00:00:00')]
+[2.0]
+== loc.list []
+[]
+== loc.list-nat
+[2]
+== loc.inc['2024-01-01 02:00:00':None]
+[2, 3, 4]
+== loc.inc[None:'2024-01-01 02:00']
+[1, 2]
+== loc.inc['2024-01-01':'2024-01-01']
+[1, 2]
+== loc.inc['2024-01':None]
+[1, 2, 3, 4]
+== loc.inc[None:'2024-01']
+[1, 2, 3]
+== loc.inc['2024-01-01 01:30':None]
+[2, 3, 4]
+== loc.inc[None:'2024-01-01 01:30']
+[1]
+== loc.inc['2024-01-01 02:00':'2024-01-02']
+[2, 3]
+== loc.inc['2024-01-02 00:00':'2024-01-01 02:00']
+[]
+== loc.inc['2023':'2025']
+[1, 2, 3, 4]
+== loc.inc['2025':None]
+[]
+== loc.inc[Timestamp('2024-01-01 02:00:00'):None]
+[2, 3, 4]
+== loc.inc[None:Timestamp('2024-01-01 02:00:00')]
+[1, 2]
+== loc.inc[Timestamp('2024-01-01 01:30:00'):None]
+[2, 3, 4]
+== loc.inc[datetime.datetime(2024, 1, 1, 2, 0):None]
+[2, 3, 4]
+== loc.inc[NaT:None]
+[]
+== loc.inc[None:NaT]
+[1, 2, 3, 4]
+== loc.inc[NaT:NaT]
+[]
+== loc.inc['2024-01-01 02:00':Timestamp('2024-01-02 00:00:00')]
+[2, 3]
+== loc.inc['NaT':None]
+!! AttributeError: 'NaTType' object has no attribute 'start_time'
+== loc.inc[datetime.date(2024, 1, 1):None]
+[1, 2, 3, 4]
+== loc.inc['x':None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [x] of type str
+== loc.inc['2024-13-01':None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [2024-13-01] of type str
+== loc.inc[1:None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [1] of type int
+== loc.dec['2024-01-01 02:00:00':None]
+[4, 3, 2]
+== loc.dec[None:'2024-01-01 02:00']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dec['2024-01-01':'2024-01-01']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dec['2024-01':None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dec[None:'2024-01']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dec['2024-01-01 01:30':None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dec[None:'2024-01-01 01:30']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dec['2024-01-01 02:00':'2024-01-02']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dec['2024-01-02 00:00':'2024-01-01 02:00']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dec['2023':'2025']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dec['2025':None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dec[Timestamp('2024-01-01 02:00:00'):None]
+[2, 1]
+== loc.dec[None:Timestamp('2024-01-01 02:00:00')]
+[4, 3, 2]
+== loc.dec[Timestamp('2024-01-01 01:30:00'):None]
+[1]
+== loc.dec[datetime.datetime(2024, 1, 1, 2, 0):None]
+[2, 1]
+== loc.dec[NaT:None]
+[4, 3, 2, 1]
+== loc.dec[None:NaT]
+[]
+== loc.dec[NaT:NaT]
+[]
+== loc.dec['2024-01-01 02:00':Timestamp('2024-01-02 00:00:00')]
+[]
+== loc.dec['NaT':None]
+!! AttributeError: 'NaTType' object has no attribute 'start_time'
+== loc.dec[datetime.date(2024, 1, 1):None]
+[]
+== loc.dec['x':None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [x] of type str
+== loc.dec['2024-13-01':None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [2024-13-01] of type str
+== loc.dec[1:None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [1] of type int
+== loc.uns['2024-01-01 02:00:00':None]
+[1, 3, 4]
+== loc.uns[None:'2024-01-01 02:00']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.uns['2024-01-01':'2024-01-01']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.uns['2024-01':None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.uns[None:'2024-01']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.uns['2024-01-01 01:30':None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.uns[None:'2024-01-01 01:30']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.uns['2024-01-01 02:00':'2024-01-02']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.uns['2024-01-02 00:00':'2024-01-01 02:00']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.uns['2023':'2025']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.uns['2025':None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.uns[Timestamp('2024-01-01 02:00:00'):None]
+[4]
+== loc.uns[None:Timestamp('2024-01-01 02:00:00')]
+[1, 2, 3, 4]
+== loc.uns[Timestamp('2024-01-01 01:30:00'):None]
+!! KeyError: "Cannot get left slice bound for non-monotonic index with a missing label Timestamp('2024-01-01 01:30:00'). Either sort the index or specify an existing label."
+== loc.uns[datetime.datetime(2024, 1, 1, 2, 0):None]
+[4]
+== loc.uns[NaT:None]
+!! KeyError: 'Cannot get left slice bound for non-monotonic index with a missing label NaT. Either sort the index or specify an existing label.'
+== loc.uns[None:NaT]
+!! KeyError: 'Cannot get right slice bound for non-monotonic index with a missing label NaT. Either sort the index or specify an existing label.'
+== loc.uns[NaT:NaT]
+!! KeyError: 'Cannot get left slice bound for non-monotonic index with a missing label NaT. Either sort the index or specify an existing label.'
+== loc.uns['2024-01-01 02:00':Timestamp('2024-01-02 00:00:00')]
+[]
+== loc.uns['NaT':None]
+!! AttributeError: 'NaTType' object has no attribute 'start_time'
+== loc.uns[datetime.date(2024, 1, 1):None]
+!! KeyError: 'Cannot get left slice bound for non-monotonic index with a missing label datetime.date(2024, 1, 1). Either sort the index or specify an existing label.'
+== loc.uns['x':None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [x] of type str
+== loc.uns['2024-13-01':None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [2024-13-01] of type str
+== loc.uns[1:None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [1] of type int
+== loc.nat['2024-01-01 02:00:00':None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.nat[None:'2024-01-01 02:00']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.nat['2024-01-01':'2024-01-01']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.nat['2024-01':None]
+[1, 3]
+== loc.nat[None:'2024-01']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.nat['2024-01-01 01:30':None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.nat[None:'2024-01-01 01:30']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.nat['2024-01-01 02:00':'2024-01-02']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.nat['2024-01-02 00:00':'2024-01-01 02:00']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.nat['2023':'2025']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.nat['2025':None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.nat[Timestamp('2024-01-01 02:00:00'):None]
+!! KeyError: "Cannot get left slice bound for non-monotonic index with a missing label Timestamp('2024-01-01 02:00:00'). Either sort the index or specify an existing label."
+== loc.nat[None:Timestamp('2024-01-01 02:00:00')]
+!! KeyError: "Cannot get right slice bound for non-monotonic index with a missing label Timestamp('2024-01-01 02:00:00'). Either sort the index or specify an existing label."
+== loc.nat[Timestamp('2024-01-01 01:30:00'):None]
+!! KeyError: "Cannot get left slice bound for non-monotonic index with a missing label Timestamp('2024-01-01 01:30:00'). Either sort the index or specify an existing label."
+== loc.nat[datetime.datetime(2024, 1, 1, 2, 0):None]
+!! KeyError: 'Cannot get left slice bound for non-monotonic index with a missing label datetime.datetime(2024, 1, 1, 2, 0). Either sort the index or specify an existing label.'
+== loc.nat[NaT:None]
+[2, 3]
+== loc.nat[None:NaT]
+[1, 2]
+== loc.nat[NaT:NaT]
+[2]
+== loc.nat['2024-01-01 02:00':Timestamp('2024-01-02 00:00:00')]
+!! KeyError: "Cannot get left slice bound for non-monotonic index with a missing label '2024-01-01 02:00'. Either sort the index or specify an existing label."
+== loc.nat['NaT':None]
+!! AttributeError: 'NaTType' object has no attribute 'start_time'
+== loc.nat[datetime.date(2024, 1, 1):None]
+[1, 2, 3]
+== loc.nat['x':None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [x] of type str
+== loc.nat['2024-13-01':None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [2024-13-01] of type str
+== loc.nat[1:None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [1] of type int
+== loc.dup['2024-01-01 02:00:00':None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dup[None:'2024-01-01 02:00']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dup['2024-01-01':'2024-01-01']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dup['2024-01':None]
+[1, 2, 3, 4]
+== loc.dup[None:'2024-01']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dup['2024-01-01 01:30':None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dup[None:'2024-01-01 01:30']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dup['2024-01-01 02:00':'2024-01-02']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dup['2024-01-02 00:00':'2024-01-01 02:00']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dup['2023':'2025']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dup['2025':None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dup[Timestamp('2024-01-01 02:00:00'):None]
+!! KeyError: "Cannot get left slice bound for non-monotonic index with a missing label Timestamp('2024-01-01 02:00:00'). Either sort the index or specify an existing label."
+== loc.dup[None:Timestamp('2024-01-01 02:00:00')]
+!! KeyError: "Cannot get right slice bound for non-monotonic index with a missing label Timestamp('2024-01-01 02:00:00'). Either sort the index or specify an existing label."
+== loc.dup[Timestamp('2024-01-01 01:30:00'):None]
+!! KeyError: "Cannot get left slice bound for non-monotonic index with a missing label Timestamp('2024-01-01 01:30:00'). Either sort the index or specify an existing label."
+== loc.dup[datetime.datetime(2024, 1, 1, 2, 0):None]
+!! KeyError: 'Cannot get left slice bound for non-monotonic index with a missing label datetime.datetime(2024, 1, 1, 2, 0). Either sort the index or specify an existing label.'
+== loc.dup[NaT:None]
+!! KeyError: 'Cannot get left slice bound for non-monotonic index with a missing label NaT. Either sort the index or specify an existing label.'
+== loc.dup[None:NaT]
+!! KeyError: 'Cannot get right slice bound for non-monotonic index with a missing label NaT. Either sort the index or specify an existing label.'
+== loc.dup[NaT:NaT]
+!! KeyError: 'Cannot get left slice bound for non-monotonic index with a missing label NaT. Either sort the index or specify an existing label.'
+== loc.dup['2024-01-01 02:00':Timestamp('2024-01-02 00:00:00')]
+!! KeyError: "Cannot get left slice bound for non-monotonic index with a missing label '2024-01-01 02:00'. Either sort the index or specify an existing label."
+== loc.dup['NaT':None]
+!! AttributeError: 'NaTType' object has no attribute 'start_time'
+== loc.dup[datetime.date(2024, 1, 1):None]
+!! KeyError: 'Cannot get left slice bound for non-unique label: datetime.date(2024, 1, 1)'
+== loc.dup['x':None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [x] of type str
+== loc.dup['2024-13-01':None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [2024-13-01] of type str
+== loc.dup[1:None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [1] of type int
+== getitem.dec
+[4, 3, 2]
+== frame.dec
+[1]
+== loc.dup[T:]
+[3, 4]
+== loc.frac[:'2024-01-01 02:00:00.5']
+[1, 2, 3]
+== loc.frac[:'2024-01-01 02:00:00.500']
+[1, 2, 3]
+== loc.frac[:'2024-01-01 02:00:00.5005']
+[1, 2, 3]
+== loc.frac[:'2024-01-01 02:00:00']
+[1, 2, 3, 4]
+== loc.frac[:'2024-01-01T02:00']
+[1, 2, 3, 4]
+== loc.frac[:'01/01/2024']
+[1, 2, 3, 4]
+== loc.frac[:'20240101']
+[1, 2, 3, 4]
+== loc.frac[ms:]
+[2, 3, 4]
+== loc.empty
+[[], []]
+== loc.all-nat
+[1, 2]
+== loc.all-nat-str
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== equals
+[False, False, False, False, False, False, True, True, True, True, False, False, True, False, True, False, False, False, False, True, False]
+== empty.times
+[('v', [nan], 'float64'), ('t', [Timestamp('2024-01-01 00:00:00')], 'datetime64[us]')]
+== empty.ints
+[('v', [nan, nan], 'float64'), ('t', [1, 2], 'int64')]
+== empty.ints-index
+RangeIndex(start=0, stop=2, step=1)
+== empty.named-index
+RangeIndex(start=0, stop=2, step=1, name='nm')
+== empty.times-index
+RangeIndex(start=0, stop=2, step=1)
+== empty.empty
+[('v', [], 'float64'), ('t', [], 'float64')]
+== empty.tuple
+[('v', [nan], 'float64'), ('w', [nan], 'float64'), ('t', ['x'], 'str')]
+== empty.dtypes
+[[('v', [nan], 'float64'), ('t', [1], 'int64')], [('v', [nan], 'float32'), ('t', [1], 'int64')], [('v', [nan], 'object'), ('t', [1], 'int64')], [('v', [NaT], 'datetime64[us]'), ('t', [1], 'int64')], [('v', [nan], 'str'), ('t', [1], 'int64')], [('v', [nan], 'category'), ('t', [1], 'int64')]]
+== empty.scalar
+[('v', [], 'float64'), ('t', [], 'int64')]
+== empty.replace
+[('v', [1, 2], 'int64')]
+== empty.series
+
+    v  t
+a NaN  1
+b NaN  2
+== empty.series-named
+Index(['a', 'b'], dtype='str', name='nm')
+== empty.no-columns
+RangeIndex(start=0, stop=2, step=1, name='nm')
+== fold
+[1, 0, True, 1]
+== isoformat 2024-01-01 00:00:01.5
+['2024-01-01T00:00:01.500000', '2024-01-01T00', '2024-01-01T00:00', '2024-01-01T00:00:01', '2024-01-01T00:00:01.500', '2024-01-01T00:00:01.500000', '2024-01-01T00:00:01.500000000']
+== isoformat 2024-01-01
+['2024-01-01T00:00:00', '2024-01-01T00', '2024-01-01T00:00', '2024-01-01T00:00:00', '2024-01-01T00:00:00.000', '2024-01-01T00:00:00.000000', '2024-01-01T00:00:00.000000000']
+== isoformat 2024-01-01 00:00:01.000123
+['2024-01-01T00:00:01.000123', '2024-01-01T00', '2024-01-01T00:00', '2024-01-01T00:00:01', '2024-01-01T00:00:01.000', '2024-01-01T00:00:01.000123', '2024-01-01T00:00:01.000123000']
+== isoformat.bad
+!! ValueError: Unknown timespec value
+== isoformat.sep
+['2024-01-01 00:00:01', '2024-01-01_00:00:00']
+== isoformat.nat
+['NaT', 'NaT', 'NaT']
+== qcut.epoch
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== qcut.ints
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== qcut.empty
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== qcut.strs
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== qcut.labels
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== qcut.duplicates
+!! ValueError: invalid value for 'duplicates' parameter, valid options are: raise, drop
+== name.assign
+'fields'
+== name.time
+['fields', ['v', 't']]
+== name.time-label
+['fields', ['v', Timestamp('2024-01-01 00:00:00')]]
+== name.replace
+['fields', ['v']]
+== name.first
+['fields', ['v']]
+== name.empty
+['fields', ['v']]

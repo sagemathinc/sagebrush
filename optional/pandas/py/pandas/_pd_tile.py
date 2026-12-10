@@ -184,6 +184,9 @@ def qcut(x, q, labels=None, retbins=False, precision=3, duplicates="raise"):
     from ._pd_category import Categorical, CategoricalDtype, CatColumn, _codes_dtype
     values = _values(x)
     qs = _quantiles(q)
+    if not len(qs) and duplicates in ("raise", "drop"):
+        # (no quantiles: pandas 3.1 reads the first bin edge of none, before looking at x or the labels)
+        raise IndexError("index 0 is out of bounds for axis 0 with size 0")
     if values is None:
         raise TypeError("unsupported operand type(s) for -: 'str' and 'str'")
     missing = values != values if values.dtype.kind == "f" else np.zeros(len(values), dtype=bool)

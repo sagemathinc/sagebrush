@@ -79,10 +79,45 @@ class NaTType(object):
     def __ne__(self, other):
         return True
 
+    # (NaT's arithmetic and ordering as pandas 3.1's: NaT, or nan for a ratio of durations, with what it is
+    # defined for; NotImplemented otherwise, so that Python raises its own TypeError)
     def __lt__(self, other):
-        return False
+        if other is NaT or isinstance(other, (Timestamp, datetime, timedelta)):
+            return False
+        if isinstance(other, date):
+            raise TypeError("Cannot compare NaT with datetime.date object")
+        return NotImplemented
 
     __le__ = __gt__ = __ge__ = __lt__
+
+    def __add__(self, other):
+        if other is NaT or isinstance(other, (Timestamp, datetime, timedelta)) or _is_int(other):
+            return NaT
+        return NotImplemented
+
+    __radd__ = __sub__ = __rsub__ = __add__
+
+    def __mul__(self, other):
+        return NaT if _is_int(other) or _is_float(other) else NotImplemented
+
+    __rmul__ = __mul__
+
+    def __truediv__(self, other):
+        if other is NaT or isinstance(other, timedelta):
+            return float("nan")
+        return NaT if _is_int(other) or _is_float(other) else NotImplemented
+
+    __floordiv__ = __truediv__
+
+    def __rtruediv__(self, other):
+        return float("nan") if isinstance(other, timedelta) else NotImplemented
+
+    __rfloordiv__ = __rtruediv__
+
+    def __neg__(self):
+        return NaT
+
+    __pos__ = __neg__
 
     def __hash__(self):
         return hash("NaT")
@@ -90,7 +125,7 @@ class NaTType(object):
     def __bool__(self):
         return True
 
-    def isoformat(self):
+    def isoformat(self, sep="T", timespec="auto"):
         return "NaT"
 
     def strftime(self, fmt):
@@ -98,6 +133,14 @@ class NaTType(object):
 
 
 NaT = NaTType()
+
+
+def _is_int(v):
+    return isinstance(v, (int, np.integer)) and not isinstance(v, (bool, np.bool_))
+
+
+def _is_float(v):
+    return isinstance(v, (float, np.floating))
 
 
 def as_us(v):
@@ -171,6 +214,8 @@ class Timestamp(object):
     second = property(lambda self: self._pd_dt.second)
     microsecond = property(lambda self: self._pd_dt.microsecond)
     nanosecond = property(lambda self: 0)
+    # (the datetime's fold, as pandas keeps it: 1 for the second of a repeated wall time)
+    fold = property(lambda self: self._pd_dt.fold)
     unit = property(lambda self: "us")
 
     def dayofweek(self):
@@ -185,8 +230,11 @@ class Timestamp(object):
     def strftime(self, fmt):
         return self._pd_dt.strftime(fmt)
 
-    def isoformat(self, sep="T"):
-        return self._pd_dt.isoformat(sep)
+    def isoformat(self, sep="T", timespec="auto"):
+        # (pandas' timespecs are datetime's and 'nanoseconds', the microseconds then three zeros longer)
+        if timespec == "nanoseconds":
+            return self._pd_dt.isoformat(sep, "microseconds") + "000"
+        return self._pd_dt.isoformat(sep, timespec)
 
     def __str__(self):
         return self._pd_dt.isoformat(" ")
@@ -236,6 +284,9 @@ class Timestamp(object):
         return hash(self._pd_dt)
 
     def __sub__(self, other):
+        # (with NaT, NaT, as pandas gives it)
+        if other is NaT:
+            return NaT
         raise _subset("Timedelta (a difference of times)")
 
     __rsub__ = __add__ = __radd__ = __sub__
@@ -328,6 +379,40 @@ def _parse(s):
     if sh is None:
         raise _unparsed(s)
     return _build(t, *sh)
+
+
+def string_bounds(s):
+    """A string slice bound on a DatetimeIndex, as pandas 3.1 reads it: the
+    first and last microsecond of the period it names, by its resolution (a
+    year '2024', a month '2024-01', a day, a minute, a second, a millisecond
+    for 1 to 3 digits of fraction, else a microsecond); None for 'NaT' and ''.
+    A string that isn't a time is DateParseError (a ValueError)."""
+    t = s.strip()
+    if t in _NAT_TEXT:
+        return None
+    m = re.fullmatch(r"(\d{4})(?:-(\d{2}))?", t)
+    if m:
+        y = int(m.group(1))
+        mo = int(m.group(2)) if m.group(2) else None
+        lo = _checked(t, y, mo or 1, 1)
+        hi = datetime(y + 1, 1, 1) if mo is None else datetime(y + (mo == 12), mo % 12 + 1, 1)
+        span = (hi - lo).days * 86400 * 10 ** 6
+    else:
+        sh = _shape_of(t)
+        if sh is None:
+            raise _unparsed(s)
+        lo = _build(t, *sh)
+        rx, fmt = sh
+        if fmt.endswith("%f"):
+            span = 1000 if len(rx.fullmatch(t).group(7)) <= 3 else 1
+        elif fmt.endswith("%S"):
+            span = 10 ** 6
+        elif fmt.endswith("%M"):
+            span = 60 * 10 ** 6
+        else:
+            span = 86400 * 10 ** 6
+    lo_us = as_us(lo)
+    return lo_us, lo_us + span - 1
 
 
 def _parse_like(s, rx, fmt):

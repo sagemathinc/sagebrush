@@ -1,0 +1,250 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+== NaT + NaT
+[NaT, NaT]
+== NaT + Timestamp
+[NaT, NaT]
+== NaT + datetime
+[NaT, NaT]
+== NaT + timedelta
+[NaT, NaT]
+== NaT + int
+[NaT, NaT]
+== NaT + float
+['TypeError', 'TypeError']
+== NaT + nan
+['TypeError', 'TypeError']
+== NaT + bool
+['TypeError', 'TypeError']
+== NaT + str
+['TypeError', 'TypeError']
+== NaT + None
+['TypeError', 'TypeError']
+== NaT + np.int64
+[NaT, NaT]
+== NaT - NaT
+[NaT, NaT]
+== NaT - Timestamp
+[NaT, NaT]
+== NaT - datetime
+[NaT, NaT]
+== NaT - timedelta
+[NaT, NaT]
+== NaT - int
+[NaT, NaT]
+== NaT - float
+['TypeError', 'TypeError']
+== NaT - nan
+['TypeError', 'TypeError']
+== NaT - bool
+['TypeError', 'TypeError']
+== NaT - str
+['TypeError', 'TypeError']
+== NaT - None
+['TypeError', 'TypeError']
+== NaT - np.int64
+[NaT, NaT]
+== NaT * NaT
+['TypeError', 'TypeError']
+== NaT * Timestamp
+['TypeError', 'TypeError']
+== NaT * datetime
+['TypeError', 'TypeError']
+== NaT * timedelta
+['TypeError', 'TypeError']
+== NaT * int
+[NaT, NaT]
+== NaT * float
+[NaT, NaT]
+== NaT * nan
+[NaT, NaT]
+== NaT * bool
+['TypeError', 'TypeError']
+== NaT * str
+['TypeError', 'TypeError']
+== NaT * None
+['TypeError', 'TypeError']
+== NaT * np.int64
+[NaT, NaT]
+== NaT / NaT
+[nan, nan]
+== NaT / Timestamp
+['TypeError', 'TypeError']
+== NaT / datetime
+['TypeError', 'TypeError']
+== NaT / timedelta
+[nan, nan]
+== NaT / int
+[NaT, 'TypeError']
+== NaT / float
+[NaT, 'TypeError']
+== NaT / nan
+[NaT, 'TypeError']
+== NaT / bool
+['TypeError', 'TypeError']
+== NaT / str
+['TypeError', 'TypeError']
+== NaT / None
+['TypeError', 'TypeError']
+== NaT / np.int64
+[NaT, 'TypeError']
+== NaT // NaT
+[nan, nan]
+== NaT // Timestamp
+['TypeError', 'TypeError']
+== NaT // datetime
+['TypeError', 'TypeError']
+== NaT // timedelta
+[nan, nan]
+== NaT // int
+[NaT, 'TypeError']
+== NaT // float
+[NaT, 'TypeError']
+== NaT // nan
+[NaT, 'TypeError']
+== NaT // bool
+['TypeError', 'TypeError']
+== NaT // str
+['TypeError', 'TypeError']
+== NaT // None
+['TypeError', 'TypeError']
+== NaT // np.int64
+[NaT, 'TypeError']
+== NaT % NaT
+['TypeError', 'TypeError']
+== NaT % Timestamp
+['TypeError', 'TypeError']
+== NaT % datetime
+['TypeError', 'TypeError']
+== NaT % timedelta
+['TypeError', 'TypeError']
+== NaT % int
+['TypeError', 'TypeError']
+== NaT % float
+['TypeError', 'TypeError']
+== NaT % nan
+['TypeError', 'TypeError']
+== NaT % bool
+['TypeError', 'TypeError']
+== NaT % str
+['TypeError', 'TypeError']
+== NaT % None
+['TypeError', 'TypeError']
+== NaT % np.int64
+['TypeError', 'TypeError']
+== message NaT + str
+!! TypeError: unsupported operand type(s) for +: 'NaTType' and 'str'
+== message NaT * str
+!! TypeError: can't multiply sequence by non-int of type 'NaTType'
+== message NaT % int
+!! TypeError: unsupported operand type(s) for %: 'NaTType' and 'int'
+== NaT ==
+[False, False, False, False, False, False, False, False]
+== NaT == int
+False
+== int == NaT
+False
+== NaT == str
+False
+== str == NaT
+False
+== NaT == date
+False
+== date == NaT
+False
+== NaT !=
+[True, True, True, True, True, True, True, True]
+== NaT != int
+True
+== int != NaT
+True
+== NaT != str
+True
+== str != NaT
+True
+== NaT != date
+True
+== date != NaT
+True
+== NaT <
+[False, False, False, False, False, False, False, False]
+== NaT < int
+!! TypeError: '<' not supported between instances of 'NaTType' and 'int'
+== int < NaT
+!! TypeError: '<' not supported between instances of 'int' and 'NaTType'
+== NaT < str
+!! TypeError: '<' not supported between instances of 'NaTType' and 'str'
+== str < NaT
+!! TypeError: '<' not supported between instances of 'str' and 'NaTType'
+== NaT < date
+!! TypeError: Cannot compare NaT with datetime.date object
+== date < NaT
+!! TypeError: Cannot compare NaT with datetime.date object
+== NaT <=
+[False, False, False, False, False, False, False, False]
+== NaT <= int
+!! TypeError: '<=' not supported between instances of 'NaTType' and 'int'
+== int <= NaT
+!! TypeError: '<=' not supported between instances of 'int' and 'NaTType'
+== NaT <= str
+!! TypeError: '<=' not supported between instances of 'NaTType' and 'str'
+== str <= NaT
+!! TypeError: '<=' not supported between instances of 'str' and 'NaTType'
+== NaT <= date
+!! TypeError: Cannot compare NaT with datetime.date object
+== date <= NaT
+!! TypeError: Cannot compare NaT with datetime.date object
+== NaT >
+[False, False, False, False, False, False, False, False]
+== NaT > int
+!! TypeError: '>' not supported between instances of 'NaTType' and 'int'
+== int > NaT
+!! TypeError: '>' not supported between instances of 'int' and 'NaTType'
+== NaT > str
+!! TypeError: '>' not supported between instances of 'NaTType' and 'str'
+== str > NaT
+!! TypeError: '>' not supported between instances of 'str' and 'NaTType'
+== NaT > date
+!! TypeError: Cannot compare NaT with datetime.date object
+== date > NaT
+!! TypeError: Cannot compare NaT with datetime.date object
+== NaT >=
+[False, False, False, False, False, False, False, False]
+== NaT >= int
+!! TypeError: '>=' not supported between instances of 'NaTType' and 'int'
+== int >= NaT
+!! TypeError: '>=' not supported between instances of 'int' and 'NaTType'
+== NaT >= str
+!! TypeError: '>=' not supported between instances of 'NaTType' and 'str'
+== str >= NaT
+!! TypeError: '>=' not supported between instances of 'str' and 'NaTType'
+== NaT >= date
+!! TypeError: Cannot compare NaT with datetime.date object
+== date >= NaT
+!! TypeError: Cannot compare NaT with datetime.date object
+== NaT unary
+[NaT, NaT, True]
+== NaT abs
+!! TypeError: bad operand type for abs(): 'NaTType'
+== NaT sum
+NaT
+== diff
+array([NaT], dtype=object)
+== diff.times
+[array([NaT], dtype=object), array([NaT], dtype=object)]

@@ -502,12 +502,8 @@ class Series(object):
         others as _pd_reindex gives them."""
         if self._pd_col.dtype not in FLOATS:
             return self._pd_reindex(labels)._pd_col
-        positions = []
-        for lab in labels.tolist():
-            try:
-                positions.append(self._pd_index._pd_positions(lab))
-            except KeyError:
-                positions.append(None)
+        # (looked up as _pd_reindex does: a DatetimeIndex converts the labels as pandas does)
+        positions = self._pd_index._pd_indexer(labels)
         v = self._pd_col._pd_values
         out = np.full(len(positions), np.nan, dtype=self._pd_col.dtype)
         for k, p in enumerate(positions):
@@ -748,10 +744,9 @@ class Series(object):
     def _pd_reindex(self, index):
         from . import _pd_category as CT
         positions = []
-        for lab in index.tolist():
-            try:
-                p = self._pd_index._pd_positions(lab)
-            except KeyError:
+        # (the index's own lookup of index's labels: a DatetimeIndex converts them as pandas' reindex does)
+        for p in self._pd_index._pd_indexer(index):
+            if p is None:
                 positions.append(-1)
                 continue
             if isinstance(p, list):
