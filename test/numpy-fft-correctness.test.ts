@@ -49,6 +49,35 @@ for name in ("rfft", "ihfft", "fft", "ifft", "irfft", "hfft"):
   }
 });
 
+test("irfft and hfft refuse an output length past the engine's limit before rebuilding the half spectrum (#3700)", () => {
+  // (the half spectrum, N // 2 + 1 points, fits where the N-point work buffer does not: that buffer is admitted
+  // first, so these are refused at once rather than after filling tens of GB)
+  const program = `
+import numpy as np
+for name in ("irfft", "hfft"):
+    for n in (6442450946, 6442450945, 2**32 + 1):
+        try:
+            getattr(np.fft, name)(np.ones(4), n=n)
+        except MemoryError:
+            print(name, n, "MemoryError")
+for name in ("irfft2", "irfftn"):
+    try:
+        getattr(np.fft, name)(np.ones((2, 4)), s=(2, 2**31 + 2))
+    except MemoryError:
+        print(name, "MemoryError")
+`;
+  const want = ["irfft", "hfft"].flatMap((name) => [6442450946, 6442450945, 2 ** 32 + 1].map((n) => `${name} ${n} MemoryError\n`))
+    .concat(["irfft2 MemoryError\n", "irfftn MemoryError\n"]).join("");
+  for (const noWasm of ["", "1"]) {
+    const got = execFileSync(process.execPath, [cli, "-c", program], {
+      encoding: "utf8",
+      timeout: 60000,
+      env: { ...process.env, SAGEBRUSH_NO_WASM: noWasm },
+    });
+    assert.equal(got, want);
+  }
+});
+
 test("an empty batch at an oversized length gives NumPy's empty result, promptly, with no plan searched", () => {
   const program = `
 import numpy as np

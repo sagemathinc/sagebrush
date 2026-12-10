@@ -205,14 +205,17 @@ def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False
     elif 0 not in a.shape[:-1]:
         a = _np.asarray(a, _np.complex128)
         if real and inverse:
-            # Rebuild the Hermitian spectrum, ignoring imaginary endpoints.
+            # Rebuild the Hermitian spectrum, ignoring imaginary endpoints, in the N-point work buffer: allocated
+            # first, so a length it cannot hold is refused with MemoryError before any of the spectrum is filled.
             k = N // 2 + 1
-            head = _resize(a, k, -1).copy()
-            head[..., 0] = head[..., 0].real
+            x = _np.empty(a.shape[:-1] + (N,), _np.complex128)
+            c = min(k, a.shape[-1])
+            x[..., :c] = a[..., :c]
+            x[..., c:k] = 0
+            x[..., 0] = x[..., 0].real
             if N % 2 == 0:
-                head[..., -1] = head[..., -1].real
-            tail = _np.flip(head[..., 1:1 + N - k], -1).conj()
-            x = _np.concatenate([head, tail], axis=-1)
+                x[..., k - 1] = x[..., k - 1].real
+            x[..., k:] = _np.flip(x[..., 1:1 + N - k], -1).conj()
         else:
             # The kernel overwrites its contiguous input.
             x = _resize(a, N, -1).copy()
