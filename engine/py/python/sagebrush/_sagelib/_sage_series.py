@@ -1245,7 +1245,7 @@ class Series:
             if _number_field(o._R._base) and _foreign_field(o._R._base, self._R._base) and any(not _is_zero(c) for c in o._c):
                 raise TypeError("no canonical coercion from %s to %s" % (o._R, self._R))
             return self._R(o)
-        if _foreign_nf(o, self._R._base) or _foreign_nf_ring(o, self._R._base):
+        if _foreign_nf(o, self._R._base) or _foreign_nf_ring(o, self._R._base) or self._foreign_poly(o):
             return None
         try:
             return self._R(o)
@@ -1437,6 +1437,7 @@ class Series:
         return self + (-o)
 
     def __rsub__(self, o):
+        self._check_var(o, "-")
         lifted = self._lift_base(o, "-")
         if lifted is not self:
             return lifted.__rsub__(o)
@@ -1484,9 +1485,26 @@ class Series:
         return self.__mul__(o)
 
     def _check_var(self, o, op):
-        """Series in different variables do not meet (Sage refuses)."""
+        """Series in different variables do not meet (Sage refuses), nor a series and a polynomial
+        (or a quotient of two) in other variables (_foreign_poly)."""
         if isinstance(o, Series) and o._R._name != self._R._name:
             raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, self._R, o._R))
+        if self._foreign_poly(o):
+            raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (op, self._R, o.parent()))
+
+    def _foreign_poly(self, o):
+        """Whether o is a polynomial, or a quotient of two, without the series variable that does not
+        coerce into the base (a field, not a polynomial ring, whose case is _poly_target's): Sage's
+        QQ[[u]] does not meet QQ['x'] (u + x and u == x are a TypeError and False; R(x) still
+        converts, as Sage's), while QQ['a'][[u]] takes a as a constant."""
+        B = self._R._base
+        if _poly_base(B):
+            return False
+        if type(o).__name__ == "FractionFieldElement":
+            if _coerces_into(o, B):
+                return False
+            o = o.numerator()
+        return _poly_elt(o) and self._R._name not in _names(o.parent()) and not _coerces_into(o, B)
 
     def __truediv__(self, o):
         self._check_var(o, "/")
@@ -1643,6 +1661,7 @@ class Series:
     def __rtruediv__(self, o):
         if self._R._laurent and not isinstance(o, Series) and not _is_domain(self._R._base):
             raise ValueError("must be an integral domain")  # (Sage: 1/(1 + x) over Zmod(4))
+        self._check_var(o, "/")
         lifted = self._lift_base(o, "r/")
         if lifted is not self:
             return lifted.__rtruediv__(o)
