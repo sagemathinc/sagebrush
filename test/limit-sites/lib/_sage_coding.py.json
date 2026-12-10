@@ -15,6 +15,11 @@
   "class": "coverage",
   "owner": "sage"
  },
+ "lib/_sage_coding.py :: BCHUnderlyingGRSDecoder.__init__ :: LinearCodeSyndromeDecoder.__init__(self, code, maximum_error_weight=self._radius) #0": {
+  "class": "none",
+  "owner": "sage layer (BCH default decoder)",
+  "reason": "the BCH default decoder's radius (designed distance - 1)//2, Sage's decoding radius: a word past it is Sage's DecodingError, a property of the code, not a limit on what is computed"
+ },
  "lib/_sage_coding.py :: LinearCodeSyndromeDecoder.__init__ :: if maximum_error_weight is None: #0": {
   "class": "none",
   "owner": "sage"
