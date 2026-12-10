@@ -376,11 +376,13 @@ def color_palette(palette=None, n_colors=None, desat=None, as_cmap=False):
             except (ValueError, KeyError):
                 raise ValueError("%r is not a valid palette name" % (palette,)) from None
     else:
-        cols = [_rgb(c) for c in palette]
+        cols = list(palette) if desat is not None else [_rgb(c) for c in palette]
+    if desat is not None:
+        # (as seaborn's: the palette's own colors, before they are cycled to n_colors, so desat is checked even for
+        # n_colors 0, and before a listed color is read)
+        cols = [_desaturate(c, desat) for c in cols]
     if n_colors is not None:
         cols = [cols[i % len(cols)] for i in range(n_colors)]
-    if desat is not None:
-        cols = [_desaturate(c, desat) for c in cols]
     return _Palette(cols)
 
 
@@ -731,6 +733,20 @@ def _cat_label(c):
     return str(c)
 
 
+def _no_rows(data, x=None, y=None):
+    """Whether the plot's data has no rows at all (rows of NaN are rows): seaborn's categorical plots draw nothing
+    then, and read neither the color nor the saturation."""
+    if x is not None or y is not None:
+        v = x if x is not None else y
+        return len(data[v] if data is not None and isinstance(v, str) else v) == 0
+    if data is None:
+        return False
+    if _is_frame(data) or _is_series(data):
+        return len(data) == 0
+    vals = list(data.values()) if isinstance(data, dict) else list(data)
+    return all(np.ndim(v) > 0 and len(v) == 0 for v in vals)
+
+
 def _groups(data, x, y, orient, order=None):
     """The categorical plots' groups: (labels, list of value arrays, value axis "y" or "x", wide, axis names). A list
     or an array is one unlabelled group; a DataFrame or a dict without x and y, one group per column (seaborn's wide
@@ -884,6 +900,8 @@ def boxplot(data=None, *, x=None, y=None, hue=None, order=None, hue_order=None, 
     if ax is None:
         ax = plt.gca()
     face = _DEEP[0] if color is None else color
+    if fill and saturation < 1 and not _no_rows(data, x, y):
+        face = _desaturate(face, saturation)  # (seaborn's: a filled box's face, saturation times as saturated)
     edge = "#3f3f3f" if linecolor == "auto" else linecolor
     lw = 1.25 if linewidth is None else linewidth
     for i, v in enumerate(groups):
@@ -928,6 +946,8 @@ def violinplot(data=None, *, x=None, y=None, hue=None, order=None, hue_order=Non
     if ax is None:
         ax = plt.gca()
     main = _DEEP[0] if color is None else color
+    if fill and saturation < 1 and not _no_rows(data, x, y):
+        main = _desaturate(main, saturation)  # (seaborn's: a filled violin's face, saturation times as saturated)
     edge = "#3f3f3f" if linecolor == "auto" else linecolor
     if not fill:
         # (an unfilled violin: its outline in the main color)
@@ -1493,7 +1513,10 @@ def barplot(data=None, *, x=None, y=None, hue=None, order=None, hue_order=None, 
             if _missing_value(k) or _missing_value(v) or (hk is not None and _missing_value(hk[i])):
                 continue
             cells.setdefault((k, hk[i] if hk is not None else None), []).append(float(v))
-    # (the colors: a hue level's from the palette or the color cycle; wide data's columns each their own; else one)
+    # (the colors: a hue level's from the palette or the color cycle; wide data's columns each their own; else one;
+    # filled ones saturation times as saturated, as seaborn's, which reads neither when there are no rows)
+    if not fill or _no_rows(data, x, y):
+        saturation = 1
     if hlev != [None]:
         if palette is None and color is not None:
             # (seaborn's color= with hue=: a dark: palette to that color, with its FutureWarning)
@@ -1503,18 +1526,17 @@ def barplot(data=None, *, x=None, y=None, hue=None, order=None, hue_order=None, 
             warnings.warn("\n\nSetting a gradient palette using color= is deprecated and will be removed in v0.14.0. "
                           "Set `palette='%s'` for the same effect.\n" % palette, FutureWarning, stacklevel=2)
         if isinstance(palette, dict):
-            hcols = [_rgb(palette[h]) for h in hlev]
+            hcols = [palette[h] for h in hlev]
         elif palette is None and len(hlev) > len(plt.rcParams["axes.prop_cycle"].by_key()["color"]):
             hcols = list(color_palette("husl", len(hlev)))  # (more levels than the color cycle has: seaborn's husl)
         else:
             hcols = list(color_palette(palette, len(hlev)))
-        hcols = [_desaturate(c, saturation) if saturation < 1 and fill else c for c in hcols]
     elif wide and color is None:
         hcols = list(color_palette(palette, len(cats)))
-        hcols = [_desaturate(c, saturation) if saturation < 1 and fill else c for c in hcols]
     else:
-        base = _rgb(color) if color is not None else _rgb(ax._color(None, True))
-        hcols = [_desaturate(base, saturation) if saturation < 1 and fill else base]
+        hcols = [color if color is not None else ax._color(None, True)]
+    # (saturation is checked before a color is read, as seaborn's desaturate)
+    hcols = [_desaturate(c, saturation) if saturation < 1 else _rgb(c) for c in hcols]
     nh = len(hlev)
     dodged = dodge_needed if dodge == "auto" else bool(dodge)
     each = width / nh if dodged else width

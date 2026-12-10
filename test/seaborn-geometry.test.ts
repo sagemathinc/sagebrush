@@ -191,3 +191,92 @@ for s in [-0.5, 1.5]:
     "",
   ].join("\n"));
 });
+
+test("seaborn checks desat and saturation as seaborn 0.13.2 does: before cycling or reading a color, and not without rows (#4777, review)", () => {
+  // (seaborn 0.13.2, run on the same program, prints the same lines up to the faces; its faces are the same colors:
+  // color_palette desaturates the palette's own colors before cycling them to n_colors, and checks desat before it
+  // reads one; the categorical plots read neither the color nor the saturation when there are no rows (a NaN row is
+  // a row), desaturate only a filled face, and a filled box's or violin's face too)
+  const out = execFileSync(process.execPath, [CLI, "-c", `
+import io, re, seaborn as sns, matplotlib.pyplot as plt
+nan = float("nan")
+def run(name, f):
+    try:
+        r = f()
+        print(name, "drawn" if hasattr(r, "plot") else r)
+    except ValueError as e:
+        print(name, "ValueError", e)
+    plt.close("all")
+for n in (0, -1):
+    run("color_palette n=%d" % n, lambda: sns.color_palette("deep", n, desat=-1))
+run("color_palette None n=0", lambda: sns.color_palette(None, 0, desat=-1))
+run("color_palette list n=0", lambda: sns.color_palette(["red"], 0, desat=-1))
+run("color_palette hls n=0", lambda: sns.color_palette("hls", 0, desat=-1))
+run("color_palette cycled", lambda: sns.color_palette(["red", "#00ff00"], 3, desat=0.5).as_hex())
+run("color_palette -0.0", lambda: sns.color_palette("deep", 1, desat=-0.0).as_hex())
+sns.set_palette("deep", 2)
+run("set_palette n=0", lambda: sns.set_palette("deep", 0, desat=-1))
+print("cycle kept", sns.color_palette().as_hex())
+run("color_palette bad", lambda: sns.color_palette(["bad-color"], desat=-1))
+run("color_palette bad 0.5", lambda: sns.color_palette(["bad-color"], desat=0.5))
+for f in (sns.barplot, sns.boxplot, sns.violinplot):
+    k = f.__name__
+    run(k + " no rows", lambda: f(x=[], y=[], saturation=-0.5))
+    run(k + " no rows, wide", lambda: f({"a": []}, saturation=-0.5))
+    run(k + " a NaN row", lambda: f(x=["a"], y=[nan], saturation=-0.5))
+    run(k + " -0.5", lambda: f(x=["a", "a", "a"], y=[1, 2, 4], saturation=-0.5))
+    run(k + " unfilled -0.5", lambda: f(x=["a", "a", "a"], y=[1, 2, 4], saturation=-0.5, fill=False))
+    run(k + " bad color", lambda: f(x=["a"], y=[1], color="bad-color", saturation=-0.5))
+run("barplot list empty", lambda: sns.barplot([], saturation=-0.5))
+run("barplot palette bad", lambda: sns.barplot(x=["a"], y=[1], hue=["a"], palette={"a": "bad-color"}, saturation=-0.5))
+def fills(f, **kw):
+    fig, ax = plt.subplots()
+    f(x=["a", "a", "b"], y=[1, 2, 4], ax=ax, **kw)
+    b = io.StringIO()
+    fig.savefig(b, format="svg")
+    plt.close(fig)
+    return sorted(set(re.findall(r'fill="(#[0-9a-f]{6})"', b.getvalue())) - {"#ffffff", "#eaeaf2"})
+for f in (sns.barplot, sns.boxplot, sns.violinplot):
+    print(f.__name__, "faces", fills(f, color="red", saturation=0.5), fills(f, color="red", saturation=0.5, fill=False),
+          fills(f, color="red", saturation=1.5) == fills(f, color="red", saturation=1))
+print("barplot hue faces", fills(sns.barplot, hue=["a", "a", "b"], palette={"a": "red", "b": "blue"}, saturation=0.5))
+`], { encoding: "utf8" });
+  assert.equal(out, [
+    "color_palette n=0 ValueError prop must be between 0 and 1",
+    "color_palette n=-1 ValueError prop must be between 0 and 1",
+    "color_palette None n=0 ValueError prop must be between 0 and 1",
+    "color_palette list n=0 ValueError prop must be between 0 and 1",
+    "color_palette hls n=0 []",
+    "color_palette cycled ['#bf4040', '#40bf40', '#bf4040']",
+    "color_palette -0.0 ['#7e7e7e']",
+    "set_palette n=0 ValueError prop must be between 0 and 1",
+    "cycle kept ['#4c72b0', '#dd8452']",
+    "color_palette bad ValueError prop must be between 0 and 1",
+    "color_palette bad 0.5 ValueError Invalid RGBA argument: 'bad-color'",
+    "barplot no rows drawn",
+    "barplot no rows, wide drawn",
+    "barplot a NaN row ValueError prop must be between 0 and 1",
+    "barplot -0.5 ValueError prop must be between 0 and 1",
+    "barplot unfilled -0.5 drawn",
+    "barplot bad color ValueError prop must be between 0 and 1",
+    "boxplot no rows drawn",
+    "boxplot no rows, wide drawn",
+    "boxplot a NaN row ValueError prop must be between 0 and 1",
+    "boxplot -0.5 ValueError prop must be between 0 and 1",
+    "boxplot unfilled -0.5 drawn",
+    "boxplot bad color ValueError prop must be between 0 and 1",
+    "violinplot no rows drawn",
+    "violinplot no rows, wide drawn",
+    "violinplot a NaN row ValueError prop must be between 0 and 1",
+    "violinplot -0.5 ValueError prop must be between 0 and 1",
+    "violinplot unfilled -0.5 drawn",
+    "violinplot bad color ValueError prop must be between 0 and 1",
+    "barplot list empty drawn",
+    "barplot palette bad ValueError prop must be between 0 and 1",
+    "barplot faces ['#bf4040'] [] True",
+    "boxplot faces ['#bf4040'] [] True",
+    "violinplot faces ['#bf4040'] [] True",
+    "barplot hue faces ['#4040bf', '#bf4040']",
+    "",
+  ].join("\n"));
+});
