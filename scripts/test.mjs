@@ -261,18 +261,20 @@ export function cpuList(s) {
 }
 // The alone jobs' own cores: whole physical cores from the end of those this process may use, at least n CPUs, so no
 // lane shares a core's hyperthreads with them (siblings(cpu) -> that core's CPUs, Linux's thread_siblings_list; without
-// it each CPU is a core); the rest everyone else's -> {packed, alone} as taskset lists, or null with fewer than 2n
-// (the alone jobs then run after the lanes, on the whole machine)
+// it each CPU is a core); the rest everyone else's -> {packed, alone} as taskset lists, or null with fewer than 2n, or
+// fewer than n CPUs in whole cores (the alone jobs then run after the lanes, on the whole machine)
 export function reserveCores(allowed, n = 4, siblings = (c) => [c]) {
   if (!Array.isArray(allowed) || allowed.length < 2 * n) return null;
   const mine = new Set();
   for (let k = allowed.length - 1; k >= 0 && mine.size < n; k--) {
     if (mine.has(allowed[k])) continue;
     const core = siblings(allowed[k]);
-    // (a core some of whose CPUs this process may not use can't be had whole: none of it)
-    if (!Array.isArray(core) || !core.includes(allowed[k]) || !core.every((c) => allowed.includes(c))) return null;
+    // (a core some of whose CPUs this process may not use can't be had whole: none of it, its CPUs stay the lanes',
+    //  and the next core is tried)
+    if (!Array.isArray(core) || !core.includes(allowed[k]) || !core.every((c) => allowed.includes(c))) continue;
     for (const c of core) mine.add(c);
   }
+  if (mine.size < n) return null;
   const packed = allowed.filter((c) => !mine.has(c));
   if (packed.length < n) return null;
   return { packed: packed.join(","), alone: allowed.filter((c) => mine.has(c)).join(",") };
