@@ -284,20 +284,13 @@ def _fstring(lit, raw=False):
             # placeholders here)
             debug = re.fullmatch(r"(.*[^=!<>])(=\s*)", inner, re.S)
             text = _restore(_expression(debug.group(1)), ls) + debug.group(2) if debug else ""
-            if debug and "'" in text:
+            if debug and "'" in text and not raw:
                 # (a debug field whose text has the string's quote: written out as the literal text Python 3.12
                 # would show, quote escaped, then the value, as = gives it: repr unless a conversion or a format
-                # spec follows; so f'{1j=}' shows ComplexNumber(0, '1')= on 3.10 too)
-                if raw:
-                    # (a raw string keeps the backslash of \': the text goes in a plain literal between the
-                    # string's two halves, rf'..' '..' rf'..', with the backslashes the first half ends in, which
-                    # would escape its closing quote)
-                    head = "".join(out)
-                    body = head.rstrip("\\")
-                    out = [body, "' '" + (head[len(body):] + text).replace("\\", "\\\\").replace("'", "\\'") + "' rf'"]
-                else:
-                    out.append(text.replace("\\", "\\\\").replace("{", "{{").replace("}", "}}").replace("'", "\\'"))
-                out.append("{" + _restore(_expression(debug.group(1)).replace("'", '"'), ls)
+                # spec follows; so f'{1j=}' shows ComplexNumber(0, '1')= on 3.10 too.  Not in a raw string, where
+                # \' keeps its backslash: there Sage's preparse() itself writes rf'{ComplexNumber(0, "1")=}')
+                esc = text.replace("\\", "\\\\").replace("{", "{{").replace("}", "}}").replace("'", "\\'")
+                out.append(esc + "{" + _restore(_expression(debug.group(1)).replace("'", '"'), ls)
                            + ("!r" if lit[j:j + 1] == "}" else ""))
                 i = j
                 continue

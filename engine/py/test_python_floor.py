@@ -167,15 +167,27 @@ class _Stubs(dict):
 for _src, _want in [("f'{1j=}'", "ComplexNumber(0, '1')="), ('f"{1j=}"', "ComplexNumber(0, '1')="),
                      ("f'{1.5=}'", "RealNumber('1.5')="), ("f'{ 1j = }'", " ComplexNumber(0, '1') = "),
                      ("f'{1j=!s}'", "ComplexNumber(0, '1')="), ("f'{1j=:>4}'", "ComplexNumber(0, '1')="),
-                     # (#5420: a raw string, which keeps the backslash of an escaped quote, and a triple-quoted one)
-                     ("rf'{1j=}'", "ComplexNumber(0, '1')="), ("Rf'{1j=:>4}'", "ComplexNumber(0, '1')="),
-                     ("fr'a\\\\{1.5=}'", "a\\\\RealNumber('1.5')="), ("f'''{1j=}'''", "ComplexNumber(0, '1')="),
-                     ("rf'''{ 1j = }'''", " ComplexNumber(0, '1') = ")]:
+                     # (#5420: a triple-quoted string's field may use ', so it keeps Sage's text)
+                     ("f'''{1j=}'''", "ComplexNumber(0, '1')="), ("rf'''{ 1j = }'''", " ComplexNumber(0, '1') = ")]:
     _got = eval(compile(_pp.preparse(_src), "<f>", "eval"), _Stubs())
     assert _got.startswith(_want), (_src, _pp.preparse(_src), _got)
-_both = eval(compile(_pp.preparse("""(f'{1j=}' == f"{1j=}", f'{1.5=}' == f"{1.5=}", rf'{1j=}' == rf"{1j=}",
-                                    f'''{1j=}''' == f"{1j=}", rf'x\\{1j=}' == rf"x\\{1j=}")"""), "<f>", "eval"), _Stubs())
-assert _both == (True,) * 5, _both
+_both = eval(compile(_pp.preparse("""(f'{1j=}' == f"{1j=}", f'{1.5=}' == f"{1.5=}", f'''{1j=}''' == f"{1j=}")"""),
+                     "<f>", "eval"), _Stubs())
+assert _both == (True,) * 3, _both
+# (a raw '-string stays one literal, as Sage's preparse() writes it, rf'{ComplexNumber(0, "1")=}' before 3.12, a
+# debug field nested in a format spec included, which compiles)
+_raw = _pp.preparse("rf'{1j=}'")
+assert _raw == ("rf'{ComplexNumber(0, \"1\")=}'" if sys.version_info < (3, 12) else "rf'{ComplexNumber(0, '1')=}'"), _raw
+
+
+class _Spec:
+    def __format__(self, spec):
+        return spec
+
+
+if sys.version_info[:2] != (3, 12):  # (3.12 itself can't compile a debug field in a format spec: field 'value')
+    _got = eval(compile(_pp.preparse("rf'{x:{1j=}}'"), "<f>", "eval"), _Stubs(x=_Spec()))
+    assert _got.startswith("ComplexNumber(0, ") and "=\"ComplexNumber(0, " in _got, (_pp.preparse("rf'{x:{1j=}}'"), _got)
 print("python floor: on %d.%d the preparser's f-string debug fields show Sage's text in either quote" % sys.version_info[:2])
 assert sys.version_info[:2] >= FLOOR
 print("python floor: ok")
