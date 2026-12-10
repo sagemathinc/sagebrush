@@ -1352,10 +1352,13 @@ class Quiver(Primitive):
                 len_xy = math.hypot(dx, dy) / eps if eps else math.nan
             # (a in axes widths: scale units "xy" measure pixels, as matplotlib's widthu_per_lenu)
             a = (len_xy if sa else _np_abs(u, v)) / sw if su == "xy" else _np_abs(u, v, o.get("single"))
+            # (a scale of 0: numpy's a / ±0, an infinity signed by both a and the zero's sign, so a negative length (a
+            # mirrored box's "xy" length) or a scale of -0.0 is -inf, a dot; 0 / 0 is NaN)
+            inf0 = math.nan if a != a or a == 0 else math.copysign(math.inf, a * math.copysign(1.0, den))
             if o.get("single"):
-                n = _f32(a * _f32(1.0 / den)) if den else (math.inf if a > 0 else math.nan)
+                n = _f32(a * _f32(1.0 / den)) if den else inf0
             else:
-                n = a / den if den else (math.inf if a > 0 else math.nan)
+                n = a / den if den else inf0
             if n != n:
                 continue  # (a NaN length: matplotlib's NaN outline, nothing drawn)
             n = min(max(n, 0.0), 65536.0)

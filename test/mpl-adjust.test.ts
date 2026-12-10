@@ -165,3 +165,25 @@ for kw in ({"angles": "xy", "scale_units": "xy", "scale": 1}, {"scale": 2}):
   // (220, 248), opposite the vector (0.25, 0.1) (Sagebrush drew a 40-unit arrow and one pointing along the vector))
   assert.deepEqual(out.trim().split("\n"), ["6 238.6 241.4 238.4 241.6 dot", "7 220.0 240.6 237.6 248.0 220.0 248.0"]);
 });
+
+test("quiver with scale=0 or -0.0 and scale_units='xy': a length divided by a signed zero, as matplotlib's (an infinite arrow, or a dot where the length or the zero is negative)", () => {
+  const out = run(["-c", `
+import re, matplotlib.pyplot as plt
+for wspace in (-3, .2):
+    for scale in (0, -0.0):
+        fig, axs = plt.subplots(1, 2, figsize=(6.4, 4.8))
+        ax = axs[0]
+        ax.set_xlim(0, 1)
+        ax.set_ylim(0, 1)
+        ax.quiver([.5], [.5], [.25], [.1], angles="xy", scale_units="xy", width=.02, scale=scale)
+        fig.subplots_adjust(left=.5, right=.75, bottom=.25, top=.75, wspace=wspace)
+        m = re.search(r'<g><path d="([^"]*)" fill="#000000"', fig._svg(background=False))
+        pts = [(float(a), float(b)) for a, b in re.findall(r'([-0-9.]+) ([-0-9.]+)', m.group(1))] if m else []
+        print(wspace, scale, len(pts), "dot" if len(pts) == 6 else "%.0f %.0f" % (max(p[0] for p in pts), min(p[1] for p in pts)) if pts else "none")
+        plt.close(fig)
+`]);
+  // (matplotlib 3.11.2's PolyCollection, y from the top: in the mirrored box scale=0 makes the negative "xy" length
+  // -inf, a dot at (240, 240), and scale=-0.0 makes it +inf, an arrow capped far off to the lower right; in a positive
+  // box the other way round, the arrow capped far off to the upper right. Sagebrush drew nothing in the mirrored box)
+  assert.deepEqual(out.trim().split("\n"), ["-3 0 6 dot", "-3 -0.0 7 180069 239", "0.2 0 7 57919 -75743", "0.2 -0.0 6 dot"]);
+});
