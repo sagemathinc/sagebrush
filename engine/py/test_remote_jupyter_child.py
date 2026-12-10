@@ -637,6 +637,30 @@ def test_the_sweep_kills_a_worker_forked_after_it_lists_the_group():
             assert gone(p.pid), "every process listed by a pass is killed"
         jc.sweep_stale(roots=[root])
         assert gone(procs[-1].pid) and not os.path.exists(d), "the next sweep kills the last one and removes the directory"
+
+        # (the listed worker forks a marked one and exits before the sweep checks it: gone outright, or still a zombie,
+        # whose environment can't be read; the one it forked is killed all the same)
+        for reaped in (True, False):
+            w1 = subprocess.Popen(["sleep", "600"], preexec_fn=lambda: os.setpgid(0, 0), env=marked, **quiet)
+            procs.append(w1)
+            d = session_dir()
+            calls = []
+            def fork_and_exit(pgid, w1=w1, reaped=reaped):
+                out = real(pgid)
+                if not calls:
+                    procs.append(subprocess.Popen(["sleep", "600"], preexec_fn=lambda: os.setpgid(0, w1.pid), env=marked, **quiet))
+                    w1.kill()
+                    if reaped:
+                        w1.wait()
+                    else:
+                        assert gone(w1.pid), "the worker is a zombie"
+                calls.append(out)
+                return out
+            gw._group_members = fork_and_exit
+            jc.sweep_stale(roots=[root])
+            gw._group_members = real
+            assert gone(procs[-1].pid), "the worker forked by one that exited after the listing is killed (reaped=%s)" % reaped
+            assert len(calls) >= 2 and not os.path.exists(d), "another pass found nothing, so the directory is removed"
     finally:
         gw._group_members = real
         for p in procs:

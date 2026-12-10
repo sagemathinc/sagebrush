@@ -447,8 +447,10 @@ def sweep_stale(roots=None):
                 # pass lists it, and once the directory is gone no later start finds the group again; a killed process
                 # forks no more, so this ends; a group still making marked processes after every pass keeps its
                 # directory, for the next start to sweep again (#3956))
+                # (a pass is quiet only when every member it listed was checked and found unmarked: a member gone or
+                # exiting before its check may have forked a marked one first, so it counts as found too)
                 for _ in range(_SWEEP_PASSES):
-                    if not [p for p in _group_members(pgid) if _kill_if_marked(p, child)]:
+                    if all([_kill_if_marked(p, child) is False for p in _group_members(pgid)]):
                         break
                     time.sleep(0.01)  # (a killed process a moment to exit, so the next pass doesn't count it again)
                 else:
@@ -460,30 +462,46 @@ _SWEEP_PASSES = 10  # (sweep_stale's list-and-kill passes over one group at most
 
 
 def _kill_if_marked(pid, child):
-    """SIGKILL pid if its environment names `child` (JPY_PARENT_PID).  Through a pidfd where there is one: it is opened
-    before the check and the signal goes to it, so a pid reused between the check and the kill is never signalled."""
+    """SIGKILL pid if its environment names `child` (JPY_PARENT_PID): True if it was signalled, False if it is not
+    marked (or not this account's), None if it was gone or exiting before it could be checked (#3956: it may have
+    forked a marked process first).  Through a pidfd where there is one: it is opened before the check and the signal
+    goes to it, so a pid reused between the check and the kill is never signalled."""
     fd = None
     if hasattr(os, "pidfd_open") and hasattr(signal, "pidfd_send_signal"):
         try:
             fd = os.pidfd_open(pid)
         except ProcessLookupError:
-            return False  # (gone already)
+            return None  # (gone already)
         except OSError:  # (ENOSYS before Linux 5.3, or a seccomp filter: os.kill, as without pidfd)
             fd = None
     try:
         with open("/proc/%d/environ" % pid, "rb") as f:
-            if b"JPY_PARENT_PID=%d" % child not in f.read().split(b"\0"):
-                return False
+            env = f.read()
+        if not env and _exiting(pid):
+            return None  # (a process exiting since the listing: its environment reads empty)
+        if b"JPY_PARENT_PID=%d" % child not in env.split(b"\0"):
+            return False
         if fd is not None:
             signal.pidfd_send_signal(fd, signal.SIGKILL)
         else:
             os.kill(pid, signal.SIGKILL)
         return True
-    except OSError:
-        return False
+    except OSError:  # (gone since the listing, or a zombie, whose environment can't be read: unknown; else not ours)
+        return None if _exiting(pid) else False
     finally:
         if fd is not None:
             os.close(fd)
+
+
+def _exiting(pid):
+    """Whether pid is gone, a zombie or dying (Linux /proc state Z, X or x)."""
+    try:
+        with open("/proc/%d/stat" % pid, "rb") as f:
+            st = f.read()
+    except OSError:
+        return True
+    fields = st[st.rfind(b")") + 2:].split()
+    return not fields or fields[0] in (b"Z", b"X", b"x")
 
 
 def _alive(pid):
