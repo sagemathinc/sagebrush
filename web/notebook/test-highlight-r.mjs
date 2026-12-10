@@ -85,6 +85,19 @@ for (const src of ["TRUEx <- iff + NAx", "is.na(x); x.if <- NA_real_x", "Inf2 + 
   const langs = [];
   highlightMarkdown("```R {.x}\na\n```\n\n~~~\nb\n~~~\n", false, (code, lang) => (langs.push(lang), null));
   check(JSON.stringify(langs) === '["R",""]', "the fence highlighter is given the info string's first word: " + JSON.stringify(langs));
+  // (fences as CommonMark's, as the renderer reads them: longer ones, indented ones, a longer closer; not a ``` line whose
+  // info string has a `, which is a paragraph)
+  const isR = (src) => { const h = highlightMarkdown(src, false, asR); return h.includes('<span class="hk">&lt;-</span>') && h.includes('<span class="hn">1L</span>'); };
+  for (const src of ["````r\nx <- c(1L)\n````\n", "  ```r\n  x <- c(1L)\n  ```\n", "~~~~r\nx <- c(1L)\n~~~~~\n", "````r\nx <- c(1L)\n```\n````\n"])
+    check(isR(src), "an R fence as CommonMark has it is R in the editor: " + JSON.stringify(src) + " -> " + JSON.stringify(highlightMarkdown(src, false, asR)));
+  const closed = highlightMarkdown("```r\nx <- c(1L)\n````\n# Heading\n", false, asR);
+  check(closed.includes('<span class="hp">````</span>') && closed.includes('<span class="hf"># Heading</span>') && !closed.includes('class="hc"'), "a longer closer closes the fence; the heading after it is a heading: " + JSON.stringify(closed));
+  const inner = highlightMarkdown("~~~~r\nx <- 1\n~~~\ny <- 2\n~~~~\n", false, asR);
+  check(inner.endsWith('<span class="hp">~~~~</span>\n\n') && inner.split('<span class="hk">&lt;-</span>').length === 3, "a shorter ~~~ inside a ~~~~ fence is its code: " + JSON.stringify(inner));
+  for (const src of ["```r `example`\nx <- c(1L)\n", "    ```r\n    x <- c(1L)\n    ```\n"])
+    check(!isR(src), "not a fence, so not R: " + JSON.stringify(src) + " -> " + JSON.stringify(highlightMarkdown(src, false, asR)));
+  for (const src of ["````r\nx <- c(1L)\n````\n", "  ```r\n  x <- c(1L)\n  ```\n", "```r `example`\nx <- c(1L)\n"])
+    check(highlightMarkdown(src, false, asR).replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&amp;/g, "&") === src + "\n", "...and gives back the source exactly: " + JSON.stringify(src));
   check(highlightMarkdown("```matlab\nx = 1\n```\n", false, asR).includes('<span class="hs">x = 1\n</span>'), "a fence it doesn't highlight is a string");
   check(highlightMarkdown("```python\ndef f(): pass\n```\n").includes('<span class="hk">def</span>') &&
     highlightMarkdown(md).includes('<span class="hs">x &lt;- c(1L) # comment\n</span>'), "without one, Python fences are Python, others strings");

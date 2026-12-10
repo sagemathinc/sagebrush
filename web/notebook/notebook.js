@@ -3205,6 +3205,8 @@ export function createNotebook(root, opts = {}) {
     // (a rendered Markdown cell's unlabelled fences are highlighted in the notebook's language: only they are highlighted
     // again, in place, so nothing else in the cell (its pictures, their gates and budgets) is drawn again)
     if (mode !== before) for (const c of cells()) if (c.type === "markdown" && c.el.classList.contains("rendered")) rehighlightFences(c.md);
+    // (and a Markdown cell being written: its blocks shown rendered, in place as above, and the block being written)
+    if (mode !== before) for (const c of cells()) if (c.type === "markdown" && c.blocks) { rehighlightFences(c.blocks.el); c.blocks.rehighlight(); }
     // (into R or out of it: the reactive notebook goes off or on, as setReactive does it)
     if (wasReactive && !reactive()) { for (const c of cells()) { c.el.classList.remove("cancelled", "error"); unqueue(c); markEdited(c); } emit("budget", budget); }
     if (notify) { emit("mode", mode); schedule(); }

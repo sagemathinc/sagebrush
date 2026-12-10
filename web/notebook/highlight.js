@@ -32,7 +32,9 @@ export function highlight(src, sage) {
 // body as the rendered Markdown does (lang: the info string's first word, ""
 // for none; null: not highlighted), so an R notebook's r fences are R.
 const MD = new RegExp([
-  /^(```|~~~)([^\n]*)\n([\s\S]*?)(?:^(\1[ \t]*)$|$(?![\s\S]))/.source, // 1-4 fenced code
+  // (as CommonMark's: up to 3 spaces before it, 3 or more ` or ~, a ` fence's info string without `, closed by as many or
+  // more of the same, up to 3 spaces before them)
+  /^ {0,3}(`{3,}(?=[^`\n]*\n)|~{3,})([^\n]*)\n([\s\S]*?)(?:^( {0,3}\1(?:(?<=`)`*|(?<=~)~*)[ \t]*)$|$(?![\s\S]))/.source, // 1-4 fenced code
   /(\$\$[\s\S]*?(?:\$\$|$(?![\s\S]))|\\\[[\s\S]*?(?:\\\]|$(?![\s\S])))/.source, // 5 display math
   "(`+)([\\s\\S]*?)\\6", // 6-7 inline code (a string: its \6 is the joined pattern's group, not this piece's)
   /((?<![\\$])\$(?![\s$])(?:\\.|[^$\\\n])*?(?<!\s)\$|\\\((?:[^\n]|\n(?!\n))*?\\\))/.source, // 8 inline math
@@ -60,7 +62,7 @@ export function highlightMarkdown(src, sage, fence) {
       const lang = m[2].trim().toLowerCase(), code = m[3];
       const hl = fence ? fence(code, m[2].trim().split(/\s/)[0]) : /^(py|python|python3|sage|ipython|)$/.test(lang) ? highlight(code, sage || lang === "sage").slice(0, -1) : null;
       const body = hl ?? span("hs", code);
-      out += span("hp", m[1] + m[2] + "\n") + body + span("hp", m[4] ?? "");
+      out += span("hp", m[0].slice(0, m[0].indexOf(m[1])) + m[1] + m[2] + "\n") + body + span("hp", m[4] ?? "");
     } else if (m[5]) out += highlightTex(m[5]);
     else if (m[6]) out += span("hp", m[6]) + span("hs", m[7]) + span("hp", m[6]);
     else if (m[8]) out += highlightTex(m[8]);
