@@ -290,3 +290,135 @@ def class_list_keys():
 
 show("class list-subclass keys", class_list_keys)
 show("call list-subclass keys", lambda: f(**KM()))
+
+
+# (issue #3663: a str subclass key with its own __hash__ is a keyword, its value passed by name as that str; a dict
+# keeping dict's __iter__ is merged by its stored entries, so no key is hashed again; pickle's NEWOBJ_EX passes its
+# keywords dict by its stored entries even when the dict's type has its own __iter__, as CPython's _pickle)
+import pickle
+
+
+class HashKey(str):
+    calls = 0
+
+    def __hash__(self):
+        HashKey.calls += 1
+        return str.__hash__(self)
+
+
+class ZeroKey(str):
+    def __hash__(self):
+        return 0
+
+
+class OwnIter(dict):
+    def __iter__(self):
+        return iter(list(dict.keys(self)))
+
+
+def named(flag, other=None):
+    return flag, other, HashKey.calls
+
+
+def hashed_call(mapping):
+    HashKey.calls = 0
+    return named(**mapping)
+
+
+class Made:
+    def __new__(cls, *, flag=None):
+        obj = object.__new__(cls)
+        obj.got = flag, HashKey.calls
+        return obj
+
+    def __getnewargs_ex__(self):
+        return (), OwnIter({HashKey("flag"): 7})
+
+    def __getstate__(self):
+        return None
+
+
+def made_from(data):
+    HashKey.calls = 0
+    return pickle.loads(data).got
+
+
+def made_roundtrip(protocol):
+    data = pickle.dumps(Made(), protocol)
+    return made_from(data)
+
+
+WIRE4 = "80049545000000000000008c085f5f6d61696e5f5f948c044d6164659493942968008c074f776e4974657294939429819468008c07486173684b65799493948c04666c616794859481944b077392942e"
+WIRE5 = "80059545000000000000008c085f5f6d61696e5f5f948c044d6164659493942968008c074f776e4974657294939429819468008c07486173684b65799493948c04666c616794859481944b077392942e"
+stored = {HashKey("flag"): 1, HashKey("other"): 2}
+own_iter = OwnIter(stored)
+show("own-hash key, named", lambda: hashed_call(stored))
+show("own-hash key, own __iter__", lambda: hashed_call(own_iter))
+show("own-hash key, collected", lambda: f(**{ZeroKey("a"): 1}, b=2))
+show("own-hash key, unknown", lambda: named(**{ZeroKey("nope"): 1}))
+show("own-hash key and its str", lambda: f(**{HashKey("a"): 1}, a=2))
+show("own-hash key and its str 2", lambda: f(a=2, **{HashKey("a"): 1}))
+show("zero-hash keys twice", lambda: f(**{ZeroKey("a"): 1}, **{ZeroKey("a"): 2}))
+show("NEWOBJ_EX own __iter__, CPython protocol 4", lambda: made_from(bytes.fromhex(WIRE4)))
+show("NEWOBJ_EX own __iter__, CPython protocol 5", lambda: made_from(bytes.fromhex(WIRE5)))
+show("NEWOBJ_EX own __iter__, protocol 4", lambda: made_roundtrip(4))
+show("NEWOBJ_EX own __iter__, protocol 5", lambda: made_roundtrip(5))
+
+
+# (PR #8915 review: a str key equal to a str subclass's key with its own __hash__ is refused as given twice before a
+# later argument is evaluated; many str subclass keys in one call)
+class OneKey(str):
+    def __hash__(self):
+        return 1
+
+
+def tail():
+    order.append("tail")
+    return {}
+
+
+show("own-hash key then its str, before a later map", lambda: f(**{HashKey("a"): 7}, a=9, **tail()))
+show("own-hash key then its str in a map, before a later map", lambda: f(**{HashKey("a"): 7}, **{"a": 9}, **tail()))
+show("zero-hash keys twice, before a later map", lambda: f(**{ZeroKey("a"): 7}, **{ZeroKey("a"): 9}, **tail()))
+show("own-hash keys, different hashes, bound by name", lambda: named(**{ZeroKey("flag"): 1, OneKey("other"): 2}))
+many = {ZeroKey("key%d" % i): i for i in range(300)}
+show("many own-hash keys", lambda: len(f(**many, **{"z": 1})[1]))
+
+
+# (NEWOBJ_EX: pickle.Unpickler, load and loads, as CPython's _pickle, pass the keywords dict by its stored entries;
+# pickle._Unpickler, _load and _loads, CPython's pure-Python ones, through the subclass's own keys and __getitem__)
+class Plus(dict):
+    def __iter__(self):
+        return iter(list(dict.keys(self)))
+
+    def __getitem__(self, key):
+        return dict.__getitem__(self, key) + 10
+
+
+class PlusMade:
+    def __new__(cls, *, a=None):
+        obj = object.__new__(cls)
+        obj.a = a
+        return obj
+
+    def __getnewargs_ex__(self):
+        return (), Plus(a=7)
+
+    def __getstate__(self):
+        return None
+
+
+class SubUnpickler(pickle.Unpickler):
+    pass
+
+
+def plus_loads(protocol):
+    import io
+    data = pickle.dumps(PlusMade(), protocol)
+    return (pickle.loads(data).a, pickle.load(io.BytesIO(data)).a, pickle.Unpickler(io.BytesIO(data)).load().a,
+            SubUnpickler(io.BytesIO(data)).load().a, pickle._loads(data).a, pickle._load(io.BytesIO(data)).a,
+            pickle._Unpickler(io.BytesIO(data)).load().a, pickle.Unpickler is pickle._Unpickler)
+
+
+show("NEWOBJ_EX own __getitem__, protocol 4", lambda: plus_loads(4))
+show("NEWOBJ_EX own __getitem__, protocol 5", lambda: plus_loads(5))

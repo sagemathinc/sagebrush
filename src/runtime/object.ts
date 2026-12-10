@@ -1856,6 +1856,18 @@ function keyHash(d: PyDict, k: any): number {
     return raise(T.TypeError, `cannot use '${typeName(k)}' as a ${(d as any).$elem === true ? "set element" : "dict key"} (${msg})`);
   }
 }
+// (whether a str key, or a str subclass's key that is the same key as its str, equals a str subclass's key with its
+// own __hash__ in d's buckets: a str's lookup reads only d's map, where CPython's finds that key by the str's hash
+// and the key's __eq__)
+export function dictStrInBuckets(d: PyDict, k: any): boolean {
+  if (d.$buckets === null) return false;
+  const p = primitiveKey(k);
+  if (typeof p !== "string") return false;
+  const list = d.$buckets.get(hooks.hash(p));
+  if (list !== undefined) for (const e of list) if (e.k instanceof PrimBox && typeof e.k.$v === "string" && hooks.eq(e.k, k)) return true;
+  return false;
+}
+
 // (h: k's hash, made once by the caller, as CPython hashes a key once per
 // operation, CORR-D77-2)
 function numAlias(d: PyDict, k: any, h: number): any {
@@ -2142,6 +2154,12 @@ export function dictKeyOf(d: PyDict, mk: any): any {
     if (o !== undefined) return o;
   }
   return mk;
+}
+
+// (the hash a key was stored with, from its Map key, when it is an object key; a copy or merge passes it to
+// dictGet/dictSet so the key's __hash__ isn't called again, as CPython reuses a dict entry's stored hash)
+export function dictStoredHash(mk: any): number | undefined {
+  return mk !== null && typeof mk === "object" ? mk.h : undefined;
 }
 
 export function dictClear(d: PyDict) {

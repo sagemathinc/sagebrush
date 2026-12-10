@@ -1262,6 +1262,7 @@ def _reduction_items(items):
 
 
 class _Unpickler:
+    _stored_kwargs = False
 
     def __init__(self, file, *, fix_imports=True,
                  encoding="ASCII", errors="strict", buffers=None):
@@ -1660,6 +1661,11 @@ class _Unpickler:
         kwargs = self.stack.pop()
         args = self.stack.pop()
         cls = self.stack.pop()
+        if self._stored_kwargs and type(kwargs) is not dict and isinstance(kwargs, dict):
+            # (Unpickler, as CPython's _pickle, passes the dict by its stored entries: a subclass's own __iter__,
+            # keys() or __getitem__ isn't consulted and no key is hashed again; dict.copy keeps each entry's
+            # stored hash, issue #3663. _Unpickler's ** goes through them, as CPython's pure-Python one)
+            kwargs = dict.copy(kwargs)
         obj = cls.__new__(cls, *args, **kwargs)
         self.append(obj)
     dispatch[NEWOBJ_EX[0]] = load_newobj_ex
@@ -1940,8 +1946,30 @@ try:
         loads
     )
 except ImportError:
-    Pickler, Unpickler = _Pickler, _Unpickler
-    dump, dumps, load, loads = _dump, _dumps, _load, _loads
+    # (Sagebrush: _pickle's Unpickler, load and loads are _Unpickler's but for what the C one does differently:
+    # NEWOBJ_EX's keywords dict passed by its stored entries)
+    class Unpickler(_Unpickler):
+        _stored_kwargs = True
+
+    def load(file, *, fix_imports=True, encoding="ASCII", errors="strict",
+             buffers=None):
+        return Unpickler(file, fix_imports=fix_imports, buffers=buffers,
+                         encoding=encoding, errors=errors).load()
+
+    def loads(s, /, *, fix_imports=True, encoding="ASCII", errors="strict",
+              buffers=None):
+        if isinstance(s, bytes_types):
+            file = io.BytesIO(s)
+        else:
+            with memoryview(s) as view:
+                if not view.c_contiguous:
+                    raise BufferError("pickle input must be C-contiguous")
+                file = io.BytesIO(view)
+        return Unpickler(file, fix_imports=fix_imports, buffers=buffers,
+                         encoding=encoding, errors=errors).load()
+
+    Pickler = _Pickler
+    dump, dumps = _dump, _dumps
 
 
 def _main(args=None):

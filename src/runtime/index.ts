@@ -163,6 +163,12 @@ function kwSeen(names: any[]): Obj.PyDict {
   return d;
 }
 
+// (whether the keywords so far have `key`, as a dict's lookup finds it: a str also equal to a str subclass's key with
+// its own __hash__, which seen keeps apart from its str keys; kh: the key's hash, made once by the caller)
+function kwHas(seen: Obj.PyDict, key: any, kh?: number): boolean {
+  return Obj.dictGet(seen, key, kh) !== undefined || Obj.dictStrInBuckets(seen, key);
+}
+
 // (a key the dict has already: DICT_MERGE's KeyError, as format_kwargs_error reports it)
 function kwTwice(f: any, key: any): void {
   raise(T.TypeError, `${f === undefined ? "" : funcStr(f) + " "}got multiple values for keyword argument '${F.str(key)}'`);
@@ -195,8 +201,9 @@ export function kwMerge(names: any[], values: any[], mapping: any, f?: any): voi
     if (mapping instanceof Obj.PyDict && Obj.lookupType(Obj.typeOf(mapping), "__iter__") === Obj.lookupType(T.dict, "__iter__")) {
       for (const [mk, v] of [...mapping.$m]) {
         const key = Obj.dictKeyOf(mapping, mk);
-        if (Obj.dictGet(seen, key) !== undefined) kwTwice(f, key);
-        Obj.dictSet(seen, key, null);
+        const kh = Obj.dictStoredHash(mk); // (the entry's stored hash: DICT_MERGE doesn't call a key's __hash__ again)
+        if (kwHas(seen, key, kh)) kwTwice(f, key);
+        Obj.dictSet(seen, key, null, kh);
         names.push(key);
         values.push(v);
       }
@@ -209,7 +216,7 @@ export function kwMerge(names: any[], values: any[], mapping: any, f?: any): voi
       raise(T.TypeError, `${typeName(mapping)}.keys() returned a non-iterable (type ${typeName(out)})`);
     }
     for (const key of kwKeys(out)) {
-      if (Obj.dictGet(seen, key) !== undefined) kwTwice(f, key);
+      if (kwHas(seen, key)) kwTwice(f, key);
       const v = O.getitem(mapping, key);
       Obj.dictSet(seen, key, null);
       names.push(key);
@@ -229,7 +236,7 @@ export function kwMerge(names: any[], values: any[], mapping: any, f?: any): voi
 export function kwAdds(names: any[], values: any[], keys: string[], vs: any[], f?: any): void {
   const seen = kwSeen(names);
   for (let i = 0; i < keys.length; i++) {
-    if (Obj.dictGet(seen, keys[i]) !== undefined) kwTwice(f, keys[i]);
+    if (kwHas(seen, keys[i])) kwTwice(f, keys[i]);
     Obj.dictSet(seen, keys[i], null);
     names.push(keys[i]);
     values.push(vs[i]);
@@ -240,23 +247,30 @@ export function kwAdds(names: any[], values: any[], keys: string[], vs: any[], f
 // that isn't a str refused; a str subclass's key passed as its str)
 export function kwDone(names: any[], f?: any): void {
   if (f !== undefined && typeof f !== "function" && Obj.lookupType(Obj.typeOf(f), "__call__") === undefined) return;
+  let given: Set<string> | null = null; // (the names as str, made at the first str subclass's key)
   for (let i = 0; i < names.length; i++) {
     const k = names[i];
     if (typeof k === "string") continue;
-    // (a str subclass's key as its str only when its type keeps str's __hash__ and __eq__: then it is the same key as
-    // that str; one with its own is a key of its own, which the call can't pass by name, so refused as before)
+    // (a str subclass's key as its str when its type keeps str's __eq__, so the callee matches it by name as that str;
+    // its own __hash__ only placed it in the keywords dict, which kwMerge has done. One with its own __eq__, which
+    // CPython's callee matches by that __eq__, is refused as before)
     const kt = k instanceof Obj.PrimBox && typeof k.$v === "string" && Obj.isinstance(k, T.str) ? Obj.typeOf(k) : null;
-    if (kt !== null && !strKeyOwn(kt)) names[i] = k.$v;
-    else raise(T.TypeError, "keywords must be strings");
+    if (kt === null || strKeyOwn(kt)) raise(T.TypeError, "keywords must be strings");
+    // (a key whose own __hash__ kept it apart from an equal str in the keywords dict: CPython passes both, as keys of a
+    // **kwargs dict, which keywords passed as str can't, so refused rather than one value dropped)
+    given ??= new Set(names.filter((n) => typeof n === "string"));
+    if (given.has(k.$v)) raise(T.NotImplementedError, `keyword arguments: a key equal to '${k.$v}' kept apart from another by its own __hash__ is not supported yet`);
+    given.add(k.$v);
+    names[i] = k.$v;
   }
 }
 
-// (whether a str subclass defines __hash__ or __eq__ of its own, in a class of its MRO before str)
+// (whether a str subclass defines __eq__ of its own, in a class of its MRO before str)
 function strKeyOwn(t: any): boolean {
   for (const c of t.$mro) {
     if (c === T.str) return false;
     if (c.$hidden) continue; // (a str subclass's layout proxy, not in its __mro__, carries str's own)
-    if (c.$dict.has("__hash__") || c.$dict.has("__eq__")) return true;
+    if (c.$dict.has("__eq__")) return true;
   }
   return false;
 }

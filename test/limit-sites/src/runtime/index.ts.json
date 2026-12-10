@@ -29,6 +29,11 @@
   "owner": "Python runtime",
   "reason": "builtins.__build_class__ called directly (not by a class statement) is refused: a Sagebrush gap in a rarely used entry point, not a size or resource limit"
  },
+ "src/runtime/index.ts :: kwDone :: if (given.has(k.$v)) raise(T.NotImplementedError, `keyword arguments: a key equal to '${k.$v}' kept apart from another by its own __hash__ is not supported yet`); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "an unsupported case refused rather than answered differently: two keyword keys equal as str that their own __hash__ keeps apart, which CPython passes both to a **kwargs callee and keywords passed as str can't (PR #8915)"
+ },
  "src/runtime/index.ts :: pyFrames :: captureLimit: Infinity, #0": {
   "class": "none",
   "owner": "python (@sagebrush-python)",
