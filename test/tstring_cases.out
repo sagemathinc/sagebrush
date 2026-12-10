@@ -1,0 +1,86 @@
+x
+plain -> Template(strings=('a', 'b'), interpolations=(Interpolation(2, '1+1', None, ''),))
+strings -> ('a', 'b')
+values -> (2,)
+conv spec -> Template(strings=('', 'c'), interpolations=(Interpolation(2, 'x', 'r', '>5'),))
+debug -> Template(strings=('x=', ''), interpolations=(Interpolation(2, 'x', 'r', ''),))
+debug spaces -> Template(strings=(' x = ', ''), interpolations=(Interpolation(2, ' x ', 'r', ''),))
+debug spec -> Template(strings=('x=', ''), interpolations=(Interpolation(2, 'x', None, '>4'),))
+debug conv -> Template(strings=(' x = ', ''), interpolations=(Interpolation(2, ' x ', 's', ''),))
+expr text spaces -> Template(strings=('', '', '', ''), interpolations=(Interpolation(2, ' x ', None, ''), Interpolation(2, 'x ', 'r', ''), Interpolation(2, 'x ', None, '>3')))
+expr text comment -> Template(strings=('', ''), interpolations=(Interpolation(2, 'x \n', None, ''),))
+nested spec -> Template(strings=('', ''), interpolations=(Interpolation(2, 'x', None, '55.2'),))
+empty spec -> (Interpolation(2, 'x', None, ''),)
+adjacent -> ('', '', '')
+empty -> Template(strings=('',), interpolations=())
+braces -> Template(strings=('{a}', ''), interpolations=(Interpolation(2, 'x', None, ''),))
+raw -> (('\\n', ''), ('', '\\t'))
+implicit concat -> Template(strings=('a', 'b'), interpolations=(Interpolation(2, 'x', None, ''),))
+triple -> ('a\n', '\nb')
+nested t-string -> (Template(strings=('', ''), interpolations=(Interpolation(1, '1', None, ''),)),)
+in f-string -> "Template(strings=('', ''), interpolations=(Interpolation(2, 'x', None, ''),))"
+eval 1
+eval 2
+eval 3
+eval 4
+eval 5
+order -> Template(strings=('', '', '', ''), interpolations=(Interpolation(1, 'log(1)', None, ''), Interpolation(2, 'log(2)', None, '3'), Interpolation(4, 'log(4)', 'r', '>5')))
+NameError -> NameError name 'undefined_name' is not defined
+ZeroDivisionError -> ZeroDivisionError division by zero
+([Template(strings=('', '', ''), interpolations=(Interpolation(10, 'y', None, ''), Interpolation(0, 'i', None, ''))), Template(strings=('', '', ''), interpolations=(Interpolation(10, 'y', None, ''), Interpolation(1, 'i', None, '')))], Template(strings=('', ''), interpolations=(Interpolation(11, 'y+1', None, ''),)))
+Template(strings=('', ''), interpolations=(Interpolation(5, 'z', None, ''),))
+1 Template(strings=('', ''), interpolations=(Interpolation(7, '(yield 1)', None, ''),))
+Template(strings=('', ''), interpolations=(Interpolation(3, '(v := 3)', None, ''),)) 3
+4
+Template(strings=('', ''), interpolations=(Interpolation(9, 'await Aw()', None, ''),))
+True True
+Template string.templatelib Interpolation string.templatelib
+TemplateIter string.templatelib
+Template object / Interpolation object
+('value', 'expression', 'conversion', 'format_spec') False
+iter -> ['a', Interpolation(1, '1', None, ''), Interpolation(2, '2', None, ''), 'b', Interpolation(3, '3', None, '')]
+iter empty strings -> [Interpolation(1, '1', None, '')]
+iter twice -> ['a', Interpolation(1, '1', None, '')]
+bool -> True
+eq -> (False, False)
+len -> TypeError object of type 'string.templatelib.Template' has no len()
+Template() -> Template(strings=('',), interpolations=())
+Template strs -> Template(strings=('ab', 'c'), interpolations=(Interpolation(1, '', None, ''),))
+Template interps -> Template(strings=('', '', ''), interpolations=(Interpolation(1, '', None, ''), Interpolation(2, '', None, '')))
+Template trailing strs -> Template(strings=('', 'ab'), interpolations=(Interpolation(1, '', None, ''),))
+Template int -> TypeError Template.__new__ *args need to be of type 'str' or 'Interpolation', got int
+Template kwargs -> TypeError Template.__new__ only accepts *args arguments
+Interpolation(1) -> Interpolation(1, '', None, '')
+by name -> Interpolation(1, 'e', 's', 'f')
+no value -> TypeError Interpolation() missing required argument 'value' (pos 1)
+only expression -> TypeError Interpolation() missing required argument 'value' (pos 1)
+5 args -> TypeError Interpolation() takes at most 4 arguments (5 given)
+unknown kwarg -> TypeError Interpolation() got an unexpected keyword argument 'foo'
+twice -> TypeError argument for Interpolation() given by name ('expression') and position (2)
+value twice -> TypeError argument for Interpolation() given by name ('value') and position (1)
+expression int -> TypeError Interpolation() argument 'expression' must be str, not int
+conversion int -> TypeError Interpolation() argument 'conversion' must be str, not int
+conversion q -> ValueError Interpolation() argument 'conversion' must be one of 's', 'a' or 'r'
+conversion rr -> ValueError Interpolation() argument 'conversion' must be one of 's', 'a' or 'r'
+format_spec int -> TypeError Interpolation() argument 'format_spec' must be str, not int
+set strings -> AttributeError readonly attribute
+del strings -> AttributeError readonly attribute
+set value -> AttributeError readonly attribute
+set other -> AttributeError 'string.templatelib.Interpolation' object has no attribute 'foo' and no __dict__ for setting new attributes
+subclass Template -> TypeError type 'string.templatelib.Template' is not an acceptable base type
+subclass Interpolation -> TypeError type 'string.templatelib.Interpolation' is not an acceptable base type
+t + t -> Template(strings=('a', ''), interpolations=(Interpolation(2, 'x', None, ''),))
+t + t strings -> ('', 'y')
+t + Template() -> Template(strings=('', ''), interpolations=(Interpolation(2, 'x', None, ''),))
+t + str -> TypeError can only concatenate string.templatelib.Template (not "str") to string.templatelib.Template
+t + int -> TypeError can only concatenate string.templatelib.Template (not "int") to string.templatelib.Template
+t + R() -> 'radd'
+convert -> ('1', "'\\xe9'", 'a', 1)
+convert x -> ValueError invalid conversion specifier: x
+convert 5 -> ValueError invalid conversion specifier: 5
+pickle -> Template(strings=('a', 'b'), interpolations=(Interpolation(2, 'x', 'r', '>3'),))
+Interpolation reduce -> (<class 'string.templatelib.Interpolation'>, (1, '', None, ''))
+match Template
+match Interpolation 1 1 None 
+pi=3.14   'q'!
+{'a': "t'x{1+1 !r:>{2}} y = { y !r}{{'", 'b': 't"{d[\'k\']}"'}
