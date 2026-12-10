@@ -765,7 +765,8 @@ class Convert {
 
   // A t-string: string.templatelib.Template's strings and, between them,
   // each interpolation's value, expression text, conversion and format spec
-  // (evaluated, as an f-string's), all in source order (R.$i.tstring)
+  // (evaluated, as an f-string's), all in source order (R.$i.tstring,
+  // runtime/templatelib.ts)
   tstring(e: any): A.Expr {
     const line = e.lineno;
     const str = (v: string): A.Expr => ({ k: "Const", line, value: { t: "str", v } });
@@ -782,7 +783,8 @@ class Convert {
       }
     }
     args.push(str(text));
-    return this.intrinsic("tstring", args, line);
+    // (one array, not one argument each: a literal may have more fields than a call takes arguments)
+    return this.intrinsic("tstring", [{ k: "List", line, elts: args }], line);
   }
 
   comp(e: any, kind: "list" | "set" | "gen" | "dict"): A.Expr {

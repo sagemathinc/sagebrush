@@ -81,6 +81,43 @@ convert 5 -> ValueError invalid conversion specifier: 5
 pickle -> Template(strings=('a', 'b'), interpolations=(Interpolation(2, 'x', 'r', '>3'),))
 Interpolation reduce -> (<class 'string.templatelib.Interpolation'>, (1, '', None, ''))
 match Template
-match Interpolation 1 1 None 
+match Interpolation 1 1 None ''
 pi=3.14   'q'!
 {'a': "t'x{1+1 !r:>{2}} y = { y !r}{{'", 'b': 't"{d[\'k\']}"'}
+13107
+"'a\\'#b' \n"
+('ab',) ['a'] ('ab',)
+S S
+radd static -> 'right'
+radd class -> 'cls'
+radd plain -> 'plain'
+direct __add__ -> TypeError can only concatenate string.templatelib.Template (not "R") to string.templatelib.Template
+direct __add__ t -> Template(strings=('ab',), interpolations=())
+Template(strings=('a', 'b'), interpolations=(Interpolation(2, 'x', None, ''),))
+mixin Template -> TypeError type 'string.templatelib.Template' is not an acceptable base type
+mixin Interpolation -> TypeError type 'string.templatelib.Interpolation' is not an acceptable base type
+object.__setattr__ -> AttributeError 'string.templatelib.Template' object has no attribute '_s' and no __dict__ for setting new attributes
+object.__setattr__ i -> AttributeError 'string.templatelib.Interpolation' object has no attribute '_v' and no __dict__ for setting new attributes
+object.__new__ Template -> TypeError object.__new__(string.templatelib.Template) is not safe, use string.templatelib.Template.__new__()
+object.__new__ Interpolation -> TypeError object.__new__(string.templatelib.Interpolation) is not safe, use string.templatelib.Interpolation.__new__()
+TemplateIter() -> TypeError cannot create 'string.templatelib.TemplateIter' instances
+one
+pickle iter -> TypeError cannot pickle 'string.templatelib.TemplateIter' object
+proxy part -> TypeError Template.__new__ *args need to be of type 'str' or 'Interpolation', got Px
+proxy expression -> TypeError Interpolation() argument 'expression' must be str, not Px
+proxy format_spec -> TypeError Interpolation() argument 'format_spec' must be str, not Px
+Q conversion -> ValueError Interpolation() argument 'conversion' must be one of 's', 'a' or 'r'
+5 with keyword -> TypeError Interpolation() takes at most 4 arguments (5 given)
+only unknown -> TypeError Interpolation() missing required argument 'value' (pos 1)
+Template(date) -> TypeError Template.__new__ *args need to be of type 'str' or 'Interpolation', got datetime.date
+set t.value -> AttributeError 'string.templatelib.Template' object has no attribute 'value' and no __dict__ for setting new attributes
+['Interpolation', 'Template', '_template_unpickle', 'convert']
+STRING a "t'{3}'"
+STRING b "t'a{1+1 !r:>3}bx={x!r}'"
+STRING c "t'{undefined}'"
+STRING d "list[t'{x}']"
+STRING e 't"{\'q\'}\\n{{"'
+STRING g "t''"
+STRING k "t'{ (1) }'"
+t'{x}' Template('a', Interpolation(1, ' ', None, ''))
+Template(Interpolation(1, '1 +', None, '')) {'a': "t'{x!a:3}'"}

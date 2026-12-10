@@ -463,6 +463,8 @@ export function binaryDunder(a: any, b: any, op: string): any {
     if (base === T.bytes || base === T.bytearray) raise(T.TypeError, `can't concat ${tb.$name} to ${ta.$name}`);
     raise(T.TypeError, `can only concatenate ${base.$name} (not "${tb.$name}") to ${base.$name}`);
   }
+  // (a type's own sq_concat after both operands' numeric methods: it concatenates or refuses in its own words)
+  if (op === "add" && (ta as any).$sqConcat === true) return lookupType(ta, "__add__")(a, b);
   // (array.array's, likewise, if its type keeps array's __add__)
   const arrayType = (T as any).$arrayType;
   if (op === "add" && arrayType !== undefined && lookupType(ta, "__add__") === lookupType(arrayType, "__add__")) raise(T.TypeError, `can only append array (not "${tb.$name}") to array`);
@@ -474,7 +476,8 @@ function binaryNumeric(a: any, b: any, op: string): any {
   const [name, rname] = OPS[op];
   const ta = typeOf(a), tb = typeOf(b);
   const seqMul = op === "mul";
-  const left = (x: any) => (seqMul && seqRepeats(x) ? undefined : special(x, name));
+  // (a type whose + is CPython's sq_concat (string.templatelib.Template, $sqConcat) has no nb_add: binaryDunder's)
+  const left = (x: any) => ((seqMul && seqRepeats(x)) || (op === "add" && (typeOf(x) as any).$sqConcat === true) ? undefined : special(x, name));
   const right = (x: any) => (seqMul && seqRepeats(x) ? undefined : special(x, rname));
   // (NumPy's scalar types subclass int here, and np.float32 float, where NumPy's do not, only np.float64 being a
   // float: a builtin bool, float or complex on the left took such a scalar as one of its own, True - np.uint8(3)

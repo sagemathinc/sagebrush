@@ -25,3 +25,18 @@ test("tstring_cases.out is what CPython 3.14.10 prints", (t) => {
   if (v !== "3.14.10") return t.skip(`python3 is ${v}, not the recording's 3.14.10`);
   assert.equal(execFileSync("python3", ["-I", CASES], { encoding: "utf8" }), readFileSync(OUT, "utf8"));
 });
+
+// (review of #10013) a literal imports nothing: a script's own module named string doesn't break it, and neither
+// string nor string.templatelib is loaded by one, as CPython's
+test("a t-string literal beside a local string module, as CPython 3.14.10", () => {
+  const { mkdtempSync, writeFileSync, rmSync } = require("node:fs") as typeof import("node:fs");
+  const { tmpdir } = require("node:os") as typeof import("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "tstring-"));
+  try {
+    writeFileSync(join(dir, "string.py"), "X = 1\n");
+    writeFileSync(join(dir, "main.py"), "import sys\nprint(t'a{1}'.values, 'string' in sys.modules, 'string.templatelib' in sys.modules)\n");
+    assert.equal(execFileSync(process.execPath, [CLI, join(dir, "main.py")], { encoding: "utf8", cwd: dir }), "(1,) False False\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -374,7 +374,10 @@ export class TokState {
       inStr = false; quote = "";
       for (let i = 0; i < text.length; i++) {
         const x = text[i];
-        if (x === '"' || x === "'") {
+        // (an escaped character is the string's, a quote too, as in the scan above)
+        if (x === "\\" && i + 1 < text.length) {
+          out += x + text[++i];
+        } else if (x === '"' || x === "'") {
           if (!inStr) { inStr = true; quote = x; } else if (x === quote) inStr = false;
           out += x;
         } else if (x === "#" && !inStr) {

@@ -147,7 +147,7 @@ match t"a{1}":
         print("match Template")
 match t"a{1}".interpolations[0]:
     case Interpolation(value, expr, conv, spec):
-        print("match Interpolation", value, expr, conv, spec)
+        print("match Interpolation", value, expr, conv, repr(spec))
 
 # rendering, as PEP 750's f-string-like processor
 def render(template):
@@ -158,3 +158,74 @@ print(render(t"pi={3.14159:.2f} {'q'!r:>5}!"))
 ns = {}
 exec('from __future__ import annotations\ndef f(a: t"x{1+1 !r:>{2}}{ y = }{{", b: t"{d[\'k\']}"): pass', ns)
 print(ns["f"].__annotations__)
+
+# (review of #10013) a literal of more fields than a call takes arguments
+print(len(eval('t"' + "{1}" * 13107 + '"').values))
+# a field's text keeps a quoted '#' and what follows an escaped quote
+print(repr(eval("t\"\"\"{'a\\'#b' # comment\n}\"\"\"").interpolations[0].expression))
+# str subclasses: text joined as str's, kept when alone, empty by length
+class S(str):
+    def __add__(self, o):
+        return "overridden"
+    def __bool__(self):
+        return False
+print(Template(S("a"), "b").strings, list(Template(S("a"))), (Template(S("a")) + Template("b")).strings)
+print(type(Template(S("a")).strings[0]).__name__, type(Interpolation(1, S("e")).expression).__name__)
+# +: the other operand's __radd__ through its descriptor first; a direct __add__ doesn't
+for name, radd in [("static", staticmethod(lambda other: "right")), ("class", classmethod(lambda cls, other: "cls")),
+                   ("plain", lambda self, other: "plain")]:
+    show("radd " + name, lambda: t"a" + type("R", (), {"__radd__": radd})())
+show("direct __add__", lambda: Template.__add__(t"a", R()))
+show("direct __add__ t", lambda: Template.__add__(t"a", t"b"))
+t3 = t"a{x}"
+t3 += t"b"
+print(t3)
+# final even past a base whose __init_subclass__ doesn't chain
+class Base:
+    def __init_subclass__(cls, **kw):
+        return None
+def mixin(base):
+    class D(Base, base):
+        pass
+show("mixin Template", lambda: mixin(Template))
+show("mixin Interpolation", lambda: mixin(Interpolation))
+# no instance storage, no uninitialized instances, no iterator construction or reset
+show("object.__setattr__", lambda: object.__setattr__(t"a{1}", "_s", ()))
+show("object.__setattr__ i", lambda: object.__setattr__(Interpolation(1), "_v", 2))
+show("object.__new__ Template", lambda: object.__new__(Template))
+show("object.__new__ Interpolation", lambda: object.__new__(Interpolation))
+show("TemplateIter()", lambda: type(iter(t"x"))(t"y"))
+it = iter(t"one")
+try:
+    it.__init__(t"two")
+except TypeError as e:
+    print("TypeError", e)
+print(next(it))
+show("pickle iter", lambda: pickle.dumps(iter(t"a{1}b")))
+# argument checks by real type and text
+class Px:
+    @property
+    def __class__(self):
+        return str
+class Q(str):
+    def __eq__(self, o):
+        return True
+    __hash__ = str.__hash__
+show("proxy part", lambda: Template(Px()))
+show("proxy expression", lambda: Interpolation(1, Px()))
+show("proxy format_spec", lambda: Interpolation(1, "e", None, Px()))
+show("Q conversion", lambda: Interpolation(1, "e", Q("q")))
+show("5 with keyword", lambda: Interpolation(1, "e", "r", "", value=2))
+show("only unknown", lambda: Interpolation(extra=2))
+import datetime
+show("Template(date)", lambda: Template(datetime.date(2026, 1, 1)))
+show("set t.value", lambda: setattr(t"x", "value", 1))
+print([n for n in dir(string.templatelib) if not n.startswith("__")])
+# annotationlib's STRING and FORWARDREF of a t-string annotation, as CPython's _template_to_ast
+import annotationlib
+def h(a: t"{3}", b: t"a{1+1 !r:>3}b{x=}", c: t"{undefined}", d: list[t"{x}"], e: t"{'q'}\n{{", g: t"", k: t"{ (1) }"):
+    pass
+for k, v in annotationlib.get_annotations(h, format=annotationlib.Format.STRING).items():
+    print("STRING", k, repr(v))
+print(annotationlib.type_repr(t"{x}"), annotationlib.type_repr(Template("a", Interpolation(1, " "))))
+print(annotationlib.type_repr(Template(Interpolation(1, "1 +"))), annotationlib.annotations_to_string({"a": t"{x!a:3}"}))

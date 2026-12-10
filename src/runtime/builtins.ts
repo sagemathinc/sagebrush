@@ -867,12 +867,6 @@ export const intrinsics: any = {
     return missing ? null : out;
   },
   match_true: (..._a: any[]) => true,
-  // a t-string literal (frontend.ts): its strings and each interpolation's
-  // value, expression, conversion and format spec, alternating, made into a
-  // string.templatelib.Template (lib/string/templatelib.py)
-  tstring(...parts: any[]): any {
-    return callObj(getattr(hooks.importModule("string.templatelib"), "_from_literal"), parts);
-  },
   // async for / async with (frontend.ts)
   aiter: (x: any) => aiterImpl(x),
   anext: (x: any) => anextImpl(x),
