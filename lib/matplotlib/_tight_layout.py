@@ -184,6 +184,14 @@ def axes_tight_bbox(ax, dpi):
             if _sized(b):
                 cy = (b[1] + b[3]) / 2 - 0.5
                 ybox.append((b[0], cy, b[2], cy + 1.0))
+        # the offset texts ('1e8'), 3 points (OFFSETTEXTPAD) out: x's under its tick labels (the axes' bottom without
+        # any), at the right; y's above the axes, its baseline there, at the left (the right, yright)
+        if ax.get("xoffset"):
+            under = _union(xl)[1] if xl else y0
+            boxes.append(text_box(ax["xoffset"], ax["offset_size"], dpi, x1, under - 3 * pt, "right", "top"))
+        if ax.get("yoffset"):
+            ybox.append(text_box(ax["yoffset"], ax["offset_size"], dpi, x1 if right else x0, y1 + 3 * pt,
+                                 "right" if right else "left", "baseline"))
         out.extend(b for b in (_union(boxes), _union(ybox)) if b is not None)
     for text, loc, size in ax["titles"]:
         x = {"left": x0, "right": x1}.get(loc, (x0 + x1) / 2)
@@ -260,27 +268,29 @@ def _pt(px):
 
 
 def _drawn_ticks(ax, a, box):
-    """The ticks matplotlib draws on axis a (those in the view, its _update_ticks), as (pixel position, label)."""
-    from matplotlib._axes_geometry import ticklabels
+    """The ticks matplotlib draws on axis a (those in the view, its _update_ticks), as (pixel position, label), and
+    the axis's offset text ('1e8', '' for none)."""
+    from matplotlib._axes_geometry import ticklabels_offset
     lo, hi = ax.get_xlim() if a == "x" else ax.get_ylim()
     log = (ax.get_xscale() if a == "x" else ax.get_yscale()) == "log"
     f = math.log10 if log else (lambda v: v)
     try:
         tlo, thi = f(lo), f(hi)
     except ValueError:
-        return []
+        return [], ""
     p0, p1 = (box[0], box[2]) if a == "x" else (box[1], box[3])
     vmin, vmax = min(tlo, thi), max(tlo, thi)
     tol = (vmax - vmin) * 1e-10
     out = []
-    for t in ticklabels(ax, a):
+    labels, offset = ticklabels_offset(ax, a)
+    for t in labels:
         try:
             v = f(t._v)
         except ValueError:
             continue
         if vmin - tol <= v <= vmax + tol and thi != tlo:
             out.append((p0 + (v - tlo) / (thi - tlo) * (p1 - p0), t.get_text()))
-    return out
+    return out, offset
 
 
 def _layout_input(ax, dpi):
@@ -300,8 +310,14 @@ def _layout_input(ax, dpi):
     # (tick labels turned a non-finite angle (nan, inf: nan mod 360) are left out, as matplotlib's layout leaves them,
     # and the axis label it places from their (nan) boxes with them)
     xrot, yrot = (float(o.get(a + "tick_rotation") or 0) % 360 for a in ("x", "y"))
-    xticks, yticks = [] if twin else _drawn_ticks(ax, "x", box), _drawn_ticks(ax, "y", box)
+    (xticks, xoffset), (yticks, yoffset) = ([], "") if twin else _drawn_ticks(ax, "x", box), _drawn_ticks(ax, "y", box)
     lost = lambda a, rot, ticks: o.get(a + "tick_labels", True) is not False and not math.isfinite(rot) and any(t for _, t in ticks)
+    # (the offset texts ('1e8'), shown with their axis's tick labels, at the size the Axes was made with (tick_params'
+    # labelsize doesn't reach them); an x one placed from its tick labels' boxes is lost with them at a non-finite
+    # angle, as matplotlib's (nan) box is)
+    shown = lambda a: o.get(a + "tick_labels", True) is not False
+    xoffset = xoffset if shown("x") and not lost("x", xrot, xticks) else ""
+    yoffset = yoffset if shown("y") else ""
     return dict(
         box=box, axison=o.get("axes", True) is not False, yright=twin,
         xticks=xticks, yticks=yticks,
@@ -311,6 +327,7 @@ def _layout_input(ax, dpi):
         xtick_len=float(rcParams["xtick.major.size"]), ytick_len=float(rcParams["ytick.major.size"]),
         xtick_pad=float(rcParams["xtick.major.pad"]), ytick_pad=float(rcParams["ytick.major.pad"]),
         xtick_size=xtick, ytick_size=ytick,
+        xoffset=xoffset, yoffset=yoffset, offset_size=_pt(sizes["tick_size"]),
         xrot=xrot, yrot=yrot,
         xlabel="" if twin or lost("x", xrot, xticks) else o.get("xlabel") or "",
         ylabel="" if lost("y", yrot, yticks) else o.get("ylabel") or "", xlabel_size=xlabel, ylabel_size=ylabel,

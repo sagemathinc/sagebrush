@@ -433,14 +433,21 @@ def ticklabels(ax, a):
     """The tick labels as matplotlib lists them: its locator's ticks (those
     just outside the view too), or the ticks set, with their texts (its
     formatter's, or the labels set) and rotation."""
+    return ticklabels_offset(ax, a)[0]
+
+
+def ticklabels_offset(ax, a):
+    """(ticklabels(ax, a), the offset text): the axis's offset text as its
+    ScalarFormatter's get_offset gives it ('1e8', '+1e3', '1e\u22128'), '' for
+    the labels set, a log axis or a format string's labels."""
     import re
-    from _graphics import mpl_ticks, _mpl_labels
+    from _graphics import mpl_ticks, _mpl_scalar_format
     p = ax._panel()
     xlo, xhi, ylo, yhi, xlog, ylog = p.ranges(500, 400)
     lo, hi, log = (xlo, xhi, xlog) if a == "x" else (ylo, yhi, ylog)
     pos, labs = ax._opts.get(a + "ticks"), ax._opts.get(a + "ticklabels")
     bins = (p.options.get("tick_bins") or {}).get(a)
-    seq = None
+    seq, offset = None, ""
     if pos is None and bins and not log:
         pos = mpl_ticks(min(lo, hi), max(lo, hi), bins)
         # (labels set without ticks: by position among the locator's, as matplotlib's FixedFormatter)
@@ -458,6 +465,7 @@ def ticklabels(ax, a):
     elif pos is None:
         pairs = p.ticks(lo, hi, log, None, None, 5, a)
         pos, texts = [v for v, _ in pairs], [re.sub(r"<[^>]*>", "", str(t)) for _, t in pairs]
+        offset = getattr(p, "_offset_text", {}).get(a, "")
     elif labs is not None:
         texts = list(labs)
     elif log:
@@ -465,14 +473,14 @@ def ticklabels(ax, a):
         from _graphics import _mpl_log_format
         texts = _mpl_log_format(pos, lo, hi)
     else:
-        texts = _mpl_labels(pos, lo, hi)
+        texts, offset = _mpl_scalar_format(pos, lo, hi)
     strfmt = ax._opts.get(a + "tick_strfmt")
     if strfmt is not None and labs is None and seq is None:
         # (a colorbar's format=: its formatter's labels for the ticks, set or the locator's)
         from _graphics import _strfmt_labels
-        texts = _strfmt_labels(strfmt, pos)
+        texts, offset = _strfmt_labels(strfmt, pos), ""
     rot = float(ax._opts.get(a + "tick_rotation") or 0)
-    return [TickText(v, t, rot, a) for v, t in zip(pos, texts)]
+    return [TickText(v, t, rot, a) for v, t in zip(pos, texts)], offset
 
 
 def ticks_now(ax, a):
