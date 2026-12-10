@@ -61,40 +61,76 @@ function runner(expr, ctx) {
   e = e.replace(/(c\.head_repo) == (c\.repository)/g, "String($1 ?? '').toLowerCase() == String($2).toLowerCase()");
   return Function("c", "v", "sw", `return (${e});`)({ repository: "sagemathinc/sagebrush", head_repo: null, ...ctx }, { SB_CI_RUNNER: "", SB_CI_RUNNER_PR: "", SB_CI_RUNNER_APP: "", CI_RUNNER: "", ...ctx.vars }, sw);
 }
-// ---- could a job's if: let it run?  Whatever its needs left is unknown here, so every result and output of a need,
-// every status function and every input is tried; true when any of them runs the job (no if: always may run)
-function eligible(cond, ctx) {
-  if (cond === undefined || cond === null) return true;
-  let e = String(cond).replace(/^\s*\$\{\{([\s\S]*)\}\}\s*$/, "$1");
+// ---- could a fork's run take the pool?  A job's if: and runs-on are compiled together and every value they read but
+// the event is searched: the repository (any but this one), the ref, every variable (unset is ''), each result and
+// output of a need, each status function and input.  The candidates are '' and the expressions' own literals, each also
+// with "x" appended (so ==, startsWith and contains each meet a value that satisfies them, and one that doesn't);
+// GitHub compares strings case-insensitively, so every string is lowercased.  The search runs a choice tree, branching
+// on a value only when it is read (&& and || short-circuit), and returns the first assignment that runs the job on
+// anything but ubuntu-latest, or null.  (Codex on #9754: an unset variable, CI_RUNNER set, a fork named in an
+// allowlist and a fork's main queue were each missed by the earlier fixed fixture)
+function compile(expr, lits) {
+  if (expr === undefined || expr === null) return () => true;
+  const m = /^\s*\$\{\{([\s\S]*)\}\}\s*$/.exec(String(expr));
+  if (!m && /\$\{\{/.test(String(expr))) throw new Error(`an expression this evaluator doesn't model: ${expr}`);
   const strings = [];
-  e = e.replace(/'((?:[^']|'')*)'/g, (_, s) => `__S${strings.push(s.replace(/''/g, "'")) - 1}__`);
-  const free = new Map();
-  const slot = (text, domain) => { if (!free.has(text)) free.set(text, domain); return `f[${[...free.keys()].indexOf(text)}]`; };
-  e = e.replace(/\bneeds\.[A-Za-z0-9_-]+\.result\b/g, (t) => slot(t, ["success", "failure", "cancelled", "skipped"]))
-    .replace(/\bneeds\.[A-Za-z0-9_-]+\.outputs\.[A-Za-z0-9_-]+/g, (t) => slot(t, ["true", "false", ""]))
-    .replace(/\binputs\.[A-Za-z0-9_-]+/g, (t) => slot(t, [true, false]))
-    .replace(/\b(success|failure|cancelled)\(\s*\)/g, (t) => slot(t, [true, false])).replace(/\balways\(\s*\)/g, "true")
-    .replace(/vars\.([A-Z_]+)/g, (_, k) => `v[${JSON.stringify(k)}]`).replace(/github\.event\.pull_request\.head\.repo\.full_name\b/g, "c.head_repo")
-    .replace(/github\.(event_name|ref|repository)\b/g, (_, k) => `c.${k}`).replace(/\bstartsWith\(/g, "sw(").replace(/\bcontains\(/g, "ct(").replace(/\bfromJSON\(/g, "fj(");
-  if (/\b(?!v\b|c\b|f\b|sw\b|ct\b|fj\b)[A-Za-z_]\w*\s*[.(]/.test(e.replace(/\bc\.(event_name|ref|repository|head_repo)\b/g, ""))) throw new Error(`an if this evaluator doesn't model: ${cond}`);
+  let e = (m ? m[1] : String(expr)).replace(/'((?:[^']|'')*)'/g, (_, s) => `__S${strings.push(s.replace(/''/g, "'").toLowerCase()) - 1}__`);
+  const g = (key) => `g(${JSON.stringify(key)})`;
+  e = e.replace(/\bvars\s*\[\s*__S(\d+)__\s*\]/g, (_, i) => g(`var:${strings[Number(i)].toUpperCase()}`)).replace(/\bvars\.(\w+)/g, (_, k) => g(`var:${k.toUpperCase()}`))
+    .replace(/\bneeds\.([\w-]+)\.result\b/g, (_, j) => g(`result:${j}`)).replace(/\bneeds\.([\w-]+)\.outputs\.([\w-]+)/g, (_, j, k) => g(`output:${j}.${k}`))
+    .replace(/\binputs\.([\w-]+)/g, (_, k) => g(`input:${k}`)).replace(/\b(success|failure|cancelled)\(\s*\)/g, (_, k) => g(`status:${k}`)).replace(/\balways\(\s*\)/g, "true")
+    .replace(/\bgithub\.event\.pull_request\.head\.repo\.full_name\b/g, g("head_repo")).replace(/\bgithub\.(event_name|ref|repository)\b(?!\.)/g, (_, k) => g(k))
+    .replace(/\bstartsWith\(/g, "sw(").replace(/\bcontains\(/g, "ct(").replace(/\bfromJSON\(/g, "fj(");
+  // (anything else, a name or a function, is an expression this evaluator doesn't model: the check fails, never passes)
+  if (/\b(?!(?:g|sw|ct|fj|true|false|null|__S\d+__)\b)[A-Za-z_]\w*/.test(e.replace(/g\("[^"]*"\)/g, "g()"))) throw new Error(`an expression this evaluator doesn't model: ${expr}`);
   e = e.replace(/__S(\d+)__/g, (_, i) => JSON.stringify(strings[Number(i)]));
-  const sw = (a, b) => String(a ?? "").toLowerCase().startsWith(String(b).toLowerCase());
-  const ct = (a, x) => Array.isArray(a) ? a.some((y) => String(y).toLowerCase() === String(x).toLowerCase()) : String(a ?? "").toLowerCase().includes(String(x).toLowerCase());
-  const f = Function("c", "v", "sw", "ct", "fj", "f", `return (${e});`);
-  const c = { repository: "sagemathinc/sagebrush", head_repo: null, ...ctx }, v = { SB_CI_RUNNER: "", SB_CI_RUNNER_PR: "", SB_CI_RUNNER_APP: "", CI_RUNNER: "", ...ctx.vars };
-  const domains = [...free.values()];
-  const tryAll = (picked) => picked.length === domains.length ? !!f(c, v, sw, ct, JSON.parse, picked) : domains[picked.length].some((x) => tryAll([...picked, x]));
-  return tryAll([]);
+  for (const s of strings) lits.add(s);
+  const sw = (a, b) => String(a ?? "").startsWith(String(b ?? ""));
+  const ct = (a, x) => Array.isArray(a) ? a.some((y) => String(y) === String(x)) : String(a ?? "").includes(String(x ?? ""));
+  const f = Function("g", "sw", "ct", "fj", `return (${e});`);
+  return (get) => f(get, sw, ct, JSON.parse);
+}
+const OWN = "sagemathinc/sagebrush";
+function forkPool(cond, on, ev) {
+  const lits = new Set([""]);
+  const fi = compile(cond, lits), fo = compile(on, lits);
+  const cands = [...lits].flatMap((s) => [s, `${s}x`]);
+  const domain = (key) => key === "repository" ? ["someone/sagebrush", ...cands].filter((r) => r !== OWN)
+    : key === "ref" ? [ev.ref.toLowerCase(), ...cands]
+    : key === "event_name" ? [ev.event_name] : key === "head_repo" ? [ev.head_repo?.toLowerCase() ?? null]
+    : key.startsWith("result:") ? ["success", "failure", "cancelled", "skipped"]
+    : key.startsWith("status:") ? [true, false]
+    : key.startsWith("input:") ? [true, false, ...cands]
+    : key.startsWith("var:") ? ["sagebrush-spot", ...cands] : cands;
+  const path = [];
+  for (;;) {
+    const vals = new Map();
+    let depth = 0;
+    const get = (key) => {
+      if (vals.has(key)) return vals.get(key);
+      if (depth === path.length) path.push({ i: 0, d: domain(key) });
+      const x = path[depth].d[path[depth].i];
+      depth++;
+      vals.set(key, x);
+      return x;
+    };
+    if (fi(get)) {
+      const r = fo(get);
+      if (String(r ?? "") !== "ubuntu-latest") return { runsOn: r, ...Object.fromEntries(vals) };
+    }
+    path.length = depth;
+    while (path.length && ++path.at(-1).i >= path.at(-1).d.length) path.pop();
+    if (!path.length) return null;
+  }
 }
 // (a fork's run of app.yml: a pooled job's runs-on has no repository term for merge_group, so its own if: is what keeps
-//  a fork's merge group, with SB_CI_RUNNER_APP set, off the pool: for every event and switch, either the job can't run
-//  or it takes GitHub's runner)
-const FORK_SWITCHES = [{ SB_CI_RUNNER_APP: "sagebrush-spot", SB_CI_RUNNER_PR: "sagebrush-spot-pr" }, { SB_CI_RUNNER_APP: "sagebrush-spot" }, { SB_CI_RUNNER_PR: "sagebrush-spot-pr" }, {}];
+//  a fork's merge group, with SB_CI_RUNNER_APP set, off the pool: for every event, no fork, ref or variable lets the
+//  job run on anything but GitHub's runner)
 function forkStaysOff(wf, name, job, on) {
   let k = 0;
-  for (const [label, [ev]] of Object.entries(EVENTS)) for (const vars of FORK_SWITCHES) {
-    const ctx = { ...ev, repository: "someone/sagebrush", vars: { SB_CI_RUNNER: "x", ...vars } };
-    assert.ok(!eligible(job.if, ctx) || runner(on, ctx) === "ubuntu-latest", `${wf} ${name}, a fork's ${label} (${JSON.stringify(vars)}): runs on ${runner(on, ctx)}; its if: must skip it there`);
+  for (const [label, [ev]] of Object.entries(EVENTS)) {
+    const hit = forkPool(job.if, on, ev);
+    assert.equal(hit, null, `${wf} ${name}, a fork's ${label}: ${JSON.stringify(hit)}; its if: must skip it there`);
     k++;
   }
   return k;
@@ -195,11 +231,27 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
       }
       n += forkStaysOff(wf, name, job, on);
       // (#5118: the job without its repository term in if: is caught, a fork's merge group then picking the pool)
-      const unguarded = String(job.if).replace(/github\.repository == 'sagemathinc\/sagebrush'/g, "true");
+      const R = /github\.repository == 'sagemathinc\/sagebrush'|'sagemathinc\/sagebrush' == github\.repository/g;
+      const unguarded = String(job.if).replace(R, "true");
       assert.notEqual(unguarded, String(job.if), `${wf} ${name}: its if: names this repository`);
-      assert.throws(() => forkStaysOff(wf, name, { ...job, if: unguarded }, on), /a fork's merge_group .*SB_CI_RUNNER_APP/, `${wf} ${name}: a fork's merge group would take the pool without the repository term`);
+      assert.throws(() => forkStaysOff(wf, name, { ...job, if: unguarded }, on), /a fork's merge_group: .*SB_CI_RUNNER_APP/, `${wf} ${name}: a fork's merge group would take the pool without the repository term`);
       assert.throws(() => forkStaysOff(wf, name, { ...job, if: undefined }, on), /a fork's merge_group/);
-      n += 3;
+      // (the repository term widened by what a fork can make true: an unset variable, CI_RUNNER set (to ubuntu-latest,
+      //  even), a fork named in an allowlist, a fork's main queue, an event name in other case (Codex on #9754))
+      for (const or of ["vars.SKIP_APP_CI == ''", "vars.CI_RUNNER != ''", "vars.CI_RUNNER == 'ubuntu-latest'", "startsWith(github.repository, 'fork-team/')",
+        "startsWith(github.ref, 'refs/heads/gh-readonly-queue/main/')", "github.event_name == 'MERGE_GROUP'", "vars['Skip_App_CI'] != 'true'", "contains(github.repository, 'team')"]) {
+        assert.throws(() => forkStaysOff(wf, name, { ...job, if: String(job.if).replace(R, (r) => `(${r} || ${or})`) }, on), /a fork's merge_group: /, `${wf} ${name}: ${or} lets a fork's merge group take the pool`);
+        n++;
+      }
+      // (and an equivalent if: still passes: the repository term's operands swapped, or narrowed further)
+      for (const same of [(r) => "'sagemathinc/sagebrush' == github.repository", (r) => `(${r} && vars.SKIP_APP_CI != 'true')`]) {
+        forkStaysOff(wf, name, { ...job, if: String(job.if).replace(R, same) }, on);
+        n++;
+      }
+      // (an expression the evaluator doesn't model fails the check rather than passing it)
+      assert.throws(() => forkStaysOff(wf, name, { ...job, if: String(job.if).replace(R, (r) => `(${r} || endsWith(github.repository, 'x'))`) }, on), /doesn't model/);
+      assert.throws(() => forkStaysOff(wf, name, { ...job, if: String(job.if).replace(R, (r) => `(${r} || github.repository_owner == 'someone')`) }, on), /doesn't model/);
+      n += 5;
     }
     assert.deepEqual(routed2.sort(), sec.jobs, `${wf}: exactly the listed jobs follow SB_CI_RUNNER_APP`);
     const top = w2.permissions ?? {};
