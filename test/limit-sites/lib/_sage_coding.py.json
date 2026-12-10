@@ -15,10 +15,20 @@
   "class": "coverage",
   "owner": "sage"
  },
- "lib/_sage_coding.py :: BCHUnderlyingGRSDecoder.__init__ :: LinearCodeSyndromeDecoder.__init__(self, code, maximum_error_weight=self._radius) #0": {
+ "lib/_sage_coding.py :: BCHUnderlyingGRSDecoder.decode_to_code :: budget = [_sage_ffsub.WORK] #0": {
   "class": "none",
-  "owner": "sage layer (BCH default decoder)",
-  "reason": "the BCH default decoder's radius (designed distance - 1)//2, Sage's decoding radius: a word past it is Sage's DecodingError, a property of the code, not a limit on what is computed"
+  "owner": "sage",
+  "reason": "the BCH decoder's descent to and lift from the splitting field, charged to _sage_ffsub's work budget (Codex review of #9431)"
+ },
+ "lib/_sage_coding.py :: BCHUnderlyingGRSDecoder.decode_to_code :: d = _sage_ffsub.down(c, F, budget, refuse) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the BCH decoder's descent to and lift from the splitting field, charged to _sage_ffsub's work budget (Codex review of #9431)"
+ },
+ "lib/_sage_coding.py :: BCHUnderlyingGRSDecoder.decode_to_code :: w = self._grs_decoder.decode_to_code(_vector(K, [_sage_ffsub.up(a, K, budget, refuse) for a in r])) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the BCH decoder's descent to and lift from the splitting field, charged to _sage_ffsub's work budget (Codex review of #9431)"
  },
  "lib/_sage_coding.py :: LinearCodeSyndromeDecoder.__init__ :: if maximum_error_weight is None: #0": {
   "class": "none",
@@ -43,6 +53,11 @@
  "lib/_sage_coding.py :: LinearCodeSyndromeDecoder.__init__ :: self._max = int(_sa().ZZ(maximum_error_weight)) #0": {
   "class": "none",
   "owner": "sage"
+ },
+ "lib/_sage_coding.py :: _Cartesian._coerces :: except (TypeError, ValueError, AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a membership test: an entry that cannot be read as a vector is not in the product; refuses nothing for size"
  },
  "lib/_sage_coding.py :: _gs_decoding_radius :: tau = _gs_max_radius(C._length, C._dimension) #0": {
   "class": "none",
