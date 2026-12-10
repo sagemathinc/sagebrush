@@ -11,7 +11,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { cleanDoc, pageCount } from "./doc.ts";
-import { boardSvg } from "./svg.ts";
+import { boardSvg, cutNotes } from "./svg.ts";
 import { texSvg } from "../../src/board-math.ts";
 // (the example boards are the corpus's, examples/board/<slug>/: file name -> path)
 import { boardFiles } from "../examples/boards.ts";
@@ -156,6 +156,12 @@ if (process.env.UPDATE) console.log(JSON.stringify(got));
   const fenced = (n, last) => "```\n" + "x\n".repeat(n) + last + "\n```";
   const low = boardSvg({ nodes: [{ id: "zeros", shape: "circle", w: 130, h: 130, text: fenced(5, "00000000000") }, { id: "spaced", shape: "circle", w: 130, h: 130, text: fenced(5, "     x     ") }] });
   check(!low.overflow.length, "an ASCII code line low in a circle, drawn whole (11 digits, a spaced x): not said to be cut: " + low.overflow.join(", "));
+  // (a circle's content taller than its box less its padding, its last line wrapped into the bottom padding and drawn
+  //  whole there: counted where its glyphs are, not as the content's height plus padding; 12 or 13 digits wrap to 11
+  //  and the rest, not said to be cut, in render or check; 23 digits' third line below the circle, still said)
+  const wrap = { nodes: [12, 13, 23].map((k) => ({ id: "z" + k, shape: "circle", w: 130, h: 130, text: fenced(5, "0".repeat(k)) })) };
+  const wr = boardSvg(wrap), wc = cutNotes(cleanDoc(wrap), 0).map((n) => n.id);
+  check(JSON.stringify(wr.overflow) === '["z23"]' && JSON.stringify(wc) === '["z23"]' && wr.svg.includes(">00<"), "a circle's code wrapped into its bottom padding, drawn whole: not said to be cut (render and check); one past it, said: " + JSON.stringify({ render: wr.overflow, check: wc }));
   const other = boardSvg({ nodes: [
     { id: "t300", shape: "circle", w: 300, h: 300, text: fenced(8, "日本語の表示例文を確認するために書") }, { id: "d250", shape: "circle", w: 250, h: 250, detail: fenced(8, "日本語の表示例文を確認するために書") },
     { id: "flags", shape: "circle", w: 200, h: 200, detail: fenced(8, "🇺🇸".repeat(12)) }, { id: "arabic", shape: "circle", w: 146, h: 146, text: fenced(6, "شُ".repeat(6)) },

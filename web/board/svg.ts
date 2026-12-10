@@ -466,10 +466,11 @@ const notePad = (it: Item) => (it.kind === "note" && it.pad ? it.pad : sidePad(i
 const noteContent = (it: Item, preview?: Preview) => content({ title: it.title, text: it.text, code: it.code, hideCode: it.hideCode, detail: it.detail, ref: it.ref, img: it.image, preview }, it.w - 2 * notePad(it) - 2);
 // (whether a note's content is cut by its box: too tall or too wide for it, or, a stadium or circle, out past its round
 //  ends (not a picture alone: drawn as the picture, square, board.css's .board-picture); a shape's lines are drawn
-//  centered, without their indent)
+//  centered, without their indent; a stadium's or circle's height not its box's: its round ends' test counts each line
+//  where it's drawn, an ASCII code line its glyphs, so a last line drawn whole in its bottom padding isn't cut)
 function noteCut(it: Item, c: { ls: Line[]; pic?: number }): boolean {
-  const sp = notePad(it), t = heightOf(c.ls) + (c.pic ? c.pic + 8 : 0);
-  return t + 2 * PAD_Y + 2 + (it.shape === "cylinder" ? 10 : 0) > it.h + 0.5 || c.ls.some((l) => lineWidth(l) - (it.shape ? l.indent : 0) > it.w - 2 * sp - 2 + 0.5) || (it.kind === "note" && isRound(it.shape) && !onlyImage(it) && roundCut(it, c, sp));
+  const sp = notePad(it), t = heightOf(c.ls) + (c.pic ? c.pic + 8 : 0), round = it.kind === "note" && isRound(it.shape) && !onlyImage(it);
+  return (!round && t + 2 * PAD_Y + 2 + (it.shape === "cylinder" ? 10 : 0) > it.h + 0.5) || c.ls.some((l) => lineWidth(l) - (it.shape ? l.indent : 0) > it.w - 2 * sp - 2 + 0.5) || (round && roundCut(it, c, sp));
 }
 // (a code line of ASCII only: drawn in the monospace font its measure counts, so its glyphs are where it's measured,
 //  centered; a line with any other character is drawn partly in a fallback font of widths not known here)
