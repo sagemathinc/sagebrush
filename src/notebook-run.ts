@@ -12,8 +12,8 @@
 // imports, data it reads) are there, as in `sagebrush notebook`.
 //
 // What --write writes, per code cell: its outputs as the notebook keeps them (board-run.ts collect: streams joined,
-// displays, under the same caps), its run time (metadata.sagebrush.ms) and its execution count (the order cells
-// finished in); a cell not run gets no outputs and no count.  Everything else in the file is written back as it was
+// displays, a value as Jupyter's execute_result and an error as its error record, under the same caps), its run
+// time (metadata.sagebrush.ms) and its execution count (the order cells finished in); a cell not run gets no outputs and no count.  Everything else in the file is written back as it was
 // read.  The file is replaced whole (src/fs-write.ts), and only if it is still as it was read: a file changed while
 // the cells ran is left alone, and said.
 //
@@ -204,6 +204,8 @@ async function notebookRunInner(argv: string[], life: { held: boolean }): Promis
       const ran = r.status === "ok" || r.status === "failed" || r.status === "timeout";
       c.outputs = ran ? run.outputs.get(key) ?? [] : [];
       c.execution_count = ran && order.includes(key) ? order.indexOf(key) + 1 : null;
+      // (a value's execution count is its cell's, as Jupyter saves it)
+      for (const o of c.outputs) if (o.output_type === "execute_result") o.execution_count = c.execution_count;
       const md = c.metadata && typeof c.metadata === "object" && !Array.isArray(c.metadata) ? c.metadata : {};
       const sb = md.sagebrush && typeof md.sagebrush === "object" && !Array.isArray(md.sagebrush) ? { ...md.sagebrush } : {};
       if (ran && r.ms !== undefined) sb.ms = r.ms;
@@ -254,7 +256,7 @@ export async function runNotebook(cells: { key: string; code: string }[], o: { m
   try {
     const r = await runCells(interp, cells, {
       mode: o.mode, seedOf: (k) => hex(`${o.seed}:${k}`), timeoutMs: o.timeout * 1000, label, noun: "cell",
-      onMessage: (k, m) => { let l = outputs.get(k); if (!l) outputs.set(k, (l = [])); collect(l, m, kept); },
+      onMessage: (k, m) => { let l = outputs.get(k); if (!l) outputs.set(k, (l = [])); collect(l, m, kept, true); },
     });
     for (const k of r.reactive.times.keys()) finished.add(k);
     const dead = interp.dead();
@@ -290,6 +292,10 @@ function summary(list: any[]): Pick<CellReport, "stdout" | "stderr" | "outputs">
   const outputs: CellReport["outputs"] = [];
   for (const o of list) {
     if (o.output_type === "stream") (o.name === "stderr" ? (stderr += o.text) : (stdout += o.text));
+    // (a value and an error reported as the text they were written as: the report is the same as before they were kept
+    //  as Jupyter's execute_result and error)
+    else if (o.output_type === "error") stderr += o.traceback.join("\n") + "\n";
+    else if (o.output_type === "execute_result" && Object.keys(o.data ?? {}).length === 1 && typeof o.data["text/plain"] === "string") stdout += o.data["text/plain"] + "\n";
     else {
       const d = o.data ?? {}, text = d["text/plain"] ?? d["text/markdown"] ?? d["text/latex"];
       const other = Object.keys(d).find((t) => !t.startsWith("text/"));

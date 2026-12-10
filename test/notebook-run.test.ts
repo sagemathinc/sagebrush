@@ -75,10 +75,37 @@ test("--write: each cell's outputs, run time and the order cells finished in; a 
   assert.deepEqual(by("p").outputs, [{ output_type: "stream", name: "stdout", text: "5\n" }]);
   assert.ok(by("q").execution_count < by("p").execution_count, "q finished before p, which reads it");
   assert.equal(typeof by("p").metadata.sagebrush.ms, "number");
-  assert.equal(by("bad").outputs[0].name, "stderr");
+  // (an error kept as Jupyter's error record, as Jupyter saves `w = 1/0`: ename and evalue, its traceback as lines)
+  assert.equal(by("bad").outputs.length, 1);
+  assert.equal(by("bad").outputs[0].output_type, "error");
+  assert.equal(by("bad").outputs[0].ename, "ZeroDivisionError");
+  assert.equal(by("bad").outputs[0].evalue, "division by zero");
+  assert.equal(by("bad").outputs[0].traceback.at(-1), "ZeroDivisionError: division by zero");
   assert.deepEqual(by("after").outputs, []);
   assert.equal(by("after").execution_count, null);
   assert.deepEqual(saved.metadata.custom, { keep: 1 });
+  rmSync(d, { recursive: true, force: true });
+});
+
+// (audit B1438: a cell's value and its error are Jupyter's execute_result and error records, as Jupyter saves them,
+// not the stream text they are written as; two values in a row are two outputs; the report says the same as before)
+test("--write: a value is an execute_result with its cell's count; an error is an error record", () => {
+  const d = folder();
+  const file = join(d, "r.ipynb");
+  writeFileSync(file, nb([{ id: "one", src: "1" }, { id: "boom", src: "print('before')\nraise ValueError('x')" }, { id: "two", src: "from IPython.display import display\ndisplay(5)\n7" }]));
+  const report = json(run(d, ["r.ipynb", "--json", "--write"]));
+  const saved = JSON.parse(readFileSync(file, "utf8"));
+  const by = (id: string) => saved.cells.find((c: any) => c.id === id);
+  assert.deepEqual(by("one").outputs, [{ output_type: "execute_result", execution_count: by("one").execution_count, data: { "text/plain": "1" }, metadata: {} }]);
+  assert.equal(typeof by("one").execution_count, "number");
+  const boom = by("boom").outputs;
+  assert.deepEqual(boom[0], { output_type: "stream", name: "stdout", text: "before\n" });
+  assert.deepEqual([boom[1].output_type, boom[1].ename, boom[1].evalue, boom[1].traceback.at(-1)], ["error", "ValueError", "x", "ValueError: x"]);
+  const last = by("two").outputs.at(-1);
+  assert.deepEqual(last, { output_type: "execute_result", execution_count: by("two").execution_count, data: { "text/plain": "7" }, metadata: {} });
+  // (the report keeps the text: the value on stdout, the traceback as the error)
+  assert.equal(cell(report, "one").stdout, "1\n");
+  assert.match(cell(report, "boom").error, /ValueError: x/);
   rmSync(d, { recursive: true, force: true });
 });
 
