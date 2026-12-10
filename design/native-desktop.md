@@ -356,7 +356,7 @@ Sagebrush downloads and manages no TeX (§4.1), so the Tectonic measurements of 
 | **N3** | Windows parity | all lanes; the same T1 suite passes on the Windows subprocess |
 | **N4** | The engine as the desktop default; "Your computer" offers the engine alongside the CPython runner (§4.3) | William |
 | **N5** | Later, planned separately: CPython and C extensions, terminals over the protocol, Android native, warm engines | — |
-| **N6** | **superseded, Dec 4, 2026** ([SCOPE.md](../SCOPE.md): "**Out:** compiling LaTeX to PDF"); not scheduled. Was: PDFs (§4.1): detecting the person's installed TeX on every compile (standard locations included), running it, and the guidance message when none is found. Deferred until after N4; its own PR series | all lanes, with T6 passing and §7.1's gate met |
+| **N6** | **superseded, Dec 4, 2026** ([SCOPE.md](../SCOPE.md): "**Out:** compiling LaTeX to PDF"); not scheduled. Was: PDFs (§4.1): detecting the person's installed TeX on every compile (standard locations included), running it, and the guidance message when none is found. Deferred until after N4; its own PR series | — (superseded with N6; was: all lanes, with T6 passing and §7.1's gate met) |
 
 ### 8.1 Tests
 
