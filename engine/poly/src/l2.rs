@@ -1338,7 +1338,7 @@ impl<F: Flt> L2<F> {
     /// "dw", "md2".."md4",
     /// "p<bits>", "exact"), or None when it is not reduced.
     pub fn proved_by(&self, wide: bool) -> Option<String> {
-        let mut m = Meter { left: u64::MAX, bits_cap: u64::MAX, path: ProofPath::Default, budget: None, refused: None, feed: true };
+        let mut m = Meter { left: u64::MAX, bits_cap: u64::MAX, path: ProofPath::Default, budget: None, refused: None, short: 0, feed: true };
         self.proved_by_with(wide, &mut m).ok().flatten()
     }
 
@@ -1616,6 +1616,10 @@ struct Meter<'a> {
     budget: Option<&'a crate::budget::Budget>,
     /// that reservation's refusal (`Stop::Memory`)
     refused: Option<crate::budget::FactorLimit>,
+    /// what a step refused by admission (`Stop::Work` before it ran, so
+    /// with work still left) needed beyond what was left; 0 when the work
+    /// ran out, the stop's work having then used all that was left
+    short: u64,
     /// whether gradual feeding may run: only with no work limit set. A limit
     /// is set against the direct reduction's cost, and feeding can cost a
     /// little more on rows it doesn't speed up, so with a limit the rungs
@@ -1700,7 +1704,7 @@ fn l2_budgeted_with(b: &crate::budget::Budget, basis: Vec<Vec<BigInt>>, cap: u64
         }
     }
     let left = b.work_left();
-    let mut m = Meter { left, bits_cap: cap, path, budget: Some(b), refused: None, feed: b.work_unlimited() };
+    let mut m = Meter { left, bits_cap: cap, path, budget: Some(b), refused: None, short: 0, feed: b.work_unlimited() };
     // (the p-bit path is proof mode's: its stages are charged as such)
     let wide = path == ProofPath::PBit;
     let r = l2_run_metered(basis, wide, rep, &mut m);
@@ -1726,7 +1730,10 @@ fn l2_budgeted_with(b: &crate::budget::Budget, basis: Vec<Vec<BigInt>>, cap: u64
             debited.map_err(L2Err::Refused)?;
             Ok(v)
         }
-        Err(Stop::Work) => Err(L2Err::Refused(b.refuse("l2 work", used.saturating_add(1), left))),
+        // the work needed, past `left`: by what the step refused at its
+        // admission needed beyond what was then left, else (the work ran
+        // out, used == left) by one unit
+        Err(Stop::Work) => Err(L2Err::Refused(b.refuse("l2 work", left.saturating_add(m.short.max(1)), left))),
         Err(Stop::Dependent) => Err(L2Err::Refused(b.internal("l2: dependent rows"))),
         Err(Stop::Memory) => Err(L2Err::Refused(m.refused.take().unwrap_or_else(|| b.internal("l2: a memory stop without its refusal")))),
         Err(stop @ (Stop::Bits { .. } | Stop::Precision { .. })) => {
@@ -1858,7 +1865,7 @@ pub(crate) fn l2_input_bytes(d: u64, n: u64, bits: u64) -> Option<u64> {
 
 #[cfg(any(test, feature = "bench"))]
 fn l2_run(basis: Vec<Vec<BigInt>>, wide: bool, rep: &mut Report) -> Result<Vec<Vec<BigInt>>, (Stop, Vec<Vec<BigInt>>)> {
-    l2_run_metered(basis, wide, rep, &mut Meter { left: u64::MAX, bits_cap: u64::MAX, path: ProofPath::Default, budget: None, refused: None, feed: true })
+    l2_run_metered(basis, wide, rep, &mut Meter { left: u64::MAX, bits_cap: u64::MAX, path: ProofPath::Default, budget: None, refused: None, short: 0, feed: true })
 }
 
 fn l2_run_metered(basis: Vec<Vec<BigInt>>, wide: bool, rep: &mut Report, m: &mut Meter<'_>) -> Result<Vec<Vec<BigInt>>, (Stop, Vec<Vec<BigInt>>)> {
@@ -2136,6 +2143,7 @@ fn rung_step<F: Flt>(mut s: L2<F>, rung: u8, wide: bool, rep: &mut Report, m: &m
             let stages = s.check_stages(wide);
             let all = stages.iter().fold(0u64, |a, (_, c)| a.saturating_add(*c));
             if all > m.left {
+                m.short = all - m.left;
                 return Step::Stopped(Stop::Work, s.into_basis());
             }
             let t1 = clock::start();
@@ -2953,7 +2961,7 @@ mod tests {
         // zero) times a >> s (32 bits)
         let la = crate::budget::limbs(32);
         let first: u64 = (0..d).map(|i| lift_cost(&(0..d).map(|j| BigInt::from((i == j) as u8)).collect::<Vec<_>>(), la)).sum();
-        let meter = |left: u64, cap: u64| Meter { left, bits_cap: cap, path: ProofPath::Default, budget: None, refused: None, feed: true };
+        let meter = |left: u64, cap: u64| Meter { left, bits_cap: cap, path: ProofPath::Default, budget: None, refused: None, short: 0, feed: true };
         for (left, cap, stop_before, why) in [(first - 1, u64::MAX, true, "work"), (first, u64::MAX, false, "work"), (u64::MAX, 31, true, "cap"), (u64::MAX, 32, false, "cap")] {
             STAGE_RUNS.with(|c| c.set(0));
             let mut mt = meter(left, cap);
@@ -3007,7 +3015,7 @@ mod tests {
         // the same work, unfed, on the meter alone (the reduction as before
         // feeding)
         let unfed = |left: u64| -> Option<Vec<Vec<BigInt>>> {
-            let mut mt = Meter { left, bits_cap: cap, path: ProofPath::Default, budget: None, refused: None, feed: false };
+            let mut mt = Meter { left, bits_cap: cap, path: ProofPath::Default, budget: None, refused: None, short: 0, feed: false };
             match l2_run_metered(m.clone(), false, &mut Report::default(), &mut mt) {
                 Ok(v) => Some(v),
                 Err((Stop::Work, _)) => None,
@@ -3037,7 +3045,7 @@ mod tests {
         let m = vec![vec![BigInt::from(1u8), BigInt::zero(), BigInt::zero()], vec![BigInt::zero(), BigInt::from(1u8), BigInt::from(1u8) << 128usize]];
         for k in [1u64 << 63, u64::MAX - 1, 129] {
             let mut rep = Report::default();
-            let mut mt = Meter { left: u64::MAX, bits_cap: u64::MAX, path: ProofPath::Default, budget: None, refused: None, feed: true };
+            let mut mt = Meter { left: u64::MAX, bits_cap: u64::MAX, path: ProofPath::Default, budget: None, refused: None, short: 0, feed: true };
             let out = feed_with(m.clone(), k, &mut rep, &mut mt).map_err(|e| e.0).unwrap();
             assert_eq!(out, m, "step {k}");
             assert!(rep.feed.is_empty(), "step {k}");
