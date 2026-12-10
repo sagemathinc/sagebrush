@@ -536,6 +536,8 @@ def _float_op(name):
                 b = _float53_value(other)
                 if not (b == 0 and "truediv" in name) and not (name == "__rtruediv__" and self == 0):
                     return _float53_from(_round53(_EXACT53[name](_float53_value(float(self)), b)))
+            if name in ("__pow__", "__rpow__") and _nan_pow(float(self), other, name):
+                return Float(float("nan"))
             r = f(float(self), other)
             if r is NotImplemented:
                 return r
@@ -579,6 +581,14 @@ for _n in ("__add__", "__radd__", "__sub__", "__rsub__", "__mul__", "__rmul__", 
            "__rtruediv__", "__pow__", "__rpow__", "__mod__", "__rmod__", "__floordiv__", "__rfloordiv__"):
     setattr(Float, _n, _float_op(_n))
 del _n
+
+
+def _nan_pow(a, b, name):
+    """Whether a**b (b**a for "__rpow__") of two numbers is SymPy's nan for
+    a NaN among them: every power with one is, but to an exact 0 exponent
+    (Python's 1.0**nan and nan**0.0 are 1.0)."""
+    b, x = (a, b) if name == "__pow__" else (b, a)
+    return (b != b or x != x) and not (isinstance(x, int) and x == 0)
 
 
 class Integer(int):
@@ -651,6 +661,8 @@ def _int_op(name):
                     return Integer(w)
                 r = _round53(a - math.floor(a / b) * b)
                 return Float(0.0) if r == 0 else _float53_from(r)
+            if name in ("__pow__", "__rpow__") and _nan_pow(int(self), other, name):
+                return Float(float("nan"))
             try:
                 r = getattr(float, name)(float(self), other)
             except OverflowError:
@@ -1265,10 +1277,10 @@ class Expr(object):
         return self._bin(o, lambda a, b: b / a, "__rtruediv__")
 
     def __pow__(self, o):
-        return self._bin(o, lambda a, b: a ** b)
+        return self._bin(o, lambda a, b: _pow(a, b))
 
     def __rpow__(self, o):
-        return self._bin(o, lambda a, b: b ** a)
+        return self._bin(o, lambda a, b: _pow(b, a))
 
     def __neg__(self):
         return _wrap(-self._e)
@@ -1499,7 +1511,7 @@ def _sub(e, old, new):
     if k == "mul":
         return _prod(args)
     if k == "pow":
-        return args[0] ** args[1]
+        return _pow(args[0], args[1])
     raise _subs_refused("of %s in %s" % (_show(old), e))
 
 
@@ -1548,7 +1560,7 @@ def _pow_subs(e, old, new, b, x):
     """SymPy's Pow._eval_subs for e = b**x: (X**4).subs(X**2, Y) is Y**2,
     (4**X).subs(2**X, Y) is Y**2."""
     if _same(old, b):
-        return new ** _sub(x, old, new)
+        return _pow(new, _sub(x, old, new))
     if _kind(old) != "pow":
         return None
     ob, ox = old.operands()
@@ -1563,7 +1575,7 @@ def _pow_subs(e, old, new, b, x):
             r //= int(fo)
             n += 1
         if n and r == 1:
-            return new ** n
+            return _pow(new, _E.SR(n))
     if _same(b, ob):
         if _kind(x) != "num" or _kind(ox) != "num":
             raise _subs_refused("of %s in %s (a symbolic exponent)" % (_show(old), _show(e)))
@@ -1572,12 +1584,12 @@ def _pow_subs(e, old, new, b, x):
             # (a float exponent: SymPy's Float quotient, an integer value combining)
             p = float(_num(x) if fx is None else fx) / float(_num(ox) if fox is None else fox)
             if p == int(p) or _kind(b) == "num" and _num(b) > 0:
-                return new ** _E.SR(p)
+                return _pow(new, _E.SR(p))
             return None
         p = fx / fox
         # ((b**ox)**p is b**x for an integer p, or a fractional one on a positive base)
         if p.denominator == 1 or _kind(b) == "num" and _frac(b) is not None and _frac(b) > 0:
-            return new ** _sr(p)
+            return _pow(new, _sr(p))
     return None
 
 
@@ -1802,10 +1814,50 @@ def _sort_key(e):
     return ((2, 0, "Symbol"), (1, (str(f),)), x, coeff)
 
 
-def _subs1(e, o, n):
-    # (a symbol through the engine's own subs, which is SymPy's for one; anything else as SymPy's _subs)
-    if o.is_symbol():
+def _is_nan(e):
+    """Whether engine expression e is a NaN number."""
+    if _kind(e) != "num":
+        return False
+    try:
+        v = _num(e)
+    except TypeError:
+        return False
+    return v != v
+
+
+def _pow(b, x):
+    """b**x of engine expressions, as SymPy's Pow: nan for a NaN base or
+    exponent but to an exact 0 exponent (X**nan and 1**nan are nan there;
+    the engine keeps X**nan and makes 0**nan 0, as Sage does)."""
+    if (_is_nan(b) or _is_nan(x)) and not (_kind(x) == "num" and _frac(x) == 0):
+        return _E.SR(float("nan"))
+    return b ** x
+
+
+def _nan_subs(e, o, n):
+    """e with symbol o replaced by NaN n, each power with it SymPy's nan
+    (_pow): the engine's own subs gives (X**Y).subs(...) Sage's 0**nan, 0."""
+    if _same(e, o):
+        return n
+    k = _kind(e)
+    if k not in ("add", "mul", "pow"):
         return e.subs({o: n})
+    ops = list(e.operands())
+    args = [_nan_subs(a, o, n) for a in ops]
+    if all(_same(a, b) for a, b in zip(ops, args)):
+        return e
+    if k == "add":
+        return _sum(args)
+    if k == "mul":
+        return _prod(args)
+    return _pow(args[0], args[1])
+
+
+def _subs1(e, o, n):
+    # (a symbol through the engine's own subs, which is SymPy's for one, but for a NaN value; anything else as
+    # SymPy's _subs)
+    if o.is_symbol():
+        return _nan_subs(e, o, n) if _is_nan(n) else e.subs({o: n})
     return _sub(e, o, n)
 
 
