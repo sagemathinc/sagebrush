@@ -92,6 +92,11 @@ def main():
                       for k, v in sorted(index.items()))
             + "    return None\n")
     index_path.write_text(body)
+    # (the names alone, outside rill-data: a lookup of a set Rill doesn't hold never loads the family)
+    (ROOT / "lib" / "_rill" / "data_index.py").write_text(
+        '"""The R names of the sets in rill-data (lib/_rill/data/), written by scripts/rill-datasets.py: a lookup '
+        'checks here first, so a set Rill doesn\'t hold never loads the family."""\n\nSETS = frozenset((\n'
+        + "".join("    %s,\n" % json.dumps(k) for k in sorted(index)) + "))\n")
 
 
 def _index(path):

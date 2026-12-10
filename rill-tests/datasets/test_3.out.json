@@ -77,6 +77,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 0 0\n[1] 8.3 8.6\n"
+  },
+  {
+   "id": "data-names-not-evaluated",
+   "status": 0,
+   "stderr": "Warning message:\nIn data(paste0(\"ca\", \"rs\")) : data set ‘paste0(\"ca\", \"rs\")’ not found\nWarning message:\nIn data(\"women\", 3) : data set ‘3’ not found\n",
+   "stdout": "[1] \"paste0(\\\"ca\\\", \\\"rs\\\")\"\n[1] TRUE\n[1] \"women\" \"3\"    \n[1] \"trees\"\n[1] \"sleep\"\n[1] \"swiss\"  \"rivers\" \"precip\"\n"
+  },
+  {
+   "id": "data-files-of-several-sets",
+   "status": 0,
+   "stderr": "Warning message:\nIn data(beaver1) : data set ‘beaver1’ not found\nWarning message:\nIn data(stack.loss) : data set ‘stack.loss’ not found\n",
+   "stdout": "[1] \"beaver1\"\n[1] \"stack.loss\"\n[1] \"state\"\n[1] TRUE\n"
+  },
+  {
+   "id": "data-list-missing-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "missing value where TRUE/FALSE needed \n[1] 1\n"
   }
  ],
  "file": "rill-tests/datasets/test_3.R",

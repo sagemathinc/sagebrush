@@ -13,11 +13,16 @@ from . import factors, mem
 from .eval import NotSupported
 from .values import NULL, RList, RVector
 
-# (data()'s files that hold several objects, as R 4.5.3's data() names them: data(state) loads all seven, and
-# data(state.x77) finds no file of that name)
-FILES = {"state": ("state.abb", "state.area", "state.center", "state.division", "state.name", "state.region",
-                   "state.x77")}
-_IN_FILE = {member for members in FILES.values() for member in members}
+# (data()'s files that hold several objects, as R 4.5.3's data() lists them: data(state) loads all seven, and
+# data(state.x77) or data(beaver1) finds no file of that name)
+FILES = {"BJsales": ("BJsales", "BJsales.lead"), "beavers": ("beaver1", "beaver2"), "euro": ("euro", "euro.cross"),
+         "freeny": ("freeny", "freeny.x", "freeny.y"), "penguins": ("penguins", "penguins_raw"),
+         "stackloss": ("stackloss", "stack.loss", "stack.x"),
+         "state": ("state.abb", "state.area", "state.center", "state.division", "state.name", "state.region",
+                   "state.x77"),
+         "sunspot.month": ("sunspot.month", "sunspot.m2014"),
+         "UKLungDeaths": ("ldeaths", "fdeaths", "mdeaths")}
+_IN_FILE = {m for name, members in FILES.items() for m in members if m != name}
 
 
 def _count(node, counts):
@@ -49,10 +54,11 @@ def _build(node):
 
 def stored(name):
     """A fresh copy of the recorded set `name`, or None when it isn't one of rill-data's."""
+    from .data_index import SETS
+    if name not in SETS:
+        return None
     from . import data
     tree = data.tree(name)
-    if tree is None:
-        return None
     counts = {}
     _count(tree, counts)
     with mem.reserve(0, "list", *[(n, t) for t, n in counts.items()]):
@@ -391,40 +397,67 @@ def value(name):
     return stored(name)
 
 
+_DATA_FORMALS = ("list", "package", "lib.loc", "verbose", "envir", "overwrite")
+
+
+def _name_of(sess, arg):
+    """A `...` argument of data() as R names it, never evaluated: a symbol's name, a string's value, otherwise the
+    expression's text (data(paste0("ca", "rs")) looks for a set of that name); through f(...) the caller's
+    expression."""
+    from .eval import LazyArg, _Promise
+    from .fmt import deparse
+    from .values import Sym
+    expr = arg.expr if isinstance(arg, LazyArg) else arg
+    while isinstance(expr, _Promise):
+        expr = expr.expr
+    if isinstance(expr, Sym):
+        return expr.name
+    if isinstance(expr, RVector) and expr.type == "character" and len(expr.data) == 1 and not expr.attrs:
+        if expr.data[0] is None:
+            raise NotSupported("data() of NA")
+        return expr.data[0]
+    if isinstance(expr, (RVector, RList)) and not isinstance(arg, LazyArg):
+        raise NotSupported("data() of a value rather than a name")
+    return deparse(expr)
+
+
 def data_(sess, call, args):
     """data(..., list = character(), package = NULL): copies each named set into the global environment, returning
-    their names invisibly; a name no file has is a warning.  data() alone lists R's sets with their titles, R's
-    help text, which Sagebrush doesn't hold: refused."""
-    from .eval import DATASETS, LazyArg
-    from .values import Sym
-    names = []
+    their names invisibly; a name no file has is a warning.  The `...` names come first, then list's; list is
+    forced before package, as R forces them.  data() alone lists R's sets with their titles, R's help text, which
+    Sagebrush doesn't hold: refused."""
+    from .eval import DATASETS, LazyArg, RError
+    names, given = [], {}
     for formal, arg in args:
-        expr = arg.expr if isinstance(arg, LazyArg) else arg
-        if formal is None or formal == "...":
-            if isinstance(expr, Sym):
-                names.append(expr.name)
-                continue
-            v = sess.evaluate(expr) if isinstance(arg, LazyArg) else arg
-            if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] is not None):
-                raise NotSupported("data() of something other than a name or a string")
-            names.append(v.data[0])
-        elif formal == "list":
-            v = sess.evaluate(expr) if isinstance(arg, LazyArg) else arg
-            if not (isinstance(v, RVector) and v.type == "character" and None not in v.data):
-                raise NotSupported("data(list =) other than a character vector")
-            names += list(v.data)
-        elif formal == "package":
-            v = sess.evaluate(expr) if isinstance(arg, LazyArg) else arg
-            if v is NULL:
-                continue
+        if formal in _DATA_FORMALS:
+            given[formal] = arg
+        else:
+            # (any other tag is part of `...`: data(x = cars) loads cars)
+            names.append(_name_of(sess, arg))
+
+    def forced(arg):
+        return sess.evaluate(arg.expr) if isinstance(arg, LazyArg) else arg
+
+    for formal in given:
+        if formal not in ("list", "package"):
+            raise NotSupported("data(%s =)" % formal)
+    if "list" in given:
+        v = forced(given["list"])
+        if not (isinstance(v, RVector) and v.type == "character"):
+            raise NotSupported("data(list =) other than a character vector")
+        if None in v.data:
+            # (R's own test of each name fails on NA: its error, caught as any R error is)
+            raise RError("missing value where TRUE/FALSE needed", None)
+        names += list(v.data)
+    if "package" in given:
+        v = forced(given["package"])
+        if v is not NULL:
             if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] is not None):
                 raise NotSupported("data(package =) other than one package name")
             if v.data[0] != "datasets":
                 # (R's answer depends on which packages are installed: one without that set warns it isn't found,
                 # one not installed is an error; Sagebrush holds only datasets', so any other is refused)
                 raise NotSupported("data(package =) other than \"datasets\"")
-        else:
-            raise NotSupported("data(%s =)" % formal)
     if not names:
         raise NotSupported("data() listing the data sets (it shows R's help titles, which Sagebrush doesn't hold)")
     # (each set is bound as it is built, in order, as R loads them: a value is never held past its reservation,

@@ -3998,17 +3998,20 @@ fam = lambda: sorted(m for m in sys.modules if m == "_rill.data" or m.startswith
 out = io.StringIO()
 s = Session(out.write, out.write)
 s.evaluate(parse("x <- mean(c(1, 2))")[0])
-cold = fam()
-s.evaluate(parse("y <- swiss$Fertility[1]")[0])
-warm = fam()
 refused = []
-for src in ("presidents", "eurodist", "DNase", "EuStockMarkets", "data()", "data(presidents)", 'data(cars, package = "stats")',
-            'data(list = c("trees", "presidents"))'):
+def attempt(src):
     try:
         s.evaluate(parse(src)[0])
         refused.append("admitted")
     except NotSupported:
         refused.append("refused")
+# (a set Rill doesn't hold is refused without loading the family: its names are in data_index.py)
+for src in ("presidents", "eurodist", "DNase", "EuStockMarkets", "data()", "data(presidents)", 'data(cars, package = "stats")'):
+    attempt(src)
+cold = fam()
+s.evaluate(parse("y <- swiss$Fertility[1]")[0])
+warm = fam()
+attempt('data(list = c("trees", "presidents"))')
 # (data() binds each set as it builds it, in order: the one before a refused set is already bound, never held)
 bound = "trees" in s.globals
 print(json.dumps([cold, warm, s.evaluate(parse("y")[0]).data, refused, bound]))

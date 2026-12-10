@@ -75,3 +75,19 @@ trees$Girth <- trees$Girth * 0
 trees$Girth[1:2]
 rm(trees)
 trees$Girth[1:2]
+#-- data-names-not-evaluated
+print(data(paste0("ca", "rs")))
+exists("cars")
+print(data("women", 3))
+print(data(x = trees))
+f <- function(...) data(...)
+print(f(sleep))
+print(data(list = c("rivers", "precip"), swiss))
+#-- data-files-of-several-sets
+print(data(beaver1))
+print(data(stack.loss))
+print(data(state))
+exists("state.region")
+#-- data-list-missing-name
+tryCatch(data(list = c(NA_character_, "cars")), error = function(e) cat(conditionMessage(e), "\n"))
+print(1L)
