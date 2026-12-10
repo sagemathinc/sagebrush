@@ -274,12 +274,20 @@ def _v_figsize(key, v):
         _bad(key, "Expected 2 values, not %r" % (v,))
 
 
+_TITLELOCS = {"left": "left", "center": "center", "right": "right"}
+
+
 def _v_titleloc(key, v):
-    # (as matplotlib's validator: equal to one of the three, case and all (a string-like value too), kept as that
+    # (as matplotlib's validator: one of the three, case and all (a string-like value too), kept as that
     # location's own str, whatever the value's __str__ says; ported from Matplotlib 3.11.1's rcsetup
-    # ValidateInStrings, matplotlib License)
-    for loc in ("left", "center", "right"):
-        if v == loc:
+    # ValidateInStrings, matplotlib License.  It is a dict lookup, so an unhashable value (a bytearray, a list,
+    # a NumPy array) is the lookup's TypeError, not a ValueError, and nothing is set; a value is found when its hash
+    # and == match a location's, checked here too, as a UserString is found by CPython's lookup and not yet by ours)
+    if v in _TITLELOCS:
+        return _TITLELOCS[v]
+    h = hash(v)
+    for loc in _TITLELOCS:
+        if h == hash(loc) and v == loc:
             return loc
     _bad(key, "%r is not a valid value for %s; supported values are ['left', 'center', 'right']" % (v, key))
 

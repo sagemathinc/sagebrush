@@ -24,3 +24,27 @@ with warnings.catch_warnings(record=True) as w:
 print(any("axes.titlelocation" in str(x.message) for x in w), ax.get_title("right"))`]);
   assert.equal(out, "True OnlyTitle\n");
 });
+
+test("an unhashable axes.titlelocation is the dict lookup's TypeError, as Matplotlib 3.11.1's (#4074), nothing set", () => {
+  // (Matplotlib's validator looks the value up in a dict: a bytearray, list, set or NumPy array fails on its hash; a
+  // hashable value equal to a location and hashing as it does (a UserString) is that location)
+  const out = run(["-c", `import collections, matplotlib, numpy as np
+class S:
+    def __hash__(self): return hash("left")
+    def __eq__(self, o): return o == "left"
+class E:
+    def __eq__(self, o): return True
+    __hash__ = object.__hash__
+with matplotlib.rc_context({"axes.titlelocation": "center"}):
+    for v in (bytearray(b"right"), ["right"], {"right"}, np.array("right"), np.array(["right"]), memoryview(b"right"), E()):
+        try:
+            matplotlib.rcParams["axes.titlelocation"] = v
+            print("set", repr(matplotlib.rcParams["axes.titlelocation"]))
+        except Exception as e:
+            print(type(e).__name__, repr(matplotlib.rcParams["axes.titlelocation"]))
+    for v in (collections.UserString("right"), S()):
+        matplotlib.rcParams["axes.titlelocation"] = v
+        print(repr(matplotlib.rcParams["axes.titlelocation"]))`]);
+  assert.equal(out, "TypeError 'center'\nTypeError 'center'\nTypeError 'center'\nTypeError 'center'\nTypeError 'center'\n" +
+    "ValueError 'center'\nValueError 'center'\n'right'\n'left'\n");
+});
