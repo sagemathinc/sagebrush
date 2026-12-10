@@ -4905,8 +4905,10 @@ def einsum(subscripts, *operands, optimize=False):
                     raise ValueError("Size of label '%s' for operand %d (%d) does not match previous terms (%d)."
                                      % (c, k, sizes[c], n))
         # (two operands: one contraction, NumPy's bmm_einsum, of the second operand with the first, as its path
-        # takes them; one, or every letter kept: its plain einsum)
-        if len(ops) == 2 and _builtins.all(op.dtype.kind in "biufc" for op in ops):
+        # takes them; one, or every letter kept: its plain einsum. Not complex operands: NumPy's matmul runs
+        # OpenBLAS's zgemv/cgemv for them, which Sagebrush's complex matmul does not follow; they keep the products
+        # and sums below, as before)
+        if len(ops) == 2 and _builtins.all(op.dtype.kind in "biuf" for op in ops):
             a_term, b_term = ins.split(",")
             return _bmm_einsum(b_term + "," + a_term + "->" + out, ops[1], ops[0])
     ins = ins.split(",")
@@ -4977,8 +4979,10 @@ def einsum(subscripts, *operands, optimize=False):
         return _np.einsum_zeros(ops, ",".join(ins) + "->" + out, common)
     # (float and complex: NumPy's sums of products, in its iterator's order and its kernels' (einsum_sop); the result
     # laid out as NumPy allocates it. Not an optimized einsum of three or more operands, whose path of pairwise
-    # contractions is not followed here: those are summed as before)
-    if numeric and not viewed and common.kind in "fc" and not (optimize and len(ops) > 2 and set(out) != set(letters)):
+    # contractions is not followed here, nor an optimized complex one of two, whose matmul is zgemv's or cgemv's:
+    # those are summed as before)
+    if numeric and not viewed and common.kind in "fc" and not (optimize and len(ops) > 2 and set(out) != set(letters)) \
+            and not (optimize and len(ops) == 2 and common.kind == "c"):
         return _np.einsum_sop(ops, ",".join(ins) + "->" + out, common)
     acc = None
     for spec, op in zip(ins, ops):

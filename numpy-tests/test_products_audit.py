@@ -280,3 +280,18 @@ for dt, n, k in [(np.float64, 3, 4100), (np.float64, 6, 2051), (np.float32, 5, 8
 # (a vector times a vector, a dot of more than two dimensions, integers: not gemv)
 print(kind(lambda: np.vdot(M2[0], np.ones(4))), kind(lambda: np.dot(M2[0], np.ones(4))), kind(lambda: np.ones((1, 4)) @ M2.T @ np.ones((2, 1))),
       kind(lambda: np.dot(np.stack([M2, M2]), np.ones(4))), kind(lambda: np.array([[3, 1, -3, 1]] * 2) @ np.ones(4, np.int64)))
+# (complex: NumPy's optimized einsum of two is zgemv's or cgemv's matmul, not followed here; Sagebrush keeps its earlier
+# products and sums for it. Pinned: the cases where those agree with NumPy, and every unoptimized one)
+crng = np.random.default_rng(31)
+for di, dt in enumerate((np.complex128, np.complex64)):
+    A = (M2 + 1j * M2[:, ::-1]).astype(dt)
+    X = (crng.choice([1e16, -1e16, 1., -1., 3., .5], size=(3, 6)) + 1j * crng.choice([1e16, -1e16, 1., -1., 2.], size=(3, 6))).astype(dt)
+    Y = (crng.choice([1., -1., 2., .5], size=(6, 4)) + 1j * crng.choice([1., -1., 0.], size=(6, 4))).astype(dt)
+    v6 = (np.ones(6) + 1j * np.arange(6)).astype(dt)
+    cases = [('ij,j->i', A, np.ones(4, dt)), ('j,ij->i', np.ones(4, dt), A), ('ji,j->i', A.T, np.ones(4, dt)),
+             ('ij,j->i', X, v6), ('j,jk->k', v6, Y), ('ij,jk->ik', X, Y), ('ji,j->i', np.ascontiguousarray(X.T), v6),
+             ('ij,j->i', X[:, ::-1], v6), ('bij,j->bi', np.stack([X, X[::-1]]), v6), ('ij,j->i', X, v6.real.astype(np.float64))]
+    agree = {3, 4, 7, 8} | ({6} if di else set())
+    for c, (spec, a, b) in enumerate(cases):
+        for opt in ((True, 'greedy', 'optimal', False) if c in agree else (False,)):
+            print(dt.__name__, spec, opt, kind(lambda: np.einsum(spec, a, b, optimize=opt)))
