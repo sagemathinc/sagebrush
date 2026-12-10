@@ -35,10 +35,13 @@ const root = mkdtempSync(join(tmpdir(), "npm-installed-"));
 let n = 0;
 // an install: the lockfile, and each [key, version] (version null: the directory with no package.json)
 // (dangling: keys installed as symlinks into a store whose entry is gone, as npm's linked strategy leaves them)
-function install(pkgs, { lock = LOCK, links = ["node_modules/local"], linkTo = "local", dangling = [] } = {}) {
+// (lockName: the lockfile's name, npm-shrinkwrap.json for a shrinkwrapped project; shrinkwrap: one more lockfile,
+//  written as npm-shrinkwrap.json beside it)
+function install(pkgs, { lock = LOCK, lockName = "package-lock.json", shrinkwrap = null, links = ["node_modules/local"], linkTo = "local", dangling = [] } = {}) {
   const dir = join(root, String(n++));
   mkdirSync(dir, { recursive: true });
-  if (lock) writeFileSync(join(dir, "package-lock.json"), typeof lock === "string" ? lock : JSON.stringify(lock));
+  if (lock) writeFileSync(join(dir, lockName), typeof lock === "string" ? lock : JSON.stringify(lock));
+  if (shrinkwrap) writeFileSync(join(dir, "npm-shrinkwrap.json"), JSON.stringify(shrinkwrap));
   for (const [key, version] of pkgs) {
     mkdirSync(join(dir, key), { recursive: true });
     if (version !== null) writeFileSync(join(dir, key, "package.json"), version === "bad" ? "{" : JSON.stringify({ version }));
@@ -79,6 +82,15 @@ try {
   }
   ok(/@scope\/tool: a dangling link/.test(first(install(without("node_modules/@scope/tool"), { dangling: ["node_modules/@scope/tool"] }))), "a required package whose linked-install symlink dangles fails, named as such");
   ok(/no lockfile/.test(first(install(FULL, { lock: null }))), "no lockfile fails");
+  // (#4147: npm ci installs from an npm-shrinkwrap.json, and prefers it to a package-lock.json beside it)
+  ok(first(install(FULL, { lockName: "npm-shrinkwrap.json" })) === "ok", "a complete install from an npm-shrinkwrap.json alone passes (#4147)");
+  ok(/@scope\/tool: missing/.test(first(install(without("node_modules/@scope/tool"), { lockName: "npm-shrinkwrap.json" }))), "an incomplete one fails, named: the shrinkwrap is checked, not skipped");
+  {
+    const SMALL = { ...LOCK, packages: { "": LOCK.packages[""], "node_modules/miniflare": LOCK.packages["node_modules/miniflare"] } };
+    const one = [["node_modules/miniflare", "4.1.0"]];
+    ok(first(install(one, { shrinkwrap: SMALL, links: [] })) === "ok", "with both, the shrinkwrap is the one checked (a package only the package-lock.json lists, absent, passes)");
+    ok(check(install(one, { lock: SMALL, shrinkwrap: LOCK, links: [] })).some((p) => /@scope\/tool: missing/.test(p)), "and a package only the shrinkwrap lists, absent, fails");
+  }
   ok(/lockfileVersion 1/.test(first(install(FULL, { lock: { lockfileVersion: 1, dependencies: {} } }))), "a version-1 lockfile (no packages) fails rather than passing unchecked");
   const many = check(install([]));
   ok(many.length === 3 && many.every((p) => /missing/.test(p)), `an empty node_modules reports every non-optional package: ${JSON.stringify(many)}`);
@@ -149,6 +161,12 @@ try {
   const good = cli(install(FULL)), bad = cli(install(without("node_modules/@scope/tool")));
   ok(good.status === 0 && /every locked package installed/.test(good.stdout), `the command exits 0 on a complete install: ${good.status} ${good.stdout}`);
   ok(bad.status === 1 && /::error title=npm ci::/.test(bad.stdout) && /@scope\/tool: missing/.test(bad.stdout), `and 1 on an incomplete one, naming what's missing: ${bad.status} ${bad.stdout}`);
+  {
+    // (#4147's case: a project with no dependencies, its npm-shrinkwrap.json as `npm shrinkwrap` writes it)
+    const sw = install([], { lock: { name: "t", version: "1.0.0", lockfileVersion: 3, requires: true, packages: { "": { name: "t", version: "1.0.0" } } }, lockName: "npm-shrinkwrap.json", links: [] });
+    const r = cli(sw);
+    ok(r.status === 0 && /every locked package installed/.test(r.stdout), `the command exits 0 on a project with only an npm-shrinkwrap.json (#4147): ${r.status} ${r.stdout}`);
+  }
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

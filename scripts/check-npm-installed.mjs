@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// After `npm ci` in DIR: every package its package-lock.json installs is on disk, at the locked version.  npm ci
+// After `npm ci` in DIR: every package its lockfile installs is on disk, at the locked version.  npm ci
 // can exit 0 having left node_modules incomplete (Dec 2 2026: a merge group's web-sync (client) job then failed in
 // its tests with "Cannot find module 'miniflare'", where it should have failed in setup).  This makes such an
 // install a setup failure that names what is missing.
@@ -16,6 +16,8 @@
 // dropped one on purpose: no installed package asks for it (an optional parent for another platform skipped), or it
 // has an install script (npm removes an optional package whose script failed).  Codex review, final round.
 //   node scripts/check-npm-installed.mjs DIR
+// The lockfile is npm-shrinkwrap.json when there is one (npm ci installs from it, preferring it to a package-lock.json
+// beside it, as npm's docs for npm-shrinkwrap.json say), else package-lock.json.
 // scripts/ci-npm-ci.sh runs it after each install; scripts/test-check-npm-installed.mjs tests it.
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -23,8 +25,8 @@ import { pathToFileURL } from "node:url";
 
 /** The problems with DIR's install: [] when every locked package is there at its version. */
 export function check(dir) {
-  const lockPath = join(dir, "package-lock.json");
-  if (!existsSync(lockPath)) return [`${lockPath}: no lockfile`];
+  const lockPath = ["npm-shrinkwrap.json", "package-lock.json"].map((f) => join(dir, f)).find((p) => existsSync(p));
+  if (lockPath === undefined) return [`${join(dir, "package-lock.json")}: no lockfile (nor an npm-shrinkwrap.json)`];
   const lock = JSON.parse(readFileSync(lockPath, "utf8"));
   if (!(lock.lockfileVersion >= 2) || typeof lock.packages !== "object") return [`${lockPath}: lockfileVersion ${lock.lockfileVersion}, not 2 or 3 (no "packages")`];
   // (the lockfile entries installed packages, the project itself among them, ask for as optionalDependencies: each
