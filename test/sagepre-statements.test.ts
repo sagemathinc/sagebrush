@@ -59,10 +59,21 @@ const FIELD_STRINGS: [string, string, string][] = [
   [String.raw`f'{"a\":b"+str(1j)!r}'`, String.raw`f'{"a\":b"+str(ComplexNumber(0, '1'))!r}'`,
     String.raw`f'{"a\":b"+str(ComplexNumber(0, "1"))!r}'`],
   [String.raw`f'{"a\\":b"+str(1j)}'`, String.raw`f'{"a\\":b"+str(1j)}'`, String.raw`f'{"a\\":b"+str(1j)}'`],
+  // (a comment in a field runs to its line's end, a quote in it too (Codex review of #10356); an f-string in a field
+  // is preparsed too, a : in it or not)
+  [`f"""{1r # don't\n} 2.5"""`, `f"""{1 # don't\n} 2.5"""`, `f"""{1 # don't\n} 2.5"""`],
+  [`f'''{f"{2r:>{3r}}" # it's\n}'''`, `f'''{f"{2:>{3}}" # it's\n}'''`, `f'''{f"{2:>{3}}" # it's\n}'''`],
+  [`f'{f":{1r}"}'`, `f'{f":{1}"}'`, `f'{f":{1}"}'`],
+  [`f'{f"a{1r}"}'`, `f'{f"a{1}"}'`, `f'{f"a{1}"}'`],
+];
+// (an f-string in a field, with Sage's quotes in its own field: only from Python 3.12 on, which lets them nest)
+const NESTED_312: [string, string][] = [
+  [`f'{f":{1j}"}'`, `f'{f":{ComplexNumber(0, '1')}"}'`],
+  [`f"{f':{2.5j!r}'}"`, `f"{f':{ComplexNumber(0, '2.5')!r}'}"`],
 ];
 
 test("preparse: a string in an f-string field doesn't end the field (#5423)", () => {
-  for (const [src, want] of FIELD_STRINGS) assert.equal(preparse(src), want, src);
+  for (const [src, want] of [...FIELD_STRINGS, ...NESTED_312]) assert.equal(preparse(src), want, src);
 });
 
 test("the CPython package's preparser agrees on those literals and field strings, and before Python 3.12 writes the other quotes", () => {
@@ -71,14 +82,16 @@ test("the CPython package's preparser agrees on those literals and field strings
   const file = join(__dirname, "..", "..", "lib", "sagebrush", "preparse.py");
   const ROWS = [...IMAGINARY, ...FIELD_STRINGS];
   // (the version the preparser sees: this Python's, or 3.11 set before it runs)
-  const run = (version: string) => {
+  const run = (version: string, rows: string[][] = ROWS) => {
     const script = "import importlib.util, json, sys\n" + version +
       "spec = importlib.util.spec_from_file_location('pp', sys.argv[1]); pp = importlib.util.module_from_spec(spec); spec.loader.exec_module(pp)\n" +
       "print(json.dumps([pp.preparse(s) for s in json.loads(sys.stdin.read())]))\n";
-    const r = spawnSync("python3", ["-I", "-c", script, file], { input: JSON.stringify(ROWS.map(([s]) => s)), encoding: "utf8" });
+    const r = spawnSync("python3", ["-I", "-c", script, file], { input: JSON.stringify(rows.map(([s]) => s)), encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
     return JSON.parse(r.stdout);
   };
   assert.deepEqual(run(""), ROWS.map(([, now]) => now));
+  if (!/^3\.(10|11)\./.test(spawnSync("python3", ["-I", "-c", "import sys; print(sys.version)"], { encoding: "utf8" }).stdout))
+    assert.deepEqual(run("", NESTED_312), NESTED_312.map(([, now]) => now));
   assert.deepEqual(run("sys.version_info = (3, 11, 0)\n"), ROWS.map(([, , old]) => old));
 });

@@ -282,6 +282,12 @@ def _fstring(lit, raw=False):
                     j += 2 if lit[j] == "\\" else 1
                 j = min(j + len(q), len(lit))
                 continue
+            elif d == "#":
+                # (a comment in the field, from Python 3.12 on, runs to its line's end: a quote in it, # don't, is
+                # not a string's)
+                k = lit.find("\n", j)
+                j = len(lit) if k < 0 else k
+                continue
             j += 1
         inner, ls = _strip(lit[i + 1:j])
         expr = _expression(inner)
@@ -290,18 +296,18 @@ def _fstring(lit, raw=False):
             # ComplexNumber(0, '1'), are then the other kind; from 3.12 on they stay as Sage writes them, so a debug
             # field, f'{1j=}', shows Sage's text; the field's own strings are still placeholders here)
             debug = re.fullmatch(r"(.*[^=!<>])(=\s*)", inner, re.S)
-            text = _restore(_expression(debug.group(1)), ls) + debug.group(2) if debug else ""
+            text = _literals(_expression(debug.group(1)), ls) + debug.group(2) if debug else ""
             if debug and "'" in text and not raw and lit[:3] != "'''":
                 # (a debug field whose text has the string's quote: written out as the literal text Python 3.12
                 # would show, quote escaped, then the value, as = gives it: repr unless a conversion or a format
                 # spec follows; so f'{1j=}' shows ComplexNumber(0, '1')= on 3.10 too)
                 esc = text.replace("\\", "\\\\").replace("{", "{{").replace("}", "}}").replace("'", "\\'")
-                out.append(esc + "{" + _restore(_expression(debug.group(1)).replace("'", '"'), ls)
+                out.append(esc + "{" + _literals(_expression(debug.group(1)).replace("'", '"'), ls)
                            + ("!r" if lit[j:j + 1] == "}" else ""))
                 i = j
                 continue
             expr = expr.replace("'", '"')
-        out.append("{" + _restore(expr, ls))
+        out.append("{" + _literals(expr, ls))
         i = j
     return "".join(out)
 
@@ -311,7 +317,11 @@ def preparse(source):
     code, lits = _strip(source)
     code = _expression(code)
     code = "\n".join(_calculus(_generators(line, lits), lits) for line in code.split("\n"))
+    return _literals(code, lits)
 
+
+def _literals(code, lits):
+    # (the placeholders restored, each f-string's fields preparsed: an f-string in a field too, f'{f":{1r}"}')
     def lit(m):
         prefix, k = m.group(1), int(m.group(2))
         s = lits[k]

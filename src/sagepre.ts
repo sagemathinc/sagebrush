@@ -89,6 +89,11 @@ function preparseFString(lit: string, f: (code: string) => string): string {
         const q = lit.startsWith(d.repeat(3), j) ? d.repeat(3) : d;
         for (j += q.length; j < lit.length && !lit.startsWith(q, j); j += lit[j] === "\\" ? 2 : 1);
         j = Math.min(j + q.length, lit.length) - 1;
+      } else if (d === "#") {
+        // (a comment in the field, from Python 3.12 on, runs to its line's end: a quote in it, # don't, is not a
+        // string's)
+        const k = lit.indexOf("\n", j);
+        j = (k < 0 ? lit.length : k) - 1;
       }
     }
     out += "{" + f(lit.slice(i + 1, j));
@@ -353,7 +358,16 @@ export function preparse(source: string): string {
   const [code, lits] = stripLiterals(source);
   let L = expression(code);
   L = L.split("\n").map((line) => calculus(generators(line, lits), lits)).join("\n");
-  // f-strings: their fields are code (prefix letters stay before the placeholder)
-  return L.replace(/([rRbBuUfF]*)\0(\d+)\0/g, (_, prefix: string, k: string) =>
-    prefix + (/[fF]/.test(prefix) ? preparseFString(lits[+k], (c) => expression(stripLiterals(c)[0]) === c ? c : restore(expression(stripLiterals(c)[0]), stripLiterals(c)[1])) : lits[+k]));
+  return restoreLiterals(L, lits);
+}
+
+/** The placeholders restored, each f-string's fields preparsed: their fields are code (prefix letters stay before the
+ *  placeholder), and an f-string in a field is preparsed too, f'{f":{1r}"}'. */
+function restoreLiterals(code: string, lits: string[]): string {
+  return code.replace(/([rRbBuUfF]*)\0(\d+)\0/g, (_, prefix: string, k: string) =>
+    prefix + (/[fF]/.test(prefix) ? preparseFString(lits[+k], (c) => {
+      const [s, ls] = stripLiterals(c);
+      const e = expression(s);
+      return e === c ? c : restoreLiterals(e, ls);
+    }) : lits[+k]));
 }
