@@ -170,6 +170,9 @@ export const STEP_REVIEWED = {
     "the cloud-dev.yml keys-dev, the health check: node deploy/keys-dev.mjs health (GETs of the keys Worker's /healthz, no credential), writing $RUNNER_TEMP/keys/health.json",
   "1c8b860a5894c73c920c1b1ce39f2958982fbf3098be88f6477213dcf0a14e30":
     "the cloud-dev.yml keys-dev, the report: mkdir under $RUNNER_TEMP, node deploy/keys-dev.mjs report (the summary to $GITHUB_STEP_SUMMARY; on a failure, a comment on the open auto-dev issue, never a new one)",
+  // (cloud-dev-rollback.yml record: no environment and no secret; issues: write only for one comment)
+  "9d88ee029ec2a3cbc606e48e32f3f7a496af4b3edaf608e6775c554d9cd6c2e1":
+    "the cloud-dev-rollback.yml record: node deploy/dev-rollback.mjs report (GETs of DEV's /api/version or the keys Worker's /healthz, the summary to $GITHUB_STEP_SUMMARY, one comment on the open auto-dev issue, never a new one; runs and fetches no code)",
   "0b74c48bad13141c9dc9f85d0b1705bde1c5e6d65ac1ff8d33356834f161738c":
     "the cloud-prod.yml deploy, the artifact: echo to $RUNNER_TEMP/step, node deploy/check-artifact.mjs",
   "86730545901bccfc706c762ae05df1224b55f614fb4d59b519d04000b258938d":
@@ -243,6 +246,13 @@ export const ENV_REVIEWED = {
   APP_SLUG: "flake-quarantine.yml: the pins App's slug, the list commit's author (scripts/flake-quarantine.mjs)",
   HOURS: "flake-quarantine.yml: how far back the detector reads merge-group runs, checked to be 1 to 72 by scripts/flake-quarantine.mjs",
   KEYS_DEPLOY: "the cloud-dev.yml keys-dev: the keys Worker's cf deploy step's outcome, read by keys-dev.mjs report",
+  // (cloud-dev-rollback.yml: the dispatch's inputs and the rollback job's result, read only by dev-rollback.mjs, which
+  // checks the inputs itself and prints them only as plain text)
+  ROLLBACK_WORKER: "cloud-dev-rollback.yml: the input worker, checked by dev-rollback.mjs to be one of the two DEV Workers",
+  ROLLBACK_VERSION: "cloud-dev-rollback.yml: the input version, checked by dev-rollback.mjs to be a full lowercase version id",
+  ROLLBACK_REASON: "cloud-dev-rollback.yml: the input reason, free text, written into the summary and the issue comment by dev-rollback.mjs only",
+  ROLLBACK_RESULT: "cloud-dev-rollback.yml record: the rollback job's result (one line of JSON), read by dev-rollback.mjs report",
+  ROLLBACK_JOB: "cloud-dev-rollback.yml record: the rollback job's outcome, read by dev-rollback.mjs report",
 };
 // where a redirection may write: nowhere a later command reads code from ($GITHUB_ENV and $GITHUB_PATH, which set a
 // later step's environment and PATH, are not here)

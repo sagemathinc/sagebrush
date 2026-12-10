@@ -584,7 +584,7 @@ fn slot_take(handle: f64) -> Option<(usize, sagebrush_ledger::Reservation)> {
 /// parse (no-cliffs plan C r10; callers adopt it as their caps go).
 pub fn memory_error_value(r: &sagebrush_ledger::Refusal) -> Value {
     json!({ "what": r.what, "row": r.row, "need": r.need, "allowance": r.allowance, "live": r.live, "outstanding": r.outstanding,
-            "total": r.total, "status": r.status.name(), "joint": r.joint, "retired": r.retired })
+            "total": r.total, "status": r.status.name(), "joint": r.joint, "retired": r.retired, "available": r.available })
 }
 
 /// After a trap (an error aborts in WebAssembly): "err\x1fKind\x1fmessage"
@@ -667,10 +667,34 @@ thread_local! {
     /// A memory refusal a dispatched op met, for call's typed "memory" reply
     /// (in place of its error text).
     static REFUSED: std::cell::RefCell<Option<sagebrush_ledger::Refusal>> = const { std::cell::RefCell::new(None) };
+    /// Reservations an op keeps until call has written its reply (the
+    /// reply's text is made after the op returns): released by call, on
+    /// every path, once the reply string exists.
+    static HELD_FOR_REPLY: std::cell::RefCell<Vec<sagebrush_ledger::Reservation>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Keep a reservation until call has serialized the reply.
+fn hold_for_reply(r: sagebrush_ledger::Reservation) {
+    HELD_FOR_REPLY.with(|h| h.borrow_mut().push(r));
+}
+
+/// Releases what ops held for their reply when dropped: call's guard,
+/// dropped after the returned string is made (an unwinding too).
+struct ReleaseHeld;
+
+impl Drop for ReleaseHeld {
+    fn drop(&mut self) {
+        HELD_FOR_REPLY.with(|h| h.borrow_mut().clear());
+    }
 }
 
 /// The same JSON call natively (examples/atlas.rs builds the atlas with it).
 pub fn call(req: &str) -> String {
+    // (what an op held for its reply is released once the reply's text
+    // exists, or as an interrupt unwinds; a wasm trap doesn't unwind, and
+    // the next call's start releases it)
+    HELD_FOR_REPLY.with(|h| h.borrow_mut().clear());
+    let _release = ReleaseHeld;
     REFUSED.with(|c| c.borrow_mut().take());
     // (an internal error's provenance: cleared here, read by error_json)
     let _ = sagebrush_poly::take_internal_raised();
@@ -1238,6 +1262,67 @@ fn with_rounds<T>(v: &Value, f: impl FnOnce() -> Result<T, String>) -> Result<T,
     }
 }
 
+/// The bytes `zz_gcd_op` reserves for operands of `hex_a` and `hex_b`
+/// hexadecimal digits (a sign aside): the decoded operands (dashu's heap
+/// words, `wire::bigint_heap_words`), the facade call's peak
+/// (`sagebrush_bigint::gcd_call_peak_bytes`, its results included), the
+/// reply (three results of at most the larger operand's digits, each in the
+/// reply's Value and again in its text), then an eighth more and 64 KiB for
+/// the allocator's own overhead (headers, alignment, the rounding of each
+/// block).  None on an overflow.
+fn zz_gcd_reservation(hex_a: u64, hex_b: u64) -> Option<u64> {
+    let (bits_a, bits_b) = (hex_a.checked_mul(4)?, hex_b.checked_mul(4)?);
+    let limbs = |bits: u64| bits.div_ceil(64);
+    let heap = |bits: u64| sagebrush_wire::bigint_heap_words(limbs(bits))?.checked_mul(8);
+    let inputs = heap(bits_a)?.checked_add(heap(bits_b)?)?;
+    let call = sagebrush_bigint::gcd_call_peak_bytes(bits_a, bits_b)?;
+    let reply = hex_a.max(hex_b).checked_add(2)?.checked_mul(3 * 2)?.checked_add(1024)?;
+    let total = inputs.checked_add(call)?.checked_add(reply)?;
+    total.checked_add(total / 8)?.checked_add(64 << 10)
+}
+
+/// "zz_gcd" (a, b), "zz_xgcd" (a, b) and "zz_invmod" (a, m > 0): the gcd,
+/// the extended gcd (Euclid's cofactors, checked: g = s a + t b) and the
+/// inverse of a modulo m in [0, m) (null when there is none), every integer
+/// as signed hexadecimal, never decimal (no quadratic conversion, whatever
+/// the size).  The call's bytes are reserved before any integer is decoded
+/// (`zz_gcd_reservation`); refused, the typed memory reply.
+fn zz_gcd_op(f: &str, v: &Value) -> Result<Value, String> {
+    let k2 = if f == "zz_invmod" { "m" } else { "b" };
+    let text = |k: &str| v.get(k).and_then(Value::as_str).ok_or_else(|| format!("{}: '{}' must be a hexadecimal integer", f, k));
+    let (ta, tb) = (text("a")?, text(k2)?);
+    let digits = |t: &str| u64::try_from(t.trim_start_matches('-').len()).unwrap_or(u64::MAX);
+    let need = zz_gcd_reservation(digits(ta), digits(tb)).ok_or_else(|| format!("{}: operands too large to bound", f))?;
+    let held = match sagebrush_ledger::reserve(f, need) {
+        Ok(r) => r,
+        Err(sagebrush_ledger::EngineError::Memory(r)) => {
+            let m = format!("{}: the call's memory reservation was refused", f);
+            REFUSED.with(|c| *c.borrow_mut() = Some(r));
+            return Err(m);
+        }
+        Err(e) => return Err(e.to_string()),
+    };
+    // (held until call has written the reply, whose text the reservation counts)
+    hold_for_reply(held);
+    let parse = |k: &str, t: &str| BigInt::parse_bytes(t.as_bytes(), 16).ok_or_else(|| format!("{}: '{}' is not a hexadecimal integer", f, k));
+    let (a, b) = (parse("a", ta)?, parse(k2, tb)?);
+    let hex = |x: &BigInt| x.to_str_radix(16);
+    match f {
+        "zz_gcd" => Ok(json!({ "g": hex(&sagebrush_bigint::gcd(&a, &b)) })),
+        "zz_xgcd" => {
+            let (e, _) = sagebrush_bigint::extended_gcd_metered(&a, &b);
+            Ok(json!({ "g": hex(&e.gcd), "s": hex(&e.x), "t": hex(&e.y) }))
+        }
+        _ => {
+            if b.sign() != sagebrush_bigint::Sign::Plus {
+                return Err(format!("{}: the modulus must be positive", f));
+            }
+            let (x, _) = sagebrush_bigint::modinv_metered(&a, &b);
+            Ok(json!({ "inv": x.as_ref().map(hex) }))
+        }
+    }
+}
+
 /// A ledger reservation for an op, a memory refusal recorded for call's
 /// typed "memory" reply (its text the error).
 fn op_reserve(what: &str, bytes: u64) -> Result<sagebrush_ledger::Reservation, String> {
@@ -1293,6 +1378,23 @@ fn bernoulli_op(v: &Value) -> Result<Value, String> {
         BERNOULLI_TABLE.with(|c| drop(c.borrow_mut().replace(resident)));
     }
     Ok(json!({ "num": b.numer().to_str_radix(16), "den": b.denom().to_str_radix(16) }))
+}
+
+/// "partitions_p" (n): p(n) in hexadecimal, by the Hardy-Ramanujan-Rademacher
+/// formula (sagebrush_arith::partitions_hrr: every term's error proven, the
+/// integer certified).  The call's peak (partitions_hrr::peak_bytes, a
+/// closed form in n) is reserved first; n outside the route's range is a
+/// cap refusal.
+fn partitions_p_op(v: &Value) -> Result<Value, String> {
+    use sagebrush_arith::partitions_hrr as hrr;
+    let n = v.get("n").and_then(Value::as_u64).ok_or("partitions_p: 'n' must be a nonnegative integer")?;
+    let peak = hrr::peak_bytes(n).ok_or_else(|| format!("partitions_p: n = {} is outside [{}, {}]", n, hrr::N_MIN, hrr::N_MAX))?;
+    let _held = op_reserve("partitions_p", peak)?;
+    match hrr::partitions_hrr(n) {
+        Ok(p) => Ok(json!(p.to_str_radix(16))),
+        // (never a value: the sum is recomputed with more guard bits first)
+        Err(e) => Err(format!("partitions_p: internal error, the sum did not certify ({:?})", e)),
+    }
 }
 
 /// "c0,c1,..." in hexadecimal, each optionally signed (no decimal
@@ -1852,8 +1954,12 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             Ok(json!({ "units": units.to_string(), "bits": bits }))
         }
         "is_prime" => Ok(json!(sagebrush_classgroup::api::is_prime(&big1(v.get("n"))?))),
+        // ---- integer gcd, extended gcd and inverse (the Sage and Magma layers' route above their crossovers) ----
+        "zz_gcd" | "zz_xgcd" | "zz_invmod" => zz_gcd_op(f, v),
         // ---- Sage's bernoulli from its crossover: the shared table (engine/bigint exact.rs), admitted ----
         "bernoulli" => bernoulli_op(v),
+        // ---- Sage's number_of_partitions from its crossover: Hardy-Ramanujan-Rademacher, certified ----
+        "partitions_p" => partitions_p_op(v),
         "nf_data" => {
             let d = typed(sagebrush_classgroup::api::nf_data(&bigs(v.get("f"))?))?;
             Ok(json!({ "degree": d.degree, "r1": d.r1, "r2": d.r2, "disc": d.disc.to_string(), "index": d.index.to_string(),
