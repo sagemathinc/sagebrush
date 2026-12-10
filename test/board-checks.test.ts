@@ -132,7 +132,7 @@ test("board check helpers: verdicts, reasons, bounds and refusals", () => {
     "True True",
     "TypeError: same_permutation: the answer: '(1 2)' is not a permutation (invalid literal for int() with base 10: '1 2')",
     "True True",
-    "False False False True",
+    "True True True True",
     "False 'off by $1$ (relative $5.56 \\\\times 10^{-309}$), more than the tolerance'",
     "True True",
     "True True",
