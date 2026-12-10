@@ -4182,6 +4182,441 @@
     "warnings": []
   },
   {
+    "id": "SP1180-O3-tolerance-010",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "3f160f0425a6c348"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "3eed9852a910f8de"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "bf0c85ba4b92890a"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-tolerance-011",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "3f160f0425a6c348"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "3eed9852a910f8de"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "bf0c85ba4b92890a"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-tolerance-012",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "40c3880000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "40acbd96bd215e74"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "407f1dee520336a2"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "3fdd0e5311f63dd0"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-tolerance-013",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        2
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "40c3880000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "40acbd96bd215e74"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "407f1dee520336a2"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3ff0000000000000"
+              },
+              {
+                "kind": "float",
+                "bits": "3fdd0e5311f63dd0"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-tolerance-014",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "40c3880000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "40acbd96bd21d75c"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "407f1dee52027a0d"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fdd0e531179df2e"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-tolerance-015",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "0000000000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3f160f0429613002"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3eed9852d96eaab6"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "bf0c85ba4cb2702b"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "SP1180-O3-tolerance-016",
+    "value": {
+      "kind": "array",
+      "dtype": "float64",
+      "shape": [
+        4,
+        1
+      ],
+      "values": {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "40c3880000000000"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "40acbd96bd1f3add"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "407f1dee5201a4e2"
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "items": [
+              {
+                "kind": "float",
+                "bits": "3fdd0e530e607f9f"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
     "id": "SP1180-O3-full-output-001",
     "value": {
       "kind": "full-output",
