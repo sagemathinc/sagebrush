@@ -116,6 +116,9 @@ it("sec2 U3: p- names on a content root are the project pages'; only role hosts 
 // entry's own config, with its path exactly "/*"; the bare root never as a route or URL.
 const ENTRY_CONFIG = "web/cocalc-entry-worker/wrangler.jsonc";
 const HOSTS = /(?<![a-z0-9.-])(?:(?<label>[a-z0-9*][a-z0-9*.-]*)\.)?(?<root>(?:sagebrush|cocalc)usercontent\.(?:com|dev))(?![a-z0-9-])(?<path>\/[^\s"'`]*)?/gi;
+// (the text before a host that makes it a route: the value of a "pattern" or "route" key, or a string in a "routes" list)
+const ROUTE_VALUE = /(?<![\w$-])["']?(?:pattern|route)["']?\s*[:=]\s*["'`]?$/i;
+const ROUTES_ITEM = /(?<![\w$-])["']?routes["']?\s*[:=]\s*\[(?:\s*["'`][^"'`\n]*["'`]\s*,)*\s*["'`]$/i;
 function stripComments(text, hash = false) {
   let out = "", q = null;
   for (let i = 0; i < text.length; i++) {
@@ -135,8 +138,10 @@ function scanHosts(file, text) {
     const { label, root, path } = m.groups;
     const before = m.input.slice(Math.max(0, m.index - 3), m.index);
     if (label === undefined) {
-      // (the bare root: a zone name or a list of roots is fine; as a URL or route pattern it would serve the apex)
-      if (path !== undefined || before.endsWith("://")) problems.push(`${file}: ${root}${path ?? ""}: the bare content root is never served`);
+      // (the bare root: a zone name or a list of roots is fine; as a URL or route pattern it would serve the apex, and as a
+      // pattern or route value with no path it is a Custom Domain or apex route)
+      const lead = m.input.slice(Math.max(0, m.index - 200), m.index);
+      if (path !== undefined || before.endsWith("://") || ROUTE_VALUE.test(lead) || ROUTES_ITEM.test(lead)) problems.push(`${file}: ${root}${path ?? ""}: the bare content root is never served`);
       continue;
     }
     const host = `${label}.${root}`, wild = label === "*";
@@ -159,6 +164,16 @@ it("sec2 U3, the scan: comments, case, other wildcards and the bare root", () =>
   bad(ENTRY_CONFIG, entry(r("*.sagebrushusercontent.com/download/*")), /the whole host/, "the entry's wildcard on a narrower path");
   bad("web/other/wrangler.jsonc", entry(r("sagebrushusercontent.com/*")), /bare content root/, "the apex as a route");
   bad("web/x.ts", 'const u = "https://sagebrushusercontent.dev/x";', /bare content root/, "the apex as a URL");
+  // (the apex with no path: a Custom Domain or an apex route, in JSON, TOML, YAML or code; a zone name or a list of roots is no route)
+  bad("web/other/wrangler.jsonc", entry('{ "pattern": "sagebrushusercontent.com", "custom_domain": true }'), /sagebrushusercontent\.com: the bare content root/, "the apex as a Custom Domain");
+  bad("web/other/wrangler.jsonc", entry('{ "custom_domain": true, "pattern": "SagebrushUserContent.dev" }'), /bare content root/, "a Custom Domain, key order and case");
+  bad("web/other/wrangler.toml", 'routes = [{ pattern = "sagebrushusercontent.com", custom_domain = true }]', /bare content root/, "TOML: a Custom Domain");
+  bad("web/other/wrangler.toml", 'route = "sagebrushusercontent.dev"', /bare content root/, "TOML: the apex as the one route");
+  bad("web/other/wrangler.toml", 'routes = ["files.sagebrushusercontent.com/*", "sagebrushusercontent.com"]', /bare content root/, "a list of route strings");
+  bad("x.yml", "pattern: sagebrushusercontent.com", /bare content root/, "YAML: an unquoted pattern");
+  bad("web/x.ts", 'const r = { pattern: "cocalcusercontent.com", custom_domain: true };', /bare content root/, "code: a route object");
+  for (const ok of ['{ "zone_name": "sagebrushusercontent.com" }', 'export const ROOTS = ["cocalcusercontent.com", "cocalcusercontent.dev"];', 'zone_pattern = "sagebrushusercontent.com"', 'const routes2 = "sagebrushusercontent.com";'])
+    assert.deepEqual(scanHosts("web/other/wrangler.jsonc", ok).problems, [], ok);
   bad("x.yml", 'host: "p-x.sagebrushusercontent.dev" # files.sagebrushusercontent.dev', /project pages'/, "YAML: a # comment is dropped, the value kept");
   // (comments: a reserved name only in a comment is no route, and a comment never hides one)
   assert.deepEqual(scanHosts(ENTRY_CONFIG, entry(`${r("*.sagebrushusercontent.com/*")} // not p-files.sagebrushusercontent.com`)).problems, []);
