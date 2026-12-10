@@ -932,7 +932,7 @@ test("a master push the merge queue already tested (CI_QUEUE_TESTED): every test
     assert.equal(o.queue_tested, "true");
     // (the matrices' contents, read only by jobs now off, and the counts aren't selections; app_build is app.yml's,
     // which a queue-tested push doesn't change; deploy_gate, below)
-    const kept = new Set(["wasm_build", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "app_build", "pin_commit", "deploy_gate"]);
+    const kept = new Set(["shadow_plan", "wasm_build", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "app_build", "pin_commit", "deploy_gate"]);
     for (const [k, v] of Object.entries(o)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${files.join()}: ${k}=${v}`);
     assert.equal(o.wasm_build, "true");
     // (the DEV deploy's gate: web-sync's seven hosted and LTI shards, and only those)
@@ -974,7 +974,7 @@ test("master's pin commit (a push to master changing only wasm/pins.json): no te
   const push = { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" };
   const o = classify(["wasm/pins.json"], "", push);
   assert.equal(o.pin_commit, "true");
-  const kept = new Set(["wasm_build", "pin_commit", "mpmath_backends", "web_sync_shards", "files", "app_build", "queue_tested", "deploy_gate"]);
+  const kept = new Set(["shadow_plan", "wasm_build", "pin_commit", "mpmath_backends", "web_sync_shards", "files", "app_build", "queue_tested", "deploy_gate"]);
   for (const [k, v] of Object.entries(o)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([o.wasm_build, o.queue_tested], ["true", "false"]);
   // (a master commit too: the DEV deploy's gate runs)
@@ -992,7 +992,7 @@ test("the pin's own merge queue group (its whole diff is wasm/pins.json): no tes
   const group = { GITHUB_EVENT_NAME: "merge_group" };
   const o = classify(["wasm/pins.json"], "", group);
   assert.equal(o.pin_group, "true");
-  const kept = new Set(["wasm_build", "pin_commit", "pin_group", "mpmath_backends", "web_sync_shards", "files", "app_build", "queue_tested"]);
+  const kept = new Set(["shadow_plan", "wasm_build", "pin_commit", "pin_group", "mpmath_backends", "web_sync_shards", "files", "app_build", "queue_tested"]);
   for (const [k, v] of Object.entries(o)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([o.wasm_build, o.pin_commit], ["true", "false"]);
   // (the pins and one other file, a group that deletes or renames them, a pull request or push of the pins: the usual
@@ -1162,7 +1162,7 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   // (since batch merging, Dec 7 2026: no merge_group run follows, so the affected-only examples, web-browser groups and
   // engine-cpython stay, exactly as an ordinary pull request selects them)
   const affected = ["examples_ids", "examples_matrix", "web_groups", "web_matrix", "engine_cpython"];
-  const kept = new Set(["size_inputs", "wasm_build", "pr_light", "node_tests", "census", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long", ...affected]);
+  const kept = new Set(["shadow_plan", "size_inputs", "wasm_build", "pr_light", "node_tests", "census", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long", ...affected]);
   for (const [k, v] of Object.entries(on)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([on.size_inputs, on.wasm_build], ["true", off.wasm_build]);
   for (const k of affected) assert.equal(on[k], off[k], k);
@@ -1256,4 +1256,39 @@ test("node-tests passes the full-tier selection to the scipy long ratchet", () =
   assert.ok(job, "node-tests job exists");
   const step = job.split("- name: Node tests,")[1]?.split(/\n      - /)[0];
   assert.match(step ?? "", /^          SAGEBRUSH_FULL_TIER: \$\{\{ needs\.changes\.outputs\.full \}\}$/m);
+});
+
+// The path-aware plan, shadow only (Dec 10 2026): a pull request whose every path is mapped gets its exact jobs; one
+// unmapped path keeps today's selection; nothing else in the outputs changes with it.
+test("shadow plan: mapped paths give their jobs plus the gates; an unmapped path keeps today's selection", () => {
+  const plan = (files: string[], env: Record<string, string> = {}) => JSON.parse(classify(files, "", env).shadow_plan);
+  const m = plan(["lib/_matlab_numeric.py", "lib/numpy/core.py"]);
+  assert.equal(m.mapped, true);
+  assert.deepEqual(m.rules, ["matlab", "numpy"]);
+  assert.deepEqual(m.would_run, ["census", "changes", "checks", "conformance", "language-node", "node-tests", "size-base", "size-gate"]);
+  assert.ok(m.would_skip.includes("web-browser") && m.would_skip.includes("engine-rust") && !m.would_skip.includes("node-tests"));
+  const l = plan(["web/latex/x.ts", "articles/latex/a.md", "bench/latex/run.mjs"]);
+  assert.deepEqual(l.rules, ["latex"]);
+  assert.ok(l.would_run.includes("web-browser") && l.would_run.includes("web-artifacts") && !l.would_run.includes("node-tests"));
+  assert.deepEqual(plan(["lib/_sage_matrix.py"]).would_run, ["census", "changes", "checks", "conformance", "node-tests", "size-base", "size-gate"]);
+  const u = plan(["lib/_matlab.py", "README.md"]);
+  assert.equal(u.mapped, false);
+  assert.equal(u.would_run, "all");
+  assert.deepEqual(u.unmapped, ["README.md"]);
+  assert.equal(plan(["lib/_matlab.py"], { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).mapped, false, "only a pull request gets a plan");
+});
+
+test("shadow plan: shadow only, no other output changes with it", () => {
+  const files = ["lib/_matlab_numeric.py"];
+  const withPlan = classify(files);
+  const { shadow_plan, ...rest } = withPlan;
+  assert.ok(shadow_plan);
+  // (the same selection as the classification without the plan key: its suites are today's)
+  assert.equal(rest.node_tests, "true");
+  assert.equal(rest.census, "true");
+});
+
+test("shadow plan: ci.yml logs it in the changes job, for pull requests, through env (no expression in the script)", () => {
+  const yml = readFileSync(join(__dirname, "..", "..", ".github", "workflows", "ci.yml"), "utf8");
+  assert.match(yml, /- name: the path-aware plan, shadow only[^\n]*\n\s+if: github\.event_name == 'pull_request'\n\s+env:\n\s+SHADOW_PLAN: \$\{\{ steps\.paths\.outputs\.shadow_plan \}\}\n\s+run: echo "shadow_plan \$SHADOW_PLAN" \| tee -a "\$GITHUB_STEP_SUMMARY"/);
 });
