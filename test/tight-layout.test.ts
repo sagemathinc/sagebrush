@@ -121,3 +121,57 @@ print([t.get_text() for t in ax.get_xticklabels()], [t.get_text() for t in ax.ge
     "['', '', ''] ['', '']",
   ]);
 });
+
+test("tight_layout leaves room for the minor tick labels too (#5018): a minor label as far out as the same major one, less the 1.6 pt their ticks' length and pad differ by", () => {
+  // (matplotlib's layout counts every drawn tick's label, major and minor; its minor tick is 2 pt long with a 3.4 pt
+  // pad, the major one 3.5 pt with 3.5 pt: at 100 dpi on a 6.4 x 4.8 in figure, 1.6 pt is 1.6/72*100/640 of its
+  // width and 1.6/72*100/480 of its height. Its ticks, hidden or not, reach the spine out by their length; minor
+  // ticks out of the view or at a major tick aren't drawn.)
+  const out = run(`
+import json
+import matplotlib.pyplot as plt
+def run(f):
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    f(ax)
+    fig.tight_layout()
+    p = ax.get_position()
+    plt.close(fig)
+    return [p.x0, p.y0, p.x1]
+def twin(minor):
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    t = ax.twinx()
+    t.set_yticks([])
+    t.set_yticks([.5], ["WIDEWIDE"], minor=minor)
+    fig.tight_layout()
+    return ax.get_position().x1
+r = {}
+for minor in (True, False):
+    k = "minor" if minor else "major"
+    r["y " + k] = run(lambda ax: (ax.set_yticks([]), ax.set_yticks([.5], ["WIDE"], minor=minor, rotation=45)))[0]
+    r["x " + k] = run(lambda ax: (ax.set_xticks([]), ax.set_xticks([.5], ["WIDE"], minor=minor, rotation=45)))[1]
+    r["ylabel " + k] = run(lambda ax: (ax.set_yticks([]), ax.set_yticks([.5], ["WIDEWIDE"], minor=minor), ax.set_ylabel("y")))[0]
+    r["twin " + k] = twin(minor)
+r["labelrotation"] = run(lambda ax: (ax.set_yticks([]), ax.set_yticks([.5], ["WIDEWIDE"], minor=True), ax.tick_params(axis="y", which="minor", labelrotation=90)))[0]
+r["upright"] = run(lambda ax: (ax.set_yticks([]), ax.set_yticks([.5], ["WIDEWIDE"], minor=True)))[0]
+r["bare"] = run(lambda ax: ax.set_yticks([]))[0]
+r["hidden"] = run(lambda ax: (ax.set_yticks([]), ax.set_yticks([.5], ["WIDE"], minor=True), ax.tick_params(axis="y", which="minor", labelleft=False)))[0]
+r["outside"] = run(lambda ax: (ax.set_yticks([]), ax.set_yticks([5], ["WIDE"], minor=True), ax.set_ylim(0, 1)))[0]
+r["at major"] = run(lambda ax: (ax.set_yticks([.5], [""]), ax.set_yticks([.5], ["WIDEWIDE"], minor=True)))[0]
+print(json.dumps(r))
+`);
+  const r = JSON.parse(out.trim().split("\n").pop()!);
+  const near = (a: number, b: number, what: string) => assert.ok(Math.abs(a - b) <= 1e-12, `${what}: ${a}, expected ${b}`);
+  const dx = 1.6 / 72 * 100 / 640, dy = 1.6 / 72 * 100 / 480;
+  const pad = 1.08 * 10 / 72 / 6.4;
+  near(r["y minor"], r["y major"] - dx, "turned minor y label");
+  near(r["x minor"], r["x major"] - dy, "turned minor x label");
+  near(r["ylabel minor"], r["ylabel major"] - dx, "y label beside minor labels");
+  near(r["twin minor"], r["twin major"] + dx, "a twin's minor labels on the right");
+  assert.ok(r["labelrotation"] < r["upright"], "minor labels turned by tick_params(which='minor', labelrotation=90) are narrower");
+  near(r["bare"], pad, "no ticks");
+  near(r["hidden"], pad + 2 / 72 * 100 / 640, "hidden minor labels: their ticks only");
+  near(r["outside"], pad, "a minor tick out of the view");
+  near(r["at major"], pad + 3.5 / 72 * 100 / 640, "a minor tick at a major one");
+});
