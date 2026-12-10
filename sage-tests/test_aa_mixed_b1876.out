@@ -1,0 +1,14 @@
+1 reciprocal times an equal value is 1 | True | bool
+1b same operand | True | bool
+1c its minimal polynomial | x - 1 | Univariate Polynomial Ring in x over Rational Field
+1d quotient of equal values | True | bool
+2 ZZ of AA 3/2 | ERR ValueError
+2b ZZ of AA 3 | 3 | Integer Ring
+3 RNDU 1/AA(0) | -infinity | Real Field with 2 bits of precision and rounding RNDU
+3b RNDD 1/AA(0) | +infinity | Real Field with 2 bits of precision and rounding RNDD
+4 AA^RDF | 7.999999999999998 | Real Double Field
+4b AA^RR | 8.00000000000000 | Real Field with 53 bits of precision
+5 pow mod | ERR TypeError
+6 AA in RIF | True | bool
+6b RIF of AA | 2 | Real Interval Field with 53 bits of precision
+6c RIF of AA sqrt2 | 1.414213562373095? | Real Interval Field with 53 bits of precision
