@@ -112,4 +112,25 @@ fn composition_reserves_its_peak_within_a_small_factor() {
         assert!(reserved >= peak, "{na}x{nb}: reserved {reserved} < peak {peak}");
         assert!(reserved <= 5 * peak, "{na}x{nb}: reserved {reserved} > 5 x peak {peak}");
     }
+    // A very sparse outer polynomial, an affine inner one (x + c) and a
+    // constant one: (outer, inner) as tokens.
+    let sparse = format!("{}1", "0,".repeat(4000));
+    let dense = poly(4097, 20, 1, 4098);
+    let affine = poly(257, 20, 1, 258);
+    let cases = [
+        ("x^4000 o 1+x+x^2", sparse.clone(), "1,1,1".to_string()),
+        ("x^4000 o 3-x", sparse, "3,-1".to_string()),
+        ("4097 terms o x+1", dense.clone(), "1,1".to_string()),
+        ("4097 terms o x+3", dense.clone(), "3,1".to_string()),
+        ("4097 terms o 3", dense, "3".to_string()),
+        ("257 terms o x+1", affine.clone(), "1,1".to_string()),
+        ("257 terms o 5-x", affine.clone(), "5,-1".to_string()),
+        ("257 terms o x/3+1/2", affine, "1/2,1/3".to_string()),
+    ];
+    for (name, a, b) in &cases {
+        let (reserved, peak) = measure(a, b);
+        println!("{name}: reserved {reserved} peak {peak} ratio {:.2}", reserved as f64 / peak as f64);
+        assert!(reserved >= peak, "{name}: reserved {reserved} < peak {peak}");
+        assert!(reserved <= 5 * peak, "{name}: reserved {reserved} > 5 x peak {peak}");
+    }
 }
