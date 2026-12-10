@@ -51,3 +51,21 @@ for base, v in ((complex, 1.5 - 2j), (complex, complex(float("inf"), -0.0)), (by
     "",
   ].join("\n"));
 });
+
+test("a reversed subclass whose __reversed__ returns itself stays that one iterator, as CPython's", () => {
+  const out = py(`
+class R(reversed):
+    def __reversed__(self):
+        return self
+a = R((10, 20, 30))
+b = R(a)
+print(b is a, next(a), next(b))
+class Seq:
+    def __len__(self): return 2
+    def __getitem__(self, i): return (1, 2)[i]
+r = R(Seq())
+s = R(r)
+print(type(r).__name__, type(s).__name__, r is s, next(s), next(r))
+`);
+  assert.equal(out, "True 30 20\nR R True 2 1\n");
+});

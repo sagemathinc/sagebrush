@@ -5017,17 +5017,19 @@ method(type, "mro", (c: any) => mroImplementation(c).filter((x: any) => !x.$hidd
 // Types whose instances are runtime JS objects: a subclass instance is the
 // base type's object re-prototyped onto the subclass.
 // `fields`: the layout's own implementation property names (not Python attributes).
-export function subclassable(P: PyType, jsClass: any, fields: string[] = []) {
+export function subclassable(P: PyType, jsClass: any, fields: string[] = [], copyReturnedArg = false) {
   P.$jsBase = jsClass;
   if (fields.length) P.$impl = new Set(fields);
-  // (a subclass's instance is the base type's object, re-prototyped; when the base call handed back one of its own
-  // arguments, as complex(z) gives z itself, a copy of it, so the caller's object keeps its type and value)
+  // (a subclass's instance is the base type's object, re-prototyped; for a value type (copyReturnedArg: complex),
+  // when the base call handed back one of its own arguments, as complex(z) gives z itself, a copy of it, so the
+  // caller's object keeps its type and value. An iterator type's argument handed back is kept as it is: a reversed
+  // subclass whose __reversed__ returns itself stays that one iterator, as CPython's)
   const adopt = (cls: any, o: any, args: any[]) => {
     if (cls === P) return o;
     // (every own property, non-enumerable and Symbol-keyed ones too, so no hidden slot or cache is dropped; the copy
     // is a plain object, right for these bases: an Array-backed base, if one ever joins, needs Array.from plus its $
     // fields instead)
-    if (args.includes(o)) o = Object.create(Object.getPrototypeOf(o), Object.getOwnPropertyDescriptors(o));
+    if (copyReturnedArg && args.includes(o)) o = Object.create(Object.getPrototypeOf(o), Object.getOwnPropertyDescriptors(o));
     Object.setPrototypeOf(o, cls.$ctor!.prototype);
     return o;
   };
