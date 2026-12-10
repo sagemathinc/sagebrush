@@ -164,7 +164,11 @@ export class Emitter {
       if (r.kind === "classcell" || r.kind === "free") this.useClass(r.kind === "free" ? r.scope : null);
       if (r.kind === "classcell") this.cellOf(r.scope);
     }
-    return this.loadRes(resolve(this.fn.scope, id), id);
+    const r = resolve(this.fn.scope, id);
+    // (a class body reading a name it declares nonlocal: its namespace first (a prepared one may have it), then the
+    // cell, as CPython's LOAD_FROM_DICT_OR_DEREF; a store still goes to the cell)
+    if (this.fn.scope.kind === "class" && r.kind === "free" && this.fn.scope.nonlocals.has(id)) return this.loadRes({ kind: "class", outer: r }, id);
+    return this.loadRes(r, id);
   }
   // the JS name of a class's cell (scope.ts: cellName), the class now making one
   cellOf(cls: Scope): string {
@@ -765,6 +769,29 @@ export class Emitter {
     const localsExpr = (): string => {
       if (scope.kind === "module") return "R.moduleLocals($g)";
       if (scope.kind === "class") return "R.classLocals($ns)";
+      // (an inlined comprehension, PEP 709: its frame is its enclosing scope's, so locals() is a function's own
+      // locals (and the free variables it reads), then each enclosing inlined comprehension's variables and its own,
+      // an inner one's taking a name's place; in a class or module body, the comprehensions' variables alone)
+      if (scope.kind === "comp" && scope.inlined) {
+        const chain: Scope[] = [];
+        let b: Scope = scope;
+        while (b.kind === "comp" && b.inlined && b.parent !== null) {
+          chain.unshift(b);
+          b = b.parent;
+        }
+        const names: string[] = [];
+        const add = (x: string) => void (names.includes(x) || names.push(x));
+        if (b.kind === "function" && !b.annotation) {
+          for (const x of b.bound) if (!b.globals.has(x)) add(x);
+          for (const x of b.before.keys()) if (x !== "__class__" && resolve(b, x).kind === "free") add(x);
+        }
+        for (const c of chain) for (const x of c.bound) if (!c.globals.has(x)) add(x);
+        const vals = names.map((x) => {
+          const r = resolve(scope, x);
+          return r.kind === "local" || r.kind === "free" ? js(x) : "undefined";
+        });
+        return `R.localsDict(${JSON.stringify(names)}, [${vals.join(", ")}])`;
+      }
       const ls = [...scope.bound].filter((x) => !scope.globals.has(x));
       const vs = ls.map((x) => (resolve(scope, x).kind === "global" ? "undefined" : js(x)));
       // (an annotation scope's: its format parameter, and in a class the

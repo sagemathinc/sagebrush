@@ -1,0 +1,13 @@
+annotation-only [1] (1,)
+{'x': <class 'int'>} False
+prepared nonlocal [1] (1,)
+after (3,) (1,)
+class locals [[['i', 'j']]] [[1]]
+function locals [[['b', 'i', 'j']]] [['b', 'i']]
+qualnames ['<lambda>'] {'<lambda>'} {0: '<lambda>'} <genexpr>.<lambda>
+function qualnames (['q.<locals>.<lambda>'], [['q.<locals>.<lambda>']], 'q.<locals>.<genexpr>.<lambda>')
+class qualnames ['Q.<lambda>'] [['Q.<lambda>']]
+method qualnames ['Q.m.<locals>.<lambda>']
+SyntaxError no binding for nonlocal 'x' found
+SyntaxError no binding for nonlocal 'x' found
+SyntaxError no binding for nonlocal 'a' found

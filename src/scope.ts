@@ -24,6 +24,9 @@ export class Scope {
   nonlocalLines = new Map<string, number>();
   isGenerator = false;
   isAsync = false;
+  // a list, set or dict comprehension, inlined into its enclosing scope as CPython 3.12+'s (PEP 709): it adds no level
+  // to the qualified names of what is defined in it (a generator expression keeps its own)
+  inlined = false;
   // the JS name of this class's cell, once a function of the class uses its
   // __class__ (by name, or by naming super): the class body makes the cell
   // and passes it as __classcell__ (set while the class's functions are
@@ -202,8 +205,10 @@ class Collector {
 
   newScope(kind: ScopeKind, name: string, node: object): Scope {
     // (CPython: a name the enclosing scope declares global is qualified as
-    // the module's)
-    const prefix = this.s.kind === "module" || this.s.globals.has(name) ? "" : this.s.kind === "function" ? `${this.s.qualname}.<locals>.` : `${this.s.qualname}.`;
+    // the module's; an inlined comprehension qualifies nothing, so the prefix is its nearest enclosing scope's)
+    let q = this.s;
+    while (q.inlined && q.parent !== null) q = q.parent;
+    const prefix = q.kind === "module" || this.s.globals.has(name) || q.globals.has(name) ? "" : q.kind === "function" ? `${q.qualname}.<locals>.` : `${q.qualname}.`;
     const sc = new Scope(kind, name, this.s, prefix + name);
     this.s.children.set(node, sc);
     return sc;
@@ -254,8 +259,10 @@ class Collector {
         if (this.s.kind !== "module" && (this.s.globals.has(t.id) || this.s.nonlocals.has(t.id))) {
           throw new SyntaxErr(`annotated name '${t.id}' can't be ${this.s.globals.has(t.id) ? "global" : "nonlocal"}`, st.line);
         }
+        // (an annotated name without a value is the scope's own, as CPython's DEF_LOCAL: in a class, its body then
+        // reads it from the class namespace and the globals, never from an enclosing function)
         if (st.value) this.bindTarget(t);
-        else if (this.s.kind !== "module" && this.s.kind !== "class") this.bind(t.id);
+        else if (this.s.kind !== "module") this.bind(t.id);
         this.mark(this.s, t.id, ANNOT);
         return;
       }
@@ -318,7 +325,7 @@ class Collector {
           if (this.s.globals.has(n)) throw new SyntaxErr(`name '${n}' is nonlocal and global`, st.line);
           this.declare(n, "nonlocal", st.line);
           this.s.nonlocals.add(n);
-          if (this.s.kind !== "class") this.s.nonlocalLines.set(n, st.line);
+          this.s.nonlocalLines.set(n, st.line);
         });
       case "Raise":
         if (st.exc) this.expr(st.exc);
@@ -400,6 +407,7 @@ class Collector {
         this.expr(e.generators[0].iter);
         const cs = this.newScope("comp", e.kind === "gen" ? "<genexpr>" : `<${e.kind}comp>`, e);
         if (e.kind === "gen") cs.isGenerator = true;
+        else cs.inlined = true;
         const saved = this.s;
         this.s = cs;
         e.generators.forEach((g, i) => {
