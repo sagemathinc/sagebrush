@@ -63,7 +63,7 @@ class Patch:
     """A shape on an Axes (the common options of matplotlib's patches)."""
 
     def __init__(self, *, color=None, facecolor=None, fc=None, edgecolor=None, ec=None, fill=True, alpha=None,
-                 linewidth=None, lw=None, label=None, linestyle=None, ls=None, zorder=None, hatch=None, **kw):
+                 linewidth=None, lw=None, label=None, linestyle=None, ls=None, zorder=None, hatch=None, visible=True, **kw):
         face = facecolor if facecolor is not None else fc
         edge = edgecolor if edgecolor is not None else ec
         # (color sets both, as matplotlib's; a facecolor or edgecolor given overrides it)
@@ -79,6 +79,9 @@ class Patch:
         self._alpha, self._lw, self._label = alpha, linewidth if linewidth is not None else lw, label
         self._face_default = "#1f77b4"  # (matplotlib's patch.facecolor, C0; add_patch's own)
         self.axes = None
+        # (through the setter, as matplotlib's: a value it can't compare (an array) refused here, not when drawn)
+        self._visible = True
+        self.set_visible(visible)
 
     def __repr__(self):
         # (matplotlib's: str() is the readable form, repr() the object's)
@@ -95,7 +98,19 @@ class Patch:
         return self._alpha
 
     def get_visible(self):
-        return True
+        return self._visible
+
+    def set_visible(self, b):
+        # (as matplotlib's Artist: compared first, so a value it can't compare (an array) is refused with nothing
+        # changed, and an equal one (1 for True) is not stored; a new one kept as given. Every shape add_patch drew of
+        # it (added twice, two) hidden or shown again now, and again from get_visible() each time it is drawn)
+        if b != self._visible:
+            self._visible = b
+            if self.axes is not None:
+                from matplotlib.pyplot import _sync_visible
+                for q in self.axes._prims:
+                    if q.__dict__.get("_patch") is self:
+                        _sync_visible(q)
 
     def get_zorder(self):
         return 1  # (matplotlib's patches')
@@ -359,7 +374,7 @@ class FancyArrow(Polygon):
     length unless length_includes_head; shape 'full', 'left' or 'right';
     overhang the fraction its head's back is swept; head_starts_at_zero."""
 
-    _KW = {"color", "facecolor", "fc", "edgecolor", "ec", "fill", "alpha", "linewidth", "lw", "label"}
+    _KW = {"color", "facecolor", "fc", "edgecolor", "ec", "fill", "alpha", "linewidth", "lw", "label", "visible"}
 
     def __init__(self, x, y, dx, dy, *, width=0.001, length_includes_head=False, head_width=None,
                  head_length=None, shape="full", overhang=0, head_starts_at_zero=False, **kw):

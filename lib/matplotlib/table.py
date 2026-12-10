@@ -422,7 +422,8 @@ class Table:
             c.set_x(c.get_x() + ox)
             c.set_y(c.get_y() + oy)
         for c in self._cells.values():
-            c._set_text_position(T)  # (where it is drawn, in display pixels, as matplotlib's draw sets it)
+            if c.get_visible():  # (an invisible cell's text not moved, as matplotlib's Cell.draw returns first)
+                c._set_text_position(T)  # (where it is drawn, in display pixels, as matplotlib's draw sets it)
 
     def __repr__(self):
         return "<matplotlib.table.Table object at 0x%x>" % (id(self) & 0xffffffffffff)
@@ -450,6 +451,8 @@ class _TablePrim(Primitive):
         out = []
         for key in sorted(t._cells):  # (in order of their keys, as matplotlib draws them)
             c = t._cells[key]
+            if not c.get_visible():
+                continue  # (an invisible cell neither filled, edged nor its text drawn, as matplotlib's Cell.draw)
             x, y, w, h = (float(v) for v in (c.get_x(), c.get_y(), c.get_width(), c.get_height()))
             # (the cell's path, its hidden edges moves: filled as matplotlib fills it, the pieces each closed, a
             # piece that is a line or a point nothing)
