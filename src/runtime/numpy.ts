@@ -5265,11 +5265,17 @@ function strTolist(a: StrArray): any {
 const STR_CMP: Record<string, (c: number) => boolean> = {
   equal: (c) => c === 0, not_equal: (c) => c !== 0, less: (c) => c < 0, less_equal: (c) => c <= 0, greater: (c) => c > 0, greater_equal: (c) => c >= 0,
 };
+// (a str or np.str_ as NumPy's 0-d array of it: its length the dtype's, its element trailing NULs dropped, embedded
+// ones kept)
+function strScalarArray(o: any): StrArray {
+  const s = String(Obj.unbox(o));
+  return new StrArray(strDtype(Math.max(1, cpLen(s))), [stripNuls(s)], [], []);
+}
 function strCompare(op: string, a: StrArray, o: any, ufunc = false): NDArray {
   let b: StrArray | null = null, other: number[] = [];
   if (o instanceof StrArray) b = o;
   // (a scalar as an element is stored: trailing NULs dropped, embedded ones kept, as NumPy compares it)
-  else if (strLike(o)) b = new StrArray(strDtype(Math.max(1, cpLen(Obj.unbox(o)))), [stripNuls(String(Obj.unbox(o)))], [], []);
+  else if (strLike(o)) b = strScalarArray(o);
   else if (isSeq(o)) {
     const r = fromPy(o, null, undefined, true) as any;
     if (r instanceof StrArray) b = r;
@@ -5729,10 +5735,31 @@ function objAstype(a: ObjArray, dtype: any): ObjArray | StrArray | NDArray {
   });
   return out;
 }
+// (a string, or data whose first element, NPY_MAXDIMS levels down at most, is one: a list that holds itself ends)
+function strLead(x: any): boolean {
+  for (let d = 0; d <= OBJ_MAXDIMS && isSeq(x) && !strLike(x); d++) {
+    const items = seqItems(x);
+    if (items.length === 0) return false;
+    x = items[0];
+  }
+  return strLike(x);
+}
 // an operand of an object array's operation as an object array: one already,
 // another array's elements, or any Python value (a sequence as np.array(x,
-// dtype=object) makes it; anything else a 0-d element)
-const objOperand = (v: any): ObjArray => (v instanceof ObjArray ? v : v instanceof NDArray || v instanceof StrArray ? toObj(v) : objFromPy(v, true));
+// dtype=object) makes it; anything else a 0-d element). Strings, a string or
+// data that starts with one, are NumPy's asarray of them first, cast to
+// object: a string array (its elements' trailing NULs dropped, so
+// np.str_('\0') and '\0' meet '' as ''), or an object array when other
+// objects are among them
+const objOperand = (v: any): ObjArray => {
+  if (v instanceof ObjArray) return v;
+  if (v instanceof NDArray || v instanceof StrArray) return toObj(v);
+  if (strLead(v)) {
+    const r: any = fromPy(v, null, undefined, true);
+    return r instanceof ObjArray ? r : toObj(r);
+  }
+  return objFromPy(v, true);
+};
 
 function objGetitem(a: ObjArray, key: any): any {
   const r = resolveIndex(NO(a), key);
@@ -6598,6 +6625,10 @@ newBuiltinModule("_numpy", (m) => {
       // (a string array: its comparisons, a flipped one for a string on the left; else refused)
       if (x instanceof StrArray) return STR_CMP[op] ? strCompareOut(op, x, y, true) : strRefuse();
       if (y instanceof StrArray) return STR_CMP[op] ? strCompareOut(STR_FLIP[op], y, x, true) : strRefuse();
+      // (a string scalar, np.str_ or str: a comparison ufunc as of its 0-d string array, np.equal(np.str_('\0'), '')
+      // np.True_)
+      if (STR_CMP[op] && strLike(x)) return strCompareOut(op, strScalarArray(x), y, true);
+      if (STR_CMP[op] && strLike(y)) return strCompareOut(STR_FLIP[op], strScalarArray(y), x, true);
       const wa = pyScalar(x, true), wb = pyScalar(y, true);
       const spec = BIN[op];
       if (wa && wb && wa.kind !== "c" && wb.kind !== "c" && spec) {

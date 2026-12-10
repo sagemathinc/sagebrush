@@ -246,8 +246,12 @@ export function kwDone(names: any[], f?: any): void {
     // (a str subclass's key as its str only when its type keeps str's __hash__ and __eq__: then it is the same key as
     // that str; one with its own is a key of its own, which the call can't pass by name, so refused as before)
     const kt = k instanceof Obj.PrimBox && typeof k.$v === "string" && Obj.isinstance(k, T.str) ? Obj.typeOf(k) : null;
-    if (kt !== null && !strKeyOwn(kt)) names[i] = k.$v;
-    else raise(T.TypeError, "keywords must be strings");
+    // (the key object itself kept beside its name, names.$keys, for a callee's **kwargs dict, which holds it as
+    // CPython's does: f(**{np.str_('a'): 1}) gives back that np.str_)
+    if (kt !== null && !strKeyOwn(kt)) {
+      names[i] = k.$v;
+      ((names as any).$keys ??= [])[i] = k;
+    } else raise(T.TypeError, "keywords must be strings");
   }
 }
 

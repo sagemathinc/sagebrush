@@ -452,7 +452,8 @@ export function bindArgs(name: string, s: Signature, pos: any[], names: string[]
       kwonly[m] = values[i];
       continue;
     }
-    if (kwdict !== undefined) dictSet(kwdict, k, values[i]);
+    // (a str subclass's key as the call was given it, index.ts's kwDone)
+    if (kwdict !== undefined) dictSet(kwdict, (names as any).$keys?.[i] ?? k, values[i]);
     else if (j >= 0) raise(T.TypeError, `${name}() got some positional-only arguments passed as keyword arguments: '${k}'`);
     else raise(T.TypeError, `${name}() got an unexpected keyword argument '${k}'`);
   }
@@ -2028,14 +2029,28 @@ export function dictKeyHash(d: PyDict, k: any): number | undefined {
   return primitiveKey(k) !== undefined ? undefined : keyHash(d, k);
 }
 
+// (a str key, or one that is the key of its str, missing from the table: a key held by its hash (a str subclass with
+// its own __eq__ or __hash__) that hashes as it and compares equal to it, as CPython's lookup compares any key of the
+// same hash: K('ab') whose __eq__ declines is found by 'ab' through str's reflected ==)
+function strBucket(d: PyDict, s: string, k: any): any {
+  const list = d.$buckets?.get(hooks.hash(s));
+  if (list !== undefined) for (const e of list) if (e.k === k || hooks.eq(e.k, k)) return e;
+  return undefined;
+}
+
 export function dictGet(d: PyDict, k: any, kh?: number): any {
-  if (typeof k === "string") return d.$m.get(k);
+  if (typeof k === "string") {
+    const v = d.$m.get(k);
+    if (v !== undefined || d.$buckets === null) return v;
+    const e = strBucket(d, k, k);
+    return e === undefined ? undefined : d.$m.get(e);
+  }
   strOnly(d, k);
   const p = primitiveKey(k);
   if (p !== undefined) {
     const v = d.$m.get(p);
-    if (v !== undefined || d.$buckets === null || typeof p === "string" || p === null) return v;
-    const e = bucketEntry(d, k, false);
+    if (v !== undefined || d.$buckets === null || p === null) return v;
+    const e = typeof p === "string" ? strBucket(d, p, k) : bucketEntry(d, k, false);
     return e === undefined ? undefined : d.$m.get(e);
   }
   const h = kh ?? keyHash(d, k); // (unhashable keys raise even on a miss)
@@ -2047,16 +2062,17 @@ export function dictGet(d: PyDict, k: any, kh?: number): any {
 
 export function dictSet(d: PyDict, k: any, v: any, kh?: number): void {
   if (typeof k === "string") {
+    const e = d.$buckets !== null && !d.$m.has(k) ? strBucket(d, k, k) : undefined;
     const x = d.$it;
-    if (x === null) d.$m.set(k, v);
-    else put(d, x, k, v);
+    if (x === null) d.$m.set(e ?? k, v);
+    else put(d, x, e ?? k, v);
     return;
   }
   strOnly(d, k);
   const p = primitiveKey(k);
   if (p !== undefined) {
-    if (typeof p !== "string" && p !== null && d.$buckets !== null && !d.$m.has(p)) {
-      const e = bucketEntry(d, k, false);
+    if (p !== null && d.$buckets !== null && !d.$m.has(p)) {
+      const e = typeof p === "string" ? strBucket(d, p, k) : bucketEntry(d, k, false);
       if (e !== undefined) {
         const x = d.$it;
         if (x === null) d.$m.set(e, v);
@@ -2116,7 +2132,14 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
       d.$nidx = null;
       return true;
     }
-    if (typeof p === "string" || p === null || d.$buckets === null) return false;
+    if (p === null || d.$buckets === null) return false;
+    if (typeof p === "string") {
+      const e = strBucket(d, p, k);
+      if (e === undefined) return false;
+      const list = d.$buckets.get(e.h)!;
+      list.splice(list.indexOf(e), 1);
+      return d.$m.delete(e);
+    }
   }
   const h = kh ?? keyHash(d, k);
   const e = d.$buckets === null ? undefined : bucketEntry(d, k, false, h);

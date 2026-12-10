@@ -108,6 +108,14 @@ function make(x: any): PyMemoryView {
   }
   if (x instanceof PyBytes) return new PyMemoryView(x, "B", 1, 0, x.n, 1, !(x instanceof PyByteArray));
   if (x instanceof PyArray) return new PyMemoryView(x, x.tc, x.itemsize, 0, x.n, 1, false);
+  // (a Python-level exporter, PEP 688: the view its __buffer__ gives for PyBUF_FULL_RO, viewed again, as
+  // slot_bf_getbuffer; NumPy's str_ scalar is one)
+  const getbuf = O.lookupSpecial(x, "__buffer__");
+  if (getbuf !== undefined) {
+    const v = getbuf(x, 0x11c);
+    if (!(v instanceof PyMemoryView)) raise(T.TypeError, "__buffer__ returned non-memoryview object");
+    return make(v);
+  }
   raise(T.TypeError, `memoryview: a bytes-like object is required, not '${typeName(x)}'`);
 }
 
