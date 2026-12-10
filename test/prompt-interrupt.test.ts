@@ -361,3 +361,58 @@ test("MATLAB's prompt: Tab inside a character vector is a tab in it, as MATLAB's
   assert.match(r.out, /\n {5}3\n/, r.out);
   assert.equal(r.ended?.code, 0, r.out);
 });
+
+// A Ctrl-C during a call that never looks at the flag (a backtracking regular expression of seconds, warmed up first so
+// that it takes them) ends with the input it was pressed in, as at CPython's prompt: no KeyboardInterrupt in the next
+// input's time.sleep, nor in an atexit function's at the session's end (src/cli.ts promptFront: PressGate.inputEnded,
+// and inputStarts before the next input), nor, after -i, in the session's start or its first input (promptBack).
+const unseen = "import re; [re.match(r'(a+)+$', 'a' * 20 + 'b') for _ in range(5)]; print('match' + 'ing', flush=True); re.match(r'(a+)+$', 'a' * 28 + 'b')";
+
+test("a Ctrl-C a call never saw ends with its input: the next input's sleep, and an atexit sleep at Ctrl-D, complete", { skip: !hasScript && "no script(1)", timeout: 120000 }, async () => {
+  const r = await prompt([], [
+    { until: />>> $/, ms: 30000 },
+    { send: "import atexit, time; atexit.register(lambda: (time.sleep(0.1), print('at' + 'exit')))\r" },
+    { until: />>> $/ },
+    { send: unseen + "\r" },
+    { until: /^matching\n/m },
+    { wait: 300 },
+    { press: true },
+    { until: />>> $/, ms: 60000 },
+    { send: "time.sleep(0.1); print('sl' + 'ept')\r" },
+    { until: /\n>>> $/ },
+    // (another press the regular expression never sees, then Ctrl-D: the session ends, its atexit function runs)
+    { send: unseen + "\r" },
+    { until: /^matching\n/m },
+    { wait: 300 },
+    { press: true },
+    { until: />>> $/, ms: 60000 },
+    { send: "\x04" },
+  ]);
+  assert.match(r.out, /^slept$/m, r.out);
+  assert.match(r.out, /^atexit$/m, r.out);
+  assert.doesNotMatch(r.out, /KeyboardInterrupt/, r.out);
+  assert.equal(r.ended?.code, 0, r.out);
+});
+
+test("-i: a Ctrl-C the program's last call never saw ends with the program: the session starts whole, the first input's sleep completes", { skip: !hasScript && "no script(1)", timeout: 120000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-prompt-int-"));
+  try {
+    const f = join(dir, "prog.py");
+    writeFileSync(f, "import time\n" + unseen + "\n");
+    const r = await prompt(["-i", f], [
+      { until: /^matching\n/m, ms: 30000 },
+      { wait: 300 },
+      { press: true },
+      { until: />>> $/, ms: 60000 },
+      { send: "time.sleep(0.1); print('sl' + 'ept')\r" },
+      { until: /\n>>> $/ },
+      // (exit, defined by the session's start)
+      { send: "exit()\r" },
+    ]);
+    assert.match(r.out, /^slept$/m, r.out);
+    assert.doesNotMatch(r.out, /KeyboardInterrupt/, r.out);
+    assert.equal(r.ended?.code, 0, r.out);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

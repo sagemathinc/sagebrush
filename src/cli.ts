@@ -35,7 +35,7 @@ import { isRFile, rillBanner, rillRefusal, rillShowsFigures, rillSource } from "
 import { sprigRefusal, sprigSource } from "./sprig";
 import type { ReplMode } from "./modes";
 import { PromptSession, type StepResult } from "./repl-step";
-import { PressGate, PRESS_GRACE } from "./prompt-press";
+import { clearPress, PressGate, PRESS_GRACE } from "./prompt-press";
 import { hostLiveData } from "./live-data-node";
 
 // __pyjs_compile_magma__: Magma for one Python driver, `sagebrush latex run` (src/magma-builtin.ts)
@@ -852,6 +852,9 @@ function promptBack(main: any, quiet: boolean, mode: ReplMode = "python"): Promi
     },
     flushFiles,
   });
+  // (a Ctrl-C the program before the prompt never saw, pressed during its last call that doesn't poll (-i), ends with
+  // it, as an input's does (PressGate.inputEnded): not raised in the session's own start, which would lose exit())
+  clearPress(R.INTR);
   session.start();
   if (mode === "r") guarded(rillShowsFigures);
   R.stdout.flush();
