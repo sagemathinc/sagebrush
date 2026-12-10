@@ -43,3 +43,16 @@ for bad in [lambda: np.lexsort(()), lambda: np.lexsort(5), lambda: np.lexsort(([
         print(bad())
     except Exception as e:
         print(type(e).__name__, e)
+import types
+# an object array's items as keys, a fresh owning result, a mapping refused, keys with no elements
+
+a = np.empty(1, dtype=object); a[0] = [3, 1, 2]
+print(np.lexsort(a))
+r = np.lexsort(([3, 1, 2],)); print(r.flags.owndata, r.base is None, r.flags.c_contiguous)
+r2 = np.lexsort(np.arange(12).reshape(2, 2, 3) % 5, axis=0); print(r2, r2.flags.owndata, r2.base is None)
+try:
+    print(np.lexsort(types.MappingProxyType({0: [3, 1, 2]})))
+except TypeError as e:
+    print("TypeError", e)
+e = np.lexsort((np.empty((0, 2**20 + 1), dtype="uint8"),), axis=0); print(e.shape, e.dtype)
+e = np.lexsort((np.empty((3, 0)),), axis=0); print(e.shape, e.dtype)
