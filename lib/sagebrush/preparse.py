@@ -119,7 +119,8 @@ def _ellipsis(code):
     return code
 
 
-# a number not preceded by an identifier character, a dot or a placeholder
+# a number not preceded by an identifier character, a dot or a placeholder (a mark, which \w does not match, is
+# checked by _after_name: क2, कि2 are names)
 _NUM = re.compile(r"(?<![\w.\0])((?:0[xXoObB][0-9a-fA-F_]+)|(?:\d[\d_]*\.(?:\d[\d_]*)?|\.\d[\d_]*|\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?)([jJ][rR]|[rR][jJ]|[rRjJ]|)(?!\w)")
 
 
@@ -128,12 +129,22 @@ def _underscores_ok(lit):
     return not re.search(r"__|^_|_$|_(?!\d)|(?<!\d)_", lit)
 
 
+def _after_name(m):
+    # (whether the match starts right after a character that continues a name though \w does not match it: a mark,
+    # as in कि2, or a connector, as in x‿2)
+    i = m.start()
+    return i > 0 and ("a" + m.string[i - 1]).isidentifier()
+
+
 def _numbers(code):
-    # 12.factor() -> (12).factor(), but not 1.e5, 1.5 or 3.j
-    code = re.sub(r"(?<![\w.\0])(\d[\d_]*)\.(?=[A-Za-z_])(?![eE][+-]?\d)(?![jJ][rR]?(?!\w))", r"(\1).", code)
+    # 12.factor() -> (12).factor(), but not 1.e5, 1.5, 3.j or 3.rj
+    code = re.sub(r"(?<![\w.\0])(\d[\d_]*)\.(?=[A-Za-z_])(?![eE][+-]?\d)(?![jJ][rR]?(?!\w)|[rR][jJ](?!\w))",
+                  lambda m: m.group(0) if _after_name(m) else "(%s)." % m.group(1), code)
 
     def num(m):
         lit, suffix = m.group(1), m.group(2)
+        if _after_name(m):
+            return m.group(0)
         if suffix in ("r", "R"):
             return lit
         if len(suffix) == 2:
@@ -158,8 +169,10 @@ def _powers(code):
     return code.replace("^^", "\1").replace("^", "**").replace("\1", "^")
 
 
-# (names as Python allows them: letters of any script, P.<α> = QQ[])
-_GENS = re.compile(r"^(\s*)([^\W\d]\w*)\.<\s*([^\W\d][\w\s,]*)>\s*=\s*(.+?)\s*$")
+# (names as Python allows them: letters of any script, P.<α> = QQ[], and the marks after them, P.<का> = QQ[], which
+# \w does not match: any character past ASCII, the names then checked by str.isidentifier)
+_NAME = r"[^\W\d][\w\u0080-\U0010ffff]*"
+_GENS = re.compile(r"^(\s*)(" + _NAME + r")\.<\s*([^\W\d][\w\s,\u0080-\U0010ffff]*)>\s*=\s*(.+?)\s*$")
 
 
 def _statements(s):
@@ -170,7 +183,8 @@ def _statements(s):
         if c in "([{":
             depth += 1
         elif c in ")]}":
-            depth -= 1
+            # (a bracket opened on an earlier line closes at depth 0: a = (\n1); P.<t> = QQ[])
+            depth = max(depth - 1, 0)
         elif c == ";" and depth == 0:
             out.append(s[at:i])
             at = i + 1
@@ -203,6 +217,8 @@ def _generator(stmt):
         return stmt
     indent, name, gens, rhs = m.groups()
     names = [g.strip() for g in gens.split(",") if g.strip()]
+    if not all(n.isidentifier() for n in [name] + names):
+        return stmt
     tup = "(%s,)" % ", ".join("'%s'" % g for g in names)
     if rhs.endswith("[[]]"):
         # R.<t> = QQ[[]]: power series
@@ -216,7 +232,7 @@ def _generator(stmt):
     return "%s%s = %s; (%s,) = %s._first_ngens(%d)" % (indent, name, rhs, ", ".join(names), name, len(names))
 
 
-_CALC = re.compile(r"^(\s*)([^\W\d]\w*)\s*\(([^()=]+)\)\s*=(?!=)\s*(.+)$")
+_CALC = re.compile(r"^(\s*)(" + _NAME + r")\s*\(([^()=]+)\)\s*=(?!=)\s*(.+)$")
 
 
 def _calculus(line, lits=()):
@@ -234,7 +250,7 @@ def _definition(stmt):
         return stmt
     indent, f, args, expr = m.groups()
     vs = [v.strip() for v in args.split(",")]
-    if not all(re.match(r"^[^\W\d]\w*$", v) for v in vs):
+    if not f.isidentifier() or not all(v.isidentifier() for v in vs):
         return stmt
     return '%s__tmp__=var("%s"); %s = symbolic_expression(%s).function(%s)' % (indent, ",".join(vs), f, expr.strip(), ",".join(vs))
 

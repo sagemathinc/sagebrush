@@ -58,3 +58,35 @@ test("the CPython package's preparser agrees on those literals, and before Pytho
   assert.deepEqual(run(""), IMAGINARY.map(([, now]) => now));
   assert.deepEqual(run("sys.version_info = (3, 11, 0)\n"), IMAGINARY.map(([, , old]) => old));
 });
+
+// Sage 10.10 rows of #3763, in both preparsers: 3.rj is a raw Python complex as 3.jr is (it was (3).rj, an
+// attribute); names whose characters include a mark, which \w does not match (f(का) = का^2, P.<का> = QQ[], and a
+// number after one, कि2 = 1.5, which was कि then Integer(2)); and a declaration or definition after a statement whose
+// bracket opened on an earlier line (the close was read as depth -1, so the line's ';' did not split it).
+const SAGE_3763: [string, string, string][] = [
+  // [source, this preparser, the CPython package's]
+  ["z = 3.rj", "z = 3.j", "z = 3.j"],
+  ["z = 3.RJ + 2.jR", "z = 3.j + 2.j", "z = 3.j + 2.j"],
+  ["f(का) = का^2", '__tmp__=var("का"); f = symbolic_expression(का^2).function(का)',
+    '__tmp__=var("का"); f = symbolic_expression(का**Integer(2)).function(का)'],
+  ["का(x) = x", '__tmp__=var("x"); का = symbolic_expression(x).function(x)', '__tmp__=var("x"); का = symbolic_expression(x).function(x)'],
+  ["P.<का> = QQ[]", "P = QQ[('का',)]; (का,) = P._first_ngens(1)", "P = QQ[('का',)]; (का,) = P._first_ngens(1)"],
+  ["कि2 = 1.5; y = कि2.real()", "कि2 = RealNumber('1.5'); y = कि2.real()", "कि2 = RealNumber('1.5'); y = कि2.real()"],
+  ["a = (\n1); P.<t> = QQ[]", "a = (\n1); P = QQ[('t',)]; (t,) = P._first_ngens(1)",
+    "a = (\nInteger(1)); P = QQ[('t',)]; (t,) = P._first_ngens(1)"],
+  ["a = [1,\n2]; f(t) = t # c", 'a = [1,\n2]; __tmp__=var("t"); f = symbolic_expression(t).function(t)  # c',
+    'a = [Integer(1),\nInteger(2)]; __tmp__=var("t"); f = symbolic_expression(t).function(t)  # c'],
+];
+
+test("preparse: 3.rj, names with marks, and declarations after a statement spanning lines, as Sage (#3763)", () => {
+  for (const [src, want] of SAGE_3763) assert.equal(preparse(src), want, src);
+  const { spawnSync } = require("node:child_process") as typeof import("node:child_process");
+  const { join } = require("node:path") as typeof import("node:path");
+  const script = "import importlib.util, json, sys\n" +
+    "spec = importlib.util.spec_from_file_location('pp', sys.argv[1]); pp = importlib.util.module_from_spec(spec); spec.loader.exec_module(pp)\n" +
+    "print(json.dumps([pp.preparse(s) for s in json.loads(sys.stdin.read())]))\n";
+  const r = spawnSync("python3", ["-I", "-c", script, join(__dirname, "..", "..", "lib", "sagebrush", "preparse.py")],
+    { input: JSON.stringify(SAGE_3763.map(([s]) => s)), encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), SAGE_3763.map(([, , py]) => py));
+});

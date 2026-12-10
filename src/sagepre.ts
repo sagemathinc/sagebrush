@@ -215,14 +215,14 @@ export function parseEllipsis(code: string): string {
   return flat({ parts: pieces(0, n, 0), residue: false });
 }
 
-// A number not preceded by an identifier character (of any script: xʹ2 is a
-// name) or a dot.
-const NUM = /(?<![\p{L}\p{N}\p{Mn}_.\0])((?:\d[\d_]*\.(?:\d[\d_]*)?|\.\d[\d_]*|\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?)([jJ][rR]|[rR][jJ]|[rRjJ]|)(?![\p{L}\p{N}_])/gu;
+// A number not preceded by an identifier character (of any script, marks and
+// connectors included: xʹ2 and कि2 are names) or a dot.
+const NUM = /(?<![\p{L}\p{N}\p{XID_Continue}.\0])((?:\d[\d_]*\.(?:\d[\d_]*)?|\.\d[\d_]*|\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?)([jJ][rR]|[rR][jJ]|[rRjJ]|)(?![\p{L}\p{N}_])/gu;
 
 /** Numeric literals: raw suffixes, reals as RealNumber, 12.factor(). */
 export function preparseNumbers(code: string): string {
-  // 12.factor() -> (12).factor(), but not 1.e5, 1.5 or 3.j
-  code = code.replace(/(?<![\p{L}\p{N}\p{Mn}_.\0])(\d[\d_]*)\.(?=[A-Za-z_])(?![eE][+-]?\d)(?![jJ][rR]?(?![\p{L}\p{N}_]))/gu, "($1).");
+  // 12.factor() -> (12).factor(), but not 1.e5, 1.5, 3.j or 3.rj
+  code = code.replace(/(?<![\p{L}\p{N}\p{XID_Continue}.\0])(\d[\d_]*)\.(?=[A-Za-z_])(?![eE][+-]?\d)(?![jJ][rR]?(?![\p{L}\p{N}_])|[rR][jJ](?![\p{L}\p{N}_]))/gu, "($1).");
   return code.replace(NUM, (all, num: string, suffix: string) => {
     if (suffix === "r" || suffix === "R") return num; // a raw Python literal
     if (suffix.length === 2) return num + "j"; // 2jr: a raw Python complex
@@ -236,9 +236,10 @@ export function preparseNumbers(code: string): string {
   });
 }
 
-// (names as Python allows them: letters of any script, e.g. the reactive
-// notebook's page-order scoping renames K to Kʹ2)
-const GENS = /^(\s*)([\p{L}_][\p{L}\p{N}_]*)\.<\s*([\p{L}_][\p{L}\p{N}_\s,]*)>\s*=\s*(.+?)\s*$/u;
+// (names as Python allows them: letters of any script and the marks after
+// them, P.<का> = QQ[]; e.g. the reactive notebook's page-order scoping renames
+// K to Kʹ2)
+const GENS = /^(\s*)([\p{L}_][\p{L}\p{N}\p{XID_Continue}]*)\.<\s*([\p{L}_][\p{L}\p{N}\p{XID_Continue}\s,]*)>\s*=\s*(.+?)\s*$/u;
 function generators(line: string, lits?: string[]): string {
   // (a comment after the declaration stays after it: P.<t> = QQ[]  # c; it
   // was part of the constructor, which then took no names)
@@ -280,7 +281,8 @@ function statements(s: string): string[] {
       else if (c === quote) quote = "";
     } else if (c === "'" || c === '"') quote = c;
     else if (c === "(" || c === "[" || c === "{") depth++;
-    else if (c === ")" || c === "]" || c === "}") depth--;
+    // (a bracket opened on an earlier line closes at depth 0: a = (\n1); P.<t> = QQ[])
+    else if (c === ")" || c === "]" || c === "}") depth = Math.max(depth - 1, 0);
     else if (c === ";" && depth === 0) {
       out.push(s.slice(at, i));
       at = i + 1;
@@ -312,7 +314,7 @@ function commentStart(s: string, lits?: string[]): number {
 }
 
 // f(x,y) = expr at the start of a statement (Sage's preparse_calculus).
-const CALC = /^(\s*)([\p{L}_][\p{L}\p{N}_]*)\s*\(([^()=]+)\)\s*=(?!=)\s*(.+)$/u;
+const CALC = /^(\s*)([\p{L}_][\p{L}\p{N}\p{XID_Continue}]*)\s*\(([^()=]+)\)\s*=(?!=)\s*(.+)$/u;
 function calculus(line: string, lits?: string[]): string {
   // (a comment after the definition stays after it: f(x) = x^2  # c)
   const hash = commentStart(line, lits);
@@ -328,7 +330,7 @@ function definition(stmt: string): string {
   if (!m) return stmt;
   const [, indent, f, args, expr] = m;
   const vars = args.split(",").map((v) => v.trim());
-  if (!vars.every((v) => /^[\p{L}_][\p{L}\p{N}_]*$/u.test(v))) return stmt;
+  if (!vars.every((v) => /^[\p{L}_][\p{L}\p{N}\p{XID_Continue}]*$/u.test(v))) return stmt;
   return `${indent}__tmp__=var("${vars.join(",")}"); ${f} = symbolic_expression(${expr.trim()}).function(${vars.join(",")})`;
 }
 
