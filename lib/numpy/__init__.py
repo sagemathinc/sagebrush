@@ -4607,33 +4607,35 @@ def _interp_real(v):
         warnings.warn("Casting complex values to real discards the imaginary part", exceptions.ComplexWarning,
                        stacklevel=3)
         return float(complex.real.__get__(complex(v)))
+    # (the type's slots, read from its MRO's own dicts: no metaclass __getattr__ or __getattribute__ consulted)
     t = type(v)
-    if hasattr(t, "__float__"):
+    if _interp_type_lookup(t, "__float__") is not _interp_missing:
         return float(v)
-    if hasattr(t, "__index__"):
+    if _interp_type_lookup(t, "__index__") is not _interp_missing:
         return float(_operator.index(v))
     raise TypeError("must be real number, not %s" % t.__name__)
 
 
+def _interp_type_lookup(t, name):
+    """name in t's MRO, as CPython's _PyType_Lookup: the raw attribute, read by the runtime from the types' own
+    dicts (no metaclass __getattribute__, __getattr__, __mro__ or __dict__ consulted), or _interp_missing"""
+    from _pyjs_types import lookup
+
+    found, a = lookup(t, name)
+    return a if found else _interp_missing
+
+
 def _interp_lookup_special(v, name):
     """CPython's _PyObject_LookupSpecial(v, name): the attribute found on type(v)'s MRO (never v's own), bound through
-    its type's __get__(v, type(v)) where it has one (a function, staticmethod, classmethod, property or any other
-    descriptor), else as it is (a callable instance, None or any other value, called as it is); _interp_missing where no
-    class has it"""
+    the raw __get__ of its type, __get__(a, v, type(v)), where it has one (a function, staticmethod, classmethod,
+    property or any other descriptor), else as it is (a callable instance, None or any other value, called as it
+    is); _interp_missing where no class has it"""
     t = type(v)
-    for k in t.__mro__:
-        d = k.__dict__
-        if name in d:
-            attr = d[name]
-            break
-    else:
-        return _interp_missing
-    get = None
-    for k in type(attr).__mro__:
-        if "__get__" in k.__dict__:
-            get = k.__dict__["__get__"]
-            break
-    return attr if get is None else get(attr, v, t)
+    a = _interp_type_lookup(t, name)
+    if a is _interp_missing:
+        return a
+    get = _interp_type_lookup(type(a), "__get__")
+    return a if get is _interp_missing else get(a, v, t)
 
 
 _interp_missing = object()

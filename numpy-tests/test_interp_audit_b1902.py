@@ -373,3 +373,86 @@ class DSub(DS):
 for v in [DS(), DC(), DP(), DPN(), DF(), DI(), DN(), DNone(), DD(), DPC(), DSub()]:
     show_w("complex fill bound %s" % type(v).__name__, lambda: np.interp([-1, .5, 2], [0, 1], [1j, 3j], left=v, right=v))
 print("property lookups", DPC.n)
+
+
+# (a second TESTS review of #9994) __complex__ read from the types' own dicts, as CPython's _PyType_Lookup: a
+# metaclass __getattribute__ overriding __dict__, __mro__ or __complex__, a metaclass __getattr__, a class
+# __getattribute__ on the instance, and a metaclass property named __dict__ are never consulted
+class FakeC:
+    def __complex__(self):
+        return 7 + 8j
+
+
+class MetaDict(type):
+    def __getattribute__(cls, name):
+        if name == "__dict__":
+            return {"__complex__": lambda self: 7 + 8j}
+        if name == "__mro__":
+            return (FakeC, object)
+        if name == "__complex__":
+            return lambda self: 7 + 8j
+        return type.__getattribute__(cls, name)
+
+
+class MD(metaclass=MetaDict):
+    def __complex__(self):
+        return 2 + 3j
+
+
+class MDNone(metaclass=MetaDict):
+    pass
+
+
+class MetaGetattr(type):
+    def __getattr__(cls, name):
+        return lambda *a: 7 + 8j
+
+
+class MG(metaclass=MetaGetattr):
+    def __complex__(self):
+        return 2 + 3j
+
+
+class MGNone(metaclass=MetaGetattr):
+    pass
+
+
+class IGA:
+    def __getattribute__(self, name):
+        return lambda *a: 7 + 8j
+
+    def __complex__(self):
+        return 2 + 3j
+
+
+class IGANone:
+    def __getattribute__(self, name):
+        return lambda *a: 7 + 8j
+
+
+class MetaProp(type):
+    @property
+    def __dict__(cls):
+        return {"__complex__": lambda self: 7 + 8j}
+
+
+class MP(metaclass=MetaProp):
+    def __complex__(self):
+        return 2 + 3j
+
+
+class MDSub(MD):
+    pass
+
+
+class MDStatic(metaclass=MetaDict):
+    @staticmethod
+    def __complex__():
+        return 4 + 5j
+
+
+for v in [MD(), MDNone(), MG(), MGNone(), IGA(), IGANone(), MP(), MDSub(), MDStatic()]:
+    show_w("complex fill meta %s" % type(v).__name__, lambda: np.interp([-1, .5, 2], [0, 1], [1j, 3j], left=v, right=v))
+# (the same lookups for a real fill's __float__ and __index__)
+for v in [MDNone(), MGNone(), IGANone(), MD()]:
+    show_w("real fill meta %s" % type(v).__name__, lambda: np.interp([-1, .5, 2], [0, 1], [1, 3], left=v, right=v))
