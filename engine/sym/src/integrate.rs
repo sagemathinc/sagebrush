@@ -1561,22 +1561,26 @@ impl<'a> Ctx<'a> {
         let th = sym(&tn);
         let (st, ct) = (sin(&th), cos(&th));
         // (kind, A, x(t), sqrt(Q)(t), dx/dt)
-        // A and the roots of +-c are any square roots (sqrt_even): A^2 = +-c/a
-        // and root^2 = Q hold for every value of the parameters, and the way
-        // back below uses only those, so no |b| (|b|^2 is not b^2 for complex b)
+        // With a parameter, A and the roots of +-c are any square roots
+        // (sqrt_even): A^2 = +-c/a and root^2 = Q hold for every value of
+        // the parameters, and the way back below uses only those, so no |b|
+        // (|b|^2 is not b^2 for complex b). Numbers keep the positive roots
+        // (sqrt(cos(2)^2) is -cos(2)), which Sage's arcsin(x/2) needs.
+        let numeric = free_symbols(&a).is_empty() && free_symbols(&cc).is_empty();
+        let rt = |e: &Expr| if numeric { sqrt_pos(e) } else { sqrt_even(e) };
         let (kind, big_a) = if na && pc {
-            ("sin", sqrt_even(&div(&cc, &neg(&a))))
+            ("sin", rt(&div(&cc, &neg(&a))))
         } else if pa && pc {
-            ("tan", sqrt_even(&div(&cc, &a)))
+            ("tan", rt(&div(&cc, &a)))
         } else if pa && nc {
-            ("sec", sqrt_even(&div(&neg(&cc), &a)))
+            ("sec", rt(&div(&neg(&cc), &a)))
         } else {
             return None;
         };
         let (xt, root, dx) = match kind {
-            "sin" => (mul2(&big_a, &st), mul2(&sqrt_even(&cc), &ct), mul2(&big_a, &ct)),
-            "tan" => (mul2(&big_a, &div(&st, &ct)), div(&sqrt_even(&cc), &ct), div(&big_a, &pow(&ct, &int(2)))),
-            _ => (div(&big_a, &ct), mul2(&sqrt_even(&neg(&cc)), &div(&st, &ct)), mul2(&big_a, &div(&st, &pow(&ct, &int(2))))),
+            "sin" => (mul2(&big_a, &st), mul2(&rt(&cc), &ct), mul2(&big_a, &ct)),
+            "tan" => (mul2(&big_a, &div(&st, &ct)), div(&rt(&cc), &ct), div(&big_a, &pow(&ct, &int(2)))),
+            _ => (div(&big_a, &ct), mul2(&rt(&neg(&cc)), &div(&st, &ct)), mul2(&big_a, &div(&st, &pow(&ct, &int(2))))),
         };
         // the integrand in t: Q^(k/2) -> root^k, x -> x(t)
         let g = map_pow(f, &mut |bb, e| {
@@ -1601,34 +1605,56 @@ impl<'a> Ctx<'a> {
             // arctan(s/c) has t' = s' c - s c', the derivative of a t with
             // sin t = s, cos t = c: right for any choice of the roots, so
             // for complex parameters too. arcsin(x/A) is that t only when
-            // cos(arcsin(x/A)) = sqrt(Q)/sqrt(c), which holds for positive
-            // numbers A and c (Sage's form) but not for 1/sqrt(y^2 - x^2) at
-            // y = i, so it is kept for numbers only.
+            // cos(arcsin(x/A)) = sqrt(Q)/sqrt(c), that is sqrt(1 - x^2/A^2) =
+            // sqrt(Q/c) sqrt(c)/sqrt(c): true for a positive number c (Sage's
+            // arcsin(x*y)/y for 1/sqrt(1 - x^2 y^2)), not for 1/sqrt(y^2 - x^2)
+            // at y = i, which gets arctan(x/sqrt(y^2 - x^2)).
             let h = expand(&multiple_angles(&h, &th));
             let y = div(&xs, &big_a);
+            let c_number = free_symbols(&cc).is_empty();
             let (s_x, c_x, t_x) = match kind {
                 "sin" => {
-                    let cos = div(&sqrt(&qq), &sqrt_even(&cc));
-                    let t = if free_symbols(&a).is_empty() && free_symbols(&cc).is_empty() {
-                        fun1(Fun::Asin, &y)
-                    } else {
-                        fun1(Fun::Atan, &div(&y, &cos))
-                    };
+                    let cos = div(&sqrt(&qq), &rt(&cc));
+                    let t = if c_number { fun1(Fun::Asin, &y) } else { fun1(Fun::Atan, &div(&y, &cos)) };
                     (y.clone(), cos, t)
                 }
                 "tan" => {
-                    let sec = div(&sqrt(&qq), &sqrt_even(&cc));
+                    let sec = div(&sqrt(&qq), &rt(&cc));
                     (div(&y, &sec), recip(&sec), fun1(Fun::Atan, &y))
                 }
                 _ => {
                     // t = arctan(tan t): an antiderivative for both signs of x
-                    let tan = div(&sqrt(&qq), &sqrt_even(&neg(&cc)));
+                    let tan = div(&sqrt(&qq), &rt(&neg(&cc)));
                     (div(&tan, &y), recip(&y), fun1(Fun::Atan, &tan))
                 }
             };
             let h = to_sin_cos(&h, &th);
+            // log(sec t + tan t) with a parameter: sqrt(Q)/R + x/A as is put
+            // the cut of log at regular points (at x = 0 for 1/sqrt(x^2 + y^2),
+            // y = -1 - i, the argument is -1), so it comes back as
+            // log(sqrt(Q) + x R/A), a constant away; arcsinh(x/A) when c is a
+            // positive number, where sec t = sqrt(1 + tan^2 t) on the principal
+            // branch (Sage's arcsinh(x*y)/y, which also has no cancellation at
+            // x y = -10^8)
+            let lsec = log(&add2(&div(&st, &ct), &recip(&ct)));
+            let (h, lsym) = if numeric {
+                (h, None)
+            } else {
+                let h = merge_sec_logs(&h, &st, &lsec);
+                let ln = crate::expr::fresh("__w_ls", &free_symbols(&h));
+                (subs(&h, &[(lsec.clone(), sym(&ln))]), Some(ln))
+            };
+            let l_x = match kind {
+                "tan" if c_number => fun1(Fun::Asinh, &y),
+                "tan" => log(&add2(&sqrt(&qq), &mul2(&xs, &div(&rt(&cc), &big_a)))),
+                "sec" => log(&add2(&sqrt(&qq), &mul2(&xs, &div(&rt(&neg(&cc)), &big_a)))),
+                _ => log(&div(&add2(&s_x, &one()), &c_x)),
+            };
             let h = subs(&h, &[(st.clone(), s_x), (ct.clone(), c_x)]);
-            let r = subs(&h, &[(th.clone(), t_x)]);
+            let mut r = subs(&h, &[(th.clone(), t_x)]);
+            if let Some(ln) = lsym {
+                r = subs(&r, &[(sym(&ln), l_x)]);
+            }
             verify_numeric(f, &r, x).then_some(r)
         })
     }
@@ -1681,6 +1707,56 @@ fn positive(e: &Expr) -> bool {
         Kind::Add(v) => v.iter().all(term),
         _ => !e.is_zero() && term(e),
     }
+}
+
+/// sqrt of a positive number, with sqrt(c b^2) = sqrt(c) |b| for a
+/// constant b that is not certainly positive (sqrt(cos(2)^2) = -cos(2)).
+fn sqrt_pos(e: &Expr) -> Expr {
+    if let Kind::Add(_) = &e.kind {
+        return sqrt(e);
+    }
+    let (c, rest) = split_coeff(e);
+    let mut out = vec![sqrt(&num(c))];
+    for f in factors(&rest) {
+        let (b, k) = base_exp(&f);
+        match k.as_i64() {
+            Some(k) if k % 2 == 0 && ((k / 2) % 2 == 0 || crate::domain::positive_const(&b)) => out.push(pow(&b, &int(k / 2))),
+            Some(k) if k % 2 == 0 => out.push(pow(&fun1(Fun::Abs, &b), &int(k / 2))),
+            _ => out.push(sqrt(&f)),
+        }
+    }
+    mul(out)
+}
+
+/// k log(sin t + 1) - k log(sin t - 1), the integrals of odd powers of
+/// sec t, as 2 k log(sec t + tan t) (lsec): the same derivative 2 k/cos t
+/// wherever sin^2 + cos^2 = 1, and one log whose argument is not -1 at
+/// sin t = 0 (sqrt(x^2 + y^2) at x = 0).
+fn merge_sec_logs(h: &Expr, st: &Expr, lsec: &Expr) -> Expr {
+    let Kind::Add(v) = &h.kind else { return h.clone() };
+    let (lp, lm) = (log(&add2(st, &one())), log(&sub(st, &one())));
+    // t = k l: k
+    let coeff = |t: &Expr, l: &Expr| -> Option<Expr> {
+        let mut fs = factors(t);
+        let i = fs.iter().position(|f| f == l)?;
+        fs.remove(i);
+        Some(mul(fs))
+    };
+    let (mut kp, mut km) = (None, None);
+    for (i, t) in v.iter().enumerate() {
+        if let Some(k) = coeff(t, &lp) {
+            kp = Some((i, k));
+        } else if let Some(k) = coeff(t, &lm) {
+            km = Some((i, k));
+        }
+    }
+    let (Some((i, k)), Some((j, k2))) = (kp, km) else { return h.clone() };
+    if !expand(&add2(&k, &k2)).is_zero() {
+        return h.clone();
+    }
+    let mut out: Vec<Expr> = v.iter().enumerate().filter(|(n, _)| *n != i && *n != j).map(|(_, t)| t.clone()).collect();
+    out.push(mul(vec![int(2), k, lsec.clone()]));
+    add(out)
 }
 
 /// A square root of c b1^(2 j1) b2^(2 j2) ... as sqrt(c) b1^j1 b2^j2 ...,

@@ -123,3 +123,53 @@ fn the_audit_witness_is_sages_form() {
     let v = at(&dg, "0", "I");
     assert!((v.0 + 1.0).abs() < 1e-12 && v.1.abs() < 1e-12, "{s}: {v:?}");
 }
+
+/// The primitive's own slope (F(x0 + h) - F(x0 - h))/(2 h), h = 10^-6, at a
+/// regular point: a log whose argument sits on its cut there jumps by 2 pi i
+/// although d/dx F is right (#8088's review).
+fn slope_matches(f: &str, x0: &str, y: &str, z: &str) {
+    let fx = parse(f);
+    let g = integrate(&fx, "x").unwrap_or_else(|| panic!("{f}: no antiderivative"));
+    let x: f64 = to_c64(&parse(x0)).unwrap().0;
+    let (p, m) = (at_z(&g, &format!("{}", x + 1e-6), y, z), at_z(&g, &format!("{}", x - 1e-6), y, z));
+    let s = ((p.0 - m.0) / 2e-6, (p.1 - m.1) / 2e-6);
+    let b = at_z(&fx, x0, y, z);
+    let err = (s.0 - b.0).hypot(s.1 - b.1) / b.0.hypot(b.1).max(1.0);
+    assert!(err < 1e-6, "{f} at x = {x0}, y = {y}, z = {z}: slope of {} = {s:?}, integrand {b:?}", to_string(&g));
+}
+
+#[test]
+fn log_forms_have_no_cut_at_these_regular_points() {
+    // log(sqrt(x^2 + y^2)/y + x/y) was -1 at x = 0, y = -1 - i; now log(sqrt(x^2 + y^2) + x)
+    slope_matches("1/sqrt(x^2+y^2)", "0", "-1-I", "0");
+    slope_matches("1/sqrt(y^2*(x+5+5*I)^2-z^2)", "0", "-1", "4+4*I");
+    // -1/4 y^2 log(sin t - 1) + 1/4 y^2 log(sin t + 1): one log, 1/2 y^2 log(sqrt(x^2 + y^2) + x)
+    slope_matches("sqrt(x^2+y^2)", "0", "1+I", "0");
+    slope_matches("sqrt(x^2+y^2)", "1/3", "-2", "0");
+    slope_matches("sqrt(x^2-y^2)", "1/3", "I", "0");
+}
+
+#[test]
+fn constant_only_radicals_keep_their_primitives() {
+    // sqrt(cos(2)^2) is -cos(2): the positive root, abs(cos(2)), as before #3738
+    for f in ["(cos(2)^2-x^2)^(3/2)", "(cos(2)^2-x^2)^(5/2)", "x^2/sqrt(cos(2)^2-x^2)"] {
+        check(f, &["0"]);
+    }
+    let g = integrate(&parse("(cos(2)^2-x^2)^(3/2)"), "x").unwrap();
+    let v = at(&g, "1/4", "0");
+    assert!((v.0 - 0.0149502441892).abs() < 1e-12 && v.1.abs() < 1e-15, "{v:?}");
+}
+
+#[test]
+fn a_positive_number_c_keeps_sages_arcsin_and_arcsinh() {
+    // exact for every complex y when c is a positive number: no cancellation at x y = -10^8
+    // and no 1/y in the derivative
+    let g = integrate(&parse("1/sqrt(x^2*y^2+1)"), "x").unwrap();
+    assert_eq!(to_string(&g), "arcsinh(x*y)/y");
+    let v = at(&g, "1", "-100000000");
+    assert!((v.0 - 1.911382792451231e-7).abs() < 1e-18 && v.1 == 0.0, "{v:?}");
+    let g = integrate(&parse("1/sqrt(1-x^2*y^2)"), "x").unwrap();
+    assert_eq!(to_string(&g), "arcsin(x*y)/y");
+    let v = at(&diff(&g, "x"), "1", "0");
+    assert!((v.0 - 1.0).abs() < 1e-15 && v.1 == 0.0, "{v:?}");
+}
