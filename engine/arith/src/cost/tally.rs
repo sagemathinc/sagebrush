@@ -82,7 +82,43 @@ impl Progress {
         for (a, &x) in self.0.iter().zip(&u.0) {
             a.store(x, Relaxed);
         }
+        #[cfg(feature = "test-hooks")]
+        PUBLISHED.with(|p| {
+            if let Some(v) = p.borrow_mut().as_mut() {
+                v.push(*u);
+            }
+        });
     }
+}
+
+#[cfg(feature = "test-hooks")]
+thread_local! {
+    /// Tests only: every value this thread's regions publish, while recording.
+    static PUBLISHED: RefCell<Option<Vec<Units>>> = const { RefCell::new(None) };
+}
+
+/// Tests (feature `test-hooks`): runs `f` and returns, with its result, every
+/// value a metered region on this thread published to its progress cell
+/// meanwhile, in order: at the kernels' Stop polls and at the end.  The
+/// publishing is on the computing thread, so the record is the same on any
+/// machine, however loaded (a watcher thread sampling the cell can miss the
+/// values in between).
+#[cfg(feature = "test-hooks")]
+#[doc(hidden)]
+pub fn with_publishes_recorded<T>(f: impl FnOnce() -> T) -> (T, Vec<Units>) {
+    struct Reset(Option<Vec<Units>>);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            let prev = self.0.take();
+            PUBLISHED.with(|p| *p.borrow_mut() = prev);
+        }
+    }
+    let prev = PUBLISHED.with(|p| p.borrow_mut().replace(Vec::new()));
+    let reset = Reset(prev);
+    let r = f();
+    let seen = PUBLISHED.with(|p| p.borrow_mut().take()).unwrap_or_default();
+    drop(reset);
+    (r, seen)
 }
 
 /// Adds `n` units of family `f` to this thread's counter (cumulative,
