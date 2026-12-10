@@ -51,3 +51,81 @@ TypeError where() received an invalid combination of arguments - got (Tensor, in
 
 TypeError where() takes 3 positional arguments but 4 were given
 TypeError nonzero(): argument 'input' (position 1) must be Tensor, not list
+(8, 24) [0, 0, 1, 1, 2, 0] [(8,), (8,)]
+TypeError nonzero(): argument 'as_tuple' must be bool, not str
+TypeError nonzero(): argument 'as_tuple' must be bool, not NoneType
+TypeError nonzero(): argument 'as_tuple' must be bool, not int
+TypeError nonzero() takes from 1 to 0 positional arguments but 1 were given
+TypeError where() received an invalid combination of arguments - got (Tensor, out=Tensor, input=Tensor), but expected one of:
+ * (Tensor condition)
+ * (Tensor condition, Tensor input, Tensor other, *, Tensor out = None)
+ * (Tensor condition, Number self, Tensor other)
+      didn't match because some of the keywords were incorrect: out, input
+ * (Tensor condition, Tensor input, Number other)
+      didn't match because some of the keywords were incorrect: out
+ * (Tensor condition, Number self, Number other)
+      didn't match because some of the keywords were incorrect: out, input
+
+TypeError where() received an invalid combination of arguments - got (Tensor, othre=Tensor, input=Tensor), but expected one of:
+ * (Tensor condition)
+ * (Tensor condition, Tensor input, Tensor other, *, Tensor out = None)
+ * (Tensor condition, Number self, Tensor other)
+      didn't match because some of the keywords were incorrect: othre, input
+ * (Tensor condition, Tensor input, Number other)
+      didn't match because some of the keywords were incorrect: othre
+ * (Tensor condition, Number self, Number other)
+      didn't match because some of the keywords were incorrect: othre, input
+
+TypeError where() received an invalid combination of arguments - got (input=Tensor, condition=Tensor, ), but expected one of:
+ * (Tensor condition)
+ * (Tensor condition, Tensor input, Tensor other, *, Tensor out = None)
+ * (Tensor condition, Number self, Tensor other)
+ * (Tensor condition, Tensor input, Number other)
+ * (Tensor condition, Number self, Number other)
+
+TypeError where() missing 1 required positional arguments: "condition"
+TypeError where() missing 1 required positional arguments: "condition"
+TypeError where() received an invalid combination of arguments - got (Tensor, foo=int), but expected one of:
+ * (Tensor condition)
+ * (Tensor condition, Tensor input, Tensor other, *, Tensor out = None)
+ * (Tensor condition, Number self, Tensor other)
+ * (Tensor condition, Tensor input, Number other)
+ * (Tensor condition, Number self, Number other)
+
+TypeError where() received an invalid combination of arguments - got (foo=int, condition=Tensor, ), but expected one of:
+ * (Tensor condition)
+ * (Tensor condition, Tensor input, Tensor other, *, Tensor out = None)
+ * (Tensor condition, Number self, Tensor other)
+ * (Tensor condition, Tensor input, Number other)
+ * (Tensor condition, Number self, Number other)
+
+TypeError where() received an invalid combination of arguments - got (Tensor, int, x=int), but expected one of:
+ * (Tensor condition)
+ * (Tensor condition, Tensor input, Tensor other, *, Tensor out = None)
+ * (Tensor condition, Number self, Tensor other)
+      didn't match because some of the keywords were incorrect: x
+ * (Tensor condition, Tensor input, Number other)
+      didn't match because some of the keywords were incorrect: x
+ * (Tensor condition, Number self, Number other)
+      didn't match because some of the keywords were incorrect: x
+
+TypeError where() received an invalid combination of arguments - got (Tensor, Tensor, input=Tensor), but expected one of:
+ * (Tensor condition)
+ * (Tensor condition, Tensor input, Tensor other, *, Tensor out = None)
+ * (Tensor condition, Number self, Tensor other)
+      didn't match because some of the keywords were incorrect: input
+ * (Tensor condition, Tensor input, Number other)
+      didn't match because some of the keywords were incorrect: input
+ * (Tensor condition, Number self, Number other)
+      didn't match because some of the keywords were incorrect: input
+
+TypeError where(): argument 'condition' (position 1) must be Tensor, not numpy.ndarray
+NotImplementedError "nonzero_count_cpu" not implemented for 'UInt16'
+NotImplementedError "nonzero_count_cpu" not implemented for 'UInt16'
+NotImplementedError "nonzero_count_cpu" not implemented for 'UInt16'
+NotImplementedError "nonzero_count_cpu" not implemented for 'UInt32'
+NotImplementedError "nonzero_count_cpu" not implemented for 'UInt32'
+NotImplementedError "nonzero_count_cpu" not implemented for 'UInt32'
+NotImplementedError "nonzero_count_cpu" not implemented for 'UInt64'
+NotImplementedError "nonzero_count_cpu" not implemented for 'UInt64'
+NotImplementedError "nonzero_count_cpu" not implemented for 'UInt64'

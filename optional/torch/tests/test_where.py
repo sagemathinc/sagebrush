@@ -23,3 +23,25 @@ for f in (lambda: torch.where([True, False]), lambda: torch.where(3), lambda: to
         print(f())
     except Exception as e:
         print(type(e).__name__, e)
+# (nonzero's index matrix is column-major, as PyTorch lays it out; as_tuple takes only a bool; the wide unsigned
+# dtypes are refused, as PyTorch's CPU nonzero; and the argument errors with keywords)
+t = torch.tensor([[0, 5, 2], [1, 0, 0]])
+n = torch.nonzero(t).numpy()
+print(n.strides, n.reshape(-1, order="A").tolist(), [i.numpy().strides for i in torch.where(t)])
+for f in (lambda: torch.nonzero(t, as_tuple="False"), lambda: t.nonzero(as_tuple=None),
+          lambda: torch.nonzero(t, as_tuple=1), lambda: t.nonzero(True),
+          lambda: torch.where(t, input=t, out=t), lambda: torch.where(t, input=t, othre=t),
+          lambda: torch.where(condition=t, input=t), lambda: torch.where(cond=t), lambda: torch.where(input=t),
+          lambda: torch.where(t, foo=1), lambda: torch.where(condition=t, foo=1), lambda: torch.where(t, 1, x=2),
+          lambda: torch.where(c, c, input=c), lambda: torch.where(torch.zeros(1).numpy())):
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__, e)
+for d in (torch.uint16, torch.uint32, torch.uint64):
+    u = torch.tensor([[0, 1, 1], [1, 0, 0]], dtype=d)
+    for f in (lambda: torch.where(u), lambda: torch.nonzero(u), lambda: u.nonzero(as_tuple=True)):
+        try:
+            print(f())
+        except Exception as e:
+            print(type(e).__name__, e)
