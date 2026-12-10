@@ -1,0 +1,9 @@
+[
+  {
+    "file": "py/pandas/_pd_errors.py",
+    "line": 63,
+    "construct": "attribute",
+    "target": "__dict__",
+    "reason": "a missing attribute's message names the object's own class as CPython's does (tp_name): read through type's own __name__ descriptor, so that a user's metaclass __name__ (an alias, or one that raises) is never read, and hasattr()/getattr()'s default stay False/the default, as pandas'"
+  }
+]

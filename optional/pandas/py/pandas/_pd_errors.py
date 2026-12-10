@@ -58,10 +58,18 @@ def context(e, name, obj):
     return e
 
 
+# (a class's own name, CPython's tp_name: read through type's own descriptor, so that a metaclass's __name__ (an alias,
+# or one that raises) is never read, as pandas' (contract-declarations.json))
+_type_name = type.__dict__["__name__"].__get__
+
+
 def plain_miss(obj, name):
     """the builtin AttributeError of a miss of obj's (a private name, or a user's subclass), naming obj's own class
     (a subclass's, not the pandas base's), with its name and obj, as CPython's"""
-    return context(_BuiltinAttributeError("'%s' object has no attribute '%s'" % (type(obj).__name__, name)), name, obj)
+    # (CPython's "'%.100s' object has no attribute '%U'": at most 100 bytes of the name's UTF-8, a character cut there
+    # dropped)
+    t = _type_name(type(obj)).encode("utf-8", "replace")[:100].decode("utf-8", "ignore")
+    return context(_BuiltinAttributeError("'%s' object has no attribute '%s'" % (t, name)), name, obj)
 
 
 class Hook:
