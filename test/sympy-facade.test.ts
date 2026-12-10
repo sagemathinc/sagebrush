@@ -732,3 +732,22 @@ for f in (lambda: Symbol("X") < 0, lambda: sympify("sin(x)"), lambda: sympify("I
     "sympify of 'pi' (a SymPy constant, function or class)", "sympify of 'gamma' (a SymPy constant, function or class)",
     "sympify of 0 to a negative power (SymPy's zoo)", "sympify of 'True' (a SymPy constant, function or class)", ""].join("\n"));
 });
+
+test("sympy: a power of a perfect power n == m**k to p/q is m**(p*k/q), as SymPy writes it (issue #5397)", () => {
+  // (the engine keeps 4^(1/4), as Sage's does; the facade rewrites it, in construction, subs and printing alike)
+  const out = py(`
+from sympy import Integer, Rational
+from sympy.abc import X
+print((X**Rational(1, 4)).subs(X, -4), Integer(4)**Rational(1, 4), Integer(-8)**Rational(1, 6), Integer(16)**Rational(1, 8))
+print(Integer(8)**Rational(1, 4), Integer(36)**Rational(1, 4), Integer(27)**Rational(1, 6), Integer(64)**Rational(1, 4))
+print(Integer(4)**Rational(1, 4) == Integer(2)**Rational(1, 2), (X**Rational(1, 4) + 1).subs(X, 9), X*Integer(100)**Rational(1, 4))
+print(Integer(12)**Rational(1, 4), Integer(2)**Rational(3, 4), (Integer(9)**Rational(1, 4))._repr_latex_())
+`);
+  assert.equal(out, [
+    "(-1)**(1/4)*sqrt(2) sqrt(2) (-1)**(1/6)*sqrt(2) sqrt(2)",
+    "2**(3/4) sqrt(6) sqrt(3) 2*sqrt(2)",
+    "True sqrt(3) + 1 sqrt(10)*X",
+    "12**(1/4) 2**(3/4) $\\displaystyle \\sqrt{3}$",
+    "",
+  ].join("\n"));
+});

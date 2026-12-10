@@ -778,9 +778,64 @@ def _round_rational(f, n, approx=None):
     return Float(x, text=(m if "." in m else m + ".") + "e%d" % int(k))
 
 
+def _perfect_power(n):
+    """(m, k) with n == m**k for the largest k > 1, as SymPy's perfect_power,
+    or None (n >= 2): a k-th root found for each prime k in turn, repeated
+    while it is exact (64 is 8**2, then 2**6)."""
+    m, k, p = n, 1, 2
+    while p <= m.bit_length():
+        # (the integer p-th root by Newton's method, from above)
+        r = 1 << -(-m.bit_length() // p)
+        while True:
+            s = ((p - 1) * r + m // r ** (p - 1)) // p
+            if s >= r:
+                break
+            r = s
+        if r ** p == m:
+            m, k = r, k * p
+            continue
+        p += 1
+        while any(p % d == 0 for d in range(2, int(p ** 0.5) + 1)):
+            p += 1
+    return (m, k) if k > 1 else None
+
+
+def _radicals(e):
+    """Engine expression e with each power of a perfect power n == m**k to an
+    exponent p/q written as m**(p*k/q), as SymPy writes it (4**(1/4) is
+    sqrt(2), 8**(1/4) is 2**(3/4)), or None when nothing changes.  The engine
+    keeps 4^(1/4), as Sage's does, so this is for SymPy's results only."""
+    from fractions import Fraction
+    k = _kind(e)
+    if k not in ("add", "mul", "pow"):
+        return None
+    ops = e.operands()
+    if k == "pow" and _kind(ops[0]) == "num" and _kind(ops[1]) == "num":
+        b, x = _num(ops[0]), _num(ops[1])
+        if not isinstance(b, int) or b < 2 or not isinstance(x, tuple):
+            return None
+        mk = _perfect_power(b)
+        if mk is None:
+            return None
+        return _E.SR(mk[0]) ** _sr(Fraction(x[0] * mk[1], x[1]))
+    new = [_radicals(o) for o in ops]
+    if all(n is None for n in new):
+        return None
+    ops = [o if n is None else n for o, n in zip(ops, new)]
+    if k == "add":
+        return _sum(ops)
+    if k == "mul":
+        return _prod(ops)
+    return ops[0] ** ops[1]
+
+
 def _wrap(e):
     """A SymPy value for engine expression e: an int or Float when it is a
     number, an Expr otherwise."""
+    # (a power of a perfect power in SymPy's form: (X**Rational(1, 4)).subs(X, -4) is (-1)**(1/4)*sqrt(2))
+    r = _radicals(e)
+    if r is not None:
+        e = r
     if e.is_numeric():
         try:
             v = e.pyobject()
