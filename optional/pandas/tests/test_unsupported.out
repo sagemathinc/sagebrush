@@ -379,9 +379,11 @@
 == frame-arith.matmul
 !! NotImplementedError: pandas.DataFrame.__matmul__ (a matrix product) is not in Sagebrush's pandas 0.x subset
 == frame-arith.object-block-rpow-one
-!! NotImplementedError: pandas.DataFrame.rpow of object columns with a scalar where the op fails in some (pandas masks the missing values of its whole object block) is not in Sagebrush's pandas 0.x subset
+!! NotImplementedError: pandas.DataFrame.rpow of object columns with a scalar where the op fails (pandas retries the whole object block, which its internal layout decides) is not in Sagebrush's pandas 0.x subset
 == frame-arith.object-block-pow-zero
-!! NotImplementedError: pandas.DataFrame.pow of object columns with a scalar where the op fails in some (pandas masks the missing values of its whole object block) is not in Sagebrush's pandas 0.x subset
+!! NotImplementedError: pandas.DataFrame.pow of object columns with a scalar where the op fails (pandas retries the whole object block, which its internal layout decides) is not in Sagebrush's pandas 0.x subset
+== frame-arith.object-block-add
+!! NotImplementedError: pandas.DataFrame.add of object columns with a scalar where the op fails (pandas retries the whole object block, which its internal layout decides) is not in Sagebrush's pandas 0.x subset
 == param.Series.sum-min_count
 !! NotImplementedError: pandas.Series.sum(min_count=) is not in Sagebrush's pandas 0.x subset
 == param.Series.sum-axis

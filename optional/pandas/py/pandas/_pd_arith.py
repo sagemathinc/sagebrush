@@ -332,6 +332,7 @@ def _object_op(col, kind, rv, op, reflected, owner, masked=True):
     except TypeError:
         if not masked:
             raise
+        _pd_retries[0] += 1
         out = []
         # (with a scalar 1, the reflected ** leaves out every value, NaN throughout: pandas' "1 ** np.nan is 1"
         # mask for roperator.rpow; its one for pow tests the builtin pow, never the operator.pow it's given)
@@ -340,6 +341,10 @@ def _object_op(col, kind, rv, op, reflected, owner, masked=True):
             skip = one or is_missing(a) or (not scalar and is_missing(b))
             out.append(float("nan") if skip else f(x, y))
     return Column("object", out)
+
+
+# (how many object ops have taken the masked retry: a frame's scalar op reads it, column by column)
+_pd_retries = [0]
 
 
 def _pd_is_one(v):

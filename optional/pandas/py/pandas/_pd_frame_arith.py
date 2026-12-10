@@ -91,8 +91,8 @@ def _apply(f, op, reflected, fill_value, rights):
     from ._pd_series import Series
     from . import _pd_reshape as RS
     from . import _pd_arith as A
-    if rights and all(not isinstance(r, (Series, np.ndarray, _Strong)) for r in rights):
-        _refuse_object_block(f, op, reflected, fill_value, rights[0])
+    scalar = bool(rights) and all(not isinstance(r, (Series, np.ndarray)) for r in rights)
+    retried = 0
     cols = []
     index = f._pd_index.copy()
     for j, right in enumerate(rights):
@@ -105,45 +105,20 @@ def _apply(f, op, reflected, fill_value, rights):
         if not isinstance(right, Series):
             if isinstance(right, _Strong):
                 right = np.full(len(left), right.value, dtype=right.value.dtype)
+            before = A._pd_retries[0]
             s = left._pd_arith(right, op, reflected)
+            if left._pd_col.dtype == "object" and A._pd_retries[0] != before:
+                retried += 1
             cols.append(s._pd_col)
             continue
         s = left._pd_arith(right, op, reflected, fill_value, method=fill_value is not None)
         cols.append(s._pd_col)
         index = s._pd_index
+    if scalar and retried and sum(1 for c in f._pd_cols if c.dtype == "object") > 1:
+        # (each column computed once, as pandas calls each value's operator; refused before any result)
+        raise _unsupported("DataFrame.%s of object columns with a scalar where the op fails (pandas retries the "
+                           "whole object block, which its internal layout decides)" % (("r" if reflected else "") + op))
     return _frame(cols, f._pd_columns.copy(), index)
-
-
-def _refuse_object_block(f, op, reflected, fill_value, right):
-    """Refuses a scalar op on object columns that pandas may compute as one
-    2-D block where columns computed alone can differ: when the op raises
-    a TypeError in some object column and not in another, pandas' retry
-    masks every missing value of the block, and the reflected ** with a
-    scalar 1 masks all of it; but whether the columns share a block is
-    pandas' internal layout (a column assigned later is a block of its own)."""
-    from . import _pd_arith as A
-    from . import _pd_reshape as RS
-    from ._pd_dtypes import is_missing
-    objs = [c for c in f._pd_cols if c.dtype == "object"]
-    if len(objs) < 2:
-        return
-    g = A.OPS[op]
-    raised, kept = 0, 0
-    for c in objs:
-        vals = (RS.fill_column(c, fill_value) if fill_value is not None else c).tolist()
-        try:
-            out = [g(right, v) if reflected else g(v, right) for v in vals]
-        except TypeError:
-            raised += 1
-            continue
-        except Exception:
-            return
-        rpow_one = op == "pow" and reflected and A._pd_is_one(right)
-        if rpow_one or any(is_missing(v) and not (isinstance(o, float) and o != o) for v, o in zip(vals, out)):
-            kept += 1
-    if raised and kept:
-        raise _unsupported("DataFrame.%s of object columns with a scalar where the op fails in some (pandas masks "
-                           "the missing values of its whole object block)" % (("r" if reflected else "") + op))
 
 
 def _series_row(f, s, owner):

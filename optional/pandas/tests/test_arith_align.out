@@ -2602,21 +2602,9 @@ Index([0], dtype='int64', name='r')
 == object-missing-frame-rpow-1
 [('a', ('object', [('nan', 'float'), ('nan', 'float')]))]
 == object-missing-frame-pow-2
-[('a', ('object', [('nan', 'float'), ('1', 'int')])), ('b', ('object', [('1', 'int'), ('9', 'int')]))]
+[('a', ('object', [('nan', 'float'), ('1', 'int')])), ('b', ('int64', [('np.int64(1)', 'int64'), ('np.int64(9)', 'int64')]))]
 == object-missing-frame-op-rpow-1
 [('a', ('object', [('nan', 'float'), ('nan', 'float')]))]
-== object-block-rpow-2
-[('a', ('object', [('nan', 'float'), ('4', 'int')])), ('b', ('object', [('2', 'int'), ('8', 'int')]))]
-== object-block-add
-[('a', ('object', [('nan', 'float'), ('3', 'int')])), ('b', ('object', [('2', 'int'), ('4', 'int')]))]
-== object-block-radd
-[('a', ('object', [('nan', 'float'), ('3', 'int')])), ('b', ('object', [('2', 'int'), ('4', 'int')]))]
-== object-block-add-nan
-[('a', ('object', [('nan', 'float'), ('3', 'int')])), ('b', ('object', [('nan', 'float'), ('4', 'int')]))]
-== object-block-rpow-1-both-missing
-[('a', ('object', [('nan', 'float'), ('nan', 'float')])), ('b', ('object', [('nan', 'float'), ('nan', 'float')]))]
-== object-block-rpow-1-str
-[('a', ('object', [('nan', 'float'), ('nan', 'float')])), ('b', ('object', [('nan', 'float'), ('nan', 'float')]))]
 == object-block-rpow-1-fill
 [('a', ('object', [('1', 'int'), ('1', 'int')])), ('b', ('object', [('1', 'int'), ('1', 'int')]))]
 == object-block-rpow-1-numeric
@@ -2625,3 +2613,39 @@ Index([0], dtype='int64', name='r')
 [('a', ('object', [('1', 'int'), ('1', 'int')])), ('b', ('object', [('1', 'int'), ('1', 'int')]))]
 == object-block-pow-0-numeric
 [('a', ('object', [('nan', 'float'), ('1', 'int')])), ('b', ('float64', [('np.float64(1.0)', 'float64'), ('np.float64(1.0)', 'float64')]))]
+== object-block-add-no-missing
+[('a', ('object', [('2', 'int'), ('4', 'int')])), ('b', ('object', [("'xx'", 'str'), ("'yy'", 'str')]))]
+== counted-add
+([1, 1], [1, 1])
+== counted-radd
+([1, 1], [1, 1])
+== counted-pow
+([1, 1], [1, 1])
+== counted-rpow
+([1, 1], [1, 1])
+== counted-rpow-1
+([1, 1], [1, 1])
+== counted-add-failing
+([2, nan, 1], [2, 1])
+== counted-rpow-1-failing
+([nan, nan, nan], [1, 0])
+== counted-add-fill
+([1, 1, 1], [1, 1])
+== counted-add-series
+([1, 1], [1, 1])
+== counted-frame-add
+({'a': [1], 'b': [1]}, [1, 1])
+== counted-frame-radd
+({'a': [1], 'b': [1]}, [1, 1])
+== counted-frame-pow
+({'a': [1], 'b': [1]}, [1, 1])
+== counted-frame-rpow
+({'a': [1], 'b': [1]}, [1, 1])
+== counted-frame-add-failing
+({'a': [2, nan, 1], 'b': [2, 3, 4]}, [2, 1])
+== counted-frame-add-fill
+({'a': [1, 1], 'b': [1, 1]}, [1, 1])
+== counted-frame-add-series
+({'a': [1], 'b': [1]}, [1, 1])
+== counted-frame-add-frame
+({'a': [1], 'b': [1]}, [1, 1])

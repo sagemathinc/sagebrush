@@ -432,21 +432,60 @@ for name, f in [("rpow-1", lambda: ob.rpow(1)),
                 ("rfloordiv-1", lambda: ob.rfloordiv(1)),
                 ("rmod-1", lambda: ob.rmod(1)),
                 ("frame-rpow-1", lambda: D({"a": [None, 2]}, dtype=object).rpow(1)),
-                ("frame-pow-2", lambda: D({"a": [None, 1], "b": [1, 3]}, dtype=object) ** 2),
+                ("frame-pow-2", lambda: D({"a": S([None, 1], dtype=object), "b": [1, 3]}) ** 2),
                 ("frame-op-rpow-1", lambda: 1 ** D({"a": [None, 2]}, dtype=object))]:
     e("object-missing-" + name, f)
 
-# a frame's object columns with a scalar: where the op fails in every object column, or in none, or in one beside
-# numeric columns (blocks of their own), each column is what pandas gives; the cases where pandas' one object block
-# would mask another column's values are refused (test_unsupported)
-for name, f in [("rpow-2", lambda: D({"a": [None, 2], "b": [1, 3]}, dtype=object).rpow(2)),
-                ("add", lambda: D({"a": [None, 2], "b": [1, 3]}, dtype=object) + 1),
-                ("radd", lambda: 1 + D({"a": [None, 2], "b": [1, 3]}, dtype=object)),
-                ("add-nan", lambda: D({"a": [None, 2], "b": [np.nan, 3]}, dtype=object) + 1),
-                ("rpow-1-both-missing", lambda: D({"a": [None, 2], "b": [None, 3]}, dtype=object).rpow(1)),
-                ("rpow-1-str", lambda: D({"a": [None, 2], "b": ["x", "y"]}, dtype=object).rpow(1)),
-                ("rpow-1-fill", lambda: D({"a": [None, 2], "b": [1, 3]}, dtype=object).rpow(1, fill_value=0)),
+# a frame's object columns with a scalar: where the op fails in none of them, or the frame has one object column
+# beside numeric ones (blocks of their own), each column is what pandas gives; where it fails in one of several
+# object columns, pandas' retry over its object block depends on its layout, and that is refused (test_unsupported)
+for name, f in [("rpow-1-fill", lambda: D({"a": [None, 2], "b": [1, 3]}, dtype=object).rpow(1, fill_value=0)),
                 ("rpow-1-numeric", lambda: D({"a": S([None, 2], dtype=object), "b": [1, 3]}).rpow(1)),
                 ("rpow-1-no-missing", lambda: D({"a": [1, 2], "b": [1, 3]}, dtype=object).rpow(1)),
-                ("pow-0-numeric", lambda: D({"a": S([None, 2], dtype=object), "b": [np.nan, 3.0]}) ** 0)]:
+                ("pow-0-numeric", lambda: D({"a": S([None, 2], dtype=object), "b": [np.nan, 3.0]}) ** 0),
+                ("add-no-missing", lambda: D({"a": [1, 2], "b": ["x", "y"]}, dtype=object) * 2)]:
     e("object-block-" + name, f)
+
+
+# each value's operator runs as often as in pandas: once where the op works; where it fails, numpy's pass stops at
+# the failing value and pandas' retry runs again on every value that isn't missing
+class Counted:
+    def __init__(self):
+        self.n = 0
+
+    def hit(self, other):
+        self.n += 1
+        return self.n
+
+    __add__ = __radd__ = __pow__ = __rpow__ = __mul__ = hit
+
+
+def counted(name, make, op):
+    def run():
+        vals = make()
+        r = op(vals)
+        got = r.tolist() if isinstance(r, S) else {k: r[k].tolist() for k in r.columns}
+        return (got, [v.n for v in vals if isinstance(v, Counted)])
+    case("counted-" + name, run)
+
+
+two = lambda: [Counted(), Counted()]
+gap = lambda: [Counted(), None, Counted()]
+counted("add", two, lambda v: S(v, dtype=object) + 1)
+counted("radd", two, lambda v: 1 + S(v, dtype=object))
+counted("pow", two, lambda v: S(v, dtype=object) ** 2)
+counted("rpow", two, lambda v: 2 ** S(v, dtype=object))
+counted("rpow-1", two, lambda v: S(v, dtype=object).rpow(1))
+counted("add-failing", gap, lambda v: S(v, dtype=object) + 1)
+counted("rpow-1-failing", gap, lambda v: 1 ** S(v, dtype=object))
+counted("add-fill", gap, lambda v: S(v, dtype=object).add(1, fill_value=0))
+counted("add-series", two, lambda v: S(v, dtype=object) + S([1, 1]))
+counted("frame-add", two, lambda v: D({"a": [v[0]], "b": [v[1]]}, dtype=object) + 1)
+counted("frame-radd", two, lambda v: 1 + D({"a": [v[0]], "b": [v[1]]}, dtype=object))
+counted("frame-pow", two, lambda v: D({"a": [v[0]], "b": [v[1]]}, dtype=object) ** 2)
+counted("frame-rpow", two, lambda v: D({"a": [v[0]], "b": [v[1]]}, dtype=object).rpow(2))
+counted("frame-add-failing", gap, lambda v: D({"a": S(v, dtype=object), "b": [1, 2, 3]}) + 1)
+counted("frame-add-fill", lambda: [Counted(), None, Counted(), None],
+        lambda v: D({"a": v[:2], "b": v[2:]}, dtype=object).add(1, fill_value=0))
+counted("frame-add-series", two, lambda v: D({"a": [v[0]], "b": [v[1]]}, dtype=object) + S([1, 1], index=["a", "b"]))
+counted("frame-add-frame", two, lambda v: D({"a": [v[0]], "b": [v[1]]}, dtype=object) + D({"a": [1], "b": [1]}))
