@@ -773,6 +773,8 @@ test("who and whos -file list a MAT-file's variables, not the workspace's; prope
     "w = complex(1, 1); save('c.mat', 'w'); L = load('c.mat'); disp([det(L.w) inv(L.w)])",
     "zs = complex(single(1), single(0)); save('s.mat', 'zs'); W = whos('-file', 's.mat'); disp(W.class), disp([W.bytes W.complex])",
     "disp(who('-file', 'r.mat', '-regexp', '\\<alpha\\>')')",
+    // (and in the base workspace, a global declared elsewhere (another script run here, an earlier cell) stays global)
+    "f = fopen('declg.m', 'w'); fprintf(f, 'global hh\\nhh = 2;\\n'); fclose(f); run('declg.m'); H = whos('hh'); disp(H.('global'))",
     "global gg", "gg = 3;", "disp(probe())",
     "function r = probe()", "  gg = 7;", "  persistent pp", "  pp = 1;", "  S = whos('gg'); T = whos('pp');", "  r = [S.('global') T.('persistent')];", "end",
   ].join("\n"))).map((l) => l.trim());
@@ -783,6 +785,6 @@ test("who and whos -file list a MAT-file's variables, not the workspace's; prope
     "{'identifier'}    {'message'}    {'cause'}    {'stack'}    {'Correction'}",
     "{'alpha'}", "{'beta'}", "{'alpha'}    {'beta'}",
     "name size bytes class global sparse complex nesting persistent", "1     0     0     1    56    16",
-    "1.0000 + 1.0000i   0.5000 - 0.5000i", "single", "8     1", "{'alpha'}", "0   1",
+    "1.0000 + 1.0000i   0.5000 - 0.5000i", "single", "8     1", "{'alpha'}", "1", "0   1",
   ], out.join("\n"));
 });

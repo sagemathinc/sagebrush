@@ -11314,6 +11314,9 @@ def _ws_call(name, ns, args, nargout, decl=None):
         if src is ns:
             gl = set(decl[0]) if decl else set()
             per = set(decl[1]) if decl else set()
+            if "__name__" in ns:
+                # (the base workspace keeps a global declared earlier: another cell, a script, eval('global g'))
+                gl |= {v for v in vs if v in _globals}
 
         def cplx(x):
             return _isnumlike(x) and not _sp.isreal(x)
