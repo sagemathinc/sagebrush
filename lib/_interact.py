@@ -387,30 +387,21 @@ def _label(v):
 def _ipy_control(name, default, initial=None):
     """ipywidgets' abbreviations (lib/ipywidgets); `initial` is the parameter's own default when a
     control was given separately (interact(f, n=(0, 10)) with def f(n=3)).
-    A slider starts there only if it is a number: a parameter whose default is
+    A slider starts there only if int() (or float()) takes it: a parameter whose default is
     the abbreviation itself (def f(n=(0, 10))) starts in the middle."""
-    import numbers
-    from decimal import Decimal
     c = _ipy_abbreviate(default)
-    # (as ipywidgets: a parameter's own default sets the slider's value only when it is a number, held within
-    # the slider's range; any other default, a tuple or a string, leaves the slider at its own starting value)
-    number = isinstance(initial, (int, float)) and not isinstance(initial, bool)
-    # (another kind of real number, a Decimal or a Fraction: made the slider's type first, as ipywidgets' CInt and
-    # CFloat, int() truncating; one int() can't take, NaN or an infinity, leaves an int slider at its start)
-    other = not number and not isinstance(initial, bool) and isinstance(initial, (numbers.Real, Decimal))
-    if other and isinstance(c, _Slider) and c.values is None:
-        if c.ints:
-            try:
-                initial = int(initial)
-            except (ValueError, OverflowError):
-                return c
-        else:
-            if float(initial) != float(initial):
-                raise NotImplementedError("interact: a float slider's NaN default %r is not supported in Sagebrush" % (initial,))
-            initial = float(initial)
-        number = True
-    if number and isinstance(c, _Slider) and c.values is None:
-        c.default = min(max(initial, c.vmin), c.vmax)
+    # (as ipywidgets: a parameter's own default is set as the slider's value, made the slider's type first by its
+    # CInt or CFloat trait, int() truncating: 3.7 is 3, "3" is 3 and True is 1; then held within the slider's range.
+    # A default that int() or float() can't take, a tuple, "abc", "3.7" or NaN on an int slider, is ignored and
+    # leaves the slider at its own starting value. A float slider's NaN default other than a float's is refused.)
+    if isinstance(c, _Slider) and c.values is None and not isinstance(c, _RangeSlider):
+        try:
+            v = int(initial) if c.ints else float(initial)
+        except Exception:
+            return c
+        if v != v and not isinstance(initial, float):
+            raise NotImplementedError("interact: a float slider's NaN default %r is not supported in Sagebrush" % (initial,))
+        c.default = min(max(v, c.vmin), c.vmax)
     elif initial is not None and isinstance(c, _Selector) and initial in c.values:
         c.default = c.values.index(initial)
     return c
@@ -425,9 +416,10 @@ def _ipy_abbreviate(default):
         a, b = default[0], default[1]
         step = default[2] if len(default) == 3 else None
         ints = all(isinstance(v, int) for v in default)
-        mid = (a + b) // 2 if ints else (a + b) / 2
-        if step is not None and not ints:
-            mid = a + round((mid - a) / step) * step
+        # (as ipywidgets: the middle, then a whole number of steps from the minimum, truncated)
+        mid = a + (b - a) // 2 if ints else a + (b - a) / 2
+        if step is not None and (not ints or step > 0):
+            mid = a + ((mid - a) // step if ints else int((mid - a) / step)) * step
         return _Slider(a, b, step, mid)
     if isinstance(default, range):
         vals = list(default)

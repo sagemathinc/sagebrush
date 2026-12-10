@@ -79,7 +79,7 @@
   "owner": "interact (Sage layer)",
   "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
  },
- "lib/_interact.py :: _ipy_control :: c.default = min(max(initial, c.vmin), c.vmax) #0": {
+ "lib/_interact.py :: _ipy_control :: c.default = min(max(v, c.vmin), c.vmax) #0": {
   "class": "none",
   "owner": "python",
   "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"

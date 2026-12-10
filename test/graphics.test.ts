@@ -91,8 +91,8 @@ def e(x=(1, 9)): print('e', x)
   const want = [
     "a 5",
     "{'x': {'kind': 'slider', 'min': 0.0, 'max': 10.0, 'step': 1.0, 'value': 5.0, 'ints': True}}",
-    "b 5",
-    "{'x': {'kind': 'slider', 'min': 0.0, 'max': 10.0, 'step': 2.0, 'value': 5.0, 'ints': True}}",
+    "b 4",
+    "{'x': {'kind': 'slider', 'min': 0.0, 'max': 10.0, 'step': 2.0, 'value': 4.0, 'ints': True}}",
     "c 0.5",
     "{'x': {'kind': 'slider', 'min': 0.0, 'max': 1.0, 'step': 0.01, 'value': 0.5, 'ints': False}}",
     "d 0.5",
@@ -100,9 +100,9 @@ def e(x=(1, 9)): print('e', x)
     "e 5",
   ].join("\n") + "\n";
   assert.equal(cli("-c", prog("from ipywidgets import interact")), want);
-  // (Sage's: a stepped slider starts at the middle's step below, 4 for
-  // (0, 10, 2), and a float slider's step is 0.1)
-  const sage = want.replace("b 5", "b 4").replace("'step': 2.0, 'value': 5.0", "'step': 2.0, 'value': 4.0").replace("'step': 0.01", "'step': 0.1");
+  // (ipywidgets' and Sage's stepped slider both start at the middle's step below, 4 for (0, 10, 2) (#3815);
+  // Sage's float slider's step is 0.1)
+  const sage = want.replace("'step': 0.01", "'step': 0.1");
   assert.equal(cli("--sage", "-c", prog("")), sage);
 });
 

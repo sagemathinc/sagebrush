@@ -4,8 +4,8 @@ import { execFileSync } from "node:child_process";
 
 // A figure's width and height, one at a time (set_figwidth, set_figheight, their getters and get_size_inches), as
 // matplotlib's: the values below are what CPython with matplotlib 3.11 prints for the same program. And interact's
-// sliders given a parameter whose own default is not a number: as ipywidgets, that default is ignored and the slider
-// keeps its own starting value; a number is held within the slider's range.
+// sliders given a parameter's own default: as ipywidgets, it is made the slider's type (int() truncating) and held
+// within the slider's range; one int() or float() can't take is ignored and the slider keeps its own starting value.
 const py = (code: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
 
 test("Figure.set_figwidth / set_figheight and their getters, as matplotlib's", () => {
@@ -184,6 +184,37 @@ from ipywidgets import interact
 def f(x=Decimal("NaN")): print(x)
 interact(f, x=(0.0, 1.0))
 `], { encoding: "utf8", stdio: "pipe" }), /NotImplementedError: interact: a float slider's NaN default/);
+});
+
+// (#3815) The issue's rows are ipywidgets 8.1's; the others follow from its CInt / CFloat value traits and its
+// tuple start (the middle, then a whole number of steps from the minimum, truncated).
+test("interact: a str, bool, non-integer or NaN default and a stepped tuple's start as ipywidgets 8.1", () => {
+  const out = py(`
+import numpy as np
+from ipywidgets import interact
+for d in [3.7, "3", True, float("nan"), np.float64(3.5), "3.7", "abc", float("inf"), -2.5, (1, 2)]:
+    def f(n=d): print(repr(n))
+    interact(f, n=(0, 10))
+for d in [True, "0.25", "abc", 10**400, float("inf")]:
+    def g(x=d): print(repr(x))
+    interact(g, x=(0.0, 1.0))
+def h(x=(0.3, 0.6, 0.01)): print(repr(x))
+interact(h)
+def k(n=(0, 10, 3)): print(repr(n))
+interact(k)
+def m(n=(0, 10, 4)): print(repr(n))
+interact(m)
+`);
+  assert.equal(out, ["3", "3", "1", "5", "3", "5", "5", "5", "0", "5",
+    "1.0", "0.25", "0.5", "0.5", "1.0", "0.44", "3", "4", ""].join("\n"));
+});
+
+test("interact: a float slider's NaN string default is refused, as a Decimal's", () => {
+  assert.throws(() => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", `
+from ipywidgets import interact
+def f(x="nan"): print(x)
+interact(f, x=(0.0, 1.0))
+`], { encoding: "utf8", stdio: "pipe" }), /NotImplementedError: interact: a float slider's NaN default 'nan'/);
 });
 
 test("scipy.stats.linregress: a near-perfect fit's r one ulp below 1, as SciPy 1.18.1's (correctly rounded sums)", () => {
