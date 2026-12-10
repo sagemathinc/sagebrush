@@ -62,3 +62,28 @@ test("the order over GF(p) past 2^64 is counted; the baby-step table is admitted
   assert.equal(m.status, 0, m.stderr);
   assert.equal(m.stdout.trim(), "18446744066204416902\n18446744066204416902");
 });
+
+// The guard never refuses a table no larger than for p < 2^64 (about 80 MB):
+// those were always built before it, under any heap (PR #10006 review: a
+// 256 MB heap counted p = 2^64 - 59 on master; Sage 10.10's order).  A
+// larger table is still admitted against a quarter of the figure.
+test("the table guard keeps the counts below 2^64 under a small heap", () => {
+  const below = "18446744073709551557", N = "18446744072235270891";
+  const env = { ...process.env, NODE_OPTIONS: "--max-old-space-size=256" };
+  const s = spawnSync(process.execPath, [CLI, "--sage", "-c",
+    `print(EllipticCurve(GF(${below}), [1, 1]).order())\n` +
+    "import _capacity, _sage_ec_ff as m\n" +
+    "_capacity.heap_figure = lambda: 2 ** 20\n" +
+    `print(EllipticCurve(GF(${below}), [1, 1]).order())\n` +
+    "try:\n" +
+    "    EllipticCurve(GF(next_prime(2^66)), [1, 1]).order()\n" +
+    "except MemoryError as e:\n" +
+    "    print(type(e).__name__, e.limit_bytes == m._table_bytes(2^64 - 1))\n"],
+    { encoding: "utf8", timeout: 120000, env });
+  assert.equal(s.status, 0, s.stderr);
+  assert.equal(s.stdout.trim(), `${N}\n${N}\nSagebrushMemoryError True`);
+  const g = spawnSync(process.execPath, [CLI, "--magma", "-c", `#ChangeRing(EllipticCurve([1,1]), GF(${below}));`],
+    { encoding: "utf8", timeout: 120000, env });
+  assert.equal(g.status, 0, g.stderr);
+  assert.equal(g.stdout.trim(), N);
+});

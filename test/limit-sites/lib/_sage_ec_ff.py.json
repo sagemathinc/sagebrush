@@ -54,7 +54,7 @@
   "owner": "elliptic curves/modular arithmetic",
   "reason": "point counting over GF(p) (Mestre's baby-step giant-step) admits its baby-step table (about sqrt(4 sqrt(p)) points) against a quarter of the memory figure before the loop"
  },
- "lib/_sage_ec_ff.py :: _mestre :: limit = _capacity.heap_figure() // 4 #0": {
+ "lib/_sage_ec_ff.py :: _mestre :: limit = max(_capacity.heap_figure() // 4, _table_bytes(2 ** 64 - 1)) #0": {
   "class": "2",
   "disposition": {
    "2": {
@@ -62,7 +62,7 @@
    }
   },
   "owner": "elliptic curves/modular arithmetic",
-  "reason": "point counting over GF(p) (Mestre's baby-step giant-step) admits its baby-step table (about sqrt(4 sqrt(p)) points) against a quarter of the memory figure before the loop"
+  "reason": "point counting over GF(p) (Mestre's baby-step giant-step) admits its baby-step table (about sqrt(4 sqrt(p)) points) against a quarter of the memory figure before the loop; a table no larger than for p < 2^64 (always built before the guard) is never refused"
  },
  "lib/_sage_ec_ff.py :: _mestre :: need, limit, \"one table\") #0": {
   "class": "2",

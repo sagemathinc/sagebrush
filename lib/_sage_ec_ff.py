@@ -235,6 +235,14 @@ def _crt_count(M, Mt, p, lo, hi):
     return first, first + L > hi
 
 
+def _table_bytes(p):
+    """About the bytes of a baby-step table of _mestre over GF(p): about
+    sqrt(hi - lo) points of the Hasse interval, about 600 bytes each in pyjs
+    (230 in CPython) and two ints of bits(p) bits."""
+    lo, hi = _hasse(p)
+    return (_m.isqrt(hi - lo) + 1) * (600 + 8 * ((p.bit_length() + 29) // 30))
+
+
 def _mestre(C):
     p = C.p
     A, B = C.short()
@@ -244,12 +252,12 @@ def _mestre(C):
         d += 1
     T = _Curve((0, 0, 0, A * d * d, B * d * d * d), p)
     lo, hi = _hasse(p)
-    # (each baby-step table holds about sqrt(hi - lo) points, about 600 bytes
-    # each in pyjs (230 in CPython) and two ints of bits(p) bits: admitted
-    # before the loop against a quarter of the memory figure)
-    need = (_m.isqrt(hi - lo) + 1) * (600 + 8 * ((p.bit_length() + 29) // 30))
+    # (the baby-step table is admitted before the loop against a quarter of
+    # the memory figure; one no larger than for p < 2^64, about 80 MB, is
+    # always built, as it was before the guard, whatever the figure)
+    need = _table_bytes(p)
     import _capacity
-    limit = _capacity.heap_figure() // 4
+    limit = max(_capacity.heap_figure() // 4, _table_bytes(2 ** 64 - 1))
     if need > limit:
         import _memguard
         raise _memguard.memory_guard("Counting the points of an elliptic curve over GF(%d) by baby-step giant-step" % p,
