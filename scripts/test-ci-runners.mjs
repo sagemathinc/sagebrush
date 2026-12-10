@@ -84,8 +84,12 @@ const EVENTS = {
 // (a pool variable is a vars. reference to SB_CI_RUNNER_APP or SB_CI_RUNNER_PR as a whole name, in any case: GitHub's
 //  variable names aren't case-sensitive; an env key like SB_CI_RUNNER_PROFILE or a display name isn't one;
 //  and the index spelling vars['SB_CI_RUNNER_PR'] counts too, its quote escaped in the JSON the whole-job scan reads;
-//  only inside ${{ }} expressions, where GitHub evaluates vars: the same text in a name or a plain value is just text)
-const POOL = /vars(\.|\[\s*\\?['"])SB_CI_RUNNER_(APP|PR)\b/i;
+//  only inside ${{ }} expressions, where GitHub evaluates vars: the same text in a name or a plain value is just text;
+//  spaces around the . or [ don't hide it (vars . SB_CI_RUNNER_PR), and a property named vars (matrix.vars.X) isn't one)
+const POOL = /(?<![.\w]\s*)vars\s*(\.\s*|\[\s*\\?['"])SB_CI_RUNNER_(APP|PR)\b/i;
+// (a lookup of vars by a computed name, vars[env.NAME] or vars[format(...)], or vars as a whole, toJSON(vars), could
+//  read a pool variable without naming it: only vars.NAME and vars['NAME'] are read, review of #8097)
+const COMPUTED = /(?<![.\w]\s*)vars\b(?!\s*\.\s*[A-Za-z_]|\s*\[\s*'[^']*'\s*\])/i;
 // (each ${{ }} span ends at the first }} outside a '...' string literal, '' its escaped quote: a }} inside a
 //  literal, as in fromJSON('{"a":{"b":1}}'), doesn't end it. A literal is text, not a lookup, so it is blanked
 //  before the test, unless it is the index of vars['...']: format('{0}', 'vars.SB_CI_RUNNER_PR') names nothing)
@@ -97,7 +101,7 @@ const spans = (text) => {
       const c = text[j];
       if (lit !== null) {
         if (c === "'" && text[j + 1] === "'") { lit += "''"; j++; }
-        else if (c === "'") { code += /vars\[\s*$/i.test(code) ? `'${lit}'` : "''"; lit = null; }
+        else if (c === "'") { code += /(?<![.\w]\s*)vars\s*\[\s*$/i.test(code) ? `'${lit}'` : "''"; lit = null; }
         else lit += c;
       } else if (c === "'") lit = "";
       else if (c === "}" && text[j + 1] === "}") break;
@@ -107,10 +111,14 @@ const spans = (text) => {
   }
   return out;
 };
-const pooled = (text) => spans(text).some((e) => POOL.test(e));
+const pooled = (text) => spans(text).some((e) => POOL.test(e) || COMPUTED.test(e));
+// (a job's text as GitHub evaluates it: a job's or a step's if is an expression with or without ${{ }}, so it is
+//  scanned as one too, review of #8097: if: vars.SB_CI_RUNNER_PR != '')
+const ifExpr = (v) => typeof v === "string" ? [v, `\${{ ${v.replaceAll("${{", "").replaceAll("}}", "")} }}`] : v;
+const exprs = (job) => JSON.stringify({ ...job, if: ifExpr(job.if), steps: Array.isArray(job.steps) ? job.steps.map((s) => ({ ...s, if: ifExpr(s?.if) })) : job.steps });
 // (a listed job names a pool variable only in its runs-on: one in its outputs, env or steps could route an unlisted job
 //  through needs, runs-on: ${{ needs.wasm-changes.outputs.r || matrix.os }}, which the unlisted job's own scan can't see, #3740)
-const strayPool = (job) => { const { "runs-on": _, ...rest } = job; return pooled(JSON.stringify(rest)); };
+const strayPool = (job) => { const { "runs-on": _, ...rest } = job; return pooled(exprs(rest)); };
 
 for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
   const text = readFileSync(join(dir, file), "utf8");
@@ -127,6 +135,8 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
     const w2 = parse(join(dir, file));
     const APP = `\${{ vars.SB_CI_RUNNER_APP != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER_APP || ${P} || 'ubuntu-latest' }}`;
     const routed2 = [];
+    // (nor outside its jobs: a workflow env naming a pool variable, read by a listed job's step into its output, review of #8097)
+    { const { jobs: _, ...top } = w2; assert.ok(!pooled(JSON.stringify(top)), `${wf}: names a pool variable outside its jobs`); n++; }
     for (const [name, job] of Object.entries(w2.jobs)) {
       const on = String(job["runs-on"] ?? "");
       // (a job that names either pool variable is inspected, so an unlisted job routed by SB_CI_RUNNER_PR alone fails the
@@ -134,7 +144,7 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
       if (!pooled(on)) {
         assert.ok(!sec.jobs.includes(name), `${wf} ${name}: listed, so it follows SB_CI_RUNNER_APP`);
         // (nor anywhere else in the job: a matrix entry naming a pool variable, picked up by runs-on: matrix.os, review of #3739)
-        assert.ok(!pooled(JSON.stringify(job)), `${wf} ${name}: unlisted, yet names a pool variable`);
+        assert.ok(!pooled(exprs(job)), `${wf} ${name}: unlisted, yet names a pool variable`);
         continue;
       }
       routed2.push(name);
@@ -168,7 +178,7 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
     continue;
   }
   if (wf !== spec.workflow) {
-    assert.ok(!text.includes("SB_CI_RUNNER"), `${file} doesn't name SB_CI_RUNNER`);
+    assert.ok(!/SB_CI_RUNNER/i.test(text), `${file} doesn't name SB_CI_RUNNER, in any case`);
     n++;
     continue;
   }
@@ -415,12 +425,28 @@ const app = parse(join(dir, "app.yml"));
     ["an env value, index spelling", { ...listed, env: { R: "${{ vars['SB_CI_RUNNER_PR'] }}" } }, true],
     ["a literal's text", { ...listed, outputs: { ...listed.outputs, r: "${{ format('{0}', 'vars.SB_CI_RUNNER_PR') }}" } }, false],
     ["the real job", listed, false],
+    // (review of #8097: spaces around the lookup; a computed or whole-vars lookup; an unwrapped if)
+    ["vars . NAME", { ...listed, outputs: { ...listed.outputs, r: "${{ vars . SB_CI_RUNNER_PR }}" } }, true],
+    ["vars ['NAME']", { ...listed, outputs: { ...listed.outputs, r: "${{ vars ['SB_CI_RUNNER_PR'] }}" } }, true],
+    ["vars[env.NAME]", { ...listed, env: { RUNNER_VAR: "SB_CI_RUNNER_PR" }, outputs: { ...listed.outputs, r: "${{ vars[env.RUNNER_VAR] }}" } }, true],
+    ["vars[format(...)]", { ...listed, outputs: { ...listed.outputs, r: "${{ vars[format('SB_CI_RUNNER_{0}', 'PR')] }}" } }, true],
+    ["fromJSON(toJSON(vars))", { ...listed, outputs: { ...listed.outputs, r: "${{ fromJSON(toJSON(vars)).SB_CI_RUNNER_PR }}" } }, true],
+    ["an unwrapped job if", { ...listed, if: "vars.SB_CI_RUNNER_PR != ''" }, true],
+    ["an unwrapped step if", { ...listed, steps: [...listed.steps, { run: "true", if: "vars['sb_ci_runner_app'] != ''" }] }, true],
+    ["a matrix field named vars", { ...listed, outputs: { ...listed.outputs, r: "${{ matrix.vars.SB_CI_RUNNER_PR }}" } }, false],
+    ["another variable by its literal name", { ...listed, outputs: { ...listed.outputs, r: "${{ vars['CI_RUNNER'] || vars . CI_RUNNER }}" } }, false],
+    ["an unwrapped if naming it in a literal", { ...listed, if: "github.ref != 'vars.SB_CI_RUNNER_PR'" }, false],
   ]) {
     assert.equal(strayPool(job), want, `#3740: wasm-changes with ${what}`);
     n++;
   }
   for (const name of spec.workflows[".github/workflows/app.yml"].jobs) assert.ok(!strayPool(app.jobs[name]), `app.yml ${name}: no pool variable outside its runs-on`);
   n += 2;
+  // (an unlisted job's unwrapped if, and a workflow env a listed job's step could forward, review of #8097)
+  assert.ok(pooled(exprs({ ...app.jobs.app, if: "vars.SB_CI_RUNNER_PR != ''" })), "#8097: an unlisted job's unwrapped if");
+  assert.ok(!pooled(exprs(app.jobs.app)), "#8097: the real app job");
+  assert.ok(pooled(JSON.stringify({ env: { DESKTOP_RUNNER: "${{ vars.SB_CI_RUNNER_PR }}" } })), "#8097: a workflow env naming a pool variable");
+  n += 3;
 }
 const G = { ci: String(ci.concurrency.group), app: String(app.concurrency.group) };
 const GROUP_EVENTS = [
