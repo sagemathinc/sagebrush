@@ -4057,7 +4057,8 @@ class Axes:
     def cla(self):
         # (the adjustable kept, as matplotlib's)
         self._prims, self._ci, self._pi, self._lcx = [], 0, 0, 0
-        self._opts = {k: v for k, v in self._opts.items() if k == "_adjustable"}
+        # (and where it is: a box placed exactly, by add_axes, set_position or a GridSpec cell, stays so)
+        self._opts = {k: v for k, v in self._opts.items() if k in ("_adjustable", "exact")}
         self.__dict__.pop("_legend_obj", None)
         # (a shared axis keeps its sharing, as matplotlib's: an Axes that
         # joined another takes that one's view again; the one the others
@@ -4435,6 +4436,7 @@ class Figure:
         if hasattr(nrows, "get_position"):  # a SubplotSpec (gs[i, j])
             ax = cls(self, nrows.get_position(self))
             ax._opts["exact"] = True
+            ax._subplotspec = nrows  # (subplots_adjust and GridSpec.update put it back where its spec says)
             self.axes.append(ax)
             return ax
         if isinstance(nrows, int) and nrows > 100 and ncols == 1 and index == 1:
@@ -4442,7 +4444,8 @@ class Figure:
         r, c = (index - 1) // ncols, (index - 1) % ncols
         rect = (c / ncols, r / nrows, 1 / ncols, 1 / nrows)
         for a in self.axes:
-            if a._rect == rect and (given is None or (type(a) is given and (given is Axes or reuse))):
+            # (an Axes of a GridSpec cell is never the one at a place of the figure's grid, wherever it is now)
+            if getattr(a, "_subplotspec", None) is None and a._rect == rect and (given is None or (type(a) is given and (given is Axes or reuse))):
                 return a
         # (a 3-D Axes is added beside the one there, as matplotlib's: nothing is removed)
         ax = cls(self, rect)
@@ -4531,6 +4534,7 @@ class Figure:
                         ax._opts.pop("exact", None)
                 if _uses_grid(ax) and not getattr(ax, "_cbs", None) and getattr(ax, "_cb_of", None) is None:
                     position(ax, original=True)
+            self._place_subplotspecs()
         except BaseException:
             self._subplotpars = old
             for ax, rect, b, exact, cell in kept:
@@ -4540,6 +4544,26 @@ class Figure:
                 else:
                     ax._opts.pop("exact", None)
             raise
+
+    def _place_subplotspecs(self, gridspec=None):
+        """Each Axes made from a GridSpec cell (of gridspec, when given) where its SubplotSpec puts it now, a position
+        set on it before included, as matplotlib's subplots_adjust and GridSpec.update.  (An Axes with a colorbar, or
+        a colorbar's, keeps its place.)"""
+        for ax in self.axes:
+            spec = getattr(ax, "_subplotspec", None)
+            if spec is None or getattr(ax, "_cbs", None) or getattr(ax, "_cb_of", None) is not None:
+                continue
+            if gridspec is None or spec._topmost() is gridspec:
+                ax._rect, ax._bounds = spec.get_position(self), None
+                ax._opts["exact"] = True
+        self._reshape_3d()
+
+    def _reshape_3d(self):
+        """A drawn 3-D Axes' square made again from its place now, as matplotlib's get_position applies the aspect
+        at once (not only at the next draw)."""
+        for ax in self.axes:
+            if getattr(ax, "_square", None) is not None:
+                ax._square = ax._square_box()
 
     @property
     def canvas(self):

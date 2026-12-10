@@ -40,6 +40,28 @@ for title in (None, "A figure title"):
   assert.deepEqual(out.trim().split("\n"), ["None True", "None True", "A figure title True", "A figure title True"]);
 });
 
+test("a cleared Axes is still drawn at its position after subplots_adjust: a GridSpec cell and an add_axes box (#8410 review)", () => {
+  // (matplotlib 3.11.1's SVG clip box for the GridSpec one: (0.4, 0.2, 0.5, 0.68) in figure fractions, its position)
+  const out = run(["-c", `
+import re, matplotlib.pyplot as plt
+for kind in ("gridspec", "add_axes"):
+    fig = plt.figure(figsize=(6.4, 4.8))
+    ax = fig.add_subplot(fig.add_gridspec(1, 1)[0]) if kind == "gridspec" else fig.add_axes([0.1, 0.1, 0.5, 0.5])
+    ax.clear()
+    ax.plot([0, 1], [0, 1])
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    fig.subplots_adjust(left=0.4, bottom=0.2)
+    s = fig._svg(background=False)
+    c = re.findall(r'<clipPath id="[^"]*"><rect x="([0-9.]+)" y="([0-9.]+)" width="([0-9.]+)" height="([0-9.]+)"', s)[0]
+    b = ax.get_position()
+    want = (b.x0 * 640, (1 - b.y1) * 480, b.width * 640, b.height * 480)
+    print(kind, tuple(round(float(v), 6) for v in b.bounds), all(abs(float(a) - w) < 0.01 for a, w in zip(c, want)))
+    plt.close(fig)
+`]);
+  assert.deepEqual(out.trim().split("\n"), ["gridspec (0.4, 0.2, 0.5, 0.68) True", "add_axes (0.1, 0.1, 0.5, 0.5) True"]);
+});
+
 test("after subplots_adjust a narrow grid's plot areas keep their widths: wspace=0 panels touch, never overlap", () => {
   const out = run(["-c", `
 import re, matplotlib.pyplot as plt
