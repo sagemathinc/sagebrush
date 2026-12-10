@@ -5,6 +5,9 @@
 // group runs every command and the step passes; with any one command failing the step fails, names its group
 // (and only it), and every other group still runs all of its commands.  Two known-bad loops are controls: a
 // helper that resets the caller's status, and a tested subshell (`( set -e ... ) || rc=$?`), each must be caught.
+// The board benchmark the web-browser step runs (board-a) reads its gates from the environment: every variable it
+// reads is set by name in that step's env, or is named below as left unset on purpose, so a renamed key (#4686) fails
+// here; a renamed BOARD_PAINT_GATE is the control.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -131,9 +134,53 @@ for (const [label, script, good, bad, env, stopsAtFailure, expectGroups] of cont
   if (check(`control: ${label}`, mutant, { env, stopsAtFailure, expectGroups }).length === 0) fail(`control ${label}: not caught`);
 }
 
+// a step's env keys, from its `- name:` line (a renamed key in ci.yml would leave a gate unset, silently: #4686)
+function stepEnv(text, name) {
+  const lines = text.split("\n");
+  const at = lines.findIndex((line) => line === `      - name: ${name}`);
+  if (at < 0) throw new Error(`no step named ${name}`);
+  const keys = [];
+  let i = at + 1;
+  while (i < lines.length && lines[i] !== "        env:") {
+    if (!/^ {8}\S/.test(lines[i]) && !/^ {10}/.test(lines[i])) return keys;
+    i++;
+  }
+  for (i++; i < lines.length && (lines[i] === "" || lines[i].startsWith("          ")); i++) {
+    const m = /^ {10}([A-Za-z_][A-Za-z0-9_]*):/.exec(lines[i]);
+    if (m) keys.push(m[1]);
+  }
+  return keys;
+}
+// what web/board/bench.mjs reads and the step leaves unset, on purpose
+const benchUnset = {
+  CI: "Actions sets it on every runner",
+  BOARD_RUNS: "its default, 5 loads",
+  SB_URL: "its default, the step's server on 8765",
+  CDP_PORT: "its default, a free port",
+  BOARD_BUDGET: "unset, so a missed budget fails the step",
+};
+const benchSource = readFileSync(join(root, "web", "board", "bench.mjs"), "utf8");
+const benchReads = [...new Set([...benchSource.matchAll(/process\.env(?:\.([A-Za-z_]\w*)|\[\s*["'`]([A-Za-z_]\w*)["'`]\s*\])/g)].map((m) => m[1] ?? m[2]))];
+const browserStep = "browser groups ${{ matrix.groups }}";
+function benchEnvFindings(text) {
+  const keys = new Set(stepEnv(text, browserStep));
+  return benchReads.filter((name) => !keys.has(name) && !(name in benchUnset)).map((name) => `web-browser: web/board/bench.mjs reads ${name}, which the step's env doesn't set (and it isn't left unset on purpose)`);
+}
+checks++;
+if (!browser.includes("node web/board/bench.mjs\n")) fail("web-browser: the step no longer runs node web/board/bench.mjs (update this check)");
+if (!benchReads.includes("BOARD_PAINT_GATE")) fail("web/board/bench.mjs no longer reads BOARD_PAINT_GATE (update this check and its control)");
+if (/process\.env\[(?!\s*["'`])/.test(benchSource)) fail("web/board/bench.mjs reads the environment by a computed name: this check can't see it");
+report(benchEnvFindings(yml));
+for (const name of Object.keys(benchUnset)) if (!benchReads.includes(name)) fail(`benchUnset names ${name}, which web/board/bench.mjs no longer reads`);
+// the control: the gate's key renamed in ci.yml must be caught
+checks++;
+const renamed = yml.replace(/^ {10}BOARD_PAINT_GATE:/m, "          BOARD_FIRST_PAINT_GATE:");
+if (renamed === yml) fail("control web-browser, a renamed BOARD_PAINT_GATE: the step's env no longer sets it");
+else if (!benchEnvFindings(renamed).some((f) => f.includes("reads BOARD_PAINT_GATE,"))) fail("control web-browser, a renamed BOARD_PAINT_GATE: not caught");
+
 rmSync(work, { recursive: true, force: true });
 if (failures) {
   console.error(`${failures} failure(s)`);
   process.exit(1);
 }
-console.log(`ci loops: ${checks} checks, every early failure fails its step and names its group; both bad-loop controls caught`);
+console.log(`ci loops: ${checks} checks, every early failure fails its step and names its group; both bad-loop controls caught; bench.mjs's environment set by name, its renamed-key control caught`);
