@@ -256,8 +256,8 @@ class JupyterKernel:
         if isinstance(seed, str) and _SEED.match(seed):
             words = [int(seed[8 * i:8 * i + 8], 16) for i in range(8)]
             pre.append("__import__('random').seed(%d)" % int(seed, 16))
-            pre.append("(lambda m: m['numpy.random'].seed(%r) if 'numpy.random' in m else None)(__import__('sys').modules)"
-                       % words)
+            from sagebrush.remote.numpy_seed import preamble
+            pre.append(preamble(words))  # (NumPy seeded now, or at its first import in this cell)
         cell = req.get("mangle")
         if isinstance(cell, str) and _CELL.match(cell):
             from sagebrush.remote.mangle import local_prefix, mangle

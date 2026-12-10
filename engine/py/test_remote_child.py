@@ -6,7 +6,7 @@ remote-v1 §4), driven over its pipe protocol as the gateway will drive it:
 - Sage mode (the preparser: 2^10, 1/3 exact), Python mode untouched (2^10 is xor);
 - a value with a MIME bundle sent as a display; matplotlib figures as PNG;
 - forget (the reactive engine's invalidation) and a cell's `_` names (mangle);
-- a seed: the same seed, the same random numbers;
+- a seed: the same seed, the same random numbers (NumPy's too, when the run imports it first);
 - SIGINT: interrupts a busy loop, the kernel survives and runs again;
 - completion;
 - its own session and process group (start_new_session), so the gateway's
@@ -275,6 +275,73 @@ def test_seed():
     b, _, _, _ = k.run("random.random()", seed=seed)
     c, _, _, _ = k.run("random.random()", seed="cd" * 32)
     assert a == b != c, (a, b, c)
+
+
+def numpy_seeded_draws(n=1):
+    """What explicitly seeded NumPy draws (n times) for the seed "12345678" * 8 (its words), or None without NumPy
+    here."""
+    try:
+        import numpy as np
+    except ImportError:
+        print("  (numpy not installed here: skipped)")
+        return None
+    np.random.seed([0x12345678] * 8)
+    return "".join("%r\n" % np.random.randint(0, 2**31, 3).tolist() for _ in range(n))
+
+
+def test_seed_numpy_at_its_first_import():
+    """#3811: a seeded run whose first act is importing NumPy gets numpy.random seeded with the run's words (an import
+    hook), as NumPy seeded explicitly gives, and so does a later run with NumPy loaded; an unseeded run's first import
+    of NumPy, after a seeded run that didn't import it, isn't seeded."""
+    want = numpy_seeded_draws()
+    if want is None:
+        return
+    code = "import numpy as np\nprint(np.random.randint(0, 2**31, 3).tolist())"
+    k = Child()  # (a kernel of its own: NumPy not imported yet)
+    try:
+        out, err, _, _ = k.run(code, seed="12345678" * 8)
+        assert out == want, (out, err, want)
+        k.run("np.random.random()")
+        out, err, _, _ = k.run(code, seed="12345678" * 8)
+        assert out == want, (out, err, want)
+    finally:
+        k.close()
+    k = Child()
+    try:
+        k.run("1", seed="12345678" * 8)
+        out, err, _, _ = k.run(code)
+        assert out.startswith("[") and out != want, (out, err)
+    finally:
+        k.close()
+
+
+def test_seed_numpy_first_import_only_in_its_run():
+    """Codex's review of #8424: the seed's import hook seeds only NumPy's first import, and only in its run.  A reload
+    of numpy.random in a seeded run goes on with NumPy's stream (its second explicitly seeded draw), as NumPy and
+    master do; a completion after a seeded run (`np.random.ran`, which imports numpy.random) doesn't seed it, so the
+    next, unseeded, run's draw isn't the seeded one."""
+    want = numpy_seeded_draws(2)
+    if want is None:
+        return
+    draw = "print(r.randint(0, 2**31, 3).tolist())"
+    k = Child()
+    try:
+        k.run("import numpy.random as r")
+        out, err, _, _ = k.run(draw + "\nimport importlib\nr = importlib.reload(r)\n" + draw, seed="12345678" * 8)
+        assert out == want, (out, err, want)
+    finally:
+        k.close()
+    k = Child()
+    try:
+        k.run("import numpy as np", seed="12345678" * 8)
+        k.send({"id": "c1", "complete": "np.random.ran", "mode": "python"})
+        k.wait(lambda m: m.get("id") == "c1" and "matches" in m)
+        out, err, _, _ = k.run("import sys\nprint('numpy.random' in sys.modules)")
+        assert out == "True\n", (out, err)
+        out, err, _, _ = k.run("print(np.random.randint(0, 2**31, 3).tolist())")
+        assert out.startswith("[") and out != want.split("\n")[0] + "\n", (out, err)
+    finally:
+        k.close()
 
 
 def test_python_semantics():

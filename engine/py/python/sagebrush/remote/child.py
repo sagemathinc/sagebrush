@@ -186,12 +186,8 @@ class _Kernel:
             builtins.__pyjs_seed__ = (int(seed, 16), words, [0])
             import random
             random.seed(int(seed, 16))
-            npr = sys.modules.get("numpy.random")
-            if npr is not None:
-                try:
-                    npr.seed(words)
-                except Exception:
-                    pass
+            from sagebrush.remote.numpy_seed import seed as seed_numpy
+            seed_numpy(words)  # (now, or at NumPy's first import in this run: disarmed at its end)
             self.seeded = True
         elif self.seeded:
             import builtins
@@ -272,6 +268,9 @@ class _Kernel:
             error, ename = True, "KeyboardInterrupt"
         finally:
             stop.set()
+            if self.seeded:  # (NumPy's import hook armed for this run only: a later import, a completion's, isn't seeded)
+                from sagebrush.remote.numpy_seed import seed as seed_numpy
+                seed_numpy(None)
         # (the end: what is left of the output drained, once, then done; an interrupt now is for nothing)
         done = []
         while not done:
