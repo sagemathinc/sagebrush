@@ -360,6 +360,7 @@ export class Machine extends CoreMachine {
     });
     P.prim("end", function (t) {
       const env = this.readArgString();
+      if (env === "columns" && this.groups[this.groups.length - 1]?.kind === "sbcol") this.endGroup("sbcol");
       if (env !== "document" && this.getS("m:end" + env) === undefined) this.mark({ k: "ee", env });
       this.pushArg(env);
       coreEnd.call(this, t);
@@ -369,12 +370,24 @@ export class Machine extends CoreMachine {
     const coreBG = core("begingroup"), coreEG = core("endgroup");
     P.prim("begingroup", function (t) { coreBG.call(this, t); this.emit(t); });
     P.prim("endgroup", function (t) { this.emit(t); coreEG.call(this, t); });
+    // beamer's short form \column (beamer's class only: defined at \documentclass{beamer}) in a columns environment: each
+    // column a group of its own, as the column environment is (a \renewcommand in one not the next one's), to the next
+    // \column or \end{columns}; the command goes on to the renderer. (\begin{column} runs it too, as LaTeX runs an
+    // environment's command: there, nothing)
+    P.prim("sb@column", function (t) {
+      const top = this.groups[this.groups.length - 1];
+      if (top?.env === "column") return;
+      if (top?.kind === "sbcol") this.endGroup("sbcol");
+      this.emit(t);
+      if (this.groups[this.groups.length - 1]?.env === "columns") this.beginGroup("sbcol");
+    });
     // a user environment's end: the end macro's output comes first, then the marker
     P.prim("sb@endgroup", function () { const g = this.groups[this.groups.length - 1]; this.mark({ k: "ee", env: g ? g.env : "?" }); this.endGroup("env"); });
     // the document class (the core reads and drops it)
     P.prim("documentclass", function (t) {
       const opt = this.readOptRaw(); const cls = this.readArgString();
       this.mark({ k: "cls", cls, opt: opt ? this.toks2str(opt) : "" }); this.setS("sb:cls", cls, true);
+      if (cls === "beamer") this.setS("m:column", this.getS("m:sb@column"), true);
       // (the class's secnumdepth and tocdepth, as TeX Live's classes set them: book, report and KOMA's two 2, memoir 1, the
       //  rest (article) 3; so an \addtocounter on them starts from the class's value)
       { const d = depthOf(cls); for (const c of ["secnumdepth", "tocdepth"]) { const r = this.counterReg(c); if (r >= 0) this.regSet(r, d, true); } }

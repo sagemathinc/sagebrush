@@ -215,10 +215,14 @@ export const LATEX_LAZY = {
 //  323,172 / 110,132), + 64)
 // (337,705 raw / 115,961 gzip: Dec 7 2026, R0 above on its merge with master 9e09a708, after the clean-room TikZ
 //  (#5731): 337,641 / 115,897 measured on the shipped build (+11,342 / +4,371 over master's 326,299 / 111,526), + 64)
-// (341,004 raw / 116,823 gzip: Dec 9 2026, beamer's metropolis theme (its slides' styles, the title page's subtitle and
-//  rule, \alert's text sized once): 340,940 / 116,759 measured on the shipped build of its merge with master 13f932ee
+// (340,006 raw / 116,695 gzip: Dec 9 2026, beamer's columns as a talk writes them: [t], [T], [b], [c] read (the last
+//  wins, the class's [t] the default), a column's own [pos] (inline blocks on one baseline) and overlay (its action), the short form \column<ov>[pos]{width} a group of
+//  its own, widths as TeX reads them: 339,942 / 116,631 measured on the shipped build (+1,772 / +579 over master's
+//  337,641 / 115,897), + 64)
+// (343,305 raw / 117,565 gzip: Dec 9 2026, beamer's metropolis theme (its slides' styles, the title page's subtitle and
+//  rule, \alert's text sized once): 343,241 / 117,501 measured on the shipped build of its merge with master 7052dae8 (after #7878)
 //  + 64 (the cap before: 337,705 / 115,961); the theme's own code is the beamer chunk's)
-export const LATEX_CAPS = { raw: 341004, gzip: 116823 };
+export const LATEX_CAPS = { raw: 343305, gzip: 117565 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
