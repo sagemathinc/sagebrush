@@ -356,3 +356,30 @@ def round2_zlib():
 
 
 round2_zlib()
+
+
+# ---- #6396: a write takes a C-contiguous bytes-like object only; a strided or reversed memoryview is CPython's
+# BufferError (from GzipFile, BufferedWriter, BytesIO and a file's write, and BytesIO's initial bytes), not its bytes
+def round3_contiguous():
+    views = [("[::2]", memoryview(b"abc")[::2]), ("[::-1]", memoryview(b"abcd")[::-1]), ("empty [::2]", memoryview(b"")[::2]),
+             ("one [::2]", memoryview(b"a")[::2]), ("[1:3]", memoryview(b"abcd")[1:3]), ("bytearray [::3]", memoryview(bytearray(b"abcdef"))[::3])]
+    for name, v in views:
+        b = io.BytesIO(); g = gzip.GzipFile(fileobj=b, mode="wb")
+        show("c1 gzip %s" % name, lambda: g.write(v)); g.close(); print("c1 gzip %s" % name, gzip.decompress(b.getvalue()))
+        w = io.BytesIO(); show("c2 BufferedWriter %s" % name, lambda: io.BufferedWriter(w).write(v))
+        r = io.BytesIO(b"xy"); show("c3 BytesIO %s" % name, lambda: r.write(v)); print("c3 BytesIO %s" % name, r.getvalue())
+        show("c4 BytesIO() %s" % name, lambda: io.BytesIO(v).getvalue())
+        show("c5 writelines %s" % name, lambda: io.BytesIO().writelines([b"a", v]))
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "f")
+            with open(p, "wb") as f:
+                show("c6 file %s" % name, lambda: f.write(v))
+            with open(p, "ab", buffering=0) as f:
+                show("c6 raw file %s" % name, lambda: f.write(v))
+            with open(p, "rb") as f:
+                print("c6 %s" % name, f.read())
+    for x in (None, "x", 5, [1], bytearray(b"q")):
+        show("c7 BytesIO(%r)" % (x,), lambda: io.BytesIO(x).getvalue())
+
+
+round3_contiguous()

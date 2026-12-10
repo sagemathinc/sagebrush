@@ -21,7 +21,9 @@ _CLOSED = "I/O operation on closed file."
 def _bytes_like(b):
     """b's bytes, for a write: a bytes-like object (one that exports a buffer,
     as memoryview takes: bytes, bytearray, memoryview, an array), or
-    CPython's TypeError.  A method named tobytes is no buffer (CORR-50F-1)."""
+    CPython's TypeError; a view that isn't C-contiguous (memoryview(b)[::2])
+    is CPython's BufferError, as its Py_buffer argument refuses it.  A method
+    named tobytes is no buffer (CORR-50F-1)."""
     if isinstance(b, (bytes, bytearray)):
         return bytes(b)
     if isinstance(b, (str, int, float, complex, list, tuple, dict, set)) or b is None:
@@ -30,6 +32,8 @@ def _bytes_like(b):
         view = memoryview(b)
     except TypeError:
         raise TypeError("a bytes-like object is required, not '%s'" % type(b).__name__) from None
+    if not view.c_contiguous:
+        raise BufferError("memoryview: underlying buffer is not C-contiguous")
     return view.tobytes()
 
 
@@ -262,7 +266,8 @@ class TextIOBase(IOBase):
 
 class BytesIO(BufferedIOBase):
     def __init__(self, initial_bytes=b""):
-        self._buf = bytearray(initial_bytes)
+        # (None is empty; anything else a bytes-like object, as write's)
+        self._buf = bytearray() if initial_bytes is None else bytearray(_bytes_like(initial_bytes))
         self._pos = 0
         self.closed = False
 

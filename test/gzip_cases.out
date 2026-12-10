@@ -271,3 +271,68 @@ f9 EOFError Compressed file ended before the end-of-stream marker was reached
 (b'', True, False, b'x')
 (b'', True, False, b'rest')
 (b'', False, True, b'') (b'', True, False, b'')
+c1 gzip [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c1 gzip [::2] b''
+c2 BufferedWriter [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c3 BytesIO [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c3 BytesIO [::2] b'xy'
+c4 BytesIO() [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c5 writelines [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c6 file [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c6 raw file [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c6 [::2] b''
+c1 gzip [::-1] BufferError memoryview: underlying buffer is not C-contiguous
+c1 gzip [::-1] b''
+c2 BufferedWriter [::-1] BufferError memoryview: underlying buffer is not C-contiguous
+c3 BytesIO [::-1] BufferError memoryview: underlying buffer is not C-contiguous
+c3 BytesIO [::-1] b'xy'
+c4 BytesIO() [::-1] BufferError memoryview: underlying buffer is not C-contiguous
+c5 writelines [::-1] BufferError memoryview: underlying buffer is not C-contiguous
+c6 file [::-1] BufferError memoryview: underlying buffer is not C-contiguous
+c6 raw file [::-1] BufferError memoryview: underlying buffer is not C-contiguous
+c6 [::-1] b''
+c1 gzip empty [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c1 gzip empty [::2] b''
+c2 BufferedWriter empty [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c3 BytesIO empty [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c3 BytesIO empty [::2] b'xy'
+c4 BytesIO() empty [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c5 writelines empty [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c6 file empty [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c6 raw file empty [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c6 empty [::2] b''
+c1 gzip one [::2] 1
+c1 gzip one [::2] b'a'
+c2 BufferedWriter one [::2] 1
+c3 BytesIO one [::2] 1
+c3 BytesIO one [::2] b'ay'
+c4 BytesIO() one [::2] b'a'
+c5 writelines one [::2] None
+c6 file one [::2] 1
+c6 raw file one [::2] 1
+c6 one [::2] b'aa'
+c1 gzip [1:3] 2
+c1 gzip [1:3] b'bc'
+c2 BufferedWriter [1:3] 2
+c3 BytesIO [1:3] 2
+c3 BytesIO [1:3] b'bc'
+c4 BytesIO() [1:3] b'bc'
+c5 writelines [1:3] None
+c6 file [1:3] 2
+c6 raw file [1:3] 2
+c6 [1:3] b'bcbc'
+c1 gzip bytearray [::3] BufferError memoryview: underlying buffer is not C-contiguous
+c1 gzip bytearray [::3] b''
+c2 BufferedWriter bytearray [::3] BufferError memoryview: underlying buffer is not C-contiguous
+c3 BytesIO bytearray [::3] BufferError memoryview: underlying buffer is not C-contiguous
+c3 BytesIO bytearray [::3] b'xy'
+c4 BytesIO() bytearray [::3] BufferError memoryview: underlying buffer is not C-contiguous
+c5 writelines bytearray [::3] BufferError memoryview: underlying buffer is not C-contiguous
+c6 file bytearray [::3] BufferError memoryview: underlying buffer is not C-contiguous
+c6 raw file bytearray [::3] BufferError memoryview: underlying buffer is not C-contiguous
+c6 bytearray [::3] b''
+c7 BytesIO(None) b''
+c7 BytesIO('x') TypeError a bytes-like object is required, not 'str'
+c7 BytesIO(5) TypeError a bytes-like object is required, not 'int'
+c7 BytesIO([1]) TypeError a bytes-like object is required, not 'list'
+c7 BytesIO(bytearray(b'q')) b'q'
