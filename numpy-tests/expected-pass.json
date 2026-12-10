@@ -68,6 +68,7 @@
   "test_reshape_shape_copy.py",
   "test_review.py",
   "test_search_examples_fixes.py",
+  "test_searchsorted_nan_complex.py",
   "test_shape.py",
   "test_sklearn_draws.py",
   "test_string_walk.py",

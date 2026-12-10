@@ -2168,10 +2168,12 @@ const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin;
   logaddexp: { f: (x, y) => { const m = Math.max(x, y); return m === -Infinity ? m : m + glibcLog1p(glibcExp(-Math.abs(x - y))); }, out: "float" },
   equal: { f: (x, y) => +(x === y), out: "bool", c: (a, b, c, d) => [+(a === c && b === d), 0] },
   not_equal: { f: (x, y) => +(x !== y), out: "bool", c: (a, b, c, d) => [+(a !== c || b !== d), 0] },
-  less: { f: (x, y) => +(x < y), out: "bool" },
-  less_equal: { f: (x, y) => +(x <= y), out: "bool" },
-  greater: { f: (x, y) => +(x > y), out: "bool" },
-  greater_equal: { f: (x, y) => +(x >= y), out: "bool" },
+  // (complex values in NumPy's order: by the real parts, then the imaginary parts; a NaN imaginary part makes the
+  // real parts' order false)
+  less: { f: (x, y) => +(x < y), out: "bool", c: (a, b, c, d) => [+((a < c && b === b && d === d) || (a === c && b < d)), 0] },
+  less_equal: { f: (x, y) => +(x <= y), out: "bool", c: (a, b, c, d) => [+((a < c && b === b && d === d) || (a === c && b <= d)), 0] },
+  greater: { f: (x, y) => +(x > y), out: "bool", c: (a, b, c, d) => [+((a > c && b === b && d === d) || (a === c && b > d)), 0] },
+  greater_equal: { f: (x, y) => +(x >= y), out: "bool", c: (a, b, c, d) => [+((a > c && b === b && d === d) || (a === c && b >= d)), 0] },
   logical_and: { f: (x, y) => +(x !== 0 && y !== 0), out: "bool" },
   logical_or: { f: (x, y) => +(x !== 0 || y !== 0), out: "bool" },
   logical_xor: { f: (x, y) => +((x !== 0) !== (y !== 0)), out: "bool" },
@@ -2288,6 +2290,14 @@ function ipow(x: number, y: number): number {
 function asType32(x: NDArray): NDArray {
   const r = empty([], D.float32);
   r.data[0] = Math.fround(Number(x.data[x.offset]));
+  return r;
+}
+
+// A 0-d operand as complex64 (each part rounded to the float32 nearest)
+function asTypeC64(x: NDArray): NDArray {
+  const r = empty([], D.complex64);
+  r.data[0] = Math.fround(Number(x.data[x.dt.cplx ? 2 * x.offset : x.offset]));
+  r.data[1] = x.dt.cplx ? Math.fround(Number(x.data[2 * x.offset + 1])) : 0;
   return r;
 }
 
@@ -2457,6 +2467,8 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   // nearest 0.1, so a float32 array times 0.1 rounds each product of two float32 values, and a comparison
   // with 0.1 compares float32 values)
   if (ct === D.float32) for (const W of [A, B]) if (W.weak && W.arr.dt !== D.float32) W.arr = asType32(W.arr);
+  // (and a complex64 loop's: each part the float32 nearest, so .1 < .100000002 is False there, as NumPy's)
+  if (ct === D.complex64) for (const W of [A, B]) if (W.weak && W.arr.dt !== D.complex64) W.arr = asTypeC64(W.arr);
   const a = A.arr, b = B.arr;
   const kop = op === "power" ? powerExponent(ct, b) : op === "multiply" && (ct === D.int32 || ct === D.uint32) ? "multiply imul" : op; // the kernel
   const shape = broadcastShapes(a.shape, b.shape);

@@ -27,7 +27,8 @@ __all__ = ["interp1d", "PPoly", "CubicHermiteSpline", "CubicSpline", "PchipInter
            "pchip_interpolate"]
 
 # scipy.interpolate's other public names: each raises NotImplementedError
-_NOT_YET = ("Akima1DInterpolator", "BPoly", "BSpline", "BarycentricInterpolator", "CloughTocher2DInterpolator",
+_NOT_YET = ("Akima1DInterpolator", "BPoly", "BSpline", "BarycentricInterpolator", "BivariateSpline",
+            "CloughTocher2DInterpolator",
             "FloaterHormannInterpolator", "InterpolatedUnivariateSpline", "KroghInterpolator",
             "LSQBivariateSpline", "LSQSphereBivariateSpline", "LSQUnivariateSpline", "LinearNDInterpolator",
             "NdBSpline", "NdPPoly", "NearestNDInterpolator", "RBFInterpolator", "Rbf", "RectBivariateSpline",
@@ -36,7 +37,9 @@ _NOT_YET = ("Akima1DInterpolator", "BPoly", "BSpline", "BarycentricInterpolator"
             "barycentric_interpolate", "bisplev", "bisplrep", "generate_knots", "griddata", "insert", "interp2d",
             "interpn", "krogh_interpolate", "lagrange", "make_interp_spline", "make_lsq_spline",
             "make_smoothing_spline", "make_splprep", "make_splrep", "pade", "spalde", "splantider", "splder",
-            "splev", "splint", "splprep", "splrep", "sproot")
+            "splev", "splint", "splprep", "splrep", "sproot",
+            # (and its deprecated submodules)
+            "fitpack", "fitpack2", "interpnd", "interpolate", "ndgriddata", "polyint", "rbf")
 
 
 def _unsupported(what):
@@ -207,6 +210,32 @@ def _fill_row(fill, ncols, dtype):
     if fill.shape[0] == 1:
         return fill.tolist() * ncols
     return None
+
+
+def _fill_cast(fill, dtype):
+    """An object, string or bytes fill (None, "5", b"5") as the masked assignment casts it to the result's dtype: None
+    NaN, a string parsed as a double, then rounded to a float32 result with the cast's overflow (errstate's 'over');
+    at each call, so that a fill array changed in place shows, as in SciPy. Any other fill as it is."""
+    kind = fill.dtype.kind
+    if kind not in 'OSU':
+        return fill
+    vals = fill.ravel().tolist()
+    if kind == 'S' or any(isinstance(v, bytes) for v in vals):
+        # (bytes parsed as their text, as NumPy's cast parses them)
+        fill = np.array([v.decode() if isinstance(v, bytes) else v for v in vals], dtype=object).reshape(fill.shape)
+    dtype = np.dtype(dtype)
+    if dtype == np.float32 or dtype == np.complex64:
+        wide = fill.astype(np.complex128 if dtype == np.complex64 else np.float64)
+        out = wide.astype(dtype)
+        if (np.isfinite(wide) & ~np.isfinite(out)).any():
+            mode = np.geterr()['over']
+            if mode == 'raise':
+                raise FloatingPointError("overflow encountered in cast")
+            if mode != 'ignore':
+                import warnings
+                warnings.warn("overflow encountered in cast", RuntimeWarning, stacklevel=4)
+        return out
+    return fill.astype(dtype)
 
 
 class interp1d(_Interpolator1D):
@@ -419,8 +448,14 @@ class interp1d(_Interpolator1D):
                 bds, shift, i_lo, i_hi = self._x_shift, ind - 1, 1 - ind, n - ind
             if type(bds) is not np.ndarray or bds.dtype != _F64 or bds.ndim != 1:
                 return None, False
+            # (a NaN point, or bounds not ascending (a NaN anywhere among them, as -inf/2 + inf/2 makes): np.searchsorted's
+            # order, NaN last, is the general path's; bisect has none)
+            if not _numpy.ascending_f64(bds):
+                return None, False
             search = _bisect_left if self._side == "left" else _bisect_right
             for v in vs:
+                if v != v:
+                    return None, False
                 i = min(max(search(bds, v), i_lo), i_hi) + shift
                 rows.append(_y[i].tolist())
         else:
@@ -480,8 +515,8 @@ class interp1d(_Interpolator1D):
         if not self._extrapolate:
             below_bounds, above_bounds = self._check_bounds(x_new)
             if len(y_new) > 0:
-                y_new[below_bounds] = self._fill_value_below
-                y_new[above_bounds] = self._fill_value_above
+                y_new[below_bounds] = _fill_cast(self._fill_value_below, y_new.dtype)
+                y_new[above_bounds] = _fill_cast(self._fill_value_above, y_new.dtype)
         return y_new
 
     def _check_bounds(self, x_new):
@@ -549,6 +584,9 @@ def _evaluate_poly1(s, c, ci, dx):
 def _increasing_only(x):
     # (decreasing breakpoints are refused, never computed as if increasing: evaluation, integrate and antiderivative
     # alike (TESTS review of dca2fae3: integrate gave -2.0 where SciPy gives -6.0))
+    if x.dtype.kind == 'c':
+        # (complex breakpoints, as extend leaves them after a complex x: SciPy's Cython loops refuse them)
+        raise ValueError("Buffer dtype mismatch, expected 'const double' but got 'complex double'")
     if len(x) > 1 and x[-1] < x[0]:
         raise NotImplementedError("scipy.interpolate: a PPoly with decreasing breakpoints is not in Sagebrush yet")
 
@@ -599,6 +637,32 @@ def _ppoly_integrate(c, x, a, b, extrapolate):
         va = _evaluate_poly1(lo, c, np.array([k]), -1)[0]
         out = out + vb - va
     return out
+
+
+def _c_int(nu):
+    """A derivative order as SciPy's _ppoly takes it, a C int: an integer as it is; else anything with __int__ (a
+    float or a 0-d array truncated, 1.5 is 1; a 0-d string array parsed), int()'s errors for NaN and the infinities;
+    anything without __int__ (a string, bytes, a complex number, an object with only __index__) refused."""
+    if isinstance(nu, (int, np.integer)):
+        v = int(nu)
+    elif isinstance(nu, np.ndarray):
+        if nu.ndim != 0:
+            raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+        item = nu.item()
+        if isinstance(item, complex):
+            raise TypeError("int() argument must be a string, a bytes-like object or a real number, not 'complex'")
+        v = int(item)
+    elif isinstance(nu, np.complexfloating):
+        v = int(complex(nu).real)  # (NumPy's __int__ of a complex scalar: its real part, with a ComplexWarning)
+    elif hasattr(type(nu), '__int__') and not isinstance(nu, complex):
+        v = int(nu)
+    else:
+        raise TypeError("an integer is required")
+    if not -2 ** 31 <= v < 2 ** 31:
+        # (a C long but not a C int, or not even a C long, in CPython's words for each)
+        raise OverflowError("value too large to convert to int" if -2 ** 63 <= v < 2 ** 63
+                            else "Python int too large to convert to C int")
+    return v
 
 
 def _poch(z, m):
@@ -672,6 +736,7 @@ class PPoly:
     def __call__(self, x, nu=0, extrapolate=None):
         if extrapolate is None:
             extrapolate = self.extrapolate
+        nu = _c_int(nu)
         if nu < 0:
             # (SciPy's refusal, before any work: a huge negative order looped once per order (SEC review of dca2fae3))
             raise ValueError("Order of derivative cannot be negative")
@@ -757,6 +822,59 @@ class PPoly:
             range_int = _ppoly_integrate(c3, self.x, a, b, bool(extrapolate))
         range_int = range_int * sign
         return range_int.reshape(self.c.shape[2:])
+
+    def extend(self, c, x):
+        """Add breakpoints x and the coefficients c of the intervals they make, on the right or the left of
+        self.x (the first new interval using one of its end points)."""
+        c = np.asarray(c)
+        x = np.asarray(x)
+        if c.ndim < 2:
+            raise ValueError("invalid dimensions for c")
+        if x.ndim != 1:
+            raise ValueError("invalid dimensions for x")
+        if x.shape[0] != c.shape[1]:
+            raise ValueError(f"Shapes of x {x.shape} and c {c.shape} are incompatible")
+        if c.shape[2:] != self.c.shape[2:] or c.ndim != self.c.ndim:
+            raise ValueError(f"Shapes of c {c.shape} and self.c {self.c.shape} are incompatible")
+        if c.size == 0:
+            return
+        dx = np.diff(x)
+        if not (np.all(dx >= 0) or np.all(dx <= 0)):
+            raise ValueError("`x` is not sorted.")
+        if self.x[-1] >= self.x[0]:
+            if not x[-1] >= x[0]:
+                raise ValueError("`x` is in the different order than `self.x`.")
+            if x[0] >= self.x[-1]:
+                action = 'append'
+            elif x[-1] <= self.x[0]:
+                action = 'prepend'
+            else:
+                raise ValueError("`x` is neither on the left or on the right from `self.x`.")
+        else:
+            if not x[-1] <= x[0]:
+                raise ValueError("`x` is in the different order than `self.x`.")
+            if x[0] <= self.x[-1]:
+                action = 'append'
+            elif x[-1] >= self.x[0]:
+                action = 'prepend'
+            else:
+                raise ValueError("`x` is neither on the left or on the right from `self.x`.")
+        dtype = self._get_dtype(c.dtype)
+        if c.dtype.kind in 'OSU':
+            # (object or string coefficients: cast as the assignment below casts them in SciPy)
+            c = c.astype(dtype)
+        k2 = max(c.shape[0], self.c.shape[0])
+        c2 = np.zeros((k2, self.c.shape[1] + c.shape[1]) + self.c.shape[2:], dtype=dtype)
+        if action == 'append':
+            c2[k2 - self.c.shape[0]:, :self.c.shape[1]] = self.c
+            c2[k2 - c.shape[0]:, self.c.shape[1]:] = c
+            self.x = np.r_[self.x, x]
+        else:
+            # (SciPy's assignments as they are: each block placed by the other's order)
+            c2[k2 - self.c.shape[0]:, :c.shape[1]] = c
+            c2[k2 - c.shape[0]:, c.shape[1]:] = self.c
+            self.x = np.r_[x, self.x]
+        self.c = c2
 
     def solve(self, y=0., discontinuity=True, extrapolate=None):
         raise _unsupported("PPoly.solve")
