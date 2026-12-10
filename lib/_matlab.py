@@ -2284,33 +2284,24 @@ def fn(name, top=False, imports=None, cls=None):
     return _fn_tail(name, top, imports)
 
 
-# (built-ins Sagebrush added that a program's own file of the same name keeps its precedence over)
-_PATH_FIRST = frozenset(["rehash"])
-
-
 def _fn_tail(name, top=False, imports=None):
-    """the built-in, path function or script, or namespace a name is, after the workspace's functions, its imports
-    and the classes' methods"""
-    if name in _PATH_FIRST:
-        # (a built-in a file on the path may define instead: the file first, as MATLAB's precedence puts it; a script
-        # named in a function refused as any other is)
-        f = _from_path(name)
-        if f is not None:
-            if not top:
-                host = _sys.modules.get("_matlab_files")
-                if host is not None and f in host.scripts:
-                    return host.script_in_function(name)
-            return f
-    b = _B.get(name)
-    if b is not None:
-        return b
+    """the path function or script, built-in, or namespace a name is, after the workspace's functions, its imports
+    and the classes' methods. A file on the search path comes before the built-in of its name, as MATLAB's function
+    precedence order puts files in the current folder and on the path: a clock.m or magic.m there is the function
+    clock or magic. The lookup is cached per name (_path_cache) until the folders searched or their files change:
+    cd, addpath, rmpath, rehash, and this program's own file changes (fclose of a file written, delete, mkdir,
+    rmdir) clear it, so the cost per call is a dictionary lookup."""
     f = _from_path(name)
     if f is not None:
         if not top:
             host = _sys.modules.get("_matlab_files")
             if host is not None and f in host.scripts:
+                # (a script named in a function: refused as any other is)
                 return host.script_in_function(name)
         return f
+    b = _B.get(name)
+    if b is not None:
+        return b
     if _namespace(name) or any(k.startswith(name + ".") for k in _B if "." in k):
         return Namespace(name)
     raise _undefined(name)
@@ -11040,6 +11031,13 @@ def rehash_(nargout, *args):
         if opt not in ("path", "pathreset"):
             raise _err("rehash: the option must be path, pathreset, toolbox, toolboxreset or toolboxcache.",
                        "Sagebrush:rehash:UnknownOption")
+    _rehash_path()
+    return NOVAL
+
+
+def _rehash_path():
+    """rehash path's work: names not found are looked up again; a function whose file changed, or that another file
+    now shadows, is read again, its main function's persistent variables cleared; a loaded class is kept"""
     host = _path_files()
     for k in list(_path_cache):
         v = _path_cache[k]
@@ -11069,7 +11067,6 @@ def rehash_(nargout, *args):
             # function shares it; a local or nested function's, which another file's may share, are kept)
             if fns:
                 _persistents.pop(fns[0], None)
-    return NOVAL
 
 
 @_bi("diary")
@@ -12401,8 +12398,11 @@ def _civil(t):
 
 
 @_bs("clock")
-def clock_n():
+def clock_n(*args):
     import time
+    if args:
+        # (clock takes no inputs: MATLAB's own error for one, as its compatibility fixture expects)
+        raise _err("Too many input arguments.", "MATLAB:maxrhs")
     return _box(np.array([float(v) for v in _civil(time.time())]).reshape((6, 1)))
 
 
@@ -13684,6 +13684,8 @@ def rmdir_(nargout, d, *opts):
         else:
             _os.rmdir(t)
         ok = True
+        # (the function files it held, if any, are gone: names are looked up again)
+        _rehash_path()
     except OSError:
         ok = False
         if nargout == 0:
@@ -13710,6 +13712,9 @@ def delete_(nargout, *files):
             _os.remove(t)
         except OSError:
             warning_("File '%s' not found." % t)
+    if any(_istext(f) and _text(f).endswith(".m") for f in files):
+        # (a deleted function file: the name is the built-in, or another file's, again)
+        _rehash_path()
     return NOVAL
 
 
@@ -13822,6 +13827,7 @@ def fclose_(nargout, fid):
     if _istext(fid) and _text(fid) == "all":
         for k in list(_files):
             _files[k].fh.close()
+            _code_file_changed(_files[k])
             del _files[k]
         return 0.0 if nargout else NOVAL
     k = int(_scalar(fid))
@@ -13829,7 +13835,16 @@ def fclose_(nargout, fid):
     if h is None:
         raise _err("Invalid file identifier.  Use fopen to generate a valid file identifier.", "MATLAB:FileIO:InvalidFid")
     h.fh.close()
+    _code_file_changed(h)
     return 0.0 if nargout else NOVAL
+
+
+def _code_file_changed(h):
+    """a .m file this program wrote and closed may now be a function another file or a built-in was: names are looked
+    up again (_fn_tail's cache)"""
+    if not str(h.mode).startswith("r") or "+" in str(h.mode):
+        if str(h.name).endswith(".m"):
+            _rehash_path()
 
 
 def _fh(fid):

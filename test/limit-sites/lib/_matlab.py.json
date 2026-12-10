@@ -94,6 +94,11 @@
   "owner": "matlab (@sagebrush-matlab)",
   "reason": "refuses nothing beyond MATLAB: the census matches 'exceeds' in MATLAB's own out-of-range index message; the line raises MATLAB's error (identifier MATLAB:badsubscript, as MATLAB Online printed it) for an index past the end, not a limit on a computation"
  },
+ "lib/_matlab.py :: clock_n :: raise _err(\"Too many input arguments.\", \"MATLAB:maxrhs\") #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "an arity error (clock takes no inputs), MATLAB's own message; no resource limit"
+ },
  "lib/_matlab.py :: cummax_ :: def cummax_(nargout, x, *args): #0": {
   "class": "none",
   "owner": "matlab",
