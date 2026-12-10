@@ -319,6 +319,11 @@ class NumberField_absolute:
                 return x
             raise TypeError("no canonical coercion from %s to %s" % (x._K, self))
         sa = _sa()
+        if isinstance(x, bool):
+            # (before the parent check: True.parent() is ZZ in Sage mode, yet
+            # K.coerce(True) is a TypeError, as Sage; has_coerce_map_from(bool)
+            # is False)
+            raise TypeError("no canonical coercion from %s to %s" % (type(x), self))
         par = None
         if hasattr(x, "parent"):
             try:
@@ -356,10 +361,12 @@ class NumberField_absolute:
         # NumberField of the cyclotomic polynomial)
         return (isinstance(other, NumberField_absolute) and other._uf == self._uf and other._name == self._name
                 and getattr(other, "_emb", None) == getattr(self, "_emb", None)
+                and getattr(other, "_exact_emb", None) == getattr(self, "_exact_emb", None)
                 and getattr(other, "_cyclotomic_order", None) == getattr(self, "_cyclotomic_order", None))
 
     def __hash__(self):
-        return hash((self._uf, self._name, getattr(self, "_emb", None), getattr(self, "_cyclotomic_order", None)))
+        return hash((self._uf, self._name, getattr(self, "_emb", None), getattr(self, "_exact_emb", None),
+                     getattr(self, "_cyclotomic_order", None)))
 
     def __contains__(self, x):
         return isinstance(x, NumberFieldElement) and x._K is self
@@ -1137,11 +1144,22 @@ class NumberFieldElement:
         # elements of equal fields compare by coordinates; a nonconstant
         # polynomial is not implicitly a field element. Explicit K(x^2)
         # conversion is allowed, but equality must preserve matching hashes.
+        if type(other).__name__ == "Series":
+            return NotImplemented  # (the series compares, in its ring or the field's: L(3) == QQ[[u]](3))
         if isinstance(other, NumberFieldElement):
             if other._K is self._K or other._K == self._K:
                 return other._c == self._c
             # in different fields only rational numbers compare, as the
-            # rationals they are (K(1) == 1 == L(1); hashes agree)
+            # rationals they are, and only where Sage meets the two fields in
+            # a common one: two cyclotomic fields (CyclotomicField(3)(1) ==
+            # CyclotomicField(4)(1)), or two fields embedded in AA or QQbar
+            # (embedding=AA(2).sqrt()); any other two are unequal whatever the
+            # values, as Sage's K(3) == L(3), and QuadraticField(2)(3) ==
+            # QuadraticField(3)(3), are False (#3761)
+            cyc = lambda K: getattr(K, "_cyclotomic_order", None) is not None
+            exact = lambda K: getattr(K, "_exact_emb", None) is not None
+            if not ((cyc(self._K) and cyc(other._K)) or (exact(self._K) and exact(other._K))):
+                return False
             if all(c == 0 for c in self._c[1:]) and all(c == 0 for c in other._c[1:]):
                 return self._c[0] == other._c[0]
             return False
@@ -1971,7 +1989,14 @@ def NumberField(polynomial, name=None, names=None, **kwds):
         name = names[0] if isinstance(names, (list, tuple)) else names
     if name is None:
         raise TypeError("you must specify the name of the generator")
-    return _unique(NumberField_absolute(polynomial, str(name)))
+    K = NumberField_absolute(polynomial, str(name))
+    emb = kwds.get("embedding")
+    if type(emb).__name__ in ("AlgebraicReal", "AlgebraicNumber"):
+        # (an embedding into AA or QQbar is part of the field, as in Sage:
+        # such fields meet in a common one, so their rational elements compare
+        # equal; the embedding itself is not modelled yet)
+        K._exact_emb = repr(emb)
+    return _unique(K)
 
 
 # one field per (defining polynomial, name, embedding), as in Sage: two calls
@@ -1981,7 +2006,8 @@ _FIELDS = {}
 
 
 def _unique(K):
-    key = (type(K).__name__, K._uf, K._name, repr(getattr(K, "_emb", None)), getattr(K, "_cyclotomic_order", None))
+    key = (type(K).__name__, K._uf, K._name, repr(getattr(K, "_emb", None)), getattr(K, "_exact_emb", None),
+           getattr(K, "_cyclotomic_order", None))
     old = _FIELDS.get(key)
     if old is not None:
         return old

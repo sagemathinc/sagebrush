@@ -552,8 +552,8 @@ def _foreign_field(K, B):
     QQ, ZZ, a p-adic ring or another number field: their conversion takes a
     rational element of K (K2(x), QQ(x), Qp(x)), but mixed arithmetic is
     coercion, which refuses it, as Sage (u + L(3) over K[[u]] or Qp(5)[[u]] is
-    a TypeError; over QQ[[u]] or ZZ[[u]] Sage's pushout into L is #3761, a
-    TypeError here as on master).  Other bases convert as they did."""
+    a TypeError; over QQ[[u]] or ZZ[[u]] the series moves to L[[u]] first,
+    Series._nf_pushout).  Other bases convert as they did."""
     if K is B:
         return False
     sa = _sa()
@@ -1252,6 +1252,26 @@ class Series:
         except (TypeError, ValueError, ArithmeticError):
             return None
 
+    def _nf_pushout(self, o):
+        """The number field K where a series over QQ or ZZ meets o, as Sage's pushout: o an
+        element of K, a series over K, or a polynomial over K in the series variable
+        (QQ[[u]] with L(3), L[[u]] or L['u'] is L[[u]], #3761); else None. (A polynomial over
+        K in another variable stays refused, as Sage.)"""
+        B = self._R._base
+        sa = _sa()
+        if B is not sa.QQ and B is not sa.ZZ:
+            return None
+        if type(o).__name__ == "NumberFieldElement":
+            return o.parent()
+        if isinstance(o, Series):
+            # (in the same variable: QQ[[u]] and L[[q]] don't meet)
+            return o._R._base if _number_field(o._R._base) and o._R._name == self._R._name else None
+        if _poly_elt(o):
+            P = o.parent()
+            if _number_field(P.base_ring()) and _names(P) == (self._R._name,):
+                return P.base_ring()
+        return None
+
     def _lift_base(self, o, op=None):
         """self, moved to the common parent Sage uses with o when that
         differs, else self: the series ring over _target_base(o), and a
@@ -1283,6 +1303,9 @@ class Series:
         pushout.  ZZ: the fraction field when o needs it (ZZ[[z]] meets 1/2
         or a series over QQ in QQ[[z]]).  Otherwise the base."""
         B = self._R._base
+        K = self._nf_pushout(o)
+        if K is not None:
+            return K
         if _is_padic(B):
             if isinstance(o, Series):
                 P = o._R._base
@@ -1450,7 +1473,9 @@ class Series:
         lifted = self._lift_base(o, "*")
         if lifted is not self:
             return lifted.__mul__(o)
-        series = isinstance(o, Series)
+        # (a polynomial in the series variable converts to an exact series, so its
+        # zero is an exact zero factor too: (u + O(u^3)) * L['u'](0) is 0, as Sage)
+        series = isinstance(o, Series) or self._R._var_poly(o)
         o = self._coerce(o)
         if o is None:
             return NotImplemented
@@ -1490,6 +1515,10 @@ class Series:
 
     def __truediv__(self, o):
         self._check_var(o, "/")
+        if self._nf_pushout(o) is not None:
+            # (the common ring as _lift_base finds it, its default precision
+            # included: QQ[[u]] (5) by L[[u]] (7) divides with 7, as Sage)
+            return self._lift_base(o, "/").__truediv__(o)
         B = self._R._base
         # (a polynomial in the series variable divides as a series, not as a scalar)
         scalar = not isinstance(o, Series) and not self._R._var_poly(o)
@@ -1533,7 +1562,7 @@ class Series:
         if F is not B and scalar:
             # by a scalar: over the fraction field (Sage: z/2 and z/1 are in
             # QQ[[z]]); not another number field's element, which QQ(x)
-            # converts when rational (Sage's pushout into it is #3761)
+            # converts when rational (_nf_pushout moved self into its field)
             if _foreign_nf(o, F):
                 return NotImplemented
             s = self._over(F)
@@ -1835,6 +1864,11 @@ class Series:
             sage: g == g, g == g + 9, g == g + 3, S([Qp(3, 5)(0, 2)], 3) == 0
             (True, True, False, True)
         """
+        if isinstance(o, Series) and o._R._name != self._R._name:
+            return False  # (series in different variables don't meet: unequal, as Sage)
+        if self._nf_pushout(o) is not None:
+            # (in the number field's series ring, as Sage: QQ[[u]](3) == L[[u]](3))
+            return self._lift_base(o) == o
         o = self._coerce(o)
         if o is None:
             return False
