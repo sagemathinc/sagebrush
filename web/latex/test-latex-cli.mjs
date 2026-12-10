@@ -552,7 +552,16 @@ $\sage{1/0}$ then $\sage{2+2}$.
     && /<div class="title">[\s\S]*1013/.test(tblock) && /<div class="author">[\s\S]*<mn>5<\/mn>/.test(tblock) && /<div class="date">[\s\S]*2026/.test(tblock) && /<div class="thanks">[\s\S]*42/.test(tblock), { code: tr.code, items: tr.json?.items, block: tblock.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 300) });
   writeFileSync(join(dir, "untitled.tex"), TITLED.replace("\\maketitle\n", ""));
   const ut = await run(dir, "check", "untitled.tex", "--json");
-  check("check: a \\title item with no \\maketitle is still hidden (refused, an error at its line)", ut.code === 1 && ut.json.problems.some((x) => x.kind === "code" && x.severity === "error" && x.line === 3 && /can't be run/.test(x.message)), ut.json?.problems);
+  // (hidden, it isn't run, as TeX never writes it out: a warning at its line, not an error, #3594)
+  const isSkipWarn = (x, line) => x.kind === "code" && x.severity === "warning" && x.line === line && /isn't run: it is in something the document doesn't typeset/.test(x.message);
+  check("check: a \\title item with no \\maketitle is still hidden (skipped, a warning at its line)", ut.code === 0 && ut.json.problems.some((x) => isSkipWarn(x, 3)) && !ut.json.problems.some((x) => x.severity === "error"), ut.json?.problems);
+  // (and run skips it, so the body's item after it runs: the run's own words for it, its results file's state)
+  const urun = await run(dir, "run", "untitled.tex");
+  const ures = existsSync(join(dir, "untitled.tex.results.json")) ? JSON.parse(readFileSync(join(dir, "untitled.tex.results.json"), "utf8")) : null;
+  check("run: hidden items are skipped and the body's item after them runs (#3594)", urun.code === 0 && JSON.stringify(ures?.items?.map((x) => [x.s, x.latex ?? null])) === JSON.stringify([["skipped", null], ["skipped", null], ["skipped", null], ["skipped", null], ["ok", "2"]])
+    && /untitled\.tex:3: warning: SageTeX item 1 \(sage\): this code is inside something the preview doesn't show/.test(urun.out) && !/error/.test(urun.out), { code: urun.code, out: urun.out, items: ures?.items });
+  const uc = await run(dir, "check", "untitled.tex", "--json");
+  check("check: after run, the body's item is ok and the hidden ones are still only warnings", uc.code === 0 && uc.json.code.map((c) => c.state).join() === "skipped,skipped,skipped,skipped,ok", uc.json?.code);
   // (grader E6: \institute on a beamer \titlepage; E7: a \sage in the preamble outside every title field, with
   //  \maketitle there, is still hidden: refused at its line, S1E01-A3)
   const INST = "\\documentclass{beamer}\n\\usepackage{sagetex}\n\\title{T}\n\\institute{Inst $\\sage{3*3}$}\n\\begin{document}\n\\frame{\\titlepage}\n\\end{document}\n";
@@ -564,7 +573,7 @@ $\sage{1/0}$ then $\sage{2+2}$.
   const PRE = "\\documentclass{article}\n\\usepackage{sagetex}\n\\title{T}\nPreamble text $\\sage{5}$\n\\begin{document}\n\\maketitle\nBody $\\sage{1+1}$.\n\\end{document}\n";
   writeFileSync(join(dir, "pre.tex"), PRE);
   const pc = await run(dir, "check", "pre.tex", "--json");
-  check("check: a \\sage in the preamble outside the title fields is still refused at its line (\\maketitle there)", pc.code === 1 && pc.json.problems.some((x) => x.kind === "code" && x.severity === "error" && x.line === 4 && /can't be run/.test(x.message)), pc.json?.problems);
+  check("check: a \\sage in the preamble outside the title fields is still hidden at its line (\\maketitle there): skipped, a warning", pc.code === 0 && pc.json.problems.some((x) => isSkipWarn(x, 4)), pc.json?.problems);
   const none = await run(dir, "run", "clean.tex");
   check("run, no code: says so", none.code === 0 && /no SageTeX or PythonTeX code to run/.test(none.out), none);
 

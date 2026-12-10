@@ -169,6 +169,10 @@ const WHY = {
   hidden: () => "this code is inside something the preview doesn't show (an unsupported command's argument, the preamble, or a dropped argument), so it can't be run here",
 };
 export const whyRejected = (it) => (WHY[it.err] ? WHY[it.err](it) : "the code can't be read") + ": not run";
+/** An item the document never typesets (err "hidden": the preamble, a dropped argument, a title field \\maketitle doesn't
+ * print, beamer furniture the theme doesn't draw): SageTeX never writes it out, so it never runs. The runners skip it
+ * (state "skipped"), and the items after it still run, as with TeX (issue #3594); a refused item stops them. */
+export const isSkipped = (it) => it?.err === "hidden";
 
 // the state the page sent for item n, if it is for this very item (its key); otherwise "not run"
 // a math region's failed or blocked items, shown after the formula (astra4 S1E01-A1: a boxed "?" alone hides why)
@@ -203,8 +207,8 @@ export function plotOptions(opts) {
   return { style: css.join(";"), ignored };
 }
 // a results file's states (`sagebrush latex run`: [{key, s, latex?, src?, msg?}]) for these items, in order, as long
-// as each is for the very item at its place (its key) and every one before it is too; only ok, error and blocked
-// states, with the fields the renderer shows (each checked again where it is shown: inlineHtml, mathPart).
+// as each is for the very item at its place (its key) and every one before it is too; only ok, error, blocked and
+// skipped states, with the fields the renderer shows (each checked again where it is shown: inlineHtml, mathPart).
 // Past that prefix (code changed since the Run), an item keeps its last value, "stale" (@sagebrush's Q3 ruling, Nov 8:
 // the last values, marked stale, never "…" while the code is stale): the saved ok result of the same code, in order
 // (an item whose code is unchanged, after an edit above it), or else the one at its place if that is of the same kind
@@ -215,7 +219,9 @@ export function savedStates(items, saved) {
   let k = 0;
   for (; k < items.length && k < saved.length; k++) {
     const x = saved[k];
-    if (!x || typeof x !== "object" || x.key !== itemKey(items[k]) || !["ok", "error", "blocked", "stale"].includes(x.s)) break;
+    // (a skipped one (#3594) was run's hidden item: its key has err "hidden", which the renderer gives only after this,
+    //  once it knows what the document shows: the same item, if the same code at the same place)
+    if (!x || typeof x !== "object" || x.key !== itemKey(x.s === "skipped" && !items[k].err ? { ...items[k], err: "hidden" } : items[k]) || !["ok", "error", "blocked", "stale", "skipped"].includes(x.s)) break;
     out.push(shown(x, x.s));
   }
   const keys = items.map(itemKey), now = new Set(keys), unused = new Map();

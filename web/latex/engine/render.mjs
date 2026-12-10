@@ -1335,7 +1335,7 @@ class Renderer {
   saveBox(a, fn) { const [h, keys] = this.captured(fn); this.boxes.set(this.boxName(a), { h, keys: [...new Set(keys)] }); }
   captured(fn) { const prev = this.sageField; this.sageField = []; try { return [fn(), this.sageField]; } finally { this.sageField = prev; } }
   // (acmart's and IEEEtran's \\maketitle print no date, \\date{} given or not; amsart's only one given. Its SageTeX is
-  //  still run, as before: a hidden item stops the runners, so hiding it would block the body's items, issue #3594)
+  //  hidden, as TeX never writes it out: skipped by the runners, the body's items still run, issue #3594)
   noDate() { return /^(acmart|IEEEtran)$/.test(this.cls || ""); }
   titleHtml() {
     const m = this.meta;
@@ -1367,12 +1367,13 @@ class Renderer {
     let chunks = flow.finish();
     this.chunkPos = chunks.map((_, k) => flow.rootPos[k] ?? -1);
     // SageTeX S1 (astra4 S1E01-A3): an item the preview never showed (in an argument the renderer drops, the
-    // preamble, ...) is never run: it becomes an error (so every later item is blocked), said once at the top
+    // preamble, ...) is never run: it is hidden, said once at the top; the runners skip it, the later items still run
+    // (as TeX never writes it out, #3594)
     // (a title field's items are shown if the title block is printed (a \maketitle or \titlepage chunk) and has that
     //  field, as titleHtml writes it)
     // eslint-disable-next-line no-control-regex
     if (chunks.some((c) => c.includes("\u0001TITLE\u0002")) && (this.meta.title || this.meta.author)) {
-      const m = this.meta, printed = { title: !!m.title, author: !!m.author, institute: !!m.institute, date: m.date === null || !!m.date, thanks: m.thanks.length > 0 };
+      const m = this.meta, printed = { title: !!m.title, author: !!m.author, institute: !!m.institute, date: !this.noDate() && (m.date === null || !!m.date), thanks: m.thanks.length > 0 };
       for (const f of Object.keys(printed)) if (printed[f]) for (const k of this.metaSage[f]) this.sageShown.add(k);
     }
     // (and those beamer's furniture shows: engine/beamer.mjs)

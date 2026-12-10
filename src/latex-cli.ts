@@ -19,7 +19,7 @@ import { Engine, installPythontex } from "../web/latex/engine/pipeline.mjs";
 import { setKatex, installBeamer } from "../web/latex/engine/render.mjs";
 import * as beamerCode from "../web/latex/engine/beamer.mjs";
 import * as pythontexCode from "../web/latex/engine/pythontex.mjs";
-import { itemKey, MAX_RESULT, WRAPPER_VERSION, depsOf, safeRel, DEPS_MAX, DEPS_BYTES, staleOfSync, readComplete, BLOCKED } from "../web/latex/engine/sagetex.mjs";
+import { itemKey, MAX_RESULT, WRAPPER_VERSION, depsOf, safeRel, DEPS_MAX, DEPS_BYTES, staleOfSync, readComplete, BLOCKED, isSkipped, whyRejected } from "../web/latex/engine/sagetex.mjs";
 import { PAGE_CSS } from "../web/latex/style";
 import { imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_EXTS } from "../web/latex/images";
 import { engineInputs, admitInput, citesDiffer, citesWanted, INPUT_BOUNDS, type Known } from "../web/latex/inputs";
@@ -265,7 +265,7 @@ export function renderTex(file: string, text: string): { result: CheckResult; ht
 export const resultsPath = (file: string) => join(dirname(file), basename(file) + ".results.json");
 export const RESULTS_FORMAT = "sagebrush-latex-results";
 const RESULTS_MAX = 32 * 2 ** 20, SVG_MAX = 2 * 2 ** 20, MSG_MAX = 4000;
-type State = { key: string; s: "ok" | "error" | "blocked"; latex?: string; src?: string; msg?: string };
+type State = { key: string; s: "ok" | "error" | "blocked" | "skipped"; latex?: string; src?: string; msg?: string };
 
 const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 /** The .tex's folder's reader of recorded files (astra's DEP-READ-1, the editor's rule too: sagetex.mjs staleOf):
@@ -323,7 +323,7 @@ function readResults(file: string): { states: State[]; stale: string | null } {
     if (deps === "invalid" || deps === "incomplete") return { states: [], stale: deps };
     const stale = deps ? staleOfSync(deps, folderReader(dirname(file)), sha256) : null;
     if (stale) return { states: [], stale };
-    return { stale: null, states: j.items.filter((x: any) => x && typeof x.key === "string" && ["ok", "error", "blocked"].includes(x.s)).map((x: any) => ({
+    return { stale: null, states: j.items.filter((x: any) => x && typeof x.key === "string" && ["ok", "error", "blocked", "skipped"].includes(x.s)).map((x: any) => ({
       key: x.key, s: x.s, ...(typeof x.latex === "string" ? { latex: x.latex } : {}), ...(typeof x.src === "string" ? { src: x.src } : {}), ...(typeof x.msg === "string" ? { msg: x.msg.slice(0, MSG_MAX) } : {}),
     })) };
   } catch { return none; }
@@ -450,8 +450,9 @@ async function runCommand(file: string, text: string, timeout: number, json: boo
   const cmd = sageCommand(cli);
   if (!cmd) return fail("can't find this sagebrush's own bundle to run the code in");
   const tmp = mkdtempSync(join(tmpdir(), "sb-latex-run-"));
-  const runnable = items.map((it) => (it.err ? null : { mode: it.mode, code: it.code }));
-  // (only the items up to the first refused one are run: a refused item fails, and stops the rest, as in the page)
+  // (an item the document never typesets is skipped, never run, and doesn't stop the rest (#3594); of the others, only
+  //  those up to the first refused one are run: a refused item fails, and stops the rest, as in the page)
+  const runnable = items.filter((it) => !isSkipped(it)).map((it) => (it.err ? null : { mode: it.mode, code: it.code }));
   const firstBad = runnable.findIndex((x) => x === null);
   const toRun = (firstBad < 0 ? runnable : runnable.slice(0, firstBad)) as { mode: string; code: string }[];
   writeFileSync(join(tmp, "items.json"), JSON.stringify(toRun));
@@ -498,8 +499,14 @@ async function runCommand(file: string, text: string, timeout: number, json: boo
     for (let i = 0; i < lines.length; i++) { if (/^\s*File ".*driver\.sage", line \d+/.test(lines[i])) { if (/^\s{4,}\S/.test(lines[i + 1] ?? "") && !/^\s*File /.test(lines[i + 1])) i++; continue; } out.push(lines[i]); }
     return out.join("\n").slice(-MSG_MAX);
   };
+  // (got: one result per item run, in order; j: the next one's, a skipped item having none)
+  const outOf: (number | null)[] = [];
+  let j = 0;
   for (let k = 0; k < items.length; k++) {
-    const it = items[k], key = itemKey(it), g = got[k];
+    const it = items[k], key = itemKey(it);
+    if (isSkipped(it)) { outOf.push(null); states.push({ key, s: "skipped", msg: whyRejected(it) }); continue; }
+    const g = got[j];
+    outOf.push(j++);
     if (failed) { states.push({ key, s: "blocked", msg: BLOCKED }); continue; }
     if (it.err) { states.push({ key, s: "error", msg: "this item can't be run (" + it.err + ")" }); failed = true; continue; }
     if (!g) { states.push({ key, s: "error", msg: done.timedOut ? `not finished: the run stopped at the ${timeout} s timeout` : "not run: the session ended before it (" + (sessionError(done.err) || "exit " + done.code) + ")" }); failed = true; continue; }
@@ -521,15 +528,15 @@ async function runCommand(file: string, text: string, timeout: number, json: boo
   // (what an item printed (the last MSG_MAX characters, the session script's own record of it): reported for the agent,
   //  never drawn, as in SageTeX, where a sageblock's print shows nowhere; a PythonTeX or Magma item's printed output is
   //  its result already, so not again)
-  const printed = (k: number) => { const o = got[k]?.out; return typeof o === "string" && o && !/^(py|magma)/.test(String(items[k].mode)) ? o : null; };
-  const lines = items.map((it, k) => ({ n: k + 1, mode: String(it.mode), line: typeof it.at === "number" && it.at >= 0 ? text.slice(0, it.at).split("\n").length : null, state: states[k].s, ...(states[k].s === "error" ? { message: states[k].msg } : {}), ...(printed(k) !== null ? { output: printed(k) } : {}) }));
+  const printed = (k: number) => { const o = outOf[k] === null ? undefined : got[outOf[k]!]?.out; return typeof o === "string" && o && !/^(py|magma)/.test(String(items[k].mode)) ? o : null; };
+  const lines = items.map((it, k) => ({ n: k + 1, mode: String(it.mode), line: typeof it.at === "number" && it.at >= 0 ? text.slice(0, it.at).split("\n").length : null, state: states[k].s, ...(states[k].s === "error" || states[k].s === "skipped" ? { message: states[k].msg } : {}), ...(printed(k) !== null ? { output: printed(k) } : {}) }));
   const ms = Date.now() - t0, bad = states.some((x) => x.s === "error");
   if (!json) {
     // (with any PythonTeX item, "code item": board's rule, as the preview's banner)
     const what = items.some((it) => /^(py|magma)/.test(it.mode)) ? "code item" : "SageTeX item";
     process.stdout.write(`${file}: ran ${states.filter((x) => x.s === "ok").length} of ${items.length} ${what}${items.length === 1 ? "" : "s"} in ${(ms / 1000).toFixed(1)} s; results in ${rp}\n`);
     for (const l of lines) if (l.output) process.stdout.write(`${file}:${l.line ?? "-"}: ${what} ${l.n} (${l.mode}) printed (not drawn in the document):\n${l.output.trimEnd().split("\n").slice(-6).map((x) => "    " + x).join("\n")}\n`);
-    for (const l of lines) if (l.state !== "ok") process.stdout.write(`${file}:${l.line ?? "-"}: ${l.state === "error" ? "error" : "warning"}: ${what} ${l.n} (${l.mode})${l.state === "error" ? " failed:\n" + String(l.message).trimEnd().split("\n").slice(-6).map((x) => "    " + x).join("\n") : ": " + BLOCKED}\n`);
+    for (const l of lines) if (l.state !== "ok") process.stdout.write(`${file}:${l.line ?? "-"}: ${l.state === "error" ? "error" : "warning"}: ${what} ${l.n} (${l.mode})${l.state === "error" ? " failed:\n" + String(l.message).trimEnd().split("\n").slice(-6).map((x) => "    " + x).join("\n") : ": " + (l.state === "skipped" ? l.message : BLOCKED)}\n`);
   }
   return report({ file, results: rp, ms, items: lines }, bad ? 1 : 0);
 }
