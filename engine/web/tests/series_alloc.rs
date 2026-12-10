@@ -178,11 +178,13 @@ fn another_thread_allocating_does_not_reach_a_measurement() {
         std::thread::yield_now();
         drop(std::hint::black_box(block));
         assert_eq!((peak() - base, live() - base), (4096, 0), "another thread's allocations reached the measurement");
-        // (a free never raises the peak: with the peak set below the live bytes, freeing a block leaves it there)
-        let block = vec![1u8; 4096];
+        // (a free never raises the peak: with the peak set below the live bytes, freeing a block leaves it
+        // there, even with another block still live above it)
+        let (kept, block) = (vec![1u8; 4096], vec![1u8; 4096]);
         set_peak(base);
         drop(std::hint::black_box(block));
-        assert_eq!(peak(), base, "a free raised the peak");
+        assert_eq!((peak() - base, live() - base), (0, 4096), "a free raised the peak");
+        drop(std::hint::black_box(kept));
     }
     stop.store(true, Ordering::Relaxed);
     noise.join().unwrap();
