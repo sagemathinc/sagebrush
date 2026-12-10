@@ -438,7 +438,12 @@ function seqRepeat(seq: any, n: any): any {
   return repeatBytes(seq, c);
 }
 export function binaryDunder(a: any, b: any, op: string): any {
-  const [name, rname, sym] = OPS[op];
+  const [name, rname, bsym] = OPS[op];
+  // (an in-place operator's fallback names its own symbol, "+=" or "**=", as
+  // CPython's binary_iop: taken here, for these operands, before any method
+  // runs, so that an operator a method runs names its own, #3473)
+  const sym = iopOp === op && iopA === a && iopB === b ? (op === "pow" ? "**" : bsym) + "=" : bsym;
+  iopOp = iopA = iopB = undefined;
   const ta = typeOf(a), tb = typeOf(b);
   const r = binaryNumeric(a, b, op);
   if (r !== NotImplemented) return r;
@@ -517,14 +522,25 @@ function numPrim(x: any): boolean {
   const t = typeof x;
   return t === "number" || t === "bigint" || t === "boolean";
 }
+// The in-place operator whose binary fallback is running, and its operands,
+// for binaryDunder's message (#3473)
+let iopOp: string | undefined, iopA: any, iopB: any;
 function inplace(a: any, b: any, op: string, iname: string): any {
-  if (numPrim(a) && numPrim(b)) return BIN[op](a, b);
-  const f = special(a, iname);
-  if (f !== undefined) {
-    const r = f(a, b);
-    if (r !== NotImplemented) return r;
+  if (!(numPrim(a) && numPrim(b))) {
+    const f = special(a, iname);
+    if (f !== undefined) {
+      const r = f(a, b);
+      if (r !== NotImplemented) return r;
+    }
   }
-  return BIN[op](a, b);
+  iopOp = op;
+  iopA = a;
+  iopB = b;
+  try {
+    return BIN[op](a, b);
+  } finally {
+    iopOp = iopA = iopB = undefined;
+  }
 }
 
 // ------------------------------------------------------------------ arithmetic
@@ -925,7 +941,7 @@ function powSlow(a: any, b: any): any {
   }
   if (isPyInt(a) && isPyInt(b)) {
     if (big(b) >= 0n) return normBig(big(a) ** big(b));
-    if (big(a) === 0n) raise(T.ZeroDivisionError, "0.0 cannot be raised to a negative power");
+    if (big(a) === 0n) raise(T.ZeroDivisionError, "zero to a negative power");
     return floatPow(fv(a)!, fv(b)!);
   }
   const [x, y] = fv2(a, b);
