@@ -79,7 +79,7 @@ def parse(data):
         raise SyntaxError("not a PNG file")
     pos = 8
     out = {"size": None, "mode": None, "palette": None, "trns": None, "info": {}, "apng": False,
-           "depth": None, "ctype": None}
+           "depth": None, "ctype": None, "interlace": 0}
     info = out["info"]
     n = len(data)
     memory = [0]
@@ -104,6 +104,7 @@ def parse(data):
             if (s[8], s[9]) not in _pil_modes:
                 raise SyntaxError("unknown PNG mode (bit depth %d, color type %d)" % (s[8], s[9]))
             out["mode"] = _pil_modes[(s[8], s[9])]
+            out["interlace"] = s[12]
             if s[12]:
                 info["interlace"] = 1
             if s[11]:
@@ -324,7 +325,8 @@ def indices(data, chunks):
         elif cid == b"IEND":
             break
         pos += 12 + length
-    passes = _pil_adam7 if chunks["info"].get("interlace") else ((0, 0, 1, 1),)
+    # (the header's interlace method, not info's, which a text chunk can set)
+    passes = _pil_adam7 if chunks["interlace"] else ((0, 0, 1, 1),)
     sizes = []
     need = 0
     for x0, y0, dx, dy in passes:

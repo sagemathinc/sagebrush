@@ -1,6 +1,7 @@
 # P images whose stored indices lie past the end of the palette: Pillow 12.3.0
-# keeps each pixel's stored index (np.asarray, getpixel, tobytes, save), so
-# every line here is the stored indices the file was built with.
+# keeps each pixel's stored index (np.asarray, getpixel, tobytes, and save
+# where the index fits the bits Pillow writes), so every line here is the
+# stored indices the file was built with.
 # test_indices.out was recorded under Sagebrush; under Pillow it is the same
 # by construction (re-record it with Pillow as the README says).
 import io
@@ -10,7 +11,7 @@ import zlib
 import numpy as np
 from PIL import Image
 
-from _imgs import case, chunk, png
+from _imgs import chunk, png
 
 
 def paeth(a, b, c):
@@ -48,16 +49,15 @@ def packed(idx, depth):
 def check(label, data, want):
     im = Image.open(io.BytesIO(data))
     a = np.asarray(im)
-    back = Image.open(io.BytesIO(case(label + " save", lambda: _saved(im)) or b""))
     print(label, im.mode, a.dtype, a.tolist() == want, a.tolist() if len(want[0]) <= 4 else "",
-          im.getpixel((len(want[0]) - 1, len(want) - 1)), im.tobytes() == bytes(v for r in want for v in r),
-          np.asarray(back).tolist() == want)
+          im.getpixel((len(want[0]) - 1, len(want) - 1)), im.tobytes() == bytes(v for r in want for v in r))
 
 
-def _saved(im):
+def saved(label, data):
+    """The image saved and read back: its indices (where they fit the bits Pillow writes them in)."""
     f = io.BytesIO()
-    im.save(f, "PNG")
-    return f.getvalue()
+    Image.open(io.BytesIO(data)).save(f, "PNG")
+    print(label, "saved", np.asarray(Image.open(io.BytesIO(f.getvalue()))).tolist())
 
 
 pal2 = bytes([10, 20, 30, 40, 50, 60])
@@ -68,6 +68,9 @@ check("8-bit past end, black entry", png(3, 1, 8, 3, b"\0\0\1\5", plte=b"\0\0\0"
 # with transparency
 check("8-bit past end, tRNS", png(3, 1, 8, 3, b"\0\1\0\7", plte=pal2, extra=chunk(b"tRNS", b"\x00\x80")),
       [[1, 0, 7]])
+# an index past the end whose black takes the tRNS chunk's alpha for it, as an entry's does
+check("8-bit past end, tRNS alpha past the palette",
+      png(3, 1, 8, 3, b"\0\2\1\0", plte=b"\0\0\0" + pal2[:3], extra=chunk(b"tRNS", b"\x40\xff\x40")), [[2, 1, 0]])
 # a palette that repeats a color, and an index past its end
 check("8-bit past end, repeated color", png(3, 1, 8, 3, b"\0\0\1\3", plte=pal2[:3] * 2), [[0, 1, 3]])
 # a tRNS chunk longer than the palette (which the PNG decoder then ignores)
@@ -98,3 +101,17 @@ for depth in (8, 2):
     data = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, depth, 3, 0, 0, 1))
             + chunk(b"PLTE", pal2[:3]) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
     check("interlaced %d-bit past end" % depth, data, idx)
+# a text chunk named interlace (info's key) doesn't change how the pixels are read
+for il, text in ((0, b"interlace\0custom"), (1, b"interlace\0")):
+    rows = [[0, 1], [1, 0]]
+    if il:
+        raw = b"\0\0" + b"\0\1" + b"\0\1\0"  # (Adam7 passes 1, 6 and 7 of a 2 x 2 image)
+    else:
+        raw = b"\0\0\1\0\1\0"
+    data = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 2, 8, 3, 0, 0, il))
+            + chunk(b"PLTE", b"\0\0\0" + pal2[:3]) + chunk(b"IDAT", zlib.compress(raw))
+            + chunk(b"tEXt", text) + chunk(b"IEND", b""))
+    check("interlace %d, text chunk %r" % (il, text), data, rows)
+# saved: an index past the palette's end that fits the bits Pillow writes (2 bits for 3 entries, 8 for 17)
+saved("3 entries, index 3", png(3, 1, 8, 3, b"\0\0\3\2", plte=pal2 + b"\1\2\3"))
+saved("17 entries, index 200", png(2, 1, 8, 3, b"\0\x10\xc8", plte=bytes(range(51))))

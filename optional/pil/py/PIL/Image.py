@@ -1276,10 +1276,20 @@ class Image:
         else:
             fp.write(data)
 
-    def _pil_png_bytes(self, params):
+    def _pil_png_bytes(self, params, display=False):
         a = self._pil_pixels()
         self._pil_need_mode("save", ("1", "L", "LA", "RGB", "RGBA", "P", "I;16"))
         self._pil_need_indices("save")
+        if self._pil_mode == "P" and not display and a.size:
+            # (Pillow writes a palette of at most 2, 4 or 16 entries in 1, 2
+            # or 4 bits a pixel; Sagebrush writes 8, which keeps an index that
+            # doesn't fit in those bits where Pillow's file doesn't)
+            colors = max(min(len(self._pil_pal or b"") // 3, 256), 1)
+            bits = 1 if colors <= 2 else 2 if colors <= 4 else 4 if colors <= 16 else 8
+            if int(a.max()) >= 1 << bits:
+                raise _pil_absent("Image.Image.save of this P image",
+                                  ": it has an index past its %d-entry palette that doesn't fit the %d-bit pixels "
+                                  "Pillow writes it with" % (colors, bits))
         transparency = params.get("transparency", self.info.get("transparency"))
         if transparency is not None and self._pil_mode in ("LA", "RGBA") and params.get("transparency") is not None:
             raise OSError("cannot use transparency for this mode")
@@ -1299,7 +1309,7 @@ class Image:
                 # (its colors, which is what a viewer shows of Pillow's P file)
                 im = self._pil_from_palette("RGBA", dict(self.info))
                 return _pil_png.encode("RGBA", im._pil_a, compress_level=1, icc=self.info.get("icc_profile"))
-            return self._pil_png_bytes({"compress_level": 1})
+            return self._pil_png_bytes({"compress_level": 1}, display=True)
         except Exception:
             return None
 
@@ -1559,15 +1569,19 @@ def _pil_open_png(data, filename):
         ambig = False
         table_k = []
         table_v = []
-        # (the decoder shows an index past the palette's end as opaque black,
-        # code 255: a color not in the palette, or one that is when the
-        # palette has opaque black; and it ignores a tRNS chunk longer than
-        # the palette.  Then the colors don't give the indices, which are
-        # read from the file itself, as Pillow keeps them)
-        far = n < (1 << chunks["depth"]) and (0, 0, 0, 255) in lut and 255 in uniq
+        # (the decoder shows an index i past the palette's end as black, with
+        # the tRNS chunk's alpha for i or opaque: a color not in the palette,
+        # or one that is when the palette has such a black; and it may ignore
+        # a tRNS chunk longer than the palette.  Then the colors don't give
+        # the indices, which are read from the file itself, as Pillow keeps them)
+        far_keys = set()
+        if n < (1 << chunks["depth"]):
+            far_keys.add((0, 0, 0, 255))
+            far_keys.update((0, 0, 0, trns[i]) for i in range(n, min(len(trns), 1 << chunks["depth"])))
+        far = False
         for c in uniq:
             key = ((c >> 24) & 255, (c >> 16) & 255, (c >> 8) & 255, c & 255)
-            if key not in lut:
+            if key not in lut or key in far_keys:
                 far = True
                 break
             if key in dup:
