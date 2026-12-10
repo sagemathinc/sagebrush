@@ -1640,6 +1640,10 @@ class Polynomial_padic:
         """(self, o) in the polynomial ring over the pushout of the bases
         (as Sage: Zp(3)[x] with 1/3 or with Qp(3) gives Qp(3)[x]), or None."""
         R = self._R
+        if type(o).__name__ == "Series":
+            # (a power series: its own reflected operation decides, as Sage's coercion; Zp[x] and
+            # Zp[[u]] have no common parent, not a series read as a scalar)
+            return None
         if isinstance(o, Polynomial_padic):
             S = o._R
             if S is R:
@@ -1715,6 +1719,8 @@ class Polynomial_padic:
         """
         if isinstance(o, Polynomial_padic):
             raise NotImplementedError("division of polynomials over p-adic rings is not available in sagebrush yet")
+        if type(o).__name__ == "Series":
+            return NotImplemented
         B = _scalar_base(self._R._base, o).fraction_field()
         c = B(o)
         T = PolynomialRing_padic(B, self._R._name)
