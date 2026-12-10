@@ -194,6 +194,35 @@ def _arrangement_poly(counts, k):
 
 # --------------------------------------------------------------- counting
 
+# number_of_partitions(n) from the engine from this n on (its series_euler
+# and zpoly_divrem, each admitting its own memory and refusing past its fixed
+# caps): measured through the engine's JSON calls against the quadratic loop
+# below (TIMING in the PR).
+_ENGINE_PARTITIONS_MIN = 256
+
+
+def _partitions_engine(n):
+    """p(n) from the engine, or None when an op refuses past its fixed caps
+    (a ValueError: the loop answers instead).  1 / E(q) mod q^(n+1), E the
+    Euler product prod_(m>=1) (1 - q^m): with rev = q^n E(1/q) (monic, E(0) =
+    1), q^(2n) = Q rev + R, deg R < n, and Q reversed is 1 / E mod q^(n+1), so
+    p(n) is Q's constant term.  A memory refusal (SagebrushMemoryError) is
+    raised, not retried."""
+    from _sagebrush_lib._engine import call
+    try:
+        e = call("series_euler", n=n + 1)
+        coeffs = e.split(",") if e else []
+        coeffs += ["0"] * (n + 1 - len(coeffs))
+        rev = ",".join(reversed(coeffs))
+        q = call("zpoly_divrem", a="0," * (2 * n) + "1", b=rev)["q"]
+    except MemoryError:
+        raise
+    except ValueError:
+        return None
+    first = q.split(",", 1)[0] if q else "0"
+    return int(first, 16)
+
+
 def number_of_partitions(n):
     """The number of partitions of n.
 
@@ -201,10 +230,19 @@ def number_of_partitions(n):
 
         sage: number_of_partitions(10), number_of_partitions(100)
         (42, 190569292)
+
+    From n = 256 on, the engine's (the reciprocal of Euler's product)::
+
+        sage: number_of_partitions(256), number_of_partitions(1000) % 10^9
+        (365749566870782, 149727991)
     """
     n = int(_Z(n))
     if n < 0:
         raise ValueError("n (=%d) must be a nonnegative integer" % n)
+    if n >= _ENGINE_PARTITIONS_MIN:
+        v = _partitions_engine(n)
+        if v is not None:
+            return _Z(v)
     p = [1] + [0] * n
     for k in range(1, n + 1):
         for m in range(k, n + 1):

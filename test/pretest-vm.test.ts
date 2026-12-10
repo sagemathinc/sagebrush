@@ -304,6 +304,21 @@ test("pretest vm: fetch returns at most maxBytes, null when larger, on a failure
   for (const bad of ["../etc/passwd", "/var/lib/pretest/result.json", "a b", ".hidden"]) assert.equal(await s.vm.fetch(name, bad, 10), null, bad);
 });
 
+test("pretest vm: check answers the primitive true or false, and relays the failed checks' names from ssh's stdout (Codex on #6509)", async () => {
+  const s = await setup({}, (args: string[]) => (args.includes("check") ? { code: 1, out: "check-rules: v4 reject missing\nnot an item\ncheck-rules: resolver query failed\n" } : { code: 0 }));
+  const { name, ready } = await s.vm.create({ run: "r1" });
+  await ready;
+  let items: Any = null;
+  const r = await s.vm.check(name, { onItems: (x: Any) => { items = x; } });
+  assert.equal(r, false);
+  assert.equal(typeof r, "boolean");
+  assert.deepEqual(items, ["v4 reject missing", "resolver query failed"]);
+  const ok = await setup({}, () => ({ code: 0 }));
+  const o = await ok.vm.create({ run: "r1" });
+  await o.ready;
+  assert.equal(await ok.vm.check(o.name), true);
+});
+
 test("pretest vm: capacity counts live pretest-w-* VMs from the API and the day's spend from the ledger; create refuses at either bound", async () => {
   const s = await setup({}, undefined, { workers: 2, dayUsd: 1 });
   assert.deepEqual(await s.vm.capacity(), { free: 2, dayUsdLeft: 1 });

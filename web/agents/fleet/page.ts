@@ -5,10 +5,14 @@
 // - Submit a signed entry (#submit): a line the desktop app signed (a new fleet, a lease key), checked, shown, and sent
 //   only when the person confirms (fleet-verify.ts checkEntry; fleet-key app flows d1).
 // Every signed object is verified on this page (fleet-verify.ts) before anything about it is shown. The host's state is
-// an unverified report (view.ts). This page signs nothing; its writes are Reset this device (fleet-device.ts) and
-// posting an entry the app signed.
-import { NotSubmittable, PinMoved, StorageFailed, checkEntry, fleetFingerprintShown, hostFingerprintShown, readChainPage, readLine, syncChain, verifyGrant, verifyGrantAck, verifyHostCert, verifyHostRevocation, type Chain, type FleetCtx, type HostCert, type Submittable } from "../../workspace/fleet-verify";
+// an unverified report (view.ts). This page signs nothing; its writes are Reset this device (fleet-device.ts),
+// posting an entry the app signed, and this browser's own site key (fleet-site-key.ts: made here, bound by one of the
+// person's devices on the keys page when the person clicks Allow; the binding is read only from the verified chain).
+// - A host's actions (#host/<id>, Dec 12 path): Open notebook (the notebook page's ?host=<id>, whose channel
+//   host-session.ts builds and verifies), for a host neither revoked nor gone, once this browser is allowed.
+import { bindingFor, NotSubmittable, PinMoved, StorageFailed, checkEntry, fleetFingerprintShown, hostFingerprintShown, readChainPage, readLine, syncChain, verifyGrant, verifyGrantAck, verifyHostCert, verifyHostRevocation, type Chain, type FleetCtx, type HostCert, type Submittable } from "../../workspace/fleet-verify";
 import { deviceKey, resetDevice } from "../../workspace/fleet-device";
+import { BIND_CHANNEL, requestBind, siteKey } from "../../workspace/fleet-site-key";
 import { ServiceError, fixtureSource, isLoopback, serviceSource, sourceKind, type HostRow, type OpRow, type Session, type Source } from "./client";
 import * as V from "./view";
 
@@ -107,6 +111,14 @@ const T = {
   accountChanged: "You're signed in to another account now, so this page was read again for it. Paste the entry and check it again.",
   serviceLoginChanged: "The service refused the entry: your login changed since it was checked (another account, or a newer login). Your fleet didn't change. Check it again.",
   destination: "Goes to",
+  allowTitle: "Open your machines from this browser",
+  allowLine: "To open a notebook, files or a terminal on your machines here, one of your devices allows this browser, on your Sagebrush keys page. It lasts 7 days.",
+  allow: "Allow this browser…",
+  allowing: "Waiting for your keys page…",
+  allowed: (at: string) => `This browser can open your machines until ${at}.`,
+  allowRefused: (why: string) => why === "closed" ? "The Keys window closed before you allowed it. Click Allow this browser… again." : `Not allowed (${why}). Nothing changed.`,
+  allowNotSeen: "Your keys page said yes, but your fleet's device list doesn't show it yet. Try again in a moment.",
+  openNotebook: "Open notebook",
 } as const;
 
 // ---- the source, and the guard against late answers
@@ -469,9 +481,39 @@ function grantLine(h: HostView): string {
   return [T.gen(h.grant.gen), life, V.TEXT.grant[s], newer, h.anchoredAt !== null ? T.anchored(h.anchoredAt) : null].filter(Boolean).join(" · ");
 }
 
-function hostsView(l: Loaded) {
+/** This browser's binding for the fleet, from the page's own verified chain (never from the keys page's message). */
+async function bindingNow(l: Extract<Loaded, { kind: "ok" }>) {
+  try { return bindingFor(l.chain, await siteKey(l.ctx.fleet), Date.now()); } catch { return null; }
+}
+/** The "Allow this browser" card: the binding's end when there is one, else the button (the keys page's #bind). */
+async function allowCard(l: Extract<Loaded, { kind: "ok" }>) {
+  const b = await bindingNow(l);
+  if (b) return el("div", { className: "card", id: "allow" }, note(T.allowed(new Date(b.not_after_ms).toLocaleString())));
+  const btn = el("button", { type: "button", id: "allow-btn", textContent: T.allow });
+  const msg = el("p", { className: "msg", role: "status", id: "allow-msg" });
+  btn.onclick = async () => {
+    btn.disabled = true; msg.textContent = T.allowing;
+    const a = await requestBind(l.ctx.fleet).catch(() => ({ refused: "error" }) as const);
+    if ("refused" in a) { msg.textContent = T.allowRefused(a.refused); btn.disabled = false; return; }
+    // ('done' proves nothing: the chain is read again, and only a binding it holds for this key and request counts)
+    loaded = null;
+    const again = await load();
+    loaded = Promise.resolve(again);
+    if (again.kind === "ok" && bindingFor(again.chain, await siteKey(again.ctx.fleet), Date.now(), a.request)) {
+      // (a notebook waiting on this browser's Allow hears it, and checks the chain itself: the message is only a nudge)
+      try { const bc = new BroadcastChannel(BIND_CHANNEL); bc.postMessage({ fleet: again.ctx.fleet }); bc.close(); } catch { /* (none) */ }
+      return void route();
+    }
+    msg.textContent = T.allowNotSeen; btn.disabled = false;
+  };
+  return el("div", { className: "card", id: "allow" }, el("h2", { textContent: T.allowTitle }), note(T.allowLine), btn, msg);
+}
+
+async function hostsView(l: Loaded, ticket: { n: number; key: string }) {
   if (l.kind !== "ok") return;
-  if (!l.hosts.length) return draw(tabs("hosts"), note(T.noHosts));
+  const allow = await allowCard(l);
+  if (!fresh.current(ticket)) return;
+  if (!l.hosts.length) return draw(tabs("hosts"), allow, note(T.noHosts));
   const list = el("ul", { className: "hosts" });
   for (const h of l.hosts) {
     if (h.certRefused) { list.append(el("li", { className: "host refused" }, el("span", { className: "name", textContent: h.host }), " ", note(h.refusedWhat === "revocation" ? T.revocationBad(h.certRefused) : T.hostBad(h.certRefused), "warn"))); continue; }
@@ -482,7 +524,7 @@ function hostsView(l: Loaded) {
       el("p", { className: "grant", textContent: grantLine(h) })));
     (list.lastElementChild as HTMLElement).dataset.host = h.host;
   }
-  draw(tabs("hosts"), list);
+  draw(tabs("hosts"), allow, list);
 }
 
 async function hostView(l: Loaded, id: string, ticket: { n: number; key: string }) {
@@ -526,7 +568,14 @@ async function hostView(l: Loaded, id: string, ticket: { n: number; key: string 
   if (!agents.childElementCount) agents.append(el("li", { textContent: T.agentsNone }));
   const opList = el("ul", { className: "ops" });
   for (const o of ops ?? []) opList.append(el("li", { textContent: `${V.bounded(String(o.kind))}: ${V.bounded(String(o.state))}` }));
-  draw(back, head, agents, ...(ops && ops.length ? [el("h3", { textContent: T.ops }), reportBox(r, opList)] : []));
+  // (a host revoked, or gone by the service's word, offers nothing to open)
+  const live = !h.revoked && !h.gone;
+  // (with no binding yet, this machine's page offers the Allow itself: a fresh browser reaches it from the card)
+  const actions = live ? ((await bindingNow(l))
+    ? el("div", { className: "card", id: "host-actions" }, el("a", { href: `/?host=${encodeURIComponent(h.host)}`, target: "_blank", rel: "noopener", id: "open-notebook", textContent: T.openNotebook }))
+    : await allowCard(l)) : null;
+  if (!fresh.current(ticket)) return;
+  draw(back, head, actions, agents, ...(ops && ops.length ? [el("h3", { textContent: T.ops }), reportBox(r, opList)] : []));
   // (a fresh report goes stale while the page stays open: the view is read again just after its bound, so it never
   //  goes on showing a report older than that as fresh)
   if (r.kind === "report" && !r.stale && r.age !== null) {
@@ -534,10 +583,33 @@ async function hostView(l: Loaded, id: string, ticket: { n: number; key: string 
   }
 }
 
+// ---- a terminal on one of your machines (#terminal/<fingerprint>, the machine card's Terminal): host.js (host-session.ts,
+//  its own script) verifies the host and builds the channel exactly as for the notebook's kernel; this page only hosts it
+let terminalView: { close(): void; focus(): void } | null = null;
+async function terminalPage(ref: string, ticket: { n: number; key: string }) {
+  const box = el("div", { id: "host-terminal" });
+  draw(el("a", { href: "#hosts", className: "back", textContent: T.back }), box);
+  const mod = await import(new URL("/agents/fleet/host.js", location.href).href);
+  if (!fresh.current(ticket)) return;
+  terminalView = mod.mountTerminalFor(box, ref);
+  terminalView!.focus();
+}
+
 // ---- routing: each change of view takes a ticket; a load's answer is drawn only for the newest ticket
 let loaded: Promise<Loaded> | null = null;
 async function route() {
   const hash = location.hash.slice(1);
+  // (leaving a terminal ends it)
+  terminalView?.close(); terminalView = null;
+  if (hash.startsWith("terminal/")) {
+    // (a malformed escape is an unknown host, never a blank page)
+    let ref = "";
+    try { ref = decodeURIComponent(hash.slice(9)); } catch { /* (stays "", which no host matches) */ }
+    return void terminalPage(ref, fresh.take({ account: "", fleet: "", host: ref }));
+  }
+  // (#allow: opened by a notebook running on one of your machines, to allow this browser: the hosts view with its Allow
+  //  card, whose popup this page (COOP same-origin-allow-popups) can hold and the notebook page can't)
+  if (hash === "allow") { location.replace("#hosts"); return; }
   const id = hash.startsWith("host/") ? hash.slice(5) : null;
   const ticket = fresh.take({ account: "", fleet: "", host: id ?? hash });
   draw(note(T.loading));
@@ -547,7 +619,7 @@ async function route() {
   if (hash === "submit") return void submitView(l, ticket);
   if (l.kind === "no-fleet") return draw(tabs("device", false), note(T.noFleet));
   if (id !== null) return hostView(l, id, ticket);
-  if (hash === "hosts") return hostsView(l);
+  if (hash === "hosts") return hostsView(l, ticket);
   return deviceView(l, ticket);
 }
 window.addEventListener("hashchange", () => void route());
