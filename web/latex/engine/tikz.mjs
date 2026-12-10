@@ -13,7 +13,7 @@
 // Geometry: the picture's user space is TeX points (1 cm = 72.27/2.54 pt), y up; a path is lines and cubic Béziers in
 // user space, mapped by the current affine transform at the end (an affine map takes a Bézier to a Bézier exactly).
 
-import { dimenSp, expandForeach, plotHandler, plotSamples, smoothCurve } from "./tikz-plot.mjs";
+import { expandForeach, plotHandler, plotSamples, smoothCurve } from "./tikz-plot.mjs";
 export const TIKZ_LIMITS = {
   ITEMS: 20000,            // path segments in one picture
   EXPAND: 10000,           // \foreach body expansions in one picture, all loops together
@@ -136,8 +136,12 @@ export function evalMath(text) {
   if (s.length > TIKZ_LIMITS.EXPR_LEN) fail("an expression over " + TIKZ_LIMITS.EXPR_LEN + " characters");
   let i = 0, depth = 0, units = false, carry = null;
   const ws = () => { while (i < s.length && /\s/.test(s[i])) i++; };
-  const expr = () => { let v = term(); for (;;) { ws(); const c = s[i]; if (c === "+" || c === "-") { i++; const r = term(); v = c === "+" ? v + r : v - r; } else return v; } };
-  const term = () => { let v = unary(); for (;;) { ws(); const c = s[i]; if (c === "*") { i++; v *= unary(); } else if (c === "/") { i++; const r = unary(); if (r === 0) fail("division by 0"); v /= r; } else return v; } };
+  // (pgfmath adds and multiplies TeX dimensions, so each operand of + - * is taken to the nearest sp, 2^-16 pt: 0.0002*10000
+  //  is 13sp*10000, 1.98364, as TeX Live draws it (#5738). A divisor, a function's argument and a value on its own keep
+  //  their digits (1pt/0.0001 is 10000pt, sqrt(.00001999) is 0.00447 in TeX Live), as does a value of 2^30 sp or more.)
+  const sp = (x) => { const n = Math.round(Math.abs(x) * 65536); return n < 2 ** 30 ? Math.sign(x) * n / 65536 : x; };
+  const expr = () => { let v = term(); for (;;) { ws(); const c = s[i]; if (c === "+" || c === "-") { i++; const r = term(); v = c === "+" ? sp(v) + sp(r) : sp(v) - sp(r); } else return v; } };
+  const term = () => { let v = unary(); for (;;) { ws(); const c = s[i]; if (c === "*") { i++; v = sp(v) * sp(unary()); } else if (c === "/") { i++; const r = unary(); if (r === 0) fail("division by 0"); v /= r; } else return v; } };
   // (^ binds tighter than a sign, as pgfmath's: -2^2 is -4; its exponent may have a sign: 2^-1)
   const unary = () => { if (carry !== null) return power(); ws(); if (s[i] === "-") { i++; return -unary(); } if (s[i] === "+") { i++; return unary(); } return power(); };
   // (^ binds left to right in pgfmath: 2^3^2 is 64 (TeX Live 2025); an exponent may have a sign: 2^-1)
@@ -153,9 +157,6 @@ export function evalMath(text) {
         i += m[0].length; let v = parseFloat(m[0]);
         ws();
         const u = /^(pt|cm|mm|in|bp|pc|sp|em|ex)(?![A-Za-z])/.exec(s.slice(i));
-        // (pgfmath holds a number as a TeX dimension, so a plain decimal, or one in pt, is read to the nearest sp,
-        //  2^-16 pt: 0.0002 is 13sp and 0.0002*10000 is 1.98364, as TeX Live draws it. Larger ones stay as they are.)
-        if (m[0] === m[1] && v < 16384 && (!u || u[1] === "pt")) v = dimenSp(m[0] + "pt") / 65536;
         if (u) { i += u[0].length; v *= UNITS[u[1]]; units = true; }
         return v;
       }

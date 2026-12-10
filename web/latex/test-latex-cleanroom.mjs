@@ -89,23 +89,35 @@ const same = (a, b) => a.length === b.length && a.every((p, i) => p.length === b
     check(got && same(got, [want]), "tikz " + id, { source, got, err, want });
   }
 
-  // #5738: pgfmath reads a number into sp, so a tiny domain's end 0.0002 is 13sp, and TeX Live's plot of
-  // \x*10000 ends at about 56.44pt (2cm, 56.91pt, from the exact decimal). The same for samples at, a
-  // negative domain, a coordinate and a number in pt; a number with another unit, an exponent or past 16383 is as written.
-  for (const [what, source, y] of [
-    ["tiny domain", String.raw`\draw plot[domain=0:0.0002,samples=4] (0,{\x*10000});`, 56.44],
-    ["tiny samples at", String.raw`\draw plot[samples at={0,0.0002}] (0,{\x*10000});`, 56.44],
-    ["tiny negative domain", String.raw`\draw plot[domain=0:-0.0002,samples=4] (0,{\x*10000});`, -56.44],
-    ["tiny coordinate", String.raw`\draw (0,0) -- (0,{0.0002*10000});`, 56.44],
-    ["tiny coordinate in pt", String.raw`\draw (0,0) -- (0,{0.0002pt*10000});`, 1.98],
+  // #5738 and its review (TeX Live probes): pgfmath adds and multiplies TeX dimensions, so an operand of + - * is
+  // taken to the nearest sp: a tiny domain's end 0.0002 is 13sp, and the plot of \x*10000 ends at 56.44pt (56.91pt from
+  // the exact decimal). A plot variable is written in as the domain gives it (\x2 is 0.00012, 0.00022). A divisor, a
+  // function's argument and a value on its own keep their digits. Each [source, first y or null, last [x, y]].
+  const sum = Array(23).fill("\\x").join("+");
+  for (const [what, source, y0, end] of [
+    ["tiny domain", String.raw`\draw plot[domain=0:0.0002,samples=4] (0,{\x*10000});`, 0, [0, 56.44]],
+    ["tiny samples at", String.raw`\draw plot[samples at={0,0.0002}] (0,{\x*10000});`, 0, [0, 56.44]],
+    ["tiny negative domain", String.raw`\draw plot[domain=0:-0.0002,samples=4] (0,{\x*10000});`, 0, [0, -56.44]],
+    ["tiny coordinate", String.raw`\draw (0,0) -- (0,{0.0002*10000});`, 0, [0, 56.44]],
+    ["tiny coordinate in pt", String.raw`\draw (0,0) -- (0,{0.0002pt*10000});`, 0, [0, 1.98]],
+    ["tiny coordinate with an exponent", String.raw`\draw (0,0) -- (0,{2e-4*10000});`, 0, [0, 56.44]],
+    ["a sum of tiny samples", `\\draw plot[domain=0:0.0002,samples=4] (0,{(${sum})*1000});`, 0, [0, 129.81]],
+    ["a sum of tiny samples, two of them", `\\draw plot[domain=0:0.0002,samples=2] (0,{(${sum})*1000});`, 0, [0, 129.81]],
+    ["a tiny sample followed by a digit", String.raw`\draw plot[domain=0.0001:0.0002,samples=2] (0,{\x2*10000});`, 34.73, [0, 60.78]],
+    ["tiny samples at followed by a digit", String.raw`\draw plot[samples at={0.0001,0.0002}] (0,{\x2*10000});`, 34.73, [0, 60.78]],
+    ["a tiny divisor", String.raw`\draw (0,0) -- (0,{1pt/0.0001-9999pt});`, 0, [0, 1]],
+    ["a tiny square root", String.raw`\draw (0,0) -- (0,{sqrt(.00001999)*10000pt});`, 0, [0, 44.71]],
+    ["a tiny node scale", String.raw`\draw (0,0) -- (1,0); \node[scale=.000001] at (0,0) {};`, 0, [28.45, 0]],
   ]) {
     let got = null, err = null;
-    try { got = paths(source)?.[0]?.at(-1); } catch (e) { err = e.why ?? e.message; }
-    check(got && got[1] === 0 && Math.abs(got[2] - y) <= TOL, "tikz sp-rounded number: " + what, { source, got, err, y });
+    try { got = paths(source)?.[0]; } catch (e) { err = e.why ?? e.message; }
+    const near = (p, x, y) => p && Math.abs(p.at(-2) - x) <= TOL && Math.abs(p.at(-1) - y) <= TOL;
+    check(got && near(got[0], 0, y0) && near(got.at(-1), ...end), "tikz sp-rounded operand: " + what, { source, got, err, y0, end });
   }
-  check(evalMath("0.0002*10000").v === 130000 / 65536 && evalMath("-0.0002").v === -13 / 65536
-    && evalMath("1e-4*10000").v === 1 && evalMath("16384.00001").v === 16384.00001 && evalMath("0.5cm").v === 0.5 * 72.27 / 2.54,
-  "pgfmath numbers read to the nearest sp", [evalMath("0.0002*10000").v, evalMath("16384.00001").v]);
+  check(evalMath("0.0002*10000").v === 130000 / 65536 && evalMath("-0.0002*1").v === -13 / 65536
+    && evalMath("0.0002").v === 0.0002 && evalMath("16383.999995").v === 16383.999995 && evalMath("16383.999995*1").v === 16383.999995
+    && evalMath("0.5cm").v === 0.5 * 72.27 / 2.54,
+  "pgfmath operands of + - * to the nearest sp", [evalMath("0.0002*10000").v, evalMath("16383.999995*1").v]);
 
   const nested = "1/-".repeat(TIKZ_LIMITS.EXPR_DEPTH + 1) + "1";
   let why = null;
