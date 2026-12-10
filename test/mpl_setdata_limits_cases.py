@@ -87,18 +87,27 @@ log_case("log y, scale first", "y", True)
 log_case("log y, scale after", "y", False)
 
 
-# the data does change, read back and drawn, while the limits stay
-def changed(label, setter):
+# the data does change, read back and drawn, while the limits stay. "Drawn" is the line's own path: the d of the
+# one SVG <path> stroked in the line's color (an attribute in Sagebrush's SVG, in the style in Matplotlib's), not the
+# whole SVG, so a line drawn as before while something else in the figure changes doesn't pass.
+def line_path(fig, color):
     import io
+    import re
+    buf = io.StringIO()
+    fig.savefig(buf, format="svg")
+    paths = [t for t in re.findall(r"<path\b[^>]*>", buf.getvalue()) if color in t.lower()]
+    return [re.search(r'\bd="([^"]*)"', t).group(1) for t in paths]
+
+
+def changed(label, setter):
+    color = "#123456"
     fig, ax = plt.subplots()
-    (l,) = ax.plot([0, 1], [0, 1])
-    before = io.StringIO()
-    fig.savefig(before, format="svg")
+    (l,) = ax.plot([0, 1], [0, 1], color=color)
+    before = line_path(fig, color)
     setter(l)
-    after = io.StringIO()
-    fig.savefig(after, format="svg")
+    after = line_path(fig, color)
     print(label, repr((list(map(float, l.get_xdata())), list(map(float, l.get_ydata())), r(ax.get_xlim()),
-                       r(ax.get_ylim()), before.getvalue() != after.getvalue())))
+                       r(ax.get_ylim()), len(before) == len(after) == 1 and before != after)))
     plt.close(fig)
 
 
