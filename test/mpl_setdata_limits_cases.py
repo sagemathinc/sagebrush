@@ -89,7 +89,8 @@ log_case("log y, scale after", "y", False)
 
 # the data does change, read back and drawn, while the limits stay. "Drawn" compares the SVG's path geometry (every
 # path's d), not the whole text: the clip-path ids differ between two saves of the same figure, so the whole text
-# would differ even if the line were drawn where it was.
+# would differ even if the line were drawn where it was. The changed figure must draw what a fresh plot of the new data
+# under the same limits draws, so a stale coordinate or a missing line fails too.
 def paths(fig):
     import io
     import re
@@ -98,18 +99,24 @@ def paths(fig):
     return sorted(re.findall(r'\sd="([^"]*)"', out.getvalue()))
 
 
-def changed(label, setter):
+def changed(label, setter, x, y):
     fig, ax = plt.subplots()
     (l,) = ax.plot([0, 1], [0, 1])
     before = paths(fig)
     setter(l)
     after = paths(fig)
     assert paths(fig) == after, "an unchanged figure's paths should not change"
+    fresh_fig, fresh = plt.subplots()
+    fresh.plot(x, y)
+    fresh.set_xlim(ax.get_xlim())
+    fresh.set_ylim(ax.get_ylim())
+    drawn = paths(fresh_fig) == after
+    plt.close(fresh_fig)
     print(label, repr((list(map(float, l.get_xdata())), list(map(float, l.get_ydata())), r(ax.get_xlim()),
-                       r(ax.get_ylim()), before != after)))
+                       r(ax.get_ylim()), before != after and drawn)))
     plt.close(fig)
 
 
-changed("set_xdata data and drawing", lambda l: l.set_xdata([0.25, 0.75]))
-changed("set_ydata data and drawing", lambda l: l.set_ydata([0.75, 0.25]))
-changed("set_data data and drawing", lambda l: l.set_data([0.25, 0.75], [0.75, 0.25]))
+changed("set_xdata data and drawing", lambda l: l.set_xdata([0.25, 0.75]), [0.25, 0.75], [0, 1])
+changed("set_ydata data and drawing", lambda l: l.set_ydata([0.75, 0.25]), [0, 1], [0.75, 0.25])
+changed("set_data data and drawing", lambda l: l.set_data([0.25, 0.75], [0.75, 0.25]), [0.25, 0.75], [0.75, 0.25])
