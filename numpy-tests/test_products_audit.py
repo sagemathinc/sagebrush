@@ -232,3 +232,51 @@ for f in [lambda: np.einsum('ijk->ik', e), lambda: np.einsum('ijk->ki', e), lamb
           lambda: np.einsum('ij,jk->ik', np.ones((3, 0)), np.ones((0, 4))), lambda: np.einsum('ij,jk->ki', np.ones((3, 0)), np.ones((0, 4))),
           lambda: np.einsum('ji,jk->ik', np.ones((0, 3)), np.ones((0, 4))), lambda: np.einsum('ijk->i', e)]:
     print(kind(f))
+
+
+# ---- review witness: a matrix times a vector is OpenBLAS's gemv, as NumPy's matmul and dot call it (its Haswell
+# kernels: gemv_t where the summed axis is unit-strided, gemv_n where the outputs are; each output's sum in the
+# kernels' lanes and fused multiply-adds), so an optimized einsum (bmm_einsum's matmul) too
+M2 = np.array([[1e16, 1., -1e16, 1.], [1e16, 1., -1e16, 1.]])
+for dt in (np.float64, np.float32):
+    A2, v4 = M2.astype(dt), np.ones(4, dt)
+    for opt in (True, 'greedy', 'optimal', False):
+        print(dt.__name__, opt, kind(lambda: np.einsum('ij,j->i', A2, v4, optimize=opt)),
+              kind(lambda: np.einsum('j,ij->i', v4, A2, optimize=opt)), kind(lambda: np.einsum('ij,kj->ki', A2, v4[None], optimize=opt)),
+              kind(lambda: np.einsum('ji,j->i', A2.T, v4, optimize=opt)), kind(lambda: np.einsum('ji,j->i', np.ascontiguousarray(A2.T), v4, optimize=opt)))
+    print(dt.__name__, kind(lambda: A2 @ v4), kind(lambda: np.dot(A2, v4)), kind(lambda: np.inner(A2, v4)), kind(lambda: np.tensordot(A2, v4, 1)),
+          kind(lambda: v4 @ A2.T), kind(lambda: np.dot(v4, A2.T)), kind(lambda: v4 @ np.ascontiguousarray(A2.T)),
+          kind(lambda: np.dot(v4, np.ascontiguousarray(A2.T))), kind(lambda: A2 @ v4[:, None]), kind(lambda: v4[None] @ A2.T),
+          kind(lambda: np.asfortranarray(A2) @ v4), kind(lambda: np.dot(np.asfortranarray(A2), v4)), kind(lambda: A2[0] @ v4),
+          kind(lambda: A2 @ np.ones((4, 2), dt)), kind(lambda: np.stack([A2, A2[::-1]]) @ v4))
+
+# (every layout and length the kernels tell apart: blocks of the summed axis, four, two and one outputs, the last
+# terms, strided and reversed operands, float32 and float64, matmul, dot, inner, tensordot and optimized einsum)
+grng = np.random.default_rng(9311)
+gv = [1e16, -1e16, 1.0, -1.0, 3.0, 0.1, 1 / 3, 1 + 2.0 ** -30]
+for dt in (np.float64, np.float32):
+    vals = [1e8, -1e8, 1.0, -1.0, 3.0, 0.1, 1 / 3, 1 + 2.0 ** -12] if dt == np.float32 else gv
+    for n, k in [(2, 4), (3, 4), (2, 5), (3, 6), (5, 7), (6, 9), (7, 13), (2, 2), (3, 3), (4, 17), (9, 16), (13, 33), (11, 8)]:
+        B = grng.choice(vals, size=(2 * n, 2 * k)).astype(dt)
+        x = grng.choice([1.0, -1.0, 0.7, 3.0, 1 + 2.0 ** -11], size=2 * k).astype(dt)
+        lay = {'C': B[:n, :k], 'F': np.asfortranarray(B[:n, :k]), 'rows2': B[::2, :k], 'cols2': B[:n, ::2], 'rev': B[:n, :k][::-1],
+               'T': B[:k, :n].T if k <= 2 * n else B[:n, :k]}
+        for name, A in lay.items():
+            xs = (x[:k], x[::2], x[:k][::-1])
+            print(dt.__name__, n, k, name, [show(A @ v) for v in xs], [show(np.dot(A, v)) for v in xs], show(xs[0] @ A.T),
+                  show(np.dot(xs[0], A.T)), show(np.inner(A, xs[1])), show(np.tensordot(xs[2], A.T, 1)),
+                  show(np.einsum('ij,j->i', A, xs[0], optimize=True)), show(np.einsum('j,ji->i', xs[1], A.T, optimize='greedy')),
+                  show(A @ xs[0].astype(np.float64)), show(np.dot(A, xs[1].astype(np.float64))), show(xs[2].astype(np.float64) @ A.T),
+                  show(np.dot(xs[0].astype(np.float64), A.T)))
+# (blocks of the summed axis (2048 doubles, 4096 floats) and of the outputs, float32's leading rows of 4 and 8)
+for dt, n, k in [(np.float64, 3, 4100), (np.float64, 6, 2051), (np.float32, 5, 8199), (np.float32, 2, 4100), (np.float64, 2061, 5),
+                 (np.float32, 4111, 9), (np.float32, 29, 11), (np.float32, 13, 6)]:
+    B = grng.choice(gv if dt == np.float64 else [1e8, -1e8, 1.0, -1.0, 3.0, 0.1], size=(n, k)).astype(dt)
+    x = grng.choice([1.0, -1.0, 0.7, 3.0], size=k).astype(dt)
+    for A in (B, np.asfortranarray(B)):
+        r1, r3 = A @ x, x @ A.T
+        print(dt.__name__, n, k, show(r1[:6]), float(np.sum(r1, dtype=np.float64)), show(r3[-6:]), float(np.sum(r3, dtype=np.float64)),
+              float(np.sum(np.einsum('ij,j->i', A, x, optimize=True), dtype=np.float64)))
+# (a vector times a vector, a dot of more than two dimensions, integers: not gemv)
+print(kind(lambda: np.vdot(M2[0], np.ones(4))), kind(lambda: np.dot(M2[0], np.ones(4))), kind(lambda: np.ones((1, 4)) @ M2.T @ np.ones((2, 1))),
+      kind(lambda: np.dot(np.stack([M2, M2]), np.ones(4))), kind(lambda: np.array([[3, 1, -3, 1]] * 2) @ np.ones(4, np.int64)))

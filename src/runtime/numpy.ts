@@ -4092,7 +4092,210 @@ export function nonzero(a: NDArray): NDArray[] {
 
 // ------------------------------------------------------------------ linear algebra basics
 
-function matmul(x: any, y: any, laid = true): any {
+// ---- OpenBLAS's gemv, as NumPy's matmul and dot call it for a matrix times a vector
+// (NumPy 2.5.1's wheels bundle scipy-openblas 0.3.33, which runs its Haswell kernels on AVX2 machines, Zen included:
+// kernel/x86_64/[ds]gemv_[tn]_4.c and their Haswell microkernels, BSD-3-Clause, OpenBLAS (c) 2014.) Each output's sum
+// in the kernels' order: their blocks of the summed axis, their SIMD lanes and fused multiply-adds, and the C tails'
+// sums as GCC compiled them (fused or not: measured against the wheel)
+const gvF = new Float64Array(1), gvU = new Uint32Array(gvF.buffer); // (little-endian: gvU[0] the low word)
+// x + y rounded to odd: exact, else the neighbour of the sum whose last bit is 1 (Boldo and Melquiond)
+function addOdd(x: number, y: number): number {
+  const s = x + y;
+  if (!Number.isFinite(s)) return s;
+  const bb = s - x, e = x - (s - bb) + (y - bb);
+  if (e === 0) return s;
+  gvF[0] = s;
+  if ((gvU[0] & 1) === 0) {
+    // (s is not zero, x + y not exact: one step away from zero where the error has s's sign, else toward it)
+    if (e > 0 === s > 0) gvU[0]++;
+    else if (gvU[0] === 0) {
+      gvU[0] = 0xffffffff;
+      gvU[1]--;
+    } else gvU[0]--;
+  }
+  return gvF[0];
+}
+// a*b + c rounded once: Dekker's exact product, its sum with c (TwoSum), the two errors' sum rounded to odd, then
+// the whole rounded to nearest (Boldo and Melquiond's emulated FMA). Operands past 2^995, and non-finite ones, a*b + c
+function fma64(a: number, b: number, c: number): number {
+  const p = a * b;
+  if (!Number.isFinite(p) || !Number.isFinite(c) || p === 0 || c === 0 || Math.abs(a) > 2 ** 995 || Math.abs(b) > 2 ** 995) return p + c;
+  const ca = 134217729 * a, ah = ca - (ca - a), al = a - ah;
+  const cb = 134217729 * b, bh = cb - (cb - b), bl = b - bh;
+  const e = ah * bh - p + ah * bl + al * bh + al * bl;
+  const s = p + c, bb = s - p, t = p - (s - bb) + (c - bb);
+  return Number.isFinite(s) ? s + addOdd(t, e) : s;
+}
+// float32 operands: a*b is exact in a double, its sum with c rounded to odd, then once to float32
+const fma32 = (a: number, b: number, c: number): number => Math.fround(addOdd(a * b, c));
+const fr = Math.fround;
+
+// y[j] = the sum over k < K of A[j, k] x[k], j < N, as dgemv_t (f32: sgemv_t): A[j, k] at ad[pa + j*sj + k*sk], x[k]
+// at xd[px + k*sx]. The summed axis in blocks of NBK (OpenBLAS's block length: 2048 doubles, 4096 floats) and a last
+// of a multiple of 4, each block's sum added to y; then the last K mod 4 terms
+function gemvT(f32: boolean, N: number, K: number, ad: any, pa: number, sj: number, sk: number, xd: any, px: number, sx: number, y: Float64Array): void {
+  const NBK = f32 ? 4096 : 2048, m3 = K & 3, m2 = (K & (NBK - 1)) - m3, n4 = N & -4;
+  const acc = new Float64Array(8), a9 = new Float64Array(4);
+  let m1 = K & -4, NB = NBK, o = 0;
+  y.fill(0, 0, N);
+  while (NB === NBK) {
+    m1 -= NB;
+    if (m1 < 0) {
+      if (m2 === 0) break;
+      NB = m2;
+    }
+    const s4 = NB & 4 ? 4 : 0;
+    for (let j = 0; j < N; j++) {
+      const r = pa + j * sj + o * sk, xr = px + o * sx;
+      let t: number;
+      acc.fill(0);
+      if (j < n4) {
+        // (four outputs at a time, the Haswell microkernel: a vfmadd231 into each lane's accumulator, four lanes of
+        // doubles, eight of floats (the first four alone where the block has a 4 over a multiple of 8); the upper
+        // half added to the lower, then pairs (vhadd))
+        if (f32) {
+          for (let i = 0; i < NB; i++) {
+            const l = i < s4 ? i : (i - s4) & 7;
+            acc[l] = fma32(ad[r + i * sk], xd[xr + i * sx], acc[l]);
+          }
+          t = fr(fr(fr(acc[0] + acc[4]) + fr(acc[1] + acc[5])) + fr(fr(acc[2] + acc[6]) + fr(acc[3] + acc[7])));
+        } else {
+          for (let i = 0; i < NB; i++) acc[i & 3] = fma64(ad[r + i * sk], xd[xr + i * sx], acc[i & 3]);
+          t = acc[0] + acc[2] + (acc[1] + acc[3]);
+        }
+      } else if (N & 2 && j < n4 + 2) {
+        // (the next two: SSE, a product then a sum, two lanes of doubles, four of floats, then pairs)
+        if (f32) {
+          for (let i = 0; i < NB; i++) acc[i & 3] = fr(acc[i & 3] + fr(ad[r + i * sk] * xd[xr + i * sx]));
+          t = fr(fr(acc[0] + acc[1]) + fr(acc[2] + acc[3]));
+        } else {
+          for (let i = 0; i < NB; i++) acc[i & 1] += ad[r + i * sk] * xd[xr + i * sx];
+          t = acc[0] + acc[1];
+        }
+      } else if (f32) {
+        // (the last: SSE, two accumulators of four floats, the second taking the second four of each eight)
+        a9.fill(0);
+        for (let i = 0; i < NB; i++) {
+          const q = fr(ad[r + i * sk] * xd[xr + i * sx]);
+          if (i < s4) acc[i] = fr(acc[i] + q);
+          else {
+            const l = (i - s4) & 7;
+            if (l < 4) acc[l] = fr(acc[l] + q);
+            else a9[l - 4] = fr(a9[l - 4] + q);
+          }
+        }
+        t = fr(fr(fr(acc[0] + a9[0]) + fr(acc[1] + a9[1])) + fr(fr(acc[2] + a9[2]) + fr(acc[3] + a9[3])));
+      } else {
+        // (the last: SSE, two accumulators of two doubles, the second taking the second two of each four)
+        for (let i = 0; i < NB; i++) acc[i & 3] += ad[r + i * sk] * xd[xr + i * sx];
+        t = acc[0] + acc[2] + (acc[1] + acc[3]);
+      }
+      y[j] = f32 ? fr(y[j] + t) : y[j] + t;
+    }
+    o += NB;
+  }
+  if (m3 === 0) return;
+  // (the last K mod 4 terms, C: y += a0*x0 + a1*x1 + a2*x2. GCC fuses the first product into the second's sum, and
+  // that into the third's, for doubles, and a lone term into y; for floats, nothing)
+  for (let j = 0; j < N; j++) {
+    const r = pa + j * sj + o * sk, xr = px + o * sx, a0 = ad[r], x0 = xd[xr];
+    if (f32) {
+      let s = fr(a0 * x0);
+      if (m3 > 1) s = fr(s + fr(ad[r + sk] * xd[xr + sx]));
+      if (m3 > 2) s = fr(s + fr(ad[r + 2 * sk] * xd[xr + 2 * sx]));
+      y[j] = fr(y[j] + s);
+    } else if (m3 === 1) y[j] = fma64(a0, x0, y[j]);
+    else {
+      let s = fma64(a0, x0, ad[r + sk] * xd[xr + sx]);
+      if (m3 === 3) s = fma64(ad[r + 2 * sk], xd[xr + 2 * sx], s);
+      y[j] += s;
+    }
+  }
+}
+
+// y[i] = the sum over k < K of A[i, k] x[k], i < M, as dgemv_n (f32: sgemv_n): A[i, k] at ad[pa + i*si + k*sk], the
+// kernels' leading dimension lda, x[k] at xd[px + k*sx], ux: x unit-strided. The outputs in blocks of NBK and a last
+// of a multiple of 4, each output a sum over the columns in groups; then the last M mod 4 outputs, each a plain sum
+function gemvN(f32: boolean, M: number, K: number, ad: any, pa: number, si: number, sk: number, lda: number, xd: any, px: number, sx: number, ux: boolean, y: Float64Array): void {
+  const NBK = f32 ? 4096 : 2048, m3 = M & 3, m2 = (M & (NBK - 1)) - m3;
+  let m1 = M & -4, NB = NBK, o = 0;
+  while (NB === NBK) {
+    m1 -= NB;
+    if (m1 < 0) {
+      if (m2 === 0) break;
+      NB = m2;
+    }
+    // (floats: the microkernels take a block's first 4 rows (where it has a 4) and next 8 (where what is left has an
+    // 8) apart, two accumulators of alternate columns; the rest sixteen rows at a time, one accumulator in order)
+    const s4 = NB & 4 ? 4 : 0, s12 = s4 + ((NB - s4) & 8 ? 8 : 0);
+    for (let i = o; i < o + NB; i++) {
+      const r = pa + i * si, pre = i - o < s12;
+      let yi = 0, k = 0;
+      if (f32) {
+        const g = ux ? 8 : 4;
+        // (columns g at a time (8 by 4x8, where x is unit-strided; 4 by 4x4), then 4 by 4x4, then 2 and 1 by SSE)
+        const grp = (c: number) => {
+          if (pre) {
+            let a4 = 0, a5 = 0;
+            for (let q = 0; q < c; q += 2) {
+              a4 = fma32(ad[r + (k + q) * sk], xd[px + (k + q) * sx], a4);
+              a5 = fma32(ad[r + (k + q + 1) * sk], xd[px + (k + q + 1) * sx], a5);
+            }
+            yi = fr(yi + fr(a4 + a5));
+          } else {
+            let s = 0;
+            for (let q = 0; q < c; q++) s = fma32(ad[r + (k + q) * sk], xd[px + (k + q) * sx], s);
+            yi = fr(yi + s);
+          }
+          k += c;
+        };
+        for (let n = K - (K % g); k < n; ) grp(g);
+        if (ux) {
+          if (K & 4) grp(4);
+          if (K & 2) {
+            yi = fr(fr(yi + fr(ad[r + k * sk] * xd[px + k * sx])) + fr(ad[r + (k + 1) * sk] * xd[px + (k + 1) * sx]));
+            k += 2;
+          }
+        }
+        for (; k < K; k++) yi = fr(yi + fr(ad[r + k * sk] * xd[px + k * sx]));
+      } else {
+        // (columns 4 at a time: (a0 x0 + a2 x2 fused) + (a1 x1 + a3 x3 fused), added to y; then 2 (their sum, where x
+        // is unit-strided) and 1)
+        for (; k + 3 < K; k += 4) {
+          const t = fma64(ad[r + (k + 2) * sk], xd[px + (k + 2) * sx], ad[r + k * sk] * xd[px + k * sx]);
+          const u = fma64(ad[r + (k + 3) * sk], xd[px + (k + 3) * sx], ad[r + (k + 1) * sk] * xd[px + (k + 1) * sx]);
+          yi += t + u;
+        }
+        if (ux && K - k >= 2) {
+          yi += ad[r + k * sk] * xd[px + k * sx] + ad[r + (k + 1) * sk] * xd[px + (k + 1) * sx];
+          k += 2;
+        }
+        for (; k < K; k++) yi += ad[r + k * sk] * xd[px + k * sx];
+      }
+      y[i] = yi;
+    }
+    o += NB;
+  }
+  // (the last M mod 4 outputs: a plain sum each, in pairs of columns where those rows are the whole matrix (lda 2 or
+  // 3) and x is unit-strided)
+  for (let i = o; i < M; i++) {
+    const r = pa + i * si;
+    let t = 0, k = 0;
+    if (lda === m3 && ux)
+      for (; k + 3 < K; k += 4)
+        for (const q of [k, k + 2]) {
+          const s = ad[r + q * sk] * xd[px + q * sx], u = ad[r + (q + 1) * sk] * xd[px + (q + 1) * sx];
+          t = f32 ? fr(t + fr(fr(s) + fr(u))) : t + (s + u);
+        }
+    for (; k < K; k++) t = f32 ? fr(t + fr(ad[r + k * sk] * xd[px + k * sx])) : t + ad[r + k * sk] * xd[px + k * sx];
+    y[i] = 0 + t;
+  }
+}
+
+// matmul(x, y): mode "matmul", NumPy's matmul; "dot", the 1-D and 2-D products of NumPy's dot (cblas_matrixproduct:
+// a matrix neither C- nor F-contiguous is copied C-contiguous); "none", neither's gemv, each sum in order (NumPy's
+// dot of more than two dimensions, MATLAB's mtimes, the complex parts below)
+function matmul(x: any, y: any, laid = true, mode: "matmul" | "dot" | "none" = "matmul"): any {
   const a = operand(x).arr, b = operand(y).arr;
   if (a.ndim === 0 || b.ndim === 0) raise(T.ValueError, "matmul: Input operand does not have enough dimensions");
   const A = a.ndim === 1 ? reshape(a, [1, a.shape[0]]) : a;
@@ -4115,7 +4318,8 @@ function matmul(x: any, y: any, laid = true): any {
   if (ct.cplx) {
     // via real arithmetic on the parts
     const ar = realPart(copy(A, ct)), ai = imagPart(copy(A, ct)), br = realPart(copy(B, ct)), bi = imagPart(copy(B, ct));
-    const rr = binary("subtract", matmul(ar, br, false), matmul(ai, bi, false)), ii = binary("add", matmul(ar, bi, false), matmul(ai, br, false));
+    const rr = binary("subtract", matmul(ar, br, false, "none"), matmul(ai, bi, false, "none"));
+    const ii = binary("add", matmul(ar, bi, false, "none"), matmul(ai, br, false, "none"));
     const rc: NDArray = rr.isC() ? rr : copy(rr), ic: NDArray = ii.isC() ? ii : copy(ii), od = out.data, np_ = n * p;
     for (let bk = 0, nb = prod(batch); bk < nb; bk++) {
       const o = ob(bk);
@@ -4141,6 +4345,57 @@ function matmul(x: any, y: any, laid = true): any {
             const q = wideExact(ct, "multiply", x * y, x, y);
             sum = wideExact(ct, "add", sum + q, sum, q);
           }
+          od[ob(bk) + i * p + j] = sum;
+        }
+    });
+    return squeezeMatmul(out, a, b, ct);
+  }
+  // (float32 and float64, a matrix times a vector or a vector times a matrix, summed over at least two: OpenBLAS's
+  // gemv, as NumPy calls it. matmul: where the matrix has a unit stride and the other at least the length that
+  // takes, and the vector a positive stride (an operand of another dtype is cast first, C-contiguous): gemv_t where
+  // the summed axis is the unit-strided one, else gemv_n; otherwise its own loop, the sums in order, below. dot: the
+  // matrix F-contiguous, or else C-contiguous, as it is or copied)
+  if (mode !== "none" && (ct === D.float64 || ct === D.float32) && m >= 2 && n > 0 && p > 0 && (n === 1) !== (p === 1)) {
+    const f32 = ct === D.float32, mv = p === 1, cA = a.dt !== ct, cB = b.dt !== ct;
+    // (the matrix's strides along its outputs and the summed axis, the vector's, as NumPy's loop sees them)
+    const vs = mv ? (cB ? 1 : b.ndim === 1 ? b.strides[0] : bs0) : cA ? 1 : a.ndim === 1 ? a.strides[0] : as1;
+    const so = mv ? (cA ? m : as0) : cB ? 1 : bs1, sk = mv ? (cA ? 1 : as1) : cB ? p : bs0, outs = mv ? n : p;
+    let route = 0, lda = 0, ux = vs === 1;
+    if (mode === "dot") {
+      // (the matrix F-contiguous, else C-contiguous (as it is, or copied): a matrix times a vector gemv_n, else gemv_t;
+      // a vector times a matrix gemv_t, else gemv_n. A matrix of another dtype is cast first in its strides' order)
+      const F = mv ? (cA ? Math.abs(as0) < Math.abs(as1) : as0 === 1 && as1 === n) : cB ? Math.abs(bs0) < Math.abs(bs1) : bs0 === 1 && bs1 === m;
+      route = mv === F ? 2 : 1;
+      lda = outs;
+      // (a vector of another dtype, or strided backwards or not at all, copied contiguous)
+      ux = (mv ? cB : cA) || vs <= 0 || vs === 1;
+    } else if (vs >= 1) {
+      if (sk === 1 && so >= m) route = 1;
+      else if (so === 1 && sk >= outs) {
+        route = 2;
+        lda = sk;
+      }
+    }
+    if (route) {
+      const yb = new Float64Array(outs), od = out.data;
+      loop2(batch, Ab, A.offset, Bb, B.offset, (pa, pb, bk) => {
+        const [md, pm, sm0, sm1, xd, px, sx] = mv ? [ad, pa, as0, as1, bd, pb, bs0] : [bd, pb, bs1, bs0, ad, pa, as1];
+        if (route === 1) gemvT(f32, outs, m, md, pm, sm0, sm1, xd, px, sx, yb);
+        else gemvN(f32, outs, m, md, pm, sm0, sm1, lda, xd, px, sx, ux, yb);
+        const o = ob(bk);
+        for (let j = 0; j < outs; j++) od[o + j] = castNum(ct, yb[j]);
+      });
+      return squeezeMatmul(out, a, b, ct);
+    }
+  }
+  // (float32, a matrix times a vector or a vector times a matrix that gemv does not take: NumPy's own loop, each sum
+  // in order in float32, a product then a sum)
+  if (mode === "matmul" && ct === D.float32 && (n === 1) !== (p === 1)) {
+    loop2(batch, Ab, A.offset, Bb, B.offset, (pa, pb, bk) => {
+      for (let i = 0; i < n; i++)
+        for (let j = 0; j < p; j++) {
+          let sum = 0;
+          for (let k = 0, x = pa + i * as0, y = pb + j * bs1; k < m; k++, x += as1, y += bs0) sum = fr(sum + fr(ad[x] * bd[y]));
           od[ob(bk) + i * p + j] = sum;
         }
     });
@@ -7198,8 +7453,12 @@ newBuiltinModule("_numpy", (m) => {
     return sd !== null ? numToStr(asarray(a), sd) : copy(asarray(a), toDtype(dtype));
   });
   fn("nonzero", (a: any) => tuple(nonzero(asarray(a))));
-  // (c: the result C-contiguous, as NumPy's dot of more than two dimensions allocates it)
-  fn("matmul", (a: any, b: any, c: any = false) => matmul(a, b, !c));
+  // (c: the result C-contiguous, as NumPy's dot of more than two dimensions allocates it, its sums not gemv's; d:
+  // "dot", the 1-D and 2-D products of NumPy's dot; "plain", each sum in order, not gemv's (MATLAB's mtimes))
+  fn("matmul", (a: any, b: any, c: any = false, d: any = null) => {
+    const k = d === null ? "" : String(d);
+    return matmul(a, b, !c, k === "dot" ? "dot" : c || k === "plain" ? "none" : "matmul");
+  });
   fn("concatenate", (arrays: any, axis: any = 0) => {
     const xs = O.toArray(arrays);
     // (an object array among them: an object array of every element, as NumPy's)

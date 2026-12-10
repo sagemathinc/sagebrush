@@ -4755,8 +4755,8 @@ def _dot2(a, b):
     # lone element (a (1,), or a (1, 1)) it scales the other. One output element is that product, each operation
     # rounded in the dtype, a -0.0 kept; more are an axpy into zeros, and OpenBLAS's axpy does nothing for a zero
     # scale: zeros, though the other holds inf or nan. matmul does not do this.  For float and complex only, the
-    # types BLAS is called for)
-    r = _np.matmul(a, b)
+    # types BLAS is called for. A matrix times a vector is OpenBLAS's gemv as dot calls it, not as matmul does)
+    r = _np.matmul(a, b, False, "dot")
     if r.dtype.kind not in "fc" or not r.size or not (_blas_scalar(a) or _blas_scalar(b)):
         return r
     s, x = (b, a) if _blas_scalar(b) else (a, b)
