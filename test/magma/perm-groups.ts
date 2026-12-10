@@ -31,3 +31,16 @@ test("an element of a generator set not in G is Magma's Can not build a generato
   const deg = run("H := PermutationGroup< 4 | { Sym(5) | (1,2) } >;\n");
   assert.ok(deg.includes("Could not find a covering group"), deg);
 });
+
+test("a generator set takes each permutation once, and an emptied sequence of permutations is no generator (PR #8499 review)", () => {
+  const out = run([
+    "G := Sym(4);",
+    "H := sub< G | {(1,2,3), (2,3,1)} >; print #H, Ngens(H);",
+    "H := PermutationGroup< 4 | {(1,2,3), (2,3,1)} >; print #H, Ngens(H);",
+    "S := Remove([G!(1,2)], 1);",
+    "print #sub< G | S >, #PermutationGroup< 4 | S >;",
+    "print #sub< DihedralGroup(4) | {(1,2,3,4), (2,3,4,1)} >;",
+    '"continued";',
+  ].join("\n") + "\n");
+  assert.equal(out, "3 1 3 1 1 1 4 continued", out);
+});

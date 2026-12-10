@@ -281,16 +281,29 @@ def equal(G, H):
     return order(G) == order(H) and contains_all(G, H)
 
 
-def _expand(gens):
+def _expand(gens, n):
     """The generators a generator list names: a set or sequence of group
     elements stands for its elements, as Magma's sub< G | L > and
     PermutationGroup< n | L > take it (Magma Handbook); a sequence of
-    integers stays one generator, G![images]."""
+    integers stays one generator, G![images].  A set's elements are taken
+    once each as permutations of degree n: (1, 2, 3) and (2, 3, 1) are one
+    element; a sequence is one of permutations by its elements, its declared
+    universe, or (emptied) the element or universe it keeps."""
     out = []
+    perm_like = (_MPerm, _m._MCycle, _m._MCycles)
     for g in gens:
         if isinstance(g, MSet):
-            out.extend(g.items)
-        elif isinstance(g, MSeq) and (is_group(g.universe) or any(isinstance(y, (_MPerm, _m._MCycle, _m._MCycles)) for y in g)):
+            seen = set()
+            for x in g.items:
+                if isinstance(x, (_m._MCycle, _m._MCycles)):
+                    x = _MSymGroup(n)._magma_coerce(x)
+                if isinstance(x, _MPerm):
+                    if x.images in seen:
+                        continue
+                    seen.add(x.images)
+                out.append(x)
+        elif isinstance(g, MSeq) and (is_group(g.universe) or is_group(getattr(g, "_inf", None)) or isinstance(g.sample, perm_like)
+                                      or any(isinstance(y, perm_like) for y in g)):
             out.extend(g)
         else:
             out.append(g)
@@ -306,7 +319,7 @@ def construct(n, gens, pos=None):
     if n < 1:
         # (Magma's words: the group's universe, Sym(n), can't be made)
         raise MagmaError("Argument 1 (%d) should be >= 1" % n, "'SymmetricGroup'", True, pos)
-    gens = _expand(gens)
+    gens = _expand(gens, n)
     # (its generators and its identity are lists of n points: admitted
     # first, as one collection, before any is made)
     _admit_points((len(gens) + 1) * n)
@@ -320,7 +333,7 @@ def sub(G, gens, pos=None):
     G (an element not in G is Magma's Illegal coercion)."""
     if not is_group(G):
         raise MagmaError("sub< ... > of this structure is not supported yet", "sub< ... >", True, pos)
-    gens = _expand(gens)
+    gens = _expand(gens, G.n)
     _admit_points((len(gens) + 1) * G.n)
     ims = []
     for g in gens:
