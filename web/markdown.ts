@@ -6,6 +6,7 @@
 // typesets with KaTeX (web/math.ts).  Images may refer to a cell's
 // attachments (attachment:name), as in Jupyter.
 import type { PixelBudget } from "./image-size";
+import { decodeHTML } from "entities/decode";
 import { Marked, type Tokens } from "marked";
 import { cocalcBlobMarkup, cocalcBlobSrc, isCocalcBlob, remotePicture, safeHtml, safeImage, safeLink } from "./safe-html";
 
@@ -38,23 +39,12 @@ export interface MystHook {
   extension(r: { render(src: string): string; inline(src: string): string; depth: number }): object;
 }
 
-// A dollar sign written as a character reference (&#36;, &#x24;, &dollar;): shown as "$", so a math delimiter, as
-// JupyterLab's MathJax finds it in the page's text (#5538).  Marked decodes it only on output, after these tokenizers.
-const DOLLAR_REF = String.raw`&(?:#0*36|#[xX]0*24|dollar);`;
-const D = String.raw`(?:\$|${DOLLAR_REF})`;
-const DOLLAR_REFS = new RegExp(DOLLAR_REF, "g");
-const MATH_START = new RegExp(String.raw`\$|${DOLLAR_REF}|\\\(|\\\[`);
-const BLOCK_START = new RegExp(String.raw`^ {0,3}(${D}${D}|\\\[)`, "m");
-const BLOCK = new RegExp(String.raw`^ {0,3}(?:${D}${D}([\s\S]+?)${D}${D}|\\\[([\s\S]+?)\\\])[ \t]*(?:\n|$)`);
-// (the source as shown until KaTeX typesets it)
-const shown = (raw: string) => esc(raw.replace(DOLLAR_REFS, "$"));
-
 function mathExtension() {
   const inline = (re: RegExp, display: boolean) => ({
     name: display ? "mathDisplayInline" : "mathInline",
     level: "inline" as const,
     start: (src: string) => {
-      const i = src.search(MATH_START);
+      const i = src.search(/\$|\\\(|\\\[/);
       return i < 0 ? undefined : i;
     },
     tokenizer(src: string) {
@@ -62,7 +52,7 @@ function mathExtension() {
       if (m) return { type: display ? "mathDisplayInline" : "mathInline", raw: m[0], tex: m[1] ?? m[2] };
       return undefined;
     },
-    renderer: (t: any) => `<span class="math${display ? " display" : ""}" data-tex="${esc(t.tex.trim())}">${shown(t.raw)}</span>`,
+    renderer: (t: any) => `<span class="math${display ? " display" : ""}" data-tex="${esc(t.tex.trim())}">${esc(t.raw)}</span>`,
   });
   return {
     extensions: [
@@ -70,21 +60,46 @@ function mathExtension() {
         name: "mathBlock",
         level: "block" as const,
         start: (src: string) => {
-          const i = src.search(BLOCK_START);
+          const i = src.search(/^ {0,3}(\$\$|\\\[)/m);
           return i < 0 ? undefined : i;
         },
         tokenizer(src: string) {
-          const m = BLOCK.exec(src);
+          const m = /^ {0,3}(?:\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\])[ \t]*(?:\n|$)/.exec(src);
           if (m) return { type: "mathBlock", raw: m[0], tex: m[1] ?? m[2] };
           return undefined;
         },
-        renderer: (t: any) => `<div class="math display" data-tex="${esc(t.tex.trim())}">${shown(t.raw.trim())}</div>\n`,
+        renderer: (t: any) => `<div class="math display" data-tex="${esc(t.tex.trim())}">${esc(t.raw.trim())}</div>\n`,
       },
-      inline(new RegExp(String.raw`^(?:${D}${D}([\s\S]+?)${D}${D}|\\\[([\s\S]+?)\\\])`), true),
-      // $x$: no space just inside the dollars, and no digit right after (prices); no dollar inside, written either way
-      inline(new RegExp(String.raw`^(?:${D}(?!\s)((?:\\.|(?!${DOLLAR_REF})[^\\$\n])+?)(?<!\s)${D}(?!\d)|\\\(([\s\S]+?)\\\))`), false),
+      inline(/^(?:\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\])/, true),
+      // $x$: no space just inside the dollars, and no digit right after (prices)
+      inline(/^(?:\$(?!\s)((?:\\.|[^\\$\n])+?)(?<!\s)\$(?!\d)|\\\(([\s\S]+?)\\\))/, false),
     ],
   };
+}
+
+// A dollar sign written as a character reference (&#36;, &#x24;, &dollar;) is a "$" in the page's text, where
+// JupyterLab's MathJax finds math (#5538), but marked decodes it only on output, after mathExtension's tokenizers.  So
+// math with such a delimiter is found as MathJax would: in a run of plain text (not across code, links, emphasis or
+// tags), by the same rules as $...$ and $$...$$, its TeX the text as shown (&lt; is "<").  Math written with "$" itself
+// is the tokenizers', its source as written.
+const DOLLAR_REF = String.raw`&(?:#0*36|#[xX]0*24|dollar);`;
+const D = String.raw`(?:\$|${DOLLAR_REF})`;
+const REF_MATH = new RegExp(String.raw`${D}${D}([\s\S]+?)${D}${D}|${D}(?!\s)((?:(?!${DOLLAR_REF})[^$\n])+?)(?<!\s)${D}(?!\d)`, "g");
+const HAS_REF = new RegExp(DOLLAR_REF);
+// (text as marked writes it: a reference kept, for the browser to read)
+const keep = (s: string) => s.replace(/&(?!#?\w+;)/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+function refMath(raw: string): string | false {
+  if (!HAS_REF.test(raw)) return false;
+  let out = "", at = 0, found = false;
+  for (const m of raw.matchAll(REF_MATH)) {
+    if (!HAS_REF.test(m[0])) continue;
+    found = true;
+    const display = m[1] !== undefined;
+    out += keep(raw.slice(at, m.index)) + `<span class="math${display ? " display" : ""}" data-tex="${esc(decodeHTML((m[1] ?? m[2]).trim()))}">${keep(m[0])}</span>`;
+    at = m.index + m[0].length;
+  }
+  return found ? out + keep(raw.slice(at)) : false;
 }
 
 export function render(src: string, opts: Options = {}): string {
@@ -92,6 +107,10 @@ export function render(src: string, opts: Options = {}): string {
   md.use(mathExtension());
   md.use({
     renderer: {
+      text(t: Tokens.Text | Tokens.Escape) {
+        // (a run of inline text; a list item's text holds its own tokens, and a raw block's is left as it is)
+        return t.type === "text" && !t.tokens && !t.escaped ? refMath(t.raw) : false;
+      },
       html(t: Tokens.HTML | Tokens.Tag) {
         return safeHtml(t.text, opts);
       },
