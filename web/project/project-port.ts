@@ -28,8 +28,9 @@ export interface ProjectPortOptions {
   /** the Python path below which Python may write: the notebook's folder */
   writable: string;
   /** the person's permission for this notebook to change `path` (File > Permissions): true, or why not in words;
-   * asked at every change, after the folder's own rule (default: allowed) */
-  allowed?: (path: string) => true | string;
+   * asked at every change, after the folder's own rule (default: allowed); `what` the change, as web/shims/fs.ts names
+   * it (open, write, mkdir, unlink, rename), only where a grant could let it happen (a refusal to prompt for) */
+  allowed?: (path: string, what?: string) => true | string;
   bounds?: Partial<ProjectBounds>;
   /** how long a folder's listing is reused before it is asked again, in ms (default 2 s) */
   listMs?: number;
@@ -254,14 +255,14 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
 
   // The checks before any change of `p` (the handler calls it first): the notebook's folder only, never a dot-path or a
   // notebook
-  function mutating(p: string) {
+  function mutating(p: string, what?: string) {
     if (!open) throw refuse("EBADF", p, "this session has ended");
     if (!within(p, writable)) throw refuse("EACCES", p, "Python writes to the project only in the notebook's folder");
     // (the project's path too: a hidden folder as the root Python sees, say)
     if (proj(p).split("/").some((s) => s.startsWith("."))) throw refuse("EACCES", p, "a hidden path: Python doesn't change those in the project");
     // (a notebook by its name's suffix, in any case: X.IPYNB opens as one too)
     if (p.slice(p.lastIndexOf("/") + 1).toLowerCase().endsWith(".ipynb")) throw refuse("EACCES", p, "a notebook: edit it in its editor");
-    const may = o.allowed ? o.allowed(p) : true;
+    const may = o.allowed ? o.allowed(p, what) : true;
     if (may !== true) throw refuse("EACCES", p, may);
   }
 
@@ -293,6 +294,14 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     if (!e) throw refuse("ENOENT", p);
     if (e.kind === "folder") throw refuse("EACCES", p, `a folder isn't ${what} from Python in the project: use the file browser`);
     return e;
+  }
+  // (the change, for the person's prompt, only where a grant could let it happen: a file that is there; a folder isn't
+  // moved or removed from Python (noFolder), so its refusal asks nothing)
+  // (looked up only once the person's permission refuses the change (`also`: its other end): an allowed change lists
+  // nothing more than it did)
+  async function fileWhat(p: string, what: string, also = p): Promise<string | undefined> {
+    if (!o.allowed || (o.allowed(p) === true && o.allowed(also) === true)) return what;
+    return (await stat(p).catch(() => undefined))?.kind === "file" ? what : undefined;
   }
   // The change itself, conditional on the version just looked up (the service checks it with the change, under the
   // path's lock): one that finds something else there is refused, said by what is there now
@@ -436,7 +445,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       return { entry: { kind: "file", fid: fidOf(pp, "file"), rev, size: r.bytes.length, updated: seen.get(`${pp}\0${rev}`) ?? 0 }, content: r.bytes };
     },
     async commit(p: string, b: Uint8Array, base: { fid: string; rev: number } | null): Promise<{ fid: string; rev: number }> {
-      mutating(p);
+      mutating(p, "write");
       const pp = proj(p);
       if (b.length > bounds.fileBytes) throw new Over("write_bytes");
       const w = pending.get(pp);
@@ -484,10 +493,19 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       return { fid: fidOf(pp, "file"), rev };
     },
     async mkdir(p: string, recursive: boolean) {
-      mutating(p);
-      const e = await stat(p, true);
+      // (what is there first, as CPython's mkdir: FileExistsError, or nothing for makedirs, whatever may be changed; the
+      // person is asked (the prompt) only for a folder a grant would let Python make)
+      // (a lookup that fails: refused as before by what may be changed (PermissionError, no prompt), else its error)
+      let e: Entry | undefined;
+      try {
+        e = await stat(p, true);
+      } catch (err) {
+        mutating(p);
+        throw err;
+      }
       if (e && (!recursive || e.kind !== "folder")) throw refuse("EEXIST", p);
       if (e) return;
+      mutating(p, service.mkdir ? "mkdir" : undefined);
       // (PermissionError in Python, with these words)
       if (!service.mkdir) throw refuse("EACCES", p, "making folders in the project isn't supported yet: write into an existing folder");
       // (one folder at a time, its parents first: the service makes no parent folders)
@@ -502,7 +520,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       }
       if (missing.length > 1 && !recursive) throw refuse("ENOENT", parentOf(p));
       for (const q of missing) {
-        mutating(q);
+        mutating(q, "mkdir");
         if (o.cancelled?.()) throw refuse("EIO", p, "stopped");
         await client.mkdir(proj(q));
         forget(proj(q));
@@ -510,7 +528,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       used.ops++;
     },
     async rm(p: string, _recursive: boolean, _empty = false) {
-      mutating(p);
+      mutating(p, await fileWhat(p, "unlink"));
       await barrier(p, "removed");
       const e = await noFolder(p, "removed");
       if (o.cancelled?.()) throw refuse("EIO", p, "stopped");
@@ -521,8 +539,9 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       o.wrote?.(p);
     },
     async mv(a: string, b: string) {
-      mutating(a);
-      mutating(b);
+      const what = await fileWhat(a, "rename", b);
+      mutating(a, what);
+      mutating(b, what);
       const mark = pushesDone;
       await barrier(a, "moved", mark);
       await barrier(b, "moved", mark);

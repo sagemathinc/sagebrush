@@ -588,5 +588,60 @@ function session(opts = {}) {
   ok(counts.at(-1) === 1, `a write pending: the page told (${counts})`);
 }
 
+// ---- #5439: a change File > Permissions refuses names itself to `allowed` (the page's prompt for it) only where a grant
+// could let it happen: not for a folder's move or removal (never from Python here), a folder that is there already (as
+// CPython's: FileExistsError, or nothing for makedirs, before any permission), or a new folder the service can't make
+{
+  const asked = [];
+  const deny = (p, what) => (what !== undefined && asked.push([p, what]), "not allowed");
+  const s = session({ allowed: deny });
+  s.fs.withMkdir();
+  s.fs.put("/course/hw1/f.txt", "f");
+  s.fs.put("/course/hw1/data/x.txt", "x");
+  s.fs.addFolder("/course/hw1/empty");
+  const refused = async (label, r, want, what) => {
+    const n = asked.length, res = await r;
+    const got = asked.slice(n).map(([, w]) => w);
+    ok(res?.error === want && JSON.stringify(got) === JSON.stringify(what), `${label}: ${want}, asking ${JSON.stringify(what)} (${res?.error ?? JSON.stringify(res)}, ${JSON.stringify(got)})`);
+  };
+  await refused("open(f, 'w') refused", s.req("openw", { path: "/course/hw1/new.txt", create: true, trunc: true, excl: false }), "EACCES", ["open"]);
+  await refused("os.remove(file) refused", s.req("remove", { path: "/course/hw1/f.txt", folder: false, recursive: false }), "EACCES", ["unlink"]);
+  await refused("os.rename(file) refused", s.req("rename", { from: "/course/hw1/f.txt", to: "/course/hw1/g.txt" }), "EACCES", ["rename"]);
+  await refused("os.mkdir(new) refused", s.req("mkdir", { path: "/course/hw1/new", recursive: false }), "EACCES", ["mkdir"]);
+  await refused("os.rmdir(empty folder)", s.req("remove", { path: "/course/hw1/empty", folder: true, recursive: false }), "EACCES", []);
+  await refused("os.rename(folder)", s.req("rename", { from: "/course/hw1/data", to: "/course/hw1/renamed" }), "EACCES", []);
+  await refused("shutil.rmtree(folder)", s.req("remove", { path: "/course/hw1/data", folder: null, recursive: true }), "EACCES", []);
+  await refused("os.mkdir(a folder that is there)", s.req("mkdir", { path: "/course/hw1/data", recursive: false }), "EEXIST", []);
+  await refused("os.mkdir('/')", s.req("mkdir", { path: "/", recursive: false }), "EEXIST", []);
+  const n = asked.length;
+  ok((await s.req("mkdir", { path: "/course/hw1/data", recursive: true })) === true && asked.length === n, "os.makedirs(a folder that is there, exist_ok=True): fine, nothing asked");
+  ok(s.fs.get("/course/hw1/f.txt") && s.fs.get("/course/hw1/data/x.txt") && !s.fs.calls.mkdir, "…nothing changed in the project");
+  // (a service without mkdir: a new folder is refused as unsupported, nothing asked)
+  const asked2 = [];
+  const t = session({ allowed: (p, what) => (what !== undefined && asked2.push(what), "not allowed") });
+  t.fs.addFolder("/course/hw1");
+  const r = await t.req("mkdir", { path: "/course/hw1/new", recursive: false });
+  ok(r.error === "EACCES" && asked2.length === 0, `os.mkdir(new) where the service can't make folders: EACCES, nothing asked (${r.error}, ${JSON.stringify(asked2)})`);
+}
+
+// ---- #5439 review round 2: the lookups that decide the prompt cost no refusal and no allowed change anything
+{
+  // (a refused mkdir whose parent's listing fails (OFFLINE): PermissionError, as before, not the lookup's OSError)
+  const u = session({ allowed: () => "not allowed" });
+  u.fs.withMkdir();
+  u.fs.addFolder("/course/hw1/offline");
+  u.fs.list = async () => { throw { code: "OFFLINE", message: "x" }; };
+  const r = await u.req("mkdir", { path: "/course/hw1/offline/new", recursive: false });
+  ok(r.error === "EACCES", `a refused mkdir, its parent's listing offline: EACCES (${r.error})`);
+  // (an allowed rename, cold: one listing, as before; a second one rate-limited doesn't fail it)
+  const v = session({ allowed: () => true });
+  v.fs.put("/course/hw1/quota/a.txt", "a");
+  const list = v.fs.list.bind(v.fs);
+  let lists = 0;
+  v.fs.list = async (d) => { if (++lists > 1) throw { code: "RATE_LIMITED", retryMs: 50 }; return list(d); };
+  const m = await v.req("rename", { from: "/course/hw1/quota/a.txt", to: "/course/hw1/quota/b.txt" });
+  ok(m === true && v.fs.get("/course/hw1/quota/b.txt") && !v.fs.get("/course/hw1/quota/a.txt") && lists === 1, `an allowed rename lists its folder once: moved (${JSON.stringify(m)}, ${lists} listings)`);
+}
+
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);
