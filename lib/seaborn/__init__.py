@@ -2126,12 +2126,12 @@ def _ticks_every(n, length_in, fontsize):
 
 
 class _HeatMappable:
-    """What heatmap's colorbar reads: its colormap and range."""
+    """What heatmap's colorbar reads: its colormap, range and norm (a LogNorm's colorbar is on a log scale)."""
 
-    def __init__(self, tab, vmin, vmax, ax):
+    def __init__(self, tab, vmin, vmax, ax, norm=None):
         from matplotlib.colors import ListedColormap, to_hex
         self.cmap = ListedColormap([to_hex(c) for c in tab])
-        self._clim, self._ax = (vmin, vmax), ax
+        self._clim, self._ax, self.norm = (vmin, vmax), ax, norm
 
     def get_clim(self):
         return self._clim
@@ -2147,7 +2147,11 @@ def heatmap(data, *, vmin=None, vmax=None, cmap=None, center=None, robust=False,
     (j + 1, i + 1), the first row at the top; the colors span vmin to vmax (the data's range unless given, or its 2nd
     to 98th percentiles with robust=True), seaborn's rocket colormap unless given (icefire with center=); center= sets
     the color in the middle; annot=True writes each value (with fmt) in a color that stands out from its cell's; a
-    colorbar beside it. Returns the Axes."""
+    colorbar beside it. norm= (a Normalize, LogNorm, ..., or a scale's name, as matplotlib's pcolormesh takes it) maps
+    the values to colors instead, its unset bounds from the values shown, vmin and vmax not passed to it (as seaborn
+    leaves them out when a norm is given); a value it masks (a LogNorm's nonpositive ones) gets the colormap's bad
+    color, transparent. Returns the Axes."""
+    norm = kwargs.pop("norm", None)
     if kwargs:
         raise _unsupported("heatmap(%s=...)" % sorted(kwargs)[0])
     if _is_frame(data):
@@ -2195,15 +2199,31 @@ def heatmap(data, *, vmin=None, vmax=None, cmap=None, center=None, robust=False,
     ax = _ax(ax)
     from matplotlib.colors import to_hex
     span = vmax - vmin
+    if norm is not None:
+        # (as seaborn's: the norm goes to pcolormesh without vmin and vmax, which autoscales its unset bounds from the
+        # cells not masked (NaN or mask=), then colors each cell by cmap(norm(v)); vmin and vmax above only center the
+        # colormap)
+        from matplotlib.pyplot import _norm_for
+        norm = _norm_for(norm, None, None)
+        norm.autoscale_None(shown if shown.size else np.array([0.0]))
+        t = np.atleast_1d(np.asarray(norm(shown))) if shown.size else shown
+        if t.dtype.kind in "iu":
+            # (a BoundaryNorm's indices: entries of the table, below it the first, above it the last, as a
+            # colormap's under and over colors)
+            cell = [tab[min(max(int(k), 0), len(tab) - 1)] for k in t.tolist()]
+        else:
+            cell = [_bad_or(cm, k) for k in t.tolist()]
+        cell.reverse()
     rects, colors, texts = [], [], []
     for i in range(nr):
         for j in range(nc):
             if hidden[i, j]:
                 continue
             v = float(values[i, j])
-            c = cm((v - vmin) / span if span else 0.0)
+            c = cell.pop() if norm is not None else cm((v - vmin) / span if span else 0.0)
             rects.append((j, i, 1, 1))
-            colors.append(to_hex(c))
+            # (a masked value's bad color, (0, 0, 0, 0): the cell not painted)
+            colors.append("none" if len(c) == 4 and c[3] == 0 else to_hex(c))
             texts.append((j + 0.5, i + 0.5, c, i, j))
     from _graphics import Rects
     edge = to_hex(_rgb(linecolor)) if linewidths else None
@@ -2258,7 +2278,8 @@ def heatmap(data, *, vmin=None, vmax=None, cmap=None, center=None, robust=False,
     if square:
         ax.set_aspect("equal")
     if cbar:
-        art = _HeatMappable(tab, vmin, vmax, ax)
+        art = _HeatMappable(tab, vmin, vmax, ax) if norm is None else \
+            _HeatMappable(tab, norm.vmin, norm.vmax, ax, norm)
         (fig if fig is not None else plt.gcf()).colorbar(art, cax=cbar_ax, ax=None if cbar_ax is not None else ax,
                                                           **(cbar_kws or {}))
     return ax
