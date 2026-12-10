@@ -29,7 +29,7 @@ let failures = 0;
 const ok = (cond, name) => { console.log((cond ? "ok   " : "FAIL ") + name); if (!cond) failures++; };
 // (the sets are built by children awaited, not run synchronously, so this can fire during a build too and stop it, #5715)
 let building;
-setTimeout(() => { console.log("FAIL the test did not end within 400 s"); building?.child.kill("SIGKILL"); process.exit(1); }, 400_000).unref();
+setTimeout(() => { console.log("FAIL the test did not end within 400 s"); building?.kill(); process.exit(1); }, 400_000).unref();
 
 // two sets with hello: without and with its precompiled code (two set ids)
 const setDir = mkdtempSync(join(tmpdir(), "sb-pkgset-page-"));

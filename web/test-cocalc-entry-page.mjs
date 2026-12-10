@@ -30,7 +30,7 @@ const ok = (c, what) => { count++; console.log((c ? "ok   " : "FAIL ") + what); 
 let at = "building the entry", build;
 // (a cold engine on a shared runner can take minutes to start: the budget covers the waits below, 120 s + 240 s, and the rest;
 //  the entry is built by a child awaited, not run synchronously, so this can fire during the build too and stop it, #5715)
-setTimeout(() => { console.log(`FAIL the test did not end within 480 s; it was at: ${at}`); build?.child.kill("SIGKILL"); process.exit(1); }, 480_000).unref();
+setTimeout(() => { console.log(`FAIL the test did not end within 480 s; it was at: ${at}`); build?.kill(); process.exit(1); }, 480_000).unref();
 
 const out = mkdtempSync(join(tmpdir(), "sb-entry-page-"));
 await (build = runChild(process.env.BUN ?? "bun", [join(here, "cocalc-entry.mts"), join(here, "dist"), out]));

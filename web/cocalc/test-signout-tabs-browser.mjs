@@ -22,7 +22,7 @@ let failures = 0, count = 0;
 const ok = (c, what) => { count++; console.log((c ? "ok   " : "FAIL ") + what); if (!c) failures++; };
 // (the bundle is built by a child awaited, not run synchronously, so this can fire during the build too and stop it, #5715)
 let build;
-setTimeout(() => { console.log("FAIL the test did not end within 120 s"); build?.child.kill("SIGKILL"); process.exit(1); }, 120_000).unref();
+setTimeout(() => { console.log("FAIL the test did not end within 120 s"); build?.kill(); process.exit(1); }, 120_000).unref();
 
 const dir = mkdtempSync(join(tmpdir(), "sb-signout-tabs-"));
 writeFileSync(join(dir, "entry.js"), `import { Drafts, idbKv, SESSION_MARKER } from ${JSON.stringify(join(here, "drafts.js"))};

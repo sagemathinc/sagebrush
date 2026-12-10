@@ -30,7 +30,7 @@ let failures = 0, count = 0;
 const ok = (c, what) => { count++; console.log((c ? "ok   " : "FAIL ") + what); if (!c) failures++; };
 let at = "building the entry", build;
 // (the entry is built by a child awaited, not run synchronously, so this can fire during the build too and stop it, #5715)
-setTimeout(() => { console.log(`FAIL the test did not end within 420 s; it was at: ${at}`); build?.child.kill("SIGKILL"); process.exit(1); }, 420_000).unref();
+setTimeout(() => { console.log(`FAIL the test did not end within 420 s; it was at: ${at}`); build?.kill(); process.exit(1); }, 420_000).unref();
 
 const out = mkdtempSync(join(tmpdir(), "sb-entry-tabs-"));
 await (build = runChild(process.env.BUN ?? "bun", [join(here, "cocalc-entry.mts"), join(here, "dist"), out]));
