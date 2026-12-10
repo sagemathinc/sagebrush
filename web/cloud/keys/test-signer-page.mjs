@@ -151,7 +151,7 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
     const hash = await core.sha256b64(core.signedBytes("sb.host-cert.v1", cenv.signer, cenv.body));
     try {
       const v = await core.verifyGrant(body, { aud: AUD, fleet: S.fleet, chain: S.state, cert: { body: { host: row.host }, hash }, current: null, now: Date.now(), checkAuthTime: true });
-      row.grant_gen = v.body?.gen ?? core.parseCanonical(body).body.gen; S.grants.push(core.parseCanonical(body).body);
+      row.grant_gen = v.body?.gen ?? core.parseCanonical(body).body.gen; S.grants.push({ ...core.parseCanonical(body).body, _host: gm[1] });  // (_host: whose grant, from its URL)
       return json(200, { gen: row.grant_gen, reapply: false });
     } catch (e) { return json(400, { error: e?.code ?? "bad_form" }); }
   }
@@ -258,7 +258,9 @@ try {
   ok(fp === "Fingerprint: " + S.host.shown && S.approvals.length === 0 && !S.requests.some((r) => r.url === "/api/fleet/v1/pairings/approve"), "P-6: the host's fingerprint, recomputed from its keys, is shown; nothing is sent for approval before the click", fp);
   ok(S.requests.filter((r) => r.url.startsWith("/api/fleet/v1/pairings/lookup")).every((r) => r.url === "/api/fleet/v1/pairings/lookup" && r.body.includes("ABCD-2345")), "P-6: the code goes in the lookup's POST body only, never in a URL");
   await P.click("Approve this machine");
-  await P.until(`/^(Approved|Not approved)/.test(document.getElementById("status").textContent)`, 20000);
+  // (settled, as P-30's: an approval's "Turning on its notebooks and terminals…" step still running would write its end
+  //  over the next case's status, P-8's "fingerprint doesn't match", as on master run 48607513933)
+  await P.until(`(s => /^Not approved/.test(s) || (/^Approved/.test(s) && !/Turning on its notebooks/.test(s)))(document.getElementById("status").textContent)`, 20000);
   ok(S.approvals.length === 1 && /^Approved: /.test(await P.status()), "P-7: Approve: the server's core verifies the approval and the certificate; the page says Approved", await P.status());
   // ---- a tampered lookup (its fingerprint isn't its keys'): nothing approved
   const before = S.requests.filter((r) => r.url === "/api/fleet/v1/pairings/approve").length;
@@ -323,10 +325,14 @@ try {
     await P.ev(`(() => { if (!window.__realNow) window.__realNow = Date.now; Date.now = () => window.__realNow() + 120_000; return true; })()`);
     const g0 = S.grants.length;
     await P.click("Approve this machine");
-    await P.until(`/^Approved/.test(document.getElementById("status").textContent)`, 15000);
+    // (settled: "Approved: … Turning on its notebooks and terminals…" is the step between the approval and the
+    //  grant, which a slow runner can be read in (#7852, #8332); wait for its end, success or failure, not its start)
+    await P.until(`(s => /^Approved/.test(s) && !/Turning on its notebooks/.test(s))(document.getElementById("status").textContent)`, 15000);
     const st = await P.status();
     await P.ev(`(Date.now = window.__realNow, true)`);
-    ok(/with notebooks and terminals on/.test(st) && S.grants.length === g0 + 1 && S.grants.at(-1).at_ms <= Date.now(), "P-30 (Codex #3): a browser clock 120 s ahead: the machine is approved AND gets its grant (dated on the service's clock)", { st, at: S.grants.at(-1)?.at_ms });
+    // (the grant is THIS machine's: another approval's grant landing meanwhile never counts, Codex review of #10358)
+    const mine = S.grants.slice(g0).filter((g) => g._host === S.host.host);
+    ok(/with notebooks and terminals on/.test(st) && st.includes(S.host.name) && mine.length === 1 && mine[0].at_ms <= Date.now(), "P-30 (Codex #3): a browser clock 120 s ahead: the machine is approved AND gets its grant (dated on the service's clock)", { st, at: S.grants.at(-1)?.at_ms });
   }
   // ---- the server's chain isn't this device's (another genesis under the fleet id): nothing approved
   const fleet = S.fleet;
