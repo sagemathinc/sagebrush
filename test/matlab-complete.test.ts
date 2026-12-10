@@ -114,6 +114,65 @@ test("MATLAB completes the statement built-ins, the search path's functions, a s
   assert.deepEqual(matlabPromptTab("load('qqNone"), [["qqNone\t"], "qqNone"]);
 });
 
+test("MATLAB's file and field completion as Codex reviewed it on #9843: only a file argument, quotes doubled, what the path resolves, spaced dots", async (t) => {
+  const { mkdtempSync, mkdirSync, writeFileSync, symlinkSync } = require("node:fs");
+  const { join } = require("node:path");
+  const { tmpdir } = require("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "sb-mcomplete2-"));
+  writeFileSync(join(dir, "zzRates.csv"), "1,2\n");
+  writeFileSync(join(dir, "r_notes.txt"), "");
+  writeFileSync(join(dir, "zzVariable.csv"), "");
+  writeFileSync(join(dir, "zzO'Brien.txt"), "quote");
+  mkdirSync(join(dir, "zzFakeDir.m"));
+  writeFileSync(join(dir, "@zzNotClass"), "");
+  writeFileSync(join(dir, "+zzNotPackage"), "");
+  mkdirSync(join(dir, "@zzEmptyClass"));
+  mkdirSync(join(dir, "@zzRealClass"));
+  writeFileSync(join(dir, "@zzRealClass", "zzRealClass.m"), "function o = zzRealClass\no = 1;\nend\n");
+  symlinkSync(join(dir, "nowhere.m"), join(dir, "zzDangling.m"));
+  mkdirSync(join(dir, "~"));
+  writeFileSync(join(dir, "~", "zzTildeDir.txt"), "");
+  const s = await session();
+  const cwd = process.cwd();
+  t.after(() => process.chdir(cwd));
+  await s.run(`cd('${dir}'); zzVariable = 7; save('zzSaved.mat', 'zzVariable'); s.rank = 3; s.sub.radius = 2;`);
+  // (1: an option's value, fopen's permission and load's variable names are no file arguments: nothing, and at the
+  // prompt Tab is a tab there; save's and copyfile's are, writematrix's second (5))
+  assert.deepEqual(await s.complete("readmatrix('zzRates.csv','Delimiter','"), [[], ""]);
+  const { matlabPromptTab } = require("../src/matlab-complete");
+  assert.deepEqual(matlabPromptTab("readmatrix('zzRates.csv','Delimiter','"), [["\t"], ""]);
+  assert.deepEqual(await s.complete("fopen('zzRates.csv','r_"), [[], "r_"]);
+  assert.deepEqual(await s.complete("load('zzSaved.mat','zzV"), [[], "zzV"]);
+  assert.deepEqual(await s.complete("load('-mat','zzSa"), [["zzSaved.mat"], "zzSa"]);
+  assert.deepEqual(await s.complete("whos('-file','zzSa"), [["zzSaved.mat"], "zzSa"]);
+  assert.deepEqual(await s.complete("whos('zzV"), [[], "zzV"]);
+  assert.deepEqual(await s.complete("writematrix(35,'zzRa"), [["zzRates.csv"], "zzRa"]);
+  assert.deepEqual(await s.complete("writematrix('zzRa"), [[], "zzRa"]);
+  assert.deepEqual(await s.complete("copyfile('zzRates.csv','zzRa"), [["zzRates.csv"], "zzRa"]);
+  // (4: a space before the call's (, a grouping ( ), a command's -option; a comment or a continuation before it)
+  assert.deepEqual(await s.complete("fileread ('zzRa"), [["zzRates.csv"], "zzRa"]);
+  assert.deepEqual(await s.complete("fileread(('zzRa"), [["zzRates.csv"], "zzRa"]);
+  assert.deepEqual(await s.complete("load -mat 'zzSa"), [["zzSaved.mat"], "zzSa"]);
+  assert.deepEqual(await s.complete("x = 1; % it's\nfileread( ...\n'zzRa"), [["zzRates.csv"], "zzRa"]);
+  // (2: a quote in a name is doubled, as the literal spells it, and a doubled one typed matches it; in a string, ")
+  assert.deepEqual(await s.complete("fileread('zzO"), [["zzO''Brien.txt"], "zzO"]);
+  assert.deepEqual(await s.complete("fileread('zzO''B"), [["zzO''Brien.txt"], "zzO''B"]);
+  assert.deepEqual(await s.complete('fileread("zzO'), [["zzO'Brien.txt"], "zzO"]);
+  // (3: only what the path resolves: no folder named f.m, no plain file @x or +x, no class folder without its file, no
+  // dangling link; a class folder with its file is offered)
+  for (const w of ["zzFa", "zzNot", "zzEmpty", "zzDang"]) assert.deepEqual((await s.complete(w))[0], [], w);
+  assert.deepEqual((await s.complete("zzRe"))[0], ["zzRealClass"]);
+  // (9: ~ is the home folder only where the function reads it so, cd's; fileread's ~/ is a folder named ~)
+  assert.deepEqual(await s.complete("fileread('~/zzT"), [["~/zzTildeDir.txt"], "~/zzT"]);
+  // (7: spaces around a field's dot)
+  assert.deepEqual(await s.complete("disp(s .ra"), [["rank"], "ra"]);
+  assert.deepEqual(await s.complete("disp(s .sub .ra"), [["radius"], "ra"]);
+  // (8: Python's _k_s is a name of its own, not MATLAB's s: s's fields stay, and _k_s is no s)
+  await s.run("_k_s = 0", {});
+  assert.deepEqual(await s.complete("s.ra"), [["rank"], "ra"]);
+  assert.deepEqual((await s.complete("s"))[0].filter((n) => n === "s"), ["s"]);
+});
+
 test("a Magma cell completes Magma's names through the same entry point: ra offers no raise or range (grader I2)", async () => {
   const s = await session();
   await s.run("x := 1;", { magma: true });

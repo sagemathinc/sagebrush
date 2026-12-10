@@ -69,25 +69,37 @@ def path_names(prefix):
             continue
         for e in entries:
             n = e[:-2] if e.endswith(".m") else e[1:] if e[:1] in ("@", "+") else None
-            if n and n.startswith(prefix) and _isvarname(n):
+            if not (n and n.startswith(prefix) and _isvarname(n)) or n in out:
+                continue
+            # (only what find and is_namespace resolve: a file name.m, a class folder holding its name.m, a folder +name)
+            p = _os.path.join(d, e)
+            try:
+                ok = (_os.path.isfile(p) if e[0] not in "@+" else _os.path.isfile(_os.path.join(p, n + ".m"))
+                      if e[0] == "@" else _os.path.isdir(p))
+            except OSError:
+                ok = False
+            if ok:
                 out.add(n)
     return sorted(out)
 
 
-def file_names(text):
+def file_names(text, home=False):
     """the files and folders whose names complete text, a file name typed so far (a folder's name and / before it, if
     any), for Tab completion in a quoted argument (src/matlab-complete.ts): text as typed, then the rest of each name;
-    a folder's with / after it"""
+    a folder's with / after it.  ~ is the home folder only with home (cd and addpath expand it; fileread, load and
+    the others read a folder named ~)"""
     head, sep, base = text.rpartition("/")
     d = (head or "/") if sep else "."
+    if home:
+        d = _os.path.expanduser(d)
     try:
-        entries = _os.listdir(_os.path.expanduser(d))
+        entries = _os.listdir(d)
     except OSError:
         return []
     out = []
     for e in entries:
         if e.startswith(base) and (base.startswith(".") or not e.startswith(".")):
-            folder = _os.path.isdir(_os.path.join(_os.path.expanduser(d), e))
+            folder = _os.path.isdir(_os.path.join(d, e))
             out.append(head + sep + e + ("/" if folder else ""))
     return sorted(out)
 
