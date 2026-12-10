@@ -2514,6 +2514,14 @@ class Panel:
             return [(t, x) for t, x in zip(every, labs) if lo * (1 - 1e-9) <= t <= hi * (1 + 1e-9)]
         if log:
             t = _log_ticks(lo, hi)
+            if len(t) >= 2 and mpl and self.options.get(axis + "tick_space"):
+                # (matplotlib's LogLocator: the decades its tick space has room for, every few once they are many,
+                # those just outside the view too, as the getters list them)
+                from matplotlib._axes_geometry import _log_decades
+                every = [10.0 ** k for k in _log_decades(lo, hi, self.options[axis + "tick_space"])]
+                t = [v for v in every if lo * (1 - 1e-9) <= v <= hi * (1 + 1e-9)]
+                self._majors[axis] = every
+                return [(v, _pow10_label(v)) for v in t]
             if len(t) >= 2:
                 # (every major tick: the decades just outside the view too, as matplotlib's LogLocator gives them)
                 self._majors[axis] = [t[0] / 10.0] + t + [t[-1] * 10.0]

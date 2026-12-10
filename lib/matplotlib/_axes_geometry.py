@@ -418,11 +418,27 @@ def _log_decades(vmin, vmax, n_request):
     return list(range(emin + offset - stride, emax + stride + 1, stride))
 
 
+def tick_box(ax):
+    """The box matplotlib's tick space reads: the one the axes are drawn in,
+    after a fixed aspect shrinks it.  The aspect reads the limits, which read
+    the ticks: inside that read, the box before the aspect."""
+    if getattr(ax, "_tick_box_busy", False):
+        return position(ax, original=True)
+    ax._tick_box_busy = True
+    try:
+        return position(ax)
+    finally:
+        ax._tick_box_busy = False
+
+
 def _tick_space(ax, a):
     """matplotlib's Axis.get_tick_space: how many tick labels fit along the
-    axis (its length in points over 3 label sizes for x, 2 for y), 2 to 9."""
+    axis (its length in points over 3 label sizes for x, 2 for y), 2 to 9.
+    A shared axis is measured on the Axes it joined, as matplotlib's shared
+    locator is."""
     from matplotlib.pyplot import _size_px, PT
-    p = position(ax)
+    ax = ax._tick_owner(a) if hasattr(ax, "_tick_owner") else ax
+    p = tick_box(ax)
     w, h = ax.figure._size
     length = (p.width * w if a == "x" else p.height * h) * 72
     size = _size_px(rcParams.get(a + "tick.labelsize", "medium"), 10) / PT

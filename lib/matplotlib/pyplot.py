@@ -1687,6 +1687,10 @@ class Axes:
         # _sharex/_sharey)
         self._shared = {"x": None, "y": None}
         self._share_lead = {"x": None, "y": None}
+        # (the Axes whose axis measures the tick space of this one's, in a cell
+        # shared as matplotlib's Ticker is: its locator's axis, the last one a
+        # scale set its locator on)
+        self._ticker = {"x": [self], "y": [self]}
 
     def _cycle(self):
         return self._style.get("_cycle", TAB10)
@@ -1774,7 +1778,10 @@ class Axes:
         if other is self or self in other._group(a):
             return
         group = other._group(a)
-        for ax in self._group(a):
+        # (the order matplotlib's Grouper.join(self, other) keeps them in: the larger group first, this one's on a tie)
+        mine = self._group(a)
+        order = mine + group if len(mine) >= len(group) else group + mine
+        for ax in mine:
             if ax not in group:
                 group.append(ax)
         for ax in group:
@@ -1785,7 +1792,10 @@ class Axes:
                     ax._opts[k] = other._opts[k]
             # (the margins the group autoscales with: the Axes that last asked it to, as one view is shared)
             ax.__dict__["_mfrom_" + a] = other.__dict__.get("_mfrom_" + a, other)
+            ax.__dict__["_siblings_" + a] = order
         self._share_lead[a] = other
+        # (other's Ticker, as matplotlib's sharex: only this Axes takes it, those that shared this one's keep theirs)
+        self._ticker[a] = other._ticker[a]
         other._sync(a)
         other._share_ticks(a)
         # (and whether it autoscales, as matplotlib's sharex: limits set on other stay set here too)
@@ -3634,6 +3644,7 @@ class Axes:
                 ax._opts.pop(k, None)
         old = self._opts.get("xscale", "linear")
         self._opts["xscale"] = s
+        self._set_locators("x")
         _unwarn(self, "x")
         _rescale_views(self, "x", old)
         self._sync("x")
@@ -3648,9 +3659,16 @@ class Axes:
                 ax._opts.pop(k, None)
         old = self._opts.get("yscale", "linear")
         self._opts["yscale"] = s
+        self._set_locators("y")
         _unwarn(self, "y")
         _rescale_views(self, "y", old)
         self._sync("y")
+
+    def _set_locators(self, a):
+        # (matplotlib's _set_axes_scale: each Axes sharing the axis, in its Grouper's order, sets the scale's locator
+        # on its Ticker, made for its own axis; a Ticker shared ends up with the last one's)
+        for ax in self.__dict__.get("_siblings_" + a) or self._group(a):
+            ax._ticker[a][0] = ax
 
     def get_xscale(self):
         return self._opts.get("xscale", "linear")
@@ -4083,7 +4101,24 @@ class Axes:
 
     clear = cla
 
+    def _tick_owner(self, a):
+        """The Axes whose a axis measures this one's tick space, as
+        matplotlib's shared Ticker's locator measures the axis it was set on:
+        the one this Axes joined with sharex/sharey when it did, the last of
+        the group a scale set later (set_locators), else itself."""
+        return self._ticker[a][0]
+
     def _tick_bins(self, size):
+        """The tick intervals of each axis, as _axis_tick_bins counts them
+        for the Axes measuring it (_tick_owner), with its tick label size."""
+        out = {}
+        for a in ("x", "y"):
+            own = self._tick_owner(a)
+            s = size if own is self else own._opts.get("tick_size", own._style["_sizes"].get("tick_size", size))
+            out[a] = own._axis_tick_bins(s)[a]
+        return out
+
+    def _axis_tick_bins(self, size):
         """How many tick intervals matplotlib's AutoLocator allows on each axis
         (Axis.get_tick_space, at most 9): the axis length in points over 3
         tick labels' size (x) or 2 (y), the size in pixels.  The length is
@@ -4101,20 +4136,18 @@ class Axes:
         fig = self.figure
         if getattr(fig, "_subplotpars", None) is not None and not getattr(self, "_cbs", None) and getattr(self, "_cb_of", None) is None:
             # (once subplots_adjust set the figure's subplot parameters: these axes' own size there, as _placed puts them)
-            from matplotlib._axes_geometry import position, _uses_grid
+            from matplotlib._axes_geometry import tick_box, _uses_grid
             if _uses_grid(self):
-                # (the box the axes are drawn in, after a fixed aspect shrinks it, as matplotlib's tick space reads it;
-                # the aspect reads the limits, which read the ticks: inside that read, the box before the aspect)
-                if getattr(self, "_tick_box_busy", False):
-                    bb = position(self, original=True)
-                else:
-                    self._tick_box_busy = True
-                    try:
-                        bb = position(self)
-                    finally:
-                        self._tick_box_busy = False
+                # (the box the axes are drawn in, after a fixed aspect shrinks it, as matplotlib's tick space reads it)
+                bb = tick_box(self)
                 # (signed: a box of negative width, as negative spacing gives, leaves one tick interval, as matplotlib's)
                 w, h, grid = bb.x1 - bb.x0, bb.y1 - bb.y0, None
+        elif grid is None and self._opts.get("aspect_ratio") is not None and self.get_adjustable() == "box" \
+                and not getattr(self, "_cbs", None) and getattr(self, "_cb_of", None) is None:
+            # (axes placed by their rect, with an aspect: their box after the aspect shrinks it, as above)
+            from matplotlib._axes_geometry import tick_box
+            bb = tick_box(self)
+            w, h = bb.x1 - bb.x0, bb.y1 - bb.y0
         if grid is not None and not self._opts.get("exact"):
             from matplotlib._axes_geometry import subplot_params
             sp = subplot_params(self.figure)
@@ -4151,8 +4184,9 @@ class Axes:
             r = p.ranges(500, 400)
             lo, hi = sorted((r[0], r[1]) if axis == "x" else (r[2], r[3]))
             if lo > 0 and math.isfinite(hi):
-                pos = self.get_position()
-                fw, fh = self.figure._size
+                own = self._tick_owner(axis)
+                pos = own.get_position()
+                fw, fh = own.figure._size
                 length = (pos.width * fw if axis == "x" else pos.height * fh) * 72
                 space = int(math.floor(length / (10.0 * (3 if axis == "x" else 2))))
                 n_request = min(max(space, 2), 9)
@@ -4220,10 +4254,9 @@ class Axes:
                 if self._opts.get("_" + a + "minor_rotation"):
                     o[a + "minor_rotation"] = self._opts["_" + a + "minor_rotation"]
             if self._opts.get(a + "ticklabels_pos") is not None or (
-                    self._opts.get(a + "tick_strfmt") is not None
-                    and (self.get_xscale() if a == "x" else self.get_yscale()) == "log"):
-                # (how many log decades the axis has room for, for labels set by position, or a colorbar's format=,
-                # on a log axis)
+                    self.get_xscale() if a == "x" else self.get_yscale()) == "log":
+                # (how many log decades the axis has room for: its LogLocator's decades, for labels set by position on
+                # a log axis too)
                 from matplotlib._axes_geometry import _tick_space
                 o[a + "tick_space"] = _tick_space(self, a)
         # (the axes matplotlib's "no positive values" warning was given for, until the data or the scale changes)
