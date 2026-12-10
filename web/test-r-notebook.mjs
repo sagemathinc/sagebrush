@@ -3,7 +3,8 @@
 // (lib/_rill, fetched as its own lazy group), R prints its own values, variables persist from cell to cell, and a
 // function R has that Sagebrush doesn't implement yet says so on the cell's error output.  With the page's own default
 // (no reactivity set here): an R notebook is not reactive, and its cells are never given to the Python analyzer, so
-// R's own syntax (1L) runs and isn't flagged failed; its cells are highlighted as R; a share link keeps R (m=r).  Serve web/dist first:
+// R's own syntax (1L) runs and isn't flagged failed; its cells are highlighted as R; a share link keeps R (m=r); graph() says
+// a cell that raised is failed and one stopped is interrupted.  Serve web/dist first:
 //   bun web/build.ts && bash web/run-tests.sh r-notebook
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -271,6 +272,57 @@ try {
   }
   ok(backs.every(([before, [after, anchor, focus]], i) => after === before && (i % 2 === 0 ? before === "nswer" && anchor === 6 && focus === 1 : anchor === 2 && focus === 2)),
     "a backward selection keeps its text and direction (anchor after focus) through mode switches: inside the fence, and from the paragraph after to the one before: " + J(backs));
+  // (graph() says how each R cell's run ended, with no reactive scheduler to ask (#4170): an error is "failed", Stop
+  // "interrupted", and a later run that finishes is "ok" again)
+  await ev(`(sagebrush.notebook.load(${J({ mode: "r", cells: [{ id: "g1", code: "1L + 2L" }, { id: "g2", code: "stop('boom')" }, { id: "g3", code: "repeat {}" }] })}), 1)`);
+  const states = () => ev("sagebrush.notebook.graph().map((g) => g.state)");
+  await run(0);
+  await run(1);
+  await ev("(window.__g3 = sagebrush.notebook.run(sagebrush.notebook.cells()[2]), 1)");
+  ok(await until(`sagebrush.notebook.cells()[2].el.classList.contains("running")`), "a cell that loops forever runs");
+  await sleep(300);
+  await ev("(sagebrush.kernel.interrupt(), 1)");
+  await ev("window.__g3.then(() => 1)", 30000);
+  const g = await states();
+  ok(J(g) === J(["ok", "failed", "interrupted"]) && /KeyboardInterrupt/.test(await out(2)) && /boom/.test(await out(1)),
+    "graph() of an R notebook: a cell that raised is failed and one stopped is interrupted, not ok: " + J(g));
+  await ev(`(sagebrush.notebook.setInput(sagebrush.notebook.cells()[2], "4L"), 1)`);
+  await run(2);
+  const g2 = await states();
+  ok(J(g2) === J(["ok", "failed", "ok"]) && /\[1\] 4/.test(await out(2)), "...and run again to the end, ok: " + J(g2));
+  // (a run's end is its cell's while the cell shows that run's prompt number: not another cell given its id, removed and
+  // added again unrun; never the last run's end once a rerun is shown finished; not a run ended by a restart, once
+  // its outputs are cleared; not another document's cell with that id)
+  await ev(`sagebrush.notebook.applyEdits({ remove: ["g2"] }).then(() => sagebrush.notebook.applyEdits({ insert: [{ id: "g2", code: "42L", after: "g1" }] }, { run: false })).then(() => 1)`);
+  const g3 = await states();
+  ok(J(g3) === J(["ok", "ok", "ok"]) && (await ev("sagebrush.notebook.cells()[1].n.textContent")) === "[ ]", "a cell removed and added again with its id, not run: ok, not the removed cell's failed: " + J(g3));
+  await ev(`(sagebrush.notebook.setInput(sagebrush.notebook.cells()[1], "stop(42)"), 1)`);
+  await run(1);
+  const g4 = (await states())[1];
+  await ev(`(sagebrush.notebook.setInput(sagebrush.notebook.cells()[1], "42L"), 1)`);
+  const seen = await ev(`new Promise((done) => {
+    const nb = sagebrush.notebook, c = nb.cells()[1];
+    const mo = new MutationObserver(() => { if (!c.el.classList.contains("running") && !c.el.classList.contains("queued") && c.out.textContent.includes("[1] 42")) { mo.disconnect(); done(nb.graph()[1].state); } });
+    mo.observe(c.el, { attributes: true, childList: true, subtree: true, characterData: true });
+    nb.run(c);
+    setTimeout(() => done("timeout"), 60000);
+  })`, 70000);
+  ok(g4 === "failed" && seen === "ok", "a rerun that finishes is ok as soon as it is shown finished, never the last run's failed: " + J([g4, seen]));
+  await ev(`(sagebrush.notebook.setInput(sagebrush.notebook.cells()[1], "stop('again')"), 1)`);
+  await run(1);
+  const g45 = (await states())[1];
+  await ev(`(sagebrush.notebook.load(${J({ mode: "r", cells: [{ id: "g2", code: "42L" }, { id: "g3", code: "repeat {}" }] })}), 1)`);
+  const g5 = await states();
+  ok(g45 === "failed" && J(g5) === J(["ok", "ok"]), "another document's cell with a failed cell's id: ok: " + J([g45, g5]));
+  await ev("(window.__g3 = sagebrush.notebook.run(sagebrush.notebook.cells()[1]), 1)");
+  ok(await until(`sagebrush.notebook.cells()[1].el.classList.contains("running")`), "a cell that loops forever runs again");
+  await sleep(300);
+  await ev("(sagebrush.notebook.restart(), 1)");
+  await ev("window.__g3.then(() => 1)", 30000);
+  const g6 = (await states())[1];
+  await ev("(sagebrush.notebook.clearOutputs(), 1)");
+  const g7 = (await states())[1];
+  ok(g6 === "stale" && g7 === "ok", "a run ended by a restart: stale, then ok once outputs are cleared, not interrupted: " + J([g6, g7]));
 } catch (e) {
   ok(false, String(e?.stack ?? e));
 } finally {

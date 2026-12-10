@@ -907,6 +907,7 @@ export function createNotebook(root, opts = {}) {
       k.on("restart", () => {
         k.execCount = 0;
         k.ran = new Set();
+        k.runEnds = new Map(); // (a new map: a run still ending, of the interpreter that was, keeps its end in the old one)
         // (what a run kept while its notebook wasn't shown is that interpreter's: gone with it, never shown as fresh)
         k.parked?.clear();
         k.reactive?.restarted();
@@ -1297,6 +1298,17 @@ export function createNotebook(root, opts = {}) {
   // (runK: the kernel this run is on, as the caller saw it: its outputs and the cell's mark follow it, not the page's
   //  kernel when they arrive)
   function execCell(cell, code, forget = [], scoped = null, extra = null, viaWave = null, runK = kernel) {
+    // (how the run ended, kept with the interpreter that ran it: graph()'s state outside the reactive notebook (an R
+    // notebook's), where there is no scheduler's outcome; with the prompt number the run gave the cell, so it is that
+    // cell's only while it shows that number: not once its outputs are cleared, nor for another cell given its id
+    // (removed and added again, another document); only a run that ran and was given one (finished, raised or
+    // interrupted: not one not sent, ended by a restart or whose cell is gone); kept as the run settles, not after,
+    // so the cell is never shown finished with the last run's end; not if the interpreter restarted meanwhile)
+    const ends = runK ? (runK.runEnds ??= new Map()) : null;
+    const ending = (r) => {
+      if (ends && runK.runEnds === ends && r && !r.notRun && (!r.stopped || r.interrupted)) ends.set(cell.id, { shown: cell.n.textContent, end: r.stopped ? "stopped" : r.ok ? "ok" : "exception" });
+      return r;
+    };
     let cleared = false;
     const clear = () => {
       if (cleared) return;
@@ -1341,7 +1353,7 @@ export function createNotebook(root, opts = {}) {
     const counted = cell;
     counted.execs = (counted.execs || 0) + 1;
     const ended = () => { counted.execs = Math.max(0, (counted.execs || 0) - 1); };
-    return cellSeed(cell).then((seed) => new Promise((resolve) => send(code, { mode, cell: cell.id, forget, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}), figures: figures(), ...(seed ? { seed } : {}), ...(scoped ? { scoped } : {}), ...(extra ?? {}) }, {
+    return cellSeed(cell).then((seed) => new Promise((settleRun) => { const resolve = (r) => settleRun(ending(r)); send(code, { mode, cell: cell.id, forget, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}), figures: figures(), ...(seed ? { seed } : {}), ...(scoped ? { scoped } : {}), ...(extra ?? {}) }, {
       start() {
         clear();
         cell.el.classList.replace("queued", "running");
@@ -1377,6 +1389,7 @@ export function createNotebook(root, opts = {}) {
           if (!live && kernel !== k) {
             settle(cell);
             const n = ++k.execCount;
+            cell.n.textContent = `[${n}]`; // (the number showParked gives the cell shown again: its run's end is that cell's)
             k.ran?.add(cell.id);
             (k.parked ??= new Map()).set(cell.id, { nodes: [...cell.out.childNodes], n, ms, interrupted: !!info?.interrupted, host: !!k?.remote });
             return resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
@@ -1427,7 +1440,7 @@ export function createNotebook(root, opts = {}) {
         }
         resolve({ ok: false, ms: 0, stopped: true });
       },
-    }))).finally(ended);
+    }); })).finally(ended);
   }
   // (a reactive cell's `above`: the keys of the code cells above it, nearest first, as the worker keys each cell's
   // shown value; _, __ and ___ in it are the values shown by the nearest of them that showed one)
@@ -3261,8 +3274,10 @@ export function createNotebook(root, opts = {}) {
     return cells().filter((c) => c.type === "code").map((c, i) => {
       const a = r?.graph.analysis(c.id);
       const cls = c.el.classList;
-      // (how its last run ended, from the scheduler: raised, interrupted, waiting)
-      const end = r?.outcome.get(c.id);
+      // (how its last run ended, from the scheduler: raised, interrupted, waiting; outside the reactive notebook, as
+      // execCell kept it, while the cell shows that run's prompt number)
+      const own = r ? null : kernel?.runEnds?.get(c.id);
+      const end = r ? r.outcome.get(c.id) : own && own.shown === c.n.textContent ? own.end : undefined;
       const state = cls.contains("running") ? "running" : cls.contains("queued") ? "queued" : cls.contains("error") ? "error" : end === "cancelled" || cls.contains("cancelled") ? "cancelled" : cls.contains("stale") ? "stale" : end === "exception" ? "failed" : end === "stopped" ? "interrupted" : r && r.submitted(c.id) === undefined ? "not run" : "ok";
       const written = (n) => (r ? r.written(n) : n);
       return {
