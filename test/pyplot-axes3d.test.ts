@@ -133,3 +133,17 @@ test("shared 3-D axes share their ticks and tick labels (sharex(), sharez=, subp
     "y [[0.0, 1.0], [0.0, 1.0], [0.0, 1.0]] ['lo', 'hi']\n" +
     "cla [[-0.5, 0.0, 0.5, 1.0, 1.5], [-0.5, 0.0, 0.5, 1.0, 1.5], [-0.5, 0.0, 0.5, 1.0, 1.5]]\n");
 });
+
+test("shared 3-D axes' tick labels by value, kept by a later set_xticks without labels (major and minor); minor ticks at a major tick dropped; an Axes whose leader joins another axis rejoins it on clearing, its limits joined, as matplotlib's (#4422)", () => {
+  const out = run("import matplotlib.pyplot as plt\nf = lambda t: [round(float(v), 12) for v in t]\nL = lambda ax, minor=False: [t.get_text() for t in ax.get_xticklabels(minor=minor)]\ndef two():\n    fig = plt.figure(); a = fig.add_subplot(121, projection='3d'); b = fig.add_subplot(122, projection='3d'); b.sharex(a); return fig, a, b\nfig, a, b = two()\na.set_xticks([.25, .75], ['LEFT', 'RIGHT']); b.set_xticks([.25, .75]); fig.canvas.draw(); print('kept', L(a), L(b))\nb.set_xticks([.25, .5]); a.set_xticks([.1, .2], ['m1', 'm2'], minor=True); b.set_xticks([.1, .2, .3], minor=True); fig.canvas.draw()\nprint('by value', L(a), L(b), L(a, True), L(b, True))\nax = plt.figure().add_subplot(projection='3d'); ax.set_xticks([.25, .25], ['left', 'right']); ax.figure.canvas.draw(); print('twice', L(ax))\nfig, a, b = two()\na.set_xticks([.5]); a.set_xticks([.5], ['minor'], minor=True); fig.canvas.draw()\nprint('overlap', f(a.get_xticks(minor=True)), L(a, True), f(b.get_xticks(minor=True)), L(b, True))\nax = plt.figure().add_subplot(projection='3d'); ax.set_xticks([.5 + 9e-6, .5 + 2e-5, .1, .3], minor=True); ax.set_xticks([.5]); ax.set_xlim(0, 1)\nprint('tol', f(ax.get_xticks(minor=True)))\nax = plt.figure().add_subplot(projection='3d'); ax.set_xticks([.4, .45], minor=True); ax.figure.canvas.draw(); print('auto', f(ax.get_xticks()), f(ax.get_xticks(minor=True)))\nfig = plt.figure(); a, b, c = [fig.add_subplot(131 + i, projection='3d') for i in range(3)]\nb.sharex(a); a.set_xticks([.25]); c.set_xticks([.75]); a.sharex(c); fig.canvas.draw()\nprint('rejoin', [f(x.get_xticks()) for x in (a, b, c)])\nb.cla(); fig.canvas.draw(); print('cla', [f(x.get_xticks()) for x in (a, b, c)])\nc.set_xticks([.5]); c.set_xlim(-3, 3); print('group', [f(x.get_xticks()) for x in (a, b, c)], [f(x.get_xlim()) for x in (a, b, c)])");
+  assert.equal(out,
+    "kept ['LEFT', 'RIGHT'] ['LEFT', 'RIGHT']\n" +
+    "by value ['LEFT', ''] ['LEFT', ''] ['m1', 'm2', ''] ['m1', 'm2', '']\n" +
+    "twice ['right', 'right']\n" +
+    "overlap [] [] [] []\n" +
+    "tol [0.50002, 0.1, 0.3]\n" +
+    "auto [-0.2, 0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2] [0.45]\n" +
+    "rejoin [[0.75], [0.25], [0.75]]\n" +
+    "cla [[0.75], [0.75], [0.75]]\n" +
+    "group [[0.5], [0.5], [0.5]] [[-3.0, 3.0], [-3.0, 3.0], [-3.0, 3.0]]\n");
+});

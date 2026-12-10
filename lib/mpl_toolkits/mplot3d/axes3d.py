@@ -10,7 +10,7 @@ Ported from Matplotlib 3.11.1 (matplotlib License, PSF-based; Copyright (c) 2012
 import math
 
 from matplotlib import rcParams
-from matplotlib.pyplot import Axes, PT
+from matplotlib.pyplot import Axes, PT, _minor_kept
 from _graphics import Primitive, Text, mpl_ticks, _mpl_labels, _mpl_nonsingular, _fmt
 from mpl_toolkits.mplot3d import _proj
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection, Line3DCollection
@@ -116,12 +116,17 @@ class Axes3D(Axes):
         self._autos = {a: [True] for a in _AXES}
         if not hasattr(self, "_shared3"):
             self._shared3 = {a: [self] for a in _AXES}
-            # (each axis's ticks set: its major locations ("major") and their labels ("labels"), and its minor
-            # (locations, labels) ("minor"); one dict for the Axes sharing that axis, as Matplotlib's shared Ticker
-            # (its locator and formatter), which clearing any of them resets)
+            # (each axis's ticks set: its major and minor locations ("major", "minor") and their labels by value
+            # ("major_labels", "minor_labels"); one dict for the Axes sharing that axis, as Matplotlib's shared Ticker
+            # (its locators and formatters), which clearing any of them resets; and the Axes it was shared with)
             self._ticker3 = {a: {} for a in _AXES}
-        for t in self._ticker3.values():
-            t.clear()
+            self._sharer3 = {a: None for a in _AXES}
+        for a in _AXES:
+            self._ticker3[a].clear()
+            # (an Axes cleared takes again the ticks of the Axes it shares, as Matplotlib's cla shares it again:
+            # those that Axes has now, when it has since joined another)
+            if self._sharer3[a] is not None:
+                self._ticker3[a] = self._sharer3[a]._ticker3[a]
         self._datalim = {"x": [1 / 22, 21 / 22], "y": [1 / 22, 21 / 22], "z": [0.0, 1.0]}
         self.autoscale_view()
 
@@ -313,10 +318,15 @@ class Axes3D(Axes):
         # (it takes the other's view and autoscaling, as Matplotlib's sharex)
         self._lim[a] = list(other._lim[a])
         self._autos[a] = [other._autos[a][0]]
-        # (and its ticks and tick labels, set or set later on any of them)
+        # (and its ticks and tick labels, set or set later on any of them; the Axes already sharing this one join
+        # the other's limits, as Matplotlib's grouper joins them, and keep their ticks until cleared)
         self._ticker3[a] = other._ticker3[a]
-        other._shared3[a].append(self)
-        self._shared3[a] = other._shared3[a]
+        self._sharer3[a] = other
+        group = other._shared3[a]
+        for ax in list(self._shared3[a]):
+            if ax not in group:
+                group.append(ax)
+            ax._shared3[a] = group
 
     def sharex(self, other):
         self._share3("x", other)
@@ -355,10 +365,15 @@ class Axes3D(Axes):
         nbins = min(9, max(1, int(math.floor(w_in * 72 / (size * 3))))) if size > 0 else 9
         return mpl_ticks(lo, hi, nbins, three_d=True)
 
+    def _minor3(self, a):
+        """the minor ticks set, but those at a major tick, as Matplotlib's get_minorticklocs"""
+        lo, hi = self._lim[a]
+        return _minor_kept(self._ticker3[a].get("minor", []), self._ticks3(a), lo, hi, False)
+
     def _get_ticks3(self, a, minor):
         import numpy as np
         if minor:
-            return np.array(self._ticker3[a].get("minor", ([], None))[0], dtype=float)
+            return np.array(self._minor3(a), dtype=float)
         return np.array(self._ticks3(a), dtype=float)
 
     def get_xticks(self, *, minor=False):
@@ -380,14 +395,12 @@ class Axes3D(Axes):
                 raise ValueError("The number of FixedLocator locations (%d), usually from a call to set_ticks, does "
                                  "not match the number of labels (%d)." % (len(locs), len(labels)))
         t = self._ticker3[a]
-        if minor:
-            t["minor"] = (locs, labels)
-        else:
-            t["major"] = locs
-            if labels is not None:
-                t["labels"] = labels
-            else:
-                t.pop("labels", None)
+        which = "minor" if minor else "major"
+        t[which] = locs
+        if labels is not None:
+            # (labels by value, the last for a location given twice; kept for the locations set later without labels,
+            # the others unlabeled, as Matplotlib 3.11's formatter)
+            t[which + "_labels"] = dict(zip(locs, labels))
         if locs:
             lo, hi = self._lim[a]
             if lo < hi:
@@ -407,16 +420,16 @@ class Axes3D(Axes):
     def _offset_text(self, a):
         """the offset text of axis a's tick labels, as Matplotlib's ScalarFormatter gives it ('+1e12', '1e\u221210',
         ''); none with labels set"""
-        if self._ticker3[a].get("labels") is not None:
+        if self._ticker3[a].get("major_labels") is not None:
             return ""
         from _graphics import _mpl_scalar_format
         lo, hi = sorted(self._lim[a])
         return _mpl_scalar_format(self._ticks3(a), lo, hi)[1]
 
     def _tick_labels(self, a, locs):
-        fixed = self._ticker3[a].get("labels")
+        fixed = self._ticker3[a].get("major_labels")
         if fixed is not None:
-            return fixed
+            return [fixed.get(v, "") for v in locs]
         lo, hi = sorted(self._lim[a])
         return _mpl_labels(locs, lo, hi)
 
@@ -437,8 +450,8 @@ class Axes3D(Axes):
         lo, hi = sorted(self._lim[a])
         tol = 1e-10 * (hi - lo)
         labels = self._tick_labels(a, locs)
-        mlocs, mlabels = self._ticker3[a].get("minor", ([], None))
-        both = [(v, s, True) for v, s in zip(locs, labels)] + [(v, s, False) for v, s in zip(mlocs, mlabels or [""] * len(mlocs))]
+        mlocs, mlabels = self._minor3(a), self._ticker3[a].get("minor_labels", {})
+        both = [(v, s, True) for v, s in zip(locs, labels)] + [(v, mlabels.get(v, ""), False) for v in mlocs]
         return [t for t in both if lo - tol <= t[0] <= hi + tol]
 
     def _ticklabels3(self, a, minor):
