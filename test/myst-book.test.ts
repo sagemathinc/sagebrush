@@ -8,7 +8,8 @@ import { parseFragment } from "parse5";
 import { render } from "../web/markdown";
 import { buildIndex, hook } from "../web/myst";
 import { parseToc, buildBook, titleOf, BOUNDS, type BookCap, type Book } from "../web/myst/book";
-import { badChapterName, chapterFile, resolveIn, insideOf } from "../web/workspace/book-names";
+import { badChapterName, chapterFile, resolveIn, insideOf, bookFolderOf } from "../web/workspace/book-names";
+import { discoverBook } from "../web/workspace/book-toc";
 
 // MyST notebooks P2, the book (plan-myst-notebooks-p2 r2): the _toc.yml reader and its refusals, the bounds, the book
 // index (numbers from the TOC, labels as each chapter numbers them, the I/O it does), cross-chapter references
@@ -366,4 +367,103 @@ test("R-5: payloads in a TOC's captions and names, chapters' titles and labels, 
   assert.deepEqual(problems(html), []);
   assert.ok(!/<script|onerror=/i.test(html.replace(/&lt;script|onerror=alert\(1\)&gt;/g, "")), "no live script or handler");
   assert.match(html, /myst-ref-missing">toString \(in another chapter\)/, "an inherited name isn't a label");
+});
+
+// #5556: a chapter in a subfolder with a TOC of its own that doesn't list it is the outer book's chapter, as
+// jupyter-book builds it, when the outer TOC lists it; discovery as the page does it (web/workspace/book-cap.ts: discoverBook),
+// over a workspace in memory, then the book built for it
+async function discovered(files: Record<string, string>, nb: string) {
+  const at = new Map(Object.entries(files).map(([p, s]) => [p, enc(s)] as [string, Uint8Array]));
+  const reads: string[] = [];
+  const ws: any = {
+    pathOf: async () => nb,
+    list: async (folder: string) => [...at.keys()].filter((p) => p.slice(0, p.lastIndexOf("/") || 1) === folder).map((path) => ({ path, kind: "file" })),
+    stat: async (p: string) => (at.has(p) ? { path: p, kind: "file" } : undefined),
+    readUpTo: async (p: string, max: number) => {
+      reads.push(p);
+      const b = at.get(p);
+      if (!b) throw new Error("missing");
+      if (b.length > max) throw Object.assign(new Error("larger than"), { code: "limit" });
+      return { entry: { path: p, kind: "file" }, content: b };
+    },
+  };
+  const found = await discoverBook(ws, nb, () => true);
+  return found && { book: found.root, self: found.self, reads, cap: fakeCap(new Map([...at].filter(([p]) => p.startsWith(found.root + "/")).map(([p, b]) => [p.slice(found.root.length + 1), b])), found.self).cap };
+}
+
+test("#5556: a nearer TOC that doesn't list the chapter leaves it in the outer book whose TOC does", async () => {
+  const thm = (lab: string) => `\`\`\`{prf:theorem} T\n:label: ${lab}\nB.\n\`\`\`\n`;
+  const outer = "format: jb-book\nroot: intro\nchapters:\n- file: sub/chapter\n- file: two\n";
+  const base = { "/b/_toc.yml": outer, "/b/intro.md": MYST_FM + "# I\n", "/b/two.md": MYST_FM + "# Two\n" + thm("t2"), "/b/sub/chapter.md": MYST_FM + "# C\n", "/b/sub/other.md": MYST_FM + "# O\n" };
+  const inner = (chapters: string) => `format: jb-book\nroot: other\nchapters:\n${chapters}`;
+  // (the issue's: sub's TOC lists only "other")
+  const got = await discovered({ ...base, "/b/sub/_toc.yml": inner("- file: other\n") }, "/b/sub/chapter.ipynb");
+  assert.deepEqual([got?.book, got?.self], ["/b", "sub/chapter.ipynb"]);
+  const book = bookOf(await go(got!.cap));
+  assert.equal(book.chapters[book.own].entry, "sub/chapter");
+  assert.equal(book.labels.get("t2")?.display, "Theorem 1", "the outer book's labels");
+  // (a copy's name, "chapter (2).ipynb", is the same chapter's)
+  assert.deepEqual((await discovered({ ...base, "/b/sub/_toc.yml": inner("- file: other\n") }, "/b/sub/chapter (2).ipynb"))?.book, "/b");
+  // (the outer TOC's root, too)
+  assert.deepEqual((await discovered({ ...base, "/b/_toc.yml": "format: jb-book\nroot: sub/chapter\n", "/b/sub/_toc.yml": inner("- file: other\n") }, "/b/sub/chapter.ipynb"))?.book, "/b");
+  // (the nearer TOC lists it too: the nearer book)
+  assert.deepEqual((await discovered({ ...base, "/b/sub/_toc.yml": inner("- file: chapter\n") }, "/b/sub/chapter.ipynb"))?.book, "/b/sub");
+  assert.deepEqual((await discovered({ ...base, "/b/sub/_toc.yml": "format: jb-book\nroot: chapter\n" }, "/b/sub/chapter.ipynb"))?.book, "/b/sub");
+  // (neither lists it: the nearest, as before)
+  assert.deepEqual((await discovered({ ...base, "/b/_toc.yml": "format: jb-book\nroot: intro\n", "/b/sub/_toc.yml": inner("- file: other\n") }, "/b/sub/chapter.ipynb"))?.book, "/b/sub");
+  // (a nearer TOC not read, not in the grammar or past its bound, lists nothing: the outer book that lists it)
+  assert.deepEqual((await discovered({ ...base, "/b/sub/_toc.yml": "format: jb-article\n" }, "/b/sub/chapter.ipynb"))?.book, "/b");
+  assert.deepEqual((await discovered({ ...base, "/b/sub/_toc.yml": inner("- file: chapter\n") + "#".repeat(BOUNDS.toc) }, "/b/sub/chapter.ipynb"))?.book, "/b");
+  // (three levels: the nearest listing it, past two that don't)
+  const deep = { "/a/_toc.yml": "format: jb-book\nchapters:\n- file: b/c/x\n", "/a/b/_toc.yml": "format: jb-book\nroot: y\n", "/a/b/c/_toc.yml": "format: jb-book\nroot: z\n", "/a/b/c/x.md": MYST_FM + "# X\n" };
+  assert.deepEqual(await discovered(deep, "/a/b/c/x.ipynb").then((g) => [g?.book, g?.self]), ["/a", "b/c/x.ipynb"]);
+  // (one book: found by the listings alone, its TOC not read until the book is built, whether or not it lists it)
+  for (const toc of ["format: jb-book\nroot: other\n", "format: jb-book\nroot: chapter\n"]) {
+    const one = await discovered({ "/b/sub/_toc.yml": toc, "/b/sub/chapter.md": MYST_FM }, "/b/sub/chapter.ipynb");
+    assert.deepEqual([one?.book, one?.reads], ["/b/sub", []]);
+  }
+  // (two: the nearest TOC read, and the outer one only when the nearest doesn't list it)
+  assert.deepEqual((await discovered({ ...base, "/b/sub/_toc.yml": inner("- file: chapter\n") }, "/b/sub/chapter.ipynb"))?.reads, ["/b/sub/_toc.yml"]);
+  assert.deepEqual(got?.reads, ["/b/sub/_toc.yml", "/b/_toc.yml"]);
+  // (no TOC at all: no book)
+  assert.equal(await discovered({ "/q/x.md": MYST_FM }, "/q/x.ipynb"), null);
+  // (the document closed while a TOC is read: nothing more asked, no book)
+  let asked = 0;
+  assert.equal(await bookFolderOf("/b/sub/c.ipynb", async () => true, async () => { asked++; return null; }), null);
+  assert.equal(asked, 1);
+  let alive = true;
+  const w: any = { list: async (f: string) => { const l = [{ path: f + "/_toc.yml", kind: "file" }]; return l; }, readUpTo: async () => { alive = false; return { content: enc("format: jb-book\nroot: x\n") }; } };
+  assert.equal(await discoverBook(w, "/b/sub/c.ipynb", () => alive), null);
+});
+
+test("#8565: a file named \"chapter (2).md\" is that chapter, not a copy of \"chapter.md\"; no TOC read once the document closed", async () => {
+  const thm = (lab: string) => `\`\`\`{prf:theorem} T\n:label: ${lab}\nB.\n\`\`\`\n`;
+  const files = { "/b/_toc.yml": "format: jb-book\nroot: sub/chapter\n", "/b/sub/chapter.md": MYST_FM + "# C\n" + thm("c1"), "/b/sub/chapter (2).md": MYST_FM + "# C2\n" + thm("c2"), "/b/sub/other.md": MYST_FM + "# O\n" };
+  // (the inner TOC lists "chapter (2)" by its own name: the inner book, that chapter its own)
+  const inner = await discovered({ ...files, "/b/sub/_toc.yml": "format: jb-book\nroot: other\nchapters:\n- file: chapter (2)\n" }, "/b/sub/chapter (2).ipynb");
+  assert.deepEqual([inner?.book, inner?.self], ["/b/sub", "chapter (2).ipynb"]);
+  const book = bookOf(await go(inner!.cap));
+  assert.equal(book.chapters[book.own].entry, "chapter (2)");
+  assert.equal(book.labels.get("c2")?.display, "Theorem 1");
+  assert.equal(book.labels.has("c1"), false, "not the outer chapter's labels");
+  // (a TOC listing it by its own name, though farther, before a nearer one listing only the name a copy has)
+  const far = await discovered({ ...files, "/b/_toc.yml": "format: jb-book\nroot: sub/chapter (2)\n", "/b/sub/_toc.yml": "format: jb-book\nroot: chapter\n" }, "/b/sub/chapter (2).ipynb");
+  assert.deepEqual([far?.book, far?.reads], ["/b", ["/b/sub/_toc.yml", "/b/_toc.yml"]]);
+  // (a book listing both: its own name's chapter is the open one; listing only "chapter", the copy is that one's)
+  const both = new Map([["_toc.yml", enc("format: jb-book\nroot: chapter\nchapters:\n- file: chapter (2)\n")], ["chapter.md", enc(MYST_FM + "# C\n")], ["chapter (2).md", enc(MYST_FM + "# C2\n")]]);
+  const b2 = bookOf(await go(fakeCap(both, "chapter (2).ipynb").cap));
+  assert.equal(b2.chapters[b2.own].entry, "chapter (2)");
+  const one = new Map([["_toc.yml", enc("format: jb-book\nroot: chapter\n")], ["chapter.md", enc(MYST_FM + "# C\n")]]);
+  const b1 = bookOf(await go(fakeCap(one, "chapter (2).ipynb").cap));
+  assert.equal(b1.chapters[b1.own].entry, "chapter");
+  // (the document switched after the inner TOC's read was checked live: the outer TOC never read, no book)
+  const reads: string[] = [];
+  let firstDone = false, after = 0;
+  const w = {
+    list: async (f: string) => (f === "/b" || f === "/b/sub" ? [{ path: f + "/_toc.yml", kind: "file" }] : []),
+    readUpTo: async (p: string) => { reads.push(p); firstDone = true; return { content: enc("format: jb-book\nroot: other\n") }; },
+  };
+  const live = () => !firstDone || ++after === 1;
+  assert.equal(await discoverBook(w, "/b/sub/chapter.ipynb", live), null);
+  assert.deepEqual(reads, ["/b/sub/_toc.yml"]);
 });

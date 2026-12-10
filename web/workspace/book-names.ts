@@ -47,16 +47,33 @@ export function insideOf(root: string, p: string): { path: string } | { refused:
 }
 
 /** The book a notebook at `path` is a chapter of: the nearest folder holding a _toc.yml (`hasToc`), its own or one
- * above it, as near as a chapter name's segments reach; its name there (as the TOC names it, with its folders), or
- * null; null at once when `hasToc` answers null (the document it was asked for isn't open any more). */
-export async function bookFolderOf(path: string, hasToc: (folder: string) => Promise<boolean | null>): Promise<{ root: string; self: string } | null> {
+ * above it, as near as a chapter name's segments reach; but with more than one such folder (a book inside another),
+ * the nearest whose TOC lists it (`lists`, given its name there), else the nearest, as jupyter-book builds a chapter
+ * "sub/chapter" of the outer book whose TOC lists it though "sub" has a TOC of its own that doesn't (#5556); a TOC
+ * listing it by its own name before one listing only the name a numbered copy was copied from ("copy").  Its name
+ * there (as the TOC names it, with its folders), or null; null at once when `hasToc` or `lists` answers null (the
+ * document it was asked for isn't open any more). */
+export async function bookFolderOf(path: string, hasToc: (folder: string) => Promise<boolean | null>, lists?: (folder: string, self: string) => Promise<"name" | "copy" | false | null>): Promise<{ root: string; self: string } | null> {
   let folder = path.slice(0, Math.max(1, path.lastIndexOf("/")));
+  const found: { root: string; self: string }[] = [];
   for (let k = 0; k < 8; k++) {
     const has = await hasToc(folder);
     if (has === null) return null;
-    if (has) return { root: folder, self: path.slice(folder === "/" ? 1 : folder.length + 1) };
-    if (folder === "/") return null;
+    if (has) {
+      found.push({ root: folder, self: path.slice(folder === "/" ? 1 : folder.length + 1) });
+      if (!lists) break;
+    }
+    if (folder === "/") break;
     folder = folder.slice(0, Math.max(1, folder.lastIndexOf("/")));
   }
-  return null;
+  // (one book: its TOC not read here; the book's own reading decides whether it lists the notebook)
+  if (found.length < 2) return found[0] ?? null;
+  let copy: { root: string; self: string } | null = null;
+  for (const f of found) {
+    const listed = await lists!(f.root, f.self);
+    if (listed === null) return null;
+    if (listed === "name") return f;
+    if (listed === "copy") copy ??= f;
+  }
+  return copy ?? found[0];
 }

@@ -6,8 +6,9 @@
 // nothing.  Every name passes, in order: the chapter-name rule (D2, with its reason code), the extension (once),
 // normPath (D3), the folder's containment (D4), the entry's kind (D5); each refusal names which.
 import type { Workspace, Entry } from "./api";
-import { join, nameOf } from "./paths";
-import { bookFolderOf, resolveIn } from "./book-names";
+import { nameOf } from "./paths";
+import { resolveIn } from "./book-names";
+import { discoverBook } from "./book-toc";
 import { isMystHead, HEAD_BYTES, TEXT } from "../notebook/myst-head.js";
 import { convertCopy, findCopy, sha256Hex } from "./upload";
 
@@ -37,7 +38,8 @@ type Pending = { gen: number; ref: string; target: { label?: string; cell?: stri
 
 /** The book access of a page: `mystBook()` (createNotebook's opts.mystBook) gives, for the document open now, a promise
  * of its capability, or of null: not a workspace notebook, not a MyST copy, or its folder has no _toc.yml (found by
- * the folder's listing: no file's contents read).  Discovery starts the first time the asset asks (only a MyST
+ * the folders' listings; only when there are two or more, a book inside another, each _toc.yml read, up to
+ * BOUNDS.toc, for whether it lists the notebook: the nearest that does is its book, else the nearest, #5556).  Discovery starts the first time the asset asks (only a MyST
  * notebook loads it), once per document. */
 export function bookAccess(host: BookHost) {
   let pending: Pending | null = null;
@@ -52,13 +54,9 @@ export function bookAccess(host: BookHost) {
     const path = await w.pathOf("notebook", ref).catch(() => undefined);
     const b0 = { gen, ws: w, ref, root: "", self: "" };
     if (!path || !live(b0)) return null;
-    // (its folder's _toc.yml, else the nearest above it: a chapter may sit in a subfolder of its book)
-    const found = await bookFolderOf(path, async (root) => {
-      const listed = await w.list(root).catch(() => [] as Entry[]);
-      // (another document opened meanwhile: no more listings for this one)
-      if (!live(b0)) return null;
-      return listed.some((e) => e.path === join(root, "_toc.yml") && e.kind === "file");
-    });
+    // (its folder's _toc.yml, else the nearest above it: a chapter may sit in a subfolder of its book; the nearest
+    // whose TOC lists it, as jupyter-book builds a book's chapter in a subfolder with a TOC of its own)
+    const found = await discoverBook(w, path, () => live(b0));
     if (!found || !live(b0)) return null;
     return makeCap({ gen, ws: w, ref, root: found.root, self: found.self });
   }
