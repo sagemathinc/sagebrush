@@ -114,3 +114,21 @@ for bad in [dict(t_eval=[0, 20]), dict(t_eval=[[0, 1]]), dict(first_step=-1), di
         solve_ivp(lambda t, y: -y, [0, 10], [1.0], **bad)
     except ValueError as e:
         print("ValueError", str(e)[:24])
+
+# what fun returns is stored into a row of shape (n,), so NumPy's assignment broadcasting applies (#5548): a (1, n)
+# row, more leading length-one axes, a one-value array or a nested list are accepted, (n, 1) and (1, m) are refused
+A = np.array([[0.0, 1.0], [-1.0, 0.0]])
+for name, f in [("row", lambda t, y: (A @ np.reshape(y, (-1, 1))).T), ("row 3-d", lambda t, y: np.array([[[1.0, -2.0]]])),
+                ("one-value", lambda t, y: np.array([1.5])), ("1x1", lambda t, y: np.array([[1.5]])),
+                ("list row", lambda t, y: [[1.0, -2.0]]), ("int row", lambda t, y: np.array([[1, -2]]))]:
+    for method in ["RK45", "RK23", "DOP853"]:
+        summary(method + " " + name, solve_ivp(f, [0, 1], [10.0, 20.0], method=method))
+summary("RK45 complex row", solve_ivp(lambda t, y: np.array([[1j, -2.0]]), [0, 1], [10.0 + 0j, 20.0]))
+summary("RK45 n1 1x1", solve_ivp(lambda t, y: np.array([[-1.0]]), [0, 0.25], [1.0]))
+for name, f, y0 in [("column", lambda t, y: np.array([[1.0], [-2.0]]), [10.0, 20.0]),
+                    ("n1 1x2", lambda t, y: np.array([[-1.0, 2.0]]), [1.0]), ("2x2", lambda t, y: np.ones((2, 2)), [1.0, 2.0])]:
+    for method in ["RK45", "RK23", "DOP853"]:
+        try:
+            solve_ivp(f, [0, 1], y0, method=method)
+        except ValueError:
+            print(method, name, "ValueError")

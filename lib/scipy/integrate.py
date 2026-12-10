@@ -412,13 +412,18 @@ def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
                     raise RuntimeError("The size of the array returned by func (%d) does not match the size of y0 (%d)."
                                        % (a.size, n))
                 a = a.reshape(n)
-            elif a.ndim == 0:
-                # (solve_ivp's: SciPy broadcasts what fun returns into y0's shape, so a scalar is every value's
-                # derivative)
-                a = np.broadcast_to(a.reshape(()), (n,))
             else:
-                raise ValueError("%s: the function returned an array of shape %s; it must have the shape of y0, (%d,)"
-                                 % (who, tuple(a.shape), n))
+                # (solve_ivp's: SciPy's solvers assign what fun returns into a row of shape (n,), so NumPy's assignment
+                # broadcasting applies: leading length-one axes dropped, then a scalar or a one-value array is every
+                # value's derivative, as a (1, n) row is the derivative itself; (n, 1) and other shapes are refused)
+                b = a
+                while b.ndim > 1 and b.shape[0] == 1:
+                    b = b.reshape(b.shape[1:])
+                if b.ndim == 0 or (b.ndim == 1 and b.shape[0] in (1, n)):
+                    a = np.broadcast_to(b, (n,))
+                else:
+                    raise ValueError("%s: the function returned an array of shape %s; it must broadcast to the shape "
+                                     "of y0, (%d,)" % (who, tuple(a.shape), n))
         return a.tolist()
     return g
 
@@ -451,10 +456,11 @@ class OdeSolver:
     """Base class of solve_ivp's solvers: step() advances one step."""
     TOO_SMALL_STEP = "Required step size is less than spacing between numbers."
 
-    def __init__(self, fun, t0, y0, t_bound, vectorized, support_complex=False):
+    def __init__(self, fun, t0, y0, t_bound, vectorized, support_complex=False, _who="solve_ivp"):
         self._set_state(t0, y0, t_bound, support_complex)
         self.vectorized = vectorized
-        g = _wrap_fun(fun, self.n, self._complex, False, (), vectorized, "solve_ivp")
+        # (_who: the name the wrapped fun's errors give, "ode" for scipy.integrate.ode's solvers)
+        g = _wrap_fun(fun, self.n, self._complex, False, (), vectorized, _who)
 
         def counted(t, y):
             self.nfev += 1
@@ -530,11 +536,11 @@ class _RungeKutta(OdeSolver):
     _tab = None
 
     def __init__(self, fun, t0, y0, t_bound, max_step=math.inf, rtol=1e-3, atol=1e-6, vectorized=False,
-                 first_step=None, **extraneous):
+                 first_step=None, _who="solve_ivp", **extraneous):
         if extraneous:
             warnings.warn("The following arguments have no effect for a chosen solver: %s."
                           % ", ".join("`%s`" % x for x in extraneous), stacklevel=3)
-        super().__init__(fun, t0, y0, t_bound, vectorized, support_complex=True)
+        super().__init__(fun, t0, y0, t_bound, vectorized, support_complex=True, _who=_who)
         self.y_old = None
         if max_step <= 0:
             raise ValueError("`max_step` must be positive.")
@@ -1234,7 +1240,7 @@ class ode:
                     self._solver = None
                 cls = DOP853 if it["name"] == "dop853" else RK45
                 solver = cls(lambda tt, yy: f(tt, yy, *args), self.t, self._y, t, max_step=it["max_step"],
-                             rtol=it["rtol"], atol=it["atol"], first_step=it["first_step"])
+                             rtol=it["rtol"], atol=it["atol"], first_step=it["first_step"], _who="ode")
                 # (not kept when an rtol was raised to 100 eps: a new solver warns of it at every call. One of
                 # exactly 100 eps is not raised, so it is kept. The solver's own record is used: the given rtol is
                 # converted only once per call, as a new solver does)

@@ -310,20 +310,54 @@ for y0 in (np.array(1.0,dtype=object),np.array("1.0"),np.array([[1.0]],dtype=obj
   ].join("\n"));
 });
 
-test("solve_ivp: a NaN derivative ends the run (status -1), and a one-value state's 2-D derivative is refused", () => {
+test("solve_ivp: a NaN derivative ends the run (status -1), and a derivative that doesn't broadcast to y0's shape is refused", () => {
   const out = py(`
 import numpy as np
-from scipy.integrate import solve_ivp
+from scipy.integrate import solve_ivp, ode
 s = solve_ivp(lambda t, y: [float("nan")], (0.0, 0.25), [1.0])
 print(s.status, s.success)
 try:
-    solve_ivp(lambda t, y: np.array([[-float(y[0])]]), (0.0, 0.25), [1.0])
+    solve_ivp(lambda t, y: np.array([[-float(y[0]), 1.0]]), (0.0, 0.25), [1.0])
+except ValueError as e:
+    print("ValueError", e)
+o = ode(lambda t, y: np.array([[1.0], [-2.0]])).set_integrator("dopri5")
+o.set_initial_value([10.0, 20.0], 0.0)
+try:
+    o.integrate(1.0)
 except ValueError as e:
     print("ValueError", e)
 `);
   assert.equal(out, [
     "-1 False",
-    "ValueError solve_ivp: the function returned an array of shape (1, 1); it must have the shape of y0, (1,)",
+    "ValueError solve_ivp: the function returned an array of shape (1, 2); it must broadcast to the shape of y0, (1,)",
+    "ValueError ode: the function returned an array of shape (2, 1); it must broadcast to the shape of y0, (2,)",
+    "",
+  ].join("\n"));
+});
+
+test("solve_ivp and ode: a derivative returned as a (1, n) row is broadcast into y0's shape, as SciPy's solvers (#5548)", () => {
+  const out = py(`
+import numpy as np
+from scipy.integrate import solve_ivp, ode
+for m in ["RK45", "RK23", "DOP853"]:
+    print(m, solve_ivp(lambda t, y: np.array([[1.0, -2.0]]), (0.0, 1.0), [10.0, 20.0], method=m).y[:, -1].round(10).tolist())
+print(solve_ivp(lambda t, y: np.array([[[1.0, -2.0]]]), (0.0, 1.0), [10.0, 20.0]).y[:, -1].round(10).tolist())
+print(solve_ivp(lambda t, y: np.array([1.0]), (0.0, 1.0), [10.0, 20.0]).y[:, -1].round(10).tolist())
+print(solve_ivp(lambda t, y: np.array([[-float(y[0])]]), (0.0, 0.25), [1.0], rtol=1e-8).y[:, -1].round(6).tolist())
+for name in ["dopri5", "dop853"]:
+    o = ode(lambda t, y: np.array([[1.0, -2.0]])).set_integrator(name)
+    o.set_initial_value([10.0, 20.0], 0.0)
+    print(name, o.integrate(1.0).round(10).tolist())
+`);
+  assert.equal(out, [
+    "RK45 [11.0, 18.0]",
+    "RK23 [11.0, 18.0]",
+    "DOP853 [11.0, 18.0]",
+    "[11.0, 18.0]",
+    "[11.0, 21.0]",
+    "[0.778801]",
+    "dopri5 [11.0, 18.0]",
+    "dop853 [11.0, 18.0]",
     "",
   ].join("\n"));
 });
