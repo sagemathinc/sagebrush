@@ -752,3 +752,15 @@ test("complex median's sort passes are one-dimensional (argsort's radix path), a
     rmSync(d, { recursive: true, force: true });
   }
 });
+
+test("rng's settings: State is the generator's state, a 625-by-1 uint32 column that restores it; isosurface's struct lists vertices first (plans80 T1 #12)", () => {
+  // (rng's page shows "State: [625×1 uint32]"; a copy of that struct, State changed by nothing but copying, restores
+  // the stream; a State of another size is refused)
+  const out = lines(run([
+    "rng('default'); s = rng; disp(s)",
+    "rng(2); s = rng; a = rand(1, 3); t = struct('Type', s.Type, 'Seed', s.Seed, 'State', s.State); rng(1); rng(t); b = rand(1, 3); disp(isequal(a, b))",
+    "try, rng(struct('Type', 'twister', 'Seed', 0, 'State', 99)), catch, disp('refused'), end",
+    "[x, y, z] = meshgrid(-2:2); v = x.^2 + y.^2 + z.^2; s = isosurface(x, y, z, v, 2); disp(strjoin(fieldnames(s)', ' '))",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, ["Type: 'twister'", "Seed: 0", "State: [625×1 uint32]", "1", "refused", "vertices faces"], out.join("\n"));
+});

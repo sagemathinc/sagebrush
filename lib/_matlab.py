@@ -12339,10 +12339,7 @@ def clock_n():
     return _box(np.array([float(v) for v in _civil(time.time())]).reshape((6, 1)))
 
 
-_rng_states = {}
 _rng_seed = [0.0]
-# (the generator states rng's outputs name, the most recent ones: an older one is forgotten)
-_RNG_STATES_MAX = 1000
 
 
 def _rng_generator(g):
@@ -12363,12 +12360,13 @@ def _rng_seed_arg(a):
 def rng_n(nargout, *args):
     prev = None
     if nargout >= 1:
-        st = _rng[0].get_state()
-        key = float(max(_rng_states, default=0.0) + 1)
-        _rng_states[key] = st
-        while len(_rng_states) > _RNG_STATES_MAX:
-            del _rng_states[min(_rng_states)]
-        prev = _struct1({"Type": Char("twister"), "Seed": _rng_seed[0], "State": key})
+        # (State: the generator's state as a 625-by-1 uint32 column, as rng's page shows it: Mersenne Twister's
+        # 624 words, then its position; MATLAB doesn't document the words' layout, only that rng(s) restores it)
+        _n, key, pos = _rng[0].get_state()[:3]
+        state = np.empty((1, 625), dtype=np.uint32)
+        state[0, :624] = key
+        state[0, 624] = pos
+        prev = _struct1({"Type": Char("twister"), "Seed": _rng_seed[0], "State": state})
     if len(args) > 2:
         raise _err("rng: too many input arguments.")
     if args:
@@ -12378,9 +12376,10 @@ def rng_n(nargout, *args):
                 raise _err("rng: a settings structure takes no other argument.")
             d = a.a[0] if len(a.a) == 1 else {}
             key = d.get("State")
-            if key is None or _numel(key) != 1 or _scalar(key) not in _rng_states:
-                raise _err("rng: these generator settings are not ones this session's rng returned, or are too old to restore.")
-            _rng[0].set_state(_rng_states[_scalar(key)])
+            st = None if key is None or _numel(key) != 625 else np.asarray(_arr(key)).reshape(-1)
+            if st is None or not (0 <= float(st[624]) <= 624) or np.any(st != np.floor(st)) or np.any(st < 0) or np.any(st > 4294967295):
+                raise _err("rng: the settings' State must be a generator state as rng returns it, a 625-by-1 uint32 vector.")
+            _rng[0].set_state(("MT19937", st[:624].astype(np.uint32), int(st[624]), 0, 0.0))
             _rng_seed[0] = float(_scalar(d.get("Seed", 0.0)))
             return prev if prev is not None else NOVAL
         if len(args) > 1:
@@ -14092,7 +14091,6 @@ def latex_run():
     error framed with its name and line (report_cell), and each figure an item would show replaced by
     LATEX_FIGURE."""
     fresh_session()
-    _rng_states.clear()
     _rng_seed[0] = 0.0
     _warn_modes.update({"backtrace": "on", "verbose": "off"})
     for f in list(_files.values()):
