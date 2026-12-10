@@ -8,3 +8,22 @@ codecs 'héllo\r\nend'
 codecs bytes b'h\xc3\xa9llo\r\nend'
 warnings [('DeprecationWarning', 'codecs.open() is deprecated. Use open() instead.'), ('DeprecationWarning', 'codecs.open() is deprecated. Use open() instead.'), ('DeprecationWarning', 'codecs.open() is deprecated. Use open() instead.')]
 LookupError unknown encoding: no-such-codec
+next b'a\n' [b'b']
+entries after close []
+replacement kept b'replacement'
+LookupError unknown encoding: not-a-codec
+LookupError unknown encoding: not-a-codec
+entries after errors []
+ValueError invalid mode: 'wxx'
+entries after wxx []
+deferred True
+after with False
+TypeError
+ValueError I/O operation on closed file.
+utf-8-sig 'A'
+cp1252 '€'
+ValueError rt can't have text and binary mode at once
+ValueError wt can't have text and binary mode at once
+ValueError rbb invalid mode: 'rbb'
+FileNotFoundError
+LookupError unknown encoding: no-such b''

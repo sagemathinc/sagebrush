@@ -20,16 +20,28 @@ def __getattr__(name):
 
 
 def open(filename, mode="r", encoding=None, errors="strict", buffering=-1):
-    """Open an encoded file (deprecated since Python 3.14: use open()). With an encoding, the file is read and written
-    as text in it, its bytes as they are (no newline translation, as CPython's StreamReaderWriter over the file opened
-    in binary mode); without one, the built-in open() of the file."""
+    """Open an encoded file (deprecated since Python 3.14: use open()). As CPython's: the file is opened in binary
+    mode first (so a missing file, a bad mode or truncation comes before the encoding's check), then read and written
+    as text in the encoding, its bytes as they are (no newline translation); without an encoding, the file itself."""
     import builtins
+    import io
     import warnings
     warnings.warn("codecs.open() is deprecated. Use open() instead.", DeprecationWarning, stacklevel=2)
+    if encoding is not None and "b" not in mode:
+        mode = mode + "b"
+    # (the mode as CPython's open() checks it)
+    if len(set(mode)) != len(mode) or set(mode) - set("rwxabt+"):
+        raise ValueError("invalid mode: %r" % mode)
+    if "t" in mode and "b" in mode:
+        raise ValueError("can't have text and binary mode at once")
+    file = builtins.open(filename, mode, buffering)
     if encoding is None:
-        return builtins.open(filename, mode, buffering)
-    lookup(encoding)
-    return builtins.open(filename, mode.replace("b", ""), buffering, encoding=encoding, errors=errors, newline="")
+        return file
+    try:
+        return io.TextIOWrapper(file, encoding=encoding, errors=errors, newline="")
+    except BaseException:
+        file.close()
+        raise
 
 
 class CodecInfo(tuple):

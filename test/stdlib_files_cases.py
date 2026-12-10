@@ -50,3 +50,44 @@ try:
 except LookupError as e:
     print("LookupError", e)
 os.remove(path)
+
+
+# (round 2, Codex on #9095: removal once, on the first close; nothing left after an error; the mode checked;
+# delete_on_close; a closed file can't be re-entered; codecs.open opening the file first, any codec open() knows)
+d = tempfile.mkdtemp()
+f = tempfile.TemporaryFile(dir=d); f.write(b"a\nb"); f.seek(0); print("next", next(f), list(f)); f.close()
+print("entries after close", os.listdir(d))
+n = tempfile.NamedTemporaryFile(dir=d); nm = n.name; n.close()
+open(nm, "wb").write(b"replacement"); n.close(); print("replacement kept", open(nm, "rb").read()); os.remove(nm)
+for bad in [dict(encoding="not-a-codec", mode="w")]:
+    try: tempfile.TemporaryFile(dir=d, **bad)
+    except LookupError as e: print("LookupError", e)
+    try: tempfile.NamedTemporaryFile(dir=d, **bad)
+    except LookupError as e: print("LookupError", e)
+print("entries after errors", os.listdir(d))
+try: tempfile.NamedTemporaryFile(mode="wxx", dir=d)
+except ValueError as e: print("ValueError", e)
+print("entries after wxx", os.listdir(d))
+with tempfile.NamedTemporaryFile(dir=d, delete_on_close=False) as k:
+    k.close(); print("deferred", os.path.exists(k.name))
+print("after with", os.path.exists(k.name))
+try: tempfile.NamedTemporaryFile(delte=False)
+except TypeError as e: print("TypeError")
+c = tempfile.TemporaryFile(dir=d); c.close()
+try:
+    with c: pass
+except ValueError as e: print("ValueError", e)
+p = os.path.join(d, "c.txt")
+open(p, "wb").write(b"\xef\xbb\xbfA")
+r = codecs.open(p, "r", "utf-8-sig"); print("utf-8-sig", repr(r.read())); r.close()
+open(p, "wb").write(b"\x80")
+r = codecs.open(p, "r", "cp1252"); print("cp1252", repr(r.read())); r.close()
+for m in ("rt", "wt", "rbb"):
+    try: codecs.open(p, m, "utf-8")
+    except ValueError as e: print("ValueError", m, e)
+try: codecs.open(os.path.join(d, "missing"), "r", "no-such")
+except FileNotFoundError as e: print("FileNotFoundError")
+open(p, "wb").write(b"old")
+try: codecs.open(p, "w", "no-such")
+except LookupError as e: print("LookupError", e, open(p, "rb").read())
+os.remove(p); os.rmdir(d)
