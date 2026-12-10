@@ -1618,7 +1618,8 @@ struct Meter<'a> {
     refused: Option<crate::budget::FactorLimit>,
     /// what a step refused by admission (`Stop::Work` before it ran, so
     /// with work still left) needed beyond what was left; 0 when the work
-    /// ran out, the stop's work having then used all that was left
+    /// ran out, the stop's work having then used all that was left; u64::MAX
+    /// when the step's estimate saturated (its need doesn't fit in u64)
     short: u64,
     /// whether gradual feeding may run: only with no work limit set. A limit
     /// is set against the direct reduction's cost, and feeding can cost a
@@ -1732,8 +1733,11 @@ fn l2_budgeted_with(b: &crate::budget::Budget, basis: Vec<Vec<BigInt>>, cap: u64
         }
         // the work needed, past `left`: by what the step refused at its
         // admission needed beyond what was then left, else (the work ran
-        // out, used == left) by one unit
-        Err(Stop::Work) => Err(L2Err::Refused(b.refuse("l2 work", left.saturating_add(m.short.max(1)), left))),
+        // out, used == left) by one unit; a need past u64 is an overflow
+        Err(Stop::Work) => Err(L2Err::Refused(match left.checked_add(m.short.max(1)) {
+            Some(need) if m.short != u64::MAX => b.refuse("l2 work", need, left),
+            _ => b.refuse("l2 work (overflow)", u64::MAX, left),
+        })),
         Err(Stop::Dependent) => Err(L2Err::Refused(b.internal("l2: dependent rows"))),
         Err(Stop::Memory) => Err(L2Err::Refused(m.refused.take().unwrap_or_else(|| b.internal("l2: a memory stop without its refusal")))),
         Err(stop @ (Stop::Bits { .. } | Stop::Precision { .. })) => {
@@ -2143,7 +2147,8 @@ fn rung_step<F: Flt>(mut s: L2<F>, rung: u8, wide: bool, rep: &mut Report, m: &m
             let stages = s.check_stages(wide);
             let all = stages.iter().fold(0u64, |a, (_, c)| a.saturating_add(*c));
             if all > m.left {
-                m.short = all - m.left;
+                // (the estimate saturates: u64::MAX is at least that much)
+                m.short = if all == u64::MAX { u64::MAX } else { all - m.left };
                 return Step::Stopped(Stop::Work, s.into_basis());
             }
             let t1 = clock::start();
@@ -2542,6 +2547,20 @@ mod tests {
         let e = l2_budgeted(&mid, w, 3).unwrap_err();
         assert_eq!((e.what, e.need, e.remaining), ("l2 bits", 4, 3));
         assert!(mid.work_left() < before, "the refused row operation's work was not debited");
+    }
+
+    /// A proof check whose estimated work doesn't fit in u64 is refused as
+    /// an overflow, not as a need equal to what remains (#5993): the 128 x 128
+    /// identity with its last entry 2^(2^20), unlimited.
+    #[test]
+    fn admission_past_u64_is_an_overflow() {
+        use crate::budget::Budget;
+        let d = 128;
+        let big = BigInt::from(1) << (1usize << 20);
+        let m: Vec<Vec<BigInt>> = (0..d).map(|i| (0..d).map(|j| if i != j { BigInt::zero() } else if i == d - 1 { big.clone() } else { BigInt::from(1) }).collect()).collect();
+        let b = Budget::unlimited();
+        let e = l2_budgeted(&b, m, (1 << 20) + 1).unwrap_err();
+        assert_eq!((e.what, e.need, e.remaining), ("l2 work (overflow)", u64::MAX, u64::MAX), "{e}");
     }
 
     /// l2_bytes fails closed: a shape whose bound doesn't fit in u64 is None

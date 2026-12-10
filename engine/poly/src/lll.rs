@@ -1251,6 +1251,17 @@ mod tests {
         let e = reduce(&b, rows()).err().unwrap();
         assert_eq!(e.what, "l2 work", "{e}");
         assert!(e.need > e.remaining, "{e}");
+        // and the need is the admission's boundary: with that much at L^2's
+        // entry the proof check is admitted, with one unit less it is
+        // refused again, needing the same
+        let short = e.need - e.remaining;
+        let b = Budget::new(Limits { work: 3_570_000 + short - 1, ..Limits::UNLIMITED });
+        let e1 = reduce(&b, rows()).err().unwrap();
+        assert_eq!((e1.what, e1.need, e1.remaining), ("l2 work", e.need, e.need - 1), "{e1}");
+        let b = Budget::new(Limits { work: 3_570_000 + short, ..Limits::UNLIMITED });
+        if let Err(e2) = reduce(&b, rows()) {
+            assert_ne!(e2.what, "l2 work", "admitted with its need: {e2}");
+        }
         let mut refused = 0;
         let mut work = 1000u64;
         while work < 8_000_000 {
