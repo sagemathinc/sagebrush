@@ -3406,7 +3406,9 @@ def average(a, axis=None, weights=None, returned=False, *, keepdims=False):
         axis = _normalize_axis_tuple(axis, a.ndim, argname="axis")
     if weights is None:
         avg = mean(a, axis, keepdims=keepdims)
-        scl = float64(_count(a, axis))
+        # (as NumPy: the weight count in the average's own type, sum_of_weights being of retval's type; a.size over
+        # avg.size, so an average with no elements raises ZeroDivisionError as NumPy's does)
+        scl = avg.dtype.type(a.size / avg.size)
     else:
         w = asarray(weights)
         if w.shape != a.shape:
@@ -3426,6 +3428,9 @@ def average(a, axis=None, weights=None, returned=False, *, keepdims=False):
         if any(scl == 0.0):
             raise ZeroDivisionError("Weights sum to zero, can't be normalized")
         avg = sum(a.astype(rd) * w, axis, keepdims=keepdims) / scl
+    if returned and scl.shape != avg.shape:
+        # (as NumPy: the sum of weights broadcast to the average's shape, a writable copy)
+        scl = broadcast_to(scl, avg.shape).copy()
     return (avg, scl) if returned else avg
 
 
