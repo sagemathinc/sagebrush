@@ -1,0 +1,139 @@
+{
+ "cases": [
+  {
+   "id": "qualified-call",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "qualified-call-error",
+   "status": 1,
+   "stderr": "Error in base::sum(\"a\") : invalid 'type' (character) of argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "qualified-call-error-in-function",
+   "status": 1,
+   "stderr": "Error in base::sum(\"a\") : invalid 'type' (character) of argument\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "qualified-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a b\"\n"
+  },
+  {
+   "id": "qualified-ignores-user-binding",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n[1] 99\n"
+  },
+  {
+   "id": "triple-colon",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "qualified-operator",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "qualified-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 3\n"
+  },
+  {
+   "id": "qualified-stats",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 1.290994\n"
+  },
+  {
+   "id": "qualified-utils",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\" \"c\"\n[1]  9 10\n"
+  },
+  {
+   "id": "qualified-value-constant",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3.141593\n[1] \"a\" \"b\" \"c\"\n"
+  },
+  {
+   "id": "qualified-warning",
+   "status": 0,
+   "stderr": "Warning message:\nNAs introduced by coercion \n",
+   "stdout": "[1] 1.5\n[1] NA\n"
+  },
+  {
+   "id": "qualified-warning-call",
+   "status": 0,
+   "stderr": "Warning message:\nIn base::sqrt(-1) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "qualified-warning-top",
+   "status": 0,
+   "stderr": "Warning message:\nIn base::log(-1) : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "qualified-in-sapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.000000 1.414214 1.732051\n"
+  },
+  {
+   "id": "qualified-nested",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n"
+  },
+  {
+   "id": "require-namespace",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "require-namespace-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "require-namespace-in-if",
+   "status": 0,
+   "stderr": "",
+   "stdout": "yes\n"
+  },
+  {
+   "id": "qualified-method-error",
+   "status": 1,
+   "stderr": "Error in seq.default(1, 10, by = -1) : wrong sign in 'by' argument\nCalls: f -> <Anonymous> -> seq.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "qualified-method-error-top",
+   "status": 1,
+   "stderr": "Error in seq.default(1, 10, by = -1) : wrong sign in 'by' argument\nCalls: <Anonymous> -> seq.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "method-error-unqualified",
+   "status": 1,
+   "stderr": "Error in seq.default(1, 10, by = -1) : wrong sign in 'by' argument\nCalls: f -> seq -> seq.default\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/ns/test_1.R",
+ "format": "rill-out",
+ "v": 1
+}

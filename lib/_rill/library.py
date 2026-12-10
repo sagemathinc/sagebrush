@@ -297,4 +297,35 @@ def suppress_startup(sess, call, args):
                     frame_names=("suppressPackageStartupMessages", "withCallingHandlers"))
 
 
-ENTRIES = {"library": library, "require": require, "suppressPackageStartupMessages": suppress_startup}
+def require_namespace(sess, call, args):
+    """requireNamespace(package, quietly): TRUE, invisibly, for base R's packages (eval.DEFAULT_PACKAGES, loaded
+    already); any other package is refused, since R's answer is whether it is installed where R runs."""
+    from .eval import DEFAULT_PACKAGES
+    named, pos = {}, []
+    for name, v in args:
+        if name is None:
+            pos.append(v)
+        elif name in ("package", "quietly"):
+            named[name] = v
+        else:
+            raise NotSupported("requireNamespace(%s =)" % name)
+    for formal in ("package", "quietly"):
+        if formal not in named and pos:
+            named[formal] = pos.pop(0)
+    if pos:
+        raise NotSupported("requireNamespace() with these arguments")
+    pkg = named.get("package")
+    if not (isinstance(pkg, RVector) and pkg.type == "character" and len(pkg.data) == 1 and pkg.data[0] is not None):
+        raise NotSupported("requireNamespace() of other than one package name")
+    quietly = named.get("quietly")
+    if quietly is not None and not (isinstance(quietly, RVector) and quietly.type == "logical"
+                                    and len(quietly.data) == 1 and quietly.data[0] is not None):
+        raise NotSupported("requireNamespace(quietly =) other than TRUE or FALSE")
+    if pkg.data[0] not in DEFAULT_PACKAGES:
+        raise NotSupported('requireNamespace("%s")' % pkg.data[0])
+    sess.visible = False
+    return lgl([True])
+
+
+ENTRIES = {"library": library, "require": require, "suppressPackageStartupMessages": suppress_startup,
+           "requireNamespace": require_namespace}

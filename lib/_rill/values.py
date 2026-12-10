@@ -121,6 +121,17 @@ class Lang:
         return "Lang(%r, %r)" % (self.fn, self.args)
 
 
+class QualifiedLang(Lang):
+    """A pkg::f(...) or pkg:::f(...) call as the evaluator runs it: fn is the function's own symbol, so a builtin
+    reads it as it reads f(...), and qualifier the pkg::f it was written with, which its deparse shows (an error's
+    "Error in stats::median(...)", a warning's "In ...")."""
+    __slots__ = ("qualifier",)
+
+    def __init__(self, fn, args, qualifier):
+        Lang.__init__(self, fn, args)
+        self.qualifier = qualifier
+
+
 def call(name, *args):
     return Lang(sym(name), [(None, a) for a in args])
 

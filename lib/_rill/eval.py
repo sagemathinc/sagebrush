@@ -12,7 +12,8 @@ Nothing here catches Stop (KeyboardInterrupt) or any exception it doesn't
 name (design §8.1).
 """
 
-from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, Sym, RVector, chr_, has_class, lgl, sym
+from .values import (MISSING, NULL, Formals, Lang, Placeholder, QualifiedLang, RBuiltin, RClosure, RList, Sym, RVector, chr_,
+                     has_class, lgl, sym)
 
 NESTED_TOO_DEEPLY = "evaluation nested too deeply: infinite recursion / options(expressions=)?"
 LOOP_FRAMES = ("for_body", "while_body", "while_condition", "repeat_body")
@@ -52,6 +53,14 @@ LAZY_DOTS = {"outer", "rm", "with", "det", "aggregate"} | CALLBACK_DOTS
 UNEVALUATED = {"library", "require", "suppressPackageStartupMessages"}
 UNFORCED = object()
 EMPTY_DOT = object()
+
+
+# base R's packages, whose names pkg::name reaches (Session.qualified); and the special forms the evaluator runs
+# itself, refused as pkg::name
+DEFAULT_PACKAGES = ("base", "stats", "utils", "graphics", "grDevices", "methods")
+QUALIFIED_SPECIAL = frozenset(("function", "return", "if", "for", "while", "repeat", "break", "next", "switch",
+                               "quote", "~", "<-", "=", "<<-", "(", "{", "&&", "||", "missing", "on.exit", "Recall",
+                               "ifelse", "tryCatch", "try", "UseMethod", "NextMethod", "::", ":::"))
 
 
 class _Frame:
@@ -334,6 +343,38 @@ class Session:
         if value is MISSING:
             raise _missing_error(name)
         return self.evaluate(value) if isinstance(value, _Promise) else value
+
+    def qualified(self, q, called):
+        """pkg::name or pkg:::name (q): (the builtin's key in self.builtins, None), or (None, a value).  Base R's
+        packages' names Rill has (r_names.PACKAGES says whose a name is), and an attached package's; anything else
+        is refused: another package R may have installed, a name a package doesn't have, a special form."""
+        from .r_names import PACKAGES
+        parts = []
+        for _, a in q.args:
+            if isinstance(a, Sym):
+                parts.append(a.name)
+            elif isinstance(a, RVector) and a.type == "character" and len(a.data) == 1 and a.data[0] is not None \
+                    and not a.attrs:
+                parts.append(a.data[0])
+        if len(parts) != 2 or len(q.args) != 2:
+            raise NotSupported("this %s" % q.fn.name)
+        pkg, name = parts
+        what = pkg + q.fn.name + name
+        if pkg in DEFAULT_PACKAGES:
+            if name not in PACKAGES[pkg] or name in QUALIFIED_SPECIAL:
+                raise NotSupported(what)
+            # (the base layer: an attached package's f doesn't mask base's for base::f)
+            base_functions = getattr(self.builtins, "maps", (self.builtins,))[-1]
+            if name in base_functions:
+                return name, None
+            values = getattr(self.values, "maps", (self.values,))[-1]
+            if not called and name in values:
+                return None, values[name]
+            raise NotSupported(what)
+        key = pkg + "::" + name
+        if pkg in self.attached and key in self.builtins:
+            return key, None
+        raise NotSupported(what)
 
     def function(self, name, call):
         f = self.builtins.get(name)
@@ -842,7 +883,9 @@ class Session:
                     frames.append("Recall")
                 frames.append(getattr(frame.call.fn, "name", "<Anonymous>"))
             elif k[0] == "callback" and k[1].frame_call is not None:
-                frames.extend(k[1].frame_names or (getattr(k[1].frame_call.fn, "name", "<Anonymous>"),))
+                frames.extend(k[1].frame_names or (
+                    "<Anonymous>" if isinstance(k[1].frame_call, QualifiedLang)
+                    else getattr(k[1].frame_call.fn, "name", "<Anonymous>"),))
         if frames:
             err.frames = frames + list(err.frames or ())
 
@@ -1021,7 +1064,12 @@ class Session:
         fn = e.fn
         if not isinstance(fn, Sym):
             if isinstance(fn, Lang) and isinstance(fn.fn, Sym) and fn.fn.name in ("::", ":::"):
-                raise NotSupported("namespace-qualified calls")
+                # (pkg::f(...): the package's own f, whatever a user binding or an attached package names f;
+                # run as f(...) is, its call deparsed as written)
+                target, _ = self.qualified(fn, called=True)
+                if self.data_columns is not None and target in DATA_LOCAL_CALLS:
+                    raise NotSupported("a model formula's variable that calls %s" % target)
+                return self._enter_builtin(target, QualifiedLang(sym(target), e.args, fn), konts)
             konts.append(("call_head", e))
             return "eval", fn, None
         name = fn.name
@@ -1072,6 +1120,11 @@ class Session:
                 raise RError("argument is missing, with no default")
             konts.append(("switch", e))
             return "eval", selector, None
+        if name in ("::", ":::"):
+            target, value = self.qualified(e, called=False)
+            self.visible = True
+            self.depth -= 1
+            return "return", None, RBuiltin(target) if target is not None else value
         if name == "quote":
             if len(args) != 1 or args[0][0] is not None:
                 raise NotSupported("quote() with these arguments")
@@ -1453,9 +1506,16 @@ def _as_method(e, err):
     """An error in a builtin R writes as a dispatching function: its header names the method, and its frames
     are the function's and the method's (R's "Calls: seq -> seq.default")."""
     from .base import METHODS
+    qualified = isinstance(e, QualifiedLang)
+    have = getattr(err, "frames", None)
+    if qualified and have and have[0] == e.fn.name:
+        # (R names a pkg::f frame "<Anonymous>" on the "Calls:" line)
+        err.frames = ("<Anonymous>",) + tuple(have[1:])
     frames = METHODS.get(getattr(getattr(e, "fn", None), "name", None))
     if frames is None or getattr(err, "frames", None) is not None:
         return
+    if qualified:
+        frames = ("<Anonymous>",) + tuple(frames[1:])
     if err.call is e:
         err.call = _method_call(e, frames[-1])
     err.frames = frames

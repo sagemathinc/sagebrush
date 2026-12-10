@@ -1138,6 +1138,10 @@
    "decision": "internal",
    "why": "library()'s attach from Rill's own registry, answering TRUE or FALSE with R's message and warning"
   },
+  "builtin:requireNamespace": {
+   "decision": "internal",
+   "why": "TRUE for base R's packages, which are loaded already; any other package refused (no host lookup)"
+  },
   "builtin:search": {
    "decision": "internal",
    "why": "lists the session's attached packages: no host effect"
