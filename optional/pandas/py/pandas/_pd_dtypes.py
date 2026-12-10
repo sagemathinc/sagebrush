@@ -59,10 +59,11 @@ class StringDtype(object):
         if na_value is _NA_DEFAULT:
             return object.__new__(cls)
         # (a float NaN, np.float64's too; NumPy's other floating scalars are refused, as pandas refuses them: here
-        # np.float32 is a float subclass, so it is excluded by name. The value in the message as str() gives it)
+        # np.float32 is a float subclass, so it is excluded by name. The value in the message as format() gives it,
+        # as pandas' f-string does: np.float32(0.1) as 0.10000000149011612, and an object's __format__, not its __str__)
         if (not (isinstance(na_value, float) and na_value != na_value)
                 or isinstance(na_value, np.floating) and not isinstance(na_value, np.float64)):
-            raise ValueError("'na_value' must be np.nan or pd.NA, got %s" % (na_value,))
+            raise ValueError("'na_value' must be np.nan or pd.NA, got {}".format(na_value))
         return object.__new__(cls)
 
     def __getnewargs__(self):
