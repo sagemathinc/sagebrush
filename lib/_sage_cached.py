@@ -20,25 +20,41 @@ _VARARGS_FIRST = _probe.__code__.co_varnames[1] == "b"
 
 class _Signature:
     """How a function's arguments become a cache key, as Sage 10.10 keys
-    them (observed as a black box, audit B1390):
+    them (observed as a black box, audit B1390), with one ruled exception:
 
     - the parameters are the positional ones (positional-only included) and
-      then the keyword-only ones; the function's __defaults__, read at call
-      time (not when it was wrapped), are aligned to the END of that list
-      (keyword-only defaults are not used): for def f(a=1, b=2, /, *, c=None),
-      f(0) is ((0, 1, 2), ());
+      then the keyword-only ones; each positional parameter's default comes
+      from the function's __defaults__, read at call time (not when it was
+      wrapped); keyword-only defaults are not used, as Sage's;
     - with no keyword arguments: the positional arguments, then the defaults
       of the missing parameters that have one (the others skipped);
     - with keyword arguments: every parameter in order takes the next
       positional argument, else its keyword argument, else its default, else
       it is a KeyError; the positional arguments beyond them follow, and the
-      keyword arguments left over are the second part, sorted."""
+      keyword arguments left over are the second part, sorted.
+
+    The exception: Sage aligns __defaults__ to the end of the positional AND
+    keyword-only parameters, so for def f(a=1, b=2, /, *, c=None) its f(0)
+    and f(0, 1) share the key ((0, 1, 2), ()) and the second call returns the
+    first's value. Here each positional parameter is keyed by its own default
+    (f(0) is ((0, 2), ()), f(0, 1) ((0, 1), ())): no two different calls
+    share an entry (engine review of #9306, the coordinator's rule of
+    correctness over Sage's warts).
+
+    EXAMPLES::
+
+        sage: @cached_function
+        ....: def f(a=1, b=2, /, *, c=None):
+        ....:     return (a, b)
+        sage: f(0), f(0, 1), f.get_key(0), f.get_key(0, 1)  # sagebrush only
+        ((0, 2), (0, 1), ((0, 2), ()), ((0, 1), ()))
+    """
 
     def __init__(self, f, skip_self=False):
         self.f = f
         self.skip = 1 if skip_self else 0
         code = getattr(f, "__code__", None)
-        self.pos, self.all_names = [], []
+        self.pos, self.all_names, self.nkw = [], [], 0
         if code is None:
             return
         n = code.co_argcount
@@ -47,6 +63,7 @@ class _Signature:
         at = n + (1 if (code.co_flags & 4) and _VARARGS_FIRST else 0)
         kwonly = list(code.co_varnames[at:at + nk])
         self.all_names = pos + kwonly
+        self.nkw = len(kwonly)
         self.pos = pos[self.skip:]
         self.varargs = bool(code.co_flags & 4)
 
@@ -57,10 +74,12 @@ class _Signature:
         return self.all_names[self.skip:]
 
     def _defaults(self):
-        # (read now, as Sage: a function's __defaults__ set after it was wrapped are used)
+        # (read now, as Sage: a function's __defaults__ set after it was wrapped are used; aligned to the
+        # positional parameters, each its own, so keys are injective; keyword-only ones have none here)
         defs = tuple(getattr(self.f, "__defaults__", None) or ())
-        n = len(self.all_names)
-        d = [_NODEFAULT] * max(0, n - len(defs)) + list(defs[max(0, len(defs) - n):])
+        npos = len(self.all_names) - self.nkw
+        d = [_NODEFAULT] * max(0, npos - len(defs)) + list(defs[max(0, len(defs) - npos):])
+        d += [_NODEFAULT] * self.nkw
         return d[self.skip:]
 
     def key(self, args, kwds):
