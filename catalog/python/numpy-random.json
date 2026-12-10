@@ -259,11 +259,11 @@
     "name": "numpy.random.bytes",
     "kind": "function",
     "signature": "(length)",
-    "summary": "Random bytes from the legacy global generator (MT19937): four little-endian bytes per 32-bit word, as NumPy's.",
+    "summary": "length random bytes from the global RandomState: whole uint32 draws, little-endian, as NumPy's.",
     "examples": [
       {
-        "code": "np.random.seed(0)\nnp.random.bytes(8)",
-        "expected": "b'\\xac\\n\\x7f\\x8c/\\xaa\\xc4\\x97'\n"
+        "code": "(np.random.seed(0), list(np.random.bytes(4)))[1]",
+        "expected": "[172, 10, 127, 140]\n"
       }
     ],
     "differs": [

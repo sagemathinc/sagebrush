@@ -16,7 +16,8 @@ import _nprandom as _r
 __all__ = ["seed", "rand", "randn", "random", "random_sample", "ranf", "sample", "randint", "random_integers",
            "uniform", "normal", "standard_normal", "exponential", "standard_exponential", "poisson", "binomial",
            "gamma", "standard_gamma",
-           "choice", "shuffle", "permutation", "bytes", "RandomState", "Generator", "default_rng", "get_state", "set_state"]
+           "choice", "shuffle", "permutation", "RandomState", "Generator", "default_rng", "get_state", "set_state",
+           "bytes"]
 
 
 def _dim(d):
@@ -287,34 +288,45 @@ class RandomState:
         return pop[idx] if not isinstance(a, int) or isinstance(idx, _np.ndarray) else idx
 
     def bytes(self, length):
-        return _bytes(lambda n: self.randint(0, 0x100000000, n, dtype=_np.uint32), length)
+        # (as NumPy's: (length - 1) / 4 + 1 whole uint32 draws, the division C's, toward zero, so a length of 0 or
+        # -1 still draws one word; their little-endian bytes then cut to length as a Python slice)
+        length = _bytes_length(length)
+        n = _bytes_words(length)
+        words = self.randint(0, 4294967296, size=n, dtype=_np.uint32).tolist()
+        return b"".join(int(w).to_bytes(4, "little") for w in words)[:length]
 
 
-def _bytes(words, length):
-    # (NumPy's bytes(length): ((length - 1) / 4 + 1) 32-bit words, in C's division (toward zero), each 4 bytes
-    # little-endian, cut to [:length]; so length 0 draws a word, -2 keeps 2 bytes of one, -3 to -6 draw none, and
-    # below that the count of words is negative and refused, as NumPy 2.5.1. The length is read as a C long through
-    # __int__, not __index__ (so a float is truncated, and a str refused), and nothing is drawn before it is checked)
-    if not isinstance(length, int):
-        if isinstance(length, _np.ndarray) and length.ndim:
-            raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
-        to_int = getattr(type(length), "__int__", None)
-        if to_int is None:
+def _bytes_length(length):
+    # (bytes' length a C long, as NumPy's signature converts it: an int as it is, anything else through its type's
+    # __int__ (a float truncated, a 0-d array's item), never __index__ alone; past a C long, OverflowError)
+    if isinstance(length, int):
+        # (an int subclass by its value, as C's PyLong_AsLong reads it, not its overridden __int__)
+        n = int.__int__(length)
+    elif isinstance(length, _np.ndarray) and length.ndim != 0:
+        raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+    else:
+        f = getattr(type(length), "__int__", None)
+        if f is None:
             raise TypeError("an integer is required")
-        length = to_int(length)
-    length = int(length)
-    if not -2**63 <= length < 2**63:
+        n = f(length)
+        if not isinstance(n, int):
+            raise TypeError("__int__ returned non-int (type %s)" % type(n).__name__)
+        n = int(n)
+    if not -2 ** 63 <= n < 2 ** 63:
         raise OverflowError("Python int too large to convert to C long")
+    return n
+
+
+def _bytes_words(length):
+    # (the count of uint32 words, (length - 1) / 4 + 1 in C's long arithmetic: length - 1 wraps at -2**63, and a
+    # count past the largest array is refused before anything is drawn, as NumPy 2.5.1's)
     q = length - 1
-    if q < -2**63:
-        q += 2**64  # (C's wrap of length - 1)
-    n = (q // 4 if q >= 0 else -(-q // 4)) + 1
-    if n < 0:
-        raise ValueError("negative dimensions are not allowed")
-    if 4 * n >= 2**63:
+    if q < -2 ** 63:
+        q += 2 ** 64
+    n = (q // 4 if q >= 0 else -((-q) // 4)) + 1
+    if 4 * n >= 2 ** 63:
         raise ValueError("array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.")
-    w = words(n).tolist()
-    return b"".join(int(x).to_bytes(4, "little") for x in w)[:length]
+    return n
 
 
 def _cell_seed():
@@ -347,6 +359,27 @@ shuffle = _global.shuffle
 permutation = _global.permutation
 choice = _global.choice
 bytes = _global.bytes
+
+
+def _mtrand_module():
+    # (numpy.random.mtrand, NumPy's legacy module: its RandomState is numpy.random's, and its _rand is the global
+    # RandomState behind numpy.random's legacy functions, which libraries draw from when given no seed, e.g.
+    # networkx's create_random_state; registered in sys.modules so that `import numpy.random.mtrand` finds it too)
+    import sys
+    import types
+    m = types.ModuleType("numpy.random.mtrand")
+    m.__package__ = "numpy.random"
+    m.RandomState = RandomState
+    m._rand = _global
+    for name in ("seed", "get_state", "set_state", "random_sample", "random", "ranf", "sample", "rand", "randn", "bytes",
+                 "standard_normal", "normal", "uniform", "exponential", "standard_exponential", "poisson", "binomial",
+                 "gamma", "standard_gamma", "randint", "random_integers", "shuffle", "permutation", "choice"):
+        setattr(m, name, globals()[name])
+    sys.modules["numpy.random.mtrand"] = m
+    return m
+
+
+mtrand = _mtrand_module()
 
 
 def _osize(size, out):
@@ -807,7 +840,12 @@ class Generator:
         return pop.take(idx, axis=axis % pop.ndim)
 
     def bytes(self, length):
-        return _bytes(lambda n: self.integers(0, 0x100000000, n, dtype=_np.uint32), length)
+        # (as NumPy's: (length - 1) / 4 + 1 whole uint32 draws, the division C's, toward zero, so a length of 0 or
+        # -1 still draws one word; their little-endian bytes then cut to length as a Python slice)
+        length = _bytes_length(length)
+        n = _bytes_words(length)
+        words = self.integers(0, 4294967296, size=n, dtype=_np.uint32).tolist()
+        return b"".join(int(w).to_bytes(4, "little") for w in words)[:length]
 
 
 def default_rng(seed=None):
