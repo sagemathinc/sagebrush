@@ -323,7 +323,9 @@ try {
     await P.ev(`(() => { if (!window.__realNow) window.__realNow = Date.now; Date.now = () => window.__realNow() + 120_000; return true; })()`);
     const g0 = S.grants.length;
     await P.click("Approve this machine");
-    await P.until(`/^Approved/.test(document.getElementById("status").textContent)`, 15000);
+    // (settled: "Approved: … Turning on its notebooks and terminals…" is the step between the approval and the
+    //  grant, which a slow runner can be read in (#7852, #8332); wait for its end, success or failure, not its start)
+    await P.until(`(s => /^Approved/.test(s) && !/Turning on its notebooks/.test(s))(document.getElementById("status").textContent)`, 15000);
     const st = await P.status();
     await P.ev(`(Date.now = window.__realNow, true)`);
     ok(/with notebooks and terminals on/.test(st) && S.grants.length === g0 + 1 && S.grants.at(-1).at_ms <= Date.now(), "P-30 (Codex #3): a browser clock 120 s ahead: the machine is approved AND gets its grant (dated on the service's clock)", { st, at: S.grants.at(-1)?.at_ms });
