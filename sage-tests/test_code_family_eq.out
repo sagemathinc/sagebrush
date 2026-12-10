@@ -1,0 +1,18 @@
+dd 3 vs 2 True False
+dd 3 vs 4 True False
+dd 3 vs 5 True False
+jump False True
+offset 1 vs 2 n7 False True
+root False True
+root default vs explicit True False
+ham True False
+ham q True False
+golay ext False True
+bch vs ham False True
+ham vs bch False True
+golay vs golay True False
+bch n3 offsets False True
+ham vs lin False True True
+golay vs lin False True
+grs vs lin False True
+bch fields True True True

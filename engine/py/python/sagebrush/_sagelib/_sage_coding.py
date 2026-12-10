@@ -1371,6 +1371,23 @@ class HammingCode(AbstractLinearCode):
     def _repr_(self):
         return "[%d, %d] Hamming Code over %s" % (self._length, self._dimension, _field_name(self._base_field))
 
+    def __eq__(self, other):
+        """Sage's Hamming equality: another Hamming code over the same field of the same order (a
+        LinearCode of the same span is not equal to it, though it equals the Hamming code).
+
+        EXAMPLES::
+
+            sage: H = codes.HammingCode(GF(2), 2); H == LinearCode(H.generator_matrix()), LinearCode(H.generator_matrix()) == H
+            (False, True)
+        """
+        return isinstance(other, HammingCode) and self._base_field == other._base_field and self._order == other._order
+
+    def __ne__(self, other):
+        return not self == other
+
+    def __hash__(self):
+        return hash((self._length, self._order))
+
     def parity_check_matrix(self):
         """The parity check matrix (the points of PG(r-1, q) as columns).
 
@@ -1443,6 +1460,22 @@ class GolayCode(AbstractLinearCode):
         self._dimension = G.nrows()
         self._extended = bool(extended)
         self._minimum_distance = {(2, True): 8, (2, False): 7, (3, True): 6, (3, False): 5}[(q, self._extended)]
+
+    def __eq__(self, other):
+        """Sage's Golay equality: another Golay code over the same field, both extended or neither.
+
+        EXAMPLES::
+
+            sage: G = codes.GolayCode(GF(2)); G == codes.GolayCode(GF(2)), G == LinearCode(G.generator_matrix())
+            (True, False)
+        """
+        return isinstance(other, GolayCode) and self._base_field == other._base_field and self._extended == other._extended
+
+    def __ne__(self, other):
+        return not self == other
+
+    def __hash__(self):
+        return hash((self._length, self._extended))
 
     def _repr_(self):
         return "[%d, %d, %d] %s Golay code over %s" % (self._length, self._dimension, self._minimum_distance, "Extended" if self._extended else "", _field_name(self._base_field))
@@ -1521,6 +1554,8 @@ class BCHCode(AbstractLinearCode):
             budget = [_sage_ffsub.WORK]
             coefficients = [_sage_ffsub.down(c, F, budget, refuse) for c in g]
         self._generator_polynomial = S.PolynomialRing(F, "x")(coefficients)
+        # (the parameters Sage's equality compares: offset, jump size and root, not the designed distance)
+        self._offset, self._jump_size, self._root = offset, jump, root
         AbstractLinearCode.__init__(self, F, n, "Vector", "Syndrome")
         self._dimension = n - len(exponents)
         self._designed_distance = delta
@@ -1529,6 +1564,32 @@ class BCHCode(AbstractLinearCode):
     def _repr_(self):
         return "[%d, %d] BCH Code over %s with designed distance %d" % (
             self._length, self._dimension, _field_name(self._base_field), self._designed_distance)
+
+    def __eq__(self, other):
+        """Sage's BCH equality: the same length, offset, jump size and primitive root (neither the base
+        field nor the designed distance is compared; a LinearCode of the same span is not equal to it).
+
+        EXAMPLES::
+
+            sage: codes.BCHCode(GF(2), 3, 2, offset=1) == codes.BCHCode(GF(2), 3, 2, offset=2)
+            False
+            sage: codes.BCHCode(GF(2), 7, 3) == codes.BCHCode(GF(2), 7, 4)
+            True
+        """
+        if not isinstance(other, BCHCode):
+            return False
+        try:
+            same_root = self._root == other._root
+        except Exception:
+            same_root = False
+        return (self._length == other._length and self._offset == other._offset
+                and self._jump_size == other._jump_size and bool(same_root))
+
+    def __ne__(self, other):
+        return not self == other
+
+    def __hash__(self):
+        return hash((self._length, self._offset, self._jump_size))
 
     def generator_polynomial(self):
         """The monic generator of the cyclic code."""
