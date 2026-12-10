@@ -452,15 +452,21 @@ export function lintPackage(pkg, api, others = []) {
     // so they are not escapes. Only those nodes: any other reference on the same
     // line is judged on its own (astra's CORR-PR68-2 on 18a26195).
     const declaredArgs = new Set();
+    // (of those, the targets stored to and the functions called: an untyped
+    // receiver's attribute in neither is still read, below)
+    const storedTo = new Set();
+    const called = new Set();
     const stored = (x) => {
       if (x?.k === "Tuple" || x?.k === "List") for (const y of x.elts ?? []) stored(y);
       else if (x?.k === "Starred") stored(x.value);
-      else if (x) notEscaping.add(x);
+      else if (x) notEscaping.add(x), storedTo.add(x);
     };
     nodes(tree, (n) => {
       if (n.k === "Attribute") notEscaping.add(n.value);
-      if (n.k === "Call") notEscaping.add(n.func);
+      if (n.k === "Call") notEscaping.add(n.func), called.add(n.func);
       for (const t of n.k === "Assign" || n.k === "Delete" ? n.targets ?? [] : n.k === "AugAssign" || n.k === "AnnAssign" || n.k === "For" || n.k === "AsyncFor" || n.k === "comprehension" ? [n.target] : []) stored(t);
+      // (o.x += 1 reads o.x first)
+      if (n.k === "AugAssign") storedTo.delete(n.target);
       if (n.k === "withitem") stored(n.optional_vars);
       if (n.k === "Call" && n.func?.k === "Name" && BANNED_NAMES.has(n.func.id) && declaration(file, n.line, "name", n.func.id)) {
         for (const a of n.args ?? []) declaredArgs.add(a);
@@ -504,9 +510,16 @@ export function lintPackage(pkg, api, others = []) {
       if ((n.k === "Name" || n.k === "Attribute") && !notEscaping.has(n) && !declaredArgs.has(n)) {
         const t = resolve(n);
         if (t !== null) uses.push({ file, line: n.line, target: t, bound: "any" });
+        // (an untyped receiver's attribute read without a call, such as a bound
+        // method g = ax.get_xlabel: every core member of that name counts, as
+        // for the call, which g may make with any of its parameters)
+        else if (n.k === "Attribute" && !n.attr.startsWith("_")) uses.push({ file, line: n.line, target: "*." + n.attr, bound: "any" });
       } else if (n.k === "Attribute") {
         const t = resolve(n);
         if (t !== null) uses.push({ file, line: n.line, target: t, bound: null });
+        // (read only as the start of a longer reference, as ax.xaxis of ax.xaxis.label:
+        // the member's own level; a call's function is counted by the call, and a target stored to isn't read)
+        else if (!n.attr.startsWith("_") && !called.has(n) && !storedTo.has(n)) uses.push({ file, line: n.line, target: "*." + n.attr, bound: null });
       }
     });
   }
