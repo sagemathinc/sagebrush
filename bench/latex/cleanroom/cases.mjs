@@ -252,6 +252,26 @@ const G_WRAP_FIRST_WORD = String.raw`
 @misc{wa, key = {wa}, note = {${"é"} ${"x".repeat(78)}}}
 @misc{wb, key = {wb}, note = {${"漢"} ${"x".repeat(75)}}}
 `;
+// (#5733: an @string keeps the spaces at its ends, so they survive "#"; spaces from pieces side by side are one; a
+//  field's own ends are trimmed)
+const G_STRING_SPACES = String.raw`
+@string{label = "Prefix "}
+@string{lead = "  Lead"}
+@string{both = "  Mid   dle  "}
+@string{sp = " "}
+@string{chain = label # "Chained "}
+@misc{x, title = label # "Suffix"}
+@misc{y, title = "A" # lead}
+@misc{z, title = "A" # both # "B"}
+@misc{w, title = both}
+@misc{v, title = "A" # sp # sp # "B"}
+@misc{u, title = " Q " # " R "}
+@misc{t, title = {  S  } # label}
+@misc{s, title = label}
+@misc{r, title = "X" # {   } # "Y"}
+@misc{q, title = chain # "End"}
+@misc{p, title = "Pre" # sp, note = sp # "Post"}
+`;
 export const BIB = [
   { id: "all-types", bib: ALL_TYPES, cite: ["*"] },
   { id: "all-types-cited-order", bib: ALL_TYPES, cite: ["unpub", "art", "proc", "book", "misc"] },
@@ -272,6 +292,7 @@ export const BIB = [
   { id: "sort-special-groups", bib: G_SORT_SPECIAL_GROUPS, cite: ["*"] },
   { id: "name-and-wrap-boundaries", bib: G_NAME_AND_WRAP_BOUNDARIES, cite: ["*"] },
   { id: "wrap-first-word", bib: G_WRAP_FIRST_WORD, cite: ["*"] },
+  { id: "string-spaces", bib: G_STRING_SPACES, cite: ["*"] },
 ];
 
 // ---- \the of a dimension: TeX's own printing of a value in pt, for values given exactly in scaled points (sp, 2^-16 pt),

@@ -44,7 +44,9 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
       if (text[i] === "#") { i++; continue; }
       break;
     }
-    return out.replace(/\s+/g, " ").trim();
+    // (white space collapsed but not trimmed: an @string keeps the spaces at its ends, as BibTeX does, so
+    //  label # "Suffix" with label = "Prefix " reads "Prefix Suffix"; a field is trimmed once it is whole)
+    return out.replace(/\s+/g, " ");
   };
   while (i < n) {
     const at = text.indexOf("@", i);
@@ -82,7 +84,7 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
       ws();
       if (!name || text[i] !== "=") break;
       i++;
-      fields.set(name.toLowerCase(), value());
+      fields.set(name.toLowerCase(), value().trim());
     }
     const lk = km[0].toLowerCase();
     if (!bib.entries.has(lk)) bib.entries.set(lk, { type, key: km[0], fields });

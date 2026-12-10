@@ -146,5 +146,23 @@
    "*"
   ],
   "warnings": []
+ },
+ "string-spaces": {
+  "cite": [
+   "*"
+  ],
+  "warnings": [
+   "Warning--to sort, need author or key in x",
+   "Warning--to sort, need author or key in y",
+   "Warning--to sort, need author or key in z",
+   "Warning--to sort, need author or key in w",
+   "Warning--to sort, need author or key in v",
+   "Warning--to sort, need author or key in u",
+   "Warning--to sort, need author or key in t",
+   "Warning--to sort, need author or key in s",
+   "Warning--to sort, need author or key in r",
+   "Warning--to sort, need author or key in q",
+   "Warning--to sort, need author or key in p"
+  ]
  }
 }

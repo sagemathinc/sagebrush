@@ -1,0 +1,17 @@
+
+@string{label = "Prefix "}
+@string{lead = "  Lead"}
+@string{both = "  Mid   dle  "}
+@string{sp = " "}
+@string{chain = label # "Chained "}
+@misc{x, title = label # "Suffix"}
+@misc{y, title = "A" # lead}
+@misc{z, title = "A" # both # "B"}
+@misc{w, title = both}
+@misc{v, title = "A" # sp # sp # "B"}
+@misc{u, title = " Q " # " R "}
+@misc{t, title = {  S  } # label}
+@misc{s, title = label}
+@misc{r, title = "X" # {   } # "Y"}
+@misc{q, title = chain # "End"}
+@misc{p, title = "Pre" # sp, note = sp # "Post"}
