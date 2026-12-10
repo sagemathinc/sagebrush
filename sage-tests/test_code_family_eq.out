@@ -15,3 +15,4 @@ bch n3 offsets False True
 ham vs lin False True True
 golay vs lin False True
 grs vs lin False True
+bch fields True True True
