@@ -225,6 +225,9 @@ export async function openSession(o) {
       let r;
       try { r = await post("/api/sagebrush/renew", {}, cur.token); } catch (e) {
         if (e.reason === "SAGEBRUSH_OFF") pausedUntil = now() + KILL_SWITCH_RETRY_MS;
+        // (a refusal for a renew begun before a sign-out or a re-auth is dropped too: an old sid's SID_DEAD must not
+        //  lapse the session the re-auth began, #6017)
+        if (!live(g)) throw fault("AUTH_LAPSED", "superseded", { superseded: true });
         throw e;
       }
       if (!live(g)) throw fault("AUTH_LAPSED", "superseded", { superseded: true });
@@ -267,7 +270,12 @@ export async function openSession(o) {
       try { return await attempt(name, args); } catch (e) {
         if (!RETRIED.has(e.reason)) throw e;
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out"); // (no renew after a sign-out)
-        await refresh();
+        try { await refresh(); } catch (e2) {
+          // (the renew this call joined was begun before a re-auth and dropped when it landed: one renew for the current
+          //  session, within the deadline, #6134)
+          if (!e2.superseded || !live(g) || over) throw e2;
+          await refresh();
+        }
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out");
         if (over) throw fault("OFFLINE", "past the call's deadline");
         if (connN === n) connectNow(); // (the renew kept the host: a fresh connection all the same)
@@ -278,8 +286,8 @@ export async function openSession(o) {
       }
     } catch (e) {
       if (live(g) && needsPerson(e) && !e.superseded) lapse(lapseReasonOf(e));
-      // (a renew dropped because a re-auth or sign-out came first: signed out, AUTH_LAPSED; re-authenticated, the caller
-      //  may simply call again)
+      // (a renew dropped because a re-auth or sign-out came first, for a call begun before it: signed out, AUTH_LAPSED;
+      //  re-authenticated, the caller may simply call again)
       if (e.superseded) throw signedOut ? fault("AUTH_LAPSED", "signed out") : fault("OFFLINE", "the session was renewed meanwhile: call again");
       throw e;
     }

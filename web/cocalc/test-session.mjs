@@ -462,6 +462,33 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   release(); await settle(); await pr;
   ok(r2.session.placementRevision() === "host-b" && JSON.parse(w2.storage.get("sb-cocalc-session")).host.id === "host-b" && seen.length === 0, "a renew from before the re-auth, answering after it: dropped; host-b stays");
 }
+for (const old of ["a token", "SID_DEAD"]) {
+  // (#6134, #6017: a call begun after a re-auth joins a renew begun before it; that renew's answer, a token or a refusal,
+  //  is dropped, and the call renews for the current session and retries once, the fresh session not lapsed)
+  const w = world();
+  const { files, session } = await w.open();
+  const res = old === "SID_DEAD" ? { status: 401, body: { code: "SID_DEAD" } } : { status: 200, body: { token: "old", exp: w.now() + 900_000, host: w.host } };
+  let release; w.answers["/api/sagebrush/renew"] = [{ defer: new Promise((r) => { release = r; }), res }];
+  w.wire.read = [{ err: { code: "PLACEMENT_STALE" } }, { err: { code: "PLACEMENT_STALE" } }];
+  const before = code(files.read("a")); // (begun before the re-auth: its renew is the old one)
+  await settle();
+  const ra = session.reauth();
+  w.channel(`sb-cocalc:${PROJECT}`).postMessage({ kind: "reauth-code", code: "RC", project: PROJECT });
+  await ra;
+  const fresh = `tok-${w.tokenN}`;
+  const lapses = []; session.on("authLapse", (x) => lapses.push(x));
+  const after = files.read("b").catch((x) => x); // (begun after the re-auth: joins the old renew)
+  await settle();
+  const renews = w.requests.filter((r) => r.url.endsWith("/renew")).length;
+  release(); await settle();
+  const r = await after;
+  const again = w.requests.filter((r) => r.url.endsWith("/renew"));
+  ok(r?.name === "read" && r.args[0] === "b" && r.token === `tok-${w.tokenN}` && fresh !== r.token, `an old renew answering ${old} after a re-auth: the call begun after it renews for the current session and succeeds`, r);
+  ok(again.length === renews + 1 && again.at(-1).init.headers.authorization === `Bearer ${fresh}`, `…one more renew, with the re-auth's token (${old})`, again.map((x) => x.init.headers.authorization));
+  ok(!session.lapsed && session.lapseReason === null && lapses.length === 0, `…and the fresh session is not lapsed (${old})`, { lapsed: session.lapsed, reason: session.lapseReason });
+  ok(await before === "OFFLINE", `…the call begun before the re-auth: OFFLINE, call again (${old})`);
+  ok((await files.read("c")).token === r.token, `…and later calls use the renewed token (${old})`);
+}
 {
   // (re-auth that moves the session: connected to the new host before placementChanged is heard)
   const w = world();
