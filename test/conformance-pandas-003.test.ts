@@ -109,3 +109,14 @@ test("qcut integer payloads: one-unit changes survive JSON transport",()=>{
   const restored=assess(input,g,g,k);
   assert.equal(restored.fixed.length+restored.exact.length,36);
 });
+
+test("observer controls: child reference calls keep the effective -O level (#4372)",()=>{
+  // Runs the script's own child_optimize_flags in each mode, then a child with those flags and the inherited env.
+  const probe="import ast,subprocess,sys\ntree=ast.parse(open(sys.argv[1]).read())\nfn=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='child_optimize_flags']\nif len(fn)!=1:raise SystemExit('child_optimize_flags missing')\nns={'sys':sys};exec(compile(ast.Module(body=fn,type_ignores=[]),sys.argv[1],'exec'),ns)\nchild=subprocess.run([sys.executable,*ns['child_optimize_flags'](),'-c','import sys;print(sys.flags.optimize)'],capture_output=True,text=True,check=True).stdout.strip()\nprint(sys.flags.optimize,child)";
+  for(const [flags,optimize,level] of [[[],undefined,0],[["-O"],undefined,1],[["-OO"],undefined,2],[["-O"],"0",1],[[],"0",0],[[],"1",1],[[],"2",2],
+    [["-O"],"1",1],[["-O"],"2",2],[["-OO"],"1",2],[["-O"],"",1]] as [string[],string|undefined,number][]){
+    const env={...process.env};delete env.PYTHONOPTIMIZE;if(optimize!==undefined)env.PYTHONOPTIMIZE=optimize;
+    const out=execFileSync("python3",[...flags,"-c",probe,join(dir,"observer-controls.py")],{env,encoding:"utf8",timeout:30000}).trim();
+    assert.equal(out,level+" "+level,`${flags.join(" ")||"no flags"} with PYTHONOPTIMIZE=${optimize}`);
+  }
+});
