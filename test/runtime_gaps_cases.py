@@ -540,36 +540,18 @@ class MB(MA): pass
 class MC(MB): pass
 for make in (lambda: type("X", (MA, MB), {}), lambda: type("Y", (MA, MC, MB), {}), lambda: type("Z", (object, MA), {})):
     show("mro", make)
-# (... each base by its __name__ as its metaclass gives it, a str subclass's value, "?" for a non-str, its repr when
-# it has none; bases that compare equal under their metaclass's __eq__ and __hash__ named once; an unhashable one raises)
-class NameMeta(type):
-    @property
-    def __name__(cls): return cls.shown
-class NG(metaclass=NameMeta): shown = "Alpha"
-class NH(NG): shown = "Beta"
+# (... each base by the name its class stores, a str subclass's value; no metaclass code run, so a metaclass's
+# __name__, __hash__ or __eq__ can neither raise nor change the hierarchy while a __bases__ assignment is undone)
 class Text(str): pass
 class NA: pass
 class NB(NA): pass
 NA.__name__ = Text("Renamed")
-class QG(metaclass=NameMeta): shown = 7
-class QH(QG): shown = 8
-class NoName(type):
-    def __getattribute__(cls, n):
-        if n == "__name__": raise AttributeError(n)
-        return super().__getattribute__(n)
-    def __repr__(cls): return "<no name>"
-class RG(metaclass=NoName): pass
-class RH(RG): pass
-class KeyMeta(type):
-    def __eq__(cls, o): return getattr(o, "key", None) == cls.key
-    def __hash__(cls): return hash(cls.key)
-class KE(metaclass=KeyMeta): key = 1
-class KF(KE): pass
-class NoHash(type):
-    def __eq__(cls, o): return True
-    __hash__ = None
-class UC(metaclass=NoHash): pass
-class UD(UC): pass
-for make in (lambda: type("Bad", (NG, NH), {}), lambda: type("Bad", (NA, NB), {}), lambda: type("Bad", (QG, QH), {}),
-             lambda: type("Bad", (RG, RH), {}), lambda: type("Bad", (KE, KF), {}), lambda: type("Bad", (UC, UD), {})):
-    show("mro2", make)
+show("mro2", lambda: type("Bad", (NA, NB), {}))
+calls = []
+class Probe(type):
+    def __eq__(cls, o): calls.append("eq"); return cls is o
+    def __hash__(cls): calls.append("hash"); return 2**60 + len(cls.__qualname__)
+class PA(metaclass=Probe): pass
+class PBB(PA): pass
+show("mro2", lambda: type("Bad", (PA, PBB), {}))
+print("mro2", "eq" in calls)

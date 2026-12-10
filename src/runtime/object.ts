@@ -46,21 +46,16 @@ let versionCounter = 1;
 // Builtin types, filled in as they are created.
 export const T: Record<string, PyType> = Object.create(null);
 
-// CPython's set_mro_error: the remaining lists' heads as a dict's keys (the classes' own __hash__ and
-// __eq__, so heads that compare equal are named once, and an unhashable one raises), each by its
-// __name__ (its repr when it has none; "?" when that isn't a str), in order.
+// CPython's set_mro_error: the remaining lists' heads, each once, by name. Named by the name the class stores (a
+// str subclass's by its value), without running any of the classes' own code: a metaclass's __name__, __hash__ or
+// __eq__ could raise, or change the hierarchy while a __bases__ assignment is being undone.
 function mroError(seqs: PyType[][]): never {
-  const heads = newDict();
-  for (const s of seqs) dictSet(heads, s[0], null);
-  const names: string[] = [];
-  for (const mk of heads.$m.keys()) {
-    const c = dictKeyOf(heads, mk);
-    const n = unbox(getattr(c, "__name__", MISSING_NAME));
-    names.push(n === MISSING_NAME ? hooks.repr(c) : typeof n === "string" ? n : "?");
-  }
+  const names = [...new Set(seqs.map((s) => s[0]))].map((c) => {
+    const n = unbox(c.$name);
+    return typeof n === "string" ? n : "?";
+  });
   raise(T.TypeError, `Cannot create a consistent method resolution order (MRO) for bases ${names.join(", ")}`);
 }
-const MISSING_NAME = {};
 
 function c3Merge(seqs: PyType[][]): PyType[] {
   const out: PyType[] = [];
