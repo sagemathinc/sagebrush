@@ -213,8 +213,7 @@ for v in [2 ** 60 + 2 ** 36 + 1, 2 ** 60 + 2 ** 36, 2 ** 60 + 3 * 2 ** 36, 2 ** 
         if ty is np.int64 and v >= 2 ** 63:
             continue
         case("nv-float32-round.category-%s-%d" % (ty.__name__, v), lambda v=v, ty=ty: valued(lambda: pd.Series([1, None], dtype="category").to_numpy(dtype="float32", na_value=ty(v))))
-        if v < 2 ** 63:  # (past int64, a float Series' fill is master's refusal: not compared here)
-            case("nv-float32-round.float-%s-%d" % (ty.__name__, v), lambda v=v, ty=ty: valued(lambda: pd.Series([1.5, np.nan]).to_numpy(dtype="float32", na_value=ty(v))))
+        case("nv-float32-round.float-%s-%d" % (ty.__name__, v), lambda v=v, ty=ty: valued(lambda: pd.Series([1.5, np.nan]).to_numpy(dtype="float32", na_value=ty(v))))
 # (into a float32 column, a NumPy integer is set after the cast, rounded once: into float32, float64 or no dtype; the
 # same-dtype result is pandas' read-only array, whatever na_value is)
 F32 = lambda: pd.Series([1.5, np.nan], dtype="float32")
@@ -264,3 +263,29 @@ for v in [np.float64(1e40), np.float64(0.1), 0.1, 1e40, -1e300, np.float64(3.402
         for name, (d1, d2) in MIX:
             mk = lambda d1=d1, d2=d2: pd.DataFrame({"a": pd.Series([1.5, np.nan], dtype=d1), "b": pd.Series([np.nan, 2.5] if d2[0] == "f" else [1, 2], dtype=d2)})
             case("nv-mixed-frame.%s-%s-%r" % (name, td, v), lambda mk=mk, v=v, td=td: values_only(lambda: mk().to_numpy(dtype=td, na_value=v)))
+
+# (a NumPy number into a float32 Series' integer or bool target: pandas fills first where the column holds it (its float32
+# value equal to it as numpy compares them), else it casts first and sets the number, as numpy casts it (pandas' result is
+# then read-only, a flag-only difference not compared here); #4103)
+for v in [np.uint64(2 ** 24 + 1), np.int64(2 ** 53 + 1), np.int32(2 ** 24 + 1), np.uint64(2 ** 64 - 1), np.uint64(2 ** 63),
+          np.float64(0.1), np.float64(300.5), np.float64(np.nan), np.int64(3), 2 ** 24 + 1]:
+    for dt in ["int64", "int32", "int8", "uint8", "uint32", bool]:
+        case("nv-f32col-int.%s-%r" % (getattr(dt, "__name__", dt), v), lambda v=v, dt=dt: valued(lambda: F32().to_numpy(dtype=dt, na_value=v)))
+# (past 2**53 only into a narrower target: Sagebrush's numpy has no int64 values beyond 2**53 yet)
+for v in [np.uint64(2 ** 60 + 2 ** 36 + 1), np.int64(-(2 ** 60 + 2 ** 36 + 1))]:
+    for dt in ["int32", "int8", "uint8", "uint32", bool]:
+        case("nv-f32col-int.%s-%r" % (getattr(dt, "__name__", dt), v), lambda v=v, dt=dt: valued(lambda: F32().to_numpy(dtype=dt, na_value=v)))
+# (an integer past int64 into a float Series: filled as numpy assigns it, rounded once; #4103)
+for v in [np.uint64(2 ** 64 - 1), np.uint64(2 ** 63), np.uint64(2 ** 63 + 2 ** 40 + 1), 2 ** 64 - 1]:
+    for mk_name, mk in [("float64", lambda: pd.Series([1.5, np.nan])), ("float32", F32)]:
+        for dt in [None, "float64", "float32", "int8", bool]:
+            case("nv-past-int64.%s-%s-%r" % (mk_name, getattr(dt, "__name__", dt), v), lambda mk=mk, v=v, dt=dt: warned(lambda: mk().to_numpy(dtype=dt, na_value=v)))
+# (a frame without columns, without a dtype: pandas' writable float64 array of shape (rows, 0); #4103)
+for name, mk in [("rows", lambda: pd.DataFrame(index=[0, 1])), ("none", lambda: pd.DataFrame()), ("str-index", lambda: pd.DataFrame(index=["a"]))]:
+    case("no-columns-%s.asarray" % name, lambda mk=mk: show(np.asarray(mk())))
+    case("no-columns-%s.array" % name, lambda mk=mk: show(np.array(mk())))
+    case("no-columns-%s.array-copy-false" % name, lambda mk=mk: show(np.array(mk(), copy=False)))
+    case("no-columns-%s.values" % name, lambda mk=mk: show(mk().values))
+    case("no-columns-%s.to_numpy" % name, lambda mk=mk: show(mk().to_numpy()))
+    case("no-columns-%s.to_numpy-copy" % name, lambda mk=mk: show(mk().to_numpy(copy=True)))
+    case("no-columns-%s.to_numpy-na_value" % name, lambda mk=mk: show(mk().to_numpy(na_value=0)))
