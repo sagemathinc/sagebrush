@@ -11,7 +11,6 @@ constraints, sparse differences) raises NotImplementedError, never a
 plausible answer.
 """
 import functools
-import operator
 import warnings
 from warnings import warn
 from math import sqrt
@@ -35,21 +34,22 @@ def _unsupported(what):
 
 
 def _workers_map(workers):
-    # (SciPy's `workers`: a map-like callable, used as workers(fun, iterable), or an int; None and 1 mean the builtin
-    # map, -1 and other ints above 1 a multiprocessing pool, which Sagebrush does not have; anything else is refused)
-    if workers is None:
+    # (SciPy's `workers`, read where a finite difference first needs it, so an analytic gradient never reads it: a
+    # false value is the builtin map, a callable is used as workers(fun, iterable), anything else is read with int():
+    # 1 is the builtin map, -1 and ints above 1 a multiprocessing pool, which Sagebrush does not have, other ints a
+    # RuntimeError; int() of an array is NumPy's, only for 0-d arrays)
+    if not workers:
         return map
     if callable(workers):
         return workers
-    try:
-        n = operator.index(workers)
-    except TypeError:
-        raise TypeError("workers must be an int or a map-like callable, not %s" % type(workers).__name__) from None
+    if isinstance(workers, np.ndarray) and workers.ndim != 0:
+        raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+    n = int(workers)
     if n == 1:
         return map
     if n == -1 or n > 1:
         _unsupported("workers=%d (a process pool; pass workers=1 or a map-like callable)" % n)
-    raise ValueError("workers must be -1, an int >= 1, or a map-like callable, not %d" % n)
+    raise RuntimeError("Number of workers specified must be -1, an int >= 1, or a map-like callable")
 
 
 def _admit(nbytes, what):
@@ -476,7 +476,7 @@ def _prepare_scalar_function(fun, x0, jac=None, args=(), bounds=None, epsilon=No
             return None
     if bounds is None:
         bounds = (-np.inf, np.inf)
-    workers = _workers_map(workers)
+    workers = workers or map
     sf = ScalarFunction(fun, x0, args, grad, hess, finite_diff_rel_step, bounds, epsilon=epsilon, workers=workers)
     return sf
 
@@ -2122,7 +2122,7 @@ class ScalarFunction:
         self.H_updated = False
         self._lowest_x = None
         self._lowest_f = np.inf
-        workers = _workers_map(workers)
+        workers = workers or map
         finite_diff_options = {}
         if grad in FD_METHODS:
             finite_diff_options['method'] = grad

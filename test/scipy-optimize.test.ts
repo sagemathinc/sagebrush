@@ -65,36 +65,53 @@ print(sorted(set(got)))
 });
 
 // #6623: options={"workers": 1} is SciPy's builtin map (an int passed through
-// to be called raised TypeError); None, 1 and a map-like callable give the
-// same iterates, a process pool (-1, an int above 1) is refused, other values
-// are errors.
+// to be called raised TypeError). As SciPy 1.18.1 (#8642's review, black-box):
+// a false value (0, False, a callable whose bool is False) is the builtin map,
+// a callable is called, anything else is read with int() (1, "1", 1.5,
+// np.True_, a 0-d array are map; an n-d array is a TypeError, "bad" a
+// ValueError, -2 a RuntimeError), and only when a finite difference needs it:
+// with an analytic gradient a pool's worker count is never read. A pool (-1,
+// an int above 1) is refused, as Sagebrush has none.
 test("scipy.optimize: workers=1 is the builtin map, a pool is refused", () => {
   const out = py(`
 import numpy as np
 from scipy.optimize import minimize
 from scipy import optimize
 f = lambda x: float(np.sum((x - 2.0) ** 2))
+jac = lambda x: 2 * (x - 2.0)
 used = []
 def mapper(fn, it):
-    used.append(1)
+    used.append(m)
     return map(fn, it)
+class Off:
+    def __bool__(self):
+        return False
+    def __call__(self, fn, it):
+        raise RuntimeError("mapper unavailable")
+def run(w, **kw):
+    try:
+        r = minimize(f, [0.0, 1.0], method=m, options={"workers": w}, **kw)
+        same = (r.nfev, r.njev, r.nit, r.x.tolist()) == (ref.nfev, ref.njev, ref.nit, ref.x.tolist())
+        return "same" if same else "differs %s" % np.round(r.x, 6).tolist()
+    except Exception as e:
+        return type(e).__name__
 for m in ("BFGS", "CG"):
     ref = minimize(f, [0.0, 1.0], method=m)
-    for w in (1, np.int64(1), mapper, 0, -2, 2, -1, "1", 1.0):
-        try:
-            r = minimize(f, [0.0, 1.0], method=m, options={"workers": w})
-            same = (r.nfev, r.njev, r.nit, r.x.tolist()) == (ref.nfev, ref.njev, ref.nit, ref.x.tolist())
-            print(m, "same" if same else "differs", np.round(r.x, 6).tolist())
-        except Exception as e:
-            print(m, type(e).__name__)
-print(bool(used), optimize.approx_derivative(f, [0.0, 1.0], workers=1).round(6).tolist())
+    print(m, *[run(w) for w in (1, np.int64(1), mapper, 0, False, np.int64(0), np.False_, Off(), np.True_, "1",
+                                1.5, np.array(1))])
+    print(m, *[run(w) for w in (np.array([1]), np.array([[1]]), np.array([1, 1]), -2, "bad", 2, -1)])
+    ref = minimize(f, [0.0, 1.0], method=m, jac=jac)
+    print(m, "jac", *[run(w, jac=jac) for w in (2, -1)])
+print(used.count("BFGS") > 0, used.count("CG") > 0)
+for w in (1, 0):
+    print(optimize.approx_derivative(f, [0.0, 1.0], workers=w).round(6).tolist())
 `);
   const each = (m: string) => [
-    `${m} same [2.0, 2.0]`, `${m} same [2.0, 2.0]`, `${m} same [2.0, 2.0]`,
-    `${m} ValueError`, `${m} ValueError`, `${m} NotImplementedError`, `${m} NotImplementedError`,
-    `${m} TypeError`, `${m} TypeError`,
+    `${m}` + " same".repeat(12),
+    `${m} TypeError TypeError ValueError RuntimeError ValueError NotImplementedError NotImplementedError`,
+    `${m} jac same same`,
   ];
-  assert.equal(out, [...each("BFGS"), ...each("CG"), "True [-4.0, -2.0]", ""].join("\n"));
+  assert.equal(out, [...each("BFGS"), ...each("CG"), "True True", "[-4.0, -2.0]", "[-4.0, -2.0]", ""].join("\n"));
 });
 
 // OPT671-WORK-1 (astra): what an optimizer step keeps at once is admitted
