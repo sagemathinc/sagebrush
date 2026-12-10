@@ -5,7 +5,7 @@
 //   bun web/project/test-project-port.mjs
 import { FakeFileSync } from "./file-sync.ts";
 import { projectPort, PROJECT_BOUNDS } from "./project-port.ts";
-import { fileHandler } from "../shell/file-channel.ts";
+import { fileHandler, HELD_FILES } from "../shell/file-channel.ts";
 import { attachProjectFiles } from "./notebook-files.ts";
 
 let failures = 0;
@@ -78,6 +78,48 @@ function session(opts = {}) {
   ok((await s.req("stat", { path: "/course/hw1/nope.txt" })).error === "ENOENT", "a missing file: ENOENT");
   ok((await s.req("open", { path: "/course/hw1/data" })).error === "EISDIR", "a folder opened as a file: EISDIR");
   ok((await s.readAll("/course/big.bin")).length === 1000, "a file outside the notebook's folder is read (the project is Python's /)");
+}
+
+// ---- files open at once, read in turn (#5377): each fetched once, charged once against the session's bound
+{
+  const s = session({ bounds: { fileBytes: 100, sessionBytes: 8, entries: 100 }, listMs: 0 });
+  s.fs.put("/course/hw1/a.txt", "AAAA");
+  s.fs.put("/course/hw1/b.txt", "BBBB");
+  const A = await s.req("open", { path: "/course/hw1/a.txt" });
+  const B = await s.req("open", { path: "/course/hw1/b.txt" });
+  const read = (path, fid, pos) => s.req("read", { path, fid, pos, max: 1 }).then((b) => (b.error ? b.error : dec(b)));
+  const got = [await read("/course/hw1/a.txt", A.fid, 0), await read("/course/hw1/b.txt", B.fid, 0), await read("/course/hw1/a.txt", A.fid, 1), await read("/course/hw1/b.txt", B.fid, 1)];
+  ok(got.join(",") === "A,B,A,B", `A, B, A, B interleaved: each its own bytes, within the session's bound of the two files (${got.join(",")})`);
+  ok(s.fs.calls.read === 2, `two files open at once, read in turn: each fetched once (${s.fs.calls.read} reads)`);
+}
+// (a change elsewhere is still seen: a slot is checked against its file's revision at every read; the others kept)
+{
+  const s = session({ listMs: 0 });
+  s.fs.put("/course/hw1/a.txt", "AAAA");
+  s.fs.put("/course/hw1/b.txt", "BBBB");
+  const A = await s.req("open", { path: "/course/hw1/a.txt" });
+  const B = await s.req("open", { path: "/course/hw1/b.txt" });
+  const read = (path, fid, pos) => s.req("read", { path, fid, pos, max: 1 }).then((b) => (b.error ? b.error : dec(b)));
+  await read("/course/hw1/a.txt", A.fid, 0);
+  await read("/course/hw1/b.txt", B.fid, 0);
+  s.fs.put("/course/hw1/a.txt", "aaaa");
+  const r = await read("/course/hw1/a.txt", (await s.req("open", { path: "/course/hw1/a.txt" })).fid, 2);
+  ok(r === "a" && s.fs.calls.read === 3, `a file changed elsewhere is fetched again, not served from its old slot (${r}, ${s.fs.calls.read} reads)`);
+  ok((await read("/course/hw1/b.txt", B.fid, 2)) === "B" && s.fs.calls.read === 3, `b's slot is kept meanwhile (${s.fs.calls.read} reads)`);
+}
+// (the slots' bound: past HELD_FILES files the oldest is dropped, and fetched again when read)
+{
+  const s = session();
+  const n = HELD_FILES + 1;
+  const fid = [];
+  for (let i = 0; i < n; i++) s.fs.put(`/course/hw1/f${i}.txt`, `file ${i}`);
+  for (let i = 0; i < n; i++) fid.push((await s.req("open", { path: `/course/hw1/f${i}.txt` })).fid);
+  for (let i = 0; i < n; i++) await s.req("read", { path: `/course/hw1/f${i}.txt`, fid: fid[i], pos: 0, max: 1 });
+  ok(s.fs.calls.read === n, `${n} files read once each (${s.fs.calls.read} reads)`);
+  const last = await s.req("read", { path: `/course/hw1/f${n - 1}.txt`, fid: fid[n - 1], pos: 5, max: 9 });
+  ok(dec(last) === `${n - 1}` && s.fs.calls.read === n, `the newest ${HELD_FILES} are held: no fetch (${s.fs.calls.read} reads)`);
+  const first = await s.req("read", { path: "/course/hw1/f0.txt", fid: fid[0], pos: 5, max: 9 });
+  ok(dec(first) === "0" && s.fs.calls.read === n + 1, `the oldest was dropped: fetched again, its bytes right (${s.fs.calls.read} reads)`);
 }
 
 // ---- the bounds: refused with words, never truncated

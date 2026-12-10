@@ -147,9 +147,9 @@ async function handler(check) {
   await put(ws, "/w/b.txt", "bbb");
   const b = (await call("open", { path: "/w/b.txt" })).json;
   await call("read", { path: "/w/b.txt", fid: b.fid, pos: 0, max: 3 });
-  check(h.held() === 3, `a second file replaces the slot (one slot: ${h.held()} B held)`);
+  check(h.held() === 3, `a file replaced after its open: its slot dropped, the second file's held (${h.held()} B held)`);
   h.drop();
-  check(h.held() === 0, "the end drops the slot");
+  check(h.held() === 0, "the end drops the slots");
   // notebooks and boards are refused in this PR
   await ws.create("/w/nb.ipynb", { content: { cells: [] } });
   check(err(await call("open", { path: "/w/nb.ipynb" })) === "EACCES", "opening a notebook: EACCES (r1 §4.2)");

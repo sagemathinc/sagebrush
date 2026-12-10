@@ -56,12 +56,20 @@ export type FilePort = Pick<CommandPort, "live" | "turn" | "canon" | "check" | "
   ws(): { stat(p: string, o: { admit: CommandPort["check"] }): Promise<unknown> };
 };
 
-type Slot = { path: string; fid: string; rev: number; bytes: Uint8Array } | null;
+type Slot = { fid: string; rev: number; bytes: Uint8Array };
 type Entry = { kind: string; fid?: string; rev?: number; size?: number; updated?: number; path?: string };
+
+/** The read slots' bounds: the files read last, at most HELD_FILES of them and HELD_BYTES in all (the newest always
+ * kept, whatever its size), so files open at once don't evict each other (#5377), and no more is held than one file
+ * at the read bounds (64 MB: a project file's, and bash.read_bytes's default). */
+export const HELD_FILES = 16;
+export const HELD_BYTES = 64 * 2 ** 20;
 
 /** The handler of one command's PageChannel, over its run's port. `inflight` counts what it has started and not finished. */
 export function fileHandler(port: FilePort) {
-  let slot: Slot = null;
+  // (each path's slot, the least recently used first)
+  const slots = new Map<string, Slot>();
+  const heldBytes = () => [...slots.values()].reduce((n, s) => n + s.bytes.length, 0);
   let inflight = 0;
   const ws = () => port.ws();
   const stat = async (p: string): Promise<Entry | undefined> => (p === "/" ? { kind: "folder", fid: "/", rev: 0, size: 0, updated: 0 } : ((await ws().stat(p, { admit: port.check })) as any));
@@ -72,15 +80,22 @@ export function fileHandler(port: FilePort) {
     if (e.kind !== "file") throw port.refuse("EACCES", p, "a notebook or board: open it in its editor");
     return e;
   };
-  // (the bytes of the file at p, which must still be fid: the slot if its key still holds, else one atomic read)
+  // (the bytes of the file at p, which must still be fid: p's slot if its key still holds, else one atomic read into
+  // it, the oldest other slots dropped past the bounds)
   const bytesOf = async (p: string, fid: string): Promise<{ rev: number; bytes: Uint8Array }> => {
+    const was = slots.get(p);
+    slots.delete(p);
     const e = dataFile(p, await stat(p), "EBADF");
     if (e.fid !== fid) throw port.refuse("EBADF", p, "the file was removed");
-    if (slot && slot.path === p && slot.fid === fid && slot.rev === (e.rev ?? 0)) return slot;
-    slot = null;
-    const r = await port.readCapped(p);
-    if (r.entry.fid !== fid) throw port.refuse("EBADF", p, "the file was removed");
-    slot = { path: p, fid, rev: r.entry.rev ?? 0, bytes: r.content };
+    let slot = was && was.fid === fid && was.rev === (e.rev ?? 0) ? was : null;
+    if (!slot) {
+      const r = await port.readCapped(p);
+      if (r.entry.fid !== fid) throw port.refuse("EBADF", p, "the file was removed");
+      slot = { fid, rev: r.entry.rev ?? 0, bytes: r.content };
+    }
+    slots.delete(p);
+    slots.set(p, slot);
+    for (const k of slots.keys()) if (k !== p && (slots.size > HELD_FILES || heldBytes() > HELD_BYTES)) slots.delete(k);
     return slot;
   };
   const alive = (p: string) => {
@@ -240,7 +255,7 @@ export function fileHandler(port: FilePort) {
                     // of it goes stale, as os.write(fd, b"") on a file)
                     if (!body.length && a.mode !== "replace" && c.base) return { fid: c.base.fid, rev: c.base.rev, size: c.size };
                     const at = await port.commit(q, c.content!, c.base);
-                    if (slot?.path === q) slot = null;
+                    slots.delete(q);
                     return { fid: at.fid, rev: at.rev, size: c.content!.length };
                   }),
                 ) as any;
@@ -260,10 +275,10 @@ export function fileHandler(port: FilePort) {
     handler,
     /** nothing this handler started is still running */
     quiet: () => inflight === 0,
-    /** (r1 §2.2 step 10) drop the slot */
-    drop: () => void (slot = null),
-    /** (tests) the slot's size */
-    held: () => slot?.bytes.length ?? 0,
+    /** (r1 §2.2 step 10) drop the slots */
+    drop: () => slots.clear(),
+    /** (tests) the slots' size in all */
+    held: heldBytes,
   };
 }
 
