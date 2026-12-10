@@ -11253,20 +11253,29 @@ def _ws_call(name, ns, args, nargout):
         return 0.0
     if name in ("who", "whos"):
         words = [_text(a) for a in args]
-        src = ns
+        src, gl = ns, set()
         if any(w.lower() == "-file" for w in words):
-            # (who/whos -file NAME: the variables in that MAT-file, as load would read them, not the workspace's)
+            # (who/whos -file NAME: the variables in that MAT-file, read as load reads them, not the workspace's; the
+            # word after -file is the file name, even one that starts with a dash)
             i = [w.lower() for w in words].index("-file")
             if i + 1 >= len(words):
                 raise _err("%s: -file must be followed by a file name." % name)
-            got = _matfile("load", {}, [Char(words[i + 1])], 1)
-            src = dict(got.a[0]) if type(got) is Struct and got.a else {}
+            src, gl = {}, set()
+            for n, v, g in _mat_file_vars(words[i + 1]):
+                src[n] = v
+                if g:
+                    gl.add(n)
             words = words[:i] + words[i + 2:]
         vs = sorted(src) if src is not ns else sorted(_ws_vars(ns))
+        # (name patterns: wildcards, or regular expressions after -regexp, each kept if any matches)
+        regexp = any(w.lower() == "-regexp" for w in words)
         want = [w for w in words if not w.startswith("-")]
         if want:
-            chosen = set(_glob_select(want, vs))
-            vs = [v for v in vs if v in chosen]
+            if regexp:
+                vs = [v for v in vs if any(_re.search(w, v) for w in want)]
+            else:
+                chosen = set(_glob_select(want, vs))
+                vs = [v for v in vs if v in chosen]
         if name == "who":
             if nargout >= 1:
                 return Cell([Char(v) for v in vs], (len(vs), 1))
@@ -11274,10 +11283,19 @@ def _ws_call(name, ns, args, nargout):
                 _write("\nYour variables are:\n\n" + "  ".join(vs) + "  \n\n")
             return NOVAL
         vals = [(v, src[v] if src is not ns else ns["_k_" + v if v in _PYKW else v]) for v in vs]
+        if src is ns:
+            gl = {v for v in vs if v in _globals}
+
+        def cplx(x):
+            return _isnumlike(x) and not _sp.isreal(x)
         if nargout >= 1:
+            # (whos's nine fields, as its page lists them; nesting: the base workspace, function '' at level 1)
             return Struct([{"name": Char(v), "size": _box(np.array([float(x) for x in _dims(x)]).reshape((-1, 1))),
-                            "bytes": float(_bytes(x)), "class": Char(class_(x))} for v, x in vals], (len(vals), 1),
-                          ["name", "size", "bytes", "class"])
+                            "bytes": float(_bytes(x)), "class": Char(class_(x)), "global": v in gl,
+                            "sparse": type(x) is Sparse, "complex": bool(cplx(x)),
+                            "nesting": _struct1({"function": Char(""), "level": 1.0}), "persistent": False}
+                           for v, x in vals], (len(vals), 1),
+                          ["name", "size", "bytes", "class", "global", "sparse", "complex", "nesting", "persistent"])
         if vals:
             w = max(4, max(len(v) for v in vs))
             # (the size column as wide as the widest size, 14 at least)
@@ -11285,7 +11303,7 @@ def _ws_call(name, ns, args, nargout):
             lines = ["  %s      %sBytes  Class     Attributes" % ("Name".ljust(w), "Size".ljust(sw + 2)), ""]
             for v, x in vals:
                 size = "x".join(str(d) for d in _dims(x)).ljust(sw)
-                attrs = ", ".join(a for a, on in (("sparse", type(x) is Sparse), ("complex", _isnumlike(x) and not _sp.isreal(x))) if on)
+                attrs = ", ".join(a for a, on in (("global", v in gl), ("sparse", type(x) is Sparse), ("complex", cplx(x))) if on)
                 lines.append(("  %s      %-14s%7d  %-10s%s" % (v.ljust(w), size, _bytes(x), class_(x), attrs)).rstrip() if attrs else
                              "  %s      %-14s%7d  %-10s" % (v.ljust(w), size, _bytes(x), class_(x)))
             _write("\n".join(lines) + "\n\n")
@@ -13363,6 +13381,21 @@ def _matfile(name, ns, args, nargout):
     if name == "load":
         return _load(mat, ns, rest, flags, nargout)
     return _save(mat, ns, rest, flags, args)
+
+
+def _mat_file_vars(fname):
+    """a MAT-file's variables as (name, value, global) triples, as load reads them (who/whos -file)"""
+    import _matlab_mat as mat
+    path = _mat_path(fname, True)
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read()
+    except OSError:
+        raise _err("Unable to find file or directory '%s'." % fname, "MATLAB:load:couldNotReadFile")
+    try:
+        return mat.read(data)
+    except mat.MatError as e:
+        raise _err("Unable to read MAT-file %s: %s." % (fname, e), "MATLAB:load:unableToReadMatFile")
 
 
 def _mat_path(f, must_exist):

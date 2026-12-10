@@ -762,11 +762,18 @@ test("who and whos -file list a MAT-file's variables, not the workspace's; prope
     "v = who('-file', 't.mat'); disp(v')",
     "s = whos('-file', 't.mat'); disp({s.name})",
     "p = properties(MException('Msg:ID', 'MsgText')); disp(p')",
+    // (the Codex review's rows: -regexp filters, in the workspace and a file; whos's nine fields; a stored complex
+    // value with a zero imaginary part stays complex, 16 bytes)
+    "alpha = 1; beta = 2; save('r.mat', 'alpha', 'beta'); disp(who('-file', 'r.mat', '-regexp', '^a')'), disp(who('-regexp', '^be')')",
+    "f = fopen('r.mat'); b = fread(f, Inf, '*uint8'); fclose(f); g = fopen('-prefix.mat', 'w'); fwrite(g, b, 'uint8'); fclose(g); gamma = 3; save('matlab.mat', 'gamma'); disp(who('-file', '-prefix.mat')')",
+    "sp = sparse([1 0; 0 2]); z = complex(1, 0); save('u.mat', 'sp', 'z'); S = whos('-file', 'u.mat'); disp(strjoin(fieldnames(S)', ' ')), disp([S.sparse S.complex S.bytes])",
   ].join("\n"))).map((l) => l.trim());
   assert.deepEqual(out, [
     "Your variables are:", "a  b",
     "Name      Size            Bytes  Class     Attributes", "b         1x3                24  double",
     "{'a'}    {'b'}", "{'a'}    {'b'}",
     "{'identifier'}    {'message'}    {'cause'}    {'stack'}    {'Correction'}",
+    "{'alpha'}", "{'beta'}", "{'alpha'}    {'beta'}",
+    "name size bytes class global sparse complex nesting persistent", "1     0     0     1    56    16",
   ], out.join("\n"));
 });

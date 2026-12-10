@@ -194,6 +194,10 @@ def _matrix(payload, e):
         a = re_.reshape(_stored(dims)) if n else np.zeros(_stored(dims), dtype=re_.dtype)
         if is_logical:
             a = a != 0
+        if is_complex and a.dtype.itemsize == 16:
+            # (stored complex stays complex, a zero imaginary part included, as complex() makes it: _box would make
+            # 1 + 0i real)
+            return name, a, is_global
         return name, (_m._box(a) if a.dtype.kind in "fbc" and a.dtype.itemsize in (1, 8, 16) else _m._canon(a)), is_global
     if cls == 4:  # char
         codes = []
