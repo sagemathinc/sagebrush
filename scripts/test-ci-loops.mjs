@@ -18,13 +18,13 @@ const buckets = /^export const WEB_BUCKETS = (\[[\s\S]*?\n\]);/m.exec(readFileSy
 const WEB_BUCKETS = JSON.parse(buckets.replace(/,(\s*\])/g, "$1"));
 
 // a step's run block, dedented, from its `- name:` line
-function runBlock(name, from = "") {
-  const lines = yml.split("\n");
+function runBlock(name, from = "", source = yml) {
+  const lines = source.split("\n");
   const at = lines.findIndex((line) => line === `      - name: ${name}`);
   if (at < 0) throw new Error(`no step named ${name}`);
   let i = at + 1;
   while (lines[i] !== "        run: |") {
-    if (!/^ {8}\S/.test(lines[i]) && !/^ {10}/.test(lines[i])) throw new Error(`${name}: no run block`);
+    if (lines[i] !== "" && !/^ {8}\S/.test(lines[i]) && !/^ {10}/.test(lines[i])) throw new Error(`${name}: no run block`);
     i++;
   }
   const body = [];
@@ -113,45 +113,152 @@ for (const [label, env] of [["an unknown group", { WEB_GROUPS: "notebook no-such
   if (run(browser, { env }).status === 0) fail(`web-browser with ${label}: the step passed`);
 }
 
-// board-a's first-paint gate (#4638): the browser step's env must set the variable web/board/bench.mjs reads (its
-// name taken from bench.mjs), to '1' on the nightly run, a dispatch and ci-local.py and to '0' where a loaded runner
-// is shared; and with CI set, bench's own gate expression must gate on the first value and not on the second
-function stepEnv(name) {
-  const lines = yml.split("\n");
+// board-a's first-paint gate (#4638): the browser step's effective env (workflow, job, then step env, as Actions
+// layers them; CI=true from the runner unless one sets it) must set the variable web/board/bench.mjs reads (its name
+// taken from bench.mjs) so that bench's own budget code, run on a 752 ms first paint, fails the step on the nightly
+// run, a dispatch and ci-local.py and passes where a loaded runner is shared; and board-a must run the bench
+const stepName = "browser groups ${{ matrix.groups }}";
+// (a YAML mapping's `KEY: value` entries at one indent, between `head` (a line index) and the next less-indented
+// line: plain or quoted scalars, a trailing comment dropped; a block scalar (| >) is refused)
+function mapping(lines, head, indent) {
   const env = {};
-  for (let i = lines.indexOf(`      - name: ${name}`) + 1; i < lines.length && lines[i] !== "        run: |" && /^ {8}/.test(lines[i]); i++) {
-    const m = /^ {10}([A-Za-z_]\w*): (.*)$/.exec(lines[i]);
-    if (m) env[m[1]] = m[2];
+  const pad = " ".repeat(indent);
+  for (let i = head + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*(#.*)?$/.test(line)) continue;
+    if (!line.startsWith(pad)) break;
+    const m = new RegExp(`^${pad}([A-Za-z_][\\w-]*):\\s+(.*)$`).exec(line);
+    if (!m) continue;
+    let v = m[2];
+    if (v.startsWith("'")) v = /^'((?:[^']|'')*)'/.exec(v)[1].replace(/''/g, "'");
+    else if (v.startsWith('"')) v = JSON.parse(/^"(?:[^"\\]|\\.)*"/.exec(v)[0]);
+    else if (/^[|>]/.test(v)) throw new Error(`${m[1]}: a block scalar this check doesn't read`);
+    else v = v.replace(/\s+#.*$/, "");
+    env[m[1]] = v;
   }
   return env;
 }
-// (an evaluator of exactly github.event_name, '…' literals, ==, !=, && and ||, which yield an operand as JavaScript's do)
+function envChain(source) {
+  const lines = source.split("\n");
+  const at = lines.indexOf(`      - name: ${stepName}`);
+  if (at < 0) throw new Error(`no step named ${stepName}`);
+  let job = at;
+  while (job > 0 && !/^ {2}[A-Za-z0-9_-]+:\s*$/.test(lines[job])) job--;
+  const within = (from, to, re) => { for (let i = from; i < to; i++) if (re.test(lines[i])) return i; return -1; };
+  let end = at + 1;
+  while (end < lines.length && !(/^ {0,6}\S/.test(lines[end]))) end++;
+  const steps = within(job, at, /^ {4}steps:\s*$/);
+  const top = within(0, lines.length, /^env:\s*$/);
+  const jobEnv = within(job, steps < 0 ? at : steps, /^ {4}env:\s*$/);
+  const stepEnvAt = within(at, end, /^ {8}env:\s*$/);
+  return [top < 0 ? {} : mapping(lines, top, 2), jobEnv < 0 ? {} : mapping(lines, jobEnv, 6), stepEnvAt < 0 ? {} : mapping(lines, stepEnvAt, 10)];
+}
+// (an evaluator of exactly github.event_name, '…' literals, ==, !=, !, && and || and parentheses: && and || yield
+// an operand, and == compares strings case-insensitively, as GitHub's do)
 function evalExpr(value, event) {
-  const m = /^\$\{\{\s*([\s\S]*?)\s*\}\}$/.exec(value);
-  if (!m) return value;
-  if (!/^(?:\s|'[^']*'|github\.event_name|==|!=|&&|\|\||[()])*$/.test(m[1])) throw new Error(`an expression this evaluator doesn't model: ${value}`);
-  return Function("event", `return (${m[1].replace(/github\.event_name/g, "event")});`)(event);
+  const m = /^\s*\$\{\{\s*([\s\S]*?)\s*\}\}\s*$/.exec(value);
+  if (!m) {
+    if (value.includes("${{")) throw new Error(`an expression this evaluator doesn't model: ${value}`);
+    return value;
+  }
+  const toks = [];
+  const re = /\s*(?:'((?:[^']|'')*)'|(github\.event_name)\b|(==|!=|&&|\|\||!|\(|\)))/y;
+  for (let r; re.lastIndex < m[1].length;) {
+    if (!(r = re.exec(m[1]))) throw new Error(`an expression this evaluator doesn't model: ${value}`);
+    toks.push(r[1] !== undefined ? { v: r[1].replace(/''/g, "'") } : r[2] ? { v: event } : { op: r[3] });
+  }
+  let i = 0;
+  const peek = (op) => toks[i]?.op === op && ++i;
+  const truthy = (v) => !(v === "" || v === false || v === null);
+  const eq = (a, b) => (typeof a === "string" && typeof b === "string" ? a.toLowerCase() === b.toLowerCase() : Number(a) === Number(b));
+  const primary = () => {
+    if (peek("!")) return !truthy(primary());
+    if (peek("(")) { const v = or(); if (!peek(")")) throw new Error(`unbalanced: ${value}`); return v; }
+    const t = toks[i++];
+    if (!t || t.op) throw new Error(`an expression this evaluator doesn't model: ${value}`);
+    return t.v;
+  };
+  const cmp = () => { let v = primary(); for (;;) { if (peek("==")) v = eq(v, primary()); else if (peek("!=")) v = !eq(v, primary()); else return v; } };
+  const and = () => { let v = cmp(); while (peek("&&")) { const w = cmp(); v = truthy(v) ? w : v; } return v; };
+  const or = () => { let v = and(); while (peek("||")) { const w = and(); v = truthy(v) ? v : w; } return v; };
+  const v = or();
+  if (i !== toks.length) throw new Error(`an expression this evaluator doesn't model: ${value}`);
+  return typeof v === "boolean" ? String(v) : v;
 }
 const bench = readFileSync(join(root, "web", "board", "bench.mjs"), "utf8");
-const gateLines = [/^const ci = .*$/m.exec(bench), /^out\.paintGated = .*$/m.exec(bench)];
-const gateVar = gateLines[1] && /process\.env\.(\w+)/.exec(gateLines[1][0].replace(/process\.env\.CI\b/g, ""));
-checks++;
-if (!gateLines[0] || !gateVar) fail("web/board/bench.mjs: no `const ci = ...` and `out.paintGated = ...process.env.NAME...` lines to read the paint gate from");
-else {
-  const browserEnv = stepEnv("browser groups ${{ matrix.groups }}");
-  const gated = (value) => Function("process", "out", `${gateLines[0][0]}\n${gateLines[1][0]}\nreturn out.paintGated;`)(
-    { env: { CI: "true", ...(value === undefined ? {} : { [gateVar[1]]: value }) } }, {});
-  if (!(gateVar[1] in browserEnv)) fail(`web-browser: the step's env has no ${gateVar[1]} (web/board/bench.mjs's paint gate), only ${Object.keys(browserEnv).join(" ")}`);
+// (the findings for a ci.yml text and a bench.mjs text; `count` adds to the checks)
+function paintGate(ymlText, benchText, count) {
+  const findings = [];
+  // bench's budget code, from `const misses = [];` to its exit status, run on a measured first paint alone
+  const budget = /^const misses = \[\];$[\s\S]*?^if \(failed .*process\.exitCode = 1;$/m.exec(benchText);
+  const gateLine = /^out\.paintGated = .*$/m.exec(benchText);
+  const gateVar = gateLine && /process\.env\.(\w+)/.exec(gateLine[0].replace(/process\.env\.CI\b/g, ""));
+  count();
+  if (!budget || !gateVar) return ["web/board/bench.mjs: no budget code (`const misses = [];` to `if (failed ...) process.exitCode = 1;`) with an `out.paintGated = ...process.env.NAME...` line to read the paint gate from"];
+  const exitOn = (env) => {
+    const proc = { env, exitCode: undefined };
+    Function("process", "out", "failed", "console", budget[0])(proc, { firstPaint: 752 }, false, { log() {} });
+    return proc.exitCode ?? 0;
+  };
+  const chain = envChain(ymlText);
+  // (only the variables bench's budget code reads are evaluated: other env values may use contexts this check doesn't
+  // model)
+  const reads = new Set([...budget[0].matchAll(/process\.env\.(\w+)/g)].map((r) => r[1]));
+  const effective = (event) => Object.fromEntries(Object.entries(Object.assign({ CI: "true" }, ...chain)).filter(([k]) => reads.has(k)).map(([k, v]) => [k, evalExpr(v, event)]));
+  if (!(gateVar[1] in chain[2])) findings.push(`web-browser: the step's env has no ${gateVar[1]} (web/board/bench.mjs's paint gate), only ${Object.keys(chain[2]).join(" ")}`);
   else {
     for (const [event, want] of [["schedule", "1"], ["workflow_dispatch", "1"], ["local", "1"], ["pull_request", "0"], ["push", "0"], ["merge_group", "0"]]) {
-      checks++;
-      const value = evalExpr(browserEnv[gateVar[1]], event);
-      if (value !== want) fail(`web-browser: ${gateVar[1]} is ${JSON.stringify(value)} on ${event}, not '${want}'`);
-      if (gated(value) !== (want === "1")) fail(`web-browser: on ${event} (${gateVar[1]}=${value}, CI=true) bench.mjs's first paint is ${gated(value) ? "" : "not "}gated`);
+      count();
+      const env = effective(event);
+      if (env[gateVar[1]] !== want) findings.push(`web-browser: ${gateVar[1]} is ${JSON.stringify(env[gateVar[1]])} on ${event}, not '${want}'`);
+      const status = exitOn(env);
+      if (status !== (want === "1" ? 1 : 0)) findings.push(`web-browser: on ${event} (${gateVar[1]}=${env[gateVar[1]]}, CI=${env.CI}) bench.mjs's budget code exits ${status} on a 752 ms first paint`);
     }
   }
-  checks++;
-  if (gated(undefined)) fail(`web/board/bench.mjs: with CI=true and no ${gateVar[1]} the first paint is gated; this check expects unset to mean off`);
+  count();
+  if (exitOn({ CI: "true" }) !== 0) findings.push(`web/board/bench.mjs: with CI=true and no ${gateVar[1]} a 752 ms first paint fails; this check expects unset to mean off`);
+  count();
+  const r = run(runBlock(stepName, 'failed=""', ymlText), { env: { WEB_GROUPS: "board-a" } });
+  if (!r.ran.some(([g, cmd]) => g === "board-a" && cmd === "node web/board/bench.mjs")) findings.push(`web-browser board-a: doesn't run node web/board/bench.mjs (ran ${r.ran.map(([, c]) => c).join("; ")})`);
+  return findings;
+}
+report(paintGate(yml, bench, () => checks++));
+// its controls: [label, file, good, bad, caught]: an edit that breaks the gate must be caught, and a YAML spelling
+// or case Actions reads the same must not be
+{
+  const G = "          BOARD_PAINT_GATE: ${{ (github.event_name == 'merge_group' || github.event_name == 'pull_request' || github.event_name == 'push') && '0' || '1' }}";
+  const step = `      - name: ${stepName}\n`;
+  const stepEnv = new RegExp(`(${step.replace(/[$()*+.?[\\\]^{|}]/g, "\\$&")})( {8}env:\n(?:(?: {10}.*)?\n)*?)( {8}run: \\|\n(?:(?: {10}.*)?\n)*?)(?= {0,8}\\S)`);
+  const gateControls = [
+    ["the gate's key renamed", "yml", G, G.replace("BOARD_PAINT_GATE", "BOARD_FIRST_PAINT_GATE"), true],
+    ["the nightly run turned off, in upper case", "yml", "== 'push')", "== 'push' || github.event_name == 'SCHEDULE')", true],
+    ["CI set false on the step", "yml", G, `${G}\n          CI: 'false'`, true],
+    ["BOARD_BUDGET=0 on the step", "yml", G, `${G}\n          BOARD_BUDGET: '0'`, true],
+    ["board-a without the bench", "yml", "              node web/board/bench.mjs\n", "", true],
+    ["bench's gated overrun a note", "bench", "(out.paintGated ? misses : (out.paintNotes ??= []))", "(out.paintGated ? (out.paintNotes ??= []) : misses)", true],
+    ["an event name in upper case", "yml", "== 'push')", "== 'PUSH')", false],
+    ["a comment after the gate", "yml", G, `${G} # Shared runners report slow paint`, false],
+    ["the gate double-quoted", "yml", G, G.replace("GATE: ", 'GATE: "') + '"', false],
+    ["a blank line after the step's name", "yml", step, `${step}\n`, false],
+    ["the step's env below its run", "yml", stepEnv, "$1$3$2", false],
+  ];
+  for (const [label, file, good, bad, caught] of gateControls) {
+    checks++;
+    const text = file === "yml" ? yml : bench;
+    if (typeof good === "string" ? !text.includes(good) : !good.test(text)) {
+      fail(`paint-gate control ${label}: ${file === "yml" ? "ci.yml" : "bench.mjs"} no longer has ${good}`);
+      continue;
+    }
+    const mutant = text.replace(good, bad);
+    let found;
+    try {
+      found = paintGate(file === "yml" ? mutant : yml, file === "yml" ? bench : mutant, () => {});
+    } catch (e) {
+      found = [String(e.message)];
+    }
+    if (caught && found.length === 0) fail(`paint-gate control ${label}: not caught`);
+    if (!caught && found.length) fail(`paint-gate control ${label}: wrongly caught: ${found.join("; ")}`);
+  }
 }
 report(check("conformance", conformance, { stopsAtFailure: false, expectGroups: ["node", "deno", "bun"] }));
 report(check("modes", modes, { stopsAtFailure: false, expectGroups: ["sage", "magma-matlab", "numeric", "aux"] }));
