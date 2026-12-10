@@ -661,7 +661,8 @@ def line_3d(data_frame=None, x=None, y=None, z=None, color=None, labels=None, ti
             traces.append(_Trace([cols[0][j] for j in idx], [cols[1][j] for j in idx], [cols[2][j] for j in idx],
                                  str(k), palette[i % len(palette)],
                                  [_json_column([v[j] for j in idx], dtype) for v, dtype in originals]))
-        legend_title = labels.get(color, color) if isinstance(color, str) else "color"
+        # An array (not a column name) is named by its argument, so labels renames it by "color", as x/y/z above.
+        legend_title = labels.get(color, color) if isinstance(color, str) else labels.get("color", "color")
     return Figure(traces, names, title, legend_title)
 
 

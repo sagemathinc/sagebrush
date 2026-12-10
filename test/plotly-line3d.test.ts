@@ -186,6 +186,27 @@ print(g)
   ].join("\n"));
 });
 
+test("labels renames an array color by its argument name, as x/y/z (#4753)", () => {
+  // An array argument is named by the argument, so labels={"color": ...} renames it: legend title and hover prefix.
+  // A color column is renamed by its own name only.
+  const out = py(`
+import numpy as np
+import plotly.express as px
+for f in (px.line_3d(x=[1,2,3], y=[1,2,3], z=[1,2,3], color=["a","b","a"], labels={"color":"Group"}),
+          px.line_3d(x=np.array([1,2]), y=[1,2], z=[1,2], color=np.array([1,2]), labels={"color":"G", "x":"X"}),
+          px.line_3d(x=[1,2], y=[1,2], z=[1,2], color=["a","b"]),
+          px.line_3d({"x":[1,2], "y":[1,2], "z":[1,2], "k":["a","b"]}, x="x", y="y", z="z", color="k", labels={"color":"G"})):
+    print(f.layout.legend.title.text, [t.hovertemplate for t in f.data])
+`);
+  assert.equal(out, [
+    "Group ['Group=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'Group=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>']",
+    "G ['G=1<br>X=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'G=2<br>X=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>']",
+    "color ['color=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'color=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>']",
+    "k ['k=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'k=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>']",
+    "",
+  ].join("\n"));
+});
+
 test("show() emits Plotly figure JSON: every trace's points, color, name and axis titles", () => {
   const out = py(`
 import json, base64, struct
