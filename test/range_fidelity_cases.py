@@ -39,3 +39,23 @@ print("hash", hash(range(3)), hash(range(0)), hash(range(1, 2)), hash(range(0, 1
 print("equal hash", hash(range(0)) == hash(range(5, 5)), hash(range(1, 2)) == hash(range(1, 2, 7)), range(1, 2) == range(1, 2, 7))
 print("bool", bool(range(2**63)), bool(range(0)), bool(range(2**70, 2**70 + 1)))
 print("None", hash(None), hash((None,)), hash((1, None)), sorted(map(str, {None, (None, 1), 0})))
+
+# The iterator's type: range_iterator while start, stop, step, the length and the last step fit in a C long
+# (CPython's range_iter and range_reverse), longrange_iterator past that.
+L = 2**63
+for c in [(-2, 2**53 - 1), (0, 10**30), (0, L - 1), (0, L), (-L, 0), (-L - 1, 0), (L - 1, 0, -1), (L - 5, L - 1, 3),
+          (-L + 3, -L + 100, 3), (-L + 2, -L + 100, 3), (L - 3, L - 100, -3), (L - 2, 0, -L), (5, 0, -L), (0, 5, L - 1)]:
+    r = range(*c)
+    print("iter", c, type(iter(r)).__name__, type(reversed(r)).__name__)
+print("rev", list(reversed(range(2**60, 2**60 + 3))), list(reversed(range(L - 1, L - 7, -2))))
+
+# Argument counts, for the small and the wide form alike, with CPython's messages.
+for r in (range(3), range(2**53 - 1, -2), range(10**30)):
+    for name, args in [("count", ()), ("index", ()), ("count", (1, 2)), ("__len__", (1,)), ("__bool__", (1,)),
+                       ("__iter__", (1,)), ("__reversed__", (1,)), ("__contains__", ()), ("__getitem__", ()),
+                       ("__repr__", (1,)), ("__hash__", (1,))]:
+        try:
+            getattr(r, name)(*args)
+            print("arity", name, "no error")
+        except TypeError as e:
+            print("arity", name, e)

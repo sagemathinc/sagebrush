@@ -3622,14 +3622,30 @@ export class PyBigRange {
   }
 }
 class BigRangeIter {
+  n = 0;
   constructor(public cur: bigint, public left: bigint, public step: bigint) {}
   $next(): any {
     if (this.left <= 0n) return DONE;
+    if ((++this.n & 65535) === 0) O.pollInterrupt();
     const v = this.cur;
     this.cur += this.step;
     this.left--;
     return O.normBig(v);
   }
+}
+// (CPython's iterator over a range past a C long: longrange_iterator)
+class LongRangeIter extends BigRangeIter {}
+const LONG_HI = 9223372036854775807n, LONG_LO = -9223372036854775808n;
+const fitsLong = (v: bigint) => v >= LONG_LO && v <= LONG_HI;
+// (CPython's range_iter and range_reverse: a range_iterator when start, stop, step, the length and the last
+// step taken all fit in a C long, else a longrange_iterator)
+function bigRangeIter(r: PyBigRange, reverse: boolean): BigRangeIter {
+  const { start, stop, step } = r, n = r.length;
+  let small = fitsLong(start) && fitsLong(stop) && fitsLong(step) && n <= LONG_HI;
+  if (small && !reverse && n > 0n) small = step > 0n ? stop <= LONG_HI - (step - 1n) : stop >= LONG_LO + (-1n - step);
+  if (small && reverse) small = step !== LONG_LO && (step > 0n ? start >= LONG_LO + step : start <= LONG_HI + step);
+  const Cls = small ? BigRangeIter : LongRangeIter;
+  return reverse ? new Cls(start + (n - 1n) * step, n, -step) : new Cls(start, n, step);
 }
 const rangeArg = (v: any) => O.index(v);
 // (a range's slice, as CPython's compute_slice: exact, from the slice's
@@ -3645,6 +3661,7 @@ const rangeSearch = (r: any, x: any, mode: "contains" | "index" | "count"): any 
   const it = O.iter(r);
   let i = 0, n = 0;
   for (let v = it.$next(); v !== DONE; v = it.$next(), i++) {
+    if ((i & 65535) === 65535) O.pollInterrupt();
     if (v === x || O.truth(O.eq(v, x))) {
       if (mode === "contains") return true;
       if (mode === "index") return i;
@@ -3677,8 +3694,8 @@ export function makeRange(a: any, b: any = undefined, c: any = undefined): any {
   return new PyRange(args[0] as number, args[1] as number, args[2] as number);
 }
 const bigRangeMethods: Record<string, (r: PyBigRange, ...a: any[]) => any> = {
-  __iter__: (r) => new BigRangeIter(r.start, r.length, r.step),
-  __reversed__: (r) => new BigRangeIter(r.start + (r.length - 1n) * r.step, r.length, -r.step),
+  __iter__: (r) => bigRangeIter(r, false),
+  __reversed__: (r) => bigRangeIter(r, true),
   __len__: (r) => {
     const n = r.length;
     if (n > 9223372036854775807n) raise(T.OverflowError, "Python int too large to convert to C ssize_t");
@@ -4128,9 +4145,9 @@ function iteratorType(name: string, jsClass: any, call?: (...a: any[]) => any): 
   return iteratorClass;
 }
 iteratorType("list_iterator", O.ListIter);
-iteratorType("range_iterator", O.RangeIter);
-// A range too long for doubles has its own Python iterator type.
-iteratorType("longrange_iterator", BigRangeIter);
+// (a range too long for doubles iterates as a range_iterator while it fits in a C long, as CPython's)
+bindClass(BigRangeIter, iteratorType("range_iterator", O.RangeIter));
+iteratorType("longrange_iterator", LongRangeIter);
 iteratorType("str_ascii_iterator", O.StrIter);
 iteratorType("dict_keyiterator", O.DictIter);
 iteratorType("dict_valueiterator", O.DictValueIter);
@@ -5237,7 +5254,17 @@ for (const [bt, Cls] of [[T.bytes, PyBytes], [T.bytearray, PyByteArray]] as cons
 // Big ranges share the range type: each method dispatches on the class.
 for (const [name, bf] of Object.entries(bigRangeMethods)) {
   const f = T.range.$dict.get(name);
-  method(T.range, name, (r: any, ...a: any[]) => (r instanceof PyBigRange ? bf(r, ...a) : f(r, ...a)));
+  // (an argument count checked first, for both forms, with CPython's messages: its methods' and its slot
+  // wrappers')
+  const k = bf.length - 1;
+  const arity = (n: number) =>
+    name === "index" || name === "count" ? `range.${name}() takes exactly one argument (${n} given)`
+      : name === "__reversed__" ? `range.__reversed__() takes no arguments (${n} given)`
+      : `expected ${k} argument${k === 1 ? "" : "s"}, got ${n}`;
+  method(T.range, name, (r: any, ...a: any[]) => {
+    if (a.length !== k) raise(T.TypeError, arity(a.length));
+    return r instanceof PyBigRange ? bf(r, ...a) : f(r, ...a);
+  });
 }
 {
   const eq = T.range.$dict.get("__eq__");

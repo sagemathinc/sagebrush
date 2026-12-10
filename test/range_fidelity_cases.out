@@ -10,3 +10,51 @@ hash -8338477496398685190 2676694398852732306 -1269592299258668772 -181656739415
 equal hash True True True
 bool True False True
 None 4238894112 9181102132670838864 -1278408582678055408 ['(None, 1)', '0', 'None']
+iter (-2, 9007199254740991) range_iterator range_iterator
+iter (0, 1000000000000000000000000000000) longrange_iterator longrange_iterator
+iter (0, 9223372036854775807) range_iterator range_iterator
+iter (0, 9223372036854775808) longrange_iterator longrange_iterator
+iter (-9223372036854775808, 0) longrange_iterator longrange_iterator
+iter (-9223372036854775809, 0) longrange_iterator longrange_iterator
+iter (9223372036854775807, 0, -1) range_iterator longrange_iterator
+iter (9223372036854775803, 9223372036854775807, 3) longrange_iterator range_iterator
+iter (-9223372036854775805, -9223372036854775708, 3) range_iterator range_iterator
+iter (-9223372036854775806, -9223372036854775708, 3) range_iterator longrange_iterator
+iter (9223372036854775805, 9223372036854775708, -3) range_iterator longrange_iterator
+iter (9223372036854775806, 0, -9223372036854775808) range_iterator longrange_iterator
+iter (5, 0, -9223372036854775808) range_iterator longrange_iterator
+iter (0, 5, 9223372036854775807) longrange_iterator range_iterator
+rev [1152921504606846978, 1152921504606846977, 1152921504606846976] [9223372036854775803, 9223372036854775805, 9223372036854775807]
+arity count range.count() takes exactly one argument (0 given)
+arity index range.index() takes exactly one argument (0 given)
+arity count range.count() takes exactly one argument (2 given)
+arity __len__ expected 0 arguments, got 1
+arity __bool__ expected 0 arguments, got 1
+arity __iter__ expected 0 arguments, got 1
+arity __reversed__ range.__reversed__() takes no arguments (1 given)
+arity __contains__ expected 1 argument, got 0
+arity __getitem__ expected 1 argument, got 0
+arity __repr__ expected 0 arguments, got 1
+arity __hash__ expected 0 arguments, got 1
+arity count range.count() takes exactly one argument (0 given)
+arity index range.index() takes exactly one argument (0 given)
+arity count range.count() takes exactly one argument (2 given)
+arity __len__ expected 0 arguments, got 1
+arity __bool__ expected 0 arguments, got 1
+arity __iter__ expected 0 arguments, got 1
+arity __reversed__ range.__reversed__() takes no arguments (1 given)
+arity __contains__ expected 1 argument, got 0
+arity __getitem__ expected 1 argument, got 0
+arity __repr__ expected 0 arguments, got 1
+arity __hash__ expected 0 arguments, got 1
+arity count range.count() takes exactly one argument (0 given)
+arity index range.index() takes exactly one argument (0 given)
+arity count range.count() takes exactly one argument (2 given)
+arity __len__ expected 0 arguments, got 1
+arity __bool__ expected 0 arguments, got 1
+arity __iter__ expected 0 arguments, got 1
+arity __reversed__ range.__reversed__() takes no arguments (1 given)
+arity __contains__ expected 1 argument, got 0
+arity __getitem__ expected 1 argument, got 0
+arity __repr__ expected 0 arguments, got 1
+arity __hash__ expected 0 arguments, got 1
