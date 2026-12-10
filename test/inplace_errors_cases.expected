@@ -231,3 +231,14 @@ x = 0; x **= -2**70 ! ZeroDivisionError zero to a negative power
 x = I(0); x **= -1 ! ZeroDivisionError zero to a negative power
 x = 2**70 * 0; x **= -1 ! ZeroDivisionError zero to a negative power
 x = 0; x **= -1.0 ! ZeroDivisionError zero to a negative power
+x = float('nan'); x **= None ! TypeError unsupported operand type(s) for **=: 'float' and 'NoneType'
+x = 1; x |= float('nan') ! TypeError unsupported operand type(s) for |=: 'int' and 'float'
+x = float('nan'); x @= float('nan') ! TypeError unsupported operand type(s) for @=: 'float' and 'float'
+x = -0.0; x <<= None ! TypeError unsupported operand type(s) for <<=: 'float' and 'NoneType'
+x = 0; x **= -(2**1024) ! OverflowError int too large to convert to float
+x = False; x **= -(2**1024) ! OverflowError int too large to convert to float
+0 ** -(2**1024) ! OverflowError int too large to convert to float
+False ** -(2**1024) ! OverflowError int too large to convert to float
+pow(0, -(2**1024)) ! OverflowError int too large to convert to float
+(2**1024) ** -1 ! OverflowError int too large to convert to float
+0 ** -(2**1023) ! ZeroDivisionError zero to a negative power

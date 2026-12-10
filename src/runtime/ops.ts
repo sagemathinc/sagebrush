@@ -442,7 +442,8 @@ export function binaryDunder(a: any, b: any, op: string): any {
   // (an in-place operator's fallback names its own symbol, "+=" or "**=", as
   // CPython's binary_iop: taken here, for these operands, before any method
   // runs, so that an operator a method runs names its own, #3473)
-  const sym = iopOp === op && iopA === a && iopB === b ? (op === "pow" ? "**" : bsym) + "=" : bsym;
+  // (Object.is: a NaN operand is the same operand, #8790)
+  const sym = iopOp === op && Object.is(iopA, a) && Object.is(iopB, b) ? (op === "pow" ? "**" : bsym) + "=" : bsym;
   iopOp = iopA = iopB = undefined;
   const ta = typeOf(a), tb = typeOf(b);
   const r = binaryNumeric(a, b, op);
@@ -941,7 +942,8 @@ function powSlow(a: any, b: any): any {
   }
   if (isPyInt(a) && isPyInt(b)) {
     if (big(b) >= 0n) return normBig(big(a) ** big(b));
-    if (big(a) === 0n) raise(T.ZeroDivisionError, "zero to a negative power");
+    // (both converted to float first, as CPython's int power: an operand past
+    // float's range is its OverflowError, before zero's ZeroDivisionError)
     return floatPow(fv(a)!, fv(b)!);
   }
   const [x, y] = fv2(a, b);
