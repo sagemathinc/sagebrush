@@ -36,12 +36,14 @@ export const CHROME_START_MS = 60_000;
  * if given, is told the final error's message (both attempts' reasons) as soon
  * as the second attempt fails, BEFORE its kill and the wait for its exit: a
  * caller can report why at once, whatever the cleanup then takes.
+ * With `page: true`, an attempt also waits (DEVTOOLS_PAGE_MS) for Chrome's first page target, given back as `page`:
+ * a Chrome that says its port and then exits, or never shows a page, fails that attempt and is retried (#3576).
  * The caller owns the successful child, its profile and their eventual cleanup.
  * @param {string | ((attempt: number) => string)} profile
  * @param {(profile: string, attempt: number) => import("node:child_process").ChildProcess} launch
  * @param {number | ((attempt: number) => number)} [ms]
- * @param {{ kill?: (child: import("node:child_process").ChildProcess) => (void | Promise<unknown>), failed?: (message: string) => void }} [options] */
-export async function startChrome(profile, launch, ms = CHROME_START_MS, { kill = (c) => { c.kill("SIGKILL"); }, failed } = {}) {
+ * @param {{ kill?: (child: import("node:child_process").ChildProcess) => (void | Promise<unknown>), failed?: (message: string) => void, page?: boolean }} [options] */
+export async function startChrome(profile, launch, ms = CHROME_START_MS, { kill = (c) => { c.kill("SIGKILL"); }, failed, page = false } = {}) {
   /** @type {string[]} */
   const reasons = [];
   /** @param {string} last */
@@ -60,7 +62,7 @@ export async function startChrome(profile, launch, ms = CHROME_START_MS, { kill 
     }
     try {
       const port = await devtoolsPort(dir, typeof ms === "function" ? ms(attempt) : ms, { child });
-      return { child, port, profile: dir };
+      return { child, port, profile: dir, page: page ? await devtoolsPage(port, DEVTOOLS_PAGE_MS, { child }) : undefined };
     } catch (error) {
       let reason = /** @type {Error} */ (error).message;
       const running = Boolean(child.pid) && child.exitCode === null && child.signalCode === null;
@@ -102,7 +104,9 @@ export async function devtoolsPort(profile, ms = CHROME_START_MS, { child } = {}
   const t = Date.now();
   for (;;) {
     try {
-      const port = Number(readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]);
+      // (only a complete first line: Chrome writes "<port>\n<path>\n", and a partial write can show "4" of "43210")
+      const text = readFileSync(join(profile, "DevToolsActivePort"), "utf8"), nl = text.indexOf("\n");
+      const port = nl > 0 ? Number(text.slice(0, nl)) : NaN;
       if (port > 0) return port;
     } catch {}
     if (watch?.error) throw new Error(`Chrome couldn't start (${watch.error.code ?? watch.error.message}) (${profile}: ${listProfile(profile)})${stderrText(watch)}`);
@@ -116,22 +120,38 @@ export async function devtoolsPort(profile, ms = CHROME_START_MS, { child } = {}
   }
 }
 
+/** How long devtoolsPage waits for a page target by default. */
+export const DEVTOOLS_PAGE_MS = 10_000;
 /** Chrome's first page target (from http://127.0.0.1:port/json), asked again every 100 ms until one is there,
  * within `ms`.  Chrome writes DevToolsActivePort before its DevTools listener takes connections, so the first
- * ask can be refused (ECONNREFUSED) or answered before the page exists (#3576); a timeout says the last reason.
+ * ask can be refused (ECONNREFUSED) or answered before the page exists (#3576).  Each ask may take what is left
+ * of `ms` (a slow but valid answer is waited for), and none outlives it.  Given its process, { child }, a Chrome
+ * that exits fails at once, with the tail of its stderr; a timeout says the last reason.
  * @param {number} port
- * @param {number} [ms] */
-export async function devtoolsPage(port, ms = 10_000) {
+ * @param {number} [ms]
+ * @param {{ child?: import("node:child_process").ChildProcess }} [options] */
+export async function devtoolsPage(port, ms = DEVTOOLS_PAGE_MS, { child } = {}) {
+  const watch = child ? watchChrome(child) : null;
   const end = Date.now() + ms;
   let last = "no answer";
   for (;;) {
+    if (watch?.error) throw new Error(`devtoolsPage: Chrome couldn't start (${watch.error.code ?? watch.error.message})${stderrText(watch)}`);
+    if (child && (child.exitCode !== null || child.signalCode !== null)) {
+      await Promise.race([watch?.closed, new Promise((r) => setTimeout(r, 1000))]);
+      throw new Error(`devtoolsPage: Chrome exited (${child.exitCode ?? child.signalCode}) after saying its DevTools port ${port}, before showing a page${stderrText(watch)}`);
+    }
+    const left = end - Date.now();
+    if (left <= 0) throw new Error(`devtoolsPage: Chrome's DevTools on port ${port} showed no page within ${ms / 1000} s (last: ${last})`);
     try {
-      const page = (await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(Math.max(100, Math.min(2000, end - Date.now()))) })).json()).find((/** @type {{ type: string }} */ t) => t.type === "page");
+      const page = (await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(left) })).json()).find((/** @type {{ type: string }} */ t) => t.type === "page");
       if (page) return page;
       last = "no page target yet";
-    } catch (e) { last = String(/** @type {Error} */ (e)?.message ?? e); }
-    if (Date.now() >= end) throw new Error(`devtoolsPage: Chrome's DevTools on port ${port} showed no page within ${ms / 1000} s (last: ${last})`);
-    await new Promise((r) => setTimeout(r, 100));
+    } catch (e) {
+      // (Node's fetch says only "fetch failed": the code, e.g. ECONNREFUSED, is on its cause)
+      const err = /** @type {Error & { cause?: { code?: string } }} */ (e), code = err?.cause?.code;
+      last = String(err?.message ?? e) + (code && !String(err?.message).includes(code) ? ` (${code})` : "");
+    }
+    await new Promise((r) => setTimeout(r, Math.max(0, Math.min(100, end - Date.now()))));
   }
 }
 

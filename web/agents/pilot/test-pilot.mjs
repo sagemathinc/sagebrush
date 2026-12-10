@@ -15,7 +15,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { devtoolsPage, startChrome } from "../../test-port.mjs";
+import { startChrome } from "../../test-port.mjs";
 import { buildSite, siteFile } from "./serve.ts";
 
 const here = new URL(".", import.meta.url).pathname;
@@ -35,13 +35,12 @@ const base = `http://127.0.0.1:${server.port}`;
 
 let chrome, ws;
 try {
-  // (Chrome's start, shared: its DevTools port once announced, one retry, and a failure that says why: web/test-port.mjs)
+  // (Chrome's start, shared: its DevTools port and first page, one retry, and a failure that says why: web/test-port.mjs)
   const started = await startChrome(profile, () => (chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1280,900", "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true })),
-    undefined, { kill: (c) => { try { process.kill(-c.pid, "SIGKILL"); } catch {} } });
+    undefined, { kill: (c) => { try { process.kill(-c.pid, "SIGKILL"); } catch {} }, page: true });
   chrome = started.child;
-  // (Chrome writes DevToolsActivePort before its listener takes connections: /json is asked until it shows a page)
-  const page = await devtoolsPage(started.port);
-  ws = new WebSocket(page.webSocketDebuggerUrl);
+  // (page: Chrome writes DevToolsActivePort before its listener takes connections, so /json is asked until it shows a page)
+  ws = new WebSocket(started.page.webSocketDebuggerUrl);
   await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; setTimeout(() => no(new Error("socket")), 5000); });
   let n = 0; const pending = new Map(), errors = [];
   ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) pending.get(m.id)?.(m); if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails?.exception?.description ?? m.params.exceptionDetails?.text); };
