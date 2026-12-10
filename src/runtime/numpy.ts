@@ -7090,9 +7090,9 @@ newBuiltinModule("_numpy", (m) => {
   // extrapolates, else be its bounds_error and below and above its fill values.  Each point as the Python loop's:
   // bisect_left over x, the interval clipped to the inner ones, its weights a and b and the row a * y[hi] + b * y[lo];
   // then the fills, above before below.  The rows, a new C-order (k, ncols) float64 array; null wherever the loop
-  // returns None (a zero-width interval, a NaN in any row, be not a bool or true with a point out of range, a fill
-  // not exactly a float64 1-d ndarray of 1 or ncols values) or would not run (x or y not exactly float64 ndarrays of
-  // those shapes, a point not a float).
+  // returns None (a zero-width interval, an overflowing subtraction, a NaN in any row, be not a bool or true with a
+  // point out of range, a fill not exactly a float64 1-d ndarray of 1 or ncols values) or would not run (x or y not
+  // exactly float64 ndarrays of those shapes, a point not a float).
   fn("interp1d_linear_rows", (vs: any, xp: any, yp: any, ext: any, be: any, below: any, above: any) => {
     if (!(xp instanceof NDArray && Obj.typeOf(xp) === A && xp.dt === D.float64 && xp.shape.length === 1)) return null;
     if (!(yp instanceof NDArray && Obj.typeOf(yp) === A && yp.dt === D.float64 && yp.shape.length === 2)) return null;
@@ -7124,9 +7124,13 @@ newBuiltinModule("_numpy", (m) => {
       }
       const hi = Math.min(Math.max(l, 1), n - 1), lo = hi - 1;
       const xlo = ad[ao + lo * as], xhi = ad[ao + hi * as];
-      const dx = xhi - xlo;
+      const dx = xhi - xlo, d = v - xlo;
       if (dx === 0) return null;
-      const a = (v - xlo) / dx, b = (xhi - v) / dx;
+      // (an overflowing subtraction, an infinite difference of finite values, SciPy's x_hi - x_lo or x_new - x_lo:
+      // _call_linear's to report by the over mode)
+      if (Number.isFinite(xlo) && ((!Number.isFinite(dx) && Number.isFinite(xhi)) ||
+                                   (!Number.isFinite(d) && Number.isFinite(v)))) return null;
+      const a = d / dx, b = (xhi - v) / dx;
       for (let c = 0; c < ncols; c++) {
         const r = a * yd[yo + hi * rs + c * cs] + b * yd[yo + lo * rs + c * cs];
         if (r !== r) return null;

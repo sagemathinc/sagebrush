@@ -176,6 +176,7 @@ def _ascending_f64(x, y, axis):
 
 _F64 = np.dtype(np.float64)
 _FINISH_Y = _Interpolator1D._finish_y
+_INF = float("inf")
 _FAST_X_MAX = 16  # (x_new arrays of up to this many points take interp1d's point-by-point path)
 
 
@@ -195,6 +196,34 @@ def _fast_points(x):
                 return None
         return x, (len(x),)
     return None
+
+
+def _sub_overflows(d, a, b):
+    """Where the difference d = a - b of arrays overflowed: an infinite difference of finite values."""
+    return np.isinf(d) & np.isfinite(a) & np.isfinite(b)
+
+
+def _overflowed(d, a, b):
+    """_sub_overflows for Python floats."""
+    return abs(d) == _INF and abs(a) < _INF and abs(b) < _INF
+
+
+def _report_overflow(name):
+    """NumPy's floating-point overflow in the ufunc name, by the over error mode (np.seterr, np.errstate)."""
+    mode = np.geterr()["over"]
+    msg = "overflow encountered in " + name
+    if mode == "warn":
+        import warnings
+        warnings.warn(msg, RuntimeWarning, stacklevel=2)
+    elif mode == "raise":
+        raise FloatingPointError(msg)
+    elif mode == "print":
+        import sys
+        print("Warning: " + msg, file=sys.stderr)
+    elif mode == "call":
+        raise NameError("python callback specified for overflow (in  %s) but no function found." % name)
+    elif mode == "log":
+        raise NameError("log specified for overflow (in %s) but no object with write method found." % name)
 
 
 def _fill_row(fill, ncols, dtype):
@@ -404,6 +433,8 @@ class interp1d(_Interpolator1D):
                 dx = x_hi - x_lo
                 if dx == 0:
                     return None, False
+                if _overflowed(dx, x_hi, x_lo) or _overflowed(v - x_lo, v, x_lo):
+                    return None, False  # (an overflowing subtraction: _call_linear's to report, by the over mode)
                 a = (v - x_lo) / dx
                 b = (x_hi - v) / dx
                 row = [a * p + b * q for p, q in zip(_y[hi].tolist(), _y[lo].tolist())]
@@ -457,9 +488,17 @@ class interp1d(_Interpolator1D):
         x_hi = self.x[hi]
         y_lo = self._y[lo]
         y_hi = self._y[hi]
+        dx = x_hi - x_lo
+        d_lo = x_new - x_lo
+        # (SciPy's two subtractions, x_hi - x_lo then x_new - x_lo: an overflow in either reported as NumPy's
+        # subtract reports it, by the over error mode)
+        if np.isinf(dx).any() and _sub_overflows(dx, x_hi, x_lo).any():
+            _report_overflow("subtract")
+        if np.isinf(d_lo).any() and _sub_overflows(d_lo, x_new, x_lo).any():
+            _report_overflow("subtract")
         y_new = (
-            ((x_new - x_lo) / (x_hi - x_lo))[:, None] * y_hi
-            + ((x_hi - x_new) / (x_hi - x_lo))[:, None] * y_lo
+            (d_lo / dx)[:, None] * y_hi
+            + ((x_hi - x_new) / dx)[:, None] * y_lo
         )
         return y_new
 

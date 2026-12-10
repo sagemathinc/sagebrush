@@ -324,3 +324,48 @@ for ax in (-1, 1):
 `);
   assert.equal(out, "(3, 2, 2) True True\n(3,) True\n(3, 2, 2) True True\n(3,) True\n");
 });
+
+test("interp1d linear: an overflowing x_hi - x_lo or x_new - x_lo reported by np.errstate's over mode, on every path (#4918)", () => {
+  // (SciPy's _call_linear subtracts x_hi - x_lo and x_new - x_lo as NumPy arrays: an infinite difference of finite
+  // values is NumPy's "overflow encountered in subtract", raised, warned, printed or ignored by the over mode, before
+  // any bounds check or fill; the fast paths (a float, a few points, the runtime call) leave it to the general path,
+  // whose values are unchanged; infinite knots or points overflow nothing)
+  const out = py(`
+import warnings
+import numpy as np
+from scipy.interpolate import interp1d
+B = 1.7e308
+def run(f, x, mode='raise'):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            with np.errstate(over=mode):
+                r = f(x)
+        except FloatingPointError as e:
+            return "FloatingPointError: %s" % e
+    return "%s %s" % (np.asarray(r).tolist(), [str(m.message) for m in w])
+f = interp1d([-B, B], [[0., 10.]], fill_value='extrapolate')
+print(run(f, 0.0), "|", run(lambda v: f._evaluate(np.array([v])), 0.0))
+print(run(f, [0.0, 1.0]), "|", run(f, np.zeros(40)), "|", run(f, np.nan))
+print(run(f, 0.0, 'warn'), "|", run(f, 0.0, 'ignore'), "|", run(f, np.zeros(0)))
+print(run(interp1d([-B, B], [[0., 10.]]), 0.0), "|", run(interp1d([-B, B], [[0., 10.]], bounds_error=False), 1.0))
+g = interp1d([-B, -1.6e308], [[0., 10.]], fill_value='extrapolate')
+print(run(g, B), "|", run(lambda v: np.round(g(v), 9), 0.0))
+x32 = np.array([-3e38, 3e38], dtype=np.float32)
+print(run(interp1d(x32, np.array([[0., 10.]]), fill_value='extrapolate'), 0.0))
+print(run(interp1d([-np.inf, 0., 1.], [[1., 2., 3.]], fill_value='extrapolate'), [-5.0, 0.5]))
+print(run(interp1d([0., 1., 2.], [[0., 10., 30.]], fill_value='extrapolate'), [0.5, 1.5, 3.0]))
+`);
+  const E = "FloatingPointError: overflow encountered in subtract";
+  assert.equal(out, [
+    `${E} | ${E}`,
+    `${E} | ${E} | ${E}`,
+    "[0.0] ['overflow encountered in subtract'] | [0.0] [] | [[]] []",
+    `${E} | ${E}`,
+    `${E} | [170.0] []`,
+    E,
+    "[[nan, 2.5]] []",
+    "[[5.0, 20.0, 50.0]] []",
+    "",
+  ].join("\n"));
+});
