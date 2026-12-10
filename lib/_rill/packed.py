@@ -70,10 +70,12 @@ class Packed:
         return sum(1 for e in self if e is value or e == value)
 
     def index(self, value, start=0, stop=2147483647):
-        # (list.index's bounds: integers, negative ones counting from the end, out-of-range ones clipped)
-        if not isinstance(start, int) or not isinstance(stop, int):
+        # (list.index's bounds: integers or objects with __index__, never None; negative ones counting from the end,
+        # out-of-range ones clipped)
+        import operator
+        if start is None or stop is None:
             raise TypeError("slice indices must be integers or have an __index__ method")
-        start, stop, _ = slice(start, stop).indices(len(self))
+        start, stop, _ = slice(operator.index(start), operator.index(stop)).indices(len(self))
         for i in range(start, stop):
             e = self[i]
             if e is value or e == value:

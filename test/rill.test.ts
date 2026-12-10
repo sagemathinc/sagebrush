@@ -2389,13 +2389,22 @@ for allowance in (7000000, 40000000):
     r[-1].append(mem.open_bytes())
 mem._allowance = saved
 from _rill.packed import from_list
-try:
-    from_list("integer", [1, 2, 1]).index(1, None); r.append("ok")
-except TypeError:
-    r.append("TypeError")
+p, l = from_list("integer", [1, 2, 1]), [1, 2, 1]
+class Bound:
+    def __index__(self):
+        return 1
+def call(seq, *bounds):
+    try:
+        return seq.index(1, *bounds)
+    except TypeError:
+        return "TypeError"
+# (list.index's bounds: None is a TypeError, an object with __index__ a bound)
+r.append([[call(seq, *b) for b in ((None,), (0, None), (Bound(),), (0, Bound()), ("1",))] for seq in (p, l)])
 print(json.dumps(r))
 `);
-  assert.deepEqual(got, [["refused", null, 0], ["ok", 0, 0], "TypeError"]);
+  assert.deepEqual(got.slice(0, 2), [["refused", null, 0], ["ok", 0, 0]]);
+  assert.deepEqual(got[2][0], ["TypeError", "TypeError", 2, 0, "TypeError"]);
+  assert.deepEqual(got[2][0], got[2][1]);
 });
 
 // packed.py is rill-more, imported on a packed vector's first use only: sorting a plain vector long enough for the
