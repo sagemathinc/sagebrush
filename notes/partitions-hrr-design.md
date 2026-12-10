@@ -36,8 +36,8 @@
    $2^e$).
    - One correction to the printed formula (2.8): for $k = 4k_2$ the product
      is $-A_4(n_1)A_{k_2}(n_2)$.
-   - It is checked against Selberg's sum (2.1) for all $n$ with $k < 700$,
-     and for sampled $n$ with $k < 6000$.
+   - It is checked against Selberg's sum (2.1) for all $n$ with $k < 300$,
+     and for 2000 sampled $(k, n)$ with $300 \le k < 6000$.
 2. **The term**, simplified to
    $t_k = \pm 2^{w+2}\sqrt{3\,num/(den\,k)}\prod_i\cos(\pi p_i/q_i)\,U(C/k)/(24n-1)$.
 3. **The sum** runs from $k = N$ down to 1, so the running sum stays about

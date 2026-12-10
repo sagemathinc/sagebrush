@@ -7,13 +7,8 @@ use sagebrush_ball::{Ball, Mag};
 use sagebrush_bigint::BigInt;
 
 /// P, Q, T of a hypergeometric series over terms [l, r):
-/// sum_{j=l}^{r-1} a(j) prod_{i=l}^{j} p(i)/q(i) = T/Q.
-fn split(l: u64, r: u64, f: &dyn Fn(u64) -> (BigInt, BigInt, BigInt)) -> (BigInt, BigInt, BigInt) {
-    let (p, q, t) = split_p(l, r, f, true);
-    (p.expect("asked for"), q, t)
-}
-
-/// split, computing P only when `need_p` (T = T1 Q2 + P1 T2 needs the left
+/// sum_{j=l}^{r-1} a(j) prod_{i=l}^{j} p(i)/q(i) = T/Q,
+/// computing P only when `need_p` (T = T1 Q2 + P1 T2 needs the left
 /// half's P always and the right half's only for its parent's P; the root's
 /// P is never used, so the right spine's products are skipped).
 fn split_p(l: u64, r: u64, f: &dyn Fn(u64) -> (BigInt, BigInt, BigInt), need_p: bool) -> (Option<BigInt>, BigInt, BigInt) {
@@ -71,13 +66,20 @@ fn quotient(t: &BigInt, q: &BigInt, wp: u64) -> Ball {
 ///
 /// Tail: for j >= 1 the ratio of consecutive terms is at most
 /// (6j+6)^6 / ((3j+1)^3 (j+1)^3 640320^3) * a(j+1)/a(j) <= 5832 * 2 /
-/// 2.6254e17 < 4.44e-14 < 2^-44 (for j >= 1, (j+1)/(3j+1) <= 1/2 and
+/// 640320^3 = 11664 / 2.6254e17 = 4.4428e-14 < 2^-44 = 5.68e-14 (for j >= 1, (j+1)/(3j+1) <= 1/2 and
 /// a(j+1)/a(j) = 1 + 545140134/a(j) < 2), and |t_1| < |t_0|, so after N >= 1 terms the rest
 /// is below 2 |t_0| 2^(-44 (N - 1)) <= 4 S 2^(-44 (N-1)).
 pub fn pi(prec: u64) -> Ball {
+    // 44 bits a term: the ratio bound above, 4.4428e-14, is below 2^-44 = 5.68e-14 for j >= 1
+    pi_terms(prec, (prec + 32 + 8) / 44 + 2)
+}
+
+/// pi from the series' first nterms >= 2 terms (j < nterms), its tail
+/// bounded for that count, whatever prec asks: too few terms give a wide
+/// ball, never a wrong one (the tests force that).
+fn pi_terms(prec: u64, nterms: u64) -> Ball {
+    assert!(nterms >= 2);
     let wp = prec + 32;
-    // 44 bits a term: the ratio bound above is below 4.44e-14 < 2^-44 for j >= 1
-    let nterms = (wp + 8) / 44 + 2;
     let c3_24 = BigInt::from(10_939_058_860_032_000u64); // 640320^3 / 24
     let (_, q, t) = super::timed("pi split", || {
         split_p(1, nterms, &|j| {
@@ -104,7 +106,8 @@ pub fn pi(prec: u64) -> Ball {
 pub fn ln2(prec: u64) -> Ball {
     let wp = prec + 32;
     let nterms = wp * 100 / 317 + 4;
-    let (_, q, t) = split(1, nterms, &|j| (BigInt::from(2 * j - 1), BigInt::from(9 * (2 * j + 1)), BigInt::one()));
+    // (the root's P is not needed: no root product computed)
+    let (_, q, t) = split_p(1, nterms, &|j| (BigInt::from(2 * j - 1), BigInt::from(9 * (2 * j + 1)), BigInt::one()), false);
     let s = quotient(&(&q + &t), &q, wp).add_error(Mag::pow2(-(wp as i64)));
     s.mul_2exp(1).div_i64(3, prec)
 }
@@ -228,7 +231,9 @@ pub fn root(a: &Ball, k: u64, y0: &Ball, prec: u64) -> Option<Ball> {
     let eps = 20i64;
     let lo = y.mul(&Ball::one().sub(&Ball::exact(BigInt::one(), -eps), 64), 64);
     let m = lo.pow_i64(k as i64 - 1, 64)?.lower_abs();
-    let r = d.div(m.mul_u64(k));
+    // (k m rounded down: a lower bound of the derivative k y^(k-1) on the
+    // interval, so that r = d / (k m) rounds up)
+    let r = d.div(m.mul_down(Mag::from_u64(k)));
     if !(r <= y.lower_abs().mul_2exp(-eps)) {
         return None;
     }
@@ -493,6 +498,21 @@ mod tests {
     fn pi_against_machin() {
         for p in [64u64, 200, 1000, 5000] {
             agree(&pi(p), &sagebrush_ball::pi(p), p as i64 - 8);
+        }
+    }
+
+    /// Too few terms for the precision asked: the ball is wide (its tail
+    /// bound), and still contains pi; enough terms, a tight one.
+    #[test]
+    fn pi_tail_bound_encloses() {
+        let truth = sagebrush_ball::pi(3000);
+        for prec in [200u64, 1000, 2000] {
+            let enough = (prec + 32 + 8) / 44 + 2;
+            for nterms in (2..=6).chain([enough - 1, enough]) {
+                let b = pi_terms(prec, nterms);
+                assert!(b.contains(&truth), "prec={prec} nterms={nterms}: pi is outside {b:?}");
+            }
+            assert!(pi_terms(prec, enough).rel_accuracy_bits() >= prec as i64 - 2, "prec={prec}");
         }
     }
 
