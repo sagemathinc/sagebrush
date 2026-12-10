@@ -615,6 +615,21 @@ test("sys.stdout/sys.stderr.write take a str subclass (its value, none of its me
   sameUnderBun(code, ran);
 });
 
+test("sys.stdout/sys.stderr.write return the code points written, as len(): a character outside the BMP is one, as CPython", () => {
+  const code = [
+    "import sys",
+    "class P(str): pass",
+    "n = sys.stdout.write('\\U0001F600\\n')",
+    "m = sys.stderr.write('a\\U0001F600b\\n')",
+    "k = sys.stdout.write(P('\\U0001F600\\U00010348\\u00e9\\n'))",
+    "e = sys.stdout.write('')",
+    "print(n, m, k, e, len('\\U0001F600\\n'))",
+  ].join("\n");
+  const ran = sameAsCPython(code);
+  assert.match(ran.out, /^2 4 4 0 2$/m);
+  sameUnderBun(code, ran);
+});
+
 // ---- a failure inside the report itself (a str subclass's __str__ for __module__ or __qualname__ raising, a custom
 // stream's write raising) ends it there and is reported as CPython reports its sys.unraisablehook's failure
 for (const [what, lines, want] of [
