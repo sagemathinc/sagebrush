@@ -783,10 +783,6 @@ def _round_rational(f, n, approx=None):
 def _wrap(e):
     """A SymPy value for engine expression e: an int or Float when it is a
     number, an Expr otherwise."""
-    if _has_nan(e):
-        # (a NaN anywhere is SymPy's nan, which absorbs the expression it is in: sqrt(nan) is nan, not a complex NaN,
-        # and nan*X is nan, so a 0 times it is nan too, where the engine's exact 0 absorbs a float, as Sage's)
-        return Float(float("nan"))
     if e.is_numeric():
         try:
             v = e.pyobject()
@@ -1069,10 +1065,22 @@ def _complex_refused(e):
                                % (e, _COVERED))
 
 
+def _is_zero(e):
+    """Whether engine expression e is the exact number 0 (not 0.0)."""
+    return _kind(e) == "num" and isinstance(_num(e), int) and _num(e) == 0
+
+
 def _has_nan(e):
-    """Whether a number in engine expression e is a NaN (a real one, or a
-    complex one with a NaN part), anywhere in it."""
-    if e.is_numeric():
+    """Whether a number in engine expression e is a NaN, anywhere in it."""
+    if _is_nan(e):
+        return True
+    return e.operator() is not None and any(_has_nan(o) for o in e.operands())
+
+
+def _is_nan(e):
+    """Whether engine expression e is a NaN number (a real one, or a complex
+    one with a NaN part): SymPy's nan."""
+    if e.is_numeric() and not e.variables():
         try:
             v = e.pyobject()
         except TypeError:
@@ -1088,9 +1096,7 @@ def _has_nan(e):
             except (TypeError, ValueError, OverflowError):
                 return False
             return x != x
-    if e.operator() is None:
-        return False
-    return any(_has_nan(o) for o in e.operands())
+    return False
 
 
 def _has_complex(e):
@@ -1255,6 +1261,14 @@ class Expr(object):
         o = _engine(other)
         if o is None:
             return NotImplemented
+        if name is not None and (_is_nan(self._e) or _is_nan(o)) and not (
+                name == "__pow__" and _is_zero(o) or name == "__rpow__" and _is_zero(self._e)):
+            # (SymPy's nan absorbs every operation but an exact 0 power, nan**0 is 1: nan*0, 0/nan, nan/0, 1**nan and
+            # 0**nan are nan, where the engine's exact 0 (or 1) absorbs a float, as Sage's)
+            return self if _is_nan(self._e) else _wrap(o)
+        if name in ("__mul__", "__rmul__") and (_is_zero(o) and _has_nan(self._e) or _is_zero(self._e) and _has_nan(o)):
+            # (an exact 0 times an expression with a NaN in it, (X*Y).subs(X, nan)*0: SymPy's nan, nan*Y is nan)
+            return _wrap(_E.SR(float("nan")))
         if (name in _EXACT53 and isinstance(other, float) and _finite(other) and not self._e.variables()
                 and self._e.is_numeric()):
             q = _frac(self._e)
@@ -1295,10 +1309,10 @@ class Expr(object):
         return self._bin(o, lambda a, b: b / a, "__rtruediv__")
 
     def __pow__(self, o):
-        return self._bin(o, lambda a, b: a ** b)
+        return self._bin(o, lambda a, b: a ** b, "__pow__")
 
     def __rpow__(self, o):
-        return self._bin(o, lambda a, b: b ** a)
+        return self._bin(o, lambda a, b: b ** a, "__rpow__")
 
     def __neg__(self):
         return _wrap(-self._e)
@@ -1910,12 +1924,8 @@ def _subs_pairs(e, args):
         r = e
         for o, n, _ in s:
             r = _subs1(r, o, n)
-            if _has_nan(r):
-                # (SymPy's nan once substituted: the expression is nan, and a later 0 doesn't absorb it,
-                # (X*Y).subs([(X, nan), (Y, 0)]) is nan, where the engine's exact 0 times a float is 0)
-                r = _E.SR(float("nan"))
         results.append(r)
-    if any(not (_same(r, results[0]) or _has_nan(r) and _has_nan(results[0])) for r in results[1:]):
+    if any(not _same(r, results[0]) for r in results[1:]):
         raise _subs_refused("with a dict whose keys of the same size give different results in different orders "
                             "(SymPy orders them by its sort key; pass a list of pairs)")
     return results[0]
