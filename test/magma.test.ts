@@ -205,6 +205,8 @@ test("what Sagebrush lacks is refused in words, never a Python exception, class 
     "PH := PermutationGroup<40 | [i mod 40 + 1 : i in [1..40]]>; PH;",
     "IsAbelian(CyclicGroup(12000));",
     "ConjugacyClasses(Alt(4));",
+    "IsSquare(Integers(64)!17);",
+    "IsSquare(Integers(2^130 + 1)!3);",
     "IsIrreducible(PolynomialRing(Integers())!0);",
   ].join("\n") + "\n";
   const out = spawnSync(process.execPath, [cli, "--magma"], { input: src, encoding: "utf8" }).stdout;
@@ -230,6 +232,8 @@ test("what Sagebrush lacks is refused in words, never a Python exception, class 
     "Runtime error in '+': arithmetic of elements of GF(2^11) and GF(2^10) is not supported yet (subfields are computed here only in fields of at most 10^7 elements",
     "Runtime error in 'ConjugacyClasses': ConjugacyClasses of a dihedral group is not supported yet",
     "Runtime error in 'ConjugacyClasses': ConjugacyClasses of a permutation group other than Sym(n) is not supported yet",
+    "Runtime error in 'IsSquare': IsSquare's root in Integers(m) for m divisible by 2^6 is not supported yet",
+    "Runtime error in 'IsSquare': IsSquare in Integers(m) for m of more than 128 bits is not supported yet",
     "Runtime error in 'IsIrreducible': Argument 1 is not non-zero",
     "Runtime error: printing the conjugacy classes inside another value or in a string is not supported yet",
     "conjugacy classes of Sym(80) needs about",

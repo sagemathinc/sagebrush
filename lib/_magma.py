@@ -9180,7 +9180,90 @@ def IsSquare(n):
         return _no_root()
     if isinstance(n, _snf.NumberFieldElement):
         return _nf_is_square(n)
+    if isinstance(n, _MResElt):
+        r = _res_sqrt(n.v, n.R.m)
+        return _no_root() if r is None else _multi([True, _MResElt(r, n.R)])
     return _no_root()
+
+
+# A residue's square root's 2-part is Magma's own past 2^5 (its choice of the four roots is not modelled)
+_RES_SQRT_2_BITS = 5
+
+
+def _res_sqrt(a, m):
+    """A square root of a modulo m, the one Magma 2.18-5 gives, or None if a is not a square: a itself a square of
+    integers, its integer root; else, for each prime power p^e of m, the residue's integer root if it has one, else
+    (a = p^v u, v even) the root of u modulo p by Tonelli-Shanks with the least non-residue, lifted by Hensel to
+    p^(e - v/2) and times p^(v/2); the roots put together by the Chinese remainder theorem (checked against Magma
+    2.18-5 for every residue modulo 1 .. 130 and others to 65537).  m is factored, so bounded; a 2-part whose root
+    must be lifted past 2^5 bits is refused (Magma's choice there is its own)."""
+    s = _math.isqrt(a)
+    if s * s == a:
+        return s
+    if m.bit_length() > _RES_ORDER_BITS:
+        raise MagmaError("IsSquare in Integers(m) for m of more than %d bits is not supported yet" % _RES_ORDER_BITS, "'IsSquare'")
+    x, M = 0, 1
+    for p, e in _sa.factor(m):
+        p, e = int(p), int(e)
+        q = p ** e
+        r = _res_sqrt_pp(a % q, p, e)
+        if r is None:
+            return None
+        x += M * ((r - x) * pow(M, -1, q) % q)
+        M *= q
+    return x % m
+
+
+def _res_sqrt_pp(a, p, e):
+    """_res_sqrt's root of a (0 <= a < p^e) modulo the prime power p^e, or None."""
+    if a == 0:
+        return 0
+    s = _math.isqrt(a)
+    if s * s == a:
+        return s
+    v = 0
+    while a % p == 0:
+        a //= p
+        v += 1
+    if v % 2:
+        return None
+    k, top = e - v, e - v // 2
+    if p == 2:
+        if (k >= 3 and a % 8 != 1) or (k == 2 and a % 4 != 1):
+            return None
+        if top > _RES_SQRT_2_BITS:
+            raise MagmaError("IsSquare's root in Integers(m) for m divisible by 2^%d is not supported yet" % (_RES_SQRT_2_BITS + 1), "'IsSquare'")
+        # (a root modulo 2^j made one modulo 2^(j + 1), from 1 modulo 8)
+        r, j = 1, 3
+        while j < top:
+            if (r * r - a) % 2 ** (j + 1):
+                r += 2 ** (j - 1)
+            j += 1
+        return r * 2 ** (v // 2) % 2 ** e
+    if pow(a, (p - 1) // 2, p) != 1:
+        return None
+    # (Tonelli-Shanks modulo p, with the least non-residue)
+    t, c = p - 1, 0
+    while t % 2 == 0:
+        t //= 2
+        c += 1
+    z = 2
+    while pow(z, (p - 1) // 2, p) != p - 1:
+        z += 1
+    mm, cc, tt, r = c, pow(z, t, p), pow(a, t, p), pow(a, (t + 1) // 2, p)
+    while tt != 1:
+        i, w = 0, tt
+        while w != 1:
+            w = w * w % p
+            i += 1
+        b = pow(cc, 1 << (mm - i - 1), p)
+        mm, cc, tt, r = i, b * b % p, tt * b * b % p, r * b % p
+    # (Hensel: a root modulo p^j made one modulo p^(j + 1))
+    j = 1
+    while j < top:
+        r = (r + ((a - r * r) // p ** j) * pow(2 * r, -1, p) % p * p ** j) % p ** (j + 1)
+        j += 1
+    return r * p ** (v // 2) % p ** e
 
 
 def _no_root():

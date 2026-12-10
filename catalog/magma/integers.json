@@ -422,6 +422,26 @@
     ]
   },
   {
+    "name": "IsSquare",
+    "kind": "function",
+    "signature": "(<RngIntResElt> x) -> BoolElt, RngIntResElt",
+    "summary": "Whether a residue in Integers(m) is a square, and if so a square root: the one Magma gives.",
+    "examples": [
+      {
+        "code": "IsSquare(Integers(7)!2); IsSquare(Integers(15)!4); IsSquare(Integers(7)!3);",
+        "expected": "true 4\ntrue 2\nfalse\n"
+      }
+    ],
+    "differs": [
+      "The root of a residue modulo m divisible by 2^6 that must be lifted past 2^5 (Magma's choice of root there is its own), and any residue modulo m of more than 128 bits that is not an integer square, are refused."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
     "name": "Isqrt",
     "kind": "function",
     "signature": "(<RngIntElt> x) -> RngIntElt",
