@@ -39,6 +39,10 @@ export class Scope {
   // annotation scope, for its annotated names
   annotation = false;
   annotScope: Scope | null = null;
+  // an annotation of a function's local variable, never evaluated: as
+  // CPython's symbol table, the names it reads are no free variables of the
+  // function, but those of a lambda or comprehension in it are
+  localAnnotation = false;
   children = new Map<object, Scope>();
   constructor(
     public kind: ScopeKind,
@@ -128,6 +132,33 @@ function findEnclosing(scope: Scope | null, name: string): Scope | null {
   return null;
 }
 
+// A function's names that other scopes share, as CPython's code object's:
+// its cells (co_cellvars), the names it binds that a scope inside it reads
+// as free, and its free variables (co_freevars), the enclosing functions'
+// names it or a scope inside it reads, passed through it.  A list, set or
+// dict comprehension is inlined in its function (PEP 709): the names it
+// reads make no cell there.
+export function closureNames(s: Scope): { cells: Set<string>; frees: Set<string> } {
+  const cells = new Set<string>(), frees = new Set<string>();
+  const outside = (f: Scope) => {
+    for (let p = s.parent; p !== null; p = p.parent) if (p === f) return true;
+    return false;
+  };
+  const visit = (t: Scope, inlined: boolean) => {
+    for (const n of t.localAnnotation ? [] : new Set([...t.before.keys(), ...t.nonlocals])) {
+      let r = resolve(t, n);
+      while (r.kind === "class") r = r.outer;
+      if (r.kind !== "free") continue;
+      if (r.scope === s) {
+        if (!inlined) cells.add(n);
+      } else if (outside(r.scope)) frees.add(n);
+    }
+    for (const c of t.children.values()) visit(c, inlined && c.kind === "comp" && c.name !== "<genexpr>");
+  };
+  visit(s, true);
+  return { cells, frees };
+}
+
 const USE = 1, ANNOT = 2, BOUND = 4;
 
 export class SyntaxErr extends Error {
@@ -211,7 +242,9 @@ class Collector {
 
   func(node: object, name: string, p: A.Params, body: () => void) {
     const fs = this.newScope("function", name, node);
-    const names = [...p.args.map((a) => a.name), ...(p.vararg ? [p.vararg] : []), ...p.kwonly.map((a) => a.name), ...(p.kwarg ? [p.kwarg] : [])];
+    // (in CPython's order, its co_varnames' and its symbol table's: the positional parameters, the keyword-only
+    // ones, then *args and **kwargs)
+    const names = [...p.args.map((a) => a.name), ...p.kwonly.map((a) => a.name), ...(p.vararg ? [p.vararg] : []), ...(p.kwarg ? [p.kwarg] : [])];
     for (const n of names) {
       if (fs.bound.has(n)) throw new SyntaxErr(`duplicate argument '${n}' in function definition`, (node as any).line ?? 0);
       fs.bound.add(n);
@@ -244,7 +277,11 @@ class Collector {
         if (t.k === "Name" && st.simple && (this.s.kind === "module" || this.s.kind === "class")) {
           this.s.annotScope ??= this.annotationScope({});
           this.annotation(this.s.annotScope, st.annotation);
-        } else this.annotation(this.annotationScope(st), st.annotation);
+        } else {
+          const as = this.annotationScope(st);
+          as.localAnnotation = this.s.kind === "function";
+          this.annotation(as, st.annotation);
+        }
         // `(x): int`, not simple: x is neither annotated nor (without a value) bound
         if (t.k !== "Name" || !st.simple) {
           if (st.value || t.k !== "Name") this.bindTarget(t);
