@@ -1186,6 +1186,10 @@
    "decision": "internal",
    "why": "Gregorian calendar arithmetic on supplied day counts"
   },
+  "builtin:data": {
+   "decision": "internal",
+   "why": "copies datasets Rill itself stores (rill-data, recorded values) into the global environment; its names are read unevaluated, never run, and any package but datasets is R's error"
+  },
   "builtin:library": {
    "decision": "internal",
    "why": "attaches a package from Rill's own registry (packages.py), or gives R's error for any other name; its package argument is read unevaluated, never run, and its other arguments are forced by the evaluator only when R forces them"
