@@ -712,6 +712,63 @@ def _no_none(vals):
     return True
 
 
+_CLAMPED = ("100000", "-100000")  # (_fmt of a coordinate _Placed.map clamped)
+
+
+def _clip_segment(x0, y0, x1, y1, lim=1e5):
+    """the part of the segment from (x0, y0) to (x1, y1) inside the square |x|, |y| <= lim, or None (Liang and
+    Barsky's clipping: Y.-D. Liang and B. A. Barsky, A new concept and method for line clipping, ACM TOG 3 (1984))"""
+    t0, t1 = 0.0, 1.0
+    dx, dy = x1 - x0, y1 - y0
+    for p, q in ((-dx, x0 + lim), (dx, lim - x0), (-dy, y0 + lim), (dy, lim - y0)):
+        if p == 0:
+            if q < 0:
+                return None
+            continue
+        r = q / p
+        if p < 0:
+            if r > t1:
+                return None
+            t0 = max(t0, r)
+        else:
+            if r < t0:
+                return None
+            t1 = min(t1, r)
+    a = (x0, y0) if t0 == 0 else (x0 + t0 * dx, y0 + t0 * dy)
+    b = (x1, y1) if t1 == 1 else (x0 + t1 * dx, y0 + t1 * dy)
+    return a, b
+
+
+def _clipped_parts(P, xs, ys):
+    """a line's path parts with its segments clipped to the square _Placed.map clamps to, rather than each
+    coordinate clamped alone, which turns a segment with an end far off the canvas (as matplotlib's path clipping
+    keeps it straight); a piece of one point, its clamped point, as the unclipped path's"""
+    f, parts, prev, last, alone = _fmt, [], None, None, None
+    for x, y in list(zip(xs, ys)) + [(None, None)]:
+        q = P.map(x, y, clamp=False)
+        if q is not None:
+            # (an overflow to an infinity: as far as a float goes, the direction kept as well as it can be)
+            q = tuple(max(-1e300, min(1e300, v)) for v in q)
+        if q is None or prev is None:
+            if q is None and alone is not None:
+                parts.append("M" + f(alone[0]) + " " + f(alone[1]))
+            alone = P.map(x, y) if q is not None else None
+            prev, last = q, None
+            continue
+        alone = None
+        seg = _clip_segment(prev[0], prev[1], q[0], q[1])
+        prev = q
+        if seg is None:
+            last = None
+            continue
+        a, b = seg
+        if last != a:
+            parts.append("M" + f(a[0]) + " " + f(a[1]))
+        parts.append("L" + f(b[0]) + " " + f(b[1]))
+        last = b
+    return parts
+
+
 def _bbox(xs, ys):
     if type(xs) is list and type(ys) is list and len(xs) == len(ys) and _no_none(xs) and _no_none(ys):
         # (no point missing: min and max of the lists themselves, the same values as the loop's below, NaN and
@@ -777,15 +834,21 @@ class Line(Primitive):
         parts, pen, f = [], False, _fmt
         sx, sy = _mapped_text(P, self.xs, self.ys)
         if sx is not None:
+            clamped = any(a in _CLAMPED for a in sx) or any(b in _CLAMPED for b in sy)
             # (the pen down after a point drawn, up after one left out, as below)
-            parts = [("M" if q is None else "L") + a + " " + b for q, a, b in zip([None] + sx, sx, sy) if a is not None]
+            parts = [] if clamped else [("M" if q is None else "L") + a + " " + b for q, a, b in zip([None] + sx, sx, sy) if a is not None]
         else:
-            for p in P.map_all(self.xs, self.ys) if hasattr(P, "map_all") else [P.map(x, y) for x, y in zip(self.xs, self.ys)]:
+            pts = P.map_all(self.xs, self.ys) if hasattr(P, "map_all") else [P.map(x, y) for x, y in zip(self.xs, self.ys)]
+            clamped = any(p is not None and (abs(p[0]) == 1e5 or abs(p[1]) == 1e5) for p in pts)
+            for p in () if clamped else pts:
                 if p is None:
                     pen = False
                     continue
                 parts.append(("L" if pen else "M") + f(p[0]) + " " + f(p[1]))
                 pen = True
+        if clamped:
+            # (a point beyond the clamp's square: each segment clipped to it instead, keeping its direction)
+            parts = _clipped_parts(P, self.xs, self.ys)
         color = to_color(o.get("color"), "#1f77b4")
         out = ""
         if parts:
