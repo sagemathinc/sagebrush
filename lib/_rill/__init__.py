@@ -20,7 +20,7 @@ import sys
 import _memguard
 
 from . import mem
-from .eval import NotSupported, RError, Session
+from .eval import NotSupported, RError, Session, Shortened
 from .parse import ParseError, Parser
 
 # "Error in <call> : <message>" stays on one line up to this many characters (R 4.5.3,
@@ -52,16 +52,18 @@ def _error_text(message, call, frames=None):
 
 def _calls_line(frames):
     """The frames of a "Calls:" line, outermost first, shortened as R shortens a long one (CALLS_TAIL).  A frame
-    already shortened by the code that raised the error ("as.Date ... as.Date.numeric", which knew the frames it
-    leaves out) begins the line whole when it is the outermost; under other frames (with()'s) only its inner name
-    is listed, and None when the line would need the frames it left out."""
+    already shortened by the code that raised the error (a Shortened, "as.Date ... as.Date.numeric", which knew the
+    frames it leaves out) begins the line whole when it is the outermost; under other frames (with()'s) only its
+    inner name is listed, and None when the line would need the frames it left out.  Any other name is one frame,
+    " ... " in it or not (`a ... b`)."""
     tail = []
     size = -4
     for i in range(len(frames) - 1, -1, -1):
         if size > CALLS_TAIL:
-            return frames[0].split(" ... ", 1)[0] + " ... " + " -> ".join(reversed(tail))
+            outer = frames[0].split(" ... ", 1)[0] if isinstance(frames[0], Shortened) else frames[0]
+            return outer + " ... " + " -> ".join(reversed(tail))
         name = frames[i]
-        if i and " ... " in name:
+        if i and isinstance(name, Shortened):
             name = name.split(" ... ", 1)[1]
             if size + 4 + len(name.encode("utf-8")) <= CALLS_TAIL:
                 return None

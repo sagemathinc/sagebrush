@@ -28,7 +28,7 @@ from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
 from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, rank,
                      sort, unique, which, which_max, which_min)
-from .eval import NotSupported, RError, condition_message, stop
+from .eval import NotSupported, RError, Shortened, condition_message, stop
 from .values import NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym
 
 INT_MAX = 2147483647
@@ -1225,7 +1225,7 @@ def _print_factor(sess, v, opts):
         labels = factors.labels_of(v)
     except RError as err:
         # (R's print reaches it through print.factor, its stack shortened on Rscript's "Calls:" line)
-        err.frames = ["<Anonymous> ... print.factor", "as.character", "as.character.factor"]
+        err.frames = [Shortened("<Anonymous> ... print.factor"), "as.character", "as.character.factor"]
         raise
     if "dim" in v.attrs:
         # (a factor with a dim, outer(1, 1:2, "factor"): its labels as an unquoted character matrix, then its

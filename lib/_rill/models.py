@@ -31,7 +31,7 @@ matrix of a column per coefficient, rows named by the frame's rows:
 """
 
 from . import mem
-from .eval import NotSupported, RError
+from .eval import NotSupported, RError, Shortened
 from .values import MISSING, NULL, Lang, RList, RVector, Sym, cplx_na, sym
 
 # a number's one pick in a term's plan, shared
@@ -283,7 +283,7 @@ def _matrix_frame(sess, call, obj, data):
                                                          ("xlev", sym("xlev"))])
             err.frames = ["model.frame", "model.frame.default"]
         if err.frames and err.frames[0] == "model.frame":
-            err.frames = ["model.matrix ... model.matrix.default"] + err.frames
+            err.frames = [Shortened("model.matrix ... model.matrix.default")] + err.frames
         raise
 
 
