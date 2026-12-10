@@ -441,6 +441,61 @@ try {
     await ev(`${tpl}?.remove()`);
   }
 
+  // (#6019) a Remove or Save outline whose write fails changes nothing: the outline written before stays in the
+  // notebook, and Remove outline stays there to try again; nothing saved stays nothing (no Remove outline)
+  {
+    const tpl = `document.querySelector("dialog.gs-tpl")`;
+    const removeShown = `(() => { const b = [...${tpl}.querySelectorAll("button")].find((b) => b.textContent === "Remove outline"); return !b.hidden && !b.disabled; })()`;
+    const view = async () => JSON.stringify({ remove: await ev(removeShown), note: (await ev(`${tpl}.innerText`)).match(/Not saved[^\n]*|Saved in[^\n]*/)?.[0], saved: await saved() });
+    await load(notebook(outline([1, 3, 1])));
+    const before = await saved();
+    await ev(`(() => { const nb = sagebrush.notebook; window.__gsSavedR = nb.saved; nb.saved = () => Promise.reject(new Error("the store refused it")); return 1; })()`);
+    await openT();
+    await until(`${tpl}.querySelectorAll("tr").length === 4 && !/Measuring/.test(${tpl}.innerText) && ${removeShown}`, 20000);
+    await click("Remove outline");
+    let v = await until(`/Not saved: the store refused it/.test(${tpl}.innerText) && ${removeShown}`, 5000);
+    ok(v && (await saved()) === before, `a Remove outline whose write fails keeps the outline, and Remove outline to try again: ${await view()}`);
+    await openT();
+    v = await until(`${tpl}.querySelectorAll("tr").length === 4 && !/Measuring/.test(${tpl}.innerText) && /Not saved: the store refused it/.test(${tpl}.innerText) && ${removeShown}`, 20000);
+    ok(v && (await saved()) === before, `...and so does the template opened again: ${await view()}`);
+    // (the issue's own: the template closed and opened again while an exercise's image is decoded, then the write fails)
+    const pic = notebook(outline([1, 3, 1]));
+    pic.cells[1] = md("e1", "## Exercise 1. Sums\n\n![a dot](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==)");
+    await load(pic);
+    await ev(`(() => { sagebrush.notebook.saved = () => new Promise((_, no) => { window.__gsFailR = no; }); return 1; })()`);
+    await openT();
+    await until(`${tpl}.querySelectorAll("tr").length === 4 && !/Measuring/.test(${tpl}.innerText) && ${removeShown}`, 20000);
+    await click("Remove outline");
+    await until(`/Saving…/.test(${tpl}.innerText)`, 5000);
+    await ev(`${tpl}?.remove()`);
+    await ev(`(() => { window.__gsDecode = HTMLImageElement.prototype.decode; window.__gsImgs = []; HTMLImageElement.prototype.decode = function () { return new Promise((r) => window.__gsImgs.push(r)); }; return 1; })()`);
+    await openT();
+    await until(`/Measuring/.test(${tpl}.innerText) && window.__gsImgs.length > 0`, 10000);
+    await ev(`(window.__gsFailR(new Error("the write timed out")), 1)`);
+    v = await until(`/Measuring/.test(${tpl}.innerText) && /Not saved: the write timed out/.test(${tpl}.innerText) && ${removeShown}`, 5000);
+    ok(v && (await saved()) === before, `...and the template opened again while an image is decoded, the write failing then: Remove outline shown: ${await view()}`);
+    await ev(`(() => { HTMLImageElement.prototype.decode = window.__gsDecode; window.__gsImgs.forEach((r) => r()); return 1; })()`);
+    v = await until(`!/Measuring/.test(${tpl}.innerText) && /Not saved: the write timed out/.test(${tpl}.innerText) && ${removeShown}`, 20000);
+    ok(v && (await saved()) === before, `...and still once the exercises are measured: ${await view()}`);
+    // (a first Save outline whose write fails: nothing in the notebook, no Remove outline)
+    await load(notebook({}));
+    await ev(`(() => { sagebrush.notebook.saved = () => Promise.reject(new Error("the store refused it")); return 1; })()`);
+    await openT();
+    await until(`${tpl}.querySelectorAll("tr").length === 4 && !/Measuring/.test(${tpl}.innerText)`, 20000);
+    await click("Save outline");
+    v = await until(`/Not saved: the store refused it/.test(${tpl}.innerText)`, 5000);
+    ok(v && !(await ev(`[...${tpl}.querySelectorAll("button")].find((b) => b.textContent === "Remove outline").hidden === false`)) && (await saved()) === "null", `a first Save outline whose write fails leaves no outline and no Remove outline: ${await view()}`);
+    // (and once the store writes again, Remove outline takes the outline out)
+    await load(notebook(outline([1, 3, 1])));
+    await ev(`(() => { sagebrush.notebook.saved = window.__gsSavedR; return 1; })()`);
+    await openT();
+    await until(`${tpl}.querySelectorAll("tr").length === 4 && !/Measuring/.test(${tpl}.innerText) && ${removeShown}`, 20000);
+    await click("Remove outline");
+    v = await until(`!/Saving…/.test(${tpl}.innerText)`, 10000);
+    ok(v && (await saved()) === "null" && !/Not saved:/.test(await ev(`${tpl}.innerText`)), `...and a Remove outline written then takes it out: ${await view()}`);
+    await ev(`${tpl}?.remove()`);
+  }
+
   // a failed save is its notebook's own: another notebook then shown in this page, with its own store, has its own status
   {
     await ev(`(() => { const nb = sagebrush.notebook; window.__gsStoreA = Object.getOwnPropertyDescriptor(nb, "store"); window.__gsSavedA = nb.saved; const a = { readOnly: false }; Object.defineProperty(nb, "store", { get: () => a, configurable: true }); nb.saved = () => Promise.reject(new Error("the write timed out")); return 1; })()`);

@@ -195,7 +195,19 @@ export async function openTemplate(host: Host): Promise<void> {
     }
     failed.delete(mine);
     const key = nb.docKey;
-    nb.setMeta({ metadata: withOutline(doc().metadata, outline) });
+    const before = doc().metadata ?? {}, after = withOutline(before, outline);
+    nb.setMeta({ metadata: after });
+    // (a write that failed changes nothing: the outline written before (or none) put back in the document shown, if it is
+    // still this one and still has what was written, so the dialog, the File menu and the next save of anything agree
+    // with what the store has (#6019))
+    const undo = () => {
+      if (nb.store !== mineStore || !nb.setMeta) return;
+      const now: Record<string, unknown> = { ...(doc().metadata ?? {}) };
+      const keys = ["gradescope", "sagebrush"] as const;
+      if (keys.some((k) => JSON.stringify(now[k]) !== JSON.stringify(after[k]))) return;
+      for (const k of keys) if (k in before) now[k] = (before as Record<string, unknown>)[k]; else delete now[k];
+      nb.setMeta({ metadata: now });
+    };
     const w = (async () => {
       try {
         await nb.saved?.();
@@ -212,6 +224,7 @@ export async function openTemplate(host: Host): Promise<void> {
           const own = key === undefined ? (mineStore !== nb.store ? e : null) : left === key ? e : nb.saveFailure?.(key) ?? null;
           if (own) failed.set(mine, said(own));
         } else failed.set(docOf(nb), said(e));
+        if (failed.has(mine)) undo();
       }
     })();
     writing.set(mine, w);
