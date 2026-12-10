@@ -499,10 +499,35 @@ def print_tbl_df(sess, call, args):
                 and 1 <= a.data[0] <= 10000 and a.data[0] == math.trunc(a.data[0])):
             raise NotSupported("print(width =) of a tibble other than one whole number")
         width = int(a.data[0])
-    for line in tbl_lines(sess, df, width=width):
+    for line in tbl_lines(sess, df, header=tbl_header(df), width=width):
         sess.write_out(line + "\n")
     sess.visible = False
     return df
+
+
+def big_mark(n):
+    """A count as pillar writes it: 1,234,567."""
+    return "{:,}".format(n)
+
+
+def group_summary(df):
+    """A grouped tibble's "g, h [k]" (its grouping variables and how many groups), or None."""
+    cls = (df.attrs or {}).get("class")
+    g = (df.attrs or {}).get("groups")
+    if cls is None or "grouped_df" not in cls.data or g is None:
+        return None
+    names = [k for k in g.attrs["names"].data if k != ".rows"]
+    return "%s [%s]" % (", ".join(names), big_mark(len(g.data[-1].data)))
+
+
+def tbl_header(df):
+    """A tibble's lines above its body: "# A tibble: n × m", and a grouped tibble's "# Groups:   g [k]"."""
+    from .frames import nrow_of
+    lines = ["# A tibble: %s \u00d7 %s" % (big_mark(nrow_of(df)), big_mark(len(df.data)))]
+    groups = group_summary(df)
+    if groups is not None:
+        lines.append("# Groups:   " + groups)
+    return lines
 
 
 def index_tbl_df(sess, call, args):

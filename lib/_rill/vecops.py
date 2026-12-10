@@ -770,8 +770,28 @@ def _order_of(x, decreasing, skey):
     key = _sort_key(x.type, skey)
     good = [k for k, e in enumerate(x.data) if not _is_na(e)]
     bad = [k for k, e in enumerate(x.data) if _is_na(e)]
+    if len(good) >= KERNEL_MIN and x.type in ("double", "integer", "logical") and _kernels_on():
+        # (numbers, many: the runtime's stable argsort, the same order, kernels.py)
+        from .kernels import stable_order
+        if not bad:
+            order = stable_order(x.data, decreasing)
+            if order is not None:
+                return order, bad
+        else:
+            order = stable_order([x.data[k] for k in good], decreasing)
+            if order is not None:
+                return [good[k] for k in order], bad
     good.sort(key=lambda k: key(x.data[k]), reverse=decreasing)
     return good, bad
+
+
+# (a sort of this many numbers runs on the runtime's argsort, kernels.py, which reserves its own scratch)
+KERNEL_MIN = 256
+
+
+def _kernels_on():
+    from .kernels import ON
+    return ON
 
 
 def sort(sess, call, args):
