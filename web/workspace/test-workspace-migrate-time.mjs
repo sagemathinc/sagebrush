@@ -30,11 +30,12 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { devtoolsPort } from "../test-port.mjs";
 
 const MAX_MS = Number(process.env.MAX_MS) || 1000;
 const TASK_RATIO = 8, LATE_RATIO = 9;
-const here = new URL(".", import.meta.url).pathname;
+const here = fileURLToPath(new URL(".", import.meta.url)); // (not .pathname: a space in the path stays %20 there)
 const site = mkdtempSync(join(tmpdir(), "sb-ws-time-site-"));
 // (a build that fails, whether Bun.build throws (bun 1.4.4 on an unresolved import, its error printed as before) or
 // reports it, removes the site directory before exiting 1: the finally below covers only the migration)

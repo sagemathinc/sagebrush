@@ -2,20 +2,23 @@
 // test-workspace-migrate-time.mjs when its page bundle doesn't build (#4088): it exits 1 with bun's own error and
 // leaves no sb-ws-time-site-* directory behind.  A copy of the suite runs in a scratch tree whose workspace/index.ts
 // can't be bundled (an unresolved import, as with patchflow absent, where Bun.build throws; and a syntax error),
-// with TMPDIR a private empty directory, which must be empty again afterwards.  No Chrome: it exits before one starts.
+// with TMPDIR a private empty directory, which must be empty again afterwards.  The scratch tree's path has a space
+// in it (the suite once passed such a path to Bun.build %20-encoded, so it failed to open the directory).  No Chrome:
+// it exits before one starts.
 //   bun web/workspace/test-workspace-migrate-time-cleanup.mjs
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const here = new URL(".", import.meta.url).pathname;
+const here = fileURLToPath(new URL(".", import.meta.url));
 const cases = [
   ["an unresolved import", `import "sb-no-such-package-4088";\nexport const x = 1;\n`, /Could not resolve: "sb-no-such-package-4088"/],
-  ["a syntax error", `export const x = ;\n`, /error/i],
+  ["a syntax error", `export const x = ;\n`, /Unexpected ;/],
 ];
 const fails = [];
-const root = mkdtempSync(join(tmpdir(), "sb-ws-time-cleanup-"));
+const root = mkdtempSync(join(tmpdir(), "sb-ws-time cleanup-"));
 try {
   for (const [name, entry, expect] of cases) {
     const tree = mkdtempSync(join(root, "tree-")), tmp = mkdtempSync(join(root, "tmp-"));
