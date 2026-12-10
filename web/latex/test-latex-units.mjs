@@ -1693,6 +1693,12 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     ["control-tab-hat-let", ["\\let\\x=\\^^I a\\x b"], "a b"],
     ["control-space-let", ["\\let\\x=\\ a\\x b"], "a b"],
     ["control-return-hat-in-macro", ["\\def\\y{p\\^^Mq}\\y"], "p q"],
+    // (TeX doesn't reduce ^^ before a character of 128 or more, so \^^é is \^ then ^é; and it reduces again while the
+    //  result starts another ^^, so ^^5e^0d is ^^0d, in a name too: review of #8026)
+    ["hat-hat-before-non-ascii", ["\\def\\^{HAT}\\def\\take#1#2\\STOP{\\ifx#1\\^YES\\else NO\\fi}\\take\\^^é\\STOP"], "YES"],
+    ["hat-hat-before-astral", ["\\def\\^{HAT}\\def\\take#1#2\\STOP{\\ifx#1\\^YES\\else NO\\fi}\\take\\^^😀\\STOP"], "YES"],
+    ["hat-hat-repeated", ["a\\^^5e^0db"], "a b"],
+    ["hat-hat-repeated-in-name", ["\\def\\hello{OK}\\h^^5e^65llo!"], "OK!"],
   ]) {
     const r = new Engine().update(doc(body, "\n"));
     check(name, text(r) === want && !r.problems.length && !/class="unk"/.test(r.chunks.join("")), [text(r), r.problems]);

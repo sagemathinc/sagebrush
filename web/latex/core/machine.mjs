@@ -121,6 +121,7 @@ export class Machine {
     this.unitOut = { n: 0, h1: 0x811c9dc5, h2: 0x01000193 };
     this.readSet = new Set(); this.writeSet = new Set();
     this.prefix = 0;            // 1 global, 2 long, 4 protected, 8 outer
+    this.chLen = 1;             // the length in the line of the character charAt last read
     this.afterAssign = null;
     this.noexpandNext = false;
     this.edefDepth = 0;
@@ -221,15 +222,17 @@ export class Machine {
     return true;
   }
   // (the character at L[i], read through TeX's ^^ notation (^^ and two lowercase hex digits, or ^^ and a character
-  //  below 128, its code shifted by 64): its code * 8 + its length in L)
+  //  below 128, its code shifted by 64; ^^ before a character of 128 or more is not reduced), again while the result
+  //  starts another (^^5e^0d is ^^0d), as TeX rescans: its code; its length in L is left in this.chLen)
   charAt(L, i) {
-    const c = L.codePointAt(i);
-    if (this.cat(c) === CAT.SUP && L.codePointAt(i + 1) === c && i + 2 < L.length) {
-      const h = L.slice(i + 2, i + 4);
-      if (/^[0-9a-f]{2}$/.test(h)) return parseInt(h, 16) * 8 + 4;
-      const x = L.charCodeAt(i + 2); return (x < 64 ? x + 64 : x - 64) * 8 + 3;
+    let c = L.codePointAt(i), j = i + (c > 0xffff ? 2 : 1);
+    while (this.cat(c) === CAT.SUP && L.codePointAt(j) === c && j + 1 < L.length) {
+      const h = L.slice(j + 1, j + 3);
+      if (/^[0-9a-f]{2}$/.test(h)) { c = parseInt(h, 16); j += 3; continue; }
+      const x = L.charCodeAt(j + 1); if (x >= 128) break;
+      c = x < 64 ? x + 64 : x - 64; j += 2;
     }
-    return c * 8 + (c > 0xffff ? 2 : 1);
+    this.chLen = j - i; return c;
   }
   atLineStart(f) { return f.line === null || f.li >= f.line.length; }
   readTok(f) {
@@ -239,26 +242,26 @@ export class Machine {
       const tstart = f.li;
       let c = L.codePointAt(f.li), clen = c > 0xffff ? 2 : 1;
       let cat = this.cat(c);
-      if (cat === CAT.SUP) { const x = this.charAt(L, f.li); c = x >>> 3; clen = x & 7; cat = this.cat(c); }   // ^^ notation
+      if (cat === CAT.SUP) { c = this.charAt(L, f.li); clen = this.chLen; cat = this.cat(c); }   // ^^ notation
       switch (cat) {
         case CAT.ESC: {
           // (the name's characters in ^^ notation are reduced first, as TeX does: \^^M is \<return>, \h^^65llo is \hello)
           let j = f.li + clen;
           if (j >= L.length) { f.li = j; this.charge(1); this.countSrc(f, tstart); return this.intern.tok(""); }
-          const x2 = this.charAt(L, j), c2 = x2 >>> 3;
+          const c2 = this.charAt(L, j), w2 = this.chLen;
           if (this.cat(c2) === CAT.LETTER) {
-            let name = String.fromCodePoint(c2), k = j + (x2 & 7);
+            let name = String.fromCodePoint(c2), k = j + w2;
             for (;;) {
               let e = k; while (e < L.length && this.cat(L.codePointAt(e)) === CAT.LETTER) e += L.codePointAt(e) > 0xffff ? 2 : 1;
               name += L.slice(k, e); k = e;
               if (k >= L.length) break;
-              const y = this.charAt(L, k); if ((y & 7) < 3 || this.cat(y >>> 3) !== CAT.LETTER) break;   // (a letter in ^^ notation goes on)
-              name += String.fromCodePoint(y >>> 3); k += y & 7;
+              const y = this.charAt(L, k); if (this.chLen < 3 || this.cat(y) !== CAT.LETTER) break;   // (a letter in ^^ notation goes on)
+              name += String.fromCodePoint(y); k += this.chLen;
             }
             f.li = k; f.st = 2;    // state S
             this.charge(1); this.countSrc(f, tstart); return this.csTok(name);
           }
-          f.li = j + (x2 & 7); f.st = this.cat(c2) === CAT.SPACE ? 2 : 1;
+          f.li = j + w2; f.st = this.cat(c2) === CAT.SPACE ? 2 : 1;
           this.charge(1); this.countSrc(f, tstart); return this.csTok(String.fromCodePoint(c2));
         }
         case CAT.EOL: {
