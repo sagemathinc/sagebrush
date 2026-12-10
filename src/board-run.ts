@@ -100,8 +100,18 @@ export interface Figure {
 // (`importable`: its directory on sys.path too, as `sagebrush notebook` has it, so the files beside a notebook import:
 // `notebook run`'s, never a board's, whose directory is an empty one of its own)
 // (`confine`: the roots its program may use, src/runtime/modules.ts setConfine: `notebook run --confine`'s)
-export function boardRunWorker(data: { dir: string; importable?: boolean; confine?: string[] }) {
+export function boardRunWorker(data: { dir: string; importable?: boolean; confine?: string[]; pkgset?: string }) {
   if (Array.isArray(data.confine)) require("./runtime/modules").setConfine(data.confine);
+  if (typeof data.pkgset !== "string") return boardRunSession(data);
+  // (the run's optional package set, which the main thread fetched and checked (notebook-run.ts): read again from the
+  //  cache, as the kernel's worker reads it, before the session starts; one gone meanwhile ends this worker, said)
+  const { prepareSet } = require("./pkgcache"), { installPackageSet, coreBuildId, reservedNames } = require("./compile");
+  prepareSet(data.pkgset, coreBuildId(), reservedNames()).then(
+    ([S, index, read]: [string, Uint8Array, any]) => { installPackageSet(S, index, read); boardRunSession(data); },
+    (e: any) => { process.stderr.write(`package set: ${oneLine(String(e?.message ?? e))}\n`); process.exit(2); },
+  );
+}
+function boardRunSession(data: { dir: string; importable?: boolean }) {
   const { notebookSession } = require("./notebook-session");
   const port = parentPort!;
   const session = notebookSession((m: any) => port.postMessage(m), {

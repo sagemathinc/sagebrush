@@ -434,3 +434,98 @@ test("Deno, the runner's flags with --until-stdin-ends, its input held open: a r
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+// ---- the optional package set (#3827): --pkgset ID|FILE, else the notebook's pin (metadata.sagebrush.pkgset, the
+// page's), else SAGEBRUSH_PKGSET, as the kernel and a run take it.  A one-package set on disk, as
+// test/kernel-pkgset.test.ts makes it; a pinned id is read from a prepared cache, never from the network.
+const sha = (b: string | Uint8Array) => require("node:crypto").createHash("sha256").update(b).digest("hex");
+const canonJson = (v: any): string =>
+  Array.isArray(v) ? "[" + v.map(canonJson).join(",") + "]" : v !== null && typeof v === "object" ? "{" + Object.keys(v).sort().map((k) => JSON.stringify(k) + ":" + canonJson(v[k])).join(",") + "}" : JSON.stringify(v);
+function setOnDisk(root: string) {
+  mkdirSync(join(root, "set", "pkg"), { recursive: true });
+  mkdirSync(join(root, "set", "pkgset"));
+  mkdirSync(join(root, "cache", "sagebrush", "pkg"), { recursive: true });
+  const files = { "py/greet.py": "MSG = 'from the set'\n" };
+  const chunk = Buffer.from(canonJson({ format: "sagebrush-pkg-chunk", v: 1, kind: "src", package: "@sagebrush/greet@0.1.0", files }));
+  const h = sha(chunk);
+  const ix = { format: "sagebrush-pkgset", v: 1, core_api: 1, packages: { "@sagebrush/greet@0.1.0": { dir: "greet", root: "py", files: { "py/greet.py": sha(files["py/greet.py"]) }, modules: ["greet"], requires: [], core_req: { api: 1, level: 1 }, src: { sha256: h, size: chunk.length }, pre: {}, cost: {} } } };
+  const index = Buffer.from(canonJson(ix));
+  const S = sha(index);
+  for (const [d, name, b] of [["set/pkg", h, chunk], ["set/pkgset", S, index], ["cache/sagebrush/pkg", h, chunk], ["cache/sagebrush/pkg", S, index]] as const) writeFileSync(join(root, d, name + ".json"), b);
+  return { S, file: join(root, "set", "pkgset", S + ".json"), index };
+}
+// (no set from the caller's environment, and a cache and a set server of the test's own: nothing is fetched)
+const runSet = (dir: string, args: string[], env: Record<string, string> = {}) => {
+  const { SAGEBRUSH_PKGSET: _p, ...base } = process.env;
+  return spawnSync(process.execPath, [CLI, "notebook", "run", ...args], { cwd: dir, encoding: "utf8", timeout: 180_000, env: { ...base, XDG_CACHE_HOME: join(dir, "cache"), SAGEBRUSH_PKG_BASE: "http://127.0.0.1:9", ...env } });
+};
+const GREET = [{ id: "g", src: "import greet\nprint(greet.MSG)" }];
+
+test("--pkgset FILE, SAGEBRUSH_PKGSET and the notebook's pin each give its cells the set's packages; none: not found", () => {
+  const d = folder();
+  try {
+    const s = setOnDisk(d);
+    writeFileSync(join(d, "n.ipynb"), nb(GREET));
+    writeFileSync(join(d, "p.ipynb"), nb(GREET, { metadata: { sagebrush: { pkgset: s.S } } }));
+    for (const [what, r] of [
+      ["--pkgset FILE", runSet(d, ["n.ipynb", "--json", "--pkgset", s.file])],
+      ["--pkgset ID", runSet(d, ["n.ipynb", "--json", "--pkgset", s.S])],
+      ["SAGEBRUSH_PKGSET", runSet(d, ["n.ipynb", "--json"], { SAGEBRUSH_PKGSET: s.file })],
+      ["the notebook's pin", runSet(d, ["p.ipynb", "--json"])],
+    ] as const) {
+      assert.equal(r.status, 0, `${what}: ${r.stdout}${r.stderr}`);
+      assert.equal(cell(json(r), "g").stdout, "from the set\n", what);
+    }
+    const none = runSet(d, ["n.ipynb", "--json"]);
+    assert.equal(none.status, 1);
+    assert.match(cell(json(none), "g").error, /No module named 'greet'/);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+test("--pkgset beats the notebook's pin, and the pin beats SAGEBRUSH_PKGSET; a set that can't be had stops the run first", () => {
+  const d = folder();
+  try {
+    const s = setOnDisk(d);
+    // (a set that can't be had: an id in no cache, its server unreachable; a file not there)
+    const gone = "e".repeat(64), missing = join(d, "set", "pkgset", "f".repeat(64) + ".json");
+    writeFileSync(join(d, "gone.ipynb"), nb([{ id: "w", src: "open('ran.txt', 'w').write('x')" }], { metadata: { sagebrush: { pkgset: gone } } }));
+    writeFileSync(join(d, "p.ipynb"), nb(GREET, { metadata: { sagebrush: { pkgset: s.S } } }));
+    const flag = runSet(d, ["gone.ipynb", "--pkgset", s.file]);
+    assert.equal(flag.status, 0, flag.stdout + flag.stderr);
+    rmSync(join(d, "ran.txt"));
+    const pin = runSet(d, ["p.ipynb", "--json"], { SAGEBRUSH_PKGSET: missing });
+    assert.equal(pin.status, 0, pin.stdout + pin.stderr);
+    for (const [what, r] of [["a pin", runSet(d, ["gone.ipynb"])], ["--pkgset", runSet(d, ["gone.ipynb", "--pkgset", missing])]] as const) {
+      assert.equal(r.status, 2, `${what}: ${r.stdout}${r.stderr}`);
+      assert.match(r.stderr, /sagebrush notebook run: package set: /, what);
+      assert.equal(existsSync(join(d, "ran.txt")), false, `${what}: nothing ran`);
+    }
+    const bare = runSet(d, ["p.ipynb", "--pkgset"]);
+    assert.equal(bare.status, 2);
+    assert.match(bare.stderr, /--pkgset takes a set id/);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+test("a pin that isn't a set id: said, and optional packages are off (not SAGEBRUSH_PKGSET's), as on the page", () => {
+  const d = folder();
+  try {
+    const s = setOnDisk(d);
+    writeFileSync(join(d, "b.ipynb"), nb([...GREET, { id: "x", src: "print(1 + 1)" }], { metadata: { sagebrush: { pkgset: "latest" } } }));
+    const r = runSet(d, ["b.ipynb", "--json"], { SAGEBRUSH_PKGSET: s.file });
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /package set pin \(metadata\.sagebrush\.pkgset\) is not a set id: optional packages are off/);
+    assert.match(cell(json(r), "g").error, /No module named 'greet'/);
+    assert.equal(cell(json(r), "x").stdout, "2\n");
+    // (--pkgset still names one)
+    const f = runSet(d, ["b.ipynb", "--json", "--pkgset", s.file]);
+    assert.equal(f.status, 0, f.stdout + f.stderr);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+test("readNotebook: the pin is metadata.sagebrush.pkgset's set id; anything else there is a bad pin", () => {
+  const S = "a".repeat(64);
+  const r = (md: object) => readNotebook(nb([{ id: "a", src: "1" }], { metadata: md })) as any;
+  assert.deepEqual([r({ sagebrush: { pkgset: S } }).pin, r({ sagebrush: { pkgset: S } }).badPin], [S, false]);
+  assert.deepEqual([r({}).pin, r({}).badPin], [null, false]);
+  for (const bad of ["A".repeat(64), "a".repeat(63), 7, null, "pkgset/" + S + ".json"]) assert.deepEqual([r({ sagebrush: { pkgset: bad } }).pin, r({ sagebrush: { pkgset: bad } }).badPin], [null, true], JSON.stringify(bad));
+});
