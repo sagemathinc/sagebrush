@@ -78,3 +78,11 @@ test("the Codex review's rows: overlapping delimiters in the order given, string
   assert.equal(out, "bacon|lettuce|and tomato|, |, |\nbacon|lettuce|tomato|, |, and |\nstring string [1 2] ,\n" +
     "   Inf     1     1   Inf\n      Inf + 0.5000i\n");
 });
+
+test("strsplit collects the matches only when they are asked for: a 70000-piece split fits the 128 MiB test heap (Codex round 2 on #8400)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-nout-"));
+  writeFileSync(join(dir, "main.m"), "C = strsplit(repmat('a',1,70000),'a','CollapseDelimiters',false); disp(numel(C))\n[C, m] = strsplit('a,b', ','); disp(numel(m))\n");
+  const r = spawnSync(process.execPath, ["--max-old-space-size=128", cli, "--matlab", "main.m"], { cwd: dir, encoding: "utf8", timeout: 600000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stdout.split("\n").map((l) => l.trim()).filter(Boolean), ["70001", "1"]);
+});

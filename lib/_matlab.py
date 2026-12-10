@@ -9946,7 +9946,9 @@ def strsplit_(nargout, s, *args):
     if collapse:
         pat = "(?:%s)+" % pat
     parts = _re.split(pat, t)
-    found = [m.group(0) for m in _re.finditer(pat, t)]
+    # (the matches only when asked for: a second list as long as the parts doubles the memory of a long split, which
+    # the 128 MiB heap of a 70000-piece split does not have room for (Codex round 2 on #8400))
+    found = [m.group(0) for m in _re.finditer(pat, t)] if nargout >= 2 else []
     if type(s) is Str:
         # (a string scalar's parts and matches are string arrays, as the page says for string input)
         C = _strarr(parts, (1, len(parts)))
