@@ -24,7 +24,7 @@
 //
 // Loaded only for `board run` (src/cli.ts), so nothing else starts slower.
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join, dirname, basename } from "path";
 import { createHash } from "crypto";
@@ -661,12 +661,17 @@ function saveEach(run: BoardRun, dir: string) {
     pictures.forEach((data: any, k: number) => {
       const type = Object.keys(data).find((t) => t in EXT)!, text = String(data[type]);
       let path: string, n = k + 1;
-      do path = join(dir, `${base}-${n++}.${EXT[type]}`); while (existsSync(path));
-      try {
-        writeFileSync(path, type === "image/svg+xml" ? text : Buffer.from(text, "base64"), { flag: "wx" });
-        if (figs[k]?.figure) figs[k].figure!.path = path;
-      } catch (e: any) {
-        throw new Error(`--figures: can't write ${oneLine(path)}: ${oneLine(String(e?.code ?? e?.message ?? e))}`);
+      for (;;) {
+        // (a dangling link is taken too: lstat's, not existsSync's, and a name taken since, the next one, #5331)
+        do path = join(dir, `${base}-${n++}.${EXT[type]}`); while (lstatSync(path, { throwIfNoEntry: false }) !== undefined);
+        try {
+          writeFileSync(path, type === "image/svg+xml" ? text : Buffer.from(text, "base64"), { flag: "wx" });
+          if (figs[k]?.figure) figs[k].figure!.path = path;
+          break;
+        } catch (e: any) {
+          if (e?.code === "EEXIST") continue;
+          throw new Error(`--figures: can't write ${oneLine(path)}: ${oneLine(String(e?.code ?? e?.message ?? e))}`);
+        }
       }
     });
   }

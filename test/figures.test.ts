@@ -67,6 +67,56 @@ test("board check: the figures counted, and saved with --figures DIR", () => {
   assert.ok(existsSync(join(out, "sq-1.svg")));
 });
 
+test("--figures DIR with a dangling link of a figure's name: every page saved under a free name, the link kept, never written through (#5331)", { skip: process.platform === "win32" && "symlinks need privileges" }, () => {
+  const lnk = (d: string, name: string) => {
+    mkdirSync(d);
+    symlinkSync(join(d, "target.svg"), join(d, name)); // (dangling: its target is not there)
+  };
+  const twoPlots = "import matplotlib.pyplot as plt\nplt.plot([1, 2, 3]); plt.title('One'); plt.show()\nplt.plot([1, 2, 5]); plt.title('Two'); plt.show()\n";
+  writeFileSync(join(dir, "two.py"), twoPlots);
+  writeFileSync(join(dir, "two.R"), "plot(1:3)\nplot(1:5)\n");
+  for (const prog of ["two.py", "two.R"]) {
+    const out = join(dir, `dangling-${prog.replace(".", "-")}`);
+    lnk(out, "figure-1.svg");
+    const r = run(["--figures", out, prog]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stderr, "");
+    const saved = [...r.stdout.matchAll(/^Saved (\S+) /gm)].map((m) => m[1]);
+    assert.deepEqual(saved, [join(out, "figure-2.svg"), join(out, "figure-3.svg")], r.stdout);
+    assert.deepEqual(readdirSync(out).sort(), ["figure-1.svg", "figure-2.svg", "figure-3.svg"]);
+    if (prog === "two.py") {
+      assert.match(readFileSync(saved[0], "utf8"), /One/);
+      assert.match(readFileSync(saved[1], "utf8"), /Two/);
+    }
+    assert.ok(!existsSync(join(out, "target.svg")), "written through the link");
+  }
+  // board run --figures: the same, ITEM-1.svg taken by a dangling link
+  const f = join(dir, "dangling.board.json");
+  writeFileSync(f, JSON.stringify(BOARD));
+  const out = join(dir, "dangling-board");
+  lnk(out, "sq-1.svg");
+  const r = run(["board", "run", "--figures", out, f]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, new RegExp(`\\(saved ${out.replace(/[/\\\\.]/g, "\\$&")}/sq-2\\.svg\\)\\n`));
+  assert.deepEqual(readdirSync(out).sort(), ["sq-1.svg", "sq-2.svg"]);
+  assert.ok(!existsSync(join(out, "target.svg")), "written through the link");
+});
+
+test("--figures DIR that can't be written: each page says so on stderr, not dropped without a word (#5331)", { skip: (process.platform === "win32" || process.getuid?.() === 0) && "no read-only directory here" }, () => {
+  const out = join(dir, "read-only");
+  mkdirSync(out);
+  chmodSync(out, 0o555);
+  try {
+    writeFileSync(join(dir, "two.R"), "plot(1:3)\nplot(1:5)\n");
+    const r = run(["--figures", out, "two.R"]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(r.stderr.split("\n").filter(Boolean).map((l) => l.replace(/: [A-Z]+$/, "")),
+      [`--figures: can't write ${join(out, "figure-1.svg")}`, `--figures: can't write ${join(out, "figure-2.svg")}`]);
+  } finally {
+    chmodSync(out, 0o755);
+  }
+});
+
 // (a child's stdout until `re` matches it, then the match)
 function waitFor(p: any, re: RegExp, ms = 60000): Promise<RegExpExecArray> {
   return new Promise((resolve, reject) => {
