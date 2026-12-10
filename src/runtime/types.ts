@@ -3638,10 +3638,42 @@ function rangeSlice(start: bigint, step: bigint, n: bigint, k: O.PySlice): any {
   const [a, b, st] = O.sliceLongIndices(k, n);
   return makeRange(O.normBig(start + a * step), O.normBig(start + b * step), O.normBig(st * step));
 }
+// (CPython's range_contains/index/count: an exact int or a bool by arithmetic; anything else, an int subclass too,
+// by searching the range's items for one equal to it, _PySequence_IterSearch)
+const rangeExactInt = (x: any) => typeof x === "boolean" || (typeof x === "number" && isInt(x)) || typeof x === "bigint";
+const rangeSearch = (r: any, x: any, mode: "contains" | "index" | "count"): any => {
+  const it = O.iter(r);
+  let i = 0, n = 0;
+  for (let v = it.$next(); v !== DONE; v = it.$next(), i++) {
+    if (v === x || O.truth(O.eq(v, x))) {
+      if (mode === "contains") return true;
+      if (mode === "index") return i;
+      n++;
+    }
+  }
+  if (mode === "contains") return false;
+  // (the search's own message, as CPython's _PySequence_IterSearch)
+  if (mode === "index") raise(T.ValueError, "sequence.index(x): x not in sequence");
+  return n;
+};
+// (CPython's range_hash: hash((len, None, None)) when empty, hash((len, start, None)) for one item, else
+// hash((len, start, step)): equal ranges hash alike)
+const rangeHash = (n: any, start: any, step: any) =>
+  O.hashTupleOf(Number(n) === 0 ? [n, null, null] : Number(n) === 1 ? [n, start, null] : [n, start, step]);
+// (whether a range's span, stop - start, is past the doubles' exact integers)
+function rangeSpanWide(a: any, b: any): boolean {
+  if (typeof a === "bigint" || typeof b === "bigint") {
+    const v = BigInt(b) - BigInt(a);
+    return v > 9007199254740991n || v < -9007199254740991n;
+  }
+  return Math.abs(b - a) > 9007199254740991;
+}
 export function makeRange(a: any, b: any = undefined, c: any = undefined): any {
   const args = b === undefined ? [0, rangeArg(a), 1] : [rangeArg(a), rangeArg(b), c === undefined ? 1 : rangeArg(c)];
   if (Number(args[2]) === 0) raise(T.ValueError, "range() arg 3 must not be zero");
-  if (args.some((x) => typeof x === "bigint")) return new PyBigRange(BigInt(args[0]), BigInt(args[1]), BigInt(args[2]));
+  // (the BigInt form when an argument, or the span from start to stop, is past the doubles' exact integers: a
+  // length or an index computed in doubles there would round)
+  if (args.some((x) => typeof x === "bigint") || rangeSpanWide(args[0], args[1])) return new PyBigRange(BigInt(args[0]), BigInt(args[1]), BigInt(args[2]));
   return new PyRange(args[0] as number, args[1] as number, args[2] as number);
 }
 const bigRangeMethods: Record<string, (r: PyBigRange, ...a: any[]) => any> = {
@@ -3653,7 +3685,7 @@ const bigRangeMethods: Record<string, (r: PyBigRange, ...a: any[]) => any> = {
     return O.normBig(n);
   },
   __contains__: (r, x) => {
-    if (!O.isPyInt(x)) return O.truth(O.eq(x, x)) && false;
+    if (!rangeExactInt(x)) return rangeSearch(r, x, "contains");
     const v = BigInt(x);
     const inside = r.step > 0n ? v >= r.start && v < r.stop : v <= r.start && v > r.stop;
     return inside && (v - r.start) % r.step === 0n;
@@ -3667,12 +3699,14 @@ const bigRangeMethods: Record<string, (r: PyBigRange, ...a: any[]) => any> = {
     return r.at(i);
   },
   index: (r, x) => {
+    if (!rangeExactInt(x)) return rangeSearch(r, x, "index");
     if (!bigRangeMethods.__contains__(r, x)) raise(T.ValueError, `${repr(x)} is not in range`);
     return O.normBig((BigInt(x) - r.start) / r.step);
   },
-  count: (r, x) => (bigRangeMethods.__contains__(r, x) ? 1 : 0),
+  count: (r, x) => (rangeExactInt(x) ? (bigRangeMethods.__contains__(r, x) ? 1 : 0) : rangeSearch(r, x, "count")),
+  __bool__: (r) => r.length !== 0n,
   __repr__: (r) => (r.step === 1n ? `range(${r.start}, ${r.stop})` : `range(${r.start}, ${r.stop}, ${r.step})`),
-  __hash__: (r) => O.hashAny(tuple([O.normBig(r.length), O.normBig(r.start), O.normBig(r.step)])),
+  __hash__: (r) => rangeHash(O.normBig(r.length), O.normBig(r.start), O.normBig(r.step)),
 };
 const range = builtinType("range", [object], makeRange);
 bindClass(PyRange, range);
@@ -3686,8 +3720,10 @@ method(range, "__reversed__", (r: PyRange) => {
   return new O.RangeIter(r.start + (n - 1) * r.step, r.start - r.step, -r.step);
 });
 method(range, "__len__", (r: PyRange) => r.length);
+method(range, "__bool__", (r: PyRange) => r.length !== 0);
 method(range, "__contains__", (r: PyRange, x: any) => {
-  if (!(typeof x === "number" && isInt(x))) return O.contains(O.toArray(new O.RangeIter(r.start, r.stop, r.step)), x);
+  if (!rangeExactInt(x)) return rangeSearch(r, x, "contains");
+  x = Number(x);
   const inside = r.step > 0 ? x >= r.start && x < r.stop : x <= r.start && x > r.stop;
   return inside && (x - r.start) % r.step === 0;
 });
@@ -3696,10 +3732,11 @@ method(range, "__getitem__", (r: PyRange, k: any) => {
   return r.start + O.seqIndex(k, r.length, "range object") * r.step;
 });
 method(range, "index", (r: PyRange, x: any) => {
+  if (!rangeExactInt(x)) return rangeSearch(r, x, "index");
   if (!O.truth(range.$dict.get("__contains__")(r, x))) raise(T.ValueError, `${repr(x)} is not in range`);
-  return (x - r.start) / r.step;
+  return (Number(x) - r.start) / r.step;
 });
-method(range, "count", (r: PyRange, x: any) => (O.truth(range.$dict.get("__contains__")(r, x)) ? 1 : 0));
+method(range, "count", (r: PyRange, x: any) => (rangeExactInt(x) ? (O.truth(range.$dict.get("__contains__")(r, x)) ? 1 : 0) : rangeSearch(r, x, "count")));
 method(range, "__repr__", (r: PyRange) => (r.step === 1 ? `range(${r.start}, ${r.stop})` : `range(${r.start}, ${r.stop}, ${r.step})`));
 method(range, "__eq__", (r: PyRange, o: any) => {
   if (!(o instanceof PyRange)) return NotImplemented;
@@ -3707,7 +3744,7 @@ method(range, "__eq__", (r: PyRange, o: any) => {
   if (n !== o.length) return false;
   return n === 0 || (r.start === o.start && (n === 1 || r.step === o.step));
 });
-method(range, "__hash__", (r: PyRange) => O.hashAny(tuple([r.length, r.start, r.step])));
+method(range, "__hash__", (r: PyRange) => rangeHash(r.length, r.start, r.step));
 
 const sliceType = builtinType("slice", [object], (a: any, b: any = undefined, c: any = undefined) => (b === undefined ? new O.PySlice(null, a, null) : new O.PySlice(a, b, c ?? null)));
 bindClass(O.PySlice, sliceType);
