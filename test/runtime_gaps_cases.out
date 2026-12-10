@@ -204,3 +204,5 @@ mro TypeError Cannot create a consistent method resolution order (MRO) for bases
 mro2 TypeError Cannot create a consistent method resolution order (MRO) for bases Renamed, NB
 mro2 TypeError Cannot create a consistent method resolution order (MRO) for bases PA, PBB
 mro2 False
+cc exec CC
+cc CC ('CC', ['__class__', 'k', 'self'], ['__class__', 'k', 'self'], ['__class__', 'k', 'self']) True False ['__class__'] ['self', 'k', '__class__'] [] (5, {'k': 5, '__class__': 5})

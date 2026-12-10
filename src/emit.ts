@@ -2,7 +2,7 @@
 // the shapes of generated code.
 
 import * as A from "./ast";
-import { Scope, resolve, Resolution, SyntaxErr, implicitClassDict } from "./scope";
+import { Scope, resolve, Resolution, SyntaxErr, implicitClassDict, USE } from "./scope";
 
 const BIN: Record<string, string> = { "+": "add", "-": "sub", "*": "mul", "/": "truediv", "//": "floordiv", "%": "mod", "**": "pow", "<<": "lshift", ">>": "rshift", "&": "and", "|": "or", "^": "xor", "@": "matmul", "sage/": "sagediv", "sage**": "sagepow" };
 const CMP: Record<string, string> = { "<": "lt", "<=": "le", ">": "gt", ">=": "ge", "==": "eq", "!=": "ne" };
@@ -780,6 +780,14 @@ export class Emitter {
           ls.push(x);
           vs.push(js(x));
         }
+      // (and __class__, when it reads the name or super: the class's cell, or a variable a function between binds; an
+      // unset one left out, as CPython's)
+      const cc = resolve(scope, "__class__");
+      if (!ls.includes("__class__") && (scope.before.has("__class__") || ((scope.before.get("super") ?? 0) & USE)) && (cc.kind === "classcell" || cc.kind === "free")) {
+        this.useClass(cc.kind === "free" ? cc.scope : null);
+        ls.push("__class__");
+        vs.push(cc.kind === "classcell" ? `${this.cellOf(cc.scope)}.v` : js("__class__"));
+      }
       return `R.localsDict(${JSON.stringify(ls)}, [${vs.join(", ")}])`;
     };
     if (f.id === "locals" || f.id === "vars") return n === 0 ? localsExpr() : null;
