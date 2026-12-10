@@ -485,6 +485,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 0 1\n[1] 0 1\n      [,1] [,2]\n[1,] 19000   NA\n[1] \"double\"\n, , 1\n\n     [,1]\n[1,]    0\n\n, , 2\n\n     [,1]\n[1,]    1\n\n[1] NA NA\n[1] 2 2\n[1] 0 1\n[1] \"integer\"\n[1] 2\n[1]  1 NA\n"
+  },
+  {
+   "id": "arr-data-date-local-as-vector-method",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1\n[1] 0 1\n[1] 1 2\n[1] 1 2 1\n"
   }
  ],
  "file": "rill-tests/arr/test_1.R",

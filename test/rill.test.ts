@@ -357,6 +357,25 @@ test("max() or min() of a Date and a function or formula is refused, not a host 
   }
 });
 
+// (the Codex review of #8428 at 380ae82d) as.vector() and array() of a classed value dispatch to a global as.vector
+// method (R 4.5.3: as.vector.Date <- function(x, mode = "any") 9L; array(as.Date(0:1), 2) is 9 9); Rill doesn't
+// dispatch to it, so it refuses rather than give the stored values
+test("as.vector() and array() of a classed value with a user's as.vector method are refused", () => {
+  for (const [src, what] of [
+    ['as.vector.Date <- function(x, mode = "any") as.integer(x) + 100L; as.vector(as.Date(0:1))', "as\\.vector\\(\\) of a value with a user's as\\.vector method"],
+    ['as.vector.Date <- function(x, mode = "any") as.integer(x) + 100L; array(as.Date(0:1), 2)', "array\\(\\) of this kind of value"],
+    ['as.vector.difftime <- function(x, mode = "any") 99L; as.vector(as.Date(1) - as.Date(0))', "as\\.vector\\(\\) of a value with a user's as\\.vector method"],
+    ['as.vector.difftime <- function(x, mode = "any") 99L; array(as.Date(1) - as.Date(0), 2)', "array\\(\\) of this kind of value"],
+    ['as.vector.default <- function(x, mode = "any") 7L; array(as.Date(0), 2)', "array\\(\\) of this kind of value"],
+    ['as.vector.factor <- function(x, mode = "any") 7L; as.vector(factor("a"))', "as\\.vector\\(\\) of a value with a user's as\\.vector method"],
+  ]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, new RegExp(`doesn't support ${what} yet`), src);
+  }
+});
+
 // (the automatic Codex review of #3580 at 165286b7) array() and is.array() are found from R's namespace by
 // aggregate()'s default and formula methods, not a global binding of the same name; array as FUN returns more than one
 // value, which is refused, never the global function's value

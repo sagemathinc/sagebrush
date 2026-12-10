@@ -161,3 +161,5 @@ d <- as.Date(0) + table(c("a", "b", "b")); max(as.Date(0), matrix(1:4, 2)); max(
 max(a = as.Date(numeric(0)), b = integer(0)); d <- as.Date(0) + array(integer(0), 0L); names(d) <- character(0); names(d) <- NULL; is.null(attr(d, "dimnames")); x <- as.Date(0) + rep(NA_complex_, 3); as.character(x)
 #-- arr-data-date-and-difftime
 array(as.Date(0:1), array(2, 1L)); array(as.Date(0:1), 2); x <- array(as.Date(c(a = 19000, b = NA)), c(1, 2)); x; typeof(x); array(as.Date(0:1), c(1, 1, 2)); array(as.Date(numeric(0)), 2); d <- as.Date(3) - as.Date(1); array(d, 2); as.vector(as.Date(0:1)); typeof(as.vector(as.Date(0:1))); as.vector(d); as.vector(as.Date(c(a = 1, b = NA)))
+#-- arr-data-date-local-as-vector-method
+f <- function() { as.vector.Date <- function(x, mode = "any") 9L; d <- as.Date(0:1); print(as.vector(d)); print(array(d, 2)) }; f(); as.vector.default <- function(x, mode = "any") 7L; as.vector(1:2); array(1:2, 3)

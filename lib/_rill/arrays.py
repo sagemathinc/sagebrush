@@ -85,10 +85,10 @@ def _extents(sess, call, v, what):
     return out
 
 
-def _atomic_data(v, what):
+def _atomic_data(sess, v, what):
     if v is NULL:
         return "logical", []
-    if not isinstance(v, RVector) or (v.attrs and "class" in v.attrs and not storage_classed(v)):
+    if not isinstance(v, RVector) or (v.attrs and "class" in v.attrs and not storage_classed(sess, v)):
         # (a date's or a difftime's values, as as.vector gives them, R 4.5.3: array(as.Date(0:1), 2) is 0:1)
         raise NotSupported("%s of this kind of value" % what)
     return v.type, v.data
@@ -126,7 +126,7 @@ def _dimnames(dn, dims, call):
 def array(sess, call, args):
     """array(data = NA, dim = length(data), dimnames = NULL)."""
     a = dict(args)
-    t, data = _atomic_data(a.get("data", RVector("logical", [None])), "array()")
+    t, data = _atomic_data(sess, a.get("data", RVector("logical", [None])), "array()")
     if "dim" in a:
         count, n, negative, coerced = _scan(a["dim"], "array(dim =)")
         if coerced:
