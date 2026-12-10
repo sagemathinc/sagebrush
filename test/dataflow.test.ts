@@ -91,6 +91,49 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
   assert.deepEqual(refs("def f():\n    return x\nx = 0"), ["x"]);
   assert.deepEqual(refs("def f():\n    def g():\n        return x\n    x = 0"), []);
   assert.deepEqual(refs("def g():\n    global h\n    h = 1"), []);
+  // (#5570: a read under `global x` is the module's x, though a function
+  // around it assigns x later; a function's `global x` reaches the scopes in
+  // it, a class body's not its methods, as CPython 3.14)
+  for (const strict of [false, true]) {
+    const r = (code: string) => sorted(analyzeCell(code, "c1", { strict }).refs);
+    const f = (g: string) => "def f():\n" + g.split("\n").map((l) => "    " + l).join("\n") + "\n    x = 1\n    return g";
+    assert.deepEqual(r(f("def g():\n    global x\n    return x")), ["x"]);
+    assert.deepEqual(r(f("def g():\n    global x\n    def h():\n        return x\n    return h()")), ["x"]);
+    assert.deepEqual(r(f("def g():\n    global x\n    return (lambda: x)(), [x for _ in 'a']")), ["x"]);
+    assert.deepEqual(r(f("def g():\n    global x\n    del x")), ["x"]);
+    assert.deepEqual(r(f("def g():\n    return x")), []);
+    // (a bare `global x`, which reads nothing, is no read: PR #8566 review 2)
+    assert.deepEqual(r(f("def g():\n    class C:\n        global x\n    return C.y")), []);
+    assert.deepEqual(r(f("class g:\n    global y\n    def m(self):\n        return x")), ["y"]);
+    const cells = ["def f():\n    def g():\n        global x\n        return x\n    x = 1\n    return g()\nprint(f())", "x = 7"];
+    const graph = new NotebookGraph(cells.map((code, i) => ({ id: `c${i}`, code })), { strict, analyze: (code, id) => analyzeCell(code, id, { strict }) });
+    assert.deepEqual([...graph.parents("c0")], ["c1"]);
+    // (PR #8566's review, each as CPython 3.14 runs it)
+    const ind = (b: string) => b.split("\n").map((l) => "        " + l).join("\n");
+    const F = (g: string, tail = "y = f()") => "def f():\n    def g():\n        global x\n" + ind(g) + "\n    x = 1\n    return g()\n" + tail;
+    const nb = (cells: string[]) => {
+      const an = cells.map((code, i) => analyzeCell(code, `c${i}`, { strict }));
+      const g = new NotebookGraph(cells.map((code, i) => ({ id: `c${i}`, code })), { strict, analyze: (code, id) => analyzeCell(code, id, { strict }) });
+      return { refs: an.map((a) => sorted(a.refs)), deleted: an.map((a) => sorted(a.deleted)), errors: [...g.errors.entries()].map(([id, es]) => id + ":" + es.map((e) => e.kind).join(",")) };
+    };
+    // 1: a `del x` in a scope inside g (a class body, a function) is that scope's own x: no deletion, no cycle
+    for (const g of ["class C:\n    try: del x\n    except NameError: pass\nreturn x", "def h():\n    try: del x\n    except UnboundLocalError: pass\nh()\nreturn x"]) {
+      const o = nb([F(g), "x = 7", "print(y, x)"]);
+      assert.deepEqual([o.refs[0].includes("x"), o.deleted[0], o.errors], [true, [], []], g);
+    }
+    // 2: a bare `global x` reads nothing (CPython runs c0, c1: 2 7)
+    assert.deepEqual(nb([F("return 2"), "x = y + 5", "print(y, x)"]), { refs: [[], ["y"], ["print", "x", "y"]], deleted: [[], [], []], errors: [] });
+    // 3: an indirect global read, then the cell's own module x (9 14)
+    const o3 = nb([F("def h(): return x\nreturn h()", "x = 9\ny = f()"), "x = y + 5\nprint(y, x)"]);
+    assert.deepEqual(o3.refs, [[], ["print", "y"]]);
+    if (!strict) assert.deepEqual(o3.errors, []);
+    // 4: a read after the cell's own `x = 2` under `global x` (2 2)
+    const o4 = nb([F("x = 2\nreturn x"), "x = 7"]);
+    assert.deepEqual(o4.refs, [[], []]);
+    if (!strict) assert.deepEqual(o4.errors, []);
+    // 5: an earlier `x = 0` in f doesn't hide g's `global x; del x`: the module's x is deleted
+    assert.deepEqual(nb(["x = 7", "def f():\n    x = 0\n    def g():\n        global x\n        del x\n    x = 1\n    g()\nf()"]).deleted, [[], ["x"]]);
+  }
   assert.deepEqual([...(analyzeCell("try:\n    1 // 0\nexcept ZeroDivisionError as x:\n    pass").unbinds ?? [])], ["x"]);
 });
 

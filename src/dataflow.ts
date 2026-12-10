@@ -51,6 +51,10 @@ interface RefData {
   parents: Block[];
   // (a `global x` statement's, which reads nothing itself)
   global?: boolean;
+  // (and that block reads or deletes the name too)
+  read?: boolean;
+  // (kept by removeRef as a read of the module's name through a `global`)
+  viaGlobal?: boolean;
 }
 
 /** marimo's is_local: `_x` (not `__x`), and `__` itself. */
@@ -144,10 +148,16 @@ class Visitor {
     // (ours: a class's names are not seen from the bodies of the functions,
     // lambdas, comprehensions and classes inside it, as in Python; marimo's
     // visitor sees them)
-    if (this.strict) return this.blocks.some((b) => b.defs.has(name));
+    // (`global x` in the scope: only the module's x, #5570)
+    const top = this.blocks[0];
+    if (this.strict) {
+      for (let i = this.blocks.length - 1; i > 0; i--) if (this.blocks[i].globalNames.has(name)) return top.defs.has(name);
+      return this.blocks.some((b) => b.defs.has(name));
+    }
     let skipClasses = false;
     for (let i = this.blocks.length - 1; i >= 0; i--) {
       const b = this.blocks[i];
+      if (i > 0 && b.globalNames.has(name) && !(skipClasses && b.scope === Scope.Class)) return top.defs.has(name) && !top.lazyDefs.has(name);
       if (b.defs.has(name) && !b.lazyDefs.has(name) && !(skipClasses && b.scope === Scope.Class && !b.typeParams.has(name))) return true;
       if (!b.outside && i > 0) skipClasses = true;
     }
@@ -173,8 +183,10 @@ class Visitor {
     while (!this.strict && i > 0 && this.blocks[i].outside) i--;
     const block = this.blocks[i];
     const found = list.find((r) => r.block === block);
-    if (found && deleted) found.deleted = true;
-    else if (!found) list.push({ deleted, block, parents: this.blocks.slice(0, i), ...(global ? { global } : {}) });
+    if (found) {
+      if (deleted) found.deleted = true;
+      if (!global) found.read = true;
+    } else list.push({ deleted, block, parents: this.blocks.slice(0, i), ...(global ? { global } : {}) });
   }
   removeRef(name: string, block: Block): void {
     // (ours: only the reads that run later, from a function's body; a class
@@ -183,8 +195,25 @@ class Visitor {
     // function written before the definition may be called before it too,
     // reading the previous value; in a function, a later assignment makes
     // the name its own, as marimo has it)
-    const deferred = (r: RefData) => this.strict || block !== this.blocks[0] || !!r.global;
-    const list = (this.refs.get(name) ?? []).filter((r) => !(r.parents.includes(block) && deferred(r)));
+    const deferred = (r: RefData) => this.strict || block !== this.blocks[0] || !!r.global || !!r.viaGlobal;
+    // (#5570: a read under a `global x` between `block` and it is the
+    // module's x, not `block`'s. Python's rule, from the reading block out:
+    // its own `global x`, else its own binding (`del x` too) makes x its own;
+    // then the functions around it, a class body's `global x` not reaching
+    // the functions inside it. Not a bare `global x` that reads nothing, nor
+    // when the cell itself defines the module's x, as at the top level.)
+    const throughGlobal = (r: RefData): boolean => {
+      if (block === this.blocks[0] || this.blocks[0].defs.has(name) || (r.global && !r.read)) return false;
+      if (r.block.globalNames.has(name)) return true;
+      if (r.deleted || r.block.defs.has(name)) return false;
+      for (const b of r.parents.slice(r.parents.indexOf(block) + 1).reverse()) {
+        if (b.scope === Scope.Class) continue;
+        if (b.globalNames.has(name)) return true;
+        if (b.defs.has(name)) return false;
+      }
+      return false;
+    };
+    const list = (this.refs.get(name) ?? []).filter((r) => !(r.parents.includes(block) && deferred(r)) || (throughGlobal(r) && (r.viaGlobal = true)));
     if (list.length) this.refs.set(name, list);
     else this.refs.delete(name);
   }
