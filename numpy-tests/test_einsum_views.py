@@ -45,3 +45,8 @@ for a in (np.array([["a", "b"], ["c", "d"]]), np.array([[1, "x"], [None, 2.5]], 
         print("written")
     except ValueError as err:
         print("ValueError", err)
+# summed over a repeated index: the diagonal summed in the order it was before views (a cancellation shows it)
+a = np.zeros((2, 2, 3))
+a[0, 0] = [1e20, -1e20, 1]
+a[1, 1] = 1
+print(np.einsum('iij->', a), np.einsum('iij->j', a), np.einsum('ii->', a[:, :, 0]))

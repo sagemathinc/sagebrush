@@ -4791,8 +4791,11 @@ def einsum(subscripts, *operands, optimize=False):
             i = spec.index(c)
             j = spec.index(c, i + 1)
             # (a view of the diagonal, as NumPy's, for every dtype: a lone operand's result left a view of it, writes
-            # going through, read-only where it is)
+            # going through, read-only where it is; where letters are summed or operands multiplied, a contiguous
+            # copy of it, so the sums run in the order they did before views)
             op = _np.diagonal_view(op, i, j)
+            if not lone_view:
+                op = op.copy()
             spec = spec[:i] + spec[i + 1:j] + spec[j + 1:] + c
         ins[k], ops[k] = spec, op
     # (each index's length across the operands, a length 1 broadcasting, as NumPy's; else its error)
