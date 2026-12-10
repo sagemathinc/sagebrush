@@ -468,11 +468,13 @@ function advertisesClass(t: any): boolean {
   }
   return t.$adv;
 }
-// isinstance(x, spec) for one spec of a tuple, or the whole: x's type t, and
-// whether x.__class__ may differ from it, worked out once for the tuple
+// isinstance(x, spec) for one spec of a tuple, or the whole, with t x's type
+// now.  A tuple's elements each read type(x) again, as CPython's
+// object_recursive_isinstance does: an earlier element's __instancecheck__
+// may have set x.__class__.
 function isinstanceOne(x: any, t: PyType, spec: any): boolean {
   if (Array.isArray(spec) && (spec as any).$t === true) {
-    for (let i = 0; i < spec.length; i++) if (isinstanceOne(x, t, spec[i])) return true;
+    for (let i = 0; i < spec.length; i++) if (isinstanceOne(x, i === 0 ? t : typeOf(x), spec[i])) return true;
     return false;
   }
   if (!isType(spec)) {
