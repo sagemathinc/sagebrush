@@ -272,7 +272,10 @@ def _fstring(lit, raw=False):
                 break
             elif d == "}":
                 depth -= 1
-            elif d in ":!" and depth == 0 and lit[j + 1:j + 2] != "=":
+            elif d == ":" and depth == 0:
+                # (a top-level : always starts the format spec, f'{x:=>8}': a walrus in a field is parenthesised)
+                break
+            elif d == "!" and depth == 0 and lit[j + 1:j + 2] != "=":
                 break
             j += 1
         inner, ls = _strip(lit[i + 1:j])

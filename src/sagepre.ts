@@ -83,7 +83,9 @@ function preparseFString(lit: string, f: (code: string) => string): string {
       else if (")]".includes(d)) depth--;
       else if (d === "}" && depth === 0) break;
       else if (d === "}") depth--;
-      else if ((d === ":" || d === "!") && depth === 0 && lit[j + 1] !== "=") break;
+      // (a top-level : always starts the format spec, f'{x:=>8}': a walrus in a field is parenthesised)
+      else if (d === ":" && depth === 0) break;
+      else if (d === "!" && depth === 0 && lit[j + 1] !== "=") break;
     }
     out += "{" + f(lit.slice(i + 1, j));
     i = j;

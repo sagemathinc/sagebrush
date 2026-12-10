@@ -58,3 +58,37 @@ test("the CPython package's preparser agrees on those literals, and before Pytho
   assert.deepEqual(run(""), IMAGINARY.map(([, now]) => now));
   assert.deepEqual(run("sys.version_info = (3, 11, 0)\n"), IMAGINARY.map(([, , old]) => old));
 });
+
+// A top-level : in an f-string field always starts its format spec (a walrus in a field has to be parenthesised), so
+// a spec whose fill is =, f'{x:=>8}', stays as written in both preparsers; it was read as a walrus and the spec
+// preparsed, :=>Integer(8) (#5422). [source, from Python 3.12 on (and this preparser), before 3.12]
+const FORMAT_SPEC: [string, string, string][] = [
+  ["f'{float(1.5):=>8}'", "f'{float(RealNumber('1.5')):=>8}'", `f'{float(RealNumber("1.5")):=>8}'`],
+  ["f'{x:=^8}'", "f'{x:=^8}'", "f'{x:=^8}'"],
+  ["f'{1.5:=8}'", "f'{RealNumber('1.5'):=8}'", `f'{RealNumber("1.5"):=8}'`],
+  ["f'{x=:=>8}'", "f'{x=:=>8}'", "f'{x=:=>8}'"],
+  ["f'{d[a:b]:=>8}'", "f'{d[a:b]:=>8}'", "f'{d[a:b]:=>8}'"],
+  ["f'{x!r:=>8}'", "f'{x!r:=>8}'", "f'{x!r:=>8}'"],
+  // (a parenthesised walrus and a != are still the field's expression)
+  ["f'{(y:=1.5)}'", "f'{(y:=RealNumber('1.5'))}'", `f'{(y:=RealNumber("1.5"))}'`],
+  ["f'{a!=2.5}'", "f'{a!=RealNumber('2.5')}'", `f'{a!=RealNumber("2.5")}'`],
+];
+
+test("preparse: an f-string format spec whose fill is = is not a walrus, in both preparsers (#5422)", () => {
+  for (const [src, want] of FORMAT_SPEC) assert.equal(preparse(src), want, src);
+  const { spawnSync } = require("node:child_process") as typeof import("node:child_process");
+  const { join } = require("node:path") as typeof import("node:path");
+  const file = join(__dirname, "..", "..", "lib", "sagebrush", "preparse.py");
+  // (the preparsed f'{float(1.5):=>8}' evaluated, RealNumber taken as float: '=====1.5', as Sage and CPython)
+  const run = (version: string) => {
+    const script = "import importlib.util, json, sys\n" + version +
+      "spec = importlib.util.spec_from_file_location('pp', sys.argv[1]); pp = importlib.util.module_from_spec(spec); spec.loader.exec_module(pp)\n" +
+      "srcs = json.loads(sys.stdin.read())\n" +
+      "print(json.dumps([[pp.preparse(s) for s in srcs], eval(pp.preparse(srcs[0]), {'RealNumber': float})]))\n";
+    const r = spawnSync("python3", ["-I", "-c", script, file], { input: JSON.stringify(FORMAT_SPEC.map(([s]) => s)), encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  assert.deepEqual(run(""), [FORMAT_SPEC.map(([, now]) => now), "=====1.5"]);
+  assert.deepEqual(run("sys.version_info = (3, 11, 0)\n"), [FORMAT_SPEC.map(([, , old]) => old), "=====1.5"]);
+});
