@@ -1162,6 +1162,26 @@ class AlgebraicNumber:
         re = self._approx(60)[0]
         return _sa().Rational._from_coprime_ints(re.numerator, re.denominator) if re.denominator != 1 else _sa().Integer(re.numerator)
 
+    def _symbolic_(self, R=None):
+        """SR(self): a rational number or a Gaussian rational a + b*I exactly,
+        as Sage prints them; None for any other algebraic number (Sage keeps
+        it in SR as a numeric constant printed as its interval, which
+        sagebrush's symbolic numbers don't have), so an operation with an
+        expression falls to the algebraic number's own and SR() refuses it.
+
+        EXAMPLES::
+
+            sage: SR(AA(1/5)), SR(QQbar(1 + 2*I))
+            (1/5, 2*I + 1)
+        """
+        import _sage_expr
+        if self._gen is None:
+            return self._q()
+        gc = self._gaussian_coords()
+        if gc is None:
+            return None
+        return _sage_expr._expr(gc[0]) + _sage_expr._expr(gc[1]) * _sage_expr.I
+
     # ---- algebra
     def _minpoly_coeffs(self):
         """The minimal polynomial over QQ, primitive integral, constant first."""

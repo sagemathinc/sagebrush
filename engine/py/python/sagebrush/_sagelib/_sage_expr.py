@@ -307,6 +307,11 @@ def _expr(v):
         return v._expr
     s = _to_s(v)
     if s is None:
+        if type(v).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
+            # (only rational and Gaussian rational ones convert:
+            # AlgebraicNumber._symbolic_)
+            raise NotImplementedError("%r, an algebraic number that is not rational or a Gaussian rational, "
+                                      "has no symbolic form in sagebrush yet" % (v,))
         raise TypeError("cannot convert %r to a symbolic expression" % (v,))
     return Expression(s)
 

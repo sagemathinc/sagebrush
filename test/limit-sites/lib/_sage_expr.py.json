@@ -74,6 +74,11 @@
   "owner": "Sage-mode assumptions (implied relations)",
   "reason": "_exact_values gives None for a number with no exact real value (complex, infinite, NaN): the offset rule then infers nothing, it refuses nothing, not a limit"
  },
+ "lib/_sage_expr.py :: _expr :: raise NotImplementedError(\"%r, an algebraic number that is not rational or a Gaussian rational, \" #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "SR() of an irrational algebraic number (QQbar, AA): Sage keeps it as a numeric constant printed as its interval, which sagebrush's symbolic numbers can't represent yet; refused as not available, never a wrong value; not a resource cap"
+ },
  "lib/_sage_expr.py :: _function.f :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "Sage kernel",
