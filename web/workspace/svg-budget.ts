@@ -93,8 +93,8 @@ const filterValueOk = (v: string) => /^\s*(none|url\(\s*['"]?#[^)'"\s]+['"]?\s*\
 // (CSS strings, as CSS reads them: to the same quote, or up to a line end (a bad string) or the end; a <style> with an
 // escape or a comment isn't previewed, so nothing else holds a quote)
 const cssStringRe = /"[^"\n\r\f]*"?|'[^'\n\r\f]*'?/g;
-// (attributes that never take a CSS value, so hold no var() or url(#...) drawn: text and names)
-const notCss = (k: string) => /^(?:aria-|data-)|^(?:id|class|role|lang|tabindex)$/.test(k);
+// (attributes that never take a CSS value, so hold no var() or url(#...) drawn: text and names, not in a namespace)
+const notCss = (k: string) => !k.includes(":") && /^(?:aria-|data-)|^(?:id|class|role|lang|tabindex)$/.test(k);
 
 /** Why this SVG file isn't previewed, or null if it may be: its bytes, then its work as counted above. */
 export function svgPreviewWhy(bytes: Uint8Array): string | null {
@@ -157,7 +157,7 @@ export function svgPreviewWhy(bytes: Uint8Array): string | null {
     if (root >= 0 && !stack.length) return "it isn't well-formed";
     const el: El = { name, kids: [], refs: [], paintRefs: [], filterRefs: [], text: 0 };
     // (a <use>'s href without a namespace wins over xlink:href, SVG 2 section 5.6.3; "href" exactly, as XML names are)
-    let plainHref = false, prefixedTwice = false;
+    let plainHref = false, prefixedTwice = false, prefixedUncounted = false;
     for (const [, k0, q] of attrs.matchAll(attrRe)) {
       const k = k0.toLowerCase(), v = xmlValue(q.slice(1, -1));
       if (v === null) return uncounted;
@@ -166,11 +166,14 @@ export function svgPreviewWhy(bytes: Uint8Array): string | null {
         // (as a URL is parsed: C0 controls and spaces around it dropped, then every tab and line end)
         const t = v.replace(/^[\0- ]+|[\0- ]+$/g, "").replace(/[\t\n\r]/g, "");
         if (t.startsWith("#") && !plainHref) {
-          if (/[%\\]/.test(t)) return uncounted;
-          // (two prefixed ones naming different elements: which is XLink's isn't followed here, so not counted)
-          if (k0 === "href") plainHref = true;
-          else if (el.href !== undefined && el.href !== t.slice(1)) prefixedTwice = true;
-          el.href = t.slice(1);
+          // (a prefixed one this can't follow, or two naming different elements (which is XLink's isn't known here):
+          // not counted, unless an href without a namespace, written before or after, wins over them)
+          if (/[%\\]/.test(t)) { if (k0 === "href") return uncounted; prefixedUncounted = true; }
+          else {
+            if (k0 === "href") plainHref = true;
+            else if (el.href !== undefined && el.href !== t.slice(1)) prefixedTwice = true;
+            el.href = t.slice(1);
+          }
         }
       }
       else if ((k === "href" || k.endsWith(":href")) && (name === "image" || name === "feimage")) {
@@ -209,7 +212,7 @@ export function svgPreviewWhy(bytes: Uint8Array): string | null {
         (k === "filter" ? el.filterRefs : INHERITED.has(k) ? el.paintRefs : el.refs).push(...refs);
       }
     }
-    if (prefixedTwice && !plainHref) return uncounted;
+    if ((prefixedTwice || prefixedUncounted) && !plainHref) return uncounted;
     const at = els.length;
     els.push(el);
     if (el.id !== undefined && !byId.has(el.id)) byId.set(el.id, at);

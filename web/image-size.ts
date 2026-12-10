@@ -36,7 +36,8 @@ export function imageSizeOf(type: string, b: Uint8Array): { w: number; h: number
     const kind = ascii(12, 4);
     if (b.length < (kind === "VP8L" ? 25 : 30)) return null;
     if (kind === "VP8 " && b[23] === 0x9d && b[24] === 0x01 && b[25] === 0x2a) return { w: le16(26) & 0x3fff, h: le16(28) & 0x3fff };
-    if (kind === "VP8L" && b[20] === 0x2f) return { w: 1 + (b[21] | ((b[22] & 0x3f) << 8)), h: 1 + ((b[22] >> 6) | (b[23] << 2) | ((b[24] & 0x0f) << 10)) };
+    // (a lossless header: its signature, a chunk that holds it, and version 0, the only one decoders take)
+    if (kind === "VP8L" && b[20] === 0x2f && le24(16) + b[19] * 2 ** 24 >= 5 && b[24] >> 5 === 0) return { w: 1 + (b[21] | ((b[22] & 0x3f) << 8)), h: 1 + ((b[22] >> 6) | (b[23] << 2) | ((b[24] & 0x0f) << 10)) };
     if (kind === "VP8X") return { w: 1 + le24(24), h: 1 + le24(27) };
     return null;
   }
