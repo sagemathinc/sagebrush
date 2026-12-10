@@ -3,13 +3,15 @@
 def t(label, fn):
     try: print(label, "|", fn())
     except Exception as e: print(label, "| ERR", type(e).__name__)
-for q in [4, 8, 9, 16, 25, 27, 49, 81, 121]:
-    F = GF(q, 'b'); g = F.gen()
+# (over PARI's fields: Sage's default Givaro fields, below 2^16 elements, conjugate an explicit root in an
+# odd quadratic field, a backend artifact; by ruling the supplied root is used, a known difference, #9431)
+for q in [4, 8, 9, 16, 25, 27, 49, 81, 121, 169, 289]:
+    F = GF(q, 'b', impl='pari_ffelt'); g = F.gen()
     t("explicit root GF(%d)" % q, lambda: codes.BCHCode(F, q - 1, 2, primitive_root=g).generator_polynomial())
     t("explicit root GF(%d) offset 2" % q, lambda: codes.BCHCode(F, q - 1, 2, primitive_root=g, offset=2).generator_polynomial())
-F9 = GF(9, 'a', modulus=PolynomialRing(GF(3), 't')([1, 0, 1]))
+F9 = GF(9, 'a', modulus=PolynomialRing(GF(3), 't')([1, 0, 1]), impl='pari_ffelt')
 t("non-primitive modulus", lambda: codes.BCHCode(F9, 4, 2, primitive_root=F9.gen()).generator_polynomial())
-K = GF(9, 'z')
+K = GF(9, 'z', impl='pari_ffelt')
 t("root in an extension", lambda: codes.BCHCode(GF(3), 8, 2, primitive_root=K.gen()).generator_polynomial())
 for (q, n, d) in [(2, 3, 2), (2, 7, 3), (2, 15, 5), (3, 8, 3), (4, 5, 2)]:
     B = codes.BCHCode(GF(q), n, d)
@@ -62,3 +64,9 @@ t("R10 GF(2) received word for a GF(4) code", lambda: (vector(GF(2), [1, 0]), ve
 t("R11 element of the input space", lambda: I((G.zero(), vector(GF(2), [0, 1]))))
 t("R11 cartesian factors", lambda: I.cartesian_factors())
 t("R11 equals the channel's output space", lambda: I == channels.ErrorErasureChannel(G.ambient_space(), 0, 1).output_space())
+# Codex review of #9431, round 1, items 3-4: the supplied root, as Sage's PARI fields and large fields
+F = GF(257**2, 'a')
+t("R3 GF(257^2) supplied root", lambda: codes.BCHCode(F, 3, 2, primitive_root=F.gen()**22016).generator_polynomial())
+F = GF(9, 'a', impl='pari_ffelt')
+t("R4 default root equals the generator supplied", lambda: codes.BCHCode(F, 8, 2) == codes.BCHCode(F, 8, 2, primitive_root=F.gen()))
+t("R4 primitive_root", lambda: codes.BCHCode(F, 8, 2, primitive_root=F.gen()).primitive_root())

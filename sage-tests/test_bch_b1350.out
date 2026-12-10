@@ -2,20 +2,24 @@ explicit root GF(4) | x + b
 explicit root GF(4) offset 2 | x + b + 1
 explicit root GF(8) | x + b
 explicit root GF(8) offset 2 | x + b^2
-explicit root GF(9) | x + b + 2
-explicit root GF(9) offset 2 | x + b + 1
+explicit root GF(9) | x + 2*b
+explicit root GF(9) offset 2 | x + 2*b + 2
 explicit root GF(16) | x + b
 explicit root GF(16) offset 2 | x + b^2
-explicit root GF(25) | x + b + 4
-explicit root GF(25) offset 2 | x + b + 1
+explicit root GF(25) | x + 4*b
+explicit root GF(25) offset 2 | x + 4*b + 2
 explicit root GF(27) | x + 2*b
 explicit root GF(27) offset 2 | x + 2*b^2
-explicit root GF(49) | x + b + 6
-explicit root GF(49) offset 2 | x + b + 2
+explicit root GF(49) | x + 6*b
+explicit root GF(49) offset 2 | x + 6*b + 3
 explicit root GF(81) | x + 2*b
 explicit root GF(81) offset 2 | x + 2*b^2
-explicit root GF(121) | x + b + 7
-explicit root GF(121) offset 2 | x + 4*b + 8
+explicit root GF(121) | x + 10*b
+explicit root GF(121) offset 2 | x + 7*b + 2
+explicit root GF(169) | x + 12*b
+explicit root GF(169) offset 2 | x + 12*b + 2
+explicit root GF(289) | x + 16*b
+explicit root GF(289) offset 2 | x + 16*b + 3
 non-primitive modulus | x + a
 root in an extension | x^2 + 2*x + 2
 H (2, 3, 2) | [(1, 1, 0), (0, 1, 1)]
@@ -70,3 +74,6 @@ R10 GF(2) received word for a GF(4) code | True
 R11 element of the input space | ((0, 0), (0, 1))
 R11 cartesian factors | (Vector space of dimension 2 over Finite Field of size 5, Vector space of dimension 2 over Finite Field of size 2)
 R11 equals the channel's output space | True
+R3 GF(257^2) supplied root | x + 17*a + 78
+R4 default root equals the generator supplied | True
+R4 primitive_root | a
