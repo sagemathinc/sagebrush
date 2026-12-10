@@ -7,12 +7,14 @@ class GridSpec:
     def __init__(self, nrows, ncols, figure=None, left=None, bottom=None, right=None, top=None,
                  wspace=None, hspace=None, width_ratios=None, height_ratios=None):
         self.nrows, self.ncols, self.figure = int(nrows), int(ncols), figure
-        self.left = 0.125 if left is None else float(left)
-        self.right = 0.9 if right is None else float(right)
-        self.bottom = 0.11 if bottom is None else float(bottom)
-        self.top = 0.88 if top is None else float(top)
-        self.wspace = 0.2 if wspace is None else float(wspace)
-        self.hspace = 0.2 if hspace is None else float(hspace)
+        # (those not given are None, as matplotlib's: the figure's subplot parameters when placed, those
+        # subplots_adjust sets included; else rcParams')
+        self.left = None if left is None else float(left)
+        self.right = None if right is None else float(right)
+        self.bottom = None if bottom is None else float(bottom)
+        self.top = None if top is None else float(top)
+        self.wspace = None if wspace is None else float(wspace)
+        self.hspace = None if hspace is None else float(hspace)
         self.width_ratios = [float(r) for r in width_ratios] if width_ratios is not None else [1.0] * self.ncols
         self.height_ratios = [float(r) for r in height_ratios] if height_ratios is not None else [1.0] * self.nrows
 
@@ -42,8 +44,11 @@ class GridSpec:
             if reverse:  # rows: from the top down
                 return [hi - e for e in ends], [hi - s for s in starts]
             return [lo + s for s in starts], [lo + e for e in ends]
-        bottoms, tops = cells(self.bottom, self.top, self.nrows, self.hspace, self.height_ratios, True)
-        lefts, rights = cells(self.left, self.right, self.ncols, self.wspace, self.width_ratios, False)
+        from matplotlib._axes_geometry import subplot_params
+        sp = dict(subplot_params(fig if fig is not None else self.figure))
+        sp.update({k: getattr(self, k) for k in sp if getattr(self, k) is not None})
+        bottoms, tops = cells(sp["bottom"], sp["top"], self.nrows, sp["hspace"], self.height_ratios, True)
+        lefts, rights = cells(sp["left"], sp["right"], self.ncols, sp["wspace"], self.width_ratios, False)
         return bottoms, tops, lefts, rights
 
     def _span(self, key, n):

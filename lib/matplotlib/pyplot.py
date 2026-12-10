@@ -4435,18 +4435,26 @@ class Figure:
         if hasattr(nrows, "get_position"):  # a SubplotSpec (gs[i, j])
             ax = cls(self, nrows.get_position(self))
             ax._opts["exact"] = True
+            # (its spec kept: subplots_adjust places it again, as matplotlib's)
+            ax._subplotspec = nrows
             self.axes.append(ax)
             return ax
         if isinstance(nrows, int) and nrows > 100 and ncols == 1 and index == 1:
             nrows, ncols, index = nrows // 100, (nrows // 10) % 10, nrows % 10
         r, c = (index - 1) // ncols, (index - 1) % ncols
         rect = (c / ncols, r / nrows, 1 / ncols, 1 / nrows)
-        for a in self.axes:
-            if a._rect == rect and (given is None or (type(a) is given and (given is Axes or reuse))):
-                return a
-        if self._subplotpars is not None:
+        if self._subplotpars is not None and not reuse:
             # (its cell, as matplotlib's add_subplot places it: spacing that leaves no room, kept by a refused
-            # subplots_adjust, raises here)
+            # subplots_adjust, raises here; plt.subplot selects one already there first)
+            from matplotlib._axes_geometry import grid_bbox
+            grid_bbox(nrows, ncols, r, c, self._subplotpars)
+        for a in self.axes:
+            # (one moved with set_position: by the grid cell it keeps, as matplotlib's plt.subplot finds it by its spec)
+            cell = getattr(a, "_grid_cell", None)
+            if ((a._rect == rect or (cell is not None and cell[0] == rect and getattr(a, "_grid", None) == (nrows, ncols)))
+                    and (given is None or (type(a) is given and (given is Axes or reuse)))):
+                return a
+        if self._subplotpars is not None and reuse:
             from matplotlib._axes_geometry import grid_bbox
             grid_bbox(nrows, ncols, r, c, self._subplotpars)
         # (a 3-D Axes is added beside the one there, as matplotlib's: nothing is removed)
@@ -4517,15 +4525,23 @@ class Figure:
         # subplot spec says, a position set on it before included; spacing that leaves no room raises at the first
         # subplot of that grid, as matplotlib's: the parameters kept, the subplots before it moved, it and those after
         # it where they were, each in the box the parameters it was placed with give it)
-        from matplotlib._axes_geometry import _cell, _uses_grid
+        from matplotlib._axes_geometry import _cell, _uses_grid, position
         was = self._subplotpars or self._subplotpars0
+        # (each colorbar's box as it is: one the failure leaves where it was keeps it, its parent moved or not)
+        boxes = {}
+        for ax in self.axes:
+            if getattr(ax, "_cb_of", None) is not None:
+                try:
+                    boxes[id(ax)] = position(ax, original=True)
+                except ZeroDivisionError:
+                    pass
         self._subplotpars = pars
         done = 0
         try:
             for ax in self.axes:
                 kept = (ax._rect, getattr(ax, "_bounds", None), ax._opts.get("exact"), getattr(ax, "_grid_cell", None),
                         getattr(ax, "_pars_kept", None))
-                ax._pars_kept = None
+                ax._pars_kept = ax._box_kept = None
                 cell = getattr(ax, "_grid_cell", None)
                 if cell is not None:
                     ax._rect, ax._bounds, ax._grid_cell = cell[0], None, None
@@ -4533,8 +4549,15 @@ class Figure:
                         ax._opts["exact"] = cell[1]
                     else:
                         ax._opts.pop("exact", None)
+                spec = getattr(ax, "_subplotspec", None)
+                if spec is not None and getattr(ax, "_cb_rect", None) is None:
+                    # (a GridSpec's subplot: its cell again, the figure's parameters for those its GridSpec doesn't set)
+                    ax._rect = spec.get_position(self)
                 if _uses_grid(ax) and getattr(ax, "_cb_of", None) is None:
                     _cell(ax)  # (its cell: one with colorbars too, as matplotlib's)
+                if getattr(ax, "_square", None) is not None:
+                    # (a 3-D Axes drawn: its square box in the new place, as matplotlib's apply_aspect gives it)
+                    ax._square = ax._square_box()
                 # (a colorbar made with use_gridspec=False stays where it was made; its parent back in its own cell,
                 # as matplotlib's subplots_adjust puts it, whether or not the parameters changed)
                 for g in getattr(ax, "_cbs", None) or []:
@@ -4551,6 +4574,8 @@ class Figure:
             for ax in self.axes[done:]:
                 if getattr(ax, "_pars_kept", None) is None:
                     ax._pars_kept = was
+                if getattr(ax, "_box_kept", None) is None and id(ax) in boxes:
+                    ax._box_kept = boxes[id(ax)]
             raise
 
     @property
