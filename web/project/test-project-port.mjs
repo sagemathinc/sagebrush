@@ -95,6 +95,16 @@ function session(opts = {}) {
   s.fs.put("/course/hw1/c.txt", "c");
   const l = await s.req("list", { path: "/course/hw1" });
   ok(l.error === "E2BIG", `a folder of more entries than the bound: E2BIG, not a partial listing (${JSON.stringify(l).slice(0, 80)})`);
+  // (files Python made and not yet pushed count too (PR #10444 review): the bound is on what Python is shown)
+  const t = session({ bounds: { entries: 3 }, listMs: 0 });
+  t.fs.put("/course/hw1/a.txt", "a");
+  t.fs.put("/course/hw1/b.txt", "b");
+  await t.writeAll("/course/hw1/c.txt", "c");
+  const l3 = await t.req("list", { path: "/course/hw1" });
+  ok(Array.isArray(l3) && l3.length === 3, `two entries and one pending write: 3 names, at the bound (${JSON.stringify(l3)})`);
+  await t.writeAll("/course/hw1/d.txt", "d");
+  const l4 = await t.req("list", { path: "/course/hw1" });
+  ok(l4.error === "E2BIG" && /more than 3 entries/.test(l4.message), `…a second pending write past the bound: E2BIG, not 4 names (${JSON.stringify(l4).slice(0, 80)})`);
   ok(PROJECT_BOUNDS.fileBytes === 64 * 2 ** 20 && PROJECT_BOUNDS.sessionBytes === 256 * 2 ** 20 && PROJECT_BOUNDS.entries === 10000, "the plan's bounds: 64 MB a file, 256 MB a session, 10,000 entries");
 }
 
@@ -594,23 +604,23 @@ function session(opts = {}) {
 {
   const fs = new FakeFileSync();
   fs.addFolder("/course/hw1/d");
-  let names = [];
+  let names = [], dir = "/course/hw1/d";
   const real = fs.list.bind(fs);
-  fs.list = async (d) => (d === "course/hw1/d" ? names.map((name) => ({ name, isDir: false, size: 0, version: "v1" })) : real(d));
+  fs.list = async (d) => (d === dir.slice(1) ? names.map((name) => ({ name, isDir: false, size: 0, version: "v1" })) : real(d));
   const answers = [];
   const a = attachProjectFiles({ postMessage: (m) => answers.push(m) }, { files: fs, gen: 1, folder: "/course/hw1" });
   let id = 0;
   // the page's answer to a list, then the worker's request answered with it on its own buffer, as a plain worker's is
-  const list = async (ns) => {
-    names = ns;
+  const list = async (ns, folder = "/course/hw1/d") => {
+    [names, dir] = [ns, folder];
     a.fresh();
     const n = ++id;
-    a.take({ fileReq: { op: "list", args: { path: "/course/hw1/d" } }, body: null, fileId: n });
+    a.take({ fileReq: { op: "list", args: { path: dir } }, body: null, fileId: n });
     for (let i = 0; i < 500 && !answers.some((m) => m.fileAns === n); i++) await new Promise((r) => setTimeout(r, 10));
     const m = answers.find((m) => m.fileAns === n);
     const ch = relayChannel((q) => writeAnswer(q.buffer, m.status, m.bytes), new Int32Array(new SharedArrayBuffer(4)));
     try {
-      return ch.request({ op: "list", args: { path: "/course/hw1/d" } }).json;
+      return ch.request({ op: "list", args: { path: dir } }).json;
     } catch (e) {
       return { code: e.code, message: e.message };
     }
@@ -624,8 +634,16 @@ function session(opts = {}) {
   const worst = ctl(255);
   const r2 = await list(worst);
   ok(Array.isArray(r2) && r2.length === 10_000 && r2.every((x, i) => x === worst[i]), `10,000 names of 255 control characters (${JSON.stringify(worst).length} bytes as JSON): all listed`);
-  const r3 = await list(ctl(256));
-  ok(r3?.code === "E2BIG" && /listing is \d+ bytes, more than the \d+ a file request carries/.test(r3.message), `names longer than 255 bytes, past the room: E2BIG in words (${JSON.stringify(r3).slice(0, 160)})`);
+  // (refused in words that reach Python whole (PR #10444 review): no path, which the relay would cut at 1,000
+  // characters and Python's error carries anyway, and no ", ", where os's strerror ends (src/runtime/modules.ts oserr))
+  const words = `the folder's listing is 15390001 bytes: more than the ${RELAY_LIST} a file request carries`;
+  const strerror = (m) => m.replace(/^[A-Z]+: /, "").replace(/, .*$/, "");
+  const long = "/course/hw1/" + Array.from({ length: 11 }, (_, i) => String(i).repeat(90)).join("/");
+  for (const folder of ["/course/hw1/d", "/course/hw1/a, b", long]) {
+    fs.addFolder(folder);
+    const r3 = await list(ctl(256), folder);
+    ok(r3?.code === "E2BIG" && r3.message === words && strerror(r3.message) === words, `names longer than 255 bytes, past the room, in a folder of ${folder.length} characters: E2BIG in words Python keeps whole (${JSON.stringify(r3).slice(0, 160)})`);
+  }
   await a.close();
 }
 
