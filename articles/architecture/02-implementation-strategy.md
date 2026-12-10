@@ -43,7 +43,8 @@ The trade, as it stands:
 
 The reason is Python's semantics (William, Dec 6): operator overloading, multiple inheritance and very dynamic objects.
 - **Plain Python ints and floats take a fast path.** When both operands are JavaScript numbers, `a*b` is one machine multiply, plus a check that sends an int product past $2^{53}$ to BigInt and a box for a float result with an integral value ([`src/runtime/ops.ts`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/src/runtime/ops.ts#L596-L602)).
-- **Every other operand goes the slow way:** a lookup of `__mul__` and `__rmul__` on the operands' classes, which can change at any time. That covers `np.float64` (before #4375), NumPy arrays, `Fraction`, and any user class.
+- **Every other pair goes to `mulSlow`** ([`src/runtime/ops.ts`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/src/runtime/ops.ts#L620-L638)), which still computes a few builtin cases directly, with type checks but no dunder lookup: `np.float64` operands (since #4375), two Python ints, including `bool` and BigInt-backed big ints (`True * 3` is `3`, `2**70 * 3` one BigInt multiply), an int and a float, and the repetition of a `str`, `list`, `tuple` or `bytes` by an int.
+- **Only then the slow way:** a lookup of `__mul__` and `__rmul__` on the operands' classes, which can change at any time. That covers NumPy arrays, `Fraction`, and any user class.
 
 So the JIT can't specialize the general case as it would a plain multiply. The same arithmetic written in TypeScript has none of that outside dynamism, and the JIT compiles it to the machine operation.
 
