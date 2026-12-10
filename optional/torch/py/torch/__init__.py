@@ -292,8 +292,9 @@ _torch_LIMITS = {}
 
 def _torch_fits(d, v):
     """Whether the Python number v converts to dtype d without overflow, as c10's checked conversion: an integer
-    dtype takes integers within its range (an unsigned one also their negatives, which wrap); float32 a finite value
-    within its range; a real dtype no complex value with an imaginary part."""
+    dtype takes integers within its range (an unsigned one also their negatives, which wrap) and floats from its
+    minimum up to, not including, its maximum plus one (127.99 goes into int8 as 127, -128.01 doesn't); float32 a
+    finite value within its range; a real dtype no complex value with an imaginary part."""
     if isinstance(v, complex):
         if not d.is_complex and v.imag != 0:
             return False
@@ -306,7 +307,7 @@ def _torch_fits(d, v):
         return False
     i = np.iinfo(d._torch_np)
     lo = -i.max if d._torch_kind == "u" else i.min
-    return lo <= v <= i.max if not isinstance(v, _torch_float) else (i.min <= v <= i.max)
+    return lo <= v <= i.max if not isinstance(v, _torch_float) else (i.min <= v < i.max + 1)
 
 
 def _torch_overflow(d, short=False):
@@ -692,19 +693,36 @@ def empty(*size, dtype=None, device=None, requires_grad=False, **kw):
 
 
 def _torch_scalar_arg(x):
-    # (a Scalar argument as PyTorch reads it: a 0-d tensor by its item; a NumPy integer as an int; a NumPy float64 or
-    # complex128, being a Python float or complex, as one; any other NumPy number (a bool, float32, complex64) as
-    # float() reads it, which for a complex64 discards the imaginary part with NumPy's ComplexWarning, as PyTorch 2.15.0
-    # gives: torch.full((1,), np.complex64(1+2j)) is tensor([1.]))
+    # (a Scalar argument as PyTorch reads it: a 0-d tensor by its item; a NumPy integer as an int; a NumPy complex128,
+    # being a Python complex, as one; any other NumPy number (a bool, float, complex64) as float() reads it, which for
+    # a complex64 keeps its float32 real part and discards the imaginary part with NumPy's ComplexWarning, as PyTorch
+    # 2.15.0 gives: torch.full((1,), np.complex64(1+2j)) is tensor([1.]).  By the scalar's class, subclasses too, and
+    # never through its item(), which a subclass may override)
     if isinstance(x, Tensor) and x.dim() == 0:
         return x.item()
-    if isinstance(x, np.complexfloating) and x.dtype != np.complex128:
+    if isinstance(x, np.complex128):
+        return complex(x.real, x.imag)
+    if isinstance(x, np.complexfloating):
         _torch_warnings.warn("Casting complex values to real discards the imaginary part", np.exceptions.ComplexWarning,
                              stacklevel=3)
-        return _torch_float(x.real)
-    if isinstance(x, np.bool_):
-        return _torch_float(x)
-    return x.item() if isinstance(x, (np.integer, np.floating, np.complexfloating)) else x
+        return _torch_float(np.float32(x.real)) if isinstance(x, np.complex64) else _torch_float(x.real)
+    if isinstance(x, np.integer):
+        return _torch_int(x)
+    return _torch_float(x) if isinstance(x, (np.floating, np.bool_)) else x
+
+
+def _torch_size_arg(size, fn):
+    # (PyTorch's argument parser takes a size's elements as ints (a Python int, not a bool, a NumPy integer or a
+    # tensor) before it reads any other argument)
+    for k, n in enumerate(size):
+        if isinstance(n, (_torch_int, np.integer, Tensor)) and not isinstance(n, _torch_bool):
+            continue
+        t = type(n).__name__ if type(n).__module__ == "builtins" else "%s.%s" % (type(n).__module__, type(n).__qualname__)
+        if k == 0:
+            raise TypeError("%s(): argument 'size' (position 1) must be tuple of ints, but found element of type %s at "
+                            "pos 0" % (fn, t))
+        raise TypeError('%s(): argument \'size\' failed to unpack the object at pos %d with error "type must be tuple '
+                        'of ints,but got %s"' % (fn, k + 1, t))
 
 
 def _torch_fill_value(fill_value, v, d, fn):
@@ -720,6 +738,7 @@ def full(size, fill_value, dtype=None, device=None, requires_grad=False):
     if not isinstance(size, (list, tuple)):
         raise TypeError("full(): argument 'size' (position 1) must be tuple of ints, not %s" % type(size).__name__)
     _torch_dtype_arg(dtype, "full")
+    _torch_size_arg(size, "full")
     v = _torch_scalar_arg(fill_value)
     # (a fill's dtype by its kind only, as PyTorch infers a Scalar: a NumPy float64 or int16 is a float or an int, a
     # NumPy bool or complex64 the default float)

@@ -74,3 +74,65 @@ def f():
 
 
 print(f())
+
+
+# A complex64 fill keeps its float32 real part (16777217.25 is 16777218, 2**-151 is 0); a float goes into an integer
+# dtype from its minimum up to, not including, its maximum plus one; NumPy scalar subclasses are read by their class,
+# not their item(); a bad size element is refused before the fill's warning
+class C64(np.complex64):
+    pass
+
+
+class C128(np.complex128):
+    pass
+
+
+class F32(np.float32):
+    pass
+
+
+class F32Item(np.float32):
+    def item(self):
+        return 7.0
+
+
+for g in (lambda: torch.full((1,), np.complex64(16777217.25 + 0j), dtype=torch.complex128),
+          lambda: torch.full_like(torch.zeros(1, dtype=torch.complex128), np.complex64(16777217.25 + 0j)),
+          lambda: torch.full((1,), np.complex64(16777217.25 + 1j), dtype=torch.float64),
+          lambda: torch.full((1,), np.complex64(complex(2 ** -151, 1)), dtype=torch.bool),
+          lambda: torch.full((1,), np.complex64(127.25 + 1j), dtype=torch.int8),
+          lambda: torch.full_like(torch.zeros(1, dtype=torch.int8), np.complex64(127.25 + 1j)),
+          lambda: torch.full((1,), np.complex64(255.25 + 1j), dtype=torch.uint8),
+          lambda: torch.full((1,), np.complex64(65535.25 + 1j), dtype=torch.uint16),
+          lambda: torch.full((1,), 127.99, dtype=torch.int8), lambda: torch.full((1,), 128.0, dtype=torch.int8),
+          lambda: torch.full((1,), -128.0, dtype=torch.int8), lambda: torch.full((1,), -128.01, dtype=torch.int8),
+          lambda: torch.full((1,), -0.01, dtype=torch.uint8), lambda: torch.full((1,), -0.0, dtype=torch.uint8),
+          lambda: torch.full((1,), 2147483647.99, dtype=torch.int32), lambda: torch.full((1,), 2.0 ** 63, dtype=torch.int64),
+          lambda: torch.full((1,), 9.223372036854775e18, dtype=torch.int64),
+          lambda: torch.full((1,), 1.844674407370955e19, dtype=torch.uint64), lambda: torch.tensor([127.5], dtype=torch.int8),
+          lambda: torch.tensor([255.5], dtype=torch.uint8), lambda: torch.tensor([128.0], dtype=torch.int8),
+          lambda: torch.full_like(torch.zeros(1), C64(1 + 0j)), lambda: torch.full((1,), C64(1 + 2j)),
+          lambda: torch.full_like(torch.zeros(1), C128(1 + 0j)), lambda: torch.full((1,), C128(1 + 0j)),
+          lambda: torch.full_like(torch.zeros(1), F32(1.5)), lambda: torch.full((1,), F32(1.5)),
+          lambda: torch.full_like(torch.zeros(1), F32Item(1.5)), lambda: torch.full((1,), F32Item(1.5)),
+          lambda: torch.full(("x",), np.complex64(1 + 0j)), lambda: torch.full((2.5,), 1), lambda: torch.full((True,), 1),
+          lambda: torch.full((None,), 1), lambda: torch.full((np.float64(2),), 1), lambda: torch.full((2, "x"), 1),
+          lambda: torch.full((np.int64(2),), 1), lambda: torch.full((torch.tensor(2),), 1)):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        s(g)
+    print([type(x.message).__name__ for x in w])
+
+
+def st(v, d):
+    t = torch.zeros(2, dtype=d)
+    t[0] = v
+    return t
+
+
+for g in (lambda: st(127.5, torch.int8), lambda: st(128.0, torch.int8), lambda: st(255.5, torch.uint8)):
+    s(g)
+with warnings.catch_warnings():
+    warnings.simplefilter("error")
+    s(lambda: torch.full(("x",), np.complex64(1 + 0j)))
+    s(lambda: torch.full_like(torch.zeros(1), np.complex64(1 + 0j)))

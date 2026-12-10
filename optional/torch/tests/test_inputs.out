@@ -102,3 +102,82 @@ RuntimeError value cannot be converted to type int without overflow
 RuntimeError value cannot be converted to type float without overflow
 []
 1
+tensor([16777218.+0.j], dtype=torch.complex128) torch.complex128
+['ComplexWarning']
+tensor([16777218.+0.j], dtype=torch.complex128) torch.complex128
+['ComplexWarning']
+tensor([16777218.], dtype=torch.float64) torch.float64
+['ComplexWarning']
+tensor([False]) torch.bool
+['ComplexWarning']
+tensor([127], dtype=torch.int8) torch.int8
+['ComplexWarning']
+tensor([127], dtype=torch.int8) torch.int8
+['ComplexWarning']
+tensor([255], dtype=torch.uint8) torch.uint8
+['ComplexWarning']
+tensor([65535], dtype=torch.uint16) torch.uint16
+['ComplexWarning']
+tensor([127], dtype=torch.int8) torch.int8
+[]
+RuntimeError value cannot be converted to type int8_t without overflow
+[]
+tensor([-128], dtype=torch.int8) torch.int8
+[]
+RuntimeError value cannot be converted to type int8_t without overflow
+[]
+RuntimeError value cannot be converted to type uint8_t without overflow
+[]
+tensor([0], dtype=torch.uint8) torch.uint8
+[]
+tensor([2147483647], dtype=torch.int32) torch.int32
+[]
+RuntimeError value cannot be converted to type int64_t without overflow
+[]
+tensor([9223372036854774784]) torch.int64
+[]
+tensor([18446744073709549568], dtype=torch.uint64) torch.uint64
+[]
+tensor([127], dtype=torch.int8) torch.int8
+[]
+tensor([255], dtype=torch.uint8) torch.uint8
+[]
+RuntimeError value cannot be converted to type int8 without overflow
+[]
+tensor([1.]) torch.float32
+['ComplexWarning']
+tensor([1.]) torch.float32
+['ComplexWarning']
+tensor([1.]) torch.float32
+[]
+tensor([1.+0.j]) torch.complex64
+[]
+tensor([1.5000]) torch.float32
+[]
+tensor([1.5000]) torch.float32
+[]
+tensor([1.5000]) torch.float32
+[]
+tensor([1.5000]) torch.float32
+[]
+TypeError full(): argument 'size' (position 1) must be tuple of ints, but found element of type str at pos 0
+[]
+TypeError full(): argument 'size' (position 1) must be tuple of ints, but found element of type float at pos 0
+[]
+TypeError full(): argument 'size' (position 1) must be tuple of ints, but found element of type bool at pos 0
+[]
+TypeError full(): argument 'size' (position 1) must be tuple of ints, but found element of type NoneType at pos 0
+[]
+TypeError full(): argument 'size' (position 1) must be tuple of ints, but found element of type numpy.float64 at pos 0
+[]
+TypeError full(): argument 'size' failed to unpack the object at pos 2 with error "type must be tuple of ints,but got str"
+[]
+tensor([1, 1]) torch.int64
+[]
+tensor([1, 1]) torch.int64
+[]
+tensor([127,   0], dtype=torch.int8) torch.int8
+RuntimeError value cannot be converted to type int8_t without overflow
+tensor([255,   0], dtype=torch.uint8) torch.uint8
+TypeError full(): argument 'size' (position 1) must be tuple of ints, but found element of type str at pos 0
+ComplexWarning Casting complex values to real discards the imaginary part
