@@ -49,7 +49,7 @@ fn main() {
                 let p = sagebrush_arith::partitions_hrr::prof::take();
                 // (per run: the runs made, not the pi computations, which a warm run skips)
                 let runs = nruns as f64;
-                let parts: Vec<String> = p.iter().map(|(k, (t, c))| format!("{k}: {:.4}s/{}", t / runs, c / runs as u64)).collect();
+                let parts: Vec<String> = p.iter().map(|(k, (t, c))| format!("{k}: {:.4}s/{:.2}", t / runs, c as f64 / runs)).collect();
                 println!("    {}", parts.join(", "));
                 for (k, (c, sum, min, prec)) in sagebrush_arith::partitions_hrr::prof::take_slack() {
                     let c3 = (c as f64 / runs).max(1.0);
