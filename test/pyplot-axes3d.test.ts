@@ -122,3 +122,24 @@ test("axlim_clip breaks a face's path at each masked vertex, as matplotlib's: a 
   const out = run("import re\nimport matplotlib.pyplot as plt, numpy as np\nX, Y = np.meshgrid([0.0, 1], [0.0, 1])\ndef filled(s):\n    m = re.search(r'd=\"([^\"]*)\" fill=\"#0000ff\"', s)\n    if not m:\n        return False\n    total = 0.0\n    for sub in m.group(1).split('M')[1:]:\n        pts = [tuple(float(v) for v in q.strip().rstrip('Z').split()) for q in sub.split('L')]\n        total += abs(sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1] for i in range(len(pts)))) / 2\n    return total > 1\nfor name, cs in (('c00', [(0, 0)]), ('c01', [(0, 1)]), ('c11', [(1, 1)]), ('c10', [(1, 0)]), ('adjacent', [(0, 0), (0, 1)]),\n                 ('diagonal', [(0, 0), (1, 1)]), ('three', [(0, 0), (0, 1), (1, 1)]), ('none', [])):\n    Z = np.zeros((2, 2))\n    for r, c in cs:\n        Z[r, c] = 2.0\n    ax = plt.figure().add_subplot(projection='3d'); ax.set_zlim(0, 1)\n    ax.plot_surface(X, Y, Z, axlim_clip=True, color='#0000ff', shade=False)\n    print(name, filled(ax.figure._svg()))\n    plt.close('all')");
   assert.equal(out, "c00 True\nc01 True\nc11 False\nc10 True\nadjacent False\ndiagonal False\nthree False\nnone True\n");
 });
+
+test("set_xlabel, set_ylabel and set_zlabel return the label's Text, the same one each time, also when None clears it (#4414); its get_text/set_text read and change the label, as matplotlib's", () => {
+  const out = run("import matplotlib.pyplot as plt\nfrom matplotlib.text import Text\nax = plt.figure().add_subplot(projection='3d')\nt = ax.set_zlabel('height')\nprint(isinstance(t, Text), t.get_text())\nu = ax.set_zlabel(None)\nprint(u is t, repr(u.get_text()), repr(ax.get_zlabel()))\nt.set_text('depth'); print(ax.get_zlabel())\nt.set_text(None); print(repr(ax.get_zlabel()))\nx = ax.set_xlabel('a', color='red'); y = ax.set_ylabel('b')\nprint(isinstance(x, Text), isinstance(y, Text), x.get_text(), y.get_text(), x.get_color(), y.get_color())\nprint(ax.set_xlabel('') is x, repr(x.get_text()), ax.set_ylabel(None) is y, repr(ax.get_ylabel()))");
+  assert.equal(out,
+    "True height\n" +
+    "True '' ''\n" +
+    "depth\n" +
+    "''\n" +
+    "True True a b red black\n" +
+    "True '' True ''\n");
+});
+
+test("a 3-D label's Text pickles and deep-copies with its Axes (each copy's Text changes only that copy's label); its color, font size and alignments are the label's defaults when the Axes was made, as matplotlib's (#4414)", () => {
+  const out = run("import pickle, copy\nimport matplotlib as mpl, matplotlib.pyplot as plt\nax = plt.figure().add_subplot(projection='3d'); ax.set_zlabel('original')\nprint('pickle', pickle.loads(pickle.dumps(ax.figure)).axes[0].get_zlabel())\ncloned = copy.deepcopy(ax); t = cloned.set_zlabel('copy'); print('deepcopy', t.get_text())\nt.set_text('mutated'); print(repr(cloned.get_zlabel()), repr(ax.get_zlabel()))\nax = plt.figure().add_subplot(projection='3d')\nwith mpl.rc_context({'axes.labelcolor': '#008000'}):\n    print('color', ax.set_zlabel('z').get_color())\nwith mpl.rc_context({'axes.labelsize': 23}):\n    ax = plt.figure().add_subplot(projection='3d')\nt = ax.set_xlabel('x'); print('props', (t.get_fontsize(), t.get_ha(), t.get_va()))");
+  assert.equal(out,
+    "pickle original\n" +
+    "deepcopy copy\n" +
+    "'mutated' 'original'\n" +
+    "color black\n" +
+    "props (23.0, 'center', 'top')\n");
+});
