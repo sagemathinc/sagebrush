@@ -583,14 +583,21 @@ class EllipticCurvePoint_finite_field:
     def __hash__(self):
         return hash(("ecpt", self._P))
 
-    def order(self):
+    def order(self, algorithm=None):
         """The order of the point in the group of points.
+
+        ``algorithm`` is one of Sage's names, ``'pari'``, ``'generic'``,
+        ``'generic_small'`` or ``'hybrid'`` (or None): each gives the same
+        order, so all are computed the same way here.
 
         EXAMPLES::
 
             sage: E = EllipticCurve(GF(42997061), [32122457, 12623843]); E((22035006, 41971927)).order()
             42994062
+            sage: EllipticCurve(GF(101), [2, 3])(1, 39).order(algorithm='generic_small')
+            96
         """
+        _check_order_algorithm(algorithm)
         if self._P is None:
             return _sa().Integer(1)
         C = self._E._C
@@ -601,6 +608,17 @@ class EllipticCurvePoint_finite_field:
 
     def __reduce__(self):
         return (_rebuild_point, (self._E, self._P))
+
+
+def _check_order_algorithm(algorithm):
+    """Refuse an algorithm name a point's order() doesn't know (Sage's
+    documented choices; shared with the points over QQ)."""
+    if algorithm is not None and not (isinstance(algorithm, str) and
+                                      algorithm in _ORDER_ALGORITHMS):
+        raise ValueError("unknown algorithm %r" % (algorithm,))
+
+
+_ORDER_ALGORITHMS = ("pari", "generic", "generic_small", "hybrid")
 
 
 def _rebuild_point(E, P):
