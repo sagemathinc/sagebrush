@@ -206,3 +206,15 @@ cat("after\n")
 plot(1:2); arrows(1, 1, 2, 2, code = 5)
 #-- arrows-length-invalid
 plot(1:2); arrows(1, 1, 2, 2, length = -1)
+#-- arrows-code-coercion
+plot(1:2)
+for (code in list(Inf, NaN, NA, 1e10, 2.5, -0.5, 3.9, TRUE, 0L, 3L)) {
+  tryCatch({ arrows(1, 1, 2, 2, code = code); cat("ok\n") }, error = function(e) cat("caught:", conditionMessage(e), "\n"))
+}
+cat("after\n")
+#-- arrows-length-nonfinite
+plot(1:2)
+for (len in list(NaN, Inf, NA, 0, 0.1)) {
+  tryCatch({ arrows(1, 1, 2, 2, length = len); cat("ok\n") }, error = function(e) cat("caught:", conditionMessage(e), "\n"))
+}
+cat("after\n")

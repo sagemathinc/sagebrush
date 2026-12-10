@@ -1240,13 +1240,28 @@ def arrows(sess, call, args):
     """arrows(x0, y0, x1, y1): arrows from (x0, y0) to (x1, y1)."""
     _only(args, ("x0", "y0", "x1", "y1", "col", "lwd", "length", "angle", "code"), "arrows")
     page = _current(sess, call)
-    code = _number1(_arg(args, "code"), "arrows(code =)", 2)
-    if code is None or code != int(code) or not 0 <= code <= 3:
+    # (code coerced to an integer as R does: truncated toward 0 (2.5 is 2, -0.5 is 0); NA and NaN are NA; a value
+    # outside the integer range is NA with R's coercion warning; then it must be 0 to 3, R 4.5.3 a black box)
+    code = _one(_arg(args, "code"), "arrows(code =)", 2.0)
+    if code is not None and code == code and not abs(code) < 2 ** 31:
+        sess.warn("NAs introduced by coercion to integer range", call)
+        code = None
+    if code is None or code != code or not 0 <= int(code) <= 3:
         raise RError("invalid arrow head specification", call)
-    length = _number1(_arg(args, "length"), "arrows(length =)", 0.25)
-    if length is None or length < 0:
+    length = _one(_arg(args, "length"), "arrows(length =)", 0.25)
+    if length is None or length != length or length == math.inf or length < 0:
         raise RError("invalid arrow head length", call)
     return _drawn(sess, page, ("segments", _pairs(args, "arrows", call), _plain_col(args, "arrows", "arrows", ["arrows"]), True))
+
+
+def _one(v, what, default):
+    """One number (NA as None), a logical read as 0 or 1; the default when not given."""
+    if v is MISSING or v is NULL:
+        return default
+    vals = _numbers(v, what)
+    if len(vals) != 1:
+        raise NotSupported("%s other than one value" % what)
+    return vals[0]
 
 
 def _pairs(args, fn, call):
@@ -1337,13 +1352,8 @@ def _curve(sess, call, expr, vals, fn_value):
         hi = xlim[1] if hi is None else hi
     lo = 0.0 if lo is None else lo
     hi = 1.0 if hi is None else hi
-    # (its n points, their values and pairs reserved before anything is built, as every allocation is (§8.5))
     from . import mem
     reservation = mem.reserve(n, "double", (n, "double"), (2 * n, "double"))
-    reservation.__enter__()
-    xs = [lo + (hi - lo) * i / (n - 1) for i in range(n)]
-    xs[-1] = hi
-    xv = RVector("double", xs)
     if fn_value is None and isinstance(expr, Sym):
         # (a name: the function it names, called on x (curve(sin), curve(f)); a name that isn't a function, an
         # expression in x)
@@ -1364,12 +1374,16 @@ def _curve(sess, call, expr, vals, fn_value):
             from .values import Lang, sym
             err = RError('could not find function "%s"' % expr.name, Lang(sym(expr.name), [(None, sym("x"))]))
             err.frames = ["curve", "eval", "eval"]
-            reservation.__exit__(None, None, None)
             raise err
     ylab_text = fmt.deparse(expr) + "(x)" if fn_value is not None and isinstance(expr, Sym) else (fmt.deparse(expr) if expr is not None else "y")
 
     def run():
-      try:
+      # (its n points, their values and pairs reserved before anything is built (§8.5), inside the generator, so
+      # an error or a Stop anywhere after gives them back)
+      with reservation:
+        xs = [lo + (hi - lo) * i / (n - 1) for i in range(n)]
+        xs[-1] = hi
+        xv = RVector("double", xs)
         if fn_value is not None:
             from .eval import Callback
             y = yield Callback.call(fn_value, [(None, xv)])
@@ -1400,8 +1414,6 @@ def _curve(sess, call, expr, vals, fn_value):
             page.items.append(("xy", pairs, "l", style))
         sess.visible = False
         return RList([xv, RVector("double", ys)], {"names": _cv("x", "y")})
-      finally:
-        reservation.__exit__(None, None, None)
 
     from .eval import Callback
     return Callback(run(), preserve_visibility=True)

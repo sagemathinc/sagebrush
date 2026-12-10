@@ -443,6 +443,18 @@
    "status": 1,
    "stderr": "Error in arrows(1, 1, 2, 2, length = -1) : invalid arrow head length\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "arrows-code-coercion",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In arrows(1, 1, 2, 2, code = code) :\n  NAs introduced by coercion to integer range\n2: In arrows(1, 1, 2, 2, code = code) :\n  NAs introduced by coercion to integer range\n",
+   "stdout": "caught: invalid arrow head specification \ncaught: invalid arrow head specification \ncaught: invalid arrow head specification \ncaught: invalid arrow head specification \nok\nok\nok\nok\nok\nok\nafter\n"
+  },
+  {
+   "id": "arrows-length-nonfinite",
+   "status": 0,
+   "stderr": "",
+   "stdout": "caught: invalid arrow head length \ncaught: invalid arrow head length \ncaught: invalid arrow head length \nok\nok\nafter\n"
   }
  ],
  "file": "rill-tests/graphics/test_2.R",

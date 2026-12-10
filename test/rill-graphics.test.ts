@@ -51,10 +51,16 @@ test("R graphics: curve() reserves its points before building them; refused, not
 from _rill import mem
 mem.SMALL_BYTES = 0
 assert _rill.run_cell("f <- function(x) x") == 0
-mem._allowance = lambda: (0 - mem.open_bytes(), None)
-st = _rill.run_cell("length(curve(f, 0, 1, n = 150001L)$x)")
-err = _rill.cell_error()
-print(json.dumps([st, (err[0] if err else "")[:22], mem.open_bytes()]))
+# (2 MB: room for each cell's parse and a small curve, not for 150001 points' (about 38 MB); so the refusal is
+# curve's own, and the small curve shows the cell itself was admitted)
+mem._allowance = lambda: (2_000_000 - mem.open_bytes(), None)
+out = []
+for src in ("length(curve(f, 0, 1, n = 11L)$x)", "length(curve(f, 0, 1, n = 150001L)$x)", "length(curve(f, 0, 1, n = 11L)$x)"):
+    st = _rill.run_cell(src)
+    err = _rill.cell_error()
+    out.append([st, (err[0] if err else "")[:22], mem.open_bytes()])
+print(json.dumps(out))
 `);
-  assert.deepEqual(got, [1, "cannot allocate vector", 0]);
+  // (admitted, refused with R's allocation error, admitted again: nothing held after the refusal)
+  assert.deepEqual(got, [[0, "", 0], [1, "cannot allocate vector", 0], [0, "", 0]]);
 });
