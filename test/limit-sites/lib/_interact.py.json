@@ -79,7 +79,12 @@
   "owner": "interact (Sage layer)",
   "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
  },
- "lib/_interact.py :: _ipy_control :: c.default = min(max(initial, c.vmin), c.vmax) #0": {
+ "lib/_interact.py :: _ipy_abbreviate :: raise ValueError(\"value must be between min and max (min=%r, value=%r, max=%r)\" % (a, mid, b)) #0": {
+  "class": "none",
+  "owner": "interact (ipywidgets layer)",
+  "reason": "ipywidgets' own ValueError for a slider start outside its min and max (an invalid range, as ipywidgets refuses it): not a cap"
+ },
+ "lib/_interact.py :: _ipy_control :: c.default = min(max(v, c.vmin), c.vmax) #0": {
   "class": "none",
   "owner": "python",
   "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
