@@ -1195,22 +1195,103 @@ test("REMOTE_TIERS (CoCalc tiers, gone with CoCalc's sign-in): bound nowhere, in
   assert.equal(find(JSON.parse(readFileSync(join(FIX, "v0/workers/default/worker.config.json"), "utf8"))), undefined);
 });
 
+// The DEV text bindings of cloudflare.config.ts, name -> DEV value: every bindings.text(…) outside the production branch
+// (comments blanked first, so a commented-out binding isn't counted and one in a comment isn't missed), its key read
+// across line breaks and its argument up to its own closing parenthesis (a ")" in a string, a wrapped argument or a
+// trailing comma are fine), the argument a literal "<value>" or dev ? "<DEV's>" : "<PROD's>".  A computed argument is
+// accepted only as listed in COMPUTED_TEXT (name and exact argument; its value undefined, so checked by name and type
+// only); any other argument (a template literal, a single-quoted string, !dev ? … : …) or a key it can't read throws,
+// so a wrong DEV value can't pass by its form (#3666).
+const COMPUTED_TEXT = new Map([["FILES_ORIGIN", 'filesOrigin("dev")']]);
+// (the index just past the string or comment starting at i, or i if none starts there; a template's ${…} isn't
+// followed, so a backtick inside one ends it early: such an argument is then refused, never misread)
+function skipStringOrComment(src, i) {
+  const c = src[i];
+  if (c === '"' || c === "'" || c === "`") {
+    let j = i + 1;
+    while (j < src.length && src[j] !== c) j += src[j] === "\\" ? 2 : 1;
+    return j + 1;
+  }
+  if (src.startsWith("//", i)) return (src.indexOf("\n", i) + 1 || src.length + 1) - 1;
+  if (src.startsWith("/*", i)) return (src.indexOf("*/", i + 2) + 1 || src.length - 1) + 1;
+  return i;
+}
+// (the index of the bracket closing the one at `open`, strings and comments skipped)
+function closing(src, open) {
+  let depth = 0;
+  for (let i = open; i < src.length; ) {
+    const j = skipStringOrComment(src, i);
+    if (j !== i) { i = j; continue; }
+    if ("([{".includes(src[i])) depth++;
+    else if (")]}".includes(src[i]) && --depth === 0) return i;
+    i++;
+  }
+  assert.fail(`no bracket closes the one at ${open}`);
+}
+function devTextBindings(cfg) {
+  let code = "";
+  for (let i = 0; i < cfg.length; ) {
+    const j = skipStringOrComment(cfg, i);
+    if (j === i) code += cfg[i++];
+    else { code += cfg[i] === "/" ? cfg.slice(i, j).replace(/[^\n]/g, " ") : cfg.slice(i, j); i = j; }
+  }
+  const envDev = code.indexOf("...(dev\n          ? {"), envEnd = code.indexOf("\n          : {", envDev);
+  assert.ok(envDev > 0 && envEnd > envDev);
+  const prodOpen = code.indexOf("{", envEnd), prodClose = closing(code, prodOpen);
+  const dev = new Map();
+  for (const m of code.matchAll(/\bbindings\s*\.\s*text\s*\(/g)) {
+    if (m.index > prodOpen && m.index < prodClose) continue;
+    const key = /\b([A-Z][A-Z0-9_]*)\s*:\s*$/.exec(code.slice(0, m.index));
+    assert.ok(key, `bindings.text at ${m.index}: no NAME: key this test reads before it`);
+    const open = m.index + m[0].length - 1, arg = code.slice(open + 1, closing(code, open)).trim().replace(/,$/, "").trim();
+    const v = /^"([^"\\\n]*)"$/.exec(arg) ?? /^dev\s*\?\s*"([^"\\\n]*)"\s*:\s*"[^"\\\n]*"$/.exec(arg);
+    assert.ok(v || COMPUTED_TEXT.get(key[1]) === arg, `${key[1]}: bindings.text(${arg}) isn't a form this test reads ("<value>" or dev ? "<DEV's>" : "<PROD's>") nor in COMPUTED_TEXT`);
+    assert.ok(!dev.has(key[1]), `${key[1]} is bound twice for DEV`);
+    dev.set(key[1], v ? v[1] : undefined);
+  }
+  return dev;
+}
+
+test("devTextBindings: reads a literal and dev ? … : …, accepts only COMPUTED_TEXT's computed arguments, refuses any other form", () => {
+  // (body before the DEV/PROD spread, inDev in its DEV branch, after it past the spread; the PROD branch's own binding is
+  // a template literal, so reading it would throw)
+  const cfg = (body, inDev = "X: 1,", after = "") =>
+    `export default {\n  env: {\n    ${body}\n        ...(dev\n          ? {\n              ${inDev}\n            }\n          : {\n              PROD_ONLY: bindings.text(\`p\`),\n              P: { q: bindings.text(\`(\`) },\n            }),\n        ${after}\n  },\n};\n`;
+  assert.deepEqual(devTextBindings(cfg('A: bindings.text("x"),')), new Map([["A", "x"]]));
+  assert.deepEqual(devTextBindings(cfg('A: bindings.text(dev ? "D" : "P"),')), new Map([["A", "D"]]));
+  assert.deepEqual(devTextBindings(cfg('FILES_ORIGIN: bindings.text(filesOrigin("dev")),')), new Map([["FILES_ORIGIN", undefined]]));
+  // (a ")" in the string, a wrapped argument with a trailing comma, a wrapped ternary: review of #8034)
+  assert.deepEqual(devTextBindings(cfg("", 'PERMISSIONS_POLICY: bindings.text("geolocation=()"),')), new Map([["PERMISSIONS_POLICY", "geolocation=()"]]));
+  assert.deepEqual(devTextBindings(cfg("", 'SHARE_DEV: bindings.text(\n                "1",\n              ),')), new Map([["SHARE_DEV", "1"]]));
+  assert.deepEqual(devTextBindings(cfg('A: bindings.text(\n  dev\n    ? "D"\n    : "P"),')), new Map([["A", "D"]]));
+  // (a commented-out binding isn't one; a shared one after the spread is)
+  assert.deepEqual(devTextBindings(cfg('A: bindings.text("x"),', '// SHARE_DEV: bindings.text("1"),\n/* B: bindings.text("2"), */')), new Map([["A", "x"]]));
+  assert.deepEqual(devTextBindings(cfg("", "X: 1,", 'REVIEW_FLAG: bindings.text("enabled"),')), new Map([["REVIEW_FLAG", "enabled"]]));
+  for (const body of [
+    "A: bindings.text(`x`),",
+    "A: bindings.text('x'),",
+    'A: bindings.text(!dev ? "P" : "D"),',
+    "A: bindings.text(dev ? 'D' : 'P'),",
+    'A: bindings.text(dev ? `D` : "P"),',
+    'A: bindings.text("a\\nb"),',
+    'A: bindings.text(someOrigin("dev")),',
+    'FILES_ORIGIN: bindings.text(filesOrigin("prod")),',
+    "FILES_ORIGIN: bindings.text(`https://files.example`),",
+    "A:\n  bindings.text('x'),",
+    "A: bindings\n  .text('x'),",
+  ])
+    assert.throws(() => devTextBindings(cfg(body)), /isn't a form this test reads/, body);
+  assert.throws(() => devTextBindings(cfg('"A": bindings.text("x"),')), /no NAME: key/);
+  assert.throws(() => devTextBindings(cfg("", "X: 1,", "REVIEW_FLAG: bindings.text('enabled'),")), /isn't a form this test reads/);
+  // (a DEV override of a shared binding, its key on the line before: review of #8034)
+  assert.throws(() => devTextBindings(cfg('SIGNER_ORIGIN: bindings.text(dev ? "D" : "P"),', 'SIGNER_ORIGIN:\n                bindings.text("new-dev-value"),')), /SIGNER_ORIGIN is bound twice for DEV/);
+});
+
 test("text bindings: every one the config gives DEV is in dev-output.expected.json and the fixture, with its DEV value, and no other", () => {
   // (run 47136286685: the signer origin's SIGNER_ORIGIN was bound in the config but not added here, and the deploy
   // stopped at check-artifact; this test sees such a change in CI, where the fixture alone never did)
   const root = fileURLToPath(new URL("../../..", import.meta.url));
-  const cfg = readFileSync(join(root, "web/cloud/site/cloudflare.config.ts"), "utf8");
-  const envDev = cfg.indexOf("...(dev\n          ? {"), envEnd = cfg.indexOf("\n          : {", envDev);
-  assert.ok(envDev > 0 && envEnd > envDev);
-  // (each text binding before the production branch: a literal, or dev ? "<DEV's>" : "<PROD's>"; any other argument,
-  // filesOrigin("dev") say, is checked by name and type only)
-  const dev = new Map();
-  for (const m of cfg.matchAll(/\b([A-Z][A-Z0-9_]*): bindings\.text\(([^)]*\)?)\)/g)) {
-    if (m.index > envEnd) continue;
-    const v = /^"([^"]*)"$/.exec(m[2]) ?? /^dev \? "([^"]*)" : "[^"]*"$/.exec(m[2]);
-    assert.ok(!dev.has(m[1]), `${m[1]} is bound twice for DEV`);
-    dev.set(m[1], v ? v[1] : undefined);
-  }
+  const dev = devTextBindings(readFileSync(join(root, "web/cloud/site/cloudflare.config.ts"), "utf8"));
   assert.ok(dev.has("SIGNER_ORIGIN") && dev.has("FLEET_AUD") && dev.has("FILES_ORIGIN"), [...dev.keys()].join(", "));
   const texts = (env) => new Map(Object.entries(env).filter(([, b]) => b.type === "text").map(([k, b]) => [k, b.value]));
   const fixture = JSON.parse(readFileSync(join(FIX, "v0/workers/default/worker.config.json"), "utf8"));
