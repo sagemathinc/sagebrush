@@ -58,3 +58,43 @@ test("the CPython package's preparser agrees on those literals, and before Pytho
   assert.deepEqual(run(""), IMAGINARY.map(([, now]) => now));
   assert.deepEqual(run("sys.version_info = (3, 11, 0)\n"), IMAGINARY.map(([, , old]) => old));
 });
+
+// An f-string in another f-string's field has its own fields preparsed too, as Sage does (#5424): f'{(f"{1.5}")=}'
+// shows 1.50000000000000, not Python's 1.5. Before Python 3.12 a field of the inner f-string can hold neither quote,
+// so the CPython package leaves one there that would need a quote (RealNumber('1.5')) as written. (This preparser
+// leaves integers and ^ to its runtime, as it does outside f-strings.)
+const NESTED: [string, string, string, string][] = [
+  // [source, this preparser, the CPython package's from Python 3.12 on, and before 3.12]
+  [`f'{(f"{1.5}")=}'`, `f'{(f"{RealNumber('1.5')}")=}'`, `f'{(f"{RealNumber('1.5')}")=}'`, `f'{(f"{1.5}")=}'`],
+  [`f'{f"{1.5}"}'`, `f'{f"{RealNumber('1.5')}"}'`, `f'{f"{RealNumber('1.5')}"}'`, `f'{f"{1.5}"}'`],
+  [`f"{f'{2}'}"`, `f"{f'{2}'}"`, `f"{f'{Integer(2)}'}"`, `f"{f'{Integer(2)}'}"`],
+  [`f'{f"{x^2}"}'`, `f'{f"{x^2}"}'`, `f'{f"{x**Integer(2)}"}'`, `f'{f"{x**Integer(2)}"}'`],
+  [`f'{f"{2j}"}'`, `f'{f"{ComplexNumber(0, '2')}"}'`, `f'{f"{ComplexNumber(0, '2')}"}'`, `f'{f"{2j}"}'`],
+  [`f"{F'{2.5:>{3}}'}"`, `f"{F'{RealNumber('2.5'):>{3}}'}"`, `f"{F'{RealNumber('2.5'):>{Integer(3)}}'}"`,
+    `f"{F'{2.5:>{Integer(3)}}'}"`],
+  [`f"{f'{1.5=}'}"`, `f"{f'{RealNumber('1.5')=}'}"`, `f"{f'{RealNumber('1.5')=}'}"`, `f"{f'{1.5=}'}"`],
+  [`f'{f"{f'{1.5}'}"}'`, `f'{f"{f'{RealNumber('1.5')}'}"}'`, `f'{f"{f'{RealNumber('1.5')}'}"}'`,
+    `f'{f"{f'{RealNumber('1.5')}'}"}'`],
+  // (a plain string or bytes in a field is not a format string)
+  [`f'{"{1.5}"} {b"{2.5}"}'`, `f'{"{1.5}"} {b"{2.5}"}'`, `f'{"{1.5}"} {b"{2.5}"}'`, `f'{"{1.5}"} {b"{2.5}"}'`],
+];
+
+test("preparse: the fields of an f-string in an f-string's field, as Sage", () => {
+  for (const [src, want] of NESTED) assert.equal(preparse(src), want, src);
+});
+
+test("the CPython package's preparser agrees on nested f-strings, and before Python 3.12 leaves a field needing a quote", () => {
+  const { spawnSync } = require("node:child_process") as typeof import("node:child_process");
+  const { join } = require("node:path") as typeof import("node:path");
+  const file = join(__dirname, "..", "..", "lib", "sagebrush", "preparse.py");
+  const run = (version: string) => {
+    const script = "import importlib.util, json, sys\n" + version +
+      "spec = importlib.util.spec_from_file_location('pp', sys.argv[1]); pp = importlib.util.module_from_spec(spec); spec.loader.exec_module(pp)\n" +
+      "print(json.dumps([pp.preparse(s) for s in json.loads(sys.stdin.read())]))\n";
+    const r = spawnSync("python3", ["-I", "-c", script, file], { input: JSON.stringify(NESTED.map(([s]) => s)), encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  assert.deepEqual(run(""), NESTED.map(([, , now]) => now));
+  assert.deepEqual(run("sys.version_info = (3, 11, 0)\n"), NESTED.map(([, , , old]) => old));
+});

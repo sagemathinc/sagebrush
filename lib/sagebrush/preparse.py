@@ -249,7 +249,18 @@ def _expression(code):
     return code
 
 
-def _fstring(lit, raw=False):
+def _literals(code, lits, nested=False):
+    """The \\0N\\0 placeholders put back, each f-string's fields preparsed (and those of an f-string in a field)."""
+    def lit(m):
+        prefix, s = m.group(1), lits[int(m.group(2))]
+        if re.search(r"[fF]", prefix):
+            s = _fstring(s, raw=bool(re.search(r"[rR]", prefix)), nested=nested)
+        return prefix + s
+
+    return re.sub(r"([rRbBuUfF]*)\0(\d+)\0", lit, code)
+
+
+def _fstring(lit, raw=False, nested=False):
     out, i = [], 0
     while i < len(lit):
         c = lit[i]
@@ -277,23 +288,27 @@ def _fstring(lit, raw=False):
             j += 1
         inner, ls = _strip(lit[i + 1:j])
         expr = _expression(inner)
-        if lit[:1] == "'" and sys.version_info < (3, 12):
+        if nested and sys.version_info < (3, 12) and re.search("['\"]", expr):
+            # (before Python 3.12 a field of an f-string in another's field can hold neither quote: one the
+            # preparser would add, RealNumber('1.5'), can't be written, so that field stays as written)
+            expr = inner
+        elif lit[:1] == "'" and sys.version_info < (3, 12):
             # (before Python 3.12 a field can't reuse its string's quote: the quotes the preparser adds,
             # ComplexNumber(0, '1'), are then the other kind; from 3.12 on they stay as Sage writes them, so a debug
             # field, f'{1j=}', shows Sage's text; the field's own strings are still placeholders here)
             debug = re.fullmatch(r"(.*[^=!<>])(=\s*)", inner, re.S)
-            text = _restore(_expression(debug.group(1)), ls) + debug.group(2) if debug else ""
+            text = _literals(_expression(debug.group(1)), ls, True) + debug.group(2) if debug else ""
             if debug and "'" in text and not raw and lit[:3] != "'''":
                 # (a debug field whose text has the string's quote: written out as the literal text Python 3.12
                 # would show, quote escaped, then the value, as = gives it: repr unless a conversion or a format
                 # spec follows; so f'{1j=}' shows ComplexNumber(0, '1')= on 3.10 too)
                 esc = text.replace("\\", "\\\\").replace("{", "{{").replace("}", "}}").replace("'", "\\'")
-                out.append(esc + "{" + _restore(_expression(debug.group(1)).replace("'", '"'), ls)
+                out.append(esc + "{" + _literals(_expression(debug.group(1)).replace("'", '"'), ls, True)
                            + ("!r" if lit[j:j + 1] == "}" else ""))
                 i = j
                 continue
             expr = expr.replace("'", '"')
-        out.append("{" + _restore(expr, ls))
+        out.append("{" + _literals(expr, ls, True))
         i = j
     return "".join(out)
 
@@ -303,12 +318,4 @@ def preparse(source):
     code, lits = _strip(source)
     code = _expression(code)
     code = "\n".join(_calculus(_generators(line, lits), lits) for line in code.split("\n"))
-
-    def lit(m):
-        prefix, k = m.group(1), int(m.group(2))
-        s = lits[k]
-        if re.search(r"[fF]", prefix):
-            s = _fstring(s, raw=bool(re.search(r"[rR]", prefix)))
-        return prefix + s
-
-    return re.sub(r"([rRbBuUfF]*)\0(\d+)\0", lit, code)
+    return _literals(code, lits)

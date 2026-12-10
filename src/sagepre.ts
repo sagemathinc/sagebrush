@@ -347,7 +347,15 @@ export function preparse(source: string): string {
   const [code, lits] = stripLiterals(source);
   let L = expression(code);
   L = L.split("\n").map((line) => calculus(generators(line, lits), lits)).join("\n");
-  // f-strings: their fields are code (prefix letters stay before the placeholder)
-  return L.replace(/([rRbBuUfF]*)\0(\d+)\0/g, (_, prefix: string, k: string) =>
-    prefix + (/[fF]/.test(prefix) ? preparseFString(lits[+k], (c) => expression(stripLiterals(c)[0]) === c ? c : restore(expression(stripLiterals(c)[0]), stripLiterals(c)[1])) : lits[+k]));
+  return restoreLiterals(L, lits);
+}
+
+/** The literals put back. f-strings: their fields are code (prefix letters stay before the placeholder), and so
+ *  are the fields of an f-string in a field, f'{f"{1.5}"}', as Sage preparses them. */
+function restoreLiterals(code: string, lits: string[]): string {
+  return code.replace(/([rRbBuUfF]*)\0(\d+)\0/g, (_, prefix: string, k: string) =>
+    prefix + (/[fF]/.test(prefix) ? preparseFString(lits[+k], (c) => {
+      const [s, ls] = stripLiterals(c);
+      return restoreLiterals(expression(s), ls);
+    }) : lits[+k]));
 }
