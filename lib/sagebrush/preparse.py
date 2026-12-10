@@ -264,6 +264,16 @@ def _fstring(lit, raw=False):
         depth, j = 0, i + 1
         while j < len(lit):
             d = lit[j]
+            if d in "'\"":
+                # (a string in the field, f'''{'a:{1.5}'[0]}''': its :, !, braces and numbers are its own text,
+                # so the field goes on to its end)
+                q = d * 3 if lit.startswith(d * 3, j) else d
+                e = j + len(q)
+                while e < len(lit) and not lit.startswith(q, e):
+                    e += 2 if lit[e] == "\\" else 1
+                if e < len(lit):
+                    j = e + len(q)
+                    continue
             if d in "([{":
                 depth += 1
             elif d in ")]":
