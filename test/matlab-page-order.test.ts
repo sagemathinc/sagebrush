@@ -120,7 +120,8 @@ test("MATLAB page-order scoping: a name-value label is not a spelling of the nam
 test("MATLAB page-order scoping: an anonymous function's parameter is its own, its body kept and the cell renamed; who and whos listing the workspace refuse (audit B1343)", async () => {
   assert.equal(ren("f=@(x)x; y = f(3) + x", "x"), `f=@(x)x; y = f(3) + x${S}2`);
   assert.equal(ren("g = @(a, x) a*x + 1; z = g(2, x)", "x"), `g = @(a, x) a*x + 1; z = g(2, x${S}2)`);
-  assert.equal(ren("c = {@(x) x, x}", "x"), `c = {@(x) x, x${S}2}`);
+  // (inside { } its body's end is not certain: refused, Codex round 1 on #9253)
+  assert.equal(ren("c = {@(x) x, x}", "x"), null);
   for (const src of ["fprintf('%d %d\\n',x,numel(who()));", "disp(x); whos", "w = whos; disp(x)"]) assert.equal(ren(src, "x"), null, src);
   const interp = await startInterpreter({ mode: "matlab" });
   try {
@@ -140,4 +141,19 @@ test("MATLAB page-order scoping: a dynamic call with a computed argument refuses
   // (literal arguments that don't name it, and no arguments, still rename)
   assert.equal(ren("clear('y'); disp(x)", "x"), `clear('y'); disp(x${S}2)`);
   assert.equal(ren("lambda=4; f=@(lambda) lambda+2; disp(f(5)+lambda)", "lambda", { from: "definition" }), `lambda${S}2=4; f=@(lambda) lambda+2; disp(f(5)+lambda${S}2)`);
+});
+
+test("MATLAB page-order scoping: a later cell listing or reaching the workspace refuses even without the name; fields named who or load don't; an anonymous function inside { } refuses (Codex round 1 on #9253)", () => {
+  const cells = (...codes: string[]) => codes.map((code, i) => ({ id: "c" + i, code, defines: /^x\s*=/.test(code), reads: /\bx\b/.test(code) && !/^x\s*=/.test(code) }));
+  const rr = (...codes: string[]) => renameRedefinitions(cells(...codes), "x", new Set(["x"]), "matlab", S);
+  // (a separate who cell, and a separate computed clear: refused)
+  assert.equal(rr("x=11;", "x=22;", "disp(x)", "names=who(); fprintf('%s\\n',names{:});"), null);
+  assert.equal(rr("q='x';", "x=11;", "x=22;", "clear(q);", "disp(x)"), null);
+  // (but a who cell before the second definition sees only x: renamed as before)
+  assert.notEqual(rr("x=11;", "who", "x=22;", "disp(x)"), null);
+  // (a struct's fields named who and load are not the functions)
+  assert.deepEqual([...rr("x=11;", "x=22;", "s=struct('who',5); fprintf('%d %d\\n',s.who,x);")!.values()].slice(-1), [`s=struct('who',5); fprintf('%d %d\\n',s.who,x${S}2);`]);
+  assert.deepEqual([...rr("x=11;", "x=22;", "s=struct('load',@(a)a+1); disp(s.load(x));")!.values()].slice(-1), [`s=struct('load',@(a)a+1); disp(s.load(x${S}2));`]);
+  // (an anonymous function with the parameter inside { }: where its body ends is a space away, refused as before)
+  assert.equal(ren("c={@(x) (x+1) x}; fprintf('%d %d\\n',c{1}(3),c{2});", "x"), null);
 });

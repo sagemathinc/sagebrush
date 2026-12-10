@@ -874,3 +874,22 @@ test("an MException's Correction, which properties lists, reads as empty (audit 
   ].join("\n"))).map((l) => l.trim());
   assert.deepEqual(out, ["1     0     0", "1"], out.join("\n"));
 });
+
+test("regex: a comment or a class holding [ before a named group; escaped $ and lone \\x, \\o in a replacement; num2hex keeps a signaling NaN's bits (Codex round 1 on #9253)", () => {
+  const d = mkdtempSync(join(tmpdir(), "sb-snan-"));
+  try {
+    const f = join(d, "snan.bin");
+    const b = Buffer.alloc(16);
+    b.writeBigUInt64LE(0x7ff0000000001234n, 0);
+    b.writeBigUInt64LE(0x3ff0000000000000n, 8);
+    require("node:fs").writeFileSync(f, b);
+    const out = lines(run([
+      "disp(regexprep('a','(?# [)(?<key>a)','$1!')); disp(regexp('aZ','[a[](?<key>Z)','once'))",
+      "disp([regexprep('a','a','\\${}') '|' regexprep('a','a','\\x') '|' regexprep('a','a','\\o') '|' regexprep('a','a','\\x41')])",
+      `fid = fopen('${f}','r'); v = fread(fid, Inf, '*double'); fclose(fid); disp(num2hex(v))`,
+    ].join("\n"))).map((l) => l.trim());
+    assert.deepEqual(out, ["a!", "1", "${}|x|o|A", "7ff0000000001234", "3ff0000000000000"], out.join("\n"));
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+});

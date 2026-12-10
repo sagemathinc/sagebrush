@@ -10096,29 +10096,38 @@ def _group_names(p, freespacing=False):
 
 def _regex(p):
     """MATLAB's regular expression syntax as Python's: a named group (?<name>...) as (?P<name>...), outside a
-    character class and an escape only ([(?<] is the class of the three characters, audit B1852)"""
+    character class, a comment (?#...) and an escape only ([(?<] is the class of the three characters, audit B1852;
+    [a[] is the class of a and [, and (?# [) a comment, Codex round 1 on #9253)"""
     if "(?<" not in p:
         return p
-    out, i, cls = [], 0, False
-    while i < len(p):
+    out, i, n = [], 0, len(p)
+    while i < n:
         c = p[i]
-        if c == "\\" and i + 1 < len(p):
+        if c == "\\" and i + 1 < n:
             out.append(p[i:i + 2])
             i += 2
             continue
-        if cls:
-            if c == "]" and not (out and out[-1] in ("[", "[^")):
-                cls = False
-            out.append(c)
-            i += 1
+        if p.startswith("(?#", i):
+            # (a comment: to its closing parenthesis, as it is)
+            j = p.find(")", i)
+            j = n if j < 0 else j + 1
+            out.append(p[i:j])
+            i = j
             continue
         if c == "[":
-            cls = True
-            if p.startswith("[^", i):
-                out.append("[^")
-                i += 2
-                continue
-        elif p.startswith("(?<", i) and not p.startswith("(?<=", i) and not p.startswith("(?<!", i):
+            # (a class: to its closing ], which a ] first in it (after a ^) does not close; a [ in it is a character)
+            j = i + 1
+            if j < n and p[j] == "^":
+                j += 1
+            if j < n and p[j] == "]":
+                j += 1
+            while j < n and p[j] != "]":
+                j += 2 if p[j] == "\\" else 1
+            j = min(n, j + 1)
+            out.append(p[i:j])
+            i = j
+            continue
+        if p.startswith("(?<", i) and not p.startswith("(?<=", i) and not p.startswith("(?<!", i):
             out.append("(?P<")
             i += 3
             continue
@@ -10164,8 +10173,22 @@ def _regex_rep(r):
         if c == "\\" and i + 1 < len(r):
             d = r[i + 1]
             # (an escape the page lists is its character; any other escaped character is that character itself,
-            # '\.' a dot (audit B1852); \x and \o as before)
-            out.append({"n": "\n", "t": "\t", "a": "\a", "b": "\b", "f": "\f", "r": "\r", "v": "\v", "\\": "\\\\", "$": "$"}.get(d, "\\" + d if d in "xo" else d))
+            # '\.' a dot (audit B1852))
+            if d in "xo":
+                # (\xN and \oN: the character of that hexadecimal or octal code; \x or \o alone, the letter)
+                digits = "0123456789abcdefABCDEF" if d == "x" else "01234567"
+                j = i + 2
+                while j < len(r) and r[j] in digits:
+                    j += 1
+                if j > i + 2:
+                    ch = chr(int(r[i + 2:j], 16 if d == "x" else 8))
+                    out.append("\\\\" if ch == "\\" else ch)
+                    i = j
+                    continue
+                out.append(d)
+                i += 2
+                continue
+            out.append({"n": "\n", "t": "\t", "a": "\a", "b": "\b", "f": "\f", "r": "\r", "v": "\v", "\\": "\\\\", "$": "$"}.get(d, d))
             i += 2
             continue
         out.append(c)
@@ -10187,7 +10210,7 @@ def regexprep_(s, pat, rep, *opts):
             # ('preservecase', 'emptymatch', a match number and the rest change the result:
             # refused rather than ignored)
             raise _err("regexprep: the option '%s' is not supported in Sagebrush." % _text(o))
-    if "${" in _text(rep) or "(??@" in _text(pat) or "(?@" in _text(pat):
+    if _re.search(r"(?<!\\)(?:\\\\)*\$\{", _text(rep)) or "(??@" in _text(pat) or "(?@" in _text(pat):
         # (dynamic expressions run MATLAB code on each match: not supported, and not left as text)
         raise _err("regexprep: dynamic expressions ($" + "{...}, (??@...), (?@...)) are not supported in Sagebrush.")
     if type(s) is Cell:

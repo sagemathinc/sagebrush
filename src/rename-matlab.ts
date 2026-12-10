@@ -65,6 +65,34 @@ function anonScopes(toks: Tok[], re: RegExp): [number, number][] {
   return out;
 }
 
+/**
+ * Whether a cell reaches the workspace by names the code does not spell: who or whos listing it (B1343), or eval,
+ * clear, exist, ... called with a computed argument, clear(q) with q = 'x' (B1378). A field, s.who or s.load(x), is
+ * not the function (Codex round 1 on #9253).
+ */
+function reachesWorkspace(toks: Tok[]): boolean {
+  const field = (k: number) => toks[k - 1]?.t === "op" && toks[k - 1].v === ".";
+  return toks.some((t, k) => {
+    if (field(k)) return false;
+    if (t.t === "id" && (t.v === "who" || t.v === "whos")) return true;
+    if (t.t === "cmd" && (t.v === "who" || t.v === "whos") && !t.args?.length) return true;
+    return t.t === "id" && DYNAMIC.has(t.v) && toks[k + 1]?.t === "op" && toks[k + 1].v === "(" && !argsLiteral(toks, k + 1);
+  });
+}
+
+/**
+ * Whether a MATLAB cell reaches the workspace by names its code does not spell (reachesWorkspace): a notebook renaming
+ * a name refuses when any cell after its second definition does, even one that never names it (Codex round 1 on
+ * #9253). A cell that does not lex is not this function's to refuse.
+ */
+export function matlabReachesWorkspace(source: string): boolean {
+  try {
+    return reachesWorkspace(lex(source));
+  } catch {
+    return false;
+  }
+}
+
 /** Whether the call whose ( is at `open` has only string literals as arguments (or none). */
 function argsLiteral(toks: Tok[], open: number): boolean {
   let d = 0;
@@ -78,6 +106,18 @@ function argsLiteral(toks: Tok[], open: number): boolean {
   return false;
 }
 
+/** How many [ or { brackets are open at token k. */
+function bracketDepth(toks: Tok[], k: number): number {
+  const stack: string[] = [];
+  for (let j = 0; j < k; j++) {
+    const t = toks[j];
+    if (t.t !== "op") continue;
+    if ("([{".includes(t.v)) stack.push(t.v);
+    else if (")]}".includes(t.v)) stack.pop();
+  }
+  return stack.filter((b) => b !== "(").length;
+}
+
 const word = (name: string) => new RegExp(`(?<![A-Za-z0-9_\u02b9])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9_\u02b9])`);
 
 /**
@@ -88,15 +128,13 @@ function occurrences(toks: Tok[], name: string): Occ[] | null {
   const named = word(name);
   if (toks.some((t) => t.t === "cmd" && (t.v === name || (DYNAMIC.has(t.v) && t.args?.some((a) => named.test(a)))))) return null;
   const dynamic = toks.some((t) => (t.t === "id" || t.t === "cmd") && DYNAMIC.has(t.v));
-  // (who and whos without a name list the whole workspace, which would show the renamed spelling as a second
-  // variable: refused (audit B1343))
-  if (toks.some((t, k) => (t.t === "id" && (t.v === "who" || t.v === "whos")) || (t.t === "cmd" && (t.v === "who" || t.v === "whos") && !t.args?.length))) return null;
+  if (reachesWorkspace(toks)) return null;
   const own = anonScopes(toks, new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
+  // (one inside [ ] or { }, where a space ends an element and so its body ({@(x) (x+1) x}): refused, as before, rather
+  // than guessed (Codex round 1 on #9253))
+  if (own.some(([a]) => bracketDepth(toks, a) > 0)) return null;
   const inOwn = (k: number) => own.some(([a, b]) => k >= a && k <= b);
   if (dynamic && toks.some((t) => (t.t === "str" || t.t === "dqstr") && named.test(t.v))) return null;
-  // (and where such a call's argument is computed, clear(q) with q = 'x': the name it reaches is not in the code
-  // (audit B1378))
-  if (toks.some((t, k) => t.t === "id" && DYNAMIC.has(t.v) && toks[k + 1]?.t === "op" && toks[k + 1].v === "(" && !argsLiteral(toks, k + 1))) return null;
   const out: Occ[] = [];
   const isOp = (t: Tok | undefined, v: string) => !!t && t.t === "op" && t.v === v;
   // (a statement's end: a newline, or a ; or , outside brackets; a newline in [ ] or { } separates rows, and the
