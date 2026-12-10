@@ -1634,6 +1634,8 @@ def _lazy(module, name):
             from .lm import ENTRIES
         elif module == "library":
             from .library import ENTRIES
+        elif module == "datasets":
+            from .datasets import ENTRIES
         else:
             from .dist import ENTRIES
         return ENTRIES[name](sess, call, args)
@@ -2025,6 +2027,8 @@ library_ = _lazy("library", "library")
 require_ = _lazy("library", "require")
 suppress_startup_ = _lazy("library", "suppressPackageStartupMessages")
 BUILTINS["library"] = library_
+data_ = _lazy("datasets", "data")
+BUILTINS["data"] = data_
 BUILTINS["require"] = require_
 BUILTINS["search"] = search
 BUILTINS["suppressPackageStartupMessages"] = suppress_startup_
@@ -2032,6 +2036,7 @@ FORMALS["library"] = Closure("package", "help", "pos", "lib.loc", "character.onl
                              "quietly", "verbose", "mask.ok", "exclude", "include.only", "attach.required")
 FORMALS["require"] = Closure("package", "lib.loc", "quietly", "warn.conflicts", "character.only")
 FORMALS["search"] = Closure()
+FORMALS["data"] = Closure(DOTS, "list", "package", "lib.loc", "verbose", "envir", "overwrite")
 FORMALS["suppressPackageStartupMessages"] = Closure("expr")
 PREFLIGHT["library"] = preflight_library
 PREFLIGHT["require"] = preflight_library
