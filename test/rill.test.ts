@@ -3930,3 +3930,70 @@ print(json.dumps([cold, warm, built, list(out.values())]))
 `);
   assert.deepEqual(got, [true, true, [], [0, 0]]);
 });
+
+// #3628: cut() of a difftime is "'x' must be numeric" (is.numeric is FALSE for one), and a Date goes to cut.Date:
+// a number of intervals, Date breaks, or an interval of days, weeks, months, quarters or years.  Each case's output
+// is R's (R 4.3.3 run as a black box; the issue's two cases are R 4.5.3's too), byte for byte.
+test("cut() of a difftime is not numeric, and cut() of a Date is cut.Date's", () => {
+  const cases: [string, string, string][] = [
+    ["cut(as.Date(0:2) - as.Date(0))",
+     "", "Error in cut.default(as.Date(0:2) - as.Date(0)) : 'x' must be numeric\nCalls: cut -> cut.default\n"],
+    ["cut(as.Date(0:2) - as.Date(0), 2)",
+     "", "Error in cut.default(as.Date(0:2) - as.Date(0), 2) : 'x' must be numeric\nCalls: cut -> cut.default\n"],
+    ["cut(as.Date(0:2), breaks = 2)",
+     "[1] 1970-01-01 1970-01-02 1970-01-02\nLevels: 1970-01-01 1970-01-02\n", ""],
+    ["cut(as.Date(c(9, 0, 5)), 2)",
+     "[1] 1970-01-01 1970-01-10 1970-01-01\nLevels: 1970-01-10 1970-01-01\n", ""],
+    ["cut(as.Date(c(0, 2, 4)), 2, right = TRUE)",
+     "[1] 1970-01-01 1970-01-01 1970-01-05\nLevels: 1970-01-01 1970-01-05\n", ""],
+    ["cut(as.Date(c(0, 5, 9, NA)), 2, labels = FALSE)",
+     "[1]  1  2  2 NA\n", ""],
+    ["cut(as.Date(c(0, 5, 9)), 2, ordered_result = TRUE)",
+     "[1] 1970-01-01 1970-01-06 1970-01-06\nLevels: 1970-01-01 < 1970-01-06\n", ""],
+    ["cut(as.Date(c(0, 5, 9)), as.Date(c(10, NA, 0, 4)))",
+     "[1] 1970-01-01 1970-01-05 1970-01-05\nLevels: 1970-01-01 1970-01-05\n", ""],
+    ["cut(as.Date(c(0, 5, 10)), as.Date(c(0, 4, 10)), right = TRUE)",
+     "[1] <NA>       1970-01-05 1970-01-05\nLevels: 1970-01-01 1970-01-05\n", ""],
+    ["cut(as.Date(c(0, 5, 10)), as.Date(c(0, 4, 10)), include.lowest = TRUE)",
+     "[1] 1970-01-01 1970-01-05 1970-01-05\nLevels: 1970-01-01 1970-01-05\n", ""],
+    ["cut(as.Date(c(0, 5, 9)), as.Date(c(0, 4, 4, 10)))",
+     "", "Error in cut.default(unclass(x), unclass(breaks), labels = labels, right = right,  : \n  'breaks' are not unique\nCalls: cut -> cut.Date -> cut -> cut.default\n"],
+    ["cut(as.Date(c(0, 5, 9)), c(2, 3))",
+     "", "Error in cut.Date(as.Date(c(0, 5, 9)), c(2, 3)) : \n  invalid specification of 'breaks'\nCalls: cut -> cut.Date\n"],
+    ["cut(as.Date(0:2))",
+     "", "Error in cut.Date(as.Date(0:2)) : \n  argument \"breaks\" is missing, with no default\nCalls: cut -> cut.Date\n"],
+    ["cut(as.Date(c(\"2024-01-31\", \"2024-03-15\", \"2024-07-01\")), \"2 months\")",
+     "[1] 2024-01-01 2024-03-01 2024-07-01\nLevels: 2024-01-01 2024-03-01 2024-05-01 2024-07-01\n", ""],
+    ["cut(as.Date(c(\"2024-02-15\", \"2024-05-01\", NA)), \"quarters\")",
+     "[1] 2024-01-01 2024-04-01 <NA>      \nLevels: 2024-01-01 2024-04-01\n", ""],
+    ["cut(as.Date(c(\"2023-12-31\", \"2025-06-30\")), \"2 years\")",
+     "[1] 2023-01-01 2025-01-01\nLevels: 2023-01-01 2025-01-01\n", ""],
+    ["cut(as.Date(c(-10, 6, 7)), \"week\")",
+     "[1] 1969-12-22 1970-01-05 1970-01-05\nLevels: 1969-12-22 1969-12-29 1970-01-05\n", ""],
+    ["cut(as.Date(c(0, 6, 7, 20)), \"week\", start.on.monday = FALSE, right = TRUE)",
+     "[1] 1969-12-28 1970-01-04 1970-01-04 1970-01-18\nLevels: 1969-12-28 1970-01-04 1970-01-11 1970-01-18\n", ""],
+    ["f <- cut(as.Date(c(0, 10)), \"day\", right = TRUE); as.integer(f); levels(f)",
+     "[1] NA 10\n [1] \"1970-01-01\" \"1970-01-02\" \"1970-01-03\" \"1970-01-04\" \"1970-01-05\"\n [6] \"1970-01-06\" \"1970-01-07\" \"1970-01-08\" \"1970-01-09\" \"1970-01-10\"\n[11] \"1970-01-11\"\n", ""],
+    ["cut(as.Date(c(0.5, 3.2)), \"2 days\", labels = c(\"a\", \"b\"))",
+     "[1] a b\nLevels: a b\n", ""],
+  ];
+  const got = py(`
+import json
+from _rill import run_cases
+print(json.dumps(run_cases([(str(i), s) for i, s in enumerate(json.loads(${JSON.stringify(JSON.stringify(cases.map((c) => c[0])))}))])))
+  `);
+  cases.forEach(([src, stdout, stderr], i) => {
+    assert.equal(got[i].stdout, stdout, src);
+    assert.equal(got[i].stderr, stderr, src);
+  });
+  // (refused: R's levels for NA or an empty interval among a number of intervals, a partial unit, and a fourth
+  // positional argument, which is cut.Date's start.on.monday)
+  for (const src of ["cut(as.Date(c(0, NA, 9)), 2)", "cut(as.Date(c(0, 10, 40)), 3)", 'cut(as.Date(c(0, 40)), "mon")',
+                     'cut(as.Date(c(0, 40)), "1.5 months")', 'cut(as.Date(c(0, 40)), "week", NULL, FALSE)',
+                     'cut(x = as.Date(c(0, 40)), "week", NULL, FALSE)']) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support cut\(\) of a Date .*yet/, src);
+  }
+});
