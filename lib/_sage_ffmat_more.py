@@ -817,7 +817,7 @@ class FFMatrixMethods:
         """
         return self._eigenspaces("left")
 
-    def LU(self, pivot=None, format="plu"):
+    def LU(self, *args, **kwds):
         """(P, L, U) with self = P L U: L unit lower triangular, U in echelon
         form. Over a finite field Sage pivots on the first nonzero entry of
         each column (pivot='nonzero'); format='compact' gives (perm, M), L
@@ -835,13 +835,19 @@ class FFMatrixMethods:
             import _sage_rdf
             if self._base is _sage_rdf.RDF or self._base is _sage_rdf.CDF:
                 # (LAPACK's partial pivoting, as Sage's RDF and CDF LU, which
-                # takes no options: the first nonzero pivot of the field's
-                # elimination lost an entry of [[1e-20, 1], [1, 1]] in P L U)
-                if pivot is not None:
-                    raise TypeError("LU() got an unexpected keyword argument 'pivot'")
-                if format != "plu":
-                    raise TypeError("LU() got an unexpected keyword argument 'format'")
+                # takes no arguments, not even pivot=None or format='plu': the
+                # first nonzero pivot of the field's elimination lost an
+                # entry of [[1e-20, 1], [1, 1]] in P L U)
+                if args:
+                    raise TypeError("LU() takes exactly 0 positional arguments (%d given)" % len(args))
+                if kwds:
+                    raise TypeError("LU() got an unexpected keyword argument '%s'" % next(iter(kwds)))
                 return _sage_rdf._LU(self)
+
+        def LU(pivot=None, format="plu"):
+            return pivot, format
+        pivot, format = LU(*args, **kwds)
+        if getattr(self._base, "_numeric", False):
             raise TypeError("base ring of the matrix must be exact, not %s" % (self._base,))
         if pivot == "partial":
             raise TypeError("cannot take absolute value of matrix entries, try 'pivot=nonzero'")

@@ -1414,8 +1414,21 @@ def _pairs(M, w, v):
     return out
 
 
+def _eigenmatrix_checks(M):
+    """Sage's errors for an eigenmatrix: a non-square matrix, then an empty
+    one (its IndexError), then a NaN or an infinity (scipy's ValueError)."""
+    if not M.is_square():
+        raise ArithmeticError("self must be a square matrix")
+    if M.nrows() == 0:
+        raise IndexError("list index out of range")
+    import math
+    if not all(math.isfinite(z.real) and math.isfinite(z.imag) for r in M._rows for z in map(complex, r)):
+        raise ValueError("array must not contain infs or NaNs")
+
+
 def _eigenmatrix_right(M, other=None):
     _no_generalized((other,), {})
+    _eigenmatrix_checks(M)
     np = _np()
     w, v = _eig(np, _array(M))
     n = len(w.tolist())
@@ -1429,6 +1442,7 @@ def _eigenmatrix_right(M, other=None):
 def _eigenmatrix_left(M, other=None):
     """(D, P) with P M = D P: the rows of P left eigenvectors, LAPACK's for M's transpose."""
     _no_generalized((other,), {})
+    _eigenmatrix_checks(M)
     np = _np()
     w, v = _eig(np, _array(M).T)
     return _from_array(M._base, np.diag(w)), _from_array(M._base, v.T)
@@ -1464,7 +1478,12 @@ def _LU(M):
         if abs(piv) >= tiny:
             a[c + 1:, c] = a[c + 1:, c] * (1 / piv)
         else:
-            a[c + 1:, c] = a[c + 1:, c] / piv
+            # (the column and the pivot both scaled by 2^600 first, exactly:
+            # a complex quotient of subnormals was inf and NaN, CDF's
+            # [[1e-310, 0], [1e-310, 1]] had L[1, 0] = +inf + NaN*I; the
+            # pivot is the column's largest, so nothing overflows)
+            s = 2.0 ** 600
+            a[c + 1:, c] = (a[c + 1:, c] * s) / (piv * s)
         if c + 1 < n:
             a[c + 1:, c + 1:] = a[c + 1:, c + 1:] - np.outer(a[c + 1:, c], a[c, c + 1:])
     k = min(m, n)

@@ -66,7 +66,7 @@ show("singular det", lambda: matrix(R, [[1, 2], [2, 4]]).det())
 print(matrix(RR, [[1e-20, 1, 1], [1, 1, 2]]).echelon_form().rows())
 
 # -- directed rounding: a solution, a left solution and an inverse round as the field does (positive
-# quotients: test_numeric_lu_solve.deviations.md)
+# right-hand sides: test_numeric_lu_solve.deviations.md)
 for p in [53, 40, 24]:
     for rnd in ["RNDU", "RNDD", "RNDZ", "RNDN"]:
         R = RealField(p, rnd=rnd)
@@ -110,3 +110,100 @@ for rows in [[[1]], [[1, 2], [3, 4]], [[0, 1], [-1, 0]], [[4, 1], [2, 3]]]:
     # (D: Sage's is a sparse matrix over CDF, sagebrush's dense over P's field, as eigenmatrix_right's)
     print(P.parent(), [r10(D[i, i]) for i in range(D.nrows())], rounded(P),
           far(P * A, D * P) < 1e-12, all(abs(sqrt(sum(abs(complex(x))**2 for x in r)) - 1) < 1e-12 for r in P.rows()))
+
+# -- singular and rank-deficient RealField matrices: Sage's determinant (the cofactor formula to 3 x 3,
+# then the division-free characteristic polynomial) and its elimination (scaled partial pivoting: the
+# entry largest relative to its row's largest, the first on ties; a residue is a pivot), exactly
+RU, RD = RealField(53, rnd='RNDU'), RealField(53, rnd='RNDD')
+R64 = RealField(64)
+FIELDS = [("RU", RU), ("RD", RD), ("R64", R64), ("R100", RealField(100)), ("RZ64", RealField(64, rnd='RNDZ'))]
+SING = [[[7, 7], [7, 7]], [[41, 41], [41, 41]], [[1, 2, 3], [4, 5, 6], [7, 8, 9]], [[0.1, 0.2], [0.3, 0.6]],
+        [[41] * 4] * 4, [[7] * 5] * 5, [[1, 2, 3, 4], [2, 3, 4, 5], [0.1, 0.7, 0.3, 1], [7, 7, 7, 7]],
+        [[0.1, 0.2, 0.3, 0.4], [1, 3, 5, 7], [0.3, 0.1, 0.7, 1.1], [1/3, 2/3, 1, 1/7]],
+        [[0.1, 0.2, 0.3], [1/3, 5, 7], [0.3, 0.1, 1/7]]]
+for kn, K in FIELDS:
+    for k, rows in enumerate(SING):
+        A = matrix(K, rows)
+        # (a nonsingular one's determinant is the multiprecision core's, correctly rounded, where Sage's
+        # own arithmetic is not)
+        show("det %s %d" % (kn, k), lambda: A.det() if k < 7 else r10(A.det()))
+        show("rank %s %d" % (kn, k), lambda: A.rank())
+        if k in [0, 1, 2, 8]:
+            # (a nonsingular one is the multiprecision core's, to within units in the last place)
+            show("inverse %s %d" % (kn, k), lambda: A.inverse().list() if k < 8 else [r10(c) for c in A.inverse().list()])
+            show("echelon %s %d" % (kn, k), lambda: A.echelon_form().list())
+show("det 5x5", lambda: matrix(R64, 5, 5, range(1, 26)).det())
+show("det 13x13", lambda: matrix(R64, 13, 13, range(1, 170)).det() == 0)
+show("det 4x4", lambda: matrix(R64, 4, 4, range(1, 17)).det())
+show("det 2^-110", lambda: matrix(R64, [[2^-110, 1], [2^-80, 2^-80]]).det())
+show("inverse 2^-110", lambda: matrix(R64, [[2^-110, 1], [2^-80, 2^-80]]).inverse().list())
+ECH = [[[1, 1], [41, 41]], [[41, 41], [1, 1]], [[1, 3], [3, 9]], [[1, 1, 100], [2, 1, 1]], [[3, 10], [2, 1]],
+       [[-1, 2, -1, -1, -2], [3, -3, 2, -2, 2], [2, -1, 0, -2, 2], [-0.1, 0.2, -0.1, -0.1, -0.2]],
+       [[0, -1, -1], [-3, 2, 2], [0, -3, -3]]]
+for k, rows in enumerate(ECH):
+    for kn, K in [("R64", R64), ("RU", RU), ("RR", RR)]:
+        A = matrix(K, rows)
+        print("echelon", kn, k, A.rank(), A.echelon_form().list(), A.right_kernel().dimension())
+print("RDF echelon", matrix(RDF, [[1, 1], [41, 41]]).echelon_form().rows(), matrix(RDF, [[41, 41], [1, 1]]).echelon_form().rows())
+# consistent systems, any rounding
+for kn, K in [("RU64", RealField(64, rnd='RNDU')), ("RU", RU), ("R64", R64), ("RD80", RealField(80, rnd='RNDD'))]:
+    show("tall %s" % kn, lambda: matrix(K, [[1], [3]]).solve_right(vector(K, [1, 3])))
+    show("tall2 %s" % kn, lambda: matrix(K, [[3], [1]]).solve_right(vector(K, [3, 1])))
+    show("wide %s" % kn, lambda: matrix(K, [[1, 1], [3, 3]]).solve_right(vector(K, [1, 3])))
+    show("square %s" % kn, lambda: matrix(K, [[2, 0], [0, 0]]).solve_right(vector(K, [1, 0])))
+    show("tall left %s" % kn, lambda: matrix(K, [[1, 3]]).solve_left(vector(K, [1, 3])))
+show("graded solve", lambda: matrix(R64, [[2^-110, 1], [2^-80, 2^-80]]).solve_right(vector(R64, [1, 0])))
+show("3x3 solve", lambda: [r10(c) for c in matrix(R64, [[0.1, 0.2, 0.3], [1/3, 5, 7], [0.3, 0.1, 1/7]]).solve_right(vector(R64, [1, 2, 3]))])
+
+# -- a real matrix against a complex right-hand side: solved over the complex field
+show("RDF CDF right", lambda: matrix(RDF, [[1]]).solve_right(vector(CDF, [1])).parent())
+show("RDF CDF left", lambda: matrix(RDF, [[1]]).solve_left(vector(CDF, [1])).parent())
+for K, L in [(RDF, CDF), (RR, CDF), (RDF, CC), (RealField(100), CDF)]:
+    A = matrix(K, [[2, 1], [1, 3]])
+    x = A.solve_right(vector(L, [1 + I, 2]))
+    y = A.solve_left(vector(L, [1 + I, 2]))
+    X = A.solve_right(matrix(L, [[1 + I, 0], [2, I]]))
+    Y = A.solve_left(matrix(L, [[1 + I, 0], [2, I]]))
+    print(K, L, x.parent().base_ring(), y.parent().base_ring(), X.parent().base_ring(), Y.parent().base_ring())
+    print([r10(c) for c in x], [r10(c) for c in y], [r10(c) for c in X.list()], [r10(c) for c in Y.list()])
+
+# -- directed roundings of two precisions: the lower one, the left one on a tie
+F = [("RU53", RU), ("RU24", RealField(24, rnd='RNDU')), ("R24", RealField(24)), ("RD53", RD), ("RR", RR),
+     ("RDF", RDF), ("RD100", RealField(100, rnd='RNDD')), ("RZ64", RealField(64, rnd='RNDZ'))]
+for an, KA in F:
+    for bn, KB in F:
+        if an == bn or (an in ["RR", "RDF", "R24"] and bn in ["RR", "RDF", "R24"]):
+            continue
+        A = matrix(KA, [[3]])
+        print(an, bn, A.solve_right(vector(KB, [1])).parent().base_ring(), A.solve_left(vector(KB, [1])).parent().base_ring() ==
+              A.solve_right(matrix(KB, [[1]])).parent().base_ring(), r10(A.solve_right(vector(KB, [1]))[0]))
+print(matrix(RU, [[3]]).solve_right(vector(RealField(24, rnd='RNDU'), [1])))
+
+# -- an exact right-hand side with no rows or columns
+for kn, K in [("RDF", RDF), ("RR", RR), ("R64", R64)]:
+    show("solve_left 0 x 1 %s" % kn, lambda: matrix(K, [[1]]).solve_left(matrix(QQ, 0, 1)).dimensions())
+    show("solve_right 1 x 0 %s" % kn, lambda: matrix(K, [[1]]).solve_right(matrix(QQ, 1, 0)).dimensions())
+    show("solve_left 0 x 2 %s" % kn, lambda: matrix(K, [[1, 2], [3, 4]]).solve_left(matrix(ZZ, 0, 2)).dimensions())
+    show("solve_left bad %s" % kn, lambda: matrix(K, [[1]]).solve_left(matrix(QQ, 0, 2)))
+
+# -- RDF and CDF LU take no arguments; a subnormal complex pivot
+for K in [RDF, CDF]:
+    show("LU pivot=None %s" % K, lambda: matrix(K, [[1]]).LU(pivot=None))
+    show("LU format=plu %s" % K, lambda: matrix(K, [[1]]).LU(format='plu'))
+    show("LU positional %s" % K, lambda: matrix(K, [[1]]).LU(None))
+show("LU exact pivot=None", lambda: matrix(GF(7), [[1, 2], [3, 4]]).LU(pivot=None, format='plu')[2].rows())
+show("LU exact positional", lambda: matrix(GF(7), [[1, 2], [3, 4]]).LU('nonzero')[2].rows())
+show("LU RR", lambda: matrix(RR, [[1]]).LU(pivot=None))
+import math
+x = CDF('1e-310')
+for rows in [[[x, 0], [x, 1]], [[CDF(1e-310, 1e-310), 0], [x, 1]], [[CDF(0, 1e-310), 0], [x, 1]]]:
+    P, L, U = matrix(CDF, rows).LU()
+    # (Sage leaves L[1, 0] unscaled, 1e-310: test_numeric_lu_solve.deviations.md; finite either way)
+    print(P.rows(), all(math.isfinite(complex(z).real) and math.isfinite(complex(z).imag) for z in L.list() + U.list()),
+          r10(U[1, 1]))
+
+# -- eigenmatrix errors
+for K in [RDF, CDF]:
+    for M in [matrix(K, [[1, 2]]), matrix(K, [[float('nan')]]), matrix(K, [[float('inf')]]), matrix(K, 0, 0)]:
+        show("eigenmatrix_left %s %s" % (K, M.dimensions()), lambda: M.eigenmatrix_left())
+        show("eigenmatrix_right %s %s" % (K, M.dimensions()), lambda: M.eigenmatrix_right())

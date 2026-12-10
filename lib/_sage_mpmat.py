@@ -9,10 +9,13 @@ Each result is the core's, rounded to the field's precision with the field's
 rounding.  Like Sage's, these are floating-point results: they agree with
 Sage's to within a few units in the last place, not bit for bit (Sage's
 algorithm is not mpmath's).  A matrix the core finds numerically singular
-(mpmath's tolerance, relative to the matrix's 1-norm) is None here too: Sage
-calls a matrix singular only on an exact zero pivot, so the field's own
-elimination decides (RealField(64)'s [[2^-110, 1], [2^-80, 2^-80]] has an
-inverse, a determinant near -2^-80 and a solution, as in Sage).
+(mpmath's tolerance, relative to the matrix's 1-norm) has the determinant 0
+(_sage_ffmat then takes Sage's own arithmetic to 12 x 12: Sage's exact 0
+for [[41, 41], [41, 41]], its -2^-80 for the graded matrix below); its
+inverse and solve_right are None here: Sage calls a matrix
+singular only on an exact zero pivot, so the field's own elimination (Sage's
+scaled partial pivoting) decides (RealField(64)'s [[2^-110, 1], [2^-80,
+2^-80]] has an inverse and a solution, as in Sage).
 
 A field of at most 53 bits comes here only with a directed rounding (the
 core rounds as the field does; numpy's doubles round to nearest)."""
@@ -76,11 +79,11 @@ def det(M):
     if a is None:
         return None
     # (at 10 bits more than the field's, rounded once to it; the int 0 for
-    # a numerically singular matrix: the field's elimination decides)
+    # a numerically singular matrix)
     d = _core().mat_det(a, n, R._prec + 10, _RND[R._rnd])
-    if d is None or d == 0:
+    if d is None:
         return None
-    return _real(R, d)
+    return R.zero() if d == 0 else _real(R, d)
 
 
 def inverse(M):
