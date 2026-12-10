@@ -64,7 +64,9 @@ assert N._rk_bcomb([1.0], [L([2.0])], [0.5], 0.5) is None
 assert N._rk_bcomb([1.0], [[2.0]], L([0.5]), 0.5) is None
 
 # the public API reaches the fallback with every method: count the None returns while solving with a NaN
-# payload, an inf and a complex right-hand side
+# payload, an inf and a complex right-hand side, and check the fallback's result as SciPy gives it: the
+# non-finite derivative is a failed solve (status -1 just before t = 0.3, every accepted state finite), the
+# complex one a successful solve (status 0 at t = 1, y close to exp(i t) y0)
 import struct
 counts = {"none": 0}
 for name in ("_rk_stage", "_rk_bcomb", "_rk_scale", "_rk_error_norm", "_rk_interp_q"):
@@ -77,12 +79,20 @@ for name in ("_rk_stage", "_rk_bcomb", "_rk_scale", "_rk_error_norm", "_rk_inter
     setattr(I, name, wrapped)
 payload = struct.unpack("<d", struct.pack("<Q", 0x7FF8000000000123))[0]
 for method in ("RK23", "RK45", "DOP853"):
-    for tag, f, y0 in [
-        ("payload-nan", lambda t, y: [payload if t > 0.3 else 1.0, -y[1]], [0.0, 1.0]),
-        ("rhs-inf", lambda t, y: [math.inf if t > 0.3 else 1.0], [0.0]),
-        ("complex", lambda t, y: 1j * y, [1 + 0j, 0.5j]),   # scipy_rk_native_cases.py's complex-noev
+    for tag, f, y0, status in [
+        ("payload-nan", lambda t, y: [payload if t > 0.3 else 1.0, -y[1]], [0.0, 1.0], -1),
+        ("rhs-inf", lambda t, y: [math.inf if t > 0.3 else 1.0], [0.0], -1),
+        ("complex", lambda t, y: 1j * y, [1 + 0j, 0.5j], 0),   # scipy_rk_native_cases.py's complex-noev
     ]:
         counts["none"] = 0
-        solve_ivp(f, (0, 1), y0, method=method, dense_output=True)
+        r = solve_ivp(f, (0, 1), y0, method=method, dense_output=True)
         assert counts["none"] > 0, (method, tag, counts)
+        ts, ys = r.t.tolist(), r.y.tolist()
+        assert r.status == status and r.success == (status == 0), (method, tag, r.status, r.message)
+        assert all(math.isfinite(v.real) and math.isfinite(v.imag) for row in ys for v in row), (method, tag)
+        if status == 0:
+            assert ts[-1] == 1.0, (method, tag, ts[-1])
+            assert all(abs(row[-1] - v * complex(math.cos(1.0), math.sin(1.0))) < 1e-2 for row, v in zip(ys, y0)), (method, tag)
+        else:
+            assert 0.25 < ts[-1] <= 0.3, (method, tag, ts[-1])
 print("rk native contract: ok")
