@@ -978,6 +978,12 @@ def _rcond_estimate(A):
     anorm = float(np.max(np.sum(np.abs(A), axis=0)))
     if anorm == 0:
         return 0.0
+    ex = 0
+    if np.isinf(anorm):
+        # (a column sum past realmax from finite entries: ||A||_1 as anorm * 2^ex, the entries scaled by a
+        # power of two, exactly, so the sum doesn't overflow)
+        ex = _math.frexp(float(np.max(np.abs(A))))[1]
+        anorm = float(np.max(np.sum(np.abs(A) * _math.ldexp(1.0, -ex), axis=0)))
     e = _lu_engine(A, np.float64 if A.dtype.kind == "f" else None, divide=True, stop=True)
     if e is not None:
         # (the engine's factors and triangular solves, each as _lu_factors and _tri_solve compute them: the same
@@ -1043,7 +1049,21 @@ def _rcond_estimate(A):
             est = max(est, t)
     if not np.isfinite(est) or est == 0:
         return 0.0
-    return (1.0 / est) / anorm
+    with np.errstate(all="ignore"):
+        if ex:
+            # (1/(est * anorm * 2^ex) through frexp: est * 2^ex itself can overflow, as can 1/(est * anorm))
+            p = est * anorm
+            if np.isinf(p):
+                rc = 0.0
+            else:
+                m, k = _math.frexp(p)
+                rc = _math.ldexp(1.0 / m, -(k + ex))
+        else:
+            rc = 1.0 / est
+            # (for ||A||_1 near realmax, est is near 1/realmax and 1/est overflows: est*anorm doesn't then)
+            rc = 1.0 / (est * anorm) if np.isinf(rc) else rc / anorm
+    # (an estimate of ||A^-1||_1 never exceeds it, so rounding alone can take 1/(||A||_1 est) past 1)
+    return min(float(rc), 1.0)
 
 
 def _rcond_warn(rc):

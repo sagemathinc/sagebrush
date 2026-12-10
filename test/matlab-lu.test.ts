@@ -58,5 +58,5 @@ test("MATLAB's rcond and the close-to-singular warning on the engine's LU: the e
   assert.equal(r.status, 0);
   const lines = r.stdout.trim().split("\n");
   assert.ok(lines.every((l) => l.startsWith("ok ")), r.stdout);
-  assert.equal(lines.length, 4, r.stdout);
+  assert.equal(lines.length, 6, r.stdout);
 });
