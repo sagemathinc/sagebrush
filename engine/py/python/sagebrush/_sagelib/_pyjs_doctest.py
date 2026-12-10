@@ -215,6 +215,22 @@ _OPTIONS = ("DONT_ACCEPT_TRUE_FOR_1", "DONT_ACCEPT_BLANKLINE", "NORMALIZE_WHITES
             "FAIL_FAST")
 
 
+def _features(text):
+    """An optional clause's features, read from its start as Sage 10.10 reads them (black box): words of letters,
+    digits, "_" and ".", each optionally followed by a parenthesized explanation, separated by blanks; the list
+    ends at anything else ("foo-bar" and "foo: why" are foo; "foo bar!" is foo and bar)."""
+    re = _re()
+    out, pos = [], 0
+    while True:
+        m = re.compile(r"\s*(!?[\w.]+)(?:\s*\([^)]*\))?").match(text, pos)
+        if not m:
+            return out
+        out.append(m.group(1))
+        pos = m.end()
+        if pos < len(text) and not text[pos].isspace():
+            return out
+
+
 def _sage_tags(comment):
     """The tags of a Sage example's comment, as Sage 10.10's parser reads them (black box: its parse_optional_tags):
     clauses split at ",", ";" and "#", each starting with its tag ("# hello optional - foo" has none); a clause
@@ -236,7 +252,7 @@ def _sage_tags(comment):
         else:
             m = re.match(r"optional\b\s*(?:-+|:)?\s*(.*)$", c)
             if m:
-                features.extend(w for w in m.group(1).split() if re.match(r"[\w.]+$", w))
+                features.extend(_features(m.group(1)))
                 tags["optional"] = True
     if "optional" in tags or features:
         tags["optional"] = features

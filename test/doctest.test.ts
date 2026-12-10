@@ -76,6 +76,10 @@ test("doctest --optional and unknown options", () => {
       ["optional - foo, bar", ["--long", "--optional=sage,foo"], 1],
       ["optional - foo bar", ["--optional=sage,foo"], 0],
       ["hello optional - foo", [], 1],
+      ["optional - foo (needs a large dataset)", ["--long", "--optional=sage,foo"], 1],
+      ["optional - foo bar!", ["--long", "--optional=sage,foo"], 0],
+      ["optional - foo-bar", ["--long", "--optional=sage,foo"], 1],
+      ["optional - foo: why", ["--optional=sage,foo"], 1],
     ] as const) {
       writeFileSync(join(dir, "doctest_tag_case.py"), `def check():\n    r"""\n    sage: print('actual')  # ${tag}\n    expected\n    """\n`);
       const r = spawnSync(process.execPath, [__dirname + "/../src/cli.js", "-m", "_pyjs_doctest", ...args, "doctest_tag_case"], { cwd: dir, encoding: "utf8" });
