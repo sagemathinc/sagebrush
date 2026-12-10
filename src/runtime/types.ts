@@ -15,7 +15,7 @@ import {
   rebase,
   mroHooks,
   mroImplementation,
-  raiseNameError,
+  raiseNameError, abstractBases, abstractIsSubclass,
 } from "./object";
 import * as O from "./ops";
 import { timsort } from "./listsort";
@@ -470,7 +470,13 @@ method(type, "__repr__", (c: any) => repr(c));
 method(type, "mro", (c: any) => c.$mro.slice());
 method(type, "__subclasses__", (c: any) => c.$subclasses.slice());
 method(type, "__instancecheck__", (c: any, x: any) => isinstance(x, c));
-method(type, "__subclasscheck__", (c: any, x: any) => x.$mro.includes(c));
+// (CPython's type.__subclasscheck__: by the MRO for a type; a class-like
+// object, one with a tuple __bases__, by the abstract walk)
+method(type, "__subclasscheck__", (c: any, x: any) => {
+  if (isType(x)) return x.$mro.includes(c);
+  if (abstractBases(x) === undefined) raise(T.TypeError, "issubclass() arg 1 must be a class");
+  return abstractIsSubclass(x, c);
+});
 T.type = type;
 type.$jsBase = TypeLayout;
 // type.__call__ creates an instance without consulting the metaclass again,

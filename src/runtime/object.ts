@@ -876,6 +876,29 @@ export function getattrOpt(o: any, name: string): any {
   }
 }
 
+// The abstract class protocol, isinstance()'s and issubclass()'s fallback for
+// an object that is not a type (Python's documented one, as CPython 3.14's run
+// from the outside): an object whose __bases__ is a tuple is class-like (no
+// __bases__, or one that is not a tuple, means it is not; any exception but
+// AttributeError propagates), and d is a subclass of c when c is d or is
+// reached, by identity, through __bases__.
+export function abstractBases(c: any): any[] | undefined {
+  const b = getattrOpt(c, "__bases__");
+  return Array.isArray(b) && (b as any).$t === true ? b : undefined;
+}
+export function abstractIsSubclass(d: any, c: any): boolean {
+  for (;;) {
+    if (d === c) return true;
+    const b = abstractBases(d);
+    if (b === undefined || b.length === 0) return false;
+    if (b.length > 1) {
+      for (let i = 0; i < b.length; i++) if (abstractIsSubclass(b[i], c)) return true;
+      return false;
+    }
+    d = b[0];
+  }
+}
+
 // (hook false: object.__getattribute__ itself, CPython's
 // PyObject_GenericGetAttr, which never calls __getattr__; the slot does,
 // once. A class as the object: its own __dict__ is its instance dict, read

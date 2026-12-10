@@ -4,7 +4,7 @@ import { writeSync, readSync } from "fs";
 import {
   T, PyType, FloatBox, PyDict, DONE, NotImplemented, Ellipsis, typeOf, typeName, lookupType, isType, raise, builtin, sig, tuple, hooks,
   isinstance, getattr, getattrOpt, NO_ATTR, setattr, delattr, callObj, callKw, bindArgs, dunderOf, dictSet, dictGet, hasInstanceDict, PyBytes, builtinType, checkArity, unbox,
-  raiseNameError,
+  raiseNameError, abstractBases, abstractIsSubclass,
 } from "./object";
 import * as O from "./ops";
 import { takeCtrlC } from "./interrupt";
@@ -478,7 +478,10 @@ function isinstanceOne(x: any, t: PyType, spec: any): boolean {
   if (!isType(spec)) {
     const ic = dunderOf(lookupType(typeOf(spec), "__instancecheck__"));
     if (ic !== undefined) return O.truth(ic(spec, x));
-    raise(T.TypeError, "isinstance() arg 2 must be a type, a tuple of types, or a union");
+    if (abstractBases(spec) === undefined) raise(T.TypeError, "isinstance() arg 2 must be a type, a tuple of types, or a union");
+    // (a class-like spec: x.__class__, when x has one, walked by its __bases__)
+    const c = getattrOpt(x, "__class__");
+    return c !== NO_ATTR && abstractIsSubclass(c, spec);
   }
   if (t === spec) return true;
   if ((spec as any).$meta !== undefined) {
@@ -513,14 +516,20 @@ function subclassHook(spec: any, c: PyType): boolean {
 }
 function issubclassImpl(c: any, spec: any): boolean {
   if (Array.isArray(spec) && (spec as any).$t === true) return spec.some((s) => issubclassImpl(c, s));
-  if (!isType(c) && (isType(spec) || lookupType(typeOf(spec), "__subclasscheck__") === undefined)) raise(T.TypeError, "issubclass() arg 1 must be a class");
   if (!isType(spec)) {
     const sc = dunderOf(lookupType(typeOf(spec), "__subclasscheck__"));
     if (sc !== undefined) return O.truth(sc(spec, c));
-    raise(T.TypeError, "issubclass() arg 2 must be a class, a tuple of classes, or a union");
+    if (!isType(c) && abstractBases(c) === undefined) raise(T.TypeError, "issubclass() arg 1 must be a class");
+    if (abstractBases(spec) === undefined) raise(T.TypeError, "issubclass() arg 2 must be a class, a tuple of classes, or a union");
+    return abstractIsSubclass(c, spec);
   }
+  // (a metaclass's own __subclasscheck__ is asked first, whatever arg 1 is, as CPython's)
   const mc = metaCheck(spec, "__subclasscheck__");
   if (mc !== undefined) return O.truth(mc(spec, c));
+  if (!isType(c)) {
+    if (abstractBases(c) === undefined) raise(T.TypeError, "issubclass() arg 1 must be a class");
+    return abstractIsSubclass(c, spec);
+  }
   return c.$mro.includes(spec) || subclassHook(spec, c);
 }
 
