@@ -448,16 +448,20 @@ class IntegerModRing_:
             # (a real converts only when it is an integer, as in Sage:
             # GF(7)(1.25) was 1, and matrix(GF(7), [[1.25]]) [1], astra's
             # CORR-A1D-1)
-            # (a NaN float or RDF element is int()'s ValueError, as Sage's
-            # Integer conversion gives it: GF(7)(SR(RDF('NaN'))) is a
-            # ValueError in Sage 10.10; an RR NaN stays a TypeError, as
-            # ZZ(RR('NaN')) is, issue #5390)
+            # (int()'s own ValueError for a float or RDF element, a NaN's
+            # included, as Sage's Integer conversion gives it:
+            # GF(7)(SR(RDF('NaN'))) is a ValueError in Sage 10.10, issue
+            # #5390; an RR or RealField element, by its class and not a
+            # user class's name, stays a TypeError, as ZZ(RR('NaN')) is,
+            # and so does a NumPy scalar other than float64, which in Sage
+            # is no float: GF(7)(np.float32('nan')))
             try:
                 i = int(x)
             except ValueError:
-                if type(x).__name__ in ("RealNumber", "RealNumberMP", "_RealLiteralMP", "RealLiteral"):
+                rr = tuple(getattr(_sys.modules.get(m), c, None) for m, c in (("_sage_lang", "RealNumber"), ("_sage_real", "RealNumberMP"), ("_sage_real", "_RealLiteralMP")))
+                if isinstance(x, tuple(c for c in rr if isinstance(c, type))) or (type(x).__module__ == "numpy" and type(x).__name__ != "float64"):
                     raise TypeError("unable to convert %r to an element of %r" % (x, self))
-                raise ValueError("cannot convert float NaN to integer")
+                raise
             except OverflowError:
                 raise TypeError("unable to convert %r to an element of %r" % (x, self))
             # (compared on the real's side: int == RR is not symmetric past

@@ -13,3 +13,14 @@ for s in ["GF(7)(SR(RDF('NaN')))", "GF(7)(RDF('NaN'))", "GF(7)(float('nan'))", "
           "GF(7)(RR('NaN'))", "GF(7)(SR(RR('NaN')))", "GF(7)(RealField(100)('NaN'))",
           "GF(7)(float('inf'))", "GF(7)(SR(RDF('-inf')))", "GF(7)(RDF(3))", "GF(7)(SR(RDF(3)))", "GF(7)(float(2.5))"]:
     show(s)
+# int()'s own ValueError, not a NaN's text, for a float subclass refusing int(); a user's float class named RealNumber
+# is a float, not RR; a NumPy float32 (no float in Sage) stays a TypeError, a float64 is a float (Codex, #10591)
+import numpy as np
+class RefusingFloat(float):
+    def __int__(self):
+        raise ValueError("integer conversion unavailable")
+class RealNumber(float):
+    pass
+for s in ["GF(7)(RefusingFloat(3.0))", "GF(7)(RealNumber('nan'))", "GF(7)(np.float32('nan'))",
+          "Integers(8)(np.float32('nan'))", "GF(7)(np.float64('nan'))", "GF(7)(np.float32(3))"]:
+    show(s)

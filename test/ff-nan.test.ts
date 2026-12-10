@@ -28,5 +28,11 @@ test("GF(p) and Z/nZ refuse a float or RDF NaN with ValueError, an RR NaN and in
     "GF(7)(RDF(3)) -> 3",
     "GF(7)(SR(RDF(3))) -> 3",
     "GF(7)(float(2.5)) !! TypeError: cannot convert non-integral float to integer",
+    "GF(7)(RefusingFloat(3.0)) !! ValueError: integer conversion unavailable",
+    `GF(7)(RealNumber('nan')) !! ${V}`,
+    `GF(7)(np.float32('nan')) !! TypeError: unable to convert np.float32(nan) to ${F7}`,
+    "Integers(8)(np.float32('nan')) !! TypeError: unable to convert np.float32(nan) to an element of Ring of integers modulo 8",
+    `GF(7)(np.float64('nan')) !! ${V}`,
+    "GF(7)(np.float32(3)) -> 3",
   ]);
 });
