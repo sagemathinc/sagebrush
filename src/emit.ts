@@ -2,7 +2,7 @@
 // the shapes of generated code.
 
 import * as A from "./ast";
-import { Scope, resolve, Resolution, SyntaxErr, implicitClassDict, closureNames } from "./scope";
+import { Scope, resolve, Resolution, SyntaxErr, implicitClassDict, closureNames, sortedNames } from "./scope";
 
 const BIN: Record<string, string> = { "+": "add", "-": "sub", "*": "mul", "/": "truediv", "//": "floordiv", "%": "mod", "**": "pow", "<<": "lshift", ">>": "rshift", "&": "and", "|": "or", "^": "xor", "@": "matmul", "sage/": "sagediv", "sage**": "sagepow" };
 const CMP: Record<string, string> = { "<": "lt", "<=": "le", ">": "gt", ">=": "ge", "==": "eq", "!=": "ne" };
@@ -770,7 +770,7 @@ export class Emitter {
       // binds (nonlocal), a free variable)
       const { cells, frees } = closureNames(scope);
       const own = [...scope.bound].filter((x) => !scope.globals.has(x) && !frees.has(x));
-      const ls = [...own.filter((x) => scope.params.has(x) || !cells.has(x)), ...own.filter((x) => !scope.params.has(x) && cells.has(x)).sort()];
+      const ls = [...own.filter((x) => scope.params.has(x) || !cells.has(x)), ...sortedNames(own.filter((x) => !scope.params.has(x) && cells.has(x)))];
       const vs = ls.map((x) => (resolve(scope, x).kind === "global" ? "undefined" : js(x)));
       // (an annotation scope's: its format parameter, and in a class the
       // class's namespace, __classdict__, as CPython's)
@@ -779,8 +779,8 @@ export class Emitter {
         ls.unshift(...(cd ? ["format", "__classdict__"] : ["format"]));
         vs.unshift(...(cd ? [ANNOT_FORMAT, js("__classdict__")] : [ANNOT_FORMAT]));
       }
-      for (const x of [...frees].sort())
-        if (!ls.includes(x) && x !== "__class__") {
+      for (const x of sortedNames(frees))
+        if (!ls.includes(x)) {
           ls.push(x);
           vs.push(js(x));
         }

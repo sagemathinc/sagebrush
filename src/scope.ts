@@ -137,19 +137,26 @@ function findEnclosing(scope: Scope | null, name: string): Scope | null {
 // as free, and its free variables (co_freevars), the enclosing functions'
 // names it or a scope inside it reads, passed through it.  A list, set or
 // dict comprehension is inlined in its function (PEP 709): the names it
-// reads make no cell there.
+// reads make no cell there, but a cell of its own is one of the function's.
+// A function or comprehension reading `super` reads `__class__` too; a
+// class's annotation scope reads a name the class binds from the class.
 export function closureNames(s: Scope): { cells: Set<string>; frees: Set<string> } {
   const cells = new Set<string>(), frees = new Set<string>();
+  const inlinedIn = new Set<Scope>([s]);
   const outside = (f: Scope) => {
     for (let p = s.parent; p !== null; p = p.parent) if (p === f) return true;
     return false;
   };
   const visit = (t: Scope, inlined: boolean) => {
-    for (const n of t.localAnnotation ? [] : new Set([...t.before.keys(), ...t.nonlocals])) {
+    if (inlined) inlinedIn.add(t);
+    const names = new Set(t.localAnnotation ? [] : [...t.before.keys(), ...t.nonlocals]);
+    if (t.kind !== "class" && !t.annotation && (t.before.get("super") ?? 0) & USE) names.add("__class__");
+    for (const n of names) {
+      if (t.annotation && t.parent!.kind === "class" && t.parent!.bound.has(n) && !t.parent!.nonlocals.has(n)) continue;
       let r = resolve(t, n);
       while (r.kind === "class") r = r.outer;
       if (r.kind !== "free") continue;
-      if (r.scope === s) {
+      if (inlinedIn.has(r.scope)) {
         if (!inlined) cells.add(n);
       } else if (outside(r.scope)) frees.add(n);
     }
@@ -157,6 +164,18 @@ export function closureNames(s: Scope): { cells: Set<string>; frees: Set<string>
   };
   visit(s, true);
   return { cells, frees };
+}
+
+// Names sorted as CPython's str: by code point (not UTF-16 unit)
+export function sortedNames(xs: Iterable<string>): string[] {
+  return [...xs].sort((x, y) => {
+    const a = Array.from(x), b = Array.from(y);
+    for (let i = 0; i < Math.min(a.length, b.length); i++) {
+      const d = a[i].codePointAt(0)! - b[i].codePointAt(0)!;
+      if (d !== 0) return d;
+    }
+    return a.length - b.length;
+  });
 }
 
 const USE = 1, ANNOT = 2, BOUND = 4;

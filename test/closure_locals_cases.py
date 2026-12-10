@@ -117,3 +117,22 @@ try:
     exec("def f(b, *a, a, b): pass")
 except SyntaxError as e:
     print(e.msg)
+
+# (review of #6222) a lexical __class__, nonlocal or read, and one `super`
+# reads; a class's annotation scope reading a name the class binds; names
+# sorted by code point; a cell of an inlined comprehension's own target
+exec("def outer():\n __class__=1\n def f():\n  nonlocal __class__\n  __class__=2\n  return locals()\n return f()\nprint(outer())")
+exec("def outer():\n z=1\n def f():\n  class C:\n   z=2\n   def m(self, arg: z): pass\n  return list(locals()), C.m.__annotations__\n return f()\nprint(outer())")
+exec("def outer():\n z=1\n def f():\n  class C:\n   z=2\n   y: z\n  return list(locals()), C.__annotations__\n return f()\nprint(outer())")
+exec("def outer():\n z=1\n def f():\n  class C:\n   nonlocal z\n   z=2\n   y: z\n  return list(locals()), C.__annotations__\n return f()\nprint(outer())")
+exec("def outer():\n z=1\n def f():\n  class C:\n   def m(self, arg: z): pass\n  return list(locals()), C.m.__annotations__\n return f()\nprint(outer())")
+exec("def outer():\n z=1\n def f():\n  class C:\n   z=2\n   def m(self, arg: (lambda: z)()): pass\n  return list(locals()), C.m.__annotations__\n return f()\nprint(outer())")
+exec("def outer():\n \ufa0e=2\n \U00010400=1\n def g():\n  \ufa0e, \U00010400\n  return list(locals())\n return list(locals()), g()\nprint(outer())")
+exec("def f():\n z=1\n a=2\n [lambda: z for z in [0]]\n return list(locals())\nprint(f())")
+exec("def f():\n z=1\n a=2\n [[lambda: z for _ in [0]] for z in [0]]\n return list(locals())\nprint(f())")
+exec("def f():\n z=1\n a=2\n list(lambda: z for z in [0])\n return list(locals())\nprint(f())")
+exec("def outer():\n __class__=1\n def f():\n  super\n  return list(locals())\n return list(locals()), f()\nprint(outer())")
+exec("def outer():\n __class__=1\n def f():\n  return [super for _ in 'x'], list(locals())\n return list(locals()), f()\nprint(outer())")
+exec("def outer():\n __class__=1\n def f():\n  super = 3\n  return list(locals())\n return list(locals()), f()\nprint(outer())")
+exec("def outer():\n __class__=1\n class C:\n  super\n return list(locals())\nprint(outer())")
+exec("def outer():\n __class__=1\n def f():\n  __class__\n  return list(locals())\n return list(locals()), f()\nprint(outer())")
