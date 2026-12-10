@@ -2244,6 +2244,16 @@ export function floatCall(x: any = 0): any {
   if (lookupType(typeOf(x), "__float__") !== undefined) return floatHook(x);
   const v = floatCallSafe(x) ?? O.fv(x);
   if (v !== undefined) return O.mkfloat(v);
+  // (bytes, a bytearray, a memoryview or another buffer: its bytes read as a str's ASCII text, as CPython's
+  // PyFloat_FromString; a byte past ASCII, or text that is no float, its ValueError with the object's repr)
+  const view = O.bufferViewOf(x);
+  if (view !== undefined) {
+    if (view.every((b) => b < 128)) {
+      const s = new TextDecoder("latin1").decode(view);
+      if (parseFloatLiteral(s) !== undefined) return floatCall(s);
+    }
+    raise(T.ValueError, `could not convert string to float: ${repr(x)}`);
+  }
   raise(T.TypeError, `float() argument must be a string or a real number, not '${typeName(x)}'`);
 }
 const float = builtinType("float", [object], floatCall);
