@@ -780,7 +780,7 @@ function promptFront(argv: string[], limits: LimitsText): Promise<number> {
             }
           }
           // (a Ctrl-C belongs to the input it was pressed in: none is left set for this one, and none it leaves set,
-          // unseen by a call that doesn't poll, reaches the next; at the prompt a Ctrl-C only redraws, as CPython's)
+          // pressed in its last moment, reaches the next; at the prompt a Ctrl-C only redraws, as CPython's)
           gate.inputStarts();
           busy = true;
           const m = await ask({ run: src });

@@ -25,8 +25,9 @@ export function clearPress(intr: Int32Array | null): void {
 
 /** The prompt's presses over its inputs: `intr`, the worker's interrupt word once it has handed it over; `last`,
  * the time of the last press that counted.  The bit is cleared before and after each input, so a press the input
- * never saw (a double tap's second tap as the input ends, or one during a call that doesn't poll) is not left for
- * the next input. */
+ * never saw (a double tap's second tap as the input ends) is not left for the next input; one during a call that
+ * doesn't poll is seen once that call's statement is done (the input's code polls after each top-level statement,
+ * src/repl-step.ts). */
 export class PressGate {
   intr: Int32Array | null = null;
   last = -Infinity;
@@ -44,8 +45,8 @@ export class PressGate {
   inputStarts(): void {
     clearPress(this.intr);
   }
-  /** When it has run: a press it never saw (one in its last moment, or during a call that doesn't poll) ends with it,
-   * not in the next input; at the prompt a Ctrl-C only redraws, as CPython's. */
+  /** When it has run: a press it never saw (one in its last moment) ends with it, not in the next input; at the
+   * prompt a Ctrl-C only redraws, as CPython's. */
   inputEnded(): void {
     clearPress(this.intr);
   }

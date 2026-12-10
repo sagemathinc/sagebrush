@@ -49,6 +49,11 @@ export class PromptSession {
   private opts() {
     return { sage: this.sage };
   }
+  // (an input's own code: the Ctrl-C flag tested after each of its top-level statements, so that a press during a call
+  // that doesn't poll is a KeyboardInterrupt once that call's statement is done, not lost when the input ends)
+  private runOpts() {
+    return { sage: this.sage, poll: true };
+  }
 
   // (Magma's prompt and MATLAB's; neither shows one for a continued input; R's are "> " and "+ ")
   ps1(): string {
@@ -85,13 +90,13 @@ export class PromptSession {
     // (a SystemExit at a Python or Sage prompt leaves it, whatever its status, as CPython's: exit(1), sys.exit("bye")
     // (its text written by guarded, status 1), not only a status other than an error's)
     let left = false;
-    if (this.mode === "r") code = this.io.guarded(() => R.loader.exec(rillCellSource(src), this.main, "exec", "<stdin>", this.opts()));
+    if (this.mode === "r") code = this.io.guarded(() => R.loader.exec(rillCellSource(src), this.main, "exec", "<stdin>", this.runOpts()));
     else if (this.mode !== "python") code = this.runTranslated(src);
     else {
       this.io.guarded(() => R.loader.exec(MAGIC_PRE, this.host, "exec", "<autoreload>"));
       code = this.io.guarded(() => {
         try {
-          R.loader.exec(ipythonSyntax(src, this.sage) + "\n", this.main, "single", "<stdin>", { ...this.opts(), transform: magicTransform(this.sage) });
+          R.loader.exec(ipythonSyntax(src, this.sage) + "\n", this.main, "single", "<stdin>", { ...this.runOpts(), transform: magicTransform(this.sage) });
         } catch (e) {
           if (R.typeOf(R.toPyExc(e)).$mro.includes(R.T.SystemExit)) left = true;
           throw e;
@@ -122,7 +127,7 @@ export class PromptSession {
         this.io.syntaxError?.();
         return null;
       }
-      return this.io.guarded(() => R.loader.exec(py, this.main, "exec", "<stdin>", this.opts()));
+      return this.io.guarded(() => R.loader.exec(py, this.main, "exec", "<stdin>", this.runOpts()));
     }
     let py: string;
     try {
@@ -132,7 +137,7 @@ export class PromptSession {
       this.io.err(matlabSyntaxMessage(e, src, "<stdin>"));
       return null;
     }
-    const code = this.io.guarded(() => R.loader.exec(py, this.main, "exec", "<stdin>", this.opts()));
+    const code = this.io.guarded(() => R.loader.exec(py, this.main, "exec", "<stdin>", this.runOpts()));
     // (the error, if any, is on stderr already: forget that this input failed)
     this.io.guarded(() => R.callObj(getattr(R.importModule("_matlab"), "cell_failed"), []));
     return code;

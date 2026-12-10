@@ -1530,7 +1530,8 @@ export class Emitter {
 
   // ------------------------------------------------------------ module
 
-  module(body: A.Stmt[], evalMode = false): Compiled {
+  /** A module's code; `poll`: the interrupt flag tested after each of its statements (an input at the prompt). */
+  module(body: A.Stmt[], evalMode = false, poll = false): Compiled {
     this.fn = new Fn(this.top, null, "$module$$", null);
     if (evalMode) {
       if (body.length !== 1 || body[0].k !== "Expr") this.fail("invalid syntax", body[0]?.line ?? 1);
@@ -1550,7 +1551,12 @@ export class Emitter {
         this.w(`$g.__conditional_annotations__ = newSet();`);
         this.fn.annots = { index, mark: (i) => `setAdd($g.__conditional_annotations__, ${i});` };
       }
-      for (const s of body) this.stmt(s);
+      // (poll: a Ctrl-C pressed during a call that doesn't poll, a C function's in CPython, is a KeyboardInterrupt
+      // once the call's statement is done, before the input's next one, as CPython's at its next bytecode)
+      for (const s of body) {
+        this.stmt(s);
+        if (poll) this.w(INTR_CHECK);
+      }
     }
     // (a module's code that names a stack function is marked live while it runs, as such a function's: namesStack)
     const live = namesStack(body);
