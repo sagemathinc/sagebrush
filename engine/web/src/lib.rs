@@ -1305,6 +1305,15 @@ thread_local! {
 /// A ball's bytes beyond its midpoint's: the exponent, radius and Vec header.
 const PI_RESIDENT_SLACK: u64 = 256;
 
+/// The bytes a kept pi of p bits is charged: its midpoint's words w (at
+/// most p / 64 + 2) as the integer type allocates them, at most w + w/4 + 4
+/// words (its largest compact capacity; a fresh clone takes w + w/8 + 2),
+/// and the slack.
+fn pi_resident_bytes(p: u64) -> u64 {
+    let w = p / 64 + 2;
+    8 * (w + w / 4 + 4) + PI_RESIDENT_SLACK
+}
+
 /// "partitions_p" (n): p(n) in hexadecimal, by the Hardy-Ramanujan-Rademacher
 /// formula (sagebrush_arith::partitions_hrr: every term's error proven, the
 /// integer certified).  The call's peak (partitions_hrr::peak_bytes, a
@@ -1314,18 +1323,39 @@ fn partitions_p_op(v: &Value) -> Result<Value, String> {
     use sagebrush_arith::partitions_hrr as hrr;
     let n = v.get("n").and_then(Value::as_u64).ok_or("partitions_p: 'n' must be a nonnegative integer")?;
     let peak = hrr::peak_bytes(n).ok_or_else(|| format!("partitions_p: n = {} is outside [{}, {}]", n, hrr::N_MIN, hrr::N_MAX))?;
-    let _held = op_reserve("partitions_p", peak)?;
     // pi from this thread's cache when it has enough bits (any enclosure of
     // pi gives the same certified p(n)); a larger one computed here replaces it
     let need = hrr::pi_precision(n).ok_or("partitions_p: n outside the range")?;
+    // a kept pi with too few bits is dropped before the reservation (this call
+    // replaces it anyway), so that it never holds the room this call needs
+    PARTITIONS_PI.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.as_ref().is_some_and(|(p, _, _)| *p < need) {
+            drop(c.take());
+        }
+    });
+    // refused with a kept pi, the pi is dropped and the reservation asked
+    // once more (the same computation, with pi computed: the kept pi only
+    // saves time, so it never decides whether a call runs)
+    let _held = match op_reserve("partitions_p", peak) {
+        Ok(h) => h,
+        Err(e) => match PARTITIONS_PI.with(|c| c.borrow_mut().take()) {
+            Some(kept) => {
+                drop(kept);
+                REFUSED.with(|c| c.borrow_mut().take());
+                op_reserve("partitions_p", peak)?
+            }
+            None => return Err(e),
+        },
+    };
     // (rounded to this call's precision before it is copied out of the cache)
     let cached = PARTITIONS_PI.with(|c| c.borrow().as_ref().filter(|(p, _, _)| *p >= need).map(|(_, b, _)| (need, b.rounded(need))));
     let r = hrr::partitions_hrr_pi(n, cached.as_ref().map(|(p, b)| (*p, b)));
     if let (Ok((_, (p, b))), None) = (&r, &cached) {
         // the kept pi's bytes on the ledger as a resident, as the Bernoulli
-        // table's (at most about 104 KB, n = N_MAX's pi); refused, nothing is
+        // table's (at most about 130 KB, n = N_MAX's pi); refused, nothing is
         // kept and nothing is recorded (the call itself succeeded)
-        let bytes = p / 8 + PI_RESIDENT_SLACK;
+        let bytes = pi_resident_bytes(*p);
         if let Ok(res) = sagebrush_ledger::reserve("partitions_p's pi", bytes) {
             let resident = res.register_resident();
             PARTITIONS_PI.with(|c| drop(c.borrow_mut().replace((*p, b.clone(), resident))));

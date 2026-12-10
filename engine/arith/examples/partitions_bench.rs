@@ -23,7 +23,9 @@ fn main() {
         for n in [10u64.pow(e), 10u64.pow(e) + 7] {
             let mut best = f64::INFINITY;
             let mut v = None;
+            let mut nruns = 0u32;
             for _ in 0..3 {
+                nruns += 1;
                 let t = Instant::now();
                 // warm: pi from the previous call when it has enough bits (as the op's per-thread cache)
                 let (r, kept) = sagebrush_arith::partitions_hrr::partitions_hrr_pi(n, cache.as_ref().map(|(p, b)| (*p, b))).expect("certified");
@@ -45,7 +47,8 @@ fn main() {
             #[cfg(feature = "test-hooks")]
             {
                 let p = sagebrush_arith::partitions_hrr::prof::take();
-                let runs = 3.0_f64.min(p.get("pi").map(|x| x.1 as f64).unwrap_or(1.0));
+                // (per run: the runs made, not the pi computations, which a warm run skips)
+                let runs = nruns as f64;
                 let parts: Vec<String> = p.iter().map(|(k, (t, c))| format!("{k}: {:.4}s/{}", t / runs, c / runs as u64)).collect();
                 println!("    {}", parts.join(", "));
                 for (k, (c, sum, min, prec)) in sagebrush_arith::partitions_hrr::prof::take_slack() {

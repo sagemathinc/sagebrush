@@ -837,6 +837,27 @@ fn first_pi_precision(top: u64, g: i64) -> u64 {
     (top + g as u64 + 64).max(64 * lmax as u64 + 192)
 }
 
+#[cfg(any(test, feature = "test-hooks"))]
+thread_local! {
+    static PI_COMPUTED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Tests only: how many times this thread's calls computed pi (rather than
+/// used the one they were given).
+#[cfg(any(test, feature = "test-hooks"))]
+pub fn pi_computations() -> u64 {
+    PI_COMPUTED.with(|c| c.get())
+}
+
+#[cfg(any(test, feature = "test-hooks"))]
+fn count_pi() {
+    PI_COMPUTED.with(|c| c.set(c.get() + 1));
+}
+
+#[cfg(not(any(test, feature = "test-hooks")))]
+#[inline(always)]
+fn count_pi() {}
+
 /// p(n) with a pi computed earlier: `cached` = (its precision, the ball) is
 /// used, rounded, when it has at least the bits this call needs; otherwise pi
 /// is computed.  Returns p(n) and the pi of at least `pi_precision(n)` bits
@@ -871,14 +892,20 @@ fn partitions_hrr_inner(n: u64, fast: bool, cached: Option<(u64, &Ball)>, kept: 
         let mid_top = (top + g as u64 + 8).min(MID_MAX);
         let lmax = ((mid_top + 64 + 2 * (mid_top as f64).sqrt() as u64) / 64 + 1) as usize;
         let cprec = first_pi_precision(top, g);
-        let pi = match cached {
-            Some((p, b)) if p >= cprec => b.rounded(cprec),
-            _ => timed("pi", || bs::pi(cprec)),
+        // a cached pi is used when it has the bits and its radius is that
+        // precision's (pi < 4: radius <= 2^(2 - p)); any other is ignored
+        let usable = cached.filter(|&(p, b)| p >= cprec && p < i64::MAX as u64 && b.rad() <= Mag::pow2(2 - p as i64));
+        let pi = match usable {
+            Some((_, b)) => b.rounded(cprec),
+            None => {
+                count_pi();
+                timed("pi", || bs::pi(cprec))
+            }
         };
         if kept.is_none() {
-            *kept = Some(match cached {
-                Some((p, b)) if p >= cprec => (p, b.clone()),
-                _ => (cprec, pi.clone()),
+            *kept = Some(match usable {
+                Some((p, b)) => (p, b.clone()),
+                None => (cprec, pi.clone()),
             });
         }
         let c = pi.mul(&Ball::from_int(&BigInt::from(24 * n - 1)).sqrt(cprec).expect("positive"), cprec).div_i64(6, cprec);
@@ -1081,8 +1108,13 @@ mod tests {
         let (_, (pp, big)) = partitions_hrr_pi(2_000_000, None).unwrap();
         assert!(pp >= pi_precision(2_000_000).unwrap());
         for n in [400u64, 12_345, 1_000_003, 2_000_000] {
+            let c0 = pi_computations();
             let cold = partitions_hrr_pi(n, None).unwrap();
+            let c1 = pi_computations();
             let warm = partitions_hrr_pi(n, Some((pp, &big))).unwrap();
+            // the cold call computes pi, the warm one only uses the cached one
+            assert!(c1 > c0, "n={n}: the cold call computed no pi");
+            assert_eq!(pi_computations(), c1, "n={n}: the warm call computed pi");
             assert_eq!(cold.0, warm.0, "n={n}");
             assert_eq!(cold.0, partitions_hrr(n).unwrap(), "n={n}");
             // a cold call keeps the pi it computed, at its own precision
@@ -1093,6 +1125,16 @@ mod tests {
         let (v, (p2, _)) = partitions_hrr_pi(2_000_000, Some((p_small, &small))).unwrap();
         assert_eq!(p2, pi_precision(2_000_000).unwrap());
         assert_eq!(v, partitions_hrr(2_000_000).unwrap());
+        // nor one whose radius is wider than its precision's (still an
+        // enclosure of pi): ignored, the call computes its own
+        let (_, (p1000, b1000)) = partitions_hrr_pi(1000, None).unwrap();
+        for wide in [b1000.add_error(Mag::pow2(2)), b1000.add_error(Mag::pow2(-40))] {
+            let c0 = pi_computations();
+            let (v, (p3, _)) = partitions_hrr_pi(100, Some((p1000, &wide))).unwrap();
+            assert_eq!(v, partitions_hrr(100).unwrap());
+            assert_eq!(p3, pi_precision(100).unwrap());
+            assert!(pi_computations() > c0, "a wide cached pi was used");
+        }
     }
 
     #[test]
