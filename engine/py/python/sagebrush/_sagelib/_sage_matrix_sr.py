@@ -486,10 +486,43 @@ def variables(a):
     return tuple(sorted(vs, key=str))
 
 
+def _sequence(a):
+    """Whether jacobian reads a as a sequence (of functions, or of
+    variables) rather than as one: a list, tuple, vector or iterator, not a
+    polynomial or a string, which can also be iterated."""
+    return isinstance(a, (list, tuple, range)) or hasattr(a, "__next__")
+
+
 def jacobian(f, v):
     """The Jacobian matrix of the functions f (one function, or a list) in
-    the variables v."""
-    fs = _bounded_list(f) if isinstance(f, (list, tuple)) or hasattr(f, "__iter__") and not hasattr(f, "_s") else [f]
-    vs = _bounded_list(v)
+    the variables v (one variable, or a list).
+
+    Callable functions give callable entries (in the first callable's
+    arguments); polynomials in their ring's generators differentiate in
+    their ring; anything else over SR. No functions give the 0 x 0 matrix
+    over ZZ, no variables a matrix of no columns over ZZ."""
+    from _sage_lang import SymbolicFunction
+    fs = _bounded_list(f) if _sequence(f) else [f]
+    vs = _bounded_list(v) if _sequence(v) else [v]
     _shape(len(fs), len(vs))
+    S = _sa()
+    if not fs or not vs:
+        return S.matrix(S.ZZ, len(fs), 0)
+    calls = [g for g in fs if isinstance(g, SymbolicFunction)]
+    if calls:
+        args = calls[0]._args
+        rows = []
+        for g in fs:
+            if isinstance(g, SymbolicFunction):
+                es = list(g._expr) if g._vec else [g._expr]
+            else:
+                es = [_sr(g)]
+            rows.extend([SymbolicFunction(e.diff(x), args) for x in vs] for e in es)
+        _shape(len(rows), len(vs))
+        return Matrix(S.SR, rows)
+    if all(hasattr(g, "derivative") and not hasattr(g, "_s") for g in fs) and \
+            not any(hasattr(x, "_s") for x in vs):
+        # (ring elements, as polynomials in their generators: differentiated
+        # in their ring, which refuses a variable that is not a generator)
+        return S.matrix([[g.derivative(x) for x in vs] for g in fs])
     return _sr_matrix([[_norm(_sr(g).diff(x)) for x in vs] for g in fs], len(vs))

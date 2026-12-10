@@ -1805,11 +1805,14 @@ class SymbolicFunction:
             sage: f(x, y) = x^2 + y
             sage: f(1, 2), f(x, 3)
             (3, x^2 + 3)
+            sage: f(2), f.gradient()(2)
+            (y + 4, (4, 1))
         """
         if kw and not vals:
             sub = {a: kw[str(a)] for a in self._args if str(a) in kw}
         else:
-            if len(vals) != len(self._args):
+            # (fewer values than arguments substitute the first ones, as in Sage)
+            if len(vals) > len(self._args):
                 raise ValueError("the number of arguments must be less than or equal to %d" % len(self._args))
             sub = dict(zip(self._args, vals))
         if self._vec:
@@ -1869,8 +1872,13 @@ class SymbolicFunction:
 
             sage: f(x, y) = x*y; f.parent()
             Callable function ring with arguments (x, y)
+            sage: x.function().parent()
+            Callable function ring with no named arguments
         """
-        ring = "Callable function ring with argument%s %s" % ("" if len(self._args) == 1 else "s", self._argstr())
+        if not self._args:
+            ring = "Callable function ring with no named arguments"
+        else:
+            ring = "Callable function ring with argument%s %s" % ("" if len(self._args) == 1 else "s", self._argstr())
         if self._vec:
             return _Text("Vector space of dimension %d over %s" % (len(self._expr), ring))
         return _Text(ring)
@@ -1908,11 +1916,15 @@ class SymbolicFunction:
             sage: g(x, y) = x^2*y
             sage: g.diff()
             (x, y) |--> (2*x*y, x^2)
+            sage: f.diff(0), (x^2).function(y).diff(0)
+            (x |--> x^3, y |--> x^2)
         """
         import sage_all as _sa
         n = None
         if len(args) == 1 and isinstance(args[0], int) and not isinstance(args[0], bool):
             n, args = int(args[0]), ()
+            if n == 0:
+                return self  # (differentiated zero times: the function itself, as in Sage)
         if self._vec:
             if args:
                 return self._each(lambda e: e.diff(*args))
@@ -1931,7 +1943,7 @@ class SymbolicFunction:
 
     derivative = differentiate = diff
 
-    def gradient(self, vars=None):
+    def gradient(self, variables=None):
         """The gradient, as a callable vector.
 
         EXAMPLES::
@@ -1941,9 +1953,20 @@ class SymbolicFunction:
             sage: f(x, y) = x^2 + x*y
             sage: f.gradient()
             (x, y) |--> (2*x + y, x)
+            sage: f.gradient([y]), f.gradient(variables=[x])
+            ((x, y) |--> (x), (x, y) |--> (2*x + y))
+            sage: g = f.gradient([]); g, g.parent()
+            ((), Ambient free module of rank 0 over the principal ideal domain Integer Ring)
         """
         from _sage_matrix import Vector
-        return SymbolicFunction(Vector(self._expr.diff(v) for v in (vars or self._args)), self._args)
+        # (only None means all the arguments: an empty list or iterator asks for no
+        # derivatives, a plain vector of rank 0 over ZZ, as Expression.gradient gives)
+        vs = self._args if variables is None else list(variables)
+        if not len(vs):
+            from _sage_matrix import vector
+            from _sage_poly import ZZ
+            return vector(ZZ, [])
+        return SymbolicFunction(Vector(self._expr.diff(v) for v in vs), self._args)
 
     def hessian(self):
         """The Hessian, a matrix of callable expressions.
