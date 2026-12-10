@@ -608,9 +608,20 @@ class OrderedDict(dict):
 
 
 class defaultdict(dict):
-    # (on the class too, as CPython's member is: hasattr(type(d), "default_factory") tells a defaultdict, as
-    # dataclasses.asdict asks; each instance's own shadows it)
-    default_factory = None
+    # a slot, as CPython's member is: the class has its member_descriptor (hasattr(type(d), "default_factory") tells
+    # a defaultdict, as dataclasses.asdict asks) and an instance no __dict__
+    __slots__ = ("default_factory",)
+
+    def __new__(cls, *args, **kwargs):
+        self = dict.__new__(cls)
+        self.default_factory = None     # CPython's reads None until __init__ sets it
+        return self
+
+    def __delattr__(self, name):
+        if name == "default_factory":
+            self.default_factory = None     # deleting CPython's member leaves None
+        else:
+            dict.__delattr__(self, name)
 
     def __init__(self, default_factory=None, *args, **kwargs):
         if default_factory is not None and not callable(default_factory):
@@ -633,6 +644,11 @@ class defaultdict(dict):
         return self.__class__(self.default_factory, self)
 
     __copy__ = copy
+
+    def __reduce__(self):
+        # CPython's: the factory as the argument, the items after, no state (a subclass's attributes aren't kept)
+        args = () if self.default_factory is None else (self.default_factory,)
+        return type(self), args, None, None, iter(self.items())
 
     def __or__(self, other):
         if not isinstance(other, dict):

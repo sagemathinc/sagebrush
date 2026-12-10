@@ -568,3 +568,39 @@ def under_export(n, data=b'ab', direct=False):
 for n in [2, 0, 1, -1, 2**40, sys.maxsize, sys.maxsize // 2 + 1, 2**63]:
     print(n, under_export(n), under_export(n, direct=True))
 print(under_export(5, b''), under_export(sys.maxsize, b''))
+
+# defaultdict.default_factory is a member descriptor on the class, as CPython's
+# (#6103): introspection, per-instance values, del, pickle, copy, dataclasses
+import collections, copy, dataclasses, inspect, pickle, types
+DD = collections.defaultdict
+def dd_try(l, f):
+    try: print(l, repr(f()))
+    except Exception as e: print(l, type(e).__name__, e)
+m = DD.__dict__['default_factory']
+print('dd member', type(DD.default_factory).__name__, m is DD.default_factory,
+      isinstance(m, types.MemberDescriptorType), inspect.ismemberdescriptor(m),
+      m.__name__, m.__objclass__ is DD, m.__get__(None, DD) is m)
+d = DD(list); d['a'].append(1)
+print('dd instance', d.default_factory, m.__get__(d, DD), d, hasattr(d, '__dict__'))
+d.default_factory = int; print('dd set', d.default_factory, d['z'])
+del d.default_factory; print('dd del', d.default_factory)
+dd_try('dd missing after del', lambda: d['nope'])
+try: setattr(DD(), 'foo', 1)
+except AttributeError: print('dd new attribute AttributeError')
+print('dd bare new', DD.__new__(DD).default_factory, DD().default_factory)
+class DDS(DD):
+    def __init__(self): pass
+s = DDS(); s.extra = 5
+print('dd subclass', s.default_factory, s, vars(s))
+print('dd reduce', DD().__reduce__()[:4], DD(list).__reduce__()[:4])
+for proto in range(pickle.HIGHEST_PROTOCOL + 1):
+    p = pickle.loads(pickle.dumps(DD(list, {'k': [1]}), proto))
+    print('dd pickle', proto, p, p.default_factory)
+p = pickle.loads(pickle.dumps(DD(None, k=1)))
+print('dd pickle None', p, p.default_factory)
+for f in (copy.copy, copy.deepcopy):
+    c = f(DD(list, a=[1])); print('dd', f.__name__, c, c.default_factory)
+@dataclasses.dataclass
+class DC:
+    d: dict
+print('dd asdict', dataclasses.asdict(DC(DD(list, {'a': [DD(int, b=2)]}))))
