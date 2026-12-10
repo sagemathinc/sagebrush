@@ -149,6 +149,14 @@ if (process.env.UPDATE) console.log(JSON.stringify(got));
     const at = ["x", "y", "width", "height", "preserveAspectRatio"].map((k) => (im.match(new RegExp(` ${k}="([^"]*)"`)) ?? [])[1]).join(" ");
     check(at === `0 0 300 ${n.h ?? 300} none` && !a.overflow.length, `a picture alone (${n.id}) fills its box and isn't said to be cut: ` + JSON.stringify({ at, overflow: a.overflow }));
   }
+  // (an SVG picture alone, its box another shape than it: not stretched, placed by its own preserveAspectRatio as the
+  //  board's <img> places it, the <image> "xMidYMid meet" as Chromium draws that; a raster one stretched, as the <img>)
+  const halves = (par) => "data:image/svg+xml;base64," + Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100"${par}><rect width="100" height="100" fill="red"/><rect x="100" width="100" height="100" fill="blue"/></svg>`).toString("base64");
+  for (const [par, src, want] of [["", halves(""), "xMidYMid meet"], [" slice", halves(' preserveAspectRatio="xMidYMid slice"'), "xMidYMid meet"], [" png", png, "none"]]) {
+    const s = boardSvg({ images: { p: { w: 200, h: 100, src } }, nodes: [{ id: "p", x: 0, y: 0, w: 120, h: 90, image: "p" }] }), im = s.svg.match(/<image [^>]*\/>/)?.[0] ?? "";
+    const at = ["x", "y", "width", "height", "preserveAspectRatio"].map((k) => (im.match(new RegExp(` ${k}="([^"]*)"`)) ?? [])[1]).join(" ");
+    check(at === `0 0 120 90 ${want}` && !s.overflow.length, `a picture alone (${par.trim() || "svg"}) in a box of another shape: placed as the board's <img> places it: ` + JSON.stringify({ at, overflow: s.overflow }));
+  }
   const nobytes = boardSvg({ images: { tile: { w: 300, h: 300 } }, nodes: [{ id: "p", x: 0, y: 0, w: 300, image: "tile" }] });
   check(/<rect x="0" y="0" width="300" height="300" rx="4"/.test(nobytes.svg) && !nobytes.overflow.length, "a picture alone with no bytes: its box the whole note's: " + nobytes.overflow.join(", "));
   // (a circle's code block with a line of wide (CJK) characters reaching its round ends: said to be cut, a wide
