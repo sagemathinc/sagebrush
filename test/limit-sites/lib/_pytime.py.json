@@ -1,0 +1,10 @@
+{
+ "lib/_pytime.py :: _host_zone :: except _tzrules.ZoneUnsupported as e: #2": {
+  "class": "coverage",
+  "owner": "python"
+ },
+ "lib/_pytime.py :: _read_pinned :: raise _tzrules.ZoneUnsupported(\"the pinned zone data cannot be had here (%s)\" % e) from None #0": {
+  "class": "coverage",
+  "owner": "python"
+ }
+}

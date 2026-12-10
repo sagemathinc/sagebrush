@@ -112,7 +112,7 @@ _NOTES = {
             "everything is exact. With another zone, UTC offsets are exact (localtime()'s fields, tm_gmtoff, "
             "timezone, altzone, daylight), but tm_isdst is shown as unknown and refuses any other use, and "
             "tm_zone, tzname and strftime's %Z refuse (NotImplementedError), as do mktime() with an isdst of 0 or 1 "
-            "or a skipped or repeated local time; tzname is then not in dir(time). strptime() and tzset() refuse.",
+            "or a skipped or repeated local time; tzname is then not in dir(time). strptime() refuses.",
     "datetime": "datetime: CPython's datetime (its pure-Python _pydatetime, with the C module's messages). With a "
                 "host time zone other than UTC or GMT, astimezone() of a naive datetime, or with no argument, "
                 "refuses (NotImplementedError: it needs the zone's name); strptime() refuses (it needs calendar "

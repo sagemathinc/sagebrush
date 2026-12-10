@@ -540,7 +540,9 @@ def resolve(tz, tzdir, read):
         if bytes(data[:4]) != b"TZif":
             raise ZoneUnsupported("%s is not a TZif file" % DEFAULT_ZONE)
         return parse_tzif(data)
-    name = tz[1:] if tz.startswith(":") else tz
+    # (an empty TZ is glibc's "Universal", a name read under TZDIR as any
+    # other (as seen); ":" alone is UTC)
+    name = tz[1:] if tz.startswith(":") else tz or "Universal"
     if name == "":
         return utc_zone()
     path = name if name.startswith("/") else (tzdir or DEFAULT_TZDIR) + "/" + name
