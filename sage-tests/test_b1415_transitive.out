@@ -1,0 +1,9 @@
+1,-1 ValueError
+(1, 0) ValueError
+(1, 2) ValueError
+(4, -1) ValueError
+(4, 0) ValueError
+(4, 6) ValueError
+(5, -3) ValueError
+(4, 5) 24
+(1, 1) 1

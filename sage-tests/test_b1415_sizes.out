@@ -1,0 +1,40 @@
+S 3/2 TypeError
+A 3/2 TypeError
+S 3/2 TypeError
+A 3/2 TypeError
+S 2.50000000000000 TypeError
+A 2.50000000000000 TypeError
+S 7/3 TypeError
+A 7/3 TypeError
+S -1 ValueError
+A -1 ValueError
+S -3 ValueError
+A -3 ValueError
+S 0 (Symmetric group of order 0! as a permutation group, 1)
+A 0 (Alternating group of order 0!/2 as a permutation group, 1)
+S 1 (Symmetric group of order 1! as a permutation group, 1)
+A 1 (Alternating group of order 1!/2 as a permutation group, 1)
+S 3 (Symmetric group of order 3! as a permutation group, 6)
+A 3 (Alternating group of order 3!/2 as a permutation group, 3)
+S 3.00000000000000 (Symmetric group of order 3! as a permutation group, 6)
+A 3.00000000000000 (Alternating group of order 3!/2 as a permutation group, 3)
+S '3' (Symmetric group of order 3! as a permutation group, 6)
+A '3' (Alternating group of order 3!/2 as a permutation group, 3)
+S 4 (Symmetric group of order 4! as a permutation group, 24)
+A 4 (Alternating group of order 4!/2 as a permutation group, 12)
+S 4 (Symmetric group of order 4! as a permutation group, 24)
+A 4 (Alternating group of order 4!/2 as a permutation group, 12)
+S 5.00000000000000 (Symmetric group of order 5! as a permutation group, 120)
+A 5.00000000000000 (Alternating group of order 5!/2 as a permutation group, 60)
+M 11.5000000000000 TypeError
+M 23/2 TypeError
+M 11 7920
+M 12 95040
+M 22.0000000000000 443520
+PSL 7/2 ValueError
+PSL 2.50000000000000 ValueError
+PSL 7 168
+PSL 5 60
+PSL 7.00000000000000 168
+PGL 5 120
+PGL 7 336

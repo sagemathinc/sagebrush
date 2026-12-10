@@ -1,0 +1,5 @@
+none ValueError you must specify gens or gap_group
+None ValueError you must specify gens or gap_group
+gens=None ValueError you must specify gens or gap_group
+[] (True, 1, 1)
+[] domain (3, 1)
