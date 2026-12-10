@@ -22,7 +22,7 @@ To re-record, prepare the exact reference environment and run:
 python3 test/conformance/pilot-plots-001/record.py --python /path/to/reference/python
 ```
 
-The recorder validates a successful reference result before atomically replacing the selected golden file. A rejected recording leaves the previous file unchanged. Review golden changes against the reference and update provenance/annotations explicitly. The recorder reads no reference implementation source.
+The recorder validates a successful reference result before atomically replacing the selected golden file. A rejected recording leaves the previous file unchanged. The validation uses explicit checks, not `assert`, so it also holds under `python -O` or `PYTHONOPTIMIZE`; the reference process always runs with `PYTHONOPTIMIZE` removed, so the driver's own version asserts run too. Review golden changes against the reference and update provenance/annotations explicitly. The recorder reads no reference implementation source.
 
 CLEAN-ROOM: no reference source read. Public APIs and oracle execution only.
 
