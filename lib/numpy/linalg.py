@@ -367,6 +367,11 @@ def svd(a, full_matrices=True, compute_uv=True, hermitian=False):
 
 
 def _svd(a, full_matrices=True, compute_uv=True, hermitian=False):
+    a = _np.asarray(a)
+    if hermitian:
+        # (NumPy's hermitian SVD is eigh's: a stack of non-square matrices is refused, before its dtype is looked at,
+        # an empty one too; so are pinv's and matrix_rank's, which call it)
+        _square(a)
     a = _float(a)
     if not compute_uv:
         return _stacked(lambda m: _svd1(m, False, False), a, empty=lambda m, n, dt: ((min(m, n),), _np.float64))
@@ -460,6 +465,15 @@ def pinv(a, rcond=None, hermitian=False, *, rtol=_np._NoValue):
         # an empty stack of nonempty matrices takes the ordinary path, as NumPy's)
         m, n = a.shape[-2:]
         return _np.zeros(a.shape[:-2] + (n, m), dtype=a.dtype)
+    # (NumPy's pinv conjugates a before its SVD, hermitian or not: a string array, or an object array with an element
+    # that has no conjugate method, is refused with conjugate's TypeError, before the squareness check)
+    if a.dtype.kind in "US":
+        raise TypeError("cannot conjugate non-numeric dtype")
+    if a.dtype.kind == "O":
+        for x in a.flat:
+            if not callable(getattr(x, "conjugate", None)):
+                raise TypeError("loop of ufunc does not support argument 0 of type %s which has no callable conjugate "
+                                "method" % type(x).__name__)
     u, s, vt = _svd(a, False, True, hermitian)
     rt = _real_t(a)
     u, s, vt = _to(u, rt), _to(s, rt), _to(vt, rt)
