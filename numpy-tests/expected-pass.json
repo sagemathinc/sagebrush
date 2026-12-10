@@ -17,6 +17,7 @@
   "test_complex_reductions_more.py",
   "test_creation.py",
   "test_diagonal_axes.py",
+  "test_diff_audit_b1440.py",
   "test_dragon4.py",
   "test_dtype_names.py",
   "test_einsum_repeated.py",

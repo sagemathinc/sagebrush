@@ -193,6 +193,23 @@ function promote(a: DType, b: DType): DType {
   return a; // int with bool
 }
 
+// The common type of several dtypes, as NumPy 2.5.1's PyArray_PromoteDTypeSequence (numpy/_core/src/multiarray/
+// common_dtype.c, BSD 3-Clause) finds it for its builtin dtypes: the "main" dtype is the one of the highest type
+// number (its reduction to the most knowledgeable), each dtype promoted with it, those results promoted together.
+// Not a pairwise fold: int8, uint16 and float32 make float32 (each with float32 is float32), where int8 with uint16
+// first would make int32 and then float64.
+const TYPE_NUMS = "?bBhHiIlLqQfdgFDG";
+function promoteSeq(dts: DType[]): DType {
+  let main = dts[0];
+  for (const d of dts) if (TYPE_NUMS.indexOf(d.char) > TYPE_NUMS.indexOf(main.char)) main = d;
+  let r: DType | null = null;
+  for (const d of dts) {
+    const p = promote(main, d);
+    r = r === null ? p : promote(r, p);
+  }
+  return r ?? main;
+}
+
 // A Python scalar's dtype and value, if x is one ("weak": it adapts to arrays).
 // (big: a Python int's exact value, when it is a bigint)
 type Weak = { kind: "b" | "i" | "f" | "c"; v: number; im?: number; dt: DType | null; inexact?: boolean; big?: bigint; f32?: number };
@@ -960,6 +977,10 @@ function discover(x: any, depth: number, shape: number[] & { leaf?: number }, ki
   if (w === null) {
     if (hasArrayProtocol(x)) throw PROTOCOL;
     if (strLike(x)) throw STRS;
+    // (an object that is no Python or NumPy number, one with __float__ or __index__ (a Decimal, a Fraction) too, is
+    // an object array's element for a caller that takes one, as NumPy's discovery makes it, its __float__ never
+    // called; else read as a float)
+    if ((kinds as { objOK?: boolean }).objOK) throw OBJS;
     const f = Ty.floatCallSafe(x);
     if (f === undefined) throw OBJS;
     kinds.dt = kinds.dt ? promote(kinds.dt, D.float64) : D.float64;
@@ -1357,10 +1378,27 @@ function flatDtype(x: any): DType | null | undefined {
 
 // (strOK: the caller takes a string array, which is returned for data with
 // strings in it or a string dtype; any other caller gets none: refused)
+// (a memoryview's struct format's dtype, as NumPy reads a buffer's: 'c' (bytes) and 'e' (float16) have none here)
+const BUFFER_DTYPES: Record<string, string> = Obj.table({ B: "uint8", b: "int8", "?": "bool", h: "int16", H: "uint16", i: "int32", I: "uint32", l: "int64", L: "uint64", q: "int64", Q: "uint64", n: "int64", N: "uint64", f: "float32", d: "float64" });
+let memoryviewType: any = null;
+function bufferArray(x: any): NDArray | null {
+  if (x === null || typeof x !== "object") return null;
+  if (x instanceof Obj.PyByteArray) {
+    const raw = O.bufferOf(x)!, out = empty([raw.length], D.uint8);
+    out.data.set(raw);
+    return out;
+  }
+  memoryviewType ??= Obj.getattr(Obj.hooks.importModule("builtins"), "memoryview");
+  if (Obj.typeOf(x) !== memoryviewType) return null;
+  const name = BUFFER_DTYPES[String(Obj.getattr(x, "format"))];
+  if (name === undefined) return null;
+  return fromPy(Obj.callObj(Obj.getattr(x, "tolist"), []), D[name]);
+}
 export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK = false): NDArray {
   const shape: number[] & { leaf?: number } = [];
-  const kinds = { dt: null as DType | null };
   const given = dtype !== null && dtype !== undefined;
+  // (objOK: a caller that takes an object array, given no dtype: a value that is no number becomes an element of one)
+  const kinds = { dt: null as DType | null, objOK: strOK && !given };
   if (x instanceof ObjArray) objRefuse();
   // (an object dtype for an object with the protocol, at the top: its array, the dtype passed to the method as
   // NumPy's, as an object array; sympy's Matrix([X, 1]) gives a (2, 1) one, not itself as one element)
@@ -1377,6 +1415,10 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
   }
   if (given && objSpec(dtype)) return strOK ? (objFromPy(x) as any) : objRefuse();
   if (strOK && given && strSpec(dtype) !== null) return strFromPy(x, dtype) as any;
+  // (a bytearray or memoryview: its buffer's items, as NumPy's buffer protocol reads them: a bytearray's as uint8, a
+  // memoryview's as its format's dtype; then cast to a given dtype. A copy, where NumPy's shares the memory)
+  const buf = bufferArray(x);
+  if (buf !== null) return given ? asarray(buf, dtype) : buf;
   const flat = flatFromPy(x, dtype);
   if (flat !== null) return flat;
   // (a non-number among the elements: an object array for a caller that takes one, as NumPy's; else NumPy's
@@ -6009,9 +6051,60 @@ function objElemRepr(v: any): string {
   return Obj.typeOf(v) === T.list ? `list(${F.repr(v)})` : F.repr(v);
 }
 
+// NumPy's __array_function__ protocol for a lib/numpy function (numpy/_core/overrides.py's array_function_dispatch and
+// arrayfunction_override.c, NumPy 2.5.1, BSD 3-Clause): the call's relevant arguments (those its dispatcher names, by
+// parameter) whose type has __array_function__, an ndarray's the default, each type once, a subclass before its base
+// class; each override called in turn with (the public function, those types, the call's own positional arguments,
+// its keyword arguments) until one returns other than NotImplemented; none, NumPy's TypeError. No override among
+// them: the function itself.  The wrapped function keeps the entry point's signature and defaults (numpy_fft's
+// dispatchFFT, for one function's operands).
+function arrayFunctionDispatch(fn: any, relevant: string[], label: string): any {
+  const at = relevant.map((name) => fn.$sig.args.indexOf(name));
+  const invoke = (pos: any[], names: string[], values: any[]) => {
+    const bound = Obj.bindArgs(fn.__name__, fn.$sig, pos, names, values, wrapped);
+    const candidates: { type: Obj.PyType; operand: any; method: any }[] = [];
+    for (const i of at) {
+      const operand = bound[i];
+      if (operand == null) continue;
+      const isArray = operand instanceof NDArray || operand instanceof StrArray || operand instanceof ObjArray;
+      const method = isArray ? undefined : Obj.hooks.special(operand, "__array_function__");
+      if (method === undefined && !isArray) continue;
+      const type = Obj.typeOf(operand);
+      if (candidates.some((e) => e.type === type)) continue;
+      const before = candidates.findIndex((e) => type.$mro.includes(e.type));
+      candidates.splice(before < 0 ? candidates.length : before, 0, { type, operand, method });
+    }
+    if (!candidates.some((e) => e.method !== undefined)) return fn(...bound);
+    const types = tuple(candidates.map((e) => e.type));
+    const args = tuple(pos.slice());
+    const kwargs = new Obj.PyDict();
+    names.forEach((name, i) => Obj.dictSet(kwargs, name, values[i]));
+    for (const { operand, method } of candidates) {
+      // (an ndarray's default defers to the other types: they are no ndarray subclasses)
+      if (method === undefined) continue;
+      const result = method(operand, wrapped, types, args, kwargs);
+      if (result !== NotImplemented) return result;
+    }
+    const namesText = candidates.map((e) => Obj.hooks.repr(e.type)).join(", ");
+    return raise(T.TypeError, `no implementation found for '${label}' on types that implement __array_function__: [${namesText}]`);
+  };
+  const wrapped: any = (...pos: any[]) => invoke(pos, [], []);
+  Object.assign(wrapped, fn);
+  wrapped.$kw = invoke;
+  wrapped.$kwPos = true;
+  return wrapped;
+}
+
 // ------------------------------------------------------------------ the Python module
 
 newBuiltinModule("_numpy", (m) => {
+  // (a lib/numpy function made to dispatch __array_function__ on its parameters named in relevant, a tuple of str;
+  // label its name in NumPy's error, 'numpy.diff')
+  m.array_function_dispatch = Obj.builtin((f: any, relevant: any, label: any) => {
+    const names = O.toArray(relevant).map(String);
+    if (f?.$sig == null || names.some((n: string) => !f.$sig.args.includes(n))) raise(T.TypeError, "array_function_dispatch: a Python function and names of its parameters are required");
+    return arrayFunctionDispatch(f, names, String(label));
+  }, "array_function_dispatch");
   const fn = (name: string, f: any, s: Obj.Signature | null = null) => (m[name] = Obj.builtin(f, name, s));
   const opt = (x: any) => (x === undefined ? null : x);
   // (np.seterr's 'invalid' mode, for the casts' warning)
@@ -6238,7 +6331,8 @@ newBuiltinModule("_numpy", (m) => {
     return v instanceof PyComplex ? v : new PyComplex(toNum(v), 0);
   });
   M("__index__", (a: NDArray) => {
-    if (!a.dt.isInt || a.size !== 1) raise(T.TypeError, "only integer scalar arrays can be converted to a scalar index");
+    // (a 0-d integer array only, as NumPy's: a one-element array of more dimensions is refused too)
+    if (!a.dt.isInt || a.ndim !== 0) raise(T.TypeError, "only integer scalar arrays can be converted to a scalar index");
     return scalarOf(a);
   });
   M("__hash__", () => raise(T.TypeError, "unhashable type: 'numpy.ndarray'"));
@@ -6838,6 +6932,15 @@ newBuiltinModule("_numpy", (m) => {
       v.ro = true;
       return v;
     }
+    // (an object array likewise: a read-only view, each element repeated as it is, a 0-d one's sequence too)
+    if (a instanceof ObjArray) {
+      const big = shapeBig(shape);
+      tooBig(big, a.dt.itemsize);
+      const sh = shapeNums(big);
+      const v = new ObjArray(a.dt, a.data, sh, bstrides(NO(a), sh), a.offset, a.base ?? a);
+      v.ro = true;
+      return v;
+    }
     const x = asarray(a), big = shapeBig(shape);
     tooBig(big, x.dt.itemsize);
     const sh = shapeNums(big);
@@ -6900,14 +7003,16 @@ newBuiltinModule("_numpy", (m) => {
   fn("result_type", (...xs: any[]) => {
     // (a Python scalar is weak, NEP 50: np.result_type(1, 'i1') is int8)
     let r: DType | null = null;
-    const weak: Weak[] = [];
+    const weak: Weak[] = [], strong: DType[] = [];
     // (an object array or the object dtype among them: object, as NumPy's)
     if (xs.some((x) => x instanceof ObjArray || objSpec(x))) return OBJ_DT;
     for (const x of xs) {
       const dt = x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (typeof x === "string" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError)
  const w = pyScalar(x); if (w && !w.dt) { weak.push(w); return null; } return w ? scalarDtype(w) : D.float64; } })();
-      if (dt !== null) r = r ? promote(r, dt) : dt;
+      if (dt !== null) strong.push(dt);
     }
+    // (the strong dtypes as one sequence, NumPy's promoteSeq; then the weak Python scalars)
+    if (strong.length) r = promoteSeq(strong);
     for (const w of weak) r = r ? weakType(r, w) : scalarDtype(w);
     return r ?? D.float64;
   });
@@ -7320,8 +7425,8 @@ function concat(arrs: NDArray[], axis: number): NDArray {
   if (nd === 0) raise(T.ValueError, "zero-dimensional arrays cannot be concatenated");
   const ax = normAxis(axis, nd);
   concatShapes(arrs.map((a) => a.shape), ax);
-  let dt = arrs[0].dt;
-  for (const a of arrs.slice(1)) dt = promote(dt, a.dt);
+  // (one result_type over them all, as NumPy's: promoteSeq)
+  const dt = promoteSeq(arrs.map((a) => a.dt));
   const shape = arrs[0].shape.slice();
   shape[ax] = arrs.reduce((s, a) => s + a.shape[ax], 0);
   const out = empty(shape, dt);

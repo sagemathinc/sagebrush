@@ -1213,6 +1213,18 @@ def _dtype_class(dt):
     return "<class 'numpy.dtypes.%sDType'>" % name
 
 
+# (the binary ufuncs that have no loop for a string array, in NumPy's words: its UFuncTypeError)
+_NO_STRING_LOOP = frozenset(["subtract", "maximum", "minimum", "fmax", "fmin"])
+
+
+def _no_string_loop(uf, args):
+    if uf._op in _NO_STRING_LOOP:
+        dts = [asarray(x).dtype for x in args]
+        if _builtins.any(d.kind in "US" for d in dts):
+            raise _UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types (%s) -> None"
+                                  % (uf.__name__, ", ".join(repr(d) for d in dts)))
+
+
 class ufunc:
     def __init__(self, name, nin, op=None, identity=None):
         self.__name__ = name
@@ -1398,7 +1410,11 @@ class ufunc:
     def _apply(self, args):
         if self.nin == 1:
             return getattr(_np, "u_" + self._op)(args[0])
-        return _np.binary(self._op, args[0], args[1])
+        try:
+            return _np.binary(self._op, args[0], args[1])
+        except NotImplementedError:
+            _no_string_loop(self, args)
+            raise
 
     def _apply_cast(self, pairs):
         """The ufunc of (array, dtype) pairs, each array cast to its dtype:
@@ -2130,11 +2146,17 @@ def lcm(a, b):
 # ------------------------------------------------------------------ reductions
 
 def _normalize_axis_index(axis, ndim, msg_prefix=None):
-    # (as NumPy's normalize_axis_index: an integer in [-ndim, ndim), else AxisError; a float refused in its C
-    # conversion's words, any other non-index by operator.index's)
-    if isinstance(axis, float):
+    # (as NumPy's normalize_axis_index: an integer in [-ndim, ndim), else AxisError; a float (a float64 too, a float
+    # subclass) refused in its C conversion's words, any other non-index (a float32) by operator.index's)
+    if isinstance(axis, float) and (not isinstance(axis, generic) or isinstance(axis, float64)):
         raise TypeError("integer argument expected, got float")
-    axis = _operator.index(axis)
+    try:
+        axis = _operator.index(axis)
+    except TypeError:
+        # (a NumPy scalar named as its type's tp_name names it, 'numpy.float32')
+        if isinstance(axis, generic):
+            raise TypeError("'numpy.%s' object cannot be interpreted as an integer" % type(axis).__name__) from None
+        raise
     # (read into a C int, through a C long, as NumPy's conversion reads it)
     if not -2 ** 63 <= axis < 2 ** 63:
         raise OverflowError("Python int too large to convert to C long")
@@ -4392,57 +4414,71 @@ def setdiff1d(a, b, assume_unique=False):
     return unique(array([v for v in asarray(a).ravel().tolist() if v not in bs], dtype=asarray(a).dtype))
 
 
-_NO_DIFF_EXTRA = object()
+def _object_subtract(x, y):
+    """x - y for object arrays of one shape, each element's difference by Python's operator, in the result's
+    row-major order, as NumPy's object subtract loop runs over the whole operands (its own results or errors, a list
+    stored as one element)"""
+    r = empty(x.shape, dtype=object)
+    for ix in _itertools.product(*[range(k) for k in x.shape]):
+        r[ix] = x[ix] - y[ix]
+    return r
 
 
-def diff(a, n=1, axis=-1, prepend=_NO_DIFF_EXTRA, append=_NO_DIFF_EXTRA):
-    # (NumPy's order: n = 0 gives back the input itself, unconverted; a negative n and a 0-d input refused; then the
-    # axis read as an index, as normalize_axis_index reads it: a list, tuple or np.bool_ refused, a float in its own
-    # words, #1944)
+def diff(a, n=1, axis=-1, prepend=_NoValue, append=_NoValue):
+    # (ported from NumPy 2.5.1's diff, numpy/lib/_function_base_impl.py, BSD 3-Clause; NOTICE.md: __array_function__
+    # dispatched on a, prepend and append (array_function_dispatch below); n = 0 gives back the input itself; prepend
+    # and append made arrays, a 0-d one broadcast to the input's shape with one along the axis, and all concatenated
+    # in one call (one result_type over them); then not_equal for a bool array, else subtract, n times, over the
+    # slices. Left: the subtract's floating-point warnings and errstate, and its layout (order 'K'), the runtime's)
     if n == 0:
         return a
     if n < 0:
         raise ValueError("order must be non-negative but got " + repr(n))
-    a = asarray(a)
-    if a.ndim == 0:
-        raise ValueError("diff requires input that is at least one dimensional")
-    if isinstance(axis, float):
-        raise TypeError("integer argument expected, got float")
-    axis = _normalize_axis_index(axis, a.ndim)
-    # (prepend=/append= given, None too, are values, as NumPy's: only an omitted one adds nothing)
-    if prepend is not _NO_DIFF_EXTRA or append is not _NO_DIFF_EXTRA:
-        parts = []
-        for extra, first in ((prepend, True), (append, False)):
-            if extra is _NO_DIFF_EXTRA:
-                continue
-            p = asarray(extra)
-            if p.ndim == 0:
-                s = list(a.shape)
-                s[axis] = 1
-                p = full(s, p[()], dtype=object) if p.dtype.kind == "O" else broadcast_to(p, s)
-            parts.append((first, p))
-        a = concatenate([p for f, p in parts if f] + [a] + [p for f, p in parts if not f], axis=axis)
-    for _ in range(n):
-        lo = [slice(None)] * a.ndim
-        hi = [slice(None)] * a.ndim
-        lo[axis] = slice(None, -1)
-        hi[axis] = slice(1, None)
-        if a.dtype.kind == "O":
-            # (object elements subtracted as Python subtracts them, element by element along the axis: their own
-            # results or errors, as NumPy's object loop)
-            m = moveaxis(a, axis, -1)
-            # (the result's shape exactly, never a -1: an empty one, any axis of length 0 or the last one used up, too;
-            # each difference stored as it is, a list one too, never discovered as nested)
-            shape = m.shape[:-1] + (_builtins.max(m.shape[-1] - 1, 0),)
-            d = empty(shape, dtype=object)
-            import itertools
 
-            for ix in itertools.product(*(range(k) for k in shape)):
-                d[ix] = m[ix[:-1] + (ix[-1] + 1,)] - m[ix]
-            a = moveaxis(d, -1, axis)
-            continue
-        a = a[tuple(hi)] - a[tuple(lo)] if a.dtype.kind != "b" else not_equal(a[tuple(hi)], a[tuple(lo)])
+    a = asanyarray(a)
+    nd = a.ndim
+    if nd == 0:
+        raise ValueError("diff requires input that is at least one dimensional")
+    axis = _normalize_axis_index(axis, nd)
+
+    combined = []
+    if prepend is not _NoValue:
+        prepend = asanyarray(prepend)
+        if prepend.ndim == 0:
+            shape = list(a.shape)
+            shape[axis] = 1
+            prepend = broadcast_to(prepend, tuple(shape))
+        combined.append(prepend)
+
+    combined.append(a)
+
+    if append is not _NoValue:
+        append = asanyarray(append)
+        if append.ndim == 0:
+            shape = list(a.shape)
+            shape[axis] = 1
+            append = broadcast_to(append, tuple(shape))
+        combined.append(append)
+
+    if len(combined) > 1:
+        a = concatenate(combined, axis)
+
+    slice1 = [slice(None)] * nd
+    slice2 = [slice(None)] * nd
+    slice1[axis] = slice(1, None)
+    slice2[axis] = slice(None, -1)
+    slice1 = tuple(slice1)
+    slice2 = tuple(slice2)
+
+    # (an object array's subtract by its elements' own operator: _object_subtract)
+    op = not_equal if a.dtype == bool_ else _object_subtract if a.dtype.kind == "O" else subtract
+    for _ in range(n):
+        a = op(a[slice1], a[slice2])
+
     return a
+
+
+diff = _np.array_function_dispatch(diff, ("a", "prepend", "append"), "numpy.diff")
 
 
 def ediff1d(ary, to_end=None, to_begin=None):
