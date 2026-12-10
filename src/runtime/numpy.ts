@@ -917,6 +917,13 @@ function isSeq(x: any): boolean {
 function seqItems(x: any): any[] {
   return Array.isArray(x) ? x : O.toArray(x);
 }
+// (a sequence holding an item NumPy discovers as an object, such as a Fraction or None: an object array to it)
+function hasObjectItem(x: any): boolean {
+  for (const v of seqItems(x)) {
+    if (isSeq(v) && !strLike(v) ? hasObjectItem(v) : !(v instanceof NDArray) && !strLike(v) && pyScalar(v, true) === null) return true;
+  }
+  return false;
+}
 
 function nestedTooDeep(): never {
   return raise(T.ValueError, `setting an array element with a sequence. The requested array would exceed the maximum number of dimension of ${MAX_DIMS}.`) as never;
@@ -6436,7 +6443,11 @@ newBuiltinModule("_numpy", (m) => {
     // (casting='unsafe') casts it, #2149)
     if (dtype !== null && ((isWide(toDtype(dtype)) && !(value instanceof NDArray) && !isPyFloat(value)) || noneInto(toDtype(dtype), value))) {
       const a = emptyOf(shapeBig(shape), toDtype(dtype));
-      assign(a, fromPy(value, a.dt));
+      // (a sequence into int64: its own array first, then cast unsafely, as NumPy's copyto: np.full(1, [2**63],
+      // dtype=np.int64) wraps to -2**63; one discovered as an object array, such as [2**64], converted item by item
+      // and refused, as is one holding an object, such as [2**63, Fraction(3, 2)]: each item converted as an int)
+      const seq = a.dt === D.int64 && isSeq(value) && !strLike(value) && !hasObjectItem(value) ? fromPy(value, null, undefined, true) : null;
+      assign(a, seq instanceof NDArray ? seq : fromPy(value, a.dt));
       return a;
     }
     const v = operand(value);
@@ -6521,7 +6532,7 @@ newBuiltinModule("_numpy", (m) => {
     }
     return a;
   });
-  fn("linspace", (start: any, stop: any, num: any = 50, endpoint: any = true, dtype: any = null) => {
+  fn("linspace", (start: any, stop: any, num: any = 50, endpoint: any = true, dtype: any = null, retstep: any = false) => {
     // (num as operator.index takes it: an int, not a float; admitted before
     // anything is allocated or computed)
     // (a NumPy scalar refused by its NumPy name, as NumPy's TypeError says it,
@@ -6557,7 +6568,10 @@ newBuiltinModule("_numpy", (m) => {
       const y = i === last ? b : (div > 0 ? (step === 0 ? (i / div) * delta : i * step) : i * delta) + a;
       out.data[(dt.cplx ? 2 : 1) * i] = castNum(dt, floor ? Math.floor(y) : y);
     }
-    return out;
+    // (with retstep, also the step as NumPy's for float64 endpoints: delta / div, the float64 computed above, or
+    // None for div <= 0, whose step is NumPy's Python nan; and div, so lib/numpy computes another endpoints' type's
+    // step without reading endpoint again: it is read twice, for div and for the end point, never again, #B1349)
+    return O.truth(retstep) ? tuple([out, div > 0 ? pyScalarOf(D.float64, [step], 0) : null, div]) : out;
   });
   fn("eye", (n: any, mm: any = null, k: any = 0, dtype: any = null) => {
     const N = intNum(n), Mm = mm === null ? N : intNum(mm), K = intNum(k);
