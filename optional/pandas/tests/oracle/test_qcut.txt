@@ -260,6 +260,71 @@ Categories (4, interval[float64, right]): [(-0.001, 8.0] < (8.0, 16.0] <
 (9,)
 == categorical-dtype
 CategoricalDtype(categories=[(-0.001, 8.0], (8.0, 16.0], (16.0, 24.0], (24.0, 32.0]], ordered=True, categories_dtype=interval[float64, right])
+== intervalindex-wrap
+IntervalIndex([(-0.001, 1.0],    (1.0, 2.0],    (2.0, 3.0],    (3.0, 4.0],
+                  (4.0, 5.0],    (5.0, 6.0],    (6.0, 7.0],    (7.0, 8.0],
+                  (8.0, 9.0]],
+              dtype='interval[float64, right]')
+== intervalindex-wrap-dtype
+CategoricalDtype(categories=[(-0.001, 1.0],    (1.0, 2.0],    (2.0, 3.0],    (3.0, 4.0],
+                     (4.0, 5.0],    (5.0, 6.0],    (6.0, 7.0],    (7.0, 8.0],
+                     (8.0, 9.0]],
+, ordered=True, categories_dtype=interval[float64, right])
+== intervalindex-wrap-name
+IntervalIndex([(-0.001, 1.0],    (1.0, 2.0],    (2.0, 3.0],    (3.0, 4.0],
+                  (4.0, 5.0],    (5.0, 6.0],    (6.0, 7.0],    (7.0, 8.0],
+                  (8.0, 9.0]],
+              dtype='interval[float64, right]', name='bins')
+== intervalindex-long-name
+IntervalIndex([(-0.001, 3.0], (3.0, 6.0], (6.0, 9.0]],
+              dtype='interval[float64, right]',
+              name='nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn')
+== intervalindex-truncated
+IntervalIndex([   (-0.001, 9.891],    (9.891, 19.782],   (19.782, 29.673],
+                 (29.673, 39.564],   (39.564, 49.455],   (49.455, 59.347],
+                 (59.347, 69.238],   (69.238, 79.129],    (79.129, 89.02],
+                  (89.02, 98.911],
+               ...
+                (900.089, 909.98],  (909.98, 919.871], (919.871, 929.762],
+               (929.762, 939.653], (939.653, 949.545], (949.545, 959.436],
+               (959.436, 969.327], (969.327, 979.218], (979.218, 989.109],
+                 (989.109, 999.0]],
+              dtype='interval[float64, right]', length=101)
+== intervalindex-truncated-dtype
+CategoricalDtype(categories=[  (-0.001, 4.995],     (4.995, 9.99],    (9.99, 14.985],
+                    (14.985, 19.98],   (19.98, 24.975],   (24.975, 29.97],
+                    (29.97, 34.965],   (34.965, 39.96],   (39.96, 44.955],
+                    (44.955, 49.95],
+                  ...
+                  (949.05, 954.045], (954.045, 959.04], (959.04, 964.035],
+                  (964.035, 969.03], (969.03, 974.025], (974.025, 979.02],
+                  (979.02, 984.015], (984.015, 989.01], (989.01, 994.005],
+                   (994.005, 999.0]],
+, ordered=True, categories_dtype=interval[float64, right])
+== intervalindex-one-dtype
+CategoricalDtype(categories=[(-0.001, 9.0]], ordered=True, categories_dtype=interval[float64, right])
+== intervalindex-narrow
+IntervalIndex([(-0.001, 1.0],
+                  (1.0, 2.0],
+                  (2.0, 3.0],
+                  (3.0, 4.0],
+                  (4.0, 5.0],
+                  (5.0, 6.0],
+                  (6.0, 7.0],
+                  (7.0, 8.0],
+                  (8.0, 9.0]],
+              dtype='interval[float64, right]')
+== intervalindex-narrow-dtype
+CategoricalDtype(categories=[(-0.001, 1.0],
+                     (1.0, 2.0],
+                     (2.0, 3.0],
+                     (3.0, 4.0],
+                     (4.0, 5.0],
+                     (5.0, 6.0],
+                     (6.0, 7.0],
+                     (7.0, 8.0],
+                     (8.0, 9.0]],
+, ordered=True, categories_dtype=interval[float64, right])
 == dup-raise
 !! ValueError: Bin edges must be unique: Index([1.0, 1.0, 1.0, 1.75, 3.0], dtype='float64').
 You can drop duplicate edges by setting the 'duplicates' kwarg

@@ -115,6 +115,38 @@ case("categorical-getitem", lambda: (pd.qcut([1., np.nan, 3.], 2)[1], pd.qcut(da
 case("categorical-slice", lambda: pd.qcut(data, 4)[2:5])
 case("categorical-shape", lambda: pd.qcut(data, 4).shape)
 case("categorical-dtype", lambda: pd.qcut(data, 4).dtype)
+# (an IntervalIndex and a CategoricalDtype of Intervals print as pandas' Index does: padded to one width, wrapped at the
+# display width, truncated past 100 with length=, a long name= on its own line; the dtype's odd '\n, ordered=' line)
+nine = pd.qcut(range(10), 9)
+case("intervalindex-wrap", lambda: nine.categories)
+case("intervalindex-wrap-dtype", lambda: nine.dtype)
+
+
+def named(ix, name):
+    ix = ix.copy()
+    ix.name = name
+    return ix
+
+
+class Shown(str):
+    """Text a case prints as it is (a repr made under an option)."""
+
+    def __repr__(self):
+        return str(self)
+
+
+def narrow(f):
+    with pd.option_context("display.width", 40):
+        return Shown(repr(f()))
+
+
+case("intervalindex-wrap-name", lambda: named(nine.categories, "bins"))
+case("intervalindex-long-name", lambda: named(pd.qcut(range(10), 3).categories, "n" * 60))
+case("intervalindex-truncated", lambda: pd.qcut(range(1000), 101).categories)
+case("intervalindex-truncated-dtype", lambda: pd.qcut(range(1000), 200).dtype)
+case("intervalindex-one-dtype", lambda: pd.qcut(range(10), 1).dtype)
+case("intervalindex-narrow", lambda: narrow(lambda: nine.categories))
+case("intervalindex-narrow-dtype", lambda: narrow(lambda: nine.dtype))
 
 case("dup-raise", lambda: pd.qcut([1, 1, 1, 1, 2, 3], 4))
 case("dup-drop", lambda: pd.qcut([1, 1, 1, 1, 2, 3], 4, duplicates="drop", retbins=True))
