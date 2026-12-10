@@ -44,6 +44,26 @@ got=$(node dist/src/cli.js "$dir/backend.py")
 echo "engine: $got"
 [ "$got" = "native a verified native engine" ] || { echo "::error::the native engine isn't in force: $got"; exit 1; }
 
+# (SHADOW, throwaway: the native ledger's view, quiet and under load, for the memory-refusal diagnosis)
+cat > "$dir/probe.py" <<'PY'
+import _capacity, _memguard, json, os
+print("rows:", _capacity.native_total_answer())
+print("engine_rows:", json.dumps(_capacity.engine_rows(), default=str))
+from sagebrush import poly
+try:
+    poly.factor([-2, 0, 1]); print("factor ok")
+except _memguard.SagebrushMemoryError as e:
+    print("refusal record:", json.dumps(getattr(e, "record", None), default=str))
+st = open("/proc/self/status").read()
+print([l for l in st.splitlines() if l.split(":")[0] in ("VmSize", "VmData", "RssAnon", "VmSwap")])
+PY
+shadow_mem() { cg=$(sed -n 's/^0:://p' /proc/self/cgroup); d=/sys/fs/cgroup$cg; echo "SHADOW mem $(date -u +%T) current=$(cat $d/memory.current 2>/dev/null) $(grep -E '^(anon|active_file|inactive_file|shmem|kernel) ' $d/memory.stat 2>/dev/null | tr '\n' ' ')"; }
+shadow_probe() { echo "SHADOW probe ($1) begin"; shadow_mem; node dist/src/cli.js "$dir/probe.py" 2>&1 | sed 's/^/SHADOW probe: /'; echo "SHADOW probe ($1) end"; }
+shadow_probe quiet || true
+( t=0; while :; do sleep 15; t=$((t+15)); shadow_mem; case $t in 45|120|240|480) shadow_probe "load t=${t}s";; esac; done ) &
+shadow_pid=$!
+trap 'kill $shadow_pid 2>/dev/null' EXIT
+
 failed=""
 run() {
   echo "::group::$*"

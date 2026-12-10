@@ -584,7 +584,7 @@ fn slot_take(handle: f64) -> Option<(usize, sagebrush_ledger::Reservation)> {
 /// parse (no-cliffs plan C r10; callers adopt it as their caps go).
 pub fn memory_error_value(r: &sagebrush_ledger::Refusal) -> Value {
     json!({ "what": r.what, "row": r.row, "need": r.need, "allowance": r.allowance, "live": r.live, "outstanding": r.outstanding,
-            "total": r.total, "status": r.status.name(), "joint": r.joint, "retired": r.retired })
+            "total": r.total, "status": r.status.name(), "joint": r.joint, "retired": r.retired, "available": r.available })
 }
 
 /// After a trap (an error aborts in WebAssembly): "err\x1fKind\x1fmessage"
