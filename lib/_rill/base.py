@@ -1625,6 +1625,8 @@ def _lazy(module, name):
             from .lm import ENTRIES
         elif module == "library":
             from .library import ENTRIES
+        elif module == "helpstub":
+            from .helpstub import ENTRIES
         else:
             from .dist import ENTRIES
         return ENTRIES[name](sess, call, args)
@@ -2158,6 +2160,9 @@ BUILTINS["julian"] = julian_
 BUILTINS["difftime"] = difftime_
 BUILTINS["units"] = units_
 BUILTINS["Sys.Date"] = sys_date_
+# (help, ?, example, demo, help.start, help.search: soft refusals, helpstub.py; their topics unevaluated, eval.UNEVALUATED)
+for _name in ("help", "?", "??", "example", "demo", "help.start", "help.search"):
+    BUILTINS[_name] = _lazy("helpstub", _name)
 BUILTINS["Sys.time"] = sys_time_
 # A3: sequences and repetition (seqrep.py), summaries (summary.py)
 BUILTINS["seq"] = seq
