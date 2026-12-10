@@ -138,6 +138,16 @@ test("pretest vm: create names pretest-w-<run>-<shard>, no service account or ex
   }
 });
 
+test("pretest vm: a pinned image (a replay): the newest must be exactly it, else no VM is made; newestImage is read the same way", async () => {
+  const ok = await setup({}, undefined, { pinImage: "pretest-img-20261204-abcdef12" });
+  assert.equal(await ok.vm.newestImage(), "pretest-img-20261204-abcdef12");
+  const { name } = await ok.vm.create({ run: "p1", shard: 0 });
+  assert.ok(ok.gcp.inst.has(name), "the pinned image is the newest: the VM is made");
+  const other = await setup({}, undefined, { pinImage: "pretest-img-20261203-00000000" });
+  await assert.rejects(other.vm.create({ run: "p2", shard: 0 }), /image.*not the pinned pretest-img-20261203-00000000/);
+  assert.equal(other.gcp.inst.size, 0, "no VM when the newest isn't the pinned one");
+});
+
 test("pretest vm: the re-read deletes and throws on any mismatch (subnet, external address, service account, tags, scheduling, metadata, the boot disk's image)", async () => {
   const tampers: [string, (i: Any) => void][] = [
     ["subnet", (i) => { i.networkInterfaces[0].subnetwork = "https://x/regions/us-central1/subnetworks/default"; }],

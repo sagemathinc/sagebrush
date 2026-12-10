@@ -304,6 +304,9 @@ export function pretestVm(opts = {}) {
     if (cap.free < 1) throw new VmError("capacity", "no free worker");
     if (cap.dayUsdLeft <= 0) throw new VmError("capacity", "the day's budget is spent");
     const image = await newestImage();
+    // (a pinned image (a replay): the family's newest must be exactly it, so a re-bake mid-replay stops new workers
+    //  instead of mixing images)
+    if (o.pinImage && image !== o.pinImage) throw new VmError("image", `the newest image is ${image}, not the pinned ${o.pinImage}`);
     const { dir, pub } = await keyPair(name);
     try {
       let lastRefusal = "";
@@ -461,5 +464,5 @@ export function pretestVm(opts = {}) {
     if (v) { fs.rmSync(v.dir, { recursive: true, force: true }); vms.delete(name); }
   }
 
-  return { create, exec, check, fetch: fetchFile, destroy, capacity, live };
+  return { create, exec, check, fetch: fetchFile, destroy, capacity, live, newestImage };
 }

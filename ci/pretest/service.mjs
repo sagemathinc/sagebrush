@@ -27,9 +27,10 @@
 // name) is done with its one infra line.  The PR list is read
 // anonymously from the public API (the repository is public); nothing here holds a GitHub credential.
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import * as C from "./controller.mjs";
 import * as G from "./github.mjs";
 import * as T from "./train.mjs";
@@ -522,6 +523,73 @@ export async function reapOrphans(vm, { started, own = new Set(), log = console.
   return gone;
 }
 
+// ---- a replay (coordinator's ruling, Dec 10; sec2 SEC A with conditions; cx16's receipts): a frozen list committed in
+// the repository at ci/pretest/replay/<name>.jsonl, run once by the deployed service after a re-bake. Its first line is
+// the header {"kind": "pretest-replay", "lanes": <=24, "max_runs": <=40, "usd_cap": <=60, "image": "pretest-img-...",
+// "ci_local": "<sha>"}; every other line is one head, {"pr", "head", "base", "tree", ...GitHub's run receipts}. Each head
+// is measured at its pinned head against its pinned base (controller --pins: GitHub's tested tree or no measurement),
+// on exactly the header's image, record only (never posted). A done marker, keyed by the list's sha256, makes it once.
+export const REPLAY_LIMITS = { lanes: 24, max_runs: 40, usd_cap: 60 };
+export const REPLAY_DONE = (sha) => `replay-done-${sha}`;
+export function readReplay(path) {
+  const raw = readFileSync(path);
+  const sha256 = createHash("sha256").update(raw).digest("hex");
+  const lines = raw.toString("utf8").split("\n").filter((l) => l.trim());
+  let h;
+  try { h = JSON.parse(lines[0] ?? ""); } catch { throw new Error("the replay list's first line isn't JSON"); }
+  if (h?.kind !== "pretest-replay") throw new Error("the replay list's first line isn't its header");
+  for (const k of ["lanes", "max_runs", "usd_cap"]) {
+    if (!(Number.isFinite(h[k]) && h[k] > 0 && h[k] <= REPLAY_LIMITS[k])) throw new Error(`the replay header's ${k} is above its limit (${REPLAY_LIMITS[k]}) or missing`);
+  }
+  if (!Number.isInteger(h.lanes) || !Number.isInteger(h.max_runs)) throw new Error("the replay header's lanes and max_runs are whole numbers");
+  if (!/^pretest-img-[a-z0-9-]+$/.test(String(h.image))) throw new Error("the replay header names no pretest-img image");
+  if (!/^[0-9a-f]{40}$/.test(String(h.ci_local))) throw new Error("the replay header's ci_local isn't a full sha");
+  const pins = [];
+  const seen = new Set();
+  for (const [i, l] of lines.slice(1).entries()) {
+    let o;
+    try { o = JSON.parse(l); } catch { throw new Error(`replay line ${i + 2} isn't JSON`); }
+    if (!Number.isInteger(o?.pr) || o.pr < 1 || ![o.head, o.base, o.tree].every((x) => /^[0-9a-f]{40}$/.test(String(x)))) throw new Error(`replay line ${i + 2} isn't {pr, head, base, tree}`);
+    if (seen.has(o.pr)) throw new Error(`replay names PR ${o.pr} twice`);
+    seen.add(o.pr);
+    pins.push({ pr: o.pr, head: o.head, base: o.base, tree: o.tree });
+  }
+  if (!pins.length) throw new Error("the replay list has no heads");
+  if (pins.length > h.max_runs) throw new Error(`the replay list has ${pins.length} heads, more than its max_runs ${h.max_runs}`);
+  return { header: h, pins, sha256 };
+}
+// Runs one list: refused (and not marked done) unless the family's newest image is the header's; at most header.lanes
+// at once; no new head once the spend since the start reaches usd_cap (the day's ledger, as the workers' own cap reads
+// it). Each head through the controller with its pin; the lines go to runs.jsonl as usual, with replay.pins_sha256.
+export async function runReplay(a, d, file, { log = console.log } = {}) {
+  const { header, pins, sha256 } = readReplay(file);
+  const done = join(dirname(a.out), REPLAY_DONE(sha256));
+  if (existsSync(done)) return { skipped: "done" };
+  const newest = await d.newestImage();
+  if (newest !== header.image) {
+    log(`replay ${sha256.slice(0, 12)}: the newest image is ${newest}, not the list's ${header.image}: not run`);
+    return { skipped: "image" };
+  }
+  const left0 = await d.budget();
+  log(`replay ${sha256.slice(0, 12)}: ${pins.length} heads, ${header.lanes} at once, cap $${header.usd_cap}, image ${header.image}`);
+  let next = 0, ran = 0, stopped = null;
+  const lane = async () => {
+    while (next < pins.length && !stopped) {
+      const spent = left0 - (await d.budget());
+      if (spent >= header.usd_cap) { stopped = `the cap ($${header.usd_cap}) is reached`; break; }
+      const p = pins[next++];
+      await d.replayOne(p, { sha256, image: header.image });
+      ran++;
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(header.lanes, pins.length) }, lane));
+  const summary = { v: 1, event: "replay", pins_sha256: sha256, image: header.image, heads: pins.length, ran, stopped, at: new Date().toISOString() };
+  appendFileSync(a.out, JSON.stringify(summary) + "\n");
+  writeFileSync(done, JSON.stringify(summary) + "\n", { mode: 0o644 });
+  log(`replay ${sha256.slice(0, 12)}: ${ran} of ${pins.length} run${stopped ? ` (stopped: ${stopped})` : ""}`);
+  return { ran, stopped };
+}
+
 // The live dependencies: the API, and the controller measuring one PR at the head chosen; each measurement marked busy
 export async function deps(a, { started = Date.now() } = {}) {
   const { vm, post, check } = await C.wire(a);
@@ -532,8 +600,11 @@ export async function deps(a, { started = Date.now() } = {}) {
   //  checkout and the preflight VM's name), and a train whole, under the one lock; the shards run side by side)
   const prep = lock();
   const measure = (pr, head) => marked(state, async (started, budgetStart) => (await C.main({ ...a, prs: [pr], expect: new Map([[pr, head]]), runStarted: started, budgetNow: C.steadyNow, budgetStart, prep }, vm, console.log, Date.now, undefined, C.runPreflight, post)) > 0);
+  // (a replay's head: the controller with its pin, on a VM client that boots only the list's image, never posted)
+  const vmModule = await import(a.vm);
+  const replayOne = (p, { sha256, image }) => marked(state, async (started, budgetStart) => C.main({ ...a, post: false, prs: [p.pr], pinned: new Map([[p.pr, { head: p.head, base: p.base, tree: p.tree }]]), pinsSha256: sha256, runStarted: started, budgetNow: C.steadyNow, budgetStart, prep }, C.makeVm(vmModule, { ...a, pinImage: image }), console.log, Date.now, undefined, C.runPreflight, null));
   return {
-    list: () => listOpen(), get: (n) => getPull(n), measure,
+    list: () => listOpen(), get: (n) => getPull(n), measure, replayOne, newestImage: () => vm.newestImage(),
     // (the day's budget left, for a lane beyond the first)
     budget: async () => (await vm.capacity()).dayUsdLeft,
     trains: () => T.listTrains(() => T.lsRemote(a.repo)), guard: (id) => T.guarded(id),
@@ -558,7 +629,19 @@ export async function unit({ state = process.env.PRETEST_CTL_STATE || STATE, app
   if (d.reap) {
     try { await d.reap(log); } catch (e) { log(`reap: the look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); }
   }
+  // (any replay list in ci/pretest/replay/ not yet done, before the passes; a list that can't be read or run is logged,
+  //  never the end of the service)
+  if (d.replayOne) {
+    for (const f of replayLists()) {
+      try { await runReplay(a, d, f, { log }); } catch (e) { log(`replay ${f}: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); }
+    }
+  }
   await run(a, d, { sleep, log });
+}
+export const REPLAY_DIR = new URL("./replay/", import.meta.url);
+export function replayLists(dir = REPLAY_DIR) {
+  // (a list's exclusions file, <name>.jsonl.exclusions.jsonl, is its record, not a list)
+  try { return readdirSync(dir).filter((f) => /^[a-z0-9][a-z0-9._-]*\.jsonl$/.test(f) && !f.endsWith(".exclusions.jsonl")).sort().map((f) => join(dir instanceof URL ? fileURLToPath(dir) : dir, f)); } catch { return []; }
 }
 
 export function parseArgs(argv) {

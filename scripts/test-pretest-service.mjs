@@ -1108,5 +1108,49 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
   } finally { rmSync(dA, { recursive: true, force: true }); }
 }
 
+// ---- a replay list (coordinator's ruling, Dec 10): header limits, the image gate, lanes, the spend cap, done once
+{
+  const dR = mkdtempSync(join(tmpdir(), "pretest-replay-"));
+  try {
+    const sha = (c) => c.repeat(40);
+    const head = { kind: "pretest-replay", lanes: 3, max_runs: 40, usd_cap: 60, image: "pretest-img-20261210-aaaaaaaa", ci_local: sha("c") };
+    const line = (pr) => JSON.stringify({ pr, head: sha("1"), base: sha("2"), tree: sha("3"), gh_run_id: 1, gh_completed_at: "2026-12-09T00:00:00Z" });
+    const write = (h, prs) => { const f = join(dR, `l-${Math.random().toString(36).slice(2)}.jsonl`); writeFileSync(f, [JSON.stringify(h), ...prs.map(line)].join("\n") + "\n"); return f; };
+    const bad = (h, prs) => { try { S.readReplay(write(h, prs)); return false; } catch { return true; } };
+    ok(!bad(head, [1, 2]) && bad({ ...head, lanes: 25 }, [1]) && bad({ ...head, max_runs: 41 }, [1]) && bad({ ...head, usd_cap: 61 }, [1]) && bad({ ...head, image: "other" }, [1]) && bad({ ...head, kind: "x" }, [1]) && bad(head, []) && bad(head, [1, 1]) && bad({ ...head, max_runs: 1 }, [1, 2]), "the replay header: lanes <= 24, max_runs <= 40, usd_cap <= 60, a pretest-img image, a list within max_runs, each PR once");
+    const out = join(dR, "runs.jsonl");
+    const mk = (over = {}) => {
+      let inFlight = 0, most = 0, left = 100;
+      const ran = [];
+      const d = {
+        newestImage: async () => head.image, budget: async () => left,
+        replayOne: async (p, meta) => { inFlight++; most = Math.max(most, inFlight); await new Promise((r) => setTimeout(r, 5)); ran.push([p.pr, meta.image, meta.sha256]); left -= over.cost ?? 1; inFlight--; },
+        ...over.d,
+      };
+      return { d, ran, most: () => most };
+    };
+    const f = write(head, [1, 2, 3, 4, 5, 6, 7]);
+    const m1 = mk({ d: { newestImage: async () => "pretest-img-20261209-bbbbbbbb" } });
+    const r1 = await S.runReplay({ out }, m1.d, f, { log: () => {} });
+    ok(r1.skipped === "image" && m1.ran.length === 0 && !existsSync(join(dR, S.REPLAY_DONE(S.readReplay(f).sha256))), "a newest image that isn't the list's: nothing runs, not marked done");
+    const m2 = mk();
+    const r2 = await S.runReplay({ out }, m2.d, f, { log: () => {} });
+    const { sha256 } = S.readReplay(f);
+    ok(r2.ran === 7 && m2.most() === 3 && m2.ran.every(([, img, s]) => img === head.image && s === sha256), `every head runs, at most the header's lanes at once, each on the list's image with its sha256 (${m2.most()} at once)`);
+    ok(existsSync(join(dR, S.REPLAY_DONE(sha256))) && readFileSync(out, "utf8").includes(`"event":"replay"`), "done: a marker keyed by the list's sha256, and a summary line");
+    const m3 = mk();
+    ok((await S.runReplay({ out }, m3.d, f, { log: () => {} })).skipped === "done" && m3.ran.length === 0, "a list already done doesn't run again");
+    const m4 = mk({ cost: 25 });
+    const r4 = await S.runReplay({ out }, m4.d, write({ ...head, usd_cap: 50, lanes: 1 }, [1, 2, 3, 4]), { log: () => {} });
+    ok(r4.ran === 2 && /cap/.test(r4.stopped ?? ""), `no new head once the spend reaches the cap (${r4.ran} run, ${r4.stopped})`);
+    ok(S.replayLists(join(dR, "none")).length === 0, "no replay directory: no lists");
+    const dL = join(dR, "lists"); mkdirSync(dL);
+    for (const f of ["2026-12-10.jsonl", "2026-12-10.jsonl.exclusions.jsonl", "notes.txt"]) writeFileSync(join(dL, f), "x");
+    ok(S.replayLists(dL).map((f) => f.split("/").pop()).join() === "2026-12-10.jsonl", "a list's exclusions file isn't taken as a list");
+    ok(S.replayLists().every((f) => !f.endsWith(".exclusions.jsonl")) && S.replayLists().some((f) => f.endsWith("2026-12-10.jsonl")), "the committed list is found, its exclusions aren't");
+    ok((() => { try { const r = S.readReplay(S.replayLists().find((f) => f.endsWith("2026-12-10.jsonl"))); return r.header.image === "pretest-img-20261210-67310517" && r.pins.length >= 1 && r.pins.length <= 40; } catch { return false; } })(), "the committed list reads: its header names re-bake 8's image, within max_runs");
+  } finally { rmSync(dR, { recursive: true, force: true }); }
+}
+
 console.log(failed ? `${failed} failed` : "all passed");
 process.exit(failed ? 1 : 0);
