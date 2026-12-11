@@ -3607,10 +3607,22 @@ def binomial(n, k):
         # (a Python int subclass, bool: an int with a Python k, an int, float
         # or text, else an Integer, as Sage's binomial(True, -1),
         # binomial(True, '2') and binomial(True, Integer(-1)), binomial(True,
-        # RR(2)); RR and RDF elements are float subclasses, so the float test
-        # is _real_kind's)
-        python_k = (isinstance(k, int) and type(k) is not _Integer) or isinstance(k, str) or _real_kind(k) == "float"
+        # RR(2)); RR and RDF elements are float subclasses, told from a
+        # Python one, whatever its name, by their parent())
+        sage_real = callable(getattr(k, "parent", None)) and (isinstance(k, float) or type(k).__name__ in ("RealNumberMP", "_RealLiteralMP"))
+        python_k = (isinstance(k, int) and type(k) is not _Integer) or isinstance(k, str) or (isinstance(k, float) and not sage_real)
+        kind = type(n)
         n = int(n) if python_k else Integer(n)
+        if sage_real:
+            # (a fractional real k whose complement n - k rounds to an
+            # integer: the result in n's own type, as Sage's binomial(True,
+            # RR(2^-54)) is True and binomial(True, RR(-1 - 2^-52)) False)
+            try:
+                kq = _Fraction(k.exact_rational()) if callable(getattr(k, "exact_rational", None)) else _Fraction(k)
+            except (TypeError, ValueError, OverflowError):
+                kq = None
+            if kq is not None and kq.denominator != 1:
+                return kind(_binom_general(n, k))
     # (integer text for k reaches _binom_general's int(k), as Sage's
     # binomial(3, '2') is 3; a real n refuses text there)
     if isinstance(n, int) and isinstance(k, int) and n >= 0 and k >= 0:

@@ -1043,4 +1043,29 @@ for _b in (True, False):
         _r = _binom(_b, _k)
         assert type(_r) is _t, (_b, _k, _r, type(_r))
         assert _r == {2: 0, -1: 0, 0: 1, 1: int(_b)}[int(_k)], (_b, _k, _r)
+# (a Python float subclass named RealNumber is still a Python k; a
+# fractional RR or RDF k whose complement n - k rounds to an integer gives
+# n's own type, as Sage's binomial(True, RR(2^-54)) is True and
+# binomial(True, RR(-1 - 2^-52)) False; review of #10775)
+
+
+class RealNumber(float):
+    pass
+
+
+class _IntSub(int):
+    pass
+
+
+_r = _binom(True, RealNumber(1))
+assert type(_r) is int and _r == 1, (_r, type(_r))
+for _n, _k, _v in ((True, _RR(2**-54), True), (True, _RDF(2**-54), True),
+                   (True, _RR(-1 - 2**-52), False), (True, _RDF(-1 - 2**-52), False),
+                   (_IntSub(5), _RR(2**-54), _IntSub(1))):
+    _r = _binom(_n, _k)
+    assert type(_r) is type(_n) and _r == _v, (_n, _k, _r, type(_r))
+for _n, _k in ((True, _RR(0.5)), (False, _RR(2**-54))):
+    # (a complement that is not an integer: still refused)
+    raises(TypeError, _binom, _n, _k)
+del RealNumber
 print("binomial of a bool, the result's type by k's: ok")
