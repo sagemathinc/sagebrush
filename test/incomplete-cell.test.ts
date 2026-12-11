@@ -71,6 +71,14 @@ test("notebook: a cell whose input stops too soon raises _IncompleteInputError a
   assert.equal((await run("y6452")).ename, "NameError");
   // (a line break after a backslash's line break ends it: the cell is complete and runs)
   assert.deepEqual([(await run("print(42) \\\n\n")).ename, (await run("x = 1  # c \\\n")).ename], [null, null]);
+  // (so does a bare CR after it, LF CR or CR CR, the session's LF completing it as IPython's does: the cell runs; a cell
+  //  ending in the backslash and one CR is still incomplete, and one that parses keeps the compiler's error)
+  for (const end of ["\n\r", "\r\r"]) {
+    assert.equal((await run("z6452 = 42 \\" + end)).ename, null, JSON.stringify(end));
+    assert.equal((await run("assert z6452 == 42; del z6452")).ename, null, JSON.stringify(end));
+  }
+  assert.equal((await run("print(42) \\\r")).ename, "_IncompleteInputError");
+  assert.deepEqual([(await run("return 1 \\\n\r")).evalue], ["'return' outside function (<cell>, line 1)"]);
 });
 
 test("notebook: more incomplete shapes, and code wrong before or inside an unfinished part keeps its own error (IPython 9.15)", async () => {

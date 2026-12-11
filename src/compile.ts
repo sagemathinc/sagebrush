@@ -85,9 +85,12 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
       return false;
     }
   };
+  // (the cell as IPython reads it, without its last line break: IPython adds one only to a cell that doesn't end in
+  //  LF, where the session adds one to every cell; a cell ending in a bare CR (`print(1) \` then LF CR) keeps it)
+  const ipy = /\n\n$/.test(src) ? body.replace(/\n$/, "") : body;
   // (a cell that parses is complete: its error is the compiler's, `return` outside a function say, and stays; read
-  //  as IPython reads it, its one line break added only when it has none: `print(1) \` and a line break isn't)
-  if (parses(body.endsWith("\n") ? body.slice(0, -1) : body)) return null;
+  //  as IPython reads it: `print(1) \` and a line break isn't)
+  if (parses(ipy)) return null;
   const lines = body.replace(/\n$/, "").split("\n");
   const lastText = [...lines].reverse().find((l) => l.trim() !== "") ?? "";
   const indent = (l: string) => /^[ \t]*/.exec(l)![0];
@@ -103,7 +106,7 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
   }
   // (a line ended by a backslash goes on at the next one: the cell's own last line break dropped too, as IPython
   //  reads `x = 1 + \` typed with a line break after it)
-  const cont = /\\$/.test(body.replace(/\n$/, "")) ? body.replace(/\n$/, "") : null;
+  const cont = /\\$/.test(ipy) ? ipy : null;
   // (so does a single-quoted string, `s = 'abc\`, as CPython's tokenizer reads it; an f- or t-string so left stays
   //  CPython's SyntaxError)
   const single = /^unterminated string literal/.test(e.msg) && cont !== null;
@@ -514,7 +517,9 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
     compiled = compile(src, filename, "__main__", evalMode, mode === "cell" ? "cell" : mode === "single", opts);
     // (a cell typed with a line break after its last backslash, `print(1) \` and a line break, is read as IPython reads
     //  it, its line break not doubled: the continued line never ends, and the cell is incomplete input)
-    if (mode === "cell" && /\\(\r?\n|\r)(\r?\n|\r)$/.test(src)) parse(src.replace(/(\r?\n|\r)$/, ""), filename, "exec", opts);
+    //  (only a cell whose own last character is LF: one ending in CR, LF CR say, is a line break the session's LF
+    //  completes, as IPython's added LF does)
+    if (mode === "cell" && /\\\r?\n\n$/.test(src)) parse(src.slice(0, -1), filename, "exec", opts);
     if (mode === "check-single") checkSingle(src, filename, opts);
   } catch (e) {
     if (e instanceof PySyntaxError) throw syntaxError((mode === "cell" && incompleteCell(e, src, opts)) || e);
