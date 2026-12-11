@@ -51,6 +51,26 @@ def _buffer(data):
     return view.tobytes()
 
 
+def _zdict(zdict):
+    # (zdict's bytes, as zlib's dictionary reads its buffer when it needs it: a class's __buffer__ (PEP 688) too, then
+    # _buffer's errors, and a released memoryview's ValueError)
+    exporter = getattr(type(zdict), "__buffer__", None)
+    if exporter is not None and not isinstance(zdict, (bytes, bytearray, memoryview)):
+        zdict = exporter(zdict, 0)
+    return _buffer(zdict)
+
+
+def _zdict_ok(zdict):
+    # (CPython's PyObject_CheckBuffer: a type that exports a buffer, whatever its layout or state)
+    if isinstance(zdict, memoryview) or getattr(type(zdict), "__buffer__", None) is not None:
+        return True
+    try:
+        memoryview(zdict)
+    except TypeError:
+        return False
+    return True
+
+
 def _rank(flush):
     # (zlib's RANK: the flush modes in order of strength, Z_BLOCK between Z_NO_FLUSH and Z_PARTIAL_FLUSH)
     return flush * 2 - (9 if flush > 4 else 0)
@@ -209,8 +229,15 @@ class _ZlibDecompressor:
 
     def __init__(self, wbits=15, zdict=b""):
         wbits = _index(wbits)
-        # (the default, b"", is no dictionary: a zlib stream that asks for one is then zlib's Error 2, as decompressobj()'s)
-        d = zlib.decompressobj(wbits) if type(zdict) is bytes and not zdict else zlib.decompressobj(wbits, zdict)
+        # (as CPython's: raw deflate's zdict read at once, as a bytes-like object; any other stream's only if it is a
+        # buffer, unchecked here; the default, b"", or one that isn't a buffer, is no dictionary: a zlib stream that asks
+        # for one is then zlib's Error 2, as decompressobj()'s)
+        if -15 <= wbits <= -8:
+            d = zlib.decompressobj(wbits, _zdict(zdict))
+        elif (type(zdict) is bytes and not zdict) or not _zdict_ok(zdict):
+            d = zlib.decompressobj(wbits)
+        else:
+            d = zlib.decompressobj(wbits, zdict)
         for name, value in (("_d", d), ("_tail", b""), ("_eof", False), ("_unused", b""), ("_needs", True)):
             object.__setattr__(self, name, value)
 

@@ -105,6 +105,9 @@ export class Inflater {
   bp = 0;
   // every byte ever made (a distance can't reach before the first)
   total = 0;
+  // the window's size (zlib's 1 << windowBits): a call's matches reach back over its own output and at most this
+  // much of what came before it, as zlib's, whose window holds only that between calls
+  wsize = WSIZE;
 
   get done(): boolean {
     return this.phase === PH_DONE;
@@ -132,8 +135,8 @@ export class Inflater {
   /** zlib's inflateSetDictionary: the dictionary's last `wsize` bytes (the
    *  window's size) are the history before the stream's first byte, which
    *  its matches may reach back into. */
-  setDictionary(dict: Uint8Array, wsize: number): void {
-    const w = dict.subarray(Math.max(0, dict.length - wsize));
+  setDictionary(dict: Uint8Array): void {
+    const w = dict.subarray(Math.max(0, dict.length - this.wsize));
     this.buf = new Uint8Array(Math.max(w.length, 1024));
     this.buf.set(w);
     this.bp = w.length;
@@ -180,6 +183,8 @@ export class Inflater {
       this.bp = WSIZE;
     }
     const start = this.bp;
+    // (the history this call's matches may reach, before its own output)
+    const hist = Math.min(this.total, this.wsize);
     const limit = Math.min(room, cap);
     const left = () => limit - (this.bp - start);
     const ensure = (n: number) => {
@@ -231,6 +236,8 @@ export class Inflater {
     };
     for (;;) {
       if (this.mlen > 0) {
+        // (a match a call's room stopped: zlib reads its rest from the window, which may no longer reach that far)
+        if (this.mdist > hist + (this.bp - start)) raise(ZlibError, "Error -3 while decompressing data: invalid distance too far back");
         const n = Math.min(this.mlen, left());
         if (n > 0) {
           ensure(n);
@@ -323,7 +330,7 @@ export class Inflater {
           const dt = dist.table, dmask = (1 << dist.bits) - 1, dbits = dist.bits;
           const opEnd = limit === Infinity ? Infinity : start + limit - 258;
           let p = this.pos, bb = this.bitbuf, bc = this.bitcnt, op = this.bp, buf = this.buf;
-          const op0 = op, total0 = this.total;
+          const op0 = op;
           while (p < end && op <= opEnd) {
             if (op + 258 > buf.length) {
               this.bp = op;
@@ -375,7 +382,7 @@ export class Inflater {
             const d = DBASE[di] + (bb & ((1 << ext) - 1));
             bb >>>= ext;
             bc -= ext;
-            if (d > total0 + (op - op0)) raise(ZlibError, "Error -3 while decompressing data: invalid distance too far back");
+            if (d > hist + (op - start)) raise(ZlibError, "Error -3 while decompressing data: invalid distance too far back");
             for (let k = 0; k < len; k++, op++) buf[op] = buf[op - d];
           }
           this.pos = p;
@@ -423,7 +430,7 @@ export class Inflater {
             this.phase = this.final ? PH_DONE : PH_HEADER;
             break;
           } else {
-            if (d > this.total) raise(ZlibError, "Error -3 while decompressing data: invalid distance too far back");
+            if (d > hist + (this.bp - start)) raise(ZlibError, "Error -3 while decompressing data: invalid distance too far back");
             this.mlen = len;
             this.mdist = d;
             const n = Math.min(len, left());
@@ -529,13 +536,13 @@ export function gunzipMember(data: Uint8Array, start: number): [Uint8Array, numb
   return [out, end + 8];
 }
 
-/** zlib's windowBits: the kind of stream and the largest window a zlib
- *  header may ask for (0: the header's own; raw deflate's: its window), or
- *  null when zlib refuses it. */
+/** zlib's windowBits: the kind of stream and its window's bits (a zlib
+ *  stream's: the largest window its header may ask for), 0 for the header's
+ *  own (gzip's: 15), or null when zlib refuses it. */
 function wbitsKind(wbits: number): [string, number] | null {
   if (wbits >= -15 && wbits <= -8) return ["raw", -wbits];
   if (wbits === 0 || (wbits >= 8 && wbits <= 15)) return ["zlib", wbits];
-  if (wbits === 16 || (wbits >= 24 && wbits <= 31)) return ["gzip", 0];
+  if (wbits === 16 || (wbits >= 24 && wbits <= 31)) return ["gzip", wbits & 15];
   if (wbits === 32 || (wbits >= 40 && wbits <= 47)) return ["auto", wbits - 32];
   return null;
 }
@@ -614,10 +621,13 @@ export class PyDecompress {
   eof = false;
   unused: Uint8Array = new Uint8Array(0);
   tail: Uint8Array = new Uint8Array(0);
-  // the largest window a zlib header may ask for (0: the header's own; raw deflate's: its window)
+  // the window's bits (a zlib header's largest; 0: the header's own, gzip's 15)
   wbits: number;
   // the preset dictionary (zdict), a buffer read when the stream asks for it
   zdict: any;
+  // a zlib header asked for a dictionary not yet set (its id, the dictionary's Adler-32)
+  needDict = false;
+  dictId = 0;
   constructor(wbits: number, zdict: any = undefined) {
     const k = wbitsKind(wbits);
     if (!k) raise(T.ValueError, "Invalid initialization option");
@@ -625,9 +635,33 @@ export class PyDecompress {
     this.zdict = zdict;
     if (this.kind === "raw") this.phase = 1;
     this.check = this.kind === "zlib" ? 1 : 0;
+    if (this.kind === "raw") this.inf.wsize = 1 << this.wbits;
     // (raw deflate's dictionary at once, as CPython sets it; a zlib stream's once its header asks for it; gzip has none)
-    if (this.kind === "raw" && zdict !== undefined) this.inf.setDictionary(O.bufferViewOf(zdict)!, 1 << this.wbits);
+    if (this.kind === "raw" && zdict !== undefined) this.inf.setDictionary(zdictBytes(zdict));
   }
+}
+
+/** zdict's bytes, read as zlib reads a buffer when it needs it: any C-contiguous buffer (a class's __buffer__ too),
+ *  else CPython's errors (BufferError, ValueError for a released memoryview, TypeError). */
+function zdictBytes(zdict: any): Uint8Array {
+  if (zdict instanceof PyBytes) return bytesOf(zdict);
+  return bytesOf(callObj(getattr(importModule("_zlib_stream"), "_zdict"), [zdict]));
+}
+
+/** A zlib stream's header asked for a dictionary (zlib's Z_NEED_DICT), which
+ *  each call tries to set before its input: with no zdict that is Error 2,
+ *  the input left as unconsumed_tail; with a zdict that can't be read, or
+ *  whose Adler-32 isn't the header's id, the call's input is dropped (as
+ *  CPython's). */
+function presetDict(d: PyDecompress, input: Uint8Array): void {
+  if (d.zdict === undefined) {
+    d.tail = input.slice();
+    raise(ZlibError, "Error 2 while decompressing data");
+  }
+  const dict = zdictBytes(d.zdict);
+  if (adler32(dict) !== d.dictId) raise(ZlibError, "Error -3 while setting zdict: invalid input data");
+  d.inf.setDictionary(dict);
+  d.needDict = false;
 }
 
 const cat = (a: Uint8Array, b: Uint8Array) => {
@@ -657,14 +691,12 @@ function headerLength(d: PyDecompress, h: Uint8Array): number {
   if (d.kind === "zlib") {
     if (h.length < 2) return 0;
     zlibHeader(h, d.wbits);
+    d.inf.wsize = 1 << (d.wbits || (h[0] >> 4) + 8);
     if (!(h[1] & 0x20)) return 2;
-    // (a preset dictionary: zlib asks for it once the dictionary's id, its Adler-32, has come; with no zdict that is
-    // Error 2 (Z_NEED_DICT), and a zdict with another Adler-32 is refused)
+    // (a preset dictionary: zlib asks for it once the dictionary's id, its Adler-32, has come; presetDict sets it)
     if (h.length < 6) return 0;
-    if (d.zdict === undefined) raise(ZlibError, "Error 2 while decompressing data");
-    const dict = O.bufferViewOf(d.zdict)!;
-    if (adler32(dict) !== ((h[2] << 24) | (h[3] << 16) | (h[4] << 8) | h[5]) >>> 0) raise(ZlibError, "Error -3 while setting zdict: invalid input data");
-    d.inf.setDictionary(dict, 1 << (d.wbits || (h[0] >> 4) + 8));
+    d.needDict = true;
+    d.dictId = ((h[2] << 24) | (h[3] << 16) | (h[4] << 8) | h[5]) >>> 0;
     return 6;
   }
   // (each of the gzip header's checks as soon as its byte comes, as zlib's)
@@ -693,7 +725,9 @@ function headerLength(d: PyDecompress, h: Uint8Array): number {
     if ((crc32(h.subarray(0, p)) & 0xffff) !== (h[p] | (h[p + 1] << 8))) raise(ZlibError, "Error -3 while decompressing data: header crc mismatch");
     p += 2;
   }
-  return h.length >= p ? p : 0;
+  if (h.length < p) return 0;
+  d.inf.wsize = 1 << (d.wbits || 15);
+  return p;
 }
 
 /** The output of one call: inflate up to `room` (Infinity: the array limit),
@@ -738,7 +772,7 @@ function step(d: PyDecompress, room: number): Uint8Array {
 }
 
 export function decompressCall(d: PyDecompress, data: any, maxLength: any, strict = false): PyBytes {
-  const input = bytesOf(data);
+  let input = bytesOf(data);
   const ml = maxLength === undefined ? 0 : Number(O.index(maxLength));
   if (ml < 0) raise(T.ValueError, "max_length must be non-negative");
   d.tail = new Uint8Array(0);
@@ -750,11 +784,14 @@ export function decompressCall(d: PyDecompress, data: any, maxLength: any, stric
     d.pre = cat(d.pre, input.slice());
     const n = headerLength(d, d.pre);
     if (!n) return new PyBytes(new Uint8Array(0));
-    d.inf.feed(d.pre.subarray(n));
+    input = d.pre.subarray(n);
     d.pre = new Uint8Array(0);
     d.phase = 1;
-  } else if (d.phase === 1) d.inf.feed(input);
-  else d.pre = cat(d.pre, input.slice());
+  } else if (d.phase === 2) d.pre = cat(d.pre, input.slice());
+  if (d.phase === 1) {
+    if (d.needDict) presetDict(d, input);
+    d.inf.feed(input);
+  }
   // (strict, _ZlibDecompressor's: a max_length of 0 is no output at all, the header, empty blocks and the trailer still
   // read; decompressobj's 0 is no bound)
   const out = step(d, strict ? ml : ml || Infinity);
@@ -765,6 +802,8 @@ export function decompressCall(d: PyDecompress, data: any, maxLength: any, stric
 
 function flushCall(d: PyDecompress): PyBytes {
   if (d.phase === 3) return new PyBytes(new Uint8Array(0));
+  // (a dictionary still asked for: CPython's flush never sets one, and its tail stays)
+  if (d.needDict) raise(ZlibError, "Error 2 while decompressing data");
   // (CPython's flush reads the unconsumed tail too, and has no output bound: length is only a buffer size)
   const t = d.tail;
   d.tail = new Uint8Array(0);
@@ -855,8 +894,8 @@ newBuiltinModule("zlib", (m) => {
   m.decompressobj = builtin(
     (wbits: any = 15, zdict: any = undefined) => {
       const w = Number(O.index(wbits === undefined ? 15 : wbits));
-      // (any buffer, as CPython's, checked here and read when the stream asks for it)
-      if (zdict !== undefined && O.bufferViewOf(zdict) === undefined) raise(T.TypeError, "zdict argument must support the buffer protocol");
+      // (any buffer, as CPython's, checked here (its type, not its layout or state) and read when the stream asks for it)
+      if (zdict !== undefined && !(zdict instanceof PyBytes) && !O.truth(stream("_zdict_ok", [zdict]))) raise(T.TypeError, "zdict argument must support the buffer protocol");
       return new PyDecompress(w, zdict);
     },
     "decompressobj",

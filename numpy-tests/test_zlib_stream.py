@@ -245,3 +245,69 @@ for back, s in zb.items():
 zfar12 = bytes.fromhex('48e6ce70fcf31bcd9bc4e7cdd1f4467c7a0300628b28bb')
 for wb in (12, 15, 0, 44, 47, 9):
     err("zdict window12 zlib %d" % wb, lambda wb=wb: zlib.decompressobj(wb, big).decompress(zfar12) == big[100:400] + big[700:1000])
+# (zdict as zlib reads it (#10937's review): any buffer, a class's __buffer__ too, its layout and state read only when
+# the dictionary is needed; a dictionary that fails is asked for again by each call, never by flush)
+class ZExporter:
+    def __buffer__(self, flags):
+        return memoryview(b"hello world")
+zi = bytes.fromhex('cb403001')
+err("zdict exporter raw", lambda: zlib.decompressobj(-15, ZExporter()).decompress(zi))
+err("zdict exporter decompressor", lambda: zlib._ZlibDecompressor(-15, ZExporter()).decompress(zi))
+err("zdict exporter zlib unused", lambda: zlib.decompressobj(15, ZExporter()).decompress(S["zlib1"]) == zlib.decompress(S["zlib1"]))
+znc = memoryview(ZD)[::2]
+err("zdict strided raw", lambda: zlib.decompressobj(-15, znc))
+err("zdict strided zlib", lambda: zlib.decompressobj(15, znc).decompress(zz))
+err("zdict strided gzip", lambda: h(zlib.decompressobj(31, znc).decompress(g)))
+def released(wb, s, before):
+    m = memoryview(ZD)
+    if before:
+        m.release()
+    d = zlib.decompressobj(wb, m)
+    m.release()
+    return d.decompress(s)
+for before in (False, True):
+    err("zdict released zlib %s" % before, lambda before=before: released(15, zz, before))
+    err("zdict released raw %s" % before, lambda before=before: released(-15, zr, before) == ZX)
+def calls(zd, steps):
+    d = zlib.decompressobj(15) if zd is None else zlib.decompressobj(15, zd)
+    for s in steps:
+        if callable(s):
+            s()
+            continue
+        try:
+            r = d.flush() if s == "flush" else d.decompress(s)
+            print("  ", r == ZX if len(r) > 20 else r, end="")
+        except Exception as e:
+            print("  ", type(e).__name__, e, end="")
+        print(" | tail", d.unconsumed_tail.hex(), "unused", d.unused_data, "eof", d.eof)
+for zd in (None, b"x", znc):
+    print("zdict calls", type(zd).__name__)
+    calls(zd, [zz, b"ab", "flush", zz[:3], zz[6:]])
+zb6 = bytearray(b"x" * len(ZD))
+print("zdict fixed after a failure")
+calls(zb6, [zz, lambda: zb6.__setitem__(slice(None), ZD), b"", zz[6:]])
+zb6 = bytearray(b"x" * len(ZD))
+calls(zb6, [zz[:6], lambda: zb6.__setitem__(slice(None), ZD), "flush", zz[6:]])
+for label, zd in (("empty str", ""), ("None", None), ("int", 5)):
+    err("zdict decompressor %s plain" % label, lambda zd=zd: zlib._ZlibDecompressor(15, zd).decompress(S["zlib1"]) == zlib.decompress(S["zlib1"]))
+    err("zdict decompressor %s raw" % label, lambda zd=zd: zlib._ZlibDecompressor(-15, zd))
+err("zdict decompressor strided raw", lambda: zlib._ZlibDecompressor(-15, znc))
+# (the window between calls: a call's matches reach back over its own output and at most 1 << wbits bytes before it,
+# with a dictionary or not; zlib's wbits, else the zlib header's, else gzip's 15)
+d = zlib.decompressobj(-8, b"abc" + b"d" * 253)
+err("zdict window split 1", lambda: d.decompress(bytes.fromhex("8b00")))
+err("zdict window split 2", lambda: d.decompress(bytes.fromhex("060000")))
+print("zdict window split eof", d.eof)
+wr = bytes.fromhex("731ce900180000")
+wd = zlib.decompress(wr, -15)
+wz = lambda cinfo: bytes([cinfo << 4 | 8, (31 - ((cinfo << 4 | 8) << 8) % 31) % 31]) + wr + zlib.adler32(wd).to_bytes(4, "big")
+wg = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x03" + wr + zlib.crc32(wd).to_bytes(4, "little") + len(wd).to_bytes(4, "little")
+def wsplit(wb, s, n):
+    d = zlib.decompressobj(wb)
+    a = d.decompress(s, n)
+    return [len(a), h(d.decompress(d.unconsumed_tail)), d.eof]
+print("window data", h(wd))
+for wb, s in ((-8, wr), (-9, wr), (-15, wr), (8, wz(0)), (9, wz(0)), (0, wz(0)), (40, wz(0)), (32, wz(0)), (47, wz(0)), (0, wz(1)),
+              (24, wg), (25, wg), (16, wg), (31, wg), (40, wg), (32, wg)):
+    for n in (1, 3, 200, 257, 258, 300):
+        err("window %d %s %d" % (wb, s[:2].hex(), n), lambda wb=wb, s=s, n=n: wsplit(wb, s, n))
