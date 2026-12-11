@@ -165,14 +165,36 @@ def own(nodes):
         yield n
         stack += headers(n) if isinstance(n, SCOPES) else list(ast.iter_child_nodes(n))
 
+def walrus_targets(comp):
+    # (a walrus in a comprehension binds in the scope around it, through nested comprehensions)
+    out, stack = set(), body_of(comp)
+    while stack:
+        n = stack.pop()
+        if isinstance(n, ast.NamedExpr) and isinstance(n.target, ast.Name):
+            out.add(n.target.id)
+        if isinstance(n, COMPS):
+            stack += headers(n) + body_of(n)
+        elif not isinstance(n, SCOPES):
+            stack += list(ast.iter_child_nodes(n))
+    return out
+
 def scope_info(node):
     kind = "module" if isinstance(node, ast.Module) else "class" if isinstance(node, ast.ClassDef) else "function"
     local, glob, nonl = set(), set(), set()
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
         local.update(params(node.args))
+    walrus = walrus_targets(node) if isinstance(node, COMPS) else set()
+    # ((x): int, a parenthesized annotation with no value, binds nothing; x: int does)
+    unbound = set()
     for n in own(body_of(node)):
+        if isinstance(n, ast.AnnAssign) and n.value is None and not n.simple:
+            unbound.add(id(n.target))
+        # (a comprehension's walrus binds through it, in the nearest scope that isn't one)
+        if isinstance(n, COMPS) and n is not node and not isinstance(node, COMPS):
+            local.update(walrus_targets(n))
         if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load):
-            local.add(n.id)
+            if n.id not in walrus and id(n) not in unbound:
+                local.add(n.id)
         elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             local.add(n.name)
         elif isinstance(n, ast.alias) and n.name != "*":
@@ -196,17 +218,26 @@ class Rename:
     def is_global(self, name, stack):
         for i in range(len(stack) - 1, -1, -1):
             kind, local, glob = stack[i]
-            if kind == "module" or name in glob:
+            if kind == "module":
                 return True
+            # (a class's names, its global statements too, are its body's only: the functions in it never see them)
             if kind == "class":
-                if i == len(stack) - 1 and name in local:
-                    return False
+                if i == len(stack) - 1:
+                    if name in glob:
+                        return True
+                    if name in local:
+                        return False
                 continue
+            if name in glob:
+                return True
             if name in local:
                 return False
         return True
     def r(self, name, stack):
         return self.ren[name] if name in self.ren and self.is_global(name, stack) else name
+    def run(self, tree):
+        self.scope(tree, [])
+        ClassFallback().visit(tree)
     def scope(self, node, stack):
         st = stack + [scope_info(node)]
         for n in own(body_of(node)):
@@ -215,6 +246,12 @@ class Rename:
                 self.scope(n, st)
     def fix(self, n, st):
         if isinstance(n, ast.Name):
+            kind, local, glob = st[-1]
+            # (a class body reading a name it also binds: its namespace's if bound by then, else the module's (as
+            #  CPython's LOAD_NAME), so the module's private name, renamed, is the fallback: ClassFallback)
+            if kind == "class" and isinstance(n.ctx, ast.Load) and n.id in local and n.id in self.ren:
+                n._sb_fallback = self.ren[n.id]
+                return
             n.id = self.r(n.id, st)
         elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             n.name = self.r(n.name, st)
@@ -229,6 +266,18 @@ class Rename:
             n.rest = self.r(n.rest, st)
         elif isinstance(n, ast.Global):
             n.names = [self.ren.get(x, x) for x in n.names]
+
+class ClassFallback(ast.NodeTransformer):
+    # (locals()["x"] if "x" in locals() else _<key>x: in a class body, locals() is its namespace)
+    def visit_Name(self, n):
+        fb = getattr(n, "_sb_fallback", None)
+        if fb is None:
+            return n
+        local = lambda: ast.Call(func=ast.Name(id="locals", ctx=ast.Load()), args=[], keywords=[])
+        return ast.copy_location(ast.IfExp(
+            test=ast.Compare(left=ast.Constant(n.id), ops=[ast.In()], comparators=[local()]),
+            body=ast.Subscript(value=local(), slice=ast.Constant(n.id), ctx=ast.Load()),
+            orelse=ast.Name(id=fb, ctx=ast.Load())), n)
 
 def set_outputs(above):
     if above is None:
@@ -287,7 +336,7 @@ async def run(code, key, mangle, above, scoped):
             v.visit(runner.ast)
             ren = {n: "_" + key + n for n in v.all if is_local(n) and not (is_output(n) and n not in v.bound)}
             if ren:
-                Rename(ren).scope(runner.ast, [])
+                Rename(ren).run(runner.ast)
                 ast.fix_missing_locations(runner.ast)
                 disp.update({m: n for n, m in ren.items()})
         if disp:

@@ -4,7 +4,9 @@
 // in. Only the module's private names are the cell's: a parameter, a keyword argument, a class's attribute, a
 // function's local and a nonlocal stay as written; a nested function's free use of a module name, a global statement,
 // imports, except and match bindings are renamed; output names read without being bound (_, __) are the notebook's;
-// an error names them as written, without "Did you mean" another cell's spelling.  node web/fallback/test-fallback-python.mjs
+// an error names them as written, without "Did you mean" another cell's spelling; every program of the reactive
+// scheduler's fuzz corpus (test/fuzz-cases-*.json), as written and with its names made private, prints and raises as
+// plain CPython.  node web/fallback/test-fallback-python.mjs
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
@@ -26,7 +28,7 @@ def rename(src, key="k"):
     tree = ast.parse(src)
     v = ns["Names"](); v.visit(tree)
     ren = {n: "_" + key + n for n in v.all if ns["is_local"](n) and not (ns["is_output"](n) and n not in v.bound)}
-    ns["Rename"](ren).scope(tree, [])
+    ns["Rename"](ren).run(tree)
     ast.fix_missing_locations(tree)
     return tree, {m: n for n, m in ren.items()}
 
@@ -64,12 +66,132 @@ except NameError as e:
     ns["keys"].update({"c1", "c2", "c3", "c4"})
     import traceback
     out["unseen"] = ns["unmangled"]("".join(traceback.format_exception_only(type(e), e)), {"_c4_tmp": "_tmp"})
+# (each as plain CPython runs it: the value, or the error's type)
+def plain(src):
+    t = ast.parse(src)
+    last = t.body.pop()
+    g = {}
+    exec(compile(t, "<cell>", "exec"), g)
+    return eval(compile(ast.Expression(last.value), "<cell>", "eval"), g)
+def either(f, src):
+    try:
+        return ["value", f(src)]
+    except Exception as e:
+        return ["error", type(e).__name__]
+SAME = {
+    "walrus in a comprehension (binds the module's)": "_last = -1\n[(_last := v) for v in range(3)]\n_last",
+    "walrus in a comprehension in a function (binds the function's)": "def f():\n    [(_w := v) for v in range(3)]\n    return _w\nf()",
+    "walrus in a nested comprehension": "_n = 0\n[[(_n := a * b) for b in range(2)] for a in range(3)]\n_n",
+    "a class's global statement, its body": "_v = 100\ndef f():\n    class C:\n        global _v\n        _v = 42\n        def m(self):\n            return _v\n    return C().m()\nf()",
+    "a class's global statement, never its methods'": "_v = 100\ndef f():\n    _v = 7\n    class C:\n        global _v\n        _v = 42\n        def m(self):\n            return _v\n    return C().m()\n(f(), _v)",
+    "a class body reading the name it binds (_default = _default)": "_default = 42\nclass C:\n    _default = _default\nC._default",
+    "a class body reading its own name after binding it": "_d = 42\nclass C:\n    _d = 1\n    x = _d\n(C.x, _d)",
+    "a class body inside a function reading a name it binds": "def f():\n    _q = 5\n    class C:\n        _q = _q + 1\n    return C._q\nf()",
+    "a parenthesized annotation binds nothing ((_x): int)": "_x = 5\ndef f():\n    (_x): int\n    return _x\nf()",
+    "an annotation binds the function's own (_x: int)": "_x = 5\ndef f():\n    _x: int\n    return _x\nf()",
+    "a function's global statement, seen by a function inside it": "_z = 1\ndef f():\n    global _z\n    def g():\n        return _z\n    _z = 9\n    return g()\n(f(), _z)",
+}
+out["same"] = {k: [either(plain, v), either(value, v)] for k, v in SAME.items()}
+
+# The reactive scheduler's fuzz corpus (test/fuzz-cases-*.json: random notebooks weighted toward scoping: walrus,
+# global, del, except ... as, class bodies, lambdas, comprehensions, defaults), each notebook as one cell (where the
+# private names can't change what it means): as written, and with every name it binds made private (_x), so the rename
+# acts everywhere. Each must print and raise exactly as plain CPython does.
+import builtins, contextlib, glob, io
+def printed(tree):
+    buf, g = io.StringIO(), {"__name__": "__main__"}
+    try:
+        with contextlib.redirect_stdout(buf):
+            exec(compile(tree, "<cell>", "exec"), g)
+        return [buf.getvalue(), None]
+    except BaseException as e:
+        return [buf.getvalue(), type(e).__name__]
+class Binds(ast.NodeVisitor):
+    def __init__(self):
+        self.names = set()
+    def visit_Name(self, n):
+        if not isinstance(n.ctx, ast.Load):
+            self.names.add(n.id)
+    def visit_arg(self, n):
+        self.names.add(n.arg); self.generic_visit(n)
+    def d(self, n):
+        self.names.add(n.name); self.generic_visit(n)
+    visit_FunctionDef = visit_AsyncFunctionDef = visit_ClassDef = d
+    def visit_alias(self, n):
+        if n.asname: self.names.add(n.asname)
+    def visit_ExceptHandler(self, n):
+        if n.name: self.names.add(n.name)
+        self.generic_visit(n)
+    def visit_MatchAs(self, n):
+        if n.name: self.names.add(n.name)
+        self.generic_visit(n)
+    def visit_MatchStar(self, n):
+        if n.name: self.names.add(n.name)
+class Private(ast.NodeTransformer):
+    def __init__(self, names):
+        self.m = {n: "_" + n for n in names if not n.startswith("_") and not hasattr(builtins, n)}
+    def r(self, x):
+        return self.m.get(x, x)
+    def visit_Name(self, n):
+        n.id = self.r(n.id); return n
+    def visit_arg(self, n):
+        n.arg = self.r(n.arg); self.generic_visit(n); return n
+    def d(self, n):
+        n.name = self.r(n.name); self.generic_visit(n); return n
+    visit_FunctionDef = visit_AsyncFunctionDef = visit_ClassDef = d
+    def visit_keyword(self, n):
+        if n.arg: n.arg = self.r(n.arg)
+        self.generic_visit(n); return n
+    def visit_alias(self, n):
+        if n.asname: n.asname = self.r(n.asname)
+        return n
+    def visit_ExceptHandler(self, n):
+        if n.name: n.name = self.r(n.name)
+        self.generic_visit(n); return n
+    def visit_Global(self, n):
+        n.names = [self.r(x) for x in n.names]; return n
+    visit_Nonlocal = visit_Global
+    def visit_MatchAs(self, n):
+        if n.name: n.name = self.r(n.name)
+        self.generic_visit(n); return n
+    def visit_MatchStar(self, n):
+        if n.name: n.name = self.r(n.name)
+        return n
+def renamed(text):
+    tree, disp = rename(text)
+    o, e = printed(tree)
+    return [o.replace("_k_", "_"), e]
+progs = []
+for f in sorted(glob.glob(sys.argv[1])):
+    for c in json.load(open(f)):
+        codes = list(c.get("codes") or [])
+        progs.append("\n".join(codes))
+        ch = c.get("change")
+        if ch and 0 <= ch[0] < len(codes):
+            codes[ch[0]] = ch[1]
+            progs.append("\n".join(codes))
+fuzz = {"programs": 0, "differ": []}
+for text in progs:
+    b = Binds(); b.visit(ast.parse(text))
+    for t in (text, ast.unparse(ast.fix_missing_locations(Private(b.names).visit(ast.parse(text))))):
+        fuzz["programs"] += 1
+        a = printed(ast.parse(t))
+        a = [a[0].replace("_k_", "_"), a[1]]
+        try:
+            p = renamed(t)
+        except Exception as e:
+            p = ["", "helper: " + repr(e)]
+        if a != p and len(fuzz["differ"]) < 5:
+            fuzz["differ"].append({"program": t[:400], "cpython": a, "page": p})
+        elif a != p:
+            fuzz["differ"].append(None)
+out["fuzz"] = fuzz
 print(json.dumps(out))
 `;
 
 let r;
 try {
-  r = JSON.parse(execFileSync("python3", ["-I", "-c", driver], { input: helper, encoding: "utf8", timeout: 60000 }));
+  r = JSON.parse(execFileSync("python3", ["-I", "-c", driver, new URL("../../test/fuzz-cases-*.json", import.meta.url).pathname], { input: helper, encoding: "utf8", timeout: 300000, maxBuffer: 64 * 2 ** 20 }));
 } catch (e) {
   console.log("FAIL: the helper didn't run under python3: " + String(e?.stderr ?? e).slice(0, 800));
   process.exit(1);
@@ -89,5 +211,8 @@ check(/^_c1_tmp = 1\n/.test(r.unparsed) && /return _c1_tmp/.test(r.unparsed) && 
 check(r.disp?._c1_tmp === "_tmp", "…each renamed name shown as written", r.disp);
 check(r.two_cells === 1, "two cells: each one's private _tmp its own", r.two_cells);
 check(r.unseen === "NameError: name '_tmp' is not defined\n", "…another cell's private name: a NameError, as written, with no other cell's spelling suggested", r.unseen);
+for (const [k, [cpy, pg]] of Object.entries(r.same ?? {})) check(JSON.stringify(cpy) === JSON.stringify(pg), `as CPython: ${k}`, { cpython: cpy, page: pg });
+check(Object.keys(r.same ?? {}).length === 11, "…every case run");
+check(r.fuzz?.programs >= 3000 && r.fuzz.differ.length === 0, `the reactive scheduler's fuzz corpus: ${r.fuzz?.programs} programs (as written and made private) print and raise as plain CPython`, r.fuzz?.differ?.slice(0, 3));
 console.log(fails ? `FAIL: ${fails} checks` : "ok: fallback Python helper");
 process.exit(fails ? 1 : 0);
