@@ -1938,6 +1938,7 @@ export function take1d(a: NDArray | StrArray, kd: Float64Array, shape: number[])
     admitArray(shape, a.dt as unknown as DType);
     const od: string[] = new Array(m), ad = a.data;
     for (let k = n < 2 ** 31 ? gatherStr(kd, 0, 1, m, ad, ao, as, n, od) : 0; k < m; k++) od[k] = ad[ao + kd[k] * as];
+    O.pollInterrupt();
     return new StrArray(a.dt, od, shape.slice(), allocStrides(shape));
   }
   // (float values copied as their raw bits, integers and bools as numbers: rawWords)
@@ -1950,7 +1951,16 @@ export function take1d(a: NDArray | StrArray, kd: Float64Array, shape: number[])
       od[2 * k] = ad[q];
       od[2 * k + 1] = ad[q + 1];
     }
-  } else for (let k = 0; k < m; k++) od[k] = ad[ao + kd[k] * as];
+  } else {
+    // (Stop polled every 1,024 elements, as the gathers above poll)
+    for (let k0 = 0; k0 < m; k0 += 1024) {
+      const e = Math.min(m, k0 + 1024);
+      for (let k = k0; k < e; k++) od[k] = ad[ao + kd[k] * as];
+      O.pollInterrupt();
+    }
+  }
+  // (and once the output is made, whatever its length, as base's gather polls: a Stop never left pending)
+  O.pollInterrupt();
   return out;
 }
 

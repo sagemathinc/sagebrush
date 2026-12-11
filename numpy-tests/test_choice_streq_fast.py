@@ -196,3 +196,14 @@ for shuf in (None, np.random.RandomState(3).shuffle, np.random.default_rng(3).sh
 print(np.frombuffer(b"\x02\x00\xff\x01", dtype=bool).sum())
 for args in ((1, 2, 10**400), (1, 2, -10**400), (5, 0, -10**400), (0, 3, 2**60), (2**52, 2**53, 2**53)):
     show(lambda: np.arange(*args, dtype=np.int64))
+# (a size at 2**53 kept exactly; one past int64 refused before any draw, in NumPy's words)
+for mk, draw in ((lambda: np.random.RandomState(3), lambda g: g.randint(1_000_000)),
+                 (lambda: np.random.default_rng(3), lambda g: int(g.integers(1_000_000)))):
+    g = mk()
+    print(g.choice(np.arange(8), size=(0, 2**53)).shape, draw(g))
+    g = mk()
+    try:
+        g.choice(np.arange(8), size=(0, 10**400))
+    except OverflowError as e:
+        print("OverflowError", e)
+    print(draw(g))

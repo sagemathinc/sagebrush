@@ -60,6 +60,83 @@ test("a pending Stop is taken by the fast paths, as by the general ones (Keyboar
   }
 });
 
+// (code run in a worker, Stop requested while it runs: when a typed array of `len` elements and constructor `ctor` is
+// first made (choice's index buffer, or its result), WebAssembly on or off; its last line, and whether the flag was
+// left pending)
+function withStopAt(ctor: string, len: number, noWasm: boolean, setup: string, code: string): Promise<string> {
+  const w = new Worker(
+    `
+    const { parentPort, workerData } = require("node:worker_threads");
+    if (workerData.noWasm) globalThis.__SAGEBRUSH_NO_WASM__ = true;
+    const Base = globalThis[workerData.ctor];
+    let armed = false, c;
+    globalThis[workerData.ctor] = class extends Base {
+      constructor(...args) {
+        super(...args);
+        if (armed && args[0] === workerData.len) {
+          armed = false;
+          Atomics.store(c.R.INTR, 0, 1);
+        }
+      }
+    };
+    c = require(workerData.dist + "/src/compile.js");
+    Promise.resolve(c.initParser && c.initParser()).then(() => {
+      c.R.importModule("sys").path.push(c.libDir());
+      let last;
+      try {
+        const main = c.execModule(workerData.setup, "<setup>", "__main__");
+        armed = true;
+        c.R.loader.exec(workerData.code, main, "exec", "<test>");
+        last = "finished";
+      } catch (e) {
+        last = c.R.formatException(e).trim().split("\\n").pop();
+      }
+      parentPort.postMessage(last + (Atomics.load(c.R.INTR, 0) & 1 ? " (Stop left pending)" : ""));
+    });
+    `,
+    { eval: true, workerData: { dist: DIST, code, setup, ctor, len, noWasm } },
+  );
+  return new Promise((resolve, reject) => {
+    w.on("message", (m) => w.terminate().then(() => resolve(m), reject));
+    w.on("error", reject);
+  });
+}
+
+test("a Stop requested while choice draws or gathers is taken, WebAssembly on or off (KeyboardInterrupt)", async () => {
+  const setup = "import numpy as np\nrng = np.random.default_rng(3)\nrs = np.random.RandomState(3)\nF = np.arange(8, dtype=np.float32)\n"
+    + "I = np.arange(8, dtype=np.int32)\n";
+  const N = 2 ** 21;
+  for (const noWasm of [true, false]) {
+    for (const who of ["rng", "rs"]) {
+      // (during the draws: Stop requested as the index buffer is made, after the entry poll)
+      assert.equal(await withStopAt("Float64Array", N, noWasm, setup, `${who}.choice(F, ${N})`), "KeyboardInterrupt", `${who} draws, no wasm ${noWasm}`);
+      // (at the result's allocation: float32 and int32 results, whose gather has no run loop)
+      assert.equal(await withStopAt("Float32Array", N, noWasm, setup, `${who}.choice(F, ${N})`), "KeyboardInterrupt", `${who} float32 result, no wasm ${noWasm}`);
+      assert.equal(await withStopAt("Int32Array", N, noWasm, setup, `${who}.choice(I, ${N})`), "KeyboardInterrupt", `${who} int32 result, no wasm ${noWasm}`);
+    }
+  }
+});
+
+test("a choice size past 2**53 is refused before any draw, never rounded", async () => {
+  const c = require("../src/compile");
+  await (c.initParser && c.initParser());
+  c.R.importModule("sys").path.push(c.libDir());
+  c.execModule(`
+import numpy as np
+for mk, draw, want in ((lambda: np.random.RandomState(3), lambda g: g.randint(1_000_000), 71530),
+                       (lambda: np.random.default_rng(3), lambda g: int(g.integers(1_000_000)), 811504)):
+    for size, err in (((0, 2**53 + 1), NotImplementedError), ((2**53 + 1, 0), NotImplementedError), ((0, 10**400), OverflowError)):
+        g = mk()
+        try:
+            r = g.choice(np.arange(8), size=size)
+            raise AssertionError((size, r.shape))
+        except err:
+            pass
+        assert draw(g) == want, size
+    assert mk().choice(np.arange(8), size=(0, 2**53)).shape == (0, 2**53)
+`, "<test>", "__main__");
+});
+
 test("a refused choice draws nothing; its index buffer is admitted first and never outgrows its admission", async () => {
   const c = require("../src/compile");
   await (c.initParser && c.initParser());

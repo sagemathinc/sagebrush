@@ -695,6 +695,13 @@ newBuiltinModule("_nprandom", (m) => {
   // generator as it was; and a pending Stop is taken before the draws.
   fn("choice_take", (g: Gen, pop: any, size: any, lemire: any) => {
     if (!((pop instanceof NDArray && !pop.dt.cplx) || pop instanceof StrArray) || pop.shape.length !== 1) return null;
+    // (a dimension past 2**53, which a number would round, refused before any draw: past int64 in NumPy's words, else
+    // as int64 values beyond 2**53 are, so (0, 2**53 + 1) is never made as (0, 2**53))
+    for (const d of Array.isArray(size) ? size : size === null || size === undefined ? [] : [size]) {
+      if (typeof d === "number" ? Math.abs(d) <= 2 ** 53 : BigInt(d) >= -(2n ** 53n) && BigInt(d) <= 2n ** 53n) continue;
+      if (BigInt(d) > 2n ** 63n - 1n || BigInt(d) < -(2n ** 63n)) raise(T.OverflowError, "Python int too large to convert to C long");
+      raise(T.NotImplementedError, "int64 values beyond 2**53 are not supported yet");
+    }
     const n = pop.shape[0], sh = shape(size);
     if (sh === null || n === 0 || n - 1 > 0xffffffff) return null;
     admitArray(sh, toDtype("int64"));
@@ -710,9 +717,14 @@ newBuiltinModule("_nprandom", (m) => {
     }
     const idx = m <= CHOICE_SCRATCH_ELEMS ? choiceScratch.subarray(0, m) : new Float64Array(m);
     const rng = n - 1;
+    // (the JavaScript draws a block of 1,024 at a time, Stop polled after each, as the gathers poll)
     if (!wasm(g, lemire ? 4 : 3, { data: idx } as NDArray, 0, rng)) {
-      if (lemire) for (let i = 0; i < m; i++) idx[i] = lemireBounded(g, rng);
-      else for (let i = 0; i < m; i++) idx[i] = maskedBounded(g, rng);
+      for (let i0 = 0; i0 < m; i0 += 1024) {
+        const e = Math.min(m, i0 + 1024);
+        if (lemire) for (let i = i0; i < e; i++) idx[i] = lemireBounded(g, rng);
+        else for (let i = i0; i < e; i++) idx[i] = maskedBounded(g, rng);
+        O.pollInterrupt();
+      }
     }
     return take1d(pop, idx, sh);
   });
