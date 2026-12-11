@@ -116,6 +116,44 @@ show("c in No, its __instancecheck__ deleted", lambda: isinstance(c, No))
 show("Yes() in No", lambda: isinstance(Yes(), No))
 print("calls", calls)
 
+# (a tuple's elements each see type(x) as it is then: an earlier element's
+# __instancecheck__ may set x.__class__)
+class Moved:
+    pass
+
+
+class ToA(type):
+    def __instancecheck__(cls, x):
+        x.__class__ = A
+        return False
+
+
+class SetsA(metaclass=ToA):
+    pass
+
+
+class SetsAObj:
+    def __instancecheck__(self, x):
+        x.__class__ = A
+        return False
+
+
+def moved(spec):
+    m = Moved()
+    return isinstance(m, spec), type(m).__name__
+
+
+show("Moved() in (SetsA, A)", lambda: moved((SetsA, A)))
+show("Moved() in (SetsA, Moved)", lambda: moved((SetsA, Moved)))
+show("Moved() in (SetsA, (A,))", lambda: moved((SetsA, (A,))))
+show("Moved() in ((SetsA,), A)", lambda: moved(((SetsA,), A)))
+show("Moved() in (SetsA, object)", lambda: moved((SetsA, object)))
+show("Moved() in (SetsAObj(), A)", lambda: moved((SetsAObj(), A)))
+show("Moved() in (SetsA | int, A)", lambda: moved((SetsA | int, A)))
+show("Moved() in SetsA | A", lambda: moved(SetsA | A))
+show("Moved() in SetsA | Moved", lambda: moved(SetsA | Moved))
+show("Moved() in SetsA", lambda: moved(SetsA))
+
 print("== ABCs")
 
 
