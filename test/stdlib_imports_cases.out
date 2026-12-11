@@ -208,6 +208,9 @@ SimpleQueue del __init__ ! AttributeError '_queue.SimpleQueue' object attribute 
 SimpleQueue error fields x True
 SimpleQueue error fields x True
 SimpleQueue __slots__ False
+PrivateQueue 7
+PrivateQueue(3) ! TypeError SimpleQueue() takes no positional arguments
+PrivateQueueInit(4) -> 4
 blake2b index -> 'cec7ea'
 blake2s fanout index -> 'ee51b100ab96f08d'
 blake2b 2**40 ! OverflowError Python int too large to convert to C int

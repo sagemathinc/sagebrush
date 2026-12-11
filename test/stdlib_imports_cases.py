@@ -240,6 +240,33 @@ for f in (lambda: setattr(sq, "x", 1), lambda: delattr(sq, "x")):
     except AttributeError as e:
         print("SimpleQueue error fields", e.name, e.obj is sq)
 print("SimpleQueue __slots__", hasattr(queue.SimpleQueue, "__slots__"))
+# (review 2: a metaclass hiding the class's __dict__ and __mro__ doesn't stop construction or the argument check)
+
+
+class PrivateNamespace(type):
+    @property
+    def __dict__(cls):
+        raise AttributeError("private class namespace")
+
+    @property
+    def __mro__(cls):
+        raise AttributeError("private mro")
+
+
+class PrivateQueue(queue.SimpleQueue, metaclass=PrivateNamespace):
+    pass
+
+
+class PrivateQueueInit(queue.SimpleQueue, metaclass=PrivateNamespace):
+    def __init__(self, n):
+        self.n = n
+
+
+pq = PrivateQueue()
+pq.put(7)
+print("PrivateQueue", pq.get())
+show("PrivateQueue(3)", lambda: PrivateQueue(3))
+show("PrivateQueueInit(4)", lambda: PrivateQueueInit(4).n)
 # (blake2's argument conversion: ints by __index__ within C's types, flags by their truth, contiguous buffers)
 show("blake2b index", lambda: hashlib.blake2b(digest_size=Three()).hexdigest())
 show("blake2s fanout index", lambda: hashlib.blake2s(fanout=Three(), depth=Three(), node_depth=Three(), inner_size=Three(), leaf_size=Three(), node_offset=Three()).hexdigest()[:16])

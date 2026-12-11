@@ -46,7 +46,7 @@ class SimpleQueue:
         if not issubclass(cls, SimpleQueue):
             raise TypeError(f"_queue.SimpleQueue.__new__({cls.__name__}): {cls.__name__} is not a subtype of "
                             "_queue.SimpleQueue")
-        if cls is SimpleQueue or _inherits_object_init(cls):
+        if (args or kwargs) and (cls is SimpleQueue or _inherits_object_init(cls)):
             if args:
                 raise TypeError("SimpleQueue() takes no positional arguments")
             if kwargs:
@@ -145,6 +145,7 @@ class SimpleQueue:
 _ITEMS = SimpleQueue.__dict__["_queue"]
 del SimpleQueue._queue, SimpleQueue.__slots__
 _OBJECT_INIT = object.__dict__["__init__"]
+_TYPE_DICT, _TYPE_MRO = type.__dict__["__dict__"], type.__dict__["__mro__"]
 # (the names CPython 3.14's _queue.SimpleQueue and object have in their __dict__s, where a C type's instance's
 # setattr finds them read-only)
 _TYPE_NAMES = frozenset((
@@ -156,10 +157,12 @@ _TYPE_NAMES = frozenset((
 
 def _inherits_object_init(cls):
     # (CPython's check that a subclass's tp_init is still the C type's, object's: the first __init__ in its MRO's
-    # dicts, whatever kind of object it is, is object's own)
-    for klass in cls.__mro__:
-        if "__init__" in klass.__dict__:
-            return klass.__dict__["__init__"] is _OBJECT_INIT
+    # dicts, whatever kind of object it is, is object's own; read by type's own descriptors, as the C slots are, so a
+    # metaclass's __dict__ or __mro__ property doesn't hide them)
+    for klass in _TYPE_MRO.__get__(cls):
+        namespace = _TYPE_DICT.__get__(klass)
+        if "__init__" in namespace:
+            return namespace["__init__"] is _OBJECT_INIT
     return True
 
 
