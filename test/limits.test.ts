@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { takeLimitsOption, utf8Bytes } from "../src/limits";
@@ -149,6 +149,20 @@ test("every census-vocabulary refusal site is registered with a class and owner;
   assert.ok(got.explained >= 17, `${got.explained} explained memory-guard sites, fewer than D1's 17`);
   // (the sweep's progress: the tree's count, computed by the census each time, never stored)
   assert.ok(Number.isInteger(got.active_baseline) && got.active_baseline >= 0, String(got.active_baseline));
+});
+
+// (a big-integer test's registered reason names u128::MAX or NTT-threshold sizes only when its file uses them:
+// the reason copied onto the rational and exact-division fixtures named neither's inputs, #6251)
+test("the engine/bigint tests' limit-site reasons name only inputs their files use (#6251)", () => {
+  const shards = TEST + "limit-sites/engine/bigint/tests/";
+  for (const name of readdirSync(shards).filter((n) => n.endsWith(".rs.json"))) {
+    const source = readFileSync(TEST + "../engine/bigint/tests/" + name.slice(0, -".json".length), "utf8");
+    for (const [key, entry] of Object.entries(JSON.parse(readFileSync(shards + name, "utf8")) as Record<string, { reason?: string }>)) {
+      const reason = entry.reason ?? "";
+      if (reason.includes("u128::MAX")) assert.ok(source.includes("u128::MAX"), `${key}: ${reason}`);
+      if (reason.includes("NTT-threshold")) assert.ok(/\bNTT\b/i.test(source), `${key}: ${reason}`);
+    }
+  }
 });
 
 // The baseline sweep (plan-limit-sites-sweep-r3): its manifest is the one
