@@ -433,7 +433,12 @@ class DataFrame(object):
             if one is not False:
                 supplied = na_value is not RS.NO_VALUE
                 values = [with_na_value(c, na_value) for c in cols] if one is None and supplied and filling else cols
-                a = export_as(values, dtype, "DataFrame.to_numpy(dtype=)", len(self))
+                if one is None and all(c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" for c in values):
+                    # The base combines numeric columns before Unicode casting, including Boolean-filled columns.
+                    target = np.result_type(*[c._pd_values.dtype for c in values])
+                    a = export_as(values, target, "DataFrame.to_numpy(dtype=)", len(self)).astype(str)
+                else:
+                    a = export_as(values, dtype, "DataFrame.to_numpy(dtype=)", len(self))
                 if not copy and na_kept(na_value, cols):
                     a.flags.writeable = False
                 return a
