@@ -7,7 +7,7 @@ import numpy as np
 
 from ..base import BaseEstimator, OneToOneFeatureMixin, TransformerMixin, _fit_context
 from ..utils._sk_extmath import _incremental_mean_and_var
-from ..utils.validation import _check_sample_weight, check_array, check_is_fitted, validate_data
+from ..utils.validation import _check_sample_weight, _sk_frame_write_back, check_array, check_is_fitted, validate_data
 
 
 def _is_constant_feature(var, mean, n_samples):
@@ -118,6 +118,7 @@ class StandardScaler(OneToOneFeatureMixin, TransformerMixin, BaseEstimator):
         check_is_fitted(self)
 
         copy = copy if copy is not None else self.copy
+        X_orig = X
         X = validate_data(self, X, reset=False, copy=copy, dtype=[np.float64, np.float32], force_writeable=True,
                           ensure_all_finite="allow-nan")
 
@@ -125,6 +126,7 @@ class StandardScaler(OneToOneFeatureMixin, TransformerMixin, BaseEstimator):
             X -= np.asarray(self.mean_).astype(X.dtype)
         if self.with_std:
             X /= np.asarray(self.scale_).astype(X.dtype)
+        _sk_frame_write_back(X_orig, X, copy)
         return X
 
     def inverse_transform(self, X, copy=None):
@@ -132,6 +134,7 @@ class StandardScaler(OneToOneFeatureMixin, TransformerMixin, BaseEstimator):
         check_is_fitted(self)
 
         copy = copy if copy is not None else self.copy
+        X_orig = X
         X = check_array(X, copy=copy, dtype=[np.float64, np.float32], force_writeable=True,
                         ensure_all_finite="allow-nan")
 
@@ -139,6 +142,7 @@ class StandardScaler(OneToOneFeatureMixin, TransformerMixin, BaseEstimator):
             X *= np.asarray(self.scale_).astype(X.dtype)
         if self.with_mean:
             X += np.asarray(self.mean_).astype(X.dtype)
+        _sk_frame_write_back(X_orig, X, copy)
         return X
 
     def __sklearn_tags__(self):
@@ -219,6 +223,7 @@ class MinMaxScaler(OneToOneFeatureMixin, TransformerMixin, BaseEstimator):
 
     def transform(self, X):
         check_is_fitted(self)
+        X_orig = X
         X = validate_data(self, X, reset=False, copy=self.copy, dtype=[np.float64, np.float32],
                           force_writeable=True, ensure_all_finite="allow-nan")
         X *= self.scale_
@@ -227,14 +232,17 @@ class MinMaxScaler(OneToOneFeatureMixin, TransformerMixin, BaseEstimator):
             low = np.asarray(self.feature_range[0], dtype=X.dtype)
             high = np.asarray(self.feature_range[1], dtype=X.dtype)
             np.clip(X, low, high, out=X)
+        _sk_frame_write_back(X_orig, X, self.copy)
         return X
 
     def inverse_transform(self, X):
         check_is_fitted(self)
+        X_orig = X
         X = check_array(X, copy=self.copy, dtype=[np.float64, np.float32],
                         force_writeable=True, ensure_all_finite="allow-nan")
         X -= self.min_
         X /= self.scale_
+        _sk_frame_write_back(X_orig, X, self.copy)
         return X
 
     def get_feature_names_out(self, input_features=None):

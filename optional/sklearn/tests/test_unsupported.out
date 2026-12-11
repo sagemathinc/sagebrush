@@ -38,3 +38,9 @@ dtype('<U2')
 !! TypeError: Cannot interpret '[('a', 'f8')]' as a data type
 == onehot.string-dtype
 !! NotImplementedError: sklearn.preprocessing.OneHotEncoder(dtype=dtype('<U')) is not in Sagebrush's sklearn 0.x subset: use a numeric dtype such as np.float64
+== copy-false.frame-alias
+[-1.0, 1.0]
+== duplicate-columns.module
+'sklearn.utils.validation'
+== transform_output.pandas
+!! NotImplementedError: sklearn's pandas output (set_output(transform='pandas') or transform_output='pandas') is not in Sagebrush's sklearn 0.x subset

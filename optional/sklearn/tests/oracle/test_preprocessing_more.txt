@@ -153,3 +153,89 @@ Category: 0, Feature: q
 !! NotFittedError: This PolynomialFeatures instance is not fitted yet. Call 'fit' with appropriate arguments before using this estimator.
 == pf-wide-count
 46376
+== ohe-bool [[2]] [[True]] ignore
+!! ValueError: y contains previously unseen labels: np.True_
+== ohe-bool [[2]] [[True]] error
+!! ValueError: Found unknown categories [np.True_] in column 0 during transform
+== ohe-bool [[2]] [[True]] warn
+!! ValueError: y contains previously unseen labels: np.True_
+== ohe-bool [[2]] [[1]] ignore
+([[0.0]], [])
+== ohe-bool [[2]] [[1]] error
+!! ValueError: Found unknown categories [np.int64(1)] in column 0 during transform
+== ohe-bool [[2]] [[1]] warn
+([[0.0]], [('UserWarning', 'Found unknown categories in columns [0] during transform. These unknown categories will be encoded as the infrequent category.')])
+== ohe-bool [[2.5]] [[True]] ignore
+!! ValueError: y contains previously unseen labels: np.True_
+== ohe-bool [[2.5]] [[True]] error
+!! ValueError: Found unknown categories [np.True_] in column 0 during transform
+== ohe-bool [[2.5]] [[True]] warn
+!! ValueError: y contains previously unseen labels: np.True_
+== ohe-bool [['a']] [[True]] ignore
+!! ValueError: y contains previously unseen labels: np.True_
+== ohe-bool [['a']] [[True]] error
+!! ValueError: Found unknown categories [np.True_] in column 0 during transform
+== ohe-bool [['a']] [[True]] warn
+!! ValueError: y contains previously unseen labels: np.True_
+== ohe-bool [[True]] [[2]] ignore
+([[0.0]], [])
+== ohe-bool [[True]] [[2]] error
+!! ValueError: Found unknown categories [np.int64(2)] in column 0 during transform
+== ohe-bool [[True]] [[2]] warn
+([[0.0]], [('UserWarning', 'Found unknown categories in columns [0] during transform. These unknown categories will be encoded as the infrequent category.')])
+== ohe-bool [[0]] [[True]] ignore
+([[0.0]], [])
+== ohe-bool [[0]] [[True]] error
+!! ValueError: Found unknown categories [np.True_] in column 0 during transform
+== ohe-bool [[0]] [[True]] warn
+([[0.0]], [('UserWarning', 'Found unknown categories in columns [0] during transform. These unknown categories will be encoded as the infrequent category.')])
+== ohe-bool [[0], [3]] [[True]] ignore
+([[0.0, 0.0]], [])
+== ohe-bool [[0], [3]] [[True]] error
+!! ValueError: Found unknown categories [np.True_] in column 0 during transform
+== ohe-bool [[0], [3]] [[True]] warn
+([[0.0, 0.0]], [('UserWarning', 'Found unknown categories in columns [0] during transform. These unknown categories will be encoded as the infrequent category.')])
+== ohe-bool [[1], [3]] [[False]] ignore
+([[0.0, 0.0]], [])
+== ohe-bool [[1], [3]] [[False]] error
+!! ValueError: Found unknown categories [np.False_] in column 0 during transform
+== ohe-bool [[1], [3]] [[False]] warn
+([[0.0, 0.0]], [('UserWarning', 'Found unknown categories in columns [0] during transform. These unknown categories will be encoded as the infrequent category.')])
+== ohe-bool [[3], [1]] [[True], [False]] ignore
+([[1.0, 0.0], [0.0, 0.0]], [])
+== ohe-bool [[3], [1]] [[True], [False]] error
+!! ValueError: Found unknown categories [np.False_] in column 0 during transform
+== ohe-bool [[3], [1]] [[True], [False]] warn
+([[1.0, 0.0], [0.0, 0.0]], [('UserWarning', 'Found unknown categories in columns [0] during transform. These unknown categories will be encoded as the infrequent category.')])
+== ohe-bool [['']] [[True]] ignore
+!! ValueError: y contains previously unseen labels: np.False_
+== ohe-bool [['']] [[True]] error
+!! ValueError: Found unknown categories [np.True_] in column 0 during transform
+== ohe-bool [['']] [[True]] warn
+!! ValueError: y contains previously unseen labels: np.False_
+== ohe-bool [[nan]] [[True]] ignore
+!! ValueError: y contains previously unseen labels: np.True_
+== ohe-bool [[nan]] [[True]] error
+!! ValueError: Found unknown categories [np.True_] in column 0 during transform
+== ohe-bool [[nan]] [[True]] warn
+!! ValueError: y contains previously unseen labels: np.True_
+== ohe-bool [[0.0]] [[True]] ignore
+([[0.0]], [])
+== ohe-bool [[0.0]] [[True]] error
+!! ValueError: Found unknown categories [np.True_] in column 0 during transform
+== ohe-bool [[0.0]] [[True]] warn
+([[0.0]], [('UserWarning', 'Found unknown categories in columns [0] during transform. These unknown categories will be encoded as the infrequent category.')])
+== ohe-bool [[2, 0]] [[False, True]] ignore
+!! ValueError: y contains previously unseen labels: np.True_
+== ohe-bool [[2, 0]] [[False, True]] error
+!! ValueError: Found unknown categories [np.False_] in column 0 during transform
+== ohe-bool [[2, 0]] [[False, True]] warn
+!! ValueError: y contains previously unseen labels: np.True_
+== ohe-bool [[1, 0]] [[True, True]] ignore
+([[1.0, 0.0]], [])
+== ohe-bool [[1, 0]] [[True, True]] error
+!! ValueError: Found unknown categories [np.True_] in column 1 during transform
+== ohe-bool [[1, 0]] [[True, True]] warn
+([[1.0, 0.0]], [('UserWarning', 'Found unknown categories in columns [1] during transform. These unknown categories will be encoded as the infrequent category.')])
+== ohe-bool frame
+!! ValueError: y contains previously unseen labels: np.True_

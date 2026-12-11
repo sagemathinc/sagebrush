@@ -162,3 +162,65 @@ class _SkFitTransformOnly(BaseEstimator):
 # a step with fit_transform and no transform: passed over for transform=None, refused when a container is named
 case("pipeline.set_output fit_transform-only None", lambda: repr(Pipeline([("f", _SkFitTransformOnly()), ("s", StandardScaler())]).set_output(transform=None)))
 case("pipeline.set_output fit_transform-only default", lambda: repr(Pipeline([("f", _SkFitTransformOnly()), ("s", StandardScaler())]).set_output(transform="default")))
+
+
+# set_output exists only for a transformer with get_feature_names_out (scikit-learn's _SetOutputMixin): without it,
+# the transformer has no set_output and a pipeline refuses to configure it, whatever the container
+class _SkTransformer(TransformerMixin, BaseEstimator):
+    def fit(self, X, y=None):
+        return self
+
+    def transform(self, X):
+        return X
+
+
+class _SkNamed(_SkTransformer):
+    def get_feature_names_out(self, input_features=None):
+        return np.asarray(["f"], dtype=object)
+
+
+class _SkNotWrapped(_SkNamed, auto_wrap_output_keys=None):
+    pass
+
+
+for tr in (None, "default", "pandas", "bad"):
+    case(f"set_output no-names pipeline {tr}", lambda tr=tr: repr(make_pipeline(_SkTransformer()).set_output(transform=tr)))
+    case(f"set_output no-names {tr}", lambda tr=tr: _SkTransformer().set_output(transform=tr))
+    case(f"set_output not-wrapped {tr}", lambda tr=tr: _SkNotWrapped().set_output(transform=tr))
+    case(f"set_output named {tr}", lambda tr=tr: repr(_SkNamed().set_output(transform=tr)) if tr != "pandas" else None)
+case("set_output hasattr", lambda: [hasattr(e, "set_output") for e in (_SkTransformer(), _SkNamed(), _SkNotWrapped(), StandardScaler(), make_pipeline(_SkTransformer()))])
+
+# an output container that isn't one of "default", "pandas" and "polars": kept by set_output, refused when the
+# transform runs (fit_transform, transform, a later call), and by the global configuration too
+from sklearn import config_context
+P1 = [[1.0], [3.0]]
+case("set_output bad returns", lambda: repr(make_pipeline(StandardScaler()).set_output(transform="bad")))
+case("set_output bad fit_transform", lambda: make_pipeline(StandardScaler()).set_output(transform="bad").fit_transform(P1))
+case("set_output bad fit", lambda: repr(make_pipeline(StandardScaler()).set_output(transform="bad").fit(P1)))
+case("set_output bad transform", lambda: make_pipeline(StandardScaler()).fit(P1).set_output(transform="bad").transform(P1))
+case("set_output bad scaler", lambda: StandardScaler().set_output(transform="bad").fit(P1).transform(P1))
+case("set_output bad inverse", lambda: StandardScaler().set_output(transform="bad").fit(P1).inverse_transform(P1).tolist())
+case("set_output bad then default", lambda: StandardScaler().set_output(transform="bad").set_output(transform="default").fit_transform(P1).tolist())
+case("set_output bad then None", lambda: StandardScaler().set_output(transform="bad").set_output(transform=None).fit_transform(P1))
+case("set_output bad named", lambda: _SkNamed().set_output(transform="bad").fit_transform(P1))
+case("set_output bad number", lambda: StandardScaler().set_output(transform=3).fit_transform(P1))
+case("set_output bad clone", lambda: clone(StandardScaler().set_output(transform="bad")).fit_transform(P1))
+case("set_output bad clone pipeline", lambda: clone(make_pipeline(StandardScaler()).set_output(transform="bad")).fit_transform(P1))
+for est in (StandardScaler, _SkTransformer, _SkNotWrapped):
+    def global_bad(est=est):
+        with config_context(transform_output="bad"):
+            return est().fit(P1).transform(P1)
+    case(f"transform_output bad {est.__name__}", global_bad)
+    def global_bad_ft(est=est):
+        with config_context(transform_output="bad"):
+            return est().fit_transform(P1)
+    case(f"transform_output bad fit_transform {est.__name__}", global_bad_ft)
+
+
+def global_bad_overridden():
+    s = StandardScaler().set_output(transform="default")
+    with config_context(transform_output="bad"):
+        return s.fit_transform(P1).tolist()
+
+
+case("transform_output bad overridden", global_bad_overridden)
