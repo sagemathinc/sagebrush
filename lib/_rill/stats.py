@@ -36,7 +36,7 @@ import math
 from . import mem
 from .eval import NotSupported, RError
 from .summary import _LD, _ld_first, _ld_mean
-from .values import MISSING, NULL, Lang, RVector, sym
+from .values import MISSING, NULL, Lang, RList, RVector, sym
 
 EPS = 2.220446049250313e-16
 FUZZ = 4 * EPS
@@ -598,6 +598,11 @@ def _pair_values(v, which, call):
 def _two(sess, call, x, y, use, method, cor):
     """cov(x, y) or cor(x, y) of two vectors (None for NA)."""
     if y is NULL:
+        # (a matrix or data frame alone is R's correlation matrix of its columns, which Rill doesn't compute yet;
+        # only a vector alone is R's error)
+        if (isinstance(x, (RVector, RList)) and x.attrs and ("dim" in x.attrs or "class" in x.attrs
+                                                             and "data.frame" in x.attrs["class"].data)):
+            raise NotSupported("cor() and cov() of a matrix or data frame")
         raise RError("supply both 'x' and 'y' or a matrix-like 'x'", call)
     xs, ys = _pair_values(x, "x", call), _pair_values(y, "y", call)
     if method != "pearson" and use not in ("everything", "all.obs"):
