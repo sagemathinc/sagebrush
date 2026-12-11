@@ -28,7 +28,7 @@ import { inkPath } from "./ink";
 import { iconEmoji } from "./stickers";
 import type { Item } from "./board";
 import { previewLabel, type Preview } from "./preview";
-import { PixelBudget, imageSize, pictureKey, pictureSize, pictureUrl, svgDataUrl } from "../image-size";
+import { PixelBudget, imageSize, pictureKey, pictureSize, pictureUrl, svgAspect, svgDataUrl, svgText } from "../image-size";
 
 // ---- text: its widths ------------------------------------------------------
 
@@ -571,13 +571,14 @@ function drawBoard(doc: BoardDoc, o: { page?: number }): { svg: string; left: st
     let body = "";
     // (the picture itself when its bytes are in the file and within the budget, else a box saying so; a picture alone
     //  the whole box, unpadded, as board.css's .board-picture draws it (its <img> at 100% by 100%): a raster one
-    //  stretched to it, an SVG one placed in it by its own preserveAspectRatio, as the <img> does (Chromium draws an
-    //  <image> of "xMidYMid meet" so; "none" would stretch it whatever it says))
-    const src = it.image?.src, alone = onlyImage(it);
+    //  stretched to it, an SVG one placed in it by its own root's preserveAspectRatio, as the <img> does, that value
+    //  given to the <image> too (Chromium fits an SVG <image> by the root's, Firefox by the <image>'s: svgAspect))
+    const src = it.image?.src, alone = onlyImage(it), u = src !== undefined ? pictureUrl(src) : null;
+    const fit = !alone ? "xMidYMid meet" : u?.type !== "image/svg+xml" ? "none" : svgAspect(svgText(u.base64) ?? "");
     const px = alone ? it.x : it.x + sp + 1, pw = alone ? it.w : it.w - 2 * sp - 2, ph = alone ? it.h : c.pic ?? 0;
     if (alone) ty = it.y;
     if (ph && src !== undefined && picOk(src)) {
-      body += `<image x="${n1(px)}" y="${n1(ty)}" width="${n1(pw)}" height="${n1(ph)}" href="${esc(src)}" preserveAspectRatio="${alone && pictureUrl(src)?.type !== "image/svg+xml" ? "none" : "xMidYMid meet"}"/>`;
+      body += `<image x="${n1(px)}" y="${n1(ty)}" width="${n1(pw)}" height="${n1(ph)}" href="${esc(src)}" preserveAspectRatio="${fit}"/>`;
       ty += ph + 8;
     } else if (ph) {
       left.add("pictures (shown as a box)");
