@@ -589,7 +589,12 @@ const EVIDENCE_REFUSAL = `          [ "$n" -ge 1 ] || { echo "::error::no succes
 //     substitutes expressions inside a run: script's comment lines too), and one with no closing }} on its own line is
 //     refused;
 //   - the workflow's token (github.token, the whole github context, a computed property of it, GITHUB_TOKEN) nowhere
-//     but the evidence job's GH_TOKEN line;
+//     but the evidence job's GH_TOKEN line, in the one reviewed evidence step exactly as written (ENTRY_EVIDENCE_STEP),
+//     and exactly once in the whole text (any line naming github.token, GITHUB_TOKEN or GH_TOKEN, comments included);
+//     the evidence job's steps are exactly that one step;
+//   - each deploy job's action inputs exactly as reviewed (ENTRY_DEPLOY_WITH): checkout persist-credentials: false,
+//     setup-node's version, download-artifact this run's entry into web/dist-cocalc; nothing else in those steps;
+//   - no YAML document marker (---, ...) and no directive (%) at a line's start: the checks read one document as written;
 //   - no YAML escape (\x, \u, \U) and no escaped line break: the checks read the text as written; no line break but
 //     \n anywhere (no \r, U+0085, U+2028 or U+2029: the checks split lines at \n only), and no backslash directly
 //     before any line break;
@@ -608,6 +613,28 @@ const EVIDENCE_REFUSAL = `          [ "$n" -ge 1 ] || { echo "::error::no succes
 // reads cocalc-entry.sh for runner files and tracing).
 export const ENTRY_TOKEN_LINE = (secret) => `          CLOUDFLARE_API_TOKEN: \${{ secrets.${secret} }}`;
 export const ENTRY_GH_TOKEN_LINE = "          GH_TOKEN: ${{ github.token }}";
+// (the evidence job's one step, exactly as reviewed: the only place the workflow's token may appear)
+export const ENTRY_EVIDENCE_STEP = [
+  "      - name: this commit's own dev run of this workflow succeeded",
+  "        env:",
+  ENTRY_GH_TOKEN_LINE,
+  "          REPO: ${{ github.repository }}",
+  "          SHA: ${{ github.sha }}",
+  "        run: |",
+  "          set -eo pipefail",
+  "          # (every page of the list, not only the first 100 runs: gh api --paginate writes one JSON answer a page, and",
+  "          # jq -s reads them all from the pipe, no file; pipefail: a gh api failure fails the step)",
+  "          n=$(gh api --paginate \"repos/$REPO/actions/workflows/cloud-entry.yml/runs?head_sha=$SHA&branch=master&event=workflow_dispatch&status=success&per_page=100\" | jq -s --arg t \"cloud-entry dev $SHA\" --arg s \"$SHA\" '[.[].workflow_runs[] | select(.display_title == $t and .head_branch == \"master\" and .head_sha == $s and .conclusion == \"success\")] | length')",
+  EVIDENCE_REFUSAL,
+  "          echo \"dev evidence: $n successful dev run(s) of $SHA\"",
+];
+// (each deploy job's action steps: exactly these with: lines, nothing else in the step)
+export const ENTRY_NODE_VERSION = "24.21.0";
+export const ENTRY_DEPLOY_WITH = {
+  "actions/checkout": ["persist-credentials: false"],
+  "actions/setup-node": [`node-version: "${ENTRY_NODE_VERSION}"`],
+  "actions/download-artifact": ["name: cocalc-entry-${{ github.run_id }}", "path: web/dist-cocalc"],
+};
 export const entryTokenStep = (env, verb) => [
   "        env:",
   ENTRY_TOKEN_LINE(ENTRY_JOBS[`deploy-${env}`].secret),
@@ -629,7 +656,11 @@ const PLAIN_VALUE = /^(?:\||"(?:[^"\\]|\\.)*"(?: +#.*)?|'(?:[^']|'')*'(?: +#.*)?
 const ENTRY_FLOW_LINES = { "deploy-prod": ["    needs: [build, evidence]"] };
 const CREDENTIAL_NAMES = /CLOUDFLARE_API_TOKEN|CF_(?:DEV|PROD)_WORKER_TOKEN|GH_TOKEN|GITHUB_TOKEN/i;
 export const SECRETS_REF = "a reference to the secrets context (only each deploy job's token, as CLOUDFLARE_API_TOKEN in its preflight's and its deploy's env, as reviewed)";
-export const GITHUB_TOKEN_REF = "the workflow's token (github.token, the github context whole or by a computed property, GITHUB_TOKEN): only the evidence job's GH_TOKEN";
+export const GITHUB_TOKEN_REF = "the workflow's token (github.token, the github context whole or by a computed property, GITHUB_TOKEN): only the evidence job's GH_TOKEN, in its one reviewed step";
+export const GITHUB_TOKEN_ONCE = "the workflow's token isn't named exactly once (one GH_TOKEN line, in the reviewed evidence step)";
+export const EVIDENCE_STEPS_REF = "job evidence's steps aren't exactly the one reviewed evidence step";
+export const DEPLOY_WITH_REF = "an action step of a deploy job isn't exactly as reviewed (checkout persist-credentials: false; setup-node's version; download-artifact this run's entry into web/dist-cocalc)";
+export const DOC_MARKER_REF = "a YAML document marker (---, ...) or directive (%) at a line's start: the checks read one document as written";
 export function entryCredentialProblems(text) {
   const problems = [];
   const fail = (m) => problems.push(m);
@@ -663,7 +694,7 @@ export function entryCredentialProblems(text) {
     if (!want?.secret || lines[i] !== ENTRY_TOKEN_LINE(want.secret) || step[i] < 0 || !/^ {6}- name: [^$#]*$/.test(lines[step[i]])) return false;
     return ["preflight", "deploy"].some((v) => stepBody(step[i]) === entryTokenStep(want.env, v).join("\n"));
   };
-  const ghTokenPlace = (i) => job[i] === "evidence" && step[i] >= 0 && lines[i] === ENTRY_GH_TOKEN_LINE;
+  const ghTokenPlace = (i) => job[i] === "evidence" && step[i] >= 0 && lines[i] === ENTRY_GH_TOKEN_LINE && lines[step[i]] === ENTRY_EVIDENCE_STEP[0] && stepBody(step[i]) === ENTRY_EVIDENCE_STEP.slice(1).join("\n");
   const lineAt = (at) => text.slice(0, at).split("\n").length - 1;
   for (const m of text.matchAll(/\$\{\{/g)) {
     const i = lineAt(m.index);
@@ -678,8 +709,11 @@ export function entryCredentialProblems(text) {
       if ((!prop || prop.toLowerCase() === "token") && !(one && ghTokenPlace(i))) fail(`line ${i + 1}: ${GITHUB_TOKEN_REF}`);
     }
   }
+  // (the workflow's token named once in the whole text, comment lines included)
+  if (lines.filter((l) => /github\s*\.\s*token|GITHUB_TOKEN|GH_TOKEN/i.test(l)).length !== 1) fail(GITHUB_TOKEN_ONCE);
   for (const [i, l] of lines.entries()) {
     const n = i + 1;
+    if (/^\uFEFF?(?:---|\.\.\.|%)/.test(l)) fail(`line ${n}: ${DOC_MARKER_REF}`);
     if (/secrets/i.test(l) && !tokenPlace(i)) fail(`line ${n}: ${SECRETS_REF}`);
     if (/github\s*\.\s*token|GITHUB_TOKEN/i.test(l) && !ghTokenPlace(i)) fail(`line ${n}: ${GITHUB_TOKEN_REF}`);
     if (/\\[xuU]|\\$/.test(l)) fail(`line ${n}: a YAML escape or an escaped line break (the checks read the text as written)`);
@@ -713,6 +747,23 @@ export function entryCredentialProblems(text) {
     const wantUses = want.secret ? ENTRY_DEPLOY_USES : [];
     if (uses.join() !== wantUses.join()) fail(`job ${name}, which holds a credential, uses ${uses.join(", ") || "no action"}, not exactly ${wantUses.join(", ") || "no action"}`);
     if (want.secret && JSON.stringify(runs) !== JSON.stringify(ENTRY_RUNS(want.env))) fail(`job ${name}'s run: steps aren't exactly the preflight, npm ci --ignore-scripts, the deploy and the smoke (${want.env})`);
+    const idx = lines.flatMap((_, i) => (job[i] === name ? [i] : []));
+    // (evidence: from its steps: key to the job's end, exactly the one reviewed step)
+    if (!want.secret) {
+      const si = idx.find((i) => lines[i] === "    steps:");
+      const rest = si === undefined ? [] : idx.filter((i) => i > si).map((i) => lines[i]);
+      while (rest.length && rest.at(-1).trim() === "") rest.pop();
+      if (JSON.stringify(rest) !== JSON.stringify(ENTRY_EVIDENCE_STEP)) fail(EVIDENCE_STEPS_REF);
+      continue;
+    }
+    // (a deploy job's action steps, a uses: anywhere in the step: `- uses:` its first line, the rest exactly its reviewed
+    // with: block)
+    for (const i of idx) {
+      if (step[i] !== i || !idx.some((k) => step[k] === i && /^\s+(?:- )?uses\s*:/.test(lines[k]))) continue;
+      const a = /^ {6}- uses: ([^@\s]+)@/.exec(lines[i])?.[1];
+      const w = a === undefined ? undefined : ENTRY_DEPLOY_WITH[a];
+      if (!w || stepBody(i) !== ["        with:", ...w.map((x) => `          ${x}`)].join("\n")) fail(`line ${i + 1}: job ${name}: ${DEPLOY_WITH_REF}`);
+    }
   }
   return [...new Set(problems)];
 }

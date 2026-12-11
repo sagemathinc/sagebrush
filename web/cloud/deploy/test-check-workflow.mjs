@@ -948,3 +948,75 @@ test("workflow-checker hardening (tracing): the script tracing in any spelling, 
   refusesSh(enSh.replace("#!/bin/bash\n", "#!/bin/bash -x\n"), /traces its commands/);
   refusesSh(enSh.replace(at, () => `${at}cd "$RUNNER_TEMP"\n`), /names a runner file/);
 });
+
+// ---- workflow-checker hardening (evidence step pinned, deploy inputs pinned, document markers): checkEntry and
+// cliProblems both refuse each fixture, made from the real text
+import { GITHUB_TOKEN_ONCE, EVIDENCE_STEPS_REF, DEPLOY_WITH_REF, DOC_MARKER_REF } from "./check-workflow.mjs";
+const ONCE_RE = new RegExp(esc(GITHUB_TOKEN_ONCE));
+const EV_STEPS_RE = new RegExp(esc(EVIDENCE_STEPS_REF));
+const WITH_RE = new RegExp(esc(DEPLOY_WITH_REF));
+const MARKER_RE = new RegExp(esc(DOC_MARKER_REF));
+const GH_LINE = "          GH_TOKEN: ${{ github.token }}";
+// (the evidence job's one step in the real text: its "- " line to the job's last non-blank line)
+const evStep = (() => {
+  const [a, b] = jobRange("evidence");
+  const s = enLines.findIndex((l, i) => i > a && i < b && /^ {6}- /.test(l));
+  let e = b;
+  while (!enLines[e - 1].trim()) e--;
+  assert.ok(s > a && enLines.slice(s, e).includes(GH_LINE));
+  return [s, e];
+})();
+const refusesAll = (t, res) => { for (const re of res) refusesBoth(t, re); };
+test("workflow-checker hardening (evidence step pinned): the real workflow names the token once, in its one evidence step", () => {
+  assert.equal(enLines.filter((l) => /GH_TOKEN|github\s*\.\s*token|GITHUB_TOKEN/i.test(l)).length, 1);
+  assert.deepEqual(entryCredentialProblems(enReal), []);
+  assert.deepEqual(cliProblems(enReader({})), []);
+});
+test("workflow-checker hardening (evidence step pinned): an extra evidence step holding the token is refused by both checkers", () => {
+  const [, e] = evStep;
+  for (const at of [evStep[0], e]) {
+    const t = insertAt(at, ["      - name: the runs", "        env:", GH_LINE, "        run: gh api user"]);
+    refusesAll(t, [TOKEN_RE, ONCE_RE, EV_STEPS_RE]);
+  }
+  // (the token moved out of the reviewed step into another: still once, but not in the reviewed step)
+  const moved = [...enLines.slice(0, e).filter((l) => l !== GH_LINE), "      - name: the runs", "        env:", GH_LINE, "        run: gh api user", ...enLines.slice(e)].join("\n");
+  refusesAll(moved, [TOKEN_RE, EV_STEPS_RE]);
+  // (an extra step without the token, before or after the reviewed one)
+  for (const at of [evStep[0], e]) refusesBoth(insertAt(at, ["      - run: echo x"]), EV_STEPS_RE);
+});
+test("workflow-checker hardening (evidence step pinned): a duplicate GH_TOKEN line is refused by both checkers", () => {
+  refusesAll(enOnce(`${GH_LINE}\n`, `${GH_LINE}\n${GH_LINE}\n`), [TOKEN_RE, ONCE_RE, EV_STEPS_RE]);
+  // (one more line naming it, a comment included)
+  refusesBoth(enOnce("\npermissions: {}\n", "\n# GH_TOKEN\npermissions: {}\n"), ONCE_RE);
+});
+test("workflow-checker hardening (evidence step pinned): a duplicated evidence step is refused by both checkers", () => {
+  const [s, e] = evStep;
+  refusesAll(insertAt(e, enLines.slice(s, e)), [ONCE_RE, EV_STEPS_RE]);
+});
+// (a line of a deploy job, replaced exactly once in that job)
+const inDeploy = (name, from, to) => {
+  const [a, b] = jobRange(name);
+  const at = enLines.findIndex((l, i) => i > a && i < b && l === from);
+  assert.ok(at > a && enLines.slice(a, b).filter((l) => l === from).length === 1, `${name}: ${from}`);
+  return [...enLines.slice(0, at), ...to, ...enLines.slice(at + 1)].join("\n");
+};
+for (const name of ["deploy-dev", "deploy-prod"]) {
+  test(`workflow-checker hardening (deploy inputs pinned): job ${name}'s action inputs changed are refused by both checkers`, () => {
+    refusesBoth(inDeploy(name, "          path: web/dist-cocalc", ["          path: ."]), WITH_RE);
+    refusesBoth(inDeploy(name, "          name: cocalc-entry-${{ github.run_id }}", ["          name: cocalc-entry-other"]), WITH_RE);
+    refusesBoth(inDeploy(name, "          path: web/dist-cocalc", ["          path: web/dist-cocalc", "          merge-multiple: true"]), WITH_RE);
+    refusesBoth(inDeploy(name, '          node-version: "24.21.0"', ['          node-version: "22.0.0"']), WITH_RE);
+    refusesBoth(inDeploy(name, "          persist-credentials: false", ["          persist-credentials: false", "          repository: other/repo"]), WITH_RE);
+    // (the action named on a later line of the step, under a name)
+    const dl = enLines.find((l) => /^ {6}- uses: actions\/download-artifact@/.test(l));
+    refusesBoth(inDeploy(name, dl, ["      - name: the entry", dl.replace("      - ", "        ")]), WITH_RE);
+  });
+}
+test("workflow-checker hardening (document markers): YAML document markers and directives are refused by both checkers", () => {
+  refusesBoth(`%YAML 1.2\n---\n${enReal}`, MARKER_RE);
+  refusesBoth(`---\n${enReal}`, MARKER_RE);
+  refusesBoth(`${enReal}...\n`, MARKER_RE);
+  refusesBoth(`${enReal}---\nname: other\n`, MARKER_RE);
+  refusesBoth(`%TAG !e! tag:example.com,2026:\n---\n${enReal}`, MARKER_RE);
+  refusesBoth(enOnce("\npermissions: {}\n", "\n--- # x\npermissions: {}\n"), MARKER_RE);
+});
