@@ -141,7 +141,7 @@ class _Ring:
     def __repr__(self):
         return self._name
 
-    def __call__(self, x=0, *base):
+    def __call__(self, x=0, *base, **kw):
         """Convert x into the ring (ZZ(x, base) as Integer(x, base)).
 
         EXAMPLES::
@@ -154,7 +154,14 @@ class _Ring:
                 raise TypeError("not a constant polynomial")
             x = x[0]
         if self._field:
-            return _sa()._QQ(x, *base)
+            if "base" in kw:
+                # (QQ('10', base=2), as Sage takes it)
+                base = base + (kw.pop("base"),)
+            if kw:
+                raise TypeError("unexpected keyword argument %r" % next(iter(kw)))
+            return _sa()._QQ_call(x, *base)
+        if kw:
+            raise TypeError("unexpected keyword argument %r" % next(iter(kw)))
         if _sa()._real_kind(x) is None and hasattr(x, "_integer_") and not isinstance(x, (int, _F, str)):
             return x._integer_()
         # (Sage's conversion: integral reals, whole rationals, strings with a
