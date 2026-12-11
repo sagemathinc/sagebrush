@@ -128,3 +128,68 @@ error "s=f'{1:|z}'" SyntaxError "\z" is an invalid escape sequence. Did you mean
 error "'|z'" SyntaxError "\z" is an invalid escape sequence. Did you mean "\\z"? A raw string is also an option. g.py 1 2 1 4
 error literal_eval "\z" is an invalid escape sequence. Did you mean "\\z"? A raw string is also an option. <unknown> 1 2
 error exec "\q" is an invalid escape sequence. Did you mean "\\q"? A raw string is also an option. <string> 2 6
+text "'|z'" eval [(1, '"\\z"')] "\z" 1 2 1 4 "'\\z'"
+text "'|z'\n" eval [(1, '"\\z"')] "\z" 1 2 1 4 "'\\z'\n"
+text "1+||\n'|z'" eval [] unex 1 4 1 0 '1+\\\\\n'
+text "'''a\n|z'''" eval [(2, '"\\z"')] "\z" 2 1 2 3 "\\z'''"
+text "x='|z'" exec [(1, '"\\z"')] "\z" 1 4 1 6 "x='\\z'\n"
+text "'|z'" single [(1, '"\\z"')] "\z" 1 2 1 4 "'\\z'"
+text "'|z'\n" single [(1, '"\\z"')] "\z" 1 2 1 4 "'\\z'\n"
+text "s=f'''a\nb|z\nc'''\n" exec [(4, '"\\z"')] "\z" 4 2 4 4 "c'''\n"
+text "s=f'''a\nb|z\nc'''" exec [(4, '"\\z"')] "\z" 4 2 4 4 "c'''\n"
+text "x = '\xe9|z'\n" exec [(1, '"\\z"')] "\z" 1 11 1 11 "x = '\xe9\\z'\n"
+text "x='\xe9|z'" exec [(1, '"\\z"')] "\z" 1 9 1 9 "x='\xe9\\z'\n"
+text "x='\xe9'+'|z'" exec [(1, '"\\z"')] "\z" 1 8 1 10 "x='\xe9'+'\\z'\n"
+text "\xe9='|z'" exec [(1, '"\\z"')] "\z" 1 4 1 6 "\xe9='\\z'\n"
+text "x = '\xe9|z' + 'aaaaaaaaaaaaaaaaaaaaaaaaaa'" exec [(1, '"\\z"')] "\z" 1 15 1 17 "x = '\xe9\\z' + 'aaaaaaaaaaaaaaaaaaaaaaaaaa'\n"
+text "x = '\xe9\xe9|z' + 'aaaaaaaaaaaaaaaaaaaaaaaaaa'" exec [(1, '"\\z"')] "\z" 1 24 1 26 "x = '\xe9\xe9\\z' + 'aaaaaaaaaaaaaaaaaaaaaaaaaa'\n"
+text "x = '''a\n\xe9|z'''" exec [(2, '"\\z"')] "\z" 2 8 2 8 "\xe9\\z'''\n"
+text "x = '''a\n\xe9|z'''+'aaaaaaaaaaaaaaaaaaaaaa'" exec [(2, '"\\z"')] "\z" 2 10 2 12 "\xe9\\z'''+'aaaaaaaaaaaaaaaaaaaaaa'\n"
+text "x = '|400\xe9|z'" exec [(1, '"\\40')] "\40 1 6 1 8 "x = '\\400\xe9\\z'\n"
+text "f'{1:\xe9|z}'" exec [(1, '"\\z"')] "\z" 1 12 1 12 "f'{1:\xe9\\z}'\n"
+text "f'{1:|z\xe9}'" exec [(1, '"\\z"')] "\z" 1 6 1 8 "f'{1:\\z\xe9}'\n"
+text "f'|z|{{'" exec [(1, '"\\{"'), (1, '"\\z"')] "\{" 1 6 1 6 "f'\\z\\{{'"
+text "f'|z|}}'" exec [(1, '"\\}"'), (1, '"\\z"')] "\}" 1 6 1 6 "f'\\z\\}}'"
+text "f'a|{{'" exec [(1, '"\\{"')] "\{" 1 5 1 5 "f'a\\{{'"
+text "f'|{{|z'" exec [(1, '"\\{"'), (1, '"\\z"')] "\{" 1 4 1 4 "f'\\{{\\z'"
+text "f'|{{'\n" exec [(1, '"\\{"')] "\{" 1 4 1 4 "f'\\{{'"
+text "x=1\nf'|{{'\n" exec [(2, '"\\{"')] "\{" 2 4 2 4 "f'\\{{'"
+text "f'''a\n|{{'''" exec [(2, '"\\{"')] "\{" 2 2 2 2 "\\{{'''"
+text "f'\xe9|{{'" exec [(1, '"\\{"')] "\{" 1 5 1 5 "f'\xe9\\{{'"
+text "f'|||{{'" exec [(1, '"\\{"')] "\{" 1 6 1 6 "f'\\\\\\{{'"
+compile "rf'|{{'" code
+compile "f'||{{'" code
+compile "f'|z|{{|q|{{'" code
+    SyntaxWarning <f> 1 "\{" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\{"? A raw string is also an option.
+    SyntaxWarning <f> 1 "\{" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\{"? A raw string is also an option.
+    SyntaxWarning <f> 1 "\z" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\z"? A raw string is also an option.
+    SyntaxWarning <f> 1 "\q" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\q"? A raw string is also an option.
+compile "f'''{1}\n{2}|z\n{3}|q'''" code
+    SyntaxWarning <f> 3 "\z" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\z"? A raw string is also an option.
+    SyntaxWarning <f> 3 "\q" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\q"? A raw string is also an option.
+compile "f'''{1}|z\n{2}|z'''" code
+    SyntaxWarning <f> 2 "\z" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\z"? A raw string is also an option.
+    SyntaxWarning <f> 2 "\z" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\z"? A raw string is also an option.
+single "pass\n'|z'\n" SyntaxError: multiple statements found while compiling a single statement
+    error multiple statements found whil 1 5
+single "'|z'\npass\n" SyntaxError: multiple statements found while compiling a single statement
+    SyntaxWarning <input> 1 "\z" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\z"? A raw string is also an option.
+    error "\z" is an invalid escape sequ 1 2
+single "if 1:\n  '|z'\npass\n" SyntaxError: invalid syntax
+    SyntaxWarning <input> 2 "\z" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\z"? A raw string is also an option.
+    error "\z" is an invalid escape sequ 2 4
+single "if 1:\n  pass\n'|z'\n" SyntaxError: invalid syntax
+    error invalid syntax 3 1
+single "x = 1; y = '|z'\n" code
+    SyntaxWarning <input> 1 "\z" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\z"? A raw string is also an option.
+    error "\z" is an invalid escape sequ 1 13
+single "'|z'; '|q'\npass\n" SyntaxError: multiple statements found while compiling a single statement
+    SyntaxWarning <input> 1 "\z" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\z"? A raw string is also an option.
+    SyntaxWarning <input> 1 "\q" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\q"? A raw string is also an option.
+    error "\z" is an invalid escape sequ 1 2
+single "x = ('|z',\n'|q')\npass\n" SyntaxError: multiple statements found while compiling a single statement
+    SyntaxWarning <input> 1 "\z" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\z"? A raw string is also an option.
+    SyntaxWarning <input> 2 "\q" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\q"? A raw string is also an option.
+    error "\z" is an invalid escape sequ 1 7
+import error 2 False
+import again 23 [(2, 'SyntaxWarning')]

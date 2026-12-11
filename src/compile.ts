@@ -63,7 +63,19 @@ export interface CompileOptions {
 function syntaxWarnings(filename: string): (w: ParseWarning) => void {
   return (w) => {
     try {
-      callObj(getattr(R.importModule("warnings"), "warn_explicit"), [w.msg, R.T.SyntaxWarning, filename, w.lineno]);
+      // (a `warnings` module of the program's own, without warn_explicit, or none: CPython's compiler warns through
+      // its C _warnings even so, by its default filters, which show a SyntaxWarning)
+      let warn: any = null;
+      try {
+        warn = getattr(R.importModule("warnings"), "warn_explicit", null);
+      } catch (e) {
+        if (!isinstance(toPyExc(e), R.T.ImportError)) throw e;
+      }
+      if (warn === null) {
+        callObj(getattr(getattr(R.importModule("sys"), "stderr"), "write"), [`${filename}:${w.lineno}: SyntaxWarning: ${w.msg}\n`]);
+        return;
+      }
+      callObj(warn, [w.msg, R.T.SyntaxWarning, filename, w.lineno]);
     } catch (e) {
       if (isinstance(toPyExc(e), R.T.SyntaxWarning)) throw new PySyntaxError(w.errorMsg, filename, w.lineno, w.text, w.offset, w.lineno, w.end_offset);
       throw e;
@@ -72,7 +84,7 @@ function syntaxWarnings(filename: string): (w: ParseWarning) => void {
 }
 
 export function compile(source: string, filename: string, moduleName: string, evalMode = false, single: boolean | "cell" = false, opts: CompileOptions = {}): Compiled {
-  const mod = parse(source, filename, evalMode ? "eval" : "exec", opts);
+  const mod = parse(source, filename, evalMode ? "eval" : "exec", single === true ? { ...opts, interactive: true } : opts);
   const hook = opts.sage ? "__pyjs_sage_displayhook__" : "__pyjs_displayhook__";
   if (single === "cell") displayLast(mod.body, source, opts, hook);
   else if (single) displayExprs(mod.body, hook);
@@ -422,6 +434,9 @@ export function execModule(source: string, filename: string, name: string, isPac
   try {
     ({ compiled, script } = compileCached(source, filename, name, sage, jsName));
   } catch (e) {
+    // (a module that doesn't compile isn't imported: a SyntaxWarning made an error, say, and an import again under
+    // other filters compiles it again, as CPython's)
+    for (const k of keys) dictDelete(R.sysModules, k);
     if (e instanceof PySyntaxError) throw syntaxError(e);
     throw e;
   }
@@ -507,10 +522,29 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
   const evalMode = mode === "eval" || mode === "check-eval";
   const { warned, ...copts } = opts;
   let compiled: Compiled;
+  // (compile()'s "single" mode: CPython's parser stops at the first statement, so a second one's literals aren't
+  // warned of: the warnings are held until checkSingle has found where the first statement ends)
+  const held: ParseWarning[] | null = mode === "check-single" && !warned ? [] : null;
+  // (those before the place the first statement's error is reported at)
+  const release = (line: number, offset: number) => {
+    const warn = syntaxWarnings(filename);
+    for (const w of held!.splice(0)) if (w.lineno < line || (w.lineno === line && w.offset < offset)) warn(w);
+  };
   try {
-    compiled = compile(src, filename, "__main__", evalMode, mode === "cell" ? "cell" : mode === "single", warned ? copts : { ...copts, warn: syntaxWarnings(filename) });
+    compiled = compile(src, filename, "__main__", evalMode, mode === "cell" ? "cell" : mode === "single" || mode === "check-single", warned ? copts : { ...copts, warn: held !== null ? (w) => held.push(w) : syntaxWarnings(filename) });
     if (mode === "check-single") checkSingle(src, filename, copts);
-  } catch (e) {
+    if (held !== null) release(Infinity, 0);
+  } catch (err) {
+    let e = err;
+    // (the first statement's warnings, before its error; one made an error is the error)
+    if (held !== null && held.length > 0) {
+      try {
+        if (e instanceof PySyntaxError) release(e.lineno, e.offset ?? Infinity);
+        else release(Infinity, 0);
+      } catch (w) {
+        e = w;
+      }
+    }
     if (e instanceof PySyntaxError) throw syntaxError((mode === "cell" && incompleteCell(e, src, copts)) || e);
     throw e;
   }

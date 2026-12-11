@@ -55,12 +55,12 @@ export function rawTree(source: string, filename: string, mode: "exec" | "eval",
 /** opts.sage: Sage syntax (`^` is `**`, `^^` is xor, int/int is a Rational). */
 /** opts.transform: changes pyparse's tree (CPython's AST) before it is lowered (the reactive notebook's renaming of a cell's `_` names). */
 /** opts.warn: told the parser's SyntaxWarnings (an invalid escape sequence in a literal), as they are found. */
-export function parse(source: string, filename: string, mode: "exec" | "eval" = "exec", opts: { sage?: boolean; transform?: (tree: any) => void; warn?: (w: ParseWarning) => void } = {}): A.Module {
+export function parse(source: string, filename: string, mode: "exec" | "eval" = "exec", opts: { sage?: boolean; transform?: (tree: any) => void; warn?: (w: ParseWarning) => void; interactive?: boolean } = {}): A.Module {
   if (opts.sage) source = preparse(source);
   const lines = source.split("\n");
   let tree: any;
   try {
-    tree = pyparse(source, mode, { sage: opts.sage, warn: opts.warn });
+    tree = pyparse(source, mode, { sage: opts.sage, warn: opts.warn, interactive: opts.interactive });
   } catch (e) {
     if (e instanceof PegenError) {
       const i = e.info;

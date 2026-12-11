@@ -118,3 +118,59 @@ with warnings.catch_warnings():
         exec(src("s = 1\nt = '|q'"), {})
     except SyntaxError as e:
         print("error exec", e.msg, e.filename, e.lineno, e.offset)
+
+# (review of #11101) the error's text: the escape's line, with its line end as CPython's modes give it (an f-string
+# part's: its end's line); the offsets of an escape after a non-ASCII character of its literal, counted in CPython's
+# bytes (the character as its \U escape's 10); a backslash before an f-string's brace, warned of by the tokenizer, first
+for s, mode in [("'|z'", "eval"), ("'|z'\n", "eval"), ("1+||\n'|z'", "eval"), ("'''a\n|z'''", "eval"), ("x='|z'", "exec"),
+                ("'|z'", "single"), ("'|z'\n", "single"), ("s=f'''a\nb|z\nc'''\n", "exec"), ("s=f'''a\nb|z\nc'''", "exec"),
+                ("x = '\xe9|z'\n", "exec"), ("x='\xe9|z'", "exec"), ("x='\xe9'+'|z'", "exec"), ("\xe9='|z'", "exec"),
+                ("x = '\xe9|z' + 'aaaaaaaaaaaaaaaaaaaaaaaaaa'", "exec"), ("x = '\xe9\xe9|z' + 'aaaaaaaaaaaaaaaaaaaaaaaaaa'", "exec"),
+                ("x = '''a\n\xe9|z'''", "exec"), ("x = '''a\n\xe9|z'''+'aaaaaaaaaaaaaaaaaaaaaa'", "exec"),
+                ("x = '|400\xe9|z'", "exec"), ("f'{1:\xe9|z}'", "exec"), ("f'{1:|z\xe9}'", "exec"),
+                ("f'|z|{{'", "exec"), ("f'|z|}}'", "exec"), ("f'a|{{'", "exec"), ("f'|{{|z'", "exec"), ("f'|{{'\n", "exec"),
+                ("x=1\nf'|{{'\n", "exec"), ("f'''a\n|{{'''", "exec"), ("f'\xe9|{{'", "exec"), ("f'|||{{'", "exec")]:
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            compile(src(s), "g.py", mode)
+        except SyntaxError:
+            pass
+    shown = [(x.lineno, str(x.message)[:4]) for x in w]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        try:
+            compile(src(s), "g.py", mode)
+            print("text", ascii(s), mode, shown, "compiled")
+        except SyntaxError as e:
+            print("text", ascii(s), mode, shown, e.msg[:4], e.lineno, e.offset, e.end_lineno, e.end_offset, ascii(e.text))
+
+# (review of #11101) no warning for a raw f-string's brace or an escaped backslash's; each part of an f-string warns
+for s in ["rf'|{{'", "f'||{{'", "f'|z|{{|q|{{'", "f'''{1}\n{2}|z\n{3}|q'''", "f'''{1}|z\n{2}|z'''"]:
+    show("compile " + ascii(s), lambda: compile(src(s), "<f>", "exec"))
+
+# (review of #11101) "single" mode: the first statement's warnings only, before the error that there is a second
+for s in ["pass\n'|z'\n", "'|z'\npass\n", "if 1:\n  '|z'\npass\n", "if 1:\n  pass\n'|z'\n", "x = 1; y = '|z'\n",
+          "'|z'; '|q'\npass\n", "x = ('|z',\n'|q')\npass\n"]:
+    show("single " + ascii(s), lambda: compile(src(s), "<input>", "single"))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        try:
+            compile(src(s), "<input>", "single")
+        except SyntaxError as e:
+            print("    error", e.msg[:30], e.lineno, e.offset)
+
+# (review of #11101) a module whose SyntaxWarning a filter makes an error isn't imported: imported again, it compiles
+# again
+with open(os.path.join(d, "escmod_retry_6535.py"), "w") as fh:
+    fh.write(src("sentinel = 23\nvalue = '|z'\n"))
+with warnings.catch_warnings():
+    warnings.simplefilter("error", SyntaxWarning)
+    try:
+        import escmod_retry_6535
+    except SyntaxError as e:
+        print("import error", e.lineno, "escmod_retry_6535" in sys.modules)
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    import escmod_retry_6535
+print("import again", escmod_retry_6535.sentinel, [(x.lineno, x.category.__name__) for x in w])

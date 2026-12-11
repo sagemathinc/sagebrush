@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // The SyntaxWarning for an invalid escape sequence in a str or bytes literal ("\z", an octal escape past \377), as
@@ -33,4 +34,40 @@ test("a script's invalid escape is shown on stderr at its line", () => {
   assert.equal(p.status, 0);
   assert.equal(p.stdout, "\\d+\n");
   assert.equal(p.stderr, `<string>:2: SyntaxWarning: "\\d" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\\\d"? A raw string is also an option.\n`);
+});
+
+// (review of #11101) a program's own `warnings` module beside the script, without warn_explicit: the script still
+// compiles, its warning shown on stderr by the default filters, as CPython's compiler shows it through its C _warnings
+test("a script beside its own warnings module still compiles and warns", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sbx-6535-"));
+  try {
+    writeFileSync(join(dir, "warnings.py"), "CHECK = 42\n");
+    writeFileSync(join(dir, "s.py"), "print('\\d+')\n");
+    const p = spawnSync(process.execPath, [CLI, join(dir, "s.py")], { encoding: "utf8", cwd: dir });
+    assert.equal(p.status, 0, p.stderr);
+    assert.equal(p.stdout, "\\d+\n");
+    assert.equal(p.stderr, `${join(dir, "s.py")}:1: SyntaxWarning: "\\d" is an invalid escape sequence. Such sequences will not work in the future. Did you mean "\\\\d"? A raw string is also an option.\n`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// (review of #11101) each warning costs the same however long the source: four times the literals, ignored, take
+// about four times as long to compile (each warning had split the whole source into its lines)
+test("ignored invalid-escape warnings compile in time linear in their number", () => {
+  const src = String.raw`
+import time, warnings
+warnings.simplefilter("ignore", SyntaxWarning)
+def t(n):
+    s = "x = '\\d'\n" * n
+    a = time.perf_counter()
+    compile(s, "big", "exec")
+    return time.perf_counter() - a
+t(2000)
+small = min(t(3000) for _ in range(3))
+big = min(t(12000) for _ in range(3))
+print(big / small < 9, round(big / small, 1))
+`;
+  const out = execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" });
+  assert.match(out, /^True /, out);
 });

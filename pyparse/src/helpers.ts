@@ -9,6 +9,7 @@ import {
   RAISE_SYNTAX_ERROR_KNOWN_RANGE, RAISE_SYNTAX_ERROR_STARTING_FROM, RAISE_INDENTATION_ERROR,
   RAISE_SYNTAX_ERROR_ON_NEXT_TOKEN, byteToCharOffset,
 } from "./pegen";
+import { invalidEscapeTexts } from "./lexer";
 
 export {
   RAISE_ERROR_KNOWN_LOCATION, RAISE_SYNTAX_ERROR, RAISE_SYNTAX_ERROR_KNOWN_LOCATION, RAISE_SYNTAX_ERROR_KNOWN_RANGE,
@@ -374,8 +375,9 @@ interface InvalidEscape {
   octal: boolean;
 }
 
-/** Decode Python escape sequences in a str literal body (`bad`: set to its first invalid escape). */
-function decodeUnicodeEscapes(s: string, bad: InvalidEscape): string {
+/** Decode Python escape sequences in a str literal body (`bad`: set to its first invalid escape; in an f-string's
+ *  part, `fstring`, a backslash before a brace is not one: the tokenizer has warned of it). */
+function decodeUnicodeEscapes(s: string, bad: InvalidEscape, fstring = false): string {
   let out = "";
   // (where the last escape's output ended: a lone high surrogate there and a
   // lone low one next would read as one astral character in a JS string,
@@ -444,7 +446,7 @@ function decodeUnicodeEscapes(s: string, bad: InvalidEscape): string {
       default:
         // (an invalid escape: kept, with CPython's SyntaxWarning, which a non-ASCII character after the backslash
         // doesn't get)
-        if (bad.at < 0 && e.charCodeAt(0) < 0x80) bad.at = i - 1;
+        if (bad.at < 0 && e.charCodeAt(0) < 0x80 && !(fstring && (e === "{" || e === "}"))) bad.at = i - 1;
         out += "\\" + e;
     }
   }
@@ -500,35 +502,40 @@ function decodeBytesEscapes(p: P, t: Token, s: string, skip: number): Uint8Array
   return new Uint8Array(out);
 }
 
-type Place = { lineno: number; col_offset: number };
+// (where a literal's text starts; an f-string's part: `origin`, its own line, `textLine`, the line CPython's error
+// shows, the f-string's end's)
+type Place = { lineno: number; col_offset: number; origin?: number; textLine?: number };
 
 /** CPython's SyntaxWarning for a literal's first invalid escape (warn_invalid_escape_sequence), told to the parser's
- *  warn hook at the escape's line and column, counted as CPython's: from `at`, `skip` characters past which the
- *  literal's text `s` starts, when the escape is on its first line.  Each literal is told once: the parser's second
- *  pass reads it again. */
+ *  warn hook at the escape's line and column, counted as CPython's: from `at`, `skip` bytes past which the literal's
+ *  text `s` starts, when the escape is on its first line; a non-ASCII character before it counts as the 10 bytes of
+ *  the \U escape CPython decodes it as.  Each literal is told once: the parser's second pass reads it again. */
 function warnInvalidEscape(p: P, s: string, bad: InvalidEscape, at: Place | null, skip: number): void {
   if (p.warn === null || at === null || bad.at < 0) return;
-  const key = at.lineno + ":" + at.col_offset + ":" + bad.at;
+  const key = (at.origin ?? at.lineno) + ":" + at.col_offset + ":" + bad.at;
   if (p.warned.has(key)) return;
   p.warned.add(key);
   const before = s.slice(0, bad.at);
   const nl = before.lastIndexOf("\n");
   const lineno = at.lineno + before.split("\n").length - 1;
-  const text = p.sourceLine(lineno);
-  const col = nl >= 0 ? [...before.slice(nl + 1)].length : byteToCharOffset(text, at.col_offset) + skip + [...before].length;
+  const text = p.warningLine(at.textLine ?? lineno);
+  const width = (t: string) => {
+    let n = 0;
+    for (const c of t) n += c.charCodeAt(0) < 0x80 ? 1 : 10;
+    return n;
+  };
+  const col = nl >= 0 ? width(before.slice(nl + 1)) : at.col_offset + skip + width(before);
   const esc = "\\" + (bad.octal ? s.slice(bad.at + 1, bad.at + 4) : s[bad.at + 1]);
-  const what = `"${esc}" is an invalid ${bad.octal ? "octal " : ""}escape sequence.`;
-  const hint = `Did you mean "\\${esc}"? A raw string is also an option.`;
   // (the error's range is the backslash and the character after it, an octal escape's too, as CPython's)
-  p.warn({ msg: `${what} Such sequences will not work in the future. ${hint}`, errorMsg: `${what} ${hint}`, lineno, offset: col + 1, end_offset: col + 3, text });
+  p.warn({ ...invalidEscapeTexts(esc, bad.octal), lineno, offset: byteToCharOffset(text, col + 1), end_offset: byteToCharOffset(text, col + 3), text });
 }
 
-export function decode_string(p: P, raw: boolean, s: string, t: Place | null, skip = 0): string {
+export function decode_string(p: P, raw: boolean, s: string, t: Place | null, skip = 0, fstring = false): string {
   if (raw) return s;
   const bad: InvalidEscape = { at: -1, octal: false };
   let out: string;
   try {
-    out = decodeUnicodeEscapes(s, bad);
+    out = decodeUnicodeEscapes(s, bad, fstring);
   } catch (e) {
     if (e instanceof DecodeError) RAISE_SYNTAX_ERROR(p, "(unicode error) 'unicodeescape' codec can't decode bytes: %s", e.message);
     throw e;
@@ -576,7 +583,7 @@ export const _PyPegen_constant_from_token = (_p: P, tok: Token) => constant(tok.
 
 export function _PyPegen_decoded_constant_from_token(p: P, tok: Token): any {
   const raw = p.tok.insideFString() ? p.tok.mode.raw : false;
-  return constant(decode_string(p, raw, tok.str, tok), null, tok);
+  return constant(decode_string(p, raw, tok.str, tok, 0, true), null, tok);
 }
 
 function decodeFstringPart(p: P, is_raw: boolean, c: any, token: Token): any {
@@ -584,7 +591,8 @@ function decodeFstringPart(p: P, is_raw: boolean, c: any, token: Token): any {
   if (s === "{{" || s === "}}") s = s[0];
   is_raw = is_raw || !s.includes("\\");
   // (an invalid escape's line counted from the f-string's end, `token`, as CPython's)
-  return AST._PyAST_Constant(decode_string(p, is_raw, s, { lineno: token.lineno, col_offset: c.col_offset }), null, c.lineno, c.col_offset, c.end_lineno, c.end_col_offset, null);
+  const at = { lineno: token.lineno, col_offset: c.col_offset, origin: c.lineno, textLine: token.lineno };
+  return AST._PyAST_Constant(decode_string(p, is_raw, s, at, 0, true), null, c.lineno, c.col_offset, c.end_lineno, c.end_col_offset, null);
 }
 
 function resizedExprs(p: P, a: Token, raw: any[], b: Token): any[] {

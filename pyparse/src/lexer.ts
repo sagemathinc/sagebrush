@@ -52,6 +52,25 @@ function newMode(kind: number): Mode {
   };
 }
 
+/** A SyntaxWarning of the parser (an invalid escape sequence in a literal), at its place: msg, the warning's text;
+ *  errorMsg, the SyntaxError's text when a warnings filter makes it an error; offset and end_offset 1-based, in
+ *  characters of `text`, line `lineno`. */
+export interface ParseWarning {
+  msg: string;
+  errorMsg: string;
+  lineno: number;
+  offset: number;
+  end_offset: number;
+  text: string;
+}
+
+/** CPython's SyntaxWarning texts for the invalid escape `esc` (with its backslash): the warning's, and the error's. */
+export function invalidEscapeTexts(esc: string, octal: boolean): { msg: string; errorMsg: string } {
+  const what = `"${esc}" is an invalid ${octal ? "octal " : ""}escape sequence.`;
+  const hint = `Did you mean "\\${esc}"? A raw string is also an option.`;
+  return { msg: `${what} Such sequences will not work in the future. ${hint}`, errorMsg: `${what} ${hint}` };
+}
+
 export interface RawToken {
   type: number;
   start: number; // byte offsets into the buffer, -1 for none
@@ -119,12 +138,20 @@ export class TokState {
   source: string;
   /** Sage syntax: `^` is exponentiation and `^^` is xor. */
   sage: boolean;
+  /** told the tokenizer's SyntaxWarnings (a backslash before an f-string's brace) */
+  warn: ((w: ParseWarning) => void) | null;
+  /** whether the source had no line end of its own at its end (one is added) */
+  addedNewline = false;
 
-  constructor(source: string, opts: { sage?: boolean } = {}) {
+  constructor(source: string, opts: { sage?: boolean; warn?: (w: ParseWarning) => void } = {}) {
     this.sage = !!opts.sage;
+    this.warn = opts.warn ?? null;
     // translate_newlines: \r\n and \r -> \n, and end exec input with a newline.
     let s = source.replace(/\r\n?/g, "\n");
-    if (s.length > 0 && !s.endsWith("\n")) s += "\n";
+    if (s.length > 0 && !s.endsWith("\n")) {
+      s += "\n";
+      this.addedNewline = true;
+    }
     if (s.charCodeAt(0) === 0xfeff) s = s.slice(1); // BOM
     this.source = s;
     this.buf = utf8.encode(s);
@@ -1030,6 +1057,14 @@ export class TokState {
         if (peek === C.cr) peek = this.nextc();
         if (peek === C.lbrace || peek === C.rbrace) {
           this.backup(peek);
+          // (CPython's tokenizer warns of a backslash before a brace, "\{" or "\}", at the brace, the line's text
+          // without its line end; the literal's own decoding then passes it over)
+          if (!cur_tok.raw && this.warn !== null) {
+            let e = this.buf.indexOf(C.nl, this.lineStart);
+            if (e < 0) e = this.end;
+            const col = [...decodeBytes(this.buf, this.lineStart, this.cur)].length + 1;
+            this.warn({ ...invalidEscapeTexts("\\" + String.fromCharCode(peek), false), lineno: this.lineno, offset: col, end_offset: col, text: decodeBytes(this.buf, this.lineStart, e) });
+          }
           continue;
         }
         if (!cur_tok.raw && peek === ch("N")) {

@@ -10,6 +10,6 @@ export { PySyntaxError } from "./frontend";
 // tree-sitter front end needed it); pyparse is synchronous.
 export async function initParser(): Promise<void> {}
 
-export function parse(source: string, filename: string, mode: "exec" | "eval" = "exec", opts: { sage?: boolean; warn?: (w: ParseWarning) => void } = {}): A.Module {
+export function parse(source: string, filename: string, mode: "exec" | "eval" = "exec", opts: { sage?: boolean; warn?: (w: ParseWarning) => void; interactive?: boolean } = {}): A.Module {
   return F.parse(source, filename, mode, opts);
 }
