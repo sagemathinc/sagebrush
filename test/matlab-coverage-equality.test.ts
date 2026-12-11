@@ -95,3 +95,55 @@ test("isequal, final review: uncalled handles keep the file they were made with;
     rmSync(d, { recursive: true, force: true });
   }
 });
+
+test("handles and exceptions, train review on #12256: a handle to a local function keeps it when called with an object whose class has a method of the name; @sin made in a method equals @sin made outside; throw sets the stack at the throw site, rethrow keeps it, and one line thrown twice gives equal exceptions", () => {
+  const d = mkdtempSync(join(tmpdir(), "sb-heq3-"));
+  try {
+    const fs = require("node:fs");
+    fs.writeFileSync(join(d, "ChoiceThing.m"), "classdef ChoiceThing\n  methods\n    function r = choice(obj)\n      r = 22;\n    end\n  end\nend\n");
+    fs.writeFileSync(join(d, "SinMaker.m"), "classdef SinMaker\n  methods\n    function h = mk(obj)\n      h = @sin;\n    end\n  end\nend\n");
+    fs.writeFileSync(join(d, "nestwrap.m"), "function r = nestwrap(x)\n  f = @choice; g = @inner;\n  r = [f(x) g(x) choice(x)];\n  function v = inner(o)\n    v = 33;\n  end\nend\nfunction r = choice(obj)\n  r = 11;\nend\n");
+    fs.writeFileSync(join(d, "main.m"), [
+      // (a local function takes precedence over a class method, MathWorks' function precedence order, and a handle
+      // to it keeps it)
+      "x = ChoiceThing(); f = @choice; disp([choice(x) f(x)])",
+      // (and in a function file: its local and nested functions, which are not the workspace's)
+      "disp(nestwrap(x))",
+      // (both call the same built-in: MathWorks' "Compare Function Handles")
+      "s = SinMaker(); h = s.mk(); g = @sin; disp([isequal(h,g) isequaln(h,g) isequal(g,h)])",
+      // (MathWorks' throw page: the stack is set where it is thrown; rethrow keeps the original stack)
+      "e = MException('A:b','m');",
+      "try, throw(e), catch a, end",
+      "try, throw(a), catch b, end",
+      "try, rethrow(a), catch c, end",
+      "disp([isequal(a,b) isequal(a,c) isequaln(a,b) isequaln(a,c)])",
+      // (the same line thrown on two iterations: the same stack)
+      "q = cell(1, 2);",
+      "for i = 1:2",
+      "  try, error('L:p','same'), catch err, end",
+      "  q{i} = err;",
+      "end",
+      "for i = 1:2",
+      "  try, throw(e), catch err, end",
+      "  r{i} = err;",
+      "end",
+      "disp([isequal(q{1},q{2}) isequaln(q{1},q{2}) isequal(r{1},r{2}) isequal(q{1},r{1})])",
+      // (caught in a function: its caller's line is part of the stack)
+      "w = cell(1, 2);",
+      "for i = 1:2, w{i} = thr(); end",
+      "w3 = thr();",
+      "disp([isequal(w{1},w{2}) isequal(w{1},w3)])",
+      "function r = thr()",
+      "  try, error('T:x','t'), catch r, end",
+      "end",
+      "function r = choice(obj)",
+      "  r = 11;",
+      "end",
+    ].join("\n") + "\n");
+    const out = execFileSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--matlab", "main.m"], { cwd: d, encoding: "utf8", timeout: 600000 })
+      .split("\n").map((l: string) => l.trim()).filter(Boolean);
+    assert.deepEqual(out, ["11    11", "11    33    11", "1   1   1", "0   1   0   1", "1   1   1   0", "1   0"], out.join("\n"));
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+});

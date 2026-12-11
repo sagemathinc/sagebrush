@@ -2058,23 +2058,51 @@ def _struct1(d):
 
 class MException:
     """A caught error (try ... catch err)."""
-    __slots__ = ("identifier", "message", "stack", "cause", "thrown")
+    __slots__ = ("identifier", "message", "stack", "cause", "thrown", "site")
 
     def __init__(self, identifier, message):
         self.identifier = identifier
         self.message = message
         self.stack = Struct([], (0, 1), ["file", "name", "line"])
         self.cause = Cell([], (0, 1))
-        # (an exception caught from a throw: its stack, which Sagebrush does not record, says where it was thrown,
-        # so two such are equal only when they are the same one; one made by MException(...) has no stack)
+        # (an exception caught from a throw; one made by MException(...) has no stack)
         self.thrown = False
+        # (where it was thrown, the stack isequal compares, innermost frame first, _throw_site; None until a catch
+        # names it. The stack property itself stays empty in Sagebrush)
+        self.site = None
 
 
-def caught(e):
+def _throw_site(e, at, outer):
+    """where an exception was thrown, the stack isequal compares: the functions it left on the way, each (its name, the
+    line it left at) (trace()), then the catch's frame, (its file and function, the line its try body was at), then,
+    when outer, the frames that called it, each (its file, its function, the line of the compiled code it is at); a
+    frame of the program is code compiled from MATLAB (src/matlab.ts), whose file is not a library's .py"""
+    out = list(getattr(e, "_mstack", None) or ())
+    out.append(at)
+    if outer:
+        try:
+            f = _sys._getframe(3)
+        except Exception:
+            f = None
+        while f is not None:
+            c = f.f_code
+            if not c.co_filename.endswith(".py"):
+                out.append((c.co_filename, c.co_name, f.f_lineno))
+            f = f.f_back
+    return tuple(out)
+
+
+def caught(e, at=None, outer=False):
+    """the MException a catch gets; at and outer, where it is caught (src/matlab.ts), for its stack, _throw_site"""
     if isinstance(e, MatlabError) and getattr(e, "_mexc", None) is not None:
-        return e._mexc
+        m = e._mexc
+        if m.site is None and at is not None:
+            m.site = _throw_site(e, at, outer)
+        return m
     m = MException(_identifier(e), _message(e))
     m.thrown = True
+    if at is not None:
+        m.site = _throw_site(e, at, outer)
     if isinstance(e, MatlabError):
         # (caught again, as the same exception: rethrow and a second catch compare equal to it)
         try:
@@ -2200,12 +2228,16 @@ class Handle:
     def call(self, nargout, args):
         # (resolved again when a class has loaded since: its methods may now take the name, _CD_GEN)
         # (a handle bound to a program's own function keeps it when a class loads, as MATLAB's handle keeps the file
-        # it found, TESTS on #11587 and Codex final round on #9949; called with an object whose class has a method of
-        # the name, that method)
+        # it found, TESTS on #11587 and Codex final round on #9949)
         if self.target is None or (self.gen != _CD_GEN[0] and self.gen >= 0 and type(self.target) is not Function):
             self.target = fn(self.name, cls=self.cls)
             self.gen = _CD_GEN[0]
-        if type(self.target) is Function and self.name in _CDM:
+        # (a handle bound to the program's own function, a local or nested one, keeps it even for an object: it comes
+        # before a class's method in MATLAB's precedence, as a direct call does, Codex train review on #12256; one the
+        # compiler bound (gen -1) is a local or nested function of the file it is in, which need not be the workspace's)
+        own = self.target is not None and type(self.target) is Function and (
+            self.gen < 0 or _workspace().get(self.name) is self.target)
+        if type(self.target) is Function and self.name in _CDM and not own:
             for a in args:
                 if type(a) is Obj or type(a) is ObjArr:
                     m = a.cls.methods.get(self.name)
@@ -10768,7 +10800,9 @@ def _same_handle(a, b):
     made on each call, is the same one)"""
     if a is b:
         return True
-    if a.name != b.name or a.cls != b.cls:
+    # (the class whose method made a handle is not compared: @sin made in a method of a class with no sin method
+    # calls the same built-in as @sin made outside it, train review on #12256; what each reaches is compared below)
+    if a.name != b.name:
         return False
     # (the same name is not enough: equal only when both reach the same function, which a handle resolved
     # when first called keeps; one not resolved yet is resolved now. Two audit_target.m files on the path
@@ -10827,9 +10861,9 @@ def _isequal2(a, b, nan_equal):
             return False
         if a is b:
             return True
-        if a.thrown or b.thrown:
-            # (thrown exceptions differ in the stacks Sagebrush doesn't record: equal only to themselves, Codex
-            # round 1 on #11587)
+        if a.thrown != b.thrown or a.site != b.site:
+            # (the stack is a property too: exceptions thrown from different places differ, and two thrown at the
+            # same line of the same frames are equal, Codex round 1 on #11587 and train review on #12256)
             return False
         return (a.identifier == b.identifier and a.message == b.message
                 and _isequal2(a.stack, b.stack, nan_equal) and _isequal2(a.cause, b.cause, nan_equal))
@@ -11027,13 +11061,13 @@ def mexception_(ident, fmt, *args):
     return MException(_text(ident), _sprintf(_text(fmt), args))
 
 
-def _throw(err):
+def _throw(err, keep=False):
     if type(err) is MException:
         e = MatlabError(err.message, err.identifier)
-        # (what a catch gets is a thrown copy, whose stack, not recorded, says where it was thrown: equal only to
-        # itself, two throws on different lines differ, Codex final round on #11587; err itself is unchanged)
-        if err.thrown:
-            # (a caught exception thrown again keeps its own stack: the same exception, rethrow(err))
+        # (what a catch gets is a thrown copy, its stack where it was thrown (caught() records it), err itself
+        # unchanged: throw sets the stack at the throw site, Codex final round on #11587)
+        if keep and err.thrown:
+            # (rethrow keeps a caught exception's original stack: the same exception, MathWorks' rethrow page)
             t = err
         else:
             t = MException(err.identifier, err.message)
@@ -11046,8 +11080,13 @@ def _throw(err):
     raise _err("Input must be an MException object.")
 
 
-@_bi("rethrow", "throw", "throwAsCaller")
+@_bi("rethrow")
 def rethrow_(nargout, err):
+    _throw(err, True)
+
+
+@_bi("throw", "throwAsCaller")
+def throw_(nargout, err):
     _throw(err)
 
 
