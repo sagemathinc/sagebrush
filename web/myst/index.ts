@@ -229,8 +229,11 @@ const named = (rest: string, depth: number): { obj?: true; title?: string | null
   const lines: string[] = [];
   for (let at = 0; at < rest.length; ) {
     const nl = rest.indexOf("\n", at), l = rest.slice(at, nl < 0 ? rest.length : nl);
-    if (!l.trim() || /^ {0,3}(?:`{3}|~{3}|:{3}|#|>|\([^()\s]+\)=[ \t]*$)/.test(l)) break;
+    if (!l.trim() || /^ {0,3}(?:`{3}|~{3}|:{3}|#{1,6}(?:[ \t]|$)|>|\([^()\s]+\)=[ \t]*$)/.test(l)) break;
     if (/^ {0,3}(?:=+|-+)[ \t]*$/.test(l)) return { title: inlineText(lines.join("\n")) };
+    // (what ends a paragraph as CommonMark has it: a list item (an ordered one from 1), a thematic break, an HTML
+    // block; an underline after them is a rule, not a heading's)
+    if (/^ {0,3}(?:[-+*]|1[.)])[ \t]+\S|^ {0,3}(?:(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(l) || HTML_RAW.test(l) || HTML_COMMENT.test(l) || HTML_BLOCK.test(l)) break;
     lines.push(l);
     at = nl < 0 ? rest.length : nl + 1;
   }

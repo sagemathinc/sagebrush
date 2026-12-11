@@ -167,6 +167,18 @@ test("#5522 review: what a run of (label)= targets names keeps its title; a figu
   assert.match(html, new RegExp(`${bare} ${bare} ${link("f", "Read")} ${link("g", "Fig\\. 1")}`));
 });
 
+test("#5522 review 2: a Setext heading's lines are its paragraph's, as CommonMark ends it", () => {
+  const link = (lab: string, s: string) => `<a href="#" class="myst-ref" data-myst-ref="${lab}">${s}</a>`;
+  const bare = (lab: string) => `<span class="myst-ref-missing">${lab} \\(no title: the reference needs its own\\)</span>`;
+  // (a # without a space after it isn't an ATX heading: the line is the heading's)
+  assert.match(one("(topic)=\n\nRelease notes\n#stable\n--------------\n\n{ref}`topic`\n").html, new RegExp(link("topic", "Release notes\\s#stable")));
+  // (a list item, a thematic break or an HTML block ends the paragraph: the underline after it is a rule, no title)
+  for (const src of ["Ordinary paragraph.\n- List item\n---\n", "Ordinary paragraph.\n1. Item\n---\n", "Ordinary paragraph.\n***\n---\n", "Ordinary paragraph.\n<div>\n---\n"])
+    assert.match(one("(topic)=\n\n" + src + "\n{ref}`topic`\n").html, new RegExp(bare("topic")), src);
+  // (an ordered item from 2, or an empty one, doesn't end it: still a heading)
+  assert.match(one("(t)=\nIn 2026\n2. Item\n---\n\n{ref}`t`\n").html, new RegExp(link("t", "In 2026\\s2\\. Item")));
+});
+
 test("#5522: a bare {ref} to another chapter's label with no title stays unlinked too", async () => {
   const toc = "format: jb-book\nroot: intro\nchapters:\n- file: a\n- file: c\n";
   const book = await bookOf({ "_toc.yml": toc, "intro.md": MYST_FM + "# I\n", "a.md": MYST_FM + "# A\n:::{note}\n:name: bn\nN.\n:::\n\n(pic)=\n## ![](p.png)\n", "c.md": MYST_FM + "# C\n" }, "c.ipynb");
