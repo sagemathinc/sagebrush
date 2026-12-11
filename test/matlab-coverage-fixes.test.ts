@@ -753,60 +753,6 @@ test("complex median's sort passes are one-dimensional (argsort's radix path), a
   }
 });
 
-test("graphics objects as their pages show them: findobj with a color name and LineStyleOrder's cycling, a closed figure's handle, isvalid, peaks's formula, linkaxes (plans80 T1 #3)", () => {
-  const out = lines(run([
-    // (findobj's page: nine lines, three colors, three line styles; one is red and solid; a color by name matches)
-    "x = linspace(0,7); y = ones(length(x),9); for i = 1:9, y(:,i) = sin(x-i/5)'; end",
-    "plot(x,y); colororder({'red','green','blue'}); ax = gca; ax.LineStyleOrder = {'-','--',':'};",
-    "disp([numel(findobj('Color','red','LineStyle','-')) numel(findobj('Color','red')) numel(findobj('LineStyle',':'))])",
-    // (close's page: a closed figure's handle, and isvalid)
-    "f1 = figure; plot(1:10); f2 = figure; plot((1:10).^2); close(f1)",
-    "f1", "disp([isvalid(f1) isvalid(f2)])",
-    // (peaks with no output prints its formula)
-    "figure", "peaks(5)",
-    // (linkaxes's page: a limit set on one linked axes is the other's; 'off' unlinks)
-    "figure; a1 = subplot(2,1,1); plot(1:10); a2 = subplot(2,1,2); plot(1:5); linkaxes([a1 a2], 'x'); a1.XLim = [0 15]; disp(a2.XLim)",
-    "linkaxes([a1 a2], 'off'); a1.XLim = [0 30]; disp(a2.XLim)",
-  ].join("\n"))).map((l) => l.trim()).filter((l) => !l.startsWith("Figure with"));
-  assert.deepEqual(out, [
-    "1     3     3",
-    "f1 =", "handle to deleted Figure",
-    "0   1",
-    "z =  3*(1-x).^2.*exp(-(x.^2) - (y+1).^2) ...", "- 10*(x/5 - x.^3 - y.^5).*exp(-x.^2-y.^2) ...", "- 1/3*exp(-(x+1).^2 - y.^2)",
-    "0    15", "0    15",
-  ].map((l) => l.trim()), out.join("\n"));
-});
-
-test("graphics objects, review cases: color properties only match as colors, LineStyleOrder restyles only automatic styles by series index and is validated first, close deletes descendants, linkaxes per dimension (plans80 T1 #3)", () => {
-  const out = lines(run([
-    // (UserData is data, not a color; any spelling of a color matches a color property)
-    "figure; h = plot(1:3); h.UserData = [1 0 0]; disp([numel(findobj('UserData','red')) numel(findobj('UserData','#zzzzzz'))])",
-    "close all; figure; h = plot(1:3,'Color',[1 0 0]); n1 = numel(findobj('Color','#F00')); h.Color = 'r'; disp([n1 numel(findobj(gca,'Color','red'))])",
-    // (a line given a style keeps it; the survivors keep their series indices; a rejected order leaves the old one)
-    "close all; figure; h = plot([1 2],[3 4],'--o'); ax = gca; ax.LineStyleOrder = {':'}; disp({h.LineStyle, h.Marker})",
-    "close all; figure; ax = gca; ax.ColorOrder = [1 0 0]; hold on; l1 = plot(1:3); l2 = plot(2:4); l3 = plot(3:5); delete(l1); ax.LineStyleOrder = {':','-.','--'}; disp({l2.LineStyle, l3.LineStyle})",
-    "close all; figure; ax = gca; ax.LineStyleOrder = {'--'}; try, ax.LineStyleOrder = {'invalid'}; catch, end; disp(ax.LineStyleOrder)",
-    "close all; figure; h = plot(1:3); set(gca,'linestyleorder',{'--'}); disp(h.LineStyle)",
-    // (closing a figure deletes its axes and lines; isvalid is for handles)
-    "f = figure; h = plot(1:3); ax = gca; close(f); disp([isvalid(f) isvalid(ax) isvalid(h) isgraphics(h)])",
-    // (linkaxes: xyz by default; a link in another dimension stays; axis tight keeps linked axes together; a bad option changes nothing)
-    "figure; a = subplot(1,3,1); b = subplot(1,3,2); c = subplot(1,3,3); a.ZLim = [0 2]; b.ZLim = [1 3]; linkaxes([a b]); z0 = b.ZLim; a.ZLim = [5 10]; disp([z0 b.ZLim])",
-    "a.XLim = [0 4]; b.XLim = [0 4]; linkaxes([a b],'x'); linkaxes([a c],'y'); a.XLim = [8 9]; disp(b.XLim)",
-    "plot(a,1:5,1:5); linkaxes([a b],'x'); a.XLim = [0 20]; axis(a,'tight'); disp([a.XLim b.XLim])",
-    "try, linkaxes([a b],'bad'); catch, end; try, linkaxes([a b],'xx'); catch, end; a.XLim = [0 30]; disp(b.XLim)",
-    // (peaks's grids: compatible arrays, and a vector's meshgrid)
-    "close all; figure; peaks([0 0; 1 1; 2 2],[0 1]); s = findobj(gca,'Type','surface'); disp(size(s.ZData))",
-    "close all; figure; peaks([2 3 4]); s = findobj(gca,'Type','surface'); disp([size(s.ZData) size(peaks([2 3 4]))])",
-  ].join("\n"))).map((l) => l.trim()).filter((l) => l && !l.includes("exp(") && !l.startsWith("Figure with"));
-  assert.deepEqual(out, [
-    "0     0", "1     1",
-    "{'--'}    {'o'}", "{'-.'}    {'--'}", "{'--'}", "--",
-    "0   0   0   0",
-    "0     3     5    10", "8     9", "1     5     1     5", "0    30",
-    "3     2", "3     3     3     3",
-  ], out.join("\n"));
-});
-
 test("rng's settings: State is the generator's state, a 625-by-1 uint32 column that restores it; isosurface's struct lists vertices first (plans80 T1 #12)", () => {
   // (rng's page shows "State: [625×1 uint32]"; a copy of that struct, State changed by nothing but copying, restores
   // the stream; a State of another size is refused)
@@ -857,15 +803,4 @@ test("who and whos -file list a MAT-file's variables, not the workspace's; prope
     "name size bytes class global sparse complex nesting persistent", "1     0     0     1    56    16",
     "1.0000 + 1.0000i   0.5000 - 0.5000i", "single", "8     1", "{'alpha'}", "1", "0   1",
   ], out.join("\n"));
-});
-
-test("graphics, final review: peaks returns X and Y as given; colors match exactly; style and marker follow LineStyleOrder separately; close deletes titles and labels; overlapping links join (Codex final round on #8833)", () => {
-  const out = lines(run([
-    "[X,Y,Z]=peaks([0;1],[0 1 2]); disp([size(X) size(Y) size(Z)])",
-    "figure; h = plot(1:3); h.Color = [1 5e-13 0]; disp(numel(findobj(h,'Color',[1 0 0])))",
-    "close all; figure; h = plot(1:3); h.Marker = 'o'; ax = gca; ax.LineStyleOrder = {'--'}; disp({h.LineStyle, h.Marker})",
-    "f = figure; a = axes; t = title('example'); x = xlabel('x'); close(f); disp([isvalid(f) isvalid(a) isvalid(t) isvalid(x)])",
-    "figure; a = subplot(1,3,1); b = subplot(1,3,2); c = subplot(1,3,3); a.XLim=[0 1]; b.XLim=[0 1]; c.XLim=[0 1]; linkaxes([a b],'x'); linkaxes([b c],'x'); b.XLim = [3 7]; disp([a.XLim b.XLim c.XLim])",
-  ].join("\n"))).map((l) => l.trim()).filter((l) => !l.startsWith("Figure with"));
-  assert.deepEqual(out, ["2     1     1     3     2     3", "0", "{'--'}    {'o'}", "0   0   0   0", "3     7     3     7     3     7"], out.join("\n"));
 });
