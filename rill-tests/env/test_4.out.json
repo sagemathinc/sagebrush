@@ -149,6 +149,36 @@
    "status": 1,
    "stderr": "Error in pos.to.env(-1) : no enclosing environment\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "env4-detach-pos-inf",
+   "status": 1,
+   "stderr": "Error in search()[[pos]] : subscript out of bounds\nCalls: detach\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env4-detach-pos-nan",
+   "status": 1,
+   "stderr": "Error in search()[[pos]] : subscript out of bounds\nCalls: detach\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env4-detach-inf-name",
+   "status": 1,
+   "stderr": "Error in search()[[pos]] : subscript out of bounds\nCalls: detach\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env4-mode-skips-database",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] TRUE\n[1] 1\n"
+  },
+  {
+   "id": "env4-break-in-attach-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] \"package:stats\"\n"
   }
  ],
  "file": "rill-tests/env/test_4.R",

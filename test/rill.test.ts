@@ -4145,6 +4145,79 @@ print(json.dumps(r))
   }
 });
 
+// (the TESTS and SEC HOLDs on #11571) non-finite search path positions and lookups through a detached database are
+// an R error or a refusal through the CLI, never a host traceback; attach() stores no binding before its reservation
+test("§9: search path positions of Inf, -Inf and NaN, and a detached database's environment, are handled through the CLI", () => {
+  const srcs: string[] = [];
+  for (const k of ["Inf", "-Inf", "NaN"]) {
+    srcs.push(`pos.to.env(${k})`, `get("x", pos = ${k})`, `ls(${k})`, `exists("x", where = ${k})`, `assign("x", 1, pos = ${k})`,
+      `detach(pos = ${k})`, `attach(list(a = 1)); exists("a", ${k})`);
+  }
+  srcs.push('attach(list(a = 1), name = "L"); e <- pos.to.env(2); detach(); get("sum", envir = e)',
+    'attach(list(a = 1), name = "L"); e <- pos.to.env(2); detach(); exists("sum", envir = e)');
+  for (const src of srcs) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.match(r.stderr, /^Error/m, src);
+    assert.doesNotMatch(r.stderr, /Traceback|File "|\.py|(Overflow|Value|Attribute|Key)Error|\/home\/|\/scratch\//, src);
+  }
+});
+
+test("environments: attach() reserves its database before storing a binding", () => {
+  const got = py(`
+import json, io
+import _rill
+from _rill import mem, envs
+from _rill.eval import Session
+from _rill.parse import parse
+from _rill.values import RList, RVector
+out = io.StringIO()
+s = Session(out.write, out.write)
+n = 70000
+s.globals["big"] = RList([RVector("integer", [i]) for i in range(n)], {"names": RVector("character", ["v%d" % i for i in range(n)])})
+stored = []
+class Spy(dict):
+    def __setitem__(self, k, v):
+        stored.append(mem.open_bytes())
+        dict.__setitem__(self, k, v)
+Base = envs.EnvFrame
+class SpyFrame(Base):
+    def __init__(self, *a):
+        Base.__init__(self, *a)
+        self.bindings = Spy()
+envs.EnvFrame = SpyFrame
+# (and no copy of the 70,000 items, as a list, before the reservation)
+import builtins
+copies = []
+def spy_list(*a):
+    out = builtins.list(*a)
+    if len(out) >= 1000:
+        copies.append(mem.open_bytes())
+    return out
+envs.list = spy_list
+real = mem._allowance
+mem._allowance = lambda: (64 * 1024 - mem.open_bytes(), None)
+r = {}
+try:
+    s.evaluate(parse("attach(big)")[0])
+    r["big"] = "ran"
+except Exception as e:
+    r["big"] = type(e).__name__
+r["stored while refusing"] = len(stored)
+r["copied before reserving"] = sum(1 for b in copies if b == 0)
+del envs.list
+mem._allowance = real
+del stored[:]
+s.evaluate(parse("attach(list(a = 1, b = 2), name = 'small')")[0])
+r["small stored under a reservation"] = len(stored) == 2 and all(b > 0 for b in stored)
+envs.EnvFrame = Base
+r["open"] = mem.open_bytes()
+print(json.dumps(r))
+`);
+  assert.deepEqual(got, { big: "SagebrushMemoryError", "stored while refusing": 0, "copied before reserving": 0,
+    "small stored under a reservation": true, open: 0 });
+});
+
 test("dplyr: filter(), arrange() and mutate() results are admitted as [ admits them", () => {
   const got = py(`
 import json, io

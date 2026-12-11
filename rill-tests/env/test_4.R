@@ -131,3 +131,19 @@ g <- function() pos.to.env(-1)$x
 f()
 #-- env4-pos-to-env-minus-one-top
 pos.to.env(-1)
+#-- env4-detach-pos-inf
+detach(pos = Inf)
+#-- env4-detach-pos-nan
+detach(pos = NaN)
+#-- env4-detach-inf-name
+detach(Inf)
+#-- env4-mode-skips-database
+attach(list(x = function() 2), name = "A", warn.conflicts = FALSE)
+attach(list(x = 1), name = "B", warn.conflicts = FALSE)
+get("x", mode = "function")()
+exists("x", mode = "function")
+get("x")
+#-- env4-break-in-attach-argument
+for (i in 1:2) { attach({break; list(a = 1)}); cat("ran") }
+i
+search()[2]
