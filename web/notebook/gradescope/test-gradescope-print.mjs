@@ -706,6 +706,52 @@ try {
     await ev(`(() => { const nb = sagebrush.notebook; nb.detach(); nb.discardUnsaved(); return 1; })()`);
   }
 
+  // (#5971, review round 2) A's Remove outline written while A is opened again over its older copy: the outline found
+  // from the headings is drawn at once, and a budget typed into Exercise 1 before it is measured leaves Exercise 2 its
+  // own: the handout's pages plus one, not the placeholder
+  {
+    const tpl = `document.querySelector("dialog.gs-tpl")`;
+    const two = (pages) => ({ gradescope: { v: 1, paper: "letter", exercises: [
+      { id: "exercise-1", title: "Old 1", cell: "e1", pages: pages[0] }, { id: "exercise-2", title: "Old 2", cell: "e2", pages: pages[1] }] } });
+    const long = Array.from({ length: 150 }, (_, i) => `x${i} = ${i}`).join("\n");
+    const docA = { mode: "python", name: "Homework A", metadata: two([2, 2]), cells: [
+      md("f0", "# Homework A"), md("e1", "## Exercise 1. Sums"), { id: "c1", code: "1 + 1", outputs: [] },
+      md("e2", "## Exercise 2. Long"), { id: "c2", code: long, outputs: [] }] };
+    const docB = { ...notebook({}), name: "Homework B" };
+    await ev(`(async () => { const s = window.__gsMkR("rr", ${JSON.stringify(docA)}); await sagebrush.notebook.attach(s); s.hold = true; return 1; })()`);
+    await openT();
+    await until(`${tpl}.querySelectorAll("tr").length === 3 && !/Measuring/.test(${tpl}.innerText)`, 20000);
+    await click("Remove outline");
+    await until(`/Saving…/.test(${tpl}.innerText)`, 5000);
+    await ev(`${tpl}?.remove()`);
+    await ev(`(async () => { await sagebrush.notebook.attach(window.__gsMkR("rrB", ${JSON.stringify(docB)})); return 1; })()`);
+    await ev(`(async () => { await sagebrush.notebook.attach(window.__gsRs.rr); return 1; })()`);
+    await openT();
+    await until(`${tpl}.querySelectorAll("tr").length === 3 && !/Measuring/.test(${tpl}.innerText)`, 20000);
+    // (5 typed into Exercise 1 as soon as the headings' outline shows, while it is measured)
+    const typing = await ev(`new Promise((done) => {
+      const first = () => [...${tpl}.querySelectorAll("tr")][1]?.querySelector("input[type=text]")?.value;
+      const mo = new MutationObserver(() => {
+        if (first() !== "Exercise 1") return;
+        mo.disconnect();
+        const i = [...${tpl}.querySelectorAll("tr")][1].querySelector("input[type=number]");
+        const measuring = /Measuring/.test(${tpl}.querySelector(".sub").textContent);
+        i.value = "5"; i.dispatchEvent(new Event("input"));
+        done(measuring);
+      });
+      mo.observe(${tpl}, { childList: true, subtree: true });
+      window.__gsRs.rr.release();
+    })`);
+    await until(`!/Measuring|Saving…/.test(${tpl}.innerText)`, 20000);
+    const takes = await ev(`Number([...${tpl}.querySelectorAll("tr")][2].children[2].textContent.match(/\\d+/)?.[0] ?? 0)`);
+    await click("Save outline");
+    await until(`!/Saving…/.test(${tpl}.innerText) && /Saved in this notebook|Not saved/.test(${tpl}.innerText)`, 10000);
+    const got = await ev(`JSON.stringify(sagebrush.notebook.snapshot().metadata?.gradescope?.exercises?.map((e) => e.pages) ?? null)`);
+    ok(typing && takes >= 2 && got === JSON.stringify([5, takes + 1]), `a budget typed into the headings' outline before it is measured leaves the other exercise its own budget (typed while measuring: ${typing}, Exercise 2 takes ${takes}): saved ${got}`);
+    await ev(`${tpl}?.remove()`);
+    await ev(`(() => { const nb = sagebrush.notebook; nb.detach(); nb.discardUnsaved(); return 1; })()`);
+  }
+
   // nothing to lay out
   await load({ mode: "python", cells: [md("m", "# Notes"), { id: "c", code: "1", outputs: [] }] });
   await open();
