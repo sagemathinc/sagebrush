@@ -60,6 +60,8 @@ test("each widening operation is refused one byte under the typed buffers it all
       // before it is made; Codex review of #9311)
       "E16 = np.ones(16); E2 = rng.standard_normal((40, 30)).T[:, ::-1]; E32 = rng.standard_normal(500).astype(np.float32)",
       "BT = np.ones((5, 6, 1, 1)).swapaxes(0, 1); ONE = np.ones((1, 1)); CBT = (np.ones((5, 6, 2, 2)) + 1j).swapaxes(0, 1); CTWO = np.ones((2, 2), complex)",
+      // (upper_inverse, Rill's chol2inv: a contiguous U and a transposed view of one, which view() copies)
+      "UT = rng.standard_normal((70, 70)) + 70 * np.eye(70); UTV = UT.T.copy().T",
     ].join("\n"),
   });
   const main = Obj.getattr(require("../src/runtime").R.importModule("__main__"), "__dict__");
@@ -100,6 +102,8 @@ test("each widening operation is refused one byte under the typed buffers it all
     // which is counted too, below: astra ND657-ADMIT-1, at astra's n = 1024)
     ["cholesky int64", () => call("L", "cholesky", [g("SPDI")])],
     ["cholesky of a view", () => call("L", "cholesky", [g("SPDT")])],
+    ["upper_inverse", () => call("L", "upper_inverse", [g("UT")])],
+    ["upper_inverse of a view", () => call("L", "upper_inverse", [g("UTV")])],
     ["eigh", () => call("L", "eigh", [g("SPD"), false])],
     ["eig", () => call("L", "eig", [g("S"), false])],
     ["eig complex", () => call("L", "eig", [g("ROT"), false])],
@@ -130,6 +134,12 @@ test("each widening operation is refused one byte under the typed buffers it all
           f();
           np.ARRAY_LIMITS.bytes = saved.bytes;
         }
+      }
+      // (upper_inverse on engine/nd: its typed buffers and the growth of the module's memory within what it admits,
+      // 5 n^2 float64s: U's copy, X and the result, and the module's U and X)
+      if (name.startsWith("upper_inverse") && nd.ndPath().path === "engine/nd") {
+        const grew = nd.ndMemoryBytes() - w0;
+        assert.ok(A + grew <= 8 * 5 * 70 * 70, `${name}: ${A} typed + ${grew} grown > admitted ${8 * 5 * 70 * 70}`);
       }
       assert.ok(A > 0, `${name}: allocates something`);
       np.ARRAY_LIMITS.bytes = A - 1;

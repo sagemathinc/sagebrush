@@ -11,8 +11,9 @@
 //                                         them (packed by the recorded seconds in test/node-test-weights.json, the
 //                                         heaviest first into the shard node --test would finish soonest with it, at
 //                                         the command's --test-concurrency; a file not recorded weighs the
-//                                         median; with no weights, every Nth file from the Kth; either way each file
-//                                         runs in exactly one shard):
+//                                         median; each file runs in exactly one shard, so a shard that can't read or
+//                                         parse the weights, or finds no {file: seconds} object there, fails rather
+//                                         than plan alone by another rule):
 //                                         the files without a quarantined test in one run, and each file with one in a
 //                                         run of its own, with --test-skip-pattern=^name$ for its entries (the name
 //                                         exactly, as a test's own name or its full nested name).  node --test applies
@@ -206,14 +207,23 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       console.error("::error::quarantine.mjs run: no test files given");
       process.exit(1);
     }
-    // (the shards' weights: the seconds each test file took in CI, test/node-test-weights.json; missing or unreadable,
-    // the shards fall back to every Nth file, still each file once)
+    // (the shards' weights: the seconds each test file took in CI, test/node-test-weights.json, which is tracked.  Each
+    // shard reads them by itself, so one that can't (missing, unreadable, not JSON, not a {file: seconds} object) fails:
+    // falling back alone to every Nth file would plan by another rule than the shards that read them, and run some files
+    // twice and others in no shard, issue #6574)
     let weights = null;
     if (shard) {
+      const wfile = process.env.SB_TEST_WEIGHTS || WEIGHTS;
       try {
-        weights = JSON.parse(readFileSync(process.env.SB_TEST_WEIGHTS || WEIGHTS, "utf8"));
+        // (decoded strictly: "utf8" would turn a corrupt byte into U+FFFD, a key naming no file, and plan without it)
+        weights = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(wfile)));
       } catch (err) {
-        console.error(`quarantine: no shard weights (${err.code ?? err.message}): every ${shard[1]}th file`);
+        console.error(`::error::quarantine.mjs run: can't read the shard weights ${wfile} (${err.code ?? err.message}), so shard ${shard.join("/")} can't agree with the others on its files`);
+        process.exit(1);
+      }
+      if (weights === null || typeof weights !== "object" || Array.isArray(weights)) {
+        console.error(`::error::quarantine.mjs run: the shard weights ${wfile} aren't a {file: seconds} object, so shard ${shard.join("/")} can't agree with the others on its files`);
+        process.exit(1);
       }
     }
     // (the slots node --test runs a shard's files in: the command's --test-concurrency=N, else node's default)

@@ -243,3 +243,45 @@ print("alpha column array", rows(ca.get_facecolors()), rows(ca.get_edgecolors())
 print("alpha nested list", rows(na.get_facecolors()), rows(na.get_edgecolors()))
 print("alpha float32 to the colormap", rows(fa.get_facecolors()), rows(fa.get_edgecolors()))
 print("plotnonfinite all positions", rows(pa.get_facecolors()), rows(pa.get_edgecolors()))
+# what .tolist() hides: the sizes' dtype and shape (a float32 buffer stays float32), the colors' shape and dtype
+# ('none' is (0, 4), not (0,)), edges given apart from the faces, before and after the drawing; mapped colors after it
+
+
+def meta(a):
+    # the getter's own result, not np.asarray of it: a list would have no dtype or shape to print
+    try:
+        return (type(a).__name__, a.dtype.name, a.shape)
+    except AttributeError as e:
+        return (type(a).__name__, "AttributeError: %s" % e)
+
+
+def kinds(s):
+    return meta(s.get_sizes()) + meta(s.get_facecolors()) + meta(s.get_edgecolors())
+
+
+fig, ax = plt.subplots()
+kc = [("default", ax.scatter([1, 2], [3, 4])),
+      ("s scalar", ax.scatter([1, 2], [3, 4], s=20)),
+      ("s list", ax.scatter([1, 2], [3, 4], s=[10, 20])),
+      ("s float32 array", ax.scatter([1, 2], [3, 4], s=np.array([4.5, 9.0], dtype=np.float32))),
+      ("s array.array f", ax.scatter([1, 2], [3, 4], s=array.array("f", [5.25, 7.5]))),
+      ("s memoryview f", ax.scatter([1, 2], [3, 4], s=memoryview(array.array("f", [5.25, 7.5])))),
+      ("s array.array d", ax.scatter([1, 2], [3, 4], s=array.array("d", [5.25, 7.5]))),
+      ("s array.array q", ax.scatter([1, 2], [3, 4], s=array.array("q", [5, 7]))),
+      ("s memoryview Q", ax.scatter([1, 2], [3, 4], s=memoryview(array.array("Q", [5, 7])))),
+      ("color none alpha", ax.scatter([1, 2], [3, 4], color="none", alpha=0.4)),
+      ("c none", ax.scatter([1, 2], [3, 4], c="none")),
+      ("c none no points", ax.scatter([], [], c="none")),
+      ("c none in list", ax.scatter([1, 2], [3, 4], c=["none", "red"])),
+      ("c red no points", ax.scatter([], [], c="red")),
+      ("empty", ax.scatter([], [])),
+      ("edge none", ax.scatter([1, 2], [3, 4], color="red", edgecolors="none")),
+      ("edge black", ax.scatter([1, 2], [3, 4], color="red", edgecolors="k")),
+      ("face none edge red", ax.scatter([1, 2], [3, 4], c="none", edgecolors="red")),
+      ("edge none no points", ax.scatter([], [], color="red", edgecolors="none"))]
+for label, s in kc:
+    print("kinds", label, kinds(s))
+kc.append(("mapped", ax.scatter([1, 2, 3], [1, 2, 3], c=[1, 2, 3])))
+fig.canvas.draw()
+for label, s in kc:
+    print("kinds drawn", label, kinds(s))
