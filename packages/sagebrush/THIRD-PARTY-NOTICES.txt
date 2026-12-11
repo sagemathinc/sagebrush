@@ -197,9 +197,9 @@ polynomial routines, `poly`, `roots`, `polyint`, `polyder`, `polyfit`,
 (`numpy/_core/function_base.py`)), `lib/numpy/polynomial/` (NumPy's
 `numpy/polynomial` package, its docstrings removed), `src/runtime/numpy.ts` (array printing;
 complex powers, `cmul`, `cdiv` and `cpow`, from `npy_cpow` in
-`numpy/_core/src/npymath/npy_math_complex.c.src`; the complex64 product and quotient in float, `cmul32` and `cdiv32`,
-from the `CFLOAT` multiply and divide loops of `numpy/_core/src/umath/` (Smith's
-division); the complex reciprocal,
+`numpy/_core/src/npymath/npy_math_complex.c.src`; the complex64 scalar product in float, `cmul32`, as NumPy's `nc_prod`
+(`numpy/_core/src/umath/scalarmath.c.src`), and quotient, `cdiv32`, from its `CFLOAT` divide loop in
+`numpy/_core/src/umath/` (Smith's division); the complex reciprocal,
 `crecip`, from `numpy/_core/src/umath/loops.c.src`; and the `**` operator's
 routes, `fastScalarPower`, from `fast_scalar_power` in
 `numpy/_core/src/multiarray/number.c`; `arange`'s length and values, from
