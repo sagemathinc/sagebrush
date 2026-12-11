@@ -723,7 +723,17 @@ def _assert_2d(*arrays):
 
 
 def _dot(a, b, out=None):
-    return _np.dot(a, b) if out is None else _np.dot(a, b, out=out)
+    # (an out checked before it is written, as NumPy's dot checks it: of the product's dtype and number of dimensions
+    # and C-contiguous, then of its shape; a refused out keeps its values)
+    if out is None or not isinstance(out, _np.ndarray):
+        return _np.dot(a, b) if out is None else _np.dot(a, b, out=out)
+    r = _np.asarray(_np.dot(a, b))
+    if out.ndim != r.ndim or out.dtype != r.dtype or not out.flags.c_contiguous:
+        raise ValueError("output array is not acceptable (must have the right datatype, number of dimensions, and be a C-Array)")
+    if out.shape != r.shape:
+        raise ValueError("output array has wrong dimensions")
+    out[...] = r
+    return out
 
 
 def _multi_dot(arrays, order, i, j, out=None):

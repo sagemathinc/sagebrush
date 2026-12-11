@@ -325,3 +325,64 @@ show("repeat list", lambda: np.repeat([[1, 2], [3, 4]], [1, 2], axis=0))
 show("repeat scalar", lambda: np.repeat(np.int64(3), 2))
 show("repeat bad axis", lambda: np.repeat([1, 2], 2, axis=1))
 show("repeat bad axis type", lambda: np.repeat([1, 2], 2, axis=1.0))
+
+# ---------------------------------------------------------------- final-round witnesses
+# multi_dot's out checked before it is written: a refused out keeps its values
+mv, mA = np.array([2, 3]), np.array([[1, 2], [3, 4]])
+mout = np.full((), -1, dtype=int)
+show("multi_dot 0-d out refused", lambda: np.linalg.multi_dot([mv, mA, mv], out=mout))
+show("multi_dot 0-d out kept", lambda: mout)
+mout2 = np.zeros((2, 2))
+show("multi_dot wrong-shape out refused", lambda: np.linalg.multi_dot([np.ones((1, 2)), np.ones((2, 3)), np.ones((3, 1))], out=mout2))
+show("multi_dot wrong-shape out kept", lambda: mout2)
+mout3 = np.zeros((1, 1), int)
+show("multi_dot (1,1) out", lambda: np.linalg.multi_dot([mv, mA, mv], out=mout3))
+show("multi_dot (1,1) out written", lambda: mout3)
+mout4 = np.zeros((2, 2), int)
+show("multi_dot out is returned", lambda: np.linalg.multi_dot([mA, mA, mA], out=mout4) is mout4)
+show("multi_dot float out for int product", lambda: np.linalg.multi_dot([mA, mA, mA], out=np.zeros((2, 2))))
+
+
+class Flipping:
+    # (an __array__ answering differently after its first call)
+    calls = 0
+
+    def __array__(self, dtype=None, copy=None):
+        Flipping.calls += 1
+        return np.array([-1.0, 0.0, 1.0]) if Flipping.calls == 1 else np.array([1.0, 0.0, -1.0])
+
+
+show("heaviside converts once", lambda: np.heaviside(Flipping(), 0.5))
+show("heaviside conversions", lambda: Flipping.calls)
+u64 = np.array([10], np.uint64)
+show("gcd uint64 weak int", lambda: np.gcd(u64, 5))
+show("lcm uint64 weak int", lambda: np.lcm(u64, 5))
+show("gcd weak int uint64", lambda: np.gcd(5, u64))
+show("vectorize otypes U", lambda: np.vectorize(lambda x: x, otypes="U")([1, 22]))
+show("vectorize otypes str", lambda: np.vectorize(lambda x: x, otypes=[str])([1, 2]))
+show("vectorize otypes object list results", lambda: np.vectorize(lambda x: [x], otypes=[object])([1, 2]).tolist())
+vcalls = []
+show("vectorize scalar signature", lambda: np.vectorize(lambda x: vcalls.append(x) or x + 1, signature="()->()")([1, 2]))
+show("vectorize scalar signature calls", lambda: len(vcalls))
+show("vectorize scalar signature 0-d", lambda: np.vectorize(lambda x: x + 1, signature="() -> ()")(1))
+show("vectorize scalar signature two outputs",
+     lambda: np.vectorize(lambda x, y: (x + y, x * 1.5), signature="(),()->(),()")([1, 2], 3))
+show("vectorize scalar signature otypes", lambda: np.vectorize(lambda x: x, signature="()->()", otypes="d")([1, 2]))
+show("vectorize scalar signature first dtype", lambda: np.vectorize(lambda x: x * 0.5 if x > 1 else x, signature="()->()")([1, 3]))
+show("vectorize scalar signature size 0", lambda: np.vectorize(lambda x: x, signature="()->()")([]))
+show("vectorize scalar signature args", lambda: np.vectorize(lambda x: x, signature="()->()")(1, 2))
+show("vectorize scalar signature outputs", lambda: np.vectorize(lambda x: (x, x), signature="()->()")([1]))
+show("vectorize scalar signature outputs 2", lambda: np.vectorize(lambda x: x, signature="()->(),()")([1]))
+raw2 = np.frombuffer(b"\x02\x00", dtype=bool).reshape(-1, 1)
+show("unique axis raw bool bytes", lambda: np.unique(raw2, axis=0).tobytes())
+show("unique raw bool return_index", lambda: np.unique(np.frombuffer(b"\x02\x01\x00", dtype=bool), return_index=True))
+show("unique equal_nan False", lambda: np.unique([np.nan, 2, np.nan], equal_nan=False))
+show("unique equal_nan False float32", lambda: np.unique(np.array([np.nan, 1, np.nan], np.float32), equal_nan=False))
+show("unique equal_nan True", lambda: np.unique([np.nan, 2, np.nan]))
+show("nan_to_num complex array nan", lambda: np.nan_to_num([complex(np.nan, 1), 2j, complex(np.nan, 3)], nan=[1, 2, 3]))
+show("nan_to_num float array replacements",
+     lambda: np.nan_to_num([np.nan, np.inf, -np.inf, 1.0], nan=[5, 6, 7, 8], posinf=[1, 2, 3, 4], neginf=[-1, -2, -3, -4]))
+show("correlate mode beyond C int", lambda: np.correlate([1], [2], mode=2 ** 31))
+show("convolve mode below C int", lambda: np.convolve([1], [2], mode=-2 ** 31 - 1))
+show("convolve mode C int min", lambda: np.convolve([1], [2], mode=-2 ** 31))
+show("iinfo list", lambda: np.iinfo([1, 2]))
