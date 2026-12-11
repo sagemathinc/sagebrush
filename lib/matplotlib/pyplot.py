@@ -1254,11 +1254,43 @@ def _fill_between_given(v):
     import numpy as np
     if isinstance(v, np.ndarray) or isinstance(v, (str, bytes)):
         return v
+    # (a buffer keeps its item type, as NumPy reads its buffer: array('B') is uint8, a bytearray uint8)
+    code = getattr(v, "typecode", None) or getattr(v, "format", None) or ("B" if isinstance(v, bytearray) else None)
+    if code is not None and code.lstrip("@=<>!") in _BUFFER_DTYPES:
+        return np.array(list(v.tolist() if hasattr(v, "tolist") else v), dtype=_BUFFER_DTYPES[code.lstrip("@=<>!")])
     if hasattr(v, "tolist") and not isinstance(v, np.generic):
         return v.tolist()
     if np.iterable(v):
         return list(v)
     return v
+
+
+_BUFFER_DTYPES = {"b": "int8", "B": "uint8", "h": "int16", "H": "uint16", "i": "int32", "I": "uint32", "l": "int64",
+                  "L": "uint64", "q": "int64", "Q": "uint64", "f": "float32", "d": "float64", "?": "bool"}
+
+
+def _fill_between_sub(a, b, dtype):
+    """a - b as NumPy subtracts two items of an array's type: integers wrap around its width, booleans refused"""
+    import numpy as np
+    k = dtype.kind
+    if k == "b":
+        raise TypeError("numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor, the `^` "
+                        "operator, or the logical_xor function instead.")
+    return _fill_between_wrap(int(a) - int(b), dtype) if k in "iu" else a - b
+
+
+def _fill_between_add(a, b, dtype):
+    """a + b as NumPy adds two items of an array's type: integers wrap around its width, booleans or'ed"""
+    k = dtype.kind
+    if k == "b":
+        return bool(a) or bool(b)
+    return _fill_between_wrap(int(a) + int(b), dtype) if k in "iu" else a + b
+
+
+def _fill_between_wrap(v, dtype):
+    bits = dtype.itemsize * 8
+    v %= 1 << bits
+    return v - (1 << bits) if dtype.kind == "i" and v >= 1 << (bits - 1) else v
 
 
 def _fill_between_array(v, name):
@@ -1274,6 +1306,10 @@ def _fill_between_array(v, name):
                                   "dates) is not in Sagebrush yet")
     if a.ndim > 1:
         raise ValueError("%r is not 1-dimensional" % name)
+    if a.dtype.kind == "O":
+        # (as matplotlib's masked_invalid: NumPy's isfinite refuses an object array)
+        raise TypeError("ufunc 'isfinite' not supported for the input types, and the inputs could not be safely coerced "
+                        "to any supported types according to the casting rule ''safe''")
     return a
 
 
@@ -1332,9 +1368,10 @@ def _fill_between_rings(x, y1, y2, where, interpolate, step):
         else:
             i += 1
 
-    def root(x0, xp, fp):
-        # (np.interp over xp sorted, as matplotlib's _get_diff_root)
-        order = sorted(range(len(xp)), key=lambda k: xp[k])
+    def root(x0, xp, fp, masked):
+        # (np.interp over xp sorted, as matplotlib's _get_diff_root: a masked value (not finite) sorted last, as a
+        # masked array's argsort puts it)
+        order = sorted(range(len(xp)), key=lambda k: (1, k) if masked[k] else (0, xp[k]))
         return float(np.interp(x0, [xp[k] for k in order], [fp[k] for k in order]))
 
     def crossing(idx):
@@ -1348,9 +1385,11 @@ def _fill_between_rings(x, y1, y2, where, interpolate, step):
                 return tl[idx], f1l[idx]
         # (the difference in the curves' own type, as NumPy subtracts them: an unsigned one wraps around, a boolean
         # one is refused)
-        diff = _fill_between_float(np.asarray(f1n[im1:idx + 1] - f2n[im1:idx + 1])).tolist()
-        rt = root(0, diff, ts)
-        return rt, root(rt, ts, f1s)
+        dt = np.result_type(f1n.dtype, f2n.dtype)
+        diff = [float(_fill_between_sub(a, b, dt))
+                for a, b in zip(f1n[im1:idx + 1].astype(dt).tolist(), f2n[im1:idx + 1].astype(dt).tolist())]
+        rt = root(0, diff, ts, badl[im1:idx + 1])
+        return rt, root(rt, ts, f1s, [not math.isfinite(v) for v in ts])
 
     def stepped(ts, a, b):
         m = len(ts)
@@ -1364,7 +1403,8 @@ def _fill_between_rings(x, y1, y2, where, interpolate, step):
             yb = [v for k in range(m) for v in ((b[k],) if k == 0 else (b[k - 1], b[k]))]
         elif step == "mid":
             # (the midpoints in x's own type, as NumPy adds them: an unsigned one wraps around, booleans or'ed)
-            mids = _fill_between_float(np.asarray((tn_r[:-1] + tn_r[1:]) / 2)).tolist() if m > 1 else []
+            items = tn_r.tolist()
+            mids = [float(_fill_between_add(items[k], items[k + 1], tn_r.dtype)) / 2 for k in range(m - 1)]
             xs = [ts[0]] + [v for k in range(m - 1) for v in (mids[k],) * 2] + [ts[-1]]
             ya = [v for k in range(m) for v in (a[k], a[k])]
             yb = [v for k in range(m) for v in (b[k], b[k])]
