@@ -462,8 +462,11 @@ export class CocalcProjectStore {
   markEdited() { this.editGen++; if (this.state === "clean") this.setState("dirty"); }
   runStarted() { this.running++; }
   runEnded() { this.running = Math.max(0, this.running - 1); }
+  /** Typing not yet handed to a save (the notebook saves 500 ms after the last change): counted as unsaved, so a
+   *  change from elsewhere seen meanwhile asks instead of merging over it.  On until the page says otherwise. */
+  markTyping(on) { this.typing = !!on; }
   /** Whether anything here isn't in the project's file. */
-  hasUnsaved() { return this.editGen > this.savedGen || this.running > 0 || this.pending !== null || this.inflight !== null || this.refusedDoc != null; }
+  hasUnsaved() { return this.editGen > this.savedGen || this.running > 0 || !!this.typing || this.pending !== null || this.inflight !== null || this.refusedDoc != null; }
   /** The edits chosen to be discarded (sign-out and discard): none counts as unsaved any more. */
   discardUnsaved() { this.refusedDoc = null; this.pending = null; this.savedGen = this.editGen; this.running = 0; }
 

@@ -118,7 +118,7 @@ export async function finishCocalcEntry(entry, { open, root, doc = globalThis.do
     if (store) {
       // (saving wired before the file opens, so the offers its first read finds are shown: the notebook's edits and
       //  runs (none while it loads), the "changed on disk" dialog, the offers of drafts and recovery copies)
-      const unwire = writes && notebook ? wireEntryWrites({ store, notebook, root: dialogRoot, doc, confirm, onCopy: (p) => status(`Saved a copy in the project as ${p}.`) }) : null;
+      const unwire = writes && notebook ? wireEntryWrites({ store, notebook, root: dialogRoot, doc, confirm, onCopy: (p, o) => status(o?.kept ? `Saved a copy in the project as ${p}. You kept editing meanwhile, so this notebook still has your newer edits: choose again what to do with them.` : `Saved a copy in the project as ${p}.`) }) : null;
       // (the store closed (sign-out, or the page leaving the file): the wiring off, and this tab stops answering for its
       //  drafts, so no listener is left on a dead store)
       if (unwire || tabs) store.onClose(() => { unwire?.(); tabs?.close(); });
