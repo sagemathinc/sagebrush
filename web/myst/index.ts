@@ -206,8 +206,11 @@ const HTML_ALONE = /^ {0,3}(?:<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\
 
 // what docutils passes over to find what a (label)= target names: blank lines, other targets, Markdown cell breaks (+++),
 // HTML comments (to the end of the line their --> is on, as CommonMark ends that block)
-const INVISIBLE = /^(?:[ \t]*\n| {0,3}\([^()\s]+\)=[ \t]*(?:\n|$)| {0,3}\+\+\+[^\n]*(?:\n|$)| {0,3}<!--[\s\S]*?-->[^\n]*(?:\n|$))/;
-const invisible = (s: string) => { for (let m; s && (m = INVISIBLE.exec(s)); ) s = s.slice(m[0].length); return s; };
+const INVISIBLE = /(?:[ \t]*\n| {0,3}\([^()\s]+\)=[ \t]*(?:\n|$)| {0,3}\+\+\+[^\n]*(?:\n|$)| {0,3}<!--[\s\S]*?-->[^\n]*(?:\n|$))/y;
+// (the offset past them from `at`)
+const invisible = (s: string, at = 0) => {
+  for (let m; ; at += m[0].length) { INVISIBLE.lastIndex = at; if (!(m = INVISIBLE.exec(s)) || !m[0]) return at; }
+};
 
 /** The index of a notebook's Markdown cells, in order: labels (a Map: no inherited names), each
  * directive's number and anchor, each (label)= target's anchor.  `start`: each kind's count before this notebook
@@ -230,6 +233,8 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
   let pending: { lab: string; o: Occurrence }[] = [], carry = false, following = "";
   const scan = (text: string, cell: string, depth: number, quote = 0) => {
     const ds = idx.directives.get(cell)!, ts = idx.targets.get(cell)!;
+    // (what the last target looked past to: every target in that run names the same, so a long run is read once)
+    let seen: { from: number; end: number; h: RegExpExecArray | null; obj: Directive | null; last: boolean } | null = null;
     let pos = 0, fence: [string, number] | null = null, html: RegExp | null = null, blank = true;
     while (pos < text.length) {
       const nl = text.indexOf("\n", pos), line = text.slice(pos, nl < 0 ? text.length : nl);
@@ -318,11 +323,15 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
         // (what it names: the heading after it, a table or figure right after it (labelled when it is read), else the
         // label; past blank lines, other targets, comments and cell breaks, which docutils passes over; at the end of a
         // cell, the next cell's first)
-        let rest = invisible(text.slice(next));
-        const last = !rest.trim() && depth === 0 && quote === 0 && !!following;
-        if (last) rest = invisible(following);
-        const h = /^ {0,3}#{1,6}[ \t]+([^\n]*)/.exec(rest);
-        const obj = !h && /^ {0,3}(?:`{3,}|~{3,}|:{3,})\{(?:table|figure)\}/.test(rest) ? matchDirective(rest) : null;
+        if (!seen || next < seen.from || next > seen.end) {
+          const end = invisible(text, next);
+          let rest = text.slice(end);
+          const last = !rest.trim() && depth === 0 && quote === 0 && !!following;
+          if (last) rest = following;
+          const h = /^ {0,3}#{1,6}[ \t]+([^\n]*)/.exec(rest);
+          seen = { from: next, end, h, obj: !h && /^ {0,3}(?:`{3,}|~{3,}|:{3,})\{(?:table|figure)\}/.test(rest) ? matchDirective(rest) : null, last };
+        }
+        const { h, obj, last } = seen;
         // (Sphinx's labels are case-folded: (MixedCase)= is mixedcase's)
         if (obj && (obj.name === "table" || obj.name === "figure") && depth < MAX_DEPTH) { pending.push({ lab: fold(t[1]), o }); carry ||= last; }
         else label(fold(t[1]), "target", h ? headingText(h[1]) : t[1], cell, o);
@@ -330,13 +339,22 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
       pos = next;
     }
   };
+  // (past each cell's end: the next Markdown cell's first text past what docutils passes over, through cells that hold
+  // nothing else, up to another kind of cell; `empty`: a cell that holds nothing else)
+  const after: string[] = [], empty: boolean[] = [];
+  for (let i = cells.length - 1; i >= 0; i--) {
+    const c = cells[i], n = cells[i + 1];
+    empty[i] = !c.text.slice(invisible(c.text)).trim();
+    after[i] = !n || n.apart ? "" : empty[i + 1] ? after[i + 1] : n.text.slice(invisible(n.text));
+  }
   cells.forEach((c, i) => {
     idx.texts.set(c.id, c.text);
     idx.directives.set(c.id, []);
     idx.targets.set(c.id, []);
-    following = cells[i + 1] && !cells[i + 1].apart ? cells[i + 1].text : "";
+    following = after[i];
     scan(c.text, c.id, 0);
-    if (!carry) pending = [];
+    // (targets carried into a cell of nothing else go on to the object after it)
+    if (!carry && !(empty[i] && after[i])) pending = [];
     carry = false;
   });
   return idx;
@@ -345,8 +363,8 @@ export function buildIndex(cells: { id: string; text: string; apart?: boolean }[
 // ---------------------------------------------------------------- rendering
 
 // (the kinds a reference role reaches, as Sphinx's domains part them: {eq} an equation's, {prf:ref} a proof box's,
-// {ref} and {numref} the rest)
-const reaches = (role: string, kind: string) => (role === "eq" ? kind === "math" : role === "prf:ref" ? has(PRF, kind) : kind !== "math" && !has(PRF, kind));
+// {numref} a table's or a figure's (an unnumbered heading has no number), {ref} the rest)
+const reaches = (role: string, kind: string) => (role === "eq" ? kind === "math" : role === "prf:ref" ? has(PRF, kind) : role === "numref" ? has(NUMREF, kind) : kind !== "math" && !has(PRF, kind));
 /** For a label this notebook gives one object twice: the book's definition of it in another chapter that `role`
  * reaches (this chapter's saved one isn't this notebook's), with the key the book has it under; else null. */
 export function elsewhere(book: Book | null | undefined, lab: string, role: string): [string, BookLabel] | null {
@@ -660,12 +678,14 @@ export function attach(nb: Notebook) {
       // (in a book, its own chapter's number is the TOC's)
       const counts = book && book.own >= 0 ? book.chapters[book.own].counts : undefined;
       if (book && book.own >= 0) chapter = book.chapters[book.own].number;
-      const md = nb.cells().filter((c) => c.type === "markdown"), k = md.map((c) => c.id).join(",");
+      // (the key: the Markdown cells and which of them another kind of cell comes before, as buildIndex reads them)
+      const all = nb.cells(), prev = new Map(all.map((c, i) => [c, all[i - 1]]));
+      const md = all.filter((c) => c.type === "markdown"), apart = (c: Cell) => prev.get(c)?.type !== "markdown";
+      const k = md.map((c) => (apart(c) ? "|" : "") + c.id).join(",");
       const from = JSON.stringify(counts ?? []);
       if (!idx || chapter !== chapterUsed || from !== countsUsed || (!editing && (k !== key || idx.texts.get(cell.id) !== cell.ta.value))) {
         const again = !!idx;
-        const all = nb.cells(), prev = new Map(all.map((c, i) => [c, all[i - 1]]));
-        idx = buildIndex(md.map((c) => ({ id: c.id, text: c.ta.value, apart: prev.get(c)?.type !== "markdown" })), chapter, counts);
+        idx = buildIndex(md.map((c) => ({ id: c.id, text: c.ta.value, apart: apart(c) })), chapter, counts);
         countsUsed = from;
         key = k;
         chapterUsed = chapter;

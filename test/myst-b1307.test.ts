@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { render } from "../web/markdown";
 import { buildIndex, hook } from "../web/myst";
-import { elsewhere } from "../web/myst/index";
+import { attach, elsewhere } from "../web/myst/index";
 import { buildBook, BOUNDS, parseToc, titleOf, type BookCap, type Book } from "../web/myst/book";
 import { bookFolderOf, chapterFile } from "../web/workspace/book-names";
 
@@ -500,4 +500,50 @@ test("#5555 review 6, 7: other targets, comments and a cell break between a targ
   // (and still numbers the table, which takes the target's label when its own :name: is another)
   const named = buildIndex([{ id: "a", text: "(t)=\n" }, { id: "b", text: TABLE(":name: u") }], 0);
   assert.equal(named.labels.get("t")?.number, "1");
+});
+
+test("#5555 round 2, 1: a long run of targets above a table is read once, not once per target", () => {
+  const n = 12000, text = Array.from({ length: n }, (_, i) => `(a${i})=\n`).join("") + TABLE(":name: a0");
+  const t0 = Date.now(), idx = buildIndex([{ id: "a", text }], 0);
+  assert.ok(Date.now() - t0 < 2000, `${Date.now() - t0} ms`);
+  assert.ok(idx.ambiguous.has("a0"));
+  assert.equal(idx.labels.get(`a${n - 1}`)?.number, "1");
+});
+
+test("#5555 round 2, 2: {numref} to a doubly named table doesn't reach another chapter's unnumbered heading", async () => {
+  const toc = "format: jb-book\nroot: intro\nchapters:\n- file: a\n- file: b\n";
+  const copy = `(t)=\n${TABLE(":name: t")}\n{ref}\`t\` {numref}\`t\`\n`;
+  const book = await bookOf({ "_toc.yml": toc, "intro.md": MYST_FM + "# I\n", "a.md": MYST_FM + "# A\n", "b.md": MYST_FM + "# B\n(t)=\n## Chapter section\n" }, "a.ipynb");
+  assert.equal(elsewhere(book, "t", "numref"), null);
+  assert.equal(elsewhere(book, "t", "ref")?.[1].chapter, 2);
+  const html = render(copy, { myst: hook(buildIndex([{ id: "a", text: copy }], 1), "a", undefined, book) });
+  assert.match(html, /myst-ref-via-ref" data-myst-ref="t">Chapter section<\/a> <span class="myst-ref-missing">t \(duplicate label\)<\/span>/, html);
+});
+
+test("#5555 round 2, 3: targets carried through a Markdown cell of nothing else", () => {
+  const md = (a: string, b: string, c: string, apart = false) => buildIndex([{ id: "a", text: a }, { id: "b", text: b, apart }, { id: "c", text: c }], 0);
+  const idx = md("Text.\n\n(t)=\n", "(s)=\n", TABLE(":name: t") + "\n{numref}`t` {numref}`s`\n");
+  assert.ok(idx.ambiguous.has("t"));
+  assert.equal(idx.labels.get("s")?.number, "1");
+  assert.match(render(idx.texts.get("c")!, { myst: hook(idx, "c") }), /<span class="myst-ref-missing">t \(duplicate label\)<\/span> <a href="#" class="myst-ref" data-myst-ref="s">Table 1<\/a>/);
+  // (a cell of blank lines or comments only, between: the same; another kind of cell after it: not)
+  assert.ok(md("(t)=\n", "\n<!-- x -->\n", TABLE(":name: t")).ambiguous.has("t"));
+  assert.equal(md("(t)=\n", "\n", TABLE(":name: t"), true).labels.get("t")?.kind, "target");
+});
+
+test("#5555 round 2, 4: a code cell moved between Markdown cells: the live notebook's index is built again", () => {
+  const g = globalThis as any, had = g.document;
+  g.document = { querySelector: () => ({}) };
+  try {
+    const el = () => ({ classList: { contains: () => false } }) as any;
+    const md = (id: string, value: string) => ({ id, type: "markdown", el: el(), md: el(), ta: { value } as any });
+    const a = md("a", "Text.\n\n(t)=\n"), b = md("b", TABLE(":name: t") + "\n{numref}`t`\n"), code = { id: "x", type: "code", el: el(), md: el(), ta: { value: "x = 1" } as any };
+    let order = [a, code, b];
+    const nb = { root: { append() {}, prepend() {}, querySelector: () => null, addEventListener() {}, contains: () => false } as any, cells: () => order, renderMd() {}, h: () => ({ setAttribute() {} }) as any };
+    const ui = attach(nb);
+    const draw = () => render(b.ta.value, { myst: ui.hookFor(b, false, 0) });
+    assert.doesNotMatch(draw(), /duplicate label/, "apart: the table's own name, the first cell's target kept");
+    order = [a, b, code];
+    assert.match(draw(), /<span class="myst-ref-missing">t \(duplicate label\)<\/span>/, "together: a duplicate");
+  } finally { g.document = had; }
 });
