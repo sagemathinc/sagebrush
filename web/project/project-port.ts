@@ -214,12 +214,15 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     const c = listings.get(pp);
     if (c && now() - c.at < listMs) return c.entries;
     const gen = listGen;
+    // (pushes finished when the listing was asked: only a failure from before then can be cleared by its answer)
+    const mark = pushesDone;
     const entries = await client.list(pp);
     if (entries.length > bounds.entries) throw refuse("E2BIG", pp, `a folder of more than ${bounds.entries} entries isn't listed here`);
     if (gen === listGen) listings.set(pp, { at: now(), entries });
-    // (a failed push of a file this listing, just fetched, doesn't have: gone from the project, nothing of another
-    // writer's left there to lose; one made there later starts clean)
-    for (const k of [...pushFailed.keys()]) if (parentOf(k) === pp && !entries.some((x) => x.name === k.slice(k.lastIndexOf("/") + 1))) pushFailed.delete(k);
+    // (a failed push, from before this listing was asked, of a file the listing doesn't have: gone from the project,
+    // nothing of another writer's left there to lose; one made there later starts clean.  A failure while the listing
+    // was on its way isn't cleared by it: the listing may predate the file that made the push fail)
+    for (const [k, f] of [...pushFailed]) if (f.at <= mark && parentOf(k) === pp && !entries.some((x) => x.name === k.slice(k.lastIndexOf("/") + 1))) pushFailed.delete(k);
     return entries;
   }
   const forget = (pp: string) => {

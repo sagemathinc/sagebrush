@@ -382,6 +382,27 @@ function session(opts = {}) {
     ok(r === true && s.fs.trashed.includes("/course/hw1/f.txt"), `recreated elsewhere after a fresh listing saw it gone: removed as any file, not ECONFLICT (${JSON.stringify(r)})`);
   }
   {
+    // (sec2 round 2: a listing asked before the failure, answered after it, doesn't clear it: it may predate the file
+    // that made the push fail. Python creates n.txt; a listing is taken, its answer held; another writer creates n.txt;
+    // Python's push hits EEXIST; then the stale listing (no n.txt) arrives; rm must still be ECONFLICT, theirs kept)
+    const s = session({ listMs: 0 });
+    s.fs.addFolder("/course/hw1");
+    await s.writeAll("/course/hw1/n.txt", "mine");
+    let open;
+    const gate = new Promise((res) => (open = res));
+    const list = s.fs.list.bind(s.fs);
+    s.fs.list = async (d) => { const r = await list(d); await gate; return r; };
+    const listed = s.port.list("/course/hw1");
+    s.fs.put("/course/hw1/n.txt", "theirs");
+    await s.port.settle();
+    open();
+    await listed;
+    s.fs.list = list;
+    const r = await s.req("remove", { path: "/course/hw1/n.txt", folder: false, recursive: false });
+    ok(s.failed.some(([p]) => p === "/course/hw1/n.txt") && r.error === "ECONFLICT" && dec(s.fs.get("/course/hw1/n.txt")) === "theirs" && !s.fs.trashed.includes("/course/hw1/n.txt"),
+      `a listing asked before the failure, answered after: doesn't clear it; rm ECONFLICT, theirs kept (${r.error})`);
+  }
+  {
     // (an exclusive create that lost to a file made elsewhere meanwhile)
     const s = session();
     s.fs.addFolder("/course/hw1");
