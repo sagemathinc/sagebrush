@@ -14,7 +14,7 @@
 // lets only the lander's App push there): the request is believed only because of who could push it, as its commits
 // aren't verified.  With no such rule active, nothing is run and it's logged.  The plan is Train-Base's own, and only
 // when Train-Base is on master and the head descends from it: no train content ever chooses what runs (C3).
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import * as C from "./controller.mjs";
@@ -26,10 +26,11 @@ export const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 const SHA = /^[0-9a-f]{40}$/;
 const JOB = /^[a-z0-9][a-z0-9-]*$/;
 
-const git = (dir, args) =>
-  spawnSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", ...args], {
-    cwd: dir, encoding: "utf8", env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "/bin/false", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" }, maxBuffer: 64 << 20,
-  });
+const GIT = ["-c", "core.hooksPath=/dev/null", "-c", "credential.helper="];
+const gitOpts = (dir) => ({
+  cwd: dir, encoding: "utf8", env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "/bin/false", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" }, maxBuffer: 64 << 20,
+});
+const git = (dir, args) => spawnSync("git", [...GIT, ...args], gitOpts(dir));
 
 // ---- the public API, anonymously
 async function getJson(url, f) {
@@ -38,11 +39,17 @@ async function getJson(url, f) {
   return r.json();
 }
 // The train/* branches: [{id, head}], ids of the form above only.  Read with git ls-remote, not the API: it's polled
-// between passes, and the anonymous API allows 60 calls an hour
-export function lsRemote(repo = C.REPO) {
-  const r = git(process.cwd(), ["ls-remote", "--refs", repo, "refs/heads/train/*"]);
-  if (r.status !== 0) throw new Error(`ls-remote failed: ${r.stderr.trim().split("\n").pop()}`);
-  return r.stdout;
+// between passes, and the anonymous API allows 60 calls an hour.  Asynchronous: it's polled while other lanes' runs
+// are in flight, and their deadline and cleanup timers must fire while the remote is slow to answer (#6540); a remote
+// that hasn't answered in timeoutMs is a failed look
+export function lsRemote(repo = C.REPO, { timeoutMs = 60_000 } = {}) {
+  return new Promise((resolve, reject) => {
+    execFile("git", [...GIT, "ls-remote", "--refs", repo, "refs/heads/train/*"], { ...gitOpts(process.cwd()), timeout: timeoutMs }, (e, stdout, stderr) => {
+      if (!e) return resolve(stdout);
+      const last = String(stderr ?? "").trim().split("\n").pop();
+      reject(new Error(`ls-remote failed: ${e.killed && e.code !== "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" ? `no answer in ${timeoutMs} ms` : last || e.message}`));
+    });
+  });
 }
 export async function listTrains(ls = lsRemote) {
   const out = [];

@@ -58,6 +58,41 @@ const git = (cwd, ...args) => {
   ok(threw && !(await T.guarded("../x", rules([{ type: "creation" }, { type: "update" }]))), "an API error throws (the service counts it as not guarded); an id out of form is never guarded");
 }
 
+// ---- git ls-remote never blocks the event loop (#6540): a fake git on PATH, slow, failing or hanging
+{
+  const bin = mkdtempSync(join(tmpdir(), "pretest-lsremote-"));
+  const args = join(bin, "args");
+  writeFileSync(join(bin, "git"), `#!/bin/sh\nprintf '%s\\n' "$@" > '${args}'\ncase "$FAKE_LS" in\n  slow) sleep 0.3; printf '%s\\trefs/heads/train/12\\n' ${sha("a")} ;;\n  fail) echo 'fatal: repository not found' >&2; exit 128 ;;\n  hang) exec sleep 30 ;;\nesac\n`, { mode: 0o755 });
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}:${path}`;
+  try {
+    process.env.FAKE_LS = "slow";
+    const t0 = performance.now();
+    let fired = null;
+    setTimeout(() => { fired = performance.now() - t0; }, 20);
+    const p = T.listTrains(() => T.lsRemote("https://example.invalid/x.git"));
+    const returned = performance.now() - t0;
+    const got = await p;
+    const done = performance.now() - t0;
+    ok(returned < 100 && fired !== null && fired < 250 && done >= 290, `a 20 ms timer fires while a slow ls-remote is pending (returned ${Math.round(returned)} ms, timer ${fired === null ? "not fired" : `${Math.round(fired)} ms`}, listed ${Math.round(done)} ms)`);
+    ok(JSON.stringify(got) === JSON.stringify([{ id: "12", head: sha("a") }]), "the slow ls-remote's branches are listed");
+    ok(readFileSync(args, "utf8").split("\n").slice(-5, -1).join(" ") === "ls-remote --refs https://example.invalid/x.git refs/heads/train/*", "git is asked for the remote's train/* branches");
+    process.env.FAKE_LS = "fail";
+    let err = null;
+    try { await T.lsRemote("https://example.invalid/x.git"); } catch (e) { err = e; }
+    ok(err?.message === "ls-remote failed: fatal: repository not found", "a failing ls-remote rejects with git's last line");
+    process.env.FAKE_LS = "hang";
+    err = null;
+    const t1 = performance.now();
+    try { await T.lsRemote("https://example.invalid/x.git", { timeoutMs: 200 }); } catch (e) { err = e; }
+    ok(err?.message === "ls-remote failed: no answer in 200 ms" && performance.now() - t1 < 5000, "an ls-remote that never answers is killed at its timeout and rejects");
+  } finally {
+    process.env.PATH = path;
+    delete process.env.FAKE_LS;
+    rmSync(bin, { recursive: true, force: true });
+  }
+}
+
 // ---- the plan's filter
 {
   const plan = { jobs: [{ name: "a", runs: 1, timeout_minutes: 5 }, { name: "b", runs: 1, timeout_minutes: 5 }, { name: "wasm-pins", runs: 1, timeout_minutes: 5 }], skipped: [] };
