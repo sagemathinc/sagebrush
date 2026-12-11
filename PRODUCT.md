@@ -16,7 +16,7 @@ The same documents and file model as Sagebrush Space, with what a local app adds
 ### Sagebrush engine: the mathematics
 What distinguishes Sagebrush is its independent mathematical engine: research mathematics (class groups and units, modular symbols and newforms, Galois groups, elliptic curves, exact linear algebra, polynomial algorithms), implemented from scratch, with Sage- and Magma-compatible interfaces alongside Python and MATLAB modes, designed to run in a browser as well as natively. We are not aware of another project combining these.
 
-- **It implements useful subsets** of Python, Sage, Magma and MATLAB, and a LaTeX editor with live code. It does not implement all of any of them. Results are exact where the mathematics is exact; where something isn't implemented yet, you get a precise error, not a wrong answer. See the [compatibility notes](https://sagebrush.space/articles/) for what is and isn't covered.
+- **It implements useful subsets** of Python, Sage, Magma and MATLAB, a smaller one of R, and a LaTeX editor with live code. It does not implement all of any of them. Results are exact where the mathematics is exact; where something isn't implemented yet, you get a precise error, not a wrong answer. See the [compatibility notes](https://sagebrush.space/articles/) for what is and isn't covered.
 - **It is checked against the real systems:** Sage, Magma, and Octave for MATLAB. Agreement between independent implementations is strong evidence, though not a proof: shared algorithms or reference data can share mistakes.
 - **The [articles](https://sagebrush.space/articles/) explain how each algorithm works,** what worked and what didn't.
 - **AI assistance made this breadth practical** for a small team to build on this timescale.
