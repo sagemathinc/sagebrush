@@ -151,7 +151,7 @@ if (process.env.UPDATE) console.log(JSON.stringify(got));
   check(!fit.overflow.length, "code whose glyphs fit a circle's or stadium's round ends isn't said to be cut: " + fit.overflow.join(", "));
   // (an ASCII code line counts its glyphs' own height, so a line of digits or a spaced x low in a circle, drawn whole,
   //  isn't said to be cut; a code line of other characters, drawn partly in a fallback font, counts its box as on
-  //  master: a flag or Arabic line past a circle's round end said to be cut; CJK, wrapped at a full em a character,
+  //  master: a flag or Arabic line low in a circle said to be cut; CJK, wrapped at a full em a character,
   //  in text or a detail, and emoji lines that fit, not)
   const fenced = (n, last) => "```\n" + "x\n".repeat(n) + last + "\n```";
   const low = boardSvg({ nodes: [{ id: "zeros", shape: "circle", w: 130, h: 130, text: fenced(5, "00000000000") }, { id: "spaced", shape: "circle", w: 130, h: 130, text: fenced(5, "     x     ") }] });
@@ -173,6 +173,19 @@ if (process.env.UPDATE) console.log(JSON.stringify(got));
   ] });
   check(mixed.svg.includes(">x日日日日<") && mixed.svg.includes(">日日日<") && mixed.svg.includes(">00000000000<"), "a code line of ASCII and CJK wrapped at a full em a CJK character; thirteen zeros on two lines");
   check(JSON.stringify(mixed.overflow) === JSON.stringify(["low", "tall"]), "ASCII and CJK code drawn whole in a circle not said to be cut (wrapped, or low in its padding); past its round end or its bottom, said: " + mixed.overflow.join(", "));
+  // (PR #10782's review, as Chrome draws the SVG: code measured and broken a grapheme at a time, at its widths there
+  //  (a Hangul syllable 0.92 em, an emoji 1.248), wrapped at its spaces only: a character outside the BMP, a kana and
+  //  its voicing mark, an emoji and its selector never split; ideographic spaces kept; five Hangul syllables that fit
+  //  a short stadium on one line; twelve emoji wrapped into a stadium's bottom said to be cut, eight ⭕ wrapped whole not)
+  const g = boardSvg({ nodes: [
+    { id: "sip", shape: "circle", w: 118, h: 118, text: "```\n" + "𠮷".repeat(6) + "\n```" }, { id: "ideo", shape: "circle", w: 133, h: 133, text: "```\n日" + "\u3000".repeat(6) + "日\n```" },
+    { id: "ga", shape: "circle", w: 110, h: 110, text: "```\n" + "\u304B\u3099".repeat(5) + "\n```" }, { id: "han", shape: "stadium", w: 108, h: 37, text: "```\n한한한한한\n```" },
+    { id: "shuku", shape: "circle", w: 123, h: 123, text: "```\n" + "\u3297\uFE0F".repeat(4) + "\n```" }, { id: "smile", shape: "stadium", w: 150, h: 86, text: fenced(3, "😀".repeat(12)) },
+    { id: "rings", shape: "circle", w: 110, h: 110, text: "```\n" + "⭕".repeat(8) + "\n```" },
+  ] });
+  const drawn = [...g.svg.matchAll(/monospace">(.*?)<\/tspan>/g)].map((m) => m[1]).filter((t) => t !== "x");
+  check(JSON.stringify(drawn) === JSON.stringify(["𠮷𠮷𠮷𠮷𠮷", "𠮷", "日" + "\u3000".repeat(5), "\u3000日", "\u304B\u3099".repeat(5), "한한한한한", "\u3297\uFE0F".repeat(4), "😀".repeat(6), "😀".repeat(6), "⭕⭕⭕⭕", "⭕⭕⭕⭕"]), "code broken between graphemes, at its spaces only, at Chrome's widths: " + JSON.stringify(drawn));
+  check(JSON.stringify(g.overflow) === JSON.stringify(["smile"]), "wide code drawn whole not said to be cut; emoji wrapped past a stadium's bottom, said: " + g.overflow.join(", "));
 }
 
 // ---- test-xss's hostile boards ------------------------------------------------

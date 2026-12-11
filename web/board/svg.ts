@@ -38,9 +38,21 @@ const BOLD = [348, 456, 521, 838, 696, 1002, 872, 306, 457, 457, 523, 838, 380, 
 const MONO = 602;
 // (wide: East Asian scripts and emoji, a full em)
 const wide = (c: number) => (c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0xa4cf) || (c >= 0xac00 && c <= 0xd7a3) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe30 && c <= 0xfe4f) || (c >= 0xff00 && c <= 0xff60) || (c >= 0x1f000 && c <= 0x1faff) || (c >= 0x20000 && c <= 0x3fffd);
-// (emoji: drawn in an emoji font, of widths not known here; the other wide characters, CJK, a full em in any font, in
-//  code too: the monospace font's fallback for them)
 const emoji = (c: number) => c >= 0x1f000 && c <= 0x1faff;
+// (code's characters a grapheme each, as drawn: a kana and its voicing mark, an emoji and its selector or skin tone, a
+//  flag's two letters, a character outside the BMP, one glyph)
+const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+const graphemes = (t: string) => /^[\x00-\x7f]*$/.test(t) ? [...t] : [...GRAPHEMES.segment(t)].map((g) => g.segment);
+const EMOJI = /\p{Emoji_Presentation}|\uFE0F/u;
+// (a grapheme of code: its width, thousandths of the size, as Chrome draws it in the monospace font and its fallbacks
+//  (Noto Sans CJK, Noto Color Emoji): a CJK character a full em, a Hangul syllable 0.92 of one, an emoji 1.248; and
+//  whether it is known, ASCII or CJK (an emoji's font differs from system to system); another character a cell each, as before)
+function monoGlyph(g: string): { w: number; known: boolean } {
+  const c = g.codePointAt(0)!;
+  if (EMOJI.test(g)) return { w: 1248, known: false };
+  if (wide(c) && !emoji(c)) return { w: c >= 0xac00 && c <= 0xd7a3 ? 920 : 1000, known: true };
+  return { w: MONO * [...g].length, known: /^[\x20-\x7e]$/.test(g) };
+}
 interface Run { t: string; b?: boolean; i?: boolean; m?: boolean; math?: MathSvg }
 /** Math typeset as SVG (src/board-math.ts): its viewBox and inside, and its
  * width, height and depth below the baseline, in pixels. */
@@ -59,10 +71,11 @@ function typeset(m: string, size: number): MathSvg | null {
 }
 function width(r: Run, size: number): number {
   if (r.math) return r.math.w;
+  if (r.m) return (graphemes(r.t).reduce((w, g) => w + monoGlyph(g).w, 0) * size) / 1000;
   let w = 0;
   for (const ch of r.t) {
     const c = ch.codePointAt(0)!;
-    w += r.m ? (wide(c) && !emoji(c) ? 1000 : MONO) : c >= 32 && c <= 126 ? (r.b ? BOLD : REG)[c - 32] : wide(c) ? 1000 : r.b ? 700 : 640;
+    w += c >= 32 && c <= 126 ? (r.b ? BOLD : REG)[c - 32] : wide(c) ? 1000 : r.b ? 700 : 640;
   }
   return (w * size) / 1000;
 }
@@ -199,9 +212,10 @@ function lines(md: string, w: number, size = FONT, color?: string, plain?: Omit<
         if (display) end();
         continue;
       }
-      for (const piece of r.t.split(/(\s+)/)) {
+      // (code: broken at its spaces only, as pre-wrap does; an ideographic space, U+3000, a character of its own)
+      for (const piece of r.t.split(box === "code" ? /( +)/ : /(\s+)/)) {
         if (!piece) continue;
-        const space = /^\s+$/.test(piece);
+        const space = box === "code" ? /^ +$/.test(piece) : /^\s+$/.test(piece);
         // (what touches a formula's end, its punctuation: never at the start of the next line)
         const glued = !space && line.length > 0 && !!line[line.length - 1].math;
         // (code keeps its spaces as they are, at a line's start too: its indentation)
@@ -209,13 +223,15 @@ function lines(md: string, w: number, size = FONT, color?: string, plain?: Omit<
         let pw = width(p, s);
         if (space) { if ((used || box === "code") && used + pw <= ww) { line.push(p); used += pw; } continue; }
         if (used + pw > ww && used && !glued) { while (line.length && /^ $/.test(line[line.length - 1].t)) { used -= width(line.pop()!, s); } end(); }
-        // (a word wider than the line: broken)
-        while (pw > ww && p.t.length > 1) {
+        // (a word wider than the line: broken, between graphemes)
+        let gs = graphemes(p.t);
+        while (pw > ww && gs.length > 1) {
           let k = 1;
-          while (k < p.t.length && width({ ...p, t: p.t.slice(0, k + 1) }, s) <= ww - used) k++;
-          line.push({ ...p, t: p.t.slice(0, k) });
+          while (k < gs.length && width({ ...p, t: gs.slice(0, k + 1).join("") }, s) <= ww - used) k++;
+          line.push({ ...p, t: gs.slice(0, k).join("") });
           end();
-          p.t = p.t.slice(k);
+          gs = gs.slice(k);
+          p.t = gs.join("");
           pw = width(p, s);
         }
         line.push(p);
@@ -479,7 +495,7 @@ function noteCut(it: Item, c: { ls: Line[]; pic?: number }): boolean {
 // (a code line of ASCII and CJK only: drawn in the monospace font its measure counts, CJK a full em in its fallback,
 //  so its glyphs are where it's measured, centered; a line with any other character is drawn partly in a fallback font
 //  of widths not known here)
-const knownCode = (l: Line) => l.box === "code" && !l.pic && l.runs.every((r) => r.m && !r.math && [...r.t].every((ch) => { const c = ch.codePointAt(0)!; return (c >= 0x20 && c <= 0x7e) || (wide(c) && !emoji(c)); }));
+const knownCode = (l: Line) => l.box === "code" && !l.pic && l.runs.every((r) => r.m && !r.math && graphemes(r.t).every((g) => monoGlyph(g).known));
 // (whether a stadium's or circle's content, centered as drawn, has a corner out past its corners of radius half its
 //  shorter side (board.css's 999px): each text line its own width, an ASCII or CJK code line its glyphs', a picture or another code line the whole text width)
 function roundCut(it: Item, c: { ls: Line[]; pic?: number }, sp: number): boolean {
