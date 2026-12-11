@@ -5,7 +5,7 @@ counts of one column's values."""
 import numpy as np
 
 from ._pd_column import Column
-from ._pd_dtypes import INTS, FLOATS
+from ._pd_dtypes import INTS, FLOATS, is_missing
 from ._pd_datetime import DT, NAT_INT
 from . import _pd_indexing as X
 
@@ -118,11 +118,15 @@ def join_indexes(indexes):
     return Index(col, name=name)
 
 
-def join_labels(indexes, how, sort):
+def join_labels(indexes, how, sort, align=False):
     """The labels of the other axis: the union of indexes in order of first
-    appearance (how='outer') or the labels every index has, in the first
-    one's order (how='inner'); sorted if sort and they differ. None when all
-    are equal (the first is kept as it is)."""
+    appearance (how='outer'; the NaNs one label, None and NaT others) or the labels every
+    index has, in the first one's order (how='inner'); sorted if sort and
+    they differ (safe_sorted). None when all are equal (the first is kept as
+    it is). A dtype the indexes share (int8, float32) is kept; align (an
+    arithmetic's alignment, pandas' Index.union) keeps an object index's
+    dtype, where concat infers one (pandas' union_indexes appends: None
+    labels of a str inference become NaN)."""
     from ._pd_index import Index
     first = indexes[0]
     if all(ix.equals(first) for ix in indexes[1:]):
@@ -134,15 +138,65 @@ def join_labels(indexes, how, sort):
         seen = {}
         for ix in indexes:
             for lab in ix.tolist():
-                if lab not in seen:
-                    seen[lab] = True
-        labels = list(seen)
+                key = _missing_key(lab) if is_missing(lab) else lab
+                if key not in seen:
+                    seen[key] = lab
+        labels = list(seen.values())
     if sort:
+        labels = safe_sorted(labels)
+    # (an empty index takes the other's dtype, as pandas' union)
+    if align and any(len(ix) and ix._pd_column().dtype == "object" for ix in indexes):
+        return Index(Column("object", labels), name=_common_name(indexes))
+    return labels_index(labels, shared_dtype(indexes), _common_name(indexes))
+
+
+def labels_index(labels, dtype, name):
+    """An Index of labels, of dtype when it isn't None (a numeric one the
+    joined indexes share), else inferred."""
+    from ._pd_index import Index
+    if dtype is None:
+        return Index(labels, name=name)
+    return Index(Column(dtype, np.array(labels, dtype=dtype)), name=name)
+
+
+def _missing_key(lab):
+    # (pandas' object hashtable: every float NaN one label, but None, NaN and NaT distinct ones)
+    return (_MISSING, float if isinstance(lab, float) else type(lab))
+
+
+_MISSING = object()
+
+
+def join_name(left, right):
+    """The name of an outer join of two indexes, as pandas' align gives it:
+    the left one's, or the right one's when only the left one is empty."""
+    return right.name if len(left) == 0 and len(right) else left.name
+
+
+def shared_dtype(indexes):
+    """The numeric dtype every index has, other than the int64 and float64
+    inference makes (None otherwise)."""
+    ds = [ix._pd_column().dtype for ix in indexes]
+    d = ds[0]
+    if isinstance(d, str) and d in INTS + FLOATS and d not in ("int64", "float64") and all(x == d for x in ds):
+        return d
+    return None
+
+
+def safe_sorted(labels):
+    """Labels in pandas' safe_sort order: sorted, the missing ones last;
+    numbers before strings when they can't be compared (_sort_mixed); as
+    they are when even that fails."""
+    nulls = [v for v in labels if is_missing(v)]
+    rest = [v for v in labels if not is_missing(v)]
+    try:
+        rest = sorted(rest)
+    except TypeError:
         try:
-            labels = sorted(labels)
+            rest = sorted(v for v in rest if not isinstance(v, str)) + sorted(v for v in rest if isinstance(v, str))
         except TypeError:
-            pass
-    return Index(labels, name=_common_name(indexes))
+            return labels
+    return rest + nulls
 
 
 def _keys(index):

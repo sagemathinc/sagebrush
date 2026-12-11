@@ -1,0 +1,2687 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+== fill-floordiv-frame
+
+   a
+0  0
+1  0
+2  0
+== fill-floordiv-frame.dtypes
+['int64']
+== fill-mod-frame
+
+   a
+0  0
+1  0
+2  0
+== fill-mod-frame.dtypes
+['int64']
+== fill-floordiv-list
+
+   a  b
+0  0  0
+== fill-floordiv-list.dtypes
+['int64', 'int64']
+== fill-mod-list
+
+   a
+0  0
+== fill-mod-list.dtypes
+['int64']
+== fill-floordiv-row
+
+   a
+0  0
+== fill-floordiv-row.dtypes
+['int64']
+== fill-floordiv-column
+
+   a
+0  0
+1  0
+2  0
+== fill-floordiv-column.dtypes
+['int64']
+== fill-floordiv-2d
+
+   a
+0  0
+== fill-floordiv-2d.dtypes
+['int64']
+== fill-floordiv-float
+
+     a
+0  inf
+1 -inf
+2  NaN
+== fill-floordiv-float.dtypes
+['float64']
+== fill-floordiv-realigned
+
+     a
+0  inf
+1  inf
+== fill-floordiv-realigned.dtypes
+['float64']
+== fill-floordiv-missing
+
+     a
+0  inf
+1  NaN
+== fill-floordiv-missing.dtypes
+['float64']
+== nofill-floordiv-frame
+
+     a
+0  inf
+1 -inf
+2  NaN
+== nofill-floordiv-frame.dtypes
+['float64']
+== nofill-mod-list
+
+    a
+0 NaN
+== nofill-mod-list.dtypes
+['float64']
+== op-floordiv-frame
+
+     a
+0  inf
+1 -inf
+2  NaN
+== op-floordiv-frame.dtypes
+['float64']
+== fill-floordiv-scalar
+
+     a
+0  inf
+1 -inf
+2  NaN
+== fill-floordiv-scalar.dtypes
+['float64']
+== fill-mod-scalar
+
+    a
+0 NaN
+1 NaN
+2 NaN
+== fill-mod-scalar.dtypes
+['float64']
+== series-fill-floordiv
+
+0    0
+1    0
+dtype: int64
+== series-fill-floordiv.dtypes
+'int64'
+== mod-false
+
+0    0
+1    0
+dtype: int64
+== mod-false.dtypes
+'int64'
+== mod-true
+
+0    0
+1    0
+dtype: int64
+== mod-true.dtypes
+'int64'
+== op-mod-false
+
+0    0
+dtype: int64
+== op-mod-false.dtypes
+'int64'
+== mod-bool-series
+
+0    0
+1    0
+dtype: int64
+== mod-bool-series.dtypes
+'int64'
+== mod-bool-array
+
+0    0
+dtype: int64
+== mod-bool-array.dtypes
+'int64'
+== rmod-bool-column
+
+0    0
+1    0
+dtype: int64
+== rmod-bool-column.dtypes
+'int64'
+== mod-false-float
+
+0   NaN
+dtype: float64
+== mod-false-float.dtypes
+'float64'
+== mod-zero
+
+0   NaN
+dtype: float64
+== mod-zero.dtypes
+'float64'
+== floordiv-false
+
+0    inf
+dtype: float64
+== floordiv-false.dtypes
+'float64'
+== bool-mod-false
+
+0    0
+dtype: int8
+== bool-mod-false.dtypes
+'int8'
+== frame-mod-false
+
+   a
+0  0
+== frame-mod-false.dtypes
+['int64']
+== zerodim-sub-fill
+
+   a
+0  1
+1  2
+== zerodim-sub-fill.dtypes
+['uint8']
+== zerodim-sub
+
+   a
+0  1
+1  2
+== zerodim-sub.dtypes
+['uint8']
+== zerodim-sub-op
+
+     a
+0 -255
+1 -254
+== zerodim-sub-op.dtypes
+['int64']
+== npscalar-sub
+
+     a
+0 -255
+1 -254
+== npscalar-sub.dtypes
+['int64']
+== zerodim-int8-int16
+
+   a
+0  2
+== zerodim-int8-int16.dtypes
+['int16']
+== zerodim-int64-float32
+
+     a
+0  2.5
+== zerodim-int64-float32.dtypes
+['float64']
+== zerodim-float32-float64
+
+     a
+0  2.0
+== zerodim-float32-float64.dtypes
+['float64']
+== zerodim-floordiv-zero
+
+     a
+0  inf
+== zerodim-floordiv-zero.dtypes
+['float64']
+== zerodim-mod-false
+
+   a
+0  0
+== zerodim-mod-false.dtypes
+['int64']
+== zerodim-nan-fill
+
+    a
+0 NaN
+1 NaN
+== zerodim-nan-fill.dtypes
+['float64']
+== series-zerodim
+
+0   -255
+dtype: int64
+== series-zerodim.dtypes
+'int64'
+== list-int8-fill
+
+0   -128
+dtype: int8
+== list-int8-fill.dtypes
+'int8'
+== list-int8
+
+0   -128
+dtype: int8
+== list-int8.dtypes
+'int8'
+== list-int
+
+0    128
+dtype: int64
+== list-int.dtypes
+'int64'
+== list-int8-int16
+
+0    2
+1    3
+dtype: int16
+== list-int8-int16.dtypes
+'int16'
+== list-int8-pyint
+
+0    2
+1    3
+dtype: int64
+== list-int8-pyint.dtypes
+'int64'
+== list-uint8
+
+0    2
+dtype: int16
+== list-uint8.dtypes
+'int16'
+== list-float32
+
+0    1.1
+dtype: float32
+== list-float32.dtypes
+'float32'
+== frame-row-int8
+
+     a
+0 -128
+== frame-row-int8.dtypes
+['int8']
+== frame-column-int8
+
+     a
+0 -128
+== frame-column-int8.dtypes
+['int8']
+== construct-i8
+('int8', [1], 'int8')
+== construct-i8-i16
+('int16', [1, 2], 'int16')
+== construct-i8-int
+('int64', [1, 1], 'int64')
+== construct-u8
+('uint8', [1], 'uint8')
+== construct-u8-u16
+('uint16', [1, 2], 'uint16')
+== construct-i32-i64
+('int64', [1, 1], 'int64')
+== construct-f32
+('float32', [0.5], 'float32')
+== construct-f32-float
+('float64', [0.5, 1.0], 'float64')
+== construct-i8-f32
+('float32', [1.0, 1.0], 'float32')
+== construct-i8-nan
+('float64', [1.0, nan], 'float64')
+== construct-i8-none
+('float64', [1.0, nan], 'float64')
+== construct-i8-f32nan
+('float32', [1.0, nan], 'float32')
+== construct-f32-f64
+('float64', [1.0, 1.0], 'float64')
+== construct-i8-f64
+('float64', [1.0, 2.5], 'float64')
+== construct-u8-i8
+'object'
+== index-pow-fill
+
+0    1.0
+dtype: float64
+== index-pow-fill.dtypes
+'float64'
+== index-float32-fill
+
+0    0.3
+dtype: float32
+== index-float32-fill.dtypes
+'float32'
+== index-float32
+
+0    0.3
+dtype: float32
+== index-float32.dtypes
+'float32'
+== index-fill-present
+
+0    6.0
+dtype: float64
+== index-fill-present.dtypes
+'float64'
+== index-fill-broadcast
+
+0    6.0
+1    5.0
+dtype: float64
+== index-fill-broadcast.dtypes
+'float64'
+== index-fill-two
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== index-fill-empty
+!! ValueError: The truth value of an empty array is ambiguous. Use `array.size > 0` to check that an array is not empty.
+== index-rsub-fill-two
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== index-longer
+!! ValueError: Length of values (2) does not match length of index (1)
+== index-broadcast
+
+0    6
+1    7
+dtype: int64
+== index-broadcast.dtypes
+'int64'
+== index-mismatch
+!! ValueError: operands could not be broadcast together with shapes (2,) (3,) 
+== index-same-name
+
+0    6
+1    8
+Name: x, dtype: int64
+== index-same-name.dtypes
+'int64'
+== index-other-name
+
+0    6
+1    8
+dtype: int64
+== index-other-name.dtypes
+'int64'
+== index-floordiv-zero
+
+0    inf
+dtype: float64
+== index-floordiv-zero.dtypes
+'float64'
+== index-floordiv-nan-fill
+
+0    inf
+dtype: float64
+== index-floordiv-nan-fill.dtypes
+'float64'
+== index-mod-false
+
+0    0
+dtype: int64
+== index-mod-false.dtypes
+'int64'
+== index-str
+
+0    ab
+dtype: str
+== index-str.dtypes
+'str'
+== index-radd
+
+0    6
+1    8
+dtype: int64
+== index-radd.dtypes
+'int64'
+== frame-index-float32-fill
+
+     a
+0  0.3
+== frame-index-float32-fill.dtypes
+['float32']
+== frame-index-float32-rows
+
+     a
+0  0.3
+== frame-index-float32-rows.dtypes
+['float32']
+== frame-index-pow-fill
+
+     a
+0  1.0
+== frame-index-pow-fill.dtypes
+['float64']
+== row-reordered-fill
+
+   a  b
+0  5  6
+== row-reordered-fill.dtypes
+['int64', 'int64']
+== row-reordered
+
+   a  b
+0  5  6
+== row-reordered.dtypes
+['int64', 'int64']
+== row-same-order
+
+   b  a
+0  4  7
+== row-same-order.dtypes
+['int64', 'int64']
+== row-reordered-three
+
+   a  b  c
+0 -5 -6 -1
+== row-reordered-three.dtypes
+['int64', 'int64', 'int64']
+== row-reordered-dtypes
+
+     a  b
+0  5.5  6
+== row-reordered-dtypes.dtypes
+['float64', 'int64']
+== row-reordered-ints
+
+   1  2
+0  6  5
+== row-reordered-ints.dtypes
+['int64', 'int64']
+== frame-reordered
+
+   a  b
+0  5  6
+== frame-reordered.dtypes
+['int64', 'int64']
+== empty-frame [0, 0] [0]
+((2, 0), [0, 0], None)
+== empty-column [0, 0] [0]
+((2, 0), [0, 0], None)
+== empty-frame [0] [0, 0]
+((2, 0), [0, 0], None)
+== empty-column [0] [0, 0]
+((2, 0), [0, 0], None)
+== empty-frame [0, 0] [1]
+((3, 0), [0, 0, 1], None)
+== empty-column [0, 0] [1]
+!! ValueError: cannot reindex on an axis with duplicate labels
+== empty-frame [1, 0] [0]
+((2, 0), [0, 1], None)
+== empty-column [1, 0] [0]
+((2, 0), [0, 1], None)
+== empty-frame [0, 0] [0, 0]
+((2, 0), [0, 0], None)
+== empty-column [0, 0] [0, 0]
+((2, 0), [0, 0], None)
+== empty-frame [0, 0, 1] [0, 0, 2]
+((6, 0), [0, 0, 0, 0, 1, 2], None)
+== empty-column [0, 0, 1] [0, 0, 2]
+!! ValueError: cannot reindex on an axis with duplicate labels
+== empty-frame [2, 0, 0] [1, 0]
+((4, 0), [0, 0, 1, 2], None)
+== empty-column [2, 0, 0] [1, 0]
+!! ValueError: cannot reindex on an axis with duplicate labels
+== empty-frame [0, 1, 0] [0]
+((3, 0), [0, 0, 1], None)
+== empty-column [0, 1, 0] [0]
+!! ValueError: cannot reindex on an axis with duplicate labels
+== empty-frame ['b', 'a', 'a'] ['a']
+((3, 0), ['a', 'a', 'b'], None)
+== empty-column ['b', 'a', 'a'] ['a']
+!! ValueError: cannot reindex on an axis with duplicate labels
+== empty-frame [0, 0] []
+((2, 0), [0, 0], None)
+== empty-column [0, 0] []
+((2, 0), [0, 0], None)
+== empty-frame [1, 0, 0] []
+((3, 0), [0, 0, 1], None)
+== empty-column [1, 0, 0] []
+!! ValueError: cannot reindex on an axis with duplicate labels
+== empty-frame [1, 0, 0] [1, 0, 0]
+((3, 0), [1, 0, 0], None)
+== empty-column [1, 0, 0] [1, 0, 0]
+((3, 0), [1, 0, 0], None)
+== empty-frame [0, 0] [0.5]
+((3, 0), [0.0, 0.0, 0.5], None)
+== empty-column [0, 0] [0.5]
+!! ValueError: cannot reindex on an axis with duplicate labels
+== empty-frame-op
+((2, 0), [0, 0], None)
+== empty-frame-names
+((3, 0), [0, 0, 1], 'x')
+== empty-frame-left-unnamed
+((2, 0), [0, 1], None)
+== series-index-name
+'x'
+== frame-index-name
+'x'
+== block-1x1-rows
+!! ValueError: Unable to coerce to Series, length must be 2: given 1
+== block-1x1-columns
+
+   a
+0  2
+1  3
+== block-1x1-columns.dtypes
+['int64']
+== block-1x1-op
+
+   a
+0  2
+1  3
+== block-1x1-op.dtypes
+['int64']
+== block-1x1-one-row
+
+   a
+0  2
+== block-1x1-one-row.dtypes
+['int64']
+== block-1x1-wide
+!! ValueError: Unable to coerce to DataFrame, shape must be (2, 2): given (1, 1)
+== block-row-rows
+
+   a  b
+0  2  4
+1  4  6
+== block-row-rows.dtypes
+['int64', 'int64']
+== block-row-columns
+
+   a  b
+0  2  5
+1  3  6
+== block-row-columns.dtypes
+['int64', 'int64']
+== block-column-rows
+
+   a  b
+0  2  4
+1  4  6
+== block-column-rows.dtypes
+['int64', 'int64']
+== block-column-columns
+
+   a  b
+0  2  4
+1  4  6
+== block-column-columns.dtypes
+['int64', 'int64']
+== block-one-row-rows
+
+   a  b
+0  2  4
+== block-one-row-rows.dtypes
+['int64', 'int64']
+== block-row-short
+!! ValueError: Unable to coerce to DataFrame, shape must be (2, 1): given (1, 2)
+== block-row-fill
+
+     a    b
+0  1.0  NaN
+1  2.0  6.0
+== block-row-fill.dtypes
+['float64', 'float64']
+== object-list-mixed-fill
+
+0    3
+1    5
+dtype: object
+== object-list-mixed-fill.dtypes
+'object'
+== object-list-mixed
+
+0    3
+1    5
+dtype: object
+== object-list-mixed.dtypes
+'object'
+== object-list-mixed-mul
+
+0    2
+1    6
+dtype: object
+== object-list-mixed-mul.dtypes
+'object'
+== object-list-mixed-then
+
+0    4
+1    6
+dtype: object
+== object-list-mixed-then.dtypes
+'object'
+== object-frame-row-mixed
+
+   a  b
+0  3  5
+== object-frame-row-mixed.dtypes
+['object', 'object']
+== object-frame-row-mixed-fill
+
+   a  b
+0  3  5
+== object-frame-row-mixed-fill.dtypes
+['object', 'object']
+== object-frame-column-mixed
+
+   a
+0  3
+1  5
+== object-frame-column-mixed.dtypes
+['object']
+== object-index
+
+0    2
+1    4
+dtype: object
+== object-index.dtypes
+'object'
+== object-index-op
+
+0    2
+1    4
+dtype: object
+== object-index-op.dtypes
+'object'
+== object-index-float
+
+0    2.5
+1      4
+dtype: object
+== object-index-float.dtypes
+'object'
+== object-index-float-series
+
+0    2.0
+1    4.0
+dtype: object
+== object-index-float-series.dtypes
+'object'
+== object-index-broadcast
+
+0    2
+1    3
+dtype: object
+== object-index-broadcast.dtypes
+'object'
+== object-index-bool
+
+0    2
+1    2
+dtype: object
+== object-index-bool.dtypes
+'object'
+== object-index-radd
+
+0    2
+1    4
+dtype: object
+== object-index-radd.dtypes
+'object'
+== object-index-missing
+
+0      2
+1    NaN
+dtype: object
+== object-index-missing.dtypes
+'object'
+== object-index-sub
+
+0    0
+1    0
+dtype: object
+== object-index-sub.dtypes
+'object'
+== object-index-rsub
+
+0    0
+1    3
+dtype: object
+== object-index-rsub.dtypes
+'object'
+== object-index-div
+
+0    0.5
+1    0.5
+dtype: object
+== object-index-div.dtypes
+'object'
+== object-index-floordiv
+
+0    0
+1    0
+dtype: object
+== object-index-floordiv.dtypes
+'object'
+== object-index-mod
+
+0    1
+1    2
+dtype: object
+== object-index-mod.dtypes
+'object'
+== object-index-pow
+
+0      1
+1    0.5
+dtype: object
+== object-index-pow.dtypes
+'object'
+== object-index-float-missing
+
+0    2.5
+1    NaN
+dtype: object
+== object-index-float-missing.dtypes
+'object'
+== object-index-bool-series
+
+0    2
+1    2
+dtype: object
+== object-index-bool-series.dtypes
+'object'
+== object-frame-index-rows
+
+   a
+0  2
+1  4
+== object-frame-index-rows.dtypes
+['object']
+== object-frame-index-columns
+
+   a  b
+0  2  4
+== object-frame-index-columns.dtypes
+['object', 'object']
+== object-column-add
+
+0      2
+1    NaN
+dtype: object
+== object-column-add.dtypes
+'object'
+== object-column-radd
+
+0      2
+1    NaN
+dtype: object
+== object-column-radd.dtypes
+'object'
+== object-column-str
+
+0    ax
+1    bx
+dtype: object
+== object-column-str.dtypes
+'object'
+== object-column-nan
+
+0      2
+1    NaN
+dtype: object
+== object-column-nan.dtypes
+'object'
+== object-column-pow
+
+0      1
+1    NaN
+dtype: object
+== object-column-pow.dtypes
+'object'
+== object-with-column
+
+0      2
+1    NaN
+dtype: object
+== object-with-column.dtypes
+'object'
+== object-with-column-int8
+
+0      2
+1    NaN
+dtype: object
+== object-with-column-int8.dtypes
+'object'
+== object-with-column-float32
+
+0    2.5
+1    NaN
+dtype: object
+== object-with-column-float32.dtypes
+'object'
+== object-numpy-add
+
+0    3
+1    4
+dtype: object
+== object-numpy-add.dtypes
+'object'
+== object-numpy-add-numpy
+
+0    3
+1    4
+dtype: object
+== object-numpy-add-numpy.dtypes
+'object'
+== object-numpy-mul-float
+
+0    5.0
+1    7.5
+dtype: object
+== object-numpy-mul-float.dtypes
+'object'
+== object-numpy-missing
+
+0      3
+1      4
+2    NaN
+dtype: object
+== object-numpy-missing.dtypes
+'object'
+== object-numpy-missing-series
+
+0      3
+1      5
+2    NaN
+dtype: object
+== object-numpy-missing-series.dtypes
+'object'
+== object-numpy-pow
+
+0    4
+1    9
+dtype: object
+== object-numpy-pow.dtypes
+'object'
+== object-uint64-list-fill
+
+0    3.0
+1    5.0
+dtype: float64
+== object-uint64-list-fill.dtypes
+'float64'
+== object-uint64-list
+
+0    3.0
+1    5.0
+dtype: float64
+== object-uint64-list.dtypes
+'float64'
+== object-uint64-list-float32
+
+0    3.0
+1    5.0
+dtype: float64
+== object-uint64-list-float32.dtypes
+'float64'
+== object-uint64-array
+
+0    3.0
+1    5.0
+dtype: float64
+== object-uint64-array.dtypes
+'float64'
+== object-uint64-list-floordiv
+
+0    inf
+1    0.0
+dtype: float64
+== object-uint64-list-floordiv.dtypes
+'float64'
+== object-uint64-list-mod-op
+
+0    NaN
+1    2.0
+dtype: float64
+== object-uint64-list-mod-op.dtypes
+'float64'
+== object-uint64-list-mod
+
+0    NaN
+1    2.0
+dtype: float64
+== object-uint64-list-mod.dtypes
+'float64'
+== object-frame-uint64-column
+
+     a
+0  3.0
+1  5.0
+== object-frame-uint64-column.dtypes
+['float64']
+== object-frame-zerodim-uint64
+
+     a
+0  2.0
+== object-frame-zerodim-uint64.dtypes
+['float64']
+== object-frame-zerodim-uint64-op
+
+   a
+0  2
+== object-frame-zerodim-uint64-op.dtypes
+['int64']
+== object-series-zerodim-uint64
+
+0    2
+dtype: int64
+== object-series-zerodim-uint64.dtypes
+'int64'
+== object-frame-npscalar-uint64
+
+   a
+0  2
+== object-frame-npscalar-uint64.dtypes
+['int64']
+== object-index-str
+!! TypeError: unsupported operand type(s) for +: 'int' and 'str'
+== object-index-zero
+!! ZeroDivisionError: division by zero
+== object-index-zero-div
+!! ZeroDivisionError: division by zero
+== object-index-zero-float
+!! ZeroDivisionError: division by zero
+== object-index-fill
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== object-frame-index-columns-bad
+!! ValueError: Unable to coerce to Series, length must be 1: given 2
+== object-frame-row-str
+!! TypeError: unsupported operand type(s) for +: 'int' and 'str'
+== object-column-str-int
+!! TypeError: can only concatenate str (not "int") to str
+== construct-i32-u8-f32
+('object', [np.int32(16777217), np.uint8(2), np.float32(0.5)], 'object')
+== construct-i8-u8-none
+('object', [np.int8(3), np.uint8(3), None], 'object')
+== construct-u8-negint
+('object', [np.uint8(2), -3], 'object')
+== construct-u8-negint-none
+('object', [np.uint8(3), -1, None], 'object')
+== construct-u8-negfloat
+('float64', [3.0, -1.5], 'float64')
+== construct-u8-nan
+('float64', [3.0, nan], 'float64')
+== construct-u8-i8-nan
+('object', [np.uint8(3), np.int8(-1), nan], 'object')
+== construct-i8-u8-float
+('object', [np.int8(3), np.uint8(3), 0.5], 'object')
+== construct-i8-u8-f64
+('object', [np.int8(3), np.uint8(3), np.float64(0.5)], 'object')
+== construct-i32-f32
+('float32', [16777216.0, 0.5], 'float32')
+== construct-i64-f32
+('float64', [16777217.0, 0.5], 'float64')
+== construct-u32-f32
+('float32', [3.0, 0.5], 'float32')
+== construct-i8-f32-none
+('float64', [3.0, 3.0, nan], 'float64')
+== lengths-str-index
+!! ValueError: Lengths of operands do not match: 2 != 1
+== lengths-str-index-op
+!! ValueError: Lengths of operands do not match: 2 != 1
+== lengths-str-index-int
+!! ValueError: Lengths of operands do not match: 2 != 1
+== lengths-int-index-str
+!! ValueError: Lengths of operands do not match: 1 != 2
+== lengths-str-index-radd
+!! ValueError: Lengths of operands do not match: 1 != 2
+== lengths-str-radd-index
+!! ValueError: Lengths of operands do not match: 1 != 2
+== lengths-str-index-mul
+!! ValueError: Lengths of operands do not match: 2 != 1
+== lengths-str-index-longer
+!! ValueError: Lengths of operands do not match: 1 != 2
+== lengths-str-index-object
+!! ValueError: Lengths of operands do not match: 2 != 1
+== lengths-object-index-str
+!! ValueError: Lengths of operands do not match: 1 != 2
+== lengths-str-empty-index
+!! ValueError: Lengths of operands do not match: 0 != 1
+== lengths-int-mul-str-index
+!! ValueError: Lengths of operands do not match: 1 != 2
+== lengths-str-index-fill
+!! ValueError: Lengths of operands do not match: 2 != 1
+== lengths-str-index-nan
+!! ValueError: Lengths of operands do not match: 2 != 1
+== lengths-str-index-empty
+'ValueError: operands could not be broadcast together with shapes (2,) (0,)'
+== lengths-str-index-three
+'ValueError: operands could not be broadcast together with shapes (3,) (2,)'
+== lengths-str-index-same
+
+0    ax
+dtype: str
+== lengths-str-index-same.dtypes
+'str'
+== lengths-str-index-two
+
+0    ax
+1    by
+dtype: str
+== lengths-str-index-two.dtypes
+'str'
+== row-names
+
+cols  a  b
+0     5  6
+== row-names.columns
+(['a', 'b'], 'str', 'cols')
+== row-names.index
+([0], 'int64', None)
+== row-names-op
+
+cols  a  b
+0     5  6
+== row-names-op.columns
+(['a', 'b'], 'str', 'cols')
+== row-names-op.index
+([0], 'int64', None)
+== row-names-same-order
+
+cols  b  a
+0     4  7
+== row-names-same-order.columns
+(['b', 'a'], 'str', 'cols')
+== row-names-same-order.index
+([0], 'int64', None)
+== row-names-frame-none
+
+   a  b
+0  5  6
+== row-names-frame-none.columns
+(['a', 'b'], 'str', None)
+== row-names-frame-none.index
+([0], 'int64', None)
+== row-names-both
+
+c  a  b
+0  5  6
+== row-names-both.columns
+(['a', 'b'], 'str', 'c')
+== row-names-both.index
+([0], 'int64', None)
+== row-names-fill
+
+x  1  2
+0 -1 -4
+== row-names-fill.columns
+([1, 2], 'int64', 'x')
+== row-names-fill.index
+([0], 'int64', None)
+== row-int8
+
+   1  2
+0  5  6
+== row-int8.columns
+([1, 2], 'int8', None)
+== row-int8.index
+([0], 'int64', None)
+== row-int8-int64
+
+   1  2
+0  5  6
+== row-int8-int64.columns
+([1, 2], 'int64', None)
+== row-int8-int64.index
+([0], 'int64', None)
+== row-int64-int8
+
+   1  2
+0  5  6
+== row-int64-int8.columns
+([1, 2], 'int64', None)
+== row-int64-int8.index
+([0], 'int64', None)
+== row-float-int
+
+   1.0  2.0
+0    5    6
+== row-float-int.columns
+([1.0, 2.0], 'float64', None)
+== row-float-int.index
+([0], 'int64', None)
+== row-mixed
+
+   2  a  b
+0  5  8  8
+== row-mixed.columns
+([2, 'a', 'b'], 'object', None)
+== row-mixed.index
+([0], 'int64', None)
+== row-mixed-other
+
+   2  a  b
+0  9  6  6
+== row-mixed-other.columns
+([2, 'a', 'b'], 'object', None)
+== row-mixed-other.index
+([0], 'int64', None)
+== row-nan-last
+
+   1.0  NaN
+0    6    5
+== row-nan-last.columns
+([1.0, nan], 'float64', None)
+== row-nan-last.index
+([0], 'int64', None)
+== row-nan-first
+
+   1.0  NaN
+0    5    6
+== row-nan-first.columns
+([1.0, nan], 'float64', None)
+== row-nan-first.index
+([0], 'int64', None)
+== row-nan-three
+
+   1.0  3.0  NaN
+0    8    8    5
+== row-nan-three.columns
+([1.0, 3.0, nan], 'float64', None)
+== row-nan-three.index
+([0], 'int64', None)
+== row-none
+
+   b  NaN
+0  6    5
+== row-none.columns
+(['b', nan], 'str', None)
+== row-none.index
+([0], 'int64', None)
+== row-bool-float
+
+   True  1.5
+0     6    5
+== row-bool-float.columns
+([True, 1.5], 'object', None)
+== row-bool-float.index
+([0], 'int64', None)
+== join-nan
+
+Empty DataFrame
+Columns: []
+Index: [0.0, 1.0, nan, nan]
+== join-nan.columns
+([], 'int64', None)
+== join-nan.index
+([0.0, 1.0, nan, nan], 'float64', None)
+== join-int8-repeated
+
+Empty DataFrame
+Columns: []
+Index: [0, 0, 1]
+== join-int8-repeated.columns
+([], 'int64', None)
+== join-int8-repeated.index
+([0, 0, 1], 'int8', None)
+== join-int8
+
+Empty DataFrame
+Columns: []
+Index: [0, 1, 2]
+== join-int8.columns
+([], 'int64', None)
+== join-int8.index
+([0, 1, 2], 'int8', None)
+== join-nan-unique
+
+Empty DataFrame
+Columns: []
+Index: [0.0, 1.0, nan]
+== join-nan-unique.columns
+([], 'int64', None)
+== join-nan-unique.index
+([0.0, 1.0, nan], 'float64', None)
+== join-str-none
+
+Empty DataFrame
+Columns: []
+Index: [a, a, b, nan]
+== join-str-none.columns
+([], 'int64', None)
+== join-str-none.index
+(['a', 'a', 'b', nan], 'str', None)
+== join-float32
+
+Empty DataFrame
+Columns: []
+Index: [0.0, 0.0, 1.0]
+== join-float32.columns
+([], 'int64', None)
+== join-float32.index
+([0.0, 0.0, 1.0], 'float32', None)
+== join-int8-int64
+
+Empty DataFrame
+Columns: []
+Index: [0, 0, 1]
+== join-int8-int64.columns
+([], 'int64', None)
+== join-int8-int64.index
+([0, 0, 1], 'int64', None)
+== join-nan-only
+
+Empty DataFrame
+Columns: []
+Index: [nan, nan]
+== join-nan-only.columns
+([], 'int64', None)
+== join-nan-only.index
+([nan, nan], 'float64', None)
+== join-mixed
+
+Empty DataFrame
+Columns: []
+Index: [1, 1, a]
+== join-mixed.columns
+([], 'int64', None)
+== join-mixed.index
+([1, 1, 'a'], 'object', None)
+== join-series-int8
+
+1   NaN
+2   NaN
+3   NaN
+dtype: float64
+== join-series-int8.columns
+None
+== join-series-int8.index
+([1, 2, 3], 'int8', None)
+== join-frame-int8
+
+    a
+2 NaN
+3 NaN
+== join-frame-int8.columns
+(['a'], 'str', None)
+== join-frame-int8.index
+([2, 3], 'int8', None)
+== join-series-mixed
+
+2   NaN
+a   NaN
+b   NaN
+dtype: float64
+== join-series-mixed.columns
+None
+== join-series-mixed.index
+([2, 'a', 'b'], 'object', None)
+== join-series-nan
+
+0.0   NaN
+1.0   NaN
+NaN   NaN
+dtype: float64
+== join-series-nan.columns
+None
+== join-series-nan.index
+([0.0, 1.0, nan], 'float64', None)
+== join-empty-left
+
+Empty DataFrame
+Columns: []
+Index: [0, 0]
+== join-empty-left.columns
+([], 'int64', None)
+== join-empty-left.index
+([0, 0], 'int64', 'right')
+== join-empty-left-series
+
+r
+0   NaN
+dtype: float64
+== join-empty-left-series.columns
+None
+== join-empty-left-series.index
+([0], 'int64', 'r')
+== join-empty-right-series
+
+l
+0   NaN
+dtype: float64
+== join-empty-right-series.columns
+None
+== join-empty-right-series.index
+([0], 'int64', 'l')
+== join-empty-right
+
+Empty DataFrame
+Columns: []
+Index: [0, 0]
+== join-empty-right.columns
+([], 'int64', None)
+== join-empty-right.index
+([0, 0], 'int64', 'left')
+== join-empty-left-unique
+
+Empty DataFrame
+Columns: []
+Index: [0]
+== join-empty-left-unique.columns
+([], 'int64', None)
+== join-empty-left-unique.index
+([0], 'int64', 'right')
+== join-empty-both
+
+Empty DataFrame
+Columns: []
+Index: []
+== join-empty-both.columns
+([], 'int64', None)
+== join-empty-both.index
+([], 'object', 'left')
+== join-empty-both-series
+
+Series([], dtype: float64)
+== join-empty-both-series.columns
+None
+== join-empty-both-series.index
+([], 'object', 'l')
+== join-empty-left-int
+
+r
+0   NaN
+dtype: float64
+== join-empty-left-int.columns
+None
+== join-empty-left-int.index
+([0], 'int64', 'r')
+== join-empty-left-frame.index
+Index([0], dtype='int64', name='r')
+== join-int8-column
+!! ValueError: cannot reindex on an axis with duplicate labels
+== bool-pow-aligned
+!! ZeroDivisionError: zero to a negative power
+== bool-pow-aligned-int
+!! ZeroDivisionError: zero to a negative power
+== bool-pow-aligned-fill
+!! ZeroDivisionError: zero to a negative power
+== bool-op-pow-aligned
+!! ZeroDivisionError: zero to a negative power
+== bool-sub-aligned
+('object', [('0', 'int'), ('nan', 'float'), ('nan', 'float'), ('nan', 'float')])
+== bool-op-sub-aligned
+('object', [('0', 'int'), ('nan', 'float'), ('nan', 'float'), ('nan', 'float')])
+== bool-sub-aligned-fill
+('object', [('0', 'int'), ('0', 'int'), ('1', 'int'), ('-1', 'int')])
+== bool-add-aligned
+('object', [('nan', 'float'), ('1.5', 'float'), ('nan', 'float'), ('nan', 'float')])
+== bool-frame-sub-aligned
+[('a', ('object', [('nan', 'float'), ('nan', 'float'), ('nan', 'float')])), ('b', ('object', [('nan', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== bool-frame-pow-aligned
+[('a', ('object', [('1.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== bool-series-index
+('object', [('True', 'bool'), ('False', 'bool'), ('nan', 'float')])
+== bool-frame-from-dict
+[('a', ('object', [('True', 'bool'), ('False', 'bool'), ('True', 'bool'), ('nan', 'float')])), ('c', ('float64', [('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(1.0)', 'float64')]))]
+== bool-concat-axis1
+[('0', ('object', [('True', 'bool'), ('False', 'bool'), ('True', 'bool'), ('nan', 'float')])), ('1', ('float64', [('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(1.0)', 'float64')]))]
+== npbool-object-pow
+('object', [('np.float64(1.0)', 'float64'), ('np.float64(inf)', 'float64'), ('nan', 'float')])
+== npbool-object-sub
+!! TypeError: numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor, the `^` operator, or the logical_xor function instead.
+== fill-false-float
+('float64', [('np.float64(1.5)', 'float64'), ('np.float64(3.5)', 'float64'), ('np.float64(4.0)', 'float64')])
+== fill-true-float-rsub
+('float64', [('np.float64(-0.5)', 'float64'), ('np.float64(-1.5)', 'float64'), ('np.float64(3.0)', 'float64')])
+== fill-npbool-float
+('float64', [('np.float64(1.5)', 'float64'), ('np.float64(2.5)', 'float64'), ('np.float64(1.0)', 'float64')])
+== fill-false-int
+('float64', [('np.float64(1.0)', 'float64'), ('np.float64(3.0)', 'float64')])
+== fill-false-float32
+('float32', [('np.float32(1.5)', 'float32'), ('np.float32(3.5)', 'float32')])
+== fill-false-list
+('float64', [('np.float64(1.5)', 'float64'), ('np.float64(3.5)', 'float64')])
+== fill-false-frame
+[('x', ('float64', [('np.float64(1.5)', 'float64'), ('np.float64(3.5)', 'float64'), ('np.float64(4.0)', 'float64')]))]
+== fill-false-eq
+('bool', [('np.False_', 'bool'), ('np.False_', 'bool')])
+== fill-numeric-str
+('float64', [('np.float64(1.75)', 'float64'), ('np.float64(3.5)', 'float64'), ('np.float64(4.25)', 'float64')])
+== fill-str-float
+!! ValueError: could not convert string to float: 'x'
+== fill-complex-float
+!! TypeError: float() argument must be a string or a real number, not 'complex'
+== fill-bool-str
+!! TypeError: Invalid value 'False' for dtype 'str'. Value should be a string or missing value, got 'bool' instead.
+== fill-int8-str-eq
+!! TypeError: Invalid value '3' for dtype 'str'. Value should be a string or missing value, got 'int8' instead.
+== fill-nan-str
+('str', [('nan', 'float'), ("'bc'", 'str')])
+== fill-bool-bool-int
+('object', [('1.0', 'float'), ('-1.0', 'float'), ('1.0', 'float'), ('0.0', 'float')])
+== fill-bool-int-bool
+('object', [('-2.0', 'float'), ('1.0', 'float'), ('3.0', 'float'), ('0.0', 'float')])
+== object-add-aligned
+!! TypeError: can only concatenate str (not "float") to str
+== object-op-add-aligned
+('object', [('nan', 'float'), ('3.0', 'float')])
+== object-add-list
+!! TypeError: can only concatenate str (not "float") to str
+== object-add-array
+!! TypeError: can only concatenate str (not "float") to str
+== object-frame-add-aligned
+[('x', ('object', [('nan', 'float'), ('3.0', 'float')]))]
+== object-frame-add-aligned-fill
+!! TypeError: can only concatenate str (not "float") to str
+== object-frame-add-column
+[('x', ('object', [('nan', 'float'), ('3.0', 'float')]))]
+== grid-bool-add-bool-None
+('object', [('nan', 'float'), ('1', 'int'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-bool-add-bool-None
+[('x', ('object', [('nan', 'float'), ('1', 'int'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-bool-add-bool-0
+('object', [('1', 'int'), ('1', 'int'), ('1', 'int'), ('0', 'int')])
+== grid-frame-bool-add-bool-0
+[('x', ('object', [('1', 'int'), ('1', 'int'), ('1', 'int'), ('0', 'int')]))]
+== grid-bool-add-bool-False
+('object', [('1', 'int'), ('1', 'int'), ('1', 'int'), ('0', 'int')])
+== grid-frame-bool-add-bool-False
+[('x', ('object', [('1', 'int'), ('1', 'int'), ('1', 'int'), ('0', 'int')]))]
+== grid-bool-sub-bool-None
+('object', [('nan', 'float'), ('-1', 'int'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-bool-sub-bool-None
+[('x', ('object', [('nan', 'float'), ('-1', 'int'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-bool-sub-bool-0
+('object', [('1', 'int'), ('-1', 'int'), ('1', 'int'), ('0', 'int')])
+== grid-frame-bool-sub-bool-0
+[('x', ('object', [('1', 'int'), ('-1', 'int'), ('1', 'int'), ('0', 'int')]))]
+== grid-bool-sub-bool-False
+('object', [('1', 'int'), ('-1', 'int'), ('1', 'int'), ('0', 'int')])
+== grid-frame-bool-sub-bool-False
+[('x', ('object', [('1', 'int'), ('-1', 'int'), ('1', 'int'), ('0', 'int')]))]
+== grid-bool-mul-bool-None
+('object', [('nan', 'float'), ('0', 'int'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-bool-mul-bool-None
+[('x', ('object', [('nan', 'float'), ('0', 'int'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-bool-mul-bool-0
+('object', [('0', 'int'), ('0', 'int'), ('0', 'int'), ('0', 'int')])
+== grid-frame-bool-mul-bool-0
+[('x', ('object', [('0', 'int'), ('0', 'int'), ('0', 'int'), ('0', 'int')]))]
+== grid-bool-mul-bool-False
+('object', [('0', 'int'), ('0', 'int'), ('0', 'int'), ('0', 'int')])
+== grid-frame-bool-mul-bool-False
+[('x', ('object', [('0', 'int'), ('0', 'int'), ('0', 'int'), ('0', 'int')]))]
+== grid-bool-truediv-bool-None
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-truediv-bool-None
+!! ZeroDivisionError: division by zero
+== grid-bool-truediv-bool-0
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-truediv-bool-0
+!! ZeroDivisionError: division by zero
+== grid-bool-truediv-bool-False
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-truediv-bool-False
+!! ZeroDivisionError: division by zero
+== grid-bool-floordiv-bool-None
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-floordiv-bool-None
+!! ZeroDivisionError: division by zero
+== grid-bool-floordiv-bool-0
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-floordiv-bool-0
+!! ZeroDivisionError: division by zero
+== grid-bool-floordiv-bool-False
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-floordiv-bool-False
+!! ZeroDivisionError: division by zero
+== grid-bool-mod-bool-None
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-mod-bool-None
+!! ZeroDivisionError: division by zero
+== grid-bool-mod-bool-0
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-mod-bool-0
+!! ZeroDivisionError: division by zero
+== grid-bool-mod-bool-False
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-mod-bool-False
+!! ZeroDivisionError: division by zero
+== grid-bool-pow-bool-None
+('object', [('1.0', 'float'), ('0', 'int'), ('1.0', 'float'), ('1.0', 'float')])
+== grid-frame-bool-pow-bool-None
+[('x', ('object', [('1.0', 'float'), ('0', 'int'), ('1.0', 'float'), ('1.0', 'float')]))]
+== grid-bool-pow-bool-0
+('object', [('1', 'int'), ('0', 'int'), ('1', 'int'), ('1', 'int')])
+== grid-frame-bool-pow-bool-0
+[('x', ('object', [('1', 'int'), ('0', 'int'), ('1', 'int'), ('1', 'int')]))]
+== grid-bool-pow-bool-False
+('object', [('1', 'int'), ('0', 'int'), ('1', 'int'), ('1', 'int')])
+== grid-frame-bool-pow-bool-False
+[('x', ('object', [('1', 'int'), ('0', 'int'), ('1', 'int'), ('1', 'int')]))]
+== grid-bool-radd-bool-None
+('object', [('nan', 'float'), ('1', 'int'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-bool-radd-bool-None
+[('x', ('object', [('nan', 'float'), ('1', 'int'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-bool-radd-bool-0
+('object', [('1', 'int'), ('1', 'int'), ('1', 'int'), ('0', 'int')])
+== grid-frame-bool-radd-bool-0
+[('x', ('object', [('1', 'int'), ('1', 'int'), ('1', 'int'), ('0', 'int')]))]
+== grid-bool-radd-bool-False
+('object', [('1', 'int'), ('1', 'int'), ('1', 'int'), ('0', 'int')])
+== grid-frame-bool-radd-bool-False
+[('x', ('object', [('1', 'int'), ('1', 'int'), ('1', 'int'), ('0', 'int')]))]
+== grid-bool-rsub-bool-None
+('object', [('nan', 'float'), ('1', 'int'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-bool-rsub-bool-None
+[('x', ('object', [('nan', 'float'), ('1', 'int'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-bool-rsub-bool-0
+('object', [('-1', 'int'), ('1', 'int'), ('-1', 'int'), ('0', 'int')])
+== grid-frame-bool-rsub-bool-0
+[('x', ('object', [('-1', 'int'), ('1', 'int'), ('-1', 'int'), ('0', 'int')]))]
+== grid-bool-rsub-bool-False
+('object', [('-1', 'int'), ('1', 'int'), ('-1', 'int'), ('0', 'int')])
+== grid-frame-bool-rsub-bool-False
+[('x', ('object', [('-1', 'int'), ('1', 'int'), ('-1', 'int'), ('0', 'int')]))]
+== grid-bool-rmul-bool-None
+('object', [('nan', 'float'), ('0', 'int'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-bool-rmul-bool-None
+[('x', ('object', [('nan', 'float'), ('0', 'int'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-bool-rmul-bool-0
+('object', [('0', 'int'), ('0', 'int'), ('0', 'int'), ('0', 'int')])
+== grid-frame-bool-rmul-bool-0
+[('x', ('object', [('0', 'int'), ('0', 'int'), ('0', 'int'), ('0', 'int')]))]
+== grid-bool-rmul-bool-False
+('object', [('0', 'int'), ('0', 'int'), ('0', 'int'), ('0', 'int')])
+== grid-frame-bool-rmul-bool-False
+[('x', ('object', [('0', 'int'), ('0', 'int'), ('0', 'int'), ('0', 'int')]))]
+== grid-bool-rtruediv-bool-None
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-rtruediv-bool-None
+!! ZeroDivisionError: division by zero
+== grid-bool-rtruediv-bool-0
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-rtruediv-bool-0
+!! ZeroDivisionError: division by zero
+== grid-bool-rtruediv-bool-False
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-rtruediv-bool-False
+!! ZeroDivisionError: division by zero
+== grid-bool-rfloordiv-bool-None
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-rfloordiv-bool-None
+!! ZeroDivisionError: division by zero
+== grid-bool-rfloordiv-bool-0
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-rfloordiv-bool-0
+!! ZeroDivisionError: division by zero
+== grid-bool-rfloordiv-bool-False
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-rfloordiv-bool-False
+!! ZeroDivisionError: division by zero
+== grid-bool-rmod-bool-None
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-rmod-bool-None
+!! ZeroDivisionError: division by zero
+== grid-bool-rmod-bool-0
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-rmod-bool-0
+!! ZeroDivisionError: division by zero
+== grid-bool-rmod-bool-False
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-rmod-bool-False
+!! ZeroDivisionError: division by zero
+== grid-bool-rpow-bool-None
+('object', [('nan', 'float'), ('1', 'int'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-bool-rpow-bool-None
+[('x', ('object', [('nan', 'float'), ('1', 'int'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-bool-rpow-bool-0
+('object', [('0', 'int'), ('1', 'int'), ('0', 'int'), ('1', 'int')])
+== grid-frame-bool-rpow-bool-0
+[('x', ('object', [('0', 'int'), ('1', 'int'), ('0', 'int'), ('1', 'int')]))]
+== grid-bool-rpow-bool-False
+('object', [('0', 'int'), ('1', 'int'), ('0', 'int'), ('1', 'int')])
+== grid-frame-bool-rpow-bool-False
+[('x', ('object', [('0', 'int'), ('1', 'int'), ('0', 'int'), ('1', 'int')]))]
+== grid-bool-add-int-None
+('object', [('nan', 'float'), ('-1.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-bool-add-int-None
+[('x', ('object', [('nan', 'float'), ('-1.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-bool-add-int-0
+('object', [('1.0', 'float'), ('-1.0', 'float'), ('1.0', 'float'), ('0.0', 'float')])
+== grid-frame-bool-add-int-0
+[('x', ('object', [('1.0', 'float'), ('-1.0', 'float'), ('1.0', 'float'), ('0.0', 'float')]))]
+== grid-bool-add-int-False
+('object', [('1.0', 'float'), ('-1.0', 'float'), ('1.0', 'float'), ('0.0', 'float')])
+== grid-frame-bool-add-int-False
+[('x', ('object', [('1.0', 'float'), ('-1.0', 'float'), ('1.0', 'float'), ('0.0', 'float')]))]
+== grid-bool-sub-int-None
+('object', [('nan', 'float'), ('1.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-bool-sub-int-None
+[('x', ('object', [('nan', 'float'), ('1.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-bool-sub-int-0
+('object', [('1.0', 'float'), ('1.0', 'float'), ('1.0', 'float'), ('0.0', 'float')])
+== grid-frame-bool-sub-int-0
+[('x', ('object', [('1.0', 'float'), ('1.0', 'float'), ('1.0', 'float'), ('0.0', 'float')]))]
+== grid-bool-sub-int-False
+('object', [('1.0', 'float'), ('1.0', 'float'), ('1.0', 'float'), ('0.0', 'float')])
+== grid-frame-bool-sub-int-False
+[('x', ('object', [('1.0', 'float'), ('1.0', 'float'), ('1.0', 'float'), ('0.0', 'float')]))]
+== grid-bool-mul-int-None
+('object', [('nan', 'float'), ('-0.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-bool-mul-int-None
+[('x', ('object', [('nan', 'float'), ('-0.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-bool-mul-int-0
+('object', [('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float'), ('0.0', 'float')])
+== grid-frame-bool-mul-int-0
+[('x', ('object', [('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float'), ('0.0', 'float')]))]
+== grid-bool-mul-int-False
+('object', [('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float'), ('0.0', 'float')])
+== grid-frame-bool-mul-int-False
+[('x', ('object', [('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float'), ('0.0', 'float')]))]
+== grid-bool-truediv-int-None
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-truediv-int-None
+!! ZeroDivisionError: division by zero
+== grid-bool-truediv-int-0
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-truediv-int-0
+!! ZeroDivisionError: division by zero
+== grid-bool-truediv-int-False
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-truediv-int-False
+!! ZeroDivisionError: division by zero
+== grid-bool-floordiv-int-None
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-floordiv-int-None
+!! ZeroDivisionError: division by zero
+== grid-bool-floordiv-int-0
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-floordiv-int-0
+!! ZeroDivisionError: division by zero
+== grid-bool-floordiv-int-False
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-floordiv-int-False
+!! ZeroDivisionError: division by zero
+== grid-bool-mod-int-None
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-mod-int-None
+!! ZeroDivisionError: division by zero
+== grid-bool-mod-int-0
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-mod-int-0
+!! ZeroDivisionError: division by zero
+== grid-bool-mod-int-False
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-mod-int-False
+!! ZeroDivisionError: division by zero
+== grid-bool-pow-int-None
+!! ZeroDivisionError: zero to a negative power
+== grid-frame-bool-pow-int-None
+!! ZeroDivisionError: zero to a negative power
+== grid-bool-pow-int-0
+!! ZeroDivisionError: zero to a negative power
+== grid-frame-bool-pow-int-0
+!! ZeroDivisionError: zero to a negative power
+== grid-bool-pow-int-False
+!! ZeroDivisionError: zero to a negative power
+== grid-frame-bool-pow-int-False
+!! ZeroDivisionError: zero to a negative power
+== grid-bool-radd-int-None
+('object', [('nan', 'float'), ('-1.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-bool-radd-int-None
+[('x', ('object', [('nan', 'float'), ('-1.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-bool-radd-int-0
+('object', [('1.0', 'float'), ('-1.0', 'float'), ('1.0', 'float'), ('0.0', 'float')])
+== grid-frame-bool-radd-int-0
+[('x', ('object', [('1.0', 'float'), ('-1.0', 'float'), ('1.0', 'float'), ('0.0', 'float')]))]
+== grid-bool-radd-int-False
+('object', [('1.0', 'float'), ('-1.0', 'float'), ('1.0', 'float'), ('0.0', 'float')])
+== grid-frame-bool-radd-int-False
+[('x', ('object', [('1.0', 'float'), ('-1.0', 'float'), ('1.0', 'float'), ('0.0', 'float')]))]
+== grid-bool-rsub-int-None
+('object', [('nan', 'float'), ('-1.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-bool-rsub-int-None
+[('x', ('object', [('nan', 'float'), ('-1.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-bool-rsub-int-0
+('object', [('-1.0', 'float'), ('-1.0', 'float'), ('-1.0', 'float'), ('0.0', 'float')])
+== grid-frame-bool-rsub-int-0
+[('x', ('object', [('-1.0', 'float'), ('-1.0', 'float'), ('-1.0', 'float'), ('0.0', 'float')]))]
+== grid-bool-rsub-int-False
+('object', [('-1.0', 'float'), ('-1.0', 'float'), ('-1.0', 'float'), ('0.0', 'float')])
+== grid-frame-bool-rsub-int-False
+[('x', ('object', [('-1.0', 'float'), ('-1.0', 'float'), ('-1.0', 'float'), ('0.0', 'float')]))]
+== grid-bool-rmul-int-None
+('object', [('nan', 'float'), ('-0.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-bool-rmul-int-None
+[('x', ('object', [('nan', 'float'), ('-0.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-bool-rmul-int-0
+('object', [('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float'), ('0.0', 'float')])
+== grid-frame-bool-rmul-int-0
+[('x', ('object', [('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float'), ('0.0', 'float')]))]
+== grid-bool-rmul-int-False
+('object', [('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float'), ('0.0', 'float')])
+== grid-frame-bool-rmul-int-False
+[('x', ('object', [('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float'), ('0.0', 'float')]))]
+== grid-bool-rtruediv-int-None
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-rtruediv-int-None
+!! ZeroDivisionError: division by zero
+== grid-bool-rtruediv-int-0
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-rtruediv-int-0
+!! ZeroDivisionError: division by zero
+== grid-bool-rtruediv-int-False
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-rtruediv-int-False
+!! ZeroDivisionError: division by zero
+== grid-bool-rfloordiv-int-None
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-rfloordiv-int-None
+!! ZeroDivisionError: division by zero
+== grid-bool-rfloordiv-int-0
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-rfloordiv-int-0
+!! ZeroDivisionError: division by zero
+== grid-bool-rfloordiv-int-False
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-rfloordiv-int-False
+!! ZeroDivisionError: division by zero
+== grid-bool-rmod-int-None
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-rmod-int-None
+!! ZeroDivisionError: division by zero
+== grid-bool-rmod-int-0
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-rmod-int-0
+!! ZeroDivisionError: division by zero
+== grid-bool-rmod-int-False
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-rmod-int-False
+!! ZeroDivisionError: division by zero
+== grid-bool-rpow-int-None
+('object', [('nan', 'float'), ('1.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-bool-rpow-int-None
+[('x', ('object', [('nan', 'float'), ('1.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-bool-rpow-int-0
+('object', [('0.0', 'float'), ('1.0', 'float'), ('0.0', 'float'), ('1.0', 'float')])
+== grid-frame-bool-rpow-int-0
+[('x', ('object', [('0.0', 'float'), ('1.0', 'float'), ('0.0', 'float'), ('1.0', 'float')]))]
+== grid-bool-rpow-int-False
+('object', [('0.0', 'float'), ('1.0', 'float'), ('0.0', 'float'), ('1.0', 'float')])
+== grid-frame-bool-rpow-int-False
+[('x', ('object', [('0.0', 'float'), ('1.0', 'float'), ('0.0', 'float'), ('1.0', 'float')]))]
+== grid-bool-add-float-None
+('object', [('nan', 'float'), ('-1.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-bool-add-float-None
+[('x', ('object', [('nan', 'float'), ('-1.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-bool-add-float-0
+('object', [('1.0', 'float'), ('-1.0', 'float'), ('1.0', 'float'), ('0.5', 'float')])
+== grid-frame-bool-add-float-0
+[('x', ('object', [('1.0', 'float'), ('-1.0', 'float'), ('1.0', 'float'), ('0.5', 'float')]))]
+== grid-bool-add-float-False
+('object', [('1.0', 'float'), ('-1.0', 'float'), ('1.0', 'float'), ('0.5', 'float')])
+== grid-frame-bool-add-float-False
+[('x', ('object', [('1.0', 'float'), ('-1.0', 'float'), ('1.0', 'float'), ('0.5', 'float')]))]
+== grid-bool-sub-float-None
+('object', [('nan', 'float'), ('1.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-bool-sub-float-None
+[('x', ('object', [('nan', 'float'), ('1.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-bool-sub-float-0
+('object', [('1.0', 'float'), ('1.0', 'float'), ('1.0', 'float'), ('-0.5', 'float')])
+== grid-frame-bool-sub-float-0
+[('x', ('object', [('1.0', 'float'), ('1.0', 'float'), ('1.0', 'float'), ('-0.5', 'float')]))]
+== grid-bool-sub-float-False
+('object', [('1.0', 'float'), ('1.0', 'float'), ('1.0', 'float'), ('-0.5', 'float')])
+== grid-frame-bool-sub-float-False
+[('x', ('object', [('1.0', 'float'), ('1.0', 'float'), ('1.0', 'float'), ('-0.5', 'float')]))]
+== grid-bool-mul-float-None
+('object', [('nan', 'float'), ('-0.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-bool-mul-float-None
+[('x', ('object', [('nan', 'float'), ('-0.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-bool-mul-float-0
+('object', [('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float'), ('0.0', 'float')])
+== grid-frame-bool-mul-float-0
+[('x', ('object', [('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float'), ('0.0', 'float')]))]
+== grid-bool-mul-float-False
+('object', [('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float'), ('0.0', 'float')])
+== grid-frame-bool-mul-float-False
+[('x', ('object', [('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float'), ('0.0', 'float')]))]
+== grid-bool-truediv-float-None
+('object', [('nan', 'float'), ('-0.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-bool-truediv-float-None
+[('x', ('object', [('nan', 'float'), ('-0.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-bool-truediv-float-0
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-truediv-float-0
+!! ZeroDivisionError: division by zero
+== grid-bool-truediv-float-False
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-truediv-float-False
+!! ZeroDivisionError: division by zero
+== grid-bool-floordiv-float-None
+('object', [('nan', 'float'), ('-0.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-bool-floordiv-float-None
+[('x', ('object', [('nan', 'float'), ('-0.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-bool-floordiv-float-0
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-floordiv-float-0
+!! ZeroDivisionError: division by zero
+== grid-bool-floordiv-float-False
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-floordiv-float-False
+!! ZeroDivisionError: division by zero
+== grid-bool-mod-float-None
+('object', [('nan', 'float'), ('-0.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-bool-mod-float-None
+[('x', ('object', [('nan', 'float'), ('-0.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-bool-mod-float-0
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-mod-float-0
+!! ZeroDivisionError: division by zero
+== grid-bool-mod-float-False
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-mod-float-False
+!! ZeroDivisionError: division by zero
+== grid-bool-pow-float-None
+!! ZeroDivisionError: zero to a negative power
+== grid-frame-bool-pow-float-None
+!! ZeroDivisionError: zero to a negative power
+== grid-bool-pow-float-0
+!! ZeroDivisionError: zero to a negative power
+== grid-frame-bool-pow-float-0
+!! ZeroDivisionError: zero to a negative power
+== grid-bool-pow-float-False
+!! ZeroDivisionError: zero to a negative power
+== grid-frame-bool-pow-float-False
+!! ZeroDivisionError: zero to a negative power
+== grid-bool-radd-float-None
+('object', [('nan', 'float'), ('-1.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-bool-radd-float-None
+[('x', ('object', [('nan', 'float'), ('-1.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-bool-radd-float-0
+('object', [('1.0', 'float'), ('-1.0', 'float'), ('1.0', 'float'), ('0.5', 'float')])
+== grid-frame-bool-radd-float-0
+[('x', ('object', [('1.0', 'float'), ('-1.0', 'float'), ('1.0', 'float'), ('0.5', 'float')]))]
+== grid-bool-radd-float-False
+('object', [('1.0', 'float'), ('-1.0', 'float'), ('1.0', 'float'), ('0.5', 'float')])
+== grid-frame-bool-radd-float-False
+[('x', ('object', [('1.0', 'float'), ('-1.0', 'float'), ('1.0', 'float'), ('0.5', 'float')]))]
+== grid-bool-rsub-float-None
+('object', [('nan', 'float'), ('-1.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-bool-rsub-float-None
+[('x', ('object', [('nan', 'float'), ('-1.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-bool-rsub-float-0
+('object', [('-1.0', 'float'), ('-1.0', 'float'), ('-1.0', 'float'), ('0.5', 'float')])
+== grid-frame-bool-rsub-float-0
+[('x', ('object', [('-1.0', 'float'), ('-1.0', 'float'), ('-1.0', 'float'), ('0.5', 'float')]))]
+== grid-bool-rsub-float-False
+('object', [('-1.0', 'float'), ('-1.0', 'float'), ('-1.0', 'float'), ('0.5', 'float')])
+== grid-frame-bool-rsub-float-False
+[('x', ('object', [('-1.0', 'float'), ('-1.0', 'float'), ('-1.0', 'float'), ('0.5', 'float')]))]
+== grid-bool-rmul-float-None
+('object', [('nan', 'float'), ('-0.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-bool-rmul-float-None
+[('x', ('object', [('nan', 'float'), ('-0.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-bool-rmul-float-0
+('object', [('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float'), ('0.0', 'float')])
+== grid-frame-bool-rmul-float-0
+[('x', ('object', [('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float'), ('0.0', 'float')]))]
+== grid-bool-rmul-float-False
+('object', [('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float'), ('0.0', 'float')])
+== grid-frame-bool-rmul-float-False
+[('x', ('object', [('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float'), ('0.0', 'float')]))]
+== grid-bool-rtruediv-float-None
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-rtruediv-float-None
+!! ZeroDivisionError: division by zero
+== grid-bool-rtruediv-float-0
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-rtruediv-float-0
+!! ZeroDivisionError: division by zero
+== grid-bool-rtruediv-float-False
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-rtruediv-float-False
+!! ZeroDivisionError: division by zero
+== grid-bool-rfloordiv-float-None
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-rfloordiv-float-None
+!! ZeroDivisionError: division by zero
+== grid-bool-rfloordiv-float-0
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-rfloordiv-float-0
+!! ZeroDivisionError: division by zero
+== grid-bool-rfloordiv-float-False
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-rfloordiv-float-False
+!! ZeroDivisionError: division by zero
+== grid-bool-rmod-float-None
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-rmod-float-None
+!! ZeroDivisionError: division by zero
+== grid-bool-rmod-float-0
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-rmod-float-0
+!! ZeroDivisionError: division by zero
+== grid-bool-rmod-float-False
+!! ZeroDivisionError: division by zero
+== grid-frame-bool-rmod-float-False
+!! ZeroDivisionError: division by zero
+== grid-bool-rpow-float-None
+('object', [('nan', 'float'), ('1.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-bool-rpow-float-None
+[('x', ('object', [('nan', 'float'), ('1.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-bool-rpow-float-0
+('object', [('0.0', 'float'), ('1.0', 'float'), ('0.0', 'float'), ('1.0', 'float')])
+== grid-frame-bool-rpow-float-0
+[('x', ('object', [('0.0', 'float'), ('1.0', 'float'), ('0.0', 'float'), ('1.0', 'float')]))]
+== grid-bool-rpow-float-False
+('object', [('0.0', 'float'), ('1.0', 'float'), ('0.0', 'float'), ('1.0', 'float')])
+== grid-frame-bool-rpow-float-False
+[('x', ('object', [('0.0', 'float'), ('1.0', 'float'), ('0.0', 'float'), ('1.0', 'float')]))]
+== grid-int-add-bool-None
+('object', [('nan', 'float'), ('1.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-int-add-bool-None
+[('x', ('object', [('nan', 'float'), ('1.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-int-add-bool-0
+('object', [('2.0', 'float'), ('1.0', 'float'), ('-3.0', 'float'), ('0.0', 'float')])
+== grid-frame-int-add-bool-0
+[('x', ('object', [('2.0', 'float'), ('1.0', 'float'), ('-3.0', 'float'), ('0.0', 'float')]))]
+== grid-int-add-bool-False
+('object', [('2.0', 'float'), ('1.0', 'float'), ('-3.0', 'float'), ('0.0', 'float')])
+== grid-frame-int-add-bool-False
+[('x', ('object', [('2.0', 'float'), ('1.0', 'float'), ('-3.0', 'float'), ('0.0', 'float')]))]
+== grid-int-sub-bool-None
+('object', [('nan', 'float'), ('-1.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-int-sub-bool-None
+[('x', ('object', [('nan', 'float'), ('-1.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-int-sub-bool-0
+('object', [('2.0', 'float'), ('-1.0', 'float'), ('-3.0', 'float'), ('0.0', 'float')])
+== grid-frame-int-sub-bool-0
+[('x', ('object', [('2.0', 'float'), ('-1.0', 'float'), ('-3.0', 'float'), ('0.0', 'float')]))]
+== grid-int-sub-bool-False
+('object', [('2.0', 'float'), ('-1.0', 'float'), ('-3.0', 'float'), ('0.0', 'float')])
+== grid-frame-int-sub-bool-False
+[('x', ('object', [('2.0', 'float'), ('-1.0', 'float'), ('-3.0', 'float'), ('0.0', 'float')]))]
+== grid-int-mul-bool-None
+('object', [('nan', 'float'), ('0.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-int-mul-bool-None
+[('x', ('object', [('nan', 'float'), ('0.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-int-mul-bool-0
+('object', [('0.0', 'float'), ('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float')])
+== grid-frame-int-mul-bool-0
+[('x', ('object', [('0.0', 'float'), ('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float')]))]
+== grid-int-mul-bool-False
+('object', [('0.0', 'float'), ('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float')])
+== grid-frame-int-mul-bool-False
+[('x', ('object', [('0.0', 'float'), ('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float')]))]
+== grid-int-truediv-bool-None
+!! ZeroDivisionError: division by zero
+== grid-frame-int-truediv-bool-None
+!! ZeroDivisionError: division by zero
+== grid-int-truediv-bool-0
+!! ZeroDivisionError: division by zero
+== grid-frame-int-truediv-bool-0
+!! ZeroDivisionError: division by zero
+== grid-int-truediv-bool-False
+!! ZeroDivisionError: division by zero
+== grid-frame-int-truediv-bool-False
+!! ZeroDivisionError: division by zero
+== grid-int-floordiv-bool-None
+!! ZeroDivisionError: division by zero
+== grid-frame-int-floordiv-bool-None
+!! ZeroDivisionError: division by zero
+== grid-int-floordiv-bool-0
+!! ZeroDivisionError: division by zero
+== grid-frame-int-floordiv-bool-0
+!! ZeroDivisionError: division by zero
+== grid-int-floordiv-bool-False
+!! ZeroDivisionError: division by zero
+== grid-frame-int-floordiv-bool-False
+!! ZeroDivisionError: division by zero
+== grid-int-mod-bool-None
+!! ZeroDivisionError: division by zero
+== grid-frame-int-mod-bool-None
+!! ZeroDivisionError: division by zero
+== grid-int-mod-bool-0
+!! ZeroDivisionError: division by zero
+== grid-frame-int-mod-bool-0
+!! ZeroDivisionError: division by zero
+== grid-int-mod-bool-False
+!! ZeroDivisionError: division by zero
+== grid-frame-int-mod-bool-False
+!! ZeroDivisionError: division by zero
+== grid-int-pow-bool-None
+('object', [('nan', 'float'), ('0.0', 'float'), ('nan', 'float'), ('1.0', 'float')])
+== grid-frame-int-pow-bool-None
+[('x', ('object', [('nan', 'float'), ('0.0', 'float'), ('nan', 'float'), ('1.0', 'float')]))]
+== grid-int-pow-bool-0
+('object', [('1.0', 'float'), ('0.0', 'float'), ('1.0', 'float'), ('1.0', 'float')])
+== grid-frame-int-pow-bool-0
+[('x', ('object', [('1.0', 'float'), ('0.0', 'float'), ('1.0', 'float'), ('1.0', 'float')]))]
+== grid-int-pow-bool-False
+('object', [('1.0', 'float'), ('0.0', 'float'), ('1.0', 'float'), ('1.0', 'float')])
+== grid-frame-int-pow-bool-False
+[('x', ('object', [('1.0', 'float'), ('0.0', 'float'), ('1.0', 'float'), ('1.0', 'float')]))]
+== grid-int-radd-bool-None
+('object', [('nan', 'float'), ('1.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-int-radd-bool-None
+[('x', ('object', [('nan', 'float'), ('1.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-int-radd-bool-0
+('object', [('2.0', 'float'), ('1.0', 'float'), ('-3.0', 'float'), ('0.0', 'float')])
+== grid-frame-int-radd-bool-0
+[('x', ('object', [('2.0', 'float'), ('1.0', 'float'), ('-3.0', 'float'), ('0.0', 'float')]))]
+== grid-int-radd-bool-False
+('object', [('2.0', 'float'), ('1.0', 'float'), ('-3.0', 'float'), ('0.0', 'float')])
+== grid-frame-int-radd-bool-False
+[('x', ('object', [('2.0', 'float'), ('1.0', 'float'), ('-3.0', 'float'), ('0.0', 'float')]))]
+== grid-int-rsub-bool-None
+('object', [('nan', 'float'), ('1.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-int-rsub-bool-None
+[('x', ('object', [('nan', 'float'), ('1.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-int-rsub-bool-0
+('object', [('-2.0', 'float'), ('1.0', 'float'), ('3.0', 'float'), ('0.0', 'float')])
+== grid-frame-int-rsub-bool-0
+[('x', ('object', [('-2.0', 'float'), ('1.0', 'float'), ('3.0', 'float'), ('0.0', 'float')]))]
+== grid-int-rsub-bool-False
+('object', [('-2.0', 'float'), ('1.0', 'float'), ('3.0', 'float'), ('0.0', 'float')])
+== grid-frame-int-rsub-bool-False
+[('x', ('object', [('-2.0', 'float'), ('1.0', 'float'), ('3.0', 'float'), ('0.0', 'float')]))]
+== grid-int-rmul-bool-None
+('object', [('nan', 'float'), ('0.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-int-rmul-bool-None
+[('x', ('object', [('nan', 'float'), ('0.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-int-rmul-bool-0
+('object', [('0.0', 'float'), ('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float')])
+== grid-frame-int-rmul-bool-0
+[('x', ('object', [('0.0', 'float'), ('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float')]))]
+== grid-int-rmul-bool-False
+('object', [('0.0', 'float'), ('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float')])
+== grid-frame-int-rmul-bool-False
+[('x', ('object', [('0.0', 'float'), ('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float')]))]
+== grid-int-rtruediv-bool-None
+!! ZeroDivisionError: division by zero
+== grid-frame-int-rtruediv-bool-None
+!! ZeroDivisionError: division by zero
+== grid-int-rtruediv-bool-0
+!! ZeroDivisionError: division by zero
+== grid-frame-int-rtruediv-bool-0
+!! ZeroDivisionError: division by zero
+== grid-int-rtruediv-bool-False
+!! ZeroDivisionError: division by zero
+== grid-frame-int-rtruediv-bool-False
+!! ZeroDivisionError: division by zero
+== grid-int-rfloordiv-bool-None
+!! ZeroDivisionError: division by zero
+== grid-frame-int-rfloordiv-bool-None
+!! ZeroDivisionError: division by zero
+== grid-int-rfloordiv-bool-0
+!! ZeroDivisionError: division by zero
+== grid-frame-int-rfloordiv-bool-0
+!! ZeroDivisionError: division by zero
+== grid-int-rfloordiv-bool-False
+!! ZeroDivisionError: division by zero
+== grid-frame-int-rfloordiv-bool-False
+!! ZeroDivisionError: division by zero
+== grid-int-rmod-bool-None
+!! ZeroDivisionError: division by zero
+== grid-frame-int-rmod-bool-None
+!! ZeroDivisionError: division by zero
+== grid-int-rmod-bool-0
+!! ZeroDivisionError: division by zero
+== grid-frame-int-rmod-bool-0
+!! ZeroDivisionError: division by zero
+== grid-int-rmod-bool-False
+!! ZeroDivisionError: division by zero
+== grid-frame-int-rmod-bool-False
+!! ZeroDivisionError: division by zero
+== grid-int-rpow-bool-None
+('object', [('nan', 'float'), ('1.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-int-rpow-bool-None
+[('x', ('object', [('nan', 'float'), ('1.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-int-rpow-bool-0
+!! ZeroDivisionError: zero to a negative power
+== grid-frame-int-rpow-bool-0
+!! ZeroDivisionError: zero to a negative power
+== grid-int-rpow-bool-False
+!! ZeroDivisionError: zero to a negative power
+== grid-frame-int-rpow-bool-False
+!! ZeroDivisionError: zero to a negative power
+== grid-int-add-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-1.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-add-int-0
+('float64', [('np.float64(2.0)', 'float64'), ('np.float64(-1.0)', 'float64'), ('np.float64(-3.0)', 'float64'), ('np.float64(0.0)', 'float64')])
+== grid-int-sub-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(1.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-sub-int-0
+('float64', [('np.float64(2.0)', 'float64'), ('np.float64(1.0)', 'float64'), ('np.float64(-3.0)', 'float64'), ('np.float64(0.0)', 'float64')])
+== grid-int-mul-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-mul-int-0
+('float64', [('np.float64(0.0)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(0.0)', 'float64')])
+== grid-int-truediv-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-truediv-int-0
+('float64', [('np.float64(inf)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(-inf)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-floordiv-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-floordiv-int-0
+('float64', [('np.float64(inf)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(-inf)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-mod-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-mod-int-0
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-pow-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(inf)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(1.0)', 'float64')])
+== grid-int-pow-int-0
+('float64', [('np.float64(1.0)', 'float64'), ('np.float64(inf)', 'float64'), ('np.float64(1.0)', 'float64'), ('np.float64(1.0)', 'float64')])
+== grid-int-radd-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-1.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-radd-int-0
+('float64', [('np.float64(2.0)', 'float64'), ('np.float64(-1.0)', 'float64'), ('np.float64(-3.0)', 'float64'), ('np.float64(0.0)', 'float64')])
+== grid-int-rsub-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-1.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-rsub-int-0
+('float64', [('np.float64(-2.0)', 'float64'), ('np.float64(-1.0)', 'float64'), ('np.float64(3.0)', 'float64'), ('np.float64(0.0)', 'float64')])
+== grid-int-rmul-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-rmul-int-0
+('float64', [('np.float64(0.0)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(0.0)', 'float64')])
+== grid-int-rtruediv-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-inf)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-rtruediv-int-0
+('float64', [('np.float64(0.0)', 'float64'), ('np.float64(-inf)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-rfloordiv-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-inf)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-rfloordiv-int-0
+('float64', [('np.float64(0.0)', 'float64'), ('np.float64(-inf)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-rmod-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-rmod-int-0
+('float64', [('np.float64(0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-rpow-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(1.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-rpow-int-0
+('float64', [('np.float64(0.0)', 'float64'), ('np.float64(1.0)', 'float64'), ('np.float64(inf)', 'float64'), ('np.float64(1.0)', 'float64')])
+== grid-int-add-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-1.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-add-float-0
+('float64', [('np.float64(2.0)', 'float64'), ('np.float64(-1.0)', 'float64'), ('np.float64(-3.0)', 'float64'), ('np.float64(0.5)', 'float64')])
+== grid-int-sub-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(1.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-sub-float-0
+('float64', [('np.float64(2.0)', 'float64'), ('np.float64(1.0)', 'float64'), ('np.float64(-3.0)', 'float64'), ('np.float64(-0.5)', 'float64')])
+== grid-int-mul-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-mul-float-0
+('float64', [('np.float64(0.0)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(0.0)', 'float64')])
+== grid-int-truediv-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-truediv-float-0
+('float64', [('np.float64(inf)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(-inf)', 'float64'), ('np.float64(0.0)', 'float64')])
+== grid-int-floordiv-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-floordiv-float-0
+('float64', [('np.float64(inf)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(-inf)', 'float64'), ('np.float64(0.0)', 'float64')])
+== grid-int-mod-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-mod-float-0
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(0.0)', 'float64')])
+== grid-int-pow-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(inf)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-pow-float-0
+('float64', [('np.float64(1.0)', 'float64'), ('np.float64(inf)', 'float64'), ('np.float64(1.0)', 'float64'), ('np.float64(0.0)', 'float64')])
+== grid-int-radd-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-1.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-radd-float-0
+('float64', [('np.float64(2.0)', 'float64'), ('np.float64(-1.0)', 'float64'), ('np.float64(-3.0)', 'float64'), ('np.float64(0.5)', 'float64')])
+== grid-int-rsub-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-1.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-rsub-float-0
+('float64', [('np.float64(-2.0)', 'float64'), ('np.float64(-1.0)', 'float64'), ('np.float64(3.0)', 'float64'), ('np.float64(0.5)', 'float64')])
+== grid-int-rmul-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-rmul-float-0
+('float64', [('np.float64(0.0)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(0.0)', 'float64')])
+== grid-int-rtruediv-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-inf)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-rtruediv-float-0
+('float64', [('np.float64(0.0)', 'float64'), ('np.float64(-inf)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(inf)', 'float64')])
+== grid-int-rfloordiv-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-inf)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-rfloordiv-float-0
+('float64', [('np.float64(0.0)', 'float64'), ('np.float64(-inf)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(inf)', 'float64')])
+== grid-int-rmod-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-rmod-float-0
+('float64', [('np.float64(0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-rpow-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(1.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-int-rpow-float-0
+('float64', [('np.float64(0.0)', 'float64'), ('np.float64(1.0)', 'float64'), ('np.float64(inf)', 'float64'), ('np.float64(1.0)', 'float64')])
+== grid-float-add-bool-None
+('object', [('nan', 'float'), ('1.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-float-add-bool-None
+[('x', ('object', [('nan', 'float'), ('1.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-float-add-bool-0
+('object', [('1.5', 'float'), ('1.0', 'float'), ('-2.0', 'float'), ('0.0', 'float')])
+== grid-frame-float-add-bool-0
+[('x', ('object', [('1.5', 'float'), ('1.0', 'float'), ('-2.0', 'float'), ('0.0', 'float')]))]
+== grid-float-add-bool-False
+('object', [('1.5', 'float'), ('1.0', 'float'), ('-2.0', 'float'), ('0.0', 'float')])
+== grid-frame-float-add-bool-False
+[('x', ('object', [('1.5', 'float'), ('1.0', 'float'), ('-2.0', 'float'), ('0.0', 'float')]))]
+== grid-float-sub-bool-None
+('object', [('nan', 'float'), ('-1.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-float-sub-bool-None
+[('x', ('object', [('nan', 'float'), ('-1.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-float-sub-bool-0
+('object', [('1.5', 'float'), ('-1.0', 'float'), ('-2.0', 'float'), ('0.0', 'float')])
+== grid-frame-float-sub-bool-0
+[('x', ('object', [('1.5', 'float'), ('-1.0', 'float'), ('-2.0', 'float'), ('0.0', 'float')]))]
+== grid-float-sub-bool-False
+('object', [('1.5', 'float'), ('-1.0', 'float'), ('-2.0', 'float'), ('0.0', 'float')])
+== grid-frame-float-sub-bool-False
+[('x', ('object', [('1.5', 'float'), ('-1.0', 'float'), ('-2.0', 'float'), ('0.0', 'float')]))]
+== grid-float-mul-bool-None
+('object', [('nan', 'float'), ('0.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-float-mul-bool-None
+[('x', ('object', [('nan', 'float'), ('0.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-float-mul-bool-0
+('object', [('0.0', 'float'), ('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float')])
+== grid-frame-float-mul-bool-0
+[('x', ('object', [('0.0', 'float'), ('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float')]))]
+== grid-float-mul-bool-False
+('object', [('0.0', 'float'), ('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float')])
+== grid-frame-float-mul-bool-False
+[('x', ('object', [('0.0', 'float'), ('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float')]))]
+== grid-float-truediv-bool-None
+!! ZeroDivisionError: division by zero
+== grid-frame-float-truediv-bool-None
+!! ZeroDivisionError: division by zero
+== grid-float-truediv-bool-0
+!! ZeroDivisionError: division by zero
+== grid-frame-float-truediv-bool-0
+!! ZeroDivisionError: division by zero
+== grid-float-truediv-bool-False
+!! ZeroDivisionError: division by zero
+== grid-frame-float-truediv-bool-False
+!! ZeroDivisionError: division by zero
+== grid-float-floordiv-bool-None
+!! ZeroDivisionError: division by zero
+== grid-frame-float-floordiv-bool-None
+!! ZeroDivisionError: division by zero
+== grid-float-floordiv-bool-0
+!! ZeroDivisionError: division by zero
+== grid-frame-float-floordiv-bool-0
+!! ZeroDivisionError: division by zero
+== grid-float-floordiv-bool-False
+!! ZeroDivisionError: division by zero
+== grid-frame-float-floordiv-bool-False
+!! ZeroDivisionError: division by zero
+== grid-float-mod-bool-None
+!! ZeroDivisionError: division by zero
+== grid-frame-float-mod-bool-None
+!! ZeroDivisionError: division by zero
+== grid-float-mod-bool-0
+!! ZeroDivisionError: division by zero
+== grid-frame-float-mod-bool-0
+!! ZeroDivisionError: division by zero
+== grid-float-mod-bool-False
+!! ZeroDivisionError: division by zero
+== grid-frame-float-mod-bool-False
+!! ZeroDivisionError: division by zero
+== grid-float-pow-bool-None
+('object', [('nan', 'float'), ('0.0', 'float'), ('nan', 'float'), ('1.0', 'float')])
+== grid-frame-float-pow-bool-None
+[('x', ('object', [('nan', 'float'), ('0.0', 'float'), ('nan', 'float'), ('1.0', 'float')]))]
+== grid-float-pow-bool-0
+('object', [('1.0', 'float'), ('0.0', 'float'), ('1.0', 'float'), ('1.0', 'float')])
+== grid-frame-float-pow-bool-0
+[('x', ('object', [('1.0', 'float'), ('0.0', 'float'), ('1.0', 'float'), ('1.0', 'float')]))]
+== grid-float-pow-bool-False
+('object', [('1.0', 'float'), ('0.0', 'float'), ('1.0', 'float'), ('1.0', 'float')])
+== grid-frame-float-pow-bool-False
+[('x', ('object', [('1.0', 'float'), ('0.0', 'float'), ('1.0', 'float'), ('1.0', 'float')]))]
+== grid-float-radd-bool-None
+('object', [('nan', 'float'), ('1.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-float-radd-bool-None
+[('x', ('object', [('nan', 'float'), ('1.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-float-radd-bool-0
+('object', [('1.5', 'float'), ('1.0', 'float'), ('-2.0', 'float'), ('0.0', 'float')])
+== grid-frame-float-radd-bool-0
+[('x', ('object', [('1.5', 'float'), ('1.0', 'float'), ('-2.0', 'float'), ('0.0', 'float')]))]
+== grid-float-radd-bool-False
+('object', [('1.5', 'float'), ('1.0', 'float'), ('-2.0', 'float'), ('0.0', 'float')])
+== grid-frame-float-radd-bool-False
+[('x', ('object', [('1.5', 'float'), ('1.0', 'float'), ('-2.0', 'float'), ('0.0', 'float')]))]
+== grid-float-rsub-bool-None
+('object', [('nan', 'float'), ('1.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-float-rsub-bool-None
+[('x', ('object', [('nan', 'float'), ('1.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-float-rsub-bool-0
+('object', [('-1.5', 'float'), ('1.0', 'float'), ('2.0', 'float'), ('0.0', 'float')])
+== grid-frame-float-rsub-bool-0
+[('x', ('object', [('-1.5', 'float'), ('1.0', 'float'), ('2.0', 'float'), ('0.0', 'float')]))]
+== grid-float-rsub-bool-False
+('object', [('-1.5', 'float'), ('1.0', 'float'), ('2.0', 'float'), ('0.0', 'float')])
+== grid-frame-float-rsub-bool-False
+[('x', ('object', [('-1.5', 'float'), ('1.0', 'float'), ('2.0', 'float'), ('0.0', 'float')]))]
+== grid-float-rmul-bool-None
+('object', [('nan', 'float'), ('0.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-float-rmul-bool-None
+[('x', ('object', [('nan', 'float'), ('0.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-float-rmul-bool-0
+('object', [('0.0', 'float'), ('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float')])
+== grid-frame-float-rmul-bool-0
+[('x', ('object', [('0.0', 'float'), ('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float')]))]
+== grid-float-rmul-bool-False
+('object', [('0.0', 'float'), ('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float')])
+== grid-frame-float-rmul-bool-False
+[('x', ('object', [('0.0', 'float'), ('0.0', 'float'), ('-0.0', 'float'), ('0.0', 'float')]))]
+== grid-float-rtruediv-bool-None
+!! ZeroDivisionError: division by zero
+== grid-frame-float-rtruediv-bool-None
+!! ZeroDivisionError: division by zero
+== grid-float-rtruediv-bool-0
+!! ZeroDivisionError: division by zero
+== grid-frame-float-rtruediv-bool-0
+!! ZeroDivisionError: division by zero
+== grid-float-rtruediv-bool-False
+!! ZeroDivisionError: division by zero
+== grid-frame-float-rtruediv-bool-False
+!! ZeroDivisionError: division by zero
+== grid-float-rfloordiv-bool-None
+!! ZeroDivisionError: division by zero
+== grid-frame-float-rfloordiv-bool-None
+!! ZeroDivisionError: division by zero
+== grid-float-rfloordiv-bool-0
+!! ZeroDivisionError: division by zero
+== grid-frame-float-rfloordiv-bool-0
+!! ZeroDivisionError: division by zero
+== grid-float-rfloordiv-bool-False
+!! ZeroDivisionError: division by zero
+== grid-frame-float-rfloordiv-bool-False
+!! ZeroDivisionError: division by zero
+== grid-float-rmod-bool-None
+!! ZeroDivisionError: division by zero
+== grid-frame-float-rmod-bool-None
+!! ZeroDivisionError: division by zero
+== grid-float-rmod-bool-0
+!! ZeroDivisionError: division by zero
+== grid-frame-float-rmod-bool-0
+!! ZeroDivisionError: division by zero
+== grid-float-rmod-bool-False
+!! ZeroDivisionError: division by zero
+== grid-frame-float-rmod-bool-False
+!! ZeroDivisionError: division by zero
+== grid-float-rpow-bool-None
+('object', [('nan', 'float'), ('1.0', 'float'), ('nan', 'float'), ('nan', 'float')])
+== grid-frame-float-rpow-bool-None
+[('x', ('object', [('nan', 'float'), ('1.0', 'float'), ('nan', 'float'), ('nan', 'float')]))]
+== grid-float-rpow-bool-0
+!! ZeroDivisionError: zero to a negative power
+== grid-frame-float-rpow-bool-0
+!! ZeroDivisionError: zero to a negative power
+== grid-float-rpow-bool-False
+!! ZeroDivisionError: zero to a negative power
+== grid-frame-float-rpow-bool-False
+!! ZeroDivisionError: zero to a negative power
+== grid-float-add-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-1.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-add-int-0
+('float64', [('np.float64(1.5)', 'float64'), ('np.float64(-1.0)', 'float64'), ('np.float64(-2.0)', 'float64'), ('np.float64(0.0)', 'float64')])
+== grid-float-sub-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(1.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-sub-int-0
+('float64', [('np.float64(1.5)', 'float64'), ('np.float64(1.0)', 'float64'), ('np.float64(-2.0)', 'float64'), ('np.float64(0.0)', 'float64')])
+== grid-float-mul-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-mul-int-0
+('float64', [('np.float64(0.0)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(0.0)', 'float64')])
+== grid-float-truediv-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-truediv-int-0
+('float64', [('np.float64(inf)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(-inf)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-floordiv-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-floordiv-int-0
+('float64', [('np.float64(inf)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(-inf)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-mod-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-mod-int-0
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-pow-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(inf)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(1.0)', 'float64')])
+== grid-float-pow-int-0
+('float64', [('np.float64(1.0)', 'float64'), ('np.float64(inf)', 'float64'), ('np.float64(1.0)', 'float64'), ('np.float64(1.0)', 'float64')])
+== grid-float-radd-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-1.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-radd-int-0
+('float64', [('np.float64(1.5)', 'float64'), ('np.float64(-1.0)', 'float64'), ('np.float64(-2.0)', 'float64'), ('np.float64(0.0)', 'float64')])
+== grid-float-rsub-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-1.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-rsub-int-0
+('float64', [('np.float64(-1.5)', 'float64'), ('np.float64(-1.0)', 'float64'), ('np.float64(2.0)', 'float64'), ('np.float64(0.0)', 'float64')])
+== grid-float-rmul-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-rmul-int-0
+('float64', [('np.float64(0.0)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(0.0)', 'float64')])
+== grid-float-rtruediv-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-inf)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-rtruediv-int-0
+('float64', [('np.float64(0.0)', 'float64'), ('np.float64(-inf)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-rfloordiv-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-inf)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-rfloordiv-int-0
+('float64', [('np.float64(0.0)', 'float64'), ('np.float64(-inf)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-rmod-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-rmod-int-0
+('float64', [('np.float64(0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-rpow-int-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(1.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-rpow-int-0
+('float64', [('np.float64(0.0)', 'float64'), ('np.float64(1.0)', 'float64'), ('np.float64(inf)', 'float64'), ('np.float64(1.0)', 'float64')])
+== grid-float-add-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-1.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-add-float-0
+('float64', [('np.float64(1.5)', 'float64'), ('np.float64(-1.0)', 'float64'), ('np.float64(-2.0)', 'float64'), ('np.float64(0.5)', 'float64')])
+== grid-float-sub-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(1.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-sub-float-0
+('float64', [('np.float64(1.5)', 'float64'), ('np.float64(1.0)', 'float64'), ('np.float64(-2.0)', 'float64'), ('np.float64(-0.5)', 'float64')])
+== grid-float-mul-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-mul-float-0
+('float64', [('np.float64(0.0)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(0.0)', 'float64')])
+== grid-float-truediv-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-truediv-float-0
+('float64', [('np.float64(inf)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(-inf)', 'float64'), ('np.float64(0.0)', 'float64')])
+== grid-float-floordiv-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-floordiv-float-0
+('float64', [('np.float64(inf)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(-inf)', 'float64'), ('np.float64(0.0)', 'float64')])
+== grid-float-mod-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-mod-float-0
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(0.0)', 'float64')])
+== grid-float-pow-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(inf)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-pow-float-0
+('float64', [('np.float64(1.0)', 'float64'), ('np.float64(inf)', 'float64'), ('np.float64(1.0)', 'float64'), ('np.float64(0.0)', 'float64')])
+== grid-float-radd-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-1.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-radd-float-0
+('float64', [('np.float64(1.5)', 'float64'), ('np.float64(-1.0)', 'float64'), ('np.float64(-2.0)', 'float64'), ('np.float64(0.5)', 'float64')])
+== grid-float-rsub-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-1.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-rsub-float-0
+('float64', [('np.float64(-1.5)', 'float64'), ('np.float64(-1.0)', 'float64'), ('np.float64(2.0)', 'float64'), ('np.float64(0.5)', 'float64')])
+== grid-float-rmul-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-rmul-float-0
+('float64', [('np.float64(0.0)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(0.0)', 'float64')])
+== grid-float-rtruediv-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-inf)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-rtruediv-float-0
+('float64', [('np.float64(0.0)', 'float64'), ('np.float64(-inf)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(inf)', 'float64')])
+== grid-float-rfloordiv-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(-inf)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-rfloordiv-float-0
+('float64', [('np.float64(0.0)', 'float64'), ('np.float64(-inf)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(inf)', 'float64')])
+== grid-float-rmod-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-rmod-float-0
+('float64', [('np.float64(0.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(-0.0)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-rpow-float-None
+('float64', [('np.float64(nan)', 'float64'), ('np.float64(1.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
+== grid-float-rpow-float-0
+('float64', [('np.float64(0.0)', 'float64'), ('np.float64(1.0)', 'float64'), ('np.float64(inf)', 'float64'), ('np.float64(1.0)', 'float64')])
+== missing-labels-none-nan
+((4,), [('str', 'a'), ('str', 'b'), ('NoneType', None), ('float', nan)], None, [nan, nan, nan, nan])
+== missing-labels-nan-none
+((4,), [('str', 'a'), ('str', 'b'), ('float', nan), ('NoneType', None)], None, [nan, nan, nan, nan])
+== missing-labels-none-none
+((3,), [('str', 'a'), ('str', 'b'), ('NoneType', None)], None, [nan, nan, 2.0])
+== missing-labels-nan-nan
+((3,), [('str', 'a'), ('str', 'b'), ('float', nan)], None, [nan, nan, 2.0])
+== missing-labels-nat-nan
+((4,), [('str', 'a'), ('str', 'b'), ('NaTType', NaT), ('float', nan)], None, [nan, nan, nan, nan])
+== missing-labels-none-nan-three
+((4,), [('str', 'a'), ('str', 'b'), ('NoneType', None), ('float', nan)], None, [nan, nan, nan, 4.0])
+== missing-labels-none-nan-sorted
+((5,), [('str', 'a'), ('str', 'c'), ('str', 'z'), ('NoneType', None), ('float', nan)], None, [nan, nan, nan, nan, nan])
+== missing-labels-frame-nat-none
+((4, 0), [('str', 'a'), ('str', 'b'), ('NaTType', NaT), ('NoneType', None)], [], None)
+== missing-labels-frame-none-nat
+((4, 0), [('str', 'a'), ('str', 'b'), ('NoneType', None), ('NaTType', NaT)], [], None)
+== missing-labels-frame-values-nat-none
+((4, 1), [('str', 'a'), ('str', 'b'), ('NaTType', NaT), ('NoneType', None)], [('str', 'v')], [[nan], [nan], [nan], [nan]])
+== missing-labels-float-nan-nan
+((3,), [('float', 1.0), ('float', 2.0), ('float', nan)], None, [nan, nan, 3.0])
+== object-missing-rpow-1
+('object', [('nan', 'float'), ('nan', 'float')])
+== object-missing-op-rpow-1
+('object', [('nan', 'float'), ('nan', 'float')])
+== object-missing-rpow-1.0
+('object', [('nan', 'float'), ('nan', 'float')])
+== object-missing-rpow-true
+('object', [('nan', 'float'), ('nan', 'float')])
+== object-missing-rpow-2
+('object', [('nan', 'float'), ('4', 'int')])
+== object-missing-rpow-np1
+('object', [('nan', 'float'), ('nan', 'float')])
+== object-missing-pow-1
+('object', [('nan', 'float'), ('2', 'int')])
+== object-missing-pow-one-value
+('object', [('1', 'int'), ('nan', 'float'), ('4', 'int'), ('1', 'int'), ('1.0', 'float')])
+== object-missing-pow-one-value-method
+('object', [('1', 'int'), ('nan', 'float'), ('9', 'int')])
+== object-missing-rpow-one-value
+('object', [('2', 'int'), ('nan', 'float'), ('8', 'int')])
+== object-missing-pow-no-missing
+('object', [('1', 'int'), ('4', 'int')])
+== object-missing-rpow-1-no-missing
+('object', [('1', 'int'), ('1', 'int')])
+== object-missing-rpow-1-series
+!! TypeError: unsupported operand type(s) for ** or pow(): 'int' and 'NoneType'
+== object-missing-op-rpow-1-series
+('object', [('nan', 'float'), ('1', 'int')])
+== object-missing-pow-1-list
+('object', [('1', 'int'), ('nan', 'float')])
+== object-missing-rpow-1-fill
+('object', [('1', 'int'), ('1', 'int')])
+== object-missing-add-1
+('object', [('nan', 'float'), ('3', 'int')])
+== object-missing-radd-1
+('object', [('nan', 'float'), ('3', 'int')])
+== object-missing-rsub-1
+('object', [('nan', 'float'), ('-1', 'int')])
+== object-missing-mul-1
+('object', [('nan', 'float'), ('2', 'int')])
+== object-missing-rtruediv-1
+('object', [('nan', 'float'), ('0.5', 'float')])
+== object-missing-rfloordiv-1
+('object', [('nan', 'float'), ('0', 'int')])
+== object-missing-rmod-1
+('object', [('nan', 'float'), ('1', 'int')])
+== object-missing-frame-rpow-1
+[('a', ('object', [('nan', 'float'), ('nan', 'float')]))]
+== object-missing-frame-pow-2
+[('a', ('object', [('nan', 'float'), ('1', 'int')])), ('b', ('int64', [('np.int64(1)', 'int64'), ('np.int64(9)', 'int64')]))]
+== object-missing-frame-op-rpow-1
+[('a', ('object', [('nan', 'float'), ('nan', 'float')]))]
+== object-block-rpow-1-fill
+[('a', ('object', [('1', 'int'), ('1', 'int')])), ('b', ('object', [('1', 'int'), ('1', 'int')]))]
+== object-block-rpow-1-numeric
+[('a', ('object', [('nan', 'float'), ('nan', 'float')])), ('b', ('int64', [('np.int64(1)', 'int64'), ('np.int64(1)', 'int64')]))]
+== object-block-rpow-1-no-missing
+[('a', ('object', [('1', 'int'), ('1', 'int')])), ('b', ('object', [('1', 'int'), ('1', 'int')]))]
+== object-block-pow-0-numeric
+[('a', ('object', [('nan', 'float'), ('1', 'int')])), ('b', ('float64', [('np.float64(1.0)', 'float64'), ('np.float64(1.0)', 'float64')]))]
+== object-block-add-no-missing
+[('a', ('object', [('2', 'int'), ('4', 'int')])), ('b', ('object', [("'xx'", 'str'), ("'yy'", 'str')]))]
+== counted-add
+([1, 1], [1, 1])
+== counted-radd
+([1, 1], [1, 1])
+== counted-pow
+([1, 1], [1, 1])
+== counted-rpow
+([1, 1], [1, 1])
+== counted-rpow-1
+([1, 1], [1, 1])
+== counted-add-failing
+([2, nan, 1], [2, 1])
+== counted-rpow-1-failing
+([nan, nan, nan], [1, 0])
+== counted-add-fill
+([1, 1, 1], [1, 1])
+== counted-add-series
+([1, 1], [1, 1])
+== counted-frame-add
+({'a': [1], 'b': [1]}, [1, 1])
+== counted-frame-radd
+({'a': [1], 'b': [1]}, [1, 1])
+== counted-frame-pow
+({'a': [1], 'b': [1]}, [1, 1])
+== counted-frame-rpow
+({'a': [1], 'b': [1]}, [1, 1])
+== counted-frame-add-failing
+({'a': [2, nan, 1], 'b': [2, 3, 4]}, [2, 1])
+== counted-frame-add-fill
+({'a': [1, 1], 'b': [1, 1]}, [1, 1])
+== counted-frame-add-series
+({'a': [1], 'b': [1]}, [1, 1])
+== counted-frame-add-frame
+({'a': [1], 'b': [1]}, [1, 1])
+== counted-frame-one-object-frame
+({'a': [2, nan, 1], 'b': [2, 3, 4]}, [2, 1])
+== counted-frame-one-object-rframe
+({'a': [2, nan, 1], 'b': [2, 3, 4]}, [2, 1])
+== counted-frame-one-object-frame-misaligned
+({'a': [nan, nan, 1], 'b': [nan, 3.0, 4.0]}, [1, 1])
+== counted-frame-one-object-row
+({'a': [2, nan, 1], 'b': [2, 3, 4]}, [2, 1])
+== counted-frame-one-object-column
+({'a': [2, nan, 1], 'b': [2, 3, 4]}, [2, 1])
+== counted-frame-one-object-list
+({'a': [2, nan, 1], 'b': [2, 3, 4]}, [2, 1])
+== counted-frame-one-object-2d
+({'a': [2, nan, 1], 'b': [2, 3, 4]}, [2, 1])
+== counted-frame-add-frame-fill
+({'a': [1], 'b': [1]}, [1])
+== counted-frame-add-frame-objects
+({'a': [1], 'b': [1]}, [1, 1])

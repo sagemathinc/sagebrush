@@ -77,6 +77,17 @@ class Column(object):
             return from_us(v[i])
         return v[i]
 
+    def reindexed(self, positions):
+        """The values at positions (None: a label the column lacks, NaN
+        there) as pandas' reindex fills them, for column_from to type: a
+        bool column with a missing label becomes numpy's astype(object), of
+        Python bools (so object arithmetic runs Python's operators on them,
+        as pandas'), others the values value() gives."""
+        if self._pd_dtype == "bool" and any(p is None for p in positions):
+            v = self._pd_values
+            return [float("nan") if p is None else bool(v[p]) for p in positions]
+        return [float("nan") if p is None else self.value(p) for p in positions]
+
     def isna(self):
         """A bool numpy array: which values are missing."""
         v = self._pd_values
@@ -218,8 +229,56 @@ def column_from(data, dtype=None):
         return _cast_list(data.tolist(), want)
     values = _as_values(data)
     if want is None:
+        narrow = _numpy_scalars_dtype(values)
+        if narrow == "uint64":
+            raise NotImplementedError("pandas: a uint64 column is not in Sagebrush's pandas 0.x subset")
+        if narrow == "object":
+            return Column("object", list(values))
+        if narrow is not None:
+            return Column(narrow, np.array(values, dtype=narrow))
         want = infer(values)
     return _cast_list(values, want)
+
+
+def _numpy_scalars_dtype(values):
+    """The dtype pandas 3.1 infers for a list holding numpy numbers, when
+    it isn't the int64 or float64 a list of Python numbers makes: numpy
+    numbers alone keep their kind at their largest itemsize ([np.int8(1)]
+    is int8, [np.int8(1), np.int16(2)] int16, [np.int8(1), np.float32(1)]
+    float32); a Python number or None among them makes it int64 or float64
+    (None: infer's), unsigned ones uint64; signed and unsigned numpy
+    integers together, or an unsigned one with a negative Python int, are
+    object whatever else is there (pandas' maybe_convert_objects). 'uint64'
+    is for arithmetic's operands (operand_column); a column refuses it.
+    numpy bools, and anything else, are left to infer."""
+    np_seen = False
+    for v in values:
+        if isinstance(v, (np.integer, np.floating)):
+            np_seen = True
+        elif v is None or (isinstance(v, (int, float)) and not isinstance(v, bool)):
+            pass
+        else:
+            return None
+    if not np_seen:
+        return None
+    nums = [v for v in values if isinstance(v, (np.integer, np.floating))]
+    py = [v for v in values if not isinstance(v, (np.integer, np.floating))]
+    signed = any(isinstance(v, np.signedinteger) for v in nums)
+    unsigned = any(isinstance(v, np.unsignedinteger) for v in nums)
+    if unsigned and (signed or any(isinstance(v, int) and v < 0 for v in py)):
+        return "object"
+    size = max(v.dtype.itemsize for v in nums)
+    if any(isinstance(v, np.floating) or isinstance(v, float) or v is None for v in values):
+        if py or size == 8:
+            return None
+        if size == 4:
+            return "float32"
+        raise NotImplementedError("pandas: a float16 column is not in Sagebrush's pandas 0.x subset")
+    if unsigned:
+        return "uint64" if py or size == 8 else "uint%d" % (8 * size)
+    if py or size == 8:
+        return None
+    return "int%d" % (8 * size)
 
 
 def _cast_list(values, want):

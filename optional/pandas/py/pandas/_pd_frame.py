@@ -1044,13 +1044,21 @@ class DataFrame(object):
     def info(self, verbose=None, buf=None, max_cols=None, memory_usage=None, show_counts=None):
         return INF.frame_info(self, verbose, buf, max_cols, memory_usage, show_counts)
 
+    def clip(self, lower=None, upper=None, *, axis=None, inplace=False, **kwargs):
+        """The values bounded below by lower and above by upper, each column
+        (see _pd_clip)."""
+        from . import _pd_clip as CL
+        return CL.clip_frame(self, lower, upper, axis, inplace, kwargs)
+
     def __getattr__(self, name):
         if not name.startswith("_pd_") and not name.startswith("__"):
-            if name in self._pd_columns:
-                return self[name]
+            # (a pandas method or property comes before a column of that name, as pandas' class attributes do: a
+            # column named 'where' doesn't make df.where a Series)
             from ._pd_names import DATAFRAME
             if name in DATAFRAME:
                 raise unsupported_name("DataFrame.%s" % name)
+            if name in self._pd_columns:
+                return self[name]
         # (a private name, or a user's subclass, told by identity, reading nothing of the user's: the plain
         # AttributeError, with its name and obj, as pandas')
         if name.startswith("_") or type(self) is not DataFrame:

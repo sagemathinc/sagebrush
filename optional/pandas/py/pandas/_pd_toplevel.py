@@ -185,8 +185,7 @@ def _aligned(col, old, new):
         return col.take(positions)
     # (a float column keeps its dtype, NaN being one of its values: float32 stays float32, as pandas's)
     from ._pd_dtypes import FLOATS
-    return column_from([float("nan") if p is None else col.value(p) for p in positions],
-                       col.dtype if col.dtype in FLOATS else None)
+    return column_from(col.reindexed(positions), col.dtype if col.dtype in FLOATS else None)
 
 
 def melt(frame, id_vars=None, value_vars=None, var_name=None, value_name="value", col_level=None, ignore_index=True):

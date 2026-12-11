@@ -148,6 +148,24 @@
 !! AttributeError: module 'pandas' has no attribute 'no_such_name': pandas.no_such_name is not in Sagebrush yet (to find what is: sagebrush --search no_such_name --mode python, or the search box)
 == name.DataFrame.unknown-is-AttributeError
 !! AttributeError: 'DataFrame' object has no attribute 'no_such_name': pandas.DataFrame.no_such_name is not in Sagebrush yet (to find what is: sagebrush --search no_such_name --mode python, or the search box)
+== name.DataFrame.column-where
+!! NotImplementedError: pandas.DataFrame.where is not in Sagebrush's pandas 0.x subset
+== name.DataFrame.column-mask
+!! NotImplementedError: pandas.DataFrame.mask is not in Sagebrush's pandas 0.x subset
+== name.DataFrame.column-rank
+!! NotImplementedError: pandas.DataFrame.rank is not in Sagebrush's pandas 0.x subset
+== clip.inplace
+!! NotImplementedError: pandas.Series.clip(inplace=True) is not in Sagebrush's pandas 0.x subset
+== clip.bool-column
+!! NotImplementedError: pandas.Series.clip of a bool column is not in Sagebrush's pandas 0.x subset
+== clip.str-column
+!! NotImplementedError: pandas.DataFrame.clip of a str column is not in Sagebrush's pandas 0.x subset
+== clip.bool-bound
+!! NotImplementedError: pandas.Series.clip with a bool bound is not in Sagebrush's pandas 0.x subset
+== clip.frame-other-labels
+!! NotImplementedError: pandas.DataFrame.clip with a DataFrame bound of other labels is not in Sagebrush's pandas 0.x subset
+== clip.bool-2d-bound
+!! NotImplementedError: pandas.DataFrame.clip with a bound of bool values is not in Sagebrush's pandas 0.x subset
 == cast.astype-float-beyond-int32
 !! NotImplementedError: pandas: astype of float values beyond int32's range (numpy's cast is undefined) is not in Sagebrush's pandas 0.x subset
 == cast.astype-float-beyond-int64
@@ -290,16 +308,8 @@
 !! NotImplementedError: pandas.Series.add(level=, axis=) is not in Sagebrush's pandas 0.x subset
 == arith.matmul
 !! NotImplementedError: pandas.Series.__matmul__ (a dot product) is not in Sagebrush's pandas 0.x subset
-== arith.object-add
-!! NotImplementedError: pandas.Series.add of an object column is not in Sagebrush's pandas 0.x subset
-== arith.object-radd
-!! NotImplementedError: pandas.Series.radd of an object column is not in Sagebrush's pandas 0.x subset
-== arith.object-str
-!! NotImplementedError: pandas.Series.add of an object column is not in Sagebrush's pandas 0.x subset
-== arith.object-nan
-!! NotImplementedError: pandas.Series.add of an object column is not in Sagebrush's pandas 0.x subset
-== arith.with-object-series
-!! NotImplementedError: pandas.Series.add of an object column is not in Sagebrush's pandas 0.x subset
+== arith.object-numpy-zero-divisor
+!! NotImplementedError: pandas.Series.floordiv of object values with a numpy number and a zero divisor is not in Sagebrush's pandas 0.x subset
 == arith.object-neg
 !! NotImplementedError: pandas.Series.__neg__ of an object column is not in Sagebrush's pandas 0.x subset
 == compare.repeated-columns
@@ -370,8 +380,20 @@
 !! NotImplementedError: pandas.DataFrame.add with a 3-dimensional array is not in Sagebrush's pandas 0.x subset
 == frame-arith.matmul
 !! NotImplementedError: pandas.DataFrame.__matmul__ (a matrix product) is not in Sagebrush's pandas 0.x subset
-== frame-arith.object-row
-!! NotImplementedError: pandas.DataFrame.add with a row of object values is not in Sagebrush's pandas 0.x subset
+== frame-arith.object-block-rpow-one
+!! NotImplementedError: pandas.DataFrame.rpow of object columns where the op fails (pandas retries the whole object block, which its internal layout decides) is not in Sagebrush's pandas 0.x subset
+== frame-arith.object-block-pow-zero
+!! NotImplementedError: pandas.DataFrame.pow of object columns where the op fails (pandas retries the whole object block, which its internal layout decides) is not in Sagebrush's pandas 0.x subset
+== frame-arith.object-block-add
+!! NotImplementedError: pandas.DataFrame.add of object columns where the op fails (pandas retries the whole object block, which its internal layout decides) is not in Sagebrush's pandas 0.x subset
+== frame-arith.object-block-frame
+!! NotImplementedError: pandas.DataFrame.add of object columns where the op fails (pandas retries the whole object block, which its internal layout decides) is not in Sagebrush's pandas 0.x subset
+== frame-arith.object-block-row
+!! NotImplementedError: pandas.DataFrame.add of object columns where the op fails (pandas retries the whole object block, which its internal layout decides) is not in Sagebrush's pandas 0.x subset
+== frame-arith.object-block-column
+!! NotImplementedError: pandas.DataFrame.add of object columns where the op fails (pandas retries the whole object block, which its internal layout decides) is not in Sagebrush's pandas 0.x subset
+== frame-arith.object-block-object-row
+!! NotImplementedError: pandas.DataFrame.add of object columns where the op fails (pandas retries the whole object block, which its internal layout decides) is not in Sagebrush's pandas 0.x subset
 == param.Series.sum-min_count
 !! NotImplementedError: pandas.Series.sum(min_count=) is not in Sagebrush's pandas 0.x subset
 == param.Series.sum-axis
