@@ -30,6 +30,7 @@
   "test_groupby.py",
   "test_groupby_blocks.py",
   "test_groupby_stats.py",
+  "test_inference_audit.py",
   "test_info.py",
   "test_interval_empty.py",
   "test_known.py",

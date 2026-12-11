@@ -227,7 +227,7 @@ def qcut(x, q, labels=None, retbins=False, precision=3, duplicates="raise"):
                 source_codes = labels.codes.astype(np.int64)
                 dtype = labels.dtype
             else:
-                cats = labels.copy() if isinstance(labels, Index) else Index(labels.copy() if isinstance(labels, np.ndarray) else items)
+                cats = labels.copy() if isinstance(labels, Index) else Index(labels._pd_col) if isinstance(labels, Series) else Index(labels.copy() if isinstance(labels, np.ndarray) else items)
                 source_codes = None
         if source_codes is None:
             dtype = CategoricalDtype(cats, ordered=True)
