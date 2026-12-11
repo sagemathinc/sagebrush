@@ -72,8 +72,8 @@ int64 v+mpf mpf mpf('6.0')
 int64 mpf*v mpf mpf('15.0')
 int64 mpc+v mpc mpc(real='6.0', imag='1.0')
 int64 mpf<v bool True
-int64 iv.convert ! NotImplementedError: 
-int64 iv.mpf+v ! NotImplementedError: 
+int64 iv.convert ! NotImplementedError
+int64 iv.mpf+v ! NotImplementedError
 int64 fp.convert float 5.0
 int64 float() float 5.0
 int64 int() int 5
@@ -87,8 +87,8 @@ int8 v+mpf mpf mpf('-2.0')
 int8 mpf*v mpf mpf('-9.0')
 int8 mpc+v mpc mpc(real='-2.0', imag='1.0')
 int8 mpf<v bool False
-int8 iv.convert ! NotImplementedError: 
-int8 iv.mpf+v ! NotImplementedError: 
+int8 iv.convert ! NotImplementedError
+int8 iv.mpf+v ! NotImplementedError
 int8 fp.convert float -3.0
 int8 float() float -3.0
 int8 int() int -3
@@ -102,8 +102,8 @@ uint16 v+mpf mpf mpf('8.0')
 uint16 mpf*v mpf mpf('21.0')
 uint16 mpc+v mpc mpc(real='8.0', imag='1.0')
 uint16 mpf<v bool True
-uint16 iv.convert ! NotImplementedError: 
-uint16 iv.mpf+v ! NotImplementedError: 
+uint16 iv.convert ! NotImplementedError
+uint16 iv.mpf+v ! NotImplementedError
 uint16 fp.convert float 7.0
 uint16 float() float 7.0
 uint16 int() int 7
@@ -117,8 +117,8 @@ bool v+mpf mpf mpf('2.0')
 bool mpf*v mpf mpf('3.0')
 bool mpc+v mpc mpc(real='2.0', imag='1.0')
 bool mpf<v bool False
-bool iv.convert ! NotImplementedError: 
-bool iv.mpf+v ! NotImplementedError: 
+bool iv.convert ! NotImplementedError
+bool iv.mpf+v ! NotImplementedError
 bool fp.convert float 1.0
 bool float() float 1.0
 bool int() int 1
@@ -132,8 +132,8 @@ float32 v+mpf mpf mpf('2.5')
 float32 mpf*v mpf mpf('4.5')
 float32 mpc+v mpc mpc(real='2.5', imag='1.0')
 float32 mpf<v bool True
-float32 iv.convert ! NotImplementedError: 
-float32 iv.mpf+v ! NotImplementedError: 
+float32 iv.convert ! NotImplementedError
+float32 iv.mpf+v ! NotImplementedError
 float32 fp.convert float 1.5
 float32 float() float 1.5
 float32 int() int 1
@@ -147,8 +147,8 @@ complex64 v+mpf mpc mpc(real='2.0', imag='2.0')
 complex64 mpf*v mpc mpc(real='3.0', imag='6.0')
 complex64 mpc+v mpc mpc(real='2.0', imag='3.0')
 complex64 mpf<v ! TypeError: cannot unpack non-iterable mpc object
-complex64 iv.convert ! NotImplementedError: 
-complex64 iv.mpf+v ! NotImplementedError: 
+complex64 iv.convert ! NotImplementedError
+complex64 iv.mpf+v ! NotImplementedError
 complex64 fp.convert float 1.0 [ComplexWarning: Casting complex values to real discards the imaginary part]
 complex64 float() float 1.0 [ComplexWarning: Casting complex values to real discards the imaginary part]
 complex64 int() int 1 [ComplexWarning: Casting complex values to real discards the imaginary part]
@@ -193,7 +193,7 @@ matrix bool ! TypeError: cannot create mpf from np.True_
 matrix bool_ mixed ! TypeError: cannot create mpf from np.False_
 findroot bool_ ! TypeError: cannot create mpf from np.True_
 findroot int64 mpf mpf('1.0')
-iv.findroot float32 ! NotImplementedError: 
+iv.findroot float32 ! NotImplementedError
 iv.findroot float control ivmpf mpi('0.0', '0.0')
 fp.findroot array ! TypeError: only 0-dimensional arrays can be converted to Python scalars
 fp.findroot 0-d array float 0.0

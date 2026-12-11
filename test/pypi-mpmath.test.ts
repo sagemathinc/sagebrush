@@ -105,6 +105,58 @@ test("mpmath fp.diff by contour quadrature uses the correctly rounded trig rulin
   assert.equal(out, "(0.9999999999999989+9.52839817187792e-17j)\n");
 });
 
+// The final review round's witnesses (PR #10244), each NumPy 2.5.1's, mpmath 1.3.0's (pure Python) or CPython
+// 3.14.10's output but where a decision below names it: np.multiply of two complex64 scalars runs the array loop,
+// the operator alone NumPy's float32 scalar math (finding 1); a power whose exponent's cast to complex64 overflows is
+// glibc's cexp(-inf + inf*i), 0 (2); an imag of None refused (3); float() and complex() of a 1-d array of any dtype
+// refused for its dimensions first (9); from_man_exp's man is int(man), an int subclass's own __int__, its exp and
+// mpf()'s cached small ints by value (8); a nested operation names its own operator, not the in-place one around it
+// (11); *= names decimal.Decimal (12). Decision (13): a complex scalar's // and % with an object NumPy knows nothing
+// of decline, as on master, so Python's TypeError names 'complex64'; NumPy's names its tp_name, 'numpy.complex64'
+// (complex64's own C-type name is not set: that would rename it in every other message too).
+test("the final review round's NumPy scalar, mpmath conversion and operator-message witnesses", () => {
+  const code = "import warnings\nfrom decimal import Decimal\nimport numpy as np\nimport mpmath\ndef show(label, f):\n    with warnings.catch_warnings():\n        warnings.simplefilter(\"ignore\")\n        try:\n            r = f()\n        except Exception as e:\n            r = \"%s: %s\" % (type(e).__name__, e)\n    print(label, r if isinstance(r, str) else repr(r))\na, b = np.complex64(1e19+1e19j), np.complex64(2-3j)\nshow(\"multiply ufunc\", lambda: float(np.multiply(a, b).imag))\nshow(\"multiply operator\", lambda: float((a * b).imag))\nshow(\"power underflow\", lambda: np.complex64(1+1j)**1e100j)\nshow(\"power inf exponent\", lambda: np.complex128(1+1j)**complex(0, float(\"inf\")))\nshow(\"imag None\", lambda: np.complex64(2, None))\nshow(\"real None\", lambda: np.complex64(None, 2))\nshow(\"float 1-d str\", lambda: float(np.array(['1'])))\nshow(\"complex 1-d object\", lambda: complex(np.array([1], dtype=object)))\nshow(\"floordiv None\", lambda: np.complex64(0) // None)\nshow(\"mod None\", lambda: np.complex64(0) % None)\nshow(\"add None\", lambda: np.complex64(0) + None)\nclass I(int):\n    def __int__(self):\n        return 100\nshow(\"from_man_exp man\", lambda: mpmath.libmp.from_man_exp(I(9), 0))\nshow(\"from_man_exp exp\", lambda: mpmath.libmp.from_man_exp(I(9), I(1)))\nshow(\"iv.convert\", lambda: mpmath.iv.convert(I(9)))\nshow(\"mpf cached\", lambda: mpmath.mpf(I(9)))\nshow(\"mpf uncached\", lambda: mpmath.mpf(I(300)))\nclass Label:\n    def __str__(self):\n        return str(1 + None)\ndef nested():\n    p = '%s'\n    p %= Label()\nshow(\"nested in-place\", nested)\ndef dec():\n    x = Decimal(1)\n    x *= 0.5\nshow(\"Decimal *=\", dec)\n";
+  const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", code], { encoding: "utf8" });
+  assert.deepEqual(out.trimEnd().split("\n"), [
+    "multiply ufunc -9.999999980506448e+18",
+    "multiply operator -9.99999888099482e+18",
+    "power underflow np.complex64(0j)",
+    "power inf exponent np.complex128(0j)",
+    "imag None TypeError: Could not convert arguments into a complex scalar. '(2, None)' given.",
+    "real None TypeError: Could not convert arguments into a complex scalar. '(None, 2)' given.",
+    "float 1-d str TypeError: only 0-dimensional arrays can be converted to Python scalars",
+    "complex 1-d object TypeError: only 0-dimensional arrays can be converted to Python scalars",
+    "floordiv None TypeError: unsupported operand type(s) for //: 'complex64' and 'NoneType'",
+    "mod None TypeError: unsupported operand type(s) for %: 'complex64' and 'NoneType'",
+    "add None TypeError: unsupported operand type(s) for +: 'complex' and 'NoneType'",
+    "from_man_exp man (0, 25, 2, 5)",
+    "from_man_exp exp (0, 25, 3, 5)",
+    "iv.convert mpi('100.0', '100.0')",
+    "mpf cached mpf('9.0')",
+    "mpf uncached mpf('100.0')",
+    "nested in-place TypeError: unsupported operand type(s) for +: 'int' and 'NoneType'",
+    "Decimal *= TypeError: unsupported operand type(s) for *=: 'decimal.Decimal' and 'float'",
+  ]);
+});
+
+// Decision (finding 10 of the final review round): a complex64 power by an integer of magnitude 100 or more is NumPy's
+// cpowf, glibc's in float, which is not ported; it is computed as the double cpow's general formula rounded once to
+// complex64, which differs from it in the low bits: np.complex64(1+1j)**100 is -1.1259011e+15-1.655428e+09j in NumPy.
+// Decision (finding 2): the cast's RuntimeWarning (overflow encountered in cast) NumPy gives for an exponent that
+// overflows complex64 is not given (np.complex64(1e40) has the same gap); the value is NumPy's.
+test("complex64 powers: the integer-exponent cutoff's double formula and the cast's missing warning, decisions pinned", () => {
+  const code = [
+    "import warnings",
+    "import numpy as np",
+    "print(repr(np.complex64(1+1j)**100))",
+    "with warnings.catch_warnings(record=True) as w:",
+    "    warnings.simplefilter('always')",
+    "    print(repr(np.complex64(1+1j)**1e100j), len(w))",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", code], { encoding: "utf8" });
+  assert.equal(out, "np.complex64(-1.1258999e+15-0.5529257j)\nnp.complex64(0j) 0\n");
+});
+
 // pypi-tests/mpmath is the pinned listing of upstream's suite, but its per-PR gate is bench/mpmath/compare.py (CI's
 // numeric group; SOURCE.json's "gate"; @sagebrush's ruling, Nov 9). So that the two can't drift apart: CI must
 // still run compare.py over the same mpmath release, compare.py must still run every test_*.py of mpmath's own

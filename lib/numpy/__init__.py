@@ -176,6 +176,7 @@ _PYOPS = {"add": _operator.add, "subtract": _operator.sub, "multiply": _operator
           "equal": _operator.eq, "not_equal": _operator.ne, "left_shift": _operator.lshift,
           "right_shift": _operator.rshift, "bitwise_and": _operator.and_, "bitwise_or": _operator.or_,
           "bitwise_xor": _operator.xor}
+_NO_COMPLEX_LOOP = ("floor_divide", "remainder")
 _ARRAYISH = ("__array_ufunc__", "__array_priority__", "__array__", "__array_interface__", "__array_struct__",
              "__len__", "__getitem__", "__iter__")
 
@@ -198,7 +199,10 @@ def _binop(name, rev=False):
 
     def f(self, other):
         if not isinstance(other, (int, float, complex, ndarray, generic)):
-            if pyop is not None and _object_operand(other):
+            # (a complex scalar's // and %: NumPy declines them, so Python's TypeError names the scalar's own type,
+            # np.complex64(0) // None)
+            no_loop = name in _NO_COMPLEX_LOOP and isinstance(self, complex)
+            if pyop is not None and not no_loop and _object_operand(other):
                 v = _plain(self)
                 return pyop(other, v) if rev else pyop(v, other)
             return NotImplemented
@@ -531,16 +535,22 @@ class complex128(complex, complexfloating):
         return complex.__repr__(self)
 
 
+_NO_IMAG = object()  # (complex64's imag not given)
+
+
 @_arith
 class complex64(complex, complexfloating):
     __slots__ = ()
     __hash__ = complex.__hash__
 
-    def __new__(cls, real=0, imag=None):
-        # (each part rounded to float32, as NumPy's complex64 holds it: np.complex64(1.7) is 1.7000000476837158)
-        if imag is None and (isinstance(real, (list, tuple)) or (isinstance(real, ndarray) and real.ndim)):
+    def __new__(cls, real=0, imag=_NO_IMAG):
+        # (each part rounded to float32, as NumPy's complex64 holds it: np.complex64(1.7) is 1.7000000476837158.
+        # An imag given, None too, makes two parts, which NumPy refuses for None: np.complex64(2, None) raises)
+        if imag is _NO_IMAG and (isinstance(real, (list, tuple)) or (isinstance(real, ndarray) and real.ndim)):
             return asarray(real, complex64)
-        z = complex(real) if imag is None else complex(real, imag)
+        if imag is not _NO_IMAG and (real is None or imag is None):
+            raise TypeError("Could not convert arguments into a complex scalar. '%r' given." % ((real, imag),))
+        z = complex(real) if imag is _NO_IMAG else complex(real, imag)
         return complex.__new__(cls, _np.fround(z.real), _np.fround(z.imag))
 
     def __float__(self):

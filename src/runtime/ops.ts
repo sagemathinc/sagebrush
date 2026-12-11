@@ -444,8 +444,13 @@ function seqRepeat(seq: any, n: any): any {
 }
 export function binaryDunder(a: any, b: any, op: string): any {
   const [name, rname, sym0] = OPS[op];
-  const sym = inplaceSym ?? sym0;
-  inplaceSym = null;
+  // (the in-place symbol only for the in-place operation's own operands: an operation on others, one a __str__
+  // that '%s' %= Label() calls runs, 1 + None, names its own '+', as CPython's)
+  let sym = sym0;
+  if (inplaceSym !== null && inplaceA === a && inplaceB === b) {
+    sym = inplaceSym;
+    inplaceSym = null;
+  }
   const ta = typeOf(a), tb = typeOf(b);
   const r = binaryNumeric(a, b, op);
   if (r !== NotImplemented) return r;
@@ -527,7 +532,7 @@ function numPrim(x: any): boolean {
 }
 // (the in-place operator whose binary fallback runs, by its symbol: that fallback's refusal names it, "+=", as
 // CPython's binary_iop1 does; the first binaryDunder reached takes it, so an operation a dunder runs names its own)
-let inplaceSym: string | null = null;
+let inplaceSym: string | null = null, inplaceA: any = undefined, inplaceB: any = undefined;
 function inplace(a: any, b: any, op: string, iname: string): any {
   if (numPrim(a) && numPrim(b)) return BIN[op](a, b);
   const f = special(a, iname);
@@ -536,10 +541,12 @@ function inplace(a: any, b: any, op: string, iname: string): any {
     if (r !== NotImplemented) return r;
   }
   inplaceSym = op === "pow" ? "**=" : OPS[op][2] + "=";
+  inplaceA = a;
+  inplaceB = b;
   try {
     return BIN[op](a, b);
   } finally {
-    inplaceSym = null;
+    inplaceSym = inplaceA = inplaceB = null;
   }
 }
 
@@ -1210,7 +1217,9 @@ function imulSlow(a: any, b: any): any {
   if (a instanceof PyByteArray && nativeSeqMethod(a, "__imul__")) return bytearrayInplaceRepeat(a, b);
   if (seqRepeats(a)) return seqRepeat(a, b);
   if (seqRepeats(b)) return seqRepeat(b, a);
-  raise(T.TypeError, `unsupported operand type(s) for *=: '${typeOf(a).$name}' and '${typeOf(b).$name}'`);
+  // (each type by its tp_name, as binaryDunder's refusal: x *= 0.5 for a Decimal x names 'decimal.Decimal')
+  const ta: any = typeOf(a), tb: any = typeOf(b);
+  raise(T.TypeError, `unsupported operand type(s) for *=: '${ta.$tpName ?? ta.$name}' and '${tb.$tpName ?? tb.$name}'`);
 }
 export const itruediv = (a: any, b: any) => inplace(a, b, "truediv", "__itruediv__");
 export const ifloordiv = (a: any, b: any) => (typeof a === "number" && typeof b === "number" ? floordiv(a, b) : inplace(a, b, "floordiv", "__ifloordiv__"));

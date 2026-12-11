@@ -18,7 +18,8 @@ def show(label, f):
             r = f()
             out = "%s %r" % (type(r).__name__, r)
         except Exception as e:
-            out = "! %s: %s" % (type(e).__name__, e)
+            # (an empty message, iv.convert's NotImplementedError, without the ': ' and so no trailing space)
+            out = "! %s: %s" % (type(e).__name__, e) if str(e) else "! %s" % type(e).__name__
     print(label, out, *("[%s: %s]" % (w.category.__name__, w.message) for w in ws))
 
 

@@ -2251,6 +2251,9 @@ function cpow(a: number, b: number, c: number, d: number, mul = cmul, div = cdiv
   // so of some results)
   const logr = glibcLog(FD.v8hypot(a, b)), th = FD.atan2(b, a);
   const mr = glibcExp(c * logr - d * th), ang = d * logr + c * th;
+  // (glibc's cexp of -inf + i*y, y infinite or NaN: +0 with y's sign of zero, not 0 * cos(inf), NaN; a complex64
+  // exponent cast overflows to one, np.complex64(1+1j)**1e100j is 0j in NumPy)
+  if (mr === 0 && !Number.isFinite(ang)) return [0, ang < 0 ? -0 : 0];
   return [mr * FD.cos(ang), mr * FD.sin(ang)];
 }
 // (complex64 scalar math's kernels, by ufunc: those whose formula takes more than one rounding; a power other than
@@ -6247,11 +6250,12 @@ newBuiltinModule("_numpy", (m) => {
     return a.dt.cplx ? a.data[2 * a.offset] !== 0 || a.data[2 * a.offset + 1] !== 0 : a.data[a.offset] !== 0;
   });
   const scalarOf = (a: NDArray) => {
+    // (NumPy 2.5's rule: only a 0-d array converts, a one-element array of more dimensions too refused (deprecated
+    // since NumPy 1.25), each in these words, whatever its dtype: float(np.array(['1'])) too, before a string or
+    // object array's own refusal)
+    if (a.ndim !== 0) raise(T.TypeError, "only 0-dimensional arrays can be converted to Python scalars");
     if (isS(a)) strRefuse();
     if (isO(a)) objRefuse();
-    // (NumPy 2.5's rule: only a 0-d array converts, a one-element array of more dimensions too refused (deprecated
-    // since NumPy 1.25), each in these words)
-    if (a.ndim !== 0) raise(T.TypeError, "only 0-dimensional arrays can be converted to Python scalars");
     const c = ascontig(a);
     return pyPlain(a.dt, c.data, 0);
   };
@@ -6669,8 +6673,11 @@ newBuiltinModule("_numpy", (m) => {
         }
       }
     }
-    // (two scalars whose loop is complex64: NumPy's scalar math, in float32, each operand cast to complex64 first)
-    const k32 = C32[op];
+    // (two scalars whose loop is complex64: NumPy's scalar math, in float32, each operand cast to complex64 first.
+    // Its product is the operator's alone: np.multiply of two scalars runs the array loop, the double formula
+    // rounded once, np.multiply(np.complex64(1e19+1e19j), np.complex64(2-3j)).imag -9.999999980506448e18 where
+    // the operator's is -9.99999888099482e18; its quotient and powers are the same kernel either way)
+    const k32 = op === "multiply" && !operator ? undefined : C32[op];
     if (k32 !== undefined && !isArrayLike(x) && !isArrayLike(y)) {
       const A = operand(x), B = operand(y);
       if (resultType(A, B) === D.complex64) {
