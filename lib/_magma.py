@@ -9226,13 +9226,17 @@ def _res_sqrt(a, m):
         r = _res_sqrt_pp(a % q, p, e)
         x += M * ((r - x) * pow(M, -1, q) % q)
         M *= q
+    # (past _RES_ORDER_BITS the primes found above 3.3e24 are BPSW probable primes, not proved: the root is checked,
+    # and one that doesn't square to a is refused, never given)
+    if m.bit_length() > _RES_ORDER_BITS and (x * x - a) % m:
+        raise MagmaError("IsSquare in Integers(m) for m of more than %d bits is not supported yet" % _RES_ORDER_BITS, "'IsSquare'")
     return x % m
 
 
 # (IsSquare in Integers(m) for m past _RES_ORDER_BITS: the primes of m that can be found, by the fixed limits of
 # _res_partial_factor)
 _RES_TRIAL_BOUND = 1 << 16
-_RES_POWER_BITS = 1 << 16
+_RES_POWER_BITS = 4096
 _RES_PRIME_BITS = 2048
 _RES_RHO_BITS = 4096
 _RES_RHO_STEPS = 1 << 16
@@ -9256,7 +9260,8 @@ def _iroot(n, k):
 def _res_partial_factor(m):
     """m's prime powers that can be found, and the bases left unfactored (b for a part b^k of m; a non-square
     modulo b is one modulo m): primes below _RES_TRIAL_BOUND by trial division; then each cofactor as a perfect
-    power (while of at most _RES_POWER_BITS bits), a prime (proved while of at most _RES_PRIME_BITS bits),
+    power (while of at most _RES_POWER_BITS bits: about 0.1 s there), a prime (a BPSW probable prime while of at most
+    _RES_PRIME_BITS bits: no proof above 3.3e24, milliseconds; a Jacobi symbol -1 is a proof whatever b is),
     factored in full (at most _RES_ORDER_BITS bits), or split by Brent's rho in at most _RES_RHO_STEPS steps
     (while of at most _RES_RHO_BITS bits); what none of these splits is left."""
     found, c = {}, m
