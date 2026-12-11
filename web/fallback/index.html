@@ -112,6 +112,18 @@ class Names(ast.NodeVisitor):
     def visit_Global(self, n):
         self.all.update(n.names)
     visit_Nonlocal = visit_Global
+    # (names a match statement's patterns bind: case _x, case [*_rest], case {**_more})
+    def visit_MatchAs(self, n):
+        if n.name:
+            self.add(n.name)
+        self.generic_visit(n)
+    def visit_MatchStar(self, n):
+        if n.name:
+            self.add(n.name)
+    def visit_MatchMapping(self, n):
+        if n.rest:
+            self.add(n.rest)
+        self.generic_visit(n)
 
 class Rename(ast.NodeTransformer):
     def __init__(self, ren):
@@ -144,6 +156,20 @@ class Rename(ast.NodeTransformer):
         n.names = [self.r(x) for x in n.names]
         return n
     visit_Nonlocal = visit_Global
+    def visit_MatchAs(self, n):
+        if n.name:
+            n.name = self.r(n.name)
+        self.generic_visit(n)
+        return n
+    def visit_MatchStar(self, n):
+        if n.name:
+            n.name = self.r(n.name)
+        return n
+    def visit_MatchMapping(self, n):
+        if n.rest:
+            n.rest = self.r(n.rest)
+        self.generic_visit(n)
+        return n
 
 def set_outputs(above):
     if above is None:
@@ -461,7 +487,8 @@ def forget(names):
           key: String(msg.key ?? "").replace(/[^A-Za-z0-9]/g, "") || "cell",
           mangle: msg.mangle === true,
           above: Array.isArray(msg.above) ? msg.above.map(String) : null,
-          scoped: msg.scoped && typeof msg.scoped === "object" ? Object.fromEntries(Object.entries(msg.scoped).map(([k, v]) => [String(k), String(v)])) : null,
+          // (an empty name is no name: dropped, never replaced everywhere in a traceback)
+          scoped: msg.scoped && typeof msg.scoped === "object" ? Object.fromEntries(Object.entries(msg.scoped).map(([k, v]) => [String(k), String(v)]).filter(([k]) => k)) : null,
         });
       } else if (msg.op === "forget" && Array.isArray(msg.names)) rt.send({ op: "forget", id: msg.id, names: msg.names.filter((n) => typeof n === "string") });
       else if (msg.op === "interrupt" && Number.isSafeInteger(msg.through)) rt.interrupt(msg.through);

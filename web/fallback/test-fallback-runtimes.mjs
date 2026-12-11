@@ -77,6 +77,11 @@ window.ready = true;
   const p1 = await py("get_tmp()", { cell: "c3", mangle: true, above: ["c2", "c1"] });
   const p2 = await py("_tmp", { cell: "c4", mangle: true, above: ["c3", "c2", "c1"] });
   const p3 = await py("def _h(): pass\n_h.__name__", { cell: "c5", mangle: true, above: [] });
+  const pm = await py("match [1, 2, 3]:\n    case [_first, *_rest]:\n        pass\n_first, _rest", { cell: "c8", mangle: true, above: [] });
+  const pm2 = await py("_first", { cell: "c9", mangle: true, above: [] });
+  check(J(pm.disp) === J(["(1, [2, 3])"]) && /NameError: name '_first' is not defined/.test(pm2.out), "Python: names a match pattern binds are private too", [pm, pm2]);
+  const se = await py("1/0", { cell: "c10", mangle: true, above: [], scoped: { "": "x" } });
+  check(se.out.length < 400 && /ZeroDivisionError/.test(se.out), "Python: an empty scoped name changes nothing", se);
   check(J(p1.disp) === J(["1"]) && /NameError: name '_tmp' is not defined\n$/.test(p2.out) && J(p3.disp) === J(["'_h'"]), "Python: a cell's private names are its own, shown as written (and no other cell's spelling suggested)", [p1, p2, p3]);
   // (above, nearest first: c4 raised (showed nothing), c3 showed 1)
   const o1 = await py("_ * 10", { cell: "c6", mangle: true, above: ["c4", "c3"] });
