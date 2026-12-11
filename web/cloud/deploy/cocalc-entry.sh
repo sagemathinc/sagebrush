@@ -34,6 +34,10 @@
 # unverified, route ownership and serving status unknown, never as a missing scope.
 # The token is read from CLOUDFLARE_API_TOKEN (and the account from CLOUDFLARE_ACCOUNT_ID); it is never printed, and
 # never on a command line: curl reads its Authorization header from standard input.
+# No set -e, deliberately: the script reads exit statuses itself and acts on each (wrangler's, kept in rc; routes_check's
+# 0, 1 or 2, kept in rv or tested in a condition; curl's, as HTTP 000), so that every failure says what it means and
+# what was or wasn't deployed; set -e would end the run at the first non-zero status, before that message. Every failure
+# path exits 1 (die, or the entry-config refusal).
 set -uo pipefail
 die() { echo "::error::$*"; exit 1; }
 STEP=${1:-}; TARGET=${2:-}

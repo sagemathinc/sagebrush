@@ -570,7 +570,9 @@ export function checkRollback(text) {
 //   - build checks wrangler.jsonc's targets first (entry-config.mjs --check: a placeholder zone id fails the run), and
 //     that the entry's version.json names this commit;
 //   - every action pinned by a full commit sha, every checkout with persist-credentials: false, and no event or input
-//     expression in a run: script.
+//     expression in a run: script;
+//   - the credentials (entryCredentialProblems, on the whole text, comment lines included; cliProblems runs it too):
+//     see below.
 export const ENTRY_JOBS = {
   build: { if: "github.ref == 'refs/heads/master'", perms: ["contents: read"] },
   evidence: { if: "github.ref == 'refs/heads/master' && inputs.target == 'prod'", perms: ["actions: read"] },
@@ -578,9 +580,122 @@ export const ENTRY_JOBS = {
   "deploy-prod": { if: "github.ref == 'refs/heads/master' && inputs.target == 'prod'", needs: "[build, evidence]", perms: ["contents: read"], env: "prod", secret: "CF_PROD_WORKER_TOKEN" },
 };
 const EVIDENCE_REFUSAL = `          [ "$n" -ge 1 ] || { echo "::error::no successful dev run of cloud-entry for $SHA: dispatch target dev at this commit first, and prod once it passes"; exit 1; }`;
+
+// cloud-entry.yml's credentials, on the whole text (workflow-checker hardening, secrets-context references):
+//   - the secrets context appears nowhere (in any ${{ … }}, whatever the form: a property, the whole context, a
+//     computed property, an argument; nor outside one, as in secrets: inherit) but the four reviewed lines,
+//     CLOUDFLARE_API_TOKEN: ${{ secrets.<the job's token> }}, each in its own deploy job, in a step exactly as reviewed
+//     (its preflight's or its deploy's env and run, nothing else); every ${{ is scanned, comment lines included (GitHub
+//     substitutes expressions inside a run: script's comment lines too), and one with no closing }} on its own line is
+//     refused;
+//   - the workflow's token (github.token, the whole github context, a computed property of it, GITHUB_TOKEN) nowhere
+//     but the evidence job's GH_TOKEN line;
+//   - no YAML escape (\x, \u, \U) and no escaped line break: the checks read the text as written;
+//   - the top-level keys exactly name, run-name, on, permissions, concurrency, jobs (no workflow env: or defaults:);
+//   - the jobs that hold a credential (deploy-dev, deploy-prod, evidence) never name a runner file (GITHUB_ENV,
+//     GITHUB_OUTPUT, GITHUB_STATE, GITHUB_PATH, GITHUB_STEP_SUMMARY), and no line anywhere names a credential beside
+//     one; they have no outputs:, env:, defaults:, container:, services:, shell: or working-directory:; evidence uses no
+//     action; each deploy job uses exactly checkout, setup-node and download-artifact and runs exactly the preflight,
+//     npm ci --ignore-scripts, the deploy and the smoke, in that order;
+//   - an artifact is uploaded only by build (which holds no credential), exactly once, from exactly web/dist-cocalc.
+// Static checks on this text only: what the reviewed scripts and actions do with the token is theirs (checkEntryScript
+// reads cocalc-entry.sh for runner files and tracing).
+export const ENTRY_TOKEN_LINE = (secret) => `          CLOUDFLARE_API_TOKEN: \${{ secrets.${secret} }}`;
+export const ENTRY_GH_TOKEN_LINE = "          GH_TOKEN: ${{ github.token }}";
+export const entryTokenStep = (env, verb) => [
+  "        env:",
+  ENTRY_TOKEN_LINE(ENTRY_JOBS[`deploy-${env}`].secret),
+  "          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}",
+  ...(verb === "deploy" ? ["          DEPLOY_MESSAGE: cloud-entry run ${{ github.run_id }}", "          SCAN_NAMES: CLOUDFLARE_API_TOKEN", '          WRANGLER_SEND_METRICS: "false"', '          NO_COLOR: "1"'] : []),
+  `        run: bash web/cloud/deploy/cocalc-entry.sh ${verb} ${env}`,
+];
+const ENTRY_RUNS = (env) => [`bash web/cloud/deploy/cocalc-entry.sh preflight ${env}`, "(cd web/cocalc-entry-worker && npm ci --ignore-scripts)", `bash web/cloud/deploy/cocalc-entry.sh deploy ${env}`, `bash web/cloud/deploy/cocalc-entry.sh smoke ${env}`];
+const ENTRY_DEPLOY_USES = ["actions/checkout", "actions/setup-node", "actions/download-artifact"];
+const ENTRY_TOP = ["name", "run-name", "on", "permissions", "concurrency", "jobs"];
+export const RUNNER_FILES = /GITHUB_(?:ENV|OUTPUT|STATE|PATH|STEP_SUMMARY)/i;
+const CREDENTIAL_NAMES = /CLOUDFLARE_API_TOKEN|CF_(?:DEV|PROD)_WORKER_TOKEN|GH_TOKEN|GITHUB_TOKEN/i;
+export const SECRETS_REF = "a reference to the secrets context (only each deploy job's token, as CLOUDFLARE_API_TOKEN in its preflight's and its deploy's env, as reviewed)";
+export const GITHUB_TOKEN_REF = "the workflow's token (github.token, the github context whole or by a computed property, GITHUB_TOKEN): only the evidence job's GH_TOKEN";
+export function entryCredentialProblems(text) {
+  const problems = [];
+  const fail = (m) => problems.push(m);
+  const lines = text.split("\n");
+  // (each line's job, a key at two spaces under jobs:, and its step, the line index of its "- " at six spaces; a job's
+  // own key at four spaces ends a step, and any other top-level key ends the jobs)
+  const job = [], step = [];
+  let inJobs = false, j = null, s = -1;
+  for (const [i, l] of lines.entries()) {
+    if (/^[^\s#]/.test(l)) { inJobs = l === "jobs:"; j = null; s = -1; }
+    else if (inJobs && /^ {2}[^\s#]/.test(l)) { j = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(l)?.[1] ?? null; s = -1; }
+    else if (j && /^ {4}[^\s#]/.test(l)) s = -1;
+    else if (j && /^ {6}- /.test(l)) s = i;
+    job.push(j); step.push(s);
+  }
+  const stepBody = (s) => {
+    const b = [];
+    for (let k = s + 1; k < lines.length && step[k] === s; k++) b.push(lines[k]);
+    while (b.length && b.at(-1).trim() === "") b.pop();
+    return b.join("\n");
+  };
+  const tokenPlace = (i) => {
+    const want = ENTRY_JOBS[job[i]];
+    if (!want?.secret || lines[i] !== ENTRY_TOKEN_LINE(want.secret) || step[i] < 0 || !/^ {6}- name: [^$#]*$/.test(lines[step[i]])) return false;
+    return ["preflight", "deploy"].some((v) => stepBody(step[i]) === entryTokenStep(want.env, v).join("\n"));
+  };
+  const ghTokenPlace = (i) => job[i] === "evidence" && step[i] >= 0 && lines[i] === ENTRY_GH_TOKEN_LINE;
+  const lineAt = (at) => text.slice(0, at).split("\n").length - 1;
+  for (const m of text.matchAll(/\$\{\{/g)) {
+    const i = lineAt(m.index);
+    const end = text.indexOf("}}", m.index + 3);
+    if (end < 0) { fail(`line ${i + 1}: an expression with no closing }} on its own line`); continue; }
+    const expr = text.slice(m.index + 3, end);
+    const one = !expr.includes("\n");
+    if (!one) fail(`line ${i + 1}: an expression with no closing }} on its own line`);
+    if (/secrets/i.test(expr) && !(one && tokenPlace(i))) fail(`line ${i + 1}: ${SECRETS_REF}`);
+    for (const g of expr.matchAll(/(?<![\w-])github(?![\w-])/gi)) {
+      const prop = /^\s*\.\s*([A-Za-z_][\w-]*)/.exec(expr.slice(g.index + g[0].length))?.[1];
+      if ((!prop || prop.toLowerCase() === "token") && !(one && ghTokenPlace(i))) fail(`line ${i + 1}: ${GITHUB_TOKEN_REF}`);
+    }
+  }
+  for (const [i, l] of lines.entries()) {
+    const n = i + 1;
+    if (/secrets/i.test(l) && !tokenPlace(i)) fail(`line ${n}: ${SECRETS_REF}`);
+    if (/github\s*\.\s*token|GITHUB_TOKEN/i.test(l) && !ghTokenPlace(i)) fail(`line ${n}: ${GITHUB_TOKEN_REF}`);
+    if (/\\[xuU]|\\$/.test(l)) fail(`line ${n}: a YAML escape or an escaped line break (the checks read the text as written)`);
+    if (CREDENTIAL_NAMES.test(l) && RUNNER_FILES.test(l)) fail(`line ${n}: a credential named beside a runner file (GITHUB_ENV, GITHUB_OUTPUT, GITHUB_STATE, GITHUB_PATH, GITHUB_STEP_SUMMARY)`);
+    if ((ENTRY_JOBS[job[i]]?.secret || job[i] === "evidence") && RUNNER_FILES.test(l)) fail(`line ${n}: job ${job[i]}, which holds a credential, names a runner file`);
+    if (/upload[\w-]*artifact/i.test(l) && job[i] !== "build") fail(`line ${n}: an artifact upload outside job build`);
+  }
+  const top = [...text.matchAll(/^([^\s#][^:]*):/gm)].map((m) => m[1]);
+  if (top.join() !== ENTRY_TOP.join()) fail(`its top-level keys aren't exactly ${ENTRY_TOP.join(", ")}: ${top.join(", ")}`);
+  const uploads = lines.map((l, i) => [l, i]).filter(([l]) => /upload[\w-]*artifact/i.test(l));
+  const upPaths = lines.filter((l, i) => job[i] === "build" && /^ {10}path:/.test(l));
+  if (uploads.length !== 1 || upPaths.join() !== "          path: web/dist-cocalc") fail("the entry isn't uploaded exactly once, by job build, from exactly web/dist-cocalc");
+  for (const [name, want] of Object.entries(ENTRY_JOBS)) {
+    if (!want.secret && name !== "evidence") continue;
+    const body = lines.filter((_, i) => job[i] === name);
+    for (const l of body) if (/^ {4}(?:outputs|env|defaults|container|services|uses|secrets)\s*:/.test(l) || /^\s+(?:- )?(?:shell|working-directory)\s*:/.test(l)) fail(`job ${name}, which holds a credential, has ${l.trim()} (its steps run exactly as reviewed)`);
+    const uses = body.map((l) => /^\s+(?:- )?uses:\s*(\S+)/.exec(l)?.[1].split("@")[0]).filter((x) => x !== undefined);
+    const runs = body.map((l) => /^\s+(?:- )?run:\s*(.*)$/.exec(l)?.[1]).filter((x) => x !== undefined);
+    const wantUses = want.secret ? ENTRY_DEPLOY_USES : [];
+    if (uses.join() !== wantUses.join()) fail(`job ${name}, which holds a credential, uses ${uses.join(", ") || "no action"}, not exactly ${wantUses.join(", ") || "no action"}`);
+    if (want.secret && JSON.stringify(runs) !== JSON.stringify(ENTRY_RUNS(want.env))) fail(`job ${name}'s run: steps aren't exactly the preflight, npm ci --ignore-scripts, the deploy and the smoke (${want.env})`);
+  }
+  return [...new Set(problems)];
+}
+
+// cocalc-entry.sh, which holds a deploy token: it names no runner file (the token can't reach a later step or job
+// through it) and never traces (set -x, xtrace, bash -x would print the curl header's token)
+export function checkEntryScript(src) {
+  const problems = [];
+  if (RUNNER_FILES.test(src)) problems.push("names a runner file (GITHUB_ENV, GITHUB_OUTPUT, GITHUB_STATE, GITHUB_PATH, GITHUB_STEP_SUMMARY)");
+  if (/\bset\s+(?:-[a-wyzA-Z]*x|-o\s+xtrace)|\bxtrace\b|^#!.*\s-[a-zA-Z]*x/m.test(src)) problems.push("traces its commands (set -x or xtrace), which would print the token");
+  return problems;
+}
+
 export function checkEntry(text) {
   if (text === null) return ["cloud-entry.yml isn't in the repository"];
-  const problems = [];
+  const problems = [...entryCredentialProblems(text)];
   const fail = (m) => problems.push(m);
   const lines = text.split("\n");
   const code = lines.filter((l) => !/^\s*#/.test(l)).join("\n");
@@ -751,7 +866,10 @@ export function cliProblems(read, dev = read(".github/workflows/cloud-dev.yml"))
   p.push(...runnerPolicy(wf("cloud-selfhost.yml"), RUNNER_ALLOWED["cloud-selfhost.yml"]).map((x) => `cloud-selfhost.yml: ${x}`));
   p.push(...checkProd(wf("cloud-prod.yml")).map((x) => `cloud-prod.yml: ${x}`));
   p.push(...checkRollback(wf("cloud-dev-rollback.yml")).map((x) => `cloud-dev-rollback.yml: ${x}`));
-  p.push(...checkEntry(wf("cloud-entry.yml")).map((x) => `cloud-entry.yml: ${x}`));
+  // (the credential checks run here on their own as well, not only through checkEntry: one list, each problem once)
+  const entry = wf("cloud-entry.yml");
+  p.push(...new Set([...checkEntry(entry), ...entryCredentialProblems(entry)].map((x) => `cloud-entry.yml: ${x}`)));
+  p.push(...checkEntryScript(need("web/cloud/deploy/cocalc-entry.sh")).map((x) => `cocalc-entry.sh: ${x}`));
   const owned = ownedBy(need(".github/CODEOWNERS"));
   for (const n of ["cloud-dev.yml", "cloud-prod.yml", "cloud-selfhost.yml", "cloud-dev-d1-inspect.yml", "cloud-prod-d1.yml", "cloud-dev-rollback.yml", "cloud-entry.yml"]) p.push(...secretClosure(wf(n), read, owned).map((x) => `${n}: ${x}`));
   return p;

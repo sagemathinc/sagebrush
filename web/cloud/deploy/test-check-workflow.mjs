@@ -747,3 +747,108 @@ test("the entry Worker's deploy: no optional gate (continue-on-error, a step's i
   refusesEn(enOnce("          no-cache: true\n", ""), /setup-bun without no-cache: true/);
   refusesEn(enOnce('          jq -e --arg s "$GITHUB_SHA" \'.core == $s\' web/dist-cocalc/version.json\n', ""), /job build doesn't check the entry's version\.json/);
 });
+
+// ---- workflow-checker hardening (secrets-context references): checkEntry and cliProblems both refuse each fixture
+import { entryCredentialProblems, checkEntryScript, SECRETS_REF, GITHUB_TOKEN_REF } from "./check-workflow.mjs";
+const enReader = (over) => (f) => (f in over ? over[f] : readRepo(f));
+// (both checkers, each with its own reason: checkEntry's list, and the CLI's under cloud-entry.yml:)
+const refusesBoth = (text, re, file = ".github/workflows/cloud-entry.yml", prefix = "cloud-entry.yml") => {
+  if (file === ".github/workflows/cloud-entry.yml") refusesEn(text, re);
+  const p = cliProblems(enReader({ [file]: text }));
+  assert.ok(p.some((x) => x.startsWith(`${prefix}: `) && re.test(x)), `cliProblems ${re}: ${JSON.stringify(p)}`);
+};
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const SECRETS_RE = new RegExp(esc(SECRETS_REF));
+const TOKEN_RE = new RegExp(esc(GITHUB_TOKEN_REF));
+// (the fixtures, made from the real text: a line inserted in job `name`, at a place found in that job's own lines)
+const enLines = enReal.split("\n");
+const jobRange = (name) => {
+  const a = enLines.indexOf(`  ${name}:`);
+  let b = a + 1;
+  while (b < enLines.length && !/^ {2}\S/.test(enLines[b])) b++;
+  return [a, b];
+};
+const insertAt = (i, add) => [...enLines.slice(0, i), ...add, ...enLines.slice(i)].join("\n");
+const SETUP_NODE = enLines.find((l) => /^ {6}- uses: actions\/setup-node@/.test(l));
+const placeIn = (name, where, value) => {
+  const [a, b] = jobRange(name);
+  const find = (re) => { for (let i = a; i < b; i++) if (re.test(enLines[i])) return i; return -1; };
+  if (where === "job env") return insertAt(find(/^ {4}timeout-minutes:/) + 1, ["    env:", `      X: ${value}`]);
+  if (where === "step env") {
+    const e = find(/^ {8}env:$/);
+    if (e >= 0) return insertAt(e + 1, [`          X: ${value}`]);
+    return insertAt(find(/^ {8}run:/), ["        env:", `          X: ${value}`]);
+  }
+  const w = find(/^ {8}with:$/);
+  if (w >= 0) return insertAt(w + 1, [`          x: ${value}`]);
+  // (a job with no action step: one added, its with: holding the value)
+  return insertAt(find(/^ {4}steps:$/) + 1, [SETUP_NODE, "        with:", `          node-version: ${value}`]);
+};
+test("workflow-checker hardening (secrets-context references): the real workflow and script are clean in both checkers", () => {
+  assert.deepEqual(entryCredentialProblems(enReal), []);
+  assert.deepEqual(checkEntryScript(readRepo("web/cloud/deploy/cocalc-entry.sh")), []);
+  assert.deepEqual(cliProblems(enReader({})), []);
+});
+for (const name of ["deploy-dev", "deploy-prod", "build", "evidence"]) {
+  for (const where of ["step env", "with: of a uses: step", "job env"]) {
+    test(`workflow-checker hardening (secrets-context references): a whole-context secrets reference in a ${where} of job ${name} is refused by checkEntry and cliProblems`, () => {
+      const t = placeIn(name, where, "${{ toJSON(secrets) }}");
+      assert.ok(t.includes("toJSON(secrets)") && t !== enReal);
+      refusesBoth(t, SECRETS_RE);
+    });
+  }
+}
+test("workflow-checker hardening (secrets-context references): other forms of a secrets reference are refused by both checkers", () => {
+  const forms = [
+    "${{ secrets[format('CF_{0}_WORKER_TOKEN', 'DEV')] }}",
+    "${{ format('{0}', secrets) }}",
+    "${{ SECRETS.CF_DEV_WORKER_TOKEN }}",
+    "${{ secrets.CF_PROD_WORKER_TOKEN }}",
+    "${{ secrets.GITHUB_TOKEN }}",
+    "${{ fromJSON(toJSON(secrets)).CF_DEV_WORKER_TOKEN }}",
+  ];
+  for (const f of forms) for (const name of ["deploy-dev", "build"]) refusesBoth(placeIn(name, "step env", f), SECRETS_RE);
+  // (an expression over two lines, and one in a run: script's comment line)
+  refusesBoth(placeIn("build", "step env", "\"${{ toJSON(\n            secrets) }}\""), SECRETS_RE);
+  refusesBoth(enOnce("          set -eo pipefail\n", "          set -eo pipefail\n          # ${{ toJSON(secrets) }}\n"), SECRETS_RE);
+  // (outside an expression: secrets: inherit)
+  refusesBoth(placeIn("evidence", "job env", "x\n    secrets: inherit"), SECRETS_RE);
+  // (a reviewed token line in a step other than the reviewed preflight and deploy)
+  refusesBoth(enOnce("        run: bash web/cloud/deploy/cocalc-entry.sh smoke dev\n", "        env:\n          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}\n        run: bash web/cloud/deploy/cocalc-entry.sh smoke dev\n"), SECRETS_RE);
+  // (the reviewed deploy step with one more env entry)
+  refusesBoth(enOnce("          NO_COLOR: \"1\"\n        run: bash web/cloud/deploy/cocalc-entry.sh deploy dev\n", "          NO_COLOR: \"1\"\n          EXTRA: \"1\"\n        run: bash web/cloud/deploy/cocalc-entry.sh deploy dev\n"), SECRETS_RE);
+  // (an expression left open, and a YAML escape)
+  refusesBoth(placeIn("build", "step env", "\"${{ vars.X\""), /an expression with no closing \}\} on its own line/);
+  refusesBoth(placeIn("build", "step env", "\"\\x41\""), /a YAML escape or an escaped line break/);
+});
+test("workflow-checker hardening (secrets-context references): the workflow's token anywhere but the evidence job's GH_TOKEN is refused by both checkers", () => {
+  for (const f of ["${{ github.token }}", "${{ github['token'] }}", "${{ toJSON(github) }}", "${{ GITHUB.TOKEN }}"]) for (const name of ["deploy-dev", "deploy-prod", "build", "evidence"]) refusesBoth(placeIn(name, "step env", f), TOKEN_RE);
+  refusesBoth(enOnce("          GH_TOKEN: ${{ github.token }}\n", "          GITHUB_TOKEN: ${{ github.token }}\n"), TOKEN_RE);
+  refusesBoth(enOnce("          GH_TOKEN: ${{ github.token }}\n", "          GH_TOKEN: ${{ github.token }}\n          GH2: ${{ github.token }}\n"), TOKEN_RE);
+});
+test("workflow-checker hardening (secrets-context references): a credential toward a runner file, or an artifact upload outside build, is refused by both checkers", () => {
+  const runs = [
+    'echo "T=$CLOUDFLARE_API_TOKEN" >> "$GITHUB_ENV"',
+    'echo "t=$GH_TOKEN" >> "$GITHUB_OUTPUT"',
+    'echo ok >> "$GITHUB_STEP_SUMMARY"',
+  ];
+  for (const r of runs) for (const name of ["deploy-dev", "deploy-prod", "evidence"]) {
+    const [a] = jobRange(name);
+    const s = enLines.indexOf("    steps:", a);
+    refusesBoth(insertAt(s + 1, ["      - name: x", `        run: ${r}`]), /runner file/);
+  }
+  // (an upload in a deploy job, and the build's upload widened)
+  const [a] = jobRange("deploy-dev");
+  const up = enLines.find((l) => /actions\/upload-artifact@/.test(l));
+  refusesBoth(insertAt(enLines.indexOf("    steps:", a) + 1, [up, "        with:", "          name: x", "          path: ."]), /an artifact upload outside job build/);
+  refusesBoth(enOnce("          path: web/dist-cocalc\n          retention-days", "          path: .\n          retention-days"), /isn't uploaded exactly once, by job build, from exactly web\/dist-cocalc/);
+  // (a deploy job's extra step, job outputs, a custom shell; a workflow env:)
+  refusesBoth(enProd("        run: (cd web/cocalc-entry-worker && npm ci --ignore-scripts)\n", "        run: (cd web/cocalc-entry-worker && npm ci --ignore-scripts)\n      - run: env | sort\n"), /run: steps aren't exactly/);
+  refusesBoth(enOnce("    environment: dev\n", "    environment: dev\n    outputs:\n      x: y\n"), /job deploy-dev, which holds a credential, has outputs:/);
+  refusesBoth(enOnce("        run: bash web/cloud/deploy/cocalc-entry.sh smoke prod\n", "        shell: bash\n        run: bash web/cloud/deploy/cocalc-entry.sh smoke prod\n"), /job deploy-prod, which holds a credential, has shell:/);
+  refusesBoth(enOnce("\npermissions: {}\n", "\nenv:\n  X: y\npermissions: {}\n"), /top-level keys aren't exactly/);
+  // (the script: a runner file, or tracing)
+  const sh = readRepo("web/cloud/deploy/cocalc-entry.sh");
+  refusesBoth(sh.replace("set -uo pipefail\n", "set -uo pipefail\nset -x\n"), /traces its commands/, "web/cloud/deploy/cocalc-entry.sh", "cocalc-entry.sh");
+  refusesBoth(sh.replace("set -uo pipefail\n", 'set -uo pipefail\necho "t=1" >> "$GITHUB_OUTPUT"\n'), /names a runner file/, "web/cloud/deploy/cocalc-entry.sh", "cocalc-entry.sh");
+});
