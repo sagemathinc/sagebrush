@@ -298,3 +298,4 @@ c10c TypeError __deepcopy__() takes exactly 1 positional argument (0 given)
 c10d TypeError copy() takes no arguments
 c10e TypeError __copy__() takes no arguments
 c11 () () (memo, /)
+c12 False b'prefix-later' b'prefix' True

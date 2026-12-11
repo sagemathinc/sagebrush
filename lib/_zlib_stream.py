@@ -199,23 +199,33 @@ class Compress:
     __deepcopy__.__text_signature__ = "($self, memo, /)"
 
     def _copy(self, memo=None):
-        # (an independent compressor in the same state, of the same class: its own pending bytes, and with a memo (a
-        # deep copy) its other attributes deep-copied, as copy.deepcopy's; a finished stream has none, as zlib's
-        # deflateEnd frees it)
+        # (an independent compressor in the same state, made as the generic copies make it (copy.copy's or
+        # copy.deepcopy's reconstruction from __reduce_ex__(4), so a subclass keeps its class, slots and __getnewargs__,
+        # and a deep copy deep-copies its attributes), with pending bytes of its own; a finished stream has none, as
+        # zlib's deflateEnd frees it)
         if self._finished:
             raise ValueError("Inconsistent stream state")
-        cls = type(self)
-        new = cls.__new__(cls)
-        if memo is not None:
-            import copy
-            memo[id(self)] = new
-        for name, value in self.__dict__.items():
-            if name == "_pending":
-                value = bytearray(value)
-            elif memo is not None:
-                value = copy.deepcopy(value, memo)
-            new.__dict__[name] = value
+        import copy
+        if memo is None:
+            new = copy._reconstruct(self, None, *self.__reduce_ex__(4))
+        else:
+            # (the memo maps self to the copy only while it is made (a reference cycle back to self); a direct
+            # __deepcopy__ call leaves no entry for self, as CPython's, so a later copy.deepcopy with that memo makes
+            # the then-current state, and copy.deepcopy records its own)
+            key = id(self)
+            before = memo.get(key, _NONE)
+            try:
+                new = copy._reconstruct(self, memo, *self.__reduce_ex__(4))
+            finally:
+                if before is _NONE:
+                    memo.pop(key, None)
+                else:
+                    memo[key] = before
+        new._pending = bytearray(self._pending)
         return new
+
+
+_NONE = object()
 
 
 Compress.__module__ = "zlib"

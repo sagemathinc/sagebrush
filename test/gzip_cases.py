@@ -390,6 +390,11 @@ def round3_copy():
     show("c10d", lambda: c.copy(self=c)); show("c10e", lambda: c.__copy__(self=c))
     import inspect
     print("c11", inspect.signature(c.copy), inspect.signature(c.__copy__), inspect.signature(c.__deepcopy__))
+    # (a direct __deepcopy__ call leaves no memo entry for the compressor: a later copy.deepcopy with that memo copies the
+    # state then, and records it)
+    c = zlib.compressobj(0); h = c.compress(b'prefix'); memo = {}; early = c.__deepcopy__(memo); more = c.compress(b'-later')
+    late = copy.deepcopy(c, memo)
+    print("c12", early is late, zlib.decompress(h + more + late.flush()), zlib.decompress(h + early.flush()), copy.deepcopy(c, memo) is late)
 
 
 round3_copy()
