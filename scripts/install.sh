@@ -15,8 +15,10 @@
 # (The paired runner for "Your computer (paired)" is remote.sh, beside this file: scripts/remote.sh.)
 set -eu
 
-# The whole script is one function, called on the last line, so a download cut off part way runs nothing.
+# The whole script is one function, called on the last line with a word it checks, so a download cut off anywhere
+# (inside that last line too) runs nothing.
 main() {
+  [ "${1-}" = sagebrush-install ] || exit 1
 
   base=${SAGEBRUSH_BASE_URL:-https://get.sagebrush.space}
   say() { printf '%s\n' "sagebrush install: $*" >&2; }
@@ -39,23 +41,27 @@ main() {
 
   if command -v curl >/dev/null 2>&1; then
     fetch() { curl -fsSL --proto '=https,file' --proto-redir '=https' -o "$2" "$1"; }
-  elif command -v wget >/dev/null 2>&1; then
-    fetch() { wget -q --https-only -O "$2" "$1"; }
+  elif command -v wget >/dev/null 2>&1 && wget --version 2>/dev/null | head -n 1 | grep -q '^GNU Wget'; then
+    # (no redirects at all: wget's --https-only governs only recursive downloads, and the release host doesn't redirect)
+    case "$base" in https://*) ;; *) die "with wget, $base must be an https:// address" ;; esac
+    fetch() { wget -q --max-redirect=0 -O "$2" "$1"; }
   else
-    die "this needs curl or wget"
+    die "this needs curl (or GNU wget)"
   fi
 
   tmp=$(mktemp -d 2>/dev/null || mktemp -d -t sagebrush) || die "couldn't make a temporary folder"
-  trap 'rm -rf "$tmp"' EXIT
+  staged=
+  trap 'rm -rf "$tmp"; [ -z "$staged" ] || rm -f "$staged"' EXIT
   trap 'exit 1' INT TERM HUP
 
   # the version: as given, or the latest release's tag, read as data and checked against a release tag's pattern
   version=${SAGEBRUSH_VERSION:-}
   if [ -z "$version" ]; then
     fetch "$base/latest" "$tmp/latest" || die "couldn't read the latest version from $base/latest"
-    version=$(head -n 1 "$tmp/latest" | tr -d '\r')
+    version=$(tr -d '\r' < "$tmp/latest")
   fi
   case "$version" in v*) ;; *) version=v$version ;; esac
+  case "$version" in *[!0-9A-Za-z.-]*) die "not a release version: $version" ;; esac
   printf '%s\n' "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$' || die "not a release version: $version"
 
   say "downloading Sagebrush $version for $target"
@@ -63,14 +69,14 @@ main() {
   fetch "$base/releases/$version/$file" "$tmp/$file" || die "couldn't download $base/releases/$version/$file"
 
   # the checksum: SHA256SUMS's line for this file, 64 hex digits, against the download's
-  want=$(awk -v f="$file" '$2 == f || $2 == "*" f { print $1; exit }' "$tmp/SHA256SUMS")
+  want=$(awk -v f="$file" '$2 == f || $2 == "*" f { print tolower($1); exit }' "$tmp/SHA256SUMS")
   printf '%s\n' "$want" | grep -Eq '^[0-9a-f]{64}$' || die "SHA256SUMS has no checksum for $file"
   if command -v sha256sum >/dev/null 2>&1; then
-    got=$(sha256sum "$tmp/$file" | awk '{ print $1 }')
+    got=$(sha256sum < "$tmp/$file" | awk '{ print $1 }')
   elif command -v shasum >/dev/null 2>&1; then
-    got=$(shasum -a 256 "$tmp/$file" | awk '{ print $1 }')
+    got=$(shasum -a 256 < "$tmp/$file" | awk '{ print $1 }')
   elif command -v openssl >/dev/null 2>&1; then
-    got=$(openssl dgst -sha256 "$tmp/$file" | awk '{ print $NF }')
+    got=$(openssl dgst -sha256 < "$tmp/$file" | awk '{ print $NF }')
   else
     die "no sha256sum, shasum or openssl to check the download with: not installed"
   fi
@@ -90,12 +96,16 @@ with lzma.open(sys.argv[1]) as i, open(sys.argv[2], "wb") as o:
 
   dir=${SAGEBRUSH_INSTALL_DIR:-$HOME/.local/bin}
   mkdir -p "$dir" || die "couldn't make $dir"
-  # (copied beside its place, then renamed over it: a running sagebrush keeps its old file)
-  if ! { cp "$tmp/sagebrush" "$dir/.sagebrush.$$" && mv -f "$dir/.sagebrush.$$" "$dir/sagebrush"; }; then
-    rm -f "$dir/.sagebrush.$$"
-    die "couldn't write $dir/sagebrush"
+  if [ -e "$dir/sagebrush" ] && [ ! -f "$dir/sagebrush" ]; then
+    die "$dir/sagebrush is there and isn't a file: not installed"
   fi
-  installed=$("$dir/sagebrush" --version 2>&1) || die "installed $dir/sagebrush, but it doesn't run here: $installed"
+  # (copied beside its place and run there, then renamed over the old one: a failed run leaves the old one, and a
+  # running sagebrush keeps its old file)
+  staged=$dir/.sagebrush.$$
+  cp "$tmp/sagebrush" "$staged" || die "couldn't write $staged"
+  installed=$("$staged" --version 2>&1) || die "the new sagebrush doesn't run here: $installed (not installed)"
+  mv -f "$staged" "$dir/sagebrush" || die "couldn't write $dir/sagebrush"
+  staged=
   say "installed $dir/sagebrush ($installed)"
   case ":$PATH:" in
     *":$dir:"*) ;;
@@ -103,4 +113,4 @@ with lzma.open(sys.argv[1]) as i, open(sys.argv[2], "wb") as o:
   esac
 }
 
-main "$@"
+main sagebrush-install
