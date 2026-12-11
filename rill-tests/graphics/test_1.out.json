@@ -173,6 +173,30 @@
    "status": 0,
    "stderr": "",
    "stdout": ""
+  },
+  {
+   "id": "plot-generic-then-default-matching",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ok\n"
+  },
+  {
+   "id": "plot-default-partial-match-error",
+   "status": 1,
+   "stderr": "Error in plot.default(1:3, pan = 1) : \n  argument 2 matches multiple formal arguments\nCalls: plot\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "plot-default-partial-match-error-first",
+   "status": 1,
+   "stderr": "Error in plot.default(pan = 1, 1:3) : \n  argument 1 matches multiple formal arguments\nCalls: plot\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "plot-generic-matches-before-forcing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"formal argument \\\"y\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"y\\\" matched by multiple actual arguments\"\n[1] \"X\"\n"
   }
  ],
  "file": "rill-tests/graphics/test_1.R",

@@ -359,6 +359,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "  if (TRUE) g else function(x) x y\n1                              1 1\n2                              2 2\n[1] \"if (TRUE) g else function(x) x\" \"if (TRUE) g else function(y) y\"\n[3] \"y\"                             \n[1] \"if (TRUE) g else function(x = 1) x\" \"if (TRUE) g else function(x = 2) x\"\n[3] \"y\"                                 \n[1] \"if (TRUE) g else function(x = 1) x\" \"y\"                                 \n[1] \"if (TRUE) g else function(x, y) x\" \"if (TRUE) g else function(x) x\"   \n[3] \"y\"                                \n[1] 1 2\n"
+  },
+  {
+   "id": "aggregate-data-frame-by-formula",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  supp len\n1    a 1.5\n2    b 3.5\n  supp len\n1    a 1.5\n2    b 3.5\n  supp len\n1    a 1.5\n2    b 3.5\n  supp len\n1    a 1.5\n2    b 3.5\n  supp len\n1    a 1.5\n2    b 3.5\n"
   }
  ],
  "file": "rill-tests/df/test_11.R",
