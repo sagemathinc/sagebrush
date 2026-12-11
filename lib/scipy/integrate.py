@@ -1285,7 +1285,9 @@ class ode:
                     if native:
                         # (_restart and the loop below natively, every value, call and attribute as this module's
                         # (src/runtime/rkode.ts mirrors it); phase[0] is 1 once the restart is done)
-                        res = _numpy._rk_ode(solver, f, args, True, self.t, self._y, t, it["nsteps"], phase)
+                        # (f called through the solver's own lambda, cached[5], as the Python solver calls it: a
+                        # warning f issues with stacklevel=2 is attributed to that one line, as SciPy's to one)
+                        res = _numpy._rk_ode(solver, cached[5], (), True, self.t, self._y, t, it["nsteps"], phase)
                     if res is None:
                         solver._restart(self.t, self._y, t)
                 except BaseException:
@@ -1300,15 +1302,17 @@ class ode:
                 # (f's return checked by the integrator's own rule, not solve_ivp's: lsoda's is odeint's)
                 solver = cls.__new__(cls)
                 solver._fun_rule = {"vode": "vode", "lsoda": "odeint"}.get(it["name"], "dopri")
-                solver.__init__(lambda tt, yy: f(tt, yy, *args), self.t, self._y, t, max_step=max_step,
-                                rtol=rtol, atol=atol, first_step=first_step)
+                call = lambda tt, yy: f(tt, yy, *args)  # noqa: E731
+                solver.__init__(call, self.t, self._y, t, max_step=max_step, rtol=rtol, atol=atol,
+                                first_step=first_step)
                 # (not kept when an rtol was raised to 100 eps: a new solver warns of it at every call. One of
                 # exactly 100 eps is not raised, so it is kept. The solver's own record is used: the given rtol is
                 # converted only once per call, as a new solver does)
                 if not busy and not solver._rtol_raised:
-                    self._solver = ((it, f, args, rtol, atol, max_step, first_step), shape, solver, options, items)
+                    self._solver = ((it, f, args, rtol, atol, max_step, first_step), shape, solver, options, items,
+                                    call)
                 if native:
-                    res = _numpy._rk_ode(solver, f, args, False, None, None, None, it["nsteps"], None)
+                    res = _numpy._rk_ode(solver, call, (), False, None, None, None, it["nsteps"], None)
             if res is not None:
                 code, y = res
                 if code == 1:

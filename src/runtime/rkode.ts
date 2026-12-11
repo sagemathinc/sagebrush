@@ -369,7 +369,8 @@ function step(S: State): void {
 }
 
 // _numpy._rk_ode(solver, f, args, restart, t0, y0, t_bound, nsteps, phase): one ode.integrate() call's solver work
-// for an RK45 or DOP853 solver of real values that ode made with f and args. restart: _restart(t0, y0, t_bound) first
+// for an RK45 or DOP853 solver of real values that ode made with f and args (ode passes the solver's own lambda and
+// (), so that f's caller is the frame the Python solver gives it). restart: _restart(t0, y0, t_bound) first
 // (y0 an exact float64 1-d ndarray, t0 an int or float), then phase[0] = 1; else the solver as __init__ left it. Then
 // integrate's loop: steps while the status is "running", at most nsteps. Returns (code, y): 0 finished, 1 the step
 // budget used up, 2 failed (the message is TOO_SMALL_STEP), y the solver's y as a fresh float64 array; the solver's

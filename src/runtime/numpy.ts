@@ -7034,7 +7034,8 @@ newBuiltinModule("_numpy", (m) => {
   // ascending_f64 reads it) and y (an int axis in range, of length n): x's and y's copies, as np.array(copy=True)
   // makes them, which are already C-ordered and writeable, so interp1d's sort and second copies are skipped, with
   // the axis made non-negative and y's shape without it. ascending_f64's admission after the copies, as interp1d's
-  // order. Anything else null, before any allocation, for interp1d's general path and its errors; a delay-equation
+  // order. Anything else null, before any allocation (the copies' admission is the general path's own, its
+  // MemoryError), for interp1d's general path and its errors; a delay-equation
   // solver's history, rebuilt every step, #12139)
   fn("interp1d_prep", (x: any, y: any, axis: any) => {
     if (!(x instanceof NDArray) || !(y instanceof NDArray) || Obj.typeOf(x) !== A || Obj.typeOf(y) !== A) return null;
@@ -7043,6 +7044,10 @@ newBuiltinModule("_numpy", (m) => {
     if (nd === 0 || axis < -nd || axis >= nd) return null;
     const ax = axis < 0 ? axis + nd : axis;
     if (n < 1 || y.shape[ax] !== n) return null;
+    // (the copies admitted before the scan, as the general path copies before it reads the order: an x too big to
+    // copy, a broadcast one, is its MemoryError at once, not a scan of every element)
+    admitArray(x.shape, D.float64);
+    admitArray(y.shape, D.float64);
     const d = x.data, s = x.strides[0];
     for (let i = 1, p = x.offset; i < n; i++, p += s) if (!(d[p + s] >= d[p])) return null;
     const xc = copy(x), yc = copy(y);

@@ -53,3 +53,26 @@ b = run()
 print(counts, a == b)
 `), "native {'restart': 0, 'step': 0}\n{'restart': 4, 'step': 10} True\n");
 });
+
+test("ode: a warning f issues with stacklevel=2 is attributed to one line under the default filter, as the Python solver's (once)", () => {
+  assert.equal(py(`
+import warnings
+from scipy import integrate as I
+def f(t, y):
+    warnings.warn("RHS diagnostic", RuntimeWarning, stacklevel=2)
+    return -y
+def run():
+    with warnings.catch_warnings(record=True) as w:
+        warnings.resetwarnings()
+        warnings.simplefilter("default")
+        I.__dict__.pop("__warningregistry__", None)
+        r = I.ode(f).set_integrator("dopri5").set_initial_value([1.], 0.)
+        r.integrate(.1)
+        r.integrate(.2)
+    return [(x.category.__name__, str(x.message), x.filename.rsplit("/", 1)[-1], x.lineno) for x in w]
+a = run()
+I._ODE_CORE = "python"
+b = run()
+print(len(a), a == b)
+`), "1 True\n");
+});
