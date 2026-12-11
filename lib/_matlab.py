@@ -212,26 +212,33 @@ def _program_file():
 _mfilename_fns = {}
 
 
-def mfilename_in(path, cls=None):
+def mfilename_in(path, cls=None, top=True):
     """mfilename for the code of the file at path ("" for code in no file), in class cls's file (or, for a method file
-    of an @-folder, its class): the built-in each call of it there makes, one per file"""
-    f = _mfilename_fns.get((path, cls))
+    of an @-folder, its class): the built-in each call of it there makes, one per file. top: named at the top level,
+    not in a function"""
+    key = (path, cls, top)
+    f = _mfilename_fns.get(key)
     if f is None:
         if cls is None:
             folder = _os.path.basename(_os.path.dirname(path)) if path else ""
             cls = folder[1:] if folder.startswith("@") else ""
-        f = _mfilename_fns[(path, cls)] = Builtin(lambda nargout, *args: _mfilename_or_own(nargout, path, args, cls),
-                                                  "mfilename", (0, None))
+        f = _mfilename_fns[key] = Builtin(lambda nargout, *args: _mfilename_or_own(nargout, path, args, cls, top),
+                                          "mfilename", (0, None))
     return f
 
 
-def _mfilename_or_own(nargout, path, args, cls):
+def _mfilename_or_own(nargout, path, args, cls, top=True):
     """mfilename, or a program's own mfilename.m on the search path, which comes before the built-in (the translator
-    names this built-in directly, so the file is looked for here, Codex round 1 on #9949)"""
+    names this built-in directly, so the file is looked for here, Codex round 1 on #9949); a script mfilename.m named
+    in a function is refused there, as any script is, never run in the base workspace (Codex train review on #12160)"""
     own = _path_cache.get("mfilename", _MISS)
     if own is _MISS:
         own = _from_path("mfilename")
     if own is not None:
+        if not top:
+            host = _sys.modules.get("_matlab_files")
+            if host is not None and own in host.scripts:
+                return host.script_in_function("mfilename").call(nargout, list(args))
         return own.call(nargout, list(args))
     return _mfilename(path, args, cls)
 
@@ -2187,25 +2194,23 @@ class Anon:
 
 
 class Handle:
-    """A handle to a named function (@sin): resolved when first called."""
-    __slots__ = ("target", "name", "gen", "cls")
+    """A handle to a named function (@sin): the function the name was when the handle was made (or, for a name that
+    wasn't one then, when first called), kept as MATLAB's handle keeps what it found; called with an object whose class
+    has a method of the name, that method."""
+    __slots__ = ("target", "name", "cls")
 
     def __init__(self, target, name, cls=None):
         self.target = target
         self.name = name
-        self.gen = -1
         # (the class whose method made the handle: it resolves with that class's access)
         self.cls = cls
 
     def call(self, nargout, args):
-        # (resolved again when a class has loaded since: its methods may now take the name, _CD_GEN)
-        # (a handle bound to a program's own function keeps it when a class loads, as MATLAB's handle keeps the file
-        # it found, TESTS on #11587 and Codex final round on #9949; called with an object whose class has a method of
-        # the name, that method)
-        if self.target is None or (self.gen != _CD_GEN[0] and self.gen >= 0 and type(self.target) is not Function):
-            self.target = fn(self.name, cls=self.cls)
-            self.gen = _CD_GEN[0]
-        if type(self.target) is Function and self.name in _CDM:
+        # (a loaded class's method of the name, for an object of the class: looked for at each call, so a class loaded
+        # after the handle was made is seen; otherwise the function bound, never looked up again when a class loads
+        # or the path changes: a built-in, a path file or a program's own function alike, TESTS on #11587, Codex final
+        # round on #9949 and Codex train review on #12160)
+        if self.name in _CDM:
             for a in args:
                 if type(a) is Obj or type(a) is ObjArr:
                     m = a.cls.methods.get(self.name)
@@ -2213,17 +2218,27 @@ class Handle:
                         _cd()._check_method(a.cls, self.name, m[1], self.cls)
                         return m[0].call(nargout, list(args))
                     break
+        if self.target is None:
+            self.target = _handle_target(self.name)
         return self.target.call(nargout, args)
+
+
+def _handle_target(name):
+    """what a handle @name binds, apart from the classes' methods (which Handle.call dispatches to itself): the
+    workspace's function of the name, else the path file or built-in"""
+    v = _workspace().get(name)
+    if type(v) is Function:
+        return v
+    return _fn_tail(name)
 
 
 def handle(name, cls=None):
     """@name: resolved when it is made, if the name is a function then, so the handle keeps that function even if the
     search path changes before its first call (MATLAB's handle stores the file it found, Codex round 1 on #9949); a
-    name that isn't one yet is resolved at the first call, as before"""
+    name that isn't one yet (a class's method only, say) is resolved at the first call, as before"""
     h = Handle(None, name, cls)
     try:
-        h.target = fn(name, cls=cls)
-        h.gen = _CD_GEN[0]
+        h.target = _handle_target(name)
     except Exception:
         pass
     return h
@@ -11255,19 +11270,24 @@ def _ws_vars(ns):
 def ws_call(name, ns, args, nargout, decl=None):
     """functions that see the caller's variables; one that gives no value where one is
     asked for (x = save) is MATLAB's error, raised before the call for those with no
-    outputs at all, as MATLAB's, so nothing is written or cleared"""
-    if nargout >= 1 and name in ("save", "clear", "clearvars"):
-        raise _err("Too many output arguments.", "MATLAB:TooManyOutputs" if name == "clearvars" else "MATLAB:maxlhs")
+    outputs at all, as MATLAB's, so nothing is written or cleared (_ws_call, after a program's own file of the
+    name, which may give one)"""
     r = _ws_call(name, ns, args, nargout, decl)
     if nargout == 1 and r is NOVAL:
         raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
     return r
 
 
-def _ws_call(name, ns, args, nargout, decl=None):
+def ws_own(name):
+    """a program's own file of a workspace function's name (clear.m, save.m, ...) on the search path, else None"""
     f = _path_cache.get(name, _MISS)
     if f is _MISS:
         f = _from_path(name)
+    return f
+
+
+def _ws_call(name, ns, args, nargout, decl=None):
+    f = ws_own(name)
     if f is not None:
         # (a program's own exist.m, which.m, ... on the search path comes before the built-in, as for any name: the
         # translator routes these names here, so the file is looked for here too, Codex round 1 on #9949; a script
@@ -11277,6 +11297,10 @@ def _ws_call(name, ns, args, nargout, decl=None):
         if "__name__" not in ns and host is not None and f in host.scripts:
             return host.script_in_function(name).call(nargout, list(args))
         return f.call(nargout, list(args))
+    # (the built-in's output check, after a program's own save.m or clear.m, which may give a value: Codex train
+    # review on #12160)
+    if nargout >= 1 and name in ("save", "clear", "clearvars"):
+        raise _err("Too many output arguments.", "MATLAB:TooManyOutputs" if name == "clearvars" else "MATLAB:maxlhs")
     if name in ("clear", "clearvars"):
         tokens = [_text(a) for a in args]
         if "__name__" not in ns:
@@ -13439,7 +13463,15 @@ def _exact_int(v):
 
 def declit(text, cls):
     """int64 or uint64 of a decimal integer literal: its exact value (saturated), not the
-    nearest double's"""
+    nearest double's. A program's own int64.m or uint64.m (the workspace's function, or a file on the search path)
+    comes before the built-in, as for any name: called with the literal's double (Codex train review on #12160)"""
+    own = _workspace().get(cls)
+    if type(own) is not Function:
+        own = _path_cache.get(cls, _MISS)
+        if own is _MISS:
+            own = _from_path(cls)
+    if own is not None:
+        return _call(own, [float(text)])
     lo, hi = (-(1 << 63), (1 << 63) - 1) if cls == "int64" else (0, (1 << 64) - 1)
     return np.array([[_exact_int(min(max(int(text), lo), hi))]], dtype=_INTS[cls][0])
 

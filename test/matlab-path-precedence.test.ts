@@ -99,3 +99,25 @@ test("final review: an unchanged CRLF file keeps its persistents across refreshe
   ].join("\n"));
   assert.deepEqual(out(o), ["1     2     3", "1   1", "42    77", "2", "Calling the script 'who' from a function is not supported in Sagebrush yet", "20"]);
 });
+
+test("train review: a script mfilename.m named in a function is refused, never run in the caller's workspace; a built-in handle keeps the built-in when a class loads; a path-file handle keeps its file with an overload loaded (Codex train review on #12160)", () => {
+  const o = run({
+    "m/mfilename.m": "x = 99;\n", "m/usem.m": "function y = usem()\n  x = 10; mfilename; y = x;\nend\n",
+    "s/sin.m": fnFile("sin", 42), "Marker.m": "classdef Marker\nend\n",
+    "a/tune.m": fnFile("tune", 42), "b/tune.m": fnFile("tune", 77),
+    "Tuner.m": "classdef Tuner\n  methods\n    function r = tune(o)\n      r = 91;\n    end\n  end\nend\n",
+  }, [
+    "cd('m'); x = 20; try, y = usem(); catch e, disp(e.message(1:find(e.message == ':', 1) - 1)), end; disp(x); cd('..');",
+    "f = @sin; addpath('s'); mk = Marker(); disp([f(0) sin(0)]); rmpath('s');",
+    "addpath('b'); addpath('a'); obj = Tuner(); g = @tune; rmpath('a'); disp([g(3) tune(3) g(obj)])",
+  ].join("\n"));
+  assert.deepEqual(out(o), ["Calling the script 'mfilename' from a function is not supported in Sagebrush yet", "20", "0    42", "42    77    91"]);
+});
+
+test("train review: a program's own int64.m with a literal argument, save.m giving a value, clear.m called in a function (Codex train review on #12160)", () => {
+  const o = run({
+    "int64.m": fnFile("int64", 73), "save.m": fnFile("save", 74),
+    "clear.m": "function clear(varargin)\n  disp(75);\nend\n", "usec.m": "function y = usec()\n  x = 5; clear('x'); clear x; y = x;\nend\n",
+  }, "disp([double(int64(2)), double(int64(-2)), double(int64(2+0))]); disp(save()); disp(usec())");
+  assert.deepEqual(out(o), ["73    73    73", "74", "75", "75", "5"]);
+});
