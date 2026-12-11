@@ -477,7 +477,15 @@ def c_type_descriptors():
         except AttributeError as e:
             print(i, e, T.__name__)
     print(T.__name__, T.__covariant__, T.__bound__)
-    for f in (lambda: d.__get__(1), lambda: d.__set__(1, "x"), lambda: d.__set__(T, "x"), lambda: TypeVar.__dict__["__bound__"].__get__(1)):
+    # (a wrong receiver named by its own tp_name, a runtime type's ("datetime.date") as a C type's)
+    import datetime
+
+    class S:
+        __slots__ = ("x",)
+    day, real, sx = datetime.date(2000, 1, 1), int.__dict__["real"], S.__dict__["x"]
+    for f in (lambda: d.__get__(1), lambda: d.__set__(1, "x"), lambda: d.__set__(T, "x"), lambda: TypeVar.__dict__["__bound__"].__get__(1),
+              lambda: real.__get__(day), lambda: real.__set__(day, 1), lambda: real.__delete__(day), lambda: sx.__get__(day),
+              lambda: sx.__set__(day, 1), lambda: sx.__delete__(day), lambda: real.__get__(T), lambda: d.__get__(day)):
         try:
             f()
         except (TypeError, AttributeError) as e:

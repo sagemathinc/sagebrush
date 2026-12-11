@@ -186,6 +186,14 @@ TypeError descriptor '__name__' for 'typing.TypeVar' objects doesn't apply to a 
 TypeError descriptor '__name__' for 'typing.TypeVar' objects doesn't apply to a 'int' object
 AttributeError readonly attribute
 TypeError descriptor '__bound__' for 'typing.TypeVar' objects doesn't apply to a 'int' object
+TypeError descriptor 'real' for 'int' objects doesn't apply to a 'datetime.date' object
+TypeError descriptor 'real' for 'int' objects doesn't apply to a 'datetime.date' object
+TypeError descriptor 'real' for 'int' objects doesn't apply to a 'datetime.date' object
+TypeError descriptor 'x' for 'S' objects doesn't apply to a 'datetime.date' object
+TypeError descriptor 'x' for 'S' objects doesn't apply to a 'datetime.date' object
+TypeError descriptor 'x' for 'S' objects doesn't apply to a 'datetime.date' object
+TypeError descriptor 'real' for 'int' objects doesn't apply to a 'typing.TypeVar' object
+TypeError descriptor '__name__' for 'typing.TypeVar' objects doesn't apply to a 'datetime.date' object
 __covariant__ True
 __covariant__ True
 __covariant__ True
