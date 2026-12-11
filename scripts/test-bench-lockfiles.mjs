@@ -9,14 +9,33 @@
 //   node scripts/test-bench-lockfiles.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const git = (...args) => spawnSync("git", ["-C", root, ...args], { encoding: "utf8" });
-const dirs = git("ls-files", "--", "bench/**/Cargo.lock").stdout.split("\n").filter(Boolean)
-  .map((l) => dirname(l)).filter((d) => existsSync(join(root, d, "Cargo.toml")));
+// The directories under bench/ with a tracked Cargo.lock beside a Cargo.toml.  (NUL-separated, so a name git would
+// quote, one with a UTF-8 byte, is the name itself; the glob's **/ matches no directory too, so bench/ itself counts)
+function benchCrates(top) {
+  const r = spawnSync("git", ["-C", top, "ls-files", "-z", "--", ":(glob)bench/**/Cargo.lock"], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout.split("\0").filter(Boolean).map((l) => dirname(l)).filter((d) => existsSync(join(top, d, "Cargo.toml")));
+}
+// (the discovery itself, on a scratch repository: bench/'s own lock and a non-ASCII directory's are found; a lock with
+// no manifest, an untracked lock and one outside bench/ are not)
+const scratch = mkdtempSync(join(tmpdir(), "bench-lockfiles-"));
+for (const d of ["bench", "bench/café", "bench/a/b", "bench/nomanifest", "bench/untracked", "other"]) {
+  mkdirSync(join(scratch, d), { recursive: true });
+  writeFileSync(join(scratch, d, "Cargo.lock"), "");
+  if (d !== "bench/nomanifest") writeFileSync(join(scratch, d, "Cargo.toml"), "");
+}
+spawnSync("git", ["-C", scratch, "init", "-q"]);
+spawnSync("git", ["-C", scratch, "add", "--", ".", ":!bench/untracked/Cargo.lock"]);
+assert.deepEqual(benchCrates(scratch).sort(), ["bench", "bench/a/b", "bench/café"]);
+rmSync(scratch, { recursive: true, force: true });
+const dirs = benchCrates(root);
 // (the four the issue names, at least; a recorded lock with no manifest, as under bench/competition/results, is skipped)
 for (const d of ["bench/bigint", "bench/core/flint-rust", "bench/core/native", "bench/readability/corpus"]) {
   assert.ok(dirs.includes(d), `${d}: a tracked Cargo.lock beside its Cargo.toml`);
