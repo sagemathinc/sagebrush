@@ -1274,6 +1274,26 @@ class _Artist:
         return "<matplotlib.%s object at 0x%x>" % (self._kind, id(self) & 0xffffffffffff)
 
 
+def _rc_margins(opts):
+    """an Axes' margins as rcParams' axes.xmargin and axes.ymargin give them when it is made or cleared (as
+    matplotlib's Axes.clear reads them), recorded only where they differ from the default 0.05"""
+    for a in ("x", "y"):
+        m = rcParams.get("axes.%smargin" % a, 0.05)
+        if m is not None and float(m) != 0.05:
+            opts[a + "margin"] = float(m)
+
+
+def _image_aspect(aspect):
+    """imshow's aspect as matplotlib's set_aspect reads it: 'auto', 'equal' (1.0), or a number (a string of one too),
+    finite and positive; else matplotlib's ValueError"""
+    if isinstance(aspect, str) and aspect in ("auto", "equal"):
+        return "auto" if aspect == "auto" else 1.0
+    a = float(aspect)
+    if not (math.isfinite(a) and a > 0):
+        raise ValueError("aspect must be finite and positive ")
+    return a
+
+
 def _scatter_sizes(s):
     """scatter's s as matplotlib keeps it: an array of the sizes as given (dtype kept, a buffer's items too), 36.0
     by default"""
@@ -1682,6 +1702,7 @@ class Axes:
         self._rect = rect
         self._prims = []
         self._opts = {}
+        _rc_margins(self._opts)
         self._ci = self._pi = self._lcx = 0
         self._style = _axes_style()
         # (the Axes this one shares its x or y axis with, itself included,
@@ -1830,21 +1851,41 @@ class Axes:
         all its Axes' data at once (with a bar chart's zero kept, as its
         sticky edge), in increasing order."""
         group = self._group(a)
+        # (computed once, by the Axes read first, with its margins and sticky-edge setting, and the same for all of
+        # them until anything it depends on changes: their data, margins, settings and limits, as matplotlib's lazy
+        # autoscale_view sets the shared view once)
+        # (what asks it to autoscale again: data with a range on this axis, the margins, limits and scale; not a
+        # line across it, a toggled use_sticky_edges, an inversion, or an Axes without data joining, as matplotlib's)
+        def rng(p):
+            b = p.bbox()
+            seg = None if b is None else ((b[0], b[1]) if a == "x" else (b[2], b[3]))
+            return None if seg is None or None in seg else seg
+        skip = (a + "invert", "_" + a + "view", "_" + a + "view_auto", "_" + a + "stale", "_" + a + "auto_kept",
+                "_" + a + "sticky")
+        items = []
+        for ax in group:
+            prs = tuple((id(p), rng(p), bool(p.options.get("hidden"))) for p in ax._prims if rng(p) is not None)
+            opts = tuple(sorted((k, repr(v)) for k, v in ax._opts.items()
+                                if (k.startswith((a, "_" + a)) and k not in skip) or k in ("margins", "_tight")))
+            if prs or opts:
+                items.append((id(ax), prs, opts))
+        key = (a, tuple(items), rcParams.get("axes.autolimit_mode"))
+        cache = group[0].__dict__.get("_shared_view_" + a)
+        if cache is not None and cache[0] == key:
+            return cache[1]
         prims = [p for ax in group for p in ax._prims if not p.options.get("hidden")]
         oo = {k: v for k, v in o.items() if k not in (a + "min", a + "max", a + "invert", "aspect_ratio", "fit_aspect")}
         oo["undrawn_prims"] = [p for ax in group for p in ax._prims if p.options.get("hidden")]
-        # (the margins of the Axes that last asked the group to autoscale: its data's, or its autoscale(tight=True)'s)
-        src = self.__dict__.get("_mfrom_" + a)
-        if src is not None and src is not self and src in group:
-            oo[a + "margin"] = src._opts.get(a + "margin")
-            oo["margins"] = src._opts.get("margins", o.get("margins", 0.05))
-        # (every Axes' sticky values, its bars' bases, as matplotlib's sticky edges over a shared axis)
-        # (none if any of them has use_sticky_edges off: matplotlib autoscales the shared view once, by the first of
-        # them to read it, whose setting then holds for all; Sagebrush recomputes per read, so one setting for all)
-        use = all(getattr(ax, "use_sticky_edges", True) for ax in group)
+        # (the margins and the sticky-edge setting of the Axes reading the view, as matplotlib's lazy autoscale_view
+        # runs on the Axes whose limits are read first)
+        # (every Axes' sticky values, its bars' bases, as matplotlib's sticky edges over a shared axis, unless the
+        # reader's use_sticky_edges is off)
+        use = getattr(self, "use_sticky_edges", True)
         oo[a + "sticky"] = [v for ax in group for v in ax._opts.get("_" + a + "sticky", ())] if use else []
         r = Panel(prims, **oo).ranges(500, 400)
-        return (r[0], r[1]) if a == "x" else (r[2], r[3])
+        out = (r[0], r[1]) if a == "x" else (r[2], r[3])
+        group[0].__dict__["_shared_view_" + a] = (key, out)
+        return out
 
     # ---------------------------------------------------------------- plots
     def _check_plot_groups(self, groups, none_x, kw):
@@ -3172,9 +3213,26 @@ class Axes:
             # (an empty RGB(A) image: matplotlib's reduction over no values, refused)
             raise ValueError("zero-size array to reduction operation minimum which has no identity")
         nr, nc = int(A.shape[0]), int(A.shape[1])
-        origin = origin or "upper"
+        # (transform: the data's (the default), or the Axes' fractions, ax.transAxes; another not supported)
+        transform = kw.pop("transform", None)
+        in_axes = isinstance(transform, _AxesFraction)
+        if transform is not None and not in_axes and transform is not self.__dict__.get("_trans_data"):
+            raise NotImplementedError("imshow(transform=...): only ax.transData and ax.transAxes are supported by "
+                                      "Sagebrush's matplotlib")
+        # (origin and aspect not given: rcParams' image.origin and image.aspect, as matplotlib's; an image in the
+        # Axes' fractions sets no aspect unless one is given)
+        origin = origin or rcParams.get("image.origin", "upper")
+        if aspect is None and not in_axes:
+            aspect = rcParams.get("image.aspect", "equal")
+        aspect = None if aspect is None else _image_aspect(aspect)
+        given_extent = extent
         if extent is None:
             extent = (-0.5, nc - 0.5, nr - 0.5, -0.5) if origin == "upper" else (-0.5, nc - 0.5, -0.5, nr - 0.5)
+        import datetime as _dt
+        if any(isinstance(v, (str, bytes, _dt.date)) for v in extent):
+            # (strings are matplotlib's category units, dates its date units: neither is an axis Sagebrush has yet)
+            raise NotImplementedError("an extent of strings or dates (matplotlib's category or date units) is not "
+                                      "supported by Sagebrush's matplotlib yet")
         left, right, bottom, top = (float(v) for v in extent)
         lo = hi = None
         live = None  # (a norm object imshow draws through, for get_clim)
@@ -3274,9 +3332,10 @@ class Axes:
         # (an image of no rows or no columns: nothing drawn, as matplotlib's, its extent still the axes' limits)
         prim = Image(_png_url(px) if nr and nc else None, left, right, bottom, top,
                      first_row_y=top if origin == "upper" else bottom, first_col_x=left, pixelated=sharp,
-                     what="image %d by %d" % (nr, nc))
+                     what="image %d by %d" % (nr, nc), axes_frac=in_axes)
         if not (nr and nc):
             prim.options["hidden"] = True
+        prim._px = px if nr and nc else None  # (its pixels, resampled where an axis is log when drawn)
         self._add(prim)
         # (the axes' limits are the extent: y inverted when bottom > top, as with origin 'upper')
         # (and not an earlier invert_xaxis/invert_yaxis: the extent's limits are set, as matplotlib's)
@@ -3286,17 +3345,21 @@ class Axes:
         # autoscaling takes the extent as its view (auto=None), in the extent's direction, until other data)
         for a, lo_, hi_ in (("x", left, right), ("y", bottom, top)):
             self._opts.setdefault("_" + a + "sticky", []).extend([lo_, hi_])
-            if not self._opts.get("_" + a + "fixed"):
+            # (a log axis: its limits from the extent's autoscaling when drawn (nonpositive ends left out, as
+            # matplotlib's set_xlim refuses them and autoscale_view replaces them), not the extent itself)
+            if not self._opts.get("_" + a + "fixed") and self._opts.get(a + "scale") != "log":
                 for k in (a + "min", a + "max", "_" + a + "view_auto"):
                     self._opts.pop(k, None)
                 self._opts[a + "invert"] = hi_ < lo_
                 self._opts["_" + a + "view"] = (min(lo_, hi_), max(lo_, hi_))
                 self._sync(a)
         self._opts["_image"] = True
-        if aspect in (None, "equal") or isinstance(aspect, (int, float)):
-            self._opts["aspect_ratio"] = 1.0 if aspect in (None, "equal") else float(aspect)
+        if aspect is None:
+            pass
+        elif aspect != "auto":
+            self._opts["aspect_ratio"] = aspect
             self._opts["fit_aspect"] = True
-        elif isinstance(aspect, str) and aspect == "auto":
+        else:
             # (aspect='auto': the data fills the Axes box, an earlier aspect dropped, as matplotlib's)
             self._opts.pop("aspect_ratio", None)
             self._opts.pop("fit_aspect", None)
@@ -3310,7 +3373,8 @@ class Axes:
             art.norm = live
         art.get_clim = (lambda: (art.norm.vmin, art.norm.vmax)) if live is not None else (lambda: art._clim)
         art.get_cmap = lambda: _cmap_object(art.cmap)
-        art.get_extent = lambda: [left, right, bottom, top]
+        # (the extent as given, its integers exact (2**54 + 1), as matplotlib's get_extent; the default one as floats)
+        art.get_extent = lambda: list(given_extent) if given_extent is not None else [left, right, bottom, top]
         art.get_array = lambda: A
         art._ax = self
         return art
@@ -3414,8 +3478,13 @@ class Axes:
         return self._rect
 
     def get_position(self, original=False):
-        """Where the Axes is, a Bbox in figure coordinates (matplotlib's)."""
+        """Where the Axes is, a Bbox in figure coordinates (matplotlib's); its aspect applied first, as matplotlib's
+        get_position applies it (adjustable 'datalim': the limits moved)."""
         from matplotlib._axes_geometry import position
+        # (not a colorbar's Axes: its locator places it when drawn, as matplotlib's get_position skips apply_aspect
+        # for an Axes with a locator)
+        if not original and getattr(self, "_cb_of", None) is None:
+            self._apply_aspect()
         return position(self, original)
 
     def _apply_aspect(self):
@@ -3613,7 +3682,19 @@ class Axes:
         import numpy as np
         return tuple(np.float64(v) for v in self._ylim())
 
+    def _stale(self, a):
+        """a shared axis whose autoscaling was asked while another of its Axes kept its limits: autoscaled now, by
+        this read, if this Axes autoscales it, else left as it is, as matplotlib's lazy autoscale_view runs on the
+        Axes read first"""
+        if self._opts.get("_" + a + "stale"):
+            for g in self._group(a):
+                g._opts.pop("_" + a + "stale", None)
+            if not self._opts.get("_" + a + "fixed"):
+                from matplotlib._axes_geometry import _autoscale_now
+                _autoscale_now(self, a)
+
     def _xlim(self):
+        self._stale("x")
         # (views only autoscaling made are computed by this read, both axes', as matplotlib's lazy ones: set from now on)
         self._opts.pop("_xview_auto", None)
         self._opts.pop("_yview_auto", None)
@@ -3622,6 +3703,7 @@ class Axes:
         return (r[0], r[1])
 
     def _ylim(self):
+        self._stale("y")
         # (views only autoscaling made are computed by this read, both axes', as matplotlib's lazy ones: set from now on)
         self._opts.pop("_xview_auto", None)
         self._opts.pop("_yview_auto", None)
@@ -4060,9 +4142,10 @@ class Axes:
             f(v)
 
     def cla(self):
-        # (the adjustable kept, as matplotlib's)
+        # (the adjustable and the aspect kept, as matplotlib's)
         self._prims, self._ci, self._pi, self._lcx = [], 0, 0, 0
-        self._opts = {k: v for k, v in self._opts.items() if k == "_adjustable"}
+        self._opts = {k: v for k, v in self._opts.items() if k in ("_adjustable", "aspect_ratio", "fit_aspect")}
+        _rc_margins(self._opts)
         self.__dict__.pop("_legend_obj", None)
         # (a shared axis keeps its sharing, as matplotlib's: an Axes that
         # joined another takes that one's view again; the one the others
@@ -4209,6 +4292,10 @@ class Axes:
         o.setdefault("tick_format", "matplotlib")
         o.setdefault("frame", True)
         o.setdefault("margins", 0.05)
+        # (axes.autolimit_mode 'round_numbers': an autoscaled view rounded out to its outer ticks, as matplotlib's
+        # locator view_limits, unless autoscaled tight)
+        if rcParams.get("axes.autolimit_mode") == "round_numbers":
+            o["autolimit_round"] = True
         o.setdefault("autoscale", "matplotlib")
         # (the minor ticks set, with their labels: drawn where no major tick is)
         for a in ("x", "y"):

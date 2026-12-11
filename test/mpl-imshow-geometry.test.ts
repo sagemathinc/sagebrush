@@ -1,0 +1,43 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+
+// imshow's extent, origin and aspect and their effect on the axes (audit B1508's P1s), against Matplotlib 3.11.1
+// (CPython 3.14.10, NumPy 2.5.1): rcParams' image defaults, aspect values, an extent kept as given, a log axis's
+// limits, transform=ax.transAxes, adjustable 'datalim' (get_position, an empty image, shared axes), shared views read
+// first by an Axes that keeps its limits, tight, sticky edges, axes.xmargin and round_numbers
+// (test/mpl_imshow_geometry_cases.py), and the picture on log axes.
+const TEST = __dirname + "/../../test/";
+const run = (args: string[]) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", ...args], { encoding: "utf8" });
+const expected = "4 (0.891251, 2.0)\n5 2.0\n8 (-0.5, 1.5)\n9 (-0.5, 1.5)\n10 (3.0, 4.0)\n10b !! RuntimeError set_aspect(..., adjustable='datalim') or axis('equal') are n\n11 ((1.0, -1.0), (1.0, -1.0))\n12 (-1.25, 4.0)\n13 (-0.5, 0.5)\n14 (0.5, 1.5)\n15 ((0.0, 2.25), (0.0, 1.2))\naspect after cla [2.0, 1.0, 'auto']\naspect values [2.0, 'ValueError aspect must be finite and positive', 'ValueError aspect must be finite and positive', 'ValueError aspect must be finite and positive', \"ValueError could not convert string to float: 'x'\", 1.0, 2.0]\nextent kept [0, 18014398509481985, 0, 1]\nrc defaults [(-0.5, 0.5), 'auto']\n";
+
+test("imshow's limits and aspect as Matplotlib's (test/mpl_imshow_geometry_cases.py)", () => {
+  assert.equal(run([TEST + "mpl_imshow_geometry_cases.py"]), expected);
+});
+
+test("an image on log axes is resampled: each drawn pixel the cell its data coordinate falls in", () => {
+  // (Matplotlib 3.11.1's Agg pixels of a red/green over blue/black image with extent (1, 100, 1, 100) on two log
+  // axes, at axes fractions (.663, .943), (.3, .3), (.9, .9), (.86, .2), (.84, .2): red, blue, green, black, blue;
+  // the cells meet at data 50.5, log10(50.5) / 2 = 0.85 of the way, not halfway)
+  const out = run(["-c", `import matplotlib.pyplot as plt, re, base64, zlib, struct
+fig, ax = plt.subplots()
+ax.set_xscale("log")
+ax.set_yscale("log")
+ax.imshow([[[1., 0, 0], [0, 1., 0]], [[0, 0, 1.], [0, 0, 0]]], interpolation="nearest", origin="upper", extent=(1, 100, 1, 100))
+png = base64.b64decode(re.search(r'data:image/png;base64,([^"]*)', fig._svg()).group(1))
+w, h = struct.unpack(">II", png[16:24])
+i, idat = 8, b""
+while i < len(png):
+    n, k = struct.unpack(">I", png[i:i + 4])[0], png[i + 4:i + 8]
+    idat += png[i + 8:i + 8 + n] if k == b"IDAT" else b""
+    i += 12 + n
+raw = zlib.decompress(idat)
+T = {"r": (255, 0, 0), "g": (0, 255, 0), "b": (0, 0, 255), "k": (0, 0, 0)}
+out = ""
+for fx, fy in ((.663, .943), (.3, .3), (.9, .9), (.86, .2), (.84, .2)):
+    c, r = min(w - 1, int(fx * w)), min(h - 1, int((1 - fy) * h))
+    px = tuple(raw[r * (4 * w + 1) + 1 + 4 * c:r * (4 * w + 1) + 1 + 4 * c + 3])
+    out += min(T, key=lambda k: sum((a - b) ** 2 for a, b in zip(px, T[k])))
+print(out)`]);
+  assert.equal(out, "rbgkb\n");
+});
