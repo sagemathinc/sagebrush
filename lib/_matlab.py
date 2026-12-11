@@ -6529,6 +6529,22 @@ def _nanfull(A, ax):
     return np.full(shp, _math.nan)
 
 
+def _cdiv(s, n):
+    """s / n for a real count n: a complex s's parts divided each, so a finite part stays finite (Inf + 1i over 1
+    is Inf + 1i; NumPy's complex division by n + 0i gives Inf + NaNi)"""
+    if np.iscomplexobj(s):
+        a = np.asarray(s)
+        # (the parts set each: re + 1j * im would make 1j * Inf a NaN real part)
+        re, im = np.asarray(a.real / n), np.asarray(a.imag / n)
+        if re.ndim == 0:
+            return complex(float(re), float(im))
+        out = np.empty(re.shape, dtype=a.dtype)
+        out.real = re
+        out.imag = im
+        return out if out.ndim else out[()]
+    return s / n
+
+
 @_bs("mean")
 def mean_(x, *args):
     if _dims(x) == (0, 0) and not args:
@@ -6541,8 +6557,8 @@ def mean_(x, *args):
             return _nanfull(A, ax)
         if omit:
             ok = ~np.isnan(A)
-            return np.sum(np.where(ok, A, 0), axis=ax) / np.sum(ok, axis=ax)
-        return np.sum(A, axis=ax) / A.shape[ax]
+            return _cdiv(np.sum(np.where(ok, A, 0), axis=ax), np.sum(ok, axis=ax))
+        return _cdiv(np.sum(A, axis=ax), A.shape[ax])
     return _reduce(x, args, m, "mean", empty_value=_math.nan, out_cls="single" if cls == "single" else "double")
 
 
@@ -6740,14 +6756,28 @@ def _var_impl(x, args, sq):
     return _reduce(x, rest, v, "var", empty_value=_math.nan, out_cls="double")
 
 
-@_bs("var")
-def var_(x, *args):
-    return _var_impl(x, args, False)
+def _var_mean(x, args):
+    """[S, M] = std(A, ...) and [V, M] = var(A, ...): M is the mean over the same dimension, with the same missing-value
+    flag (std's and var's pages); the weight w (0 or 1, the only ones computed here) does not change it"""
+    rest = list(args)
+    if rest and not _istext(rest[0]):
+        rest = rest[1:]
+    if _dims(x) == (0, 0) and not rest:
+        return _math.nan
+    if class_(x) == "logical":
+        x = _box(_farr(x).astype(np.float64)) if type(x) is not bool else float(x)
+    return mean_(x, *rest)
 
 
-@_bs("std")
-def std_(x, *args):
-    return _var_impl(x, args, True)
+def _var_bi(sq):
+    def f(nargout, x, *args):
+        r = _var_impl(x, args, sq)
+        return r if nargout < 2 else [r, _var_mean(x, args)]
+    return f
+
+
+var_ = _bi("var")(_var_bi(False))
+std_ = _bi("std")(_var_bi(True))
 
 
 def _logical_val(x):
@@ -9878,8 +9908,8 @@ def strfind_(s, pat):
     return _box(np.array(idx).reshape((len(idx), 1))) if idx else np.zeros((0, 0))
 
 
-@_bs("strsplit")
-def strsplit_(s, *args):
+@_bi("strsplit")
+def strsplit_(nargout, s, *args):
     t = _text(s)
     delims = None
     collapse = True
@@ -9910,11 +9940,24 @@ def strsplit_(s, *args):
         delims = [_escapes(e) for e in delims]
         if any(d == "" for d in delims):
             raise _err("strsplit: an empty delimiter is not supported.")
-    pat = "|".join(_re.escape(d) for d in sorted(delims, key=len, reverse=True))
+    # (the delimiters tried in the order given: where two match at one place, the first listed wins, as the page's
+    # overlapping-delimiters example shows: {', ', ', and '} leaves 'and tomato')
+    pat = "|".join(_re.escape(d) for d in delims)
     if collapse:
         pat = "(?:%s)+" % pat
     parts = _re.split(pat, t)
-    return Cell([Char(p) for p in parts], (1, len(parts)))
+    # (the matches only when asked for: a second list as long as the parts doubles the memory of a long split, which
+    # the 128 MiB heap of a 70000-piece split does not have room for (Codex round 2 on #8400))
+    found = [m.group(0) for m in _re.finditer(pat, t)] if nargout >= 2 else []
+    if type(s) is Str:
+        # (a string scalar's parts and matches are string arrays, as the page says for string input)
+        C = _strarr(parts, (1, len(parts)))
+        M = _strarr(found, (1, len(found))) if found else StrArr([], (1, 0))
+    else:
+        C = Cell([Char(p) for p in parts], (1, len(parts)))
+        # ([C, matches] = strsplit(...): the delimiters as they appear, one fewer than C, collapsed runs as one)
+        M = Cell([Char(m) for m in found], (1, len(found)))
+    return C if nargout < 2 else [C, M]
 
 
 @_bs("strjoin")
@@ -12067,8 +12110,17 @@ def setfield_n(s, *args):
     return assign(cp(s), steps, cp(v))
 
 
-@_bs("orderfields")
-def orderfields_n(s, order=None):
+@_bi("orderfields")
+def orderfields_n(nargout, s, order=None):
+    r = _orderfields(s, order)
+    if nargout < 2:
+        return r
+    # ([S, P] = orderfields(...): P, a column, gives each new field's position in S, orderfields's page)
+    P = [float(s.fields.index(f) + 1) for f in r.fields]
+    return [r, _box(np.array(P).reshape((1, len(P))))]
+
+
+def _orderfields(s, order):
     r = cp(s)
     if order is None:
         r.fields = sorted(r.fields)
