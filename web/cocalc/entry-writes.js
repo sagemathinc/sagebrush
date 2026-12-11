@@ -7,6 +7,8 @@
 //                 sends only after an edit), the "changed on disk" dialog (web/cocalc/dialog.js) and the offers of
 //                 drafts and recovery copies the store finds
 // Every text shown is set as text (textContent), never as HTML.
+// The "open?" answers are a courtesy between this origin's own tabs, not proof of anything: the origin is the project's
+// own (p-<k>), and any of its tabs could answer for any tab id; a wrong answer only hides or shows a draft offer.
 import { Drafts, idbKv } from "./drafts.js";
 import { watchDiskChanged } from "./dialog.js";
 
@@ -25,6 +27,10 @@ const newTabId = (crypto = globalThis.crypto) =>
  * written by the store as it loads the file, web/cocalc/store.js)
  */
 export async function entryDrafts({ session, path, channel, kv = idbKv(), tab = newTabId(), waitMs = LIVE_WAIT_MS }) {
+  // (where the browser refuses site storage (IndexedDB blocked or failing), drafts are kept in this page's memory: they
+  //  last as long as the page, as the entry's boot says, and the file still opens for saving)
+  let memoryOnly = false;
+  try { await kv.keys("sb-cocalc-draft:"); } catch { kv = memoryKv(); memoryOnly = true; }
   const drafts = new Drafts({ kv, project: session.projectId, path, tab });
   let ch = null;
   try { ch = channel(`sb-cocalc-tabs:${session.projectId}`); } catch { ch = null; }
@@ -46,7 +52,22 @@ export async function entryDrafts({ session, path, channel, kv = idbKv(), tab = 
     waiting.set(nonce, (who) => { if (who === other) done(true); });
     try { ch.postMessage({ ask: "open?", tab: other, nonce }); } catch { done(false); }
   });
-  return { drafts, isLive, tab, close: () => { try { ch?.close(); } catch {} } };
+  // (closed: this tab stops answering for itself, so its drafts are offered to the project's other tabs as a closed tab's)
+  const close = () => { if (ch) { try { ch.close(); } catch {} ch.onmessage = null; ch = null; } };
+  return { drafts, isLive, tab, memoryOnly, close };
+}
+
+/** Drafts storage in this page's memory, with the same calls as idbKv (web/cocalc/drafts.js). */
+export function memoryKv() {
+  const m = new Map();
+  const copy = (v) => (v === undefined ? undefined : structuredClone(v));
+  return {
+    get: async (k) => copy(m.get(k)),
+    put: async (k, v) => { m.set(k, copy(v)); },
+    del: async (k) => { m.delete(k); },
+    keys: async (prefix) => [...m.keys()].filter((k) => k.startsWith(prefix)).sort(),
+    update: async (k, f) => { const r = f(copy(m.get(k))); if (r === null) m.delete(k); else if (r !== undefined) m.set(k, copy(r)); return r; },
+  };
 }
 
 const when = (ms) => {

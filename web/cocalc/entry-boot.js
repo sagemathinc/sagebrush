@@ -119,8 +119,12 @@ export async function finishCocalcEntry(entry, { open, root, doc = globalThis.do
       // (saving wired before the file opens, so the offers its first read finds are shown: the notebook's edits and
       //  runs (none while it loads), the "changed on disk" dialog, the offers of drafts and recovery copies)
       const unwire = writes && notebook ? wireEntryWrites({ store, notebook, root: dialogRoot, doc, onCopy: (p) => status(`Saved a copy in the project as ${p}.`) }) : null;
+      // (the store closed (sign-out, or the page leaving the file): the wiring off, and this tab stops answering for its
+      //  drafts, so no listener is left on a dead store)
+      if (unwire || tabs) store.onClose(() => { unwire?.(); tabs?.close(); });
+      if (tabs?.memoryOnly) status("This browser blocks site storage: unsaved work is kept only while this page is open.");
       // (signed out while the file was read: the store, closed, discarded what it read; nothing opened, nothing to say)
-      try { await open(store, path); } catch (e) { unwire?.(); if (!store.closed) throw e; return { files, session, store, bar }; }
+      try { await open(store, path); } catch (e) { unwire?.(); tabs?.close(); if (!store.closed) throw e; return { files, session, store, bar }; }
       // (a file that couldn't be read because the sign-in had lapsed is read again once it is back; never once signed out)
       session.on("reconnected", () => { if (store.state === "refused" && !store.closed) Promise.resolve(open(store, path)).catch(() => {}); });
     } else status("Open a notebook from CoCalc to see it here.");

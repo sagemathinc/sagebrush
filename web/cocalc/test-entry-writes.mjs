@@ -187,6 +187,33 @@ async function openEntry({ writes = true, kv = memKv(), Bus } = {}) {
   t.store.close();
 }
 
+// closed (sign-out, or the page leaving the file): this tab stops answering for its drafts; nothing listens any more
+{
+  const Bus = channelBus(), kv = memKv();
+  const t = await openEntry({ kv, Bus });
+  const other = await entryDrafts({ session: { projectId: PROJECT, since: 0 }, path: PATH, channel: (n) => new Bus(n), kv, tab: "other-tab" });
+  const mine = t.store.drafts.tab;
+  ok(await other.isLive(mine), "open: another tab of the project hears this tab answer for its drafts");
+  t.store.close();
+  await settle();
+  ok(!(await other.isLive(mine)), "closed: it no longer answers, so its drafts are offered as a closed tab's");
+  const gen = t.store.editGen;
+  t.nb.emit("dirty"); t.nb.emit("running", true);
+  ok(t.store.editGen === gen && t.store.running === 0 && Object.values(t.nb.listeners).every((l) => !l.length), "closed: the notebook's events reach nothing; no listener is left");
+  other.close();
+}
+// site storage blocked (IndexedDB refusing): drafts kept in this page's memory, said, and the file still saves
+{
+  const blocked = { get: async () => { throw new Error("blocked"); }, put: async () => { throw new Error("blocked"); }, del: async () => { throw new Error("blocked"); },
+    keys: async () => { throw new Error("blocked"); }, update: async () => { throw new Error("blocked"); } };
+  const t = await openEntry({ kv: blocked });
+  ok(t.store && !t.e.failed && t.store.drafts && t.statuses.some((s) => /blocks site storage/.test(s)), "storage blocked: the file opens with drafts in memory, and the page says so", t.statuses);
+  t.nb.emit("dirty");
+  const r = await t.store.save(docOf("x = 5")); await settle();
+  ok(r === "saved" && /x = 5/.test(await t.disk()) && !/can't be kept/.test(t.store.problem ?? ""), "…and an edit still saves to the project, with no storage warning", t.store.problem);
+  t.store.close();
+}
+
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);
 process.exit(0);

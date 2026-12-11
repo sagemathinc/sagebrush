@@ -468,10 +468,19 @@ export class CocalcProjectStore {
   discardUnsaved() { this.refusedDoc = null; this.pending = null; this.savedGen = this.editGen; this.running = 0; }
 
   close() {
+    if (this.closed) return;
     this.closed = true; this.epoch++;
     this.env.clearTimeout(this.timer); this.timer = null;
     for (const off of this.offs) off();
     this.offs = [];
+    for (const cb of [...(this.closeListeners ?? [])]) { try { cb(); } catch {} }
+    this.closeListeners = null;
+  }
+  /** `cb()` once, when the store closes (sign-out, the page leaving the file); at once if it already has. */
+  onClose(cb) {
+    if (this.closed) { cb(); return () => {}; }
+    (this.closeListeners ??= new Set()).add(cb);
+    return () => this.closeListeners?.delete(cb);
   }
 
   // ---- the change check
