@@ -411,3 +411,42 @@ def view_shape(attr, shape):
 case("storage.view-shape.threshold", fit_result(view_shape("threshold", (3, 1))))
 case("storage.view-shape.children_left", fit_result(view_shape("children_left", (1, 3))))
 case("storage.view-shape.value", fit_result(view_shape("value", (3,))))
+
+
+# (a provider is asked for float32, as check_array asks; a list subclass with __array__ is converted once too)
+class _DtypeProvider:
+    def __init__(self):
+        self.seen = []
+
+    def __array__(self, dtype=None, copy=None):
+        self.seen.append(str(dtype))
+        edge = 1. if dtype == np.dtype("float32") else 2.
+        return np.array([[0.], [edge]], dtype=dtype)
+
+
+class _ListProvider(list):
+    def __init__(self):
+        super().__init__([[0.], [1.]])
+        self.calls = 0
+
+    def __array__(self, dtype=None, copy=None):
+        self.calls += 1
+        return np.array([[0.], [float(self.calls)]], dtype=dtype)
+
+
+def _provider_dtype():
+    x = _DtypeProvider()
+    m = DecisionTreeRegressor(random_state=0).fit(x, [1., 3.])
+    return x.seen, m.predict([[0.], [1.]]).tolist()
+
+
+def _provider_list():
+    x = _ListProvider()
+    m = DecisionTreeRegressor(random_state=0).fit(x, [1., 3.])
+    return x.calls, m.predict([[0.], [1.]]).tolist()
+
+
+case("checks.array-provider-dtype", fit_result(_provider_dtype))
+case("checks.array-provider-list-subclass", fit_result(_provider_list))
+case("checks.cast-overflow-tuple", fit_result(lambda: DecisionTreeRegressor(random_state=0).fit(((0.0,), (1e40,)), [1., 3.])))
+case("checks.cast-overflow-array", fit_result(lambda: DecisionTreeRegressor(random_state=0).fit(np.array([[0.0], [1e40]]), [1., 3.])))

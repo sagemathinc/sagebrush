@@ -32,15 +32,22 @@ def _sk_ssize(v):
         raise OverflowError("Python int too large to convert to C ssize_t")
 
 
-def _sk_array_provider(X):
-    """X is an object NumPy converts through its __array__ (not an array, list, pandas or SciPy object)"""
-    if isinstance(X, (np.ndarray, list, tuple)) or type(X).__module__.startswith(("pandas", "scipy")):
-        return False
-    try:
-        type(X).__array__
-    except AttributeError:
-        return False
-    return True
+def _sk_plain(X, depth=0):
+    """converting X is unobservable: an ndarray, a pandas object, or exact lists and tuples of plain numbers (no
+    __array__ or __float__ of the caller's to call)"""
+    if depth == 0 and isinstance(X, np.ndarray):
+        return X.dtype != object
+    if depth == 0 and type(X).__module__.startswith("pandas"):
+        return True
+    t = type(X)
+    if t is list or t is tuple:
+        if depth > 32:
+            return False
+        for v in X:
+            if not _sk_plain(v, depth + 1):
+                return False
+        return True
+    return depth > 0 and (t is float or t is int or t is bool or isinstance(X, np.generic))
 
 
 def _sk_cast_overflow(X):
@@ -138,11 +145,10 @@ class BaseDecisionTree(MultiOutputMixin, BaseEstimator):
         random_state = check_random_state(self.random_state)
 
         if check_input:
-            if _sk_array_provider(X):
-                # (an array provider converted once, as scikit-learn's check_array does: the overflow check and
-                # the checks below read the same array)
-                X = np.asarray(X)
-            _sk_cast_overflow(X)
+            if _sk_plain(X):
+                # (only where converting X twice can't be seen: an array provider is converted once, by check_array,
+                # with the dtype it asks for)
+                _sk_cast_overflow(X)
             check_X_params = dict(dtype=np.float32, accept_sparse="csc", ensure_all_finite=False)
             check_y_params = dict(ensure_2d=False, dtype=None)
             X, y = validate_data(self, X, y, validate_separately=(check_X_params, check_y_params))

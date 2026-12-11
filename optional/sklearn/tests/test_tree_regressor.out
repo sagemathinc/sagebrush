@@ -1484,3 +1484,11 @@ Reshape your data either using array.reshape(-1, 1) if your data has a single fe
 (((3,), [0.0, 10.0], [1, 2]), [])
 == storage.view-shape.value
 (((3, 1, 1), [0.0, 10.0], [1, 2]), [])
+== checks.array-provider-dtype
+((['float32'], [1.0, 3.0]), [])
+== checks.array-provider-list-subclass
+((1, [1.0, 3.0]), [])
+== checks.cast-overflow-tuple
+("!! ValueError: Input X contains infinity or a value too large for dtype('float32').", [('RuntimeWarning', 'overflow encountered in cast')])
+== checks.cast-overflow-array
+("!! ValueError: Input X contains infinity or a value too large for dtype('float32').", [('RuntimeWarning', 'overflow encountered in cast')])
