@@ -46,6 +46,15 @@ def artists(ax):
         'legend_labels':list(ax.get_legend_handles_labels()[1])}
 
 
+def legend(ax):
+    # get_legend_handles_labels() reads the Axes' labelled artists, whether or not a Legend was drawn;
+    # the Legend itself (None when there is none, and whether it is shown) is what the plot shows.
+    lg=ax.get_legend()
+    if lg is None:
+        return None
+    return {'visible':bool(lg.get_visible()),'title':lg.get_title().get_text(),'labels':[t.get_text() for t in lg.get_texts()]}
+
+
 def encode(v):
     if v is None or isinstance(v,(str,bool,int)):
         return v
@@ -70,6 +79,9 @@ def observe(c):
         try:
             fig,ax=plt.subplots()
             exec(c['setup'],{'sns':sns,'np':np,'plt':plt,'ax':ax})
+            # Observed on its own, before the artist data: an artist the target lacks must not hide its legend.
+            phase='legend'
+            out['legend']=encode(legend(ax))
             phase='observation'
             result=artists(ax)
         except Exception as e:
