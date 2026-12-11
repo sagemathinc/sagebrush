@@ -62,9 +62,15 @@
   },
   {
    "id": "size-forms",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 3\n[1] 2 3 1\n[1] 74001 30673\n"
+  },
+  {
+   "id": "size-logical-error",
    "status": 1,
    "stderr": "Error in sample.int(x, size, replace, prob) : invalid 'size' argument\nCalls: sample -> sample.int\nExecution halted\n",
-   "stdout": "[1] 5 3\n"
+   "stdout": ""
   },
   {
    "id": "errors",
@@ -167,6 +173,42 @@
    "status": 1,
    "stderr": "Error in sample.int(c(3, 4)) : length(n) == 1L is not TRUE\nCalls: sample.int -> stopifnot\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "named-arguments-evaluated-in-formal-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4\n[1]  1 34 43\n[1] 8\n"
+  },
+  {
+   "id": "rounding-past-the-integer-range",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  796525989 1718560151  605045817\n[1] 6\n[1] 2028674731 1351012101  442326988\n[1] 12\n"
+  },
+  {
+   "id": "fractional-populations",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1140350788\n[1] \"double\"\n[1] 1598263975  866248189  884616499\n[1] 12\n[1] 392\n[1] 1564854 7630835 9898274\n[1] 1\n[1] 624\n[1] 305\n[1] 998\n[1] 1 2 3\n"
+  },
+  {
+   "id": "fractional-populations-rounding",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 4 6\n[1] 6471221 6137929 2664259\n[1] 1991841170\n"
+  },
+  {
+   "id": "population-bound",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid first argument\"\nnumeric(0)\n"
+  },
+  {
+   "id": "zero-and-one-draws",
+   "status": 0,
+   "stderr": "",
+   "stdout": "integer(0)\n[1] 24388\n[1] 2\n"
   }
  ],
  "file": "rill-tests/rng/test_3.R",

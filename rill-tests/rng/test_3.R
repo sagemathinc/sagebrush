@@ -70,9 +70,10 @@ sample(5, 0)
 #-- size-forms
 set.seed(2)
 sample(5, 2.9)
-sample(10, TRUE)
 sample.int(3.5)
 sample.int(1e5, 2)
+#-- size-logical-error
+sample(10, TRUE)
 #-- errors
 f <- function(e) tryCatch(e, error = function(e) conditionMessage(e))
 f(sample(5, 6))
@@ -179,3 +180,53 @@ sample.int(2^31, 0)
 sample.int(NA)
 #-- invalid-population-length-error
 sample.int(c(3, 4))
+#-- named-arguments-evaluated-in-formal-order
+set.seed(1)
+sample(size = sample.int(3, 1), x = sample(10, 3))
+set.seed(1)
+sample.int(size = sample(4, 1), n = sample(100, 1))
+.Random.seed[2]
+#-- rounding-past-the-integer-range
+set.seed(1)
+.Random.seed[1] <- 403L
+print(sample.int(3e9, 3, TRUE), digits = 12)
+.Random.seed[2]
+print(sample.int(2147483648.5, 3, TRUE), digits = 12)
+.Random.seed[2]
+#-- fractional-populations
+set.seed(1)
+x <- sample.int(2147483647.5, 1, TRUE)
+print(x, digits = 12)
+typeof(x)
+set.seed(1)
+print(sample.int(2147483648.5, 3, TRUE), digits = 12)
+.Random.seed[2]
+set.seed(1)
+x <- sample.int(10000000.5, 7000)
+.Random.seed[2]
+tail(x, 3)
+set.seed(1)
+sample.int(0.5, 1, TRUE)
+.Random.seed[2]
+set.seed(1)
+x <- sample.int(1000.9, 300, TRUE)
+.Random.seed[2]
+max(x)
+set.seed(1)
+sample.int(3.7, 3)
+#-- fractional-populations-rounding
+set.seed(1)
+.Random.seed[1] <- 403L
+sample.int(10.5, 3, TRUE)
+x <- sample.int(10000000.5, 7000)
+tail(x, 3)
+print(sample.int(2147483647.5, 1, TRUE), digits = 12)
+#-- population-bound
+f <- function(e) tryCatch(e, error = function(e) conditionMessage(e))
+f(sample.int(4.5e15 + 1, 0, TRUE))
+sample.int(4.5e15, 0, TRUE)
+#-- zero-and-one-draws
+set.seed(1)
+sample.int(100000, 0)
+sample.int(100000, 1)
+.Random.seed[2]

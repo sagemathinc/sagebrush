@@ -40,7 +40,7 @@ UNCALLED_JUMP_CALLS = frozenset(("round", "signif", "rep"))
 _T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
 # (array() and matrix() force data first, then their other formals in order, whatever order the call names them:
 # x <- 1; array(dim = {x <- 2; 2}, data = x) is 1 1)
-FORMAL_ORDER = {"outer", "%o%", "array", "matrix"} | _T_F_DISTRIBUTIONS
+FORMAL_ORDER = {"outer", "%o%", "array", "matrix", "sample", "sample.int"} | _T_F_DISTRIBUTIONS
 # (help, ?, example, demo, help.start, help.search: soft refusals, helpstub.py; each reads its arguments unevaluated and
 # takes an empty one, help(, package = "stats") or help(mean, ), as R 4.5.3 does, and the session goes on. `??` is
 # not one: R has no function of that name, ??x is ? of ?x)

@@ -192,13 +192,21 @@ class _State:
         return qnorm(u / BIG, 0.0, 1.0, True, False)
 
     def index(self, n):
-        """An index in [0, n): R's Rejection (16-bit chunks of uniforms, enough for ceil(log2 n) bits, redrawn
-        while the masked value isn't below n) or, for sample.kind = "Rounding", floor(n u)."""
+        """An index below n (a float; a population may be fractional): R's Rejection (16-bit chunks of uniforms,
+        enough for ceil(log2 n) bits, redrawn while the masked value isn't below n), or for sample.kind =
+        "Rounding" floor(n u), past the integer range from a 25-bit two-uniform u (R 4.5.3).  (A fractional n is
+        used as it is by Rejection and by the hashed path; Rounding's other paths draw against floor(n).)"""
         if self.code // 10000 == 0:
+            if n > _INT_MAX:
+                u = (math.floor(33554432.0 * self.unif()) + self.unif()) / 33554432.0
+                return int(n * u)
             return int(n * self.unif())
         if n <= 0:
             return 0
-        bits = (n - 1).bit_length()
+        bits = (int(n) - 1).bit_length() if n == int(n) else math.ceil(math.log2(n))
+        if bits < 0:
+            # (a population below 1: no chunk is drawn, and 0 is below it)
+            return 0
         mask = (1 << bits) - 1
         while True:
             v = 0
@@ -402,12 +410,13 @@ def _sample_int(sess, call, n, size, replace, prob, via=None):
     if math.isinf(n):
         sess.warn("NAs introduced by coercion to integer range", call if via is None else _sample_error("", call, via).call)
         raise _sample_error("invalid first argument", call, via)
-    if n < 0 or n >= XLEN_MAX:
+    if n < 0 or n > 4.5e15:
         raise _sample_error("invalid first argument", call, via)
-    n = int(n)
+    # (the population is kept as given: a fractional one is drawn against with its fraction, R 4.5.3)
+    dn, n = n, int(n)
     rep = False if replace is MISSING else _replace_flag(replace, call, via)
     if size is MISSING:
-        k = n
+        k = int(dn)
     else:
         if isinstance(size, RVector) and size.type == "logical":
             raise _sample_error("invalid 'size' argument", call, via)
@@ -417,27 +426,32 @@ def _sample_int(sess, call, n, size, replace, prob, via=None):
         if k != k or k < 0 or math.isinf(k):
             raise _sample_error("invalid 'size' argument", call, via)
         k = int(k)
-    if n == 0 and k > 0:
+    if dn == 0 and k > 0:
         raise _sample_error("invalid first argument", call, via)
-    if not rep and k > n:
+    if not rep and k > dn:
         raise _sample_error("cannot take a sample larger than the population when 'replace = FALSE'", call, via)
-    hashed = not rep and n > 10000000 and k <= n / 2
-    kind = "double" if n > _INT_MAX else "integer"
-    temps = [] if rep or hashed else [(n, "integer")]
+    hashed = not rep and dn > 10000000 and k <= dn / 2
+    kind = "double" if dn > _INT_MAX else "integer"
+    # (the population's pool only when it is drawn from twice or more; the hashed path's taken set, a set entry
+    # and its integer per draw)
+    temps = [(8 * k, "double")] if hashed else [] if rep or k <= 1 else [(n, "integer")]
     with mem.reserve(k, kind, *temps):
         st = _State(sess, call)
         out = []
         if rep:
+            m = dn if st.code // 10000 or dn > _INT_MAX else n
             for _ in range(k):
-                out.append(st.index(n) + 1)
+                out.append(st.index(m) + 1)
         elif hashed:
             # (a large population, at most half of it drawn: indices drawn again while already taken)
             seen = set()
             while len(out) < k:
-                j = st.index(n)
+                j = st.index(dn)
                 if j not in seen:
                     seen.add(j)
                     out.append(j + 1)
+        elif k == 1:
+            out.append(st.index(n) + 1)
         else:
             # (each draw from the population left, the last element moved into the drawn one's place)
             pool = list(range(n))

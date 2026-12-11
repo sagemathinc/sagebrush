@@ -4372,3 +4372,30 @@ print(json.dumps({"peak": peak, "value": repr(v.data[0])}))
   assert.ok(got.peak < 1000000, `peak ${got.peak}`);
   assert.equal(got.value, "69602.7684993858");
 });
+
+// (the Codex review of #12403) sample.int reserves what it holds: zero or one draw takes no copy of the population,
+// and the hashed path (a population over 1e7, at most half drawn) reserves its set of taken indices with the result
+test("random numbers: sample.int's population pool and the hashed path's taken set are reserved as they are held", () => {
+  const got = py(`
+import json
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse("set.seed(1)")[0])
+real = mem._allowance
+mem._allowance = lambda: (64 * 1024 - mem.open_bytes(), None)
+r = {}
+for code in ("sample.int(100000, 0)", "sample.int(100000, 1)", "sample.int(10000001, 4000)", "sample.int(100000, 2)"):
+    try:
+        v = s.evaluate(parse(code)[0])
+        r[code] = len(v.data)
+    except Exception as e:
+        r[code] = type(e).__name__
+mem._allowance = real
+r["open"] = mem.open_bytes()
+print(json.dumps(r))
+`);
+  assert.deepEqual(got, { "sample.int(100000, 0)": 0, "sample.int(100000, 1)": 1, "sample.int(10000001, 4000)": "SagebrushMemoryError",
+    "sample.int(100000, 2)": "SagebrushMemoryError", open: 0 });
+});
