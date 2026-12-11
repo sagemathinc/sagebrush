@@ -1310,48 +1310,70 @@ def _eb_values(v):
     return True, vals
 
 
+def _eb_shape(v):
+    """a nested list's shape as NumPy reads it: its depth while every level is a list of equal lengths"""
+    import numpy as np
+    if isinstance(v, (str, bytes)) or not np.iterable(v):
+        return ()
+    items = list(v)
+    subs = [_eb_shape(e) for e in items]
+    if items and all(len(t) > 0 for t in subs) and len(set(subs)) == 1:
+        return (len(items),) + subs[0]
+    return (len(items),)
+
+
+def _eb_flat(v):
+    """a nested list's values, depth first"""
+    import numpy as np
+    if isinstance(v, (str, bytes)) or not np.iterable(v):
+        return [v]
+    return [x for e in v for x in _eb_flat(e)]
+
+
 def _eb_errors(err, n, axis):
-    """errorbar's xerr or yerr broadcast to (2, n), as NumPy broadcasts it: (whether an object array, its shape, the
-    lower errors, the upper errors); matplotlib's error for a shape that doesn't broadcast"""
+    """errorbar's xerr or yerr broadcast to (2, n), as NumPy broadcasts it, and checked as matplotlib checks it (the
+    errors as given, before broadcasting): (whether an object array, the lower errors, the upper errors), a NumPy
+    array's values as NumPy scalars (so its arithmetic is NumPy's), a list's as given; matplotlib's errors"""
     import numpy as np
     if isinstance(err, np.ndarray):
         if err.dtype.kind in "USMm":
             _eb_refuse_units("")
-        obj, shape, rows = err.dtype.kind == "O", tuple(err.shape), err.tolist()
+        obj, shape = err.dtype.kind == "O", tuple(err.shape)
     else:
-        obj = True
-        if isinstance(err, (str, bytes)) or not np.iterable(err):
-            shape, rows = (), err
-        else:
-            rows = list(err)
-            inner = [list(r) if np.iterable(r) and not isinstance(r, (str, bytes)) else None for r in rows]
-            if rows and all(r is not None for r in inner) and len(set(len(r) for r in inner)) == 1:
-                rows = inner
-                shape = (len(rows), len(inner[0]))
-            else:
-                shape = (len(rows),)
+        obj, shape = True, _eb_shape(err)
 
     def fail():
         raise ValueError("'%serr' (shape: %s) must be a scalar or a 1D or (2, n) array-like whose shape matches "
                          "'%s' (shape: (%d,))" % (axis, shape, axis, n)) from None
+    ok = (len(shape) == 0 or (len(shape) == 1 and shape[0] in (1, n)) or
+          (len(shape) == 2 and shape[0] in (1, 2) and shape[1] in (1, n)))
+    if not ok:
+        fail()
+    if isinstance(err, np.ndarray) and not obj:
+        # (NumPy's own check, in the array's type: an unsigned array's negation wraps, a boolean one is refused)
+        c = err[err == err]
+        if np.any(c < -c):
+            raise ValueError("'%serr' must not contain negative values" % axis)
+        pair = np.broadcast_to(err, (2, n))
+        return False, [pair[0][i] for i in range(n)], [pair[1][i] for i in range(n)]
+    flat = err.reshape(-1).tolist() if isinstance(err, np.ndarray) else _eb_flat(err)
+    for e in flat:
+        _eb_refuse_units(e)
+    if any(e is None for e in flat):
+        raise ValueError("'%serr' must not contain None. Use NaN if you want to skip a value." % axis)
+    if any(e == e and e < -e for e in flat):
+        raise ValueError("'%serr' must not contain negative values" % axis)
+    rows = err.tolist() if isinstance(err, np.ndarray) else err
     if len(shape) == 0:
         lo = hi = [rows] * n
     elif len(shape) == 1:
-        if shape[0] not in (1, n):
-            fail()
-        lo = hi = rows * n if shape[0] == 1 and n != 1 else list(rows)
-    elif len(shape) == 2:
-        if shape[0] not in (1, 2) or shape[1] not in (1, n):
-            fail()
-        r = [row * n if shape[1] == 1 and n != 1 else list(row) for row in rows]
-        lo, hi = (r[0], r[0]) if shape[0] == 1 else (r[0], r[1])
+        lo = hi = list(rows) * n if shape[0] == 1 and n != 1 else list(rows)
     else:
-        fail()
+        r = [list(row) * n if shape[1] == 1 and n != 1 else list(row) for row in rows]
+        lo, hi = (r[0], r[0]) if shape[0] == 1 else (r[0], r[1])
     if n == 0:
         lo = hi = []
-    for e in lo + hi:
-        _eb_refuse_units(e)
-    return obj, shape, list(lo), list(hi)
+    return True, list(lo), list(hi)
 
 
 def _errorevery_mask(n, errorevery):
@@ -1369,11 +1391,16 @@ def _errorevery_mask(n, errorevery):
     elif isinstance(errorevery, slice):
         pass
     elif not isinstance(errorevery, str) and np.iterable(errorevery):
+        given = errorevery
+        if not isinstance(errorevery, np.ndarray):
+            # (a range, a buffer or any other sequence, as NumPy reads a fancy index; an empty one selects nothing)
+            items = errorevery.tolist() if hasattr(errorevery, "tolist") else list(errorevery)
+            errorevery = np.asarray(items) if items else np.zeros(0, dtype=int)
         try:
             np.zeros(n)[errorevery]
         except (ValueError, IndexError) as err:
             raise ValueError("errorevery=%r is iterable but not a valid NumPy fancy index to match 'xerr'/'yerr'"
-                             % (errorevery,)) from err
+                             % (given,)) from err
     else:
         raise ValueError("errorevery=%r is not a recognized value" % (errorevery,))
     mask = np.zeros(n, bool)
@@ -3056,17 +3083,20 @@ class Axes:
             capsize = rcParams["errorbar.capsize"]
         thick = (float(elinewidth) if elinewidth is not None else rcParams["lines.linewidth"]) * PT
         caplines, barlines = {"x": [], "y": []}, []
-        carets = {8: "<", 9: ">", 10: "^", 11: "v"}
+        carets = {8: "caretleftbase", 9: "caretrightbase", 10: "caretupbase", 11: "caretdownbase"}
+
+        # (a cap's marker size 2 * capsize, else the lines' default, as matplotlib's; drawn after all the bars, as
+        # matplotlib adds the caplines only once every direction's errors are accepted)
+        ms = 2.0 * float(capsize) if capsize > 0 else float(rcParams["lines.markersize"])
 
         def cap(axis, cx, cy, m):
-            # (a capline: its points drawn as the marker, its data as matplotlib's Line2D of them)
-            shape = carets.get(m, m)
-            pt = Points([float(v) for v in cx], [float(v) for v in cy], color=ecol, marker=shape,
-                        size=(float(capsize) if capsize > 0 else 3.0) * PT if shape in ("_", "|") else 4.0,
-                        legend_role="none")
+            # (a capline: its points drawn as the marker (a caret open, its base at the point, as matplotlib's),
+            # its data as matplotlib's Line2D of them)
+            pt = Points([float(v) for v in cx], [float(v) for v in cy], color=ecol, marker=carets.get(m, m),
+                        size=ms / 2 * PT, legend_role="none")
             pt._xgiven, pt._ygiven = list(cx), list(cy)
-            pt._style_spec = {"marker": m, "linestyle": "None"}
-            caplines[axis].append(Line2D(self._add(pt)))
+            pt._style_spec = {"marker": m, "linestyle": "None", "markersize": ms}
+            caplines[axis].append(pt)
 
         for axis, dep, err, lo, up, indep, m, lom, him in (
                 ("x", xv, xerr, xlolims, xuplims, yv, "|", 9, 8),
@@ -3075,36 +3105,36 @@ class Axes:
                 continue
             lo = [bool(v) for v in np.broadcast_to(np.asarray(lo, dtype=bool), (n,)).tolist()]
             up = [bool(v) for v in np.broadcast_to(np.asarray(up, dtype=bool), (n,)).tolist()]
-            eobj, shape, elo, ehi = _eb_errors(err, n, axis)
-            if eobj and any(v is None for v in elo + ehi):
-                raise ValueError("'%serr' must not contain None. Use NaN if you want to skip a value." % axis)
-            # (negative refused, NaN not; an unsigned array's negation wraps around, so any value but 0 is refused,
-            # as matplotlib's check < -check)
-            if isinstance(err, np.ndarray) and err.dtype.kind == "u":
-                bad = any(v != 0 for v in elo + ehi)
-            else:
-                bad = any(v == v and v < -v for v in elo + ehi)
-            if bad:
-                raise ValueError("'%serr' must not contain negative values" % axis)
-            # (each end in the values' own arithmetic, as NumPy's object or numeric arrays do it: a list's items
-            # (Python integers exactly, a NumPy scalar in its own type), an array's in its type promoted with the
-            # signs' integers; dep and err from the same kind of array)
+            eobj, elo, ehi = _eb_errors(err, n, axis)
+            # (each end dep - err and dep + err in the values' own arithmetic, as NumPy's arrays do it: an object
+            # array (anything but a NumPy array) item by item in Python, a numeric array's items then Python's
+            # numbers; two numeric arrays in NumPy, its type promotion and wrap-around included)
             dobj = xobj if axis == "x" else yobj
 
             def end(d, sgn, e):
-                p = sgn * e if eobj else sgn * _eb_item(e)
-                return d + p if dobj or eobj else _eb_item(d) + p
-            low = [end(d, -(1 - int(l)), a) for d, l, a in zip(dep, lo, elo)]
-            high = [end(d, 1 - int(u), b) for d, u, b in zip(dep, up, ehi)]
+                if eobj:
+                    return _eb_item(d) if not dobj else d, sgn * e
+                return d, np.int64(sgn) * e
+
+            def add(d, sgn, e):
+                dv, p = end(d, sgn, e)
+                if dobj and not eobj:
+                    p = _eb_item(p)
+                return dv + p
+            low = [add(d, -(1 - int(l)), a) for d, l, a in zip(dep, lo, elo)]
+            high = [add(d, 1 - int(u), b) for d, u, b in zip(dep, up, ehi)]
             idx = [i for i in range(n) if every[i]]
             segs = [((float(indep[i]), float(low[i])), (float(indep[i]), float(high[i]))) if axis == "y" else
                     ((float(low[i]), float(indep[i])), (float(high[i]), float(indep[i]))) for i in idx]
-            # (a bar with an end not finite is left out, an empty segment, as matplotlib's masked one)
-            segs = [s if all(math.isfinite(v) for q in s for v in q) else () for s in segs]
+            # (an end not finite is left out of its bar, as matplotlib's masked vertex: one end left, or none)
+            segs = [tuple(q for q in s if all(math.isfinite(v) for v in q)) for s in segs]
             sx, sy = [], []
-            for a, b in (s for s in segs if s):
-                sx += [a[0], b[0], None]
-                sy += [a[1], b[1], None]
+            for sg in segs:
+                for q in sg:
+                    sx.append(q[0])
+                    sy.append(q[1])
+                sx.append(None)
+                sy.append(None)
             bars = _ErrorbarLines(self._add(Line(sx, sy, color=ecol, thickness=thick, legend_role="none")),
                                   "collections.LineCollection")
             bars._segs = segs
@@ -3128,7 +3158,7 @@ class Axes:
                 cap(axis, *((ind, pts) if axis == "y" else (pts, ind)), mk)
                 if capsize > 0:
                     cap(axis, [xv[i] for i in sel], [yv[i] for i in sel], m)
-        return caplines["x"] + caplines["y"], barlines
+        return [Line2D(self._add(pt)) for pt in caplines["x"] + caplines["y"]], barlines
 
     def step(self, x, y, *args, where="pre", **kw):
         # (the arguments read as plot reads them, every group checked before any line is drawn, as matplotlib's step

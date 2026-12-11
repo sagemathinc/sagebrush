@@ -89,6 +89,28 @@ show("capsize -1", lambda ax: ax.errorbar([0], [1], yerr=1, capsize=-1))
 show("no errors", lambda ax: ax.errorbar([0, 1], [1, 2]))
 show("inf err and nan y", lambda ax: ax.errorbar([0, 1], [1, nan], yerr=[np.inf, 1], xerr=[nan, 1]))
 show("nan x", lambda ax: ax.errorbar([nan, 1], [1, 2], yerr=1, capsize=1))
+# (the Codex review of round 1: NumPy's arithmetic for numeric arrays with a list or a scalar error, unsigned and
+# wrapping errors, an end not finite dropped alone, carets' marker size, caps left out when the y errors are refused,
+# fancy selectors, error shapes deeper than 2, and the errors checked even with no data)
+show("int8 data scalar error", lambda ax: ax.errorbar([0], np.array([127], dtype=np.int8), yerr=2, fmt="none"))
+show("float32 data tiny error", lambda ax: ax.errorbar([0], np.array([1], dtype=np.float32), yerr=[1e-8], fmt="none"))
+show("uint8 error 128", lambda ax: ax.errorbar([0], [1], yerr=np.array([128], dtype=np.uint8), fmt="none"))
+show("uint8 error rows", lambda ax: ax.errorbar([0], [1], yerr=np.array([[128], [200]], dtype=np.uint8), fmt="none"))
+show("int8 data int8 error", lambda ax: ax.errorbar([0], np.array([100], dtype=np.int8), yerr=np.array([100], dtype=np.int8)))
+show("bool error array", lambda ax: ax.errorbar([0, 1], [1, 2], yerr=np.array([True, False])))
+show("nan lower error", lambda ax: ax.errorbar([0], [1], yerr=[[nan], [2]]))
+show("inf lower error capsize", lambda ax: ax.errorbar([0], [1], yerr=[[np.inf], [2]], capsize=1))
+show("errorevery range", lambda ax: ax.errorbar([0, 1, 2], [1, 2, 3], yerr=1, errorevery=range(1, 3)))
+show("errorevery array.array", lambda ax: ax.errorbar([0, 1, 2], [1, 2, 3], yerr=1, errorevery=__import__("array").array("q", [0, 2])))
+show("errorevery memoryview", lambda ax: ax.errorbar([0, 1, 2], [1, 2, 3], yerr=1, errorevery=memoryview(__import__("array").array("q", [1]))))
+show("3-D error", lambda ax: ax.errorbar([0, 1], [1, 2], yerr=[[[1], [2]], [[2], [3]]]))
+show("empty data none error", lambda ax: ax.errorbar([], [], yerr=[None]))
+show("empty data negative", lambda ax: ax.errorbar([], [], yerr=-1))
+def sizes(ax):
+    c = ax.errorbar([0, 1], [1, 2], yerr=1, lolims=[True, False], capsize=12)
+    d = ax.errorbar([0], [1], yerr=1, uplims=True)
+    print("marker sizes", [l.get_markersize() for l in c[1]], [l.get_markersize() for l in d[1]])
+sizes(plt.subplots()[1])
 def partial(ax):
     try:
         ax.errorbar([0], [1], xerr=2, yerr=-1)

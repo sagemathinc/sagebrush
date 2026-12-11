@@ -18,6 +18,30 @@ test("errorbar as matplotlib's: errorevery, limits, order, endpoints, fmt case, 
   assert.equal(got, oracle["mpl_errorbar_cases.py"]);
 });
 
+test("errorbar: no caps drawn when the y errors are refused after the x bars (matplotlib adds caplines last)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-errorbar-"));
+  try {
+    const f = join(dir, "t.py");
+    writeFileSync(f, [
+      "import io",
+      "import matplotlib.pyplot as plt",
+      "for yerr in (-1, 1):",
+      "    fig, ax = plt.subplots()",
+      "    try:",
+      "        ax.errorbar([0], [1], xerr=2, yerr=yerr, capsize=3, ecolor='red', fmt='none')",
+      "    except ValueError:",
+      "        pass",
+      "    b = io.StringIO()",
+      "    fig.savefig(b, format='svg')",
+      "    print(sum(1 for p in b.getvalue().split('<path')[1:] if 'V' in p.split('stroke')[0] and 'red' in p))",
+    ].join("\n") + "\n");
+    const got = execFileSync(process.execPath, [CLI, f], { encoding: "utf8" });
+    assert.equal(got, "0\n2\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("errorbar: strings, dates and time spans refused, not drawn as numbers", () => {
   const dir = mkdtempSync(join(tmpdir(), "sb-errorbar-"));
   try {
