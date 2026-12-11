@@ -483,6 +483,8 @@
   :where(.sbb, .sbb-layer) .menu [data-sbb=pageitem].sbb-narrow:not([hidden]) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; text-align: left; }
   [data-sbb=lang] { flex-wrap: wrap; }
   :where(.sbb, .sbb-layer) .menu .sbb-pagelist:not([hidden]) { display: block; max-height: min(50vh, 320px); overflow-y: auto; overscroll-behavior: contain; }
+  /* (in a menu kept above the board's foot (mount.ts's fitMenu), the menu is the one scroller: the list all of it) */
+  :where(.sbb, .sbb-layer) .menu.sbb-menu-fit .sbb-pagelist:not([hidden]) { max-height: none; overflow-y: visible; }
   :where(.sbb, .sbb-layer) .menu .sbb-pagelist button { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; width: 100%; box-sizing: border-box; text-align: left; white-space: normal; overflow-wrap: anywhere; padding-left: 22px; }
   :where(.sbb, .sbb-layer) .menu .sbb-pagelist button[aria-current] { font-weight: 600; }
   [data-sbb=top] > button, [data-sbb=top] .menuwrap > button { padding-left: 7px; padding-right: 7px; }

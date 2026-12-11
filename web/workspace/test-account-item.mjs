@@ -466,6 +466,25 @@ try {
     const more = await menuReach("menubtn", "menu"), file = await menuReach("filebtn", "filemenu");
     check(more.items > 5 && !more.bad.length && more.bottom <= more.foot && file.items > 2 && !file.bad.length && file.bottom <= file.foot && !more.open && !file.open && !more.moved && !file.moved, `…a ${w} x ${h} window, a notice at its foot: ⋯ and File above the board's foot, each of their items reachable`, { more, file });
   }
+  // (at 445 x 200, the notice there too, a board of 15 pages: ⋯'s Page list opened, wheel turns over the list reach its
+  //  last page (one scroller, the menu, not a list scrolling inside a scrolling menu), above the board's foot, uncovered;
+  //  chosen, the board turns to it; the board itself not scrolled, #6267's second review)
+  await send("Emulation.setDeviceMetricsOverride", { width: 445, height: 200, deviceScaleFactor: 2, mobile: true });
+  await ev(`window.sagebrush.board.load(${J({ title: "Fifteen", pages: Array.from({ length: 15 }, (_, i) => ({ title: `Page ${i + 1}`, nodes: [{ id: `f${i}`, title: "F", x: 0, y: 0 }] })) })}).then(() => 1)`); await sleep(300);
+  await ev(`(document.querySelector('#board [data-sbb="menubtn"]').click(), document.querySelector('#board [data-sbb="pageitem"]').click(), 1)`); await sleep(150);
+  const lc = await ev(`(() => { const q = document.querySelector('#board [data-sbb="pagelist"]').getBoundingClientRect(); return [q.left + q.width / 2, q.top + Math.min(q.height, 40) / 2]; })()`);
+  // (a turn at a time, until the last page is in view, as a person stops there)
+  const lastShown = `(() => { const b = [...document.querySelectorAll('#board [data-sbb="pagelist"] button')].at(-1), q = b.getBoundingClientRect(); return q.top >= 0 && q.bottom <= Math.min(innerHeight, document.querySelector("#board").getBoundingClientRect().bottom) + 0.5; })()`;
+  for (let i = 0; i < 40 && !(await ev(lastShown)); i++) { await send("Input.dispatchMouseEvent", { type: "mouseWheel", x: lc[0], y: lc[1], deltaX: 0, deltaY: 40 }); await sleep(60); }
+  await sleep(200);
+  const last = await ev(`(() => { const l = document.querySelector('#board [data-sbb="pagelist"]'), b = [...l.querySelectorAll("button")].at(-1), q = b.getBoundingClientRect(), foot = Math.min(innerHeight, document.querySelector("#board").getBoundingClientRect().bottom), at = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
+    let moved = 0; for (let e = document.querySelector('#board [data-sbb="menu"]').parentElement; e; e = e.parentElement) moved += e.scrollTop;
+    return { text: b.textContent, top: Math.round(q.top), bottom: Math.round(q.bottom), foot: Math.round(foot), hit: b.contains(at), moved }; })()`);
+  const lastIn = last.top >= 0 && last.bottom <= last.foot + 0.5 && last.hit && !last.moved;
+  if (lastIn) await ev(`([...document.querySelectorAll('#board [data-sbb="pagelist"] button')].at(-1).click(), 1)`);
+  const turned = lastIn && await until(`document.querySelector('#board [data-sbb="pagecur"]').textContent === "15. Page 15"`, 3000);
+  await ev(`(document.querySelector('#board [data-sbb="menu"]').hidden || document.querySelector('#board [data-sbb="menubtn"]').click(), 1)`);
+  check(lastIn && turned, "…a 445 x 200 window, a notice at its foot, 15 pages: ⋯'s Page list scrolled by the wheel to its last page, in view and chosen", { last, turned });
   await ev(`(document.documentElement.style.removeProperty("--sb-alpha-banner"), 1)`);
   await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 640, deviceScaleFactor: 2, mobile: true });
   await ev(`window.sagebrush.board.load(${J(boards[2][1])}).then(() => 1)`); await sleep(300);

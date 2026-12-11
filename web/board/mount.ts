@@ -1410,6 +1410,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     const l = $("pagelist"), open = l.hidden;
     l.hidden = !open;
     $("pageitem").setAttribute("aria-expanded", String(open));
+    fitMenu($("menu"));
   };
   // (on a narrow phone, ⤢ is in ⋯ instead, with its key, 0)
   $("fititem").onclick = () => board.focus();
@@ -1707,20 +1708,32 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       m.hidden = !open;
       // (on a narrow phone, a menu as wide as its items is kept in the window: moved right, or left, as far as it
       //  would have crossed the window's edge; where it crosses neither, it stays where it is)
-      m.style.right = ""; m.style.maxHeight = ""; m.style.overflowY = "";
+      m.style.right = "";
       if (m === $("menu")) { $("pagelist").hidden = true; $("pageitem").setAttribute("aria-expanded", "false"); }
       if (open) {
         const r = m.getBoundingClientRect(), right = parseFloat(getComputedStyle(m).right);
         if (r.left < 8) m.style.right = `${right - (8 - r.left)}px`;
         else if (r.right > innerWidth - 8) m.style.right = `${right + (r.right - (innerWidth - 8))}px`;
-        // (and in a short board (a phone on its side, a notice above the board) no taller than the board below the bar:
-        //  the board clips what is past its foot, so the menu scrolls instead, its last item reachable, #6267)
-        const foot = Math.min(innerHeight, (m.closest(".sbb") ?? root).getBoundingClientRect().bottom) - 8;
-        // (max-height is the content box's where the menu's box-sizing is content-box: its padding and border off it)
-        const cs = getComputedStyle(m), edges = cs.boxSizing === "border-box" ? 0 : r.height - parseFloat(cs.height);
-        if (r.bottom > foot) { m.style.maxHeight = `${Math.max(80, foot - r.top - edges)}px`; m.style.overflowY = "auto"; }
       }
+      fitMenu(m);
+      // (opened again, from its top: not where it was scrolled to last time)
+      if (open) m.scrollTop = 0;
     };
+  }
+  // (and in a short board (a phone on its side, a notice above the board) no taller than the board below the bar: the
+  //  board clips what is past its foot, so the menu scrolls instead, its last item reachable, #6267. Measured again as
+  //  ⋯'s Page list opens or closes; while the menu scrolls, the list is a part of it, not a second scroller inside it,
+  //  so its last page is reached by the menu's one scroll)
+  function fitMenu(m: HTMLElement) {
+    const at = m.scrollTop;
+    m.style.maxHeight = ""; m.style.overflowY = ""; m.classList.remove("sbb-menu-fit");
+    if (m.hidden) return;
+    const r = m.getBoundingClientRect(), foot = Math.min(innerHeight, (m.closest(".sbb") ?? root).getBoundingClientRect().bottom) - 8;
+    if (r.bottom <= foot) return;
+    // (max-height is the content box's where the menu's box-sizing is content-box: its padding and border off it)
+    const cs = getComputedStyle(m), edges = cs.boxSizing === "border-box" ? 0 : r.height - parseFloat(cs.height);
+    m.style.maxHeight = `${Math.max(80, foot - r.top - edges)}px`; m.style.overflowY = "auto"; m.classList.add("sbb-menu-fit");
+    m.scrollTop = at;
   }
   // (at the Help dialog's foot (⋯, Help), out of the way, as William asked: which Sagebrush runs this board's code, as text,
   // asked each time: the engine that runs it may be chosen, or change, after
