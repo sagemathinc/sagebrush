@@ -3767,6 +3767,11 @@ def stack(arrays, axis=0, out=None):
 
 
 def vstack(tup, *, dtype=None):
+    if dtype is None:
+        # (float64 arrays and lists of floats: the same concatenation in one runtime call, #12139)
+        r = _np._stack_f64(tup, True)
+        if r is not None:
+            return r
     return concatenate([atleast_2d(a) for a in tup], axis=0, dtype=dtype)
 
 
@@ -3774,8 +3779,14 @@ row_stack = _removed_alias(vstack, "row_stack", "np.vstack")
 
 
 def hstack(tup, *, dtype=None):
+    if dtype is None:
+        # (1-d float64 arrays and lists of floats: the same concatenation in one runtime call, #12139)
+        r = _np._stack_f64(tup, False)
+        if r is not None:
+            return r
     arrs = [atleast_1d(a) for a in tup]
-    return concatenate(arrs, axis=0 if arrs[0].ndim == 1 else 1, dtype=dtype)
+    # (no arrays: concatenate's own ValueError, as NumPy's)
+    return concatenate(arrs, axis=0 if arrs and arrs[0].ndim == 1 else 1, dtype=dtype)
 
 
 def dstack(tup):

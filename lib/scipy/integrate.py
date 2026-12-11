@@ -392,6 +392,22 @@ def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
             out = _numpy.rhs_floats(r, n, strict)
             if out is not None:
                 return out
+        # (convert's list path, here too: a list's conversion costs no further call)
+        if not vectorized and type(r) is list and len(r) == n and not (
+                strict and any(isinstance(v, np.ndarray) and v.ndim for v in r)):
+            try:
+                return [conv(v) for v in r]
+            except TypeError:
+                pass
+        return convert(r, True)
+
+    def convert(r, tried=False):
+        """What fun returned, as the list of n values: g's conversion (tried: after g's fast and list paths), which
+        the native ode core (src/runtime/rkode.ts) also calls for a return off its own fast paths."""
+        if fast and not tried:
+            out = _numpy.rhs_floats(r, n, strict)
+            if out is not None:
+                return out
         if strict and not is_complex and isinstance(r, np.ndarray) and r.dtype.kind not in "biuf":
             # (odeint's and ode's integrators cast an array safely, as SciPy's: a complex, object, string or bytes one
             # is refused, whatever its shape)
@@ -399,7 +415,7 @@ def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
                             % ("scalar" if r.ndim == 0 else "array data", r.dtype))
         # (under odeint's and ode's rules a list holding an array of one or more dimensions is two-dimensional or
         # ragged: left to the shape checks below)
-        if not vectorized and type(r) is list and len(r) == n and not (
+        if not tried and not vectorized and type(r) is list and len(r) == n and not (
                 strict and any(isinstance(v, np.ndarray) and v.ndim for v in r)):
             try:
                 return [conv(v) for v in r]
@@ -438,6 +454,7 @@ def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
                 raise ValueError("%s: the function returned an array of shape %s; it must have the shape of y0, (%d,)"
                                  % (who, tuple(a.shape), n))
         return a.tolist()
+    g.convert = convert
     return g
 
 
@@ -475,6 +492,7 @@ class OdeSolver:
         self._set_state(t0, y0, t_bound, support_complex)
         self.vectorized = vectorized
         g = _wrap_fun(fun, self.n, self._complex, False, (), vectorized, self._fun_rule)
+        self._conv = g.convert
 
         def counted(t, y):
             self.nfev += 1
@@ -1086,6 +1104,10 @@ _ODE_CODES = {"vode": (2, -1, "vode: Excess work done on this call. (Perhaps wro
               "lsoda": (2, -1, "lsoda: Excess work done on this call (perhaps wrong Dfun type)."),
               "dopri5": (1, -2, "dopri5: larger nsteps is needed"),
               "dop853": (1, -2, "dop853: larger nsteps is needed")}
+# Which core runs ode's Runge-Kutta solver work in integrate(): "native" (src/runtime/rkode.ts, the same float
+# operations in the same order as this module's _restart, step and their helpers, through _numpy) or "python" (this
+# module, the reference; test/ode-rk-native-core.test.ts compares the two).
+_ODE_CORE = "native"
 _ODE_PARAMS = {"rtol", "atol", "nsteps", "method", "with_jacobian", "lband", "uband", "order", "min_step", "max_step",
                "first_step", "ixpr", "max_hnil", "max_order_ns", "max_order_s", "safety", "ifactor", "dfactor",
                "beta", "verbosity"}
@@ -1235,34 +1257,72 @@ class ode:
         # validated tolerances are kept)
         # (the options by value too, so that an rtol, atol or max_step array changed in place is a change; kept only
         # by this object, never by a copy, and never restarted by a call made inside one of its own f's calls)
-        key = (it, f, args, it["rtol"], it["atol"], it["max_step"], it["first_step"])
-        shape = (self._y.dtype.kind, self._y.shape, id(self), _ode_options(it))
+        rtol, atol, max_step, first_step = it["rtol"], it["atol"], it["max_step"], it["first_step"]
+        shape = (self._y.dtype.kind, self._y.shape, id(self))
         cached = getattr(self, "_solver", None)
         busy = getattr(self, "_solver_busy", False)
         if not busy:
             self._solver_busy = True
         try:
-            if not busy and cached is not None and cached[1] == shape and all(u is v for u, v in zip(cached[0], key)):
+            res = None
+            native = _ODE_CORE == "native"
+            # (the options compared by value, _ode_options: when every one is a plain None, bool, int, str or float
+            # and the dict holds the very objects it held when the solver was made, that value is the same, read
+            # without computing it)
+            if not busy and cached is not None and cached[1] == shape:
+                ck = cached[0]
+                same = ck[0] is it and ck[1] is f and ck[2] is args and ck[3] is rtol and ck[4] is atol \
+                    and ck[5] is max_step and ck[6] is first_step
+                if same:
+                    same = (cached[4] is not None and _numpy._ode_same_items(it, cached[4])) \
+                        or cached[3] == _ode_options(it)
+            else:
+                same = False
+            if same:
                 solver = cached[2]
+                phase = [0]
                 try:
-                    solver._restart(self.t, self._y, t)
+                    if native:
+                        # (_restart and the loop below natively, every value, call and attribute as this module's
+                        # (src/runtime/rkode.ts mirrors it); phase[0] is 1 once the restart is done)
+                        res = _numpy._rk_ode(solver, f, args, True, self.t, self._y, t, it["nsteps"], phase)
+                    if res is None:
+                        solver._restart(self.t, self._y, t)
                 except BaseException:
-                    self._solver = None
+                    if phase[0] == 0:
+                        self._solver = None
                     raise
             else:
+                options, items = _ode_options(it), _numpy._ode_items(it)
                 if not busy:
                     self._solver = None
                 cls = DOP853 if it["name"] == "dop853" else RK45
                 # (f's return checked by the integrator's own rule, not solve_ivp's: lsoda's is odeint's)
                 solver = cls.__new__(cls)
                 solver._fun_rule = {"vode": "vode", "lsoda": "odeint"}.get(it["name"], "dopri")
-                solver.__init__(lambda tt, yy: f(tt, yy, *args), self.t, self._y, t, max_step=it["max_step"],
-                                rtol=it["rtol"], atol=it["atol"], first_step=it["first_step"])
+                solver.__init__(lambda tt, yy: f(tt, yy, *args), self.t, self._y, t, max_step=max_step,
+                                rtol=rtol, atol=atol, first_step=first_step)
                 # (not kept when an rtol was raised to 100 eps: a new solver warns of it at every call. One of
                 # exactly 100 eps is not raised, so it is kept. The solver's own record is used: the given rtol is
                 # converted only once per call, as a new solver does)
                 if not busy and not solver._rtol_raised:
-                    self._solver = (key, shape, solver)
+                    self._solver = ((it, f, args, rtol, atol, max_step, first_step), shape, solver, options, items)
+                if native:
+                    res = _numpy._rk_ode(solver, f, args, False, None, None, None, it["nsteps"], None)
+            if res is not None:
+                code, y = res
+                if code == 1:
+                    warnings.warn(words, UserWarning, stacklevel=2)
+                    self.t, self._y = solver.t, y
+                    self._success, self._code = False, excess
+                elif code == 2:
+                    warnings.warn("%s: %s" % (it["name"], solver.TOO_SMALL_STEP), UserWarning, stacklevel=2)
+                    self.t, self._y = solver.t, y
+                    self._success, self._code = False, -1
+                else:
+                    self.t, self._y = t, y
+                    self._success, self._code = True, ok
+                return self._y
             steps = 0
             while solver.status == "running":
                 if steps >= it["nsteps"]:

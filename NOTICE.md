@@ -306,7 +306,9 @@ its explicit Runge-Kutta solvers (`_ivp/ivp.py`, `rk.py`, `common.py`,
 `base.py`: the step-size control, initial step, error norms, dense output
 and event handling), DOP853's coefficients (`_ivp/dop853_coefficients.py`,
 Hairer's), and the argument handling of `quad`, `nquad`, `odeint`,
-`trapezoid`, `cumulative_trapezoid` and `simpson`.
+`trapezoid`, `cumulative_trapezoid` and `simpson`. `src/runtime/rkode.ts`
+is that Runge-Kutta solver's restart and steps for `ode.integrate`, in
+TypeScript, statement by statement, which `ode` runs by default.
 
 `lib/scipy/_lsoda.py` is a Python port of SciPy 1.18.1's LSODA
 (`scipy/integrate/src/lsoda.c`, its C rewrite of ODEPACK's DLSODA, with

@@ -26,6 +26,7 @@ import * as FD from "./fdlibm";
 import { admitHeap, nativeHost } from "./heap";
 import * as CR from "./crmath";
 import * as RK from "./rk";
+import * as RKO from "./rkode";
 
 const { T, raise, tuple, typeName, NotImplemented } = Obj;
 
@@ -6827,6 +6828,54 @@ newBuiltinModule("_numpy", (m) => {
     if (axis === null) return concat(arrs.map(ravel), 0);
     return concat(arrs, intNum(axis));
   });
+  // (lib/numpy's hstack (vert false) and vstack (vert true) with no dtype, when every item is a float64 operand that
+  // atleast_1d / atleast_2d and concatenate take as they are: an exact float64 ndarray (1-d for hstack; 1-d, as its
+  // (1, n) row, or 2-d for vstack) or an exact list or tuple of Python floats (for vstack also a list or tuple of such
+  // rows, of one length), every item's shape matching the first's but along the axis. The same concat of the same
+  // arrays as that general path, without its per-item Python calls (a delay-equation solver's history grown by one
+  // row each step, #12139); anything else null, for the general path, its conversions and its errors)
+  fn("_stack_f64", (tup: any, vert: any) => {
+    const tt = Array.isArray(tup) ? Obj.typeOf(tup) : null;
+    if ((tt !== T.list && tt !== T.tuple) || tup.length === 0) return null;
+    const arrs: NDArray[] = new Array(tup.length);
+    for (let i = 0; i < tup.length; i++) {
+      const x = tup[i];
+      let a: NDArray | null = null;
+      if (x instanceof NDArray) {
+        if (Obj.typeOf(x) !== A || x.dt !== D.float64) return null;
+        const nd = x.shape.length;
+        if (nd === 1) a = vert ? new NDArray(D.float64, x.data, [1, x.shape[0]], [x.shape[0] * x.strides[0], x.strides[0]], x.offset, x.base ?? x) : x;
+        else if (nd === 2 && vert === true) a = x;
+        else return null;
+      } else if (Array.isArray(x)) {
+        const r = flatFromPy(x, D.float64);
+        if (r !== null) a = vert ? new NDArray(D.float64, r.data, [1, r.shape[0]], [r.shape[0], 1]) : r;
+        else if (vert === true) {
+          // (rows: an exact list or tuple of exact lists or tuples of floats, all of one length)
+          const tx = Obj.typeOf(x);
+          if ((tx !== T.list && tx !== T.tuple) || x.length === 0) return null;
+          const rows: NDArray[] = [];
+          for (const row of x) {
+            const rr = flatFromPy(row, D.float64);
+            if (rr === null || rr.dt !== D.float64 || (rows.length > 0 && rr.shape[0] !== rows[0].shape[0])) return null;
+            rows.push(rr);
+          }
+          const m = rows[0].shape[0];
+          a = empty([x.length, m], D.float64);
+          for (let k = 0; k < rows.length; k++) (a.data as Float64Array).set(rows[k].data as Float64Array, k * m);
+        }
+        if (a === null || a.dt !== D.float64) return null;
+      } else return null;
+      arrs[i] = a;
+    }
+    // (the shapes as concatenate requires them, else the general path, which raises its error)
+    const s0 = arrs[0].shape;
+    for (let i = 1; i < arrs.length; i++) {
+      const s = arrs[i].shape;
+      if (s.length !== s0.length || (s.length === 2 && s[1] !== s0[1])) return null;
+    }
+    return concat(arrs, 0);
+  });
   fn("broadcast_to", (a: any, shape: any) => {
     // (NumPy's limits on the exact dimensions, with the dtype's own itemsize (a str array's 4 bytes a character),
     // before a dimension a double doesn't hold is refused)
@@ -6981,6 +7030,26 @@ newBuiltinModule("_numpy", (m) => {
     for (let i = 1, p = a.offset; i < n; i++, p += s) if (!(d[p + s] >= d[p])) return false;
     return true;
   });
+  // (lib/scipy's interp1d with copy=True and not assume_sorted, of exact float64 ndarrays x (1-d, n >= 1, ascending as
+  // ascending_f64 reads it) and y (an int axis in range, of length n): x's and y's copies, as np.array(copy=True)
+  // makes them, which are already C-ordered and writeable, so interp1d's sort and second copies are skipped, with
+  // the axis made non-negative and y's shape without it. ascending_f64's admission after the copies, as interp1d's
+  // order. Anything else null, before any allocation, for interp1d's general path and its errors; a delay-equation
+  // solver's history, rebuilt every step, #12139)
+  fn("interp1d_prep", (x: any, y: any, axis: any) => {
+    if (!(x instanceof NDArray) || !(y instanceof NDArray) || Obj.typeOf(x) !== A || Obj.typeOf(y) !== A) return null;
+    if (x.dt !== D.float64 || y.dt !== D.float64 || x.shape.length !== 1 || typeof axis !== "number" || !Number.isSafeInteger(axis)) return null;
+    const nd = y.shape.length, n = x.shape[0];
+    if (nd === 0 || axis < -nd || axis >= nd) return null;
+    const ax = axis < 0 ? axis + nd : axis;
+    if (n < 1 || y.shape[ax] !== n) return null;
+    const d = x.data, s = x.strides[0];
+    for (let i = 1, p = x.offset; i < n; i++, p += s) if (!(d[p + s] >= d[p])) return null;
+    const xc = copy(x), yc = copy(y);
+    if (n > 1) admitArray([n - 1], D.bool);
+    const extra = y.shape.slice(0, ax).concat(y.shape.slice(ax + 1));
+    return tuple([xc, yc, ax, tuple(extra)]);
+  });
   // (lib/scipy's integrators: what a right-hand side returned, when it is exactly a float64 ndarray of the state's n
   // values or a 0-d one, as the list of Python floats asarray, the broadcast of a 0-d one (odeint: its reshape, n = 1)
   // and tolist give; anything else null, for the general path's conversions and errors)
@@ -6995,6 +7064,12 @@ newBuiltinModule("_numpy", (m) => {
     for (let i = 0; i < n; i++) out[i] = pyPlain(D.float64, r.data, r.offset + i * s);
     return out;
   });
+  // (scipy.integrate.ode's Runge-Kutta integrators, one integrate() call's solver work, native and bit-identical to
+  // lib/scipy/integrate.py's solver; rkode.ts, #12139)
+  RKO.bindRkOde(A, (n: number) => empty([n], D.float64));
+  fn("_rk_ode", RKO.rkOde);
+  fn("_ode_items", RKO.odeItems);
+  fn("_ode_same_items", RKO.odeSameItems);
   // np.interp of real values, period None (lib/numpy's, which checks the arguments: xs float64 of any shape; xp
   // float64 and fp of a real dtype, both 1-d of one length n >= 1; lo and hi left and right, real or None).  xp and fp
   // read in place through their strides (every real dtype's data holds its values as numbers), never copied, so that

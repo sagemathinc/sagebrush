@@ -1,0 +1,117 @@
+{
+ "src/runtime/rkode.ts :: bindRkOde :: const FINISHED = 0, BUDGET = 1, FAILED = 2; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"
+ },
+ "src/runtime/rkode.ts :: bindRkOde :: const SAFETY = 0.9, MIN_FACTOR = 0.2, MAX_FACTOR = 10.0; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"
+ },
+ "src/runtime/rkode.ts :: fl :: maxStep = 0.0; errExp = 0.0; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"
+ },
+ "src/runtime/rkode.ts :: initialStep :: else h1 = pow(div(0.01, max2(d1, d2)), 1 / (order + 1)); #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"
+ },
+ "src/runtime/rkode.ts :: initialStep :: function initialStep(S: State, t0: number, y0: Float64Array, f0: Float64Array, direction: number, order: number, intervalLength: number, maxStep: number): number { #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"
+ },
+ "src/runtime/rkode.ts :: initialStep :: if (d1 <= 1e-15 && d2 <= 1e-15) h1 = max2(1e-6, h0 * 1e-3); #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"
+ },
+ "src/runtime/rkode.ts :: initialStep :: if (maxStep < m) m = maxStep; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"
+ },
+ "src/runtime/rkode.ts :: listOf :: \"_complex\", \"vectorized\", \"max_step\", \"_first_step\", \"_rtol\", \"_atol\", \"_conv\", \"_error_exponent\"]; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"
+ },
+ "src/runtime/rkode.ts :: max2 :: const max2 = (a: number, b: number): number => (b > a ? b : a); #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"
+ },
+ "src/runtime/rkode.ts :: rkOde :: S.hAbs = initialStep(S, S.t, S.y, S.fy, S.direction, tab.errOrder, Math.abs(S.tBound - S.t), S.maxStep); #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"
+ },
+ "src/runtime/rkode.ts :: rkOde :: S.maxStep = maxStep; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"
+ },
+ "src/runtime/rkode.ts :: rkOde :: code = BUDGET; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"
+ },
+ "src/runtime/rkode.ts :: rkOde :: const maxStep = exactNum(getA(P, solver, \"max_step\")); #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"
+ },
+ "src/runtime/rkode.ts :: rkOde :: else if (typeof nsteps === \"bigint\") budget = nsteps > 0n ? Infinity : -Infinity; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"
+ },
+ "src/runtime/rkode.ts :: rkOde :: if (firstStep > Math.abs(S.tBound - t0v)) raise(T.ValueError, \"`first_step` exceeds bounds.\"); #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"
+ },
+ "src/runtime/rkode.ts :: rkOde :: if (maxStep === undefined || firstStep === undefined) return null; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"
+ },
+ "src/runtime/rkode.ts :: rkOde :: if (steps >= budget) { #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"
+ },
+ "src/runtime/rkode.ts :: rkOde :: if (typeof nsteps === \"number\" && Number.isSafeInteger(nsteps)) budget = nsteps; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"
+ },
+ "src/runtime/rkode.ts :: rkOde :: let budget: number; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"
+ },
+ "src/runtime/rkode.ts :: stepImpl :: for (let j = 0; j < S.n; j++) scale[j] = S.atol[j] + max2(Math.abs(y[j]), Math.abs(yNew[j])) * S.rtol[j]; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"
+ },
+ "src/runtime/rkode.ts :: stepImpl :: hAbs *= max2(MIN_FACTOR, SAFETY * pow(err, S.errExp)); #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"
+ },
+ "src/runtime/rkode.ts :: stepImpl :: if (S.hAbs > S.maxStep) hAbs = S.maxStep; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"
+ },
+ "src/runtime/rkode.ts :: stepImpl :: let factor = err === 0 ? MAX_FACTOR : min2(MAX_FACTOR, SAFETY * pow(err, S.errExp)); #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: the Runge-Kutta solver's own step controls (max_step, the step factors MIN_FACTOR and MAX_FACTOR, max/min of its error terms) and ode's nsteps budget, mirrored from lib/scipy/integrate.py; not a limit Sagebrush adds"
+ }
+}
