@@ -110,3 +110,11 @@ for h in ["341200000000f87f", "010000000000f0ff", "000000000000f87f"]:
 b = np.frombuffer(bytes.fromhex("341200000000f87f"+"000000000000e03f"), dtype="<f8")
 print([f(b).tobytes().hex() for f in (sp.gammasgn, sp.gammaln)])
 print([sp.gammasgn(x) for x in (-2147483648.25, -2147483647.5, -4503599627370495.5, -1e300, -171.5)])
+# float32 signalling NaNs: gammaln and loggamma return them quiet (SciPy's float32 loops compute in double),
+# gammasgn returns them unchanged; float64 signalling NaNs come back unchanged from all three
+for h in ["0100807f", "010080ff", "ffff807f", "0100a07f"]:
+    a32 = np.frombuffer(bytes.fromhex(h + "0000c03f"), dtype="<f4")
+    print(h, [f(a32).tobytes().hex() for f in (sp.gammasgn, sp.gammaln, sp.loggamma)],
+          [np.asarray(f(a32[0])).tobytes().hex() for f in (sp.gammasgn, sp.gammaln, sp.loggamma)])
+a = np.frombuffer(bytes.fromhex("010000000000f07f" + "0abc00000000f0ff"), dtype="<f8")
+print([f(a).tobytes().hex() for f in (sp.gammasgn, sp.gammaln, sp.loggamma)])

@@ -4,7 +4,7 @@
     "kind": "function",
     "signature": "(x)",
     "summary": "The sign of the gamma function at x: 1 or -1, with nan at the poles.",
-    "doc": "A ufunc over float32 and float64: an array argument gives an array of the same shape, a scalar a NumPy scalar. Gives 1 for x > 0 and for +0, -1 for -0, $(-1)^n$ on $(-n, -n+1)$, and nan at the negative integers and at -inf, as SciPy's (Cephes's gammasgn). Below $-2^{31}$, where Cephes's int conversion of $\\lfloor x \\rfloor$ overflows, it gives 1, as SciPy does (so gammasgn(-2147483648.25) is 1.0). A NaN argument comes back with its own bits.",
+    "doc": "A ufunc over float32 and float64: an array argument gives an array of the same shape, a scalar a NumPy scalar. Gives 1 for x > 0 and for +0, -1 for -0, $(-1)^n$ on $(-n, -n+1)$, and nan at the negative integers and at -inf, as SciPy's (Cephes's gammasgn). At a noninteger below $-2^{31}$, where Cephes's int conversion of $\\lfloor x \\rfloor$ overflows, it gives 1, as SciPy does (so gammasgn(-2147483648.25) is 1.0); the negative integers there still give nan. A NaN argument comes back with its own bits (a float32 signalling NaN too).",
     "examples": [
       {
         "code": "import scipy.special\nscipy.special.gammasgn([-0.5, -1.5, 0.0, -0.0, -2.0, 3.0])",

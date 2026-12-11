@@ -123,7 +123,9 @@ def _admit(name, work, cols):
 def _ufunc(name, nin, real, cplx=None, work=None, keep_nan=False):
     """A SciPy-like ufunc from scalar functions real(*floats) and cplx(*complexes);
     work(*floats) -> (terms, reason) declares a real loop's variable work; keep_nan:
-    a real NaN argument comes back with its own bits (payload and sign), as Cephes returns x."""
+    a real NaN argument comes back with its own bits (payload and sign), as Cephes returns x;
+    keep_nan="quiet32": the same, but a float32 NaN comes back quiet, as SciPy's float32 loop,
+    which computes in double, returns it."""
 
     def f(*args, **kw):
         if kw:
@@ -149,7 +151,12 @@ def _ufunc(name, nin, real, cplx=None, work=None, keep_nan=False):
             x = b[0].astype(c)
             m = np.isnan(x)
             if m.any():
-                res[m] = x[m]
+                n = x[m]
+                if keep_nan == "quiet32" and c == "f":
+                    # (the float32 -> double -> float32 round trip sets the quiet bit)
+                    n = np.frombuffer((np.frombuffer(n.tobytes(), dtype=np.uint32) | np.uint32(0x400000)).tobytes(),
+                                      dtype=np.float32)
+                res[m] = n
         return res[()] if shape == () else res
 
     f.__name__ = name
@@ -224,7 +231,7 @@ def _gammaln(x):
     return _X._lgam_sgn(x)[0]
 
 
-gammaln = _ufunc("gammaln", 1, _guard("gammaln", _gammaln), keep_nan=True)
+gammaln = _ufunc("gammaln", 1, _guard("gammaln", _gammaln), keep_nan="quiet32")
 # (Cephes's gammasgn: +-1 at +-0, nan at the negative integers and -inf)
 gammasgn = _ufunc("gammasgn", 1, _guard("gammasgn", _X._gammasgn), keep_nan=True)
 
@@ -235,7 +242,7 @@ def _loggamma_real(x):
 
 
 loggamma = _ufunc("loggamma", 1, _guard("loggamma", _loggamma_real),
-                  lambda z: complex(*_X._xsf_loggamma(z.real, z.imag)), keep_nan=True)
+                  lambda z: complex(*_X._xsf_loggamma(z.real, z.imag)), keep_nan="quiet32")
 
 
 def _rgamma(x):
