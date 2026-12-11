@@ -38,6 +38,21 @@ import { KERNEL_MODES, KERNEL_SPECS, isModeName, type KernelMode } from "./modes
 import { rillCellSource, rillIsIncomplete } from "./rill";
 import { hostLiveData } from "./live-data-node";
 
+// A bundle as Jupyter's messages carry it: a JSON type's value (application/json, application/*+json) is the JSON
+// itself, not the text the runtime writes it as (audit B1438: `_repr_json_()` returning {'x': 1} was sent, and saved, as
+// the string '{"x": 1}'); text that isn't JSON stays as it is.
+export function jupyterData(bundle: Record<string, unknown>): Record<string, unknown> {
+  let out: Record<string, unknown> | null = null;
+  for (const [k, v] of Object.entries(bundle)) {
+    if ((k === "application/json" || k.endsWith("+json")) && typeof v === "string") {
+      try {
+        (out ??= { ...bundle })[k] = JSON.parse(v);
+      } catch {}
+    }
+  }
+  return out ?? bundle;
+}
+
 export type Mode = KernelMode;
 
 const SPECS = KERNEL_SPECS;
@@ -254,8 +269,8 @@ export async function runKernel(connectionFile: string, mode: Mode, pkgset: stri
         }
         if (current && m.id === current.id) {
           if (m.stream && !current.silent) send(iopub, "stream", { name: m.stream, text: m.text }, current.msg);
-          else if (m.display && !current.silent) send(iopub, "display_data", { data: m.display, metadata: m.metadata ?? {}, transient: {} }, current.msg);
-          else if (m.result && !current.silent) send(iopub, "execute_result", { execution_count: current.count, data: m.result, metadata: m.metadata ?? {} }, current.msg);
+          else if (m.display && !current.silent) send(iopub, "display_data", { data: jupyterData(m.display), metadata: m.metadata ?? {}, transient: {} }, current.msg);
+          else if (m.result && !current.silent) send(iopub, "execute_result", { execution_count: current.count, data: jupyterData(m.result), metadata: m.metadata ?? {} }, current.msg);
           else if (m.clear && !current.silent) send(iopub, "clear_output", { wait: false }, current.msg);
           else if (m.error) {
             current.error = true;

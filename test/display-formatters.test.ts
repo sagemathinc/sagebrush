@@ -231,3 +231,21 @@ test("the Jupyter kernel: a value whose only formatter raises posts no execute_r
     await k.stop();
   }
 });
+
+// (audit B1438: a JSON type's value is sent as JSON, as IPython's kernel sends `_repr_json_()`'s dict, not as its text)
+test("the Jupyter kernel: a JSON display is sent as JSON, not as a string of it", async () => {
+  const { startKernel } = require("./kernel-harness");
+  const k = await startKernel([]);
+  try {
+    const ms = await k.outputs("class J:\n    def _repr_json_(self): return {'x': 1}\nJ()");
+    const r = ms.find((m: any) => m.msg_type === "execute_result");
+    assert.ok(r, JSON.stringify(ms).slice(0, 400));
+    assert.deepEqual(r.content.data["application/json"], { x: 1 });
+    const d = await k.outputs("from IPython.display import display\nclass J:\n    def _repr_json_(self): return [1, 'a']\ndisplay(J())");
+    const shown = d.find((m: any) => m.msg_type === "display_data");
+    assert.ok(shown, JSON.stringify(d).slice(0, 400));
+    assert.deepEqual(shown.content.data["application/json"], [1, "a"]);
+  } finally {
+    await k.stop();
+  }
+});
