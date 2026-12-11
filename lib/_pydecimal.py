@@ -1058,9 +1058,9 @@ class Decimal(object):
         # or Fraction, we follow the rules for numeric hashes outlined
         # in the documentation.  (See library docs, 'Built-in Types').
         if self._is_special:
-            if self.is_snan():
-                raise TypeError('Cannot hash a signaling NaN value.')
-            elif self.is_nan():
+            if self._exp == 'N':
+                raise TypeError('Cannot hash a signaling NaN value')
+            elif self._exp == 'n':
                 return object.__hash__(self)
             else:
                 if self._sign:
@@ -1073,7 +1073,7 @@ class Decimal(object):
         else:
             exp_hash = pow(_PyHASH_10INV, -self._exp, _PyHASH_MODULUS)
         hash_ = _dint(self._int) * exp_hash % _PyHASH_MODULUS
-        ans = hash_ if self >= 0 else -hash_
+        ans = -hash_ if self._sign else hash_
         return -2 if ans == -1 else ans
 
     def as_tuple(self):
