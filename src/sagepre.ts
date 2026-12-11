@@ -90,10 +90,11 @@ function preparseFString(lit: string, f: (code: string) => string): string {
         for (j += q.length; j < lit.length && !lit.startsWith(q, j); j += lit[j] === "\\" ? 2 : 1);
         j = Math.min(j + q.length, lit.length) - 1;
       } else if (d === "#") {
-        // (a comment in the field, from Python 3.12 on, runs to its line's end: a quote in it, # don't, is not a
-        // string's)
-        const k = lit.indexOf("\n", j);
-        j = (k < 0 ? lit.length : k) - 1;
+        // (a comment in the field, from Python 3.12 on, runs to its line's end, \n, \r\n or \r: a quote in it,
+        // # don't, is not a string's)
+        let k = j;
+        while (k < lit.length && lit[k] !== "\n" && lit[k] !== "\r") k++;
+        j = k - 1;
       }
     }
     out += "{" + f(lit.slice(i + 1, j));

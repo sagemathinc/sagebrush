@@ -65,6 +65,12 @@ const FIELD_STRINGS: [string, string, string][] = [
   [`f'''{f"{2r:>{3r}}" # it's\n}'''`, `f'''{f"{2:>{3}}" # it's\n}'''`, `f'''{f"{2:>{3}}" # it's\n}'''`],
   [`f'{f":{1r}"}'`, `f'{f":{1}"}'`, `f'{f":{1}"}'`],
   [`f'{f"a{1r}"}'`, `f'{f"a{1}"}'`, `f'{f"a{1}"}'`],
+  // (a comment ends at \r too, as at \n and \r\n, and the fields after it are preparsed; before 3.12 an f-string in a
+  // field whose preparsed fields would need a quote stays as written, as Python can't nest a quote there; Codex
+  // review of #10356, round 2)
+  [`f"""{1r # c\r} {2r}"""`, `f"""{1 # c\r} {2}"""`, `f"""{1 # c\r} {2}"""`],
+  [`f"""{1r # c\r\n} {2r}"""`, `f"""{1 # c\r\n} {2}"""`, `f"""{1 # c\r\n} {2}"""`],
+  [`f'{f"{1.5:.1f}"}'`, `f'{f"{RealNumber('1.5'):.1f}"}'`, `f'{f"{1.5:.1f}"}'`],
 ];
 // (an f-string in a field, with Sage's quotes in its own field: only from Python 3.12 on, which lets them nest)
 const NESTED_312: [string, string][] = [
