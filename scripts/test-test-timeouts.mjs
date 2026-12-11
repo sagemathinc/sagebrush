@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:net";
 import { once } from "node:events";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -91,6 +91,20 @@ try {
   const [child, grand] = suite.stdout.trim().split(" ").map(Number);
   assert(child > 0 && grand > 0, suite.stdout);
   assert(await gone(child) && await gone(grand), `the suite exited, its child ${child} or grandchild ${grand} still running`);
+  // (Ctrl-C, or a SIGTERM/SIGHUP, to the suite while its child runs: the child's group is outside the terminal's
+  //  foreground group, so the suite kills it, child and grandchild, and still dies of that signal, as before)
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+    const s = spawn(process.execPath, ["--input-type=module", "-e",
+      `import { runChild } from ${JSON.stringify(new URL("../web/test-deadline.mjs", import.meta.url).href)};
+       const c = runChild(process.execPath, ["-e", ${JSON.stringify(tree(`console.log(process.pid + " " + g.pid)`))}], { stdio: ["ignore", "pipe", "inherit"] });
+       c.child.stdout.once("data", (d) => process.stdout.write(d)); await c;`], { stdio: ["ignore", "pipe", "inherit"] });
+    const [c, g] = await new Promise((r) => s.stdout.once("data", (d) => r(String(d).trim().split(" ").map(Number))));
+    assert(alive(c) && alive(g));
+    s.kill(sig);
+    const [code, signal] = await once(s, "exit");
+    assert.equal(signal, sig, `the suite ended with ${code ?? signal}, not ${sig}`);
+    assert(await gone(c) && await gone(g), `${sig} to the suite: its child ${c} or grandchild ${g} still running`);
+  }
 
   assert.equal(await runChild(process.execPath, ["-e", "console.log('a'); console.log('b')"], { stdio: ["ignore", "pipe", "inherit"] }), "a\nb\n");
   assert.equal(await runChild(process.execPath, ["-e", "0"]), "");

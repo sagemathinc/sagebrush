@@ -51,7 +51,10 @@ export function waitFor(helper, what, probe, ms = WAIT_MS) {
 // naming the command and its exit code or signal, or the launch error (one spawn throws at once too, as a rejection).
 // The child leads a process group of its own (detached), so `kill()` (SIGKILL to that group, by the child's PID) stops
 // what it started too, a compiler a package build runs, not just the child; this is done as well if the suite exits
-// (process.exit) while the child runs. Its `child` is the ChildProcess, undefined if it couldn't be launched.
+// (process.exit) while the child runs, and on SIGINT, SIGTERM or SIGHUP to the suite: the group is outside the
+// terminal's foreground group, so Ctrl-C reaches only the suite, which kills the group and then dies of the same signal
+// as before (unless the suite has its own handler for it). Its `child` is the ChildProcess, undefined if it couldn't be
+// launched.
 export function runChild(command, args = [], options = {}) {
   const what = [command, ...args].join(" ").replace(/[\r\n]/g, " ").slice(0, 240);
   let child;
@@ -62,10 +65,17 @@ export function runChild(command, args = [], options = {}) {
     if (!running) return;
     try { process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); }
   };
+  const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"];
+  const onSignal = (sig) => {
+    kill(); unhook();
+    if (process.listenerCount(sig) === 0) process.kill(process.pid, sig);
+  };
+  const unhook = () => { process.off("exit", kill); for (const sig of SIGNALS) process.off(sig, onSignal); };
   process.once("exit", kill);
+  for (const sig of SIGNALS) process.on(sig, onSignal);
   child.stdout?.setEncoding("utf8").on("data", (d) => { stdout += d; });
   const done = new Promise((resolve, reject) => {
-    const end = () => { running = false; process.off("exit", kill); };
+    const end = () => { running = false; unhook(); };
     child.once("error", (e) => { end(); reject(new Error(`${what}: ${e?.message ?? e}`)); });
     child.once("close", (code, signal) => { end(); code === 0 ? resolve(stdout) : reject(new Error(`${what} exited with ${signal ? `signal ${signal}` : `code ${code}`}`)); });
   });
