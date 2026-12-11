@@ -430,6 +430,21 @@ test("x[i] <- value: one-way arrays by name, empty values and method diagnostics
   }
 });
 
+// (#11159's second review) a Date's empty value: `value` named anywhere among `[<-`'s arguments is the method's value
+// (R 4.5.3 returns d); a subscript named x or value, which R's method takes as its own formal (d[x = as.Date(9)] <-
+// list() is as.Date(9), d[value = 2] <- list() an error), is refused, never d as it was
+test("a Date's empty replacement matches value and x by name as R's method, or refuses", () => {
+  assert.deepEqual(rill("d <- as.Date(1:3); `[<-`(d, value = numeric(0), numeric(0))", ROOT),
+    { stdout: "[1] \"1970-01-02\" \"1970-01-03\" \"1970-01-04\"\n", stderr: "", status: 0 });
+  for (const src of ["d <- as.Date(1:3); d[x = as.Date(9)] <- list(); d", "d <- as.Date(1:3); d[value = 2] <- list(); d",
+                     "d <- as.Date(1:3); `[<-`(d, x = as.Date(9), value = numeric(0))"]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support \[<- of a Date with an argument named x or value yet/, src);
+  }
+});
+
 // (the automatic Codex review of #3580 at 165286b7) array() and is.array() are found from R's namespace by
 // aggregate()'s default and formula methods, not a global binding of the same name; array as FUN returns more than one
 // value, which is refused, never the global function's value

@@ -208,8 +208,14 @@ def subassign(sess, call, args, double=False):
     by_name = isinstance(call, Lang) and isinstance(call.fn, Sym) and call.fn.name in ("[<-", "[[<-")
     if not double and has_class(args[0][1], "Date") and \
             (raw is NULL or (isinstance(raw, (RVector, RList)) and not raw.data)):
-        if by_name and (not call.args or call.args[-1][0] != "value"):
-            # (`[<-`(d, 2, numeric(0)): the value unnamed is missing in R's method, R 4.5.3)
+        names = [name for name, _ in args]
+        if "x" in names[1:] or names.count("value") > 1:
+            # (R's method matches a subscript named x or value to its own formal: d[x = as.Date(9)] <- list() is
+            # as.Date(9), d[value = 2] <- list() an error; refused, never x as it was)
+            raise NotSupported("[<- of a Date with an argument named x or value")
+        if by_name and "value" not in names:
+            # (`[<-`(d, 2, numeric(0)): the value unnamed is missing in R's method, R 4.5.3; named anywhere, as in
+            # `[<-`(d, value = numeric(0), numeric(0)), it is the method's value)
             err = RError('argument "value" is missing, with no default', Lang(sym("[<-.Date"), list(call.args)))
             err.frames = ["[<-", "[<-.Date"]
             raise err
