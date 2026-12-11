@@ -282,3 +282,13 @@ case("bad-quantile-series-str", lambda: pd.qcut([0, 1, 2], pd.Series([0, "1"], d
 case("bad-quantile-series-strs", lambda: pd.qcut([0, 1, 2], pd.Series(["0", "1"])))
 case("bad-quantile-empty-str-array", lambda: pd.qcut([0, 1, 2], np.array([], dtype=str)))
 case("bad-quantile-empty-str-array-duplicates", lambda: pd.qcut([0, 1, 2], np.array([], dtype=str), duplicates="keep"))
+# (PR #10098 review round 2: a complex64 quantile's parts are float32s, as numpy rounds them; an object array's
+# quantiles are compared as Python values, complex ones failing)
+case("quantile-complex64-list", lambda: pd.qcut([0, 1, 2], [0, np.complex64(.499999999 + .25j), 1], labels=False, retbins=True))
+case("quantile-complex64-tuple", lambda: pd.qcut([0, 1, 2], (0, np.complex64(.499999999), 1), labels=False, retbins=True))
+case("quantile-complex64-top", lambda: pd.qcut([0, 1, 2], [0, np.complex64(1.00000001)], labels=False))
+case("bad-quantile-complex64-python-complex", lambda: pd.qcut([0, 1, 2], [0, np.complex64(.5), 1 + 0j]))
+case("bad-quantile-object-complex", lambda: pd.qcut([0, 1, 2], np.array([0, 2 + 0j], dtype=object)))
+case("bad-quantile-object-complex-inside", lambda: pd.qcut([0, 1, 2], np.array([0, 0.5 + 0j], dtype=object)))
+case("bad-quantile-object-2d-complex", lambda: pd.qcut([0, 1, 2], np.array([[0], [2 + 0j]], dtype=object)))
+case("quantile-object-floats", lambda: pd.qcut([0, 1, 2], np.array([0, 0.5, 1], dtype=object), labels=False))

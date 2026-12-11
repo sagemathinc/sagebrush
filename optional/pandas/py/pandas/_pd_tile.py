@@ -161,7 +161,13 @@ def _quantiles(q):
         return np.array([float(v) for v in vals], dtype=np.float64)
     # (pandas checks numpy's array of the quantiles: a list's numbers and strs are numpy's)
     items = None if isinstance(q, np.ndarray) else list(q)
+    if items is not None:
+        # (a complex64's parts are float32s, as numpy rounds them)
+        items = [np.complex128(complex(np.float32(v.real), np.float32(v.imag))) if isinstance(v, np.complex64) else v
+                 for v in items]
     arr = q if items is None else np.asarray(items)
+    # (numpy orders a complex array's values; an object array's are compared as Python's)
+    cplx = arr.dtype.kind == "c"
     if arr.ndim == 1 and arr.size and arr.dtype.kind == "U":
         raise TypeError("'<=' not supported between instances of 'int' and 'numpy.str_'")
     # (a 2-D array's rows are compared: numpy's error for the truth value of one of other than one element)
@@ -174,11 +180,16 @@ def _quantiles(q):
                 raise ValueError("The truth value of an array with more than one element is ambiguous. "
                                  "Use a.any() or a.all()")
             v = v.reshape(-1)[0]
-        if not (_le(0, v) and _le(v, 1)):
+            if not cplx and arr.dtype.kind == "O":
+                # (numpy compares an object row's value the other way round: v >= 0)
+                if not (v >= 0 and v <= 1):
+                    raise ValueError("percentiles should all be in the interval [0, 1]")
+                continue
+        if not (_le(0, v, cplx) and _le(v, 1, cplx)):
             raise ValueError("percentiles should all be in the interval [0, 1]")
     if arr.ndim != 1:
         raise ValueError("Index data must be 1-dimensional")
-    if arr.dtype.kind == "c":
+    if cplx:
         # (then each is float() of it: a numpy complex gives its real part, a Python one fails)
         if items is not None and any(isinstance(v, complex) and not isinstance(v, np.complexfloating) for v in items):
             raise TypeError("float() argument must be a string or a real number, not 'complex'")
@@ -186,10 +197,10 @@ def _quantiles(q):
     return np.array([float(v) for v in arr.tolist()], dtype=np.float64)
 
 
-def _le(a, b):
-    """a <= b, complex numbers ordered as numpy orders them: by real part,
-    then imaginary part (a NaN part compares false)."""
-    if isinstance(a, (complex, np.complexfloating)) or isinstance(b, (complex, np.complexfloating)):
+def _le(a, b, cplx):
+    """a <= b, the values of a complex array (cplx) ordered as numpy orders
+    them: by real part, then imaginary part (a NaN part compares false)."""
+    if cplx:
         a, b = complex(a), complex(b)
         return a.real < b.real or (a.real == b.real and a.imag <= b.imag)
     return a <= b

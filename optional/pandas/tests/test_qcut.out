@@ -533,3 +533,19 @@ You can drop duplicate edges by setting the 'duplicates' kwarg
 !! IndexError: index 0 is out of bounds for axis 0 with size 0
 == bad-quantile-empty-str-array-duplicates
 !! ValueError: invalid value for 'duplicates' parameter, valid options are: raise, drop
+== quantile-complex64-list
+(array([0, 0, 1]), array([0., 1., 2.]))
+== quantile-complex64-tuple
+(array([0, 0, 1]), array([0., 1., 2.]))
+== quantile-complex64-top
+array([0, 0, 0])
+== bad-quantile-complex64-python-complex
+!! TypeError: float() argument must be a string or a real number, not 'complex'
+== bad-quantile-object-complex
+!! TypeError: '<=' not supported between instances of 'int' and 'complex'
+== bad-quantile-object-complex-inside
+!! TypeError: '<=' not supported between instances of 'int' and 'complex'
+== bad-quantile-object-2d-complex
+!! TypeError: '>=' not supported between instances of 'complex' and 'int'
+== quantile-object-floats
+array([0, 0, 1])
