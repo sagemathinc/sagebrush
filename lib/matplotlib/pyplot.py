@@ -3462,7 +3462,7 @@ class Axes:
                 L.append(L[-1] + (L[-1] - L[-2]))
         else:
             L = [float(v) for v in (levels.tolist() if hasattr(levels, "tolist") else levels)]
-        cs = ContourSet(L, cmap, colors, extend, alpha)
+        cs = ContourSet(L, cmap, colors, extend, alpha, vmin, vmax)
         x0, x1 = (float(np.min(X)), float(np.max(X))) if X is not None else (0.0, float(nx - 1))
         y0, y1 = (float(np.min(Y)), float(np.max(Y))) if Y is not None else (0.0, float(ny - 1))
         Zs = _fine(Z, X, Y, x0, x1, y0, y1)
@@ -3476,7 +3476,7 @@ class Axes:
         # (NaN: no band, transparent)
         idx[np.isnan(Zs)] = len(cs._lut)
         # (a palette picture: one byte, the band, per sample; its first row is y1's)
-        self._add(Image(_png_url(idx.astype(np.uint8)[::-1], cs._lut + [(0, 0, 0, 0)]), x0, x1, y0, y1, first_row_y=y1, first_col_x=x0,
+        self._add(_ContourImage(idx.astype(np.uint8)[::-1], cs, x0, x1, y0, y1, first_row_y=y1, first_col_x=x0,
                         pixelated=True, what="filled contours, %d levels from %s to %s" % (len(L), _short(L[0]), _short(L[-1]))))
         self._opts.setdefault("xmin", x0)
         self._opts.setdefault("xmax", x1)
@@ -5762,7 +5762,7 @@ def _fine(Z, X, Y, x0, x1, y0, y1, W=480, H=360):
 class ContourSet:
     """What contourf returns: the levels and the bands' colors (a mappable for colorbar)."""
 
-    def __init__(self, levels, cmap, colors, extend, alpha):
+    def __init__(self, levels, cmap, colors, extend, alpha, vmin=None, vmax=None):
         self.levels = levels
         self.cmap = cmap
         if colors is not None and not isinstance(colors, str):
@@ -5775,27 +5775,76 @@ class ContourSet:
         self._tip_cmap = cmap or _default_cmap()
         self._alpha = alpha
         n = len(levels) - 1
-        lo, hi = levels[0], levels[-1]
+        # (its norm's bounds: vmin and vmax, else the levels', as matplotlib's)
+        lo = levels[0] if vmin is None else float(vmin)
+        hi = levels[-1] if vmax is None else float(vmax)
+        self._vlim = (lo, hi)
         mids = [(levels[i] + levels[i + 1]) / 2 for i in builtin_range(n)]
         if colors is not None:
             cl = [colors] if isinstance(colors, str) else list(colors)
             band = [to_color(cl[i % len(cl)]) for i in builtin_range(n)]
         else:
-            band = [colormap((m - lo) / (hi - lo) if hi > lo else 0.5, cmap or _default_cmap()) for m in mids]
+            # (a band whose value vmin and vmax put outside the colormap's range: its under or over color)
+            ts = [(m - lo) / (hi - lo) if hi > lo else 0.5 for m in mids]
+            band = [colormap(t, cmap or _default_cmap()) if 0 <= t <= 1 else
+                    "#%02x%02x%02x" % tuple(int(round(255 * float(v))) for v in self._at(t)[:3]) for t in ts]
         self._band = band
-        a = int(round(255 * (1.0 if alpha is None else float(alpha))))
-        rgb = [_rgb(c) for c in band]
-        clear = (0, 0, 0, 0)
-        below = rgb[0] + (a,) if extend in ("min", "both") else clear
-        above = rgb[-1] + (a,) if extend in ("max", "both") else clear
+        self._a = int(round(255 * (1.0 if alpha is None else float(alpha))))
+        self._rgb = [_rgb(c) for c in band]
+
+    def _at(self, t):
+        # (the colormap's RGBA at a normalized value, as it is now)
+        return tuple(float(v) for v in _cmap_object(self._tip_cmap)(t))
+
+    def _extend_rgba(self):
+        """(below, above): the RGBA of the regions beyond the levels (None: not extended), the colormap's as it is
+        now, as matplotlib's: its layers there valued halfway to -1e250 and 1e250 through its norm, so its under and
+        over colors unless vmin and vmax put them inside its range"""
+        lo, hi = self._vlim
+        L = self.levels
+
+        def at(v):
+            return self._at((v - lo) / (hi - lo) if hi > lo else 0.0)
+        return (at((L[0] - 1e250) / 2) if self.extend in ("min", "both") else None,
+                at((L[-1] + 1e250) / 2) if self.extend in ("max", "both") else None)
+
+    @property
+    def _lut(self):
+        # (the palette drawn: below the levels, the bands, above, as they are at draw time)
+        a, rgb, clear = self._a, self._rgb, (0, 0, 0, 0)
+        if self._explicit:
+            below = rgb[0] + (a,) if self.extend in ("min", "both") else clear
+            above = rgb[-1] + (a,) if self.extend in ("max", "both") else clear
+        else:
+            # (their own alpha unless the contour set has one; an unusable (NaN) channel 0)
+            below, above = (clear if c is None else tuple(int(round(255 * v)) if v == v else 0 for v in c[:3]) +
+                            ((int(round(255 * c[3])) if c[3] == c[3] else 0) if self._alpha is None else a,)
+                            for c in self._extend_rgba())
         # digitize: 0 below the first level, 1..n the bands, n+1 above
-        self._lut = [below] + [c + (a,) for c in rgb] + [above]
+        return [below] + [c + (a,) for c in rgb] + [above]
 
     def get_cmap(self):
         return self.cmap
 
     def get_clim(self):
         return (self.levels[0], self.levels[-1])
+
+
+class _ContourImage(Image):
+    """contourf's picture: its palette the contour set's as it is when drawn (a colormap's extremes set later too, as
+    matplotlib's)"""
+
+    def __init__(self, idx, cs, *args, **options):
+        self._idx, self._cs = idx, cs
+        super().__init__(None, *args, **options)
+
+    @property
+    def href(self):
+        return _png_url(self._idx, self._cs._lut + [(0, 0, 0, 0)])
+
+    @href.setter
+    def href(self, value):
+        pass
 
 
 _CB_XLABEL_SHIFT = 2  # (px: a colorbar below its Axes, its label moved away from the strip to matplotlib's place)
@@ -5929,10 +5978,13 @@ class Colorbar:
             under = cl[0] if whole and lower else listed[0]
             over = cl[-1] if whole and upper else listed[-1]
             under, over = (tuple(_to_rgba(c)) for c in (under, over))
+        elif hasattr(m, "_extend_rgba"):
+            # (a contour set's: the colors of its regions beyond its levels)
+            under, over = (c or (0.0, 0.0, 0.0, 0.0) for c in m._extend_rgba())
         else:
-            cmap = getattr(m, "_tip_cmap", None) or (m.get_cmap() if hasattr(m, "get_cmap") else None)
+            cmap = m.get_cmap() if hasattr(m, "get_cmap") else None
             cmap = _cmap_object(cmap or _default_cmap())
-            under, over = tuple(cmap(0.0)), tuple(cmap(1.0))
+            under, over = (tuple(float(v) for v in cmap(t)) for t in self._extend_values())
         alpha = getattr(m, "_alpha", None)
         if alpha is None and hasattr(m, "get_alpha"):
             alpha = m.get_alpha()
@@ -5941,6 +5993,33 @@ class Colorbar:
             under, over = tuple(under[:3]) + (1.0,), tuple(over[:3]) + (1.0,)
         self.ax._prims.append(_ExtendTips(self._long(), self.extend, under, over, alpha, self._extendfrac))
 
+
+    def _extend_values(self):
+        """the normalized values matplotlib's colorbar colors its extensions with: its first and last values (given,
+        or halfway to one step of the norm beyond its first and last boundaries, or for a norm with no inverse one unit
+        beyond), through the mappable's norm (its clip too); so its colormap's under and over colors unless they are
+        clipped or the values inside the range"""
+        from matplotlib.colors import Normalize, BoundaryNorm
+        nrm = getattr(self.mappable, "norm", None)
+        if nrm is None:
+            nrm = Normalize(self.vmin, self.vmax)
+        values = getattr(self, "_values_kw", None)
+        if values is not None and len(values):
+            v0, v1 = float(values[0]), float(values[-1])
+        else:
+            bounds = getattr(self, "_boundaries_kw", None)
+            if bounds is not None and len(bounds):
+                b0, b1 = float(bounds[0]), float(bounds[-1])
+            elif isinstance(nrm, BoundaryNorm):
+                b0, b1 = float(nrm.boundaries[0]), float(nrm.boundaries[-1])
+            else:
+                b0, b1 = self.vmin, self.vmax
+            if isinstance(nrm, BoundaryNorm) or not hasattr(nrm, "inverse"):
+                e0, e1 = b0 - 1, b1 + 1
+            else:
+                e0, e1 = (float(nrm.inverse(float(nrm(b)) + d)) for b, d in ((b0, -1), (b1, 1)))
+            v0, v1 = (b0 + e0) / 2, (b1 + e1) / 2
+        return nrm(v0), nrm(v1)
 
     def set_label(self, label, *, loc=None, labelpad=None, **kw):
         # (the label required, loc one along the long axis, checked before the label changes, as matplotlib's)
@@ -6089,6 +6168,7 @@ def _colorbar(fig, mappable, cax, ax, **kw):
             n = int(getattr(_cmap_object(cm or _default_cmap()), "N", 256) or 256)
         frac = (1.0 / n, 1.0 / n)
     cb._extendfrac = frac
+    cb._values_kw, cb._boundaries_kw = kw.get("values"), kw.get("boundaries")
     if g is None and extend != "neither":
         # (an explicit cax: shortened for its extensions too, as matplotlib's locator does)
         cax._cb_extend = (extend, cb._long() == "y", frac)
