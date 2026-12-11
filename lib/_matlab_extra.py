@@ -446,16 +446,25 @@ def num2hex_(x):
         raise _err("num2hex: complex values are not supported in Sagebrush.")
     flat = np.transpose(M).reshape(-1)
     vals = [float(v) for v in flat]
+    # (each element's bits as stored: a NaN's payload and signaling bit are kept only there, a Python float may quiet
+    # it, Codex round 1 on #9253)
+    nb = 4 if cls == "single" else 8
+    blob = np.ascontiguousarray(flat, dtype=np.float32 if cls == "single" else np.float64).tobytes()
+    raw = struct.unpack("<%d%s" % (len(blob) // nb, "I" if nb == 4 else "Q"), blob)
     neg = [bool(b) for b in np.signbit(flat)]
     # (MATLAB's NaN has its sign bit set: num2hex(NaN) is fff8000000000000 and num2hex(-NaN) 7ff8000000000000, observed
     # MATLAB R2026b, 2026-11-21, the reverse of this runtime's, so a NaN's sign bit is the reverse of its sign here;
     # the sign is read from the array, which keeps it, not from the Python float)
     def bits(v, sign, fmt):
+        if v != v and _m._nan_payload(v, fmt == ">f"):
+            # (a NaN with a payload, read from a file or made by typecast: its bits as they are, sign included)
+            return None
         b = bytearray(struct.pack(fmt, abs(v) if v != v else v))
         if v != v and not sign:
             b[0] |= 0x80
         return bytes(b).hex()
     rows = [bits(v, n, ">f" if cls == "single" else ">d") for v, n in zip(vals, neg)]
+    rows = [r if r is not None else ("%08x" if cls == "single" else "%016x") % int(w) for r, w in zip(rows, raw)]
     if not rows:
         # (an empty input is a 0-by-16 char, 0-by-8 for a single)
         return _m.Char(np.zeros((8 if cls == "single" else 16, 0)))
