@@ -6211,12 +6211,14 @@ newBuiltinModule("_numpy", (m) => {
     for (let i = 0; i < a.shape[0]; i++) items[i] = isS(a) ? strGetitem(a, i) : isO(a) ? objGetitem(a, i) : getitem(a, i);
     return new O.ListIter(items);
   });
-  // (unpacking assignment from an exact 1-d real ndarray of the targets' length, while ndarray's __iter__ is this
+  // (unpacking assignment from an exact 1-d real numeric ndarray of the targets' length, while ndarray's __iter__ is this
   // one: each element as that __iter__ makes it, getitem's scalar, without the item list and its iterator; the right-
   // hand side of an ODE, x, y, z = Y, #4276)
   const ndIter = Obj.lookupType(A, "__iter__");
   O.registerNdUnpack((x: any, n: number) => {
-    if (!(x instanceof NDArray) || x.shape.length !== 1 || x.shape[0] !== n || x.dt.cplx || Obj.typeOf(x) !== A || Obj.lookupType(A, "__iter__") !== ndIter) return undefined;
+    // (plain real numeric dtypes only, bool, int, uint and float: never a str or object array, nor complex)
+    if (!(x instanceof NDArray) || isS(x) || isO(x) || !(x.dt instanceof DType) || x.dt.cplx || !(x.dt.kind === "b" || x.dt.kind === "i" || x.dt.kind === "u" || x.dt.kind === "f")) return undefined;
+    if (x.shape.length !== 1 || x.shape[0] !== n || Obj.typeOf(x) !== A || Obj.lookupType(A, "__iter__") !== ndIter) return undefined;
     const out = new Array(n), d = x.data, s = x.strides[0];
     for (let i = 0, p = x.offset; i < n; i++, p += s) out[i] = pyScalarOf(x.dt, d, p);
     return out;
