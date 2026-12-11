@@ -357,6 +357,23 @@ def test_case_clash_folders_codex():
     assert [s.copy for s in conflicts] == ["X (conflict, lap) (2)"], pl.steps
 
 
+def test_conflict_copy_folder_case_codex():
+    # Codex's final round: a folder takes a conflict copy's name in any case only where names are compared
+    # without case; a local folder counts as a workspace one does
+    rem = {"X": Remote("file", F1, A)}
+    loc = {"X": Local(B_), "x (conflict, lap)/a": Local(C)}
+    # (case-sensitive: the lowercase folder is another name, so the first copy name is free, as on master; with
+    # room for that name only, the conflict is still applied)
+    for room in (P.MAX_PATH, 19):
+        pl = P.plan(loc, rem, {}, P.BOTH, "lap", room=room)
+        assert [s.copy for s in pl.steps if s.kind == P.CONFLICT] == ["X (conflict, lap)"], pl.steps
+        assert not [s for s in pl.steps if s.kind == P.CONFLICT_NOT_APPLIED], pl.steps
+    # (case-insensitive: the local folder X (conflict, lap) takes that name)
+    loc = {"X": Local(B_), "X (conflict, lap)/a": Local(C)}
+    pl = P.plan(loc, rem, {}, P.BOTH, "lap", case_insensitive=True)
+    assert [s.copy for s in pl.steps if s.kind == P.CONFLICT] == ["X (conflict, lap) (2)"], pl.steps
+
+
 def test_delete_guard():
     def guard(n_here, n_there, base_files):
         loc, rem, base = {}, {}, {}

@@ -274,8 +274,14 @@ def plan(local, remote, base, mode=BOTH, computer=None, case_insensitive=False, 
     remote = {p: r for p, r in remote.items() if r.kind != "folder"}
     # (a listed folder implies its parents, as a file does)
     local_dirs, remote_dirs = _parents(local), _parents(remote) | folders | _parents(folders)
-    # (every name in use on either side, folders too, implied or listed: a conflict copy takes none of them)
-    taken_keys = {p.casefold() for p in set(local) | set(remote) | local_dirs | remote_dirs}
+    # (every name in use on either side, folders too, implied or listed: a conflict copy takes none of them; a file's
+    # name in any case, as before; a folder's in any case only where names are compared without case, else exactly)
+    taken_keys = {p.casefold() for p in set(local) | set(remote)}
+    taken_dirs = set()
+    if case_insensitive:
+        taken_keys |= {p.casefold() for p in local_dirs | remote_dirs}
+    else:
+        taken_dirs = local_dirs | remote_dirs
     case_clash, case_dirs = set(), set()
     if case_insensitive:
         # (files and folders alike, every workspace path that names something: a folder implied by a file under it
@@ -332,7 +338,7 @@ def plan(local, remote, base, mode=BOTH, computer=None, case_insensitive=False, 
                 step = Step(CONFLICT_NOT_APPLIED, p, local=step.local, fid=step.fid, remote=step.remote, rkind=step.rkind)
             else:
                 try:
-                    copy = conflict_name(p, computer, lambda q: q.casefold() in taken_keys, room)
+                    copy = conflict_name(p, computer, lambda q: q.casefold() in taken_keys or q in taken_dirs, room)
                 except ValueError:
                     out.steps.append(Step(CONFLICT_NOT_APPLIED, p, local=step.local, fid=step.fid, remote=step.remote,
                                           rkind=step.rkind, why="no-name"))
