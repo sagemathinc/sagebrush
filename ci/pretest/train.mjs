@@ -14,7 +14,7 @@
 // lets only the lander's App push there): the request is believed only because of who could push it, as its commits
 // aren't verified.  With no such rule active, nothing is run and it's logged.  The plan is Train-Base's own, and only
 // when Train-Base is on master and the head descends from it: no train content ever chooses what runs (C3).
-import { execFile, spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import * as C from "./controller.mjs";
@@ -41,13 +41,49 @@ async function getJson(url, f) {
 // The train/* branches: [{id, head}], ids of the form above only.  Read with git ls-remote, not the API: it's polled
 // between passes, and the anonymous API allows 60 calls an hour.  Asynchronous: it's polled while other lanes' runs
 // are in flight, and their deadline and cleanup timers must fire while the remote is slow to answer (#6540); a remote
-// that hasn't answered in timeoutMs is a failed look
-export function lsRemote(repo = C.REPO, { timeoutMs = 60_000 } = {}) {
+// that hasn't answered in timeoutMs is a failed look.  Git runs in its own process group, killed whole at the timeout
+// or when an output passes maxBytes, so no transport helper outlives the look; a failure is told by git's last stderr
+// line or its exit, never by the command line (it holds the remote's URL)
+export function lsRemote(repo = C.REPO, { timeoutMs = 60_000, maxBytes = 64 << 20 } = {}) {
   return new Promise((resolve, reject) => {
-    execFile("git", [...GIT, "ls-remote", "--refs", repo, "refs/heads/train/*"], { ...gitOpts(process.cwd()), timeout: timeoutMs }, (e, stdout, stderr) => {
-      if (!e) return resolve(stdout);
-      const last = String(stderr ?? "").trim().split("\n").pop();
-      reject(new Error(`ls-remote failed: ${e.killed && e.code !== "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" ? `no answer in ${timeoutMs} ms` : last || e.message}`));
+    const { cwd, env } = gitOpts(process.cwd());
+    let child;
+    try {
+      child = spawn("git", [...GIT, "ls-remote", "--refs", repo, "refs/heads/train/*"], { cwd, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    } catch (e) {
+      return reject(new Error(`ls-remote failed: ${e?.code ?? "git didn't start"}`));
+    }
+    const out = { stdout: [], stderr: [] }, size = { stdout: 0, stderr: 0 };
+    let done = false;
+    const fail = (why, kill) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (kill) {
+        try { process.kill(-child.pid, "SIGKILL"); } catch { /* (the group is gone already) */ }
+        child.stdout.destroy();
+        child.stderr.destroy();
+      }
+      reject(new Error(`ls-remote failed: ${why}`));
+    };
+    const timer = setTimeout(() => fail(`no answer in ${timeoutMs} ms`, true), timeoutMs);
+    for (const k of ["stdout", "stderr"]) {
+      child[k].on("data", (b) => {
+        size[k] += b.length;
+        if (size[k] > maxBytes) fail(`${k} over ${maxBytes} bytes`, true);
+        else out[k].push(b);
+      });
+    }
+    child.on("error", (e) => fail(e?.code ?? "git didn't start", false));
+    child.on("close", (code, signal) => {
+      if (done) return;
+      if (code === 0) {
+        done = true;
+        clearTimeout(timer);
+        return resolve(Buffer.concat(out.stdout).toString("utf8"));
+      }
+      const last = Buffer.concat(out.stderr).toString("utf8").trim().split("\n").pop();
+      fail(last || (signal ? `git killed by ${signal}` : `git exited with status ${code}`), false);
     });
   });
 }
