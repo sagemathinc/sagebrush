@@ -350,3 +350,21 @@ for (a0, x0), (a4, x4), (a8, x8) in f32cases:
         for A in (np.array([r] * 4, np.float32), np.array([r] * 9, np.float32), np.asfortranarray(np.array([r] * 4, np.float32)), np.array([r[:8]] * 4, np.float32)):
             vv = v[:A.shape[1]]
             print(show(A @ vv), show(np.dot(A, vv)), show(np.einsum('ij,j->i', A, vv, optimize=True)), show(vv @ A.T))
+# (an optimized einsum of two operands with no letter contracted: NumPy's bmm_einsum multiplies them, the product laid
+# out as multiply's order 'K' allocates it, over the prepared operands' strides; the Codex review's witness first)
+lay_a = np.arange(6.).reshape(2, 3)
+lay_b = np.arange(6.).reshape(3, 2)
+lay_ops = [
+    ('ij,jk->kij', lay_a[::-1], lay_b), ('ij,jk->kij', lay_a, lay_b), ('ij,jk->ijk', lay_a.T.copy().T, lay_b[::-1]),
+    ('ij,jk->jik', np.asfortranarray(lay_a), np.asfortranarray(lay_b)), ('ij,kl->ljki', lay_a, lay_b[:, ::-1]),
+    ('ij,kl->ikjl', lay_a[:, ::-2], lay_b.T), ('i,j->ji', np.arange(3.)[::-1], np.arange(4.)),
+    ('ij,ij->ji', lay_a[::-1], lay_a.T.copy().T), ('ijk,ik->kji', np.arange(24.).reshape(2, 3, 4).transpose(0, 2, 1)
+                                                   .swapaxes(1, 2), np.ones((2, 4))[::-1]),
+    ('ij,jk->kij', lay_a.astype(np.int64)[::-1], lay_b.astype(np.int64)), ('ij,jk->kij', lay_a[::-1] > 1, lay_b > 2),
+    ('ij,jk->kij', lay_a.astype(np.float32)[::-1], lay_b.astype(np.float32)), ('ij,j->ji', lay_a[::-1], np.arange(3.)),
+    ('ij,jk->kji', np.ones((1, 3)), lay_b[::-1]), ('ijk,jk->kij', np.ones((2, 3, 1)), np.ones((3, 1))),
+]
+for s, x, y in lay_ops:
+    for opt in (True, 'greedy', 'optimal'):
+        r = np.einsum(s, x, y, optimize=opt)
+        print(s, opt, r.dtype, r.shape, r.strides, r.flags.owndata, r.base is None, show(r))

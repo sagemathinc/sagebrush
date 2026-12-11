@@ -5054,9 +5054,12 @@ def _bmm_einsum(eq, a, b):
         if desired_b != b_term:
             b = einsum(b_term + "->" + desired_b, b)
         b = reshape(b, shape_b)
-        # (a ufunc's 0-d result is a scalar)
+        # (a ufunc's 0-d result is a scalar; the product laid out as NumPy's multiply allocates it, order 'K': its axes
+        # in the iterator's order over the two operands' strides)
         r = multiply(a, b)
-        return r if r.ndim else r[()]
+        if r.ndim < 2:
+            return r if r.ndim else r[()]
+        return _np.einsum_laid(r, [a, b], out + "," + out + "->" + out)
     singletons = [ix for ix in out if ix in singletons]
     desired_a = "".join(bat + a_keep + con)
     desired_b = "".join(bat + con + b_keep)
