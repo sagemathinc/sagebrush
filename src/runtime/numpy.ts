@@ -2227,7 +2227,7 @@ const cmul32 = (ar: number, ai: number, br: number, bi: number): [number, number
 // in magnitude by its unrolled 1, 2 and 3 (which keep infinities and signed
 // zeros: no product with 1 + 0j), else binary powering from 1 with cmul,
 // and Smith's cdiv for a negative one
-function cpow(a: number, b: number, c: number, d: number, mul = cmul, div = cdiv): [number, number] {
+function cpow(a: number, b: number, c: number, d: number, mul = cmul, div = cdiv, single = false): [number, number] {
   if (c === 0 && d === 0) return [1, 0];
   if (a === 0 && b === 0) return c > 0 ? [0, 0] : [NaN, NaN];
   if (d === 0 && Number.isInteger(c) && c > -100 && c < 100) {
@@ -2248,17 +2248,59 @@ function cpow(a: number, b: number, c: number, d: number, mul = cmul, div = cdiv
   }
   // (other exponents: NumPy calls the C library's cpow, glibc's on Linux,
   // which is not ported here; this agrees with it but for the last bit or
-  // so of some results)
+  // so of some results. Its exponent y * clog(x) is classified as glibc
+  // computes it: in float for complex64 (cpowf), where a product past float's
+  // range is infinite and inf - inf NaN, np.complex64(-2)**complex(-inf, -1.7e38)
+  // NaN, with C's complex product's recovery of infinities from NaNs (Annex G,
+  // __muldc3); a non-finite exponent is then cexp's special case)
   const logr = glibcLog(FD.v8hypot(a, b)), th = FD.atan2(b, a);
   const re = c * logr - d * th, ang = d * logr + c * th;
-  // (glibc's cexp of -inf + i*y, y infinite or NaN: +0 with y's sign of zero, not 0 * cos(inf), NaN; a complex64
-  // exponent cast overflows to one, np.complex64(1+1j)**1e100j is 0j in NumPy. Only a real part that is -inf
-  // itself: a finite one whose exp underflows, with an infinite y, is cexp's NaN + NaN*i, (.01+.01j)**(2e307-4e307j))
-  if (re === -Infinity && !Number.isFinite(ang)) return [0, ang < 0 ? -0 : 0];
-  // (and of +inf + i*y, y infinite or NaN: +inf and y - y, NaN, np.complex128(1-1j)**complex(0, inf) is inf+nanj)
-  if (re === Infinity && !Number.isFinite(ang)) return [Infinity, NaN];
+  const r = single ? f32 : (v: number) => v;
+  const [xr, xi] = cmulC99(r(c), r(d), r(logr), r(th), r);
+  if (!Number.isFinite(xr) || !Number.isFinite(xi)) return cexpSpecial(xr, xi);
   const mr = glibcExp(re);
   return [mr * FD.cos(ang), mr * FD.sin(ang)];
+}
+// (copysign of a magnitude, a NaN's sign taken as positive)
+const csign = (m: number, s: number) => (s < 0 || Object.is(s, -0) ? -Math.abs(m) : Math.abs(m));
+// x * y as C's complex product computes it (GCC's inline formula, then __muldc3's Annex G recovery when both parts
+// are NaN), each operation rounded by r (f32 for float complex)
+function cmulC99(a: number, b: number, c: number, d: number, r: (v: number) => number): [number, number] {
+  const ac = r(a * c), bd = r(b * d), ad = r(a * d), bc = r(b * c);
+  const x = r(ac - bd), y = r(ad + bc);
+  if (!(Number.isNaN(x) && Number.isNaN(y))) return [x, y];
+  const inf = (v: number) => v === Infinity || v === -Infinity;
+  let recalc = false;
+  if (inf(a) || inf(b)) {
+    a = csign(inf(a) ? 1 : 0, a); b = csign(inf(b) ? 1 : 0, b);
+    if (Number.isNaN(c)) c = csign(0, c);
+    if (Number.isNaN(d)) d = csign(0, d);
+    recalc = true;
+  }
+  if (inf(c) || inf(d)) {
+    c = csign(inf(c) ? 1 : 0, c); d = csign(inf(d) ? 1 : 0, d);
+    if (Number.isNaN(a)) a = csign(0, a);
+    if (Number.isNaN(b)) b = csign(0, b);
+    recalc = true;
+  }
+  if (!recalc && (inf(ac) || inf(bd) || inf(ad) || inf(bc))) {
+    if (Number.isNaN(a)) a = csign(0, a);
+    if (Number.isNaN(b)) b = csign(0, b);
+    if (Number.isNaN(c)) c = csign(0, c);
+    if (Number.isNaN(d)) d = csign(0, d);
+    recalc = true;
+  }
+  return recalc ? [Infinity * r(r(a * c) - r(b * d)), Infinity * r(r(a * d) + r(b * c))] : [x, y];
+}
+// glibc's cexp of x + i*y where either is not finite (s_cexp_template.c): a finite x with y infinite or NaN NaN +
+// NaN*i; x = -inf 0 (times y's cos and sin for a finite y, else with y's sign of zero), x = +inf inf likewise
+// (inf + NaN*i for y infinite or NaN); a NaN x NaN, keeping a zero y
+function cexpSpecial(x: number, y: number): [number, number] {
+  if (Number.isFinite(x)) return [NaN, NaN];
+  if (Number.isNaN(x)) return y === 0 ? [NaN, y] : [NaN, NaN];
+  const v = x < 0 ? 0 : Infinity;
+  if (Number.isFinite(y)) return y === 0 ? [v, y] : [csign(v, FD.cos(y)), csign(v, FD.sin(y))];
+  return x < 0 ? [0, csign(0, y)] : [Infinity, NaN];
 }
 // (complex64 scalar math's kernels, by ufunc: those whose formula takes more than one rounding; a power other than
 // a small integer one is NumPy's cpowf, computed here as cpow's in double, rounded once)
@@ -2266,7 +2308,7 @@ const C32: Record<string, CBin> = {
   multiply: cmul32,
   true_divide: cdiv32,
   power: (a, b, c, d) => {
-    const [r, i] = cpow(a, b, c, d, cmul32, cdiv32);
+    const [r, i] = cpow(a, b, c, d, cmul32, cdiv32, true);
     return [f32(r), f32(i)];
   },
 };
@@ -2534,7 +2576,10 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   if (ct.cplx) {
     // (complex64 division as NumPy's CFLOAT divide loop, in float32, each operand cast to complex64 first; its
     // products are SIMD loops, fused or not by the machine, and keep the double formula rounded once)
-    const fc = ct === D.complex64 && op === "true_divide" ? (p: number, q: number, u: number, v: number) => cdiv32(f32(p), f32(q), f32(u), f32(v)) : spec.c;
+    // (and its powers' exponents classified in float, as cpowf computes them, cpow's single)
+    const fc = ct === D.complex64 && op === "true_divide" ? (p: number, q: number, u: number, v: number) => cdiv32(f32(p), f32(q), f32(u), f32(v))
+      : ct === D.complex64 && op === "power" ? (p: number, q: number, u: number, v: number) => cpow(f32(p), f32(q), f32(u), f32(v), cmul, cdiv, true)
+      : spec.c;
     if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
     const ac = a.dt.cplx, bc = b.dt.cplx;
     loop2(shape, sa, a.offset, sb, b.offset, (p, q, k) => {

@@ -901,7 +901,7 @@ def _brentq(f, a, b, xtol, rtol, maxiter=100):
 
 
 def _event_value(v):
-    # (an event function's value as the key its sign tests compare with _ZERO_KEY: SciPy puts the values in an
+    # (an event function's value as the key its sign tests take, _le0 and _ge0: SciPy puts the values in an
     # array and compares them with 0 there, which orders a complex one lexicographically, its real part and then
     # its imaginary part, without a warning; a one-element array, an array of one row there, by its element)
     if isinstance(v, np.ndarray) and v.size == 1:
@@ -911,7 +911,16 @@ def _event_value(v):
     return (float(v), 0.0)
 
 
-_ZERO_KEY = (0.0, 0.0)
+def _le0(k):
+    # (k <= 0 and k >= 0 for an event value's key, as NumPy compares complex numbers: by the real parts, then the
+    # imaginary ones, and False if either part is NaN, as for a real NaN)
+    re, im = k
+    return re == re and im == im and (re < 0 or (re == 0 and im <= 0))
+
+
+def _ge0(k):
+    re, im = k
+    return re == re and im == im and (re > 0 or (re == 0 and im >= 0))
 
 
 def _event_root_value(v):
@@ -1026,8 +1035,8 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
             g_new = [_event_value(ev(t, ya)) for ev in events]
             active = []
             for i in range(len(events)):
-                up = g[i] <= _ZERO_KEY <= g_new[i]
-                down = g[i] >= _ZERO_KEY >= g_new[i]
+                up = _le0(g[i]) and _ge0(g_new[i])
+                down = _ge0(g[i]) and _le0(g_new[i])
                 d = event_dir[i]
                 if (up and d > 0) or (down and d < 0) or ((up or down) and d == 0):
                     active.append(i)

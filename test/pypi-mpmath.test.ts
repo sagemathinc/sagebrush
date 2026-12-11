@@ -183,6 +183,105 @@ test("complex power: only an exponent whose real part is -inf takes cexp's zero,
   ]);
 });
 
+// The final review round's HOLD at 3946da70 (finding 1): a complex64 power's exponent y * clog(x) is computed in float,
+// as glibc's cpowf does, so a product past float's range is infinite and inf - inf NaN; np.complex64(-2) **
+// complex(-inf, -1.7e38) is NaN + NaN*i, not cexp(-inf + i*y)'s 0, which needs y infinite or NaN. Each row the class
+// of the scalar operator's and the array ufunc's parts (n NaN, I/i +-inf, +0/-0, f finite), every pair a 2600-pair
+// grid (c64 and c128; bases with a negative real part; +-inf and huge finite parts) found the PR's earlier head to
+// differ on from both NumPy 2.5.1 and master; all NumPy's, but for two complex128 rows, the zero-sign decision above
+// (an angle past double precision): NumPy gives II and +0-0 for (.01+.01j)**(1e38-1e300j) and **(-1e38+1e300j).
+test("complex64 power: the exponent's product in float, its overflows NaN where NumPy's are, the -inf case only for an infinite or NaN angle", () => {
+  const code = "import math, warnings\nimport numpy as np\nwarnings.simplefilter(\"ignore\")\ninf = float(\"inf\")\ndef cat(v):\n    v = float(v)\n    if v != v: return \"n\"\n    if v in (inf, -inf): return \"I\" if v > 0 else \"i\"\n    if v == 0: return \"-0\" if math.copysign(1, v) < 0 else \"+0\"\n    return \"f\"\npairs = [('-2', '-inf-1.7e+38j'), ('-2', 'inf+1.7e+38j'), ('-2', '1e+300+1.7e+38j'), ('-2', '-1e+300-1.7e+38j'), ('-2+1j', '-inf-1.7e+38j'), ('-2+1j', 'inf+1.7e+38j'), ('-2+1j', '1e+300+1.7e+38j'), ('-2+1j', '-1e+300-1.7e+38j'), ('-0.5-0.5j', '-inf-1.7e+38j'), ('-0.5-0.5j', 'inf+1.7e+38j'), ('-0.5-0.5j', '1e+300+1.7e+38j'), ('-0.5-0.5j', '-1e+300-1.7e+38j'), ('-1e-30+0j', '-inf+1.7e+38j'), ('-1e-30+0j', 'inf-1.7e+38j'), ('-1e-30+0j', '1e+38-1e+300j'), ('-1e-30+0j', '1e+38-infj'), ('-1e-30+0j', '-1e+38+1e+300j'), ('-1e-30+0j', '-1e+38+infj'), ('-1e-30+0j', '1e+300-1.7e+38j'), ('-1e-30+0j', '-1e+300+1.7e+38j'), ('-3e+30+1j', '-inf-1.7e+38j'), ('-3e+30+1j', 'inf+1.7e+38j'), ('-3e+30+1j', '1e+38+1e+300j'), ('-3e+30+1j', '1e+38+infj'), ('-3e+30+1j', '-1e+38-1e+300j'), ('-3e+30+1j', '-1e+38-infj'), ('-3e+30+1j', '1e+300+1.7e+38j'), ('-3e+30+1j', '-1e+300-1.7e+38j'), ('0.01+0.01j', '1e+38-1e+300j'), ('0.01+0.01j', '1e+38-infj'), ('0.01+0.01j', '-1e+38+1e+300j'), ('0.01+0.01j', '-1e+38+infj'), ('-0+0.001j', '1e+38-1e+300j'), ('-0+0.001j', '1e+38-infj'), ('-0+0.001j', '-1e+38+1e+300j'), ('-0+0.001j', '-1e+38+infj')]\nfor T in (np.complex64, np.complex128):\n    for z, w in pairs:\n        zs, ws = T(complex(z)), T(complex(w))\n        r1, r2 = zs ** ws, np.power(np.array([zs]), np.array([ws]))[0]\n        print(T.__name__, z, w, cat(r1.real) + cat(r1.imag), cat(r2.real) + cat(r2.imag))\n";
+  const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", code], { encoding: "utf8" });
+  assert.deepEqual(out.trimEnd().split("\n"), [
+    "complex64 -2 -inf-1.7e+38j nn nn",
+    "complex64 -2 inf+1.7e+38j nn nn",
+    "complex64 -2 1e+300+1.7e+38j nn nn",
+    "complex64 -2 -1e+300-1.7e+38j nn nn",
+    "complex64 -2+1j -inf-1.7e+38j nn nn",
+    "complex64 -2+1j inf+1.7e+38j nn nn",
+    "complex64 -2+1j 1e+300+1.7e+38j nn nn",
+    "complex64 -2+1j -1e+300-1.7e+38j nn nn",
+    "complex64 -0.5-0.5j -inf-1.7e+38j nn nn",
+    "complex64 -0.5-0.5j inf+1.7e+38j nn nn",
+    "complex64 -0.5-0.5j 1e+300+1.7e+38j nn nn",
+    "complex64 -0.5-0.5j -1e+300-1.7e+38j nn nn",
+    "complex64 -1e-30+0j -inf+1.7e+38j nn nn",
+    "complex64 -1e-30+0j inf-1.7e+38j nn nn",
+    "complex64 -1e-30+0j 1e+38-1e+300j nn nn",
+    "complex64 -1e-30+0j 1e+38-infj nn nn",
+    "complex64 -1e-30+0j -1e+38+1e+300j nn nn",
+    "complex64 -1e-30+0j -1e+38+infj nn nn",
+    "complex64 -1e-30+0j 1e+300-1.7e+38j nn nn",
+    "complex64 -1e-30+0j -1e+300+1.7e+38j nn nn",
+    "complex64 -3e+30+1j -inf-1.7e+38j nn nn",
+    "complex64 -3e+30+1j inf+1.7e+38j nn nn",
+    "complex64 -3e+30+1j 1e+38+1e+300j nn nn",
+    "complex64 -3e+30+1j 1e+38+infj nn nn",
+    "complex64 -3e+30+1j -1e+38-1e+300j nn nn",
+    "complex64 -3e+30+1j -1e+38-infj nn nn",
+    "complex64 -3e+30+1j 1e+300+1.7e+38j nn nn",
+    "complex64 -3e+30+1j -1e+300-1.7e+38j nn nn",
+    "complex64 0.01+0.01j 1e+38-1e+300j nn nn",
+    "complex64 0.01+0.01j 1e+38-infj nn nn",
+    "complex64 0.01+0.01j -1e+38+1e+300j nn nn",
+    "complex64 0.01+0.01j -1e+38+infj nn nn",
+    "complex64 -0+0.001j 1e+38-1e+300j nn nn",
+    "complex64 -0+0.001j 1e+38-infj nn nn",
+    "complex64 -0+0.001j -1e+38+1e+300j nn nn",
+    "complex64 -0+0.001j -1e+38+infj nn nn",
+    "complex128 -2 -inf-1.7e+38j +0-0 +0-0",
+    "complex128 -2 inf+1.7e+38j In In",
+    "complex128 -2 1e+300+1.7e+38j ii ii",
+    "complex128 -2 -1e+300-1.7e+38j -0+0 -0+0",
+    "complex128 -2+1j -inf-1.7e+38j +0-0 +0-0",
+    "complex128 -2+1j inf+1.7e+38j In In",
+    "complex128 -2+1j 1e+300+1.7e+38j iI iI",
+    "complex128 -2+1j -1e+300-1.7e+38j -0-0 -0-0",
+    "complex128 -0.5-0.5j -inf-1.7e+38j In In",
+    "complex128 -0.5-0.5j inf+1.7e+38j +0-0 +0-0",
+    "complex128 -0.5-0.5j 1e+300+1.7e+38j -0+0 -0+0",
+    "complex128 -0.5-0.5j -1e+300-1.7e+38j ii ii",
+    "complex128 -1e-30+0j -inf+1.7e+38j In In",
+    "complex128 -1e-30+0j inf-1.7e+38j +0+0 +0+0",
+    "complex128 -1e-30+0j 1e+38-1e+300j Ii Ii",
+    "complex128 -1e-30+0j 1e+38-infj In In",
+    "complex128 -1e-30+0j -1e+38+1e+300j +0+0 +0+0",
+    "complex128 -1e-30+0j -1e+38+infj +0-0 +0-0",
+    "complex128 -1e-30+0j 1e+300-1.7e+38j -0-0 -0-0",
+    "complex128 -1e-30+0j -1e+300+1.7e+38j iI iI",
+    "complex128 -3e+30+1j -inf-1.7e+38j +0-0 +0-0",
+    "complex128 -3e+30+1j inf+1.7e+38j In In",
+    "complex128 -3e+30+1j 1e+38+1e+300j -0-0 -0-0",
+    "complex128 -3e+30+1j 1e+38+infj +0+0 +0+0",
+    "complex128 -3e+30+1j -1e+38-1e+300j iI iI",
+    "complex128 -3e+30+1j -1e+38-infj In In",
+    "complex128 -3e+30+1j 1e+300+1.7e+38j ii ii",
+    "complex128 -3e+30+1j -1e+300-1.7e+38j -0+0 -0+0",
+    "complex128 0.01+0.01j 1e+38-1e+300j iI iI",
+    "complex128 0.01+0.01j 1e+38-infj In In",
+    "complex128 0.01+0.01j -1e+38+1e+300j -0-0 -0-0",
+    "complex128 0.01+0.01j -1e+38+infj +0-0 +0-0",
+    "complex128 -0+0.001j 1e+38-1e+300j Ii Ii",
+    "complex128 -0+0.001j 1e+38-infj In In",
+    "complex128 -0+0.001j -1e+38+1e+300j +0+0 +0+0",
+    "complex128 -0+0.001j -1e+38+infj +0-0 +0-0",
+  ]);
+});
+
+// The final review round's HOLD at 3946da70 (finding 3): the in-place symbol names only the in-place operation's own
+// binary refusal, matched by its operator and operands; an operation a nested __str__ runs on the same operands,
+// self.pattern - self inside p %= item, names its own '-', as CPython 3.14.10's (with the controls beside it).
+test("an in-place operator's symbol: not inherited by a nested operation on the same operands", () => {
+  const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", "class Label:\n    def __str__(self):\n        return self.pattern - self\ndef nested_sub():\n    p = '%s'\n    item = Label()\n    item.pattern = p\n    p %= item\nclass Label2:\n    def __str__(self):\n        return str(1 + None)\ndef nested_add():\n    p = '%s'\n    p %= Label2()\ndef own():\n    x = 1\n    x += None\ndef own_mod():\n    x = 1.5\n    x %= 'a'\nfor f in (nested_sub, nested_add, own, own_mod):\n    try:\n        f()\n    except TypeError as e:\n        print(f.__name__, e)\n"], { encoding: "utf8" });
+  assert.deepEqual(out.trimEnd().split("\n"), [
+    "nested_sub unsupported operand type(s) for -: 'str' and 'Label'",
+    "nested_add unsupported operand type(s) for +: 'int' and 'NoneType'",
+    "own unsupported operand type(s) for +=: 'int' and 'NoneType'",
+    "own_mod unsupported operand type(s) for %=: 'float' and 'str'",
+  ]);
+});
+
 // pypi-tests/mpmath is the pinned listing of upstream's suite, but its per-PR gate is bench/mpmath/compare.py (CI's
 // numeric group; SOURCE.json's "gate"; @sagebrush's ruling, Nov 9). So that the two can't drift apart: CI must
 // still run compare.py over the same mpmath release, compare.py must still run every test_*.py of mpmath's own

@@ -391,3 +391,16 @@ test("solve_ivp events: one-element array values and complex values, as SciPy's"
     "complex event imaginary crossing (0, [[0.25]])",
   ]);
 });
+
+// The final review round's HOLD at 3946da70 (finding 2): an event value with a NaN part compares with 0 as NumPy's
+// complex comparisons do, False either way, as a real NaN, so it neither crosses nor stops the integration: SciPy
+// 1.18.1 completes to 1.0 with no events; the finite controls stop at 0.4.
+test("solve_ivp events: a complex value with a NaN part never crosses, as SciPy's", () => {
+  assert.deepEqual(py("import warnings\nimport numpy as np\nfrom scipy.integrate import solve_ivp\nwarnings.simplefilter(\"ignore\")\nnan = float(\"nan\")\ndef run(label, ev, terminal=True):\n    ev.terminal = terminal\n    r = solve_ivp(lambda t, y: 0*y, (0, 1), [1.], first_step=.25, events=ev)\n    print(label, int(r.status), float(r.t[-1]), [[float(v) for v in e] for e in r.t_events])\nrun(\"complex NaN imaginary part\", lambda t, y: np.complex128(complex(t - .4, nan)))\nrun(\"complex NaN real part\", lambda t, y: np.complex128(complex(nan, t - .4)))\nrun(\"real NaN\", lambda t, y: nan if t > .3 else t - .4)\nrun(\"complex finite control\", lambda t, y: np.complex128(complex(t - .4, 1.)))\nrun(\"real control\", lambda t, y: t - .4)\n").trimEnd().split("\n"), [
+    "complex NaN imaginary part 0 1.0 [[]]",
+    "complex NaN real part 0 1.0 [[]]",
+    "real NaN 0 1.0 [[]]",
+    "complex finite control 1 0.4 [[0.4]]",
+    "real control 1 0.4 [[0.4]]",
+  ]);
+});

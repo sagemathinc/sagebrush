@@ -444,10 +444,10 @@ function seqRepeat(seq: any, n: any): any {
 }
 export function binaryDunder(a: any, b: any, op: string): any {
   const [name, rname, sym0] = OPS[op];
-  // (the in-place symbol only for the in-place operation's own operands: an operation on others, one a __str__
-  // that '%s' %= Label() calls runs, 1 + None, names its own '+', as CPython's)
+  // (the in-place symbol only for the in-place operation's own binary operator and operands: another one, one a
+  // __str__ that '%s' %= Label() calls runs, 1 + None or self.pattern - self, names its own '+' or '-', as CPython's)
   let sym = sym0;
-  if (inplaceSym !== null && inplaceA === a && inplaceB === b) {
+  if (inplaceSym !== null && inplaceOp === op && inplaceA === a && inplaceB === b) {
     sym = inplaceSym;
     inplaceSym = null;
   }
@@ -532,7 +532,7 @@ function numPrim(x: any): boolean {
 }
 // (the in-place operator whose binary fallback runs, by its symbol: that fallback's refusal names it, "+=", as
 // CPython's binary_iop1 does; the first binaryDunder reached takes it, so an operation a dunder runs names its own)
-let inplaceSym: string | null = null, inplaceA: any = undefined, inplaceB: any = undefined;
+let inplaceSym: string | null = null, inplaceOp: string | null = null, inplaceA: any = undefined, inplaceB: any = undefined;
 function inplace(a: any, b: any, op: string, iname: string): any {
   if (numPrim(a) && numPrim(b)) return BIN[op](a, b);
   const f = special(a, iname);
@@ -541,12 +541,13 @@ function inplace(a: any, b: any, op: string, iname: string): any {
     if (r !== NotImplemented) return r;
   }
   inplaceSym = op === "pow" ? "**=" : OPS[op][2] + "=";
+  inplaceOp = op;
   inplaceA = a;
   inplaceB = b;
   try {
     return BIN[op](a, b);
   } finally {
-    inplaceSym = inplaceA = inplaceB = null;
+    inplaceSym = inplaceOp = inplaceA = inplaceB = null;
   }
 }
 
