@@ -128,13 +128,33 @@ const WIDE_UNIT = /^node-tests(?:\.\d{1,4}\+?)?$/;
 // (every kept line at most TAIL_LINE_MAX bytes, by bytes not characters: a line of wide characters too (Codex on #6514))
 export const TAIL_LINE_MAX = 4096;
 export const tailBounds = (unit) => (typeof unit === "string" && WIDE_UNIT.test(unit) ? { lines: TAIL_WIDE_LINES, max: TAIL_WIDE_MAX } : { lines: TAIL_LINES, max: TAIL_JOB_MAX });
-// (cap: a tighter byte bound for this tail, as addTails gives a wide tail so it never crowds out another job's)
-export function boundTail(lines, unit = null, cap = Infinity) {
+// ---- a failing job's result lines from anywhere in it (sage2's engine-rust flake, the coordinator's OK, Dec 11): a test
+// runner's own per-test result line (nextest's FAIL [ 1.234s] crate path::test, SIGSEGV [...], TIMEOUT [...]) can come
+// long before the job's end, and the if: always() steps after it push it out of the tail. TAILER keeps, per failing job
+// run, up to MARK_KEEP such lines from the whole run; they go first in that unit's tail, redacted as every line is, within
+// the unit's SAME bounds (lines and bytes: the controller's readTails is unchanged), at most MARK_MAX bytes of them, the
+// tail's oldest lines giving way. Only lines that start (after spaces) with one of these words and " [" count
+export const MARK_RE = /^\s*(?:FAIL|SIGSEGV|SIGABRT|SIGKILL|SIGBUS|SIGILL|TIMEOUT|LEAK|LEAK-FAIL) \[/;
+export const MARK_KEEP = 8, MARK_MAX = 1024, MARK_LINE_MAX = 512;
+// (cap: a tighter byte bound for this tail, as addTails gives a wide tail so it never crowds out another job's; marks: the
+//  run's result lines (MARK_RE) from anywhere in it, kept first)
+export function boundTail(lines, unit = null, cap = Infinity, marks = []) {
   const b = tailBounds(unit);
   const max = Math.max(0, Math.min(b.max, cap));
   let out = lines.slice(-b.lines).map(redactLine).filter(Boolean).map((l) => clip(l, Math.min(TAIL_LINE_MAX, max)));
-  while (out.length && Buffer.byteLength(out.join("\n")) > max) out = out.slice(1);
-  return out;
+  // (marks not already in the tail, each at most MARK_LINE_MAX bytes, at most MARK_KEEP of them and MARK_MAX bytes in all)
+  let m = [];
+  for (const raw of Array.isArray(marks) ? marks : []) {
+    if (typeof raw !== "string" || !MARK_RE.test(raw)) continue;
+    const l = clip(redactLine(raw), Math.min(MARK_LINE_MAX, max));
+    if (!l || out.includes(l) || m.includes(l)) continue;
+    if (m.length >= MARK_KEEP || Buffer.byteLength([...m, l].join("\n")) > Math.min(MARK_MAX, max)) break;
+    m.push(l);
+  }
+  // (the tail gives way: at most b.lines lines and max bytes with the marks in front)
+  out = out.slice(Math.max(0, out.length - (b.lines - m.length)));
+  while (out.length && Buffer.byteLength([...m, ...out].join("\n")) > max) out = out.slice(1);
+  return m.length && !out.length && Buffer.byteLength(m.join("\n")) > max ? [] : [...m, ...out];
 }
 // (the window TAILER keeps per failing run: the widest unit's, trimmed per unit afterwards)
 export const TAILER_KEEP = TAIL_WIDE_LINES;
@@ -150,15 +170,16 @@ export function addTails(acc, kept, units) {
     // (a run whose tail has no text left after redaction doesn't take its unit: a later run of the same unit can (Codex
     //  on #6514: three failing combinations under node-tests.0+, the first all blank lines))
     const lines = k.lines.map(String);
-    if (!boundTail(lines, unit).length) continue;
-    todo.push({ unit, lines });
+    const marks = Array.isArray(k.marks) ? k.marks.map(String) : [];
+    if (!boundTail(lines, unit, Infinity, marks).length) continue;
+    todo.push({ unit, lines, marks });
   }
   const room = Math.max(0, TAIL_JOBS - Object.keys(acc).length);
   const list = todo.slice(0, room);
-  for (const [i, { unit, lines }] of list.entries()) {
+  for (const [i, { unit, lines, marks }] of list.entries()) {
     const used = Object.values(acc).reduce((n, l) => n + Buffer.byteLength(l.join("\n")), 0);
     const reserve = (list.length - i - 1) * TAIL_JOB_MAX;
-    const t = boundTail(lines, unit, TAIL_ALL_MAX - used - reserve);
+    const t = boundTail(lines, unit, TAIL_ALL_MAX - used - reserve, marks);
     if (t.length && used + Buffer.byteLength(t.join("\n")) <= TAIL_ALL_MAX) acc[unit] = t;
   }
   return acc;
@@ -166,12 +187,14 @@ export function addTails(acc, kept, units) {
 // Runs a command with its output passed straight through, and keeps, by ci-local's job markers, each failing job run's
 // last lines (at most `keep` lines each, `jobs` job runs), written as JSON to path when the command ends; its exit code
 // is the command's.  Nothing but the marked runs' own lines is kept: the summary after the last job isn't
-export const TAILER = `import collections, json, os, signal, subprocess, sys
+export const TAILER = `import collections, json, os, re, signal, subprocess, sys
 path, keep, jobs = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+# (a test runner's per-test result line from anywhere in the run (worker-run's MARK_RE, the same words), the last 8 kept)
+MARK = re.compile(r"^\\s*(?:FAIL|SIGSEGV|SIGABRT|SIGKILL|SIGBUS|SIGILL|TIMEOUT|LEAK|LEAK-FAIL) \\[")
 p = subprocess.Popen(sys.argv[4:], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 for s in (signal.SIGTERM, signal.SIGHUP):
     signal.signal(s, lambda n, f: p.send_signal(n))
-out, cur, buf = [], None, collections.deque(maxlen=keep)
+out, cur, buf, marks = [], None, collections.deque(maxlen=keep), collections.deque(maxlen=8)
 # (read in pieces of at most 64 KB, so one huge line never has to fit in memory: each piece passes through and is
 #  kept, if at all, cut to 4 KB)
 for raw in iter(lambda: p.stdout.readline(65536), b""):
@@ -187,16 +210,18 @@ for raw in iter(lambda: p.stdout.readline(65536), b""):
     if line.startswith("::ci-local-job:: "):
         w = line.split()
         if len(w) == 4 and w[1] == "start" and w[3].isdigit():
-            cur, buf = (w[2], int(w[3])), collections.deque(maxlen=keep)
+            cur, buf, marks = (w[2], int(w[3])), collections.deque(maxlen=keep), collections.deque(maxlen=8)
         elif len(w) == 5 and w[1] == "end" and cur == (w[2], int(w[3]) if w[3].isdigit() else None):
             if w[4] == "fail" and len(out) < jobs:
-                out.append({"name": cur[0], "index": cur[1], "lines": list(buf)})
+                out.append({"name": cur[0], "index": cur[1], "lines": list(buf), "marks": list(marks)})
             cur = None
         continue
     # (a blank line takes no place in the window: the tail drops blank lines anyway, so they never push out a line that
     #  says something (ci-local's own line starts with one): Codex's final round on #7925)
     if cur is not None and line.strip():
         buf.append(line[:4096])
+        if MARK.match(line):
+            marks.append(line[:4096])
 code = p.wait()
 # (0600, and removed by worker-run as soon as it's read: the lines in it aren't redacted yet)
 fd = os.open(path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
