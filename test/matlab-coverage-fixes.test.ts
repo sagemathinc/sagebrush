@@ -908,3 +908,20 @@ test("regex: (?x inside a character class is not the free-spacing flag (TESTS on
   ].join("\n"))).map((l) => l.trim());
   assert.deepEqual(out, ["1", "a!"], out.join("\n"));
 });
+
+test("regex: the 'freespacing' option's # comment holding [ before a named group; a single's signaling NaN bits kept by fread, num2hex and format hex (Codex train review on #12160)", () => {
+  const d = mkdtempSync(join(tmpdir(), "sb-snan32-"));
+  try {
+    const f = join(d, "snan32.bin");
+    require("node:fs").writeFileSync(f, Buffer.from([0x34, 0x12, 0x80, 0x7f, 0x00, 0x00, 0x80, 0x3f]));
+    const out = lines(run([
+      "disp(regexp('a',sprintf('# [ inside a comment\\n(?<key>a)'),'freespacing','once'))",
+      "t = regexp('a',sprintf('# [ x\\n(?<key>a)'),'names','freespacing'); disp(t.key)",
+      `fid = fopen('${f}','r'); v = fread(fid, [2 1], '*single'); fclose(fid); disp(class(v)); disp(num2hex(v))`,
+      "format hex; disp(v)",
+    ].join("\n"))).map((l) => l.trim());
+    assert.deepEqual(out, ["1", "a", "single", "7f801234", "3f800000", "7f801234", "3f800000"], out.join("\n"));
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+});

@@ -4106,11 +4106,15 @@ def _nan_payload(x, single=False):
 
 
 def _hex_double(x, single=False):
-    """a value's bits in hex (MATLAB's NaN, as its own constant, has the sign bit set)"""
+    """a value's bits in hex (MATLAB's NaN, as its own constant, has the sign bit set); x may be the stored element
+    itself (a numpy float32 or float64), whose bits are read as they are: a single's signaling NaN read from a file
+    keeps its quiet bit clear, which a Python float would set (Codex train review on #12160)"""
     import struct as _struct
-    if x != x and not _nan_payload(x, single):
+    if x != x and not _nan_payload(float(x), single):
         return "fff80000"[:8] if single else "fff8000000000000"
     if single:
+        if isinstance(x, np.float32):
+            return "%08x" % int.from_bytes(x.tobytes(), "little")
         return _struct.pack(">f", x).hex()
     return _struct.pack(">d", x).hex()
 
@@ -4180,7 +4184,9 @@ def _alt_blocks(M, a, cls, scalar, rows, cols):
         if cplx:
             texts = [["   %s   %si" % (_hex_double(float(R[i, j]), single), _hex_double(float(I[i, j]), single)) for i in range(rows)] for j in range(cols)]
             return _matrix_rows(texts, len(texts[0][0]) if rows and cols else 0, rows, cols)
-        texts = [[_hex_double(float(R[i, j]), single) for i in range(rows)] for j in range(cols)]
+        # (a single's elements as stored, float32, not R's doubles, which quiet a signaling NaN)
+        S = M if single and M.dtype == np.float32 else R
+        texts = [[_hex_double(S[i, j] if S is M else float(R[i, j]), single) for i in range(rows)] for j in range(cols)]
         return _matrix_rows(texts, (8 if single else 16) + 3, rows, cols)
     if mode == "bank":
         # (two decimals, a complex number's real part alone; 0 itself as 0)
@@ -10094,7 +10100,7 @@ def _group_names(p, freespacing=False):
     return out
 
 
-def _regex(p):
+def _regex(p, freespacing=False):
     """MATLAB's regular expression syntax as Python's: a named group (?<name>...) as (?P<name>...), outside a
     character class, a comment (?#...) and an escape only ([(?<] is the class of the three characters, audit B1852;
     [a[] is the class of a and [, and (?# [) a comment, Codex round 1 on #9253)"""
@@ -10102,8 +10108,9 @@ def _regex(p):
         return p
     out, i, n = [], 0, len(p)
     # (free-spacing mode, from a (?x) or (?x:...) flag group outside a character class on: # starts a comment to the
-    # end of the line, Codex final round on #9253; a [(?x] class is three characters, TESTS on #9253)
-    xmode = False
+    # end of the line, Codex final round on #9253; a [(?x] class is three characters, TESTS on #9253; or from the start
+    # with regexp's 'freespacing' option, Codex train review on #12160)
+    xmode = freespacing
     while i < n:
         c = p[i]
         if c == "\\" and i + 1 < n:
@@ -10336,7 +10343,7 @@ def _regexp(nargout, s, pat, opts, flags):
             raise _err("regexp: the option '%s' is not supported in Sagebrush." % _text(o))
     if not wanted:
         wanted = ["start", "end", "tokenextents", "match", "tokens", "names", "split"]
-    rx = _re.compile(_regex(_text(pat)), flags)
+    rx = _re.compile(_regex(_text(pat), bool(flags & _re.VERBOSE)), flags)
     # (the matches kept, and per match the outputs asked for, admitted as they are found:
     # each match holds its groups, start and end a number each, match and split a char
     # array, tokens, tokenExtents and names one entry per group; past _MATCH_SLOTS the call

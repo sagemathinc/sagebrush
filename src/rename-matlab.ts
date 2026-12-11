@@ -21,6 +21,8 @@ import { lex, matlabToPython } from "./matlab";
 type Tok = ReturnType<typeof lex>[number];
 
 const DYNAMIC = new Set(["eval", "evalin", "evalc", "assignin", "exist", "clear", "clearvars", "save", "load", "who", "whos", "inputname", "isvarname"]);
+// (the functions whose arguments may be patterns selecting workspace names: who x*, clear -regexp ^x)
+const SELECTS = new Set(["who", "whos", "clear", "clearvars", "save", "load"]);
 const OPENERS = new Set(["if", "for", "parfor", "while", "switch", "try"]);
 
 interface Occ {
@@ -91,10 +93,24 @@ function reachesWorkspace(toks: Tok[]): boolean {
     }
     if (!rhsNames) vars.add(t.v);
   }
+  // (an anonymous function's parameter named who, load, ... is its own in its body, @(who) who+1: not the function,
+  // Codex train review on #12160)
+  const anon = new Map<string, [number, number][]>();
+  const anonParam = (k: number) => {
+    const v = toks[k].v;
+    if (!anon.has(v)) anon.set(v, anonScopes(toks, new RegExp(`^${v}$`)));
+    return anon.get(v)!.some(([a, b]) => k >= a && k <= b);
+  };
+  // (a pattern that selects workspace names, who x* or clear('x*') or save f -regexp ^x: it reaches names it does not
+  // spell, a generated xʹ2 among them, Codex train review on #12160)
+  const pattern = (a: string) => a.includes("*") || /^-regexp$/i.test(a);
   return toks.some((t, k) => {
     if (field(k) || vars.has(t.v)) return false;
+    if (t.t === "id" && DYNAMIC.has(t.v) && anonParam(k)) return false;
     if (t.t === "id" && (t.v === "who" || t.v === "whos")) return true;
     if (t.t === "cmd" && (t.v === "who" || t.v === "whos") && !t.args?.length) return true;
+    if (t.t === "cmd" && SELECTS.has(t.v) && t.args?.some(pattern)) return true;
+    if (t.t === "id" && SELECTS.has(t.v) && toks[k + 1]?.t === "op" && toks[k + 1].v === "(" && literalArgs(toks, k + 1).some(pattern)) return true;
     return t.t === "id" && DYNAMIC.has(t.v) && toks[k + 1]?.t === "op" && toks[k + 1].v === "(" && !argsLiteral(toks, k + 1);
   });
 }
@@ -110,6 +126,19 @@ export function matlabReachesWorkspace(source: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** The string literal arguments' texts of the call whose ( is at `open`, to its closing ). */
+function literalArgs(toks: Tok[], open: number): string[] {
+  const out: string[] = [];
+  let d = 0;
+  for (let j = open; j < toks.length; j++) {
+    const t = toks[j];
+    if (t.t === "op" && "([{".includes(t.v)) d++;
+    else if (t.t === "op" && ")]}".includes(t.v)) { if (--d === 0) break; }
+    else if (d === 1 && (t.t === "str" || t.t === "dqstr")) out.push(t.v);
+  }
+  return out;
 }
 
 /** Whether the call whose ( is at `open` has only string literals as arguments (or none). */

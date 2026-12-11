@@ -82,6 +82,10 @@ def fread_(nargout, fid, size=None, precision=None, skip=None, machinefmt=None):
             raise _err("Invalid size argument.", "MATLAB:fread:InvalidSize")
     raw = h.fh.raw
     vals = []
+    # (a single read as a single: its bits as they are, kept apart from the doubles below, which would set a signaling
+    # NaN's quiet bit, Codex train review on #12160)
+    keep32 = code == "f" and ocls == "single"
+    bits32 = []
     if cls == "char" and not gap:
         # (characters in UTF-8: as many as asked for, each of its bytes)
         while want is None or len(vals) < want:
@@ -98,6 +102,8 @@ def fread_(nargout, fid, size=None, precision=None, skip=None, machinefmt=None):
         if len(b) < nbytes:
             break
         vals.append(struct.unpack((">" if big else "<") + code, b)[0])
+        if keep32:
+            bits32.append(struct.unpack((">" if big else "<") + "I", b)[0])
         if gap:
             raw.seek(gap, 1)
     count = float(len(vals))
@@ -114,6 +120,8 @@ def fread_(nargout, fid, size=None, precision=None, skip=None, machinefmt=None):
     else:
         A = np.zeros((0, 0))
     A = np.ascontiguousarray(A)
+    if keep32 and A.size:
+        A = np.ascontiguousarray(np.frombuffer(struct.pack("<%dI" % A.size, *(bits32 + [0] * (A.size - len(bits32)))), "<f4").reshape(A.shape))
     if ocls == "char":
         out = Char(A)
     elif ocls == "double":
@@ -444,6 +452,10 @@ def num2hex_(x):
     M = _md(x)
     if np.iscomplexobj(M):
         raise _err("num2hex: complex values are not supported in Sagebrush.")
+    if cls == "single" and _m._arr(x).dtype == np.float32:
+        # (a single's elements as stored: through a double, a signaling NaN's quiet bit would be set, Codex train
+        # review on #12160)
+        M = np.transpose(_m._arr(x))
     flat = np.transpose(M).reshape(-1)
     vals = [float(v) for v in flat]
     # (each element's bits as stored: a NaN's payload and signaling bit are kept only there, a Python float may quiet

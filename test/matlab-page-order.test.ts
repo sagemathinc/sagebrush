@@ -165,3 +165,30 @@ test("MATLAB page-order scoping: a later cell that makes who or load a variable 
   assert.notEqual(rr("x=11;", "x=22;", "load=[10 20]; fprintf('%d\\n',load(2));", "fprintf('%d\\n',x);"), null);
   assert.equal(rr("x=11;", "x=22;", "exist = exist('x','var');", "disp(x)"), null);
 });
+
+test("MATLAB page-order scoping: an anonymous parameter named who is its own; who, clear and save with a pattern refuse (Codex train review on #12160)", async () => {
+  const cells = (...codes: string[]) => codes.map((code, i) => ({ id: "c" + i, code, defines: /^x\s*=/.test(code), reads: /\bx\b/.test(code) && !/^x\s*=/.test(code) }));
+  const rr = (...codes: string[]) => renameRedefinitions(cells(...codes), "x", new Set(["x"]), "matlab", S);
+  // (@(who) who+1: the parameter, not the function listing the workspace)
+  assert.deepEqual([...rr("x=11;", "x=22;", "f=@(who) who+1; disp(f(x));", "disp(x);")!.values()].slice(-2), [`f=@(who) who+1; disp(f(x${S}2));`, `disp(x${S}2);`]);
+  // (but who outside the anonymous function still refuses)
+  assert.equal(rr("x=11;", "x=22;", "f=@(who) who+1; who", "disp(x);"), null);
+  // (a pattern selects the generated name too: who x*, whos -regexp, clear('x*'), save with a wildcard; the pattern is
+  // not a read of x, as the notebook's analysis finds none there)
+  for (const c of ["who x*", "whos -regexp ^x", "clear x*", "clear('x*');", "save('v.mat','-regexp','^x');", "clearvars x*"]) {
+    const cs = cells("x=11;", "x=22;", c, "disp(x);");
+    cs[2].reads = false;
+    assert.equal(renameRedefinitions(cs, "x", new Set(["x"]), "matlab", S), null, c);
+  }
+  const interp = await startInterpreter({ mode: "matlab" });
+  try {
+    const out = new Map<string, string>();
+    const code = ["x=11;", "x=22;", "f=@(who) who+1; disp(f(x));", "disp(x);"];
+    const r = await runCells(interp, code.map((c, i) => ({ key: "c" + i, code: c })), {
+      mode: "matlab", seedOf: () => "0".repeat(64), timeoutMs: 60_000,
+      onMessage: (k, m) => { if (m.stream === "stdout") out.set(k, (out.get(k) ?? "") + String(m.text ?? "")); },
+    });
+    assert.deepEqual([[...r.failed], [...r.cancelled]], [[], []]);
+    assert.deepEqual([out.get("c2"), out.get("c3")], ["    23\n", "    22\n"]);
+  } finally { await interp.close(); }
+});
