@@ -71,6 +71,9 @@ export async function openTemplate(host: Host): Promise<void> {
   let edited = false;
   // (the rows were read again as a write landed, and aren't measured yet: Save outline and the PDF held until they are)
   let reloading = false;
+  // (rows read again from the headings as a write landed whose budgets haven't been measured yet, nor set by the
+  // instructor since: their measure sets them, even once another row's budget has been set)
+  let unbudgeted = new Set<Exercise>();
   const contentOf = new Map<string, number>();
 
   const paperSel = el("select", {}, el("option", { value: "letter", textContent: "Letter" }), el("option", { value: "a4", textContent: "A4" }));
@@ -113,7 +116,8 @@ export async function openTemplate(host: Host): Promise<void> {
     if (gen !== measuring) return false;
     contentOf.clear();
     secs.forEach((s, i) => contentOf.set(s.exercise.id, contentPages(measured[i], paper)));
-    if (fresh) for (const e of rows) e.pages = Math.min(LIMITS.pages, Math.max(1, (contentOf.get(e.id) ?? 0) + 1));
+    for (const e of rows) if (fresh || unbudgeted.has(e)) e.pages = Math.min(LIMITS.pages, Math.max(1, (contentOf.get(e.id) ?? 0) + 1));
+    unbudgeted.clear();
     return true;
   }
 
@@ -126,7 +130,7 @@ export async function openTemplate(host: Host): Promise<void> {
       title.addEventListener("input", () => { e.title = title.value.trim() || e.title; edited = true; drawList(); });
       const pages = el("input", { type: "number", min: "1", max: String(LIMITS.pages), value: String(e.pages) });
       pages.setAttribute("aria-label", `${e.title}'s pages`);
-      pages.addEventListener("input", () => { const n = Math.round(Number(pages.value)); if (n >= 1 && n <= LIMITS.pages) { e.pages = n; fresh = false; edited = true; drawList(); } });
+      pages.addEventListener("input", () => { const n = Math.round(Number(pages.value)); if (n >= 1 && n <= LIMITS.pages) { e.pages = n; fresh = false; unbudgeted.delete(e); edited = true; drawList(); } });
       const c = contentOf.get(e.id);
       const go = el("button", { type: "button", className: "link", textContent: "Go to", onclick: () => { close(); const l = live().get(e.cell); if (l) nb.select(l); } });
       const merge = el("button", { type: "button", className: "link", textContent: i ? "Merge up" : "Remove", title: i ? "Its cells join the exercise before" : "Its cells are left out of the PDF, as the front matter is", onclick: () => { rows.splice(i, 1); edited = true; void redraw(); } });
@@ -137,6 +141,7 @@ export async function openTemplate(host: Host): Promise<void> {
     removeBtn.disabled = busy;
     saveBtn.disabled = busy || reloading || !o;
     pdfBtn.disabled = reloading || !o;
+    copyBtn.disabled = reloading;
   }
   function drawStatus() {
     const total = 1 + rows.reduce((a, e) => a + e.pages, 0);
@@ -286,7 +291,10 @@ export async function openTemplate(host: Host): Promise<void> {
         paperSel.value = paper = found.outline?.paper ?? "letter";
         rows = (found.outline?.exercises ?? []).map((e) => ({ ...e }));
         fresh = found.source !== "saved";
+        unbudgeted = new Set(fresh ? rows : []);
         reloading = true;
+        // (the page list, its PDF and Save outline held until the rows read again are measured, drawn or not yet)
+        saveBtn.disabled = pdfBtn.disabled = copyBtn.disabled = true;
       }
       if (measured) draw();
       else { drawNote(); removeBtn.hidden = !saved; removeBtn.disabled = false; }

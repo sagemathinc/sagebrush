@@ -605,6 +605,7 @@ try {
       const hold = `(() => { window.__gsDecode = HTMLImageElement.prototype.decode; window.__gsImgs = []; HTMLImageElement.prototype.decode = function () { return new Promise((r) => window.__gsImgs.push(r)); }; return 1; })()`;
       const unhold = `(() => { HTMLImageElement.prototype.decode = window.__gsDecode; window.__gsImgs.splice(0).forEach((r) => r()); return 1; })()`;
       const saveHeld = `[...${tpl}.querySelectorAll("button")].find((b) => b.textContent === "Save outline").disabled`;
+      const otherHeld = `[...${tpl}.querySelectorAll("button")].filter((b) => /^(Template PDF…|Copy)$/.test(b.textContent)).every((b) => b.disabled)`;
       // (A saved with meta, its write (made by act) still under way as B is shown; A opened again from disk; B's rows
       // as a template finds them from the headings returned)
       const stale = async (meta, act) => {
@@ -650,19 +651,42 @@ try {
       const heldF = await until(`/Measuring/.test(${tpl}.innerText) && window.__gsImgs.length > 0`, 10000);
       await ev(land({}));
       await sleep(300);
-      const preF = await ev(`({ measuring: /Measuring/.test(${tpl}.innerText), held: ${tpl}.querySelectorAll("tr").length < 2 || ${saveHeld} })`);
+      const preF = await ev(`({ measuring: /Measuring/.test(${tpl}.innerText), held: ${tpl}.querySelectorAll("tr").length < 2 || ${saveHeld}, pdfCopy: ${otherHeld} })`);
       // (the measure of the rows read at open let finish; the next one, of the rows read again, may be held)
       await ev(`(() => { window.__gsImgs.splice(0).forEach((r) => r()); return 1; })()`);
       await until(`window.__gsImgs.length > 0 || (${measuredT})`, 10000);
-      const midF = await ev(`({ measuring: /Measuring/.test(${tpl}.innerText), held: ${tpl}.querySelectorAll("tr").length < 2 || ${saveHeld} })`);
+      const midF = await ev(`({ measuring: /Measuring/.test(${tpl}.innerText), held: ${tpl}.querySelectorAll("tr").length < 2 || ${saveHeld}, pdfCopy: ${otherHeld} })`);
       await ev(`(() => { sagebrush.notebook.saved = () => Promise.resolve(); return 1; })()`);
       await click("Save outline");
       await ev(unhold);
       ok(await until(`${measuredT} && !/Saving…/.test(${tpl}.innerText)`, 20000), "Remove outline landing as the reopened template measures, Save outline clicked: the template settles");
       rows = await rowsT();
       const kept = JSON.parse((await saved()) ?? "null");
-      ok(heldF && preF?.measuring && preF.held && (!midF?.measuring || midF.held), `...Save outline is held while the rows found from the headings are measured: ${JSON.stringify({ preF, midF })}`);
+      ok(heldF && preF?.measuring && preF.held && preF.pdfCopy && (!midF?.measuring || (midF.held && midF.pdfCopy)), `...Save outline, Template PDF… and Copy are held while the rows found from the headings are measured: ${JSON.stringify({ preF, midF })}`);
       ok(JSON.stringify(rows) === found && (kept === null || JSON.stringify(kept.exercises.map((e) => e.pages)) === JSON.stringify(JSON.parse(found).map((r) => r[1]))), `...and shows, and saves if anything, the measured budgets: ${JSON.stringify(rows)} (saved ${JSON.stringify(kept?.exercises?.map((e) => e.pages) ?? null)}, found ${found})`);
+      await ev(`${tpl}?.remove()`);
+      // (Remove outline lands once the reopened template has measured; Exercise 1's budget set while the rows found
+      // from the headings are measured: the others still get their measured budgets, and Template PDF… and Copy are
+      // held meanwhile)
+      const foundR = JSON.parse(await stale(outline([2, 2, 2]), () => click("Remove outline")));
+      await openT();
+      await until(`${measuredT} && /Saving…/.test(${tpl}.innerText)`, 20000);
+      await ev(hold);
+      await ev(land({}));
+      const heldB = await until(`/Measuring/.test(${tpl}.innerText) && window.__gsImgs.length > 0`, 10000);
+      const midB = await ev(`({ save: ${saveHeld}, pdfCopy: ${otherHeld} })`);
+      await pagesOf(1, 4);
+      await ev(unhold);
+      ok(await until(`${measuredT}`, 20000), "Remove outline landing, then a budget set as the rows found from the headings are measured: the template settles");
+      rows = await rowsT();
+      const wantB = JSON.stringify([4, ...foundR.slice(1).map((r) => r[1])]);
+      const freed = await ev(`!${saveHeld} && [...${tpl}.querySelectorAll("button")].filter((b) => /^(Template PDF…|Copy)$/.test(b.textContent)).every((b) => !b.disabled)`);
+      ok(heldB && midB?.save && midB.pdfCopy && freed, `...Save outline, Template PDF… and Copy held while they are measured, free after: ${JSON.stringify({ heldB, midB, freed })}`);
+      await ev(`(() => { sagebrush.notebook.saved = () => Promise.resolve(); return 1; })()`);
+      await click("Save outline");
+      await until(`/Saved in this notebook/.test(${tpl}.innerText)`, 5000);
+      const keptB = JSON.parse((await saved()) ?? "null");
+      ok(JSON.stringify(rows.map((r) => r[1])) === wantB && JSON.stringify(keptB?.exercises?.map((e) => e.pages)) === wantB, `...the budget set is kept and the others are measured, shown and saved as ${wantB}: ${JSON.stringify(rows)} (saved ${JSON.stringify(keptB?.exercises?.map((e) => e.pages) ?? null)})`);
       await ev(`${tpl}?.remove()`);
     }
     // (a save landing whose outline differs from the one read at open only in budgets that give both the same short
