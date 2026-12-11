@@ -269,11 +269,13 @@ def plan(local, remote, base, mode=BOTH, computer=None, case_insensitive=False, 
     if mode not in MODES:
         raise ValueError("mode is one of %s" % (MODES,))
     out = Plan(mode=mode, first=not base)
-    taken_keys = {p.casefold() for p in list(local) + list(remote)}
     folders = {p for p, r in remote.items() if r.kind == "folder"}
     folders_fid = {p: remote[p].fid for p in folders}
     remote = {p: r for p, r in remote.items() if r.kind != "folder"}
-    local_dirs, remote_dirs = _parents(local), _parents(remote) | folders
+    # (a listed folder implies its parents, as a file does)
+    local_dirs, remote_dirs = _parents(local), _parents(remote) | folders | _parents(folders)
+    # (every name in use on either side, folders too, implied or listed: a conflict copy takes none of them)
+    taken_keys = {p.casefold() for p in set(local) | set(remote) | local_dirs | remote_dirs}
     case_clash, case_dirs = set(), set()
     if case_insensitive:
         # (files and folders alike, every workspace path that names something: a folder implied by a file under it
@@ -288,11 +290,14 @@ def plan(local, remote, base, mode=BOTH, computer=None, case_insensitive=False, 
     # is acted on, since every action there would go through a parent that is a file on one side)
     clash_roots = {p for p in local if p in remote_dirs} | {p for p in remote if p in local_dirs}
 
+    # (a clashing folder by its name in any case: a third spelling here is the same folder on this filesystem)
+    case_dir_keys = {d.casefold() for d in case_dirs}
+
     def under_clash(p):
         q = p
         while "/" in q:
             q = q.rsplit("/", 1)[0]
-            if q in clash_roots or q in case_dirs:
+            if q in clash_roots or q.casefold() in case_dir_keys:
                 return True
         return False
 
