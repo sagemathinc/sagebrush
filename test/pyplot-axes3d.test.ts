@@ -147,3 +147,17 @@ test("shared 3-D axes' tick labels by value, kept by a later set_xticks without 
     "cla [[0.75], [0.75], [0.75]]\n" +
     "group [[0.5], [0.5], [0.5]] [[-3.0, 3.0], [-3.0, 3.0], [-3.0, 3.0]]\n");
 });
+
+test("a cleared follower shares its leader's current view and ticks again, the group's view kept; sharing again refreshes them; labels keyed by the exact integer locations (#4422)", () => {
+  const out = run("import matplotlib.pyplot as plt, numpy as np\nf = lambda t: [round(float(v), 6) for v in t]\nL = lambda ax, minor=False: [t.get_text() for t in ax.get_xticklabels(minor=minor)]\ndef three():\n    fig = plt.figure(); return fig, [fig.add_subplot(131 + i, projection='3d') for i in range(3)]\nfig, (a, b, c) = three()\nb.sharex(a); c.set_xlim(10, 20); c.set_xticks([12, 18], ['TWELVE', 'EIGHTEEN']); a.sharex(c); b.clear(); fig.canvas.draw()\nprint('1', [f(x.get_xlim()) for x in (a, b, c)], [L(x) for x in (a, b, c)])\nfig, (a, b, c) = three()\nb.sharex(a); c.set_xlim(10, 20); c.set_xticks([12, 18]); a.sharex(c); b.sharex(a); fig.canvas.draw()\nprint('2', f(b.get_xlim()), f(b.get_xticks()))\nfig, axs = plt.subplots(1, 2, subplot_kw={'projection': '3d'}, sharex=True)\naxs[0].set_xlim(3, 4); axs[1].cla(); print('2c', [f(x.get_xlim()) for x in axs]); axs[0].cla(); print('2d', [f(x.get_xlim()) for x in axs])\nax = plt.figure().add_subplot(projection='3d'); ax.set_xlim(2**53 - 512, 2**53 + 512)\nfor t in ([2**53, 2**53 + 1], [2.0**53, 2**53 + 1]):\n    ax.set_xticks(t, ['FIRST', 'SECOND']); ax.figure.canvas.draw(); print('3', L(ax))\nax.set_xticks([2**53, 2**53 + 1], ['FIRST', 'SECOND']); ax.set_xticks([2**53 + 1, 2**53]); ax.figure.canvas.draw(); print('3b', L(ax))\nax.set_xticks([2**53 + 1, 2**53], minor=True); ax.set_xticks([1, 2], ['p', 'q']); ax.set_xticks([1.0, 2.0]); ax.figure.canvas.draw(); print('3c', L(ax))\nax = plt.figure().add_subplot(projection='3d'); ax.set_xlim(2**53 - 512, 2**53 + 512); ax.set_xticks([2**53, 2**53 + 2])\nax.set_xticks([2**53 + 5, 2**53 + 6], ['m5', 'm6'], minor=True); ax.set_xticks([2**53 + 6, 2**53 + 2, 2**53 + 300], minor=True); ax.figure.canvas.draw(); print('3m', L(ax, True))");
+  assert.equal(out,
+    "1 [[10.0, 20.0], [10.0, 20.0], [10.0, 20.0]] [['TWELVE', 'EIGHTEEN'], ['TWELVE', 'EIGHTEEN'], ['TWELVE', 'EIGHTEEN']]\n" +
+    "2 [10.0, 20.0] [12.0, 18.0]\n" +
+    "2c [[3.0, 4.0], [3.0, 4.0]]\n" +
+    "2d [[-0.020833, 1.020833], [-0.020833, 1.020833]]\n" +
+    "3 ['FIRST', 'SECOND']\n" +
+    "3 ['SECOND', 'SECOND']\n" +
+    "3b ['SECOND', 'FIRST']\n" +
+    "3c ['p', 'q']\n" +
+    "3m ['m6', '']\n");
+});

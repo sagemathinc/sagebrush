@@ -121,14 +121,16 @@ class Axes3D(Axes):
             # (its locators and formatters), which clearing any of them resets; and the Axes it was shared with)
             self._ticker3 = {a: {} for a in _AXES}
             self._sharer3 = {a: None for a in _AXES}
-        for a in _AXES:
-            self._ticker3[a].clear()
-            # (an Axes cleared takes again the ticks of the Axes it shares, as Matplotlib's cla shares it again:
-            # those that Axes has now, when it has since joined another)
-            if self._sharer3[a] is not None:
-                self._ticker3[a] = self._sharer3[a]._ticker3[a]
+        for t in self._ticker3.values():
+            t.clear()
         self._datalim = {"x": [1 / 22, 21 / 22], "y": [1 / 22, 21 / 22], "z": [0.0, 1.0]}
-        self.autoscale_view()
+        sharer = self._sharer3
+        self.autoscale_view(scalex=sharer["x"] is None, scaley=sharer["y"] is None, scalez=sharer["z"] is None)
+        # (an axis shared with another Axes shared again, as Matplotlib's cla does: that Axes' view, autoscaling and
+        # ticks as it has them now, when it has since joined another; the view of the Axes sharing it kept)
+        for a in _AXES:
+            if sharer[a] is not None:
+                self._share3(a, sharer[a])
 
     def cla(self):
         """Everything drawn taken off, and the labels, ticks and limits as a new 3-D Axes has them; the view kept."""
@@ -313,8 +315,6 @@ class Axes3D(Axes):
     def _share3(self, a, other):
         if not isinstance(other, Axes3D):
             raise TypeError("a 3-D Axes shares its %s axis with another 3-D Axes, not %s" % (a, type(other).__name__))
-        if self._shared3[a] is other._shared3[a]:
-            return
         # (it takes the other's view and autoscaling, as Matplotlib's sharex)
         self._lim[a] = list(other._lim[a])
         self._autos[a] = [other._autos[a][0]]
@@ -366,14 +366,15 @@ class Axes3D(Axes):
         return mpl_ticks(lo, hi, nbins, three_d=True)
 
     def _minor3(self, a):
-        """the minor ticks set, but those at a major tick, as Matplotlib's get_minorticklocs"""
+        """the minor ticks set, but those at a major tick, as Matplotlib's get_minorticklocs: (location, key)"""
         lo, hi = self._lim[a]
-        return _minor_kept(self._ticker3[a].get("minor", []), self._ticks3(a), lo, hi, False)
+        t, major = self._ticker3[a], self._ticks3(a)
+        return [(v, k) for v, k in zip(t.get("minor", []), t.get("minor_keys", [])) if _minor_kept([v], major, lo, hi, False)]
 
     def _get_ticks3(self, a, minor):
         import numpy as np
         if minor:
-            return np.array(self._minor3(a), dtype=float)
+            return np.array([v for v, _ in self._minor3(a)], dtype=float)
         return np.array(self._ticks3(a), dtype=float)
 
     def get_xticks(self, *, minor=False):
@@ -388,7 +389,11 @@ class Axes3D(Axes):
     def _set_ticks3(self, a, ticks, labels, minor):
         """fixed ticks (and their labels), major or minor apart, as Matplotlib's set_ticks: the view widened to
         take them in (never narrowed)"""
-        locs = [float(v) for v in (ticks.tolist() if hasattr(ticks, "tolist") else ticks)]
+        raw = ticks.tolist() if hasattr(ticks, "tolist") else list(ticks)
+        locs = [float(v) for v in raw]
+        # (the locations as Matplotlib's array of them holds them, which the labels are keyed by: integers when all
+        # are, exact beyond 2**53, else floats)
+        keys = [v.__index__() for v in raw] if all(hasattr(v, "__index__") for v in raw) else locs
         if labels is not None:
             labels = [str(s) for s in labels]
             if len(labels) != len(locs):
@@ -396,11 +401,11 @@ class Axes3D(Axes):
                                  "not match the number of labels (%d)." % (len(locs), len(labels)))
         t = self._ticker3[a]
         which = "minor" if minor else "major"
-        t[which] = locs
+        t[which], t[which + "_keys"] = locs, keys
         if labels is not None:
             # (labels by value, the last for a location given twice; kept for the locations set later without labels,
             # the others unlabeled, as Matplotlib 3.11's formatter)
-            t[which + "_labels"] = dict(zip(locs, labels))
+            t[which + "_labels"] = dict(zip(keys, labels))
         if locs:
             lo, hi = self._lim[a]
             if lo < hi:
@@ -429,7 +434,7 @@ class Axes3D(Axes):
     def _tick_labels(self, a, locs):
         fixed = self._ticker3[a].get("major_labels")
         if fixed is not None:
-            return [fixed.get(v, "") for v in locs]
+            return [fixed.get(k, "") for k in self._ticker3[a]["major_keys"]]
         lo, hi = sorted(self._lim[a])
         return _mpl_labels(locs, lo, hi)
 
@@ -451,7 +456,7 @@ class Axes3D(Axes):
         tol = 1e-10 * (hi - lo)
         labels = self._tick_labels(a, locs)
         mlocs, mlabels = self._minor3(a), self._ticker3[a].get("minor_labels", {})
-        both = [(v, s, True) for v, s in zip(locs, labels)] + [(v, mlabels.get(v, ""), False) for v in mlocs]
+        both = [(v, s, True) for v, s in zip(locs, labels)] + [(v, mlabels.get(k, ""), False) for v, k in mlocs]
         return [t for t in both if lo - tol <= t[0] <= hi + tol]
 
     def _ticklabels3(self, a, minor):
