@@ -58,6 +58,18 @@ test("a torsion subgroup's element takes no algorithm", () => {
   assert.equal(r.stdout.trim(), "5 5 TypeError TypeError");
 });
 
+test("hybrid answers a large order fast: a smooth one, or from the curve's count", () => {
+  // (Sage 10.10: 288230376151711744 = 2^58 in 0.11 s; a sqrt(order) search
+  // alone needs a table of 2^29 points.  42994062 isn't smooth: the count.)
+  const r = run(PRELUDE +
+    "F = EllipticCurve(GF(2**61 - 1), [1, 0])\n" +
+    "print(F(2, 156831321985921556).order(algorithm='hybrid'), F(2, 156831321985921556).order(algorithm='generic_small'))\n" +
+    "G = EllipticCurve(GF(42997061), [32122457, 12623843])\n" +
+    "print(G(22035006, 41971927).order(algorithm='hybrid'))\n");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim(), "288230376151711744 288230376151711744\n42994062");
+});
+
 test("generic_small and hybrid don't count the curve, and agree with its count", () => {
   const r = run(PRELUDE +
     "F = EllipticCurve(GF(2**127 - 1), [1, -2])\n" +
@@ -73,8 +85,11 @@ test("generic_small and hybrid don't count the curve, and agree with its count",
     "        except ArithmeticError:\n" +
     "            continue\n" +
     "        for Q in C.points()[:40]:\n" +
-    "            o = C(Q).order()\n" +
-    "            if not (C(Q).order(algorithm='generic_small') == C(Q).order(algorithm='hybrid') == o and o * Q == 0):\n" +
+    "            if Q == 0:\n" +
+    "                continue\n" +
+    "            f = lambda a: C(*Q.xy()).order(algorithm=a)  # (a fresh point each time: no cached order)\n" +
+    "            o = f(None)\n" +
+    "            if not (f('generic_small') == f('hybrid') == o and o * Q == 0):\n" +
     "                bad.append((p, c, Q))\n" +
     "print(bad)\n");
   assert.equal(r.status, 0, r.stderr);

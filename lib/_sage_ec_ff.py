@@ -651,7 +651,18 @@ class EllipticCurvePoint_finite_field:
         if algorithm is None or algorithm == "pari":
             o = _order_from_multiple(C, self._P, int(self._E.order()))
         elif algorithm in ("generic_small", "hybrid"):
-            o = _order_bsgs(C, self._P)
+            # (an order with only small prime factors first, then, for
+            # 'hybrid', the curve's count when it can be had, so that a
+            # large smooth order or a countable curve isn't left to the
+            # sqrt(order) search)
+            o = _order_smooth(C, self._P)
+            if o is None and algorithm == "hybrid":
+                try:
+                    o = _order_from_multiple(C, self._P, int(self._E.order()))
+                except NotImplementedError:
+                    pass
+            if o is None:
+                o = _order_bsgs(C, self._P)
         else:
             _check_order_algorithm(algorithm)
             raise NotImplementedError("algorithm %r is not available for a point whose order is not known" % (algorithm,))
@@ -770,6 +781,40 @@ class EllipticCurvePoint_finite_field:
 
     def __reduce__(self):
         return (_rebuild_point, (self._E, self._P))
+
+
+def _order_smooth(C, P, B=1024):
+    """The order of P != O when all its prime factors are at most B, else
+    None: M*P with M the product of the largest powers q^e <= the Hasse
+    bound of the primes q <= B, then M reduced prime by prime (the
+    order divides M exactly when M*P = O)."""
+    H = C.p + 1 + 2 * _m.isqrt(C.p) + 2
+    sieve = bytearray([1]) * (B + 1)
+    primes = []
+    for q in range(2, B + 1):
+        if sieve[q]:
+            primes.append(q)
+            sieve[q * q::q] = bytearray(len(sieve[q * q::q]))
+    M, Q, used = 1, P, []
+    for q in primes:
+        e = q
+        while e * q <= H:
+            e *= q
+        Q = C.mul(e, Q)
+        M *= e
+        used.append((q, e))
+        if Q is None:
+            break
+    if Q is not None:
+        return None
+    # the q-part of the order: the least q^k with q^k (M/q^e) P = O
+    o = 1
+    for q, e in used:
+        R = C.mul(M // e, P)
+        while R is not None:
+            R = C.mul(q, R)
+            o *= q
+    return o
 
 
 def _order_bsgs(C, P):
