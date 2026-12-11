@@ -14,23 +14,32 @@ class Empty(Exception):
 
 
 def _timeout_seconds(timeout):
-    # (CPython's _PyTime_FromSecondsObject, as SimpleQueue.get converts its timeout: a float, or an int by __index__;
-    # a NaN, a time out of PyTime_t's range; then a negative one refused. A float or int subclass is its own value,
-    # whatever it overrides (__index__, __float__, its comparisons); only a non-int's __index__ is called)
-    if isinstance(timeout, float):
+    # (CPython's _PyTime_FromSecondsObject, as SimpleQueue.get converts its timeout to nanoseconds, rounded up: a
+    # float, or an int by __index__; a NaN, then nanoseconds out of PyTime_t's [-2**63, 2**63), then negative ones
+    # refused, so a float above -1e-9 is a timeout of 0. A float or int (by its type, not its __class__) is its own
+    # value, whatever a subclass overrides (__index__, __float__, its arithmetic); only another type's __index__ is
+    # called)
+    if issubclass(type(timeout), float):
         timeout = float.__float__(timeout)
         if timeout != timeout:
             raise ValueError("Invalid value NaN (not a number)")
-    elif isinstance(timeout, int):
+        ns = timeout * 1e9
+        if not -2.0 ** 63 <= ns < 2.0 ** 63:
+            raise OverflowError("timestamp out of range for C PyTime_t")
+        if ns <= -1.0:
+            raise ValueError("'timeout' must be a non-negative number")
+        return timeout
+    if issubclass(type(timeout), int):
         timeout = int.__index__(timeout)
     else:
         try:
             timeout = timeout.__index__()
         except AttributeError:
             raise TypeError(f"'{type(timeout).__name__}' object cannot be interpreted as an integer or float") from None
-    if abs(timeout) * 1e9 >= 2.0 ** 63:
+    ns = timeout * 1000000000 if isinstance(timeout, int) else timeout * 1e9
+    if not -2 ** 63 <= ns < 2 ** 63:
         raise OverflowError("timestamp out of range for C PyTime_t")
-    if timeout < 0:
+    if ns < 0:
         raise ValueError("'timeout' must be a non-negative number")
     return timeout
 

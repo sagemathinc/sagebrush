@@ -158,6 +158,20 @@ SimpleQueue item bool -> 1
 SimpleQueue item float subclass ! ValueError 'timeout' must be a non-negative number
 SimpleQueue item float subclass nan ! ValueError Invalid value NaN (not a number)
 SimpleQueue item float subclass 1e300 ! OverflowError timestamp out of range for C PyTime_t
+SimpleQueue item int proxy -> 1
+SimpleQueue item int as float -> 1
+SimpleQueue item below a nanosecond -> 1
+SimpleQueue item -1e-10 -> 1
+SimpleQueue item -1e-9 ! ValueError 'timeout' must be a non-negative number
+SimpleQueue item -2**63 ns ! ValueError 'timeout' must be a non-negative number
+SimpleQueue item -9223372036.854776 ! ValueError 'timeout' must be a non-negative number
+SimpleQueue item 9223372036.854776 ! OverflowError timestamp out of range for C PyTime_t
+SimpleQueue item 9223372036.854775 -> 1
+SimpleQueue item 9223372036 -> 1
+SimpleQueue item 9223372037 ! OverflowError timestamp out of range for C PyTime_t
+SimpleQueue item -9223372037 ! OverflowError timestamp out of range for C PyTime_t
+SimpleQueue item 10**400 ! OverflowError timestamp out of range for C PyTime_t
+SimpleQueue empty below a nanosecond ! Empty 
 SimpleQueue copy ! TypeError cannot pickle '_queue.SimpleQueue' object
 SimpleQueue kept 1
 SimpleQueue nonblocking nan -> 1
