@@ -1820,6 +1820,22 @@ def parse_args(argv):
 _KERNEL_NAME = re.compile(r"^(?!\.\.?$)[A-Za-z0-9_.][A-Za-z0-9._-]{0,63}$")
 
 
+def endpoint_shown(value):
+    """An endpoint variable's value as the runner says it: only its scheme, host and port, parsed as a URL; never its
+    userinfo, path, query or fragment, where a credential may sit; "set" for a value that isn't such a URL (a
+    CLAUDE_CODE_USE_* switch). One line, printable ASCII only (sec2 and Codex on #12677)."""
+    from urllib.parse import urlsplit
+    v = value.strip()
+    try:
+        u = urlsplit(v)
+        host, port = u.hostname, u.port
+    except ValueError:
+        return "set"
+    if u.scheme not in ("http", "https") or not host or not re.fullmatch(r"[A-Za-z0-9.:\[\]-]{1,253}", host):
+        return "set"
+    return "%s://%s%s" % (u.scheme, "[%s]" % host if ":" in host else host, ":%d" % port if port else "")
+
+
 def take_allow_endpoint(argv):
     """(argv without --allow-agent-endpoint, whether it was given). Only an option counts: the value of --agent-cmd or
     --agent is never read as the flag, whatever it is (Codex on #12677)."""
@@ -1939,9 +1955,8 @@ def main(argv):
         if bad and allow_endpoint:
             # (the person's explicit flag: said at the start, each variable with its value, so it is never silent)
             for k in bad:
-                # (a URL's userinfo, user:token@, is masked: the endpoint is said, a credential in it isn't (sec2))
-                shown = re.sub(r"^([A-Za-z][A-Za-z0-9+.-]*://)[^/]*@", r"\1***@", os.environ[k])
-                sys.stderr.write("sagebrush remote: --allow-agent-endpoint: the agent gets %s=%s\n" % (k, shown))
+                sys.stderr.write("sagebrush remote: --allow-agent-endpoint: the agent gets %s (%s)\n"
+                                 % (k, endpoint_shown(os.environ[k])))
         elif bad:
             sys.stderr.write("sagebrush remote: %s %s set in this terminal, and the agent never runs against another "
                              "endpoint. To fix it: unset %s   (then start the runner again)\n"

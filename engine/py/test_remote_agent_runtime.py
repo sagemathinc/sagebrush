@@ -507,51 +507,59 @@ def test_runner_refuses_an_endpoint():
     import contextlib
     from sagebrush.remote import relay
     saved = dict(os.environ)
+    # (enrollment is never reached in a refusal: the key loader raises if it is, so a missing refusal fails here, at a
+    #  stub, never at this computer's real key file (Codex on #12677))
+    class Stop(Exception):
+        pass
+    def boom():
+        raise Stop()
+    saved_load = relay._keys.load
+    relay._keys.load = boom
+
+    def run(argv):
+        err = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(err):
+                return relay.main(argv), err.getvalue()
+        except Stop:
+            return "enrollment", err.getvalue()
     try:
         for k in T.ENDPOINT_VARS:
             os.environ.pop(k, None)
         os.environ["OPENAI_BASE_URL"] = "http://elsewhere"
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            code = relay.main(["--serve-agents", "--agent-cmd", "/bin/true"])
-        assert code == 2, (code, err.getvalue())
-        assert "OPENAI_BASE_URL is set in this terminal" in err.getvalue() and "unset OPENAI_BASE_URL" in err.getvalue(), err.getvalue()
-        # (without --serve-agents the runner has no agent to protect: no refusal for this)
+        code, said = run(["--serve-agents", "--agent-cmd", "/bin/true"])
+        assert code == 2, (code, said)
+        assert "OPENAI_BASE_URL is set in this terminal" in said and "unset OPENAI_BASE_URL" in said, said
         assert relay.take_allow_endpoint(["--serve-agents", "--allow-agent-endpoint"]) == (["--serve-agents"], True)
         assert relay.take_allow_endpoint(["--serve-agents"]) == (["--serve-agents"], False)
-        # (a command's value is never the flag (Codex on #12677): --agent-cmd --allow-agent-endpoint is a command named so)
+        assert "--allow-agent-endpoint" in relay.USAGE
+        # (a command's value is never the flag (Codex on #12677): --agent-cmd --allow-agent-endpoint is a command named so,
+        #  and a stray argument after it is refused as before)
         assert relay.take_allow_endpoint(["--serve-agents", "--agent-cmd", "--allow-agent-endpoint", "--serve-agents"]) == (
             ["--serve-agents", "--agent-cmd", "--allow-agent-endpoint", "--serve-agents"], False)
         assert relay.take_allow_endpoint(["--agent", "x=--allow-agent-endpoint", "--allow-agent-endpoint"]) == (
             ["--agent", "x=--allow-agent-endpoint"], True)
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            code = relay.main(["--serve-agents", "--agent-cmd", "--allow-agent-endpoint", "--serve-agents"])
-        assert code == 2 and "OPENAI_BASE_URL is set in this terminal" in err.getvalue(), (code, err.getvalue())
-        assert "--allow-agent-endpoint" in relay.USAGE
-        # (with the flag, each endpoint is said at start, a URL's userinfo masked; the run then goes on to enrollment,
-        #  stopped here by a key-file loader that raises)
-        # (a raw @ in the password too: masked up to the last @ before the path (sec2's nit))
-        os.environ["OPENAI_BASE_URL"] = "https://me:sk-se@cret@proxy.example/v1"
-        class Stop(Exception):
-            pass
-        def boom():
-            raise Stop()
-        saved_load = relay._keys.load
-        relay._keys.load = boom
-        err = io.StringIO()
-        try:
-            with contextlib.redirect_stderr(err):
-                relay.main(["--serve-agents", "--agent-cmd", "/bin/true", "--allow-agent-endpoint"])
-            raise AssertionError("went past the key load")
-        except Stop:
-            pass
-        finally:
-            relay._keys.load = saved_load
-        said = err.getvalue()
-        assert "--allow-agent-endpoint: the agent gets OPENAI_BASE_URL=https://***@proxy.example/v1" in said, said
-        assert "sk-se" not in said and "cret" not in said and "me:" not in said, said
+        code, said = run(["--serve-agents", "--agent-cmd", "--allow-agent-endpoint", "--serve-agents"])
+        assert code == 2 and "OPENAI_BASE_URL is set in this terminal" in said, (code, said)
+        code, said = run(["--serve-agents", "--agent-cmd", "--allow-agent-endpoint", "true"])
+        assert code == 2 and "unknown argument true" in said, (code, said)
+        # (with the flag: each endpoint said at start as scheme://host[:port] only, the run going on to enrollment)
+        cases = [("https://me:sk-se@cret@proxy.example/v1", "https://proxy.example"),
+                 (" https://demo:MARKER@proxy.example:8443/v1", "https://proxy.example:8443"),
+                 ("https://proxy.example/v1?api-key=MARKER", "https://proxy.example"),
+                 ("https://proxy.example?contact=a@b", "https://proxy.example"),
+                 ("https://proxy.example#x@y", "https://proxy.example"),
+                 ("https://proxy.example/a\nMARKER", "https://proxy.example"),
+                 ("not a url MARKER", "set"), ("1", "set")]
+        for value, shown in cases:
+            os.environ["OPENAI_BASE_URL"] = value
+            code, said = run(["--serve-agents", "--agent-cmd", "/bin/true", "--allow-agent-endpoint"])
+            assert code == "enrollment", (value, code, said)
+            assert "--allow-agent-endpoint: the agent gets OPENAI_BASE_URL (%s)\n" % shown in said, (value, said)
+            assert "MARKER" not in said and "sk-se" not in said and "cret" not in said and "me:" not in said, (value, said)
+            assert said.count("--allow-agent-endpoint: the agent gets") == 1, (value, said)
     finally:
+        relay._keys.load = saved_load
         os.environ.clear()
         os.environ.update(saved)
 
