@@ -1559,6 +1559,9 @@ def sc(v):
         return v != 0.0
     if _isnumlike(v) and _numel(v) == 1:
         return bool(_logical_arr(v, "sc").reshape(-1)[0])
+    if isinstance(v, Undef):
+        # (a cleared variable in a function: MATLAB's undefined-name error)
+        raise _undefined(v.name)
     raise _err("Operands to the logical AND (&&) and OR (||) operators must be convertible to logical scalar values. Use the ANY or ALL functions to reduce operands to logical scalar values.", "MATLAB:nonLogicalConditional")
 
 
@@ -3133,6 +3136,18 @@ def field(obj, name):
 
 def cs_list(*vals):
     return list(vals)
+
+
+def cs_one(vals, kind):
+    """the one value of c{...} or s.f where only one is allowed (an operand of && or ||);
+    a list of several values is MATLAB's error, as its comma-separated-lists page words
+    it for a brace list, not the list's first value"""
+    if len(vals) == 1:
+        return vals[0]
+    if not vals:
+        raise _err("Expected one output from a curly brace or dot indexing expression, but there were 0 results.")
+    raise _err("A %s indexing expression produced a comma-separated list with %d values where only a single "
+               "value is allowed." % ("brace '{}'" if kind == "brace" else "dot '.'", len(vals)))
 
 # ------------------------------------------------------------------ assignment
 

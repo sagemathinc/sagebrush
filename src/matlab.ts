@@ -1921,18 +1921,20 @@ class Emitter {
     const spine: BinExpr[] = [];
     let x: Expr = e;
     while (x.k === "bin") { spine.push(x); x = x.l; }
+    const logical = (n: BinExpr) => n.op === "&&" || n.op === "||";
     const step = (n: BinExpr, l: string) => {
-      const r = this.expr(n.r, scope);
+      const r = logical(n) ? this.logicalOperand(n.r, scope) : this.expr(n.r, scope);
       if (n.op === "&&") return `(_m.sc(${l}) and _m.sc(${r}))`;
       if (n.op === "||") return `(_m.sc(${l}) or _m.sc(${r}))`;
       return `_m.${OP_FN[n.op]}(${l}, ${r})`;
     };
+    const first = logical(spine[spine.length - 1]) ? this.logicalOperand(x, scope) : this.expr(x, scope);
     if (spine.length <= CHAIN_FLAT) {
-      let s = this.expr(x, scope);
+      let s = first;
       for (let i = spine.length - 1; i >= 0; i--) s = step(spine[i], s);
       return s;
     }
-    const parts = [`(_ch := ${this.expr(x, scope)})`];
+    const parts = [`(_ch := ${first})`];
     for (let i = spine.length - 1; i >= 0; i--) parts.push(`(_ch := ${step(spine[i], "_ch")})`);
     return `(${parts.join(", ")},)[-1]`;
   }
@@ -2174,6 +2176,16 @@ class Emitter {
       return this.expr(a, scope);
     });
     return `[${parts.join(", ")}]`;
+  }
+
+  /** an operand of && or ||: c{...} or s.f must give exactly one value (MATLAB's
+   * comma-separated-lists page: logical operators' arguments cannot be lists), so
+   * a list of several values (an object or struct array's property) is an error,
+   * not its first value */
+  logicalOperand(a: Expr, scope: Scope): string {
+    if ((a.k === "index" && a.brace) || a.k === "field" || a.k === "dynfield")
+      return `_m.cs_one(${this.csList(a, scope)}, ${a.k === "index" ? '"brace"' : '"dot"'})`;
+    return this.expr(a, scope);
   }
 
   /** the values of c{...} or s.f as a list (a comma-separated list) */
