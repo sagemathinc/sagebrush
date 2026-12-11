@@ -1045,14 +1045,17 @@ function protocolLeaves(r: ObjArray, x: any, y: any) {
   walk(x, y, 0, r.offset);
 }
 // NumPy's object loop of a numeric array and one object o (a Decimal, a Fraction): each element as an object cast makes
-// it (a Python bool, int, float or complex) with o by f, Python's operator, in the array's order; an object array of
-// the results, or with cmp a bool array of their truth (NumPy's OO->? loop); of a 0-d array the element itself (a
-// NumPy bool for cmp), as NumPy's ufunc unwraps it
+// it (a Python bool, int, float or complex) with o by f, Python's operator, in the order NumPy's iterator visits them
+// (iterAxisOrder of the array's strides: a transposed array's memory order); an object array of the results, or with
+// cmp a bool array of their truth (NumPy's OO->? loop); of a 0-d array the element itself (a NumPy bool for cmp), as
+// NumPy's ufunc unwraps it
 function stdNumberLoop(a: NDArray, o: any, f: (x: any, y: any) => any, cmp: boolean): any {
   const out: any = cmp ? empty(a.shape, D.bool) : objEmpty(a.shape), d = a.data, od = out.data;
-  loop1(a.shape, a.strides, a.offset, (p, k) => {
+  const order = iterAxisOrder(a.ndim, [a.strides]).reverse();
+  const pick = (xs: number[]) => order.map((i) => xs[i]);
+  loop2(pick(a.shape), pick(a.strides), a.offset, pick(out.strides), out.offset, (p, q) => {
     const r = f(pyPlain(a.dt, d, p), o);
-    od[k] = cmp ? (r ? 1 : 0) : r;
+    od[q] = cmp ? (r ? 1 : 0) : r;
   });
   if (a.ndim > 0) return out;
   return cmp ? pyScalarOf(D.bool, od, 0) : od[0];
@@ -6184,11 +6187,13 @@ function arrayFunctionDispatch(fn: any, relevant: string[], label: string): any 
       if (operand == null) continue;
       const isArray = operand instanceof NDArray || operand instanceof StrArray || operand instanceof ObjArray;
       const type = Obj.typeOf(operand);
+      // (a type already seen is skipped before its attribute is read, as NumPy's get_implementing_args_and_methods:
+      // a descriptor's __get__ runs once per type)
+      if (candidates.some((e) => e.type === type)) continue;
       // (the attribute of the type, as NumPy's PyArray_LookupSpecial reads it: a function as it is, a staticmethod's
       // function, a classmethod bound to the class, a property itself; then called with the operand and four more)
       const method = isArray || Obj.lookupType(type, "__array_function__") === undefined ? undefined : Obj.getattr(type, "__array_function__");
       if (method === undefined && !isArray) continue;
-      if (candidates.some((e) => e.type === type)) continue;
       const before = candidates.findIndex((e) => type.$mro.includes(e.type));
       candidates.splice(before < 0 ? candidates.length : before, 0, { type, operand, method });
     }

@@ -399,3 +399,88 @@ show("R11 first", lambda: [type(v).__name__ for v in np.asarray([A7(), Decimal(3
 show("R11 last", lambda: [type(v).__name__ for v in np.asarray([Decimal(3), A7()])])
 show("R11 with str", lambda: [type(v).__name__ for v in np.asarray([A7(), "x", Decimal(3)])])
 show("R11 nested", lambda: [[type(v).__name__ for v in r] for r in np.asarray([[A7(), Decimal(3)], [1, 2]])])
+
+
+# F1-F3 (final round): the object loops visit elements in NumPy's iterator order (the operands' memory order), and a
+# type's __array_function__ is read once
+from fractions import Fraction
+
+
+def ticks(base=object):
+    c = iter(range(1, 100))
+
+    class T(base):
+        def __rsub__(self, o):
+            return next(c)
+
+        def __sub__(self, o):
+            return next(c)
+
+        def __radd__(self, o):
+            return next(c)
+
+        def __gt__(self, o):
+            return next(c) % 2 == 0
+
+    return T
+
+
+def ticks_d():
+    c = iter(range(1, 100))
+
+    class TD(Decimal):
+        def __rmul__(self, o):
+            return next(c)
+
+    return TD
+
+
+s23 = np.array([["a", "b", "c"], ["d", "e", "f"]])
+s3 = np.array([str(i) for i in range(24)]).reshape(2, 3, 4)
+show("F1 transposed", lambda: np.subtract(s23.T, np.array(ticks()(), dtype=object)).tolist())
+show("F1 reversed", lambda: np.subtract(s23[:, ::-1], np.array(ticks()(), dtype=object)).tolist())
+show("F1 reversed transposed", lambda: np.subtract(s23[::-1].T, np.array(ticks()(), dtype=object)).tolist())
+show("F1 object first", lambda: np.subtract(np.array(ticks()(), dtype=object), s23.T).tolist())
+show("F1 3-d", lambda: np.subtract(s3.transpose(1, 2, 0), np.array(ticks()(), dtype=object)).tolist())
+show("F1 3-d stepped", lambda: np.subtract(s3[:, ::2, ::-1].transpose(2, 0, 1), np.array(ticks()(), dtype=object)).tolist())
+show("F1 operands disagree", lambda: np.subtract(s23.T, np.array([[ticks()()] * 2] * 3, dtype=object)).tolist())
+show("F1 maximum transposed", lambda: np.maximum(s23.T, np.array("c", dtype=object)).tolist())
+a23 = np.arange(6).reshape(2, 3)
+a3 = np.arange(24).reshape(2, 3, 4)
+show("F2 transposed", lambda: (a23.T - ticks(Fraction)(1)).tolist())
+show("F2 reflected", lambda: ticks(Fraction)(1) - a23.T)
+show("F2 add", lambda: (a23.T + ticks(Fraction)(1)).tolist())
+show("F2 reversed", lambda: (a23[:, ::-1] - ticks(Fraction)(1)).tolist())
+show("F2 reversed transposed", lambda: (a23[::-1].T - ticks(Fraction)(1)).tolist())
+show("F2 compare", lambda: (a23.T < ticks(Fraction)(1)).tolist())
+show("F2 Decimal", lambda: (a23.T * ticks_d()(1)).tolist())
+show("F2 3-d", lambda: (a3.transpose(2, 0, 1) - ticks(Fraction)(1)).tolist())
+show("F2 3-d stepped", lambda: (a3[:, ::2, ::-1].transpose(1, 2, 0) - ticks(Fraction)(1)).tolist())
+show("F2 Fortran", lambda: (np.asfortranarray(a23) - ticks(Fraction)(1)).tolist())
+show("F2 broadcast", lambda: (np.broadcast_to(np.arange(3), (2, 3)).T - ticks(Fraction)(1)).tolist())
+calls = []
+
+
+class Once:
+    def __get__(self, instance, owner):
+        calls.append(owner.__name__)
+        return lambda *args: len(calls)
+
+
+class AO:
+    __array_function__ = Once()
+
+
+class BO(AO):
+    pass
+
+
+def af(**kw):
+    calls.clear()
+    return np.diff(AO(), **kw), list(calls)
+
+
+show("F3 two of a type", lambda: af(append=AO()))
+show("F3 three of a type", lambda: af(prepend=AO(), append=AO()))
+show("F3 a subclass", lambda: af(append=BO()))
+show("F3 one", lambda: af())

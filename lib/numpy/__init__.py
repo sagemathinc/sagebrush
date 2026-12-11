@@ -1226,7 +1226,8 @@ _OBJECT_LOOPS = {"subtract": _operator.sub,
 
 def _no_string_loop(uf, args):
     """A binary ufunc the runtime refused, of a string array: with an object operand NumPy's object loop (the strings
-    cast to str objects), each pair by _OBJECT_LOOPS in C order, an object array (of 0-d operands the element);
+    cast to str objects), each pair by _OBJECT_LOOPS in the order NumPy's iterator visits them (_iter_axes of the
+    operands' broadcast strides: a transposed operand's memory order), an object array (of 0-d operands the element);
     without one, NumPy's UFuncTypeError. Else None"""
     if uf._op in _NO_STRING_LOOP:
         xs = [asarray(x) for x in args]
@@ -1235,9 +1236,14 @@ def _no_string_loop(uf, args):
             if _builtins.any(d.kind == "O" for d in dts):
                 f = _OBJECT_LOOPS[uf._op]
                 shape = broadcast_shapes(*[x.shape for x in xs])
+                axes = _iter_axes(*[broadcast_to(v, shape).strides for v in xs]) if shape else []
                 x, y = (broadcast_to(v.astype(object), shape) for v in xs)
                 r = empty(shape, dtype=object)
-                for ix in _itertools.product(*[range(k) for k in shape]):
+                for jx in _itertools.product(*[range(shape[k]) for k in axes]):
+                    ix = [0] * len(axes)
+                    for k, j in zip(axes, jx):
+                        ix[k] = j
+                    ix = tuple(ix)
                     r[ix] = f(x[ix], y[ix])
                 return r[()] if r.ndim == 0 else r
             raise _UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types (%s) -> None"
@@ -4436,20 +4442,28 @@ def setdiff1d(a, b, assume_unique=False):
     return unique(array([v for v in asarray(a).ravel().tolist() if v not in bs], dtype=asarray(a).dtype))
 
 
-def _iter_axes(strides):
-    """The axes in the order NumPy's iterator visits them for an operand of these strides (an allocated output has
-    none yet), outermost first: npyiter_find_best_axis_ordering's insertion sort (NumPy 2.5.1,
+def _iter_axes(*operands):
+    """The axes in the order NumPy's iterator visits them for operands of these strides, each a tuple of one length
+    (an allocated output has none yet), outermost first: npyiter_find_best_axis_ordering's insertion sort (NumPy 2.5.1,
     numpy/_core/src/multiarray/nditer_constr.c, BSD 3-Clause) from C order, an axis moved inward past one of a larger
-    stride, a zero stride saying nothing"""
-    nd = len(strides)
+    stride, a zero stride saying nothing, C order winning where the operands disagree"""
+    nd = len(operands[0])
     perm = list(range(nd - 1, -1, -1))
     for i0 in range(1, nd):
         ipos, a0 = i0, perm[i0]
         for i1 in range(i0 - 1, -1, -1):
-            s0, s1 = strides[a0], strides[perm[i1]]
-            if s0 == 0 or s1 == 0:
+            ambig, swap = True, False
+            for strides in operands:
+                s0, s1 = strides[a0], strides[perm[i1]]
+                if s0 != 0 and s1 != 0:
+                    if _builtins.abs(s1) <= _builtins.abs(s0):
+                        swap = False
+                    elif ambig:
+                        swap = True
+                    ambig = False
+            if ambig:
                 continue
-            if _builtins.abs(s1) <= _builtins.abs(s0):
+            if not swap:
                 break
             ipos = i1
         if ipos != i0:
