@@ -2113,10 +2113,13 @@ def nan_to_num(x, copy=True, nan=0.0, posinf=None, neginf=None):
     maxf = big if posinf is None else posinf
     minf = -big if neginf is None else neginf
     def put(d, idx, v):
-        # (as NumPy's copyto(d, v, where=idx): an array replacement broadcast against d, its elements at idx taken)
-        if not isinstance(v, (int, float, complex)) and asarray(v).ndim:
-            v = broadcast_to(asarray(v), d.shape)[idx]
-        d[idx] = v
+        # (as NumPy's copyto(d, v, where=idx): v converted once per call (a complex x's real and imaginary parts each
+        # one call, an element selected or not), an array replacement broadcast against d, its elements at idx taken)
+        if isinstance(v, (int, float, complex)):
+            d[idx] = v
+            return
+        va = asarray(v)
+        d[idx] = broadcast_to(va, d.shape)[idx] if va.ndim else va
 
     for d in dest:
         idx_nan, idx_posinf, idx_neginf = isnan(d), isposinf(d), isneginf(d)

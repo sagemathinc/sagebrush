@@ -386,3 +386,23 @@ show("correlate mode beyond C int", lambda: np.correlate([1], [2], mode=2 ** 31)
 show("convolve mode below C int", lambda: np.convolve([1], [2], mode=-2 ** 31 - 1))
 show("convolve mode C int min", lambda: np.convolve([1], [2], mode=-2 ** 31))
 show("iinfo list", lambda: np.iinfo([1, 2]))
+
+
+class Provider:
+    # (a replacement whose __array__ answers differently after its first call, its calls counted)
+    def __init__(self, vals):
+        self.vals, self.calls = vals, 0
+
+    def __array__(self, dtype=None, copy=None):
+        self.calls += 1
+        return np.array(self.vals[0] if self.calls == 1 else self.vals[1], dtype=dtype)
+
+
+for key, special in (("nan", np.nan), ("posinf", np.inf), ("neginf", -np.inf)):
+    for label, x, vals in (("array", np.array([special, special]), ([1.0, 1.0], [2.0, 2.0])),
+                           ("0-d", np.array([special, special]), (1.0, 2.0)),
+                           ("none selected", np.array([0.5, 0.25]), ([1.0, 1.0], [2.0, 2.0])),
+                           ("complex", np.array([special, special]) * (1 + 1j), ([1.0, 1.0], [2.0, 2.0]))):
+        prov = Provider(vals)
+        show("nan_to_num %s provider %s" % (key, label), lambda: np.nan_to_num(x, **{key: prov}))
+        show("nan_to_num %s provider %s calls" % (key, label), lambda: prov.calls)
