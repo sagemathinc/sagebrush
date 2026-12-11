@@ -16,6 +16,7 @@ import {
   mroHooks,
   mroImplementation,
   raiseNameError,
+  notBaseType,
 } from "./object";
 import * as O from "./ops";
 import { timsort } from "./listsort";
@@ -1316,8 +1317,11 @@ function bestBase(bases: any[]): any {
   if (!bases.length) return object;
   const solids = bases.map(solidBase);
   const slotted = solids.some((c: any) => c.$slotLayout === true);
+  // (each base in turn: one that is no base type is refused before a later base's layout conflicts)
+  if (bases[0].$final === true) notBaseType(bases[0]);
   let best = bases[0], winner = solids[0];
   for (let i = 1; i < bases.length; i++) {
+    if (bases[i].$final === true) notBaseType(bases[i]);
     const c = solids[i];
     if (winner.$mro.includes(c)) continue;
     if (c.$mro.includes(winner)) {

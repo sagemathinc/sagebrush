@@ -1972,6 +1972,19 @@ newBuiltinModule("_pyjs_types", (m) => {
     (tp as any).$tpName = name;
     return null;
   }, "c_name");
+  // (a type's tp_name, as CPython's messages name it: c_name's, else a class statement's name, else a builtin
+  // type's module and name, as a static C type's, unless its module is builtins)
+  m.tp_name = builtin((t: any) => {
+    if (!isType(t)) raise(T.TypeError, "tp_name(type)");
+    const tp: any = t;
+    return tp.$tpName ?? (tp.$heap === true || tp.$module === "builtins" ? tp.$name : `${tp.$module}.${tp.$name}`);
+  }, "tp_name");
+  // (a lib class standing for a C type without Py_TPFLAGS_BASETYPE: no class may have it as a base, object.ts)
+  m.final = builtin((tp: any) => {
+    if (!isType(tp)) raise(T.TypeError, "final(type)");
+    (tp as any).$final = true;
+    return tp;
+  }, "final");
   // (found, value): (False, None) when no class in the MRO has it
   m.lookup = builtin((tp: any, name: any) => {
     if (typeof name !== "string" || !isType(tp)) raise(T.TypeError, "lookup(type, str)");

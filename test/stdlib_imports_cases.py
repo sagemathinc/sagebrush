@@ -158,6 +158,27 @@ for alg in (hashlib.blake2b, hashlib.blake2s):
     show(n + " __new__(object)", lambda: alg.__new__(object))
     show(n + " __new__(alg)", lambda: alg.__new__(alg, b"abc", digest_size=8).hexdigest())
     show(n + " data keyword", lambda: alg(data=b"abc", digest_size=8).hexdigest())
+    # (review round 1: final however it is a base, its hook untouched, its signature, UTF-8 suggestions, tp_names)
+    _Mixin = type("M", (), {"__init_subclass__": classmethod(lambda cls: None)})
+    show(n + " mixin subclass", lambda: type("C", (_Mixin, alg), {}))
+    show(n + " both bases", lambda: type("C", (alg, hashlib.blake2b if alg is hashlib.blake2s else hashlib.blake2s), {}))
+    show(n + " __init_subclass__()", lambda: alg.__init_subclass__())
+    show(n + " own __init_subclass__", lambda: "__init_subclass__" in alg.__dict__)
+    import inspect, types
+    show(n + " signature", lambda: str(inspect.signature(alg)))
+    show(n + " signature bind", lambda: list(inspect.signature(alg).bind(b"abc", digest_size=8).arguments))
+    show(n + " signature bind unknown", lambda: inspect.signature(alg).bind(unknown=1))
+    for name in ("kéy", "dÄta", "datä", "keé", "\ud800", "dat\ud800", "é" * 20, "x" * 20 + "é" * 11):
+        try:
+            alg(**{name: 1})
+        except TypeError as e:
+            print(n, "suggest", ascii(str(e)))
+    show(n + " __new__(other)", lambda: alg.__new__(hashlib.blake2b if alg is hashlib.blake2s else hashlib.blake2s))
+    show(n + " __new__(namespace)", lambda: alg.__new__(types.SimpleNamespace()))
+    show(n + " __new__(SimpleNamespace)", lambda: alg.__new__(types.SimpleNamespace))
+    _proxy = type("Proxy", (), {"__class__": property(lambda self: type)})()
+    show(n + " __new__(proxy)", lambda: alg.__new__(_proxy))
+    show(n + " instance attribute", lambda: alg().nope)
 print(hashlib.blake2b(b"abc").hexdigest())
 # (ast's constructors: defaults, a field given twice, too many)
 show("List", lambda: ast.literal_eval(ast.List()))

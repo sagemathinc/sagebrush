@@ -193,6 +193,26 @@ blake2b __new__(5) ! TypeError _blake2.blake2b.__new__(X): X is not a type objec
 blake2b __new__(object) ! TypeError _blake2.blake2b.__new__(object): object is not a subtype of _blake2.blake2b
 blake2b __new__(alg) -> 'd8bb14d833d59559'
 blake2b data keyword -> 'd8bb14d833d59559'
+blake2b mixin subclass ! TypeError type '_blake2.blake2b' is not an acceptable base type
+blake2b both bases ! TypeError type '_blake2.blake2b' is not an acceptable base type
+blake2b __init_subclass__() -> None
+blake2b own __init_subclass__ -> False
+blake2b signature -> "(data=b'', *, digest_size=64, key=b'', salt=b'', person=b'', fanout=1, depth=1, leaf_size=0, node_offset=0, node_depth=0, inner_size=0, last_node=False, usedforsecurity=True, string=None)"
+blake2b signature bind -> ['data', 'digest_size']
+blake2b signature bind unknown ! TypeError got an unexpected keyword argument 'unknown'
+blake2b suggest "blake2b() got an unexpected keyword argument 'k\xe9y'"
+blake2b suggest "blake2b() got an unexpected keyword argument 'd\xc4ta'. Did you mean 'data'?"
+blake2b suggest "blake2b() got an unexpected keyword argument 'dat\xe4'. Did you mean 'data'?"
+blake2b suggest "blake2b() got an unexpected keyword argument 'ke\xe9'"
+blake2b suggest "blake2b() got an unexpected keyword argument '\ud800'"
+blake2b suggest "blake2b() got an unexpected keyword argument 'dat\ud800'"
+blake2b suggest "blake2b() got an unexpected keyword argument '\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9'"
+blake2b suggest "blake2b() got an unexpected keyword argument 'xxxxxxxxxxxxxxxxxxxx\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9'"
+blake2b __new__(other) ! TypeError _blake2.blake2b.__new__(_blake2.blake2s): _blake2.blake2s is not a subtype of _blake2.blake2b
+blake2b __new__(namespace) ! TypeError _blake2.blake2b.__new__(X): X is not a type object (types.SimpleNamespace)
+blake2b __new__(SimpleNamespace) ! TypeError _blake2.blake2b.__new__(types.SimpleNamespace): types.SimpleNamespace is not a subtype of _blake2.blake2b
+blake2b __new__(proxy) ! TypeError _blake2.blake2b.__new__(X): X is not a type object (Proxy)
+blake2b instance attribute ! AttributeError '_blake2.blake2b' object has no attribute 'nope'
 blake2s subclass ! TypeError type '_blake2.blake2s' is not an acceptable base type
 blake2s subclass kw ! TypeError type '_blake2.blake2s' is not an acceptable base type
 blake2s unknown ! TypeError blake2s() got an unexpected keyword argument 'unknown'
@@ -218,6 +238,26 @@ blake2s __new__(5) ! TypeError _blake2.blake2s.__new__(X): X is not a type objec
 blake2s __new__(object) ! TypeError _blake2.blake2s.__new__(object): object is not a subtype of _blake2.blake2s
 blake2s __new__(alg) -> '972e9d2cd6de6402'
 blake2s data keyword -> '972e9d2cd6de6402'
+blake2s mixin subclass ! TypeError type '_blake2.blake2s' is not an acceptable base type
+blake2s both bases ! TypeError type '_blake2.blake2s' is not an acceptable base type
+blake2s __init_subclass__() -> None
+blake2s own __init_subclass__ -> False
+blake2s signature -> "(data=b'', *, digest_size=32, key=b'', salt=b'', person=b'', fanout=1, depth=1, leaf_size=0, node_offset=0, node_depth=0, inner_size=0, last_node=False, usedforsecurity=True, string=None)"
+blake2s signature bind -> ['data', 'digest_size']
+blake2s signature bind unknown ! TypeError got an unexpected keyword argument 'unknown'
+blake2s suggest "blake2s() got an unexpected keyword argument 'k\xe9y'"
+blake2s suggest "blake2s() got an unexpected keyword argument 'd\xc4ta'. Did you mean 'data'?"
+blake2s suggest "blake2s() got an unexpected keyword argument 'dat\xe4'. Did you mean 'data'?"
+blake2s suggest "blake2s() got an unexpected keyword argument 'ke\xe9'"
+blake2s suggest "blake2s() got an unexpected keyword argument '\ud800'"
+blake2s suggest "blake2s() got an unexpected keyword argument 'dat\ud800'"
+blake2s suggest "blake2s() got an unexpected keyword argument '\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9'"
+blake2s suggest "blake2s() got an unexpected keyword argument 'xxxxxxxxxxxxxxxxxxxx\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9'"
+blake2s __new__(other) ! TypeError _blake2.blake2s.__new__(_blake2.blake2b): _blake2.blake2b is not a subtype of _blake2.blake2s
+blake2s __new__(namespace) ! TypeError _blake2.blake2s.__new__(X): X is not a type object (types.SimpleNamespace)
+blake2s __new__(SimpleNamespace) ! TypeError _blake2.blake2s.__new__(types.SimpleNamespace): types.SimpleNamespace is not a subtype of _blake2.blake2s
+blake2s __new__(proxy) ! TypeError _blake2.blake2s.__new__(X): X is not a type object (Proxy)
+blake2s instance attribute ! AttributeError '_blake2.blake2s' object has no attribute 'nope'
 ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923
 List -> []
 Tuple -> ()
