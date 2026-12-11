@@ -611,7 +611,12 @@ def _cast(S, cls):
     if k == "b" and cls != "logical":
         return _new(S.m, S.n, S.jc, S.ir, S.pr.astype(np.float32 if cls == "single" else np.float64))
     if cls == "single" and k in "fc" and S.pr.dtype.itemsize == (4 if k == "f" else 8) * 2:
-        return _new(S.m, S.n, S.jc, S.ir, S.pr.astype(np.complex64 if k == "c" else np.float32))
+        vals = S.pr.astype(np.complex64 if k == "c" else np.float32)
+        keep = vals != 0
+        if np.all(keep):
+            return _new(S.m, S.n, S.jc, S.ir, vals)
+        # (a value below single's range rounds to zero, and no zero is stored)
+        return make(S.m, S.n, S.ir[keep], _cols(S)[keep], vals[keep])
     return S
 
 
@@ -1364,7 +1369,7 @@ def _legacy_band_solve(S, B):
                 AB[kl + ku + rs.reshape((-1, 1)) - c2.reshape((1, -1)), c2.reshape((1, -1))] -= l.reshape((-1, 1)) * urow.reshape((1, -1))
             X[k + 1:last + 1] -= l.reshape((-1, 1)) * X[k].reshape((1, -1))
     if singular:
-        _m.warning_("Matrix is singular to working precision.")
+        _m.warning_("Matrix is singular to working precision.", "MATLAB:singularMatrix")
     with np.errstate(divide="ignore", invalid="ignore"):
         for k in range(n - 1, -1, -1):
             hi = min(n - 1, k + kl + ku)
@@ -1636,13 +1641,13 @@ def mldivide(a, b):
         dvals = np.zeros(A.n, dtype=np.complex128 if A.pr.dtype.kind == "c" else np.float64)
         dvals[A.ir] = _fvals(A)
         if np.any(dvals == 0):
-            _m.warning_("Matrix is singular to working precision.")
+            _m.warning_("Matrix is singular to working precision.", "MATLAB:singularMatrix")
         with np.errstate(divide="ignore", invalid="ignore"):
             X = Bm / dvals.reshape((-1, 1))
     else:
         X, singular = out
         if singular:
-            _m.warning_("Matrix is singular to working precision.")
+            _m.warning_("Matrix is singular to working precision.", "MATLAB:singularMatrix")
     r = _m._unmat(X)
     return from_full(r) if type(b) is Sparse else r
 
@@ -1794,7 +1799,7 @@ def _small_triangular(A, b, k):
         X = Bm.astype(dt) if Bm.dtype != dt else Bm
         del Bm
         if triangular_solve(A, X, ku == 0):
-            _m.warning_("Matrix is singular to working precision.")
+            _m.warning_("Matrix is singular to working precision.", "MATLAB:singularMatrix")
         r = _m._unmat(X)
         del X
         return (from_full(r) if sparse_b else r), rec
@@ -1888,7 +1893,7 @@ def _big_triangular(A, b, k, lower, led, work, bound):
             X = np.array(_m._farr(a).T, dtype=dt)
         del a
         if triangular_solve(A, X, lower, work):
-            _m.warning_("Matrix is singular to working precision.")
+            _m.warning_("Matrix is singular to working precision.", "MATLAB:singularMatrix")
         r = _m._unmat(X)
         del X
         return _Solved(from_full(r) if sparse_b else r)
@@ -1913,7 +1918,7 @@ def _legacy_mldivide(a, b):
         dvals = np.zeros(A.n, dtype=np.complex128 if A.pr.dtype.kind == "c" else np.float64)
         dvals[A.ir] = _fvals(A)
         if np.any(dvals == 0):
-            _m.warning_("Matrix is singular to working precision.")
+            _m.warning_("Matrix is singular to working precision.", "MATLAB:singularMatrix")
         Bm = _m._mat(full(b) if type(b) is Sparse else b)
         with np.errstate(divide="ignore", invalid="ignore"):
             X = Bm / dvals.reshape((-1, 1))
@@ -1927,7 +1932,7 @@ def _legacy_mldivide(a, b):
         else:
             F = _sparse_lu(A)
             if F.singular:
-                _m.warning_("Matrix is singular to working precision.")
+                _m.warning_("Matrix is singular to working precision.", "MATLAB:singularMatrix")
             X = F.solve(Bm)
         r = _m._unmat(X)
         return from_full(r) if type(b) is Sparse else r
@@ -2094,6 +2099,8 @@ def _diag_index(m, n, d):
 
 
 def _spdiags_b(nargout, *args):
+    if len(args) > 4:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     if len(args) <= 2:
         # B = spdiags(A), [B, d] = spdiags(A), B = spdiags(A, d)
         A = _as_sparse(args[0])
@@ -2129,6 +2136,8 @@ def _spdiags_b(nargout, *args):
         rows, cols, vals = [A.ir[~drop]], [_cols(A)[~drop]], [_fvals(A)[~drop]]
     else:
         m, n = int(_m._scalar(args[2])), int(_m._scalar(args[3]))
+        if m < 0 or n < 0:
+            raise _err("Size inputs must be nonnegative integers.", "MATLAB:spdiags:InvalidSize")
         rows, cols, vals = [], [], []
     if B.ndim == 1:
         B = B.reshape((-1, len(ds)))
@@ -2420,7 +2429,9 @@ def sparse_(nargout, *args):
     if k == 0:
         m0 = int(np.max(iv)) if iv.size else 0
         n0 = int(np.max(jv)) if jv.size else 0
-        iv, jv, vv = (np.zeros(0) for _ in range(3))
+        iv, jv = np.zeros(0), np.zeros(0)
+        # (no entries, but logical values still give a logical matrix)
+        vv = np.zeros(0, dtype=bool if _m.class_(args[2]) == "logical" else np.float64)
     else:
         iv, jv, vv = parts
     if n >= 5:
