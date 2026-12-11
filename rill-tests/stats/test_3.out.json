@@ -209,6 +209,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "'x' must be numeric \n[1] 99\nis.numeric(x) || is.logical(x) is not TRUE \n[1] 99\nis.numeric(x) || is.logical(x) is not TRUE \n'x' must be numeric \n'x' must be numeric \nis.numeric(x) || is.logical(x) is not TRUE \n'x' must be numeric \nis.numeric(x) || is.logical(x) is not TRUE \n"
+  },
+  {
+   "id": "cor-cov-matrix-or-frame-missing-observations",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n[1] 8\n[1] 7\n[1] 8\n[1] 7\n[1] 8\n[1] \"'x' is empty\"\n[1] \"'x' is empty\"\n[1] \"'x' is empty\"\n[1] \"'x' is empty\"\n[1] \"no complete element pairs\"\n[1] \"missing observations in cov/cor\"\n[1] \"missing observations in cov/cor\"\n[1] \"no complete element pairs\"\n[1] \"no complete element pairs\"\n[1] \"'x' is empty\"\n[1] \"no complete element pairs\"\n[1] \"no complete element pairs\"\n[1] \"'x' is empty\"\n[1] \"missing observations in cov/cor\"\n[1] \"no complete element pairs\"\n[1] \"missing observations in cov/cor\"\n[1] \"'x' must be numeric\"\n[1] \"'x' must be numeric\"\n"
   }
  ],
  "file": "rill-tests/stats/test_3.R",

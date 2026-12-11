@@ -4112,7 +4112,7 @@ print(json.dumps([cold, warm, s.evaluate(parse("y")[0]).data, refused, bound]))
 
 // cor() and cov() of a matrix or data frame alone are R's correlation (covariance) matrix of its columns, which
 // Rill doesn't compute yet: refused, never R's "supply both" error, which is a vector's alone (stats/test_3).
-test("cor() and cov() of a matrix or data frame alone are refused, not R's error for a vector", () => {
+test("cor() and cov() of a matrix or data frame alone are refused, not R's error for a vector, after R's errors for missing observations", () => {
   const got = py(`
 import json
 from _rill.eval import Session, NotSupported, RError
@@ -4122,7 +4122,10 @@ out = []
 # (a data frame with no rows is R's matrix of NAs, whatever its columns' types: refused too)
 for src in ("cor(longley)", "cov(swiss)", "cor(matrix(c(1, 2, 3, 4, 2, 4, 6, 9), 4))", "cor(1:3)", "cov(c(1, 2, 3))",
             "cor(data.frame(x = character(0)))", "cov(data.frame(x = factor(character(0))))",
-            "cor(data.frame(x = numeric(0), y = character(0)))"):
+            "cor(data.frame(x = numeric(0), y = character(0)))",
+            # (R's errors for missing observations come first and stay catchable; some complete rows are refused)
+            "cor(matrix(c(NA, 2, 3, 4), 2), use = 'all.obs')", "cov(matrix(c(NA, NA, 1, 2), 2), use = 'complete.obs')",
+            "cor(data.frame(x = character(0)), use = 'all.obs')", "cor(matrix(c(NA, 2, 3, 4), 2), use = 'complete.obs')"):
     try:
         s.evaluate(parse(src)[0])
         out.append("ran")
@@ -4133,5 +4136,5 @@ for src in ("cor(longley)", "cov(swiss)", "cor(matrix(c(1, 2, 3, 4, 2, 4, 6, 9),
 print(json.dumps(out))
 `);
   assert.deepEqual(got, ["refused", "refused", "refused", "supply both 'x' and 'y' or a matrix-like 'x'", "supply both 'x' and 'y' or a matrix-like 'x'",
-    "refused", "refused", "refused"]);
+    "refused", "refused", "refused", "missing observations in cov/cor", "no complete element pairs", "'x' is empty", "refused"]);
 });

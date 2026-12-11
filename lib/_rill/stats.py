@@ -610,6 +610,25 @@ def _two(sess, call, x, y, use, method, cor):
             if not empty_frame and not all(isinstance(c, RVector) and c.type in ("logical", "integer", "double") and not _is_factor(c)
                        for c in cols):
                 raise RError("'x' must be numeric" if cor else "is.numeric(x) || is.logical(x) is not TRUE", call)
+            # (R's errors for missing observations come before any result, so they stay catchable: all.obs with no
+            # elements or with an NA or NaN, complete.obs with no complete row)
+            dim = x.attrs.get("dim")
+            if use in ("all.obs", "complete.obs") and (frame or len(dim.data) == 2):
+                if frame:
+                    rows = [] if empty_frame else [list(r) for r in zip(*(c.data for c in cols))]
+                else:
+                    nr, nc = dim.data
+                    rows = [[x.data[i + j * nr] for j in range(nc)] for i in range(nr)] if nc else []
+
+                def missing(e):
+                    return e is None or isinstance(e, float) and e != e
+                if use == "all.obs":
+                    if not rows:
+                        raise RError("'x' is empty", call)
+                    if any(missing(e) for r in rows for e in r):
+                        raise RError("missing observations in cov/cor", call)
+                elif not any(not any(missing(e) for e in r) for r in rows):
+                    raise RError("no complete element pairs", call)
             raise NotSupported("cor() and cov() of a matrix or data frame")
         raise RError("supply both 'x' and 'y' or a matrix-like 'x'", call)
     xs, ys = _pair_values(x, "x", call), _pair_values(y, "y", call)
