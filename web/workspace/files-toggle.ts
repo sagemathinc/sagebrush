@@ -57,14 +57,15 @@ body.sbft .tex-back, body.sbft .code-files { display: none !important; }
 /* (a message a page puts at the top of the window, such as "This file isn't here any more") */
 body.sbft:not(.wsfiles) > p:first-child, body.sbft:not(.wsfiles) > .sb-files-toggle + p { margin-left: calc(var(--sbft-w) + 12px); }
 @media (max-width: 1180px) { body.sbft:not(.wsfiles) > header { padding-left: calc(var(--sbft-w) + 4px); } }
-/* (the notebook's toolbar, stuck at the window's top as the notebook scrolls (.bar.stuck): its first row, the one beside
-   the button, starts right of it too wherever the cells' column comes near the window's left edge (main: at most
-   920 px wide, centred, with 20 px of padding, 14 px at 640 px and below). A spacer before the first button, not the
-   bar's padding, so its other rows, below the button, and the bar's height stay as they were. 100vw counts a
+/* (the notebook's toolbar, which sticks to the window's top as the notebook scrolls: its first row, the one beside the
+   button once it is stuck, starts right of the button too wherever the cells' column comes near the window's left
+   edge (main: at most 920 px wide, centred, with 20 px of padding, 14 px at 640 px and below). Whether stuck or not,
+   so sticking changes nothing in the bar: no row more, no other fitBar step (#6344). A spacer before the first button,
+   not the bar's padding, so its other rows, never beside the button, stay at the column's edge. 100vw counts a
    scrollbar, so the centring margin is taken as if one up to 20 px wide were there: never short of the room, at most
    10 px more. The spacer's -6px takes back the smallest gap after it. Not on a phone, whose toolbar is at the bottom) */
-@media (max-width: 999px) { html:not(.phone) body.sbft:not(.wsfiles) main > .bar.stuck::before { content: ""; flex: none; width: max(0px, calc(var(--sbft-w) + 4px - 20px - max(0px, (100vw - 940px) / 2))); margin-right: -6px; } }
-@media (max-width: 640px) { html:not(.phone) body.sbft:not(.wsfiles) main > .bar.stuck::before { width: calc(var(--sbft-w) + 4px - 14px); } }
+@media (max-width: 999px) { html:not(.phone) body.sbft:not(.wsfiles) main > .bar::before { content: ""; flex: none; width: max(0px, calc(var(--sbft-w) + 4px - 20px - max(0px, (100vw - 940px) / 2))); margin-right: -6px; } }
+@media (max-width: 640px) { html:not(.phone) body.sbft:not(.wsfiles) main > .bar::before { width: calc(var(--sbft-w) + 4px - 14px); } }
 /* (the notebook's name and title at the left, beside the button, as every other page has them, not in the centred
    column: the header the window's width, the cells' column as before) */
 @media (min-width: 641px) {

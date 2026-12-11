@@ -140,25 +140,37 @@ try {
 
   // ---- the notebook's toolbar, stuck at the top once scrolled (#6344): at narrow widths with a fine pointer (no
   // html.phone, so the toolbar is at the top, not the bottom), its first row starts right of the button, nothing of
-  // it under the button, and sticking adds no row (the bar as tall as before it stuck); at a wide width it doesn't move
-  for (const width of [390, 640, 800, 1280]) {
-    const at = `notebook, ${width} px, fine pointer, scrolled`;
+  // it under the button, whether stuck (scrolled 500 px) or about to stick (10 px below the window's top); and sticking
+  // changes nothing in the bar: no row more (no scroll adjusted for it), the same fitBar step, Connect shown as before,
+  // and all as they were once scrolled back up. Swept across the widths: where a row is nearly full depends on the
+  // fonts, so a few chosen widths miss it in one browser or another. At a wide width Run all doesn't move.
+  const widths = [...Array(28).keys()].map((i) => 330 + 24 * i).concat([390, 640, 878, 1280]);
+  const notStuck = [], under = [], unmoved = [];
+  for (const width of widths) {
     await send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: false });
     await ev(`(localStorage.setItem("sagebrush-files-sidebar", "0"), 1)`);
     await go(base);
     await until(`!!window.sagebrush?.notebook && !!${B} && !${B}.hidden && !document.body.classList.contains("opening")`, 60000);
-    const bar = (y) => ev(`(async () => { scrollTo(0, ${y}); await new Promise((r) => setTimeout(r, 300)); const bar = document.querySelector(".bar"), b = ${B}.getBoundingClientRect(), run = document.getElementById("runall").getBoundingClientRect();
+    // (y: a scroll position, or "near": the toolbar 10 px below the window's top)
+    const bar = (y) => ev(`(async () => { const wait = () => new Promise((r) => setTimeout(r, 300)); const bar = document.querySelector(".bar");
+      if (${JSON.stringify(y)} === "near") { scrollTo(0, 0); await wait(); scrollTo(0, Math.max(0, Math.round(bar.getBoundingClientRect().top) - 10)); } else scrollTo(0, ${JSON.stringify(y)});
+      await wait(); const b = ${B}.getBoundingClientRect(), run = document.getElementById("runall").getBoundingClientRect(), agent = document.getElementById("agentbtn");
       const under = [...bar.querySelectorAll("*")].filter((e) => !e.children.length && e.offsetParent && e.getBoundingClientRect().width > 0)
         .filter((e) => { const q = e.getBoundingClientRect(); return q.left < b.right && q.right > b.left && q.top < b.bottom && q.bottom > b.top; }).map((e) => e.id || e.className || e.tagName);
-      const hit = document.elementFromPoint(run.x + run.width / 2, run.y + run.height / 2);
-      return { phone: document.documentElement.classList.contains("phone"), stuck: bar.classList.contains("stuck"), h: bar.offsetHeight, run: [run.left, run.top, run.right, run.bottom].map(Math.round), gap: Math.round(run.left - b.right), under, pressable: !!hit && (hit.id === "runall" || !!hit.closest?.("#runall")) }; })()`);
-    const top = await bar(0), down = await bar(500);
-    check(!top.phone && !top.stuck && down.stuck && down.run[1] < 40, `${at}: the toolbar stuck at the top, beside the button`, { top, down });
-    check(down.under.length === 0 && down.gap >= 0 && down.pressable, `${at}: nothing of the toolbar under the button, Run all pressable`, down);
-    check(down.h === top.h, `${at}: sticking adds no row to the toolbar`, { top: top.h, down: down.h });
-    if (width >= 1180) check(down.run[0] === top.run[0], `${at}: Run all where it was`, { top: top.run, down: down.run });
-    else check(down.gap <= 20, `${at}: Run all just right of the button (no more room than the button needs)`, down.gap);
+      const hits = [run.x + 4, run.x + run.width / 2].map((x) => document.elementFromPoint(x, run.y + run.height / 2));
+      return { phone: document.documentElement.classList.contains("phone"), y: Math.round(scrollY), stuck: bar.classList.contains("stuck"), h: bar.offsetHeight,
+        fit: [...bar.classList].filter((c) => c.startsWith("fit")).join(" "), connect: !!agent?.offsetParent, run: [run.left, run.top].map(Math.round), gap: Math.round(run.left - b.right),
+        under, pressable: hits.every((hit) => !!hit && (hit.id === "runall" || !!hit.closest?.("#runall"))) }; })()`);
+    const top = await bar(0), down = await bar(500), near = await bar("near"), back = await bar(0);
+    if (top.phone || top.stuck || !down.stuck || down.y !== 500 || down.run[1] > 40) notStuck.push({ width, top, down });
+    for (const [when, s] of [["stuck", down], ["about to stick", near]])
+      if (s.under.length || !s.pressable || (width < 1000 && (s.gap < 0 || s.gap > 20))) under.push({ width, when, s });
+    const same = (s) => s.h === top.h && s.fit === top.fit && s.connect === top.connect;
+    if (!same(down) || !same(back) || (width >= 1180 && down.run[0] !== top.run[0])) unmoved.push({ width, top, down, back });
   }
+  check(notStuck.length === 0, `notebook, ${widths.length} widths 330-1280 px, fine pointer, scrolled 500 px: the toolbar stuck at the top, beside the button`, notStuck.slice(0, 2));
+  check(under.length === 0, `notebook, the same widths: nothing of the toolbar under the button, stuck or about to stick; Run all pressable from its left edge, just right of the button`, under.slice(0, 2));
+  check(unmoved.length === 0, `notebook, the same widths: sticking changes nothing in the toolbar (its height, fitBar step, Connect), nor does scrolling back up; at 1280 px Run all where it was`, unmoved.slice(0, 2));
 
   // ---- the shortcut's near misses, on the notebook page at a desktop width (the files hidden to begin with)
   await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
