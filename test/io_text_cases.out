@@ -642,3 +642,18 @@ TypeError: truncate() got an unexpected keyword argument 'self' TypeError: trunc
 TypeError: TextIOWrapper.write() takes no keyword arguments TypeError: TextIOWrapper.write() takes exactly one argument (2 given) TypeError: read expected at most 1 argument, got 2 TypeError: readline expected at most 1 argument, got 2 TypeError: truncate expected at most 1 argument, got 2 TypeError: seek expected at most 2 arguments, got 3 TypeError: TextIOWrapper.truncate() takes no keyword arguments
 TypeError TypeError TypeError TypeError 1 TypeError TypeError 1
 TypeError: unbound method BufferedWriter.write() needs an argument TypeError: unbound method TextIOWrapper.seek() needs an argument TypeError: unbound method BufferedWriter.truncate() needs an argument
+-- #6401 round 2: introspection keeps a fixed arity and the receiver (CPython's C methods)
+BufferedWriter write TypeError 2 None None True
+BufferedWriter seek TypeError 3 None None True
+BufferedWriter truncate 0 2 None None True
+TextIOWrapper write TypeError 2 None None True
+TextIOWrapper seek TypeError 3 None None True
+TextIOWrapper truncate 0 2 None None True
+TextIOWrapper read 0 2 None None True
+TextIOWrapper readline 0 2 None None True
+BufferedReader seek TypeError 3 None None True
+BufferedReader truncate 0 2 None None True
+BufferedReader read 0 2 None None True
+BufferedReader readline 0 2 None None True
+1 1
+'a' b'xy'

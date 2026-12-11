@@ -1092,3 +1092,18 @@ print(ty(lambda: inspect.signature(bw.write).bind(b"ab", extra=0)), ty(lambda: i
       ty(lambda: inspect.signature(bw.write).bind(b"ab")), ty(lambda: inspect.signature(tw.write).bind("x", extra=0)),
       ty(lambda: inspect.signature(tw.read).bind(size=1)), ty(lambda: inspect.signature(tw.read).bind(1)))
 print(t(lambda: io.BufferedWriter.write()), t(lambda: io.TextIOWrapper.seek()), t(lambda: io.BufferedWriter.truncate()))
+
+
+print("-- #6401 round 2: introspection keeps a fixed arity and the receiver (CPython's C methods)")
+for o in (io.BufferedWriter(io.BytesIO()), io.TextIOWrapper(io.BytesIO(b"ab\ncd")), io.BufferedReader(io.BytesIO(b"ab\ncd"))):
+    for name in ("write", "seek", "truncate", "read", "readline"):
+        m = getattr(o, name, None)
+        if m is None or (name in ("read", "readline") and isinstance(o, io.BufferedWriter)) or (name == "write" and isinstance(o, io.BufferedReader)):
+            continue  # (BufferedIOBase's and IOBase's, from io)
+        a = inspect.getfullargspec(m)
+        print(type(o).__name__, name, ty(lambda: inspect.signature(m, follow_wrapped=False).bind()), len(a.args), a.varargs, a.varkw,
+              inspect.unwrap(m).__self__ is o)
+bw = io.BufferedWriter(io.BytesIO())
+print(t(lambda: inspect.unwrap(bw.write)(b"x")), bw.tell())
+tw = io.TextIOWrapper(io.BytesIO(b"ab\ncd"))
+print(t(lambda: inspect.unwrap(tw.read)(1)), t(lambda: inspect.unwrap(io.BufferedReader(io.BytesIO(b"xyz")).read)(2)))

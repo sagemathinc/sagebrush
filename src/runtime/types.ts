@@ -956,7 +956,17 @@ for (const [tname, kind] of [["method_descriptor", "method"], ["wrapper_descript
   method(dt, "__repr__", (f: any) => `<${kind} '${f.__name__ ?? f.name}' of '${f.$owner?.$name}' objects>`);
   method(dt, "__reduce__", (f: any) => tuple([builtinGetattr(), tuple([f.$owner, f.__name__ ?? f.name])]));
 }
-const methodType = builtinType("method", [object], (f: any, self: any) => bindMethod(f, self));
+// (CPython's MethodType(func, obj): any callable, called with the object first; a function binds as before)
+const methodType = builtinType("method", [object], (f: any, self: any) => {
+  if (typeof f === "function") return bindMethod(f, self);
+  if (lookupType(typeOf(f), "__call__") === undefined) raise(T.TypeError, "first argument must be callable");
+  const m: any = (...a: any[]) => callObj(f, [self, ...a]);
+  m.$self = self;
+  m.$func = f;
+  m.$kw = (pos: any[], names: string[], values: any[]) => callKw(f, [self, ...pos], names, values);
+  m.$kwPos = true;
+  return m;
+});
 method(methodType, "__reduce__", (m: any) => tuple([builtinGetattr(), tuple([m.$self, m.$func.__name__])]));
 getset(methodType, "__self__", (m) => m.$self);
 getset(methodType, "__func__", (m) => m.$func);

@@ -85,7 +85,7 @@ def _c_method(cls, lo, hi, style="clinic"):
     # (Argument Clinic's, METH_O's) refuse any keyword first, then count the arguments; "truncate" (PyArg_ParseTuple's
     # "|O:truncate") counts keywords with the arguments, then refuses them. A keyword is named by the method's class,
     # as a call obj.name(...) names it; CPython names a subclass instead for a bound method object called later. The
-    # body keeps its positional-only signature, which inspect finds through __wrapped__)
+    # method is a _CMethod: inspect sees the body's positional-only signature, and nothing to unwrap)
     def wrap(impl):
         name = impl.__name__
 
@@ -110,10 +110,38 @@ def _c_method(cls, lo, hi, style="clinic"):
                 raise TypeError("%s expected at least %d argument%s, got %d" % (name, lo, "" if lo == 1 else "s", n))
             return impl(*args)
 
-        method.__name__, method.__qualname__, method.__doc__ = name, impl.__qualname__, impl.__doc__
-        method.__module__, method.__wrapped__ = impl.__module__, impl
-        return method
+        return _CMethod(impl, method)
     return wrap
+
+
+class _CMethod:
+    # (Sagebrush: a C method's descriptor, as _c_method makes it. Bound, it is a method of the object, whose signature
+    # is the body's (built on first use, as importing inspect here would cost every program that uses io); it has no
+    # __wrapped__, so inspect.unwrap keeps the bound method, the object included, as for CPython's C methods)
+
+    def __init__(self, impl, call):
+        self._impl, self._call, self._sig = impl, call, None
+        self.__name__, self.__qualname__, self.__doc__ = impl.__name__, impl.__qualname__, impl.__doc__
+        self.__module__ = impl.__module__
+
+    def __get__(self, obj, cls=None):
+        return self if obj is None else _MethodType(self, obj)
+
+    def __call__(self, /, *args, **kwargs):
+        return self._call(*args, **kwargs)
+
+    @property
+    def __signature__(self):
+        if self._sig is None:
+            import inspect
+            self._sig = inspect.signature(self._impl)
+        return self._sig
+
+    def __repr__(self):
+        return "<method %r of %r objects>" % (self.__name__, self.__qualname__.rpartition(".")[0])
+
+
+_MethodType = type(_c_args.__get__(0, int))  # (types.MethodType)
 
 
 def _ssize_arg(v):
