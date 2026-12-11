@@ -54,3 +54,19 @@ float64 separate np64 <U32 [['0.1', '3.5'], ['2.0', '2.5']]
 write float64 separate np64 abcdefghijklmnopqrstuvwx
 float64 separate nan <U32 [['0.1', 'nan'], ['2.0', '2.5']]
 write float64 separate nan abcdefghijklmnopqrstuvwx
+bytes float32 consolidated ascii False NotImplementedError True
+bytes float32 consolidated ascii True NotImplementedError True
+bytes float32 consolidated invalid-ascii False NotImplementedError True
+bytes float32 consolidated invalid-ascii True NotImplementedError True
+bytes float32 separate ascii False NotImplementedError True
+bytes float32 separate ascii True NotImplementedError True
+bytes float32 separate invalid-ascii False NotImplementedError True
+bytes float32 separate invalid-ascii True NotImplementedError True
+bytes float64 consolidated ascii False NotImplementedError True
+bytes float64 consolidated ascii True NotImplementedError True
+bytes float64 consolidated invalid-ascii False NotImplementedError True
+bytes float64 consolidated invalid-ascii True NotImplementedError True
+bytes float64 separate ascii False NotImplementedError True
+bytes float64 separate ascii True NotImplementedError True
+bytes float64 separate invalid-ascii False NotImplementedError True
+bytes float64 separate invalid-ascii True NotImplementedError True
