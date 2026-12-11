@@ -14,6 +14,9 @@ const KERNELSPEC = {
   magma: { name: "magma", display_name: "Magma", language: "magma" },
   matlab: { name: "matlab", display_name: "MATLAB", language: "matlab" },
   r: { name: "ir", display_name: "R", language: "R" },
+  // (the fallback runtimes, fallback-kernel.js: standard Python and R, as other tools know them)
+  cpython: { name: "python3", display_name: "Python 3", language: "python" },
+  gnur: { name: "ir", display_name: "R", language: "R" },
 };
 /** The .ipynb text of a document.  What Sagebrush does not use (notebook and
  * cell metadata: widgets, tags, ...; raw cells) is written back as it was

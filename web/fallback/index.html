@@ -1,0 +1,186 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Sagebrush fallback runtimes</title>
+<!--
+The fallback runtimes (prototype, Dec 11 2026, behind ?fallback-runtimes): standard CPython (Pyodide) and GNU R
+(webR), chosen explicitly in the notebook's language menu as "Python (CPython)" and "R (GNU R)"; never a fallback
+taken by itself. A temporary crutch until Sagebrush's own engine covers a course.
+
+A page loads this in <iframe sandbox="allow-scripts"> (no allow-same-origin): an opaque origin, so the runtimes'
+code, downloaded from a CDN, reaches no cookie, no IndexedDB, no localStorage and nothing of the page. By this page's
+Content-Security-Policy (web/csp-policy.mts fallbackPolicy) its scripts come only from the two pinned version
+directories below (and from blob: URLs this page makes of bytes it has checked), and it connects only to those two
+hosts.
+
+Each runtime is fetched only when chosen, at an exact version. Its JavaScript is checked against the SHA-384 pinned
+here before it runs. Pyodide checks each package it loads against its lock file's hashes; webR's R.wasm and Pyodide's
+wasm and standard library are fetched from the same immutable version directories. Self-hosting would put these files
+under /vendor/<runtime>/<version>/ on our own origin (the CSP's two CDN entries then become 'self' paths).
+
+Licenses: Pyodide is MPL-2.0 and webR ships GNU R (GPL), both as separate, unmodified downloads (William, Dec 11 2026).
+
+Protocol: the page posts {sagebrushFallback: 1, runtime: "pyodide" | "webr"} with one MessagePort. Then, on the port:
+in: {op: "run", id, code} | {op: "forget", id, names}
+out: {t: "loading", text} | {t: "ready", ms} | {t: "out", id, text, err} | {t: "display", id, bundle}
+     | {t: "done", id, ms} | {t: "failed", text} (the runtime didn't load)
+-->
+<script>
+(() => {
+  const PIN = {
+    pyodide: {
+      base: "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/",
+      entry: ["pyodide.mjs", "sha384-VR+eYp8LZKGhhQ7Nql3TONJIMizM0VRxz87k6V7IyuQHElicjy7ULmkOuB2LFR3b"],
+      check: [["pyodide.asm.mjs", "sha384-zZV4ZBUhsbFzcmaHqwfipWI/BS8YH7Duesu1Rrtyx1HRqFAyz+Mt/HRiMtNyWdwU"]],
+    },
+    webr: {
+      base: "https://webr.r-wasm.org/v0.6.1/",
+      entry: ["webr.mjs", "sha384-hVVb9SM9V0PokFivGXRjnKUepaCT0IW0RBVRKPkFvufM1tpmwWyaPzS8w3b9nfza"],
+      check: [
+        ["webr-worker.js", "sha384-6+FaYUIU/WSAS6gnPjsypYYb8/Jj8Rc6LEBdbd43lssYE9VJ79HI8Sc2zCUWUzZx"],
+        ["R.js", "sha384-K//2Z5afQocDs3XA5jJ+SAXtw73o5b+AtBK4mFcmjY8Ws4flzb2LEAPcN7wYJrML"],
+      ],
+    },
+  };
+  const b64 = (buf) => { let s = ""; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+  async function checked(url, sri) {
+    const r = await fetch(url, { mode: "cors", credentials: "omit" });
+    if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+    const bytes = await r.arrayBuffer();
+    const got = "sha384-" + b64(await crypto.subtle.digest("SHA-384", bytes));
+    if (got !== sri) throw new Error(`${url} isn't the pinned file (expected ${sri}, got ${got})`);
+    return bytes;
+  }
+  // (the entry module from its checked bytes, as a blob: URL; the other files checked before the runtime loads them)
+  async function load(pin, say) {
+    say(`downloading ${pin.base}`);
+    const [entry] = await Promise.all([checked(pin.base + pin.entry[0], pin.entry[1]), ...pin.check.map(([f, h]) => checked(pin.base + f, h))]);
+    return import(URL.createObjectURL(new Blob([entry], { type: "text/javascript" })));
+  }
+
+  // (the cell's value as ["value", repr] or ["", None]; an error as ["error", traceback], its frames from the cell on)
+  const PY_RUN = `
+from pyodide.code import eval_code_async as __sb_eval
+try:
+    __sb_v = await __sb_eval(__sb_code, globals(), filename="<cell>")
+    __sb_res = ["", None] if __sb_v is None else ["value", repr(__sb_v)]
+except BaseException as __sb_e:
+    import traceback as __sb_tb
+    __sb_t = __sb_e.__traceback__
+    while __sb_t is not None and __sb_t.tb_frame.f_code.co_filename != "<cell>":
+        __sb_t = __sb_t.tb_next
+    __sb_res = ["error", "".join(__sb_tb.format_exception(type(__sb_e), __sb_e, __sb_t))]
+finally:
+    __sb_v = None
+__sb_res
+`;
+  const PY_FIGS = `
+import sys as __sb_sys
+__sb_figs = []
+if "matplotlib.pyplot" in __sb_sys.modules:
+    import io as __sb_io, base64 as __sb_b64
+    __sb_plt = __sb_sys.modules["matplotlib.pyplot"]
+    import warnings as __sb_w
+    for __sb_n in __sb_plt.get_fignums():
+        __sb_buf = __sb_io.BytesIO()
+        with __sb_w.catch_warnings():
+            __sb_w.simplefilter("ignore")
+            __sb_plt.figure(__sb_n).savefig(__sb_buf, format="png", dpi=100, bbox_inches="tight")
+        __sb_figs.append(__sb_b64.b64encode(__sb_buf.getvalue()).decode())
+    __sb_plt.close("all")
+__sb_figs
+`;
+
+  async function pyodide(port, say) {
+    const { loadPyodide } = await load(PIN.pyodide, say);
+    say("starting Python (CPython)");
+    const py = await loadPyodide({ indexURL: PIN.pyodide.base, env: { MPLBACKEND: "Agg" } });
+    let id = null;
+    py.setStdout({ batched: (s) => port.postMessage({ t: "out", id, text: s + "\n", err: false }) });
+    py.setStderr({ batched: (s) => port.postMessage({ t: "out", id, text: s + "\n", err: true }) });
+    return {
+      async run(runId, code) {
+        id = runId;
+        // (numpy, pandas, matplotlib and the rest of Pyodide's own packages, loaded as the cell imports them)
+        const t = performance.now();
+        await py.loadPackagesFromImports(code, { messageCallback: (m) => say(m), errorCallback: (m) => port.postMessage({ t: "out", id, text: `(loading packages: ${m})\n`, err: true }) });
+        const loadMs = performance.now() - t;
+        if (loadMs > 1000) say(`packages loaded in ${Math.round(loadMs)} ms`);
+        py.globals.set("__sb_code", code);
+        try {
+          const res = await py.runPythonAsync(PY_RUN, { globals: py.globals });
+          const [kind, text] = res.toJs();
+          res.destroy();
+          if (kind === "value") port.postMessage({ t: "display", id, bundle: { "text/plain": text } });
+          else if (kind === "error") port.postMessage({ t: "out", id, text, err: true });
+        } catch (e) {
+          port.postMessage({ t: "out", id, text: String(e?.message ?? e), err: true });
+        }
+        try {
+          const figs = await py.runPythonAsync(PY_FIGS, { globals: py.globals });
+          for (const png of figs.toJs()) port.postMessage({ t: "display", id, bundle: { "image/png": png } });
+          figs.destroy();
+        } catch (e) {
+          port.postMessage({ t: "out", id, text: `(a figure couldn't be drawn: ${e?.message ?? e})`, err: true });
+        }
+      },
+      forget(names) {
+        for (const n of names) try { py.globals.delete(n); } catch { /* (not defined) */ }
+      },
+    };
+  }
+
+  async function webr(port, say) {
+    const { WebR, ChannelType } = await load(PIN.webr, say);
+    say("starting R (GNU R)");
+    // (SharedArrayBuffer when this frame is cross-origin isolated: the page's COOP/COEP and the frame's allow; else
+    //  the slower PostMessage channel)
+    const R = new WebR({ baseUrl: PIN.webr.base, channelType: self.crossOriginIsolated ? ChannelType.SharedArrayBuffer : ChannelType.PostMessage, interactive: false });
+    say(`R channel: ${self.crossOriginIsolated ? "SharedArrayBuffer" : "PostMessage"}`);
+    await R.init();
+    return {
+      async run(id, code) {
+        const shelter = await new R.Shelter();
+        try {
+          const cap = await shelter.captureR(code, { withAutoprint: true, captureStreams: true, captureConditions: false, captureGraphics: { width: 504, height: 504 } });
+          for (const o of cap.output) if (o.type === "stdout" || o.type === "stderr") port.postMessage({ t: "out", id, text: String(o.data) + "\n", err: o.type === "stderr" });
+          for (const img of cap.images ?? []) {
+            const c = new OffscreenCanvas(img.width, img.height);
+            c.getContext("2d").drawImage(img, 0, 0);
+            const blob = await c.convertToBlob({ type: "image/png" });
+            port.postMessage({ t: "display", id, bundle: { "image/png": b64(await blob.arrayBuffer()) } });
+          }
+        } catch (e) {
+          port.postMessage({ t: "out", id, text: `Error: ${e?.message ?? e}\n`, err: true });
+        } finally {
+          await shelter.purge();
+        }
+      },
+      async forget(names) {
+        try { await R.evalRVoid(`rm(list = intersect(${JSON.stringify(names).replace(/^\[/, "c(").replace(/\]$/, ")")}, ls(globalenv())), envir = globalenv())`); } catch { /* (nothing to remove) */ }
+      },
+    };
+  }
+
+  let started = false;
+  addEventListener("message", (e) => {
+    if (started || e.source !== parent || e.data?.sagebrushFallback !== 1 || e.ports.length !== 1 || !(e.data.runtime in PIN)) return;
+    started = true;
+    const port = e.ports[0];
+    const say = (text) => port.postMessage({ t: "loading", text: String(text) });
+    const t0 = performance.now();
+    const ready = (e.data.runtime === "pyodide" ? pyodide : webr)(port, say);
+    // (one run at a time, in order)
+    let chain = ready.then((rt) => { port.postMessage({ t: "ready", ms: Math.round(performance.now() - t0) }); return rt; }, (err) => { port.postMessage({ t: "failed", text: String(err?.message ?? err) }); throw err; });
+    port.onmessage = (m) => {
+      const msg = m.data;
+      if (msg?.op === "run" && typeof msg.code === "string") {
+        chain = chain.then(async (rt) => { const s = performance.now(); await rt.run(msg.id, msg.code); port.postMessage({ t: "done", id: msg.id, ms: Math.round(performance.now() - s) }); return rt; });
+        chain.catch(() => {});
+      } else if (msg?.op === "forget" && Array.isArray(msg.names)) {
+        chain = chain.then(async (rt) => { await rt.forget(msg.names.filter((n) => typeof n === "string")); port.postMessage({ t: "done", id: msg.id, ms: 0 }); return rt; });
+        chain.catch(() => {});
+      }
+    };
+  });
+})();
+</script>

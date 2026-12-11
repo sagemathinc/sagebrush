@@ -838,6 +838,7 @@ import "./active.ts";
 import { mountVersionStamp } from "./version.ts";
 (window.requestIdleCallback ?? ((f) => setTimeout(f, 1)))(() => void mountVersionStamp(document.getElementById("sbversion")));
 import { WorkerKernel } from "./notebook/worker-kernel.js";
+import { FallbackKernel, FALLBACK_MODES, isFallbackMode, routeFallback } from "./notebook/fallback-kernel.js";
 import "./notebook/kernel-live.js"; // (live data's page default: seaborn's example datasets)
 import { RunnerWorker } from "./notebook/runner-worker.js";
 import { NativeWorker } from "./notebook/native-worker.js";
@@ -932,8 +933,19 @@ const MODE_TITLE = {
   magma: "Magma mode: Magma's language, 2^3 is 8 and statements end with ;",
   matlab: "MATLAB mode: MATLAB's language, 2^3 is 8 and [1 2; 3 4] is a matrix",
   r: "R mode: R's language, x <- c(1, 2, 3) and x * 2; a subset so far, and what isn't implemented yet says so",
+  cpython: "Python (CPython): standard Python, run by Pyodide in this browser (a temporary option; it loads when chosen)",
+  gnur: "R (GNU R): standard R, run by webR in this browser (a temporary option; it loads when chosen)",
 };
-function showMode(m) { modeEl.value = m; modeEl.title = MODE_TITLE[modeEl.value] ?? ""; }
+// (the fallback runtimes, prototype (Dec 11 2026): standard CPython (Pyodide) and GNU R (webR), offered in the language
+//  menu with ?fallback-runtimes, once in this browser (kept), or when a notebook already uses one. Only ever chosen
+//  explicitly, never switched to by themselves: web/notebook/fallback-kernel.js)
+const FALLBACK_ON = (() => { try { const q = new URLSearchParams(location.search); if (q.has("fallback-runtimes")) localStorage.setItem("sagebrush-fallback-runtimes", q.get("fallback-runtimes") === "0" ? "0" : "1"); return localStorage.getItem("sagebrush-fallback-runtimes") === "1"; } catch { return false; } })();
+const fallbackKernel = new FallbackKernel({ src: "/fallback/" });
+const offerFallbacks = () => {
+  for (const [m, f] of Object.entries(FALLBACK_MODES)) if (!modeEl.querySelector(`option[value="${m}"]`)) modeEl.append(Object.assign(document.createElement("option"), { value: m, textContent: f.label }));
+};
+if (FALLBACK_ON) offerFallbacks();
+function showMode(m) { if (isFallbackMode(m)) offerFallbacks(); modeEl.value = m; modeEl.title = MODE_TITLE[modeEl.value] ?? ""; }
 const announce = (text) => ($("#announce").textContent = text);
 const newId = () => (crypto.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2));
 
@@ -1972,6 +1984,9 @@ const readImageFile = async (path) => {
   return r?.content instanceof Uint8Array ? r.content : null;
 };
 const nb = createNotebook($("#cells"), { kernel: null, staleOnLoad: true, analyzer, reactive: REACTIVE, cocalcBlobs: ENTRY?.hub ?? null, onExplicitRun: () => { if (current.id) kernels.get(current.id)?.rotateIfWidened?.(); }, remoteGate: (k, page) => remoteMod?.gateFor(k, page), mystBook: () => bookAcc.mystBook(), images: notebookImages() });
+// (every interpreter the page gives the notebook, routed: a fallback language's cells go to its runtime, the rest to
+//  Sagebrush, as before: fallback-kernel.js routeFallback)
+{ const set = nb.setKernel; nb.setKernel = (k, o) => set.call(nb, routeFallback(k, fallbackKernel), o); }
 // Where this browser's reader was in each notebook (design/view-state.md):
 // the top cell and its offset resist reflow; the fraction is a fallback if
 // that cell was deleted, and the selected cell comes back when it still
@@ -2514,12 +2529,14 @@ $("#restart").onclick = () => nb.restart();
 // one with code only once they confirm it: its code is written in the old
 // language and won't run in the new one until rewritten.  Nothing else
 // changes it (search, an agent): only opening or receiving a document.
-const LANG_NAME = { python: "Python", sage: "Sage", matlab: "MATLAB", magma: "Magma", r: "R" };
+const LANG_NAME = { python: "Python", sage: "Sage", matlab: "MATLAB", magma: "Magma", r: "R", cpython: "Python (CPython)", gnur: "R (GNU R)" };
+// (the same language on another runtime: Python and Python (CPython), R and R (GNU R); its code still runs as it is)
+const baseLang = (m) => FALLBACK_MODES[m]?.base ?? m;
 const hasCode = () => cells().some((c) => c.type === "code" && c.ta.value.trim());
 modeEl.onchange = (e) => {
   const to = modeEl.value, from = nb.mode;
   if (to === from) return;
-  if (hasCode() && !confirm(`Change this notebook's language from ${LANG_NAME[from] ?? from} to ${LANG_NAME[to] ?? to}?\n\nIts code is written in ${LANG_NAME[from] ?? from}: it won't run as ${LANG_NAME[to] ?? to} until it is rewritten.`)) {
+  if (hasCode() && baseLang(to) !== baseLang(from) && !confirm(`Change this notebook's language from ${LANG_NAME[from] ?? from} to ${LANG_NAME[to] ?? to}?\n\nIts code is written in ${LANG_NAME[from] ?? from}: it won't run as ${LANG_NAME[to] ?? to} until it is rewritten.`)) {
     showMode(from);
     return;
   }

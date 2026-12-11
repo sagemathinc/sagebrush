@@ -97,18 +97,20 @@ function wrongOf(dir, headers = headersFor) {
 }
 // script-src (security audit G-2), per policy: exactly the tokens it has today (web/csp-policy.mts, the
 // files-runner srcdoc's meta, the preview Worker's scripts), less the analytics beacon's host; 'sha256-' hashes
-// where a policy takes its pages' scripts by hash.  No host, scheme, * or other keyword anywhere.
+// where a policy takes its pages' scripts by hash.  No host, scheme, * or other keyword anywhere, but the fallback frame's two pinned CDN directories.
 const SCRIPT_SRC = {
   page: ["'self'", "'wasm-unsafe-eval'"], // pagePolicy (and the atlas's, web/atlas/server.ts)
   shell: ["'self'", "blob:"], // shellWorkerPolicy
   runner: ["'unsafe-eval'", "'wasm-unsafe-eval'", "blob:"], // runnerPolicy (/runner/*, /engine/*)
   frame: ["'self'", "'unsafe-eval'", "'wasm-unsafe-eval'", "blob:"], // framePolicy (/frame/*)
+  // fallbackPolicy (/fallback/*): the two pinned runtime directories, the only hosts anywhere here
+  fallback: ["'unsafe-eval'", "'wasm-unsafe-eval'", "blob:", "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/", "https://webr.r-wasm.org/v0.6.1/"],
   srcdoc: ["'unsafe-inline'", "'unsafe-eval'", "'wasm-unsafe-eval'", "blob:"], // web/notebook/files-runner.js's meta
   preview: ["'self'", "blob:", "'unsafe-eval'", "'wasm-unsafe-eval'"], // web/preview/worker.mjs SCRIPT_POLICY
 };
-const HASHED = ["page", "runner", "frame"];
+const HASHED = ["page", "runner", "frame", "fallback"];
 // (a _headers rule's policy: by its path, as web/csp.ts chooses it)
-const kindOf = (pattern) => (pattern === "/frame/*" ? "frame" : pattern === "/runner/*" || pattern === "/engine/*" ? "runner" : pattern === "/shell/worker-boot.js" ? "shell" : "page");
+const kindOf = (pattern) => (pattern === "/frame/*" ? "frame" : pattern === "/fallback/*" ? "fallback" : pattern === "/runner/*" || pattern === "/engine/*" ? "runner" : pattern === "/shell/worker-boot.js" ? "shell" : "page");
 export function scriptSrcProblems(kind, csp) {
   const d = csp.split(";").map((x) => x.trim()).filter((x) => /^script-src\b/i.test(x));
   if (d.length !== 1) return [`script-src given ${d.length} times`];

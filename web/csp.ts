@@ -11,7 +11,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { hasSite, siteDir } from "./site-dir.mts";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
-import { frameOptions, framePolicy, ghPolicy, machinePagePolicy, pagePolicy, runnerPolicy, shellWorkerPolicy, spacePolicy } from "./csp-policy.mts";
+import { fallbackPolicy, frameOptions, framePolicy, ghPolicy, machinePagePolicy, pagePolicy, runnerPolicy, shellWorkerPolicy, spacePolicy } from "./csp-policy.mts";
 import { FILES_RUNNER_SCRIPT } from "./notebook/files-runner.js";
 import { fileURLToPath } from "node:url";
 
@@ -70,9 +70,9 @@ export function headersFor(dir: string, shellHashes: string[] = []): string {
   }
   const rules: [string, string][] = [];
   for (const g of [...groups.values()].sort((a, b) => a.patterns[0].localeCompare(b.patterns[0]))) {
-    const runner = g.patterns[0] === "/runner/*" || g.patterns[0] === "/engine/*";
+    const runner = g.patterns[0] === "/runner/*" || g.patterns[0] === "/engine/*" || g.patterns[0] === "/fallback/*";
     const hashes = [...new Set([...g.hashes, ...(runner ? [] : shellHashes)])].sort();
-    for (const pattern of g.patterns) rules.push([pattern, (runner ? runnerPolicy : g.patterns[0] === "/frame/*" ? (h: string[]) => framePolicy(h, runnerScriptHash) : g.patterns[0] === "/agents/*" ? (h: string[]) => machinePagePolicy(h, "'none'") : g.patterns[0] === "/space/*" ? spacePolicy : g.patterns[0] === "/" ? machinePagePolicy : pagePolicy)(hashes)]);
+    for (const pattern of g.patterns) rules.push([pattern, (g.patterns[0] === "/fallback/*" ? fallbackPolicy : runner ? runnerPolicy : g.patterns[0] === "/frame/*" ? (h: string[]) => framePolicy(h, runnerScriptHash) : g.patterns[0] === "/agents/*" ? (h: string[]) => machinePagePolicy(h, "'none'") : g.patterns[0] === "/space/*" ? spacePolicy : g.patterns[0] === "/" ? machinePagePolicy : pagePolicy)(hashes)]);
   }
   // every page: exactly one policy, allowing each of its scripts
   for (const p of pages(dir)) {
@@ -96,7 +96,7 @@ export function headersFor(dir: string, shellHashes: string[] = []): string {
   if (existsSync(join(dir, "shell", "worker-boot.js"))) rules.push(["/shell/worker-boot.js", shellWorkerPolicy()]);
   // (and the runner's page is embedded by a cross-origin isolated page as an opaque origin, so cross-origin to it:
   // Firefox loads it only with CORP, Chromium without; the engine's runner pages have theirs from web/_headers' /engine/*)
-  const extra = (pattern: string) => (pattern === "/runner/*" || pattern === "/frame/*" ? "\n  Cache-Control: public, max-age=0, must-revalidate, no-transform" : "") + (pattern === "/frame/*" || pattern === "/runner/*" ? "\n  Cross-Origin-Resource-Policy: cross-origin" : "");
+  const extra = (pattern: string) => (pattern === "/runner/*" || pattern === "/frame/*" || pattern === "/fallback/*" ? "\n  Cache-Control: public, max-age=0, must-revalidate, no-transform" : "") + (pattern === "/frame/*" || pattern === "/runner/*" || pattern === "/fallback/*" ? "\n  Cross-Origin-Resource-Policy: cross-origin" : "");
   // web/_headers, but a rule for a path a policy is written for goes into
   // that one rule: Cloudflare keeps only the last rule given for a path, so
   // the first's headers would be lost (HDR-A75-1); a path given twice is refused
