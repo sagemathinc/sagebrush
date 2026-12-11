@@ -102,3 +102,16 @@ def symdiff():
     s2 = {l}; s2.symmetric_difference_update({r})
     return (len({l} ^ {r}), len({l}.symmetric_difference({r})), type(frozenset([l]) ^ {r}).__name__, len(s1), len(s2))
 show("5 symmetric difference direction", symdiff)
+# (final round: an intersection with an equal set keeps the table, so a live iterator goes on; a str and an equal str
+# subclass instance with str's hash are one member, whichever set iterates)
+def drain_after2(op):
+    s = {1, 2, 3}
+    it = iter(s); next(it)
+    op(s)
+    return list(it)
+def iand(s): s &= {3, 2, 1}
+show("6 equal-set intersection keeps the iterator", lambda: [drain_after2(f) for f in (iand, lambda s: s.intersection_update({3, 2, 1}))])
+class Text(str):
+    def __hash__(self): return super().__hash__()
+    def __eq__(self, other): return super().__eq__(other)
+show("6 str and str subclass", lambda: ({'a'} ^ {Text('a')}, {'a'}.symmetric_difference({Text('a')}), {'a'}.difference(set(), {Text('a'), *range(1, 16)}), {'a'}.difference(set(), {Text('a'), *range(1, 15)}), 'a' in {Text('a')}))

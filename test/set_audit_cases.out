@@ -15,3 +15,5 @@ inplace same size iter [1, 2]
 5 difference_update large operand (1, 0)
 5 subset stored hashes (True, True, True, True)
 5 symmetric difference direction (2, 2, 'frozenset', 0, 0)
+6 equal-set intersection keeps the iterator [[2, 3], [2, 3]]
+6 str and str subclass (set(), set(), set(), set(), True)

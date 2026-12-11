@@ -2507,6 +2507,10 @@ export function setEntries(s: PySet): [any, number | undefined][] {
 // (a's contents replaced by r's, a's own table object swapped in place, as CPython's set_swap_bodies: an iterator over
 // a sees the change)
 export function setReplace(a: PySet, r: PySet): void {
+  // (the same members, the very same objects: the table kept, so an iterator over a goes on where it was, as over
+  // CPython's swapped table of the same layout (an intersection with an equal set, |= set()); here a table's order
+  // is its insertion order, which a rebuilt one would not keep)
+  if (sameMembers(a, r)) return;
   const d = a.$d, n = r.$d;
   d.$m = n.$m;
   d.$orig = n.$orig;
@@ -3088,3 +3092,13 @@ export function arrDel(o: any[], k: any): void {
 
 // `str % args`, filled in by format.ts.
 export const strFormatOpHook: { f: (s: string, args: any) => string } = { f: () => "" };
+
+// (r's members the very objects of a's, as many: a set op that changed nothing)
+function sameMembers(a: PySet, r: PySet): boolean {
+  const am = a.$d.$m, rm = r.$d.$m;
+  if (am.size !== rm.size) return false;
+  const mine = new Set<any>();
+  for (const mk of am.keys()) mine.add(dictKeyOf(a.$d, mk));
+  for (const mk of rm.keys()) if (!mine.has(dictKeyOf(r.$d, mk))) return false;
+  return true;
+}
