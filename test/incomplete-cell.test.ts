@@ -102,6 +102,32 @@ test("notebook: a long cell of finished try blocks ending in an error is answere
   assert.equal((await run("try:\n    pass\nexcept Exception:\n    pass\n".repeat(250) + "try:\n    pass")).ename, "_IncompleteInputError");
 });
 
+test("notebook: incomplete input in %time and %timeit, line or cell magic, is _IncompleteInputError on the snippet's line (IPython 9)", async () => {
+  const run = await session();
+  for (const [code, where] of [["%time def f():", "<timed eval>, line 1"], ["%%time\ndef f():", "<cell>, line 1"], ["%timeit def f():", "<magic-timeit>, line 1"],
+    ["%%timeit\ndef f():", "<cell>, line 1"], ["%timeit x = (", "<magic-timeit>, line 1"], ["%%timeit -n1 -r1\nx = 1\nif x:", "<cell>, line 2"], ["\n%%time\nfor i in x:", "<cell>, line 1"]] as const) {
+    const r = await run(code);
+    assert.deepEqual([r.ename, r.evalue], ["_IncompleteInputError", `incomplete input (${where})`], JSON.stringify(code));
+    assert.match(r.text, /\n_IncompleteInputError: incomplete input\n*$/, JSON.stringify(code));
+  }
+  // (code wrong in itself keeps its error, and a complete statement is timed)
+  assert.deepEqual([(await run("%time x = 1 +")).ename, (await run("%%time\nx = 1 +")).ename], ["SyntaxError", "SyntaxError"]);
+  assert.equal((await run("%time y = 1")).ename, null);
+  assert.equal((await run("%timeit -n1 -r1 y = 1")).ename, null);
+  // (review of #7684, against IPython 9.15: blank lines at a body's start are dropped; `match` and a bracket left open
+  // after a comment or an import are incomplete too)
+  for (const [code, where] of [["%%time\n\ndef f():", "<cell>, line 1"], ["%%timeit -n1 -r1\n\ndef f():", "<cell>, line 1"], ["%timeit match 1:", "<magic-timeit>, line 1"],
+    ["%%time\nmatch 1:", "<cell>, line 1"], ["%time x = ( # comment", "<timed eval>, line 1"], ["%time from math import (", "<timed eval>, line 1"],
+    ["match 1:", "<cell>, line 1"], ["x = ( # comment", "<cell>, line 1"]] as const) {
+    assert.deepEqual([(await run(code)).ename, (await run(code)).evalue], ["_IncompleteInputError", `incomplete input (${where})`], JSON.stringify(code));
+  }
+  // (an unterminated triple-quoted string in a %time line stays a SyntaxError; Python that calls the magic's function
+  // itself keeps the cell's own lines; a %time line of two lines is never incomplete)
+  assert.deepEqual([(await run("%time s = '''abc")).ename, (await run("%time s = '''abc")).evalue], ["SyntaxError", "unterminated triple-quoted string literal (detected at line 1) (<timed eval>, line 1)"]);
+  assert.equal((await run('__pyjs_cell_magic__("time", "", "pass")\ndef f():')).evalue, "incomplete input (<cell>, line 2)");
+  assert.equal((await run('get_ipython().run_line_magic("time", "x = 1" + chr(10) + "def f():")')).ename, "IndentationError");
+});
+
 test("a script and -c keep CPython's own IndentationError (incomplete input is only a cell's)", () => {
   const cli = join(__dirname, "..", "src", "cli.js");
   const r = spawnSync(process.execPath, [cli, "-c", "def f():"], { encoding: "utf8" });
