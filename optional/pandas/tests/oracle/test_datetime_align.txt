@@ -1,0 +1,1036 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+== apply.str-and-time
+
+                       a    b
+2024-01-01           1.0  NaN
+2024-01-01 00:00:00  NaN  2.0
+== dict.str-and-time
+[('a', [1.0, nan], 'float64'), ('b', [nan, 7.0], 'float64')]
+== assign.dates
+[('x', [7], 'int64')]
+== assign.dates-none
+[('a', [1, 2], 'int64')]
+== assign.strs
+[('a', [7, 7], 'int64')]
+== assign.strs-none
+[('a', [1, 2], 'int64')]
+== assign.strs-mdy
+[('a', [7], 'int64')]
+== assign.strs-bad
+[('a', [nan, nan], 'float64')]
+== assign.strs-bad-day
+[('a', [nan, nan], 'float64')]
+== assign.time-and-date
+[('a', [7, 7], 'int64')]
+== assign.time-and-str
+[('a', [7.0, nan], 'float64')]
+== assign.datetime-and-str
+[('a', [7.0, nan], 'float64')]
+== assign.ints
+[('a', [nan, nan], 'float64')]
+== assign.nat
+[('a', [2, 1], 'int64')]
+== dict.nat
+[('a', [2, 1], 'int64')]
+== assign.onto-times-strs
+[('a', [nan], 'float64')]
+== assign.onto-times-dates
+[('a', [7], 'int64')]
+== add.float-and-str
+[nan, nan, nan]
+== add.int-and-str
+[nan, nan, nan]
+== series.index-mixed
+[nan, 7.0]
+== loc.list ['2024-01-01', Timestamp('2024-01-03 00:00:00')]
+!! KeyError: "['2024-01-01'] not in index"
+== loc.list ['2024-01-01', '2024-01-03 00:00']
+[1.0, 3.0]
+== loc.list [datetime.date(2024, 1, 1), Timestamp('2024-01-03 00:00:00')]
+[1.0, 3.0]
+== loc.list [datetime.datetime(2024, 1, 1, 0, 0), 'x']
+!! KeyError: "['x'] not in index"
+== loc.list [Timestamp('2024-01-02 00:00:00')]
+[2.0]
+== loc.list []
+[]
+== loc.list-nat
+[2]
+== loc.inc['2024-01-01 02:00:00':None]
+[2, 3, 4]
+== loc.inc[None:'2024-01-01 02:00']
+[1, 2]
+== loc.inc['2024-01-01':'2024-01-01']
+[1, 2]
+== loc.inc['2024-01':None]
+[1, 2, 3, 4]
+== loc.inc[None:'2024-01']
+[1, 2, 3]
+== loc.inc['2024-01-01 01:30':None]
+[2, 3, 4]
+== loc.inc[None:'2024-01-01 01:30']
+[1]
+== loc.inc['2024-01-01 02:00':'2024-01-02']
+[2, 3]
+== loc.inc['2024-01-02 00:00':'2024-01-01 02:00']
+[]
+== loc.inc['2023':'2025']
+[1, 2, 3, 4]
+== loc.inc['2025':None]
+[]
+== loc.inc[Timestamp('2024-01-01 02:00:00'):None]
+[2, 3, 4]
+== loc.inc[None:Timestamp('2024-01-01 02:00:00')]
+[1, 2]
+== loc.inc[Timestamp('2024-01-01 01:30:00'):None]
+[2, 3, 4]
+== loc.inc[datetime.datetime(2024, 1, 1, 2, 0):None]
+[2, 3, 4]
+== loc.inc[NaT:None]
+[]
+== loc.inc[None:NaT]
+[1, 2, 3, 4]
+== loc.inc[NaT:NaT]
+[]
+== loc.inc['2024-01-01 02:00':Timestamp('2024-01-02 00:00:00')]
+[2, 3]
+== loc.inc['NaT':None]
+!! AttributeError: 'NaTType' object has no attribute 'start_time'
+== loc.inc[datetime.date(2024, 1, 1):None]
+[1, 2, 3, 4]
+== loc.inc['x':None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [x] of type str
+== loc.inc['2024-13-01':None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [2024-13-01] of type str
+== loc.inc[1:None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [1] of type int
+== loc.dec['2024-01-01 02:00:00':None]
+[4, 3, 2]
+== loc.dec[None:'2024-01-01 02:00']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dec['2024-01-01':'2024-01-01']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dec['2024-01':None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dec[None:'2024-01']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dec['2024-01-01 01:30':None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dec[None:'2024-01-01 01:30']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dec['2024-01-01 02:00':'2024-01-02']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dec['2024-01-02 00:00':'2024-01-01 02:00']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dec['2023':'2025']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dec['2025':None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dec[Timestamp('2024-01-01 02:00:00'):None]
+[2, 1]
+== loc.dec[None:Timestamp('2024-01-01 02:00:00')]
+[4, 3, 2]
+== loc.dec[Timestamp('2024-01-01 01:30:00'):None]
+[1]
+== loc.dec[datetime.datetime(2024, 1, 1, 2, 0):None]
+[2, 1]
+== loc.dec[NaT:None]
+[4, 3, 2, 1]
+== loc.dec[None:NaT]
+[]
+== loc.dec[NaT:NaT]
+[]
+== loc.dec['2024-01-01 02:00':Timestamp('2024-01-02 00:00:00')]
+[]
+== loc.dec['NaT':None]
+!! AttributeError: 'NaTType' object has no attribute 'start_time'
+== loc.dec[datetime.date(2024, 1, 1):None]
+[]
+== loc.dec['x':None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [x] of type str
+== loc.dec['2024-13-01':None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [2024-13-01] of type str
+== loc.dec[1:None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [1] of type int
+== loc.uns['2024-01-01 02:00:00':None]
+[1, 3, 4]
+== loc.uns[None:'2024-01-01 02:00']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.uns['2024-01-01':'2024-01-01']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.uns['2024-01':None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.uns[None:'2024-01']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.uns['2024-01-01 01:30':None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.uns[None:'2024-01-01 01:30']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.uns['2024-01-01 02:00':'2024-01-02']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.uns['2024-01-02 00:00':'2024-01-01 02:00']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.uns['2023':'2025']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.uns['2025':None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.uns[Timestamp('2024-01-01 02:00:00'):None]
+[4]
+== loc.uns[None:Timestamp('2024-01-01 02:00:00')]
+[1, 2, 3, 4]
+== loc.uns[Timestamp('2024-01-01 01:30:00'):None]
+!! KeyError: "Cannot get left slice bound for non-monotonic index with a missing label Timestamp('2024-01-01 01:30:00'). Either sort the index or specify an existing label."
+== loc.uns[datetime.datetime(2024, 1, 1, 2, 0):None]
+[4]
+== loc.uns[NaT:None]
+!! KeyError: 'Cannot get left slice bound for non-monotonic index with a missing label NaT. Either sort the index or specify an existing label.'
+== loc.uns[None:NaT]
+!! KeyError: 'Cannot get right slice bound for non-monotonic index with a missing label NaT. Either sort the index or specify an existing label.'
+== loc.uns[NaT:NaT]
+!! KeyError: 'Cannot get left slice bound for non-monotonic index with a missing label NaT. Either sort the index or specify an existing label.'
+== loc.uns['2024-01-01 02:00':Timestamp('2024-01-02 00:00:00')]
+[]
+== loc.uns['NaT':None]
+!! AttributeError: 'NaTType' object has no attribute 'start_time'
+== loc.uns[datetime.date(2024, 1, 1):None]
+!! KeyError: 'Cannot get left slice bound for non-monotonic index with a missing label datetime.date(2024, 1, 1). Either sort the index or specify an existing label.'
+== loc.uns['x':None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [x] of type str
+== loc.uns['2024-13-01':None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [2024-13-01] of type str
+== loc.uns[1:None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [1] of type int
+== loc.nat['2024-01-01 02:00:00':None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.nat[None:'2024-01-01 02:00']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.nat['2024-01-01':'2024-01-01']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.nat['2024-01':None]
+[1, 3]
+== loc.nat[None:'2024-01']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.nat['2024-01-01 01:30':None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.nat[None:'2024-01-01 01:30']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.nat['2024-01-01 02:00':'2024-01-02']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.nat['2024-01-02 00:00':'2024-01-01 02:00']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.nat['2023':'2025']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.nat['2025':None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.nat[Timestamp('2024-01-01 02:00:00'):None]
+!! KeyError: "Cannot get left slice bound for non-monotonic index with a missing label Timestamp('2024-01-01 02:00:00'). Either sort the index or specify an existing label."
+== loc.nat[None:Timestamp('2024-01-01 02:00:00')]
+!! KeyError: "Cannot get right slice bound for non-monotonic index with a missing label Timestamp('2024-01-01 02:00:00'). Either sort the index or specify an existing label."
+== loc.nat[Timestamp('2024-01-01 01:30:00'):None]
+!! KeyError: "Cannot get left slice bound for non-monotonic index with a missing label Timestamp('2024-01-01 01:30:00'). Either sort the index or specify an existing label."
+== loc.nat[datetime.datetime(2024, 1, 1, 2, 0):None]
+!! KeyError: 'Cannot get left slice bound for non-monotonic index with a missing label datetime.datetime(2024, 1, 1, 2, 0). Either sort the index or specify an existing label.'
+== loc.nat[NaT:None]
+[2, 3]
+== loc.nat[None:NaT]
+[1, 2]
+== loc.nat[NaT:NaT]
+[2]
+== loc.nat['2024-01-01 02:00':Timestamp('2024-01-02 00:00:00')]
+!! KeyError: "Cannot get left slice bound for non-monotonic index with a missing label '2024-01-01 02:00'. Either sort the index or specify an existing label."
+== loc.nat['NaT':None]
+!! AttributeError: 'NaTType' object has no attribute 'start_time'
+== loc.nat[datetime.date(2024, 1, 1):None]
+[1, 2, 3]
+== loc.nat['x':None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [x] of type str
+== loc.nat['2024-13-01':None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [2024-13-01] of type str
+== loc.nat[1:None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [1] of type int
+== loc.dup['2024-01-01 02:00:00':None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dup[None:'2024-01-01 02:00']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dup['2024-01-01':'2024-01-01']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dup['2024-01':None]
+[1, 2, 3, 4]
+== loc.dup[None:'2024-01']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dup['2024-01-01 01:30':None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dup[None:'2024-01-01 01:30']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dup['2024-01-01 02:00':'2024-01-02']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dup['2024-01-02 00:00':'2024-01-01 02:00']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dup['2023':'2025']
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dup['2025':None]
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== loc.dup[Timestamp('2024-01-01 02:00:00'):None]
+!! KeyError: "Cannot get left slice bound for non-monotonic index with a missing label Timestamp('2024-01-01 02:00:00'). Either sort the index or specify an existing label."
+== loc.dup[None:Timestamp('2024-01-01 02:00:00')]
+!! KeyError: "Cannot get right slice bound for non-monotonic index with a missing label Timestamp('2024-01-01 02:00:00'). Either sort the index or specify an existing label."
+== loc.dup[Timestamp('2024-01-01 01:30:00'):None]
+!! KeyError: "Cannot get left slice bound for non-monotonic index with a missing label Timestamp('2024-01-01 01:30:00'). Either sort the index or specify an existing label."
+== loc.dup[datetime.datetime(2024, 1, 1, 2, 0):None]
+!! KeyError: 'Cannot get left slice bound for non-monotonic index with a missing label datetime.datetime(2024, 1, 1, 2, 0). Either sort the index or specify an existing label.'
+== loc.dup[NaT:None]
+!! KeyError: 'Cannot get left slice bound for non-monotonic index with a missing label NaT. Either sort the index or specify an existing label.'
+== loc.dup[None:NaT]
+!! KeyError: 'Cannot get right slice bound for non-monotonic index with a missing label NaT. Either sort the index or specify an existing label.'
+== loc.dup[NaT:NaT]
+!! KeyError: 'Cannot get left slice bound for non-monotonic index with a missing label NaT. Either sort the index or specify an existing label.'
+== loc.dup['2024-01-01 02:00':Timestamp('2024-01-02 00:00:00')]
+!! KeyError: "Cannot get left slice bound for non-monotonic index with a missing label '2024-01-01 02:00'. Either sort the index or specify an existing label."
+== loc.dup['NaT':None]
+!! AttributeError: 'NaTType' object has no attribute 'start_time'
+== loc.dup[datetime.date(2024, 1, 1):None]
+!! KeyError: 'Cannot get left slice bound for non-unique label: datetime.date(2024, 1, 1)'
+== loc.dup['x':None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [x] of type str
+== loc.dup['2024-13-01':None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [2024-13-01] of type str
+== loc.dup[1:None]
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [1] of type int
+== getitem.dec
+[4, 3, 2]
+== frame.dec
+[1]
+== loc.dup[T:]
+[3, 4]
+== loc.frac[:'2024-01-01 02:00:00.5']
+[1, 2, 3]
+== loc.frac[:'2024-01-01 02:00:00.500']
+[1, 2, 3]
+== loc.frac[:'2024-01-01 02:00:00.5005']
+[1, 2, 3]
+== loc.frac[:'2024-01-01 02:00:00']
+[1, 2, 3, 4]
+== loc.frac[:'2024-01-01T02:00']
+[1, 2, 3, 4]
+== loc.frac[:'01/01/2024']
+[1, 2, 3, 4]
+== loc.frac[:'20240101']
+[1, 2, 3, 4]
+== loc.frac[ms:]
+[2, 3, 4]
+== loc.empty
+[[], []]
+== loc.all-nat
+[1, 2]
+== loc.all-nat-str
+!! KeyError: 'Value based partial slicing on non-monotonic DatetimeIndexes with non-existing keys is not allowed.'
+== equals
+[False, False, False, False, False, False, True, True, True, True, False, False, True, False, True, False, False, False, False, True, False]
+== empty.times
+[('v', [nan], 'float64'), ('t', [Timestamp('2024-01-01 00:00:00')], 'datetime64[us]')]
+== empty.ints
+[('v', [nan, nan], 'float64'), ('t', [1, 2], 'int64')]
+== empty.ints-index
+RangeIndex(start=0, stop=2, step=1)
+== empty.named-index
+RangeIndex(start=0, stop=2, step=1, name='nm')
+== empty.times-index
+RangeIndex(start=0, stop=2, step=1)
+== empty.empty
+[('v', [], 'float64'), ('t', [], 'float64')]
+== empty.tuple
+[('v', [nan], 'float64'), ('w', [nan], 'float64'), ('t', ['x'], 'str')]
+== empty.dtypes
+[[('v', [nan], 'float64'), ('t', [1], 'int64')], [('v', [nan], 'float32'), ('t', [1], 'int64')], [('v', [nan], 'object'), ('t', [1], 'int64')], [('v', [NaT], 'datetime64[us]'), ('t', [1], 'int64')], [('v', [nan], 'str'), ('t', [1], 'int64')], [('v', [nan], 'category'), ('t', [1], 'int64')]]
+== empty.scalar
+[('v', [], 'float64'), ('t', [], 'int64')]
+== empty.replace
+[('v', [1, 2], 'int64')]
+== empty.series
+
+    v  t
+a NaN  1
+b NaN  2
+== empty.series-named
+Index(['a', 'b'], dtype='str', name='nm')
+== empty.no-columns
+RangeIndex(start=0, stop=2, step=1, name='nm')
+== fold
+[1, 0, True, 1]
+== isoformat 2024-01-01 00:00:01.5
+['2024-01-01T00:00:01.500000', '2024-01-01T00', '2024-01-01T00:00', '2024-01-01T00:00:01', '2024-01-01T00:00:01.500', '2024-01-01T00:00:01.500000', '2024-01-01T00:00:01.500000000']
+== isoformat 2024-01-01
+['2024-01-01T00:00:00', '2024-01-01T00', '2024-01-01T00:00', '2024-01-01T00:00:00', '2024-01-01T00:00:00.000', '2024-01-01T00:00:00.000000', '2024-01-01T00:00:00.000000000']
+== isoformat 2024-01-01 00:00:01.000123
+['2024-01-01T00:00:01.000123', '2024-01-01T00', '2024-01-01T00:00', '2024-01-01T00:00:01', '2024-01-01T00:00:01.000', '2024-01-01T00:00:01.000123', '2024-01-01T00:00:01.000123000']
+== isoformat.bad
+!! ValueError: Unknown timespec value
+== isoformat.sep
+['2024-01-01 00:00:01', '2024-01-01_00:00:00']
+== isoformat.nat
+['NaT', 'NaT', 'NaT']
+== qcut.epoch
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== qcut.ints
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== qcut.empty
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== qcut.strs
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== qcut.labels
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== qcut.duplicates
+!! ValueError: invalid value for 'duplicates' parameter, valid options are: raise, drop
+== name.assign
+'fields'
+== name.time
+['fields', ['v', 't']]
+== name.time-label
+['fields', ['v', Timestamp('2024-01-01 00:00:00')]]
+== name.replace
+['fields', ['v']]
+== name.first
+['fields', ['v']]
+== name.empty
+['fields', ['v']]
+== onto-days [datetime.date(2024, 1, 1), None]
+[('a', [nan, nan], 'float64')]
+== onto-days [datetime.date(2024, 1, 1), nan]
+[('a', [nan, nan], 'float64')]
+== onto-days [datetime.date(2024, 1, 1), NaT]
+[('a', [7.0, nan], 'float64')]
+== onto-days [Timestamp('2024-01-01 00:00:00'), None]
+[('a', [7.0, nan], 'float64')]
+== onto-days ['2024-01-01', None]
+[('a', [nan, nan], 'float64')]
+== onto-days [datetime.date(2024, 1, 1), datetime.date(2024, 1, 2)]
+[('a', [7, 8], 'int64')]
+== add.an 0
+([nan, nan, nan, nan], ["Timestamp('2024-01-01 00:00:00')", 'NaT', 'datetime.date(2024, 1, 1)', 'None'])
+== radd.an 0
+([nan, nan, nan, nan], ['datetime.date(2024, 1, 1)', 'None', "Timestamp('2024-01-01 00:00:00')", 'NaT'])
+== add.an-int 0
+([nan, nan, nan, nan], ["Timestamp('2024-01-01 00:00:00')", 'NaT', 'datetime.date(2024, 1, 1)', 'None'])
+== add.an 1
+([nan, nan, nan, nan], ["Timestamp('2024-01-01 00:00:00')", 'NaT', 'datetime.date(2024, 1, 1)', 'nan'])
+== radd.an 1
+([nan, nan, nan, nan], ['datetime.date(2024, 1, 1)', 'nan', "Timestamp('2024-01-01 00:00:00')", 'NaT'])
+== add.an-int 1
+([nan, nan, nan, nan], ["Timestamp('2024-01-01 00:00:00')", 'NaT', 'datetime.date(2024, 1, 1)', 'nan'])
+== add.an 2
+([11.0, 22.0], ["Timestamp('2024-01-01 00:00:00')", 'NaT'])
+== radd.an 2
+([11.0, 22.0], ['datetime.date(2024, 1, 1)', 'NaT'])
+== add.an-int 2
+([11, 22], ["Timestamp('2024-01-01 00:00:00')", 'NaT'])
+== add.an 3
+([11.0, 22.0], ["Timestamp('2024-01-01 00:00:00')", 'NaT'])
+== radd.an 3
+([11.0, 22.0], ["Timestamp('2024-01-01 00:00:00')", 'None'])
+== add.an-int 3
+([11, 22], ["Timestamp('2024-01-01 00:00:00')", 'NaT'])
+== add.an 4
+([nan, 12.0], ["Timestamp('2024-01-01 00:00:00')", 'NaT'])
+== radd.an 4
+([12.0, nan], ['NaT', "Timestamp('2024-01-01 00:00:00')"])
+== add.an-int 4
+([nan, 12.0], ["Timestamp('2024-01-01 00:00:00')", 'NaT'])
+== add.an 5
+([nan, nan, nan], ["Timestamp('2024-01-01 00:00:00')", 'NaT', 'None'])
+== radd.an 5
+([nan, nan, nan], ["Timestamp('2024-01-01 00:00:00')", 'None', 'NaT'])
+== add.an-int 5
+([nan, nan, nan], ["Timestamp('2024-01-01 00:00:00')", 'NaT', 'None'])
+== add.an 6
+([nan, nan, nan], ["Timestamp('2024-01-01 00:00:00')", 'NaT', 'nan'])
+== radd.an 6
+([nan, nan, nan], ["Timestamp('2024-01-01 00:00:00')", 'nan', 'NaT'])
+== add.an-int 6
+([nan, nan, nan], ["Timestamp('2024-01-01 00:00:00')", 'NaT', 'nan'])
+== add.an 7
+([nan, nan, nan], ["Timestamp('2024-01-01 00:00:00')", 'NaT', 'nan'])
+== radd.an 7
+([nan, nan, nan], ["Timestamp('2024-01-01 00:00:00')", 'nan', 'NaT'])
+== add.an-int 7
+([nan, nan, nan], ["Timestamp('2024-01-01 00:00:00')", 'NaT', 'nan'])
+== add.an 8
+([11.0, nan, nan], ["Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-02 00:00:00')", 'NaT'])
+== radd.an 8
+([11.0, nan, nan], ["Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-02 00:00:00')", 'NaT'])
+== add.an-int 8
+([11.0, nan, nan], ["Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-02 00:00:00')", 'NaT'])
+== add.an 9
+([21.0, nan, nan], ["Timestamp('2024-01-01 00:00:00')", 'NaT', 'None'])
+== radd.an 9
+([21.0, nan, nan], ["Timestamp('2024-01-01 00:00:00')", 'None', 'NaT'])
+== add.an-int 9
+([21.0, nan, nan], ["Timestamp('2024-01-01 00:00:00')", 'NaT', 'None'])
+== add.an 10
+([11.0, 22.0], ["Timestamp('2024-01-01 00:00:00')", 'NaT'])
+== radd.an 10
+([11.0, 22.0], ["Timestamp('2024-01-01 00:00:00')", 'NaT'])
+== add.an-int 10
+([11, 22], ["Timestamp('2024-01-01 00:00:00')", 'NaT'])
+== add.an 11
+([nan, nan, nan, nan], ["Timestamp('2024-01-01 00:00:00')", "'2024-01-01'", 'NaT', 'nan'])
+== radd.an 11
+([nan, nan, nan, nan], ["Timestamp('2024-01-01 00:00:00')", "'2024-01-01'", 'nan', 'NaT'])
+== add.an-int 11
+([nan, nan, nan, nan], ["Timestamp('2024-01-01 00:00:00')", "'2024-01-01'", 'NaT', 'nan'])
+== add.an 12
+([nan, nan, nan, nan], ["Timestamp('2024-01-01 00:00:00')", 'NaT', '1', 'None'])
+== radd.an 12
+([nan, nan, nan, nan], ['1', 'None', "Timestamp('2024-01-01 00:00:00')", 'NaT'])
+== add.an-int 12
+([nan, nan, nan, nan], ["Timestamp('2024-01-01 00:00:00')", 'NaT', '1', 'None'])
+== sub.fill
+([1.0, 2.0, -10.0, -20.0], ["Timestamp('2024-01-01 00:00:00')", 'NaT', 'datetime.date(2024, 1, 1)', 'None'])
+== add.days [datetime.date(2024, 1, 1)]
+([11.0, nan], ["Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-02 00:00:00')"])
+== radd.days [datetime.date(2024, 1, 1)]
+([11.0, nan], ["Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-02 00:00:00')"])
+== add.days [datetime.datetime(2024, 1, 1, 0, 0)]
+([11.0, nan], ["Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-02 00:00:00')"])
+== radd.days [datetime.datetime(2024, 1, 1, 0, 0)]
+([11.0, nan], ["Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-02 00:00:00')"])
+== add.days Index([2024-01-01 00:00:00], dtype='object')
+([11.0, nan], ["Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-02 00:00:00')"])
+== radd.days Index([2024-01-01 00:00:00], dtype='object')
+([11.0, nan], ["Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-02 00:00:00')"])
+== add.days ['2024-01-01']
+([nan, nan, nan], ["Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-02 00:00:00')", "'2024-01-01'"])
+== radd.days ['2024-01-01']
+([nan, nan, nan], ["'2024-01-01'", "Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-02 00:00:00')"])
+== add.days [datetime.date(2024, 1, 2), datetime.date(2024, 1, 3)]
+([nan, 12.0, nan], ["Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== radd.days [datetime.date(2024, 1, 2), datetime.date(2024, 1, 3)]
+([nan, 12.0, nan], ["Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-03 00:00:00')"])
+== order 0
+([nan, nan, nan], ["Timestamp('2024-01-01 00:00:00')", "'a'", "'b'"])
+== order 1
+([nan, nan, nan], ["Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-02 00:00:00')", "'x'"])
+== order 2
+([nan, nan, nan], ["Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')", '1'])
+== order 3
+([nan, nan, nan, nan], ['2', '1', "Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')"])
+== order 4
+([nan, nan, nan, nan], ['1', '2', "Timestamp('2024-01-02 00:00:00')", "Timestamp('2024-01-01 00:00:00')"])
+== order 5
+([nan, nan, nan, nan], ["Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-02 00:00:00')", 'None', '2'])
+== order 6
+([nan, nan, nan, nan], ["Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-02 00:00:00')", '2', 'None'])
+== order 7
+([nan, nan, nan, nan], ["Timestamp('2024-01-01 00:00:00')", "'a'", "'b'", 'NaT'])
+== order 8
+([nan, nan, nan, nan], ["Timestamp('2024-01-01 00:00:00')", "Timestamp('2024-01-02 00:00:00')", "'a'", "'b'"])
+== onto-objects [1, NaT]
+[('a', [nan, 2.0], 'float64')]
+== onto-objects ['x', NaT]
+[('a', [nan, 2.0], 'float64')]
+== onto-objects [1, None]
+[('a', [nan, nan], 'float64')]
+== onto-objects [1, nan]
+[('a', [nan, nan], 'float64')]
+== onto-objects [1, Timestamp('2024-01-01 00:00:00')]
+[('a', [nan, 1.0], 'float64')]
+== loc.an [1, NaT]
+!! KeyError: '[1] not in index'
+== loc.an ['x', NaT]
+!! KeyError: "['x'] not in index"
+== loc.an [1, Timestamp('2024-01-01 00:00:00')]
+!! KeyError: '[1] not in index'
+== loc.an [NaT, None]
+[2, 2]
+== loc.an [None, NaT]
+[2, 2]
+== reindex.rep ['2024-01-01', 'invalid']
+!! ValueError: cannot reindex on an axis with duplicate labels
+== reindex.rep ['2024-01-01', '2024-01-02']
+!! ValueError: cannot reindex on an axis with duplicate labels
+== reindex.rep ['2024-01-01', 1]
+!! ValueError: cannot reindex on an axis with duplicate labels
+== reindex.rep [1, 2]
+!! ValueError: cannot reindex on an axis with duplicate labels
+== reindex.rep []
+!! ValueError: cannot reindex on an axis with duplicate labels
+== reindex.rep DatetimeIndex(['2024-01-01', '2024-01-01'], dtype='datetime64[us]', freq=None)
+[1, 2]
+== reindex.rep [Timestamp('2024-01-01 00:00:00'), Timestamp('2024-01-01 00:00:00')]
+[1, 2]
+== reindex.rep-assign
+!! ValueError: cannot reindex on an axis with duplicate labels
+== reindex.rep-frame
+!! ValueError: cannot reindex on an axis with duplicate labels
+== reindex.rep-objects
+!! ValueError: cannot reindex on an axis with duplicate labels
+== failed.repeated
+((0, 2), [], ['x', 'x'])
+== loc.bound '':
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [] of type str
+== loc.bound :''
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [] of type str
+== loc.bound ' ':
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [ ] of type str
+== loc.bound :' '
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [ ] of type str
+== loc.bound '2024-00':
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [2024-00] of type str
+== loc.bound :'2024-00'
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [2024-00] of type str
+== loc.bound '2024-13':
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [2024-13] of type str
+== loc.bound :'2024-13'
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [2024-13] of type str
+== loc.bound '2024-00-01':
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [2024-00-01] of type str
+== loc.bound :'2024-00-01'
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [2024-00-01] of type str
+== loc.bound '2024-01-00':
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [2024-01-00] of type str
+== loc.bound :'2024-01-00'
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [2024-01-00] of type str
+== loc.bound '2024-01-32':
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [2024-01-32] of type str
+== loc.bound :'2024-01-32'
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [2024-01-32] of type str
+== loc.bound '2024-02-30':
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [2024-02-30] of type str
+== loc.bound :'2024-02-30'
+!! TypeError: cannot do slice indexing on DatetimeIndex with these indexers [2024-02-30] of type str
+== loc.bound 'nat':
+!! AttributeError: 'NaTType' object has no attribute 'start_time'
+== loc.bound :'nat'
+!! AttributeError: 'NaTType' object has no attribute 'start_time'
+== scalar.empty int8
+[('v', [], 'int8')]
+== scalar.rows int8
+[('a', [0, 1], 'int64'), ('v', [2, 2], 'int8')]
+== scalar.empty uint8
+[('v', [], 'uint8')]
+== scalar.rows uint8
+[('a', [0, 1], 'int64'), ('v', [255, 255], 'uint8')]
+== scalar.empty int16
+[('v', [], 'int16')]
+== scalar.rows int16
+[('a', [0, 1], 'int64'), ('v', [2, 2], 'int16')]
+== scalar.empty uint16
+[('v', [], 'uint16')]
+== scalar.rows uint16
+[('a', [0, 1], 'int64'), ('v', [2, 2], 'uint16')]
+== scalar.empty int32
+[('v', [], 'int32')]
+== scalar.rows int32
+[('a', [0, 1], 'int64'), ('v', [2, 2], 'int32')]
+== scalar.empty uint32
+[('v', [], 'uint32')]
+== scalar.rows uint32
+[('a', [0, 1], 'int64'), ('v', [2, 2], 'uint32')]
+== scalar.empty float32
+[('v', [], 'float32')]
+== scalar.rows float32
+[('a', [0, 1], 'int64'), ('v', [2.0, 2.0], 'float32')]
+== scalar.empty bool
+[('v', [], 'bool')]
+== scalar.rows bool
+[('a', [0, 1], 'int64'), ('v', [True, True], 'bool')]
+== scalar.empty float64
+[('v', [], 'float64')]
+== scalar.rows float64
+[('a', [0, 1], 'int64'), ('v', [2.0, 2.0], 'float64')]
+== scalar.assign
+[('v', [], 'int8')]
+== scalar.beside
+[('v', [], 'float64'), ('t', [], 'int8')]
+== qcut ['a', 'b'] [] 'bad'
+!! ValueError: invalid value for 'duplicates' parameter, valid options are: raise, drop
+== qcut ['a', 'b'] [] 'raise'
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== qcut [1, 2] [] 'bad'
+!! ValueError: invalid value for 'duplicates' parameter, valid options are: raise, drop
+== qcut ['a', 'b'] [0, 1] 'bad'
+!! TypeError: unsupported operand type(s) for -: 'str' and 'str'
+== empty.add days float
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.rsub days float
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.concat1 days float
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan, 1.0], [nan, 2.0]], [nan, 1.0])
+== empty.frame days float
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.rframe days float
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.add days object
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.rsub days object
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.concat1 days object
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan, 1.0], [nan, 2.0]], [nan, 1.0])
+== empty.frame days object
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.rframe days object
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.add days range
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.rsub days range
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.concat1 days range
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan, 1.0], [nan, 2.0]], [nan, 1.0])
+== empty.frame days range
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.rframe days range
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.add days int64
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.rsub days int64
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.frame days int64
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.rframe days int64
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.add days datetime
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.rsub days datetime
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.concat1 days datetime
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan, 1.0], [nan, 2.0]], [nan, 1.0])
+== empty.frame days datetime
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.rframe days datetime
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.add days str
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.rsub days str
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.frame days str
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.rframe days str
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.add days object-values
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.rsub days object-values
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.concat1 days object-values
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan, 1.0], [nan, 2.0]], [nan, 1.0])
+== empty.frame days object-values
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.rframe days object-values
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.add nat float
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [nan, nan], nan)
+== empty.rsub nat float
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [nan, nan], nan)
+== empty.concat1 nat float
+('DatetimeIndex', 'datetime64[us]', [NaT, Timestamp('2024-01-02 00:00:00')], [[nan, 1.0], [nan, 2.0]], [nan, 2.0])
+== empty.frame nat float
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [[nan], [nan]], [nan])
+== empty.rframe nat float
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [[nan], [nan]], [nan])
+== empty.add nat object
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [nan, nan], nan)
+== empty.rsub nat object
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [nan, nan], nan)
+== empty.concat1 nat object
+('DatetimeIndex', 'datetime64[us]', [NaT, Timestamp('2024-01-02 00:00:00')], [[nan, 1.0], [nan, 2.0]], [nan, 2.0])
+== empty.frame nat object
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [[nan], [nan]], [nan])
+== empty.rframe nat object
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [[nan], [nan]], [nan])
+== empty.add nat range
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [nan, nan], nan)
+== empty.rsub nat range
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [nan, nan], nan)
+== empty.concat1 nat range
+('DatetimeIndex', 'datetime64[us]', [NaT, Timestamp('2024-01-02 00:00:00')], [[nan, 1.0], [nan, 2.0]], [nan, 2.0])
+== empty.frame nat range
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [[nan], [nan]], [nan])
+== empty.rframe nat range
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [[nan], [nan]], [nan])
+== empty.add nat int64
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [nan, nan], nan)
+== empty.rsub nat int64
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [nan, nan], nan)
+== empty.frame nat int64
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [[nan], [nan]], [nan])
+== empty.rframe nat int64
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [[nan], [nan]], [nan])
+== empty.add nat datetime
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [nan, nan], nan)
+== empty.rsub nat datetime
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [nan, nan], nan)
+== empty.concat1 nat datetime
+('DatetimeIndex', 'datetime64[us]', [NaT, Timestamp('2024-01-02 00:00:00')], [[nan, 1.0], [nan, 2.0]], [nan, 2.0])
+== empty.frame nat datetime
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [[nan], [nan]], [nan])
+== empty.rframe nat datetime
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [[nan], [nan]], [nan])
+== empty.add nat str
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [nan, nan], nan)
+== empty.rsub nat str
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [nan, nan], nan)
+== empty.frame nat str
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [[nan], [nan]], [nan])
+== empty.rframe nat str
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [[nan], [nan]], [nan])
+== empty.add nat object-values
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [nan, nan], nan)
+== empty.rsub nat object-values
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [nan, nan], nan)
+== empty.concat1 nat object-values
+('DatetimeIndex', 'datetime64[us]', [NaT, Timestamp('2024-01-02 00:00:00')], [[nan, 1.0], [nan, 2.0]], [nan, 2.0])
+== empty.frame nat object-values
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [[nan], [nan]], [nan])
+== empty.rframe nat object-values
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), NaT], [[nan], [nan]], [nan])
+== empty.add unsorted float
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.rsub unsorted float
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.concat1 unsorted float
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-03 00:00:00'), Timestamp('2024-01-02 00:00:00')], [[nan, 1.0], [nan, 2.0]], [nan, 2.0])
+== empty.frame unsorted float
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.rframe unsorted float
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.add unsorted object
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.rsub unsorted object
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.concat1 unsorted object
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-03 00:00:00'), Timestamp('2024-01-02 00:00:00')], [[nan, 1.0], [nan, 2.0]], [nan, 2.0])
+== empty.frame unsorted object
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.rframe unsorted object
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.add unsorted range
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.rsub unsorted range
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.concat1 unsorted range
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-03 00:00:00'), Timestamp('2024-01-02 00:00:00')], [[nan, 1.0], [nan, 2.0]], [nan, 2.0])
+== empty.frame unsorted range
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.rframe unsorted range
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.add unsorted int64
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.rsub unsorted int64
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.frame unsorted int64
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.rframe unsorted int64
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.add unsorted datetime
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.rsub unsorted datetime
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.concat1 unsorted datetime
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-03 00:00:00'), Timestamp('2024-01-02 00:00:00')], [[nan, 1.0], [nan, 2.0]], [nan, 2.0])
+== empty.frame unsorted datetime
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.rframe unsorted datetime
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.add unsorted str
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.rsub unsorted str
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.frame unsorted str
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.rframe unsorted str
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.add unsorted object-values
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.rsub unsorted object-values
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.concat1 unsorted object-values
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-03 00:00:00'), Timestamp('2024-01-02 00:00:00')], [[nan, 1.0], [nan, 2.0]], [nan, 2.0])
+== empty.frame unsorted object-values
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.rframe unsorted object-values
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.add ints float
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.rsub ints float
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.frame ints float
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.rframe ints float
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.add ints object
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.rsub ints object
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.frame ints object
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.rframe ints object
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.add ints range
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.rsub ints range
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.frame ints range
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.rframe ints range
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.add ints int64
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.rsub ints int64
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.frame ints int64
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.rframe ints int64
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.add ints datetime
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.rsub ints datetime
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.frame ints datetime
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.rframe ints datetime
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.add ints str
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.rsub ints str
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.frame ints str
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.rframe ints str
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.add ints object-values
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.rsub ints object-values
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.frame ints object-values
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.rframe ints object-values
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [[nan], [nan]], [nan])
+== empty.concat float
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [1.0, 2.0], 1.0)
+== empty.rconcat float
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [1.0, 2.0], 1.0)
+== empty.concat object
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [1.0, 2.0], 1.0)
+== empty.rconcat object
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [1.0, 2.0], 1.0)
+== empty.concat range
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [1.0, 2.0], 1.0)
+== empty.rconcat range
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [1.0, 2.0], 1.0)
+== empty.concat int64
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [1.0, 2.0], 1.0)
+== empty.rconcat int64
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [1.0, 2.0], 1.0)
+== empty.concat datetime
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [1.0, 2.0], 1.0)
+== empty.rconcat datetime
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [1.0, 2.0], 1.0)
+== empty.concat str
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [1.0, 2.0], 1.0)
+== empty.rconcat str
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [1.0, 2.0], 1.0)
+== empty.concat object-values
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [1.0, 2.0], 1.0)
+== empty.rconcat object-values
+('DatetimeIndex', 'datetime64[us]', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [1.0, 2.0], 1.0)
+== empty.other 0
+('Index', '', ['a', 'b'], [nan, nan], 'KeyError')
+== empty.rother 0
+('Index', '', ['a', 'b'], [nan, nan], 'KeyError')
+== empty.other 1
+('Index', '', [1, 2], [nan, nan], 'KeyError')
+== empty.rother 1
+('Index', '', [1, 2], [nan, nan], 'KeyError')
+== empty.other 2
+('DatetimeIndex', '', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.rother 2
+('DatetimeIndex', '', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')], [nan, nan], nan)
+== empty.other 3
+('Index', '', ['a', nan], [nan, nan], 'KeyError')
+== empty.rother 3
+('Index', '', ['a', nan], [nan, nan], 'KeyError')
+== empty.other 4
+('Index', '', [1, 'a'], [nan, nan], 'KeyError')
+== empty.rother 4
+('Index', '', [1, 'a'], [nan, nan], 'KeyError')
+== empty.both float
+[('RangeIndex', '', [], [], 'KeyError'), ('DatetimeIndex', '', [], [], 'KeyError')]
+== empty.both object
+[('Index', '', [], [], 'KeyError'), ('DatetimeIndex', '', [], [], 'KeyError')]
+== empty.both range
+[('RangeIndex', '', [], [], 'KeyError'), ('DatetimeIndex', '', [], [], 'KeyError')]
+== empty.both int64
+[('Index', '', [], [], 'KeyError'), ('DatetimeIndex', '', [], [], 'KeyError')]
+== empty.both datetime
+[('DatetimeIndex', '', [], [], 'KeyError'), ('DatetimeIndex', '', [], [], 'KeyError')]
+== empty.both str
+[('Index', '', [], [], 'KeyError'), ('DatetimeIndex', '', [], [], 'KeyError')]
+== empty.names
+[('t', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')]), ('t', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')]), ('t', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')]), ('t', [Timestamp('2024-01-02 00:00:00'), Timestamp('2024-01-03 00:00:00')])]
+== empty.range 0
+['RangeIndex(start=0, stop=2, step=1)', 'RangeIndex(start=0, stop=2, step=1)']
+== empty.range 1
+['RangeIndex(start=1, stop=3, step=1)', 'RangeIndex(start=1, stop=3, step=1)']
+== empty.range 2
+["Index([1, 2, 3], dtype='int64')", "Index([1, 2, 3], dtype='int64')"]
+== tuple.add 0
+('Index', '', [Timestamp('2024-01-01 00:00:00'), NaT, ('NaT',), 'other'], [nan, nan, nan, nan], 'KeyError')
+== tuple.radd 0
+('Index', '', [('NaT',), 'other', Timestamp('2024-01-01 00:00:00'), NaT], [nan, nan, nan, nan], 'KeyError')
+== tuple.sub-fill 0
+('Index', '', [Timestamp('2024-01-01 00:00:00'), NaT, ('NaT',), None], [1.0, 2.0, -10.0, -20.0], 'KeyError')
+== tuple.add 1
+('Index', '', [Timestamp('2024-01-01 00:00:00'), NaT, ('None',), 'other'], [nan, nan, nan, nan], 'KeyError')
+== tuple.radd 1
+('Index', '', [('None',), 'other', Timestamp('2024-01-01 00:00:00'), NaT], [nan, nan, nan, nan], 'KeyError')
+== tuple.sub-fill 1
+('Index', '', [Timestamp('2024-01-01 00:00:00'), NaT, ('None',), None], [1.0, 2.0, -10.0, -20.0], 'KeyError')
+== tuple.add 2
+('Index', '', [Timestamp('2024-01-01 00:00:00'), NaT, ('NaN',), 'other'], [nan, nan, nan, nan], 'KeyError')
+== tuple.radd 2
+('Index', '', [('NaN',), 'other', Timestamp('2024-01-01 00:00:00'), NaT], [nan, nan, nan, nan], 'KeyError')
+== tuple.sub-fill 2
+('Index', '', [Timestamp('2024-01-01 00:00:00'), NaT, ('NaN',), 'z'], [1.0, 2.0, -10.0, -20.0], 'KeyError')
+== reindex.missing 0
+[nan, 8.0]
+== reindex.missing-assign 0
+[('v', [1, 2], 'int64'), ('x', [nan, 8.0], 'float64')]
+== reindex.missing 1
+[nan, nan]
+== reindex.missing-assign 1
+[('v', [1, 2], 'int64'), ('x', [nan, nan], 'float64')]
+== reindex.missing 2
+[nan, 8.0]
+== reindex.missing-assign 2
+[('v', [1, 2], 'int64'), ('x', [nan, 8.0], 'float64')]
+== reindex.missing 3
+!! ValueError: cannot reindex on an axis with duplicate labels
+== reindex.missing-assign 3
+!! ValueError: cannot reindex on an axis with duplicate labels
+== reindex.missing 4
+!! ValueError: cannot reindex on an axis with duplicate labels
+== reindex.missing-assign 4
+!! ValueError: cannot reindex on an axis with duplicate labels
+== reindex.missing 5
+!! ValueError: cannot reindex on an axis with duplicate labels
+== reindex.missing-assign 5
+!! ValueError: cannot reindex on an axis with duplicate labels
+== concat1.nat-repeated
+[4.0, 11.0]
+== concat1.nat-repeated-rev
+[11.0, 4.0]
