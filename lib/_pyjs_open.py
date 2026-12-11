@@ -1,4 +1,5 @@
-"""open() for the pyjs runtime: whole-file reads, writes on flush/close.
+"""open() for the pyjs runtime: whole-file reads, writes on flush/close; a FIFO
+or a character device is read as its bytes come (_StreamRaw).
 
 Without reference counting a file object is not closed when the last
 reference goes, so files with unwritten data are remembered and _flush_all()
@@ -242,6 +243,58 @@ class BinaryFile(_Mixin, io.BytesIO):
         io.BytesIO.__init__(self, b"")
 
 
+class _StreamRaw(io.RawIOBase):
+    # (a FIFO's or a character device's host descriptor, read as the bytes come, as CPython's FileIO: open() reads
+    # it whole at open no more, which waited for the writer to close, or for ever (#6547); src/runtime/modules.ts's
+    # _fs.open_stream)
+    def __init__(self, fd, name, own):
+        self._fd = fd
+        self.name = name
+        self.mode = "rb"
+        self._own = own
+
+    def readable(self):
+        self._checkClosed()
+        return True
+
+    def readinto(self, b):
+        self._checkClosed()
+        m = memoryview(b).cast("B")
+        data = _fs.read_fd(self._fd, len(m))
+        m[: len(data)] = data
+        return len(data)
+
+    def fileno(self):
+        self._checkClosed()
+        return self._fd
+
+    def close(self):
+        if not self.closed:
+            self.closed = True
+            _fs.close_fd(self._fd, self._own)
+
+
+_Reader = None
+
+
+def _stream(fd, file, mode, encoding, errors, newline, own):
+    # (CPython's open() of it: a BufferedReader, under a TextIOWrapper in text mode, its mode open()'s own; made at
+    # the first, as io's BufferedReader loads _io_text then)
+    global _Reader
+    if _Reader is None:
+        class BufferedReader(io.BufferedReader):
+            def __repr__(self):
+                return "<_io.BufferedReader name=%r>" % (self.name,)
+
+        _Reader = BufferedReader
+    f = _Reader(_StreamRaw(fd, file, own))
+    if "b" in mode:
+        return f
+    t = io.TextIOWrapper(f, encoding or "utf-8", errors, newline)
+    t.mode = mode
+    return t
+
+
 def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None, closefd=True, opener=None):
     if not isinstance(file, str):
         file = getattr(file, "__fspath__", lambda: file)()
@@ -258,6 +311,10 @@ def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None,
     # fileOnceCall)
     if "x" in mode and _fs.exists(file):
         raise FileExistsError(17, "File exists", file)
+    if "r" in mode and "+" not in mode:
+        fd = _fs.open_stream(file)
+        if fd is not None:
+            return _stream(fd, file, mode, encoding, errors, newline, closefd or not isinstance(file, int))
     if "r" in mode:
         data = _fs.read(file)
     else:

@@ -2418,6 +2418,52 @@ newBuiltinModule("_fs", (m) => {
       return oserr(e, path);
     }
   });
+  // (open()'s reader for what has no end yet, a FIFO or a character device (a pipe, a terminal, /dev/stdin,
+  // /dev/urandom), or such a descriptor (a socket's too): a host descriptor read as the bytes come, as CPython's
+  // FileIO, never read whole at open, which waited for the writer to close or never ended (#6547). null for a
+  // regular file, a directory, a block device or a path that isn't there, which open() reads whole, and raises for, as
+  // before. A path is opened here, and closed by close_fd; a descriptor given is the caller's, read here only)
+  const streamFds = new Set<number>();
+  fn(m, "open_stream", (path: any) => {
+    if (typeof path !== "string" && typeof path !== "number") return null;
+    let st: any;
+    try {
+      st = typeof path === "number" ? fs.fstatSync(at(path)) : fs.statSync(at(path));
+    } catch {
+      return null;
+    }
+    if (!(st.isFIFO?.() || st.isCharacterDevice?.() || st.isSocket?.())) return null;
+    if (typeof path === "number") return (streamFds.add(path), path);
+    try {
+      const fd = fs.openSync(at(path), "r");
+      streamFds.add(fd);
+      return fd;
+    } catch (e: any) {
+      return oserr(e, path);
+    }
+  });
+  const streamFd = (fd: any): number => {
+    if (typeof fd !== "number" || !streamFds.has(fd)) throw markRaised(callObj(T.OSError, [9, "Bad file descriptor"]));
+    return fd;
+  };
+  // (at most n bytes, as they come: b"" only at the end)
+  fn(m, "read_fd", (fd: any, n: any) => {
+    const f = streamFd(fd);
+    const buf = new Uint8Array(Math.max(0, Math.min(Number(n), 1 << 26)));
+    try {
+      return new PyBytes(buf.slice(0, fs.readSync(f, buf, 0, buf.length, null)));
+    } catch (e: any) {
+      if (e?.$cls !== undefined) throw e;
+      throw markRaised(callObj(T.OSError, [e?.errno ? -e.errno : 0, STRERROR[e?.code] ?? String(e?.message)]));
+    }
+  });
+  // (done with a descriptor: closed if open_stream opened it (own), only forgotten if it was the caller's)
+  fn(m, "close_fd", (fd: any, own: any) => {
+    const f = streamFd(fd);
+    streamFds.delete(f);
+    if (O.truth(own)) try { fs.closeSync(f); } catch {}
+    return null;
+  });
   fn(m, "write", (path: string, data: any, append: any) => {
     try {
       const b = O.bufferOf(data)!;
