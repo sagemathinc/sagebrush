@@ -15,6 +15,8 @@ import * as Obj from "./object";
 import * as O from "./ops";
 import { glibcPow } from "./libm";
 import { floatRepr } from "./format";
+import { INTR, INTR_CTRL_C, INTR_FLUSH, takeCtrlC, takeFlush } from "./interrupt";
+import { stdout, stderr } from "./builtins";
 
 const { T, raise } = Obj;
 
@@ -149,6 +151,7 @@ function rhs(S: Common, t: number, y: Float64Array, out: Float64Array): void {
   (Y.data as Float64Array).set(y);
   const tv = O.mkfloat(t);
   const r = S.tfirst ? Obj.callObj(S.func, [tv, Y, ...S.args]) : Obj.callObj(S.func, [Y, tv, ...S.args]);
+  afterCall();
   if (Array.isArray(r) && (r as any).$t !== true && (r as any).$cls === undefined && r.length === n) {
     let i = 0;
     for (; i < n; i++) {
@@ -176,7 +179,22 @@ function rhs(S: Common, t: number, y: Float64Array, out: Float64Array): void {
 function jacValues(S: Common, y: Float64Array): any {
   const ys = new Array(S.n).fill(null);
   for (let i = 0; i < S.n; i++) ys[i] = O.mkfloat(y[i]);
-  return Obj.callObj(S.jac, [O.mkfloat(S.tn), ys]);
+  const r = Obj.callObj(S.jac, [O.mkfloat(S.tn), ys]);
+  afterCall();
+  return r;
+}
+
+// After each call of the user's function or Dfun, the poll a compiled Python loop makes (index.ts interrupted()): a
+// pending flush request sends what the call printed, a Stop is a KeyboardInterrupt inside odeint. The port's loops
+// over the returned values poll there; the native core's own polls take a Stop only, and a short solve can end
+// before its next one.
+function afterCall(): void {
+  if ((INTR[0] & (INTR_CTRL_C | INTR_FLUSH)) === 0) return;
+  if (takeFlush()) {
+    stdout.flush();
+    stderr.flush();
+  }
+  if (takeCtrlC()) raise(T.KeyboardInterrupt);
 }
 
 // LU with partial pivoting after LAPACK's dgetrf/dgetrs; mirrors _lsoda.py _getrf (column-major, at offset 2)

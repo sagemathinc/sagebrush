@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { join } from "node:path";
 
 // scipy.integrate.odeint's native LSODA core (src/runtime/odeint.ts, #4276) against the Python port it mirrors
@@ -119,4 +119,80 @@ for t in ([np.float64(1.0), np.float64(0.0), np.float64(2.0)], [np.float64(0.0),
     except ValueError as e:
         print(e)
 `), "True\nTrue\nTrue\n" + "The values in t must be monotonically increasing or monotonically decreasing; repeated values are allowed.\n".repeat(2));
+});
+
+// (a Stop and the page's flush request during a solve: the shared interrupt word's bits, set from the right-hand side
+// or Dfun as the page sets them; the stream clock held, so only the request sends output. Both cores, as the port
+// polls after each call: a KeyboardInterrupt inside odeint, the next Python loop untouched; the call's output sent
+// before the next call, the request taken)
+test("odeint: Stop in the right-hand side or Dfun interrupts the solve, and a flush request sends the output at once, on both cores", () => {
+  const dist = join(__dirname, "..");
+  const script = `
+const C = require(${JSON.stringify(dist + "/src/compile.js")});
+const I = require(${JSON.stringify(dist + "/src/runtime/interrupt.js")});
+const BI = require(${JSON.stringify(dist + "/src/runtime/builtins.js")});
+const fs = require("node:fs");
+let writes = 0;
+const write = fs.writeSync;
+fs.writeSync = (fd, data, ...rest) => { if (fd === 1) { writes++; return typeof data === "string" ? Buffer.byteLength(data) : data.length; } return write(fd, data, ...rest); };
+Promise.resolve(C.initParser && C.initParser()).then(() => {
+  C.R.importModule("sys").path.push(C.libDir());
+  const B = C.R.importModule("builtins");
+  B._stop = () => { I.requestCtrlC(); return null; };
+  B._flushreq = () => { Atomics.or(I.INTR, 0, I.INTR_FLUSH); return null; };
+  B._writes = () => writes;
+  B._word = () => Atomics.load(I.INTR, 0);
+  BI.setStreamClock(() => 0);
+  const out = [];
+  for (const core of ["python", "native"]) {
+    C.execModule(\`
+import builtins
+from scipy import _lsoda
+from scipy.integrate import odeint
+_lsoda.CORE = "\${core}"
+def solve(f):
+    try:
+        f()
+        where = "returned"
+    except KeyboardInterrupt:
+        where = "KeyboardInterrupt"
+    after = "loop"
+    try:
+        for i in range(3):
+            pass
+    except KeyboardInterrupt:
+        after = "KeyboardInterrupt in the loop"
+    return where + ", " + after
+n = [0]
+def rhs(y, t):
+    n[0] += 1
+    if n[0] == 2:
+        builtins._stop()
+    return [1.]
+r1 = solve(lambda: odeint(rhs, [0.], [0., .1], h0=.1))
+def jac(y, t):
+    builtins._stop()
+    return [[-1000.]]
+r2 = solve(lambda: odeint(lambda y, t: [-1000*y[0]], [1.], [0., 1.], Dfun=jac))
+seen = []
+def talk(y, t):
+    print("progress", end="")
+    if not seen:
+        builtins._flushreq()
+    seen.append(builtins._writes())
+    return [1.]
+w = builtins._writes()
+odeint(talk, [0.], [0., 1.], hmax=.1)
+builtins._out = "%s: %s; %s; %d calls, writes before calls 1-3 %s, request %s" % (_lsoda.CORE, r1, r2, len(seen), [s - w for s in seen[:3]], "pending" if builtins._word() & 16 else "taken")
+\`, "<stop>", "__main__");
+    out.push(C.R.importModule("builtins")._out);
+    Atomics.and(I.INTR, 0, 0);
+  }
+  process.stderr.write(JSON.stringify(out));
+});
+`;
+  const r = spawnSync(process.execPath, ["-e", script], { encoding: "utf8", timeout: 120_000, killSignal: "SIGKILL" });
+  const got = JSON.parse(r.stderr.trim().split("\n").pop()!);
+  const want = ": KeyboardInterrupt, loop; KeyboardInterrupt, loop; 13 calls, writes before calls 1-3 [0, 1, 1], request taken";
+  assert.deepEqual(got, ["python" + want, "native" + want]);
 });
