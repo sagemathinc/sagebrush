@@ -138,3 +138,45 @@ case("index-data-name-given", lambda: counts(pd.Series(pd.Index([1], name="sampl
 case("index-data-name.series", lambda: pd.Series(pd.Index([1.5, 2.5], name="sample")))
 case("series-data-name", lambda: counts(pd.Series(pd.Series([1], name="q")).value_counts()))
 case("series-data-subclass-name", lambda: pd.Series(Visible([1], name="stored")).name)
+
+
+# Decimal subclasses: only Decimal's own __eq__ raises against a NumPy integer; an override is called as it is, and
+# with the NumPy integer first, NumPy's == hands the Decimal a Python int (reflected, so the override decides there too).
+class DecTrue(Decimal):
+    def __eq__(self, other):
+        return True
+
+    __hash__ = Decimal.__hash__
+
+
+class DecFalse(Decimal):
+    def __eq__(self, other):
+        return False
+
+    __hash__ = Decimal.__hash__
+
+
+class DecNotImplemented(Decimal):
+    def __eq__(self, other):
+        return NotImplemented
+
+    __hash__ = Decimal.__hash__
+
+
+class DecPlain(Decimal):
+    pass
+
+
+for cls in (DecTrue, DecFalse, DecNotImplemented, DecPlain):
+    for v in ints:
+        t = type(v).__name__
+        for normalize in (False, True):
+            tag = "-normalize" if normalize else ""
+            case("%s-then-%s%s" % (cls.__name__, t, tag),
+                 lambda: counts(pd.Series([cls("1"), v], dtype=object).value_counts(normalize=normalize, sort=False)))
+            case("%s-then-%s%s" % (t, cls.__name__, tag),
+                 lambda: counts(pd.Series([v, cls("1")], dtype=object).value_counts(normalize=normalize, sort=False)))
+case("DecTrue-then-int32-then-Decimal",
+     lambda: counts(pd.Series([DecTrue("1"), np.int32(1), Decimal("1")], dtype=object).value_counts(sort=False)))
+case("Decimal-then-int32-then-DecTrue",
+     lambda: counts(pd.Series([Decimal("1"), np.int32(1), DecTrue("1")], dtype=object).value_counts(sort=False)))

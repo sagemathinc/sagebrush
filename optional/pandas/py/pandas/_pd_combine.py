@@ -236,14 +236,17 @@ def count_values(col, dropna):
 def _same_object(stored, v, Decimal):
     """Whether v joins the stored key, as pandas' pyobject_cmp decides
     (khash_python.h): the stored key on the left of ==, and a comparison
-    that raises counts as unequal. CPython's decimal raises TypeError
-    comparing a Decimal with a NumPy integer (which isn't an int there; in
-    Sagebrush's numpy it is, and the comparison succeeds), so that pair is
-    unequal too: pd.Series([Decimal(1), np.int32(1)], dtype=object) has two
-    values, and the reverse order one."""
+    that raises counts as unequal. CPython's decimal raises TypeError when
+    Decimal.__eq__ compares a Decimal with a NumPy integer (which isn't an
+    int there; in Sagebrush's numpy it is, and the comparison succeeds), so
+    that pair is unequal too: pd.Series([Decimal(1), np.int32(1)],
+    dtype=object) has two values, and the reverse order (NumPy's == passes
+    a Python int to the Decimal) one. A subclass's own __eq__ is called as
+    it is."""
     if stored is v:
         return True
-    if isinstance(stored, Decimal) and isinstance(v, np.integer):
+    # (Decimal's own __eq__, read off a Decimal's type: a subclass that overrides it is called as it is)
+    if isinstance(v, np.integer) and isinstance(stored, Decimal) and type(stored).__eq__ is type(Decimal(0)).__eq__:
         return False
     try:
         return bool(stored == v)

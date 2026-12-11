@@ -288,3 +288,135 @@ Name: sample, dtype: float64
 ('count', 'int64', 'q', [('int', '1')], [1])
 == series-data-subclass-name
 'visible'
+== DecTrue-then-int8
+('count', 'int64', None, [('DecTrue', '1')], [2])
+== int8-then-DecTrue
+('count', 'int64', None, [('int8', '1')], [2])
+== DecTrue-then-int8-normalize
+('proportion', 'float64', None, [('DecTrue', '1')], [1.0])
+== int8-then-DecTrue-normalize
+('proportion', 'float64', None, [('int8', '1')], [1.0])
+== DecTrue-then-uint8
+('count', 'int64', None, [('DecTrue', '1')], [2])
+== uint8-then-DecTrue
+('count', 'int64', None, [('uint8', '1')], [2])
+== DecTrue-then-uint8-normalize
+('proportion', 'float64', None, [('DecTrue', '1')], [1.0])
+== uint8-then-DecTrue-normalize
+('proportion', 'float64', None, [('uint8', '1')], [1.0])
+== DecTrue-then-int32
+('count', 'int64', None, [('DecTrue', '1')], [2])
+== int32-then-DecTrue
+('count', 'int64', None, [('int32', '1')], [2])
+== DecTrue-then-int32-normalize
+('proportion', 'float64', None, [('DecTrue', '1')], [1.0])
+== int32-then-DecTrue-normalize
+('proportion', 'float64', None, [('int32', '1')], [1.0])
+== DecTrue-then-int64
+('count', 'int64', None, [('DecTrue', '1')], [2])
+== int64-then-DecTrue
+('count', 'int64', None, [('int64', '1')], [2])
+== DecTrue-then-int64-normalize
+('proportion', 'float64', None, [('DecTrue', '1')], [1.0])
+== int64-then-DecTrue-normalize
+('proportion', 'float64', None, [('int64', '1')], [1.0])
+== DecFalse-then-int8
+('count', 'int64', None, [('DecFalse', '1'), ('int8', '1')], [1, 1])
+== int8-then-DecFalse
+('count', 'int64', None, [('int8', '1'), ('DecFalse', '1')], [1, 1])
+== DecFalse-then-int8-normalize
+('proportion', 'float64', None, [('DecFalse', '1'), ('int8', '1')], [0.5, 0.5])
+== int8-then-DecFalse-normalize
+('proportion', 'float64', None, [('int8', '1'), ('DecFalse', '1')], [0.5, 0.5])
+== DecFalse-then-uint8
+('count', 'int64', None, [('DecFalse', '1'), ('uint8', '1')], [1, 1])
+== uint8-then-DecFalse
+('count', 'int64', None, [('uint8', '1'), ('DecFalse', '1')], [1, 1])
+== DecFalse-then-uint8-normalize
+('proportion', 'float64', None, [('DecFalse', '1'), ('uint8', '1')], [0.5, 0.5])
+== uint8-then-DecFalse-normalize
+('proportion', 'float64', None, [('uint8', '1'), ('DecFalse', '1')], [0.5, 0.5])
+== DecFalse-then-int32
+('count', 'int64', None, [('DecFalse', '1'), ('int32', '1')], [1, 1])
+== int32-then-DecFalse
+('count', 'int64', None, [('int32', '1'), ('DecFalse', '1')], [1, 1])
+== DecFalse-then-int32-normalize
+('proportion', 'float64', None, [('DecFalse', '1'), ('int32', '1')], [0.5, 0.5])
+== int32-then-DecFalse-normalize
+('proportion', 'float64', None, [('int32', '1'), ('DecFalse', '1')], [0.5, 0.5])
+== DecFalse-then-int64
+('count', 'int64', None, [('DecFalse', '1'), ('int64', '1')], [1, 1])
+== int64-then-DecFalse
+('count', 'int64', None, [('int64', '1'), ('DecFalse', '1')], [1, 1])
+== DecFalse-then-int64-normalize
+('proportion', 'float64', None, [('DecFalse', '1'), ('int64', '1')], [0.5, 0.5])
+== int64-then-DecFalse-normalize
+('proportion', 'float64', None, [('int64', '1'), ('DecFalse', '1')], [0.5, 0.5])
+== DecNotImplemented-then-int8
+('count', 'int64', None, [('DecNotImplemented', '1'), ('int8', '1')], [1, 1])
+== int8-then-DecNotImplemented
+('count', 'int64', None, [('int8', '1'), ('DecNotImplemented', '1')], [1, 1])
+== DecNotImplemented-then-int8-normalize
+('proportion', 'float64', None, [('DecNotImplemented', '1'), ('int8', '1')], [0.5, 0.5])
+== int8-then-DecNotImplemented-normalize
+('proportion', 'float64', None, [('int8', '1'), ('DecNotImplemented', '1')], [0.5, 0.5])
+== DecNotImplemented-then-uint8
+('count', 'int64', None, [('DecNotImplemented', '1'), ('uint8', '1')], [1, 1])
+== uint8-then-DecNotImplemented
+('count', 'int64', None, [('uint8', '1'), ('DecNotImplemented', '1')], [1, 1])
+== DecNotImplemented-then-uint8-normalize
+('proportion', 'float64', None, [('DecNotImplemented', '1'), ('uint8', '1')], [0.5, 0.5])
+== uint8-then-DecNotImplemented-normalize
+('proportion', 'float64', None, [('uint8', '1'), ('DecNotImplemented', '1')], [0.5, 0.5])
+== DecNotImplemented-then-int32
+('count', 'int64', None, [('DecNotImplemented', '1'), ('int32', '1')], [1, 1])
+== int32-then-DecNotImplemented
+('count', 'int64', None, [('int32', '1'), ('DecNotImplemented', '1')], [1, 1])
+== DecNotImplemented-then-int32-normalize
+('proportion', 'float64', None, [('DecNotImplemented', '1'), ('int32', '1')], [0.5, 0.5])
+== int32-then-DecNotImplemented-normalize
+('proportion', 'float64', None, [('int32', '1'), ('DecNotImplemented', '1')], [0.5, 0.5])
+== DecNotImplemented-then-int64
+('count', 'int64', None, [('DecNotImplemented', '1'), ('int64', '1')], [1, 1])
+== int64-then-DecNotImplemented
+('count', 'int64', None, [('int64', '1'), ('DecNotImplemented', '1')], [1, 1])
+== DecNotImplemented-then-int64-normalize
+('proportion', 'float64', None, [('DecNotImplemented', '1'), ('int64', '1')], [0.5, 0.5])
+== int64-then-DecNotImplemented-normalize
+('proportion', 'float64', None, [('int64', '1'), ('DecNotImplemented', '1')], [0.5, 0.5])
+== DecPlain-then-int8
+('count', 'int64', None, [('DecPlain', '1'), ('int8', '1')], [1, 1])
+== int8-then-DecPlain
+('count', 'int64', None, [('int8', '1')], [2])
+== DecPlain-then-int8-normalize
+('proportion', 'float64', None, [('DecPlain', '1'), ('int8', '1')], [0.5, 0.5])
+== int8-then-DecPlain-normalize
+('proportion', 'float64', None, [('int8', '1')], [1.0])
+== DecPlain-then-uint8
+('count', 'int64', None, [('DecPlain', '1'), ('uint8', '1')], [1, 1])
+== uint8-then-DecPlain
+('count', 'int64', None, [('uint8', '1')], [2])
+== DecPlain-then-uint8-normalize
+('proportion', 'float64', None, [('DecPlain', '1'), ('uint8', '1')], [0.5, 0.5])
+== uint8-then-DecPlain-normalize
+('proportion', 'float64', None, [('uint8', '1')], [1.0])
+== DecPlain-then-int32
+('count', 'int64', None, [('DecPlain', '1'), ('int32', '1')], [1, 1])
+== int32-then-DecPlain
+('count', 'int64', None, [('int32', '1')], [2])
+== DecPlain-then-int32-normalize
+('proportion', 'float64', None, [('DecPlain', '1'), ('int32', '1')], [0.5, 0.5])
+== int32-then-DecPlain-normalize
+('proportion', 'float64', None, [('int32', '1')], [1.0])
+== DecPlain-then-int64
+('count', 'int64', None, [('DecPlain', '1'), ('int64', '1')], [1, 1])
+== int64-then-DecPlain
+('count', 'int64', None, [('int64', '1')], [2])
+== DecPlain-then-int64-normalize
+('proportion', 'float64', None, [('DecPlain', '1'), ('int64', '1')], [0.5, 0.5])
+== int64-then-DecPlain-normalize
+('proportion', 'float64', None, [('int64', '1')], [1.0])
+== DecTrue-then-int32-then-Decimal
+('count', 'int64', None, [('DecTrue', '1')], [3])
+== Decimal-then-int32-then-DecTrue
+('count', 'int64', None, [('Decimal', '1'), ('int32', '1')], [2, 1])
