@@ -319,7 +319,7 @@ async function resendExpired(send, tries = 5) {
 // (several sends that share one retry budget (#6515, BH-0a-1's clear roots): each `resend(send)` is sent once, and again
 // while its answer is "busy: this call expired; send again" or "busy: this forward expired; send again", word for word,
 // at most `resends` times in all, across every call, so the sends stay bounded rather than multiplying per call)
-const sendAgain = (r) => r?.t === "error" && r.code === "busy" && /^this (call|forward) expired; send again$/.test(r.detail?.message ?? "");
+const sendAgain = (r) => r?.t === "error" && r.code === "busy" && typeof r.detail?.message === "string" && /^this (call|forward) expired; send again$/.test(r.detail.message);
 function sharedResends(resends) {
   return async (send) => {
     let r = await send();
@@ -366,7 +366,7 @@ async function recountOf(d) {
   const resendF = sharedResends(2);
   ok((await resendF(f.send))?.t === "ack" && f.sent() === 2, `sharedResends: an expired forward is sent again until it is answered (${f.sent()} sends)`);
   // (only those refusals, word for word: another busy, or one that only says "expired", is the answer, sent once)
-  for (const other of [{ t: "error", code: "busy", detail: { message: "this forward expired" } }, { t: "error", code: "busy", detail: { message: "another checkpoint of this document is being registered" } }, { t: "error", code: "invalid", detail: { message: "this forward expired; send again" } }]) {
+  for (const other of [{ t: "error", code: "busy", detail: { message: "this forward expired" } }, { t: "error", code: "busy", detail: { message: "another checkpoint of this document is being registered" } }, { t: "error", code: "invalid", detail: { message: "this forward expired; send again" } }, { t: "error", code: "rate", detail: { message: "too many claims", retry_after: 1000 } }, { t: "error", code: "busy", detail: { message: ["this call expired; send again"] } }]) {
     const g = script([other, { t: "ack" }]);
     ok((await sharedResends(2)(g.send)) === other && g.sent() === 1, `sharedResends: ${JSON.stringify(other)} is the answer: sent once (${g.sent()})`);
   }
@@ -5186,17 +5186,27 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   // (a large root's forward can outlive the tests' 1 s pin (SYNC_TEST_PIN_MS): "this forward expired; send again" is
   // sent again, as is an expired call, from ONE budget of 2 resends shared by the claim and the three roots (#6515: per
   // root, with the socket helper claiming again before each, they multiplied to 30 sends); the roots' client is claimed
-  // once, here, so no clear claims it again)
+  // once, here, so no clear claims it again.  Each goes by the socket's own ask, not this block's `ask`, whose `rate`
+  // retries would be sends outside the budget (a clear is never answered `rate`; a claim refused `rate` is the answer))
   const resendRoot = sharedResends(2);
-  const claimR = await resendRoot(() => ask({ t: "doc_claim", doc: dP, epoch: 1, client: "clientR000" }, { wait: 30_000 }));
+  // (the claims and clears put on the wire, counted: at most 4 + 2 here, and the valid clear's one send after them)
+  const wire = [];
+  const send0 = s.send;
+  s.send = (m) => ((m.t === "doc_claim" || m.t === "clear") && wire.push(m.t), send0(m));
+  const claimR = await resendRoot(() => s.ask({ t: "doc_claim", doc: dP, epoch: 1, client: "clientR000" }, { wait: 30_000 }));
   ok(claimR?.t === "ack", "BH-0a-1: (the clear roots' client claimed): " + JSON.stringify(claimR));
   for (const k of [2, 1001, 2000]) {
     // (consecutive cseqs, increasing ids, all parentless: past every other check, to the document's own one-patch rule)
     const patches = Array.from({ length: k }, (_, i) => ({ cseq: 1 + i, id: pid(900_000 + i, "clientR000"), parents: [], size: 1 }));
-    r = await resendRoot(() => ask({ t: "clear", doc: dP, expect_head: { epoch: 1, seq: 7 }, fgen: { clientR000: 0 }, root: { patches, body: Buffer.from("r".repeat(k)).toString("base64") }, noClaim: true }));
+    r = await resendRoot(() => s.ask({ t: "clear", doc: dP, expect_head: { epoch: 1, seq: 7 }, fgen: { clientR000: 0 }, root: { patches, body: Buffer.from("r".repeat(k)).toString("base64") }, noClaim: true }));
     ok(r?.t === "error" && ["invalid", "order"].includes(r.code) && (await served(dP, 1)).items?.length === 7, `BH-0a-1: a clear root of ${k} patches is refused before anything changes (the root is one patch, doc.ts:1526): ` + JSON.stringify(r?.t === "error" ? [r.code, r.detail] : r?.t));
   }
-  r = await ask({ t: "clear", doc: dP, expect_head: { epoch: 1, seq: 7 }, root: { patches: [{ cseq: 1, id: pid(900_000, "clientR000"), parents: [], size: 4 }], body: Buffer.from("root").toString("base64") } });
+  const roots = wire.splice(0);
+  ok(roots.filter((t) => t === "doc_claim").length >= 1 && roots.filter((t) => t === "clear").length >= 3 && roots.length <= 6, "BH-0a-1: the claim and the three malformed roots: one budget, at most 6 sends on the wire (#6515): " + JSON.stringify(roots));
+  // (the valid clear: its client claimed above, so it is sent as it is, with no second claim (#6515 review))
+  r = await ask({ t: "clear", doc: dP, expect_head: { epoch: 1, seq: 7 }, fgen: { clientR000: 0 }, root: { patches: [{ cseq: 1, id: pid(900_000, "clientR000"), parents: [], size: 4 }], body: Buffer.from("root").toString("base64") }, noClaim: true });
+  s.send = send0;
+  ok(JSON.stringify(wire) === '["clear"]', "BH-0a-1: the valid clear claims nothing again: one clear on the wire (#6515): " + JSON.stringify(wire));
   ok(r?.t === "ack" && r.batch.head.epoch === 2, "BH-0a-1: (cleared, the cap on)");
   t = await exactTail(dP, 2, "after a clear");
   ok(t.patches === 1 && t.bytes > 0, "BH-0a-1: a clear's root is the new epoch's tail (1 patch, its item's bytes), not 0: " + JSON.stringify(t));
