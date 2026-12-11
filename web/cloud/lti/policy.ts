@@ -240,11 +240,17 @@ export function matchesPreset(p: Policy, preset: Preset, bootstrapHosts: string[
   );
 }
 
-/** An audience: an https URL that passes §2.2's checks (no userinfo, no fragment, no forbidden host, no surrounding
- * whitespace). Kept exactly as given: it is what the platform advertised, and the assertion names it verbatim. */
-function checkedAud(a: string, env: EnvName): string {
-  if (a !== a.trim()) throw new LtiError(400, "bad_policy");
-  checkedUrl(a, env);
+/**
+ * The token endpoint or an audience: an https URL that passes §2.2's checks and is already in the form the URL parser
+ * writes it (its href, or a bare origin with no path), so every parser reads one host from it: no backslashes, no
+ * missing or extra slashes, no whitespace or control characters, no %-encoded or upper-case host, no ":443" or ":0443".
+ * Kept exactly as given, never rewritten: the assertion names the advertised identifier verbatim.
+ */
+export function canonicalUrl(a: string, env: EnvName): string {
+  const u = checkedUrl(a, env);
+  if (a !== u.href && !(a === u.origin && u.pathname === "/" && u.search === "")) throw new LtiError(400, "bad_policy");
+  // (the origin column holds at most 300 bytes)
+  if (byteLength(u.origin) > 300) throw new LtiError(400, "bad_policy");
   return a;
 }
 
@@ -284,9 +290,10 @@ export function validatePolicy(v: unknown, env: EnvName): Policy {
     issuer: o.issuer,
     auth_endpoint: o.auth_endpoint,
     jwks_uri: o.jwks_uri,
-    // (both exactly as given: an assertion names the advertised identifier; origins are compared through originsOf)
-    token_endpoint: o.token_endpoint,
-    ...(o.token_aud !== undefined ? { token_aud: checkedAud(o.token_aud, env) } : {}),
+    // (both exactly as given, and only in the parser's own form: an assertion names the advertised identifier; origins
+    //  are compared through originsOf)
+    token_endpoint: canonicalUrl(o.token_endpoint, env),
+    ...(o.token_aud !== undefined ? { token_aud: canonicalUrl(o.token_aud, env) } : {}),
     service_origins: o.service_origins,
     framing_origins: o.framing_origins,
     ...(o.storage_origin !== undefined ? { storage_origin: o.storage_origin } : {}),

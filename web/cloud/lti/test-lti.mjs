@@ -384,9 +384,16 @@ ok(r.status === 400 && !seen.some(([u]) => u.includes("elsewhere")), "a discover
   const man = (client, te, owner = "ownerZ") => admin("manual", { owner_ref: owner, owner_kind: "license", staff_ref: "staff1", client_id: client, deployments: ["m-dep"], policy: { ...Z5.policy, issuer: `https://iss${++isn}.vmtest`, token_endpoint: te } });
   const m1 = await man("client-1", `${LMS}/token`);
   ok(m1.status === 409 && (await j(m1)).error === "client_id_taken", `F1: a manual registration with a client_id taken at that audience is refused (${m1.status})`);
-  // another spelling of the same endpoint (host case, the default port) is the same audience
-  const m2 = await man("client-1", "https://LMS.vmtest:443/other");
-  ok(m2.status === 409 && (await j(m2)).error === "client_id_taken", `F1: another spelling of a taken endpoint (case, :443) is the same audience (${m2.status})`);
+  // only the parser's own form of a token endpoint or audience is stored (kept as given, never rewritten): any other
+  // spelling, which another parser might read as another host, is refused
+  const odd = ["https://LMS.vmtest:443/other", "https://lms.vmtest:0443/t", "https:\\\\lms.vmtest\\t", "https:lms.vmtest/t", "https:///lms.vmtest/t", "https://own.vmtest\\@lms.vmtest/t", "https://lms.vm%74est/t", "https://lms.vmtest/t\n", "https://lms.vm\ttest/t", " https://lms.vmtest/t", "https://lms.vmtest/t "];
+  const oddR = [];
+  for (const te of odd) oddR.push((await man("odd-1", te)).status, (await admin("manual", { owner_ref: "ownerZ", owner_kind: "license", staff_ref: "staff1", client_id: "odd-1", deployments: ["m-dep"], policy: { ...Z5.policy, issuer: `https://iss${++isn}.vmtest`, token_endpoint: "https://odd.vmtest/token", token_aud: te } })).status);
+  ok(oddR.every((x) => x === 400) && (await live("odd-1")) === 0, `F1: a token endpoint or audience not in the parser's form is refused (${oddR.join(",")})`);
+  // (its control) a bare origin as the audience is the parser's form too, and is kept without a trailing slash
+  const bare = await admin("manual", { owner_ref: "ownerZ", owner_kind: "license", staff_ref: "staff1", client_id: "odd-2", deployments: ["m-dep"], policy: { ...Z5.policy, issuer: `https://iss${++isn}.vmtest`, token_endpoint: "https://odd.vmtest/token", token_aud: "https://bare.vmtest" } });
+  const bareRow = await db.prepare("SELECT json_extract(policy, '$.token_aud') AS a, aud_origin FROM registrations WHERE client_id = 'odd-2'").first();
+  ok(bare.status === 200 && bareRow?.a === "https://bare.vmtest" && bareRow?.aud_origin === "https://bare.vmtest", `F1: a bare origin as the audience is kept exactly (${bare.status} ${JSON.stringify(bareRow)})`);
   // concurrent writes: one wins, the other is refused
   const [c1, c2] = await Promise.all([man("race-1", "https://race.vmtest/token"), man("race-1", "https://race.vmtest/token", "ownerY")]);
   const lost = [c1, c2].find((x) => x.status === 409);
@@ -401,6 +408,13 @@ ok(r.status === 400 && !seen.some(([u]) => u.includes("elsewhere")), "a discover
   const ta = await admin("manual", { owner_ref: "ownerZ", owner_kind: "license", staff_ref: "staff1", client_id: "te-1", deployments: ["m-dep"], policy: { ...Z5.policy, issuer: "https://tea.vmtest", token_endpoint: "https://tex.vmtest/token", token_aud: "https://tey.vmtest/" } });
   const tb = await admin("manual", { owner_ref: "ownerZ", owner_kind: "license", staff_ref: "staff1", client_id: "te-1", deployments: ["m-dep"], policy: { ...Z5.policy, issuer: "https://teb.vmtest", token_endpoint: "https://tex.vmtest/token2" } });
   ok(ta.status === 200 && tb.status === 409 && (await j(tb)).error === "client_id_taken", `F1: a client_id taken at a token endpoint origin is refused, whatever the audiences (${ta.status}, ${tb.status})`);
+  // a staff edit moving only the token endpoint (its audience on another origin unchanged) moves its te_origin too:
+  // the old token endpoint origin is free again, the new one is held
+  const taRow = await db.prepare("SELECT rid, policy FROM registrations WHERE client_id = 'te-1'").first();
+  const e2 = await admin("policy", { owner_ref: "ownerZ", rid: taRow.rid, staff_ref: "staff1", policy: { ...JSON.parse(taRow.policy), token_endpoint: "https://tez.vmtest/token" } });
+  const tc = await admin("manual", { owner_ref: "ownerZ", owner_kind: "license", staff_ref: "staff1", client_id: "te-1", deployments: ["m-dep"], policy: { ...Z5.policy, issuer: "https://tec.vmtest", token_endpoint: "https://tex.vmtest/token3" } });
+  const td = await admin("manual", { owner_ref: "ownerZ", owner_kind: "license", staff_ref: "staff1", client_id: "te-1", deployments: ["m-dep"], policy: { ...Z5.policy, issuer: "https://ted.vmtest", token_endpoint: "https://tez.vmtest/token4" } });
+  ok(e2.status === 200 && tc.status === 200 && td.status === 409, `F1: a staff edit of only the token endpoint moves the origin its client is held at (${e2.status}, ${tc.status}, ${td.status})`);
   // a revoked registration still holds its client (security hardening): a revoked client can't be taken over
   const held = await db.prepare("SELECT rid, owner_ref FROM registrations WHERE client_id = 'race-1'").first();
   await admin("revoke", { owner_ref: held.owner_ref, rid: held.rid, actor_ref: "staff1" });
