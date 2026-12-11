@@ -1619,16 +1619,34 @@ class RealNumberMP:
         self._neg = bool(neg) and not m and special in (None, "nan")
 
     def __getstate__(self):
-        # (a pickle keeps a zero's sign but not a NaN's, as Sage's: #4628)
-        return None, {"_R": self._R, "_m": self._m, "_e": self._e, "_special": self._special,
-                      "_neg": self._neg and not self._special}
+        # (a pickle keeps a zero's sign but not a NaN's, as Sage's: #4628;
+        # a subclass's own attributes are kept, as object's state)
+        d, s = object.__getstate__(self)
+        if self._special and s.get("_neg"):
+            s = dict(s, _neg=False)
+        return d, s
 
-    # (a copy is the number itself, -NaN's sign included: numbers are immutable)
+    # (a copy of a RealNumberMP is the number itself, -NaN's sign included:
+    # numbers are immutable; an instance of a subclass, which may have
+    # attributes of its own, is copied as any object, its sign kept)
     def __copy__(self):
-        return self
+        return self if type(self) is RealNumberMP else self._copied(None)
 
     def __deepcopy__(self, memo):
-        return self
+        return self if type(self) is RealNumberMP else self._copied(memo)
+
+    def _copied(self, memo):
+        import copy
+        cls = type(self)
+        r = cls.__new__(cls)
+        if memo is not None:
+            memo[id(self)] = r
+        d, s = object.__getstate__(self)
+        for k, v in s.items():
+            object.__setattr__(r, k, v)
+        if d:
+            r.__dict__.update(d if memo is None else copy.deepcopy(d, memo))
+        return r
 
     def _signbit(self):
         """Whether the sign is negative, a zero's (-0) and a NaN's included."""

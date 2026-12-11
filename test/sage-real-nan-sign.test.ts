@@ -58,3 +58,27 @@ test("RealField(p) functions and pickles of -NaN give a NaN without its sign (#4
     "-1 -1 -0.00000000000000000000000\n" +
     "+infinity 0.00000000000000000000000 +infinity [2.0000000000000000000000, -2.0000000000000000000000]\n");
 });
+
+// A subclass of the real numbers keeps its own attributes through a pickle,
+// and copy/deepcopy give a separate object, as before #10427 (its second
+// review); only a plain RealField(p) number is its own copy.
+test("pickles and copies of a RealField(p) subclass keep its attributes (#10427)", () => {
+  const r = run([
+    "import copy, pickle",
+    "R = RealField(80)",
+    "class Tagged(type(R(0))):",
+    "    pass",
+    "x = Tagged(R, 0, 0); x.tag = ['sample']",
+    "print([(type(y) is Tagged, getattr(y, 'tag', None)) for y in [pickle.loads(pickle.dumps(x, protocol=p)) for p in (2, 4, 5)]])",
+    "z = copy.deepcopy(x); z.tag.append('added'); print(z is x, type(z) is Tagged, x.tag, z.tag, z)",
+    "w = copy.copy(x); print(w is x, w.tag is x.tag)",
+    "n = Tagged(R, 0, 0, 'nan', True); n.tag = 1",
+    "print(copy.deepcopy(n).sign_mantissa_exponent()[0], copy.copy(n).sign_mantissa_exponent()[0], pickle.loads(pickle.dumps(n, protocol=4)).sign_mantissa_exponent()[0])",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.stderr.slice(-400));
+  assert.equal(r.stdout,
+    "[(True, ['sample']), (True, ['sample']), (True, ['sample'])]\n" +
+    "False True ['sample'] ['sample', 'added'] 0.00000000000000000000000\n" +
+    "False True\n" +
+    "-1 -1 1\n");
+});
