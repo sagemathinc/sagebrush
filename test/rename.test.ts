@@ -76,6 +76,21 @@ test("#5499 review: Sage ranges, lines inside a triple-quoted string, escapes in
   assert.deepEqual(tree.body[0].value.args.map((a: any) => a.values[0].value), ["valuev=", "v=", "av = ", "v="]);
 });
 
+test("#5499 review 2: text that only contains an internal name is kept; a backslash before a field's `}` in a spec", () => {
+  const P = "\u02b9";
+  // 1: only a `{x=}` label (the text's end inside the next field, by position) is written back; text before it, and
+  // text that is not a label (`ampʹ2`, `ampʹ2={pʹ2!r}`, which parses as `{pʹ2=}` does), is kept
+  const tree = parse(`print(f"amp${P}2", f"amp${P}2{p${P}2=}", f"amp${P}2={p${P}2!r}", f"""x\nval{p${P}2=}""", t"amp{p${P}2=}")`, "exec");
+  restoreDefNames(tree, { [`p${P}2`]: "p" });
+  assert.deepEqual(tree.body[0].value.args.map((a: any) => a.values[0].value), [`amp${P}2`, `amp${P}2p=`, `amp${P}2=`, "x\nvalp=", "ampp="]);
+  // 2: `\}` in a raw format spec is a backslash and the field's end (the non-raw one is the parser's error, base too)
+  const cells = (codes: string[]) => codes.map((code, i) => { const a = analyzeCell(code, "c", { mode: "sage" }); return { id: `c${i}`, code, defines: a.defs.has("d"), reads: a.refs.has("d") }; });
+  for (const r of ["rf", "Rf", "fr"]) {
+    const code = `from datetime import date\nprint(${r}"{date(2026, 1, 1):%Y\\}{{it's}}", d)`;
+    assert.equal(renameRedefinitions(cells(["d = 1", "d = 2", code]), "d", new Set(["d"]), "sage", P)?.get("c2"), code.replace(/d\)$/, `d${P}2)`));
+  }
+});
+
 test("a notebook in Jupyter's order: each later definition gets a new name", () => {
   const codes = ["x = 1", "print(x)", "x = x + 1", "print(x)", "x = x * 10", "y = x"];
   const cells = codes.map((code, i) => { const a = analyzeCell(code); return { id: `c${i}`, code, defines: a.defs.has("x"), reads: a.refs.has("x") }; });

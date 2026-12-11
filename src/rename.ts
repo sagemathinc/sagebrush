@@ -1550,10 +1550,10 @@ function before(line: string, i: number): number {
 }
 
 // A backslash's escape at `i` in an f-string's text (or a format spec):
-// the index after it.  (`\{` is a backslash and a field; `\N{...}` one
+// the index after it.  (`\{` and `\}` are a backslash and a brace, raw or not; `\N{...}` one
 // character; `\` and a newline go on to the next line.)
 function escapeEnd(line: string, i: number, raw: boolean, fields: boolean): number {
-  if (fields && line[i + 1] === "{") return i + 1;
+  if (fields && (line[i + 1] === "{" || line[i + 1] === "}")) return i + 1;
   if (fields && !raw && line.startsWith("N{", i + 1)) {
     const e = line.slice(i, i + 200).search(/[}\n]/);
     return e < 0 || line[i + e] === "\n" ? i + 2 : i + e + 1;
@@ -2050,14 +2050,22 @@ export function restoreDefNames(tree: any, scoped: Record<string, string>): void
   if (!keys.length) return;
   const re = new RegExp(`(?<![\\p{L}\\p{N}_\u02b9])(${keys.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\\p{L}\\p{N}\\p{Mn}\\p{Mc}_\u02b9])`, "gu");
   const written = (t: string) => t.replace(re, (k) => scoped[k]);
-  // (an f-string's text joins a `{x=}` label to the text before it, `f"value{xʹ2=}"` being "valuexʹ2=": there an
-  // internal name is one wherever it starts, since no text spells one (renameUnsafe), #5499 review)
-  const label = new RegExp(re.source.replace(/^\(\?<!\[[^\]]*\]\)/, ""), "gu");
+  // (an f-string's text joins a `{x=}` label to the text before it, `f"value{xʹ2=}"` being "valuexʹ2=": the label is
+  // the text's end that lies inside the next field, by their positions (bytes, on one line), and is written on its own;
+  // the text before it as written, `f"ampʹ2"` kept, #5499 reviews)
+  const texts1 = (v: any, f: any): string => {
+    const bytes = f && f.lineno === v.end_lineno ? v.end_col_offset - f.col_offset - 1 : -1;
+    if (bytes <= 0) return written(v.value);
+    const chars = [...(v.value as string)];
+    let b = 0, k = v.value.length;
+    for (let j = chars.length - 1; j >= 0 && b < bytes; j--) { b += bytesLen(chars[j]); k -= chars[j].length; }
+    return b === bytes ? written(v.value.slice(0, k)) + written(v.value.slice(k)) : written(v.value);
+  };
   // (source text Python keeps: f"{x=}"'s label, a t-string's expression)
   const texts = (n: any): void => {
     if (!n || typeof n !== "object") return;
     if (Array.isArray(n)) return n.forEach(texts);
-    if ((n._type === "JoinedStr" || n._type === "TemplateStr") && Array.isArray(n.values)) for (const v of n.values) if (v?._type === "Constant" && typeof v.value === "string") v.value = v.value.replace(label, (k: string) => scoped[k]);
+    if ((n._type === "JoinedStr" || n._type === "TemplateStr") && Array.isArray(n.values)) n.values.forEach((v: any, i: number) => { if (v?._type === "Constant" && typeof v.value === "string") v.value = texts1(v, n.values[i + 1]); });
     if (n._type === "Interpolation" && typeof n.str === "string") n.str = written(n.str);
     for (const k of Object.keys(n)) if (k !== "_type") texts(n[k]);
   };

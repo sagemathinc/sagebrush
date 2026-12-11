@@ -63,17 +63,27 @@ def restore(tree, scoped):
     import re
     pat = re.compile("(?<![\\w\u02b9])(" + "|".join(re.escape(k) for k in scoped) + ")(?![\\w\u02b9])")
 
-    # (in an f-string's text, a `{x=}` label may follow other text: "valuexʹ2=", as restoreDefNames)
-    label = re.compile("(" + "|".join(re.escape(k) for k in scoped) + ")(?![\\w\u02b9])")
+    # (in an f-string's text, a `{x=}` label may follow other text: "valuexʹ2=", as restoreDefNames: the text's end
+    # inside the next field, by position, written on its own)
+    def text(v, f):
+        n = v.end_col_offset - f.col_offset - 1 if f is not None and f.lineno == v.end_lineno else -1
+        if n > 0:
+            b, k = 0, len(v.value)
+            while k > 0 and b < n:
+                k -= 1
+                b += len(v.value[k].encode("utf-8", "surrogatepass"))
+            if b == n:
+                return written(v.value[:k]) + written(v.value[k:])
+        return written(v.value)
 
     def written(t):
         return pat.sub(lambda m: scoped[m.group(1)], t)
 
     for n in ast.walk(tree):
         if isinstance(n, ast.JoinedStr) or type(n).__name__ == "TemplateStr":
-            for v in n.values:
+            for i, v in enumerate(n.values):
                 if isinstance(v, ast.Constant) and isinstance(v.value, str):
-                    v.value = label.sub(lambda m: scoped[m.group(1)], v.value)
+                    v.value = text(v, n.values[i + 1] if i + 1 < len(n.values) else None)
         if type(n).__name__ == "Interpolation" and isinstance(getattr(n, "str", None), str):
             n.str = written(n.str)
 

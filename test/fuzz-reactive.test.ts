@@ -131,6 +131,7 @@ export const REGRESSIONS: [string, Case][] = [
   ["a global statement continued over lines (REACT-3BC-15)", regression(["x = 1", "def setx():\n    global y, \\\n        x\n    x = 2\nsetx()\nprint(x)", "assert x == 2"])],
   ["f\"{x=}\" shows x as written (REACT-3BC-16)", regression(["x = 1", "x = 2", "print(f\"{x=}\", f\"{x = }\", f\"{x=:>3}\")"])],
   ["f\"value{x=}\": a label joined to the text before it shows x as written (#5499 review)", regression(["x = 1", "x = 2", "print(f\"value{x=}\", f\"a{x = !r:>3}\")"])],
+  ["f-string text that only contains an internal name is kept (#5499 review 2)", regression(["p = 1", "p = 2", "print(f\"amp\u02b92\", f\"amp\u02b92{p=}\", p)"])],
   ["a t-string's expression shows x as written (REACT-3BC-16)", regression(["x = 1", "x = 2", "q = t\"{x}\"\nprint(q.interpolations[0].expression, q.interpolations[0].value)"])],
   ["a metaclass sees no writes from the rename (REACT-3BC-17)", regression([
     "class C:\n    pass", "events = []\nclass M(type):\n    def __setattr__(cls, name, value):\n        events.append(name)\n        super().__setattr__(name, value)\nclass C(metaclass=M):\n    pass\nprint(events, C.__name__)", "print(C.__name__)",
