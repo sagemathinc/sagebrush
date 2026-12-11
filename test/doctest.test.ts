@@ -132,6 +132,13 @@ test("doctest --optional and unknown options", () => {
       ["optional - (why)", ["--optional=foo"], 0],
       ["optional - foo", [], 0],
       ["known bug", [], 0],
+      // ("long time" and "known bug" take their own explanation: a tag inside it is none)
+      ["long time (needs foo)", ["--long", "--optional=sage"], 1],
+      ["long time (optional - foo)", ["--long", "--optional=sage"], 1],
+      ["long time (needs foo)", ["--optional=sage"], 0],
+      ["known bug (needs foo)", ["--optional=bug"], 1],
+      ["known bug (optional - foo)", ["--optional=bug"], 1],
+      ["known bug (needs foo)", ["--optional=sage"], 0],
     ] as const) {
       writeFileSync(join(dir, "doctest_tag_case.py"), `def check():\n    r"""\n    sage: print('actual')${tag ? "  # " + tag : ""}\n    expected\n    """\n`);
       const r = spawnSync(process.execPath, [__dirname + "/../src/cli.js", "-m", "_pyjs_doctest", ...args, "doctest_tag_case"], { cwd: dir, encoding: "utf8" });
