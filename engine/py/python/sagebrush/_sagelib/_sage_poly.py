@@ -652,6 +652,23 @@ class PolynomialRing_:
         """
         return self._base
 
+    def base_extend(self, R):
+        """The polynomial ring over R, when this ring's base coerces into R (else Sage's TypeError).
+
+        EXAMPLES::
+
+            sage: ZZ['x'].base_extend(QQ)
+            Univariate Polynomial Ring in x over Rational Field
+        """
+        import _sage_mpoly
+        try:
+            ok = _sage_mpoly._base_coerces(self._base, R)
+        except NotImplementedError:
+            raise NotImplementedError("base_extend of %r to %r is not supported yet" % (self, R))
+        if not ok:
+            raise TypeError("no such base extension")
+        return self.change_ring(R)
+
     def change_ring(self, R):
         """The polynomial ring over R in the same variable.
 
@@ -768,12 +785,31 @@ class PolynomialRing_:
             if d._ring._base is self._base:
                 raise TypeError("fraction must have unit denominator")
             raise TypeError("denominator must be a unit")
+        if isinstance(x, dict):
+            # (a sparse {exponent: coefficient}, as Sage's: ZZ['x']({1: 1}) is x; dense, so bounded first)
+            es = [int(e) for e in x]
+            if any(e < 0 for e in es):
+                raise ValueError("negative exponent in a polynomial")
+            if es and max(es) >= _MAX_DENSE_COEFFS:
+                import _memguard
+                raise _memguard.memory_guard("Converting this polynomial of degree %d to a dense one" % max(es),
+                                             (max(es) + 1) * 8, _MAX_DENSE_COEFFS * 8, "this conversion", fixed=True)
+            cs = [0] * (max(es) + 1 if es else 0)
+            for e, c in x.items():
+                cs[int(e)] += c
+            return self._coeffs(cs)
         if isinstance(x, (list, tuple)):
-            return Polynomial(self, list(x))
+            return self._coeffs(list(x))
         if isinstance(x, str):
             import sage_all
             return eval(x.replace("^", "**"), {self._name: self.gen(), "__builtins__": {}})
-        return Polynomial(self, [x])
+        return self._coeffs([x])
+
+    def _coeffs(self, cs):
+        """The polynomial of the coefficients cs; into ZZ only integral rationals, as Sage's ZZ['x'](1/2)."""
+        if self._base is ZZ and any(isinstance(a, _F) and a.denominator != 1 for a in cs):
+            raise TypeError("no conversion of this rational to integer")
+        return Polynomial(self, cs)
 
     def is_field(self):
         """False: a polynomial ring is not a field.
@@ -1680,8 +1716,11 @@ class Polynomial:
             if any(int(a.denominator) != 1 for a in self._c):
                 raise TypeError("no conversion of this rational to integer")
             return self._ring.change_ring(R)([int(a) for a in self._c])
-        if isinstance(R, PolynomialRing_):
-            return R(self._c)
+        if isinstance(R, PolynomialRing_) or type(R).__name__ in ("MPolynomialRing_", "PolynomialRingInexact"):
+            # (R is the new coefficient ring, as Sage's: x.change_ring(QQ['t']) is x over QQ[t][x], never t over
+            # QQ[t]; a polynomial ring over a polynomial ring is refused there)
+            P = _sa().PolynomialRing(R, self._ring._name, _internal=True)
+            return P([R(c) for c in self._c])
         import _sage_ff
         if isinstance(R, (_sage_ff.IntegerModRing_, _sage_ff.FiniteField_ext)):
             # (each coefficient reduced, by the shared core: its work, from

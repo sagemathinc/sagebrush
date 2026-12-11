@@ -1025,7 +1025,7 @@ class IntegerMod:
         if isinstance(e, _F) and e.denominator != 1:
             # (int() truncated it: pow(GF(5)(2), 3/2, 5) was 2), as Sage
             raise TypeError("no conversion of this rational to integer")
-        e = int(e)
+        e = _int_exponent(e)
         n = self._parent._n
         if e < 0:
             return _elt(self._parent, pow(self._inverse_value(self._v, n), -e, n))
@@ -1056,6 +1056,10 @@ class IntegerMod:
             if na % nb == 0:
                 return self._v % nb == b._v
             return False
+        if type(b) is float or type(b) is complex:
+            # (a Python float or complex: equal only when both are zero, as Sage's GF(7)(0) == 0.0; never
+            # otherwise, GF(7)(3) == 3.0 is False there too)
+            return b == 0 and not self
         if _inexact(b) is not None:
             return refuse_inexact(self, b, "==")
         try:
@@ -2712,7 +2716,7 @@ class FiniteFieldElement:
         return self._inverse()
 
     def __pow__(self, e, mod=None):
-        e = int(e)
+        e = _int_exponent(e)
         K = self._parent
         if e < 0:
             return self._inverse() ** (-e)
@@ -2732,6 +2736,10 @@ class FiniteFieldElement:
             except TypeError:
                 return False
             return a._c == b._c
+        if type(b) is float or type(b) is complex:
+            # (a Python float or complex: equal only when both are zero, as Sage's GF(7)(0) == 0.0; never
+            # otherwise, GF(7)(3) == 3.0 is False there too)
+            return b == 0 and not self
         if _inexact(b) is not None:
             return refuse_inexact(self, b, "==")
         try:
@@ -4152,6 +4160,43 @@ def _is_ff_base(base):
     return isinstance(base, (IntegerModRing_, FiniteField_ext))
 
 
+def _int_exponent(e):
+    """An exponent as an int; a real one only when integral, with Sage's errors (int() truncated it:
+    GF(7)(3)^RR(1.5) was 3)."""
+    if not isinstance(e, (int, _F)) and callable(getattr(e, "is_integer", None)) and not e.is_integer():
+        if type(e) is float or type(e).__name__.startswith("RealDouble"):
+            raise TypeError("cannot convert non-integral float to integer")
+        raise TypeError("Attempt to coerce non-integral RealNumber to Integer")
+    return int(e)
+
+
+def _coerces_quietly(S, B):
+    """Whether the ring S is known to coerce into B (an undecided pair: no)."""
+    from _sage_mpoly import _base_coerces
+    try:
+        return _base_coerces(S, B)
+    except NotImplementedError:
+        return False
+
+
+def _refuse_mod_scalar(b, B):
+    """Refuse, in arithmetic, an element of Zmod(m) or GF(q) that does not coerce into the modular base B (its
+    conversion would lift it: Zmod(4)(2) * x over Zmod(6) was 2*x, where Sage computes over Zmod(2))."""
+    S = getattr(b, "parent", None)
+    if S is None or isinstance(b, int):
+        return
+    S = S()
+    from _sage_mpoly import _ring_kind, _base_coerces
+    if S is B or _ring_kind(S) not in ("mod", "ff") or _ring_kind(B) not in ("mod", "ff"):
+        return
+    try:
+        if _base_coerces(S, B):
+            return
+    except NotImplementedError:
+        return
+    raise NotImplementedError("arithmetic of an element of %s with a polynomial over %s is not supported yet" % (S, B))
+
+
 class Polynomial_ff:
     """A polynomial over GF(q) or Z/nZ.
 
@@ -4351,7 +4396,16 @@ class Polynomial_ff:
         return poly_hash({((n, i),) if i else (): c for i, c in enumerate(self._c)})
 
     # ---- arithmetic
-    def _coerce(self, b):
+    def _up(self, b):
+        """This polynomial in b's ring, when b is a polynomial in the same variable over a modular base this one's
+        coerces into (b's ring is the larger: Python reflects no operation between two Polynomial_ff); else None."""
+        if isinstance(b, Polynomial_ff) and b._ring._name == self._ring._name and b._ring is not self._ring and \
+                _coerces_quietly(self._ring._base, b._ring._base):
+            B = b._ring._base
+            return Polynomial_ff(b._ring, [B(c) for c in self._c])
+        return None
+
+    def _coerce(self, b, up=False):
         R = self._ring
         if _inexact_polynomial(b):
             # (the polynomial over RR, CC, ... decides, refusing the pair as Sage)
@@ -4359,7 +4413,22 @@ class Polynomial_ff:
         if isinstance(b, Polynomial_ff):
             if b._ring is R or b._ring == R:
                 return b
+            if b._ring._name == R._name:
+                # (one variable over two modular bases: in the ring whose base the other's coerces into, as Sage's
+                # Zmod(6)['x'].gen() + GF(3)['x'].gen() is 2*x over GF(3); the larger ring's reflected method
+                # takes this one)
+                if _coerces_quietly(b._ring._base, R._base):
+                    return Polynomial_ff(R, [R._base(c) for c in b._c])
+                if up and _coerces_quietly(R._base, b._ring._base):
+                    # (only for a caller that then computes in b's ring, _up; any other keeps the TypeError)
+                    return None
             raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (R, b._ring))
+        if type(b).__name__ == "Polynomial" and getattr(getattr(b, "_ring", None), "_name", None) == R._name and \
+                b._ring.base_ring() is _sa().ZZ:
+            # (a polynomial over ZZ in the same variable: ZZ coerces into every ring, so in this one, as Sage's
+            # GF(5)['x'].gen() + ZZ['x'].gen() is 2*x over GF(5))
+            return Polynomial_ff(R, [R._base(int(c)) for c in b._c])
+        _refuse_mod_scalar(b, R._base)
         try:
             return Polynomial_ff(R, [R._base(b)])
         except (TypeError, ValueError, ZeroDivisionError):
@@ -4367,9 +4436,10 @@ class Polynomial_ff:
 
     def __add__(self, b):
         refuse_inexact(self, b, "+")
-        b = self._coerce(b)
+        b0, b = b, self._coerce(b, up=True)
         if b is None:
-            return NotImplemented
+            u = self._up(b0)
+            return u + b0 if u is not None else NotImplemented
         n = max(len(self._c), len(b._c))
         z = self._ring._base.zero()
         return Polynomial_ff(self._ring, [(self._c[i] if i < len(self._c) else z) + (b._c[i] if i < len(b._c) else z) for i in range(n)])
@@ -4383,9 +4453,10 @@ class Polynomial_ff:
 
     def __sub__(self, b):
         refuse_inexact(self, b, "-")
-        b = self._coerce(b)
+        b0, b = b, self._coerce(b, up=True)
         if b is None:
-            return NotImplemented
+            u = self._up(b0)
+            return u - b0 if u is not None else NotImplemented
         return self + (-b)
 
     def __rsub__(self, b):
@@ -4397,9 +4468,10 @@ class Polynomial_ff:
 
     def __mul__(self, b):
         refuse_inexact(self, b, "*")
-        b = self._coerce(b)
+        b0, b = b, self._coerce(b, up=True)
         if b is None:
-            return NotImplemented
+            u = self._up(b0)
+            return u * b0 if u is not None else NotImplemented
         la, lb = _flen(self), _flen(b)
         if not la or not lb:
             return Polynomial_ff(self._ring, [])
@@ -4502,6 +4574,9 @@ class Polynomial_ff:
             return self * (1 / b2._c[0])
         # a polynomial: an element of the fraction field, even when the
         # division is exact (x/x is 1 in Frac(GF(5)[x]), as Sage)
+        if not self._ring._base.is_field():
+            # (no fraction field over Zmod(4): Sage's error, never an element of one)
+            raise TypeError("self must be an integral domain")
         if not b2:
             raise ZeroDivisionError("fraction field element division by zero")
         import _sage_frac
@@ -4509,6 +4584,8 @@ class Polynomial_ff:
 
     def __rtruediv__(self, b):
         refuse_inexact(self, b, "/", True)
+        if not self._ring._base.is_field():
+            raise TypeError("self must be an integral domain")
         import _sage_frac
         return _sage_frac.FractionFieldElement(self._ring(b), self)
 
@@ -5560,6 +5637,34 @@ def _sqf_items(f):
         root = Polynomial_ff(R, [a ** (q // p) for a in c._c[::p]])
         out.extend((g, e * p) for g, e in _sqf_items(root.monic()))
     return out
+
+
+def _in_larger_ring(name):
+    """Polynomial_ff.name(b) computed in b's ring when b's base is the larger (as for +, - and *: Sage's
+    gcd(a, b) of Zmod(6)[x] and GF(3)[x] is over GF(3))."""
+    f = getattr(Polynomial_ff, name)
+
+    def g(self, b, *args, **kw):
+        u = self._up(b)
+        return getattr(u, name)(b, *args, **kw) if u is not None else f(self, b, *args, **kw)
+    g.__name__, g.__doc__ = f.__name__, f.__doc__
+    setattr(Polynomial_ff, name, g)
+
+
+for _name in ("quo_rem", "gcd", "xgcd", "lcm", "divides", "__truediv__", "__mod__", "__floordiv__"):
+    if _name in Polynomial_ff.__dict__:
+        _in_larger_ring(_name)
+
+
+def _pow_in_larger_ring(f):
+    def g(self, e, mod=None):
+        u = self._up(mod) if mod is not None else None
+        return pow(u, e, mod) if u is not None else f(self, e, mod)
+    g.__name__, g.__doc__ = f.__name__, f.__doc__
+    return g
+
+
+Polynomial_ff.__pow__ = _pow_in_larger_ring(Polynomial_ff.__pow__)
 
 
 class _FFFactorization(list):

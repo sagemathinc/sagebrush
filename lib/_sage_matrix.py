@@ -931,6 +931,11 @@ def _no_generalized(m, other):
         _sage_matrix_more.refuse_generalized(m)
 
 
+def _is_poly_ring(R):
+    """Whether R is one of the polynomial rings (univariate, multivariate, inexact)."""
+    return type(R).__name__ in ("PolynomialRing_", "MPolynomialRing_", "PolynomialRingInexact")
+
+
 class Matrix:
     """A dense matrix over ZZ or QQ.
 
@@ -1585,8 +1590,19 @@ class Matrix:
             [               1.0                0.5]
             [0.3333333333333333               0.25]
         """
+        if self._base is _sa().QQ and not getattr(R, "_is_generic_field", False) and _sa_ff_base(R) and \
+                type(R).__name__ != "FiniteField_ext":
+            # (a rational matrix reduced mod n: Sage's own TypeError for a denominator sharing a factor with n,
+            # and, into a prime field GF(p), a matrix over Zmod(p), as Sage gives it)
+            n = int(R.order())
+            if any(_math.gcd(_F(x).denominator, n) != 1 for r in self._rows for x in r):
+                raise TypeError("matrix denominator not coprime to modulus")
+            R = _sa().Zmod(n)
         if getattr(R, "_is_generic_field", False) or _sa_ff_base(R):
             return matrix(R, self.nrows(), self._nc, [x for r in self._rows for x in r])
+        if _is_poly_ring(R):
+            # (each entry converted into the polynomial ring, as Sage's: in R, and 1/2 into ZZ['x'] refused)
+            return Matrix(R, [[R(x) for x in r] for r in self._rows], self._nc)
         return Matrix(R, self._rows, self._nc)
 
     # ---- arithmetic

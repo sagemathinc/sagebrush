@@ -552,6 +552,14 @@ def _lift(name):
         if _real_kind(b) in ("rr", "rdf"):
             # (RR and RDF convert the rational: Fraction would use a float)
             return NotImplemented
+        if binop is not None and (type(b) is float or type(b) is complex):
+            # (with a float, in floats from the nearest double, an infinity past them: QQ(2^1024) + float('-inf')
+            # is nan, as Sage's; Fraction's float() of it raised OverflowError)
+            x = _q_double(a) if type(b) is float else complex(_q_double(a))
+            try:
+                return binop(b, x) if reflected else binop(x, b)
+            except ZeroDivisionError:
+                raise ZeroDivisionError("rational division by zero") from None
         try:
             r = _q(op(_Fraction._from_coprime_ints(a._numerator, a._denominator), b))
         except ZeroDivisionError:
@@ -578,7 +586,7 @@ def _q_double(q):
     """The double nearest the rational q (past the doubles: an infinity), as
     Sage's RDF(q)."""
     try:
-        return float(q)
+        return int(q.numerator) / int(q.denominator)
     except OverflowError:
         return float("inf") if q > 0 else float("-inf")
 
@@ -602,6 +610,14 @@ def _rational_cmp(name):
         # __complex__: its reflected method never sees a converted operand, as both are compared in RDF
         # or CDF in Sage; an object that only reports float or complex as its __class__ takes the exact
         # comparison below, as on master, never a rounded rational)
+        if _real_kind(b) in ("rr", "rdf"):
+            # (an element of RR, RealField(p) or RDF: in its field, where QQ coerces, as Sage's QQ(1)/3 == 1.0/3 is
+            # True; the exact comparison said False)
+            return cmp(b.parent()(a), b)
+        if _parents._numpy_kind(t) == "float":
+            # (a NumPy float, a float subclass in Sagebrush's NumPy and not in NumPy's: in its own precision, as
+            # Sage's QQ(1/3) == numpy.float32(1/3) is True; Fraction's exact comparison said False)
+            return cmp(t(_q_double(a)), b)
         if issubclass(t, float) and _real_kind(b) == "float":
             return cmp(_q_double(a), b if t is float else float.__float__(b))
         if issubclass(t, complex):
@@ -1041,6 +1057,17 @@ class Rational(_Fraction):
         if self._denominator != 1:
             raise TypeError("unable to convert rational %s to an integer" % self)
         return int(self._numerator)
+
+    def __float__(self):
+        """The nearest double; past the doubles an infinity, as Sage's float(QQ(2^1024)) (Fraction's raised
+        OverflowError, and so did QQ(2^1024) + float('-inf'), nan in Sage).
+
+        EXAMPLES::
+
+            sage: float(QQ(2^1024)), float(-QQ(2^1024)/3)
+            (inf, -5.992310449541053e+307)
+        """
+        return _q_double(self)
 
     def __int__(self):
         """int() truncates toward zero, as Fraction.__int__ of Python 3.11+
@@ -1813,7 +1840,7 @@ def _to_qq(x):
     it, an integer mod n by its lift, or a symbolic constant;
     NotImplemented for other types."""
     if isinstance(x, (bool, int)):
-        return Rational._from_coprime_ints(int(x), 1)
+        return Rational._from_coprime_ints(int.__int__(x), 1)
     if isinstance(x, _Fraction):
         return QQ(x)
     if _real_kind(x) is not None:
@@ -1904,8 +1931,9 @@ def _int_value(x=0, base=0):
         # (Sage refuses NumPy's bool, which doesn't coerce into ZZ either)
         raise TypeError("unable to coerce %s to an integer" % type(x))
     if isinstance(x, int):
-        # (an int subclass, NumPy's integers: its value, in ZZ)
-        return x if type(x) is int else int(x)
+        # (an int subclass, NumPy's integers: its value, in ZZ; int's own conversion, never a subclass's __int__,
+        # as Sage reads the value itself: ZZ(N(3)) is 3 for an N whose __int__ says 4)
+        return x if type(x) is int else int.__int__(x)
     if _real_kind(x) is not None:
         return _integral_real(x)
     if isinstance(x, _Fraction):

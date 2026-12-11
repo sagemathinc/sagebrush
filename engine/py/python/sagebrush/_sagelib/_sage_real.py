@@ -1661,8 +1661,9 @@ class RealNumberMP:
             sage: RealField(20)(1/3).exact_rational()
             699051/2097152
         """
-        from _sage_poly import _norm
-        return _norm(self._q())
+        # (in QQ also when integral: RR(1).exact_rational() is 1 in the Rational Field, as Sage's)
+        f = self._q()
+        return _sa().Rational._from_coprime_ints(f.numerator, f.denominator)
 
     def is_zero(self):
         """Whether 0.

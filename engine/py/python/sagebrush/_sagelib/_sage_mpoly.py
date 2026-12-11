@@ -902,6 +902,26 @@ def _base_coerces(S, B):
     raise NotImplementedError("whether %s coerces into %s is not known in sagebrush yet" % (S, B))
 
 
+def _mod_base(o, B):
+    """The modular ring (Zmod(m), GF(q)) o is over or in, when B is modular too and that ring is known not to
+    coerce into B; else None."""
+    if _ring_kind(B) not in ("mod", "ff") or isinstance(o, (bool, int)):
+        return None
+    try:
+        P = o._ring if isinstance(o, MPolynomial) else _sa().parent(o)
+    except Exception:
+        return None
+    S = P._base if isinstance(o, MPolynomial) else P
+    if _ring_kind(S) is None and callable(getattr(P, "base_ring", None)) and hasattr(P, "_name"):
+        S = P.base_ring()  # (a univariate polynomial ring's base)
+    if S is B or _ring_kind(S) not in ("mod", "ff"):
+        return None
+    try:
+        return None if _base_coerces(S, B) else S
+    except NotImplementedError:
+        return None
+
+
 def _coerces_into(S, R):
     """Whether S coerces into the polynomial ring R (multivariate or not)."""
     if S is R or S == R:
@@ -1528,6 +1548,11 @@ class MPolynomial:
                 return o
             if o._ring == R:
                 return MPolynomial(R, o._d)
+        if _mod_base(o, R._base) is not None:
+            # (over a modular base o's base does not coerce into: computed over a common one by _over_qq, or
+            # refused there; a conversion would lift it)
+            return None
+        if isinstance(o, MPolynomial):
             if R._base is _sa().ZZ and o._ring._base is not _sa().ZZ:
                 # the other ring is larger: computed there (_over_qq; x + qx/2
                 # was 3/2*x in ZZ[x, y])
@@ -1546,6 +1571,9 @@ class MPolynomial:
         and a rational scalar (x + 1/2 is in QQ[x, y], as in Sage) or a
         polynomial over a larger base; None otherwise."""
         R = self._ring
+        S = _mod_base(o, R._base)
+        if S is not None:
+            return self._over_mod(o, S)
         if R._base is not _sa().ZZ:
             return None
         try:
@@ -1557,6 +1585,22 @@ class MPolynomial:
             return Q(self), Q(o)
         except (TypeError, ValueError, AttributeError):
             return None
+
+    def _over_mod(self, o, S):
+        """(self, o) over a common modular base, for o over (or in) the modular ring S that does not coerce into
+        this ring's modular base B: over S when B coerces into it, in this ring's variables (GF(2)['x'].gen() +
+        Zmod(4)['x,y'].gen() is 0 over GF(2), as Sage's); any other pair (Zmod(4) and Zmod(6)) is refused."""
+        R = self._ring
+        try:
+            up = _base_coerces(R._base, S)
+        except NotImplementedError:
+            up = False
+        oring = o._ring if isinstance(o, MPolynomial) else _sa().parent(o)
+        onames = list(getattr(oring, "_names", None) or ([oring._name] if hasattr(oring, "_name") and oring is not S else []))
+        if not up or not all(n in R._names for n in onames):
+            raise NotImplementedError("arithmetic of %s with %s is not supported yet" % (R, oring))
+        Q = R.change_ring(S)
+        return _by_name(Q, self), _by_name(Q, o)
 
     def __add__(self, o):
         o0, o = o, self._coerce(o)
@@ -2120,6 +2164,10 @@ class MPolynomial:
             return R(self)
         S = self._ring.change_ring(R)
         out = self._ring._dom._out
+        if _ring_kind(self._ring._base) == "mod" and _ring_kind(R) in ("ZZ", "QQ"):
+            # (an element of Zmod(n) into ZZ or QQ by its lift in [0, n), as Sage converts it: x + 2 over GF(7)
+            # is x + 2 over QQ)
+            return S({e: int(out(c).lift()) for e, c in self._d.items()})
         return S({e: out(c) for e, c in self._d.items()})
 
     def map_coefficients(self, f):

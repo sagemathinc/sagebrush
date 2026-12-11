@@ -995,8 +995,10 @@ class PolynomialInexact:
                 # the zero matrix, or 0 in CDF['u'], not a number; the daybreak3 EVAL-1)
                 return self._ring._base(0) * x ** 0
             return (F if s != "I" else self._ring._base)(0)
-        if s is None and hasattr(x, "nrows"):
-            # (a matrix: the coefficients times its identity, as Sage)
+        if s is None and (hasattr(x, "nrows") or hasattr(x, "_ring")):
+            # (a matrix: the coefficients times its identity, as Sage; a polynomial likewise: each coefficient
+            # in the result's ring first (RR[x] at a RealField(3)[x] polynomial is in RealField(3)[x], each
+            # coefficient rounded there before Horner's rule), and a constant one is in that ring too, not a number)
             one = x ** 0
             r = cs[-1] * one
             for c in reversed(cs[:-1]):
