@@ -924,6 +924,33 @@ def test_one_clock_per_filesystem():
         shutil.rmtree(root)
 
 
+def test_mountinfo_fields():
+    # fs_type reads /proc/self/mountinfo's fields split at ASCII spaces only (the kernel escapes a space, tab, newline
+    # and backslash in a path as \ooo, nothing else): a mount point with U+2003 spaces around a "-" is one field, not
+    # the separator; any number of optional fields
+    lines = ["22 1 8:1 / / rw,relatime shared:1 - ext4 /dev/sda1 rw",
+             "40 22 0:99 / /mnt/memory\u2003disk\u2003-\u2003folder rw,relatime shared:5 - tmpfs tmpfs rw",
+             "41 22 0:100 / /mnt/a\\040-\\040b rw - ramfs ramfs rw",
+             "42 22 0:101 /- /- rw shared:2 master:3 propagate_from:4 - devtmpfs udev rw",
+             "43 22 0:102 / /mnt/\u00e9t\u00e9 rw shared:6 - fuse.sshfs host:/x rw",
+             "44 22 0:103 / /mnt/cut rw"]
+    path = os.path.join(tmp(), "mountinfo")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    real = S._MOUNTINFO
+    S._MOUNTINFO = path
+    try:
+        got = {mn: S.fs_type(os.makedev(0, mn)) for mn in (99, 100, 101, 102, 103, 104)}
+        assert got == {99: "tmpfs", 100: "ramfs", 101: "devtmpfs", 102: "fuse.sshfs", 103: None, 104: None}, got
+        assert S.fs_type(os.makedev(8, 1)) == "ext4" and not S.keys_kept(os.makedev(0, 99))
+        assert S.keys_kept(os.makedev(8, 1)) and S.keys_kept(os.makedev(0, 104))
+        S._MOUNTINFO = path + ".missing"                                   # (no /proc: no type, a key kept)
+        assert S.fs_type(os.makedev(0, 99)) is None
+    finally:
+        S._MOUNTINFO = real
+        shutil.rmtree(os.path.dirname(path))
+
+
 def test_no_key_on_a_memory_filesystem():
     # #6649: on tmpfs, a store through a shared writable mapping, msync'ed, long after the racy window moves no
     # timestamp, so a kept key would hide it for good: there no key is recorded (racy), none is trusted, and apply's
@@ -956,11 +983,17 @@ def test_no_key_on_a_memory_filesystem():
             shutil.rmtree(root)
     finally:
         S.fs_type = real
-    # (the issue's steps, on a real tmpfs where there is one: /dev/shm on Linux)
-    if not (os.path.isdir("/dev/shm") and os.access("/dev/shm", os.W_OK)
-            and S.fs_type(os.stat("/dev/shm").st_dev) == "tmpfs"):
+    # (the issue's steps, on a real tmpfs where there is one: /dev/shm on Linux, told by statfs (GNU stat -f), not
+    # by the lookup under test, which must then name it)
+    import subprocess
+    try:
+        kind = subprocess.run(["stat", "-f", "-c", "%T", "/dev/shm"], capture_output=True, text=True).stdout.strip()
+    except OSError:
+        kind = ""
+    if not (kind == "tmpfs" and os.access("/dev/shm", os.W_OK)):
         print("skip: no writable tmpfs at /dev/shm")
         return
+    assert S.fs_type(os.stat("/dev/shm").st_dev) == "tmpfs"
     root = tempfile.mkdtemp(prefix="sb-fs-scan-", dir="/dev/shm")
     try:
         p = os.path.join(root, "f.txt")

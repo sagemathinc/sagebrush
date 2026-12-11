@@ -67,16 +67,23 @@ def _probe_name():
 UNKEYED_FS = frozenset(("tmpfs", "ramfs", "devtmpfs"))
 
 
+_MOUNTINFO = "/proc/self/mountinfo"     # (a seam for tests)
+
+
 def fs_type(dev):
     """The type of the filesystem mounted as device `dev` (an st_dev), from /proc/self/mountinfo (Linux), or None."""
-    want = "%d:%d" % (os.major(dev), os.minor(dev))
+    want = b"%d:%d" % (os.major(dev), os.minor(dev))
     try:
-        with open("/proc/self/mountinfo", encoding="utf-8", errors="replace") as f:
+        with open(_MOUNTINFO, "rb") as f:
             for line in f:
-                parts = line.split()        # (spaces in a mount point are escaped as \040)
-                if len(parts) > 2 and parts[2] == want and "-" in parts[6:]:
-                    i = parts.index("-", 6)
-                    return parts[i + 1] if i + 1 < len(parts) else None
+                # (split at ASCII spaces only, the kernel's separator: it escapes a space, tab, newline or backslash
+                # in a path as \ooo and no other byte, so a mount point such as "/m/a\u2003-\u2003b" is one field;
+                # every path field starts with "/", so the first bare "-" after the six fixed fields ends the
+                # optional ones)
+                parts = line.rstrip(b"\n").split(b" ")
+                if len(parts) > 2 and parts[2] == want and b"-" in parts[6:]:
+                    i = parts.index(b"-", 6)
+                    return parts[i + 1].decode("utf-8", "replace") if i + 1 < len(parts) else None
     except OSError:
         pass
     return None
