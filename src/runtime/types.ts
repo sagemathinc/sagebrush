@@ -395,7 +395,7 @@ getset(type, "__dict__", (c) => {
   const d = new PyDict();
   // (a builtin method leaves the type's dict as its receiver-checking form, so
   // vars(cls)[name](receiver, ...) cannot run it on a wrong receiver)
-  for (const [k, v] of c.$dict) dictSet(d, k, v !== null && typeof v === "function" && v.$owner !== undefined ? selfChecked(v) : v);
+  for (const [k, v] of c.$dict) dictSet(d, (c.$dict as any).$origKeys?.get(k) ?? k, v !== null && typeof v === "function" && v.$owner !== undefined ? selfChecked(v) : v);
   // The class that first gives its instances a __dict__ shows the slot: a descriptor of its own, as CPython's
   // (`<attribute '__dict__' of 'C' objects>`, __objclass__ C), made once, the object's __dict__ get and set.
   // (inspect.getattr_static reads its owner: object's in its place hid every instance's values)
@@ -489,11 +489,27 @@ typeNew.$kw = (pos: any[], names: string[], values: any[]) => {
   return typeNewImpl(pos[0], pos[1], pos[2], pos[3], new Map(names.map((n, i) => [n, values[i]])));
 };
 type.$dict.set("__new__", typeNew);
+// Preserve the original string key objects while the runtime indexes their values by text.
+class TypeNamespace extends Map<string, any> {
+  $origKeys: Map<string, any> | null = null;
+  set(key: string, value: any): this {
+    if (!this.has(key)) this.$origKeys?.delete(key);
+    return super.set(key, value);
+  }
+  delete(key: string): boolean {
+    this.$origKeys?.delete(key);
+    return super.delete(key);
+  }
+  clear(): void {
+    this.$origKeys?.clear();
+    super.clear();
+  }
+}
 function typeNewImpl(mcls: any, name: any, bases: any, ns: any, kw: Map<string, any>): PyType {
   if (!isType(mcls) || !mcls.$mro.includes(type)) raise(T.TypeError, `type.__new__(X): X is not a type object (${typeName(mcls)})`);
   if (typeof name !== "string") raise(T.TypeError, `type.__new__() argument 1 must be str, not ${typeName(name)}`);
   if (!(ns instanceof PyDict)) raise(T.TypeError, `type.__new__() argument 3 must be dict, not ${typeName(ns)}`);
-  const m = new Map<string, any>();
+  const m = new TypeNamespace();
   // A dict subclass with its own iterator is copied through its mapping lookup.
   const iterator = lookupType(typeOf(ns), "__iter__"), dictIterator = lookupType(T.dict, "__iter__");
   const direct = iterator === dictIterator || iterator === dictIterator.$selfChecked;
@@ -503,7 +519,9 @@ function typeNewImpl(mcls: any, name: any, bases: any, ns: any, kw: Map<string, 
     for (const key of keys) dictSet(copied, key, O.getitem(ns, key));
   }
   for (const [k, v] of (copied as PyDict).$m) {
-    m.set(typeof k === "string" ? k : dictKeyOf(copied, k), v);
+    const original = dictKeyOf(copied, k);
+    m.set(typeof k === "string" ? k : original, v);
+    if (typeof k === "string" && original !== k) (m.$origKeys ??= new Map()).set(k, original);
   }
   const b = O.toArray(bases);
   let winner: PyType = mcls;

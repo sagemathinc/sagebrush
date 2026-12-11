@@ -124,3 +124,12 @@ class UncomparedKey(str):
 
 C = type('Uncompared', (), {UncomparedKey('ordinary'): 1})
 print(C.__name__)
+
+key = S('kept_name')
+C = type('KeptName', (), {key: 1})
+print(next(k for k in vars(C) if k == 'kept_name') is key)
+C.kept_name = 2
+print(next(k for k in vars(C) if k == 'kept_name') is key, C.kept_name)
+del C.kept_name
+C.kept_name = 3
+print(type(next(k for k in vars(C) if k == 'kept_name')) is str)
