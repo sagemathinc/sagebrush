@@ -12,7 +12,7 @@ NotImplementedError when called.
 import _sage_expr as _E
 
 _COVERED = ("symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, "
-            "subs and Matrix (jacobian, subs, NumPy arrays)")
+            "subs, nsolve of one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)")
 
 
 def _not_covered(name):
@@ -1997,6 +1997,94 @@ def diff(f, *symbols):
                 return Integer(0)
             e = _E.diff(e, v._e)
     return _wrap(e)
+
+
+def nsolve(*args, **kwargs):
+    """A root of one equation in one variable near a starting point, as SymPy's nsolve(f, x0) and
+    nsolve(f, x, x0): a Float (#4152, classroom's course A lab 6).
+
+    The secant method from x0 and x0 + 1/4, as mpmath's default, in doubles; the root must make f
+    vanish to the tolerance, as SymPy verifies it, else a ValueError. Systems, complex roots and
+    the solver= options are not part of Sagebrush's sympy.
+
+    EXAMPLES::
+
+        >>> from sympy import nsolve, symbols, cos
+        >>> x = symbols('x')
+        >>> nsolve(x**2 - 2, 1), nsolve(cos(x) - x, 1)
+        (1.41421356237310, 0.739085133215161)
+    """
+    if kwargs:
+        raise NotImplementedError("nsolve's options (%s) are not part of Sagebrush's sympy, which covers %s"
+                                  % (", ".join(sorted(kwargs)), _COVERED))
+    if len(args) == 2:
+        f, x0 = args
+        x = None
+    elif len(args) == 3:
+        f, x, x0 = args
+    else:
+        raise TypeError("nsolve takes (f, x0) or (f, x, x0)")
+    if isinstance(f, (list, tuple)) or isinstance(x0, (list, tuple)):
+        raise NotImplementedError("nsolve of a system is not part of Sagebrush's sympy, which covers %s" % _COVERED)
+    f = f if isinstance(f, Expr) else sympify(f)
+    if not isinstance(f, Expr):
+        raise ValueError("nsolve needs an expression in one variable")
+    if x is None:
+        fs = f.free_symbols
+        if len(fs) != 1:
+            raise ValueError("nsolve: expected a one-dimensional and numerical function")
+        x = next(iter(fs))
+    t0 = float(x0)
+    # (at 100 bits, each point substituted exactly and the function evaluated by the engine's MP
+    # evaluator, then the root rounded to a double, as SymPy's mpmath works past the double's
+    # precision: in doubles x**2 - 2 is +-4.4e-16 on both neighbours of sqrt(2), and the secant
+    # stopped at 1.41421356237309 where SymPy's is 1.41421356237310)
+    import math
+    from fractions import Fraction
+    import _sage_real
+    W = _sage_real.RealField(100)
+
+    def g(t):
+        q = Fraction(t._q()) if hasattr(t, "_q") else Fraction(t)
+        v = f.subs(x, Rational(q.numerator, q.denominator))
+        if v._e.variables() if isinstance(v, Expr) else False:
+            raise ValueError("nsolve: expected a one-dimensional and numerical function")
+        r = _sage_real.evaluate(v._e, 100) if isinstance(v, Expr) else W(v)
+        if not isinstance(r, _sage_real.RealNumberMP):
+            raise NotImplementedError("nsolve: the function is not real at %s (complex roots are not part of "
+                                      "Sagebrush's sympy)" % float(t))
+        return W(r)
+
+    a, b = W(Fraction(t0)), W(Fraction(t0)) + W(Fraction(1, 4))
+    fa, fb = g(a), g(b)
+    tiny = W(2) ** -90
+    converged = False
+    for _ in range(200):
+        if fb == 0:
+            converged = True
+            break
+        if fb == fa:
+            # (no further progress: the function's own precision, double constants in it, is reached)
+            converged = abs(b - a) <= W(2) ** -40 * max(W(1), abs(b))
+            break
+        c = b - fb * (b - a) / (fb - fa)
+        a, fa = b, fb
+        b = c
+        fb = g(b)
+        if abs(b - a) <= tiny * max(W(1), abs(b)):
+            converged = True
+            break
+    else:
+        # (out of steps: converged if the last step was already at the function's precision)
+        converged = abs(b - a) <= W(2) ** -40 * max(W(1), abs(b))
+    # (accepted when the iteration converged and f(x)^2 is within SymPy's tolerance, 2.168e-19; else its
+    # ValueError: x**2 + 1 has no real root, and 1/x only tends to 0 as the secant runs off)
+    fv = float(fb) if math.isfinite(float(fb)) else float("inf")
+    if not converged or not math.isfinite(float(b)) or fv * fv > 2.16840434497100886801e-19:
+        raise ValueError("Could not find root within given tolerance. (%r > 2.16840434497100886801e-19)\n"
+                         "Try another starting point or tweak arguments." % (fv * fv,))
+    b = float(b)
+    return Float(b)
 
 
 def solve(*args, **kwds):
