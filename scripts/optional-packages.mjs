@@ -238,6 +238,11 @@ export async function buildJsModule(p, rootDir = root) {
 
 const BANNED_NAMES = new Set(["eval", "exec", "compile", "getattr", "setattr", "delattr", "hasattr", "vars", "globals", "locals", "dir", "__import__", "__builtins__", "breakpoint"]);
 const BANNED_MODULES = new Set(["importlib", "builtins", "inspect", "ctypes", "gc"]);
+// (a banned module's read-only submodules: a package's files and a distribution's version, never a module object or
+// a namespace; they take the core-module check as any other module, and the rest of their parent stays banned)
+const READONLY_SUBMODULES = ["importlib.resources", "importlib.metadata"];
+const readonlyModule = (name) => READONLY_SUBMODULES.some((m) => name === m || name.startsWith(m + "."));
+const bannedModule = (name) => BANNED_MODULES.has(name.split(".")[0]) && !readonlyModule(name);
 const BANNED_ATTRS = new Set(["__dict__", "__getattribute__", "__setattr__", "__delattr__", "__globals__", "__code__", "__closure__", "__builtins__", "__subclasses__", "__mro__", "__bases__", "_getframe"]);
 
 function nodes(tree, visit) {
@@ -312,6 +317,10 @@ export function lintPackage(pkg, api, others = []) {
     const coreAlias = new Map(); // local name -> "module" or "module.attr"
     const requiredAlias = new Set(); // local names bound to a required package's modules or names
     const requiredModules = new Map(); // local name -> the required module it is bound to
+    // (`import importlib.resources` binds importlib itself: what is reached through that name, other than the
+    // read-only submodule, is banned as the module is, unless the file also imports the banned module, which is
+    // flagged, or waived, there)
+    const viaReadonly = new Set(), bannedBound = new Set();
     nodes(tree, (n) => {
       if (n.k === "Import") {
         for (const a of n.names) {
@@ -330,8 +339,13 @@ export function lintPackage(pkg, api, others = []) {
               continue;
             }
             if (parts.some((p) => p.startsWith("_"))) flag(file, n.line, "import", a.name, `imports the private module ${a.name}`);
-            if (BANNED_MODULES.has(parts[0])) flag(file, n.line, "import", a.name, `imports ${a.name}, a reflection or dynamic-import module`);
-            else if (!coreModule(a.name)) flag(file, n.line, "import", a.name, `${a.name} is not a public core module (core-api-surface.json)`);
+            if (bannedModule(a.name)) {
+              flag(file, n.line, "import", a.name, `imports ${a.name}, a reflection or dynamic-import module`);
+              bannedBound.add(a.asname ?? parts[0]);
+            } else {
+              if (!coreModule(a.name)) flag(file, n.line, "import", a.name, `${a.name} is not a public core module (core-api-surface.json)`);
+              if (!a.asname && bannedModule(parts[0])) viaReadonly.add(parts[0]);
+            }
             coreAlias.set(a.asname ?? parts[0], a.asname ? a.name : parts[0]);
           }
         }
@@ -358,7 +372,8 @@ export function lintPackage(pkg, api, others = []) {
           return;
         }
         if (mod.split(".").some((p) => p.startsWith("_"))) flag(file, n.line, "import", mod, `imports from the private module ${mod}`);
-        if (BANNED_MODULES.has(mod.split(".")[0])) flag(file, n.line, "import", mod, `imports from ${mod}, a reflection or dynamic-import module`);
+        // (from importlib import resources: only read-only submodules from a banned module)
+        if (bannedModule(mod) && !n.names.every((a) => readonlyModule(`${mod}.${a.name}`))) flag(file, n.line, "import", mod, `imports from ${mod}, a reflection or dynamic-import module`);
         else if (!coreModule(mod)) flag(file, n.line, "import", mod, `${mod} is not a public core module (core-api-surface.json)`);
         for (const a of n.names) {
           if (a.name === "*") flag(file, n.line, "import", mod + ".*", "from ... import * hides which core names are used");
@@ -442,6 +457,13 @@ export function lintPackage(pkg, api, others = []) {
       return null;
     };
     const rootName = (e) => (e?.k === "Attribute" ? rootName(e.value) : e?.k === "Name" ? e.id : null);
+    // (the banned module bound by a read-only submodule's import: importlib.resources.files, not importlib.import_module)
+    nodes(tree, (n) => {
+      if ((n.k === "Name" || n.k === "Attribute") && !attributeBases.has(n) && viaReadonly.has(rootName(n)) && !bannedBound.has(rootName(n))) {
+        const t = resolve(n);
+        if (t !== null && bannedModule(t)) flag(file, n.line, "attribute", t, `uses ${t}, a reflection or dynamic-import name`);
+      }
+    });
     // (the name an attribute or item of a required package's binding starts from: xs[0].attr is xs's)
     const requiredRoot = (e) => (e?.k === "Attribute" || e?.k === "Subscript" ? requiredRoot(e.value) : e?.k === "Name" ? e.id : null);
     // the names and attributes stored to, and those only read as the start of

@@ -68,6 +68,12 @@ test("the contract lint flags reflection, private access and monkeypatching, and
     ["a private import", "import _sb_check\n"],
     ["a private from-import", "from numpy import _private\n"],
     ["private attribute on another object", "class F:\n    def __init__(self):\n        self._data = 1\n    def f(self, arr):\n        return arr._data\n"],
+    // (importlib's dynamic-import surface stays banned beside its read-only submodules, #6628)
+    ["import_module through importlib.resources' binding", "import importlib.resources\nm = importlib.import_module('x')\n"],
+    ["importlib itself through importlib.resources' binding", "import importlib.resources\nm = importlib\n"],
+    ["importlib.util through importlib.resources' binding", "import importlib.resources\nn = importlib.util.resolve_name('a', 'b')\n"],
+    ["import_module beside resources", "from importlib import resources, import_module\n"],
+    ["importlib.util", "import importlib.util\n"],
   ];
   for (const [what, src] of flagged) {
     const r = lintPackage(pkg({ "py/fixture.py": src }), api);
@@ -76,6 +82,12 @@ test("the contract lint flags reflection, private access and monkeypatching, and
   const passing = [
     "class F:\n    def __init__(self):\n        self._data = []\n        self._fx_cache = None\n    def other(self, o):\n        return o._fx_cache\n    def __array__(self, dtype=None):\n        return None\n    def _repr_html_(self):\n        return '<b>F</b>'\n    def __add__(self, x):\n        return self\n",
     "import numpy as np\nimport matplotlib.pyplot as plt\n_helper = 1\ndef f(xs):\n    return np.sum(np.asarray(xs))\n",
+    // (read-only resources and metadata need no reflection waiver, #6628)
+    "from importlib.resources import files\n\ndef check():\n    return (files('json') / 'decoder.py').is_file()\n",
+    "import importlib.resources\nok = importlib.resources.files('json').is_dir()\n",
+    "import importlib.resources as r\nok = r.files('json').is_dir()\n",
+    "from importlib import resources, metadata\nok = resources.files('json').is_dir()\nv = metadata.version('numpy')\n",
+    "import importlib.metadata\nv = importlib.metadata.version('numpy')\n",
   ];
   for (const src of passing) {
     const r = lintPackage(pkg({ "py/fixture.py": src }), api);
