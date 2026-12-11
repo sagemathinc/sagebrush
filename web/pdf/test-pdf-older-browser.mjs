@@ -38,6 +38,8 @@ ws.onmessage = async (ev) => {
     if (targetInfo.type === "worker") {
       const r = await send("Runtime.evaluate", { expression: STRIP + ` typeof Map.prototype.getOrInsertComputed + typeof Math.sumPrecise`, returnByValue: true }, sessionId);
       workers.set(sessionId, { url: targetInfo.url, stripped: r?.result?.value === "undefinedundefined" });
+      // (its uncaught exceptions reported too, as the page's are)
+      await send("Runtime.enable", {}, sessionId);
     }
     await send("Runtime.runIfWaitingForDebugger", {}, sessionId);
   }
@@ -90,6 +92,28 @@ const WANT = {
   sums: ["-0", "-0", "0", "0", "0.1", "0.6", "1e+308", "Infinity", "1.7976931348623157e+308", "9007199254740992", "9007199254740996", "9007199254740994", "1e-323", "6", "Infinity", "NaN", "NaN", "TypeError", "TypeError"],
 };
 
+// (the page's own: document.all, an object whose typeof is "undefined", which is == null and callable (a call with an
+// id gives that element), a key a WeakMap can hold, a callback, and an iterable (of no elements in an empty document);
+// and a callback that isn't one is a TypeError without its toString called)
+const DOM_SEMANTICS = `(() => {
+  const err = (f) => { try { f(); return "none"; } catch (e) { return e.constructor.name; } };
+  const el = Object.assign(document.createElement("i"), { id: "polyfill-probe" });
+  document.documentElement.append(el);
+  const d = document.implementation.createHTMLDocument();
+  d.documentElement.remove();
+  let converted = 0;
+  const cb = { toString() { converted++; throw new RangeError("conversion"); } };
+  let sum;
+  try { sum = Math.sumPrecise(d.all); } catch (e) { sum = e.constructor.name; }
+  return {
+    weak: [new WeakMap().getOrInsert(document.all, 7), new WeakMap().getOrInsertComputed(document.all, () => 8)],
+    call: new Map().getOrInsertComputed(el.id, document.all) === el,
+    sum: Object.is(sum, -0) ? "-0" : String(sum),
+    notCallable: [err(() => new Map([[3, 4]]).getOrInsertComputed(3, cb)), err(() => new WeakMap().getOrInsertComputed({}, cb)), converted],
+  };
+})()`;
+const DOM_WANT = { weak: [7, 8], call: true, sum: "-0", notCallable: ["TypeError", "TypeError", 0] };
+
 try {
   await send("Page.enable");
   await send("Runtime.enable");
@@ -114,6 +138,8 @@ try {
   check(pdfWorkers.length > 0 && pdfWorkers.every((w) => w.stripped), "…its worker, sagebrush-pdf-worker.js, an older browser's too (the control): " + JSON.stringify([...workers.values()]));
   check(await ev(`typeof Map.prototype.getOrInsertComputed + typeof WeakMap.prototype.getOrInsert + typeof Math.sumPrecise`) === "function".repeat(3), "the chunk put them back in the page");
   check(JSON.stringify(await ev(SEMANTICS)) === JSON.stringify(WANT), "…with the specification's results in the page: " + JSON.stringify(await ev(SEMANTICS)));
+  const dom = await ev(DOM_SEMANTICS);
+  check(JSON.stringify(dom) === JSON.stringify(DOM_WANT), "…and with document.all (a WeakMap key, a callback, an empty iterable) and a callback whose toString throws: " + JSON.stringify(dom));
   // (the worker file alone, started by the page as PDF.js starts it: the polyfill runs before PDF.js's code)
   await ev(`(() => { globalThis.__w = new Worker(new URL("sagebrush-pdf-worker.js", location.href).href, { type: "module" }); return 1; })()`);
   let session = null;

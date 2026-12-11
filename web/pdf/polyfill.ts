@@ -6,12 +6,15 @@
 const define = (o: object, name: string, value: Function) => {
   if (!(name in o)) Object.defineProperty(o, name, { value, writable: true, configurable: true, enumerable: false });
 };
+// (IsCallable: a function, or document.all, the one object whose typeof is "undefined" (it is callable); the message
+// never converts the value, whose toString could throw something else or have effects)
 const callable = (f: unknown) => {
-  if (typeof f !== "function") throw new TypeError(`${String(f)} is not a function`);
+  if (!(typeof f === "function" || (typeof f === "undefined" && ![undefined].includes(f as undefined)))) throw new TypeError("The callback is not a function");
 };
-// (a key a WeakMap can hold: an object, or a symbol that isn't registered (Symbol.for's))
+// (a key a WeakMap can hold: an object (document.all included, by Object(k) === k rather than its typeof), or a symbol
+// that isn't registered (Symbol.for's))
 const weakKey = (k: unknown) => {
-  if (!((typeof k === "object" && k !== null) || typeof k === "function" || (typeof k === "symbol" && Symbol.keyFor(k) === undefined))) throw new TypeError("Invalid value used as weak map key");
+  if (!(Object(k) === k || (typeof k === "symbol" && Symbol.keyFor(k) === undefined))) throw new TypeError("Invalid value used as weak map key");
 };
 for (const [C, weak] of [[Map, false], [WeakMap, true]] as const) {
   const { has, get, set } = C.prototype as any;
@@ -64,10 +67,13 @@ const fromUnits = (s: bigint): number => {
 };
 define(Math, "sumPrecise", {
   sumPrecise(items: Iterable<unknown>) {
-    if (items == null) throw new TypeError("Math.sumPrecise called on null or undefined");
+    // (not == null, which document.all is, though it is an iterable; written so that no minifier makes it == null)
+    if ([null, undefined].includes(items)) throw new TypeError("Math.sumPrecise called on null or undefined");
     // (state: -0 until a value other than -0, then "finite" (the sum in sum), or an infinity or NaN, which stay)
-    let state: "minus-zero" | "finite" | number = "minus-zero", sum = 0n;
+    let state: "minus-zero" | "finite" | number = "minus-zero", sum = 0n, count = 0;
     for (const x of items) {
+      if (count >= 2 ** 53) throw new RangeError("Math.sumPrecise: more than 2^53 values");
+      count++;
       if (typeof x !== "number") throw new TypeError(`Math.sumPrecise: ${typeof x} is not a number`);
       if (Number.isNaN(state as number)) continue;
       if (Number.isNaN(x)) state = NaN;
