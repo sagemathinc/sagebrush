@@ -8,7 +8,8 @@ import { execFileSync } from "node:child_process";
 // (#4191): every result as master gave it, bit for bit, NaN signs included
 // (test/numpy_scalar_ufunc_cases.expected is master 9b20aafb's output; it
 // differs from NumPy's where master does, a last bit of tanh and some NaN
-// signs, tracked separately).
+// signs, tracked separately; deg2rad and rad2deg since take NumPy's one
+// constant, x * (pi / 180), and their bits are NumPy's).
 const TEST = __dirname + "/../../test/";
 test("one-operand ufuncs on a float64 scalar give master's bits", () => {
   const want = readFileSync(TEST + "numpy_scalar_ufunc_cases.expected", "utf8").split("\n");

@@ -716,11 +716,71 @@ def _cond(x, p=None):
     return r
 
 
+def _assert_2d(*arrays):
+    for a in arrays:
+        if a.ndim != 2:
+            raise LinAlgError("%d-dimensional array given. Array must be two-dimensional" % a.ndim)
+
+
+def _dot(a, b, out=None):
+    # (an out checked before it is written, as NumPy's dot checks it: of the product's dtype and number of dimensions
+    # and C-contiguous, then of its shape; a refused out keeps its values)
+    if out is None or not isinstance(out, _np.ndarray):
+        return _np.dot(a, b) if out is None else _np.dot(a, b, out=out)
+    r = _np.asarray(_np.dot(a, b))
+    if out.ndim != r.ndim or out.dtype != r.dtype or not out.flags.c_contiguous:
+        raise ValueError("output array is not acceptable (must have the right datatype, number of dimensions, and be a C-Array)")
+    if out.shape != r.shape:
+        raise ValueError("output array has wrong dimensions")
+    out[...] = r
+    return out
+
+
+def _multi_dot(arrays, order, i, j, out=None):
+    if i == j:
+        return arrays[i]
+    return _dot(_multi_dot(arrays, order, i, order[i][j]), _multi_dot(arrays, order, order[i][j] + 1, j), out)
+
+
 def multi_dot(arrays, *, out=None):
-    r = _np.asarray(arrays[0])
-    for a in arrays[1:]:
-        r = r @ _np.asarray(a)
-    return r
+    # (as NumPy's: two arrays are dot's; more, 2-D (a first and a last vector made a row and a column), multiplied in
+    # the order of fewest scalar products, the textbook matrix-chain order, ties to the first split; a vector at an end
+    # gives a 1-D result, at both a scalar)
+    n = len(arrays)
+    if n < 2:
+        raise ValueError("Expecting at least two arrays.")
+    if n == 2:
+        return _dot(arrays[0], arrays[1], out)
+    arrays = [_np.asarray(a) for a in arrays]
+    ndim_first, ndim_last = arrays[0].ndim, arrays[-1].ndim
+    if arrays[0].ndim == 1:
+        arrays[0] = _np.atleast_2d(arrays[0])
+    if arrays[-1].ndim == 1:
+        arrays[-1] = _np.atleast_2d(arrays[-1]).T
+    _assert_2d(*arrays)
+    if n == 3:
+        (a0, a1b0), (b1c0, c1) = arrays[0].shape, arrays[2].shape
+        A, B, C = arrays
+        result = _dot(_dot(A, B), C, out) if a0 * b1c0 * (a1b0 + c1) < a1b0 * c1 * (a0 + b1c0) else _dot(A, _dot(B, C), out)
+    else:
+        p = [a.shape[0] for a in arrays] + [arrays[-1].shape[1]]
+        m = [[0.0] * n for _ in range(n)]
+        s = [[0] * n for _ in range(n)]
+        for length in range(1, n):
+            for i in range(n - length):
+                j = i + length
+                m[i][j] = _math.inf
+                for k in range(i, j):
+                    q = m[i][k] + m[k + 1][j] + float(p[i] * p[k + 1] * p[j + 1])
+                    if q < m[i][j]:
+                        m[i][j] = q
+                        s[i][j] = k
+        result = _multi_dot(arrays, s, 0, n - 1, out)
+    if ndim_first == 1 and ndim_last == 1:
+        return result[0, 0]
+    if ndim_first == 1 or ndim_last == 1:
+        return result.ravel()
+    return result
 
 
 def trace(x, /, *, offset=0, dtype=None):
