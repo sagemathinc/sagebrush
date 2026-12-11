@@ -636,3 +636,11 @@
 !! NotImplementedError: pandas.IntervalIndex(...) is not in Sagebrush's pandas 0.x subset
 == categorical.getitem-list
 !! NotImplementedError: pandas: Categorical[list] is not in Sagebrush's pandas 0.x subset
+== merge.column-refusal
+!! NotImplementedError: pandas.DataFrame.merge is not in Sagebrush's pandas 0.x subset
+== to_csv.empty-column-refusal
+!! NotImplementedError: pandas.DataFrame.to_csv is not in Sagebrush's pandas 0.x subset
+== to_csv.duplicate-column-refusal
+!! NotImplementedError: pandas.DataFrame.to_csv is not in Sagebrush's pandas 0.x subset
+== to_csv.assigned-column-refusal
+!! NotImplementedError: pandas.DataFrame.to_csv is not in Sagebrush's pandas 0.x subset
