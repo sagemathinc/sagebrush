@@ -1184,6 +1184,32 @@ for (const landed of [false, true]) {
   ok(d?.cells[0].code === "theirs-new" && !t.store.unsynced(), "Reload opens theirs-new");
   t.store.close();
 }
+// ...and a poll's read sent before that re-read is older than it, whichever reply arrives first: the dialog, and
+// Reload, take the re-read's (a Codex review, round 2)
+for (const order of ["poll first", "re-read first"]) {
+  const t = await open();
+  t.p.edit(nb("first"));
+  const gw = gated(), w = t.p.files.writeIfUnchanged;
+  let first = true;
+  t.p.files.writeIfUnchanged = async (...a) => { if (first) { first = false; try { return await w(...a); } catch (e) { await gw.gate; throw e; } } return w(...a); };
+  const holds = [], r = t.p.files.read;
+  t.p.files.read = async (path) => { const g = holds.shift(); const x = await r(path); if (g) await g.gate; return x; };
+  t.store.markEdited();
+  t.store.save(docOf("mine")).catch(() => {}); await t.c.settle();
+  await t.store.check(); await t.c.settle();
+  ok(t.store.state === "diskChanged" && t.store.diskSeen()?.doc?.cells[0].code === "first", `${order}: a poll asks about first`);
+  t.p.edit(nb("intermediate"));
+  const gp = gated(), gr = gated();
+  holds.push(gp); const chk = t.store.check(); await t.c.settle();   // (a second poll reads intermediate; its reply held)
+  t.p.edit(nb("latest"));
+  holds.push(gr); gw.release(); await t.c.settle();                  // (the CONFLICT: its re-read reads latest; held)
+  for (const g of order === "poll first" ? [gp, gr] : [gr, gp]) { g.release(); await t.c.settle(); }
+  await chk;
+  ok(t.store.state === "diskChanged" && t.store.diskSeen()?.doc?.cells[0].code === "latest" && t.store.unsynced(), `${order}: the question offers latest`);
+  const d = t.store.reload();
+  ok(d?.cells[0].code === "latest", `${order}: Reload opens latest`);
+  t.store.close();
+}
 // the file deleted, then back: the kept edit is written again
 {
   const t = await open();
