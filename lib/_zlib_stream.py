@@ -166,14 +166,15 @@ class Compress:
                 out += self._check.to_bytes(4, "little") + (self._size & 0xFFFFFFFF).to_bytes(4, "little")
             self._finished = True
             return bytes(out)
-        # (the other flushes: the data so far, then an empty stored block; none for a flush no higher than the last)
-        if _rank(mode) <= self._last:
+        # (the other flushes: the data so far, then an empty stored block; none for a flush no higher than the last.
+        # deflate records the mode even when it does nothing, so a weaker flush between lets a stronger one write again)
+        last, self._last = self._last, _rank(mode)
+        if self._last <= last:
             return bytes(out)
         if self._pending:
             out += _stored(bytes(self._pending), False)
             del self._pending[:]
         out += b"\x00\x00\x00\xff\xff"
-        self._last = _rank(mode)
         return bytes(out)
 
     def copy(self):

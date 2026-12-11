@@ -258,6 +258,9 @@ def round1_zlib():
     c = zlib.compressobj(0); c.compress(b'abc'); print("13d", c.flush(2).hex(), c.flush(2).hex(), c.flush(3).hex(), c.compress(b'd').hex(), c.flush(2).hex(), c.flush().hex())
     c = zlib.compressobj(0); print("13e", c.flush(2).hex(), c.flush(2).hex(), c.flush().hex())
     c = zlib.compressobj(0); print("13f", c.flush(0).hex(), c.compress(b'').hex(), c.flush(2).hex())
+    # (a weaker flush that writes nothing still lowers the last flush's rank: a stronger one after it writes again)
+    c = zlib.compressobj(0); c.compress(b'abc'); print("13g", c.flush(3).hex(), c.flush(2).hex(), c.flush(3).hex(), c.flush(1).hex(), c.flush(2).hex(), c.flush().hex())
+    c = zlib.compressobj(0, 8, 31); c.compress(b'abc'); print("13h", c.flush(2).hex(), c.flush(1).hex(), c.flush(2).hex(), c.flush(0).hex(), c.flush(2).hex())
     for n in (16000, 16379, 16380, 16384, 30000, 32768, 65000, 65530, 65531, 65532, 65535):
         a = zlib.compress(b'x' * n, 0); g = gzip.compress(b'x' * n, 0)
         print("14", n, len(a) - n, len(g) - n)
