@@ -324,7 +324,9 @@ f <- function(e) tryCatch(e, error = function(e) conditionMessage(e))
 print(f(solve(A, rep(0, 65), tol = 0))); print(f(solve(A, u[1:65], tol = 0)))
 print(f(solve(A * 2^40, c(2e300, 1.20000001e300, rep(0, 63)), tol = 0)))
 print(f(solve(A, cbind(rep(0, 65), u[1:65]), tol = 0)))
-u <- rep(1e-312, 512^2); u[seq(1, 512^2, by = 513)] <- 2e-308; print(as.vector(solve(matrix(u, 512), tol = 0))[1:2])`;
+u <- rep(1e-312, 512^2); u[seq(1, 512^2, by = 513)] <- 2e-308; print(as.vector(solve(matrix(u, 512), tol = 0))[1:2])
+u <- as.vector(diag(300)); k <- 200 * 300 + 201; u[c(k, k + 1, k + 300, k + 301)] <- c(5, 3, 1, 0.6000000000000001)
+print(f(solve(matrix(u, 300), rep(0, 300), tol = 0)))`;
   const r = rill(src, ROOT);
   assert.equal(r.stderr, "");
   // (#11119's review: past 64 the zero pivot whatever b, a zero b or one a solves exactly, and where |a| |x| or
@@ -332,7 +334,9 @@ u <- rep(1e-312, 512^2); u[seq(1, 512^2, by = 513)] <- 2e-308; print(as.vector(s
   assert.equal(r.stdout, '[1] "Lapack routine dgesv: system is exactly singular: U[2,2] = 0"\n'.repeat(9) +
     '[1] "system is computationally singular: reciprocal condition number = 2.31296e-17"\n'.repeat(2) +
     '[1] "Lapack routine dgesv: system is exactly singular: U[2,2] = 0"\n'.repeat(4) +
-    "[1]  5.000006e+307 -2.437838e+303\n");
+    "[1]  5.000006e+307 -2.437838e+303\n" +
+    // (round 2: from LU_ND_MIN rows engine/nd's blocked LU screens first; a zero pivot deep inside still found)
+    '[1] "Lapack routine dgesv: system is exactly singular: U[202,202] = 0"\n');
   const z = rill("solve(matrix(c(5, 7, 3, 4.2), 2), tol = 0)", ROOT);
   assert.equal(z.status, 1);
   assert.equal(z.stdout, "");
