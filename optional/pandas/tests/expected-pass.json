@@ -3,6 +3,7 @@
   "test_apply_empty.py",
   "test_apply_unique.py",
   "test_arith.py",
+  "test_array_audit.py",
   "test_asarray_dtype.py",
   "test_assign.py",
   "test_astype.py",

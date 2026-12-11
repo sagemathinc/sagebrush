@@ -379,6 +379,9 @@ class DataFrame(object):
             # (an na_value gives a writable copy, but NaN with only float columns: see na_kept)
             return self._pd_export("DataFrame.to_numpy()", copy or not na_kept(na_value, self._pd_cols))
         cols = self._pd_cols
+        from ._pd_category import CategoricalDtype
+        if dtype is None and filling and len(cols) > 1 and any(isinstance(c.dtype, CategoricalDtype) for c in cols):
+            dtype = common_dtype(cols)
         if dtype is None and filling and cols and all(c.dtype in INTS or c.dtype in FLOATS for c in cols) and \
                 any(c.dtype in FLOATS for c in cols) and \
                 (any(c.dtype != cols[0].dtype for c in cols) or all(numpy_into_float32(c, na_value) for c in cols)):
@@ -395,7 +398,10 @@ class DataFrame(object):
         ext = [c.dtype is STR or isinstance(c.dtype, CategoricalDtype) for c in cols]
         if na_value is not RS.NO_VALUE and not numeric_kind(dtype):
             # (a str or object target: master's, the missing values filled, then the export)
-            a = export_as([with_na_value(c, na_value) for c in cols] if filling else cols, dtype, what, len(self))
+            # Numeric columns cast first: Unicode "nan" is no longer missing.
+            string_target = dtype is str or (isinstance(dtype, str) and dtype in ("str", "U", "<U"))
+            filled = [c if string_target and (c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool") else with_na_value(c, na_value) for c in cols] if filling else cols
+            a = export_as(filled, dtype, what, len(self))
         elif na_value is not RS.NO_VALUE and any(ext):
             a = np.empty((len(self), len(cols)), dtype=numeric_target(dtype, what))
             for j, (c, e) in enumerate(zip(cols, ext)):
