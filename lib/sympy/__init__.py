@@ -1101,10 +1101,14 @@ def Rational(p, q=None):
                 return f
         elif isinstance(v, (bool, int, float, str, Fraction)):
             try:
-                if isinstance(v, str) and "/" in v:
-                    # (as SymPy: "a/b" is a/b with a and b each a signed decimal, so "3/-4" is -3/4 and
-                    # "0.1/0.2" is 1/2, which Fraction's own "a/b" form, integers only, refuses; one / only)
-                    a, b = v.split("/")
+                if isinstance(v, str):
+                    # (as SymPy: its spaces dropped, so "1 / - 2" is -1/2, and "a/b" is a/b with a and b each a
+                    # signed decimal, so "3/-4" is -3/4 and "0.1/0.2" is 1/2, which Fraction's own "a/b" form,
+                    # integers only, refuses; one / only.  str's own methods, whatever a subclass overrides)
+                    s = str.replace(v, " ", "")
+                    if not str.__contains__(s, "/"):
+                        return Fraction(s)
+                    a, b = str.split(s, "/")
                     return Fraction(a) / Fraction(b)
                 return Fraction(v)
             except (ValueError, ZeroDivisionError):

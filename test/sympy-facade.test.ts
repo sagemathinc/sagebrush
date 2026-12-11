@@ -577,6 +577,12 @@ try:
     Rational("1/2/3")
 except TypeError:
     print("TypeError")
+class Text(str):
+    def split(self, *args):
+        return ["2", "3"]
+    def __contains__(self, x):
+        raise RuntimeError
+print(Rational(Text("3/4")), Rational(Text("0.5")), Rational("1 / - 2"), Rational("0. 1/0.2"), Rational(2, "2 / + 4"), Rational("- 0.5"), Rational("1 2"))
 `);
   assert.equal(out, [
     "x (x,) (x, y) (x, y, z) [x, y]",
@@ -597,6 +603,7 @@ except TypeError:
     "2 1/3 1/2 Integer",
     "-3/4 1/2 4 3/4 1/3 -2 1/20 3/2",
     "TypeError",
+    "3/4 1/2 -1/2 1/2 4 -1/2 12",
     "",
   ].join("\n"));
 });
