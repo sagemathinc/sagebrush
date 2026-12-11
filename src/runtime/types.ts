@@ -3870,11 +3870,7 @@ function toBytes(x: any, encoding: any = undefined, errors: any = undefined, arr
   }
   const buf = O.bufferOf(x);
   if (buf !== undefined) return buf.slice();
-  if (typeof x === "object" && x !== null && Ty_lookup(x, "__bytes__") !== undefined) {
-    const r = O.lookupSpecial(x, "__bytes__")(x);
-    if (!(r instanceof PyBytes)) raise(T.TypeError, `__bytes__ returned non-bytes (type ${typeName(r)})`);
-    return r.a.slice(0, r.n);
-  }
+  // (bytes() consults __bytes__ before this, bytesFromDunder; bytearray() never does)
   // an object with __index__ is a count, and so is each item, as in CPython:
   // the special method resolved as any other (a staticmethod or classmethod
   // too), each item converted as it is fetched (bytes of Sage's Rational 4/2
@@ -3902,7 +3898,15 @@ function toBytes(x: any, encoding: any = undefined, errors: any = undefined, arr
     if (n === undefined || (typeof n === "object" && "bad" in n)) raise(T.TypeError, `cannot convert '${typeName(x)}' object to bytes`);
     return toBytes(n, undefined, undefined, array, reserve, typeName(x));
   }
-  const it = O.iter(x);
+  // (an object neither a buffer, a count nor iterable: "cannot convert", as CPython's, not iter()'s own TypeError)
+  let it: any;
+  try {
+    it = O.iter(x);
+  } catch (e: any) {
+    if (isinstance(toPyExc(e), T.TypeError) && lookupType(typeOf(x), "__iter__") === undefined && lookupType(typeOf(x), "__getitem__") === undefined)
+      raise(T.TypeError, `cannot convert '${typeName(x)}' object to ${array ? "bytearray" : "bytes"}`);
+    throw e;
+  }
   const out: number[] = [];
   const END = {};
   for (;;) {
@@ -3917,7 +3921,19 @@ function toBytes(x: any, encoding: any = undefined, errors: any = undefined, arr
   }
   return Uint8Array.from(out);
 }
-const bytesType = builtinType("bytes", [object], (x: any = undefined, enc: any = undefined, errors: any = undefined) => new PyBytes(toBytes(x, enc, errors)));
+// (bytes(x) without an encoding or errors consults x's __bytes__ first, before the str refusal, the int count and the
+// buffer, as CPython's bytes_new: a bytes subclass's override is used, an int subclass's too; its result must be bytes
+// (a bytearray is refused) and is returned as it is, a subclass's bytes copied by its own constructor (subclassable).
+// bytearray(x) never consults it)
+function bytesFromDunder(x: any, enc: any, errors: any): PyBytes | undefined {
+  if (x === undefined || enc !== undefined || errors !== undefined || typeof x !== "object" || x === null) return undefined;
+  const f = O.lookupSpecial(x, "__bytes__");
+  if (f === undefined) return undefined;
+  const r = f(x);
+  if (!(r instanceof PyBytes) || r instanceof PyByteArray) raise(T.TypeError, `__bytes__ returned non-bytes (type ${typeName(r)})`);
+  return r;
+}
+const bytesType = builtinType("bytes", [object], (x: any = undefined, enc: any = undefined, errors: any = undefined) => bytesFromDunder(x, enc, errors) ?? new PyBytes(toBytes(x, enc, errors)));
 const bytearray = builtinType("bytearray", [object], (x: any = undefined, enc: any = undefined, errors: any = undefined) => new PyByteArray(toBytes(x, enc, errors, true)));
 bindClass(PyBytes, bytesType);
 bindClass(PyByteArray, bytearray);
