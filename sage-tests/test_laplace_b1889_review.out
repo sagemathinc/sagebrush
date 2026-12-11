@@ -1,0 +1,11 @@
+a constant named _ilt_u _ilt_u
+a Dirac derivative laplace(D[0](dirac_delta)(t - 2), t, s)
+a step's derivative e^(-2*s)
+an unknown algorithm ValueError: Unknown algorithm: nope
+maxima (1/(s^2 + 1), sin(t))
+the method's arguments by name sin(t)
+the method's arguments (sin(t), 1/(s^2 + 1))
+the method takes no algorithm TypeError
+a step of positive slope a 1/s
+a step of slope pi e^(-s)/s
+a spike at c < 0 0

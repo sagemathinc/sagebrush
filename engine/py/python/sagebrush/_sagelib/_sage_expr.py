@@ -1587,8 +1587,9 @@ class Expression:
 
     factorial_simplify = simplify_factorial
 
-    def laplace(self, t, s, algorithm="maxima"):
-        """The Laplace transform of self as a function of t, in s: laplace(self, t, s).
+    def laplace(self, t, s):
+        """The Laplace transform of self as a function of t, in s: laplace(self, t, s) (no algorithm=, as Sage's
+        method).
 
         EXAMPLES::
 
@@ -1596,18 +1597,19 @@ class Expression:
             sage: sin(t).laplace(t, s)
             1/(s^2 + 1)
         """
-        return laplace(self, t, s, algorithm=algorithm)
+        return laplace(self, t, s)
 
-    def inverse_laplace(self, s, t, algorithm="maxima"):
-        """The inverse Laplace transform of self as a function of s, in t: inverse_laplace(self, s, t).
+    def inverse_laplace(self, t, s):
+        """The inverse Laplace transform of self as a function of t, in s: inverse_laplace(self, t, s), as Sage's
+        method names them (its first argument is self's variable).
 
         EXAMPLES::
 
             sage: t, s = var('t s')
-            sage: (1/(s^2 + 1)).inverse_laplace(s, t)
-            sin(t)
+            sage: (1/(s^2 + 1)).inverse_laplace(s, t), (1/(s^2 + 1)).inverse_laplace(t=s, s=t)
+            (sin(t), sin(t))
         """
-        return inverse_laplace(self, s, t, algorithm=algorithm)
+        return inverse_laplace(self, t, s)
 
     def partial_fraction(self, var=None):
         """The partial fraction decomposition in var, a rational function
@@ -7046,6 +7048,80 @@ def _known_nonneg(c):
     return _sign_of(c) == 1
 
 
+def _has_float(e):
+    """Whether the expression e has a floating number in it."""
+    return _re.search(r"(?:^|[{;])[fgdh][0-9a-f]", e._s) is not None
+
+
+def _known_pos(c):
+    """Whether c is known to be > 0: a positive real number, a positive exact constant (pi, sqrt(2)), or a
+    positive symbol (product, power) under assume()."""
+    c = _expr(c)
+    if _known_real(c):
+        return bool(c > 0)
+    if not c._names():
+        try:
+            v = complex(c.n())
+        except (TypeError, ValueError):
+            return False
+        return v.imag == 0 and v.real > 1e-9
+    return _strictly_positive_symbol(c)
+
+
+def _strictly_positive_symbol(c):
+    """Whether c is a symbol that assume() makes > 0: declared positive, or c > b with b >= 0, or c >= b with
+    b > 0 (or the same with the sides swapped); _sign_of allows 0."""
+    if c._op()[0] != "symbol" or not _ASSUMPTIONS:
+        return False
+    name = str(c)
+    if "positive" in _features(name):
+        return True
+    for r in _ASSUMPTIONS:
+        if not isinstance(r, Expression) or not r.is_relational():
+            continue
+        k, a, b = r._op()[0][4:], r.lhs(), r.rhs()
+        try:
+            if str(a) == name and b.is_numeric():
+                g = _const_sign(b)
+                if k == "Gt" and g in (0, 1) or k == "Ge" and g == 1:
+                    return True
+            if str(b) == name and a.is_numeric():
+                g = _const_sign(a)
+                if k == "Lt" and g in (0, 1) or k == "Le" and g == 1:
+                    return True
+        except (TypeError, ValueError):
+            pass
+    return False
+
+
+def _known_neg(c):
+    """Whether c is known to be < 0 (as _known_pos; a symbol by assume(): c < b with b <= 0, c <= b with b < 0)."""
+    c = _expr(c)
+    if _known_real(c) or not c._names():
+        return _known_pos(-c)
+    if c._op()[0] != "symbol" or not _ASSUMPTIONS:
+        return False
+    name = str(c)
+    if "negative" in _features(name):
+        return True
+    for r in _ASSUMPTIONS:
+        if not isinstance(r, Expression) or not r.is_relational():
+            continue
+        k, a, b = r._op()[0][4:], r.lhs(), r.rhs()
+        try:
+            if str(a) == name and b.is_numeric():
+                g = _const_sign(b)
+                if k == "Lt" and g in (0, -1) or k == "Le" and g == -1:
+                    return True
+            if str(b) == name and a.is_numeric():
+                g = _const_sign(a)
+                if k == "Gt" and g in (0, -1) or k == "Ge" and g == -1:
+                    return True
+        except (TypeError, ValueError):
+            pass
+    return False
+
+
 def _step_lin(f, t):
     """(1, b) with heaviside(f) == heaviside(t + b) for t, or None: f is
     a*t + a*b with a known positive real (a step's argument can be scaled by
@@ -7056,7 +7132,7 @@ def _step_lin(f, t):
     a, b = ab
     if str(a) == "1":
         return ab
-    if not (_known_real(a) and bool(a > 0)):
+    if not _known_pos(a):
         return None
     return _expr(1), b / a
 
@@ -7151,12 +7227,13 @@ def _laplace(f, t, s):
             g = _trig_sum(f)
             if g is not None:
                 return _laplace(g, t, s)
-    if tag == "fun:heaviside":
+    if tag == "fun:heaviside" and f._s[:1] == "F":
         ab = _step_lin(f.operands()[0], t)
         if ab is not None and (_known_real(-ab[1]) or _known_nonneg(-ab[1])):
             b = ab[1]
             return e**(b * S) / S if _known_nonneg(-b) else 1 / S
-    if tag.startswith("fun:"):
+    # (a call, not a derivative of one: D[0](dirac_delta)(t - 2) has the same operator but is no spike)
+    if tag.startswith("fun:") and f._s[:1] == "F":
         name = tag[4:]
         ab = _lin_in(f.operands()[0], t)
         if ab is not None:
@@ -7177,9 +7254,9 @@ def _laplace(f, t, s):
                 return S / (S**2 - a**2)
             if name == "exp":
                 return e**b / (S - a)
-            if name == "dirac_delta" and str(a) == "1" and (_known_real(-b) or _known_nonneg(-b)):
+            if name == "dirac_delta" and str(a) == "1" and (_known_real(-b) or _known_nonneg(-b) or _known_neg(-b)):
                 # the sifting property over [0, oo): e^(-c*s) for a spike at
-                # t = c >= 0 (1 at c = 0, as Sage), 0 for one at c < 0
+                # t = c >= 0 (1 at c = 0, as Sage), 0 for one at c < 0 (known by assume() too)
                 return e**(b * S) if _known_nonneg(-b) else _expr(0)
     raise NotImplementedError("laplace: no transform known for %s" % f)
 
@@ -7188,10 +7265,13 @@ _LAPLACE_ALGORITHMS = ("maxima", "sympy", "giac")
 
 
 def _laplace_algorithm(algorithm):
-    """Sage's algorithm= of laplace and inverse_laplace: the names it knows
-    are accepted, and every one is computed by this module's own table."""
+    """Sage's algorithm= of laplace and inverse_laplace: this module's table gives Maxima's results (the
+    default); SymPy's and Giac's differ in form (a tuple, a heaviside(t) factor, Giac's errors), so they are
+    refused rather than answered as Maxima; any other name is Sage's ValueError."""
     if algorithm not in _LAPLACE_ALGORITHMS:
         raise ValueError("Unknown algorithm: %s" % algorithm)
+    if algorithm != "maxima":
+        raise NotImplementedError("algorithm='%s' is not available in sagebrush yet (its transforms are Maxima's, the default)" % algorithm)
 
 
 def laplace(f, t, s, algorithm="maxima"):
@@ -7310,6 +7390,10 @@ def _inverse_laplace(F, s, t):
     # as t (or t - c for a delay c) at the end: t may also occur in F as a
     # constant, and a delay shifts the transform's variable, not that constant
     u = "_ilt_u"
+    # (a name of its own: none of F's, s or t, so that a variable of F named so stays a constant)
+    names = set(F._names()) | {s, t}
+    while u in names:
+        u += "_"
     U = Expression(_sym_s(u))
     F = F.expand()
     groups = []  # [delay, H]; delays told apart by their difference, not
@@ -7323,7 +7407,9 @@ def _inverse_laplace(F, s, t):
             else:
                 rest.append(k)
         for grp in groups:
-            if (grp[0] - delay).is_zero():
+            # (equal delays: the same expression, or exact ones whose difference is zero; a float is never merged
+            # with another number, as Sage keeps RR(1) and 1 + 2^-55 apart)
+            if grp[0]._s == delay._s or not _has_float(grp[0]) and not _has_float(delay) and (grp[0] - delay).is_zero():
                 grp[1] = grp[1] + _prod(rest)
                 break
         else:

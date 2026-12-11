@@ -29,16 +29,6 @@
   "owner": "symbolic engine",
   "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
  },
- "lib/_sage_expr.py :: Expression.inverse_laplace :: def inverse_laplace(self, s, t, algorithm=\"maxima\"): #0": {
-  "class": "none",
-  "owner": "symbolic engine",
-  "reason": "the word maxima (Sage's algorithm='maxima' name for laplace and inverse_laplace), not a limit"
- },
- "lib/_sage_expr.py :: Expression.laplace :: def laplace(self, t, s, algorithm=\"maxima\"): #0": {
-  "class": "none",
-  "owner": "symbolic engine",
-  "reason": "the word maxima (Sage's algorithm='maxima' name for laplace and inverse_laplace), not a limit"
- },
  "lib/_sage_expr.py :: Expression.n :: except (NotImplementedError, TypeError, ValueError, ArithmeticError): #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -133,6 +123,26 @@
   "class": "coverage",
   "owner": "Sage kernel (@sagebrush-sage2)",
   "reason": "laplace/inverse_laplace: no rule for this input; the public function returns it unevaluated, as Sage does (an unsupported case, not a cap)"
+ },
+ "lib/_sage_expr.py :: _laplace_algorithm :: \"\"\"Sage's algorithm= of laplace and inverse_laplace: this module's table gives Maxima's results (the #0": {
+  "class": "none",
+  "owner": "symbolic calculus",
+  "reason": "the word maxima names Sage's default Laplace algorithm (Maxima), not a maximum"
+ },
+ "lib/_sage_expr.py :: _laplace_algorithm :: if algorithm != \"maxima\": #0": {
+  "class": "none",
+  "owner": "symbolic calculus",
+  "reason": "the word maxima names Sage's default Laplace algorithm (Maxima), not a maximum"
+ },
+ "lib/_sage_expr.py :: _laplace_algorithm :: raise NotImplementedError(\"algorithm='%s' is not available in sagebrush yet (its transforms are Maxima's, the default)\" % algorithm) #0": {
+  "class": "coverage",
+  "owner": "symbolic calculus",
+  "reason": "laplace and inverse_laplace with algorithm='sympy' or 'giac' (Sage's other back ends, whose results differ in form) are refused in words; the table gives Maxima's results"
+ },
+ "lib/_sage_expr.py :: _laplace_algorithm :: refused rather than answered as Maxima; any other name is Sage's ValueError.\"\"\" #0": {
+  "class": "none",
+  "owner": "symbolic calculus",
+  "reason": "the word maxima names Sage's default Laplace algorithm (Maxima), not a maximum"
  },
  "lib/_sage_expr.py :: _mp_call_value :: or NotImplementedError.\"\"\" #0": {
   "class": "none",
