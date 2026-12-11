@@ -101,6 +101,10 @@ async function open(text = nb("x = 1"), o = {}) {
 {
   const t = await open(nb("y"), { write: false });
   ok(t.last().state === "readOnly", "read-only caps: state readOnly");
+  // (#6276: run-only, so the page locks its edits and keeps its runs; a writable session's store isn't)
+  const w = await open(nb("y"));
+  ok(t.store.runOnly === true && w.store.runOnly === false, `read-only caps: runOnly, writable caps: not (${t.store.runOnly}, ${w.store.runOnly})`);
+  w.store.close();
   t.store.close();
 }
 // S-33 / F17: too large, invalid JSON, missing: a placeholder, nothing read beyond what's needed, nothing written

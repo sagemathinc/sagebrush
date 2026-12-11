@@ -41,7 +41,7 @@ export const trustText = (title, name, { historyInProject = false } = {}) =>
 //  none, is taken as an ended sign-in. An archived project comes as ARCHIVED, or as the service's PROJECT_ARCHIVED)
 const ARCHIVED = { text: "Not saved to CoCalc: this project is archived. Restore the project in CoCalc, then reload this page.", reconnect: false };
 const LAPSES = Object.freeze({
-  SID_DEAD: { text: "Not saved to CoCalc: your CoCalc sign-in ended. Editing and running go on here.", reconnect: true },
+  SID_DEAD: { text: "Not saved to CoCalc: your CoCalc sign-in ended. Editing and running go on here.", runOnlyText: "Not saved to CoCalc: your CoCalc sign-in ended. Running goes on here.", reconnect: true },
   NOT_COLLABORATOR: { text: "Not saved to CoCalc: you are no longer a collaborator on this project.", reconnect: false },
   EXAM_MODE: { text: "Not saved to CoCalc: this project is in exam mode, so Sagebrush can't reach its files.", reconnect: false },
   ARCHIVED,
@@ -144,7 +144,8 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     const l = lapseFor(reason);
     lapsed = true;
     lapseGen++;
-    lapse.textContent = l.text;
+    // (a file that can't be written here has its edits locked (store.runOnly, #6276): only running is said to go on)
+    lapse.textContent = (store?.runOnly && l.runOnlyText) || l.text;
     lapse.hidden = false;
     reconnect.hidden = !l.reconnect;
     // (whether or not it can come back: Download and discard are offered beside Reconnect, never Reconnect alone, so
