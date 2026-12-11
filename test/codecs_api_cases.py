@@ -45,3 +45,46 @@ print(ascii(codecs.encode('\ud800', 'utf-8', 'surrogatepass')))
 try: codecs.encode('\ud800', 'utf-8')
 except UnicodeEncodeError as e: print(e)
 print(ascii(codecs.decode(b'\xff', 'utf-8', 'replace')))
+
+# the clinic's argument order: encoding's type, errors's, then the codec, then the object
+import array
+
+
+class Meta(type):
+    def __getattribute__(cls, name):
+        if name == "__getitem__":
+            raise ValueError("queried the class for __getitem__")
+        return super().__getattribute__(name)
+
+
+class MB(bytes, metaclass=Meta):
+    pass
+
+
+class Proxy:
+    @property
+    def __class__(self):
+        return str
+
+
+for label, f in (
+        ("decode(1, utf-8, 7)", lambda: codecs.decode(1, "utf-8", 7)),
+        ("encode(1, utf-8, 7)", lambda: codecs.encode(1, "utf-8", 7)),
+        ("encode(x, missing, 7)", lambda: codecs.encode("x", "missing", 7)),
+        ("decode(b, missing, 7)", lambda: codecs.decode(b"x", "missing", 7)),
+        ("encode(x, 7, 7)", lambda: codecs.encode("x", 7, 7)),
+        ("encode(x, utf-8, None)", lambda: codecs.encode("x", "utf-8", None)),
+        ("utf-8-sig metaclass", lambda: codecs.decode(MB(b"abc"), "utf-8-sig")),
+        ("utf-8-sig array", lambda: codecs.decode(array.array("B", [239, 187, 191, 97]), "utf-8-sig")),
+        ("utf-8-sig signed view", lambda: codecs.decode(memoryview(b"\xef\xbb\xbfa").cast("b"), "utf-8-sig")),
+        ("utf-8-sig bytearray", lambda: codecs.decode(bytearray(b"\xef\xbb\xbfa"), "utf-8-sig")),
+        ("utf-8-sig view", lambda: codecs.decode(memoryview(b"\xef\xbb\xbfa"), "utf-8-sig")),
+        ("utf-8-sig int", lambda: codecs.decode(5, "utf-8-sig")),
+        ("encode Proxy", lambda: codecs.encode(Proxy(), "utf-8")),
+        ("decode Proxy raw-unicode-escape", lambda: codecs.decode(Proxy(), "raw-unicode-escape")),
+):
+    try:
+        r = f()
+    except Exception as e:
+        r = f"{type(e).__name__}: {e}"
+    print(label, ascii(r))
