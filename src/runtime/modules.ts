@@ -517,14 +517,16 @@ newBuiltinModule("sys", (m) => {
     if (typeof process !== "undefined" && !isConfined()) warningsEnv = process.env?.PYTHONWARNINGS;
   } catch {} // (a host without environment access)
   m._sagebrush_warnoptions = warningsEnv ? [...new Set(warningsEnv.split(",").filter((s) => s !== ""))] : [];
-  m.version = "3.14.0 (pyjs-spike)";
+  // (the CPython release Sagebrush matches, as CPython reports it: "<version> (<build>) [<compiler>]", here the
+  // build "main" and, in the compiler's place, Sagebrush; which implementation it is, sys.implementation)
+  m.version = "3.14.10 (main) [Sagebrush]";
   m.hash_info = Ty.structseq("sys.hash_info", ["width", "modulus", "inf", "nan", "imag", "algorithm", "hash_bits", "seed_bits", "cutoff"], [64, 2305843009213693951n, 314159, 0, 1000003, "siphash13", 64, 128, 0]);
   // (default_max_str_digits: Sagebrush's default, 0, where CPython's is
   // 4300: format.ts's intDigits)
   m.int_info = Ty.structseq("sys.int_info", ["bits_per_digit", "sizeof_digit", "default_max_str_digits", "str_digits_check_threshold"], [30, 4, 0, 640]);
-  m.version_info = Ty.structseq("sys.version_info", ["major", "minor", "micro", "releaselevel", "serial"], [3, 14, 0, "final", 0], [], [], true);
-  m.hexversion = 0x30e00f0;
-  m.implementation = Ty.simpleNamespace({ name: "pyjs", cache_tag: null, version: m.version_info, _multiarch: "js" });
+  m.version_info = Ty.structseq("sys.version_info", ["major", "minor", "micro", "releaselevel", "serial"], [3, 14, 10, "final", 0], [], [], true);
+  m.hexversion = 0x30e0af0;
+  m.implementation = Ty.simpleNamespace({ name: "pyjs", cache_tag: null, version: m.version_info, hexversion: m.hexversion, _multiarch: "js" });
   m.maxsize = 9223372036854775807n;
   m.maxunicode = 0x10ffff;
   m.byteorder = "little";
@@ -2579,7 +2581,7 @@ const STRERROR: Record<string, string> = {
 // (posix, os's C module in CPython (shutil imports it, reading only posix._fcopyfile through hasattr): the same
 // function objects os has, for exactly these names, those CPython 3.14's posix has; no other name, and no native
 // namespace or binding; P3b-2, astra's design review)
-const POSIX_NAMES = ["stat", "lstat", "open", "close", "read", "write", "lseek", "fstat", "chmod", "utime", "access", "listdir", "mkdir", "rmdir", "unlink", "remove", "rename", "replace", "getcwd", "chdir", "fspath", "scandir", "DirEntry", "get_terminal_size", "terminal_size", "stat_result", "uname", "getpid", "cpu_count", "urandom", "F_OK", "R_OK", "W_OK", "X_OK", "O_RDONLY", "O_WRONLY", "O_RDWR", "O_CREAT", "O_EXCL", "O_TRUNC", "O_APPEND", "O_NONBLOCK", "O_DIRECTORY", "O_NOFOLLOW", "O_CLOEXEC"];
+const POSIX_NAMES = ["stat", "lstat", "open", "close", "read", "write", "lseek", "fstat", "chmod", "utime", "access", "listdir", "mkdir", "rmdir", "unlink", "remove", "rename", "replace", "getcwd", "chdir", "fspath", "scandir", "DirEntry", "get_terminal_size", "terminal_size", "stat_result", "uname", "getpid", "system", "cpu_count", "urandom", "F_OK", "R_OK", "W_OK", "X_OK", "O_RDONLY", "O_WRONLY", "O_RDWR", "O_CREAT", "O_EXCL", "O_TRUNC", "O_APPEND", "O_NONBLOCK", "O_DIRECTORY", "O_NOFOLLOW", "O_CLOEXEC"];
 newBuiltinModule("posix", (m) => {
   const os = importModule("os");
   for (const n of POSIX_NAMES) if (O.truth(callObj(builtins.hasattr, [os, n]))) m[n] = getattr(os, n);
@@ -2896,6 +2898,9 @@ newBuiltinModule("os", (m) => {
     });
   }
   fn(m, "uname", () => Ty.structseq("posix.uname_result", ["sysname", "nodename", "release", "version", "machine"], [nodeOs.type(), nodeOs.hostname(), nodeOs.release(), String(nodeOs.version?.() ?? ""), nodeOs.machine?.() ?? nodeOs.arch()]));
+  // (no shell to run a command in: a refusal, never a pretended exit status)
+  fn(m, "system", (command: any) => raise(T.NotImplementedError, "os.system is not supported in Sagebrush: there is no shell to run commands in"));
+  m.system.$sig = { args: ["command"], posonly: 0, vararg: null, kwonly: [], kwarg: null };
   fn(m, "getpid", () => process.pid);
   fn(m, "cpu_count", () => nodeOs.cpus().length);
   fn(m, "urandom", (n: any) => new PyBytes(new Uint8Array(require("crypto").randomBytes(Number(n)))));

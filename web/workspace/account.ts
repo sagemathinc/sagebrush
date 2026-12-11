@@ -248,7 +248,11 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
   };
 }
 
+/** This browser's site keys (fleet-site-key.ts's database): deleted at sign-out, so a binding made for them can sign
+ *  nothing more from this browser (it lapses at its own end, at most 7 days). By name, so no fleet code loads here. */
+const SITE_KEY_DB = "sagebrush-site-key-v1";
 async function signOut(): Promise<void> {
   try { await fetch(SIGN_OUT_URL, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: "{}" }); } catch {}
+  await new Promise<void>((done) => { try { const r = indexedDB.deleteDatabase(SITE_KEY_DB); r.onsuccess = r.onerror = r.onblocked = () => done(); } catch { done(); } });
   location.reload();
 }
