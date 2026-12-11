@@ -593,6 +593,8 @@ test("the full tier on a pull request: the full-ci label, or a sync, sharing, se
     "web/build.ts", "web/build-articles.ts", "web/build-package-dir.mjs", "package.json", "pnpm-lock.yaml",
     // (the Miniflare dispatch helper: its consumers run only in web-sync.1 and web-sync.2)
     "web/miniflare-dispatch.mjs",
+    // (the runner's fetch broker, the page's side: its G4 and G10 rows run only in web-sync.2, #5928)
+    "web/stall-fetch.js", "web/notebook/runner-worker.js", "web/runner/index.html",
     // (a document's checkpoints, the client's side: its suite runs only in web-sync.1)
     "web/workspace/checkpoint.ts", "web/workspace/checkpoint-types.ts",
   ]) {
@@ -1196,7 +1198,8 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   // (a full-tier path keeps the full tier under light, as the label does: one row per path family, Dec 7 2026, #5838)
   for (const f of ["web/sync/sync-client.ts", "web/journal/journal.ts", "web/notebook/merge3.ts", "web/share/dialog.ts", "web/csp.ts", "web/safe-html.ts",
     "web/cloud/share/worker.ts", "web/cloud/lti/tool.ts", "web/cloud/sync/server.ts", "web/cloud/keys/worker.ts", "web/cloud/fleet/attest-keys.ts", "web/cocalc/drafts.js", "web/cocalc-entry-worker/wrangler.jsonc",
-    "web/workspace/trash.ts", "web/workspace/export/zip.ts", "web/workspace/db.ts", "web/workspace/api.ts", "web/latex/save.ts"]) {
+    "web/workspace/trash.ts", "web/workspace/export/zip.ts", "web/workspace/db.ts", "web/workspace/api.ts", "web/latex/save.ts",
+    "web/stall-fetch.js", "web/notebook/runner-worker.js", "web/runner/index.html"]) {
     const o = classify([f], "", { CI_PR_LIGHT: "true" });
     assert.deepEqual([o.pr_light, o.full], ["false", "true"], f);
     assert.deepEqual(o, classify([f]), `${f}: as without light`);
@@ -1204,6 +1207,14 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   // (and beside other files too; a path outside every family stays light)
   assert.equal(classify(["src/compile.ts", "web/cloud/fleet/attest-keys.ts"], "", { CI_PR_LIGHT: "true" }).full, "true");
   assert.equal(classify(["web/cloud/fleetwood.ts"], "", { CI_PR_LIGHT: "true" }).pr_light, "true");
+  // (#5928's pull request: the fetch broker's sources and their two retry tests select web-sync, light or not)
+  for (const env of [{ CI_PR_LIGHT: "true" }, { CI_PR_LIGHT: "false" }]) {
+    const o = classify(["web/notebook/runner-worker.js", "web/stall-fetch.js", "web/test-stall-fetch-retry.mjs", "web/test-runner-chunk-retry.mjs"], "", env);
+    assert.deepEqual([o.full, o.web], ["true", "true"], JSON.stringify(env));
+  }
+  // (the broker's other files stay light: the interpreter's side has suites of its own outside the full tier)
+  for (const f of ["web/broker-fetch.ts", "web/stall-fetch.md", "web/notebook/runner-worker.test.js"])
+    assert.equal(classify([f], "", { CI_PR_LIGHT: "true" }).pr_light, "true", f);
   for (const f of ["web/cocalc-notes.ts", "web/cocalc-entry.ts", "web/cocalc-entry-workers/a.mjs", "web/test-cocalc.mjs"])
     assert.equal(classify([f], "", { CI_PR_LIGHT: "true" }).pr_light, "true", f);
   // (the LaTeX group's inputs are full-tier paths for its size caps only: light keeps web-artifacts for them, #1702)
