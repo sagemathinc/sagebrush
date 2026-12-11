@@ -19,8 +19,8 @@ import { readReleases, agentsReleases, RETIRED_RELEASES } from '../../scripts/pr
 
 // The R2 binding -> bucket pairs, sorted, of wrangler.jsonc (parsed as JSONC), of cloudflare.config.ts (parsed by
 // TypeScript: what the config evaluates to, whatever its comments, quotes or line breaks; a bindings.r2 call it can't
-// read is listed as such, so it fails the comparison) and of the deploy guide's binding summary (every code span in it
-// a binding or a bucket of a `A` -> `B` pair).
+// read, or that isn't in defineConfig's worker.env, is listed as such, so it fails the comparison) and of the deploy
+// guide's binding summary (its `A` -> `B` code-span pairs).
 function wranglerBuckets(text) {
   const { config, error } = ts.parseConfigFileTextToJson('wrangler.jsonc', text);
   assert.equal(error, undefined, 'wrangler.jsonc parses');
@@ -29,12 +29,17 @@ function wranglerBuckets(text) {
 function configBuckets(text) {
   const found = [];
   const literal = n => n && (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isIdentifier(n)) ? n.text : null;
+  // (the object literal o is the value of `key:` in an object literal, returned; else null)
+  const valueOf = (o, key) => ts.isObjectLiteralExpression(o) && ts.isPropertyAssignment(o.parent) && o.parent.initializer === o && literal(o.parent.name) === key ? o.parent.parent : null;
+  // (only defineConfig({ worker: { env: { ... } } }) is deployed: a binding anywhere else, or spread into env, isn't wired)
+  const isEnv = o => { const w = valueOf(o, 'env') && valueOf(valueOf(o, 'env'), 'worker'); return !!w && ts.isCallExpression(w.parent) && w.parent.expression.getText() === 'defineConfig' && w.parent.arguments[0] === w; };
   const visit = n => {
+    if (ts.isSpreadAssignment(n) && isEnv(n.parent)) found.push(`unreadable: ${n.getText()}`);
     if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.expression.getText() === 'bindings' && n.expression.name.text === 'r2') {
       const [arg, ...rest] = n.arguments;
       const props = arg && ts.isObjectLiteralExpression(arg) ? arg.properties : [];
       const name = props.length === 1 && ts.isPropertyAssignment(props[0]) && literal(props[0].name) === 'name' && !ts.isIdentifier(props[0].initializer) ? literal(props[0].initializer) : null;
-      const binding = ts.isPropertyAssignment(n.parent) && n.parent.initializer === n ? literal(n.parent.name) : null;
+      const binding = ts.isPropertyAssignment(n.parent) && n.parent.initializer === n && isEnv(n.parent.parent) ? literal(n.parent.name) : null;
       found.push(binding && name && !rest.length ? `${binding} -> ${name}` : `unreadable: ${n.parent.getText()}`);
     }
     ts.forEachChild(n, visit);
@@ -45,10 +50,8 @@ function configBuckets(text) {
 function guideBuckets(text) {
   const summary = /two native bucket bindings[\s\S]*?It has no secret bindings/.exec(text);
   assert.ok(summary, "the guide's binding summary");
-  const pairs = [...summary[0].matchAll(/`([^`]+)` -> `([^`]+)`/g)];
-  const spans = [...summary[0].matchAll(/`([^`]+)`/g)].map(m => m[1]);
-  assert.deepEqual(spans, pairs.flatMap(m => [m[1], m[2]]), "every name in the guide's binding summary is in a `binding` -> `bucket` pair");
-  return pairs.map(m => `${m[1]} -> ${m[2]}`).sort();
+  // (two code spans joined by any arrow-like connector are a pair; one not written `A` -> `B` is listed as is, so it fails)
+  return [...summary[0].matchAll(/`([^`]+)`(\s*[^\w\s`,.;:()]+\s*)`([^`]+)`/g)].map(m => m[2] === ' -> ' ? `${m[1]} -> ${m[3]}` : m[0]).sort();
 }
 function bucket(entries) {
   const calls = [];
