@@ -1,0 +1,79 @@
+{
+ "cases": [
+  {
+   "id": "warncall-in-function",
+   "status": 0,
+   "stderr": "Warning message:\nIn f() : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "warncall-nested",
+   "status": 0,
+   "stderr": "Warning message:\nIn f() : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "warncall-argument",
+   "status": 0,
+   "stderr": "Warning message:\nIn h(\"z\") : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "warncall-cumsum",
+   "status": 0,
+   "stderr": "Warning message:\nIn k() : integer overflow in 'cumsum'; use 'cumsum(as.numeric(.))'\n",
+   "stdout": "[1] 2147483647         NA\n"
+  },
+  {
+   "id": "warncall-modulus",
+   "status": 0,
+   "stderr": "Warning message:\nIn m() : probable complete loss of accuracy in modulus\n",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "warncall-two",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In r() : NAs introduced by coercion\n2: In r() : NAs introduced by coercion\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "warncall-promise",
+   "status": 0,
+   "stderr": "Warning message:\nIn f(as.integer(\"a\")) : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "warncall-top-level",
+   "status": 0,
+   "stderr": "Warning message:\nNAs introduced by coercion \n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "warncall-log-base",
+   "status": 0,
+   "stderr": "Warning message:\nIn f() : NaNs produced\n",
+   "stdout": "[1] NaN\n"
+  },
+  {
+   "id": "warncall-switch-factor",
+   "status": 0,
+   "stderr": "Warning message:\nIn switch(factor(\"a\"), a = 1) : EXPR is a \"factor\", treated as integer.\n Consider using 'switch(as.character( * ), ...)' instead.\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "warncall-switch-factor-top",
+   "status": 0,
+   "stderr": "Warning message:\nIn switch(factor(\"b\"), a = 1, b = 2) :\n  EXPR is a \"factor\", treated as integer.\n Consider using 'switch(as.character( * ), ...)' instead.\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "warncall-recall",
+   "status": 0,
+   "stderr": "Warning message:\nIn f(1) : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
+  }
+ ],
+ "file": "rill-tests/errfmt/test_3.R",
+ "format": "rill-out",
+ "v": 1
+}

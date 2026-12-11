@@ -231,7 +231,7 @@ class Session:
             from .withdata import warning_call
             call = warning_call(self)
         if call is None:
-            call = self._callback_call()
+            call = self._context_call()
         # (R 4.5.3 keeps a warning's first 1000 bytes, then " [... truncated]"; a character cut there leaves its
         # bytes' places to as many characters of that suffix: 999 bytes of "é" end "é  [... truncated]")
         if len(message) > 250 and len(message.encode("utf-8")) > 1000:
@@ -903,6 +903,20 @@ class Session:
 
     def stop_call(self):
         return self._callback_call() or (self.frame.call if self.frame is not None else None)
+
+    def _context_call(self):
+        """The call a builtin's call-less warning is under, as R names it (R 4.5.3, rill-tests/errfmt/test_3.R): the
+        innermost function running, a promise's forcing included (f(as.integer("a")) is under f's call), or a
+        closure-in-R builtin's frame call; None at top level.  A function a builtin called (lapply()'s FUN) R names
+        by that builtin's own call, which Rill doesn't keep: None there too."""
+        for konts in reversed(self.stacks):
+            for k in reversed(konts):
+                if k[0] in ("closure", "closure_exit"):
+                    c = k[1].call
+                    return c if isinstance(c.fn, Sym) else None
+                if k[0] == "callback" and k[1].frame_call is not None:
+                    return k[1].frame_call
+        return None
 
     def _callback_call(self):
         """The frame call of a closure-in-R builtin's callback running innermost, above any closure: or None."""

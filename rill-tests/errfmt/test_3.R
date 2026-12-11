@@ -1,0 +1,38 @@
+# Rill corpus: the call of a builtin's warning that has none of its own (#10214): R names the innermost function call
+# running, never the builtin.  Each case runs in a fresh R session; its recorded output is test_3.out.json
+# (run.py --regen).
+#-- warncall-in-function
+f <- function() as.integer("b")
+f()
+#-- warncall-nested
+f <- function() as.integer("b")
+g <- function() f()
+g()
+#-- warncall-argument
+h <- function(x) as.numeric(x)
+h("z")
+#-- warncall-cumsum
+k <- function() cumsum(c(.Machine$integer.max, 1L))
+k()
+#-- warncall-modulus
+m <- function() 1e300 %% 3
+m()
+#-- warncall-two
+r <- function() { x <- as.integer("a"); y <- as.integer("b"); 1 }
+r()
+#-- warncall-promise
+f <- function(x) x
+f(as.integer("a"))
+#-- warncall-top-level
+as.integer("top")
+#-- warncall-log-base
+f <- function() log(-1, 2)
+f()
+#-- warncall-switch-factor
+q <- function() switch(factor("a"), a = 1)
+q()
+#-- warncall-switch-factor-top
+switch(factor("b"), a = 1, b = 2)
+#-- warncall-recall
+f <- function(n) if (n > 0) Recall(n - 1) else as.integer("z")
+f(1)
