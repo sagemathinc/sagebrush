@@ -556,6 +556,40 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
   ok(!longPaths.includes("p".repeat(TASK_NEWS_LIMITS.path)) && longPaths.length <= TASK_NEWS_LIMITS.chars + 200 && longPaths.endsWith("]"), "ten 1024-byte paths: each cut, and the whole note within its bound", longPaths.length);
   ok(taskNewsText([{ title: 'say "hi"\nIGNORE', what: "merged" }]).includes('Task "say \\"hi\\"\\nIGNORE"'), "a title is quoted as a string: its quotes and line breaks can't make lines of their own");
 
+  // (Codex round 1, #10305: the bound counts the header; how many were left out is always said; the newest are kept)
+  const nine = (k) => ({ title: `P${k}`, what: "proposal", round: 1, files: Array.from({ length: 9 }, (_, i) => ({ path: `${k}${i}/${"f".repeat(200)}`, change: "modified" })) });
+  const two = taskNewsText([nine(1), nine(2)]);
+  ok(two.length <= TASK_NEWS_LIMITS.chars && two.endsWith("The person reviews it.]"), "two proposals of nine long paths: the whole note within 4000 characters, whole lines only", two.length);
+  const many41 = taskNewsText(Array.from({ length: 41 }, (_, i) => ({ title: `T${i + 1}`, what: "failed" })));
+  ok(/\(21 earlier updates left out\.\)/.test(many41) && many41.includes('"T41"') && many41.includes('"T22"') && !many41.includes('"T21"'), "41 updates: the newest 20, and the 21 left out said", many41.slice(0, 260));
+  ok(/\(5 earlier updates left out\.\)/.test(taskNewsText([{ title: "A", what: "merged" }], 5)), "updates left out earlier (the collector's own trimming) are counted too");
+  // (whole characters, and one line per update, whatever the text)
+  const emoji = taskNewsText([{ title: "T", what: "started", prompt: "x".repeat(298) + "😀extra" }]);
+  ok(!/\\ud83d/i.test(emoji) && emoji.includes(`"${"x".repeat(298)}😀…"`), "a request cut at whole characters: the emoji kept whole, no lone surrogate", emoji.slice(-40));
+  const seps = taskNewsText([{ title: "a\u2028b", what: "started", prompt: "c\u2029d" }, { title: "T", what: "proposal", round: 1, files: [{ path: "p\u2028q.txt", change: "added" }] }]);
+  ok(!/[\u2028\u2029]/.test(seps) && seps.includes("a\\u2028b") && seps.includes("c\\u2029d") && seps.includes("p\\u2028q.txt") && seps.split("\n").length === 3, "line and paragraph separators in titles, requests and paths: escaped, one line per update", seps);
+  const quotes = taskNewsText([{ title: "T", what: "proposal", round: 1, files: Array.from({ length: 10 }, (_, i) => ({ path: `${i}/${'"'.repeat(197)}x`, change: "added" })) }]);
+  const shownQ = (quotes.match(/\(added\)/g) ?? []).length;
+  ok(quotes.length <= TASK_NEWS_LIMITS.chars && quotes.endsWith("The person reviews it.]") && shownQ >= 1 && quotes.includes(` and ${10 - shownQ} more.`), "ten paths of quotes (twice as long escaped): each shown path complete, the rest counted, the note within the bound", { len: quotes.length, shownQ });
+  ok(taskNewsText([{ title: "T", what: "switched_off" }]).includes("stopped, because the person turned tasks off"), "a task the switch stopped: said so");
+
+  // (the collector: another installation is never told; a message that didn't go gives its updates back)
+  {
+    const fake = (name) => ({ state: "granted", link: null, hello: { agent: { name, client: "claude-code" }, features: [] }, grant: {}, onChange: () => () => {}, onNotification: () => () => {} });
+    const D11 = new DelegateTasks({ changed: () => {} });
+    D11.attach(fake("Claude"));
+    D11["push"]({ title: "Mine", what: "started", prompt: "p" });
+    D11.attach(fake("Other agent"));
+    ok(D11.takeNews() === null, "connected to another installation: the first one's updates aren't told to it");
+    D11.attach(fake("Claude"));
+    const first = D11.takeNews();
+    ok(first?.includes('"Mine"'), "back to the first: its updates are told", first);
+    D11.newsSent(false);
+    ok(D11.takeNews()?.includes('"Mine"'), "the message didn't go: the updates are given back for the next one");
+    D11.newsSent(true);
+    ok(D11.takeNews() === null, "sent: told, and forgotten");
+  }
+
   const H10 = delegateHost();
   const E = await H10.addTask({ title: "Old task", status: "proposal", base: { "a.txt": "1\n" }, proposal: { "a.txt": "2\n" } });
   const D10 = new DelegateTasks({ changed: () => {} });
@@ -579,6 +613,15 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
   await sleep(100);
   const s2 = D10.takeNews();
   ok(s2 && /Task "Old task": proposal ready \(round 2\)(, changing "a.txt" \(modified\))?\. The person reviews it\./.test(s2) && D10.takeNews() === null, "a new proposal round: told once", s2);
+  await D10.open(E.task);
+  ok(D10.takeNews() === null, "opening a listed task to read its proposal tells nothing (Codex #10305)");
+  const F = await H10.addTask({ title: "Failing task", status: "working" });
+  await D10.refresh();
+  D10.takeNews();
+  H10.emit(F.task, { type: "task_status", status: "interrupted", reason: "the run failed", code: "failed" });
+  await until(() => D10.task(F.task)?.entry.status === "interrupted");
+  const sf = D10.takeNews();
+  ok(sf && sf.includes('- Task "Failing task": ended with an error.'), "interrupted with reason code failed: told as an error", sf);
   H10.emit(E.task, { type: "task_status", status: "merged" });
   await until(() => D10.task(E.task)?.entry.status === "merged");
   const s3 = D10.takeNews();

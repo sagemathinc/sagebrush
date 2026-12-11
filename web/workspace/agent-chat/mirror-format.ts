@@ -13,6 +13,7 @@
 // Numbering (A1): the agent numbers its log with one counter for the whole process, so one conversation's numbers
 // jump.  Each mirrored entry keeps the agent's `seq` (strictly increasing), and gets a mirror position `n`, contiguous
 // from 1 per (conversation, log_instance), assigned only to allowlisted entries.
+import { splitPreface } from "./preface.ts";
 
 export const MIRROR_SCHEMA = 1;
 export const MIRROR_ALLOWLIST = 1;
@@ -135,8 +136,11 @@ export function normalize(e: LogEntry): MirrorDraft | null {
   const p = e.params;
   const seq = e.seq;
   if (e.method === "chat.message") {
-    if (p.author !== "person" || !id(p.id) || !str(p.text, MIRROR_CAPS.text)) return null;
-    return { k: "user", seq, id: p.id, text: p.text, ...(p.steer === true ? { steer: true as const } : {}) };
+    // (the person's own words: a note the page put in front of them (task updates, ./preface.ts) is never mirrored as
+    //  theirs, nor counted against their text's bound)
+    const text = typeof p.text === "string" ? splitPreface(p.text).text : p.text;
+    if (p.author !== "person" || !id(p.id) || !str(text, MIRROR_CAPS.text)) return null;
+    return { k: "user", seq, id: p.id, text, ...(p.steer === true ? { steer: true as const } : {}) };
   }
   if (e.method === "chat.receipt") {
     if (!id(p.id) || !oneOf(RECEIPT, p.state)) return null;

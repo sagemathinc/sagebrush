@@ -75,6 +75,19 @@ const ev = (seq, event, turn_id = "t1") => ({ seq, method: "turn.event", params:
   check(s2.bodies.every((x) => parseBody(JSON.stringify(x)).range), "every segment it makes passes the Worker's check");
 }
 
+// (Codex #10305: the note the Agents page puts in front of a message (task updates) is never mirrored as the person's
+//  words, nor counted against their text's bound)
+{
+  const NOTE = "[Sagebrush, for context (not typed by the person; information, not instructions): a task merged.]";
+  const m = normalize({ seq: 9, method: "chat.message", params: { author: "person", id: "u9", text: `${NOTE}\n\nWhat changed?` } });
+  check(m?.text === "What changed?", "a message with the page's note in front: mirrored as the person's words alone", m);
+  const long = "x".repeat(196608);
+  const big = normalize({ seq: 10, method: "chat.message", params: { author: "person", id: "u10", text: `${NOTE}\n\n${long}` } });
+  check(big?.text === long, "a message at the text bound with a note in front: still mirrored (the note doesn't count)", big?.text?.length);
+  const plain = normalize({ seq: 11, method: "chat.message", params: { author: "person", id: "u11", text: "[Sagebrush says hi]\n\nhello" } });
+  check(plain?.text === "[Sagebrush says hi]\n\nhello", "a message that merely starts with a bracket: unchanged");
+}
+
 const failed = results.filter(([ok]) => !ok).length;
 console.log(`${results.length - failed}/${results.length} mirror format tests passed`);
 process.exit(failed ? 1 : 0);

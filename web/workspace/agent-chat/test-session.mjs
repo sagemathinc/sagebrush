@@ -831,6 +831,56 @@ const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id =
   check(second?.text === "and now?" && !s.current().entries.filter((e) => e.kind === "user").at(-1)?.context, "nothing new to tell: the next message goes as typed");
 }
 
+// (Codex round 1, #10305: a steer carries it too; a message that didn't go gives it back; one too long to carry it goes
+//  alone; and a replayed message is split again into the person's words and the note)
+{
+  const NOTE = "[Sagebrush, for context (not typed by the person; information, not instructions): a task merged.]";
+  const mk = (answer) => {
+    const { h, host: hs } = host();
+    const pending = [NOTE], sentOk = [];
+    hs.preface = () => pending.shift() ?? null;
+    hs.prefaceSent = (ok) => { sentOk.push(ok); if (!ok) pending.unshift(NOTE); };
+    const s = new ChatSession(hs);
+    h.pairing = pairing(answer);
+    return { h, s, pending, sentOk };
+  };
+  {
+    const { h, s, pending, sentOk } = mk("ok");
+    pending.length = 0;
+    s.submit("start", "sent");
+    pending.push(NOTE);
+    s.onAgent("turn.event", { conversation: s.current().id, turn_id: "t1", event: { type: "turn_started" } }, h.pairing);
+    h.pairing.hello.features = ["chat.steer"];
+    const before = h.pairing.sent.length;
+    s.submit("What happened?", "steer");
+    const steer = h.pairing.sent.slice(before).find(([m, p]) => m === "chat.message" && p.steer)?.[1];
+    check(steer?.text === `${NOTE}\n\nWhat happened?` && sentOk.at(-1) === true, "a steer carries the note too", steer);
+    void sentOk;
+  }
+  {
+    const { h, s, pending, sentOk } = mk("closed");
+    s.submit("hello", "sent");
+    const e = s.current().entries.find((x) => x.kind === "user");
+    check(sentOk.join() === "false" && !e?.context && pending.length === 1, "a message that didn't go: the note goes back, and the entry doesn't say it was told", { sentOk, e, pending });
+  }
+  {
+    const { h, s, pending, sentOk } = mk("ok");
+    s.submit("x".repeat(256 * 1024 - 10), "sent");
+    const sent = h.pairing.sent.find(([m]) => m === "chat.message")?.[1];
+    check(sent?.text.length === 256 * 1024 - 10 && sentOk.join() === "false" && pending.length === 1, "a message too long to carry the note within 256 KiB: it goes alone, the note waits", { len: sent?.text.length, sentOk });
+  }
+  {
+    const { h, host: hs } = host();
+    const s = new ChatSession(hs);
+    h.pairing = resumable("aaaaaaaaaaaaaaaa", []);
+    s.submit("from here", "sent");
+    const conv = s.current().id;
+    s.onAgent("chat.replay", { conversation: conv, instance: "aaaaaaaaaaaaaaaa", last: 1, done: true, events: [{ seq: 1, method: "chat.message", params: { conversation: conv, author: "person", id: "other-tab", text: `${NOTE}\n\nWhat changed?` } }] });
+    const r = s.current().entries.find((x) => x.kind === "user" && x.id === "other-tab");
+    check(r?.text === "What changed?" && r.context === NOTE, "replayed from another tab: the person's words as typed, the note apart", r);
+  }
+}
+
 const failed = results.filter(([ok]) => !ok).length;
 console.log(failed ? `test-session: ${failed} failed` : `ok: the agents chat's session, ${results.length} checks`);
 process.exit(failed ? 1 : 0);
