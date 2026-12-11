@@ -124,6 +124,31 @@
   "owner": "continued fractions",
   "row": "inv-16"
  },
+ "lib/sage_all.py :: _QQ_call :: NotImplementedError: QQ(x, base) for a real number x and a base other than 0 is not implemented: Sage reads x's digits in that base #0": {
+  "class": "none",
+  "owner": "QQ conversion",
+  "reason": "QQ(x, base) for a non-string x outside Sage's supported cases: Sage itself refuses an integer with a base; a real number read in a base and other types are not implemented (audit B1910)"
+ },
+ "lib/sage_all.py :: _QQ_call :: NotImplementedError: QQ(x, base) for an integer x is not implemented, as in Sage: QQ((x, d)) is x/d #0": {
+  "class": "none",
+  "owner": "QQ conversion",
+  "reason": "QQ(x, base) for a non-string x outside Sage's supported cases: Sage itself refuses an integer with a base; a real number read in a base and other types are not implemented (audit B1910)"
+ },
+ "lib/sage_all.py :: _QQ_call :: raise NotImplementedError(\"QQ(x, base) for %s is not implemented\" % type(x).__name__) #0": {
+  "class": "none",
+  "owner": "QQ conversion",
+  "reason": "QQ(x, base) for a non-string x outside Sage's supported cases: Sage itself refuses an integer with a base; a real number read in a base and other types are not implemented (audit B1910)"
+ },
+ "lib/sage_all.py :: _QQ_call :: raise NotImplementedError(\"QQ(x, base) for a real number x and a base other than 0 is not implemented: Sage reads x's digits in that base\") #0": {
+  "class": "none",
+  "owner": "QQ conversion",
+  "reason": "QQ(x, base) for a non-string x outside Sage's supported cases: Sage itself refuses an integer with a base; a real number read in a base and other types are not implemented (audit B1910)"
+ },
+ "lib/sage_all.py :: _QQ_call :: raise NotImplementedError(\"QQ(x, base) for an integer x is not implemented, as in Sage: QQ((x, d)) is x/d\") #0": {
+  "class": "none",
+  "owner": "QQ conversion",
+  "reason": "QQ(x, base) for a non-string x outside Sage's supported cases: Sage itself refuses an integer with a base; a real number read in a base and other types are not implemented (audit B1910)"
+ },
  "lib/sage_all.py :: _admit_prime_sieve :: \"of the end, fit its heap\" % (name, start, stop, cap)) #0": {
   "class": "2",
   "owner": "python (@sagebrush-python)"

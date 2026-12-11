@@ -4473,7 +4473,7 @@ class _LSeries:
             raise ArithmeticError("L(E,1)/Omega in [%r, %r] is not a rational with denominator dividing %d" % (float(xlo), float(xhi), D))
         if len(ks) > 1:
             raise ArithmeticError("L(E,1)/Omega in [%r, %r]: the enclosure is too wide to identify it" % (float(xlo), float(xhi)))
-        return QQ(ks[0], D)
+        return QQ((ks[0], D))
 
 
 class _Sha:
@@ -4524,7 +4524,7 @@ class _Sha:
         if q == 0:
             raise NotImplementedError("Sha.an() in analytic rank >= 2 is not implemented")
         s = Fraction(int(q.numerator()), int(q.denominator())) * T * T / E.tamagawa_product()
-        return Integer(s.numerator) if s.denominator == 1 else QQ(s.numerator, s.denominator)
+        return Integer(s.numerator) if s.denominator == 1 else QQ((s.numerator, s.denominator))
 
     def an_interval(self):
         """(lo, hi): exact Fractions enclosing the BSD quotient
@@ -4827,7 +4827,7 @@ class EllipticCurvePoint:
 
     def _coord(self, t):
         from sage_all import QQ
-        return QQ(t.numerator, t.denominator)
+        return QQ((t.numerator, t.denominator))
 
     def xy(self):
         """The affine coordinates (x, y).
