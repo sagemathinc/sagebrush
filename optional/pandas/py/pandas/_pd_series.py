@@ -74,6 +74,11 @@ def _compare_values(values, n, broadcast):
 _HINT = hint("pandas.Series")
 
 
+def _missing_kinds(labels):
+    # (the kinds of missing label among labels: None, NaN (any float) and NaT)
+    return {"None" if v is None else "NaT" if v is NaT else "NaN" for v in labels if is_missing(v)}
+
+
 class Series(object):
     """A one-dimensional labelled array."""
 
@@ -1072,11 +1077,18 @@ class Series(object):
             raise _unsupported("%s of a %s" % (what, type(other).__name__))
         a, b = self._pd_col, other._pd_col
         if not self._pd_index.equals(other._pd_index):
-            # (pandas' inner join: self's labels in order, each with every position of it in other, in order)
+            # (pandas' inner join: self's labels in order, each with every position of it in other, in order;
+            # labels compared by value, so 1.0 finds a RangeIndex's 1, as pandas' common dtype finds it)
+            mine, theirs = self._pd_index.tolist(), other._pd_index
+            kinds = [_missing_kinds(mine), _missing_kinds(theirs.tolist())]
+            if any(len(k) > 1 for k in kinds) or ("NaT" in kinds[0] | kinds[1] and len(kinds[0] | kinds[1]) > 1):
+                # (pandas tells None, NaN and NaT apart in some joins and not in others)
+                raise _unsupported("%s aligning labels None, NaN and NaT of different kinds" % what)
+            look = theirs._pd_positions if not isinstance(theirs, RangeIndex) else (lambda lab: Index._pd_positions(theirs, lab))
             pa, pb = [], []
-            for i, lab in enumerate(self._pd_index.tolist()):
+            for i, lab in enumerate(mine):
                 try:
-                    q = other._pd_index._pd_positions(lab)
+                    q = look(lab)
                 except KeyError:
                     continue
                 for j in (q if isinstance(q, list) else [q]):

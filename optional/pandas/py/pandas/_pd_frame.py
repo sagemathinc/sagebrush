@@ -174,14 +174,18 @@ def _same_name(a, b):
 class DataFrame(object):
     """A two-dimensional table of labelled columns."""
 
-    __slots__ = ("_pd_cols", "_pd_columns", "_pd_index", "_pd_block")
+    __slots__ = ("_pd_cols", "_pd_columns", "_pd_index", "_pd_block", "_pd_shared")
 
     def __init__(self, data=None, index=None, columns=None, dtype=None, copy=None):
         self._pd_build(data, index, columns, dtype, copy)
         # (pandas' constructor consolidates the columns into one block per dtype, except a dict's with copy=False and a
         # frame's without copy=True, which keep their arrays or blocks)
         if isinstance(data, DataFrame):
-            one = copy is True or data._pd_one_block()
+            # (a dtype casts block by block, as astype: one block stays one only where all the columns had one dtype)
+            one = (copy is True or data._pd_one_block()) and \
+                (dtype is None or all(c.dtype == data._pd_cols[0].dtype for c in data._pd_cols))
+            if copy is not True:
+                data._pd_shared = self._pd_shared = True
         else:
             one = not (isinstance(data, dict) and copy is False)
         if one:
@@ -245,6 +249,9 @@ class DataFrame(object):
         self._pd_columns = columns
         self._pd_index = index
         self._pd_block = None
+        # (whether pandas' blocks may be shared with another frame (a shallow copy, a frame passed to the
+        # constructor, one derived block by block): a cell written there splits its column into a block of its own)
+        self._pd_shared = False
 
     def _pd_init_checked(self, cols, columns, index, n):
         m = len(cols)
@@ -635,6 +642,8 @@ class DataFrame(object):
         # (out, derived block by block from self: one block where self is (or where pandas consolidates it))
         if consolidated or self._pd_one_block():
             out._pd_block = tuple(out._pd_cols)
+        if not consolidated:
+            self._pd_shared = out._pd_shared = True
         return out
 
     def _pd_row_series(self, i, cols=None):
@@ -1427,6 +1436,10 @@ class DataFrame(object):
         nr, nc = len(rows), len(cols)
         if isinstance(value, DataFrame):
             raise _unsupported("setting cells from a DataFrame")
+        if self._pd_shared:
+            # (pandas copies the written column out of a block another frame may still hold: several blocks; held
+            # or not, Sagebrush can't tell, so writable (blocks.derived-corr-callable))
+            self._pd_block = None
         if _is_scalar(value):
             for j in cols:
                 self._pd_cols[j] = set_values(self._pd_cols[j], rows, [value] * nr)

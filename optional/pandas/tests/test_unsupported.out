@@ -78,6 +78,8 @@
 !! NotImplementedError: pandas: dtype='Int64' is not in Sagebrush's pandas 0.x subset
 == value.int-beyond-int64
 !! NotImplementedError: pandas: an integer outside int64 (9223372036854775808) is not in Sagebrush's pandas 0.x subset
+== value.int-beyond-int64-complex
+!! NotImplementedError: pandas: an integer outside int64 (9223372036854775809) is not in Sagebrush's pandas 0.x subset
 == value.int64-beyond-2-53
 !! NotImplementedError: int64 values beyond 2**53 are not supported yet
 == value.sum-beyond-2-53
@@ -226,6 +228,8 @@
 !! NotImplementedError: pandas.DataFrame.corr of a datetime64[us] column is not in Sagebrush's pandas 0.x subset
 == stats.series-corr-frame
 !! NotImplementedError: pandas.Series.corr of a DataFrame is not in Sagebrush's pandas 0.x subset
+== stats.series-cov-missing-labels
+!! NotImplementedError: pandas.Series.cov aligning labels None, NaN and NaT of different kinds is not in Sagebrush's pandas 0.x subset
 == groupby.several-keys
 !! NotImplementedError: pandas.DataFrame.groupby by several keys (a MultiIndex) is not in Sagebrush's pandas 0.x subset
 == groupby.frame-agg-list

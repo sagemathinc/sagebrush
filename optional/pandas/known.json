@@ -84,7 +84,12 @@
     {
       "case": "value.int-beyond-int64",
       "message": "pandas: an integer outside int64 (9223372036854775808) is not in Sagebrush's pandas 0.x subset",
-      "reason": "pandas makes a uint64 or object column for an integer outside int64; Sagebrush has neither, so it is refused"
+      "reason": "among numbers, pandas makes a uint64, float64 or object column for an integer outside int64; Sagebrush has no uint64 column, so it is refused (beside a str, a bool, a time or another object it is an object column, as in pandas)"
+    },
+    {
+      "case": "value.int-beyond-int64-complex",
+      "message": "pandas: an integer outside int64 (9223372036854775809) is not in Sagebrush's pandas 0.x subset",
+      "reason": "with complex numbers (and only numbers or missing values) beside it, pandas makes a complex128 column; Sagebrush has no complex column, so it is refused rather than made an object column"
     },
     {
       "case": "value.int64-beyond-2-53",
@@ -1112,6 +1117,11 @@
       "reason": "Series.corr of a DataFrame isn't a pandas form either (pandas fails inside with numpy's shape error); Sagebrush says so plainly before any work"
     },
     {
+      "case": "stats.series-cov-missing-labels",
+      "message": "pandas.Series.cov aligning labels None, NaN and NaT of different kinds is not in Sagebrush's pandas 0.x subset",
+      "reason": "Series.corr and Series.cov align the two Series with pandas' inner join, which matches None with NaN in some joins (a NaN label in one index, None in the other) and not in others (both in one index), and never NaT with either; where one index has two kinds of missing label, or NaT meets another kind, Sagebrush raises before any work rather than pair the rows differently"
+    },
+    {
       "case": "groupby.several-keys",
       "message": "pandas.DataFrame.groupby by several keys (a MultiIndex) is not in Sagebrush's pandas 0.x subset",
       "reason": "grouping by several keys gives a MultiIndex, which isn't in the subset; it raises before any work"
@@ -1540,8 +1550,8 @@
     },
     {
       "case": "blocks.derived-corr-callable",
-      "where": "DataFrame.corr with a callable on a frame of float columns of one dtype that a method consolidated from several blocks (pd.concat(..., axis=1).head(), and the frames of other methods pandas consolidates): the arrays passed are writable in Sagebrush, read-only in pandas (tests/test_corr_divergences.py pins it)",
-      "reason": "pandas passes rows of a view of the frame's one float block (read-only) or of a new array when the columns are in several blocks (writable). Sagebrush knows the blocks of a frame as its constructor made them (one per dtype, unless copy=False), of a deep copy (one), and of what astype, a selection of rows or of columns derives from those (the same); any other frame, or one whose columns were added or replaced since, is taken as several blocks, so the arrays are never read-only where pandas' are writable. Only a callable that writes to its inputs can tell"
+      "where": "DataFrame.corr with a callable on a frame of float columns of one dtype that a method consolidated from several blocks (pd.concat(..., axis=1).head(), the frames of other methods pandas consolidates, and a shallow copy written to after its source is gone): the arrays passed are writable in Sagebrush, read-only in pandas (tests/test_corr_divergences.py pins it)",
+      "reason": "pandas passes rows of a view of the frame's one float block (read-only) or of a new array when the columns are in several blocks (writable). Sagebrush knows the blocks of a frame as its constructor made them (one per dtype, unless copy=False), of a deep copy (one), and of what astype, a selection of rows or of columns derives from those (the same, cast block by block); any other frame, one whose columns were added or replaced since, or one written cell by cell while it may share pandas' blocks with another frame (a shallow copy and its source, a frame passed to the constructor and the result, what is derived from either: pandas then copies the written column into a block of its own, unless the other frame is gone), is taken as several blocks, so the arrays are never read-only where pandas' are writable. Only a callable that writes to its inputs can tell"
     }
   ]
 }

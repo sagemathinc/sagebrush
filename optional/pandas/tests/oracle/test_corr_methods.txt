@@ -767,3 +767,109 @@ np.float64(-0.5)
 !! ValueError: could not convert string to float: b'x'
 == bytes.non-ascii
 !! ValueError: could not convert string to float: b'\xb2'
+== blocks.constructor-mixed-float64-copy-None
+[[1.0, 3.0], [3.0, 1.0]]
+== blocks.constructor-mixed-float64-copy-True
+[[1.0, 3.0], [3.0, 1.0]]
+== blocks.constructor-mixed-float64-copy-False
+[[1.0, 3.0], [3.0, 1.0]]
+== blocks.constructor-mixed-float32-copy-None
+[[1.0, 3.0], [3.0, 1.0]]
+== blocks.constructor-mixed-float32-copy-True
+[[1.0, 3.0], [3.0, 1.0]]
+== blocks.constructor-mixed-float32-copy-False
+[[1.0, 3.0], [3.0, 1.0]]
+== blocks.constructor-float32-float64-copy-None
+[[1.0, 3.0], [3.0, 1.0]]
+== blocks.constructor-float32-float64-copy-True
+[[1.0, 3.0], [3.0, 1.0]]
+== blocks.constructor-float32-float64-copy-False
+[[1.0, 3.0], [3.0, 1.0]]
+== blocks.constructor-float32-float32-copy-None
+[[1.0, 3.0], [3.0, 1.0]]
+== blocks.constructor-float32-float32-copy-True
+[[1.0, 3.0], [3.0, 1.0]]
+== blocks.constructor-float32-float32-copy-False
+[[1.0, 3.0], [3.0, 1.0]]
+== blocks.constructor-int-float64-copy-None
+[[1.0, 0.0], [0.0, 1.0]]
+== blocks.constructor-int-float64-copy-True
+[[1.0, 0.0], [0.0, 1.0]]
+== blocks.constructor-int-float64-copy-False
+[[1.0, 0.0], [0.0, 1.0]]
+== blocks.constructor-int-float32-copy-None
+[[1.0, 0.0], [0.0, 1.0]]
+== blocks.constructor-int-float32-copy-True
+[[1.0, 0.0], [0.0, 1.0]]
+== blocks.constructor-int-float32-copy-False
+[[1.0, 0.0], [0.0, 1.0]]
+== blocks.constructor-float-float64-copy-None
+[[1.0, 0.0], [0.0, 1.0]]
+== blocks.constructor-float-float64-copy-True
+[[1.0, 0.0], [0.0, 1.0]]
+== blocks.constructor-float-float64-copy-False
+[[1.0, 0.0], [0.0, 1.0]]
+== blocks.constructor-float-float32-copy-None
+[[1.0, 0.0], [0.0, 1.0]]
+== blocks.constructor-float-float32-copy-True
+[[1.0, 0.0], [0.0, 1.0]]
+== blocks.constructor-float-float32-copy-False
+[[1.0, 0.0], [0.0, 1.0]]
+== blocks.constructor-cast-write
+[[1.0, 0.5], [0.5, 1.0]]
+== blocks.shallow-written
+[[1.0, 3.0], [3.0, 1.0]]
+== blocks.shallow-written-write
+[[1.0, 0.5], [0.5, 1.0]]
+== blocks.shallow-source
+[[1.0, 0.0], [0.0, 1.0]]
+== blocks.shallow-source-written
+[[1.0, 3.0], [3.0, 1.0]]
+== blocks.shallow-unwritten
+[[1.0, 0.0], [0.0, 1.0]]
+== blocks.passed-written
+[[1.0, 3.0], [3.0, 1.0]]
+== blocks.own-written
+[[1.0, 0.0], [0.0, 1.0]]
+== align.cov-float-range
+'3'
+== align.cov-reversed-float-range
+'3'
+== align.corr-float-range
+'1'
+== align.cov-float-int
+'3'
+== align.cov-reversed-float-int
+'3'
+== align.corr-float-int
+'1'
+== align.cov-half-range
+'2'
+== align.cov-reversed-half-range
+'2'
+== align.corr-half-range
+'1'
+== align.cov-negzero-range
+'3'
+== align.cov-reversed-negzero-range
+'3'
+== align.corr-negzero-range
+'1'
+== align.cov-nan-none
+'5'
+== align.cov-reversed-nan-none
+'5'
+== align.corr-nan-none
+'0.993399267799'
+== align.cov-none-nans
+'2.66666666667'
+== align.cov-reversed-none-nans
+'2.66666666667'
+== align.corr-none-nans
+'0.64465837122'
+== align.cov-float-nan-object-none
+'5'
+== align.cov-reversed-float-nan-object-none
+'5'
+== align.corr-float-nan-object-none
+'0.993399267799'

@@ -334,3 +334,53 @@ case("bytes.series-corr", lambda: ob.a.corr(ob.b))
 case("bytes.missing", lambda: exact(D({"a": O([b"1", None, b"3"]), "b": [3.0, 1.0, 2.0]}).cov()))
 case("bytes.bad", lambda: D({"a": O([b"x"])}).cov())
 case("bytes.non-ascii", lambda: D({"a": O([b"\xb2"])}).cov())
+
+# a frame cast in the constructor keeps its blocks as astype does: several where the columns had several dtypes
+mixed = lambda: D({"a": [1, 2, 3], "b": [2.0, 3.0, 1.0]})
+for name, make in [("mixed", mixed), ("float32", lambda: D({"a": np.array([1.0, 2.0], dtype="float32"), "b": [2.0, 1.0]})),
+                   ("int", lambda: D({"a": [1, 2, 3], "b": [2, 3, 1]})), ("float", lambda: D({"a": [1.0, 2.0], "b": [2.0, 1.0]}))]:
+    for dt in ["float64", "float32"]:
+        for cp in [None, True, False]:
+            case("blocks.constructor-%s-%s-copy-%s" % (name, dt, cp), lambda make=make, dt=dt, cp=cp: exact(D(make(), dtype=dt, copy=cp).corr(flags)))
+case("blocks.constructor-cast-write", lambda: exact(D(mixed(), dtype="float64").corr(write)))
+
+# a cell written in a frame whose block another frame still holds: pandas copies that column into a block of its own
+src = D({"a": [1.0, 2.0, 3.0], "b": [2.0, 3.0, 1.0]})
+shallow = src.copy(deep=False)
+shallow.loc[0, "a"] = 4.0
+case("blocks.shallow-written", lambda: exact(shallow.corr(flags)))
+case("blocks.shallow-written-write", lambda: exact(shallow.corr(write)))
+case("blocks.shallow-source", lambda: exact(src.corr(flags)))
+src2 = D({"a": [1.0, 2.0, 3.0], "b": [2.0, 3.0, 1.0]})
+shallow2 = src2.copy(deep=False)
+src2.iloc[1, 1] = 0.0
+case("blocks.shallow-source-written", lambda: exact(src2.corr(flags)))
+case("blocks.shallow-unwritten", lambda: exact(shallow2.corr(flags)))
+src3 = D({"a": [1.0, 2.0, 3.0], "b": [2.0, 3.0, 1.0]})
+passed = D(src3)
+passed.loc[2, "b"] = 5.0
+case("blocks.passed-written", lambda: exact(passed.corr(flags)))
+own = D({"a": [1.0, 2.0, 3.0], "b": [2.0, 3.0, 1.0]})
+own.loc[0, "a"] = 4.0
+own.iloc[1, 1] = 0.0
+case("blocks.own-written", lambda: exact(own.corr(flags)))
+
+# Series.corr / Series.cov align labels by value (a float label finds a RangeIndex's int), and match a NaN label
+# with None where each index has one kind of missing label
+def pair(ia, ib, da=None, db=None):
+    a = pd.Series([1.0, 3.0, 5.0, 4.0][:len(ia)], index=pd.Index(ia, dtype=da))
+    b = pd.Series([2.0, 5.0, 7.0, 6.0][:len(ib)], index=None if ib is None else pd.Index(ib, dtype=db))
+    return a, b
+for name, ia, ib, da, db in [("float-range", [0.0, 1.0], None, None, None), ("float-int", [0.0, 1.0], [0, 1, 2], None, None),
+                             ("half-range", [0.5, 1.0, 2.0], None, None, None), ("negzero-range", [-0.0, 1.0], None, None, None),
+                             ("nan-none", [np.nan, "x", "y"], [None, "x", "y"], "object", "object"),
+                             ("none-nans", [None, "x", "y"], [np.nan, np.nan, "x", "y"], "object", "object"),
+                             ("float-nan-object-none", [np.nan, 1.0, 2.0], [None, 1, 2], None, "object")]:
+    if ib is None:
+        ib = [0, 1, 2]
+        mk = lambda ia=ia: (pd.Series([1.0, 3.0, 5.0][:len(ia)], index=pd.Index(ia)), pd.Series([2.0, 5.0, 7.0]))
+    else:
+        mk = lambda ia=ia, ib=ib, da=da, db=db: pair(ia, ib, da, db)
+    case("align.cov-" + name, lambda mk=mk: "%.12g" % mk()[0].cov(mk()[1]))
+    case("align.cov-reversed-" + name, lambda mk=mk: "%.12g" % mk()[1].cov(mk()[0]))
+    case("align.corr-" + name, lambda mk=mk: "%.12g" % mk()[0].corr(mk()[1]))
