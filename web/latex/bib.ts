@@ -164,9 +164,10 @@ export function bibToBbl(bibs: string[], cited: Cited): string {
 // (allAt: with all (\\nocite{*}), how many of keys come before it; none, all of them)
 export type Cited = { all: boolean; keys: string[]; over?: boolean; allAt?: number };
 /** `cited`: the keys a render cited (render.mjs's cites, \cite's through macros included), else those the texts show. */
-export function bblFor(texts: string[], read: (name: string) => { text: string; crlfEnd?: boolean } | undefined, cited?: Cited): { bbl: string; cited: Cited } | null {
-  // (a final CRLF put back: BibTeX reads the LF after the last CR as a line of its own, so the CR's line isn't the last)
-  const bibs = bibNames(texts).map(read).filter((k) => k !== undefined).map((k) => k.crlfEnd ? k.text.replace(/\n$/, "\r\n") : k.text);
+export function bblFor(texts: string[], read: (name: string) => string | { text: string; crlfEnd?: boolean } | undefined, cited?: Cited): { bbl: string; cited: Cited } | null {
+  // (a final CRLF put back: BibTeX reads the LF after the last CR as a line of its own, so the CR's line isn't the last;
+  //  a text alone is what a worker from before #5734 reads, still open when this chunk is fetched after a deploy)
+  const bibs = bibNames(texts).map(read).filter((k) => k !== undefined).map((k) => typeof k === "string" ? k : k.crlfEnd ? k.text.replace(/\n$/, "\r\n") : k.text);
   const c = cited ?? citedKeys(texts);
   return bibs.length ? { bbl: bibToBbl(bibs, c), cited: c } : null;
 }

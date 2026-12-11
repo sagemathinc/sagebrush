@@ -1309,6 +1309,10 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const CRLF = [[S + "\r\n", "y,x"], [S + "\n", "y"], [S, "y"], [W.replace("\n", "\r\n") + S + "\r\n", "y,x,w"], [W + S + "\r\n", "y,x,w"], [W.replace("\n", "\r\n") + S, "y,w"]];
   const crlfOff = CRLF.filter(([t, want]) => crlfKeys(t) !== want).map(([t, want]) => [t, want, crlfKeys(t)]);
   check("bib-last-line-crlf-file", crlfOff.length === 0 && admitInput(new TextEncoder().encode(S + "\r\n"), 0, 0).crlfEnd === true && admitInput(new TextEncoder().encode(S + "\n"), 0, 0).crlfEnd === false, crlfOff);
+  // (a worker from before #5734, still open when the new .bib chunk is fetched after a deploy, gives bblFor each .bib's
+  //  text alone: still read)
+  const oldRead = B.bblFor(["\\cite{x}\\bibliography{refs}"], (nm) => nm === "refs.bib" ? '@misc{x,title="X"}\n' : undefined);
+  check("bib-bblfor-text-read", oldRead !== null && /\\bibitem\{x\}\s*X\./.test(oldRead.bbl), oldRead);
   // (names, as BibTeX splits them)
   const np = (n) => { const p = B.nameParts(n); return [p.first, p.von, p.last, p.jr].join("|"); };
   check("bib-names", np("Charles Louis Xavier Joseph de la Vall{\\'e}e Poussin") === "Charles Louis Xavier Joseph|de la|Vall{\\'e}e Poussin|"
