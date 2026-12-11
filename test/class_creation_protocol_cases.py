@@ -104,3 +104,13 @@ class SnapshotDict(dict):
 
 C = type('Snapshot', (), SnapshotDict(__slots__=('x',)))
 print('z' in vars(C), 'extra' in vars(C))
+
+class AliasedIterDict(dict):
+    __iter__ = dict.__iter__
+
+    def __getitem__(self, key):
+        return ('unused',)
+
+
+C = type('Aliased', (), AliasedIterDict(__slots__=('x',)))
+print('x' in vars(C), 'unused' in vars(C))

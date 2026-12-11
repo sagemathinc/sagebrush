@@ -495,7 +495,8 @@ function typeNewImpl(mcls: any, name: any, bases: any, ns: any, kw: Map<string, 
   if (!(ns instanceof PyDict)) raise(T.TypeError, `type.__new__() argument 3 must be dict, not ${typeName(ns)}`);
   const m = new Map<string, any>();
   // A dict subclass with its own iterator is copied through its mapping lookup.
-  const direct = lookupType(typeOf(ns), "__iter__") === lookupType(T.dict, "__iter__");
+  const iterator = lookupType(typeOf(ns), "__iter__"), dictIterator = lookupType(T.dict, "__iter__");
+  const direct = iterator === dictIterator || iterator === dictIterator.$selfChecked;
   const copied = direct ? ns : new PyDict();
   if (!direct) {
     const keys = O.toArray(callObj(getattr(ns, "keys"), []));
