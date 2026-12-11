@@ -1,0 +1,272 @@
+== decimal-then-int8
+('count', 'int64', None, [('Decimal', '1'), ('int8', '1')], [1, 1])
+== int8-then-decimal
+('count', 'int64', None, [('int8', '1')], [2])
+== decimal-then-int8-sort
+('count', 'int64', None, [('Decimal', '1'), ('int8', '1')], [1, 1])
+== int8-then-decimal-sort
+('count', 'int64', None, [('int8', '1')], [2])
+== decimal-then-int8-normalize
+('proportion', 'float64', None, [('Decimal', '1'), ('int8', '1')], [0.5, 0.5])
+== int8-then-decimal-normalize
+('proportion', 'float64', None, [('int8', '1')], [1.0])
+== decimal-then-int8-normalize-sort
+('proportion', 'float64', None, [('Decimal', '1'), ('int8', '1')], [0.5, 0.5])
+== int8-then-decimal-normalize-sort
+('proportion', 'float64', None, [('int8', '1')], [1.0])
+== decimal-then-uint8
+('count', 'int64', None, [('Decimal', '1'), ('uint8', '1')], [1, 1])
+== uint8-then-decimal
+('count', 'int64', None, [('uint8', '1')], [2])
+== decimal-then-uint8-sort
+('count', 'int64', None, [('Decimal', '1'), ('uint8', '1')], [1, 1])
+== uint8-then-decimal-sort
+('count', 'int64', None, [('uint8', '1')], [2])
+== decimal-then-uint8-normalize
+('proportion', 'float64', None, [('Decimal', '1'), ('uint8', '1')], [0.5, 0.5])
+== uint8-then-decimal-normalize
+('proportion', 'float64', None, [('uint8', '1')], [1.0])
+== decimal-then-uint8-normalize-sort
+('proportion', 'float64', None, [('Decimal', '1'), ('uint8', '1')], [0.5, 0.5])
+== uint8-then-decimal-normalize-sort
+('proportion', 'float64', None, [('uint8', '1')], [1.0])
+== decimal-then-int32
+('count', 'int64', None, [('Decimal', '1'), ('int32', '1')], [1, 1])
+== int32-then-decimal
+('count', 'int64', None, [('int32', '1')], [2])
+== decimal-then-int32-sort
+('count', 'int64', None, [('Decimal', '1'), ('int32', '1')], [1, 1])
+== int32-then-decimal-sort
+('count', 'int64', None, [('int32', '1')], [2])
+== decimal-then-int32-normalize
+('proportion', 'float64', None, [('Decimal', '1'), ('int32', '1')], [0.5, 0.5])
+== int32-then-decimal-normalize
+('proportion', 'float64', None, [('int32', '1')], [1.0])
+== decimal-then-int32-normalize-sort
+('proportion', 'float64', None, [('Decimal', '1'), ('int32', '1')], [0.5, 0.5])
+== int32-then-decimal-normalize-sort
+('proportion', 'float64', None, [('int32', '1')], [1.0])
+== decimal-then-int64
+('count', 'int64', None, [('Decimal', '1'), ('int64', '1')], [1, 1])
+== int64-then-decimal
+('count', 'int64', None, [('int64', '1')], [2])
+== decimal-then-int64-sort
+('count', 'int64', None, [('Decimal', '1'), ('int64', '1')], [1, 1])
+== int64-then-decimal-sort
+('count', 'int64', None, [('int64', '1')], [2])
+== decimal-then-int64-normalize
+('proportion', 'float64', None, [('Decimal', '1'), ('int64', '1')], [0.5, 0.5])
+== int64-then-decimal-normalize
+('proportion', 'float64', None, [('int64', '1')], [1.0])
+== decimal-then-int64-normalize-sort
+('proportion', 'float64', None, [('Decimal', '1'), ('int64', '1')], [0.5, 0.5])
+== int64-then-decimal-normalize-sort
+('proportion', 'float64', None, [('int64', '1')], [1.0])
+== decimal-then-int
+('count', 'int64', None, [('Decimal', '1')], [2])
+== int-then-decimal
+('count', 'int64', None, [('int', '1')], [2])
+== decimal-then-int-sort
+('count', 'int64', None, [('Decimal', '1')], [2])
+== int-then-decimal-sort
+('count', 'int64', None, [('int', '1')], [2])
+== decimal-then-int-normalize
+('proportion', 'float64', None, [('Decimal', '1')], [1.0])
+== int-then-decimal-normalize
+('proportion', 'float64', None, [('int', '1')], [1.0])
+== decimal-then-int-normalize-sort
+('proportion', 'float64', None, [('Decimal', '1')], [1.0])
+== int-then-decimal-normalize-sort
+('proportion', 'float64', None, [('int', '1')], [1.0])
+== decimal-then-float
+('count', 'int64', None, [('Decimal', '1')], [2])
+== float-then-decimal
+('count', 'int64', None, [('float', '1.0')], [2])
+== decimal-then-float-sort
+('count', 'int64', None, [('Decimal', '1')], [2])
+== float-then-decimal-sort
+('count', 'int64', None, [('float', '1.0')], [2])
+== decimal-then-float-normalize
+('proportion', 'float64', None, [('Decimal', '1')], [1.0])
+== float-then-decimal-normalize
+('proportion', 'float64', None, [('float', '1.0')], [1.0])
+== decimal-then-float-normalize-sort
+('proportion', 'float64', None, [('Decimal', '1')], [1.0])
+== float-then-decimal-normalize-sort
+('proportion', 'float64', None, [('float', '1.0')], [1.0])
+== decimal-then-bool
+('count', 'int64', None, [('Decimal', '1')], [2])
+== bool-then-decimal
+('count', 'int64', None, [('bool', 'True')], [2])
+== decimal-then-bool-sort
+('count', 'int64', None, [('Decimal', '1')], [2])
+== bool-then-decimal-sort
+('count', 'int64', None, [('bool', 'True')], [2])
+== decimal-then-bool-normalize
+('proportion', 'float64', None, [('Decimal', '1')], [1.0])
+== bool-then-decimal-normalize
+('proportion', 'float64', None, [('bool', 'True')], [1.0])
+== decimal-then-bool-normalize-sort
+('proportion', 'float64', None, [('Decimal', '1')], [1.0])
+== bool-then-decimal-normalize-sort
+('proportion', 'float64', None, [('bool', 'True')], [1.0])
+== decimal-then-float64
+('count', 'int64', None, [('Decimal', '1')], [2])
+== float64-then-decimal
+('count', 'int64', None, [('float64', '1.0')], [2])
+== decimal-then-float64-sort
+('count', 'int64', None, [('Decimal', '1')], [2])
+== float64-then-decimal-sort
+('count', 'int64', None, [('float64', '1.0')], [2])
+== decimal-then-float64-normalize
+('proportion', 'float64', None, [('Decimal', '1')], [1.0])
+== float64-then-decimal-normalize
+('proportion', 'float64', None, [('float64', '1.0')], [1.0])
+== decimal-then-float64-normalize-sort
+('proportion', 'float64', None, [('Decimal', '1')], [1.0])
+== float64-then-decimal-normalize-sort
+('proportion', 'float64', None, [('float64', '1.0')], [1.0])
+== decimal-then-float32
+('count', 'int64', None, [('Decimal', '1')], [2])
+== float32-then-decimal
+('count', 'int64', None, [('float32', '1.0')], [2])
+== decimal-then-float32-sort
+('count', 'int64', None, [('Decimal', '1')], [2])
+== float32-then-decimal-sort
+('count', 'int64', None, [('float32', '1.0')], [2])
+== decimal-then-float32-normalize
+('proportion', 'float64', None, [('Decimal', '1')], [1.0])
+== float32-then-decimal-normalize
+('proportion', 'float64', None, [('float32', '1.0')], [1.0])
+== decimal-then-float32-normalize-sort
+('proportion', 'float64', None, [('Decimal', '1')], [1.0])
+== float32-then-decimal-normalize-sort
+('proportion', 'float64', None, [('float32', '1.0')], [1.0])
+== decimal-then-bool
+('count', 'int64', None, [('Decimal', '1')], [2])
+== bool-then-decimal
+('count', 'int64', None, [('bool', 'True')], [2])
+== decimal-then-bool-sort
+('count', 'int64', None, [('Decimal', '1')], [2])
+== bool-then-decimal-sort
+('count', 'int64', None, [('bool', 'True')], [2])
+== decimal-then-bool-normalize
+('proportion', 'float64', None, [('Decimal', '1')], [1.0])
+== bool-then-decimal-normalize
+('proportion', 'float64', None, [('bool', 'True')], [1.0])
+== decimal-then-bool-normalize-sort
+('proportion', 'float64', None, [('Decimal', '1')], [1.0])
+== bool-then-decimal-normalize-sort
+('proportion', 'float64', None, [('bool', 'True')], [1.0])
+== decimal-then-Fraction
+('count', 'int64', None, [('Decimal', '1')], [2])
+== Fraction-then-decimal
+('count', 'int64', None, [('Fraction', '1')], [2])
+== decimal-then-Fraction-sort
+('count', 'int64', None, [('Decimal', '1')], [2])
+== Fraction-then-decimal-sort
+('count', 'int64', None, [('Fraction', '1')], [2])
+== decimal-then-Fraction-normalize
+('proportion', 'float64', None, [('Decimal', '1')], [1.0])
+== Fraction-then-decimal-normalize
+('proportion', 'float64', None, [('Fraction', '1')], [1.0])
+== decimal-then-Fraction-normalize-sort
+('proportion', 'float64', None, [('Decimal', '1')], [1.0])
+== Fraction-then-decimal-normalize-sort
+('proportion', 'float64', None, [('Fraction', '1')], [1.0])
+== decimal-int32-repr
+
+1    0.5
+1    0.5
+Name: proportion, dtype: float64
+== decimal-int8-int8
+('count', 'int64', None, [('Decimal', '2'), ('int8', '2')], [2, 2])
+== int8-decimal-decimal
+('count', 'int64', None, [('int8', '2')], [4])
+== decimal-uint8-dropna-false
+('count', 'int64', None, [('Decimal', '1'), ('NoneType', 'None'), ('uint8', '1')], [1, 2, 1])
+== decimal-half-float
+('count', 'int64', None, [('Decimal', '1.5')], [3])
+== int-then-decimal-int8
+('count', 'int64', None, [('int', '1')], [3])
+== raising-eq
+('count', 'int64', None, [('Raising', 'Raising(a)'), ('Raising', 'Raising(b)')], [2, 1])
+== raising-eq-normalize
+('proportion', 'float64', None, [('Raising', 'Raising(b)'), ('Raising', 'Raising(a)')], [0.6666666666666666, 0.3333333333333333])
+== left-eq-x-first
+('count', 'int64', None, [('Left', 'Left(x)')], [2])
+== left-eq-y-first
+('count', 'int64', None, [('Left', 'Left(y)'), ('Left', 'Left(x)')], [1, 1])
+== flag-normalize-True
+(('proportion', 'int64', None, [('float', '2.0'), ('float', '1.0'), ('float', '3.0')], [3, 2, 1]), 2)
+== flag-normalize-False
+(('count', 'float64', None, [('float', '2.0'), ('float', '1.0'), ('float', '3.0')], [0.5, 0.3333333333333333, 0.16666666666666666]), 2)
+== flag-sort-True
+(('count', 'int64', None, [('float', '3.0'), ('float', '1.0'), ('float', '2.0')], [1, 2, 3]), 2)
+== flag-sort-False
+(('count', 'int64', None, [('float', '2.0'), ('float', '1.0'), ('float', '3.0')], [3, 2, 1]), 2)
+== flag-dropna-True
+(('count', 'int64', None, [('float', '2.0'), ('float', '1.0'), ('float', '3.0')], [3, 2, 1]), 1)
+== flag-dropna-False
+(('count', 'int64', None, [('float', '2.0'), ('float', '1.0'), ('float', 'nan'), ('float', '3.0')], [3, 2, 2, 1]), 1)
+== flag-normalize-witness
+('proportion', 'int64', None, [('int', '1')], [2])
+== flag-normalize-int8
+('proportion', 'int64', None, [('int', '1'), ('int', '2')], [2, 1])
+== flag-normalize-uint8
+('count', 'float64', None, [('int', '1'), ('int', '2')], [0.6666666666666666, 0.3333333333333333])
+== flag-normalize-float
+('proportion', 'int64', None, [('float', '0.5'), ('float', '2.0')], [2, 1])
+== ascending-flag
+!! ValueError: For argument "ascending" expected type bool, received type Flag.
+== ascending-str
+!! ValueError: For argument "ascending" expected type bool, received type str.
+== ascending-str-no-sort
+('count', 'int64', None, [('float', '3.0'), ('float', '1.0'), ('float', '2.0')], [1, 2, 3])
+== ascending-list
+('count', 'int64', None, [('float', '3.0'), ('float', '1.0'), ('float', '2.0')], [1, 2, 3])
+== ascending-list-two
+!! ValueError: Length of ascending (2) must be 1 for Series
+== ascending-np-bool
+('count', 'int64', None, [('float', '3.0'), ('float', '1.0'), ('float', '2.0')], [1, 2, 3])
+== ascending-one
+('count', 'int64', None, [('float', '3.0'), ('float', '1.0'), ('float', '2.0')], [1, 2, 3])
+== ascending-none
+!! ValueError: For argument "ascending" expected type bool, received type NoneType.
+== normalize-str
+('proportion', 'float64', None, [('float', '2.0'), ('float', '1.0'), ('float', '3.0')], [0.5, 0.3333333333333333, 0.16666666666666666])
+== normalize-zero
+('count', 'int64', None, [('float', '2.0'), ('float', '1.0'), ('float', '3.0')], [3, 2, 1])
+== normalize-list
+('proportion', 'float64', None, [('float', '2.0'), ('float', '1.0'), ('float', '3.0')], [0.5, 0.3333333333333333, 0.16666666666666666])
+== dropna-str
+('count', 'int64', None, [('float', '2.0'), ('float', '1.0'), ('float', 'nan'), ('float', '3.0')], [3, 2, 2, 1])
+== subclass-name
+('count', 'int64', 'visible', [('int', '1')], [1])
+== subclass-name-reset-index
+['visible', 'count']
+== subclass-name-normalize
+('proportion', 'float64', 'visible', [('int', '2'), ('int', '1')], [0.6666666666666666, 0.3333333333333333])
+== unhashable-name-list
+!! TypeError: Series.name must be a hashable type
+== unhashable-name-dict
+!! TypeError: Series.name must be a hashable type
+== unhashable-name-index-data
+!! TypeError: Series.name must be a hashable type
+== unhashable-name-set
+!! TypeError: Series.name must be a hashable type
+== hashable-name-tuple
+('count', 'int64', (1, 2), [('int', '1')], [1])
+== index-data-name
+('count', 'int64', 'sample', [('int', '1'), ('int', '2')], [2, 1])
+== index-data-name-given
+('count', 'int64', 'x', [('int', '1')], [1])
+== index-data-name.series
+
+0    1.5
+1    2.5
+Name: sample, dtype: float64
+== series-data-name
+('count', 'int64', 'q', [('int', '1')], [1])
+== series-data-subclass-name
+'visible'

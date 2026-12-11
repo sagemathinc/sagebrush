@@ -183,10 +183,11 @@ class DataFrame(object):
             raise _unsupported("DataFrame(..., copy=False) with an ndarray")
         want = resolve_dtype(dtype)
         if data is None:
-            labels = [] if columns is None else list(ensure_index(columns).tolist())
+            # (the columns as given: an object Index of numbers stays object; the cells missing, object unless dtype=)
+            labels = _empty_columns() if columns is None else ensure_index(columns)
             idx = default_index(0) if index is None else ensure_index(index)
-            cols = [column_from([float("nan")] * len(idx) if len(idx) else [], want) for _ in labels]
-            self._pd_init(cols, Index(labels) if columns is not None else _empty_columns(), idx)
+            cols = [column_from([float("nan")] * len(idx) if len(idx) else [], want if want else "object") for _ in range(len(labels))]
+            self._pd_init(cols, labels, idx)
             return
         if isinstance(data, DataFrame):
             if index is not None or columns is not None:

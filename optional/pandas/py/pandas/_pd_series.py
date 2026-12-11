@@ -86,6 +86,9 @@ class Series(object):
             raise _unsupported("Series(..., copy=False) with an ndarray")
         if isinstance(data, DataFrame):
             raise _unsupported("Series(DataFrame)")
+        if name is None and isinstance(data, (Index, Series)):
+            name = data.name
+        _check_name(name, type(self))
         if isinstance(data, Series):
             if index is not None:
                 col = data._pd_reindex(ensure_index(index))._pd_col
@@ -94,8 +97,6 @@ class Series(object):
                 col, idx = data._pd_col.copy(), data._pd_index.copy()
             if dtype is not None:
                 col = _astype(col, dtype)
-            if name is None:
-                name = data._pd_name
         elif isinstance(data, dict):
             keys = list(data.keys())
             if index is None:
@@ -159,6 +160,7 @@ class Series(object):
 
     @name.setter
     def name(self, value):
+        _check_name(value, type(self))
         self._pd_name = value
 
     @property
@@ -991,18 +993,28 @@ class Series(object):
     def value_counts(self, normalize=False, sort=True, ascending=False, bins=None, dropna=True):
         """Each distinct value's count (or share of all, normalize=True),
         most frequent first, ties in order of first appearance (pandas'
-        stable sort); the values become the index, named after the Series."""
+        stable sort); the values become the index, named after the Series
+        (its public name). Each flag is tested as often, and in the order,
+        as pandas' value_counts_internal tests it: normalize for the name,
+        then dropna, sort twice and normalize again for the division."""
+        index_name = self.name
+        name = "proportion" if normalize else "count"
         if bins is not None:
             raise _unsupported("Series.value_counts(bins=) (an IntervalIndex)")
         first, counts = CB.count_values(self._pd_col, dropna)
         order = list(range(len(counts)))
+        not sort  # (pandas' DatetimeIndex freq check tests it first)
         if sort:
-            order.sort(key=lambda k: counts[k] if ascending else -counts[k])
-        index = Index(self._pd_col.take([first[k] for k in order]), name=self._pd_name)
+            flags = S.check_ascending(ascending)
+            if len(flags) != 1:
+                raise ValueError("Length of ascending (%d) must be 1 for Series" % len(flags))
+            asc = flags[0]
+            order.sort(key=lambda k: counts[k] if asc else -counts[k])
+        index = Index(self._pd_col.take([first[k] for k in order]), name=index_name)
         n = np.array([counts[k] for k in order], dtype=np.int64)
         if normalize:
-            return Series._pd_new(Column("float64", n / n.sum() if len(n) else np.array([], dtype=np.float64)), index, "proportion")
-        return Series._pd_new(Column("int64", n), index, "count")
+            return Series._pd_new(Column("float64", n / n.sum() if len(n) else np.array([], dtype=np.float64)), index, name)
+        return Series._pd_new(Column("int64", n), index, name)
 
     def drop(self, labels=None, *, axis=0, index=None, columns=None, level=None, inplace=_INPLACE, errors="raise"):
         """Without the rows of labels (or index=; columns= is a frame's and
@@ -1089,6 +1101,15 @@ class Series(object):
         if args or kwargs:
             raise _unsupported("Series.to_string arguments")
         return _pd_repr.series_repr(self)
+
+
+def _check_name(name, cls):
+    """pandas' maybe_extract_name and validate_all_hashable: a Series' name
+    is hashable."""
+    try:
+        hash(name)
+    except TypeError:
+        raise TypeError("%s.name must be a hashable type" % cls.__name__)
 
 
 class _ObjectDtypeType(object):

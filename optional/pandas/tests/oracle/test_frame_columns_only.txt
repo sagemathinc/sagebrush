@@ -1,0 +1,62 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+== object-float
+('object', 'Index', None, [0.001], [('0.001', 'object')], (0, 1))
+== object-float-named
+('object', 'Index', 'c', [0.001], [('0.001', 'object')], (0, 1))
+== list-float
+('float64', 'Index', None, [0.001], [('0.001', 'object')], (0, 1))
+== object-int
+('object', 'Index', None, [1, 2], [('1', 'object'), ('2', 'object')], (0, 2))
+== object-bool
+('object', 'Index', None, [True, False], [('True', 'object'), ('False', 'object')], (0, 2))
+== object-mixed
+('object', 'Index', None, [1, 'a'], [('1', 'object'), ('a', 'object')], (0, 2))
+== int
+('int64', 'Index', None, [1, 2], [('1', 'object'), ('2', 'object')], (0, 2))
+== float
+('float64', 'Index', None, [1.5, 2.5], [('1.5', 'object'), ('2.5', 'object')], (0, 2))
+== range
+('int64', 'RangeIndex', None, [0, 1, 2], [('0', 'object'), ('1', 'object'), ('2', 'object')], (0, 3))
+== object-empty
+('object', 'Index', None, [], [], (0, 0))
+== object-int-dtype
+('object', 'Index', None, [1, 2], [('1', 'int64'), ('2', 'int64')], (0, 2))
+== object-int-index
+('object', 'Index', None, [1, 2], [('1', 'object'), ('2', 'object')], (2, 2))
+== object-int-index.frame
+
+     1    2
+1  NaN  NaN
+2  NaN  NaN
+== list-index-float
+('str', 'Index', None, ['x'], [('x', 'float64')], (1, 1))
+== object-float.frame
+
+Empty DataFrame
+Columns: [0.001]
+Index: []
+== object-float.transpose
+('int64', 'RangeIndex', None, [], [], (1, 0))
+== precision-2.object-float.repr
+'Empty DataFrame\nColumns: [0.0]\nIndex: []'
+== precision-2.object-float.html
+'<div>\n<style scoped>\n    .dataframe tbody tr th:only-of-type {\n        vertical-align: middle;\n    }\n\n    .dataframe tbody tr th {\n        vertical-align: top;\n    }\n\n    .dataframe thead th {\n        text-align: right;\n    }\n</style>\n<table border="1" class="dataframe">\n  <thead>\n    <tr style="text-align: right;">\n      <th></th>\n      <th>0.0</th>\n    </tr>\n  </thead>\n  <tbody>\n  </tbody>\n</table>\n</div>'
+== precision-2.list-float.html
+'<div>\n<style scoped>\n    .dataframe tbody tr th:only-of-type {\n        vertical-align: middle;\n    }\n\n    .dataframe tbody tr th {\n        vertical-align: top;\n    }\n\n    .dataframe thead th {\n        text-align: right;\n    }\n</style>\n<table border="1" class="dataframe">\n  <thead>\n    <tr style="text-align: right;">\n      <th></th>\n      <th>1.00e-03</th>\n    </tr>\n  </thead>\n  <tbody>\n  </tbody>\n</table>\n</div>'

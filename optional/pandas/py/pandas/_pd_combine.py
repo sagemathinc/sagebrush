@@ -193,11 +193,17 @@ def kept_index(index, positions):
 
 def count_values(col, dropna):
     """Each distinct value's first position and count, in order of first
-    appearance; the missing values counted as one (where dropna is False)."""
+    appearance; the missing values counted as one (where dropna is False).
+    An object column's values are matched as pandas' hash table of Python
+    objects matches them (see _same_object)."""
     raw = col._pd_values if col.is_list else col._pd_values.tolist()
     missing = col.isna().tolist()
+    dropna = bool(dropna)  # (pandas' value_count takes it as a C bint: one truth test)
     first, counts, slot = [], [], {}
     na_slot = None
+    objects = col.dtype == "object"
+    if objects:
+        from decimal import Decimal
     for i, (v, m) in enumerate(zip(raw, missing)):
         if m:
             if dropna:
@@ -208,10 +214,38 @@ def count_values(col, dropna):
                 counts.append(0)
             counts[na_slot] += 1
             continue
-        k = slot.get(v)
-        if k is None:
-            k = slot[v] = len(first)
-            first.append(i)
-            counts.append(0)
+        if objects:
+            h = hash(v)
+            same = slot.get(h)
+            k = next((j for j in same if _same_object(raw[first[j]], v, Decimal)), None) if same is not None else None
+            if k is None:
+                k = len(first)
+                slot.setdefault(h, []).append(k)
+                first.append(i)
+                counts.append(0)
+        else:
+            k = slot.get(v)
+            if k is None:
+                k = slot[v] = len(first)
+                first.append(i)
+                counts.append(0)
         counts[k] += 1
     return first, counts
+
+
+def _same_object(stored, v, Decimal):
+    """Whether v joins the stored key, as pandas' pyobject_cmp decides
+    (khash_python.h): the stored key on the left of ==, and a comparison
+    that raises counts as unequal. CPython's decimal raises TypeError
+    comparing a Decimal with a NumPy integer (which isn't an int there; in
+    Sagebrush's numpy it is, and the comparison succeeds), so that pair is
+    unequal too: pd.Series([Decimal(1), np.int32(1)], dtype=object) has two
+    values, and the reverse order one."""
+    if stored is v:
+        return True
+    if isinstance(stored, Decimal) and isinstance(v, np.integer):
+        return False
+    try:
+        return bool(stored == v)
+    except Exception:
+        return False
