@@ -544,7 +544,10 @@ const sayCut = (list: any[], why: keyof typeof CUT_WHY) => { if (cutSaid.has(lis
 
 // a run's messages, as the notebook keeps them (Jupyter's outputs): streams
 // joined, displays as display_data, clear_output() as it says
-export function collect(list: any[], m: any, kept: { run: number }) {
+// (jupyter: a run's value and its error kept as Jupyter keeps them, execute_result and error, as the notebook page saves
+//  them (web/notebook/notebook.js saveOutputs), not as the stream text they are written as; `notebook run --write`)
+const tagged = new WeakMap<object, { kind: "result" | "error"; mark: number | null; raw: string }>();
+export function collect(list: any[], m: any, kept: { run: number }, jupyter = false) {
   const size = sizes.get(list) ?? { used: 0, cut: false, displays: 0 };
   sizes.set(list, size);
   // (an @interact's own output area: its run at its defaults, kept with the item, after its controls, under the item's
@@ -593,13 +596,35 @@ export function collect(list: any[], m: any, kept: { run: number }) {
   size.used += bytes;
   kept.run += bytes;
   const keep = (o: object) => { list.push(o); if (mine) { interactTarget.set(o, m.target); interactBytes.set(o, bytes); } };
-  if (m.stream) {
+  if (jupyter && !mine && m.stream && (m.result || m.exception)) {
+    // (a value's text, or an error's traceback: one output per mark, as the page keeps them; the text without its
+    //  final newline, the traceback as its lines)
+    const kind = m.exception ? "error" : "result", mark = m.mark ?? null, last = list[list.length - 1];
+    const t = last ? tagged.get(last) : undefined;
+    let o = last;
+    if (t && t.kind === kind && mark !== null && t.mark === mark) t.raw += m.text;
+    else {
+      o = kind === "result" ? { output_type: "execute_result", execution_count: null, data: {}, metadata: {} }
+        : { output_type: "error", ename: String(m.exception.ename ?? ""), evalue: String(m.exception.evalue ?? ""), traceback: [] };
+      tagged.set(o, { kind, mark, raw: String(m.text ?? "") });
+      list.push(o);
+    }
+    const raw = tagged.get(o)!.raw.replace(/\n$/, "");
+    if (kind === "result") o.data = { "text/plain": raw };
+    else o.traceback = raw.split("\n");
+  } else if (m.stream) {
     const last = list[list.length - 1];
     // (joined only with the same area's: the cell's own, or the same interact's)
     if (last?.output_type === "stream" && last.name === m.stream && interactTarget.has(last) === mine && (!mine || interactTarget.get(last) === m.target)) { last.text += m.text; if (mine) interactBytes.set(last, (interactBytes.get(last) ?? 0) + bytes); }
     else keep({ output_type: "stream", name: m.stream, text: m.text });
   // (its metadata kept as charged above, a plain object only: a PNG's size to show it at, saved and exported with it)
-  } else if (m.display) { const md = m.metadata && typeof m.metadata === "object" && !Array.isArray(m.metadata) ? m.metadata : {}; const o = { output_type: "display_data", data: m.display, metadata: md }; keep(o); if (mine) interactDisplays.add(o); }
+  } else if (m.display) {
+    const md = m.metadata && typeof m.metadata === "object" && !Array.isArray(m.metadata) ? m.metadata : {};
+    // (a run's value shown as a bundle: Jupyter's execute_result, its count the cell's, set when the file is written)
+    const o = jupyter && !mine && m.result ? { output_type: "execute_result", execution_count: null, data: m.display, metadata: md } : { output_type: "display_data", data: m.display, metadata: md };
+    keep(o);
+    if (mine) interactDisplays.add(o);
+  }
   else if (m.interact) list.push({ output_type: "display_data", data: { "text/plain": "[interactive controls]" }, metadata: {} });
 }
 
