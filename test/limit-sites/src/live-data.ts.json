@@ -36,7 +36,7 @@
   "owner": "python",
   "reason": "seaborn.dataset's answer bound (4 MB of text, so its JSON fits the bridge's buffer): an oversized or malformed file becomes the 'unavailable' error; a protocol bound, not a cap on the user's computation"
  },
- "src/live-data.ts :: isError :: export const LIVE_MAX_BYTES = 8 << 20; #0": {
+ "src/live-data.ts :: isError :: export const LIVE_MAX_BYTES = 2 * (4 << 20) + 64; #0": {
   "class": "1",
   "disposition": {
    "1": "shared"
