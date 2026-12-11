@@ -1,0 +1,30 @@
+7
+(1, 2)
+2 + 1*x + Order(x^2)
+2 + 1*x + Order(x^2)
+integrate(x*f(x1), x1, 0, 1)
+1/2
+sgn(I)
+x
+e
+0
+0
+g(x)
+g(y)^2 + g(x)
+TypeError: no canonical coercion from <class 'str'> to Symbolic Ring
+TypeError: no canonical coercion from <class 'str'> to Symbolic Ring
+ValueError: The name "x+y" is not a valid Python identifier.
+TypeError: Argument 'd2' has incorrect type (expected dict, got D)
+1.7724538509055159
+-2
+(-2, Symbolic Ring)
+ValueError: Calling floor() on infinity or NaN
+RuntimeError: indeterminate expression: infinity - infinity encountered.
+(y == z) == y
+(1, 0, 5)
+g(g(x))
+f(x) + g(x)
+RuntimeError: indeterminate expression: infinity - infinity encountered.
++Infinity
+(e > x, e < x, e == x)
+end

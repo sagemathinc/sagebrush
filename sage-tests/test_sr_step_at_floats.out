@@ -1,0 +1,110 @@
+floor 0.5 -> 0 0
+floor -1.5 -> -2 -2/3
+floor 0.0 -> 0 0
+floor -0.0 -> 0 0
+floor 2.0 -> 2 2/3
+floor 1e+300 -> 1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160 333333333333333350834920085068140082901489527036053051638618038503934152662969398595457125026815954681234814610961292725647507745120143525214930728262235660949462400308858601245943411264929363353122984411656933315027039679655880293358217580926714164859752929606685614279371889824065462288486466846720
+floor +infinity ! OverflowError cannot convert float infinity to integer
+floor -infinity ! OverflowError cannot convert float infinity to integer
+floor 0.500000000000000 -> 0 0
+floor -2.50000000000000 -> -3 -1
+floor 0.000000000000000 -> 0 0
+floor +infinity ! ValueError Calling floor() on infinity or NaN
+floor -infinity ! ValueError Calling floor() on infinity or NaN
+floor 2.0 -> floor(2.0) 1/3*floor(2.0)
+floor 0.0 -> floor(0.0) 1/3*floor(0.0)
+floor -3.0 -> floor(-3.0) 1/3*floor(-3.0)
+ceil 0.5 -> 1 1/3
+ceil -1.5 -> -1 -1/3
+ceil 0.0 -> 0 0
+ceil -0.0 -> 0 0
+ceil 2.0 -> 2 2/3
+ceil 1e+300 -> 1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160 333333333333333350834920085068140082901489527036053051638618038503934152662969398595457125026815954681234814610961292725647507745120143525214930728262235660949462400308858601245943411264929363353122984411656933315027039679655880293358217580926714164859752929606685614279371889824065462288486466846720
+ceil +infinity ! OverflowError cannot convert float infinity to integer
+ceil -infinity ! OverflowError cannot convert float infinity to integer
+ceil 0.500000000000000 -> 1 1/3
+ceil -2.50000000000000 -> -2 -2/3
+ceil 0.000000000000000 -> 0 0
+ceil +infinity ! ValueError Calling ceil() on infinity or NaN
+ceil -infinity ! ValueError Calling ceil() on infinity or NaN
+ceil 2.0 -> ceil(2.0) 1/3*ceil(2.0)
+ceil 0.0 -> ceil(0.0) 1/3*ceil(0.0)
+ceil -3.0 -> ceil(-3.0) 1/3*ceil(-3.0)
+sgn 0.5 -> 1 1/3
+sgn -1.5 -> -1 -1/3
+sgn 0.0 -> 0 0
+sgn -0.0 -> 0 0
+sgn 2.0 -> 1 1/3
+sgn 1e+300 -> 1 1/3
+sgn +infinity -> 1 1/3
+sgn -infinity -> -1 -1/3
+sgn 0.500000000000000 -> 1 1/3
+sgn -2.50000000000000 -> -1 -1/3
+sgn 0.000000000000000 -> 0 0
+sgn +infinity -> 1 1/3
+sgn -infinity -> -1 -1/3
+sgn 1.0 + 1.0*I -> sgn(1.0 + 1.0*I) 1/3*sgn(1.0 + 1.0*I)
+sgn 2.0 -> 1 1/3
+sgn 1.00000000000000 + 1.00000000000000*I -> sgn(1.00000000000000 + 1.00000000000000*I) 1/3*sgn(1.00000000000000 + 1.00000000000000*I)
+sgn 0.0 -> 0 0
+sgn -3.0 -> -1 -1/3
+sgn I -> sgn(I) 1/3*sgn(I)
+sgn I + 1 -> sgn(I + 1) 1/3*sgn(I + 1)
+sgn 2*I -> sgn(2*I) 1/3*sgn(2*I)
+sgn -I -> sgn(-I) 1/3*sgn(-I)
+sgn I*sqrt(2) -> sgn(I*sqrt(2)) 1/3*sgn(I*sqrt(2))
+sgn 3*I - 1 -> sgn(3*I - 1) 1/3*sgn(3*I - 1)
+heaviside 0.5 -> 1 1/3
+heaviside -1.5 -> 0 0
+heaviside 0.0 -> heaviside(0.0) 1/3*heaviside(0.0)
+heaviside -0.0 -> heaviside(-0.0) 1/3*heaviside(-0.0)
+heaviside 2.0 -> 1 1/3
+heaviside 1e+300 -> 1 1/3
+heaviside +infinity -> 1 1/3
+heaviside -infinity -> 0 0
+heaviside 0.500000000000000 -> 1 1/3
+heaviside -2.50000000000000 -> 0 0
+heaviside 0.000000000000000 -> heaviside(0.000000000000000) 1/3*heaviside(0.000000000000000)
+heaviside +infinity -> 1 1/3
+heaviside -infinity -> 0 0
+heaviside 1.0 + 1.0*I -> heaviside(1.0 + 1.0*I) 1/3*heaviside(1.0 + 1.0*I)
+heaviside 2.0 -> 1 1/3
+heaviside 1.00000000000000 + 1.00000000000000*I -> heaviside(1.00000000000000 + 1.00000000000000*I) 1/3*heaviside(1.00000000000000 + 1.00000000000000*I)
+heaviside 0.0 -> heaviside(0.0) 1/3*heaviside(0.0)
+heaviside -3.0 -> 0 0
+heaviside I -> heaviside(I) 1/3*heaviside(I)
+heaviside I + 1 -> heaviside(I + 1) 1/3*heaviside(I + 1)
+heaviside 2*I -> heaviside(2*I) 1/3*heaviside(2*I)
+heaviside -I -> heaviside(-I) 1/3*heaviside(-I)
+heaviside I*sqrt(2) -> heaviside(I*sqrt(2)) 1/3*heaviside(I*sqrt(2))
+heaviside 3*I - 1 -> heaviside(3*I - 1) 1/3*heaviside(3*I - 1)
+dirac_delta 0.5 -> 0 0
+dirac_delta -1.5 -> 0 0
+dirac_delta 0.0 -> dirac_delta(0.0) 1/3*dirac_delta(0.0)
+dirac_delta -0.0 -> dirac_delta(-0.0) 1/3*dirac_delta(-0.0)
+dirac_delta 2.0 -> 0 0
+dirac_delta 1e+300 -> 0 0
+dirac_delta +infinity -> 0 0
+dirac_delta -infinity -> 0 0
+dirac_delta 0.500000000000000 -> 0 0
+dirac_delta -2.50000000000000 -> 0 0
+dirac_delta 0.000000000000000 -> dirac_delta(0.000000000000000) 1/3*dirac_delta(0.000000000000000)
+dirac_delta +infinity -> 0 0
+dirac_delta -infinity -> 0 0
+dirac_delta 1.0 + 1.0*I -> dirac_delta(1.0 + 1.0*I) 1/3*dirac_delta(1.0 + 1.0*I)
+dirac_delta 2.0 -> 0 0
+dirac_delta 1.00000000000000 + 1.00000000000000*I -> dirac_delta(1.00000000000000 + 1.00000000000000*I) 1/3*dirac_delta(1.00000000000000 + 1.00000000000000*I)
+dirac_delta 0.0 -> dirac_delta(0.0) 1/3*dirac_delta(0.0)
+dirac_delta -3.0 -> 0 0
+dirac_delta I -> dirac_delta(I) 1/3*dirac_delta(I)
+dirac_delta I + 1 -> dirac_delta(I + 1) 1/3*dirac_delta(I + 1)
+dirac_delta 2*I -> dirac_delta(2*I) 1/3*dirac_delta(2*I)
+dirac_delta -I -> dirac_delta(-I) 1/3*dirac_delta(-I)
+dirac_delta I*sqrt(2) -> dirac_delta(I*sqrt(2)) 1/3*dirac_delta(I*sqrt(2))
+dirac_delta 3*I - 1 -> dirac_delta(3*I - 1) 1/3*dirac_delta(3*I - 1)
+sgn(I) sgn(I) sgn(-2*I) 1 -1
+0 0
+0 3
+-3/2 24
+[1, 1, 0, +Infinity] [1, 1, 0, +Infinity]
+[-1, 0, 0, +Infinity] [-1, 0, 0, +Infinity]

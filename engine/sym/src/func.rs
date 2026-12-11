@@ -173,6 +173,12 @@ pub fn eval(f: Fun, args: Vec<Expr>) -> Expr {
     if crate::special::is_special(&f) {
         return crate::special::eval(f, args);
     }
+    // floor, ceil, sgn, heaviside and dirac_delta of a real float are
+    // Sage's exact integers (floor(SR(RDF(-1.5))) is -2, sgn(SR(0.5)) is 1:
+    // audit B1412 #14)
+    if let Some(v) = step_at_float(&f, &args) {
+        return v;
+    }
     // floats in, a float out (gamma's and erf's from the front end, as
     // the other special functions')
     let numeric = args.iter().all(|a| a.is_num());
@@ -215,6 +221,68 @@ pub fn eval(f: Fun, args: Vec<Expr>) -> Expr {
         }
     }
     raw(Kind::Fun(f, args))
+}
+
+/// The exact integer value of a step function at one real float, as Sage
+/// gives it; None where the call is kept or valued otherwise (a complex
+/// argument, NaN, heaviside(0.0)). floor and ceil keep a CDF or CC
+/// argument's call and RR's NaN's, refuse RDF's NaN and an infinity (as
+/// Python's int() and Sage's RR do)
+/// and give an integer of any size (floor(RDF(1e300)) is 10^300's double).
+fn step_at_float(f: &Fun, args: &[Expr]) -> Option<Expr> {
+    if !matches!(f, Fun::Floor | Fun::Ceil | Fun::Sign | Fun::Heaviside | Fun::DiracDelta) || args.len() != 1 {
+        return None;
+    }
+    let Some(Num::Float(x, y, k)) = args[0].as_num() else { return None };
+    let (x, y, k) = (*x, *y, *k);
+    if y != 0.0 {
+        return None;
+    }
+    match f {
+        Fun::Floor | Fun::Ceil => {
+            // (a complex float's, and RR's NaN's, call is kept, as Sage)
+            if k.complex() || (x.is_nan() && !k.double()) {
+                return Some(raw(Kind::Fun(f.clone(), args.to_vec())));
+            }
+            if x.is_nan() {
+                value_error("cannot convert float NaN to integer");
+            }
+            let name = if *f == Fun::Floor { "floor" } else { "ceil" };
+            if x.is_infinite() {
+                if k.double() {
+                    crate::err::overflow_error("cannot convert float infinity to integer");
+                }
+                value_error(format!("Calling {}() on infinity or NaN", name));
+            }
+            let r = if *f == Fun::Floor { x.floor() } else { x.ceil() };
+            Some(big(<BigInt as num_traits::FromPrimitive>::from_f64(r)?))
+        }
+        Fun::Sign => {
+            if x.is_nan() {
+                return None;
+            }
+            Some(int(if x > 0.0 { 1 } else if x < 0.0 { -1 } else { 0 }))
+        }
+        Fun::Heaviside => {
+            // (at RDF's NaN, 1/2, as Sage's; RR's and CDF's NaN keep the call, as Sage's heaviside(NaN))
+            if x.is_nan() {
+                if k.double() && !k.complex() {
+                    return Some(half());
+                }
+                return Some(raw(Kind::Fun(f.clone(), args.to_vec())));
+            }
+            if x == 0.0 {
+                return None;
+            }
+            Some(int(if x > 0.0 { 1 } else { 0 }))
+        }
+        _ => {
+            if x == 0.0 {
+                return None;
+            }
+            Some(int(0))
+        }
+    }
 }
 
 /// e as k*pi for a rational k, if it is one.
@@ -454,8 +522,11 @@ fn exact(f: &Fun, a: &[Expr]) -> Option<Expr> {
             if let Kind::Fun(Fun::Abs, _) = &x.kind {
                 return Some(x.clone());
             }
-            if x.is_const(Const::Pi) || x.is_const(Const::E) {
+            if x.is_const(Const::Pi) || x.is_const(Const::E) || x.is_const(Const::Infinity) {
                 return Some(x.clone());
+            }
+            if x.is_const(Const::MinusInfinity) {
+                return Some(infinity());
             }
             // abs(y^n) = abs(y)^n for integers n (Sage: abs(t^2) = abs(t)^2)
             if let Kind::Pow(b, k) = &x.kind {
@@ -475,8 +546,14 @@ fn exact(f: &Fun, a: &[Expr]) -> Option<Expr> {
             }
             None
         }
+        Fun::Sign if x.is_const(Const::Infinity) => Some(one()),
+        Fun::Sign if x.is_const(Const::MinusInfinity) => Some(int(-1)),
         Fun::Sign => {
             let n = x.as_num()?;
+            // (a complex number's sign is kept, as Sage: sgn(I), not 1)
+            if !n.is_real() {
+                return None;
+            }
             Some(int(if n.is_zero() { 0 } else if n.is_negative() { -1 } else { 1 }))
         }
         Fun::Floor | Fun::Ceil => {
@@ -659,6 +736,10 @@ fn exact(f: &Fun, a: &[Expr]) -> Option<Expr> {
                 }
             })
         }
+        // (at a signed infinity, as Sage: heaviside(-oo) = 0; audit B1412 #8)
+        Fun::Heaviside if x.is_const(Const::Infinity) => Some(one()),
+        Fun::Heaviside if x.is_const(Const::MinusInfinity) => Some(zero()),
+        Fun::DiracDelta if x.is_const(Const::Infinity) || x.is_const(Const::MinusInfinity) => Some(zero()),
         Fun::Heaviside => {
             let n = x.as_num()?;
             if !n.is_real() || n.is_zero() {

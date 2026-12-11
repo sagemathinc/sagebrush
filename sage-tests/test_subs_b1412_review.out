@@ -1,0 +1,46 @@
+relation keys, later wins (7, 8, 8)
+a NaN value with an infinite one NaN
+a variable named NaN NaN
+cancelling in a sine RuntimeError: indeterminate expression: infinity - infinity encountered.
+zero times infinity RuntimeError: indeterminate expression: 0 * infinity encountered.
+infinity minus infinity RuntimeError: indeterminate expression: infinity - infinity encountered.
+infinity over infinity RuntimeError: indeterminate expression: 0 * infinity encountered.
+series variable by a number y + 2
+series variable by a variable 2*y
+series variable by z y + z
+series, a rule twice ValueError: duplicate substitution for y, got values 2 and 3
+series, a rule and a keyword ValueError: duplicate substitution for y, got values 2 and 3
+a rule twice ValueError: duplicate substitution for x, got values 2 and 3
+a reserved word ValueError: The name "for" is not a valid Python identifier.
+series, a dict subclass TypeError: Argument 'd2' has incorrect type (expected dict, got D)
+a dict subclass TypeError: Argument 'd2' has incorrect type (expected dict, got D)
+a derivative diff(g(x), x)
+a derivative, by sin cos(x)
+a mixed derivative diff(g(x, y), x, y)
+a derivative at x^2, by sin 2*x*cos(x^2)
+a definite integral integrate(g(x), x, 0, 1)
+an indefinite integral integrate(g(x), x)
+p of one argument g(x) + p(x, y)
+p of two g(x, y) + p(x)
+f of any number ['g(x)', 'g(x, y)']
+exp (e^x, g(x), e^x + g(x), 2^x)
+exp by g g(x)
+a string TypeError: not able to determine a substitution from f
+a string key (f(x), g(x))
+a string value TypeError: 'str' object is not callable
+nested 100 deep 301
+swap 2*f(y) + g(x)
+heaviside at RR's NaN heaviside(NaN)
+heaviside at CDF's NaN heaviside(NaN)
+heaviside at RDF's NaN 1/2
+gamma at CDF(2) (1.0, Complex Double Field)
+beta at RDF and RR (1.333333333333, Real Double Field)
+polylog(2) at RDF(2) 2.46740110027234
+dilog at RDF(2) 2.46740110027234
+polylog(3) at RDF(2) [2.762071906229, -0.75469382946]
+gamma at RDF(-2) NaN
+gamma at RDF(0) NaN
+psi at RDF(-2) NaN
+log_gamma at RDF's infinity NaN
+erfc at RDF's infinity erfc(+infinity)
+gamma and erf at RDF's infinity (+infinity, 1.0)
