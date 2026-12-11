@@ -2044,46 +2044,48 @@ def nsolve(*args, **kwargs):
     import _sage_real
     W = _sage_real.RealField(100)
 
+    # (the point as a 100-bit constant put in place of the variable in the expression's form, then
+    # evaluated at 100 bits: substituting an exact Rational made x**10000 an exact power, over 120 s, and
+    # a double was folded in doubles at substitution, x - 1e17 at 1/4 was -1e17 (ENGINE review of #12095))
+    name = str(x)
+    tok = "s%d:%s" % (len(name), name)
+    form = f._e._s
+
     def g(t):
-        q = Fraction(t._q()) if hasattr(t, "_q") else Fraction(t)
-        v = f.subs(x, Rational(q.numerator, q.denominator))
-        if v._e.variables() if isinstance(v, Expr) else False:
-            raise ValueError("nsolve: expected a one-dimensional and numerical function")
-        r = _sage_real.evaluate(v._e, 100) if isinstance(v, Expr) else W(v)
+        c = _E._expr(W(Fraction(float(t))))._s
+        s2 = c if form == tok else form.replace("{" + tok + "}", "{" + c + "}")
+        r = _sage_real._ev(s2, W, 100)
         if not isinstance(r, _sage_real.RealNumberMP):
             raise NotImplementedError("nsolve: the function is not real at %s (complex roots are not part of "
                                       "Sagebrush's sympy)" % float(t))
         return W(r)
 
-    a, b = W(Fraction(t0)), W(Fraction(t0)) + W(Fraction(1, 4))
+    # (SymPy's secant, black box: from x0 and x0 + 1/4, the points doubles; at most 30 steps, stopping
+    # when a step is below 2^10 eps (relative). At a multiple root SymPy returns its 30th step,
+    # nsolve(x**3, 1) is 0.000224835521515931; iterated further, it was 3.9e-25 (TESTS review). The
+    # values of f are kept at 100 bits: rounded to doubles, x - 1e17 had f(0) == f(1/4), no step at all
+    # (ENGINE review))
+    tol = 2.0 ** -42
+    a, b = t0, t0 + 0.25
     fa, fb = g(a), g(b)
-    tiny = W(2) ** -90
-    converged = False
-    for _ in range(200):
-        if fb == 0:
-            converged = True
+    for _ in range(30):
+        if fb == 0 or fb == fa:
             break
-        if fb == fa:
-            # (no further progress: the function's own precision, double constants in it, is reached)
-            converged = abs(b - a) <= W(2) ** -40 * max(W(1), abs(b))
-            break
-        c = b - fb * (b - a) / (fb - fa)
+        c = float(W(b) - fb * (W(b) - W(a)) / (fb - fa))
         a, fa = b, fb
         b = c
-        fb = g(b)
-        if abs(b - a) <= tiny * max(W(1), abs(b)):
-            converged = True
+        if not math.isfinite(b):
             break
-    else:
-        # (out of steps: converged if the last step was already at the function's precision)
-        converged = abs(b - a) <= W(2) ** -40 * max(W(1), abs(b))
-    # (accepted when the iteration converged and f(x)^2 is within SymPy's tolerance, 2.168e-19; else its
-    # ValueError: x**2 + 1 has no real root, and 1/x only tends to 0 as the secant runs off)
-    fv = float(fb) if math.isfinite(float(fb)) else float("inf")
-    if not converged or not math.isfinite(float(b)) or fv * fv > 2.16840434497100886801e-19:
+        fb = g(b)
+        if abs(b - a) < tol * max(1.0, abs(b)):
+            break
+    # (accepted when f(x)^2 is within SymPy's tolerance, 2^-62; else its ValueError: x**2 + 1 has no
+    # real root, and 1/x only tends to 0 as the secant runs off)
+    fv = float(fb) if math.isfinite(b) else float("inf")
+    fv = fv if math.isfinite(fv) else float("inf")
+    if fv * fv > 2.16840434497100886801e-19:
         raise ValueError("Could not find root within given tolerance. (%r > 2.16840434497100886801e-19)\n"
                          "Try another starting point or tweak arguments." % (fv * fv,))
-    b = float(b)
     return Float(b)
 
 
