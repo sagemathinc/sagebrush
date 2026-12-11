@@ -1,0 +1,241 @@
+{
+ "cases": [
+  {
+   "id": "seed-words",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 626\n[1]       10403         624   507561766  1260545903  1362917092 -1772566379\n[1] -1916029881 -1735526436  1461823277   580724746  -622095869  -686746776\n[7]   705745481\n"
+  },
+  {
+   "id": "seed-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  1280795612  -169270483 -2085092265\n[1] -169270483 -442010614 -689249108\n[1]  507561766 1260545903  705745481\n[1] -1564105589   103469648   814031874\n[1]  608891521 -791298482  633306192\n[1] 1978213165 1705473034 1458234540\n[1]   583378059 -2044014000 -1333451774\n"
+  },
+  {
+   "id": "runif-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.91480604349635541 0.93707541329786181 0.28613953478634357\n[4] 0.83044762606732547 0.64174551889300346\n[1] 0.83694254048168659 0.32086753263138235 0.80326320813037455\n[4] 0.71045951871201396 0.65615557623095810\n"
+  },
+  {
+   "id": "rnorm-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  1.37095844714666848 -0.56469817139608869  0.36312841133733920\n[4]  0.63286260496104041  0.40426832314099903\n[1]  2.28724716134052386 -1.19677168222234953 -0.45641207781603815\n[4] -1.89515414556141337  1.34052334778477000\n"
+  },
+  {
+   "id": "default-print",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.2655087 0.3721239 0.5728534\n[1] 1.3297993 1.2724293 0.4146414\n[1] 6.920100 8.142866\n[1] -0.2317926  0.5396828\n"
+  },
+  {
+   "id": "streams-continue",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1]  0.16804152633994818  0.80751639907248318 -0.29252572287846657\n[4]  0.25878821624125148  0.12463344424031675\n"
+  },
+  {
+   "id": "position-advances",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 7\n[1]     10403        83 -10012779\n"
+  },
+  {
+   "id": "save-and-restore",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "n-forms",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.26550866314209998 0.37212389963679016 0.57285336335189641\n[1] 0.90820778999477625 0.20168193103745580\n[1] 0.89838968496769667 0.94467526860535145\n[1] 0.66079779248684645\n[1] 0.629114043898880482 0.061786270467564464\nnumeric(0)\nnumeric(0)\n"
+  },
+  {
+   "id": "n-invalid",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid arguments\"\n[1] \"invalid arguments\"\n[1] \"invalid arguments\"\n[1] \"invalid arguments\"\n[1] \"invalid arguments\"\n[1] \"invalid arguments\"\n[1] \"invalid arguments\"\nnumeric(0)\nnumeric(0)\nnumeric(0)\n"
+  },
+  {
+   "id": "n-string-invalid",
+   "status": 1,
+   "stderr": "Error in runif(\"a\") : invalid arguments\nIn addition: Warning message:\nIn runif(\"a\") : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "n-invalid-error",
+   "status": 1,
+   "stderr": "Error in runif(-1) : invalid arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rnorm-n-invalid-error",
+   "status": 1,
+   "stderr": "Error in rnorm(-2, 1) : invalid arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "min-equals-max-draws-nothing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 3\n[1] 0.26550866314209998\n"
+  },
+  {
+   "id": "sd-zero-draws-nothing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 5\n[1] Inf\n[1] -Inf\n[1] -0.62645381074233242\n"
+  },
+  {
+   "id": "runif-invalid-params",
+   "status": 0,
+   "stderr": "Warning message:\nIn runif(3, 0, c(1, Inf, NA)) : NAs produced\nWarning message:\nIn runif(2, 2, 1) : NAs produced\nWarning message:\nIn runif(2, NaN) : NAs produced\nWarning message:\nIn runif(1, -Inf, 0) : NAs produced\n",
+   "stdout": "[1] 0.26550866314209998                 NaN                 NaN\n[1] 0.37212389963679016\n[1] NaN NaN\n[1] NaN NaN\n[1] NaN\n"
+  },
+  {
+   "id": "rnorm-invalid-params",
+   "status": 0,
+   "stderr": "Warning message:\nIn rnorm(3, c(0, Inf, 1), c(1, 1, -1)) : NAs produced\nWarning message:\nIn rnorm(2, NA) : NAs produced\nWarning message:\nIn rnorm(1, 0, Inf) : NAs produced\nWarning message:\nIn rnorm(1, NaN, 0) : NAs produced\n",
+   "stdout": "[1] -0.62645381074233242                  Inf                  NaN\n[1] 0.18364332422208224\n[1] NaN NaN\n[1] NaN\n[1] NaN\n"
+  },
+  {
+   "id": "recycled-params",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0.20021445257589221 16.85218595666810870  0.91687577450647950\n[4] 12.84399457275867462\n[1] 1.4186005117371678\n[1]   0.527444310951333262 100.435156309642394490  -2.448244900169768368\n[4]  99.976217878383366156   0.074436182297058076\n[1] 0.1650581 3.2152770\n[1] 2.684359 2.780414\n"
+  },
+  {
+   "id": "zero-length-params",
+   "status": 0,
+   "stderr": "Warning message:\nIn runif(2, numeric(0)) : NAs produced\nWarning message:\nIn rnorm(2, 1, numeric(0)) : NAs produced\n",
+   "stdout": "[1] NA NA\n[1] NA NA\nnumeric(0)\n"
+  },
+  {
+   "id": "param-type-errors",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid arguments\"\n[1] \"invalid arguments\"\n[1] \"invalid arguments\"\n[1] \"invalid arguments\"\n[1] \"invalid arguments\"\n"
+  },
+  {
+   "id": "named-and-alias-calls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.5858003050088882\n[1] -3.73570818629828238 -0.18131503427128703\n"
+  },
+  {
+   "id": "set-seed-coercion",
+   "status": 0,
+   "stderr": "Warning message:\nIn set.seed(1 + (0+2i)) : imaginary parts discarded in coercion\n",
+   "stdout": "[1] -169270483 -442010614\n[1] -1564105589   103469648\n[1] 1059871656  852815241\n[1] -169270483 -442010614\n[1] 1225564623 -987490876\n[1] -169270483 -442010614\n[1] -169270483 -442010614\n"
+  },
+  {
+   "id": "set-seed-invalid",
+   "status": 0,
+   "stderr": "Warning message:\nIn set.seed(s) : NAs introduced by coercion\nWarning message:\nIn set.seed(s) : NAs introduced by coercion to integer range\n",
+   "stdout": "[1] \"supplied seed is not a valid integer\"\n[1] \"supplied seed is not a valid integer\"\n[1] \"supplied seed is not a valid integer\"\n[1] \"supplied seed is not a valid integer\"\n[1] \"supplied seed is not a valid integer\"\n[1] \"supplied seed is not a valid integer\"\n"
+  },
+  {
+   "id": "set-seed-error-call",
+   "status": 1,
+   "stderr": "Error in set.seed(s) : supplied seed is not a valid integer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "set-seed-invisible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\n"
+  },
+  {
+   "id": "set-seed-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10403   624\n[1] TRUE\n[1] 403\n"
+  },
+  {
+   "id": "set-seed-global-from-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] TRUE\n[1] 0.58580030500888824\n[1] 0.58580030500888824\n"
+  },
+  {
+   "id": "local-random-seed-ignored",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.26550866314209998\n[1] 0.37212389963679016\n"
+  },
+  {
+   "id": "global-listing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \".Random.seed\" \"x\"           \n[1] \"x\"\n[1] \".Random.seed\" \"x\"            \"y\"           \n"
+  },
+  {
+   "id": "first-use-seeds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] TRUE\n[1] 626\n[1] 10403\n[1] TRUE\n"
+  },
+  {
+   "id": "zero-output-fixup",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.1641532185403984e-10\n[1] 624\n[1] -5.8860065088369398\n"
+  },
+  {
+   "id": "positions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.26550866314209998 0.37212389963679016\n[1]       10403           2  1654269195 -1877109783\n[1] 0.694728766102343798 0.080073226476088166\n[1]      10403          3 -169270483 -442010614\n[1] 0.080073226476088166 0.396533455466851592\n[1]      10403          4 -169270483 -442010614\n[1] 0.91498300409875810 0.26550866314209998\n[1]       10403           1  1654269195 -1877109783\n[1] 0.26550866314209998 0.37212389963679016\n[1]       10403           2  1654269195 -1877109783\n[1] 0.66757647763006389 0.36908387253060937\n[1]      10403          2  264998155 -278134854\n[1] 0.26550866314209998 0.37212389963679016\n[1]       10403           2  1654269195 -1877109783\n"
+  },
+  {
+   "id": "na-word",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.26550866314209998\n[1] 2108659444\n"
+  },
+  {
+   "id": "longer-seed-kept-to-626",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.26550866314209998\n[1] 626\n"
+  },
+  {
+   "id": "wrong-length",
+   "status": 1,
+   "stderr": "Error in runif(1) : '.Random.seed' has wrong length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "kinds-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.26550866314209998\n[1] 403\n[1] 403\n[1] 0.26550866314209998\n[1] 10503\n"
+  },
+  {
+   "id": "invalid-seed-ignored",
+   "status": 0,
+   "stderr": "There were 13 warnings (use warnings() to see them)\n",
+   "stdout": "TRUE 10403 626 \nTRUE 10403 626 \nTRUE 10403 626 \nTRUE 10403 626 \nTRUE 10403 626 \nTRUE 10403 626 \nTRUE 10403 626 \nTRUE 10403 626 \nTRUE 10403 626 \nTRUE 10403 626 \nTRUE 10403 626 \nTRUE 10403 626 \nTRUE 10403 626 \n"
+  },
+  {
+   "id": "invalid-seed-warning-call",
+   "status": 0,
+   "stderr": "Warning message:\nIn runif(1) :\n  '.Random.seed' is not an integer vector but of type 'character', so ignored\n",
+   "stdout": ""
+  },
+  {
+   "id": "zero-state-reseeds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] 10403     2\n[1] TRUE\n"
+  }
+ ],
+ "file": "rill-tests/rng/test_2.R",
+ "format": "rill-out",
+ "v": 1
+}

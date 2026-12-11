@@ -1628,6 +1628,8 @@ def _lazy(module, name):
             from .library import ENTRIES
         elif module == "datasets":
             from .datasets import ENTRIES
+        elif module == "rng":
+            from .rng import ENTRIES
         else:
             from .dist import ENTRIES
         return ENTRIES[name](sess, call, args)
@@ -1712,6 +1714,9 @@ outer_op_ = _lazy("mat", "%o%")
 dnorm_ = _lazy("dist", "dnorm")
 pnorm_ = _lazy("dist", "pnorm")
 qnorm_ = _lazy("dist", "qnorm")
+set_seed_ = _lazy("rng", "set.seed")
+runif_ = _lazy("rng", "runif")
+rnorm_ = _lazy("rng", "rnorm")
 dunif_ = _lazy("dist", "dunif")
 punif_ = _lazy("dist", "punif")
 qunif_ = _lazy("dist", "qunif")
@@ -1910,6 +1915,9 @@ FORMALS = {
     "lm": Closure("formula", "data", "subset", "weights", "na.action", "method", "model", "x", "y", "qr", "singular.ok",
                   "contrasts", "offset", DOTS),
     "dnorm": Closure("x", "mean", "sd", "log", required=("x",)),
+    "set.seed": Closure("seed", "kind", "normal.kind", "sample.kind", required=("seed",)),
+    "runif": Closure("n", "min", "max", required=("n",)),
+    "rnorm": Closure("n", "mean", "sd", required=("n",)),
     "pnorm": Closure("q", "mean", "sd", "lower.tail", "log.p", required=("q",)),
     "qnorm": Closure("p", "mean", "sd", "lower.tail", "log.p", required=("p",)),
     "dunif": Closure("x", "min", "max", "log", required=("x",)),
@@ -2100,6 +2108,9 @@ BUILTINS["cor"] = cor_
 BUILTINS["cov"] = cov_
 BUILTINS["lm"] = lm_
 BUILTINS["dnorm"] = dnorm_
+BUILTINS["set.seed"] = set_seed_
+BUILTINS["runif"] = runif_
+BUILTINS["rnorm"] = rnorm_
 BUILTINS["pnorm"] = pnorm_
 BUILTINS["qnorm"] = qnorm_
 BUILTINS["dunif"] = dunif_
