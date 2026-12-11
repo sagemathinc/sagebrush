@@ -90,17 +90,22 @@ def _directory(path):
     return _CarriedPath(path) if path.startswith("/$pyjs/") else pathlib.Path(path)
 
 
-def files(anchor=None, package=None):
+_UNDEFINED = object()
+
+
+def files(anchor=_UNDEFINED, package=_UNDEFINED):
     """
     Get a Traversable resource for an anchor.
     """
-    # (CPython 3.14's package_to_anchor: the old keyword, warned of)
-    if package is not None:
-        if anchor is not None:
+    # (CPython 3.14's package_to_anchor: the old keyword, warned of; passing it at all, None too, is passing it)
+    if package is not _UNDEFINED:
+        if anchor is not _UNDEFINED:
             raise TypeError("files() takes from 0 to 1 positional arguments but 2 were given")
         import warnings
         warnings.warn("First parameter to files is renamed to 'anchor'", DeprecationWarning, stacklevel=2)
         anchor = package
+    elif anchor is _UNDEFINED:
+        anchor = None
     if anchor is None:
         anchor = sys._getframe(1).f_globals["__name__"]
     module = importlib.import_module(anchor) if isinstance(anchor, str) else anchor
