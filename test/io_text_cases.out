@@ -612,3 +612,27 @@ slice(10, -10, -1) b''
 slice(-10, 10, 3) b'bc'
 -- r5 (TESTS): a raw stream's position past an offset, named by its type (@sagebrush-grader's RP3)
 ValueError: cannot fit 'Big' into an offset-sized integer ValueError: cannot fit 'Big' into an offset-sized integer
+-- #6401: BufferedWriter's and TextIOWrapper's parameters are positional-only, C's: a keyword refused first
+BufferedWriter write () {'b': b'x'} TypeError: BufferedWriter.write() takes no keyword arguments
+BufferedWriter write () {'s': 'x'} TypeError: BufferedWriter.write() takes no keyword arguments
+BufferedWriter write () {} TypeError: BufferedWriter.write() takes exactly one argument (0 given)
+BufferedWriter seek () {'pos': 0} TypeError: BufferedWriter.seek() takes no keyword arguments
+BufferedWriter seek () {'cookie': 0} TypeError: BufferedWriter.seek() takes no keyword arguments
+BufferedWriter seek (0,) {'whence': 0} TypeError: BufferedWriter.seek() takes no keyword arguments
+BufferedWriter seek () {} TypeError: seek expected at least 1 argument, got 0
+BufferedWriter truncate () {'pos': 0} TypeError: truncate() got an unexpected keyword argument 'pos'
+BufferedWriter truncate (0,) {'pos': 0} TypeError: truncate() takes at most 1 argument (2 given)
+TextIOWrapper write () {'b': b'x'} TypeError: TextIOWrapper.write() takes no keyword arguments
+TextIOWrapper write () {'s': 'x'} TypeError: TextIOWrapper.write() takes no keyword arguments
+TextIOWrapper write () {} TypeError: TextIOWrapper.write() takes exactly one argument (0 given)
+TextIOWrapper seek () {'pos': 0} TypeError: TextIOWrapper.seek() takes no keyword arguments
+TextIOWrapper seek () {'cookie': 0} TypeError: TextIOWrapper.seek() takes no keyword arguments
+TextIOWrapper seek (0,) {'whence': 0} TypeError: TextIOWrapper.seek() takes no keyword arguments
+TextIOWrapper seek () {} TypeError: seek expected at least 1 argument, got 0
+TextIOWrapper truncate () {'pos': 0} TypeError: TextIOWrapper.truncate() takes no keyword arguments
+TextIOWrapper truncate (0,) {'pos': 0} TypeError: TextIOWrapper.truncate() takes no keyword arguments
+TextIOWrapper read () {'size': 1} TypeError: TextIOWrapper.read() takes no keyword arguments
+TextIOWrapper readline () {'size': 1} TypeError: TextIOWrapper.readline() takes no keyword arguments
+TypeError: TextIOWrapper.write() takes no keyword arguments TypeError: TextIOWrapper.write() takes exactly one argument (0 given) TypeError: TextIOWrapper.seek() takes no keyword arguments TypeError: TextIOWrapper.truncate() takes no keyword arguments TypeError: TextIOWrapper.read() takes no keyword arguments
+3 1 2 1
+'a' 'b\n' 0 1 1

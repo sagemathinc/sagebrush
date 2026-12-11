@@ -356,3 +356,22 @@ def round2_zlib():
 
 
 round2_zlib()
+
+
+# ---- #6401: BufferedReader's parameters are positional-only, C's: a keyword is refused before anything else (a
+# subclass's call obj.m(...) names the defining class, as CPython does); truncate's message is C's older parser's;
+# positional calls unchanged
+def round3_keywords():
+    class R(io.BufferedReader): pass
+    def br(): return io.BufferedReader(io.BytesIO(b'abc\ndef'))
+    for name, a, kw in (('read', (), {'size': 2}), ('read', (1,), {'size': 2}), ('read', (), {'n': 2}), ('peek', (), {'size': 1}),
+                        ('read1', (), {'size': 1}), ('readline', (), {'size': 1}), ('seek', (0,), {'whence': 0}),
+                        ('seek', (), {'pos': 0}), ('seek', (), {}), ('truncate', (), {'pos': 0}), ('truncate', (0,), {'pos': 0}),
+                        ('truncate', (), {'x': 1, 'y': 2}), ('read', (2,), {}), ('peek', (1,), {}), ('read1', (1,), {}),
+                        ('readline', (1,), {}), ('seek', (1, 0), {})):
+        show('6401 ' + name + repr((a, kw)), lambda: getattr(br(), name)(*a, **kw))
+    show('6401 subclass', lambda: R(io.BytesIO(b'abc')).read(size=1))
+    show('6401 subclass seek', lambda: R(io.BytesIO(b'abc')).seek(target=0))
+
+
+round3_keywords()

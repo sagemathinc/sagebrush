@@ -1042,3 +1042,27 @@ class RBig(io.RawIOBase):
 
 bw = io.BufferedWriter(RBig())
 print(t(bw.tell), t(lambda: bw.seek(0)))
+
+
+# (a subclass's call obj.m(...) names the defining class, as CPython does for that call form)
+print("-- #6401: BufferedWriter's and TextIOWrapper's parameters are positional-only, C's: a keyword refused first")
+
+
+class TW(io.TextIOWrapper):
+    pass
+
+
+for mk in (lambda: io.BufferedWriter(io.BytesIO()), lambda: io.TextIOWrapper(io.BytesIO(b"ab\ncd"))):
+    for name, a, kw in (("write", (), {"b": b"x"}), ("write", (), {"s": "x"}), ("write", (), {}), ("seek", (), {"pos": 0}),
+                        ("seek", (), {"cookie": 0}), ("seek", (0,), {"whence": 0}), ("seek", (), {}), ("truncate", (), {"pos": 0}),
+                        ("truncate", (0,), {"pos": 0}), ("read", (), {"size": 1}), ("readline", (), {"size": 1})):
+        o = mk()
+        if name in ("read", "readline") and isinstance(o, io.BufferedWriter):
+            continue  # (BufferedIOBase's and IOBase's, from io)
+        print(type(o).__name__, name, a, kw, t(lambda: getattr(o, name)(*a, **kw)))
+print(t(lambda: TW(io.BytesIO()).write(s="x")), t(lambda: TW(io.BytesIO()).write()), t(lambda: TW(io.BytesIO()).seek(cookie=0)),
+      t(lambda: TW(io.BytesIO()).truncate(pos=0)), t(lambda: TW(io.BytesIO()).read(size=1)))
+bw = io.BufferedWriter(io.BytesIO())
+tw = io.TextIOWrapper(io.BytesIO(b"ab\ncd"))
+print(t(lambda: bw.write(b"xyz")), t(lambda: bw.seek(1)), t(lambda: bw.truncate(2)), t(lambda: bw.truncate()))
+print(t(lambda: tw.read(1)), t(lambda: tw.readline()), t(lambda: tw.seek(0, 0)), t(lambda: tw.write("x")), t(lambda: tw.truncate(None)))

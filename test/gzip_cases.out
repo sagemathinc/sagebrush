@@ -271,3 +271,22 @@ f9 EOFError Compressed file ended before the end-of-stream marker was reached
 (b'', True, False, b'x')
 (b'', True, False, b'rest')
 (b'', False, True, b'') (b'', True, False, b'')
+6401 read((), {'size': 2}) TypeError BufferedReader.read() takes no keyword arguments
+6401 read((1,), {'size': 2}) TypeError BufferedReader.read() takes no keyword arguments
+6401 read((), {'n': 2}) TypeError BufferedReader.read() takes no keyword arguments
+6401 peek((), {'size': 1}) TypeError BufferedReader.peek() takes no keyword arguments
+6401 read1((), {'size': 1}) TypeError BufferedReader.read1() takes no keyword arguments
+6401 readline((), {'size': 1}) TypeError BufferedReader.readline() takes no keyword arguments
+6401 seek((0,), {'whence': 0}) TypeError BufferedReader.seek() takes no keyword arguments
+6401 seek((), {'pos': 0}) TypeError BufferedReader.seek() takes no keyword arguments
+6401 seek((), {}) TypeError seek expected at least 1 argument, got 0
+6401 truncate((), {'pos': 0}) TypeError truncate() got an unexpected keyword argument 'pos'
+6401 truncate((0,), {'pos': 0}) TypeError truncate() takes at most 1 argument (2 given)
+6401 truncate((), {'x': 1, 'y': 2}) TypeError truncate() takes at most 1 keyword argument (2 given)
+6401 read((2,), {}) b'ab'
+6401 peek((1,), {}) b'abc\ndef'
+6401 read1((1,), {}) b'a'
+6401 readline((1,), {}) b'a'
+6401 seek((1, 0), {}) 1
+6401 subclass TypeError BufferedReader.read() takes no keyword arguments
+6401 subclass seek TypeError BufferedReader.seek() takes no keyword arguments
