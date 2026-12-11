@@ -182,3 +182,29 @@ def r2_bilinear_cross():
     buf = io.BytesIO(); fig.savefig(buf, format="png", dpi=100); buf.seek(0); im = plt.imread(buf); h, w = im.shape[:2]
     return tuple(int(round(255 * c)) for c in im[h // 2, w // 2][:3])
 case("r2 bilinear crossing 0, centre", r2_bilinear_cross)
+# ---- round 3: the Axes joining reads the view settled by the other's margins (matplotlib's sharex sets
+# other.get_xlim() on it); data added after still autoscales it
+def r3_join(how, after=False):
+    def f():
+        fig = plt.figure(); a = fig.add_subplot(131); a.plot([0, 3], [0, 1])
+        if how != "pending": a.get_xlim()
+        matplotlib.rcParams["axes.xmargin"] = .3
+        if how == "add_subplot":
+            c = fig.add_subplot(133, sharex=a)
+        else:
+            c = fig.add_subplot(133); c.sharex(a)
+        if after: c.plot([0, 10], [0, 1])
+        return r(c.get_xlim()), r(a.get_xlim())
+    return f
+for how in ("add_subplot", "sharex", "pending"):
+    case("r3 joiner reads " + how, r3_join(how))
+case("r3 joiner, data after", r3_join("sharex", True))
+def r3_join_y():
+    fig = plt.figure(); a = fig.add_subplot(131); a.bar([1, 2], [1, 3]); a.get_ylim()
+    matplotlib.rcParams["axes.ymargin"] = .3; c = fig.add_subplot(133, sharey=a); return r(c.get_ylim())
+case("r3 joiner reads y", r3_join_y)
+case("r3 log round (1000, 1e5)", r2_loground((1000, 1e5), False))
+def r3_exact_decades():
+    matplotlib.rcParams["axes.autolimit_mode"] = "round_numbers"; matplotlib.rcParams["axes.xmargin"] = 0
+    fig, ax = plt.subplots(); ax.set_xscale("log"); ax.plot([1000, 1e5], [0, 1]); return g10(ax.get_xlim())
+case("r3 log round exact decades, no margin", r3_exact_decades)

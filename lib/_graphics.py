@@ -2007,9 +2007,9 @@ def _mpl_log_autoscale(lo, hi, margin, stickies=(), warned=None, key=""):
         lo = minpos
     # (sticky values only with a margin, as matplotlib's autoscale_view collects them)
     lob, hib = _mpl_sticky_bounds(lo, hi, [v for v in stickies if v > 0] if margin else ())
-    if margin:
-        # (matplotlib's LogTransform there and back: log10, then exp(v ln 10), its inverse for base 10; past the
-        # doubles numpy's exp is inf, with its warning)
+    if True:
+        # (matplotlib's LogTransform there and back, a zero margin too (its delta 0): log10, then exp(v ln 10), its
+        # inverse for base 10; past the doubles numpy's exp is inf, with its warning)
         lt, ht = math.log10(lo), math.log10(hi)
         d = (ht - lt) * margin
 

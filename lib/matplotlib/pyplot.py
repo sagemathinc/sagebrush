@@ -1830,6 +1830,13 @@ class Axes:
                 self._opts[k] = other._opts[k]
             else:
                 self._opts.pop(k, None)
+        # (then other's limits read, by other, over the group joined (the joiner's pending autoscale too, with other's
+        # margins), and set on this Axes, as matplotlib's sharex does: a view held, new data still autoscaling it)
+        settled = other._xlim() if a == "x" else other._ylim()
+        if other._opts.get(a + "min") is None and other._opts.get(a + "max") is None:
+            for g in other._group(a):
+                g._opts["_" + a + "view"] = (min(settled), max(settled))
+                g._opts.pop("_" + a + "view_auto", None)
 
     def _take_fixed(self, a, other):
         if other._opts.get("_" + a + "fixed"):
