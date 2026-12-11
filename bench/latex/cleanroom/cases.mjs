@@ -253,8 +253,8 @@ const G_WRAP_FIRST_WORD = String.raw`
 @misc{wb, key = {wb}, note = {${"漢"} ${"x".repeat(75)}}}
 `;
 // (#5733: an @string keeps the spaces at its ends, so they survive "#"; spaces from pieces side by side are one; a
-//  field's own ends are trimmed. White space is space, tab, CR and LF only; an @string's own name in its definition
-//  is empty)
+//  field's own ends are trimmed. White space is space, tab, CR and LF only, after a title's ":" too; an @string's
+//  own name in its definition is empty; a macro name folds A-Z only)
 const G_STRING_SPACES = String.raw`
 @string{label = "Prefix "}
 @string{lead = "  Lead"}
@@ -282,6 +282,13 @@ const G_STRING_SPACES = String.raw`
 @misc{n, title = "A" # nbsp # "B", note = "${"\u00a0"}C${"\u00a0\u00a0"}D${"\u00a0"}"}
 @misc{m, title = "A" # thin # "B", note = "C" # thin # " " # thin # "D"}
 @misc{l, title = "A${"\t\r\n"}B", note = "C${"\v\f"}D"}
+@string{CAF${"\u00c9"} = "Alpha"}
+@string{caf${"\u00e9"} = CAF${"\u00c9"} # "Beta"}
+@string{Mx = "One"}
+@string{mX = MX # "Two"}
+@misc{k, title = caf${"\u00e9"}, note = caf${"\u00c9"} # mx}
+@misc{j, title = "Title:" # nbsp # "Second Word", note = "Note:${"\u2009"}Third Word"}
+@misc{i, title = "Title:${"\v"}Second Word", note = "Note:" # sp # "Third Word"}
 `;
 export const BIB = [
   { id: "all-types", bib: ALL_TYPES, cite: ["*"] },

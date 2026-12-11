@@ -1,5 +1,9 @@
 \begin{thebibliography}{10}
 
+\bibitem{k}
+Alphabeta.
+\newblock AlphaTwo.
+
 \bibitem{o}
 Asuffix.
 \newblock BQ Z.
@@ -46,6 +50,14 @@ Q r.
 
 \bibitem{t}
 S prefix.
+
+\bibitem{i}
+Title:second word.
+\newblock Note: Third Word.
+
+\bibitem{j}
+Title: second word.
+\newblock Note: Third Word.
 
 \bibitem{r}
 X y.

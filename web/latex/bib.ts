@@ -9,6 +9,9 @@ import { PLAIN_MACROS, nameParts, plainBbl, titleCase } from "./bib-plain";
 type Entry = import("./bib-plain").Entry;
 export type Bib = { entries: Map<string, Entry>; strings: Map<string, string> };
 
+/** A macro name as BibTeX compares it: only A-Z folded, so "CAFÉ" and "cafÉ" are one macro and "café" another. */
+const macroName = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
+
 export const newBib = (): Bib => ({ entries: new Map(), strings: new Map(PLAIN_MACROS) });
 
 /** One .bib's @string's and entries added to `bib` (its @string's are seen by the files after it, as BibTeX reads them in
@@ -40,7 +43,7 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
       if (c === "{") { const e = balanced(i); out += text.slice(i + 1, e); i = e + 1; }
       else if (c === '"') { let d = 0, j = i + 1; for (; j < n; j++) { if (text[j] === "{") d++; else if (text[j] === "}") d--; else if (text[j] === '"' && d <= 0) break; else if (nextEntry(j)) break; } out += text.slice(i + 1, j); i = j + 1; }
       else if (c !== undefined && /[0-9]/.test(c)) { const re = /[0-9]+/y; re.lastIndex = i; out += re.exec(text)![0]; i = re.lastIndex; }
-      else { const id = ident(); if (id === null) break; const lid = id.toLowerCase(); out += lid === self ? "" : bib.strings.get(lid) ?? ""; }
+      else { const id = ident(); if (id === null) break; const lid = macroName(id); out += lid === self ? "" : bib.strings.get(lid) ?? ""; }
       ws();
       if (text[i] === "#") { i++; continue; }
       break;
@@ -67,7 +70,7 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
       ws(); const name = ident(); ws();
       if (!name || text[i] !== "=") continue;
       i++;
-      bib.strings.set(name.toLowerCase(), value(name.toLowerCase()));
+      bib.strings.set(macroName(name), value(macroName(name)));
       ws(); if (text[i] === close) i++;
       continue;
     }

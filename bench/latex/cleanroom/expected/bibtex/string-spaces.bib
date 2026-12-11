@@ -26,3 +26,10 @@
 @misc{m, title = "A" # thin # "B", note = "C" # thin # " " # thin # "D"}
 @misc{l, title = "A	
 B", note = "CD"}
+@string{CAFÉ = "Alpha"}
+@string{café = CAFÉ # "Beta"}
+@string{Mx = "One"}
+@string{mX = MX # "Two"}
+@misc{k, title = café, note = cafÉ # mx}
+@misc{j, title = "Title:" # nbsp # "Second Word", note = "Note: Third Word"}
+@misc{i, title = "Title:Second Word", note = "Note:" # sp # "Third Word"}
