@@ -104,35 +104,50 @@ def _signed(w):
     return w - 4294967296 if w >= 2147483648 else w
 
 
+def _kind(sess, call):
+    """The session's kind code (kind + 100 * normal kind + 10000 * sample kind), read from .Random.seed[1] as R
+    reads it: (code, the seed vector, or None when there is none or it was ignored).  The kinds are the
+    session's, kept when .Random.seed is removed; an ignored .Random.seed resets them to the defaults."""
+    v = sess.globals.get(".Random.seed")
+    if v is None:
+        return getattr(sess, "rng_code", CODE), None
+    message = None
+    if not isinstance(v, RVector) or v.type != "integer":
+        kind = "NULL" if v is NULL else v.type if isinstance(v, (RVector, RList)) else None
+        if kind is None:
+            raise NotSupported("a .Random.seed of this kind of value")
+        message = "'.Random.seed' is not an integer vector but of type '%s', so ignored" % kind
+    else:
+        code = v.data[0] if v.data else None
+        if code is None or not 0 <= code <= 11000:
+            message = "'.Random.seed[1]' is not a valid integer, so ignored"
+        elif (code % 10000) // 100 > 5:
+            message = "'.Random.seed[1]' is not a valid Normal type, so ignored"
+        elif code % 100 > 7:
+            message = "'.Random.seed[1]' is not a valid RNG kind so ignored"
+        elif code % 100 == 5:
+            message = "'.Random.seed[1] = 5' but no user-supplied generator, so ignored"
+        elif code % 100 != 3:
+            raise NotSupported("random numbers from a .Random.seed of another RNG kind than Mersenne-Twister")
+    if message is not None:
+        # (ignored: R seeds afresh at once, with the default kinds, so the next read doesn't warn again)
+        sess.warn(message, call)
+        sess.rng_code = CODE
+        _put_seed(sess, _random_seed())
+        return CODE, sess.globals[".Random.seed"]
+    sess.rng_code = code
+    return code, v
+
+
 class _State:
     """The session's generator, read from .Random.seed and written back by put()."""
 
     def __init__(self, sess, call):
         self.sess = sess
-        self.code = CODE
-        v = sess.globals.get(".Random.seed")
+        self.code, v = _kind(sess, call)
         if v is None:
             self._fresh()
             return
-        if not isinstance(v, RVector) or v.type != "integer":
-            kind = "NULL" if v is NULL else v.type if isinstance(v, (RVector, RList)) else None
-            if kind is None:
-                raise NotSupported("a .Random.seed of this kind of value")
-            sess.warn("'.Random.seed' is not an integer vector but of type '%s', so ignored" % kind, call)
-            self._fresh()
-            return
-        code = v.data[0] if v.data else None
-        if code is None or not 0 <= code <= 11000:
-            return self._ignored("'.Random.seed[1]' is not a valid integer, so ignored", call)
-        if (code % 10000) // 100 > 5:
-            return self._ignored("'.Random.seed[1]' is not a valid Normal type, so ignored", call)
-        kind = code % 100
-        if kind > 7:
-            return self._ignored("'.Random.seed[1]' is not a valid RNG kind so ignored", call)
-        if kind == 5:
-            return self._ignored("'.Random.seed[1] = 5' but no user-supplied generator, so ignored", call)
-        if kind != 3:
-            raise NotSupported("random numbers from a .Random.seed of another RNG kind than Mersenne-Twister")
         if len(v.data) < N + 2:
             raise RError("'.Random.seed' has wrong length", call)
         words = [2147483648 if w is None else w % 4294967296 for w in v.data[2:N + 2]]
@@ -147,12 +162,7 @@ class _State:
             words, pos = _sgenrand(4357), N
         elif pos == 0 or pos > N:
             pos = N
-        self.code = code
         self.mt = _MT(words, pos)
-
-    def _ignored(self, message, call):
-        self.sess.warn(message, call)
-        self._fresh()
 
     def _fresh(self):
         self.mt = _MT(_scramble(_random_seed()), N)
@@ -169,6 +179,23 @@ class _State:
         u = int(BIG * u) + self.unif()
         from .dist import _qnorm_std
         return _qnorm_std(u / BIG, True, False)
+
+    def index(self, n):
+        """An index in [0, n): R's Rejection (16-bit chunks of uniforms, enough for ceil(log2 n) bits, redrawn
+        while the masked value isn't below n) or, for sample.kind = "Rounding", floor(n u)."""
+        if self.code // 10000 == 0:
+            return int(n * self.unif())
+        if n <= 0:
+            return 0
+        bits = (n - 1).bit_length()
+        mask = (1 << bits) - 1
+        while True:
+            v = 0
+            for _ in range(bits // 16 + 1):
+                v = 65536 * v + int(65536 * self.unif())
+            v &= mask
+            if v < n:
+                return v
 
     def put(self):
         words, pos = self.mt.state()
@@ -195,15 +222,27 @@ def set_seed(sess, call, args):
             sess.warn(warning, call)
         if seed is None:
             raise RError("supplied seed is not a valid integer", call)
-    # (the kinds are kept from a .Random.seed of the default generator)
-    v = sess.globals.get(".Random.seed")
-    code = CODE
-    if isinstance(v, RVector) and v.type == "integer" and v.data and v.data[0] is not None and \
-            0 <= v.data[0] <= 11000 and v.data[0] % 100 == 3 and (v.data[0] % 10000) // 100 <= 5:
-        code = v.data[0]
+    # (the session's kinds are kept, as R keeps them)
+    code, _ = _kind(sess, call)
     _put_seed(sess, seed, code)
     sess.visible = False
     return NULL
+
+
+_KINDS = ("Wichmann-Hill", "Marsaglia-Multicarry", "Super-Duper", "Mersenne-Twister", "Knuth-TAOCP",
+          "user-supplied", "Knuth-TAOCP-2002", "L'Ecuyer-CMRG")
+_NORMAL_KINDS = ("Buggy Kinderman-Ramage", "Ahrens-Dieter", "Box-Muller", "user-supplied", "Inversion",
+                 "Kinderman-Ramage")
+_SAMPLE_KINDS = ("Rounding", "Rejection")
+
+
+def rngkind(sess, call, args):
+    """RNGkind(): the session's kinds, without seeding.  Changing a kind is refused."""
+    for name, v in args:
+        if v not in (MISSING, NULL):
+            raise NotSupported("RNGkind(%s =)" % name)
+    code, _ = _kind(sess, call)
+    return RVector("character", [_KINDS[code % 100], _NORMAL_KINDS[(code % 10000) // 100], _SAMPLE_KINDS[code // 10000]])
 
 
 def _count(sess, v, call):
@@ -286,4 +325,133 @@ def rnorm(sess, call, args):
     return _draws(sess, call, args, [("mean", 0.0), ("sd", 1.0)], _norm)
 
 
-ENTRIES = {"set.seed": set_seed, "runif": runif, "rnorm": rnorm}
+_INT_MAX = 2147483647
+
+
+def _sample_error(message, call, via):
+    """R's error from sample.int: through sample(), it names sample.int's call in sample's body, with both
+    frames on the "Calls:" line."""
+    if via is None:
+        return RError(message, call)
+    from .parse import parse
+    err = RError(message, parse("sample.int(%s, size, replace, prob)" % via)[0])
+    err.frames = ("sample", "sample.int")
+    return err
+
+
+def _whole(v):
+    """A numeric argument's first element as a float (NaN for NA), or None when it isn't a number."""
+    cls = v.attrs.get("class") if isinstance(v, RVector) and v.attrs else None
+    if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double") or not v.data or cls is not None:
+        return None
+    e = v.data[0]
+    return math.nan if e is None else float(e)
+
+
+def _replace_flag(v, call, via):
+    if isinstance(v, RVector) and v.data and v.type in ("logical", "integer", "double"):
+        e = v.data[0]
+        if e is not None and e == e:
+            return bool(e)
+    elif isinstance(v, RVector) and v.data and v.type == "character":
+        e = v.data[0]
+        if e in ("TRUE", "true", "T", "True"):
+            return True
+        if e in ("FALSE", "false", "F", "False"):
+            return False
+    raise _sample_error("invalid 'replace' argument", call, via)
+
+
+def _sample_int(sess, call, n, size, replace, prob, via=None):
+    """sample.int's draws: n (a float), size (an R value or MISSING), replace (an R value or MISSING); prob must
+    be NULL.  The result is integer (double past the integer range), 1-based."""
+    if prob not in (MISSING, NULL):
+        raise NotSupported("sample() and sample.int() with prob =")
+    if n != n:
+        raise NotSupported("sample.int() of an NA population")
+    if math.isinf(n):
+        sess.warn("NAs introduced by coercion to integer range", call if via is None else _sample_error("", call, via).call)
+        raise _sample_error("invalid first argument", call, via)
+    if n < 0:
+        raise _sample_error("invalid first argument", call, via)
+    n = int(n)
+    rep = False if replace is MISSING else _replace_flag(replace, call, via)
+    if size is MISSING:
+        k = n
+    else:
+        if isinstance(size, RVector) and size.type == "logical":
+            raise _sample_error("invalid 'size' argument", call, via)
+        k = _whole(size)
+        if k is None:
+            raise NotSupported("sample() and sample.int() with this kind of size")
+        if k != k or k < 0 or math.isinf(k):
+            raise _sample_error("invalid 'size' argument", call, via)
+        k = int(k)
+    if n == 0 and k > 0:
+        raise _sample_error("invalid first argument", call, via)
+    if not rep and k > n:
+        raise _sample_error("cannot take a sample larger than the population when 'replace = FALSE'", call, via)
+    hashed = not rep and n > 10000000 and k <= n / 2
+    kind = "double" if n > _INT_MAX else "integer"
+    temps = [] if rep or hashed else [(n, "integer")]
+    with mem.reserve(k, kind, *temps):
+        st = _State(sess, call)
+        out = []
+        if rep:
+            for _ in range(k):
+                out.append(st.index(n) + 1)
+        elif hashed:
+            # (a large population, at most half of it drawn: indices drawn again while already taken)
+            seen = set()
+            while len(out) < k:
+                j = st.index(n)
+                if j not in seen:
+                    seen.add(j)
+                    out.append(j + 1)
+        else:
+            # (each draw from the population left, the last element moved into the drawn one's place)
+            pool = list(range(n))
+            m = n
+            for _ in range(k):
+                j = st.index(m)
+                out.append(pool[j] + 1)
+                m -= 1
+                pool[j] = pool[m]
+        st.put()
+        return RVector(kind, [float(x) for x in out] if kind == "double" else out)
+
+
+def sample_int(sess, call, args):
+    a = dict(args)
+    if a.get("useHash", MISSING) is not MISSING:
+        raise NotSupported("sample.int(useHash =)")
+    n = _whole(a["n"])
+    if n is None:
+        raise NotSupported("sample.int() of this kind of n")
+    return _sample_int(sess, call, n, a.get("size", MISSING), a.get("replace", MISSING), a.get("prob", MISSING))
+
+
+def sample(sess, call, args):
+    a = dict(args)
+    x = a["x"]
+    size, replace, prob = a.get("size", MISSING), a.get("replace", MISSING), a.get("prob", MISSING)
+    n = _whole(x) if isinstance(x, RVector) and x.type in ("integer", "double") and len(x.data) == 1 else None
+    if n is not None and math.isfinite(n) and n >= 1:
+        # (a single number of at least 1: a sample of 1:x)
+        return _sample_int(sess, call, n, x if size is MISSING else size, replace, prob, via="x")
+    if x is NULL:
+        length = 0
+    elif isinstance(x, (RVector, RList)):
+        length = len(x.data)
+    else:
+        raise NotSupported("sample() of this kind of value")
+    idx = _sample_int(sess, call, float(length), size, replace, prob, via="length(x)")
+    from .access import index
+    if isinstance(x, RVector) and x.attrs and "dim" in x.attrs:
+        # (x[i] with one index drops a matrix's dim and dimnames)
+        x = RVector(x.type, x.data, {k: v for k, v in x.attrs.items() if k not in ("dim", "dimnames")} or None)
+    return index(sess, call, [(None, x), (None, idx)])
+
+
+ENTRIES = {"set.seed": set_seed, "runif": runif, "rnorm": rnorm, "sample": sample, "sample.int": sample_int,
+           "RNGkind": rngkind}

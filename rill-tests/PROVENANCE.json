@@ -743,6 +743,11 @@
    "out_sha256": "e3d773ef31dee1357ffdd2bb592c36ce1617b17476a5f4fb19ebb072e64eb174",
    "r_sha256": "008c5bdf4a5a41594911ba7f33191082a76dc8528db83202870c6745588e199a"
   },
+  "rill-tests/rng/test_3.R": {
+   "cases": 25,
+   "out_sha256": "0f325a2e308daa685da5756aec50184bf684efff7426eb1327e3cfd1bdac0bd2",
+   "r_sha256": "1956e59da0969b77d15dcbe166cccbf4407c96a870a413ddfe1bdff5b439c828"
+  },
   "rill-tests/stats/test_1.R": {
    "cases": 14,
    "out_sha256": "bb99320085565f3f8c62fe63fc814729352cf1aa3b02dd8bc34144bcca1f9e5c",

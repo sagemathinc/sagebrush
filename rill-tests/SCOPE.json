@@ -88,6 +88,7 @@
   "rill-tests/print/test_11.R",
   "rill-tests/print/test_12.R",
   "rill-tests/rng/test_2.R",
+  "rill-tests/rng/test_3.R",
   "rill-tests/stats/test_2.R",
   "rill-tests/stats/test_3.R",
   "rill-tests/stats/test_4.R",
