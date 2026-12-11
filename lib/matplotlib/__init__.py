@@ -40,6 +40,8 @@ class RcParams(dict):
         check = _VALIDATE.get(key)
         if check is not None:
             value = check(key, value)
+        elif type(d[key]) is bool:
+            value = _v_bool(key, value)  # (every key of a boolean default: matplotlib's validate_bool)
         elif type(d[key]) is float and type(value) is not bool:
             if isinstance(value, int):
                 value = float(value)
@@ -374,7 +376,49 @@ def _v_legend_loc(key, v):
     raise ValueError("Key %s: %s is not a valid legend location." % (key, v))
 
 
+def _v_bool(key, v):
+    """matplotlib's validate_bool: 't', 'y', 'yes', 'on', 'true', '1' (any case), 1 and True are True; 'f', 'n',
+    'no', 'off', 'false', '0', 0 and False are False; anything else ValueError, nothing set"""
+    b = v.lower() if isinstance(v, str) else v
+    try:
+        if b in ("t", "y", "yes", "on", "true", "1", 1, True):
+            return True
+        if b in ("f", "n", "no", "off", "false", "0", 0, False):
+            return False
+    except TypeError:  # (an unhashable or uncomparable value)
+        pass
+    raise ValueError("Key %s: Cannot convert %r to bool" % (key, v))
+
+
+def _v_date_converter(key, v):
+    if v not in ("auto", "concise"):
+        raise ValueError("Key %s: %r is not a valid value for date.converter; supported values are ['auto', 'concise']"
+                         % (key, v))
+    return v
+
+
+_DATETIME64 = _re.compile(r"^[+-]?\d{4,}(-(\d{2})(-(\d{2})([T ](\d{2})(:(\d{2})(:(\d{2})(\.\d+)?)?)?)?)?)?$")
+
+
+def _v_date_epoch(key, v):
+    """matplotlib's _validate_date: a string numpy.datetime64 parses (a year, a month, a day, a time to fractions of
+    a second, in ISO form, a real one), kept as given"""
+    m = _DATETIME64.match(v) if isinstance(v, str) else None
+    ok = m is not None
+    if ok:
+        import calendar
+        mo, d, h, mi, sec = (int(g) if g else None for g in (m.group(2), m.group(4), m.group(6), m.group(8), m.group(10)))
+        year = int(v.split("-")[0] or v.split("-")[1]) if not v.startswith(("-", "+")) else int(v[1:].split("-")[0])
+        ok = (mo is None or 1 <= mo <= 12) and (d is None or 1 <= d <= calendar.monthrange(year if 1 <= year <= 9999
+                                                                                            else 2000, mo)[1]) \
+            and (h is None or h <= 23) and (mi is None or mi <= 59) and (sec is None or sec <= 59)
+    if not ok:
+        raise ValueError("Key %s: %r should be a string that can be parsed by numpy.datetime64" % (key, v))
+    return v
+
+
 _VALIDATE = {
+    "date.converter": _v_date_converter, "date.epoch": _v_date_epoch,
     "legend.fontsize": _v_fontsize, "legend.loc": _v_legend_loc, "legend.title_fontsize": _v_fontsize_none,
     "axes.facecolor": _v_color, "axes.edgecolor": _v_color, "axes.labelcolor": _v_color,
     "axes.titlecolor": _v_color_or_auto, "text.color": _v_color, "xtick.color": _v_color,

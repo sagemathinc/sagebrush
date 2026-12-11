@@ -427,7 +427,18 @@ def _list(v, keep_none=False):
         if not isinstance(v, list):
             # (a 0-d array: its one value)
             v = [v]
-    return [t if isinstance(t, (list, tuple)) or (keep_none and t is None) else float(t) for t in v]
+    return [t if isinstance(t, (list, tuple)) or (keep_none and t is None) else _coord(t) for t in v]
+
+
+def _coord(t):
+    """a plotted coordinate as a float; a date or a datetime refused: matplotlib converts it on a date axis (days
+    since rcParams['date.epoch'], with date ticks and labels), which Sagebrush doesn't have yet, so a date's own
+    float() (a subclass's __float__) is never taken for its place"""
+    import datetime as _dt
+    if isinstance(t, _dt.date):
+        raise NotImplementedError("dates as coordinates (matplotlib's date axes, matplotlib.dates) are not supported by "
+                                  "Sagebrush's matplotlib yet")
+    return float(t)
 
 
 def _given_values(v):
