@@ -223,6 +223,31 @@ fn progress_is_published_during_the_call() {
     assert!(matches!(seen[..], [t] if 0 < t && t < total), "progress was seen mid-call, below the end's {total}: {seen:?}");
 }
 
+/// The Euclid gcd above publishes at each of its loop's Stop polls, not
+/// only once near its end (which the watcher's single value above cannot
+/// tell apart): recorded on the computing thread, so the same on any
+/// machine, the published values rise from 0 to the charge in steps of at
+/// most 2^17 (a poll every 2^16 polled units; the units counted but not
+/// polled between two polls, copies, are far fewer), and the last is the
+/// end's, equal to the charge.
+#[cfg(feature = "test-hooks")]
+#[test]
+fn the_euclid_loop_publishes_at_each_poll() {
+    let m = Modulus::new(65537);
+    let f = poly(2000, 11, &m);
+    let mut meter = acct();
+    let ((), seen) = with_publishes_recorded(|| metered_with(&mut meter, Some(Progress::new()), || drop(np::gcd(&f[..900], &f[1000..1800], &m))));
+    let total = meter.used();
+    let totals: Vec<u64> = seen.iter().map(|u| u.total().unwrap()).collect();
+    assert_eq!(totals.last(), Some(&total), "the end's publish equals the charge: {totals:?}");
+    assert!(total > 8 << 16, "a long gcd, many polls: {total}");
+    let mut prev = 0;
+    for &t in &totals {
+        assert!(prev <= t && t - prev <= 1 << 17, "a step from {prev} to {t} (of {total}): progress lost between polls: {totals:?}");
+        prev = t;
+    }
+}
+
 /// metered needs an accounting meter (it charges after the work).
 #[test]
 #[should_panic(expected = "accounting meter")]
