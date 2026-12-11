@@ -777,7 +777,7 @@ for (const order of ["B-first", "A-first"]) {
   const certs = async (h) => (await all("SELECT host FROM fleet_host_certs WHERE host = ?1", h.host)).length;
   const spent = async (g) => (await all("SELECT approval FROM fleet_pairing_approvals WHERE pairing = ?1", g.pairing)).length;
   const head = f.seq - 1;
-  const direct = async (g, seqOf) => {
+  const direct = async (f, g, seqOf) => {
     const stub = { ...core, verifyApproval: async (bytes, ctx) => { const a = await core.verifyApproval(bytes, ctx); return { ...a, chain_seq: seqOf(a.chain_seq) }; } };
     const deps = { signedWrites: true, session: async () => ({ kind: "ok", account: f.account, reauthMs: NOW, identity: async () => null }) };
     const body = JSON.stringify({ pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing), cert: await certOf(f, g.h) });
@@ -788,11 +788,25 @@ for (const order of ["B-first", "A-first"]) {
   };
   const g = await asked("cs-guard");
   for (const [what, seqOf] of [["head + 1", (s) => s + 1], ["head + 1000", (s) => s + 1000], ["head + 0.5", (s) => s + 0.5], ["NaN", () => NaN], ["the head as a string", (s) => String(s)]]) {
-    const r = await direct(g, seqOf);
+    const r = await direct(f, g, seqOf);
     ok(r.status === 403 && r.json?.error === "approval_stale" && (await certs(g.h)) === 0 && (await spent(g)) === 0, `CS-G: an approval the core passes with chain_seq ${what}: the route's own 403 approval_stale, nothing certified or spent`, r.json);
   }
-  const r = await direct(g, (s) => s);
+  const r = await direct(f, g, (s) => s);
   ok(head === 0 && r.status === 200 && (await certs(g.h)) === 1 && (await spent(g)) === 1, "CS-G: the same seam with chain_seq exactly the head: certified (so the refusals above are the guard's)", r.json);
+  // (below the head: an approval and a certificate signed at seq 0, then a policy entry moves the head to 1 while the
+  //  native signer stays authorized; the real route certifies it, and the seam's 0.5, below the head but no integer, is
+  //  still the guard's approval_stale)
+  const f2 = await fleetOf(), g2 = await asked("cs-below"), g3 = await asked("cs-frac");
+  const early = { pairing: g2.pairing, approval: await approvalOf(f2, g2.h, g2.pairing), cert: await certOf(f2, g2.h) };
+  const prev = (await one("SELECT hash FROM fleet_chain_hashes WHERE fleet = ?1 AND seq = ?2", f2.fleet, f2.seq - 1)).hash;
+  const policy = await core.seal("sb.device-chain.v1", f2.sN, { ...f2.body("policy", { policy: { require_native_for_widening: true } }), prev }, f2.N);
+  const rp = await call("/api/fleet/v1/chain", { body: policy, headers: { "x-test-account": f2.account, "x-test-reauth-ms": String(NOW), "x-fleet-expect-account": f2.account, "x-fleet-expect-reauth-ms": String(NOW) } });
+  ok(rp.status === 200, "CS-G: the policy entry moving the head to 1 is appended", rp.json);
+  f2.seq++;
+  const rf = await direct(f2, g3, () => 0.5);
+  ok(rf.status === 403 && rf.json?.error === "approval_stale" && (await certs(g3.h)) === 0 && (await spent(g3)) === 0, "CS-G: at head 1, an approval the core passes with chain_seq 0.5: approval_stale, nothing certified or spent", rf.json);
+  const re = await approveAs(f2, early);
+  ok(re.status === 200 && (await certs(g2.h)) === 1 && (await spent(g2)) === 1, "CS-G: an approval and certificate signed at seq 0, approved through the real route at head 1: certified, the approval spent", re.json);
 }
 
 console.log(`${count - failures}/${count} passed`);
