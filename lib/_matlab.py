@@ -5962,7 +5962,10 @@ def round_(nargout, x, n=None, kind=None):
         # (round(x, 'TieBreaker', ...) and other name-value options: not supported)
         raise _err("round: the option '%s' is not supported in Sagebrush." % _text(n))
     d = _int_arg(n)
-    t = _text(kind).lower() if kind is not None and _istext(kind) else ("decimals" if kind is None else None)
+    # (the rounding type is one text: a character row or a string scalar, not a
+    # character matrix such as ['deci'; 'mals'])
+    one_text = kind is not None and _istext(kind) and (_dims(kind)[0] <= 1 if type(kind) is Char else _numel(kind) == 1)
+    t = _text(kind).lower() if one_text else ("decimals" if kind is None else None)
     if t not in ("decimals", "significant"):
         raise _err("round: the rounding type must be 'decimals' or 'significant'.")
     cls = class_(x)
@@ -5970,19 +5973,113 @@ def round_(nargout, x, n=None, kind=None):
         # (round's page: with N, X is single or double)
         raise _err("round: with a number of digits, X must be single or double, not %s." % cls)
     A = _farr(x)
-    if t == "significant":
-        with np.errstate(divide="ignore"):
-            e = np.floor(np.log10(np.abs(np.where(A == 0, 1, A)))) + 1
-        s = 10.0 ** (d - e)
-        r = _round_c(A * s) / s
-    elif d >= 0:
-        s = 10.0 ** d
-        r = _round_c(A * s) / s
+    sig = t == "significant"
+    if A.dtype.kind == "c":
+        # (each part rounded on its own, as the real path rounds it, its own decade for
+        # 'significant', as round's page says complex parts are rounded independently)
+        r = _cplx(_round_digits(_contig(A.real), d, sig), _round_digits(_contig(A.imag), d, sig))
     else:
-        s = 10.0 ** (-d)
-        r = _round_c(A / s) * s
+        r = _round_digits(A, d, sig)
     # (the input's class, as round's page says: single stays single)
     return _finish(r, cls)
+
+
+def _multiple_of_tenth_power(A, k):
+    """which doubles of the real array A are exact multiples of 10^-k, k >= 0: x*2^k is an
+    integer (x is a binary fraction, and 5^k is odd); every double is one from k = 1075"""
+    if k >= 1075:
+        return np.ones(A.shape, dtype=bool)
+    Y = A
+    while k > 0:
+        # (a power of two scales exactly; an overflow to Inf is a large integer)
+        step = min(k, 1000)
+        with np.errstate(over="ignore"):
+            Y = Y * 2.0 ** step
+        k -= step
+    return np.floor(Y) == Y
+
+
+def _decade(A):
+    """e with 10^(e-1) <= |x| < 10^e for each finite nonzero x of the real array A, exactly:
+    log10 rounds (log10(999999999999999.5) is 15), so near a power of ten it is checked"""
+    from fractions import Fraction
+    with np.errstate(divide="ignore"):
+        L = np.log10(np.abs(A))
+    e = (np.floor(L) + 1).astype(np.int64)
+    for i in np.flatnonzero(np.abs(L - np.round(L)) < 1e-6):
+        q = abs(Fraction(float(A.flat[i])))
+        k = int(e.flat[i])
+        while q >= Fraction(10) ** k:
+            k += 1
+        while q < Fraction(10) ** (k - 1):
+            k -= 1
+        e.flat[i] = k
+    return e
+
+
+def _round_exact(x, k):
+    """x rounded to a multiple of 10^-k, half away from zero, on x's exact value, then to
+    the nearest double, once"""
+    from fractions import Fraction
+    p = Fraction(10) ** k
+    q = abs(Fraction(x)) * p
+    m = int(q + Fraction(1, 2))
+    try:
+        v = float(Fraction(m) / p)
+    except OverflowError:
+        v = _math.inf
+    return _math.copysign(v, x)
+
+
+def _round_digits(A, d, significant):
+    """round(A, d) or round(A, d, 'significant') of a real double array: x rounded to a
+    multiple of 10^-k (k = d, or d - e with e x's decade), half away from zero.  An x that is
+    already such a multiple is kept (round(0.375, 27), round(2^50 - 0.5, 1)); with an exact
+    power of ten and a scaled value below 2^52, x*10^k (or x/10^-k) rounded and scaled back,
+    as before; any other x, where the power or the scaling is not exact (round(1e-300, 10,
+    'significant'), round(100000, 1, 'significant')), on its exact value (_round_exact)"""
+    A = np.asarray(A, dtype=np.float64)
+    r = A.copy()
+    fin = np.isfinite(A) & (A != 0)
+    if not np.any(fin):
+        return r
+    if significant:
+        K = np.zeros(A.shape, dtype=np.int64)
+        K[fin] = d - _decade(A[fin])
+    else:
+        K = np.full(A.shape, d, dtype=np.int64)
+    todo = fin.copy()
+    for k in np.unique(K[fin]):
+        if k > 22:
+            # (an exact multiple is kept: round(0.375, 27))
+            sel = fin & (K == k)
+            todo[sel] = ~_multiple_of_tenth_power(A[sel], int(k))
+    # (beyond every finite double: a multiple of 10^310 rounds to 0)
+    big = todo & (K < -309)
+    r[big] = 0.0 * A[big]
+    todo &= ~big
+    with np.errstate(over="ignore", invalid="ignore"):
+        for k in np.unique(K[todo]):
+            sel = todo & (K == k)
+            k = int(k)
+            if 0 <= k <= 22:
+                s = 10.0 ** k
+                Y = A[sel] * s
+                ok = np.abs(Y) < 2.0 ** 52
+                vals = np.where(ok, _round_c(Y) / s, np.nan)
+            elif -22 <= k < 0:
+                s = 10.0 ** -k
+                Y = A[sel] / s
+                ok = np.abs(Y) < 2.0 ** 52
+                vals = np.where(ok, _round_c(Y) * s, np.nan)
+            else:
+                ok = np.zeros(int(np.sum(sel)), dtype=bool)
+                vals = np.zeros(ok.shape)
+            src = A[sel]
+            for j in np.flatnonzero(~ok):
+                vals[j] = _round_exact(float(src[j]), k)
+            r[sel] = vals
+    return r
 
 
 @_bi("abs")
