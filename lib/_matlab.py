@@ -2198,10 +2198,21 @@ class Handle:
         self.cls = cls
 
     def call(self, nargout, args):
-        # (resolved again when a class has loaded since: its methods may now take the name, _CD_GEN)
-        if self.target is None or (self.gen != _CD_GEN[0] and self.gen >= 0):
+        # (resolved again when a class has loaded since: its methods may now take the name, _CD_GEN; a handle bound to
+        # a program's own function keeps it, as MATLAB's handle keeps the file it found, TESTS on #11587)
+        if self.target is None or (self.gen != _CD_GEN[0] and self.gen >= 0 and type(self.target) is not Function):
             self.target = fn(self.name, cls=self.cls)
             self.gen = _CD_GEN[0]
+        if type(self.target) is Function and self.name in _CDM:
+            # (bound to a program's function, which it keeps; called with an object whose class has a method of the
+            # name, that method, as MATLAB's dispatch picks it)
+            for a in args:
+                if type(a) is Obj or type(a) is ObjArr:
+                    m = a.cls.methods.get(self.name)
+                    if m is not None and not m[2]:
+                        _cd()._check_method(a.cls, self.name, m[1], self.cls)
+                        return m[0].call(nargout, list(args))
+                    break
         return self.target.call(nargout, args)
 
 

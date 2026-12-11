@@ -851,6 +851,7 @@ test("isequal, final review: uncalled handles keep the file they were made with;
     fs.writeFileSync(join(d, "main.m"), [
       "addpath('a'); f=@audit_target; addpath('b'); g=@audit_target; disp([isequal(f,g) isequaln(f,g) f() g()])",
       "h=@sin; h(0); s = SinThing(); k=@sin; disp([isequal(h,k) isequaln(h,k) k(s)])",
+      "rmpath('b'); rmpath('a'); addpath('a'); f2=@audit_target; addpath('b'); g2=@audit_target; s2 = SinThing(); disp([isequal(f2,g2) f2() g2() isequal(f2,g2)])",
       "e1 = MException('Audit:Failure','message'); e2 = MException('Audit:Failure','message');",
       "try, throw(e1), catch x, end",
       "try, throw(e2), catch y, end",
@@ -858,7 +859,7 @@ test("isequal, final review: uncalled handles keep the file they were made with;
     ].join("\n") + "\n");
     const r = execFileSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--matlab", "main.m"], { cwd: d, encoding: "utf8", timeout: 600000 });
     const out = r.split("\n").map((l: string) => l.trim()).filter(Boolean);
-    assert.deepEqual(out, ["0     0    11    22", "1     1     5", "0   0   1"], out.join("\n"));
+    assert.deepEqual(out, ["0     0    11    22", "1     1     5", "0    11    22     0", "0   0   1"], out.join("\n"));
   } finally {
     rmSync(d, { recursive: true, force: true });
   }
