@@ -34,6 +34,7 @@ other half) are CPython's.
 | `chr(0xd800) + chr(0xdc00)` | a str of two code points | `NotImplementedError` |
 | `(chr(0xd800) + chr(0xdc00)) == chr(0x10000)` | `False` | `NotImplementedError` (from the `+`) |
 | `len(chr(0xd800))`, `repr(chr(0xdc00))` | `1`, `'\udc00'` | the same |
+| `re.sub('.', '\\g<0>\udc00', '\ud800')` (a group and a literal in one replacement) | a str of two code points | `NotImplementedError` |
 
 Ruling: November 29, 2026.  Pinned by `test/python-deviations.test.ts`.
 

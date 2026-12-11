@@ -806,8 +806,8 @@ type Repl = { call: any } | { tmpl: Piece[] } | { literal: any } | { other: Piec
 function replOf(p: PyPattern, repl: any): Repl {
   // (callable() as the builtin decides it)
   if (typeof repl === "function" || lookupType(typeOf(repl), "__call__") !== undefined) return { call: repl };
-  const text = typeof repl === "string" ? repl : repl instanceof StrLayout ? (repl.$v as string) : undefined;
-  const b = text === undefined ? O.bufferOf(repl) : undefined;
+  const text = typeof repl === "string" ? repl : repl instanceof StrLayout ? subclassText(repl) : undefined;
+  const b = text === undefined ? templateBuffer(repl) : undefined;
   if (text === undefined && b === undefined) raise(T.TypeError, `decoding to str: need a bytes-like object, ${typeName(repl)} found`);
   const own = b !== undefined ? Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1") : text!;
   if (p.isBytes ? b !== undefined : text !== undefined) return { tmpl: templatePieces(p, own) };
@@ -817,6 +817,37 @@ function replOf(p: PyPattern, repl: any): Repl {
   if (!pieces.some((x) => "group" in x)) return { literal: repl };
   const lits = pieces.map((x) => ("lit" in x ? x.lit : "")).join("");
   return { other: pieces, lits: p.isBytes ? lits : new PyBytes(new Uint8Array(Buffer.from(lits, "latin1"))) };
+}
+
+// (a str subclass's template read as CPython's template tokenizer reads it: by indexing it, its own __getitem__
+// where it has one, until an IndexError)
+function subclassText(repl: any): string {
+  const v = repl.$v as string;
+  // (no backslash: the template is literal, never tokenized, as CPython's)
+  if (!v.includes("\\") || lookupType(typeOf(repl), "__getitem__") === lookupType(T.str, "__getitem__")) return v;
+  let out = "";
+  for (let i = 0; ; i++) {
+    if ((i & 1023) === 1023) O.pollInterrupt();
+    let c: any;
+    try {
+      c = O.getitem(repl, i);
+    } catch (e: any) {
+      if (isinstance(e, T.IndexError)) break;
+      throw e;
+    }
+    out += str(c);
+  }
+  return out;
+}
+// (a bytes-like template's bytes, as CPython takes them through the buffer protocol: a subclass's own __buffer__ where
+// it has one)
+function templateBuffer(repl: any): Uint8Array | undefined {
+  const t = typeOf(repl);
+  if (repl instanceof PyBytes && t !== T.bytes && t !== T.bytearray && lookupType(t, "__buffer__") !== undefined && lookupType(t, "__buffer__") !== lookupType(T.bytearray, "__buffer__") && lookupType(t, "__buffer__") !== lookupType(T.bytes, "__buffer__")) {
+    const mv = O.lookupSpecial(repl, "__buffer__")(repl, 0);
+    return O.bufferOf(mv);
+  }
+  return O.bufferOf(repl);
 }
 
 function subImpl(p: PyPattern, repl: any, string: any, count: any): [any, number] {
@@ -850,7 +881,11 @@ function subImpl(p: PyPattern, repl: any, string: any, count: any): [any, number
     }
     seams.push(out.length);
     if ("tmpl" in r) {
-      out += expandPieces(r.tmpl, pm);
+      // (each piece's ends a seam too: a group and a literal, or two groups, never join lone surrogates)
+      for (const x of r.tmpl) {
+        out += "lit" in x ? x.lit : (pm.m[x.group] ?? "");
+        seams.push(out.length);
+      }
       piece++;
     } else if ("literal" in r) add(r.literal);
     else if ("other" in r) {

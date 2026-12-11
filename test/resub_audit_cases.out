@@ -1,0 +1,5 @@
+2 str subclass getitem ('aY', 'zxzx')
+2 plain subclass '[a]b'
+3 buffer export b'a'
+3 plain bytearray b'[a]b'
+ok ('ba', ('aaaa', 2))

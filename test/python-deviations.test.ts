@@ -17,6 +17,7 @@ test("a lone surrogate is never joined into a pair: NotImplementedError; lone su
   assert.equal(run("try:\n    chr(0xd800) + chr(0xdc00)\nexcept NotImplementedError:\n    print('refused')"), "refused");
   assert.equal(run("try:\n    print((chr(0xd800) + chr(0xdc00)) == chr(0x10000))\nexcept NotImplementedError:\n    print('refused')"), "refused");
   assert.equal(run("print(len(chr(0xd800)), repr(chr(0xdc00)), ''.join([chr(0xd800), 'a']) == chr(0xd800) + 'a')"), "1 '\\udc00' True");
+  assert.equal(run("import re\ntry:\n    re.sub('.', '\\\\g<0>' + chr(0xdc00), chr(0xd800))\nexcept NotImplementedError:\n    print('refused')"), "refused");
 });
 
 test("a list changed and changed back while it sorts: no error (CPython's is a ValueError); a change left is CPython's", () => {
