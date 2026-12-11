@@ -86,6 +86,9 @@ export function resolve(scope: Scope, name: string): Resolution {
   // (a class's annotation scope: a name the class declares global is the
   // globals', not looked up in its namespace, as CPython's)
   if (scope.annotation && scope.parent!.kind === "class" && scope.parent!.globals.has(name)) return { kind: "global" };
+  // (a name the class binds, an annotation-only one too: its namespace, then the globals, as CPython's
+  // LOAD_FROM_DICT_OR_GLOBALS, never an enclosing function's)
+  if (scope.annotation && scope.parent!.kind === "class" && scope.parent!.bound.has(name) && !scope.parent!.nonlocals.has(name)) return { kind: "class", outer: { kind: "global" } };
   if (scope.kind === "class" || (scope.annotation && scope.parent!.kind === "class")) return { kind: "class", outer: resolveFree(scope.parent!, name) };
   return resolveFree(scope.parent!, name);
 }
@@ -216,7 +219,9 @@ class Collector {
 
   func(node: object, name: string, p: A.Params, body: () => void) {
     const fs = this.newScope("function", name, node);
-    const names = [...p.args.map((a) => a.name), ...(p.vararg ? [p.vararg] : []), ...p.kwonly.map((a) => a.name), ...(p.kwarg ? [p.kwarg] : [])];
+    // (in CPython's co_varnames order: the positional parameters, the keyword-only ones, then *args and **kwargs, so
+    // locals() lists them so)
+    const names = [...p.args.map((a) => a.name), ...p.kwonly.map((a) => a.name), ...(p.vararg ? [p.vararg] : []), ...(p.kwarg ? [p.kwarg] : [])];
     for (const n of names) {
       if (fs.bound.has(n)) throw new SyntaxErr(`duplicate argument '${n}' in function definition`, (node as any).line ?? 0);
       fs.bound.add(n);
@@ -261,7 +266,9 @@ class Collector {
         }
         // (an annotated name without a value is the scope's own, as CPython's DEF_LOCAL: in a class, its body then
         // reads it from the class namespace and the globals, never from an enclosing function)
+        // (a class's is bound without the BOUND mark: annotationOnly() tells it from an assignment)
         if (st.value) this.bindTarget(t);
+        else if (this.s.kind === "class") this.bind(t.id, 0);
         else if (this.s.kind !== "module") this.bind(t.id);
         this.mark(this.s, t.id, ANNOT);
         return;
@@ -406,8 +413,9 @@ class Collector {
         // The first iterable is evaluated in the enclosing scope.
         this.expr(e.generators[0].iter);
         const cs = this.newScope("comp", e.kind === "gen" ? "<genexpr>" : `<${e.kind}comp>`, e);
+        // (not inlined in an annotation scope that can see a class's namespace, as CPython's symtable)
         if (e.kind === "gen") cs.isGenerator = true;
-        else cs.inlined = true;
+        else cs.inlined = !(this.s.annotation && this.s.parent !== null && this.s.parent.kind === "class");
         const saved = this.s;
         this.s = cs;
         e.generators.forEach((g, i) => {
@@ -499,4 +507,10 @@ function targetNames(t: A.Expr): string[] {
     default:
       return [];
   }
+}
+
+/** A class body's name bound only by an annotation without a value (`x: int`): its namespace never holds it unless
+ * something else puts it there, so a direct call of a builtin of that name (locals(), eval()) is still that builtin's. */
+export function annotationOnly(s: Scope, name: string): boolean {
+  return s.kind === "class" && s.bound.has(name) && ((s.before.get(name) ?? 0) & BOUND) === 0;
 }

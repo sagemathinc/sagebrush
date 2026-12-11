@@ -12,3 +12,14 @@ SyntaxError no binding for nonlocal 'x' found
 SyntaxError no binding for nonlocal 'x' found
 SyntaxError no binding for nonlocal 'a' found
 free in locals ([['i', 'y', 'z']], [7])
+1 del twice NameError name 'r' is not defined
+2 locals dict
+2 eval 5
+2 exec 6
+3 captured ([(2, 2)], [(2, 2)])
+4 shadowed [['i']]
+5 class annot '<listcomp>'
+6 order ([['flag', 'args', 'i']], ['flag', 'args'])
+8 class nonlocal 4
+9 annot read 'global'
+11 annot locals [['format', 'i']]

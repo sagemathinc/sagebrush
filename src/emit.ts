@@ -2,7 +2,7 @@
 // the shapes of generated code.
 
 import * as A from "./ast";
-import { Scope, resolve, Resolution, SyntaxErr, implicitClassDict } from "./scope";
+import { Scope, resolve, Resolution, SyntaxErr, implicitClassDict, annotationOnly } from "./scope";
 
 const BIN: Record<string, string> = { "+": "add", "-": "sub", "*": "mul", "/": "truediv", "//": "floordiv", "%": "mod", "**": "pow", "<<": "lshift", ">>": "rshift", "&": "and", "|": "or", "^": "xor", "@": "matmul", "sage/": "sagediv", "sage**": "sagepow" };
 const CMP: Record<string, string> = { "<": "lt", "<=": "le", ">": "gt", ">=": "ge", "==": "eq", "!=": "ne" };
@@ -156,7 +156,7 @@ export class Emitter {
     return this.moduleNames.has(id);
   }
 
-  load(id: string): string {
+  load(id: string, raw = false): string {
     // (naming super in a function of a class gives the class its cell, as in
     // CPython, whatever the name is used for)
     if (id === "super" && this.fn.scope.kind !== "class" && this.fn.scope.kind !== "module") {
@@ -167,7 +167,7 @@ export class Emitter {
     const r = resolve(this.fn.scope, id);
     // (a class body reading a name it declares nonlocal: its namespace first (a prepared one may have it), then the
     // cell, as CPython's LOAD_FROM_DICT_OR_DEREF; a store still goes to the cell)
-    if (this.fn.scope.kind === "class" && r.kind === "free" && this.fn.scope.nonlocals.has(id)) return this.loadRes({ kind: "class", outer: r }, id);
+    if (!raw && this.fn.scope.kind === "class" && (r.kind === "free" || r.kind === "classcell") && this.fn.scope.nonlocals.has(id)) return this.loadRes({ kind: "class", outer: r } as any, id);
     return this.loadRes(r, id);
   }
   // the JS name of a class's cell (scope.ts: cellName), the class now making one
@@ -760,7 +760,7 @@ export class Emitter {
     if (f.k !== "Name" || (!unpacked && ((e.keywords.length !== 0 && !byName) || e.args.some((a) => a.k === "Starred")))) return null;
     const names = ["globals", "locals", "vars", "dir", "eval", "exec"];
     const r = resolve(this.fn.scope, f.id);
-    const isGlobal = r.kind === "global" || (r.kind === "class" && r.outer.kind === "global" && !this.fn.scope.bound.has(f.id));
+    const isGlobal = r.kind === "global" || (r.kind === "class" && r.outer.kind === "global" && (!this.fn.scope.bound.has(f.id) || annotationOnly(this.fn.scope, f.id)));
     if (!names.includes(f.id) || !isGlobal || this.moduleBinds(f.id)) return null;
     const n = e.args.length;
     if ((f.id === "vars" || f.id === "dir") && n !== 0) return null;
@@ -781,12 +781,32 @@ export class Emitter {
         }
         const names: string[] = [];
         const add = (x: string) => void (names.includes(x) || names.push(x));
-        if (b.kind === "function" && !b.annotation) {
+        // (the names every inlined comprehension of the outermost one binds, the nested ones' too: CPython isolates
+        // them for the whole comprehension, so one not bound where locals() is called is absent, the function's own
+        // value of that name hidden)
+        const hidden = new Set<string>();
+        const collect = (c: Scope) => {
+          for (const x of c.bound) if (!c.globals.has(x)) hidden.add(x);
+          for (const k of c.children.values()) if (k.kind === "comp" && k.inlined) collect(k);
+        };
+        collect(chain[0]);
+        const own = new Set<string>();
+        for (const c of chain) for (const x of c.bound) if (!c.globals.has(x)) own.add(x);
+        if (b.kind === "function") {
           for (const x of b.bound) if (!b.globals.has(x)) add(x);
-          for (const x of b.before.keys()) if (x !== "__class__" && resolve(b, x).kind === "free") add(x);
+          for (const x of b.before.keys()) if (x !== "__class__" && !own.has(x) && resolve(b, x).kind === "free") add(x);
         }
+        // (the free variables the comprehensions read: inlined, they are the enclosing function's, or the class
+        // body's, as CPython's)
+        for (const c of chain) for (const x of c.before.keys()) if (x !== "__class__" && !own.has(x) && resolve(scope, x).kind === "free") add(x);
         for (const c of chain) for (const x of c.bound) if (!c.globals.has(x)) add(x);
+        // (an annotation scope's format parameter first, as its own locals() lists it; a class-visible one inlines
+        // no comprehension)
+        const pre = b.kind === "function" && b.annotation ? ["format"] : [];
+        if (pre.length) names.unshift(...pre.filter((x) => !names.includes(x)));
         const vals = names.map((x) => {
+          if (pre.includes(x) && !own.has(x)) return ANNOT_FORMAT;
+          if (hidden.has(x) && !own.has(x)) return "undefined";
           const r = resolve(scope, x);
           return r.kind === "local" || r.kind === "free" ? js(x) : "undefined";
         });
@@ -1272,7 +1292,8 @@ export class Emitter {
           this.useClass();
           return this.w(`classCellGet(${this.cellOf(r.scope)}); ${this.cellOf(r.scope)}.v = undefined;`);
         }
-        this.w(`${this.load(t.id)}; ${js(t.id)} = undefined;`);
+        // (the cell itself checked, not the class namespace a nonlocal read looks in first: del x twice is NameError)
+        this.w(`${this.load(t.id, true)}; ${js(t.id)} = undefined;`);
         this.fn.assigned.delete(t.id);
         return;
       }

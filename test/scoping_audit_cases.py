@@ -88,3 +88,79 @@ def outer():
 
 
 print("free in locals", outer())
+
+
+# Codex final-round rows: del of a class nonlocal checks the cell; a class's annotation-only name leaves builtins
+# locals/eval/exec direct; comprehension locals() with captured, shadowed and format names; parameter order; no
+# inlining in a class's annotation scope; a class nonlocal __class__ read namespace-first; annotation reads of a
+# class-bound name through the globals.
+def show(label, f):
+    try: print(label, repr(f()))
+    except Exception as e: print(label, type(e).__name__, e)
+# 1
+def t1():
+    x = 1
+    class C:
+        nonlocal x
+        locals()['x'] = 10
+        del x
+        try:
+            del x
+            r = 'second ok'
+        except NameError as e:
+            r = 'NameError'
+    return r
+show("1 del twice", t1)
+# 2
+class C2:
+    locals: object
+    print("2 locals", type(locals()).__name__)
+class C3:
+    eval: object
+    x = 5
+    print("2 eval", eval('x'))
+class C4:
+    exec: object
+    x = 6
+    exec('print("2 exec", x)')
+# 3
+def o3():
+    x = 2
+    def inner():
+        return [(x, locals()['x']) for i in (0,)]
+    class K:
+        r = [(x, locals()['x']) for i in (0,)]
+    return inner(), K.r
+show("3 captured", o3)
+# 4
+def t4():
+    x = 42
+    return [[x for x in sorted(locals())] for i in (1,)]
+show("4 shadowed", t4)
+# 5
+class C5:
+    x: [(lambda: None).__qualname__ for i in (0,)]
+show("5 class annot", lambda: C5.__annotations__['x'][0].split('.')[-2])
+# 6
+def f6(*args, flag): return [list(locals()) for i in (0,)], list(locals())
+show("6 order", lambda: f6(1, flag=2))
+# 8
+class Outer:
+    def m(self): return __class__
+    class Inner:
+        nonlocal __class__
+        locals()['__class__'] = 4
+        try: print("8 class nonlocal", __class__)
+        except NameError as e: print("8 class nonlocal NameError")
+# 9
+x9 = 'global'
+def f9():
+    x9 = 'closure'
+    class C:
+        x9: int
+        y: x9
+    return C.__annotations__['y']
+show("9 annot read", f9)
+# 11
+def f11(x: [sorted(locals()) for i in (1,)]): pass
+show("11 annot locals", lambda: f11.__annotations__['x'])
