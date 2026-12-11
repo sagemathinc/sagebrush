@@ -48,3 +48,29 @@ seps (?s:[^/.][^/]*)\z str
 9 builtin delattr AttributeError 'builtin_function_or_method' object has no attribute 'missing' and no __dict__ for setting new attributes
 9 function delattr AttributeError 'function' object has no attribute 'missing'
 9 object delattr AttributeError 'object' object has no attribute 'missing' and no __dict__ for setting new attributes
+[*x] ['[0]', '[0]', 'NotImplementedError', 'ValueError']
+(*x,) ['(0,)', '(0,)', 'NotImplementedError', 'ValueError']
+list ['[0]', '[0]', 'NotImplementedError', 'ValueError']
+tuple ['(0,)', '(0,)', "(b'a', b'b')", '(9,)']
+extend ['[0]', '[0]', 'NotImplementedError', 'ValueError']
++= ['[0]', '[0]', 'NotImplementedError', 'ValueError']
+f(*x) ['(0,)', '(0,)', "(b'a', b'b')", '(9,)']
+sorted ['[0]', '[0]', 'NotImplementedError', 'ValueError']
+set ['[0]', '[0]', "[b'a', b'b']", '[9]']
+isdisjoint ['True', 'True', 'True', 'False']
+min ['0', '0', "b'a'", '9']
+sum ['0', '0', 'TypeError', '9']
+zip ['[(0,)]', '[(0,)]', "[(b'a',), (b'b',)]", '[(9,)]']
+dict.fromkeys ['{0: None}', '{0: None}', "{b'a': None, b'b': None}", '{9: None}']
+str.join ["'0'", "'0'", '"b\'a\'-b\'b\'"', "'9'"]
+enumerate ['[(0, 0)]', '[(0, 0)]', "[(0, b'a'), (1, b'b')]", '[(0, 9)]']
+dict pairs {'a': 1}
+update pairs {'a': 1}
+dict N keys {'a': 1}
+splat N keys {'a': 1}
+xor N keys [('a', 1)]
+lh star ValueError __length_hint__() should return >= 0
+lh ext ValueError __length_hint__() should return >= 0
+gen star ValueError __len__() should return >= 0
+gen ext ValueError __len__() should return >= 0
+inherit ValueError __len__() should return >= 0

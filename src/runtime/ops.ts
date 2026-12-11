@@ -2363,20 +2363,8 @@ export function pollInterrupt() {
   if (takeCtrlC()) raise(T.KeyboardInterrupt);
 }
 
-// (a list or tuple subclass with its own __iter__, about to be iterated into a list: its __len__ asked first, as
-// CPython's list_extend asks PyObject_LengthHint, so a negative length is its ValueError; a TypeError from it is
-// no hint)
-function subclassLengthHint(x: any): void {
-  if (!Array.isArray(x) || arrayByItems(x)) return;
-  try {
-    len(x);
-  } catch (e: any) {
-    if (!isinstance(e, T.TypeError)) throw e;
-  }
-}
 export function toArray(x: any): any[] {
   if (arrayByItems(x)) return x.slice();
-  subclassLengthHint(x);
   const it = iter(x);
   if (it instanceof DictIter) return it.rest();
   const out: any[] = [];
@@ -2391,12 +2379,24 @@ export function toArray(x: any): any[] {
 // base __iter__, by its items; anything else item by item, so the items before an error stay appended)
 export function listExtend(a: any[], b: any): void {
   if (arrayByItems(b)) {
+    // (a subclass keeping the base __iter__ is asked its length hint too: only an exact list or tuple is list_extend's
+    // fast path)
+    if ((b as any).$cls !== undefined && b !== a) lengthHint(b);
     const n = b.length;
     for (let i = 0; i < n; i++) a.push(b[i]);
     return;
   }
-  subclassLengthHint(b);
-  forEach(b, (v) => void a.push(v));
+  // (its iterator taken first, then its length hint asked, as list_extend's order; no other consumer asks one)
+  const it = iter(b);
+  lengthHint(b);
+  forEach(it, (v) => void a.push(v));
+}
+// (a list or tuple display's starred item, [*x] or (*x,): CPython's LIST_EXTEND, so list_extend's iterator and
+// length hint)
+export function listItems(x: any): any[] {
+  const a: any[] = [];
+  listExtend(a, x);
+  return a;
 }
 
 // `a, b = x`. Too many values: CPython 3.14 says how many only for an
@@ -2546,6 +2546,7 @@ export function dictCopy(d: PyDict): PyDict {
   for (const [k, v] of d.$m) dictSet(r, dictKeyOf(d, k), v);
   return r;
 }
+const NO_KEYS = {};
 export function dictUpdate(d: PyDict, other: any) {
   // (by its table only when its type keeps dict's __iter__, as CPython's dict_merge; a subclass with its own goes
   // through keys() and [])
@@ -2555,15 +2556,20 @@ export function dictUpdate(d: PyDict, other: any) {
   }
   // (a dict subclass with its own __iter__: its keys() found as any attribute, an instance's own too, as CPython's
   // PyMapping_Keys calls it, every key taken first, then each looked up)
+  // (one with no keys attribute at all is an iterable of pairs, as dict_update_arg's fallback)
   if (other instanceof PyDict) {
-    for (const k of toArray(callObj(getattr(other, "keys"), []))) dictSet(d, k, getitem(other, k));
-    return;
-  }
-  const keys = special(other, "keys");
-  if (keys !== undefined) {
-    // (every key taken first, as CPython's PyMapping_Keys, then each looked up)
-    for (const k of toArray(keys(other))) dictSet(d, k, getitem(other, k));
-    return;
+    const keysFn = getattr(other, "keys", NO_KEYS);
+    if (keysFn !== NO_KEYS) {
+      for (const k of toArray(callObj(keysFn, []))) dictSet(d, k, getitem(other, k));
+      return;
+    }
+  } else {
+    const keys = special(other, "keys");
+    if (keys !== undefined) {
+      // (every key taken first, as CPython's PyMapping_Keys, then each looked up)
+      for (const k of toArray(keys(other))) dictSet(d, k, getitem(other, k));
+      return;
+    }
   }
   let i = 0;
   forEach(other, (item) => {

@@ -250,3 +250,63 @@ show("9 builtin delattr", lambda: delattr(len, 'missing'))
 def f(): pass
 show("9 function delattr", lambda: delattr(f, 'missing'))
 show("9 object delattr", lambda: delattr(object(), 'missing'))
+
+
+# Codex round 2 rows: a length hint only where CPython's list_extend asks one ([*x], (*x,), list(), sorted, extend,
+# +=), after the iterator is taken; never for tuple(), f(*x), set, min and the rest; a dict subclass with no keys
+# attribute merged as pairs, and keys() returning a list subclass.
+calls = []
+class HL(list):
+    def __iter__(self): return iter((len(calls),))
+    def __len__(self): calls.append(1); return 1
+class HT(tuple):
+    def __iter__(self): return iter((len(calls),))
+    def __len__(self): calls.append(1); return 1
+class HN(list):
+    def __iter__(self): return super().__iter__()
+    def __len__(self): raise NotImplementedError("length unavailable")
+class HNeg(list):
+    def __iter__(self): yield 9
+    def __len__(self): return -1
+def ext(x): a = []; a.extend(x); return a
+def iad(x): a = []; a += x; return a
+ops = [("[*x]", lambda x: [*x]), ("(*x,)", lambda x: (*x,)), ("list", list), ("tuple", tuple), ("extend", ext), ("+=", iad),
+       ("f(*x)", lambda x: (lambda *a: a)(*x)), ("sorted", sorted), ("set", lambda x: sorted(set(x))), ("isdisjoint", lambda x: {9}.isdisjoint(x)), ("min", min), ("sum", sum), ("zip", lambda x: list(zip(x))), ("dict.fromkeys", dict.fromkeys), ("str.join", lambda x: '-'.join(map(str, x))), ("enumerate", lambda x: list(enumerate(x)))]
+for name, f in ops:
+    out = []
+    for mk in (lambda: HL([0]), lambda: HT((0,)), lambda: HN([b'a', b'b']), lambda: HNeg([1])):
+        calls.clear()
+        try: out.append(repr(f(mk())))
+        except Exception as e: out.append(type(e).__name__)
+    print(name, out)
+class PD(dict):
+    def __iter__(self): return iter(self.items())
+    def __getattribute__(self, n):
+        if n == 'keys': raise AttributeError('keys')
+        return super().__getattribute__(n)
+d = PD(a=1)
+def upd():
+    u = {}; u.update(d); return u
+for name, f in (("dict pairs", lambda: dict(d)), ("update pairs", upd)):
+    try: print(name, f())
+    except Exception as e: print(name, type(e).__name__, e)
+class K(dict):
+    def __iter__(self): return super().__iter__()
+    def keys(self): return HN(['a'])
+k = K(a=1)
+for name, f in (("dict N keys", lambda: dict(k)), ("splat N keys", lambda: {**k}), ("xor N keys", lambda: sorted(k.items() ^ {}.items()))):
+    try: print(name, f())
+    except Exception as e: print(name, type(e).__name__, e)
+class LH(list):
+    def __iter__(self): yield 9
+    def __len__(self): raise TypeError
+    def __length_hint__(self): return -1
+for name, f in (("lh star", lambda: [*LH()]), ("lh ext", lambda: [].extend(LH()))):
+    try: print(name, f())
+    except Exception as e: print(name, type(e).__name__, e)
+class G:
+    def __iter__(self): return iter((8,))
+    def __len__(self): return -1
+for name, f in (("gen star", lambda: [*G()]), ("gen ext", lambda: [].extend(G())), ("inherit", lambda: [*type('L2', (list,), {'__len__': lambda s: -1})([7])])):
+    try: print(name, f())
+    except Exception as e: print(name, type(e).__name__, e)
