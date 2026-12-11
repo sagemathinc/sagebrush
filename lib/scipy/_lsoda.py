@@ -1013,14 +1013,22 @@ class _State:
         self.snapshot = (0.0, 0.0, 0.0, 0, 0, 0, 0, 0)
 
 
+# SciPy 1.18.1 converts an ndarray that func or Dfun returns to float64 by
+# NumPy's 'safe' rule, before any shape check (black-box runs): a complex,
+# object or string array is refused, never cast with a ComplexWarning.
+def _safe_float(r):
+    if isinstance(r, np.ndarray) and r.dtype.kind not in "biuf":
+        raise TypeError("Cannot cast %s from %r to dtype('float64') according to the rule 'safe'"
+                        % ("scalar" if r.ndim == 0 else "array data", r.dtype))
+
+
 # Ported from SciPy 1.18.1 (BSD-3): scipy/integrate/_odepackmodule.c,
 # ode_function_thunk. A fresh array deliberately isolates solver state.
 def _rhs_thunk(func, args, n, tfirst):
     def f(tv, yv, out):
         ya = np.array(yv, dtype=float)
         r = func(float(tv), ya, *args) if tfirst else func(ya, float(tv), *args)
-        if isinstance(r, np.ndarray) and r.ndim == 0 and r.dtype.kind not in "biuf":
-            raise TypeError("Cannot cast scalar from %r to dtype('float64') according to the rule 'safe'" % (r.dtype,))
+        _safe_float(r)
         # The common small-RHS list and scalar cases need no temporary
         # ndarray. Convert each original result after checking its container;
         # the general path retains shape and safe-scalar error behavior.
@@ -1053,6 +1061,7 @@ def _jac_thunk(jac, args, n, tfirst, col_deriv):
     def j(tv, yv):
         ya = np.array(yv, dtype=float)
         r = jac(float(tv), ya, *args) if tfirst else jac(ya, float(tv), *args)
+        _safe_float(r)
         a = np.asarray(r, dtype=float)
         if a.ndim > 2:
             raise RuntimeError("The Jacobian array must be two dimensional, but got ndim=%d." % a.ndim)
