@@ -26,3 +26,12 @@ print(nsolve(x**3, 1))
 print(nsolve(x**2 - Rational(1, 10**20), 1))
 print(nsolve(x**4, 1))
 print(nsolve(x**2, 0.5))
+# a root far from the start, and high powers (ENGINE review of #12095)
+print(nsolve(x - 1e17, 0))
+print(nsolve(x - 1e20, 0))
+for n in (1000, 10000):
+    try:
+        print(nsolve(x**n - 2, 1.01))
+    except ValueError as e:
+        m = str(e)
+        print("ValueError", m.split(" (")[0], "|", m.split("\n")[-1])

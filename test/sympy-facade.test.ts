@@ -799,6 +799,14 @@ print(nsolve(x**3, 1))
 print(nsolve(x**2 - Rational(1, 10**20), 1))
 print(nsolve(x**4, 1))
 print(nsolve(x**2, 0.5))
+print(nsolve(x - 1e17, 0))
+print(nsolve(x - 1e20, 0))
+for n in (1000, 10000):
+    try:
+        print(nsolve(x**n - 2, 1.01))
+    except ValueError as e:
+        m = str(e)
+        print("ValueError", m.split(" (")[0], "|", m.split("\\n")[-1])
 `);
   assert.equal(out, [
     "84.5805206973553 Float",
@@ -816,5 +824,9 @@ print(nsolve(x**2, 0.5))
     "5.23819328088735e-7",
     "0.00267117593442144",
     "2.89092092791624e-7",
+    "1.00000000000000e+17",
+    "1.00000000000000e+20",
+    "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
+    "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
   ].join("\n") + "\n");
 });
