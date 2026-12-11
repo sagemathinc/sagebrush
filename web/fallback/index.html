@@ -23,9 +23,10 @@ checked at build time (the CSP's two CDN entries then become 'self' paths).
 Licenses: Pyodide is MPL-2.0 and webR ships GNU R (GPL), both as separate, unmodified downloads (William, Dec 11 2026).
 
 Protocol: the page posts {sagebrushFallback: 1, runtime: "pyodide" | "webr"} with one MessagePort. Then, on the port:
-in: {op: "run", id, code} | {op: "forget", id, names}
+in: {op: "run", id, code, key, mangle, above, scoped} | {op: "forget", id, names} | {op: "interrupt", through}
+    (Stop: the run going and every run up to `through` stopped) | {op: "close"} (the runtime ended, before the frame goes)
 out: {t: "loading", text} | {t: "ready", ms} | {t: "out", id, text, err} | {t: "display", id, bundle}
-     | {t: "done", id, ms} | {t: "failed", text} (the runtime didn't load)
+     | {t: "done", id, ms, error, shown, interrupted} | {t: "failed", text} (the runtime didn't load)
 -->
 <script>
 (() => {
@@ -60,107 +61,382 @@ out: {t: "loading", text} | {t: "ready", ms} | {t: "out", id, text, err} | {t: "
     return import(URL.createObjectURL(new Blob([entry], { type: "text/javascript" })));
   }
 
-  // (the cell's value as ["value", repr] or ["", None]; an error as ["error", traceback], its frames from the cell on)
-  const PY_RUN = `
-from pyodide.code import eval_code_async as __sb_eval
-try:
-    __sb_v = await __sb_eval(__sb_code, globals(), filename="<cell>")
-    __sb_res = ["", None] if __sb_v is None else ["value", repr(__sb_v)]
-except BaseException as __sb_e:
-    import traceback as __sb_tb
-    __sb_t = __sb_e.__traceback__
-    while __sb_t is not None and __sb_t.tb_frame.f_code.co_filename != "<cell>":
-        __sb_t = __sb_t.tb_next
-    __sb_res = ["error", "".join(__sb_tb.format_exception(type(__sb_e), __sb_e, __sb_t))]
-finally:
-    __sb_v = None
-__sb_res
-`;
-  const PY_FIGS = `
-import sys as __sb_sys
-__sb_figs = []
-if "matplotlib.pyplot" in __sb_sys.modules:
-    import io as __sb_io, base64 as __sb_b64
-    __sb_plt = __sb_sys.modules["matplotlib.pyplot"]
-    import warnings as __sb_w
-    for __sb_n in __sb_plt.get_fignums():
-        __sb_buf = __sb_io.BytesIO()
-        with __sb_w.catch_warnings():
-            __sb_w.simplefilter("ignore")
-            __sb_plt.figure(__sb_n).savefig(__sb_buf, format="png", dpi=100, bbox_inches="tight")
-        __sb_figs.append(__sb_b64.b64encode(__sb_buf.getvalue()).decode())
-    __sb_plt.close("all")
-__sb_figs
+  // Python's side of a run, in a namespace of its own (H): the person's globals (G) can rebind repr, globals or any
+  // name without breaking the next run. As Sagebrush's own Python runs a reactive notebook's cells:
+  //  - a cell's private names (_x, __: dataflow.ts isLocal) are its own: renamed _<cell key>_x in the code that runs
+  //    (the AST, before it compiles: line numbers kept), shown as written in names and errors;
+  //  - page-order scoping's names (xʹ2, from the notebook) shown as written (scoped);
+  //  - the output names _, __ and ___: the values shown by the nearest cells above that showed one (above), or, outside
+  //    the reactive notebook, the last three values shown.
+  // run() gives ["value", repr] | ["", None] | ["error", traceback from the cell on] | ["interrupted", text] (Stop).
+  const PY_HELPER = String.raw`
+import ast, builtins, re, sys, types, traceback
+from pyodide.code import CodeRunner
+OUT = ("_", "__", "___")
+shown = {}
+recent = []
+keys = set()
+
+def is_local(n):
+    return n == "__" or (n.startswith("_") and not n.startswith("__"))
+
+def is_output(n):
+    return n in OUT or (len(n) > 1 and n[0] == "_" and n[1:].isdigit())
+
+def bound_name(alias):
+    return alias.asname or alias.name.split(".")[0]
+
+class Names(ast.NodeVisitor):
+    def __init__(self):
+        self.all, self.bound = set(), set()
+    def add(self, n, bound=True):
+        self.all.add(n)
+        if bound:
+            self.bound.add(n)
+    def visit_Name(self, n):
+        self.add(n.id, not isinstance(n.ctx, ast.Load))
+    def visit_arg(self, n):
+        self.add(n.arg)
+        self.generic_visit(n)
+    def defn(self, n):
+        self.add(n.name)
+        self.generic_visit(n)
+    visit_FunctionDef = visit_AsyncFunctionDef = visit_ClassDef = defn
+    def visit_alias(self, n):
+        if n.name != "*":
+            self.add(bound_name(n))
+    def visit_ExceptHandler(self, n):
+        if n.name:
+            self.add(n.name)
+        self.generic_visit(n)
+    def visit_Global(self, n):
+        self.all.update(n.names)
+    visit_Nonlocal = visit_Global
+
+class Rename(ast.NodeTransformer):
+    def __init__(self, ren):
+        self.ren = ren
+    def r(self, n):
+        return self.ren.get(n, n)
+    def visit_Name(self, n):
+        n.id = self.r(n.id)
+        return n
+    def visit_arg(self, n):
+        n.arg = self.r(n.arg)
+        self.generic_visit(n)
+        return n
+    def defn(self, n):
+        n.name = self.r(n.name)
+        self.generic_visit(n)
+        return n
+    visit_FunctionDef = visit_AsyncFunctionDef = visit_ClassDef = defn
+    def visit_alias(self, n):
+        # (import a.b binds a: given an alias it would bind a.b instead, so it is left as written)
+        if n.name != "*" and bound_name(n) in self.ren and (n.asname or "." not in n.name):
+            n.asname = self.ren[bound_name(n)]
+        return n
+    def visit_ExceptHandler(self, n):
+        if n.name:
+            n.name = self.r(n.name)
+        self.generic_visit(n)
+        return n
+    def visit_Global(self, n):
+        n.names = [self.r(x) for x in n.names]
+        return n
+    visit_Nonlocal = visit_Global
+
+def set_outputs(above):
+    if above is None:
+        for o, v in zip(OUT, recent):
+            G[o] = v
+        return
+    vals = [shown[k] for k in above if k in shown][:3]
+    for i, o in enumerate(OUT):
+        if i < len(vals):
+            G[o] = vals[i]
+        else:
+            G.pop(o, None)
+
+def record(key, value):
+    if value is None:
+        shown.pop(key, None)
+        return
+    shown[key] = value
+    recent.insert(0, value)
+    del recent[3:]
+
+def as_written(tree, disp):
+    # (a function or class defined under a name the code that runs renamed: its __name__ and __qualname__ as written,
+    #  set right after its definition, so the cell itself sees them so)
+    body = []
+    for st in tree.body:
+        body.append(st)
+        if isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and st.name in disp:
+            for attr in ("__name__", "__qualname__"):
+                body.append(ast.copy_location(ast.Assign(targets=[ast.Attribute(value=ast.Name(id=st.name, ctx=ast.Load()), attr=attr, ctx=ast.Store())], value=ast.Constant(disp[st.name])), st))
+    tree.body = body
+    ast.fix_missing_locations(tree)
+
+def unmangled(text, disp):
+    for m in sorted(disp, key=len, reverse=True):
+        text = text.replace(m, disp[m])
+    # (Python's "Did you mean" naming another cell's private name, as the code that runs spells it: dropped)
+    for k in keys:
+        text = re.sub(r"\. Did you mean: '_" + re.escape(k) + r"_[^']*'\?", "", text)
+    return text
+
+def flush():
+    for f in (sys.stdout, sys.stderr):
+        try:
+            f.flush()
+        except Exception:
+            pass
+
+async def run(code, key, mangle, above, scoped):
+    disp = dict(scoped or {})
+    try:
+        runner = CodeRunner(code, filename="<cell>")
+        keys.add(key)
+        if mangle:
+            v = Names()
+            v.visit(runner.ast)
+            ren = {n: "_" + key + n for n in v.all if is_local(n) and not (is_output(n) and n not in v.bound)}
+            if ren:
+                Rename(ren).visit(runner.ast)
+                ast.fix_missing_locations(runner.ast)
+                disp.update({m: n for n, m in ren.items()})
+        if disp:
+            as_written(runner.ast, disp)
+        set_outputs(above)
+        runner.compile()
+        value = await runner.run_async(G)
+        record(key, value)
+        return ["", None] if value is None else ["value", builtins.repr(value)]
+    except KeyboardInterrupt as e:
+        record(key, None)
+        return ["interrupted", unmangled("".join(traceback.format_exception(type(e), e, None)), disp)]
+    except BaseException as e:
+        record(key, None)
+        t = e.__traceback__
+        while t is not None and t.tb_frame.f_code.co_filename != "<cell>":
+            t = t.tb_next
+        return ["error", unmangled("".join(traceback.format_exception(type(e), e, t)), disp)]
+    finally:
+        flush()
+
+def figures():
+    out = []
+    plt = sys.modules.get("matplotlib.pyplot")
+    if plt is None:
+        return out
+    import io, base64, warnings
+    for n in plt.get_fignums():
+        buf = io.BytesIO()
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            plt.figure(n).savefig(buf, format="png", dpi=100, bbox_inches="tight")
+        out.append(base64.b64encode(buf.getvalue()).decode())
+    plt.close("all")
+    return out
+
+def forget(names):
+    for n in names:
+        G.pop(n, None)
 `;
 
-  async function pyodide(port, say) {
-    const { loadPyodide } = await load(PIN.pyodide, say);
-    say("starting Python (CPython)");
-    const py = await loadPyodide({ indexURL: PIN.pyodide.base, env: { MPLBACKEND: "Agg" } });
-    let id = null;
-    py.setStdout({ batched: (s) => port.postMessage({ t: "out", id, text: s + "\n", err: false }) });
-    py.setStderr({ batched: (s) => port.postMessage({ t: "out", id, text: s + "\n", err: true }) });
-    return {
-      async run(runId, code) {
-        id = runId;
-        // (numpy, pandas, matplotlib and the rest of Pyodide's own packages, loaded as the cell imports them)
-        const t = performance.now();
-        await py.loadPackagesFromImports(code, { messageCallback: (m) => say(m), errorCallback: (m) => port.postMessage({ t: "out", id, text: `(loading packages: ${m})\n`, err: true }) });
-        const loadMs = performance.now() - t;
-        if (loadMs > 1000) say(`packages loaded in ${Math.round(loadMs)} ms`);
-        py.globals.set("__sb_code", code);
-        try {
-          const res = await py.runPythonAsync(PY_RUN, { globals: py.globals });
-          const [kind, text] = res.toJs();
-          res.destroy();
-          if (kind === "value") port.postMessage({ t: "display", id, bundle: { "text/plain": text } });
-          else if (kind === "error") port.postMessage({ t: "out", id, text, err: true });
-        } catch (e) {
-          port.postMessage({ t: "out", id, text: String(e?.message ?? e), err: true });
+  // CPython runs in a worker of this frame (never on its own thread: a loop that never ends can't stop the frame
+  // hearing Stop, and a new runtime never waits behind an old one), and the worker loads Pyodide itself, by the same
+  // pinned, checked entry. Stop: KeyboardInterrupt through Pyodide's interrupt buffer (shared memory: this frame is
+  // cross-origin isolated), every variable kept; the runs queued behind it are skipped; a run that doesn't stop (deep
+  // in C, as a long NumPy call can be) is ended with its worker by the kernel 2 s later, a restart.
+  // (the worker is given the entry module's bytes, checked here: a worker of this frame has no crypto.subtle)
+  function pyWorker(PIN, PY_HELPER) {
+    const say = (text) => postMessage({ t: "loading", text: String(text) });
+    // (the runs: in order, behind the start, which init begins)
+    let begin, intr = null, through = null, id = null;
+    let chain = new Promise((r) => (begin = r));
+    async function start(t0, entry) {
+      const { loadPyodide } = await import(URL.createObjectURL(new Blob([entry], { type: "text/javascript" })));
+      say("starting Python (CPython)");
+      const py = await loadPyodide({ indexURL: PIN.base, env: { MPLBACKEND: "Agg" } });
+      if (intr) py.setInterruptBuffer(intr);
+      // (each write as it is written, a partial line too: a run's output is that run's, never the next one's)
+      const stream = (err) => {
+        const dec = new TextDecoder();
+        return { write: (buf) => { const text = dec.decode(buf, { stream: true }); if (text) postMessage({ t: "out", id, text, err }); return buf.length; } };
+      };
+      py.setStdout(stream(false));
+      py.setStderr(stream(true));
+      const H = py.runPython("dict()");
+      H.set("G", py.globals);
+      py.runPython(PY_HELPER, { globals: H });
+      postMessage({ t: "ready", ms: Math.round(performance.now() - t0) });
+      return { py, H };
+    }
+    async function run({ py, H }, o) {
+      id = o.id;
+      // (numpy, pandas, matplotlib and the rest of Pyodide's own packages, loaded as the cell imports them)
+      const t = performance.now();
+      await py.loadPackagesFromImports(o.code, { messageCallback: say, errorCallback: (m) => postMessage({ t: "out", id, text: `(loading packages: ${m})\n`, err: true }) });
+      if (performance.now() - t > 1000) say(`packages loaded in ${Math.round(performance.now() - t)} ms`);
+      // (undefined, not null: Pyodide makes null JsNull, undefined None)
+      const args = py.toPy([o.code, o.key, o.mangle, o.above ?? undefined, o.scoped ?? undefined]);
+      H.set("__args", args);
+      args.destroy();
+      let kind = "error";
+      try {
+        const res = await py.runPythonAsync("await run(*__args)", { globals: H });
+        const [k, text] = res.toJs();
+        res.destroy();
+        kind = k;
+        if (k === "value") postMessage({ t: "display", id, bundle: { "text/plain": text } });
+        else if (k === "error" || k === "interrupted") postMessage({ t: "out", id, text, err: true });
+      } catch (e) {
+        postMessage({ t: "out", id, text: String(e?.message ?? e) + "\n", err: true });
+      }
+      try {
+        const figs = await py.runPythonAsync("figures()", { globals: H });
+        for (const png of figs.toJs()) postMessage({ t: "display", id, bundle: { "image/png": png } });
+        figs.destroy();
+      } catch (e) {
+        postMessage({ t: "out", id, text: `(a figure couldn't be drawn: ${e?.message ?? e})\n`, err: true });
+      }
+      return { error: kind === "error", shown: kind === "value", interrupted: kind === "interrupted" };
+    }
+    onmessage = (e) => {
+      const msg = e.data;
+      if (msg.op === "init") {
+        intr = msg.intr ?? null;
+        through = msg.through ?? null;
+        const started = start(msg.t0, msg.entry);
+        started.catch((err) => postMessage({ t: "failed", text: String(err?.message ?? err) }));
+        begin(started);
+        return;
+      }
+      chain = chain.then(async (rt) => {
+        if (msg.op === "forget") {
+          const l = rt.py.toPy(msg.names);
+          try { rt.H.get("forget")(l); } finally { l.destroy(); }
+          postMessage({ t: "done", id: msg.id, ms: 0 });
+          return rt;
         }
-        try {
-          const figs = await py.runPythonAsync(PY_FIGS, { globals: py.globals });
-          for (const png of figs.toJs()) port.postMessage({ t: "display", id, bundle: { "image/png": png } });
-          figs.destroy();
-        } catch (e) {
-          port.postMessage({ t: "out", id, text: `(a figure couldn't be drawn: ${e?.message ?? e})`, err: true });
-        }
-      },
-      forget(names) {
-        for (const n of names) try { py.globals.delete(n); } catch { /* (not defined) */ }
-      },
+        // (a run queued behind a Stop: skipped, as stopped)
+        if (through && msg.id <= Atomics.load(through, 0)) { postMessage({ t: "done", id: msg.id, ms: 0, interrupted: true }); return rt; }
+        if (intr) Atomics.store(intr, 0, 0);
+        const s = performance.now();
+        let end = { error: true };
+        try { end = await run(rt, msg); } catch (err) { postMessage({ t: "out", id: msg.id, text: `${err?.message ?? err}\n`, err: true }); }
+        postMessage({ t: "done", id: msg.id, ms: Math.round(performance.now() - s), error: !!end.error, shown: !!end.shown, interrupted: !!end.interrupted });
+        return rt;
+      });
+      chain.catch(() => {});
     };
   }
 
-  async function webr(port, say) {
-    const { WebR, ChannelType } = await load(PIN.webr, say);
-    say("starting R (GNU R)");
-    // (SharedArrayBuffer when this frame is cross-origin isolated: the page's COOP/COEP and the frame's allow; else
-    //  the slower PostMessage channel)
-    const R = new WebR({ baseUrl: PIN.webr.base, channelType: self.crossOriginIsolated ? ChannelType.SharedArrayBuffer : ChannelType.PostMessage, interactive: false });
-    say(`R channel: ${self.crossOriginIsolated ? "SharedArrayBuffer" : "PostMessage"}`);
-    await R.init();
+  function pyodide(port, say, t0) {
+    const shared = self.crossOriginIsolated && typeof SharedArrayBuffer === "function";
+    const intr = shared ? new Int32Array(new SharedArrayBuffer(4)) : null;
+    const through = shared ? new Int32Array(new SharedArrayBuffer(4)) : null;
+    const src = `(${pyWorker.toString()})(${JSON.stringify(PIN.pyodide)}, ${JSON.stringify(PY_HELPER)});`;
+    const w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
+    w.onmessage = (e) => port.postMessage(e.data);
+    w.onerror = (e) => { e.preventDefault?.(); port.postMessage({ t: "failed", text: `the Python worker failed: ${e.message ?? "unknown error"}` }); };
+    // (the runs asked for while the entry is checked wait in the worker's queue, behind its start)
+    say(`downloading ${PIN.pyodide.base}`);
+    Promise.all([checked(PIN.pyodide.base + PIN.pyodide.entry[0], PIN.pyodide.entry[1]), ...PIN.pyodide.check.map(([f, h]) => checked(PIN.pyodide.base + f, h))])
+      .then(([entry]) => w.postMessage({ op: "init", intr, through, t0, entry }, [entry]), (err) => port.postMessage({ t: "failed", text: String(err?.message ?? err) }));
+    say(shared ? "Stop interrupts (KeyboardInterrupt)" : "Stop restarts Python (this page isn't cross-origin isolated)");
     return {
-      async run(id, code) {
-        const shelter = await new R.Shelter();
-        try {
-          const cap = await shelter.captureR(code, { withAutoprint: true, captureStreams: true, captureConditions: false, captureGraphics: { width: 504, height: 504 } });
-          for (const o of cap.output) if (o.type === "stdout" || o.type === "stderr") port.postMessage({ t: "out", id, text: String(o.data) + "\n", err: o.type === "stderr" });
-          for (const img of cap.images ?? []) {
-            const c = new OffscreenCanvas(img.width, img.height);
-            c.getContext("2d").drawImage(img, 0, 0);
-            const blob = await c.convertToBlob({ type: "image/png" });
-            port.postMessage({ t: "display", id, bundle: { "image/png": b64(await blob.arrayBuffer()) } });
+      send: (msg) => w.postMessage(msg),
+      interrupt(upTo) {
+        if (!shared) return;
+        Atomics.store(through, 0, Math.max(Atomics.load(through, 0), upTo));
+        Atomics.store(intr, 0, 2); // (SIGINT)
+      },
+      close: () => w.terminate(),
+    };
+  }
+
+  // GNU R: webR, in its own worker (webR's), on its SharedArrayBuffer channel here. Stop restarts R: after webR
+  // 0.6.1's interrupt() the run ends, but the next evaluation never answers (checked, Dec 11 2026), so the runs
+  // queued behind the Stop are skipped and the run going is left to the kernel's restart (2 s later).
+  // (a condition as R's console prints it: "Error in f(x) : ..." or "Error: ...", "Warning message: ...", a message as is)
+  const R_CONDITION = `local({
+    call <- conditionCall(c)
+    # (webR's own top-level evaluation isn't the person's call)
+    if (!is.null(call) && identical(deparse(call)[1], "eval(ei, envir)")) call <- NULL
+    msg <- conditionMessage(c)
+    if (kind == "message") msg
+    else {
+      head <- if (kind == "error") "Error" else "Warning message"
+      if (is.null(call)) paste0(head, ": ", msg) else paste0(head, " in ", paste(deparse(call), collapse = " "), ": ", msg)
+    }
+  })`;
+
+  function webr(port, say, t0) {
+    let R = null, through = 0;
+    let chain = (async () => {
+      const { WebR, ChannelType } = await load(PIN.webr, say);
+      say("starting R (GNU R)");
+      // (SharedArrayBuffer when this frame is cross-origin isolated: the page's COOP/COEP and the frame's allow; else
+      //  the slower PostMessage channel)
+      R = new WebR({ baseUrl: PIN.webr.base, channelType: self.crossOriginIsolated ? ChannelType.SharedArrayBuffer : ChannelType.PostMessage, interactive: false });
+      say(`R channel: ${self.crossOriginIsolated ? "SharedArrayBuffer" : "PostMessage"}`);
+      await R.init();
+      port.postMessage({ t: "ready", ms: Math.round(performance.now() - t0) });
+    })();
+    chain.catch((err) => port.postMessage({ t: "failed", text: String(err?.message ?? err) }));
+    async function run(id, code) {
+      const shelter = await new R.Shelter();
+      // (conditions captured: an error fails the cell (it isn't only printed), and messages, warnings and errors are
+      //  shown as R prints them; the output before an error kept)
+      let error = false;
+      try {
+        const cap = await shelter.captureR(code, { withAutoprint: true, captureStreams: true, captureConditions: true, throwJsException: false, captureGraphics: { width: 504, height: 504 } });
+        for (const o of cap.output) {
+          if (o.type === "stdout" || o.type === "stderr") port.postMessage({ t: "out", id, text: String(o.data) + "\n", err: o.type === "stderr" });
+          else if (o.type === "message" || o.type === "warning" || o.type === "error") {
+            if (o.type === "error") error = true;
+            const text = await R.evalRString(R_CONDITION, { env: { c: o.data, kind: o.type } });
+            port.postMessage({ t: "out", id, text: text.endsWith("\n") ? text : text + "\n", err: true });
           }
-        } catch (e) {
-          port.postMessage({ t: "out", id, text: `Error: ${e?.message ?? e}\n`, err: true });
-        } finally {
-          await shelter.purge();
         }
+        for (const img of cap.images ?? []) {
+          const c = new OffscreenCanvas(img.width, img.height);
+          c.getContext("2d").drawImage(img, 0, 0);
+          const blob = await c.convertToBlob({ type: "image/png" });
+          port.postMessage({ t: "display", id, bundle: { "image/png": b64(await blob.arrayBuffer()) } });
+        }
+      } catch (e) {
+        // (an error thrown out of the run, as webR says it: "Error in `f(1)`: ..."; its own top-level call not named)
+        let m = String(e?.message ?? e).replace(/^Error in `eval\(ei, envir\)`: /, "Error: ");
+        if (!/^Error\b/.test(m)) m = "Error: " + m;
+        port.postMessage({ t: "out", id, text: m.endsWith("\n") ? m : m + "\n", err: true });
+        error = true;
+      } finally {
+        await shelter.purge();
+      }
+      return { error, interrupted: false };
+    }
+    return {
+      send(msg) {
+        chain = chain.then(async () => {
+          if (msg.op === "forget") {
+            try { await R.evalRVoid(`rm(list = intersect(${JSON.stringify(msg.names).replace(/^\[/, "c(").replace(/\]$/, ")")}, ls(globalenv())), envir = globalenv())`); } catch { /* (nothing to remove) */ }
+            port.postMessage({ t: "done", id: msg.id, ms: 0 });
+            return;
+          }
+          if (msg.id <= through) { port.postMessage({ t: "done", id: msg.id, ms: 0, interrupted: true }); return; }
+          const s = performance.now();
+          const end = await run(msg.id, msg.code);
+          port.postMessage({ t: "done", id: msg.id, ms: Math.round(performance.now() - s), error: end.error, shown: false });
+        });
+        chain.catch(() => {});
       },
-      async forget(names) {
-        try { await R.evalRVoid(`rm(list = intersect(${JSON.stringify(names).replace(/^\[/, "c(").replace(/\]$/, ")")}, ls(globalenv())), envir = globalenv())`); } catch { /* (nothing to remove) */ }
+      interrupt(upTo) {
+        through = Math.max(through, upTo);
       },
+      close() { try { R?.close(); } catch { /* (gone) */ } },
     };
   }
 
@@ -172,18 +448,24 @@ __sb_figs
     const port = e.ports[0];
     const say = (text) => port.postMessage({ t: "loading", text: String(text) });
     const t0 = performance.now();
-    const ready = (e.data.runtime === "pyodide" ? pyodide : webr)(port, say);
-    // (one run at a time, in order)
-    let chain = ready.then((rt) => { port.postMessage({ t: "ready", ms: Math.round(performance.now() - t0) }); return rt; }, (err) => { port.postMessage({ t: "failed", text: String(err?.message ?? err) }); throw err; });
+    let rt;
+    try { rt = (e.data.runtime === "pyodide" ? pyodide : webr)(port, say, t0); } catch (err) { port.postMessage({ t: "failed", text: String(err?.message ?? err) }); return; }
+    // (runs in order, one at a time, in the runtime; Stop and closing heard at once, whatever runs)
     port.onmessage = (m) => {
       const msg = m.data;
-      if (msg?.op === "run" && typeof msg.code === "string") {
-        chain = chain.then(async (rt) => { const s = performance.now(); await rt.run(msg.id, msg.code); port.postMessage({ t: "done", id: msg.id, ms: Math.round(performance.now() - s) }); return rt; });
-        chain.catch(() => {});
-      } else if (msg?.op === "forget" && Array.isArray(msg.names)) {
-        chain = chain.then(async (rt) => { await rt.forget(msg.names.filter((n) => typeof n === "string")); port.postMessage({ t: "done", id: msg.id, ms: 0 }); return rt; });
-        chain.catch(() => {});
-      }
+      if (!msg || typeof msg !== "object" || !Number.isSafeInteger(msg.id ?? msg.through ?? 0)) return;
+      if (msg.op === "run" && typeof msg.code === "string") {
+        rt.send({
+          op: "run", id: msg.id, code: msg.code,
+          // (the run's options, as Sagebrush's own kernel gets them: its cell's key, mangle, above, scoped)
+          key: String(msg.key ?? "").replace(/[^A-Za-z0-9]/g, "") || "cell",
+          mangle: msg.mangle === true,
+          above: Array.isArray(msg.above) ? msg.above.map(String) : null,
+          scoped: msg.scoped && typeof msg.scoped === "object" ? Object.fromEntries(Object.entries(msg.scoped).map(([k, v]) => [String(k), String(v)])) : null,
+        });
+      } else if (msg.op === "forget" && Array.isArray(msg.names)) rt.send({ op: "forget", id: msg.id, names: msg.names.filter((n) => typeof n === "string") });
+      else if (msg.op === "interrupt" && Number.isSafeInteger(msg.through)) rt.interrupt(msg.through);
+      else if (msg.op === "close") rt.close();
     };
   });
 })();

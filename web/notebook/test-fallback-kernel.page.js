@@ -1,0 +1,263 @@
+// The page for test-fallback-kernel.mjs: the fallback runtimes' kernel (fallback-kernel.js) and its router, in the real
+// notebook component, with a stand-in runtime page: a MessagePort that answers as web/fallback/index.html does, over a
+// toy language (no Pyodide, no webR, no network):
+//   set NAME VALUE | get NAME (a value, or a NameError) | partial TEXT (no newline) | fail (an error)
+//   loop (runs until interrupted: KeyboardInterrupt) | stuck (never ends, an interrupt or not) | big (17 MB of output)
+import { createNotebook, FallbackKernel, routeFallback, fallbackOf } from "./all.js";
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// (every runtime page made, with each message it was sent)
+const pages = [];
+function fakeConnect({ silent = false } = {}) {
+  return (runtime, opened) => {
+    const ch = new MessageChannel();
+    const page = { runtime, got: [], vars: new Map(), closed: false, running: null };
+    pages.push(page);
+    const post = (m) => ch.port2.postMessage(m);
+    const queue = [];
+    let busy = false;
+    const next = () => {
+      if (busy || !queue.length) return;
+      const m = queue.shift();
+      if (m.op === "forget") { for (const n of m.names) page.vars.delete(n); post({ t: "done", id: m.id, ms: 0 }); return next(); }
+      const [cmd, a, ...rest] = m.code.split(" ");
+      const done = (x = {}) => { busy = false; page.running = null; post({ t: "done", id: m.id, ms: 1, ...x }); next(); };
+      busy = true;
+      page.running = { id: m.id, cmd, done };
+      if (cmd === "set") { page.vars.set(a, rest.join(" ")); done(); }
+      else if (cmd === "get") {
+        if (page.vars.has(a)) { post({ t: "display", id: m.id, bundle: { "text/plain": page.vars.get(a) } }); done({ shown: true }); }
+        else { post({ t: "out", id: m.id, text: `NameError: name '${a}' is not defined\n`, err: true }); done({ error: true }); }
+      } else if (cmd === "partial") { post({ t: "out", id: m.id, text: a, err: false }); done(); }
+      else if (cmd === "fail") { post({ t: "out", id: m.id, text: "ValueError: boom\n", err: true }); done({ error: true }); }
+      else if (cmd === "big") { const s = "x".repeat(2 ** 20); for (let i = 0; i < 17; i++) post({ t: "out", id: m.id, text: s, err: false }); done(); }
+      else if (cmd === "loop" || cmd === "stuck") { /* (until interrupted, or never) */ }
+      else done();
+    };
+    ch.port2.onmessage = (e) => {
+      const m = e.data;
+      page.got.push(m);
+      if (silent) return;
+      if (m.op === "close") { page.closed = true; return; }
+      if (m.op === "interrupt") {
+        // (the run going, if it can be stopped, and every run queued up to `through`: skipped)
+        const r = page.running;
+        if (r && r.cmd === "loop" && r.id <= m.through) { post({ t: "out", id: r.id, text: "KeyboardInterrupt\n", err: true }); r.done({ interrupted: true }); }
+        for (let i = queue.length - 1; i >= 0; i--) if (queue[i].op === "run" && queue[i].id <= m.through) { post({ t: "done", id: queue[i].id, ms: 0, interrupted: true }); queue.splice(i, 1); }
+        return;
+      }
+      queue.push(m);
+      next();
+    };
+    if (!silent) post({ t: "ready", ms: 1 });
+    queueMicrotask(opened);
+    return { port: ch.port1, close() { ch.port1.close(); page.closed = true; } };
+  };
+}
+const made = [];
+const maker = (o = {}) => () => { const k = new FallbackKernel({ connect: fakeConnect(o), silentMs: o.silentMs ?? 150, stopMs: o.stopMs ?? 150 }); made.push(k); return k; };
+
+// Sagebrush's own interpreter, as the router sees it: what it is asked, and its events
+function innerKernel({ remote = false } = {}) {
+  const ls = new Map();
+  const k = {
+    asked: [], interrupts: 0, restarts: 0,
+    on(ev, f) { const s = ls.get(ev) ?? new Set(); s.add(f); ls.set(ev, s); return () => s.delete(f); },
+    emit(ev, ...a) { for (const f of ls.get(ev) ?? []) f(...a); },
+    execute(code, o, sink) { k.asked.push(code); sink.start?.(); sink.out("inner\n", false); sink.done(1, {}); },
+    interrupt() { k.interrupts++; },
+    restart() { k.restarts++; k.emit("restart"); k.emit("ready"); },
+    ask: async (_m, _mode, d) => d,
+  };
+  if (remote) { k.remote = true; k.executeWave = async () => { k.asked.push("wave"); return null; }; }
+  return k;
+}
+
+function notebook(kernel, mode, cells, o = {}) {
+  const root = document.body.appendChild(document.createElement("div"));
+  const nb = createNotebook(root, { kernel, reactive: false, staleOnLoad: !!o.staleOnLoad, analyzer: { analyze: async () => ({ error: { kind: "syntax", message: "unused" } }) } });
+  nb.load({ mode, cells: cells.map((code, i) => ({ id: "c" + i, code })) });
+  return nb;
+}
+const outOf = (nb, i) => nb.cells()[i].out.textContent.trim();
+const stateOf = (nb, i) => nb.graph()[i].state;
+async function runCell(nb, i, code) {
+  if (code !== undefined) nb.setInput(nb.cells()[i], code);
+  await nb.run(nb.cells()[i]);
+  await sleep(10);
+}
+
+window.run = async () => {
+  const r = {};
+
+  // 1. separate notebooks: each interpreter's router its own fallback kernel, and so its own runtime
+  {
+    const A = innerKernel(), B = innerKernel();
+    const rA = routeFallback(A, maker()), rB = routeFallback(B, maker());
+    const nbA = notebook(rA, "cpython", ["set v 42", "get v"]);
+    const nbB = notebook(rB, "cpython", ["get v"]);
+    await runCell(nbA, 0);
+    await runCell(nbA, 1);
+    await runCell(nbB, 0);
+    r.separate = { a: outOf(nbA, 1), b: outOf(nbB, 0), bState: stateOf(nbB, 0), two: fallbackOf(rA) !== fallbackOf(rB) && !!fallbackOf(rA), inner: A.asked.length + B.asked.length, same: routeFallback(A, maker()) === rA, routerOfRouter: routeFallback(rA, maker()) === rA };
+    // (B restarted: A keeps its variables)
+    rB.restart();
+    await runCell(nbA, 1);
+    r.separate.aAfterB = outOf(nbA, 1);
+  }
+
+  // 2. errors: a run that raises fails its cell; one that succeeds is ok
+  {
+    const rk = routeFallback(innerKernel(), maker());
+    const nb = notebook(rk, "cpython", ["fail", "set y 1"]);
+    await runCell(nb, 0);
+    await runCell(nb, 1);
+    r.errors = { failed: stateOf(nb, 0), ok: stateOf(nb, 1), text: outOf(nb, 0) };
+    const nbR = notebook(routeFallback(innerKernel(), maker()), "gnur", ["fail"]);
+    await runCell(nbR, 0);
+    r.errors.r = stateOf(nbR, 0);
+  }
+
+  // 3. a run's output is that run's: a partial line stays in its own cell
+  {
+    const nb = notebook(routeFallback(innerKernel(), maker()), "cpython", ["partial prefix", "partial suffix"]);
+    await runCell(nb, 0);
+    await runCell(nb, 1);
+    r.streams = [outOf(nb, 0), outOf(nb, 1)];
+  }
+
+  // 4. routing: with a remote interpreter selected, a fallback language's cells still run in the browser's runtime
+  {
+    const inner = innerKernel({ remote: true });
+    const nb = notebook(routeFallback(inner, maker()), "cpython", ["set w 7", "get w"]);
+    await runCell(nb, 0);
+    await runCell(nb, 1);
+    r.remote = { out: outOf(nb, 1), inner: inner.asked, state: stateOf(nb, 1) };
+  }
+
+  // 5. the run's options reach the runtime: its cell's key, private names, the cells above, page-order scoping's names
+  {
+    const rk = routeFallback(innerKernel(), maker());
+    let got = null;
+    const sink = { start() {}, out() {}, display() {}, done() {}, stopped() {} };
+    rk.execute("get z", { mode: "cpython", cell: "c-1", mangle: true, above: ["c0"], scoped: { "fʹ2": "f" }, forget: ["old"] }, sink);
+    await sleep(20);
+    const page = pages.at(-1);
+    got = page.got.filter((m) => m.op).map((m) => m.op === "run" ? { op: m.op, key: m.key, mangle: m.mangle, above: m.above, scoped: m.scoped } : { op: m.op, names: m.names });
+    r.options = got;
+  }
+
+  // 6. replay: the router's restart restarts the fallback runtime, and the notebook hears it (its outputs stale)
+  {
+    const inner = innerKernel();
+    const rk = routeFallback(inner, maker());
+    const nb = notebook(rk, "cpython", ["set q 1", "get q"]);
+    await runCell(nb, 0);
+    await runCell(nb, 1);
+    const before = outOf(nb, 1);
+    rk.restart();
+    await sleep(10);
+    const staleAfter = nb.cells()[1].el.classList.contains("stale");
+    await runCell(nb, 1);
+    r.replay = { before, staleAfter, after: outOf(nb, 1), innerRestarts: inner.restarts };
+  }
+
+  // 7. Stop: the run interrupted, the queued one skipped, every variable kept; Sagebrush's idle interpreter untouched
+  {
+    const inner = innerKernel();
+    const rk = routeFallback(inner, maker());
+    const nb = notebook(rk, "cpython", ["set k 3", "loop", "get k"]);
+    await runCell(nb, 0);
+    const looping = nb.run(nb.cells()[1]);
+    await sleep(30);
+    rk.interrupt("stop");
+    await looping;
+    await sleep(10);
+    await runCell(nb, 2);
+    r.stop = { loop: stateOf(nb, 1), loopOut: outOf(nb, 1), kept: outOf(nb, 2), innerInterrupts: inner.interrupts, innerRestarts: inner.restarts };
+    // (idle: the Stop is Sagebrush's interpreter's)
+    rk.interrupt("stop");
+    r.stop.idleToInner = inner.interrupts;
+  }
+
+  // 8. a run that doesn't stop: its runtime restarted stopMs later, the cell stopped once, the notebook told
+  {
+    const rk = routeFallback(innerKernel(), maker());
+    const nb = notebook(rk, "cpython", ["set s 1", "stuck", "get s"]);
+    await runCell(nb, 0);
+    await runCell(nb, 2);
+    const shownBefore = outOf(nb, 2);
+    let stops = 0, dones = 0;
+    const fb = fallbackOf(rk);
+    const sink = { start() {}, out() {}, display() {}, done() { dones++; }, stopped() { stops++; } };
+    fb.execute("stuck", { mode: "cpython", cell: "x" }, sink);
+    await sleep(20);
+    const page = pages.at(-1);
+    rk.interrupt("stopped: restarted");
+    await sleep(400);
+    // (the runtime restarted: what it computed before is stale, never shown as current)
+    const staleAfter = nb.cells()[2].el.classList.contains("stale");
+    await runCell(nb, 2);
+    r.stuck = { stops, dones, closed: page.closed, closeSent: page.got.some((m) => m.op === "close"), shownBefore, staleAfter, after: outOf(nb, 2) };
+  }
+
+  // 9. a page that never answers: its cells fail, said; a Stop before that ends the cell once, never twice
+  {
+    const rk = routeFallback(innerKernel(), maker({ silent: true }));
+    const nb = notebook(rk, "cpython", ["get a"]);
+    await runCell(nb, 0);
+    r.silent = { state: stateOf(nb, 0), out: outOf(nb, 0) };
+    // (the Stop's restart before the page's wait runs out: the wait must not end the cell again)
+    const rk2 = routeFallback(innerKernel(), maker({ silent: true, silentMs: 300, stopMs: 50 }));
+    let ends = 0;
+    const sink = { start() {}, out() {}, display() {}, done() { ends++; }, stopped() { ends++; } };
+    rk2.execute("get a", { mode: "cpython" }, sink);
+    await sleep(20);
+    rk2.interrupt("stop");
+    await sleep(500);
+    r.silent.ends = ends;
+  }
+
+  // 10. warm: choosing the language starts its runtime before a cell runs (and only the fallback's)
+  {
+    const inner = innerKernel();
+    let warmed = 0;
+    inner.warm = () => warmed++;
+    const rk = routeFallback(inner, maker());
+    const n = pages.length;
+    rk.warm("gnur");
+    rk.warm("python");
+    r.warm = { pages: pages.length - n, runtime: pages.at(-1).runtime, innerWarm: warmed };
+  }
+
+  // 11. output: at most 16 MB of a run shown, then one note
+  {
+    const nb = notebook(routeFallback(innerKernel(), maker()), "cpython", ["big"]);
+    await runCell(nb, 0);
+    const t = outOf(nb, 0);
+    r.cap = { length: t.length, notes: t.split("the rest isn't shown").length - 1 };
+  }
+
+  // 12. R: a run marks the cells below it stale, and they stay stale when the notebook is shown again
+  {
+    const k = routeFallback(innerKernel(), maker());
+    const nb = notebook(k, "gnur", ["set x 2", "get x"], { staleOnLoad: true });
+    await runCell(nb, 0);
+    await runCell(nb, 1);
+    await runCell(nb, 0, "set x 4");
+    const staleNow = nb.cells()[1].el.classList.contains("stale");
+    const doc = nb.snapshot();
+    const other = routeFallback(innerKernel(), maker());
+    nb.setKernel(other);
+    nb.load({ mode: "gnur", cells: [{ id: "z", code: "set y 1" }] });
+    await sleep(20);
+    nb.setKernel(k, { stale: false });
+    nb.load(doc);
+    await sleep(20);
+    r.rStale = { staleNow, staleBack: nb.cells()[1].el.classList.contains("stale"), topFresh: !nb.cells()[0].el.classList.contains("stale") };
+  }
+
+  return r;
+};
+window.ready = true;

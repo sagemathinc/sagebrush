@@ -940,12 +940,20 @@ const MODE_TITLE = {
 //  menu with ?fallback-runtimes, once in this browser (kept), or when a notebook already uses one. Only ever chosen
 //  explicitly, never switched to by themselves: web/notebook/fallback-kernel.js)
 const FALLBACK_ON = (() => { try { const q = new URLSearchParams(location.search); if (q.has("fallback-runtimes")) localStorage.setItem("sagebrush-fallback-runtimes", q.get("fallback-runtimes") === "0" ? "0" : "1"); return localStorage.getItem("sagebrush-fallback-runtimes") === "1"; } catch { return false; } })();
-const fallbackKernel = new FallbackKernel({ src: "/fallback/" });
+// (each interpreter's own fallback kernel, made when it first needs one: routeFallback)
+const makeFallback = () => new FallbackKernel({ src: "/fallback/" });
 const offerFallbacks = () => {
   for (const [m, f] of Object.entries(FALLBACK_MODES)) if (!modeEl.querySelector(`option[value="${m}"]`)) modeEl.append(Object.assign(document.createElement("option"), { value: m, textContent: f.label }));
 };
 if (FALLBACK_ON) offerFallbacks();
-function showMode(m) { if (isFallbackMode(m)) offerFallbacks(); modeEl.value = m; modeEl.title = MODE_TITLE[modeEl.value] ?? ""; }
+// (offered while the flag is on, and in a notebook that uses one (it can be switched away from); with the flag off,
+//  gone again from any other notebook's menu)
+function showMode(m) {
+  if (isFallbackMode(m) || FALLBACK_ON) offerFallbacks();
+  else for (const o of [...modeEl.options]) if (isFallbackMode(o.value)) o.remove();
+  modeEl.value = m;
+  modeEl.title = MODE_TITLE[modeEl.value] ?? "";
+}
 const announce = (text) => ($("#announce").textContent = text);
 const newId = () => (crypto.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2));
 
@@ -1986,7 +1994,7 @@ const readImageFile = async (path) => {
 const nb = createNotebook($("#cells"), { kernel: null, staleOnLoad: true, analyzer, reactive: REACTIVE, cocalcBlobs: ENTRY?.hub ?? null, onExplicitRun: () => { if (current.id) kernels.get(current.id)?.rotateIfWidened?.(); }, remoteGate: (k, page) => remoteMod?.gateFor(k, page), mystBook: () => bookAcc.mystBook(), images: notebookImages() });
 // (every interpreter the page gives the notebook, routed: a fallback language's cells go to its runtime, the rest to
 //  Sagebrush, as before: fallback-kernel.js routeFallback)
-{ const set = nb.setKernel; nb.setKernel = (k, o) => set.call(nb, routeFallback(k, fallbackKernel), o); }
+{ const set = nb.setKernel; nb.setKernel = (k, o) => set.call(nb, routeFallback(k, makeFallback), o); }
 // Where this browser's reader was in each notebook (design/view-state.md):
 // the top cell and its offset resist reflow; the fraction is a fallback if
 // that cell was deleted, and the selected cell comes back when it still
@@ -2308,7 +2316,8 @@ $("#ttrevert").onclick = async () => {
 async function recompute(plan, what) {
   if (!kernel) return null;
   const ready = new Promise((r) => { const off = kernel.on("ready", () => { off(); r(); }); });
-  kernel.restart();
+  // (through the notebook's router: its fallback runtime restarts too, so a version recomputes from nothing)
+  routeFallback(kernel, makeFallback).restart();
   await ready;
   let missing = [];
   const report = await recreating(async () => {
@@ -3955,7 +3964,7 @@ const downloadDialog = createDownloadDialog({
 beforeSwitch.push(async () => downloadDialog.invalidate());
 
 // (a share link's language: its m=, a whole parameter of the fragment, else Python)
-const LINK_MODES = ["python", "sage", "magma", "matlab", "r"];
+const LINK_MODES = ["python", "sage", "magma", "matlab", "r", "cpython", "gnur"];
 const linkMode = (hash) => { const m = /(?:^#?|&)m=([a-z]+)(?=&|$)/.exec(hash)?.[1]; return LINK_MODES.includes(m) ? m : "python"; };
 async function fromLink(hash) {
   const z = /z=([\w-]+)/.exec(hash), c = /c=([\w-]+)/.exec(hash);

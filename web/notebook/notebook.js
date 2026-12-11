@@ -305,6 +305,10 @@ export function createNotebook(root, opts = {}) {
   //  it runs: highlighting, indentation, the reactive analysis)
   const lang = () => (mode === "cpython" ? "python" : mode === "gnur" ? "r" : mode);
   const isR = () => lang() === "r";
+  // (a fallback runtime (web/notebook/fallback-kernel.js): the browser's own CPython or GNU R, chosen as the notebook's
+  //  language; it runs in this page whatever interpreter is selected, a remote one included)
+  const isFallback = () => mode === "cpython" || mode === "gnur";
+  const remoteRuns = () => !!kernel?.remote && !isFallback();
 
   root.classList.add("sbnb");
   root.replaceChildren();
@@ -1197,7 +1201,7 @@ export function createNotebook(root, opts = {}) {
     const n = need.length, total = need.reduce((a, id) => a + (r.times.get(id) ?? 0), 0);
     const last = !total ? "" : n === 1 ? ` (took ${secs(total)} last time)` : ` (${secs(total)} in all last time)`;
     const bar = h("div", "upstream fixes skipped", { textContent: `Ran without re-running ${n} earlier cell${n === 1 ? "" : "s"} it needs${last}.` });
-    if (!kernel.remote) {
+    if (!remoteRuns()) {
       bar.append(" ");
       const b = bar.appendChild(h("button", "", { textContent: `Run ${n === 1 ? "it" : "them"} too` }));
       b.onclick = () => { b.disabled = true; return run(cell, true, true); };
@@ -1283,7 +1287,7 @@ export function createNotebook(root, opts = {}) {
     // A person's Run of a text whose Run is already requested and not yet settled (pending, queued or running)
     // is a double click: nothing more.  A Run of any other text is their new run: it is queued behind the ones
     // in flight, with their consent to the text as it is now.  (A local kernel keeps the rule below.)
-    if (kernel?.remote && gesture && reactive()) {
+    if (remoteRuns() && gesture && reactive()) {
       const text = cell.ta.value;
       const asked = (cell.runsAsked ??= new Set());
       if (asked.has(text)) return Promise.resolve();
@@ -1306,7 +1310,7 @@ export function createNotebook(root, opts = {}) {
         .finally(() => sayUpstream(cell, null))
         .then(async (report) => { if (report) await saySkipped(cell); return report; });
     }
-    if (kernel?.remote) { appendText(cell.out, REMOTE_NEEDS_REACTIVE, true); return Promise.resolve(); }
+    if (remoteRuns()) { appendText(cell.out, REMOTE_NEEDS_REACTIVE, true); return Promise.resolve(); }
     return execCell(cell, cell.ta.value);
   }
   // Run a cell's code (`forget`: global names to delete first); resolves to
@@ -1324,7 +1328,7 @@ export function createNotebook(root, opts = {}) {
       cleared = true;
       forgetInteracts(cell.out);
       cell.out.textContent = "";
-      setHostOutputs(cell, !!runK?.remote);
+      setHostOutputs(cell, !!runK?.remote && !isFallback());
       cell.time.textContent = "";
       cell.stoppedAfter = null;
       freshen(cell);
@@ -1409,7 +1413,7 @@ export function createNotebook(root, opts = {}) {
           if (!live) return resolve({ ok: false, ms, stopped: true });
           forgetInteracts(live.out);
           live.out.replaceChildren(...cell.out.childNodes);
-          setHostOutputs(live, !!k?.remote); // (the outputs moved here are the run's: its kernel's mark with them)
+          setHostOutputs(live, !!k?.remote && !isFallback()); // (the outputs moved here are the run's: its kernel's mark with them)
           settle(live);
           freshen(live);
           live.el.classList.remove("cancelled", "error");
@@ -1427,12 +1431,15 @@ export function createNotebook(root, opts = {}) {
           for (const c of all.slice(all.indexOf(cell) + 1)) {
             if (c.el.classList.contains("stale") || c.el.classList.contains("running") || c.el.classList.contains("queued")) continue;
             markStale(c);
+            // (and not this interpreter's current output any more: still stale when the notebook is shown again)
+            kernel?.ran?.delete(c.id);
             if (c.el.classList.contains("stale") && c.stoppedAfter == null) c.time.title = "R has no dependency analysis yet: a cell above ran again, so this output may be out of date. Run it to update it";
           }
         }
         if (!info?.interrupted) rememberTime(cell, ms);
         cell.time.textContent = `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`;
-        announce(`Cell ${index(cell) + 1} ${failed || info?.error ? "raised an error" : "finished"}`);
+        // (a fallback runtime says how the run ended: its stderr is also R's messages and Python's warnings, not errors)
+        announce(`Cell ${index(cell) + 1} ${(isFallback() ? info?.error : failed || info?.error) ? "raised an error" : "finished"}`);
         resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
       },
       stopped(message) {
@@ -1545,7 +1552,8 @@ export function createNotebook(root, opts = {}) {
         // placeholders.  null if a cell to run is gone (nothing was sent): the scheduler runs cell by cell.
         ...(k.executeWave ? {
           async executeWave(plan, extra) {
-            if (!live()) return null;
+            // (a fallback runtime's cells: run here, cell by cell, never sent in a remote wave)
+            if (!live() || isFallback()) return null;
             const cells = plan.entries.map((e) => (e.run ? cellById(e.cell) : null));
             if (plan.entries.some((e, i) => e.run && !cells[i])) return null;
             const regs = plan.entries.map(() => null);

@@ -4,7 +4,7 @@
 
 import { isMarimo, fromMarimo } from "./marimo.js";
 import { looksLikeMagma } from "../../src/m-file.ts";
-import { joinText, cellId, modeOf, cellOf } from "./nbformat.js";
+import { joinText, cellId, modeOf, cellOf, FALLBACK_BASE } from "./nbformat.js";
 export { joinText, cellId };
 const lines = (t) => t.split(/(?<=\n)/);
 
@@ -31,8 +31,13 @@ export function toIpynb(doc) {
 export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
   const md = doc.metadata ?? {};
   const same = md.kernelspec && modeOf(md) === doc.mode;
+  // (a fallback runtime's notebook: the standard kernelspec, which Jupyter opens, and Sagebrush's own note of the
+  //  runtime chosen, which Sagebrush reopens it in: nbformat.js modeOf)
+  const { mode: _was, ...sbRest } = md.sagebrush ?? {};
+  const sb = Object.hasOwn(FALLBACK_BASE, doc.mode) ? { ...sbRest, mode: doc.mode } : sbRest;
   const metadata = {
     ...md,
+    ...(Object.keys(sb).length ? { sagebrush: sb } : {}),
     kernelspec: same ? md.kernelspec : KERNELSPEC[doc.mode] ?? KERNELSPEC.python,
     language_info: same && md.language_info ? md.language_info : { name: (KERNELSPEC[doc.mode] ?? KERNELSPEC.python).language },
   };
@@ -101,7 +106,7 @@ export function fromFile(name, text, mode = "python") {
 export function scriptFile(mode) {
   if (mode === "sage") return { ext: ".sage", type: "text/x-python" };
   if (mode === "magma" || mode === "matlab") return { ext: ".m", type: "text/plain" };
-  if (mode === "r") return { ext: ".R", type: "text/plain" };
+  if (mode === "r" || mode === "gnur") return { ext: ".R", type: "text/plain" };
   return { ext: ".py", type: "text/x-python" };
 }
 
