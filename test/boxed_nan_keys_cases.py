@@ -12,3 +12,6 @@ for make in [lambda: float("-nan"), lambda: struct.unpack("d", bytes.fromhex("01
 for n in [0, 1, -1, 0.5, float("inf"), float("-inf")]:
     x = F(n)
     print(hash(x) == hash(n), {x: 7}.get(n), {n: 8}.get(x))
+
+x = float("nan")
+print(hash(x) == float.__hash__(x))
