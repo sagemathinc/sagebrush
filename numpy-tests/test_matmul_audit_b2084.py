@@ -184,3 +184,84 @@ for name, f in (("a @ Higher", lambda: np.ones((2, 2)) @ Higher()), ("a @ NoUfun
         print(name, f())
     except Exception as e:
         print(name, "%s: %s" % (type(e).__name__, e))
+
+# ---- __array_priority__ read as NumPy's PyArray_GetPriority reads it: an attribute of the object (its own dict, its
+# class, a property), as a float; one that raises, or is no number, the default (below an array's): no deferral, b
+# converted by its __array__. (__array_ufunc__ on the type only: an instance's own is not looked at)
+
+
+class Rmatmul:
+    def __array__(self, dtype=None, copy=None):
+        return np.array([[1, 0], [0, 2]])
+
+    def __rmatmul__(self, other):
+        return "%s.__rmatmul__" % type(self).__name__
+
+
+class InstancePriority(Rmatmul):
+    def __init__(self):
+        self.__array_priority__ = 100
+
+
+class PropertyPriority(Rmatmul):
+    @property
+    def __array_priority__(self):
+        return 100
+
+
+class RaisingPriority(Rmatmul):
+    @property
+    def __array_priority__(self):
+        raise RuntimeError("no priority")
+
+
+class StrPriority(Rmatmul):
+    __array_priority__ = "100"
+
+
+class NonNumberPriority(Rmatmul):
+    __array_priority__ = [100]
+
+
+class IndexPriority(Rmatmul):
+    class _Ten:
+        def __index__(self):
+            return 10
+    __array_priority__ = _Ten()
+
+
+class BoolPriority(Rmatmul):
+    __array_priority__ = True
+
+
+class ClassPriority(Rmatmul):
+    __array_priority__ = 100
+
+
+class LowPriority(Rmatmul):
+    __array_priority__ = -5
+
+
+class ZeroPriority(Rmatmul):
+    __array_priority__ = 0.0
+
+
+class InstanceUfuncNone(Rmatmul):
+    def __init__(self):
+        self.__array_ufunc__ = None
+
+
+for cls in (InstancePriority, PropertyPriority, RaisingPriority, StrPriority, NonNumberPriority, IndexPriority,
+            BoolPriority, ClassPriority, LowPriority, ZeroPriority, InstanceUfuncNone):
+    for op in ("@", "@="):
+        a = np.arange(4).reshape(2, 2)
+        alias = a
+        try:
+            if op == "@":
+                r = a @ cls()
+            else:
+                a @= cls()
+                r = a
+            print(cls.__name__, op, a is alias, r if isinstance(r, str) else show(r), show(alias))
+        except Exception as e:
+            print(cls.__name__, op, "%s: %s" % (type(e).__name__, e), a is alias, show(alias))

@@ -727,19 +727,44 @@ function writable(a: NDArray) {
   if (a.ro) raise(T.ValueError, "assignment destination is read-only");
 }
 // Whether a matmul with an ndarray on the left gives way to the other operand, as NumPy's binop_should_defer: an
-// operand with __array_ufunc__ decides by it (None: a binary operator defers, an in-place one calls the ufunc, whose
-// TypeError it is: "none"); else one whose __array_priority__ is above an array's 0 ("defer")
+// operand with __array_ufunc__ on its type decides by it (None: a binary operator defers, an in-place one calls the
+// ufunc, whose TypeError it is: "none"); else one whose __array_priority__ (arrayPriority) is above an array's 0
+// ("defer")
 function matmulDefers(o: any, inplace: boolean): "no" | "defer" | "none" {
   if (o instanceof NDArray || o instanceof StrArray || o instanceof ObjArray || pyScalar(o) !== null || Array.isArray(o)) return "no";
   const t = Obj.typeOf(o);
   if (t === undefined || t === null) return "no";
   const uf = Obj.lookupType(t, "__array_ufunc__");
   if (uf !== undefined) return uf === null ? (inplace ? "none" : "defer") : "no";
-  const pr = Obj.lookupType(t, "__array_priority__");
-  if (pr === undefined) return "no";
-  const v = Obj.unbox(pr);
-  const x = typeof v === "number" ? v : v instanceof Obj.FloatBox ? v.v : typeof v === "bigint" ? Number(v) : NaN;
-  return x > 0 ? "defer" : "no";
+  return arrayPriority(o) > 0 ? "defer" : "no";
+}
+// An object's __array_priority__ as NumPy's PyArray_GetPriority reads it: an attribute of the object (its own dict,
+// its class, a property), as a float (PyFloat_AsDouble: a number, or an object with __float__ or __index__); where
+// reading or converting it raises, or it is no number, the default priority (NPY_SCALAR_PRIORITY), below an array's
+function arrayPriority(o: any): number {
+  const DEFAULT = -1000000;
+  const pyErr = (e: any) => Obj.isinstance(e, T.Exception);
+  let v: any;
+  try {
+    v = Obj.getattr(o, "__array_priority__");
+  } catch (e) {
+    if (pyErr(e)) return DEFAULT;
+    throw e;
+  }
+  v = Obj.unbox(v);
+  if (typeof v === "number") return v;
+  if (typeof v === "boolean") return v ? 1 : 0;
+  if (typeof v === "bigint") return Number(v);
+  if (v instanceof Obj.FloatBox) return v.v;
+  const t = Obj.typeOf(v);
+  if (Obj.lookupType(t, "__float__") === undefined && Obj.lookupType(t, "__index__") === undefined) return DEFAULT;
+  try {
+    const f = Obj.unbox(Obj.callObj(T.float, [v]));
+    return f instanceof Obj.FloatBox ? f.v : Number(f);
+  } catch (e) {
+    if (pyErr(e)) return DEFAULT;
+    throw e;
+  }
 }
 // A one-dimensional memoryview of numbers as np.asarray reads it: its items, in its format's dtype (null: not one)
 const MV_DTYPES: Record<string, string> = { B: "uint8", b: "int8", H: "uint16", h: "int16", I: "uint32", i: "int32", L: "uint64", l: "int64", Q: "uint64", q: "int64", f: "float32", d: "float64", "?": "bool" };
