@@ -255,3 +255,61 @@ x <- runif(2)
 all(x > 0 & x < 1)
 .Random.seed[1:2]
 any(.Random.seed[3:626] != 0L)
+#-- rnorm-probability-one
+set.seed(1)
+.Random.seed[2] <- 1L
+.Random.seed[4:5] <- 316513203L
+rnorm(1)
+.Random.seed[2]
+#-- n-too-large
+f <- function(e) tryCatch(e, error = function(e) conditionMessage(e))
+f(runif(1e308))
+f(rnorm(1e308))
+f(runif(2^52 + 1))
+#-- n-complex
+set.seed(1)
+runif(2+1i)
+runif(1+0i)
+#-- na-words
+set.seed(14203108)
+is.na(.Random.seed[3])
+.Random.seed[3]
+set.seed(1)
+s <- .Random.seed
+s[2] <- 1L
+s[10] <- NA
+.Random.seed <- s
+x <- runif(1)
+is.na(.Random.seed[10])
+.Random.seed[2]
+#-- set-seed-warns-for-character-state
+.Random.seed <- "x"
+set.seed(1)
+.Random.seed[1:3]
+#-- set-seed-warns-for-invalid-kind
+.Random.seed <- 10499L
+set.seed(1)
+.Random.seed[1:3]
+#-- language-and-function-states
+for (v in list(quote(x), function() 1, quote(f(1)))) {
+  .Random.seed <- v
+  x <- runif(1)
+  cat(x > 0 && x < 1, .Random.seed[1:2], "\n")
+}
+#-- zero-state-keeps-kinds
+set.seed(1)
+.Random.seed[1] <- 403L
+.Random.seed[3:626] <- 0L
+invisible(runif(1))
+.Random.seed[1:2]
+#-- removed-state-keeps-kinds
+set.seed(1)
+.Random.seed[1] <- 10503L
+invisible(runif(1))
+rm(.Random.seed)
+set.seed(2)
+.Random.seed[1:2]
+#-- params-checked-before-n
+runif("x", "y")
+#-- params-checked-before-n-list
+rnorm("x", list(1), -1)

@@ -101,7 +101,52 @@ def _random_seed():
 
 
 def _signed(w):
-    return w - 4294967296 if w >= 2147483648 else w
+    """A word as .Random.seed holds it: a signed integer, the pattern 0x80000000 being NA, as in R."""
+    if w == 2147483648:
+        return None
+    return w - 4294967296 if w > 2147483648 else w
+
+
+def _type_name(sess, v):
+    """R's typeof() of a value, for the warning about a .Random.seed that isn't an integer vector."""
+    if v is NULL:
+        return "NULL"
+    if isinstance(v, (RVector, RList)):
+        return v.type
+    from .base import typeof_
+    return typeof_(sess, None, [(None, v)]).data[0]
+
+
+def _kind(sess, call):
+    """The session's kind code (kind + 100 * normal kind + 10000 * sample kind), read from .Random.seed[1] as R
+    reads it: (code, the seed vector or None when there is none).  The kinds are the session's, kept when
+    .Random.seed is removed.  An ignored .Random.seed is R's warning, and a fresh seed with the default kinds is
+    written at once, so the next read doesn't warn again."""
+    v = sess.globals.get(".Random.seed")
+    if v is None:
+        return getattr(sess, "rng_code", CODE), None
+    message = None
+    if not isinstance(v, RVector) or v.type != "integer":
+        message = "'.Random.seed' is not an integer vector but of type '%s', so ignored" % _type_name(sess, v)
+    else:
+        code = v.data[0] if v.data else None
+        if code is None or not 0 <= code <= 11000:
+            message = "'.Random.seed[1]' is not a valid integer, so ignored"
+        elif (code % 10000) // 100 > 5:
+            message = "'.Random.seed[1]' is not a valid Normal type, so ignored"
+        elif code % 100 > 7:
+            message = "'.Random.seed[1]' is not a valid RNG kind so ignored"
+        elif code % 100 == 5:
+            message = "'.Random.seed[1] = 5' but no user-supplied generator, so ignored"
+        elif code % 100 != 3:
+            raise NotSupported("a .Random.seed of another RNG kind than Mersenne-Twister")
+    if message is not None:
+        sess.warn(message, call)
+        sess.rng_code = CODE
+        _put_seed(sess, _random_seed())
+        return CODE, sess.globals[".Random.seed"]
+    sess.rng_code = code
+    return code, v
 
 
 class _State:
@@ -109,35 +154,15 @@ class _State:
 
     def __init__(self, sess, call):
         self.sess = sess
-        self.code = CODE
-        v = sess.globals.get(".Random.seed")
+        self.code, v = _kind(sess, call)
         if v is None:
             self._fresh()
             return
-        if not isinstance(v, RVector) or v.type != "integer":
-            kind = "NULL" if v is NULL else v.type if isinstance(v, (RVector, RList)) else None
-            if kind is None:
-                raise NotSupported("a .Random.seed of this kind of value")
-            sess.warn("'.Random.seed' is not an integer vector but of type '%s', so ignored" % kind, call)
-            self._fresh()
-            return
-        code = v.data[0] if v.data else None
-        if code is None or not 0 <= code <= 11000:
-            return self._ignored("'.Random.seed[1]' is not a valid integer, so ignored", call)
-        if (code % 10000) // 100 > 5:
-            return self._ignored("'.Random.seed[1]' is not a valid Normal type, so ignored", call)
-        kind = code % 100
-        if kind > 7:
-            return self._ignored("'.Random.seed[1]' is not a valid RNG kind so ignored", call)
-        if kind == 5:
-            return self._ignored("'.Random.seed[1] = 5' but no user-supplied generator, so ignored", call)
-        if kind != 3:
-            raise NotSupported("random numbers from a .Random.seed of another RNG kind than Mersenne-Twister")
         if len(v.data) < N + 2:
             raise RError("'.Random.seed' has wrong length", call)
         words = [2147483648 if w is None else w % 4294967296 for w in v.data[2:N + 2]]
         if not any(words):
-            # (a state of zeros is replaced by a new seed, silently, R 4.5.3)
+            # (a state of zeros is replaced by a new seed, silently, its kinds kept, R 4.5.3)
             self._fresh()
             return
         pos = v.data[1]
@@ -147,12 +172,7 @@ class _State:
             words, pos = _sgenrand(4357), N
         elif pos == 0 or pos > N:
             pos = N
-        self.code = code
         self.mt = _MT(words, pos)
-
-    def _ignored(self, message, call):
-        self.sess.warn(message, call)
-        self._fresh()
 
     def _fresh(self):
         self.mt = _MT(_scramble(_random_seed()), N)
@@ -167,8 +187,9 @@ class _State:
     def norm(self):
         u = self.unif()
         u = int(BIG * u) + self.unif()
-        from .dist import _qnorm_std
-        return _qnorm_std(u / BIG, True, False)
+        # (u / 2^27 can round to 1: qnorm's boundary, Inf, R 4.5.3)
+        from .dist import qnorm
+        return qnorm(u / BIG, 0.0, 1.0, True, False)
 
     def put(self):
         words, pos = self.mt.state()
@@ -195,24 +216,21 @@ def set_seed(sess, call, args):
             sess.warn(warning, call)
         if seed is None:
             raise RError("supplied seed is not a valid integer", call)
-    # (the kinds are kept from a .Random.seed of the default generator)
-    v = sess.globals.get(".Random.seed")
-    code = CODE
-    if isinstance(v, RVector) and v.type == "integer" and v.data and v.data[0] is not None and \
-            0 <= v.data[0] <= 11000 and v.data[0] % 100 == 3 and (v.data[0] % 10000) // 100 <= 5:
-        code = v.data[0]
+    # (the session's kinds are kept, as R keeps them, with R's warnings for an invalid .Random.seed)
+    code, _ = _kind(sess, call)
     _put_seed(sess, seed, code)
     sess.visible = False
     return NULL
+
+
+XLEN_MAX = 4503599627370496  # 2^52: R's longest vector
 
 
 def _count(sess, v, call):
     """How many draws n asks for: its value when it has one element, else its length (NULL is an error)."""
     if isinstance(v, (RVector, RList)) and len(v.data) != 1:
         return len(v.data)
-    if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double", "character"):
-        if isinstance(v, RVector) and v.type == "complex":
-            raise NotSupported("n = of a complex value")
+    if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double", "character", "complex"):
         raise RError("invalid arguments", call)
     e = v.data[0]
     if v.type == "character" and e is not None:
@@ -221,24 +239,34 @@ def _count(sess, v, call):
         if e is False:
             sess.warn("NAs introduced by coercion", call)
             e = None
-    if e is None or e != e or e < 0 or math.isinf(e):
+    elif v.type == "complex" and e is not None:
+        if e.imag != 0 and e.imag == e.imag:
+            sess.warn("imaginary parts discarded in coercion", call)
+        e = e.real
+    if e is None or e != e or e < 0 or e > XLEN_MAX:
         raise RError("invalid arguments", call)
     return int(e)
 
 
 def _param(v, call):
-    """A numeric parameter's values as floats (NA as NaN)."""
+    """A numeric parameter's values, checked but not copied (each element is read as a float when drawn)."""
     cls = v.attrs.get("class") if isinstance(v, RVector) and v.attrs else None
     if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double") or \
             (cls is not None and "factor" in cls.data):
         raise RError("invalid arguments", call)
-    return [math.nan if e is None else float(e) for e in v.data]
+    return v.data
+
+
+def _at(p, i):
+    e = p[i % len(p)]
+    return math.nan if e is None else float(e)
 
 
 def _draws(sess, call, args, defaults, one):
     a = dict(args)
-    n = _count(sess, a["n"], call)
+    # (the parameters are checked before n is read: an invalid one is R's error without n's coercion warning)
     ps = [_param(a[name], call) if a.get(name, MISSING) is not MISSING else [d] for name, d in defaults]
+    n = _count(sess, a["n"], call)
     with mem.reserve(n, "double"):
         if n == 0:
             return RVector("double", [])
@@ -250,7 +278,7 @@ def _draws(sess, call, args, defaults, one):
         out = []
         bad = False
         for i in range(n):
-            r = one(st, *[p[i % len(p)] for p in ps])
+            r = one(st, *[_at(p, i) for p in ps])
             if r != r:
                 bad = True
             out.append(r)
