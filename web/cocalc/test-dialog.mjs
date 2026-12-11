@@ -240,5 +240,20 @@ const edit = async (t, code) => { t.store.markEdited(); t.store.save({ ...t.note
   ok(t.root.children.length === 1 && /can't be read as a notebook/.test(said(t)) && !WARN.test(said(t)), "#5475 review 5: a later unreadable file: the dialog without the warning");
 }
 
+// final review 1: a draft write still out when Reload discards the edits fails later: no warning comes back
+{
+  const q = quotaDrafts(); q.full = false; const t = setup({ drafts: q.drafts });
+  await conflicted(t); await flush();
+  await click(t.root, "Cancel");
+  q.full = true; const open = q.hold();
+  await edit(t, "mine 2");
+  await click(t.root, "Reload");
+  open(); await flush();
+  ok(t.root.children.length === 0 && !t.store.unsynced() && !t.store.draftProblem && !WARN.test(t.store.problem ?? ""), "#5475 final 1: a late draft failure after Reload: no warning in the store");
+  t.text = "{broken";
+  await t.store.check(); await flush();
+  ok(t.root.children.length === 1 && /can't be read as a notebook/.test(said(t)) && !WARN.test(said(t)), "#5475 final 1: and a later dialog has no warning");
+}
+
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);
