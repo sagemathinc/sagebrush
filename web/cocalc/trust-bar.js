@@ -137,6 +137,8 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
 
   // (each button its own flag: a sign-out waiting on a save never keeps Reconnect from working)
   let signingOut = false, reconnecting = false, gone = false, lapsed = false, signedOut = false;
+  // (signed out by another tab of the project: set at once on its event, before signedOutElsewhere's own wait)
+  let outElsewhere = false;
   // (a lapse during a sign-out ends that attempt at once: a save the lapse stopped never settles otherwise)
   let lapseDuringSignOut = null;
   // (each lapse shown has its own number: a Reconnect that started before a newer lapse never hides that one)
@@ -192,7 +194,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     // (signed out by another of the project's tabs, #6318: this tab is signed out too. Its notebook goes, as its own
     //  sign-out's does, unless it has edits not saved, which are kept, the editor locked, with Download and the
     //  confirmed discard offered: never lost to another tab's sign-out)
-    session.on("signedOut", (e) => { if (e?.elsewhere) void signedOutElsewhere(); }),
+    session.on("signedOut", (e) => { if (e?.elsewhere) { outElsewhere = true; void signedOutElsewhere(); } }),
   ];
   async function signedOutElsewhere() {
     if (gone || signedOut) return;
@@ -224,7 +226,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     signingOut = true;
     discard.disabled = true;
     lock(true);
-    const attempt = ++attempts;
+    const attempt = ++attempts, outBefore = outElsewhere;
     status.textContent = "Discarding what isn't saved and signing out…";
     const d = store?.drafts ?? drafts ?? new Drafts({ kv: idbKv(), project: session.projectId, path: "", tab: "" });
     // (how far it got, for what the refusal says, #6711: "start" discarded nothing; "discard" may have discarded some;
@@ -251,6 +253,10 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       if (stage === "discarded" && !gone) {
         try { if ((await d.remaining()) > 0) stage = "discard"; } catch { stage = "discard"; }
       }
+      // (signed out by another tab meanwhile: that sign-out stands, as signedOutElsewhere says it; the marker, its
+      //  record, is not put back, the editor stays locked and the status is its, #11116's round-2 review. Only the
+      //  discard is enabled again, for when this tab keeps edits not saved)
+      if (outElsewhere && !outBefore) { discard.disabled = false; return; }
       // (not signed out: drafts may be kept again, and the editor edited again, as before)
       if (ended) d.startSession().catch(() => {});
       lock(false);

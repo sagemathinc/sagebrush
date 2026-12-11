@@ -655,6 +655,26 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
     const r = await run({ drafts: (d) => { d.remaining = async () => { throw new Error("read failed"); }; return d; }, clearLocal: async () => { throw new Error("timed out"); } });
     ok(/^Not signed out: timed out\. Some of this computer's drafts may have been discarded; try again\.$/.test(r.st()), `…what is left can't be read: not said discarded (${r.st()})`);
   }
+  for (const unsaved of [true, false]) {
+    // (#11116's round-2 review: tab A signs out while this tab's refused discard counts what is left: A's sign-out
+    //  stands, never undone by putting the marker back; the editor stays locked, the status is A's)
+    const h = session({ lapsed: true, lapseReason: "PROJECT_ARCHIVED" });
+    const doc = fakeDoc(), root = doc.createElement("div"), locks = [];
+    const kv = memKv(), d = originDrafts(kv);
+    d.remaining = async () => {
+      await new Drafts({ kv, project: "p", path: "", tab: "tA", now: () => NOW + 1 }).endSession();
+      h.emit("signedOut", { elsewhere: true });
+      return 0;
+    };
+    let out = 0;
+    const st0 = { dirty: unsaved, unsynced() { return this.dirty; }, discardUnsaved() {}, drafts: d };
+    const bar = trustBar({ session: h.s, store: st0, drafts: d, clearLocal: async () => { throw new Error("timed out"); }, root, doc, lockEdits: (on) => locks.push(on), onSignedOut: () => out++ });
+    const discard = byText(bar.el, "Sign out and discard what isn't saved");
+    await discard.onclick(); await discard.onclick(); await settle();
+    const later = await new Drafts({ kv, project: "p", path: "hw/c.ipynb", tab: "t3", now: () => NOW }).writeDraft({ cells: [] }, "c", 1).then(() => "kept", (e) => e.code);
+    const st = all(bar.el).find((e) => e.className === "sb-trust-status").textContent;
+    ok(later === "SIGNED_OUT" && kv.m.get(SESSION_MARKER)?.out === NOW + 1 && !locks.includes(false) && st.startsWith("Signed out of Sagebrush in another tab of this project.") && (unsaved ? out === 0 && !discard.hidden && !discard.disabled : out === 1), `another tab's sign-out while a refused discard counts what is left${unsaved ? " (edits not saved here)" : ""}: it stands, the marker not put back, the editor locked, its status kept (${later}, ${locks}, ${st.slice(0, 60)})`);
+  }
   {
     // (a discard's late failure after a retry: the retry's status left as it was)
     const lates = [];
