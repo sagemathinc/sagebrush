@@ -1443,16 +1443,15 @@ const AttributeError = exc("AttributeError", Exception);
 // (CPython's name and obj members: slots kept out of the instance dict, None until set. Pickled and copied as
 // before them, AttributeError and its subclasses alike (object's reduce, the state its __getstate__ gives), with the
 // name added to the dict part of that state, where it was kept before; obj never pickled, as CPython's (a miss's is
-// its module or object). A state's "name" or "obj" restored into the instance dict, as a pickle written before them,
-// is read back from there.)
+// its module or object). Restoring a state writes through the descriptors; the instance dict's independent data
+// is never used as a fallback for an unset slot or deleted along with the slot.)
 for (const k of ["name", "obj"]) {
   const slot = "$attr_" + k;
   getset(AttributeError, k,
-    (o: any) => (o[slot] !== undefined ? o[slot] : Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null),
+    (o: any) => (o[slot] !== undefined ? o[slot] : null),
     (o: any, v: any) => void setAttrSlot(o, slot, v),
     (o: any) => {
       delete o[slot];
-      if (Object.prototype.hasOwnProperty.call(o, k)) delete o[k];
     });
 }
 function setAttrSlot(o: any, slot: string, v: any): void {
@@ -1460,15 +1459,25 @@ function setAttrSlot(o: any, slot: string, v: any): void {
 }
 method(AttributeError, "__getstate__", (self: any) => {
   const state = object.$dict.get("__getstate__")(self);
+  // Exceptions serialize their instance dict, not a subclass's __slots__.
+  const base = Array.isArray(state) && !(state instanceof PyDict) ? state[0] : state;
   const extra: [string, any][] = [];
   if (self.$attr_name !== undefined) extra.push(["name", self.$attr_name]);
-  if (extra.length === 0) return state;
-  const slotted = Array.isArray(state) && !(state instanceof PyDict);
-  const base = slotted ? state[0] : state;
+  if (extra.length === 0) return base;
   const d = new PyDict();
   if (base instanceof PyDict) for (const k of O.toArray(base)) dictSet(d, k, dictGet(base, k));
   for (const [k, v] of extra) dictSet(d, k, v);
-  return slotted ? tuple([d, state[1]]) : d;
+  return d;
+});
+method(AttributeError, "__setstate__", (self: any, state: any) => {
+  if (state === null) return null;
+  if (!(state instanceof PyDict)) raise(T.TypeError, "state is not a dictionary");
+  for (const [k, value] of state.$m) {
+    const key = dictKeyOf(state, k), name = unbox(key);
+    if (typeof name !== "string") raise(T.TypeError, `attribute name must be string, not '${typeName(key)}'`);
+    setattr(self, name, value);
+  }
+  return null;
 });
 // The error for a public name of a library Sagebrush stands in for (numpy's, matplotlib's, ...) that it doesn't
 // have yet: an AttributeError named as the builtin, so a traceback reads as CPython's, whose str() adds the hint

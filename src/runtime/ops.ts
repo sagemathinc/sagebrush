@@ -5,7 +5,7 @@
 import * as SP from "./strpos";
 import {
   T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
-  dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
+  dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions, setContext,
 } from "./object";
 import { glibcPow } from "./libm";
 import { takeCtrlC } from "./interrupt";
@@ -2151,6 +2151,9 @@ export function genStep(g: any, isThrow: boolean, arg: any): IteratorResult<any>
   let paused = false;
   g.$running = true;
   try {
+    // Only the generator's own handled exception becomes an injected exception's context. The caller's active
+    // exception is not implicitly chained by throw(), unlike an ordinary raise in that caller.
+    if (isThrow && handledExceptions.length > base) setContext(arg);
     // (next() resumes the paused yield with None, as CPython's: `sent = yield 1` is None, never undefined)
     const r = isThrow ? thrown(g, arg) : g.next(arg === undefined ? null : arg);
     if (r.done && r.value === undefined) r.value = null;
