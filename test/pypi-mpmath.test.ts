@@ -157,6 +157,32 @@ test("complex64 powers: the integer-exponent cutoff's double formula and the cas
   assert.equal(out, "np.complex64(-1.1258999e+15-0.5529257j)\nnp.complex64(0j) 0\n");
 });
 
+// A complex power's exponent with a real part of exactly -inf is glibc's cexp(-inf + i*y), 0 for an infinite y, as
+// NumPy's: an exponent cast to complex64 overflowing (np.complex64(1+1j)**1e100j) or an infinite one given
+// (complex(0, inf)). A finite real part whose exponential only underflows, with y overflowing to infinity, is not
+// that case: cexp gives NaN + NaN*i there, (.01+.01j)**(2e307-4e307j) in NumPy (the TESTS hold at 2726ee80); its
+// neighbours .5+.5j, .1+.1j and .5-.5j beside it. A real part of +inf with an infinite y is cexp's inf + NaN*i.
+// Every value NumPy 2.5.1's, but for two signs of zero, a decision: where a finite exponent's huge imaginary part
+// makes the angle d*log|z| + c*arg(z) past double precision (|angle| ~ 1e99 to 1e308), the angle's bits depend on
+// glibc's clog and complex product, not ported, so an underflowed result's zero takes this cos's sign: NumPy gives
+// 0.0 -0.0 for (.1+.1j)**w and for np.complex128(1+1j)**1e100j, Sagebrush -0.0 -0.0 (as master).
+test("complex power: only an exponent whose real part is -inf takes cexp's zero, an underflowing one keeps NaN, as NumPy", () => {
+  const code = "import warnings\nimport numpy as np\nwarnings.simplefilter(\"ignore\")\nw = np.complex128(2e307-4e307j)\ndef show(label, r):\n    print(label, type(r).__name__, repr(float(r.real)), repr(float(r.imag)))\nfor z in (.01+.01j, .5+.5j, .1+.1j, .5-.5j):\n    show(\"complex128 (%r)**w\" % z, np.complex128(z) ** w)\nshow(\"complex128 (1+1j)**inf*1j\", np.complex128(1+1j) ** complex(0, float(\"inf\")))\nshow(\"complex128 (1-1j)**inf*1j\", np.complex128(1-1j) ** complex(0, float(\"inf\")))\nshow(\"complex64 (1+1j)**1e100j\", np.complex64(1+1j) ** 1e100j)\nshow(\"complex64 (1-1j)**1e100j\", np.complex64(1-1j) ** 1e100j)\nshow(\"complex64 (1+1j)**inf*1j\", np.complex64(1+1j) ** complex(0, float(\"inf\")))\nshow(\"complex128 (1+1j)**1e100j\", np.complex128(1+1j) ** 1e100j)\n";
+  const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", code], { encoding: "utf8" });
+  assert.deepEqual(out.trimEnd().split("\n"), [
+    "complex128 ((0.01+0.01j))**w complex128 nan nan",
+    "complex128 ((0.5+0.5j))**w complex128 -inf inf",
+    "complex128 ((0.1+0.1j))**w complex128 -0.0 -0.0",
+    "complex128 ((0.5-0.5j))**w complex128 0.0 0.0",
+    "complex128 (1+1j)**inf*1j complex128 0.0 0.0",
+    "complex128 (1-1j)**inf*1j complex128 inf nan",
+    "complex64 (1+1j)**1e100j complex64 0.0 0.0",
+    "complex64 (1-1j)**1e100j complex64 inf nan",
+    "complex64 (1+1j)**inf*1j complex64 0.0 0.0",
+    "complex128 (1+1j)**1e100j complex128 -0.0 -0.0",
+  ]);
+});
+
 // pypi-tests/mpmath is the pinned listing of upstream's suite, but its per-PR gate is bench/mpmath/compare.py (CI's
 // numeric group; SOURCE.json's "gate"; @sagebrush's ruling, Nov 9). So that the two can't drift apart: CI must
 // still run compare.py over the same mpmath release, compare.py must still run every test_*.py of mpmath's own

@@ -2250,10 +2250,14 @@ function cpow(a: number, b: number, c: number, d: number, mul = cmul, div = cdiv
   // which is not ported here; this agrees with it but for the last bit or
   // so of some results)
   const logr = glibcLog(FD.v8hypot(a, b)), th = FD.atan2(b, a);
-  const mr = glibcExp(c * logr - d * th), ang = d * logr + c * th;
+  const re = c * logr - d * th, ang = d * logr + c * th;
   // (glibc's cexp of -inf + i*y, y infinite or NaN: +0 with y's sign of zero, not 0 * cos(inf), NaN; a complex64
-  // exponent cast overflows to one, np.complex64(1+1j)**1e100j is 0j in NumPy)
-  if (mr === 0 && !Number.isFinite(ang)) return [0, ang < 0 ? -0 : 0];
+  // exponent cast overflows to one, np.complex64(1+1j)**1e100j is 0j in NumPy. Only a real part that is -inf
+  // itself: a finite one whose exp underflows, with an infinite y, is cexp's NaN + NaN*i, (.01+.01j)**(2e307-4e307j))
+  if (re === -Infinity && !Number.isFinite(ang)) return [0, ang < 0 ? -0 : 0];
+  // (and of +inf + i*y, y infinite or NaN: +inf and y - y, NaN, np.complex128(1-1j)**complex(0, inf) is inf+nanj)
+  if (re === Infinity && !Number.isFinite(ang)) return [Infinity, NaN];
+  const mr = glibcExp(re);
   return [mr * FD.cos(ang), mr * FD.sin(ang)];
 }
 // (complex64 scalar math's kernels, by ufunc: those whose formula takes more than one rounding; a power other than
