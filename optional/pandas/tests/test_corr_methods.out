@@ -855,3 +855,83 @@ np.float64(-0.5)
 '5'
 == align.corr-float-nan-object-none
 '0.993399267799'
+== blocks.write-row-list-length-shared
+('ValueError', [[1.0, 0.0], [0.0, 1.0]], [[1.0, 3.0], [2.0, 4.0], [3.0, 8.0]], False)
+== blocks.write-row-list-length-own
+('ValueError', [[1.0, 0.0], [0.0, 1.0]], [[1.0, 3.0], [2.0, 4.0], [3.0, 8.0]], True)
+== blocks.write-row-list-shared
+('ok', [[1.0, 0.0], [0.0, 1.0]], [[5.0, 6.0], [2.0, 4.0], [3.0, 8.0]], False)
+== blocks.write-row-list-own
+('ok', [[1.0, 0.0], [0.0, 1.0]], [[5.0, 6.0], [2.0, 4.0], [3.0, 8.0]], True)
+== blocks.write-row-scalar-shared
+('ok', [[1.0, 0.0], [0.0, 1.0]], [[5.0, 5.0], [2.0, 4.0], [3.0, 8.0]], False)
+== blocks.write-row-scalar-own
+('ok', [[1.0, 0.0], [0.0, 1.0]], [[5.0, 5.0], [2.0, 4.0], [3.0, 8.0]], True)
+== blocks.write-row-same-shared
+('ok', [[1.0, 0.0], [0.0, 1.0]], [[1.0, 3.0], [2.0, 4.0], [3.0, 8.0]], False)
+== blocks.write-row-same-own
+('ok', [[1.0, 0.0], [0.0, 1.0]], [[1.0, 3.0], [2.0, 4.0], [3.0, 8.0]], True)
+== blocks.write-cell-str-shared
+('TypeError', [[1.0, 3.0], [3.0, 1.0]], [[1.0, 3.0], [2.0, 4.0], [3.0, 8.0]], False)
+== blocks.write-cell-str-own
+('TypeError', [[1.0, 0.0], [0.0, 1.0]], [[1.0, 3.0], [2.0, 4.0], [3.0, 8.0]], True)
+== blocks.write-cell-object-shared
+('TypeError', [[1.0, 3.0], [3.0, 1.0]], [[1.0, 3.0], [2.0, 4.0], [3.0, 8.0]], False)
+== blocks.write-cell-object-own
+('TypeError', [[1.0, 0.0], [0.0, 1.0]], [[1.0, 3.0], [2.0, 4.0], [3.0, 8.0]], True)
+== blocks.write-cell-list-shared
+('ValueError', [[1.0, 3.0], [3.0, 1.0]], [[1.0, 3.0], [2.0, 4.0], [3.0, 8.0]], False)
+== blocks.write-cell-list-own
+('ValueError', [[1.0, 0.0], [0.0, 1.0]], [[1.0, 3.0], [2.0, 4.0], [3.0, 8.0]], True)
+== blocks.write-cell-shared
+('ok', [[1.0, 3.0], [3.0, 1.0]], [[5.0, 3.0], [2.0, 4.0], [3.0, 8.0]], False)
+== blocks.write-cell-own
+('ok', [[1.0, 0.0], [0.0, 1.0]], [[5.0, 3.0], [2.0, 4.0], [3.0, 8.0]], True)
+== blocks.write-cell-same-shared
+('ok', [[1.0, 3.0], [3.0, 1.0]], [[1.0, 3.0], [2.0, 4.0], [3.0, 8.0]], False)
+== blocks.write-cell-same-own
+('ok', [[1.0, 0.0], [0.0, 1.0]], [[1.0, 3.0], [2.0, 4.0], [3.0, 8.0]], True)
+== blocks.write-cell-int-shared
+('ok', [[1.0, 3.0], [3.0, 1.0]], [[5.0, 3.0], [2.0, 4.0], [3.0, 8.0]], False)
+== blocks.write-cell-int-own
+('ok', [[1.0, 0.0], [0.0, 1.0]], [[5.0, 3.0], [2.0, 4.0], [3.0, 8.0]], True)
+== blocks.write-cell-bool-shared
+('TypeError', [[1.0, 3.0], [3.0, 1.0]], [[1.0, 3.0], [2.0, 4.0], [3.0, 8.0]], False)
+== blocks.write-cell-bool-own
+('TypeError', [[1.0, 0.0], [0.0, 1.0]], [[1.0, 3.0], [2.0, 4.0], [3.0, 8.0]], True)
+== blocks.write-column-list-length-shared
+('raised', [[1.0, 3.0], [3.0, 1.0]], [[1.0, 3.0], [2.0, 4.0], [3.0, 8.0]], False)
+== blocks.write-column-list-length-own
+('raised', [[1.0, 0.0], [0.0, 1.0]], [[1.0, 3.0], [2.0, 4.0], [3.0, 8.0]], True)
+== blocks.write-column-list-shared
+('ok', [[1.0, 3.0], [3.0, 1.0]], [[1.0, 7.0], [2.0, 8.0], [3.0, 9.0]], False)
+== blocks.write-column-list-own
+('ok', [[1.0, 0.0], [0.0, 1.0]], [[1.0, 7.0], [2.0, 8.0], [3.0, 9.0]], True)
+== blocks.write-column-no-rows-shared
+('ok', [[1.0, 3.0], [3.0, 1.0]], [[1.0, 3.0], [2.0, 4.0], [3.0, 8.0]], False)
+== blocks.write-column-no-rows-own
+('ok', [[1.0, 0.0], [0.0, 1.0]], [[1.0, 3.0], [2.0, 4.0], [3.0, 8.0]], True)
+== blocks.write-label-cell-shared
+('ok', [[1.0, 3.0], [3.0, 1.0]], [[1.0, 3.0], [2.0, 0.0], [3.0, 8.0]], False)
+== blocks.write-label-cell-own
+('ok', [[1.0, 0.0], [0.0, 1.0]], [[1.0, 3.0], [2.0, 0.0], [3.0, 8.0]], True)
+== blocks.write-label-cell-str-shared
+('TypeError', [[1.0, 3.0], [3.0, 1.0]], [[1.0, 3.0], [2.0, 4.0], [3.0, 8.0]], False)
+== blocks.write-label-cell-str-own
+('TypeError', [[1.0, 0.0], [0.0, 1.0]], [[1.0, 3.0], [2.0, 4.0], [3.0, 8.0]], True)
+== blocks.write-column-slice-shared
+('ok', [[1.0, 3.0], [3.0, 1.0]], [[5.0, 3.0], [2.0, 4.0], [3.0, 8.0]], False)
+== blocks.write-column-slice-own
+('ok', [[1.0, 0.0], [0.0, 1.0]], [[5.0, 3.0], [2.0, 4.0], [3.0, 8.0]], True)
+== blocks.write-columns-list-shared
+('ok', [[1.0, 0.0], [0.0, 1.0]], [[5.0, 5.0], [2.0, 4.0], [3.0, 8.0]], False)
+== blocks.write-columns-list-own
+('ok', [[1.0, 0.0], [0.0, 1.0]], [[5.0, 5.0], [2.0, 4.0], [3.0, 8.0]], True)
+== blocks.write-frame-mask-shared
+('ok', [[1.0, 0.0], [0.0, 1.0]], [[1.0, 3.0], [0.0, 0.0], [0.0, 0.0]], False)
+== blocks.write-frame-mask-own
+('ok', [[1.0, 0.0], [0.0, 1.0]], [[1.0, 3.0], [0.0, 0.0], [0.0, 0.0]], True)
+== blocks.write-frame-mask-none-shared
+('ok', [[1.0, 0.0], [0.0, 1.0]], [[1.0, 3.0], [2.0, 4.0], [3.0, 8.0]], False)
+== blocks.write-frame-mask-none-own
+('ok', [[1.0, 0.0], [0.0, 1.0]], [[1.0, 3.0], [2.0, 4.0], [3.0, 8.0]], True)

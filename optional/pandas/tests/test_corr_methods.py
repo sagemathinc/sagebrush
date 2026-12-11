@@ -384,3 +384,40 @@ for name, ia, ib, da, db in [("float-range", [0.0, 1.0], None, None, None), ("fl
     case("align.cov-" + name, lambda mk=mk: "%.12g" % mk()[0].cov(mk()[1]))
     case("align.cov-reversed-" + name, lambda mk=mk: "%.12g" % mk()[1].cov(mk()[0]))
     case("align.corr-" + name, lambda mk=mk: "%.12g" % mk()[0].corr(mk()[1]))
+
+# which writes split a shared block: pandas sets cells of one column (a column label or position) through its
+# column_setitem, which copies that column into a block of its own before the value is checked, so a failing or
+# unchanging write splits it too; cells of several columns copy the whole block, which stays one
+def written(op, share, typed=True):
+    f = D({"x": [1.0, 2.0, 3.0], "y": [3.0, 4.0, 8.0]})
+    keep = f.copy(deep=False) if share else None
+    try:
+        op(f)
+        r = "ok"
+    except (ValueError, TypeError) as e:
+        # (untyped: a column given a list of the wrong length, pandas' TypeError, Sagebrush's ValueError)
+        r = type(e).__name__ if typed else "raised"
+    return r, exact(f.corr(flags)), exact(f), keep is None
+
+
+def iset(key, v):
+    return lambda f: f.iloc.__setitem__(key, v)
+
+
+def lset(key, v):
+    return lambda f: f.loc.__setitem__(key, v)
+
+
+ALL = slice(None)
+for name, op in [("row-list-length", iset((0, ALL), [1.0, 2.0, 3.0])), ("row-list", iset((0, ALL), [5.0, 6.0])),
+                 ("row-scalar", iset((0, ALL), 5.0)), ("row-same", iset((0, ALL), [1.0, 3.0])),
+                 ("cell-str", iset((0, 0), "a")), ("cell-object", iset((0, 0), object())), ("cell-list", iset((0, 0), [1, 2])),
+                 ("cell", iset((0, 0), 5.0)), ("cell-same", iset((0, 0), 1.0)), ("cell-int", iset((0, 0), 5)),
+                 ("cell-bool", iset((0, 1), True)), ("column-list-length", lset((ALL, "x"), [1.0, 2.0])),
+                 ("column-list", lset((ALL, "y"), [7.0, 8.0, 9.0])), ("column-no-rows", lambda f: f.loc.__setitem__((f["x"] > 10, "x"), 0.0)),
+                 ("label-cell", lset((1, "y"), 0.0)), ("label-cell-str", lset((1, "y"), "a")),
+                 ("column-slice", iset((0, slice(0, 1)), 5.0)), ("columns-list", lset((0, ["x", "y"]), 5.0)),
+                 ("frame-mask", lambda f: f.__setitem__(f["x"] > 1, 0.0)), ("frame-mask-none", lambda f: f.__setitem__(f["x"] > 10, 0.0))]:
+    for share in [True, False]:
+        case("blocks.write-%s-%s" % (name, "shared" if share else "own"),
+             lambda op=op, share=share, typed=name != "column-list-length": written(op, share, typed))

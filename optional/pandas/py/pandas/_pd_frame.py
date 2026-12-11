@@ -1436,9 +1436,11 @@ class DataFrame(object):
         nr, nc = len(rows), len(cols)
         if isinstance(value, DataFrame):
             raise _unsupported("setting cells from a DataFrame")
-        if self._pd_shared:
-            # (pandas copies the written column out of a block another frame may still hold: several blocks; held
-            # or not, Sagebrush can't tell, so writable (blocks.derived-corr-callable))
+        if nc == 1 and self._pd_shared:
+            # (pandas sets the cells of one column through its column_setitem: the column copied out of a block
+            # another frame may still hold, into a block of its own, before the value is checked, so a write that
+            # fails or changes nothing splits it too; held or not, Sagebrush can't tell, so writable
+            # (blocks.derived-corr-callable). Cells of several columns copy the whole block: still one)
             self._pd_block = None
         if _is_scalar(value):
             for j in cols:
