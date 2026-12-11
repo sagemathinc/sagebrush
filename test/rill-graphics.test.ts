@@ -104,10 +104,19 @@ out["nan"] = [desc.count("filled region"), "UNIQM" in svg and "UNIQL" in svg, ">
 # (data past 1e250 is still drawn, its axes ticked)
 svg, desc = one('plot(1:2, c(1e251, 2e251))')
 out["huge"] = "e+251" in svg
+# (adj's vertical value: c(0.5, 0) puts the baseline at y, c(0.5, 1) the top, a capital's height lower; R 4.5.3 draws
+# them 8.62 points apart; an unmodelled fraction is refused, never drawn at the nearest)
+svg, desc = one('plot(1:4, type = "n"); text(2, 2, "UNIQLO", adj = c(0.5, 0)); text(2, 2, "UNIQHI", adj = c(0.5, 1))')
+lo = float(re.search(r'y="([^"]*)"[^>]*>UNIQLO<', svg).group(1)); hi = float(re.search(r'y="([^"]*)"[^>]*>UNIQHI<', svg).group(1))
+try:
+    one('plot(1:4); text(2, 2, "A", adj = c(0.5, 0.3))'); refused = False
+except Exception as e:
+    refused = "vertical adjustment" in str(e)
+out["vadj"] = [round(hi - lo, 1), refused]
 print(json.dumps(out))
 `);
   assert.deepEqual(got, {
     lwd: true, arrows: ["1 segments", "1 segments", "1 arrow"], border: [true, 0, 2], text: [false, true], margins: [true, true],
-    layout: [true, true], usr: true, axis: [true, true], box: true, clipped: [true, false, true], nan: [2, true, false], huge: true,
+    layout: [true, true], usr: true, axis: [true, true], box: true, clipped: [true, false, true], nan: [2, true, false], huge: true, vadj: [8.6, true],
   });
 });

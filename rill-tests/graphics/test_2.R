@@ -348,3 +348,9 @@ plot(1:10, type = "n"); polygon(c(2, 3, 3, NaN, 6, 7, 7), c(2, 2, 3, NaN, 2, 2, 
 plot(1:4); mtext(c("XYZ", NA_character_)); mtext(c(NA, 5), side = 4); print(1)
 #-- margins-extreme-units
 par(mai = rep(1e308, 4)); par(mex = 1e308); print(par("mar")); par(mai = rep(1, 4)); print(par("mar")); par(mex = 1); par(mai = rep(2.6e306, 4)); print(par("mar")); par(mar = rep(1.3e307, 4)); print(par("mai"))
+#-- curve-huge-finite-interval
+plot(1:4); print(curve(x + 0, from = 0, to = 1e308, add = TRUE, n = 5)$x); print(curve(x + 0, from = -1e308, to = 1e308, add = TRUE, n = 5)$x); x <- curve(x + 0, from = -1e308, to = 1e308, add = TRUE, n = 101)$x; print(sum(!is.finite(x))); print(x[98:101], digits = 17); print(curve(x + 0, from = -1.7e308, to = 1.7e308, add = TRUE, n = 7)$x, digits = 17)
+#-- curve-samples-digits
+print(curve(x + 0, from = 0.123, to = 7.31, n = 7)$x, digits = 17); print(curve(x + 0, from = -3.3, to = 9.1, n = 11)$x, digits = 17)
+#-- plot-function-positional-to
+f <- function(x) x^2; r <- plot(f, 0, 1, n = 3, type = "p"); print(r$x); print(r$y); r <- plot(f, 0, n = 3, type = "p"); print(r$x); r <- plot(f, -1, n = 3); print(r$x); r <- plot(x = f, 0, 2, n = 3); print(r$x); r <- plot(f, 0, 2, n = 3, ty = "l"); print(r$x)

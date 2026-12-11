@@ -861,6 +861,24 @@ class _MarginText(_graphics.Text):
         return self._svg_at(P, p)
 
 
+class _AdjText(_graphics.Text):
+    """text() with adj's vertical value 0 or 1: its baseline at y (0: the box's bottom, for text without
+    descenders), or a capital's height below it (1: the box's top at y), drawn with an explicit baseline so every
+    renderer places it alike. R 4.5.3 draws adj = c(0.5, 0) and c(0.5, 1) 8.62 points apart at 12 points: a
+    capital's height, 0.718 em."""
+
+    def __init__(self, string, x, y, vadj, **options):
+        super().__init__(string, x, y, **options)
+        self.vadj = vadj
+
+    def _svg_at(self, P, p):
+        self.options["vertical_alignment"] = "baseline"
+        return super()._svg_at(P, (p[0], p[1] + self.vadj * _CAP_EM * self._px()))
+
+
+_CAP_EM = 0.718
+
+
 class _Axis(_graphics.Primitive):
     """axis(): its line from the first tick to the last along the side, the ticks (half a line long, outward:
     par("tcl")) and their labels a line out (par("mgp")[2])."""
@@ -1014,15 +1032,32 @@ def _plot_function(sess, call, args, f):
     """plot(f, from, to): plot.function's curve of f (its y argument is `from`); ylab f's expression for a named
     function, none for one written in place (R 4.5.3, read from its PostScript output)."""
     vals = {}
+    # (plot.function's formals are x, y (from), to: the arguments given by position fill plot's own formals left
+    # free by the named ones, so the third positional one is `to` whichever formal of plot's it landed on (type
+    # unless type was named, then xlim, ...), R 4.5.3)
+    from .args import DOTS
+    formals = [p for p in _plot_sig().formals if p != DOTS]
+
+    def _matched(tag):
+        if tag in formals:
+            return tag
+        hits = [p for p in formals if p.startswith(tag)]
+        return hits[0] if len(hits) == 1 else None
+    taken = {_matched(tag) for tag, _ in call.args if tag}
+    free = [p for p in formals if p not in taken]
+    positional = sum(1 for tag, _ in call.args if not tag)
+    # (plot.function's own positional slots: x and y unless named, then to)
+    own = [p for p in ("x", "y") if p not in taken] + ["to"]
+    if positional > len(own):
+        raise NotSupported("plot() of a function with more arguments by position than x, from and to")
+    third = next((slot for k, slot in enumerate(free[:positional]) if own[k] == "to"), None)
     for name, v in args:
         if name == "x" or v is MISSING:
             continue
-        # (plot.function's formals are x, y (from), to: a third argument given by position, which plot's own
-        #  formals read as type, is `to`)
-        if name == "type" and not any(tag == "type" for tag, _ in call.args):
+        if name == third:
             name = "to"
         key = {"y": "from"}.get(name, name)
-        if key not in ("from", "to", "n", "xlab", "ylab", "main", "col", "lwd", "ylim"):
+        if key not in ("from", "to", "n", "xlab", "ylab", "main", "col", "lwd", "ylim", "type"):
             raise NotSupported("plot(%s =) of a function" % name)
         vals[key] = v
     e = _expression(call, "x", _plot_sig())
@@ -1477,7 +1512,12 @@ def text(sess, call, args):
     adj = _numbers(_arg(args, "adj"), "text(adj =)") if _arg(args, "adj") not in (MISSING, NULL) else []
     # (an empty adj is the default, centred, as R's)
     adj = [a for a in adj if a is not None] or [0.5]
-    return _drawn(sess, page, ("text", pts, adj[0], cex, _plain_col(args, "text", fmt.deparse(Lang(sym("text.default"), call.args)), ["text", "text.default"])))
+    # (adj's second value places the text's box vertically: 0 its bottom at y, 1 its top, 0.5 centred, the default;
+    # other fractions aren't drawn yet, so refused rather than drawn at the nearest)
+    vadj = adj[1] if len(adj) > 1 else 0.5
+    if vadj not in (0.0, 0.5, 1.0):
+        raise NotSupported("text(adj =) with a vertical adjustment other than 0, 0.5 or 1")
+    return _drawn(sess, page, ("text", pts, adj[0], cex, _plain_col(args, "text", fmt.deparse(Lang(sym("text.default"), call.args)), ["text", "text.default"]), vadj))
 
 
 def mtext(sess, call, args):
@@ -1862,7 +1902,17 @@ def _curve(sess, call, expr, vals, fn_value):
         if n == 1:
             xs = [lo]
         else:
-            xs = [lo + (hi - lo) * i / (n - 1) for i in range(n)]
+            # (seq.int(from, to, length.out = n)'s points: from + i * by, by = (to - from) / (n - 1), the last one
+            # `to`; when to - from overflows, by halves, so a finite interval's points stay finite: R 4.5.3, a black
+            # box, digit for digit)
+            n1 = n - 1
+            by = (hi - lo) / n1
+            if math.isfinite(by) or not (math.isfinite(lo) and math.isfinite(hi)):
+                xs = [lo + i * by for i in range(n)]
+            else:
+                half = (hi / 2 - lo / 2) / n1
+                xs = [2 * (lo / 2 + i * half) for i in range(n)]
+                xs[0] = lo
             xs[-1] = hi
         xv = RVector("double", xs)
         if fn_value is not None:
@@ -1923,8 +1973,12 @@ def _annotation_prims(G, item, page):
     lh = lh if math.isfinite(lh) else float(_SIZE)
     kind = item[0]
     if kind == "text":
-        _, pts, adj, cex, col = item
+        _, pts, adj, cex, col = item[:5]
+        vadj = item[5] if len(item) > 5 else 0.5
         align = "left" if adj <= 0.25 else "right" if adj >= 0.75 else "center"
+        if vadj != 0.5:
+            return [_AdjText(s, x, y, vadj, color=col, fontsize=_TEXT_PX * cex, horizontal_alignment=align,
+                             no_bbox=True) for x, y, s in pts if x is not None and y is not None]
         return [G.Text(s, x, y, color=col, fontsize=_TEXT_PX * cex, horizontal_alignment=align, no_bbox=True)
                 for x, y, s in pts if x is not None and y is not None]
     if kind == "mtext":
