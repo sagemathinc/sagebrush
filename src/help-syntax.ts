@@ -62,9 +62,19 @@ export function ipythonSyntax(src: string, sage = false, dedent = true): string 
   return helpSyntax(magicSyntax(dedent ? cellIndent(src) : src, sage));
 }
 
-// A cell's CRLF line ends read as \n and its common indent removed, as it runs.
-// An analysis that reads non-breaking spaces as spaces does that after this: they
-// are not indent when the cell runs (Codex round 1 on #10795).
+// A cell's common indent removed, then its line ends (\r\n, \r) read as \n, as
+// it runs: as the compiler reads them, so `"""a\r\r\nb"""` keeps its two line
+// ends, and after the dedent, which ends lines at \n only (Codex round 2 on #10795).
 export function cellIndent(src: string): string {
-  return leadingIndent(src.replaceAll("\r\n", "\n"));
+  return leadingIndent(src).replace(/\r\n?/g, "\n");
+}
+
+// A Python or Sage cell as its analysis reads it.  As marimo's, a non-breaking
+// space is read as a space (some frontends send them), but not in a cell whose
+// common indent was removed: that one is read exactly as it runs, where U+00A0
+// is no whitespace, so it can't define a name the run never defines (Codex
+// rounds 1 and 2 on #10795).  Its help and magic lines are rewritten after.
+export function analysisSource(src: string): string {
+  const ran = cellIndent(src);
+  return ran === src.replace(/\r\n?/g, "\n") ? ran.replaceAll("\u00a0", " ") : ran;
 }

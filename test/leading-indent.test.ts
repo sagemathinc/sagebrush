@@ -97,6 +97,10 @@ test("notebook: CRLF magics after an indent, a lone \\r and U+FEFF/U+0085 lines 
   assert.equal((await run('  s = """a\r  b"""\n  print(ascii(s))')).out, "'a\\n  b'\n");
   assert.deepEqual([(await run("  print(1)\r  print(2)")).ename, (await run("  print(1)\r  print(2)")).evalue], ["IndentationError", "unexpected indent (<cell>, line 2)"]);
   assert.equal((await run('  s = """\n  \ufeff\n  """\n  print(ascii(s))')).out, "'\\n\\ufeff\\n'\n");
+  // (\r\r\n is two line ends, as the compiler reads it, indented or not (Codex round 2))
+  for (const cell of ['s = """a\r\r\nb"""\nprint(ascii(s))', '  s = """a\r\r\n  b"""\n  print(ascii(s))', 's = """a\r\rb"""\nprint(ascii(s))']) {
+    assert.equal((await run(cell)).out, "'a\\n\\nb'\n", JSON.stringify(cell));
+  }
   assert.equal((await run('  s = """\n  \u0085\n  """\n  print(ascii(s))')).out, "'\\n\\n'\n");
 });
 
@@ -107,10 +111,14 @@ test("reactive: an indented redefinition is renamed as it runs; non-breaking spa
   // (analysis: two U+00A0 before a statement are a syntax error, as running the cell says, not a definition)
   assert.deepEqual([...analyzeCell("  x = x + 1").defs], ["x"]);
   assert.throws(() => analyzeCell("\u00a0\u00a0x = x + 1"));
+  // (nor between the tokens of an indented cell: it is read as it runs, U+00A0 no whitespace (Codex round 2))
+  assert.throws(() => analyzeCell("  x\u00a0= x + 1"));
+  assert.deepEqual([...analyzeCell("  s = 'a\u00a0b'").defs], ["s"]);
   // (run as a reactive board runs them, in page order)
   for (const [cells, want, failed] of [
     [["x = 1", "  x = x + 1", "print(x)"], ["", "", "2\n"], []],
     [["x = 1", "\u00a0\u00a0x = x + 1", "print(x)"], ["", "", "1\n"], ["c1"]],
+    [["x = 1", "  x\u00a0= x + 1", "print(x)"], ["", "", "1\n"], ["c1"]],
   ] as [string[], string[], string[]][]) {
     const doc = { format: "sagebrush-board", version: 1, title: "T", nodes: cells.map((code, i) => ({ id: "c" + i, x: 0, y: i * 300, w: 300, text: "", code })) };
     const p = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "board", "run", "-", "--json", "--timeout", "20"], { encoding: "utf8", input: JSON.stringify(doc), timeout: 180_000 });
@@ -134,6 +142,7 @@ test("Jupyter kernel: a cell with a common leading indent runs", async () => {
     assert.equal((await k.exec("  x = 1\n  y = x + 1")).status, "ok");
     assert.equal((await k.exec("assert y == 2")).status, "ok");
     assert.equal((await k.exec("  x = 1\ny = 2")).ename, "IndentationError");
+    assert.equal((await k.exec('s = """a\r\r\nb"""\nassert s == "a\\n\\nb", ascii(s)')).status, "ok");
   } finally {
     k.close();
     await k.stop();

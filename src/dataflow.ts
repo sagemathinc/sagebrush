@@ -13,7 +13,7 @@ import { parse } from "../pyparse/src/index";
 import { preparse } from "./sagepre";
 import { magmaToPython } from "./magma";
 import { matlabToPython } from "./matlab";
-import { ipythonSyntax, cellIndent } from "./help-syntax";
+import { ipythonSyntax, analysisSource } from "./help-syntax";
 import { expandMagics, codeParser } from "./magic-syntax";
 import { isTranslated, type DocumentMode } from "./modes";
 
@@ -507,11 +507,9 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   // (R, lib/_rill: no def/use analysis yet, and R is never parsed as Python: the cell defines and reads nothing the
   // graph sees, so cells run in page order and nothing reruns on its account; an R notebook is not reactive)
   if (opts.mode === "r") return { defs: new Set(), refs: new Set(), deleted: new Set(), mutations: new Set(), imports: new Map(), unbinds: new Set(), outputs: new Set() };
-  // (marimo: some frontends send non-breaking spaces)
-  // (IPython's common indent first, as the cell runs: a non-breaking space is not indent there)
+  // (marimo: some frontends send non-breaking spaces; a Python or Sage cell's: src/help-syntax.ts analysisSource)
   const ipython = !isTranslated(opts.mode);
-  if (ipython) source = cellIndent(source);
-  source = source.replaceAll(" ", " ");
+  source = ipython ? analysisSource(source) : source.replaceAll(" ", " ");
   // (IPython's obj? help lines and magics, as the notebook runs them: the
   // code %time and %timeit run is in the tree, %timeit's in its own function)
   if (ipython) source = ipythonSyntax(source, opts.mode === "sage", false);
