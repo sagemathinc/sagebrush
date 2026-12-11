@@ -120,6 +120,22 @@ case("dup-raise", lambda: pd.qcut([1, 1, 1, 1, 2, 3], 4))
 case("dup-drop", lambda: pd.qcut([1, 1, 1, 1, 2, 3], 4, duplicates="drop", retbins=True))
 case("dup-two-edges", lambda: pd.qcut([5, 5, 5], 1, retbins=True))
 case("dup-constant-drop", lambda: pd.qcut([5, 5, 5], 3, duplicates="drop", retbins=True))
+# (a Categorical's labels when duplicates='drop' leaves no bins: every value missing, its categories kept; and its
+# codes taken for the binned values only, beside missing values, values outside the bins and a missing label)
+case("dup-drop-categorical-labels", lambda: parts(pd.qcut([3, 3, 3], 2, duplicates="drop", labels=pd.Categorical([], categories=["a", "b"]))))
+case("dup-drop-categorical-labels-ordered", lambda: parts(pd.qcut([3., np.nan, 3.], 2, duplicates="drop",
+                                                                  labels=pd.Categorical([], categories=["a", "b"], ordered=True))))
+case("dup-drop-categorical-labels-series", lambda: pd.qcut(pd.Series([np.nan, np.nan], index=["x", "y"]), 2, duplicates="drop",
+                                                           labels=pd.Categorical([], categories=["a"])))
+case("categorical-labels-missing", lambda: parts(pd.qcut([1., np.nan, 3., 5.], 2, labels=pd.Categorical(["y", "x"], categories=["x", "y", "z"]))))
+case("categorical-labels-outside", lambda: parts(pd.qcut(np.arange(10.), [0.2, 0.8], labels=pd.Categorical(["q"], categories=["p", "q"]))))
+case("categorical-labels-missing-label", lambda: parts(pd.qcut([1, 2, 3, 4], 2, labels=pd.Categorical(["a", np.nan], categories=["a"]))))
+# (labels left when bins remain: the codes taken for every value at once, an unused category kept; and one label with
+# no value binned, the input empty or all missing)
+case("categorical-labels-reordered-retbins", lambda: (lambda r: (parts(r[0]), edges(r)))(pd.qcut(
+    list(range(7)), 2, duplicates="drop", retbins=True, labels=pd.Categorical(["low", "high"], categories=["high", "low", "unused"]))))
+case("categorical-labels-one-empty", lambda: parts(pd.qcut(np.array([], dtype="float64"), 1, labels=pd.Categorical(["only"], categories=["z", "only"]))))
+case("categorical-labels-one-all-nan", lambda: parts(pd.qcut([np.nan, np.nan], 1, labels=pd.Categorical(["only"], categories=["z", "only"]))))
 case("empty-raise", lambda: pd.qcut(np.array([], dtype="float64"), 2))
 case("empty-drop", lambda: pd.qcut([], 2, duplicates="drop", retbins=True))
 case("all-nan-drop", lambda: pd.qcut(pd.Series([np.nan, np.nan]), 2, duplicates="drop"))

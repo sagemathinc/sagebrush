@@ -282,6 +282,37 @@ n += 3;
     assert.equal(none.status, 1);
     assert.match(none.stderr, /::error::quarantine\.mjs run: no test files given/);
     assert.equal(wrapRun(["--shard", "2/2", "--", process.execPath, "--eval=process.exit(9)", "--files", "dist/test/only.test.js"]).status, 0, "an empty shard");
+    // (issue #6574: a shard that can't read the weights, or reads no {file: seconds} object, fails and runs nothing,
+    // rather than fall back alone to every Nth file while the others pack by the weights: with a.test.js weighing 1 and
+    // b.test.js 2 at 4 slots, that ran a.test.js in both shards and b.test.js in neither, both passing)
+    const weighed = join(dir, "w.json");
+    writeFileSync(weighed, JSON.stringify({ "a.test.js": 1, "b.test.js": 2 }));
+    const shardOf = (k, wfile) => wrapRun(["--shard", `${k}/2`, "--", process.execPath, "--test-concurrency=4", "--eval=console.log(JSON.stringify(process.argv.slice(1)))", "--files", "a.test.js", "b.test.js"], { SB_TEST_WEIGHTS: wfile });
+    const ran = [1, 2].map((k) => shardOf(k, weighed));
+    assert.ok(ran.every((r) => r.status === 0), ran.map((r) => r.stderr).join(""));
+    assert.deepEqual(ran.flatMap((r) => JSON.parse(r.stdout)).sort(), ["a.test.js", "b.test.js"], "weights read by both shards: each file once");
+    // (and each shard packs by them: b.test.js, the heavier, first into shard 1; every Nth file would swap them)
+    assert.deepEqual(ran.map((r) => JSON.parse(r.stdout)), [["b.test.js"], ["a.test.js"]], "weights read by both shards: packed by them");
+    const badWeights = { missing: join(dir, "missing.json"), "not JSON": join(dir, "bad.json"), null: join(dir, "null.json"), array: join(dir, "array.json"), number: join(dir, "number.json"), string: join(dir, "string.json"), "invalid UTF-8": join(dir, "utf8.json") };
+    writeFileSync(badWeights["not JSON"], "{\"a.test.js\": 1,");
+    writeFileSync(badWeights.null, "null");
+    writeFileSync(badWeights.array, "[1, 2]");
+    writeFileSync(badWeights.number, "3");
+    writeFileSync(badWeights.string, "\"a.test.js\"");
+    // (the issue's weights with the "a" of "a.test.js" replaced by 0xff: decoded leniently, a key naming no file)
+    writeFileSync(badWeights["invalid UTF-8"], Buffer.concat([Buffer.from("{\""), Buffer.from([0xff]), Buffer.from(".test.js\":1,\"b.test.js\":2}")]));
+    for (const [what, wfile] of Object.entries(badWeights)) {
+      for (const k of [1, 2]) {
+        const r = shardOf(k, wfile);
+        assert.equal(r.status, 1, `${what} weights, shard ${k}/2: a failure`);
+        assert.equal(r.stdout, "", `${what} weights, shard ${k}/2: nothing run`);
+        assert.match(r.stderr, new RegExp(`::error::quarantine\\.mjs run: .*shard weights .*shard ${k}/2`), `${what} weights, shard ${k}/2`);
+        n++;
+      }
+    }
+    // (without --shard the weights aren't read: an unreadable file changes nothing)
+    assert.equal(wrapRun(["--", process.execPath, "--eval=process.exit(0)", "--files", "a.test.js"], { SB_TEST_WEIGHTS: badWeights.missing }).status, 0, "no shard, no weights read");
+    n += 2;
     // (a run killed by a signal, which has no exit status, fails the wrapper)
     if (process.platform !== "win32") assert.equal(wrapRun(["--", process.execPath, "--eval=process.kill(process.pid, 'SIGKILL')", "--files", "dist/test/x.test.js"]).status, 1, "a signal-killed run");
     // (and a run that exits 2, not 1, fails it too)
