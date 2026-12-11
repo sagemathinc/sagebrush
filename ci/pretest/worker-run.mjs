@@ -237,23 +237,130 @@ export function startHeartbeat(path, { every = HEARTBEAT_MS, keep = HEARTBEAT_KE
 }
 export const ENV_FILE = "/opt/pretest/env.json";
 
-// (git-ignored build output removed by the worker itself, whatever the tree's own ci-local.py does: what the image's
-//  bake built (dist/, a stale dist/test above all), what an earlier job of the shard built (web/dist-*, *.tmp.js, build/),
-//  so no job reads output a fresh runner never has (#6600's replay: a tree whose ci-local.py predates
-//  CI_LOCAL_CLEAN_IGNORED tested stale dist/test). Kept, as ci-local's KEEP_IGNORED: installed packages (node_modules at
-//  any depth), wasm/'s ignored contents (the engine modules laid there), cargo's engine/target cache)
-export const CLEAN_KEEP = ["!node_modules/", "!/wasm/", "!/wasm/**", "!/engine/target/"];
-export function cleanIgnored(dir, run = git) {
-  return run(dir, ["clean", "-ffdqX", ...CLEAN_KEEP.flatMap((k) => ["-e", k])]);
-}
-// (whether the tree's own ci-local.py cleans before each job itself (CI_LOCAL_CLEAN_IGNORED, #7931); an older one
-//  doesn't, so the worker runs it one job at a time and cleans before each)
-// (the ci-local runs: each group whole, or with perJob one run per unit, each keeping its group's extra env)
-export function planRuns(groups, perJob) {
-  return perJob ? groups.flatMap(([g, extra]) => g.map((u) => [[u], extra])) : groups;
-}
-export function treeCleansPerJob(dir) {
-  try { return readFileSync(join(dir, "scripts", "ci-local.py"), "utf8").includes("CI_LOCAL_CLEAN_IGNORED"); } catch { return false; }
+// (git-ignored build output removed by the worker itself, after the checkout, whatever the tree's own ci-local.py does:
+//  what the image's bake built (a stale dist/test above all) never reaches a job, as on a fresh runner (#6600's replay:
+//  a tree whose ci-local.py predates CI_LOCAL_CLEAN_IGNORED tested the bake's dist/test). The cleaner is ci-local's own
+//  (KEEP_IGNORED .. clean_ignored, the text below, held equal to scripts/ci-local.py's by scripts/test-pretest.mjs), so it
+//  keeps exactly what ci-local keeps: node_modules at any depth (a symlink too, or under an ignored directory), wasm/'s
+//  contents, engine/target, and any nested repository; a path it can't remove fails the run as infra (checkout).
+//  Between jobs, a tree's own ci-local.py with CI_LOCAL_CLEAN_IGNORED cleans as before; one older than #7931 doesn't, a
+//  residual left as it was (only replays of trees from before Dec 9 run such a ci-local; Codex on #11548 found splitting
+//  their runs per job worse: the engine pass, matrix units and errors))
+export const CLEANER_BLOCK = String.raw`KEEP_IGNORED = re.compile(r"(?:^|/)node_modules(?:/|\Z)|^wasm/.|^engine/target(?:/|\Z)", re.S)
+# (paths are git's own, never pathspecs: a directory named :cache or :(cache) is a name; and every path is matched whole
+#  (\Z, re.S), so a name with a newline in it is judged as itself: Codex on #7931)
+
+
+def _git(*args, data=None):
+    r = subprocess.run(["git", "--literal-pathspecs", *args], cwd=ROOT, input=data, capture_output=True)
+    return r
+
+
+def _ignored(paths):
+    """The subset of paths (relative, a directory with its trailing /) that git ignores. Raises if git can't say."""
+    if not paths:
+        return set()
+    # (check-ignore takes no --literal-pathspecs: each path is asked as ./path, which git never reads as pathspec magic,
+    #  and answered as asked)
+    r = subprocess.run(["git", "check-ignore", "--stdin", "-z"], cwd=ROOT, capture_output=True,
+                       input="\0".join("./" + p for p in paths).encode("utf-8", "surrogateescape") + b"\0")
+    if r.returncode not in (0, 1):
+        raise RuntimeError(f"git check-ignore exited {r.returncode}")
+    return {x[2:] for x in r.stdout.decode("utf-8", "surrogateescape").split("\0") if x.startswith("./")}
+
+
+def _nested_repo(full):
+    """Whether the directory full is another git repository's work tree (its own .git, a directory or a file)."""
+    return os.path.lexists(os.path.join(full, ".git"))
+
+
+def _holds_kept(rel):
+    """Whether anything under the directory rel (trailing /) is a kept path or another repository, which is never
+    removed (git clean -X keeps it too: Codex's final round on #7931) (symlinks not followed)."""
+    for dirpath, dirnames, filenames in os.walk(os.path.join(ROOT, rel.rstrip("/"))):
+        base = os.path.relpath(dirpath, ROOT)
+        if ".git" in dirnames or ".git" in filenames:
+            return True
+        for name in dirnames + filenames:
+            if KEEP_IGNORED.search(name if base == "." else f"{base}/{name}"):
+                return True
+    return False
+
+
+def ignored_to_clean():
+    """The git-ignored paths under ROOT not kept (KEEP_IGNORED), a directory once with its trailing /. git lists an
+    untracked directory whole even when only part of it is ignored, and an ignored directory may hold a kept path
+    (a node_modules inside an ignored cache/): such a directory is walked instead, and only what is ignored and not kept
+    is taken, so nothing that isn't ignored is removed and nothing kept is. Raises if git can't say."""
+    r = _git("ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
+    if r.returncode != 0:
+        raise RuntimeError(f"git ls-files exited {r.returncode}")
+    # (each with whether git already said it's ignored: everything inside an ignored directory is)
+    listed = [p for p in r.stdout.decode("utf-8", "surrogateescape").split("\0") if p]
+    todo = [(p, None) for p in listed]
+    out = []
+    while todo:
+        p, ign = todo.pop()
+        if KEEP_IGNORED.search(p):
+            continue
+        full = os.path.join(ROOT, p.rstrip("/"))
+        isdir = p.endswith("/") and os.path.isdir(full) and not os.path.islink(full)
+        # (another repository inside this one, ignored or not: left whole, its own commits and all)
+        if isdir and _nested_repo(full):
+            continue
+        if ign is None:
+            ign = p in _ignored([p])
+        if isdir and (not ign or _holds_kept(p)):
+            kids = []
+            for e in sorted(os.listdir(full)):
+                q = os.path.join(full, e)
+                kids.append(p + e + ("/" if os.path.isdir(q) and not os.path.islink(q) else ""))
+            hits = set(kids) if ign else _ignored(kids)
+            for q in kids:
+                # (an ignored entry is taken or walked; a directory that isn't is walked for what in it is)
+                if q in hits:
+                    todo.append((q, True))
+                elif q.endswith("/"):
+                    todo.append((q, False))
+        elif ign:
+            out.append(p)
+    # (once each, and nothing inside a directory that is itself removed)
+    out = sorted(set(out))
+    return [p for p in out if not any(d.endswith("/") and d != p and p.startswith(d) for d in out)]
+
+
+def clean_ignored():
+    """Removes ignored_to_clean()'s paths: a file or a symlink is unlinked (never followed), a directory removed whole.
+    Each is checked gone afterwards; one that couldn't be removed raises, so no job runs beside stale output (Codex on
+    #7931: a read-only directory)."""
+    root = os.path.realpath(ROOT)
+    for p in ignored_to_clean():
+        full = os.path.join(root, p.rstrip("/"))
+        if os.path.commonpath([root, os.path.realpath(os.path.dirname(full))]) != root:
+            continue
+        try:
+            if os.path.islink(full) or not os.path.isdir(full):
+                os.unlink(full)
+            else:
+                shutil.rmtree(full)
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            raise RuntimeError(f"ci-local: couldn't remove the ignored {p!r} before the job: {e.strerror}") from None
+        if os.path.lexists(full):
+            raise RuntimeError(f"ci-local: the ignored {p!r} is still there after its removal")
+`;
+export const CLEANER = `import os, re, shutil, subprocess, sys
+ROOT = os.getcwd()
+${CLEANER_BLOCK}
+try:
+    clean_ignored()
+except RuntimeError:
+    print("removing git-ignored build output failed", file=sys.stderr)
+    sys.exit(1)
+`;
+export function cleanIgnored(dir, env = process.env) {
+  return spawnSync("python3", ["-I", "-c", CLEANER], { cwd: dir, env, encoding: "utf8" });
 }
 
 // The image's toolchain environment: an object of strings (PATH, RUSTUP_HOME, CARGO_HOME, ...), or none
@@ -507,14 +614,7 @@ export function run(a, log = (s) => process.stderr.write(s + "\n")) {
   const groups = [[jobs.filter((j) => !engineJobs.includes(j)), {}], [engineJobs, { CI_LOCAL_ENGINE_BUILT: "1" }]].filter(([g]) => g.length);
   result.failed = false;
   result.jobs = [];
-  const perJob = !treeCleansPerJob(a.dir);
-  const runs = planRuns(groups, perJob);
-  for (const [group, extra] of runs) {
-    // (an older tree's ci-local.py: the worker cleans before each job itself)
-    if (perJob) {
-      const pc = cleanIgnored(a.dir);
-      if (pc.status !== 0) { result.failed = true; log(`removing ignored build output before ${group[0]} failed`); break; }
-    }
+  for (const [group, extra] of groups) {
     if (Object.keys(extra).length) restoreDir(join(a.dir, "wasm"), builtSnap);
     // (beside the clone, named for it: several runs, each with its own clone, may share one parent directory)
     const report = join(a.dir, "..", `${basename(a.dir)}.ci-local-report.json`);
