@@ -16,8 +16,9 @@
 //                                                        (connectProblems; prod: exact); exit 1 on a problem
 //   node web/cloud/deploy/entry-config.mjs gate <dev|prod>   the PROD gate (prodGateProblem); exit 1 if held
 import { createHash } from "node:crypto";
-// (the one rule for a bay's base URL, the Worker's own: worker.mjs imports nothing, so this pulls in no more)
-import { bayUrlOk } from "../../cocalc-entry-worker/worker.mjs";
+// (the entry's reviewed policy constants and rules, from its one core module, re-exported for this file's callers)
+import { BAY_URL_RE, PROD_CONNECT_PATTERNS, bayUrlOk, connectProblems, entryVariant } from "../../cocalc-entry-worker/entry-policy.mjs";
+export { BAY_URL_RE, PROD_CONNECT_PATTERNS, bayUrlOk, connectProblems, entryVariant };
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -82,68 +83,6 @@ export const PROD_PATTERN_CHOSEN = false;
 /** Why the target can't be deployed under the PROD gate (null if it can). */
 export function prodGateProblem(target, chosen = PROD_PATTERN_CHOSEN) {
   return target === "prod" && chosen !== true ? "PROD is held until William chooses the hosts pattern for the app page's connect-src (*.cocalc.ai, B v4.7 delta D1r §1 D1.2 (1), or the .hosts label follow-up, D1.2 (3)): entry-config.mjs's PROD_PATTERN_CHOSEN is false; it is flipped in its own reviewed one-line change. Nothing was deployed." : null;
-}
-
-// The app page's connect-src (B v4.7 delta D1r §1 D1.2). PROD's is exactly these three sources, a reviewed constant,
-// never read from a variable or the environment: prod hosts are https://host-<host_id>-cocalc-prod.cocalc.ai (wss the
-// same), and CSP allows a host wildcard only as a leading "*.". Assumptions (a change to either needs a new delta):
-// (a) prod's dns is cocalc.ai; (b) no prod project host has a public_url or connect_url override outside *.cocalc.ai.
-// The build bakes the variant into _headers (web/cocalc-entry.mts: PROD unless its selector is exactly "dev"); DEV's
-// stays wide as an interim.
-export const PROD_CONNECT_PATTERNS = Object.freeze(["'self'", "https://*.cocalc.ai", "wss://*.cocalc.ai"]);
-const APP = ["/", "/index.html"];
-// (the Pages _headers format: each rule's path and its header lines)
-function headerRules(text) {
-  const rules = [];
-  for (const line of String(text).split("\n")) {
-    if (line.startsWith("#") || !line.trim()) continue;
-    if (!/^\s/.test(line)) rules.push({ path: line.trim(), headers: [] });
-    else if (rules.length) rules.at(-1).headers.push(line.trim());
-  }
-  return rules;
-}
-// (a policy's connect sources, as a browser takes them: connect-src's, else default-src's; null if neither is given)
-const connectOf = (policy) => {
-  const dirs = policy.split(";").map((d) => d.trim().split(/\s+/)).filter((d) => d[0]);
-  const of = (n) => dirs.filter((d) => d[0].toLowerCase() === n);
-  return { connect: of("connect-src"), fallback: of("default-src")[0]?.slice(1) ?? null };
-};
-/** The problems with a PROD build's policies (its _headers text; with `dir`, the built directory, every HTML file must
- * be under a rule that gives a policy): the app page's (/ and /index.html) connect-src exactly PROD_CONNECT_PATTERNS,
- * the two the same; every other rule's connect sources within that set ('none' allowed: stricter). Dev: none. */
-export function connectProblems(headers, target, patterns = PROD_CONNECT_PATTERNS, htmlPaths = []) {
-  if (target !== "prod") return [];
-  const want = new Set(patterns), p = [];
-  const rules = headerRules(headers);
-  const policyOf = (r) => r.headers.filter((h) => /^content-security-policy:/i.test(h)).map((h) => h.replace(/^[^:]*:\s*/, ""));
-  const sets = {};
-  for (const path of APP) {
-    const rs = rules.filter((r) => r.path === path), pols = rs.flatMap(policyOf);
-    if (rs.length !== 1 || pols.length !== 1) { p.push(`${path}: ${rs.length} rules, ${pols.length} policies (not exactly one)`); continue; }
-    const { connect } = connectOf(pols[0]);
-    if (connect.length !== 1) { p.push(`${path}: ${connect.length ? "two connect-src directives" : "no connect-src"}`); continue; }
-    const srcs = connect[0].slice(1);
-    sets[path] = [...srcs].sort().join(" ");
-    const extra = srcs.filter((x) => !want.has(x)), missing = [...want].filter((x) => !srcs.includes(x));
-    if (extra.length || missing.length || new Set(srcs).size !== srcs.length) p.push(`${path}: connect-src ${srcs.join(" ")}${extra.length ? ` (added: ${extra.join(" ")})` : ""}${missing.length ? ` (omitted: ${missing.join(" ")})` : ""}`);
-  }
-  if (sets["/"] !== undefined && sets["/index.html"] !== undefined && sets["/"] !== sets["/index.html"]) p.push("the / and /index.html rules disagree");
-  for (const r of rules) {
-    if (APP.includes(r.path)) continue;
-    for (const pol of policyOf(r)) {
-      const { connect, fallback } = connectOf(pol);
-      const srcs = connect.length ? connect.flatMap((d) => d.slice(1)) : fallback;
-      if (srcs === null) p.push(`${r.path}: a policy with neither connect-src nor default-src`);
-      else for (const x of srcs) if (x !== "'none'" && !want.has(x)) p.push(`${r.path}: a connect source ${x} outside the PROD set`);
-    }
-  }
-  // (every page of the build under a rule with a policy: a rule's path exactly, or its prefix before a trailing *)
-  for (const f of htmlPaths) {
-    const urls = f === "index.html" ? ["/", "/index.html"] : f.endsWith("/index.html") ? [`/${f.slice(0, -10)}`, `/${f}`] : [`/${f}`];
-    for (const u of urls) if (!rules.some((r) => (r.path === u || (r.path.endsWith("*") && u.startsWith(r.path.slice(0, -1)))) && policyOf(r).length)) p.push(`${u}: a page under no rule with a policy`);
-  }
-  if (!p.length) return [];
-  return [`the PROD build's CSP isn't exactly connect-src ${patterns.join(" ")} on the app page (and within it everywhere else): ${[...new Set(p)].join("; ")} (B v4.7 delta D1r §1 D1.2 (4); a DEV-built asset never goes to PROD)`];
 }
 
 /** { worker, zoneId, zone, pattern, bayUrl (prod's; dev's is the repository variable) } of one target, or throws. */

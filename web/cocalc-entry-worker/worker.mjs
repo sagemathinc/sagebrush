@@ -46,6 +46,9 @@
 // answer 503 (fail closed): the limit is one of the design's stated controls, and a deploy that lost it should be
 // seen at once rather than relay unlimited guesses to the bay.
 
+import { BAY_URL_RE, bayUrlOk } from "./entry-policy.mjs";
+export { BAY_URL_RE, bayUrlOk };
+
 export const HOST_RE = /^p-[a-z2-7]{26}\.sagebrushusercontent\.(com|dev)$/;
 export const SB_OPS = { "/__sb/exchange": "exchange", "/__sb/renew": "renew", "/__sb/signout": "signout" };
 export const COOKIE = "__Host-sbr";
@@ -124,10 +127,7 @@ export function ipKey(ip) {
   const groups = ip.includes("::") ? [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill("0"), ...b] : a;
   return groups.slice(0, 4).map((g) => (parseInt(g, 16) || 0).toString(16)).join(":") + "::/64";
 }
-// A bay's base URL, exactly https://<lower-case ASCII host>: no trailing dot, port, userinfo, path, query, upper case,
-// IDN (an xn-- label) or whitespace. The one rule, shared: web/cloud/deploy/entry-config.mjs's deploy check imports it
-export const BAY_URL_RE = /^https:\/\/[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
-export const bayUrlOk = (v) => typeof v === "string" && BAY_URL_RE.test(v) && !/(^|\.)xn--/.test(v.slice(8));
+// A bay's base URL: entry-policy.mjs's one rule (the deploy check's too)
 // (SB_BAY_URL of that form, else null and the routes 503)
 const bayBase = (env) => (bayUrlOk(env.SB_BAY_URL) ? env.SB_BAY_URL : null);
 

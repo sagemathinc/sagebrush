@@ -34,7 +34,7 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PROD_CONNECT_PATTERNS } from "./cloud/deploy/entry-config.mjs";
+import { PROD_CONNECT_PATTERNS, entryVariant } from "./cocalc-entry-worker/entry-policy.mjs";
 
 /** The site's top-level directories that serve pages other than the notebook's: never on the entry. */
 export const LEFT_OUT = ["agents", "s", "gh", "space", "frame", "embed", "board", "atlas", "badge"];
@@ -62,9 +62,8 @@ export function parseHeaders(text: string): { rules: Rule[]; tail: string[] } {
 const leftOut = (path: string) => LEFT_OUT.some((d) => path === `/${d}` || path.startsWith(`/${d}/`));
 
 /** The entry's _headers, from the site's: the left-out pages' rules dropped, the notebook page unframeable. */
-/** The policy variant a build makes (B v4.7 delta D1r §1 D1.2 (5)): DEV only for the exact selector "dev"; anything
- * else (missing, empty, "prd", "Dev", "staging") is PROD, the narrow one. Chosen at build time, never at run time. */
-export const entryVariant = (selector: string | undefined | null): "dev" | "prod" => (selector === "dev" ? "dev" : "prod");
+// (the build's policy variant from its selector: entry-policy.mjs's entryVariant, PROD unless exactly "dev")
+export { entryVariant };
 
 export function entryHeaders(site: string, variant: "dev" | "prod" = "prod"): string {
   const { rules, tail } = parseHeaders(site);

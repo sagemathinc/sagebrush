@@ -130,7 +130,7 @@ const rule = (text, path) => parseHeaders(text).rules.find((r) => r.path === pat
 // exactly the three PROD sources
 {
   const { entryVariant } = await import("./cocalc-entry.mts");
-  const { PROD_CONNECT_PATTERNS } = await import("./cloud/deploy/entry-config.mjs");
+  const { PROD_CONNECT_PATTERNS } = await import("./cocalc-entry-worker/entry-policy.mjs");
   for (const sel of [undefined, null, "", "prd", "Dev", "DEV", "staging", "prod", " dev", "dev "]) ok(entryVariant(sel) === "prod", `selector ${JSON.stringify(sel)}: the PROD policy`);
   ok(entryVariant("dev") === "dev", "selector \"dev\": the DEV policy");
   const { machinePagePolicy } = await import("./csp-policy.mts");
@@ -184,7 +184,8 @@ const rule = (text, path) => parseHeaders(text).rules.find((r) => r.path === pat
 // changed in output-shell-math.js after the list is written fails. Needs the installed katex (CI's checkout has it)
 {
   const katex = new URL("../node_modules/katex/dist/", import.meta.url).pathname;
-  if (!existsSync(join(katex, "katex.min.js"))) console.log("note: no node_modules/katex: D1r-a's real-build test isn't run here");
+  // (under CI=true a missing katex is a failure, never a skip: CI's checkout has node_modules)
+  if (!existsSync(join(katex, "katex.min.js"))) { if (process.env.CI === "true") ok(false, "CI: no node_modules/katex, so D1r-a's real-build test can't run"); else console.log("note: no node_modules/katex: D1r-a's real-build test isn't run here"); }
   else {
     const { shellExceptions } = await import("./cocalc-entry.mts");
     const { buildOutputShell, buildMathAssets, hostedShellFiles } = await import("./output-shell/build.mts");
@@ -224,7 +225,7 @@ const rule = (text, path) => parseHeaders(text).rules.find((r) => r.path === pat
   const katexDir = new URL("../node_modules/katex/", import.meta.url).pathname;
   const builtMath = new URL("./dist/output-shell-math.js", import.meta.url).pathname;
   let katexJs = null;
-  if (!existsSync(join(katexDir, "dist", "katex.min.js"))) console.log("note: no node_modules/katex: the byte-identity test isn't run here");
+  if (!existsSync(join(katexDir, "dist", "katex.min.js"))) { if (process.env.CI === "true") ok(false, "CI: no node_modules/katex, so the byte-identity test can't run"); else console.log("note: no node_modules/katex: the byte-identity test isn't run here"); }
   else {
     ok(JSON.parse(readFileSync(join(katexDir, "package.json"), "utf8")).version === "0.19.0", "node_modules' katex is the pinned 0.19.0");
     katexJs = readFileSync(join(katexDir, "dist", "katex.min.js"));

@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import worker, { HOST_RE, ipKey, leaks } from "./worker.mjs";
-import { PROD_CONNECT_PATTERNS, connectProblems } from "../cloud/deploy/entry-config.mjs";
+import { PROD_CONNECT_PATTERNS, connectProblems } from "./entry-policy.mjs";
 
 let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail) : "")); if (!c) failures++; };

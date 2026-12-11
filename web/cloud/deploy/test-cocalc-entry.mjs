@@ -126,7 +126,7 @@ const TOKEN = "fake-token-for-the-test-0123456789";
 const BAY_SHA = createHash("sha256").update(DEV_BAY).digest("hex");
 function tree(config = filled, { d1 = true } = {}) {
   const root = mkdtempSync(join(tmpdir(), "cocalc-entry-"));
-  for (const f of ["web/cloud/deploy/cocalc-entry.sh", "web/cloud/deploy/entry-config.mjs", "web/cloud/deploy/scan-log.mjs", "web/cocalc-entry-worker/worker.mjs"]) {
+  for (const f of ["web/cloud/deploy/cocalc-entry.sh", "web/cloud/deploy/entry-config.mjs", "web/cloud/deploy/scan-log.mjs", "web/cocalc-entry-worker/entry-policy.mjs"]) {
     mkdirSync(join(root, f, ".."), { recursive: true });
     cpSync(join(repo, f), join(root, f));
   }
@@ -411,7 +411,8 @@ test("entry-config.mjs: dev's bay, the repository variable SB_DEV_BAY_URL, exact
   assert.notEqual(DEV_BAY_URL_SHA256, createHash("sha256").update(PROD_BAY_URL).digest("hex"));
   assert.match(devBayProblem(DEV_BAY) ?? "", /its sha256 isn't entry-config\.mjs's DEV_BAY_URL_SHA256/, "any https origin but the pinned one: refused");
   // (SEC final round, deferred (b): the deploy check and the Worker share one rule, worker.mjs's bayUrlOk)
-  assert.match(readFileSync(join(repo, "web/cloud/deploy/entry-config.mjs"), "utf8"), /import \{ bayUrlOk \} from "\.\.\/\.\.\/cocalc-entry-worker\/worker\.mjs";[\s\S]*if \(!bayUrlOk\(value\)\) return/);
+  assert.match(readFileSync(join(repo, "web/cloud/deploy/entry-config.mjs"), "utf8"), /import \{[^}]*\bbayUrlOk\b[^}]*\} from "\.\.\/\.\.\/cocalc-entry-worker\/entry-policy\.mjs";[\s\S]*if \(!bayUrlOk\(value\)\) return/);
+  assert.match(readFileSync(join(repo, "web/cocalc-entry-worker/worker.mjs"), "utf8"), /import \{ BAY_URL_RE, bayUrlOk \} from "\.\/entry-policy\.mjs";[\s\S]*const bayBase = \(env\) => \(bayUrlOk\(env\.SB_BAY_URL\)/);
   assert.equal(devBayProblem(DEV_BAY, BAY_SHA), null);
   for (const [v, re] of [["", /SB_DEV_BAY_URL is empty/], ["https://attacker.example", /isn't entry-config\.mjs's DEV_BAY_URL_SHA256/], ["http://bay.example", /not exactly https:/], ["https://bay.example/api", /not exactly https:/],
     ["https://bay.example/", /not exactly https:/], ["https://bay.example.", /not exactly https:/], ["https://u@bay.example", /not exactly https:/], ["https://bay.example:8443", /not exactly https:/],
@@ -442,7 +443,7 @@ test("dev preflight and deploy: SB_DEV_BAY_URL refused before any call, named as
     assert.doesNotMatch(prod.out, /--var|SB_DEV_BAY_URL/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
-test("PROD's policies, before any Cloudflare call: the app page's connect-src exactly D1r's three sources, every other rule within them (B v4.7 delta D1r §1 D1.2 (4)); dev keeps the interim", () => {
+test("PROD's policies, before any Cloudflare call: the app page's connect-src exactly D1r's three sources, every other rule exactly connect-src 'none' (B v4.7 delta D1r §1 D1.2 (4), S1); dev keeps the interim", () => {
   assert.deepEqual([...PROD_CONNECT_PATTERNS], ["'self'", "https://*.cocalc.ai", "wss://*.cocalc.ai"], "the reviewed constant, 'self' included");
   assert.ok(Object.isFrozen(PROD_CONNECT_PATTERNS));
   assert.deepEqual(connectProblems(appHeaders(WIDE), "dev"), []);
@@ -464,17 +465,29 @@ test("PROD's policies, before any Cloudflare call: the app page's connect-src ex
     ["two connect-src", appHeaders(`${PROD_CONNECT_SRC}; connect-src *`), /two connect-src directives/],
     ["the two rules disagreeing", one(`${PROD_CONNECT_SRC} https:`, "/index.html"), /\/index\.html: connect-src .*added: https:/],
     ["no app-page policy", "/*\n  X-Content-Type-Options: nosniff\n", /\/: 0 rules, 0 policies/],
-    ["another rule (a /* catch-all) wider", `${appHeaders(PROD_CONNECT_SRC)}/*\n  Content-Security-Policy: default-src 'self'; connect-src 'self' https:\n`, /\/\*: a connect source https: outside the PROD set/],
-    ["another rule falling back to a wide default-src", `${appHeaders(PROD_CONNECT_SRC)}/x/*\n  Content-Security-Policy: default-src *\n`, /\/x\/\*: a connect source \* outside the PROD set/],
-    ["another rule with no connect-src nor default-src", `${appHeaders(PROD_CONNECT_SRC)}/x/*\n  Content-Security-Policy: script-src 'self'\n`, /neither connect-src nor default-src/],
+    ["another rule (a /* catch-all) wider", `${appHeaders(PROD_CONNECT_SRC)}/*\n  Content-Security-Policy: default-src 'self'; connect-src 'self' https:\n`, /\/\*: connect-src 'self' https:, not exactly 'none'/],
+    ["another rule falling back to a wide default-src", `${appHeaders(PROD_CONNECT_SRC)}/x/*\n  Content-Security-Policy: default-src *\n`, /\/x\/\*: connect-src \(none stated\), not exactly 'none'/],
+    ["another rule with no connect-src nor default-src", `${appHeaders(PROD_CONNECT_SRC)}/x/*\n  Content-Security-Policy: script-src 'self'\n`, /\/x\/\*: connect-src \(none stated\)/],
+    // (S1: a runner's rule with 'self', or a source of the PROD set, or 'none' only by default-src: refused)
+    ["'self' on /runner/*", `${appHeaders(PROD_CONNECT_SRC)}/runner/*\n  Content-Security-Policy: default-src 'none'; connect-src 'self'\n`, /\/runner\/\*: connect-src 'self', not exactly 'none'/],
+    ["'self' on /engine/*", `${appHeaders(PROD_CONNECT_SRC)}/engine/*\n  Content-Security-Policy: default-src 'none'; connect-src 'self'\n`, /\/engine\/\*: connect-src 'self', not exactly 'none'/],
+    ["a PROD source on /runner/*", `${appHeaders(PROD_CONNECT_SRC)}/runner/*\n  Content-Security-Policy: connect-src https://*.cocalc.ai\n`, /\/runner\/\*: connect-src https:\/\/\*\.cocalc\.ai, not exactly 'none'/],
+    ["'none' only by default-src on /engine/*", `${appHeaders(PROD_CONNECT_SRC)}/engine/*\n  Content-Security-Policy: default-src 'none'\n`, /\/engine\/\*: connect-src \(none stated\)/],
+    ["'none' with another source", `${appHeaders(PROD_CONNECT_SRC)}/runner/*\n  Content-Security-Policy: connect-src 'none' 'self'\n`, /not exactly 'none'/],
   ]) assert.match(connectProblems(text, "prod").join(), re, what);
   // (the two rules disagreeing, each still within the set: refused too)
   assert.match(connectProblems(one("'self' https://*.cocalc.ai wss://*.cocalc.ai", "/index.html").replace(/(^\/\n  Content-Security-Policy: [^\n]*)connect-src [^;]*/m, "$1connect-src 'self' https://*.cocalc.ai"), "prod").join(), /omitted|disagree/);
-  // (stricter rules are fine: the runner's 'none', a narrower set)
-  assert.deepEqual(connectProblems(`${appHeaders(PROD_CONNECT_SRC)}/runner/*\n  Content-Security-Policy: default-src 'none'; connect-src 'none'\n/engine/*\n  Content-Security-Policy: default-src 'none'\n/shell/worker-boot.js\n  Content-Security-Policy: default-src 'none'; connect-src 'self'\n`, "prod"), []);
+  // (every other rule exactly connect-src 'none': the runners' and the shell worker's, as web/csp-policy.mts writes them)
+  assert.deepEqual(connectProblems(`${appHeaders(PROD_CONNECT_SRC)}/runner/*\n  Content-Security-Policy: default-src 'none'; connect-src 'none'\n/engine/*\n  Content-Security-Policy: default-src 'none'; connect-src 'none'\n/shell/worker-boot.js\n  Content-Security-Policy: default-src 'none'; connect-src 'none'\n`, "prod"), []);
   // (every page under a rule with a policy)
   assert.deepEqual(connectProblems(`${appHeaders(PROD_CONNECT_SRC)}/runner/*\n  Content-Security-Policy: connect-src 'none'\n`, "prod", PROD_CONNECT_PATTERNS, ["index.html", "runner/index.html"]), []);
   assert.match(connectProblems(appHeaders(PROD_CONNECT_SRC), "prod", PROD_CONNECT_PATTERNS, ["index.html", "runner/index.html"]).join(), /\/runner\/: a page under no rule with a policy/);
+  // (S2: a non-index page f.html at both /f.html and /f, the assets' auto-trailing-slash alias)
+  const fRule = (path) => `${appHeaders(PROD_CONNECT_SRC)}${path}\n  Content-Security-Policy: connect-src 'none'\n`;
+  assert.deepEqual(connectProblems(`${fRule("/notes.html")}/notes\n  Content-Security-Policy: connect-src 'none'\n`, "prod", PROD_CONNECT_PATTERNS, ["index.html", "notes.html"]), [], "both covered");
+  assert.match(connectProblems(fRule("/notes.html"), "prod", PROD_CONNECT_PATTERNS, ["index.html", "notes.html"]).join(), /\/notes: a page under no rule with a policy/, "/f uncovered");
+  assert.match(connectProblems(fRule("/notes"), "prod", PROD_CONNECT_PATTERNS, ["index.html", "notes.html"]).join(), /\/notes\.html: a page under no rule with a policy/, "/f.html uncovered");
+  assert.deepEqual(connectProblems(fRule("/notes*"), "prod", PROD_CONNECT_PATTERNS, ["index.html", "notes.html"]), [], "a wildcard rule covering both");
   // (the steps: a DEV-built asset refused for PROD in the preflight and the deploy, before any call; dev not)
   const root = tree();
   try {
@@ -618,4 +631,30 @@ test("wrangler.jsonc turns the workers.dev subdomain and preview URLs off (the d
   assert.equal(cfg.workers_dev, false);
   assert.equal(cfg.preview_urls, false);
   assert.match(readFileSync(join(repo, "web/cloud/deploy/cocalc-entry.sh"), "utf8"), /subdomainDeploy, which POSTs the Worker's \/subdomain with\n *# enabled = workers_dev and previews_enabled = preview_urls, both false/);
+});
+
+// ---- the entry's policy constants: ONE definition, web/cocalc-entry-worker/entry-policy.mjs (a core module), which
+// entry-config.mjs re-exports holding no copy; the PROD guard, the build's selector and the bay-URL check all read it;
+// and nothing from the environment, a variable or an argument can reach it
+test("entry-policy.mjs: the one definition of the entry's policy constants, re-exported by entry-config.mjs (the same objects), read by the guard, the build and the Worker; it reads no environment", async () => {
+  const policy = await import("../../cocalc-entry-worker/entry-policy.mjs");
+  const config = await import("./entry-config.mjs");
+  const worker = await import("../../cocalc-entry-worker/worker.mjs");
+  for (const k of ["PROD_CONNECT_PATTERNS", "BAY_URL_RE", "bayUrlOk", "entryVariant", "connectProblems"]) assert.ok(policy[k] !== undefined && config[k] === policy[k], `entry-config.mjs's ${k} is entry-policy.mjs's own`);
+  for (const k of ["BAY_URL_RE", "bayUrlOk"]) assert.ok(worker[k] === policy[k], `worker.mjs's ${k} is entry-policy.mjs's own`);
+  const text = (f) => readFileSync(join(repo, f), "utf8");
+  const code = (f) => text(f).replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
+  // (no copy anywhere: each constant defined in entry-policy.mjs only)
+  for (const f of ["web/cloud/deploy/entry-config.mjs", "web/cocalc-entry-worker/worker.mjs", "web/cocalc-entry.mts", "web/cocalc-entry-worker/test-worker.mjs", "web/test-cocalc-entry.mjs"]) {
+    assert.doesNotMatch(code(f), /\b(?:const|let|var|function)\s+(?:PROD_CONNECT_PATTERNS|BAY_URL_RE|bayUrlOk|entryVariant|connectProblems)\b/, `${f} defines its own copy`);
+    assert.doesNotMatch(code(f), /\*\.cocalc\.ai wss/, `${f} spells the PROD set`);
+  }
+  // (the guard, the build's selector and the bay-URL check read it)
+  assert.match(code("web/cocalc-entry.mts"), /import \{ PROD_CONNECT_PATTERNS, entryVariant \} from "\.\/cocalc-entry-worker\/entry-policy\.mjs";/);
+  assert.match(code("web/cloud/deploy/entry-config.mjs"), /from "\.\.\/\.\.\/cocalc-entry-worker\/entry-policy\.mjs";/);
+  // (it reads nothing: no import, no process, environment, arguments, Deno, global or dynamic code)
+  const src = code("web/cocalc-entry-worker/entry-policy.mjs");
+  assert.doesNotMatch(src, /\bimport\b|\brequire\s*\(|\bprocess\b|\bDeno\b|\bBun\b|\bglobalThis\b|(?<!')\bself\b(?!')|\bwindow\b|\benv\b|\bargv\b|\barguments\b|\beval\b|\bFunction\s*\(|\bfetch\b/, "entry-policy.mjs reads from outside itself");
+  assert.equal(policy.PROD_CONNECT_PATTERNS.join(" "), "'self' https://*.cocalc.ai wss://*.cocalc.ai");
+  assert.ok(Object.isFrozen(policy.PROD_CONNECT_PATTERNS));
 });
