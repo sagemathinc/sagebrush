@@ -6864,6 +6864,12 @@ newBuiltinModule("_numpy", (m) => {
     admitWork(b, what);
     return null;
   });
+  // (a library's admission of an array it will make, as empty() admits it, before the work that leads up to it:
+  // lib/numpy/fft.py's real inverse result, refused with NumPy's MemoryError before its input is converted)
+  fn("_admit_array", (shape: any, dtype: any) => {
+    admitArray(shapeBig(shape), toDtype(dtype));
+    return null;
+  });
   fn("where3", (c: any, x: any, y: any) => {
     if (isO(x) || isO(y)) return objWhere(asarray(c), x, y);
     if (strArg(x) || strArg(y)) return strWhere(asarray(c), x, y);
