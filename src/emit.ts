@@ -2,7 +2,7 @@
 // the shapes of generated code.
 
 import * as A from "./ast";
-import { Scope, resolve, Resolution, SyntaxErr, implicitClassDict } from "./scope";
+import { Scope, resolve, Resolution, SyntaxErr, implicitClassDict, USE } from "./scope";
 
 const BIN: Record<string, string> = { "+": "add", "-": "sub", "*": "mul", "/": "truediv", "//": "floordiv", "%": "mod", "**": "pow", "<<": "lshift", ">>": "rshift", "&": "and", "|": "or", "^": "xor", "@": "matmul", "sage/": "sagediv", "sage**": "sagepow" };
 const CMP: Record<string, string> = { "<": "lt", "<=": "le", ">": "gt", ">=": "ge", "==": "eq", "!=": "ne" };
@@ -774,12 +774,28 @@ export class Emitter {
         ls.unshift(...(cd ? ["format", "__classdict__"] : ["format"]));
         vs.unshift(...(cd ? [ANNOT_FORMAT, js("__classdict__")] : [ANNOT_FORMAT]));
       }
-      // (then the free variables it reads, as CPython's frame locals; a name it has already, its own)
+      // (then the free variables it reads, as CPython's frame locals, in its co_freevars' order, by name; a name it
+      // has already, its own)
+      const free: [string, string][] = [];
       for (const x of scope.before.keys())
-        if (!ls.includes(x) && x !== "__class__" && resolve(scope, x).kind === "free") {
-          ls.push(x);
-          vs.push(js(x));
-        }
+        if (!ls.includes(x) && x !== "__class__" && resolve(scope, x).kind === "free") free.push([x, js(x)]);
+      // (and __class__, when it reads the name or super: the class's cell, or a variable a function between binds; an
+      // unset one left out, as CPython's)
+      const cc = resolve(scope, "__class__");
+      if (!ls.includes("__class__") && (scope.before.has("__class__") || ((scope.before.get("super") ?? 0) & USE)) && (cc.kind === "classcell" || cc.kind === "free")) {
+        this.useClass(cc.kind === "free" ? cc.scope : null);
+        free.push(["__class__", cc.kind === "classcell" ? `${this.cellOf(cc.scope)}.v` : js("__class__")]);
+      }
+      // (by code points, as Python's str order: not JS's UTF-16 code units, which put U+10400 before U+FA0E)
+      free.sort(([a], [b]) => {
+        const x = [...a], y = [...b];
+        for (let i = 0; i < x.length && i < y.length; i++) if (x[i] !== y[i]) return x[i].codePointAt(0)! - y[i].codePointAt(0)!;
+        return x.length - y.length;
+      });
+      for (const [x, v] of free) {
+        ls.push(x);
+        vs.push(v);
+      }
       return `R.localsDict(${JSON.stringify(ls)}, [${vs.join(", ")}])`;
     };
     if (f.id === "locals" || f.id === "vars") return n === 0 ? localsExpr() : null;

@@ -555,3 +555,61 @@ class PA(metaclass=Probe): pass
 class PBB(PA): pass
 show("mro2", lambda: type("Bad", (PA, PBB), {}))
 print("mro2", "eq" in calls)
+# (a method's locals, and so eval's and exec's, have __class__ when it reads the name or super: the class's cell, or a
+# variable a function between binds; an unset cell left out, as CPython's frame locals)
+class CC:
+    def unpacked(self):
+        k = __class__
+        return eval(*('__class__.__name__',))
+    def plain(self):
+        k = __class__
+        return eval('__class__.__name__'), sorted(locals()), sorted(vars()), dir()
+    def sup(self):
+        super()
+        exec('print("cc exec", __class__.__name__)')
+        return '__class__' in locals()
+    def nouse(self):
+        return '__class__' in locals()
+    def lam(self):
+        return (lambda: (__class__, sorted(locals())))()[1]
+    def order(self):
+        k = __class__
+        return list(locals())
+    def early():
+        if 0: __class__
+        return sorted(locals())
+    unset = early()
+def ccfree():
+    __class__ = 5
+    def g():
+        k = __class__
+        return eval('__class__'), locals()
+    return g()
+print("cc", CC().unpacked(), CC().plain(), CC().sup(), CC().nouse(), CC().lam(), CC().order(), CC.unset, ccfree())
+# (the free variables, __class__ among them, in CPython's co_freevars order, by name: what vars().popitem() returns)
+def ccorder(z, a, X, _b):
+    class C:
+        def method(self):
+            z; __class__; X; a; _b
+            return tuple(locals()), vars().popitem()[0]
+        def bindsuper(self):
+            super = 3
+            return sorted(locals())
+        def nested(self):
+            __class__
+            def g():
+                try: return eval('__class__')
+                except NameError as e: return 'NameError'
+            return g()
+    def g():
+        z; a; X; _b
+        return tuple(locals())
+    return C().method(), C().bindsuper(), C().nested(), g()
+print("cc2", ccorder(1, 2, 3, 4))
+# (by code points, as Python's str order: U+FA0E before U+10400, whose UTF-16 code units sort the other way)
+def ccuni(﨎, 𐐀, z):
+    def f():
+        𐐀; z; 﨎
+        return tuple(locals()), vars().popitem()[1], eval('vars().popitem()[1]')
+    return f()
+print("cc3", ccuni(1, 2, 3))
