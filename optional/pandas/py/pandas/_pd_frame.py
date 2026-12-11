@@ -16,7 +16,7 @@ from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
 from ._pd_series import Series, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
     with_na_value, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, numeric_na_value, na_kept, filled_cast, set_na, numeric_kind, numpy_into_float32
-from ._pd_datetime import DT, Timestamp, to_us
+from ._pd_datetime import DT, NAT_INT, Timestamp, to_us
 from .errors import _INPLACE, inplace_given
 from . import _pd_indexing as X
 from . import _pd_reduce as R
@@ -52,6 +52,23 @@ def _union(indexes):
     except TypeError:
         pass
     return Index(labels)
+
+
+def _missing_column(col, m):
+    """m missing values in col's dtype as pandas 3.1 fills a reindexed one:
+    a float, datetime, str or category column keeps its dtype, an integer
+    one is float64, any other object."""
+    from ._pd_category import CatColumn
+    if isinstance(col, CatColumn):
+        return CatColumn(col.dtype, np.full(m, -1, dtype=col._pd_codes.dtype))
+    d = col.dtype
+    if d is DT:
+        return Column(DT, np.full(m, NAT_INT, dtype=np.int64))
+    if d is STR:
+        return Column(STR, [float("nan")] * m)
+    if d in FLOATS:
+        return column_from([float("nan")] * m, d)
+    return column_from([float("nan")] * m, "float64" if d in INTS else "object")
 
 
 def _common_dtype(cols):
@@ -1357,32 +1374,57 @@ class DataFrame(object):
             raise _unsupported("DataFrame[list of labels] = value")
         self._pd_set_column(key, value)
 
+    def _pd_grow_rows(self, index):
+        """A frame without rows given index's rows, each column missing on
+        them."""
+        if self._pd_index.name is not None:
+            index.name = self._pd_index.name
+        self._pd_cols = [_missing_column(c, len(index)) for c in self._pd_cols]
+        self._pd_index = index
+
     def _pd_set_column(self, label, value):
-        """df[label] = value: replace (or add) the whole column."""
+        """df[label] = value: replace (or add) the whole column.  Nothing
+        changes unless it succeeds (a frame without rows takes its rows from
+        the value only then)."""
         n = len(self)
         if isinstance(value, DataFrame):
             raise _unsupported("DataFrame[label] = DataFrame")
-        if isinstance(value, Series):
-            s = value if value.index.equals(self._pd_index) else value._pd_reindex(self._pd_index)
-            col = s._pd_col.copy()
-        elif _is_scalar(value):
-            col = column_from([value] * n)
-        else:
-            col = column_from(value)
-            if not len(self._pd_cols) and not n:
-                # (the first column of an empty frame sets its length)
-                self._pd_index = default_index(len(col))
-            elif len(col) != n:
-                raise ValueError("Length of values (%d) does not match length of index (%d)" % (len(col), n))
         try:
             p = self._pd_columns._pd_positions(label)
         except KeyError:
             p = None
+        if isinstance(p, list):
+            raise _unsupported("setting a duplicated column label")
+        rows = None
+        if isinstance(value, Series) and not n and len(value):
+            # (a frame without rows takes a Series' rows: its index, named as the frame's when that has a name, and
+            # the frame's columns all missing on them, as pandas 3.1's _ensure_valid_index)
+            rows = value.index.copy()
+            col = value._pd_col.copy()
+        elif isinstance(value, Series):
+            s = value if value.index.equals(self._pd_index) else value._pd_reindex(self._pd_index)
+            col = s._pd_col.copy()
+        elif _is_scalar(value):
+            # (a numpy scalar keeps its dtype, as pandas' column of it; no rows: still the scalar's dtype)
+            if isinstance(value, np.generic) and str(value.dtype) in INTS + FLOATS + ("bool",):
+                col = column_from(np.full(n, value, dtype=value.dtype))
+            else:
+                col = column_from([value] * n) if n else column_from([value]).take([])
+        else:
+            # (an empty list is float64, numpy's empty array, as in the constructor)
+            col = column_from(value, "float64" if isinstance(value, (list, tuple)) and not len(value) else None)
+            if not n and len(col):
+                # (values for a frame without rows set its length, likewise)
+                rows = default_index(len(col))
+            elif len(col) != n:
+                raise ValueError("Length of values (%d) does not match length of index (%d)" % (len(col), n))
+        if rows is not None:
+            self._pd_grow_rows(rows)
         if p is None:
             self._pd_cols.append(col)
-            self._pd_columns = Index(self._pd_columns.tolist() + [label]) if len(self._pd_columns) or not isinstance(self._pd_columns, RangeIndex) else Index([label])
-        elif isinstance(p, list):
-            raise _unsupported("setting a duplicated column label")
+            # (the column axis keeps its name)
+            name = self._pd_columns.name
+            self._pd_columns = Index(self._pd_columns.tolist() + [label], name=name) if len(self._pd_columns) or not isinstance(self._pd_columns, RangeIndex) else Index([label], name=name)
         else:
             self._pd_cols[p] = col
 

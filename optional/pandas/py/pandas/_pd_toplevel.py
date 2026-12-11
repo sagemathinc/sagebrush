@@ -170,10 +170,18 @@ def _concat_columns(objs, join, ignore_index, sort):
 def _aligned(col, old, new):
     # (col, labelled by old, at the labels of new: missing values where old hasn't one)
     from ._pd_column import column_from
+    from ._pd_index import DatetimeIndex
+    from ._pd_datetime import NaT
     positions = []
     for lab in new.tolist():
         try:
-            p = old._pd_positions(lab)
+            if lab is NaT and isinstance(old, DatetimeIndex):
+                # (a NaT label finds old's one NaT, as pandas' get_indexer of times; a repeated NaT is looked up
+                # as before, missing)
+                p = [i for i, v in enumerate(old.tolist()) if v is NaT]
+                p = p[0] if len(p) == 1 else old._pd_positions(lab)
+            else:
+                p = old._pd_positions(lab)
         except KeyError:
             positions.append(None)
             continue
