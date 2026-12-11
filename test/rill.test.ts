@@ -269,6 +269,12 @@ test("§9: read.csv(text =) never opens a file", () => {
   }
 });
 
+// (#3527) a missing element of text = is read as the line NA, as R 4.5.3 reads it, not refused
+test("§9: read.csv(text =) reads an NA element as the line NA", () => {
+  assert.deepEqual(rill('str(read.csv(text = c("x", NA_character_, "2")))', ROOT),
+    { stdout: "'data.frame':\t2 obs. of  1 variable:\n $ x: int  NA 2\n", stderr: "", status: 0 });
+});
+
 // (design §9's pins: exists() and ls() are supported introspection) they answer with R's own values from the R
 // session's names only: the host's names are R's FALSE, as R 4.5.3 gives them (rill-tests/env/test_1.R
 // #env-exists-host-names), and ls() lists only the person's variables
@@ -368,6 +374,22 @@ test("aggregate() with FUN = \"array\" shadowed globally is refused, not the glo
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);
     assert.match(r.stderr, /doesn't support aggregate\(\) whose FUN returns other than one value yet/, src);
+  }
+});
+
+// (#4219) a name R has in its own packages but Sagebrush has no builtin for (eigen, kronecker) is refused by
+// aggregate()'s default and formula methods, never the global function of that name: with eigen <- sum, R 4.5.3 finds
+// its own eigen() and errors (a non-square matrix), where the global sum would print the groups' totals 7 and 17
+test("aggregate() with FUN = a name of R's own packages shadowed globally is refused, not the global function's value", () => {
+  for (const name of ["eigen", "kronecker"]) {
+    for (const call of ['aggregate(7:9, list(g = c(1, 2, 2)), FUN = "NAME")',
+                        'aggregate(x ~ g, data.frame(x = 7:9, g = c(1, 2, 2)), FUN = "NAME")']) {
+      const src = name + " <- sum; " + call.replace("NAME", name);
+      const r = rill(src, ROOT);
+      assert.equal(r.status, 1, src);
+      assert.equal(r.stdout, "", src);
+      assert.equal(r.stderr, `Error: Sagebrush's R doesn't support aggregate(FUN = "${name}") through the default or formula method yet\n`, src);
+    }
   }
 });
 
@@ -1431,7 +1453,8 @@ print(json.dumps({"peaks": out, "rankGuard": guard}))
 
 // (the SEC and Codex reviews of #3354) read.csv's measured peak stays within its reservation, taken before the text is
 // joined or split: one long quoted field of "" fragments, wide characters, text vectors of many short elements, and
-// short records under a wide header (their NA cells reserved before the columns are built); one byte
+// short records under a wide header (their NA cells reserved before the columns are built), and missing elements
+// (read as the line NA); one byte
 // short, it is refused before it builds anything, with nothing left reserved
 test("§8.5: read.csv's measured peak stays within its reservation, and a refusal comes before the join", () => {
   const src = `
@@ -1451,6 +1474,9 @@ s.globals["many"] = RVector("character", ["x"] + ["1.5"] * (L // 2))
 s.globals["pairs"] = RVector("character", ["a,b"] + ["xy,zw"] * (L // 4))
 # (the Codex review: short records filled with NA cells the separators don't count)
 s.globals["ragged"] = RVector("character", [",".join("c%d" % k for k in range(500))] + ["1"] * 500)
+# (the Codex review of #8031: missing elements, read as the line NA, are not copied before the reservation)
+s.globals["missing"] = RVector("character", ["x"] + [None] * (L // 2))
+s.globals["mixed"] = RVector("character", ["a,b"] + [None, "xy,zw"] * (L // 8))
 mem.SMALL_BYTES = 0
 reserved = [0]
 real_enter = mem.Reservation.__enter__
@@ -1470,7 +1496,7 @@ def measured(sess, call, args):
         tracemalloc.stop()
 C.ENTRIES["read.csv"] = measured
 out = {}
-for v in ["quoted", "wide", "many", "pairs", "ragged"]:
+for v in ["quoted", "wide", "many", "pairs", "ragged", "missing", "mixed"]:
     code = "d <- read.csv(text = %s)" % v
     reserved[0] = peak[0] = 0
     s.evaluate(parse(code)[0])

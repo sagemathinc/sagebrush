@@ -10,9 +10,10 @@
 //                                         runs CMD (node --test and its options) on the files, or on shard K of N of
 //                                         them (packed by the recorded seconds in test/node-test-weights.json, the
 //                                         heaviest first into the shard node --test would finish soonest with it, at
-//                                         the command's --test-concurrency; a file not recorded weighs the
-//                                         median; with no weights, every Nth file from the Kth; either way each file
-//                                         runs in exactly one shard):
+//                                         SHARD_SLOTS slots, the same on every runner whatever its own CPUs or
+//                                         --test-concurrency; a file not recorded weighs the median; each file runs in
+//                                         exactly one shard, so a shard that can't read or parse the weights, or finds
+//                                         no {file: seconds} object there, fails rather than plan alone by another rule):
 //                                         the files without a quarantined test in one run, and each file with one in a
 //                                         run of its own, with --test-skip-pattern=^name$ for its entries (the name
 //                                         exactly, as a test's own name or its full nested name).  node --test applies
@@ -32,13 +33,16 @@
 // (YYYY-MM-DD), expires at most 7 days after since; evidence is the failed runs' ids.
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { availableParallelism } from "node:os";
 import { normalize } from "node:path/posix";
 import { fileURLToPath } from "node:url";
 
 export const LIST = fileURLToPath(new URL("../test/quarantine.json", import.meta.url));
 export const WEIGHTS = fileURLToPath(new URL("../test/node-test-weights.json", import.meta.url));
 export const MAX_DAYS = 7;
+// The slots the shards are planned at (CI's runners' 4 CPUs): a constant, never the runner's own --test-concurrency or
+// CPU count, since every shard's runner plans all N shards and keeps its own, so runners planning at different slots
+// would leave some files in no shard and others in two (#6572).
+export const SHARD_SLOTS = 4;
 const SUITES = new Set(["node", "rust", "web"]);
 const KEYS = new Set(["suite", "name", "file", "binary", "issue", "since", "expires", "evidence"]);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -105,8 +109,8 @@ const posix = (f) => normalize(f.replaceAll("\\", "/"));
 // Shard [k, n] of the files: with weights ({file: seconds}), packed greedily (heaviest first, ties by path, into the
 // shard that would finish soonest with it, ties to the least loaded, then the lowest), a file without a weight counting the median weight;
 // without, every nth file from the kth.  A shard's finish is node --test's own schedule of it: the files in path order
-// (node sorts them, whatever order they're given in), each started in the first of `slots` (its --test-concurrency)
-// to come free, so a heavy file late in path order is a long tail; with one slot, that's the least-loaded shard.
+// (node sorts them, whatever order they're given in), each started in the first of `slots` (its --test-concurrency;
+// `run` plans at SHARD_SLOTS on every runner) to come free, so a heavy file late in path order is a long tail; with one slot, that's the least-loaded shard.
 // Every file lands in exactly one shard, and the files keep their given order within it.
 export function shardFiles(files, [k, n], weights = null, slots = 1) {
   if (!weights) return files.filter((_, i) => i % n === k - 1);
@@ -206,20 +210,27 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       console.error("::error::quarantine.mjs run: no test files given");
       process.exit(1);
     }
-    // (the shards' weights: the seconds each test file took in CI, test/node-test-weights.json; missing or unreadable,
-    // the shards fall back to every Nth file, still each file once)
+    // (the shards' weights: the seconds each test file took in CI, test/node-test-weights.json, which is tracked.  Each
+    // shard reads them by itself, so one that can't (missing, unreadable, not JSON, not a {file: seconds} object) fails:
+    // falling back alone to every Nth file would plan by another rule than the shards that read them, and run some files
+    // twice and others in no shard, issue #6574)
     let weights = null;
     if (shard) {
+      const wfile = process.env.SB_TEST_WEIGHTS || WEIGHTS;
       try {
-        weights = JSON.parse(readFileSync(process.env.SB_TEST_WEIGHTS || WEIGHTS, "utf8"));
+        // (decoded strictly: "utf8" would turn a corrupt byte into U+FFFD, a key naming no file, and plan without it)
+        weights = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(wfile)));
       } catch (err) {
-        console.error(`quarantine: no shard weights (${err.code ?? err.message}): every ${shard[1]}th file`);
+        console.error(`::error::quarantine.mjs run: can't read the shard weights ${wfile} (${err.code ?? err.message}), so shard ${shard.join("/")} can't agree with the others on its files`);
+        process.exit(1);
+      }
+      if (weights === null || typeof weights !== "object" || Array.isArray(weights)) {
+        console.error(`::error::quarantine.mjs run: the shard weights ${wfile} aren't a {file: seconds} object, so shard ${shard.join("/")} can't agree with the others on its files`);
+        process.exit(1);
       }
     }
-    // (the slots node --test runs a shard's files in: the command's --test-concurrency=N, else node's default)
-    const conc = command.map((a) => /^--test-concurrency=([1-9]\d*)$/.exec(a)).find(Boolean);
-    const slots = conc ? +conc[1] : Math.max(1, availableParallelism() - 1);
-    const runs = plan(off ? [] : list, files, shard, weights, slots);
+    // (planned at SHARD_SLOTS, not this runner's --test-concurrency: the same plan on every shard's runner, #6572)
+    const runs = plan(off ? [] : list, files, shard, weights, SHARD_SLOTS);
     for (const r of runs) for (const sk of r.skips) console.error(`quarantine: skipped in ${r.files[0]} (it runs nightly): ${sk.slice("--test-skip-pattern=".length)}`);
     if (off) console.error("quarantine: the long tier, so every quarantined node test runs");
     let failed = 0;
