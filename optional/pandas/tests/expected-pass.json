@@ -19,6 +19,8 @@
   "test_cow.py",
   "test_datetime.py",
   "test_describe.py",
+  "test_describe_percentiles_audit.py",
+  "test_describe_selectors_audit.py",
   "test_diff_ints.py",
   "test_drop_melt.py",
   "test_export_ownership.py",
