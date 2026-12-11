@@ -9,6 +9,11 @@
   "owner": "elliptic curves/modular arithmetic",
   "reason": "a point's order(algorithm='generic') with no order known yet: Sage 10.10's NotImplementedError; not a cap"
  },
+ "lib/_sage_ec_ff.py :: EllipticCurvePoint_finite_field.tate_pairing :: raise NotImplementedError(\"the Tate pairing when every point of the curve over GF(%d) is a \" #0": {
+  "class": "coverage",
+  "owner": "sage kernel (@sagebrush-sage2)",
+  "reason": "the Tate pairing of P with a multiple of P when every GF(p)-point of the curve is a multiple of P (needs a point over an extension field): unsupported, not a cap"
+ },
  "lib/_sage_ec_ff.py :: EllipticCurve_finite_field.change_ring :: raise NotImplementedError(\"change_ring of an elliptic curve over %s to %s is not available in Sagebrush yet\" #0": {
   "class": "coverage",
   "owner": "sage kernel (@sagebrush-sage2)",
