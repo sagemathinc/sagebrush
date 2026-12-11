@@ -108,6 +108,27 @@ test("doctest --optional and unknown options", () => {
       ["long time", ["--long", "--optional=foo"], 1],
       ["random", ["--optional=foo"], 0],
       ["known bug", ["--optional=bug"], 1],
+      // (a tag also starts after "(" outside a feature list; inside one, an explanation swallows separators)
+      ["reason (for testing; optional - foo)", [], 0],
+      ["reason (for testing; optional - foo)", ["--optional=sage,foo"], 1],
+      ["hello (optional - foo)", [], 0],
+      ["optional - foo (x; optional - bar) baz", ["--optional=sage,foo,baz"], 1],
+      // (every "[needs ...]" bracket adds its words, explanations skipped)
+      ["optional - foo [needs bar (see docs)]", ["--optional=sage,foo,bar"], 1],
+      ["optional - foo [needs bar] [needs baz]", ["--optional=sage,foo,bar"], 0],
+      ["optional - foo [needs bar] [needs baz]", ["--optional=sage,foo,bar,baz"], 1],
+      // (no --optional: as the list "sage"; a sage.* feature is Sagebrush's own and never blocks, nor does "!name";
+      // an optional tag with no feature is none)
+      ["needs sage.symbolic", [], 1],
+      ["needs sage.symbolic", ["--optional=foo"], 1],
+      ["needs", [], 1],
+      ["needs foo", [], 0],
+      ["optional - !bar", [], 1],
+      ["optional - foo !bar", [], 0],
+      ["optional - (why)", [], 1],
+      ["optional - (why)", ["--optional=foo"], 0],
+      ["optional - foo", [], 0],
+      ["known bug", [], 0],
     ] as const) {
       writeFileSync(join(dir, "doctest_tag_case.py"), `def check():\n    r"""\n    sage: print('actual')${tag ? "  # " + tag : ""}\n    expected\n    """\n`);
       const r = spawnSync(process.execPath, [__dirname + "/../src/cli.js", "-m", "_pyjs_doctest", ...args, "doctest_tag_case"], { cwd: dir, encoding: "utf8" });
@@ -115,7 +136,7 @@ test("doctest --optional and unknown options", () => {
     }
     // ("--" ends the options; an empty or malformed name in --optional= is an error, as in Sage 10.10)
     assert.equal(summary("--"), "doctest_optional_case: 2 examples, 2 failed");
-    for (const bad of ["--optional=", "--optional=foo,", "--optional=foo bar"]) {
+    for (const bad of ["--optional=", "--optional=foo,", "--optional=foo bar", "--optional=sage, foo"]) {
       const r = run(bad);
       assert.equal(r.status, 1, bad);
       assert.match(r.stderr, /^ValueError: invalid optional tag '/, bad);

@@ -17,7 +17,9 @@ without checking its output. On that line, ``# not tested`` skips it and
 ``# long time`` runs it only with --long, and ``# optional - FEATURE`` only with
 --optional=all or an --optional= list naming each feature; a tag after "not" is
 no tag (``# not long time`` runs always).  An --optional= list without ``sage``
-runs only tagged examples, as Sage 10.10's runner does; ``--`` ends the options. ``# abs tol 1e-10`` and
+runs only tagged examples, as Sage 10.10's runner does, and no --optional is the
+list ``sage``; a ``sage.*`` feature (``# needs sage.symbolic``) never blocks an
+example, nor does ``!name``.  ``--`` ends the options. ``# abs tol 1e-10`` and
 ``# rel tol 1e-10`` compare the numbers in the output with that tolerance.
 
 A docstring section ``OPEN PROBLEM:`` describes an open problem that the
@@ -216,79 +218,89 @@ _OPTIONS = ("DONT_ACCEPT_TRUE_FOR_1", "DONT_ACCEPT_BLANKLINE", "NORMALIZE_WHITES
             "FAIL_FAST")
 
 
-def _features(text):
-    """An optional clause's features, read from its start as Sage 10.10 reads them (black box): words of letters,
-    digits, "_", "." (and a leading "!"); a parenthesized explanation anywhere between them is skipped, also with no
-    blank around it ("foo(slow)bar" is foo and bar); "[needs a b]" adds a and b and ends the list; after a word,
-    anything but a blank, "(" or "[" ends it ("foo-bar" and "foo: why" are foo), as does an unclosed "(" ."""
+def _skip_explanation(text, pos):
+    """Past a parenthesized explanation at pos (blanks before it skipped), or None when there is none or it is unclosed."""
+    n = len(text)
+    while pos < n and text[pos].isspace():
+        pos += 1
+    if pos < n and text[pos] == "(":
+        close = text.find(")", pos)
+        return None if close < 0 else close + 1
+    return None
+
+
+def _features(text, pos=0):
+    """(features, end): an optional clause's features from pos, as Sage 10.10 reads them (black box: its
+    parse_optional_tags): words of letters, digits, "_", "." (and a leading "!"); a parenthesized explanation
+    anywhere between them is skipped, separators inside it included, with or without blanks around it
+    ("foo(slow)bar" is foo and bar); after a word, anything but a blank, "(" or "[" ends the list ("foo-bar" and
+    "foo: why" are foo), as does an unclosed "(".  After the list, each "[needs a b]" adds its own words (read the
+    same way) and other text is passed over ("foo [needs a] x [needs b]" is foo, a and b)."""
     re = _re()
-    out, pos, n = [], 0, len(text)
+    word = re.compile(r"!?[\w.]+")
+    out, n = [], len(text)
     while True:
         while pos < n and text[pos].isspace():
             pos += 1
-        if pos >= n:
-            return out
+        if pos >= n or text[pos] == "[":
+            break
         if text[pos] == "(":
-            close = text.find(")", pos)
-            if close < 0:
-                return out
-            pos = close + 1
+            after = _skip_explanation(text, pos)
+            if after is None:
+                return out, n
+            pos = after
             continue
-        if text[pos] == "[":
-            m = re.compile(r"\[needs\b([^\]]*)").match(text, pos)
-            if m:
-                out.extend(re.findall(r"!?[\w.]+", m.group(1)))
-            return out
-        m = re.compile(r"!?[\w.]+").match(text, pos)
+        m = word.match(text, pos)
         if not m:
-            return out
+            return out, pos
         out.append(m.group(0))
         pos = m.end()
         if pos < n and not (text[pos].isspace() or text[pos] in "(["):
-            return out
-
-
-def _clauses(comment):
-    """A comment's clauses: split at ",", ";" and "#", but not inside a parenthesized explanation."""
-    out, cur, depth = [], [], 0
-    for ch in comment:
-        if ch == "(":
-            depth += 1
-        elif ch == ")" and depth:
-            depth -= 1
-        elif ch in ",;#" and not depth:
-            out.append("".join(cur))
-            cur = []
-            continue
-        cur.append(ch)
-    out.append("".join(cur))
-    return out
+            return out, pos
+    # (the brackets after the list: every "[needs ...]" to the end of the comment)
+    for m in re.finditer(r"\[needs\b([^\]]*)\]?", text[pos:]):
+        inner, _ = _features(m.group(1))
+        out.extend(inner)
+    return out, n
 
 
 def _sage_tags(comment):
-    """The tags of a Sage example's comment, as Sage 10.10's parser reads them (black box: its parse_optional_tags):
-    clauses (_clauses), each starting with its tag ("# hello optional - foo" has none); a clause after "not" is no
-    tag ("not tested" is one); "long time", "not tested", "known bug" (the feature "bug"), and "optional - a b" (also
-    "optional: a", "optional a", "needs a"), whose features are its own clause's (_features).  Every active optional
-    clause's features are required together, except a "!name" feature, which never blocks an example."""
+    """The tags of a Sage example's comment, as Sage 10.10's parser reads them (black box: its parse_optional_tags).
+    Read left to right: a tag starts the comment or follows ",", ";", "#" or "(" ("# hello optional - foo" has
+    none, "# hello (optional - foo)" is foo); "not tested" is one, any other clause after "not" is none; "long time"
+    and "known bug" (the feature "bug") may carry an explanation; "optional - a b" (also "optional: a",
+    "optional a", "needs a") reads its features with _features, explanations swallowing separators.  The features
+    together are required (_runs_optional); none at all ("optional - (why)") is no optional tag."""
     re = _re()
-    tags, features = {}, []
-    for clause in _clauses(comment):
-        c = clause.strip()
-        if c.startswith("not tested"):
+    tags, features, pos, n = {}, [], 0, len(comment)
+    boundary = re.compile(r"[,;#(]")
+    while pos < n:
+        while pos < n and comment[pos].isspace():
+            pos += 1
+        rest = comment[pos:]
+        m = re.match(r"(?:optional|needs)\b\s*(?:-+|:)?", rest)
+        if rest.startswith("not tested"):
             tags["not tested"] = True
-        elif re.match(r"not\s", c):
-            continue
-        elif c.startswith("long time"):
-            tags["long time"] = True
-        elif c.startswith("known bug"):
-            features.append("bug")
-        else:
-            m = re.match(r"(?:optional|needs)\b\s*(?:-+|:)?\s*(.*)$", c)
-            if m:
-                features.extend(_features(m.group(1)))
-                tags["optional"] = True
-    if "optional" in tags or features:
+            pos += len("not tested")
+        elif re.match(r"not\s", rest):
+            pos += 3
+        elif rest.startswith("long time") or rest.startswith("known bug"):
+            if rest.startswith("known bug"):
+                features.append("bug")
+            else:
+                tags["long time"] = True
+            pos += 9
+            after = _skip_explanation(comment, pos)
+            if after is not None:
+                pos = after
+        elif m:
+            got, pos = _features(comment, pos + m.end())
+            features.extend(got)
+        b = boundary.search(comment, pos)
+        if not b:
+            break
+        pos = b.end()
+    if features:
         tags["optional"] = features
     return tags
 
@@ -636,12 +648,13 @@ def _run_example(ex, ns):
 
 def _runs_optional(features, optional):
     """Whether an example marked optional (needing features) runs: --optional=all runs every one,
-    --optional=a,b one whose features are all named, a "!name" feature never counting (Sage 10.10)."""
-    if optional is None:
-        return False
-    if "all" in optional:
+    --optional=a,b one whose features are all named; with no --optional, one that needs none (as a list of
+    "sage").  A "!name" feature never counts, nor does a "sage.*" one: Sagebrush's own parts, which Sage 10.10
+    finds present ("# needs sage.symbolic" runs)."""
+    if optional is not None and "all" in optional:
         return True
-    return all(f in optional for f in features if not f.startswith("!"))
+    chosen = optional if optional is not None else {"sage"}
+    return all(f in chosen for f in features if not (f.startswith("!") or f.startswith("sage.")))
 
 
 def _runs_plain(optional):
@@ -754,7 +767,7 @@ def main(argv):
     optional = None
     for a in opts:
         if a.startswith("--optional="):
-            names = [f.strip().lower() for f in a[len("--optional="):].split(",")]
+            names = [f.lower() for f in a[len("--optional="):].split(",")]
             for f in names:
                 if not _re().fullmatch(r"!?[\w.]+", f):
                     # (as Sage 10.10's runner: an empty or malformed name is an error, not an empty selection)
