@@ -117,10 +117,13 @@ test("doctest --optional and unknown options", () => {
       ["optional - foo [needs bar (see docs)]", ["--optional=sage,foo,bar"], 1],
       ["optional - foo [needs bar] [needs baz]", ["--optional=sage,foo,bar"], 0],
       ["optional - foo [needs bar] [needs baz]", ["--optional=sage,foo,bar,baz"], 1],
-      // (no --optional: as the list "sage"; a sage.* feature is Sagebrush's own and never blocks, nor does "!name";
+      // (no --optional: as the list "sage"; a feature Sage 10.10 finds present never blocks, nor does "!name";
       // an optional tag with no feature is none)
       ["needs sage.symbolic", [], 1],
       ["needs sage.symbolic", ["--optional=foo"], 1],
+      ["needs sage.rings.integer", ["--optional=sage"], 0],
+      ["needs sage.libs.pari", ["--optional=sage"], 1],
+      ["needs sage.matrix", [], 0],
       ["needs", [], 1],
       ["needs foo", [], 0],
       ["optional - !bar", [], 1],

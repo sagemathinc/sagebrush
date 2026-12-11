@@ -18,8 +18,8 @@ without checking its output. On that line, ``# not tested`` skips it and
 --optional=all or an --optional= list naming each feature; a tag after "not" is
 no tag (``# not long time`` runs always).  An --optional= list without ``sage``
 runs only tagged examples, as Sage 10.10's runner does, and no --optional is the
-list ``sage``; a ``sage.*`` feature (``# needs sage.symbolic``) never blocks an
-example, nor does ``!name``.  ``--`` ends the options. ``# abs tol 1e-10`` and
+list ``sage``; a feature Sage 10.10 finds present (``# needs sage.symbolic``,
+the list _PRESENT) never blocks an example, nor does ``!name``.  ``--`` ends the options. ``# abs tol 1e-10`` and
 ``# rel tol 1e-10`` compare the numbers in the output with that tolerance.
 
 A docstring section ``OPEN PROBLEM:`` describes an open problem that the
@@ -646,15 +646,23 @@ def _run_example(ex, ns):
         builtins.__sagebrush_doctest__ = saved_mode
 
 
+# (the "sage.*" features Sage 10.10's runner finds present, observed black box: "# needs NAME" under --optional=sage runs
+# for these and is skipped for others, such as sage.rings.integer, sage.matrix and sage.categories)
+_PRESENT = frozenset("""sage.combinat sage.geometry.polyhedron sage.graphs sage.groups sage.libs.flint sage.libs.gap
+    sage.libs.linbox sage.libs.m4ri sage.libs.ntl sage.libs.pari sage.libs.singular sage.misc.cython sage.modular
+    sage.modules sage.numerical.mip sage.plot sage.rings.complex_double sage.rings.finite_rings sage.rings.function_field
+    sage.rings.number_field sage.rings.padics sage.rings.real_mpfr sage.schemes sage.symbolic""".split())
+
+
 def _runs_optional(features, optional):
     """Whether an example marked optional (needing features) runs: --optional=all runs every one,
     --optional=a,b one whose features are all named; with no --optional, one that needs none (as a list of
-    "sage").  A "!name" feature never counts, nor does a "sage.*" one: Sagebrush's own parts, which Sage 10.10
-    finds present ("# needs sage.symbolic" runs)."""
+    "sage").  A "!name" feature never counts, nor does one Sage 10.10's runner finds present (_PRESENT:
+    "# needs sage.symbolic" runs, "# needs sage.rings.integer" doesn't)."""
     if optional is not None and "all" in optional:
         return True
     chosen = optional if optional is not None else {"sage"}
-    return all(f in chosen for f in features if not (f.startswith("!") or f.startswith("sage.")))
+    return all(f in chosen for f in features if not (f.startswith("!") or f in _PRESENT))
 
 
 def _runs_plain(optional):
