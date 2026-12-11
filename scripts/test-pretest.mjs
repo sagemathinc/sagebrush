@@ -165,9 +165,10 @@ const git = (cwd, ...args) => sh(cwd, "git", args);
       const f = W.run({ repo: join(pl, "password=sample"), master: "1".repeat(40), head: "2".repeat(40), tree: "1".repeat(40), jobs: ["x"], dir: join(pl, "dst2"), env: null }, (s) => lf.push(s));
       ok(f.error === "fetch" && lf.length === 1 && lf[0].includes("[redacted]") && !lf[0].includes("sample") && lf[0].split("\n").length > 1, `a failed fetch's stderr is logged redacted, every line kept (${JSON.stringify(lf)})`);
       ok(W.redactLines("a token=x\n\n b password=y \n") === "a token=[redacted]\nb password=[redacted]" && W.redactLines(null) === "", "redactLines: every line redacted, empty ones dropped; nothing for a non-string");
-      // (Codex on #10209: a line past redactLine's 4 KB keeps its ending in the log: a --list-json stderr line of 4,218
-      //  characters with nothing to redact is logged whole, "expected a mapping" included)
-      const long = "bad input ".repeat(420) + "expected a mapping";
+      // (Codex on #10209: a line past redactLine's 4 KB keeps its ending in the log: a --list-json stderr line of 4,228
+      //  characters with nothing to redact is logged whole, "expected a mapping" included, a KeyError's name before it
+      //  too (an exception's name is no key: Codex's final round))
+      const long = "KeyError: " + "bad input ".repeat(420) + "expected a mapping";
       writeFileSync(join(src, "scripts", "ci-local.py"), `import sys\nsys.stderr.write(${JSON.stringify(long)} + '\\n')\nsys.exit(1)\n`);
       g(src, "commit", "-qam", "b");
       const B = g(src, "rev-parse", "HEAD").stdout.trim(), TB = g(src, "rev-parse", "HEAD^{tree}").stdout.trim();
@@ -180,10 +181,19 @@ const git = (cwd, ...args) => sh(cwd, "git", args);
       //  escapes are out before the key is looked for)
       const pad = "bad input ".repeat(500);
       ok(W.redactLines(pad + "password: two words") === pad + "password: [redacted]", "a key: value past the first 4 KB is redacted");
-      ok(W.redactLines("password: x " + pad + "y z") === "password: [redacted] [919 more characters not logged]", `a piece that names a key ends the logged line (${W.redactLines("password: x " + pad + "y z").slice(0, 80)})`);
-      ok(W.redactLines("x".repeat(5000) + " tail") === "[redacted] [909 more characters not logged]", `a piece with no whitespace ends it (${W.redactLines("x".repeat(5000) + " tail")})`);
+      ok(W.redactLines("password: x " + pad + "y z") === "password: [redacted] [1179 more characters not logged]", `a piece that names a key ends the logged line (${W.redactLines("password: x " + pad + "y z").slice(0, 80)})`);
+      ok(W.redactLines("x".repeat(5000) + " tail") === "[redacted] [1166 more characters not logged]", `a piece with no whitespace ends it (${W.redactLines("x".repeat(5000) + " tail")})`);
       ok(W.redactLines("a\x1b[31m b ".repeat(600) + "pass\x1b[0mword=sample") === "a b ".repeat(600).trim() + " password=[redacted]", "escapes go before the pieces are cut and keys looked for");
       ok(W.redactLines(pad.repeat(400) + "end").endsWith(" end"), "a 2 MB line is logged whole");
+      // (Codex's final round on #10209: a rule that reaches across a cut ends the logged line there, whatever the cut
+      //  splits: PRIVATE | KEY (two words), a key: value, an Authorization header, key = value, an open quoted value)
+      const split = "x ".repeat(2027) + "xx PRIVATE KEY synthetic material";
+      ok(!W.redactLines(split).includes("synthetic") && /PRIVATE( KEY \[redacted\]| \[\d+ more characters not logged\])$/.test(W.redactLines(split)), `PRIVATE KEY split across pieces stays masked (...${W.redactLines(split).slice(-50)})`);
+      for (const [a, b] of [["PRIVATE", "KEY LEAK1"], ["password:", "LEAK1 x"], ["Authorization:", "Bearer LEAK1"], ["token", "= LEAK1"], ["token =", "LEAK1"], ['"password": "a', 'LEAK1"']]) {
+        const l = "y ".repeat((W.LOG_PIECE - a.length - 1) / 2 | 0) + a + " " + b + " " + "z ".repeat(1000);
+        const o = W.redactLines(l);
+        ok(l.indexOf(" " + b) <= W.LOG_PIECE && l.indexOf(" " + b) > W.LOG_PIECE - 3 && !o.includes("LEAK1") && / more characters not logged\]$/.test(o), `"${a}" | "${b}" across a cut: the rest isn't logged (...${o.slice(-60)})`);
+      }
     } finally { rmSync(pl, { recursive: true, force: true }); }
   }
   // (the controller redacts again, and keeps a worker's detail out of the posted line and the log: runs.jsonl only)

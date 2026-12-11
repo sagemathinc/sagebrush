@@ -115,20 +115,24 @@ export function redactLine(text) {
 const clip = (s, max) => { const b = Buffer.from(s, "utf8"); return b.length > max ? b.subarray(0, max).toString("utf8").replace(/\uFFFD+$/, "") : s; };
 // (every line of a text redacted, empty ones dropped: a failed step's message as the worker logs it (#5655).  A line past
 //  redactLine's 4 KB isn't cut short there (its ending is often what says what went wrong: Codex on #10209) but redacted
-//  in pieces of at most LOG_PIECE cut at whitespace, so no URL, key=value or opaque run is split.  A key: value's value
-//  runs to the line's end, so once a piece names a key (or has no whitespace to cut at) the rest of the line isn't
-//  logged, only its length)
-export const LOG_PIECE = 4096;
-const KEYWORD = /token|key|secret|passw(?:or)?d|authorization|credential/i;
+//  in pieces of at most LOG_PIECE cut at whitespace, so no URL, key=value or opaque run is split.  A piece is redacted
+//  once alone and once with the next word after it: if they differ, a rule reaches across the cut (a key: value's or an
+//  Authorization header's value runs to the line's end, PRIVATE KEY is two words), so the rest of the line isn't logged,
+//  only its length; likewise a piece with no whitespace to cut at.  (Not any keyword: KeyError: ... is no key, and its
+//  message is what the log is for: Codex's final round on #10209)
+const PROBE = 256;
+export const LOG_PIECE = 4096 - PROBE - 1;
 function redactLogLine(line) {
   const s = plain(line).trim(), out = [];
   let at = 0;
   while (s.length - at > LOG_PIECE) {
     const ws = s.slice(at, at + LOG_PIECE + 1).search(/\s\S*$/);
     const piece = s.slice(at, at + (ws > 0 ? ws : LOG_PIECE));
-    out.push(redactLine(piece));
+    const alone = redactLine(piece);
+    out.push(alone);
     at += piece.length;
-    if (ws <= 0 || KEYWORD.test(piece)) return [...out, `[${s.slice(at).trim().length} more characters not logged]`].filter(Boolean).join(" ");
+    const next = s.slice(at).trimStart().split(/\s/, 1)[0].slice(0, PROBE);
+    if (ws <= 0 || redactLine(`${piece} ${next}`) !== [alone, redactLine(next)].filter(Boolean).join(" ")) return [...out, `[${s.slice(at).trim().length} more characters not logged]`].filter(Boolean).join(" ");
   }
   out.push(redactLine(s.slice(at)));
   return out.filter(Boolean).join(" ");
