@@ -3452,7 +3452,9 @@ class Axes:
         # here is not one there)
         logscale = isinstance(norm, LogNorm)
         if isinstance(norm, str):
-            norm = _norm_for(norm, None, None)  # (a scale's name: its norm, as matplotlib's)
+            # (a scale's name: its norm, as matplotlib's, for 'linear' and 'log'; the others ('symlog', 'asinh', ...)
+            # not supported here yet: the levels' linear colors, as before)
+            norm = _norm_for(norm, None, None) if norm in ("linear", "log") else None
         if norm is None and (vmin is not None or vmax is not None):
             norm = Normalize()
         if norm is not None:
@@ -3481,7 +3483,10 @@ class Axes:
         if logscale:
             valid &= ~(Z <= 0)
         Z = np.where(valid, Z, np.nan)
-        Zs = _fine(Z, X, Y, x0, x1, y0, y1)
+        corner_mask = kw.pop("corner_mask", None)
+        if corner_mask is None:
+            corner_mask = rcParams.get("contour.corner_mask", True)
+        Zs = _fine(Z, X, Y, x0, x1, y0, y1, corner_mask=bool(corner_mask))
         if Zs is None:
             # (a grid that is not rectangular: at most about 640 x 512 of its own samples)
             sx, sy = max(1, -(-nx // 640)), max(1, -(-ny // 512))
@@ -3489,7 +3494,8 @@ class Axes:
         # (each band lower < z <= upper, as matplotlib's filled contours; the data's minimum, at the first level, in
         # the first band)
         idx = np.digitize(Zs, np.array(L), right=True)
-        if finite.size and float(finite.min()) == L[0]:
+        valid_z = Z[~np.isnan(Z)]  # (the data left after masking: its minimum at the first level is in the first band)
+        if valid_z.size and float(valid_z.min()) == L[0]:
             idx[Zs == L[0]] = 1
         # (NaN: no band, transparent; under a log norm a value at or below 0 too, as matplotlib masks it)
         idx[np.isnan(Zs)] = len(cs._lut)
@@ -5743,7 +5749,7 @@ def _short(v):
     return ("%.4g" % v).replace("-", "\u2212")
 
 
-def _fine(Z, X, Y, x0, x1, y0, y1, W=480, H=360):
+def _fine(Z, X, Y, x0, x1, y0, y1, W=480, H=360, corner_mask=True):
     """Z on a fine W x H raster of [x0, x1] x [y0, y1] (rows from y0 up), interpolated
     bilinearly within the grid's cells, as matplotlib's filled contours follow the
     levels' linear crossings; None when the grid is not rectangular"""
@@ -5783,10 +5789,12 @@ def _fine(Z, X, Y, x0, x1, y0, y1, W=480, H=360):
     I0 = np.tile(i0.reshape((H, 1)), (1, W))
     J0 = np.tile(j0.reshape((1, W)), (H, 1))
     a, b, c, d = Z[I0, J0], Z[I0, J0 + 1], Z[I0 + 1, J0], Z[I0 + 1, J0 + 1]
-    out = (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty
+    # (in the form that leaves a constant cell's value exact, so it stays in its band)
+    top, bot = a + (b - a) * tx, c + (d - c) * tx
+    out = top + (bot - top) * ty
     na, nb, nc, nd = np.isnan(a), np.isnan(b), np.isnan(c), np.isnan(d)
     one = (na.astype(int) + nb + nc + nd) == 1
-    if bool(one.any()):
+    if corner_mask and bool(one.any()):
         # (a cell with one invalid corner: the triangle of the other three drawn, as matplotlib's corner_mask,
         # linear across it; the invalid corner's half not drawn)
         tx, ty = np.broadcast_to(tx, out.shape), np.broadcast_to(ty, out.shape)
@@ -5919,6 +5927,26 @@ def _contour_levels(Z, levels, locator, logscale, extend, is_bool, filled=True):
     return out
 
 
+def _contour_color(v, cmap):
+    """a contour band's color from its norm's value v, as matplotlib's to_rgba: an integer (BoundaryNorm's) the
+    colormap's color of that index (its alpha too), a number the colormap's at that fraction, below 0 or above 1 (an
+    infinity too) its under or over color (its first or last), NaN none"""
+    import numpy as np
+    v = v.item() if hasattr(v, "item") else v
+    cobj = _cmap_object(cmap or _default_cmap())
+    if isinstance(v, (int, np.integer)) and not isinstance(v, bool):
+        n = int(getattr(cobj, "N", 256) or 256)
+        r, g, b, al = (float(t) for t in cobj(min(max(int(v), 0), n - 1)))
+        rgb = (round(r * 255), round(g * 255), round(b * 255))
+        return "#%02x%02x%02x" % rgb if al >= 1 else "rgba(%d, %d, %d, %s)" % (rgb + (("%.6f" % al).rstrip("0").rstrip("."),))
+    if v is None or (isinstance(v, float) and math.isnan(v)) or (hasattr(np, "ma") and v is np.ma.masked):
+        return "none"
+    v = float(v)
+    if math.isnan(v):
+        return "none"
+    return colormap(min(max(v, 0.0), 1.0), cmap or _default_cmap())
+
+
 class ContourSet:
     """What contourf returns: the levels and the bands' colors (a mappable for colorbar)."""
 
@@ -5966,22 +5994,20 @@ class ContourSet:
                     if log and not m > 0:
                         band.append("none")
                         continue
-                    v = norm(m)
-                    v = v.item() if hasattr(v, "item") else v
-                    if isinstance(v, (int, np.integer)) and not isinstance(v, bool):
-                        r, g, b, _ = _cmap_object(cmap or _default_cmap())(int(v))
-                        band.append("#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255)))
-                    elif v is None or not math.isfinite(float(v)):
-                        band.append("none")
-                    else:
-                        band.append(colormap(float(v), cmap or _default_cmap()))
+                    band.append(_contour_color(norm(m), cmap))
             else:
                 band = [colormap((m - lo) / (hi - lo) if hi > lo else 0.5, cmap or _default_cmap()) for m in mids]
         self._band = band
         a = int(round(255 * (1.0 if alpha is None else float(alpha))))
         clear = (0, 0, 0, 0)
         rgba = [clear if c == "none" else _rgb(c) + (a,) for c in band]
-        if colors is None:
+        if colors is None and norm is not None and (log or hasattr(norm, "autoscale_None")):
+            # (an extension's color: its norm's value of the layer past the levels (+-1e250, or 1e-250 and 1e250
+            # under a log norm, as matplotlib's), the colormap's under or over color past its ends)
+            ends = ((rt(1e-250) * rt(levels[0]), rt(levels[-1]) * rt(1e250)) if log else
+                    ((-1e250 + levels[0]) / 2, (levels[-1] + 1e250) / 2))
+            lo_c, hi_c = ((clear if c == "none" else _rgb(c) + (a,)) for c in (_contour_color(norm(e), cmap) for e in ends))
+        elif colors is None:
             # (an extension's color: the colormap's under or over color, its first or last, as matplotlib's layer
             # past the levels maps to, not the end band's)
             lo_c, hi_c = (_rgb(colormap(f, cmap or _default_cmap())) + (a,) for f in (0.0, 1.0))

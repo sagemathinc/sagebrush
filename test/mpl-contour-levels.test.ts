@@ -77,3 +77,51 @@ for z, kw in (([[-1, 100], [100, 100]], dict(norm=LogNorm())), ([[inf, 1], [2, 3
     "[(0, 0, 0, 0), (132, 212, 75, 255), (63, 188, 115, 255)]\n" +
     "[(255, 0, 0, 255), (255, 0, 0, 255), (255, 0, 0, 255)]\n");
 });
+
+test("contourf, final review: corner_mask=False, other scale names, TwoSlopeNorm's ends, a masked grid's minimum, a constant grid, equal LogNorm limits, BoundaryNorm alpha", () => {
+  // (Matplotlib 3.11.1's Agg pixels: corner_mask=False leaves the cell with a NaN corner unfilled; norm='symlog' over
+  // [-10, 10] (33, 145, 140); TwoSlopeNorm's outer bands (68, 1, 84) and (253, 231, 37); [[-1, 1], [1, 1]] with a
+  // LogNorm and levels [1, 10, 100] (59, 82, 139) at (0.9, 0.9); constant 0.1 on levels [0, 0.1, 1] red everywhere;
+  // LogNorm(1, 1) with extensions all (68, 1, 84); a BoundaryNorm colorbar's bands at alpha 0.25 and 0.5)
+  const out = run(["-c", `import matplotlib.pyplot as plt, re, base64, zlib, struct, warnings
+from matplotlib.colors import LogNorm, BoundaryNorm, ListedColormap, TwoSlopeNorm
+warnings.simplefilter("ignore")
+nan = float("nan")
+def picture(fig):
+    png = base64.b64decode(re.search(r'data:image/png;base64,([^"]*)', fig._svg()).group(1))
+    w, h, depth, kind = struct.unpack(">IIBB", png[16:26])
+    i, idat, plte, trns = 8, b"", b"", b""
+    while i < len(png):
+        n, t = struct.unpack(">I", png[i:i + 4])[0], png[i + 4:i + 8]
+        body = png[i + 8:i + 8 + n]
+        idat += body if t == b"IDAT" else b""
+        plte, trns = (body, trns) if t == b"PLTE" else (plte, body) if t == b"tRNS" else (plte, trns)
+        i += 12 + n
+    raw, bpp = zlib.decompress(idat), (1 if kind == 3 else 4)
+    def at(x, y):
+        c, r = round(x * (w - 1)), round((1 - y) * (h - 1))
+        px = raw[r * (w * bpp + 1) + 1 + c * bpp:r * (w * bpp + 1) + 1 + (c + 1) * bpp]
+        if kind == 3:
+            k = px[0]
+            return tuple(plte[3 * k:3 * k + 3]) + (trns[k] if k < len(trns) else 255,)
+        return tuple(px)
+    return at, [at(x / (w - 1), 1 - r / (h - 1)) for r in range(0, h, 7) for x in range(0, w, 7)]
+for z, kw, pts in (([[nan, 1], [2, 3]], dict(levels=[1, 2, 3], corner_mask=False), [(0.9, 0.9)]),
+                   ([[-10, 10], [-10, 10]], dict(levels=[-10, 10], norm="symlog"), [(0.5, 0.5)]),
+                   ([[-5, 5], [-5, 5]], dict(levels=[-5, -2, 0, 2, 5], norm=TwoSlopeNorm(vcenter=0, vmin=-1, vmax=1)), [(0.1, 0.5), (0.9, 0.5)]),
+                   ([[-1, 1], [1, 1]], dict(levels=[1, 10, 100], norm=LogNorm()), [(0.9, 0.9)]),
+                   ([[.1, 1000], [.1, 1000]], dict(levels=[1, 10, 100], norm=LogNorm(1, 1), extend="both"), [(0.02, 0.5), (0.98, 0.5)])):
+    fig, ax = plt.subplots()
+    ax.contourf(z, **kw)
+    at = picture(fig)[0]
+    print([at(x, y)[:3] if at(x, y)[3] else None for x, y in pts])
+    plt.close(fig)
+fig, ax = plt.subplots()
+ax.contourf([[.1, .1], [.1, .1]], levels=[0, .1, 1], colors=["#ff0000", "#0000ff"])
+print(sorted(set(picture(fig)[1])))
+fig, ax = plt.subplots()
+cs = ax.contourf([[0, 2], [0, 2]], levels=[0, 1, 2], norm=BoundaryNorm([0, 1, 2], 2), cmap=ListedColormap([(1, 0, 0, .25), (0, 0, 1, .5)]))
+print(fig.colorbar(cs).ax._prims[0].options.get("colors"))`]);
+  assert.equal(out, "[None]\n[(33, 145, 140)]\n[(68, 1, 84), (253, 231, 37)]\n[(59, 82, 139)]\n[(68, 1, 84), (68, 1, 84)]\n" +
+    "[(255, 0, 0, 255)]\n['rgba(255, 0, 0, 0.25)', 'rgba(0, 0, 255, 0.5)']\n");
+});
