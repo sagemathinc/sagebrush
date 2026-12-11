@@ -101,3 +101,10 @@ s <- 5.132599956780345e307; t <- 3.8494499675852585e307
 a <- matrix(c(0.3, -0.285, -0.27, -0.135, 0, 1.1, -1.045, -0.5225, 0, 0, 0.3, 0.075, s, s, t, -t), 4)
 tryCatch(solve(a, c(0.3, -0.285, -0.27, -0.135)), error = function(e) cat(substr(conditionMessage(e), 1, 34), "\n"))
 tryCatch(solve(a), error = function(e) cat(substr(conditionMessage(e), 1, 34), "\n"))
+#-- chol2inv-nonfinite-below-diagonal
+u <- as.vector(diag(64)); u[2] <- NA_real_; sum(chol2inv(matrix(u, 64)))
+chol2inv(matrix(c(2, NaN, 1, 3), 2)); chol2inv(matrix(c(2, -Inf, 1, 3), 2)); chol2inv(matrix(c(TRUE, NA, FALSE, TRUE), 2))
+chol2inv(matrix(c(1L, NA, 0L, 2L), 2)); chol2inv(matrix(c(2, NA, NA, NA), 2), size = 1); chol2inv(matrix(c(2, NA, Inf, 1, 3, NA), 3))
+#-- chol-nonfinite-below-diagonal
+chol(matrix(c(4, NA, 2, 3), 2)); chol(matrix(c(4, NaN, 2, 3), 2)); chol(matrix(c(4L, NA, 2L, 3L), 2))
+chol(matrix(c(4, -Inf, 2, 3), 2, dimnames = list(c("a", "b"), c("c", "d")))); chol(matrix(c(TRUE, NA, FALSE, TRUE), 2))

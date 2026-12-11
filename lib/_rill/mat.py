@@ -407,6 +407,14 @@ def _finite(v, method):
         raise NotSupported("%s of a matrix with NA, NaN or Inf" % method.split(".")[0])
 
 
+def _finite_upper(data, nr, k, method):
+    """_finite of the upper triangle (diagonal included) of the leading k x k block of a column-major matrix with
+    nr rows: chol() and chol2inv() read only it, so R 4.5.3 ignores an NA, NaN or Inf below the diagonal."""
+    if any(e is None or e != e or e in (float("inf"), float("-inf"))
+           for e in (data[j * nr + i] for j in range(k) for i in range(j + 1))):
+        raise NotSupported("%s of a matrix with NA, NaN or Inf" % method)
+
+
 def _no_linpack(a, call, method=True):
     """R's error for the LINPACK argument, defunct since R 3.1.0, whatever its value."""
     if "LINPACK" in a:
@@ -1009,7 +1017,7 @@ def chol(sess, call, args):
             raise _method_error("invalid 'pivot' value", call)
         if e:
             raise NotSupported("chol(pivot = TRUE)")
-    _finite(x, "chol.default")
+    _finite_upper(data, n, n, "chol")
     # (the result; the mirrored copy, its array and the factor)
     with mem.reserve(n * n, "double", (n * n, "double"), (n * n, "double"), (n * n, "double")):
         # (the upper triangle, mirrored: R reads only it)
@@ -1054,9 +1062,8 @@ def chol2inv(sess, call, args):
     # R, not t(R) %*% R, keeps an ill-conditioned but nonsingular factor finite, as LAPACK's inverse from the
     # factor does)
     with mem.reserve(k * k, "double", (k * k, "double"), (k * k, "double"), (k * k, "double")):
+        _finite_upper(x.data, nr, k, "chol2inv")
         block = [x.data[j * nr + i] for j in range(k) for i in range(k)]
-        if any(e is None or e != e or e in (float("inf"), float("-inf")) for e in block):
-            raise NotSupported("chol2inv of a matrix with NA, NaN or Inf")
         for i in range(k):
             if block[i * k + i] == 0:
                 raise RError("element (%d, %d) is zero, so the inverse cannot be computed" % (i + 1, i + 1), call)
