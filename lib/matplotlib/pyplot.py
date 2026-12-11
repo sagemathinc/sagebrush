@@ -1274,6 +1274,122 @@ class _Artist:
         return "<matplotlib.%s object at 0x%x>" % (self._kind, id(self) & 0xffffffffffff)
 
 
+def _eb_item(v):
+    """a NumPy scalar as Python's number (a float32 exactly, then added in doubles), anything else as it is"""
+    import numpy as np
+    return v.item() if isinstance(v, np.generic) else v
+
+
+def _eb_refuse_units(v):
+    import datetime
+    if isinstance(v, (str, bytes, datetime.date, datetime.timedelta)):
+        raise NotImplementedError("errorbar of strings, dates or time spans (matplotlib's unit conversion: "
+                                  "categories, dates) is not in Sagebrush yet")
+
+
+def _eb_values(v):
+    """errorbar's x or y as matplotlib takes it: (whether it is an object array (anything but a NumPy array), its
+    values); a list's items as given, a NumPy array's as NumPy scalars, a single value as one"""
+    import numpy as np
+    if isinstance(v, np.ndarray):
+        if v.dtype.kind in "USMm":
+            _eb_refuse_units("")
+        a = np.atleast_1d(v)
+        if a.dtype.kind == "O":
+            vals = a.tolist()
+            for e in vals:
+                _eb_refuse_units(e)
+            return True, vals
+        return False, [a[i] for i in range(len(a))]
+    if isinstance(v, (str, bytes)) or not np.iterable(v):
+        vals = [v]
+    else:
+        vals = list(v)
+    for e in vals:
+        _eb_refuse_units(e)
+    return True, vals
+
+
+def _eb_errors(err, n, axis):
+    """errorbar's xerr or yerr broadcast to (2, n), as NumPy broadcasts it: (whether an object array, its shape, the
+    lower errors, the upper errors); matplotlib's error for a shape that doesn't broadcast"""
+    import numpy as np
+    if isinstance(err, np.ndarray):
+        if err.dtype.kind in "USMm":
+            _eb_refuse_units("")
+        obj, shape, rows = err.dtype.kind == "O", tuple(err.shape), err.tolist()
+    else:
+        obj = True
+        if isinstance(err, (str, bytes)) or not np.iterable(err):
+            shape, rows = (), err
+        else:
+            rows = list(err)
+            inner = [list(r) if np.iterable(r) and not isinstance(r, (str, bytes)) else None for r in rows]
+            if rows and all(r is not None for r in inner) and len(set(len(r) for r in inner)) == 1:
+                rows = inner
+                shape = (len(rows), len(inner[0]))
+            else:
+                shape = (len(rows),)
+
+    def fail():
+        raise ValueError("'%serr' (shape: %s) must be a scalar or a 1D or (2, n) array-like whose shape matches "
+                         "'%s' (shape: (%d,))" % (axis, shape, axis, n)) from None
+    if len(shape) == 0:
+        lo = hi = [rows] * n
+    elif len(shape) == 1:
+        if shape[0] not in (1, n):
+            fail()
+        lo = hi = rows * n if shape[0] == 1 and n != 1 else list(rows)
+    elif len(shape) == 2:
+        if shape[0] not in (1, 2) or shape[1] not in (1, n):
+            fail()
+        r = [row * n if shape[1] == 1 and n != 1 else list(row) for row in rows]
+        lo, hi = (r[0], r[0]) if shape[0] == 1 else (r[0], r[1])
+    else:
+        fail()
+    if n == 0:
+        lo = hi = []
+    for e in lo + hi:
+        _eb_refuse_units(e)
+    return obj, shape, list(lo), list(hi)
+
+
+def _errorevery_mask(n, errorevery):
+    """errorbar's errorevery as a mask of the n points, as matplotlib 3.11.1's Axes._errorevery_to_mask (ported,
+    matplotlib License, NOTICE.md): N or (start, N) every Nth from start, a slice, or a fancy index"""
+    import numbers
+    import numpy as np
+    if isinstance(errorevery, numbers.Integral):
+        errorevery = (0, errorevery)
+    if isinstance(errorevery, tuple):
+        if len(errorevery) == 2 and all(isinstance(v, numbers.Integral) for v in errorevery):
+            errorevery = slice(errorevery[0], None, errorevery[1])
+        else:
+            raise ValueError("errorevery=%r is a not a tuple of two integers" % (errorevery,))
+    elif isinstance(errorevery, slice):
+        pass
+    elif not isinstance(errorevery, str) and np.iterable(errorevery):
+        try:
+            np.zeros(n)[errorevery]
+        except (ValueError, IndexError) as err:
+            raise ValueError("errorevery=%r is iterable but not a valid NumPy fancy index to match 'xerr'/'yerr'"
+                             % (errorevery,)) from err
+    else:
+        raise ValueError("errorevery=%r is not a recognized value" % (errorevery,))
+    mask = np.zeros(n, bool)
+    mask[errorevery] = True
+    return [bool(v) for v in mask.tolist()]
+
+
+class _ErrorbarLines(_Artist):
+    """an errorbar's LineCollection of bars: its segments, as matplotlib's"""
+
+    def get_segments(self):
+        """each bar's two ends, a 2 x 2 array"""
+        import numpy as np
+        return [np.array(s, dtype=float).reshape(-1, 2) for s in self._segs]
+
+
 def _scatter_sizes(s):
     """scatter's s as matplotlib keeps it: an array of the sizes as given (dtype kept, a buffer's items too), 36.0
     by default"""
@@ -2874,73 +2990,143 @@ class Axes:
         return out
 
     def errorbar(self, x, y, yerr=None, xerr=None, fmt="", ecolor=None, elinewidth=None, capsize=None, color=None,
-                 label=None, **kw):
+                 label=None, lolims=False, uplims=False, xlolims=False, xuplims=False, errorevery=1, **kw):
         """Error bars as matplotlib's: each of yerr and xerr a scalar, N values (both
-        ways) or a (2, N) array of the lower and upper errors; fmt '' draws the data
-        as a line, 'o' (a marker alone) as markers, 'none' not at all; caps only with
-        capsize > 0 (matplotlib's default is 0)."""
-        import numpy as np
-        xs, ys = _list(x), _list(y)
-        if not isinstance(xs, list):
-            xs = [xs]
-        if not isinstance(ys, list):
-            ys = [ys]
-        n = len(xs)
+        ways) or a (2, N) array of the lower and upper errors, broadcast as NumPy does; fmt '' draws the data
+        as a line, 'o' (a marker alone) as markers, 'none' (any case) not at all; caps only with
+        capsize > 0 (rcParams['errorbar.capsize'], 0 by default); lolims, uplims, xlolims and xuplims make a bar
+        one-sided, a caret at its end; errorevery N, (start, N), a slice or a mask draws the bars of those points
+        only. The bars' ends are the data plus or minus the errors in the values' own arithmetic (Python integers
+        exactly). Returns an ErrorbarContainer (data line, caplines, barlinecols), the x bars before the y bars, as
+        matplotlib's.
 
-        def lohi(err, name):
-            if err is None:
-                return None
-            a = np.asarray(err, dtype=float)
-            if a.ndim == 0 or (a.ndim == 1 and a.shape[0] == 1 and n != 1):
-                v = float(a.reshape(-1)[0])
-                lo = hi = [v] * n
-            elif a.ndim == 1 and a.shape[0] == n:
-                lo = hi = [float(v) for v in a]
-            elif a.ndim == 2 and a.shape[0] == 2 and a.shape[1] == n:
-                lo, hi = [float(v) for v in a[0]], [float(v) for v in a[1]]
-            else:
-                raise ValueError("'%s' (shape: %s) must be a scalar or a 1D or (2, n) array-like whose shape matches "
-                                 "'%s' (shape: (%d,))" % (name, tuple(a.shape), "y" if name == "yerr" else "x", n))
-            if any(v < 0 for v in lo + hi):
-                raise ValueError("'%s' must not contain negative values" % name)
-            return lo, hi
-        ye, xe = lohi(yerr, "yerr"), lohi(xerr, "xerr")
-        fcolor, marker, ls = _parse_fmt(fmt) if fmt not in ("none", "None") else (None, None, None)
+        EXAMPLES::
+
+            sage: import matplotlib.pyplot as plt
+            sage: fig, ax = plt.subplots()
+            sage: c = ax.errorbar([0, 1], [1, 2], yerr=[[0.5, 1], [1, 2]])
+            sage: [s.tolist() for s in c[2][0].get_segments()]
+            [[[0.0, 0.5], [0.0, 2.0]], [[1.0, 1.0], [1.0, 4.0]]]
+        """
+        import datetime as _dt
+        import numpy as np
+        # (the arithmetic of matplotlib 3.11.1's Axes.errorbar, ported (matplotlib License, NOTICE.md): x, y and the
+        # errors as given (a list's items as Python numbers), the bars' ends dep - err and dep + err, a limit's side
+        # at the data, each direction's bars and caps in matplotlib's order)
+        xobj, xv = _eb_values(x)
+        yobj, yv = _eb_values(y)
+        if len(xv) != len(yv):
+            raise ValueError("'x' and 'y' must have the same size")
+        n = len(xv)
+        every = _errorevery_mask(n, errorevery)
+        xs, ys = [float(v) for v in xv], [float(v) for v in yv]
+        none = isinstance(fmt, str) and fmt.lower() == "none"
+        fcolor, marker, ls = _parse_fmt(fmt) if not none else (None, None, None)
         col = self._color(color or fcolor)
         ecol = to_color(ecolor) if ecolor is not None else col
-        # (matplotlib's ErrorbarContainer: the data line or None, the caps (each
-        # direction's lower ones, then its upper ones) and each direction's bars)
-        caplines, barlines = [], []
-        thick = (float(elinewidth) if elinewidth is not None else rcParams["lines.linewidth"]) * PT
-        for err, cap in ((ye, "_"), (xe, "|")):
-            if err is None:
-                continue
-            lo = [(xi, yi - err[0][i]) if cap == "_" else (xi - err[0][i], yi) for i, (xi, yi) in enumerate(zip(xs, ys))]
-            hi = [(xi, yi + err[1][i]) if cap == "_" else (xi + err[1][i], yi) for i, (xi, yi) in enumerate(zip(xs, ys))]
-            sx, sy = [], []
-            for a, b in zip(lo, hi):
-                sx += [a[0], b[0], None]
-                sy += [a[1], b[1], None]
-            barlines.append(_Artist(self._add(Line(sx, sy, color=ecol, thickness=thick, legend_role="none")), "collections.LineCollection"))
-            if capsize:
-                for ends in (lo, hi):
-                    p = Points([e[0] for e in ends], [e[1] for e in ends], color=ecol, marker=cap, size=float(capsize) * PT,
-                               legend_role="none")
-                    caplines.append(_Artist(self._add(p), "lines.Line2D"))
-        data = None
-        if fmt not in ("none", "None"):
+        # (the data line made first and kept even when an error is refused, as matplotlib adds it before it checks
+        # the errors; drawn above the bars, as its zorder puts it)
+        data_prim = None
+        if not none:
             if ls is None:
                 ls = "-"
             if ls != "None":
-                p = Line(xs, ys, color=col, thickness=1.5 * PT, marker=marker, markersize=3, label=label)
+                data_prim = Line(xs, ys, color=col, thickness=1.5 * PT, marker=marker, markersize=3, label=label)
             else:
-                p = Points(xs, ys, color=col, marker=marker or "o", size=3.5, label=label)
-            data = _Artist(self._add(p), "lines.Line2D")
+                data_prim = Points(xs, ys, color=col, marker=marker or "o", size=3.5, label=label)
+        try:
+            caps, barlines = self._errorbar_bars(xv, yv, xobj, yobj, xerr, yerr, lolims, uplims, xlolims, xuplims,
+                                                 every, ecol, elinewidth, capsize)
+        finally:
+            data = None if data_prim is None else _Artist(self._add(data_prim), "lines.Line2D")
         # (the legend's entry is the ErrorbarContainer's, after the other artists)
         handle = data or (barlines[0] if barlines else None)
         if handle is not None:
             handle._prim.options.update(legend_role="container", label=label)
-        return ErrorbarContainer((data, tuple(caplines), tuple(barlines)), has_xerr=xe is not None, has_yerr=ye is not None)
+        return ErrorbarContainer((data, tuple(caps), tuple(barlines)), has_xerr=xerr is not None,
+                                 has_yerr=yerr is not None)
+
+    def _errorbar_bars(self, xv, yv, xobj, yobj, xerr, yerr, lolims, uplims, xlolims, xuplims, every, ecol,
+                       elinewidth, capsize):
+        """errorbar's bars and caps, each direction's added as matplotlib adds them (the x ones first): (caplines,
+        bar collections)"""
+        import numpy as np
+        n = len(xv)
+        if capsize is None:
+            capsize = rcParams["errorbar.capsize"]
+        thick = (float(elinewidth) if elinewidth is not None else rcParams["lines.linewidth"]) * PT
+        caplines, barlines = {"x": [], "y": []}, []
+        carets = {8: "<", 9: ">", 10: "^", 11: "v"}
+
+        def cap(axis, cx, cy, m):
+            # (a capline: its points drawn as the marker, its data as matplotlib's Line2D of them)
+            shape = carets.get(m, m)
+            pt = Points([float(v) for v in cx], [float(v) for v in cy], color=ecol, marker=shape,
+                        size=(float(capsize) if capsize > 0 else 3.0) * PT if shape in ("_", "|") else 4.0,
+                        legend_role="none")
+            pt._xgiven, pt._ygiven = list(cx), list(cy)
+            pt._style_spec = {"marker": m, "linestyle": "None"}
+            caplines[axis].append(Line2D(self._add(pt)))
+
+        for axis, dep, err, lo, up, indep, m, lom, him in (
+                ("x", xv, xerr, xlolims, xuplims, yv, "|", 9, 8),
+                ("y", yv, yerr, lolims, uplims, xv, "_", 10, 11)):
+            if err is None:
+                continue
+            lo = [bool(v) for v in np.broadcast_to(np.asarray(lo, dtype=bool), (n,)).tolist()]
+            up = [bool(v) for v in np.broadcast_to(np.asarray(up, dtype=bool), (n,)).tolist()]
+            eobj, shape, elo, ehi = _eb_errors(err, n, axis)
+            if eobj and any(v is None for v in elo + ehi):
+                raise ValueError("'%serr' must not contain None. Use NaN if you want to skip a value." % axis)
+            # (negative refused, NaN not; an unsigned array's negation wraps around, so any value but 0 is refused,
+            # as matplotlib's check < -check)
+            if isinstance(err, np.ndarray) and err.dtype.kind == "u":
+                bad = any(v != 0 for v in elo + ehi)
+            else:
+                bad = any(v == v and v < -v for v in elo + ehi)
+            if bad:
+                raise ValueError("'%serr' must not contain negative values" % axis)
+            # (each end in the values' own arithmetic, as NumPy's object or numeric arrays do it: a list's items
+            # (Python integers exactly, a NumPy scalar in its own type), an array's in its type promoted with the
+            # signs' integers; dep and err from the same kind of array)
+            dobj = xobj if axis == "x" else yobj
+
+            def end(d, sgn, e):
+                p = sgn * e if eobj else sgn * _eb_item(e)
+                return d + p if dobj or eobj else _eb_item(d) + p
+            low = [end(d, -(1 - int(l)), a) for d, l, a in zip(dep, lo, elo)]
+            high = [end(d, 1 - int(u), b) for d, u, b in zip(dep, up, ehi)]
+            idx = [i for i in range(n) if every[i]]
+            segs = [((float(indep[i]), float(low[i])), (float(indep[i]), float(high[i]))) if axis == "y" else
+                    ((float(low[i]), float(indep[i])), (float(high[i]), float(indep[i]))) for i in idx]
+            # (a bar with an end not finite is left out, an empty segment, as matplotlib's masked one)
+            segs = [s if all(math.isfinite(v) for q in s for v in q) else () for s in segs]
+            sx, sy = [], []
+            for a, b in (s for s in segs if s):
+                sx += [a[0], b[0], None]
+                sy += [a[1], b[1], None]
+            bars = _ErrorbarLines(self._add(Line(sx, sy, color=ecol, thickness=thick, legend_role="none")),
+                                  "collections.LineCollection")
+            bars._segs = segs
+            barlines.append(bars)
+            plain = [i for i in idx if not (lo[i] or up[i])]
+            if plain and capsize > 0:
+                for ends in (low, high):
+                    pts = [ends[i] for i in plain]
+                    ind = [indep[i] for i in plain]
+                    cap(axis, *((ind, pts) if axis == "y" else (pts, ind)), m)
+            inverted = (self.yaxis_inverted() if axis == "y" else self.xaxis_inverted())
+            for k, (lims, ends) in enumerate(((lo, high), (up, low))):
+                sel = [i for i in idx if lims[i]]
+                if not any(lims):
+                    continue
+                mk = him if inverted ^ bool(k) else lom
+                ind = [indep[i] for i in sel]
+                pts = [ends[i] for i in sel]
+                cap(axis, *((ind, pts) if axis == "y" else (pts, ind)), mk)
+                if capsize > 0:
+                    cap(axis, [xv[i] for i in sel], [yv[i] for i in sel], m)
+        return caplines["x"] + caplines["y"], barlines
 
     def step(self, x, y, *args, where="pre", **kw):
         # (the arguments read as plot reads them, every group checked before any line is drawn, as matplotlib's step

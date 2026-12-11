@@ -759,6 +759,11 @@ made: rewritten in plain Python without NumPy, for a vertical z axis and linear 
 `lib/matplotlib/pyplot.py`'s `_hist_many` follows matplotlib 3.11.1's `Axes.hist` for several datasets: one
 set of bins from all of them, the counts stacked as running sums, and the bars side by side in 0.8 of a bin or
 stacked; rewritten in plain Python.
+`lib/matplotlib/pyplot.py`'s `errorbar` (with `_errorbar_bars`, `_eb_errors` and `_errorevery_mask`) follows
+matplotlib 3.11.1's `Axes.errorbar` and `Axes._errorevery_to_mask` (ported): the errors broadcast to (2, N),
+their checks, each bar's ends as the data plus or minus its errors with a limit's side at the data, the caps
+and carets, and the order of the container's members. The changes made: rewritten for Python lists (NumPy's
+object-array arithmetic done item by item), and strings and dates refused (no unit conversion).
 `lib/matplotlib/_names.py` lists the public names of matplotlib 3.11's
 `Axes`, `Figure` and `pyplot` (written by `test/mpl_names_gen.py`), so that
 an AttributeError can say which of them Sagebrush does not have yet.

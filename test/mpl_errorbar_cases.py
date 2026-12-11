@@ -1,0 +1,93 @@
+# matplotlib's errorbar as matplotlib's (the Codex audit B1574, items 6 to 9 and 11, and the shapes of items 15 to 17 and
+# 22): errorevery (N, (start, N), a slice, a mask; 0 and other values refused), one-sided bars (lolims, uplims, xlolims,
+# xuplims: the bar from the data, a caret capline at its end, an inverted axis flipping it), the container's order (the x
+# bars and caps before the y ones), each end in the values' own arithmetic (Python integers exactly, float32 as NumPy
+# adds it), fmt 'none' in any case, the errors broadcast as NumPy broadcasts them, None, negative and unsigned errors
+# refused, bars not finite left out, and rcParams['errorbar.capsize']. Each case prints the data line or None, the
+# caplines (marker, x data, y data), each bar collection's segments and the limits.
+# test/mpl-oracle.json records what CPython with matplotlib prints (test/mpl_oracle_gen.py), which
+# test/mpl-errorbar.test.ts compares Sagebrush's with.
+import warnings
+warnings.simplefilter("ignore")
+from fractions import Fraction
+import numpy as np
+import matplotlib.pyplot as plt
+nan = float("nan")
+def r(v):
+    v = float(v)
+    return 0.0 if v == 0 else (v if v != v or abs(v) > 1e15 else round(v, 9))
+def line(l):
+    return (str(l.get_marker()), [r(v) for v in l.get_xdata()], [r(v) for v in l.get_ydata()])
+def show(label, f):
+    fig, ax = plt.subplots()
+    try:
+        c = f(ax)
+        data = None if c[0] is None else "line"
+        caps = [line(l) for l in c[1]]
+        bars = [[[(r(a), r(b)) for a, b in s.tolist()] for s in b.get_segments()] for b in c[2]]
+        print(label, data, caps, bars, c.has_xerr, c.has_yerr, tuple(r(v) for v in ax.get_xlim()), tuple(r(v) for v in ax.get_ylim()))
+    except Exception as e:
+        print(label, type(e).__name__, e)
+    plt.close("all")
+# errorevery (item 6)
+show("errorevery 2", lambda ax: ax.errorbar([0, 1], [2, 3], yerr=1, errorevery=2))
+show("errorevery 3 of 7", lambda ax: ax.errorbar(range(7), range(7), yerr=1, errorevery=3, capsize=2))
+show("errorevery tuple", lambda ax: ax.errorbar(range(6), range(6), yerr=1, errorevery=(1, 2)))
+show("errorevery slice", lambda ax: ax.errorbar(range(6), range(6), xerr=1, errorevery=slice(2, None, 3)))
+show("errorevery mask", lambda ax: ax.errorbar(range(4), range(4), yerr=1, errorevery=[True, False, False, True], capsize=1))
+show("errorevery 0", lambda ax: ax.errorbar([0, 1], [2, 3], yerr=1, errorevery=0))
+show("errorevery bad tuple", lambda ax: ax.errorbar([0, 1], [2, 3], yerr=1, errorevery=(1, 2, 3)))
+show("errorevery string", lambda ax: ax.errorbar([0, 1], [2, 3], yerr=1, errorevery="all"))
+show("errorevery float", lambda ax: ax.errorbar([0, 1], [2, 3], yerr=1, errorevery=1.5))
+show("errorevery bad mask", lambda ax: ax.errorbar([0, 1], [2, 3], yerr=1, errorevery=[True, False, True]))
+# one-sided (item 7)
+show("lolims", lambda ax: ax.errorbar([0], [1], yerr=1, lolims=True))
+show("uplims", lambda ax: ax.errorbar([0], [1], yerr=1, uplims=True))
+show("xlolims", lambda ax: ax.errorbar([0], [1], xerr=1, xlolims=True))
+show("xuplims", lambda ax: ax.errorbar([0], [1], xerr=1, xuplims=True))
+show("lolims capsize", lambda ax: ax.errorbar([0, 1, 2], [1, 2, 3], yerr=[0.5, 1, 1.5], lolims=[True, False, True], capsize=3))
+show("both lims", lambda ax: ax.errorbar([0, 1], [1, 2], yerr=1, lolims=True, uplims=[False, True], capsize=2))
+show("lims inverted", lambda ax: (ax.invert_yaxis(), ax.errorbar([0], [1], yerr=1, lolims=True))[1])
+show("lims asym", lambda ax: ax.errorbar([0, 1], [5, 5], yerr=[[1, 2], [3, 4]], uplims=True, xerr=1, xlolims=[True, False], capsize=1))
+# member order (item 8)
+show("order", lambda ax: ax.errorbar([0], [1], xerr=1, yerr=2, capsize=2))
+show("order no caps", lambda ax: ax.errorbar([0, 1], [1, 2], xerr=[1, 2], yerr=[3, 4]))
+# precision (item 9)
+show("big int", lambda ax: ax.errorbar([0], [2**53 + 1], yerr=2**53))
+show("big int x", lambda ax: ax.errorbar([2**60 + 3], [0], xerr=2**60))
+show("decimal cancel", lambda ax: ax.errorbar([0], [0.3], yerr=0.1))
+show("float32", lambda ax: ax.errorbar(np.array([0], np.float32), np.array([0.1], np.float32), yerr=np.float32(0.3)))
+show("float32 err array", lambda ax: ax.errorbar([0], [1.1], yerr=np.array([0.7], np.float32)))
+show("fraction", lambda ax: ax.errorbar([0], [Fraction(1, 3)], yerr=Fraction(1, 3)))
+show("int64 array", lambda ax: ax.errorbar(np.array([0]), np.array([2**40 + 1]), yerr=np.array([2**40])))
+# fmt case (item 11)
+for f in ("none", "NONE", "None", "nOnE"):
+    show("fmt " + f, lambda ax: ax.errorbar([0, 1], [1, 2], yerr=1, fmt=f))
+# shapes, broadcasting and checks
+show("2xN", lambda ax: ax.errorbar([0, 1], [1, 2], yerr=[[0.5, 1], [1, 2]]))
+show("2x1 broadcast", lambda ax: ax.errorbar([0, 1], [2, 3], yerr=[[1], [2]]))
+show("1xN broadcast", lambda ax: ax.errorbar([0, 1], [2, 3], yerr=[[1, 2]]))
+show("1x1 broadcast", lambda ax: ax.errorbar([0, 1], [2, 3], yerr=[[1]]))
+show("one of N", lambda ax: ax.errorbar([0, 1], [2, 3], yerr=[1]))
+show("bad shape", lambda ax: ax.errorbar([0, 1], [2, 3], yerr=[1, 2, 3]))
+show("x y unequal", lambda ax: ax.errorbar([0, 1], [2], yerr=1))
+show("negative", lambda ax: ax.errorbar([0], [1], yerr=-1))
+show("both negative", lambda ax: ax.errorbar([0], [1], xerr=-1, yerr=-1))
+show("nan err", lambda ax: ax.errorbar([0, 1], [1, 2], yerr=[nan, 1]))
+show("none err", lambda ax: ax.errorbar([0], [1], yerr=[None]))
+show("uint8 err", lambda ax: ax.errorbar([0], [1], yerr=np.array([1], np.uint8)))
+show("uint8 zero", lambda ax: ax.errorbar([0], [1], yerr=np.array([0], np.uint8)))
+show("empty", lambda ax: ax.errorbar([], [], yerr=1))
+show("scalar xy", lambda ax: ax.errorbar(1, 2, yerr=0.5, xerr=0.25, capsize=1))
+show("rc capsize", lambda ax: (plt.rcParams.update({"errorbar.capsize": 4}), ax.errorbar([0], [1], yerr=1))[1])
+plt.rcParams.update({"errorbar.capsize": 0})
+show("capsize -1", lambda ax: ax.errorbar([0], [1], yerr=1, capsize=-1))
+show("no errors", lambda ax: ax.errorbar([0, 1], [1, 2]))
+show("inf err and nan y", lambda ax: ax.errorbar([0, 1], [1, nan], yerr=[np.inf, 1], xerr=[nan, 1]))
+show("nan x", lambda ax: ax.errorbar([nan, 1], [1, 2], yerr=1, capsize=1))
+def partial(ax):
+    try:
+        ax.errorbar([0], [1], xerr=2, yerr=-1)
+    except ValueError as e:
+        print("partial", e, tuple(r(v) for v in ax.get_xlim()), tuple(r(v) for v in ax.get_ylim()))
+partial(plt.subplots()[1])
