@@ -545,6 +545,8 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       const names = new Set((await listing(pp)).map((x) => x.name));
       // (a file Python made that isn't pushed yet is listed too)
       for (const k of pending.keys()) if (parentOf(k) === pp) names.add(k.slice(k.lastIndexOf("/") + 1));
+      // (the bound holds for what Python sees: the project's entries and its own not yet pushed)
+      if (names.size > bounds.entries) throw refuse("E2BIG", pp, `a folder of more than ${bounds.entries} entries isn't listed here`);
       return [...names].sort().map((name) => ({ name }));
     },
     refuse,

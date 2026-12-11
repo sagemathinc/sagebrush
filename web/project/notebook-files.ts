@@ -10,7 +10,7 @@
 // Python writes in, as the person allows (File > Permissions, the same policy as any notebook's: asked at each change).
 // Each write that reaches the project, and each that doesn't, is said in the status line.
 import { fileHandler } from "../shell/file-channel";
-import { writeAnswer, RELAY_STATUS } from "../file-relay";
+import { writeAnswer, relayRoom, RELAY_STATUS } from "../file-relay";
 import { projectPort } from "./project-port";
 import { FileSyncError, type FileSync } from "./file-sync";
 
@@ -97,6 +97,12 @@ export function attachProjectFiles(
       if ("error" in r) [status, bytes] = [RELAY_STATUS.ERROR, enc(r.error)];
       else if ("bytes" in r) [status, bytes] = [RELAY_STATUS.BYTES, r.bytes];
       else [status, bytes] = [RELAY_STATUS.JSON, enc(r.json)];
+      // (an answer its request has no room for, refused here in words, not as the buffer's bare E2BIG.  The words name
+      // no path, which Python's error carries as its filename, and have no ", ": os's strerror ends at one)
+      if (status === RELAY_STATUS.JSON && bytes.length > relayRoom(String(q.op))) {
+        const what = q.op === "list" ? "the folder's listing" : `the answer to ${q.op}`;
+        [status, bytes] = [RELAY_STATUS.ERROR, enc({ code: "E2BIG", message: `${what} is ${bytes.length} bytes: more than the ${relayRoom(String(q.op))} a file request carries` })];
+      }
     } catch {
       // (a request not in its exact shape: refused, never served)
       [status, bytes] = [RELAY_STATUS.ERROR, enc({ code: "EINVAL", message: "a malformed file request" })];

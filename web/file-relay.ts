@@ -12,13 +12,20 @@
 // It waits in slices, so a Stop (bit 0 of the shared interrupt word) ends it, and a Stop wins over an answer that
 // lands in the same wait: the request ends as KeyboardInterrupt.  The answer's room: a read's, what it asks for, at
 // most the rest of the file as its last open or stat said (a whole-file read asks for 2^31 - 1 bytes), at most
-// RELAY_READ_MAX; any other operation's, RELAY_JSON (a folder of 10,000 entries' names fits).  An answer that doesn't
-// fit is E2BIG.
+// RELAY_READ_MAX; a listing's, RELAY_LIST (a folder of 10,000 entries' names fits, however they escape); any other
+// operation's, RELAY_JSON.  An answer that doesn't fit is E2BIG.
 import type { MediatedChannel } from "./shims/fs";
 
 export const RELAY_HEADER = 16;
 /** The room for an answer other than a read's bytes. */
 export const RELAY_JSON = 4 << 20;
+/** The room for a listing: the names of a folder of RELAY_LIST_ENTRIES entries (PROJECT_BOUNDS.entries,
+ * web/project/project-port.ts), each of up to 255 bytes (NAME_MAX) and each byte at worst 6 in JSON (a control
+ * character as \u00XX), with its quotes and comma: about 15 MB.  (4 MiB didn't hold 10,000 names of 254 '"': 5 MB as JSON.) */
+export const RELAY_LIST_ENTRIES = 10_000;
+export const RELAY_LIST = 2 + RELAY_LIST_ENTRIES * (6 * 255 + 3);
+/** The room for the answer to an operation other than a read. */
+export const relayRoom = (op: string) => (op === "list" ? RELAY_LIST : RELAY_JSON);
 /** The largest read one request asks for (the project's per-file bound). */
 export const RELAY_READ_MAX = 64 << 20;
 export const RELAY_STATE = { WAITING: 0, ANSWERED: 1, CANCELLED: 2 } as const;
@@ -29,7 +36,7 @@ export function relayChannel(post: (m: unknown) => void, intr: Int32Array, slice
   // (each path's size as the page last said it: an open's, a stat's, a write's)
   const sizes = new Map<string, number>();
   const roomOf = (h: { op: string; args: Record<string, unknown> }) => {
-    if (h.op !== "read") return RELAY_JSON;
+    if (h.op !== "read") return relayRoom(h.op);
     const a = h.args as { path?: string; pos?: number; max?: number };
     const asked = Math.max(0, Number(a.max) || 0), known = sizes.get(String(a.path));
     const rest = known === undefined ? RELAY_READ_MAX : Math.max(0, known - Math.max(0, Number(a.pos) || 0));
