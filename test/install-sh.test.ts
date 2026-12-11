@@ -6,7 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync, execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,13 +19,14 @@ const which = (t: string) => spawnSync("sh", ["-c", `command -v ${t}`], { encodi
 function fixture(latest = "v9.9.9\n") {
   const root = mkdtempSync(join(tmpdir(), "sb-installsh-"));
   const base = join(root, "site");
-  for (const v of ["v9.9.9", "v1.2.3"]) {
+  // (v6.6.6's executable exits 1, as one built for another system would fail)
+  for (const v of ["v9.9.9", "v1.2.3", "v6.6.6"]) {
     const rel = join(base, "releases", v);
     mkdirSync(rel, { recursive: true });
     const sums: string[] = [];
     for (const t of TARGETS) {
       const exe = join(rel, `sagebrush-${t}`);
-      writeFileSync(exe, `#!/bin/sh\necho "sagebrush ${v.slice(1)} ${t}"\n`);
+      writeFileSync(exe, v === "v6.6.6" ? `#!/bin/sh\necho "cannot execute" >&2\nexit 1\n` : `#!/bin/sh\necho "sagebrush ${v.slice(1)} ${t}"\n`);
       execFileSync("xz", ["-6", exe]);
       sums.push(`${createHash("sha256").update(readFileSync(exe + ".xz")).digest("hex")}  sagebrush-${t}.xz`);
     }
@@ -58,7 +59,13 @@ function run(fx: { root: string; base: string }, o: { s?: string; m?: string; to
     env: { PATH: bin, HOME: fx.root, SAGEBRUSH_BASE_URL: "file://" + fx.base, SAGEBRUSH_INSTALL_DIR: dir, ...(o.env ?? {}) },
   });
   const exe = join(dir, "sagebrush");
-  return { ...r, dir, exe, installed: existsSync(exe) ? execFileSync(exe, ["--version"], { encoding: "utf8" }).trim() : null };
+  return { ...r, dir, exe, installed: existsSync(exe) ? version(exe) : null };
+}
+
+/** What `exe --version` prints, or how it failed. */
+function version(exe: string) {
+  const r = spawnSync(exe, ["--version"], { encoding: "utf8" });
+  return r.status === 0 ? r.stdout.trim() : `(exit ${r.status})`;
 }
 
 test("install.sh: plain sh (dash -n) and shellcheck-clean", () => {
@@ -141,6 +148,41 @@ test("install.sh: refused, with nothing installed: a wrong checksum, no line for
     assert.equal(existsSync(marker), false);
     assert.equal(run(fx, { env: { SAGEBRUSH_VERSION: "$(touch " + marker + ")" } }).status, 1);
     assert.equal(existsSync(marker), false);
+  } finally { rmSync(fx.root, { recursive: true, force: true }); }
+});
+
+test("install.sh: macOS's shasum, and openssl, check the download as sha256sum does; a wrong checksum is refused by each", () => {
+  const fx = fixture();
+  try {
+    for (const tool of ["shasum", "openssl"]) {
+      const tools = [...BASE_TOOLS, "xz", tool];
+      const r = run(fx, { s: "Darwin", m: "arm64", tools });
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(r.installed, "sagebrush 9.9.9 aarch64-apple-darwin");
+      const sums = join(fx.base, "releases", "v9.9.9", "SHA256SUMS");
+      const good = readFileSync(sums, "utf8");
+      writeFileSync(sums, good.replace(/^[0-9a-f]{64}(?=  sagebrush-aarch64-apple-darwin\.xz)/m, "0".repeat(64)));
+      try {
+        const bad = run(fx, { s: "Darwin", m: "arm64", tools });
+        assert.equal(bad.status, 1);
+        assert.match(bad.stderr, /not 0{64} as SHA256SUMS says: not installed/);
+        assert.equal(bad.installed, null);
+      } finally { writeFileSync(sums, good); }
+    }
+  } finally { rmSync(fx.root, { recursive: true, force: true }); }
+});
+
+test("install.sh: an executable that doesn't run here fails the install (status 1), and no temporary file is left", () => {
+  const fx = fixture();
+  try {
+    const r = run(fx, { env: { SAGEBRUSH_VERSION: "6.6.6" } });
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /but it doesn't run here: cannot execute/);
+    assert.doesNotMatch(r.stderr, /sagebrush install: installed \S+ \(/);
+    assert.equal(r.installed, "(exit 1)");
+    const ok = run(fx);
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.deepEqual(readdirSync(ok.dir), ["sagebrush"]);
   } finally { rmSync(fx.root, { recursive: true, force: true }); }
 });
 
