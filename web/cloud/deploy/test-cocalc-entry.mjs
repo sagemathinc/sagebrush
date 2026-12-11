@@ -1,6 +1,7 @@
 // ci: web-sync.11 order=51
 // The per-project entry Worker's deploy steps (cocalc-entry.sh, entry-config.mjs; cloud-entry.yml, Dec 11 2026): the
-// targets read from wrangler.jsonc (and the repository's own file refused while its zone ids are placeholders), and the
+// targets read from wrangler.jsonc (and the repository's own file refused while its zone ids are placeholders; each
+// target's SB_BAY_URL checked), and the
 // preflight and smoke on a stubbed curl (a copy of the scripts in a temporary tree, curl a fake on PATH): no network, no
 // credential.
 //   node --test web/cloud/deploy/test-cocalc-entry.mjs
@@ -16,6 +17,8 @@ import { ENTRY_CONFIG, entryTarget, parseJsonc } from "./entry-config.mjs";
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const realConfig = readFileSync(join(repo, ENTRY_CONFIG), "utf8");
 const DEV_ZONE = "d".repeat(32), COM_ZONE = "c".repeat(32), ACCOUNT = "a".repeat(32);
+// (the page sessions' bays, B v4.4 §6.3: wrangler.jsonc's own, read back from it)
+const PROD_BAY = parseJsonc(realConfig).vars.SB_BAY_URL, DEV_BAY = parseJsonc(realConfig).env.dev.vars.SB_BAY_URL;
 // (the repository's file with real-looking zone ids in place of whatever it holds)
 const filled = realConfig.replace(/("pattern": "\*\.sagebrushusercontent\.com\/\*", "zone_id": )"[^"]*"/, `$1"${COM_ZONE}"`).replace(/("pattern": "\*\.sagebrushusercontent\.dev\/\*", "zone_id": )"[^"]*"/, `$1"${DEV_ZONE}"`);
 
@@ -27,8 +30,8 @@ test("the repository's wrangler.jsonc names both targets' zones by real zone ids
   }
 });
 test("entry-config.mjs: the targets, and a placeholder, a zone_name, a renamed Worker or a second route refused", () => {
-  assert.deepEqual(entryTarget(filled, "dev"), { worker: "sagebrush-cocalc-entry-dev", zoneId: DEV_ZONE, zone: "sagebrushusercontent.dev", pattern: "*.sagebrushusercontent.dev/*" });
-  assert.deepEqual(entryTarget(filled, "prod"), { worker: "sagebrush-cocalc-entry", zoneId: COM_ZONE, zone: "sagebrushusercontent.com", pattern: "*.sagebrushusercontent.com/*" });
+  assert.deepEqual(entryTarget(filled, "dev"), { worker: "sagebrush-cocalc-entry-dev", zoneId: DEV_ZONE, zone: "sagebrushusercontent.dev", pattern: "*.sagebrushusercontent.dev/*", bayUrl: DEV_BAY });
+  assert.deepEqual(entryTarget(filled, "prod"), { worker: "sagebrush-cocalc-entry", zoneId: COM_ZONE, zone: "sagebrushusercontent.com", pattern: "*.sagebrushusercontent.com/*", bayUrl: PROD_BAY });
   assert.throws(() => entryTarget(filled.replace(`"${DEV_ZONE}"`, '"PLACEHOLDER-zone-id-of-sagebrushusercontent.dev"'), "dev"), /PLACEHOLDER/);
   assert.throws(() => entryTarget(filled.replace(`"zone_id": "${COM_ZONE}"`, '"zone_name": "sagebrushusercontent.com"'), "prod"), /zone_name/);
   assert.throws(() => entryTarget(filled.replace('"name": "sagebrush-cocalc-entry-dev"', '"name": "sagebrush-site-dev"'), "dev"), /not sagebrush-cocalc-entry-dev/);
@@ -46,7 +49,8 @@ const P26 = "p-" + "a".repeat(26);
 const FAKE_CURL = `#!/bin/bash
 out=; hdr=; m=GET; url=; stdin=
 printf '%s\\n' "$*" >> "$LOG.argv"
-while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift;; -D) hdr=$2; shift;; -X) m=$2; shift;; -H) [ "$2" = @- ] && stdin=1; shift;; -w|--max-time) shift;; -*) ;; *) url=$1;; esac; shift; done
+hs=
+while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift;; -D) hdr=$2; shift;; -X) m=$2; shift;; -H) [ "$2" = @- ] && stdin=1; hs="$hs|$2"; shift;; -w|--max-time|--data) shift;; -*) ;; *) url=$1;; esac; shift; done
 if [ -n "$stdin" ]; then a=$(cat); [ "$a" = "Authorization: Bearer $CLOUDFLARE_API_TOKEN" ] && echo "$url" >> "$LOG.authed"; fi
 ans() { printf '%s' "$2" > "$out"; [ -z "$hdr" ] || printf '%b' "$3" > "$hdr"; printf '%s' "$1"; }
 mine='{"success":true,"result":[{"pattern":"*.sagebrushusercontent.dev/*","script":"sagebrush-cocalc-entry-dev"},{"pattern":"*.sagebrushusercontent.com/*","script":"sagebrush-cocalc-entry"},{"pattern":"files.sagebrushusercontent.dev/*","script":"sagebrush-files-dev"}]}'
@@ -76,6 +80,8 @@ case "$SCEN:$url" in
   nullroutes:*/workers/routes) ans 200 '{"success":true,"result":null}' ;;
   noroute:*/workers/routes|routedenied:*/workers/routes) ans 200 '{"success":true,"result":[]}' ;;
   *:*/workers/routes) ans 200 "$mine" ;;
+  sbopen:https://p-*/__sb/renew) ans 401 '{"error":"no session","code":"SID_DEAD"}' 'HTTP/2 401\\r\\n' ;;
+  *:https://p-*/__sb/renew) if [[ "$hs" == *"|Origin: https://p-smokecheckaaaaaaaaaaaaaaaa."* && ( "$SCEN" = sbloose || "$hs" == *"|X-Sagebrush: 1"* ) ]]; then ans 401 '{"error":"no session","code":"SID_DEAD"}' 'HTTP/2 401\\r\\n'; else ans 403 '{"error":"forbidden","code":"ORIGIN"}' 'HTTP/2 403\\r\\n'; fi ;;
   *:https://p-check.*) ans 404 'not found' 'HTTP/2 404\\r\\ncache-control: no-store\\r\\n' ;;
   oldversion:https://p-*/version.json) ans 200 '{"core": "fedcba9876543210fedcba9876543210fedcba98"}' 'HTTP/2 200\\r\\n' ;;
   *:https://p-*/version.json) ans 200 "{\\"core\\": \\"$EXPECT\\", \\"built\\": \\"x\\"}" 'HTTP/2 200\\r\\n' ;;
@@ -342,4 +348,59 @@ test("evidence: a successful same-commit dev run on master, on any page of the r
     assert.equal(r.status, 1, `${what}: ${r.out}`);
     assert.match(r.out, /no successful dev run of cloud-entry/, what);
   }
+});
+
+// ---- the page sessions (B v4.4 §6): the bay's URL and the rate limit binding per target, and the smoke's refused renew
+test("entry-config.mjs: each target's own SB_BAY_URL, an https origin, not the other's; no SB_PROXY_SECRET key anywhere", () => {
+  assert.ok(PROD_BAY.startsWith("https://") && DEV_BAY.startsWith("https://") && PROD_BAY !== DEV_BAY, "the repository's two bays");
+  const devVars = `"vars": { "SB_BAY_URL": "${DEV_BAY}" }`, prodVars = `"vars": { "SB_BAY_URL": "${PROD_BAY}" }`;
+  assert.ok(filled.includes(devVars) && filled.includes(prodVars));
+  for (const [what, cfg, target, re] of [
+    ["no vars in env.dev (vars aren't inherited)", filled.replace(`,\n      ${devVars}`, ""), "dev", /dev vars' SB_BAY_URL is null/],
+    ["prod over http:", filled.replace(prodVars, '"vars": { "SB_BAY_URL": "http://bay.example" }'), "prod", /not an https origin/],
+    ["a path", filled.replace(prodVars, '"vars": { "SB_BAY_URL": "https://bay.example/api" }'), "prod", /not an https origin/],
+    ["a trailing slash", filled.replace(devVars, '"vars": { "SB_BAY_URL": "https://bay.example/" }'), "dev", /not an https origin/],
+    ["a port", filled.replace(devVars, '"vars": { "SB_BAY_URL": "https://bay.example:8443" }'), "dev", /not an https origin/],
+    ["the same bay for both", filled.replace(devVars, `"vars": { "SB_BAY_URL": "${PROD_BAY}" }`), "dev", /the same SB_BAY_URL/],
+    ["…seen from prod too", filled.replace(devVars, `"vars": { "SB_BAY_URL": "${PROD_BAY}" }`), "prod", /the same SB_BAY_URL/],
+    ["SB_PROXY_SECRET as a var", filled.replace(devVars, `"vars": { "SB_BAY_URL": "${DEV_BAY}", "SB_PROXY_SECRET": "x" }`), "prod", /SB_PROXY_SECRET is a Worker secret/],
+    ["SB_PROXY_SECRET anywhere", filled.replace('"workers_dev": false,', '"workers_dev": false, "x": { "SB_PROXY_SECRET": "" },'), "dev", /SB_PROXY_SECRET is a Worker secret/],
+  ]) assert.throws(() => entryTarget(cfg, target), re, what);
+});
+test("entry-config.mjs: each target's own SB_RATE Rate Limiting binding (worker.mjs answers 503 without it), namespaces not shared", () => {
+  const cfg = parseJsonc(realConfig);
+  const [prod] = cfg.ratelimits, [dev] = cfg.env.dev.ratelimits;
+  assert.equal(prod.name, "SB_RATE"); assert.equal(dev.name, "SB_RATE");
+  assert.notEqual(prod.namespace_id, dev.namespace_id);
+  const devRate = JSON.stringify(dev).replace(/,/g, ", ").replace(/:/g, ": ").replace(/\{/g, "{ ").replace(/\}/g, " }");
+  assert.ok(filled.includes(devRate), devRate);
+  for (const [what, cfgText, target, re] of [
+    ["none in env.dev (bindings aren't inherited)", filled.replace(`,\n      "ratelimits": [${devRate}]`, ""), "dev", /dev section has no ratelimits binding SB_RATE/],
+    ["none at the top", filled.replace(/\n  "ratelimits": \[.*\],/, ""), "prod", /prod section has no ratelimits binding SB_RATE/],
+    ["another name", filled.replace(devRate, devRate.replace("SB_RATE", "RATE")), "dev", /no ratelimits binding SB_RATE/],
+    ["two", filled.replace(devRate, `${devRate}, ${devRate.replace(dev.namespace_id, "9")}`), "dev", /no ratelimits binding SB_RATE/],
+    ["a namespace not numeric", filled.replace(devRate, devRate.replace(`"${dev.namespace_id}"`, '"abc"')), "dev", /numeric namespace_id/],
+    ["a period of 30", filled.replace(devRate, devRate.replace('"period": 60', '"period": 30')), "dev", /simple limit/],
+    ["no limit", filled.replace(devRate, devRate.replace(/"limit": \d+, /, "")), "dev", /simple limit/],
+    ["the namespace shared", filled.replace(devRate, devRate.replace(`"${dev.namespace_id}"`, `"${prod.namespace_id}"`)), "prod", /share the SB_RATE namespace/],
+  ]) assert.throws(() => entryTarget(cfgText, target), re, what);
+});
+test("smoke: POST /__sb/renew without the exact Origin and X-Sagebrush: 1 refused (403), with no credential; a Worker that accepts it fails the smoke", () => {
+  const root = tree();
+  try {
+    const r = run(root, "smoke", "dev", "ok");
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /smoke ok: POST https:\/\/p-smokecheck[a-z]+\.sagebrushusercontent\.dev\/__sb\/renew refused \(403\) with no headers/);
+    assert.match(r.out, /refused \(403\) with -H Origin: https:\/\/p-smokecheck[a-z]+\.sagebrushusercontent\.dev\n/);
+    assert.match(r.out, /refused \(403\) with -H Origin: https:\/\/p-tmokecheck[a-z]+\.sagebrushusercontent\.dev -H X-Sagebrush: 1\n/);
+    const argv = read(join(root, "curl.argv"));
+    assert.doesNotMatch(argv, /cookie|-b |authorization/i, "the smoke sent a cookie or a credential");
+    assert.equal(read(join(root, "curl.authed")), "", "the smoke sent the token");
+    for (const scen of ["sbopen", "sbloose"]) {
+      const bad = run(root, "smoke", "dev", scen);
+      assert.equal(bad.status, 1, `${scen}: ${bad.out}`);
+      assert.match(bad.out, /__sb\/renew .*answered 401, wanted 403/, scen);
+      assert.match(bad.out, /smoke failed/, scen);
+    }
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });

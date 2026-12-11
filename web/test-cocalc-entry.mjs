@@ -8,6 +8,8 @@
 //   - the notebook page's rules (/ and /index.html) say frame-ancestors 'none' and X-Frame-Options DENY; the runner's
 //     keep 'self' (the page frames it); framing must be exactly 'self' and each rule there once, else refused; the page's
 //     connect-src admits wss:; the other pages' rules are gone; isolation and nosniff are kept;
+//   - the page's rules also send no Referer (Referrer-Policy: no-referrer), allow workers exactly 'self' blob:, and
+//     scripts only 'self', 'wasm-unsafe-eval' and hashes (else refused); no Service-Worker-Allowed anywhere;
 //   - the page carries the entry's meta tag, and nothing else of it changes (its scripts, so their hashes, intact);
 //   - the service worker's record of the page has the new page's SHA-256 and size and the entry's headers.
 //   bun web/test-cocalc-entry.mjs
@@ -84,6 +86,34 @@ const rule = (text, path) => parseHeaders(text).rules.find((r) => r.path === pat
     const again = rule(entryHeaders(HEADERS.replace(/connect-src 'self' https: http:/g, "connect-src 'self' https: http: wss:")), "/").headers.find((x) => /Content-Security-Policy/.test(x));
     ok((again.match(/wss:/g) ?? []).length === 1, "…not added twice when the site's already has it");
   }
+}
+// the page sessions' headers (B v4.4 §4.5, §6.6): no Referer, workers 'self' and blob:, scripts only the site's and the
+// page's own hashes, no Service-Worker-Allowed
+{
+  const h = entryHeaders(HEADERS);
+  for (const p of ["/", "/index.html"]) {
+    const hs = rule(h, p).headers, csp = hs.find((x) => /Content-Security-Policy/.test(x));
+    ok(hs.filter((x) => /Referrer-Policy/i.test(x)).join() === "  Referrer-Policy: no-referrer", `${p}: Referrer-Policy: no-referrer, once`);
+    ok(/; worker-src 'self' blob:; object-src 'none'; base-uri 'none';/.test(csp) && /frame-ancestors 'none'$/.test(csp), `${p}: worker-src 'self' blob:, object-src 'none' and base-uri 'none' added to a policy without them`);
+  }
+  ok(!rule(h, "/runner/*").headers.some((x) => /Referrer-Policy|worker-src 'self'/.test(x)), "the runner's rule: neither added");
+  ok((h.match(/Referrer-Policy/g) ?? []).length === 2, "…nor on any other rule");
+  const withSrc = (d) => HEADERS.replace(/^(\/\n  Content-Security-Policy: .*script-src )'self'/m, `$1${d} 'self'`);
+  for (const bad of ["'unsafe-inline'", "'unsafe-eval'", "https://cdn.example", "https:", "*", "data:", "blob:"]) ok(/script-src isn't only/.test(throws(() => entryHeaders(withSrc(bad))) ?? ""), `script-src with ${bad}: refused`);
+  ok(/script-src isn't only/.test(throws(() => entryHeaders(HEADERS.replace(/^(\/\n  Content-Security-Policy: .*)$/m, "$1; script-src 'self'"))) ?? ""), "two script-src: refused");
+  for (const [d, bad] of [["worker-src", "worker-src *"], ["worker-src", "worker-src 'self'"], ["object-src", "object-src 'self'"], ["base-uri", "base-uri 'self'"], ["object-src", "object-src 'none'; object-src *"]]) ok(new RegExp(`${d} isn't exactly`).test(throws(() => entryHeaders(HEADERS.replace(/^(\/\n  Content-Security-Policy: .*)$/m, `$1; ${bad}`))) ?? ""), `${bad} on the page: refused`);
+  ok(/Referrer-Policy other than/.test(throws(() => entryHeaders(HEADERS.replace(/^\/\n/m, "/\n  Referrer-Policy: unsafe-url\n"))) ?? ""), "a Referrer-Policy other than no-referrer on the page: refused");
+  ok(/Service-Worker-Allowed/.test(throws(() => entryHeaders(HEADERS + "\n/sw.js\n  Service-Worker-Allowed: /")) ?? ""), "a Service-Worker-Allowed: refused");
+  // (the site's own page policy, web/csp-policy.mts, as the entry serves it: pinned here)
+  const { machinePagePolicy } = await import("./csp-policy.mts");
+  const site = machinePagePolicy(["'sha256-" + "A".repeat(43) + "='"]);
+  const real = entryHeaders(HEADERS.replace(/^(\/(?:index\.html)?\n  Content-Security-Policy: ).*$/gm, `$1${site}`));
+  const dirs = rule(real, "/").headers.find((x) => /Content-Security-Policy/.test(x)).replace(/^\s+Content-Security-Policy: /, "").split("; ");
+  ok(dirs.find((d) => d.startsWith("script-src ")) === `script-src 'self' 'wasm-unsafe-eval' 'sha256-${"A".repeat(43)}='`, "the site's page policy: script-src exactly 'self', 'wasm-unsafe-eval' and the page's hashes (no 'unsafe-inline', no other site)");
+  ok(dirs.find((d) => d.startsWith("worker-src ")) === "worker-src 'self' blob:" && dirs.filter((d) => d.startsWith("worker-src ")).length === 1, "…worker-src 'self' blob:, once");
+  ok(dirs.find((d) => d.startsWith("object-src ")) === "object-src 'none'" && dirs.find((d) => d.startsWith("base-uri ")) === "base-uri 'none'" && dirs.at(-1) === "frame-ancestors 'none'", "…object-src 'none', base-uri 'none', frame-ancestors 'none'");
+  ok(dirs.join("; ") === `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-${"A".repeat(43)}='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https: http: ws://127.0.0.1:* ws://localhost:* wss://*.proxy.runpod.net wss://*.trycloudflare.com wss:; worker-src 'self' blob:; media-src 'self' data: blob:; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'; frame-ancestors 'none'`, "…the whole app-page policy, exactly (B v4.4 §11)");
+  ok(dirs.find((d) => d.startsWith("connect-src ")) === "connect-src 'self' data: blob: https: http: ws://127.0.0.1:* ws://localhost:* wss://*.proxy.runpod.net wss://*.trycloudflare.com wss:", "…connect-src as it is today (any https: and wss: host: the project host's connect origin is known only at run time)");
 }
 // the page
 {

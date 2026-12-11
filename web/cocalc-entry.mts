@@ -8,6 +8,10 @@
 //     file served is of a kind no browser runs script in as a page (SERVED: scripts, data, fonts, PNG, text, with
 //     nosniff); any other built file (a page, SVG, XML, or a kind not seen before) stops the build, so a new one is
 //     never served here unseen, with no policy (the /* rule carries none);
+//   - the notebook page's policy: script-src only 'self', 'wasm-unsafe-eval' and the page's own script hashes (never
+//     'unsafe-inline', an eval or another site), worker-src exactly 'self' blob: (the kernel's page Web Worker),
+//     object-src and base-uri exactly 'none' (each of these three added when missing), and the page sends no Referer
+//     (Referrer-Policy: no-referrer; B v4.4 §4.5, §6.6); anything else refused; no Service-Worker-Allowed anywhere;
 //   - the notebook page may be framed by no site at all (`frame-ancestors 'none'`, X-Frame-Options DENY: plan §5,
 //     clickjacking); the runner keeps `'self'`, as the notebook page frames it;
 //   - the page policy's connect-src also admits wss: (the project host's socket: Chromium doesn't count it under
@@ -74,8 +78,27 @@ export function entryHeaders(site: string): string {
       if (named("frame-ancestors").length !== 1 || named("frame-ancestors")[0] !== "frame-ancestors 'self'") throw new Error(`_headers ${r.path}: framing not exactly frame-ancestors 'self'`);
       if (named("connect-src").length !== 1) throw new Error(`_headers ${r.path}: not one connect-src`);
       if (headers.filter((h) => /^\s+X-Frame-Options:/i.test(h)).length !== 1 || !headers.some((h) => /^\s+X-Frame-Options: SAMEORIGIN$/i.test(h))) throw new Error(`_headers ${r.path}: not one X-Frame-Options: SAMEORIGIN`);
-      const policy = dirs.map((d) => (name(d) === "frame-ancestors" ? "frame-ancestors 'none'" : name(d) === "connect-src" && !d.split(/\s+/).includes("wss:") ? `${d} wss:` : d)).join("; ");
+      // (B v4.4 §6.6, §4.5: scripts only this site's and the page's own by hash, 'wasm-unsafe-eval' for the engine, never
+      // 'unsafe-inline', an eval or another site; workers exactly 'self' and blob: (the kernel's page Web Worker), no
+      // plugins and no <base> (object-src and base-uri 'none'), each added when the site's policy has none; and no
+      // Referer sent from the page)
+      const script = named("script-src");
+      if (script.length !== 1 || script[0].split(/\s+/).slice(1).some((src) => !/^(?:'self'|'wasm-unsafe-eval'|'sha256-[A-Za-z0-9+/]+={0,2}')$/.test(src))) throw new Error(`_headers ${r.path}: script-src isn't only 'self', 'wasm-unsafe-eval' and hashes: ${script.join("; ")}`);
+      const missing = [];
+      for (const want of ["worker-src 'self' blob:", "object-src 'none'", "base-uri 'none'"]) {
+        const have = named(name(want));
+        if (have.length > 1 || (have.length && have[0] !== want)) throw new Error(`_headers ${r.path}: ${name(want)} isn't exactly ${want.slice(name(want).length + 1)}: ${have.join("; ")}`);
+        if (!have.length) missing.push(want);
+      }
+      const referrer = headers.filter((h) => /^\s+Referrer-Policy:/i.test(h));
+      if (referrer.some((h) => !/^\s+Referrer-Policy: no-referrer$/i.test(h))) throw new Error(`_headers ${r.path}: a Referrer-Policy other than no-referrer`);
+      const policy = dirs.flatMap((d) => {
+        if (name(d) === "frame-ancestors") return ["frame-ancestors 'none'"];
+        if (name(d) !== "connect-src") return [d];
+        return [d.split(/\s+/).includes("wss:") ? d : `${d} wss:`, ...missing];
+      }).join("; ");
       headers = headers.map((h) => (/^\s+Content-Security-Policy:/i.test(h) ? `  Content-Security-Policy: ${policy}` : h.replace(/^\s+X-Frame-Options: SAMEORIGIN$/i, "  X-Frame-Options: DENY")));
+      if (!referrer.length) headers = [...headers, "  Referrer-Policy: no-referrer"];
     }
     out.push(...r.lead, r.path, ...headers);
   }
@@ -83,6 +106,9 @@ export function entryHeaders(site: string): string {
   // (sec2 U1: a project page sets no cookie; the assets binding applies these headers to every answer. Any line naming
   //  one is refused, indented or not: what the binding makes of a malformed one isn't this build's to guess)
   if (/^\s*Set-Cookie\s*:/im.test(text)) throw new Error("_headers: a Set-Cookie on the project entry (sec2 U1)");
+  // (no persistence on a project origin, B v4.4 §6.5: the Worker refuses a service worker's script, and no header may widen
+  // a service worker's scope)
+  if (/^\s*Service-Worker-Allowed\s*:/im.test(text)) throw new Error("_headers: a Service-Worker-Allowed on the project entry");
   return text;
 }
 

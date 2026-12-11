@@ -15,7 +15,8 @@
 #                                          its log scanned for the token before a line is printed; then the route must
 #                                          be this Worker's (a read can't prove a route write in the preflight)
 #   cocalc-entry.sh smoke <dev|prod>       the deployed Worker serves this run's build (version.json names GITHUB_SHA)
-#                                          and answers as worker.mjs does (no credential)
+#                                          and answers as worker.mjs does (no credential): the page, the 404, the 405,
+#                                          and /__sb/renew refused without its exact Origin and X-Sagebrush: 1
 # What the deploy touches (wrangler 4.155.0, workers_dev and preview_urls false, routes by zone_id, the account given):
 # only this Worker's own script endpoints (its service, deployments, assets upload session, versions, script, its
 # workers.dev subdomain switch and its routes) and, when the script routes call is refused, the zone's Workers routes;
@@ -154,6 +155,15 @@ probe() { # <method> <url> <status> <text the body must contain> [<header line t
   echo "smoke not yet: $1 $2 answered $code, wanted $3 with \"$4\"${5:+ and a header $5}: $(head -c 120 "$T/b" | tr '\n' ' ')"
   return 1
 }
+# a POST to the renewal route without the exact Origin and X-Sagebrush: 1 is refused (403) before anything is
+# forwarded; the smoke sends no cookie and no credential, only the headers named (curl -H)
+refused() { # <url> [curl -H arguments]
+  local url=$1 code; shift
+  code=$(curl -sS --max-time 20 -X POST "$@" -H 'content-type: application/json' --data '{}' -o "$T/b" -w '%{http_code}' "$url" 2>/dev/null) || code=000
+  if [ "$code" = 403 ]; then echo "smoke ok: POST $url refused ($code) with ${*:-no headers}"; return 0; fi
+  echo "smoke not yet: POST $url with ${*:-no headers} answered $code, wanted 403: $(head -c 120 "$T/b" | tr '\n' ' ')"
+  return 1
+}
 # the served build's /version.json names this run's commit (web/build.ts writes it, never cached; the entry keeps it)
 served_commit() {
   local code
@@ -168,11 +178,15 @@ smoke() {
   [[ "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] || die "no commit in GITHUB_SHA: the smoke can't tell this run's build from an earlier one"
   for i in $(seq 1 "${SMOKE_ROUNDS:-12}"); do
     # (the served build is this run's commit; a project origin: the entry's notebook page with the build's headers; any
-    # other name on the zone: the Worker's own 404, no-store; a POST to a project origin: its 405)
+    # other name on the zone: the Worker's own 404, no-store; a POST to a project origin: its 405; a POST to the renewal
+    # route without its own Origin, without X-Sagebrush, or from another project's origin: 403)
     if served_commit "${good}version.json" &&
       probe GET "$good" 200 "$ENTRY_META" "^x-frame-options: *DENY *$" &&
       probe GET "https://p-check.$ZONE/" 404 "not found" "^cache-control: *no-store *$" &&
-      probe POST "$good" 405 "method not allowed"; then
+      probe POST "$good" 405 "method not allowed" &&
+      refused "${good}__sb/renew" &&
+      refused "${good}__sb/renew" -H "Origin: https://p-$K.$ZONE" &&
+      refused "${good}__sb/renew" -H "Origin: https://p-${K/s/t}.$ZONE" -H "X-Sagebrush: 1"; then
       echo "smoke passed: $WORKER on $ZONE (round $i)"; return 0
     fi
     [ "$i" = "${SMOKE_ROUNDS:-12}" ] || sleep "${SMOKE_PAUSE:-10}"

@@ -1,7 +1,18 @@
 // ci: web-runner order=472
 // ci: inline (cloud-entry.yml, before each deploy of this Worker)
-// The p-<k> entry's Worker (worker.mjs): only a project origin is served, only GET and HEAD, and what it serves is the
-// assets binding's answer untouched (the build's _headers are the single source of the entry's headers).
+// The p-<k> entry's Worker (worker.mjs): only a project origin is served, only GET and HEAD for the files, and what it
+// serves is the assets binding's answer untouched (the build's _headers are the single source of the entry's headers).
+// The page sessions' routes (B v4.4 §6, §7/§8, §9, §11; as relayed, sha256 6d2e8dfc..., 36749 bytes): POST /__sb/{exchange,renew,signout} against a stub
+// bay (a fake fetch) and a fake Rate Limiting binding: the shared refusals, hostile bodies, the forwarded request
+// (exactly SB_BAY_URL/api/sagebrush/<op>, exactly three headers, exactly the body fields), the __Host-sbr cookie's
+// attributes, its clearing on a revoked renew and a sign-out's terminal 200 and never on an exchange, the allowlisted answers (no "cookie" key or
+// cookie value in any body), and no console output at all.
+// Then the no-secret scan (SEC (3)): the Worker's source, wrangler.jsonc and the built assets (web/dist-cocalc, when
+// built; always in cloud-entry.yml's build job, which runs this after building it) hold no secret-shaped value.
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import worker, { HOST_RE } from "./worker.mjs";
 
 let failures = 0;
@@ -9,9 +20,17 @@ const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c
 const K = "abcdefghijklmnopqrstuvwxyz".slice(0, 20) + "234567"; // (26 of base32's lower-case alphabet)
 const asked = [];
 const answer = new Response("<!doctype html>", { status: 200, headers: { "cross-origin-opener-policy": "same-origin", "content-security-policy": "frame-ancestors 'none'" } });
-const env = { ASSETS: { fetch: async (req) => { asked.push(req.url); return answer; } } };
+const env = { ASSETS: { fetch: async (req) => { asked.push(req); return answer; } } };
 const answers = [];
-const get = async (url, method = "GET") => { const x = await worker.fetch(new Request(url, { method }), env); answers.push(x); return x; };
+// (every call of the Worker with the console spied on: whatever it prints is kept, and must stay empty. Calls may
+// overlap: the spy goes on with the first and off with the last)
+const printed = [], saved = {};
+let inside = 0;
+async function call(request, e = env) {
+  if (inside++ === 0) for (const m of ["log", "error", "warn", "info", "debug", "trace"]) { saved[m] = console[m]; console[m] = (...a) => printed.push(a.map(String).join(" ")); }
+  try { return await worker.fetch(request, e); } finally { if (--inside === 0) Object.assign(console, saved); }
+}
+const get = async (url, method = "GET", headers = {}) => { const x = await call(new Request(url, { method, headers })); answers.push(x); return x; };
 
 const r = await get(`https://p-${K}.sagebrushusercontent.com/`);
 ok(r === answer && asked.length === 1, "a project origin: the assets binding's own response, untouched (no header added or changed)");
@@ -30,6 +49,343 @@ ok(asked.length === n, "no refused request reached the assets binding");
 ok(HOST_RE.test(`p-${K}.sagebrushusercontent.com`) && !HOST_RE.test(`p-${K}.sagebrushusercontent.com.`), "HOST_RE: exact, anchored");
 
 ok(answers.length >= 20 && answers.every((x) => !x.headers.has("set-cookie")), "sec2 U1: no answer here (served, 404 or 405) sets a cookie; the build's _headers refuse one (web/cocalc-entry.mts)", answers.length);
+
+// ---- the app URL, no persistence, and no cookie past the Worker (B v4.4 §2, §6.5)
+{
+  const app = `https://p-${K}.sagebrushusercontent.com/?project=4f1c2d3e-5a6b-4c7d-8e9f-0a1b2c3d4e5f&path=notes%2Fweek%201.ipynb`;
+  ok((await get(app)) === answer && asked.at(-1).url === app, "the app URL, /?project=<id>&path=<file>: the assets binding's page, the query kept");
+  const before = asked.length;
+  for (const path of ["/sw.js", "/", "/__sb/renew"]) {
+    const x = await get(`https://p-${K}.sagebrushusercontent.com${path}`, "GET", { "Service-Worker": "script" });
+    ok(x.status === 403 && !x.headers.has("service-worker-allowed"), `Service-Worker: script for ${path}: 403 (register() fails on p-<k>)`, x.status);
+  }
+  ok(asked.length === before, "…and the assets binding never asked");
+  await get(`https://p-${K}.sagebrushusercontent.com/`, "GET", { Cookie: "__Host-sbr=sbr1.b.x; other=1", "If-None-Match": '"e"' });
+  const seen = asked.at(-1);
+  ok(asked.length === before + 1 && !seen.headers.has("cookie") && seen.headers.get("if-none-match") === '"e"', "a file's GET: the Cookie header taken off before the assets binding, the other headers kept");
+  ok(answers.every((x) => !x.headers.has("service-worker-allowed")), "no answer names Service-Worker-Allowed");
+}
+
+// ---- the page sessions' routes, on a stub bay
+const SECRET = "proxy-" + [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, "0")).join("");
+const BAY = "https://bay.example";
+const ORIGIN = `https://p-${K}.sagebrushusercontent.com`;
+const J = K.split("").reverse().join(""); // (another project)
+const b64 = (n, c = "A") => c.repeat(n - 1) + "Q";
+const CODE = `sbc1.bay-7.${b64(43)}`, VERIFIER = b64(43, "v"), VALUE = `sbr1.bay-7.${b64(43, "B")}`, TOKEN = "phat-page-v1.token-" + "t".repeat(40);
+const PID = "4f1c2d3e-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
+const rateKeys = [];
+const senv = (over = {}) => ({ ...env, SB_BAY_URL: BAY, SB_PROXY_SECRET: SECRET, SB_RATE: { limit: async ({ key }) => { rateKeys.push(key); return { success: true }; } }, ...over });
+let bay = () => Response.json({});
+const calls = [];
+globalThis.fetch = async (url, init) => { calls.push({ url: String(url), init, headers: Object.fromEntries(new Headers(init.headers)), body: JSON.parse(init.body) }); return bay(calls.at(-1)); };
+const sbAnswers = [];
+async function sb(op, { method = "POST", origin = ORIGIN, x = "1", cookie, body = op === "exchange" ? { code: CODE, verifier: VERIFIER } : {}, headers = {}, host = ORIGIN, e = senv() } = {}) {
+  const h = { ...headers };
+  if (origin !== null) h.Origin = origin;
+  if (x !== null) h["X-Sagebrush"] = x;
+  if (cookie !== undefined) h.Cookie = cookie;
+  const req = new Request(`${host}/__sb/${op}`, { method, headers: h, ...(method === "POST" || method === "PUT" ? { body: typeof body === "string" ? body : JSON.stringify(body) } : {}) });
+  const res = await call(req, e);
+  const text = await res.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch {}
+  const out = { op, sent: cookie, status: res.status, headers: res.headers, setCookie: res.headers.getSetCookie(), text, json };
+  sbAnswers.push(out);
+  return out;
+}
+const SET = (v) => `__Host-sbr=${v}; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800`;
+const CLEAR = "__Host-sbr=; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=0";
+const C = `__Host-sbr=${VALUE}`;
+const exchanged = { token: TOKEN, exp: 1765500000, caps: ["run"], sid: "8c3e0a7e-1c55-4f7a-9d58-1b2d4b0e0c11", project_id: PID, cookie: VALUE, project: { id: PID, title: "Linear algebra" }, account: { name: "A. Person" }, host: { id: "h1", connect_url: "https://h1.example/connect" }, path: "a/b.ipynb" };
+const renewed = { token: TOKEN, exp: 2, caps: ["run"], sid: "s2", project_id: PID };
+
+{
+  // exchange: one forwarded call, exactly
+  calls.length = 0;
+  bay = () => Response.json(exchanged);
+  const x = await sb("exchange");
+  ok(x.status === 200 && calls.length === 1, "exchange: 200, the bay called once", [x.status, calls.length]);
+  const c = calls[0];
+  ok(c?.url === `${BAY}/api/sagebrush/exchange` && c.init.method === "POST" && c.init.redirect === "manual", "…at exactly SB_BAY_URL/api/sagebrush/exchange, POST, no redirect followed", c?.url);
+  ok(c && JSON.stringify(Object.keys(c.headers).sort()) === JSON.stringify(["content-type", "x-sagebrush-origin", "x-sagebrush-proxy"]) && c.headers["content-type"] === "application/json" && c.headers["x-sagebrush-origin"] === ORIGIN && c.headers["x-sagebrush-proxy"] === SECRET, "…with exactly content-type, X-Sagebrush-Origin (its own origin) and X-Sagebrush-Proxy (the secret)", c && Object.keys(c.headers));
+  ok(c && JSON.stringify(c.body) === JSON.stringify({ code: CODE, verifier: VERIFIER }), "…and exactly {code, verifier} as its body");
+  ok(x.setCookie.length === 1 && x.setCookie[0] === SET(VALUE), "exchange: Set-Cookie exactly __Host-sbr=<value>; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800", x.setCookie.length);
+  ok(!/domain=/i.test(x.setCookie.join()), "…no Domain");
+  const { cookie: _, ...page } = exchanged;
+  ok(JSON.stringify(x.json) === JSON.stringify(page), "exchange: the body is {token, exp, caps, sid, project_id, project, account, host, path}, the cookie not in it", x.json && Object.keys(x.json));
+  ok(x.headers.get("cache-control") === "no-store" && x.headers.get("content-type") === "application/json" && !x.headers.has("access-control-allow-origin"), "…no-store JSON, no CORS");
+}
+{
+  // the forwarded-header allowlist: nothing the client sent reaches the bay (SEC (2), §6.3)
+  calls.length = 0;
+  bay = (c) => (c.url.endsWith("/renew") ? Response.json(renewed) : Response.json(exchanged));
+  const client = { Authorization: "Bearer client", "X-Forwarded-For": "203.0.113.9", "X-Real-IP": "203.0.113.9", "User-Agent": "ua/1", Referer: `${ORIGIN}/`, "CF-Connecting-IP": "198.51.100.1",
+    "X-Sagebrush-Origin": `https://p-${J}.sagebrushusercontent.com`, "X-Sagebrush-Proxy": "client-guess", "X-Sagebrush-Other": "1", "Content-Type": "text/plain", Forwarded: "for=x" };
+  await sb("exchange", { headers: client, cookie: "other=1" });
+  await sb("renew", { headers: client, cookie: `other=1; ${C}; third=3` });
+  await sb("signout", { headers: client, cookie: `${C}; other=1` });
+  ok(calls.length === 3 && calls.every((c) => JSON.stringify(Object.keys(c.headers).sort()) === JSON.stringify(["content-type", "x-sagebrush-origin", "x-sagebrush-proxy"])), "a client's Cookie, Authorization, X-Forwarded-For, Referer, its own X-Sagebrush-* (X-Sagebrush: 1 too): none reaches the bay (exchange, renew, sign-out)", calls.map((c) => Object.keys(c.headers)));
+  ok(calls.length === 3 && calls.every((c) => c.headers["x-sagebrush-origin"] === ORIGIN && c.headers["x-sagebrush-proxy"] === SECRET && c.headers["content-type"] === "application/json"), "…X-Sagebrush-Origin the request's own checked origin, never the client's p-<j>; X-Sagebrush-Proxy the Worker's, never the client's");
+  ok(calls.length === 3 && JSON.stringify(calls[1].body) === JSON.stringify({ cookie: VALUE }) && JSON.stringify(calls[2].body) === JSON.stringify({ cookie: VALUE }), "renew and sign-out forward exactly {cookie: <the value>}, from the __Host-sbr cookie alone");
+  ok(calls.map((c) => c.url).join() === ["exchange", "renew", "signout"].map((op) => `${BAY}/api/sagebrush/${op}`).join() && calls.every((c) => !c.url.includes("sbr1") && !c.url.includes("?")), "…each at exactly SB_BAY_URL/api/sagebrush/<op>, the value never in a URL");
+}
+{
+  // hostile bodies (§6.2, §11): extra keys ignored and never forwarded; a body cookie on renew or sign-out ignored
+  calls.length = 0;
+  bay = (c) => (c.url.endsWith("/exchange") ? Response.json(exchanged) : Response.json(renewed));
+  await sb("exchange", { body: { code: CODE, verifier: VERIFIER, cookie: VALUE, project: "x", __proto__x: 1, extra: { a: 1 } } });
+  ok(calls.length === 1 && JSON.stringify(calls[0].body) === JSON.stringify({ code: CODE, verifier: VERIFIER }), "exchange with extra keys (a cookie among them): only {code, verifier} forwarded");
+  const other = `sbr1.bay-9.${b64(43, "Z")}`;
+  await sb("renew", { cookie: C, body: { cookie: other, sid: "x" } });
+  await sb("signout", { cookie: C, body: { cookie: other } });
+  ok(calls.length === 3 && calls.slice(1).every((c) => JSON.stringify(c.body) === JSON.stringify({ cookie: VALUE })), "renew and sign-out with a cookie in the body: the body ignored, the Cookie header's value forwarded");
+  const x = await sb("renew", { body: { cookie: other } });
+  ok(x.status === 401 && calls.length === 3, "renew with a cookie only in the body: no session (401), nothing forwarded");
+  const raw = await sb("renew", { cookie: C, body: "not json at all" });
+  ok(raw.status === 200 && calls.length === 4, "renew with a body that isn't JSON: the body never read, the renewal goes ahead");
+}
+{
+  // SEC (1), §6.4: no "cookie" key or cookie value in any body the page receives, on any path
+  bay = () => Response.json({ ...exchanged, project: { id: "p1", title: "t", cookie: VALUE, notes: [`x ${VALUE}`, "kept"] }, debug: { cookie: VALUE }, Cookie: VALUE, set_cookie: VALUE });
+  let x = await sb("exchange");
+  ok(x.status === 200 && JSON.stringify(x.json?.project) === JSON.stringify({ id: "p1", title: "t", notes: ["kept"] }) && !("debug" in (x.json ?? {})), "exchange: a nested cookie key or value in a passed key dropped; an unlisted key dropped", x.status);
+  for (const [what, status, body, want] of [["a 401 carrying a cookie", 401, { error: "x", code: "CODE_INVALID", revoked: true, reason: "code_invalid", cookie: VALUE }, 401], ["a 409 with a cookie value in its message", 409, { error: `held by ${VALUE}`, code: "CONFLICT" }, 409], ["a 503 not JSON", 503, `cookie=${VALUE}`, 503], ["a 500", 500, { cookie: VALUE, error: "boom" }, 503]]) {
+    bay = () => new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
+    x = await sb("exchange");
+    ok(x.status === want && !x.text.includes("cookie") && !x.text.includes("sbr1.") && x.setCookie.length === 0, `exchange, ${what}: ${want}, no Set-Cookie, no cookie in the body`, x.status);
+  }
+  bay = () => Response.json({ ...exchanged, cookie: undefined });
+  x = await sb("exchange");
+  ok(x.status === 503 && x.setCookie.length === 0 && !("token" in (x.json ?? {})) && x.json?.revoked === undefined, "exchange: a 2xx without a cookie: 503 (an authority failure, not revoked), no token handed out, no Set-Cookie", x.status);
+  for (const bad of [`${VALUE}; Domain=evil.example`, "sbr1..x", `sbr1.bay-7.${b64(43)}=`, `sbr1.bay-7.${b64(42)}`, `sbr1.Bay7.${b64(43)}`, `sbr1.${"b".repeat(41)}.${b64(43)}`, CODE, `sbr1.b é.${b64(43)}`]) {
+    bay = () => Response.json({ ...exchanged, cookie: bad });
+    x = await sb("exchange");
+    ok(x.status === 503 && x.setCookie.length === 0, `exchange: a cookie from the bay not of §2's form (${bad.length} chars): 503, never set`, x.status);
+  }
+  bay = () => new Response(null, { status: 302, headers: { location: "https://elsewhere.example/" } });
+  x = await sb("exchange");
+  ok(x.status === 503 && x.setCookie.length === 0, "exchange: a redirect from the bay: 503, not followed");
+  bay = () => { throw new TypeError("network"); };
+  x = await sb("exchange");
+  ok(x.status === 503 && x.json?.code === "UNAVAILABLE" && x.json?.revoked === undefined, "exchange: no answer from the bay: 503 UNAVAILABLE, without revoked");
+}
+{
+  // §6.4 (MUST A): a renew answer saying revoked: true clears the cookie; an exchange answer never does; nothing else does
+  bay = () => Response.json(renewed);
+  let x = await sb("renew", { cookie: C });
+  ok(x.status === 200 && JSON.stringify(x.json) === JSON.stringify(renewed) && x.setCookie.length === 0, "renew: the bay's {token, exp, caps, sid, project_id}, no Set-Cookie", x.status);
+  bay = () => Response.json({ ...renewed, cookie: VALUE, extra: 1 });
+  x = await sb("renew", { cookie: C });
+  ok(JSON.stringify(x.json) === JSON.stringify(renewed), "renew: nothing beyond those keys");
+  for (const reason of ["ended", "weekly", "idle", "cocalc_session", "unshared", "moved", "evicted", "code_invalid", "unknown_bay"]) {
+    bay = () => Response.json({ revoked: true, reason, error: "revoked", code: "SID_DEAD" }, { status: 401 });
+    x = await sb("renew", { cookie: C });
+    ok(x.status === 401 && x.json?.revoked === true && x.json?.reason === reason && x.setCookie.join() === CLEAR, `renew: the bay's 401 {revoked: true, reason: ${reason}}: 401, Set-Cookie __Host-sbr=; ...; Max-Age=0 exactly`, x.setCookie);
+    x = await sb("exchange", { cookie: C });
+    ok(x.status === 401 && x.json?.revoked === true && x.json?.reason === reason && x.setCookie.length === 0, `exchange with a live cookie: the bay's 401 {revoked: true, reason: ${reason}}: 401, the cookie left intact (no Set-Cookie)`, x.setCookie);
+  }
+  bay = () => Response.json({}, { status: 401 });
+  x = await sb("renew", { cookie: C });
+  ok(x.status === 401 && x.json?.revoked === true && x.setCookie.join() === CLEAR, "renew: a 401 without the flag is revoked all the same (every 401 is): Max-Age=0");
+  bay = () => Response.json({ revoked: true, token: TOKEN, reason: "ended" });
+  x = await sb("renew", { cookie: C });
+  ok(x.status === 401 && x.setCookie.join() === CLEAR && !x.text.includes(TOKEN), "renew: a 200 saying revoked: true: 401, Max-Age=0, no token", x.status);
+  bay = () => Response.json({ revoked: true, token: TOKEN, reason: "ended" });
+  x = await sb("exchange", { cookie: C });
+  ok(x.status === 401 && x.setCookie.length === 0 && !x.text.includes(TOKEN), "exchange: a 200 saying revoked: true: 401, no token, the cookie neither set nor cleared", x.status);
+  bay = () => Response.json({ revoked: true, error: "x", code: "ORIGIN_MISMATCH" }, { status: 403 });
+  x = await sb("renew", { cookie: C });
+  ok(x.status === 403 && x.json?.revoked === undefined && x.setCookie.length === 0, "a 403 saying revoked: true: only a 401 carries revoked, so 403 as it is, the cookie kept");
+  for (const s of [500, 502, 504, 302]) {
+    bay = () => new Response(JSON.stringify({ revoked: true, error: "x" }), { status: s, headers: s === 302 ? { location: "https://x.example/" } : {} });
+    x = await sb("renew", { cookie: C });
+    ok(x.status === 503 && x.json?.revoked === undefined && x.setCookie.length === 0, `renew: the bay's ${s}: 503 without revoked, the cookie kept`, x.status);
+  }
+  for (const [status, body] of [[403, { error: "x", code: "ORIGIN_MISMATCH" }], [403, { error: "x", code: "UNSHARED" }], [409, { error: "archived", code: "PROJECT_ARCHIVED" }], [503, { error: "off", code: "KILL_SWITCH" }], [429, { error: "slow", code: "RATE", retry_after_ms: 5000 }]]) {
+    for (const op of ["renew", "exchange"]) {
+      bay = () => Response.json(body, { status });
+      x = await sb(op, { cookie: C });
+      ok(x.status === status && JSON.stringify(x.json) === JSON.stringify(body) && x.setCookie.length === 0, `${op}: the bay's ${status} ${body.code} passed through, the cookie never cleared`, x.status);
+    }
+  }
+  // (§6.2, from v4.3: the Worker's own answers for no cookie, a malformed one, or two)
+  calls.length = 0;
+  for (const cookie of [undefined, "other=1"]) {
+    x = await sb("renew", { cookie });
+    ok(x.status === 401 && x.json?.revoked === true && x.json?.reason === "no_cookie" && x.setCookie.length === 0, `renew with ${cookie ? "another cookie only" : "no cookie"}: 401 {revoked: true, reason: no_cookie}, nothing cleared`, x.status);
+    x = await sb("signout", { cookie });
+    ok(x.status === 200 && x.setCookie.join() === CLEAR, `sign-out with ${cookie ? "another cookie only" : "no cookie"}: 200, Max-Age=0`, x.status);
+  }
+  for (const bad of ["__Host-sbr=", `__Host-sbr=${CODE}`, "__Host-sbr=sbr1.bay-7", `__Host-sbr=sbr1.BAY.${b64(43)}`, `__Host-sbr=${VALUE}x`, `${C}; __Host-sbr=sbr1.other.${b64(43)}`, `${C}; ${C}`]) {
+    x = await sb("renew", { cookie: bad });
+    ok(x.status === 401 && x.json?.revoked === true && x.json?.reason === "malformed_cookie" && x.setCookie.join() === CLEAR, `renew with ${bad.includes("; ") ? "two __Host-sbr" : "a malformed value"}: 401 {revoked: true, reason: malformed_cookie}, Max-Age=0`, x.status);
+    x = await sb("signout", { cookie: bad });
+    ok(x.status === 200 && x.setCookie.join() === CLEAR, `sign-out with ${bad.includes("; ") ? "two __Host-sbr" : "a malformed value"}: 200, Max-Age=0`, x.status);
+  }
+  ok(calls.length === 0, "…none forwarded");
+  // (two overlapping renews on one cookie both succeed; each is forwarded, neither waits on the other)
+  let n2 = 0;
+  bay = async () => { const sid = `s${++n2}`; await new Promise((f) => setTimeout(f, 20)); return Response.json({ ...renewed, sid }); };
+  const [a, b] = await Promise.all([sb("renew", { cookie: C }), sb("renew", { cookie: C })]);
+  ok(a.status === 200 && b.status === 200 && new Set([a.json?.sid, b.json?.sid]).size === 2, "renew: two overlapping renews on one cookie both succeed (the page adopts the newer sid)");
+  // (a cookie from p-<j> on p-<k>: the Worker forwards its own origin, and the bay's origin binding refuses)
+  bay = (c) => (c.headers["x-sagebrush-origin"] === `https://p-${J}.sagebrushusercontent.com` ? Response.json(renewed) : Response.json({ error: "origin", code: "ORIGIN_MISMATCH" }, { status: 403 }));
+  x = await sb("renew", { cookie: C, headers: { "X-Sagebrush-Origin": `https://p-${J}.sagebrushusercontent.com` } });
+  ok(x.status === 403 && x.json?.code === "ORIGIN_MISMATCH" && x.setCookie.length === 0, "renew: p-<j>'s cookie on p-<k>: the bay sees p-<k>'s origin and refuses (403 ORIGIN_MISMATCH), the cookie kept", x.status);
+}
+{
+  // sign-out (v4.4 §6.4): Max-Age=0 only on a terminal 200; every other answer keeps the cookie
+  calls.length = 0;
+  for (const [what, make, status, clears] of [["200", () => Response.json({ ok: true, cookie: VALUE }), 200, true], ["204", () => new Response(null, { status: 204 }), 200, true], ["200 saying revoked (an ended cookie, §9)", () => Response.json({ ok: true, revoked: true }), 200, true],
+    ["401", () => Response.json({ revoked: true, reason: "ended" }, { status: 401 }), 401, false], ["403 ORIGIN_MISMATCH", () => Response.json({ error: "x", code: "ORIGIN_MISMATCH" }, { status: 403 }), 403, false],
+    ["500", () => new Response("no", { status: 500 }), 503, false], ["302", () => new Response(null, { status: 302, headers: { location: "https://x.example/" } }), 503, false],
+    ["no answer", () => { throw new TypeError("network"); }, 503, false], ["503", () => Response.json({ error: "off", code: "KILL_SWITCH" }, { status: 503 }), 503, false],
+    ["429", () => Response.json({ retry_after_ms: 9 }, { status: 429 }), 429, false]]) {
+    bay = make;
+    const x = await sb("signout", { cookie: C });
+    ok(x.status === status && x.setCookie.join() === (clears ? CLEAR : "") && !x.text.includes("sbr1.") && !x.text.includes("cookie"), `sign-out, the bay ${what}: ${status}, ${clears ? "Set-Cookie Max-Age=0" : "the cookie kept (no Set-Cookie)"}`, [x.status, x.setCookie.length]);
+  }
+  ok(calls.length === 10, "…each forwarded once");
+  for (const [what, opts, status] of [["no SB_PROXY_SECRET", { e: senv({ SB_PROXY_SECRET: undefined }) }, 503], ["no SB_RATE", { e: senv({ SB_RATE: undefined }) }, 503], ["a rate limit", { e: senv({ SB_RATE: { limit: async () => ({ success: false }) } }) }, 429]]) {
+    const x = await sb("signout", { cookie: C, ...opts });
+    ok(x.status === status && x.setCookie.length === 0, `sign-out refused by the Worker (${what}): ${status}, the cookie kept`, x.status);
+  }
+  const x = await sb("signout", { cookie: C, origin: `https://p-${J}.sagebrushusercontent.com` });
+  ok(x.status === 403 && x.setCookie.length === 0 && calls.length === 10, "sign-out from another origin: 403, nothing cleared, nothing forwarded");
+}
+{
+  // the shared refusals, each on its own, nothing forwarded and no cookie set (§6.1, §11)
+  calls.length = 0;
+  bay = () => Response.json(exchanged);
+  for (const op of ["exchange", "renew", "signout"]) {
+    for (const [what, opts, status] of [
+      ["a cross-origin POST (p-<j>)", { origin: `https://p-${J}.sagebrushusercontent.com` }, 403], ["an Origin of http:", { origin: `http://p-${K}.sagebrushusercontent.com` }, 403],
+      ["an Origin with a trailing slash", { origin: ORIGIN + "/" }, 403], ["no Origin", { origin: null }, 403], ["Origin null", { origin: "null" }, 403],
+      ["another site's Origin", { origin: "https://evil.example" }, 403], ["the .dev twin's Origin", { origin: `https://p-${K}.sagebrushusercontent.dev` }, 403],
+      ["no X-Sagebrush", { x: null }, 403], ["X-Sagebrush: 0", { x: "0" }, 403], ["X-Sagebrush: true", { x: "true" }, 403],
+      ["a GET", { method: "GET" }, 405], ["a PUT", { method: "PUT" }, 405], ["an OPTIONS", { method: "OPTIONS" }, 405],
+    ]) {
+      const x = await sb(op, { cookie: C, ...opts });
+      ok(x.status === status && x.setCookie.length === 0 && x.headers.get("cache-control") === "no-store", `${op}, ${what}: ${status}`, [x.status, x.setCookie.length]);
+    }
+  }
+  for (const [what, cookie] of [["two __Host-sbr cookies", `${C}; __Host-sbr=sbr1.other.${b64(43)}`], ["two identical __Host-sbr cookies", `${C}; ${C}`]]) {
+    const x = await sb("exchange", { cookie });
+    ok(x.status === 400 && x.setCookie.length === 0, `exchange, ${what}: 400, the cookie untouched`, x.status);
+  }
+  for (const path of ["/__sb/exchange/", "/__sb/Renew", "/__sb/other", "/__sb/", "/api/sagebrush/renew", "/__sb/renew/x"]) {
+    const x = await call(new Request(`${ORIGIN}${path}`, { method: "POST", headers: { Origin: ORIGIN, "X-Sagebrush": "1", Cookie: C }, body: "{}" }), senv());
+    ok(x.status === 405, `POST ${path} (no such route): 405`, x.status);
+  }
+  const off = await sb("renew", { host: `https://p-${K}.sagebrushusercontent.com.evil.example`, origin: `https://p-${K}.sagebrushusercontent.com.evil.example`, cookie: C });
+  ok(off.status === 404, "the routes on a host that isn't p-<k>: 404");
+  ok(calls.length === 0, "none of these reached the bay", calls.length);
+}
+{
+  // exchange's body: {code, verifier} of their forms, JSON, at most 1 KB; else 400, nothing forwarded (§6.2)
+  calls.length = 0;
+  const padded = { code: CODE, verifier: VERIFIER, pad: "" };
+  padded.pad = "x".repeat(1025 - JSON.stringify(padded).length);
+  for (const [what, body] of [["no body", ""], ["not JSON", "code=x"], ["an array", [CODE]], ["a string", JSON.stringify("x")], ["no code", { verifier: VERIFIER }], ["no verifier", { code: CODE }], ["an empty verifier", { code: CODE, verifier: "" }],
+    ["a short verifier", { code: CODE, verifier: b64(42) }], ["a verifier with a dot", { code: CODE, verifier: b64(42) + "." }], ["a cookie value as the code", { code: VALUE, verifier: VERIFIER }],
+    ["a code without its bay", { code: `sbc1..${b64(43)}`, verifier: VERIFIER }], ["a code with an upper-case bay", { code: `sbc1.Bay.${b64(43)}`, verifier: VERIFIER }], ["a bay id of 41", { code: `sbc1.${"b".repeat(41)}.${b64(43)}`, verifier: VERIFIER }],
+    ["a code of 44", { code: `${CODE}A`, verifier: VERIFIER }], ["a numeric code", { code: 1, verifier: VERIFIER }], ["a body of 1025 bytes", padded]]) {
+    const x = await sb("exchange", { body });
+    ok(x.status === 400 && x.setCookie.length === 0, `exchange with ${what}: 400`, x.status);
+  }
+  padded.pad = padded.pad.slice(1);
+  bay = () => Response.json(exchanged);
+  ok((await sb("exchange", { body: padded })).status === 200 && calls.length === 1, "…and one of exactly 1 KB is taken");
+  ok((await sb("exchange", { body: { code: `sbc1.${"b".repeat(40)}.${b64(43)}`, verifier: VERIFIER } })).status === 200 && calls.length === 2, "…a bay id of 40 too");
+}
+{
+  // the secret, the bay's URL and the rate limit binding: missing or malformed, 503, nothing forwarded
+  calls.length = 0;
+  for (const [what, over] of [["no SB_PROXY_SECRET", { SB_PROXY_SECRET: undefined }], ["an empty SB_PROXY_SECRET", { SB_PROXY_SECRET: "" }], ["no SB_BAY_URL", { SB_BAY_URL: undefined }],
+    ["SB_BAY_URL over http:", { SB_BAY_URL: "http://bay.example" }], ["SB_BAY_URL with a path", { SB_BAY_URL: "https://bay.example/x" }], ["SB_BAY_URL with a trailing slash", { SB_BAY_URL: "https://bay.example/" }], ["SB_BAY_URL with credentials", { SB_BAY_URL: "https://u:p@bay.example" }],
+    ["no SB_RATE binding (fail closed)", { SB_RATE: undefined }], ["an SB_RATE without limit()", { SB_RATE: {} }]]) {
+    for (const op of ["exchange", "renew"]) {
+      const x = await sb(op, { cookie: C, e: senv(over) });
+      ok(x.status === 503 && x.setCookie.length === 0, `${op} with ${what}: 503`, x.status);
+    }
+  }
+  ok(calls.length === 0, "…none forwarded");
+}
+{
+  // rate limits (§6.1): the binding asked per IP and per cookie hash, never the value; a refusal is 429, nothing forwarded
+  calls.length = 0; rateKeys.length = 0;
+  bay = () => Response.json(renewed);
+  await sb("renew", { cookie: C, headers: { "CF-Connecting-IP": "192.0.2.7" } });
+  const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(VALUE)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  ok(JSON.stringify(rateKeys) === JSON.stringify(["ip:192.0.2.7", `cookie:${digest}`]), "SB_RATE: asked per IP and per cookie, the cookie by its SHA-256, never its value", rateKeys.length);
+  rateKeys.length = 0;
+  await sb("exchange", { headers: { "CF-Connecting-IP": "192.0.2.8" } });
+  ok(JSON.stringify(rateKeys) === JSON.stringify(["ip:192.0.2.8"]), "…an exchange without a cookie: per IP");
+  for (const deny of ["ip:", "cookie:"]) {
+    for (const op of ["renew", "exchange"]) {
+      const x = await sb(op, { cookie: C, e: senv({ SB_RATE: { limit: async ({ key }) => ({ success: !key.startsWith(deny) }) } }) });
+      ok(x.status === 429 && x.json?.code === "RATE_LIMITED" && x.setCookie.length === 0, `${op}, SB_RATE refusing the ${deny.slice(0, -1)}: 429, the cookie kept`, x.status);
+    }
+  }
+  ok(calls.length === 2, "…nothing forwarded once limited", calls.length);
+}
+
+// ---- nothing printed, ever; no answer body carrying a cookie
+ok(printed.length === 0, "the Worker printed nothing at all (console spied on through every call)", printed.length);
+ok(!/\bconsole\./.test(readFileSync(new URL("./worker.mjs", import.meta.url), "utf8")), "worker.mjs has no console call");
+const keys = (v) => (v && typeof v === "object" ? Object.entries(v).flatMap(([k, x]) => [k, ...keys(x)]) : []);
+ok(sbAnswers.length > 150 && sbAnswers.every((a) => !keys(a.json).some((k) => /cookie/i.test(k)) && !a.text.includes("sbr1.") && !a.text.includes("sbc1.") && !a.text.includes(SECRET) && !a.text.includes(VERIFIER)), "no session answer's body, on any path, has a cookie key (at any depth), a cookie value, a code, the verifier or the secret", sbAnswers.length);
+ok(sbAnswers.every((a) => a.headers.get("cache-control") === "no-store"), "every session answer: Cache-Control: no-store");
+ok(sbAnswers.every((a) => a.setCookie.length <= 1 && a.setCookie.every((s) => s === CLEAR || s === SET(VALUE))), "every Set-Cookie is exactly the set line or the clear line, one at most");
+ok(sbAnswers.every((a) => a.op !== "exchange" || a.setCookie.every((s) => s !== CLEAR)), "MUST A: no exchange answer, on any path, ever cleared the cookie");
+ok(sbAnswers.every((a) => a.op !== "renew" || a.json?.revoked !== true || a.setCookie.join() === (a.json.reason === "no_cookie" ? "" : CLEAR)), "every renew answer carrying revoked: true cleared the cookie (but no_cookie, with none to clear)");
+ok(sbAnswers.every((a) => a.op !== "renew" || a.json?.revoked === true || a.setCookie.length === 0), "…and no other renew answer touched it");
+ok(sbAnswers.every((a) => a.op !== "signout" || a.setCookie.join() === (a.status === 200 ? CLEAR : "")), "every sign-out answer: Max-Age=0 exactly when it is a 200, never otherwise");
+ok(sbAnswers.every((a) => a.json?.revoked !== true || a.status === 401), "revoked: true only ever on a 401");
+
+// ---- SEC (3): no secret-shaped value in the Worker's source, its config or the built assets
+// (a value assigned to a secret-ish name that is long and high-entropy; the proxy secret's name with any literal; a
+// renewal cookie or open code of its full form; the proxy header's name, which no served file has any use for)
+const entropy = (s) => { const f = {}; for (const ch of s) f[ch] = (f[ch] ?? 0) + 1; return Object.values(f).reduce((h, c) => h - (c / s.length) * Math.log2(c / s.length), 0); };
+function secretShaped(text) {
+  const found = [];
+  if (/SB_PROXY_SECRET["'`]?\s*[:=]\s*["'`][^"'`\s]+/.test(text)) found.push("SB_PROXY_SECRET given a literal");
+  for (const m of text.matchAll(/(?:secret|passw(?:or)?d|private[_-]?key|api[_-]?key|proxy[_-]?(?:key|token))[\w-]*["'`]?\s*[:=]\s*["'`]([A-Za-z0-9+/_=.-]{32,})["'`]/gi)) if (entropy(m[1]) >= 3.5) found.push(`a ${m[1].length}-character high-entropy value given to ${m[0].split(/[:=]/)[0].trim()}`);
+  if (/\bsb[rc]1\.[a-z0-9-]{1,40}\.[A-Za-z0-9_-]{43}/.test(text)) found.push("a renewal cookie or open code");
+  if (/x-sagebrush-proxy/i.test(text)) found.push("the proxy header's name");
+  return found;
+}
+{
+  const here = fileURLToPath(new URL(".", import.meta.url));
+  const src = readFileSync(join(here, "worker.mjs"), "utf8");
+  ok(secretShaped(src).filter((f) => f !== "the proxy header's name").length === 0, "worker.mjs: no secret-shaped value (only the proxy header's name, which it sends)", secretShaped(src));
+  const wr = readFileSync(join(here, "wrangler.jsonc"), "utf8");
+  ok(!/SB_PROXY_SECRET"\s*:/.test(wr) && secretShaped(wr).length === 0, "wrangler.jsonc: no SB_PROXY_SECRET key, no secret-shaped value", secretShaped(wr));
+  // (the scan itself finds what it is for)
+  const planted = [`const SB_PROXY_SECRET = "x";`, `secret: "${SECRET}"`, `{"proxySecret":"q8Zr2LmN0vX7pW3kT9yB4cH6jD1sF5gA"}`, `fetch(u, {headers: {"X-Sagebrush-Proxy": k}})`, `c="${VALUE}"`, `"${CODE}"`];
+  ok(planted.every((p) => secretShaped(p).length === 1), "the scan finds a planted secret of each kind", planted.map((p) => secretShaped(p).length));
+  ok(secretShaped(`const sha256 = "${"ab12".repeat(16)}"; token: "${TOKEN}"; label: "${SECRET}"`).length === 0, "…and not a digest, a token field or a long label");
+  // (the built assets: web/dist-cocalc. cloud-entry.yml's build job runs this right after building them, so there
+  // they must be here; elsewhere the scan runs when they are)
+  const dist = join(here, "..", "dist-cocalc");
+  const files = (d) => readdirSync(d).flatMap((e) => (statSync(join(d, e)).isDirectory() ? files(join(d, e)) : [join(d, e)]));
+  const scan = (d) => files(d).filter((f) => !/\.(?:wasm|png|woff2|bin|tzif)$/.test(f)).flatMap((f) => secretShaped(readFileSync(f, "utf8")).map((x) => `${f.slice(d.length + 1)}: ${x}`));
+  const tmp = mkdtempSync(join(tmpdir(), "entry-scan-"));
+  try {
+    mkdirSync(join(tmp, "a"));
+    writeFileSync(join(tmp, "index.html"), "<head>");
+    writeFileSync(join(tmp, "a", "app.js"), `const x={apiKey:"q8Zr2LmN0vX7pW3kT9yB4cH6jD1sF5gA"}`);
+    ok(scan(tmp).join() === "a/app.js: a 32-character high-entropy value given to apiKey", "the assets scan names a planted file", scan(tmp));
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+  if (existsSync(join(dist, "index.html"))) {
+    const found = scan(dist);
+    ok(found.length === 0, `web/dist-cocalc (${files(dist).length} files): no secret-shaped value`, found.slice(0, 5));
+  } else {
+    ok(process.env.GITHUB_WORKFLOW !== "cloud-entry", "web/dist-cocalc isn't built: its scan skipped (never in cloud-entry, which builds it first)");
+    console.log("note: no web/dist-cocalc (bun web/cocalc-entry.mts): the built assets aren't scanned here");
+  }
+}
 
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);
