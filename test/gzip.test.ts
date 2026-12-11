@@ -64,3 +64,21 @@ for line in sys.stdin.read().split("\n"):
   const out = execFileSync("python3", ["-I", "-c", check], { input: lines.join("\n"), encoding: "utf8", maxBuffer: 1 << 28 });
   for (const row of out.trim().split("\n")) assert.match(row, / True$/, row);
 });
+
+// (Sagebrush's Compress is a Python class, so it can be subclassed and given attributes, which CPython's can't: its
+// copies keep the subclass, and a deep copy deep-copies the attributes, as the generic copies did before copy())
+test("Compress copies keep a subclass, and deepcopy doesn't share attributes", () => {
+  const prog = String.raw`
+import copy, zlib
+class Buffered(type(zlib.compressobj())):
+    def marker(self): return 1
+b = Buffered(); h = b.compress(b"ab")
+for f in (copy.copy, copy.deepcopy, lambda o: o.copy()):
+    d = f(b); print(type(d).__name__, d.marker(), zlib.decompress(h + d.compress(b"c") + d.flush()))
+c = zlib.compressobj(); c.events = []; d = copy.deepcopy(c); d.events.append("copy"); print(c.events, d.events)
+c.box = [c]; d = copy.deepcopy(c); print(d.box[0] is d)
+e = copy.copy(c); e.events.append("shallow"); print(c.events)
+`;
+  const out = execFileSync(process.execPath, [CLI, "-c", prog], { encoding: "utf8" });
+  assert.equal(out, "Buffered 1 b'abc'\nBuffered 1 b'abc'\nBuffered 1 b'abc'\n[] ['copy']\nTrue\n['shallow']\n");
+});

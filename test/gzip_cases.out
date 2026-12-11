@@ -289,3 +289,12 @@ c7b ValueError Inconsistent stream state
 c7c ValueError Inconsistent stream state
 c7d ValueError Inconsistent stream state
 c8 Return a copy of the compression object. Compress zlib
+c9a 1f8b0800000000000403010600f9ff7072656669788e86b19306000000 b'prefix-copy'
+c9b 1f8b0800000000000403010600f9ff7072656669788e86b19306000000 b'prefix-copy'
+c9c 1f8b0800000000000403010600f9ff7072656669788e86b19306000000 b'prefix-copy'
+c10a TypeError __deepcopy__() takes at most 1 argument (2 given)
+c10b TypeError __deepcopy__() takes at most 1 argument (2 given)
+c10c TypeError __deepcopy__() takes exactly 1 positional argument (0 given)
+c10d TypeError copy() takes no arguments
+c10e TypeError __copy__() takes no arguments
+c11 () () (memo, /)

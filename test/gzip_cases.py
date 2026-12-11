@@ -381,6 +381,15 @@ def round3_copy():
     c.flush(zlib.Z_FULL_FLUSH); show("c7a", lambda: type(c.copy()))
     c.flush(); show("c7b", lambda: c.copy()); show("c7c", lambda: copy.copy(c)); show("c7d", lambda: copy.deepcopy(c))
     print("c8", Compress.copy.__doc__, Compress.__name__, Compress.__module__)
+    # (each copy has its own pending data: the original finished first, the copy then goes on)
+    for tag, f in (("c9a", lambda c: c.copy()), ("c9b", copy.copy), ("c9c", copy.deepcopy)):
+        c = zlib.compressobj(0, 8, 31); h = c.compress(b'prefix'); d = f(c); t = c.flush()
+        print(tag, (h + t).hex(), gzip.decompress(h + d.compress(b'-copy') + d.flush()))
+    c = zlib.compressobj()
+    show("c10a", lambda: c.__deepcopy__(1, 2)); show("c10b", lambda: c.__deepcopy__(1, x=2)); show("c10c", lambda: c.__deepcopy__(memo={}))
+    show("c10d", lambda: c.copy(self=c)); show("c10e", lambda: c.__copy__(self=c))
+    import inspect
+    print("c11", inspect.signature(c.copy), inspect.signature(c.__copy__), inspect.signature(c.__deepcopy__))
 
 
 round3_copy()

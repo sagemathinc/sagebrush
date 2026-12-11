@@ -172,31 +172,49 @@ class Compress:
         self._last = _rank(mode)
         return bytes(out)
 
-    def copy(self, *args, **kwargs):
+    # (positional only, with C's messages and signatures: self taken from args, so that self= is an argument too)
+    def copy(*args, **kwargs):
         """Return a copy of the compression object."""
-        # (positional only, with C's messages)
-        if args or kwargs:
+        if len(args) != 1 or kwargs:
             raise TypeError("copy() takes no arguments")
-        return self._copy()
+        return args[0]._copy()
 
-    def __copy__(self, *args, **kwargs):
-        if args or kwargs:
+    copy.__text_signature__ = "($self, /)"
+
+    def __copy__(*args, **kwargs):
+        if len(args) != 1 or kwargs:
             raise TypeError("__copy__() takes no arguments")
-        return self._copy()
+        return args[0]._copy()
 
-    def __deepcopy__(self, *args, **kwargs):
-        if kwargs or len(args) != 1:
-            raise TypeError("__deepcopy__() takes exactly 1 positional argument (%d given)" % len(args))
-        return self._copy()
+    __copy__.__text_signature__ = "($self, /)"
 
-    def _copy(self):
-        # (an independent compressor in the same state: its own pending bytes; a finished stream has none, as zlib's
+    def __deepcopy__(*args, **kwargs):
+        given = len(args) - 1 + len(kwargs)
+        if given > 1:
+            raise TypeError("__deepcopy__() takes at most 1 argument (%d given)" % given)
+        if len(args) != 2:
+            raise TypeError("__deepcopy__() takes exactly 1 positional argument (%d given)" % (len(args) - 1))
+        return args[0]._copy(args[1])
+
+    __deepcopy__.__text_signature__ = "($self, memo, /)"
+
+    def _copy(self, memo=None):
+        # (an independent compressor in the same state, of the same class: its own pending bytes, and with a memo (a
+        # deep copy) its other attributes deep-copied, as copy.deepcopy's; a finished stream has none, as zlib's
         # deflateEnd frees it)
         if self._finished:
             raise ValueError("Inconsistent stream state")
-        new = object.__new__(Compress)
-        new.__dict__.update(self.__dict__)
-        new._pending = bytearray(self._pending)
+        cls = type(self)
+        new = cls.__new__(cls)
+        if memo is not None:
+            import copy
+            memo[id(self)] = new
+        for name, value in self.__dict__.items():
+            if name == "_pending":
+                value = bytearray(value)
+            elif memo is not None:
+                value = copy.deepcopy(value, memo)
+            new.__dict__[name] = value
         return new
 
 
