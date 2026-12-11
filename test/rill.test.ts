@@ -4218,6 +4218,33 @@ print(json.dumps(r))
     "small stored under a reservation": true, open: 0 });
 });
 
+// (the Codex review of #11571) what attach() can't follow is refused before the database is attached: a name a
+// package's object of the same kind has (R reports it as masked from that package), a repeated name, a name the
+// collation can't order; and R's order of an attached database's names is refused
+test("environments: attach() refusals leave the search path as it was", () => {
+  const got = py(`
+import json, io
+import _rill
+from _rill.eval import Session
+from _rill.parse import parse
+out = io.StringIO()
+r = {}
+for src in ('attach(list(pi = 3))', 'attach(list(k = 1, k = 2))', 'attach(list("\\u4e00" = 1), name = "db")',
+            'attach(list(z = 1, a = 2, m = 3), name = "o"); ls(2, sorted = FALSE)'):
+    s = Session(out.write, out.write)
+    err = None
+    for e in parse(src):
+        try:
+            s.evaluate(e)
+        except Exception as x:
+            err = type(x).__name__
+            break
+    r[src] = [err, [d if isinstance(d, str) else d.name for d in s.attached]]
+print(json.dumps(r))
+`);
+  assert.deepEqual(Object.values(got), [["NotSupported", []], ["NotSupported", []], ["NotSupported", []], ["NotSupported", ["o"]]]);
+});
+
 test("dplyr: filter(), arrange() and mutate() results are admitted as [ admits them", () => {
   const got = py(`
 import json, io

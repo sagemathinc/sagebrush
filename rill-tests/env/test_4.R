@@ -147,3 +147,57 @@ get("x")
 for (i in 1:2) { attach({break; list(a = 1)}); cat("ran") }
 i
 search()[2]
+#-- env4-codex-detach-pos-after-forcing
+attach(list(x = 1), name = "old")
+detach(pos = { attach(list(y = 2), name = "new"); 2 })
+search()[2]
+#-- env4-codex-detach-pos-after-inner-detach
+attach(list(x = 1), name = "old")
+detach(pos = { detach(); attach(list(y = 2), name = "new"); 2 })
+search()[2]
+#-- env4-codex-assign-inherits-attached
+attach(list(k = 1))
+assign("k", 7, inherits = TRUE)
+get("k", pos = 2)
+exists("k", inherits = FALSE)
+#-- env4-codex-assign-inherits-from-database
+attach(list(k = 1), name = "A")
+attach(list(j = 1), name = "B")
+assign("k", 7, pos = 2, inherits = TRUE)
+get("k", pos = 3)
+exists("k", envir = pos.to.env(2), inherits = FALSE)
+#-- env4-codex-attach-symbol-name
+`a b` <- list(qq = 1)
+attach(`a b`)
+search()[2]
+#-- env4-codex-attach-forcing-order
+attach({ cat("what\n"); list(zz = 1) }, pos = { cat("pos\n"); 2 }, name = { cat("name\n"); "n1" },
+       warn.conflicts = { cat("warn\n"); FALSE })
+attach(list(x = 1), name = "db", warn.conflicts = { print(search()[2]); FALSE })
+#-- env4-codex-conflicts-ok
+x <- 0
+attach(list(x = 1, .conflicts.OK = TRUE))
+ls(2, all.names = TRUE)
+#-- env4-codex-conflicts-same-kind
+attach(list(k = function() 1), name = "A")
+attach(list(k = 2), name = "B")
+f <- function() 1
+attach(list(f = 2))
+#-- env4-codex-conflicts-globalenv-pos
+k <- 0
+attach(list(k = 1), name = ".GlobalEnv")
+#-- env4-codex-conflicts-wrap-spaces
+options(width = 24)
+attach(list(abcdefghij = 1, "klmnop qrstuv wxyz" = 2), name = "P")
+attach(list(abcdefghij = 1, "klmnop qrstuv wxyz" = 2), name = "Q")
+#-- env4-codex-detach-call-name
+attach(list(a = 1), name = "db")
+detach(paste0("d", "b"))
+#-- env4-codex-detach-globalenv-name
+attach(list(a = 1), name = ".GlobalEnv")
+detach(".GlobalEnv")
+#-- env4-codex-detach-character-only
+attach(list(a = 1), name = "db")
+x <- "db"
+detach(x, character.only = TRUE)
+search()[2]
