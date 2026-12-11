@@ -284,7 +284,7 @@ def _float53_subs(self, *args):
             rest = [p for p in pairs[k:] if not isinstance(p[0], _Float53)]
             return v.subs(rest) if rest and hasattr(v, "subs") else v
         if v == old:
-            v = sympify(new)
+            v = _sympify(new)
     return v
 
 
@@ -614,12 +614,12 @@ class Integer(int):
     def __truediv__(self, other):
         if isinstance(other, int):
             return _wrap(_E.SR(int(self)) / int(other))
-        return NotImplemented if isinstance(other, Expr) else sympify(int(self) / other)
+        return NotImplemented if isinstance(other, Expr) else _sympify(int(self) / other)
 
     def __rtruediv__(self, other):
         if isinstance(other, int):
             return _wrap(_E.SR(int(other)) / int(self))
-        return sympify(other / int(self))
+        return _sympify(other / int(self))
 
 
 def _int_op(name):
@@ -1049,12 +1049,50 @@ def sympify(x, rational=False):
         return _sympify_str(x, rational)
     if isinstance(x, (Expr, Float, Integer)):
         return x
+    if _numpy_array(x):
+        # (SymPy's sympify makes any NumPy array, a 0-d one too, an Array: sympify(np.array(3)) is no Integer)
+        raise NotImplementedError("sympify of a NumPy array (SymPy's Array) is not part of Sagebrush's sympy, "
+                                  "which covers %s" % _COVERED)
+    return _sympify(x)
+
+
+def _sympify(x):
+    """x as a SymPy value, a 0-d NumPy array as its element (as SymPy's strict
+    sympify reads an operand: X.subs(X, np.array(3)) is 3); a string is read
+    as sympify reads one (z.subs(z, "3") is 3)."""
+    if isinstance(x, str):
+        return _sympify_str(x, False)
+    if isinstance(x, (Expr, Float, Integer)):
+        return x
     v = _number(x)
     if isinstance(v, float):
         return Float(v)
     if v is not None:
         return Integer(v)
     raise TypeError("sympify: %r is not a number or an expression" % (x,))
+
+
+def _numpy_array(x):
+    """Whether x is a NumPy array (of any dimension and dtype), by its type,
+    NumPy's ndarray: a NumPy scalar (np.int64(3)) is none, and neither is a
+    symbol that only carries such attributes.  numpy is never imported for it
+    (a script named numpy.py would be)."""
+    def numpy_ndarray(t):
+        # (read from the class's own dict, past any metaclass, and its module as its own string value, not its
+        # display; a class whose metadata can't be read at all is no NumPy array)
+        try:
+            name = type.__dict__["__name__"].__get__(t)
+            if type(name) is not str or not str.__eq__(name, "ndarray"):
+                return False
+            d = type.__dict__["__dict__"].__get__(t)
+            mod = d["__module__"] if "__module__" in d else type.__dict__["__module__"].__get__(t)
+        except Exception:
+            return False
+        return type(mod) is str and str.split(mod, ".")[0] == "numpy"
+    try:
+        return any(numpy_ndarray(t) for t in type.__dict__["__mro__"].__get__(type(x)))
+    except Exception:
+        return False
 
 
 def _complex_refused(e):
