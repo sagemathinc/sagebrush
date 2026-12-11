@@ -1,5 +1,5 @@
 {
- "src/runtime/numpy_linalg.ts ::  :: import { useNd, ndCholesky, ndLu, ndMatlabSolve, ndMemoryMax, ndPath, ndProducts, ndRequestWarm, ndScratch, ndThreads, ndWarmState } from \"./nd\"; #0": {
+ "src/runtime/numpy_linalg.ts ::  :: import { useNd, ndCholesky, ndLu, ndMatlabSolve, ndUpperInverse, ndMemoryMax, ndPath, ndProducts, ndRequestWarm, ndScratch, ndThreads, ndWarmState } from \"./nd\"; #0": {
   "class": "none",
   "owner": "pyjs runtime",
   "reason": "engine/nd's shared memory's declared maximum (4 GiB, 1 GiB or 256 MiB, as much as can be reserved), recorded and reported in np.linalg._kernels(); no limit of ours"

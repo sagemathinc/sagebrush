@@ -71,6 +71,144 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] a B a\nLevels: a B\n"
+  },
+  {
+   "id": "subassign-keeps-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a a a\nLevels: a b\n[1] b    b    <NA>\nLevels: a b\n[1] a    b    a    <NA> b   \nLevels: a b\n[1] b b\nLevels: b a\n[1] 1 1\n[1] x y y\nLevels: x < y\n[1] a a a\nLevels: a b\n[1] b b b\nLevels: a b\n"
+  },
+  {
+   "id": "subassign-factor-new-level",
+   "status": 0,
+   "stderr": "Warning message:\nIn `[<-.factor`(`*tmp*`, 2, value = \"z\") :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, i, value = \"z\") :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 2:3, value = c(\"z\", \"a\")) :\n  invalid factor level, NA generated\nWarning message:\nIn `[[<-.factor`(`*tmp*`, 2, value = \"z\") :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 5, value = \"z\") :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 2, value = c(x = \"z\")) :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 1, value = \"z\") :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(f, 2, value = \"z\") : invalid factor level, NA generated\n",
+   "stdout": "[1] a    <NA> a   \nLevels: a b\n[1] a    <NA> a   \nLevels: a b\n[1] a    <NA> a   \nLevels: a b\n[1] a    <NA> a   \nLevels: a b\n[1] a    b    a    <NA> <NA>\nLevels: a b\n[1] a    <NA> a   \nLevels: a b\n[1] <NA> b   \nLevels: a b\n[1] a    <NA> a   \nLevels: a b\n"
+  },
+  {
+   "id": "subassign-factor-other-values",
+   "status": 0,
+   "stderr": "Warning message:\nIn `[<-.factor`(`*tmp*`, 2, value = 1) : invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 2, value = 2L) :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 2, value = TRUE) :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 2:3, value = 7:8) :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 2:3, value = c(1.5, 1e+05)) :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 2, value = 0+1i) :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 1:2, value = c(\"a\", \"z\")) :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 1, value = 2) : invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 2, value = 4) : invalid factor level, NA generated\n",
+   "stdout": "[1] a    <NA> a   \nLevels: a b\n[1] 1 1\nLevels: 1 2\n[1] a    <NA> a   \nLevels: a b\n[1] a    <NA> a   \nLevels: a b\n[1] a    <NA> <NA>\nLevels: a b\n[1] a    <NA> <NA>\nLevels: a b\n[1] a    <NA> a   \nLevels: a b\n[1] a    <NA>\nLevels: a b\n[1] 1970-01-03 b         \nLevels: 1970-01-03 b\n[1] <NA> 2   \nLevels: 1 2\n[1] a    <NA> a   \nLevels: a b\n"
+  },
+  {
+   "id": "subassign-factor-warning-call-long",
+   "status": 0,
+   "stderr": "Warning message:\nIn `[<-.factor`(`*tmp*`, c(TRUE, FALSE, TRUE), value = c(\"q\", \"r\" :\n  invalid factor level, NA generated\n",
+   "stdout": "[1] <NA> b    <NA>\nLevels: a b\n"
+  },
+  {
+   "id": "subassign-factor-nan-and-names",
+   "status": 0,
+   "stderr": "Warning message:\nIn `[<-.factor`(`*tmp*`, 1:2, value = c(NaN, 7)) :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 1:2, value = c(x = \"a\", y = \"z\")) :\n  invalid factor level, NA generated\n",
+   "stdout": "[1] <NA> b   \nLevels: a b\n[1] <NA> <NA>\nLevels: a b\n[1] <NA> b   \nLevels: a b\n[1] a    <NA>\nLevels: a b\n"
+  },
+  {
+   "id": "subassign-factor-by-name-refused",
+   "status": 1,
+   "stderr": "Error in `[<-.factor`(f, 2, \"z\") : \n  argument \"value\" is missing, with no default\nCalls: [<- -> [<-.factor -> is.factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "subassign-factor-empty-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a b\nLevels: a b\n[1] b b\nLevels: a b\n"
+  },
+  {
+   "id": "factor-assign-long-invalid-level",
+   "status": 0,
+   "stderr": "Warning message:\nIn `[<-.factor`(`*tmp*`, 1, value = \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\") :\n  invalid factor level, NA generated\n",
+   "stdout": "[1] NA  2\n"
+  },
+  {
+   "id": "factor-assign-very-long-invalid-level",
+   "status": 0,
+   "stderr": "Warning message:\nIn `[<-.factor`(`*tmp*`, 1, value = \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\") :\n  invalid factor level, NA generated\n",
+   "stdout": "[1] NA  2\n"
+  },
+  {
+   "id": "factor-assign-warning-call-vector-breaks-after-last",
+   "status": 0,
+   "stderr": "Warning message:\nIn `[<-.factor`(`*tmp*`, 1:2, value = c(\"aaaaaaaaaa\", \"bbbbbbbbbb\" :\n  invalid factor level, NA generated\n",
+   "stdout": "[1] NA NA\n"
+  },
+  {
+   "id": "factor-assign-warning-call-vector-breaks-after-first",
+   "status": 0,
+   "stderr": "Warning message:\nIn `[<-.factor`(`*tmp*`, 1:2, value = c(\"aaaaaaaaaaaaaaaaaaaa\",  :\n  invalid factor level, NA generated\n",
+   "stdout": "[1] NA NA\n"
+  },
+  {
+   "id": "factor-assign-warning-call-three-elements",
+   "status": 0,
+   "stderr": "Warning message:\nIn `[<-.factor`(`*tmp*`, 1:3, value = c(\"aaaaaaaaaa\", \"bbbbbbbbbb\",  :\n  invalid factor level, NA generated\n",
+   "stdout": "[1] NA NA NA\n"
+  },
+  {
+   "id": "factor-assign-warning-call-named-elements",
+   "status": 0,
+   "stderr": "Warning message:\nIn `[<-.factor`(`*tmp*`, 1:2, value = c(x = \"aaaaaaaaaaaaaaaaaaaa\",  :\n  invalid factor level, NA generated\n",
+   "stdout": "[1] NA  2\n"
+  },
+  {
+   "id": "factor-assign-warning-call-numbers",
+   "status": 0,
+   "stderr": "Warning message:\nIn `[<-.factor`(`*tmp*`, 1:3, value = c(1.5, 2.25, 333333333333.125 :\n  invalid factor level, NA generated\n",
+   "stdout": "[1] NA NA NA\n"
+  },
+  {
+   "id": "factor-assign-warning-call-long-index",
+   "status": 0,
+   "stderr": "Warning message:\nIn `[<-.factor`(`*tmp*`, iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii,  :\n  invalid factor level, NA generated\n",
+   "stdout": "[1] NA  2\n"
+  },
+  {
+   "id": "factor-assign-by-name-long-value",
+   "status": 0,
+   "stderr": "Warning message:\nIn `[<-.factor`(f, 1, value = \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\") :\n  invalid factor level, NA generated\n",
+   "stdout": "[1] NA  2\n"
+  },
+  {
+   "id": "factor-assign-by-name-long-vector",
+   "status": 0,
+   "stderr": "Warning message:\nIn `[<-.factor`(f, 1:2, value = c(\"aaaaaaaaaa\", \"bbbbbbbbbbbbbbbbbbbb\")) :\n  invalid factor level, NA generated\n",
+   "stdout": "[1] NA NA\n"
+  },
+  {
+   "id": "factor-assign-nan-level",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2\n[1] 3 3 3\n[1] 3 3 1\n[1] 2 2\n[1]  2 NA\n"
+  },
+  {
+   "id": "factor-assign-complex-nan-is-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  3 NA NA\n[1]  3 NA NA\n"
+  },
+  {
+   "id": "factor-assign-complex-nan-matches-its-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 1 1\n[1] NA  1\n[1] NA  1\n"
+  },
+  {
+   "id": "factor-assign-warning-call-named-scalar",
+   "status": 0,
+   "stderr": "Warning message:\nIn `[[<-.factor`(`*tmp*`, 1, value = c(y = \"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\")) :\n  invalid factor level, NA generated\n",
+   "stdout": "[1] NA  2\n"
+  },
+  {
+   "id": "factor-assign-warning-call-named-scalar-single-bracket",
+   "status": 0,
+   "stderr": "Warning message:\nIn `[<-.factor`(`*tmp*`, 1, value = c(y = \"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\")) :\n  invalid factor level, NA generated\n",
+   "stdout": "[1] NA  2\n"
+  },
+  {
+   "id": "factor-assign-warning-call-named-pair-long-last",
+   "status": 0,
+   "stderr": "Warning message:\nIn `[<-.factor`(`*tmp*`, seq_along(v), value = c(y = \"a\", w = \"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\" :\n  invalid factor level, NA generated\n",
+   "stdout": "[1]  1 NA\n"
   }
  ],
  "file": "rill-tests/fac/test_1.R",
