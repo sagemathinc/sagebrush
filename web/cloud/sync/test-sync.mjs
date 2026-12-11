@@ -307,7 +307,7 @@ const pid = (t, client) => t.toString(36).padStart(11, "0") + "_" + client;
 // (a call that outlives the tests' 1 s pin (SYNC_TEST_PIN_MS), as one can under load, is refused "busy: this call
 // expired; send again" before anything is stored; as that answer asks, it is sent again, at most 5 times, and any other
 // answer is the answer.  The 4924 clear's loop does the same.  The pin itself stays 1 s, so expiry is still tested)
-const callExpired = (r) => r?.t === "error" && r.code === "busy" && /this call expired; send again/.test(r.detail?.message ?? "");
+const callExpired = (r) => r?.t === "error" && r.code === "busy" && r.detail?.message === "this call expired; send again";
 async function resendExpired(send, tries = 5) {
   let r;
   for (let i = 0; i < tries; i++) {
@@ -342,6 +342,11 @@ async function recountOf(d) {
   // (only that refusal, word for word: another busy answer that also says "expired" is the answer, sent once)
   const d = script([{ t: "error", code: "busy", detail: { message: "this forward expired" } }, { t: "ack" }]);
   ok((await resendExpired(d.send))?.code === "busy" && d.sent() === 1, `resendExpired: a different "expired" message is the answer: sent once (${d.sent()})`);
+  // (#6156: nor that refusal with more text around it)
+  for (const m of ["this call expired; send again after reconnecting", "note: this call expired; send again"]) {
+    const e = script([{ t: "error", code: "busy", detail: { message: m } }, { t: "ack" }]);
+    ok((await resendExpired(e.send))?.code === "busy" && e.sent() === 1, `resendExpired: "${m}" is not that refusal word for word: the answer, sent once (${e.sent()})`);
+  }
 }
 
 function batch(doc, epoch, patches, extra = {}) {
@@ -5158,10 +5163,11 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   for (const k of [2, 1001, 2000]) {
     // (consecutive cseqs, increasing ids, all parentless: past every other check, to the document's own one-patch rule)
     const patches = Array.from({ length: k }, (_, i) => ({ cseq: 1 + i, id: pid(900_000 + i, "clientR000"), parents: [], size: 1 }));
-    // (a large root's forward can outlive the tests' 1 s pin (SYNC_TEST_PIN_MS): "this forward expired; send again" is retried)
+    // (a large root's forward can outlive the tests' 1 s pin (SYNC_TEST_PIN_MS): "this forward expired; send again" (or
+    // "this call expired; send again") is retried, that refusal word for word only (#6156))
     for (let i = 0; i < 5; i++) {
       r = await ask({ t: "clear", doc: dP, expect_head: { epoch: 1, seq: 7 }, root: { patches, body: Buffer.from("r".repeat(k)).toString("base64") } });
-      if (!(r?.code === "busy" && /expired/.test(r.detail?.message ?? ""))) break;
+      if (!(r?.code === "busy" && ["this forward expired; send again", "this call expired; send again"].includes(r.detail?.message))) break;
     }
     ok(r?.t === "error" && ["invalid", "order"].includes(r.code) && (await served(dP, 1)).items?.length === 7, `BH-0a-1: a clear root of ${k} patches is refused before anything changes (the root is one patch, doc.ts:1526): ` + JSON.stringify(r?.t === "error" ? [r.code, r.detail] : r?.t));
   }
