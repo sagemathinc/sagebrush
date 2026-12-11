@@ -636,5 +636,40 @@ outputs.engine_clippy = outputs.engine_cpython === true && !prLight;
 //  is tested only by the app build)
 const appBuildPaths = [/^app\//, /^wasm\/pins\.json$/, /^\.github\/workflows\/app\.yml$/, /^web\/workspace\/persist-probe\.ts$/];
 outputs.app_build = !prLight || matches(appBuildPaths);
+// (the gates every pull request keeps whatever it changes: the plan, the census, checks and the size gate)
+// (always kept: the classifier, the gates every PR runs, and the required aggregate "ci" (Codex on #10082))
+export const SHADOW_ALWAYS = ["changes", "census", "checks", "size-base", "size-gate", "ci"];
+// (path -> the jobs its changes need; the first matching rule of each path counts; a path no rule matches is unmapped)
+export const SHADOW_MAP = [
+  { name: "matlab", re: /^lib\/_matlab/, jobs: ["language-node", "node-tests", "conformance"] },
+  { name: "numpy", re: /^lib\/numpy\//, jobs: ["node-tests", "conformance"] },
+  { name: "sage", re: /^lib\/_sage/, jobs: ["node-tests", "conformance"] },
+  // (a changed WebKit suite keeps the job that runs it (Codex on #10082))
+  { name: "latex-webkit", re: /^web\/latex\/test-[^/]*webkit[^/]*$/, jobs: ["web-browser", "web-artifacts", "webkit"] },
+  { name: "latex", re: /^(web\/latex|articles\/latex|bench\/latex)\//, jobs: ["web-browser", "web-artifacts"] },
+];
+export const SHADOW_JOBS = ["ci", "census", "records", "node-tests", "sprig", "language-node", "checks", "size-base", "size-gate", "web-sync", "web-export",
+  "web-runner", "web-lookalike", "web-sync-ops", "web-runner-sync", "web-artifacts", "interrupt-matrix", "webkit", "web-browser", "conformance", "modes",
+  "mpmath-suite", "engine-rust", "engine-nd-neon", "windows-smoke", "engine-unsafe-sweep", "wasm-modules", "engine-wasm", "engine-modes",
+  "engine-native", "engine-cpython", "engine-clippy", "examples", "examples-census"];
+export function shadowPlan(ev, list) {
+  if (ev !== "pull_request") return { mapped: false, why: `not a pull request (${ev})` };
+  if (!Array.isArray(list) || list.length === 0) return { mapped: false, why: "no changed paths" };
+  const run = new Set(SHADOW_ALWAYS), rules = new Set(), unmapped = [];
+  for (const f of list) {
+    const r = SHADOW_MAP.find((m) => m.re.test(f));
+    if (!r) { unmapped.push(f); continue; }
+    rules.add(r.name);
+    for (const j of r.jobs) run.add(j);
+  }
+  if (unmapped.length) return { mapped: false, why: "unmapped paths keep today's selection", unmapped: unmapped.slice(0, 5), unmapped_count: unmapped.length, would_run: "all" };
+  return { mapped: true, rules: [...rules].sort(), would_run: [...run].sort(), would_skip: SHADOW_JOBS.filter((j) => !run.has(j)) };
+}
+
+// The path-aware PR plan, in SHADOW only (William's merge-rate work order, Dec 10 2026: shadow today, live after the
+// coordinator's go): for a pull request whose every changed path is mapped, the exact ci.yml jobs it would run; any
+// unmapped path keeps today's selection (would_run "all"). Nothing above reads it: it is logged, and the changes job
+// writes it next to what really ran, so the cost of each skip (a skipped job that failed) can be counted first.
+outputs.shadow_plan = JSON.stringify(shadowPlan(event, files));
 for (const [key, value] of Object.entries(outputs)) console.log(`${key}=${value}`);
 console.error(`ci paths (${event}, ${files.length} files): ${JSON.stringify(outputs)}`);

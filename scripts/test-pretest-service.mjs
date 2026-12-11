@@ -336,8 +336,21 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     ok(mine?.appId === "6050750" && mine.installationId === "188830525" && Number.isSafeInteger(mine.kmsKeyVersion) && mine.kmsKeyVersion >= 1 && mine.kmsKeyVersion <= 9999,
       `ci/pretest/app.json names App 6050750, installation 188830525, and a key version (${mine?.kmsKeyVersion})`);
     ok(mine.shadow === true, "ci/pretest/app.json is in shadow mode (until the flip)");
-    writeFileSync(join(d2, "app.json"), readFileSync(S.APP_FILE, "utf8").replace(/"kms_key_version":\s*[0-9]+/, '"kms_key_version": 2'));
+    // (the rotated copy is made by parsing app.json, not by matching its text, so it doesn't depend on the file's
+    //  spacing (`"kms_key_version" : 3`), layout, or on the key being named at all: #4457)
+    const rotate = (text) => JSON.stringify({ ...JSON.parse(text), kms_key_version: 2 });
+    writeFileSync(join(d2, "app.json"), rotate(readFileSync(S.APP_FILE, "utf8")));
     ok(S.readApp(join(d2, "app.json")).kmsKeyVersion === 2 && S.unitArgs(S.readApp(join(d2, "app.json"))).kmsKeyVersion === "2", "a one-line rotation of app.json to key version 2 reaches the controller as 2");
+    {
+      const { kms_key_version: _, ...rest } = JSON.parse(readFileSync(S.APP_FILE, "utf8"));
+      for (const [what, text] of [["a space before its colon", JSON.stringify({ ...rest, kms_key_version: 3 }).replace('"kms_key_version":', '"kms_key_version" : ')],
+        ["one key per line", JSON.stringify({ ...rest, kms_key_version: 3 }, null, 2)], ["no kms_key_version (1)", JSON.stringify(rest)]]) {
+        writeFileSync(join(d2, "app.json"), text);
+        ok(S.readApp(join(d2, "app.json")).kmsKeyVersion !== 2, `an app.json with ${what} reads as another key version before the rotation`);
+        writeFileSync(join(d2, "app.json"), rotate(text));
+        ok(S.readApp(join(d2, "app.json")).kmsKeyVersion === 2 && S.readApp(join(d2, "app.json")).appId === "6050750", `an app.json with ${what} rotates to key version 2 (#4457)`);
+      }
+    }
     for (const [what, body] of [["not JSON", "{"], ["no app_id", "{}"], ["an app_id that isn't a number", JSON.stringify({ app_id: "1; x" })],
       ["an installation_id that isn't a number", JSON.stringify({ app_id: 1, installation_id: "7 x" })],
       ...[0, 1.5, "2", null, 10000].map((v) => [`a kms_key_version of ${JSON.stringify(v)}`, JSON.stringify({ app_id: 1, kms_key_version: v })]),

@@ -374,10 +374,8 @@ export class TokState {
       inStr = false; quote = "";
       for (let i = 0; i < text.length; i++) {
         const x = text[i];
-        // (an escaped character is the string's, a quote too, as in the scan above)
-        if (x === "\\" && i + 1 < text.length) {
-          out += x + text[++i];
-        } else if (x === '"' || x === "'") {
+        if (x === "\\") { out += text.slice(i, i + 2); i++; continue; }
+        if (x === '"' || x === "'") {
           if (!inStr) { inStr = true; quote = x; } else if (x === quote) inStr = false;
           out += x;
         } else if (x === "#" && !inStr) {
@@ -669,7 +667,8 @@ export class TokState {
           continue again;
         }
 
-        const isPunct = c === C.colon || c === C.rbrace || c === C.bang || c === C.lbrace;
+        // "!=" is an operator, not a conversion's "!": it doesn't end the expression's text.
+        const isPunct = c === C.colon || c === C.rbrace || (c === C.bang && !(this.cur < this.inp && this.buf[this.cur] === C.eq)) || c === C.lbrace;
         if (isPunct && this.insideFString() && cur_tok.curly_bracket_expr_start_depth >= 0) {
           const cursor = cur_tok.curly_bracket_depth - (c !== C.lbrace ? 1 : 0);
           const cursorInFormatWithDebug = cursor === 1 && (cur_tok.in_debug || cur_tok.in_format_spec);
