@@ -14,6 +14,34 @@ const SHA = (c) => c.repeat(64).slice(0, 64);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SMALL = { ...W.D11, chunk: 10, page: 10, planPage: 100, validatePage: 10, backoffMin: 10, backoffMax: 20, fails: 10, deadlineMs: 900_000 };
 const OLD = { ...SMALL, chunk: 1000 };
+// (the stall watchdog's window, and how often it looks)
+const STALL_MS = 120_000, STALL_POLL_MS = 100;
+// (progress inside a case: every replay step (REPLAY.before, whoever sets it) counted too, so a long replay that keeps
+// stepping is never taken for a hang)
+let steps = 0;
+{
+  let inner = W.REPLAY.before ?? null;
+  Object.defineProperty(W.REPLAY, "before", {
+    configurable: true,
+    get: () => (inner ? async (...a) => { steps++; return inner(...a); } : inner),
+    set: (f) => { inner = f; },
+  });
+}
+
+/** Runs case `t`, watched: true when it made no progress (no check, no workspace made, no replay step) for `stallMs`, as a hang; never a
+ *  budget on its whole time, which a slower or busier computer would pass (n8Meter takes over a minute on an idle
+ *  4-CPU one). A case that throws is a failed check, not a stall. */
+async function runCase(t, stallMs) {
+  let timer;
+  return Promise.race([t().then(() => false), new Promise((res) => {
+    let seen = -1, since = 0;
+    timer = setInterval(() => {
+      const now = results.length + n + steps;
+      if (now !== seen) { seen = now; since = 0; return; }
+      if ((since += STALL_POLL_MS) >= stallMs) res(true);
+    }, STALL_POLL_MS);
+  })]).catch((e) => { check(false, `${t.name}: threw ${e?.stack ?? e}`); return false; }).finally(() => clearInterval(timer));
+}
 
 /** An entry's fields that a move decides (not its times, which each run takes from its own clock). */
 const shape = (e, ids = false) => J({ path: e.path, kind: e.kind, ...(ids ? { ident: e.ident ?? null, fid: e.fid ?? null } : {}), ref: e.ref ?? null, nkey: e.nkey ?? null, size: e.size ?? null, sha256: e.sha256 ?? null, trashed: e.trashed ? e.trashed.from : null, remote: !!e.remote });
@@ -1466,13 +1494,25 @@ export async function run(only = "") {
     return results;
   }
   W.configureD11(SMALL);
+  // (the watchdog itself, at a small window: a case that keeps making progress for longer than the window is never
+  // called stalled, as a slow computer's n8Meter mustn't be; one that makes none for the window is named)
+  if (!only || only === "case:watchdog") {
+    const slow = async () => { for (let i = 0; i < 12; i++) { await sleep(250); steps++; } };
+    const quiet = async () => { await sleep(2500); };
+    const r0 = results.length;
+    const slowStalled = await runCase(slow, 1000);
+    const quietStalled = await runCase(quiet, 1000);
+    results.splice(r0);
+    check(!slowStalled, `the case watchdog: a case making progress for 3 s is never called stalled at a 1 s window (${slowStalled})`);
+    check(quietStalled, `the case watchdog: a case with no progress for 2.5 s is named stalled at a 1 s window (${quietStalled})`);
+    if (only === "case:watchdog") return results;
+  }
   // (WIDE=case:<name>,<name>: those cases alone)
   const pick = String(only).startsWith("case:") ? String(only).slice(5).split(",") : null;
   for (const t of [astraIndependent, astraNestedSettled, astraParentFile, astraConfirmedParent, astraMappedParent, n8MovesOn, n8Stays, n8StaysY, n8Nfc, n8Folder, n8Planned, n8Unobstructed, n8Vacate, n8Caps, n8CapsNames, n8CapsTx, n8Meter, n8Crashes, n8Legacy, n8EqualDepth, localLarge, localStuckAndReload, localPreflightAbandoned, fenceParticipation, confirmedRename, confirmedHalfMoved, swap, cycle3, nested, deep, direct1, destNested, siblings, mixed, nestedRestoreRename, disjointRestore, writeInRestored, secondRefused, confirmedReload, frozenRevision, fencedAndUnplanned, deadlines, caps, debtsReplayed, capDuringSweeps, stagedIndexed, localTakeover, persistentFailure, forgetPlain, forgetMovedOut, forgetMovedBetweenPages, forgetProducerComplete, localDuringRebuildView]) {
     if (pick && !pick.includes(t.name)) continue;
-    // (each case at most 2 minutes: one that hangs is named, and the rest go on)
-    let timer;
-    try { await Promise.race([t(), new Promise((_, no) => { timer = setTimeout(() => no(new Error("timed out after 120 s")), 120_000); })]); } catch (e) { check(false, `${t.name}: threw ${e?.stack ?? e}`); } finally { clearTimeout(timer); }
+    // (a case that hangs is named (runCase: no progress for STALL_MS); the cases after a stalled one aren't run)
+    if (await runCase(t, STALL_MS)) { check(false, `${t.name}: no progress for ${STALL_MS / 1000} s (no check, no workspace made, no replay step): stalled; the cases after it not run (it may still be writing)`); break; }
     W.Workspace.rewriteCut = null;
     W.setConfirmedCut(null);
     W.REPLAY.before = null;
