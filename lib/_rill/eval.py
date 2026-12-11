@@ -235,6 +235,8 @@ class Session:
         # (each running evaluate()'s continuation stack, outermost first: the calls whose arguments are being
         # evaluated, which with() reads for R's frames)
         self.stacks = []
+        # (the evaluator depth, len(stacks), at which each closure-in-R builtin's body began, innermost last)
+        self._bodies = []
 
     def warn(self, message, call=None):
         if call is None and self.scopes:
@@ -922,6 +924,9 @@ class Session:
         that is a closure in R while its arguments run (mean(as.integer("a"))), or a closure-in-R builtin's frame
         call; None at top level.  A function or builtin a builtin called (lapply()'s FUN,
         do.call("as.integer", ...)) R names by that builtin's own call, which Rill doesn't keep: None there too."""
+        if self._bodies and self._bodies[-1] == len(self.stacks):
+            # (a closure-in-R builtin's body is running, with no evaluation inside it since: its warning is its own)
+            return None
         for konts in reversed(self.stacks):
             for k in reversed(konts):
                 if k[0] in ("closure", "closure_exit"):
@@ -1375,12 +1380,19 @@ class Session:
                 # with a dim, such as Dates made from a one-way table, keeps its own class's handling)
                 _array_checked(self, f, e)
         before = len(self.warnings)
+        # (a builtin that is a closure in R names its own call-less warnings, outer()'s FUN(X, Y, ...) among them:
+        # while its body runs, _context_call leaves them call-less for it)
+        body = name is not None and self._r_closure(name)
+        if body:
+            self._bodies.append(len(self.stacks))
         try:
             return f(self, e, args)
         except RError as err:
             _as_method(e, err)
             raise
         finally:
+            if body:
+                self._bodies.pop()
             method = _method_of(e)
             if method is not None:
                 # (a method's warnings name the method: "In mean.default("a") :")

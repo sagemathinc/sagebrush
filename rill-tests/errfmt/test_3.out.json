@@ -137,6 +137,12 @@
    "status": 1,
    "stderr": "Error in ifelse(TRUE, stop(\"y\"), 0) : y\nCalls: f -> ifelse\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "warncall-outer-under-print",
+   "status": 0,
+   "stderr": "Warning message:\nIn FUN(X, Y, ...) : probable complete loss of accuracy in modulus\nWarning message:\nIn FUN(X, Y, ...) : probable complete loss of accuracy in modulus\nWarning message:\nIn FUN(X, Y, ...) : probable complete loss of accuracy in modulus\n",
+   "stdout": "     [,1]\n[1,]    0\n     [,1]\n[1,]    0\n"
   }
  ],
  "file": "rill-tests/errfmt/test_3.R",

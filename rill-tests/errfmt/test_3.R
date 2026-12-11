@@ -84,3 +84,8 @@ ifelse(c(TRUE, FALSE), 1, as.integer("z"))
 #-- warncall-ifelse-error
 f <- function() ifelse(TRUE, stop("y"), 0)
 f()
+#-- warncall-outer-under-print
+print(outer(1e300, 3, "%%"))
+x <- outer(1e300, 3, "%%")
+f <- function() print(outer(1e300, 3, "%%"))
+f()
