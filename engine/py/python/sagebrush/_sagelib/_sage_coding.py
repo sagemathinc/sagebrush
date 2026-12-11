@@ -3,7 +3,13 @@ generalized Reed-Solomon and random codes), the encoder/decoder/channel
 framework (AbstractCode, AbstractLinearCode, Encoder, Decoder, Channel),
 syndrome, nearest neighbor, information set, Gao, Berlekamp-Welch and
 error-erasure decoding, channels, linear rank metric codes; linear feedback
-shift registers and Berlekamp-Massey; classical cryptosystems."""
+shift registers and Berlekamp-Massey; classical cryptosystems.
+
+Known difference: over a finite field given by a modulus whose root is not primitive (GF(9) with
+a^2 = -1), Sage's multiplicative generator comes from its finite-field library by a rule that its
+output does not show. So a Hamming code's columns, and a BCH code's generator polynomial for an
+explicitly given root, can differ there from Sage's (equivalent codes, not equal ones). Every field
+with a primitive modulus, the default fields included, agrees."""
 
 import itertools
 import random as _random
@@ -53,7 +59,9 @@ def _field_digit(F, i, p, z):
 def _codeword_generator(F):
     # (Sage orders codewords by its multiplicative generator; for a modulus whose root isn't primitive,
     # Sage's choice follows no rule visible from outside -- GF(9) with a^2 = -1 gives 2*a + 2, ours a + 1 --
-    # so the order there can differ; every default field agrees)
+    # so the order there can differ; every default field agrees. A known difference, ruled P2 (audit
+    # B1337 items 1 and 2): Hamming codes' columns and a BCH code's polynomial over an explicitly given
+    # root in such a field can differ from Sage's, the codes being equivalent; see the module docstring and issue #9187)
     return F.multiplicative_generator()
 
 
@@ -2310,6 +2318,13 @@ class GRSGuruswamiSudanDecoder(GRSGaoDecoder):
         Traceback (most recent call last):
         ...
         ValueError: The decoding radius must be less than the Johnson radius (which is 6.00)
+
+    Every codeword within tau is returned. Sage 10.10 returns [] for this word, missing (1, 1, 1) at
+    distance 1, which its own parameters (1, 1) guarantee (audit B1337 item 5, ruled a miss in Sage)::
+
+        sage: C = codes.GeneralizedReedSolomonCode([GF(3)(i) for i in range(3)], 1)
+        sage: C.decoder("GuruswamiSudan", tau=1).decode_to_code(vector(GF(3), (0, 1, 1)))  # sagebrush only
+        [(1, 1, 1)]
     """
 
     def __init__(self, code, tau=None, parameters=None, interpolation_alg=None, root_finder=None):
