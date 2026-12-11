@@ -39,7 +39,7 @@
 export const ALLOWED_DOT = ".local/share/sagebrush/";
 export const TRASH = ".local/share/sagebrush/trash/";
 export const VERSIONS_MAX = 64;
-export const FILE_MAX = 7 * 1024 * 1024; // (the facade's per-file cap, contract v1.5.3: TOO_LARGE above it)
+export const FILE_MAX = 64 * 1024 * 1024; // (the facade's per-file cap: TOO_LARGE above it)
 
 const fault = (code, message, extra = {}) => Object.assign(new Error(message ?? code), { code, ...extra });
 
