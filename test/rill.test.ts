@@ -4138,3 +4138,53 @@ print(json.dumps(out))
   assert.deepEqual(got, ["refused", "refused", "refused", "supply both 'x' and 'y' or a matrix-like 'x'", "supply both 'x' and 'y' or a matrix-like 'x'",
     "refused", "refused", "refused", "missing observations in cov/cor", "no complete element pairs", "'x' is empty", "refused"]);
 });
+
+// (the checks for missing observations read a matrix's or data frame's storage in place: a 70,000-row input, all NA
+// or all complete, allocates no copy of its rows; measured with tracemalloc around cor's and cov's check alone)
+test("cor() and cov() of a large matrix or data frame check for missing observations without copying rows", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+import _rill.stats as S
+from _rill.eval import Session, NotSupported, RError
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+N = 70000
+for e in parse("m <- matrix(NA_real_, %d, 1); m2 <- matrix(1, %d, 2); d <- data.frame(a = rep(NA_real_, %d)); d2 <- data.frame(a = rep(1, %d), b = rep(2L, %d))" % ((N,) * 5)):
+    s.evaluate(e)
+mem.SMALL_BYTES = 0
+real = S._two
+peak = [0]
+def measured(*a):
+    tracemalloc.start()
+    try:
+        return real(*a)
+    finally:
+        peak[0] = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
+S._two = measured
+out = []
+for code in ('cor(m, use = "all.obs")', 'cov(m, use = "complete.obs")', 'cor(d, use = "all.obs")', 'cov(d, use = "complete.obs")',
+             'cor(m2, use = "all.obs")', 'cor(m2, use = "complete.obs")', 'cov(d2, use = "all.obs")', 'cor(d2, use = "complete.obs")'):
+    tree = parse(code)[0]
+    peak[0] = 0
+    try:
+        s.evaluate(tree)
+        got = "ran"
+    except NotSupported:
+        got = "refused"
+    except RError as e:
+        got = e.message
+    out.append([code, got, peak[0]])
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.deepEqual(got.map((g: any) => g[1]), ["missing observations in cov/cor", "no complete element pairs",
+    "missing observations in cov/cor", "no complete element pairs", "refused", "refused", "refused", "refused"]);
+  for (const [code, , peak] of got) {
+    assert.ok(peak < 64 * 1024, `${code}: allocated ${peak} bytes while checking ${70000} rows`);
+  }
+});

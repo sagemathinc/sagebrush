@@ -595,6 +595,17 @@ def _pair_values(v, which, call):
     return _numeric_elements(v)
 
 
+class _ColumnView:
+    """One column of a matrix's column-major storage, indexed in place (no copy)."""
+    __slots__ = ("data", "start")
+
+    def __init__(self, data, start):
+        self.data, self.start = data, start
+
+    def __getitem__(self, i):
+        return self.data[self.start + i]
+
+
 def _two(sess, call, x, y, use, method, cor):
     """cov(x, y) or cor(x, y) of two vectors (None for NA)."""
     if y is NULL:
@@ -611,23 +622,24 @@ def _two(sess, call, x, y, use, method, cor):
                        for c in cols):
                 raise RError("'x' must be numeric" if cor else "is.numeric(x) || is.logical(x) is not TRUE", call)
             # (R's errors for missing observations come before any result, so they stay catchable: all.obs with no
-            # elements or with an NA or NaN, complete.obs with no complete row)
+            # elements or with an NA or NaN, complete.obs with no complete row; read in place, nothing is copied)
             dim = x.attrs.get("dim")
             if use in ("all.obs", "complete.obs") and (frame or len(dim.data) == 2):
                 if frame:
-                    rows = [] if empty_frame else [list(r) for r in zip(*(c.data for c in cols))]
+                    stores = [c.data for c in cols]
+                    nr = 0 if empty_frame or not stores else len(stores[0])
                 else:
                     nr, nc = dim.data
-                    rows = [[x.data[i + j * nr] for j in range(nc)] for i in range(nr)] if nc else []
+                    stores = [_ColumnView(x.data, j * nr) for j in range(nc)]
 
                 def missing(e):
                     return e is None or isinstance(e, float) and e != e
                 if use == "all.obs":
-                    if not rows:
+                    if not nr or not stores:
                         raise RError("'x' is empty", call)
-                    if any(missing(e) for r in rows for e in r):
+                    if any(missing(s[i]) for s in stores for i in range(nr)):
                         raise RError("missing observations in cov/cor", call)
-                elif not any(not any(missing(e) for e in r) for r in rows):
+                elif not stores or not any(all(not missing(s[i]) for s in stores) for i in range(nr)):
                     raise RError("no complete element pairs", call)
             raise NotSupported("cor() and cov() of a matrix or data frame")
         raise RError("supply both 'x' and 'y' or a matrix-like 'x'", call)
