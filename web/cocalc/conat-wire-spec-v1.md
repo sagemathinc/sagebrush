@@ -118,6 +118,9 @@ cocalc-ai CI gets a test-only reference client written to this spec. It runs aga
 
 ## v1 clarifications (pinned by CoCalc's side, Dec 11 2026)
 
+Where these differ from §1/§5 above, these win. The body above is kept byte for byte as bundled, so its older
+wording on subscriptions, the lease and `rm` is superseded here, never to be read alone.
+
 - **Subscriptions:** a page may subscribe to `P`, or to any subject starting with `P.`, where `P` is its
   `page_reply_prefix`. Wildcards are allowed only after `P.`. It is never an exact `{P, P.*}` check, so §2's
   `P.<id>.*` is allowed.
