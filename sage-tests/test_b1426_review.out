@@ -1,0 +1,31 @@
+1-cycles after a transposition 2
+a trailing 1-cycle 2
+a leading 1-cycle 2
+longer one-line, in False
+one-line, in (True, True)
+NaN size ValueError
+negative fractional index TypeError: no conversion of this rational to integer
+positive fractional index TypeError: no conversion of this rational to integer
+rational domain 11
+domain 1, 2, 3 6
+longer combinatorial permutation AssertionError: 
+longer rational one-line AssertionError: 
+longer one-line AssertionError: 
+1-cycle 0 outside the domain 1
+1-cycle -2 outside the domain 1
+rational values [1, 1/2]
+a root of unity zeta3
+S23 representatives 1255
+S23 character 1255
+S23 representation [1, 1, 1]
+unknown implementation NotImplementedError: only seminormal, orthogonal and specht are implemented
+seminormal [2, 0, -1]
+over QQ [2, 0, -1]
+p-adic size, negative valuation ValueError: cannot form an integer out of a p-adic field element with negative valuation
+p-adic alternating size, negative valuation ValueError: cannot form an integer out of a p-adic field element with negative valuation
+index -1 of degree 1 ValueError: index n must be in {1,..,1}
+index 0 of degree 4 ValueError: index n must be in {1,..,5}
+no generators ValueError: you must specify gens or gap_group
+no generators, a list 1
+index 6 of degree 4 ValueError: index n must be in {1,..,5}
+character table ring Cyclotomic Field of order 1 and degree 1

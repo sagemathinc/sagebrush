@@ -82,10 +82,11 @@ def _named_degree(n):
 def _domain_size(n):
     """The n of SymmetricGroup(n) and AlternatingGroup(n), as Sage takes it:
     3, '3', 3.0 and QQ(4) are sizes; 3/2 and 2.5 are TypeErrors (they were
-    truncated to 1 and 2), and a negative size is a ValueError."""
+    truncated to 1 and 2), and a negative size is a ValueError, as are NaN
+    and a p-adic of negative valuation (Integer's own ValueErrors)."""
     try:
         k = _named_degree(n)
-    except (TypeError, ValueError):
+    except TypeError:
         raise TypeError("domain (=%s) must be an integer >= 0 or a finite set (but domain has type %s)" % (n, type(n)))
     if k < 0:
         raise ValueError("domain (=%s) must be an integer >= 0 or a list" % n)
@@ -121,6 +122,17 @@ def _cycles_of(g):
     raise TypeError("cannot make a permutation from %r" % (g,))
 
 
+def _one_line(g):
+    """Whether g is a permutation in one-line notation (a list of images, or
+    a combinatorial Permutation), not cycles or an element."""
+    if isinstance(g, (str, PermutationGroupElement)):
+        return False
+    try:
+        return _cycles_of(g) is None
+    except (TypeError, ValueError):
+        return False
+
+
 def _images(g, n=None, exact_domain=False, disjoint=False):
     """0-based images, padded to n when given.  Cycles that repeat a point
     are read as Sage reads a group's generators: each cycle's maps apply in
@@ -147,7 +159,7 @@ def _images(g, n=None, exact_domain=False, disjoint=False):
                 # (a fixed point named outside a given domain is dropped, as
                 # Sage drops (2,) in PermutationGroup([[(2,)]], domain=[1]);
                 # the string '(2)' and a moved point stay refused)
-                cyc = [c for c in cyc if len(c) != 1 or c[0] <= n]
+                cyc = [c for c in cyc if len(c) != 1 or 1 <= c[0] <= n]
             m = max((max(c) for c in cyc if c), default=0)
             if exact_domain and m > n:
                 raise ValueError("invalid list of cycles to initialize a permutation")
@@ -160,7 +172,10 @@ def _images(g, n=None, exact_domain=False, disjoint=False):
                     if disjoint and x in seen:
                         raise ValueError("the cycles of %r are not disjoint" % (g,))
                     seen.add(x)
-                    im[x - 1] = c[(i + 1) % len(c)] - 1
+                    if len(c) > 1:
+                        # (a 1-cycle only names a point: it fixes nothing a
+                        # cycle before it moved, as in Sage)
+                        im[x - 1] = c[(i + 1) % len(c)] - 1
             if not disjoint and sorted(im) != list(range(m)):
                 raise ValueError("the cycles of %r are not a permutation" % (g,))
     if n is not None and len(im) < n:
@@ -187,9 +202,10 @@ class PermutationGroupElement:
             if g != 1:
                 raise ValueError("invalid data to initialize a permutation")
             g = []
-        elif parent is not None and isinstance(g, list) and len(g) > n and g and \
-                all(isinstance(v, int) and not isinstance(v, bool) for v in g):
-            # (a one-line permutation longer than the group's degree: Sage's AssertionError, never cut to fit)
+        elif parent is not None and _one_line(g) and len(g) > n:
+            # (a one-line permutation longer than the group's degree, a list of
+            # any numbers or a combinatorial Permutation: Sage's
+            # AssertionError, never cut to fit)
             raise AssertionError()
         im = _images(g, n, disjoint=parent is None)
         if parent is not None and len(im) > n:
@@ -736,6 +752,10 @@ class PermutationGroup:
         return G
 
     def __contains__(self, g):
+        if _one_line(g) and len(g) > self._n:
+            # (a one-line permutation longer than the degree is not one of its
+            # elements, as in Sage, whatever it fixes)
+            return False
         try:
             im = _images(g, self._n)
         except (TypeError, ValueError):
@@ -1211,10 +1231,13 @@ class SymmetricGroup(_Named):
     """
     def __new__(cls, n):
         if isinstance(n, (list, tuple, range, set, frozenset)):
-            # (a finite domain: 1, ..., k as SymmetricGroup(k); other labels are not modelled)
-            pts = sorted(set(n), key=repr) if not all(isinstance(v, int) for v in n) else sorted(set(n))
+            # (a finite domain: 1, ..., k in this order is SymmetricGroup(k), its
+            # points numbers equal to them (QQ(2) is 2); any other order, labels
+            # or a repeated point are not modelled, and refused rather than
+            # reordered: Sage keeps [3, 2, 1] in its order)
+            pts = sorted(n) if isinstance(n, (set, frozenset)) else list(n)
             if pts != list(range(1, len(pts) + 1)):
-                raise NotImplementedError("SymmetricGroup on a domain other than 1, ..., n is not supported yet")
+                raise NotImplementedError("SymmetricGroup on a domain other than 1, ..., n in this order is not supported yet")
             n = len(pts)
         n = _domain_size(n)
         return _named("symmetric", n, cls, "Symmetric group of order %d! as a permutation group" % n)
@@ -1222,10 +1245,10 @@ class SymmetricGroup(_Named):
     def __init__(self, n):
         pass
 
-    def _class_partitions(self):
+    def _class_partitions(self, bound=None):
         """Its conjugacy classes' cycle types, in Sage's order (each partition's parts, largest first,
-        lexicographically increasing), bounded first (_SN_CLASSES_MAX)."""
-        return _sn_partitions(int(self.degree()))
+        lexicographically increasing), bounded first (_SN_CLASSES_LIST_MAX, or bound)."""
+        return _sn_partitions(int(self.degree()), bound)
 
     def conjugacy_classes_representatives(self):
         """One permutation of each cycle type, its cycles on 1, 2, ... in turn, in Sage's order.
@@ -1255,10 +1278,11 @@ class SymmetricGroup(_Named):
             [ 2  0 -1]
             [ 1  1  1]
         """
-        from sage_all import matrix, ZZ
-        ps = self._class_partitions()
+        from sage_all import matrix, CyclotomicField
+        ps = self._class_partitions(_SN_CLASSES_MAX)
         memo = {}
-        return matrix(ZZ, [[_mn_value(la, mu, memo) for mu in ps] for la in ps])
+        # (over the cyclotomic field of order 1, QQ as a number field, as Sage's: its characters' values are rational)
+        return matrix(CyclotomicField(1), [[_mn_value(la, mu, memo) for mu in ps] for la in ps])
 
     def irreducible_characters(self):
         """The irreducible characters, in character_table's order.
@@ -1285,15 +1309,19 @@ class SymmetricGroup(_Named):
 # The most conjugacy classes (partitions of n) whose character table Sagebrush computes: p(22) = 1002, a table of
 # about a million entries
 _SN_CLASSES_MAX = 1024
+# The most it lists (class representatives, one character's values): p(31) = 6842 (one value per class)
+_SN_CLASSES_LIST_MAX = 8192
 
 
-def _sn_partitions(n):
+def _sn_partitions(n, bound=None):
     """The partitions of n (parts largest first), lexicographically increasing, as Sage orders S_n's classes;
-    refused past _SN_CLASSES_MAX of them, before any is listed beyond the bound."""
+    refused past bound of them (_SN_CLASSES_LIST_MAX; the character table's _SN_CLASSES_MAX), before any is
+    listed beyond the bound."""
+    bound = _SN_CLASSES_LIST_MAX if bound is None else bound
     out = []
 
     def gen(rest, top, pre):
-        if len(out) > _SN_CLASSES_MAX:
+        if len(out) > bound:
             return
         if rest == 0:
             out.append(tuple(pre))
@@ -1301,8 +1329,10 @@ def _sn_partitions(n):
         for p in range(1, min(rest, top) + 1):
             gen(rest - p, p, pre + [p])
     gen(n, n, [])
-    if len(out) > _SN_CLASSES_MAX:
-        raise NotImplementedError("the character table of SymmetricGroup(%d) is not supported yet (more than %d conjugacy classes)" % (n, _SN_CLASSES_MAX))
+    if len(out) > bound:
+        if bound == _SN_CLASSES_MAX:
+            raise NotImplementedError("the character table of SymmetricGroup(%d) is not supported yet (more than %d conjugacy classes)" % (n, bound))
+        raise NotImplementedError("the conjugacy classes of SymmetricGroup(%d) are not supported yet (more than %d of them)" % (n, bound))
     return sorted(out)
 
 
@@ -1341,11 +1371,15 @@ class ClassFunction:
     """
 
     def __init__(self, G, values):
-        values = list(values)
-        if len(values) != len(G._class_partitions()):
-            raise ValueError("a class function of %r needs %d values" % (G, len(G._class_partitions())))
+        import itertools
+        k = len(G._class_partitions())
+        # (read bounded: one value per class, and one more to tell a longer list)
+        values = list(itertools.islice(iter(values), k + 1))
+        if len(values) != k:
+            raise ValueError("a class function of %r needs %d values" % (G, k))
         from sage_all import ZZ
-        self._G, self._v = G, [ZZ(v) for v in values]
+        # (integers in ZZ; any other value (1/2, a root of unity) kept as given, as Sage's class functions take them)
+        self._G, self._v = G, [ZZ(v) if isinstance(v, int) and not isinstance(v, bool) else v for v in values]
 
     def __repr__(self):
         return "Character of %r" % (self._G,)
@@ -1382,14 +1416,20 @@ class SymmetricGroupRepresentation:
 
     def __init__(self, partition, implementation="specht", ring=None, cache_matrices=True):
         from _sage_combinat import Partition
+        if implementation not in ("specht", "seminormal", "orthogonal"):
+            raise NotImplementedError("only seminormal, orthogonal and specht are implemented")
         self._p = Partition(partition)
-        self._impl = implementation
+        self._impl, self._ring = implementation, ring
 
     def __repr__(self):
         return "%s representation of the symmetric group corresponding to %s" % (
             {"specht": "Specht", "seminormal": "Seminormal", "orthogonal": "Orthogonal"}.get(self._impl, self._impl), self._p)
 
     def to_character(self):
+        from sage_all import ZZ, QQ
+        if self._ring is not None and self._ring is not ZZ and self._ring is not QQ:
+            # (its character over another ring, GF(2) say, is Sage's GAP error: not modelled)
+            raise NotImplementedError("the character of a symmetric group representation over %s is not supported yet" % (self._ring,))
         G = SymmetricGroup(int(self._p.size()))
         ps = G._class_partitions()
         memo, la = {}, tuple(int(v) for v in self._p)
@@ -1478,7 +1518,10 @@ class MathieuGroup(_Named):
 
 
 def _field_size(q):
-    """q of PSL(2, q) and PGL(2, q): an integer (7/2 was truncated to 3)."""
+    """q of PSL(2, q) and PGL(2, q): an integer (7/2 was truncated to 3); a
+    p-adic number is no field size (Sage's GAP refuses it)."""
+    if type(q).__module__ == "_sage_padic":
+        raise ValueError("q must be a prime power or a finite field")
     try:
         return _named_degree(q)
     except (TypeError, ValueError):
@@ -1569,12 +1612,22 @@ class TransitiveGroup(_Named):
     """
 
     def __new__(cls, n, k):
-        if int(k) < 1:
+        # (k as Integer(k) takes it: -3/2 and 3/2 are TypeErrors, not truncated)
+        k = _named_degree(k)
+        if k < 1:
             # (the engine reads a negative k as no k and answers the count;
-            # an index below 1 is the same ValueError as one past the end)
+            # an index below 1 is Sage's ValueError, as one past the end)
             count = _call("transitive_group", n=int(n))
-            raise ValueError("there are %d transitive groups of degree %d, not %d" % (count, int(n), int(k)))
-        r = _call("transitive_group", n=int(n), k=int(k))
+            raise ValueError("index n must be in {1,..,%d}" % count)
+        try:
+            r = _call("transitive_group", n=int(n), k=int(k))
+        except ValueError as e:
+            # (an index past the last: Sage's message, the engine's count in it)
+            import re
+            m = re.match(r"there are (\d+) transitive groups of degree \d+, not -?\d+$", str(e))
+            if m is None:
+                raise
+            raise ValueError("index n must be in {1,..,%s}" % m.group(1)) from None
         G = object.__new__(cls)
         PermutationGroup.__init__(G, [PermutationGroupElement._make(g) for g in r["gens"]], domain=range(1, int(n) + 1))
         G._text = "Transitive group number %d of degree %d" % (int(k), int(n))
