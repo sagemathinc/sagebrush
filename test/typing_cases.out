@@ -144,3 +144,4 @@ dict[int, G] int | G list[U]
 list[U] True list[float] list[U]
 TypeError type_params must be a tuple
 TypeError type_params must be a tuple
+list[int] dict[int, str]

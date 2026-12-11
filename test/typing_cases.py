@@ -521,3 +521,26 @@ def tuple_proxies_and_iterators():
 
 
 tuple_proxies_and_iterators()
+
+
+# ---- final review of #6498: the unpacked args' iterator is iterated through its own __next__, even when it is a list
+def unpacked_iterator_that_is_a_list():
+    from typing import TypeVar
+    T = TypeVar("T")
+
+    class I(list):
+        def __iter__(self): return self
+        def __next__(self): return next(self.types)
+
+    class Args(tuple):
+        def __iter__(self):
+            it = I([42])
+            it.types = map(type, list.__iter__(it))
+            return it
+
+    class U:
+        __typing_unpacked_tuple_args__ = Args((int,))
+    print(list[T][U()], dict[T, str][U()])
+
+
+unpacked_iterator_that_is_a_list()

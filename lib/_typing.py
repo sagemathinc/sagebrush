@@ -937,11 +937,13 @@ def _unpack_args(item):
         if not isinstance(arg, type):
             subargs = _unpacked_tuple_args(arg)
             # (its real size and last item, as CPython's PyTuple_GET_SIZE and PyTuple_GET_ITEM, neither copied; then
-            # extended through its own iterator, as CPython's)
+            # extended through its own iterator, as CPython's: a for loop, which asks the iterator's __next__ even when
+            # it is a list, where the runtime's list.extend would read its stored items)
             if _is_tuple(subargs):
                 n = tuple.__len__(subargs)
                 if not (n and tuple.__getitem__(subargs, n - 1) is ...):
-                    newargs.extend(iter(subargs))
+                    for x in subargs:
+                        newargs.append(x)
                     continue
         newargs.append(arg)
     return tuple(newargs)
