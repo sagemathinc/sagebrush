@@ -269,8 +269,8 @@ function session(opts = {}) {
 // the file again or the file is gone; never a removal or move of the other writer's version, which Python never saw
 {
   // (Python's write to f.txt refused for good: the project's version changed meanwhile, and the push has finished)
-  const conflicted = async (extra) => {
-    const s = session();
+  const conflicted = async (extra, opts) => {
+    const s = session(opts);
     s.fs.put("/course/hw1/f.txt", "orig");
     if (extra) extra(s);
     await s.readAll("/course/hw1/f.txt");
@@ -309,6 +309,20 @@ function session(opts = {}) {
     s.fs.put("/course/hw1/g.txt", "g");
     const r2 = await s.req("rename", { from: "/course/hw1/g.txt", to: "/course/hw1/f.txt" });
     ok(r2 === true && dec(s.fs.get("/course/hw1/f.txt")) === "g", `…and a move onto its name now is a plain move (the old failure is gone) (${JSON.stringify(r2)})`);
+  }
+  {
+    // (sec2's round 1: a merge read under a write isn't Python reading the file. An r+ write of one byte after the
+    // conflict, stopped during its merge read (EIO, nothing written), then rm: still ECONFLICT, theirs kept)
+    let stop = false;
+    const s = await conflicted(undefined, { cancelled: () => stop });
+    const o = await s.req("openw", { path: "/course/hw1/f.txt", create: false, trunc: false, excl: false });
+    const read = s.fs.read.bind(s.fs);
+    s.fs.read = async (...args) => { const r = await read(...args); stop = true; return r; };
+    const w = await s.req("write", { path: "/course/hw1/f.txt", fid: o.fid, mode: "at", rev: o.rev, pos: 0 }, enc("X"));
+    s.fs.read = read;
+    stop = false;
+    const r = await s.req("remove", { path: "/course/hw1/f.txt", folder: false, recursive: false });
+    ok(w.error === "EIO" && r.error === "ECONFLICT" && kept(s), `an r+ write stopped in its merge read after the conflict: EIO, and the merge read doesn't count as Python reading it: rm still ECONFLICT, theirs kept (${w.error}; ${r.error})`);
   }
   {
     // (an exclusive create that lost to a file made elsewhere meanwhile)

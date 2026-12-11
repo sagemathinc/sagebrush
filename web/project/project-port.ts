@@ -434,7 +434,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     check: () => {},
     mutating,
     ws: () => ({ stat: (p: string) => stat(p) }),
-    async readCapped(p: string): Promise<{ entry: Entry; content: Uint8Array }> {
+    async readCapped(p: string, o?: { seen?: boolean }): Promise<{ entry: Entry; content: Uint8Array }> {
       const pp = proj(p);
       const w = pending.get(pp);
       if (w) return { entry: (await stat(p))!, content: w.bytes };
@@ -446,8 +446,9 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       const r = await client.read(pp);
       if (r.bytes.length > bounds.fileBytes) throw refuse("EFBIG", p, `a file of more than ${MB(bounds.fileBytes)} isn't read here`);
       used.read_bytes += r.bytes.length;
-      // (Python has the project's version now: a failed push of it no longer stands in the way of a change)
-      pushFailed.delete(pp);
+      // (Python's own read of it, given to Python: it has the project's version now, so a failed push of it no longer
+      // stands in the way of a change.  A merge read under a write (r+, append) isn't: Python never sees those bytes)
+      if (o?.seen) pushFailed.delete(pp);
       const rev = revOf(pp, r.version);
       shas.set(`${pp}\0${rev}`, r.sha256);
       return { entry: { kind: "file", fid: fidOf(pp, "file"), rev, size: r.bytes.length, updated: seen.get(`${pp}\0${rev}`) ?? 0 }, content: r.bytes };

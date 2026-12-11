@@ -72,13 +72,15 @@ export function fileHandler(port: FilePort) {
     if (e.kind !== "file") throw port.refuse("EACCES", p, "a notebook or board: open it in its editor");
     return e;
   };
-  // (the bytes of the file at p, which must still be fid: the slot if its key still holds, else one atomic read)
-  const bytesOf = async (p: string, fid: string): Promise<{ rev: number; bytes: Uint8Array }> => {
+  // (the bytes of the file at p, which must still be fid: the slot if its key still holds, else one atomic read; `seen`:
+  // Python's own read, returned to it, not the merge read under a write (audit B2035: only the first is Python having
+  // seen the project's version)
+  const bytesOf = async (p: string, fid: string, seen = false): Promise<{ rev: number; bytes: Uint8Array }> => {
     const e = dataFile(p, await stat(p), "EBADF");
     if (e.fid !== fid) throw port.refuse("EBADF", p, "the file was removed");
     if (slot && slot.path === p && slot.fid === fid && slot.rev === (e.rev ?? 0)) return slot;
     slot = null;
-    const r = await port.readCapped(p);
+    const r = await port.readCapped(p, { seen });
     if (r.entry.fid !== fid) throw port.refuse("EBADF", p, "the file was removed");
     slot = { path: p, fid, rev: r.entry.rev ?? 0, bytes: r.content };
     return slot;
@@ -153,7 +155,7 @@ export function fileHandler(port: FilePort) {
         case "read":
           return answered(
             await port.turn(p, async () => {
-              const b = (await bytesOf(p, a.fid)).bytes;
+              const b = (await bytesOf(p, a.fid, true)).bytes;
               alive(p);
               const from = Math.min(a.pos, b.length);
               return b.subarray(from, Math.min(b.length, from + a.max));
