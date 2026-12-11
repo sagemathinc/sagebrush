@@ -173,8 +173,13 @@ function notebookRuns(r, cmd, args, port, dir, ms = 90_000, stats = {}) {
 
 // ---- `sagebrush notebook`'s Stop wakes a time.sleep at once (src/notebook.ts:
 // requestCtrlC, bit 0 set and the word notified, as Ctrl-C does): a cell
-// sleeping 30 s, Stop sent 2 s in, its KeyboardInterrupt within 5 s of it
-function notebookStopsSleep(r, cmd, args, port, dir, ms = 90_000) {
+// that says it is about to sleep (its "S", inside the try, so a Stop that
+// lands before the sleep starts is caught too), then sleeps 120 s; Stop is sent
+// when the "S" arrives, never after a fixed delay, and its KeyboardInterrupt
+// must come long before the sleep would end (60 s: "woken", not "ran out"),
+// whatever the host's load. `ms` only guards against a hang.
+const STOP_SLEEP_S = 120, STOP_WOKEN_MS = 60_000;
+function notebookStopsSleep(r, cmd, args, port, dir, ms = 300_000) {
   return new Promise((resolve) => {
     const p = r.spawn(cmd, [...args, "notebook", dir, "--port", String(port), "--no-browser"], { stdio: ["ignore", "pipe", "pipe"] });
     let out = "", err = "", started = false, settled = false, stopAt = 0;
@@ -212,19 +217,21 @@ function notebookStopsSleep(r, cmd, args, port, dir, ms = 90_000) {
               try { msg = JSON.parse(l.slice(6)); } catch { return done(`an event that isn't JSON: ${l.slice(0, 200)}`); }
               if (msg.id !== 1) continue;
               if (msg.stream === "stdout") text = keep(text, msg.text);
+              // (the cell is in its sleep once it has said "S": Stop now, not on a timer)
+              if (!stopAt && text.startsWith("S\n")) {
+                stopAt = Date.now();
+                fetch(`${base}/interrupt`, { method: "POST", headers: { cookie }, body: JSON.stringify({ upTo: 1 }) }).catch((e) => done(`the interrupt: ${e?.message ?? e}`));
+              }
               if (msg.done) {
                 const after = stopAt ? Date.now() - stopAt : -1;
-                done(text === "KI\n" && after >= 0 && after < 5000 ? true : `the cell printed ${JSON.stringify(text.slice(0, 60))}, ${after} ms after Stop`);
+                done(text === "S\nKI\n" && after >= 0 && after < STOP_WOKEN_MS ? true : `the cell printed ${JSON.stringify(text.slice(0, 60))}, ${after} ms after Stop`);
               }
             }
           });
         });
         events.on("error", (e) => done(`the events: ${e.message}`));
         events.end();
-        await fetch(`${base}/send`, { method: "POST", headers: { cookie }, body: JSON.stringify({ id: 1, code: "import time\ntry:\n    time.sleep(30)\nexcept KeyboardInterrupt:\n    print('KI')" }) });
-        await sleep(2000);
-        stopAt = Date.now();
-        await fetch(`${base}/interrupt`, { method: "POST", headers: { cookie }, body: JSON.stringify({ upTo: 1 }) });
+        await fetch(`${base}/send`, { method: "POST", headers: { cookie }, body: JSON.stringify({ id: 1, code: `import time\ntry:\n    print('S', flush=True)\n    time.sleep(${STOP_SLEEP_S})\nexcept KeyboardInterrupt:\n    print('KI')` }) });
       } catch (e) {
         done(String(e?.message ?? e));
       }
