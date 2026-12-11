@@ -3,16 +3,17 @@ own symbolic engine.
 
 It covers symbols (sympy.abc's letters and symbols()), exact Rational
 numbers, sympify of a string, comparisons of numbers, arithmetic with integer
-and float powers, diff (partial derivatives too), subs, Matrix with jacobian
-and subs, conversion to NumPy arrays, and SymPy's printed and LaTeX forms of
-these expressions.  Anything else is not part of it; solve, for one, raises
-NotImplementedError when called.
+and float powers, diff (partial derivatives too), subs, expand, solve of a
+polynomial in one symbol with rational roots, Matrix with jacobian and subs,
+conversion to NumPy arrays, and SymPy's printed and LaTeX forms of these
+expressions.  Anything else is not part of it, and raises NotImplementedError
+when called.
 """
 
 import _sage_expr as _E
 
 _COVERED = ("symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, "
-            "subs and Matrix (jacobian, subs, NumPy arrays)")
+            "subs, expand, solve of a polynomial with rational roots and Matrix (jacobian, subs, NumPy arrays)")
 
 
 def _not_covered(name):
@@ -105,6 +106,10 @@ class Float(float):
         # (a number is replaced too, as SymPy's: Float(2.5).subs(2.5, 1) is 1)
         r = _subs_all(_E.SR(float(self)), args)
         return self if _same(r, _E.SR(float(self))) else _wrap(r)
+
+    def expand(self, **hints):
+        # (a number expands to itself, as SymPy's Float(0.5).expand())
+        return expand(self, **hints)
 
     def __round__(self, n=None):
         if n is None:
@@ -597,6 +602,9 @@ class Integer(int):
     def subs(self, *args):
         # (a number is replaced too, as SymPy's: Matrix([2, X]).subs(2, 5) has 5)
         return _wrap(_subs_all(_E.SR(int(self)), args))
+
+    def expand(self, **hints):
+        return expand(self, **hints)
 
     def __neg__(self):
         return Integer(-int(self))
@@ -1229,14 +1237,12 @@ def symbols(names, seq=None, **args):
     """Symbols from a string of names, as SymPy's symbols: one name gives a
     Symbol, several (or a trailing comma, a range, or seq=True) a tuple; a
     list or tuple of strings gives a list or tuple of the results."""
-    if args:
-        raise NotImplementedError("symbols(..., %s) is not part of Sagebrush's sympy, which takes the names and seq"
-                                  % ", ".join(sorted(args)))
+    _assumptions(args, "symbols")
     if not isinstance(names, str):
-        out = [symbols(n, seq=seq) for n in names]
+        out = [symbols(n, seq=seq, **args) for n in names]
         return type(names)(out) if isinstance(names, (list, tuple)) else out
     found, as_seq, ranged = _symbol_names(names)
-    result = tuple(Symbol(n) for n in found)
+    result = tuple(Symbol(n, **args) for n in found)
     # (a single result is itself unless seq, a trailing comma or a range asks for a tuple, as SymPy's: seq=False
     # overrides the comma, "x," with seq=False is x, but not a range, "x:1" with seq=False is (x0,); "x:0, y" is
     # y and "x:0" is ())
@@ -1388,9 +1394,12 @@ class Expr(object):
     def diff(self, *symbols):
         return diff(self, *symbols)
 
+    def expand(self, **hints):
+        return expand(self, **hints)
+
     @property
     def free_symbols(self):
-        return set(Symbol(str(v)) for v in self._e.variables())
+        return set(_symbol(str(v)) for v in self._e.variables())
 
     def __str__(self):
         return _Printer(False).doprint(self._e)
@@ -1404,12 +1413,35 @@ class Expr(object):
         return "$\\displaystyle %s$" % self._latex()
 
 
+def _assumptions(args, what):
+    """Whether assumptions args make a real symbol: real=True is the one
+    assumption taken (solve gives such a symbol no complex roots)."""
+    if any(k != "real" or args[k] is not True for k in args):
+        raise NotImplementedError("%s(..., %s) is not part of Sagebrush's sympy, which takes the names, seq and "
+                                  "real=True" % (what, ", ".join("%s=%r" % (k, args[k]) for k in sorted(args))))
+    return bool(args)
+
+
+_REAL_NAMES = set()  # (the names of the symbols made with real=True)
+
+
+def _symbol(name):
+    """The Symbol of a name found in an expression (free_symbols, the symbol
+    solve infers), real when a real symbol of that name was made: the engine
+    keys symbols by name, so this is the assumption the name carries."""
+    return Symbol(name, real=True) if name in _REAL_NAMES else Symbol(name)
+
+
 class Symbol(Expr):
-    """A symbol; sympy.abc has one for every letter."""
+    """A symbol; sympy.abc has one for every letter.  Symbol(name,
+    real=True) is a real symbol (but equal to the plain one of its name)."""
 
-    __slots__ = ("name",)
+    __slots__ = ("name", "_real")
 
-    def __init__(self, name):
+    def __init__(self, name, **assumptions):
+        self._real = _assumptions(assumptions, "Symbol")
+        if self._real:
+            _REAL_NAMES.add(name)
         # (the engine's symbol itself: _E.var would also bind the name in the user's globals, as Sage's var does,
         # so "a = 5; from sympy.abc import X" overwrote a (TESTS review of e8e719b3))
         _E._check_var_names((name,))
@@ -1999,8 +2031,156 @@ def diff(f, *symbols):
     return _wrap(e)
 
 
-def solve(*args, **kwds):
-    raise _not_covered("solve")
+def _expand(e, inner=False):
+    """SymPy's expand of engine expression e: products and integer powers
+    multiplied out, term by term; a term whose expanded denominator is a sum
+    is each term of its expanded numerator over that sum, as SymPy's
+    (1/(x*(x + 1)) is 1/(x**2 + x), (x + 1)/(x*(x - 1)) is x/(x**2 - x) +
+    1/(x**2 - x), with no factor cancelled)."""
+    if _opname(e) == "add":
+        return _sum(_expand(t) for t in e.operands())
+    n, d = e.numerator_denominator()
+    d = d.expand()
+    if _opname(d) != "add":
+        return e.expand()
+    n = n.expand()
+    out = []
+    for t in (n.operands() if _opname(n) == "add" else [n]):
+        # (a term of the numerator with a denominator of its own joins it to this one, and that product is expanded
+        # too, as SymPy's: (1/x + 1)/(x + 1) is 1/(x**2 + x) + 1/(x + 1))
+        nt = t.numerator_denominator()[1]
+        out.append(_expand(t / d, True) if not inner and not (nt.is_numeric() and _frac(nt) == 1) else t / d)
+    return _sum(out)
+
+
+def expand(e, **hints):
+    """e with products and integer powers multiplied out, as SymPy's expand:
+    expand((x + 1)**2) is x**2 + 2*x + 1."""
+    if hints:
+        raise NotImplementedError("expand(..., %s) is not part of Sagebrush's sympy, which takes the expression alone"
+                                  % ", ".join(sorted(hints)))
+    e = sympify(e)
+    return _wrap(_expand(e._e)) if isinstance(e, Expr) and not isinstance(e, Symbol) else e
+
+
+def _real_roots(cs):
+    """The number of distinct real roots of the polynomial with Fraction
+    coefficients cs (constant first), by Sturm's theorem: the sign changes
+    of its Sturm sequence at -oo less those at +oo."""
+    def rem(a, b):
+        a = list(a)
+        while len(a) >= len(b):
+            q = a[-1] / b[-1]
+            for i in range(len(b)):
+                a[len(a) - len(b) + i] -= q * b[i]
+            a.pop()
+        while a and a[-1] == 0:
+            a.pop()
+        return a
+    seq = [cs, [i * c for i, c in enumerate(cs)][1:]]
+    while len(seq[-1]) > 1:
+        r = rem(seq[-2], seq[-1])
+        if not r:
+            break
+        seq.append([-c for c in r])
+
+    def changes(signs):
+        signs = [v for v in signs if v]
+        return sum(1 for a, b in zip(signs, signs[1:]) if (a < 0) != (b < 0))
+    return changes([p[-1] * (-1) ** (len(p) - 1) for p in seq]) - changes([p[-1] for p in seq])
+
+
+def solve(f, *symbols, **flags):
+    """The solutions of f == 0 for one symbol, as SymPy's solve: for a
+    polynomial in that symbol with numeric coefficients whose roots are
+    rational, the distinct roots in increasing order (solve(x**2 - 4, x) is
+    [-2, 2]); a float coefficient gives Float roots, as SymPy's.  Other
+    roots (SymPy's sqrt, I and CRootOf) are not part of it, except that a
+    symbol made with real=True has no complex roots."""
+    as_dict = flags.pop("dict", False)
+    if flags:
+        raise _not_covered("solve with %s" % ", ".join("%s=%r" % (k, flags[k]) for k in sorted(flags)))
+    if isinstance(f, (list, tuple, set, dict)):
+        raise _not_covered("solve of a list of equations")
+    if len(symbols) > 1:
+        raise _not_covered("solve for several symbols")
+    if symbols and not (isinstance(symbols[0], Expr) and symbols[0]._e.is_symbol()):
+        raise _not_covered("solve for %r (not a symbol)" % (symbols[0],))
+    e = _engine(f)
+    if e is None:
+        raise TypeError("solve: %r is not an expression" % (f,))
+    vs = e.variables()
+    if not symbols:
+        if len(vs) > 1:
+            raise _not_covered("solve of an expression in several symbols without the symbol to solve for")
+        if not vs:
+            return []
+        x = _symbol(str(vs[0]))
+    else:
+        x = symbols[0]
+    name = str(x._e)
+    real = x._real if isinstance(x, Symbol) else name in _REAL_NAMES
+    if not any(str(v) == name for v in vs):
+        # (no solution for a symbol f doesn't contain, as SymPy's: solve(5, x) and solve(x - 1, y) are [])
+        return []
+    from fractions import Fraction
+    floats = []
+
+    def exact(g):
+        # (each Float of f read as the decimal SymPy prints for it, before f is expanded, as SymPy's solve takes a
+        # Float as a Rational and gives the roots back as Floats: (x - 0.123456789)**2 has the root 0.123456789, and
+        # 1.000000000000001 is 1)
+        if _kind(g) == "num":
+            v = _num(g)
+            if not isinstance(v, float):
+                return g
+            if not _finite(v):
+                raise _not_covered("solve of %s, which has a coefficient %s" % (_show(e), _short(v)))
+            floats.append(v)
+            return _sr(Fraction(_short(v)))
+        if g.operator() is None:
+            return g
+        os = g.operands()
+        new = [exact(o) for o in os]
+        if all(n is o for n, o in zip(new, os)):
+            return g
+        k = _opname(g)
+        return _sum(new) if k == "add" else _prod(new) if k == "mul" else g.operator()(*new)
+    try:
+        cs = list(exact(e).list(x._e))
+    except ValueError:
+        raise _not_covered("solve of %s, which is not a polynomial in %s" % (_show(e), name))
+    for i, c in enumerate(cs):
+        q = _frac(c)
+        if q is None:
+            raise _not_covered("solve of %s, whose coefficients in %s are not all numbers" % (_show(e), name))
+        cs[i] = q
+    while cs and cs[-1] == 0:
+        cs.pop()
+    if len(cs) < 2:
+        return []
+    from _sage_poly import QQ, PolynomialRing
+    t = PolynomialRing(QQ, "t").gen()
+    p = sum(QQ(c.numerator) / c.denominator * t ** i for i, c in enumerate(cs) if c)
+    roots = []
+    for g, _ in p.factor():
+        gs = [Fraction(str(c)) for c in g.list()]
+        if len(gs) == 2:
+            roots.append(-gs[0] / gs[1])
+        elif not (real and _real_roots(gs) == 0):
+            raise _not_covered("solve of %s, whose roots are not all rational (SymPy gives them with sqrt, I or "
+                               "CRootOf)" % _show(e))
+    roots.sort()
+    if floats:
+        # (a root past a float's range is refused, and one below its normal range is SymPy's 53-bit Float, as for
+        # any Float result here)
+        tiny, huge = Fraction(2.2250738585072014e-308), Fraction(1.7976931348623157e308)
+        roots = [Float(0.0) if r == 0 else Float(float(r)) if tiny <= abs(r) <= huge else _float53_from(r)
+                 for r in roots]
+    else:
+        roots = [Integer(int(r)) if r.denominator == 1 else _wrap(_sr(r)) for r in roots]
+    # (dict=True: a list of {symbol: root}, as SymPy's)
+    return [{x: r} for r in roots] if as_dict else roots
 
 
 # ---------------------------------------------------------------------------
