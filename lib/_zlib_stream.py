@@ -6,8 +6,9 @@ makes is valid and any inflater reads it (CPython's zlib and gzip among them: te
 is larger than CPython's zlib makes it and its bytes differ from CPython's (zlib.compress, compressobj, and so
 gzip.compress and GzipFile's writes). At level 0
 a stream of one block (its data at most 65,531 bytes, zlib's first block) is CPython's byte for byte; past that, zlib
-splits its stored blocks by its output buffer's room, which these follow only for a second block. A zlib header gives the window wbits asks for (78 01 for
-15, as zlib.compress's has been) and FLEVEL 0 at every level; a gzip header is zlib's for the level asked for (XFL 2 at
+splits its stored blocks by its output buffer's room, which these follow only for a second block. A zlib header gives the window wbits asks for and zlib's
+FLEVEL for the level and strategy (78 01 at level 0 or 1, 78 5e at 2 to 5, 78 9c at 6 and the default, 78 da at 7 to 9,
+for a wbits of 15), as CPython's; a gzip header is zlib's for the level asked for (XFL 2 at
 level 9, 4 at level 0 or 1 or with the Huffman-only, RLE or fixed strategy, else 0; MTIME 0 and OS 3, Unix), as
 CPython's zlib.compress(wbits=31) writes it on Linux.
 
@@ -89,11 +90,14 @@ class Compress:
         if zdict is not None and len(_buffer(zdict)):
             raise NotImplementedError("zlib: compressobj(zdict=) is not in Sagebrush's zlib")
         self._kind = kind
-        # (a zlib header's CMF: deflate with the window wbits asks for, as zlib's (8 is 9); FLG makes it a multiple of
-        # 31, FLEVEL 0)
+        # (a zlib header's CMF: deflate with the window wbits asks for, as zlib's (8 is 9); FLG's FLEVEL as zlib's
+        # deflate.c sets it (RFC 1950: 0 for levels 0 and 1 and the Huffman-only, RLE and fixed strategies, 1 for 2..5, 2
+        # for 6 and the default, 3 for 7..9), and its FCHECK bits make the pair a multiple of 31)
         w = max(abs(wbits) & 15, 9)
         cmf = ((w - 8) << 4) | 8
-        self._zhead = bytes((cmf, (31 - (cmf * 256) % 31) % 31))
+        lv = 6 if level == -1 else level
+        flg = (0 if (lv < 2 or strategy >= 2) else 1 if lv < 6 else 2 if lv == 6 else 3) << 6
+        self._zhead = bytes((cmf, flg | (31 - (cmf * 256 + flg) % 31) % 31))
         # (zlib's deflate.c: XFL 2 for level 9, 4 for the fastest levels and strategies, else 0)
         self._xfl = 2 if level == 9 else 4 if (0 <= level <= 1 or strategy >= 2) else 0
         self._pending = bytearray()
