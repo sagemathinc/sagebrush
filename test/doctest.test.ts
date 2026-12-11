@@ -80,10 +80,46 @@ test("doctest --optional and unknown options", () => {
       ["optional - foo bar!", ["--long", "--optional=sage,foo"], 0],
       ["optional - foo-bar", ["--long", "--optional=sage,foo"], 1],
       ["optional - foo: why", ["--optional=sage,foo"], 1],
+      // (explanations: separators inside them don't split clauses; any number of them, anywhere, with or without
+      // blanks around them, is skipped; an unclosed one ends the list; "!name" never blocks; "[needs a b]" adds a, b)
+      ["optional - foo (run once, then use cache) bar", ["--long", "--optional=sage,foo"], 0],
+      ["optional - foo (run once; then use cache) bar", ["--long", "--optional=sage,foo"], 0],
+      ["optional - foo (run once, then use cache) bar", ["--long", "--optional=sage,foo,bar"], 1],
+      ["optional - foo(slow)bar", ["--long", "--optional=sage,foo"], 0],
+      ["optional - foo(slow)bar", ["--long", "--optional=sage,foo,bar"], 1],
+      ["optional - foo(bar)(baz) baz", ["--long", "--optional=sage,foo"], 0],
+      ["optional - foo(bar)(baz) baz", ["--long", "--optional=sage,foo,baz"], 1],
+      ["optional - (why) foo bar", ["--long", "--optional=sage,foo,bar"], 1],
+      ["optional - (why) foo bar", ["--long", "--optional=sage,foo"], 0],
+      ["optional - foo (unclosed bar", ["--optional=sage,foo"], 1],
+      ["optional - foo (a, b), long time", ["--optional=sage,foo"], 0],
+      ["optional - foo (a, b), long time", ["--long", "--optional=sage,foo"], 1],
+      ["optional - foo !bar", ["--long", "--optional=sage,foo"], 1],
+      ["optional - foo !bar", ["--long", "--optional=sage,foo,bar"], 1],
+      ["optional - !bar", ["--optional=bar"], 1],
+      ["optional - foo [needs external program]", ["--optional=sage,foo"], 0],
+      ["optional - foo [needs external program]", ["--optional=sage,foo,external,program"], 1],
+      ["needs foo", ["--optional=sage"], 0],
+      ["needs foo", ["--optional=sage,foo"], 1],
+      // (an --optional= list without "sage" runs only tagged examples: optional ones it names, and long ones)
+      ["", ["--optional=foo"], 0],
+      ["", ["--optional=sage"], 1],
+      ["optional - foo", ["--optional=foo"], 1],
+      ["long time", ["--long", "--optional=foo"], 1],
+      ["random", ["--optional=foo"], 0],
+      ["known bug", ["--optional=bug"], 1],
     ] as const) {
-      writeFileSync(join(dir, "doctest_tag_case.py"), `def check():\n    r"""\n    sage: print('actual')  # ${tag}\n    expected\n    """\n`);
+      writeFileSync(join(dir, "doctest_tag_case.py"), `def check():\n    r"""\n    sage: print('actual')${tag ? "  # " + tag : ""}\n    expected\n    """\n`);
       const r = spawnSync(process.execPath, [__dirname + "/../src/cli.js", "-m", "_pyjs_doctest", ...args, "doctest_tag_case"], { cwd: dir, encoding: "utf8" });
       assert.equal(r.stdout.trim().split("\n").at(-1), `doctest_tag_case: ${selected} examples, ${selected} failed`, `${tag} ${args.join(" ")}`);
+    }
+    // ("--" ends the options; an empty or malformed name in --optional= is an error, as in Sage 10.10)
+    assert.equal(summary("--"), "doctest_optional_case: 2 examples, 2 failed");
+    for (const bad of ["--optional=", "--optional=foo,", "--optional=foo bar"]) {
+      const r = run(bad);
+      assert.equal(r.status, 1, bad);
+      assert.match(r.stderr, /^ValueError: invalid optional tag '/, bad);
+      assert.equal(r.stdout, "", bad);
     }
     const bogus = run("--optionall=all");
     assert.equal(bogus.status, 2);
