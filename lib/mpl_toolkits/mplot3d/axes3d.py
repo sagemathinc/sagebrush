@@ -121,9 +121,19 @@ class Axes3D(Axes):
         self.autoscale_view()
 
     def cla(self):
-        """Everything drawn taken off, and the labels, ticks and limits as a new 3-D Axes has them; the view kept."""
+        """Everything drawn taken off, and the labels, ticks and limits as a new 3-D Axes has them; the view kept.
+        An Axes that joined another's axis keeps that shared view (and the others keep theirs), as Matplotlib's."""
+        kept = {a: [(ax, list(ax._lim[a]), ax._autos[a][0]) for ax in self._shared3[a] if ax is not self]
+                for a in _AXES if len(self._shared3[a]) > 1 and self.__dict__.get("_lead3", {}).get(a) is not None}
         super().cla()
         self._init3d()
+        for a, others in kept.items():
+            for ax, lim, auto in others:
+                ax._lim[a] = lim
+                ax._autos[a][0] = auto
+            lead = self._lead3[a]
+            self._lim[a] = list(lead._lim[a])
+            self._autos[a][0] = lead._autos[a][0]
 
     clear = cla
 
@@ -205,6 +215,11 @@ class Axes3D(Axes):
             ax._lim[a] = [lo, hi]
             if auto is not None:
                 ax._autos[a][0] = bool(auto)
+        if emit and a in ("x", "y"):
+            # (a 2-D Axes sharing this axis (sharex= a 3-D Axes) takes the limits too, as Matplotlib's shared axis)
+            for ax in list(self._group(a)):
+                if not isinstance(ax, Axes3D):
+                    ax._set_lim(a, lo, hi, auto=None if auto is None else bool(auto), emit=False)
 
     def set_xlim(self, left=None, right=None, *, emit=True, auto=False, view_margin=None, xmin=None, xmax=None):
         return self._set_lim3("x", left, right, emit, auto, view_margin, xmin, xmax)
@@ -305,11 +320,16 @@ class Axes3D(Axes):
             raise TypeError("a 3-D Axes shares its %s axis with another 3-D Axes, not %s" % (a, type(other).__name__))
         if self._shared3[a] is other._shared3[a]:
             return
-        # (it takes the other's view and autoscaling, as Matplotlib's sharex)
+        # (it takes the other's view and autoscaling, as Matplotlib's sharex; the Axes that had joined it come along,
+        # one group, as Matplotlib's Grouper joins them)
         self._lim[a] = list(other._lim[a])
         self._autos[a] = [other._autos[a][0]]
-        other._shared3[a].append(self)
-        self._shared3[a] = other._shared3[a]
+        group = other._shared3[a]
+        for ax in self._shared3[a]:
+            if ax not in group:
+                group.append(ax)
+            ax._shared3[a] = group
+        self.__dict__.setdefault("_lead3", {})[a] = other
 
     def sharex(self, other):
         self._share3("x", other)

@@ -1773,7 +1773,12 @@ class Axes:
         lead = self._share_lead[a]
         if lead is not None and lead is not other:
             raise ValueError("%s-axis is already shared" % a)
-        if other is self or self in other._group(a):
+        if other is self:
+            return
+        if self in other._group(a):
+            # (sharing again with the Axes it shares with: its view taken again, as matplotlib's sharex sets it)
+            self._take_view(a, other)
+            self._take_fixed(a, other)
             return
         group = other._group(a)
         for ax in self._group(a):
@@ -1788,12 +1793,22 @@ class Axes:
             # (the margins the group autoscales with: the Axes that last asked it to, as one view is shared)
             ax.__dict__["_mfrom_" + a] = other.__dict__.get("_mfrom_" + a, other)
         self._share_lead[a] = other
-        other._sync(a)
+        # (other's view taken by this Axes alone, as matplotlib's sharex sets it with emit=False: the others in the
+        # group keep theirs)
+        self._take_view(a, other)
         other._share_ticks(a)
         # (and whether it autoscales, as matplotlib's sharex: limits set on other stay set here too)
         self._take_fixed(a, other)
         # (and other's minor locator and formatter, as matplotlib's sharex shares them: its own set before are gone)
         for k in ("_" + a + "minor", "_" + a + "minorfmt"):
+            if k in other._opts:
+                self._opts[k] = other._opts[k]
+            else:
+                self._opts.pop(k, None)
+
+    def _take_view(self, a, other):
+        """other's limits, scale and direction on its a axis, taken by this Axes only"""
+        for k in (a + "min", a + "max", a + "invert", a + "scale", "_" + a + "view", "_" + a + "view_auto"):
             if k in other._opts:
                 self._opts[k] = other._opts[k]
             else:
@@ -3073,6 +3088,28 @@ class Axes:
         for p, a, b in zip(vs, spread(lo), spread(hi)):
             xs, ys = ([p, p], [a, b]) if name == "vlines" else ([a, b], [p, p])
             prims.append(Line(*((xs, ys) if all(map(math.isfinite, (p, a, b))) else ([], [])), legend_role="none"))
+        # (the data limits the collection adds are two corners, as matplotlib's hlines and vlines add them: the
+        # smallest and largest finite x and y of all its ends (a NaN end leaves the other's), carried by the first
+        # line, the others adding none; on a log axis its smallest positive value is a corner's)
+        # (which vertices count, as matplotlib's _combine_masks and masked vertices give them: an end given per
+        # position, with a value not finite there, masks its whole segment, which adds nothing; an end given once
+        # for several positions, NaN, masks only that vertex, its segment's other vertex still counted)
+        per_lo, per_hi = len(_flat_floats(lo)) == n, len(_flat_floats(hi)) == n
+        ex, ey = [], []
+        for p, a, b in zip(vs, spread(lo), spread(hi)):
+            if not math.isfinite(p) or (per_lo and not math.isfinite(a)) or (per_hi and not math.isfinite(b)):
+                continue
+            for q in (a, b):
+                if math.isnan(q):
+                    continue
+                (ex if name == "hlines" else ey).append(q)
+                (ey if name == "hlines" else ex).append(p)
+        ex = [q for q in ex if math.isfinite(q)]
+        ey = [q for q in ey if math.isfinite(q)]
+        corners = (min(ex), max(ex), min(ey), max(ey)) if ex and ey else None
+        for k, t in enumerate(prims):
+            t.options["data_box"] = corners if (k == 0 and corners is not None) else "none"
+            t._plotted_xs, t._plotted_ys = ([corners[0], corners[1]], [corners[2], corners[3]]) if (k == 0 and corners) else ([], [])
         # (an empty collection is an artist too: an undrawn line, out of the limits, carries its legend entry)
         prims = prims or [Line([], [], nodata=True)]
         prims[0].options["legend_role"] = "child"
@@ -4077,11 +4114,19 @@ class Axes:
                 lead._sync(a)
                 self._take_fixed(a, lead)
             else:
-                # (and all of them autoscale again, as matplotlib's cla of the Axes the others joined)
+                # (and all of them autoscale again, as matplotlib's cla of the Axes the others joined; its limits
+                # (0, 1) set on them: one still log keeps its lower limit, matplotlib's warning)
+                lows = {id(ax): (ax._xlim() if a == "x" else ax._ylim()) for ax in group
+                        if ax is not self and ax._opts.get(a + "scale") == "log"}
+                if lows:
+                    import warnings
+                    warnings.warn("Attempt to set non-positive %slim on a log-scaled axis will be ignored." % a,
+                                  UserWarning, stacklevel=2)
                 for ax in group:
                     for k in (a + "min", a + "max", a + "invert", "_" + a + "fixed", "_" + a + "off"):
                         ax._opts.pop(k, None)
-                    ax._opts["_" + a + "view"] = (0.0, 1.0)
+                    lo = min(lows[id(ax)]) if id(ax) in lows else 0.0
+                    ax._opts["_" + a + "view"] = (lo, 1.0)
         # (pyplot's current image goes with the axes it was in)
         if getattr(getattr(self.figure, "_gci", None), "_ax", None) is self:
             self.figure._gci = None
