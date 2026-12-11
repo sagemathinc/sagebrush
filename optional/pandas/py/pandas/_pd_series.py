@@ -1217,8 +1217,14 @@ def export_as(cols, dtype, what, n=None):
             return np.array([[p[i] for p in parts] for i in range(n)], dtype=str) if n else np.empty((0, m), dtype="<U1")
         if any(c.is_list or c.dtype is DT for c in cols):
             raise _unsupported("%s of str mixed with other columns, or of object or datetime columns" % what)
-        # Cast columns before combining them, preserving integer text in mixed frames.
-        parts = [c._pd_values.astype(str) for c in cols]
+        if cols and all(is_numpy_numeric(c) for c in cols):
+            if all(c.dtype == cols[0].dtype for c in cols):
+                # Preserve NumPy's Unicode capacity, including room for later assignment.
+                return _stacked(cols, cols[0]._pd_values.dtype, n).astype(str)
+            # Different numeric blocks pass through Python scalars, preserving float32's full value.
+            parts = [[str(v) for v in c._pd_values.tolist()] for c in cols]
+        else:
+            parts = [c._pd_values.astype(str) for c in cols]
         return np.array([[p[i] for p in parts] for i in range(n)], dtype=str) if n and m else np.empty((n, m), dtype="<U1")
     target = np.dtype(dtype)
     if target.kind not in "biuf":

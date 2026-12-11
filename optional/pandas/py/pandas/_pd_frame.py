@@ -399,9 +399,13 @@ class DataFrame(object):
         if na_value is not RS.NO_VALUE and not numeric_kind(dtype):
             # (a str or object target: master's, the missing values filled, then the export)
             string_target = dtype is str or (isinstance(dtype, str) and dtype in ("str", "U", "<U"))
-            mixed_numeric = bool(cols) and all(c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" for c in cols) and any(c.dtype != cols[0].dtype for c in cols)
-            if string_target and filling and mixed_numeric:
-                # Different numeric blocks fill with the original scalar, without casting it to a column's dtype.
+            numeric_cols = bool(cols) and all(c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" for c in cols)
+            mixed_numeric = numeric_cols and any(c.dtype != cols[0].dtype for c in cols)
+            # Without block tracking, retain the base branch's fill for multiple same-dtype columns.
+            # Consolidated blocks need the pending block-layout tracking to distinguish them.
+            interleaved = mixed_numeric or (numeric_cols and len(cols) > 1 and any(c.isna().any() for c in cols))
+            if string_target and filling and interleaved:
+                # Interleaved numeric blocks fill with the original scalar before converting to strings.
                 parts = [[str(v) for v in c._pd_values.tolist()] for c in cols]
                 missing = [c.isna().tolist() for c in cols]
                 rows = [[str(na_value) if mask[i] else part[i] for part, mask in zip(parts, missing)] for i in range(len(self))]
