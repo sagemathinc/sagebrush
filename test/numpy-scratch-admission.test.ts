@@ -62,6 +62,8 @@ test("each widening operation is refused one byte under the typed buffers it all
       "FIX = np.zeros(1000, dtype=np.int64); FV = np.ones(1, dtype=np.int64); FV3 = np.arange(3); FVL = [1.0]; FVLI = [1, 2]",
       "FI32 = np.array([0, 2, 4], dtype=np.int32)",
       "FSL = slice(None, None, 2); FMASK = np.array([True, False] * 3); FTUP = (np.array([0, 5]),)",
+      // (upper_inverse, Rill's chol2inv: a contiguous U and a transposed view of one, which view() copies)
+      "UT = rng.standard_normal((70, 70)) + 70 * np.eye(70); UTV = UT.T.copy().T",
     ].join("\n"),
   });
   const main = Obj.getattr(require("../src/runtime").R.importModule("__main__"), "__dict__");
@@ -97,6 +99,8 @@ test("each widening operation is refused one byte under the typed buffers it all
     // which is counted too, below: astra ND657-ADMIT-1, at astra's n = 1024)
     ["cholesky int64", () => call("L", "cholesky", [g("SPDI")])],
     ["cholesky of a view", () => call("L", "cholesky", [g("SPDT")])],
+    ["upper_inverse", () => call("L", "upper_inverse", [g("UT")])],
+    ["upper_inverse of a view", () => call("L", "upper_inverse", [g("UTV")])],
     ["eigh", () => call("L", "eigh", [g("SPD"), false])],
     ["eig", () => call("L", "eig", [g("S"), false])],
     ["eig complex", () => call("L", "eig", [g("ROT"), false])],
@@ -135,6 +139,12 @@ test("each widening operation is refused one byte under the typed buffers it all
           f();
           np.ARRAY_LIMITS.bytes = saved.bytes;
         }
+      }
+      // (upper_inverse on engine/nd: its typed buffers and the growth of the module's memory within what it admits,
+      // 5 n^2 float64s: U's copy, X and the result, and the module's U and X)
+      if (name.startsWith("upper_inverse") && nd.ndPath().path === "engine/nd") {
+        const grew = nd.ndMemoryBytes() - w0;
+        assert.ok(A + grew <= 8 * 5 * 70 * 70, `${name}: ${A} typed + ${grew} grown > admitted ${8 * 5 * 70 * 70}`);
       }
       assert.ok(A > 0, `${name}: allocates something`);
       // (a .flat assignment writes through its positions: no position or value array the index's length, at most the

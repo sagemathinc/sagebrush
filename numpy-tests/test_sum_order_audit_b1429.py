@@ -456,3 +456,61 @@ show("r2 alias", lambda: [
     alias(lambda: np.array([1, 0, 2], np.int32), lambda a: a, lambda a: [9, 8, 7]),
     alias(lambda: np.array([1.0, 0, 2]), lambda a: a.astype(int), lambda a: [9, 8, 7]),
     alias(lambda: np.zeros(6, int), lambda a: np.array([[0, 7], [1, 2]]), lambda a: 1)])
+# a float sum's initial (or first elements) into an integer out=: cast into it first, as a cast warns or raises, out
+# keeping the cast; the reduction warns again at its end
+def int_out(a, dt, init, mode, shape=(), **kw):
+    out = np.full(shape, 99, dt)
+    try:
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            with np.errstate(invalid=mode):
+                np.asarray(a).sum(dtype=f64, out=out, initial=init, **kw)
+        return [out.tolist(), [str(x.message) for x in w]]
+    except Exception as e:
+        return [type(e).__name__, str(e), out.tolist()]
+for mode in ("ignore", "warn", "raise"):
+    show(f"r3 initial int out {mode}", lambda: [int_out([0.0], np.int32, 1e30, mode), int_out([0.0], np.int8, 1e30, mode), int_out([0.0], np.int64, 1e30, mode),
+                                                int_out([0.0], np.uint32, 1e30, mode), int_out([0.0], np.bool_, 1e30, mode), int_out(np.zeros(0), np.int32, 1e30, mode),
+                                                int_out([1.0], np.int32, float("nan"), mode), int_out(np.zeros((2, 3)), np.int32, 1e30, mode, (2,), axis=1),
+                                                int_out([1.5, 2.0], np.int32, 0.7, mode), int_out([1e30, 0.0], np.int32, None, mode),
+                                                int_out([[1e30, 0.0], [2.5, 1.0]], np.int32, None, mode, (2,), axis=1),
+                                                int_out([0.0, 1.0], np.int32, 1e30, mode, where=[False, True])])
+# an empty array is aligned, whatever its memory: the flag may be set True
+def empty_aligned(a, how):
+    r = [a.flags.aligned]
+    if how == "attr":
+        a.flags.aligned = True
+    elif how == "key":
+        a.flags["ALIGNED"] = True
+    else:
+        a.setflags(align=True)
+    r.append(a.flags.aligned)
+    a.flags.aligned = False
+    return r + [a.flags.aligned]
+MIS = np.frombuffer(b"x" + bytes(8), f32, offset=1)
+for how in ("attr", "key", "setflags"):
+    show(f"r3 empty view aligned {how}", lambda: [empty_aligned(MIS[:0], how), empty_aligned(MIS[1:1], how), empty_aligned(MIS.reshape(2, 1)[:, :0], how)])
+show("r3 nonempty view aligned", lambda: [MIS[:1].flags.aligned, MIS.flags.aligned])
+show("r3 nonempty view set aligned", lambda: empty_aligned(MIS[:1], "attr"))
+# a refused .flat write on a read-only array leaves the iterator and the array as they were
+def flat_readonly(a, k, v):
+    f = a.flat
+    a.flags.writeable = False
+    try:
+        f[k] = v
+        r = "no error"
+    except ValueError as e:
+        r = str(e)
+    return [r, int(f[0]), int(a.ravel()[0]), a.tolist()]
+show("r3 flat read-only", lambda: [flat_readonly(np.arange(6).reshape(2, 3).T, slice(None, None, 2), [9, 8]),
+                                   flat_readonly(np.arange(6).reshape(2, 3).T, 0, 9), flat_readonly(np.arange(6).reshape(2, 3).T, [0, 1], 9),
+                                   flat_readonly(np.arange(6).reshape(2, 3), slice(None, None, 2), [9, 8]), flat_readonly(np.arange(6).reshape(2, 3), 0, 9)])
+# a mask keeps an explicit order: the result laid out as asked, and summed in that layout
+def masked_order(o):
+    a = np.array([[2.0 ** 54, -2.0 ** 54, 1.0], [1.0, 1.0, 1.0]]).T
+    b = np.add(a, 0, out=None, order=o, where=np.ones(a.shape, dtype=bool))
+    o2 = np.zeros((3, 2))
+    np.add(a, 1, out=o2, order=o, where=np.ones(a.shape, dtype=bool))
+    s = np.sqrt(np.ones((2, 3)), out=np.zeros((2, 3)), order=o, where=np.ones((2, 3), bool))
+    return [strides(b), float(b.sum()), b.tolist(), strides(o2), o2.tolist(), strides(s)]
+show("r3 masked order", lambda: [masked_order(o) for o in ("F", "C")])

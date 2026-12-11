@@ -281,6 +281,8 @@ export class NDArray {
   // taken from, its assigned elements written back; flatSet)
   isFlat = false;
   flatOf: NDArray | null = null;
+  // (the array a C-contiguous one's .flat views: its read-only flag, set after, refusing the iterator's writes)
+  flatSrc: NDArray | null = null;
   get size(): number {
     let n = 1;
     for (const s of this.shape) n *= s;
@@ -742,12 +744,12 @@ const ownsData = (a: NDArray) => a.base === null && a.bufBase === null;
 // (NumPy's NPY_ARRAY_* bits)
 const F_C = 0x1, F_F = 0x2, F_OWN = 0x4, F_ALIGNED = 0x100, F_WRITE = 0x400;
 function flagsNum(a: NDArray): number {
-  return (cContig(a) ? F_C : 0) | (fContig(a) ? F_F : 0) | (ownsData(a) ? F_OWN : 0) | (a.unaligned || MISALIGNED.has(a.data) ? 0 : F_ALIGNED) | (a.ro ? 0 : F_WRITE);
+  return (cContig(a) ? F_C : 0) | (fContig(a) ? F_F : 0) | (ownsData(a) ? F_OWN : 0) | (a.unaligned || (a.size > 0 && MISALIGNED.has(a.data)) ? 0 : F_ALIGNED) | (a.ro ? 0 : F_WRITE);
 }
 // (flags.aligned set: False always; True refused where the memory is misaligned (frombuffer's at an odd offset), in
-// NumPy's words, B1429)
+// NumPy's words, B1429; an empty array is always aligned, as NumPy's check, so True is accepted there)
 function setAligned(a: NDArray, v: boolean): void {
-  if (v && MISALIGNED.has(a.data)) raise(T.ValueError, "cannot set aligned flag of mis-aligned array to True");
+  if (v && a.size > 0 && MISALIGNED.has(a.data)) raise(T.ValueError, "cannot set aligned flag of mis-aligned array to True");
   a.unaligned = !v;
 }
 // writeable = True only where the memory may be written: not frombuffer's
@@ -3434,6 +3436,7 @@ function flatOf(a: NDArray): NDArray {
   if (a.isC()) {
     const v = ravel(a);
     v.isFlat = true;
+    v.flatSrc = a;
     return v;
   }
   const c = ravel(copy(a));
@@ -3453,7 +3456,8 @@ function flatOf(a: NDArray): NDArray {
 // selects them from a position array. Its working memory (that array, a list value's conversion, the value's cast)
 // admitted before any of it is allocated)
 function flatSet(c: NDArray, k: any, value: any): void {
-  if (c.ro) raise(T.ValueError, "underlying array is read-only");
+  // (the array read-only, made so after its .flat was taken too: NumPy's words, before anything is written)
+  if (c.ro || c.flatOf?.ro || c.flatSrc?.ro) raise(T.ValueError, "underlying array is read-only");
   const n = c.size;
   const oob = (i: number): never => raise(T.IndexError, `index ${i} is out of bounds for size ${n}`) as never;
   const target = c.flatOf ?? c;
@@ -3728,21 +3732,27 @@ function iterReduce(a: NDArray, ax: number[], keepdims: boolean, rt: DType, o: I
   // (the allocated result and the buffers admitted together, before either is made)
   admitWork((own ? prod(rshape) * rt.itemsize : 0) + (a.size > 0 ? buffered.reduce((m, b) => m + (b ? 8 * bufsize : 0), 0) : 0), "the reduction");
   const res = own ? new NDArray(rt, new rt.ctor(prod(rshape)), rshape.slice(), rstrides) : out!;
+  // (an integer or bool out=: each buffer's sums cast into it as NumPy's float-to-int cast, its invalid values warned
+  // once, "in reduce"; the starting values written into it by the same cast, as NumPy casts initial into out=)
+  const toOut = castOut && !out!.dt.cplx && out!.dt.kind !== "f" ? (v: number) => floatToInt(out!.dt, v) : null;
+  if (toOut) castInvalid = false;
+  const toRes = toOut && res === out ? toOut : (v: number) => castNum(res.dt, v);
   // (the result's starting values: the identity or initial, else each first element, as PyArray_CopyInitialReduceValues)
   let skip = 0;
   if (!o.first) {
-    const v = castNum(res.dt, o.start);
+    const v = toRes(o.start);
     loop1(res.shape, res.strides, res.offset, (p) => (res.data[p] = v));
   } else if (a.size > 0) {
     const kept = a.shape.map((_, i) => i).filter((i) => !red[i]);
     const fshape = kept.map((i) => a.shape[i]), fst = kept.map((i) => a.strides[i]), rst = kept.map((i) => res.strides[outAxis[i]]);
-    loop2(fshape, fst, a.offset, rst, res.offset, (p, q) => (res.data[q] = castNum(res.dt, a.data[p])));
+    loop2(fshape, fst, a.offset, rst, res.offset, (p, q) => (res.data[q] = toRes(a.data[p])));
     skip = prod(fshape);
   }
-  // (an integer or bool out=: each buffer's sums cast into it as NumPy's float-to-int cast, its invalid values warned
-  // once, "in reduce")
-  const toOut = castOut && !out!.dt.cplx && out!.dt.kind !== "f" ? (v: number) => floatToInt(out!.dt, v) : null;
-  if (toOut) castInvalid = false;
+  // (that cast's invalid values warned (or raised) as a cast's, out= keeping them; the reduction warns again at its end)
+  if (toOut && castInvalid) {
+    warnInvalidCast();
+    castInvalid = true;
+  }
   const done = (): NDArray => {
     // (the errors raised before an overlapping out= is written, as NumPy's iterator writes its copy back after)
     o.check?.(res);

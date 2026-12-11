@@ -1331,11 +1331,12 @@ class ufunc:
                 r = r.astype(dt)
             if scalars and r.ndim == 0:
                 r = r[()]
-        if (order in ("C", "F") and isinstance(r, ndarray) and r.ndim > 1
-                and not (r.flags.c_contiguous if order == "C" else r.flags.f_contiguous)):
-            r = _np.copy(r, order)  # (a result computed by blocks (a cast), C-ordered: in the order asked)
         if where is not True:
             r = _np.where3(where, r, out if out is not None else r)
+        if (order in ("C", "F") and isinstance(r, ndarray) and r.ndim > 1
+                and not (r.flags.c_contiguous if order == "C" else r.flags.f_contiguous)):
+            # (a result computed by blocks (a cast) or masked by where=, C-ordered: in the order asked)
+            r = _np.copy(r, order)
         if out is not None:
             if isinstance(out, tuple):
                 out = out[0]

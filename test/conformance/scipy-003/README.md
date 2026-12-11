@@ -1,6 +1,6 @@
 # SciPy odeint common-course conformance pilot
 
-86 independently written synthetic public-API cases cover constant and scalar rates, two-component diagonal systems, oscillators, increasing/descending/repeated grids, args tuples, tfirst, empty/singleton grids, tolerances, full_output and input validation. Selection uses API usage metadata only; no course programs, identifiers or data are reproduced.
+96 independently written synthetic public-API cases cover constant and scalar rates, two-component diagonal systems, oscillators, increasing/descending/repeated grids, args tuples, tfirst, empty/singleton grids, tolerances, full_output and input validation. Selection uses API usage metadata only; no course programs, identifiers or data are reproduced.
 
 The immutable golden observations were recorded using real CPython 3.14.10, NumPy 2.5.1 and SciPy 1.18.0. The API catalog pins SciPy 1.18.0 while general CI requirements pin 1.18.1; this corpus deliberately follows the API catalog. Provenance records exact versions, CPU, NumPy configuration/runtime, Haswell BLAS, disabled AVX-512 dispatch and SHA-256 hashes. No target results or analytical solutions generate expected values.
 
