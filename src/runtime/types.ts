@@ -2835,18 +2835,22 @@ S.$dict.set("maketrans", new PyStaticMethod(pyfn((...a: any[]) => {
   return d;
 }, "maketrans")));
 // (searched by the separator's payload; the separator itself, a str subclass's instance too, in the result, as CPython's)
-method(S, "partition", (s: string, sepArg: any) => {
-  const sep = needStr(sepArg);
+// (and, where the separator is not found, the receiver itself, a str subclass's instance too: self and the separator
+// reach these methods as they were passed, $keepArgs)
+method(S, "partition", (self: any, sepArg: any) => {
+  const s = needStr(self), sep = needStr(sepArg);
   if (sep === "") raise(T.ValueError, "empty separator");
   const i = SP.indexOf(s, sep, 0);
-  return i < 0 ? tuple([s, "", ""]) : tuple([s.slice(0, i), sepArg, s.slice(i + sep.length)]);
+  return i < 0 ? tuple([self, "", ""]) : tuple([s.slice(0, i), sepArg, s.slice(i + sep.length)]);
 });
-method(S, "rpartition", (s: string, sepArg: any) => {
-  const sep = needStr(sepArg);
+method(S, "rpartition", (self: any, sepArg: any) => {
+  const s = needStr(self), sep = needStr(sepArg);
   if (sep === "") raise(T.ValueError, "empty separator");
   const i = SP.lastIndexOf(s, sep, s.length);
-  return i < 0 ? tuple(["", "", s]) : tuple([s.slice(0, i), sepArg, s.slice(i + sep.length)]);
+  return i < 0 ? tuple(["", "", self]) : tuple([s.slice(0, i), sepArg, s.slice(i + sep.length)]);
 });
+// (the separator kept as it was passed, a str subclass's instance too, for a subclass's receiver as well)
+for (const name of ["partition", "rpartition"]) (S.$dict.get(name) as any).$keepArgs = true;
 // (a str argument only: astra3 A09)
 method(S, "removeprefix", (s: string, p: any) => ((p = AC.strArg("removeprefix", "argument", p)), s.startsWith(p) && SP.onBoundaries(s, 0, p.length) ? s.slice(p.length) : s));
 method(S, "removesuffix", (s: string, p: any) => ((p = AC.strArg("removesuffix", "argument", p)), p && s.endsWith(p) && SP.onBoundaries(s, s.length - p.length, p.length) ? s.slice(0, -p.length) : s));
@@ -5023,8 +5027,10 @@ getset(object, "__dict__", (o) => {
 // int, float, str: the subclass instance boxes the value.
 const proxies = new Map<PyType, PyType>();
 function unboxing(f: any): any {
+  // (a method that returns an argument itself, partition's separator, takes its arguments as they are: $keepArgs)
+  const keep = f.$keepArgs === true;
   const w = function (self: any, ...args: any[]) {
-    return f(unbox(self), ...args.map(unbox));
+    return keep ? f(self, ...args) : f(unbox(self), ...args.map(unbox));
   };
   pyfn(w, f.__name__, f.$sig ?? null);
   (w as any).$builtinMethod = true;
