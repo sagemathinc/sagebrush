@@ -39,7 +39,8 @@ for (const expireA of [false, true]) {
   };
   const s = await makeSocket(async () => ({ status: 101, webSocket: ws }), "http://fake", (id) => id.split("-")[0])("cookie");
   const aP = s.ask({ t: "batch", doc: "d", epoch: 0, patches: [{ id: "A-1" }] });
-  const pending = s.claims.map((c) => [c.req, c.client, c.answer]);
+  // (answer strictly undefined, not null: null is a claim answered by nothing in time, a finished one)
+  const pending = s.claims.map((c) => ({ req: c.req, client: c.client, answered: "answer" in c && c.answer !== undefined, answer: String(c.answer) }));
   const b = await s.ask({ t: "batch", doc: "d", epoch: 0, patches: [{ id: "B-1" }] });
   releaseA();
   const a = await aP;
@@ -47,7 +48,7 @@ for (const expireA of [false, true]) {
   const got = s.claims.map((c) => [c.req, c.client, c.answer?.t]);
   const want = claimsSent.map(([r, c], i) => [r, c, expireA && i === 0 ? "error" : "ack"]);
   ok(a?.t === "ack" && b?.t === "ack", `#6512${expireA ? " (A's claim expired)" : ""}: both batches answered: ${JSON.stringify([a, b])}`);
-  ok(JSON.stringify(pending) === JSON.stringify([[1, "A", undefined]]), "#6512: a claim sent, not yet answered, is in s.claims: " + JSON.stringify(pending));
+  ok(pending.length === 1 && pending[0].req === 1 && pending[0].client === "A" && !pending[0].answered && pending[0].answer === "undefined", "#6512: a claim sent, not yet answered, is in s.claims, answer undefined: " + JSON.stringify(pending));
   ok(claimsSent.length === (expireA ? 3 : 2) && JSON.stringify(got) === JSON.stringify(want), `#6512${expireA ? " (A's claim expired)" : ""}: s.claims in send order ${JSON.stringify(claimsSent)}: ${JSON.stringify(got)}`);
 }
 
