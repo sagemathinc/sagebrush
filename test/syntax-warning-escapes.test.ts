@@ -71,3 +71,43 @@ print(big / small < 9, round(big / small, 1))
   const out = execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" });
   assert.match(out, /^True /, out);
 });
+
+// (review of #11101, round 2) the same on one long line, and for f-string parts' "\{": a warning's text and offsets
+// are found only if it is made an error (each had read the whole line)
+test("ignored invalid-escape warnings on one line, and f-string brace escapes, compile in linear time", () => {
+  const src = String.raw`
+import time, warnings
+warnings.simplefilter("ignore", SyntaxWarning)
+def t(n, brace):
+    s = "f'" + "\\{{a" * n + "'" if brace else "x='\\z';" * n
+    a = time.perf_counter()
+    compile(s, "big", "exec")
+    return time.perf_counter() - a
+for brace in (False, True):
+    t(2000, brace)
+    small = min(t(3000, brace) for _ in range(3))
+    big = min(t(12000, brace) for _ in range(3))
+    print(big / small < 9, round(big / small, 1))
+`;
+  const out = execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" });
+  assert.match(out, /^True .*\nTrue /, out);
+});
+
+// (review of #11101, round 2) "single" mode: an error past the first statement (a later statement's, which CPython's
+// parser never reads) doesn't release that statement's warnings, nor is one of them made the error; CPython 3.14.10
+// gives no warning here (its error, "multiple statements" on line 1, isn't Sagebrush's yet: it was "invalid syntax"
+// on line 3 before these warnings too)
+test("single mode: a later statement's error releases no warning of a later statement", () => {
+  const src = String.raw`
+import warnings
+for f in ("always", "error"):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter(f, SyntaxWarning)
+        try:
+            compile("pass\n'\\z'\n1 +\n", "<input>", "single")
+        except SyntaxError as e:
+            print(f, "escape" in e.msg, e.lineno != 2, [x.lineno for x in w])
+`;
+  const out = execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" });
+  assert.equal(out, "always False True []\nerror False True []\n");
+});

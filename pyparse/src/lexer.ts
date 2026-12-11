@@ -64,6 +64,21 @@ export interface ParseWarning {
   text: string;
 }
 
+/** A ParseWarning of message `texts` at line `lineno`, whose text and offsets (`place`) are found only when read: a
+ *  warning a filter ignores, or shows, never needs them, and finding them reads the whole line, which made a long
+ *  line of ignored warnings cost quadratic time. */
+export function parseWarning(texts: { msg: string; errorMsg: string }, lineno: number, place: () => { text: string; offset: number; end_offset: number }): ParseWarning {
+  let at: { text: string; offset: number; end_offset: number } | null = null;
+  const get = () => (at ??= place());
+  return {
+    ...texts,
+    lineno,
+    get text() { return get().text; },
+    get offset() { return get().offset; },
+    get end_offset() { return get().end_offset; },
+  };
+}
+
 /** CPython's SyntaxWarning texts for the invalid escape `esc` (with its backslash): the warning's, and the error's. */
 export function invalidEscapeTexts(esc: string, octal: boolean): { msg: string; errorMsg: string } {
   const what = `"${esc}" is an invalid ${octal ? "octal " : ""}escape sequence.`;
@@ -1060,10 +1075,13 @@ export class TokState {
           // (CPython's tokenizer warns of a backslash before a brace, "\{" or "\}", at the brace, the line's text
           // without its line end; the literal's own decoding then passes it over)
           if (!cur_tok.raw && this.warn !== null) {
-            let e = this.buf.indexOf(C.nl, this.lineStart);
-            if (e < 0) e = this.end;
-            const col = [...decodeBytes(this.buf, this.lineStart, this.cur)].length + 1;
-            this.warn({ ...invalidEscapeTexts("\\" + String.fromCharCode(peek), false), lineno: this.lineno, offset: col, end_offset: col, text: decodeBytes(this.buf, this.lineStart, e) });
+            const lineStart = this.lineStart, cur = this.cur;
+            this.warn(parseWarning(invalidEscapeTexts("\\" + String.fromCharCode(peek), false), this.lineno, () => {
+              let e = this.buf.indexOf(C.nl, lineStart);
+              if (e < 0) e = this.end;
+              const col = [...decodeBytes(this.buf, lineStart, cur)].length + 1;
+              return { text: decodeBytes(this.buf, lineStart, e), offset: col, end_offset: col };
+            }));
           }
           continue;
         }

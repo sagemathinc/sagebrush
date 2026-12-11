@@ -464,12 +464,11 @@ R.builtins.__pyjs_class_cells__ = (src: any) => JSON.stringify(classCellReport(S
 // console and doctests, which run "single" too, take several)
 const COMPOUND = new Set(["If", "While", "For", "FunctionDef", "ClassDef", "Try", "With", "Match"]);
 const CLAUSES = new Set(["else", "elif", "except", "finally"]);
-function checkSingle(src: string, filename: string, opts: CompileOptions): void {
-  const body: any[] = parse(src, filename, "exec", opts).body;
-  if (body.length < 2) return;
-  // (the tokenizer's view: where the first statement's logical line, or its
-  // block, ends, and the next token; continued lines, strings and comments
-  // as CPython's tokenizer has them, CORR-606-1)
+// (the tokenizer's view: where the first statement's logical line, or its
+// block, ends, `end` the index of its NEWLINE or DEDENT in `toks`, -1 if it
+// doesn't; continued lines, strings and comments as CPython's tokenizer has
+// them, CORR-606-1)
+function firstStatementEnd(src: string, opts: CompileOptions): { toks: any[]; end: number } {
   const tok = new TokState(src.endsWith("\n") ? src : src + "\n", { sage: opts.sage });
   const toks: any[] = [];
   for (;;) {
@@ -500,6 +499,13 @@ function checkSingle(src: string, filename: string, opts: CompileOptions): void 
       first = -1;
     }
   }
+  return { toks, end };
+}
+
+function checkSingle(src: string, filename: string, opts: CompileOptions): void {
+  const body: any[] = parse(src, filename, "exec", opts).body;
+  if (body.length < 2) return;
+  const { toks, end } = firstStatementEnd(src, opts);
   if (end < 0) return;
   const second = toks.slice(end + 1).find((x) => x.t !== TK.NL && x.t !== TK.DEDENT && x.t !== TK.NEWLINE);
   if (second === undefined || second.t === TK.ENDMARKER || second.t < 0) return;
@@ -539,8 +545,14 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
     // (the first statement's warnings, before its error; one made an error is the error)
     if (held !== null && held.length > 0) {
       try {
-        if (e instanceof PySyntaxError) release(e.lineno, e.offset ?? Infinity);
-        else release(Infinity, 0);
+        if (e instanceof PySyntaxError) {
+          // (an error past the first statement's end is a later statement's, which CPython's parser never reads:
+          // only the first statement's warnings, those before its end)
+          const { toks, end } = firstStatementEnd(src, copts);
+          const stop = end < 0 ? null : toks[end];
+          if (stop !== null && (e.lineno > stop.lineno || (e.lineno === stop.lineno && (e.offset ?? Infinity) > stop.col_offset + 1))) release(stop.lineno, stop.col_offset + 1);
+          else release(e.lineno, e.offset ?? Infinity);
+        } else release(Infinity, 0);
       } catch (w) {
         e = w;
       }

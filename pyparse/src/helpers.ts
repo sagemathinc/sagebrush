@@ -9,7 +9,7 @@ import {
   RAISE_SYNTAX_ERROR_KNOWN_RANGE, RAISE_SYNTAX_ERROR_STARTING_FROM, RAISE_INDENTATION_ERROR,
   RAISE_SYNTAX_ERROR_ON_NEXT_TOKEN, byteToCharOffset,
 } from "./pegen";
-import { invalidEscapeTexts } from "./lexer";
+import { invalidEscapeTexts, parseWarning } from "./lexer";
 
 export {
   RAISE_ERROR_KNOWN_LOCATION, RAISE_SYNTAX_ERROR, RAISE_SYNTAX_ERROR_KNOWN_LOCATION, RAISE_SYNTAX_ERROR_KNOWN_RANGE,
@@ -518,7 +518,7 @@ function warnInvalidEscape(p: P, s: string, bad: InvalidEscape, at: Place | null
   const before = s.slice(0, bad.at);
   const nl = before.lastIndexOf("\n");
   const lineno = at.lineno + before.split("\n").length - 1;
-  const text = p.warningLine(at.textLine ?? lineno);
+  const textLine = at.textLine ?? lineno;
   const width = (t: string) => {
     let n = 0;
     for (const c of t) n += c.charCodeAt(0) < 0x80 ? 1 : 10;
@@ -527,7 +527,10 @@ function warnInvalidEscape(p: P, s: string, bad: InvalidEscape, at: Place | null
   const col = nl >= 0 ? width(before.slice(nl + 1)) : at.col_offset + skip + width(before);
   const esc = "\\" + (bad.octal ? s.slice(bad.at + 1, bad.at + 4) : s[bad.at + 1]);
   // (the error's range is the backslash and the character after it, an octal escape's too, as CPython's)
-  p.warn({ ...invalidEscapeTexts(esc, bad.octal), lineno, offset: byteToCharOffset(text, col + 1), end_offset: byteToCharOffset(text, col + 3), text });
+  p.warn(parseWarning(invalidEscapeTexts(esc, bad.octal), lineno, () => {
+    const text = p.warningLine(textLine);
+    return { text, offset: byteToCharOffset(text, col + 1), end_offset: byteToCharOffset(text, col + 3) };
+  }));
 }
 
 export function decode_string(p: P, raw: boolean, s: string, t: Place | null, skip = 0, fstring = false): string {
