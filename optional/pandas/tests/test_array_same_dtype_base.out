@@ -6,7 +6,6 @@ float32 consolidated int <U32 [['0.1', '3.0'], ['2.0', '2.5']]
 write float32 consolidated int abcdefghijklmnopqrstuvwx
 float32 consolidated missing NotImplementedError
 float32 consolidated string-number NotImplementedError
-float32 consolidated bytes NotImplementedError
 float32 consolidated np32 <U32 [['0.1', '3.5'], ['2.0', '2.5']]
 write float32 consolidated np32 abcdefghijklmnopqrstuvwx
 float32 consolidated np64 <U32 [['0.1', '3.5'], ['2.0', '2.5']]
@@ -21,7 +20,6 @@ float32 separate int <U32 [['0.1', '3.0'], ['2.0', '2.5']]
 write float32 separate int abcdefghijklmnopqrstuvwx
 float32 separate missing NotImplementedError
 float32 separate string-number NotImplementedError
-float32 separate bytes NotImplementedError
 float32 separate np32 <U32 [['0.1', '3.5'], ['2.0', '2.5']]
 write float32 separate np32 abcdefghijklmnopqrstuvwx
 float32 separate np64 <U32 [['0.1', '3.5'], ['2.0', '2.5']]
@@ -36,7 +34,6 @@ float64 consolidated int <U32 [['0.1', '3.0'], ['2.0', '2.5']]
 write float64 consolidated int abcdefghijklmnopqrstuvwx
 float64 consolidated missing NotImplementedError
 float64 consolidated string-number NotImplementedError
-float64 consolidated bytes NotImplementedError
 float64 consolidated np32 <U32 [['0.1', '3.5'], ['2.0', '2.5']]
 write float64 consolidated np32 abcdefghijklmnopqrstuvwx
 float64 consolidated np64 <U32 [['0.1', '3.5'], ['2.0', '2.5']]
@@ -51,7 +48,6 @@ float64 separate int <U32 [['0.1', '3.0'], ['2.0', '2.5']]
 write float64 separate int abcdefghijklmnopqrstuvwx
 float64 separate missing NotImplementedError
 float64 separate string-number NotImplementedError
-float64 separate bytes NotImplementedError
 float64 separate np32 <U32 [['0.1', '3.5'], ['2.0', '2.5']]
 write float64 separate np32 abcdefghijklmnopqrstuvwx
 float64 separate np64 <U32 [['0.1', '3.5'], ['2.0', '2.5']]
