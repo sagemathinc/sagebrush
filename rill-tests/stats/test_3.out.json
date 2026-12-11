@@ -203,6 +203,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] NA\n[1] NA\n[1] NA\n[1] NA\n"
+  },
+  {
+   "id": "cor-cov-non-numeric-matrix-or-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'x' must be numeric \n[1] 99\nis.numeric(x) || is.logical(x) is not TRUE \n[1] 99\nis.numeric(x) || is.logical(x) is not TRUE \n'x' must be numeric \n'x' must be numeric \nis.numeric(x) || is.logical(x) is not TRUE \n"
   }
  ],
  "file": "rill-tests/stats/test_3.R",

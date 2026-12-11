@@ -73,3 +73,10 @@ var(numeric(0), use = "pairwise.complete.obs")
 var(numeric(0), numeric(0), use = "all.obs")
 #-- cor-empty-other-uses
 cor(numeric(0), numeric(0), use = "na.or.complete"); cor(numeric(0), numeric(0)); var(numeric(0), use = "na.or.complete"); cov(numeric(0), numeric(0), method = "kendall")
+#-- cor-cov-non-numeric-matrix-or-frame
+tryCatch(cor(matrix("z")), error = function(e) cat(conditionMessage(e), "\n")); 99L
+tryCatch(cov(data.frame(x = factor("z"))), error = function(e) cat(conditionMessage(e), "\n")); 99L
+tryCatch(cov(matrix("z")), error = function(e) cat(conditionMessage(e), "\n"))
+tryCatch(cor(data.frame(x = factor("z"))), error = function(e) cat(conditionMessage(e), "\n"))
+tryCatch(cor(data.frame(x = "z")), error = function(e) cat(conditionMessage(e), "\n"))
+tryCatch(cov(data.frame(x = 1:2, y = c("a", "b"))), error = function(e) cat(conditionMessage(e), "\n"))
