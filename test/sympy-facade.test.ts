@@ -599,6 +599,7 @@ print(symbols("x:0, y"), symbols("y, x:0"), symbols("x,", seq=False), symbols("x
 print(symbols("x:1", seq=False), symbols("a:a", seq=False), symbols("x:0", seq=False), symbols("x:0, y", seq=False), symbols("y", seq=True), symbols("x(1:2)y", seq=False))
 b1, a, b2 = symbols("b a b")
 print(b1 == b2, b1 == a)
+print(type(symbols({"x"})).__name__, symbols({"x"}), symbols(frozenset(["y"])), symbols(("x", "y")), symbols({"x:2"}))
 for bad in ("", "x,,y", ",x", "x:"):
     try:
         symbols(bad)
@@ -620,6 +621,7 @@ print(Rational(2, None), Rational("1/3", None), Rational(0.5, q=None), type(Rati
     "y y x (x0, x1, x2) (z, A, B) () (x1y, x2y) (u0, u1)",
     "(x0,) (a,) () y (y,) (x1y,)",
     "True False",
+    "set {x} frozenset({y}) (x, y) {(x0, x1)}",
     "ValueError no symbols given",
     "ValueError missing symbol between commas",
     "ValueError missing symbol between commas",
