@@ -114,3 +114,13 @@ class AliasedIterDict(dict):
 
 C = type('Aliased', (), AliasedIterDict(__slots__=('x',)))
 print('x' in vars(C), 'unused' in vars(C))
+
+class UncomparedKey(str):
+    __hash__ = str.__hash__
+
+    def __eq__(self, other):
+        raise RuntimeError('not compared during construction')
+
+
+C = type('Uncompared', (), {UncomparedKey('ordinary'): 1})
+print(C.__name__)

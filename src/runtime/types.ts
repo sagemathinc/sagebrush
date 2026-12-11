@@ -503,8 +503,7 @@ function typeNewImpl(mcls: any, name: any, bases: any, ns: any, kw: Map<string, 
     for (const key of keys) dictSet(copied, key, O.getitem(ns, key));
   }
   for (const [k, v] of (copied as PyDict).$m) {
-    const key = dictKeyOf(copied, k), plain = unbox(key);
-    m.set(typeof plain === "string" && dictGet(copied, plain) === v ? plain : key, v);
+    m.set(typeof k === "string" ? k : dictKeyOf(copied, k), v);
   }
   const b = O.toArray(bases);
   let winner: PyType = mcls;
