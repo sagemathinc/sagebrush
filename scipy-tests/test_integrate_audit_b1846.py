@@ -131,3 +131,56 @@ show("trapz int8 dx", lambda: trapezoid([1.0, 2.0, 3.0], dx=np.int8(100)))
 show("trapz x 2d", lambda: trapezoid([[1.0, 2.0, 4.0]], x=[[0.0, 1.0, 3.0], [0.0, 2.0, 3.0]]))
 show("trapz float32", lambda: trapezoid(np.array([1, 2, 3], dtype="float32")))
 show("trapz A", lambda: trapezoid([A(), A()]))
+
+
+# Review round 2: elements whose __array__ is 0-d, nested in a list, stored by the final dtype's conversion
+# of the element (float() for float, str() among strings, the element itself in an object array)
+class Sample(list):
+    def __array__(self, dtype=None, copy=None):
+        return np.asarray(1.0)
+
+    def __float__(self):
+        return 5.0
+
+
+class Measure:
+    def __array__(self, dtype=None, copy=None):
+        return np.asarray(2.0)
+
+    def __float__(self):
+        return 7.0
+
+    def __str__(self):
+        return "seven"
+
+
+show("asarray list subclass leaf", lambda: np.asarray([Sample([11, 12]), 3.0]))
+show("asarray list subclass leaf f32", lambda: np.asarray([Sample([11, 12]), 3.0], dtype=np.float32))
+show("asarray leaf float", lambda: np.asarray([Measure(), 3.0]))
+show("asarray leaf str", lambda: np.asarray([Measure(), "x"]))
+show("asarray leaf str 2d", lambda: np.asarray([[Measure(), "x"], ["y", Measure()]]))
+show("asarray leaf object", lambda: [type(v).__name__ for v in np.asarray([Measure(), 1, None]).tolist()])
+show("trapz Measure", lambda: trapezoid([Measure(), 3.0]))
+
+# simpson's dx=None with x, and without it
+show("simpson dx None x", lambda: simpson([1.0, 2.0, 3.0], x=[0.0, 1.0, 2.0], dx=None))
+show("simpson dx None", lambda: simpson([1.0, 2.0, 3.0], dx=None))
+# simpson of a two-sample object array (the value; SciPy keeps an object array)
+show("simpson object 2", lambda: float(simpson(np.array([1, 2], dtype=object), dx=np.array([2]))[0]))
+
+
+# cumulative_trapezoid with an object spacing: an empty batch, and a computed None added, not restarted
+show("cumtrapz Fraction empty batch", lambda: cumulative_trapezoid(np.empty((5, 0, 4)), dx=Fraction(1, 2)))
+
+
+class Step:
+    def __mul__(self, o):
+        return NotImplemented if isinstance(o, np.ndarray) else self
+
+    __rmul__ = __mul__
+
+    def __truediv__(self, o):
+        return None
+
+
+show("cumtrapz None step", lambda: cumulative_trapezoid([1, 2, 3], dx=Step()))

@@ -2115,6 +2115,10 @@ def _promote(*args):
         if not _numpy_takes(a):
             raise TypeError(f"Cannot interpret '{a!r}' as a data type")
     dtype = np.result_type(*[a for a in args if a is not None])
+    # (an object result type: each argument kept in its own dtype, as before the port; sagebrush's object arrays have
+    # no arithmetic yet, and an object y's elements are Python numbers, which mix with the others' arrays)
+    if dtype == object:
+        return [None if a is None else np.asarray(a) for a in args]
     return [None if a is None else np.asarray(a, dtype=dtype) for a in args]
 
 
@@ -2135,11 +2139,15 @@ def _object_cumulative_trapezoid(d, s, axis):
     object array as NumPy's."""
     t = np.moveaxis(s, axis, -1)
     res = np.empty(t.shape, dtype=object)
+    # (no element: nothing to iterate, so no index tuple is made for each of the other axes)
+    if res.size == 0:
+        return np.moveaxis(res, -1, axis)
     for idx in _product(*map(range, t.shape[:-1])):
         acc = None
         for j in range(t.shape[-1]):
             v = d * t[idx + (j,)].item() / 2.0
-            acc = v if acc is None else acc + v
+            # (the first copied, then each added: a computed None is added as any other value)
+            acc = v if j == 0 else acc + v
             res[idx + (j,)] = acc
     return np.moveaxis(res, -1, axis)
 
@@ -2220,7 +2228,7 @@ def simpson(y, x=None, *, dx=1.0, axis=-1):
     y, x, dx = _promote(y, x, dx)
     # (a 0-d spacing as a scalar of its dtype: NumPy's arithmetic on the 0-d array gives scalars, where sagebrush's
     # keeps 0-d arrays; the first operation on it can neither overflow nor be invalid, so no warning is lost)
-    if dx.ndim == 0:
+    if dx is not None and dx.ndim == 0:
         dx = dx[()]
     nd = y.ndim
     N = y.shape[axis]

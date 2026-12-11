@@ -1312,7 +1312,8 @@ function viaArrayProtocol(x: any, dt: DType | null, copyKw: any, objOK = false, 
 }
 // An element whose __array__ gave a 0-d array: discovered as that array's
 // dtype, stored by the array's final dtype's conversion of the element itself
-// (float(), complex(), int() or its truth), as NumPy's PyArray_Pack.
+// (float(), complex(), int() or its truth; str() in a string array, strFromPy;
+// the element itself in an object array, unleaf), as NumPy's PyArray_Pack.
 class ProtoLeaf {
   constructor(readonly obj: any, readonly dt: DType) {}
 }
@@ -1320,7 +1321,21 @@ function protoLeafValue(dt: DType, x: any): any {
   if (dt.kind === "b") return O.truth(x);
   if (dt.isInt) return Obj.callObj(T.int, [x]);
   if (dt.cplx) return Obj.callObj(T.complex, [x]);
+  // (a float dtype: float() of the element, so a list subclass with the protocol is one number, not its items)
+  if (dt.kind === "f") return Obj.callObj(T.float, [x]);
   return x;
+}
+// (the data with each ProtoLeaf its element again, for an object array; the same lists where there is none)
+function unleaf(x: any): any {
+  if (x instanceof ProtoLeaf) return x.obj;
+  if (!Array.isArray(x)) return x;
+  let changed = false;
+  const out = x.map((it) => {
+    const v = unleaf(it);
+    if (v !== it) changed = true;
+    return v;
+  });
+  return changed ? out : x;
 }
 const COPY_KW_ERROR = "__array__() got an unexpected keyword argument 'copy'";
 const LEGACY_COPY_WARNING =
@@ -1408,6 +1423,7 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
   // (a non-number among the elements: an object array for a caller that takes one, as NumPy's; else NumPy's
   // error for a number expected)
   const objs = (): NDArray => {
+    x = unleaf(x);
     if (strOK && !given) return objFromPy(x, true) as any;
     // (only numbers, one of them an int too large for int64: the error a numeric caller had before)
     const big = (kinds as { big?: bigint }).big;
@@ -5232,6 +5248,14 @@ function strFromPy(x: any, dtype: any, objOK = false): StrArray | NDArray {
     if (shape.leaf !== d) inhomogeneous(Math.min(d, shape.leaf), shape);
   };
   const walk = (v: any, d: number) => {
+    // (an element whose __array__ is 0-d, among strings: str() of the element, as long as its dtype's strings)
+    if (v instanceof ProtoLeaf) {
+      leafAt(d);
+      const s = F.str(v.obj);
+      vals.push(s);
+      len = Math.max(len, given ? cpLen(s) : defaultLen(v.dt));
+      return;
+    }
     if (v instanceof StrArray || v instanceof NDArray) {
       for (let i = 0; i < v.ndim; i++) setDim(shape, d + i, v.shape[i]);
       leafAt(d + v.ndim);
