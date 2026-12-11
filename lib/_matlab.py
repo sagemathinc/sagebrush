@@ -10101,11 +10101,19 @@ def _regex(p):
     if "(?<" not in p:
         return p
     out, i, n = [], 0, len(p)
+    # (free-spacing mode, (?x): # starts a comment to the end of the line, Codex final round on #9253)
+    xmode = "(?x" in p
     while i < n:
         c = p[i]
         if c == "\\" and i + 1 < n:
             out.append(p[i:i + 2])
             i += 2
+            continue
+        if xmode and c == "#":
+            j = p.find("\n", i)
+            j = n if j < 0 else j
+            out.append(p[i:j])
+            i = j
             continue
         if p.startswith("(?#", i):
             # (a comment: to its closing parenthesis, as it is)

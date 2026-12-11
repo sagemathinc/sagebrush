@@ -157,3 +157,11 @@ test("MATLAB page-order scoping: a later cell listing or reaching the workspace 
   // (an anonymous function with the parameter inside { }: where its body ends is a space away, refused as before)
   assert.equal(ren("c={@(x) (x+1) x}; fprintf('%d %d\\n',c{1}(3),c{2});", "x"), null);
 });
+
+test("MATLAB page-order scoping: a later cell that makes who or load a variable doesn't refuse; exist = exist(...) still does (Codex final round on #9253)", () => {
+  const cells = (...codes: string[]) => codes.map((code, i) => ({ id: "c" + i, code, defines: /^x\s*=/.test(code), reads: /\bx\b/.test(code) && !/^x\s*=/.test(code) }));
+  const rr = (...codes: string[]) => renameRedefinitions(cells(...codes), "x", new Set(["x"]), "matlab", S);
+  assert.deepEqual([...rr("x=11;", "x=22;", "who=5;", "fprintf('%d\\n',x);")!.values()].slice(-1), [`fprintf('%d\\n',x${S}2);`]);
+  assert.notEqual(rr("x=11;", "x=22;", "load=[10 20]; fprintf('%d\\n',load(2));", "fprintf('%d\\n',x);"), null);
+  assert.equal(rr("x=11;", "x=22;", "exist = exist('x','var');", "disp(x)"), null);
+});

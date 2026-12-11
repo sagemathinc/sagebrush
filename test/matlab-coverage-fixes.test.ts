@@ -893,3 +893,10 @@ test("regex: a comment or a class holding [ before a named group; escaped $ and 
     rmSync(d, { recursive: true, force: true });
   }
 });
+
+test("regex: a free-spacing (?x) comment before a named group (Codex final round on #9253)", () => {
+  const out = lines(run([
+    "p = sprintf('(?x)# (?# ignored\\n(?<key>a)'); disp(regexp('a',p,'once')); disp(regexprep('a',p,'$1!'))",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, ["1", "a!"], out.join("\n"));
+});

@@ -72,8 +72,27 @@ function anonScopes(toks: Tok[], re: RegExp): [number, number][] {
  */
 function reachesWorkspace(toks: Tok[]): boolean {
   const field = (k: number) => toks[k - 1]?.t === "op" && toks[k - 1].v === ".";
+  // (a name the cell first assigns, `who = 5;` or `load = [10 20]; load(2)`, is its variable there, not the function,
+  // unless that statement's right-hand side names it too: Codex final round on #9253)
+  const vars = new Set<string>();
+  const seen = new Set<string>();
+  for (let k = 0; k < toks.length; k++) {
+    const t = toks[k];
+    if (t.t !== "id" || field(k) || seen.has(t.v)) continue;
+    seen.add(t.v);
+    const prev = toks[k - 1];
+    const atStmt = !prev || prev.t === "nl" || (prev.t === "op" && (prev.v === ";" || prev.v === ","));
+    if (!atStmt || !(toks[k + 1]?.t === "op" && toks[k + 1].v === "=")) continue;
+    let j = k + 2, rhsNames = false;
+    for (; j < toks.length; j++) {
+      const u = toks[j];
+      if (u.t === "nl" || u.t === "eof" || (u.t === "op" && (u.v === ";" || u.v === ","))) break;
+      if (u.t === "id" && u.v === t.v) rhsNames = true;
+    }
+    if (!rhsNames) vars.add(t.v);
+  }
   return toks.some((t, k) => {
-    if (field(k)) return false;
+    if (field(k) || vars.has(t.v)) return false;
     if (t.t === "id" && (t.v === "who" || t.v === "whos")) return true;
     if (t.t === "cmd" && (t.v === "who" || t.v === "whos") && !t.args?.length) return true;
     return t.t === "id" && DYNAMIC.has(t.v) && toks[k + 1]?.t === "op" && toks[k + 1].v === "(" && !argsLiteral(toks, k + 1);
