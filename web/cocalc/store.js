@@ -18,8 +18,14 @@
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
 import { RECOVERY_KEEP_MS } from "./drafts.js";
 
-/** Sagebrush's own limit on a notebook it opens from a project (the service reads any size). */
-export const MAX_NOTEBOOK_BYTES = 50 * 1024 * 1024;
+/** The largest file CoCalc's file service reads or writes: its per-file cap (the files client's contract v1.5.3,
+ *  MAX_FILE_BYTES: one message carries at most 8 MB). A notebook over it can't be opened or saved from the project. */
+export const FILE_MAX = 7 * 1024 * 1024;
+/** Sagebrush's limit on a notebook it opens from a project: the service's own cap. */
+export const MAX_NOTEBOOK_BYTES = FILE_MAX;
+/** What the page says when a notebook is over the cap (plain words: the student's work is never lost to it). */
+export const TOO_LARGE_TO_SAVE = "This notebook is too large to save to CoCalc (over 7 MB). Your work is kept in this browser; download it to keep a copy.";
+export const TOO_LARGE_TO_OPEN = "This notebook is too large to open from CoCalc (over 7 MB).";
 /** How often the open file's version is checked: visible, hidden (ms). */
 export const CHECK_VISIBLE_MS = 10_000;
 export const CHECK_HIDDEN_MS = 60_000;
@@ -54,6 +60,8 @@ export class CocalcProjectStore {
     this.editGen = 0; this.savedGen = 0; this.running = 0; this.refusedDoc = null;
     // (a host change since the last read: after one, a changed file always asks, never reloads silently: annex D3)
     this.hostChanged = false;
+    // (the unsaved notebook is over the service's cap: "tooLarge" is said until a smaller save goes out)
+    this.overCap = false;
     this.state = "clean"; this.problem = null;
     this.listeners = new Set(); this.stateListeners = new Set();
     this.timer = null; this.backoff = 0; this.paused = false; this.closed = false; this.checking = null;
@@ -96,7 +104,7 @@ export class CocalcProjectStore {
     try {
       const [v] = await this.files.versions([this.path]);
       if (!v || v.missing) return this.refuse(base, "this file isn't in the project (deleted or renamed?)", "missing");
-      if (v.size > MAX_NOTEBOOK_BYTES) return this.refuse(base, `this notebook is ${(v.size / 2 ** 20).toFixed(0)} MB, too large for Sagebrush: open it in CoCalc`);
+      if (v.size > MAX_NOTEBOOK_BYTES) return this.refuseTooLarge(base);
       const at = this.placement();
       if (this.lastRev === null) this.lastRev = at;
       const r = await this.files.read(this.path);
@@ -112,6 +120,8 @@ export class CocalcProjectStore {
       return doc;
     } catch (e) {
       if (this.closed) throw gone();
+      // (the service's own cap, met on the read: said plainly, never as a crash)
+      if (e?.code === "TOO_LARGE") return this.refuseTooLarge(base);
       // (a service error's message is remote text: it goes only into the state's problem, shown as plain text by the
       //  page, never into the notebook's Markdown: a security review's condition on the S2 contract)
       return this.refuse(base, "it couldn't be read from the project", "refused", e?.message ? String(e.message) : null);
@@ -217,14 +227,17 @@ export class CocalcProjectStore {
       return;
     }
     const { doc, text: queued, gen } = this.pending;
-    this.pending = null;
     const text = queued ?? toIpynb(doc);
+    // (over the service's cap: never sent (it would be refused), kept here and said; a later, smaller save goes out)
+    if (new TextEncoder().encode(text).length > FILE_MAX) { this.pending = { doc, text, gen }; return this.tooLarge(); }
+    this.pending = null;
     if (text === this.diskText) { this.landed(gen, "saved"); return; } // (nothing to send: this text is the file)
     this.write(text, gen);
   }
 
   async write(text, gen) {
     const epoch = this.epoch, answers = this.answers;
+    this.overCap = false;
     this.inflight = { text, gen };
     this.lastWrite = this.env.now();
     this.setState("saving");
@@ -344,6 +357,8 @@ export class CocalcProjectStore {
       return this.ask("diskChanged", CHANGED, { text: disk, key: versionKey(r.version), sha256: r.sha256, doc });
     }
     this.requeue(text, gen);
+    // (the service refused it as over its cap: kept here, said, and not tried again until the notebook changes)
+    if (code === "TOO_LARGE") return this.tooLarge(e);
     if (code === "AUTH_LAPSED") { this.paused = true; this.setState("paused"); return; }
     if (code === "RATE_LIMITED" || code === "PROJECT_MOVING") this.writeBackoff = e.retryMs > 0 ? e.retryMs : 5000;
     else if (code === "DISK_FULL") { this.setState("dirty", "The project's disk is full: free space in CoCalc. Your changes are kept here."); return this.rejectWaiters(e); }
@@ -401,6 +416,7 @@ export class CocalcProjectStore {
     const p2 = (n) => String(n).padStart(2, "0");
     const stamp = `${date.getFullYear()}-${p2(date.getMonth() + 1)}-${p2(date.getDate())} ${p2(date.getHours())}${p2(date.getMinutes())}`;
     const bytes = new TextEncoder().encode(toIpynb(doc));
+    if (bytes.length > FILE_MAX) throw Object.assign(new Error(TOO_LARGE_TO_SAVE), { code: "TOO_LARGE" });
     for (let i = 1; i <= 20; i++) {
       const path = `${dir}${base} (my copy ${stamp}${i > 1 ? ` ${i}` : ""}).ipynb`;
       try { await this.files.create(path, bytes); return path; } catch (e) { if (e?.code !== "EEXIST") throw e; }
@@ -428,6 +444,7 @@ export class CocalcProjectStore {
   // (the write holding generation `gen` landed: waiters up to it resolve; the state follows)
   landed(gen, result) {
     this.landedSeq++;
+    this.overCap = false;
     this.savedGen = Math.max(this.savedGen, gen);
     // (everything asked for is in the project: the draft becomes a recovery copy, kept until confirmed: F3)
     if (this.drafts && this.savedGen >= this.editGen && this.lastDoc) {
@@ -451,7 +468,7 @@ export class CocalcProjectStore {
   }
 
   /** `cb({state, problem, disk?})` on every change of state ("clean", "dirty", "diskChanged", "missing", "paused",
-   *  "readOnly", "refused"). */
+   *  "readOnly", "refused", "tooLarge"). */
   onState(cb) {
     this.stateListeners.add(cb);
     return () => this.stateListeners.delete(cb);
@@ -621,6 +638,8 @@ export class CocalcProjectStore {
     if (this.state === "refused") return;
     // (asking or held: that state again (after a pause, say), never "dirty" or "clean" until the page answers)
     if (this.asking) { if (this.state !== this.asking) this.setState(this.asking, this.askProblem, this.lastDisk ?? undefined); return; }
+    // (over the cap, with the edit still unsaved: said until a smaller save lands)
+    if (this.overCap && this.pending) return this.setState("tooLarge", TOO_LARGE_TO_SAVE);
     this.setState(this.session?.caps?.write === false ? "readOnly" : this.hasUnsaved() ? "dirty" : "clean", notice ?? null);
   }
 
@@ -630,6 +649,27 @@ export class CocalcProjectStore {
     this.problem = [this.baseProblem, this.draftProblem].filter(Boolean).join(" ") || null;
     if (disk) this.lastDisk = disk;
     for (const cb of [...this.stateListeners]) cb({ state, problem: this.problem, ...(disk ? { disk } : {}) });
+  }
+
+  // (the notebook is over the service's cap: the edit stays pending here (its draft kept), every save waiting is told
+  //  with TOO_LARGE, and nothing is retried on its own; the next save of a smaller notebook goes out)
+  tooLarge(e = null) {
+    this.overCap = true;
+    this.env.clearTimeout(this.writeTimer); this.writeTimer = null;
+    this.setState("tooLarge", TOO_LARGE_TO_SAVE);
+    this.rejectWaiters(Object.assign(new Error(TOO_LARGE_TO_SAVE), { code: "TOO_LARGE", ...(e?.sent !== undefined ? { sent: e.sent } : {}) }));
+  }
+
+  /** The notebook as the store would write it, for the page's Download: {name, bytes} (the newest unsaved document, else
+   *  the last one asked to be saved, else the file as read). */
+  downloadable() {
+    const text = this.pending ? (this.pending.text ?? toIpynb(this.pending.doc)) : this.lastDoc ? toIpynb(this.lastDoc) : this.diskText;
+    return text == null ? null : { name: this.name, bytes: new TextEncoder().encode(text) };
+  }
+
+  refuseTooLarge(base) {
+    this.setState("refused", TOO_LARGE_TO_OPEN);
+    return { name: base, mode: "python", cells: [{ id: "cocalc-refused", type: "markdown", code: `**${TOO_LARGE_TO_OPEN}**\n\nThe file is left as it is: nothing here is saved to it.` }] };
   }
 
   refuse(base, why, state = "refused", detail = null) {

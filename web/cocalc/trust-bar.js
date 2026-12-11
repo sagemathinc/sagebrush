@@ -90,6 +90,22 @@ export function deleteLocalHistory(idb = globalThis.indexedDB, names = LOCAL_HIS
 }
 
 const fault = (code, message) => Object.assign(new Error(message), { code });
+
+/** Save `file` ({name, bytes}) as a download in this browser: a Blob and an <a download> click, nothing sent anywhere. */
+export function saveFile(doc, file, { url = globalThis.URL } = {}) {
+  if (!file) return false;
+  const blob = new Blob([file.bytes], { type: "application/x-ipynb+json" });
+  const href = url.createObjectURL(blob);
+  const a = doc.createElement("a");
+  a.href = href;
+  a.download = file.name;
+  a.hidden = true;
+  doc.body?.append?.(a);
+  a.click?.();
+  a.remove?.();
+  setTimeout(() => url.revokeObjectURL(href), 0);
+  return true;
+}
 // (a refusal for history still held open: what happens next, as far as it can be known, #6698)
 const HISTORY_PENDING = "This computer's drafts were cleared. Its history will finish deleting once no other tab has it open (keep this tab open, or try again to finish).";
 const HISTORY_FAILED_LATE = "Not signed out: this computer's Sagebrush history couldn't be deleted. This computer's drafts were cleared; try again to finish.";
@@ -131,7 +147,15 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
   discard.textContent = DISCARD_LABEL;
   const status = doc.createElement("span");
   status.className = "sb-trust-status";
-  el.append(text, open, signOut, lapse, reconnect, download, discard, status);
+  // (the open notebook is over CoCalc's per-file cap: said plainly, with a Download of exactly what would be saved;
+  //  no Reconnect, which can't help)
+  const tooLarge = doc.createElement("span");
+  tooLarge.className = "sb-trust-too-large";
+  tooLarge.hidden = true;
+  const keepCopy = doc.createElement("button");
+  keepCopy.textContent = "Download";
+  keepCopy.hidden = true;
+  el.append(text, open, signOut, lapse, reconnect, download, discard, tooLarge, keepCopy, status);
   root.append(el);
 
   // (each button its own flag: a sign-out waiting on a save never keeps Reconnect from working)
@@ -192,7 +216,16 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     //  sign-out's does, unless it has edits not saved, which are kept, the editor locked, with Download and the
     //  confirmed discard offered: never lost to another tab's sign-out)
     session.on("signedOut", (e) => { if (e?.elsewhere) void signedOutElsewhere(); }),
+    // (the store's "tooLarge": the notebook can't be saved to CoCalc; shown until a smaller save lands)
+    store?.onState?.(({ state, problem }) => {
+      if (gone || signedOut) return;
+      const over = state === "tooLarge";
+      tooLarge.textContent = over ? String(problem ?? "") : "";
+      tooLarge.hidden = !over;
+      keepCopy.hidden = !over;
+    }),
   ];
+  keepCopy.onclick = () => { if (!gone && store?.downloadable) saveFile(doc, store.downloadable()); };
   async function signedOutElsewhere() {
     if (gone || signedOut) return;
     lock(true);

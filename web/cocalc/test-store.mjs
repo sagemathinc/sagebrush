@@ -4,6 +4,7 @@
 // wrong rate, or writes in M1 fails here.
 //   bun web/cocalc/test-store.mjs
 import { Drafts, SESSION_MARKER } from "./drafts.js";
+import * as storeMod from "./store.js";
 import { CocalcProjectStore, CHECK_HIDDEN_MS, CHECK_VISIBLE_MS, MAX_NOTEBOOK_BYTES, MIN_WRITE_GAP_MS as MIN_GAP } from "./store.js";
 
 let checks = 0;
@@ -106,7 +107,7 @@ async function open(text = nb("x = 1"), o = {}) {
 // S-33 / F17: too large, invalid JSON, missing: a placeholder, nothing read beyond what's needed, nothing written
 {
   const big = await open(nb("z"), { size: MAX_NOTEBOOK_BYTES + 1 });
-  ok(big.last().state === "refused" && big.p.count("read") === 0 && /too large/.test(big.doc.cells[0].code), "over 50 MB: refused before any read");
+  ok(big.last().state === "refused" && big.p.count("read") === 0 && /too large/.test(big.doc.cells[0].code), "over the cap: refused before any read");
   const bad = await open("{not json");
   ok(bad.last().state === "refused" && /can't be read as a notebook/.test(bad.doc.cells[0].code), "invalid JSON: refused with the reason");
   ok(bad.c.timers.length === 0, "a refused file isn't checked");
@@ -1445,6 +1446,76 @@ for (const outside of [true, false]) {
   g.release(); await t.c.settle(); await t.c.advance(CHECK_VISIBLE_MS * 3);
   ok(/restored/.test(t.p.text) && t.p.writes.length === 0 && !t.store.unsynced(), "D1: an offline reply after Reload retries nothing");
   t.store.close();
+}
+
+// ---- over CoCalc's per-file cap (7 MiB, the files client's contract v1.5.3): never a silent failure, nothing lost
+{
+  const CAP = storeMod.FILE_MAX ?? 64 * 1024 * 1024;
+  ok(CAP === 7 * 1024 * 1024, "the per-file cap is 7 MiB (contract v1.5.3)");
+  const huge = "x".repeat(7 * 1024 * 1024 + 10);
+  // (a notebook over the cap: not sent; the save is told TOO_LARGE; the state says it; the edit stays unsynced)
+  const t = await open();
+  t.store.markEdited();
+  let code = null;
+  try { await t.store.save(docOf(huge)); } catch (e) { code = e.code; }
+  ok(code === "TOO_LARGE" && t.p.count("write") === 0, "over the cap: the save is told TOO_LARGE, nothing sent", { code, writes: t.p.count("write") });
+  ok(t.last().state === "tooLarge" && /too large to save to CoCalc \(over 7 MB\)/.test(t.last().problem ?? "") && /download it/.test(t.last().problem ?? ""), "over the cap: the state is tooLarge, said plainly", t.last());
+  ok(t.store.unsynced(), "over the cap: the edit stays unsynced (kept here, never dropped)");
+  const dl = t.store.downloadable?.();
+  ok(dl?.name === "lab1.ipynb" && new TextDecoder().decode(dl.bytes).includes(huge.slice(0, 50)) && dl.bytes.length > 7 * 1024 * 1024, "over the cap: downloadable() is the notebook as it would be saved, with the file's own name");
+  await t.c.advance(MIN_GAP * 20);
+  ok(t.p.count("write") === 0 && t.last().state === "tooLarge", "over the cap: no retry loop; still said");
+  // (a smaller notebook then saves, and the state clears)
+  t.store.markEdited();
+  const r = await t.store.save(docOf("small again"));
+  ok(r === "saved" && t.p.count("write") === 1 && t.last().state === "clean" && !t.store.unsynced(), "a smaller save afterwards lands and the state clears", t.last());
+  t.store.close();
+}
+{
+  // (the service refuses a write as TOO_LARGE (its own cap, under ours): told, kept, said, not retried)
+  const t = await open();
+  t.p.fail.write = [{ err: Object.assign(new Error("too large"), { code: "TOO_LARGE", sent: false }) }];
+  t.store.markEdited();
+  let code = null;
+  try { await t.store.save(docOf("y = 2")); } catch (e) { code = e.code; }
+  ok(code === "TOO_LARGE" && t.last().state === "tooLarge" && t.store.unsynced(), "a TOO_LARGE refusal from the service: told, kept, tooLarge", { code, st: t.last() });
+  await t.c.advance(MIN_GAP * 20);
+  ok(t.p.count("write") === 1, "a TOO_LARGE refusal: never retried on its own", t.p.count("write"));
+  t.p.fail.write = [{ err: Object.assign(new Error("too large"), { code: "TOO_LARGE", sent: false }) }];
+  let pushCode = null;
+  try { await t.store.push(); } catch (e) { pushCode = e.code; }
+  ok(pushCode === "TOO_LARGE", "push() (sign-out) is refused TOO_LARGE, so the page offers Download", pushCode);
+  t.store.close();
+}
+{
+  // (with drafts: the over-cap edit's draft is kept in this browser)
+  const t = await open();
+  const kept = [];
+  t.store.drafts = { writeDraft: async (doc) => { kept.push(doc); }, saved: async () => {}, observedRead: async () => [], offers: async () => [], startSession: async () => {}, dropDraft: async () => {} };
+  t.store.markEdited();
+  try { await t.store.save(docOf("x".repeat(7 * 1024 * 1024 + 10))); } catch {}
+  ok(kept.length === 1 && kept[0].cells[0].code.length > 7 * 1024 * 1024, "over the cap: the draft is kept in this browser");
+  t.store.close();
+}
+{
+  // (save as copy of an over-cap notebook: refused TOO_LARGE before any create)
+  const t = await open();
+  let code = null;
+  try { await t.store.saveAsCopy(docOf("x".repeat(7 * 1024 * 1024 + 10))); } catch (e) { code = e.code; }
+  ok(code === "TOO_LARGE" && t.p.count("create") === 0, "save as copy over the cap: TOO_LARGE, nothing created", code);
+  t.store.close();
+}
+{
+  // (opening a file over the cap: the version says so, or the service's read refuses TOO_LARGE: said plainly, no crash)
+  const big = await open(nb("z"), { size: 7 * 1024 * 1024 + 1 });
+  ok(big.last().state === "refused" && big.last().problem === "This notebook is too large to open from CoCalc (over 7 MB)." && big.p.count("read") === 0, "open over the cap: refused before any read, said plainly", big.last());
+  const p = project(nb("q")), c = clock(), s = session();
+  p.fail.read = [Object.assign(new Error("too large"), { code: "TOO_LARGE", sent: true })];
+  const st = new CocalcProjectStore({ files: p.files, session: s, path: "hw/q.ipynb", env: c.env });
+  let last; st.onState((x) => (last = x));
+  const d = await st.load();
+  ok(last?.state === "refused" && last.problem === "This notebook is too large to open from CoCalc (over 7 MB)." && /too large to open from CoCalc/.test(d.cells[0].code), "a TOO_LARGE read on open: refused with the plain message, the entry doesn't crash", last);
+  st.close();
 }
 
 console.log(`${checks - fails.length}/${checks} passed`);

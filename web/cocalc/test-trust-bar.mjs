@@ -591,6 +591,37 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
   ok(out === 1 && /^Signed out of Sagebrush on this computer/.test(all(bar.el).find((e) => e.className === "sb-trust-status").textContent), "…the confirmed discard: the page told, signed out");
 }
 
+// over CoCalc's per-file cap: the bar says so, offers Download of what would be saved, never Reconnect
+{
+  const doc = fakeDoc(), root = doc.createElement("div"), { s, calls } = session();
+  const listeners = new Set();
+  const st = { ...store(calls), name: "lab1.ipynb",
+    onState(cb) { listeners.add(cb); return () => listeners.delete(cb); },
+    downloadable() { return { name: "lab1.ipynb", bytes: new TextEncoder().encode('{"cells":[]}') }; } };
+  const bar = trustBar({ session: s, store: st, root, doc });
+  const msg = "This notebook is too large to save to CoCalc (over 7 MB). Your work is kept in this browser; download it to keep a copy.";
+  for (const cb of listeners) cb({ state: "tooLarge", problem: msg });
+  const shown = all(bar.el).find((e) => e.className === "sb-trust-too-large");
+  ok(shown && !shown.hidden && shown.textContent === msg, "tooLarge: the bar says it plainly");
+  const dl = all(bar.el).filter((e) => e.tag === "button" && e.textContent === "Download" && !e.hidden);
+  ok(dl.length === 1 && byText(bar.el, "Reconnect").hidden, "tooLarge: one Download offered, no Reconnect");
+  // (Download: a Blob of exactly those bytes, saved under the file's own name, through an <a download> click)
+  const blobs = [], revoked = [];
+  const realURL = globalThis.URL;
+  globalThis.URL = { createObjectURL: (b) => { blobs.push(b); return "blob:test"; }, revokeObjectURL: (u) => revoked.push(u) };
+  const clicked = [];
+  const mk = doc.createElement;
+  doc.createElement = (tag) => { const e = mk(tag); if (tag === "a") e.click = () => clicked.push({ href: e.href, download: e.download }); return e; };
+  try { dl[0].onclick(); } finally { doc.createElement = mk; }
+  await new Promise((r) => setTimeout(r, 5));
+  globalThis.URL = realURL;
+  const text = blobs[0] ? await blobs[0].text() : null;
+  ok(clicked.length === 1 && clicked[0].download === "lab1.ipynb" && clicked[0].href === "blob:test" && text === '{"cells":[]}' && revoked.includes("blob:test"), "Download: the notebook's bytes as a Blob, saved as lab1.ipynb, the URL revoked after", { clicked, text });
+  for (const cb of listeners) cb({ state: "clean", problem: null });
+  ok(shown.hidden && all(bar.el).filter((e) => e.tag === "button" && e.textContent === "Download" && !e.hidden).length === 0, "after a smaller save: the message and its Download go");
+  bar.destroy();
+}
+
 await settle();
 console.log(fails.length ? `${fails.length} of ${checks} failed` : `${checks}/${checks} passed`);
 process.exit(fails.length ? 1 : 0);
