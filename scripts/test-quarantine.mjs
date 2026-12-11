@@ -5,7 +5,7 @@
 // CI step that runs the node or rust suites reads the list, skips its tests, and turns it off in the long tier.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -119,6 +119,13 @@ const skipOf = (name) => `--test-skip-pattern=^${name.replace(/[.*+?^${}()|[\]\\
   const names = Object.keys(recorded);
   assert.ok(names.length > 100 && names.every((x) => /^(dist\/test|target)\/[a-z0-9_.-]+\.test\.js$/.test(x)), "weights: test files' paths");
   assert.ok(Object.values(recorded).every((v) => Number.isFinite(v) && v >= 0), "weights: seconds");
+  // (every suite the node-tests step finds in target/, its find there: a refresh that harvests only dist/test/ dropped
+  // target/semantics.test.js, which then weighed the median, #4371; dist/test/ is a build's output, not checked here)
+  const inTarget = readdirSync(join(root, "target"))
+    .filter((x) => x.endsWith(".test.js") && !/^(magma|matlab)\.test\.js$|^sprig/.test(x))
+    .map((x) => `target/${x}`);
+  assert.ok(inTarget.includes("target/semantics.test.js"), "weights: target/'s suites found");
+  assert.deepEqual(inTarget.filter((x) => !Object.hasOwn(recorded, x)), [], "weights: every target/ suite the node-tests step runs has its seconds");
   const loads = [1, 2, 3, 4].map((k) => shardFiles(names, [k, 4], recorded).reduce((t, x) => t + recorded[x], 0));
   assert.ok(Math.max(...loads) <= 1.1 * Math.min(...loads), `weights: 4 shards within 10% (${loads.map(Math.round).join(", ")} s)`);
   // (with node --test's slots: a shard finishes when its files, started in path order in the first free slot, end.
@@ -155,7 +162,7 @@ const skipOf = (name) => `--test-skip-pattern=^${name.replace(/[.*+?^${}()|[\]\\
   const byEnd = Math.max(...[1, 2, 3, 4].map((k) => end(shardFiles(names, [k, 4], recorded, 4))));
   const best = Math.max(Object.values(recorded).reduce((t, v) => t + v, 0) / 16, ...Object.values(recorded));
   assert.ok(byEnd <= byLoad && byEnd <= 1.15 * best, `weights: 4 shards of 4 slots end by ${Math.round(byEnd)} s (by load ${Math.round(byLoad)}, best ${Math.round(best)})`);
-  n += 36;
+  n += 38;
 }
 {
   const dir = mkdtempSync(join(tmpdir(), "sb-quarantine-"));
@@ -197,6 +204,35 @@ test("outer", async (t) => { await t.test("inner flake", () => { throw new Error
     const s1 = wrap(["q.test.mjs", "same.test.mjs"], { shard: "1/2" }), s2 = wrap(["q.test.mjs", "same.test.mjs"], { shard: "2/2" });
     assert.equal(s1.status, 0, "shard 1: the entry's file, its flake skipped");
     assert.equal(s2.status, 1, "shard 2: the other file, its same-named tests run");
+    // (the run's shard weights reach the packer: SB_TEST_WEIGHTS's seconds put the third heaviest file, wa, in shard 3
+    // of 4, where every Nth file would put wc; with any slot count, four distinct weights fill the four shards in turn)
+    for (const x of ["wa", "wb", "wc", "wd"]) put(`${x}.test.mjs`, `test(${JSON.stringify(`weighted ${x}`)}, () => {});`);
+    const weighted = ["wa.test.mjs", "wb.test.mjs", "wc.test.mjs", "wd.test.mjs"], weightsFile = join(dir, "weights.json");
+    writeFileSync(weightsFile, JSON.stringify({ [at("wa.test.mjs")]: 20, [at("wb.test.mjs")]: 10, [at("wc.test.mjs")]: 30, [at("wd.test.mjs")]: 40 }));
+    const packed = wrap(weighted, { shard: "3/4", env: { SB_TEST_WEIGHTS: weightsFile } });
+    assert.equal(packed.status, 0, packed.out + packed.err);
+    assert.deepEqual(packed.ok, ["weighted wa"], "shard 3 of 4 by SB_TEST_WEIGHTS's seconds");
+    // (the contrast, without running a weightless shard: since #6574 a shard that can't read the weights fails, checked
+    // below; with no weights the packer would put wc, the every 4th file from the 3rd, in shard 3, so wa came from them)
+    assert.deepEqual(shardFiles(weighted.map(at), [3, 4]), [at("wc.test.mjs")], "no weights: shard 3 of 4 would be wc, so the weights put wa there");
+    n += 3;
+    // (and with SB_TEST_WEIGHTS unset, as in CI, the committed weights reach it: four of its files, in path order, with
+    // distinct seconds (so one per shard, whatever the slots) whose shard 3 by weight isn't the every-Nth one)
+    const committed = JSON.parse(readFileSync(WEIGHTS, "utf8"));
+    const names = Object.keys(committed).filter((x) => /^dist\/test\/[a-z0-9_.-]+\.test\.js$/.test(x)).sort();
+    let four = null;
+    for (let i = 0; i + 4 <= names.length && !four; i++) {
+      const fs = names.slice(i, i + 4);
+      if (new Set(fs.map((x) => committed[x])).size === 4 && shardFiles(fs, [3, 4], committed)[0] !== fs[2]) four = fs;
+    }
+    assert.ok(four, "the committed weights have four files that weighted packing places apart from every Nth");
+    const base = four.map((x) => x.slice("dist/test/".length).replace(/\.test\.js$/, ".test.mjs"));
+    for (const x of base) put(x, `test(${JSON.stringify(`committed ${x}`)}, () => {});`);
+    const ci = wrap(base, { shard: "3/4", env: { SB_TEST_WEIGHTS: undefined } });
+    assert.equal(ci.status, 0, ci.out + ci.err);
+    assert.deepEqual(ci.ok, [`committed ${base.find((x) => at(x) === shardFiles(four, [3, 4], committed)[0])}`], "shard 3 of 4 by the committed weights");
+    assert.doesNotMatch(ci.err, /no shard weights/);
+    n += 4;
     // (Codex's second case: a longer title containing the quarantined one runs, and passes)
     const longer = wrap(["q.test.mjs", "longer.test.mjs"]);
     assert.equal(longer.status, 0);
@@ -255,6 +291,37 @@ n += 3;
     assert.equal(none.status, 1);
     assert.match(none.stderr, /::error::quarantine\.mjs run: no test files given/);
     assert.equal(wrapRun(["--shard", "2/2", "--", process.execPath, "--eval=process.exit(9)", "--files", "dist/test/only.test.js"]).status, 0, "an empty shard");
+    // (issue #6574: a shard that can't read the weights, or reads no {file: seconds} object, fails and runs nothing,
+    // rather than fall back alone to every Nth file while the others pack by the weights: with a.test.js weighing 1 and
+    // b.test.js 2 at 4 slots, that ran a.test.js in both shards and b.test.js in neither, both passing)
+    const weighed = join(dir, "w.json");
+    writeFileSync(weighed, JSON.stringify({ "a.test.js": 1, "b.test.js": 2 }));
+    const shardOf = (k, wfile) => wrapRun(["--shard", `${k}/2`, "--", process.execPath, "--test-concurrency=4", "--eval=console.log(JSON.stringify(process.argv.slice(1)))", "--files", "a.test.js", "b.test.js"], { SB_TEST_WEIGHTS: wfile });
+    const ran = [1, 2].map((k) => shardOf(k, weighed));
+    assert.ok(ran.every((r) => r.status === 0), ran.map((r) => r.stderr).join(""));
+    assert.deepEqual(ran.flatMap((r) => JSON.parse(r.stdout)).sort(), ["a.test.js", "b.test.js"], "weights read by both shards: each file once");
+    // (and each shard packs by them: b.test.js, the heavier, first into shard 1; every Nth file would swap them)
+    assert.deepEqual(ran.map((r) => JSON.parse(r.stdout)), [["b.test.js"], ["a.test.js"]], "weights read by both shards: packed by them");
+    const badWeights = { missing: join(dir, "missing.json"), "not JSON": join(dir, "bad.json"), null: join(dir, "null.json"), array: join(dir, "array.json"), number: join(dir, "number.json"), string: join(dir, "string.json"), "invalid UTF-8": join(dir, "utf8.json") };
+    writeFileSync(badWeights["not JSON"], "{\"a.test.js\": 1,");
+    writeFileSync(badWeights.null, "null");
+    writeFileSync(badWeights.array, "[1, 2]");
+    writeFileSync(badWeights.number, "3");
+    writeFileSync(badWeights.string, "\"a.test.js\"");
+    // (the issue's weights with the "a" of "a.test.js" replaced by 0xff: decoded leniently, a key naming no file)
+    writeFileSync(badWeights["invalid UTF-8"], Buffer.concat([Buffer.from("{\""), Buffer.from([0xff]), Buffer.from(".test.js\":1,\"b.test.js\":2}")]));
+    for (const [what, wfile] of Object.entries(badWeights)) {
+      for (const k of [1, 2]) {
+        const r = shardOf(k, wfile);
+        assert.equal(r.status, 1, `${what} weights, shard ${k}/2: a failure`);
+        assert.equal(r.stdout, "", `${what} weights, shard ${k}/2: nothing run`);
+        assert.match(r.stderr, new RegExp(`::error::quarantine\\.mjs run: .*shard weights .*shard ${k}/2`), `${what} weights, shard ${k}/2`);
+        n++;
+      }
+    }
+    // (without --shard the weights aren't read: an unreadable file changes nothing)
+    assert.equal(wrapRun(["--", process.execPath, "--eval=process.exit(0)", "--files", "a.test.js"], { SB_TEST_WEIGHTS: badWeights.missing }).status, 0, "no shard, no weights read");
+    n += 2;
     // (a run killed by a signal, which has no exit status, fails the wrapper)
     if (process.platform !== "win32") assert.equal(wrapRun(["--", process.execPath, "--eval=process.kill(process.pid, 'SIGKILL')", "--files", "dist/test/x.test.js"]).status, 1, "a signal-killed run");
     // (and a run that exits 2, not 1, fails it too)

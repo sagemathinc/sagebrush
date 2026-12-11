@@ -63,7 +63,7 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
       status: 101,
       ws,
       queue,
-      /** Every automatic claim sent, in order: { doc, client, req, answer } (test-harness-smoke.mjs's expiry case). */
+      /** Every automatic claim sent, in send order: { doc, client, req, answer } (answer undefined until it comes; test-sync.mjs's #5986 case). */
       claims: [],
       get closed() { return closed; },
       send: (m) => ws.send(JSON.stringify(m)),
@@ -111,8 +111,11 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
             for (let i = 0; i < 5; i++) {
               const cr = ++req;
               s.send({ t: "doc_claim", req: cr, doc: m.doc, epoch, client: c, ...(m.owner ? { owner: m.owner } : {}) });
+              // (recorded as sent, its answer filled in when it comes: two asks at once keep s.claims in send order, #6512)
+              const entry = { doc: m.doc, client: c, req: cr, answer: undefined };
+              s.claims.push(entry);
               a = await answer(cr, 30_000);
-              s.claims.push({ doc: m.doc, client: c, req: cr, answer: a });
+              entry.answer = a;
               if (!(a?.t === "error" && a.code === "busy" && a.detail?.message === "this call expired; send again")) break;
             }
             if (Date.now() - t0 > 3000) console.log(`SLOW-CLAIM ${m.doc} ${c} ${Date.now() - t0} ms: ${a === null ? "no answer" : a.t}`);
