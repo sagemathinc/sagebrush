@@ -2,7 +2,7 @@ import pandas as pd
 import numpy as np
 
 # Same-dtype controls are added separately, as distinct blocks in pandas.
-# Consolidated same-dtype frames with a fill remain deferred until block tracking lands.
+# Consolidated frames are checked separately against the existing block tracker.
 def separate(dtype):
     f = pd.DataFrame({'x':pd.Series([1.,2.],dtype=dtype)})
     f['y'] = pd.Series([np.nan,2.5],dtype=dtype)
@@ -17,9 +17,6 @@ frames = [
 ]
 for name, f in frames:
     for fill_name, fill in [('int',0),('fraction',3.5),('text','missing'),('none',None)]:
-        # None on unknown same-dtype block layouts retains the base branch's behavior; deferred to block tracking.
-        if fill is None and name in ('float64-float64','float32-float32'):
-            continue
         for copy in (False,True):
             print(name,fill_name,copy,f.to_numpy(dtype=str,na_value=fill,copy=copy).tolist())
 for name, f in frames[:3]:
