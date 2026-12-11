@@ -294,6 +294,12 @@ export async function runKernel(connectionFile: string, mode: Mode, pkgset: stri
     const count = execCount;
     status("busy", msg);
     if (!silent) send(iopub, "execute_input", { code: ct.code, execution_count: blank ? count + 1 : count }, msg);
+    // (and it runs nothing: IPython's reply is ok, even for whitespace Python's tokenizer refuses, U+00A0)
+    if (blank) {
+      send(shell, "execute_reply", { status: "ok", execution_count: count, user_expressions: {}, payload: [] }, msg, msg.idents);
+      status("idle", msg);
+      return;
+    }
     await workerReady;
     const id = nextId++;
     current = { id, msg, count, silent, error: false };

@@ -111,6 +111,10 @@ test("Jupyter kernel: a blank request isn't counted, so later syntax errors say 
     const input = async (code: string) => (await k.outputs(code)).find((m) => m.msg_type === "execute_input")?.content.execution_count;
     assert.equal(await input(""), 1);
     assert.equal((await k.exec("   \n")).execution_count, 0);
+    // (whitespace Python's tokenizer refuses is blank too: U+00A0 alone replies ok, uncounted, nothing run)
+    const nbsp = await k.exec("\u00a0");
+    assert.deepEqual([nbsp.status, nbsp.execution_count, nbsp.traceback], ["ok", 0, undefined]);
+    assert.equal(await input("\u00a0\n\u3000"), 1);
     assert.equal((await k.exec("# comment")).execution_count, 1);
     const reply = await k.exec("x = (1 2)");
     assert.deepEqual([reply.execution_count, reply.traceback], [2, ["  Cell In[2], line 1", "    x = (1 2)", "         ^", "SyntaxError: invalid syntax. Perhaps you forgot a comma?"]]);
