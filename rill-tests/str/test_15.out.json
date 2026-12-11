@@ -1,0 +1,43 @@
+{
+ "cases": [
+  {
+   "id": "names-attribute-four",
+   "status": 0,
+   "stderr": "",
+   "stdout": " Named int [1:6] 1 2 3 4 5 6\n - attr(*, \"names\")= chr [1:6] \"a\" \"b\" \"c\" \"d\" ...\n Named num [1:5] 1 2 3 4 5\n - attr(*, \"names\")= chr [1:5] \"alpha\" \"beta\" \"gamma\" \"delta\" ...\n Named num [1:4] 1 2 3 4\n - attr(*, \"names\")= chr [1:4] \"a\" \"b\" \"c\" \"d\"\n Named logi [1:5] TRUE FALSE NA TRUE FALSE\n - attr(*, \"names\")= chr [1:5] \"a\" \"b\" \"c\" \"d\" ...\n"
+  },
+  {
+   "id": "names-attribute-long-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": " Named int [1:6] 1 2 3 4 5 6\n - attr(*, \"names\")= chr [1:6] \"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\" \"b\" \"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\" \"d\" ...\n Named num [1:48] 11506 5500 16988 2968 16 ...\n - attr(*, \"names\")= chr [1:48] \"Africa\" \"Antarctica\" \"Asia\" \"Australia\" ...\n Named num [1:70] 67 54.7 7 48.5 14 17.2 20.7 13 43.4 40.2 ...\n - attr(*, \"names\")= chr [1:70] \"Mobile\" \"Juneau\" \"Phoenix\" \"Little Rock\" ...\n"
+  },
+  {
+   "id": "named-character-budget",
+   "status": 0,
+   "stderr": "",
+   "stdout": " Named chr [1:26] \"a\" \"b\" \"c\" \"d\" \"e\" \"f\" \"g\" \"h\" \"i\" \"j\" \"k\" \"l\" \"m\" \"n\" ...\n - attr(*, \"names\")= chr [1:26] \"A\" \"B\" \"C\" \"D\" ...\n chr [1:26] \"a\" \"b\" \"c\" \"d\" \"e\" \"f\" \"g\" \"h\" \"i\" \"j\" \"k\" \"l\" \"m\" \"n\" \"o\" \"p\" ...\n Named chr [1:5] \"x\" \"y\" \"z\" \"w\" \"v\"\n - attr(*, \"names\")= chr [1:5] \"a\" \"b\" \"c\" \"d\" ...\n"
+  },
+  {
+   "id": "character-budget-by-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": " chr [1:9] \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\"\n chr [1:50] \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" ...\n chr [1:500] \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" ...\n chr [1:100000] \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" ...\n chr [1:50] \"abcdefgh\" \"abcdefgh\" \"abcdefgh\" \"abcdefgh\" \"abcdefgh\" ...\n chr [1:500] \"abcdefgh\" \"abcdefgh\" \"abcdefgh\" \"abcdefgh\" \"abcdefgh\" ...\n"
+  },
+  {
+   "id": "character-budget-by-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": " chr [1:26] \"a\" \"b\" \"c\" \"d\" \"e\" \"f\" ...\n Named chr [1:26] \"a\" \"b\" \"c\" \"d\" ...\n - attr(*, \"names\")= chr [1:26] \"A\" \"B\" \"C\" \"D\" ...\n chr [1:26] \"a\" \"b\" \"c\" \"d\" \"e\" \"f\" \"g\" \"h\" \"i\" \"j\" \"k\" \"l\" \"m\" \"n\" \"o\" \"p\" \"q\" \"r\" \"s\" \"t\" \"u\" \"v\" \"w\" \"x\" \"y\" \"z\"\n chr [1:500] \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" \"a\" ...\n"
+  },
+  {
+   "id": "nested-names-and-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ a: num 1\n $ b: Named num [1:5] 1 2 3 4 5\n  ..- attr(*, \"names\")= chr [1:5] \"p\" \"q\" \"r\" \"s\" ...\nList of 1\n $ k: Named chr [1:26] \"a\" \"b\" \"c\" \"d\" ...\n  ..- attr(*, \"names\")= chr [1:26] \"A\" \"B\" \"C\" \"D\" ...\nList of 1\n $ a:List of 1\n  ..$ b: chr [1:26] \"a\" \"b\" \"c\" \"d\" ...\n"
+  }
+ ],
+ "file": "rill-tests/str/test_15.R",
+ "format": "rill-out",
+ "v": 1
+}

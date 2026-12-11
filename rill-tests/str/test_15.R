@@ -1,0 +1,29 @@
+# Rill corpus: str()'s attribute lines and its character budget (R 4.5.3). A names attribute shows its first 4 names
+# at any depth, however short or long; a top-level character vector shows its values within the line's width less
+# 5 and less the words before them ("chr [1:n] ", "Named chr [1:n] "). Each case runs in a fresh R session; its
+# recorded output is test_15.out.json (run.py --regen).
+#-- names-attribute-four
+x <- 1:6; names(x) <- c("a", "b", "c", "d", "e", "f"); str(x)
+x <- c(alpha = 1, beta = 2, gamma = 3, delta = 4, epsilon = 5); str(x)
+x <- c(a = 1, b = 2, c = 3, d = 4); str(x)
+x <- c(a = TRUE, b = FALSE, c = NA, d = TRUE, e = FALSE); str(x)
+#-- names-attribute-long-names
+x <- 1:6
+names(x) <- c(paste(rep("y", 40), collapse = ""), "b", paste(rep("z", 30), collapse = ""), "d", "e", "f")
+str(x)
+str(islands)
+str(precip)
+#-- named-character-budget
+x <- letters; names(x) <- LETTERS; str(x)
+str(letters)
+x <- c(a = "x", b = "y", c = "z", d = "w", e = "v"); str(x)
+#-- character-budget-by-length
+str(rep("a", 9)); str(rep("a", 50)); str(rep("a", 500)); str(rep("a", 100000))
+str(rep("abcdefgh", 50)); str(rep("abcdefgh", 500))
+#-- character-budget-by-width
+options(width = 40); str(letters); x <- letters; names(x) <- LETTERS; str(x)
+options(width = 120); str(letters); str(rep("a", 500))
+#-- nested-names-and-strings
+str(list(a = 1, b = c(p = 1, q = 2, r = 3, s = 4, t = 5)))
+x <- letters; names(x) <- LETTERS; str(list(k = x))
+str(list(a = list(b = letters)))
