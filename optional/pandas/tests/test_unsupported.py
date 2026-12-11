@@ -70,9 +70,9 @@ case("frame.ragged-rows", lambda: pd.DataFrame([[1, 2], [3]]))
 # names outside the subset
 for name in ["NA", "merge", "crosstab", "Timedelta", "MultiIndex", "read_parquet"]:
     case("name.pd." + name, lambda name=name: getattr(pd, name))
-for name in ["pivot", "merge", "cov", "rank", "query", "pivot_table", "nlargest", "plot", "nsmallest", "value_counts", "to_csv", "where"]:
+for name in ["pivot", "merge", "cov", "query", "pivot_table", "nlargest", "plot", "nsmallest", "value_counts", "to_csv", "where"]:
     case("name.DataFrame." + name, lambda name=name: getattr(df, name))
-for name in ["str", "rolling", "cumsum", "mode", "rank", "map", "nlargest", "plot", "nunique", "quantile"]:
+for name in ["str", "rolling", "cumsum", "mode", "map", "nlargest", "plot", "nunique", "quantile"]:
     case("name.Series." + name, lambda name=name: getattr(s, name))
 case("name.Index.sort_values", lambda: getattr(pd.Index([1]), "sort_values"))
 case("name.pd.unknown-is-AttributeError", lambda: getattr(pd, "no_such_name"))
@@ -182,6 +182,9 @@ case("category.set_index", lambda: pd.DataFrame({"k": cat, "v": [1, 2, 3]}).set_
 case("category.info", lambda: pd.DataFrame({"k": cat}).info())
 case("category.to_numpy", lambda: cat.to_numpy())
 case("category.describe", lambda: cat.describe())
+case("category.rank", lambda: cat.rank())
+case("category.frame-rank", lambda: pd.DataFrame({"k": cat, "v": [1, 2, 3]}).rank())
+case("category.groupby-rank", lambda: pd.DataFrame({"g": [1, 1, 2], "k": cat}).groupby("g").rank())
 case("category.order-comparison-ordered", lambda: pd.Series(["b"]).astype(pd.CategoricalDtype(["a", "b"], ordered=True)) < "b")
 case("category.cat-method", lambda: cat.cat.add_categories("z"))
 case("category.float32", lambda: pd.Series([1.0], dtype="float32").astype("category"))
