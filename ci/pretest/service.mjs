@@ -603,15 +603,43 @@ export async function runReplay(a, d, file, { log = console.log } = {}) {
   const saveProgress = () => writeWhole(progressFile, JSON.stringify(progress) + "\n");
   saveProgress();
   const todo = pins.filter((p) => !progress.started.includes(p.pr));
-  let next = 0, ran = 0, failed = 0, stopped = null;
+  let next = 0, ran = 0, failed = 0, stopped = null, active = 0;
+  // (a head's end wakes the lanes waiting for the day's budget to cover one more head)
+  let waiters = [], ends = 0;
+  const ended = () => { ends++; const w = waiters; waiters = []; for (const r of w) r(); };
   const lane = async () => {
     for (;;) {
       if (stopped) return;
       // (a spend or deploy read that fails stops new heads, never the lanes already running: the list waits for every
       //  started head before it returns, so the live pass never starts beside replay runs (cx16 on #9917))
+      // (the heads ended so far, before the reads: a head that ends while a read is pending frees its reserve but its spend
+      //  may not be in that read, so the reads are taken again (cx16 on #10395))
+      const endsBefore = ends;
       let spentNow, waiting;
       try { spentNow = await d.spentSince(progress.since); waiting = d.deployWaiting?.(); } catch (e) { stopped ??= `a spend or deploy read failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 120)}`; return; }
+      // (a spend that isn't a finite number is a read that failed, never "nothing spent" (sec2 on #10395))
+      if (!Number.isFinite(spentNow)) { stopped ??= "a spend or deploy read failed: the spend isn't a number"; return; }
       if (spentNow >= header.usd_cap) { stopped ??= `the cap ($${header.usd_cap}) is reached`; return; }
+      // (the heads in flight and the new one, each at its worst (RUN_RESERVE_USD, as a live lane reserves), must fit both
+      //  in what's left of usd_cap and in the day's budget left: the workers' own check only refuses once a day is spent,
+      //  so without this a wave of 16 heads could pass either cap by up to 16 heads' cost (Codex on #10395))
+      let dayLeft;
+      try { dayLeft = await d.budget(); } catch (e) { stopped ??= `a spend or deploy read failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 120)}`; return; }
+      if (ends !== endsBefore) continue;
+      // (the reserve counted after the last await, with the heads in flight as they are now: no await between it and the
+      //  head's admission below, so two lanes can't both pass on the same count; and no head ended since the reads, so
+      //  every head not in flight is in the spend read)
+      const need = RUN_RESERVE_USD * (active + 1);
+      if (!(header.usd_cap - spentNow >= need)) {
+        if (active > 0) { await new Promise((r) => waiters.push(r)); continue; }
+        stopped ??= `the cap ($${header.usd_cap}) would be passed`; return;
+      }
+      if (!(dayLeft >= need)) {
+        // (heads in flight: wait for one to end (its reservation is freed), then read again; none: the day's budget is
+        //  spent, so the list stops, not marked done, and resumes at the next start)
+        if (active > 0) { await new Promise((r) => waiters.push(r)); continue; }
+        stopped ??= "the day's budget is spent"; return;
+      }
       // (a deploy waiting: no new head, as the live pass (Codex on #9917))
       if (waiting) { stopped ??= "a deploy of master is waiting"; return; }
       // (the shared stop checked again after the awaits: another lane's read may have failed or hit the cap meanwhile, and
@@ -622,12 +650,14 @@ export async function runReplay(a, d, file, { log = console.log } = {}) {
       const p = todo[next++];
       progress.started.push(p.pr);
       saveProgress();
+      active++;
       try { await d.replayOne(p, { sha256, image: header.image }); ran++; } catch (e) { failed++; log(`replay ${sha256.slice(0, 12)}: PR ${p.pr}: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); }
+      active--; ended();
     }
   };
   await Promise.allSettled(Array.from({ length: Math.max(1, Math.min(width, todo.length)) }, lane));
   // (a deploy that stopped it: not done, so the next start runs the rest of the list again)
-  if (stopped === "a deploy of master is waiting" || String(stopped ?? "").startsWith("a spend or deploy read failed")) {
+  if (stopped === "a deploy of master is waiting" || stopped === "the day's budget is spent" || String(stopped ?? "").startsWith("a spend or deploy read failed")) {
     log(`replay ${sha256.slice(0, 12)}: ${ran} run, stopped (${stopped}): not marked done, resumes at the next start`);
     return { ran, failed, stopped };
   }
