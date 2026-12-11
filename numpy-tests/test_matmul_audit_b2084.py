@@ -91,3 +91,27 @@ inplace("batch, 1-D a", np.ones(2), np.ones((4, 2, 2)))
 inplace("batch, a's 1", np.ones((1, 2, 2)), np.ones((3, 2, 2)))
 inplace("batch, a's inner 1", np.ones((2, 1, 2, 2)), np.ones((3, 2, 2)))
 inplace("batch, a's 1s", np.ones((1, 1, 3, 2)), np.ones((4, 1, 2, 2)))
+
+# ---- empty and mixed-rank batches (Codex round 1, item 4): a length 0 is a length, not a 1 to broadcast; a's 1
+# against a longer batch is NumPy's non-broadcastable output before any reduction it would need
+inplace("empty batch, a's 1", np.ones((1, 0, 2)), np.ones((0, 2, 2)))
+inplace("empty batch, a's 1, rows", np.ones((1, 2, 2)), np.ones((0, 2, 2)))
+inplace("empty batch, a's 1s", np.ones((1, 1, 2, 2)), np.ones((2, 0, 2, 2)))
+inplace("empty batch, a missing it", np.ones((0, 2)), np.ones((0, 2, 2)))
+inplace("empty batch, 1-D a", np.ones(2), np.ones((0, 2, 2)))
+inplace("empty batch, both", np.ones((0, 2, 2)), np.ones((0, 2, 2)))
+inplace("empty batch against 3", np.ones((0, 2, 2)), np.ones((3, 2, 2)))
+inplace("mixed rank, a's 1", np.ones((1, 2, 2)), np.ones((3, 4, 2, 2)))
+inplace("mixed rank, a's 1, 3 rows", np.ones((1, 3, 2)), np.ones((3, 2, 2, 2)))
+inplace("mixed rank, a's 1s", np.ones((1, 1, 2, 2)), np.ones((3, 4, 2, 2)))
+inplace("mixed rank, a's inner 1", np.ones((5, 1, 2, 2)), np.ones((4, 2, 2)))
+inplace("mixed rank, b's 1", np.ones((1, 2, 2)), np.ones((1, 1, 2, 2)))
+inplace("mixed rank, a missing one", np.ones((1, 2, 2)), np.ones((2, 1, 2, 2)))
+inplace("mixed rank, a missing one, empty", np.ones((2, 0, 2)), np.ones((3, 1, 2, 2)))
+
+# ---- a ragged b (item 5): its conversion error before a read-only a's
+for shape, dt in (((1, 1), float), ((2, 2), float), ((2, 2), np.int8)):
+    r = np.ones(shape, dt)
+    r.flags.writeable = False
+    inplace("read-only, ragged b %s" % (shape,), r, [[1], [2, 3]])
+inplace("ragged b", np.ones((2, 2)), [[1], [2, 3]])

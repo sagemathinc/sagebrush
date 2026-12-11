@@ -6980,8 +6980,9 @@ newBuiltinModule("_numpy", (m) => {
   M("__imatmul__", (a: NDArray, o: any) => {
     if (isO(a) || isO(o) || isS(a) || isS(o)) return matmul(a, o);
     if (!isOperand(o)) return NotImplemented;
-    outWritable(a);
+    // (b converted first: a ragged b's error before a read-only a's, as NumPy's)
     const b = operand(o).arr;
+    outWritable(a);
     const rt = promote(a.dt, b.dt), ct = rt.kind === "b" ? D.bool : rt;
     if (ct !== a.dt && !sameKind(ct, a.dt)) ufuncTypeError(`Cannot cast ufunc 'matmul' output from dtype('${ct.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
     const sig = "with gufunc signature (n?,k),(k,m?)->(n?,m?)";
@@ -6993,20 +6994,25 @@ newBuiltinModule("_numpy", (m) => {
     if (p !== m) raise(T.ValueError, `matmul: Output operand 0 has a mismatch in its core dimension ${a.ndim === 1 ? 0 : 1}, ${sig} (size ${m} is different from ${p})`);
     const aB = a.ndim === 1 ? [] : a.shape.slice(0, -2), bB = b.shape.slice(0, -2), core = a.shape.slice(aB.length);
     const nd = Math.max(aB.length, bB.length), at = (s: number[], d: number) => (d < nd - s.length ? -1 : s[d - nd + s.length]);
+    // (the batch: -1 where an operand lacks the dimension; a 1 broadcasts, a 0 is a length like any other)
     const S: number[] = [];
     for (let d = 0; d < nd; d++) {
       const x = at(aB, d), y = at(bB, d);
-      if (x > 1 && y > 1 && x !== y) {
+      if (x !== -1 && y !== -1 && x !== 1 && y !== 1 && x !== y) {
         const remap = (s: number[], bt: number[]) => `${shapeStr(s)}->(${[...bt.map(String), "newaxis", "newaxis"].join(",")})`;
         raise(T.ValueError, `operands could not be broadcast together with remapped shapes [original->remapped]: ${remap(a.shape, aB)} ${remap(b.shape, bB)} ${shapeStr(a.shape)}->${shapeStr(a.shape)}  and requested shape ${shapeStr([a.shape[a.ndim - 2], p])}`);
       }
-      S.push(Math.max(x, y, 1));
+      S.push(x === -1 || x === 1 ? (y === -1 ? 1 : y) : x);
     }
-    for (let d = 0; d < nd; d++) {
-      const x = at(aB, d);
-      if (x === -1 && S[d] > 1) raise(T.ValueError, "output operand requires a reduction along dimension -1, but the reduction is not enabled. The dimension size of 1 does not match the expected output shape.");
-      if (x === 1 && S[d] > 1) raise(T.ValueError, `non-broadcastable output operand with shape ${shapeStr(a.shape)} [remapped to ${shapeStr(a.shape.slice().reverse())}] doesn't match the broadcast shape ${shapeStr([...S, ...core])}`);
-    }
+    // (a's 1 against a longer batch first, NumPy's iterator's non-broadcastable output (its remapped shape a's axes
+    // reversed, newaxis for the batch axes it lacks); then a lacking an axis the batch has at other than 1)
+    for (let d = 0; d < nd; d++)
+      if (at(aB, d) === 1 && S[d] !== 1) {
+        const remapped = [...Array(nd - aB.length).fill("newaxis"), ...a.shape.map(String)].reverse();
+        raise(T.ValueError, `non-broadcastable output operand with shape ${shapeStr(a.shape)} [remapped to (${remapped.join(",")})] doesn't match the broadcast shape ${shapeStr([...S, ...core])}`);
+      }
+    for (let d = 0; d < nd; d++)
+      if (at(aB, d) === -1 && S[d] !== 1) raise(T.ValueError, "output operand requires a reduction along dimension -1, but the reduction is not enabled. The dimension size of 1 does not match the expected output shape.");
     const r = matmul(a, b);
     assign(a, reshape(r as NDArray, a.shape));
     return a;
