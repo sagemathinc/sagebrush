@@ -38,6 +38,15 @@ class later:
 
     def __exit__(self, *exc):
         S._now = self.real
+
+
+class no_clock(later):
+    """The scan's and read-back's clock unknown (scan._now answers None, as for a folder where no probe can be made):
+    every key is racy and none is recorded, however long the test took to get here."""
+
+    def __enter__(self):
+        self.real = S._now
+        S._now = lambda dfd: None
 RID = H.run_id_at(NOW)
 COMPUTER = "laptop"
 
@@ -2077,9 +2086,11 @@ def test_key_refresh_bounds_and_refusals():
     files = {"f%04d" % i: b"%d" % i for i in range(n)}
     p = Pair(files, dict(files))
     try:
-        p.sync()                                                    # (all recorded, all racy: no keys)
+        with no_clock():
+            p.sync()                                                # (all recorded, all racy: no keys)
         assert all(r.ino == 0 for r in p.base.rows().values())
-        p.sync(now=NOW + 30)                                        # a racy file isn't refreshed
+        with no_clock():
+            p.sync(now=NOW + 30)                                    # a racy file isn't refreshed
         assert p.kinds() == [] and all(r.ino == 0 for r in p.base.rows().values())
         p.write("new.txt", b"new")
         p.ws.fail["write"] = [W.RateLimited(5)]
@@ -2106,7 +2117,8 @@ def test_key_refresh_leaves_stepped_paths_and_copies():
     # they were, even with the base's bytes and a key that is no longer racy: only files no step touched are refreshed
     p = Pair({"a.txt": b"a", "b.tex": b"b"})
     try:
-        p.sync()                                                    # (all recorded, all racy: no keys)
+        with no_clock():
+            p.sync()                                                # (all recorded, all racy: no keys)
         p.ws.put("a.txt", b"theirs")
         p.ws.fail["read"] = [W.Conflict()]
         with later():
@@ -2119,7 +2131,8 @@ def test_key_refresh_leaves_stepped_paths_and_copies():
         p.close()
     p = Pair({"main.tex": b"base", "b.tex": b"b"})
     try:
-        p.sync()                                                    # (all recorded, all racy: no keys)
+        with no_clock():
+            p.sync()                                                # (all recorded, all racy: no keys)
         p.write("main.tex", b"mine")
         p.ws.put("main.tex", b"theirs")
         with later():
