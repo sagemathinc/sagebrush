@@ -48,3 +48,59 @@ show("3 zip ret", lambda: list(outer2()))
 def outer3():
     yield (yield from map(str, g()))
 show("3 map ret", lambda: list(outer3()))
+# (round 1: a return value left by a loop inside the source is not the wrapper's; reversed's own iterators and hooks
+# returned as they are, for a subclass too; an override installed while an iterator is active is followed)
+def inner():
+    yield 1
+    return 73
+def falls():
+    for _ in inner(): pass
+    yield 'x'
+def first():
+    for _ in inner(): pass
+    yield 'y'
+def grab(it):
+    return (yield from it)
+def drain(gen):
+    try:
+        while True: next(gen)
+    except StopIteration as e: return e.value
+show("4 stale return", lambda: [drain(grab(w)) for w in (enumerate(falls()), zip(falls()), map(str, falls()), zip(first(), []))])
+class RN(reversed):
+    def __next__(self): return 'override'
+class RI(reversed):
+    def __iter__(self): return iter(['override'])
+class RP(reversed): pass
+class Rev:
+    def __reversed__(self): return iter([5])
+show("4 reversed subclass", lambda: (next(RN([1])), list(RI([1])), next(RP(range(3)), 'end'), next(RP(Rev()), 'end'), type(RP('ab')).__name__, list(RP('ab'))))
+class ZL(zip): pass
+def late():
+    outer = zip(ZL([1]))
+    ZL.__next__ = lambda self: ('override',)
+    return next(outer)
+show("4 late override", late)
+class ZM(zip): pass
+def mid():
+    out = []
+    for i, v in enumerate(ZM([1, 2, 3])):
+        out.append(v)
+        if i == 0: ZM.__next__ = lambda self: ('o',)
+        if i > 1: break
+    return out
+show("4 override mid-loop", mid)
+class ZH(zip):
+    def __next__(self): return ('override',)
+class Holder:
+    def __iter__(self): return ZH([0])
+show("4 subclass from __iter__", lambda: next(iter(Holder())))
+class Flaky:
+    calls = 0
+    def __getitem__(self, i):
+        Flaky.calls += 1
+        if Flaky.calls == 1: raise IndexError
+        return 40
+def flaky():
+    it = iter(Flaky())
+    return (next(it, 'end'), next(it, 'end'))
+show("4 ended for good", flaky)

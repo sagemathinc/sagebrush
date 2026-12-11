@@ -2125,8 +2125,8 @@ export class GenIter {
     const r = genStep(this.g, false, null);
     if (!r.done) return r.value;
     // (a return value kept as the StopIteration a wrapper (enumerate, zip, map) passes on, as CPython's: yield from
-    // enumerate(g()) gets g's return value)
-    if (r.value !== undefined && r.value !== null) lastStop.e = stopIteration(r.value);
+    // enumerate(g()) gets g's return value; none, a fall-through's, clears what a loop inside the generator left)
+    lastStop.e = r.value !== undefined && r.value !== null ? stopIteration(r.value) : null;
     return DONE;
   }
 }
@@ -2300,8 +2300,25 @@ function builtinBase(t: any): any {
 const sameSlot = (a: any, b: any) => a === b || (b != null && a !== undefined && a === b.$selfChecked);
 function nativeNext(it: any): any {
   const t = typeOf(it);
-  if (t === undefined || (t as any).$heap !== true) return it;
-  return sameSlot(lookupType(t, "__next__"), lookupType(builtinBase(t), "__next__")) ? it : new ProtoIter(it);
+  if (t === undefined || (t as any).$heap !== true || it instanceof SlotIter) return it;
+  return new SlotIter(it);
+}
+// (a builtin iterator's subclass instance, its class's __next__ looked up again whenever a class on its MRO changes, as
+// CPython's tp_iternext slot follows an assignment: the native step while it is the base's, else the override)
+class SlotIter {
+  t: any = undefined;
+  ver = -1;
+  over: ProtoIter | null = null;
+  constructor(public it: any) {}
+  $next(): any {
+    const t: any = typeOf(this.it);
+    if (t !== this.t || t.$ver !== this.ver) {
+      this.t = t;
+      this.ver = t.$ver;
+      this.over = sameSlot(lookupType(t, "__next__"), lookupType(builtinBase(t), "__next__")) ? null : new ProtoIter(this.it);
+    }
+    return this.over === null ? this.it.$next() : this.over.$next();
+  }
 }
 function isExc(e: any, cls: PyType): boolean {
   return e !== null && typeof e === "object" && e.$cls !== undefined && e.$cls.$mro.includes(cls);

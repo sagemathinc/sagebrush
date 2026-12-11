@@ -4167,6 +4167,8 @@ const ENUMERATE_NATIVE_INCREMENT_LIMIT = 9007199254740990;
 export class Enumerate {
   constructor(public it: any, public i: any) {}
   $next(): any {
+    // (each source step's StopIteration its own: a stale one, left by a loop the step ran, cleared first)
+    O.lastStop.e = null;
     const value = this.it.$next();
     if (value === DONE) return DONE;
     const result = tuple([this.i, value]);
@@ -4219,6 +4221,7 @@ export class Zip {
     if (iterators.length === 0) return DONE;
     const values = new Array(iterators.length);
     for (let index = 0; index < iterators.length; index++) {
+      O.lastStop.e = null;
       const value = iterators[index].$next();
       // Earlier values stay consumed; later sources are untouched unless
       // strictEnd must check them after the first source ends.
@@ -4240,6 +4243,7 @@ export class MapIter {
   $next(): any {
     const args = new Array(this.its.length);
     for (let index = 0; index < this.its.length; index++) {
+      O.lastStop.e = null;
       const value = this.its[index].$next();
       if (value === DONE) return this.strict ? strictEnd("map", this.its, index) : DONE;
       args[index] = value;
@@ -4319,7 +4323,8 @@ export class ReversedIter {
 }
 iteratorType("reversed", ReversedIter, (sequence: any) => {
   // Retain the live array, with its initial length fixing the starting index.
-  if (Array.isArray(sequence)) return new ReversedIter(sequence, sequence.length - 1, (index) => (index < sequence.length ? sequence[index] : PAST_END), () => sequence.length);
+  // (a list's own reverse iterator (ListRevIter), a tuple's the generic one, as CPython's: a tuple has no __reversed__)
+  if (Array.isArray(sequence)) return new ((sequence as any).$t ? ReversedIter : ListRevIter)(sequence, sequence.length - 1, (index) => (index < sequence.length ? sequence[index] : PAST_END), () => sequence.length);
   // r is the reverse hook; gi below is the item getter. These local names
   // also occur in existing native errors for non-callable hooks.
   const r = lookupType(typeOf(sequence), "__reversed__");
@@ -5071,7 +5076,7 @@ method(type, "mro", (c: any) => mroImplementation(c).filter((x: any) => !x.$hidd
 // Types whose instances are runtime JS objects: a subclass instance is the
 // base type's object re-prototyped onto the subclass.
 // `fields`: the layout's own implementation property names (not Python attributes).
-export function subclassable(P: PyType, jsClass: any, fields: string[] = [], copyReturnedArg = false) {
+export function subclassable(P: PyType, jsClass: any, fields: string[] = [], copyReturnedArg = false, adoptable?: (o: any) => boolean) {
   P.$jsBase = jsClass;
   if (fields.length) P.$impl = new Set(fields);
   // (a subclass's instance is the base type's object, re-prototyped; for a value type (copyReturnedArg: complex),
@@ -5079,7 +5084,7 @@ export function subclassable(P: PyType, jsClass: any, fields: string[] = [], cop
   // caller's object keeps its type and value. An iterator type's argument handed back is kept as it is: a reversed
   // subclass whose __reversed__ returns itself stays that one iterator, as CPython's)
   const adopt = (cls: any, o: any, args: any[]) => {
-    if (cls === P) return o;
+    if (cls === P || (adoptable !== undefined && !adoptable(o))) return o;
     // (every own property, non-enumerable and Symbol-keyed ones too, so no hidden slot or cache is dropped; the copy
     // is a plain object, right for these bases: an Array-backed base, if one ever joins, needs Array.from plus its $
     // fields instead)
@@ -5122,7 +5127,9 @@ subclassable(T.map, MapIter, ["f", "its", "strict"]);
 subclassable(T.filter, FilterIter, ["f", "it"]);
 subclassable(T.zip, Zip, ["its", "strict"]);
 subclassable(T.enumerate, Enumerate, ["it", "i"]);
-subclassable(T.reversed, ReversedIter);
+// (a reversed subclass's instance only from the generic sequence path, as CPython's reversed_new_impl: a list's own
+// reverse iterator, or what a __reversed__ hook returns, is returned as it is, whatever the class called)
+subclassable(T.reversed, ReversedIter, [], false, (o: any) => o instanceof ReversedIter && !(o instanceof ListRevIter));
 subclassable(staticmethod, PyStaticMethod, ["f"]);
 subclassable(classmethod, PyClassMethod, ["f"]);
 // property subclasses commonly override __init__ and call super().__init__.
@@ -5717,3 +5724,6 @@ for (const [t, name] of [[dict, "__getitem__"], [dict, "__contains__"], [list, "
   const f = t.$dict.get(name);
   if (f !== undefined) f.$methodDescr = true;
 }
+
+// (a list's reverse iterator, as reversed(list) gives one: reversed's steps, never adopted by a reversed subclass)
+class ListRevIter extends ReversedIter {}

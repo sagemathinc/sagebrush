@@ -17,3 +17,9 @@
 3 enum ret small [42]
 3 zip ret [42]
 3 map ret [42]
+4 stale return [None, None, None, None]
+4 reversed subclass (1, [1], 2, 5, 'RP', ['b', 'a'])
+4 late override (('override',),)
+4 override mid-loop [(1,), ('o',), ('o',)]
+4 subclass from __iter__ ('override',)
+4 ended for good ('end', 'end')
