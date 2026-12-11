@@ -126,6 +126,11 @@ const inoOfFid = (fid: string) => fidIno.get(fid) ?? (fidIno.set(fid, nextIno), 
 const livePerm = new Map<string, number>(), liveTimes = new Map<string, [number, number, number, string]>();
 function liveStat(r: string, k: Kind = statOf(r)) {
   const t = liveTimes.get(r);
+  // (renamed here since: anchored on what the page has at this path now, its mtime only if os.utime's still held)
+  if (t && t[3] === "") {
+    t[3] = k.fid;
+    if (!Number.isNaN(t[2])) t[2] = k.mtime;
+  }
   const set = t !== undefined && t[2] === k.mtime && t[3] === k.fid;
   // (the mtime os.utime set gone for good; its access time stays: a change doesn't set it)
   if (t && !set) t[2] = NaN;
@@ -813,6 +818,14 @@ export function renameSync(a: string, b: string) {
   if (live(ra) || live(rb)) {
     if (!live(ra) || !live(rb)) fail("EXDEV", -18, "rename", a);
     ask("rename", { from: ra, to: rb });
+    // (os.utime's times go with what was renamed, as a POSIX rename keeps a file's times; anchored again at its next stat,
+    // the page's fid and mtime at the new path being its own)
+    if (ra !== rb) {
+      const under = (k: string, d: string) => k === d || k.startsWith(d + "/");
+      const moved = [...liveTimes].filter(([k]) => under(k, ra));
+      for (const k of [...liveTimes.keys()]) if (under(k, ra) || under(k, rb)) liveTimes.delete(k);
+      for (const [k, t] of moved) liveTimes.set(rb + k.slice(ra.length), [t[0], t[1], t[2], ""]);
+    }
     return;
   }
   if (!dirs.has(parent(rb))) fail("ENOENT", -2, "rename", b);

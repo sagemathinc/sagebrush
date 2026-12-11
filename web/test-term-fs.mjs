@@ -243,6 +243,33 @@ const raised = (f) => {
   ok(shim.statSync("/w/u.txt").mtimeMs === 1 && shim.statSync("/w/u.txt").atimeMs === 1, "…another file at its path since: the page's times, not the first file's");
 }
 
+// (os.utime's times go with a rename, as a POSIX rename keeps a file's times, there and back, though the page gives it
+// another fid and mtime at each path (the Codex review of #10434, round 2))
+{
+  fileAt("/w/item.txt", enc.encode("i"));
+  shim.utimesMs("/w/item.txt", 10000, 20000);
+  const moveTo = (a, b) => {
+    shim.renameSync(a, b);
+    const f = page.files.get(b);
+    f.fid = "f" + nextFid++;
+    page.mtimes.set(b, 7000);
+  };
+  moveTo("/w/item.txt", "/w/moved.txt");
+  const sm = shim.statSync("/w/moved.txt");
+  ok(sm.atimeMs === 10000 && sm.mtimeMs === 20000, `os.utime's times, renamed: kept (${sm.atimeMs}, ${sm.mtimeMs})`);
+  moveTo("/w/moved.txt", "/w/item.txt");
+  const si = shim.statSync("/w/item.txt");
+  ok(si.atimeMs === 10000 && si.mtimeMs === 20000, `…renamed back: kept (${si.atimeMs}, ${si.mtimeMs})`);
+  page.mtimes.set("/w/item.txt", 8000);
+  ok(shim.statSync("/w/item.txt").mtimeMs === 8000, "…changed since: the page's mtime");
+  // (the name renamed over has none of its own left)
+  fileAt("/w/o.txt", enc.encode("o"));
+  shim.utimesMs("/w/o.txt", 3000, 3000);
+  fileAt("/w/p.txt", enc.encode("p"));
+  moveTo("/w/p.txt", "/w/o.txt");
+  ok(shim.statSync("/w/o.txt").mtimeMs === 7000, "a file renamed over one os.utime set: its own times, not the one it replaced");
+}
+
 // ---------------------------------------------------------------- renames, persistence, mounts, Stop
 {
   fileAt("/w/m.txt", enc.encode("m"));

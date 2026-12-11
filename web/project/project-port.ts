@@ -223,8 +223,9 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     }
     return `${entries.length}:${a >>> 0}:${b >>> 0}`;
   };
-  // (folders whose last listing was over the bound: not listed again for their time, only when Python lists them)
-  const oversized = new Set<string>();
+  // (folders whose last listing was over the bound, and when: as a kept listing, not listed again for their time within
+  // listMs or before a cell's start, its entries not kept)
+  const oversized = new Map<string, number>();
   async function listing(pp: string): Promise<ListEntry[]> {
     const c = listings.get(pp);
     if (c && now() - c.at < listMs) return c.entries;
@@ -235,7 +236,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     if (t === undefined) dirTimes.set(pp, { names, at: now() });
     else if (t.names !== names) dirTimes.set(pp, { names, at: Math.max(now(), t.at + 1) });
     if (entries.length > bounds.entries) {
-      oversized.add(pp);
+      oversized.set(pp, now());
       throw refuse("E2BIG", pp, `a folder of more than ${bounds.entries} entries isn't listed here`);
     }
     oversized.delete(pp);
@@ -245,7 +246,8 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   // (a folder's time, from its own listing (cached for listMs): a stat never fails for it, as a POSIX folder's stat
   // needs no listing: one that can't be listed now (busy, too large, gone since its parent was listed) keeps its time)
   async function dirTime(pp: string): Promise<number> {
-    if (!oversized.has(pp)) await listing(pp).catch(() => {});
+    const o = oversized.get(pp);
+    if (o === undefined || now() - o >= listMs) await listing(pp).catch(() => {});
     return dirTimes.get(pp)?.at ?? 0;
   }
   const forget = (pp: string) => {
@@ -598,6 +600,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     invalidate: () => {
       listGen++;
       listings.clear();
+      oversized.clear();
     },
     /** (tests) how many writes are pending */
     pendingCount: () => pending.size,

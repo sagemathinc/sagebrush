@@ -649,16 +649,27 @@ function session(opts = {}) {
   ok(st1.kind === "folder" && st2.mtime === st1.mtime && st1.mtime > 0, `a folder of more entries than the bound: its stat answered (${JSON.stringify(st1)})`);
   ok(b.fs.calls.list - lists === 2, `…its listing and its parent's asked once each for both stats (${b.fs.calls.list - lists})`);
   ok((await b.req("list", { path: "/course/hw1/big" })).error === "E2BIG", "…and its listing still refused: E2BIG");
-  // (its listing not kept, nor asked again for its stat, even past the listing's time and a cell's start)
+  // (its listing not kept: past the listing's time, its stat asks again, its entries not kept after)
   t += 5000;
-  b.port.invalidate();
   const before = b.fs.calls.list;
   const st3 = await b.req("stat", { path: "/course/hw1/big" });
-  ok(st3.kind === "folder" && st3.mtime === st1.mtime && b.fs.calls.list - before === 1, `…a later stat lists only its parent (${b.fs.calls.list - before} listings)`);
-  // (smaller again, listed by Python: its time tracked again, and moved, its names having changed)
+  ok(st3.kind === "folder" && st3.mtime === st1.mtime && b.fs.calls.list - before === 2, `…past the listing's time, a stat lists it again, its names the same: its mtime stays (${b.fs.calls.list - before} listings)`);
+  // (smaller again, below the bound, removed elsewhere: its stat sees it past the listing's time, before any listing by
+  // Python (the Codex review of #10434, round 2)), and after a cell's start too
   await b.fs.trash("course/hw1/big/r");
+  t += 5000;
+  const st4 = await b.req("stat", { path: "/course/hw1/big" });
+  ok(st4.mtime > st1.mtime, `…a name removed elsewhere, under the bound again: its stat's mtime moves before any listing (${st1.mtime} -> ${st4.mtime})`);
   ok(JSON.stringify(await b.req("list", { path: "/course/hw1/big" })) === JSON.stringify(["p", "q"]), "…under the bound again: listed");
-  ok((await b.req("stat", { path: "/course/hw1/big" })).mtime > st1.mtime, "…and its mtime moved");
+  b.fs.put("/course/hw1/big/r", "");
+  b.port.invalidate();
+  await b.req("list", { path: "/course/hw1" });
+  ok((await b.req("list", { path: "/course/hw1/big" })).error === "E2BIG", "…over it again: E2BIG");
+  const over = (await b.req("stat", { path: "/course/hw1/big" })).mtime;
+  b.port.invalidate();
+  await b.fs.trash("course/hw1/big/r");
+  const st5 = await b.req("stat", { path: "/course/hw1/big" });
+  ok(st5.mtime > over, `…shrunk again, a cell's start: its stat's mtime moves within the listing's time (${over} -> ${st5.mtime})`);
 }
 
 // A folder that can't be listed just now (the service asks for a pause) is still a folder, its time as it was: a POSIX
