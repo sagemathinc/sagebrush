@@ -444,26 +444,18 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       let baseSha: string | null;
       if (w) baseSha = w.base;
       else if (base === null) {
-        // (a new file's folder must be there, now: else the write would be accepted here and lost at its push; Python's
-        // "/" is the root folder, there too unless it is the project's top: then whether the root folder's own listing
-        // is answered, the one `p`'s lookup below takes too (as fresh as that one, so the root isn't listed twice),
-        // never its parent's, which is outside what Python sees and may hold more entries than a listing here may)
-        let rootThere = true;
-        if (parentOf(p) === "/" && root !== "/") {
-          rootThere = await listing(root).then(
-            () => true,
-            (e) => (failureCode(e) === "NOT_FOUND" ? false : Promise.reject(e)),
-          );
-        }
         if (await stat(p)) throw refuse("EEXIST", p);
+        // (a new file's folder must be there, now: else the write would be accepted here and lost at its push; Python's
+        // "/" is the root folder, there too unless it is the project's top: looked up in its parent's listing, fresh,
+        // which isn't held to the bound on listings, as that folder is outside what Python sees (#5597))
         if (parentOf(p) !== "/") {
           const d = await stat(parentOf(p), true);
           if (!d) throw refuse("ENOENT", p);
           if (d.kind !== "folder") throw refuse("ENOTDIR", p);
-        } else if (!rootThere) {
-          // (not a listable folder: a file there is ENOTDIR, nothing ENOENT)
-          const [s] = await service.versions([rel(root)]);
-          throw refuse(s && !("missing" in s) ? "ENOTDIR" : "ENOENT", p);
+        } else if (root !== "/") {
+          const x = (await client.list(parentOf(root)).catch((e) => (failureCode(e) === "NOT_FOUND" ? [] : Promise.reject(e)))).find((e) => e.name === root.slice(root.lastIndexOf("/") + 1));
+          if (!x) throw refuse("ENOENT", p);
+          if (!x.isDir) throw refuse("ENOTDIR", p);
         }
         baseSha = null;
       } else {
