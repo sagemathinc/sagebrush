@@ -1067,5 +1067,19 @@ for _n, _k, _v in ((True, _RR(2**-54), True), (True, _RDF(2**-54), True),
 for _n, _k in ((True, _RR(0.5)), (False, _RR(2**-54))):
     # (a complement that is not an integer: still refused)
     raises(TypeError, _binom, _n, _k)
+
+
+class _Scalar(float):
+    # (a Python float subclass with a parent(): still a Python k)
+    def parent(self):
+        return float
+
+
+_r = _binom(True, _Scalar(1))
+assert type(_r) is int and _r == 1, (_r, type(_r))
+for _k in (_RR(2)**-2097152, _RF(80)(2)**-2097152):
+    # (a fractional k past exact_rational's exponent limit, review of #10775)
+    _r = _binom(True, _k)
+    assert type(_r) is bool and _r is True, (_k, _r, type(_r))
 del RealNumber
 print("binomial of a bool, the result's type by k's: ok")

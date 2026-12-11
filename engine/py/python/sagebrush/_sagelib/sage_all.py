@@ -3608,8 +3608,10 @@ def binomial(n, k):
         # or text, else an Integer, as Sage's binomial(True, -1),
         # binomial(True, '2') and binomial(True, Integer(-1)), binomial(True,
         # RR(2)); RR and RDF elements are float subclasses, told from a
-        # Python one, whatever its name, by their parent())
-        sage_real = callable(getattr(k, "parent", None)) and (isinstance(k, float) or type(k).__name__ in ("RealNumberMP", "_RealLiteralMP"))
+        # Python one, whatever its name or methods, by their classes)
+        from _sage_rdf import RealDoubleElement
+        from _sage_real import RealNumberMP
+        sage_real = isinstance(k, (RealNumber, RealDoubleElement, RealNumberMP))
         python_k = (isinstance(k, int) and type(k) is not _Integer) or isinstance(k, str) or (isinstance(k, float) and not sage_real)
         kind = type(n)
         n = int(n) if python_k else Integer(n)
@@ -3617,11 +3619,20 @@ def binomial(n, k):
             # (a fractional real k whose complement n - k rounds to an
             # integer: the result in n's own type, as Sage's binomial(True,
             # RR(2^-54)) is True and binomial(True, RR(-1 - 2^-52)) False)
-            try:
-                kq = _Fraction(k.exact_rational()) if callable(getattr(k, "exact_rational", None)) else _Fraction(k)
-            except (TypeError, ValueError, OverflowError):
-                kq = None
-            if kq is not None and kq.denominator != 1:
+            # (0 < |k| < 1 is fractional without its exact rational, which
+            # is refused past an exponent limit: binomial(True, RR(2)^-2097152)
+            # is True; a |k| >= 1 past that limit is an integer)
+            fractional = False
+            if k == k and abs(k) != float("inf"):
+                if abs(k) < 1:
+                    fractional = k != 0
+                else:
+                    try:
+                        kq = _Fraction(k.exact_rational()) if callable(getattr(k, "exact_rational", None)) else _Fraction(k)
+                        fractional = kq.denominator != 1
+                    except (TypeError, ValueError, OverflowError, NotImplementedError):
+                        pass
+            if fractional:
                 return kind(_binom_general(n, k))
     # (integer text for k reaches _binom_general's int(k), as Sage's
     # binomial(3, '2') is 3; a real n refuses text there)
