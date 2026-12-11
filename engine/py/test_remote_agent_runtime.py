@@ -477,6 +477,54 @@ def test_live_fetch_with_no_node_on_path():
     assert first["method"] == "agent.ready" and first["params"]["agent"]["version"] == REAL["AGENT"]["version"], p.stdout[:300]
 
 
+# ---- provider endpoints (sec2's secret-destination audit, Dec 11 2026): refused at the runner's start, stripped from
+# the agent's child, both unless --allow-agent-endpoint
+
+def test_endpoint_refusals():
+    assert T.endpoint_refusals({"PATH": "/x"}) == []
+    assert T.endpoint_refusals({"ANTHROPIC_BASE_URL": ""}) == [], "an empty variable sends nothing anywhere"
+    every = {k: "http://elsewhere" for k in T.ENDPOINT_VARS}
+    assert T.endpoint_refusals(every) == list(T.ENDPOINT_VARS)
+    for k in ("ANTHROPIC_BASE_URL", "ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL", "ANTHROPIC_FOUNDRY_BASE_URL",
+              "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "OPENAI_BASE_URL", "OPENAI_API_BASE"):
+        assert T.endpoint_refusals({k: "1"}) == [k], k
+    # (an API key alone isn't an endpoint: the person's key on the provider's own endpoint)
+    assert T.endpoint_refusals({"ANTHROPIC_API_KEY": "k", "OPENAI_API_KEY": "k"}) == []
+
+
+def test_child_env_strips_endpoints():
+    from sagebrush.remote.agent_child import child_env
+    env = {"PATH": "/x", "ANTHROPIC_API_KEY": "k", **{k: "http://elsewhere" for k in T.ENDPOINT_VARS}}
+    out = child_env(env)
+    assert not any(k in out for k in T.ENDPOINT_VARS), out
+    assert out["PATH"] == "/x" and out["ANTHROPIC_API_KEY"] == "k"
+    # (the runner's explicit --allow-agent-endpoint keeps them; its own settings are still stripped)
+    kept = child_env({**env, "SAGEBRUSH_X": "1"}, allow_endpoint=True)
+    assert all(kept[k] == "http://elsewhere" for k in T.ENDPOINT_VARS) and "SAGEBRUSH_X" not in kept
+
+
+def test_runner_refuses_an_endpoint():
+    import contextlib
+    from sagebrush.remote import relay
+    saved = dict(os.environ)
+    try:
+        for k in T.ENDPOINT_VARS:
+            os.environ.pop(k, None)
+        os.environ["OPENAI_BASE_URL"] = "http://elsewhere"
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = relay.main(["--serve-agents", "--agent-cmd", "/bin/true"])
+        assert code == 2, (code, err.getvalue())
+        assert "OPENAI_BASE_URL is set in this terminal" in err.getvalue() and "unset OPENAI_BASE_URL" in err.getvalue(), err.getvalue()
+        # (without --serve-agents the runner has no agent to protect: no refusal for this)
+        assert relay.take_allow_endpoint(["--serve-agents", "--allow-agent-endpoint"]) == (["--serve-agents"], True)
+        assert relay.take_allow_endpoint(["--serve-agents"]) == (["--serve-agents"], False)
+        assert "--allow-agent-endpoint" in relay.USAGE
+    finally:
+        os.environ.clear()
+        os.environ.update(saved)
+
+
 # ---- the words: the preflight's, and a failed start's
 
 def test_preflight_words():
@@ -485,17 +533,15 @@ def test_preflight_words():
     out = T.preflight(["npx", "-y", "x"], env={"PATH": "/x"}, which=none, signed_in=True)
     assert any("`npx` isn't installed" in p and "sagebrush remote --serve-agents" in f for p, f in out), out
     assert any("Claude Code isn't installed" in p and T.INSTALL_CLAUDE in f for p, f in out), out
+    # (an endpoint variable isn't the preflight's: the runner refuses to start with one, endpoint_refusals below)
     out = T.preflight(None, env={"PATH": "/x", "ANTHROPIC_BASE_URL": "http://proxy"}, which=claude, signed_in=False)
-    assert [p for p, _ in out] == ["ANTHROPIC_BASE_URL is set in this terminal, and the agent won't run Claude against another endpoint.",
-                                   "Claude Code isn't signed in on this computer."], out
+    assert [p for p, _ in out] == ["Claude Code isn't signed in on this computer."], out
     assert T.preflight(None, env={"PATH": "/x"}, which=claude, signed_in=True) == []
     assert T.preflight(None, env={"PATH": "/x"}, which=claude, signed_in=None) == []  # (macOS: can't tell, says nothing)
     assert any("claude auth login" in f for _, f in T.preflight(None, env={"PATH": "/x"}, which=claude, signed_in=False))
     # (an Anthropic API key: the agent's own Claude Code uses it, so neither `claude` on PATH nor a sign-in is asked
-    # for; ANTHROPIC_BASE_URL is still said)
+    # for)
     assert T.preflight(None, env={"PATH": "/x", "ANTHROPIC_API_KEY": "k"}, which=none, signed_in=False) == []
-    assert [p for p, _ in T.preflight(None, env={"PATH": "/x", "ANTHROPIC_API_KEY": "k", "ANTHROPIC_BASE_URL": "http://p"}, which=none)] == [
-        "ANTHROPIC_BASE_URL is set in this terminal, and the agent won't run Claude against another endpoint."]
     # (Claude Code's own answer, `claude auth status --json`; None when it gives none)
     class P:
         def __init__(self, out):

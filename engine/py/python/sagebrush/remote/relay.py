@@ -1000,8 +1000,11 @@ class RelayRunner:
 
     def __init__(self, key, timers=None, cwd=None, err=None, post=_post, rnd=random.random, sleep=asyncio.sleep, port=None,
                  terminals=True, agents=False, agent_cmd=None, agent_grace_ms=AGENT_GRACE_MS, agent_log=None,
-                 now_ms=None, agent_cmds=None, kernels=None, ledger=None, idle_s=IDLE_OMITTED, builtin_agent=False):
+                 now_ms=None, agent_cmds=None, kernels=None, ledger=None, idle_s=IDLE_OMITTED, builtin_agent=False,
+                 allow_endpoint=False):
         self.key = key
+        # (--allow-agent-endpoint: the agent's child keeps the provider endpoint variables; otherwise child_env strips them)
+        self.allow_endpoint = allow_endpoint
         # (engine pages (r3 P2a): only with a kernel factory, kernels(nb, entry, on_end) -> a kernel; the connection
         # generation is the highest seen, across legs; each notebook's session generation likewise)
         from sagebrush.remote.admission import IDLE_DEFAULT_S
@@ -1422,7 +1425,7 @@ class RelayRunner:
             if a is not None:
                 a.stop("the person started a new chat")
             a = slot.child = AgentChild(slot.cmd, cwd=self.cwd, log=self.slot_log(slot), grace_ms=self.agent_grace_ms,
-                                        on_exit=self._agent_exited)
+                                        on_exit=self._agent_exited, allow_endpoint=self.allow_endpoint)
             slot.resume = slot.resume_jkt = None
             if remember:
                 secret = b64url(os.urandom(32))
@@ -1705,7 +1708,8 @@ async def finish_agent_starts(runner, wait_s=None):
     return pending
 
 
-async def run_relay(key, err=None, cwd=None, agents=False, agent_cmds=None, builtin_agent=False, sock=None, jupyter=None):
+async def run_relay(key, err=None, cwd=None, agents=False, agent_cmds=None, builtin_agent=False, sock=None, jupyter=None,
+                    allow_endpoint=False):
     """`sagebrush remote`: until Ctrl-C or SIGTERM (close 1001, the kernels' groups stopped: R8), or a Fatal; with sock
     (--relay-fd, key None), until that leg ends too.  jupyter: a kernelspec's name, whose Jupyter kernel each notebook
     gets (jupyter_child.py) instead of the runner's own Python (child.py)."""
@@ -1713,7 +1717,8 @@ async def run_relay(key, err=None, cwd=None, agents=False, agent_cmds=None, buil
     if jupyter is not None:
         from sagebrush.remote.gateway import ChildPort
         port = ChildPort(cwd, module="sagebrush.remote.jupyter_child", args=["--kernel", jupyter])
-    runner = RelayRunner(key, err=err, cwd=cwd, agents=agents, agent_cmds=agent_cmds, builtin_agent=builtin_agent, port=port)
+    runner = RelayRunner(key, err=err, cwd=cwd, agents=agents, agent_cmds=agent_cmds, builtin_agent=builtin_agent, port=port,
+                         allow_endpoint=allow_endpoint)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     import signal
@@ -1743,7 +1748,7 @@ async def run_relay(key, err=None, cwd=None, agents=False, agent_cmds=None, buil
     return code
 
 
-USAGE = """usage: sagebrush remote [--jupyter [KERNEL]] [--serve-agents --agent-cmd COMMAND | --serve-agents --agent NAME=COMMAND ...]
+USAGE = """usage: sagebrush remote [--jupyter [KERNEL]] [--serve-agents --agent-cmd COMMAND | --serve-agents --agent NAME=COMMAND ...] [--allow-agent-endpoint]
        sagebrush remote --relay-fd N
 
   --jupyter [KERNEL]   each notebook runs on a real Jupyter kernel of this computer: the kernelspec KERNEL (python3
@@ -1758,6 +1763,12 @@ USAGE = """usage: sagebrush remote [--jupyter [KERNEL]] [--serve-agents --agent-
 
   --serve-agents       also serve agent pages: the person's own agent, chatting beside their notebooks.  The agent
                        runs as you, in the folder this command was started in, and can change files there.
+
+  --allow-agent-endpoint
+                       let the agent use a provider endpoint set in this terminal (ANTHROPIC_BASE_URL,
+                       OPENAI_BASE_URL and the like), for your own --agent-cmd against your own proxy.  Without it the
+                       runner won't start with one set, and the agent never sees one.  It prints each endpoint it
+                       lets through.  (The built-in agent still refuses another Anthropic endpoint itself.)
                        Without --agent-cmd or --agent, it's the built-in agent: the reviewed sagebrush-agent
                        release and a Node to run it, fetched and checked by the runner itself the first time
                        (about 200 MB, kept under ~/.local/state/sagebrush/remote/agent). You need only
@@ -1807,6 +1818,12 @@ def parse_args(argv):
 
 
 _KERNEL_NAME = re.compile(r"^(?!\.\.?$)[A-Za-z0-9_.][A-Za-z0-9._-]{0,63}$")
+
+
+def take_allow_endpoint(argv):
+    """(argv without --allow-agent-endpoint, whether it was given)."""
+    rest = [a for a in argv if a != "--allow-agent-endpoint"]
+    return rest, len(rest) != len(argv)
 
 
 def take_jupyter(argv):
@@ -1879,6 +1896,7 @@ def main(argv):
     if is_relay_fd(argv):
         return main_fd(argv)
     try:
+        argv, allow_endpoint = take_allow_endpoint(argv)
         argv, jupyter = take_jupyter(argv)
         agents, agent_cmds = parse_args(argv)
     except ValueError as e:
@@ -1903,6 +1921,18 @@ def main(argv):
     # agent itself, so a person sees a missing Claude Code before they go and approve this computer)
     builtin = agents and not agent_cmds
     if agents:
+        # (an endpoint variable in this terminal would send the person's key or sign-in elsewhere: the runner doesn't
+        #  start, whichever agent it serves (sec2's secret-destination audit, Dec 11 2026))
+        bad = agent_runtime.endpoint_refusals()
+        if bad and allow_endpoint:
+            # (the person's explicit flag: said at the start, each variable with its value, so it is never silent)
+            for k in bad:
+                sys.stderr.write("sagebrush remote: --allow-agent-endpoint: the agent gets %s=%s\n" % (k, os.environ[k]))
+        elif bad:
+            sys.stderr.write("sagebrush remote: %s %s set in this terminal, and the agent never runs against another "
+                             "endpoint. To fix it: unset %s   (then start the runner again)\n"
+                             % (", ".join(bad), "is" if len(bad) == 1 else "are", " ".join(bad)))
+            return 2
         # (before anything connects: what the agent will need on this computer and isn't here, each with its fix)
         for problem, fix in agent_runtime.preflight(None if builtin else agent_cmds[0][1]):
             sys.stderr.write("For the agent: %s\n  To fix it: %s\n" % (problem, fix))
@@ -1934,4 +1964,5 @@ def main(argv):
     except EnrollError as e:
         sys.stderr.write("sagebrush remote: the key file's origin: %s\n" % e)
         return 1
-    return asyncio.run(run_relay(key, agents=agents, agent_cmds=agent_cmds, builtin_agent=builtin, jupyter=jupyter))
+    return asyncio.run(run_relay(key, agents=agents, agent_cmds=agent_cmds, builtin_agent=builtin, jupyter=jupyter,
+                                 allow_endpoint=allow_endpoint))
