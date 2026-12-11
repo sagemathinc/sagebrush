@@ -42,6 +42,7 @@
   "rill-tests/distributions/test_3.R",
   "rill-tests/env/test_1.R",
   "rill-tests/env/test_2.R",
+  "rill-tests/env/test_3.R",
   "rill-tests/errfmt/test_2.R",
   "rill-tests/fac/test_1.R",
   "rill-tests/fac/test_2.R",

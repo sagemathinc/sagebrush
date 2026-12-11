@@ -29,7 +29,7 @@ from .summary import max_, mean, min_, prod, sum_
 from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, rank,
                      sort, unique, which, which_max, which_min)
 from .eval import NotSupported, RError, condition_message, stop
-from .values import NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym
+from .values import GLOBAL_ENV, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -1056,9 +1056,13 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         print_formula(sess, v)
         return
     if isinstance(v, REnv):
+        from .values import SpecialFrame
+        if isinstance(v.frame, SpecialFrame):
+            # (base's environment and the empty one, R 4.5.3: <environment: base>)
+            sess.write_out("<environment: %s>\n" % v.frame.name)
+            return
         if v.frame is not None:
             raise NotSupported("printing a local environment")
-        from .values import GLOBAL_ENV
         if v is not GLOBAL_ENV:
             # (with()'s environment: R prints its address, which differs from run to run)
             raise NotSupported("printing an environment made by with()")
@@ -1639,6 +1643,8 @@ def _lazy(module, name):
             from .lm import ENTRIES
         elif module == "library":
             from .library import ENTRIES
+        elif module == "envs":
+            from .envs import ENTRIES
         elif module == "helpstub":
             from .helpstub import ENTRIES
         elif module == "datasets":
@@ -1782,6 +1788,27 @@ all_equal_ = _lazy("equal", "all.equal")
 ls_ = _lazy("workspace", "ls")
 rm_ = _lazy("workspace", "rm")
 exists_ = _lazy("workspace", "exists")
+# (environments, R-80 item 1: envs.py, loaded at the first call)
+new_env_ = _lazy("envs", "new.env")
+list2env_ = _lazy("envs", "list2env")
+as_environment_ = _lazy("envs", "as.environment")
+local_ = _lazy("envs", "local")
+assign_ = _lazy("envs", "assign")
+get_ = _lazy("envs", "get")
+get0_ = _lazy("envs", "get0")
+mget_ = _lazy("envs", "mget")
+delayedAssign_ = _lazy("envs", "delayedAssign")
+is_environment_ = _lazy("envs", "is.environment")
+globalenv_ = _lazy("envs", "globalenv")
+emptyenv_ = _lazy("envs", "emptyenv")
+baseenv_ = _lazy("envs", "baseenv")
+environmentName_ = _lazy("envs", "environmentName")
+parent_env_ = _lazy("envs", "parent.env")
+topenv_ = _lazy("envs", "topenv")
+parent_frame_ = _lazy("envs", "parent.frame")
+nargs_ = _lazy("envs", "nargs")
+as_list_ = _lazy("envs", "as.list")
+eapply_ = _lazy("envs", "eapply")
 
 
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
@@ -1982,6 +2009,24 @@ FORMALS["all.equal"] = Closure("target", "current", DOTS, required=("target",))
 FORMALS["ls"] = Closure("name", "pos", "envir", "all.names", "pattern", "sorted")
 FORMALS["rm"] = Closure(DOTS, "list", "pos", "envir", "inherits")
 FORMALS["exists"] = Closure("x", "where", "envir", "frame", "mode", "inherits", required=("x",))
+FORMALS["new.env"] = Closure("hash", "parent", "size")
+FORMALS["list2env"] = Closure("x", "envir", "parent", "hash", "size", required=("x",))
+FORMALS["as.environment"] = Primitive("x")
+FORMALS["local"] = Closure("expr", "envir")
+FORMALS["assign"] = Closure("x", "value", "pos", "envir", "inherits", "immediate", required=("x",))
+FORMALS["get"] = Closure("x", "pos", "envir", "mode", "inherits", required=("x",))
+FORMALS["get0"] = Closure("x", "envir", "mode", "inherits", "ifnotfound", required=("x",))
+FORMALS["mget"] = Closure("x", "envir", "mode", "ifnotfound", "inherits", required=("x",))
+FORMALS["delayedAssign"] = Closure("x", "value", "eval.env", "assign.env")
+FORMALS["is.environment"] = Primitive("x")
+for _f in ("globalenv", "emptyenv", "baseenv", "nargs"):
+    FORMALS[_f] = Primitive()
+FORMALS["environmentName"] = Closure("env", required=("env",))
+FORMALS["parent.env"] = Closure("env", required=("env",))
+FORMALS["topenv"] = Closure("envir", "matchThisEnv")
+FORMALS["parent.frame"] = Closure("n")
+FORMALS["as.list"] = Closure("x", DOTS, required=("x",))
+FORMALS["eapply"] = Closure("env", "FUN", DOTS, "all.names", "USE.NAMES", required=("env", "FUN"))
 FORMALS["Im"] = Primitive("z")
 for _f in ("is.numeric", "is.character", "is.logical", "is.integer", "is.double", "is.complex", "is.null", "is.na",
            "is.nan", "is.finite", "is.infinite"):
@@ -2048,6 +2093,26 @@ BUILTINS["all.equal"] = all_equal_
 BUILTINS["ls"] = ls_
 BUILTINS["rm"] = rm_
 BUILTINS["exists"] = exists_
+BUILTINS["new.env"] = new_env_
+BUILTINS["list2env"] = list2env_
+BUILTINS["as.environment"] = as_environment_
+BUILTINS["local"] = local_
+BUILTINS["assign"] = assign_
+BUILTINS["get"] = get_
+BUILTINS["get0"] = get0_
+BUILTINS["mget"] = mget_
+BUILTINS["delayedAssign"] = delayedAssign_
+BUILTINS["is.environment"] = is_environment_
+BUILTINS["globalenv"] = globalenv_
+BUILTINS["emptyenv"] = emptyenv_
+BUILTINS["baseenv"] = baseenv_
+BUILTINS["environmentName"] = environmentName_
+BUILTINS["parent.env"] = parent_env_
+BUILTINS["topenv"] = topenv_
+BUILTINS["parent.frame"] = parent_frame_
+BUILTINS["nargs"] = nargs_
+BUILTINS["as.list"] = as_list_
+BUILTINS["eapply"] = eapply_
 # (R's packages: one registry, packages.py; library() and require() read their package unevaluated)
 library_ = _lazy("library", "library")
 require_ = _lazy("library", "require")
@@ -2371,3 +2436,4 @@ _MACHINE = (("double.eps", 2.220446049250313e-16), ("double.neg.eps", 1.11022302
 MACHINE_ = RList([RVector("double" if isinstance(v, float) else "integer", [v]) for _, v in _MACHINE],
                  {"names": RVector("character", [n for n, _ in _MACHINE])})
 VALUES[".Machine"] = MACHINE_
+VALUES[".GlobalEnv"] = GLOBAL_ENV
