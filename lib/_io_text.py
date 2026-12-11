@@ -1194,7 +1194,7 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
     write contains a newline character.
     """
 
-    _CHUNK_SIZE = 2048
+    _CHUNK_SIZE = 8192  # (Sagebrush: C's; _pyio's is 2048)
 
     def _checkReadable(self):  # (Sagebrush: C's message)
         if not self.readable():

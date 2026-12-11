@@ -1042,3 +1042,43 @@ class RBig(io.RawIOBase):
 
 bw = io.BufferedWriter(RBig())
 print(t(bw.tell), t(lambda: bw.seek(0)))
+
+
+print("-- DEFAULT_BUFFER_SIZE, CPython 3.14's 128 KiB: the default buffer of BufferedReader and BufferedWriter, as the raw calls")
+print("   see it")
+
+
+class RawLog(io.RawIOBase):
+    def __init__(self, d):
+        self.d = d
+        self.p = 0
+        self.log = []
+
+    def readable(self):
+        return True
+
+    def writable(self):
+        return True
+
+    def readinto(self, b):
+        self.log.append(("readinto", len(b)))
+        n = min(len(b), len(self.d) - self.p)
+        b[:n] = self.d[self.p:self.p + n]
+        self.p += n
+        return n
+
+    def write(self, b):
+        self.log.append(("write", len(b)))
+        return len(b)
+
+
+print(io.DEFAULT_BUFFER_SIZE)
+r = RawLog(b"x" * 300000)
+br = io.BufferedReader(r)
+print(len(br.read(5)), len(br.read1()), len(br.peek()), len(br.read(200000)), len(br.readline()), r.log)
+w = RawLog(b"")
+bw = io.BufferedWriter(w)
+print(bw.write(b"y" * 131071), list(w.log), bw.write(b"y"), list(w.log), bw.write(b"z" * 131072), list(w.log))
+b = io.BytesIO(b"x" * 20000)
+tw = io.TextIOWrapper(b, encoding="utf-8")
+print(tw._CHUNK_SIZE, len(tw.read(1)), b.tell(), tw.tell(), len(tw.read(9000)), b.tell())

@@ -112,3 +112,12 @@ for T in (bytes, bytearray):
     for m in CASE + PRED:
         show(f"{T.__name__} {m} 1 arg", lambda: getattr(o, m)(None))
         show(f"{T.__name__} {m} via type 1 arg", lambda: getattr(T, m)(o, None))
+# find and index of one byte (an int, bytes, a bytearray or a memoryview of it) between start and end: negative,
+# past either end, reversed, None, bool and huge bounds, a byte past 0x7f; and the longer and empty subjects beside
+for T in (bytes, bytearray):
+    o = T(b"ab\nc\xff\nd\n")
+    for sub in (b"\n", 10, 255, b"\xff", bytearray(b"c"), memoryview(b"d"), b"z", b"", b"\nc", 256, -1):
+        for se in ((), (0,), (3,), (-2,), (-100,), (100,), (None,), (True,), (2, 3), (2, 2), (5, 3), (1, -1),
+                   (-3, -1), (0, 100), (None, 4), (2**70,), (-2**70, 2**70), (0, False)):
+            for m in ("find", "index"):
+                show(f"{T.__name__} {m} {sub.tobytes() if isinstance(sub, memoryview) else sub!r} {se!r}", lambda: getattr(o, m)(sub, *se))
