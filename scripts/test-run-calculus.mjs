@@ -38,6 +38,8 @@ if sys.argv[1:] == ["-c", "import sagebrush.sage"]:
         # (an import warning or traceback in Latin-1)
         sys.stderr.buffer.write(b"UserWarning: caf\\xe9\\n")
         sys.stderr.flush()
+        if mode == "probe-latin1-term":
+            os.kill(os.getpid(), signal.SIGTERM)
         sys.exit(int(mode[-1]))
     if mode == "probe-term":
         os.kill(os.getpid(), signal.SIGTERM)
@@ -48,17 +50,23 @@ blocks = ["y(x) == _C" for c in load("odes")]
 blocks += ["0 | 0" for c in load("limits") if c["maxima"]]
 blocks += ["x" for c in load("integrals")]
 blocks += [c["out"].strip("\\n") for c in load("calculus")]
-sys.stdout.write("---\\n" + "".join(b + "\\n---\\n" for b in blocks))
+out = ("---\\n" + "".join(b + "\\n---\\n" for b in blocks)).encode()
+if mode == "latin1-out":
+    # (an integral, -1/2/x^2, printed in Latin-1: byte 0xbd for its half)
+    out = out.replace(b"---\\nx\\n---", b"---\\n-\\xbd/x^2\\n---", 1)
+sys.stdout.flush()
+sys.stdout.buffer.write(out)
 sys.stdout.flush()
 sys.stderr.write("stub: dying (%s)\\n" % mode)
 die()
 `);
   chmodSync(stub, 0o755);
-  const run = (mode) =>
-    spawnSync("python3", ["-I", join(tmp, "sage-tests", "run_calculus.py")], {
+  // (-X utf8: the runner decodes its children's output as UTF-8 whatever this machine's locale; -I ignores
+  //  PYTHONUTF8.  "ascii": the C locale without UTF-8 mode, where the runner's stdout is ASCII.)
+  const run = (mode, locale) =>
+    spawnSync("python3", ["-I", "-X", locale === "ascii" ? "utf8=0" : "utf8", join(tmp, "sage-tests", "run_calculus.py")], {
       encoding: "utf8",
-      // (PYTHONUTF8: the runner decodes its children's output as UTF-8 whatever this machine's locale)
-      env: { ...process.env, SAGEBRUSH_PYTHON: stub, STUB_MODE: mode, PYTHONUTF8: "1" },
+      env: { ...process.env, SAGEBRUSH_PYTHON: stub, STUB_MODE: mode, ...(locale === "ascii" ? { LC_ALL: "C" } : {}) },
     });
   const rows = [
     // [mode, expected exit, a line the output must have]
@@ -69,12 +77,16 @@ die()
     // (output that isn't UTF-8: a Latin-1 import warning, a Latin-1 traceback, a stray 0xff from a dying engine)
     ["probe-latin1-0", 0, /^CPython +\d+\/\d+$/m],
     ["probe-latin1-1", 1, /^CPython: skipped \(no sagebrush package in /m],
-    ["ff7", 1, /^CPython +exited with 7 [^]*\ufffd not UTF-8/m],
+    ["ff7", 1, /^CPython +exited with 7 [^]*\\xff not UTF-8/m],
+    // (a transcript that isn't UTF-8 fails, though its counts would pass: the integral is "found")
+    ["latin1-out", 1, /^CPython +output is not utf-8: .*0xbd/m],
+    // (a crashing import's Latin-1 warning, shown where the runner's stdout is ASCII)
+    ["probe-latin1-term", 1, /^CPython: import sagebrush\.sage in .* killed by signal 15 UserWarning: caf\\xe9/m, "ascii"],
   ];
   total = rows.length;
-  for (const [mode, status, line] of rows) {
-    const r = run(mode);
-    const ok = r.status === status && line.test(r.stdout);
+  for (const [mode, status, line, locale] of rows) {
+    const r = run(mode, locale);
+    const ok = r.status === status && line.test(r.stdout) && !/Traceback/.test(r.stderr);
     console.log(`${ok ? "ok  " : "FAIL"} ${mode}: exit ${r.status} (want ${status})`);
     if (!ok) {
       failed++;

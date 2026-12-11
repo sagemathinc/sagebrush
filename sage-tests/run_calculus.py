@@ -9,7 +9,7 @@ machine's Sage has no Maxima).  The native Rust tests check the same
 corpus, but only this exercises the WebAssembly build, where a panic
 aborts instead of unwinding.
 """
-import json, os, subprocess, sys, tempfile
+import json, locale, os, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -33,6 +33,12 @@ for c in integrals:
 for c in cases:
     lines.append("try:\n    print(%s)\nexcept Exception as _err:\n    print('ERR', type(_err).__name__, _err)\nprint('---')" % c["in"])
 src = "\n".join(lines) + "\n"
+
+
+def text(b, errors):
+    # a child's output as text mode reads it: the locale's encoding, universal newlines (and backslashreplace,
+    # never U+FFFD, for a diagnostic: it prints in any locale)
+    return b.decode(locale.getpreferredencoding(False), errors).replace("\r\n", "\n").replace("\r", "\n")
 
 
 def outputs(text):
@@ -59,7 +65,7 @@ with tempfile.TemporaryDirectory() as d:
     if probe.returncode < 0:
         # (killed by a signal: a crash on import, not a missing package)
         print("CPython: import sagebrush.sage in %s killed by signal %d" % (py, -probe.returncode),
-              probe.stderr[-300:].decode(errors="replace"))
+              text(probe.stderr[-300:], "backslashreplace"))
         crashed = 1
     elif probe.returncode:
         print("CPython: skipped (no sagebrush package in %s)" % py)
@@ -69,13 +75,21 @@ with tempfile.TemporaryDirectory() as d:
     bad = crashed
     results = []
     for name, cmd in runs.items():
-        p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=600)
+        p = subprocess.run(cmd, capture_output=True, timeout=600)
+        err = text(p.stderr, "backslashreplace")
         if p.returncode:
             # a crash or a kill after a full transcript (a WebAssembly abort at exit) is still a failure
             how = "killed by signal %d" % -p.returncode if p.returncode < 0 else "exited with %d" % p.returncode
-            print("%-12s %s" % (name, how), p.stderr[-300:])
+            print("%-12s %s" % (name, how), err[-300:])
             bad += 1
-        got = outputs(p.stdout)
+        try:
+            out = text(p.stdout, "strict")
+        except UnicodeDecodeError as e:
+            # (a transcript that doesn't decode is wrong, even where the counts below would accept it)
+            print("%-12s output is not %s: %s" % (name, locale.getpreferredencoding(False), e))
+            out = text(p.stdout, "backslashreplace")
+            bad += 1
+        got = outputs(out)
         des, got = got[:len(odes)], got[len(odes):]
         lims, got = got[:len(limits)], got[len(limits):]
         ints, got = got[:len(integrals)], got[len(integrals):]
@@ -95,7 +109,7 @@ with tempfile.TemporaryDirectory() as d:
             bad += 1
         ok = 0
         for k, c in enumerate(cases):
-            g = got[k] if k < len(got) else "(missing)" + p.stderr[-300:]
+            g = got[k] if k < len(got) else "(missing)" + err[-300:]
             if g == expected(c):
                 ok += 1
             else:
