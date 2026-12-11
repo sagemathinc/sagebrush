@@ -334,10 +334,15 @@ class Rule:
         UTC year alone (a change the rules put in the year before or after
         does not count), as glibc decides (as seen). Before 1970 glibc puts
         t before both changes: daylight saving all year where the year's
-        end comes before its start, none where it comes after."""
+        end comes before its start, none where it comes after; except after
+        a change of 1970's that falls before 1970 (a negative time of day on
+        its first days, as "XST0XDT,0/-1,1/0" has it), where 1970's changes
+        decide."""
         if self.dst is None:
             return self.std_off, 0, self.std
         y = _year_of(t // 86400)
+        if t < 0 and t >= min(self.changes(1970)):
+            y = 1970
         if not -RULE_YEARS <= y <= RULE_YEARS:
             # (glibc's changes past about year 5,880,000 are not the rules'
             # (its day count overflows, as seen): not matched here)
@@ -346,7 +351,7 @@ class Rule:
         s, e = self.changes(y)
         if s == e:
             raise ZoneUnsupported("a TZ rule whose daylight saving starts and ends at the same instant")
-        if t < 0:
+        if t < 0 and y != 1970:
             dst = s > e
         elif s < e:
             dst = s <= t < e
@@ -362,7 +367,8 @@ class Rule:
 
 class Zone:
     """A zone: transitions (UTC seconds, in order), each to a time type
-    (utoff, isdst, abbr); before the first one, type 0 (RFC 8536); after the
+    (utoff, isdst, abbr); before the first one, the first standard-time
+    type (glibc's choice, as seen; RFC 8536 says type 0); after the
     last, the footer's rule if there is one. A zone made from a TZ string
     alone has only the rule; glibc applies it from 1970 on, an earlier
     instant getting 1970-01-01's state (as seen)."""
@@ -441,9 +447,20 @@ class Zone:
             if lo == len(times) - 1 and self.rule is not None:
                 return self.rule.find(t)
             return self.types[self.index[lo]]
-        if times or self.rule is None:
-            return self.types[0]
+        if times or self.rule is None or not self.from_1970:
+            # (a TZif file without transitions: its footer is not used, as
+            # seen; a zone from a TZ value alone has only its rule)
+            return self._before_first()
         return self.rule.find(t)
+
+    def _before_first(self):
+        """The type before the first transition, as glibc takes it (as
+        seen): the type array's first standard-time type, else type 0 (not
+        RFC 8536's type 0 alone)."""
+        for typ in self.types:
+            if typ[1] == 0:
+                return typ
+        return self.types[0]
 
 
 # ------------------------------------------------------------------ mktime
