@@ -653,12 +653,12 @@
     },
     {
       "case": "csv.sep-non-ascii",
-      "message": "pandas.read_csv(sep='é' (a character outside ASCII: pandas reads it with its python engine)) is not in Sagebrush's pandas 0.x subset",
+      "message": "pandas.read_csv(sep='\u00e9' (a character outside ASCII: pandas reads it with its python engine)) is not in Sagebrush's pandas 0.x subset",
       "reason": "pandas reads a separator or quote character of more than one UTF-8 byte with its python engine (a ParserWarning, then the csv module's rules: a \\r inside a buffer's line is its ParserError), not the C tokenizer Sagebrush's read_csv reimplements; it raises before reading"
     },
     {
       "case": "csv.quotechar-non-ascii",
-      "message": "pandas.read_csv(quotechar='«' (a character outside ASCII: pandas reads it with its python engine)) is not in Sagebrush's pandas 0.x subset",
+      "message": "pandas.read_csv(quotechar='\u00ab' (a character outside ASCII: pandas reads it with its python engine)) is not in Sagebrush's pandas 0.x subset",
       "reason": "pandas reads a separator or quote character of more than one UTF-8 byte with its python engine (a ParserWarning, then the csv module's rules: a \\r inside a buffer's line is its ParserError), not the C tokenizer Sagebrush's read_csv reimplements; it raises before reading"
     },
     {
@@ -1547,6 +1547,11 @@
       "case": "str-dtype.no-na-value",
       "where": "pd.StringDtype() and pd.StringDtype('python') with no na_value (type(pd.Series(['x']).dtype)() too): Sagebrush gives the str dtype (na_value NaN, == 'str'); pandas gives the nullable 'string' dtype (na_value pd.NA)",
       "reason": "the subset has no pd.NA, so no nullable 'string' dtype; before StringDtype was public, its class called with no arguments made the str dtype, and the pickles of str Series written then load through that call. Strings themselves are the same; only a missing value differs (NaN here, pd.NA in pandas). An explicit na_value=np.nan is pandas' str dtype exactly (ruled a documented divergence)"
+    },
+    {
+      "case": "to-numeric.correct-rounding",
+      "where": "to_numeric('+.1e-44'): Sagebrush gives 0x1.6d601ad376ab9p-150; pandas 3.1.0's legacy parser gives 0x1.6d601ad376abap-150. tests/test_to_numeric_rounding.py pins the deliberate difference.",
+      "reason": "Decimal text keeps correctly rounded binary64 parsing, as float(), NumPy and pandas read_csv(float_precision='round_trip') do, rather than reproducing the legacy parser's rounding error."
     }
   ]
 }
