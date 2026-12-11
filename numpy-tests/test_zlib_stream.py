@@ -194,3 +194,54 @@ w64 = bytes([0x88, 0x1C]) + z[2:]
 for wb in (0, 32):
     err("w64 wbits %d oneshot" % wb, lambda wb=wb: h(zlib.decompress(w64, wb)))
     err("w64 wbits %d obj" % wb, lambda wb=wb: h(zlib.decompressobj(wb).decompress(w64)))
+# (zdict, a preset dictionary (#6374): streams CPython's compressobj(zdict=) made; raw deflate's dictionary is set at
+# once, a zlib stream's when its header's dictionary id (the dictionary's Adler-32) has come, and gzip has none)
+ZD = b"hello world, the quick brown fox"
+ZX = b"the quick brown fox says hello world" * 3
+zr = bytes.fromhex('c322a4509c5859ac9081d0482d3500')
+zz = bytes.fromhex('78f9c3430bdcc322a4509c5859ac9081d0482d3500a3ae28ae')
+err("zdict issue", lambda: zlib._ZlibDecompressor(-15, b'hello world').decompress(bytes.fromhex('cb403001')))
+err("zdict issue obj", lambda: zlib.decompressobj(-15, b'hello world').decompress(bytes.fromhex('cb403001')))
+for wb in (-15, -9):
+    err("zdict raw %d" % wb, lambda wb=wb: zlib.decompressobj(wb, ZD).decompress(zr) == ZX)
+for wb in (15, 0, 47, 32):
+    err("zdict zlib %d" % wb, lambda wb=wb: zlib.decompressobj(wb, ZD).decompress(zz) == ZX)
+err("zdict kw", lambda: zlib.decompressobj(wbits=-15, zdict=ZD).decompress(zr) == ZX)
+for label, zd in (("bytearray", bytearray(ZD)), ("memoryview", memoryview(ZD)), ("long", b"x" * 40000 + ZD)):
+    err("zdict raw " + label, lambda zd=zd: zlib.decompressobj(-15, zd).decompress(zr) == ZX)
+    err("zdict zlib " + label, lambda zd=zd: zlib.decompressobj(15, zd).decompress(zz) == ZX)
+err("zdict none raw", lambda: zlib.decompressobj(-15).decompress(zr))
+err("zdict wrong raw", lambda: zlib.decompressobj(-15, b"x").decompress(zr))
+err("zdict empty raw", lambda: zlib.decompressobj(-15, b"").decompress(zr))
+err("zdict none zlib", lambda: zlib.decompressobj(15).decompress(zz))
+err("zdict wrong zlib", lambda: zlib.decompressobj(15, b"other").decompress(zz))
+err("zdict empty zlib", lambda: zlib.decompressobj(15, b"").decompress(zz))
+err("zdict wrong zlib id only", lambda: zlib.decompressobj(15, b"other").decompress(zz[:6]))
+err("zdict zlib id cut", lambda: zlib.decompressobj(15, b"other").decompress(zz[:5]))
+err("zdict unused", lambda: (lambda d: [d.decompress(zz + b"tail") == ZX, d.unused_data, d.eof])(zlib.decompressobj(15, ZD)))
+err("zdict plain zlib", lambda: h(zlib.decompressobj(15, ZD).decompress(z)))
+err("zdict gzip", lambda: h(zlib.decompressobj(31, ZD).decompress(g)))
+err("zdict auto gzip", lambda: h(zlib.decompressobj(47, ZD).decompress(g)))
+bytewise("zdict none zlib bytewise", 15, zz)
+# (_ZlibDecompressor's raw deflate; CPython 3.14's fails a zlib stream with a dictionary as a SystemError, not compared)
+err("zdict decompressor", lambda: zlib._ZlibDecompressor(-15, ZD).decompress(zr) == ZX)
+for wb, s in ((15, zz), (-15, zr)):
+    def pieces(wb=wb, s=s):
+        d = zlib.decompressobj(wb, ZD); out = b""
+        for i in range(len(s)):
+            out += d.decompress(s[i:i + 1])
+        return [out == ZX, d.eof]
+    err("zdict bytewise %d" % wb, pieces)
+    err("zdict ml %d" % wb, lambda wb=wb, s=s: (lambda d: [d.decompress(s, 5), d.unconsumed_tail.hex(), d.eof])(zlib.decompressobj(wb, ZD)))
+for label, zd in (("str", "abc"), ("int", 5), ("None", None)):
+    err("zdict " + label, lambda zd=zd: zlib.decompressobj(15, zd))
+err("zdict bad wbits first", lambda: zlib.decompressobj(99, "abc"))
+# (the dictionary is the window's history: only its last 1 << |wbits| bytes, as zlib's inflateSetDictionary keeps)
+big = b"".join(hashlib.sha256(b"%d" % i).digest() for i in range(32))
+zb = {256: bytes.fromhex('c3e67f00'), 257: bytes.fromhex('c3160000'), 512: bytes.fromhex('c316ff00'), 513: bytes.fromhex('c3960000')}
+for back, s in zb.items():
+    for wb in (8, 9, 10):
+        err("zdict window %d back %d" % (wb, back), lambda wb=wb, s=s, back=back: zlib.decompressobj(-wb, big).decompress(s) == big[-back:][:20])
+zfar12 = bytes.fromhex('48e6ce70fcf31bcd9bc4e7cdd1f4467c7a0300628b28bb')
+for wb in (12, 15, 0, 44, 47, 9):
+    err("zdict window12 zlib %d" % wb, lambda wb=wb: zlib.decompressobj(wb, big).decompress(zfar12) == big[100:400] + big[700:1000])

@@ -209,7 +209,8 @@ class _ZlibDecompressor:
 
     def __init__(self, wbits=15, zdict=b""):
         wbits = _index(wbits)
-        d = zlib.decompressobj(wbits, zdict)
+        # (the default, b"", is no dictionary: a zlib stream that asks for one is then zlib's Error 2, as decompressobj()'s)
+        d = zlib.decompressobj(wbits) if type(zdict) is bytes and not zdict else zlib.decompressobj(wbits, zdict)
         for name, value in (("_d", d), ("_tail", b""), ("_eof", False), ("_unused", b""), ("_needs", True)):
             object.__setattr__(self, name, value)
 

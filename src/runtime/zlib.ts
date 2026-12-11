@@ -129,6 +129,17 @@ export class Inflater {
     this.pos -= keep;
   }
 
+  /** zlib's inflateSetDictionary: the dictionary's last `wsize` bytes (the
+   *  window's size) are the history before the stream's first byte, which
+   *  its matches may reach back into. */
+  setDictionary(dict: Uint8Array, wsize: number): void {
+    const w = dict.subarray(Math.max(0, dict.length - wsize));
+    this.buf = new Uint8Array(Math.max(w.length, 1024));
+    this.buf.set(w);
+    this.bp = w.length;
+    this.total = w.length;
+  }
+
   /** Between calls (its output copied out): keep only the window, and give
    *  back a buffer grown for a large call, so a paused stream holds at most
    *  the window and its unread input (astra's ZLIB687-WINDOW-1). */
@@ -519,9 +530,10 @@ export function gunzipMember(data: Uint8Array, start: number): [Uint8Array, numb
 }
 
 /** zlib's windowBits: the kind of stream and the largest window a zlib
- *  header may ask for (0: the header's own), or null when zlib refuses it. */
+ *  header may ask for (0: the header's own; raw deflate's: its window), or
+ *  null when zlib refuses it. */
 function wbitsKind(wbits: number): [string, number] | null {
-  if (wbits >= -15 && wbits <= -8) return ["raw", 0];
+  if (wbits >= -15 && wbits <= -8) return ["raw", -wbits];
   if (wbits === 0 || (wbits >= 8 && wbits <= 15)) return ["zlib", wbits];
   if (wbits === 16 || (wbits >= 24 && wbits <= 31)) return ["gzip", 0];
   if (wbits === 32 || (wbits >= 40 && wbits <= 47)) return ["auto", wbits - 32];
@@ -602,14 +614,19 @@ export class PyDecompress {
   eof = false;
   unused: Uint8Array = new Uint8Array(0);
   tail: Uint8Array = new Uint8Array(0);
-  // the largest window a zlib header may ask for (0: the header's own)
+  // the largest window a zlib header may ask for (0: the header's own; raw deflate's: its window)
   wbits: number;
-  constructor(wbits: number) {
+  // the preset dictionary (zdict), a buffer read when the stream asks for it
+  zdict: any;
+  constructor(wbits: number, zdict: any = undefined) {
     const k = wbitsKind(wbits);
     if (!k) raise(T.ValueError, "Invalid initialization option");
     [this.kind, this.wbits] = k;
+    this.zdict = zdict;
     if (this.kind === "raw") this.phase = 1;
     this.check = this.kind === "zlib" ? 1 : 0;
+    // (raw deflate's dictionary at once, as CPython sets it; a zlib stream's once its header asks for it; gzip has none)
+    if (this.kind === "raw" && zdict !== undefined) this.inf.setDictionary(O.bufferViewOf(zdict)!, 1 << this.wbits);
   }
 }
 
@@ -641,9 +658,14 @@ function headerLength(d: PyDecompress, h: Uint8Array): number {
     if (h.length < 2) return 0;
     zlibHeader(h, d.wbits);
     if (!(h[1] & 0x20)) return 2;
-    // (a preset dictionary, which needs zdict: not here; zlib asks for it once the dictionary's id has come)
+    // (a preset dictionary: zlib asks for it once the dictionary's id, its Adler-32, has come; with no zdict that is
+    // Error 2 (Z_NEED_DICT), and a zdict with another Adler-32 is refused)
     if (h.length < 6) return 0;
-    raise(ZlibError, "Error 2 while decompressing data");
+    if (d.zdict === undefined) raise(ZlibError, "Error 2 while decompressing data");
+    const dict = O.bufferViewOf(d.zdict)!;
+    if (adler32(dict) !== ((h[2] << 24) | (h[3] << 16) | (h[4] << 8) | h[5]) >>> 0) raise(ZlibError, "Error -3 while setting zdict: invalid input data");
+    d.inf.setDictionary(dict, 1 << (d.wbits || (h[0] >> 4) + 8));
+    return 6;
   }
   // (each of the gzip header's checks as soon as its byte comes, as zlib's)
   if (h.length < 2) return 0;
@@ -818,7 +840,7 @@ newBuiltinModule("zlib", (m) => {
   });
   fn("crc32", (data: any, start: any = 0) => crc32(bytesOf(data), Number(start)));
   fn("adler32", (data: any, start: any = 1) => adler32(bytesOf(data), Number(start)));
-  // zlib.decompressobj (CPython's; zdict and copy() are not here)
+  // zlib.decompressobj (CPython's; copy() is not here)
   const D = Ty.builtinTypeFor("Decompress", PyDecompress, "zlib", () => raise(T.TypeError, "cannot create 'zlib.Decompress' instances"));
   Ty.method(D, "decompress", (d: PyDecompress, data: any, maxLength: any = undefined) => decompressCall(d, data, maxLength), sig(["self", "data", "max_length"], { posonly: 2 }));
   Ty.method(D, "flush", (d: PyDecompress, length: any = undefined) => {
@@ -832,8 +854,10 @@ newBuiltinModule("zlib", (m) => {
   Ty.getset(D, "eof", (d: PyDecompress) => d.eof);
   m.decompressobj = builtin(
     (wbits: any = 15, zdict: any = undefined) => {
-      if (zdict !== undefined && bytesOf(zdict).length) raise(T.NotImplementedError, "zlib: decompressobj(zdict=) is not in Sagebrush's zlib");
-      return new PyDecompress(Number(O.index(wbits === undefined ? 15 : wbits)));
+      const w = Number(O.index(wbits === undefined ? 15 : wbits));
+      // (any buffer, as CPython's, checked here and read when the stream asks for it)
+      if (zdict !== undefined && O.bufferViewOf(zdict) === undefined) raise(T.TypeError, "zdict argument must support the buffer protocol");
+      return new PyDecompress(w, zdict);
     },
     "decompressobj",
     sig(["wbits", "zdict"]),
