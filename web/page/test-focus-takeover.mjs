@@ -33,8 +33,8 @@
 //  8e'''''. the lock granted to a tab whose passOn fails: it takes the lock, never left read-only for good;
 //  9. a reload: no "another tab" text at any moment, and the reloaded page writes;
 //  9b. the tab in use while the other is reloading: it writes, its keys kept;
-//  9b2. the same at CPU 16x, used while it is granted the lock and still taking over: its keys kept (not lost to the
-//      read-only cell);
+//  9b2. a tab used while it is granted the lock and still taking over (its recovery held): its keys kept, not lost to
+//      the read-only cell;
 //  9c. a writer held in its first load (the lock free when it opened), a tab opened and used meanwhile: its want is
 //      answered once that load is done (or asked again), its keys kept;
 // 10. a phone: the toolbar stays while a read-only cell, or a field the page focused itself, has the focus; it steps
@@ -707,9 +707,9 @@ try {
   check(took9 && ms9 < 3000 && keptAll(await code(A), doc, "w9"), `9b. B reloading (still loading: ${loadingB}), A used: A writes (in ${ms9} ms), its keys kept`, { b: await st(B).catch(() => null), a: await code(A) });
   await B.until(follows, 15000);
 
-  // ---- 9b2. the same on a slow computer (both tabs' CPU throttled 16x, as a loaded CI runner can be): A is granted the
-  // lock while B reloads and is still taking over (its own reload not done, the cell still read-only) when it is used;
-  // the keys typed then are kept and typed in once it writes, never typed into the read-only cell and lost
+  // ---- 9b2. A granted the lock while B reloads and still taking over (its recovery held here, so the window stays open
+  // as long as the test needs: following no more, not writing yet, its cell read-only) when it is used: the keys typed
+  // then are kept and typed in once it writes, never typed into the read-only cell and lost
   {
     await A.ev(`${N}.saved().then(() => 1)`);
     await A.send("Emulation.setFocusEmulationEnabled", { enabled: false });
@@ -720,19 +720,24 @@ try {
     await B.ev(`${N}.saved().then(() => 1)`);
     await A.until(follows, 15000);
     const was = await code(B);
+    // (A's takeover held at its recovery until the test lets it go: the journal store's own recover() made to wait first,
+    // on its prototype, which the store taking over uses)
+    const hooked = await A.ev(`(() => { const proto = Object.getPrototypeOf(${S}?.store ?? {}); if (typeof proto?.recover !== "function") return false; const orig = proto.recover; let go; const held = new Promise((r) => { go = r; }); window.__holdRecovery = { release: () => { proto.recover = orig; go(); } }; proto.recover = async function (...a) { await held; return orig.apply(this, a); }; return true; })()`);
     await A.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-    for (const x of [A, B]) await x.send("Emulation.setCPUThrottlingRate", { rate: 16 });
     await B.send("Page.reload", {});
-    // (A used inside the window itself: granted the lock (writer), its takeover not done (not ready), its cell read-only)
-    const inWindow = await A.until(`!!(${S}?.store?.writer && !${S}.store.ready && document.querySelector("#cells .cell textarea")?.readOnly)`, 10000);
+    // (the window: A follows no more (granted), doesn't write yet (its recovery held), and its cell is still read-only)
+    const inWindow = hooked && (await A.until(`!!(${S}?.store?.readOnly !== "other" && !(${S}?.store?.writer && ${S}.store.ready) && document.querySelector("#cells .cell textarea")?.readOnly)`, 15000));
+    await sleep(300);
+    const stillIn = await A.ev(`!!(!(${S}?.store?.writer && ${S}?.store?.ready) && document.querySelector("#cells .cell textarea")?.readOnly)`);
     await A.clickCell();
     await A.type("s9");
+    await sleep(300);
+    await A.ev(`(window.__holdRecovery?.release(), true)`);
     const took = await A.until(writes(A), 15000);
     await sleep(600);
-    for (const x of [A, B]) await x.send("Emulation.setCPUThrottlingRate", { rate: 1 });
     const now = await code(A);
-    check(inWindow, "9b2. A seen granted the lock and still taking over (writer, not ready, its cell read-only) before it is used");
-    check(inWindow && took && keptAll(now, was, "s9"), "9b2. …A, used then, writes, and its keys are kept (not typed into the read-only cell)", { took, lenNow: now?.length, lenWas: was?.length, tail: now?.slice(-12) });
+    check(inWindow && stillIn, "9b2. A held granted the lock and still taking over (not writing yet, its cell read-only) when it is used", { hooked, inWindow, stillIn });
+    check(inWindow && stillIn && took && keptAll(now, was, "s9"), "9b2. …A, used then, writes once let go, and its keys are kept (not typed into the read-only cell)", { took, lenNow: now?.length, lenWas: was?.length, tail: now?.slice(-12) });
     await B.until(follows, 15000);
   }
 
