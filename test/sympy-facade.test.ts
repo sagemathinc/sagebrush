@@ -52,6 +52,24 @@ print(((X*Y/2)**0.5)._repr_latex_())
   ].join("\n"));
 });
 
+test("sympy: a Float power of a number as SymPy's mpmath rounds it, a power of a power below 1 combined, values past a float's range through subs, and an infinite or NaN factor kept inside", () => {
+  const out = py(`
+from sympy import Rational, Float
+from sympy.abc import X, Y
+print((2*X**0.5)**0.5, (X**0.5)**0.5, (X**Rational(1, 3))**0.5, (2*X**0.5)**2.0, (X**1.5)**0.5, (X**-1.0)**0.5)
+print(((1e150*X)**2.0).subs(X, 1e-200), ((1e-150*X)**2.0).subs(X, 1e200), ((1e150*X)**2.0).subs(X, -1e-200), Rational(1, 2)**1075.0)
+print(((Float("inf")*X)**0.5).subs(X, 4), ((Float("nan")*X)**0.5).subs(X, 4))
+print(float(Rational(9384, 3007)**0.46938775510204084).hex(), float(((Rational(9384, 3007)*X)**0.46938775510204084).subs(X, 1)).hex(), float(Rational(9051, 5681)**2.306122448979592).hex())
+`);
+  assert.equal(out, [
+    "1.4142135623731*X**0.25 X**0.25 X**0.166666666666667 4.0*X**1.0 (X**1.5)**0.5 (X**(-1.0))**0.5",
+    "1.00000000000000e-100 1.00000000000000e+100 1.00000000000000e-100 2.47032822920623e-324",
+    "oo nan",
+    "0x1.b4c10de6b1088p+0 0x1.b4c10de6b1088p+0 0x1.76b0f027af117p+1",
+    "",
+  ].join("\n"));
+});
+
 test("sympy: Matrix data and jacobian's X read as SymPy 1.14's Matrix constructor reads them (NumPy vectors, nested lists, ragged rows, iterators)", () => {
   const out = py(`
 import numpy as np

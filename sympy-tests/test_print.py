@@ -30,3 +30,19 @@ for e in [
     (2*X)**Rational(1, 2), (2*X**2)**0.5, (2*X + 1)**0.5, (2*X)**0.5 + 1, Rational(1, 2)**-0.5, Rational(78, 283)**0.3,
 ]:
     show(e)
+
+# The power of a number factor as SymPy's Float power rounds it (mpmath's), a power of a power whose exponent is
+# below 1 in size, a value past a float's range on the way through subs, and an infinite or NaN factor.
+from sympy import Float
+for e in [
+    (2*X**0.5)**0.5, (X**0.5)**0.5, (X**-0.5)**0.5, (X**0.5)**-1.5, (X**(Rational(1, 3)))**0.5, (X**0.5)**2.0,
+    (2*X**0.5)**2.0, (X**1.0)**0.5, (X**1.5)**0.5, (X**2)**2.0, (X**-1.0)**0.5, (X**0.5)**Float(1.0),
+    ((1e150*X)**2.0).subs(X, 1e-200), ((1e-150*X)**2.0).subs(X, 1e200), ((1e150*X)**2.0).subs(X, -1e-200),
+    ((1e150*X*Y)**2.0).subs([(X, 1e-200), (Y, 2)]), ((1e200*X)**1.5).subs(X, 1e-250), (1e300*X**2.0 + X).subs(X, 1e-200),
+    Rational(1, 2)**1075.0,
+]:
+    show(e)
+print(((Float("inf")*X)**0.5).subs(X, 4), ((Float("nan")*X)**0.5).subs(X, 4), ((Float("-inf")*X)**2.0).subs(X, 1))
+for q, x in [(Rational(9384, 3007), 0.46938775510204084), (Rational(9051, 5681), 2.306122448979592), (Rational(2, 3), 2.5),
+             (Rational(5, 7), -1.5), (Rational(3, 11), 7.0), (Rational(3, 11), -3.0), (Rational(10, 3), 0.5)]:
+    print(float(q**x).hex(), float(((q*X)**x).subs(X, 1)).hex())

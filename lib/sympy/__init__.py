@@ -477,9 +477,10 @@ def _sci15(r):
     return "%s%s.%se%+d" % ("-" if r < 0 else "", t[0], t[1:], e)
 
 
-def _round53(f):
-    """A Fraction rounded to 53 significant bits, to nearest with ties to
-    even, with no bound on its exponent (mpmath's rounding of a Float)."""
+def _round53(f, bits=53):
+    """A Fraction rounded to 53 significant bits (or bits), to nearest with
+    ties to even, with no bound on its exponent (mpmath's rounding of a
+    Float)."""
     from fractions import Fraction
     if f == 0:
         return f
@@ -487,7 +488,7 @@ def _round53(f):
     e = a.numerator.bit_length() - a.denominator.bit_length()
     if Fraction(2) ** e > a:
         e -= 1
-    scale = Fraction(2) ** (52 - e)
+    scale = Fraction(2) ** (bits - 1 - e)
     q, r = divmod(a.numerator * scale.numerator, a.denominator * scale.denominator)
     d = a.denominator * scale.denominator
     if 2 * r > d or (2 * r == d and q % 2):
@@ -1211,21 +1212,77 @@ def symbols(names, seq=None, **args):
 # Expressions
 
 
+_DEC = None
+
+
+def _dec(f):
+    """Fraction f as a Decimal of 60 digits, in a context of that precision
+    with an exponent range past any Float's here, and the context."""
+    global _DEC
+    import decimal
+    if _DEC is None:
+        _DEC = decimal.Context(prec=60, Emax=10 ** 8, Emin=-10 ** 8)
+    return _DEC.divide(decimal.Decimal(f.numerator), decimal.Decimal(f.denominator)), _DEC
+
+
+def _mp_pow_int(s, n, bits=53):
+    """Dyadic Fraction s to the integer n as mpmath's mpf_pow_int rounds it to
+    bits (an exact power rounded, a negative n the reciprocal of the power at 5
+    more bits); None for a power mpmath approximates (mantissa bits times n
+    1000 or more)."""
+    from fractions import Fraction
+    if n == 0:
+        return Fraction(1)
+    if n in (1, 2):
+        return _round53(s ** n, bits)
+    if n == -1:
+        return _round53(1 / s, bits)
+    if n < 0:
+        inv = _mp_pow_int(s, -n, bits + 5)
+        return None if inv is None else _round53(1 / inv, bits)
+    man = abs(s.numerator)
+    while man and not man & 1:
+        man >>= 1
+    if man.bit_length() * n < 1000 or (man == 1 and abs(s.numerator.bit_length() - s.denominator.bit_length()) * n
+                                       < 10 ** 5):
+        # (a power of 2 is exact at any n in mpmath; here only short of a size past any Float)
+        return _round53(s ** n, bits)
+    return None
+
+
+def _mp_pow(s, x, bits=53):
+    """Positive dyadic Fraction s (a Float's value) to the finite float x,
+    rounded to bits as SymPy's Float power computes it (mpmath's mpf_pow,
+    mpmath 1.3.0, BSD 3-Clause): an integer x exactly, x of a half by a square
+    root at 10 more bits, any other as exp(x*log(s)), its log rounded to 10
+    more bits; None for a power past any Float here."""
+    from fractions import Fraction
+    t = Fraction(x)
+    if t.denominator == 1:
+        return _mp_pow_int(s, int(t), bits)
+    if t.denominator == 2:
+        d, ctx = _dec(s)
+        if t.numerator == 1:
+            return _round53(Fraction(ctx.sqrt(d)), bits)
+        r = _round53(Fraction(ctx.sqrt(d)), bits + 10)
+        return _round53(1 / r, bits) if t.numerator == -1 else _mp_pow_int(r, t.numerator, bits)
+    d, ctx = _dec(s)
+    a = t * _round53(Fraction(ctx.ln(d)), bits + 10)
+    if abs(a) > 2000:
+        return None
+    return _round53(Fraction(ctx.exp(_dec(a)[0])), bits)
+
+
 def _float_power(q, x, exact=True):
-    """Positive Fraction q to the finite float power x as SymPy computes it, q
-    rounded to 53 bits and raised as a Float (an exact 1 stays 1); None when q or the
-    power is outside a float's normal range, where SymPy's 53-bit Float isn't
-    a double."""
+    """Positive Fraction q to the finite float power x as SymPy computes it: q
+    rounded to 53 bits and raised as a Float (an exact 1 stays 1).  A float
+    when the power is in a float's normal range, else None."""
     if q == 1 and exact:
         return Integer(1)
-    lo, hi = 2.2250738585072014e-308, 1.7976931348623157e308
-    if not lo <= q <= hi:
+    r = _mp_pow(_round53(q), x)
+    if r is None or not 2.2250738585072014e-308 <= r <= 1.7976931348623157e308:
         return None
-    try:
-        r = float(q) ** x
-    except OverflowError:
-        return None
-    return Float(r) if lo <= r <= hi else None
+    return Float(float(r))
 
 
 class Expr(object):
@@ -1285,13 +1342,28 @@ class Expr(object):
         x = None if isinstance(o, _Float53) else _number(o)
         if isinstance(x, float) and _finite(x) and x != 0 and not self._e.variables() and self._e.is_numeric():
             q = _frac(self._e)
-            r = _float_power(q, x) if q is not None and q > 0 else None
-            if r is not None:
-                return r
+            if q == 1:
+                return Integer(1)
+            r = _mp_pow(_round53(q), x) if q is not None and q > 0 else None
+            if r is not None and r <= 1.7976931348623157e308:
+                # (below a float's normal range too, SymPy's 53-bit Float: Rational(1, 2)**1075.0 is
+                # 2.47032822920623e-324)
+                return _float53_from(r)
+        elif isinstance(x, float) and _finite(x) and x != 0 and _kind(self._e) == "pow":
+            b, e1 = self._e.operands()
+            if b.variables() and _kind(e1) == "num":
+                from fractions import Fraction
+                v = _num(e1)
+                f = float(Fraction(*v)) if isinstance(v, tuple) else float(v)
+                if abs(f) < 1:
+                    # (a power of a power whose exponent is below 1 in size, as SymPy's Pow._eval_power: the exponents
+                    # multiplied, (X**0.5)**0.5 is X**0.25; (X**1.5)**0.5 and (X**2)**2.0 stay)
+                    return _wrap(b ** _E.SR(f * x))
         elif isinstance(x, float) and _finite(x) and x != 0 and _kind(self._e) == "mul":
             c = _mul_coeff(self._e)
             v = None if c is None else _num(c)
-            if c is not None and not (isinstance(v, int) and v in (1, -1)):
+            if c is not None and not (isinstance(v, int) and v in (1, -1)) and not (isinstance(v, float)
+                                                                                      and not _finite(v)):
                 # (a product to a Float power, as SymPy's Mul._eval_power: the number factor's absolute value comes
                 # out as a Float power of its own, its sign stays with the rest; (X*Y/2)**0.5 is
                 # 0.707106781186548*(X*Y)**0.5, (-2*X)**0.5 is 1.4142135623731*(-X)**0.5 and (1.0*X)**0.5 is
@@ -1842,8 +1914,57 @@ def _sort_key(e):
 def _subs1(e, o, n):
     # (a symbol through the engine's own subs, which is SymPy's for one; anything else as SymPy's _subs)
     if o.is_symbol():
-        return e.subs({o: n})
+        try:
+            return e.subs({o: n})
+        except NotImplementedError as x:
+            # (a value on the way past a float's range, which SymPy's Float holds: ((1e150*X)**2.0).subs(X, 1e-200)
+            # is 1e300 times 1e-400, 1.00000000000000e-100 there; computed as SymPy's Floats when the result is a
+            # Float a float holds)
+            if "past the double range" not in str(x):
+                raise
+            v = _float_value(e, o, n)
+            if v is None or not v[1] or not 2.2250738585072014e-308 <= abs(v[0]) <= 1.7976931348623157e308:
+                raise
+            return _E.SR(float(v[0]))
     return _sub(e, o, n)
+
+
+def _float_value(e, o, n):
+    """The value of e with symbol o replaced by number n as SymPy's numbers
+    compute it, (Fraction, whether a Float), with no bound on a Float's
+    exponent: sums, products and powers of rationals and Floats, a Float
+    rounded to 53 bits at each operation; None for anything else."""
+    from fractions import Fraction
+    k = _kind(e)
+    if k == "sym":
+        return _float_value(n, o, n) if _same(e, o) and _kind(n) == "num" else None
+    if k == "num":
+        v = _num(e)
+        if isinstance(v, float):
+            return (Fraction(v), True) if _finite(v) else None
+        return Fraction(*v) if isinstance(v, tuple) else Fraction(v), False
+    args = [_float_value(a, o, n) for a in e.operands()]
+    if None in args:
+        return None
+    if k in ("add", "mul"):
+        r, fl = args[0]
+        for a, af in args[1:]:
+            if fl or af:
+                r = _round53(_round53(r) + _round53(a) if k == "add" else _round53(r) * _round53(a))
+            else:
+                r = r + a if k == "add" else r * a
+            fl = fl or af
+        return r, fl
+    if k == "pow":
+        (b, bf), (x, xf) = args
+        if xf and b != 0 and (b > 0 or x.denominator == 1):
+            r = _mp_pow(_round53(b), float(x))
+        elif bf and not xf and x.denominator == 1 and b != 0:
+            r = _mp_pow_int(_round53(b), int(x))
+        else:
+            return None
+        return None if r is None else (r, True)
+    return None
 
 
 def _subs_all(e, args):
