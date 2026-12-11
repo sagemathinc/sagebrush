@@ -84,6 +84,13 @@ def operands(p, rng):
     # the ends of the exponent range (arithmetic only: argument reduction of
     # 2^(2^62) is not a benchmark); written with the odd mantissa, see exact()
     out.append(("near-emin", ("2^", -2 ** 62), 2, ARITH))
+    # underflow off the tie (x / 2 above is exactly half the smallest positive
+    # number, to nearest +0): x * 3/4 and x / (3/2) lie above half of it and
+    # round to nearest up to it, so returning zero on every underflow fails;
+    # x * -1/2 is the negative tie, to nearest -0
+    out.append(("near-emin-above-half", ("2^", -2 ** 62), QQ(3) / 4, ARITH))
+    out.append(("near-emin-div-above-half", ("2^", -2 ** 62), QQ(3) / 2, ARITH))
+    out.append(("near-emin-neg-tie", ("2^", -2 ** 62), -QQ(1) / 2, ARITH))
     out.append(("near-emax", ("2^", 2 ** 62 - 2), 2, ARITH))
     return out
 
