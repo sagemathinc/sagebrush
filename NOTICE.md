@@ -238,7 +238,9 @@ polynomial routines, `poly`, `roots`, `polyint`, `polyder`, `polyfit`,
 (`numpy/_core/function_base.py`)), `lib/numpy/polynomial/` (NumPy's
 `numpy/polynomial` package, its docstrings removed), `src/runtime/numpy.ts` (array printing;
 complex powers, `cmul`, `cdiv` and `cpow`, from `npy_cpow` in
-`numpy/_core/src/npymath/npy_math_complex.c.src`; the complex reciprocal,
+`numpy/_core/src/npymath/npy_math_complex.c.src`; the complex64 scalar product in float, `cmul32`, as NumPy's `nc_prod`
+(`numpy/_core/src/umath/scalarmath.c.src`), and quotient, `cdiv32`, from its `CFLOAT` divide loop in
+`numpy/_core/src/umath/` (Smith's division); the complex reciprocal,
 `crecip`, from `numpy/_core/src/umath/loops.c.src`; and the `**` operator's
 routes, `fastScalarPower`, from `fast_scalar_power` in
 `numpy/_core/src/multiarray/number.c`; `arange`'s length and values, from
@@ -648,11 +650,14 @@ OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
 DAMAGE.
 ```
 
-### mpmath's mpf_mod (BSD 3-Clause), in lib/sympy
+### mpmath's mpf_mod and from_man_exp (BSD 3-Clause), in lib/sympy and src/runtime/mpcore.ts
 
 `lib/sympy`'s `%` of a Float below the normal range follows mpmath 1.3.0's `mpf_mod` (`mpmath/libmp/libmpf.py`), as
 SymPy uses it: the floor remainder of the exact values, rounded to 53 bits, and a positive dividend below 1/2 modulo an
 integer 0 left as it is.
+`src/runtime/mpcore.ts`'s `mpzOf` reads `from_man_exp`'s mantissa as mpmath 1.3.0's `MPZ(man)` does
+(`mpmath/libmp/libmpf.py`), and the overlay of `packages/pypi-mpmath` keeps mpmath's own cutoffs and
+conversions (see mpmath 1.3.0 below).
 
 ```
 Copyright (c) 2005-2021 Fredrik Johansson and mpmath contributors

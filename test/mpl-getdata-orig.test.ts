@@ -14,3 +14,14 @@ const expected = "nonfinite y (['0.0', '1.0'], ['nan', 'inf'], ['0.0', '1.0'], [
 test("Line2D get_xdata/get_ydata accept orig, as Matplotlib's", () => {
   assert.equal(run([TEST + "mpl_getdata_orig_cases.py"]), expected);
 });
+
+// The final review round's witnesses (PR #10244), Matplotlib 3.11's output: a line setter's one-element NumPy arrays
+// are their values, as Matplotlib's asarray and ravel take them (finding 6), and only an ndarray is so taken: another
+// object with ndim and size attributes is an element float() converts (finding 7).
+test("Line2D setters take one-element arrays, scatter a float-convertible object, as Matplotlib's", () => {
+  assert.deepEqual(run(["-c", "import matplotlib\nmatplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\nimport numpy as np\nfig, ax = plt.subplots()\nline, = ax.plot([1, 2], [1, 2])\nline.set_ydata([np.array([3]), np.array([4])])\nprint(\"set_ydata one-element arrays\", [float(v) for v in line.get_ydata(orig=False)])\nline.set_xdata([np.array([5.5]), np.array([6])])\nprint(\"set_xdata one-element arrays\", [float(v) for v in line.get_xdata(orig=False)])\nclass Number:\n    ndim = 1\n    size = 1\n    def __float__(self):\n        return 1.0\nprint(\"scatter float-convertible\", plt.scatter([Number(), Number()], [3, 4]).get_offsets().tolist())\n"]).trimEnd().split("\n"), [
+    "set_ydata one-element arrays [3.0, 4.0]",
+    "set_xdata one-element arrays [5.5, 6.0]",
+    "scatter float-convertible [[1.0, 3.0], [1.0, 4.0]]",
+  ]);
+});

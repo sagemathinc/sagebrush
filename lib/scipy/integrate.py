@@ -900,6 +900,35 @@ def _brentq(f, a, b, xtol, rtol, maxiter=100):
     raise RuntimeError("solve_ivp: locating an event did not converge in %d iterations" % maxiter)
 
 
+def _event_value(v):
+    # (an event function's value as the key its sign tests take, _le0 and _ge0: SciPy puts the values in an
+    # array and compares them with 0 there, which orders a complex one lexicographically, its real part and then
+    # its imaginary part, without a warning; a one-element array, an array of one row there, by its element)
+    if isinstance(v, np.ndarray) and v.size == 1:
+        v = v.reshape(-1)[0]
+    if isinstance(v, complex):
+        return (v.real, v.imag)
+    return (float(v), 0.0)
+
+
+def _le0(k):
+    # (k <= 0 and k >= 0 for an event value's key, as NumPy compares complex numbers: by the real parts, then the
+    # imaginary ones, and False if either part is NaN, as for a real NaN)
+    re, im = k
+    return re == re and im == im and (re < 0 or (re == 0 and im <= 0))
+
+
+def _ge0(k):
+    re, im = k
+    return re == re and im == im and (re > 0 or (re == 0 and im >= 0))
+
+
+def _event_root_value(v):
+    # (an event function's value as SciPy's brentq takes it, float(): a NumPy complex scalar's real part with a
+    # ComplexWarning, a one-element array refused as NumPy 2.5's float() refuses it)
+    return float(v)
+
+
 def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, events=None,
               vectorized=False, args=None, **options):
     """Solve the initial value problem y' = fun(t, y), y(t0) = y0, for t in
@@ -982,7 +1011,7 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
         if args is not None:
             events = [(lambda t, x, ev=ev: ev(t, x, *args)) for ev in events]
         event_count = [0] * len(events)
-        g = [float(ev(t0, solver.y)) for ev in events]
+        g = [_event_value(ev(t0, solver.y)) for ev in events]
         t_events = [[] for _ in events]
         y_events = [[] for _ in events]
     else:
@@ -1003,11 +1032,11 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
             interpolants.append(sol)
         if events is not None:
             ya = solver.y
-            g_new = [float(ev(t, ya)) for ev in events]
+            g_new = [_event_value(ev(t, ya)) for ev in events]
             active = []
             for i in range(len(events)):
-                up = g[i] <= 0 <= g_new[i]
-                down = g[i] >= 0 >= g_new[i]
+                up = _le0(g[i]) and _ge0(g_new[i])
+                down = _ge0(g[i]) and _le0(g_new[i])
                 d = event_dir[i]
                 if (up and d > 0) or (down and d < 0) or ((up or down) and d == 0):
                     active.append(i)
@@ -1016,7 +1045,7 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
                     sol = solver.dense_output()
                 for i in active:
                     event_count[i] += 1
-                roots = [_brentq(lambda tt, ev=events[i]: ev(tt, sol(tt)), t_old, t, 4 * _EPS, 4 * _EPS)
+                roots = [_brentq(lambda tt, ev=events[i]: _event_root_value(ev(tt, sol(tt))), t_old, t, 4 * _EPS, 4 * _EPS)
                          for i in active]
                 terminate = False
                 if any(event_count[i] >= max_events[i] for i in active):

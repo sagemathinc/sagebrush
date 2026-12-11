@@ -427,7 +427,22 @@ def _list(v, keep_none=False):
         if not isinstance(v, list):
             # (a 0-d array: its one value)
             v = [v]
-    return [t if isinstance(t, (list, tuple)) or (keep_none and t is None) else float(t) for t in v]
+    return [t if isinstance(t, (list, tuple)) or (keep_none and t is None) else _one_float(t) for t in v]
+
+
+def _one_float(t):
+    # (a value, or a one-element NumPy array as its one value, as Matplotlib's asarray and ravel take it: NumPy 2.5's
+    # float() refuses an array that is not 0-d. Only an ndarray: another object, one with ndim and size attributes
+    # too, is an element of an object array there, which float() converts)
+    if getattr(t, "ndim", 0) and getattr(t, "size", 0) == 1:
+        import numpy as np
+        if isinstance(t, np.ndarray):
+            t = t.item()
+    return float(t)
+
+
+def _finite_or_none(f):
+    return f if math.isfinite(f) else None
 
 
 def _given_values(v):
@@ -551,8 +566,8 @@ class Line2D:
     def _processed(self):
         # (matplotlib's recache: x and y as floats, broadcast against each other (one value repeated), or NumPy's
         # broadcast error)
-        x = [math.nan if v is None else float(v) for v in self.get_xdata(True)]
-        y = [math.nan if v is None else float(v) for v in self.get_ydata(True)]
+        x = [math.nan if v is None else _one_float(v) for v in self.get_xdata(True)]
+        y = [math.nan if v is None else _one_float(v) for v in self.get_ydata(True)]
         if len(x) != len(y):
             if len(x) == 1:
                 x = x * len(y)
@@ -588,7 +603,7 @@ class Line2D:
         had, before = "_xgiven" in p.__dict__, p.__dict__.get("_xgiven")
         p._xgiven = _given_values(x)
         try:
-            p.xs = [None if v is None or not math.isfinite(float(v)) else float(v) for v in p._xgiven]
+            p.xs = [None if v is None else _finite_or_none(_one_float(v)) for v in p._xgiven]
         except BaseException:
             if had:
                 p._xgiven = before
@@ -607,7 +622,7 @@ class Line2D:
         had, before = "_ygiven" in p.__dict__, p.__dict__.get("_ygiven")
         p._ygiven = _given_values(y)
         try:
-            p.ys = [None if v is None or not math.isfinite(float(v)) else float(v) for v in p._ygiven]
+            p.ys = [None if v is None else _finite_or_none(_one_float(v)) for v in p._ygiven]
         except BaseException:
             if had:
                 p._ygiven = before

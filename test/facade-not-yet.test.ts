@@ -346,7 +346,8 @@ for path, obj in (("numpy.ndarray", np.zeros(2)), ("numpy.int64", np.int64(3)), 
                   ("mpl_toolkits.mplot3d.axes3d.Axes3D", ax3), ("mpl_toolkits.mplot3d.art3d.Poly3DCollection", surf),
                   ("mpl_toolkits.mplot3d.art3d.Line3DCollection", wire),
                   ("sympy.Symbol", x), ("sympy.Expr", x + 1), ("sympy.matrices.Matrix", sympy.Matrix([[1]]))):
-    t = type(obj).__name__
+    # (ndarray named by its tp_name, as CPython's NumPy: 'numpy.ndarray' object has no attribute ...)
+    t = "numpy.ndarray" if path == "numpy.ndarray" else type(obj).__name__
     try:
         getattr(obj, N)
         print(path, "has", N)

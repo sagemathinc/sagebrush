@@ -393,3 +393,33 @@ print(near(y[-1,1],0.004972899795325013),info["nst"].tolist(),info["message"],le
 `);
   assert.equal(out, "True\nTrue\nTrue [22] Integration successful. 0\n");
 });
+
+// The final review round's witnesses (PR #10244), SciPy 1.18.1's output: an event function returning a one-element
+// array is its element, as in SciPy's array of event values (finding 4; an active one reaches brentq's float(),
+// which NumPy 2.5 refuses for it, in SciPy too), and a complex event value is compared with 0 as NumPy orders
+// complex numbers, by its real part and then its imaginary part, its root found on the real part float() takes
+// (finding 5). Decision: that lexicographic ordering is SciPy's, kept, so a value whose real part stays 0 crosses by
+// its imaginary part.
+test("solve_ivp events: one-element array values and complex values, as SciPy's", () => {
+  const code = "import warnings\nimport numpy as np\nfrom scipy.integrate import solve_ivp\nwarnings.simplefilter(\"ignore\")\ndef run(label, **kw):\n    try:\n        r = solve_ivp(first_step=.25, t_span=(0, 1), **kw)\n        out = (int(r.status), [[float(v) for v in e] for e in r.t_events])\n    except Exception as e:\n        out = \"%s: %s\" % (type(e).__name__, e)\n    print(label, out)\nrun(\"one-element event\", fun=lambda t, y: 0*y, y0=[1.], events=lambda t, y: np.array([1.]))\nrun(\"one-element event active\", fun=lambda t, y: 0*y+1, y0=[0.], events=lambda t, y: np.array([y[0]-.5]))\nrun(\"complex event crossing\", fun=lambda t, y: [-.5j], y0=[1j], events=lambda t, y: y[0]+t-.5)\nrun(\"complex event real part zero\", fun=lambda t, y: [-.5j], y0=[1j], events=lambda t, y: y[0])\nrun(\"complex event imaginary crossing\", fun=lambda t, y: [1+0*y[0]], y0=[0j], events=lambda t, y: 1j*(y[0]-.5))\n";
+  assert.deepEqual(py(code).trimEnd().split("\n"), [
+    "one-element event (0, [[]])",
+    "one-element event active TypeError: only 0-dimensional arrays can be converted to Python scalars",
+    "complex event crossing (0, [[0.5]])",
+    "complex event real part zero (0, [[]])",
+    "complex event imaginary crossing (0, [[0.25]])",
+  ]);
+});
+
+// The final review round's HOLD at 3946da70 (finding 2): an event value with a NaN part compares with 0 as NumPy's
+// complex comparisons do, False either way, as a real NaN, so it neither crosses nor stops the integration: SciPy
+// 1.18.1 completes to 1.0 with no events; the finite controls stop at 0.4.
+test("solve_ivp events: a complex value with a NaN part never crosses, as SciPy's", () => {
+  assert.deepEqual(py("import warnings\nimport numpy as np\nfrom scipy.integrate import solve_ivp\nwarnings.simplefilter(\"ignore\")\nnan = float(\"nan\")\ndef run(label, ev, terminal=True):\n    ev.terminal = terminal\n    r = solve_ivp(lambda t, y: 0*y, (0, 1), [1.], first_step=.25, events=ev)\n    print(label, int(r.status), float(r.t[-1]), [[float(v) for v in e] for e in r.t_events])\nrun(\"complex NaN imaginary part\", lambda t, y: np.complex128(complex(t - .4, nan)))\nrun(\"complex NaN real part\", lambda t, y: np.complex128(complex(nan, t - .4)))\nrun(\"real NaN\", lambda t, y: nan if t > .3 else t - .4)\nrun(\"complex finite control\", lambda t, y: np.complex128(complex(t - .4, 1.)))\nrun(\"real control\", lambda t, y: t - .4)\n").trimEnd().split("\n"), [
+    "complex NaN imaginary part 0 1.0 [[]]",
+    "complex NaN real part 0 1.0 [[]]",
+    "real NaN 0 1.0 [[]]",
+    "complex finite control 1 0.4 [[0.4]]",
+    "real control 1 0.4 [[0.4]]",
+  ]);
+});
