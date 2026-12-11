@@ -6,7 +6,10 @@
 //   stays within its output: the page's own buttons are still what is under the pointer;
 // - the SVG's own painting styles are kept (fill, font-size);
 // - HTML outputs naming tags such as constructor, __proto__ or toString show their text, and one output that
-//   can't be drawn doesn't stop the others.
+//   can't be drawn doesn't stop the others;
+// - a bundle with both HTML and Markdown shows its HTML, as Jupyter orders them (an R table whose Markdown can't
+//   hold a cell's |), unless the safe HTML shows nothing (MathML): then its Markdown; and empty HTML and Markdown
+//   (R's 0 x 0 frame) show the text.
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -46,6 +49,9 @@ try {
     { id: "c3", code: "3", outputs: [${JSON.stringify(out({ "text/html": "<__proto__ x=1>second</__proto__><tostring y=2>third</tostring>&constructor;", "text/plain": "b" }))}] },
     { id: "c4", code: "4", outputs: [${JSON.stringify(out({ "text/html": "<b>after</b>", "text/plain": "c" }))}] },
     { id: "c5", code: "5", outputs: [${JSON.stringify(out({ "image/svg+xml": plot, "text/plain": "plot" }))}] },
+    { id: "c6", code: "6", outputs: [${JSON.stringify(out({ "text/html": "<table><tr><td>pipe a|b</td></tr></table>", "text/markdown": "| x |\n|---|\n| pipe a|b |\n", "text/plain": "  x\n1 pipe a|b" }))}] },
+    { id: "c7", code: "7", outputs: [${JSON.stringify(out({ "text/html": "", "text/markdown": "", "text/latex": "", "text/plain": "<0 x 0 matrix>" }))}] },
+    { id: "c8", code: "8", outputs: [${JSON.stringify(out({ "text/html": "<math><msup><mi>x</mi><mn>2</mn></msup></math>", "text/markdown": "**x squared**", "text/plain": "x squared" }))}] },
   ] }))()`);
   ok(await until("document.body.innerText.includes('after')", 10000), "the document loads, its last output drawn");
   // the page's own controls are still the ones under the pointer
@@ -71,6 +77,9 @@ try {
   ok(["first", "second", "third"].every((w) => text.includes(w)), "outputs naming constructor, __proto__ or toString show their text");
   ok(!/couldn't be shown/.test(text), "...drawn, not given up on");
   ok(!(await ev("!!document.querySelector('.cell .out constructor, .cell .out __proto__, .cell .out tostring')")), "...and no such element is made");
+  ok(text.includes("pipe a|b") && await ev("!!document.querySelectorAll('.cell')[5]?.querySelector('.out td')"), "HTML and Markdown both given: the HTML table shown, a cell's | kept");
+  ok(await ev("(document.querySelectorAll('.cell')[6]?.querySelector('.out')?.innerText ?? '').includes('<0 x 0 matrix>')"), "empty HTML and Markdown: the text shown");
+  ok(await ev("(document.querySelectorAll('.cell')[7]?.querySelector('.out strong')?.textContent ?? '') === 'x squared'"), "HTML the safe subset empties (MathML) and Markdown: the Markdown shown, not a blank");
 } catch (e) {
   ok(false, String(e?.stack ?? e));
 } finally {
