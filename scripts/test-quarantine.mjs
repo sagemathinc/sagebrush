@@ -271,12 +271,16 @@ n += 3;
     const ran = [1, 2].map((k) => shardOf(k, weighed));
     assert.ok(ran.every((r) => r.status === 0), ran.map((r) => r.stderr).join(""));
     assert.deepEqual(ran.flatMap((r) => JSON.parse(r.stdout)).sort(), ["a.test.js", "b.test.js"], "weights read by both shards: each file once");
-    const badWeights = { missing: join(dir, "missing.json"), "not JSON": join(dir, "bad.json"), null: join(dir, "null.json"), array: join(dir, "array.json"), number: join(dir, "number.json"), string: join(dir, "string.json") };
+    // (and each shard packs by them: b.test.js, the heavier, first into shard 1; every Nth file would swap them)
+    assert.deepEqual(ran.map((r) => JSON.parse(r.stdout)), [["b.test.js"], ["a.test.js"]], "weights read by both shards: packed by them");
+    const badWeights = { missing: join(dir, "missing.json"), "not JSON": join(dir, "bad.json"), null: join(dir, "null.json"), array: join(dir, "array.json"), number: join(dir, "number.json"), string: join(dir, "string.json"), "invalid UTF-8": join(dir, "utf8.json") };
     writeFileSync(badWeights["not JSON"], "{\"a.test.js\": 1,");
     writeFileSync(badWeights.null, "null");
     writeFileSync(badWeights.array, "[1, 2]");
     writeFileSync(badWeights.number, "3");
     writeFileSync(badWeights.string, "\"a.test.js\"");
+    // (the issue's weights with the "a" of "a.test.js" replaced by 0xff: decoded leniently, a key naming no file)
+    writeFileSync(badWeights["invalid UTF-8"], Buffer.concat([Buffer.from("{\""), Buffer.from([0xff]), Buffer.from(".test.js\":1,\"b.test.js\":2}")]));
     for (const [what, wfile] of Object.entries(badWeights)) {
       for (const k of [1, 2]) {
         const r = shardOf(k, wfile);

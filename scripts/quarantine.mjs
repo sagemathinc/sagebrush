@@ -215,7 +215,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     if (shard) {
       const wfile = process.env.SB_TEST_WEIGHTS || WEIGHTS;
       try {
-        weights = JSON.parse(readFileSync(wfile, "utf8"));
+        // (decoded strictly: "utf8" would turn a corrupt byte into U+FFFD, a key naming no file, and plan without it)
+        weights = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(wfile)));
       } catch (err) {
         console.error(`::error::quarantine.mjs run: can't read the shard weights ${wfile} (${err.code ?? err.message}), so shard ${shard.join("/")} can't agree with the others on its files`);
         process.exit(1);
