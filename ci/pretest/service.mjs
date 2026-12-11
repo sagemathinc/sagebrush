@@ -597,9 +597,27 @@ export async function runReplay(a, d, file, { log = console.log } = {}) {
   //  restart (a deploy) resumes after the heads already started, never starting one twice, and the window's spend is the
   //  workers' spend since that first start, from the ledger, so neither a restart nor a new UTC day resets the cap (cx16
   //  on #9917))
+  // (and which heads ended (finished: a result or an error, either way its run is over). A head started but not ended
+  //  was cut off with its process (a crash, a kill, ctl-1 itself preempted): its VMs are this process's orphans, reaped
+  //  at start, so it is started again, once (requeued); one lost a second time is not run again, so a head that takes
+  //  its process down can't loop the list's spend. A progress file from before "finished" keeps the old rule: every
+  //  started head counts as ended (coordinator, Dec 11: 12 heads looked lost to a restart; this makes a restart safe))
   const progressFile = join(dirname(a.out), `replay-progress-${sha256}.json`);
-  let progress = { since: Date.now(), started: [] };
-  try { const p = JSON.parse(readFileSync(progressFile, "utf8")); if (Number.isFinite(p?.since) && Array.isArray(p?.started)) progress = p; } catch { /* (first start) */ }
+  let progress = { since: Date.now(), started: [], finished: [], requeued: [] };
+  try {
+    const p = JSON.parse(readFileSync(progressFile, "utf8"));
+    if (Number.isFinite(p?.since) && Array.isArray(p?.started)) {
+      progress = { ...p, finished: Array.isArray(p.finished) ? p.finished : [...p.started], requeued: Array.isArray(p.requeued) ? p.requeued : [] };
+    }
+  } catch { /* (first start) */ }
+  const lost = progress.started.filter((pr) => !progress.finished.includes(pr) && !progress.requeued.includes(pr));
+  if (lost.length) {
+    progress.requeued.push(...lost);
+    progress.started = progress.started.filter((pr) => !lost.includes(pr));
+    log(`replay ${sha256.slice(0, 12)}: ${lost.length} started head(s) never ended (a process cut off): started again, once`);
+  }
+  // (a head lost after its one requeue: ended for this list, with no result)
+  for (const pr of progress.started) if (!progress.finished.includes(pr)) progress.finished.push(pr);
   const saveProgress = () => writeWhole(progressFile, JSON.stringify(progress) + "\n");
   saveProgress();
   const todo = pins.filter((p) => !progress.started.includes(p.pr));
@@ -652,6 +670,8 @@ export async function runReplay(a, d, file, { log = console.log } = {}) {
       saveProgress();
       active++;
       try { await d.replayOne(p, { sha256, image: header.image }); ran++; } catch (e) { failed++; log(`replay ${sha256.slice(0, 12)}: PR ${p.pr}: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); }
+      progress.finished.push(p.pr);
+      saveProgress();
       active--; ended();
     }
   };

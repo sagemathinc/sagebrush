@@ -1263,6 +1263,36 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
       deploy = false;
       const r7b = await S.runReplay({ out }, dRs, fR, { log: () => {} });
       ok(starts.join() === "1,2" && /deploy/.test(r7a.stopped ?? "") && new Set(sinceSeen).size === 1, `a restart after a deploy resumes after the heads started, never one twice (starts ${starts}), on the spend since the first start`);
+      // (a process cut off mid-head (a kill, a crash, ctl-1 preempted): the head started but never ended is started again,
+      //  once; one lost a second time isn't; a progress file from before "finished" keeps the old rule (coordinator, Dec 11))
+      {
+        const fK = write({ ...head, usd_cap: 50, max_runs: 4, lanes: 1 }, [41, 42, 43, 44]);
+        const progK = join(dR, `replay-progress-${S.readReplay(fK).sha256}.json`);
+        const T = Date.now() - 60_000;
+        writeFileSync(progK, JSON.stringify({ since: T, started: [41, 42], finished: [41] }) + "\n");
+        const startsK = [], logsK = [];
+        const dK = { workers: 64, budget: async () => 1000, newestImage: async () => head.image, spentSince: async () => 0, deployWaiting: () => false,
+          replayOne: async (p) => { startsK.push(p.pr); if (p.pr === 43) throw new Error("killed"); } };
+        // (43 "dies" as an error here, which is an end: finished, not lost)
+        const rK = await S.runReplay({ out }, dK, fK, { log: (l) => logsK.push(l) });
+        const pK = JSON.parse(readFileSync(progK, "utf8"));
+        ok(startsK.join() === "42,43,44" && rK.ran === 2 && rK.failed === 1 && pK.since === T && JSON.stringify(pK.requeued) === "[42]"
+          && [41, 42, 43, 44].every((pr) => pK.finished.includes(pr)) && logsK.some((l) => /1 started head\(s\) never ended/.test(l)),
+          `a head cut off with its process is started again, once, after the heads that ended (starts ${startsK}); the window's start is kept`);
+        // (lost again after its requeue: not run a third time, counted as ended with no result)
+        const fK2 = write({ ...head, usd_cap: 50, max_runs: 3, lanes: 1 }, [45, 46, 47]);
+        const progK2 = join(dR, `replay-progress-${S.readReplay(fK2).sha256}.json`);
+        writeFileSync(progK2, JSON.stringify({ since: T, started: [45, 46], finished: [45], requeued: [46] }) + "\n");
+        const startsK2 = [];
+        const rK2 = await S.runReplay({ out }, { ...dK, replayOne: async (p) => { startsK2.push(p.pr); } }, fK2, { log: () => {} });
+        ok(startsK2.join() === "47" && rK2.ran === 1 && JSON.parse(readFileSync(progK2, "utf8")).finished.includes(46), `a head lost twice isn't started a third time (starts ${startsK2})`);
+        // (an old progress file, no "finished": every started head counts as ended, as before)
+        const fK3 = write({ ...head, usd_cap: 50, max_runs: 3, lanes: 1 }, [48, 49, 50]);
+        writeFileSync(join(dR, `replay-progress-${S.readReplay(fK3).sha256}.json`), JSON.stringify({ since: T, started: [48, 49] }) + "\n");
+        const startsK3 = [];
+        await S.runReplay({ out }, { ...dK, replayOne: async (p) => { startsK3.push(p.pr); } }, fK3, { log: () => {} });
+        ok(startsK3.join() === "50", `a progress file from before "finished": its started heads aren't run again (starts ${startsK3})`);
+      }
       const fC = write({ ...head, usd_cap: 10, max_runs: 2, lanes: 1 }, [3, 4]);
       let spentC = 0, deployC = false;
       const startsC = [];
