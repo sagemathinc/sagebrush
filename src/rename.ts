@@ -471,6 +471,9 @@ function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
             ln = last ? last.end_lineno : n.lineno;
             let from = last ? last.end_col_offset : n.col_offset + 1, stars = false;
             e = -1;
+            // (a lone `\r` ends a line for Python, not in `lines`: the AST's line numbers would point at other
+            // lines, where a `**x` in a comment could be taken for the capture; not renamable then, as before)
+            if (lines.some((l) => /\r(?!$)/.test(l))) ln = Infinity;
             for (; ln <= (n.end_lineno ?? n.lineno); ln++, from = 0) {
               text = lines[ln - 1] ?? "";
               // (before `**`: commas and the `)` closing a parenthesized value too; after it, only blanks; a
