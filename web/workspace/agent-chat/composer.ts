@@ -46,8 +46,46 @@ export function mountComposer(h: ComposerHooks): BlockEditor {
   // (beside Steer, the second button queues; beside Queue, it is Send now, which interrupts)
   $("#send-now").onclick = () => h.submit(steer ? "queued" : "sent");
   $("#note").onclick = () => h.submit("note");
-  $("#stop").onclick = () => h.stop();
+  // (on a touch screen, Stop asks first: a tap meant for something near it, or a phone's stray touch, would end the
+  //  turn for good (William, Dec 10 2026). A mouse click and Escape stop at once, as before)
+  $("#stop").onclick = () => (coarse() ? confirmStop($("#stop"), h.stop) : h.stop());
   return editor;
+}
+
+export const STOP_CONFIRM_TEXT = { ask: "Stop this turn?", stop: "Stop", keep: "Keep going" } as const;
+const coarse = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+
+/** Stop's question beside its button: Stop, or Keep going (also a tap anywhere else, Escape, or the turn ending by
+ *  itself meanwhile, which hides the button). One at a time. */
+export function confirmStop(anchor: HTMLElement, stop: () => void) {
+  document.querySelector(".stop-confirm")?.remove();
+  const box = document.createElement("div");
+  box.className = "stop-confirm";
+  box.setAttribute("role", "alertdialog");
+  box.setAttribute("aria-label", STOP_CONFIRM_TEXT.ask);
+  const q = document.createElement("span");
+  q.textContent = STOP_CONFIRM_TEXT.ask;
+  const keep = document.createElement("button");
+  keep.type = "button";
+  keep.textContent = STOP_CONFIRM_TEXT.keep;
+  const yes = document.createElement("button");
+  yes.type = "button";
+  yes.className = "danger";
+  yes.textContent = STOP_CONFIRM_TEXT.stop;
+  box.append(q, keep, yes);
+  const r = anchor.getBoundingClientRect();
+  Object.assign(box.style, { position: "fixed", zIndex: "1000", right: `${Math.max(8, innerWidth - r.right)}px`, bottom: `${Math.max(8, innerHeight - r.top + 6)}px` });
+  const done = () => { box.remove(); document.removeEventListener("pointerdown", outside, true); document.removeEventListener("keydown", esc, true); clearInterval(watch); };
+  const outside = (e: Event) => { if (!box.contains(e.target as Node)) done(); };
+  const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); done(); } };
+  // (the turn ended meanwhile: Stop is hidden, and there's nothing to stop)
+  const watch = setInterval(() => { if (anchor.hidden || !anchor.isConnected) done(); }, 250);
+  keep.onclick = done;
+  yes.onclick = () => { done(); if (!anchor.hidden) stop(); };
+  document.addEventListener("pointerdown", outside, true);
+  document.addEventListener("keydown", esc, true);
+  document.body.append(box);
+  keep.focus();
 }
 
 /** The buttons for the thread shown: Send; while a turn runs, Steer with Queue and Stop beside it where the agent takes

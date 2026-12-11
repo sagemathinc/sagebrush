@@ -525,7 +525,7 @@ export async function runA14({ site, ok, want = () => true }) {
     const quiet = await A.quiet(1000), bar = await Q.bar();
     ok(said && quiet && A.hellos === h0 && A.upgrades === u0 && bar.status === COPY.otherTab && bar.act === "Connect" && !(await Q.connected()) && (await P.connected()), "A14-3d: a new tab while the first is connected says the other tab has Claude (no attempt, no hello); the first stays connected", { said, quiet, bar });
     // (#1688: meanwhile this tab isn't the scripted demo: its header says where Claude is, no preview banner, Send inert)
-    const look = () => Q.ev(`({ who: document.querySelector('#who').textContent, banner: document.querySelector('#banner').textContent })`);
+    const look = () => Q.ev(`({ who: document.querySelector('#who').textContent, banner: (document.querySelector('#banner')?.textContent ?? '') })`);
     // (in a new chat of its own: one the demo could otherwise answer)
     const n0 = await Q.ev(`document.querySelectorAll('#threads .thread').length`);
     await Q.ev(`(document.querySelector('#new').click(), true)`);
@@ -684,6 +684,41 @@ export async function runA14({ site, ok, want = () => true }) {
     const moved = await Q.until(`document.querySelector('#connect').textContent === 'Connected'`, 15000).then(() => true, () => false);
     await sleep(4000);
     ok(moved && !(await P.connected()) && (await P.users()) === users && users >= 1 && P.errors.length === 0 && A.live.size === 1, "A14-3e: released during a running turn: the first tab keeps its chat and throws nothing late, and stays let go; the second is connected", { moved, users, now: await P.users(), errors: P.errors.slice(0, 3), live: A.live.size });
+    A.hold = false;
+  });
+  await run("A14-stop-touch", async (B, A) => {
+    // (William, Dec 10 2026, after a phone's stray Stop ended a turn: on a touch screen, Stop asks first; Keep going, or
+    //  a tap elsewhere, stops nothing; Stop in the question stops it)
+    const P = await B.tab({ retry: true });
+    await pair(P, A, site, "3600000", true);
+    await P.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+    ok(await P.ev(`matchMedia("(pointer: coarse)").matches`), "A14-stop-touch: a touch screen (coarse pointer)");
+    A.hold = true;
+    await P.ev(`document.querySelector('#new').click()`);
+    await P.until(`!!document.querySelector('[data-try]')?.offsetParent`);
+    await P.ev(`document.querySelector('[data-try]').click()`);
+    await P.until(`!document.querySelector('#stop').hidden`, 10000);
+    const stops = () => A.notes.filter((m) => m.method === "chat.interrupt").length;
+    const n0 = stops();
+    await P.ev(`document.querySelector('#stop').click()`);
+    await sleep(300);
+    const asked = await P.ev(`(() => { const b = document.querySelector('.stop-confirm'); return b ? { text: b.textContent, buttons: [...b.querySelectorAll('button')].map((x) => x.textContent) } : null; })()`);
+    ok(asked && /Stop this turn\?/.test(asked.text) && JSON.stringify(asked.buttons) === JSON.stringify(["Keep going", "Stop"]) && stops() === n0 && !(await P.ev(`document.querySelector('#stop').hidden`)), "A14-stop-touch: Stop asks \"Stop this turn?\" (Keep going / Stop), and nothing is stopped yet", asked);
+    await P.ev(`[...document.querySelectorAll('.stop-confirm button')].find((b) => b.textContent === 'Keep going').click()`);
+    await sleep(300);
+    ok(!(await P.ev(`!!document.querySelector('.stop-confirm')`)) && stops() === n0 && !(await P.ev(`document.querySelector('#stop').hidden`)), "A14-stop-touch: Keep going: the question goes, the turn keeps running, nothing sent");
+    await P.ev(`document.querySelector('#stop').click()`);
+    await sleep(200);
+    await P.ev(`document.querySelector('#who')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`);
+    await sleep(300);
+    ok(!(await P.ev(`!!document.querySelector('.stop-confirm')`)) && stops() === n0, "A14-stop-touch: a tap elsewhere: the question goes, nothing sent");
+    await P.ev(`document.querySelector('#stop').click()`);
+    await P.until(`!!document.querySelector('.stop-confirm')`, 5000);
+    await P.ev(`[...document.querySelectorAll('.stop-confirm button')].find((b) => b.textContent === 'Stop').click()`);
+    for (const end = Date.now() + 5000; Date.now() < end && stops() === n0;) await sleep(50);
+    const sent = stops() > n0;
+    ok(sent && !(await P.ev(`!!document.querySelector('.stop-confirm')`)), "A14-stop-touch: Stop in the question: the turn is stopped (chat.interrupt sent)");
+    await P.send("Emulation.setTouchEmulationEnabled", { enabled: false });
     A.hold = false;
   });
   await run("A14-3e-two", async (B, A) => {
