@@ -1387,7 +1387,12 @@ export function createNotebook(root, opts = {}) {
             (k.parked ??= new Map()).set(cell.id, { nodes: [...cell.out.childNodes], n, ms, interrupted: !!info?.interrupted, host: !!k?.remote });
             return resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
           }
-          if (!live) return resolve({ ok: false, ms, stopped: true });
+          // (a cell deleted while it ran: its run still counts, as a Jupyter kernel's does and as TimeTravel's replay of
+          // it does, so the runs sent after it show the numbers they were sent with, a syntax error's Cell In[N])
+          if (!live) {
+            k.execCount = (k.execCount || 0) + 1;
+            return resolve({ ok: false, ms, stopped: true });
+          }
           forgetInteracts(live.out);
           live.out.replaceChildren(...cell.out.childNodes);
           setHostOutputs(live, !!k?.remote); // (the outputs moved here are the run's: its kernel's mark with them)

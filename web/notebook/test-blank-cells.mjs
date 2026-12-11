@@ -72,6 +72,7 @@ try {
   check(J(r?.allShown) === J(["[4]", "[ ]", "[ ]", "[5]", "[6]"]), "Run all: the blanks no count, the others numbered on", r?.allShown);
   // (each run sent with the number it shows, a syntax error's Cell In[N]: Run all's three queued at once too)
   check(J(r?.counts) === J([1, 2, 3, 4, 5, 6]), "each run sent with the count it shows, In[N], queued runs too", r?.counts);
+  check(J(r?.deleted) === J({ counts: [1, 2], ids: ["b"], shown: ["[2]"] }), "a cell deleted while it runs: its run counts, and the run queued behind it shows the count it was sent with", r?.deleted);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));

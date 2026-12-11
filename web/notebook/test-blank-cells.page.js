@@ -68,8 +68,36 @@ window.run = async () => {
   await st1.release();
   k1.close();
   root1.remove();
+  // (a cell deleted while it runs: its run still counts, so the run queued behind it shows the number it was sent
+  // with, a syntax error's Cell In[N]; each run here held until released)
+  const held = [], dcounts = [];
+  const w2 = { terminate() {}, postMessage(m) {
+    if (m.code === undefined) return;
+    dcounts.push(m.count ?? null);
+    held.push(() => { w2.onmessage({ data: { id: m.id, start: true } }); w2.onmessage({ data: { id: m.id, done: true, ms: 1 } }); });
+  } };
+  const k2 = new WorkerKernel({ createWorker: () => w2 });
+  k2.start();
+  const st2 = new Kit.JournalStore(w.main, hdb, crypto.randomUUID(), { name: "blank-deleted", mode: "python", cells: [{ id: "a", code: "a = 1" }, { id: "b", code: "x = (1 2)" }] }, H);
+  const root2 = document.body.appendChild(document.createElement("div"));
+  const nb2 = createNotebook(root2, { kernel: k2, reactive: false });
+  await nb2.attach(st2);
+  const [ca, cb] = nb2.cells();
+  const ra = nb2.run(ca), rb = nb2.run(cb);
+  for (let i = 0; i < 100 && held.length < 2; i++) await sleep(10);
+  nb2.applyRemote({ ...nb2.snapshot(), cells: nb2.snapshot().cells.filter((c) => c.id !== "a") }, false);
+  await sleep(10);
+  held.shift()();
+  await ra;
+  held.shift()();
+  await rb;
+  const deleted = { counts: dcounts, ids: nb2.cells().map((c) => c.id), shown: nb2.cells().map((c) => c.n.textContent) };
+  nb2.destroy();
+  await st2.release();
+  k2.close();
+  root2.remove();
   w.close();
   hdb.close();
-  return { shown, saved, sent: sent.slice(0, 3), counts, blankOut, blankSaved, allShown, reactive, rall: rsent, rn: nb1.reactiveOn, rout: nb1.cells().map((c) => c.out.textContent) };
+  return { shown, saved, sent: sent.slice(0, 3), counts, deleted, blankOut, blankSaved, allShown, reactive, rall: rsent, rn: nb1.reactiveOn, rout: nb1.cells().map((c) => c.out.textContent) };
 };
 window.ready = true;

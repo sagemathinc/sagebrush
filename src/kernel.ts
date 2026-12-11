@@ -287,10 +287,13 @@ export async function runKernel(connectionFile: string, mode: Mode, pkgset: stri
   const execute = async (msg: Msg) => {
     const ct = msg.content;
     const silent = !!ct.silent;
-    if (!silent && ct.store_history !== false) execCount++;
+    // (a blank Python or Sage request, empty or only whitespace, isn't counted, as IPython's run_cell returns before
+    // counting it: its execute_input says the next count, its reply the last, 0 before any; ipykernel 7.4)
+    const blank = (mode === "python" || mode === "sage") && typeof ct.code === "string" && /^[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]*$/u.test(ct.code);
+    if (!silent && ct.store_history !== false && !blank) execCount++;
     const count = execCount;
     status("busy", msg);
-    if (!silent) send(iopub, "execute_input", { code: ct.code, execution_count: count }, msg);
+    if (!silent) send(iopub, "execute_input", { code: ct.code, execution_count: blank ? count + 1 : count }, msg);
     await workerReady;
     const id = nextId++;
     current = { id, msg, count, silent, error: false };

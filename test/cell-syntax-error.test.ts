@@ -102,3 +102,20 @@ test("Jupyter kernel: a cell's syntax error is IPython's, Cell In[N] with its ex
     await k.stop();
   }
 });
+
+test("Jupyter kernel: a blank request isn't counted, so later syntax errors say IPython's Cell In[N] (ipykernel 7.4)", async () => {
+  const k = await startKernel([], {}, undefined, { kernel: (conn) => [join(__dirname, "..", "src", "cli.js"), "--jupyter-kernel", conn] });
+  try {
+    assert.ok(k.started, k.out.stderr);
+    // (IPython 9.19.1, ipykernel 7.4.0: "" and "   \n" reply 0, their execute_input 1; "# comment" 1; then In[2])
+    const input = async (code: string) => (await k.outputs(code)).find((m) => m.msg_type === "execute_input")?.content.execution_count;
+    assert.equal(await input(""), 1);
+    assert.equal((await k.exec("   \n")).execution_count, 0);
+    assert.equal((await k.exec("# comment")).execution_count, 1);
+    const reply = await k.exec("x = (1 2)");
+    assert.deepEqual([reply.execution_count, reply.traceback], [2, ["  Cell In[2], line 1", "    x = (1 2)", "         ^", "SyntaxError: invalid syntax. Perhaps you forgot a comma?"]]);
+  } finally {
+    k.close();
+    await k.stop();
+  }
+});
