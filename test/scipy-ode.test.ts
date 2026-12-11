@@ -402,3 +402,40 @@ for name in ("dopri5", "dop853", "vode", "lsoda"):
     "",
   ].join("\n"));
 });
+
+test("f's return is cast safely and a list of arrays is two-dimensional, under each integrator's rule, as SciPy's", () => {
+  const out = py(`
+import warnings
+import numpy as np
+from scipy.integrate import ode
+cases = [("c3", lambda t, y: np.array([1+2j, -2+0j, 9+0j]), [10., 20.]), ("c2", lambda t, y: np.array([1+2j, -2+0j]), [10., 20.]),
+         ("o3", lambda t, y: np.array([1., -2., 9.], dtype=object), [10., 20.]), ("u3", lambda t, y: np.array(["1.", "-2.", "9."]), [10., 20.]),
+         ("c0", lambda t, y: np.array(1+0j), [10.]), ("listarr", lambda t, y: [np.array([1.]), np.array([-2.])], [10., 20.]),
+         ("list0d", lambda t, y: [np.array(1.), np.array(-2.)], [10., 20.]), ("ragged", lambda t, y: [1., np.array([-2.])], [10., 20.])]
+for name in ("dopri5", "dop853", "vode", "lsoda"):
+    for what, f, y0 in cases:
+        r = ode(f).set_integrator(name).set_initial_value(y0, 0.0)
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                warnings.simplefilter("ignore", RuntimeWarning)
+                got = [round(v, 9) for v in r.integrate(1.0).tolist()]
+        except Exception as e:
+            got = type(e).__name__ + (": " + str(e) if isinstance(e, TypeError) or "NEQ" in str(e) or "ndim" in str(e) else "")
+        print(name, what, got)
+`);
+  // (SciPy 1.18.1's, for every integrator: a complex, object or string array of any size is refused by the safe cast
+  // to float64; a list of one-value arrays is a (2, 1) array, which only dopri5 and dop853 take; a ragged list is a
+  // ValueError)
+  const cast = (d: string, what = "array data") => `TypeError: Cannot cast ${what} from dtype('${d}') to dtype('float64') according to the rule 'safe'`;
+  const rows = (name: string, listarr: string) => [
+    `${name} c3 ${cast("complex128")}`, `${name} c2 ${cast("complex128")}`, `${name} o3 ${cast("O")}`, `${name} u3 ${cast("<U3")}`,
+    `${name} c0 ${cast("complex128", "scalar")}`, `${name} listarr ${listarr}`, `${name} list0d [11.0, 18.0]`, `${name} ragged ValueError`,
+  ];
+  assert.equal(out, [
+    ...rows("dopri5", "[11.0, 18.0]"), ...rows("dop853", "[11.0, 18.0]"),
+    ...rows("vode", "ValueError: DVODE function must return array of length NEQ"),
+    ...rows("lsoda", "RuntimeError: The array returned by func must be one-dimensional, but got ndim=2."),
+    "",
+  ].join("\n"));
+});

@@ -392,10 +392,15 @@ def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
             out = _numpy.rhs_floats(r, n, strict)
             if out is not None:
                 return out
-        if who == "odeint" and isinstance(r, np.ndarray) and r.ndim == 0 and r.dtype.kind not in "biuf":
-            # (odeint casts a zero-dimensional array safely, as SciPy: a complex or object one is refused)
-            raise TypeError("Cannot cast scalar from %r to dtype('float64') according to the rule 'safe'" % (r.dtype,))
-        if not vectorized and type(r) is list and len(r) == n:
+        if strict and not is_complex and isinstance(r, np.ndarray) and r.dtype.kind not in "biuf":
+            # (odeint's and ode's integrators cast an array safely, as SciPy's: a complex, object, string or bytes one
+            # is refused, whatever its shape)
+            raise TypeError("Cannot cast %s from %r to dtype('float64') according to the rule 'safe'"
+                            % ("scalar" if r.ndim == 0 else "array data", r.dtype))
+        # (under odeint's and ode's rules a list holding an array of one or more dimensions is two-dimensional or
+        # ragged: left to the shape checks below)
+        if not vectorized and type(r) is list and len(r) == n and not (
+                strict and any(isinstance(v, np.ndarray) and v.ndim for v in r)):
             try:
                 return [conv(v) for v in r]
             except TypeError:
