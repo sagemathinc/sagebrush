@@ -4109,3 +4109,29 @@ print(json.dumps([cold, warm, s.evaluate(parse("y")[0]).data, refused, bound]))
 `);
   assert.deepEqual(got, [[], ["_rill.data", "_rill.data.swiss"], [80.2], Array(8).fill("refused"), true]);
 });
+
+// cor() and cov() of a matrix or data frame alone are R's correlation (covariance) matrix of its columns, which
+// Rill doesn't compute yet: refused, never R's "supply both" error, which is a vector's alone (stats/test_3).
+test("cor() and cov() of a matrix or data frame alone are refused, not R's error for a vector", () => {
+  const got = py(`
+import json
+from _rill.eval import Session, NotSupported, RError
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+out = []
+# (a data frame with no rows is R's matrix of NAs, whatever its columns' types: refused too)
+for src in ("cor(longley)", "cov(swiss)", "cor(matrix(c(1, 2, 3, 4, 2, 4, 6, 9), 4))", "cor(1:3)", "cov(c(1, 2, 3))",
+            "cor(data.frame(x = character(0)))", "cov(data.frame(x = factor(character(0))))",
+            "cor(data.frame(x = numeric(0), y = character(0)))"):
+    try:
+        s.evaluate(parse(src)[0])
+        out.append("ran")
+    except NotSupported:
+        out.append("refused")
+    except RError as e:
+        out.append(str(e.message) if hasattr(e, "message") else "error")
+print(json.dumps(out))
+`);
+  assert.deepEqual(got, ["refused", "refused", "refused", "supply both 'x' and 'y' or a matrix-like 'x'", "supply both 'x' and 'y' or a matrix-like 'x'",
+    "refused", "refused", "refused"]);
+});

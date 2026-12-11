@@ -36,7 +36,7 @@ import math
 from . import mem
 from .eval import NotSupported, RError
 from .summary import _LD, _ld_first, _ld_mean
-from .values import MISSING, NULL, Lang, RVector, sym
+from .values import MISSING, NULL, Lang, RList, RVector, sym
 
 EPS = 2.220446049250313e-16
 FUZZ = 4 * EPS
@@ -598,6 +598,19 @@ def _pair_values(v, which, call):
 def _two(sess, call, x, y, use, method, cor):
     """cov(x, y) or cor(x, y) of two vectors (None for NA)."""
     if y is NULL:
+        # (a matrix or data frame alone is R's correlation matrix of its columns, which Rill doesn't compute yet;
+        # only a vector alone is R's error)
+        if (isinstance(x, (RVector, RList)) and x.attrs and ("dim" in x.attrs or "class" in x.attrs
+                                                             and "data.frame" in x.attrs["class"].data)):
+            # (a matrix or data frame that isn't all numbers or logicals is R's own error, caught as any is; a
+            # data frame with no rows is R's matrix of NAs, whatever its columns' types, so it is refused too)
+            frame = isinstance(x, RList) and "dim" not in x.attrs
+            cols = x.data if frame else [x]
+            empty_frame = frame and all(isinstance(c, (RVector, RList)) and len(c.data) == 0 for c in cols)
+            if not empty_frame and not all(isinstance(c, RVector) and c.type in ("logical", "integer", "double") and not _is_factor(c)
+                       for c in cols):
+                raise RError("'x' must be numeric" if cor else "is.numeric(x) || is.logical(x) is not TRUE", call)
+            raise NotSupported("cor() and cov() of a matrix or data frame")
         raise RError("supply both 'x' and 'y' or a matrix-like 'x'", call)
     xs, ys = _pair_values(x, "x", call), _pair_values(y, "y", call)
     if method != "pearson" and use not in ("everything", "all.obs"):
