@@ -173,6 +173,9 @@ const fullTierPaths = [
   // (the Miniflare dispatch helper: its direct consumers, test-sync and test-share among them, run only in web-sync.1
   // and web-sync.2)
   /^web\/miniflare-dispatch\.mjs$/,
+  // (the runner's fetch broker, the page's side: the chunk fetch, the runner's worker and the frame that relays its
+  // requests; its G1s, G4 and G10 rows on the share page, web/share/test-share-broker.mjs, run only in web-sync.2, #5928)
+  /^web\/stall-fetch\.js$/, /^web\/notebook\/runner-worker\.js$/, /^web\/runner\/index\.html$/,
   // (a document's checkpoints, the client's side (BH-0b-2): sync, whose suite runs only in web-sync.1)
   /^web\/workspace\/checkpoint(?:-types)?\.ts$/,
   // (the LaTeX group's inputs and its measure: latexBudgetPaths, below)
