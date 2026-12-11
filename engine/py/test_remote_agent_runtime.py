@@ -522,7 +522,8 @@ def test_runner_refuses_an_endpoint():
         assert "--allow-agent-endpoint" in relay.USAGE
         # (with the flag, each endpoint is said at start, a URL's userinfo masked; the run then goes on to enrollment,
         #  stopped here by a key-file loader that raises)
-        os.environ["OPENAI_BASE_URL"] = "https://me:sk-secret@proxy.example/v1"
+        # (a raw @ in the password too: masked up to the last @ before the path (sec2's nit))
+        os.environ["OPENAI_BASE_URL"] = "https://me:sk-se@cret@proxy.example/v1"
         class Stop(Exception):
             pass
         def boom():
@@ -540,7 +541,7 @@ def test_runner_refuses_an_endpoint():
             relay._keys.load = saved_load
         said = err.getvalue()
         assert "--allow-agent-endpoint: the agent gets OPENAI_BASE_URL=https://***@proxy.example/v1" in said, said
-        assert "sk-secret" not in said and "me:" not in said, said
+        assert "sk-se" not in said and "cret" not in said and "me:" not in said, said
     finally:
         os.environ.clear()
         os.environ.update(saved)
