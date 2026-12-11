@@ -336,8 +336,21 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     ok(mine?.appId === "6050750" && mine.installationId === "188830525" && Number.isSafeInteger(mine.kmsKeyVersion) && mine.kmsKeyVersion >= 1 && mine.kmsKeyVersion <= 9999,
       `ci/pretest/app.json names App 6050750, installation 188830525, and a key version (${mine?.kmsKeyVersion})`);
     ok(mine.shadow === true, "ci/pretest/app.json is in shadow mode (until the flip)");
-    writeFileSync(join(d2, "app.json"), readFileSync(S.APP_FILE, "utf8").replace(/"kms_key_version":\s*[0-9]+/, '"kms_key_version": 2'));
+    // (the rotated copy is made by parsing app.json, not by matching its text, so it doesn't depend on the file's
+    //  spacing (`"kms_key_version" : 3`), layout, or on the key being named at all: #4457)
+    const rotate = (text) => JSON.stringify({ ...JSON.parse(text), kms_key_version: 2 });
+    writeFileSync(join(d2, "app.json"), rotate(readFileSync(S.APP_FILE, "utf8")));
     ok(S.readApp(join(d2, "app.json")).kmsKeyVersion === 2 && S.unitArgs(S.readApp(join(d2, "app.json"))).kmsKeyVersion === "2", "a one-line rotation of app.json to key version 2 reaches the controller as 2");
+    {
+      const { kms_key_version: _, ...rest } = JSON.parse(readFileSync(S.APP_FILE, "utf8"));
+      for (const [what, text] of [["a space before its colon", JSON.stringify({ ...rest, kms_key_version: 3 }).replace('"kms_key_version":', '"kms_key_version" : ')],
+        ["one key per line", JSON.stringify({ ...rest, kms_key_version: 3 }, null, 2)], ["no kms_key_version (1)", JSON.stringify(rest)]]) {
+        writeFileSync(join(d2, "app.json"), text);
+        ok(S.readApp(join(d2, "app.json")).kmsKeyVersion !== 2, `an app.json with ${what} reads as another key version before the rotation`);
+        writeFileSync(join(d2, "app.json"), rotate(text));
+        ok(S.readApp(join(d2, "app.json")).kmsKeyVersion === 2 && S.readApp(join(d2, "app.json")).appId === "6050750", `an app.json with ${what} rotates to key version 2 (#4457)`);
+      }
+    }
     for (const [what, body] of [["not JSON", "{"], ["no app_id", "{}"], ["an app_id that isn't a number", JSON.stringify({ app_id: "1; x" })],
       ["an installation_id that isn't a number", JSON.stringify({ app_id: 1, installation_id: "7 x" })],
       ...[0, 1.5, "2", null, 10000].map((v) => [`a kms_key_version of ${JSON.stringify(v)}`, JSON.stringify({ app_id: 1, kms_key_version: v })]),
@@ -368,7 +381,7 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     ok(S.readApp(join(d2, "w.json")).workers === 128 && S.unitArgs(S.readApp(join(d2, "w.json"))).workers === 128, "app.json's workers reaches the unit's arguments");
     writeFileSync(join(d2, "w.json"), '{"app_id": 1}');
     ok(!("workers" in S.readApp(join(d2, "w.json"))) && !("workers" in S.unitArgs(S.readApp(join(d2, "w.json")))), "no workers in app.json: none passed, vm.mjs's default holds");
-    ok(!("workers" in S.unitArgs(mine)), "ci/pretest/app.json names no workers today (vm.mjs's 32)");
+    ok(S.unitArgs(mine).workers === 128, "ci/pretest/app.json names 128 workers (the 512 spot-vCPU quota / 4), so a replay runs 16 heads at once");
     for (const v of ["0", "129", "8.0", '"64"', "-8", "1e2", "[64]", "null"]) {
       writeFileSync(join(d2, "w.json"), `{"app_id": 1, "workers": ${v}}`);
       ok(throws(() => S.readApp(join(d2, "w.json"))), `a workers of ${v} stops the service`);
@@ -1142,7 +1155,7 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
       let inFlight = 0, most = 0, left = 100;
       const ran = [];
       const d = {
-        workers: 64, newestImage: async () => head.image, spentSince: async () => 100 - left,
+        workers: 64, budget: async () => 1000, newestImage: async () => head.image, spentSince: async () => 100 - left,
         replayOne: async (p, meta) => { inFlight++; most = Math.max(most, inFlight); await new Promise((r) => setTimeout(r, 5)); ran.push([p.pr, meta.image, meta.sha256]); left -= over.cost ?? 1; inFlight--; },
         ...over.d,
       };
@@ -1176,6 +1189,56 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
         ok(rN.skipped === "workers" && mN.ran.length === 0 && !existsSync(join(dR, S.REPLAY_DONE(S.readReplay(fN).sha256))), `workers ${w}: no head runs, not marked done`);
       }
     }
+    // (Codex on #10395: the heads in flight and the new one, each at RUN_RESERVE_USD, must fit the day's budget left and
+    //  what's left of usd_cap; a day that can't hold one more head waits for a head to end, and with none in flight the
+    //  list stops, not done)
+    {
+      const R = S.RUN_RESERVE_USD;
+      const mB = mk({ d: { budget: async () => 2 * R - 0.01 } });
+      const rB = await S.runReplay({ out }, mB.d, write(head, [1, 2, 3, 4]), { log: () => {} });
+      ok(rB.ran === 4 && mB.most() === 1, `a day's budget left for one head's reserve: one head at a time, all run (${mB.most()} at once)`);
+      const mB3 = mk({ d: { budget: async () => 3 * R } });
+      const rB3 = await S.runReplay({ out }, mB3.d, write(head, [21, 22, 23, 24, 25]), { log: () => {} });
+      ok(rB3.ran === 5 && mB3.most() === 3, `room for three heads' reserve: three at once (${mB3.most()})`);
+      const mZ = mk({ d: { budget: async () => R - 0.01 } });
+      const fZ = write(head, [1, 2]);
+      const rZ = await S.runReplay({ out }, mZ.d, fZ, { log: () => {} });
+      ok(mZ.ran.length === 0 && /day's budget/.test(rZ.stopped ?? "") && !existsSync(join(dR, S.REPLAY_DONE(S.readReplay(fZ).sha256))), `a day's budget left under one head's reserve: none starts, not marked done (${rZ.stopped})`);
+      const mT = mk({ d: { budget: async () => { throw new Error("capacity read failed"); } } });
+      const fT = write(head, [1, 2]);
+      const rT = await S.runReplay({ out }, mT.d, fT, { log: () => {} });
+      ok(mT.ran.length === 0 && /read failed/.test(rT.stopped ?? "") && !existsSync(join(dR, S.REPLAY_DONE(S.readReplay(fT).sha256))), `the day's budget unreadable: none starts, not marked done`);
+      const mW = mk();
+      const rW2 = await S.runReplay({ out }, mW.d, write({ ...head, usd_cap: 3 * R - 0.01 }, [1, 2, 3, 4]), { log: () => {} });
+      ok(mW.most() === 2 && rW2.ran === 3, `what's left of usd_cap holds the heads in flight at their reserve: 2 at once under a cap just short of 3 (${mW.most()}, ${rW2.ran} run)`);
+      // (cx16 on #10395: a head that ends while another lane's read is pending frees its reserve, but that read may not
+      //  have its spend: the lane reads again, so with one reserve's room only the first head starts, for the window cap
+      //  and for the day's budget alike)
+      for (const which of ["window", "day"]) {
+        let spent = 0, calls = 0, bcalls = 0;
+        const events = [];
+        const late = (v) => new Promise((r) => setTimeout(() => r(v), 15));
+        const dX = {
+          workers: 64, newestImage: async () => head.image,
+          // (every read after the first answers late, with the spend as it was when asked: the second lane's first read
+          //  was asked before head 1 ended and answers after, before the first lane's next read does)
+          spentSince: async () => { const v = spent; return which === "day" || ++calls === 1 ? v : late(v); },
+          // (and for the day: every budget read after the first answers late, as it was when asked)
+          budget: async () => { if (which !== "day") return 1000; const v = R - spent; return ++bcalls === 1 ? v : late(v); },
+          replayOne: async (p) => { events.push(`start:${p.pr}`); await new Promise((r) => setTimeout(r, 5)); spent += R; events.push(`finish:${p.pr}`); },
+        };
+        const fX = write({ ...head, lanes: 2, usd_cap: which === "window" ? R : 60 }, which === "window" ? [41, 42] : [43, 44]);
+        const rX = await S.runReplay({ out }, dX, fX, { log: () => {} });
+        ok(events.filter((e) => e.startsWith("start")).length === 1 && spent <= R, `${which}: a head ending during another lane's read doesn't let a second head pass the cap (${events.join(" ")}, $${spent}, ${rX.stopped})`);
+      }
+      // (sec2 on #10395: a spend that isn't a finite number fails closed, as a failed read: none starts, not done)
+      for (const v of [NaN, undefined, "3", Infinity]) {
+        const mNaN = mk({ d: { spentSince: async () => v } });
+        const fNaN = write(head, [31, 32]);
+        const rNaN = await S.runReplay({ out }, mNaN.d, fNaN, { log: () => {} });
+        ok(mNaN.ran.length === 0 && /read failed/.test(rNaN.stopped ?? "") && !existsSync(join(dR, S.REPLAY_DONE(S.readReplay(fNaN).sha256))), `a spend of ${String(v)}: none starts, not marked done`);
+      }
+    }
     const m4 = mk({ cost: 25 });
     const r4 = await S.runReplay({ out }, m4.d, write({ ...head, usd_cap: 50, lanes: 1 }, [1, 2, 3, 4]), { log: () => {} });
     ok(r4.ran === 2 && /cap/.test(r4.stopped ?? ""), `no new head once the spend reaches the cap (${r4.ran} run, ${r4.stopped})`);
@@ -1185,37 +1248,37 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
       const f3 = write({ ...head, lanes: 2 }, [1, 2, 3]);
       let left = 100, reads = 0;
       const started = [];
-      const d3 = { workers: 64, newestImage: async () => head.image, spentSince: async () => { reads++; await new Promise((r) => setTimeout(r, reads % 2 ? 7 : 1)); return 100 - left; },
+      const d3 = { workers: 64, budget: async () => 1000, newestImage: async () => head.image, spentSince: async () => { reads++; await new Promise((r) => setTimeout(r, reads % 2 ? 7 : 1)); return 100 - left; },
         replayOne: async (p) => { started.push(p.pr); if (p.pr === 2) throw new Error("preflight failed"); await new Promise((r) => setTimeout(r, 3)); } };
       const r3 = await S.runReplay({ out }, d3, f3, { log: () => {} });
       ok(JSON.stringify([...started].sort()) === "[1,2,3]" && r3.ran === 2 && r3.failed === 1 && existsSync(join(dR, S.REPLAY_DONE(S.readReplay(f3).sha256))), `two lanes, three pins: each started once, none past the end; a failing head is counted and the list still finishes (${started})`);
       // (the window's spend is the ledger's since the list first started (spentSince), so a restart and a new day both
       //  keep it; and a restart resumes after the heads already started (cx16 on #9917))
-      const fR = write({ ...head, usd_cap: 1, max_runs: 2, lanes: 1 }, [1, 2]);
+      const fR = write({ ...head, usd_cap: 10, max_runs: 2, lanes: 1 }, [1, 2]);
       let spentR = 0, deploy = false;
       const starts = [], sinceSeen = [];
-      const dRs = { workers: 64, newestImage: async () => head.image, spentSince: async (t) => { sinceSeen.push(t); return spentR; }, deployWaiting: () => deploy,
-        replayOne: async (p) => { starts.push(p.pr); spentR += 0.6; deploy = true; } };
+      const dRs = { workers: 64, budget: async () => 1000, newestImage: async () => head.image, spentSince: async (t) => { sinceSeen.push(t); return spentR; }, deployWaiting: () => deploy,
+        replayOne: async (p) => { starts.push(p.pr); spentR += 6; deploy = true; } };
       const r7a = await S.runReplay({ out }, dRs, fR, { log: () => {} });
       deploy = false;
       const r7b = await S.runReplay({ out }, dRs, fR, { log: () => {} });
       ok(starts.join() === "1,2" && /deploy/.test(r7a.stopped ?? "") && new Set(sinceSeen).size === 1, `a restart after a deploy resumes after the heads started, never one twice (starts ${starts}), on the spend since the first start`);
-      const fC = write({ ...head, usd_cap: 1, max_runs: 2, lanes: 1 }, [3, 4]);
+      const fC = write({ ...head, usd_cap: 10, max_runs: 2, lanes: 1 }, [3, 4]);
       let spentC = 0, deployC = false;
       const startsC = [];
-      const dC = { workers: 64, newestImage: async () => head.image, spentSince: async () => spentC, deployWaiting: () => deployC,
-        replayOne: async (p) => { startsC.push(p.pr); spentC += 1.2; deployC = true; } };
+      const dC = { workers: 64, budget: async () => 1000, newestImage: async () => head.image, spentSince: async () => spentC, deployWaiting: () => deployC,
+        replayOne: async (p) => { startsC.push(p.pr); spentC += 12; deployC = true; } };
       // (the second head would start after a deploy pause; the cap is checked first, with the spend so far, so it stops)
       const rC1 = await S.runReplay({ out }, dC, fC, { log: () => {} });
       deployC = false;
       const rC2 = await S.runReplay({ out }, dC, fC, { log: () => {} });
       ok(startsC.join() === "3" && /cap/.test(rC1.stopped ?? "") && rC2.skipped === "done", `the cap counts the spend already made: no second head (starts ${startsC}, ${rC1.stopped})`);
       // (and across a restart before the cap: the persisted start time keeps the earlier spend in the window)
-      const fD = write({ ...head, usd_cap: 1.5, max_runs: 3, lanes: 1 }, [5, 6, 7]);
+      const fD = write({ ...head, usd_cap: 15, max_runs: 3, lanes: 1 }, [5, 6, 7]);
       let spentD = 0, deployD = false;
       const startsD = [];
-      const dD = { workers: 64, newestImage: async () => head.image, spentSince: async () => spentD, deployWaiting: () => deployD,
-        replayOne: async (p) => { startsD.push(p.pr); spentD += 0.8; deployD = true; } };
+      const dD = { workers: 64, budget: async () => 1000, newestImage: async () => head.image, spentSince: async () => spentD, deployWaiting: () => deployD,
+        replayOne: async (p) => { startsD.push(p.pr); spentD += 8; deployD = true; } };
       const rD1 = await S.runReplay({ out }, dD, fD, { log: () => {} });
       deployD = false;
       const rD2 = await S.runReplay({ out }, dD, fD, { log: () => {} });
@@ -1224,7 +1287,7 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
       //  (cx16 on #9917))
       const fE = write({ ...head, lanes: 2 }, [8, 9, 10]);
       let readsE = 0, inFlightE = 0, finishedE = 0;
-      const dE = { workers: 64, newestImage: async () => head.image, spentSince: async () => { if (++readsE === 3) throw new Error("capacity read failed"); return 0; },
+      const dE = { workers: 64, budget: async () => 1000, newestImage: async () => head.image, spentSince: async () => { if (++readsE === 3) throw new Error("capacity read failed"); return 0; },
         replayOne: async () => { inFlightE++; await new Promise((r) => setTimeout(r, 20)); inFlightE--; finishedE++; } };
       const rE = await S.runReplay({ out }, dE, fE, { log: () => {} });
       ok(inFlightE === 0 && finishedE === 2 && /read failed/.test(rE.stopped ?? "") && !existsSync(join(dR, S.REPLAY_DONE(S.readReplay(fE).sha256))), `a failed spend read: no new head, the started ones finish before it returns (${finishedE} finished, ${inFlightE} in flight), not done`);
@@ -1233,13 +1296,13 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
       const fF = write({ ...head, lanes: 2 }, [11, 12, 13]);
       const events = [];
       let callsF = 0;
-      const dF = { workers: 64, newestImage: async () => head.image,
+      const dF = { workers: 64, budget: async () => 1000, newestImage: async () => head.image,
         spentSince: (t) => { const n = ++callsF; if (n === 2) { events.push("spend-read-failed"); throw new Error("read failed"); } return new Promise((r) => setTimeout(() => r(0), 10)); },
         replayOne: async (p) => { events.push(`start:${p.pr}`); } };
       const rF = await S.runReplay({ out }, dF, fF, { log: () => {} });
       ok(events.join() === "spend-read-failed" && /read failed/.test(rF.stopped ?? ""), `no head starts after another lane's read failed (${events.join(" ")})`);
       const f5 = write(head, [1, 2]);
-      const r5 = await S.runReplay({ out }, { workers: 64, newestImage: async () => head.image, spentSince: async () => 0, deployWaiting: () => true, replayOne: async () => { throw new Error("must not run"); } }, f5, { log: () => {} });
+      const r5 = await S.runReplay({ out }, { workers: 64, budget: async () => 1000, newestImage: async () => head.image, spentSince: async () => 0, deployWaiting: () => true, replayOne: async () => { throw new Error("must not run"); } }, f5, { log: () => {} });
       ok(r5.ran === 0 && /deploy/.test(r5.stopped ?? "") && !existsSync(join(dR, S.REPLAY_DONE(S.readReplay(f5).sha256))), "a deploy waiting: no head starts, and the list isn't marked done");
       const r6 = await S.runReplay({ out }, mk().d, write({ ...head, ci_local: "d".repeat(40) }, [1]), { log: () => {} });
       ok(r6.skipped === "ci_local", "a header whose ci_local isn't the image's own sha: not run");
