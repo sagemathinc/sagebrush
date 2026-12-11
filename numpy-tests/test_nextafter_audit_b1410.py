@@ -429,3 +429,44 @@ for label, fn in [("nextafter", lambda: np.nextafter(0.0, 1.0)), ("spacing", lam
                 print("filtered", label, fn())
             except RuntimeWarning as e:
                 print("filtered", label, "RuntimeWarning", e)
+
+# Codex review of 3736ae21, 1. a cyclic list refused (more than 64 dimensions), never walked forever
+a = []
+a.append(a)
+b = [1.0]
+b.append(b)
+t("cyclic nextafter", lambda: np.nextafter(a, 0.0))
+t("cyclic spacing", lambda: np.spacing(a))
+t("cyclic, mixed", lambda: np.nextafter(b, 0.0))
+t("cyclic tuple", lambda: np.spacing(([a],)))
+
+
+# 2. a list subclass with __array__, inside a list, is an array-like, its items not looked into
+class A(list):
+    def __array__(self, dtype=None, copy=None):
+        return np.array([1.0])
+
+
+t("list subclass with __array__", lambda: np.nextafter([A([Fraction(1, 3)])], np.float32(1)))
+t("spacing, list subclass with __array__", lambda: np.spacing([A([Fraction(1, 3)])]))
+t("spacing, tuple of it", lambda: np.spacing((A([Fraction(1, 3)]),)))
+t("list subclass without __array__", lambda: np.spacing([type("L", (list,), {})([Fraction(1, 3)])]))
+
+# 3. float32's overflow from the halfway value 2**128 - 2**103 on (a tie, rounded up to an infinity); the float64
+# just below it (a strong operand: a float64 loop) is a control
+v = float.fromhex("0x1.ffffffp+127")
+for x in [v, -v, np.nextafter(v, 0), v * 1.0000001]:
+    for mode in ["raise", "warn"]:
+        with np.errstate(over=mode):
+            o = np.zeros(1, "f4")
+            t("weak %s %s" % (float(x).hex(), mode), lambda: np.nextafter(np.float32(1), x, out=o))
+            print("out after", bits(o))
+            t("weak %s %s, no out" % (float(x).hex(), mode), lambda: np.nextafter(np.float32(1), x))
+            o = np.zeros(1, "f4")
+            t("narrowed %s %s" % (float(x).hex(), mode), lambda: np.nextafter([x], [x], out=o))
+            print("out after", bits(o))
+            o = np.zeros(1, "F")
+            t("narrowed complex64 %s %s" % (float(x).hex(), mode), lambda: np.nextafter([x], [x], out=o))
+            o = np.zeros(1, "f4")
+            t("spacing narrowed %s %s" % (float(x).hex(), mode), lambda: np.spacing([x], out=o))
+            print("out after", bits(o))

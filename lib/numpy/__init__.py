@@ -5389,13 +5389,17 @@ def _float_operand(x, unsupported, alone):
 def _float_object(x):
     # (whether x, or a list or tuple nested in it, holds a number NumPy makes an object of: not a bool, int, float,
     # complex or NumPy scalar, nor anything with __array__ (Fraction, Decimal); Sagebrush's asarray takes those as
-    # floats (Codex review of daedaa16))
+    # floats (Codex review of daedaa16)). A list or tuple with __array__ is an array-like, not looked into, and each
+    # list or tuple is looked into once, so a cyclic one ends here and asarray refuses it as NumPy does (more than 64
+    # dimensions) (Codex review of 3736ae21)
     import numbers
-    stack = [x]
+    stack, seen = [x], set()
     while stack:
         v = stack.pop()
         if isinstance(v, (list, tuple)):
-            stack.extend(v)
+            if id(v) not in seen and not hasattr(type(v), "__array__"):
+                seen.add(id(v))
+                stack.extend(v)
         elif (isinstance(v, numbers.Number) and not isinstance(v, (int, float, complex, generic))
               and not hasattr(type(v), "__array__")):
             return True
@@ -5432,18 +5436,21 @@ def _float_weak(v, dt):
     """A weak Python operand converted to the loop's type, as NumPy converts it before its loop: (array, overflowed).
     An int goes straight to the loop's type (70000 with an int16), its float() raising OverflowError past float64 as
     NumPy's does; into float32, a finite value that rounds past float32's largest is an infinity and overflows (NumPy's
-    'overflow encountered in cast', Codex review of daedaa16); a value that rounds to zero does not underflow, as in
-    NumPy. Strings are refused (_np.numeric), never parsed by astype"""
+    'overflow encountered in cast', Codex review of daedaa16; the halfway value _F32_INF itself included, Codex review
+    of 3736ae21); a value that rounds to zero does not underflow, as in NumPy. Strings are refused (_np.numeric), never
+    parsed by astype"""
     if isinstance(v, int):
         v = float(v)
     over = False
-    if dt == float32 and isinstance(v, float) and v - v == 0:
-        import struct
-        try:
-            struct.pack("<f", v)
-        except OverflowError:
-            v, over = _math.copysign(_math.inf, v), True
+    if dt == float32 and isinstance(v, float) and v - v == 0 and _builtins.abs(v) >= _F32_INF:
+        v, over = _math.copysign(_math.inf, v), True
     return _np.numeric(v).astype(dt), over
+
+
+# (the least float64 that rounds to float32's infinity: halfway between float32's largest and 2**128, a tie rounded
+# to even, so up; compared exactly, not found by struct.pack's OverflowError, which Sagebrush's struct does not raise
+# at the tie itself (Codex review of 3736ae21))
+_F32_INF = float.fromhex("0x1.ffffffp+127")
 
 
 def _float_args(name, nin, args, out):
@@ -5513,7 +5520,7 @@ def _snan32(a):
 def _narrow_flags(res):
     """The floating-point errors of storing a float64 result into a float32 (or complex64) out, as the C cast meets
     them, which NumPy reports with the loop's (Codex review of daedaa16): overflow where a finite value rounds past
-    float32's largest; underflow where a value is inexact in float32 and tiny after rounding (rounded to 24 bits with
+    float32's largest (from _F32_INF on, Codex review of 3736ae21); underflow where a value is inexact in float32 and tiny after rounding (rounded to 24 bits with
     an unbounded exponent, below 2**-126), as x86's conversion detects it"""
     import struct
     over = under = False
@@ -5521,12 +5528,9 @@ def _narrow_flags(res):
     for v in res.ravel().tolist():
         if v == 0 or v - v != 0:
             continue
-        try:
-            f = struct.unpack("<f", struct.pack("<f", v))[0]
-        except OverflowError:
+        if _builtins.abs(v) >= _F32_INF:
             over = True
-            continue
-        if f != v and _builtins.abs(v) < tiny:
+        elif _builtins.abs(v) < tiny and struct.unpack("<f", struct.pack("<f", v))[0] != v:
             mm, e = _math.frexp(_builtins.abs(v))
             under = under or _math.ldexp(_builtins.round(_math.ldexp(mm, 24)), e - 24) < tiny
     return over, under
