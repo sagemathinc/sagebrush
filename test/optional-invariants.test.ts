@@ -112,6 +112,8 @@ test("the contract lint flags reflection, private access and monkeypatching, and
   assert.ok(lintPackage(pkg({ "py/fixture.py": "" }, { private_prefix: used }), api).findings.some((f: any) => f.construct === "private_prefix"));
   // an imported core module is a use at its level, as a name imported from it is
   for (const src of ["import importlib.resources as resources\n", "from importlib import resources as resources\n"]) assert.equal(lintPackage(pkg({ "py/fixture.py": src }), api).level, api.modules["importlib.resources"].since, src);
+  // (and a literal anchor's module is a use at its level)
+  assert.equal(lintPackage(pkg({ "py/fixture.py": "from importlib.resources import files\nprint(files('typing').is_dir())\n" }), api).level, Math.max(api.modules["typing"].since, api.modules["importlib.resources"].since));
   // a waived import importlib in one function waives nothing in another that imports importlib.resources
   const waived = [{ file: "py/fixture.py", line: 2, construct: "import", target: "importlib", reason: "test" }];
   const two = "def a():\n    import importlib\n    return importlib.import_module('json')\ndef b():\n    import importlib.resources\n    return importlib.import_module('json')\n";
@@ -132,6 +134,13 @@ test("a package uses the packages it requires, at their exact ids, never their p
     assert.deepEqual(lint(src), [], src);
   }
   assert.ok(lint("from importlib.resources import files\nx = files('dep._dp_impl')\n").some((f: any) => f.hard === true));
+  // (the lint's aliases are per file: a module-named anchor shadowed by a parameter, or files shadowed by another
+  // import in another function, is still checked: #6628's second review)
+  const shadowed = "import json as anchor\nfrom importlib.resources import files\ndef resource_dir(anchor=anchor):\n    return files(anchor).is_dir()\nprint(resource_dir('dep'))\n";
+  assert.ok(lint(shadowed, []).some((f: any) => f.construct === "import" && f.line === 4), "a shadowed anchor");
+  const twoFiles = "def g():\n    from importlib.resources import files\n    return files('dep').is_dir()\ndef f():\n    from os import listdir as files\n    return files('/')\n";
+  assert.ok(lint(twoFiles, []).some((f: any) => f.construct === "import" && f.hard === true && f.line === 3), "files shadowed by another import");
+  assert.deepEqual(lint("import json\nfrom importlib.resources import files\ndef g():\n    import json\n    return files(json).is_dir()\n", []), [], "the same import twice");
   // (not required, or required at another version: not allowed)
   assert.ok(lint("import dep\n", []).some((f: any) => f.construct === "import" && f.target === "dep"));
   assert.ok(lint("import dep\n", ["@sagebrush/dep@0.2.0"]).some((f: any) => f.construct === "import"));

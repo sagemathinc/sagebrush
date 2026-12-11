@@ -460,8 +460,48 @@ export function lintPackage(pkg, api, others = []) {
     // import of it, and a computed one is a dynamic import; a module object, __name__, __package__ or no anchor
     // imports nothing the package hasn't)
     const RESOURCE_FILES = "importlib.resources.files";
+    // (the lint's aliases are per file, not per scope: every import binding of each name, by what it imports, and the
+    // names bound some other way anywhere in the file, as a parameter, an assignment target and so on)
+    const importKeys = new Map(), otherBound = new Set();
+    const bindTargets = (t) => {
+      if (typeof t === "string") otherBound.add(t);
+      else if (t?.k === "Name") otherBound.add(t.id);
+      else if (t?.k === "Tuple" || t?.k === "List") for (const y of t.elts ?? []) bindTargets(y);
+      else if (t?.k === "Starred") bindTargets(t.value);
+    };
+    const bindArgs = (a) => {
+      for (const x of [...(a?.args ?? []), ...(a?.kwonly ?? [])]) otherBound.add(x.name);
+      for (const x of [a?.vararg, a?.kwarg]) if (typeof x === "string") otherBound.add(x);
+    };
+    nodes(tree, (n) => {
+      const key = (name, k) => (importKeys.get(name) ?? importKeys.set(name, new Set()).get(name)).add(k);
+      if (n.k === "Import") for (const a of n.names) key(a.asname ?? a.name.split(".")[0], a.asname ? a.name : a.name.split(".")[0]);
+      else if (n.k === "ImportFrom") for (const a of n.names) key(a.asname ?? a.name, `${".".repeat(n.level ?? 0)}${n.module ?? ""}.${a.name}`);
+      else if (n.k === "Assign" || n.k === "Delete") for (const t of n.targets ?? []) bindTargets(t);
+      else if (n.k === "AugAssign" || n.k === "AnnAssign" || n.k === "NamedExpr" || n.k === "For" || n.k === "AsyncFor" || n.k === "comprehension") bindTargets(n.target);
+      else if (n.k === "Comp") for (const g of n.generators ?? []) bindTargets(g.target);
+      else if (n.k === "With" || n.k === "AsyncWith") for (const i of n.items ?? []) bindTargets(i.target);
+      else if (n.k === "withitem") bindTargets(n.optional_vars);
+      else if (n.k === "Try") for (const h of n.handlers ?? []) bindTargets(h.name);
+      else if (n.k === "FunctionDef" || n.k === "AsyncFunctionDef" || n.k === "Lambda" || n.k === "ClassDef") {
+        if (n.name) otherBound.add(n.name);
+        bindArgs(n.args);
+      }
+    });
+    // (every core name an expression may be, through any import binding of its root name)
+    const mayResolve = (e) => {
+      if (e?.k === "Name") return [...(importKeys.get(e.id) ?? [])];
+      if (e?.k === "Attribute") return mayResolve(e.value).map((b) => `${b}.${e.attr}`);
+      return [];
+    };
+    const mayBeFiles = (e) => resolve(e) === RESOURCE_FILES || mayResolve(e).includes(RESOURCE_FILES);
+    // (a name the anchor's value comes from only through one import: elsewhere it may be bound to anything)
+    const importedOnly = (a) => {
+      const r = rootName(a);
+      return r !== null && !otherBound.has(r) && importKeys.get(r)?.size === 1;
+    };
     const checkAnchor = (line, a) => {
-      if (a === undefined || (a.k === "Name" && (a.id === "__name__" || a.id === "__package__"))) return;
+      if (a === undefined || (a.k === "Name" && (a.id === "__name__" || a.id === "__package__") && !otherBound.has(a.id))) return;
       if (a.k === "Const" && a.value?.t === "str") {
         const name = a.value.v, parts = name.split(".");
         if (ownTop.has(parts[0])) return;
@@ -472,11 +512,13 @@ export function lintPackage(pkg, api, others = []) {
           if (parts.some((p) => p.startsWith("_"))) flag(file, line, "import", name, `files(${JSON.stringify(name)}) imports the private module ${name}`);
           if (bannedModule(name)) flag(file, line, "import", name, `files(${JSON.stringify(name)}) imports ${name}, a reflection or dynamic-import module`);
           else if (!coreModule(name)) flag(file, line, "import", name, `files(${JSON.stringify(name)}) imports ${name}, not a public core module (core-api-surface.json)`);
+          // (the module it imports is a use, at its level)
+          else uses.push({ file, line, target: name, bound: null });
         }
         return;
       }
       const r = resolve(a);
-      if ((r !== null && coreModule(r)) || (a.k === "Name" && ownModules.has(a.id)) || requiredModuleOf(a) !== null) return;
+      if (importedOnly(a) && ((r !== null && coreModule(r)) || (a.k === "Name" && ownModules.has(a.id)) || requiredModuleOf(a) !== null)) return;
       flag(file, line, "import", RESOURCE_FILES, "files() with a computed anchor imports a module named at run time: pass a module, or its name as a literal");
     };
     // (the name an attribute or item of a required package's binding starts from: xs[0].attr is xs's)
@@ -531,7 +573,7 @@ export function lintPackage(pkg, api, others = []) {
       if (n.k === "Call") {
         const t = resolve(n.func);
         const unpack = (n.args ?? []).some((a) => a.k === "Starred") || (n.keywords ?? []).some((k) => k.arg === null);
-        if (t === RESOURCE_FILES) {
+        if (mayBeFiles(n.func)) {
           if (unpack) flag(file, n.line, "import", RESOURCE_FILES, "files() with unpacked arguments imports a module named at run time");
           else checkAnchor(n.line, (n.args ?? [])[0] ?? (n.keywords ?? []).find((k) => k.arg === "anchor" || k.arg === "package")?.value);
         }
@@ -546,7 +588,7 @@ export function lintPackage(pkg, api, others = []) {
         const t = resolve(n);
         if (t !== null) uses.push({ file, line: n.line, target: t, bound: "any" });
         // (files, or its module, passed or stored is called where its anchor can't be checked)
-        if (t === RESOURCE_FILES || t === "importlib.resources") flag(file, n.line, "import", t, `${t} passed, returned or stored: the module files() imports can't be checked`);
+        if (mayBeFiles(n) || t === "importlib.resources" || mayResolve(n).includes("importlib.resources")) flag(file, n.line, "import", t, `${t} passed, returned or stored: the module files() imports can't be checked`);
       } else if (n.k === "Attribute") {
         const t = resolve(n);
         if (t !== null) uses.push({ file, line: n.line, target: t, bound: null });
