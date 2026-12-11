@@ -211,3 +211,8 @@ e <- attach(list(x = 1))
 delayedAssign("k", { assign("k", "new", envir = e); 42 }, assign.env = e)
 get("k", mode = "numeric")
 get("k")
+#-- env4-codex3-assign-inherits-from-database-locked
+pi <- 1
+attach(list(x = 1), name = "db")
+tryCatch(assign("pi", 2, pos = 2, inherits = TRUE), error = function(e) cat(conditionMessage(e), "\n", sep = ""))
+pi

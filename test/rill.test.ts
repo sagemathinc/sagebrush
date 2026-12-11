@@ -4240,7 +4240,10 @@ for src in ('attach(list(pi = 3))', 'attach(list(k = 1, k = 2))', 'attach(list("
             'attach(list(z = 1, a = 2, m = 3), name = "o"); ls(2, sorted = FALSE)',
             'do.call(attach, list(list(a = 1)))',
             'attach(list(k = 3), name = "A"); b <- attach(list(k = 1), name = "B"); delayedAssign("k", {detach("A"); "text"}, assign.env = b); get0("k", mode = "numeric", ifnotfound = 99)',
-            'attach(list(k = 3), name = "A"); b <- attach(list(k = 1), name = "B"); delayedAssign("k", {detach("A"); 5}, assign.env = b); get0("k", mode = "numeric", ifnotfound = 99)'):
+            'attach(list(k = 3), name = "A"); b <- attach(list(k = 1), name = "B"); delayedAssign("k", {detach("A"); 5}, assign.env = b); get0("k", mode = "numeric", ifnotfound = 99)',
+            'attach(list(x = 1), name = "db", warn.conflicts = {rm(x, envir = pos.to.env(2)); TRUE})',
+            'y <- 9; attach(list(x = 1), name = "db", warn.conflicts = {delayedAssign("x", {rm(y, envir = globalenv()); 7}, assign.env = pos.to.env(2)); TRUE})',
+            'x <- 1; attach(list(x = 2), name = "db", warn.conflicts = {detach(); TRUE})'):
     s = Session(out.write, out.write)
     err = None
     for e in parse(src):
@@ -4249,11 +4252,12 @@ for src in ('attach(list(pi = 3))', 'attach(list(k = 1, k = 2))', 'attach(list("
         except Exception as x:
             err = type(x).__name__
             break
-    r[src] = [err, [d if isinstance(d, str) else d.name for d in s.attached]]
+    r[src] = [err, [d if isinstance(d, str) else d.name for d in s.attached]] + (["y" in s.globals] if src.startswith("y <- 9") else [])
 print(json.dumps(r))
 `);
   assert.deepEqual(Object.values(got), [["NotSupported", []], ["NotSupported", []], ["NotSupported", []], ["NotSupported", ["o"]],
-    ["NotSupported", []], ["NotSupported", ["B"]], ["NotSupported", ["B"]]]);
+    ["NotSupported", []], ["NotSupported", ["B"]], ["NotSupported", ["B"]], ["NotSupported", ["db"]],
+    ["NotSupported", ["db"], true], ["NotSupported", []]]);
 });
 
 test("dplyr: filter(), arrange() and mutate() results are admitted as [ admits them", () => {

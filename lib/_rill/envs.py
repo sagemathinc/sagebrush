@@ -37,8 +37,8 @@ import collections
 
 from . import mem
 from .collate import key
-from .eval import (DATASETS, FRAME_DATASETS, Callback, EnvFrame, LazyArg, NotSupported, RError, _Frame, _Promise,
-                   _missing_error, force_arg)
+from .eval import (DATASETS, FRAME_DATASETS, UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, RError, _Frame,
+                   _Promise, _missing_error, force_arg)
 from .r_names import NAMES
 from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector,
                      SpecialFrame, Sym, sym)
@@ -562,18 +562,21 @@ def _assign(sess, call, args):
         while f is not None and not isinstance(f, SpecialFrame) and name not in f.bindings:
             came, f = f, f.parent
         dbs = [db for db in sess.attached if not isinstance(db, str)]
+        past_base = False
         if f is SEARCH_REST:
-            # (from a database: the ones after it)
+            # (from a database: the ones after it, then the packages and base; never the global environment, which
+            # comes before it: R 4.5.3, base's pi is locked there even beside a global pi)
             later = dbs[dbs.index(came) + 1:] if came in dbs else None
             if later is None:
                 raise NotSupported("assign(inherits = TRUE) through an environment detach() took off the search path")
             f = next((db for db in later if name in db.bindings), None)
+            past_base = f is None
         elif f is None and name not in sess.globals:
             f = next((db for db in dbs if name in db.bindings), None)
         if isinstance(f, SpecialFrame):
             raise NotSupported("assign(inherits = TRUE) in an environment whose parents end at base or the empty "
                                "environment")
-        if f is None and name not in sess.globals:
+        if f is None and (past_base or name not in sess.globals):
             # (past the global environment, base's bindings are locked: R 4.5.3, assign("pi", 2, inherits = TRUE))
             try:
                 sess._superassign_check(name)
@@ -1028,12 +1031,22 @@ _PACKAGE_OBJECTS = frozenset(("blues9", "colorspaces", "Hershey", "osVersion", "
                               "R.version.string", "SweaveSyntaxLatex", "SweaveSyntaxNoweb", "version"))
 
 
+def _kind(v):
+    """Whether a binding is a function, for the conflict report: a promise not yet forced is refused, never forced
+    there (R 4.5.3 reports without forcing it)."""
+    if isinstance(v, _Promise):
+        if v.value is UNFORCED:
+            raise NotSupported("attach() reporting conflicts with a promise not yet forced")
+        v = v.value
+    return _is_function(v)
+
+
 def _package_clash(sess, names, bindings):
     """attach()'s names that a package's object of the same kind has: R reports them as masked from that package
     (R 4.5.3: attach(list(pi = 3)) masks pi from package:base), which Rill can't name: refused."""
     base = sess.values.maps[-1] if isinstance(sess.values, collections.ChainMap) else sess.values
     for n in names:
-        fun = _is_function(_value(sess, bindings[n]))
+        fun = _kind(bindings[n])
         if n in sess.builtins or n == "ifelse":
             if fun:
                 raise NotSupported("attach() of a name a package's function has")
@@ -1057,7 +1070,7 @@ def _masks(sess, frame, names):
     if ".conflicts.OK" in frame.bindings:
         return ""
     shown = [".GlobalEnv"] + [n if isinstance(n, str) else n.name for n in sess.attached]
-    kinds = {n: _is_function(_value(sess, frame.bindings[n])) for n in names}
+    kinds = {n: _kind(frame.bindings[n]) for n in names}
     out = []
 
     def report(hits, where):
@@ -1065,7 +1078,7 @@ def _masks(sess, frame, names):
             out.append("The following %s masked %s:\n\n%s\n\n" % (
                 "object is" if len(hits) == 1 else "objects are", where, _wrapped(hits, sess.options["width"])))
     def same(n, v):
-        return kinds[n] == _is_function(_value(sess, v))
+        return kinds[n] == _kind(v)
     report([n for n in names if n in sess.globals and same(n, sess.globals[n])],
            "_by_ .GlobalEnv" + (" (pos = 1)" if shown.count(".GlobalEnv") > 1 else ""))
     for k, db in enumerate(sess.attached):
@@ -1152,7 +1165,11 @@ def _attach(sess, call, args):
     sess.attached.insert(0, frame)
     sess.values = _push(sess.values, frame.bindings)
     wc = _arg(args, "warn.conflicts")
+    snapshot = ({k: id(v) for k, v in frame.bindings.items()}, sess.values)
     warn = True if wc is None else _flag((yield from _forced_arg(wc)), "warn.conflicts")
+    if ({k: id(v) for k, v in frame.bindings.items()}, sess.values) != snapshot or frame not in sess.attached:
+        # (R reports conflicts with what warn.conflicts left, or fails when it detached the database: refused)
+        raise NotSupported("attach() whose warn.conflicts changed the database or the search path")
     if warn:
         text = _masks(sess, frame, names)
         if text:

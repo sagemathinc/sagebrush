@@ -269,6 +269,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 42\n[1] \"new\"\n"
+  },
+  {
+   "id": "env4-codex3-assign-inherits-from-database-locked",
+   "status": 0,
+   "stderr": "",
+   "stdout": "cannot change value of locked binding for 'pi'\n[1] 1\n"
   }
  ],
  "file": "rill-tests/env/test_4.R",
