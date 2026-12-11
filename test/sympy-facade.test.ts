@@ -583,6 +583,14 @@ class Text(str):
     def __contains__(self, x):
         raise RuntimeError
 print(Rational(Text("3/4")), Rational(Text("0.5")), Rational("1 / - 2"), Rational("0. 1/0.2"), Rational(2, "2 / + 4"), Rational("- 0.5"), Rational("1 2"))
+class RoundedDecimal(str):
+    def as_integer_ratio(self):
+        return (1, 3)
+    def replace(self, old, new):
+        text = super().replace(old, new)
+        return self if text == self else text
+x = RoundedDecimal("0.333")
+print(Rational(x), Rational(x, 2), Rational(2, x))
 `);
   assert.equal(out, [
     "x (x,) (x, y) (x, y, z) [x, y]",
@@ -604,6 +612,7 @@ print(Rational(Text("3/4")), Rational(Text("0.5")), Rational("1 / - 2"), Rationa
     "-3/4 1/2 4 3/4 1/3 -2 1/20 3/2",
     "TypeError",
     "3/4 1/2 -1/2 1/2 4 -1/2 12",
+    "1/3 1/6 6",
     "",
   ].join("\n"));
 });

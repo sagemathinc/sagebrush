@@ -1107,7 +1107,8 @@ def Rational(p, q=None):
                     # integers only, refuses; one / only.  str's own methods, whatever a subclass overrides)
                     s = str.replace(v, " ", "")
                     if not str.__contains__(s, "/"):
-                        return Fraction(s)
+                        # (v itself when it had no spaces: Fraction takes a subclass's exact as_integer_ratio, as SymPy)
+                        return Fraction(v if str.__eq__(s, v) else s)
                     a, b = str.split(s, "/")
                     return Fraction(a) / Fraction(b)
                 return Fraction(v)
