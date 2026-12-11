@@ -1215,9 +1215,9 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
 
 test("PR CI fast (.github/pr-ci-fast exactly \"true\", named by CI_PR_FAST_FILE): an ordinary pull request runs the gates and node-tests shard 1 of 5; a train's batch/* pull request, a full-ci label and every other event keep their selection", () => {
   const sw = (v: string) => { const f = join(dir, `pr-ci-fast-${Buffer.from(v).toString("hex")}`); writeFileSync(f, v); return f; };
-  const FAST = { CI_PR_FAST_FILE: sw("true\n") };
+  const FAST = { CI_PR_FAST_FILE: sw("true\n"), GITHUB_BASE_REF: "master" };
   const files = ["src/compile.ts", "web/notebook/x.ts", "engine/poly/src/lib.rs", "engine/py/test_remote_fd.py", "web/latex/split.ts", "web/sync/sync-client.ts"];
-  const off = classify(files);
+  const off = classify(files, "", { GITHUB_BASE_REF: "master" });
   const on = classify(files, "", FAST);
   assert.deepEqual([on.pr_fast, off.pr_fast], ["true", "false"]);
   // (on: the gates only: census, checks' and the size gate's inputs, the modules' build, node-tests' first shard)
@@ -1227,21 +1227,38 @@ test("PR CI fast (.github/pr-ci-fast exactly \"true\", named by CI_PR_FAST_FILE)
   assert.equal(off.node_tests_shards, "[1,2,3,4,5]");
   // (full-tier paths, engine-cpython's, the LaTeX caps' and the examples' selections all wait for the train)
   assert.equal(off.full, "true");
-  for (const k of ["engine_cpython", "engine_clippy", "latex_budget"]) assert.equal(on[k], "false", k);
+  for (const k of ["engine_cpython", "engine_clippy", "latex_budget", "app_build"]) assert.equal(on[k], "false", k);
+  // (app_build: a fast pull request changing the app itself still builds it; full-ci and a train always do)
+  assert.equal(classify(["app/src-tauri/src/lib.rs"], "", FAST).app_build, "true");
+  assert.equal(classify(files, "full-ci", FAST).app_build, "true");
+  assert.equal(classify(files, "", { ...FAST, GITHUB_HEAD_REF: "batch/train-9" }).app_build, "true");
   for (const k of ["examples_ids", "web_groups"]) assert.equal(on[k], "[]", k);
-  // (a train's pull request (a batch/* head) is never fast and never light: its run is the full selection)
-  for (const env of [FAST, { ...FAST, CI_PR_LIGHT: "true" }]) {
-    const t = classify(files, "", { ...env, GITHUB_HEAD_REF: "batch/train-9" });
-    assert.deepEqual([t.pr_fast, t.pr_light], ["false", "false"]);
-    assert.deepEqual(t, off);
+  // (a train's pull request (a batch/* head) is never fast and never light: its run is the full selection; on files an
+  // ordinary pull request runs light and fast, so both skips would bite)
+  const lightFiles = ["src/compile.ts", "web/notebook/x.ts", "engine/poly/src/lib.rs"];
+  const lightOff = classify(lightFiles, "", { GITHUB_BASE_REF: "master" });
+  assert.equal(classify(lightFiles, "", { GITHUB_BASE_REF: "master", CI_PR_LIGHT: "true" }).pr_light, "true");
+  assert.equal(classify(lightFiles, "", FAST).pr_fast, "true");
+  for (const env of [FAST, { ...FAST, CI_PR_LIGHT: "true" }, { GITHUB_BASE_REF: "master", CI_PR_LIGHT: "true" }]) {
+    const t = classify(lightFiles, "", { ...env, GITHUB_HEAD_REF: "batch/train-9" });
+    assert.deepEqual([t.pr_fast, t.pr_light], ["false", "false"], JSON.stringify(env));
+    assert.deepEqual(t, lightOff, JSON.stringify(env));
+  }
+  assert.equal(classify(files, "", { ...FAST, GITHUB_HEAD_REF: "batch/train-9" }).full, "true");
+  // (into master only: a pull request into track/r, or with no base named, keeps today's selection, never fast)
+  for (const base of ["track/r", "track/master", "", "Master"]) {
+    const o = classify(files, "", { ...FAST, GITHUB_BASE_REF: base });
+    assert.equal(o.pr_fast, "false", base);
+    assert.deepEqual(o, classify(files, "", { GITHUB_BASE_REF: base }), base);
   }
   // (any other head is fast; the full-ci label still runs everything it selected)
   assert.equal(classify(files, "", { ...FAST, GITHUB_HEAD_REF: "lane/x-batch/y" }).pr_fast, "true");
-  assert.deepEqual(classify(files, "full-ci", FAST), classify(files, "full-ci"));
+  assert.deepEqual(classify(files, "full-ci", FAST), classify(files, "full-ci", { GITHUB_BASE_REF: "master" }));
   // (off: no file named, a missing file, or a first line other than exactly "true")
+  const offMaster = classify(files, "", { GITHUB_BASE_REF: "master" });
   for (const env of [{} as Record<string, string>, { CI_PR_FAST_FILE: join(dir, "no-such-switch") }, { CI_PR_FAST_FILE: sw("false\n") }, { CI_PR_FAST_FILE: sw("TRUE\n") }, { CI_PR_FAST_FILE: sw("\ntrue\n") }])
-    assert.deepEqual(classify(files, "", env), off, JSON.stringify(env));
-  assert.equal(classify(files, "", { CI_PR_FAST_FILE: sw(" true \r\nx") }).pr_fast, "true");
+    assert.deepEqual(classify(files, "", { ...env, GITHUB_BASE_REF: "master" }), offMaster, JSON.stringify(env));
+  assert.equal(classify(files, "", { CI_PR_FAST_FILE: sw(" true \r\nx"), GITHUB_BASE_REF: "master" }).pr_fast, "true");
   // (a push, a dispatch and the schedule ignore it)
   for (const [event, ref] of [["push", "refs/heads/master"], ["workflow_dispatch", "refs/heads/master"], ["schedule", "refs/heads/master"]]) {
     const o = classify(files, "", { ...FAST, GITHUB_EVENT_NAME: event, GITHUB_REF: ref });
@@ -1255,6 +1272,11 @@ test("PR CI fast (.github/pr-ci-fast exactly \"true\", named by CI_PR_FAST_FILE)
   assert.match(yml, /\n          CI_PR_FAST_FILE: \.github\/pr-ci-fast\n/);
   assert.match(yml, /\n        shard: \$\{\{ fromJSON\(needs\.changes\.outputs\.node_tests_shards\) \}\}\n/);
   assert.match(yml, /quarantine\.mjs run --shard \$\{\{ matrix\.shard \}\}\/5 -- /);
+  // (the aggregate reports ci-fast under fast, ci otherwise: a fast run never satisfies master's required ci)
+  assert.match(yml, /\n      pr_fast: \$\{\{ steps\.paths\.outputs\.pr_fast \}\}\n/);
+  const ciJob = yml.split("\n  ci:\n")[1].split(/\n  [a-z][a-z0-9-]*:\n/)[0];
+  assert.match(ciJob, /^(    #.*\n)*    name: \$\{\{ needs\.changes\.outputs\.pr_fast == 'true' && 'ci-fast' \|\| 'ci' \}\}\n    if: always\(\)/);
+  assert.match(ciJob, /\n      - changes\n/);
 });
 
 test("app_build: a light pull request builds the desktop app only when it changes app/, the pins or app.yml; everything else always", () => {

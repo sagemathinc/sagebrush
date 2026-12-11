@@ -85,7 +85,9 @@ const lenient = script.replace('if [ "$EVENT" = pull_request ] && [ "$APP_BUILD"
 assert.notEqual(lenient, script, "control applied");
 assert.ok(CASES.some(([c, want]) => appCi(lenient, c) !== want), "control: the skip accepted on any event is caught");
 const cp = readFileSync(join(root, "scripts", "ci-paths.mjs"), "utf8");
-assert.ok(cp.includes("outputs.app_build = !prLight || matches(appBuildPaths);"), "ci-paths' app_build rule");
+assert.ok(cp.includes("outputs.app_build = (!prLight && !prFast) || matches(appBuildPaths);"), "ci-paths' app_build rule");
+// (PR CI fast: app.yml's paths step names the same switch file as ci.yml's)
+assert.match(block("wasm-changes"), /\n          CI_PR_FAST_FILE: \.github\/pr-ci-fast\n/);
 n += 3;
 // 5. the app job's matrix (#3119): a pull request builds on Linux only, every other event on all three platforms.  The
 // include expression is evaluated as GitHub does (&& and || yield an operand), per event; controls: the event test

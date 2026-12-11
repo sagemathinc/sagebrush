@@ -73,6 +73,7 @@ jobs:
       node: ${{ steps.paths.outputs.node }}
       node_tests: ${{ steps.paths.outputs.node_tests }}
       node_tests_shards: ${{ steps.paths.outputs.node_tests_shards }}
+      pr_fast: ${{ steps.paths.outputs.pr_fast }}
       web: ${{ steps.paths.outputs.web }}
       modes: ${{ steps.paths.outputs.modes }}
       engine_smoke: ${{ steps.paths.outputs.engine_smoke }}
@@ -2884,6 +2885,10 @@ jobs:
           node scripts/web-tests.mjs run lookalike-controls
 
   ci:
+    # (under PR CI fast the aggregate reports as ci-fast, never as ci, the check master's ruleset requires: a fast run
+    #  is never the last CI before master, so a fast pull request lands only inside a train, whose batch/* run is the full
+    #  selection and reports ci; the security review's condition on #12183, Dec 11 2026.  Every other run, full-ci included, reports ci)
+    name: ${{ needs.changes.outputs.pr_fast == 'true' && 'ci-fast' || 'ci' }}
     if: always() && (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '')
     needs:
       - changes

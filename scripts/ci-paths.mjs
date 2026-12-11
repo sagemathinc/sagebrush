@@ -623,7 +623,10 @@ const fastSwitch = (() => {
   if (!f) return false;
   try { return readFileSync(f, "utf8").split("\n")[0].replace(/[ \t\r]/g, "") === "true"; } catch { return false; }
 })();
-const prFast = event === "pull_request" && !trainPr && fastSwitch && !labels.includes("full-ci");
+// (into master only: a pull request into another base (track/r, say) merges on its own run, so it keeps today's
+// selection; and a fast run reports its aggregate as ci-fast, never the required ci (ci.yml's ci job), so a fast pull
+// request can't be merged into master by anything but a train: the security review's condition on #12183, Dec 11 2026)
+const prFast = event === "pull_request" && process.env.GITHUB_BASE_REF === "master" && !trainPr && fastSwitch && !labels.includes("full-ci");
 if (prLight) {
   const checksRan = outputs.node === true || outputs.web === true || outputs.size_inputs === true;
   for (const key of ["full", "node", "web", "modes", "engine_smoke", "engine_full", "engine_cpython", "webkit", "web_runner", "web_export",
@@ -668,7 +671,8 @@ outputs.engine_clippy = outputs.engine_cpython === true && !prLight && !prFast;
 // (and the self-test's in-page probe, web/workspace/persist-probe.ts: only the app's self-test runs it, so a change to it
 //  is tested only by the app build)
 const appBuildPaths = [/^app\//, /^wasm\/pins\.json$/, /^\.github\/workflows\/app\.yml$/, /^web\/workspace\/persist-probe\.ts$/];
-outputs.app_build = !prLight || matches(appBuildPaths);
+// (and under PR CI fast too: app.yml's paths step names the same switch file; a train's batch/* run and full-ci build it)
+outputs.app_build = (!prLight && !prFast) || matches(appBuildPaths);
 // (the gates every pull request keeps whatever it changes: the plan, the census, checks and the size gate)
 // (always kept: the classifier, the gates every PR runs, and the required aggregate "ci" (Codex on #10082))
 export const SHADOW_ALWAYS = ["changes", "census", "checks", "size-base", "size-gate", "ci"];
