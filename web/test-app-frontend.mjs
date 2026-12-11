@@ -195,6 +195,14 @@ try {
   r = check();
   ok(r.status === 1 && r.out.includes("./more/feature.js: the page names it, but app/dist has no more/feature.js"), "a page import of a module the app doesn't ship: refused");
   writeFileSync(page, html);
+  // the math frame's KaTeX (#4884): the page names output-shell-math.js and .css (web/build.ts __SB_OUTPUT_MATH__); each
+  // left out of the copy is refused, not found only by a remote kernel's math quietly shown as its text
+  for (const f of ["output-shell-math.js", "output-shell-math.css"]) {
+    back = moveAway(f);
+    r = check();
+    ok(r.status === 1 && r.out.includes(`${f}: the page names it, but app/dist has no ${f}`), `${f} left out of the copy: refused`);
+    back();
+  }
 
   // (each page's policy: a page's inline script changed after page-csp.json was written, refused; and the file left out)
   writeFileSync(page, html.replace("</body>", "<script>window.added = 1;</script></body>"));
