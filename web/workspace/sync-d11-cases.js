@@ -16,29 +16,45 @@ const SMALL = { ...W.D11, chunk: 10, page: 10, planPage: 100, validatePage: 10, 
 const OLD = { ...SMALL, chunk: 1000 };
 // (the stall watchdog's window, and how often it looks)
 const STALL_MS = 120_000, STALL_POLL_MS = 100;
-// (progress inside a case: every replay step (REPLAY.before, whoever sets it) counted too, so a long replay that keeps
-// stepping is never taken for a hang)
+// (a case's own ceiling, however it progresses: far past any case's time on a slow computer (n8Meter, the longest, takes
+// about 90 s on an idle 4-CPU one, 250 s with its CPU throttled 3x), so it names only a case that never ends)
+const CASE_MAX_MS = 20 * 60_000;
+// (progress inside a case: every replay step, its cut points (REPLAY.cut, called at every page whether or not a case
+// sets it) and its phases (REPLAY.before, when a case sets it). A replay that keeps stepping without getting anywhere
+// (a livelock) is still named, by the case's own ceiling, CASE_MAX_MS)
 let steps = 0;
+const mark = () => { steps++; };
 {
-  let inner = W.REPLAY.before ?? null;
+  let before = W.REPLAY.before ?? null, cut = W.REPLAY.cut ?? null;
   Object.defineProperty(W.REPLAY, "before", {
     configurable: true,
-    get: () => (inner ? async (...a) => { steps++; return inner(...a); } : inner),
-    set: (f) => { inner = f; },
+    // (null while no case sets it: the replay checks it before awaiting it)
+    get: () => (before ? async (p, m) => { mark(`before:${p}`, m); return before(p, m); } : null),
+    set: (f) => { before = f; },
+  });
+  Object.defineProperty(W.REPLAY, "cut", {
+    configurable: true,
+    // (always a function: the replay calls it with ?.(); a case's own cut, when set, called after, its throw kept)
+    get: () => (at, m) => { mark(`cut:${at}`, m); return cut?.(at, m); },
+    set: (f) => { cut = f; },
   });
 }
 
-/** Runs case `t`, watched: true when it made no progress (no check, no workspace made, no replay step) for `stallMs`, as a hang; never a
- *  budget on its whole time, which a slower or busier computer would pass (n8Meter takes over a minute on an idle
- *  4-CPU one). A case that throws is a failed check, not a stall. */
-async function runCase(t, stallMs) {
+/** Runs case `t`, watched: why it was stopped (no progress (no check, no workspace made, no replay step) for `stallMs`, a
+ *  hang; or past `maxMs` in all, a livelock), else false. Never a tight budget on its whole time, which a slower or
+ *  busier computer would pass. A case that throws is a failed check, not a stall. */
+async function runCase(t, stallMs, maxMs = CASE_MAX_MS) {
   let timer;
   return Promise.race([t().then(() => false), new Promise((res) => {
-    let seen = -1, since = 0;
+    // (measured in real time since the last progress, never in polls counted: a late poll doesn't stretch the window)
+    let seen = -1;
+    const start = performance.now();
+    let last = start;
     timer = setInterval(() => {
-      const now = results.length + n + steps;
-      if (now !== seen) { seen = now; since = 0; return; }
-      if ((since += STALL_POLL_MS) >= stallMs) res(true);
+      const now = results.length + n + steps, at = performance.now();
+      if (at - start >= maxMs) return res(`ran past ${maxMs / 1000} s (a livelock, or a case that never ends)`);
+      if (now !== seen) { seen = now; last = at; return; }
+      if (at - last >= stallMs) res(`no progress for ${stallMs / 1000} s (no check, no workspace made, no replay step)`);
     }, STALL_POLL_MS);
   })]).catch((e) => { check(false, `${t.name}: threw ${e?.stack ?? e}`); return false; }).finally(() => clearInterval(timer));
 }
@@ -1497,14 +1513,17 @@ export async function run(only = "") {
   // (the watchdog itself, at a small window: a case that keeps making progress for longer than the window is never
   // called stalled, as a slow computer's n8Meter mustn't be; one that makes none for the window is named)
   if (!only || only === "case:watchdog") {
-    const slow = async () => { for (let i = 0; i < 12; i++) { await sleep(250); steps++; } };
+    const slow = async () => { for (let i = 0; i < 12; i++) { await sleep(250); W.REPLAY.cut("place", { phase: "place" }); } };
     const quiet = async () => { await sleep(2500); };
+    const loop = async () => { for (let i = 0; i < 20; i++) { await sleep(250); W.REPLAY.cut("place", { phase: "place" }); } };
     const r0 = results.length;
-    const slowStalled = await runCase(slow, 1000);
-    const quietStalled = await runCase(quiet, 1000);
+    const slowStopped = await runCase(slow, 1000, 10_000);
+    const quietStopped = await runCase(quiet, 1000, 10_000);
+    const loopStopped = await runCase(loop, 1000, 2000);
     results.splice(r0);
-    check(!slowStalled, `the case watchdog: a case making progress for 3 s is never called stalled at a 1 s window (${slowStalled})`);
-    check(quietStalled, `the case watchdog: a case with no progress for 2.5 s is named stalled at a 1 s window (${quietStalled})`);
+    check(!slowStopped, `the case watchdog: a replay stepping every 250 ms for 3 s is never stopped at a 1 s window (${slowStopped})`);
+    check(/^no progress/.test(quietStopped || ""), `the case watchdog: a case with no progress for 2.5 s is named stalled at a 1 s window (${quietStopped})`);
+    check(/^ran past/.test(loopStopped || ""), `the case watchdog: a replay stepping forever is named by the case's ceiling, a livelock (${loopStopped})`);
     if (only === "case:watchdog") return results;
   }
   // (WIDE=case:<name>,<name>: those cases alone)
@@ -1512,7 +1531,8 @@ export async function run(only = "") {
   for (const t of [astraIndependent, astraNestedSettled, astraParentFile, astraConfirmedParent, astraMappedParent, n8MovesOn, n8Stays, n8StaysY, n8Nfc, n8Folder, n8Planned, n8Unobstructed, n8Vacate, n8Caps, n8CapsNames, n8CapsTx, n8Meter, n8Crashes, n8Legacy, n8EqualDepth, localLarge, localStuckAndReload, localPreflightAbandoned, fenceParticipation, confirmedRename, confirmedHalfMoved, swap, cycle3, nested, deep, direct1, destNested, siblings, mixed, nestedRestoreRename, disjointRestore, writeInRestored, secondRefused, confirmedReload, frozenRevision, fencedAndUnplanned, deadlines, caps, debtsReplayed, capDuringSweeps, stagedIndexed, localTakeover, persistentFailure, forgetPlain, forgetMovedOut, forgetMovedBetweenPages, forgetProducerComplete, localDuringRebuildView]) {
     if (pick && !pick.includes(t.name)) continue;
     // (a case that hangs is named (runCase: no progress for STALL_MS); the cases after a stalled one aren't run)
-    if (await runCase(t, STALL_MS)) { check(false, `${t.name}: no progress for ${STALL_MS / 1000} s (no check, no workspace made, no replay step): stalled; the cases after it not run (it may still be writing)`); break; }
+    const stopped = await runCase(t, STALL_MS);
+    if (stopped) { check(false, `${t.name}: ${stopped}: stopped; the cases after it not run (it may still be writing)`); break; }
     W.Workspace.rewriteCut = null;
     W.setConfirmedCut(null);
     W.REPLAY.before = null;
