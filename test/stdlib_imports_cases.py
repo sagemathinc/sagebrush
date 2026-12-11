@@ -220,3 +220,10 @@ print([n for n in ("slice", "Index", "ExtSlice", "Suite", "AugLoad", "AugStore",
       ast.Index.__module__, hasattr(ast, "Param"))
 print(isinstance(ast.Constant(1), _ast.expr), _ast.Name("x").ctx, _ast.__name__)
 show("_ast nothing", lambda: _ast.nothing)
+# (a missing name: CPython's message, quoted as is, with the error's name and obj; ast's the same)
+for m, n in ((_ast, "can't"), (_ast, "not_a_node"), (ast, "can't"), (ast, "nothing")):
+    try:
+        getattr(m, n)
+    except AttributeError as e:
+        print(type(e).__name__, e, e.name, e.obj is m)
+print(hasattr(_ast, "not_a_node"), getattr(_ast, "not_a_node", "default"))
