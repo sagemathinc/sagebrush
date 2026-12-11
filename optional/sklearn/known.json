@@ -134,7 +134,7 @@
     {
       "case": "tree.absolute_error-signed-weights",
       "printed": "!! NotImplementedError: criterion='absolute_error' with sample weights of both signs whose total leaves no weighted median: scikit-learn's result there is undefined (it reads past its arrays); not supported by Sagebrush's sklearn",
-      "reason": "scikit-learn's weighted-median search returns an index past its array when the running total of signed weights leaves no median, and its Cython reads past the end there (undefined behaviour), so its result is not a reproducible target; refused instead"
+      "reason": "where the running total of signed weights leaves no weighted median among a node's values, scikit-learn's search reads sorted_y past them; that is defined only where an earlier, larger node wrote the slot, otherwise it is np.empty's memory or past the array (undefined behaviour). The port marks those positions and refuses only when one is consumed: a node value or root impurity, or a candidate split of nonzero weight (a negative side is skipped by min_weight_leaf, a zero one gives a NaN proxy whatever was read). Fits with a positive root weight do not consume one, barring rounding that puts a side's weight and its running total on opposite sides of 0"
     },
     {
       "case": "tree.check_input-false-nan",

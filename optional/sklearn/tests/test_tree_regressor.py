@@ -328,3 +328,39 @@ def _raise_mode():
 
 
 case("checks.cast-overflow-raise", fit_result(_raise_mode))
+
+
+# ---- absolute_error with signed weights: a candidate split whose side has negative weight is skipped by
+# min_weight_leaf before its (undefined) median is read, so these fits are defined (the ones that read past
+# scikit-learn's arrays are refused: test_unsupported)
+_signed = [([1., 3.], [-1., 2.]), ([1., 3.], [2., -1.]), ([1., 5., 2.], [-1., -1., 0.5]), ([1., 5., 2.], [-1., -1., 2.]),
+           ([1., 5., 2.], [-1., 0.5, 2.]), ([1., 5., 2.], [-1., 2., 0.5]), ([1., 5., 2.], [-1., 2., 2.]),
+           ([1., 5., 2.], [0.5, -1., -1.]), ([1., 5., 2.], [0.5, 2., -1.]), ([1., 5., 2.], [2., -1., -1.]),
+           ([1., 5., 2.], [2., 0.5, -1.]), ([1., 5., 2.], [2., 2., -1.]),
+           ([1., 5., 2., 7., 3.], [2., -1., 1., 3., -0.5]), ([4., 1., 6., 2., 9., 3.], [1., 2., -1., 1., 2., 1.])]
+for c, (ys_, ws_) in enumerate(_signed):
+    for seed in (0, 7):
+        for leaves in (None, 3):
+            Xg = [[float(j), float((j * 3) % 4)] for j in range(len(ys_))]
+            case("mae-signed.%d.%d.%s" % (c, seed, leaves), fit_result(
+                lambda Xg=Xg, ys_=ys_, ws_=ws_, seed=seed, leaves=leaves: full(DecisionTreeRegressor(
+                    criterion="absolute_error", random_state=seed, max_leaf_nodes=leaves).fit(Xg, ys_, sample_weight=ws_), Xg)))
+
+
+# (random signed weights with a positive total, one or two outputs, both builders: every fit is defined)
+_R = np.random.RandomState(5)
+for c in range(150):
+    n = int(_R.randint(2, 11))
+    f = int(_R.randint(1, 4))
+    k = int(_R.randint(1, 3))
+    Xr = np.round(_R.rand(n, f) * 4)
+    yr = np.round(_R.rand(n, k) * 9) if k > 1 else np.round(_R.rand(n) * 9)
+    wr = np.round(_R.rand(n) * 6 - 2) / 2
+    kw = dict(criterion="absolute_error", random_state=int(_R.randint(0, 100)))
+    if _R.rand() < 0.4:
+        kw["max_leaf_nodes"] = int(_R.randint(2, 6))
+    if _R.rand() < 0.3:
+        kw["max_features"] = int(_R.randint(1, f + 1))
+    if wr.sum() > 0:
+        case("mae-signed-random.%d" % c, lambda Xr=Xr, yr=yr, wr=wr, kw=kw: short(
+            DecisionTreeRegressor(**kw).fit(Xr, yr, sample_weight=wr), Xr))
