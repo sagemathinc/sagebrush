@@ -361,7 +361,11 @@ const optionalOnly = !full && every(optionalPaths);
 const examplesPaths = [/^examples\//, /^test\/fixtures\/examples\//];
 const knownPaths = [...examplesPaths, ...docsPaths, ...workflowOrBuildPaths, ...runtimePaths, ...webPaths, ...modePaths, ...numericCorpusPaths, ...enginePaths, ...appPaths, ...optionalPaths];
 const fallback = files.some((file) => !knownPaths.some((pattern) => pattern.test(file)));
-const node = full || workflowOrBuild || runtime || webChange || matches(numericCorpusPaths) || checksPythonTest || fallback;
+// (the benchmark crates' lock files resolve the engine crates by path, so an engine manifest can make one stale:
+// scripts/test-bench-lockfiles.mjs, in checks, runs on an engine manifest's change too (#6496); a change under bench/
+// is the unknown-path fallback, which selects checks already)
+const benchLockInputPaths = [/^engine\/(?:.*\/)?Cargo\.toml$/, /^bench\/(?:.*\/)?Cargo\.(?:toml|lock)$/];
+const node = full || workflowOrBuild || runtime || webChange || matches(numericCorpusPaths) || checksPythonTest || matches(benchLockInputPaths) || fallback;
 const web = full || workflowOrBuild || runtime || webChange || fallback;
 const modes = full || workflowOrBuild || runtime || modeChange || fallback;
 const engineSmoke = full || workflowOrBuild || engineChange || fallback;

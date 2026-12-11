@@ -222,6 +222,17 @@ test("Python tests invoked by checks select node, derived from this checkout's w
   assert.equal(classify(["engine/py/test_matrix_checks.py"], "", env).node, "false");
 });
 
+test("an engine crate's manifest selects checks, where scripts/test-bench-lockfiles.mjs resolves the benchmark locks (#6496)", () => {
+  // (the benchmark crates depend on engine crates by path: a new dependency in engine/arith/Cargo.toml makes
+  // bench/core/native/Cargo.lock stale, and checks runs on node, web or size_inputs; light keeps it where node is on)
+  for (const f of ["engine/arith/Cargo.toml", "engine/py/Cargo.toml", "engine/Cargo.toml", "bench/core/native/Cargo.toml", "bench/bigint/Cargo.lock", "bench/Cargo.lock"]) {
+    assert.equal(classify([f]).node, "true", f);
+    assert.equal(classify([f], "", { CI_PR_LIGHT: "true" }).size_inputs, "true", `${f} (light)`);
+  }
+  // (an engine source or the engine's own lock changes no benchmark lock: as before)
+  for (const f of ["engine/arith/src/lib.rs", "engine/Cargo.lock", "engine/arith/Cargo.toml.orig"]) assert.equal(classify([f]).node, "false", f);
+});
+
 test("engine-cpython runs on pull requests that touch the CPython package's inputs (#113 -> #132)", () => {
   const cp = (files: string[]) => classify(files).engine_cpython;
   for (const f of ["lib/_sage_nf.py", "engine/py/test_audit.py", "engine/classgroup/src/proof.rs", "engine/py/python/sagebrush/nf.py", "sage-tests/test_numberfield.sage", "test/limit-sites/lib/_sage_nf.py.json", "test/limit-sites.json", "scripts/sync-python-package.sh", "scripts/docs-index-lines.mjs", "engine/Cargo.lock", ".github/workflows/ci.yml", "somewhere/new.txt"])
@@ -486,7 +497,9 @@ test("the limits census runs on engine-only, lib and src changes even when the n
   // #155's files: an engine-only change, whose node suites (which hold
   // test/limits.test.ts) were path-skipped; it merged and turned master red
   const pr155 = ["engine/hmf/Cargo.toml", "engine/hmf/src/eigen.rs", "engine/hmf/tests/eigen_stop.rs"];
-  const o = classify(pr155);
+  assert.equal(classify(pr155).census, "true");
+  // (its manifest now selects node for the benchmark locks' check (#6496); its sources alone still skip node)
+  const o = classify(pr155.slice(1));
   assert.equal(o.node, "false");
   assert.equal(o.census, "true");
   for (const f of ["lib/_magma.py", "src/runtime/ops.ts", "web/workspace/sync-ledger.ts", "test/limit-sites/lib/_magma.py.json", "test/limit-sites.json", "test/limit-registry.ts", "test/limit-sites-baseline.txt", "test/limit_sites.py", "test/limits.test.ts",
