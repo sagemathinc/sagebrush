@@ -171,6 +171,36 @@ def _same_name(a, b):
         return False
 
 
+def _interleaved_unicode(cols, na_value, n):
+    """Fill missing cells in row order before converting separate numeric blocks to Unicode."""
+    parts = [[str(v) for v in c._pd_values.tolist()] for c in cols]
+    missing = [c.isna().tolist() for c in cols]
+    count = sum(sum(mask) for mask in missing)
+    fills = []
+    if count:
+        fill = na_value
+        if isinstance(fill, np.ndarray):
+            if fill.ndim > 1:
+                raise TypeError("NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has %d dimensions" % fill.ndim)
+            fill = fill.tolist()
+        if isinstance(fill, (list, tuple, range)):
+            fills = list(fill)
+            if any(isinstance(v, (list, tuple, np.ndarray)) for v in fills):
+                raise TypeError("NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions")
+        else:
+            fills = [fill]
+        if len(fills) not in (1, count):
+            raise ValueError("NumPy boolean array indexing assignment cannot assign %d input values to the %d output values where the mask is true" % (len(fills), count))
+        fills = ["None" if v is None else bytes.decode(v, "ascii") if isinstance(v, bytes) else v for v in fills]
+        if len(fills) == 1:
+            fills = fills * count
+    values = iter(fills)
+    rows = [[next(values) if mask[i] else part[i] for part, mask in zip(parts, missing)] for i in range(n)]
+    if rows and all(all(isinstance(v, str) and v == "" for v in row) for row in rows):
+        return np.array(rows, dtype="<U2")
+    return np.array(rows, dtype=str) if n else np.empty((0, len(cols)), dtype="<U1")
+
+
 class DataFrame(object):
     """A two-dimensional table of labelled columns."""
 
@@ -409,14 +439,7 @@ class DataFrame(object):
                 a = export_as([with_na_value(c, na_value) for c in cols] if filling else cols, dtype, what, len(self))
             elif string_target and filling and interleaved:
                 # Interleaved numeric blocks fill with the original scalar before converting to strings.
-                parts = [[str(v) for v in c._pd_values.tolist()] for c in cols]
-                missing = [c.isna().tolist() for c in cols]
-                fill = na_value
-                if any(any(mask) for mask in missing):
-                    # Read bytes storage directly, and only when a missing cell needs the fill.
-                    fill = "None" if na_value is None else bytes.decode(na_value, "ascii") if isinstance(na_value, bytes) else na_value
-                rows = [[fill if mask[i] else part[i] for part, mask in zip(parts, missing)] for i in range(len(self))]
-                a = np.array(rows, dtype=str) if len(self) else np.empty((0, len(cols)), dtype="<U1")
+                a = _interleaved_unicode(cols, na_value, len(self))
             else:
                 # A homogeneous numeric block casts first: Unicode "nan" is no longer missing.
                 filled = [c if string_target and (c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool") else with_na_value(c, na_value) for c in cols] if filling else cols

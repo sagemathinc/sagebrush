@@ -1,0 +1,112 @@
+all-missing empty-bytes False <U2 (1, 2) [['', '']] AB True
+all-missing empty-bytes True <U2 (1, 2) [['', '']] AB True
+all-missing empty-str False <U2 (1, 2) [['', '']] AB True
+all-missing empty-str True <U2 (1, 2) [['', '']] AB True
+all-missing bytes-x False <U1 (1, 2) [['x', 'x']] A True
+all-missing bytes-x True <U1 (1, 2) [['x', 'x']] A True
+all-missing list2 False <U1 (1, 2) [['1', '2']] A True
+all-missing list2 True <U1 (1, 2) [['1', '2']] A True
+all-missing array2 False <U1 (1, 2) [['1', '2']] A True
+all-missing array2 True <U1 (1, 2) [['1', '2']] A True
+all-missing list1 False <U1 (1, 2) [['7', '7']] A True
+all-missing list1 True <U1 (1, 2) [['7', '7']] A True
+all-missing array0 False <U3 (1, 2) [['3.5', '3.5']] ABC True
+all-missing array0 True <U3 (1, 2) [['3.5', '3.5']] ABC True
+all-missing array32 False <U19 (1, 2) [['0.10000000149011612', '0.10000000149011612']] ABCD True
+all-missing array32 True <U19 (1, 2) [['0.10000000149011612', '0.10000000149011612']] ABCD True
+all-missing tuple2 False <U1 (1, 2) [['1', '2']] A True
+all-missing tuple2 True <U1 (1, 2) [['1', '2']] A True
+all-missing range1 False <U1 (1, 2) [['7', '7']] A True
+all-missing range1 True <U1 (1, 2) [['7', '7']] A True
+all-missing array-floats False <U19 (1, 2) [['0.10000000149011612', '2.5']] ABCD True
+all-missing array-floats True <U19 (1, 2) [['0.10000000149011612', '2.5']] ABCD True
+all-missing listnested False TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+all-missing listnested True TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+all-missing arraynested False TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+all-missing arraynested True TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+all-missing empty-list False ValueError NumPy boolean array indexing assignment cannot assign 0 input values to the 2 output values where the mask is true
+all-missing empty-list True ValueError NumPy boolean array indexing assignment cannot assign 0 input values to the 2 output values where the mask is true
+one-missing empty-bytes False <U1 (1, 2) [['1', '']] A True
+one-missing empty-bytes True <U1 (1, 2) [['1', '']] A True
+one-missing empty-str False <U1 (1, 2) [['1', '']] A True
+one-missing empty-str True <U1 (1, 2) [['1', '']] A True
+one-missing bytes-x False <U1 (1, 2) [['1', 'x']] A True
+one-missing bytes-x True <U1 (1, 2) [['1', 'x']] A True
+one-missing list2 False ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 1 output values where the mask is true
+one-missing list2 True ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 1 output values where the mask is true
+one-missing array2 False ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 1 output values where the mask is true
+one-missing array2 True ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 1 output values where the mask is true
+one-missing list1 False <U1 (1, 2) [['1', '7']] A True
+one-missing list1 True <U1 (1, 2) [['1', '7']] A True
+one-missing array0 False <U3 (1, 2) [['1', '3.5']] ABC True
+one-missing array0 True <U3 (1, 2) [['1', '3.5']] ABC True
+one-missing array32 False <U19 (1, 2) [['1', '0.10000000149011612']] ABCD True
+one-missing array32 True <U19 (1, 2) [['1', '0.10000000149011612']] ABCD True
+one-missing tuple2 False ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 1 output values where the mask is true
+one-missing tuple2 True ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 1 output values where the mask is true
+one-missing range1 False <U1 (1, 2) [['1', '7']] A True
+one-missing range1 True <U1 (1, 2) [['1', '7']] A True
+one-missing array-floats False ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 1 output values where the mask is true
+one-missing array-floats True ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 1 output values where the mask is true
+one-missing listnested False TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+one-missing listnested True TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+one-missing arraynested False TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+one-missing arraynested True TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+one-missing empty-list False ValueError NumPy boolean array indexing assignment cannot assign 0 input values to the 1 output values where the mask is true
+one-missing empty-list True ValueError NumPy boolean array indexing assignment cannot assign 0 input values to the 1 output values where the mask is true
+two-rows empty-bytes False <U2 (2, 2) [['', ''], ['', '']] AB True
+two-rows empty-bytes True <U2 (2, 2) [['', ''], ['', '']] AB True
+two-rows empty-str False <U2 (2, 2) [['', ''], ['', '']] AB True
+two-rows empty-str True <U2 (2, 2) [['', ''], ['', '']] AB True
+two-rows bytes-x False <U1 (2, 2) [['x', 'x'], ['x', 'x']] A True
+two-rows bytes-x True <U1 (2, 2) [['x', 'x'], ['x', 'x']] A True
+two-rows list2 False ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 4 output values where the mask is true
+two-rows list2 True ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 4 output values where the mask is true
+two-rows array2 False ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 4 output values where the mask is true
+two-rows array2 True ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 4 output values where the mask is true
+two-rows list1 False <U1 (2, 2) [['7', '7'], ['7', '7']] A True
+two-rows list1 True <U1 (2, 2) [['7', '7'], ['7', '7']] A True
+two-rows array0 False <U3 (2, 2) [['3.5', '3.5'], ['3.5', '3.5']] ABC True
+two-rows array0 True <U3 (2, 2) [['3.5', '3.5'], ['3.5', '3.5']] ABC True
+two-rows array32 False <U19 (2, 2) [['0.10000000149011612', '0.10000000149011612'], ['0.10000000149011612', '0.10000000149011612']] ABCD True
+two-rows array32 True <U19 (2, 2) [['0.10000000149011612', '0.10000000149011612'], ['0.10000000149011612', '0.10000000149011612']] ABCD True
+two-rows tuple2 False ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 4 output values where the mask is true
+two-rows tuple2 True ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 4 output values where the mask is true
+two-rows range1 False <U1 (2, 2) [['7', '7'], ['7', '7']] A True
+two-rows range1 True <U1 (2, 2) [['7', '7'], ['7', '7']] A True
+two-rows array-floats False ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 4 output values where the mask is true
+two-rows array-floats True ValueError NumPy boolean array indexing assignment cannot assign 2 input values to the 4 output values where the mask is true
+two-rows listnested False TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+two-rows listnested True TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+two-rows arraynested False TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+two-rows arraynested True TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+two-rows empty-list False ValueError NumPy boolean array indexing assignment cannot assign 0 input values to the 4 output values where the mask is true
+two-rows empty-list True ValueError NumPy boolean array indexing assignment cannot assign 0 input values to the 4 output values where the mask is true
+staggered empty-bytes False <U3 (2, 2) [['', '2.5'], ['1.0', '']] ABC True
+staggered empty-bytes True <U3 (2, 2) [['', '2.5'], ['1.0', '']] ABC True
+staggered empty-str False <U3 (2, 2) [['', '2.5'], ['1.0', '']] ABC True
+staggered empty-str True <U3 (2, 2) [['', '2.5'], ['1.0', '']] ABC True
+staggered bytes-x False <U3 (2, 2) [['x', '2.5'], ['1.0', 'x']] ABC True
+staggered bytes-x True <U3 (2, 2) [['x', '2.5'], ['1.0', 'x']] ABC True
+staggered list2 False <U3 (2, 2) [['1', '2.5'], ['1.0', '2']] ABC True
+staggered list2 True <U3 (2, 2) [['1', '2.5'], ['1.0', '2']] ABC True
+staggered array2 False <U3 (2, 2) [['1', '2.5'], ['1.0', '2']] ABC True
+staggered array2 True <U3 (2, 2) [['1', '2.5'], ['1.0', '2']] ABC True
+staggered list1 False <U3 (2, 2) [['7', '2.5'], ['1.0', '7']] ABC True
+staggered list1 True <U3 (2, 2) [['7', '2.5'], ['1.0', '7']] ABC True
+staggered array0 False <U3 (2, 2) [['3.5', '2.5'], ['1.0', '3.5']] ABC True
+staggered array0 True <U3 (2, 2) [['3.5', '2.5'], ['1.0', '3.5']] ABC True
+staggered array32 False <U19 (2, 2) [['0.10000000149011612', '2.5'], ['1.0', '0.10000000149011612']] ABCD True
+staggered array32 True <U19 (2, 2) [['0.10000000149011612', '2.5'], ['1.0', '0.10000000149011612']] ABCD True
+staggered tuple2 False <U3 (2, 2) [['1', '2.5'], ['1.0', '2']] ABC True
+staggered tuple2 True <U3 (2, 2) [['1', '2.5'], ['1.0', '2']] ABC True
+staggered range1 False <U3 (2, 2) [['7', '2.5'], ['1.0', '7']] ABC True
+staggered range1 True <U3 (2, 2) [['7', '2.5'], ['1.0', '7']] ABC True
+staggered array-floats False <U19 (2, 2) [['0.10000000149011612', '2.5'], ['1.0', '2.5']] ABCD True
+staggered array-floats True <U19 (2, 2) [['0.10000000149011612', '2.5'], ['1.0', '2.5']] ABCD True
+staggered listnested False TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+staggered listnested True TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+staggered arraynested False TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+staggered arraynested True TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
+staggered empty-list False ValueError NumPy boolean array indexing assignment cannot assign 0 input values to the 2 output values where the mask is true
+staggered empty-list True ValueError NumPy boolean array indexing assignment cannot assign 0 input values to the 2 output values where the mask is true
