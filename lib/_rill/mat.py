@@ -418,22 +418,10 @@ def _first_zero_pivot(data, n):
     """LAPACK's partial-pivoting LU (each column's pivot the first of largest magnitude, the column below it scaled
     by the pivot's reciprocal, as dgetrf2 and _lapack_lu: R's solve(matrix(c(5, 3, 1, 0.6000000000000001), 2)) is
     exactly singular at U[2,2], 3 * (1 / 5) cancelling where 3 / 5 doesn't, #6716): the first column whose pivot
-    is exactly 0 (1-based), or 0 when none is (the case for which a solver refused)."""
-    a = [[float(data[j * n + i]) for j in range(n)] for i in range(n)]
-    first = 0
-    for j in range(n):
-        p = max(range(j, n), key=lambda i: (abs(a[i][j]), -i))
-        if a[p][j] == 0:
-            first = first or j + 1
-            continue
-        a[j], a[p] = a[p], a[j]
-        rp = 1.0 / a[j][j] if abs(a[j][j]) >= 2.2250738585072014e-308 else None
-        for i in range(j + 1, n):
-            f = a[i][j] * rp if rp is not None else a[i][j] / a[j][j]
-            if f:
-                for k in range(j + 1, n):
-                    a[i][k] -= f * a[j][k]
-    return first
+    is exactly 0 (1-based), or 0 when none is.  The engine's unblocked elimination (lu_factors, stopping at the
+    first zero pivot): the same pivots, scaling and row updates, natively, so it costs little at any size."""
+    import _nplinalg
+    return max(0, int(_nplinalg.lu_factors(_array(data, n, n), False, False, True, True)[3]))
 
 
 def _norm1(data, n):
@@ -476,18 +464,16 @@ def solve(sess, call, args):
     exact = "Lapack routine dgesv: system is exactly singular: U[%d,%d] = 0"
 
     def lapack_lu():
-        # (R's dgesv refuses an exactly singular system before tol is looked at: a zero on the diagonal of
-        # LAPACK's LU, the first one named, where the engine's LU may not meet it, #6716)
+        # (R's dgesv refuses an exactly singular system before tol or b is looked at: a zero on the diagonal of
+        # LAPACK's LU, the first one named, where the engine's LU may not meet it, #6716; past _DGECON_MAX, R's
+        # blocked LU, whose updates round as the unblocked one's, by _first_zero_pivot at every size)
         lu = _lapack_lu(data, n) if n <= _DGECON_MAX else None
-        k = next((j + 1 for j in range(n) if lu[j][j] == 0), 0) if lu is not None else 0
+        k = next((j + 1 for j in range(n) if lu[j][j] == 0), 0) if lu is not None else _first_zero_pivot(data, n)
         if k:
             raise _method_error(exact % (k, k), call)
         return lu
 
     def engine_singular(lu, estimate, anorm):
-        k = 0 if lu is not None else _first_zero_pivot(data, n)
-        if k:
-            raise _method_error(exact % (k, k), call)
         # (the engine's LU, dividing by its pivots, met a zero that LAPACK's, scaling by their reciprocals,
         # doesn't: R 4.3.3 on LAPACK 3.12 refuses solve(matrix(c(5, 7, 3, 4.2), 2)) with its estimate, and
         # solves it with tol = 0, which is refused here)
@@ -507,18 +493,6 @@ def solve(sess, call, args):
                 out = _nplinalg.solve(_array(data, n, n), _array(b.data, n, m)).T.ravel().tolist()
             except ValueError:
                 engine_singular(lu, False, 0.0)
-            if lu is None:
-                # (past _DGECON_MAX, LAPACK's LU only for a nearly singular a, as below; with no inverse, its
-                # condition number bounded below by |a| |x| / |b| in the 1-norm, a column at a time)
-                anorm = _norm1(data, n)
-                for j in range(m):
-                    bj = sum(abs(float(e)) for e in b.data[j * n:(j + 1) * n])
-                    xj = sum(abs(e) for e in out[j * n:(j + 1) * n])
-                    if bj and not anorm * xj <= 1e8 * bj:
-                        k = _first_zero_pivot(data, n)
-                        if k:
-                            raise _method_error(exact % (k, k), call)
-                        break
             if dims(b) is None:
                 return RVector("double", out, {"names": cn} if cn is not None else None)
             return _make("double", out, n, m, cn, dimnames(b)[1])
@@ -544,12 +518,6 @@ def solve(sess, call, args):
             # finite where it doesn't, and the estimate on an infinite U would be NaN, which passes any tol)
             # (past _DGECON_MAX, the exact 1-norm product, as before: LAPACK's estimate there is tech-debt, #3540)
             rcond = 0.0 if anorm < 2.2250738585072014e-308 else 1.0 / (anorm * _norm1(inv, n))
-        if lu is None and not rcond >= 1e-8:
-            # (past _DGECON_MAX, LAPACK's LU only for a nearly singular a: a zero pivot makes L U, which is within
-            # n eps |L| |U| of a, singular, so rcond is then of the order of n eps times the growth, far below this)
-            k = _first_zero_pivot(data, n)
-            if k:
-                raise _method_error(exact % (k, k), call)
         if tol <= 0:
             return _make("double", inv, n, n, cn, rn)
         if rcond < tol:
