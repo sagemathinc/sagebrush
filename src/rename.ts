@@ -113,7 +113,7 @@ const TYPE_BUILTINS = ["object", "int", "float", "complex", "str", "bytes", "byt
 
 // What a scope's own code binds (not the bodies of the functions, lambdas, classes and comprehensions in it; a
 // comprehension's `:=` binds here), each name to its bindings: a class statement's node, or "other" (an assignment, a
-// parameter, an import, a def, a `global` or `nonlocal` declaration, ...).
+// parameter, an import, a def, ...), or "global" / "nonlocal" for a declaration.
 function scopeBindings(body: any[], params: string[] = []): Map<string, any[]> {
   const out = new Map<string, any[]>();
   const add = (id: string, b: any) => out.set(id, [...(out.get(id) ?? []), b]);
@@ -124,7 +124,7 @@ function scopeBindings(body: any[], params: string[] = []): Map<string, any[]> {
     switch (n._type) {
       case "Name": if (n.ctx?._type !== "Load") add(n.id, "other"); return;
       case "alias": add((n.asname ?? n.name).split(".")[0], "other"); return;
-      case "Global": case "Nonlocal": for (const g of n.names) add(g, "other"); return;
+      case "Global": case "Nonlocal": for (const g of n.names) add(g, n._type === "Global" ? "global" : "nonlocal"); return;
       case "FunctionDef": case "AsyncFunctionDef": add(n.name, "other"); scan([n.decorator_list, n.args?.defaults, n.args?.kw_defaults]); return;
       case "ClassDef": add(n.name, n); scan([n.decorator_list, n.bases, n.keywords]); return;
       case "Lambda": scan([n.args?.defaults, n.args?.kw_defaults]); return;
@@ -138,15 +138,46 @@ function scopeBindings(body: any[], params: string[] = []): Map<string, any[]> {
   return out;
 }
 
-// Whether a class statement's bindings make a class by `type`: no decorators (which may return anything) and no
-// keywords, and bases that are (`plain`, a name evaluated where the class is).
-const plainClasses = (defs: any[], plain: (id: string) => boolean): boolean =>
-  defs.every((d: any) => d !== "other" && !d.decorator_list?.length && !d.keywords?.length && d.bases.every((b: any) => b._type === "Name" && plain(b.id)));
+// Whether a class statement's bindings make a class by `type`: no decorators (which may return anything) but
+// dataclasses' `dataclass` (which returns a class made by the same metaclass, `types` holding "@dataclass" or
+// "@dataclasses" where the notebook binds that name only by importing it, #5497 review round 2, 4), no keywords, and
+// bases that are (`plain`, a name evaluated where the class is).
+const plainClasses = (defs: any[], plain: (id: string) => boolean, types: Set<string>): boolean =>
+  defs.every((d: any) => typeof d === "object" && d.decorator_list.every((e: any) => dataclassDecorator(e, types)) && !d.keywords?.length && d.bases.every((b: any) => b._type === "Name" && plain(b.id)));
+const dataclassDecorator = (e: any, types: Set<string>): boolean => {
+  const f = e._type === "Call" && !e.args.length ? e.func : e;
+  return f._type === "Name" ? f.id === "dataclass" && types.has("@dataclass")
+    : f._type === "Attribute" && f.attr === "dataclass" && f.value._type === "Name" && f.value.id === "dataclasses" && types.has("@dataclasses");
+};
+
+// Whether the notebook binds `dataclass` (`dataclasses`) anywhere only by `from dataclasses import dataclass` (`import
+// dataclasses`), and never assigns an attribute `dataclass`: "@dataclass", "@dataclasses" in `out`.
+function dataclassNames(trees: any[], out: Set<string>): void {
+  const bad = new Set<string>();
+  const scan = (n: any): void => {
+    if (!n || typeof n !== "object") return;
+    if (Array.isArray(n)) return n.forEach(scan);
+    switch (n._type) {
+      case "ImportFrom": for (const a of n.names) if ((a.asname ?? a.name) === "dataclass" && !(n.module === "dataclasses" && !n.level && a.name === "dataclass")) bad.add("dataclass"); return;
+      case "Import": for (const a of n.names) if ((a.asname ?? a.name.split(".")[0]) === "dataclasses" && a.name !== "dataclasses") bad.add("dataclasses"); return;
+      case "Attribute": if (n.attr === "dataclass" && n.ctx?._type !== "Load") bad.add("dataclass").add("dataclasses"); break;
+      case "Name": if (n.ctx?._type !== "Load") bad.add(n.id); break;
+      case "arg": bad.add(n.arg); break;
+      case "FunctionDef": case "AsyncFunctionDef": case "ClassDef": bad.add(n.name); break;
+      case "ExceptHandler": case "MatchAs": case "MatchStar": if (n.name) bad.add(n.name); break;
+      case "MatchMapping": if (n.rest) bad.add(n.rest); break;
+    }
+    for (const k of Object.keys(n)) if (k !== "_type") scan(n[k]);
+  };
+  scan(trees.map((t) => t.body));
+  for (const id of ["dataclass", "dataclasses"]) if (!bad.has(id)) out.add("@" + id);
+}
 
 // The global names that are surely classes made by `type` in the notebook whose module trees are given (null: one could
 // not be read, as a cell with a magic, which may bind anything): a builtin above that no cell binds, or a name every
 // cell binds only by module-level class statements without decorators or keywords whose bases are such names (a
-// function's `global` declaration of it is another binding).  A class whose bases are all these gets its namespace from
+// function or class body declaring it `global` and binding it there binds it too; a declaration alone does not, #5497
+// review round 2, 3).  A class whose bases are all these gets its namespace from
 // `type.__prepare__`, which is empty; any other base may bring a metaclass, whose `__prepare__` may hold a name the
 // class body reads (#5497).
 function typeClasses(trees: any[] | null): Set<string> {
@@ -156,7 +187,9 @@ function typeClasses(trees: any[] | null): Set<string> {
   const globals = (n: any): void => {
     if (!n || typeof n !== "object") return;
     if (Array.isArray(n)) return n.forEach(globals);
-    if (n._type === "Global") for (const g of n.names) binds.set(g, [...(binds.get(g) ?? []), "other"]);
+    if (BINDING_TYPES.has(n._type)) {
+      for (const [g, b] of scopeBindings(n.body)) if (b.includes("global") && b.some((d) => d !== "global")) binds.set(g, [...(binds.get(g) ?? []), "other"]);
+    }
     for (const k of Object.keys(n)) if (k !== "_type") globals(n[k]);
   };
   for (const t of trees) {
@@ -164,11 +197,12 @@ function typeClasses(trees: any[] | null): Set<string> {
     globals(t.body);
   }
   for (const b of TYPE_BUILTINS) if (!binds.has(b)) out.add(b);
+  dataclassNames(trees, out);
   // (to a fixed point: a cycle of classes is not one)
   for (let grew = true; grew; ) {
     grew = false;
     for (const [id, defs] of binds) {
-      if (!out.has(id) && plainClasses(defs, (b) => out.has(b))) { out.add(id); grew = true; }
+      if (!out.has(id) && plainClasses(defs, (b) => out.has(b), out)) { out.add(id); grew = true; }
     }
   }
   return out;
@@ -214,35 +248,53 @@ function occurrences(tree: any, name: string, lines: string[], types: Set<string
   // prepared, then the scopes around it, but no other class's), the enclosing functions', then the module's (`types`),
   // #5497 review 2, 4, 6.  (A class body binding it anywhere: that class statement, and what it reads before it, may
   // be either.)
-  const plainAt = (id: string, at: [any, string][], seen: Set<any>, here?: any): boolean => {
+  // (a scope's bindings, by its node; a class's typeNamespace, by its node, false while it is being found: a cycle is not
+  // one; each found once, not again for each path to it, #5497 review round 2, 2)
+  const bindings = new Map<any, Map<string, any[]>>(), namespaces = new Map<any, boolean>();
+  const bindingsOf = (s: any): Map<string, any[]> => {
+    if (!bindings.has(s)) bindings.set(s, scopeBindings(s.body, s._type === "ClassDef" ? [] : params(s.args)));
+    return bindings.get(s)!;
+  };
+  const plainAt = (id: string, at: [any, string][], here?: any): boolean => {
     let innermost = true;
     for (let j = at.length - 1; j >= 0; j--) {
       const [s, k] = at[j];
       if (k !== "body" || !BINDING_TYPES.has(s._type)) continue;
       const scope = at.slice(0, j + 1);
+      const b = bindingsOf(s).get(id);
       if (s._type === "ClassDef") {
         if (!innermost) continue;
         innermost = false;
-        const b = scopeBindings(s.body).get(id);
-        if (b && !plainBound(b, scope, seen)) return false;
-        if (!typeNamespace(s, at.slice(0, j), seen)) return false;
-        // (bound only by class statements of the body before the one read here: that binding; else maybe the outer one)
+        if (!typeNamespace(s, at.slice(0, j))) return false;
+        if (b?.includes("nonlocal")) return false;
+        if (b?.includes("global")) return types.has(id);
+        if (!b) continue;
+        if (!plainBound(b, scope)) return false;
+        // (bound only by class statements of the body before the one read here: that binding; else maybe the module's,
+        // never an enclosing function's (a name a class body binds is read from the module before), review round 2, 1)
         const stmt = s.body.indexOf(j + 1 < at.length ? at[j + 1][0] : here);
-        if (b && stmt >= 0 && b.every((d) => s.body.indexOf(d) >= 0 && s.body.indexOf(d) < stmt)) return true;
-        continue;
+        if (stmt >= 0 && b.every((d) => s.body.indexOf(d) >= 0 && s.body.indexOf(d) < stmt)) return true;
+        return types.has(id);
       }
       innermost = false;
-      const b = scopeBindings(s.body, params(s.args)).get(id);
-      if (b) return plainBound(b, scope, seen);
+      if (b?.includes("nonlocal")) return false;
+      if (b?.includes("global")) return types.has(id);
+      if (b) return plainBound(b, scope);
     }
     return types.has(id);
   };
-  const plainBound = (defs: any[], scope: [any, string][], seen: Set<any>): boolean =>
-    plainClasses(defs, () => true) && defs.every((d) => !seen.has(d) && d.bases.every((b: any) => plainAt(b.id, scope, new Set([...seen, d]), d)));
+  const plainBound = (defs: any[], scope: [any, string][]): boolean =>
+    plainClasses(defs, () => true, types) && defs.every((d) => typeNamespace(d, scope));
   // whether class statement `c` (with its ancestors `at`) gets its namespace from `type.__prepare__`: no keywords, and
   // bases surely made by `type` (else a metaclass, its own or a base's, may prepare one holding any name, #5497)
-  const typeNamespace = (c: any, at: [any, string][], seen: Set<any> = new Set()): boolean =>
-    !c.keywords?.length && c.bases.every((b: any) => b._type === "Name" && plainAt(b.id, at, seen, c));
+  const typeNamespace = (c: any, at: [any, string][]): boolean => {
+    const known = namespaces.get(c);
+    if (known !== undefined) return known;
+    namespaces.set(c, false);
+    const r = !c.keywords?.length && c.bases.every((b: any) => b._type === "Name" && plainAt(b.id, at, c));
+    namespaces.set(c, r);
+    return r;
+  };
   // the position of a def's or class's name: after "def " / "class " on its line
   const defName = (n: any): [number, number] | null => {
     const text = lines[n.lineno - 1] ?? "";

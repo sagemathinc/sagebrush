@@ -571,6 +571,24 @@ test("#5497 review: a class's base is looked up as CPython does (decorators, enc
   // builtin refuses (Sage prints 2, 9, x)
   assert.deepEqual(run(["class B: pass", "x=1", "x=2", "print(x)", "var('x')\nclass C(B): print(x)", "print(x)"], "sage"), { c2: `x${P}2=2`, c3: `print(x${P}2)`, c4: `x${P}3 = SR.var("x")\nclass C(B): print(x${P}3)`, c5: `print(x${P}3)` });
   assert.equal(run([S + "object = Special", "x=1", "x=2", "print(x)", "var('x')\nclass C(object): print(x)", "print(x)"], "sage"), null);
+  // (round 2) 1: a class body binding the base later reads the module's before, never the function's (CPython 9):
+  // refused; bound before, it is the class body's own (CPython 2)
+  const MB = "class M(type):\n    __prepare__ = lambda *a: {'x': 9}\nclass B(metaclass=M): pass";
+  assert.equal(run([MB, "x=1", "x=2", "def f():\n    class B: pass\n    class Outer:\n        class C(B): print(x)\n        class B: pass\nf()"]), null);
+  assert.equal(run([MB, "x=1", "x=2", "def f():\n    class Outer:\n        class B: pass\n        class C(B): print(x)\nf()"])?.c3, `def f():\n    class Outer:\n        class B: pass\n        class C(B): print(x${P}2)\nf()`);
+  // 2: a long chain of local classes, each with two bases, is looked up once per class, not once per path
+  const chain = ["def f():", "    class B0: pass", "    class B1(B0): pass", ...Array.from({ length: 38 }, (_, i) => `    class B${i + 2}(B${i + 1}, B${i}): pass`), "    class C(B39): print(x)", "f()"].join("\n");
+  const t0 = Date.now();
+  assert.equal(run(["x=1", "x=2", chain])?.c2, chain.replace("print(x)", `print(x${P}2)`));
+  assert.ok(Date.now() - t0 < 5000, `${Date.now() - t0} ms`);
+  // 3: a function's `global object` that only reads it does not rebind the builtin (CPython 2); one that binds it does
+  assert.equal(run(["def identity():\n    global object\n    return object", "x=1", "x=2", "class C(object): print(x)"])?.c3, `class C(object): print(x${P}2)`);
+  assert.equal(run(["def rebind():\n    global object\n    object = 1", "x=1", "x=2", "class C(object): print(x)"]), null);
+  // 4: dataclasses' dataclass returns a class made by `type` (CPython 2); a `dataclass` the notebook defines may not
+  const dc = "from dataclasses import dataclass\n@dataclass\nclass B:\n    n: int = 5";
+  assert.equal(run([dc, "x=1", "x=2", "class C(B): print(x)"])?.c3, `class C(B): print(x${P}2)`);
+  assert.equal(run(["import dataclasses\n@dataclasses.dataclass(slots=True)\nclass B:\n    n: int = 5", "x=1", "x=2", "class C(B): print(x)"])?.c3, `class C(B): print(x${P}2)`);
+  assert.equal(run([S + "def dataclass(cls): return Special\n@dataclass\nclass B: pass", "x=1", "x=2", "class C(B): print(x)"]), null);
 });
 
 test("B1303 re-land with #5436: Sage boards through the scheduler (a soft var() cell before the second definition reads, one after it defines)", () => {
