@@ -724,6 +724,15 @@ test("the entry Worker's deploy: prod only after the dev evidence, master only, 
   // (no preflight: the deploy would be the first thing to meet a scope gap)
   refusesEn(enOnce("        run: bash web/cloud/deploy/cocalc-entry.sh preflight prod\n", "        run: echo skipped\n"), /doesn't run cocalc-entry\.sh preflight, deploy and smoke prod, in that order/);
   refusesEn(enOnce("        run: bash web/cloud/deploy/cocalc-entry.sh smoke prod\n", "        run: echo none\n"), /doesn't run cocalc-entry\.sh preflight, deploy and smoke prod/);
+  // (dev's bay URL: the repository variable, in exactly the dev preflight's and deploy's env; none in prod's)
+  const bayVar = "          SB_DEV_BAY_URL: ${{ vars.SB_DEV_BAY_URL }}\n";
+  assert.equal(enReal.split(bayVar).length, 3);
+  refusesEn(enReal.replace(bayVar, ""), /job deploy-dev: SB_DEV_BAY_URL isn't exactly .* in exactly the preflight's and the deploy's env/);
+  refusesEn(enReal.slice(0, enReal.lastIndexOf(bayVar)) + enReal.slice(enReal.lastIndexOf(bayVar) + bayVar.length), /job deploy-dev: SB_DEV_BAY_URL isn't exactly/);
+  refusesEn(enReal.replace(bayVar, "          SB_DEV_BAY_URL: https://bay.example\n"), /job deploy-dev: SB_DEV_BAY_URL isn't exactly/);
+  refusesEn(enOnce("        run: bash web/cloud/deploy/cocalc-entry.sh smoke dev\n", "        env:\n" + bayVar + "        run: bash web/cloud/deploy/cocalc-entry.sh smoke dev\n"), /job deploy-dev: SB_DEV_BAY_URL isn't exactly/);
+  refusesEn(enOnce("          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n        run: bash web/cloud/deploy/cocalc-entry.sh preflight prod\n", "          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n" + bayVar + "        run: bash web/cloud/deploy/cocalc-entry.sh preflight prod\n"), /job deploy-prod names a bay URL variable/);
+  refusesEn(enOnce("          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n        run: bash web/cloud/deploy/cocalc-entry.sh preflight prod\n", "          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n          SB_BAY_URL: https://bay.example\n        run: bash web/cloud/deploy/cocalc-entry.sh preflight prod\n"), /job deploy-prod names a bay URL variable/);
   refusesEn(enOnce("        run: node web/cloud/deploy/entry-config.mjs --check\n", "        run: echo skipped\n"), /job build doesn't check wrangler\.jsonc's targets/);
   // (the evidence script's zero-match refusal removed or softened, or its set -e dropped)
   const refusal = `          [ "$n" -ge 1 ] || { echo "::error::no successful dev run of cloud-entry for $SHA: dispatch target dev at this commit first, and prod once it passes"; exit 1; }\n`;

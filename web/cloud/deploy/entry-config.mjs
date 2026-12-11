@@ -3,17 +3,24 @@
 // zone_id.  The routes name their zone by zone_id, never zone_name: the deploy tokens have no Zone: Read, so neither
 // wrangler nor the preflight may look a zone up by name.  A zone id that isn't 32 lowercase hex (the placeholders the
 // file holds until the real ids are filled in) is refused, loudly, here, in the workflow's build job and in its test;
-// so is a target without its own SB_BAY_URL (an https origin, no path, not the other target's) or its own SB_RATE
-// Rate Limiting binding (a namespace not the other target's), and any SB_PROXY_SECRET key in the file (a Worker
-// secret only).
+// so is a prod SB_BAY_URL other than the reviewed PROD_BAY_URL, a dev one in the file at all (dev's comes from the
+// repository variable SB_DEV_BAY_URL, checked by devBayProblem), a target without its own SB_RATE Rate Limiting binding
+// (a namespace not the other target's), and any SB_PROXY_SECRET key in the file (a Worker secret only).
 //   node web/cloud/deploy/entry-config.mjs <dev|prod>   prints "<worker> <zone_id> <zone name>"; exit 1 on a problem
 //   node web/cloud/deploy/entry-config.mjs --check      both targets; exit 1 on a problem
 //   node web/cloud/deploy/entry-config.mjs routes <dev|prod> <file> [--deployed]   a zone's Workers routes answer
 //                                                        checked (routeProblems, below); exit 1 on a problem
+//   node web/cloud/deploy/entry-config.mjs dev-bay      the repository variable SB_DEV_BAY_URL (from the environment)
+//                                                        checked (devBayProblem); exit 1 on a problem
+//   node web/cloud/deploy/entry-config.mjs csp <dev|prod> <_headers>   the built app page's connect-src checked for the
+//                                                        target (connectProblems); exit 1 on a problem
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 export const ENTRY_CONFIG = "web/cocalc-entry-worker/wrangler.jsonc";
+/** Prod's bay (B v4.7 §6.3): the reviewed constant, and the only value wrangler.jsonc's top level may hold. */
+export const PROD_BAY_URL = "https://cocalc.ai";
+const HTTPS_ORIGIN = /^https:\/\/[a-z0-9.-]+$/;
 export const TARGETS = {
   dev: { worker: "sagebrush-cocalc-entry-dev", zone: "sagebrushusercontent.dev" },
   prod: { worker: "sagebrush-cocalc-entry", zone: "sagebrushusercontent.com" },
@@ -47,7 +54,49 @@ export function parseJsonc(text) {
   return JSON.parse(pass(noComments, (src, i) => [src[i] === "," && /^\s*[}\]]/.test(src.slice(i + 1)) ? "" : src[i], 0]));
 }
 
-/** { worker, zoneId, zone, pattern } of one target, or throws naming the problem. */
+/** Why the repository variable SB_DEV_BAY_URL can't be dev's bay (null if it can): it must be set, an https origin with
+ * no port, path or query, and not prod's. */
+export function devBayProblem(value) {
+  const owner = "set the repository variable SB_DEV_BAY_URL (Settings, Secrets and variables, Actions, Variables) to the dev bay's public base URL, https://<host> with no path (the owner's step); nothing was deployed";
+  if (!value) return `SB_DEV_BAY_URL is empty: ${owner}`;
+  if (!HTTPS_ORIGIN.test(value)) return `SB_DEV_BAY_URL is not an https origin without a port, path or query: ${owner}`;
+  if (value === PROD_BAY_URL) return `SB_DEV_BAY_URL is prod's bay (${PROD_BAY_URL}): dev has its own; ${owner}`;
+  return null;
+}
+
+// The built app page's connect-src (_headers' "/" and "/index.html" rules). Wide is allowed on dev only, as an
+// interim; prod needs 'self' plus exact origins or the fixed host pattern(s) below. No pattern is fixed yet: the host's
+// connect origin is known only at run time (the exchange's host.connect_url), and CoCalc's side names the pattern its
+// hosts are served under. Until then, the prod deploy is refused here, with the reason.
+export const PROD_CONNECT_PATTERNS = [];
+/** The problems with the app page's connect-src for the target: on prod, a bare scheme source (https:, http:, wss:,
+ * ws:, data:, blob:, any scheme) or a wildcard (in its host or port) that isn't one of patterns. Dev: none. */
+export function connectProblems(headers, target, patterns = PROD_CONNECT_PATTERNS) {
+  const policies = [];
+  let path = null;
+  for (const line of String(headers).split("\n")) {
+    if (line.startsWith("#") || !line.trim()) continue;
+    if (!/^\s/.test(line)) { path = line.trim(); continue; }
+    const m = /^\s+Content-Security-Policy:\s*(.*)$/i.exec(line);
+    if (m && (path === "/" || path === "/index.html")) policies.push(m[1]);
+  }
+  if (policies.length !== 2) return [`the built _headers have ${policies.length} policies for the app page (/ and /index.html), not 2`];
+  if (target !== "prod") return [];
+  const p = [];
+  for (const policy of policies) {
+    const dir = policy.split(";").map((d) => d.trim().split(/\s+/)).find((d) => d[0].toLowerCase() === "connect-src");
+    if (!dir) { p.push("the app page's policy has no connect-src (default-src would decide)"); continue; }
+    for (const src of dir.slice(1)) {
+      if (src === "'self'" || src === "'none'" || patterns.includes(src)) continue;
+      if (/^[a-z][a-z0-9+.-]*:$/i.test(src)) p.push(`a bare scheme source ${src}`);
+      else if (src.includes("*")) p.push(`a wildcard source ${src}`);
+    }
+  }
+  if (!p.length) return [];
+  return [`the app page's CSP must be narrowed to 'self' plus the fixed host pattern before PROD: its connect-src has ${[...new Set(p)].join(", ")} (B v4.7 §6.6; wide is an interim allowed on dev only)`];
+}
+
+/** { worker, zoneId, zone, pattern, bayUrl (prod's; dev's is the repository variable) } of one target, or throws. */
 export function entryTarget(text, target) {
   const want = TARGETS[target];
   if (!want) throw new Error(`no target ${target} (dev or prod)`);
@@ -67,12 +116,12 @@ export function entryTarget(text, target) {
   for (const [name, env] of Object.entries(cfg.env ?? {})) {
     for (const k of ["workers_dev", "preview_urls"]) if (k in (env ?? {}) && env[k] !== false) throw new Error(`${ENTRY_CONFIG}: env.${name}'s ${k} is ${JSON.stringify(env[k])}: only false (or left out)`);
   }
-  // (the page sessions' bay, worker.mjs: SB_BAY_URL in the target's own vars, exactly an https origin, and not the other
-  // target's; the proxy secret never in this file, under any name's key, at any level: it is a Worker secret only)
-  const bay = (s) => s?.vars?.SB_BAY_URL;
-  const bayUrl = bay(sect);
-  if (typeof bayUrl !== "string" || !/^https:\/\/[a-z0-9.-]+$/.test(bayUrl)) throw new Error(`${ENTRY_CONFIG}: the ${target} vars' SB_BAY_URL is ${JSON.stringify(bayUrl ?? null)}, not an https origin with no path (the bay's public base URL, B v4.4 §6.3)`);
-  if (bay(cfg) === bay(cfg.env?.dev)) throw new Error(`${ENTRY_CONFIG}: dev and prod have the same SB_BAY_URL (${bayUrl}): each environment has its own bay`);
+  // (the page sessions' bay, worker.mjs: prod's SB_BAY_URL exactly PROD_BAY_URL; dev's never in this file, so wrangler
+  // takes it only from --var, the repository variable SB_DEV_BAY_URL (devBayProblem); the proxy secret never in this
+  // file, under any name's key, at any level: it is a Worker secret only)
+  if (cfg.vars?.SB_BAY_URL !== PROD_BAY_URL) throw new Error(`${ENTRY_CONFIG}: the prod vars' SB_BAY_URL is ${JSON.stringify(cfg.vars?.SB_BAY_URL ?? null)}, not the reviewed ${PROD_BAY_URL} (B v4.7 §6.3)`);
+  if (cfg.env?.dev?.vars && "SB_BAY_URL" in cfg.env.dev.vars) throw new Error(`${ENTRY_CONFIG}: env.dev names an SB_BAY_URL: dev's comes only from the repository variable SB_DEV_BAY_URL (cloud-entry.yml passes it to wrangler), never from this file`);
+  const bayUrl = target === "prod" ? PROD_BAY_URL : null;
   // (and SB_RATE, the routes' Rate Limiting binding: without it worker.mjs answers 503. Exactly one, in the target's own
   // ratelimits, a numeric namespace not the other target's, a positive limit per 10 or 60 s)
   const rate = (s) => (s?.ratelimits ?? []).filter((b) => b?.name === "SB_RATE");
@@ -98,7 +147,7 @@ export function servesProjectHosts(pattern, zone) {
 }
 /** The problems with a zone's Workers routes list (the API's answer body) for a target: any route (a pattern in any
  * case, any wider wildcard, a single project's host; a route with no Worker disables Workers there) that would serve
- * the target's hosts and isn't the target Worker's.  With deployed: also the target's own route must be there, its
+ * the target's hosts and isn't the target Worker's, and any route of the target Worker's but exactly its pattern.  With deployed: also the target's own route must be there, its
  * Worker's. */
 export function routeProblems(body, target, { deployed = false } = {}) {
   const { worker, zone } = TARGETS[target];
@@ -108,6 +157,8 @@ export function routeProblems(body, target, { deployed = false } = {}) {
   const p = [];
   for (const r of routes) {
     if (servesProjectHosts(r?.pattern, zone) && (r.script ?? "") !== worker) p.push(`the route ${r.pattern} is held by ${r.script ? `another Worker (${r.script})` : "no Worker (Workers disabled there)"}, not ${worker}, and would serve this Worker's hosts on ${zone}`);
+    // (and this Worker on no route of the zone but exactly its own pattern)
+    if (r?.script === worker && r.pattern !== pattern) p.push(`the route ${r.pattern} is attached to ${worker}, which may serve only ${pattern}: remove it in the Cloudflare dashboard (Workers & Pages, ${worker}, Settings, Domains & Routes)`);
   }
   if (deployed && !routes.some((r) => routeHost(r?.pattern) === routeHost(pattern) && String(r.pattern).replace(/^[^/]*/, "") === "/*" && r.script === worker)) p.push(`the route ${pattern} isn't ${worker}'s`);
   return p;
@@ -125,6 +176,22 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       try { body = JSON.parse(readFileSync(file, "utf8")); } catch {}
       const p = routeProblems(body, target, { deployed: flag === "--deployed" });
       if (p.length) { console.log(p.join("; ")); process.exit(1); }
+      process.exit(0);
+    }
+    if (arg === "dev-bay") {
+      const why = devBayProblem(process.env.SB_DEV_BAY_URL ?? "");
+      if (why) throw new Error(why);
+      console.log("ok: SB_DEV_BAY_URL is an https origin, not prod's");
+      process.exit(0);
+    }
+    if (arg === "csp") {
+      const [, , , target, file] = process.argv;
+      if (!TARGETS[target]) throw new Error(`no target ${target} (dev or prod)`);
+      let text = "";
+      try { text = readFileSync(file, "utf8"); } catch {}
+      const p = connectProblems(text, target);
+      if (p.length) throw new Error(p.join("; "));
+      console.log(`ok: the app page's connect-src (${target})`);
       process.exit(0);
     }
     const text = readFileSync(root + ENTRY_CONFIG, "utf8");

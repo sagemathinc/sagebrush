@@ -2,13 +2,15 @@
 // ci: inline (cloud-entry.yml, before each deploy of this Worker)
 // The p-<k> entry's Worker (worker.mjs): only a project origin is served, only GET and HEAD for the files, and what it
 // serves is the assets binding's answer untouched (the build's _headers are the single source of the entry's headers).
-// The page sessions' routes (B v4.4 §6, §7/§8, §9, §11; as relayed, sha256 6d2e8dfc..., 36749 bytes): POST /__sb/{exchange,renew,signout} against a stub
+// The page sessions' routes (B v4.7 §6, §7/§8, §9, §11; sha256 9582b17c..., 46342 bytes): POST
+// /__sb/{exchange,renew,signout} against a stub
 // bay (a fake fetch) and a fake Rate Limiting binding: the shared refusals, hostile bodies, the forwarded request
 // (exactly SB_BAY_URL/api/sagebrush/<op>, exactly three headers, exactly the body fields), the __Host-sbr cookie's
 // attributes, its clearing on a revoked renew and a sign-out's terminal 200 and never on an exchange, the allowlisted answers (no "cookie" key or
 // cookie value in any body), and no console output at all.
 // Then the no-secret scan (SEC (3)): the Worker's source, wrangler.jsonc and the built assets (web/dist-cocalc, when
 // built; always in cloud-entry.yml's build job, which runs this after building it) hold no secret-shaped value.
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -50,7 +52,7 @@ ok(HOST_RE.test(`p-${K}.sagebrushusercontent.com`) && !HOST_RE.test(`p-${K}.sage
 
 ok(answers.length >= 20 && answers.every((x) => !x.headers.has("set-cookie")), "sec2 U1: no answer here (served, 404 or 405) sets a cookie; the build's _headers refuse one (web/cocalc-entry.mts)", answers.length);
 
-// ---- the app URL, no persistence, and no cookie past the Worker (B v4.4 §2, §6.5)
+// ---- the app URL, no persistence, and no cookie past the Worker (B v4.7 §2, §6.5)
 {
   const app = `https://p-${K}.sagebrushusercontent.com/?project=4f1c2d3e-5a6b-4c7d-8e9f-0a1b2c3d4e5f&path=notes%2Fweek%201.ipynb`;
   ok((await get(app)) === answer && asked.at(-1).url === app, "the app URL, /?project=<id>&path=<file>: the assets binding's page, the query kept");
@@ -85,7 +87,7 @@ async function sb(op, { method = "POST", origin = ORIGIN, x = "1", cookie, body 
   if (origin !== null) h.Origin = origin;
   if (x !== null) h["X-Sagebrush"] = x;
   if (cookie !== undefined) h.Cookie = cookie;
-  const req = new Request(`${host}/__sb/${op}`, { method, headers: h, ...(method === "POST" || method === "PUT" ? { body: typeof body === "string" ? body : JSON.stringify(body) } : {}) });
+  const req = new Request(`${host}/__sb/${op}`, { method, headers: h, ...(method === "POST" || method === "PUT" ? { body: typeof body === "string" || body instanceof Uint8Array ? body : JSON.stringify(body) } : {}) });
   const res = await call(req, e);
   const text = await res.text();
   let json = null;
@@ -181,7 +183,7 @@ const renewed = { token: TOKEN, exp: 2, caps: ["run"], sid: "s2", project_id: PI
   for (const reason of ["ended", "weekly", "idle", "cocalc_session", "unshared", "moved", "evicted", "code_invalid", "unknown_bay"]) {
     bay = () => Response.json({ revoked: true, reason, error: "revoked", code: "SID_DEAD" }, { status: 401 });
     x = await sb("renew", { cookie: C });
-    ok(x.status === 401 && x.json?.revoked === true && x.json?.reason === reason && x.setCookie.join() === CLEAR, `renew: the bay's 401 {revoked: true, reason: ${reason}}: 401, Set-Cookie __Host-sbr=; ...; Max-Age=0 exactly`, x.setCookie);
+    ok(x.status === 401 && x.json?.revoked === true && x.json?.reason === reason && x.json?.code === "REVOKED" && x.setCookie.join() === CLEAR, `renew: the bay's 401 {revoked: true, reason: ${reason}}: 401, Set-Cookie __Host-sbr=; ...; Max-Age=0 exactly`, x.setCookie);
     x = await sb("exchange", { cookie: C });
     ok(x.status === 401 && x.json?.revoked === true && x.json?.reason === reason && x.setCookie.length === 0, `exchange with a live cookie: the bay's 401 {revoked: true, reason: ${reason}}: 401, the cookie left intact (no Set-Cookie)`, x.setCookie);
   }
@@ -209,19 +211,19 @@ const renewed = { token: TOKEN, exp: 2, caps: ["run"], sid: "s2", project_id: PI
       ok(x.status === status && JSON.stringify(x.json) === JSON.stringify(body) && x.setCookie.length === 0, `${op}: the bay's ${status} ${body.code} passed through, the cookie never cleared`, x.status);
     }
   }
-  // (§6.2, from v4.3: the Worker's own answers for no cookie, a malformed one, or two)
+  // (§6.2: the Worker's own answers for no cookie, a malformed one, or two)
   calls.length = 0;
   for (const cookie of [undefined, "other=1"]) {
     x = await sb("renew", { cookie });
     ok(x.status === 401 && x.json?.revoked === true && x.json?.reason === "no_cookie" && x.setCookie.length === 0, `renew with ${cookie ? "another cookie only" : "no cookie"}: 401 {revoked: true, reason: no_cookie}, nothing cleared`, x.status);
     x = await sb("signout", { cookie });
-    ok(x.status === 200 && x.setCookie.join() === CLEAR, `sign-out with ${cookie ? "another cookie only" : "no cookie"}: 200, Max-Age=0`, x.status);
+    ok(x.status === 200 && JSON.stringify(x.json) === '{"signed_out":true}' && x.setCookie.length === 0, `sign-out with ${cookie ? "another cookie only" : "no cookie"}: 200 {signed_out: true}, nothing to clear (no Set-Cookie)`, x.status);
   }
   for (const bad of ["__Host-sbr=", `__Host-sbr=${CODE}`, "__Host-sbr=sbr1.bay-7", `__Host-sbr=sbr1.BAY.${b64(43)}`, `__Host-sbr=${VALUE}x`, `${C}; __Host-sbr=sbr1.other.${b64(43)}`, `${C}; ${C}`]) {
     x = await sb("renew", { cookie: bad });
     ok(x.status === 401 && x.json?.revoked === true && x.json?.reason === "malformed_cookie" && x.setCookie.join() === CLEAR, `renew with ${bad.includes("; ") ? "two __Host-sbr" : "a malformed value"}: 401 {revoked: true, reason: malformed_cookie}, Max-Age=0`, x.status);
     x = await sb("signout", { cookie: bad });
-    ok(x.status === 200 && x.setCookie.join() === CLEAR, `sign-out with ${bad.includes("; ") ? "two __Host-sbr" : "a malformed value"}: 200, Max-Age=0`, x.status);
+    ok(x.status === 200 && JSON.stringify(x.json) === '{"signed_out":true}' && x.setCookie.join() === CLEAR, `sign-out with ${bad.includes("; ") ? "two __Host-sbr" : "a malformed value"}: 200 {signed_out: true}, Max-Age=0`, x.status);
   }
   ok(calls.length === 0, "…none forwarded");
   // (two overlapping renews on one cookie both succeed; each is forwarded, neither waits on the other)
@@ -235,7 +237,7 @@ const renewed = { token: TOKEN, exp: 2, caps: ["run"], sid: "s2", project_id: PI
   ok(x.status === 403 && x.json?.code === "ORIGIN_MISMATCH" && x.setCookie.length === 0, "renew: p-<j>'s cookie on p-<k>: the bay sees p-<k>'s origin and refuses (403 ORIGIN_MISMATCH), the cookie kept", x.status);
 }
 {
-  // sign-out (v4.4 §6.4): Max-Age=0 only on a terminal 200; every other answer keeps the cookie
+  // sign-out (§6.4, §9): Max-Age=0 only on a terminal 200; every other answer keeps the cookie
   calls.length = 0;
   for (const [what, make, status, clears] of [["200", () => Response.json({ ok: true, cookie: VALUE }), 200, true], ["204", () => new Response(null, { status: 204 }), 200, true], ["200 saying revoked (an ended cookie, §9)", () => Response.json({ ok: true, revoked: true }), 200, true],
     ["401", () => Response.json({ revoked: true, reason: "ended" }, { status: 401 }), 401, false], ["403 ORIGIN_MISMATCH", () => Response.json({ error: "x", code: "ORIGIN_MISMATCH" }, { status: 403 }), 403, false],
@@ -247,12 +249,19 @@ const renewed = { token: TOKEN, exp: 2, caps: ["run"], sid: "s2", project_id: PI
     ok(x.status === status && x.setCookie.join() === (clears ? CLEAR : "") && !x.text.includes("sbr1.") && !x.text.includes("cookie"), `sign-out, the bay ${what}: ${status}, ${clears ? "Set-Cookie Max-Age=0" : "the cookie kept (no Set-Cookie)"}`, [x.status, x.setCookie.length]);
   }
   ok(calls.length === 10, "…each forwarded once");
+  // (§9: the terminal 200 is {signed_out: true}, the ingress's unknown_bay among them; only its keys reach the page)
+  for (const [what, b, want] of [["{signed_out: true}", { signed_out: true }, { signed_out: true }], ["unknown_bay", { signed_out: true, reason: "unknown_bay", cookie: VALUE, extra: 1 }, { signed_out: true, reason: "unknown_bay" }], ["an unknown cookie (§9: terminal, no inter-bay call)", { signed_out: true }, { signed_out: true }], ["an ended cookie", { signed_out: true }, { signed_out: true }], ["an empty 200", {}, { signed_out: true }]]) {
+    bay = () => Response.json(b);
+    const x = await sb("signout", { cookie: C });
+    ok(x.status === 200 && JSON.stringify(x.json) === JSON.stringify(want) && x.setCookie.join() === CLEAR, `sign-out, the bay's 200 ${what}: ${JSON.stringify(want)}, Max-Age=0`, x.json);
+  }
   for (const [what, opts, status] of [["no SB_PROXY_SECRET", { e: senv({ SB_PROXY_SECRET: undefined }) }, 503], ["no SB_RATE", { e: senv({ SB_RATE: undefined }) }, 503], ["a rate limit", { e: senv({ SB_RATE: { limit: async () => ({ success: false }) } }) }, 429]]) {
     const x = await sb("signout", { cookie: C, ...opts });
     ok(x.status === status && x.setCookie.length === 0, `sign-out refused by the Worker (${what}): ${status}, the cookie kept`, x.status);
   }
+  const before = calls.length;
   const x = await sb("signout", { cookie: C, origin: `https://p-${J}.sagebrushusercontent.com` });
-  ok(x.status === 403 && x.setCookie.length === 0 && calls.length === 10, "sign-out from another origin: 403, nothing cleared, nothing forwarded");
+  ok(x.status === 403 && x.setCookie.length === 0 && calls.length === before, "sign-out from another origin: 403, nothing cleared, nothing forwarded");
 }
 {
   // the shared refusals, each on its own, nothing forwarded and no cookie set (§6.1, §11)
@@ -290,7 +299,8 @@ const renewed = { token: TOKEN, exp: 2, caps: ["run"], sid: "s2", project_id: PI
   for (const [what, body] of [["no body", ""], ["not JSON", "code=x"], ["an array", [CODE]], ["a string", JSON.stringify("x")], ["no code", { verifier: VERIFIER }], ["no verifier", { code: CODE }], ["an empty verifier", { code: CODE, verifier: "" }],
     ["a short verifier", { code: CODE, verifier: b64(42) }], ["a verifier with a dot", { code: CODE, verifier: b64(42) + "." }], ["a cookie value as the code", { code: VALUE, verifier: VERIFIER }],
     ["a code without its bay", { code: `sbc1..${b64(43)}`, verifier: VERIFIER }], ["a code with an upper-case bay", { code: `sbc1.Bay.${b64(43)}`, verifier: VERIFIER }], ["a bay id of 41", { code: `sbc1.${"b".repeat(41)}.${b64(43)}`, verifier: VERIFIER }],
-    ["a code of 44", { code: `${CODE}A`, verifier: VERIFIER }], ["a numeric code", { code: 1, verifier: VERIFIER }], ["a body of 1025 bytes", padded]]) {
+    ["a code of 44", { code: `${CODE}A`, verifier: VERIFIER }], ["a numeric code", { code: 1, verifier: VERIFIER }], ["a body of 1025 bytes", padded],
+    ["a body of 1025 bytes in fewer characters (é is two bytes)", { ...padded, pad: "é" + padded.pad.slice(2) }], ["bytes that aren't UTF-8", Buffer.from([0x7b, 0xff, 0x7d])]]) {
     const x = await sb("exchange", { body });
     ok(x.status === 400 && x.setCookie.length === 0, `exchange with ${what}: 400`, x.status);
   }
@@ -341,8 +351,72 @@ ok(sbAnswers.every((a) => a.setCookie.length <= 1 && a.setCookie.every((s) => s 
 ok(sbAnswers.every((a) => a.op !== "exchange" || a.setCookie.every((s) => s !== CLEAR)), "MUST A: no exchange answer, on any path, ever cleared the cookie");
 ok(sbAnswers.every((a) => a.op !== "renew" || a.json?.revoked !== true || a.setCookie.join() === (a.json.reason === "no_cookie" ? "" : CLEAR)), "every renew answer carrying revoked: true cleared the cookie (but no_cookie, with none to clear)");
 ok(sbAnswers.every((a) => a.op !== "renew" || a.json?.revoked === true || a.setCookie.length === 0), "…and no other renew answer touched it");
-ok(sbAnswers.every((a) => a.op !== "signout" || a.setCookie.join() === (a.status === 200 ? CLEAR : "")), "every sign-out answer: Max-Age=0 exactly when it is a 200, never otherwise");
+ok(sbAnswers.every((a) => a.op !== "signout" || a.setCookie.join() === (a.status === 200 && /__Host-sbr=/.test(a.sent ?? "") ? CLEAR : "")), "every sign-out answer: Max-Age=0 exactly when it is a 200 and a __Host-sbr was sent, never otherwise");
+ok(sbAnswers.every((a) => a.status !== 401 || (a.json?.revoked === true && a.json.code === "REVOKED" && typeof a.json.reason === "string" && typeof a.json.error === "string" && JSON.stringify(Object.keys(a.json).sort()) === JSON.stringify(["code", "error", "reason", "revoked"]))), "every 401 is exactly {error, code: REVOKED, reason, revoked: true}");
 ok(sbAnswers.every((a) => a.json?.revoked !== true || a.status === 401), "revoked: true only ever on a 401");
+
+// ---- SEC (4), on the built entry (web/dist-cocalc): the app page's script-src, its inline scripts' hashes recomputed
+// from the built HTML (every one listed; no hash listed but theirs and the output shell's, web/dist-output-shell),
+// object-src, base-uri and form-action, frame-ancestors 'none', Referrer-Policy no-referrer; and no service worker
+function builtPageProblems(dist, shell) {
+  const html = readFileSync(join(dist, "index.html"), "utf8"), headers = readFileSync(join(dist, "_headers"), "utf8");
+  const inline = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
+    .filter((m) => !/\bsrc\s*=/i.test(m[1]) && ["", "module", "text/javascript", "application/javascript"].includes((/\btype\s*=\s*["']?([^"'\s>]+)/i.exec(m[1])?.[1] ?? "").toLowerCase()))
+    .map((m) => `'sha256-${createHash("sha256").update(m[2]).digest("base64")}'`);
+  const rules = {};
+  let rule = null;
+  for (const line of headers.split("\n")) {
+    if (line.startsWith("#") || !line.trim()) continue;
+    if (!/^\s/.test(line)) { rule = line.trim(); rules[rule] ??= []; } else if (rule) rules[rule].push(line.trim());
+  }
+  const p = [];
+  for (const path of ["/", "/index.html"]) {
+    const hs = rules[path] ?? [];
+    const csp = hs.filter((h) => /^content-security-policy:/i.test(h));
+    if (csp.length !== 1) { p.push(`${path}: ${csp.length} policies`); continue; }
+    const dirs = Object.fromEntries(csp[0].replace(/^[^:]*:\s*/, "").split(";").map((d) => d.trim().split(/\s+/)).map(([n, ...v]) => [n.toLowerCase(), v]));
+    const script = dirs["script-src"] ?? [];
+    if (!script.includes("'self'") || !script.every((x) => /^(?:'self'|'wasm-unsafe-eval'|'sha256-[A-Za-z0-9+/]{43}=')$/.test(x))) p.push(`${path}: script-src ${script.filter((x) => !x.startsWith("'sha256-")).join(" ")}`);
+    for (const h of inline) if (!script.includes(h)) p.push(`${path}: an inline script without its hash ${h}`);
+    for (const h of script) if (h.startsWith("'sha256-") && !inline.includes(h) && !shell.includes(h)) p.push(`${path}: a hash no inline script has ${h}`);
+    const is = (d, ...v) => v.includes((dirs[d] ?? []).join(" ")) || p.push(`${path}: ${d} ${(dirs[d] ?? ["(none)"]).join(" ")}`);
+    is("object-src", "'none'"); is("base-uri", "'none'"); is("frame-ancestors", "'none'"); is("form-action", "'self'", "'none'"); is("worker-src", "'self' blob:");
+    if (hs.filter((h) => /^referrer-policy:/i.test(h)).join() !== "Referrer-Policy: no-referrer") p.push(`${path}: Referrer-Policy`);
+  }
+  if (existsSync(join(dist, "sw.js")) || /service-worker-allowed/i.test(headers)) p.push("a service worker");
+  return p;
+}
+function builtPage(dist) {
+  const shellFile = join(dist, "..", "dist-output-shell", "shell-script-hash");
+  const shell = existsSync(shellFile) ? readFileSync(shellFile, "utf8").trim().split("\n") : [];
+  const p = builtPageProblems(dist, shell);
+  ok(p.length === 0, `built web/dist-cocalc: the app page's inline scripts' hashes, recomputed from the built HTML, exactly its script-src (with the output shell's ${shell.length}); script-src only 'self', 'wasm-unsafe-eval' and hashes; object-src, base-uri, frame-ancestors 'none'; form-action 'self' or 'none'; worker-src 'self' blob:; no Referer; no service worker`, p.slice(0, 5));
+}
+{
+  // (the check itself, on a small built page)
+  const sha = (t) => `'sha256-${createHash("sha256").update(t).digest("base64")}'`;
+  const tmp = mkdtempSync(join(tmpdir(), "entry-page-"));
+  const write = (html, script, extra = "") => {
+    writeFileSync(join(tmp, "index.html"), html);
+    const csp = `default-src 'self'; script-src ${script}; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+    writeFileSync(join(tmp, "_headers"), ["/", `  Content-Security-Policy: ${csp}`, "  Referrer-Policy: no-referrer", "/index.html", `  Content-Security-Policy: ${csp}`, "  Referrer-Policy: no-referrer", extra].join("\n"));
+  };
+  const page = '<head><script>a()</script><script src="/x.js"></script><script type="application/json">{}</script></head>';
+  try {
+    write(page, `'self' 'wasm-unsafe-eval' ${sha("a()")} ${sha("shell()")}`);
+    ok(builtPageProblems(tmp, [sha("shell()")]).length === 0, "the built-page check: a page whose inline scripts match its policy passes");
+    for (const [what, html, script, shell, extra] of [
+      ["an inline script without its hash", page.replace("</head>", "<script>b()</script></head>"), `'self' ${sha("a()")}`, []],
+      ["a hash no inline script (nor the shell) has", page, `'self' ${sha("a()")} ${sha("shell()")}`, []],
+      ["'unsafe-inline'", page, `'self' 'unsafe-inline' ${sha("a()")}`, []], ["'unsafe-eval'", page, `'self' 'unsafe-eval' ${sha("a()")}`, []],
+      ["data:", page, `'self' data: ${sha("a()")}`, []], ["blob:", page, `'self' blob: ${sha("a()")}`, []], ["another site", page, `'self' https://cdn.example ${sha("a()")}`, []],
+      ["a Service-Worker-Allowed", page, `'self' ${sha("a()")}`, [], "/sw.js\n  Service-Worker-Allowed: /"],
+    ]) {
+      write(html, script, extra);
+      ok(builtPageProblems(tmp, shell).length > 0, `the built-page check refuses ${what}`);
+    }
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+}
 
 // ---- SEC (3): no secret-shaped value in the Worker's source, its config or the built assets
 // (a value assigned to a secret-ish name that is long and high-entropy; the proxy secret's name with any literal; a
@@ -381,6 +455,7 @@ function secretShaped(text) {
   if (existsSync(join(dist, "index.html"))) {
     const found = scan(dist);
     ok(found.length === 0, `web/dist-cocalc (${files(dist).length} files): no secret-shaped value`, found.slice(0, 5));
+    builtPage(dist);
   } else {
     ok(process.env.GITHUB_WORKFLOW !== "cloud-entry", "web/dist-cocalc isn't built: its scan skipped (never in cloud-entry, which builds it first)");
     console.log("note: no web/dist-cocalc (bun web/cocalc-entry.mts): the built assets aren't scanned here");

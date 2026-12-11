@@ -14,15 +14,16 @@
 // The root's other hosts (files, run, render) are not this Worker's: each that serves has an exact route, which wins
 // over this one's wildcard; any name but p-<k> that reaches this Worker is a 404.
 //
-// Page sessions (CoCalc's design "B v4.4: Sagebrush page sessions" §2, §5.3, §6, §7/§8, §9, §11; as relayed, sha256
-// 6d2e8dfc..., 36749 bytes, superseding v4.3 (1d015c49...) and v4.2 (sha256
-// 9ca9f432ef5c93fc9ab4d28f0cfb0e3d257937ab9fbdf82afcdbf047edc7b599)): the only state-changing endpoints on a p- host,
+// Page sessions (CoCalc's design "B v4.7: Sagebrush page sessions" §2, §5.3, §6, §7/§8, §9, §11; sha256
+// 9582b17cc21bcf499ba37395dc542c74dd5002d965521cc29084707ee93c490c, 46342 bytes, superseding v4.6 (sha256
+// 9f7d86b051f0505eeed2a72f5f4f44815f7cc87c540303089c1c9d87e14417d0)): the only state-changing endpoints on a p- host,
 // POST /__sb/exchange, /__sb/renew and /__sb/signout. Each is relayed to the bay at SB_BAY_URL (one public base URL
-// per environment, a plain var in wrangler.jsonc; that bay routes internally by the bay id inside the code or cookie),
-// at /api/sagebrush/<op>, server to server, carrying ONLY: the JSON body ({code, verifier} for exchange; {cookie} for
-// renew and sign-out, the value of the one __Host-sbr cookie, never in a header or URL), the request's own checked
-// origin as X-Sagebrush-Origin, X-Sagebrush-Proxy (the Worker secret SB_PROXY_SECRET) and the content type. No client
-// header reaches the bay: not Cookie, Authorization, X-Forwarded-For, nor any X-Sagebrush-* the client sent
+// per environment: prod's the reviewed constant in wrangler.jsonc, dev's the repository variable SB_DEV_BAY_URL that
+// the deploy passes as a var; that bay routes internally by the bay id inside the code or cookie), at
+// /api/sagebrush/<op>, server to server, carrying ONLY: the JSON body ({code, verifier} for exchange; {cookie} for renew
+// and sign-out, the value of the one __Host-sbr cookie, never in a header or URL), the request's own checked origin as
+// X-Sagebrush-Origin, X-Sagebrush-Proxy (the Worker secret SB_PROXY_SECRET) and the content type. No client header
+// reaches the bay: not Cookie, Authorization, X-Forwarded-For, nor any X-Sagebrush-* the client sent
 // (X-Sagebrush: 1 included). Renew and sign-out read no body.
 // The renewal cookie is the Worker's alone: __Host-sbr, HttpOnly, SameSite=Strict, set from the bay's exchange answer,
 // cleared by a renew answer saying revoked: true and by a sign-out's terminal 200 (never by an exchange), and never
@@ -55,6 +56,7 @@ const is = (re, v) => typeof v === "string" && re.test(v);
 const PASS = {
   exchange: ["token", "exp", "caps", "sid", "project_id", "project", "account", "host", "path"],
   renew: ["token", "exp", "caps", "sid", "project_id"],
+  signout: ["reason"],
   failure: ["error", "code", "reason", "retry_after_ms"],
 };
 const MAX_BODY = 1024, MAX_ANSWER = 65536, BAY_TIMEOUT_MS = 10000;
@@ -69,6 +71,9 @@ function answer(status, body, setCookie) {
 }
 const fail = (status, error, code) => answer(status, { error, code });
 const out = (status, body, cookie) => ({ status, body, cookie });
+// (every 401, the Worker's own and the bay's relayed, says revoked in one shape; its reason the bay's (§8) or the
+// Worker's no_cookie or malformed_cookie (§6.2))
+const revoked = (error, reason) => ({ error, code: "REVOKED", reason, revoked: true });
 const unavailable = (error = "sessions are unavailable") => out(503, { error, code: "UNAVAILABLE" });
 
 // A value the page may see: any key naming a cookie, and any string holding a code or a cookie value (or the proxy
@@ -107,10 +112,10 @@ async function session(request, url, op, env) {
   // The cookie changes only here (§6.4, MUST A): exchange sets it on success and NEVER clears or changes it otherwise
   // (a failed or retried exchange can't wipe a live session); renew clears it on an answer saying revoked: true when
   // one was sent (not on no_cookie: nothing to clear); sign-out clears it only on a terminal 200 (the bay's, or the
-  // Worker's own for no cookie or a malformed one). A sign-out that didn't end (a 503, a 403, any other refusal, no
+  // Worker's own for a malformed one), when one was sent (§6.2: "cleared if present"). A sign-out that didn't end (a 503, a 403, any other refusal, no
   // answer from the bay) keeps the cookie, so the page can retry it and never claims success.
   const line = op === "exchange" ? (cookie ? SET_COOKIE(cookie) : null)
-    : op === "signout" ? (status === 200 ? CLEAR_COOKIE : null)
+    : op === "signout" ? (status === 200 && sent.length ? CLEAR_COOKIE : null)
     : body.revoked === true && sent.length ? CLEAR_COOKIE : null;
   return answer(status, body, line);
 }
@@ -130,14 +135,19 @@ async function relay(request, origin, op, env, sent) {
   let fields;
   if (op === "exchange") {
     let body = null;
-    try { const text = await request.text(); if (text.length <= MAX_BODY) body = JSON.parse(text); } catch {}
+    // (1 KB in bytes, as sent: a declared length over it is refused unread)
+    try {
+      if (Number(request.headers.get("content-length") ?? 0) <= MAX_BODY) {
+        const bytes = new Uint8Array(await request.arrayBuffer());
+        if (bytes.length <= MAX_BODY) body = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+      }
+    } catch {}
     if (sent.length > 1 || !body || typeof body !== "object" || Array.isArray(body) || !is(CODE_RE, body.code) || !is(VERIFIER_RE, body.verifier)) return out(400, { error: "bad request", code: "BAD_REQUEST" });
     fields = { code: body.code, verifier: body.verifier };
   } else {
     const ok = sent.length === 1 && is(COOKIE_RE, sent[0]);
-    if (op === "signout" && !ok) return out(200, { ok: true });
-    if (!sent.length) return out(401, { error: "no session", code: "SID_DEAD", reason: "no_cookie", revoked: true });
-    if (!ok) return out(401, { error: "no session", code: "SID_DEAD", reason: "malformed_cookie", revoked: true });
+    if (op === "signout" && !ok) return out(200, { signed_out: true });
+    if (!ok) return out(401, revoked("no session", sent.length ? "malformed_cookie" : "no_cookie"));
     fields = { cookie: sent[0] };
   }
 
@@ -157,7 +167,10 @@ async function relay(request, origin, op, env, sent) {
   // renew's 2xx saying so (then a 401, no token); no other status carries revoked. A sign-out's 2xx is its end (§9: an
   // unknown or ended cookie too), whatever else it says)
   const s = res?.status ?? 0;
-  if (s === 401 || (op !== "signout" && s >= 200 && s < 300 && body.revoked === true)) return out(401, { ...pick(body, ["error", "code", "reason"], secret), revoked: true });
+  if (s === 401 || (op !== "signout" && s >= 200 && s < 300 && body.revoked === true)) {
+    const b = pick(body, ["error", "reason"], secret);
+    return out(401, revoked(typeof b.error === "string" ? b.error : "revoked", typeof b.reason === "string" ? b.reason : "ended"));
+  }
   if ((s >= 400 && s < 500) || s === 503) {
     const b = pick(body, PASS.failure, secret);
     return out(s, Object.keys(b).length ? b : { error: "refused", code: s === 503 ? "UNAVAILABLE" : "REFUSED" });
@@ -167,7 +180,9 @@ async function relay(request, origin, op, env, sent) {
     // (a success carries a renewal cookie of §2's form; it becomes the cookie, never part of the body)
     return is(COOKIE_RE, body.cookie) ? out(200, pick(body, PASS.exchange, secret), body.cookie) : unavailable();
   }
-  return out(200, op === "renew" ? pick(body, PASS.renew, secret) : { ok: true });
+  // (sign-out's 2xx is terminal, §9: {signed_out: true}, an unknown or ended cookie's too, with the ingress's reason
+  // when it gives one, unknown_bay)
+  return out(200, op === "renew" ? pick(body, PASS.renew, secret) : { signed_out: true, ...pick(body, PASS.signout, secret) });
 }
 
 export default {

@@ -12,13 +12,17 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ENTRY_CONFIG, entryTarget, parseJsonc } from "./entry-config.mjs";
+import { ENTRY_CONFIG, PROD_BAY_URL, connectProblems, devBayProblem, entryTarget, parseJsonc } from "./entry-config.mjs";
 
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const realConfig = readFileSync(join(repo, ENTRY_CONFIG), "utf8");
 const DEV_ZONE = "d".repeat(32), COM_ZONE = "c".repeat(32), ACCOUNT = "a".repeat(32);
-// (the page sessions' bays, B v4.4 §6.3: wrangler.jsonc's own, read back from it)
-const PROD_BAY = parseJsonc(realConfig).vars.SB_BAY_URL, DEV_BAY = parseJsonc(realConfig).env.dev.vars.SB_BAY_URL;
+// (the page sessions' bays, B v4.7 §6.3: prod's wrangler.jsonc's reviewed constant; dev's the repository variable
+// SB_DEV_BAY_URL, here a neutral example)
+const PROD_BAY = parseJsonc(realConfig).vars.SB_BAY_URL, DEV_BAY = "https://bay.example";
+// (the built app page's headers: today's wide connect-src, and a narrowed one)
+const appHeaders = (connect) => ["/*", "  X-Content-Type-Options: nosniff", ...["/", "/index.html"].flatMap((p) => [p, `  Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src ${connect}; frame-ancestors 'none'`, "  X-Frame-Options: DENY"]), ""].join("\n");
+const WIDE = "'self' data: blob: https: http: ws://127.0.0.1:* ws://localhost:* wss://*.proxy.runpod.net wss://*.trycloudflare.com wss:";
 // (the repository's file with real-looking zone ids in place of whatever it holds)
 const filled = realConfig.replace(/("pattern": "\*\.sagebrushusercontent\.com\/\*", "zone_id": )"[^"]*"/, `$1"${COM_ZONE}"`).replace(/("pattern": "\*\.sagebrushusercontent\.dev\/\*", "zone_id": )"[^"]*"/, `$1"${DEV_ZONE}"`);
 
@@ -30,7 +34,7 @@ test("the repository's wrangler.jsonc names both targets' zones by real zone ids
   }
 });
 test("entry-config.mjs: the targets, and a placeholder, a zone_name, a renamed Worker or a second route refused", () => {
-  assert.deepEqual(entryTarget(filled, "dev"), { worker: "sagebrush-cocalc-entry-dev", zoneId: DEV_ZONE, zone: "sagebrushusercontent.dev", pattern: "*.sagebrushusercontent.dev/*", bayUrl: DEV_BAY });
+  assert.deepEqual(entryTarget(filled, "dev"), { worker: "sagebrush-cocalc-entry-dev", zoneId: DEV_ZONE, zone: "sagebrushusercontent.dev", pattern: "*.sagebrushusercontent.dev/*", bayUrl: null });
   assert.deepEqual(entryTarget(filled, "prod"), { worker: "sagebrush-cocalc-entry", zoneId: COM_ZONE, zone: "sagebrushusercontent.com", pattern: "*.sagebrushusercontent.com/*", bayUrl: PROD_BAY });
   assert.throws(() => entryTarget(filled.replace(`"${DEV_ZONE}"`, '"PLACEHOLDER-zone-id-of-sagebrushusercontent.dev"'), "dev"), /PLACEHOLDER/);
   assert.throws(() => entryTarget(filled.replace(`"zone_id": "${COM_ZONE}"`, '"zone_name": "sagebrushusercontent.com"'), "prod"), /zone_name/);
@@ -61,17 +65,22 @@ case "$SCEN:$url" in
   ratelimited:*/workers/scripts/*/settings) ans 429 '{"success":false,"errors":[{"code":971,"message":"Please wait and consider throttling your request speed"}]}' ;;
   *:*/workers/scripts/*/settings) ans 200 '{"success":true,"result":{}}' ;;
   dash*:*/workers/services/*/environments/production/bindings) ans 200 '{"success":true,"result":[]}' ;;
+  dashotherroute:*/workers/services/*/environments/production/routes?show_zonename=true) ans 200 '{"success":true,"result":[{"id":"r1","pattern":"*.sagebrushusercontent.dev/*","zone_name":"sagebrushusercontent.dev"},{"id":"r2","pattern":"x.example.com/*","zone_name":"example.com"}]}' ;;
+  dashsamepatternotherzone:*/workers/services/*/environments/production/routes?show_zonename=true) ans 200 '{"success":true,"result":[{"id":"r2","pattern":"*.sagebrushusercontent.dev/*","zone_name":"example.com"}]}' ;;
+  dashownroute:*/workers/services/*/environments/production/routes?show_zonename=true) ans 200 '{"success":true,"result":[{"id":"r1","pattern":"*.sagebrushusercontent.dev/*","zone_name":"sagebrushusercontent.dev","zone_id":"${"d".repeat(32)}"}]}' ;;
   dash*:*/workers/services/*/environments/production/routes?show_zonename=true) ans 200 '{"success":true,"result":[]}' ;;
   dash*:*/workers/services/*/environments/production/subdomain) ans 200 '{"success":true,"result":{"enabled":false}}' ;;
   dash*:*/workers/services/*/environments/production) ans 200 '{"success":true,"result":{"script":{}}}' ;;
   dash*:*/workers/scripts/*/schedules) ans 200 '{"success":true,"result":{"schedules":[]}}' ;;
-  dashdenied:*/workers/domains/records?*) ans 403 "$denied" ;;
-  dash*:*/workers/domains/records?*) ans 200 '{"success":true,"result":[]}' ;;
+  dashdenied:*/workers/domains/records?*|domainsdenied:*/workers/domains/records?*) ans 403 "$denied" ;;
+  domainattached:*/workers/domains/records?*|dashdomain:*/workers/domains/records?*) ans 200 '{"success":true,"result":[{"id":"d1","hostname":"entry.example.com","service":"x","zone_name":"example.com"}]}' ;;
+  *:*/workers/domains/records?*) ans 200 '{"success":true,"result":[]}' ;;
   dash*:*/workers/services/*) ans 200 '{"success":true,"result":{"default_environment":{"environment":"production","script":{"last_deployed_from":"dash"}}}}' ;;
   *:*/workers/services/*) ans 200 '{"success":true,"result":{"default_environment":{"environment":"production","script":{"last_deployed_from":"wrangler"}}}}' ;;
   noroutes:*/workers/routes|routes403:*/workers/routes) ans 403 "$denied" ;;
   routes503:*/workers/routes) ans 503 '{"success":false,"errors":[{"code":10013,"message":"service unavailable"}]}' ;;
   routes429:*/workers/routes) ans 429 '{"success":false,"errors":[{"code":971,"message":"Please wait"}]}' ;;
+  ownextra:*/workers/routes) ans 200 '{"success":true,"result":[{"pattern":"*.sagebrushusercontent.dev/*","script":"sagebrush-cocalc-entry-dev"},{"pattern":"files.sagebrushusercontent.dev/x*","script":"sagebrush-cocalc-entry-dev"}]}' ;;
   taken:*/workers/routes) ans 200 '{"success":true,"result":[{"pattern":"*.sagebrushusercontent.dev/*","script":"someone-else"}]}' ;;
   casetaken:*/workers/routes) ans 200 '{"success":true,"result":[{"pattern":"*.SagebrushUserContent.dev/*","script":"someone-else"}]}' ;;
   widetaken:*/workers/routes) ans 200 '{"success":true,"result":[{"pattern":"*sagebrushusercontent.dev/*","script":"someone-else"}]}' ;;
@@ -121,12 +130,13 @@ function tree(config = filled) {
   chmodSync(join(root, "web/cocalc-entry-worker/node_modules/.bin/wrangler"), 0o755);
   mkdirSync(join(root, "web/dist-cocalc"), { recursive: true });
   writeFileSync(join(root, "web/dist-cocalc/index.html"), "<head>");
+  writeFileSync(join(root, "web/dist-cocalc/_headers"), appHeaders(WIDE));
   return root;
 }
 function run(root, step, target, scen, env = {}) {
   const r = spawnSync("bash", ["web/cloud/deploy/cocalc-entry.sh", step, target], {
     cwd: root, encoding: "utf8", input: "",
-    env: { PATH: `${join(root, "bin")}:${process.env.PATH}`, HOME: root, LOG: join(root, "curl"), SCEN: scen, CLOUDFLARE_API_TOKEN: TOKEN, CLOUDFLARE_ACCOUNT_ID: ACCOUNT, SMOKE_ROUNDS: "1", SMOKE_PAUSE: "0", GITHUB_SHA: SHA, EXPECT: SHA, SCAN_NAMES: "CLOUDFLARE_API_TOKEN", ...env },
+    env: { PATH: `${join(root, "bin")}:${process.env.PATH}`, HOME: root, LOG: join(root, "curl"), SCEN: scen, CLOUDFLARE_API_TOKEN: TOKEN, CLOUDFLARE_ACCOUNT_ID: ACCOUNT, SMOKE_ROUNDS: "1", SMOKE_PAUSE: "0", GITHUB_SHA: SHA, EXPECT: SHA, SCAN_NAMES: "CLOUDFLARE_API_TOKEN", SB_DEV_BAY_URL: DEV_BAY, ...env },
   });
   return { status: r.status, out: r.stdout + r.stderr };
 }
@@ -143,6 +153,7 @@ test("preflight: the Worker by name, the zone's routes by id, the token only on 
     assert.deepEqual(read(join(root, "curl.authed")).trim().split("\n"), [
       `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/scripts/sagebrush-cocalc-entry-dev/settings`,
       `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/services/sagebrush-cocalc-entry-dev`,
+      `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/domains/records?page=0&per_page=5&service=sagebrush-cocalc-entry-dev&environment=production`,
       `https://api.cloudflare.com/client/v4/zones/${DEV_ZONE}/workers/routes`,
     ]);
     assert.ok(!read(join(root, "curl.argv")).includes(TOKEN), "the token on a command line");
@@ -246,7 +257,7 @@ test("preflight: a Worker last deployed from the dashboard: wrangler's own reads
     for (const u of [`${W}/services/sagebrush-cocalc-entry-dev/environments/production/bindings`, `${W}/services/sagebrush-cocalc-entry-dev/environments/production/routes?show_zonename=true`, `${W}/domains/records?page=0&per_page=5&service=sagebrush-cocalc-entry-dev&environment=production`, `${W}/services/sagebrush-cocalc-entry-dev/environments/production/subdomain`, `${W}/services/sagebrush-cocalc-entry-dev/environments/production`, `${W}/scripts/sagebrush-cocalc-entry-dev/schedules`]) assert.ok(authed.includes(u + "\n"), u);
     const bad = run(root, "preflight", "dev", "dashdenied");
     assert.equal(bad.status, 1, bad.out);
-    assert.match(bad.out, /last deployed from the dashboard.*custom domains.*Nothing was deployed/);
+    assert.match(bad.out, /refused the account's list of Workers custom domains for sagebrush-cocalc-entry-dev.*Nothing was deployed/);
     assert.doesNotMatch(bad.out, /preflight ok: the route/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
@@ -350,22 +361,79 @@ test("evidence: a successful same-commit dev run on master, on any page of the r
   }
 });
 
-// ---- the page sessions (B v4.4 §6): the bay's URL and the rate limit binding per target, and the smoke's refused renew
-test("entry-config.mjs: each target's own SB_BAY_URL, an https origin, not the other's; no SB_PROXY_SECRET key anywhere", () => {
-  assert.ok(PROD_BAY.startsWith("https://") && DEV_BAY.startsWith("https://") && PROD_BAY !== DEV_BAY, "the repository's two bays");
-  const devVars = `"vars": { "SB_BAY_URL": "${DEV_BAY}" }`, prodVars = `"vars": { "SB_BAY_URL": "${PROD_BAY}" }`;
-  assert.ok(filled.includes(devVars) && filled.includes(prodVars));
+// ---- the page sessions (B v4.7 §6): the bay's URL and the rate limit binding per target, and the smoke's refused renew
+test("entry-config.mjs: prod's SB_BAY_URL exactly the reviewed constant, none in env.dev; no SB_PROXY_SECRET key anywhere", () => {
+  assert.equal(PROD_BAY, PROD_BAY_URL);
+  assert.equal(PROD_BAY_URL, "https://cocalc.ai");
+  assert.deepEqual(parseJsonc(realConfig).env.dev.vars, {}, "env.dev holds no vars: dev's bay is the repository variable");
+  const prodVars = `"vars": { "SB_BAY_URL": "${PROD_BAY}" }`;
+  assert.ok(filled.includes(prodVars));
+  assert.ok(filled.includes('"vars": {},'));
+  const devVars = (v) => filled.replace('"vars": {},', `"vars": ${v},`);
   for (const [what, cfg, target, re] of [
-    ["no vars in env.dev (vars aren't inherited)", filled.replace(`,\n      ${devVars}`, ""), "dev", /dev vars' SB_BAY_URL is null/],
-    ["prod over http:", filled.replace(prodVars, '"vars": { "SB_BAY_URL": "http://bay.example" }'), "prod", /not an https origin/],
-    ["a path", filled.replace(prodVars, '"vars": { "SB_BAY_URL": "https://bay.example/api" }'), "prod", /not an https origin/],
-    ["a trailing slash", filled.replace(devVars, '"vars": { "SB_BAY_URL": "https://bay.example/" }'), "dev", /not an https origin/],
-    ["a port", filled.replace(devVars, '"vars": { "SB_BAY_URL": "https://bay.example:8443" }'), "dev", /not an https origin/],
-    ["the same bay for both", filled.replace(devVars, `"vars": { "SB_BAY_URL": "${PROD_BAY}" }`), "dev", /the same SB_BAY_URL/],
-    ["…seen from prod too", filled.replace(devVars, `"vars": { "SB_BAY_URL": "${PROD_BAY}" }`), "prod", /the same SB_BAY_URL/],
-    ["SB_PROXY_SECRET as a var", filled.replace(devVars, `"vars": { "SB_BAY_URL": "${DEV_BAY}", "SB_PROXY_SECRET": "x" }`), "prod", /SB_PROXY_SECRET is a Worker secret/],
+    ["no SB_BAY_URL at the top", filled.replace(`${prodVars},`, ""), "prod", /prod vars' SB_BAY_URL is null, not the reviewed https:\/\/cocalc\.ai/],
+    ["another prod bay", filled.replace(prodVars, '"vars": { "SB_BAY_URL": "https://bay.example" }'), "prod", /not the reviewed/],
+    ["…seen from dev too", filled.replace(prodVars, '"vars": { "SB_BAY_URL": "https://bay.example" }'), "dev", /not the reviewed/],
+    ["a trailing slash", filled.replace(prodVars, '"vars": { "SB_BAY_URL": "https://cocalc.ai/" }'), "prod", /not the reviewed/],
+    ["an SB_BAY_URL in env.dev", devVars('{ "SB_BAY_URL": "https://bay.example" }'), "dev", /env\.dev names an SB_BAY_URL: dev's comes only from the repository variable SB_DEV_BAY_URL/],
+    ["…seen from prod too", devVars('{ "SB_BAY_URL": "https://bay.example" }'), "prod", /env\.dev names an SB_BAY_URL/],
+    ["SB_PROXY_SECRET as a var", devVars('{ "SB_PROXY_SECRET": "x" }'), "prod", /SB_PROXY_SECRET is a Worker secret/],
     ["SB_PROXY_SECRET anywhere", filled.replace('"workers_dev": false,', '"workers_dev": false, "x": { "SB_PROXY_SECRET": "" },'), "dev", /SB_PROXY_SECRET is a Worker secret/],
   ]) assert.throws(() => entryTarget(cfg, target), re, what);
+});
+test("entry-config.mjs: dev's bay, the repository variable SB_DEV_BAY_URL: set, an https origin, not prod's", () => {
+  assert.equal(devBayProblem(DEV_BAY), null);
+  for (const [v, re] of [["", /SB_DEV_BAY_URL is empty/], ["http://bay.example", /not an https origin/], ["https://bay.example/api", /not an https origin/], ["https://bay.example/", /not an https origin/],
+    ["https://bay.example:8443", /not an https origin/], ["https://bay.example?x=1", /not an https origin/], [PROD_BAY_URL, /prod's bay/]]) {
+    const why = devBayProblem(v) ?? "";
+    assert.match(why, re, v);
+    assert.match(why, /set the repository variable SB_DEV_BAY_URL .*the owner's step/, v);
+  }
+});
+test("dev preflight and deploy: SB_DEV_BAY_URL refused before any call, named as the owner's step; the deploy passes it to wrangler", () => {
+  const root = tree();
+  try {
+    for (const step of ["preflight", "deploy"]) {
+      for (const v of ["", "http://bay.example", "https://bay.example/x", PROD_BAY_URL]) {
+        const r = run(root, step, "dev", "ok", { SB_DEV_BAY_URL: v });
+        assert.equal(r.status, 1, `${step} ${v}: ${r.out}`);
+        assert.match(r.out, /::error::SB_DEV_BAY_URL .*set the repository variable SB_DEV_BAY_URL/, `${step} ${v}`);
+        assert.doesNotMatch(r.out, /^wrangler /m, `${step} ${v}: wrangler ran`);
+      }
+    }
+    assert.equal(read(join(root, "curl.argv")), "", "a call was made");
+    const ok = run(root, "deploy", "dev", "ok");
+    assert.equal(ok.status, 0, ok.out);
+    assert.match(ok.out, /^wrangler deploy --env=dev --var SB_BAY_URL:https:\/\/bay\.example --message /m);
+    // (prod: never a --var, whatever SB_DEV_BAY_URL holds; its bay is wrangler.jsonc's)
+    const prod = run(root, "deploy", "prod", "ok", { SB_DEV_BAY_URL: "" });
+    assert.doesNotMatch(prod.out, /--var|SB_DEV_BAY_URL/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+test("deploy: the built app page's connect-src, wide, refused for PROD before anything is uploaded (dev: allowed, the interim)", () => {
+  // (the check itself)
+  assert.deepEqual(connectProblems(appHeaders(WIDE), "dev"), []);
+  const [why] = connectProblems(appHeaders(WIDE), "prod");
+  assert.match(why, /the app page's CSP must be narrowed to 'self' plus the fixed host pattern before PROD: its connect-src has /);
+  for (const src of ["data:", "blob:", "https:", "http:", "ws://127.0.0.1:*", "wss://*.proxy.runpod.net", "wss:"]) assert.ok(why.includes(src), src);
+  for (const bad of ["'self' https:", "'self' wss:", "'self' ws:", "'self' http:", "'self' data:", "'self' blob:", "'self' wss://*.hosts.example", "'self' https://*", "'self' *"]) assert.equal(connectProblems(appHeaders(bad), "prod").length, 1, bad);
+  assert.deepEqual(connectProblems(appHeaders("'self'"), "prod"), []);
+  assert.deepEqual(connectProblems(appHeaders("'self' wss://h1.hosts.example https://h1.hosts.example"), "prod"), [], "exact origins");
+  assert.deepEqual(connectProblems(appHeaders("'self' wss://*.hosts.example"), "prod", ["wss://*.hosts.example"]), [], "the fixed host pattern, once named");
+  assert.match(connectProblems("/\n  X-Frame-Options: DENY\n", "prod")[0], /0 policies for the app page/);
+  // (the deploy step: prod refused with the reason before wrangler; dev and a narrowed prod deployed)
+  const root = tree();
+  try {
+    const prod = run(root, "deploy", "prod", "ok");
+    assert.equal(prod.status, 1, prod.out);
+    assert.match(prod.out, /::error::the app page's CSP must be narrowed to 'self' plus the fixed host pattern before PROD/);
+    assert.doesNotMatch(prod.out, /^wrangler /m, "wrangler ran");
+    assert.equal(run(root, "deploy", "dev", "ok").status, 0);
+    writeFileSync(join(root, "web/dist-cocalc/_headers"), appHeaders("'self' wss://h1.hosts.example"));
+    const narrow = run(root, "deploy", "prod", "ok");
+    assert.equal(narrow.status, 0, narrow.out);
+    assert.match(narrow.out, /^wrangler deploy --env= --message /m);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
 test("entry-config.mjs: each target's own SB_RATE Rate Limiting binding (worker.mjs answers 503 without it), namespaces not shared", () => {
   const cfg = parseJsonc(realConfig);
@@ -403,4 +471,50 @@ test("smoke: POST /__sb/renew without the exact Origin and X-Sagebrush: 1 refuse
       assert.match(bad.out, /smoke failed/, scen);
     }
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+// ---- what the placeholder Worker may carry into the deploy (the dashboard's template): no custom domain, no route but
+// the configured one; its workers.dev subdomain is turned off by the deploy itself (wrangler.jsonc's workers_dev false)
+test("preflight: a custom domain attached to the Worker stops the run, for every target and however it was last deployed", () => {
+  const root = tree();
+  try {
+    for (const [target, scen] of [["dev", "domainattached"], ["prod", "domainattached"], ["dev", "dashdomain"]]) {
+      const r = run(root, "preflight", target, scen);
+      assert.equal(r.status, 1, `${target} ${scen}: ${r.out}`);
+      assert.match(r.out, /::error::The Worker sagebrush-cocalc-entry(-dev)? has a Workers custom domain attached \(entry\.example\.com\): remove it in the Cloudflare dashboard .*Nothing was deployed\./, `${target} ${scen}`);
+      assert.doesNotMatch(r.out, /preflight ok: the route/);
+    }
+    const denied = run(root, "preflight", "prod", "domainsdenied");
+    assert.equal(denied.status, 1, denied.out);
+    assert.match(denied.out, /refused the account's list of Workers custom domains for sagebrush-cocalc-entry .*CF_PROD_WORKER_TOKEN/);
+    const ok = run(root, "preflight", "prod", "ok");
+    assert.equal(ok.status, 0, ok.out);
+    assert.match(ok.out, /preflight ok: no custom domain is attached to sagebrush-cocalc-entry\n/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+test("preflight: a route of the Worker's other than exactly its pattern on its zone stops the run (the zone's list; a dashboard-deployed Worker's own routes, every zone)", () => {
+  const root = tree();
+  try {
+    const own = run(root, "preflight", "dev", "ownextra");
+    assert.equal(own.status, 1, own.out);
+    assert.match(own.out, /::error::the route files\.sagebrushusercontent\.dev\/x\* is attached to sagebrush-cocalc-entry-dev, which may serve only \*\.sagebrushusercontent\.dev\/\*: remove it in the Cloudflare dashboard/);
+    for (const [scen, what] of [["dashotherroute", /x\.example\.com\/\* \(example\.com\)/], ["dashsamepatternotherzone", /\*\.sagebrushusercontent\.dev\/\* \(example\.com\)/]]) {
+      const r = run(root, "preflight", "dev", scen);
+      assert.equal(r.status, 1, `${scen}: ${r.out}`);
+      assert.match(r.out, /::error::The Worker sagebrush-cocalc-entry-dev has a route attached other than \*\.sagebrushusercontent\.dev\/\* on sagebrushusercontent\.dev: /, scen);
+      assert.match(r.out, what, scen);
+      assert.match(r.out, /Remove it in the Cloudflare dashboard.*Nothing was deployed\./, scen);
+    }
+    for (const scen of ["dashownroute", "dashok"]) assert.equal(run(root, "preflight", "dev", scen).status, 0, scen);
+    // (after the deploy, too: an extra route of the Worker's fails the route check)
+    const after = run(root, "deploy", "dev", "ownextra");
+    assert.equal(after.status, 1, after.out);
+    assert.match(after.out, /is attached to sagebrush-cocalc-entry-dev/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+test("wrangler.jsonc turns the workers.dev subdomain and preview URLs off (the deploy's own subdomain call; no owner step)", () => {
+  const cfg = parseJsonc(realConfig);
+  assert.equal(cfg.workers_dev, false);
+  assert.equal(cfg.preview_urls, false);
+  assert.match(readFileSync(join(repo, "web/cloud/deploy/cocalc-entry.sh"), "utf8"), /subdomainDeploy, which POSTs the Worker's \/subdomain with\n *# enabled = workers_dev and previews_enabled = preview_urls, both false/);
 });

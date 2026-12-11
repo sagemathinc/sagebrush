@@ -11,19 +11,24 @@
 //   - the page's rules also send no Referer (Referrer-Policy: no-referrer), allow workers exactly 'self' blob:, and
 //     scripts only 'self', 'wasm-unsafe-eval' and hashes (else refused); no Service-Worker-Allowed anywhere;
 //   - the page carries the entry's meta tag, and nothing else of it changes (its scripts, so their hashes, intact);
-//   - the service worker's record of the page has the new page's SHA-256 and size and the entry's headers.
+//   - no service worker: the site's sw.js is left out;
+//   - every inline script of the built page has its hash in the page's policy, and the policy no hash but those and
+//     the output shell's (recomputed from the built HTML; the build stops otherwise).
 //   bun web/test-cocalc-entry.mjs
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { ENTRY_META, buildEntry, entryHeaders, entryPage, parseHeaders } from "./cocalc-entry.mts";
+import { ENTRY_META, buildEntry, entryHeaders, entryPage, inlineScriptHashes, parseHeaders, scriptHashProblems } from "./cocalc-entry.mts";
 
 let n = 0;
 const fails = [];
 const ok = (c, what) => { n++; if (!c) { fails.push(what); console.log("FAIL " + what); } else console.log("ok   " + what); };
 const throws = (f) => { try { f(); return null; } catch (e) { return String(e?.message ?? e); } };
-const POLICY = (fa) => `default-src 'self'; script-src 'self' 'sha256-AAAA'; img-src 'self' data: blob: https: http:; connect-src 'self' https: http:; frame-ancestors ${fa}`;
+// (the fixture page's one inline script, boot(), and its hash; SHELL, the output shell's, listed but not in the page)
+const sha = (t) => `'sha256-${createHash("sha256").update(t).digest("base64")}'`;
+const BOOT = sha("boot()"), SHELL = sha("shell()");
+const POLICY = (fa) => `default-src 'self'; script-src 'self' ${BOOT} ${SHELL}; img-src 'self' data: blob: https: http:; connect-src 'self' https: http:; frame-ancestors ${fa}`;
 const HEADERS = [
   "# isolation", "/*", "  Cross-Origin-Opener-Policy: same-origin", "  Cross-Origin-Embedder-Policy: require-corp", "  X-Content-Type-Options: nosniff",
   "/s/og.png", "  Cross-Origin-Resource-Policy: cross-origin",
@@ -87,7 +92,7 @@ const rule = (text, path) => parseHeaders(text).rules.find((r) => r.path === pat
     ok((again.match(/wss:/g) ?? []).length === 1, "…not added twice when the site's already has it");
   }
 }
-// the page sessions' headers (B v4.4 §4.5, §6.6): no Referer, workers 'self' and blob:, scripts only the site's and the
+// the page sessions' headers (B v4.7 §4.5, §6.6): no Referer, workers 'self' and blob:, scripts only the site's and the
 // page's own hashes, no Service-Worker-Allowed
 {
   const h = entryHeaders(HEADERS);
@@ -101,6 +106,11 @@ const rule = (text, path) => parseHeaders(text).rules.find((r) => r.path === pat
   const withSrc = (d) => HEADERS.replace(/^(\/\n  Content-Security-Policy: .*script-src )'self'/m, `$1${d} 'self'`);
   for (const bad of ["'unsafe-inline'", "'unsafe-eval'", "https://cdn.example", "https:", "*", "data:", "blob:"]) ok(/script-src isn't only/.test(throws(() => entryHeaders(withSrc(bad))) ?? ""), `script-src with ${bad}: refused`);
   ok(/script-src isn't only/.test(throws(() => entryHeaders(HEADERS.replace(/^(\/\n  Content-Security-Policy: .*)$/m, "$1; script-src 'self'"))) ?? ""), "two script-src: refused");
+  ok(/script-src isn't only/.test(throws(() => entryHeaders(HEADERS.replace(BOOT, "'sha256-AAAA'"))) ?? ""), "a hash not of sha256's exact form: refused");
+  ok(/script-src isn't only/.test(throws(() => entryHeaders(HEADERS.replace(/script-src 'self' /g, "script-src "))) ?? ""), "a script-src without 'self': refused");
+  for (const p of ["/", "/index.html"]) ok(/; base-uri 'none'; form-action 'self';/.test(rule(h, p).headers.find((x) => /Content-Security-Policy/.test(x))), `${p}: form-action 'self' added to a policy without one`);
+  ok(/form-action 'none'/.test(rule(entryHeaders(HEADERS.replace(/^(\/(?:index\.html)?\n  Content-Security-Policy: .*)$/gm, "$1; form-action 'none'")), "/").headers.join()), "form-action 'none' (stricter) kept");
+  for (const bad of ["form-action *", "form-action 'self' https://x.example", "form-action 'none'; form-action 'self'"]) ok(/form-action isn't exactly 'self' or 'none'/.test(throws(() => entryHeaders(HEADERS.replace(/^(\/\n  Content-Security-Policy: .*)$/m, `$1; ${bad}`))) ?? ""), `${bad}: refused`);
   for (const [d, bad] of [["worker-src", "worker-src *"], ["worker-src", "worker-src 'self'"], ["object-src", "object-src 'self'"], ["base-uri", "base-uri 'self'"], ["object-src", "object-src 'none'; object-src *"]]) ok(new RegExp(`${d} isn't exactly`).test(throws(() => entryHeaders(HEADERS.replace(/^(\/\n  Content-Security-Policy: .*)$/m, `$1; ${bad}`))) ?? ""), `${bad} on the page: refused`);
   ok(/Referrer-Policy other than/.test(throws(() => entryHeaders(HEADERS.replace(/^\/\n/m, "/\n  Referrer-Policy: unsafe-url\n"))) ?? ""), "a Referrer-Policy other than no-referrer on the page: refused");
   ok(/Service-Worker-Allowed/.test(throws(() => entryHeaders(HEADERS + "\n/sw.js\n  Service-Worker-Allowed: /")) ?? ""), "a Service-Worker-Allowed: refused");
@@ -111,8 +121,8 @@ const rule = (text, path) => parseHeaders(text).rules.find((r) => r.path === pat
   const dirs = rule(real, "/").headers.find((x) => /Content-Security-Policy/.test(x)).replace(/^\s+Content-Security-Policy: /, "").split("; ");
   ok(dirs.find((d) => d.startsWith("script-src ")) === `script-src 'self' 'wasm-unsafe-eval' 'sha256-${"A".repeat(43)}='`, "the site's page policy: script-src exactly 'self', 'wasm-unsafe-eval' and the page's hashes (no 'unsafe-inline', no other site)");
   ok(dirs.find((d) => d.startsWith("worker-src ")) === "worker-src 'self' blob:" && dirs.filter((d) => d.startsWith("worker-src ")).length === 1, "…worker-src 'self' blob:, once");
-  ok(dirs.find((d) => d.startsWith("object-src ")) === "object-src 'none'" && dirs.find((d) => d.startsWith("base-uri ")) === "base-uri 'none'" && dirs.at(-1) === "frame-ancestors 'none'", "…object-src 'none', base-uri 'none', frame-ancestors 'none'");
-  ok(dirs.join("; ") === `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-${"A".repeat(43)}='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https: http: ws://127.0.0.1:* ws://localhost:* wss://*.proxy.runpod.net wss://*.trycloudflare.com wss:; worker-src 'self' blob:; media-src 'self' data: blob:; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'; frame-ancestors 'none'`, "…the whole app-page policy, exactly (B v4.4 §11)");
+  ok(dirs.find((d) => d.startsWith("object-src ")) === "object-src 'none'" && dirs.find((d) => d.startsWith("base-uri ")) === "base-uri 'none'" && dirs.find((d) => d.startsWith("form-action ")) === "form-action 'none'" && dirs.at(-1) === "frame-ancestors 'none'", "…object-src 'none', base-uri 'none', form-action 'none' (the site's, stricter than 'self'), frame-ancestors 'none'");
+  ok(dirs.join("; ") === `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-${"A".repeat(43)}='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https: http: ws://127.0.0.1:* ws://localhost:* wss://*.proxy.runpod.net wss://*.trycloudflare.com wss:; worker-src 'self' blob:; media-src 'self' data: blob:; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'; frame-ancestors 'none'`, "…the whole app-page policy, exactly (B v4.7 §11)");
   ok(dirs.find((d) => d.startsWith("connect-src ")) === "connect-src 'self' data: blob: https: http: ws://127.0.0.1:* ws://localhost:* wss://*.proxy.runpod.net wss://*.trycloudflare.com wss:", "…connect-src as it is today (any https: and wss: host: the project host's connect origin is known only at run time)");
 }
 // the page
@@ -124,34 +134,47 @@ const rule = (text, path) => parseHeaders(text).rules.find((r) => r.path === pat
 // the whole site
 {
   const dir = site(), out = join(dir, "..", "sb-entry-out-" + Date.now());
-  buildEntry(dir, out);
+  buildEntry(dir, out, [SHELL]);
   ok(!existsSync(join(out, "agents")) && !existsSync(join(out, "s")) && !existsSync(join(out, "frame")) && !existsSync(join(out, "board")), "the agents page, shares, frames and boards: left out");
   ok(existsSync(join(out, "runner/index.html")) && existsSync(join(out, "engine/0123456789abcdef0123/runner/index.html")) && existsSync(join(out, "lib/python.src.json")) && existsSync(join(out, "sagebrush-app.js")), "the runners and the page's files: kept");
   const page = readFileSync(join(out, "index.html"));
   ok(page.toString().includes(ENTRY_META), "the page says it is the entry");
-  const sw = readFileSync(join(out, "sw.js"), "utf8"), d = JSON.parse(/const DIGESTS = (.*);\n/.exec(sw)[1]);
-  ok(d["./"].sha256 === createHash("sha256").update(page).digest("hex") && d["./"].size === page.length, "the service worker's record of the page: its new SHA-256 and size");
-  ok(/frame-ancestors 'none'$/.test(d["./"].headers["Content-Security-Policy"]) && d["./"].headers["X-Frame-Options"] === "DENY" && d["./"].headers["Content-Type"] === "text/html; charset=utf-8", "…and the entry's headers (the rest kept)");
-  ok(JSON.stringify(d["sagebrush-app.js"]) === JSON.stringify({ sha256: "00", size: 1, headers: {} }) && sw.startsWith('const VERSION = "x";') && sw.endsWith('self.addEventListener("fetch", () => {});\n'), "…the other records and the script unchanged");
+  ok(!existsSync(join(out, "sw.js")) && existsSync(join(dir, "sw.js")), "no service worker on the entry: the site's sw.js left out (the site keeps its own)");
   rmSync(out, { recursive: true, force: true }); rmSync(dir, { recursive: true, force: true });
+}
+// the page's inline scripts against its policy, recomputed from the built HTML (SEC (4))
+{
+  ok(JSON.stringify(inlineScriptHashes('<script>a()</script><script src="/x.js"></script><script type="module">b()</script><script type="application/json">{"c":1}</script><SCRIPT>d()</SCRIPT >')) === JSON.stringify([sha("a()"), sha("b()"), sha("d()")]), "inline scripts: each a browser runs, by its exact text (no src, no data block)");
+  const h = entryHeaders(HEADERS);
+  ok(scriptHashProblems(entryPage(PAGE), h, [SHELL]).length === 0, "the fixture page: every inline script hashed, every hash its or the output shell's");
+  ok(/an inline script without its hash/.test(scriptHashProblems(PAGE.replace("</head>", "<script>evil()</script></head>"), h, [SHELL]).join()), "an inline script the policy lacks: a problem");
+  ok(/an inline script without its hash/.test(scriptHashProblems(PAGE.replace("boot()", "boot( )"), h, [SHELL]).join()), "…one changed by a byte: a problem");
+  ok(/lists 'sha256-.*no inline script/.test(scriptHashProblems(PAGE, h, []).join()), "a hash in the policy that is no inline script's nor the shell's: a problem");
+  const run = (page, shell = [SHELL]) => {
+    const dir = site({ "index.html": page }), out = join(dir, "..", "sb-entry-h-" + Date.now() + Math.random());
+    try { return throws(() => buildEntry(dir, out, shell)); } finally { rmSync(out, { recursive: true, force: true }); rmSync(dir, { recursive: true, force: true }); }
+  };
+  ok(run(PAGE) === null, "the build: a page matching its policy is made");
+  ok(/script hashes don't match its policy: \/: an inline script without its hash/.test(run(PAGE.replace("</head>", "<script>evil()</script></head>")) ?? ""), "the build stops on an inline script without its hash");
+  ok(/script-src lists .*no inline script/.test(run(PAGE, []) ?? ""), "…and on a policy hash no script of the page's (nor the shell's) has");
 }
 {
   const dir = site({ "docs/index.html": "<html>docs</html>" }), out = join(dir, "..", "sb-entry-out2-" + Date.now());
-  ok(/docs\/index\.html/.test(throws(() => buildEntry(dir, out)) ?? ""), "a page the builder doesn't know (docs/index.html): the build stops, naming it");
+  ok(/docs\/index\.html/.test(throws(() => buildEntry(dir, out, [SHELL])) ?? ""), "a page the builder doesn't know (docs/index.html): the build stops, naming it");
   rmSync(out, { recursive: true, force: true }); rmSync(dir, { recursive: true, force: true });
 }
 for (const doc of ["lib/help.htm", "icons/logo.svg", "katex/feed.xml", "lib/page.xhtml", "lib/x.shtml", "help.xhtm", "lib/x.unknownkind", "lib/NOEXT", "engine/0123456789abcdef0123/other.html", "engine/x/runner/index.html", "lib/a.JS"]) {
   const dir = site({ [doc]: '<html xmlns="http://www.w3.org/1999/xhtml"><script>x()</script></html>' }), out = join(dir, "..", "sb-entry-doc-" + Date.now());
-  ok(throws(() => buildEntry(dir, out))?.includes(doc) && !existsSync(out), `a file the builder doesn't know (${doc}): the build stops, naming it, nothing made`);
+  ok(throws(() => buildEntry(dir, out, [SHELL]))?.includes(doc) && !existsSync(out), `a file the builder doesn't know (${doc}): the build stops, naming it, nothing made`);
   rmSync(dir, { recursive: true, force: true });
 }
 // a refused rebuild leaves the last good entry as it was
 {
   const dir = site(), out = join(dir, "..", "sb-entry-keep-" + Date.now());
-  buildEntry(dir, out);
+  buildEntry(dir, out, [SHELL]);
   const before = readFileSync(join(out, "_headers"), "utf8");
   writeFileSync(join(dir, "help.html"), "<html>help</html>");
-  const err = throws(() => buildEntry(dir, out));
+  const err = throws(() => buildEntry(dir, out, [SHELL]));
   ok(/help\.html/.test(err ?? "") && !existsSync(join(out, "help.html")) && readFileSync(join(out, "_headers"), "utf8") === before && readFileSync(join(out, "index.html"), "utf8").includes(ENTRY_META), "a refused rebuild: the last entry kept whole, the unknown page not in it");
   ok(!readdirSync(join(dir, "..")).some((e) => e.startsWith(basename(out) + ".building-")), "…and no half-made directory left beside it");
   rmSync(out, { recursive: true, force: true }); rmSync(dir, { recursive: true, force: true });
@@ -159,9 +182,9 @@ for (const doc of ["lib/help.htm", "icons/logo.svg", "katex/feed.xml", "lib/page
 // OUT never DIST, inside it, or holding it
 {
   const dir = site();
-  ok(/neither the site's/.test(throws(() => buildEntry(dir, dir)) ?? "") && existsSync(join(dir, "index.html")) && existsSync(join(dir, "agents/index.html")), "OUT the same as DIST: refused, the site intact");
-  ok(/neither the site's/.test(throws(() => buildEntry(dir, join(dir, "entry"))) ?? "") && existsSync(join(dir, "index.html")), "OUT inside DIST: refused");
-  ok(/neither the site's/.test(throws(() => buildEntry(dir, dirname(dir))) ?? "") && existsSync(join(dir, "index.html")), "OUT holding DIST: refused, nothing deleted");
+  ok(/neither the site's/.test(throws(() => buildEntry(dir, dir, [SHELL])) ?? "") && existsSync(join(dir, "index.html")) && existsSync(join(dir, "agents/index.html")), "OUT the same as DIST: refused, the site intact");
+  ok(/neither the site's/.test(throws(() => buildEntry(dir, join(dir, "entry"), [SHELL])) ?? "") && existsSync(join(dir, "index.html")), "OUT inside DIST: refused");
+  ok(/neither the site's/.test(throws(() => buildEntry(dir, dirname(dir), [SHELL])) ?? "") && existsSync(join(dir, "index.html")), "OUT holding DIST: refused, nothing deleted");
   rmSync(dir, { recursive: true, force: true });
 }
 {
@@ -172,7 +195,7 @@ for (const doc of ["lib/help.htm", "icons/logo.svg", "katex/feed.xml", "lib/page
   const dist = join(release, "dist");
   cpSync(dir, dist, { recursive: true });
   symlinkSync(top, join(top, "link"));
-  const err = throws(() => buildEntry(dist, join(top, "link", "release")));
+  const err = throws(() => buildEntry(dist, join(top, "link", "release"), [SHELL]));
   ok(/neither the site's/.test(err ?? "") && existsSync(join(dist, "index.html")) && readFileSync(join(release, "keep.txt"), "utf8") === "kept", `OUT holding DIST through a symbolic link: refused, the site and the release's files intact (${err})`);
   rmSync(top, { recursive: true, force: true }); rmSync(dir, { recursive: true, force: true });
 }
@@ -181,7 +204,7 @@ for (const doc of ["lib/help.htm", "icons/logo.svg", "katex/feed.xml", "lib/page
   const top = mkdtempSync(join(tmpdir(), "sb-entry-name-")), out = join(top, "entry"), dist = `${out}.building-${process.pid}`;
   const dir = site();
   cpSync(dir, dist, { recursive: true });
-  const err = throws(() => buildEntry(dist, out));
+  const err = throws(() => buildEntry(dist, out, [SHELL]));
   ok(err === null && existsSync(join(dist, "index.html")) && existsSync(join(dist, "agents/index.html")) && readFileSync(join(out, "index.html"), "utf8").includes(ENTRY_META), `a site named ${basename(dist)}: built from and kept (${err})`);
   rmSync(top, { recursive: true, force: true }); rmSync(dir, { recursive: true, force: true });
 }
@@ -191,13 +214,15 @@ for (const doc of ["lib/help.htm", "icons/logo.svg", "katex/feed.xml", "lib/page
   if (!existsSync(join(dist, "index.html"))) console.log("note: no web/dist (bun web/build.ts): the built site isn't checked");
   else {
     const out = mkdtempSync(join(tmpdir(), "sb-entry-dist-"));
-    const err = throws(() => buildEntry(dist, out));
+    const shellFile = new URL("./dist-output-shell/shell-script-hash", import.meta.url).pathname;
+    const shell = existsSync(shellFile) ? readFileSync(shellFile, "utf8").trim().split("\n") : [];
+    const err = throws(() => buildEntry(dist, out, shell));
     ok(err === null, `web/dist makes the entry${err ? ": " + err : ""}`);
     if (err === null) {
       const h = readFileSync(join(out, "_headers"), "utf8");
       ok(rule(h, "/")?.headers.some((x) => /frame-ancestors 'none'/.test(x)) && rule(h, "/index.html")?.headers.some((x) => /frame-ancestors 'none'/.test(x)), "web/dist: the notebook page unframeable");
-      const sw = readFileSync(join(out, "sw.js"), "utf8"), i = sw.indexOf("const DIGESTS = "), d = JSON.parse(sw.slice(i + 16, sw.indexOf(";\n", i)));
-      ok(d["./"].sha256 === createHash("sha256").update(readFileSync(join(out, "index.html"))).digest("hex") && d["./"].headers["X-Frame-Options"] === "DENY", "web/dist: the service worker's record is the entry's page");
+      ok(!existsSync(join(out, "sw.js")), "web/dist: no service worker on the entry");
+      ok(scriptHashProblems(readFileSync(join(out, "index.html"), "utf8"), h, shell).length === 0, "web/dist: the built page's inline scripts exactly its policy's hashes (and the output shell's)");
     }
     rmSync(out, { recursive: true, force: true });
   }

@@ -567,6 +567,8 @@ export function checkRollback(text) {
 //     preflight, then deploy, of the job's own target), as CLOUDFLARE_API_TOKEN, and the smoke after them; npm only as
 //     npm ci --ignore-scripts;
 //   - evidence refuses zero qualifying dev runs (set -eo pipefail, and its [ "$n" -ge 1 ] || ... exit 1 line exactly);
+//   - deploy-dev: the repository variable SB_DEV_BAY_URL (dev's bay URL) exactly in its preflight's and deploy's env;
+//     deploy-prod: no bay URL variable at all (prod's is wrangler.jsonc's reviewed constant);
 //   - build checks wrangler.jsonc's targets first (entry-config.mjs --check: a placeholder zone id fails the run), and
 //     that the entry's version.json names this commit;
 //   - every action pinned by a full commit sha, every checkout with persist-credentials: false, and no event or input
@@ -658,6 +660,12 @@ export function checkEntry(text) {
     if (pre < 0 || !(pre < dep && dep < smoke)) fail(`job ${name} doesn't run cocalc-entry.sh preflight, deploy and smoke ${want.env}, in that order`);
     const holds = steps.map((st, i) => (st.includes(`          CLOUDFLARE_API_TOKEN: \${{ secrets.${want.secret} }}`) ? i : -1)).filter((i) => i >= 0);
     if (JSON.stringify(holds) !== JSON.stringify([pre, dep])) fail(`job ${name}: ${want.secret} isn't in exactly the preflight's and the deploy's env`);
+    // (dev's bay: the repository variable SB_DEV_BAY_URL, in exactly the dev preflight's and deploy's env, which check it
+    // and pass it to wrangler; prod's is wrangler.jsonc's reviewed constant, so the prod job names no bay variable)
+    const bays = steps.map((st, i) => (st.some((l) => /SB_DEV_BAY_URL|SB_BAY_URL/.test(l)) ? i : -1)).filter((i) => i >= 0);
+    const exact = (i) => steps[i].includes("          SB_DEV_BAY_URL: ${{ vars.SB_DEV_BAY_URL }}") && steps[i].filter((l) => /SB_DEV_BAY_URL|SB_BAY_URL/.test(l)).length === 1;
+    const wantBays = want.env === "dev" ? [pre, dep] : [];
+    if (JSON.stringify(bays) !== JSON.stringify(wantBays) || !bays.every(exact)) fail(want.env === "dev" ? `job ${name}: SB_DEV_BAY_URL isn't exactly \${{ vars.SB_DEV_BAY_URL }} in exactly the preflight's and the deploy's env (dev's bay URL, the repository variable)` : `job ${name} names a bay URL variable: prod's bay is wrangler.jsonc's reviewed constant`);
   }
   return problems;
 }

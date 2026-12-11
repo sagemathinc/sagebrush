@@ -8,18 +8,20 @@
 //     file served is of a kind no browser runs script in as a page (SERVED: scripts, data, fonts, PNG, text, with
 //     nosniff); any other built file (a page, SVG, XML, or a kind not seen before) stops the build, so a new one is
 //     never served here unseen, with no policy (the /* rule carries none);
-//   - the notebook page's policy: script-src only 'self', 'wasm-unsafe-eval' and the page's own script hashes (never
-//     'unsafe-inline', an eval or another site), worker-src exactly 'self' blob: (the kernel's page Web Worker),
-//     object-src and base-uri exactly 'none' (each of these three added when missing), and the page sends no Referer
-//     (Referrer-Policy: no-referrer; B v4.4 §4.5, §6.6); anything else refused; no Service-Worker-Allowed anywhere;
+//   - the notebook page's policy: script-src only 'self', 'wasm-unsafe-eval' and exact sha256 hashes (never
+//     'unsafe-inline', 'unsafe-eval', data:, blob: or another site), and those hashes exactly the built page's own
+//     inline scripts (each recomputed from the built HTML) plus the output shell's (web/dist-output-shell); worker-src
+//     exactly 'self' blob: (the kernel's page Web Worker), object-src and base-uri exactly 'none', form-action 'none'
+//     or 'self' (each added when missing: 'self' for form-action), and the page sends no Referer (Referrer-Policy:
+//     no-referrer; B v4.7 §4.5, §6.6); anything else refused; no Service-Worker-Allowed anywhere;
 //   - the notebook page may be framed by no site at all (`frame-ancestors 'none'`, X-Frame-Options DENY: plan §5,
 //     clickjacking); the runner keeps `'self'`, as the notebook page frames it;
 //   - the page policy's connect-src also admits wss: (the project host's socket: Chromium doesn't count it under
 //     https:); its img-src (https:) already admits CoCalc's /blobs/ pictures (plan §5 CSP). The rest of the site's
 //     headers are kept as they are: cross-origin isolation (COOP same-origin, COEP require-corp, so Stop and input()
 //     work), nosniff;
-//   - the service worker's own copy of the notebook page's response (web/sw.js DIGESTS "./": its SHA-256, size and
-//     headers, which it serves a kept copy with) is made the entry's, so a kept page is this page, with these headers;
+//   - no service worker: the site's sw.js is left out (no persistence on a project origin, B v4.7 §6.5; the Worker
+//     refuses a service worker's script too, and the page registers none when it is the entry);
 //   - the notebook page says it is the entry (`<meta name="sagebrush-entry" content="cocalc">`, no script, so no
 //     hash changes): the page reads it to show the trust bar and CoCalc's pictures.
 // The entry is made in a new directory beside OUT and put in its place only once whole, so a refused build leaves the
@@ -78,16 +80,16 @@ export function entryHeaders(site: string): string {
       if (named("frame-ancestors").length !== 1 || named("frame-ancestors")[0] !== "frame-ancestors 'self'") throw new Error(`_headers ${r.path}: framing not exactly frame-ancestors 'self'`);
       if (named("connect-src").length !== 1) throw new Error(`_headers ${r.path}: not one connect-src`);
       if (headers.filter((h) => /^\s+X-Frame-Options:/i.test(h)).length !== 1 || !headers.some((h) => /^\s+X-Frame-Options: SAMEORIGIN$/i.test(h))) throw new Error(`_headers ${r.path}: not one X-Frame-Options: SAMEORIGIN`);
-      // (B v4.4 §6.6, §4.5: scripts only this site's and the page's own by hash, 'wasm-unsafe-eval' for the engine, never
+      // (B v4.7 §6.6, §4.5: scripts only this site's and the page's own by hash, 'wasm-unsafe-eval' for the engine, never
       // 'unsafe-inline', an eval or another site; workers exactly 'self' and blob: (the kernel's page Web Worker), no
       // plugins and no <base> (object-src and base-uri 'none'), each added when the site's policy has none; and no
       // Referer sent from the page)
       const script = named("script-src");
-      if (script.length !== 1 || script[0].split(/\s+/).slice(1).some((src) => !/^(?:'self'|'wasm-unsafe-eval'|'sha256-[A-Za-z0-9+/]+={0,2}')$/.test(src))) throw new Error(`_headers ${r.path}: script-src isn't only 'self', 'wasm-unsafe-eval' and hashes: ${script.join("; ")}`);
+      if (script.length !== 1 || !script[0].split(/\s+/).includes("'self'") || script[0].split(/\s+/).slice(1).some((src) => !/^(?:'self'|'wasm-unsafe-eval'|'sha256-[A-Za-z0-9+/]{43}=')$/.test(src))) throw new Error(`_headers ${r.path}: script-src isn't only 'self', 'wasm-unsafe-eval' and sha256 hashes: ${script.join("; ")}`);
       const missing = [];
-      for (const want of ["worker-src 'self' blob:", "object-src 'none'", "base-uri 'none'"]) {
+      for (const [want, ok] of [["worker-src 'self' blob:", ["worker-src 'self' blob:"]], ["object-src 'none'", ["object-src 'none'"]], ["base-uri 'none'", ["base-uri 'none'"]], ["form-action 'self'", ["form-action 'self'", "form-action 'none'"]]] as const) {
         const have = named(name(want));
-        if (have.length > 1 || (have.length && have[0] !== want)) throw new Error(`_headers ${r.path}: ${name(want)} isn't exactly ${want.slice(name(want).length + 1)}: ${have.join("; ")}`);
+        if (have.length > 1 || (have.length && !(ok as readonly string[]).includes(have[0]))) throw new Error(`_headers ${r.path}: ${name(want)} isn't exactly ${ok.map((o) => o.slice(name(want).length + 1)).join(" or ")}: ${have.join("; ")}`);
         if (!have.length) missing.push(want);
       }
       const referrer = headers.filter((h) => /^\s+Referrer-Policy:/i.test(h));
@@ -106,7 +108,7 @@ export function entryHeaders(site: string): string {
   // (sec2 U1: a project page sets no cookie; the assets binding applies these headers to every answer. Any line naming
   //  one is refused, indented or not: what the binding makes of a malformed one isn't this build's to guess)
   if (/^\s*Set-Cookie\s*:/im.test(text)) throw new Error("_headers: a Set-Cookie on the project entry (sec2 U1)");
-  // (no persistence on a project origin, B v4.4 §6.5: the Worker refuses a service worker's script, and no header may widen
+  // (no persistence on a project origin, B v4.7 §6.5: the Worker refuses a service worker's script, and no header may widen
   // a service worker's scope)
   if (/^\s*Service-Worker-Allowed\s*:/im.test(text)) throw new Error("_headers: a Service-Worker-Allowed on the project entry");
   return text;
@@ -118,20 +120,32 @@ export function entryPage(html: string): string {
   return html.replace("<head>", `<head>\n${ENTRY_META}`);
 }
 
-/** The service worker, its record of the notebook page ("./") made the entry's: the page's SHA-256 and size, and the
- * entry's page headers (the policy and X-Frame-Options of _headers' "/" rule), which it serves a kept copy with. */
-export function entryServiceWorker(sw: string, page: Uint8Array, headers: string): string {
-  const at = sw.indexOf("const DIGESTS = "), end = sw.indexOf(";\n", at);
-  if (at < 0 || end < 0 || sw.indexOf("const DIGESTS = ", at + 1) >= 0) throw new Error("sw.js: not one DIGESTS");
-  const digests = JSON.parse(sw.slice(at + 16, end));
-  const rec = digests["./"];
-  if (!rec?.headers?.["Content-Security-Policy"]) throw new Error("sw.js: no record of the notebook page");
-  const rule = parseHeaders(headers).rules.find((r) => r.path === "/");
-  const get = (name: string) => rule?.headers.map((h) => new RegExp(`^\\s+${name}: (.*)$`, "i").exec(h)?.[1]).find((v) => v !== undefined);
-  const csp = get("Content-Security-Policy"), xfo = get("X-Frame-Options");
-  if (!csp || !xfo) throw new Error("_headers: no policy for /");
-  digests["./"] = { ...rec, sha256: createHash("sha256").update(page).digest("hex"), size: page.length, headers: { ...rec.headers, "Content-Security-Policy": csp, "X-Frame-Options": xfo } };
-  return sw.slice(0, at + 16) + JSON.stringify(digests) + sw.slice(end);
+/** The sha256 CSP sources of a page's inline scripts, recomputed from its HTML: every <script> without a src whose type
+ * a browser runs (none, a JavaScript type or module), its text exactly as written. */
+export function inlineScriptHashes(html: string): string[] {
+  const out: string[] = [];
+  for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
+    if (/\bsrc\s*=/i.test(m[1])) continue;
+    const type = /\btype\s*=\s*["']?([^"'\s>]+)/i.exec(m[1])?.[1].toLowerCase();
+    if (type && !["module", "text/javascript", "application/javascript"].includes(type)) continue;
+    out.push(`'sha256-${createHash("sha256").update(m[2]).digest("base64")}'`);
+  }
+  return out;
+}
+
+/** The problems with the page's policies in the entry's _headers (/ and /index.html) against the built page: an inline
+ * script whose hash a policy lacks, or a hash in a policy that is neither one of the page's inline scripts nor one of
+ * `others` (the output shell's scripts, run in a srcdoc frame that keeps the page's policy). */
+export function scriptHashProblems(html: string, headers: string, others: string[] = []): string[] {
+  const inline = new Set(inlineScriptHashes(html)), known = new Set([...inline, ...others]), problems: string[] = [];
+  for (const p of ["/", "/index.html"]) {
+    const csp = parseHeaders(headers).rules.find((r) => r.path === p)?.headers.map((h) => /^\s+Content-Security-Policy:\s*(.*)$/i.exec(h)?.[1]).find((v) => v !== undefined);
+    const script = (csp ?? "").split(";").map((d) => d.trim().split(/\s+/)).find((d) => d[0].toLowerCase() === "script-src") ?? [];
+    const hashes = new Set(script.filter((x) => x.startsWith("'sha256-")));
+    for (const h of inline) if (!hashes.has(h)) problems.push(`${p}: an inline script without its hash in script-src (${h})`);
+    for (const h of hashes) if (!known.has(h)) problems.push(`${p}: script-src lists ${h}, no inline script of the page's nor the output shell's`);
+  }
+  return problems;
 }
 
 function files(dir: string, base = dir): string[] {
@@ -146,7 +160,7 @@ const inside = (a: string, b: string) => a === b || a.startsWith(b + sep);
 const real = (p: string): string => (existsSync(p) ? realpathSync(p) : join(real(dirname(p)), basename(p)));
 
 /** web/dist-cocalc from web/dist. */
-export function buildEntry(dist: string, out: string) {
+export function buildEntry(dist: string, out: string, shellHashes: string[] = []) {
   if (!existsSync(join(dist, "index.html")) || !existsSync(join(dist, "_headers"))) throw new Error(`${dist}: not a built site (run bun web/build.ts)`);
   const src = real(resolve(dist)), dst = real(resolve(out));
   if (inside(dst, src) || inside(src, dst)) throw new Error(`the entry's directory (${dst}) may be neither the site's (${src}) nor inside it, nor hold it`);
@@ -161,7 +175,11 @@ export function buildEntry(dist: string, out: string) {
     const headers = entryHeaders(readFileSync(join(tmp, "_headers"), "utf8"));
     writeFileSync(join(tmp, "index.html"), page);
     writeFileSync(join(tmp, "_headers"), headers);
-    writeFileSync(join(tmp, "sw.js"), entryServiceWorker(readFileSync(join(tmp, "sw.js"), "utf8"), page, headers));
+    // (no service worker on a project origin)
+    rmSync(join(tmp, "sw.js"), { force: true });
+    // (every inline script of the built page has its hash in the page's policy, and the policy no other hash)
+    const bad = scriptHashProblems(page.toString("utf8"), headers, shellHashes);
+    if (bad.length) throw new Error(`the page's script hashes don't match its policy: ${bad.join("; ")}`);
     rmSync(dst, { recursive: true, force: true });
     renameSync(tmp, dst);
   } finally {
@@ -172,6 +190,8 @@ export function buildEntry(dist: string, out: string) {
 if (import.meta.main) {
   const here = dirname(fileURLToPath(import.meta.url));
   const dist = process.argv[2] ?? join(here, "dist"), out = process.argv[3] ?? join(here, "dist-cocalc");
-  buildEntry(dist, out);
+  // (the output shell's script hashes, which every page policy lists: web/build.ts writes them, web/csp.ts reads them)
+  const shell = join(here, "dist-output-shell", "shell-script-hash");
+  buildEntry(dist, out, existsSync(shell) ? readFileSync(shell, "utf8").trim().split("\n") : []);
   console.log(`the CoCalc entry: ${out} (${pages(out).length} pages)`);
 }

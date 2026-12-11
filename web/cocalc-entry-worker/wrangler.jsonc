@@ -8,10 +8,12 @@
   // up by name (web/cloud/deploy/entry-config.mjs reads these ids for .github/workflows/cloud-entry.yml's preflight).
   // The two zone ids are each zone's own (Cloudflare's zone list, Dec 11 2026; not secrets). entry-config.mjs refuses
   // anything but 32 lowercase hex.
-  // The page sessions (worker.mjs; B v4.4 §5.3, §6): SB_BAY_URL, the environment's one public base URL, an https
+  // The page sessions (worker.mjs; B v4.7 §5.3, §6): SB_BAY_URL, the environment's one public base URL, an https
   // origin with no path; and SB_RATE, the Rate Limiting binding the routes' per-IP and per-cookie limits go through
-  // (100 a minute per key; without it the routes answer 503). Neither is inherited by an environment, so env.dev names
-  // its own, with its own namespace (entry-config.mjs checks both, and that dev and prod share neither).
+  // (100 a minute per key; without it the routes answer 503). Prod's SB_BAY_URL is the reviewed constant here. Dev's is
+  // not in this file: it is the repository variable SB_DEV_BAY_URL (an owner step), which cloud-entry.yml's deploy-dev
+  // job passes to wrangler (--var SB_BAY_URL:...), refused unless an https origin unlike prod's. Neither vars nor
+  // ratelimits are inherited by an environment: env.dev has its own SB_RATE namespace (entry-config.mjs checks all this).
   // The proxy secret is NEVER here: a Worker secret, each environment its own, put by the owner, never by CI:
   // `wrangler secret put SB_PROXY_SECRET` (prod) and `wrangler secret put SB_PROXY_SECRET --env=dev` (dev), from
   // web/cocalc-entry-worker. Rotation: the bays take previous = old and current = new (previous expiring within 24 h),
@@ -29,7 +31,8 @@
     "dev": {
       "name": "sagebrush-cocalc-entry-dev",
       "routes": [{ "pattern": "*.sagebrushusercontent.dev/*", "zone_id": "d9490b58e82004b0b45ab36e6bd82c1f" }],
-      "vars": { "SB_BAY_URL": "https://lite1b.cocalc.ai" },
+      // (empty: SB_BAY_URL comes from --var, the repository variable SB_DEV_BAY_URL)
+      "vars": {},
       "ratelimits": [{ "name": "SB_RATE", "namespace_id": "7302", "simple": { "limit": 100, "period": 60 } }]
     }
   }

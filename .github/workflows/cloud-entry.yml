@@ -8,6 +8,9 @@ run-name: cloud-entry ${{ inputs.target }} ${{ github.sha }}
 # The zone ids are wrangler.jsonc's (its routes name the zone by zone_id: the tokens can't look a zone up by name), read
 # by web/cloud/deploy/entry-config.mjs; while they are placeholders the build's first check fails, and so does the test.
 # The account is the repository variable CLOUDFLARE_ACCOUNT_ID, as in cloud-dev.yml and cloud-prod.yml.
+# Dev's page-session bay URL is the repository variable SB_DEV_BAY_URL (an owner step), in deploy-dev's preflight and
+# deploy env only: cocalc-entry.sh refuses it unless an https origin unlike prod's and passes it to wrangler as --var;
+# prod's is wrangler.jsonc's reviewed constant.
 # build (no secret, no environment): the site as the release build makes it (the WebAssembly modules by their pins,
 # this commit's own; pnpm build, build-cli, web/build.ts), then web/cocalc-entry.mts's entry from it (its version.json
 # naming this commit), and the Worker's own tests (web/cocalc-entry-worker/test-worker.mjs); the entry is uploaded as
@@ -150,6 +153,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          SB_DEV_BAY_URL: ${{ vars.SB_DEV_BAY_URL }}
         run: bash web/cloud/deploy/cocalc-entry.sh preflight dev
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -161,6 +165,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          SB_DEV_BAY_URL: ${{ vars.SB_DEV_BAY_URL }}
           DEPLOY_MESSAGE: cloud-entry run ${{ github.run_id }}
           SCAN_NAMES: CLOUDFLARE_API_TOKEN
           WRANGLER_SEND_METRICS: "false"

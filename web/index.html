@@ -799,6 +799,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
 // or reports the URL; the agent chunk, loaded later, is handed it)
 import { pairLink, adoptLink } from "./workspace/pair-link.ts";
 import { startCocalcEntry, finishCocalcEntry } from "./cocalc/entry-boot.js";
+import { isCocalcEntry } from "./cocalc/trust-bar.js";
 // (the per-project CoCalc entry only: its session starts now, its landing fragment read and removed before anything
 // below reads location.hash; null elsewhere, so sagebrush.space's own boot is unchanged: web/cocalc/entry-boot.js)
 const ENTRY = startCocalcEntry();
@@ -5495,9 +5496,10 @@ async function selftest(path) {
 }
 
 // The app: offline (web/sw.js) and installable; not under `sagebrush notebook`,
-// which serves its own files
+// which serves its own files, nor on a CoCalc project's entry (no persistence on a project origin: the entry has no
+// sw.js and its Worker refuses a service worker's script, B v4.7 §6.5)
 let installPrompt = null;
-if ("serviceWorker" in navigator && !LOCAL && !TAURI && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1"))
+if ("serviceWorker" in navigator && !LOCAL && !TAURI && !isCocalcEntry() && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1"))
   navigator.serviceWorker.register("sw.js").catch((e) => console.warn("service worker:", e));
 addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
@@ -6528,7 +6530,8 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
       // (only through the service worker: it keeps a set's chunks in its own cache, and the interpreter's
       // request for one is answered from there; fetched before it controls the page, a chunk would only be
       // downloaded twice. On a first visit it takes control shortly after the page is drawn: waited for, 10 s)
-      const sw = navigator.serviceWorker;
+      // (none on a CoCalc project's entry, which has no service worker: never waited for there)
+      const sw = isCocalcEntry() ? null : navigator.serviceWorker;
       if (index === null || !sw || !(sw.controller || (await Promise.race([new Promise((r) => sw.addEventListener("controllerchange", r, { once: true })), new Promise((r) => setTimeout(r, 10000))]), sw.controller))) return null;
       const p = pkgIntent(index, tops, location.href);
       return p.urls.length ? p : null;

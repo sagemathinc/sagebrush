@@ -4,14 +4,18 @@
 #   dev:  sagebrush-cocalc-entry-dev, the .dev content root's wildcard route (wrangler --env=dev), the DEV Worker token;
 #   prod: sagebrush-cocalc-entry, the .com content root's wildcard route (wrangler's top level), the PROD Worker token.
 # The Worker's name and its route's zone id are wrangler.jsonc's, read by entry-config.mjs (which refuses a placeholder).
+# For dev, both preflight and deploy first require SB_DEV_BAY_URL (the repository variable, passed to wrangler as
+# --var SB_BAY_URL:<it>) to be an https origin unlike prod's.
 #   cocalc-entry.sh preflight <dev|prod>   the token sees the Worker (it must already exist: the DEV token is scoped to
 #                                          named Workers) and its service, and the zone's Workers routes, and no route
-#                                          but the Worker's own would serve its hosts; for a Worker last deployed from
+#                                          but the Worker's own would serve its hosts, and no custom domain nor other
+#                                          route is attached to the Worker; for a Worker last deployed from
 #                                          the dashboard, every read wrangler makes to compare its dashboard config;
 #                                          reads only, per Worker and per zone (no zone lookup by name: the tokens
 #                                          can't), save that one listing of the account's custom domains for this
 #                                          Worker, which wrangler itself makes; nothing is changed
-#   cocalc-entry.sh deploy <dev|prod>      wrangler deploy (from web/cocalc-entry-worker's lockfile), non-interactive,
+#   cocalc-entry.sh deploy <dev|prod>      the app page's connect-src checked for the target (prod: no wide source),
+#                                          then wrangler deploy (from web/cocalc-entry-worker's lockfile), non-interactive,
 #                                          its log scanned for the token before a line is printed; then the route must
 #                                          be this Worker's (a read can't prove a route write in the preflight)
 #   cocalc-entry.sh smoke <dev|prod>       the deployed Worker serves this run's build (version.json names GITHUB_SHA)
@@ -79,7 +83,12 @@ routes_check() {
   node web/cloud/deploy/entry-config.mjs routes "$TARGET" "$T/body" "$@"
 }
 
+# dev's bay: the repository variable SB_DEV_BAY_URL (in the job's env), an https origin unlike prod's (entry-config.mjs
+# devBayProblem; never in wrangler.jsonc); prod's is wrangler.jsonc's reviewed constant
+dev_bay() { [ "$TARGET" != dev ] || node web/cloud/deploy/entry-config.mjs dev-bay || exit 1; }
+
 preflight() {
+  dev_bay
   [ -n "${CLOUDFLARE_API_TOKEN:-}" ] || die "no token in CLOUDFLARE_API_TOKEN (is the $SECRET secret set in the job's environment?)"
   [[ "${CLOUDFLARE_ACCOUNT_ID:-}" =~ ^[0-9a-f]{32}$ ]] || die "CLOUDFLARE_ACCOUNT_ID isn't an account id (the repository variable). Nothing was deployed."
   local code why env from u A=/accounts/$CLOUDFLARE_ACCOUNT_ID/workers
@@ -96,15 +105,33 @@ preflight() {
   okbody "$code" || die "The $WHO token can't read the Worker $WORKER's service ($A/services/$WORKER), which wrangler reads before every upload. Nothing was deployed. (HTTP $code, $(cferrors))"
   env=$(jq -r '.result.default_environment.environment // "production"' "$T/body")
   from=$(jq -r '.result.default_environment.script.last_deployed_from // ""' "$T/body")
+  # (the account's Workers custom domains for this Worker, as wrangler reads them for a dashboard-deployed Worker
+  # (download-worker-config.ts), read here for every target: a custom domain would serve this Worker on a host the
+  # route doesn't name, so any one stops the run; the owner removes it in the dashboard)
+  local domains="$A/domains/records?page=0&per_page=5&service=$WORKER&environment=$env" attached
+  code=$(cfget "$domains") || die "the Cloudflare API can't be reached. Nothing was deployed."
+  okbody "$code" || die "The $WHO token is refused the account's list of Workers custom domains for $WORKER ($domains: HTTP $code, $(cferrors)), which the preflight reads to make sure none is attached. Give the $SECRET token that read (Workers Scripts: Read on the account covers it). Nothing was deployed."
+  attached=$(jq -r '[.result[]? | .hostname // .id // "?"] | join(", ")' "$T/body")
+  [ -z "$attached" ] || die "The Worker $WORKER has a Workers custom domain attached ($attached): remove it in the Cloudflare dashboard (Workers & Pages, $WORKER, Settings, Domains & Routes). Only the route $PATTERN may serve it. Nothing was deployed."
+  echo "preflight ok: no custom domain is attached to $WORKER"
   if [ "$from" = dash ]; then
     for u in "$A/services/$WORKER/environments/$env/bindings" "$A/services/$WORKER/environments/$env/routes?show_zonename=true" \
-      "$A/domains/records?page=0&per_page=5&service=$WORKER&environment=$env" "$A/services/$WORKER/environments/$env/subdomain" \
-      "$A/services/$WORKER/environments/$env" "$A/scripts/$WORKER/schedules"; do
+      "$A/services/$WORKER/environments/$env/subdomain" "$A/services/$WORKER/environments/$env" "$A/scripts/$WORKER/schedules"; do
       code=$(cfget "$u") || die "the Cloudflare API can't be reached. Nothing was deployed."
-      okbody "$code" || die "The Worker $WORKER was last deployed from the dashboard (the placeholder), so wrangler reads its dashboard config before uploading, the account's list of Workers custom domains for it among them, and the $WHO token is refused $u (HTTP $code, $(cferrors)). Give the $SECRET token that read (Workers Scripts: Read on the account covers the custom domains list), or deploy the Worker once from a person's machine with wrangler (it is then no longer last deployed from the dashboard). Nothing was deployed."
+      okbody "$code" || die "The Worker $WORKER was last deployed from the dashboard (the placeholder), so wrangler reads its dashboard config before uploading, and the $WHO token is refused $u (HTTP $code, $(cferrors)). Give the $SECRET token that read (Workers Scripts: Read on the account covers it), or deploy the Worker once from a person's machine with wrangler (it is then no longer last deployed from the dashboard). Nothing was deployed."
+      # (this Worker's own routes, in every zone, as wrangler reads them: none but exactly the configured pattern on
+      # the configured zone)
+      case "$u" in
+        */routes\?*)
+          attached=$(jq -r --arg p "$PATTERN" --arg z "$ZONE" --arg id "$ZONE_ID" '[.result[]? | select(.pattern != $p or ((.zone_name // $z) != $z) or ((.zone_id // $id) != $id)) | "\(.pattern) (\(.zone_name // .zone_id // "?"))"] | join(", ")' "$T/body")
+          [ -z "$attached" ] || die "The Worker $WORKER has a route attached other than $PATTERN on $ZONE: $attached. Remove it in the Cloudflare dashboard (Workers & Pages, $WORKER, Settings, Domains & Routes). Nothing was deployed." ;;
+      esac
     done
-    echo "preflight ok: the Worker was last deployed from the dashboard, and the token reads everything wrangler compares it with"
+    echo "preflight ok: the Worker was last deployed from the dashboard, the token reads everything wrangler compares it with, and it has no other route"
   fi
+  # (the workers.dev subdomain the dashboard's template turns on needs no step of the owner's: on every deploy, the
+  # first included, wrangler 4.155.0's triggersDeploy calls subdomainDeploy, which POSTs the Worker's /subdomain with
+  # enabled = workers_dev and previews_enabled = preview_urls, both false in wrangler.jsonc, so the deploy turns both off)
   # (the zone's Workers routes, by the zone id in wrangler.jsonc: what the deploy writes the wildcard route into. A read
   # can't prove the token may WRITE a route; the deploy step checks the route after wrangler and fails loudly if it
   # isn't this Worker's)
@@ -118,8 +145,13 @@ preflight() {
 deploy() {
   [ -f web/dist-cocalc/index.html ] || die "no web/dist-cocalc/index.html: the build's assets aren't here"
   [ -x "$DIR/node_modules/.bin/wrangler" ] || die "no wrangler in $DIR/node_modules (npm ci --ignore-scripts there first)"
-  local log=$T/deploy.log rc=0 why
-  (cd "$DIR" && CI=true ./node_modules/.bin/wrangler deploy "$ENV_ARG" --message "${DEPLOY_MESSAGE:-cloud-entry}" < /dev/null) > "$log" 2>&1 || rc=$?
+  dev_bay
+  # (the built app page's connect-src: wide is a dev-only interim; prod is refused here, before anything is uploaded,
+  # until it is narrowed to 'self' plus the fixed host pattern: entry-config.mjs connectProblems)
+  node web/cloud/deploy/entry-config.mjs csp "$TARGET" web/dist-cocalc/_headers || exit 1
+  local log=$T/deploy.log rc=0 why vars=()
+  [ "$TARGET" != dev ] || vars=(--var "SB_BAY_URL:$SB_DEV_BAY_URL")
+  (cd "$DIR" && CI=true ./node_modules/.bin/wrangler deploy "$ENV_ARG" "${vars[@]}" --message "${DEPLOY_MESSAGE:-cloud-entry}" < /dev/null) > "$log" 2>&1 || rc=$?
   node web/cloud/deploy/scan-log.mjs "$log" || die "the deploy's log was withheld (it held the token)"
   tail -n 40 "$log"
   # (wrangler activates the new version before it writes the route: once its upload began, a failure may leave that
