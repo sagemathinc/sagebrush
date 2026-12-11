@@ -1,0 +1,12 @@
+('Meta', 3) plain type has no hook
+!builtin hook
+0 2
+normal hook Child [('flag', 3)]
+('Child', 8)
+True False Outer.C 9
+True False
+read __slots__
+False True
+True
+True True
+hook sees original bases True
