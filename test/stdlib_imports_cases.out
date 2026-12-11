@@ -153,6 +153,38 @@ SimpleQueue item inf ! OverflowError timestamp out of range for C PyTime_t
 SimpleQueue item str ! TypeError 'str' object cannot be interpreted as an integer or float
 SimpleQueue item neg ! ValueError 'timeout' must be a non-negative number
 SimpleQueue item index -> 1
+SimpleQueue timeout index float ! TypeError 'IndexReturns' object cannot be interpreted as an integer or float
+  kept 1 []
+SimpleQueue timeout index str ! TypeError 'IndexReturns' object cannot be interpreted as an integer or float
+  kept 1 []
+SimpleQueue timeout index None ! TypeError 'IndexReturns' object cannot be interpreted as an integer or float
+  kept 1 []
+SimpleQueue timeout index bool -> 1
+  kept 0 ['DeprecationWarning']
+SimpleQueue timeout index neg ! ValueError 'timeout' must be a non-negative number
+  kept 1 []
+SimpleQueue timeout index 2**70 ! OverflowError timestamp out of range for C PyTime_t
+  kept 1 []
+SimpleQueue timeout index TypeError ! TypeError 'IndexRaises' object cannot be interpreted as an integer or float
+  kept 1 []
+SimpleQueue timeout index AttributeError ! AttributeError attr
+  kept 1 []
+SimpleQueue timeout index ValueError ! ValueError val
+  kept 1 []
+SimpleQueue timeout int subclass -> 1
+  kept 0 []
+SimpleQueue timeout int subclass neg ! ValueError 'timeout' must be a non-negative number
+  kept 1 []
+SimpleQueue timeout float subclass -> 1
+  kept 0 []
+SimpleQueue timeout float subclass neg ! ValueError 'timeout' must be a non-negative number
+  kept 1 []
+SimpleQueue timeout float subclass nan ! ValueError Invalid value NaN (not a number)
+  kept 1 []
+SimpleQueue timeout float subclass big ! OverflowError timestamp out of range for C PyTime_t
+  kept 1 []
+SimpleQueue timeout complex ! TypeError 'complex' object cannot be interpreted as an integer or float
+  kept 1 []
 SimpleQueue copy ! TypeError cannot pickle '_queue.SimpleQueue' object
 SimpleQueue kept 1
 SimpleQueue nonblocking nan -> 1

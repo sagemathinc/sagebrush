@@ -3,6 +3,7 @@
 (PSF License; see cdn/LICENSE-CPython.txt), under the C module's names, so queue.Empty and queue.SimpleQueue are
 _queue's, as in CPython. One thread runs here: a wait on an empty queue sleeps its timeout out, then raises Empty;
 one without a timeout, which only another thread could end, is a RuntimeError, never a hang."""
+import operator
 import types
 from collections import deque
 
@@ -13,17 +14,26 @@ class Empty(Exception):
     "Exception raised by Queue.get(block=0)/get_nowait()."
 
 
+def _tname(o):
+    # (%T: the type's fully qualified name, without builtins or __main__)
+    t = type(o)
+    m = t.__module__
+    return t.__qualname__ if m in ("builtins", "__main__") else m + "." + t.__qualname__
+
+
 def _timeout_seconds(timeout):
     # (CPython's _PyTime_FromSecondsObject, as SimpleQueue.get converts its timeout: a float, or an int by __index__;
-    # a NaN, a time out of PyTime_t's range; then a negative one refused)
+    # a NaN, a time out of PyTime_t's range; then a negative one refused. A subclass gives its value: a float's
+    # without its overrides, an int's without its __index__, and __index__ returning a non-int is the TypeError)
     if isinstance(timeout, float):
+        timeout = float.__float__(timeout)
         if timeout != timeout:
             raise ValueError("Invalid value NaN (not a number)")
     else:
         try:
-            timeout = timeout.__index__()
-        except AttributeError:
-            raise TypeError(f"'{type(timeout).__name__}' object cannot be interpreted as an integer or float") from None
+            timeout = operator.index(timeout)
+        except TypeError:
+            raise TypeError(f"'{_tname(timeout)}' object cannot be interpreted as an integer or float") from None
     if abs(timeout) * 1e9 >= 2.0 ** 63:
         raise OverflowError("timestamp out of range for C PyTime_t")
     if timeout < 0:

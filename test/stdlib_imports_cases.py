@@ -118,6 +118,60 @@ for label, timeout in (("nan", float("nan")), ("inf", float("inf")), ("str", "1"
     show("SimpleQueue item " + label, lambda: sq.get(timeout=timeout))
     while not sq.empty():
         sq.get_nowait()
+# (the timeout's conversion takes a subclass's value, not its overrides, and refuses an __index__ that isn't an int's
+# before the item is taken)
+class IndexReturns:
+    def __init__(self, v):
+        self.v = v
+
+    def __index__(self):
+        return self.v
+
+
+class IndexRaises:
+    def __init__(self, e):
+        self.e = e
+
+    def __index__(self):
+        raise self.e
+
+
+class IntIndex(int):
+    def __index__(self):
+        return -5
+
+
+class FloatOverrides(float):
+    def __abs__(self):
+        raise RuntimeError("abs!")
+
+    def __ne__(self, other):
+        return False
+
+    def __lt__(self, other):
+        raise RuntimeError("lt!")
+
+    def __float__(self):
+        raise RuntimeError("float!")
+
+
+import warnings
+for label, timeout in (("index float", IndexReturns(3.0)), ("index str", IndexReturns("1")),
+                       ("index None", IndexReturns(None)), ("index bool", IndexReturns(True)),
+                       ("index neg", IndexReturns(-1)), ("index 2**70", IndexReturns(2 ** 70)),
+                       ("index TypeError", IndexRaises(TypeError("own"))),
+                       ("index AttributeError", IndexRaises(AttributeError("attr"))),
+                       ("index ValueError", IndexRaises(ValueError("val"))), ("int subclass", IntIndex(0)),
+                       ("int subclass neg", IntIndex(-1)), ("float subclass", FloatOverrides(0.0)),
+                       ("float subclass neg", FloatOverrides(-1.0)), ("float subclass nan", FloatOverrides("nan")),
+                       ("float subclass big", FloatOverrides(1e300)), ("complex", 1j)):
+    sq.put(1)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        show("SimpleQueue timeout " + label, lambda: sq.get(timeout=timeout))
+    print("  kept", sq.qsize(), [type(w.message).__name__ for w in caught])
+    while not sq.empty():
+        sq.get_nowait()
 sq.put(1)
 show("SimpleQueue copy", lambda: copy.copy(sq))
 print("SimpleQueue kept", sq.qsize())
