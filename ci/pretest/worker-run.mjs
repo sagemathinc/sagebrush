@@ -134,23 +134,36 @@ export const tailBounds = (unit) => (typeof unit === "string" && WIDE_UNIT.test(
 // run, up to MARK_KEEP such lines from the whole run; they go first in that unit's tail, redacted as every line is, within
 // the unit's SAME bounds (lines and bytes: the controller's readTails is unchanged), at most MARK_MAX bytes of them, the
 // tail's oldest lines giving way. Only lines that start (after spaces) with one of these words and " [" count
-export const MARK_RE = /^\s*(?:FAIL|SIGSEGV|SIGABRT|SIGKILL|SIGBUS|SIGILL|TIMEOUT|LEAK|LEAK-FAIL) \[/;
+export const MARK_RE = /^\s*(?:FAIL|SIG[A-Z]{2,8}|TIMEOUT|LEAK|LEAK-FAIL) \[/;
 export const MARK_KEEP = 8, MARK_MAX = 1024, MARK_LINE_MAX = 512;
+// (a line as it will stay: redacted and clipped until another redaction doesn't change it, so the controller's own
+//  redaction of what it reads (readTails) never lengthens a kept line and evicts another (Codex on #12752))
+function settled(line, lim) {
+  let l = clip(redactLine(line), lim);
+  for (let i = 0; i < 4; i++) {
+    const r = clip(redactLine(l), lim);
+    if (r === l) break;
+    l = r;
+  }
+  return l;
+}
 // (cap: a tighter byte bound for this tail, as addTails gives a wide tail so it never crowds out another job's; marks: the
-//  run's result lines (MARK_RE) from anywhere in it, kept first)
+//  run's result lines (MARK_RE, judged on the line with escapes stripped) from anywhere in it, kept first and never
+//  trimmed before the tail's other lines: a tail line equal to a mark (or to its clipped form) is dropped from the tail)
 export function boundTail(lines, unit = null, cap = Infinity, marks = []) {
   const b = tailBounds(unit);
   const max = Math.max(0, Math.min(b.max, cap));
-  let out = lines.slice(-b.lines).map(redactLine).filter(Boolean).map((l) => clip(l, Math.min(TAIL_LINE_MAX, max)));
-  // (marks not already in the tail, each at most MARK_LINE_MAX bytes, at most MARK_KEEP of them and MARK_MAX bytes in all)
+  let out = lines.slice(-b.lines).map((l) => settled(l, Math.min(TAIL_LINE_MAX, max))).filter(Boolean);
+  // (each at most MARK_LINE_MAX bytes, at most MARK_KEEP of them and MARK_MAX bytes in all, the run's first ones)
   let m = [];
   for (const raw of Array.isArray(marks) ? marks : []) {
-    if (typeof raw !== "string" || !MARK_RE.test(raw)) continue;
-    const l = clip(redactLine(raw), Math.min(MARK_LINE_MAX, max));
-    if (!l || out.includes(l) || m.includes(l)) continue;
+    if (typeof raw !== "string" || !MARK_RE.test(redactLine(raw))) continue;
+    const l = settled(raw, Math.min(MARK_LINE_MAX, max));
+    if (!l || m.includes(l)) continue;
     if (m.length >= MARK_KEEP || Buffer.byteLength([...m, l].join("\n")) > Math.min(MARK_MAX, max)) break;
     m.push(l);
   }
+  if (m.length) out = out.filter((l) => !m.includes(l) && !m.includes(settled(l, Math.min(MARK_LINE_MAX, max))));
   // (the tail gives way: at most b.lines lines and max bytes with the marks in front)
   out = out.slice(Math.max(0, out.length - (b.lines - m.length)));
   while (out.length && Buffer.byteLength([...m, ...out].join("\n")) > max) out = out.slice(1);
@@ -190,22 +203,33 @@ export function addTails(acc, kept, units) {
 export const TAILER = `import collections, json, os, re, signal, subprocess, sys
 path, keep, jobs = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 # (a test runner's per-test result line from anywhere in the run (worker-run's MARK_RE, the same words), the last 8 kept)
-MARK = re.compile(r"^\\s*(?:FAIL|SIGSEGV|SIGABRT|SIGKILL|SIGBUS|SIGILL|TIMEOUT|LEAK|LEAK-FAIL) \\[")
+MARK = re.compile(r"^\\s*(?:FAIL|SIG[A-Z]{2,8}|TIMEOUT|LEAK|LEAK-FAIL) \\[")
+# (escapes stripped before the test, as nextest --color always writes them (Codex on #12752))
+ESC = re.compile(r"\\x1b\\[[0-9;?]*[ -/]*[@-~]|\\x1b[@-_]")
+def is_mark(text):
+    return bool(MARK.match(ESC.sub("", text)))
 p = subprocess.Popen(sys.argv[4:], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 for s in (signal.SIGTERM, signal.SIGHUP):
     signal.signal(s, lambda n, f: p.send_signal(n))
 out, cur, buf, marks = [], None, collections.deque(maxlen=keep), collections.deque(maxlen=8)
+# (whether this piece starts a physical line: a piece after a 64 KB one without its newline is a continuation, never a
+#  mark, so a long line's tail can't pass for a result (Codex on #12752))
+at_start = True
 # (read in pieces of at most 64 KB, so one huge line never has to fit in memory: each piece passes through and is
 #  kept, if at all, cut to 4 KB)
 for raw in iter(lambda: p.stdout.readline(65536), b""):
     sys.stdout.buffer.write(raw)
     sys.stdout.buffer.flush()
+    starts, at_start = at_start, raw.endswith(b"\\n")
     line = raw.decode("utf-8", "replace").rstrip("\\n")
     # (a marker after output with no newline of its own: the output part is the job's, the rest is the marker)
     at = line.find("::ci-local-job:: ")
     if at > 0:
         if cur is not None and line[:at].strip():
             buf.append(line[:at][:4096])
+            # (a result line with the job's end marker right after it is still a mark (Codex on #12752))
+            if starts and is_mark(line[:at]):
+                marks.append(line[:at][:4096])
         line = line[at:]
     if line.startswith("::ci-local-job:: "):
         w = line.split()
@@ -220,7 +244,7 @@ for raw in iter(lambda: p.stdout.readline(65536), b""):
     #  says something (ci-local's own line starts with one): Codex's final round on #7925)
     if cur is not None and line.strip():
         buf.append(line[:4096])
-        if MARK.match(line):
+        if starts and is_mark(line):
             marks.append(line[:4096])
 code = p.wait()
 # (0600, and removed by worker-run as soon as it's read: the lines in it aren't redacted yet)
