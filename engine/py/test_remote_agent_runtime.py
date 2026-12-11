@@ -543,14 +543,45 @@ def test_runner_refuses_an_endpoint():
         assert code == 2 and "OPENAI_BASE_URL is set in this terminal" in said, (code, said)
         code, said = run(["--serve-agents", "--agent-cmd", "--allow-agent-endpoint", "true"])
         assert code == 2 and "unknown argument true" in said, (code, said)
+        # (--jupyter is taken first, as before the flag: --agent-cmd --jupyter=python3 --allow-agent-endpoint leaves the flag
+        #  as the command's value, never consent (Codex on #12677)); main's own order, then main itself: exit 2 either way
+        rest, _ = relay.take_jupyter(["--serve-agents", "--agent-cmd", "--jupyter=python3", "--allow-agent-endpoint", "--serve-agents"])
+        assert relay.take_allow_endpoint(rest) == (["--serve-agents", "--agent-cmd", "--allow-agent-endpoint", "--serve-agents"], False)
+        for argv in (["--serve-agents", "--agent-cmd", "--jupyter=python3", "--allow-agent-endpoint", "--serve-agents"],
+                     ["--serve-agents", "--agent-cmd", "--jupyter", "--allow-agent-endpoint", "--serve-agents"]):
+            code, said = run(argv)
+            assert code == 2 and "--allow-agent-endpoint: the agent gets" not in said, (argv, code, said)
+        # (the CLI's flag reaches the agent's child: main -> run_relay -> RelayRunner(allow_endpoint=True), and without the
+        #  flag False (Codex on #12677))
+        seen = []
+        class Recorder:
+            def __init__(self, key, **kw):
+                seen.append(kw.get("allow_endpoint"))
+                raise Stop()
+        saved_rr, saved_co = relay.RelayRunner, relay.check_origin
+        relay.RelayRunner, relay.check_origin = Recorder, (lambda o: o)
+        relay._keys.load = lambda: type("K", (), {"origin": "https://example.invalid"})()
+        try:
+            os.environ["OPENAI_BASE_URL"] = "https://proxy.example"
+            assert run(["--serve-agents", "--agent-cmd", "/bin/true", "--allow-agent-endpoint"])[0] == "enrollment"
+            os.environ.pop("OPENAI_BASE_URL")
+            assert run(["--serve-agents", "--agent-cmd", "/bin/true"])[0] == "enrollment"
+            assert seen == [True, False], seen
+        finally:
+            relay.RelayRunner, relay.check_origin = saved_rr, saved_co
+            relay._keys.load = boom
         # (with the flag: each endpoint said at start as scheme://host[:port] only, the run going on to enrollment)
         cases = [("https://me:sk-se@cret@proxy.example/v1", "https://proxy.example"),
                  (" https://demo:MARKER@proxy.example:8443/v1", "https://proxy.example:8443"),
                  ("https://proxy.example/v1?api-key=MARKER", "https://proxy.example"),
                  ("https://proxy.example?contact=a@b", "https://proxy.example"),
                  ("https://proxy.example#x@y", "https://proxy.example"),
-                 ("https://proxy.example/a\nMARKER", "https://proxy.example"),
-                 ("not a url MARKER", "set"), ("1", "set")]
+                 ("https://proxy.example/a\nMARKER", "set"),
+                 ("not a url MARKER", "set"), ("1", "set"),
+                 # (a backslash: WHATWG reads it as /, Python as part of the authority; named neither way)
+                 ("https://other.example\\path@proxy.example/v1", "set"),
+                 # (an explicit port 0 is said)
+                 ("http://proxy.example:0/v1", "http://proxy.example:0")]
         for value, shown in cases:
             os.environ["OPENAI_BASE_URL"] = value
             code, said = run(["--serve-agents", "--agent-cmd", "/bin/true", "--allow-agent-endpoint"])

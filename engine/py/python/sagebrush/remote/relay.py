@@ -1763,12 +1763,6 @@ USAGE = """usage: sagebrush remote [--jupyter [KERNEL]] [--serve-agents --agent-
 
   --serve-agents       also serve agent pages: the person's own agent, chatting beside their notebooks.  The agent
                        runs as you, in the folder this command was started in, and can change files there.
-
-  --allow-agent-endpoint
-                       let the agent use a provider endpoint set in this terminal (ANTHROPIC_BASE_URL,
-                       OPENAI_BASE_URL and the like), for your own --agent-cmd against your own proxy.  Without it the
-                       runner won't start with one set, and the agent never sees one.  It prints each endpoint it
-                       lets through.  (The built-in agent still refuses another Anthropic endpoint itself.)
                        Without --agent-cmd or --agent, it's the built-in agent: the reviewed sagebrush-agent
                        release and a Node to run it, fetched and checked by the runner itself the first time
                        (about 200 MB, kept under ~/.local/state/sagebrush/remote/agent). You need only
@@ -1778,6 +1772,12 @@ USAGE = """usage: sagebrush remote [--jupyter [KERNEL]] [--serve-agents --agent-
   --agent NAME=COMMAND another agent the page can pick by NAME (a lowercase letter, then up to 15 lowercase letters,
                        digits or -), started with COMMAND as --agent-cmd's is; repeat it for each, at most 4 in all.
                        Of --agent-cmd and the --agent options, the first given is the one a page gets when it names none.
+  --allow-agent-endpoint
+                       with --serve-agents: let the agent use a provider endpoint set in this terminal
+                       (ANTHROPIC_BASE_URL, OPENAI_BASE_URL and the like), for your own agent against your own proxy.
+                       Without it, a runner serving agents won't start with one set, and its agent never sees one.
+                       It says each endpoint it lets through (scheme, host and port only).  (The built-in agent still
+                       refuses another Anthropic endpoint itself.)
 
 The agent gets one JSON message per line on stdin and answers on stdout. The runner's own lines start with
 {"relay": ...}: first {"relay":{"start":{"frame":F,"protocol":1,"epoch":0}}}, where F is the largest message in
@@ -1826,6 +1826,10 @@ def endpoint_shown(value):
     CLAUDE_CODE_USE_* switch). One line, printable ASCII only (sec2 and Codex on #12677)."""
     from urllib.parse import urlsplit
     v = value.strip()
+    # (a backslash or a control character: parsers disagree on where the host ends (WHATWG reads \ as /), so the value
+    #  isn't named at all (Codex on #12677))
+    if "\\" in v or any(ord(c) < 0x20 or ord(c) == 0x7f for c in v):
+        return "set"
     try:
         u = urlsplit(v)
         host, port = u.hostname, u.port
@@ -1833,7 +1837,7 @@ def endpoint_shown(value):
         return "set"
     if u.scheme not in ("http", "https") or not host or not re.fullmatch(r"[A-Za-z0-9.:\[\]-]{1,253}", host):
         return "set"
-    return "%s://%s%s" % (u.scheme, "[%s]" % host if ":" in host else host, ":%d" % port if port else "")
+    return "%s://%s%s" % (u.scheme, "[%s]" % host if ":" in host else host, "" if port is None else ":%d" % port)
 
 
 def take_allow_endpoint(argv):
@@ -1924,8 +1928,10 @@ def main(argv):
     if is_relay_fd(argv):
         return main_fd(argv)
     try:
-        argv, allow_endpoint = take_allow_endpoint(argv)
+        # (--jupyter first, as before this flag: what parse_args then sees as --agent-cmd's value is unchanged, and the
+        #  endpoint flag is read only where parse_args would read an option (Codex on #12677))
         argv, jupyter = take_jupyter(argv)
+        argv, allow_endpoint = take_allow_endpoint(argv)
         agents, agent_cmds = parse_args(argv)
     except ValueError as e:
         sys.stderr.write("sagebrush remote: %s\n%s" % (e, USAGE))

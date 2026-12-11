@@ -747,8 +747,9 @@ USAGE = ("usage: sagebrush remote [--jupyter [KERNEL]] [--serve-agents --agent-c
          "   cloud relay, enrolling it first if needed; login: enroll it again; --loopback: a paired\n"
          "   page's runner, over 127.0.0.1; --serve-agents: pages can also chat with your own agent, which\n"
          "   --agent-cmd starts: its command, split like a shell's words, never run through a shell;\n"
-         "   --allow-agent-endpoint: let the agent use a provider endpoint set in this terminal\n"
-         "   (ANTHROPIC_BASE_URL, OPENAI_BASE_URL and the like); without it the runner won't start with one;\n"
+         "   --allow-agent-endpoint: with --serve-agents, let the agent use a provider endpoint set in this\n"
+         "   terminal (ANTHROPIC_BASE_URL, OPENAI_BASE_URL and the like); without it, a runner serving agents\n"
+         "   won't start with one set;\n"
          "   --relay-fd: the host daemon's runner, over the connected Unix socket it passed down as fd N,\n"
          "   with no other option; --jupyter: notebooks run on this computer's Jupyter kernel KERNEL,\n"
          "   python3 when not given, with its packages and magics)\n")
