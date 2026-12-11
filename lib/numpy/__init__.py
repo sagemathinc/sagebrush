@@ -660,11 +660,12 @@ _KIND_RANK = {"b": 0, "u": 1, "i": 2, "f": 3, "c": 4}
 def can_cast(from_, to, casting="safe"):
     # (to converted first, then casting checked, as NumPy's argument parsing does; from_ last)
     b = dtype(to)
-    # (casting a str or bytes, as NumPy's argument parser takes; any other type a TypeError)
+    # (casting a str or bytes, as NumPy's argument parser takes; any other type a TypeError; a subclass's own
+    # value, read through the base type's methods, never its overrides)
     if isinstance(casting, bytes):
-        mode = casting.decode("latin-1")
+        mode = bytes.decode(casting, "latin-1")
     elif isinstance(casting, str):
-        mode = str(casting)
+        mode = str.__str__(casting)
     else:
         raise TypeError("casting must be str, not %s" % type(casting).__name__)
     if mode not in _CASTINGS:

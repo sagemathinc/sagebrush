@@ -434,6 +434,50 @@ for c in (b"bogus", b"SAFE", "SAFE", b"\xff", None, 1, bytearray(b"safe")):
     show(lambda: np.can_cast("i1", "i4", casting=c))
 show(lambda: np.can_cast("i1", "nope2", None))
 show(lambda: np.can_cast("nope", "i2", None))
+print("  can_cast reads a str or bytes subclass's own value, never its overrides")
+
+
+class StrOverride(str):
+    def __str__(self):
+        return "unsafe"
+
+
+class BytesOverride(bytes):
+    def decode(self, *args, **kwargs):
+        return "unsafe"
+
+
+class StrEqAll(str):
+    def __eq__(self, other):
+        return True
+    __hash__ = str.__hash__
+
+
+class StrEqNone(str):
+    def __eq__(self, other):
+        return False
+
+    def __hash__(self):
+        return 0
+
+
+class StrItems(str):
+    def __getitem__(self, i):
+        return "unsafe"
+
+    def __len__(self):
+        return 0
+
+
+class StrRepr(str):
+    def __repr__(self):
+        return "REPR"
+
+
+for c in (StrOverride("safe"), BytesOverride(b"safe"), StrEqAll("safe"), StrEqNone("safe"), StrItems("safe")):
+    print("  ", type(c).__name__, np.can_cast("f8", "i1", casting=c), np.can_cast("i1", "i4", casting=c))
+for c in (StrOverride("bogus"), BytesOverride(b"bogus"), StrEqAll("bogus"), StrRepr("bogus")):
+    show(lambda: np.can_cast("f8", "i1", casting=c))
 show(lambda: np.can_cast("i1", "i2", "bogus"))
 show(lambda: np.can_cast("nope", "nope2"))
 show(lambda: np.can_cast("i1", "nope2", "bogus"))
