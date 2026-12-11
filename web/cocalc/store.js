@@ -52,6 +52,8 @@ export class CocalcProjectStore {
     this.diskText = null; this.diskKey = null; this.readPlacement = null;
     // (edits since the last save: the notebook's "dirty" event raises editGen; nothing is saved in M1)
     this.editGen = 0; this.savedGen = 0; this.running = 0; this.refusedDoc = null;
+    // (the placeholder a refused read showed, so an edit of it undone again is told from a real one)
+    this.refusedShown = null;
     // (a host change since the last read: after one, a changed file always asks, never reloads silently: annex D3)
     this.hostChanged = false;
     this.state = "clean"; this.problem = null;
@@ -464,6 +466,15 @@ export class CocalcProjectStore {
   runEnded() { this.running = Math.max(0, this.running - 1); }
   /** Whether anything here isn't in the project's file. */
   hasUnsaved() { return this.editGen > this.savedGen || this.running > 0 || this.pending !== null || this.inflight !== null || this.refusedDoc != null; }
+  /** Whether an edit refused here differs from the refusal shown (#6279): its title, language or cells; an edit undone
+   *  again (the editor as it was opened) holds nothing to keep. */
+  refusedEdited() {
+    const d = this.refusedDoc, b = this.refusedShown;
+    if (d == null) return false;
+    if (b == null) return true;
+    const key = (x) => JSON.stringify([x.name ?? null, x.mode ?? null, (x.cells ?? []).map((c) => [c.type ?? null, c.code ?? ""])]);
+    return key(d) !== key(b);
+  }
   /** The edits chosen to be discarded (sign-out and discard): none counts as unsaved any more. */
   discardUnsaved() { this.refusedDoc = null; this.pending = null; this.savedGen = this.editGen; this.running = 0; }
 
@@ -634,7 +645,9 @@ export class CocalcProjectStore {
 
   refuse(base, why, state = "refused", detail = null) {
     this.setState(state, `Can't open ${this.label}: ${why}${detail ? ` (${detail})` : ""}.`);
-    return { name: base, mode: "python", cells: [{ id: "cocalc-refused", type: "markdown", code: `**Can't open ${this.label.replace(/[*_`\\[\]<>]/g, "\\$&")}: ${why.replace(/[*_`\\[\]<>]/g, "\\$&")}.**\n\nThe file is left as it is: nothing here is saved to it.` }] };
+    const doc = { name: base, mode: "python", cells: [{ id: "cocalc-refused", type: "markdown", code: `**Can't open ${this.label.replace(/[*_`\\[\]<>]/g, "\\$&")}: ${why.replace(/[*_`\\[\]<>]/g, "\\$&")}.**\n\nThe file is left as it is: nothing here is saved to it.` }] };
+    this.refusedShown = JSON.parse(JSON.stringify(doc));
+    return doc;
   }
 
   placement() {
