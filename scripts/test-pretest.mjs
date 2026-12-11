@@ -917,6 +917,63 @@ try {
     ok(/if \(typeof a\.prep === "function"\) \{\s*const r = await prepareInThread\(/.test(src) && /new Worker\(PREP_THREAD, \{ eval: true/.test(src), "main() runs a lane's prep in the worker thread");
   }
 
+  // (a replay, --pins: the head and base GitHub tested, fetched by their own shas even after the PR and master moved on;
+  //  the merge must give GitHub's tree; record only, never posted; each line carries the list's sha256: sec2 and cx16's
+  //  conditions, Dec 10)
+  {
+    const oldBase = git(origin, "rev-parse", "master~1"), oldHead = head;
+    const pf = C.fetchPr(bare, origin, 7, { head: oldHead, base: oldBase });
+    ok(pf.master === oldBase && pf.head === oldHead, "a pinned PR is fetched at its pinned head and base, not master's current sha");
+    let pthrew = "";
+    try { C.fetchPr(bare, origin, 7, { head: "a".repeat(40), base: oldBase }); } catch (e) { pthrew = String(e.message); }
+    ok(/pinned head and base failed|came back different/.test(pthrew), `a pin naming a sha the repository doesn't have is an error (${pthrew.slice(0, 80)})`);
+    const goodTree = C.mergeTree(bare, oldBase, oldHead).tree;
+    const pinsF = join(dir, "pins.jsonl");
+    writeFileSync(pinsF, JSON.stringify({ pr: 7, head: oldHead, base: oldBase, tree: goodTree }) + "\n" + JSON.stringify({ pr: 9, head: oldHead, base: oldBase, tree: "b".repeat(40) }) + "\n");
+    const rp = C.readPins(pinsF);
+    ok(rp.pins.size === 2 && rp.pins.get(7).tree === goodTree && /^[0-9a-f]{64}$/.test(rp.sha256), "the replay list: each PR's head, base and tree, and the file's sha256");
+    const bad = (body) => { const f = join(dir, "pins-bad.jsonl"); writeFileSync(f, body); try { C.readPins(f); return false; } catch { return true; } };
+    ok(bad("") && bad("{}\n") && bad(JSON.stringify({ pr: 7, head: oldHead, base: oldBase }) + "\n") && bad([7, 7].map((pr) => JSON.stringify({ pr, head: oldHead, base: oldBase, tree: goodTree })).join("\n")), "an empty list, a line without a tree, or a PR twice is refused");
+    const base3 = ["--bare", "b", "--master-checkout", "m", "--out", "o"];
+    const pa = C.parseArgs(["--pins", pinsF, ...base3]);
+    ok(pa.prs.join() === "7,9" && pa.pinsSha256 === rp.sha256 && pa.pinned.get(9).tree === "b".repeat(40), "--pins gives the PRs, in the list's order");
+    const refuses = (extra) => { try { C.parseArgs(["--pins", pinsF, ...base3, ...extra]); return false; } catch { return true; } };
+    ok(refuses(["--prs", "7"]) && refuses(["--post", "--app-id", "123456"]), "--pins takes no --prs, and is record only: no --post");
+    // (through main: PR 9's tree isn't the merge's, so it's an error line, never run; PR 7 is measured; neither posted)
+    const outR = join(dir, "replay.jsonl");
+    let posted = 0;
+    const rvm = fakeVm({ create: () => { throw new Error("no VMs in this test"); } });
+    await C.main({ prs: [7, 9], pinned: rp.pins, pinsSha256: rp.sha256, bare, masterCheckout: join(dir, "replay-checkout"), out: outR, shards: 1, repo: origin, long: false }, rvm, () => {}, Date.now, undefined, () => true, async () => { posted++; });
+    const lines = readFileSync(outR, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    const l9 = lines.find((l) => l.pr === 9), l7 = lines.find((l) => l.pr === 7);
+    ok(l9?.outcome === "error" && /isn't the tree GitHub tested/.test(l9.detail) && l9.replay?.pins_sha256 === rp.sha256, `a replay whose merge isn't GitHub's tree is an error line, not measured (${JSON.stringify(l9).slice(0, 160)})`);
+    ok(l7 && l7.head === oldHead && l7.master === oldBase && l7.replay?.pins_sha256 === rp.sha256, `a replay's line names its pinned head and base and its list (${JSON.stringify(l7).slice(0, 160)})`);
+    ok(posted === 0, "a replay posts nothing");
+    // (the same through the lanes' path, a prep function: the fetch, merge and tree check run in PREP_THREAD (tests4 on
+    //  #9917): PR 9's wrong tree is an error line there too, with no VM made)
+    const outT = join(dir, "replay-thread.jsonl");
+    const rvmT = fakeVm({ create: () => { throw new Error("no VMs in this test"); } });
+    await C.main({ prs: [9], pinned: rp.pins, pinsSha256: rp.sha256, bare, masterCheckout: join(dir, "replay-checkout"), out: outT, shards: 1, repo: origin, long: false, prep: (fn) => fn() }, rvmT, () => {}, Date.now, undefined, () => true, null);
+    const lT = JSON.parse(readFileSync(outT, "utf8").trim().split("\n").pop());
+    ok(lT.outcome === "error" && /isn't the tree GitHub tested/.test(lT.detail) && lT.replay?.pins_sha256 === rp.sha256 && rvmT.calls.length === 0, `in the prep thread too: a replay whose merge isn't GitHub's tree is an error line, no VM (${JSON.stringify(lT).slice(0, 140)})`);
+  }
+  // (--base: any run's base is a parameter, master by default: another branch or an exact sha (William, Dec 9))
+  {
+    const older = git(origin, "rev-parse", "master~1");
+    git(origin, "update-ref", "refs/heads/ci-test-master", older);
+    const fb = C.fetchPr(bare, origin, 7, null, "ci-test-master");
+    ok(fb.master === older && fb.head === head, "--base a branch: the PR is merged onto that branch's commit");
+    const fs = C.fetchPr(bare, origin, 7, null, older);
+    ok(fs.master === older, "--base an exact sha: fetched as itself");
+    ok(C.fetchPr(bare, origin, 7).master === master, "no --base: master, as before");
+    const badBase = (b) => { try { C.baseRefspec(b); return false; } catch { return true; } };
+    ok(["-x", "refs/heads/master", "a..b", "a//b", "x/", "", "a b", ".hidden", "HEAD"].every(badBase) && !badBase("ci-test-master") && !badBase("feature+ci") && !badBase(older), "--base takes a full sha or a branch name exactly as git accepts one (feature+ci yes, .hidden no), nothing else");
+    const b3 = ["--prs", "7", "--bare", "b", "--master-checkout", "m", "--out", "o"];
+    ok(C.parseArgs(b3).base === "master" && C.parseArgs([...b3, "--base", "ci-test-master"]).base === "ci-test-master", "--base defaults to master");
+    const refusesB = (extra) => { try { C.parseArgs([...b3, ...extra]); return false; } catch { return true; } };
+    ok(refusesB(["--base", "-rf"]) && refusesB(["--base", "ci-test-master", "--post", "--app-id", "123456"]), "a bad --base is refused before anything runs; a non-master base is record only (no --post)");
+  }
+
   // the warm clone a worker's image has, at an older master, with an untracked file in it; each fake VM gets its own
   // copy of it, and its own result.json (VMs share nothing), and runs worker-run here
   const image = join(dir, "image");
@@ -1774,6 +1831,13 @@ try {
   } finally {
     rmSync(d9, { recursive: true, force: true });
   }
+}
+
+// (#7922: the worker's checkout is reused, so ci-local is told to remove every ignored path but packages and the engine
+//  before each job: on the same spawn as the job markers)
+{
+  const src = readFileSync(new URL("../ci/pretest/worker-run.mjs", import.meta.url), "utf8");
+  ok(/CI_LOCAL_JOB_MARKERS: "1", CI_LOCAL_CLEAN_IGNORED: "1"/.test(src), "worker-run runs ci-local with CI_LOCAL_CLEAN_IGNORED=1");
 }
 
 console.log(failures ? `${failures} failed` : "all passed");

@@ -12,8 +12,9 @@ on:
   push:
     branches: [master, "track/**"]
   pull_request:
-    # (labeled: adding the full-ci label reruns the pull request on the full tier)
-    types: [opened, synchronize, reopened, labeled]
+    # (labeled: adding the full-ci label reruns the pull request on the full tier; ready_for_review: a draft's queued
+    # runs are cancelled to keep the runner queue for ready PRs, so marking it ready runs CI at its head)
+    types: [opened, synchronize, reopened, labeled, ready_for_review]
   merge_group:
     types: [checks_requested]
   workflow_dispatch:
@@ -2449,7 +2450,9 @@ jobs:
     needs: [changes, engine-wasm, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.engine-wasm.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_full == 'true') }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 18
+    # (18 until Dec 7: master's runs took 18.0, 17.3, 14.4, 11.7 and 13.9 min, and #5366's passed every step, then hit
+    #  the limit in post-job cleanup)
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: detect CI CPU quota

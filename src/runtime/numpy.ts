@@ -1445,6 +1445,15 @@ function pyScalarOf(dt: DType, data: any, p: number): any {
   else v = intOf(data[p]);
   return ctor ? Obj.callObj(ctor, [v]) : v;
 }
+// (src/jit/rt.ts, the JIT's runtime: compiled code reads and makes arrays and scalars with these)
+export function jitSupport() {
+  return {
+    D,
+    pairwise: (d: any, off: number, n: number, st: number): number => pairwise(d, off, n, st),
+    scalar: (name: string, x: number): any => pyScalarOf(D[name], [x], 0),
+    scalarClass: (name: string): any => scalarCtors[name]?.$ctor,
+  };
+}
 const intOf = (x: number | bigint) => (typeof x === "number" && Number.isSafeInteger(x) ? x : O.normBig(BigInt(x)));
 // (NumPy's limits on a view (broadcast_to's): its iterator's first, the running product of the dimensions, first to
 // last, past the largest intp before a zero dimension makes it 0; then the array's, arrayTooBig. Exact, in BigInt)
@@ -2097,6 +2106,17 @@ function transpose(a: NDArray, axes: number[] | null): NDArray {
   const st = norm.map((i) => a.strides[i]), ex: bigint[] | undefined = (a.strides as any).exact;
   if (ex !== undefined) (st as any).exact = norm.map((i) => ex[i]);
   return viewOf(new NDArray(a.dt, a.data, norm.map((i) => a.shape[i]), st, a.offset, a.base ?? a), a);
+}
+
+// (einsum's repeated index, as NumPy's: axes i and j of equal length joined into one, last, of stride
+// strides[i] + strides[j]; a view, read-only where the array is; exact strides kept past 2**53)
+function diagView(a: NDArray, i: number, j: number): NDArray {
+  const keep = a.shape.map((_, d) => d).filter((d) => d !== i && d !== j);
+  const ex = exStrides(a);
+  let st: number[];
+  if (ex === null) st = keep.map((d) => a.strides[d]).concat([a.strides[i] + a.strides[j]]);
+  else st = fromExact(keep.map((d) => ex[d]).concat([ex[i] + ex[j]]));
+  return viewOf(new NDArray(a.dt, a.data, keep.map((d) => a.shape[d]).concat([a.shape[i]]), st, a.offset, a.base ?? a), a);
 }
 
 // ------------------------------------------------------------------ elementwise operations
@@ -6697,6 +6717,7 @@ newBuiltinModule("_numpy", (m) => {
     return reshapeNp(x, reshapeCheck(x.shape, x.dt.itemsize, dims), o, c, undefined, true, dims);
   });
   fn("transpose", (a: any, axes: any = null) => tr(a instanceof StrArray || a instanceof ObjArray ? a : asarray(a), axes === null ? null : permArg(axes)));
+  fn("diagonal_view", (a: any, i: any, j: any) => (isS(a) ? strView(diagView(N(a), Number(i), Number(j))) : isO(a) ? objView(diagView(NO(a), Number(i), Number(j))) : diagView(asarray(a), Number(i), Number(j))));
   fn("ravel", (a: any) => (a instanceof StrArray ? strReshape(a, [a.size]) : a instanceof ObjArray ? objReshape(a, [a.size]) : ravel(asarray(a))));
   fn("copy", (a: any) => (a instanceof StrArray ? strCopy(a) : a instanceof ObjArray ? objCopy(a) : copy(asarray(a))));
   // raw bytes in and out (little-endian, or '>' dtypes byte-swapped)
