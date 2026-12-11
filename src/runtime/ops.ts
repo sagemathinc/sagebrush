@@ -2749,7 +2749,7 @@ export function arrGet(o: any[], k: any): any {
   {
     if (typeof k === "number" && k >= 0 && k < o.length && isInt(k)) return o[k];
     if (k instanceof PySlice) {
-      const [start, step, n] = sliceIndices(k, o.length);
+      const [start, step, n] = sliceIndices(k, () => o.length);
       const r = new Array(n);
       for (let i = 0, j = start; i < n; i++, j += step) r[i] = o[j];
       return (o as any).$t === true ? tuple(r) : r;
@@ -2825,7 +2825,7 @@ function getitemSlow(o: any, k: any): any {
     const p = SP.pairs(o);
     if (p !== null) return strGetitemPairs(o, p, k);
     if (k instanceof PySlice) {
-      const [start, step, n] = sliceIndices(k, o.length);
+      const [start, step, n] = sliceIndices(k, () => o.length);
       if (step === 1) return o.slice(start, start + n);
       let r = "";
       for (let i = 0, j = start; i < n; i++, j += step) r += o[j];

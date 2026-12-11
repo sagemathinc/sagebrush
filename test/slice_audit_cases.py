@@ -45,3 +45,28 @@ class TC(tuple):
     def count(self, x): return 'tc'
 def gc(t): return t.count(1)
 show("7 cached tuple site", lambda: (gc((1,)), gc(TC((1,)))))
+
+
+# The slice converted before the length is read on every path, an __index__ that empties the sequence seen: get, del
+# and set of a list, a tuple's and a str's get, an array's get, set and del; an empty array into an extended slice
+# deletes it.
+class Clear:
+    def __init__(self, s): self.s = s
+    def __index__(self):
+        if isinstance(self.s, list): self.s.clear()
+        else: del self.s[:]
+        return 1
+def clearing():
+    out = []
+    s = [0, 1, 2, 3]; out.append(s[slice(Clear(s), None, 2)])
+    s = [0, 1, 2, 3]; del s[Clear(s)::2]; out.append(s)
+    s = [0, 1, 2, 3]; s[Clear(s):] = [9]; out.append(s)
+    a = array('i', [0, 1, 2, 3]); out.append(a[Clear(a)::2].tolist())
+    a = array('i', [0, 1, 2, 3]); del a[Clear(a)::2]; out.append(a.tolist())
+    a = array('i', [0, 1, 2, 3]); a[Clear(a):] = array('i', [9]); out.append(a.tolist())
+    return out
+show("clearing index", clearing)
+def empty_ext():
+    a = array('i', [0, 1, 2, 3]); a[::2] = array('i'); b = array('d', [0.5, 1.5, 2.5]); b[::-2] = array('d')
+    return a.tolist(), b.tolist()
+show("empty array into extended slice", empty_ext)

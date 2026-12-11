@@ -98,7 +98,7 @@ export class PyArray {
 export function arrayGetitem(o: PyArray, k: any): any {
   if (typeof k === "number" && k >= 0 && k < o.n && Number.isInteger(k)) return o.get(k);
   if (k instanceof O.PySlice) {
-    const [start, step, n] = O.sliceIndices(k, o.n);
+    const [start, step, n] = O.sliceIndices(k, () => o.n);
     const r = new (Object.getPrototypeOf(o).constructor === PyArray ? PyArray : PyArray)(o.tc, n);
     // (a contiguous slice copies the stored bytes, as CPython's memcpy, so a
     // float array's signaling NaNs stay signaling)
@@ -118,7 +118,9 @@ export function arraySetitem(o: PyArray, k: any, v: any): void {
   if (k instanceof O.PySlice) {
     if (!(v instanceof PyArray) || v.tc !== o.tc) raise(T.TypeError, `can only assign array (not "${typeName(v)}") to array slice`);
     const src = v.a.slice(0, v.n);
-    const [start, step, n] = O.sliceIndices(k, o.n);
+    const [start, step, n] = O.sliceIndices(k, () => o.n);
+    // (an empty array into an extended slice deletes it, as CPython's array_ass_subscr)
+    if (step !== 1 && src.length === 0) return deleteExtended(o, start, step, n);
     if (step === 1) {
       const tail = o.a.slice(start + n, o.n);
       o.reserve(start + src.length + tail.length);
@@ -134,6 +136,19 @@ export function arraySetitem(o: PyArray, k: any, v: any): void {
   o.a[O.seqIndex(k, o.n, "array assignment")] = o.conv(v);
 }
 
+// (an extended slice's n elements deleted: each kept element moved down in order, as stored; i is deleted when
+// (i - start) / step is an integer q in [0, n), either sign of step)
+function deleteExtended(o: PyArray, start: number, step: number, n: number): void {
+  if (n === 0) return;
+  const a0 = Math.min(start, start + (n - 1) * step), st = Math.abs(step);
+  let w = a0;
+  for (let i = a0; i < o.n; i++) {
+    if ((i - a0) % st === 0 && (i - a0) / st < n) continue;
+    o.a.copyWithin(w, i, i + 1);
+    w++;
+  }
+  o.n = w;
+}
 export function arrayDelitem(o: PyArray, k: any): void {
   if (k instanceof O.PySlice) {
     // (the slice converted before the array's length and contents are read, as CPython's array_ass_subscr: an
@@ -145,17 +160,7 @@ export function arrayDelitem(o: PyArray, k: any): void {
       o.n -= n;
       return;
     }
-    // (an extended slice: each kept element moved down in order; i is deleted when (i - start) / step is an integer
-    // q in [0, n), either sign of step)
-    const a0 = Math.min(start, start + (n - 1) * step), st = Math.abs(step);
-    let w = a0;
-    for (let i = a0; i < o.n; i++) {
-      if (i >= a0 && (i - a0) % st === 0 && (i - a0) / st < n) continue;
-      o.a.copyWithin(w, i, i + 1);
-      w++;
-    }
-    o.n = w;
-    return;
+    return deleteExtended(o, start, step, n);
   }
   const j = O.seqIndex(k, o.n, "array assignment");
   o.a.copyWithin(j, j + 1, o.n);

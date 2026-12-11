@@ -96,3 +96,19 @@ the leap seconds since 1972 (27 by 2024).  Sagebrush's stay POSIX.
 
 Ruling: December 10, 2026 (a property of the host's libc set-up, not of datetime's semantics).  Pinned by
 `test/python-deviations.test.ts`.
+
+## A memoryview pins a bytearray's size only inside `with`
+
+CPython counts each memoryview of a bytearray (or array) as an export of its buffer until the view is released or
+freed, and refuses to re-size the buffer meanwhile (`BufferError`).  Sagebrush has no reference counting, so a view
+that is merely dropped is never freed; counting it would lock the bytearray for good after a temporary
+`bytes(memoryview(b)[...])`.  So a view counts as an export only inside a `with memoryview(b) as m:` block, which
+ends deterministically: there, re-sizing `b` raises CPython's `BufferError`.  A view held outside `with`, or a view of
+an `array.array`, does not pin the size.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `b = bytearray(b'ab'); v = memoryview(b); del b[::2]` | `BufferError` | accepted (`b == b'b'`) |
+| `b = bytearray(b'ab')`, then inside `with memoryview(b):`, `del b[::2]` | `BufferError` | `BufferError` |
+
+Ruling: December 11, 2026 (audit B1532 P1 #6).  Pinned by `test/python-deviations.test.ts`.

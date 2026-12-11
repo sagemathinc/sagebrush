@@ -175,9 +175,18 @@ M("__hash__", (m: PyMemoryView) => {
   return O.hashAny(new PyBytes(m.bytes()));
 });
 M("__repr__", (m: PyMemoryView) => `<${m.released ? "released " : ""}memory at 0x${O.id(m).toString(16)}>`);
-M("__enter__", (m: PyMemoryView) => m);
-M("__exit__", (m: PyMemoryView, ..._a: any[]) => ((m.released = true), null));
-M("release", (m: PyMemoryView) => ((m.released = true), null));
+// (a view of a bytearray counts as an export of its buffer only inside a with block, which ends deterministically:
+// there a re-size is CPython's BufferError; a view merely held is not counted, as a dropped one is never released
+// here (no reference counting) and would lock the bytearray for good: design/python-deviations.md)
+M("__enter__", (m: PyMemoryView) => {
+  if (!m.released && m.obj instanceof PyByteArray && (m as any).$pinned !== true) {
+    (m as any).$pinned = true;
+    m.obj.$exports++;
+  }
+  return m;
+});
+M("__exit__", (m: PyMemoryView, ..._a: any[]) => (unpin(m), (m.released = true), null));
+M("release", (m: PyMemoryView) => (unpin(m), (m.released = true), null));
 M("tobytes", (m: PyMemoryView, _order: any = null) => new PyBytes(m.bytes()));
 M("tolist", (m: PyMemoryView) => m.items());
 M("hex", (m: PyMemoryView, sep: any = undefined, bps: any = undefined) => Ty.bytesHex(m.bytes(), sep, bps));
@@ -220,4 +229,12 @@ O.bufferViewHooks.push((x) => {
 // the end, so it re-scopes no line above it for test/limit_sites.py.)
 function cContiguous(m: PyMemoryView): boolean {
   return m.step === 1 || m.n === 1;
+}
+
+// (the with block's export of a bytearray view given back: __exit__ and release)
+function unpin(m: PyMemoryView): void {
+  if ((m as any).$pinned === true) {
+    (m as any).$pinned = false;
+    (m.obj as PyByteArray).$exports--;
+  }
 }
