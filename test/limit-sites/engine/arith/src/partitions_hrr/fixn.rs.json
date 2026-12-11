@@ -1,0 +1,32 @@
+{
+ "engine/arith/src/partitions_hrr/fixn.rs :: mul_wide :: ((p11 + (p01 >> 64) + (p10 >> 64) + (mid >> 64)), (p00 & u64::MAX as u128) | (mid << 64)) #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "u64::MAX and u128::MAX as bit masks and saturating bounds in exact integer arithmetic, and names that contain max (lmax, xmax): nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr/fixn.rs :: mul_wide :: let (a1, a0) = (a >> 64, a & u64::MAX as u128); #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "u64::MAX and u128::MAX as bit masks and saturating bounds in exact integer arithmetic, and names that contain max (lmax, xmax): nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr/fixn.rs :: mul_wide :: let (b1, b0) = (b >> 64, b & u64::MAX as u128); #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "u64::MAX and u128::MAX as bit masks and saturating bounds in exact integer arithmetic, and names that contain max (lmax, xmax): nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr/fixn.rs :: mul_wide :: let mid = (p00 >> 64) + (p01 & u64::MAX as u128) + (p10 & u64::MAX as u128); #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "u64::MAX and u128::MAX as bit masks and saturating bounds in exact integer arithmetic, and names that contain max (lmax, xmax): nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr/fixn.rs :: scale_err :: return if hi != 0 { u128::MAX } else { lo }; #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "u64::MAX and u128::MAX as bit masks and saturating bounds in exact integer arithmetic, and names that contain max (lmax, xmax): nothing is refused"
+ },
+ "engine/arith/src/partitions_hrr/fixn.rs :: scale_err :: return u128::MAX; #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "u64::MAX and u128::MAX as bit masks and saturating bounds in exact integer arithmetic, and names that contain max (lmax, xmax): nothing is refused"
+ }
+}
