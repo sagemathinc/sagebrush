@@ -382,18 +382,21 @@ class _GroupBy(object):
     def ngroups(self):
         return len(self._pd_groups.keys)
 
+    def _pd_group_obj(self):
+        return self._pd_obj
+
     def __iter__(self):
         g = self._pd_groups
         labels = g.key_col.take(g.keys).tolist()
         for lab, p in zip(labels, g.positions):
-            yield lab, self._pd_obj._pd_take_rows(p)
+            yield lab, self._pd_group_obj()._pd_take_rows(p)
 
     def get_group(self, name):
         g = self._pd_groups
         labels = g.key_col.take(g.keys).tolist()
         for lab, p in zip(labels, g.positions):
             if lab == name:
-                return self._pd_obj._pd_take_rows(p)
+                return self._pd_group_obj()._pd_take_rows(p)
         raise KeyError(name)
 
     def _pd_agg_one(self, func):
@@ -538,13 +541,25 @@ class DataFrameGroupBy(_GroupBy):
     """A DataFrame grouped by one key; [col] gives a SeriesGroupBy, [[cols]]
     a DataFrameGroupBy of those columns."""
 
-    __slots__ = ("_pd_cols",)
+    __slots__ = ("_pd_cols", "_pd_selection", "_pd_materialized")
     _pd_kind = "DataFrameGroupBy"
+
+    def _pd_prepare(self):
+        if self._pd_selection is not None and not self._pd_materialized:
+            self._pd_obj = self._pd_obj._pd_take_cols(self._pd_cols)
+            self._pd_cols = list(range(len(self._pd_cols)))
+            self._pd_materialized = True
+        return self._pd_obj
+
+    def _pd_group_obj(self):
+        return self._pd_prepare()
 
     def _pd_names(self):
         return _DATAFRAME_NAMES
 
     def __getitem__(self, key):
+        if self._pd_selection is not None:
+            raise IndexError("Column(s) %s already selected" % self._pd_selection)
         f = self._pd_obj
         labels = list(key) if isinstance(key, list) else [key]
         for lab in labels:
@@ -552,10 +567,9 @@ class DataFrameGroupBy(_GroupBy):
                 raise KeyError("Column not found: %s" % (lab,))
         if isinstance(key, list):
             out = DataFrameGroupBy.__new__(DataFrameGroupBy)
-            # Selection applies to group retrieval and iteration as well as reductions.
-            js = [f.columns._pd_positions(lab) for lab in labels]
-            out._pd_obj, out._pd_groups, out._pd_as_index = f._pd_take_cols(js), self._pd_groups, self._pd_as_index
-            out._pd_cols = list(range(len(js)))
+            out._pd_obj, out._pd_groups, out._pd_as_index = f, self._pd_groups, self._pd_as_index
+            out._pd_cols = [f.columns._pd_positions(lab) for lab in labels]
+            out._pd_selection, out._pd_materialized = labels, False
             return out
         p = f.columns._pd_positions(key)
         if isinstance(p, list):
@@ -573,7 +587,7 @@ class DataFrameGroupBy(_GroupBy):
     def _pd_frame(self, cols, js):
         from ._pd_frame import DataFrame
         g = self._pd_groups
-        f = self._pd_obj
+        f = self._pd_prepare()
         labels = f.columns._pd_take(js)
         if not self._pd_as_index:
             return DataFrame._pd_new([g.key_col.take(g.keys)] + cols, Index([g.name] + labels.tolist()),
@@ -581,7 +595,7 @@ class DataFrameGroupBy(_GroupBy):
         return DataFrame._pd_new(cols, labels, g.index())
 
     def _pd_reduce(self, op, numeric_only=False, min_count=0):
-        f = self._pd_obj
+        f = self._pd_prepare()
         js = [j for j in self._pd_cols if not numeric_only or _numeric(f._pd_cols[j])]
         if op in ("std", "var", "median"):
             return self._pd_frame(spread_columns([f._pd_cols[j] for j in js], self._pd_groups, op, "DataFrameGroupBy"), js)
@@ -610,7 +624,7 @@ class DataFrameGroupBy(_GroupBy):
     def _pd_spread(self, op, ddof, skipna, numeric_only, engine, engine_kwargs):
         if engine is not None or engine_kwargs is not None:
             raise _unsupported("DataFrameGroupBy.%s(engine=, engine_kwargs=)" % op)
-        f = self._pd_obj
+        f = self._pd_prepare()
         js = [j for j in self._pd_cols if not numeric_only or _numeric(f._pd_cols[j])]
         cols = spread_columns([f._pd_cols[j] for j in js], self._pd_groups, op, "DataFrameGroupBy", ddof, skipna)
         return self._pd_frame(cols, js)
@@ -653,7 +667,7 @@ class DataFrameGroupBy(_GroupBy):
         dict of lists) needs MultiIndex columns: it raises."""
         if args:
             raise _unsupported("DataFrameGroupBy.agg(*args)")
-        f = self._pd_obj
+        f = self._pd_prepare()
         if func is None:
             if not kwargs:
                 raise TypeError("Must provide 'func' or named aggregation **kwargs.")
@@ -690,7 +704,7 @@ class DataFrameGroupBy(_GroupBy):
 
     def _pd_series_groupby(self, j):
         out = SeriesGroupBy.__new__(SeriesGroupBy)
-        out._pd_obj, out._pd_groups, out._pd_as_index = self._pd_obj._pd_column_series(j), self._pd_groups, self._pd_as_index
+        out._pd_obj, out._pd_groups, out._pd_as_index = self._pd_prepare()._pd_column_series(j), self._pd_groups, self._pd_as_index
         return out
 
     aggregate = agg
@@ -772,6 +786,7 @@ def group_frame(frame, by, level, as_index, sort, group_keys, observed, dropna):
     g = DataFrameGroupBy.__new__(DataFrameGroupBy)
     g._pd_obj, g._pd_groups, g._pd_as_index = frame, _Groups(col, name, sort, dropna), as_index
     g._pd_cols = [j for j in range(len(frame._pd_cols)) if j not in taken]
+    g._pd_selection, g._pd_materialized = None, False
     return g
 
 
