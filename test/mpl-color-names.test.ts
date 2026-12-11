@@ -99,3 +99,18 @@ print(c.to_rgba_array(np.array([[1, 0, 0]]), alpha=[.1, .2]).tolist(), c.to_rgba
       "[[1.0, 0.0, 0.0, 0.1], [1.0, 0.0, 0.0, 0.2]] [[1.0, 0.0, 0.0, 0.3]]\n",
   );
 });
+
+test("to_rgba_array of a tuple of two colors with an alpha is its first color at that alpha (review of #11109)", () => {
+  const out = run(`import matplotlib.colors as c
+for a in (0.5, [.2, .4], None):
+    r = c.to_rgba_array(((1, 0, 0, 1), (0, 1, 0, 0)), alpha=a)
+    print(r.dtype, r.tolist())
+print(c.to_rgba_array(("red", "blue"), alpha=0.5).tolist())`);
+  assert.equal(
+    out,
+    "float64 [[1.0, 0.0, 0.0, 0.5]]\n" +
+      "float64 [[1.0, 0.0, 0.0, 0.2], [1.0, 0.0, 0.0, 0.4]]\n" +
+      "int64 [[1, 0, 0, 1], [0, 1, 0, 0]]\n" +
+      "[[1.0, 0.0, 0.0, 0.5]]\n",
+  );
+});

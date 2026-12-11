@@ -829,10 +829,13 @@ def to_rgba_array(c, alpha=None):
         return result
     if isinstance(c, str) and c.lower() == "none":
         return np.zeros((0, 4), float)
-    try:  # (one color)
+    # (one color: any pair given an alpha is matplotlib's (color, alpha), its first entry that color, so two RGBA
+    # rows in a tuple with an alpha are the first row at that alpha)
+    one = c[0] if isinstance(c, tuple) and len(c) == 2 and alpha is not None else c
+    try:
         if _iterable(alpha):
-            return np.array([to_rgba(c, a) for a in alpha], float)
-        return np.array([to_rgba(c, alpha)], float)
+            return np.array([to_rgba(one, a) for a in alpha], float)
+        return np.array([to_rgba(one, alpha)], float)
     except TypeError:
         pass
     except ValueError as e:
