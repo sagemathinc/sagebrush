@@ -88,11 +88,13 @@ export function startCocalcEntry({ doc = globalThis.document, win = globalThis.w
 /**
  * Step 2: the session's file opened, and the trust bar shown.
  * @param entry what startCocalcEntry returned; o.open(store, path) the page's own open of a store in its notebook;
+ * o.shown(path) whether the page still shows that file (a reopen on reconnect is skipped once another notebook is shown,
+ * #6278; the page's open is then given {reopen: true} to check it again holding its navigation lease);
  * o.root the trust bar's element; o.doc the document; o.status(text) the page's status line; o.onDownload, o.flushEdits, o.lockEdits,
  * o.onSignedOut the trust bar's (web/cocalc/trust-bar.js); o.createStore(opts) the store (tests)
  * @returns {{files, session, store, bar} | {handedOff: true} | {failed: Error}}
  */
-export async function finishCocalcEntry(entry, { open, root, doc = globalThis.document, status = () => {}, onDownload = null, flushEdits = null, lockEdits = undefined, onSignedOut = () => {}, createStore = (o) => new CocalcProjectStore(o) }) {
+export async function finishCocalcEntry(entry, { open, shown = () => true, root, doc = globalThis.document, status = () => {}, onDownload = null, flushEdits = null, lockEdits = undefined, onSignedOut = () => {}, createStore = (o) => new CocalcProjectStore(o) }) {
   let r;
   try {
     r = await entry.ready;
@@ -111,8 +113,9 @@ export async function finishCocalcEntry(entry, { open, root, doc = globalThis.do
     if (store) {
       // (signed out while the file was read: the store, closed, discarded what it read; nothing opened, nothing to say)
       try { await open(store, path); } catch (e) { if (!store.closed) throw e; return { files, session, store, bar }; }
-      // (a file that couldn't be read because the sign-in had lapsed is read again once it is back; never once signed out)
-      session.on("reconnected", () => { if (store.state === "refused" && !store.closed) Promise.resolve(open(store, path)).catch(() => {}); });
+      // (a file that couldn't be read because the sign-in had lapsed is read again once it is back; never once signed out,
+      //  and never over a notebook the person opened meanwhile, #6278)
+      session.on("reconnected", () => { if (store.state === "refused" && !store.closed && shown(path)) Promise.resolve(open(store, path, { reopen: true })).catch(() => {}); });
     } else status("Open a notebook from CoCalc to see it here.");
     return { files, session, store, bar };
   } catch (e) {

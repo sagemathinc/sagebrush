@@ -6383,6 +6383,9 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
     //  not the reload that follows is let go on (a leave prompt cancelled keeps this page); the page loaded again has
     //  no session, opens nothing and says so)
     let e = null, editsWereReadOnly = false;
+    // (the entry's file still the document shown: a reconnect reads it again only then, never over a notebook opened
+    //  meanwhile, File → New's included, #6278)
+    const entryShown = (path) => current.kind === "cocalc" && current.id === "cocalc:" + path;
     const signedOut = () => {
       entryGone = true;
       // (the project's notebook gone from this page for good, the reload let go on or not: its store closed (the trust
@@ -6407,7 +6410,8 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
       // (the reload waits for that, 5 s at most: a lease holder that never settles never keeps the page from reloading)
       void Promise.race([dropEntryNotebook(), new Promise((r) => setTimeout(r, 5000))]).finally(() => { historyQueue = []; location.reload(); });
     };
-    e = await finishCocalcEntry(ENTRY, { open: (store, path) => open(store, "cocalc:" + path, "cocalc"), root: barRoot, status: (t) => { statusEl.textContent = t; }, onSignedOut: signedOut,
+    e = await finishCocalcEntry(ENTRY, { open: (store, path, how) => open(store, "cocalc:" + path, "cocalc", null, how?.reopen ? { attach: attachSeq, current: () => entryShown(path) } : null),
+      shown: (path) => entryShown(path), root: barRoot, status: (t) => { statusEl.textContent = t; }, onSignedOut: signedOut,
       // (before sign-out decides: the editor's edits flushed (an autosave still to run, run now) and waited for; a
       //  rejection is something not saved, and sign-out offers Download and discard)
       flushEdits: () => nb.saved(),
