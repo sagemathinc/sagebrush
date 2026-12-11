@@ -602,6 +602,9 @@ if (outputs.deploy_gate) outputs.web_sync_shards = JSON.stringify(DEPLOY_GATE_SH
 // affected-only selections, the ones whose skips turned master red (the coordinator, Dec 7 2026): the examples its
 // changes select (#5449: a src/ change broke a board example), its web-browser groups, and engine-cpython when its
 // own paths changed (#5267: an engine/py/ test).  The rest stay off as before.
+// And web-runner, web-export and web-lookalike, exactly as an ordinary pull request selects them (#6039, #6813): a
+// suite of one of them (`ci: web-runner`, such as the Gradescope print test) runs only in that job, so a light pull
+// request changing the suite, its sources or the build otherwise merged with no job running it.
 // A pull request that touches a full-tier path (sync, sharing and security, the hosted service's keys and fleet, data
 // loss, and the sources whose tests run only in the full tier) keeps its full tier under light, as a full-ci label
 // does: those paths never merge untested, and with no merge queue behind a pull request nothing else runs them before
@@ -614,7 +617,7 @@ if (prLight) {
   for (const key of ["full", "node", "web", "modes", "engine_smoke", "engine_full", "engine_cpython", "webkit", "web_runner", "web_export",
     "web_lookalike", "web_share", "census", "unsafe_sweep", "slow_tests"]) outputs[key] = false;
   outputs.engine_cpython = matches(cpythonPaths);
-  Object.assign(outputs, { slow_scope: "" });
+  Object.assign(outputs, { web_runner: webRunner, web_export: webExport, web_lookalike: webLookalike, slow_scope: "" });
   // (checks and size-base run on size_inputs; where checks would have run, they still do, and the gate measures)
   outputs.size_inputs = checksRan;
 }
