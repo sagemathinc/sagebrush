@@ -9,7 +9,7 @@ import {
   builtinType, markRaised, objectType, typeOf, typeName, lookupType, isType, raise, pyfn, builtin, sig, tuple,
   isinstance, getattr, getattrOpt, NO_ATTR, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
   bindMethod, bindArgs, genericDelattr, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, storeSlot, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
-  hooks, unbox, toPyExc, instanceDict, detachInstanceDict, adoptInstanceDict, dictDeleteEntry, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords,
+  hooks, unbox, toPyExc, instanceDict, detachInstanceDict, dictDeleteEntry, strBucket, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords,
   dunderFn, dunderOf, setSlotMemberProto, setDescrMissProbe,
   callDescrHook, callDescrGet,
   rebase,
@@ -3424,6 +3424,15 @@ method(dict, "pop", (d: PyDict, k: any, dflt: any = undefined) => {
   // (but a class namespace's dict refuses a key other than a str even
   // when empty, daybreak2's HARD-E4A-1)
   const empty = d.$m.size === 0 && (d as any).$strOnly !== true;
+  // (a str key stored as an equal str-subclass key: that entry found once and removed, compared once, as CPython's)
+  if (!empty && typeof k === "string" && d.$buckets !== null && !d.$m.has(k)) {
+    const e = strBucket(d, k);
+    if (e !== undefined) {
+      const v = d.$m.get(e);
+      dictDeleteEntry(d, e);
+      return v;
+    }
+  }
   const kh = empty ? undefined : dictKeyHash(d, k);
   const v = empty ? undefined : dictGet(d, k, kh);
   if (v === undefined) {
@@ -4467,8 +4476,6 @@ getset(object, "__dict__", (o) => {
 }, (o, v) => {
   if (!hasInstanceDict(o) || dictCleared(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
   if (!(v instanceof PyDict)) raise(T.TypeError, `__dict__ must be set to a dictionary, not a '${typeName(v)}'`);
-  // (the dict becomes the instance's own, as CPython's, when it can be)
-  if (adoptInstanceDict(o, v)) return;
   const items = [...v.$m].map(([k, x]) => [dictKeyOf(v, k), x]);
   // (the dict it had keeps what it had, as CPython's: whoever holds it, and
   // an iterator over it, go on there; the instance has a new one)

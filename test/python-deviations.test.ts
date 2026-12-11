@@ -42,3 +42,7 @@ test("a dict changed in place while it is iterated: Sagebrush's order, a Runtime
 test("attribute names that look like integers come first in an instance dict", () => {
   assert.equal(run("class C: pass\nc = C()\nv = vars(c)\nv['2'] = 2\nv['1'] = 1\nv['b'] = 3\nprint(list(v), v.popitem())"), "['1', '2', 'b'] ('b', 3)");
 });
+
+test("assigning __dict__ copies the dict: later changes on either side stay there", () => {
+  assert.equal(run("class C: pass\nc = C()\nd = {'x': 1}\nc.__dict__ = d\nd['y'] = 2\nc.z = 3\nprint(d.popitem(), hasattr(c, 'x'), hasattr(c, 'y'), vars(c) is d)"), "('y', 2) True False False");
+});

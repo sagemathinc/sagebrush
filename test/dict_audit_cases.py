@@ -50,16 +50,7 @@ c.y = 3
 show("vars values", lambda: list(i))
 show("vars items", lambda: list(it))
 
-c6 = C()
-c6.old = 0
-d6 = {"x": 1}
-c6.__dict__ = d6
-show("alias", lambda: (d6.popitem(), hasattr(c6, "x"), hasattr(c6, "old")))
-d6["y"] = 2
-c6.z = 3
-show("alias both ways", lambda: (c6.y, d6["z"], vars(c6) is d6, c6.__dict__ is d6, sorted(d6)))
-del c6.z
-show("alias del", lambda: (sorted(d6), "z" in d6))
+# (o.__dict__ = d copies d into the instance: design/python-deviations.md, "Assigning __dict__ copies the dict")
 
 log = []
 
@@ -208,3 +199,46 @@ for label, new in (("plain", lambda: {"p": 3}), ("subclass", lambda: DSub(p=3)))
         o.z = 7
         del o.p
         print("replaced dict iter", label, start, got + list(it), sorted(vars(o).items()))
+
+
+# Codex round 1 rows: a second same-size edit, writes to a dict replaced since, a refused key leaving nothing behind,
+# pop comparing once, and dicts assigned to __dict__ keeping their own iterators and keys.
+class C:
+    pass
+
+
+def c1():
+    o = C(); o.a, o.b, o.c = 1, 2, 3
+    it = iter(vars(o).items()); kt = iter(vars(o)); out = [next(it), next(kt)]
+    del o.b, o.c; o.d, o.e = 4, 5
+    out += [next(it), next(kt)]
+    del o.e; o.f = 6
+    out += [next(it), next(kt)]
+    return out
+show("1 second edit", c1)
+def c5():
+    o = C(); o.x = 1; old = vars(o); it = iter(old.values()); o.__dict__ = {}; old['x'] = 2
+    return list(it), old
+show("5 detached writes", c5)
+class S(str):
+    def __hash__(self): return str.__hash__(self)
+    def __eq__(self, o):
+        calls.append(o); return str.__eq__(self, o)
+calls = []
+def c7():
+    o = C(); d = vars(o)
+    try: d[S('x')] = 1
+    except TypeError: pass
+    d['x'] = 2
+    return dict(d)
+show("7 after rejected", c7)
+def c8():
+    calls.clear(); d = {S('x'): 7}; r = d.pop('x', 'missing'); return r, len(d), calls
+show("8 pop once", c8)
+def c4():
+    o = C(); d = {'x': 1}; a = iter(d.items()); b = reversed(d.values()); o.__dict__ = d; d['x'] = 2
+    return next(a), next(b)
+show("4 iterators before assignment", c4)
+def c2():
+    o = C(); d = {}; o.__dict__ = d; d[1] = 'one'; return d
+show("2 non-str key after assignment", c2)

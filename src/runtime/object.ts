@@ -1921,9 +1921,17 @@ export class AttrMap {
   // and never a deleted one, as CPython's over its table; a dict replaced since goes on in what it held)
   private *walk(names: string[]): Generator<string> {
     const seen = new Set(names);
-    for (const k of names) if (this.frozen !== null ? this.frozen.has(k) : this.has(k)) yield k;
-    if (this.frozen !== null) return;
-    for (const k of this.names()) if (!seen.has(k)) yield k;
+    const has = (k: string) => (this.frozen !== null ? this.frozen.has(k) : this.has(k));
+    for (const k of names) if (has(k)) yield k;
+    // (names added since, each once, in their order, each checked when reached: a later edit's additions follow and
+    // its deletions are passed over)
+    for (;;) {
+      const cur = this.frozen !== null ? [...this.frozen.keys()] : this.names();
+      const next = cur.find((k) => !seen.has(k));
+      if (next === undefined) return;
+      seen.add(next);
+      if (has(next)) yield next;
+    }
   }
   // (the names taken at the call, not at the first next(): a generator's body starts lazily)
   private started(): Generator<string> {
@@ -1972,27 +1980,9 @@ export function detachInstanceDict(o: any): void {
   if (d === undefined) return;
   const old = d.$m as any;
   const m = new Map(d.$m.entries());
-  if (old instanceof AttrMap) old.frozen = new Map(m);
+  if (old instanceof AttrMap) old.frozen = m;
   (d as any).$m = m;
   instanceDicts.delete(o);
-}
-
-// (o.__dict__ = d: d becomes the instance's attribute dict, d's str-keyed items its attributes, so that d and the
-// instance stay one, as CPython's; false, nothing changed, when d cannot be: a dict subclass, one already some
-// instance's, one with other keys or kinds of storage)
-export function adoptInstanceDict(o: any, d: PyDict): boolean {
-  if (typeOf(d) !== T.dict || d.$m.constructor !== Map || d.$buckets !== null || d.$orig !== null) return false;
-  for (const k of d.$m.keys()) if (typeof k !== "string" || !isAttrKey(o, k) || reservedName(k)) return false;
-  const items = [...d.$m];
-  detachInstanceDict(o);
-  for (const k of attrNames(o)) delete o[k];
-  for (const [k, v] of items) putAttr(o, k, v);
-  (d as any).$m = new AttrMap(o);
-  d.$hasNum = false;
-  d.$nidx = null;
-  if (d.$it !== null) d.$it.shared = true;
-  instanceDicts.set(o, d);
-  return true;
 }
 
 export function newDict(): PyDict {
@@ -2075,7 +2065,7 @@ export function dictKeyHash(d: PyDict, k: any): number | undefined {
 
 // (a str key not stored as such may be stored as a str subclass key with its own __hash__ and __eq__ that hashes
 // and compares as it: S('x') is found by 'x', as CPython's lookup compares them)
-function strBucket(d: PyDict, k: string): any {
+export function strBucket(d: PyDict, k: string): any {
   return d.$buckets === null ? undefined : bucketEntry(d, k, false, hooks.hash(k));
 }
 
@@ -2118,6 +2108,12 @@ export function dictSet(d: PyDict, k: any, v: any, kh?: number): void {
     return;
   }
   strOnly(d, k);
+  // (an instance's attribute dict takes str keys only: any other refused by it before a bucket entry is made, so a
+  // refused key leaves nothing behind)
+  if (d.$m instanceof AttrMap) {
+    d.$m.set(k, v);
+    return;
+  }
   const p = primitiveKey(k);
   if (p !== undefined) {
     if (p !== null && d.$buckets !== null && !d.$m.has(p)) {

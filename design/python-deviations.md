@@ -112,3 +112,18 @@ store.
 | `v = vars(c); v['2'] = 2; v['1'] = 1; v['b'] = 3; list(v)` | `['2', '1', 'b']` | `['1', '2', 'b']` |
 
 Ruling: December 10, 2026 (audit B1430).  Pinned by `test/python-deviations.test.ts`.
+
+## Assigning `__dict__` copies the dict
+
+An instance's attributes are a JavaScript object's properties, so `o.__dict__ = d` copies `d`'s items into the
+instance rather than making `d` its attribute dict: later changes to `d` don't reach the instance, and the instance's
+don't reach `d`.  (Making `d` the live attribute dict would need it to take non-str keys and to stay one dict when it
+is another instance's or a function's, which the attribute storage cannot.)  `vars(o)` and `o.__dict__` themselves
+are live, as CPython's.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `d = {"x": 1}; o.__dict__ = d; d["y"] = 2; o.z = 3; d.popitem(), hasattr(o, "x"), hasattr(o, "y"), vars(o) is d` | `('z', 3), True, True, True` | `('y', 2), True, False, False` |
+
+Ruling: pending (audit B1430 P1 #6; an adopting version regressed writes, function dicts and iterators, Codex round 1
+on #10540).  Pinned by `test/python-deviations.test.ts`.
