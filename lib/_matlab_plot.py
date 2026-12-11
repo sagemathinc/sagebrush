@@ -1520,12 +1520,12 @@ def _hist_edges(data, nbins=None, method="auto", limits=None, width=None, name="
         if nbins is not None:
             if math.isfinite((b - a) * nbins):
                 return [a + (b - a) * i / nbins for i in range(nbins)] + [b]
-            # ((b - a) * i overflows near realmax: the same formula on the limits scaled down by a power of 2, which
-            # is exact, and the edges scaled back: histcounts(2^1023, 'BinLimits', [0 2^1023], 'NumBins', 4), and an
-            # exact edge stays exact, 0 in q*[-6 9] with 5 bins, Codex round 1 on #9254)
-            s2 = 2.0 ** -(math.frexp(max(abs(a), abs(b)))[1] + math.frexp(float(nbins))[1] + 1)
-            sa, sb = a * s2, b * s2
-            return [(sa + (sb - sa) * i / nbins) / s2 for i in range(nbins)] + [b]
+            # ((b - a) * i overflows near realmax, histcounts(2^1023, 'BinLimits', [0 2^1023], 'NumBins', 4))
+            # (the width halved, b/2 - a/2, is finite; each step of it doubled back is at most b - a's own size,
+            # and a itself starts every edge: an exact edge stays exact, 0 in q*[-6 9], and a tiny positive lower
+            # limit is not rounded to 0 as scaling the limits would round it, Codex final round on #9254)
+            half = b / 2 - a / 2
+            return [a + 2 * (half * i / nbins) for i in range(nbins)] + [b]
         if width is not None and width > 0:
             k = (b - a) / width
             if abs(k - round(k)) < 1e-9 * max(1.0, abs(k)) and round(k) >= 1:

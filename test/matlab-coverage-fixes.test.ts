@@ -823,3 +823,10 @@ test("histcounts: an exact edge stays exact when the edges are scaled near realm
     "-0.5000    0.5000    2.0000    1.0000    1.0000",
   ], out.join("\n"));
 });
+
+test("histcounts near realmax: a tiny positive lower limit stays the first edge, a value below it is not counted (Codex final round on #9254)", () => {
+  const out = lines(run([
+    "a=2^-100; h=2^1023; [N,E,B]=histcounts([0 a h],'BinLimits',[a h],'NumBins',2); disp([N E(1)==a E(2)==h/2 B])",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, ["1     1     1     1     0     1     2"], out.join("\n"));
+});
