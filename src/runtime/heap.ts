@@ -11,21 +11,69 @@ import { fullGc } from "./gc";
 // Node 24 what the VMs refused.  Without the flag, a limit of at most 1 GiB
 // is taken as a third old space, a larger one less 256 MiB; Chrome's
 // jsHeapSizeLimit likewise; a nominal 1 GiB when the host cannot say.
-// As Node applies them: NODE_OPTIONS first, then the command line, the last
-// one winning, so a command-line flag overrides NODE_OPTIONS (#6674).
-function oldSpaceFlag(): number | null {
-  const g: any = globalThis;
-  let mib: number | null = null;
-  for (const args of [String(g.process?.env?.NODE_OPTIONS ?? "").split(/\s+/), [...(g.process?.execArgv ?? [])]]) {
-    for (let i = 0; i < args.length; i++) {
-      const m = /^--max[-_]old[-_]space[-_]size(?:=(\d+))?$/.exec(String(args[i]));
-      if (m) {
-        const v = Number(m[1] ?? args[i + 1]);
-        if (Number.isFinite(v) && v > 0) mib = v;
+// As Node applies them (#6674): NODE_OPTIONS first, then the command line,
+// the last one winning, so a command-line flag overrides NODE_OPTIONS.  A
+// value V8 refuses as out of bounds (negative, past 2**63 - 1) leaves the
+// one before; 0 (or none) restores V8's own sizing; a value past what the
+// heap can be (MiB past 2**44 wrap in V8) is clamped by readHeapLimit.
+// --max-old-space-size-percentage, wherever it is, takes precedence (Node's
+// --help), the last one winning: that percentage of the machine's memory,
+// or of the process's memory constraint where smaller.
+export function oldSpaceFlag(g: any = globalThis): number | null {
+  const p = g.process;
+  let mib: number | null = null, pct: number | null = null;
+  for (const args of [nodeOptionsWords(String(p?.env?.NODE_OPTIONS ?? "")), [...(p?.execArgv ?? [])]]) {
+    for (const arg of args) {
+      const m = /^--max[-_]old[-_]space[-_]size=(\+?\d*)$/.exec(String(arg));
+      if (m && m[1] !== "+") {
+        const v = BigInt(m[1] || "0");
+        if (v <= 2n ** 63n - 1n) mib = v === 0n ? null : Number(v);
+      }
+      const q = /^--max[-_]old[-_]space[-_]size[-_]percentage=(.*)$/s.exec(String(arg));
+      if (q && q[1].trim() !== "") {
+        const v = Number(q[1].trim());
+        if (v > 0 && v <= 100) pct = v;
       }
     }
   }
+  if (pct !== null) {
+    let total: any = null, constrained: any = null;
+    try {
+      total = p?.getBuiltinModule?.("node:os")?.totalmem?.();
+      constrained = p?.constrainedMemory?.();
+    } catch {
+      // (no os module: the size flag's figure, or V8's own)
+    }
+    if (typeof constrained === "number" && constrained > 0 && (!(typeof total === "number" && total > 0) || constrained < total)) total = constrained;
+    if (typeof total === "number" && total > 0) return Math.floor((total * pct) / 100);
+  }
   return mib === null ? null : mib * 2 ** 20;
+}
+
+// NODE_OPTIONS's words as Node splits them: spaces (only) separate them, double
+// quotes group (and are dropped), and within quotes a backslash escapes the
+// next character; outside them a backslash is itself.
+function nodeOptionsWords(s: string): string[] {
+  const out: string[] = [];
+  let word = "", inWord = false, quoted = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (quoted && c === "\\" && i + 1 < s.length) {
+      word += s[++i];
+    } else if (c === '"') {
+      quoted = !quoted;
+      inWord = true;
+    } else if (!quoted && c === " ") {
+      if (inWord) out.push(word);
+      word = "";
+      inWord = false;
+    } else {
+      word += c;
+      inWord = true;
+    }
+  }
+  if (inWord) out.push(word);
+  return out;
 }
 
 // (read once: the figure is fixed for the isolate, and Bun's
@@ -53,13 +101,14 @@ function readHeapLimit(): number {
   const host = hostMemory();
   if (host !== null) return host;
   const flag = oldSpaceFlag();
-  if (flag !== null) return flag;
   let n: any = null;
   try {
     n = g.process?.getBuiltinModule?.("node:v8")?.getHeapStatistics?.().heap_size_limit;
   } catch {
     // (no v8 module: not Node)
   }
+  // (the old space is never past the whole heap: a flag V8 wrapped, or a percentage of more memory than Node took)
+  if (flag !== null) return typeof n === "number" && n > 0 ? Math.min(flag, n) : flag;
   if (!(typeof n === "number" && n > 0)) n = g.performance?.memory?.jsHeapSizeLimit;
   if (!(typeof n === "number" && n > 0)) return 2 ** 30;
   return n <= 2 ** 30 ? Math.floor(n / 3) : n - 2 ** 28;
