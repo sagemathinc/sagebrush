@@ -588,5 +588,107 @@ function session(opts = {}) {
   ok(counts.at(-1) === 1, `a write pending: the page told (${counts})`);
 }
 
+// A folder's mtime moves when its names change elsewhere (#5381): the import search keeps a folder's listing while its
+// mtime stays (src/compile.ts), so a module added after an import missed it is found by the next import, as CPython's
+// FileFinder does; strictly later, so two changes in one millisecond differ too; unchanged while the names are
+{
+  let t = 1_000_000;
+  const s = session({ now: () => t, listMs: 2000 });
+  s.fs.put("/course/hw1/a.py", "x=1\n");
+  s.fs.put("/course/hw1/c", "a file\n");
+  const mtime = async (path) => (await s.req("stat", { path })).mtime;
+  const m0 = await mtime("/course/hw1");
+  ok(m0 > 0, `a folder has a time (${m0})`);
+  ok((await s.req("stat", { path: "/course/hw1/mymod.py" })).error === "ENOENT", "the import's miss");
+  s.fs.put("/course/hw1/mymod.py", "y=2\n");
+  ok((await mtime("/course/hw1")) === m0, "within the listing's time: the folder's mtime as it was");
+  t += 5000;
+  const m1 = await mtime("/course/hw1");
+  ok(m1 > m0, `past the listing's time, a module added elsewhere: the folder's mtime moves, without a listing asked (${m0} -> ${m1})`);
+  ok(JSON.stringify(await s.req("list", { path: "/course/hw1" })) === JSON.stringify(["a.py", "c", "mymod.py"]), "…and its listing has the module");
+  ok((await mtime("/course/hw1")) === m1, "…and the listing moves it no further");
+  t += 5000;
+  ok((await mtime("/course/hw1")) === m1, "relisted with the same names: the folder's mtime stays (the import search's listing kept)");
+  s.fs.put("/course/hw1/a.py", "x=2\n");
+  t += 5000;
+  ok((await mtime("/course/hw1")) === m1, "a file in it changed elsewhere, its names the same: the folder's mtime stays, as POSIX's");
+  await s.fs.trash("course/hw1/a.py");
+  t += 5000;
+  const m2 = await mtime("/course/hw1");
+  ok(m2 > m1, `a file removed elsewhere: the folder's mtime moves (${m1} -> ${m2})`);
+  await s.fs.trash("course/hw1/c");
+  s.fs.addFolder("/course/hw1/c");
+  t += 5000;
+  const m3 = await mtime("/course/hw1");
+  ok(m3 > m2, `a file that is a folder now, by the same name: the folder's mtime moves (${m2} -> ${m3})`);
+  // (in one millisecond: strictly later each time)
+  const z = session({ now: () => t, listMs: 0 });
+  z.fs.addFolder("/course/hw1");
+  const zt = async () => (await z.req("stat", { path: "/course/hw1" })).mtime;
+  const z0 = await zt();
+  z.fs.put("/course/hw1/m1.py", "");
+  const z1 = await zt();
+  z.fs.put("/course/hw1/m2.py", "");
+  const z2 = await zt();
+  ok(z0 < z1 && z1 < z2, `two changes in one millisecond: the folder's mtime strictly later each time (${z0}, ${z1}, ${z2})`);
+  // (Python's "/": the folder of a notebook at the project's top, its working folder and sys.path[0])
+  const r = session({ now: () => t, writable: "/" });
+  r.fs.put("/top.py", "");
+  const r0 = (await r.req("stat", { path: "/" })).mtime;
+  ok((await r.req("stat", { path: "/mymod.py" })).error === "ENOENT", "an import's miss in Python's \"/\"");
+  r.fs.put("/mymod.py", "");
+  t += 5000;
+  const r1 = (await r.req("stat", { path: "/" })).mtime;
+  ok(r0 > 0 && r1 > r0, `Python's "/": its mtime moves too when a module is added elsewhere (${r0} -> ${r1})`);
+  // (a folder over the bound of entries is still one, its stat asked of the service once while its listing is kept)
+  const b = session({ now: () => t, bounds: { entries: 2 } });
+  for (const n of ["p", "q", "r"]) b.fs.put(`/course/hw1/big/${n}`, "");
+  const lists = b.fs.calls.list ?? 0;
+  const st1 = await b.req("stat", { path: "/course/hw1/big" });
+  const st2 = await b.req("stat", { path: "/course/hw1/big" });
+  ok(st1.kind === "folder" && st2.mtime === st1.mtime && st1.mtime > 0, `a folder of more entries than the bound: its stat answered (${JSON.stringify(st1)})`);
+  ok(b.fs.calls.list - lists === 2, `…its listing and its parent's asked once each for both stats (${b.fs.calls.list - lists})`);
+  ok((await b.req("list", { path: "/course/hw1/big" })).error === "E2BIG", "…and its listing still refused: E2BIG");
+  // (its listing not kept: past the listing's time, its stat asks again, its entries not kept after)
+  t += 5000;
+  const before = b.fs.calls.list;
+  const st3 = await b.req("stat", { path: "/course/hw1/big" });
+  ok(st3.kind === "folder" && st3.mtime === st1.mtime && b.fs.calls.list - before === 2, `…past the listing's time, a stat lists it again, its names the same: its mtime stays (${b.fs.calls.list - before} listings)`);
+  // (smaller again, below the bound, removed elsewhere: its stat sees it past the listing's time, before any listing by
+  // Python (the Codex review of #10434, round 2)), and after a cell's start too
+  await b.fs.trash("course/hw1/big/r");
+  t += 5000;
+  const st4 = await b.req("stat", { path: "/course/hw1/big" });
+  ok(st4.mtime > st1.mtime, `…a name removed elsewhere, under the bound again: its stat's mtime moves before any listing (${st1.mtime} -> ${st4.mtime})`);
+  ok(JSON.stringify(await b.req("list", { path: "/course/hw1/big" })) === JSON.stringify(["p", "q"]), "…under the bound again: listed");
+  b.fs.put("/course/hw1/big/r", "");
+  b.port.invalidate();
+  await b.req("list", { path: "/course/hw1" });
+  ok((await b.req("list", { path: "/course/hw1/big" })).error === "E2BIG", "…over it again: E2BIG");
+  const over = (await b.req("stat", { path: "/course/hw1/big" })).mtime;
+  b.port.invalidate();
+  await b.fs.trash("course/hw1/big/r");
+  const st5 = await b.req("stat", { path: "/course/hw1/big" });
+  ok(st5.mtime > over, `…shrunk again, a cell's start: its stat's mtime moves within the listing's time (${over} -> ${st5.mtime})`);
+}
+
+// A folder that can't be listed just now (the service asks for a pause) is still a folder, its time as it was: a POSIX
+// folder's stat needs no listing of it (the Codex review of #10434)
+for (const [label, writable, dir, child] of [["a subfolder", "/course/hw1", "/course/hw1/sub", "course/hw1/sub"], ["Python's \"/\"", "/", "/", ""]]) {
+  let t = 1_000_000;
+  const s = session({ now: () => t, writable });
+  s.fs.put(child ? `/${child}/m.py` : "/m.py", "");
+  const m0 = (await s.req("stat", { path: dir })).mtime;
+  const list = s.fs.list.bind(s.fs);
+  s.fs.list = async (d) => (d === child ? Promise.reject({ code: "RATE_LIMITED", retryMs: 50 }) : list(d));
+  t += 5000;
+  const st = await s.req("stat", { path: dir });
+  ok(st.kind === "folder" && st.mtime === m0, `${label} whose own listing is paused: still a folder, its mtime as it was (${JSON.stringify(st)})`);
+  s.fs.list = list;
+  s.fs.put(child ? `/${child}/late.py` : "/late.py", "");
+  t += 5000;
+  ok((await s.req("stat", { path: dir })).mtime > m0, `…listed again once the pause ends: its mtime moves for a module added meanwhile`);
+}
+
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);

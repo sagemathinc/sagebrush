@@ -14,8 +14,9 @@ import { join } from "node:path";
 // requests' checks, what a line request may say is left held to the prompt's bounds): measured 23 635 / 8 545
 // (+2 715 / +828); the ceilings at that measurement + 64.  An empty write at a position or the end committing nothing
 // (Nov 28 2026, a Codex audit's finding): measured by CI 23 738 / 8 573 (+103 / +28); the ceilings at that
-// measurement + 64)
-const LIMIT_RAW = 23802, LIMIT_GZIP = 8637;
+// measurement + 64.  A port that answers "/" itself, its folder's time (Dec 10 2026, #5381): measured locally with the
+// pinned bun and Node 23 814 / 8 596 (master 23 800 / 8 587 there); the ceilings at that measurement + 64)
+const LIMIT_RAW = 23878, LIMIT_GZIP = 8660;
 // (the reviewed inputs: the bridge, its file channel's handler (file-channel.ts, shared with a notebook's project
 // port), the command line's reader, the file channel and a prompt's two requests' wire format; loader.ts and host.ts
 // by type only)
