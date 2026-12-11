@@ -222,7 +222,13 @@ class RandomState:
         return self.randint(low, high + 1, size)
 
     def shuffle(self, x):
+        # (a read-only array refused before any draw, in NumPy's words)
+        if isinstance(x, _np.ndarray) and not x.flags.writeable:
+            raise ValueError("array is read-only")
         n = len(x)
+        # (a writable 1-D array: the same swaps, from the same draws, made on its storage at once)
+        if type(x) is _np.ndarray and x.ndim == 1 and _r.shuffle_1d(self._g, x, False):
+            return
         js = _r.shuffle_order(self._g, n, False)
         for i, j in zip(range(n - 1, 0, -1), js):
             if isinstance(x, _np.ndarray) and x.ndim > 1:
@@ -244,6 +250,13 @@ class RandomState:
         pop = _np.arange(a) if isinstance(a, int) else _np.asarray(a)
         n = len(pop)
         shape = size
+        # (draws with replacement from a 1-D real or string array: the indices randint draws, the same stream, gathered
+        # at once; the size read once, choice_take never declining such an array)
+        if replace and p is None and shape is not None and n > 0 and not isinstance(a, int) and type(pop) is _np.ndarray \
+                and pop.ndim == 1 and pop.dtype.kind in "biufU":
+            r = _r.choice_take(self._g, pop, _size(shape), False)
+            if r is not None:
+                return r
         if replace:
             if p is not None:
                 p = _check_p(p, n)
@@ -697,6 +710,9 @@ class Generator:
                 return
             # (along axis: the same swaps on the view with that axis first)
             x = _np.swapaxes(x, 0, ax)
+            # (a 1-D array: the same swaps, from the same draws, made on its storage at once)
+            if type(x) is _np.ndarray and x.ndim == 1 and _r.shuffle_1d(self._g, x, False):
+                return
         elif axis != 0:
             raise NotImplementedError("Axis argument is only supported on ndarray objects")
         n = len(x)
@@ -790,7 +806,22 @@ class Generator:
 
     def choice(self, a, size=None, replace=True, p=None, axis=0, shuffle=True):
         pop = _np.asarray(a)
-        drawn = size is None or int(_np.prod(_np.asarray(size))) != 0
+        # (a positive Python int of draws with replacement from a non-empty 1-D array, along its axis: the indices
+        # integers draws, the same stream, gathered at once, before the general checks below, which pass for it)
+        if replace and p is None and type(size) is int and size > 0 and type(pop) is _np.ndarray and pop.ndim == 1 \
+                and type(axis) is int and (axis == 0 or axis == -1) and pop.shape[0] > 0:
+            r = _r.choice_take(self._g, pop, [size], True)
+            if r is not None:
+                return r
+        # (the size read once, through __index__, as integers reads it; one it refuses read as before, by asarray,
+        # so its error comes where it came)
+        shp = None
+        if size is not None:
+            try:
+                shp = _size(size)
+            except (TypeError, ValueError, OverflowError):
+                shp = None
+        drawn = size is None or (_math.prod(shp) != 0 if shp is not None else int(_np.prod(_np.asarray(size))) != 0)
         # (a 0-d a is an integer population size, as NumPy's)
         whole = pop.ndim == 0
         if whole:
@@ -804,6 +835,13 @@ class Generator:
             n = pop.shape[axis]
             if n == 0 and drawn:
                 raise ValueError("a cannot be empty unless no samples are taken")
+        # (draws with replacement from a 1-D real or string array: the indices integers draws, the same stream,
+        # gathered at once; the size read once, choice_take never declining such an array)
+        if replace and p is None and shp is not None and n > 0 and not whole and type(pop) is _np.ndarray \
+                and pop.ndim == 1 and pop.dtype.kind in "biufU":
+            r = _r.choice_take(self._g, pop, shp, True)
+            if r is not None:
+                return r
         if replace:
             if p is not None:
                 p = _check_p(p, n)
