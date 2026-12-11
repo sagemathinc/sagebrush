@@ -807,6 +807,13 @@ export function renameSync(a: string, b: string) {
   if (live(ra) || live(rb)) {
     if (!live(ra) || !live(rb)) fail("EXDEV", -18, "rename", a);
     ask("rename", { from: ra, to: rb });
+    // (a descriptor held open on what moved follows it, as POSIX's: its requests name the new path, its fid the same
+    // file there; one held on what was at the new path stays, refused (EBADF) as a replaced file's)
+    if (ra !== rb) {
+      for (const lf of liveFds.values()) {
+        if (lf.path === ra || lf.path.startsWith(ra + "/")) lf.path = rb + lf.path.slice(ra.length);
+      }
+    }
     return;
   }
   if (!dirs.has(parent(rb))) fail("ENOENT", -2, "rename", b);

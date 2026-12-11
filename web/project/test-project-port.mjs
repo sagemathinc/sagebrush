@@ -251,6 +251,27 @@ function session(opts = {}) {
   await s2.port.settle();
   ok(dec(s2.fs.get("/course/hw1/old.txt")) === "new", "…the new file is unchanged");
 }
+// Descriptors held open on a file Python renames follow it (#5589), as POSIX's: the worker names the new path with the
+// same fid (web/shims/fs.ts renameSync); a new file at the old name is another, which they never reach
+{
+  const s = session();
+  s.fs.put("/course/hw1/a", "old");
+  const r = await s.req("open", { path: "/course/hw1/a" });
+  const w = await s.req("openw", { path: "/course/hw1/a", create: true, trunc: false, excl: false });
+  ok((await s.req("rename", { from: "/course/hw1/a", to: "/course/hw1/b" })) === true, "a rename of a file held open");
+  ok((await s.writeAll("/course/hw1/a", "new")).error === undefined, "…a new file at its old name");
+  const st = await s.req("stat", { path: "/course/hw1/b" });
+  ok(st.fid === r.fid && st.fid === w.fid && (await s.req("stat", { path: "/course/hw1/a" })).fid !== r.fid, `the renamed file keeps its id; the new one at the old name has its own (${st.fid})`);
+  const got = await s.req("read", { path: "/course/hw1/b", fid: r.fid, pos: 0, max: 100 });
+  ok(!got.error && dec(got) === "old", `a read through the descriptor opened before the rename: the renamed file's bytes (${got.error ?? dec(got)})`);
+  const ap = await s.req("write", { path: "/course/hw1/b", fid: w.fid, mode: "append" }, enc("+"));
+  ok(!ap.error && ap.fid === w.fid, `an append through it: to the renamed file (${ap.error ?? ap.fid})`);
+  const old = await s.req("read", { path: "/course/hw1/a", fid: r.fid, pos: 0, max: 100 });
+  ok(old.error === "EBADF", `the descriptor never reaches the new file at the old name: EBADF (${old.error})`);
+  await s.port.settle();
+  ok(dec(s.fs.get("/course/hw1/a")) === "new" && dec(s.fs.get("/course/hw1/b")) === "old+", `the project's files: a = new, b = old+ (${dec(s.fs.get("/course/hw1/a"))}, ${dec(s.fs.get("/course/hw1/b"))})`);
+}
+
 // A rename or a removal after Python's version failed to save: refused, the project's file where it was
 {
   for (const op of ["rename", "remove"]) {

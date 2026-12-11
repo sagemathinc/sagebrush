@@ -151,8 +151,8 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   };
   const listings = new Map<string, { at: number; entries: ListEntry[] }>();
   // (each file's or folder's id, short whatever its path's length (the channel takes 128 characters): one per
-  // incarnation, so a handle on a file Python removed or renamed, or that became a folder, never reaches what is at its
-  // path now)
+  // incarnation, kept through Python's rename of it (mv), so a handle on a file Python removed or replaced, or that
+  // became a folder, never reaches what is at its path now)
   const ids = new Map<string, string>();
   let idN = 0;
   const fidOf = (pp: string, kind: "file" | "folder") => {
@@ -532,8 +532,12 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       used.ops++;
       forget(proj(a));
       forget(proj(b));
+      // (the file keeps its id under its new name, as a POSIX file its inode: a descriptor open on it follows it there,
+      // and a new file at the old name is another)
+      const id = ids.get(proj(a));
       ids.delete(proj(a));
-      ids.delete(proj(b));
+      if (id === undefined) ids.delete(proj(b));
+      else ids.set(proj(b), id);
       o.wrote?.(b);
     },
     flush: async (_p: string) => {},
