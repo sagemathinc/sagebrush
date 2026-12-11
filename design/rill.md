@@ -211,9 +211,15 @@ The order of an environment's names, which as.list(), eapply(), names() and ls(s
   and checked against R on random names, insertions and removals; Rill replays it from the bindings' order, so
   after rm() has taken a binding out of a hashed environment the order is refused.
 
-Refused, among others: the search path (attach(), pos and where other than the current or the global
-environment; part 2), environments that aren't new.env()'s, the global one, base's, the empty one or a
-function's, printing an environment R prints by its address, and code evaluated in an environment whose parents
+The search path (part 2, rill-tests/env/test_4.R): attach() copies a data frame's columns, a list's elements or an
+environment's bindings into a database after the global environment (its frame's parent is SEARCH_REST: lookups
+from it continue past it, never into the global environment), with R's report of the names it masks or that mask
+it; detach(), find(), pos.to.env(), and pos/where of a database's position.  <<- past the global environment
+reaches a database first (eval.py).
+
+Refused, among others: a package's position on the search path (Rill doesn't keep each package's names apart),
+detaching a package, attach() while library() has a package attached, environments that aren't new.env()'s, the
+global one, base's, the empty one or a function's, printing an environment R prints by its address, and code evaluated in an environment whose parents
 end at base or the empty environment.
 
 Memory (design section 8.5): every result that holds one element per binding is reserved before it is built.

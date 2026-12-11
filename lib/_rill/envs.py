@@ -4,15 +4,20 @@ environmentName, topenv, nargs, $ and [[ on an environment, and the search path 
 pos.to.env), as R 4.5.3 gives them (rill-tests/env/test_3.R, test_4.R).  The model, R's order of names and what is
 refused: design/rill.md section 5.9."""
 
+import collections
+
 from . import mem
 from .collate import key
-from .eval import (DATASETS, FRAME_DATASETS, Callback, EnvFrame, LazyArg, NotSupported, RError, _Frame, _Promise,
-                   _missing_error, force_arg)
+from .eval import (DATASETS, FRAME_DATASETS, UNFORCED, Callback, EnvFrame, LazyArg, NotSupported, RError, _Frame,
+                   _Promise, _missing_error, force_arg)
 from .r_names import NAMES
 from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector,
                      SpecialFrame, Sym, sym)
 
 HASH_SIZE = 29
+# the parent of a database attach() put on the search path: the entries after it (packages, Autoloads, base),
+# which a lookup from it searches as get() does past the global environment
+SEARCH_REST = SpecialFrame("search path")
 
 
 # ---------------------------------------------------------------- arguments
@@ -22,6 +27,13 @@ def _arg(args, formal, default=None):
         if name == formal:
             return v
     return default
+
+
+def _forced_arg(a):
+    """One argument given as a promise (eval.CALLBACK_DOTS), forced in the evaluator's loop."""
+    if isinstance(a, _Promise):
+        a = yield a
+    return a
 
 
 def forcing(args, order):
@@ -103,14 +115,46 @@ def _frame(sess, v, call, what, error="invalid 'envir' argument", kind="envir"):
             return _current(sess, what)
         if v.data[0] == 1:
             return None
-        raise NotSupported("%s of a position on the search path other than 1" % what)
+        return _position(sess, v.data[0], call, what)
     if isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and not v.attrs:
         if v.data[0] == ".GlobalEnv":
             return None
         if v.data[0] == "package:base":
             return BASE_ENV.frame
+        for db in sess.attached:
+            if not isinstance(db, str) and db.name == v.data[0]:
+                return db
         raise NotSupported("%s of this search path entry" % what)
     raise RError(error, call)
+
+
+def _search(sess):
+    """The search path's entries after the global environment, as search() lists them: attach()'s databases (their
+    frames) and packages' names."""
+    from .packages import DEFAULT
+    return list(sess.attached) + ["package:" + n for n in DEFAULT[:-1]] + ["Autoloads", "package:base"]
+
+
+def _whole(k):
+    """Whether k is a finite whole number (checked before any int(): an infinite or NaN position never reaches one)."""
+    return k is not None and k == k and abs(k) != float("inf") and k == int(k)
+
+
+def _position(sess, k, call, what):
+    """The frame at search path position k (2 or more)."""
+    rest = _search(sess)
+    if not _whole(k):
+        # (R warns, then names as.environment(pos) in its error: refused)
+        raise NotSupported("%s of a position that isn't a whole number" % what)
+    if not 2 <= k <= len(rest) + 1:
+        raise RError("invalid '%s' argument" % "pos", call)
+    entry = rest[int(k) - 2]
+    if not isinstance(entry, str):
+        return entry
+    if entry == "package:base":
+        return BASE_ENV.frame
+    # (a package's environment: Rill doesn't keep each package's names apart)
+    raise NotSupported("%s of %s on the search path" % (what, entry if entry.startswith("package:") else "a package"))
 
 
 def _env(frame):
@@ -194,33 +238,54 @@ def _matches(sess, v, mode):
 _NOT_FOUND = object()
 
 
-def _beyond(sess, name, mode, what, probe=False):
-    """name past the global environment."""
-    if probe and mode == "any" and (name in sess.values or name in sess.builtins or name in DATASETS
+def _beyond(sess, name, mode, what, probe=False, after=None):
+    """name past the global environment; with after (a database's frame), only what comes after it on the search path."""
+    maps = sess.values.maps if isinstance(sess.values, collections.ChainMap) else [sess.values]
+    if after is not None:
+        k = next((k for k, m in enumerate(maps) if m is after.bindings), None)
+        if k is None:
+            # (a database detach() took off the search path: R keeps its old parent, Rill doesn't)
+            raise NotSupported("%s() through an environment detach() took off the search path" % what)
+        maps = maps[k + 1:]
+    if probe and mode == "any" and (any(name in m for m in maps) or name in sess.builtins or name in DATASETS
                                     or name in NAMES or name == "ifelse"):
         return True
-    if name in sess.values:
-        v = sess.values[name]
-    elif name in sess.builtins or name == "ifelse":
+    # (each database and package in search order: one whose binding has another mode is passed, R 4.5.3.  The
+    # binding is kept before a promise in it is forced, which may remove or replace it; a forcing that changes the
+    # search path is refused)
+    before = sess.values
+    for m in maps:
+        if name in m:
+            v = m[name]
+            found = _matches(sess, v, mode)
+            if sess.values is not before:
+                raise NotSupported("%s() whose promise changed the search path" % what)
+            if found:
+                return v
+    if name in sess.builtins or name == "ifelse":
         v = RBuiltin(name)
     elif name in DATASETS:
         if name not in FRAME_DATASETS or "data.frame" not in sess.builtins:
             raise NotSupported("dataset '%s'" % name)
         from . import datasets, frames
         v = datasets.make_dataset(name, frames.make_df, frames._auto_rows)
-    elif name in NAMES:
+    elif name in NAMES and not any(name in m for m in maps):
         raise NotSupported("%s() of '%s'" % (what, name))
     else:
+        # (bound only with another mode: R 4.5.3, get("pi", mode = "function") is "not found")
         return _NOT_FOUND
     return v if _matches(sess, v, mode) else _NOT_FOUND
 
 
 def find(sess, frame, name, inherits, mode, what, probe=False):
     """name's value from frame (None is the global environment), up its parents with inherits; else _NOT_FOUND."""
+    came = None
     while True:
         if isinstance(frame, SpecialFrame):
             if frame is EMPTY_ENV.frame:
                 return _NOT_FOUND
+            if frame is SEARCH_REST:
+                return _beyond(sess, name, mode, what, probe, after=came)
             # (base's own names: Rill doesn't tell them from the other packages')
             raise NotSupported("%s() through base's environment" % what)
         bindings = sess.globals if frame is None else frame.bindings
@@ -238,7 +303,7 @@ def find(sess, frame, name, inherits, mode, what, probe=False):
             return _NOT_FOUND
         if frame is None:
             return _beyond(sess, name, mode, what, probe)
-        frame = frame.parent
+        came, frame = frame, frame.parent
 
 
 def _not_found(name, mode, call):
@@ -286,6 +351,9 @@ def order(sess, frame, every, what):
         if frame is not EMPTY_ENV.frame:
             raise NotSupported("%s of base's environment" % what)
         names = []
+    elif isinstance(frame, EnvFrame) and frame.name is not None:
+        # (attach()'s table: R's order there isn't the one Rill models)
+        raise NotSupported("%s of an environment attach() made, in R's order" % what)
     elif isinstance(frame, EnvFrame):
         if frame.size is None:
             names = list(reversed(list(frame.bindings)))
@@ -450,14 +518,27 @@ def _assign(sess, call, args):
     frame = _where(sess, args, call, "assign()")
     inherits = _arg(args, "inherits")
     if inherits is not None and _flag(inherits, "inherits"):
-        # (as <<- does: where name is bound, else in the global environment; R 4.5.3)
-        f = frame
+        # (as <<- does: where name is bound, the global environment and the databases attach() made included, else
+        # in the global environment; R 4.5.3)
+        f, came = frame, None
         while f is not None and not isinstance(f, SpecialFrame) and name not in f.bindings:
-            f = f.parent
+            came, f = f, f.parent
+        dbs = [db for db in sess.attached if not isinstance(db, str)]
+        past_base = False
+        if f is SEARCH_REST:
+            # (from a database: the ones after it, then the packages and base; never the global environment, which
+            # comes before it: R 4.5.3, base's pi is locked there even beside a global pi)
+            later = dbs[dbs.index(came) + 1:] if came in dbs else None
+            if later is None:
+                raise NotSupported("assign(inherits = TRUE) through an environment detach() took off the search path")
+            f = next((db for db in later if name in db.bindings), None)
+            past_base = f is None
+        elif f is None and name not in sess.globals:
+            f = next((db for db in dbs if name in db.bindings), None)
         if isinstance(f, SpecialFrame):
             raise NotSupported("assign(inherits = TRUE) in an environment whose parents end at base or the empty "
                                "environment")
-        if f is None and name not in sess.globals:
+        if f is None and (past_base or name not in sess.globals):
             # (past the global environment, base's bindings are locked: R 4.5.3, assign("pi", 2, inherits = TRUE))
             try:
                 sess._superassign_check(name)
@@ -625,6 +706,8 @@ def environment_name(sess, call, args):
         return RVector("character", [v.frame.name])
     if isinstance(v, REnv) and v.frame is None:
         raise NotSupported("environmentName() of an environment made by with() or a formula")
+    if isinstance(v, REnv) and isinstance(v.frame, EnvFrame) and v.frame.name is not None:
+        return RVector("character", [v.frame.name])
     return RVector("character", [""])
 
 
@@ -637,6 +720,8 @@ def parent_env(sess, call, args):
         if frame is EMPTY_ENV.frame:
             raise RError("the empty environment has no parent", call)
         return EMPTY_ENV
+    if frame.parent is SEARCH_REST:
+        raise NotSupported("parent.env() of an environment on the search path")
     return _env(frame.parent)
 
 
@@ -876,6 +961,292 @@ def env_length(sess, x):
     return RVector("integer", [len(_bindings(sess, _frame(sess, x, None, "length()"), "length()"))])
 
 
+# ---------------------------------------------------------------- the search path: attach, detach, find
+
+def _wrapped(names, width):
+    """R's list of masked names: joined by ", ", wrapped as strwrap() at 0.9 of the width (each line, its comma
+    included, shorter than that), each line indented 4 (R 4.5.3, rill-tests/env/test_4.R)."""
+    # (strwrap() splits at every space, inside a name too: R 4.5.3)
+    words = ", ".join(names).split()
+    lines, line = [], "   "
+    for w in words:
+        if len(line) > 3 and len(line) + 1 + len(w) >= 0.9 * width:
+            lines.append(line)
+            line = "   "
+        line += " " + w
+    lines.append(line)
+    return "\n".join(lines)
+
+
+def _is_function(v):
+    return isinstance(v, (RClosure, RBuiltin))
+
+
+# R's attached packages' objects that aren't functions and that Rill doesn't define (R 4.5.3, recorded as a black
+# box: ls() of stats, graphics, grDevices, utils, methods and base, less functions, less names starting with ".")
+_PACKAGE_OBJECTS = frozenset(("blues9", "colorspaces", "Hershey", "osVersion", "p.adjust.methods", "R.version",
+                              "R.version.string", "SweaveSyntaxLatex", "SweaveSyntaxNoweb", "version"))
+
+
+def _kind(v):
+    """Whether a binding is a function, for the conflict report: a promise not yet forced is refused, never forced
+    there (R 4.5.3 reports without forcing it)."""
+    if isinstance(v, _Promise):
+        if v.value is UNFORCED:
+            raise NotSupported("attach() reporting conflicts with a promise not yet forced")
+        v = v.value
+    return _is_function(v)
+
+
+def _package_clash(sess, names, bindings):
+    """attach()'s names that a package's object of the same kind has: R reports them as masked from that package
+    (R 4.5.3: attach(list(pi = 3)) masks pi from package:base), which Rill can't name: refused."""
+    base = sess.values.maps[-1] if isinstance(sess.values, collections.ChainMap) else sess.values
+    for n in names:
+        fun = _kind(bindings[n])
+        if n in sess.builtins or n == "ifelse":
+            if fun:
+                raise NotSupported("attach() of a name a package's function has")
+        elif n in base or n in DATASETS:
+            if not fun:
+                raise NotSupported("attach() of a name a package's object has")
+        elif n in NAMES:
+            # (a name R's packages have that Rill doesn't: a function, unless it is one of their other objects)
+            if n.startswith("."):
+                raise NotSupported("attach() of a name R's packages have")
+            if fun != (n not in _PACKAGE_OBJECTS):
+                continue
+            raise NotSupported("attach() of a name a package's %s has" % ("function" if fun else "object"))
+
+
+def _masks(sess, frame, names):
+    """R's report of what a new database masks or is masked by: the global environment's names, then each other
+    database's, in search order, each only where both objects are functions or neither is (R 4.5.3: a numeric k
+    over another database's function k is silent).  A database named as another entry is shown with its position,
+    the global environment as pos = 1."""
+    if ".conflicts.OK" in frame.bindings:
+        return ""
+    shown = [".GlobalEnv"] + [n if isinstance(n, str) else n.name for n in sess.attached]
+    kinds = {n: _kind(frame.bindings[n]) for n in names}
+    out = []
+
+    def report(hits, where):
+        if hits:
+            out.append("The following %s masked %s:\n\n%s\n\n" % (
+                "object is" if len(hits) == 1 else "objects are", where, _wrapped(hits, sess.options["width"])))
+    def same(n, v):
+        return kinds[n] == _kind(v)
+    report([n for n in names if n in sess.globals and same(n, sess.globals[n])],
+           "_by_ .GlobalEnv" + (" (pos = 1)" if shown.count(".GlobalEnv") > 1 else ""))
+    for k, db in enumerate(sess.attached):
+        if db is frame:
+            continue
+        if isinstance(db, str):
+            # (attach() refuses while library() has a package attached)
+            continue
+        where = "from " + db.name + (" (pos = %d)" % (k + 2) if shown.count(db.name) > 1 else "")
+        report([n for n in names if n in db.bindings and same(n, db.bindings[n])], where)
+    return "".join(out)
+
+
+def attach(sess, call, args):
+    return Callback(framed(_attach(sess, call, args), call, "attach"), preserve_visibility=True)
+
+
+def _attach(sess, call, args):
+    """attach(what, pos = 2, name, warn.conflicts = TRUE): a copy of a data frame's columns, a list's elements or an
+    environment's bindings put on the search path after the global environment.  Its arguments reach it
+    as promises (eval.CALLBACK_DOTS), forced in the evaluator's loop: name defaults to what as written."""
+    from .fmt import deparse
+    from .frames import is_df
+    wa = _arg(args, "what")
+    if wa is None:
+        raise _missing_error("what")
+    # (R 4.5.3 forces pos, then what, then name; warn.conflicts once the database is attached)
+    pa = _arg(args, "pos")
+    if pa is not None:
+        pos = (yield from _forced_arg(pa))
+        if not (isinstance(pos, RVector) and pos.type in ("integer", "double") and pos.data == [2]):
+            raise NotSupported("attach(pos =) other than 2")
+    what = (yield from _forced_arg(wa))
+    na = _arg(args, "name")
+    if na is not None:
+        nv = (yield from _forced_arg(na))
+        if not (isinstance(nv, RVector) and nv.type == "character" and len(nv.data) == 1 and nv.data[0]):
+            raise NotSupported("attach(name =) other than one string")
+        name = nv.data[0]
+    else:
+        # (a symbol is its name, a non-syntactic one without backticks: R 4.5.3, attach(`a b`) is "a b"; a value
+        # do.call() passed R deparses whole, structure() and all: refused)
+        from .eval import _Literal
+        if isinstance(wa.expr, _Literal):
+            raise NotSupported("attach() of a value without name =")
+        name = wa.expr.name if isinstance(wa.expr, Sym) else deparse(wa.expr)
+        if "\n" in name:
+            raise NotSupported("attach() of an expression written over several lines, without name =")
+    if isinstance(what, REnv):
+        f = _frame(sess, what, call, "attach()")
+        if not isinstance(f, EnvFrame) or any(v is MISSING or isinstance(v, _Promise) for v in f.bindings.values()):
+            raise NotSupported("attach() of this environment")
+        items, count = f.bindings, len(f.bindings)
+    elif isinstance(what, RList) and (is_df(what) or not (what.attrs and "class" in what.attrs)):
+        nm = what.attrs.get("names") if what.attrs else None
+        if what.data and (nm is None or any(n is None or n == "" for n in nm.data)):
+            raise NotSupported("attach() of a list with an empty or NA name")
+        items, count = what, len(what.data)
+    else:
+        raise RError("'attach' only works for lists, data frames and environments", call)
+    for db in sess.attached:
+        if isinstance(db, str):
+            # (a package library() attached: whether R reports what the database masks there isn't recorded)
+            raise NotSupported("attach() while a package is attached with library()")
+    frame = EnvFrame(SEARCH_REST, None)
+    frame.name = name
+    # (counted first: the database's bindings, and the names seen while checking for a repeated one, are
+    # reserved before any is made)
+    with mem.reserve(count, "list", (count, "list"), (count, "list")):
+        if not isinstance(items, dict) and count and len(set(items.attrs["names"].data)) != count:
+            # (R keeps both bindings of a repeated name; a Rill environment holds one)
+            raise NotSupported("attach() of a list with a repeated name")
+        if isinstance(items, dict):
+            for n, v in items.items():
+                frame.bindings[n] = v
+        elif count:
+            for n, v in zip(items.attrs["names"].data, items.data):
+                frame.bindings[n] = v
+    # (everything that can refuse runs before the database is attached: the names' collation, package clashes)
+    names = sorted(frame.bindings, key=key)
+    if ".conflicts.OK" not in frame.bindings:
+        _package_clash(sess, names, frame.bindings)
+    from .library import _push
+    sess.attached.insert(0, frame)
+    sess.values = _push(sess.values, frame.bindings)
+    wc = _arg(args, "warn.conflicts")
+    if wc is None or not isinstance(wc, _Promise) or isinstance(wc.expr, RVector):
+        # (absent or a constant: nothing runs that could change the database)
+        warn = True if wc is None else _flag((yield from _forced_arg(wc)), "warn.conflicts")
+    else:
+        # (an expression may change the database or the search path: R reports conflicts with what it left, or fails
+        # when it detached the database: refused.  The two snapshots of the bindings are reserved while it runs)
+        n = len(frame.bindings)
+        with mem.reserve(0, "list", (n, "list"), (n, "list")):
+            snapshot = ({k: id(v) for k, v in frame.bindings.items()}, sess.values)
+            warn = _flag((yield from _forced_arg(wc)), "warn.conflicts")
+            # (a changed count is a change, found without a second, larger snapshot; both are let go inside the
+            # reservation)
+            changed = (len(frame.bindings) != n
+                       or ({k: id(v) for k, v in frame.bindings.items()}, sess.values) != snapshot)
+            del snapshot
+        if changed or frame not in sess.attached:
+            raise NotSupported("attach() whose warn.conflicts changed the database or the search path")
+    if warn:
+        text = _masks(sess, frame, names)
+        if text:
+            sess.write_err(text)
+    sess.visible = False
+    return REnv(frame)
+
+
+def detach(sess, call, args):
+    return Callback(framed(_detach(sess, call, args), call, "detach"), preserve_visibility=True)
+
+
+def _detach(sess, call, args):
+    """detach(name, pos = 2): take a database attach() put on the search path off it (by name, written as a symbol
+    or a string, or by position).  A package is refused."""
+    na, pa = _arg(args, "name"), _arg(args, "pos")
+    co = _arg(args, "character.only")
+    chars = False if co is None else _flag((yield from _forced_arg(co)), "character.only")
+    for n in ("unload", "force"):
+        if _arg(args, n) is not None:
+            raise NotSupported("detach(%s =)" % n)
+    k = label = None
+    if na is not None:
+        # (the name as written, never evaluated unless character.only: a symbol, a string, a number, or any other
+        # call's deparse, R 4.5.3: detach(paste0("d", "b")) is "invalid 'name' argument")
+        e = na.expr if isinstance(na, _Promise) else na
+        if chars:
+            v = (yield from _forced_arg(na))
+            if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1):
+                raise RError("invalid '%s' argument" % "name", call)
+            label = v.data[0]
+        elif isinstance(e, Sym):
+            label = e.name
+        elif isinstance(e, RVector) and len(e.data) == 1 and not e.attrs and e.type == "character":
+            label = e.data[0]
+        elif isinstance(e, RVector) and len(e.data) == 1 and not e.attrs and e.type in ("integer", "double"):
+            k = e.data[0]
+        else:
+            from .fmt import deparse
+            label = deparse(e)
+    else:
+        k = 2
+        if pa is not None:
+            v = (yield from _forced_arg(pa))
+            if not (isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1):
+                raise RError("invalid '%s' argument" % "pos", call)
+            k = v.data[0]
+    # (the search path as it is after the arguments ran: R 4.5.3, a pos that attaches or detaches counts)
+    rest = _search(sess)
+    if label is not None:
+        shown = [".GlobalEnv"] + [x if isinstance(x, str) else x.name for x in rest]
+        if label not in shown:
+            raise RError("invalid '%s' argument" % "name", call)
+        k = shown.index(label) + 1
+        if k == 1:
+            raise RError("invalid '%s' argument" % "pos", call)
+    if k is not None and (k != k or k == float("inf") or _whole(k) and k > len(rest) + 1):
+        # (R 4.5.3 indexes search() with it: "Error in search()[[pos]] : subscript out of bounds")
+        err = RError("subscript out of bounds", Lang(sym("[["), [(None, Lang(sym("search"), [])), (None, sym("pos"))]))
+        err.frames = ["detach"]
+        raise err
+    if not _whole(k) or not 2 <= k:
+        raise NotSupported("detach() of this position")
+    entry = rest[int(k) - 2]
+    if isinstance(entry, str):
+        raise NotSupported("detach() of %s" % entry)
+    sess.attached.remove(entry)
+    maps = [m for m in sess.values.maps if m is not entry.bindings]
+    sess.values = collections.ChainMap(*maps) if len(maps) > 1 else maps[0]
+    sess.visible = False
+    return REnv(entry)
+
+
+def find_on_path(sess, call, args):
+    """find(what, mode): the search path entries that have `what` (of that mode), as search() names them."""
+    for n, _ in args:
+        if n not in ("what", "mode"):
+            raise NotSupported("find(%s =)" % n)
+    what = _arg(args, "what")
+    if not (isinstance(what, RVector) and what.type == "character" and len(what.data) == 1 and what.data[0]):
+        raise NotSupported("find() of other than one name")
+    name = what.data[0]
+    mode = _mode(_arg(args, "mode"), call)
+    out = []
+    if name in sess.globals and _matches(sess, sess.globals[name], mode):
+        out.append(".GlobalEnv")
+    for db in sess.attached:
+        if isinstance(db, str):
+            raise NotSupported("find() while a package is attached with library()")
+        if name in db.bindings and _matches(sess, db.bindings[name], mode):
+            out.append(db.name)
+    if name in sess.builtins or name in NAMES or name in DATASETS or name in _base_values(sess) or name == "ifelse":
+        # (which package has it: Rill doesn't keep each package's names apart)
+        raise NotSupported("find() of a name R's packages have")
+    return RVector("character", out)
+
+
+def _base_values(sess):
+    return sess.values.maps[-1] if isinstance(sess.values, collections.ChainMap) else sess.values
+
+
+def pos_to_env(sess, call, args):
+    x = args[0][1] if args else MISSING
+    if not (isinstance(x, RVector) and x.type in ("integer", "double") and len(x.data) == 1):
+        raise RError("invalid '%s' argument" % "pos", call)
+    return _env(_primitive_pos(sess, x, call, "pos.to.env()", "invalid '%s' argument" % "pos"))
+
+
 def _closure(f, name):
     """A builtin that is a closure in R."""
     def run(sess, call, args):
@@ -892,7 +1263,8 @@ ENTRIES = {"new.env": new_env, "list2env": list2env, "as.environment": as_enviro
            "assign": assign, "get": get, "get0": get0, "mget": mget, "delayedAssign": delayed_assign,
            "is.environment": is_environment, "globalenv": globalenv, "emptyenv": emptyenv, "baseenv": baseenv,
            "environmentName": environment_name, "parent.env": parent_env, "topenv": topenv,
-           "parent.frame": parent_frame, "nargs": nargs, "as.list": as_list, "eapply": eapply}
-for _name_ in ("new.env", "list2env", "mget", "delayedAssign", "environmentName", "parent.env",
-               "topenv", "parent.frame"):
+           "parent.frame": parent_frame, "nargs": nargs, "as.list": as_list, "eapply": eapply, "attach": attach,
+           "detach": detach, "find": find_on_path, "pos.to.env": pos_to_env}
+for _name_ in ("new.env", "list2env", "mget", "delayedAssign", "environmentName", "parent.env", "topenv",
+               "parent.frame", "find"):
     ENTRIES[_name_] = _closure(ENTRIES[_name_], _name_)

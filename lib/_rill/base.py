@@ -1796,6 +1796,10 @@ parent_frame_ = _lazy("envs", "parent.frame")
 nargs_ = _lazy("envs", "nargs")
 as_list_ = _lazy("envs", "as.list")
 eapply_ = _lazy("envs", "eapply")
+attach_ = _lazy("envs", "attach")
+detach_ = _lazy("envs", "detach")
+find_ = _lazy("envs", "find")
+pos_to_env_ = _lazy("envs", "pos.to.env")
 
 
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
@@ -2014,6 +2018,10 @@ FORMALS["topenv"] = Closure("envir", "matchThisEnv")
 FORMALS["parent.frame"] = Closure("n")
 FORMALS["as.list"] = Closure("x", DOTS, required=("x",))
 FORMALS["eapply"] = Closure("env", "FUN", DOTS, "all.names", "USE.NAMES", required=("env", "FUN"))
+FORMALS["attach"] = Closure("what", "pos", "name", "warn.conflicts")
+FORMALS["detach"] = Closure("name", "pos", "unload", "character.only", "force")
+FORMALS["find"] = Closure("what", "mode", "numeric", "simple.words", required=("what",))
+FORMALS["pos.to.env"] = Primitive("x")
 FORMALS["Im"] = Primitive("z")
 for _f in ("is.numeric", "is.character", "is.logical", "is.integer", "is.double", "is.complex", "is.null", "is.na",
            "is.nan", "is.finite", "is.infinite"):
@@ -2100,6 +2108,10 @@ BUILTINS["parent.frame"] = parent_frame_
 BUILTINS["nargs"] = nargs_
 BUILTINS["as.list"] = as_list_
 BUILTINS["eapply"] = eapply_
+BUILTINS["attach"] = attach_
+BUILTINS["detach"] = detach_
+BUILTINS["find"] = find_
+BUILTINS["pos.to.env"] = pos_to_env_
 # (R's packages: one registry, packages.py; library() and require() read their package unevaluated)
 library_ = _lazy("library", "library")
 require_ = _lazy("library", "require")

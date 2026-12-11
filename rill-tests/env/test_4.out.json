@@ -1,0 +1,283 @@
+{
+ "cases": [
+  {
+   "id": "env4-attach-women",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   58.0    61.5    65.0    65.0    68.5    72.0 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   58.0    61.5    65.0    65.0    68.5    72.0 \n[1] \".GlobalEnv\" \"women\"     \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  147.3   156.2   165.1   165.1   174.0   182.9 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   58.0    61.5    65.0    65.0    68.5    72.0 \n[1] \"women\"\n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   1473    1562    1651    1651    1740    1829 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n   58.0    61.5    65.0    65.0    68.5    72.0 \n"
+  },
+  {
+   "id": "env4-attach-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] \".GlobalEnv\"         \"list(a = 1, b = 2)\" \"package:stats\"     \n [4] \"package:graphics\"   \"package:grDevices\"  \"package:utils\"     \n [7] \"package:datasets\"   \"package:methods\"    \"Autoloads\"         \n[10] \"package:base\"      \n[1] 1\n[1] \"list(a = 1, b = 2)\"\n[1] \"a\" \"b\"\n[1] TRUE\n[1] TRUE\n[1] FALSE\n[1] \".GlobalEnv\"        \"package:stats\"     \"package:graphics\" \n[4] \"package:grDevices\" \"package:utils\"     \"package:datasets\" \n[7] \"package:methods\"   \"Autoloads\"         \"package:base\"     \n"
+  },
+  {
+   "id": "env4-attach-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] \".GlobalEnv\"        \"w2\"                \"package:stats\"    \n [4] \"package:graphics\"  \"package:grDevices\" \"package:utils\"    \n [7] \"package:datasets\"  \"package:methods\"   \"Autoloads\"        \n[10] \"package:base\"     \n[1] \".GlobalEnv\"        \"package:stats\"     \"package:graphics\" \n[4] \"package:grDevices\" \"package:utils\"     \"package:datasets\" \n[7] \"package:methods\"   \"Autoloads\"         \"package:base\"     \n"
+  },
+  {
+   "id": "env4-detach-forms",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \".GlobalEnv\"        \"package:stats\"     \"package:graphics\" \n[4] \"package:grDevices\" \"package:utils\"     \"package:datasets\" \n[7] \"package:methods\"   \"Autoloads\"         \"package:base\"     \n[1] \".GlobalEnv\"        \"package:stats\"     \"package:graphics\" \n[4] \"package:grDevices\" \"package:utils\"     \"package:datasets\" \n[7] \"package:methods\"   \"Autoloads\"         \"package:base\"     \n[1] \".GlobalEnv\"        \"package:stats\"     \"package:graphics\" \n[4] \"package:grDevices\" \"package:utils\"     \"package:datasets\" \n[7] \"package:methods\"   \"Autoloads\"         \"package:base\"     \n[1] \".GlobalEnv\"        \"package:stats\"     \"package:graphics\" \n[4] \"package:grDevices\" \"package:utils\"     \"package:datasets\" \n[7] \"package:methods\"   \"Autoloads\"         \"package:base\"     \n"
+  },
+  {
+   "id": "env4-attach-environment",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n [1] \".GlobalEnv\"        \"e\"                 \"package:stats\"    \n [4] \"package:graphics\"  \"package:grDevices\" \"package:utils\"    \n [7] \"package:datasets\"  \"package:methods\"   \"Autoloads\"        \n[10] \"package:base\"     \n[1] 5\n"
+  },
+  {
+   "id": "env4-attach-copies",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] 9 2 3\n[1] \".GlobalEnv\" \"d\"         \n"
+  },
+  {
+   "id": "env4-masked-by-global",
+   "status": 0,
+   "stderr": "The following object is masked _by_ .GlobalEnv:\n\n    height\n\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "env4-masked-twice",
+   "status": 0,
+   "stderr": "The following objects are masked from women (pos = 3):\n\n    height, weight\n\n",
+   "stdout": " [1] \".GlobalEnv\"        \"women\"             \"women\"            \n [4] \"package:stats\"     \"package:graphics\"  \"package:grDevices\"\n [7] \"package:utils\"     \"package:datasets\"  \"package:methods\"  \n[10] \"Autoloads\"         \"package:base\"     \n"
+  },
+  {
+   "id": "env4-masked-from-others",
+   "status": 0,
+   "stderr": "The following object is masked from list(b = 2):\n\n    b\n\nThe following object is masked from list(a = 1):\n\n    a\n\n",
+   "stdout": ""
+  },
+  {
+   "id": "env4-masked-sorted",
+   "status": 0,
+   "stderr": "The following objects are masked from list(zeta = 1, alpha = 2, Mid = 3) (pos = 3):\n\n    alpha, Mid, zeta\n\n",
+   "stdout": ""
+  },
+  {
+   "id": "env4-masked-wrapped",
+   "status": 0,
+   "stderr": "The following objects are masked from A:\n\n    variable_name_1, variable_name_10, variable_name_11,\n    variable_name_12, variable_name_13, variable_name_14,\n    variable_name_15, variable_name_2\n\n",
+   "stdout": ""
+  },
+  {
+   "id": "env4-masked-boundary",
+   "status": 0,
+   "stderr": "The following objects are masked from A:\n\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, bb,\n    c\n\nThe following objects are masked from B:\n\n    bb, c\n\nThe following objects are masked from A:\n\n    bb, c\n\nThe following objects are masked from C:\n\n    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, bb,\n    c\n\nThe following objects are masked from B:\n\n    bb, c\n\nThe following objects are masked from A:\n\n    bb, c\n\n",
+   "stdout": ""
+  },
+  {
+   "id": "env4-masked-quiet",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "env4-masked-not-packages",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 3\n"
+  },
+  {
+   "id": "env4-masked-in-function",
+   "status": 0,
+   "stderr": "The following object is masked _by_ .GlobalEnv:\n\n    zz\n\n",
+   "stdout": ""
+  },
+  {
+   "id": "env4-attach-then-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 21.0 21.0 22.8\n"
+  },
+  {
+   "id": "env4-attach-factor-detach",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"May\" \"Jun\" \"Jul\" \"Aug\" \"Sep\"\n[1] TRUE\n"
+  },
+  {
+   "id": "env4-superassign-in-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n[1] \"list(k = 1)\"\n"
+  },
+  {
+   "id": "env4-pos-to-env",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<environment: R_GlobalEnv>\n<environment: base>\n[1] \"L\"\n"
+  },
+  {
+   "id": "env4-attach-bad",
+   "status": 1,
+   "stderr": "Error in attach(1) : \n  'attach' only works for lists, data frames and environments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env4-detach-bad-name",
+   "status": 1,
+   "stderr": "Error in detach(\"nope\") : invalid 'name' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env4-detach-bad-pos",
+   "status": 1,
+   "stderr": "Error in search()[[pos]] : subscript out of bounds\nCalls: detach\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env4-find",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"women\"\n[1] \"women\"\ncharacter(0)\ncharacter(0)\n"
+  },
+  {
+   "id": "env4-pos-to-env-minus-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 23\n"
+  },
+  {
+   "id": "env4-pos-to-env-minus-one-top",
+   "status": 1,
+   "stderr": "Error in pos.to.env(-1) : no enclosing environment\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env4-detach-pos-inf",
+   "status": 1,
+   "stderr": "Error in search()[[pos]] : subscript out of bounds\nCalls: detach\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env4-detach-pos-nan",
+   "status": 1,
+   "stderr": "Error in search()[[pos]] : subscript out of bounds\nCalls: detach\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env4-detach-inf-name",
+   "status": 1,
+   "stderr": "Error in search()[[pos]] : subscript out of bounds\nCalls: detach\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env4-mode-skips-database",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] TRUE\n[1] 1\n"
+  },
+  {
+   "id": "env4-break-in-attach-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] \"package:stats\"\n"
+  },
+  {
+   "id": "env4-codex-detach-pos-after-forcing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"old\"\n"
+  },
+  {
+   "id": "env4-codex-detach-pos-after-inner-detach",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:stats\"\n"
+  },
+  {
+   "id": "env4-codex-assign-inherits-attached",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n[1] FALSE\n"
+  },
+  {
+   "id": "env4-codex-assign-inherits-from-database",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n[1] FALSE\n"
+  },
+  {
+   "id": "env4-codex-attach-symbol-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a b\"\n"
+  },
+  {
+   "id": "env4-codex-attach-forcing-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "pos\nwhat\nname\nwarn\n[1] \"db\"\n"
+  },
+  {
+   "id": "env4-codex-conflicts-ok",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \".conflicts.OK\" \"x\"            \n"
+  },
+  {
+   "id": "env4-codex-conflicts-same-kind",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "env4-codex-conflicts-globalenv-pos",
+   "status": 0,
+   "stderr": "The following object is masked _by_ .GlobalEnv (pos = 1):\n\n    k\n\n",
+   "stdout": ""
+  },
+  {
+   "id": "env4-codex-conflicts-wrap-spaces",
+   "status": 0,
+   "stderr": "The following objects are masked from P:\n\n    abcdefghij,\n    klmnop qrstuv\n    wxyz\n\n",
+   "stdout": ""
+  },
+  {
+   "id": "env4-codex-detach-call-name",
+   "status": 1,
+   "stderr": "Error in detach(paste0(\"d\", \"b\")) : invalid 'name' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env4-codex-detach-globalenv-name",
+   "status": 1,
+   "stderr": "Error in detach(\".GlobalEnv\") : invalid 'pos' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env4-codex-detach-character-only",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"package:stats\"\n"
+  },
+  {
+   "id": "env4-codex2-typed-lookup-promise-removes-itself",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42\n[1] FALSE\n"
+  },
+  {
+   "id": "env4-codex2-typed-lookup-promise-replaces-itself",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42\n[1] \"new\"\n"
+  },
+  {
+   "id": "env4-codex3-assign-inherits-from-database-locked",
+   "status": 0,
+   "stderr": "",
+   "stdout": "cannot change value of locked binding for 'pi'\n[1] 1\n"
+  }
+ ],
+ "file": "rill-tests/env/test_4.R",
+ "format": "rill-out",
+ "v": 1
+}

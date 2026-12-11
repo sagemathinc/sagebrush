@@ -4217,7 +4217,7 @@ print(json.dumps([cold, "_rill.dplyr.attach" in warm, "_rill.tibble" in warm]))
 // stays reserved; columns recycled by one mutate(), tibble() or as_tibble() are admitted together
 // (design §8.5, R-80 item 1) every environment result with one element per binding is reserved before it is built:
 // with 70,000 bindings under a 64 KiB allowance, ls(), names(), as.list(), mget(), eapply() and list2env() are
-// refused and leave nothing reserved; the same calls on 5 bindings are admitted
+// refused and leave nothing reserved; the same calls on 5 bindings are admitted (attach() too)
 test("environments: ls(), names(), as.list(), mget(), eapply() and list2env() reserve their results", () => {
   const got = py(`
 import json, io
@@ -4241,7 +4241,7 @@ mem._allowance = lambda: (64 * 1024 - mem.open_bytes(), None)
 for which in ("big", "small"):
     w = which[0]
     for src in ("length(ls(%s))", "length(names(%s))", "length(as.list(%s))", "length(mget(%sn, envir = %s))",
-                "length(eapply(%s, length))", "length(list2env(%sl))"):
+                "length(eapply(%s, length))", "length(list2env(%sl))", "length(attach(%sl, name = 'db'))"):
         src = src.replace("%sn", w + "n").replace("%sl", w + "l").replace("%s", which)
         try:
             r[src] = s.evaluate(parse(src)[0]).data[0]
@@ -4362,6 +4362,165 @@ print(json.dumps(r))
     else if (k.includes("hidden")) assert.equal(v, "refused", k);
     else assert.equal(v, "NotSupported", k);
   }
+});
+
+// (the TESTS and SEC HOLDs on #11571) non-finite search path positions and lookups through a detached database are
+// an R error or a refusal through the CLI, never a host traceback; attach() stores no binding before its reservation
+test("§9: search path positions of Inf, -Inf and NaN, and a detached database's environment, are handled through the CLI", () => {
+  const srcs: string[] = [];
+  for (const k of ["Inf", "-Inf", "NaN"]) {
+    srcs.push(`pos.to.env(${k})`, `get("x", pos = ${k})`, `ls(${k})`, `exists("x", where = ${k})`, `assign("x", 1, pos = ${k})`,
+      `detach(pos = ${k})`, `attach(list(a = 1)); exists("a", ${k})`);
+  }
+  srcs.push('attach(list(a = 1), name = "L"); e <- pos.to.env(2); detach(); get("sum", envir = e)',
+    'attach(list(a = 1), name = "L"); e <- pos.to.env(2); detach(); exists("sum", envir = e)');
+  for (const src of srcs) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.match(r.stderr, /^Error/m, src);
+    assert.doesNotMatch(r.stderr, /Traceback|File "|\.py|(Overflow|Value|Attribute|Key)Error|\/home\/|\/scratch\//, src);
+  }
+});
+
+// (run through the CLI and on the host's CPython: the CLI's frames have no f_locals, so whether a snapshot is
+// still held during the conflict report is read on CPython)
+test("environments: attach() reserves its database before storing a binding", () => {
+  const src = `
+import json, io, sys
+sys.path.insert(0, "lib")
+import _rill
+from _rill import mem, envs
+from _rill.eval import Session
+from _rill.parse import parse
+from _rill.values import RList, RVector
+out = io.StringIO()
+s = Session(out.write, out.write)
+n = 70000
+s.globals["big"] = RList([RVector("integer", [i]) for i in range(n)], {"names": RVector("character", ["v%d" % i for i in range(n)])})
+stored = []
+class Spy(dict):
+    def __setitem__(self, k, v):
+        stored.append(mem.open_bytes())
+        dict.__setitem__(self, k, v)
+Base = envs.EnvFrame
+class SpyFrame(Base):
+    def __init__(self, *a):
+        Base.__init__(self, *a)
+        self.bindings = Spy()
+envs.EnvFrame = SpyFrame
+# (and no copy of the 70,000 items, as a list or a set, before the reservation)
+import builtins
+copies = []
+def spy_list(*a):
+    out = builtins.list(*a)
+    if len(out) >= 1000:
+        copies.append(mem.open_bytes())
+    return out
+def spy_set(*a):
+    out = builtins.set(*a)
+    if len(out) >= 1000:
+        copies.append(mem.open_bytes())
+    return out
+envs.list = spy_list
+envs.set = spy_set
+real = mem._allowance
+mem._allowance = lambda: (64 * 1024 - mem.open_bytes(), None)
+r = {}
+try:
+    s.evaluate(parse("attach(big)")[0])
+    r["big"] = "ran"
+except Exception as e:
+    r["big"] = type(e).__name__
+r["stored while refusing"] = len(stored)
+r["copied before reserving"] = sum(1 for b in copies if b == 0)
+del envs.list
+del envs.set
+mem._allowance = real
+del stored[:]
+s.evaluate(parse("attach(list(a = 1, b = 2), name = 'small')")[0])
+r["small stored under a reservation"] = len(stored) == 2 and all(b > 0 for b in stored)
+envs.EnvFrame = Base
+# (after the database is made: warn.conflicts = FALSE takes no snapshot of its bindings; an expression's two
+# snapshots are made only under a reservation, with ample memory)
+ids = []
+def spy_id(x):
+    ids.append(mem.open_bytes())
+    return builtins.id(x)
+envs.id = spy_id
+s.evaluate(parse("attach(big, name = 'q1', warn.conflicts = FALSE)")[0])
+r["constant warn.conflicts snapshots"] = len(ids)
+del ids[:]
+# (and no snapshot is still held when the conflict report runs, after the reservation ends)
+import sys as _sys
+real_masks = envs._masks
+held = []
+def masks(*a):
+    f = _sys._getframe(1)
+    if hasattr(f, "f_locals"):
+        held.append("snapshot" in f.f_locals)
+    return real_masks(*a)
+envs._masks = masks
+s.evaluate(parse("attach(big, name = 'q2', warn.conflicts = {TRUE})")[0])
+envs._masks = real_masks
+r["snapshot held during the report"] = held
+del ids[:]
+s.evaluate(parse("attach(big, name = 'q2b', warn.conflicts = {FALSE})")[0])
+# (each snapshot call with both snapshots' reservation open: 2 list slots per binding)
+r["expression warn.conflicts snapshots reserved"] = len(ids) == 2 * n and all(b >= 2 * n * 8 for b in ids)
+del ids[:]
+# (an expression that adds 5,000 bindings: refused on the changed count, with no second snapshot)
+try:
+    s.evaluate(parse("attach(list(seed = 1), name = 'q3', warn.conflicts = {for (i in 1:5000) assign(paste0('v', i), i, envir = pos.to.env(2)); TRUE})")[0])
+    r["growing warn.conflicts"] = "ran"
+except Exception as e:
+    r["growing warn.conflicts"] = [type(e).__name__, len(ids)]
+del envs.id
+r["open"] = mem.open_bytes()
+print(json.dumps(r))
+`;
+  const want = (held: boolean[]) => ({ big: "SagebrushMemoryError", "stored while refusing": 0, "copied before reserving": 0,
+    "small stored under a reservation": true, "constant warn.conflicts snapshots": 0,
+    "expression warn.conflicts snapshots reserved": true, "snapshot held during the report": held,
+    "growing warn.conflicts": ["NotSupported", 1], open: 0 });
+  assert.deepEqual(py(src), want([]));
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 240000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout.trim().split("\n").pop()!), want([false]));
+});
+
+// (the Codex review of #11571) what attach() can't follow is refused before the database is attached: a name a
+// package's object of the same kind has (R reports it as masked from that package), a repeated name, a name the
+// collation can't order; and R's order of an attached database's names is refused
+test("environments: attach() refusals leave the search path as it was", () => {
+  const got = py(`
+import json, io
+import _rill
+from _rill.eval import Session
+from _rill.parse import parse
+out = io.StringIO()
+r = {}
+for src in ('attach(list(pi = 3))', 'attach(list(k = 1, k = 2))', 'attach(list("\\u4e00" = 1), name = "db")',
+            'attach(list(z = 1, a = 2, m = 3), name = "o"); ls(2, sorted = FALSE)',
+            'do.call(attach, list(list(a = 1)))',
+            'attach(list(k = 3), name = "A"); b <- attach(list(k = 1), name = "B"); delayedAssign("k", {detach("A"); "text"}, assign.env = b); get0("k", mode = "numeric", ifnotfound = 99)',
+            'attach(list(k = 3), name = "A"); b <- attach(list(k = 1), name = "B"); delayedAssign("k", {detach("A"); 5}, assign.env = b); get0("k", mode = "numeric", ifnotfound = 99)',
+            'attach(list(x = 1), name = "db", warn.conflicts = {rm(x, envir = pos.to.env(2)); TRUE})',
+            'y <- 9; attach(list(x = 1), name = "db", warn.conflicts = {delayedAssign("x", {rm(y, envir = globalenv()); 7}, assign.env = pos.to.env(2)); TRUE})',
+            'x <- 1; attach(list(x = 2), name = "db", warn.conflicts = {detach(); TRUE})'):
+    s = Session(out.write, out.write)
+    err = None
+    for e in parse(src):
+        try:
+            s.evaluate(e)
+        except Exception as x:
+            err = type(x).__name__
+            break
+    r[src] = [err, [d if isinstance(d, str) else d.name for d in s.attached]] + (["y" in s.globals] if src.startswith("y <- 9") else [])
+print(json.dumps(r))
+`);
+  assert.deepEqual(Object.values(got), [["NotSupported", []], ["NotSupported", []], ["NotSupported", []], ["NotSupported", ["o"]],
+    ["NotSupported", []], ["NotSupported", ["B"]], ["NotSupported", ["B"]], ["NotSupported", ["db"]],
+    ["NotSupported", ["db"], true], ["NotSupported", []]]);
 });
 
 test("dplyr: filter(), arrange() and mutate() results are admitted as [ admits them", () => {
