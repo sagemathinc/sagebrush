@@ -8,7 +8,7 @@
 //
 // The facade's rules it keeps: paths are project-relative, "/"-separated, with no leading or trailing "/" and no
 // empty, "." or ".." segment; a segment starting with "." is refused EACCES unless the path is on the way to, or under,
-// ALLOWED_DOT; unlink only under TRASH (EACCES elsewhere); versions takes at most 64 paths; mtime_ns and ino are decimal
+// ALLOWED_DOT; unlink only under TRASH (EACCES elsewhere); versions takes any number of paths (the client batches by 64); mtime_ns and ino are decimal
 // strings; sha256 is lowercase hex; a write while caps().write is false is refused READ_ONLY at once, never sent.
 //
 // Its controls (not part of the contract): s.fail(code, {times, verbs, retry_after_ms}) refuses the next calls (sent
@@ -100,8 +100,9 @@ export function standinProjectFiles(o = {}) {
       return { entries };
     },
     async versions(paths) {
-      // (the contract doesn't name the refusal for more than 64 paths; EACCES here)
-      if (!Array.isArray(paths) || paths.length > VERSIONS_MAX) throw E("EACCES", `at most ${VERSIONS_MAX} paths`);
+      // (v1.5.1: the client splits more than 64 paths into calls of 64 itself and answers one array in input order;
+      //  the stand-in has no wire, so it answers them all at once)
+      if (!Array.isArray(paths)) throw E("EACCES", "paths must be an array");
       return paths.map((p) => {
         check(p);
         const f = disk.get(p);

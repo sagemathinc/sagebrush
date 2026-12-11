@@ -36,6 +36,10 @@ export async function runProjectFilesContract({ connect, ok, root = `sagebrush-c
     const [v1, v2] = await f.versions([P("a.txt"), P("missing.txt")]);
     ok(v1.path === P("a.txt") && v1.size === 3 && v1.version === c.version && DECIMAL.test(v1.mtime_ns) && DECIMAL.test(v1.ino), "versions: size, version, and mtime_ns and ino as decimal strings", v1);
     ok(v2.path === P("missing.txt") && v2.missing === true, "versions: a missing path is {path, missing: true}", v2);
+    // (v1.5.1: more than 64 paths is one answer in input order; the client batches the calls)
+    const many = Array.from({ length: 130 }, (_, i) => (i === 77 ? P("a.txt") : P(`none-${i}.txt`)));
+    const vs = await f.versions(many);
+    ok(vs.length === 130 && vs.every((v, i) => v.path === many[i]) && vs[77].missing !== true && vs[0].missing === true, "versions: 130 paths answer 130 entries, in input order", vs.length);
 
     // (list)
     const l = await f.list(root);
