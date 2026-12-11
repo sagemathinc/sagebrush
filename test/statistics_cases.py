@@ -89,3 +89,45 @@ for name, f in [
     show(name, f)
 print(S.__all__)
 print(math.isclose(S.fmean(data_big), sum(data_big) / len(data_big)))
+
+
+# A list or tuple subclass with its own __iter__ is iterated by it, in fsum as in sumprod (fmean's weights)
+class IterList(list):
+    def __iter__(self):
+        return iter([2])
+
+
+class IterTuple(tuple):
+    def __iter__(self):
+        return iter([2])
+
+
+for W in (IterList, IterTuple):
+    show(W.__name__ + " fmean weights", lambda: S.fmean([1], weights=W([1])))
+    show(W.__name__ + " fmean", lambda: S.fmean(W([1])))
+    show(W.__name__ + " fsum", lambda: math.fsum(W([1])))
+    show(W.__name__ + " sumprod", lambda: math.sumprod([1], W([1])))
+
+
+# A value whose __float__ differs from call to call is converted once by math.isnan (geometric_mean's zero test)
+class Shifty:
+    calls = 0
+
+    def __eq__(self, other):
+        return other == 0
+
+    def __gt__(self, other):
+        return False
+
+    def __hash__(self):
+        return 0
+
+    def __float__(self):
+        Shifty.calls += 1
+        return [1.0, 0.0, 1.0][(Shifty.calls - 1) % 3]
+
+
+for name, f in [("isnan", lambda: math.isnan(Shifty())), ("geometric_mean", lambda: S.geometric_mean([Shifty()]))]:
+    Shifty.calls = 0
+    show("Shifty " + name, f)
+    print("Shifty", name, "conversions", Shifty.calls)
