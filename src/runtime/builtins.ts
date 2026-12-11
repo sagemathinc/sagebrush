@@ -11,6 +11,7 @@ import { takeCtrlC } from "./interrupt";
 import { repr, str, format, formatFixed, roundToDecimalMultiple } from "./format";
 import * as Ty from "./types";
 import { documentBuiltin } from "./builtin-docs";
+import { cpCount } from "./strpos";
 
 const isInt = Number.isInteger;
 
@@ -58,7 +59,9 @@ Ty.method(streamType, "write", (s: StdStream, x: any) => {
   if (typeof x !== "string" && !isinstance(x, T.str)) raise(T.TypeError, `write() argument must be str, not ${typeName(x)}`);
   const t: string = typeof x === "string" ? x : unbox(x);
   s.write(t);
-  return t.length;
+  // (the count of code points written, as len(): an astral character is one, not its two UTF-16 units;
+  // cpCount, not cpLen, whose cache would keep a large payload alive after it is flushed)
+  return cpCount(t);
 });
 Ty.method(streamType, "flush", (s: StdStream) => (s.flush(), null));
 Ty.getset(streamType, "name", (s) => s.name);
@@ -468,11 +471,13 @@ function advertisesClass(t: any): boolean {
   }
   return t.$adv;
 }
-// isinstance(x, spec) for one spec of a tuple, or the whole: x's type t, and
-// whether x.__class__ may differ from it, worked out once for the tuple
+// isinstance(x, spec) for one spec of a tuple, or the whole, with t x's type
+// now.  A tuple's elements each read type(x) again, as CPython's
+// object_recursive_isinstance does: an earlier element's __instancecheck__
+// may have set x.__class__.
 function isinstanceOne(x: any, t: PyType, spec: any): boolean {
   if (Array.isArray(spec) && (spec as any).$t === true) {
-    for (let i = 0; i < spec.length; i++) if (isinstanceOne(x, t, spec[i])) return true;
+    for (let i = 0; i < spec.length; i++) if (isinstanceOne(x, i === 0 ? t : typeOf(x), spec[i])) return true;
     return false;
   }
   if (!isType(spec)) {
