@@ -4797,6 +4797,9 @@ _lastwarn = ["", ""]
 
 # the warnings' states, as warning's page describes them: "all", then the identifiers set since
 _warn_all = ["on"]
+# (the identifier of the last warning displayed, which warning(state, 'last') names;
+# None before any is)
+_warn_last_shown = [None]
 _warn_ids = {}
 # (and the display modes, their defaults as warning's page gives them)
 _warn_modes = {"backtrace": "on", "verbose": "off"}
@@ -4831,6 +4834,7 @@ def warning_(msg, ident="", note=False):
     _lastwarn[0], _lastwarn[1] = msg, ident
     if not _warn_enabled(ident):
         return
+    _warn_last_shown[0] = ident
     # (on stderr, as MATLAB's -batch mode writes them; in the documentation's layout
     # in line with the output, as the Command Window and the documentation show them)
     (_write if _doc_layout() else _write_err)("Warning: %s\n" % msg)
@@ -11249,6 +11253,11 @@ def _warn_mode(mode, st):
 
 
 def _warn_set(st):
+    # (warning's page: the structure's state field is "on" or "off"; checked before any is set)
+    for e in st.a:
+        v = e.get("state", Char("on"))
+        if not _istext(v) or _text(v).lower() not in ("on", "off"):
+            raise _err("warning: the state field of a warning structure must be 'on' or 'off'.")
     for e in st.a:
         i, v = _text(e.get("identifier", Char(""))), _text(e.get("state", Char("on"))).lower()
         if i == "all":
@@ -11278,6 +11287,15 @@ def warning_b(nargout, *args):
     if _istext(args[0]) and _text(args[0]).lower() in ("on", "off", "query"):
         st = _text(args[0]).lower()
         ident = _text(args[1]) if len(args) > 1 else "all"
+        if ident.lower() == "last":
+            # (warning's page: "last" is the last warning issued; the suppress-warnings page's
+            # example takes it from the warning just displayed, not one a disabled state hid)
+            ident = _warn_last_shown[0] or ""
+            if not ident:
+                prev = _warn_struct([("", _warn_all[0])])
+                if st == "query" and nargout < 1:
+                    _write('The state of warning \'\' is \'%s\'.\n' % _warn_all[0])
+                return prev if nargout >= 1 else NOVAL
         if ident.lower() in _warn_modes:
             mode = ident.lower()
             prev = Struct([{"identifier": Char(mode), "state": Char(_warn_modes[mode])}], (1, 1), ["identifier", "state"])
@@ -11311,6 +11329,9 @@ def warning_b(nargout, *args):
     ident, msg = _error_args(args)
     if msg:
         warning_(msg, ident)
+    elif len(args) == 1:
+        # (warning's page: warning("") resets lastwarn without displaying any text)
+        _lastwarn[0], _lastwarn[1] = "", ""
     return NOVAL
 
 
