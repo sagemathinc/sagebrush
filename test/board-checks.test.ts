@@ -145,6 +145,10 @@ test("board check helpers: verdicts, reasons, bounds and refusals", () => {
     "False 'they differ at $a = 1/2, b = 2/3, c = 3/5, d = 5/7, f = 7/3, g = 1/2, h = 2/3, j = 3/5, k = 5/7, l = 7/3, m = 1/2, n = 2/3, o = 3/5, p = 5/7, q = 7/3, r = 1/2$'",
     "ValueError: parse_expression: a number in scientific notation followed by a name: write 2e3*x or 2*e3x",
     "ValueError: parse_expression: unexpected '\u0663' at 4",
+    // (B1931)
+    "False False False False False",
+    "True [1] [1] [1] [1, 2] [1, '', 2]",
+    "True True True False False True True False",
   ]);
 });
 

@@ -1056,6 +1056,13 @@ class AlgebraicNumber:
     def __eq__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: a == A as A == a)
+        x = _exact_of_inexact(o)
+        if x is not None:
+            # (a float or a real or complex number of a fixed precision is compared by its exact value, as Sage
+            # compares AA(1)/2 == 0.5 True and AA(1)/3 == float(1/3) False, B1931)
+            if x is False:
+                return False
+            o = x
         o = self._coerce(o)
         if o is None:
             return NotImplemented
@@ -1699,6 +1706,50 @@ def _same_gen_elements(rows):
 
 
 # ------------------------------------------------------------------ conversion
+
+_INEXACT_REAL = ("RealNumberMP", "RealNumber", "_RealLiteral", "_RealLiteralMP", "RealDoubleElement")
+_INEXACT_COMPLEX = ("ComplexNumberMP", "ComplexNumber", "ComplexDoubleElement")
+
+
+def _exact_of_inexact(o):
+    """For a float, a complex, or a Sage real or complex number of a fixed precision: the algebraic number it is
+    exactly, or False when it is not finite; None for anything else (compared as before)."""
+    from math import isfinite
+    t = type(o).__name__
+    if isinstance(o, bool) or isinstance(o, int):
+        return None
+    lit = getattr(o, "_lit", None) if t in ("_RealLiteral", "_RealLiteralMP") else None
+    if isinstance(lit, str):
+        # (a decimal literal is its digits, as Sage reads it: AA(1)/10 == 0.1 is True)
+        try:
+            return AlgebraicNumber(None, [_F(lit)], None)
+        except (ValueError, ZeroDivisionError):
+            return False
+    if isinstance(o, float) and t not in _INEXACT_REAL or t == "RealDoubleElement":
+        f = float(o)
+        return AlgebraicNumber(None, [_F(f)], None) if isfinite(f) else False
+    if isinstance(o, complex):
+        if not (isfinite(o.real) and isfinite(o.imag)):
+            return False
+        return _gaussian(_F(o.real), _F(o.imag)) if o.imag else AlgebraicNumber(None, [_F(o.real)], None)
+    if t in _INEXACT_REAL:
+        try:
+            if o.is_infinity() or o.is_NaN():
+                return False
+            return AlgebraicNumber(None, [_F(o.exact_rational())], None)
+        except Exception:
+            return None
+    if t in _INEXACT_COMPLEX:
+        re, im = _exact_of_inexact(o.real()), _exact_of_inexact(o.imag())
+        if re is False or im is False:
+            return False
+        if re is None or im is None:
+            return None
+        if not im:
+            return re
+        return _gaussian(re._q(), im._q())
+    return None
+
 
 def _convert(x):
     """An AlgebraicNumber from x (int, rational, algebraic number, exact
