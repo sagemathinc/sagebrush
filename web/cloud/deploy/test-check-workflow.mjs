@@ -852,3 +852,81 @@ test("workflow-checker hardening (secrets-context references): a credential towa
   refusesBoth(sh.replace("set -uo pipefail\n", "set -uo pipefail\nset -x\n"), /traces its commands/, "web/cloud/deploy/cocalc-entry.sh", "cocalc-entry.sh");
   refusesBoth(sh.replace("set -uo pipefail\n", 'set -uo pipefail\necho "t=1" >> "$GITHUB_OUTPUT"\n'), /names a runner file/, "web/cloud/deploy/cocalc-entry.sh", "cocalc-entry.sh");
 });
+
+// ---- workflow-checker hardening (line breaks, quoted and flow keys, tracing): checkEntry and cliProblems both refuse
+// each fixture, made from the real text
+const LINE_BREAK_RE = /a line break other than \\n/;
+const BACKSLASH_BREAK_RE = /a backslash directly before a line break/;
+const PLAIN_RE = /which holds a credential, has a line that isn't a plain key: value/;
+const SCRIPT = "web/cloud/deploy/cocalc-entry.sh";
+const enSh = readRepo(SCRIPT);
+const refusesSh = (src, re) => {
+  assert.ok(checkEntryScript(src).some((x) => re.test(x)), `${re}: ${JSON.stringify(checkEntryScript(src))}`);
+  refusesBoth(src, re, SCRIPT, "cocalc-entry.sh");
+};
+// (a reviewed line of the real text, its value continued onto the next line across `br`)
+const SMOKE_DEV = "        run: bash web/cloud/deploy/cocalc-entry.sh smoke dev\n";
+const continued = (br, backslash = true) => enOnce(SMOKE_DEV, `        run: "bash web/cloud/deploy/cocalc-entry.sh smoke dev${backslash ? "\\" : ""}${br}          "\n`);
+test("workflow-checker hardening (line breaks): the real workflow and script pass the new rules", () => {
+  assert.deepEqual(entryCredentialProblems(enReal), []);
+  assert.deepEqual(checkEntry(enReal), []);
+  assert.deepEqual(checkEntryScript(enSh), []);
+});
+test("workflow-checker hardening (line breaks): a scalar continued across a carriage return is refused", () => {
+  for (const br of ["\r\n", "\r"]) {
+    refusesBoth(continued(br), LINE_BREAK_RE);
+    refusesBoth(continued(br), BACKSLASH_BREAK_RE);
+  }
+});
+test("workflow-checker hardening (line breaks): a scalar continued across U+0085, U+2028 or U+2029 is refused", () => {
+  for (const br of ["\u0085", "\u2028", "\u2029"]) {
+    refusesBoth(continued(br), LINE_BREAK_RE);
+    refusesBoth(continued(br), BACKSLASH_BREAK_RE);
+    refusesBoth(continued(br, false), LINE_BREAK_RE);
+  }
+});
+test("workflow-checker hardening (line breaks): the whole workflow with CRLF line ends is refused", () => {
+  refusesBoth(enReal.replace(/\n/g, "\r\n"), LINE_BREAK_RE);
+});
+test("workflow-checker hardening (line breaks): a backslash directly before a line break is refused", () => {
+  refusesBoth(continued("\n"), BACKSLASH_BREAK_RE);
+});
+test("workflow-checker hardening (quoted and flow keys): a quoted key in a credential job is refused", () => {
+  refusesBoth(enOnce(SMOKE_DEV, SMOKE_DEV.replace("run:", '"run":')), PLAIN_RE);
+  refusesBoth(enOnce("        env:\n          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_WORKER_TOKEN }}\n          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n          DEPLOY", "        'env':\n          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_WORKER_TOKEN }}\n          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n          DEPLOY"), PLAIN_RE);
+  refusesBoth(enOnce("          SHA: ${{ github.sha }}\n", '          SHA: ${{ github.sha }}\n          "X": y\n'), PLAIN_RE);
+  // (a job's own key quoted under jobs:)
+  refusesBoth(enOnce("\n  deploy-dev:\n", '\n  "deploy-dev":\n'), /a key under jobs: that isn't a bare job name/);
+});
+test("workflow-checker hardening (quoted and flow keys): a flow mapping or sequence in a credential job is refused", () => {
+  refusesBoth(enOnce("      - name: smoke (a project origin, another name, a POST)\n" + SMOKE_DEV, "      - {name: smoke, run: bash web/cloud/deploy/cocalc-entry.sh smoke dev}\n"), PLAIN_RE);
+  refusesBoth(enOnce("          SHA: ${{ github.sha }}\n", "          SHA: ${{ github.sha }}\n          X: [a, b]\n"), PLAIN_RE);
+  refusesBoth(enOnce("    needs: build\n", "    needs: [build]\n"), PLAIN_RE);
+  refusesBoth(enProd("        with:\n          persist-credentials: false\n", "        with: {persist-credentials: false}\n"), PLAIN_RE);
+});
+test("workflow-checker hardening (quoted and flow keys): anchors, aliases, tags, explicit keys and multi-line scalars in a credential job are refused", () => {
+  refusesBoth(enOnce("    environment: dev\n", "    environment: &e dev\n"), PLAIN_RE);
+  refusesBoth(enOnce("    environment: dev\n", "    environment: dev\n    x: *e\n"), PLAIN_RE);
+  refusesBoth(enOnce("    environment: dev\n", "    environment: !!str dev\n"), PLAIN_RE);
+  refusesBoth(enOnce("    environment: dev\n", "    environment: dev\n    ? x\n    : y\n"), PLAIN_RE);
+  refusesBoth(enOnce(SMOKE_DEV, "        run: >\n          bash web/cloud/deploy/cocalc-entry.sh smoke dev\n"), PLAIN_RE);
+  refusesBoth(enOnce(SMOKE_DEV, "        run: bash web/cloud/deploy/cocalc-entry.sh\n          smoke dev\n"), PLAIN_RE);
+  refusesBoth(enOnce(SMOKE_DEV, '        run: "bash web/cloud/deploy/cocalc-entry.sh\n          smoke dev"\n'), PLAIN_RE);
+  refusesBoth(enOnce(SMOKE_DEV, SMOKE_DEV.replace("run:", "run :")), PLAIN_RE);
+});
+test("workflow-checker hardening (tracing): a deploy job naming RUNNER_TEMP is refused", () => {
+  refusesBoth(enProd("        run: (cd web/cocalc-entry-worker && npm ci --ignore-scripts)\n", '        run: (cd web/cocalc-entry-worker && npm ci --ignore-scripts) > "$RUNNER_TEMP/npm.log"\n'), /names a runner file \(RUNNER_TEMP\)/);
+});
+test("workflow-checker hardening (tracing): the script tracing in any spelling, or naming RUNNER_TEMP, is refused", () => {
+  const at = "set -uo pipefail\n";
+  assert.equal(enSh.split(at).length, 2);
+  const traced = [
+    "set -e -x", "set -ex", "set -xe", "set -uxo pipefail", "set -o xtrace", "set -o x'trace'", "set -$'x'", "set -${T:-x}", "set $T",
+    "builtin set -x", 'eval "set -x"', "'set' -x", "set -e \\\n  -x", "shopt -so xtrace",
+    "bash -x \"$0\" \"$@\"", "sh -x \"$0\"", "/bin/bash -ex \"$0\"", "bash -$'x' \"$0\"",
+    "export SHELLOPTS", "BASH_XTRACEFD=2", "exec {BASH_XTRACEFD}>&2",
+  ];
+  for (const t of traced) refusesSh(enSh.replace(at, () => `${at}${t}\n`), /traces its commands/);
+  refusesSh(enSh.replace("#!/bin/bash\n", "#!/bin/bash -x\n"), /traces its commands/);
+  refusesSh(enSh.replace(at, () => `${at}cd "$RUNNER_TEMP"\n`), /names a runner file/);
+});

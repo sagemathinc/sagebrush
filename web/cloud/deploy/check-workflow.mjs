@@ -590,11 +590,17 @@ const EVIDENCE_REFUSAL = `          [ "$n" -ge 1 ] || { echo "::error::no succes
 //     refused;
 //   - the workflow's token (github.token, the whole github context, a computed property of it, GITHUB_TOKEN) nowhere
 //     but the evidence job's GH_TOKEN line;
-//   - no YAML escape (\x, \u, \U) and no escaped line break: the checks read the text as written;
+//   - no YAML escape (\x, \u, \U) and no escaped line break: the checks read the text as written; no line break but
+//     \n anywhere (no \r, U+0085, U+2028 or U+2029: the checks split lines at \n only), and no backslash directly
+//     before any line break;
 //   - the top-level keys exactly name, run-name, on, permissions, concurrency, jobs (no workflow env: or defaults:);
 //   - the jobs that hold a credential (deploy-dev, deploy-prod, evidence) never name a runner file (GITHUB_ENV,
-//     GITHUB_OUTPUT, GITHUB_STATE, GITHUB_PATH, GITHUB_STEP_SUMMARY), and no line anywhere names a credential beside
-//     one; they have no outputs:, env:, defaults:, container:, services:, shell: or working-directory:; evidence uses no
+//     GITHUB_OUTPUT, GITHUB_STATE, GITHUB_PATH, GITHUB_STEP_SUMMARY), the deploy jobs not RUNNER_TEMP either, and no
+//     line anywhere names a credential beside one of them; every line of those jobs outside a run: | block is a plain
+//     `key: value` (a bare name as the key; no quoted key, flow collection, anchor, alias, tag or multi-line scalar,
+//     which the line checks below wouldn't read as YAML does; deploy-prod's needs: [build, evidence] the one flow
+//     line), and every key under jobs: is a bare job name; they have no outputs:, env:, defaults:, container:,
+//     services:, shell: or working-directory:; evidence uses no
 //     action; each deploy job uses exactly checkout, setup-node and download-artifact and runs exactly the preflight,
 //     npm ci --ignore-scripts, the deploy and the smoke, in that order;
 //   - an artifact is uploaded only by build (which holds no credential), exactly once, from exactly web/dist-cocalc.
@@ -613,12 +619,24 @@ const ENTRY_RUNS = (env) => [`bash web/cloud/deploy/cocalc-entry.sh preflight ${
 const ENTRY_DEPLOY_USES = ["actions/checkout", "actions/setup-node", "actions/download-artifact"];
 const ENTRY_TOP = ["name", "run-name", "on", "permissions", "concurrency", "jobs"];
 export const RUNNER_FILES = /GITHUB_(?:ENV|OUTPUT|STATE|PATH|STEP_SUMMARY)/i;
+// (the runner's temporary directory, shared by a job's steps: a deploy job and cocalc-entry.sh never name it)
+export const RUNNER_TEMP = /RUNNER_TEMP/i;
+const ENTRY_CREDENTIAL_JOBS = ["evidence", "deploy-dev", "deploy-prod"];
+// (a line of a credential job outside a run: | block: a bare key, then nothing, a plain scalar, a quoted scalar closed
+// on its line, or exactly | (a block scalar); deploy-prod's needs the one flow line)
+const PLAIN_KEY_LINE = /^( *)((?:- )?)([A-Za-z0-9_-]+):(?: +(.*))?$/;
+const PLAIN_VALUE = /^(?:\||"(?:[^"\\]|\\.)*"(?: +#.*)?|'(?:[^']|'')*'(?: +#.*)?|[^\s\[\]{}&*!|>'"%@`?#,-][^\n]*|-[^\s][^\n]*)$/;
+const ENTRY_FLOW_LINES = { "deploy-prod": ["    needs: [build, evidence]"] };
 const CREDENTIAL_NAMES = /CLOUDFLARE_API_TOKEN|CF_(?:DEV|PROD)_WORKER_TOKEN|GH_TOKEN|GITHUB_TOKEN/i;
 export const SECRETS_REF = "a reference to the secrets context (only each deploy job's token, as CLOUDFLARE_API_TOKEN in its preflight's and its deploy's env, as reviewed)";
 export const GITHUB_TOKEN_REF = "the workflow's token (github.token, the github context whole or by a computed property, GITHUB_TOKEN): only the evidence job's GH_TOKEN";
 export function entryCredentialProblems(text) {
   const problems = [];
   const fail = (m) => problems.push(m);
+  // (lines are split at \n only: any other line break YAML or a reader might see, and a backslash before a line break,
+  // are refused outright)
+  if (/[\r\u0085\u2028\u2029]/.test(text)) fail("a line break other than \\n (a carriage return, U+0085, U+2028 or U+2029): the checks read lines split at \\n only");
+  if (/\\(?:\r\n|[\n\r\u0085\u2028\u2029])/.test(text)) fail("a backslash directly before a line break");
   const lines = text.split("\n");
   // (each line's job, a key at two spaces under jobs:, and its step, the line index of its "- " at six spaces; a job's
   // own key at four spaces ends a step, and any other top-level key ends the jobs)
@@ -626,7 +644,10 @@ export function entryCredentialProblems(text) {
   let inJobs = false, j = null, s = -1;
   for (const [i, l] of lines.entries()) {
     if (/^[^\s#]/.test(l)) { inJobs = l === "jobs:"; j = null; s = -1; }
-    else if (inJobs && /^ {2}[^\s#]/.test(l)) { j = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(l)?.[1] ?? null; s = -1; }
+    else if (inJobs && /^ {2}[^\s#]/.test(l)) {
+      j = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(l)?.[1] ?? null; s = -1;
+      if (!j) fail(`line ${i + 1}: a key under jobs: that isn't a bare job name`);
+    }
     else if (j && /^ {4}[^\s#]/.test(l)) s = -1;
     else if (j && /^ {6}- /.test(l)) s = i;
     job.push(j); step.push(s);
@@ -662,9 +683,21 @@ export function entryCredentialProblems(text) {
     if (/secrets/i.test(l) && !tokenPlace(i)) fail(`line ${n}: ${SECRETS_REF}`);
     if (/github\s*\.\s*token|GITHUB_TOKEN/i.test(l) && !ghTokenPlace(i)) fail(`line ${n}: ${GITHUB_TOKEN_REF}`);
     if (/\\[xuU]|\\$/.test(l)) fail(`line ${n}: a YAML escape or an escaped line break (the checks read the text as written)`);
-    if (CREDENTIAL_NAMES.test(l) && RUNNER_FILES.test(l)) fail(`line ${n}: a credential named beside a runner file (GITHUB_ENV, GITHUB_OUTPUT, GITHUB_STATE, GITHUB_PATH, GITHUB_STEP_SUMMARY)`);
-    if ((ENTRY_JOBS[job[i]]?.secret || job[i] === "evidence") && RUNNER_FILES.test(l)) fail(`line ${n}: job ${job[i]}, which holds a credential, names a runner file`);
+    if (CREDENTIAL_NAMES.test(l) && (RUNNER_FILES.test(l) || RUNNER_TEMP.test(l))) fail(`line ${n}: a credential named beside a runner file (GITHUB_ENV, GITHUB_OUTPUT, GITHUB_STATE, GITHUB_PATH, GITHUB_STEP_SUMMARY, RUNNER_TEMP)`);
+    if (ENTRY_CREDENTIAL_JOBS.includes(job[i]) && RUNNER_FILES.test(l)) fail(`line ${n}: job ${job[i]}, which holds a credential, names a runner file`);
+    if (ENTRY_JOBS[job[i]]?.secret && RUNNER_TEMP.test(l)) fail(`line ${n}: job ${job[i]}, which holds a credential, names a runner file (RUNNER_TEMP)`);
     if (/upload[\w-]*artifact/i.test(l) && job[i] !== "build") fail(`line ${n}: an artifact upload outside job build`);
+  }
+  // (the credential jobs: every line outside a run: | block a plain key: value, as the line checks read it)
+  let block = -1;
+  for (const [i, l] of lines.entries()) {
+    if (!ENTRY_CREDENTIAL_JOBS.includes(job[i])) { block = -1; continue; }
+    const ind = l.search(/\S/);
+    if (block >= 0) { if (ind < 0 || ind > block) continue; block = -1; }
+    if (ind < 0 || /^\s*#/.test(l) || ENTRY_FLOW_LINES[job[i]]?.includes(l)) continue;
+    const m = PLAIN_KEY_LINE.exec(l);
+    if (!m || (m[4] !== undefined && !PLAIN_VALUE.test(m[4]))) { fail(`line ${i + 1}: job ${job[i]}, which holds a credential, has a line that isn't a plain key: value (quoted keys, flow collections, anchors, aliases, tags and multi-line scalars are refused there)`); continue; }
+    if (m[4] === "|") block = m[1].length + m[2].length;
   }
   const top = [...text.matchAll(/^([^\s#][^:]*):/gm)].map((m) => m[1]);
   if (top.join() !== ENTRY_TOP.join()) fail(`its top-level keys aren't exactly ${ENTRY_TOP.join(", ")}: ${top.join(", ")}`);
@@ -684,12 +717,23 @@ export function entryCredentialProblems(text) {
   return [...new Set(problems)];
 }
 
-// cocalc-entry.sh, which holds a deploy token: it names no runner file (the token can't reach a later step or job
-// through it) and never traces (set -x, xtrace, bash -x would print the curl header's token)
+// cocalc-entry.sh, which holds a deploy token: it names no runner file and not RUNNER_TEMP (the token can't reach a
+// later step or job through them) and never traces (tracing would print the curl header's token).  Tracing, on the
+// code read with its comment lines dropped, its line continuations joined and its quotes and backslashes removed:
+// xtrace, BASH_XTRACEFD or SHELLOPTS anywhere; a set whose arguments have an x in a -cluster, or any $ or `; a
+// bash, sh, dash, ksh or zsh option with an x or a $ (the shebang's too).
 export function checkEntryScript(src) {
   const problems = [];
-  if (RUNNER_FILES.test(src)) problems.push("names a runner file (GITHUB_ENV, GITHUB_OUTPUT, GITHUB_STATE, GITHUB_PATH, GITHUB_STEP_SUMMARY)");
-  if (/\bset\s+(?:-[a-wyzA-Z]*x|-o\s+xtrace)|\bxtrace\b|^#!.*\s-[a-zA-Z]*x/m.test(src)) problems.push("traces its commands (set -x or xtrace), which would print the token");
+  if (RUNNER_FILES.test(src) || RUNNER_TEMP.test(src)) problems.push("names a runner file (GITHUB_ENV, GITHUB_OUTPUT, GITHUB_STATE, GITHUB_PATH, GITHUB_STEP_SUMMARY, RUNNER_TEMP)");
+  const code = src.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n").replace(/\\\r?\n/g, " ").replace(/[\\'"]/g, "");
+  const shebang = /^#!.*/.exec(src)?.[0] ?? "";
+  const dashX = (args) => args.split(/\s+/).some((t) => /^-\S*[x$]/.test(t));
+  const traces =
+    /xtrace|BASH_XTRACEFD|SHELLOPTS/i.test(src) || /xtrace|BASH_XTRACEFD|SHELLOPTS/i.test(code) ||
+    /\s-\S*[x$]/.test(shebang) ||
+    [...code.matchAll(/(?:^|[\s;&|(){}`!])set[ \t]+([^\n;&|)]*)/g)].some(([, a]) => /[$`]/.test(a) || dashX(a)) ||
+    [...code.matchAll(/(?:^|[\s;&|(){}`!\/])(?:ba|da|k|z)?sh[ \t]+((?:[-+]\S*[ \t]*)+)/g)].some(([, a]) => dashX(a));
+  if (traces) problems.push("traces its commands (set -x, xtrace, a shell's -x), which would print the token");
   return problems;
 }
 

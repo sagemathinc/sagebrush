@@ -6,7 +6,7 @@ run-name: cloud-entry ${{ inputs.target }} ${{ github.sha }}
 #   target prod  sagebrush-cocalc-entry on *.sagebrushusercontent.com/* (Environment prod, the PROD Worker token), only
 #                for a commit whose own dev run of this workflow succeeded (evidence, below)
 # The zone ids are wrangler.jsonc's (its routes name the zone by zone_id: the tokens can't look a zone up by name), read
-# by web/cloud/deploy/entry-config.mjs; while they are placeholders the build's first check fails, and so does the test.
+# by web/cloud/deploy/entry-config.mjs, which refuses anything but a real 32-hex id (the build's first check and a test).
 # The account is the repository variable CLOUDFLARE_ACCOUNT_ID, as in cloud-dev.yml and cloud-prod.yml.
 # build (no secret, no environment): the site as the release build makes it (the WebAssembly modules by their pins,
 # this commit's own; pnpm build, build-cli, web/build.ts), then web/cocalc-entry.mts's entry from it (its version.json
