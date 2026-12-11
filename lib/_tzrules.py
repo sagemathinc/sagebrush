@@ -332,28 +332,29 @@ class Rule:
     def find(self, t):
         """(utoff, isdst, abbr) at UTC second t: by the two changes of t's
         UTC year alone (a change the rules put in the year before or after
-        does not count), as glibc decides (as seen). Before 1970 glibc puts
-        t before both changes: daylight saving all year where the year's
-        end comes before its start, none where it comes after; except after
-        a change of 1970's that falls before 1970 (a negative time of day on
-        its first days, as "XST0XDT,0/-1,1/0" has it), where 1970's changes
-        decide."""
+        does not count), as glibc decides (as seen). Before 1970 glibc
+        counts the two changes from 1970-01-01 instead of the year's own
+        start (their days and times are still the year's), so a change with
+        a negative time on the year's first days falls before 1970 (as
+        "XST0XDT,0/-1,1/0" and "XST0XDT,M1.1.3/-145,1/0" have it)."""
         if self.dst is None:
             return self.std_off, 0, self.std
         y = _year_of(t // 86400)
-        if t < 0 and t >= min(self.changes(1970)):
-            y = 1970
         if not -RULE_YEARS <= y <= RULE_YEARS:
             # (glibc's changes past about year 5,880,000 are not the rules'
             # (its day count overflows, as seen): not matched here)
             raise ZoneUnsupported("a TZ rule's daylight saving in year %d, past the years matched here (%d to %d)"
                                   % (y, -RULE_YEARS, RULE_YEARS))
         s, e = self.changes(y)
+        if t < 0:
+            # (before 1970 glibc counts the year's two changes from
+            # 1970-01-01, not from the year's own start: their days are the
+            # year's (its weekdays and leap day), as seen)
+            start = _days(y, 1, 1) * 86400
+            s, e = s - start, e - start
         if s == e:
             raise ZoneUnsupported("a TZ rule whose daylight saving starts and ends at the same instant")
-        if t < 0 and y != 1970:
-            dst = s > e
-        elif s < e:
+        if s < e:
             dst = s <= t < e
         else:
             dst = not e <= t < s
@@ -400,11 +401,12 @@ class Zone:
         if times and t >= times[-1] and self.rule is not None:
             r = self.rule
             return [r.std, r.dst if r.dst is not None else r.std]
-        if not times and self.rule is not None:
+        if not times and self.rule is not None and self.from_1970:
             r = self.rule
             return [r.std, r.dst if r.dst is not None else r.std]
         if not times or t < times[0]:
-            typ, i = self.types[0], -1
+            # (as find: a TZif file's footer is unused without transitions)
+            typ, i = self._before_first(), -1
         else:
             lo, hi = 0, len(times)
             while hi - lo > 1:

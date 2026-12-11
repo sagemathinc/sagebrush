@@ -39,6 +39,8 @@ FILES = {
     # (no transitions: the footer is not used)
     "footer-only": tzif(2, [], [], [(0, 0, "XST")], footer="XST0XDT,M3.2.0,M11.1.0"),
     "footer-only-order": tzif(2, [], [], [(3600, 1, "XDT"), (1800, 0, "YST")], footer="XST0XDT,M3.2.0,M11.1.0"),
+    # (and %Z of a bare tuple names the file's type, not the footer's)
+    "footer-only-name": tzif(2, [], [], [(1800, 0, "YST")], footer="XST0"),
 }
 
 if sys.argv[1:2] == ["--write"]:
@@ -47,7 +49,8 @@ if sys.argv[1:2] == ["--write"]:
             f.write(data)
     sys.exit()
 
-for t in (-86400 * 400, -90001, -90000, -3601, -3600, -1, 0, 1, 86399, 86400, 199999, 200000, 15638400, 10**9):
+for t in (-86400 * 4000, -86400 * 400, -522001, -522000, -90001, -90000, -18001, -18000, -7200, -3601, -3600, -1, 0, 1,
+          18000, 86399, 86400, 199999, 200000, 15638400, 10**9):
     lt = T.localtime(t)
     print(t, tuple(lt), lt.tm_zone, lt.tm_gmtoff)
 for tup in ((1970, 1, 1, 0, 0, 0, 3, 1, -1), (1969, 12, 31, 23, 30, 0, 2, 365, -1), (1970, 7, 1, 12, 0, 0, 2, 182, -1),
@@ -57,3 +60,6 @@ for tup in ((1970, 1, 1, 0, 0, 0, 3, 1, -1), (1969, 12, 31, 23, 30, 0, 2, 365, -
     except OverflowError as e:
         print(tup, "raises OverflowError")
 print(T.strftime("%Z|%z", T.localtime(0)), T.strftime("%Z|%z", T.localtime(15638400)))
+for t in (-7200, 0, 15638400):
+    bare = tuple(T.localtime(t))
+    print("bare %Z", t, T.strftime("%Z", bare), T.strftime("%Z", bare[:8] + (0,)), T.strftime("%Z", bare[:8] + (1,)))
