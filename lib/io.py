@@ -27,7 +27,8 @@ def _bytes_like(b, flags=0):
     refuses it.  A method named tobytes is no buffer (CORR-50F-1)."""
     if isinstance(b, (bytes, bytearray)):
         return bytes(b)
-    if isinstance(b, (str, int, float, complex, list, tuple, dict, set)) or b is None:
+    # (a subclass of these with __buffer__ is an exporter, as CPython's)
+    if (isinstance(b, (str, int, float, complex, list, tuple, dict, set)) or b is None) and _special(b, "__buffer__") is _MISSING:
         raise TypeError("a bytes-like object is required, not '%s'" % type(b).__name__)
     release = _MISSING
     try:

@@ -417,3 +417,43 @@ r3 closed TypeError a bytes-like object is required, not 'int'
 r3 closed ValueError I/O operation on closed file.
 r3 closed None
 r3 closed False b'x'
+x1 BytesIO list b'ok'
+x2 reinit list (None, 0, b'ok')
+x3 write list (2, b'ok')
+x4 BufferedWriter list 2
+x5 plain list TypeError a bytes-like object is required, not 'list'
+x1 BytesIO tuple b'ok'
+x2 reinit tuple (None, 0, b'ok')
+x3 write tuple (2, b'ok')
+x4 BufferedWriter tuple 2
+x5 plain tuple TypeError a bytes-like object is required, not 'tuple'
+x1 BytesIO int b'ok'
+x2 reinit int (None, 0, b'ok')
+x3 write int (2, b'ok')
+x4 BufferedWriter int 2
+x5 plain int TypeError a bytes-like object is required, not 'int'
+x1 BytesIO str b'ok'
+x2 reinit str (None, 0, b'ok')
+x3 write str (2, b'ok')
+x4 BufferedWriter str 2
+x5 plain str TypeError a bytes-like object is required, not 'str'
+x1 BytesIO float b'ok'
+x2 reinit float (None, 0, b'ok')
+x3 write float (2, b'ok')
+x4 BufferedWriter float 2
+x5 plain float TypeError a bytes-like object is required, not 'float'
+x1 BytesIO complex b'ok'
+x2 reinit complex (None, 0, b'ok')
+x3 write complex (2, b'ok')
+x4 BufferedWriter complex 2
+x5 plain complex TypeError a bytes-like object is required, not 'complex'
+x1 BytesIO dict b'ok'
+x2 reinit dict (None, 0, b'ok')
+x3 write dict (2, b'ok')
+x4 BufferedWriter dict 2
+x5 plain dict TypeError a bytes-like object is required, not 'dict'
+x1 BytesIO set b'ok'
+x2 reinit set (None, 0, b'ok')
+x3 write set (2, b'ok')
+x4 BufferedWriter set 2
+x5 plain set TypeError a bytes-like object is required, not 'set'

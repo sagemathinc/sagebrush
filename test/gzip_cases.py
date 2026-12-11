@@ -432,3 +432,18 @@ def round4_review():
 
 
 round4_review()
+
+
+# ---- final review of #6396: a subclass of list, tuple, int, str, float, complex, dict or set with __buffer__ is a
+# buffer exporter (BytesIO's init, re-init and write, BufferedWriter's write); the plain types stay refused
+def round5_review():
+    def mk(base, *a): return type("X" + base.__name__, (base,), {"__buffer__": lambda self, flags: memoryview(b"ok")})(*a)
+    for base, a in ((list, (b"ok",)), (tuple, ((1,),)), (int, (5,)), (str, ("s",)), (float, (1.5,)), (complex, (1j,)), (dict, ()), (set, ())):
+        show("x1 BytesIO %s" % base.__name__, lambda: io.BytesIO(mk(base, *a)).getvalue())
+        s = io.BytesIO(b"old"); s.seek(2); show("x2 reinit %s" % base.__name__, lambda: (s.__init__(mk(base, *a)), s.tell(), s.getvalue()))
+        s = io.BytesIO(); show("x3 write %s" % base.__name__, lambda: (s.write(mk(base, *a)), s.getvalue()))
+        w = io.BytesIO(); show("x4 BufferedWriter %s" % base.__name__, lambda: (io.BufferedWriter(w).write(mk(base, *a))))
+        show("x5 plain %s" % base.__name__, lambda: io.BytesIO(base(*a)).getvalue())
+
+
+round5_review()
