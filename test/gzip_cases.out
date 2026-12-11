@@ -271,3 +271,21 @@ f9 EOFError Compressed file ended before the end-of-stream marker was reached
 (b'', True, False, b'x')
 (b'', True, False, b'rest')
 (b'', False, True, b'') (b'', True, False, b'')
+c1 True False 7801010300fcff616263024d0127 7801010600f9ff616263646566081e0256
+c2 b'abc' b'abcdef'
+c3 15 7801010000ffff00000001 7801 010200fdff7879016b00f2
+c3 -15 010000ffff  010200fdff7879
+c3 31 1f8b0800000000000403010000ffff0000000000000000 1f8b0800000000000403 010200fdff78799928e68f02000000
+c4 True True b'' 000000ffff
+c4 True True b' hello world 3'
+c5 65536 True
+c6a TypeError copy() takes no arguments
+c6b TypeError __copy__() takes no arguments
+c6c TypeError __deepcopy__() takes exactly 1 positional argument (0 given)
+c6d TypeError copy() takes no arguments
+c6e <class 'zlib.Compress'>
+c7a <class 'zlib.Compress'>
+c7b ValueError Inconsistent stream state
+c7c ValueError Inconsistent stream state
+c7d ValueError Inconsistent stream state
+c8 Return a copy of the compression object. Compress zlib

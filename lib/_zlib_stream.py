@@ -172,8 +172,32 @@ class Compress:
         self._last = _rank(mode)
         return bytes(out)
 
-    def copy(self):
-        raise NotImplementedError("zlib: Compress.copy() is not in Sagebrush's zlib")
+    def copy(self, *args, **kwargs):
+        """Return a copy of the compression object."""
+        # (positional only, with C's messages)
+        if args or kwargs:
+            raise TypeError("copy() takes no arguments")
+        return self._copy()
+
+    def __copy__(self, *args, **kwargs):
+        if args or kwargs:
+            raise TypeError("__copy__() takes no arguments")
+        return self._copy()
+
+    def __deepcopy__(self, *args, **kwargs):
+        if kwargs or len(args) != 1:
+            raise TypeError("__deepcopy__() takes exactly 1 positional argument (%d given)" % len(args))
+        return self._copy()
+
+    def _copy(self):
+        # (an independent compressor in the same state: its own pending bytes; a finished stream has none, as zlib's
+        # deflateEnd frees it)
+        if self._finished:
+            raise ValueError("Inconsistent stream state")
+        new = object.__new__(Compress)
+        new.__dict__.update(self.__dict__)
+        new._pending = bytearray(self._pending)
+        return new
 
 
 Compress.__module__ = "zlib"
