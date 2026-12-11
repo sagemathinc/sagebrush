@@ -139,9 +139,11 @@ test("the final review round's NumPy scalar, mpmath conversion and operator-mess
   ]);
 });
 
-// Finding 10 of the final review round: a complex64 power by an integer of magnitude 100 or more is NumPy's cpowf,
-// glibc's in float, which the complex64 power's float path now follows (clogf, the product in float, cexpf):
-// np.complex64(1+1j)**100 is -1.1259011e+15-1.655428e+09j, as NumPy's. Decision (finding 2): the cast's
+// Finding 10 of the final review round: a complex64 power by an integer of magnitude 100 or more is the general
+// power's, not repeated multiplication. Its value is the more accurate one (the coordinator's policy; numpy.ts,
+// cpowGeneral): np.complex64(1+1j)**100 is exactly -2^50 (mpmath: -1125899906842624 + 0i), here
+// -1.1258999e+15-1.110223e-16j; NumPy 2.5.1's is -1.1259011e+15-1.655428e+09j, its product w log z rounded to float
+// (an imaginary part 1.7e9 where the exact one is 0, a real part 1.2e9 off). Decision (finding 2): the cast's
 // RuntimeWarning (overflow encountered in cast) NumPy gives for an exponent that overflows complex64 is not given
 // (np.complex64(1e40) has the same gap); the value is NumPy's.
 test("complex64 powers: the integer-exponent cutoff as cpowf, and the cast's missing warning, a decision pinned", () => {
@@ -154,7 +156,7 @@ test("complex64 powers: the integer-exponent cutoff as cpowf, and the cast's mis
     "    print(repr(np.complex64(1+1j)**1e100j), len(w))",
   ].join("\n");
   const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", code], { encoding: "utf8" });
-  assert.equal(out, "np.complex64(-1.1259011e+15-1.655428e+09j)\nnp.complex64(0j) 0\n");
+  assert.equal(out, "np.complex64(-1.1258999e+15-1.110223e-16j)\nnp.complex64(0j) 0\n");
 });
 
 // A complex power's exponent with a real part of exactly -inf is glibc's cexp(-inf + i*y), 0 for an infinite y, as
@@ -162,24 +164,24 @@ test("complex64 powers: the integer-exponent cutoff as cpowf, and the cast's mis
 // (complex(0, inf)). A finite real part whose exponential only underflows, with y overflowing to infinity, is not
 // that case: cexp gives NaN + NaN*i there, (.01+.01j)**(2e307-4e307j) in NumPy (the TESTS hold at 2726ee80); its
 // neighbours .5+.5j, .1+.1j and .5-.5j beside it. A real part of +inf with an infinite y is cexp's inf + NaN*i.
-// Every value NumPy 2.5.1's, but for two signs of zero, a decision: where a finite exponent's huge imaginary part
-// makes the angle d*log|z| + c*arg(z) past double precision (|angle| ~ 1e99 to 1e308), the angle's bits depend on
-// glibc's clog and complex product, not ported, so an underflowed result's zero takes this cos's sign: NumPy gives
-// 0.0 -0.0 for (.1+.1j)**w and for np.complex128(1+1j)**1e100j, Sagebrush -0.0 -0.0 (as master).
+// Every value NumPy 2.5.1's. Where a finite exponent's huge imaginary part makes the angle d*log|z| + c*arg(z) past
+// double precision (|angle| ~ 1e99 to 1e308), the angle's bits follow log|z|'s last bit, so an underflowed result's
+// zeros take the signs of that angle's cos and sin: log|z| as log(hypot(a, b)) away from the unit circle gives
+// NumPy's 0.0 -0.0 for (.1+.1j)**w and for np.complex128(1+1j)**1e100j (master gave -0.0 -0.0).
 test("complex power: only an exponent whose real part is -inf takes cexp's zero, an underflowing one keeps NaN, as NumPy", () => {
   const code = "import warnings\nimport numpy as np\nwarnings.simplefilter(\"ignore\")\nw = np.complex128(2e307-4e307j)\ndef show(label, r):\n    print(label, type(r).__name__, repr(float(r.real)), repr(float(r.imag)))\nfor z in (.01+.01j, .5+.5j, .1+.1j, .5-.5j):\n    show(\"complex128 (%r)**w\" % z, np.complex128(z) ** w)\nshow(\"complex128 (1+1j)**inf*1j\", np.complex128(1+1j) ** complex(0, float(\"inf\")))\nshow(\"complex128 (1-1j)**inf*1j\", np.complex128(1-1j) ** complex(0, float(\"inf\")))\nshow(\"complex64 (1+1j)**1e100j\", np.complex64(1+1j) ** 1e100j)\nshow(\"complex64 (1-1j)**1e100j\", np.complex64(1-1j) ** 1e100j)\nshow(\"complex64 (1+1j)**inf*1j\", np.complex64(1+1j) ** complex(0, float(\"inf\")))\nshow(\"complex128 (1+1j)**1e100j\", np.complex128(1+1j) ** 1e100j)\n";
   const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", code], { encoding: "utf8" });
   assert.deepEqual(out.trimEnd().split("\n"), [
     "complex128 ((0.01+0.01j))**w complex128 nan nan",
     "complex128 ((0.5+0.5j))**w complex128 -inf inf",
-    "complex128 ((0.1+0.1j))**w complex128 -0.0 -0.0",
+    "complex128 ((0.1+0.1j))**w complex128 0.0 -0.0",
     "complex128 ((0.5-0.5j))**w complex128 0.0 0.0",
     "complex128 (1+1j)**inf*1j complex128 0.0 0.0",
     "complex128 (1-1j)**inf*1j complex128 inf nan",
     "complex64 (1+1j)**1e100j complex64 0.0 0.0",
     "complex64 (1-1j)**1e100j complex64 inf nan",
     "complex64 (1+1j)**inf*1j complex64 0.0 0.0",
-    "complex128 (1+1j)**1e100j complex128 -0.0 -0.0",
+    "complex128 (1+1j)**1e100j complex128 0.0 -0.0",
   ]);
 });
 
@@ -188,8 +190,8 @@ test("complex power: only an exponent whose real part is -inf takes cexp's zero,
 // complex(-inf, -1.7e38) is NaN + NaN*i, not cexp(-inf + i*y)'s 0, which needs y infinite or NaN. Each row the class
 // of the scalar operator's and the array ufunc's parts (n NaN, I/i +-inf, +0/-0, f finite), every pair a 2600-pair
 // grid (c64 and c128; bases with a negative real part; +-inf and huge finite parts) found the PR's earlier head to
-// differ on from both NumPy 2.5.1 and master; all NumPy's, but for two complex128 rows, the zero-sign decision above
-// (an angle past double precision): NumPy gives II and +0-0 for (.01+.01j)**(1e38-1e300j) and **(-1e38+1e300j).
+// differ on from both NumPy 2.5.1 and master; every row NumPy's (the two complex128 rows (.01+.01j)**(1e38-1e300j)
+// and **(-1e38+1e300j), an angle past double precision, by log|z|'s last bit as above).
 test("complex64 power: the exponent's product in float, its overflows NaN where NumPy's are, the -inf case only for an infinite or NaN angle", () => {
   const code = "import math, warnings\nimport numpy as np\nwarnings.simplefilter(\"ignore\")\ninf = float(\"inf\")\ndef cat(v):\n    v = float(v)\n    if v != v: return \"n\"\n    if v in (inf, -inf): return \"I\" if v > 0 else \"i\"\n    if v == 0: return \"-0\" if math.copysign(1, v) < 0 else \"+0\"\n    return \"f\"\npairs = [('-2', '-inf-1.7e+38j'), ('-2', 'inf+1.7e+38j'), ('-2', '1e+300+1.7e+38j'), ('-2', '-1e+300-1.7e+38j'), ('-2+1j', '-inf-1.7e+38j'), ('-2+1j', 'inf+1.7e+38j'), ('-2+1j', '1e+300+1.7e+38j'), ('-2+1j', '-1e+300-1.7e+38j'), ('-0.5-0.5j', '-inf-1.7e+38j'), ('-0.5-0.5j', 'inf+1.7e+38j'), ('-0.5-0.5j', '1e+300+1.7e+38j'), ('-0.5-0.5j', '-1e+300-1.7e+38j'), ('-1e-30+0j', '-inf+1.7e+38j'), ('-1e-30+0j', 'inf-1.7e+38j'), ('-1e-30+0j', '1e+38-1e+300j'), ('-1e-30+0j', '1e+38-infj'), ('-1e-30+0j', '-1e+38+1e+300j'), ('-1e-30+0j', '-1e+38+infj'), ('-1e-30+0j', '1e+300-1.7e+38j'), ('-1e-30+0j', '-1e+300+1.7e+38j'), ('-3e+30+1j', '-inf-1.7e+38j'), ('-3e+30+1j', 'inf+1.7e+38j'), ('-3e+30+1j', '1e+38+1e+300j'), ('-3e+30+1j', '1e+38+infj'), ('-3e+30+1j', '-1e+38-1e+300j'), ('-3e+30+1j', '-1e+38-infj'), ('-3e+30+1j', '1e+300+1.7e+38j'), ('-3e+30+1j', '-1e+300-1.7e+38j'), ('0.01+0.01j', '1e+38-1e+300j'), ('0.01+0.01j', '1e+38-infj'), ('0.01+0.01j', '-1e+38+1e+300j'), ('0.01+0.01j', '-1e+38+infj'), ('-0+0.001j', '1e+38-1e+300j'), ('-0+0.001j', '1e+38-infj'), ('-0+0.001j', '-1e+38+1e+300j'), ('-0+0.001j', '-1e+38+infj')]\nfor T in (np.complex64, np.complex128):\n    for z, w in pairs:\n        zs, ws = T(complex(z)), T(complex(w))\n        r1, r2 = zs ** ws, np.power(np.array([zs]), np.array([ws]))[0]\n        print(T.__name__, z, w, cat(r1.real) + cat(r1.imag), cat(r2.real) + cat(r2.imag))\n";
   const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", code], { encoding: "utf8" });
@@ -258,9 +260,9 @@ test("complex64 power: the exponent's product in float, its overflows NaN where 
     "complex128 -3e+30+1j -1e+38-infj In In",
     "complex128 -3e+30+1j 1e+300+1.7e+38j ii ii",
     "complex128 -3e+30+1j -1e+300-1.7e+38j -0+0 -0+0",
-    "complex128 0.01+0.01j 1e+38-1e+300j iI iI",
+    "complex128 0.01+0.01j 1e+38-1e+300j II II",
     "complex128 0.01+0.01j 1e+38-infj In In",
-    "complex128 0.01+0.01j -1e+38+1e+300j -0-0 -0-0",
+    "complex128 0.01+0.01j -1e+38+1e+300j +0-0 +0-0",
     "complex128 0.01+0.01j -1e+38+infj +0-0 +0-0",
     "complex128 -0+0.001j 1e+38-1e+300j Ii Ii",
     "complex128 -0+0.001j 1e+38-infj In In",
@@ -273,9 +275,12 @@ test("complex64 power: the exponent's product in float, its overflows NaN where 
 // step recovers infinities only where both parts are NaN, and clog's real part near the unit circle is log1p(x^2 +
 // y^2 - 1) / 2, tiny but not 0, so np.exp(0.7j)**(inf+infj) is NaN + NaN*i (an inf times that tiny part, not 0
 // times inf); only where |z| is exactly 1, np.complex64(1e-40+1j) (1e-40 is 0 in float), does the recovery give 0 or
-// inf. A complex64 base's Python float exponent is cast to complex64 and its power computed in float, as cpowf:
-// np.complex64(np.exp(0.1j))**1e20 is inf+infj. Every row NumPy 2.5.1's; on grids of 3224 and 2600 exponent pairs
-// with an infinite or huge part and of 792 Python float exponents no row differs from NumPy where master agreed.
+// inf. A complex64 base's Python float exponent is cast to complex64, and its product w log z rounded to float
+// decides overflow and the special values: np.complex64(np.exp(0.1j))**1e20 is inf+infj. Every row NumPy 2.5.1's
+// but two finite values, the more accurate ones (the coordinator's policy; mpmath at 50 digits rounded to float
+// agrees with each): exp(0.1j)**123456789.5 is 1.1465557-3.9676712j (NumPy's -1.7697159-3.7316363j: its angle
+// 1.2e7 rounded to float, an ulp of 1), and exp(0.1j)**0.5 0.99875027+0.04997917j (NumPy's imaginary part
+// 0.049979165, 0.65 ulp from the exact 0.0499791676; this 0.35).
 test("complex power near the unit circle and with a Python float exponent: glibc's clog and cpowf, as NumPy", () => {
   const code = "import math, warnings\nimport numpy as np\nwarnings.simplefilter(\"ignore\")\ninf = float(\"inf\")\ndef show(label, r):\n    print(label, repr(float(r.real)), repr(float(r.imag)))\nz = np.exp(np.complex128(0.7j))\nfor w in (complex(inf, inf), complex(-inf, -inf), complex(inf, -inf)):\n    show(\"exp(0.7j) ** %r\" % w, z ** np.complex128(w))\n    show(\"power(exp(0.7j), %r)\" % w, np.power(np.array([z]), np.array([np.complex128(w)]))[0])\nshow(\"c64 (1e-20+1j) ** (inf+infj)\", np.complex64(1e-20+1j) ** np.complex64(complex(inf, inf)))\nshow(\"c128 (1e-20+1j) ** (inf+infj)\", np.complex128(1e-20+1j) ** np.complex128(complex(inf, inf)))\nshow(\"c64 (1e-40+1j) ** (inf+infj)\", np.complex64(1e-40+1j) ** np.complex64(complex(inf, inf)))\nshow(\"c64 (1e-40+1j) ** (-inf-infj)\", np.complex64(1e-40+1j) ** np.complex64(complex(-inf, -inf)))\nshow(\"c128 (-1+1e-30j) ** (inf+infj)\", np.complex128(-1+1e-30j) ** np.complex128(complex(inf, inf)))\nz = np.complex64(np.exp(0.1j))\nfor w in (1e20, -1e20, 1e38, 123456789.5, 0.5):\n    print(\"c64 exp(0.1j) ** %r\" % w, repr(z ** w), repr(np.power(np.array([z]), w)[0]))\nshow(\"c64 -2 ** (-inf-1.7e38j)\", np.complex64(-2) ** np.complex64(complex(-inf, -1.7e38)))\n";
   const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", code], { encoding: "utf8" });
@@ -294,9 +299,27 @@ test("complex power near the unit circle and with a Python float exponent: glibc
     "c64 exp(0.1j) ** 1e+20 np.complex64(inf+infj) np.complex64(inf+infj)",
     "c64 exp(0.1j) ** -1e+20 np.complex64(-0j) np.complex64(-0j)",
     "c64 exp(0.1j) ** 1e+38 np.complex64(-inf-infj) np.complex64(-inf-infj)",
-    "c64 exp(0.1j) ** 123456789.5 np.complex64(-1.7697159-3.7316363j) np.complex64(-1.7697159-3.7316363j)",
-    "c64 exp(0.1j) ** 0.5 np.complex64(0.99875027+0.049979165j) np.complex64(0.99875027+0.049979165j)",
+    "c64 exp(0.1j) ** 123456789.5 np.complex64(1.1465557-3.9676712j) np.complex64(1.1465557-3.9676712j)",
+    "c64 exp(0.1j) ** 0.5 np.complex64(0.99875027+0.04997917j) np.complex64(0.99875027+0.04997917j)",
     "c64 -2 ** (-inf-1.7e38j) nan nan",
+  ]);
+});
+
+// Documented differences from NumPy 2.5.1 (the coordinator's policy: where NumPy's last bits are not the more
+// accurate, the more accurate result): a complex power is computed from log z in double-double and exact products
+// (numpy.ts, cpowGeneral), NumPy's from log z and w log z rounded to the result's precision. Three rows, each part
+// within half an ulp of mpmath's (50 digits):
+// - np.complex64(-3+4j) ** 2.5 is exactly 41-38j (mpmath 41-38j): NumPy's 41.000008-37.999996j;
+// - np.complex128(-3+4j) ** 2.5 the same: NumPy's 40.99999999999998-38.000000000000014j;
+// - np.complex128(10-7j) ** (0.3+0.7j): mpmath 0.0085521977427549761841 + 3.2481858966610095166i, here
+//   0.008552197742754977+3.2481858966610098j; NumPy's real part 0.008552197742755284, 177 ulps from it.
+test("complex power: documented differences from NumPy's last bits, each the more accurate", () => {
+  const code = "import numpy as np\nprint(repr(np.complex64(-3+4j) ** 2.5))\nprint(repr(np.complex128(-3+4j) ** 2.5))\nprint(repr(np.complex128(10-7j) ** (0.3+0.7j)))\n";
+  const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", code], { encoding: "utf8" });
+  assert.deepEqual(out.trimEnd().split("\n"), [
+    "np.complex64(41-38j)",
+    "np.complex128(41-38j)",
+    "np.complex128(0.008552197742754977+3.2481858966610098j)",
   ]);
 });
 
