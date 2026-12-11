@@ -109,7 +109,7 @@ def t1():
             r = 'second ok'
         except NameError as e:
             r = 'NameError'
-    return r
+    return C.r
 show("1 del twice", t1)
 # 2
 class C2:

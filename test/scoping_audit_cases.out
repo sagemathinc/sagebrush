@@ -12,7 +12,7 @@ SyntaxError no binding for nonlocal 'x' found
 SyntaxError no binding for nonlocal 'x' found
 SyntaxError no binding for nonlocal 'a' found
 free in locals ([['i', 'y', 'z']], [7])
-1 del twice NameError name 'r' is not defined
+1 del twice 'NameError'
 2 locals dict
 2 eval 5
 2 exec 6
