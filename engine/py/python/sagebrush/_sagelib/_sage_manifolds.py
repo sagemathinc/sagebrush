@@ -1446,6 +1446,17 @@ class EuclideanSpace_:
         return _Text("Join of\n Category of smooth manifolds over Real Field with 53 bits of precision and\n Category of connected manifolds over Real Field with 53 bits of precision and\n Category of complete metric spaces")
 
 
+def _dimension(n):
+    """n as an int, or Sage's TypeError: EuclideanSpace(2.5) was E^2 (audit B1870)."""
+    try:
+        k = int(n) if not isinstance(n, (str, bytes)) else None
+    except (TypeError, ValueError):
+        k = None
+    if k is None or k != n or k < 0:
+        raise TypeError("the manifold dimension must be an integer")
+    return k
+
+
 def EuclideanSpace(n=None, latex_name=None, coordinates="Cartesian", symbols=None, metric_name="g", start_index=1, names=None, **kwds):
     """The Euclidean space of dimension n (E.<x,y> = EuclideanSpace()).
 
@@ -1456,6 +1467,7 @@ def EuclideanSpace(n=None, latex_name=None, coordinates="Cartesian", symbols=Non
     """
     if n is None:
         n = len(names) if names else 3
+    n = _dimension(n)
     kind = str(coordinates).lower()
     if kind == "cartesian":
         return EuclideanSpace_(int(n), names, start_index)
@@ -1529,6 +1541,10 @@ class Point:
     """
     def __init__(self, M, coords, chart, name):
         self._M, self._name = M, name
+        coords = tuple(coords)
+        if len(coords) != M._n:
+            # (as Sage: E((1,)) was a point of the plane, audit B1870)
+            raise ValueError("the number of coordinates must be equal to the manifold's dimension")
         self._coords = {chart: _in_domain(chart, tuple(_SR(c) for c in coords))}
 
     def __repr__(self):
@@ -1777,6 +1793,25 @@ class _Algebra:
 
 # ------------------------------------------------------------ vector fields
 
+def _same_space(u, v):
+    # (as Sage: a field on another space is a ValueError; a plane's field dotted with one of E^3 was
+    # the sum over the shorter, audit B1870)
+    M, N = u._M, getattr(v, "_M", None)
+    if N is not M:
+        raise ValueError("the codomain of the vector field on the %r is not included in the domain of %r"
+                         % (M, N if N is not None else v))
+
+
+def _index(M, i):
+    """The position of component index i, or Sage's IndexError: v[0] of a plane's field was its last
+    component, by Python's negative indexing (audit B1870)."""
+    k = int(i)
+    lo, hi = M._start, M._start + M._n - 1
+    if not lo <= k <= hi:
+        raise IndexError("index out of range: %s not in [%s, %s]" % (k, lo, hi))
+    return k - lo
+
+
 class VectorField:
     """A vector field, with components in frames and charts.
 
@@ -1875,7 +1910,7 @@ class VectorField:
         if isinstance(i, list):
             M = self._M
             f = ScalarField(M)
-            f._expr[M._cart] = self._cart()[int(i[0]) - M._start]
+            f._expr[M._cart] = self._cart()[_index(M, i[0])]
             return f
         if isinstance(i, tuple):
             frame = i[0]
@@ -1884,11 +1919,11 @@ class VectorField:
             comps = self.comp(frame, chart)
             if isinstance(idx, slice):
                 return [ChartFunction(chart, e) for e in comps]
-            return ChartFunction(chart, comps[int(idx) - self._M._start])
+            return ChartFunction(chart, comps[_index(self._M, idx)])
         comps = self.comp()
         if isinstance(i, slice):
             return [ChartFunction(self._M._default_chart, e) for e in comps]
-        k = int(i) - self._M._start
+        k = _index(self._M, i)
         return ChartFunction(self._M._default_chart, comps[k], (comps, k))
 
     def __setitem__(self, i, value):
@@ -1898,7 +1933,7 @@ class VectorField:
         if isinstance(i, slice):
             comps = [_SR(x) for x in value]
         else:
-            comps[int(i) - M._start] = _SR(value)
+            comps[_index(M, i)] = _SR(value)
         _note_free(comps, M._default_chart)
         self._comp = {key: comps}
 
@@ -2020,6 +2055,7 @@ class VectorField:
             Scalar field v.w on the Euclidean plane E^2
         """
         M = self._M
+        _same_space(self, other)
         name = "%s.%s" % (self._name, other._name) if self._name and other._name else None
         e = _simplify(sum((x * y for x, y in zip(self._w(), other._w())), _SR(0)))
         if self._point is not None:
@@ -2055,6 +2091,7 @@ class VectorField:
             sage: u.cross(v).display()  # sagebrush only
             u x v = e_z
         """
+        _same_space(self, other)
         a, b = self._w(), other._w()
         c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
         name = "%s x %s" % (self._name, other._name) if self._name and other._name else None
@@ -2504,12 +2541,16 @@ class Metric:
     def __getitem__(self, key):
         M = self._M
         frame, chart = M._default_frame, None
-        if isinstance(key, tuple) and isinstance(key[0], Frame):
-            frame = key[0]
-            if len(key) > 2 and isinstance(key[2], Chart):
-                chart = key[2]
+        if isinstance(key, tuple) and key and isinstance(key[0], Frame):
+            frame, rest = key[0], list(key[1:])
+            if rest and isinstance(rest[-1], Chart):
+                chart = rest.pop()
+            key = tuple(rest) if len(rest) == 2 else slice(None)
         G = self._gram(frame, chart)
-        return _sa().matrix(_sa().SR, G) if False else _matrix_sr(G)
+        if isinstance(key, tuple) and len(key) == 2 and not any(isinstance(k, slice) for k in key):
+            # (one component, as Sage's g[1,1]: it was the whole matrix, audit B1870)
+            return ChartFunction(chart or M._default_chart, G[_index(M, key[0])][_index(M, key[1])])
+        return _matrix_sr(G)
 
     def display(self, frame=None, chart=None):
         """The metric in a frame: g = sum g_ij F^i⊗F^j.
@@ -2760,6 +2801,9 @@ def curl(v):
         curl(v) = 2 e_z
     """
     M = v._M
+    if M._n < 3:
+        # (as Sage: the curl of a plane's field was 0, audit B1870)
+        raise ValueError("the curl is not defined in dimension lower than 3")
     C, F, h = _work(M)
     return v._from_w(_curl_w(v._w(), C, h), "curl(%s)" % v._name if v._name else None)
 
