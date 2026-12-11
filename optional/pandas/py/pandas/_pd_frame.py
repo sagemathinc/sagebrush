@@ -16,7 +16,7 @@ from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
 from ._pd_series import Series, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
     with_na_value, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, numeric_na_value, na_kept, filled_cast, set_na, numeric_kind, numpy_into_float32
-from ._pd_datetime import DT, Timestamp, to_us
+from ._pd_datetime import DT, Timestamp, NaT, to_us
 from .errors import _INPLACE, inplace_given
 from . import _pd_indexing as X
 from . import _pd_reduce as R
@@ -28,6 +28,9 @@ from . import _pd_info as INF
 from . import _pd_stats as ST
 
 __all__ = ["DataFrame"]
+
+# Unknown Unicode layout can retain either truth value of the base sharing flag.
+_SHARED_LAYOUT_UNKNOWN = 2
 
 
 def _unsupported(what):
@@ -185,11 +188,24 @@ class DataFrame(object):
             one = (copy is True or data._pd_one_block()) and \
                 (dtype is None or all(c.dtype == data._pd_cols[0].dtype for c in data._pd_cols))
             if copy is not True:
-                data._pd_shared = self._pd_shared = True
+                shared = _SHARED_LAYOUT_UNKNOWN if data._pd_unicode_one_block() is None else True
+                data._pd_shared = self._pd_shared = shared
         else:
             one = not (isinstance(data, dict) and copy is False)
         if one:
             self._pd_block = tuple(self._pd_cols)
+        elif isinstance(data, dict) and copy is False:
+            self._pd_block = ()  # Known separate blocks; None remains an unknown derived layout.
+
+    def _pd_unicode_one_block(self):
+        """True/False only for a proved layout, None for an unknown derived frame."""
+        b = self._pd_block
+        if b is None:
+            return None
+        old = {id(c) for c in b}
+        one = all(id(c) in old for c in self._pd_cols)
+        uncertain = self._pd_shared is None or self._pd_shared == _SHARED_LAYOUT_UNKNOWN
+        return None if one and uncertain else one
 
     def _pd_one_block(self):
         """Whether the columns are those the constructor consolidated, none
@@ -406,6 +422,39 @@ class DataFrame(object):
             # (an na_value gives a writable copy, but NaN with only float columns: see na_kept)
             return self._pd_export("DataFrame.to_numpy()", copy or not na_kept(na_value, self._pd_cols))
         cols = self._pd_cols
+        string_target = dtype is str or (isinstance(dtype, str) and dtype in ("str", "U", "<U"))
+        numeric_cols = bool(cols) and all(c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" for c in cols)
+        if string_target and not cols:
+            return np.empty((len(self), 0), dtype="float64").astype(str)
+        if string_target and numeric_cols:
+            # Unknown derived layouts keep the base path; only positive separation permits per-cell export.
+            uniform = all(c.dtype == cols[0].dtype for c in cols)
+            one = (True if len(cols) == 1 else self._pd_unicode_one_block()) if uniform else False
+            if one is not False:
+                supplied = na_value is not RS.NO_VALUE
+                values = [with_na_value(c, na_value) for c in cols] if one is None and supplied and filling else cols
+                if one is None and all(c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" for c in values):
+                    # The base combines numeric columns before Unicode casting, including Boolean-filled columns.
+                    target = np.result_type(*[c._pd_values.dtype for c in values])
+                    a = export_as(values, target, "DataFrame.to_numpy(dtype=)", len(self)).astype(str)
+                else:
+                    a = export_as(values, dtype, "DataFrame.to_numpy(dtype=)", len(self))
+                if not copy and na_kept(na_value, cols):
+                    a.flags.writeable = False
+                return a
+            parts = [[str(v) for v in c._pd_values.tolist()] for c in cols]
+            missing = [c.isna().tolist() for c in cols]
+            supplied = na_value is not RS.NO_VALUE
+            fill = na_value
+            if supplied and any(any(mask) for mask in missing):
+                if isinstance(na_value, (list, tuple, dict, np.ndarray)):
+                    raise _unsupported("DataFrame.to_numpy(dtype=str) with a non-scalar na_value")
+                fill = str(na_value) if na_value is None or na_value is NaT or isinstance(na_value, Timestamp) else bytes.decode(na_value, "ascii") if isinstance(na_value, bytes) else na_value
+            rows = [[fill if supplied and mask[i] else part[i] for part, mask in zip(parts, missing)] for i in range(len(self))]
+            return np.array(rows, dtype=str) if len(self) else np.empty((0, len(cols)), dtype="<U1")
+        from ._pd_category import CategoricalDtype
+        if dtype is None and filling and len(cols) > 1 and any(isinstance(c.dtype, CategoricalDtype) for c in cols):
+            dtype = common_dtype(cols)
         if dtype is None and filling and cols and all(c.dtype in INTS or c.dtype in FLOATS for c in cols) and \
                 any(c.dtype in FLOATS for c in cols) and \
                 (any(c.dtype != cols[0].dtype for c in cols) or all(numpy_into_float32(c, na_value) for c in cols)):
@@ -422,7 +471,14 @@ class DataFrame(object):
         ext = [c.dtype is STR or isinstance(c.dtype, CategoricalDtype) for c in cols]
         if na_value is not RS.NO_VALUE and not numeric_kind(dtype):
             # (a str or object target: master's, the missing values filled, then the export)
-            a = export_as([with_na_value(c, na_value) for c in cols] if filling else cols, dtype, what, len(self))
+            string_target = dtype is str or (isinstance(dtype, str) and dtype in ("str", "U", "<U"))
+            filled = [with_na_value(c, na_value) for c in cols] if filling else cols
+            if string_target and filled and all(c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" for c in filled):
+                # Extension neighbors retain the base's common-dtype conversion before Unicode casting.
+                target = np.result_type(*[c._pd_values.dtype for c in filled])
+                a = export_as(filled, target, what, len(self)).astype(str)
+            else:
+                a = export_as(filled, dtype, what, len(self))
         elif na_value is not RS.NO_VALUE and any(ext):
             a = np.empty((len(self), len(cols)), dtype=numeric_target(dtype, what))
             for j, (c, e) in enumerate(zip(cols, ext)):
@@ -524,7 +580,10 @@ class DataFrame(object):
     def copy(self, deep=True):
         # (a deep copy is consolidated, a shallow one keeps the blocks)
         out = DataFrame._pd_new([c.copy() for c in self._pd_cols], self._pd_columns.copy(), self._pd_index.copy())
-        return self._pd_same_blocks(out, bool(deep))
+        out = self._pd_same_blocks(out, bool(deep))
+        if not deep and self._pd_unicode_one_block() is False:
+            out._pd_block = ()
+        return out
 
     def assign(self, **kwargs):
         """A new frame with each keyword set as a column, in order, a callable
@@ -640,10 +699,11 @@ class DataFrame(object):
 
     def _pd_same_blocks(self, out, consolidated=False):
         # (out, derived block by block from self: one block where self is (or where pandas consolidates it))
+        unknown = self._pd_unicode_one_block() is None
         if consolidated or self._pd_one_block():
             out._pd_block = tuple(out._pd_cols)
         if not consolidated:
-            self._pd_shared = out._pd_shared = True
+            self._pd_shared = out._pd_shared = _SHARED_LAYOUT_UNKNOWN if unknown else True
         return out
 
     def _pd_row_series(self, i, cols=None):
@@ -1533,7 +1593,11 @@ class _FrameILoc(object):
         # (a column out of bounds says numpy's message only after a scalar row, as pandas: df.iloc[0, 5];
         # after a slice or a list it is pandas' own: df.iloc[:, 5])
         cols, cs = X.iloc_positions(ck, len(f._pd_cols), axis=1 if rs else 0)
-        return f._pd_select(rows, rs, cols, cs)
+        out = f._pd_select(rows, rs, cols, cs)
+        if isinstance(out, DataFrame) and rows and cols and isinstance(rk, slice) and isinstance(ck, slice) and f._pd_shared is False:
+            # A possible live view makes Unicode layout uncertain. Keep the base's sharing truth value unchanged.
+            f._pd_shared = None
+        return out
 
     def __setitem__(self, key, value):
         f = self._pd_obj
@@ -1554,7 +1618,11 @@ class _FrameLoc(object):
         rk, ck = _split(key)
         rows, rs = X.loc_positions(f._pd_index, rk)
         cols, cs = X.loc_positions(f._pd_columns, ck)
-        return f._pd_select(rows, rs, cols, cs)
+        out = f._pd_select(rows, rs, cols, cs)
+        if isinstance(out, DataFrame) and rows and cols and isinstance(rk, slice) and isinstance(ck, slice) and f._pd_shared is False:
+            # A possible live view makes Unicode layout uncertain. Keep the base's sharing truth value unchanged.
+            f._pd_shared = None
+        return out
 
     def __setitem__(self, key, value):
         f = self._pd_obj
