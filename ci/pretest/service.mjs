@@ -742,7 +742,7 @@ export async function deps(a, { started = Date.now() } = {}) {
 
 // The installed unit's start (controller.mjs with no arguments): its arguments, its repositories, then passes forever.
 // (state: $PRETEST_CTL_STATE for a trial run, made absolute; the parts are arguments so a test can drive it)
-export async function unit({ state = process.env.PRETEST_CTL_STATE || STATE, app = readApp, makeDeps = deps, run = serve, sleep, log = console.log, now = Date.now } = {}) {
+export async function unit({ state = process.env.PRETEST_CTL_STATE || STATE, app = readApp, makeDeps = deps, run = serve, sleep, log = console.log, now = Date.now, replayDir = REPLAY_DIR } = {}) {
   const started = now();
   const a = unitArgs(app(), resolve(state));
   log(`controller: the service, ${a.post ? `posting as App ${a.appId}${a.shadow ? " (shadow: neutral)" : " (gating: success or failure)"}` : "not posting (no ci/pretest/app.json)"}`);
@@ -759,7 +759,7 @@ export async function unit({ state = process.env.PRETEST_CTL_STATE || STATE, app
   // (any replay list in ci/pretest/replay/ not yet done, before the passes; a list that can't be read or run is logged,
   //  never the end of the service)
   if (d.replayOne) {
-    for (const f of replayLists()) {
+    for (const f of replayLists(replayDir)) {
       try { await runReplay(a, d, f, { log, reapClean }); } catch (e) { log(`replay ${f}: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); }
     }
   }

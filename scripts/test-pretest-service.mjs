@@ -665,6 +665,24 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     ok(JSON.stringify(order) === JSON.stringify([["deps", false], ["reap"], ["run"]]), `the unit's start removes an earlier busy marker, then reaps, then runs its passes (${JSON.stringify(order)})`);
     ok(logs.some((l) => l === "reap: the look failed: list 503"), "... a reap that failed is logged and the passes still start");
     ok(startedSeen === 5678, "... and its dependencies get the time it started, for the reap");
+    // (the reap's clean reaches the replay: an unended head isn't started again after an unclean reap, and is, once,
+    //  after a clean one (tests4 on #12059))
+    for (const clean of [false, true]) {
+      const stU = join(d7, `state-clean-${clean}`), dirU = join(d7, `replay-clean-${clean}`);
+      mkdirSync(stU, { recursive: true }); mkdirSync(dirU, { recursive: true });
+      const sha = (c) => c.repeat(40);
+      const hU = { kind: "pretest-replay", lanes: 1, max_runs: 2, usd_cap: 50, image: "pretest-img-20261210-cccccccc", ci_local: sha("c") };
+      const fU = join(dirU, "l.jsonl");
+      writeFileSync(fU, [JSON.stringify(hU), ...[61, 62].map((pr) => JSON.stringify({ pr, head: sha("1"), base: sha("2"), tree: sha("3") }))].join("\n") + "\n");
+      writeFileSync(join(stU, `replay-progress-${S.readReplay(fU).sha256}.json`), JSON.stringify({ since: Date.now() - 60_000, started: [61], finished: [] }) + "\n");
+      const startsU = [];
+      const makeDepsU = async () => ({
+        reap: async () => Object.assign([], { clean }), workers: 64, budget: async () => 1000, newestImage: async () => hU.image, spentSince: async () => 0,
+        deployWaiting: () => false, replayOne: async (p) => { startsU.push(p.pr); },
+      });
+      await S.unit({ state: stU, app: () => null, makeDeps: makeDepsU, run: async () => {}, log: () => {}, replayDir: dirU });
+      ok(startsU.join() === (clean ? "61,62" : "62"), `the unit passes the reap's clean to the replay: ${clean ? "clean: the unended head is started again, once" : "not clean: the unended head isn't started again"} (starts ${startsU})`);
+    }
   } finally {
     rmSync(d7, { recursive: true, force: true });
   }
