@@ -218,8 +218,11 @@ try {
   for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: k1.x, y: k1.y, button: "left", clickCount: 1 });
   check(await until(`window.board.grip === "k1" && !window.board.editing`, 3000), "the board page, in Edit: a click selects its note");
   const x0 = await ev(`window.board.item("k1").x`);
+  // (the board's saves, counted: each write of it to this browser's storage)
+  await ev(`(() => { window.__saves = 0; const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (this === localStorage && String(k).startsWith("sagebrush-board:")) window.__saves++; return set.call(this, k, v); }; return 1; })()`);
   await press("ArrowRight", "ArrowRight", 39);
   check(await until(`window.board.item("k1").x === ${x0} + 1`, 2000), "…with the File button keeping the focus, menu closed: ArrowRight moves the clicked note", { x0, x: await ev(`window.board.item("k1").x`), focus: await ev(`document.activeElement?.dataset?.sbb ?? null`) });
+  check(await until(`window.__saves > 0`, 3000), "…and saves the board (so the saves counted below are seen)", await ev(`window.__saves`));
   const at0 = await ev(`JSON.stringify(window.board.item("k1"))`);
   await ev(`document.querySelector(${J(B + " .sbacct-btn")}).click()`);
   await press("ArrowDown", "ArrowDown", 40);
@@ -233,6 +236,14 @@ try {
   await ev(`[...document.querySelectorAll(${J(B + " .sbacct-menu button")})].find((b) => b.textContent === "Account…").focus()`);
   await enter();
   check(await until(`!!document.querySelector("#board dialog.sbacct-dlg[open]")`, 5000) && await ev(`!window.board.editing`), "…Enter on its focused item (Account…) runs it, and the note's editor doesn't open", await ev(`window.board.editing`));
+  // (#5021: Account open, a person's Delete and Backspace are the dialog's: the selected note stays, unchanged and
+  // selected, the board unchanged and not saved)
+  const before = await ev(`(async () => ({ k1: JSON.stringify(window.board.item("k1")), file: await window.sagebrush.board.json(), saves: window.__saves }))()`);
+  await press("Delete", "Delete", 46);
+  await press("Backspace", "Backspace", 8);
+  await sleep(500);
+  const after = await ev(`(async () => ({ k1: JSON.stringify(window.board.item("k1")), grip: window.board.grip, file: await window.sagebrush.board.json(), saves: window.__saves, open: !!document.querySelector("#board dialog.sbacct-dlg[open]") }))()`);
+  check(after.k1 === before.k1 && after.grip === "k1" && after.file === before.file && after.saves === before.saves && after.open, "…Account open: Delete and Backspace leave the selected note, unchanged and selected, and the board unchanged and unsaved", { k1: [before.k1, after.k1], grip: after.grip, same: after.file === before.file, saves: [before.saves, after.saves], open: after.open });
   await press("Escape", "Escape", 27);
   await until(`!document.querySelector("dialog.sbacct-dlg")`, 3000);
   await ev(`document.querySelector('#board [data-sbb="filebtn"]').focus()`);
