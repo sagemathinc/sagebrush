@@ -103,26 +103,16 @@ def index(sess, call, args):
     if is_df(args[0][1]):
         return index_df(args[0][1], args, call)
     from .mat import dims
+    from .factors import is_factor
+    if is_factor(args[0][1]) and dims(args[0][1]) is None:
+        return _index_factor(sess, call, args)
     drop = None
     if dims(args[0][1]) is None and any(name == "drop" for name, _ in args[1:]):
         # (drop = is `[`'s own argument, never a subscript: x[, drop = TRUE] of a vector is x; a factor's drop = TRUE
         # keeps only the levels its elements use.  Only the first drop = is the argument: a second is a subscript,
         # so c(10, 20)[2, drop = FALSE, drop = TRUE] has too many dimensions, R 4.5.3)
         at = next(k for k, (name, _) in enumerate(args) if k and name == "drop")
-        d = args[at][1]
         args = args[:at] + args[at + 1:]
-        from .factors import is_factor
-        if is_factor(args[0][1]):
-            # (a factor reads it as `if (drop)`: missing is FALSE, a number is TRUE unless 0; NA, a string or a
-            # longer value is R's error there, refused here)
-            if d is MISSING:
-                drop = False
-            elif isinstance(d, RVector) and (not d.attrs or set(d.attrs) <= {"names"}) \
-                    and d.type in ("logical", "integer", "double") \
-                    and len(d.data) == 1 and d.data[0] is not None and d.data[0] == d.data[0]:
-                drop = bool(d.data[0])
-            else:
-                raise NotSupported("a factor's `[`(drop =) other than one TRUE, FALSE or number")
         # (a plain vector or a list ignores drop =, whatever it is: c(20)[drop = 1] is 20)
         # (x[, drop =]: the empty subscript left is the whole vector)
         if len(args) == 2 and args[1][1] is MISSING:
@@ -141,38 +131,8 @@ def index(sess, call, args):
     if x is NULL:
         return NULL
     i = args[1][1] if len(args) > 1 else MISSING
-    from .factors import is_factor, make
-    if is_factor(x) and x.type != "integer":
-        # (a factor whose codes aren't integers, as factor("b") / ordered("a") makes, is R's error as `[.factor`
-        # puts the class back on what it picked, for any subscript, R 4.5.3)
-        from .parse import parse
-        raise RError('adding class "factor" to an invalid object', parse("class(y) <- oldClass(x)")[0])
-    if i is MISSING and not (drop and is_factor(x)):
+    if i is MISSING:
         return x
-    if is_factor(x):
-        # (a factor's elements keep its levels and class, R 4.5.3)
-        if not drop:
-            return _factor_elements(sess, call, x, args[1])
-        # (drop = TRUE: the whole peak, before any new work: the new codes, as long as the elements picked (at most
-        # max(n, length(i)), as `[` itself bounds them), and the used codes' set, their sorted list, their remap and the
-        # new levels, at most one each per level)
-        n = len(x.data)
-        bound = n if i is MISSING else max(n, len(i.data)) if isinstance(i, RVector) else n
-        k = min(bound, len(x.attrs["levels"].data))
-        with mem.reserve(bound, "integer", (3 * k, "integer"), (k, "character")):
-            names = {"names": x.attrs["names"]} if "names" in x.attrs else None
-            picked = RVector("integer", x.data, names) if i is MISSING else index(sess, call, [(None, RVector("integer", x.data, names)), args[1]])
-            codes = picked.data
-            levels = x.attrs["levels"].data
-            # (a code past the levels, as factor("a") + ordered("b") makes, is R's error as it remakes the factor)
-            if any(c is not None and not 1 <= c <= len(levels) for c in codes):
-                from .parse import parse
-                raise RError("malformed factor", parse("as.character.factor(x)")[0])
-            # (only the levels the elements use, in level order; NA stays NA)
-            used = sorted({c for c in codes if c is not None})
-            remap = {c: j + 1 for j, c in enumerate(used)}
-            return make([None if c is None else remap[c] for c in codes], [levels[c - 1] for c in used],
-                        "ordered" in x.attrs["class"].data, picked.attrs.get("names") if picked.attrs else None)
     if has_class(x, "Date") or has_class(x, "difftime"):
         from .dates import bare, one_extent_kept, restore
         return restore(one_extent_kept(index(sess, call, [(None, bare(x)), (None, i)]), x), x)
@@ -193,13 +153,86 @@ def index(sess, call, args):
         return RVector(x.type, data)
 
 
-def _factor_elements(sess, call, x, sub):
-    """A factor's elements at the subscript (name, value) sub, or all of them for MISSING: its levels and class kept."""
+# R's `[.factor` (R 4.5.3, checked as a black box), step by step: its arguments are matched (drop = once, x = would
+# name the factor itself); NextMethod picks the codes (`[.default`'s errors); the class is put back (codes that aren't
+# integers are an invalid object); `if (drop)` is evaluated; then factor() remakes the levels (codes past them are a
+# malformed factor).  Each error has R's call and its "Calls:" frames.
+_IF_DROP = "if (drop) factor(y, exclude = if (anyNA(levels(x))) NULL else NA) else y"
+
+
+def _index_factor(sess, call, args):
+    from .eval import _condition
     from .factors import make
+    from .parse import parse
+    from .values import Lang, sym
+    x = args[0][1]
+    rest = args[1:]
+    if any(name == "x" for name, _ in rest):
+        raise NotSupported("`[` of a factor with an argument named x")
+    drops = [v for name, v in rest if name == "drop"]
+    if len(drops) > 1:
+        err = RError('formal argument "drop" matched by multiple actual arguments', Lang(sym("[.factor"), call.args))
+        err.frames = ["["]
+        raise err
+    subs = [v for name, v in rest if name != "drop"]
+    if len(subs) == 1 and subs[0] is MISSING:
+        subs = []
+    default_call = Lang(sym("[.default"), call.args)
+    if len(subs) > 1:
+        err = RError("incorrect number of dimensions", default_call)
+        err.frames = ["[", "[.factor", "NextMethod"]
+        raise err
+    i = subs[0] if subs else MISSING
+    # (drop's condition is read now, so its reservation can be taken first, but its error raised in R's order)
+    if_drop = parse(_IF_DROP)[0]
+    drop, drop_err = False, None
+    if drops and drops[0] is not MISSING:
+        try:
+            drop = _condition(drops[0], if_drop)
+        except RError as e:
+            drop_err = e
+    levels = x.attrs["levels"].data
     names = {"names": x.attrs["names"]} if "names" in x.attrs else None
-    picked = RVector("integer", x.data, names) if sub is MISSING else index(sess, call, [(None, RVector("integer", x.data, names)), sub])
-    return make(picked.data, list(x.attrs["levels"].data), "ordered" in x.attrs["class"].data,
-                picked.attrs.get("names") if picked.attrs else None)
+    n = len(x.data)
+    # (drop = TRUE: the whole peak, before any new work: the new codes, as long as the elements picked (at most
+    # max(n, length(i)), as `[` itself bounds them), and the used codes' set, their sorted list, their remap and the
+    # new levels, at most one each per level)
+    bound = n if i is MISSING else max(n, len(i.data)) if isinstance(i, RVector) else n
+    k = min(bound, len(levels)) if drop else 0
+    with mem.reserve(bound if drop else 0, "integer", (3 * k, "integer"), (k, "character")):
+        if i is MISSING:
+            picked = RVector("integer", x.data, names)
+        else:
+            try:
+                picked = index(sess, call, [(None, RVector("integer", x.data, names)), (None, i)])
+            except RError as err:
+                if err.call is call:
+                    err.call = default_call
+                    err.frames = ["[", "[.factor", "NextMethod"]
+                raise
+        if x.type != "integer":
+            err = RError('adding class "factor" to an invalid object', parse("class(y) <- oldClass(x)")[0])
+            err.frames = ["[", "[.factor"]
+            raise err
+        if drop_err is not None:
+            drop_err.frames = ["[", "[.factor"]
+            raise drop_err
+        ordered = "ordered" in x.attrs["class"].data
+        picked_names = picked.attrs.get("names") if picked.attrs else None
+        if not drop:
+            if i is MISSING:
+                return x
+            return make(picked.data, list(levels), ordered, picked_names)
+        codes = picked.data
+        if any(c is not None and not 1 <= c <= len(levels) for c in codes):
+            err = RError("malformed factor", parse("as.character.factor(x)")[0])
+            err.frames = ["[ ... [.factor", "factor", "as.character", "as.character.factor"]
+            raise err
+        # (only the levels the elements use, in level order; NA stays NA)
+        used = sorted({c for c in codes if c is not None})
+        remap = {c: j + 1 for j, c in enumerate(used)}
+        return make([None if c is None else remap[c] for c in codes], [levels[c - 1] for c in used], ordered,
+                    picked_names)
 
 
 def _matrix_element(x, subscripts, call):

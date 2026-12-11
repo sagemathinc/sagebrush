@@ -72,3 +72,38 @@ tryCatch(z[], error = function(e) conditionMessage(e))
 u <- factor("c", levels = c("a", "b", "c")) / ordered("b", levels = c("a", "b", "c"))
 tryCatch(u[, drop = TRUE], error = function(e) conditionMessage(e))
 99L
+#-- drop-factor-condition-values
+f <- factor(c("a", "b"))
+f[2, drop = "TRUE"]
+f[2, drop = 1i]
+f[2, drop = matrix(TRUE, 1)]
+f[2, drop = factor("yes")]
+f[2, drop = 0i]
+f[2, drop = "F"]
+f[i = 2]
+#-- drop-factor-condition-errors-caught
+f <- factor(c("a", "b"))
+tryCatch(f[2, drop = NA], error = function(e) conditionMessage(e))
+tryCatch(f[2, drop = c(TRUE, FALSE)], error = function(e) conditionMessage(e))
+tryCatch(f[2, drop = logical(0)], error = function(e) conditionMessage(e))
+tryCatch(f[2, drop = "yes"], error = function(e) conditionMessage(e))
+tryCatch(f[drop = FALSE, drop = FALSE], error = function(e) conditionMessage(e))
+99L
+#-- drop-factor-error-na
+f <- factor(c("a", "b"))
+f[2, drop = NA]
+#-- drop-factor-error-duplicate
+f <- factor(c("a", "b"))
+f[2, drop = TRUE, drop = FALSE]
+#-- drop-factor-error-negative-first
+f <- factor(c("a", "b"))
+f[c(-1, 2), drop = NA]
+#-- drop-factor-error-extra-subscript
+f <- factor(c("a", "b", "c"))
+f[1:2, ]
+#-- drop-factor-error-invalid-object
+z <- factor("a") / ordered("b")
+z[1]
+#-- drop-factor-error-malformed
+z <- factor("a") + ordered("b")
+z[, drop = TRUE]

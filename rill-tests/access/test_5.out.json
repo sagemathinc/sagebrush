@@ -77,6 +77,54 @@
    "status": 0,
    "stderr": "Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"/\" \nWarning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"/\" \n",
    "stdout": "[1] \"adding class \\\"factor\\\" to an invalid object\"\n[1] \"adding class \\\"factor\\\" to an invalid object\"\n[1] \"adding class \\\"factor\\\" to an invalid object\"\n[1] \"adding class \\\"factor\\\" to an invalid object\"\n[1] 99\n"
+  },
+  {
+   "id": "drop-factor-condition-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] b\nLevels: b\n[1] b\nLevels: b\n[1] b\nLevels: b\n[1] b\nLevels: b\n[1] b\nLevels: a b\n[1] b\nLevels: a b\n[1] b\nLevels: a b\n"
+  },
+  {
+   "id": "drop-factor-condition-errors-caught",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"missing value where TRUE/FALSE needed\"\n[1] \"the condition has length > 1\"\n[1] \"argument is of length zero\"\n[1] \"argument is not interpretable as logical\"\n[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n[1] 99\n"
+  },
+  {
+   "id": "drop-factor-error-na",
+   "status": 1,
+   "stderr": "Error in if (drop) factor(y, exclude = if (anyNA(levels(x))) NULL else NA) else y : \n  missing value where TRUE/FALSE needed\nCalls: [ -> [.factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "drop-factor-error-duplicate",
+   "status": 1,
+   "stderr": "Error in `[.factor`(f, 2, drop = TRUE, drop = FALSE) : \n  formal argument \"drop\" matched by multiple actual arguments\nCalls: [\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "drop-factor-error-negative-first",
+   "status": 1,
+   "stderr": "Error in `[.default`(f, c(-1, 2), drop = NA) : \n  only 0's may be mixed with negative subscripts\nCalls: [ -> [.factor -> NextMethod\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "drop-factor-error-extra-subscript",
+   "status": 1,
+   "stderr": "Error in `[.default`(f, 1:2, ) : incorrect number of dimensions\nCalls: [ -> [.factor -> NextMethod\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "drop-factor-error-invalid-object",
+   "status": 1,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"/\" \nError in class(y) <- oldClass(x) : \n  adding class \"factor\" to an invalid object\nCalls: [ -> [.factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "drop-factor-error-malformed",
+   "status": 1,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"+\" \nError in as.character.factor(x) : malformed factor\nCalls: [ ... [.factor -> factor -> as.character -> as.character.factor\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/access/test_5.R",
