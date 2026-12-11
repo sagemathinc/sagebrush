@@ -12,10 +12,13 @@ Content-Security-Policy (web/csp-policy.mts fallbackPolicy) its scripts come onl
 directories below (and from blob: URLs this page makes of bytes it has checked), and it connects only to those two
 hosts.
 
-Each runtime is fetched only when chosen, at an exact version. Its JavaScript is checked against the SHA-384 pinned
-here before it runs. Pyodide checks each package it loads against its lock file's hashes; webR's R.wasm and Pyodide's
-wasm and standard library are fetched from the same immutable version directories. Self-hosting would put these files
-under /vendor/<runtime>/<version>/ on our own origin (the CSP's two CDN entries then become 'self' paths).
+Each runtime is fetched only when chosen, at an exact version. What is pinned: the entry module (pyodide.mjs,
+webr.mjs), checked against the SHA-384 here and imported from those checked bytes. Everything else trusts the CDN:
+the runtime fetches its other files itself (its wasm, standard library, lock file, packages and R library; the
+checks below of pyodide.asm.mjs, webr-worker.js and R.js only catch a changed file early, since the runtime fetches
+them again), so a compromised CDN could run its own code in this frame, which has no more power than a cell's own
+code. Pinning everything means self-hosting: these files under /vendor/<runtime>/<version>/ on our own origin, each
+checked at build time (the CSP's two CDN entries then become 'self' paths).
 
 Licenses: Pyodide is MPL-2.0 and webR ships GNU R (GPL), both as separate, unmodified downloads (William, Dec 11 2026).
 
@@ -162,8 +165,9 @@ __sb_figs
   }
 
   let started = false;
-  addEventListener("message", (e) => {
-    if (started || e.source !== parent || e.data?.sagebrushFallback !== 1 || e.ports.length !== 1 || !(e.data.runtime in PIN)) return;
+  // (only ever as a frame of the site's own page (its origin is this URL's): opened by itself, nothing starts)
+  if (parent !== self) addEventListener("message", (e) => {
+    if (started || e.source !== parent || e.origin !== location.origin || e.data?.sagebrushFallback !== 1 || e.ports.length !== 1 || !(e.data.runtime in PIN)) return;
     started = true;
     const port = e.ports[0];
     const say = (text) => port.postMessage({ t: "loading", text: String(text) });

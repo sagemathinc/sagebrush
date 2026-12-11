@@ -153,7 +153,33 @@ function checkSite(dir, label) {
   const text = headersFor(dir), n = policiesOf(text).length, w = scriptWrong(text);
   for (const p of w.slice(0, 20)) console.log(`     ${label} ${p}: ${scriptSrcProblems(kindOf(p), policiesOf(text).find(([q]) => q === p)[1]).join("; ")}`);
   ok(n > 0 && w.length === 0, `${label}: all ${n} policies' script-src exactly as allowed, no other site's (${w.length} wrong)`);
+  // (a site with the fallback frame: exactly one policy for it, exactly as allowed)
+  if (!existsSync(join(dir, "fallback", "index.html"))) return;
+  const fb = policiesOf(text).filter(([p]) => p === "/fallback/*").map(([, v]) => v);
+  const fbWrong = fb.length === 1 ? fallbackProblems(fb[0]) : [`${fb.length} policies for /fallback/*`];
+  ok(fbWrong.length === 0, `${label}: the fallback frame's whole policy exactly as allowed, its sandbox included (${fbWrong.join("; ") || "ok"})`);
 }
+// The fallback runtimes' frame (/fallback/*, fallbackPolicy): every directive exactly, the script-src's hashes aside.
+// Its sandbox directive keeps the page at an opaque origin even opened by itself or framed without the attribute.
+const FALLBACK_POLICY = [
+  "default-src 'none'",
+  "script-src 'unsafe-eval' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/pyodide/v314.0.8/full/ https://webr.r-wasm.org/v0.6.1/",
+  "worker-src blob: https://cdn.jsdelivr.net/pyodide/v314.0.8/full/ https://webr.r-wasm.org/v0.6.1/",
+  "connect-src https://cdn.jsdelivr.net/pyodide/v314.0.8/full/ https://webr.r-wasm.org/v0.6.1/",
+  "img-src blob: data:",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "sandbox allow-scripts",
+  "frame-ancestors 'self'",
+];
+export function fallbackProblems(csp) {
+  const got = csp.split(";").map((x) => x.trim().replace(/\s+/g, " ")).filter(Boolean).map((d) => (/^script-src /.test(d) ? d.split(" ").filter((t) => !/^'sha256-[A-Za-z0-9+/]+=*'$/.test(t)).join(" ") : d));
+  return [...got.filter((d) => !FALLBACK_POLICY.includes(d)).map((d) => `unexpected: ${d}`), ...FALLBACK_POLICY.filter((d) => !got.includes(d)).map((d) => `missing: ${d}`)];
+}
+// (the check itself: a policy without the sandbox, or with another host, is refused)
+ok(fallbackProblems(FALLBACK_POLICY.join("; ")).length === 0, "checker: the fallback policy as allowed passes");
+ok(fallbackProblems(FALLBACK_POLICY.filter((d) => !d.startsWith("sandbox")).join("; ")).join() === "missing: sandbox allow-scripts", "checker: a fallback policy without its sandbox is refused");
+ok(fallbackProblems(FALLBACK_POLICY.map((d) => (d.startsWith("connect-src") ? d + " https:" : d)).join("; ")).length === 2, "checker: a fallback policy connecting anywhere else is refused");
 
 // web/csp.ts and its imports copied, with web/csp-policy.mts (or web/csp.ts) changed by `edit` (a mutation
 // control): its headersFor

@@ -73,9 +73,18 @@ export class FallbackKernel {
       return;
     }
     if (!sink) return;
+    if (d.t === "done") { f.runs.delete(d.id); f.sizes?.delete(d.id); sink.done(Number(d.ms) || 0); return; }
+    // (at most OUTPUT_CAP of a run's output shown; past it, one note and nothing more of that run)
+    const size = d.t === "out" ? String(d.text ?? "").length : d.t === "display" && d.bundle && typeof d.bundle === "object" ? JSON.stringify(d.bundle).length : 0;
+    f.sizes ??= new Map();
+    const had = f.sizes.get(d.id) ?? 0;
+    f.sizes.set(d.id, had + size);
+    if (had + size > OUTPUT_CAP) {
+      if (had <= OUTPUT_CAP) sink.out(`\n(more output than ${OUTPUT_CAP / 2 ** 20} MB: the rest isn't shown)\n`, true);
+      return;
+    }
     if (d.t === "out") sink.out(String(d.text ?? ""), !!d.err);
-    else if (d.t === "display" && d.bundle && typeof d.bundle === "object") sink.display(d.bundle);
-    else if (d.t === "done") { f.runs.delete(d.id); sink.done(Number(d.ms) || 0); }
+    else if (d.t === "display" && size) sink.display(d.bundle);
   }
   execute(code, opts, sink) {
     const mode = FALLBACK_MODES[opts?.mode];
@@ -112,6 +121,7 @@ export class FallbackKernel {
     this.generation++;
   }
 }
+const OUTPUT_CAP = 16 * 2 ** 20;
 const FALLBACK_LABEL = { pyodide: FALLBACK_MODES.cpython.label, webr: FALLBACK_MODES.gnur.label };
 
 /** One kernel for the notebook: a fallback mode's cells (and questions) go to `fallback`; everything else to `inner`,
