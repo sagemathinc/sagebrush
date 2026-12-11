@@ -970,3 +970,49 @@ RangeIndex(start=0, stop=2, step=1, name='nm')
 ['RangeIndex(start=1, stop=3, step=1)', 'RangeIndex(start=1, stop=3, step=1)']
 == empty.range 2
 ["Index([1, 2, 3], dtype='int64')", "Index([1, 2, 3], dtype='int64')"]
+== tuple.add 0
+('Index', '', [Timestamp('2024-01-01 00:00:00'), NaT, ('NaT',), 'other'], [nan, nan, nan, nan], 'KeyError')
+== tuple.radd 0
+('Index', '', [('NaT',), 'other', Timestamp('2024-01-01 00:00:00'), NaT], [nan, nan, nan, nan], 'KeyError')
+== tuple.sub-fill 0
+('Index', '', [Timestamp('2024-01-01 00:00:00'), NaT, ('NaT',), None], [1.0, 2.0, -10.0, -20.0], 'KeyError')
+== tuple.add 1
+('Index', '', [Timestamp('2024-01-01 00:00:00'), NaT, ('None',), 'other'], [nan, nan, nan, nan], 'KeyError')
+== tuple.radd 1
+('Index', '', [('None',), 'other', Timestamp('2024-01-01 00:00:00'), NaT], [nan, nan, nan, nan], 'KeyError')
+== tuple.sub-fill 1
+('Index', '', [Timestamp('2024-01-01 00:00:00'), NaT, ('None',), None], [1.0, 2.0, -10.0, -20.0], 'KeyError')
+== tuple.add 2
+('Index', '', [Timestamp('2024-01-01 00:00:00'), NaT, ('NaN',), 'other'], [nan, nan, nan, nan], 'KeyError')
+== tuple.radd 2
+('Index', '', [('NaN',), 'other', Timestamp('2024-01-01 00:00:00'), NaT], [nan, nan, nan, nan], 'KeyError')
+== tuple.sub-fill 2
+('Index', '', [Timestamp('2024-01-01 00:00:00'), NaT, ('NaN',), 'z'], [1.0, 2.0, -10.0, -20.0], 'KeyError')
+== reindex.missing 0
+[nan, 8.0]
+== reindex.missing-assign 0
+[('v', [1, 2], 'int64'), ('x', [nan, 8.0], 'float64')]
+== reindex.missing 1
+[nan, nan]
+== reindex.missing-assign 1
+[('v', [1, 2], 'int64'), ('x', [nan, nan], 'float64')]
+== reindex.missing 2
+[nan, 8.0]
+== reindex.missing-assign 2
+[('v', [1, 2], 'int64'), ('x', [nan, 8.0], 'float64')]
+== reindex.missing 3
+!! ValueError: cannot reindex on an axis with duplicate labels
+== reindex.missing-assign 3
+!! ValueError: cannot reindex on an axis with duplicate labels
+== reindex.missing 4
+!! ValueError: cannot reindex on an axis with duplicate labels
+== reindex.missing-assign 4
+!! ValueError: cannot reindex on an axis with duplicate labels
+== reindex.missing 5
+!! ValueError: cannot reindex on an axis with duplicate labels
+== reindex.missing-assign 5
+!! ValueError: cannot reindex on an axis with duplicate labels
+== concat1.nat-repeated
+[4.0, 11.0]
+== concat1.nat-repeated-rev
+[11.0, 4.0]

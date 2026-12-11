@@ -767,8 +767,9 @@ class Series(object):
         Repeated labels here are pandas' ValueError, unless index is this
         very index."""
         from . import _pd_category as CT
-        if found is None and not self._pd_index.is_unique:
-            # (pandas 3.1 refuses before looking any label up)
+        from ._pd_index import exact_unique
+        if found is None and not exact_unique(self._pd_index):
+            # (pandas 3.1 refuses before looking any label up; a None, a NaN and a NaT are three labels there)
             if not self._pd_index.equals(index):
                 raise ValueError("cannot reindex on an axis with duplicate labels")
             found = list(range(len(self)))

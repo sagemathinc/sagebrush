@@ -310,3 +310,19 @@ case("empty.names", lambda: [(r.index.name, r.index.tolist()) for e in [pd.Serie
                              for r in [pd.Series([1.0, 2.0], index=pd.DatetimeIndex(["2024-01-03", "2024-01-02"], name="t")) + e, e + pd.Series([1.0, 2.0], index=pd.DatetimeIndex(["2024-01-03", "2024-01-02"], name="t"))]])
 for k, idx in enumerate([pd.RangeIndex(2), pd.RangeIndex(2, 0, -1), pd.Index([3, 1, 2])]):
     case("empty.range %d" % k, lambda: [repr((pd.Series([1.0, 2.0, 3.0][:len(idx)], index=idx) + e()).index) for e in [EMPTY[4][1], EMPTY[0][1]]])
+# A tuple label such as ("NaT",) is its own label beside NaT, None and NaN in an object join
+TUP = [("NaT",), ("None",), ("NaN",)]
+for k, t in enumerate(TUP):
+    case("tuple.add %d" % k, lambda: shown(two().astype(float) + pd.Series([10.0, 20.0], index=pd.Index([t, "other"], dtype=object)), False))
+    case("tuple.radd %d" % k, lambda: shown(pd.Series([10.0, 20.0], index=pd.Index([t, "other"], dtype=object)) + two().astype(float), False))
+    case("tuple.sub-fill %d" % k, lambda: shown(two().astype(float).sub(pd.Series([10.0, 20.0], index=pd.Index([t, "z" if k == 2 else None], dtype=object)), fill_value=0), False))
+# Reindexing by a DatetimeIndex: None, NaN and NaT are three labels, not repeats; two of one kind repeat
+for k, labs in enumerate([[None, pd.NaT], [None, float("nan")], [float("nan"), pd.NaT], [None, None], [pd.NaT, pd.NaT], [float("nan"), float("nan")]]):
+    case("reindex.missing %d" % k, lambda: pd.Series(pd.Series([7, 8], index=pd.Index(labs, dtype=object)), index=pd.DatetimeIndex(["2024-01-01", None])).tolist())
+    case("reindex.missing-assign %d" % k, lambda: cols(pd.DataFrame({"v": [1, 2]}, index=pd.DatetimeIndex(["2024-01-01", None])).assign(
+        x=pd.Series([7, 8], index=pd.Index(labs, dtype=object)))))
+# concat(axis=1) with a repeated NaT label: the dated row is still found
+REP = lambda: pd.Series([4.0, 5.0, 6.0], index=pd.DatetimeIndex(["2024-01-01", None, None]))
+ONE = lambda: pd.Series([11.0], index=pd.DatetimeIndex(["2024-01-01"]))
+case("concat1.nat-repeated", lambda: pd.concat([REP(), ONE()], axis=1).loc["2024-01-01"].tolist())
+case("concat1.nat-repeated-rev", lambda: pd.concat([ONE(), REP()], axis=1).loc["2024-01-01"].tolist())

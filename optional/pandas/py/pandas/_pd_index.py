@@ -485,13 +485,23 @@ def as_join_times(index, dates_only=False):
     return times
 
 
+_NAT_KEY, _NONE_KEY, _NAN_KEY = object(), object(), object()
+
+
 def _exact(v):
-    # (a label as an object index of pandas' keeps it: NaT, None and NaN three different labels)
+    # (a label as an object index of pandas' keeps it: NaT, None and NaN three different labels, each a key no
+    # label can equal, so a tuple label such as ("NaT",) stays its own)
     if v is NaT:
-        return ("NaT",)
+        return _NAT_KEY
     if v is None:
-        return ("None",)
-    return ("NaN",) if is_missing(v) else v
+        return _NONE_KEY
+    return _NAN_KEY if is_missing(v) else v
+
+
+def exact_unique(index):
+    """pandas 3.1's is_unique of index's labels: None, NaN and NaT each a
+    different label (two NaN, two None or two NaT repeat)."""
+    return len(set(_exact(v) for v in index.tolist())) == len(index)
 
 
 def _increasing(labels):

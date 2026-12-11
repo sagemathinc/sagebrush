@@ -176,9 +176,10 @@ def _aligned(col, old, new):
     for lab in new.tolist():
         try:
             if lab is NaT and isinstance(old, DatetimeIndex):
-                # (a NaT label finds old's NaT, as pandas' get_indexer of times)
+                # (a NaT label finds old's one NaT, as pandas' get_indexer of times; a repeated NaT is looked up
+                # as before, missing)
                 p = [i for i, v in enumerate(old.tolist()) if v is NaT]
-                p = p[0] if len(p) == 1 else p if p else old._pd_positions(lab)
+                p = p[0] if len(p) == 1 else old._pd_positions(lab)
             else:
                 p = old._pd_positions(lab)
         except KeyError:
