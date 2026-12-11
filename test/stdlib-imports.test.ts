@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import * as C from "../src/compile";
 
 // What networkx imports from the standard library: ast.literal_eval (CPython's, over the node classes built from
 // Sagebrush's parser), queue (CPython's, with _queue's Empty and SimpleQueue), hashlib's blake2b and blake2s, bz2 (its
@@ -104,10 +105,37 @@ test("-m: files() is the run module's directory and relative imports work; a scr
     assert.equal(run("-m", "pkg.__main__"), "pkg 'pkg'");
     assert.equal(run("-m", "pkg.sub.m"), "sub 'pkg.sub'");
     assert.equal(run("-m", "top"), `${basename(dir)} ''`);
-    const script = "import importlib.resources as r\nprint(repr(__package__))\ntry:\n    r.files()\nexcept AttributeError as e:\n    print('AttributeError', e)\n";
+    const refused = "AttributeError 'NoneType' object has no attribute 'name'";
+    const script = "import importlib.resources as r\ntry:\n    print(r.files().name)\nexcept AttributeError as e:\n    print('AttributeError', e)\n";
     writeFileSync(join(dir, "script.py"), script);
-    assert.equal(run("script.py"), "None\nAttributeError 'NoneType' object has no attribute 'name'");
-    assert.equal(run("-c", script), "None\nAttributeError 'NoneType' object has no attribute 'name'");
+    assert.equal(run("script.py"), refused);
+    assert.equal(run("-c", script), refused);
+    assert.equal(execFileSync(process.execPath, [CLI], { cwd: dir, input: script, encoding: "utf8" }).trim(), refused);
+    // (PEP 366: a script that sets its own __package__ is still a script, with no spec: refused, as CPython's)
+    writeFileSync(join(dir, "pep366.py"), "if not __package__:\n    __package__ = 'pkg'\n" + script);
+    assert.equal(run("pep366.py"), refused);
+    // (a direct relative __import__ from a script, -c or stdin: CPython's ImportError, never a lookup under __main__)
+    const rel = "try:\n    __import__('sibling', globals(), locals(), (), 1)\nexcept ImportError as e:\n    print(type(e).__name__, e)\n";
+    const noParent = "ImportError attempted relative import with no known parent package";
+    writeFileSync(join(dir, "rel.py"), rel);
+    assert.equal(run("rel.py"), noParent);
+    assert.equal(run("-c", rel), noParent);
+    assert.equal(execFileSync(process.execPath, [CLI], { cwd: dir, input: rel, encoding: "utf8" }).trim(), noParent);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// (a file run as __main__ some other way than -m, as the Terminal's `python FILE` runs it (web/term-run.ts:
+// execModule(source, file, "__main__")), is a script: files() refused, as CPython's)
+test("files() refuses a __main__ that -m didn't run, whoever ran it", async () => {
+  await C.initParser();
+  C.R.importModule("sys").path.push(C.libDir());
+  const dir = mkdtempSync(join(tmpdir(), "sb-resources-term-"));
+  try {
+    const src = "from importlib.resources import files\ntry:\n    got = files().is_dir()\nexcept AttributeError as e:\n    got = 'AttributeError ' + str(e)\n";
+    const m = C.execModule(src, join(dir, "probe.py"), "__main__");
+    assert.equal(m.got, "AttributeError 'NoneType' object has no attribute 'name'");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

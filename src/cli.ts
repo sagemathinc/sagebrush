@@ -15,7 +15,7 @@ import { isatty } from "tty";
 import * as readline from "readline";
 import { PassThrough } from "stream";
 import { oneLine } from "./terminal-text";
-import { initParser, compile, execModule, R, libDir, findModuleSource, packageModuleNames, installPackageSet, coreBuildId, reservedNames } from "./compile";
+import { initParser, compile, execModule, R, libDir, findModuleSource, markRunByDashM, packageModuleNames, installPackageSet, coreBuildId, reservedNames } from "./compile";
 import { prepareSet } from "./pkgcache";
 import { magmaToPython, magmaIsIncomplete, MagmaSyntaxError, magmaSyntaxMessage, type Recover } from "./magma";
 import { installMagmaCompile } from "./magma-builtin";
@@ -410,8 +410,6 @@ const opts = () => ({ sage });
 function mainModule(file: string): any {
   const m = R.newModule("__main__");
   m.__file__ = file;
-  // (a script's, -c's and stdin's __main__ has no package, as CPython's: None)
-  m.__package__ = null;
   m.__builtins__ = R.builtins;
   R.dictSet(R.sysModules, "__main__", m);
   if (sage) R.loader.exec("import _sage_lazy as _sage_lazy_; _sage_lazy_.session(globals()); del _sage_lazy_\n", m, "exec", "<sage>");
@@ -1235,7 +1233,7 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
     }
     code = guarded(() => {
       // (made: the module as soon as it exists, so that -i after a program that raised has what it defined)
-      main = execModule(source, filename, "__main__", false, sageFile, (m) => (main = m), undefined, null);
+      main = execModule(source, filename, "__main__", false, sageFile, (m) => (main = m));
     });
   } else if (!interactive && isRill(null)) {
     // R on stdin (or `--r -`): a program, as `Rscript -` runs one
@@ -1325,8 +1323,8 @@ function flushFiles() {
 }
 
 // `-m name`: find the module's source along sys.path and run it as __main__, with runpy's __package__: the package
-// itself when a package's __main__ runs, else the module's parent ("" at the top level). Relative imports read it, and
-// importlib.resources.files() tells a -m run from a script's (None) by it.
+// itself when a package's __main__ runs, else the module's parent ("" at the top level), which relative imports read;
+// and marked as -m's run, for importlib.resources.files() (markRunByDashM).
 function execModuleAsMain(name: string): any {
   const found = findModuleSource(name);
   if (found === null) {
@@ -1336,7 +1334,7 @@ function execModuleAsMain(name: string): any {
   R.importModule("sys").argv[0] = found[1];
   const ranMain = basename(found[1]) === "__main__.py" && name.split(".").pop() !== "__main__";
   const pkg = ranMain ? name : name.includes(".") ? name.slice(0, name.lastIndexOf(".")) : "";
-  return execModule(found[0], found[1], "__main__", false, undefined, undefined, undefined, pkg);
+  return execModule(found[0], found[1], "__main__", false, undefined, markRunByDashM, undefined, pkg);
 }
 
 // (a local gateway's native session host, src/local-gateway.ts processPort: its own process, so one native engine
