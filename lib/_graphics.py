@@ -1064,15 +1064,17 @@ class Polygon(Primitive):
         return [(self.xs[a:b], self.ys[a:b]) for a, b in zip(starts, ends)]
 
     def svg(self, P):
+        # (each outline its own path, painted in turn as matplotlib paints a collection's polygons: an overlap
+        # painted twice, never cancelled by the other's winding)
+        return "".join(self._svg_ring(P, xs, ys) for xs, ys in self.rings())
+
+    def _svg_ring(self, P, xs, ys):
         o = self.options
-        d = ""
-        for xs, ys in self.rings():
-            pts = [P.map(x, y) for x, y in zip(xs, ys)]
-            pts = [p for p in pts if p is not None]
-            if len(pts) >= 2:
-                d += "M" + "L".join(_fmt(x) + " " + _fmt(y) for x, y in pts) + "Z"
-        if not d:
+        pts = [P.map(x, y) for x, y in zip(xs, ys)]
+        pts = [p for p in pts if p is not None]
+        if len(pts) < 2:
             return ""
+        d = "M" + "L".join(_fmt(x) + " " + _fmt(y) for x, y in pts) + "Z"
         fill = to_color(o.get("color"), "#1f77b4") if o.get("fill", True) else "none"
         edge = to_color(o.get("edgecolor"))
         a = o.get("alpha")

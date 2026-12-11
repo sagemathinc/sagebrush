@@ -1248,56 +1248,79 @@ def _handle_prim(h):
     return p
 
 
+def _fill_between_given(v):
+    """v as NumPy reads it: an array as it is, a buffer (array.array, memoryview) or any other sequence (a deque, a
+    bytearray) as its items, a single value as it is"""
+    import numpy as np
+    if isinstance(v, np.ndarray) or isinstance(v, (str, bytes)):
+        return v
+    if hasattr(v, "tolist") and not isinstance(v, np.generic):
+        return v.tolist()
+    if np.iterable(v):
+        return list(v)
+    return v
+
+
 def _fill_between_array(v, name):
-    """one of fill_between's x, y1, y2 as a 1-D float array (a single value a 0-d one), matplotlib's errors; strings
-    and dates refused (matplotlib's unit conversion, categories and dates, isn't in Sagebrush yet: drawn as numbers
-    they would be in the wrong place)"""
+    """one of fill_between's x, y1, y2 as a 1-D array of its own type (a single value a 0-d one), matplotlib's
+    errors; strings and dates refused (matplotlib's unit conversion, categories and dates, isn't in Sagebrush yet:
+    drawn as numbers they would be in the wrong place)"""
     import datetime
     import numpy as np
-    a = np.asarray(v)
+    a = np.asarray(_fill_between_given(v))
     if a.dtype.kind in "USM" or (a.dtype.kind == "O" and any(isinstance(e, (str, bytes, datetime.date))
                                                                for e in a.reshape(-1).tolist())):
         raise NotImplementedError("fill_between of strings or dates (matplotlib's unit conversion: categories, "
                                   "dates) is not in Sagebrush yet")
     if a.ndim > 1:
         raise ValueError("%r is not 1-dimensional" % name)
-    return a.astype(float)
+    return a
+
+
+def _fill_between_float(a):
+    """an array's values as doubles, a complex one's real parts (as matplotlib draws them)"""
+    import numpy as np
+    return (a.real if a.dtype.kind == "c" else a).astype(float)
 
 
 def _fill_between_rings(x, y1, y2, where, interpolate, step):
-    """The polygons of fill_between(x, y1, y2, where=, interpolate=, step=), each a list of (x, y) vertices, and the
-    data limits (x min, x max, y min, y max) of the points filled (None when there are none). Ported from
-    matplotlib 3.11.1 (FillBetweenPolyCollection._make_verts, _get_data_mask, _validate_shapes,
-    _make_verts_for_region, _get_interpolating_points and cbook's contiguous_regions and pts_to_*step),
-    matplotlib License (PSF-based), NOTICE.md: a point is left out when any of its values is not finite, as
-    matplotlib's masked_invalid leaves it out."""
+    """The polygons of fill_between(x, y1, y2, where=, interpolate=, step=), each a list of (x, y) vertices, the
+    data limits (x min, x max, y min, y max) of the points filled (None when there are none), and those points' x
+    and y values (each (x, y1) and (x, y2), for a log axis's limits). Ported from matplotlib 3.11.1
+    (FillBetweenPolyCollection._make_verts, _get_data_mask, _validate_shapes, _make_verts_for_region,
+    _get_interpolating_points and cbook's contiguous_regions and pts_to_*step), matplotlib License (PSF-based),
+    NOTICE.md: a point is left out when any of its values is not finite, as matplotlib's masked_invalid leaves it
+    out; the curves' difference and the steps' midpoints in the arrays' own types, as NumPy computes them."""
     import numpy as np
-    t, f1, f2 = (_fill_between_array(v, k) for v, k in ((x, "x"), (y1, "y1"), (y2, "y2")))
-    for name, a in (("y1", f1), ("y2", f2)):
-        if t.size > 1 and a.size > 1 and t.size != a.size:
-            raise ValueError("'x' has size %d, but %r has an unequal size of %d" % (t.size, name, a.size))
+    tn, f1n, f2n = (_fill_between_array(v, k) for v, k in ((x, "x"), (y1, "y1"), (y2, "y2")))
+    for name, a in (("y1", f1n), ("y2", f2n)):
+        if tn.size > 1 and a.size > 1 and tn.size != a.size:
+            raise ValueError("'x' has size %d, but %r has an unequal size of %d" % (tn.size, name, a.size))
     if where is None:
         keep = True
     else:
-        keep = np.asarray(where, dtype=bool)
-        if keep.size != t.size:
-            raise ValueError("where size (%d) does not match 'x' size (%d)" % (keep.size, t.size))
+        keep = np.asarray(_fill_between_given(where), dtype=bool)
+        if keep.size != tn.size:
+            raise ValueError("where size (%d) does not match 'x' size (%d)" % (keep.size, tn.size))
         if keep.ndim > 1:
             # (as matplotlib's indexing of x by it)
             raise IndexError("too many indices for array: array is 1-dimensional, but %d were indexed" % keep.ndim)
-    # (a curve's value not finite masks its difference too, as matplotlib's: badf; any of the three, the point)
-    badf = ~np.isfinite(f1) | ~np.isfinite(f2)
-    bad = ~np.isfinite(t) | badf
-    t, f1, f2, bad, badf = np.broadcast_arrays(np.atleast_1d(t), f1, f2, bad, badf)
+    # (a curve's value not finite masks its difference too, as matplotlib's: badf; any of the three, the point; a
+    # complex value not finite in either part)
+    badf = ~np.isfinite(f1n) | ~np.isfinite(f2n)
+    bad = ~np.isfinite(tn) | badf
+    tn, f1n, f2n, bad, badf = np.broadcast_arrays(np.atleast_1d(tn), f1n, f2n, bad, badf)
     mask = keep & ~bad
-    t, f1, f2, badf, mask = (np.asarray(a).reshape(-1) for a in (t, f1, f2, badf, mask))
+    tn, f1n, f2n, badf, mask = (np.asarray(a).reshape(-1) for a in (tn, f1n, f2n, badf, mask))
+    t, f1, f2 = (_fill_between_float(a) for a in (tn, f1n, f2n))
     tl, f1l, f2l, badl, maskl = t.tolist(), f1.tolist(), f2.tolist(), badf.tolist(), mask.tolist()
     kept = [i for i, m in enumerate(maskl) if m]
-    data_bbox = None
+    data_bbox, points = None, ([], [])
     if kept:
         xsk = [tl[i] for i in kept]
         ysk = [f1l[i] for i in kept] + [f2l[i] for i in kept]
         data_bbox = (min(xsk), max(xsk), min(ysk), max(ysk))
+        points = (xsk + xsk, ysk)
     regions, i, n = [], 0, len(maskl)
     while i < n:
         if maskl[i]:
@@ -1323,7 +1346,9 @@ def _fill_between_rings(x, y1, y2, where, interpolate, step):
                 return tl[im1], f1l[im1]
             if badl[im1]:
                 return tl[idx], f1l[idx]
-        diff = [a - b for a, b in zip(f1s, f2l[im1:idx + 1])]
+        # (the difference in the curves' own type, as NumPy subtracts them: an unsigned one wraps around, a boolean
+        # one is refused)
+        diff = _fill_between_float(np.asarray(f1n[im1:idx + 1] - f2n[im1:idx + 1])).tolist()
         rt = root(0, diff, ts)
         return rt, root(rt, ts, f1s)
 
@@ -1338,7 +1363,9 @@ def _fill_between_rings(x, y1, y2, where, interpolate, step):
             ya = [v for k in range(m) for v in ((a[k],) if k == 0 else (a[k - 1], a[k]))]
             yb = [v for k in range(m) for v in ((b[k],) if k == 0 else (b[k - 1], b[k]))]
         elif step == "mid":
-            xs = [ts[0]] + [v for k in range(m - 1) for v in ((ts[k] + ts[k + 1]) / 2,) * 2] + [ts[-1]]
+            # (the midpoints in x's own type, as NumPy adds them: an unsigned one wraps around, booleans or'ed)
+            mids = _fill_between_float(np.asarray((tn_r[:-1] + tn_r[1:]) / 2)).tolist() if m > 1 else []
+            xs = [ts[0]] + [v for k in range(m - 1) for v in (mids[k],) * 2] + [ts[-1]]
             ya = [v for k in range(m) for v in (a[k], a[k])]
             yb = [v for k in range(m) for v in (b[k], b[k])]
         else:
@@ -1348,6 +1375,7 @@ def _fill_between_rings(x, y1, y2, where, interpolate, step):
     rings = []
     for i0, i1 in regions:
         ts, a, b = tl[i0:i1], f1l[i0:i1], f2l[i0:i1]
+        tn_r = tn[i0:i1]
         if step is not None:
             ts, a, b = stepped(ts, a, b)
         if interpolate:
@@ -1356,7 +1384,7 @@ def _fill_between_rings(x, y1, y2, where, interpolate, step):
             # (down to y2 at both ends, a single y2 too)
             first, last = (ts[0], b[0]), (ts[-1], b[-1])
         rings.append([first] + list(zip(ts, a)) + [last] + list(zip(ts[::-1], b[::-1])))
-    return rings, data_bbox
+    return rings, data_bbox, points
 
 
 class _Artist:
@@ -2845,7 +2873,7 @@ class Axes:
             sage: [p.vertices.tolist() for p in ax.fill_between([0, 1, 2, 3], [1, 1, 1, 1], where=[1, 1, 0, 0]).get_paths()]
             [[[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [1.0, 0.0], [0.0, 0.0], [0.0, 0.0]]]
         """
-        rings, data_bbox = _fill_between_rings(x, y1, y2, where, interpolate, step)
+        rings, data_bbox, points = _fill_between_rings(x, y1, y2, where, interpolate, step)
         xs = [v[0] for r in rings for v in r]
         ys = [v[1] for r in rings for v in r]
         starts, at = [], 0
@@ -2856,6 +2884,8 @@ class Axes:
         col = self._color(color if color is not None else kw.get("facecolor"), True)
         p = Polygon(xs, ys, color=col if alpha is None else _opaque(col), alpha=alpha, label=label, rings=starts,
                     data_bbox=data_bbox)
+        # (a log axis's limits from the points filled, not the polygons' crossings, as matplotlib's data limits)
+        p._plotted_xs, p._plotted_ys = points
         # (the color as given, for a legend handle's getters: exact, not read back from its CSS)
         given = color if color is not None else kw.get("facecolor")
         if given is not None:

@@ -40,7 +40,7 @@ test("fill_between: strings and dates refused, not drawn as numbers; a gap drawn
       "print(len(path), path[0].count('M') if path else 0)",
     ].join("\n") + "\n");
     const got = execFileSync(process.execPath, [CLI, f], { encoding: "utf8" });
-    assert.equal(got, "refused\nrefused\nrefused\n1 2\n");
+    assert.equal(got, "refused\nrefused\nrefused\n2 1\n");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
