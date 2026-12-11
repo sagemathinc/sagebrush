@@ -518,6 +518,20 @@ class object_(generic):
 
 
 _np.register_object(object_)
+# (np.generic, np.float16 (refused) and NumPy 2.5.1's TypeError for each abstract scalar type as a dtype, a
+# subclass of one too)
+_np.register_generic(generic, float16, (
+    (generic, "Converting `np.generic` to a dtype is not allowed."),
+    (flexible, "Converting `np.generic` to a dtype is not allowed."),
+    (number, "Converting `np.inexact` or `np.floating` to a dtype not allowed"),
+    (inexact, "Converting `np.inexact` or `np.floating` to a dtype not allowed"),
+    (floating, "Converting `np.inexact` or `np.floating` to a dtype not allowed"),
+    (integer, "Converting 'np.integer' or 'np.signedinteger' to a dtype is not allowed"),
+    (signedinteger, "Converting 'np.integer' or 'np.signedinteger' to a dtype is not allowed"),
+    (unsignedinteger, "Converting `np.unsignedinteger` to a dtype is not allowed"),
+    (complexfloating, "Converting `np.complex` to a dtype is not allowed."),
+    (character, "Converting `np.character` to a dtype is not allowed"),
+))
 
 
 
@@ -617,20 +631,14 @@ class iinfo:
         return "iinfo(min=%d, max=%d, dtype=%s)" % (self.min, self.max, self.dtype)
 
 
-_SUBDTYPE_KINDS = []
-
-
 def issubdtype(arg1, arg2):
-    # (the table made once, at the first call, when every name in it is bound)
-    if not _SUBDTYPE_KINDS:
-        _SUBDTYPE_KINDS.append({number: "biufc", integer: "iu", signedinteger: "i", unsignedinteger: "u",
-                                inexact: "fc", floating: "f", complexfloating: "c", generic: "biufcU", bool_: "b",
-                                flexible: "U", character: "U", str_: "U"})
-    kinds = _SUBDTYPE_KINDS[0]
-    k = dtype(arg1).kind
-    if arg2 in kinds:
-        return k in kinds[arg2]
-    return dtype(arg1) == dtype(arg2)
+    # (as NumPy's: each argument a scalar type, or converted to a dtype once, in order, and its type taken; then
+    # the subclass test, so np.issubdtype('U3', 'U5') is True)
+    if not (isinstance(arg1, type) and issubclass(arg1, generic)):
+        arg1 = dtype(arg1).type
+    if not (isinstance(arg2, type) and issubclass(arg2, generic)):
+        arg2 = dtype(arg2).type
+    return issubclass(arg1, arg2)
 
 
 def result_type(*arrays_and_dtypes):
@@ -643,11 +651,45 @@ def promote_types(type1, type2):
     return _np.result_type(dtype(type1), dtype(type2))
 
 
+_CASTINGS = ("no", "equiv", "safe", "same_kind", "unsafe")
+# (same_kind's order of the number kinds: a cast to a later kind, or within one, is allowed; uint to int too, never
+# int to uint)
+_KIND_RANK = {"b": 0, "u": 1, "i": 2, "f": 3, "c": 4}
+
+
 def can_cast(from_, to, casting="safe"):
-    a, b = dtype(from_), dtype(to)
+    # (to converted first, then casting checked, as NumPy's argument parsing does; from_ last)
+    b = dtype(to)
+    # (casting a str or bytes, as NumPy's argument parser takes; any other type a TypeError; a subclass's own
+    # value, read through the base type's methods, never its overrides)
+    if isinstance(casting, bytes):
+        mode = bytes.decode(casting, "latin-1")
+    elif isinstance(casting, str):
+        mode = str.__str__(casting)
+    else:
+        raise TypeError("casting must be str, not %s" % type(casting).__name__)
+    if mode not in _CASTINGS:
+        raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
+    casting = mode
+    a = from_.dtype if isinstance(from_, ndarray) else dtype(from_)
     if a == b or casting == "unsafe":
         return True
-    return _np.result_type(a, b) == b
+    # (an unsized string target, str or 'U0', takes any string of its kind, in every mode)
+    if a.kind == b.kind and b.kind in "SU" and b.itemsize == 0:
+        return True
+    if casting in ("no", "equiv"):
+        return False
+    # (anything to object; a string to a string by its length, safely, or to any string for same_kind)
+    if b.kind == "O":
+        return True
+    if a.kind == b.kind == "U":
+        return casting == "same_kind" or a.itemsize <= b.itemsize
+    if _np.result_type(a, b) == b:
+        return True
+    if casting == "same_kind":
+        ka, kb = a.kind, b.kind
+        return ka in _KIND_RANK and kb in _KIND_RANK and _KIND_RANK[ka] <= _KIND_RANK[kb]
+    return False
 
 
 # ------------------------------------------------------------------ creation
@@ -4920,9 +4962,15 @@ def array_equal(a1, a2, equal_nan=False):
     a1, a2 = asarray(a1), asarray(a2)
     if a1.shape != a2.shape:
         return False
-    if equal_nan:
-        return _builtins.bool(all((a1 == a2) | (isnan(a1) & isnan(a2))))
-    return _builtins.bool(all(a1 == a2))
+    if not equal_nan:
+        return _builtins.bool(all(a1 == a2))
+    # (as NumPy's: an array is equal to itself, whatever it holds (an object
+    # array too, isnan of which is an error); bools and ints hold no nan)
+    if a1 is a2:
+        return True
+    if a1.dtype.kind in "biu" and a2.dtype.kind in "biu":
+        return _builtins.bool(all(a1 == a2))
+    return _builtins.bool(all((a1 == a2) | (isnan(a1) & isnan(a2))))
 
 
 def array_equiv(a1, a2):
@@ -4945,14 +4993,58 @@ def apply_along_axis(func1d, axis, arr, *args, **kwargs):
     return res
 
 
+def _vectorize_otypes(otypes):
+    # (NumPy's: a string of type codes, or a list of dtypes, each checked when
+    # the vectorize is made; a string or bytes dtype keeps only its kind)
+    if otypes is None:
+        return None
+    if isinstance(otypes, str):
+        for char in otypes:
+            if char not in typecodes["All"]:
+                raise ValueError(f"Invalid otype specified: {char}")
+        return [dtype(char) if char not in "SU" else char for char in otypes]
+    if iterable(otypes):
+        out = []
+        for x in otypes:
+            d = dtype(x)
+            out.append(d.char if d.char in "SU" else d)
+        return out
+    raise ValueError("Invalid otype specification")
+
+
 def vectorize(pyfunc, otypes=None, excluded=None, signature=None):
+    ots = _vectorize_otypes(otypes)
+
     def f(*args):
+        if not args:
+            return pyfunc()
         arrs = broadcast_arrays(*[asarray(a) for a in args])
+        shape = arrs[0].shape
+        # (as NumPy's: without otypes, the outputs' number and types come from
+        # the first call, so an empty input is an error)
+        if ots is None and arrs[0].size == 0:
+            raise ValueError("cannot call `vectorize` on size 0 inputs unless `otypes` is set")
         flat = [a.ravel().tolist() for a in arrs]
         res = [pyfunc(*vals) for vals in zip(*flat)]
-        r = array(res, dtype=otypes[0] if otypes else None) if res else zeros(0)
-        r = r.reshape(arrs[0].shape) if arrs else r
-        return r if r.ndim else r[()]
+        if ots is not None:
+            nout = len(ots)
+        else:
+            nout = len(res[0]) if isinstance(res[0], tuple) else 1
+        cols = [res] if nout == 1 else [[r[k] for r in res] for k in range(nout)]
+        outs = []
+        for k, col in enumerate(cols):
+            dt = ots[k] if ots is not None else None
+            # (an empty output has the declared otype, as NumPy's, never float64)
+            if dt is not None and not isinstance(dt, str) and dt.kind == "O":
+                # (an object output holds each result as it is, a tuple or list too, never discovered as nested, as
+                # NumPy's ufunc loop stores them)
+                a = empty(len(col), dtype=object)
+                for i, v in enumerate(col):
+                    a[i] = v
+            else:
+                a = array(col, dtype=dt) if col else empty(0, dtype=dt)
+            outs.append(a.reshape(shape))
+        return outs[0] if nout == 1 else tuple(outs)
     return f
 
 
@@ -5787,6 +5879,16 @@ class _ConversionWarning(UserWarning):
 _ConversionWarning.__name__ = _ConversionWarning.__qualname__ = "ConversionWarning"
 
 
+class ConverterError(Exception):
+    """A value genfromtxt's converter rejected, as NumPy's
+    numpy.lib._iotools.ConverterError (not a name of numpy's namespace)."""
+
+
+ConverterError.__module__ = "numpy.lib._iotools"
+_ConverterError = ConverterError
+del ConverterError
+
+
 def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, skip_footer=0,
                converters=None, missing_values=None, filling_values=None, usecols=None,
                names=None, excludelist=None, deletechars=None, replace_space="_",
@@ -5957,26 +6059,8 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
     elif missing_values:
         for m in missings:
             m.add(str(missing_values))
-    # the column types: dtype=None infers one (each column's own would be a structured array)
-    if dtype is None:
-        def col_kind(j):
-            vals = [r[j] for r in kept if r[j] not in missings[j]]
-            def ok(conv):
-                try:
-                    for v in vals:
-                        conv(v)
-                    return True
-                except ValueError:
-                    return False
-            return "i" if ok(int) else "f" if ok(float) else "c" if ok(lambda t: complex(t.replace("i", "j"))) else "U"
-        kinds = {col_kind(j) for j in range(width)}
-        if "U" in kinds:
-            raise NotImplementedError("genfromtxt with dtype=None and text fields: string arrays are not supported by sagebrush's numpy yet")
-        if len(kinds) > 1:
-            raise NotImplementedError("genfromtxt with dtype=None and columns of different types: structured arrays are not supported by sagebrush's numpy yet")
-        dtype = {"i": int64, "f": float64, "c": complex128}[kinds.pop()]
-    kind = _self.dtype(dtype).kind
-    default_fill = False if kind == "b" else -1 if kind in "iu" else complex(float("nan"), 0) if kind == "c" else float("nan")
+    # the filling values given (a dict: by column; a list or tuple: one per column; else every column's), None where
+    # the dtype's default fills
     fills = [None] * width
     if isinstance(filling_values, dict):
         for c, v in filling_values.items():
@@ -5989,6 +6073,83 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
             fills[j] = v
     elif filling_values is not None:
         fills = [filling_values] * width
+    # the columns with their own converters (through usecols when given)
+    locked = {}
+    for c, f in (converters or {}).items():
+        if usecols:
+            if c in cols:
+                locked[cols.index(c)] = f
+        elif -width <= c < width:
+            locked[c % width] = f
+
+    def conv_dtype(j):
+        # (NumPy's StringConverter.update: the type of the column's filling value when one is given, else of the
+        # converter's value for the first row's field ('1' when it's empty); None for a failed call or anything but a
+        # number, NumPy's object type)
+        v = fills[j]
+        if v is None:
+            t = kept[0][j] if kept else ""
+            try:
+                v = locked[j](t or "1")
+            except (TypeError, ValueError):
+                return None
+        try:
+            d = asarray(v).dtype
+        except Exception:
+            return None
+        return d if d.kind in "biufc" else None
+    # the column types: dtype=None infers one (each column's own would be a structured array)
+    if dtype is None:
+        # (as NumPy's: a column's own converter is locked, so with dtype=None a
+        # value it rejects (ValueError) that isn't a missing value is
+        # ConverterError, the column in order, then the row; its line is
+        # counted from the first row read, plus skip_header, as NumPy counts it)
+        for j, f in sorted(locked.items()):
+            for i, fields in enumerate(kept):
+                t = fields[j]
+                try:
+                    f(t)
+                except ValueError:
+                    if t.strip() not in missings[j]:
+                        raise _ConverterError("Converter #%i is locked and cannot be upgraded: (occurred line #%i for value '%s')" % (j, i + 1 + skip_header, t)) from None
+
+        def col_type(j):
+            if j in locked:
+                # (a converter's column has its converter's type, as NumPy's; one with a missing value, a structured
+                # array in NumPy, and one of objects are refused)
+                d = conv_dtype(j)
+                if d is None:
+                    raise NotImplementedError("genfromtxt with dtype=None and a converter whose values aren't numbers: object arrays from genfromtxt are not supported by sagebrush's numpy yet")
+                if _builtins.any(r[j].strip() in missings[j] for r in kept):
+                    raise NotImplementedError("genfromtxt with dtype=None and a missing value in a converter's column: structured arrays are not supported by sagebrush's numpy yet")
+                return d
+            vals = [r[j] for r in kept if r[j] not in missings[j]]
+            def ok(conv):
+                try:
+                    for v in vals:
+                        conv(v)
+                    return True
+                except ValueError:
+                    return False
+            return int64 if ok(int) else float64 if ok(float) else complex128 if ok(lambda t: complex(t.replace("i", "j"))) else "U"
+        types = [col_type(j) for j in range(width)]
+        if "U" in types:
+            raise NotImplementedError("genfromtxt with dtype=None and text fields: string arrays are not supported by sagebrush's numpy yet")
+        if len({_self.dtype(t) for t in types}) > 1:
+            raise NotImplementedError("genfromtxt with dtype=None and columns of different types: structured arrays are not supported by sagebrush's numpy yet")
+        dtype = types[0]
+    elif locked:
+        # (as NumPy's: a converter whose values aren't of the dtype changes it, to its own type for one column, else to
+        # a structured array (refused, as is an object one))
+        given = _self.dtype(dtype)
+        for j in sorted(locked):
+            d = conv_dtype(j)
+            if d is None or d != given:
+                if width != 1 or d is None:
+                    raise NotImplementedError("genfromtxt: a converter whose values aren't of the dtype %s makes an object or structured array, which sagebrush's numpy doesn't support yet" % (given,))
+                dtype = d
+    kind = _self.dtype(dtype).kind
+    default_fill = False if kind == "b" else -1 if kind in "iu" else complex(float("nan"), 0) if kind == "c" else float("nan")
     # (None: the dtype's own default, as NumPy's)
     fills = [default_fill if f is None else f for f in fills]
     def str2bool(t):

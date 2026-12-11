@@ -142,20 +142,29 @@ export function toDtype(x: any, dflt: DType | null = null, bigEndianOk = false):
     if (n) return D[n];
     if (strSpec(x) !== null || /^>U *\d*$/.test(x)) strRefuse();
     if (objSpec(x)) objRefuse();
+    // (a datetime64 or timedelta64 dtype, which NumPy has and this numpy doesn't: refused, never "not understood")
+    if (/^[<>=|]?(M8|m8|M|m|datetime64|timedelta64)(\[(\d*)(Y|M|W|D|h|m|s|ms|us|μs|ns|ps|fs|as)\])?$/.test(x)) {
+      raise(T.NotImplementedError, `dtype '${x}': datetime64 and timedelta64 are not supported by sagebrush's numpy yet`);
+    }
+    // (bytes and void dtypes: refused too)
+    if (/^[<>=|]?[SV]\d*$/.test(x)) raise(T.NotImplementedError, `dtype '${x}': ${x.includes("S") ? "bytes" : "void"} arrays are not supported by sagebrush's numpy yet`);
     raise(T.TypeError, `data type '${x}' not understood`);
   }
   const t = typeDtypes.get(x);
   if (t) return t;
-  if (Obj.getattr(x, "__name__", null) === "float16" && Obj.getattr(x, "__module__", null) === "numpy") refuseF16("dtype np.float16");
-  if (x === T.float) return D.float64;
-  if (x === T.int) return D.int64;
-  if (x === T.bool) return D.bool;
-  if (x === T.complex) return D.complex128;
+  // (a class: NumPy's _convert_from_type, its dtype attribute read once)
+  if (Obj.isType(x)) {
+    const s = classSpec(x);
+    if (s instanceof StrDType) strRefuse();
+    if (s instanceof ObjDType) objRefuse();
+    return s;
+  }
   if (strSpec(x) !== null) strRefuse();
   if (objSpec(x)) objRefuse();
-  const dt = Obj.getattr(x, "dtype", null);
+  const dt = dtypeAttr(x);
   if (dt instanceof DType) return dt;
   if (dt instanceof StrDType) strRefuse();
+  if (dt instanceof ObjDType) objRefuse();
   return raise(T.TypeError, `Cannot interpret '${F.repr(x)}' as a data type`);
 }
 
@@ -5019,6 +5028,11 @@ function strDtype(n: number): StrDType {
 }
 // NumPy's scalar type for an element (np.str_, registered by lib/numpy)
 let strScalar: any = null;
+// (np.generic, np.float16 (refused) and the abstract scalar types with NumPy's TypeError for each: lib/numpy's,
+// registered)
+let genericType: any = null;
+let float16Type: any = null;
+const abstractScalars = new Map<any, string>();
 const strScalarOf = (s: string): any => (strScalar === null ? s : Obj.callObj(strScalar, [s]));
 // a Python str, or an instance of a str subclass (np.str_)
 const strLike = (x: any): boolean => typeof x === "string" || (x instanceof Obj.PrimBox && typeof x.$v === "string");
@@ -5029,7 +5043,13 @@ function strSpec(x: any): StrDType | null {
   if (x === null || x === undefined || x instanceof DType) return null;
   if (x instanceof StrDType) return x;
   if (x === T.str || (strScalar !== null && x === strScalar)) return strDtype(0);
-  if (typeof x !== "string") return null;
+  // (a subclass of NumPy's scalar types whose dtype is np.str_'s (class C(np.str_), never class C(Mixin, np.str_)),
+  // as NumPy's)
+  if (typeof x !== "string") {
+    if (!isScalarClass(x)) return null;
+    const s = scalarClassSpec(x);
+    return s instanceof StrDType ? s : null;
+  }
   if (x === "str" || x === "str_" || x === "unicode") return strDtype(0);
   const m = /^[<=|]?U *(\d*)$/.exec(x);
   if (m === null) return null;
@@ -5189,7 +5209,13 @@ function strFromPy(x: any, dtype: any, objOK = false): StrArray | NDArray {
     // (None, a dict, any object among strings: NumPy's object array, for a caller that takes one)
     if (w === null) {
       if (objOK && dtype === null) throw OBJS;
-      strRefuse();
+      // (a string dtype given: None, a date, any other plain object is its str, as NumPy's; bytes (decoded by
+      // NumPy), buffers, sequences and array-likes are refused, never their repr)
+      if (!given || !plainStrLeaf(v)) strRefuse();
+      const s = F.str(v);
+      vals.push(s);
+      len = Math.max(len, cpLen(s));
+      return;
     }
     // (a Python int past int64 and uint64 among strings: an object array, as NumPy's; one past int64 only counts as
     // uint64's 20 characters)
@@ -5203,6 +5229,17 @@ function strFromPy(x: any, dtype: any, objOK = false): StrArray | NDArray {
   const out = new StrArray(strDtype(n), vals.map((s) => strStore(s, n)), shape.slice(), allocStrides(shape));
   admitArray(shape, out.dt as unknown as DType);
   return given || dtype === null || dtype === undefined ? out : strAstype(out, dtype);
+}
+function plainStrLeaf(v: any): boolean {
+  if (v === null || v === undefined) return true;
+  const t = Obj.typeOf(v);
+  if (t === T.bytes || t === T.bytearray || t === T.memoryview || Obj.isinstance(v, T.bytes) || Obj.isinstance(v, T.bytearray)) return false;
+  // (NumPy's sequence test: __getitem__ but not a dict's, whose str it takes)
+  if (Obj.lookupType(t, "__getitem__") !== undefined && !Obj.isinstance(v, T.dict)) return false;
+  for (const name of ["__array__", "__array_interface__", "__array_struct__", "__buffer__"]) {
+    if (Obj.lookupType(t, name) !== undefined) return false;
+  }
+  return true;
 }
 // a value given to a string array (setitem, fill, full, where): each element
 // as str gives it
@@ -5462,7 +5499,99 @@ function objSpec(x: any): boolean {
   if (x === null || x === undefined) return false;
   if (x instanceof ObjDType) return true;
   if (x === T.object || (objScalarType !== null && x === objScalarType)) return true;
+  if (Obj.isType(x)) return classSpec(x) instanceof ObjDType;
   return typeof x === "string" && (x === "O" || x === "|O" || x === "=O" || x === "<O" || x === "object" || x === "object_" || x === "O8");
+}
+// What np.dtype(x) gives: a number dtype, a string or the object dtype (toDtype refuses the last two); a class
+// (classSpec) or another object with a dtype attribute as NumPy's
+function anySpec(x: any): DType | StrDType | ObjDType {
+  if (x instanceof DType || x instanceof NDArray || x instanceof StrArray || x instanceof ObjArray || typeof x === "string" || x === null || x === undefined) return objSpec(x) ? OBJ_DT : strSpec(x) ?? toDtype(x);
+  if (x instanceof StrDType || x instanceof ObjDType) return x;
+  if (Obj.isType(x)) return classSpec(x);
+  const dt = dtypeAttr(x);
+  return dt !== undefined ? dt : toDtype(x);
+}
+// NumPy's rule for a Python class as a dtype (descriptor.c, _convert_from_type): exactly int, float, complex, bool,
+// str, bytes and memoryview have their own dtypes, as do NumPy's scalar types (np.generic's subclasses, a user's
+// too: scalarClassSpec) and a class whose dtype attribute is a dtype; every other class is the object dtype
+// (np.dtype(datetime.date), a subclass of int, a class claiming __module__ = "numpy", a class with a dtype property
+// or method). What this numpy lacks (bytes, memoryview, float16) is refused
+function classSpec(x: any): DType | StrDType | ObjDType {
+  const b = builtinClassSpec(x);
+  if (b !== undefined) return b;
+  if (isScalarClass(x)) return scalarClassSpec(x);
+  const dt = dtypeAttr(x);
+  return dt === undefined ? OBJ_DT : dt;
+}
+// (the dtype of int, float, complex, bool, str, object and NumPy's own concrete scalar types; undefined for any
+// other class)
+function builtinClassSpec(c: any): DType | StrDType | ObjDType | undefined {
+  const t = typeDtypes.get(c);
+  if (t) return t;
+  if (c === T.float) return D.float64;
+  if (c === T.int) return D.int64;
+  if (c === T.bool) return D.bool;
+  if (c === T.complex) return D.complex128;
+  if (c === T.str || (strScalar !== null && c === strScalar)) return strDtype(0);
+  if (c === T.object || (objScalarType !== null && c === objScalarType)) return OBJ_DT;
+  // (bytes is NumPy's 'S' dtype, memoryview its 'V')
+  if (c === T.bytes || c === T.memoryview) raise(T.NotImplementedError, `dtype ${c === T.bytes ? "bytes ('S')" : "memoryview ('V')"}: ${c === T.bytes ? "bytes" : "void"} arrays are not supported by sagebrush's numpy yet`);
+  if (float16Type !== null && c === float16Type) refuseF16("dtype np.float16");
+  return undefined;
+}
+// a subclass of np.generic: NumPy's scalar types, a user's subclass of one too
+function isScalarClass(x: any): boolean {
+  return genericType !== null && Obj.isType(x) && (x.$mro as any[]).includes(genericType);
+}
+// NumPy's PyArray_DescrFromTypeObject for a subclass of np.generic: a concrete scalar type's dtype; an abstract
+// one's TypeError; else (_descr_from_subtype) that of the class's second MRO entry, followed the same way, never
+// its dtype attribute: class C(np.float32) and class C(np.float32, Mixin) are float32, class C(Mixin, np.float32)
+// is object (Mixin's MRO ends at object), class C(float16) of a user's float16(np.float32) is float32
+function scalarClassSpec(x: any): DType | StrDType | ObjDType {
+  let c = x;
+  for (;;) {
+    const b = builtinClassSpec(c);
+    if (b !== undefined) return b;
+    const msg = abstractScalars.get(c);
+    if (msg !== undefined) raise(T.TypeError, msg);
+    const mro = c.$mro as any[];
+    if (mro.length < 2) return OBJ_DT;
+    c = mro[1];
+  }
+}
+// NumPy's _try_convert_from_dtype_attr: an object's (or a class's) dtype attribute, where it is a dtype (undefined
+// where it has none). A class's attribute that is itself a descriptor (a property, a method, a staticmethod's
+// function: what the class gives for an instance's dtype) is no dtype of the class, which is then the object
+// dtype; any other value that isn't a dtype is NumPy's ValueError (2.5 converts no strings or types there); an
+// exception other than AttributeError from the lookup propagates. Read once a conversion, as NumPy reads it (a
+// metaclass property may give another dtype each time): within a dtypeScope (one conversion: an entry point's
+// dtype argument, or one argument of result_type), a class's reading is kept. Each scope is its own: np.result_type(C,
+// C) converts C twice and reads it twice, as NumPy's, and so does a Python callback converting C again inside a
+// conversion
+type DtypeMemo = Map<any, DType | StrDType | ObjDType | undefined>;
+let dtypeMemo: DtypeMemo | null = null;
+function dtypeScope<R>(f: () => R, memo: DtypeMemo = new Map()): R {
+  const prev = dtypeMemo;
+  dtypeMemo = memo;
+  try {
+    return f();
+  } finally {
+    dtypeMemo = prev;
+  }
+}
+function dtypeAttr(x: any): DType | StrDType | ObjDType | undefined {
+  if (dtypeMemo !== null && Obj.isType(x) && dtypeMemo.has(x)) return dtypeMemo.get(x);
+  const r = dtypeAttrRead(x);
+  if (dtypeMemo !== null && Obj.isType(x)) dtypeMemo.set(x, r);
+  return r;
+}
+function dtypeAttrRead(x: any): DType | StrDType | ObjDType | undefined {
+  const v = Obj.getattrOpt(x, "dtype");
+  if (v === Obj.NO_ATTR) return undefined;
+  if (v instanceof DType || v instanceof StrDType || v instanceof ObjDType) return v;
+  // (a bound method, a classmethod's: CPython's method type has __get__, which this runtime's lacks)
+  if (Obj.isType(x) && (Obj.lookupType(Obj.typeOf(v), "__get__") !== undefined || (typeof v === "function" && v.$func !== undefined && v.$self !== undefined))) return undefined;
+  return raise(T.ValueError, `Could not convert ${F.repr(x)} to a NumPy dtype (via \`.dtype\` value ${F.repr(v)}).`) as never;
 }
 // (an object array's references: a plain JS array, one 8-byte slot an element, admitted against the session's heap
 // before it is made)
@@ -6030,7 +6159,7 @@ newBuiltinModule("_numpy", (m) => {
   });
 
   // dtype
-  const DT = Ty.builtinTypeFor("dtype", DType, "numpy", (x: any) => (objSpec(x) ? OBJ_DT : strSpec(x) ?? toDtype(x)));
+  const DT = Ty.builtinTypeFor("dtype", DType, "numpy", (x: any) => dtypeScope(() => anySpec(x)));
   Ty.bindClass(StrDType, DT);
   Ty.bindClass(ObjDType, DT);
   const DM = (name: string, f: any) => Ty.method(DT, name, f);
@@ -6047,26 +6176,22 @@ newBuiltinModule("_numpy", (m) => {
   Ty.getset(DT, "str", (d: DType) => (d instanceof StrDType || (d as unknown) instanceof ObjDType ? (d as any).str : `${d.itemsize === 1 ? "|" : "<"}${d.kind}${d.itemsize}`));
   DM("__repr__", (d: DType) => (d instanceof StrDType ? `dtype('${d.n ? d.str : "<U"}')` : (d as unknown) instanceof ObjDType ? "dtype('O')" : `dtype('${d.name}')`));
   DM("__str__", (d: DType) => (d instanceof StrDType ? d.str : d.name));
-  DM("__eq__", (d: DType, o: any) => {
-    if ((d as unknown) instanceof ObjDType) return objSpec(o);
-    if (objSpec(o)) return false;
-    if (d instanceof StrDType) return strSpec(o)?.n === d.n;
-    try {
-      return toDtype(o) === d;
-    } catch {
-      return false;
-    }
-  });
-  DM("__ne__", (d: DType, o: any) => {
-    if ((d as unknown) instanceof ObjDType) return !objSpec(o);
-    if (objSpec(o)) return true;
-    if (d instanceof StrDType) return strSpec(o)?.n !== d.n;
-    try {
-      return toDtype(o) !== d;
-    } catch {
-      return true;
-    }
-  });
+  // (as NumPy's arraydescr_richcompare: the other converted once, any error from that (a class's dtype attribute
+  // that is no dtype, a refusal) unequal)
+  const dtypeEq = (d: any, o: any): boolean =>
+    dtypeScope(() => {
+      let s: DType | StrDType | ObjDType;
+      try {
+        s = anySpec(o);
+      } catch {
+        return false;
+      }
+      if (d instanceof ObjDType) return s instanceof ObjDType;
+      if (d instanceof StrDType) return s instanceof StrDType && s.n === d.n;
+      return s === d;
+    });
+  DM("__eq__", (d: DType, o: any) => dtypeEq(d, o));
+  DM("__ne__", (d: DType, o: any) => !dtypeEq(d, o));
   DM("__hash__", (d: DType) => O.hashAny(d.name));
   // (each dtype's own class, a subclass of np.dtype from numpy.dtypes, as NumPy 2's: type(np.dtype('f8')) is
   // numpy.dtypes.Float64DType; calling one without arguments gives its dtype, StrDType(n) gives '<Un')
@@ -6369,7 +6494,7 @@ newBuiltinModule("_numpy", (m) => {
   };
 
   // creation (strings in the data, a string array or a string dtype: a string array)
-  fn("array", (obj: any, dtype: any = null, copyFlag: any = true, ndmin: any = 0) => {
+  fn("array", (obj: any, dtype: any = null, copyFlag: any = true, ndmin: any = 0) => dtypeScope(() => {
     // (ndmin checked first, as NumPy's: before any conversion or protocol call)
     if (Number(ndmin) > MAX_DIMS) raise(T.ValueError, `ndmin must be <= ndmax (${MAX_DIMS})`);
     let r: any;
@@ -6380,32 +6505,32 @@ newBuiltinModule("_numpy", (m) => {
     else r = obj instanceof NDArray ? (copyFlag === false && (dtype === null || toDtype(dtype) === obj.dt) ? obj : copy(obj, dtype === null ? obj.dt : toDtype(dtype))) : fromPy(obj, dtype, copyFlag, true);
     while (r.ndim < Number(ndmin)) r = rs(r, [1, ...r.shape]);
     return r;
-  });
-  fn("asarray", (obj: any, dtype: any = null) => {
+  }));
+  fn("asarray", (obj: any, dtype: any = null) => dtypeScope(() => {
     if (obj instanceof ObjArray) return dtype === null || objSpec(dtype) ? obj : objAstype(obj, dtype);
     if ((obj instanceof NDArray || obj instanceof StrArray) && dtype !== null && objSpec(dtype)) return toObj(obj);
     // (with a dtype, a new array, as NumPy's for a string array)
     if (obj instanceof StrArray) return dtype === null ? obj : strAstype(obj, dtype);
     if (obj instanceof NDArray) return dtype !== null && strSpec(dtype) !== null ? numToStr(obj, strSpec(dtype)!) : asarray(obj, dtype);
     return fromPy(obj, dtype, undefined, true);
-  });
+  }));
   fn("_can_cast_to_unicode", (src: NDArray | StrArray | ObjArray, dst: StrArray) => {
     if (src instanceof ObjArray) return false;
     const len = src instanceof StrArray ? src.dt.n : defaultLen(src.dt);
     return len <= dst.dt.n;
   });
-  fn("empty", (shape: any, dtype: any = null) => {
+  fn("empty", (shape: any, dtype: any = null) => dtypeScope(() => {
     // (an object array's elements start as None, as NumPy's)
     if (objSpec(dtype)) return objEmpty(shapeOf(shape, OBJ_DT.itemsize));
     const sd = strSpec(dtype);
     return sd !== null ? strFull(shapeOf(shape, sd.n ? sd.itemsize : 4), "", sd.n ? sd : strDtype(1)) : emptyOf(shapeBig(shape), toDtype(dtype));
-  });
-  fn("zeros", (shape: any, dtype: any = null) => {
+  }));
+  fn("zeros", (shape: any, dtype: any = null) => dtypeScope(() => {
     if (objSpec(dtype)) return objFull(shapeOf(shape, OBJ_DT.itemsize), 0);
     const sd = strSpec(dtype);
     return sd !== null ? strFull(shapeOf(shape, sd.n ? sd.itemsize : 4), "", sd.n ? sd : strDtype(1)) : emptyOf(shapeBig(shape), toDtype(dtype));
-  });
-  fn("ones", (shape: any, dtype: any = null) => {
+  }));
+  fn("ones", (shape: any, dtype: any = null) => dtypeScope(() => {
     if (objSpec(dtype)) return objFull(shapeOf(shape, OBJ_DT.itemsize), 1);
     const sd = strSpec(dtype);
     if (sd !== null) return strFull(shapeOf(shape, sd.n ? sd.itemsize : 4), "1", sd.n ? sd : strDtype(1));
@@ -6413,8 +6538,8 @@ newBuiltinModule("_numpy", (m) => {
     if (a.dt.cplx) for (let k = 0; k < a.size; k++) a.data[2 * k] = 1;
     else a.data.fill(1);
     return a;
-  });
-  fn("full", (shape: any, value: any, dtype: any = null) => {
+  }));
+  fn("full", (shape: any, value: any, dtype: any = null) => dtypeScope(() => {
     // (an object dtype, or a value no number or string is, such as None: every element that value)
     // (or a Python int past both int64 and uint64, an object array's, as NumPy discovers it)
     if (objSpec(dtype) || (dtype === null && !anyArray(value) && !isSeq(value) && (pyScalar(value) === null || pyIntPastWide(pyScalar(value))) && !strLike(value))) return objFull(shapeOf(shape, OBJ_DT.itemsize), value);
@@ -6445,7 +6570,7 @@ newBuiltinModule("_numpy", (m) => {
     const a = emptyOf(shapeBig(shape), dt);
     assign(a, isWide(dt) && !(value instanceof NDArray) && !isPyFloat(value) ? fromPy(value, dt) : v.arr);
     return a;
-  });
+  }));
   fn("arange", (start: any, stop: any = null, step: any = null, dtype: any = null) => {
     if (stop === null) {
       stop = start;
@@ -6794,13 +6919,13 @@ newBuiltinModule("_numpy", (m) => {
     }
     return new Obj.PyBytes(view);
   });
-  fn("astype", (a: any, dtype: any) => {
+  fn("astype", (a: any, dtype: any) => dtypeScope(() => {
     if (a instanceof ObjArray) return objAstype(a, dtype);
     if ((a instanceof NDArray || a instanceof StrArray) && objSpec(dtype)) return toObj(a);
     if (a instanceof StrArray) return strAstype(a, dtype);
     const sd = strSpec(dtype);
     return sd !== null ? numToStr(asarray(a), sd) : copy(asarray(a), toDtype(dtype));
-  });
+  }));
   fn("nonzero", (a: any) => tuple(nonzero(asarray(a))));
   fn("matmul", (a: any, b: any) => matmul(a, b));
   fn("concatenate", (arrays: any, axis: any = 0) => {
@@ -6901,11 +7026,17 @@ newBuiltinModule("_numpy", (m) => {
     // (a Python scalar is weak, NEP 50: np.result_type(1, 'i1') is int8)
     let r: DType | null = null;
     const weak: Weak[] = [];
+    // (each argument its own conversion, as NumPy's: a class's dtype attribute read once for each argument it is,
+    // np.result_type(C, C) twice)
+    const memos: DtypeMemo[] = xs.map(() => new Map());
     // (an object array or the object dtype among them: object, as NumPy's)
-    if (xs.some((x) => x instanceof ObjArray || objSpec(x))) return OBJ_DT;
-    for (const x of xs) {
-      const dt = x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (typeof x === "string" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError)
- const w = pyScalar(x); if (w && !w.dt) { weak.push(w); return null; } return w ? scalarDtype(w) : D.float64; } })();
+    // (each argument checked, as NumPy converts every one first: np.result_type(object, C) with a class C whose
+    // dtype attribute is no dtype is its ValueError)
+    if (xs.map((x, i) => dtypeScope(() => x instanceof ObjArray || objSpec(x), memos[i])).some((o) => o)) return OBJ_DT;
+    for (let i = 0; i < xs.length; i++) {
+      const x = xs[i];
+      const dt = dtypeScope(() => x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (typeof x === "string" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError)
+ const w = pyScalar(x); if (w && !w.dt) { weak.push(w); return null; } return w ? scalarDtype(w) : D.float64; } })(), memos[i]);
       if (dt !== null) r = r ? promote(r, dt) : dt;
     }
     for (const w of weak) r = r ? weakType(r, w) : scalarDtype(w);
@@ -7246,6 +7377,16 @@ newBuiltinModule("_numpy", (m) => {
   fn("numeric", (x: any) => (x instanceof NDArray ? x : x instanceof StrArray ? strRefuse() : x instanceof ObjArray ? objRefuse() : fromPy(x)));
   fn("register_str", (cls: any) => {
     strScalar = cls;
+    return null;
+  });
+  // (np.generic, the base of NumPy's scalar types, np.float16 and the abstract types: lib/numpy's)
+  fn("register_generic", (cls: any, f16: any, abstract: any) => {
+    genericType = cls;
+    float16Type = f16;
+    for (const pair of O.toArray(abstract)) {
+      const [c, msg] = O.toArray(pair);
+      abstractScalars.set(c, String(msg));
+    }
     return null;
   });
   // (np.object_, the object dtype's type: lib/numpy's)

@@ -16,6 +16,7 @@
   "test_complex_reductions.py",
   "test_complex_reductions_more.py",
   "test_creation.py",
+  "test_datetime_audit2.py",
   "test_diagonal_axes.py",
   "test_dragon4.py",
   "test_dtype_names.py",
