@@ -20,3 +20,13 @@ for e in [
     -X, -X / (X + 1) + 1, 2 - (X + 1)**2, 4.0 + 1.5*(X - 2.0), X**(-2.5) + 1,
 ]:
     show(e)
+
+# A product to a Float power: the number factor's absolute value comes out as a
+# Float, its sign stays with the rest (SymPy's Mul._eval_power).
+from sympy import Rational
+for e in [
+    (X*Y/2)**0.5, (2*X)**0.5, (-X/2)**0.5, (-2*X*Y)**1.5, (X/2)**-0.5, (-3*X)**-1.5, (2*X)**2.0, (2*X)**1.0,
+    (X/3)**0.25, (2.5*X)**0.5, (-1.5*X)**3.0, (1.0*X)**0.5, (-1.0*X)**0.5, (-X)**0.5, (X*Y)**0.5,
+    (2*X)**Rational(1, 2), (2*X**2)**0.5, (2*X + 1)**0.5, (2*X)**0.5 + 1, Rational(1, 2)**-0.5, Rational(78, 283)**0.3,
+]:
+    show(e)

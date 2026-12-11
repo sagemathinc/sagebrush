@@ -1211,6 +1211,23 @@ def symbols(names, seq=None, **args):
 # Expressions
 
 
+def _float_power(q, x, exact=True):
+    """Positive Fraction q to the finite float power x as SymPy computes it, q
+    rounded to 53 bits and raised as a Float (an exact 1 stays 1); None when q or the
+    power is outside a float's normal range, where SymPy's 53-bit Float isn't
+    a double."""
+    if q == 1 and exact:
+        return Integer(1)
+    lo, hi = 2.2250738585072014e-308, 1.7976931348623157e308
+    if not lo <= q <= hi:
+        return None
+    try:
+        r = float(q) ** x
+    except OverflowError:
+        return None
+    return Float(r) if lo <= r <= hi else None
+
+
 class Expr(object):
     """A symbolic expression."""
 
@@ -1265,6 +1282,26 @@ class Expr(object):
         return self._bin(o, lambda a, b: b / a, "__rtruediv__")
 
     def __pow__(self, o):
+        x = None if isinstance(o, _Float53) else _number(o)
+        if isinstance(x, float) and _finite(x) and x != 0 and not self._e.variables() and self._e.is_numeric():
+            q = _frac(self._e)
+            r = _float_power(q, x) if q is not None and q > 0 else None
+            if r is not None:
+                return r
+        elif isinstance(x, float) and _finite(x) and x != 0 and _kind(self._e) == "mul":
+            c = _mul_coeff(self._e)
+            v = None if c is None else _num(c)
+            if c is not None and not (isinstance(v, int) and v in (1, -1)):
+                # (a product to a Float power, as SymPy's Mul._eval_power: the number factor's absolute value comes
+                # out as a Float power of its own, its sign stays with the rest; (X*Y/2)**0.5 is
+                # 0.707106781186548*(X*Y)**0.5, (-2*X)**0.5 is 1.4142135623731*(-X)**0.5 and (1.0*X)**0.5 is
+                # 1.0*X**0.5)
+                from fractions import Fraction
+                r = _float_power(abs(Fraction(*v) if isinstance(v, tuple) else Fraction(v)), x,
+                                 not isinstance(v, float))
+                if r is not None:
+                    rest = _prod([f for f in self._e.operands() if _kind(f) != "num"])
+                    return r * _wrap(-rest if _sign(v) < 0 else rest) ** x
         return self._bin(o, lambda a, b: a ** b)
 
     def __rpow__(self, o):
