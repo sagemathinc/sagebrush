@@ -217,6 +217,16 @@ try {
     ok(lt.outcome === "infra" && /isn't a commit/.test(lt.why) && execs.length === 0, `a tag object as Train-Base runs nothing (${lt.outcome}, ${lt.why})`);
   }
   {
+    // (#6275, Codex on #11097 #3: a green train whose shard ran 30 min, far over its planned weight (2), logs it)
+    let t = Date.now();
+    const slowVm = { ...vm, async exec(name, argv) { t += 30 * 60_000; return vm.exec(name, argv); } };
+    const said = [];
+    const lo = await T.measureTrain(a, slowVm, { id: "2", head: t2 }, { ...opts, log: (l) => said.push(l), now: () => t });
+    ok(lo.outcome === "green" && JSON.stringify(lo.over_weight) === JSON.stringify([{ shard: 0, weight: 2, minutes: 30 }])
+      && said.includes("train 2: shard 0 ran 30 min, over its planned weight of 2 GitHub-min (durations.json may be out of date): other"),
+      `a green train's run logs a shard over its plan (${lo.outcome}, ${JSON.stringify(lo.over_weight)}, ${said.filter((l) => l.includes("over")).join(" | ")})`);
+  }
+  {
     // (a check run GitHub won't complete: tried again, then the line says so and the train isn't done)
     const failing = async (id, body) => (body.status === "completed" ? null : (id ?? 4242));
     const naps = [];

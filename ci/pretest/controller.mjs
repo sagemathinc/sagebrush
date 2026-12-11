@@ -462,9 +462,17 @@ export async function measurePr(vm, { pr, master, head, tree, shards, repo, long
   for (const r of results) Object.assign(jobs, r.final.jobs ?? {}), Object.assign(seconds, r.final.seconds ?? {});
   // (each refused or failed attempt's own words, for the log only: never in the line, which a train's check posts)
   const details = [...new Set(results.flatMap((r) => r.attempts).map((a) => a.detail).filter(Boolean))].slice(0, 5);
-  // (each shard's planned weight, and the minutes its final attempt took when that attempt ran the shard's jobs)
-  const ran = (r) => (r.final.outcome === "green" || r.final.outcome === "red" ? Math.round(r.final.vm_seconds / 6) / 10 : null);
-  const over = results.map((r, shard) => ({ shard, weight: shards[shard].weight, minutes: ran(r) })).filter((o) => overWeight(o.weight, o.minutes));
+  // (each shard's planned weight, and the minutes its final attempt took when that attempt ran the shard's jobs: green,
+  //  red by its own timeout, or red with at least one job that passed or failed; a red whose jobs are all missing (its
+  //  setup or engine build failed, no planned job ran) isn't measured.  The bound is checked on the unrounded minutes,
+  //  so the line's one-decimal rounding never moves a shard across it: Codex on #11097)
+  const exact = (r) => {
+    const f = r.final;
+    const jobsRan = f.outcome === "green" || (f.outcome === "red" && (f.why === "timeout" || Object.values(f.jobs ?? {}).some((x) => x === "pass" || x === "fail")));
+    return jobsRan && Number.isFinite(f.vm_seconds) ? f.vm_seconds / 60 : null;
+  };
+  const ran = (r) => (exact(r) == null ? null : Math.round(exact(r) * 10) / 10);
+  const over = results.map((r, shard) => ({ shard, weight: shards[shard].weight, minutes: ran(r), exact: exact(r) })).filter((o) => overWeight(o.weight, o.exact)).map(({ exact: _, ...o }) => o);
   const line = {
     v: 1, run, pr, master, head, tree, outcome, long: !!long,
     wall_seconds: Math.round((now() - t0) / 1000),
