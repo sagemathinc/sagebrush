@@ -135,6 +135,11 @@ M("__getitem__", (m: PyMemoryView, k: any) => {
   if (i < 0 || i >= m.n) raise(T.IndexError, "index out of bounds on dimension 1");
   return m.get(i);
 });
+// (deletion never re-sizes a view: refused, a released view's ValueError first, as CPython's memory_ass_sub)
+M("__delitem__", (m: PyMemoryView, _k: any) => {
+  if (m.released) raise(T.ValueError, "operation forbidden on released memoryview object");
+  raise(T.TypeError, "cannot delete memory");
+});
 M("__setitem__", (m: PyMemoryView, k: any, v: any) => {
   if (m.readonly) raise(T.TypeError, "cannot modify read-only memory");
   if (k instanceof O.PySlice) {

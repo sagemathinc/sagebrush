@@ -1403,7 +1403,9 @@ export function builtinKind(o: any): number {
     case "bigint":
       return BK_INT;
     case "object":
-      if (Array.isArray(o)) return (o as any).$t === true ? BK_TUPLE : BK_LIST;
+      // (an exact list or tuple only: a Python subclass's instance, its class in $cls, has its own methods, so a call
+      // site that cached list's never takes it for one)
+      if (Array.isArray(o) && (o as any).$cls === undefined) return (o as any).$t === true ? BK_TUPLE : BK_LIST;
   }
   return 0;
 }

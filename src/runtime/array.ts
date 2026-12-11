@@ -135,14 +135,26 @@ export function arraySetitem(o: PyArray, k: any, v: any): void {
 }
 
 export function arrayDelitem(o: PyArray, k: any): void {
-  const items = Array.from(o.a.subarray(0, o.n) as any);
   if (k instanceof O.PySlice) {
-    const [start, step, n] = O.sliceIndices(k, o.n);
-    const drop = new Set<number>();
-    for (let i = 0, j = start; i < n; i++, j += step) drop.add(j);
-    const kept = items.filter((_, i) => !drop.has(i));
-    o.a.set(kept as any);
-    o.n = kept.length;
+    // (the slice converted before the array's length and contents are read, as CPython's array_ass_subscr: an
+    // __index__ that writes to the array is seen; the kept elements moved as stored, so a float's NaN bits stay)
+    const [start, step, n] = O.sliceIndices(k, () => o.n);
+    if (n === 0) return;
+    if (step === 1) {
+      o.a.copyWithin(start, start + n, o.n);
+      o.n -= n;
+      return;
+    }
+    // (an extended slice: each kept element moved down in order; i is deleted when (i - start) / step is an integer
+    // q in [0, n), either sign of step)
+    const a0 = Math.min(start, start + (n - 1) * step), st = Math.abs(step);
+    let w = a0;
+    for (let i = a0; i < o.n; i++) {
+      if (i >= a0 && (i - a0) % st === 0 && (i - a0) / st < n) continue;
+      o.a.copyWithin(w, i, i + 1);
+      w++;
+    }
+    o.n = w;
     return;
   }
   const j = O.seqIndex(k, o.n, "array assignment");
