@@ -102,19 +102,23 @@ def _wide(n):
     return abs(int(n)) > 2**53
 
 
-def _exact(v, default):
-    """An integer slider's value for the page's number v: the exact default when v is the default's number (an
-    unchanged slider, which the page's numbers can't hold past 2^53), else v rounded to an integer.
+def _snap(x, lo, step, hi):
+    """The number a page's range input shows for the number x: within [lo, hi], on the nearest step from lo (of two,
+    the greater), as the HTML standard sanitizes a range input's value; computed exactly, then made a float.
 
     EXAMPLES::
 
-        sage: from _interact import _exact  # sagebrush only
-        sage: _exact(float(2^53 + 1), 2^53 + 1), _exact(4.6, 2^53 + 1), _exact(4.0, 4.5)  # sagebrush only
-        (9007199254740993, 5, 4)
+        sage: from _interact import _snap  # sagebrush only
+        sage: _snap(5.0, 0.0, 2.0, 10.0), _snap(float(2^53 + 3), 0.0, 8.0, float(2^54)), _snap(11.0, 0.0, 3.0, 10.0)  # sagebrush only
+        (6.0, 9007199254741000.0, 9.0)
     """
-    if isinstance(default, int) and not isinstance(default, bool) and _num(v) == _num(default):
-        return int(default)
-    return int(round(float(v)))
+    import math
+    from fractions import Fraction
+    if not (step > 0 and all(math.isfinite(t) for t in (x, lo, step, hi))):
+        return x
+    x, lo, step, hi = Fraction(x), Fraction(lo), Fraction(step), Fraction(hi)
+    y = lo + math.floor((min(max(x, lo), hi) - lo) / step + Fraction(1, 2)) * step
+    return float(y - step if y > hi and y - step >= lo else y)
 
 
 class _Slider(Control):
@@ -171,8 +175,28 @@ class _Slider(Control):
         if self.values is not None:
             return self.values[int(v)]
         if self.ints:
-            return _exact(v, self.default)
+            return self._exact(0, v, self.default)
         return float(v)
+
+    def _exact(self, i, v, default):
+        """An integer slider's value (end i of a range) for the page's number v: its exact default while it was never
+        moved and v is the page's drawing of it (its number, or that on the slider's steps: an unchanged slider,
+        which the page's numbers can't hold past 2^53), else v rounded to an integer.
+
+        EXAMPLES::
+
+            sage: from _interact import _Slider  # sagebrush only
+            sage: s = _Slider(0, 2^54, 8, 2^53 + 3)  # sagebrush only
+            sage: s.convert(float(2^53 + 3)), s.convert(2^53 + 8), s.convert(2^53 + 16), s.convert(2^53 + 8)  # sagebrush only
+            (9007199254740995, 9007199254740995, 9007199254741008, 9007199254741000)
+        """
+        moved = self.__dict__.setdefault("_moved", set())
+        if i not in moved and isinstance(default, int) and not isinstance(default, bool):
+            x = _num(default)
+            if _num(v) in (x, _snap(x, _num(self.vmin), _num(self.step), _num(self.vmax))):
+                return int(default)
+        moved.add(i)
+        return int(round(float(v)))
 
     def _initial(self):
         """The argument value before any change: an integer slider's exact default.
@@ -183,7 +207,7 @@ class _Slider(Control):
             9007199254740993
         """
         if self.values is None and self.ints:
-            return _exact(_num(self.default), self.default)
+            return self._exact(0, _num(self.default), self.default)
         return super()._initial()
 
 
@@ -223,7 +247,7 @@ class _RangeSlider(_Slider):
             (2, 6)
         """
         if self.ints:
-            return (_exact(v[0], self.default[0]), _exact(v[1], self.default[1]))
+            return (self._exact(0, v[0], self.default[0]), self._exact(1, v[1], self.default[1]))
         return (float(v[0]), float(v[1]))
 
     def _initial(self):
@@ -466,6 +490,8 @@ def _ipy_abbreviate(default):
         step = default[2] if len(default) == 3 else None
         ints = all(isinstance(v, int) for v in default)
         mid = (a + b) // 2 if ints else (a + b) / 2
+        if step is not None and ints and step > 0:
+            mid = a + (mid - a) // step * step  # (as ipywidgets: (0, 10, 2) starts at 4, on a step)
         if step is not None and not ints:
             mid = a + round((mid - a) / step) * step
         return _Slider(a, b, step, mid)
