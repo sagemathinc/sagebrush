@@ -1165,11 +1165,19 @@ def _attach(sess, call, args):
     sess.attached.insert(0, frame)
     sess.values = _push(sess.values, frame.bindings)
     wc = _arg(args, "warn.conflicts")
-    snapshot = ({k: id(v) for k, v in frame.bindings.items()}, sess.values)
-    warn = True if wc is None else _flag((yield from _forced_arg(wc)), "warn.conflicts")
-    if ({k: id(v) for k, v in frame.bindings.items()}, sess.values) != snapshot or frame not in sess.attached:
-        # (R reports conflicts with what warn.conflicts left, or fails when it detached the database: refused)
-        raise NotSupported("attach() whose warn.conflicts changed the database or the search path")
+    if wc is None or not isinstance(wc, _Promise) or isinstance(wc.expr, RVector):
+        # (absent or a constant: nothing runs that could change the database)
+        warn = True if wc is None else _flag((yield from _forced_arg(wc)), "warn.conflicts")
+    else:
+        # (an expression may change the database or the search path: R reports conflicts with what it left, or fails
+        # when it detached the database: refused.  The two snapshots of the bindings are reserved while it runs)
+        n = len(frame.bindings)
+        with mem.reserve(0, "list", (n, "list"), (n, "list")):
+            snapshot = ({k: id(v) for k, v in frame.bindings.items()}, sess.values)
+            warn = _flag((yield from _forced_arg(wc)), "warn.conflicts")
+            changed = ({k: id(v) for k, v in frame.bindings.items()}, sess.values) != snapshot
+        if changed or frame not in sess.attached:
+            raise NotSupported("attach() whose warn.conflicts changed the database or the search path")
     if warn:
         text = _masks(sess, frame, names)
         if text:

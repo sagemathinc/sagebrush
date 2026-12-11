@@ -4218,11 +4218,25 @@ del stored[:]
 s.evaluate(parse("attach(list(a = 1, b = 2), name = 'small')")[0])
 r["small stored under a reservation"] = len(stored) == 2 and all(b > 0 for b in stored)
 envs.EnvFrame = Base
+# (after the database is made: warn.conflicts = FALSE takes no snapshot of its bindings; an expression's two
+# snapshots are made only under a reservation, with ample memory)
+ids = []
+def spy_id(x):
+    ids.append(mem.open_bytes())
+    return builtins.id(x)
+envs.id = spy_id
+s.evaluate(parse("attach(big, name = 'q1', warn.conflicts = FALSE)")[0])
+r["constant warn.conflicts snapshots"] = len(ids)
+del ids[:]
+s.evaluate(parse("attach(big, name = 'q2', warn.conflicts = {FALSE})")[0])
+r["expression warn.conflicts snapshots reserved"] = len(ids) == 2 * n and all(b > 0 for b in ids)
+del envs.id
 r["open"] = mem.open_bytes()
 print(json.dumps(r))
 `);
   assert.deepEqual(got, { big: "SagebrushMemoryError", "stored while refusing": 0, "copied before reserving": 0,
-    "small stored under a reservation": true, open: 0 });
+    "small stored under a reservation": true, "constant warn.conflicts snapshots": 0,
+    "expression warn.conflicts snapshots reserved": true, open: 0 });
 });
 
 // (the Codex review of #11571) what attach() can't follow is refused before the database is attached: a name a
