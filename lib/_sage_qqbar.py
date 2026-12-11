@@ -1194,16 +1194,27 @@ class AlgebraicNumber:
         if g is None or g.real:
             # (its value is rational, or real and irrational)
             return None
-        m = self._minpoly_coeffs()
-        if len(m) == 2:
-            return [_F(-m[0], m[1]), _F(0)]
-        if len(m) != 3:
+        try:
+            m = self._minpoly_coeffs()
+            if len(m) == 2:
+                return [_F(-m[0], m[1]), _F(0)]
+            if len(m) != 3:
+                return None
+            m0, m1, m2 = m
+            s = _rational_sqrt(_F(4 * m0 * m2 - m1 * m1, 4 * m2 * m2))
+            if s is None or s == 0:
+                return None
+            # (the sign of the imaginary part: this number minus its real part
+            # is +-s I, in its own generator, and its certified enclosure
+            # away from 0 has the sign; imag() combines this number with its
+            # conjugate, which could not identify the minimal polynomial of
+            # 1 + I/10^200 written in a degree-4 generator)
+            a = _F(-m1, 2 * m2)
+            return [a, s if (self - a)._civ_nonzero().im.lo > 0 else -s]
+        except ArithmeticError:
+            # (not identified: no exact form, so an operation with an
+            # expression falls to the number's own arithmetic)
             return None
-        m0, m1, m2 = m
-        s = _rational_sqrt(_F(4 * m0 * m2 - m1 * m1, 4 * m2 * m2))
-        if s is None or s == 0:
-            return None
-        return [_F(-m1, 2 * m2), s if self.imag() > 0 else -s]
 
     # ---- algebra
     def _minpoly_coeffs(self):

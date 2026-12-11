@@ -291,6 +291,19 @@ test("algebraic numbers in SR keep orders, floor, ceil and sgn as Sage's; any Ga
     "TypeError\n");
 });
 
+test("an order of a non-real expression with QQbar is QQbar's; a Gaussian rational with a tiny imaginary part converts (#5391 review 2)", () => {
+  // (values as Sage 10.10's: bool(SR(I) < QQbar(2)) and bool(SR(I) > QQbar(0))
+  // were False; SR(2) + v for v = 1 + I/10^200 written in a degree-4
+  // generator raised ArithmeticError from imag(), now the sign of the
+  // imaginary part comes from a certified ball)
+  const src = "print(bool(SR(I) < QQbar(2)), bool(SR(I) > QQbar(0)), SR(1/5) < AA(1/2), x < AA(1/2))\n" +
+    "for v in (1 + QQbar(I).nth_root(3)^3/10^200, 1 - QQbar(I).nth_root(3)^3/10^200):\n" +
+    " print(bool((SR(2) + v) == (3 + (v - 1))), bool(SR(v) == v), bool(SR(v) == 1 + (v - 1)))\n" +
+    "print(bool((SR(2) + (1 + QQbar(I).nth_root(3)^3/10^200)) == (3 + I/10^200)))\n";
+  assert.equal(cli("--sage", "-c", src),
+    "True True 1/5 < 1/2 x < 1/2\nTrue True True\nTrue True True\nTrue\n");
+});
+
 test("a quotient ring keeps at most a few sum quotients for reuse (HARD-ACE-1)", () => {
   // (the cache was unbounded and kept on both parents: 2,000 temporary
   // quotients mixed with one stayed reachable from it)

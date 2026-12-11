@@ -318,6 +318,16 @@ def _algebraic(v):
     return m is not None and isinstance(v, m.AlgebraicNumber)
 
 
+def _nonreal_algebraic(e):
+    """Whether the expression e is a constant algebraic number that is not
+    real (I, 3 + I/2), as QQbar reads it."""
+    import _sage_qqbar
+    try:
+        return not _sage_qqbar._convert(e)._is_real()
+    except (TypeError, ValueError, NotImplementedError, ArithmeticError):
+        return False
+
+
 SR = _expr
 
 
@@ -577,9 +587,10 @@ class Expression:
 
     # --- relations: x == 2 is an equation; bool() decides it
     def _rel(self, op, other):
-        if op not in ("==", "!=") and _algebraic(other) and not other._is_real():
-            # (an order with a non-real element of QQbar is QQbar's own, as
-            # before it converted: SR(2) > QQbar(I) is True, as in Sage)
+        if op not in ("==", "!=") and _algebraic(other) and (not other._is_real() or _nonreal_algebraic(self)):
+            # (an order with a non-real element of QQbar, on either side, is
+            # QQbar's own, as before it converted: SR(2) > QQbar(I) and
+            # SR(I) < QQbar(2) are True, as in Sage)
             return NotImplemented
         if op in ("==", "!=") and isinstance(other, complex) and type(other).__name__ == "ComplexNumber":
             # (I == CC(0, 1) is True, as CC(0, 1) == I: _cc_of_nonreal_number)
