@@ -39,6 +39,9 @@ def _asarray(a):
     if isinstance(a, (memoryview, bytearray, _pyarray.array)):
         m = memoryview(a)
         fmt = m.format[1:] if m.format[:1] == "@" else m.format
+        if fmt == "?":
+            # (a bool buffer's items as the buffer exposes them: any nonzero byte is True, not its raw value)
+            return (_np.frombuffer(m.tobytes(), _np.uint8) != 0).reshape(m.shape)
         return _np.frombuffer(m.tobytes(), _BUFFER_FORMATS.get(fmt, fmt)).reshape(m.shape)
     return _np.asarray(a)
 

@@ -284,6 +284,12 @@ for code, raw in [("b", b"\xff\x02"), ("h", b"\xff\xff\x02\x00"), ("i", b"\xff\x
                   ("f", np.array([1, 2], np.float32).tobytes()), ("d", np.array([1, 2.]).tobytes()), ("?", b"\x01\x00")]:
     for fn in ["fft", "rfft", "fftshift"]:
         show("memoryview %s %s" % (code, fn), lambda: getattr(f, fn)(memoryview(raw).cast(code)))
+# (a bool buffer whose bytes are neither 0 nor 1: each nonzero byte is True, not its raw value)
+for raw in [b"\x02", b"\x02\x00", b"\x02\x00\x01", b"\x00\x05\x02\x01", b"\x02\x00\xff"]:
+    for fn in ["fft", "ifft", "rfft", "fftshift", "ifftshift"]:
+        show("memoryview ? %r %s" % (raw, fn), lambda: getattr(f, fn)(memoryview(raw).cast("?")))
+show("memoryview ? fft of fftshift", lambda: f.fft(f.fftshift(memoryview(b"\x02\x00").cast("?"))))
+show("memoryview ? fftshift tolist", lambda: f.fftshift(memoryview(b"\x02\x00\xff").cast("?")).tolist())
 show("fftshift bytearray", lambda: f.fftshift(bytearray([1, 2])))
 show("fft array d", lambda: f.fft(_pyarray("d", [1., 2.])))
 show("fft array b", lambda: f.fft(_pyarray("b", [-1, 2])))
