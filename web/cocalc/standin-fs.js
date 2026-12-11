@@ -11,23 +11,25 @@
 // readdir(path, {withFileTypes: true}) -> [{name, parentPath, path, type}] (libuv: 1 file, 2 folder, 3 link; dot entries
 // included, as fs gives them); exists(path); writeFile(path, {data, sha256}) (the CAS: ETAG_MISMATCH if the file changed
 // or is missing); writeFile(path, {data, create: true}) (EEXIST if the path exists); move(from, to, {overwrite: false})
-// (EEXIST if `to` exists; a folder into itself EINVAL); mkdir(path, {recursive: true}); unlink(path) (only under the
-// trash; a folder there goes with its contents: the spec is silent on folders). Answers are null where the spec says so.
+// (EEXIST if `to` exists; a folder into itself EINVAL); mkdir(path, {recursive: true}); unlink(path) (a file only, only
+// under the trash: a folder is EISDIR); rm(path, {recursive: true}) (only strictly under the trash, never the trash
+// itself: EACCES elsewhere). Answers are null where the spec says so.
 // Paths are home-relative: no leading "/", no "", "." or ".." segment, no NUL or control characters; a dot segment only
 // on the way to or under .local/share/sagebrush/ (EACCES otherwise); "." alone is the top. No size cap; the quota
-// (s.quota(bytes)) answers EDQUOT. A write on a read-only token is refused READ_ONLY (the spec is silent on the code).
+// (s.quota(bytes)) answers EDQUOT. A write call (writeFile, move, mkdir, unlink, rm) on a read-only token is refused
+// READ_ONLY before touching anything.
 // Each call runs alone (one at a time), so the CAS is atomic.
 //
 // Its controls (not part of the surface): s.fail(code, {times, verbs, retry_after_ms}) refuses the next calls with that
 // code; s.expire(token) -> TOKEN_EXPIRED; s.stale(address) -> PLACEMENT_STALE; s.hang({verbs, times}) leaves the next
 // calls unanswered until their wire closes (then rejected with no code, as a dropped connection is); s.hold({verbs,
 // times}) / s.release(); s.disconnect() / s.reconnect() (calls rejected with no code while down); s.calls ({verb, token,
-// address, projectId, args}); s.wires ({opts, closed, projects}); s.disk (path -> {bytes, mtimeMs, ino}); s.touch(path,
+// address, projectId, args}); s.timeouts (each withTimeout's ms); s.wires ({opts, closed, projects}); s.disk (path -> {bytes, mtimeMs, ino}); s.touch(path,
 // bytes) as another writer.
 
 export const ALLOWED_DOT = ".local/share/sagebrush/";
 export const TRASH = ".local/share/sagebrush/trash/";
-const WRITE_VERBS = new Set(["writeFile", "move", "mkdir", "unlink"]);
+const WRITE_VERBS = new Set(["writeFile", "move", "mkdir", "unlink", "rm"]);
 const S_IFDIR = 0o040000, S_IFREG = 0o100000;
 
 export class FsError extends Error {
@@ -38,7 +40,8 @@ async function sha256Hex(bytes) {
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** An in-memory project behind the fs surface. o: { files, readOnly (token -> boolean), setTimer }. */
+/** An in-memory project behind the fs surface. o: { files, readOnly (token -> boolean), setTimer, clearTimer } (the
+ *  timers for withTimeout(ms); default setTimeout/clearTimeout). */
 export function standinFs(o = {}) {
   const enc = new TextEncoder();
   const readOnly = o.readOnly ?? ((t) => typeof t === "string" && t.startsWith("ro"));
@@ -53,7 +56,9 @@ export function standinFs(o = {}) {
   const put = (p, bytes, keepIno) => { const f = { bytes, mtimeMs: stampMs(), ino: keepIno ?? ++ino }; disk.set(p, f); return f; };
   for (const [p, v] of Object.entries(o.files ?? {})) { addParents(p); put(p, typeof v === "string" ? enc.encode(v) : v); }
 
-  const s = { calls: [], wires: [], disk };
+  const setTimer = o.setTimer ?? ((f, ms) => setTimeout(f, ms));
+  const clearTimer = o.clearTimer ?? ((t) => clearTimeout(t));
+  const s = { calls: [], wires: [], disk, timeouts: [] };
   let chain = Promise.resolve();
   const serial = (fn) => { const p = chain.then(fn); chain = p.catch(() => {}); return p; };
   let failing = null, hanging = null, holding = null, down = false;
@@ -157,7 +162,17 @@ export function standinFs(o = {}) {
     async unlink(p) {
       p = norm(p);
       if (!`${p}/`.startsWith(TRASH) || p === TRASH.slice(0, -1)) throw E("EACCES", "unlink is only under the trash");
-      if (!exists(p)) throw E("ENOENT", "no such file");
+      if (folders.has(p)) throw E("EISDIR", "a folder: rm recursive");
+      if (!disk.has(p)) throw E("ENOENT", "no such file");
+      disk.delete(p);
+      return null;
+    },
+    async rm(p, opts = {}) {
+      p = norm(p);
+      // (only strictly under the trash, never the trash itself; EACCES anywhere else)
+      if (!p.startsWith(TRASH) || p === TRASH.slice(0, -1)) throw E("EACCES", "rm is only under the trash");
+      if (opts?.recursive !== true) throw E("EACCES", "rm only recursive");
+      if (!exists(p)) throw E("ENOENT", "no such file or folder");
       for (const q of [...disk.keys()]) if (under(q, p)) disk.delete(q);
       for (const q of [...folders.keys()]) if (q !== "" && under(q, p)) folders.delete(q);
       return null;
@@ -165,7 +180,6 @@ export function standinFs(o = {}) {
     async exists(p) { return exists(norm(p, { top: true })); },
     async listing() { throw E("EACCES", "not allowed for a page"); },
     async watch() { throw E("EACCES", "not allowed for a page"); },
-    async rm() { throw E("EACCES", "not allowed for a page"); },
     async cp() { throw E("EACCES", "not allowed for a page"); },
   };
 
@@ -201,6 +215,17 @@ export function standinFs(o = {}) {
         if (take(holding, verb)) held.push(go); else go();
       });
     }
+    // (the client's own per-call timeout: a call not answered within ms is rejected with no code, as a timeout is)
+    fs.withTimeout = (ms) => {
+      s.timeouts.push(ms);
+      const view = {};
+      for (const verb of Object.keys(surface)) view[verb] = (...args) => {
+        let t;
+        const timeout = new Promise((_, rej) => { t = setTimer(() => rej(new Error("timed out")), ms); });
+        return Promise.race([fs[verb](...args), timeout]).finally(() => clearTimer(t));
+      };
+      return view;
+    };
     return fs;
   };
   return s;

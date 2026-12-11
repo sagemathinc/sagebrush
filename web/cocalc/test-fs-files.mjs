@@ -6,7 +6,8 @@
 // its calls settle), an expired token and a stale placement renewed and retried on the renewed host, and the host's
 // refusals and the adapter's own as the contract's codes (sent, unknownOutcome, READ_ONLY, RATE_LIMITED's retryMs,
 // DISK_FULL).
-import { openSession, RENEW_LEAD_MS } from "./session.js";
+import * as sess from "./session.js";
+const { openSession, RENEW_LEAD_MS } = sess;
 import { makeConnect, mtimeNs, sha256Hex, TRASH } from "./fs-files.js";
 import { standinFs } from "./standin-fs.js";
 import { runProjectFilesContract } from "./project-files-contract.mjs";
@@ -30,7 +31,7 @@ const connOf = (s, { token = "rw", write = true, host = HOST_A } = {}) => makeCo
   ok([...s.disk.keys()].length === 0, "the suite leaves nothing behind", [...s.disk.keys()]);
   ok(s.wires.length > 0 && s.wires.every((c) => c.closed), "…and every wire it opened is closed", s.wires.map((c) => c.closed));
   ok(s.wires.every((c) => c.opts.address === HOST_A.connect_url && c.projects.every((x) => x === PROJECT)), "every wire: the host's connect_url, fs calls for the session's project");
-  const ALLOWED = new Set(["readFile", "stat", "lstat", "readdir", "exists", "writeFile", "move", "mkdir", "unlink"]);
+  const ALLOWED = new Set(["readFile", "stat", "lstat", "readdir", "exists", "writeFile", "move", "mkdir", "unlink", "rm"]);
   ok(s.calls.every((c) => ALLOWED.has(c.verb) && (c.verb !== "writeFile" || c.args[1]?.create === true || typeof c.args[1]?.sha256 === "string")), "the adapter calls only the allowlisted forms (writeFile only as CAS or create)", [...new Set(s.calls.map((c) => c.verb))]);
 }
 
@@ -108,6 +109,14 @@ const failsOf = (rows) => rows.filter((r) => !r.c).map((r) => r.msg);
   ok(into?.code === "EACCES" && into.sent === false && s.calls.length === n0, "rename of a folder into itself: EACCES before anything is sent", into);
   const t = await f.trash("new.txt");
   ok(t.ok && t.trashed_as.startsWith(TRASH) && !s.disk.has("new.txt") && s.disk.has(t.trashed_as), "trash: moved to a fresh name under the trash", t);
+  // (purging a trashed FOLDER: rm recursive under the trash; a trashed file: unlink)
+  const td = await f.trash("d");
+  const nRm = s.calls.length;
+  const pu = await errOf(f.unlink(td.trashed_as));
+  ok(!pu && ![...s.disk.keys()].some((k) => k.startsWith(`${td.trashed_as}/`)) && s.calls.slice(nRm).some((c) => c.verb === "rm" && c.args[1]?.recursive === true && c.args[0] === td.trashed_as), "unlink of a trashed folder: rm recursive, gone", pu);
+  const nUn = s.calls.length;
+  await f.unlink(t.trashed_as);
+  ok(!s.disk.has(t.trashed_as) && s.calls.slice(nUn).some((c) => c.verb === "unlink") && !s.calls.slice(nUn).some((c) => c.verb === "rm"), "unlink of a trashed file: unlink, not rm");
 }
 
 // ---- refusals: definite (sent true), indeterminate (unknown outcome on writes, OFFLINE on reads), read-only, quota
@@ -141,11 +150,31 @@ const failsOf = (rows) => rows.filter((r) => !r.c).map((r) => r.msg);
   ok(e?.code === "READ_ONLY" && e.sent === false && s.calls.length === n0, "a read-only session: create refused READ_ONLY, never sent", e);
   const hostRo = connOf(s, { token: "ro", write: true });
   const h = await errOf(hostRo.mkdir("m"));
-  ok(h?.code === "READ_ONLY" && h.sent === true, "a read-only token the page didn't know: the host refuses READ_ONLY", h);
+  ok(h?.code === "READ_ONLY" && h.sent === false, "a read-only token the page didn't know: the host refuses READ_ONLY, before touching anything (sent false)", h);
   await f.create("same.txt", enc.encode("s"));
   const again = await f.create("same.txt", enc.encode("s")).catch((e) => ({ error: e?.code }));
   ok(again.sha256 === await sha256Hex(enc.encode("s")), "create again with the same bytes (a lost answer's retry): success", again);
   ok((await errOf(f.create("same.txt", enc.encode("other"))))?.code === "EEXIST", "create with other bytes over it: EEXIST");
+}
+
+// ---- the stand-in's own trash rules: unlink is files only; rm recursive only strictly under the trash
+{
+  const s = standinFs({ files: { ".local/share/sagebrush/trash/9-dir/x": "x", "keep/y": "y" } });
+  const w = s.connectWire({ address: HOST_A.connect_url, token: "rw" });
+  const fs = s.fsCalls(w, PROJECT);
+  ok((await errOf(fs.unlink(".local/share/sagebrush/trash/9-dir")))?.code === "EISDIR", "stand-in: unlink of a folder is EISDIR");
+  ok((await errOf(fs.rm("keep", { recursive: true })))?.code === "EACCES" && s.disk.has("keep/y"), "stand-in: rm outside the trash is EACCES, nothing removed");
+  ok((await errOf(fs.rm(".local/share/sagebrush/trash", { recursive: true })))?.code === "EACCES", "stand-in: rm of the trash folder itself is EACCES");
+  const ro = s.fsCalls(s.connectWire({ address: HOST_A.connect_url, token: "ro" }), PROJECT);
+  ok((await errOf(ro.rm(".local/share/sagebrush/trash/9-dir", { recursive: true })))?.code === "READ_ONLY" && s.disk.has(".local/share/sagebrush/trash/9-dir/x"), "stand-in: rm on a read-only token is READ_ONLY, nothing removed");
+  ok((await fs.rm(".local/share/sagebrush/trash/9-dir", { recursive: true })) === null && !s.disk.has(".local/share/sagebrush/trash/9-dir/x"), "stand-in: rm recursive under the trash removes the folder");
+}
+
+// ---- the per-call deadline scales with size: 30 s + 10 s per 8 MiB, capped at the host's 5 min
+{
+  const d = sess.deadlineFor;
+  ok(typeof d === "function" && d(0) === 30_000 && d(1) === 40_000 && d(8 * 1024 * 1024) === 40_000 && d(8 * 1024 * 1024 + 1) === 50_000 && d(5e9) === 300_000 && d(undefined) === 30_000,
+    "deadlineFor: 30 s, +10 s per 8 MiB started, capped at 5 min", typeof d === "function" ? [d(0), d(1), d(8 * 1024 * 1024 + 1), d(5e9)] : "missing");
 }
 
 // ---- the adapter retires an old client once, even when making the new one keeps failing
@@ -175,7 +204,7 @@ const failsOf = (rows) => rows.filter((r) => !r.c).map((r) => r.msg);
 function world({ token = (n) => `tok-${n}`, caps } = {}) {
   let t = 1_800_000_000_000, tid = 0, n = 0;
   const timers = new Map();
-  const s = standinFs();
+  const s = standinFs({ setTimer: (f, ms) => w.setTimer(f, ms), clearTimer: (id) => w.clearTimer(id) });
   const w = {
     s, host: HOST_A, requests: [],
     now: () => t,
@@ -290,16 +319,44 @@ function world({ token = (n) => `tok-${n}`, caps } = {}) {
   ok(Array.isArray(await files.list("")), "…and reads still answer");
 }
 
-// ---- session.js's 30 s deadline: a request in flight says unknownOutcome and sent
+// ---- session.js's deadline (a 1-byte create: 30 s + 10 s): a request in flight says unknownOutcome and sent
 {
   const w = world();
   const { files } = await w.open();
   w.s.hang({ verbs: ["writeFile"] });
   const p = errOf(files.create("x.txt", enc.encode("x")));
   await settle();
-  await w.advance(30_000);
+  await w.advance(40_000);
   const e = await p;
   ok(e?.code === "OFFLINE" && e.unknownOutcome === true && e.sent === true, "the call's deadline with its request in flight: OFFLINE, unknownOutcome, sent true", { code: e?.code, u: e?.unknownOutcome, sent: e?.sent });
+}
+
+// ---- the deadline by size: a 20 MB create gets 30 + 30 s (not refused at 30 s); the client's own timeout 2 s inside it
+{
+  const w = world();
+  const { files } = await w.open();
+  w.s.hang({ verbs: ["writeFile"] });
+  let done = null;
+  const p = errOf(files.create("big.bin", new Uint8Array(20 * 1024 * 1024))).then((e) => { done = e; return e; });
+  await settle();
+  await w.advance(31_000);
+  ok(done === null, "a 20 MB create: still running past 30 s (its deadline is 60 s)", done?.code);
+  await w.advance(30_000);
+  const e = await p;
+  ok(e?.code === "OFFLINE" && e.unknownOutcome === true, "…refused by 60 s as an unknown outcome", { code: e?.code, u: e?.unknownOutcome });
+  ok(w.s.timeouts.includes(58_000), "…the client's own timeout was the deadline minus 2 s (58 s)", w.s.timeouts);
+}
+{
+  const w = world();
+  const { files } = await w.open();
+  await files.mkdir("hw");
+  await files.create("hw/big.bin", new Uint8Array(17 * 1024 * 1024));
+  const n0 = w.s.calls.length;
+  const r = await files.read("hw/big.bin");
+  const calls = w.s.calls.slice(n0).map((c) => c.verb);
+  ok(r.bytes.length === 17 * 1024 * 1024 && calls[0] === "stat" && w.s.timeouts.at(-1) === 60_000 - 2_000, "a read: one stat first, then its deadline from the size (17 MB: 60 s, the client's 58 s)", { first: calls[0], t: w.s.timeouts.at(-1) });
+  await files.versions(["hw/big.bin"]);
+  ok(w.s.timeouts.at(-1) === 28_000, "other calls keep 30 s (the client's 28 s)", w.s.timeouts.at(-1));
 }
 
 // ---- the connection closed: calls refused OFFLINE, sent false; a call in flight is not cut off

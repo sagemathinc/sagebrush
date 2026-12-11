@@ -362,6 +362,7 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   let fire; w.wire.read = [{ err: { code: "PLACEMENT_STALE" } }, { hang: true }];
   const orig = w.connect; let first = true;
   const p = code(files.read("a"));
+  await settle(); // (a read stats its file first, for its size-scaled deadline: the read's own call starts after that)
   await w.advance(CALL_TIMEOUT_MS - 1);
   let st = "pending"; p.then((x) => { st = x; }); await settle();
   ok(st === "pending", "a stalled retry: still pending just before 30 s");
@@ -371,6 +372,7 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   w.wire.read = [{ err: { code: "TOKEN_EXPIRED" } }];
   w.answers["/api/sagebrush/renew"] = ["hang"];
   let st2 = "pending"; code(files.read("a")).then((x) => { st2 = x; });
+  await settle();
   await w.advance(CALL_TIMEOUT_MS);
   ok(st2 === "OFFLINE", "an expired token and a renew that never answers: OFFLINE at 30 s", st2);
 }

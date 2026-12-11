@@ -15,10 +15,12 @@
 //   exists(path) -> boolean
 //   writeFile(path, {data, sha256}) -> null: the compare-and-swap, ETAG_MISMATCH if the file changed or is missing
 //   writeFile(path, {data, create: true}) -> null: an exclusive create, EEXIST if the path exists
-//   move(from, to, {overwrite: false}) (EEXIST if `to` exists); mkdir(path, {recursive: true}); unlink(path) (only
-//     under the trash)
+//   move(from, to, {overwrite: false}) (EEXIST if `to` exists); mkdir(path, {recursive: true}); unlink(path) (a file,
+//     only under the trash); rm(path, {recursive: true}) (a folder, only under the trash, never the trash itself)
+//   withTimeout(ms) (optional) -> the same calls with the client's own per-call timeout
 // Errors: ENOENT, EEXIST, ETAG_MISMATCH, EACCES, EDQUOT/ENOSPC, 429 with retry_after_ms (admission: the call did not
-// run), TOKEN_EXPIRED, PLACEMENT_STALE, EXAM_MODE. There's no size cap: the wire chunks; the quota is the limit.
+// run), READ_ONLY (a write call on a token without the write cap, refused before touching anything), TOKEN_EXPIRED,
+// PLACEMENT_STALE, EXAM_MODE. There's no size cap: the wire chunks; the quota is the limit.
 //
 // How each page call maps:
 //   read          stat, readFile, stat again; a file that changed while being read is read once more, else refused
@@ -36,11 +38,12 @@
 //                 (the host's CAS covers saves; rename and trash are rare, person-driven acts). A folder is never moved
 //                 into itself (refused here, EACCES, before anything is sent). trash: mkdir the trash folder, then move
 //                 to a fresh name there (never over an earlier entry: EEXIST picks another name, at most 5 tries).
-//   mkdir         mkdir recursive. unlink: unlink (the host allows it only under the trash).
+//   mkdir         mkdir recursive. unlink: lstat, then rm recursive for a folder, unlink for a file (the host allows
+//                 both only under the trash).
 //
 // Refusals: the wire has no "sent" flag, so the adapter decides. A code that is the host's own answer (ENOENT, EEXIST,
-// EACCES, EDQUOT, ENOSPC, TOKEN_EXPIRED, PLACEMENT_STALE, EXAM_MODE, ...) is definite: sent true. 429 is admission: the
-// call did not run, sent false (safe to retry after retry_after_ms). Anything else (a timeout, a dropped connection, an
+// EACCES, EDQUOT, ENOSPC, TOKEN_EXPIRED, PLACEMENT_STALE, EXAM_MODE, ...) is definite: sent true. 429 (admission) and
+// READ_ONLY are refusals before anything ran: sent false (a 429 is safe to retry after retry_after_ms). Anything else (a timeout, a dropped connection, an
 // unknown error) is indeterminate: during or after a step that changes the disk it is UNKNOWN_OUTCOME (sent true: it may
 // have acted, so the caller re-checks before sending again; a CAS write is safe to retry after the check); before any
 // such step it is OFFLINE, sent false. A write while the session's caps say read-only is refused READ_ONLY at once.
@@ -59,9 +62,9 @@ const WRITES = new Set(["writeIfUnchanged", "create", "rename", "trash", "mkdir"
 // (the host's own answers: definite, the request reached it and ran or was refused)
 const DEFINITE = new Set(["ENOENT", "EEXIST", "EACCES", "EPERM", "EISDIR", "ENOTDIR", "ENOTEMPTY", "EINVAL", "EDQUOT", "ENOSPC",
   "EFBIG", "ETAG_MISMATCH", "TOKEN_EXPIRED", "PLACEMENT_STALE", "EXAM_MODE", "NOT_COLLABORATOR", "PROJECT_MOVING",
-  "PROJECT_NOT_RESIDENT", "READ_ONLY", 403, "403", 404, "404"]);
+  "PROJECT_NOT_RESIDENT", 403, "403", 404, "404"]);
 // (admission refusals: the call did not run)
-const NOT_RUN = new Set([429, "429", "RATE_LIMITED", 503, "503"]);
+const NOT_RUN = new Set([429, "429", "RATE_LIMITED", 503, "503", "READ_ONLY"]);
 
 const fault = (code, message, extra = {}) => Object.assign(new Error(message ?? code), { code, ...extra });
 const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -177,7 +180,11 @@ function filesOver(fs) {
       }
     },
     async mkdir(p, step) { await step(() => fs.mkdir(p, { recursive: true })); return {}; },
-    async unlink(p, step) { await step(() => fs.unlink(p)); return {}; },
+    async unlink(p, step) {
+      const st = await fs.lstat(p);
+      await step(() => (isDirMode(st) ? fs.rm(p, { recursive: true }) : fs.unlink(p)));
+      return {};
+    },
   };
 }
 
@@ -186,7 +193,7 @@ function filesOver(fs) {
 export function makeConnect({ connectWire, fsCalls }) {
   return function connect({ host, token, caps = () => ({ write: true }), projectId }) {
     let closed = false;
-    let current = null; // {wire, files, token, inflight, retiring}
+    let current = null; // {wire, fs, token, inflight, retiring}
     // (closed once nothing is in flight on it: at once if idle, else when its last call settles)
     const retire = (c) => { if (c.inflight === 0) c.wire.close(); else c.retiring = true; };
     const wireFor = () => {
@@ -197,7 +204,7 @@ export function makeConnect({ connectWire, fsCalls }) {
         current = null;
         if (old) retire(old);
         const w = connectWire({ address: host.connect_url, token: t });
-        current = { token: t, inflight: 0, retiring: false, wire: w, files: filesOver(fsCalls(w, projectId)) };
+        current = { token: t, inflight: 0, retiring: false, wire: w, fs: fsCalls(w, projectId) };
       }
       return current;
     };
@@ -215,6 +222,8 @@ export function makeConnect({ connectWire, fsCalls }) {
       const write = WRITES.has(name);
       c[name] = async (...given) => {
         const args = Array.from({ length: n }, (_, i) => given[i]);
+        // (session.js's per-call options after the method's own arguments: the client's own timeout)
+        const timeoutMs = given[n]?.timeoutMs;
         if (closed) throw { code: "OFFLINE", message: "this connection is closed", sent: false };
         if (write && caps()?.write === false) throw { code: "READ_ONLY", message: "this session is read-only", sent: false };
         let k;
@@ -222,7 +231,8 @@ export function makeConnect({ connectWire, fsCalls }) {
         let mutated = false;
         const step = (fn) => { mutated = true; return fn(); };
         k.inflight++;
-        try { return await k.files[name](...args, step); } catch (e) { throw wire(e, { mutated, write }); } finally {
+        const fs = Number.isFinite(timeoutMs) && typeof k.fs.withTimeout === "function" ? k.fs.withTimeout(timeoutMs) : k.fs;
+        try { return await filesOver(fs)[name](...args, step); } catch (e) { throw wire(e, { mutated, write }); } finally {
           k.inflight--;
           if (k.retiring && k.inflight === 0) k.wire.close();
         }
