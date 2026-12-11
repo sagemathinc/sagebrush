@@ -24,3 +24,15 @@ IsSquare(Integers(320)!7);
 IsSquare(Integers(2^130 + 1)!3);
 IsSquare(Integers(2^130)!3);
 IsSquare(Integers(3 * 2^130)!2);
+// past 128 bits: the primes of m that can be found decide a non-square; m found in full is answered in full
+IsSquare(Integers(65537^10)!3);
+IsSquare(Integers(65537^10)!65537);
+IsSquare(Integers(65537^10)!(65537^2*3));
+IsSquare(Integers(65537^10)!(5^2*65537^2));
+IsSquare(Integers(65537^10)!(2^2*7^4));
+IsSquare(Integers(65537^10)!13);
+IsSquare(Integers(65537^10 * 3)!2);
+IsSquare(Integers(1000003^7)!2);
+IsSquare(Integers(1000003^7)!3);
+IsSquare(Integers(1000003^7)!(1000003^3));
+IsSquare(Integers(4294967311^5 * 65537^3)!3);

@@ -9206,24 +9206,20 @@ def _res_sqrt(a, m):
     # (whether a is a square is decided first, at every prime power: a non-square is false, whatever root a
     # square would have had, and never refused for its root)
     if m.bit_length() > _RES_ORDER_BITS:
-        # (m not factored: its small primes, below 2^16, and the Jacobi symbol of the rest, can still show a
-        # non-square; anything else is refused)
-        c = m
-        for p in _sa.primes(2, 1 << 16):
-            p = int(p)
-            if c % p == 0:
-                e = 0
-                while c % p == 0:
-                    c //= p
-                    e += 1
-                if not _res_square_pp(a % p ** e, p, e):
-                    return None
-        if c > 1 and _math.gcd(a, c) == 1 and int(_sa.jacobi_symbol(a, c)) == -1:
+        # (m not factored in full: the primes of m that can be found are (_res_partial_factor); any prime power
+        # found showing a non-square is false, as is a Jacobi symbol -1 at a base left unfactored; m found in full
+        # is answered as a smaller one is; anything else is refused)
+        parts, rest = _res_partial_factor(m)
+        if not all(_res_square_pp(a % p ** e, p, e) for p, e in parts):
             return None
-        raise MagmaError("IsSquare in Integers(m) for m of more than %d bits is not supported yet" % _RES_ORDER_BITS, "'IsSquare'")
-    parts = [(int(p), int(e)) for p, e in _sa.factor(m)]
-    if not all(_res_square_pp(a % p ** e, p, e) for p, e in parts):
-        return None
+        if rest:
+            if any(_math.gcd(a, b) == 1 and int(_sa.jacobi_symbol(a, b)) == -1 for b in rest):
+                return None
+            raise MagmaError("IsSquare in Integers(m) for m of more than %d bits is not supported yet" % _RES_ORDER_BITS, "'IsSquare'")
+    else:
+        parts = [(int(p), int(e)) for p, e in _sa.factor(m)]
+        if not all(_res_square_pp(a % p ** e, p, e) for p, e in parts):
+            return None
     x, M = 0, 1
     for p, e in parts:
         q = p ** e
@@ -9231,6 +9227,121 @@ def _res_sqrt(a, m):
         x += M * ((r - x) * pow(M, -1, q) % q)
         M *= q
     return x % m
+
+
+# (IsSquare in Integers(m) for m past _RES_ORDER_BITS: the primes of m that can be found, by the fixed limits of
+# _res_partial_factor)
+_RES_TRIAL_BOUND = 1 << 16
+_RES_POWER_BITS = 1 << 16
+_RES_PRIME_BITS = 2048
+_RES_RHO_BITS = 4096
+_RES_RHO_STEPS = 1 << 16
+
+
+def _iroot(n, k):
+    """The integer k-th root of n >= 0 (the largest r with r^k <= n)."""
+    if n < 2:
+        return n
+    r = 1 << -(-n.bit_length() // k)
+    while True:
+        s = ((k - 1) * r + n // r ** (k - 1)) // k
+        if s >= r:
+            break
+        r = s
+    while r ** k > n:
+        r -= 1
+    return r
+
+
+def _res_partial_factor(m):
+    """m's prime powers that can be found, and the bases left unfactored (b for a part b^k of m; a non-square
+    modulo b is one modulo m): primes below _RES_TRIAL_BOUND by trial division; then each cofactor as a perfect
+    power (while of at most _RES_POWER_BITS bits), a prime (proved while of at most _RES_PRIME_BITS bits),
+    factored in full (at most _RES_ORDER_BITS bits), or split by Brent's rho in at most _RES_RHO_STEPS steps
+    (while of at most _RES_RHO_BITS bits); what none of these splits is left."""
+    found, c = {}, m
+    for p in _sa.primes(2, _RES_TRIAL_BOUND):
+        p = int(p)
+        if c % p == 0:
+            e = 0
+            while c % p == 0:
+                c //= p
+                e += 1
+            found[p] = e
+        if p * p > c:
+            break
+    rest, work = [], ([(c, 1)] if c > 1 else [])
+    while work:
+        b, k = work.pop()
+        if b < _RES_TRIAL_BOUND ** 2:
+            found[b] = found.get(b, 0) + k  # (no prime below the trial bound divides it: a prime)
+            continue
+        if b.bit_length() <= _RES_POWER_BITS:
+            r, j = _perfect_power(b)
+            b, k = r, k * j
+        if b.bit_length() <= _RES_PRIME_BITS and _sa.is_prime(b):
+            found[b] = found.get(b, 0) + k
+            continue
+        if b.bit_length() <= _RES_ORDER_BITS:
+            for p, e in _sa.factor(b):
+                found[int(p)] = found.get(int(p), 0) + int(e) * k
+            continue
+        d = _rho(b) if b.bit_length() <= _RES_RHO_BITS else None
+        if d is None:
+            rest.append(b)
+            continue
+        # (d and b / d need not be coprime: each is split in turn, the exponents of a prime summed)
+        work += [(d, k), (b // d, k)]
+    return sorted(found.items()), rest
+
+
+def _perfect_power(b):
+    """(r, j) with b = r^j and j the largest such exponent."""
+    k = 1
+    changed = True
+    while changed:
+        changed = False
+        for q in _sa.primes(2, b.bit_length() + 1):
+            q = int(q)
+            r = _iroot(b, q)
+            if r ** q == b:
+                b, k, changed = r, k * q, True
+                break
+    return b, k
+
+
+def _rho(n):
+    """A proper factor of the odd composite n found by Brent's rho (x^2 + c, for c = 1, 2, 3 in turn) in at most
+    _RES_RHO_STEPS steps in all, or None."""
+    steps = 0
+    for c in (1, 2, 3):
+        y, r, q, g, x, ys = 2, 1, 1, 1, 2, 2
+        while g == 1:
+            x = y
+            for _ in range(r):
+                y = (y * y + c) % n
+            k = 0
+            while k < r and g == 1:
+                ys = y
+                for _ in range(min(128, r - k)):
+                    y = (y * y + c) % n
+                    q = q * abs(x - y) % n
+                g = _math.gcd(q, n)
+                k += 128
+            steps += r
+            r *= 2
+            if steps > _RES_RHO_STEPS:
+                break
+        if g == n:
+            g = 1
+            while g == 1:
+                ys = (ys * ys + c) % n
+                g = _math.gcd(abs(x - ys), n)
+        if 1 < g < n:
+            return g
+        if steps > _RES_RHO_STEPS:
+            return None
+    return None
 
 
 def _res_square_pp(a, p, e):

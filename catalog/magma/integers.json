@@ -433,7 +433,7 @@
       }
     ],
     "differs": [
-      "The root of a residue modulo m divisible by 2^6 that must be lifted past 2^5 (Magma's choice of root there is its own), and a residue modulo m of more than 128 bits that is not an integer square, unless m's primes below 2^16 or a Jacobi symbol show it is not a square, are refused; a non-square is always false."
+      "The root of a residue modulo m divisible by 2^6 that must be lifted past 2^5 (Magma's choice of root there is its own), and a residue modulo m of more than 128 bits that might be a square when m can't be factored in full within fixed limits (trial division below 2^16, perfect powers, Brent's rho), are refused; a non-square shown by any prime found, or by a Jacobi symbol, is false."
     ],
     "status": "partial",
     "upstream_version": "Magma 2.18",
