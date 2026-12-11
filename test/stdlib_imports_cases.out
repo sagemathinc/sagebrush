@@ -156,6 +156,24 @@ SimpleQueue item index -> 1
 SimpleQueue copy ! TypeError cannot pickle '_queue.SimpleQueue' object
 SimpleQueue kept 1
 SimpleQueue nonblocking nan -> 1
+SimpleQueue(3) ! TypeError SimpleQueue() takes no positional arguments
+SimpleQueue(a=1) ! TypeError SimpleQueue() takes no keyword arguments
+SimpleQueue(3, a=1) ! TypeError SimpleQueue() takes no positional arguments
+SimpleQueue.__new__ 3 ! TypeError SimpleQueue() takes no positional arguments
+SimpleQueue(**{}) -> 0
+SimpleQueue setattr ! AttributeError '_queue.SimpleQueue' object has no attribute 'foo' and no __dict__ for setting new attributes
+SimpleQueue delattr ! AttributeError '_queue.SimpleQueue' object has no attribute 'foo' and no __dict__ for setting new attributes
+SimpleQueue set _queue ! AttributeError '_queue.SimpleQueue' object has no attribute '_queue' and no __dict__ for setting new attributes
+SimpleQueue set __slots__ ! AttributeError '_queue.SimpleQueue' object has no attribute '__slots__' and no __dict__ for setting new attributes
+SimpleQueue set put ! AttributeError '_queue.SimpleQueue' object attribute 'put' is read-only
+SimpleQueue del get ! AttributeError '_queue.SimpleQueue' object attribute 'get' is read-only
+SimpleQueue set __doc__ ! AttributeError '_queue.SimpleQueue' object attribute '__doc__' is read-only
+SimpleQueue set 1 ! TypeError attribute name must be string, not 'int'
+SimpleQueue set __class__ ! TypeError __class__ assignment only supported for mutable types or ModuleType subclasses
+SimpleQueue still 1 5 SimpleQueue
+SubQueue(3) ! TypeError SimpleQueue() takes no positional arguments
+SubQueue 2 {'foo': 2} 7
+SubQueueInit 3 0
 blake2b index -> 'cec7ea'
 blake2s fanout index -> 'ee51b100ab96f08d'
 blake2b 2**40 ! OverflowError Python int too large to convert to C int

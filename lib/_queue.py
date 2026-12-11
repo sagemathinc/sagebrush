@@ -33,9 +33,29 @@ def _timeout_seconds(timeout):
 
 class SimpleQueue:
     """Simple, unbounded, reentrant FIFO queue."""
+    __slots__ = ("_queue",)
 
-    def __init__(self):
-        self._queue = deque()
+    def __new__(cls, *args, **kwargs):
+        # (as the C type's: no arguments, checked unless a subclass has its own __init__ to take them; object's
+        # __init__, which ignores them, and no __dict__)
+        if cls is SimpleQueue or cls.__init__ is object.__init__:
+            if args:
+                raise TypeError("SimpleQueue() takes no positional arguments")
+            if kwargs:
+                raise TypeError("SimpleQueue() takes no keyword arguments")
+        self = object.__new__(cls)
+        object.__setattr__(self, "_queue", deque())
+        return self
+
+    def __setattr__(self, name, value):
+        if type(self) is not SimpleQueue or name == "__class__":
+            return object.__setattr__(self, name, value)
+        _no_setting(name)
+
+    def __delattr__(self, name):
+        if type(self) is not SimpleQueue or name == "__class__":
+            return object.__delattr__(self, name)
+        _no_setting(name)
 
     def put(self, item, block=True, timeout=None):
         """Put the item on the queue.
@@ -95,6 +115,17 @@ class SimpleQueue:
         raise TypeError("cannot pickle '_queue.SimpleQueue' object")
 
     __class_getitem__ = classmethod(types.GenericAlias)
+
+
+def _no_setting(name):
+    # (CPython's PyObject_GenericSetAttr on a _queue.SimpleQueue, a C type's instance with no __dict__: the type's
+    # attributes read-only, any other name refused; its slot here and __slots__ are not the C type's attributes)
+    if not isinstance(name, str):
+        raise TypeError(f"attribute name must be string, not '{type(name).__name__}'")
+    if name not in ("_queue", "__slots__") and hasattr(SimpleQueue, name):
+        raise AttributeError(f"'_queue.SimpleQueue' object attribute '{name}' is read-only")
+    raise AttributeError(f"'_queue.SimpleQueue' object has no attribute '{name}' and no __dict__ for setting new "
+                         "attributes")
 
 
 Empty.__module__ = SimpleQueue.__module__ = "_queue"

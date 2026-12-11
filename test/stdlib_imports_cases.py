@@ -122,6 +122,40 @@ sq.put(1)
 show("SimpleQueue copy", lambda: copy.copy(sq))
 print("SimpleQueue kept", sq.qsize())
 show("SimpleQueue nonblocking nan", lambda: sq.get(False, float("nan")))
+# (the C type's: no arguments unless a subclass's own __init__ takes them, and no __dict__ for new attributes)
+show("SimpleQueue(3)", lambda: queue.SimpleQueue(3))
+show("SimpleQueue(a=1)", lambda: queue.SimpleQueue(a=1))
+show("SimpleQueue(3, a=1)", lambda: queue.SimpleQueue(3, a=1))
+show("SimpleQueue.__new__ 3", lambda: queue.SimpleQueue.__new__(queue.SimpleQueue, 3))
+show("SimpleQueue(**{})", lambda: queue.SimpleQueue(**{}).qsize())
+show("SimpleQueue setattr", lambda: setattr(sq, "foo", 2))
+show("SimpleQueue delattr", lambda: delattr(sq, "foo"))
+show("SimpleQueue set _queue", lambda: setattr(sq, "_queue", []))
+show("SimpleQueue set __slots__", lambda: setattr(sq, "__slots__", ()))
+show("SimpleQueue set put", lambda: setattr(sq, "put", None))
+show("SimpleQueue del get", lambda: delattr(sq, "get"))
+show("SimpleQueue set __doc__", lambda: setattr(sq, "__doc__", ""))
+show("SimpleQueue set 1", lambda: sq.__setattr__(1, 2))
+show("SimpleQueue set __class__", lambda: setattr(sq, "__class__", int))
+sq.put(5)
+print("SimpleQueue still", sq.qsize(), sq.get_nowait(), type(sq).__name__)
+
+
+class SubQueue(queue.SimpleQueue):
+    pass
+
+
+class SubQueueInit(queue.SimpleQueue):
+    def __init__(self, n):
+        self.n = n
+
+
+show("SubQueue(3)", lambda: SubQueue(3))
+sub = SubQueue()
+sub.foo = 2
+sub.put(7)
+print("SubQueue", sub.foo, sub.__dict__, sub.get())
+print("SubQueueInit", SubQueueInit(3).n, SubQueueInit(n=4).qsize())
 # (blake2's argument conversion: ints by __index__ within C's types, flags by their truth, contiguous buffers)
 show("blake2b index", lambda: hashlib.blake2b(digest_size=Three()).hexdigest())
 show("blake2s fanout index", lambda: hashlib.blake2s(fanout=Three(), depth=Three(), node_depth=Three(), inner_size=Three(), leaf_size=Three(), node_offset=Three()).hexdigest()[:16])
