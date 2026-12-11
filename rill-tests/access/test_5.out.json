@@ -125,6 +125,18 @@
    "status": 1,
    "stderr": "Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"+\" \nError in as.character.factor(x) : malformed factor\nCalls: [ ... [.factor -> factor -> as.character -> as.character.factor\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "drop-factor-duplicate-unforced-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"formal argument \\\"drop\\\" matched by multiple actual arguments\"\n"
+  },
+  {
+   "id": "drop-factor-duplicate-unforced-effect",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n"
   }
  ],
  "file": "rill-tests/access/test_5.R",

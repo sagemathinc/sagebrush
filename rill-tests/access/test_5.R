@@ -107,3 +107,11 @@ z[1]
 #-- drop-factor-error-malformed
 z <- factor("a") + ordered("b")
 z[, drop = TRUE]
+#-- drop-factor-duplicate-unforced-error
+f <- factor(c("a", "b"))
+tryCatch(f[drop = stop("drop"), drop = FALSE], error = function(e) conditionMessage(e))
+#-- drop-factor-duplicate-unforced-effect
+f <- factor("a")
+touched <- 0L
+invisible(tryCatch(f[drop = {touched <<- 1L; FALSE}, drop = FALSE], error = function(e) conditionMessage(e)))
+touched
