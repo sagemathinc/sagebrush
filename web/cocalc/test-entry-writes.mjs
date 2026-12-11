@@ -257,7 +257,7 @@ async function openEntry({ writes = true, kv = memKv(), Bus } = {}) {
   ok(/theirs/.test(await t.disk()) && !/separate notebook/.test(await t.disk()) && buttons(t.dialogRoot).length === 0, "another notebook shown: Overwrite writes nothing, and the old dialog goes away");
   const gen = t.store.editGen;
   t.nb.emit("change"); t.nb.emit("running", true);
-  ok(t.store.editGen === gen && t.store.running === 0, "…and the wiring is off: the other notebook's edits and runs don't reach this store");
+  ok(t.store.editGen === gen && t.store.running === 0, "…and while it's shown, the other notebook's edits and runs don't reach this store");
   t.store.close();
 }
 // 1b: the page shows another document (its "active" event): the old dialog is dismissed at once
@@ -333,6 +333,26 @@ async function openEntry({ writes = true, kv = memKv(), Bus } = {}) {
   const copies = (await t.w.project.files.list("hw")).map((x) => x.name).filter((n) => n.includes("my copy"));
   ok(copies.length === 1 && t.nb.doc.cells[0].code === "x = 2 and more" && t.nb.adopted.length === 0, "edits typed while the copy is made stay in the editor; nothing reloaded over them", t.nb.doc);
   ok(t.store.state === "diskChanged" && buttons(t.dialogRoot).length === 4 && t.statuses.some((x) => /still has your newer edits/.test(x)), "…the question stands (the dialog again), and the page says why", t.store.state);
+  t.store.close();
+}
+
+// the round trip: another document shown, then this one again: edits count and save again; an open question is asked again
+{
+  const t = await openEntry();
+  t.nb.store = { other: true }; t.nb.emit("active", "c9");
+  t.nb.emit("change");
+  ok(t.store.editGen === 0, "another document shown: its \"change\" isn't counted here (the shown() guard)");
+  t.nb.store = t.store; t.nb.emit("active", "c1");
+  t.nb.emit("change"); t.nb.doc = docOf("back again");
+  const r = await t.store.save(t.nb.doc); await settle();
+  ok(r === "saved" && /back again/.test(await t.disk()), "shown again: an edit is counted and saved to the project");
+  t.w.project.touch(PATH, nbText("theirs"));
+  t.nb.emit("change");
+  await t.store.save(docOf("mine")); await settle();
+  t.nb.store = { other: true }; t.nb.emit("active", "c9");
+  ok(buttons(t.dialogRoot).length === 0 && t.store.state === "diskChanged", "a conflict, then another document shown: the dialog is put away, the question stays");
+  t.nb.store = t.store; t.nb.emit("active", "c1");
+  ok(buttons(t.dialogRoot).length === 4, "this file shown again: the dialog is back with its four choices");
   t.store.close();
 }
 

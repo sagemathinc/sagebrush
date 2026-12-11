@@ -134,10 +134,11 @@ export function offersBar({ store, root, doc = globalThis.document, onCopy = () 
  * @returns off()
  */
 export function wireEntryWrites({ store, notebook, root, doc = globalThis.document, onCopy = () => {} }) {
-  // (only while this store's file is the notebook shown: once the page shows another document, the wiring comes off
-  //  and the dialog's choices refuse, so nothing of another notebook is ever written into this file)
+  // (only while this store's file is the notebook shown: while the page shows another document, its edits and runs
+  //  don't count here, the dialog is put away and its choices refuse, so nothing of another notebook is ever written
+  //  into this file; when this file is shown again, all of it resumes, the question asked again if one is open)
   const shown = () => notebook.store === undefined || notebook.store === store;
-  const notShown = () => { off(); throw new Error("this notebook isn't the one shown any more; nothing was written"); };
+  const notShown = () => { putAway(); throw new Error("this notebook isn't the one shown any more; nothing was written"); };
   // (the document the dialog's last choice was made with: Save as copy copies it, then waits for the project)
   let asked = null;
   const view = {
@@ -168,17 +169,26 @@ export function wireEntryWrites({ store, notebook, root, doc = globalThis.docume
     if (d) view.applyRemote(d, false);
     onCopy(p);
   };
+  // (the dialog's watcher: put away while another document is shown, back with the question when this one is)
+  let unwatch = null, closed = false;
+  const watch = () => { if (!unwatch && !closed) unwatch = watchDiskChanged({ store, notebook: view, root, doc, onCopy: copied }); };
+  const putAway = () => { const u = unwatch; unwatch = null; u?.(); };
+  const back = () => {
+    if (unwatch || closed) return;
+    watch();
+    if (store.asking) store.setState(store.asking, store.problem, store.lastDisk ?? undefined);
+  };
+  watch();
   const offs = [
     // (an edit: the notebook's "change" fires when the document really changed, just before it saves (an undo back to
     //  what was saved isn't one; a revert's replace is); without it a save is answered "saved" with nothing sent)
     notebook.on("change", () => { if (shown()) store.markEdited(); }),
     // (a run under way: its outputs will change the document, so a change from elsewhere asks, never reloads over it)
     notebook.on("running", (on) => { if (shown()) on ? store.runStarted() : store.runEnded(); }),
-    // (another document shown: off)
-    notebook.on("active", () => { if (!shown()) off(); }),
-    watchDiskChanged({ store, notebook: view, root, doc, onCopy: copied }),
+    // (the page shows another document, or this one again (a cell activated): the dialog put away, or back)
+    notebook.on("active", () => (shown() ? back() : putAway())),
     offersBar({ store, root, doc, onCopy }),
   ];
-  function off() { for (const f of offs.splice(0)) { try { f(); } catch {} } }
+  function off() { closed = true; putAway(); for (const f of offs.splice(0)) { try { f(); } catch {} } }
   return off;
 }
