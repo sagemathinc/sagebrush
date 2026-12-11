@@ -129,3 +129,22 @@ print("exact tensordot", show(np.tensordot(za, zb, axes=([1, 2], [2, 1]))))
 print("exact vdot", show(np.vdot(za[0], za[1])))
 print("empty k", show(np.ones((2, 0), complex) @ np.ones((0, 3), complex)))
 print("complex nan", show(np.array([[complex(np.nan, 0), 1]]) @ np.array([[1.], [1j]])))
+
+# ---- the terms in any order: each term's complex product formed, then added (not the real products in one sum,
+# where (1 + s) - s loses the 1 that 1 + (s - s) keeps)
+for dt, u in ((np.complex128, 2 ** 53), (np.complex64, 2 ** 24)):
+    ra = np.array([[complex(u, u), 1]], dt)
+    rb = np.array([[1 + 1j, 1 + 1j], [1, 1]], dt)
+    print(np.dtype(dt).name, "reversed", (ra[:, ::-1] @ rb[::-1]).real.tolist(), show(ra[:, ::-1] @ rb[::-1]),
+          show(np.inner(ra[:, ::-1], rb[::-1].T)), show(np.tensordot(ra[:, ::-1], rb[::-1], 1)))
+import itertools
+for dt, u in ((np.complex128, 2 ** 53), (np.complex64, 2 ** 24)):
+    # (each term's product exact: (u+ui)(1+i) = 2ui, 1, (u-ui)(1-i) = -2ui, 2; the sum 3 in every order)
+    ta = np.array([[complex(u, u), 1, complex(u, -u), 2]], dt)
+    tb = np.array([[1 + 1j, -1 - 1j], [1, -1], [1 - 1j, -1 + 1j], [1, -1]], dt)
+    seen = set()
+    for perm in itertools.permutations(range(4)):
+        p = list(perm)
+        seen.add((show(ta[:, p] @ tb[p]), show(np.inner(ta[:, p], tb[p].T)), show(np.tensordot(ta[:, p], tb[p], 1)),
+                  show(np.dot(ta[0, p], tb[p]))))
+    print(np.dtype(dt).name, "every order of the terms", len(seen), sorted(seen))
