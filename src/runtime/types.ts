@@ -558,7 +558,9 @@ setSlotMemberProto(PyMember.prototype);
 const memberOf = (d: PyMember, o: any) => {
   descrReceiver(d, o);
   const v = o[d.key];
-  if (v === undefined && d.noneUnset) return null;
+  // (unset, an instance __dict__ entry of its name, as a pickle made before defaultdict's default_factory was a slot
+  // leaves it when a subclass's own __setstate__ restores its state; else None)
+  if (v === undefined && d.noneUnset) return hasInstanceDict(o) ? (dictGet(instanceDict(o), d.name) ?? null) : null;
   return v === undefined ? raise(T.AttributeError, `'${typeName(o)}' object has no attribute '${d.name}'`) : v;
 };
 const memberGet = method(memberType, "__get__", (d: PyMember, o: any = undefined, t: any = null) => {

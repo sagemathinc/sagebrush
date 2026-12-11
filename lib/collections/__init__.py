@@ -645,13 +645,14 @@ class defaultdict(dict):
 
     def __setstate__(self, state):
         # (not CPython's, which has none: a pickle made before default_factory was a slot has it in the state, as
-        # the instance's __dict__; any other state as pickle's default sets it)
+        # the instance's __dict__, and no factory argument, so it goes into the slot while that is unset; any other
+        # state as pickle's default sets it, into the instance's __dict__ and slots)
         slots = None
         if isinstance(state, tuple) and len(state) == 2:
             state, slots = state
         if state:
             state = dict(state)
-            if "default_factory" in state:
+            if "default_factory" in state and _factory.__get__(self) is None:
                 _factory.__set__(self, state.pop("default_factory"))
             if state:
                 self.__dict__.update(state)

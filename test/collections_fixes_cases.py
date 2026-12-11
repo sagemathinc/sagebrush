@@ -641,3 +641,12 @@ class Slotted:
 print('slot member pickle', pickle.loads(pickle.dumps(Slotted.a)) is Slotted.a, copy.copy(Slotted.a) is Slotted.a)
 try: DD.__reduce__(self=DD(list))
 except TypeError: print('dd __reduce__ keyword receiver TypeError')
+# (#6103 review round 2: a subclass's own pickled state keeps its __dict__ entry; the factory argument stays the
+# slot's, as CPython's C field)
+class DState(DD):
+    default_factory = list
+    def __reduce_ex__(self, proto):
+        return type(self), (int,), {'default_factory': tuple, 'tag': 'retained'}
+for proto in range(pickle.HIGHEST_PROTOCOL + 1):
+    p = pickle.loads(pickle.dumps(DState(int), proto))
+    print('dd subclass state', proto, vars(p), p.default_factory, p['new'])

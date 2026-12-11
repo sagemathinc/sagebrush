@@ -30,3 +30,21 @@ for b in (b'ccopy_reg\\n_reconstructor\\np0\\n(ccollections\\ndefaultdict\\np1\\
   const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
   assert.equal(got, ["defaultdict list {'a': [1], 'm': [2]} False", "D list {'a': [1], 'm': [2]} {}", "defaultdict list {'a': [1], 'm': [2]} False", "D list {'a': [1], 'm': [2]} {}", ""].join("\n"));
 });
+
+// (#6103 review round 2: the same pickles of a subclass with its own __setstate__, which puts the state into the
+// instance's __dict__; the unset slot reads the factory there)
+test("defaultdict subclass pickles made before default_factory was a slot load with their factory through the subclass's __setstate__", () => {
+  const code = `import collections, pickle
+class D(collections.defaultdict):
+    def __setstate__(self, state):
+        vars(self).update(state)
+for b in (b'ccopy_reg\\n_reconstructor\\np0\\n(c__main__\\nD\\np1\\nc__builtin__\\ndict\\np2\\n(dp3\\nVa\\np4\\nI1\\nstp5\\nRp6\\n(dp7\\nVdefault_factory\\np8\\nc__builtin__\\nlong\\np9\\nsb.',
+          b'\\x80\\x02c__main__\\nD\\nq\\x00)\\x81q\\x01X\\x01\\x00\\x00\\x00aq\\x02K\\x01s}q\\x03X\\x0f\\x00\\x00\\x00default_factoryq\\x04c__builtin__\\nlong\\nq\\x05sb.',
+          b'\\x80\\x05\\x95E\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x8c\\x08__main__\\x94\\x8c\\x01D\\x94\\x93\\x94)\\x81\\x94\\x8c\\x01a\\x94K\\x01s}\\x94\\x8c\\x0fdefault_factory\\x94\\x8c\\x08builtins\\x94\\x8c\\x03int\\x94\\x93\\x94sb.'):
+    d = pickle.loads(b)
+    print(d.default_factory.__name__, d['new'], dict(d), repr(d))
+`;
+  const got = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
+  const line = "int 0 {'a': 1, 'new': 0} D(<class 'int'>, {'a': 1, 'new': 0})";
+  assert.equal(got, [line, line, line, ""].join("\n"));
+});
