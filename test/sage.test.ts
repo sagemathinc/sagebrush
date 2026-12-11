@@ -352,3 +352,23 @@ test("block_matrix of ragged block rows infers a scalar's width from its column 
     "",
   ].join("\n"));
 });
+
+test("block_matrix of ragged block rows: scalars alone are square blocks of one size; an explicit ring converts strings (PR #10429 review 2)", () => {
+  // (values and refusals as Sage 10.10's, from the review: a row of scalars
+  // alone is split into equal square blocks, not sized by other rows'
+  // columns, which lost a block or the whole row; a zero beside a matrix is
+  // the rest of its row; a string block is converted into a ring given)
+  const src = "A = matrix(ZZ, [[1]]); B = matrix(ZZ, [[2, 3]]); D = matrix(ZZ, [[4, 5, 6, 7]]); Z = matrix(ZZ, 1, 0)\n" +
+    "def f(g, *R):\n try:\n  m = block_matrix(*(R + (g,)), subdivide=False); print(m.dimensions(), m.list())\n except ValueError as e:\n  print('ValueError', e)\n" +
+    "f([[3, 4], [D]]); f([[Z, B, Z], [3, 4]]); f([[B, A, Z], [3, 4]]); f([[matrix(ZZ, [[11, 12]])], [0, matrix(ZZ, [[21]])]])\n" +
+    "f([[A, '3']], ZZ); f([[B], [A, '3']], ZZ)\n";
+  assert.equal(cli("--sage", "-c", src), [
+    "(3, 4) [3, 0, 4, 0, 0, 3, 0, 4, 4, 5, 6, 7]",
+    "(2, 2) [2, 3, 3, 4]",
+    "ValueError incompatible submatrix widths",
+    "(2, 2) [11, 12, 0, 21]",
+    "(1, 2) [1, 3]",
+    "(2, 2) [2, 3, 1, 3]",
+    "",
+  ].join("\n"));
+});
