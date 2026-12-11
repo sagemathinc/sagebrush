@@ -24,8 +24,13 @@ export class PyMemoryView {
   raw(): Uint8Array {
     if (this.released) raise(T.ValueError, "operation forbidden on released memoryview object");
     const o = this.obj;
-    if (o instanceof PyBytes) return o.a.subarray(0, o.n);
-    return (o as PyArray).bytes();
+    const b = o instanceof PyBytes ? o.a.subarray(0, o.n) : (o as PyArray).bytes();
+    // (a view whose items no longer all lie in its exporter, a bytearray or array shrunk under it, which CPython
+    // refuses at the re-size and Sagebrush allows (design/python-deviations.md): refused at every use, never read
+    // past the end)
+    if (this.n > 0 && Math.max(this.start, this.offset(this.n - 1)) + this.itemsize > b.length)
+      raise(T.BufferError, "memoryview: its exporter was re-sized under it and no longer holds every item of the view (a re-size CPython refuses while a view exists)");
+    return b;
   }
   offset(i: number): number {
     return this.start + i * this.step * this.itemsize;
