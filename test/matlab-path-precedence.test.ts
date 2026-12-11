@@ -85,3 +85,17 @@ test("a wildcard delete refreshes too; which and exist name the file that runs; 
     "addpath('b'); addpath('a'); f = @magic; rmpath('a'); disp([f(3) magic(3)])");
   assert.deepEqual(out(h), ["42    77"]);
 });
+
+test("final review: an unchanged CRLF file keeps its persistents across refreshes; exist doesn't load the file; a shadowing script in a function is refused; @mfilename and bound handles keep what they found (Codex final round on #9949)", () => {
+  const o = run({
+    "cnt.m": "function r = cnt()\r\n  persistent n\r\n  if isempty(n), n = 0; end\r\n  n = n + 1;\r\n  r = n;\r\nend\r\n",
+    "a/magic.m": fnFile("magic", 42), "b/magic.m": fnFile("magic", 77), "m/mfilename.m": fnFile("mfilename", 99), "Marker.m": "classdef Marker\nend\n",
+    "s/sin.m": "function r = sin(x)\n  r = [;\nend\n", "s/who.m": "x = 99;\n", "s/usewho.m": "function y = usewho()\n  x = 10; who; y = x;\nend\n",
+  }, [
+    "a1 = cnt(); rehash path; a2 = cnt(); fid = fopen('t.txt','w'); fclose(fid); delete('t.txt'); a3 = cnt(); disp([a1 a2 a3])",
+    "f = @mfilename; c1 = ischar(f()); addpath('m'); c2 = ischar(f()); rmpath('m'); disp([c1 c2])",
+    "addpath('b'); addpath('a'); g = @magic; rmpath('a'); mk = Marker(); disp([g(3) magic(3)]); rmpath('b');",
+    "cd('s'); disp(exist('sin')); x = 20; try, y = usewho(); catch e, disp(e.message(1:find(e.message == ':', 1) - 1)), end; disp(x); cd('..');",
+  ].join("\n"));
+  assert.deepEqual(out(o), ["1     2     3", "1   1", "42    77", "2", "Calling the script 'who' from a function is not supported in Sagebrush yet", "20"]);
+});

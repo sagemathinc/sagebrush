@@ -2199,9 +2199,20 @@ class Handle:
 
     def call(self, nargout, args):
         # (resolved again when a class has loaded since: its methods may now take the name, _CD_GEN)
-        if self.target is None or (self.gen != _CD_GEN[0] and self.gen >= 0):
+        # (a handle bound to a program's own function keeps it when a class loads, as MATLAB's handle keeps the file
+        # it found, TESTS on #11587 and Codex final round on #9949; called with an object whose class has a method of
+        # the name, that method)
+        if self.target is None or (self.gen != _CD_GEN[0] and self.gen >= 0 and type(self.target) is not Function):
             self.target = fn(self.name, cls=self.cls)
             self.gen = _CD_GEN[0]
+        if type(self.target) is Function and self.name in _CDM:
+            for a in args:
+                if type(a) is Obj or type(a) is ObjArr:
+                    m = a.cls.methods.get(self.name)
+                    if m is not None and not m[2]:
+                        _cd()._check_method(a.cls, self.name, m[1], self.cls)
+                        return m[0].call(nargout, list(args))
+                    break
         return self.target.call(nargout, args)
 
 
@@ -2258,7 +2269,9 @@ def _bi(*names):
 
 # (mfilename named as a value, @mfilename or feval('mfilename'), in no file: ''; a call in a file is that file's own,
 # src/matlab.ts)
-_B["mfilename"] = mfilename_in("")
+# (the built-in a handle @mfilename or feval binds: mfilename itself; the translator's direct calls look for a
+# program's own mfilename.m, Codex final round on #9949)
+_B["mfilename"] = Builtin(lambda nargout, *args: _mfilename("", args, ""), "mfilename", (0, None))
 
 
 def _bs(*names):
@@ -11086,6 +11099,9 @@ def _rehash_path():
                     # (bytes decoded leniently: a file with bytes that aren't UTF-8 is compared, never an error,
                     # Codex round 1 on #9949)
                     text = fh.read().decode("utf-8", "replace")
+                # (with the line endings normalized as the translator's text read normalizes them: a CRLF file that is
+                # unchanged is unchanged, Codex final round on #9949)
+                text = text.replace("\r\n", "\n").replace("\r", "\n")
                 newer = hash("\n".join(text.split("\n"))) != mt[1] and _os.stat(p).st_mtime_ns >= mt[0]
         except OSError:
             newer = True
@@ -11254,7 +11270,12 @@ def _ws_call(name, ns, args, nargout, decl=None):
         f = _from_path(name)
     if f is not None:
         # (a program's own exist.m, which.m, ... on the search path comes before the built-in, as for any name: the
-        # translator routes these names here, so the file is looked for here too, Codex round 1 on #9949)
+        # translator routes these names here, so the file is looked for here too, Codex round 1 on #9949; a script
+        # of the name named in a function is refused there, as any script is, never run in the base workspace,
+        # Codex final round on #9949)
+        host = _sys.modules.get("_matlab_files")
+        if "__name__" not in ns and host is not None and f in host.scripts:
+            return host.script_in_function(name).call(nargout, list(args))
         return f.call(nargout, list(args))
     if name in ("clear", "clearvars"):
         tokens = [_text(a) for a in args]
@@ -11294,7 +11315,10 @@ def _ws_call(name, ns, args, nargout, decl=None):
             return 1.0
         if kind == "var":
             return 0.0
-        if kind in (None, "file") and (type(ns.get(key)) is Function or _from_path(n) is not None):
+        host = _path_files()
+        # (a file on the path is 2 by its name, not loaded: a file with a syntax error is still a file, Codex final
+        # round on #9949)
+        if kind in (None, "file") and (type(ns.get(key)) is Function or (host is not None and host.find(n) is not None)):
             # (a file on the search path before the built-in of its name, as the function that runs: 2, Codex round
             # 1 on #9949)
             return 2.0
