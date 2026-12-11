@@ -2266,7 +2266,12 @@ class Matrix:
             [2.0 + 1.0*I         4.0]
         """
         T = self.transpose()
-        return Matrix(self._base, [[x.conjugate() for x in r] for r in T._rows], T._nc)
+        H = Matrix(self._base, [[x.conjugate() for x in r] for r in T._rows], T._nc)
+        # (the transpose's subdivisions kept, as Sage's: rows and columns swapped)
+        sd = getattr(T, "_subdiv", None)
+        if sd is not None:
+            H._subdiv = (list(sd[0]), list(sd[1]))
+        return H
 
     @property
     def H(self):
