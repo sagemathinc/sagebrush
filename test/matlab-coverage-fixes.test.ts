@@ -816,3 +816,26 @@ test("equal function handles, missing strings and MExceptions in isequal; any ig
     "0     1", "1     0", "Too many input arguments.", "Too many input arguments.",
   ], out.join("\n"));
 });
+
+test("isequal: handles to two different files of one name differ; exceptions thrown from different places differ; max/min over a dimension vector of an empty keep the other dimensions (Codex round 1 on #11587)", () => {
+  const d = mkdtempSync(join(tmpdir(), "sb-heq-"));
+  try {
+    const fs = require("node:fs");
+    fs.mkdirSync(join(d, "a")); fs.mkdirSync(join(d, "b"));
+    fs.writeFileSync(join(d, "a", "audit_target.m"), "function r = audit_target()\n  r = 11;\nend\n");
+    fs.writeFileSync(join(d, "b", "audit_target.m"), "function r = audit_target()\n  r = 22;\nend\n");
+    fs.writeFileSync(join(d, "thrower1.m"), "function e = thrower1()\n  try, error('Audit:Failure','message'), catch e, end\nend\n");
+    fs.writeFileSync(join(d, "thrower2.m"), "function e = thrower2()\n  try, error('Audit:Failure','message'), catch e, end\nend\n");
+    fs.writeFileSync(join(d, "main.m"), [
+      "addpath('a'); f = @audit_target; v1 = f(); addpath('b'); g = @audit_target; v2 = g(); disp([v1 v2 isequal(f,g) isequaln(f,g) isequal(@sin,@sin)])",
+      "x = thrower1(); y = thrower2(); disp([isequal(x,y) isequaln(x,y) isequal(x,x) isequal(MException('A:b','m'), MException('A:b','m'))])",
+      "try, error('Q:r','s'), catch z, end; try, rethrow(z), catch z2, end; disp(isequal(z,z2))",
+      "A = zeros(0,2,0,4); disp([size(max(A,[],[2 3]),4) size(min(A,[],[2 3]),4)])",
+    ].join("\n") + "\n");
+    const r = execFileSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--matlab", "main.m"], { cwd: d, encoding: "utf8", timeout: 600000 });
+    const out = r.split("\n").map((l: string) => l.trim()).filter(Boolean);
+    assert.deepEqual(out, ["11    22     0     0     1", "0   0   1   1", "1", "4     4"], out.join("\n"));
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+});

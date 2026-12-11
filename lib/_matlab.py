@@ -2058,19 +2058,30 @@ def _struct1(d):
 
 class MException:
     """A caught error (try ... catch err)."""
-    __slots__ = ("identifier", "message", "stack", "cause")
+    __slots__ = ("identifier", "message", "stack", "cause", "thrown")
 
     def __init__(self, identifier, message):
         self.identifier = identifier
         self.message = message
         self.stack = Struct([], (0, 1), ["file", "name", "line"])
         self.cause = Cell([], (0, 1))
+        # (an exception caught from a throw: its stack, which Sagebrush does not record, says where it was thrown,
+        # so two such are equal only when they are the same one; one made by MException(...) has no stack)
+        self.thrown = False
 
 
 def caught(e):
     if isinstance(e, MatlabError) and getattr(e, "_mexc", None) is not None:
         return e._mexc
-    return MException(_identifier(e), _message(e))
+    m = MException(_identifier(e), _message(e))
+    m.thrown = True
+    if isinstance(e, MatlabError):
+        # (caught again, as the same exception: rethrow and a second catch compare equal to it)
+        try:
+            e._mexc = m
+        except Exception:
+            pass
+    return m
 
 
 def cp(v):
@@ -7199,6 +7210,11 @@ def _minmax(nargout, args, which):
     if A2.shape[ax] == 0:
         shp = list(A2.shape)
         shp[ax] = 0
+        if type(dim) is list:
+            # (over a dimension vector whose merged length is 0: the empty input's own size, as one dimension of
+            # size 0 keeps it; the dimensions not reduced keep their sizes, max(zeros(0,2,0,4),[],[2 3]) has 4
+            # pages, Codex round 1 on #11587)
+            shp = list(A.shape)
         e = np.zeros(tuple(shp))
         return _finish(e, oc) if nargout <= 1 else [_finish(e, oc), e.copy()]
     key = np.abs(A2) if A2.dtype.kind == "c" else A2
@@ -10734,12 +10750,18 @@ def _same_handle(a, b):
         return True
     if a.name != b.name or a.cls != b.cls:
         return False
-    # (made bound to this file's function: gen stays -1; a lazily resolved one sets gen when called)
-    bound_a = a.target is not None and a.gen == -1
-    bound_b = b.target is not None and b.gen == -1
-    if bound_a and bound_b:
-        return a.target is b.target
-    return bound_a == bound_b
+    # (the same name is not enough: equal only when both reach the same function, which a handle resolved
+    # when first called keeps; one not resolved yet is resolved now. Two audit_target.m files on the path
+    # give unequal handles, Codex round 1 on #11587)
+    def target(h):
+        if h.target is not None:
+            return h.target
+        try:
+            return fn(h.name, cls=h.cls)
+        except Exception:
+            return None
+    ta, tb = target(a), target(b)
+    return ta is not None and ta is tb
 
 
 def _isequal2(a, b, nan_equal):
@@ -10777,6 +10799,12 @@ def _isequal2(a, b, nan_equal):
     if ta is MException or tb is MException:
         # (MException is a value object: equal when its properties are, isequal's rule for objects)
         if ta is not tb:
+            return False
+        if a is b:
+            return True
+        if a.thrown or b.thrown:
+            # (thrown exceptions differ in the stacks Sagebrush doesn't record: equal only to themselves, Codex
+            # round 1 on #11587)
             return False
         return (a.identifier == b.identifier and a.message == b.message
                 and _isequal2(a.stack, b.stack, nan_equal) and _isequal2(a.cause, b.cause, nan_equal))
