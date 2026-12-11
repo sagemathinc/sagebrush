@@ -404,9 +404,9 @@ class DataFrame(object):
             # Without block tracking, retain the base branch's fill for multiple same-dtype columns.
             # Consolidated blocks need the pending block-layout tracking to distinguish them.
             interleaved = mixed_numeric or (numeric_cols and len(cols) > 1 and any(c.isna().any() for c in cols))
-            if string_target and filling and numeric_cols and not mixed_numeric and len(cols) > 1 and na_value is None:
-                # Preserve the base branch's None fill until consolidated and separate blocks can be distinguished.
-                a = export_as([with_na_value(c, na_value) for c in cols], dtype, what, len(self))
+            if string_target and numeric_cols and not mixed_numeric and len(cols) > 1:
+                # Preserve the complete base path until consolidated and separate blocks can be distinguished.
+                a = export_as([with_na_value(c, na_value) for c in cols] if filling else cols, dtype, what, len(self))
             elif string_target and filling and interleaved:
                 # Interleaved numeric blocks fill with the original scalar before converting to strings.
                 parts = [[str(v) for v in c._pd_values.tolist()] for c in cols]

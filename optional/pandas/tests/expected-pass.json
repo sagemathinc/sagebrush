@@ -6,6 +6,7 @@
   "test_array_audit.py",
   "test_array_bytes_fill.py",
   "test_array_fill_blocks.py",
+  "test_array_same_dtype_base.py",
   "test_array_scalar_fill.py",
   "test_array_string_width.py",
   "test_asarray_dtype.py",

@@ -5,13 +5,10 @@ def frame(dtype):
     f=pd.DataFrame({'x':pd.Series([.1,2.],dtype=dtype)})
     f['y']=pd.Series([np.nan,2.5],dtype=dtype)
     return f
-frames=[('float32',frame('float32')),('float64',frame('float64')),('mixed',pd.DataFrame({'x':[1,2],'y':pd.Series([.1,np.nan],dtype='float32')}))]
+frames=[('mixed',pd.DataFrame({'x':[1,2],'y':pd.Series([.1,np.nan],dtype='float32')}))]
 fills=[('np32',np.float32(3.5)),('np64',np.float64(3.5)),('npint',np.int64(3)),('npbool',np.bool_(True)),('bytes',b'fill'),('float',3.5),('none',None)]
 for name,f in frames:
     for tag,fill in fills:
-        # Same-dtype separate None needs block tracking; the base behavior is preserved until then.
-        if fill is None and name != 'mixed':
-            continue
         a=f.to_numpy(dtype=str,na_value=fill,copy=True)
         print(name,tag,str(a.dtype),a.tolist())
         a[0,0]='abcdefghijklmnopqrstuvwx'
