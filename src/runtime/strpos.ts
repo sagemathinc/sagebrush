@@ -222,6 +222,22 @@ export function cpLen(s: string): number {
   return p === null ? s.length : s.length - p.n;
 }
 
+// len(s) in code points, counted in one pass and not kept: for a string
+// asked about once, such as one a stream writes, whose index (and the string
+// itself, as its key) the cache above would keep alive after it is gone.
+export function cpCount(s: string): number {
+  const first = s.search(SURROGATE);
+  if (first < 0) return s.length;
+  let n = 0;
+  for (let i = first, len = s.length; i < len; i++) {
+    if (isHigh(s.charCodeAt(i)) && i + 1 < len && isLow(s.charCodeAt(i + 1))) {
+      n++;
+      i++;
+    }
+  }
+  return s.length - n;
+}
+
 // The character at code point i of a string with pairs p.
 export function charAt(s: string, p: Pos, i: number): string {
   const u = unitOf(p, i);
