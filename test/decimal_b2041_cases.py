@@ -138,3 +138,94 @@ DefaultContext.flags[Inexact] = False
 DefaultContext.capitals = 1
 for bits in (0.5, 2 ** 70, 48):
     show("7 IEEEContext(%r)" % bits, lambda: IEEEContext(bits))
+
+
+# 3b. no Context method reaches a subclass's overrides through Decimal's own
+# methods either: every public Decimal method and operator overridden
+class Evil(D):
+    pass
+
+
+def _evil(name):
+    if name in ("__new__", "__init__", "__repr__", "__str__", "__hash__", "__reduce__", "__getattribute__",
+                "__class__", "__init_subclass__", "__subclasshook__", "__format__", "__eq__", "__ne__",
+                "__lt__", "__le__", "__gt__", "__ge__", "__bool__", "__copy__", "__deepcopy__",
+                "__setattr__", "__delattr__", "__dir__", "__sizeof__", "__reduce_ex__", "__getstate__"):
+        return
+    attr = getattr(D, name, None)
+    if callable(attr) and not isinstance(attr, type):
+        setattr(Evil, name, lambda self, *a, **k: D(7))
+
+
+for _name in dir(D):
+    _evil(_name)
+for _name in ("is_nan", "is_snan", "is_qnan", "is_infinite", "is_finite", "is_zero", "is_signed", "is_normal",
+              "is_subnormal", "is_canonical"):
+    setattr(Evil, _name, lambda self, *a, **k: True)
+
+_ctx = Context(prec=9, traps=[])
+for _name in sorted(n for n in dir(Context) if not n.startswith("_") and callable(getattr(Context, n))):
+    if _name in ("clear_flags", "clear_traps", "copy", "Etiny", "Etop", "radix", "create_decimal",
+                 "create_decimal_from_float"):
+        continue
+    for _args in ((Evil("12.5"),), (Evil("12.5"), Evil("3")), (Evil("12"), Evil("3"), Evil("5"))):
+        try:
+            getattr(_ctx, _name)(*_args)
+        except TypeError:
+            continue
+        except Exception:
+            pass
+        show("3b %s/%d" % (_name, len(_args)), lambda: getattr(Context(prec=9, traps=[]), _name)(*_args))
+        break
+
+
+# 3c. one override at a time, each Context method it reached (the TESTS
+# review's list, and the comparisons): the C module's result in every case
+_LEAKS = {
+    "__add__": ["subtract", "next_plus", "next_minus", "next_toward"],
+    "__sub__": ["next_minus", "next_toward"],
+    "copy_negate": ["minus", "abs", "subtract", "power"],
+    "__neg__": ["abs"], "__pos__": ["abs"],
+    "adjusted": ["compare", "compare_signal", "compare_total", "max", "min", "logb", "next_plus", "next_minus",
+                 "next_toward", "power"],
+    "compare": ["compare_signal"],
+    "copy_abs": ["max_mag", "min_mag", "compare_total_mag"],
+    "compare_total": ["max_mag", "min_mag"],
+    "next_plus": ["next_toward"], "next_minus": ["next_toward"],
+    "is_snan": ["number_class"], "is_qnan": ["number_class"], "is_zero": ["number_class"],
+    "is_subnormal": ["number_class"],
+    "__str__": ["to_eng_string", "to_sci_string"],
+    "logical_xor": ["logical_invert"],
+    "__int__": ["rotate", "shift", "scaleb", "power"],
+    "__lt__": ["compare_total", "power"], "__gt__": ["compare_total"],
+    "__ne__": ["next_plus", "next_minus", "next_toward"],
+    "__eq__": ["quantize", "to_integral_exact"],
+    "__bool__": ["power", "divide", "multiply"],
+    "to_integral_value": ["power"],
+}
+
+
+def _override(name):
+    if name.startswith("is_") or name in ("__bool__", "__lt__", "__gt__", "__ne__", "__eq__"):
+        return lambda self, *a, **k: True
+    if name == "__int__":
+        return lambda self, *a, **k: 7
+    if name == "__str__":
+        return lambda self, *a, **k: "7"
+    return lambda self, *a, **k: D(7)
+
+
+for _name, _methods in _LEAKS.items():
+    _Sub = type("Sub", (D,), {_name: _override(_name)})
+    for _method in _methods:
+        for _vals in (("12.5", "3", "5"), ("-4", "3", "5"), ("2", "3", "5"), ("0.75", "1E+2", "3")):
+            _c = Context(prec=9, traps=[])
+            for _k in (1, 2, 3):
+                try:
+                    _r = getattr(_c, _method)(*[_Sub(v) for v in _vals[:_k]])
+                except TypeError:
+                    continue
+                except Exception as _e:
+                    _r = type(_e).__name__
+                print("3c", _name, _method, _vals[:_k], repr(_r), flags(_c))
+                break
