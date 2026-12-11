@@ -4169,19 +4169,22 @@ class Context(object):
 
     def _shallow_copy(self):
         """Returns a shallow copy from self."""
-        nc = Context(self.prec, self.rounding, self.Emin, self.Emax,
-                     self.capitals, self.clamp, self.flags, self.traps,
-                     self._ignored_flags)
-        object.__setattr__(nc, 'flags', self.flags)
-        object.__setattr__(nc, 'traps', self.traps)
+        # (the fields read and the flags and traps shared through Context's own slots)
+        f = lambda name: _context_field(self, name)
+        nc = Context(f('prec'), f('rounding'), f('Emin'), f('Emax'),
+                     f('capitals'), f('clamp'), f('flags'), f('traps'),
+                     f('_ignored_flags'))
+        _CTX_SLOTS['flags'].__set__(nc, f('flags'))
+        _CTX_SLOTS['traps'].__set__(nc, f('traps'))
         return nc
 
     def copy(self):
         """Returns a deep copy from self."""
-        nc = Context(self.prec, self.rounding, self.Emin, self.Emax,
-                     self.capitals, self.clamp,
-                     self.flags.copy(), self.traps.copy(),
-                     self._ignored_flags)
+        f = lambda name: _context_field(self, name)
+        nc = Context(f('prec'), f('rounding'), f('Emin'), f('Emax'),
+                     f('capitals'), f('clamp'),
+                     f('flags').copy(), f('traps').copy(),
+                     f('_ignored_flags'))
         return nc
     __copy__ = copy
 
@@ -4199,11 +4202,12 @@ class Context(object):
         # Record all flags before raising the highest-priority trapped
         # signal. The exception lists only the trapped conditions.
         trapped = {}
+        ignored, flags, traps = (_context_field(self, n) for n in ('_ignored_flags', 'flags', 'traps'))
         for condition in conditions:
             error = _condition_map.get(condition, condition)
-            if error not in self._ignored_flags:
-                self.flags[error] = True
-                if self.traps[error]:
+            if error not in ignored:
+                flags[error] = True
+                if traps[error]:
                     trapped[error] = condition
         if trapped:
             errors = [error for error in _signals if error in trapped]
@@ -4218,7 +4222,7 @@ class Context(object):
         """Ignore the flags, if they are raised"""
         # Do not mutate-- This way, copies of a context leave the original
         # alone.
-        self._ignored_flags = (self._ignored_flags + list(flags))
+        _CTX_SLOTS['_ignored_flags'].__set__(self, _context_field(self, '_ignored_flags') + list(flags))
         return list(flags)
 
     def _regard_flags(self, *flags):
@@ -4226,7 +4230,7 @@ class Context(object):
         if flags and isinstance(flags[0], (tuple,list)):
             flags = flags[0]
         for flag in flags:
-            self._ignored_flags.remove(flag)
+            _context_field(self, '_ignored_flags').remove(flag)
 
     # We inherit object.__hash__, so we must deny this explicitly
     __hash__ = None
@@ -6216,8 +6220,11 @@ def _context_store(context, name, value):
 _CTX_SLOTS = {name: Context.__dict__['_' + name] for name in
               ('prec', 'rounding', 'Emin', 'Emax', 'capitals', 'clamp', 'flags', 'traps')}
 _CTX_SLOTS['_ignored_flags'] = Context.__dict__['_ignored_flags']
-_CTX_PUBLIC = frozenset(('prec', 'rounding', 'Emin', 'Emax', 'capitals', 'clamp', 'flags', 'traps',
-                         '_ignored_flags'))
+# (the slots reachable only through these descriptors, taken out of the class: a subclass's own attribute of the
+# same name, c._prec = 1 say, is then just its attribute, as no name reaches the C struct's fields)
+for _name in ('_prec', '_rounding', '_Emin', '_Emax', '_capitals', '_clamp', '_flags', '_traps', '_ignored_flags'):
+    delattr(Context, _name)
+_CTX_PUBLIC = frozenset(('prec', 'rounding', 'Emin', 'Emax', 'capitals', 'clamp', 'flags', 'traps'))
 
 def _context_property(name):
     def get(self):

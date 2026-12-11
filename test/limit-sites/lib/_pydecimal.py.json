@@ -64,7 +64,7 @@
   "owner": "python",
   "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
  },
- "lib/_pydecimal.py ::  :: _CTX_PUBLIC = frozenset(('prec', 'rounding', 'Emin', 'Emax', 'capitals', 'clamp', 'flags', 'traps', #0": {
+ "lib/_pydecimal.py ::  :: _CTX_PUBLIC = frozenset(('prec', 'rounding', 'Emin', 'Emax', 'capitals', 'clamp', 'flags', 'traps')) #0": {
   "class": "none",
   "owner": "python",
   "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
@@ -75,6 +75,11 @@
   "reason": "the C decimal module's conversions have no int-str digit limit: CPython's sys.set_int_max_str_digits is lifted for one conversion and restored; no Sagebrush computation limit"
  },
  "lib/_pydecimal.py ::  :: _ssize_max = sys.maxsize #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py ::  :: for _name in ('_prec', '_rounding', '_Emin', '_Emax', '_capitals', '_clamp', '_flags', '_traps', '_ignored_flags'): #0": {
   "class": "none",
   "owner": "python",
   "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
@@ -134,12 +139,12 @@
   "owner": "python",
   "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
  },
- "lib/_pydecimal.py :: Context._shallow_copy :: nc = Context(self.prec, self.rounding, self.Emin, self.Emax, #0": {
+ "lib/_pydecimal.py :: Context._shallow_copy :: nc = Context(f('prec'), f('rounding'), f('Emin'), f('Emax'), #0": {
   "class": "none",
   "owner": "python",
   "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
  },
- "lib/_pydecimal.py :: Context.copy :: nc = Context(self.prec, self.rounding, self.Emin, self.Emax, #0": {
+ "lib/_pydecimal.py :: Context.copy :: nc = Context(f('prec'), f('rounding'), f('Emin'), f('Emax'), #0": {
   "class": "none",
   "owner": "python",
   "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"

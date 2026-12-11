@@ -242,3 +242,22 @@ show("delete field", lambda: delattr(Context(), "prec"))
 show("plain Context vars", lambda: vars(Context()))
 show("repr", lambda: repr(Context(prec=7, Emin=-9)))
 show("copy", lambda: (Context(prec=6).copy().prec, type(Plain(prec=6).copy()).__name__))
+
+
+# No attribute name reaches Context's stored fields: a subclass's _prec, _Emin or _rounding is its own attribute.
+class Meta(Context):
+    pass
+
+
+mc = Meta(prec=3, Emin=-2)
+mc._prec = 1
+mc._Emin = 0
+mc._rounding = "x"
+mc._flags = mc._traps = mc._ignored_flags = None
+show("metadata names", lambda: (mc.prec, D("1111").logical_or(0, context=mc), D("0.1").number_class(context=mc),
+                                D("2.5").quantize(D("1"), context=mc), mc._prec, sorted(vars(mc))))
+show("plain _prec", lambda: setattr(Context(), "_prec", 1))
+# A context's shallow copy (the one decimal's arithmetic uses internally) shares its flags.
+ctx = Context(prec=3)
+ctx.traps[decimal.Inexact] = False
+show("copy flags", lambda: (ctx.divide(D(1), D(3)), ctx.flags[decimal.Inexact], ctx.copy().flags is ctx.flags, ctx.copy().prec))

@@ -69,3 +69,6 @@ delete field AttributeError context attributes cannot be deleted
 plain Context vars TypeError vars() argument must have __dict__ attribute
 repr 'Context(prec=7, rounding=ROUND_HALF_EVEN, Emin=-9, Emax=999999, capitals=1, clamp=0, flags=[], traps=[InvalidOperation, DivisionByZero, Overflow])'
 copy (6, 'Context')
+metadata names (3, Decimal('111'), '+Normal', Decimal('2'), 1, ['_Emin', '_flags', '_ignored_flags', '_prec', '_rounding', '_traps'])
+plain _prec AttributeError 'decimal.Context' object has no attribute '_prec'
+copy flags (Decimal('0.333'), True, False, 3)
