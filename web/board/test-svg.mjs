@@ -181,8 +181,11 @@ if (process.env.UPDATE) console.log(JSON.stringify(got));
     { id: "math", shape: "circle", w: 168, h: 168, text: "`" + "日".repeat(8) + "` $x$ WWW" }, { id: "kana", shape: "circle", w: 140, h: 140, text: "```\n" + "か\u3099".repeat(6) + "\n```" },
     { id: "blank", shape: "circle", w: 145, h: 145, text: "```\n" + "日".repeat(6) + "       \n```" }, { id: "six", shape: "circle", w: 100, h: 100, text: "```\n" + "日".repeat(6) + "\n```" },
   ];
+  // (round 2: eight fullwidth W or low lines in a 112 square, glyphs to their em's side, cut and said; five CJK of inline
+  //  code in a 108 circle's table header, its glyphs inside the round end though the row's top corner isn't, not)
+  review.push({ id: "W8", w: 112, h: 110, text: "```\n" + "Ｗ".repeat(8) + "\n```" }, { id: "low8", w: 112, h: 110, text: "```\n" + "＿".repeat(8) + "\n```" }, { id: "table5", shape: "circle", w: 108, h: 108, text: "| `" + "日".repeat(5) + "` |\n|---|\n| a |" });
   const reviewInk = boardSvg({ nodes: review }, { math: texSvg }), reviewCut = cutNotes(cleanDoc({ nodes: review }), 0, { math: texSvg }).map((n) => n.id);
-  check(JSON.stringify(reviewInk.overflow) === JSON.stringify(["table", "yen"]) && JSON.stringify(reviewCut) === JSON.stringify(["table", "yen"]), "wide inline code in a table cell and fullwidth signs said to be cut; text after a formula, a dakuten, trailing blanks and glyphs inside a round end not (#6233): " + JSON.stringify({ overflow: reviewInk.overflow, check: reviewCut }));
+  check(JSON.stringify(reviewInk.overflow) === JSON.stringify(["table", "yen", "W8", "low8"]) && JSON.stringify(reviewCut) === JSON.stringify(["table", "yen", "W8", "low8"]), "wide inline code in a table cell, fullwidth signs and letters said to be cut; text after a formula, a dakuten, trailing blanks and glyphs inside a round end (in a table's cell too) not (#6233): " + JSON.stringify({ overflow: reviewInk.overflow, check: reviewCut }));
 }
 
 // ---- test-xss's hostile boards ------------------------------------------------
