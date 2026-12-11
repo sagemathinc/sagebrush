@@ -125,9 +125,8 @@ jobs:
         run: |
           set -eo pipefail
           # (every page of the list, not only the first 100 runs: gh api --paginate writes one JSON answer a page, and
-          # jq -s reads them all)
-          gh api --paginate "repos/$REPO/actions/workflows/cloud-entry.yml/runs?head_sha=$SHA&branch=master&event=workflow_dispatch&status=success&per_page=100" > "$RUNNER_TEMP/runs.json"
-          n=$(jq -s --arg t "cloud-entry dev $SHA" --arg s "$SHA" '[.[].workflow_runs[] | select(.display_title == $t and .head_branch == "master" and .head_sha == $s and .conclusion == "success")] | length' "$RUNNER_TEMP/runs.json")
+          # jq -s reads them all from the pipe, no file; pipefail: a gh api failure fails the step)
+          n=$(gh api --paginate "repos/$REPO/actions/workflows/cloud-entry.yml/runs?head_sha=$SHA&branch=master&event=workflow_dispatch&status=success&per_page=100" | jq -s --arg t "cloud-entry dev $SHA" --arg s "$SHA" '[.[].workflow_runs[] | select(.display_title == $t and .head_branch == "master" and .head_sha == $s and .conclusion == "success")] | length')
           [ "$n" -ge 1 ] || { echo "::error::no successful dev run of cloud-entry for $SHA: dispatch target dev at this commit first, and prod once it passes"; exit 1; }
           echo "dev evidence: $n successful dev run(s) of $SHA"
 

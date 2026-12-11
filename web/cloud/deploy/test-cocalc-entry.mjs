@@ -6,7 +6,7 @@
 //   node --test web/cloud/deploy/test-cocalc-entry.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -302,7 +302,8 @@ test("smoke: the served build must be this run's commit (version.json), and the 
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-// The evidence job's script, as cloud-entry.yml has it, on a fake gh (two pages of runs)
+// The evidence job's script, as cloud-entry.yml has it, on a fake gh (two pages of runs; FAIL set: it writes them, then
+// exits 1), with no RUNNER_TEMP: the list is piped from gh api to jq, no file
 const WF = readFileSync(join(repo, ".github/workflows/cloud-entry.yml"), "utf8");
 function evidenceScript(wf = WF) {
   const lines = wf.split("\n");
@@ -317,9 +318,10 @@ const FAKE_GH = `#!/bin/bash
 printf '%s\\n' "$*" >> "$LOG.gh"
 cat "$PAGES/1.json"
 case " $* " in *" --paginate "*) cat "$PAGES/2.json" ;; esac
+[ -z "$FAIL" ] || exit 1
 `;
 const runOf = (title, branch = "master", sha = SHA) => ({ id: 1, display_title: title, head_branch: branch, head_sha: sha, event: "workflow_dispatch", status: "completed", conclusion: "success" });
-function evidence(page1, page2) {
+function evidence(page1, page2, extra = {}) {
   const root = mkdtempSync(join(tmpdir(), "cocalc-entry-ev-"));
   try {
     mkdirSync(join(root, "bin")); mkdirSync(join(root, "pages"));
@@ -327,8 +329,8 @@ function evidence(page1, page2) {
     writeFileSync(join(root, "pages/1.json"), JSON.stringify({ total_count: page1.length + page2.length, workflow_runs: page1 }));
     writeFileSync(join(root, "pages/2.json"), JSON.stringify({ total_count: page1.length + page2.length, workflow_runs: page2 }));
     writeFileSync(join(root, "ev.sh"), evidenceScript());
-    const r = spawnSync("bash", ["-e", join(root, "ev.sh")], { cwd: root, encoding: "utf8", env: { PATH: `${join(root, "bin")}:${process.env.PATH}`, HOME: root, LOG: join(root, "log"), PAGES: join(root, "pages"), RUNNER_TEMP: root, GH_TOKEN: "x", REPO: "o/r", SHA } });
-    return { status: r.status, out: r.stdout + r.stderr, gh: read(join(root, "log.gh")) };
+    const r = spawnSync("bash", ["-e", join(root, "ev.sh")], { cwd: root, encoding: "utf8", env: { PATH: `${join(root, "bin")}:${process.env.PATH}`, HOME: root, LOG: join(root, "log"), PAGES: join(root, "pages"), GH_TOKEN: "x", REPO: "o/r", SHA, ...extra } });
+    return { status: r.status, out: r.stdout + r.stderr, gh: read(join(root, "log.gh")), files: readdirSync(root).sort() };
   } finally { rmSync(root, { recursive: true, force: true }); }
 }
 test("evidence: a successful same-commit dev run on master, on any page of the run list; a prod run, another branch's run, none: refused", () => {
@@ -337,6 +339,14 @@ test("evidence: a successful same-commit dev run on master, on any page of the r
   assert.equal(ok.status, 0, ok.out);
   assert.match(ok.out, /dev evidence: 1 successful dev run/);
   assert.match(ok.gh, new RegExp(`head_sha=${SHA}`));
+  assert.match(ok.gh, /^api --paginate \S*[?&]branch=master&/);
+  // (no file written beside the fake's own: the list went through the pipe)
+  assert.deepEqual(ok.files, ["bin", "ev.sh", "log.gh", "pages"]);
+  assert.doesNotMatch(evidenceScript(), /RUNNER_TEMP|>/);
+  // (gh api failing, even after it wrote a qualifying run: pipefail fails the step)
+  const failed = evidence(prods, [runOf(`cloud-entry dev ${SHA}`)], { FAIL: "1" });
+  assert.notEqual(failed.status, 0, failed.out);
+  assert.doesNotMatch(failed.out, /dev evidence:/);
   for (const [what, runs] of [["a prod run only", [runOf(`cloud-entry prod ${SHA}`)]], ["the title without dev", [runOf(`cloud-entry ${SHA}`)]], ["another branch", [runOf(`cloud-entry dev ${SHA}`, "feature")]], ["another commit", [runOf(`cloud-entry dev ${"f".repeat(40)}`, "master", "f".repeat(40))]], ["none", []]]) {
     const r = evidence(runs, []);
     assert.equal(r.status, 1, `${what}: ${r.out}`);

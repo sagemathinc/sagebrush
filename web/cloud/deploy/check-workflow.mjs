@@ -595,7 +595,7 @@ const EVIDENCE_REFUSAL = `          [ "$n" -ge 1 ] || { echo "::error::no succes
 //     before any line break;
 //   - the top-level keys exactly name, run-name, on, permissions, concurrency, jobs (no workflow env: or defaults:);
 //   - the jobs that hold a credential (deploy-dev, deploy-prod, evidence) never name a runner file (GITHUB_ENV,
-//     GITHUB_OUTPUT, GITHUB_STATE, GITHUB_PATH, GITHUB_STEP_SUMMARY), the deploy jobs not RUNNER_TEMP either, and no
+//     GITHUB_OUTPUT, GITHUB_STATE, GITHUB_PATH, GITHUB_STEP_SUMMARY) and not RUNNER_TEMP either, and no
 //     line anywhere names a credential beside one of them; every line of those jobs outside a run: | block is a plain
 //     `key: value` (a bare name as the key; no quoted key, flow collection, anchor, alias, tag or multi-line scalar,
 //     which the line checks below wouldn't read as YAML does; deploy-prod's needs: [build, evidence] the one flow
@@ -619,7 +619,7 @@ const ENTRY_RUNS = (env) => [`bash web/cloud/deploy/cocalc-entry.sh preflight ${
 const ENTRY_DEPLOY_USES = ["actions/checkout", "actions/setup-node", "actions/download-artifact"];
 const ENTRY_TOP = ["name", "run-name", "on", "permissions", "concurrency", "jobs"];
 export const RUNNER_FILES = /GITHUB_(?:ENV|OUTPUT|STATE|PATH|STEP_SUMMARY)/i;
-// (the runner's temporary directory, shared by a job's steps: a deploy job and cocalc-entry.sh never name it)
+// (the runner's temporary directory, shared by a job's steps: no credential job and not cocalc-entry.sh names it)
 export const RUNNER_TEMP = /RUNNER_TEMP/i;
 const ENTRY_CREDENTIAL_JOBS = ["evidence", "deploy-dev", "deploy-prod"];
 // (a line of a credential job outside a run: | block: a bare key, then nothing, a plain scalar, a quoted scalar closed
@@ -685,7 +685,7 @@ export function entryCredentialProblems(text) {
     if (/\\[xuU]|\\$/.test(l)) fail(`line ${n}: a YAML escape or an escaped line break (the checks read the text as written)`);
     if (CREDENTIAL_NAMES.test(l) && (RUNNER_FILES.test(l) || RUNNER_TEMP.test(l))) fail(`line ${n}: a credential named beside a runner file (GITHUB_ENV, GITHUB_OUTPUT, GITHUB_STATE, GITHUB_PATH, GITHUB_STEP_SUMMARY, RUNNER_TEMP)`);
     if (ENTRY_CREDENTIAL_JOBS.includes(job[i]) && RUNNER_FILES.test(l)) fail(`line ${n}: job ${job[i]}, which holds a credential, names a runner file`);
-    if (ENTRY_JOBS[job[i]]?.secret && RUNNER_TEMP.test(l)) fail(`line ${n}: job ${job[i]}, which holds a credential, names a runner file (RUNNER_TEMP)`);
+    if (ENTRY_CREDENTIAL_JOBS.includes(job[i]) && RUNNER_TEMP.test(l)) fail(`line ${n}: job ${job[i]}, which holds a credential, names a runner file (RUNNER_TEMP)`);
     if (/upload[\w-]*artifact/i.test(l) && job[i] !== "build") fail(`line ${n}: an artifact upload outside job build`);
   }
   // (the credential jobs: every line outside a run: | block a plain key: value, as the line checks read it)

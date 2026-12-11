@@ -917,6 +917,24 @@ test("workflow-checker hardening (quoted and flow keys): anchors, aliases, tags,
 test("workflow-checker hardening (tracing): a deploy job naming RUNNER_TEMP is refused", () => {
   refusesBoth(enProd("        run: (cd web/cocalc-entry-worker && npm ci --ignore-scripts)\n", '        run: (cd web/cocalc-entry-worker && npm ci --ignore-scripts) > "$RUNNER_TEMP/npm.log"\n'), /names a runner file \(RUNNER_TEMP\)/);
 });
+// (RUNNER_TEMP in each credential job, the evidence job included: a line of its own run: | script, or its first one-line
+// run: writing a log there; made from the real text, the job's own lines)
+for (const name of ["deploy-dev", "deploy-prod", "evidence"]) {
+  test(`workflow-checker hardening (tracing): RUNNER_TEMP in job ${name} is refused by checkEntry and cliProblems`, () => {
+    const [a, b] = jobRange(name);
+    let t;
+    const one = enLines.findIndex((l, i) => i > a && i < b && /^ {8}run: [^|]/.test(l));
+    if (one >= 0) t = enLines.map((l, i) => (i === one ? `${l} > "$RUNNER_TEMP/x.log"` : l)).join("\n");
+    else {
+      const block = enLines.findIndex((l, i) => i > a && i < b && l === "        run: |");
+      assert.ok(block > a);
+      t = insertAt(block + 2, ['          ls "$RUNNER_TEMP"']);
+    }
+    // (the job named it nowhere before, and does now: one line changed or added, inside the job)
+    assert.ok(!/RUNNER_TEMP/.test(enLines.slice(a, b).join("\n")) && /RUNNER_TEMP/.test(t.split("\n").slice(a, b + 1).join("\n")));
+    refusesBoth(t, new RegExp(`job ${name}, which holds a credential, names a runner file \\(RUNNER_TEMP\\)`));
+  });
+}
 test("workflow-checker hardening (tracing): the script tracing in any spelling, or naming RUNNER_TEMP, is refused", () => {
   const at = "set -uo pipefail\n";
   assert.equal(enSh.split(at).length, 2);
