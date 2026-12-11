@@ -69,6 +69,16 @@ class _Frame:
         self.via_recall = via_recall
 
 
+class _AliasCall(Lang):
+    """A builtin's call through another name (g <- mean; g(x)): the builtin's own call for its lookup, and written,
+    the call as written, which R names in a warning (R 4.5.3: g(as.integer("a")) warns in g(as.integer("a")))."""
+    __slots__ = ("written",)
+
+    def __init__(self, fn, args, written):
+        Lang.__init__(self, fn, args)
+        self.written = written
+
+
 class _Promise:
     """An expression in its original environment, forced at most once successfully."""
     __slots__ = ("expr", "env", "value", "forcing", "interrupted")
@@ -610,8 +620,8 @@ class Session:
             return self._enter_closure(target, call, konts)
         if isinstance(target, RBuiltin):
             if target.name == "ifelse":
-                return self._closure_special(target.name, Lang(sym(target.name), call.args), konts)
-            return self._enter_builtin(target.name, Lang(sym(target.name), call.args), konts)
+                return self._closure_special(target.name, _AliasCall(sym(target.name), call.args, call), konts)
+            return self._enter_builtin(target.name, _AliasCall(sym(target.name), call.args, call), konts)
         raise RError("attempt to apply non-function")
 
     def _enter_closure(self, closure, call, konts, recall=None):
@@ -715,7 +725,9 @@ class Session:
     def _closure_special(self, name, call, konts):
         if name == "ifelse":
             from .apply import ifelse
-            return self._resume(Callback(ifelse(self, call)), None, konts)
+            # (a closure in R: its arguments' errors and call-less warnings are under its call, R 4.5.3)
+            return self._resume(Callback(ifelse(self, call), frame_call=getattr(call, "written", call),
+                                         frame_names=("ifelse",)), None, konts)
         if name == "tryCatch":
             args = call.args
             vals = {tag or "expr": value for tag, value in args}
@@ -913,12 +925,15 @@ class Session:
         for konts in reversed(self.stacks):
             for k in reversed(konts):
                 if k[0] in ("closure", "closure_exit"):
+                    # (the call as written: f(), (function() x)(), fs$f(), (h)(), mk()(); a call a builtin made
+                    # for a callback has a function value, not an expression, and isn't named)
                     c = k[1].call
-                    return c if isinstance(c.fn, Sym) else None
+                    return c if isinstance(c.fn, (Sym, Lang)) else None
                 if k[0] == "args" and isinstance(k[1].fn, Sym) and self._r_closure(k[1].fn.name):
                     # (an argument of a builtin that is a closure in R runs in that closure's context: R 4.5.3,
-                    # f <- function() mean(as.integer("a")) warns in mean(as.integer("a")), sum(...) in f())
-                    return k[1]
+                    # f <- function() mean(as.integer("a")) warns in mean(as.integer("a")), sum(...) in f(); through
+                    # another name, the call as written, g(as.integer("a")))
+                    return getattr(k[1], "written", k[1])
                 if k[0] == "callback":
                     # (a closure-in-R builtin's frame call; another builtin running callbacks, lapply() or do.call()
                     # calling as.integer, R names by its own call, which Rill doesn't keep (#11572): no call)

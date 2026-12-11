@@ -101,6 +101,42 @@
    "status": 0,
    "stderr": "Warning message:\nIn mean(as.integer(\"a\")) : NAs introduced by coercion\n",
    "stdout": "[1] NA\n"
+  },
+  {
+   "id": "warncall-function-expression",
+   "status": 0,
+   "stderr": "Warning message:\nIn (function() as.integer(\"a\"))() : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "warncall-list-field",
+   "status": 0,
+   "stderr": "Warning message:\nIn fs$f() : NAs introduced by coercion\nWarning message:\nIn fs[[\"f\"]]() : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n[1] NA\n"
+  },
+  {
+   "id": "warncall-parenthesized-and-returned",
+   "status": 0,
+   "stderr": "Warning message:\nIn (h)() : NAs introduced by coercion\nWarning message:\nIn mk()() : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n[1] NA\n"
+  },
+  {
+   "id": "warncall-alias",
+   "status": 0,
+   "stderr": "Warning message:\nIn g(as.integer(\"a\")) : NAs introduced by coercion\nWarning message:\nIn g(as.integer(\"b\")) : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n[1] NA\n"
+  },
+  {
+   "id": "warncall-ifelse",
+   "status": 0,
+   "stderr": "Warning message:\nIn ifelse(TRUE, as.integer(\"a\"), 0) : NAs introduced by coercion\nWarning message:\nIn ifelse(c(TRUE, FALSE), 1, as.integer(\"z\")) : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n[1]  1 NA\n"
+  },
+  {
+   "id": "warncall-ifelse-error",
+   "status": 1,
+   "stderr": "Error in ifelse(TRUE, stop(\"y\"), 0) : y\nCalls: f -> ifelse\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/errfmt/test_3.R",

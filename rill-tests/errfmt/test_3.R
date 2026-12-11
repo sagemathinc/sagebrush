@@ -61,3 +61,26 @@ h <- function() { y <- as.integer("a") + 1; y }
 h()
 #-- warncall-closure-builtin-top-level
 mean(as.integer("a"))
+#-- warncall-function-expression
+(function() as.integer("a"))()
+#-- warncall-list-field
+fs <- list(f = function() as.integer("a"))
+fs$f()
+fs[["f"]]()
+#-- warncall-parenthesized-and-returned
+h <- function() as.integer("a")
+(h)()
+mk <- function() function() as.integer("b")
+mk()()
+#-- warncall-alias
+g <- mean
+g(as.integer("a"))
+k <- function() { g <- mean; g(as.integer("b")) }
+k()
+#-- warncall-ifelse
+f <- function() ifelse(TRUE, as.integer("a"), 0)
+f()
+ifelse(c(TRUE, FALSE), 1, as.integer("z"))
+#-- warncall-ifelse-error
+f <- function() ifelse(TRUE, stop("y"), 0)
+f()
