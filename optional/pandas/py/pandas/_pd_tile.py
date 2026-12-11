@@ -338,8 +338,9 @@ def qcut(x, q, labels=None, retbins=False, precision=3, duplicates="raise"):
         if dtype is None:
             dtype = CategoricalDtype(cats, ordered=True)
         pos = np.where(na, 0, ids - 1)
+        # (no labels only when duplicates='drop' left no bins: then every value is missing, and its placeholder 0
+        # has no code to take)
         if source_codes is not None and len(source_codes):
-            # (no labels: every value is missing)
             pos = source_codes[pos]
         codes = np.where(na, -1, pos).astype(_codes_dtype(len(cats)))
         result = Categorical._pd_from_column(CatColumn(dtype, codes))
