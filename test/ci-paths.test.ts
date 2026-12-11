@@ -1035,7 +1035,7 @@ test("the pin's own merge queue group (its whole diff is wasm/pins.json): no tes
 test("a changed path with a UTF-8 name is classified by its own name, from a real git history", () => {
   const repo = mkdtempSync(join(tmpdir(), "ci-paths-utf8-"));
   const g = (...args: string[]) => {
-    const r = spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8" });
+    const r = spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.quotePath=true", ...args], { encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim();
   };
@@ -1058,9 +1058,49 @@ test("a changed path with a UTF-8 name is classified by its own name, from a rea
   };
   const pr = run({ GITHUB_EVENT_NAME: "pull_request", GITHUB_BASE_REF: "master", CI_PR_LIGHT: "true" });
   assert.deepEqual([pr.files, pr.full, pr.pr_light], ["1", "true", "false"]);
-  assert.equal(run({ GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/x", GITHUB_EVENT_BEFORE: before }).files, "1");
-  const first = run({ GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/x", GITHUB_EVENT_BEFORE: "0000000000000000000000000000000000000000" });
-  assert.equal(first.files, "1");
+  // (a push classifies it too: a fixture alone runs no engine smoke, mode or census job; read as the quoted name, an
+  // unknown path, it ran them all.  Each push branch: a before, the first push (all-zero before), an unreachable before)
+  for (const b of [before, "0000000000000000000000000000000000000000", "1".repeat(40)]) {
+    const push = run({ GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/x", GITHUB_EVENT_BEFORE: b });
+    assert.deepEqual([push.files, push.engine_smoke, push.modes, push.census, push.engine_cpython], ["1", "false", "false", "false", "false"], b);
+  }
+});
+
+// (Codex on #10364: with its one change in the tip commit, the unreachable-before row can't tell the branch's diff from
+// master's merge-base from the tip commit alone.  Here an earlier commit on the branch changes an engine source with a
+// UTF-8 name and the tip only a fixture: the fallback must see both, the reachable before and the first push only the tip)
+test("a push with an unreachable before classifies the whole branch since master's merge-base, not just its last commit", () => {
+  const repo = mkdtempSync(join(tmpdir(), "ci-paths-unreachable-"));
+  const g = (...args: string[]) => {
+    const r = spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.quotePath=true", ...args], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  g("init", "-q");
+  writeFileSync(join(repo, "README.md"), "a\n");
+  g("add", "-A"); g("commit", "-q", "-m", "one");
+  g("update-ref", "refs/remotes/origin/master", g("rev-parse", "HEAD"));
+  mkdirSync(join(repo, "engine", "poly", "src"), { recursive: true });
+  writeFileSync(join(repo, "engine", "poly", "src", "na\u00efve.rs"), "\n");
+  g("add", "-A"); g("commit", "-q", "-m", "two");
+  const mid = g("rev-parse", "HEAD");
+  mkdirSync(join(repo, "web", "cocalc", "fixtures"), { recursive: true });
+  writeFileSync(join(repo, "web", "cocalc", "fixtures", "a.ipynb"), "{}\n");
+  g("add", "-A"); g("commit", "-q", "-m", "three");
+  const sha = g("rev-parse", "HEAD");
+  const run = (before: string) => {
+    const r = spawnSync(process.execPath, [script], { cwd: repo, encoding: "utf8",
+      env: { ...process.env, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", CI_PR_LABELS: "", CI_PATHS_PINS: "current", GITHUB_SHA: sha,
+        GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/track/x", GITHUB_EVENT_BEFORE: before } });
+    assert.equal(r.status, 0, r.stderr);
+    return Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
+  };
+  const unreachable = run("1".repeat(40));
+  assert.deepEqual([unreachable.files, unreachable.size_inputs], ["2", "true"]);
+  for (const b of [mid, "0".repeat(40)]) {
+    const tip = run(b);
+    assert.deepEqual([tip.files, tip.size_inputs], ["1", "false"], b);
+  }
 });
 
 test("the pin group in a real repository: its diff from master's merge-base decides, not its diff from base_sha", () => {
