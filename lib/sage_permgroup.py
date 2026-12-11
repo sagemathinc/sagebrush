@@ -887,11 +887,15 @@ class PermutationGroup:
             dom = set(domain)
             if not dom:
                 return True
-            if not self.is_transitive(dom):
+            orbit = next((o for o in self.orbits() if dom == set(o)), None)
+            if orbit is None:
+                # (not transitive on the domain)
                 return False
             if len(dom) != self._n:
-                # The domain is one orbit; relabel its points 1..m.
-                points = sorted(_pt(x) for x in dom)
+                # The domain is one orbit; relabel its points 1..m.  (Its
+                # points are the orbit's integers, not the objects given,
+                # which need only equal them: Zp(5)(2) is the point 2.)
+                points = sorted(int(x) for x in orbit)
                 pos = {x: i for i, x in enumerate(points)}
                 gens = [PermutationGroupElement._make(pos[g[x - 1] + 1] for x in points) for g in self._gens]
                 return PermutationGroup(gens, domain=range(1, len(dom) + 1)).is_primitive()
