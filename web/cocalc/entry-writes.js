@@ -143,15 +143,8 @@ export function wireEntryWrites({ store, notebook, root, doc = globalThis.docume
   //  into this file; when this file is shown again, all of it resumes, the question asked again if one is open)
   const shown = () => notebook.store === undefined || notebook.store === store;
   const notShown = () => { putAway(); throw new Error("this notebook isn't the one shown any more; nothing was written"); };
-  // (the document the dialog's last choice was made with: Save as copy copies it, then waits for the project)
-  let asked = null;
   const view = {
-    snapshot: () => {
-      if (!shown()) return notShown();
-      const d = notebook.snapshot();
-      asked = { json: JSON.stringify(d), gen: store.editGen };
-      return d;
-    },
+    snapshot: () => (shown() ? notebook.snapshot() : notShown()),
     // (Reload: the disk's document becomes the notebook's synced base too, so a later change from elsewhere merges
     //  against it, never against what was discarded)
     applyRemote: (d, keep) => (!shown() ? notShown() : keep === false && notebook.adopt ? notebook.adopt(d) : notebook.applyRemote(d, keep)),
@@ -161,8 +154,9 @@ export function wireEntryWrites({ store, notebook, root, doc = globalThis.docume
   //  Only if nothing was typed while the copy was made: then the editor keeps what's there (the edits made since are in
   //  no file yet), the question stands, and the page says so; nothing is reloaded over them (a security review).
   const copied = (p) => {
-    const same = shown() && asked && JSON.stringify(notebook.snapshot()) === asked.json && store.editGen === asked.gen;
-    asked = null;
+    const mark = copiedFrom.get(p);
+    copiedFrom.delete(p);
+    const same = shown() && !!mark && JSON.stringify(notebook.snapshot()) === mark.json && store.editGen === mark.gen;
     if (!same) {
       onCopy(p, { kept: true });
       // (the question again: the watcher shows the dialog for the state it's in)
@@ -178,8 +172,17 @@ export function wireEntryWrites({ store, notebook, root, doc = globalThis.docume
   // (the store as the dialog sees it: each of its choices refuses while another document is shown, before anything
   //  changes (a Reload would otherwise drop this file's draft while another notebook is on screen))
   const GUARDED = new Set(["reload", "overwrite", "saveAsCopy", "hold"]);
+  // (each Save as copy remembers the document it copied, by the new file's path: when it lands, this notebook takes
+  //  the disk's version only if it still shows that very document, whatever other copy requests came and went)
+  const copiedFrom = new Map();
+  const saveAsCopy = async (doc, ...rest) => {
+    const mark = { json: JSON.stringify(doc), gen: store.editGen };
+    const p = await store.saveAsCopy(doc, ...rest);
+    copiedFrom.set(p, mark);
+    return p;
+  };
   const dialogStore = new Proxy(store, { get: (t, k) => {
-    const v = t[k];
+    const v = k === "saveAsCopy" ? saveAsCopy : t[k];
     if (typeof v !== "function") return v;
     return GUARDED.has(k) ? (...a) => (shown() ? v.apply(t, a) : notShown()) : v.bind(t);
   } });
@@ -201,7 +204,9 @@ export function wireEntryWrites({ store, notebook, root, doc = globalThis.docume
     notebook.on("change", () => { if (shown()) { store.markEdited(); typing(false); } }),
     notebook.on("dirty", () => { if (shown()) typing(true); }),
     // (a run under way: its outputs will change the document, so a change from elsewhere asks, never reloads over it)
-    notebook.on("running", (on) => { if (shown()) on ? store.runStarted() : store.runEnded(); }),
+    //  (counted against the run's own document, named by the event: a run of another notebook, or one ending while
+    //  another is shown, never moves this file's count)
+    notebook.on("running", (on, owner) => { if (owner === undefined ? shown() : owner === store) on ? store.runStarted() : store.runEnded(); }),
     // (the page shows another document, or this one again (a cell activated): the dialog put away, or back)
     notebook.on("active", () => (shown() ? back() : putAway())),
     offersBar({ store, root, doc, onCopy }),

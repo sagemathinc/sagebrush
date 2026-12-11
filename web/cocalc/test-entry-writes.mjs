@@ -395,6 +395,45 @@ async function openEntry({ writes = true, kv = memKv(), Bus } = {}) {
   t.store.close();
 }
 
+// Codex final re-review: two copy requests in flight: the first landing after the second failed doesn't reload over newer work
+{
+  const kv = memKv();
+  const t = await openEntry({ kv });
+  t.nb.emit("change");
+  t.w.project.touch(PATH, nbText("x = 3"));
+  t.nb.doc = docOf("x = 2");
+  await t.store.save(t.nb.doc); await settle();
+  const g = gated(), create = t.w.project.files.create;
+  let n = 0;
+  t.w.project.files.create = async (...a) => { n++; if (n === 1) { await g.gate; return create(...a); } throw Object.assign(new Error("full"), { code: "DISK_FULL" }); };
+  const first = buttons(t.dialogRoot).find((x) => x.textContent.startsWith("Save as copy")).onclick();
+  await settle();
+  t.nb.store = { other: true }; t.nb.emit("active", "b1");          // (another notebook, then this one again)
+  t.nb.store = t.store; t.nb.emit("active", "c1");
+  t.nb.emit("change"); t.nb.doc = docOf("x = 99");
+  await t.store.save(t.nb.doc).catch(() => {}); await settle();
+  await click(t.dialogRoot, "Save as copy");                        // (the second request: refused, DISK_FULL)
+  g.release(); await first; await settle();
+  const copies = (await t.w.project.files.list("hw")).map((x) => x.name).filter((x) => x.includes("my copy"));
+  ok(copies.length === 1 && /x = 2/.test(new TextDecoder().decode((await t.w.project.files.read(`hw/${copies[0]}`)).bytes)), "the first copy holds x = 2");
+  ok(t.nb.doc.cells[0].code === "x = 99" && t.nb.adopted.length === 0 && t.store.state === "diskChanged" && (await kv.get(t.store.drafts.key))?.doc.cells[0].code === "x = 99", "…and the newer x = 99 stays in the editor and the draft; nothing reloaded; the question stands");
+  t.store.close();
+}
+// Codex final re-review: runs are counted against their own document (the event names the store)
+{
+  const t = await openEntry();
+  const other = { other: true };
+  t.nb.emit("running", true, t.store);                 // (A's run queued)
+  t.nb.emit("running", false, other);                  // (B's run ends while A is shown)
+  ok(t.store.running === 1, "another notebook's run ending doesn't lower this file's count");
+  t.nb.store = other;
+  t.nb.emit("running", true, other);
+  t.nb.emit("running", false, t.store);                // (A's run ends while B is shown)
+  ok(t.store.running === 0, "this file's run ending while another notebook is shown still counts here");
+  t.nb.store = t.store;
+  t.store.close();
+}
+
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);
 process.exit(0);

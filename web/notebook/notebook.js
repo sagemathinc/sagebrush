@@ -301,9 +301,11 @@ export function createNotebook(root, opts = {}) {
   // (cells queued or running: "running" true as the first of them starts, per cell, and false as each settles; a
   //  run's outputs are about to change the document, so a store that reloads changes from elsewhere waits on them;
   //  counted once per cell, as an interact's rerun shown on a cell can be followed by the cell's own run before it settles)
-  const runsUnderWay = new Set();
-  const runBegan = (cell) => { if (!runsUnderWay.has(cell)) { runsUnderWay.add(cell); emit("running", true); } };
-  const runOver = (cell) => { if (runsUnderWay.delete(cell)) emit("running", false); };
+  //  Each event names the store whose document the cell is in (the one attached when its run began), so a page that
+  //  switches documents counts each run against its own document, even when it ends while another one is shown.
+  const runsUnderWay = new Map();
+  const runBegan = (cell) => { if (!runsUnderWay.has(cell)) { runsUnderWay.set(cell, store); emit("running", true, store); } };
+  const runOver = (cell) => { if (runsUnderWay.has(cell)) { const owner = runsUnderWay.get(cell); runsUnderWay.delete(cell); emit("running", false, owner); } };
   const isSage = () => mode === "sage";
   const isMagma = () => mode === "magma";
   const isMatlab = () => mode === "matlab";

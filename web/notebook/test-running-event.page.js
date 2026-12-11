@@ -31,7 +31,8 @@ window.run = async () => {
   const nb = createNotebook(root, { kernel: k, reactive: false });
   await nb.attach(st);
   let events = [], count = 0, peak = 0;
-  nb.on("running", (on) => { events.push(on); count += on ? 1 : -1; peak = Math.max(peak, count); });
+  const owners = [];
+  nb.on("running", (on, owner) => { events.push(on); owners.push(owner === st); count += on ? 1 : -1; peak = Math.max(peak, count); });
   await nb.run(nb.cells()[0]);
   await sleep(60);
   const one = events;
@@ -50,7 +51,7 @@ window.run = async () => {
   const midTwice = count;
   await twice;
   await sleep(200);
-  const out = { one, allEvents, peakAll, midAll, endAll };
+  const out = { one, allEvents, peakAll, midAll, endAll, owned: owners.every(Boolean) && owners.length > 0 };
   out.twice = { events, midTwice, end: count };
   // (an interact's rerun shown on its cell, then the cell's own run before the rerun settles: one run under way for
   //  the cell, and none once both are done)
@@ -123,6 +124,17 @@ window.run = async () => {
   await rall2.catch(() => {});
   await sleep(700);
   out.reactive.deleted = { beforeDelete, end: rcount };
+  // (the same through the cell's Delete button)
+  nb1.replace({ name: "running-reactive", mode: "python", cells: [{ id: "s", type: "code", code: "slow" }, { id: "b2", type: "code", code: "y = 4" }] });
+  await sleep(100);
+  const rall3 = nb1.runAll();
+  await sleep(80);
+  const beforeButton = rcount;
+  nb1.cells()[1].el.querySelector('[data-a="del"]').click();
+  await sleep(10);
+  await rall3.catch(() => {});
+  await sleep(700);
+  out.reactive.button = { beforeButton, end: rcount };
   nb1.destroy();
   await st1.release();
   root1.remove();
