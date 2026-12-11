@@ -44,6 +44,24 @@ async function getJson(url, f) {
 // that hasn't answered in timeoutMs is a failed look.  Git runs in its own process group, killed whole at the timeout
 // or when an output passes maxBytes, so no transport helper outlives the look; a failure is told by git's last stderr
 // line or its exit, never by the command line (it holds the remote's URL)
+// (its own group is out of reach of the terminal's Ctrl-C and of a signal to the service: so while a look is live, a
+//  SIGINT, SIGTERM or SIGHUP, or the process's exit, kills the live groups too; a signal nothing else listens for is
+//  then raised again, so the process ends by it as before (Codex on #11102))
+const lsLive = new Set();
+const ENDING = ["SIGINT", "SIGTERM", "SIGHUP"];
+const killLive = () => {
+  for (const pid of lsLive) { try { process.kill(-pid, "SIGKILL"); } catch { /* (the group is gone already) */ } }
+  lsLive.clear();
+};
+const onEnding = (sig) => {
+  killLive();
+  unwatchLive();
+  if (process.listenerCount(sig) === 0) process.kill(process.pid, sig);
+};
+const watchLive = () => { for (const s of ENDING) process.on(s, onEnding); process.on("exit", killLive); };
+const unwatchLive = () => { for (const s of ENDING) process.off(s, onEnding); process.off("exit", killLive); };
+const liveAdd = (pid) => { if (!lsLive.size) watchLive(); lsLive.add(pid); };
+const liveDelete = (pid) => { if (lsLive.delete(pid) && !lsLive.size) unwatchLive(); };
 export function lsRemote(repo = C.REPO, { timeoutMs = 60_000, maxBytes = 64 << 20 } = {}) {
   return new Promise((resolve, reject) => {
     const { cwd, env } = gitOpts(process.cwd());
@@ -61,11 +79,13 @@ export function lsRemote(repo = C.REPO, { timeoutMs = 60_000, maxBytes = 64 << 2
       clearTimeout(timer);
       if (kill) {
         try { process.kill(-child.pid, "SIGKILL"); } catch { /* (the group is gone already) */ }
+        liveDelete(child.pid);
         child.stdout.destroy();
         child.stderr.destroy();
       }
       reject(new Error(`ls-remote failed: ${why}`));
     };
+    if (child.pid) liveAdd(child.pid);
     const timer = setTimeout(() => fail(`no answer in ${timeoutMs} ms`, true), timeoutMs);
     for (const k of ["stdout", "stderr"]) {
       child[k].on("data", (b) => {
@@ -76,6 +96,7 @@ export function lsRemote(repo = C.REPO, { timeoutMs = 60_000, maxBytes = 64 << 2
     }
     child.on("error", (e) => fail(e?.code ?? "git didn't start", false));
     child.on("close", (code, signal) => {
+      liveDelete(child.pid);
       if (done) return;
       if (code === 0) {
         done = true;

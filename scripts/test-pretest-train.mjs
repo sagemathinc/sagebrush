@@ -4,8 +4,8 @@
 // request's trailers, the branch list, the rules guard, the plan (Train-Base's, filtered by Train-Jobs), the line,
 // the check run (in progress, a lane at a time, then completed with the raw JSON).  No network: the API, the VMs and
 // the poster are fakes; git runs over a scratch repository.
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
@@ -109,6 +109,31 @@ const git = (cwd, ...args) => {
       err = null;
       try { await T.lsRemote("https://user:SECRET-MARKER@example.invalid/x.git"); } catch (e) { err = e; }
       ok(err?.message === `ls-remote failed: ${why}`, `a failure with no stderr (${mode}) is told by git's exit, never by the command line and its URL (${err?.message})`);
+    }
+    // (Codex on #11102: git's own group is out of the terminal's reach, so a Ctrl-C, a SIGTERM or an exit of the process
+    //  while a look is live ends git and its helpers too; with no other listener the process still ends by the signal)
+    const train = new URL("../ci/pretest/train.mjs", import.meta.url).href;
+    const ending = [
+      ["SIGINT", "", (c, s) => s === "SIGINT", "a Ctrl-C (SIGINT) ends the process by it"],
+      ["SIGTERM", "", (c, s) => s === "SIGTERM", "a SIGTERM ends the process by it"],
+      ["SIGTERM", `process.on("SIGTERM", () => { console.log("own"); setTimeout(() => process.exit(7), 100); });`, (c, s, out) => c === 7 && /own/.test(out), "a SIGTERM the process listens for itself is left to it"],
+      [null, `setTimeout(() => process.exit(3), 300);`, (c) => c === 3, "process.exit()"],
+    ];
+    process.env.FAKE_LS = "tree";
+    for (const [sig, extra, ended, what] of ending) {
+      rmSync(kid, { force: true });
+      const node = spawn(process.execPath, ["--input-type=module", "-e", `import * as T from ${JSON.stringify(train)}; ${extra} T.lsRemote("https://example.invalid/x.git").catch(() => {}); setInterval(() => {}, 1000);`], { stdio: ["ignore", "pipe", "inherit"] });
+      let out = "";
+      node.stdout.on("data", (b) => { out += b; });
+      const exited = new Promise((r) => node.on("exit", (c, s) => r([c, s])));
+      for (let k = 0; k < 250 && !existsSync(kid); k++) await new Promise((r) => setTimeout(r, 20));
+      const pid = Number(existsSync(kid) ? readFileSync(kid, "utf8") : 0);
+      if (sig) node.kill(sig);
+      const [c, s] = await Promise.race([exited, new Promise((r) => setTimeout(() => (node.kill("SIGKILL"), r([null, "timeout"])), 5000))]);
+      const alive = () => { try { return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { return false; } };
+      for (let k = 0; k < 50 && alive(); k++) await new Promise((r) => setTimeout(r, 20));
+      if (alive()) try { process.kill(pid, "SIGKILL"); } catch { /* (gone) */ }
+      ok(pid > 0 && ended(c, s, out) && !alive(), `${what}, and a live look's git and its helpers end with it (exit ${c}, ${s})`);
     }
   } finally {
     process.env.PATH = path;
