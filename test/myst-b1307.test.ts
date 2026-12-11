@@ -116,7 +116,8 @@ test("B1307 #10: a named admonition is a reference's target", () => {
   const e = idx.labels.get("note-a");
   assert.ok(e, "indexed");
   assert.match(html, new RegExp(`<aside class="myst-box myst-info" role="note" aria-label="Note" data-myst-anchor="${e!.anchor}">`));
-  assert.match(html, /<a href="#" class="myst-ref" data-myst-ref="note-a">Read<\/a> and <a href="#" class="myst-ref" data-myst-ref="note-a">Note<\/a>/);
+  // (with a title, a link; without one, its label as text: Sphinx can't title an admonition (Jupyter Book 1.0.4))
+  assert.match(html, /<a href="#" class="myst-ref" data-myst-ref="note-a">Read<\/a> and <span class="myst-ref-other">note-a<\/span>/);
 });
 
 test("B1307 #11: a role's content in double backticks", () => {
