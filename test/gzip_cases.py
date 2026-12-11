@@ -375,3 +375,34 @@ def round3_keywords():
 
 
 round3_keywords()
+
+
+# ---- #6401 review: keywords refused before the argument count (a keyword named self too, in truncate); readinto and
+# readinto1 refuse a keyword without reading; inspect's binding refuses what the method refuses; an unbound call
+def round4_keywords():
+    def br(): return io.BufferedReader(io.BytesIO(b'abc'))
+    def ty(f):
+        try: return len(f().arguments)
+        except Exception as e: return type(e).__name__
+    show('6401b read(1, 2, size=3)', lambda: br().read(1, 2, size=3))
+    show('6401b seek(1, 2, 3, whence=0)', lambda: br().seek(1, 2, 3, whence=0))
+    show('6401b read(1, 2)', lambda: br().read(1, 2))
+    show('6401b seek(1, 2, 3)', lambda: br().seek(1, 2, 3))
+    show('6401b truncate(self=0)', lambda: br().truncate(self=0))
+    show('6401b truncate(0, self=0)', lambda: br().truncate(0, self=0))
+    for m in ('readinto', 'readinto1'):
+        r = br(); buf = bytearray(2)
+        show('6401b ' + m + '(b=)', lambda: getattr(r, m)(b=buf))
+        print('6401b', m, buf, r.tell())
+        show('6401b ' + m + '()', lambda: getattr(r, m)())
+        show('6401b ' + m + '(buf, buf)', lambda: getattr(r, m)(buf, buf))
+        show('6401b ' + m + '(buf)', lambda: (getattr(r, m)(buf), bytes(buf)))
+    import inspect
+    r = br()
+    print('6401b bind', ty(lambda: inspect.signature(r.read).bind(size=1)), ty(lambda: inspect.signature(r.read).bind(1, 2)),
+          ty(lambda: inspect.signature(r.read).bind(1)), ty(lambda: inspect.signature(r.readinto).bind(bytearray(1), extra=0)),
+          ty(lambda: inspect.signature(r.seek).bind()), ty(lambda: inspect.signature(r.truncate).bind(1, 2)))
+    show('6401b unbound', lambda: io.BufferedReader.read())
+
+
+round4_keywords()

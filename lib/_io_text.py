@@ -80,21 +80,40 @@ def _c_args(name, names, required, args, kwargs):
     return bound
 
 
-def _no_kwargs(name, kwargs):
-    # (a C method whose parameters are all positional-only, Argument Clinic's "/": any keyword refused, named by its
-    # class as a call obj.name(...) names it; CPython names a subclass instead for a bound method object called later)
-    if kwargs:
-        raise TypeError("%s() takes no keyword arguments" % name)
+def _c_method(cls, lo, hi, style="clinic"):
+    # (a C method's argument parsing, before its body: its parameters are all positional-only. "clinic" and "one"
+    # (Argument Clinic's, METH_O's) refuse any keyword first, then count the arguments; "truncate" (PyArg_ParseTuple's
+    # "|O:truncate") counts keywords with the arguments, then refuses them. A keyword is named by the method's class,
+    # as a call obj.name(...) names it; CPython names a subclass instead for a bound method object called later. The
+    # body keeps its positional-only signature, which inspect finds through __wrapped__)
+    def wrap(impl):
+        name = impl.__name__
 
+        def method(*args, **kwargs):
+            if not args:
+                raise TypeError("unbound method %s.%s() needs an argument" % (cls, name))
+            n = len(args) - 1
+            if style == "truncate":
+                k = n + len(kwargs)
+                if k > hi:
+                    raise TypeError("truncate() takes at most 1 %s (%d given)" % ("argument" if n else "keyword argument", k))
+                if kwargs:
+                    raise TypeError("truncate() got an unexpected keyword argument '%s'" % next(iter(kwargs)))
+            elif kwargs:
+                raise TypeError("%s.%s() takes no keyword arguments" % (cls, name))
+            elif style == "one":
+                if n != 1:
+                    raise TypeError("%s.%s() takes exactly one argument (%d given)" % (cls, name, n))
+            elif n > hi:
+                raise TypeError("%s expected at most %d argument%s, got %d" % (name, hi, "" if hi == 1 else "s", n))
+            elif n < lo:
+                raise TypeError("%s expected at least %d argument%s, got %d" % (name, lo, "" if lo == 1 else "s", n))
+            return impl(*args)
 
-def _truncate_arg(args, kwargs):
-    # (C's buffered truncate, PyArg_ParseTuple's "|O:truncate": keywords counted with the arguments, then refused)
-    n = len(args) + len(kwargs)
-    if n > 1:
-        raise TypeError("truncate() takes at most 1 %s (%d given)" % ("argument" if args else "keyword argument", n))
-    if kwargs:
-        raise TypeError("truncate() got an unexpected keyword argument '%s'" % next(iter(kwargs)))
-    return args[0] if args else None
+        method.__name__, method.__qualname__, method.__doc__ = name, impl.__qualname__, impl.__doc__
+        method.__module__, method.__wrapped__ = impl.__module__, impl
+        return method
+    return wrap
 
 
 def _ssize_arg(v):
@@ -545,8 +564,8 @@ class _BufferedIOMixin(BufferedIOBase):  # (Sagebrush: io's BufferedIOBase)
     def tell(self):
         return _raw_pos(self.raw.tell())  # (Sagebrush: C's conversion of the raw result)
 
-    def truncate(self, *args, **kwargs):
-        pos = _truncate_arg(args, kwargs)  # (Sagebrush: C's)
+    @_c_method("BufferedReader", 0, 1, "truncate")  # (Sagebrush: C's)
+    def truncate(self, pos=None, /):
         self._checkClosed()
         self._checkWritable()
 
@@ -682,10 +701,8 @@ class BufferedWriter(_BufferedIOMixin):
         self._checkAttachedRaw()
         return self.raw.writable()
 
-    def write(self, b=_MISSING, /, **kwargs):
-        _no_kwargs("BufferedWriter.write", kwargs)  # (Sagebrush: C's, keywords refused first)
-        if b is _MISSING:
-            raise TypeError("BufferedWriter.write() takes exactly one argument (0 given)")
+    @_c_method("BufferedWriter", 1, 1, "one")  # (Sagebrush: C's)
+    def write(self, b, /):
         self._checkAttachedRaw()
         data = _bytes_like(b)
         with self._write_lock:
@@ -736,8 +753,8 @@ class BufferedWriter(_BufferedIOMixin):
             raise OSError("raw write() returned invalid length %d (should have been between 0 and %d)" % (n, len(data)))
         return int(n)
 
-    def truncate(self, *args, **kwargs):
-        pos = _truncate_arg(args, kwargs)  # (Sagebrush: C's)
+    @_c_method("BufferedWriter", 0, 1, "truncate")  # (Sagebrush: C's)
+    def truncate(self, pos=None, /):
         self._checkAttachedRaw()
         with self._write_lock:
             self._flush_unlocked()
@@ -761,10 +778,8 @@ class BufferedWriter(_BufferedIOMixin):
         self._checkAttachedRaw()
         return _BufferedIOMixin.tell(self) + len(self._write_buf)
 
-    def seek(self, pos=_MISSING, whence=0, /, **kwargs):
-        _no_kwargs("BufferedWriter.seek", kwargs)  # (Sagebrush: C's, keywords refused first)
-        if pos is _MISSING:
-            raise TypeError("seek expected at least 1 argument, got 0")
+    @_c_method("BufferedWriter", 1, 2)  # (Sagebrush: C's)
+    def seek(self, pos, whence=0, /):
         # (C's order: whence converted as a C int, checked; closed; then pos converted, as an offset)
         whence = _c_int_arg(whence)
         self._checkAttachedRaw()
@@ -859,7 +874,8 @@ class BufferedReader(_BufferedIOMixin):
     def _avail(self):
         return len(self._read_buf) - self._read_pos
 
-    def read(self, size=None, /, **kwargs):
+    @_c_method("BufferedReader", 0, 1)  # (Sagebrush: C's)
+    def read(self, size=None, /):
         """Read size bytes.
 
         Returns exactly size bytes of data unless the underlying raw IO
@@ -867,7 +883,6 @@ class BufferedReader(_BufferedIOMixin):
         mode. If size is negative, read until EOF or until read() would
         block.
         """
-        _no_kwargs("BufferedReader.read", kwargs)  # (Sagebrush: C's)
         size = io._index_hint(size, "argument should be integer or None, not '%s'")  # (Sagebrush: C's)
         if size is None:
             size = -1
@@ -933,14 +948,14 @@ class BufferedReader(_BufferedIOMixin):
             remaining -= take
         return bytes(out)
 
-    def peek(self, size=0, /, **kwargs):
+    @_c_method("BufferedReader", 0, 1)  # (Sagebrush: C's)
+    def peek(self, size=0, /):
         """Returns buffered bytes without advancing the position.
 
         The argument indicates a desired minimal number of bytes; we
         do at most one raw read to satisfy it.  We never return more
         than self.buffer_size.
         """
-        _no_kwargs("BufferedReader.peek", kwargs)  # (Sagebrush: C's)
         _ssize_arg(size)  # (Sagebrush: C's, checked and then unused)
         self._checkClosed("peek of closed file")
         with self._read_lock:
@@ -951,11 +966,11 @@ class BufferedReader(_BufferedIOMixin):
             r = self._fill()
             return self._read_buf[:r] if r > 0 else b""
 
-    def read1(self, size=-1, /, **kwargs):
+    @_c_method("BufferedReader", 0, 1)  # (Sagebrush: C's)
+    def read1(self, size=-1, /):
         """Reads up to size bytes, with at most one read() system call."""
         # Returns up to size bytes.  If at least one byte is buffered, we
         # only return buffered bytes.  Otherwise, we do one raw read.
-        _no_kwargs("BufferedReader.read1", kwargs)  # (Sagebrush: C's)
         size = _ssize_arg(size)  # (Sagebrush: C's)
         if size < 0:
             size = self.buffer_size
@@ -974,8 +989,8 @@ class BufferedReader(_BufferedIOMixin):
             chunk = self._raw_read(size)
             return chunk if chunk is not None else b""
 
-    def readline(self, size=-1, /, **kwargs):
-        _no_kwargs("BufferedReader.readline", kwargs)  # (Sagebrush: C's)
+    @_c_method("BufferedReader", 0, 1)  # (Sagebrush: C's)
+    def readline(self, size=-1, /):
         # (Sagebrush: C's _buffered_readline, a line found in the buffer a refill at a time; Sagebrush's IOBase reads
         # one byte a call. Its size is C's: an integer or None, a negative one or None for the whole line)
         size = io._index_hint(size, "argument should be integer or None, not '%s'")
@@ -1000,10 +1015,12 @@ class BufferedReader(_BufferedIOMixin):
                     break
         return res
 
-    def readinto(self, b):  # (Sagebrush: C's)
+    @_c_method("BufferedReader", 1, 1, "one")  # (Sagebrush: C's)
+    def readinto(self, b, /):
         return self._readinto(b, read1=False, name="readinto")
 
-    def readinto1(self, b):  # (Sagebrush: C's)
+    @_c_method("BufferedReader", 1, 1, "one")  # (Sagebrush: C's)
+    def readinto1(self, b, /):
         return self._readinto(b, read1=True, name="readinto1")
 
     def _readinto(self, buf, read1, name):
@@ -1064,10 +1081,8 @@ class BufferedReader(_BufferedIOMixin):
         # GH-95782: Keep return value non-negative
         return max(_BufferedIOMixin.tell(self) - len(self._read_buf) + self._read_pos, 0)
 
-    def seek(self, pos=_MISSING, whence=0, /, **kwargs):
-        _no_kwargs("BufferedReader.seek", kwargs)  # (Sagebrush: C's, keywords refused first)
-        if pos is _MISSING:
-            raise TypeError("seek expected at least 1 argument, got 0")
+    @_c_method("BufferedReader", 1, 2)  # (Sagebrush: C's)
+    def seek(self, pos, whence=0, /):
         # (Sagebrush: C's _io__Buffered_seek_impl: whence, closed, seekable and the target checked in its order; a
         # target within the buffer is reached there, without the raw stream)
         whence = _c_int_arg(whence)
@@ -1455,11 +1470,9 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
         self._checkAttached()  # (Sagebrush: C's)
         return self.buffer.isatty()
 
-    def write(self, s=_MISSING, /, **kwargs):
+    @_c_method("TextIOWrapper", 1, 1, "one")  # (Sagebrush: C's)
+    def write(self, s, /):
         'Write data, where s is a str'
-        _no_kwargs("TextIOWrapper.write", kwargs)  # (Sagebrush: C's, keywords refused first)
-        if s is _MISSING:
-            raise TypeError("TextIOWrapper.write() takes exactly one argument (0 given)")
         if not isinstance(s, str):  # (Sagebrush: C's, the argument's type first)
             raise TypeError("write() argument must be str, not %s" % s.__class__.__name__)
         self._checkAttached()  # (Sagebrush: C's)
@@ -1691,8 +1704,8 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
         finally:
             decoder.setstate(saved_state)
 
-    def truncate(self, pos=None, /, **kwargs):
-        _no_kwargs("TextIOWrapper.truncate", kwargs)  # (Sagebrush: C's)
+    @_c_method("TextIOWrapper", 0, 1)  # (Sagebrush: C's)
+    def truncate(self, pos=None, /):
         self._checkAttached()  # (Sagebrush: C's)
         self.flush()
         # (Sagebrush: C's, pos to the buffer as it is, None too)
@@ -1707,10 +1720,8 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
         self._buffer = None
         return buffer
 
-    def seek(self, cookie=_MISSING, whence=0, /, **kwargs):
-        _no_kwargs("TextIOWrapper.seek", kwargs)  # (Sagebrush: C's, keywords refused first)
-        if cookie is _MISSING:
-            raise TypeError("seek expected at least 1 argument, got 0")
+    @_c_method("TextIOWrapper", 1, 2)  # (Sagebrush: C's)
+    def seek(self, cookie, whence=0, /):
         whence = _c_int_arg(whence)  # (Sagebrush: C's argument conversion, first)
         self._checkAttached()  # (Sagebrush: C's)
         def _reset_encoder(position):
@@ -1787,8 +1798,8 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
         _reset_encoder(cookie)
         return cookie
 
-    def read(self, size=None, /, **kwargs):
-        _no_kwargs("TextIOWrapper.read", kwargs)  # (Sagebrush: C's)
+    @_c_method("TextIOWrapper", 0, 1)  # (Sagebrush: C's)
+    def read(self, size=None, /):
         # (Sagebrush: C's order, the argument converted first)
         # (Sagebrush: C's _Py_convert_optional_to_ssize_t, io's: __index__ looked up on the type, called once, its
         # result checked, with C's messages)
@@ -1828,8 +1839,8 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
             raise StopIteration
         return line
 
-    def readline(self, size=-1, /, **kwargs):  # (Sagebrush: C's default)
-        _no_kwargs("TextIOWrapper.readline", kwargs)  # (Sagebrush: C's)
+    @_c_method("TextIOWrapper", 0, 1)  # (Sagebrush: C's)
+    def readline(self, size=-1, /):  # (Sagebrush: C's default)
         # (Sagebrush: C's readline takes an integer, None included in the refusal; __index__ once, checked; and
         # first, as C's argument conversion)
         size = _index(size)

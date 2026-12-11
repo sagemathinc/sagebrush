@@ -636,3 +636,9 @@ TextIOWrapper readline () {'size': 1} TypeError: TextIOWrapper.readline() takes 
 TypeError: TextIOWrapper.write() takes no keyword arguments TypeError: TextIOWrapper.write() takes exactly one argument (0 given) TypeError: TextIOWrapper.seek() takes no keyword arguments TypeError: TextIOWrapper.truncate() takes no keyword arguments TypeError: TextIOWrapper.read() takes no keyword arguments
 3 1 2 1
 'a' 'b\n' 0 1 1
+-- #6401: argument precedence, signature binding
+TypeError: BufferedWriter.write() takes no keyword arguments TypeError: BufferedWriter.write() takes exactly one argument (2 given) TypeError: BufferedWriter.seek() takes no keyword arguments TypeError: seek expected at most 2 arguments, got 3
+TypeError: truncate() got an unexpected keyword argument 'self' TypeError: truncate() takes at most 1 argument (2 given) TypeError: truncate() takes at most 1 argument (2 given)
+TypeError: TextIOWrapper.write() takes no keyword arguments TypeError: TextIOWrapper.write() takes exactly one argument (2 given) TypeError: read expected at most 1 argument, got 2 TypeError: readline expected at most 1 argument, got 2 TypeError: truncate expected at most 1 argument, got 2 TypeError: seek expected at most 2 arguments, got 3 TypeError: TextIOWrapper.truncate() takes no keyword arguments
+TypeError TypeError TypeError TypeError 1 TypeError TypeError 1
+TypeError: unbound method BufferedWriter.write() needs an argument TypeError: unbound method TextIOWrapper.seek() needs an argument TypeError: unbound method BufferedWriter.truncate() needs an argument
