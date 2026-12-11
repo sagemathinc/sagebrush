@@ -11,7 +11,7 @@ from ._pd_column import Column, column_from, set_values, astype_column
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
 from ._pd_datetime import DT, NaT, FIELDS
 from .errors import _INPLACE, inplace_given
-from ._pd_index import Index, RangeIndex, default_index, ensure_index
+from ._pd_index import Index, RangeIndex, DatetimeIndex, default_index, ensure_index
 from . import _pd_indexing as X
 from . import _pd_reduce as R
 from . import _pd_repr
@@ -816,8 +816,20 @@ class Series(object):
             col = column_from(vals, dt if infer([value]) == dt or (dt in FLOATS and infer([value]) in ("int64", "float64")) else None)
         except (TypeError, ValueError):
             col = column_from(vals)
-        self._pd_col = col
-        self._pd_index = Index(self._pd_index.tolist() + [label], name=self._pd_index.name)
+        datetime_label = False
+        if isinstance(self._pd_index, DatetimeIndex) and isinstance(label, str) and (label == "" or label.strip()):
+            from ._pd_datetime import Timestamp
+            try:
+                parsed = Timestamp(label)
+                # Padded NaT tokens are literal labels, unlike padded date strings or the empty token.
+                if parsed is not NaT or label == label.strip():
+                    label = parsed
+                    datetime_label = True
+            except (TypeError, ValueError):
+                pass
+        labels = self._pd_index.tolist() + [label]
+        index = Index(column_from(labels, DT) if datetime_label else labels, name=self._pd_index.name)
+        self._pd_col, self._pd_index = col, index
 
     def _pd_set_positions(self, positions, value):
         values = _broadcast(value, len(positions))
