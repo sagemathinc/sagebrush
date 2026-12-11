@@ -449,19 +449,21 @@ def IEEEContext(bits, /):
     IEEE interchange formats.  The argument must be a multiple of 32 and less
     than IEEE_CONTEXT_MAX_BITS.
     """
+    if not isinstance(bits, int):
+        # (as the C module: a float is not an integer here)
+        raise TypeError("an integer is required")
+    if not -_ssize_max - 1 <= bits <= _ssize_max:
+        raise OverflowError('Python int too large to convert to C ssize_t')
     if bits <= 0 or bits > IEEE_CONTEXT_MAX_BITS or bits % 32:
         raise ValueError("argument must be a multiple of 32, "
                          f"with a maximum of {IEEE_CONTEXT_MAX_BITS}")
 
-    ctx = Context()
-    ctx.prec = 9 * (bits//32) - 2
-    ctx.Emax = 3 * (1 << (bits//16 + 3))
-    ctx.Emin = 1 - ctx.Emax
-    ctx.rounding = ROUND_HALF_EVEN
-    ctx.clamp = 1
-    ctx.traps = dict.fromkeys(_signals, False)
-
-    return ctx
+    # (every field set here, none inherited from DefaultContext: no flags,
+    # capitals 1, as the C module)
+    emax = 3 * (1 << (bits//16 + 3))
+    return Context(prec=9 * (bits//32) - 2, rounding=ROUND_HALF_EVEN,
+                   Emin=1 - emax, Emax=emax, capitals=1, clamp=1,
+                   flags=[], traps=[])
 
 
 ##### Decimal class #######################################################
@@ -941,12 +943,12 @@ class Decimal(object):
                 return 1
 
         # check for zeros;  Decimal('0') == Decimal('-0')
-        if not self:
-            if not other:
+        if not Decimal.__bool__(self):
+            if not Decimal.__bool__(other):
                 return 0
             else:
                 return -((-1)**other._sign)
-        if not other:
+        if not Decimal.__bool__(other):
             return (-1)**self._sign
 
         # If different signs, neg one is less
@@ -1043,7 +1045,7 @@ class Decimal(object):
         other = _convert_other(other, raiseit=True)
 
         # Compare(NaN, NaN) = NaN
-        if (self._is_special or other and other._is_special):
+        if (self._is_special or other is not None and other._is_special):
             ans = self._check_nans(other, context)
             if ans:
                 return ans
@@ -1104,7 +1106,7 @@ class Decimal(object):
             else:
                 raise OverflowError("cannot convert Infinity to integer ratio")
 
-        if not self:
+        if not Decimal.__bool__(self):
             return 0, 1
 
         # Find n, d in lowest terms such that abs(self) == n / d;
@@ -1213,7 +1215,7 @@ class Decimal(object):
         if context is None:
             context = getcontext()
 
-        if not self and context.rounding != ROUND_FLOOR:
+        if not Decimal.__bool__(self) and context.rounding != ROUND_FLOOR:
             # -Decimal('0') is Decimal('0'), not Decimal('-0'), except
             # in ROUND_FLOOR rounding mode.
             ans = self.copy_abs()
@@ -1235,7 +1237,7 @@ class Decimal(object):
         if context is None:
             context = getcontext()
 
-        if not self and context.rounding != ROUND_FLOOR:
+        if not Decimal.__bool__(self) and context.rounding != ROUND_FLOOR:
             # + (-0) = 0, except in ROUND_FLOOR rounding mode.
             ans = self.copy_abs()
         else:
@@ -1296,19 +1298,19 @@ class Decimal(object):
             # If the answer is 0, the sign should be negative, in this case.
             negativezero = 1
 
-        if not self and not other:
+        if not Decimal.__bool__(self) and not Decimal.__bool__(other):
             sign = min(self._sign, other._sign)
             if negativezero:
                 sign = 1
             ans = _dec_from_triple(sign, '0', exp)
             ans = ans._fix(context)
             return ans
-        if not self:
+        if not Decimal.__bool__(self):
             exp = max(exp, other._exp - context.prec-1)
             ans = other._rescale(exp, context.rounding)
             ans = ans._fix(context)
             return ans
-        if not other:
+        if not Decimal.__bool__(other):
             exp = max(exp, self._exp - context.prec-1)
             ans = self._rescale(exp, context.rounding)
             ans = ans._fix(context)
@@ -1395,19 +1397,19 @@ class Decimal(object):
                 return ans
 
             if self._isinfinity():
-                if not other:
+                if not Decimal.__bool__(other):
                     return context._raise_error(InvalidOperation, '(+-)INF * 0')
                 return _SignedInfinity[resultsign]
 
             if other._isinfinity():
-                if not self:
+                if not Decimal.__bool__(self):
                     return context._raise_error(InvalidOperation, '0 * (+-)INF')
                 return _SignedInfinity[resultsign]
 
         resultexp = self._exp + other._exp
 
         # Special case for multiplying by zero
-        if not self or not other:
+        if not Decimal.__bool__(self) or not Decimal.__bool__(other):
             ans = _dec_from_triple(resultsign, '0', resultexp)
             # Fixing in case the exponent is out of bounds
             ans = ans._fix(context)
@@ -1459,12 +1461,12 @@ class Decimal(object):
                 return _dec_from_triple(sign, '0', context.Etiny())
 
         # Special cases for zeroes
-        if not other:
-            if not self:
+        if not Decimal.__bool__(other):
+            if not Decimal.__bool__(self):
                 return context._raise_error(DivisionUndefined, '0 / 0')
             return context._raise_error(DivisionByZero, 'x / 0', sign)
 
-        if not self:
+        if not Decimal.__bool__(self):
             exp = self._exp - other._exp
             coeff = 0
         else:
@@ -1504,7 +1506,7 @@ class Decimal(object):
             ideal_exp = min(self._exp, other._exp)
 
         expdiff = self.adjusted() - other.adjusted()
-        if not self or other._isinfinity() or expdiff <= -2:
+        if not Decimal.__bool__(self) or other._isinfinity() or expdiff <= -2:
             return (_dec_from_triple(sign, '0', 0),
                     self._rescale(ideal_exp, context.rounding))
         if expdiff <= context.prec:
@@ -1560,8 +1562,8 @@ class Decimal(object):
                 return (_SignedInfinity[sign],
                         context._raise_error(InvalidOperation, 'INF % x'))
 
-        if not other:
-            if not self:
+        if not Decimal.__bool__(other):
+            if not Decimal.__bool__(self):
                 ans = context._raise_error(DivisionUndefined, 'divmod(0, 0)')
                 return ans, ans
             else:
@@ -1569,7 +1571,20 @@ class Decimal(object):
                         context._raise_error(InvalidOperation, 'x % 0'))
 
         quotient, remainder = self._divide(other, context)
-        remainder = remainder._fix(context)
+        # (the integer quotient is a result too: the C module rounds it into
+        # the context's exponent range, so it overflows past Emax and clamps)
+        if quotient._is_special:
+            return quotient, remainder._fix(context)
+        # (both are rounded before any signal is raised, as the C module)
+        quiet = context.copy()
+        quiet.clear_flags()
+        for signal in _signals:
+            quiet.traps[signal] = 0
+        quotient = quotient._fix(quiet)
+        remainder = remainder._fix(quiet)
+        signals = [signal for signal in _signals if quiet.flags[signal]]
+        if signals:
+            context._signal(*signals, args=(quotient._sign,) if quiet.flags[Overflow] else ())
         return quotient, remainder
 
     def __rdivmod__(self, other, context=None):
@@ -1596,8 +1611,8 @@ class Decimal(object):
 
         if self._isinfinity():
             return context._raise_error(InvalidOperation, 'INF % x')
-        elif not other:
-            if self:
+        elif not Decimal.__bool__(other):
+            if Decimal.__bool__(self):
                 return context._raise_error(InvalidOperation, 'x % 0')
             else:
                 return context._raise_error(DivisionUndefined, '0 % 0')
@@ -1632,8 +1647,8 @@ class Decimal(object):
                                         'remainder_near(infinity, x)')
 
         # other == 0 -> either InvalidOperation or DivisionUndefined
-        if not other:
-            if self:
+        if not Decimal.__bool__(other):
+            if Decimal.__bool__(self):
                 return context._raise_error(InvalidOperation,
                                             'remainder_near(x, 0)')
             else:
@@ -1647,7 +1662,7 @@ class Decimal(object):
 
         # self = 0 -> remainder = self, with ideal exponent
         ideal_exponent = min(self._exp, other._exp)
-        if not self:
+        if not Decimal.__bool__(self):
             ans = _dec_from_triple(self._sign, '0', ideal_exponent)
             return ans._fix(context)
 
@@ -1709,14 +1724,16 @@ class Decimal(object):
             else:
                 return _SignedInfinity[self._sign ^ other._sign]
 
-        if not other:
-            if self:
+        if not Decimal.__bool__(other):
+            if Decimal.__bool__(self):
                 return context._raise_error(DivisionByZero, 'x // 0',
                                             self._sign ^ other._sign)
             else:
                 return context._raise_error(DivisionUndefined, '0 // 0')
 
-        return self._divide(other, context)[0]
+        # (rounded into the context's exponent range, as the C module does)
+        quotient = self._divide(other, context)[0]
+        return quotient if quotient._is_special else quotient._fix(context)
 
     def __rfloordiv__(self, other, context=None):
         """Swaps self/other and returns __floordiv__."""
@@ -1742,7 +1759,7 @@ class Decimal(object):
                 raise ValueError("Cannot convert NaN to integer")
             elif self._isinfinity():
                 raise OverflowError("Cannot convert infinity to integer")
-        if not self:
+        if not Decimal.__bool__(self):
             return 0
         s = (-1)**self._sign
         if self._exp >= 0:
@@ -1800,7 +1817,7 @@ class Decimal(object):
         # Emax if clamp==0, and between Etiny and Etop if clamp==1.
         Etiny = context.Etiny()
         Etop = context.Etop()
-        if not self:
+        if not Decimal.__bool__(self):
             exp_max = [context.Emax, Etop][context.clamp]
             new_exp = min(max(self._exp, Etiny), exp_max)
             if new_exp != self._exp:
@@ -2068,12 +2085,12 @@ class Decimal(object):
             elif other._exp == 'n':
                 product = other
             elif self._exp == 'F':
-                if not other:
+                if not Decimal.__bool__(other):
                     return context._raise_error(InvalidOperation,
                                                 'INF * 0 in fma')
                 product = _SignedInfinity[self._sign ^ other._sign]
             elif other._exp == 'F':
-                if not self:
+                if not Decimal.__bool__(self):
                     return context._raise_error(InvalidOperation,
                                                 '0 * INF in fma')
                 product = _SignedInfinity[self._sign ^ other._sign]
@@ -2143,7 +2160,7 @@ class Decimal(object):
 
         # define 0**0 == NaN, for consistency with two-argument pow
         # (even though it hurts!)
-        if not other and not self:
+        if not Decimal.__bool__(other) and not Decimal.__bool__(self):
             return context._raise_error(InvalidOperation,
                                         'at least one of pow() 1st argument '
                                         'and 2nd argument must be nonzero; '
@@ -2457,8 +2474,8 @@ class Decimal(object):
             return ans
 
         # 0**0 = NaN (!), x**0 = 1 for nonzero x (including +/-Infinity)
-        if not other:
-            if not self:
+        if not Decimal.__bool__(other):
+            if not Decimal.__bool__(self):
                 return context._raise_error(InvalidOperation, '0 ** 0')
             else:
                 return _One
@@ -2472,14 +2489,14 @@ class Decimal(object):
             else:
                 # -ve**noninteger = NaN
                 # (-0)**noninteger = 0**noninteger
-                if self:
+                if Decimal.__bool__(self):
                     return context._raise_error(InvalidOperation,
                         'x ** y with x negative and y not an integer')
             # negate self, without doing any unwanted rounding
             self = self.copy_negate()
 
         # 0**(+ve or Inf)= 0; 0**(-ve or -Inf) = Infinity
-        if not self:
+        if not Decimal.__bool__(self):
             if other._sign == 0:
                 return _dec_from_triple(result_sign, '0', 0)
             else:
@@ -2495,7 +2512,7 @@ class Decimal(object):
         # 1**other = 1, but the choice of exponent and the flags
         # depend on the exponent of self, and on whether other is a
         # positive integer, a negative integer, or neither
-        if self == _One:
+        if Decimal.__eq__(self, _One):
             if other._isinteger():
                 # exp = max(self._exp*max(int(other), 0),
                 # 1-context.prec) but evaluating int(other) directly
@@ -2529,6 +2546,12 @@ class Decimal(object):
                 return _dec_from_triple(result_sign, '0', 0)
             else:
                 return _SignedInfinity[result_sign]
+
+        # an integral exponent: libmpdec's bounds and binary powering, as the
+        # C module (its overflow and underflow tests differ from the crude
+        # one below)
+        if other._isinteger():
+            return self._power_int_libmpdec(other, result_sign, context)
 
         # from here on, the result always goes through the call
         # to _fix at the end of this function.
@@ -2631,6 +2654,86 @@ class Decimal(object):
 
         return ans
 
+    def _power_int_libmpdec(self, other, result_sign, context):
+        """self ** other for an integral other, computed as the C module does.
+
+        Sagebrush: ported from libmpdec's _mpd_qpow_int, _mpd_qpow_uint and
+        _mpd_qpow_mpd (mpdecimal.c, libmpdec 2.5.1, Copyright (c) 2008-2020
+        Stefan Krah, BSD-2-Clause; NOTICE.md).  Binary powering in a working
+        context with prec + digits(other) + exp(other) + 2 digits (one more
+        for a negative exponent, through 1/self), ROUND_HALF_EVEN, no clamp
+        and the context's exponent limits, so an intermediate square can
+        underflow to zero; then one rounding into context.  The signals of
+        the working operations are the result's signals too.  self is
+        positive, finite, nonzero and not 1.
+        """
+        # (_qcheck_pow_bounds: certain overflow or underflow, from a lower
+        # bound zeta for floor(log10(|log10 x|)) and the exponent's)
+        digits = lambda e: len(str(abs(e)))
+        t = self.adjusted()
+        if t > 0:
+            zeta = digits(t) - 1
+        elif t < -1:
+            zeta = digits(t + 1) - 1
+        else:
+            c, e = int(self._int), self._exp
+            d = c * 10 ** e - 1 if e >= 0 else c - 10 ** -e
+            u = len(str(abs(d))) - 1 + min(e, 0)
+            zeta = u - 2 if t == 0 else u - 1
+        bound = zeta + other.adjusted()
+        if ((t < 0) ^ other._sign) == 0:
+            if digits(context.Emax) < bound:
+                return _dec_from_triple(result_sign, '1', context.Emax + 1)._fix(context)
+        elif digits(context.Etiny()) < bound:
+            return _dec_from_triple(result_sign, '1', context.Etiny() - 1)._fix(context)
+        wc = Context(prec=context.prec + len(other._int) + other._exp + 2,
+                     rounding=ROUND_HALF_EVEN, Emin=context.Emin, Emax=context.Emax,
+                     capitals=context.capitals, clamp=0, flags=[], traps=[])
+        seen = set()
+        base = self
+        if other._sign:
+            wc.prec += 1
+            dc = wc.copy()
+            base = Decimal.__truediv__(_One, self, context=dc)
+            seen.update(s for s in _signals if dc.flags[s])
+        n = abs(_dint(other))
+        if n < 1 << 64:
+            # (_mpd_qpow_uint: from the top bit down)
+            ans = base
+            for bit in bin(n)[3:]:
+                ans = Decimal.__mul__(ans, ans, context=wc)
+                if bit == '1':
+                    ans = Decimal.__mul__(ans, base, context=wc)
+                if ans._is_special or (not ans and wc.flags[Clamped]):
+                    break
+            seen.update(s for s in _signals if wc.flags[s])
+        else:
+            # (_mpd_qpow_mpd: from the bottom bit up; the signals are taken
+            # at each multiplication into the result)
+            ans = _One
+            while n:
+                if n & 1:
+                    ans = Decimal.__mul__(ans, base, context=wc)
+                    seen.update(s for s in _signals if wc.flags[s])
+                    if ans._is_special or (not ans and wc.flags[Clamped]):
+                        break
+                base = Decimal.__mul__(base, base, context=wc)
+                n >>= 1
+        if ans._isinfinity():
+            # (for ROUND_DOWN, ROUND_FLOOR, ...: an overflow in context's mode)
+            ans = _dec_from_triple(result_sign, '1', context.Emax + 1)
+        else:
+            ans = _dec_from_triple(result_sign, ans._int, ans._exp)
+        fc = context.copy()
+        fc.clear_flags()
+        for s in _signals:
+            fc.traps[s] = 0
+        ans = ans._fix(fc)
+        signals = [s for s in _signals if s in seen or fc.flags[s]]
+        if signals:
+            context._signal(*signals, args=(ans._sign,) if Overflow in signals else ())
+        return ans
+
     def __rpow__(self, other, modulo=None, context=None):
         """Swaps self/other and returns __pow__."""
         other = _convert_other(other)
@@ -2692,7 +2795,7 @@ class Decimal(object):
             return context._raise_error(InvalidOperation,
                    'target exponent out of bounds in quantize')
 
-        if not self:
+        if not Decimal.__bool__(self):
             ans = _dec_from_triple(self._sign, '0', exp._exp)
             return ans._fix(context)
 
@@ -2756,7 +2859,7 @@ class Decimal(object):
         """
         if self._is_special:
             return Decimal(self)
-        if not self:
+        if not Decimal.__bool__(self):
             return _dec_from_triple(self._sign, '0', exp)
 
         if self._exp >= exp:
@@ -2789,7 +2892,7 @@ class Decimal(object):
         """
         if places <= 0:
             raise ValueError("argument should be at least 1 in _round")
-        if self._is_special or not self:
+        if self._is_special or not Decimal.__bool__(self):
             return Decimal(self)
         ans = self._rescale(self.adjusted()+1-places, rounding)
         # it can happen that the rescale alters the adjusted exponent;
@@ -2822,7 +2925,7 @@ class Decimal(object):
             return Decimal(self)
         if self._exp >= 0:
             return Decimal(self)
-        if not self:
+        if not Decimal.__bool__(self):
             return _dec_from_triple(self._sign, '0', 0)
         ans = self._rescale(0, rounding)
         if ans != self:
@@ -2864,7 +2967,7 @@ class Decimal(object):
             if self._isinfinity() and self._sign == 0:
                 return Decimal(self)
 
-        if not self:
+        if not Decimal.__bool__(self):
             # exponent = self._exp // 2.  sqrt(-0) = -0
             ans = _dec_from_triple(self._sign, '0', self._exp // 2)
             return ans._fix(context)
@@ -3037,7 +3140,7 @@ class Decimal(object):
 
     def _iseven(self):
         """Returns True if self is even.  Assumes self is an integer."""
-        if not self or self._exp > 0:
+        if not Decimal.__bool__(self) or self._exp > 0:
             return True
         return self._int[-1+self._exp] in '02468'
 
@@ -3187,7 +3290,7 @@ class Decimal(object):
             return _Zero
 
         # exp(0) = 1
-        if not self:
+        if not Decimal.__bool__(self):
             return _One
 
         # exp(Infinity) = Infinity
@@ -3272,7 +3375,7 @@ class Decimal(object):
 
     def is_normal(self, context=None):
         """Return True if self is a normal number; otherwise return False."""
-        if self._is_special or not self:
+        if self._is_special or not Decimal.__bool__(self):
             return False
         if context is None:
             context = getcontext()
@@ -3292,7 +3395,7 @@ class Decimal(object):
 
     def is_subnormal(self, context=None):
         """Return True if self is subnormal; otherwise return False."""
-        if self._is_special or not self:
+        if self._is_special or not Decimal.__bool__(self):
             return False
         if context is None:
             context = getcontext()
@@ -3339,7 +3442,7 @@ class Decimal(object):
             return ans
 
         # ln(0.0) == -Infinity
-        if not self:
+        if not Decimal.__bool__(self):
             return _NegativeInfinity
 
         # ln(Infinity) = Infinity
@@ -3347,7 +3450,7 @@ class Decimal(object):
             return _Infinity
 
         # ln(1.0) == 0.0
-        if self == _One:
+        if Decimal.__eq__(self, _One):
             return _Zero
 
         # ln(negative) raises InvalidOperation
@@ -3419,7 +3522,7 @@ class Decimal(object):
             return ans
 
         # log10(0.0) == -Infinity
-        if not self:
+        if not Decimal.__bool__(self):
             return _NegativeInfinity
 
         # log10(Infinity) = Infinity
@@ -3479,7 +3582,7 @@ class Decimal(object):
             return _Infinity
 
         # logb(0) = -Inf, DivisionByZero
-        if not self:
+        if not Decimal.__bool__(self):
             return context._raise_error(DivisionByZero, 'logb(0)', 1)
 
         # otherwise, simply return the adjusted exponent of self, as a
@@ -3935,9 +4038,9 @@ class Decimal(object):
                 self = self._round(precision, rounding)
         # special case: zeros with a positive exponent can't be
         # represented in fixed point; rescale them to 0e0.
-        if not self and self._exp > 0 and spec['type'] in 'fF%':
+        if not Decimal.__bool__(self) and self._exp > 0 and spec['type'] in 'fF%':
             self = self._rescale(0, rounding)
-        if not self and spec['no_neg_0'] and self._sign:
+        if not Decimal.__bool__(self) and spec['no_neg_0'] and self._sign:
             adjusted_sign = 0
         else:
             adjusted_sign = self._sign
@@ -3945,7 +4048,7 @@ class Decimal(object):
         # figure out placement of the decimal point
         leftdigits = self._exp + len(self._int)
         if spec['type'] in 'eE':
-            if not self and precision is not None:
+            if not Decimal.__bool__(self) and precision is not None:
                 dotplace = 1 - precision
             else:
                 dotplace = 1
@@ -4027,9 +4130,14 @@ class _SignalDict(_MutableMapping):
     def _read(values):
         if not isinstance(values, (dict, _SignalDict)):
             raise TypeError('argument must be a signal dict')
-        if len(values) != len(_signals) or any(key not in values for key in _signals):
+        # (a dict, or a subclass of dict, by its stored entries: its own
+        # __len__, __contains__ and __getitem__ are not called, as the C module)
+        if isinstance(values, _SignalDict):
+            values = values._values
+        if (dict.__len__(values) != len(_signals)
+                or any(not dict.__contains__(values, key) for key in _signals)):
             raise KeyError('invalid signal dict')
-        return {key: bool(values[key]) for key in _signals}
+        return {key: bool(dict.__getitem__(values, key)) for key in _signals}
 
     def __getitem__(self, key):
         if key not in _signals:
@@ -4310,7 +4418,7 @@ class Context(object):
         Decimal('1')
         """
         a = _convert_other(a, raiseit=True)
-        return a.__abs__(context=self)
+        return Decimal.__abs__(a, context=self)
 
     def add(self, a, b):
         """Return the sum of the two operands.
@@ -4327,14 +4435,14 @@ class Context(object):
         Decimal('10')
         """
         a = _convert_other(a, raiseit=True)
-        r = a.__add__(b, context=self)
+        r = Decimal.__add__(a, b, context=self)
         if r is NotImplemented:
             raise TypeError("Unable to convert %s to Decimal" % b)
         else:
             return r
 
     def _apply(self, a):
-        return _dstr(a._fix(self))
+        return _dstr(Decimal._fix(a, self))
 
     def canonical(self, a):
         """Returns the same Decimal object.
@@ -4347,7 +4455,7 @@ class Context(object):
         """
         if not isinstance(a, Decimal):
             raise TypeError("canonical requires a Decimal as an argument.")
-        return a.canonical()
+        return Decimal.canonical(a)
 
     def compare(self, a, b):
         """Compares values numerically.
@@ -4384,7 +4492,7 @@ class Context(object):
         Decimal('-1')
         """
         a = _convert_other(a, raiseit=True)
-        return a.compare(b, context=self)
+        return Decimal.compare(a, b, context=self)
 
     def compare_signal(self, a, b):
         """Compares the values of the two operands numerically.
@@ -4419,7 +4527,7 @@ class Context(object):
         Decimal('-1')
         """
         a = _convert_other(a, raiseit=True)
-        return a.compare_signal(b, context=self)
+        return Decimal.compare_signal(a, b, context=self)
 
     def compare_total(self, a, b):
         """Compares two operands using their abstract representation.
@@ -4448,7 +4556,7 @@ class Context(object):
         Decimal('-1')
         """
         a = _convert_other(a, raiseit=True)
-        return a.compare_total(b)
+        return Decimal.compare_total(a, b)
 
     def compare_total_mag(self, a, b):
         """Compares two operands using their abstract representation ignoring sign.
@@ -4457,7 +4565,7 @@ class Context(object):
         be 0.
         """
         a = _convert_other(a, raiseit=True)
-        return a.compare_total_mag(b)
+        return Decimal.compare_total_mag(a, b)
 
     def copy_abs(self, a):
         """Returns a copy of the operand with the sign set to 0.
@@ -4470,7 +4578,7 @@ class Context(object):
         Decimal('1')
         """
         a = _convert_other(a, raiseit=True)
-        return a.copy_abs()
+        return Decimal.copy_abs(a)
 
     def copy_decimal(self, a):
         """Returns a copy of the decimal object.
@@ -4496,7 +4604,7 @@ class Context(object):
         Decimal('-1')
         """
         a = _convert_other(a, raiseit=True)
-        return a.copy_negate()
+        return Decimal.copy_negate(a)
 
     def copy_sign(self, a, b):
         """Copies the second operand's sign to the first one.
@@ -4520,7 +4628,7 @@ class Context(object):
         Decimal('-1')
         """
         a = _convert_other(a, raiseit=True)
-        return a.copy_sign(b)
+        return Decimal.copy_sign(a, b)
 
     def divide(self, a, b):
         """Decimal division in a specified context.
@@ -4553,7 +4661,7 @@ class Context(object):
         Decimal('1')
         """
         a = _convert_other(a, raiseit=True)
-        r = a.__truediv__(b, context=self)
+        r = Decimal.__truediv__(a, b, context=self)
         if r is NotImplemented:
             raise TypeError("Unable to convert %s to Decimal" % b)
         else:
@@ -4576,7 +4684,7 @@ class Context(object):
         Decimal('3')
         """
         a = _convert_other(a, raiseit=True)
-        r = a.__floordiv__(b, context=self)
+        r = Decimal.__floordiv__(a, b, context=self)
         if r is NotImplemented:
             raise TypeError("Unable to convert %s to Decimal" % b)
         else:
@@ -4597,7 +4705,7 @@ class Context(object):
         (Decimal('2'), Decimal('0'))
         """
         a = _convert_other(a, raiseit=True)
-        r = a.__divmod__(b, context=self)
+        r = Decimal.__divmod__(a, b, context=self)
         if r is NotImplemented:
             raise TypeError("Unable to convert %s to Decimal" % b)
         else:
@@ -4625,7 +4733,7 @@ class Context(object):
         Decimal('22026.4658')
         """
         a =_convert_other(a, raiseit=True)
-        return a.exp(context=self)
+        return Decimal.exp(a, context=self)
 
     def fma(self, a, b, c):
         """Returns a multiplied by b, plus c.
@@ -4648,7 +4756,7 @@ class Context(object):
         Decimal('7')
         """
         a = _convert_other(a, raiseit=True)
-        return a.fma(b, c, context=self)
+        return Decimal.fma(a, b, c, context=self)
 
     def is_canonical(self, a):
         """Return True if the operand is canonical; otherwise return False.
@@ -4661,7 +4769,7 @@ class Context(object):
         """
         if not isinstance(a, Decimal):
             raise TypeError("is_canonical requires a Decimal as an argument.")
-        return a.is_canonical()
+        return Decimal.is_canonical(a)
 
     def is_finite(self, a):
         """Return True if the operand is finite; otherwise return False.
@@ -4683,7 +4791,7 @@ class Context(object):
         True
         """
         a = _convert_other(a, raiseit=True)
-        return a.is_finite()
+        return Decimal.is_finite(a)
 
     def is_infinite(self, a):
         """Return True if the operand is infinite; otherwise return False.
@@ -4698,7 +4806,7 @@ class Context(object):
         False
         """
         a = _convert_other(a, raiseit=True)
-        return a.is_infinite()
+        return Decimal.is_infinite(a)
 
     def is_nan(self, a):
         """Return True if the operand is a qNaN or sNaN;
@@ -4714,7 +4822,7 @@ class Context(object):
         False
         """
         a = _convert_other(a, raiseit=True)
-        return a.is_nan()
+        return Decimal.is_nan(a)
 
     def is_normal(self, a):
         """Return True if the operand is a normal number;
@@ -4737,7 +4845,7 @@ class Context(object):
         True
         """
         a = _convert_other(a, raiseit=True)
-        return a.is_normal(context=self)
+        return Decimal.is_normal(a, context=self)
 
     def is_qnan(self, a):
         """Return True if the operand is a quiet NaN; otherwise return False.
@@ -4752,7 +4860,7 @@ class Context(object):
         False
         """
         a = _convert_other(a, raiseit=True)
-        return a.is_qnan()
+        return Decimal.is_qnan(a)
 
     def is_signed(self, a):
         """Return True if the operand is negative; otherwise return False.
@@ -4769,7 +4877,7 @@ class Context(object):
         True
         """
         a = _convert_other(a, raiseit=True)
-        return a.is_signed()
+        return Decimal.is_signed(a)
 
     def is_snan(self, a):
         """Return True if the operand is a signaling NaN;
@@ -4785,7 +4893,7 @@ class Context(object):
         False
         """
         a = _convert_other(a, raiseit=True)
-        return a.is_snan()
+        return Decimal.is_snan(a)
 
     def is_subnormal(self, a):
         """Return True if the operand is subnormal; otherwise return False.
@@ -4807,7 +4915,7 @@ class Context(object):
         False
         """
         a = _convert_other(a, raiseit=True)
-        return a.is_subnormal(context=self)
+        return Decimal.is_subnormal(a, context=self)
 
     def is_zero(self, a):
         """Return True if the operand is a zero; otherwise return False.
@@ -4824,7 +4932,7 @@ class Context(object):
         True
         """
         a = _convert_other(a, raiseit=True)
-        return a.is_zero()
+        return Decimal.is_zero(a)
 
     def ln(self, a):
         """Returns the natural (base e) logarithm of the operand.
@@ -4846,7 +4954,7 @@ class Context(object):
         Decimal('0')
         """
         a = _convert_other(a, raiseit=True)
-        return a.ln(context=self)
+        return Decimal.ln(a, context=self)
 
     def log10(self, a):
         """Returns the base 10 logarithm of the operand.
@@ -4874,7 +4982,7 @@ class Context(object):
         Decimal('0')
         """
         a = _convert_other(a, raiseit=True)
-        return a.log10(context=self)
+        return Decimal.log10(a, context=self)
 
     def logb(self, a):
         """ Returns the exponent of the magnitude of the operand's MSD.
@@ -4900,7 +5008,7 @@ class Context(object):
         Decimal('2')
         """
         a = _convert_other(a, raiseit=True)
-        return a.logb(context=self)
+        return Decimal.logb(a, context=self)
 
     def logical_and(self, a, b):
         """Applies the logical operation 'and' between each operand's digits.
@@ -4927,7 +5035,7 @@ class Context(object):
         Decimal('100')
         """
         a = _convert_other(a, raiseit=True)
-        return a.logical_and(b, context=self)
+        return Decimal.logical_and(a, b, context=self)
 
     def logical_invert(self, a):
         """Invert all the digits in the operand.
@@ -4946,7 +5054,7 @@ class Context(object):
         Decimal('111110010')
         """
         a = _convert_other(a, raiseit=True)
-        return a.logical_invert(context=self)
+        return Decimal.logical_invert(a, context=self)
 
     def logical_or(self, a, b):
         """Applies the logical operation 'or' between each operand's digits.
@@ -4973,7 +5081,7 @@ class Context(object):
         Decimal('1111')
         """
         a = _convert_other(a, raiseit=True)
-        return a.logical_or(b, context=self)
+        return Decimal.logical_or(a, b, context=self)
 
     def logical_xor(self, a, b):
         """Applies the logical operation 'xor' between each operand's digits.
@@ -5000,7 +5108,7 @@ class Context(object):
         Decimal('1011')
         """
         a = _convert_other(a, raiseit=True)
-        return a.logical_xor(b, context=self)
+        return Decimal.logical_xor(a, b, context=self)
 
     def max(self, a, b):
         """max compares two values numerically and returns the maximum.
@@ -5027,7 +5135,7 @@ class Context(object):
         Decimal('2')
         """
         a = _convert_other(a, raiseit=True)
-        return a.max(b, context=self)
+        return Decimal.max(a, b, context=self)
 
     def max_mag(self, a, b):
         """Compares the values numerically with their sign ignored.
@@ -5044,7 +5152,7 @@ class Context(object):
         Decimal('-2')
         """
         a = _convert_other(a, raiseit=True)
-        return a.max_mag(b, context=self)
+        return Decimal.max_mag(a, b, context=self)
 
     def min(self, a, b):
         """min compares two values numerically and returns the minimum.
@@ -5071,7 +5179,7 @@ class Context(object):
         Decimal('1')
         """
         a = _convert_other(a, raiseit=True)
-        return a.min(b, context=self)
+        return Decimal.min(a, b, context=self)
 
     def min_mag(self, a, b):
         """Compares the values numerically with their sign ignored.
@@ -5088,7 +5196,7 @@ class Context(object):
         Decimal('1')
         """
         a = _convert_other(a, raiseit=True)
-        return a.min_mag(b, context=self)
+        return Decimal.min_mag(a, b, context=self)
 
     def minus(self, a):
         """Minus corresponds to unary prefix minus in Python.
@@ -5105,7 +5213,7 @@ class Context(object):
         Decimal('-1')
         """
         a = _convert_other(a, raiseit=True)
-        return a.__neg__(context=self)
+        return Decimal.__neg__(a, context=self)
 
     def multiply(self, a, b):
         """multiply multiplies two operands.
@@ -5133,7 +5241,7 @@ class Context(object):
         Decimal('49')
         """
         a = _convert_other(a, raiseit=True)
-        r = a.__mul__(b, context=self)
+        r = Decimal.__mul__(a, b, context=self)
         if r is NotImplemented:
             raise TypeError("Unable to convert %s to Decimal" % b)
         else:
@@ -5157,7 +5265,7 @@ class Context(object):
         Decimal('0.999999999')
         """
         a = _convert_other(a, raiseit=True)
-        return a.next_minus(context=self)
+        return Decimal.next_minus(a, context=self)
 
     def next_plus(self, a):
         """Returns the smallest representable number larger than a.
@@ -5177,7 +5285,7 @@ class Context(object):
         Decimal('1.00000001')
         """
         a = _convert_other(a, raiseit=True)
-        return a.next_plus(context=self)
+        return Decimal.next_plus(a, context=self)
 
     def next_toward(self, a, b):
         """Returns the number closest to a, in direction towards b.
@@ -5212,7 +5320,7 @@ class Context(object):
         Decimal('1E-1007')
         """
         a = _convert_other(a, raiseit=True)
-        return a.next_toward(b, context=self)
+        return Decimal.next_toward(a, b, context=self)
 
     def normalize(self, a):
         """normalize reduces an operand to its simplest form.
@@ -5236,7 +5344,7 @@ class Context(object):
         Decimal('6')
         """
         a = _convert_other(a, raiseit=True)
-        return a.normalize(context=self)
+        return Decimal.normalize(a, context=self)
 
     def number_class(self, a):
         """Returns an indication of the class of the operand.
@@ -5286,7 +5394,7 @@ class Context(object):
         '+Normal'
         """
         a = _convert_other(a, raiseit=True)
-        return a.number_class(context=self)
+        return Decimal.number_class(a, context=self)
 
     def plus(self, a):
         """Plus corresponds to unary prefix plus in Python.
@@ -5303,7 +5411,7 @@ class Context(object):
         Decimal('-1')
         """
         a = _convert_other(a, raiseit=True)
-        return a.__pos__(context=self)
+        return Decimal.__pos__(a, context=self)
 
     def power(self, a, b, modulo=None):
         """Raises a to the power of b, to modulo if given.
@@ -5379,7 +5487,7 @@ class Context(object):
         Decimal('1')
         """
         a = _convert_other(a, raiseit=True)
-        r = a.__pow__(b, modulo, context=self)
+        r = Decimal.__pow__(a, b, modulo, context=self)
         if r is NotImplemented:
             raise TypeError("Unable to convert %s to Decimal" % b)
         else:
@@ -5441,7 +5549,7 @@ class Context(object):
         Decimal('1')
         """
         a = _convert_other(a, raiseit=True)
-        return a.quantize(b, context=self)
+        return Decimal.quantize(a, b, context=self)
 
     def radix(self):
         """Just returns 10, as this is Decimal, :)
@@ -5483,7 +5591,7 @@ class Context(object):
         Decimal('4')
         """
         a = _convert_other(a, raiseit=True)
-        r = a.__mod__(b, context=self)
+        r = Decimal.__mod__(a, b, context=self)
         if r is NotImplemented:
             raise TypeError("Unable to convert %s to Decimal" % b)
         else:
@@ -5521,7 +5629,7 @@ class Context(object):
         Decimal('3')
         """
         a = _convert_other(a, raiseit=True)
-        return a.remainder_near(b, context=self)
+        return Decimal.remainder_near(a, b, context=self)
 
     def rotate(self, a, b):
         """Returns a rotated copy of a, b times.
@@ -5550,7 +5658,7 @@ class Context(object):
         Decimal('13333330')
         """
         a = _convert_other(a, raiseit=True)
-        return a.rotate(b, context=self)
+        return Decimal.rotate(a, b, context=self)
 
     def same_quantum(self, a, b):
         """Returns True if the two operands have the same exponent.
@@ -5574,7 +5682,7 @@ class Context(object):
         True
         """
         a = _convert_other(a, raiseit=True)
-        return a.same_quantum(b)
+        return Decimal.same_quantum(a, b)
 
     def scaleb (self, a, b):
         """Returns the first operand after adding the second value its exp.
@@ -5593,7 +5701,7 @@ class Context(object):
         Decimal('1E+4')
         """
         a = _convert_other(a, raiseit=True)
-        return a.scaleb(b, context=self)
+        return Decimal.scaleb(a, b, context=self)
 
     def shift(self, a, b):
         """Returns a shifted copy of a, b times.
@@ -5623,7 +5731,7 @@ class Context(object):
         Decimal('888888800')
         """
         a = _convert_other(a, raiseit=True)
-        return a.shift(b, context=self)
+        return Decimal.shift(a, b, context=self)
 
     def sqrt(self, a):
         """Square root of a non-negative number to context precision.
@@ -5655,7 +5763,7 @@ class Context(object):
         9
         """
         a = _convert_other(a, raiseit=True)
-        return a.sqrt(context=self)
+        return Decimal.sqrt(a, context=self)
 
     def subtract(self, a, b):
         """Return the difference between the two operands.
@@ -5674,7 +5782,7 @@ class Context(object):
         Decimal('3')
         """
         a = _convert_other(a, raiseit=True)
-        r = a.__sub__(b, context=self)
+        r = Decimal.__sub__(a, b, context=self)
         if r is NotImplemented:
             raise TypeError("Unable to convert %s to Decimal" % b)
         else:
@@ -5706,7 +5814,7 @@ class Context(object):
 
         """
         a = _convert_other(a, raiseit=True)
-        return a.to_eng_string(context=self)
+        return Decimal.to_eng_string(a, context=self)
 
     def to_sci_string(self, a):
         """Converts a number to a string, using scientific notation.
@@ -5714,7 +5822,7 @@ class Context(object):
         The operation is not affected by the context.
         """
         a = _convert_other(a, raiseit=True)
-        return a.__str__(context=self)
+        return Decimal.__str__(a, context=self)
 
     def to_integral_exact(self, a):
         """Rounds to an integer.
@@ -5744,7 +5852,7 @@ class Context(object):
         Decimal('-Infinity')
         """
         a = _convert_other(a, raiseit=True)
-        return a.to_integral_exact(context=self)
+        return Decimal.to_integral_exact(a, context=self)
 
     def to_integral_value(self, a):
         """Rounds to an integer.
@@ -5773,7 +5881,7 @@ class Context(object):
         Decimal('-Infinity')
         """
         a = _convert_other(a, raiseit=True)
-        return a.to_integral_value(context=self)
+        return Decimal.to_integral_value(a, context=self)
 
     # the method name changed, but we provide also the old one, for compatibility
     to_integral = to_integral_value
@@ -6206,6 +6314,11 @@ def _convert_for_comparison(self, other, equality_op=False):
     if isinstance(other, Decimal):
         return self, other
 
+    # (an int, or a subclass of int, by its value, never its numerator
+    # property: as the C module)
+    if isinstance(other, int):
+        return self, Decimal(int.__int__(other))
+
     # Comparison with a Rational instance (also includes integers):
     # self op n/d <=> self*d op n (for n and d integers, d positive).
     # A NaN or infinity can be left unchanged without affecting the
@@ -6220,9 +6333,15 @@ def _convert_for_comparison(self, other, equality_op=False):
     # Comparisons with float and complex types.  == and != comparisons
     # with complex numbers should succeed, returning either True or False
     # as appropriate.  Other comparisons return NotImplemented.
-    if equality_op and isinstance(other, _numbers.Complex) and other.imag == 0:
-        other = other.real
+    # (as the C module: only complex and its subclasses, by their stored
+    # parts, never overridden real or imag properties; a float subclass by
+    # its value)
+    if equality_op and isinstance(other, complex):
+        if complex.imag.__get__(other) != 0:
+            return NotImplemented, NotImplemented
+        other = complex.real.__get__(other)
     if isinstance(other, float):
+        other = float.__float__(other)
         context = getcontext()
         if equality_op:
             context.flags[FloatOperation] = 1
