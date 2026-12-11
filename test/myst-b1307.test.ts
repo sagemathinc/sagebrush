@@ -141,12 +141,38 @@ test("#5522: a bare {ref} to a label with no title stays unlinked, as Sphinx lea
   assert.match(html, /data-myst-ref="h">Heading<\/a>, and a caption: <a href="#" class="myst-ref" data-myst-ref="f">Cap\.<\/a>/);
 });
 
+test("#5522 review: what a run of (label)= targets names keeps its title; a figure's comment for a caption is none", () => {
+  const link = (lab: string, s: string) => `<a href="#" class="myst-ref" data-myst-ref="${lab}">${s}</a>`;
+  for (const [src, lab, title] of [
+    // (1: a Setext heading, either underline)
+    ["(topic)=\n\nSetext heading\n--------------\n", "topic", "Setext heading"],
+    ["(top)=\nSetext heading\n===\n", "top", "Setext heading"],
+    // (2: consecutive labels all name what follows them)
+    ["(first)=\n(second)=\n## Aliased heading\n", "first", "Aliased heading"],
+    ["(fa)=\n\n(fb)=\n```{figure} x.png\nCap.\n```\n", "fa", "Cap."],
+    // (3: other captioned directives: their caption, or title)
+    ["(example)=\n```{code-block} python\n:caption: A code example\nx = 1\n```\n", "example", "A code example"],
+    ["(lt)=\n```{list-table} A list table\n* - a\n```\n", "lt", "A list table"],
+    // (one not read here: its label, as before)
+    ["(fm)=\n:::{figure-md}\n![](a.png)\n\nCap\n:::\n", "fm", "fm"],
+    // (4: an image-only heading: a title with no text, linked)
+    ["(picture)=\n\n## ![](pic.png)\n", "picture", ""],
+  ]) assert.match(one(src + `\n{ref}\`${lab}\`\n`).html, new RegExp(link(lab, title.replace(".", "\\."))), src);
+  assert.match(one("(fa)=\n(fb)=\n```{figure} x.png\nCap.\n```\n\n{numref}`fa` {numref}`fb`\n").html, /data-myst-ref="fa">Fig\. 1<\/a> <a href="#" class="myst-ref" data-myst-ref="fb">Fig\. 1<\/a>/);
+  // (5: a figure whose first paragraph is a comment: no caption, no number, the rest its legend)
+  const { html } = one("```{figure} x.png\n:name: f\n%\n\nLegend without a caption.\n```\n\n```{figure} y.png\n:name: g\nCap.\n```\n\n{ref}`f` {numref}`f` {ref}`Read <f>` {numref}`g`\n");
+  assert.match(html, /<figcaption><p>Legend without a caption\.<\/p>\n<\/figcaption>/);
+  assert.doesNotMatch(html, /<p>%<\/p>/);
+  const bare = `<span class="myst-ref-missing">f \\(no title: the reference needs its own\\)</span>`;
+  assert.match(html, new RegExp(`${bare} ${bare} ${link("f", "Read")} ${link("g", "Fig\\. 1")}`));
+});
+
 test("#5522: a bare {ref} to another chapter's label with no title stays unlinked too", async () => {
   const toc = "format: jb-book\nroot: intro\nchapters:\n- file: a\n- file: c\n";
-  const book = await bookOf({ "_toc.yml": toc, "intro.md": MYST_FM + "# I\n", "a.md": MYST_FM + "# A\n:::{note}\n:name: bn\nN.\n:::\n", "c.md": MYST_FM + "# C\n" }, "c.ipynb");
-  const text = "{ref}`bn` and {ref}`See <bn>`.\n";
+  const book = await bookOf({ "_toc.yml": toc, "intro.md": MYST_FM + "# I\n", "a.md": MYST_FM + "# A\n:::{note}\n:name: bn\nN.\n:::\n\n(pic)=\n## ![](p.png)\n", "c.md": MYST_FM + "# C\n" }, "c.ipynb");
+  const text = "{ref}`bn` and {ref}`See <bn>`, {ref}`pic`.\n";
   const html = render(text, { myst: hook(buildIndex([{ id: "c", text }], 0), "c", undefined, book) });
-  assert.match(html, /<span class="myst-ref-missing">bn \(no title: the reference needs its own\)<\/span> and <a href="#" class="myst-ref myst-ref-book" data-myst-ref="bn">See<\/a>/, html);
+  assert.match(html, /<span class="myst-ref-missing">bn \(no title: the reference needs its own\)<\/span> and <a href="#" class="myst-ref myst-ref-book" data-myst-ref="bn">See<\/a>, <a href="#" class="myst-ref myst-ref-book" data-myst-ref="pic"><\/a>/, html);
 });
 
 test("B1307 #11: a role's content in double backticks", () => {
