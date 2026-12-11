@@ -1455,7 +1455,7 @@ class Text(Primitive):
         if "_xy" in o:  # (an annotation: its point read now, as matplotlib's; one not finite draws nothing)
             from matplotlib._annotations import refresh_xy
             refresh_xy(self)
-            if o.get("_xy_bad"):
+            if o.get("_xy_bad") and "offset" in o:  # (its text placed from that point: nothing drawn)
                 return ""
         if o.get("error") is not None:
             raise o["error"][0](*o["error"][1:])
@@ -3137,7 +3137,7 @@ class Panel:
                 if "_xy" in o:  # (an annotation's point read now)
                     from matplotlib._annotations import refresh_xy
                     refresh_xy(p)
-                    if o.get("_xy_bad"):
+                    if o.get("_xy_bad") and "offset" in o:
                         continue
                 if o.get("only_inside") is not None and not _inside(P, _anchor(P, *o["only_inside"])):
                     continue

@@ -125,7 +125,7 @@ def annotation(text, xy, xytext, xycoords, textcoords, arrowprops, annotation_cl
         terr, tc, tk, offset = e.args, None, 1, False
     x, y = float(xy[0]) * xk, float(xy[1]) * xk
     if offset:  # (the text placed from xy)
-        o = dict(coords=xc, offset=(float(xytext[0]) * tk, float(xytext[1]) * tk))
+        o = dict(coords=xc, offset=(float(xytext[0]) * tk, float(xytext[1]) * tk), _tk=tk)
         tx, ty = x, y
         terr = terr or xerr
     else:
@@ -163,7 +163,7 @@ def annotation(text, xy, xytext, xycoords, textcoords, arrowprops, annotation_cl
         o["later"] = later
         o.pop("arrow", None)
     o["_xy"] = (xy, xk, xc)  # (the point as given, read again when drawn, as matplotlib's Annotation.xy)
-    if kw.get("visible") is False:
+    if "visible" in kw and not kw["visible"]:  # (numpy.False_ too)
         o["hidden"] = True
     if kw.get("clip_on"):
         o["clip_axes"] = True  # (clip_on=True: the text and its box clipped to the Axes, not the arrow, as matplotlib's)
@@ -259,7 +259,9 @@ def annotation_svg(t, P, p):
     rot = float(o.get("rotation", 0) or 0)
     if b:
         pad = b["pad"]
-        rect = (x0 - pad, y0 - pad, x1 + pad, y1 + pad)
+        # (the box drawn about the upright text, turned with it by the transform below)
+        u0, v0, u1, v1 = _measured_extent(t, p, upright=True)
+        rect = (u0 - pad, v0 - pad, u1 + pad, v1 + pad)
         out.append('<rect x="%s" y="%s" width="%s" height="%s"%s%s%s/>' % (
             _fmt(rect[0]), _fmt(rect[1]), _fmt(rect[2] - rect[0]), _fmt(rect[3] - rect[1]),
             ' rx="%s"' % _fmt(b["rounding"]) if b["style"] == "round" else "", _paint_svg(b, True),
@@ -278,8 +280,9 @@ def annotation_svg(t, P, p):
         # (what a tight export measures of it, as matplotlib's Annotation.get_tightbbox: its text's box (the point,
         # for no text) and its arrow's path, within the Axes for clip_on=True; none if that has no width or no
         # height (an empty text's straight arrow), the drawing's ink not measured)
-        box = (x0, y0, x1, y1) if t.string else (p[0], p[1], p[0], p[1])
-        ext = arrow_extents(arrow) if arrow else None
+        # (an empty text: none at all, its arrow too, as matplotlib's null tight box for it)
+        box = (x0, y0, x1, y1) if t.string else (math.nan,) * 4
+        ext = arrow_extents(arrow) if arrow and t.string else None
         if ext:
             box = (min(box[0], ext[0]), min(box[1], ext[1]), max(box[2], ext[2]), max(box[3], ext[3]))
         if o.get("clip_axes"):
@@ -289,7 +292,7 @@ def annotation_svg(t, P, p):
     return "".join(out)
 
 
-def _measured_extent(t, p):
+def _measured_extent(t, p, upright=False):
     """The text's box at the anchor p, its width as matplotlib's SVG output measures it (DejaVu Sans's unhinted
     advances and kerning), not the 0.6 em a character estimate: where the arrow leaves the text, and its box."""
     x0, y0, x1, y1 = t._extent(p)
@@ -308,7 +311,7 @@ def _measured_extent(t, p):
         w = max(units(line) for line in t.string.split("\n")) * t._px() / UPM
         o = t.options
         rot = float(o.get("rotation", 0) or 0)
-        if rot % 360:
+        if rot % 360 and not upright:
             return _turned_box(t, p, w, rot)
         x0 = {"left": p[0], "right": p[0] - w}.get(o.get("horizontal_alignment", "center"), p[0] - w / 2)
         x1 = x0 + w
@@ -588,10 +591,10 @@ def refresh_xy(t):
         x, y = float(xy[0]) * xk, float(xy[1]) * xk
     except (TypeError, ValueError, IndexError):
         return  # (a value that isn't a number (a date): as placed when made)
-    o["_xy_bad"] = math.isnan(x) or math.isnan(y)  # (an infinity goes on, to matplotlib's errors)
-    if o["_xy_bad"]:
-        return
-    if "offset" in o:
+    # (a NaN point: text placed from it not drawn; text placed on its own drawn, its arrow not (an infinity goes on,
+    # to matplotlib's errors))
+    o["_xy_bad"] = math.isnan(x) or math.isnan(y)
+    if "offset" in o and not o["_xy_bad"]:
         t.x, t.y = x, y
     if o.get("only_inside") is not None:
         o["only_inside"] = (x, y, {"coords": xc})
@@ -639,3 +642,14 @@ def arrow_box(t, P, p):
         return arrow_extents(_arrow_svg(a, P, (x0, y0, x1, y1), rect, t.string))
     except (ValueError, ArithmeticError):
         return None
+
+
+def set_text_position(t, xy):
+    """Annotation.set_position: the text's place, the offset from the point for offset coordinates (matplotlib's
+    xyann), else the place itself"""
+    o = t.options
+    if "offset" in o:
+        k = o.get("_tk", 1)
+        o["offset"] = (float(xy[0]) * k, float(xy[1]) * k)
+    else:
+        t.x, t.y = float(xy[0]), float(xy[1])

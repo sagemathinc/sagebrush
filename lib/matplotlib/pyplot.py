@@ -1286,6 +1286,10 @@ class _Annotation(_Artist):
         from matplotlib._annotations import set_xy
         set_xy(self._prim, v)
 
+    def set_position(self, xy):
+        from matplotlib._annotations import set_text_position
+        set_text_position(self._prim, xy)
+
 
 def _scatter_sizes(s):
     """scatter's s as matplotlib keeps it: an array of the sizes as given (dtype kept, a buffer's items too), 36.0

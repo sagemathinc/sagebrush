@@ -134,3 +134,41 @@ a.xy = (float("nan"), .5)
 print(">Q<" in f._svg(), 'x="nan"' in f._svg())`]);
   assert.equal(out, "[True, True, True, True, True, True]\n[True, True, True]\nTrue\nTrue\n4.0\n221.5\nTrue 230.4\nFalse False\n");
 });
+
+test("final review: an empty text's arrow never counts in a tight box; a NaN point hides only text placed from it; a turned text's box; set_position moves offset text; visible=np.False_", () => {
+  // (Matplotlib 3.11.1: an empty annotation's tight box is null, so a short diagonal arrow far away leaves the export
+  // at 342 x 328 (Sagebrush's tick labels a few pixels narrower); 'Q' at its own axes-fraction place drawn with a NaN
+  // point, without an arrow; a 90-degree boxed label's box upright before its turn (10 x 79.1 pt drawn);
+  // set_position((10, 0)) on offset text at x = 60 px; visible=np.False_ leaves the best legend upper right)
+  const out = run(["-c", fig + `import io, struct, numpy as np
+ax.annotate("", (60.01, .5), xytext=(60, .6), xycoords="axes fraction", textcoords="axes fraction", annotation_clip=False, clip_on=False, arrowprops=dict(arrowstyle="-", shrinkA=0, shrinkB=0))
+b = io.BytesIO()
+f.savefig(b, format="png", bbox_inches="tight", pad_inches=0)
+w, h = struct.unpack(">II", b.getvalue()[16:24])
+print(abs(w - 342) <= 4, abs(h - 328) <= 2)
+for kw in ({}, dict(arrowprops=dict(arrowstyle="-"))):
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    ax = f.add_axes([.125, .125, .75, .75])
+    ax.annotate("Q", (float("nan"), .5), xytext=(.6, .5), xycoords="axes fraction", textcoords="axes fraction", annotation_clip=False, **kw)
+    s = f._svg(background=False)
+    print(round(float(re.search(r'<text x="([0-9.]+)"[^>]*>Q<', s).group(1)) * 0.72, 1), len(re.findall(r'<path d="M[^"]*Q', s)))
+f = plt.figure(figsize=(4, 4), dpi=100)
+ax = f.add_axes([.125, .125, .75, .75])
+ax.annotate("WWWWWWWW", (.1, .5), xycoords="axes fraction", rotation=90, bbox=dict(boxstyle="square,pad=0", facecolor="red"))
+m = re.search(r'<rect x="[^"]*" y="[^"]*" width="([0-9.]+)" height="([0-9.]+)"[^>]*transform="rotate\\(-90 ', f._svg(background=False))
+print(round(float(m.group(1)) * .72, 1), round(float(m.group(2)) * .72, 1))
+f = plt.figure(figsize=(4, 4), dpi=100)
+ax = f.add_axes([.125, .125, .75, .75])
+a = ax.annotate("Q", (0, 0), xycoords="axes pixels", xytext=(0, 0), textcoords="offset pixels", annotation_clip=False)
+a.set_position((10, 0))
+print(re.search(r'<text x="([0-9.]+)"[^>]*>Q<', f._svg()).group(1))
+f = plt.figure(figsize=(4, 4), dpi=100)
+ax = f.add_axes([.125, .125, .75, .75])
+ax.plot([0, .1], [0, .1], "o", label="Series")
+ax.set_xlim(0, 1)
+ax.set_ylim(0, 1)
+ax.annotate("", (.98, .95), xytext=(.5, .5), xycoords="axes fraction", textcoords="axes fraction", visible=np.bool_(False), arrowprops=dict(arrowstyle="-", shrinkA=0, shrinkB=0))
+ax.legend(loc="best")
+print(float(re.search(r'<g class="sb-legend"><rect x="([0-9.]+)"', f._svg()).group(1)) > 200)`]);
+  assert.equal(out, "True True\n165.6 0\n165.6 0\n79.1 10.0\n60\nTrue\n");
+});
