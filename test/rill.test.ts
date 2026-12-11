@@ -4215,6 +4215,17 @@ print(json.dumps([cold, "_rill.dplyr.attach" in warm, "_rill.tibble" in warm]))
 // before building anything, as `[` does: with the frame already built and a 64 KiB allowance, each is refused where
 // d[TRUE, , drop = FALSE] is, filter() even when no row is kept (its mask and positions are n long), and nothing
 // stays reserved; columns recycled by one mutate(), tibble() or as_tibble() are admitted together
+// (#10214, and the TESTS HOLD on #11758) a builtin a builtin called (lapply()'s or do.call()'s, or a callback of
+// sapply()'s) warns as before, with no call: R names the calling builtin's own call (lapply(list("a"), as.integer)),
+// which Rill doesn't keep (#11572); never the enclosing function's
+test("warnings: a builtin or callback a builtin called inside a function keeps no call (#11572)", () => {
+  for (const src of ['f <- function() lapply(list("a"), as.integer); x <- f()',
+    'f <- function() do.call("as.integer", list("a")); x <- f()',
+    'f <- function() sapply(1, function(i) as.integer("h")); x <- f()']) {
+    assert.deepEqual(rill(src, ROOT), { stdout: "", stderr: "Warning message:\nNAs introduced by coercion \n", status: 0 }, src);
+  }
+});
+
 // (design §8.5, R-80 item 1) every environment result with one element per binding is reserved before it is built:
 // with 70,000 bindings under a 64 KiB allowance, ls(), names(), as.list(), mget(), eapply() and list2env() are
 // refused and leave nothing reserved; the same calls on 5 bindings are admitted
