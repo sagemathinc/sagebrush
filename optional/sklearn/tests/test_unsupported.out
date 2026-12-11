@@ -52,3 +52,7 @@ dtype('<U2')
 !! NotImplementedError: sklearn.tree.DecisionTreeRegressor.cost_complexity_pruning_path is not in Sagebrush's sklearn 0.x subset
 == tree.classifier
 !! NotImplementedError: sklearn.tree.DecisionTreeClassifier is not in Sagebrush's sklearn 0.x subset
+== tree.absolute_error-signed-weights
+!! NotImplementedError: criterion='absolute_error' with sample weights of both signs whose total leaves no weighted median: scikit-learn's result there is undefined (it reads past its arrays); not supported by Sagebrush's sklearn
+== tree.check_input-false-nan
+!! NotImplementedError: sklearn.tree.DecisionTreeRegressor with missing values (NaN) in X is not in Sagebrush's sklearn 0.x subset

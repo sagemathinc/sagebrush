@@ -376,6 +376,12 @@ def _precompute_absolute_errors(sorted_y, ranks, sample_weight, sample_indices, 
         tree.add(rank, sorted_y[rank], w)
         half_weight = 0.5 * tree.total_w
         median_rank, w_left, wy_left, median_prev_rank = tree.search(half_weight)
+        if median_rank >= len(sorted_y) or median_prev_rank >= len(sorted_y):
+            # (signed weights whose running total leaves no median in range: scikit-learn reads past the end of its
+            # arrays there, an undefined result, not reproduced)
+            raise NotImplementedError("criterion='absolute_error' with sample weights of both signs whose total leaves "
+                                      "no weighted median: scikit-learn's result there is undefined (it reads past its "
+                                      "arrays); not supported by Sagebrush's sklearn")
         if median_rank != median_prev_rank:
             median = (sorted_y[median_prev_rank] + sorted_y[median_rank]) / 2
         else:

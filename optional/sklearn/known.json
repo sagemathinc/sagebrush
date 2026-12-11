@@ -132,6 +132,16 @@
       "reason": "as tree.ccp_alpha: the pruning path is not ported yet"
     },
     {
+      "case": "tree.absolute_error-signed-weights",
+      "printed": "!! NotImplementedError: criterion='absolute_error' with sample weights of both signs whose total leaves no weighted median: scikit-learn's result there is undefined (it reads past its arrays); not supported by Sagebrush's sklearn",
+      "reason": "scikit-learn's weighted-median search returns an index past its array when the running total of signed weights leaves no median, and its Cython reads past the end there (undefined behaviour), so its result is not a reproducible target; refused instead"
+    },
+    {
+      "case": "tree.check_input-false-nan",
+      "printed": "!! NotImplementedError: sklearn.tree.DecisionTreeRegressor with missing values (NaN) in X is not in Sagebrush's sklearn 0.x subset",
+      "reason": "as tree.nan-in-X, with check_input=False too: scikit-learn skips its input checks there but still grows the tree with NaN as missing values; the port refuses NaN in X at fit either way until missing values are ported"
+    },
+    {
       "case": "tree.classifier",
       "printed": "!! NotImplementedError: sklearn.tree.DecisionTreeClassifier is not in Sagebrush's sklearn 0.x subset",
       "reason": "only DecisionTreeRegressor of sklearn.tree is ported so far; the classifier and the ExtraTree classes raise NotImplementedError naming themselves"

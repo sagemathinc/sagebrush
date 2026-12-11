@@ -26,6 +26,30 @@ CRITERIA_REG = {
 }
 
 
+def _sk_ssize(v):
+    """a count passed to scikit-learn's Cython as a C ssize_t: Python's OverflowError past it"""
+    if isinstance(v, int) and not -2 ** 63 <= v < 2 ** 63:
+        raise OverflowError("Python int too large to convert to C ssize_t")
+
+
+def _sk_cast_overflow(X):
+    """X's numbers past float32's range: NumPy's cast overflow, a RuntimeWarning (or FloatingPointError, or nothing,
+    as np.errstate says), before the conversion to float32 that check_array then refuses"""
+    try:
+        a = np.asarray(X, dtype=np.float64)
+    except (TypeError, ValueError):
+        return
+    if a.size == 0:
+        return
+    finite = a[np.isfinite(a)]
+    if finite.size and bool(np.any(np.abs(finite) > 3.4028234663852886e38)):
+        mode = np.geterr().get("over", "warn")
+        if mode == "raise":
+            raise FloatingPointError("overflow encountered in cast")
+        if mode in ("warn", "print", "log", "call"):
+            warnings.warn("overflow encountered in cast", RuntimeWarning, stacklevel=4)
+
+
 def _sk_refused(what):
     raise NotImplementedError("sklearn.tree.DecisionTreeRegressor%s is not in Sagebrush's sklearn 0.x subset" % what)
 
@@ -101,6 +125,7 @@ class BaseDecisionTree(MultiOutputMixin, BaseEstimator):
         random_state = check_random_state(self.random_state)
 
         if check_input:
+            _sk_cast_overflow(X)
             check_X_params = dict(dtype=np.float32, accept_sparse="csc", ensure_all_finite=False)
             check_y_params = dict(ensure_2d=False, dtype=None)
             X, y = validate_data(self, X, y, validate_separately=(check_X_params, check_y_params))
@@ -108,12 +133,21 @@ class BaseDecisionTree(MultiOutputMixin, BaseEstimator):
             self._compute_missing_values_in_feature_mask(X)
 
             if self.criterion == "poisson":
+                # (an object array of numbers checked as numbers, as NumPy compares and sums it)
+                y = np.asarray(y)
+                if y.dtype == object:
+                    y = y.astype(np.float64)
                 if np.any(y < 0):
                     raise ValueError(
                         "Some value(s) of y are negative which is not allowed for Poisson regression.")
                 if np.sum(y) <= 0:
                     raise ValueError(
                         "Sum of y is not positive which is necessary for Poisson regression.")
+
+        else:
+            # (unchecked input: NaN still refused, missing values not being ported yet)
+            if bool(np.any(np.isnan(np.asarray(X, dtype=np.float64)))):
+                _sk_refused(" with missing values (NaN) in X")
 
         n_samples, self.n_features_in_ = X.shape
 
@@ -180,10 +214,15 @@ class BaseDecisionTree(MultiOutputMixin, BaseEstimator):
         if self.ccp_alpha != 0.0:
             _sk_refused(" with cost-complexity pruning (ccp_alpha > 0)")
 
+        # (each count a C ssize_t in scikit-learn's Cython: one past it is Python's OverflowError, in its order)
+        for v in (self.max_features_, min_samples_leaf):
+            _sk_ssize(v)
         splitter = BestSplitter(criterion, self.max_features_, min_samples_leaf, float(min_weight_leaf), random_state)
 
         self.tree_ = Tree(self.n_features_in_, np.array([1] * self.n_outputs_, dtype=np.intp), self.n_outputs_)
 
+        for v in (min_samples_split, max_depth) + ((max_leaf_nodes,) if max_leaf_nodes >= 0 else ()):
+            _sk_ssize(v)
         if max_leaf_nodes < 0:
             builder = DepthFirstTreeBuilder(splitter, min_samples_split, min_samples_leaf, float(min_weight_leaf),
                                             max_depth, float(self.min_impurity_decrease))

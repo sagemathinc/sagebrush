@@ -272,3 +272,59 @@ for c in range(300):
         kw["min_weight_fraction_leaf"] = float(R.rand() * 0.3)
     case("random.%d" % c, lambda: (sorted(kw.items()), n, f, n_out, w is not None,
                                    short(DecisionTreeRegressor(**kw).fit(X, y, sample_weight=w), X)))
+
+
+# ---- the tree_ arrays are the model's own storage: a write changes its predictions and leaves
+def storage(attr, edit):
+    def run():
+        m = DecisionTreeRegressor(max_depth=1, random_state=0).fit([[0.], [1.], [2.], [3.]], [0., 0., 10., 10.])
+        arr = getattr(m.tree_, attr)
+        edit(arr)
+        return m.predict([[0.], [3.]]).tolist(), m.apply([[0.], [3.]]).tolist(), getattr(m.tree_, attr).tolist()
+    return run
+
+
+def _set(i, v):
+    def f(a):
+        a[i] = v
+    return f
+
+
+case("storage.value", storage("value", _set((1, 0, 0), 123.0)))
+case("storage.threshold", storage("threshold", _set(0, 100.0)))
+case("storage.children_left", storage("children_left", _set(0, 2)))
+case("storage.children_right", storage("children_right", _set(0, 1)))
+case("storage.feature", storage("feature", _set(0, 0)))
+
+
+# ---- fit-time checks: float32 fractions are not RealNotInt, C ssize_t bounds, poisson with an object y,
+# the float32 cast's overflow (warning, or raise under np.errstate)
+def fit_result(f):
+    def run():
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            try:
+                value = sorted_sets(f)()
+            except Exception as e:
+                value = "!! %s: %s" % (type(e).__name__, e)
+        return value, [(x.category.__name__, str(x.message)) for x in w]
+    return run
+
+
+Xs, ys = [[0.], [1.]], [1., 3.]
+for k, v in (("min_samples_leaf", 0.25), ("min_samples_split", 0.5), ("max_features", 0.25)):
+    case("checks.float32-" + k, fit_result(lambda k=k, v=v: DecisionTreeRegressor(**{k: np.float32(v)}).fit(Xs, ys).tree_.node_count))
+for k in ("max_depth", "max_leaf_nodes", "max_features", "min_samples_leaf", "min_samples_split"):
+    case("checks.ssize-" + k, fit_result(lambda k=k: DecisionTreeRegressor(**{k: 2**63}).fit(Xs, ys).tree_.node_count))
+case("checks.ssize-max", fit_result(lambda: DecisionTreeRegressor(max_depth=2**63 - 1).fit(Xs, ys).tree_.node_count))
+case("checks.poisson-object-y", fit_result(lambda: DecisionTreeRegressor(criterion="poisson", random_state=0).fit(
+    Xs, np.array([1, 3], dtype=object)).predict(Xs).tolist()))
+case("checks.cast-overflow", fit_result(lambda: DecisionTreeRegressor(random_state=0).fit([[0.0], [1e40]], ys).predict([[0.0]]).tolist()))
+
+
+def _raise_mode():
+    with np.errstate(over="raise"):
+        return DecisionTreeRegressor().fit([[0.0], [1e40]], ys)
+
+
+case("checks.cast-overflow-raise", fit_result(_raise_mode))

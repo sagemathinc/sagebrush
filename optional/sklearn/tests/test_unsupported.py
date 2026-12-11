@@ -70,3 +70,9 @@ case("tree.ccp_alpha", lambda: DecisionTreeRegressor(ccp_alpha=0.1).fit(Xt, yt))
 case("tree.decision_path", lambda: DecisionTreeRegressor().fit(Xt, yt).decision_path(Xt))
 case("tree.cost_complexity_pruning_path", lambda: DecisionTreeRegressor().cost_complexity_pruning_path(Xt, yt))
 case("tree.classifier", lambda: __import__("sklearn.tree", fromlist=["DecisionTreeClassifier"]).DecisionTreeClassifier)
+# (signed weights under absolute_error whose running total leaves no weighted median: scikit-learn reads past its arrays)
+case("tree.absolute_error-signed-weights", lambda: DecisionTreeRegressor(criterion="absolute_error", random_state=0).fit(
+    [[0.0], [1.0]], [1.0, 2.0], sample_weight=[1.0, -1.0]))
+# (check_input=False with NaN in X: missing values are not in the ported subset yet)
+case("tree.check_input-false-nan", lambda: DecisionTreeRegressor(random_state=0).fit(
+    np.array([[0], [1], [2], [np.nan]], dtype=np.float32), [0.25, 4, 2, 0], check_input=False))

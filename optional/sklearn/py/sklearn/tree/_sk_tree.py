@@ -34,6 +34,13 @@ class Tree:
         self._sk_weighted = []
         self._sk_missing_left = []
         self._sk_value = []
+        self._sk_frozen = False
+        self._sk_arrays = {}
+        # (the node lists by name, the same list objects the builders fill)
+        self._sk_lists = {"_sk_left": self._sk_left, "_sk_right": self._sk_right, "_sk_feature": self._sk_feature,
+                          "_sk_threshold": self._sk_threshold, "_sk_impurity": self._sk_impurity,
+                          "_sk_n_node_samples": self._sk_n_node_samples, "_sk_weighted": self._sk_weighted,
+                          "_sk_missing_left": self._sk_missing_left}
 
     @property
     def capacity(self):
@@ -46,11 +53,11 @@ class Tree:
 
     @property
     def children_left(self):
-        return np.array(self._sk_left, dtype=np.intp)
+        return self._sk_array("_sk_left", np.intp)
 
     @property
     def children_right(self):
-        return np.array(self._sk_right, dtype=np.intp)
+        return self._sk_array("_sk_right", np.intp)
 
     @property
     def n_leaves(self):
@@ -58,31 +65,51 @@ class Tree:
 
     @property
     def feature(self):
-        return np.array(self._sk_feature, dtype=np.intp)
+        return self._sk_array("_sk_feature", np.intp)
 
     @property
     def threshold(self):
-        return np.array(self._sk_threshold, dtype=np.float64)
+        return self._sk_array("_sk_threshold", np.float64)
 
     @property
     def impurity(self):
-        return np.array(self._sk_impurity, dtype=np.float64)
+        return self._sk_array("_sk_impurity", np.float64)
 
     @property
     def n_node_samples(self):
-        return np.array(self._sk_n_node_samples, dtype=np.intp)
+        return self._sk_array("_sk_n_node_samples", np.intp)
 
     @property
     def weighted_n_node_samples(self):
-        return np.array(self._sk_weighted, dtype=np.float64)
+        return self._sk_array("_sk_weighted", np.float64)
 
     @property
     def missing_go_to_left(self):
-        return np.array(self._sk_missing_left, dtype=np.uint8)
+        return self._sk_array("_sk_missing_left", np.uint8)
 
     @property
     def value(self):
-        return np.array(self._sk_value, dtype=np.float64).reshape(self.node_count, self.n_outputs, self.max_n_classes)
+        a = self._sk_arrays.get("value")
+        if a is None:
+            a = np.array(self._sk_value, dtype=np.float64).reshape(self.node_count, self.n_outputs, self.max_n_classes)
+            if self._sk_frozen:
+                self._sk_arrays["value"] = a
+        return a
+
+    def _sk_array(self, name, dtype):
+        """the node array: once the tree is built, the one array kept and given out each time, so that writes to it
+        change the model, as scikit-learn's arrays are views of the tree's own storage"""
+        a = self._sk_arrays.get(name)
+        if a is None:
+            a = np.array(self._sk_lists[name], dtype=dtype)
+            if self._sk_frozen:
+                self._sk_arrays[name] = a
+        return a
+
+    def _sk_freeze(self):
+        """the tree is built: its arrays from now on the ones read and written"""
+        self._sk_frozen = True
+        self._sk_arrays = {}
 
     def _sk_add_node(self, parent, is_left, is_leaf, feature, threshold, impurity, n_node_samples,
                   weighted_n_node_samples, missing_go_to_left):
@@ -133,11 +160,12 @@ class Tree:
         if X.dtype != np.float32:
             raise ValueError("X.dtype should be np.float32, got %s" % X.dtype)
         rows = X.tolist()
-        left = self._sk_left
-        right = self._sk_right
-        feature = self._sk_feature
-        threshold = self._sk_threshold
-        missing_left = self._sk_missing_left
+        # (the arrays as they are now: a write to tree_.threshold changes where samples go, as scikit-learn's)
+        left = self.children_left.tolist()
+        right = self.children_right.tolist()
+        feature = self.feature.tolist()
+        threshold = self.threshold.tolist()
+        missing_left = self.missing_go_to_left.tolist()
         out = []
         for row in rows:
             node = 0
@@ -155,15 +183,16 @@ class Tree:
     def compute_feature_importances(self, normalize=True):
         """Computes the importance of each feature (aka variable)."""
         importances = [0.0] * self.n_features
-        left = self._sk_left
-        right = self._sk_right
-        weighted = self._sk_weighted
-        impurity = self._sk_impurity
+        left = self.children_left.tolist()
+        right = self.children_right.tolist()
+        weighted = self.weighted_n_node_samples.tolist()
+        impurity = self.impurity.tolist()
+        features = self.feature.tolist()
         for node in range(self.node_count):
             if left[node] != TREE_LEAF:
                 lc = left[node]
                 rc = right[node]
-                importances[self._sk_feature[node]] += (
+                importances[features[node]] += (
                     weighted[node] * impurity[node] -
                     weighted[lc] * impurity[lc] -
                     weighted[rc] * impurity[rc])
@@ -250,6 +279,7 @@ class DepthFirstTreeBuilder:
                 max_depth_seen = depth
 
         tree.max_depth = max_depth_seen
+        tree._sk_freeze()
 
 
 # ---- libstdc++'s push_heap and pop_heap, ordered by improvement (a max-heap) ----
@@ -339,6 +369,7 @@ class BestFirstTreeBuilder:
                 max_depth_seen = record["depth"]
 
         tree.max_depth = max_depth_seen
+        tree._sk_freeze()
 
     def _add_split_node(self, splitter, tree, start, end, is_first, is_left, parent, depth, impurity):
         """Adds node w/ partition [start, end) to the frontier."""
