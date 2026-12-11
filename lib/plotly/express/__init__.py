@@ -5,6 +5,7 @@
     fig.update_traces(line_width=4, mode="lines+markers", selector=dict(name="a"))
 """
 
+import copy as _copy
 import sys
 
 from plotly.colors import qualitative as _qualitative
@@ -35,7 +36,8 @@ _UNDERSCORE_NAMES = tuple(sorted(_underscore_names(_TREE, set()), key=len, rever
 
 def _bad_property(cls_path, valid, name):
     return ValueError("Invalid property specified for object of type plotly.graph_objs.%s: %r\n\nDid you mean \"%s\"?"
-                      % (cls_path, name, _v.find_closest_string(name, valid)))
+                      % (cls_path, name, _v.find_closest_string(name if isinstance(name, (str, tuple)) else str(name),
+                                                                valid)))
 
 
 class _Props:
@@ -114,10 +116,11 @@ _TRACE_VALIDATORS = {
 def _key_path(key):
     """plotly's key path: a tuple's own parts (("line", "width")), or a string's parts separated by '.', '[' or
     ']' (line.width, line[width]; an empty part dropped), each split at its underscores (line_width is
-    line.width) unless it is a name that holds one."""
+    line.width) unless it is a name that holds one.  A string with no '.', '[' or '_' is one name, as plotly's
+    (line]width is no path)."""
     if isinstance(key, tuple):
         return list(key) or [key]
-    if not isinstance(key, str):
+    if not isinstance(key, str) or not any(c in key for c in ".[_"):
         return [key]
     parts = []
     for piece in key.replace("[", ".").replace("]", ".").split("."):
@@ -186,6 +189,8 @@ def _set(obj, name, value, overwrite, path, node=None):
         cls, validator = _COMPOUNDS[name]
         if isinstance(value, dict) and not overwrite:
             _update(getattr(obj, name), value)
+        elif isinstance(value, dict) and not all(isinstance(k, str) for k in value):
+            raise TypeError("keywords must be strings")  # (plotly's Line(**value): a path key only merges in)
         elif value is None or isinstance(value, (dict, cls)):
             object.__setattr__(obj, name, cls(value._set if isinstance(value, cls) else value))
         else:
@@ -248,7 +253,8 @@ class _Trace:
     def update(self, dict1=None, overwrite=False, **kwargs):
         """plotly's trace update: dict1's properties, then the keywords' (line_width is line.width).  With
         overwrite, as plotly's batch applies them, a whole line or marker (line=...) is replaced first, from
-        either, and the paths into it (line_width) are set after, in whatever order they were given."""
+        either, and the paths into it (line_width) are set after, in whatever order they were given.  A value
+        refused stops the batch there: the ones given before it are set, and none after."""
         if not overwrite:
             _update(self, dict1, False)
             _update(self, kwargs, False)
@@ -257,13 +263,31 @@ class _Trace:
         for part in (dict1, kwargs):
             for key in part or ():
                 _resolve(self, key)
+        # (plotly's batch records the values in the order given and stops at the first it refuses: found by
+        # setting them in that order on a copy of the trace, so a refused value changes nothing after it)
+        trial, failed = _copy.copy(self), None
+        object.__setattr__(trial, "_json_coords", list(self._json_coords))
+        for name, (cls, _) in _COMPOUNDS.items():
+            if isinstance(getattr(self, name), cls):
+                object.__setattr__(trial, name, cls(getattr(self, name)._set))
+        for i, (key, value) in enumerate(items):
+            try:
+                holder, name, node, path = _resolve(trial, key)
+                _set(holder, name, value, True, path, node)
+            except Exception as e:
+                failed = i, e
+                break
+        items = items[:failed[0]] if failed else items
         first = [i for i, (k, _) in enumerate(items) if len(_key_path(k)) == 1 and _key_path(k)[0] in _COMPOUNDS]
-        # (a path set to the value it already has records nothing in plotly's batch, so the compound's value stands)
-        same = [i for i in range(len(items)) if i not in first and _unchanged(self, *items[i])]
-        for i in first + [i for i in range(len(items)) if i not in first and i not in same]:
+        # (a path, or a whole line or marker, set to the value it already has records nothing in plotly's batch,
+        # so another key's value for it stands)
+        same = [i for i in range(len(items)) if _unchanged(self, *items[i])]
+        for i in [i for i in first if i not in same] + [i for i in range(len(items)) if i not in first and i not in same]:
             key, value = items[i]
             holder, name, node, path = _resolve(self, key)
             _set(holder, name, value, True, path, node)
+        if failed:
+            raise failed[1]
         return self
 
     @property
@@ -494,7 +518,13 @@ def _unchanged(trace, key, value):
     except (ValueError, NotImplementedError):
         return False
     if isinstance(current, _Props):
-        return False
+        # (a whole line or marker: the same properties set)
+        if isinstance(value, dict) and all(isinstance(k, str) for k in value):
+            try:
+                value = type(current)(value)
+            except Exception:
+                return False
+        return isinstance(value, type(current)) and value._set == current._set
     try:
         return bool(_vals_equal(current, value))
     except Exception:
