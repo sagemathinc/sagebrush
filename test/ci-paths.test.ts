@@ -1221,13 +1221,21 @@ test("PR CI fast (.github/pr-ci-fast exactly \"true\", named by CI_PR_FAST_FILE)
   const on = classify(files, "", FAST);
   assert.deepEqual([on.pr_fast, off.pr_fast], ["true", "false"]);
   // (on: the gates only: census, checks' and the size gate's inputs, the modules' build, node-tests' first shard)
-  const kept = new Set(["shadow_plan", "size_inputs", "wasm_build", "pr_fast", "node_tests", "node_tests_shards", "census", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long"]);
+  const kept = new Set(["shadow_plan", "size_inputs", "wasm_build", "pr_fast", "node_tests", "node_tests_shards", "census", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long", "app_build"]);
   for (const [k, v] of Object.entries(on)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([on.size_inputs, on.wasm_build, on.node_tests, on.census, on.node_tests_shards], ["true", off.wasm_build, "true", "true", "[1]"]);
   assert.equal(off.node_tests_shards, "[1,2,3,4,5]");
   // (full-tier paths, engine-cpython's, the LaTeX caps' and the examples' selections all wait for the train)
   assert.equal(off.full, "true");
-  for (const k of ["engine_cpython", "engine_clippy", "latex_budget", "app_build"]) assert.equal(on[k], "false", k);
+  for (const k of ["engine_cpython", "engine_clippy", "latex_budget"]) assert.equal(on[k], "false", k);
+  // (app_build under fast: off only where light would turn it off; a full-tier path keeps the desktop build, as under
+  // light: Codex's case on #12183, web/workspace/api.ts, whose later full-ci label reruns ci.yml but not app.yml)
+  assert.equal(on.app_build, "true", "files with a full-tier path");
+  for (const f of ["web/workspace/api.ts", "web/sync/sync-client.ts", "web/cloud/keys/worker.ts"]) {
+    assert.deepEqual([classify([f], "", FAST).pr_fast, classify([f], "", FAST).app_build], ["true", "true"], f);
+    assert.equal(classify([f], "", FAST).app_build, classify([f], "", { GITHUB_BASE_REF: "master", CI_PR_LIGHT: "true" }).app_build, f);
+  }
+  for (const f of ["web/index.html", "src/compile.ts", "lib/_sage_matrix.py", "design/x.md"]) assert.equal(classify([f], "", FAST).app_build, "false", f);
   // (app_build: a fast pull request changing the app itself still builds it; full-ci and a train always do)
   assert.equal(classify(["app/src-tauri/src/lib.rs"], "", FAST).app_build, "true");
   assert.equal(classify(files, "full-ci", FAST).app_build, "true");
@@ -1258,7 +1266,8 @@ test("PR CI fast (.github/pr-ci-fast exactly \"true\", named by CI_PR_FAST_FILE)
   const offMaster = classify(files, "", { GITHUB_BASE_REF: "master" });
   for (const env of [{} as Record<string, string>, { CI_PR_FAST_FILE: join(dir, "no-such-switch") }, { CI_PR_FAST_FILE: sw("false\n") }, { CI_PR_FAST_FILE: sw("TRUE\n") }, { CI_PR_FAST_FILE: sw("\ntrue\n") }])
     assert.deepEqual(classify(files, "", { ...env, GITHUB_BASE_REF: "master" }), offMaster, JSON.stringify(env));
-  assert.equal(classify(files, "", { CI_PR_FAST_FILE: sw(" true \r\nx"), GITHUB_BASE_REF: "master" }).pr_fast, "true");
+  for (const v of [" true\n", "true \n", "t rue\n", "\ttrue\n"]) assert.equal(classify(files, "", { CI_PR_FAST_FILE: sw(v), GITHUB_BASE_REF: "master" }).pr_fast, "false", JSON.stringify(v));
+  for (const v of ["true", "true\r\nx", "true\nfalse\n"]) assert.equal(classify(files, "", { CI_PR_FAST_FILE: sw(v), GITHUB_BASE_REF: "master" }).pr_fast, "true", JSON.stringify(v));
   // (a push, a dispatch and the schedule ignore it)
   for (const [event, ref] of [["push", "refs/heads/master"], ["workflow_dispatch", "refs/heads/master"], ["schedule", "refs/heads/master"]]) {
     const o = classify(files, "", { ...FAST, GITHUB_EVENT_NAME: event, GITHUB_REF: ref });
