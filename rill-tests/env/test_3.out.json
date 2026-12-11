@@ -659,6 +659,42 @@
    "status": 1,
    "stderr": "Error in eapply(e, function(x) x) : failed\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "env3-codex2-break-in-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "env3-codex2-next-in-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "env3-codex2-invisible-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] \"x\"\n[1] 1\n"
+  },
+  {
+   "id": "env3-codex2-as-environment-in-promise",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 11\n"
+  },
+  {
+   "id": "env3-codex2-topenv-empty-match",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"R_GlobalEnv\"\n[1] \"R_GlobalEnv\"\n"
+  },
+  {
+   "id": "env3-codex2-recursive-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"\n"
   }
  ],
  "file": "rill-tests/env/test_3.R",
