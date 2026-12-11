@@ -1998,6 +1998,7 @@ export class SetIter {
   size: number;
   m: any;
   done = false;
+  pos = 0;
   constructor(public d: PyDict) {
     this.m = d.$m;
     this.it = d.$m.keys();
@@ -2008,8 +2009,13 @@ export class SetIter {
     // in-place intersection) counts as its size having changed unless the size is the same)
     if (this.done) return DONE;
     if (this.d.$m !== this.m) {
+      // (the same position in the new table, as CPython's si_pos after set_swap_bodies: the entries before it, as many
+      // as were yielded, skipped)
       this.m = this.d.$m;
-      if (this.m.size === this.size) this.it = this.m.keys();
+      if (this.m.size === this.size) {
+        this.it = this.m.keys();
+        for (let j = 0; j < this.pos; j++) this.it.next();
+      }
     }
     if (this.d.$m.size !== this.size) {
       this.size = -1;
@@ -2020,6 +2026,7 @@ export class SetIter {
       this.done = true;
       return DONE;
     }
+    this.pos++;
     return dictKeyOf(this.d, r.value);
   }
 }
@@ -2523,7 +2530,8 @@ export function setSubset(a: PySet, b: PySet): boolean {
     for (const k of a.$d.$m.keys()) if (!bm.has(k)) return false;
     return true;
   }
-  return setItems(a).every((v) => dictGet(b.$d, v) !== undefined);
+  // (a's stored members with their stored hashes, never hashed again, as CPython's set_issubset)
+  return setEntries(a).every(([k, h]) => dictGet(b.$d, k, h) !== undefined);
 }
 
 export function setOp(a: PySet, b: PySet, op: string): PySet {
@@ -2574,14 +2582,19 @@ export function setOp(a: PySet, b: PySet, op: string): PySet {
       setMergeInto(r, a);
       for (const [k, h] of setEntries(b)) dictDelete(r.$d, k, h);
     } else for (const [k, h] of setEntries(a)) if (dictGet(b.$d, k, h) === undefined) dictSet(r.$d, k, true, h);
-  } else {
+  } else if (op === "ixor") {
+    // (set_symmetric_difference_update: b's members looked up among a's, a's stored member asked)
     setMergeInto(r, a);
     for (const [k, h] of setEntries(b)) if (!dictDelete(r.$d, k, h)) dictSet(r.$d, k, true, h);
+  } else {
+    // (set_symmetric_difference: a copy of b, then a's members looked up among b's, b's stored member asked)
+    setMergeInto(r, b);
+    for (const [k, h] of setEntries(a)) if (!dictDelete(r.$d, k, h)) dictSet(r.$d, k, true, h);
   }
   return r;
 }
 export function setInplace(a: PySet, b: PySet, op: string): PySet {
-  setReplace(a, setOp(a, b, op));
+  setReplace(a, setOp(a, b, op === "xor" ? "ixor" : op));
   return a;
 }
 

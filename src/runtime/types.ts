@@ -3371,7 +3371,7 @@ const viewTypes = ["dict_keys", "dict_values", "dict_items"].map((name, kind) =>
     };
     for (const [op, f] of [["__and__", "and"], ["__or__", "or"], ["__sub__", "sub"], ["__xor__", "xor"]] as const) {
       method(vt, op, (v: DictView, other: any) =>
-        f === "and" ? intersect(v, other) : f === "xor" && v.kind === 2 && other instanceof DictView && other.kind === 2 ? itemsXor(v, other) : O.setOp(O.newSet(O.dictIter(v.d, v.kind)), O.newSet(other), f));
+        f === "and" ? intersect(v, other) : f === "xor" && v.kind === 2 && other instanceof DictView && other.kind === 2 ? itemsXor(v, other) : O.setOp(O.newSet(O.dictIter(v.d, v.kind)), O.newSet(other), f === "xor" ? "ixor" : f));
       method(vt, "__r" + op.slice(2), (v: DictView, other: any) => reflected(v, other, f));
     }
     // (set-like comparisons, as CPython's dictview_richcompare: against a set, a frozenset or another keys or items
@@ -3540,6 +3540,8 @@ function setIntersect1(so: O.PySet, other: any): O.PySet {
 function setDiscardAll(so: O.PySet, other: any): void {
   if (other === so) return void dictClear(so.$d);
   if (isSetArg(other)) {
+    // (an operand more than 8 times larger replaced by its intersection with so, as CPython's: so's members kept)
+    if (other.$d.$m.size >> 3 > so.$d.$m.size) other = O.setOp(so, other, "and");
     for (const [k, h] of O.setEntries(other)) dictDelete(so.$d, k, h);
     return;
   }
@@ -3677,7 +3679,7 @@ const setMethods = (cls: PyType, mutable: boolean) => {
     return null;
   };
   positionalArray(method(cls, "update", (s: O.PySet, ...others: any[]) => update([s, ...others])), update);
-  method(cls, "symmetric_difference_update", (s: O.PySet, o: any) => (O.setReplace(s, O.setOp(s, asSet(o), "xor")), null));
+  method(cls, "symmetric_difference_update", (s: O.PySet, o: any) => (O.setReplace(s, O.setOp(s, asSet(o), "ixor")), null));
   // (the receiver's contents replaced only once every operand is done, as CPython's: an error leaves it as it was)
   const intersectionUpdate = (a: any[]) => (O.setReplace(a[0], intersection(a)), null);
   positionalArray(method(cls, "intersection_update", (s: O.PySet, ...os: any[]) => intersectionUpdate([s, ...os])), intersectionUpdate);

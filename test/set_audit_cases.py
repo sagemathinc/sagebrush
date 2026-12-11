@@ -57,3 +57,48 @@ show("inplace", t12)
 def t13():
     s = {1, 2}; i = iter(s); s &= {1, 2}; return list(i)
 show("inplace same size iter", t13)
+# (round 1: a live iterator keeps its position across an update that swaps the table; an operand 8 times larger
+# intersected first; subset tests by stored hashes; the non-mutating symmetric difference asks the other set's member)
+def drain_after(op):
+    s = {1, 2, 3}
+    it = iter(s); next(it)
+    op(s)
+    return list(it)
+def ior(s): s |= set()
+def isub(s): s -= set()
+def ixor(s): s ^= set()
+show("5 live iterator", lambda: [drain_after(f) for f in (lambda s: s.intersection_update(), ior, isub, ixor, lambda s: s.symmetric_difference_update({2, 20}))])
+class LZ:
+    def __hash__(self): return 0
+    def __eq__(self, o): return False
+class RZ:
+    def __hash__(self): return 0
+    def __eq__(self, o): return isinstance(o, LZ) or o is self
+def diffupd(n):
+    s = {LZ()}
+    s.difference_update({RZ(), *range(1, n)})
+    return len(s)
+show("5 difference_update large operand", lambda: (diffupd(15), diffupd(16)))
+class HX:
+    bad = False
+    def __hash__(self):
+        if HX.bad: raise ValueError('rehashed')
+        return 5
+def subsets():
+    x = HX(); a = {x}; b = frozenset([x])
+    HX.bad = True
+    try: return (a.issubset(b), a.issuperset(b), a <= b, a >= b)
+    finally: HX.bad = False
+show("5 subset stored hashes", subsets)
+class LT:
+    def __hash__(self): return 3
+    def __eq__(self, o): return True
+class RF:
+    def __hash__(self): return 3
+    def __eq__(self, o): return o is self
+def symdiff():
+    l, r = LT(), RF()
+    s1 = {l}; s1 ^= {r}
+    s2 = {l}; s2.symmetric_difference_update({r})
+    return (len({l} ^ {r}), len({l}.symmetric_difference({r})), type(frozenset([l]) ^ {r}).__name__, len(s1), len(s2))
+show("5 symmetric difference direction", symdiff)
