@@ -1884,6 +1884,11 @@ class RealNumberMP:
     n = N = numerical_approx
 
     def __hash__(self):
+        if self._R._prec > 53:
+            # (the hash of the double it rounds to, as Sage's: it equals that
+            # float, RealField(80)(1) + 2^-53 == 1.0, so the hashes agree and
+            # a dict keyed by one finds the other (audit B1590))
+            return hash(float(self))
         if self._special:
             return hash(self._special)
         if _huge(self._m, self._e):
@@ -2193,10 +2198,23 @@ class RealNumberMP:
         is below +infinity: no float conversion)."""
         o = _rr_big_mp(o) or o
         if isinstance(o, RealNumberMP):
-            if o._special or self._special:
-                return _cmp_special(self._special, o._special)
-            return _cmp_dyadic(self._m, self._e, o._m, o._e, 1)
+            a = self
+            if o._R._prec != a._R._prec:
+                # (two fields compare at the lower precision, as Sage:
+                # RealField(100)(1) + 2^-90 == RealField(80)(1) (audit B1590))
+                if a._R._prec > o._R._prec:
+                    a = o._R(a)
+                else:
+                    o = a._R(o)
+            if o._special or a._special:
+                return _cmp_special(a._special, o._special)
+            return _cmp_dyadic(a._m, a._e, o._m, o._e, 1)
         if isinstance(o, float) and (o != o or o in (float("inf"), float("-inf"))):
+            if self._R._prec > 53 and o == o and not self._special:
+                # (at the double's precision, as below: 2^2000 in RealField(80)
+                # rounds to the double +infinity, == float('inf') as in Sage)
+                d = float(self)
+                return (d > o) - (d < o)
             return _cmp_special(self._special, "nan" if o != o else ("+inf" if o > 0 else "-inf"))
         try:
             b = _F(o) if not isinstance(o, float) else _F(o)
@@ -2204,6 +2222,18 @@ class RealNumberMP:
             return None
         if self._special:
             return _cmp_special(self._special, None)
+        if isinstance(o, float) and self._R._prec != 53:
+            # (with a float, an RDF or an RR element, at the lower precision,
+            # as Sage: RealField(80)(1) + 2^-53 == 1.0, the 80-bit number
+            # rounded to the double; RealField(40)(1/3) == 1/3., the double
+            # rounded to 40 bits (audit B1590))
+            if self._R._prec > 53:
+                d = float(self)
+                return (d > o) - (d < o)
+            r = self._R(float.__float__(o))
+            if r._special:
+                return _cmp_special(self._special, r._special)
+            return _cmp_dyadic(self._m, self._e, r._m, r._e, 1)
         return _cmp_dyadic(self._m, self._e, b.numerator, 0, b.denominator)
 
     def __eq__(self, o):
