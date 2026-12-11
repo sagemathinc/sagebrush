@@ -1,10 +1,12 @@
 // ci: checks.3 order=155
 // scripts/hosted-switch.mjs's decision, tick by tick: each trigger moves pull request CI to the spot pool, it comes
 // back only after 60 clean minutes, a trigger inside those minutes restarts the clock, and a tick that can't read the
-// status page or the jobs changes nothing.
+// status page or the jobs changes nothing; a 30-min dwell and a 6-a-day cap brake it; a hand-set value outside the
+// two is an override (an alert, no write); malformed input is no signal; the App's JWT verifies.
 //   node scripts/test-hosted-switch.mjs
 import assert from "node:assert/strict";
-import { decide, HOSTED, SPOT } from "./hosted-switch.mjs";
+import { generateKeyPairSync, verify } from "node:crypto";
+import { appJwt, decide, fetchJson, HOSTED, parseJobs, parseStatus, readMode, SPOT } from "./hosted-switch.mjs";
 
 const MIN = 60_000, T0 = Date.UTC(2026, 11, 11, 12, 0);
 const ok = { actions: "operational" };
@@ -97,5 +99,62 @@ for (const s of ["degraded_performance", "partial_outage", "major_outage", "unde
   const all = run(Array.from({ length: 50 }, (_, i) => [i * 7, i % 7 === 0 ? { actions: "major_outage" } : ok, quiet]));
   for (const d of all) assert.ok(d.change === null || d.change === HOSTED || d.change === SPOT);
   cases++;
+}
+// (9) dwell: back to hosted, then a trigger within 30 min is held; at 30 min it switches
+{
+  const out = { actions: "major_outage" };
+  const r = run([[0, out, quiet], [5, ok, quiet], [65, ok, quiet], [80, out, quiet], [94, out, quiet], [95, out, quiet]]);
+  assert.deepEqual(r.map((d) => d.change), [SPOT, null, HOSTED, null, null, SPOT]);
+  assert.match(r[3].reason, /held by the 30-min dwell/); assert.equal(r[3].alert, null); cases++;
+}
+// (10) daily cap: 6 switches in 24 h, the 7th due one is held with an alert; a day after the first it goes again
+{
+  const out = { actions: "major_outage" };
+  const ticks = [];
+  for (let k = 0; k < 4; k++) { const b = k * 130; ticks.push([b, out, quiet], [b + 1, ok, quiet], [b + 61, ok, quiet]); }
+  const r = run(ticks);
+  const changes = r.map((d) => d.change).filter(Boolean);
+  assert.equal(changes.length, 6); // (spot, hosted, spot, hosted, spot, hosted; the 4th outage is held)
+  const held = r[9];
+  assert.equal(held.change, null); assert.match(held.reason, /daily cap \(6 switches/); assert.match(held.alert, /daily switch cap reached/); cases++;
+  const later = decide({ now: at(1440 + 1), status: out, jobs: quiet(1441), state: r.at(-1).state });
+  assert.equal(later.change, SPOT); cases++;
+}
+// (11) the variable before deciding: either value is the mode (a hand-set one adopted, with the dwell restarted);
+// anything else is a manual override: no mode, an alert
+{
+  const a = readMode(HOSTED, {}, at(0));
+  assert.equal(a.mode, "hosted"); assert.equal(a.alert, null); cases++;
+  const b = readMode(SPOT, { mode: "hosted", since: at(-100), flips: [at(-100)] }, at(0));
+  assert.equal(b.mode, "spot"); assert.equal(b.state.since, at(0)); assert.match(b.alert, /set to sagebrush-spot-pr by hand; adopted/); cases++;
+  for (const v of ["sagebrush-spot", "", "ubuntu-latest", "self-hosted"]) {
+    const c = readMode(v, { mode: "hosted" }, at(0));
+    assert.equal(c.mode, null, v); assert.match(c.alert, /manual override; no write/); cases++;
+  }
+}
+// (12) input shapes: anything off is no signal
+{
+  const comp = (status, extra = []) => ({ components: [{ name: "Git Operations", status: "operational" }, { name: "Actions", status }, ...extra] });
+  assert.deepEqual(parseStatus(comp("partial_outage")), { actions: "partial_outage" });
+  for (const bad of [null, {}, { components: "x" }, comp("weird"), comp("operational", [{ name: "Actions", status: "operational" }]), { components: [] }])
+    assert.equal(parseStatus(bad), null);
+  cases++;
+  const job = (o) => ({ status: "queued", labels: ["ubuntu-24.04"], created_at: "2026-12-11T12:00:00Z", started_at: null, ...o });
+  assert.deepEqual(parseJobs({ jobs: [job({}), job({ labels: ["sagebrush-spot-pr"] }), job({ status: "completed" })] }), [{ created: Date.parse("2026-12-11T12:00:00Z"), started: null }]);
+  assert.equal(parseJobs({ jobs: [job({ status: "in_progress", started_at: "yesterday" })] }), null);
+  assert.equal(parseJobs({ jobs: [job({ labels: "ubuntu-24.04" })] }), null);
+  assert.equal(parseJobs({ jobs: [job({ created_at: 5 })] }), null);
+  assert.equal(parseJobs({}), null);
+  cases++;
+  await assert.rejects(fetchJson("http://www.githubstatus.com/api/v2/components.json"), /non-https/); cases++;
+}
+// (13) the App JWT: RS256 over header.payload, iss the App id, exp within GitHub's 10 min
+{
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const jwt = appJwt(12345, privateKey.export({ type: "pkcs1", format: "pem" }), 1_800_000_000);
+  const [h, p, sig] = jwt.split(".");
+  assert.deepEqual(JSON.parse(Buffer.from(h, "base64url")), { alg: "RS256", typ: "JWT" });
+  assert.deepEqual(JSON.parse(Buffer.from(p, "base64url")), { iat: 1_800_000_000 - 60, exp: 1_800_000_000 + 540, iss: "12345" });
+  assert.ok(verify("RSA-SHA256", Buffer.from(`${h}.${p}`), publicKey, Buffer.from(sig, "base64url"))); cases++;
 }
 console.log(`hosted-switch: ${cases} cases pass`);
