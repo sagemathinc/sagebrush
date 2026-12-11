@@ -1832,6 +1832,49 @@ try {
       ok(readFileSync(join(repo2, "calls.txt"), "utf8") === "other\n" && u2.unresolved === "pid 4242 left running" && !u2.jobs.some((j) => j.name === "node-tests"),
         `a first run that left a process unresolved stops the shard: the engine jobs' run never starts (calls ${JSON.stringify(readFileSync(join(repo2, "calls.txt"), "utf8"))})`);
     }
+    // (tests4's pin row, Dec 11: a tree whose own ci-local.py predates CI_LOCAL_CLEAN_IGNORED, with a stale
+    //  dist/test/x.test.js planted in the reused checkout, never runs x: the worker removes ignored output after the
+    //  checkout)
+    {
+      const o3 = join(d9, "origin-oldcl");
+      mkdirSync(join(o3, "scripts"), { recursive: true });
+      copyFileSync(join(o, "scripts", "wasm-fetch.mjs"), join(o3, "scripts", "wasm-fetch.mjs"));
+      writeFileSync(join(o3, "scripts", "ci-local.py"), [
+        "import json, os, sys",
+        "a = sys.argv[1:]",
+        "if '--list-json' in a:",
+        "    print(json.dumps({'jobs': [{'name': 'j1', 'runs': 1, 'timeout_minutes': 2}, {'name': 'j2', 'runs': 1, 'timeout_minutes': 2}], 'skipped': [], 'units': True})); sys.exit(0)",
+        "only = a[a.index('--only') + 1]",
+        "seen = sorted(os.listdir('dist/test')) if os.path.isdir('dist/test') else []",
+        "open('../calls-oldcl.txt', 'a').write(only + ':' + ','.join(seen) + '\\n')",
+        "os.makedirs('dist/test', exist_ok=True); open('dist/test/' + only + '.test.js', 'w').write('built by ' + only)",
+        "rep = a[a.index('--report-json') + 1]",
+        "json.dump({'v': 1, 'failed': False, 'jobs': [{'name': n, 'ok': True, 'seconds': 1} for n in only.split(',')]}, open(rep, 'w'))",
+        "sys.exit(0)", ""].join("\n"));
+      writeFileSync(join(o3, ".gitignore"), "wasm/\ncalls.txt\ndist/\nnode_modules/\n");
+      git(o3, "init", "-q", "-b", "master");
+      git(o3, "add", ".");
+      git(o3, "commit", "-q", "-m", "base");
+      const m3 = git(o3, "rev-parse", "HEAD");
+      const repo3 = join(d9, "repo-oldcl");
+      git(d9, "clone", "-q", o3, repo3);
+      mkdirSync(join(repo3, "dist", "test"), { recursive: true });
+      writeFileSync(join(repo3, "dist", "test", "x.test.js"), "stale, from the image's bake");
+      mkdirSync(join(repo3, "node_modules", "kept"), { recursive: true });
+      writeFileSync(join(repo3, "node_modules", "kept", "index.js"), "installed");
+      const out3 = join(d9, "r-oldcl.json");
+      // (Codex on #11548's final round: the launcher's PATH has only node; git and python3 come from the --env file's
+      //  PATH, as on a worker, where sudo resets the environment and env.json supplies the toolchains)
+      const envTool = join(d9, "env-tool.json");
+      writeFileSync(envTool, JSON.stringify({ PATH: process.env.PATH }));
+      const r3run = spawnSync(process.execPath, [workerPath, "--repo", o3, "--master", m3, "--head", m3, "--tree", git(o3, "rev-parse", "HEAD^{tree}"), "--jobs", "j1,j2", "--out", out3, "--dir", repo3, "--env", envTool],
+        { encoding: "utf8", timeout: 120_000, env: { PATH: "/nonexistent-launcher-path", HOME: process.env.HOME ?? "/tmp" } });
+      ok(r3run.status === 0, `the worker runs with a launcher PATH lacking git and python3, taking them from --env's PATH (exit ${r3run.status}${r3run.stderr ? ": " + r3run.stderr.trim().split("\n").pop().slice(0, 120) : ""})`);
+      const calls3 = readFileSync(join(d9, "calls-oldcl.txt"), "utf8");
+      const r3 = JSON.parse(readFileSync(out3, "utf8"));
+      ok(calls3 === "j1,j2:\n" && r3.jobs.length === 2 && r3.jobs.every((j) => j.ok) && existsSync(join(repo3, "node_modules", "kept", "index.js")),
+        `an old tree's ci-local: the stale dist/test/x.test.js the bake left is gone before its run, node_modules kept (calls ${JSON.stringify(calls3)})`);
+    }
     // (Codex #1: a unit past M's combinations (the PR shrank the matrix) is beyond, not run)
     const { r: s9 } = go({}, "node-tests.0,node-tests.1,node-tests.3+,other");
     ok(JSON.stringify(s9.beyond) === '["node-tests.3+"]' && !s9.jobs.some((j) => j.name === "node-tests.3+"), `a unit past M's own combinations is beyond: nothing of it runs (${JSON.stringify(s9.beyond)})`);
@@ -1852,6 +1895,54 @@ try {
 {
   const src = readFileSync(new URL("../ci/pretest/worker-run.mjs", import.meta.url), "utf8");
   ok(/CI_LOCAL_JOB_MARKERS: "1", CI_LOCAL_CLEAN_IGNORED: "1"/.test(src), "worker-run runs ci-local with CI_LOCAL_CLEAN_IGNORED=1");
+}
+
+// ---- the worker removes git-ignored build output itself after the checkout (the coordinator, Dec 11: #6600's replay
+//      tested a stale dist/test the image's bake left, because that tree's own ci-local.py predates CI_LOCAL_CLEAN_IGNORED)
+{
+  const W = await import("../ci/pretest/worker-run.mjs");
+  // (the cleaner is ci-local's own text, so it keeps exactly what ci-local keeps (Codex on #11548))
+  const cl = readFileSync(join(root, "scripts", "ci-local.py"), "utf8");
+  const block = cl.slice(cl.indexOf("KEEP_IGNORED = re.compile("), cl.indexOf("# (GitHub-only contexts")).trimEnd() + "\n";
+  ok(W.CLEANER_BLOCK === block, "worker-run's cleaner is scripts/ci-local.py's KEEP_IGNORED .. clean_ignored, byte for byte");
+  const d = mkdtempSync(join(tmpdir(), "pretest-clean-"));
+  try {
+    const g = (cwd, ...args) => spawnSync("git", ["-c", "user.name=a", "-c", "user.email=a@b", ...args], { cwd, encoding: "utf8" });
+    g(d, "init", "-q");
+    writeFileSync(join(d, ".gitignore"), "node_modules\ndist/\n/engine/target/\nwasm/*.wasm\nweb/dist-cocalc/\n*.tmp.js\nbuild/\n");
+    for (const f of ["node_modules/a/x", "web/node_modules/b/y", "dist/test/t.test.js", "dist/node_modules/p/i.js", "engine/target/debug/z", "wasm/m.wasm", "web/dist-cocalc/c", "web/app.tmp.js", "build/cli/k", "src/keep.ts", "outside/target.txt"]) {
+      mkdirSync(join(d, dirname(f)), { recursive: true });
+      writeFileSync(join(d, f), "x");
+    }
+    symlinkSync(join(d, "outside"), join(d, "src", "node_modules"));
+    mkdirSync(join(d, "build", "nested-repo"), { recursive: true });
+    g(join(d, "build", "nested-repo"), "init", "-q");
+    writeFileSync(join(d, "build", "nested-repo", "n.txt"), "nested");
+    g(d, "add", ".gitignore", "src/keep.ts", "outside");
+    g(d, "commit", "-qm", "i");
+    const r = W.cleanIgnored(d);
+    const gone = ["dist/test/t.test.js", "web/dist-cocalc/c", "web/app.tmp.js", "build/cli/k"].every((f) => !existsSync(join(d, f)));
+    const kept = ["node_modules/a/x", "web/node_modules/b/y", "dist/node_modules/p/i.js", "engine/target/debug/z", "wasm/m.wasm", "src/keep.ts", "build/nested-repo/n.txt", "outside/target.txt"].every((f) => existsSync(join(d, f)));
+    ok(r.status === 0 && gone && kept && existsSync(join(d, "src", "node_modules")),
+      `cleanIgnored removes ignored build output (a stale dist/test, web/dist-*, *.tmp.js, build/) and keeps node_modules at any depth (a symlink too, and dist/node_modules), wasm/'s modules, engine/target and a nested repository (${r.status} ${r.stderr})`);
+    // (a path it can't remove: a non-zero exit, which worker-run reports as a checkout failure (infra, retried))
+    mkdirSync(join(d, "dist", "ro"), { recursive: true });
+    writeFileSync(join(d, "dist", "ro", "f"), "x");
+    spawnSync("chmod", ["0555", join(d, "dist", "ro")]);
+    const isRoot = process.getuid?.() === 0;
+    const r2 = W.cleanIgnored(d);
+    spawnSync("chmod", ["0755", join(d, "dist", "ro")]);
+    ok(isRoot || (r2.status !== 0 && /removing git-ignored build output failed/.test(r2.stderr)), `an ignored path that can't be removed fails the clean (${r2.status})`);
+  } finally { spawnSync("chmod", ["-R", "u+w", d]); rmSync(d, { recursive: true, force: true }); }
+  // (Codex on #11548's final round: the cleaner runs with the worker's toolchain env, and one that can't start (no python3
+  //  on PATH) is a checkout stop with a reason, never a throw)
+  const noPy = W.cleanIgnored(tmpdir(), { PATH: "/nonexistent" });
+  const det = W.cleanFailDetail(noPy);
+  ok(noPy.status !== 0 && typeof det === "string" && det.startsWith("removing ignored build output failed: ") && det.length > 40, `a cleaner that can't start gives a stop with a reason (${det})`);
+  ok(W.cleanFailDetail({ status: 1, stderr: undefined }) === "removing ignored build output failed: exit 1" && W.cleanFailDetail(null).endsWith("exit unknown"), "no stderr and no error: the exit code, no throw");
+  const src = readFileSync(workerPath, "utf8");
+  ok(/const ci = cleanIgnored\(a\.dir, ENV\);\n\s+if \(ci\.status !== 0\) return fail\("checkout", cleanFailDetail\(ci\)\)/.test(src), "worker-run cleans right after the checkout with its own ENV (the toolchain PATH), and a failure there is a checkout stop");
+  ok(!/perJob|planRuns|treeCleansPerJob/.test(src), "no per-job splitting of a tree's ci-local runs (Codex on #11548: the engine pass, matrix units, errors)");
 }
 
 console.log(failures ? `${failures} failed` : "all passed");
