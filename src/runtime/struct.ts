@@ -92,8 +92,10 @@ for (const [c, bits, signed] of [["b", 8, 1], ["B", 8, 0], ["h", 16, 1], ["H", 1
   RANGE[c] = signed ? [-(1n << BigInt(bits - 1)), (1n << BigInt(bits - 1)) - 1n] : [0n, (1n << BigInt(bits)) - 1n];
 }
 
-function packInto(L: Layout, dv: DataView, base: number, args: any[]) {
-  if (args.length !== L.nargs) raise(StructError, `pack expected ${L.nargs} items for packing (got ${args.length})`);
+function packInto(L: Layout, dv: DataView, base: number, args: any[], name = "pack") {
+  if (args.length !== L.nargs) raise(StructError, `${name} expected ${L.nargs} items for packing (got ${args.length})`);
+  // (the region zeroed first, as s_pack_internal's memset: pad bytes, and the fields after one that fails, are zero)
+  for (let j = 0; j < L.size; j++) dv.setUint8(base + j, 0);
   L.items.forEach((it, k) => {
     const v = args[k];
     const o = base + it.offset;
@@ -119,14 +121,8 @@ function packInto(L: Layout, dv: DataView, base: number, args: any[]) {
       case "e":
       case "f":
       case "d": {
-        let value = v;
-        let x = O.fv(value);
-        if (x === undefined) {
-          const f = Ty.lookupDunder(v, "__float__") ?? Ty.lookupDunder(v, "__index__");
-          if (f === undefined) raise(StructError, "required argument is not a float");
-          value = f(v);
-          x = O.fv(value)!;
-        }
+        const value = floatArg(v);
+        const x = O.fv(value)!;
         const bits = O.floatNanBits(value);
         if (bits !== undefined) {
           if (code === "d") dv.setBigUint64(o, bits, L.little);
@@ -146,7 +142,8 @@ function packInto(L: Layout, dv: DataView, base: number, args: any[]) {
           }
         } else if (code === "d") dv.setFloat64(o, x, L.little);
         else if (code === "f") {
-          if (Number.isFinite(x) && Math.abs(x) > 3.4028235677973366e38) raise(T.OverflowError, "float too large to pack with f format");
+          // (as PyFloat_Pack4: a finite double whose float32 rounding is infinite)
+          if (Number.isFinite(x) && !Number.isFinite(Math.fround(x))) raise(T.OverflowError, "float too large to pack with f format");
           dv.setFloat32(o, x, L.little);
         } else dv.setUint16(o, toHalf(x), L.little);
         break;
@@ -217,28 +214,41 @@ function unpackFrom(L: Layout, a: Uint8Array, base: number): any[] {
   });
 }
 
+// (as CPython's PyFloat_Pack2: rounded once from the double, to nearest with ties to even, an overflow before or
+// after the rounding an OverflowError; a NaN without its own bits (a FloatBox's, packed above) the quiet one)
 function toHalf(x: number): number {
-  const f32 = new Float32Array([x]);
-  const u = new Uint32Array(f32.buffer)[0];
-  const sign = (u >>> 16) & 0x8000;
-  let exp = ((u >>> 23) & 0xff) - 127 + 15;
-  let mant = u & 0x7fffff;
-  if (Number.isNaN(x)) return 0x7e00 | sign;
-  if (exp >= 31) {
-    if (Number.isFinite(x)) raise(T.OverflowError, "float too large to pack with e format");
-    return sign | 0x7c00;
+  if (Number.isNaN(x)) return 0x7e00;
+  const sign = x < 0 || Object.is(x, -0) ? 0x8000 : 0;
+  const ax = Math.abs(x);
+  if (ax === Infinity) return sign | 0x7c00;
+  if (ax === 0) return sign;
+  // (x = f * 2**e, 1 <= f < 2; a double below 2**-1022 is far below binary16's half-ulp, zero)
+  const hi = new DataView(new Float64Array([ax]).buffer).getUint32(4, true);
+  let e = ((hi >>> 20) & 0x7ff) - 1023;
+  if (e < -1022) return sign;
+  let f = ax / 2 ** e;
+  if (e >= 16) raise(T.OverflowError, "float too large to pack with e format");
+  if (e < -25) {
+    f = 0;
+    e = 0;
+  } else if (e < -14) {
+    f = f * 2 ** (14 + e);
+    e = 0;
+  } else {
+    e += 15;
+    f -= 1;
   }
-  if (exp <= 0) {
-    if (exp < -10) return sign;
-    mant |= 0x800000;
-    const shift = 14 - exp;
-    let h = mant >> shift;
-    if ((mant >> (shift - 1)) & 1 && ((mant & ((1 << (shift - 1)) - 1)) || h & 1)) h++;
-    return sign | h;
+  f *= 1024;
+  let bits = Math.trunc(f);
+  const rest = f - bits;
+  if (rest > 0.5 || (rest === 0.5 && bits % 2 === 1)) {
+    bits++;
+    if (bits === 1024) {
+      bits = 0;
+      if (++e === 31) raise(T.OverflowError, "float too large to pack with e format");
+    }
   }
-  let h = sign | (exp << 10) | (mant >> 13);
-  if (mant & 0x1000 && (mant & 0xfff || h & 1)) h++;
-  return h;
+  return sign | (e << 10) | bits;
 }
 function fromHalf(h: number): number {
   const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 0x1f, m = h & 0x3ff;
@@ -274,7 +284,7 @@ function unpackFromImpl(fmt: any, b: any, offset: any = 0): any {
   if (b === undefined) raise(T.TypeError, "unpack_from() missing required argument 'buffer' (pos 2)");
   const L = layout(fmt);
   const a = buffer(b);
-  let off = Number(offset);
+  let off = offsetArg(offset, false);
   if (off < 0) off += a.length;
   if (off < 0 || a.length - off < L.size) raise(StructError, `unpack_from requires a buffer of at least ${L.size + off} bytes for unpacking ${L.size} bytes at offset ${off} (actual buffer size is ${a.length})`);
   return tuple(unpackFrom(L, a, off));
@@ -285,10 +295,11 @@ function packIntoImpl(fmt: any, b: any, offset: any, ...args: any[]): any {
 function packIntoArgs(fmt: any, b: any, offset: any, args: any[]): any {
   const L = layout(fmt);
   if (!(b instanceof PyByteArray)) raise(T.TypeError, `argument must be read-write bytes-like object, not ${typeName(b)}`);
-  let off = Number(offset);
+  if (args.length !== L.nargs) raise(StructError, `pack_into expected ${L.nargs} items for packing (got ${args.length})`);
+  let off = offsetArg(offset, true);
   if (off < 0) off += b.n;
-  if (off < 0 || b.n - off < L.size) raise(StructError, `pack_into requires a buffer of at least ${L.size + off} bytes for packing ${L.size} bytes at offset ${off} (actual buffer size is ${b.n})`);
-  packInto(L, new DataView(b.a.buffer, b.a.byteOffset, b.a.byteLength), off, args);
+  if (off < 0 || b.n - off < L.size) raise(StructError, `pack_into requires a buffer of at least ${BigInt(L.size) + BigInt(off)} bytes for packing ${L.size} bytes at offset ${off} (actual buffer size is ${b.n})`);
+  packInto(L, new DataView(b.a.buffer, b.a.byteOffset, b.a.byteLength), off, args, "pack_into");
   return null;
 }
 function iterUnpack(fmt: any, b: any): any {
@@ -337,3 +348,29 @@ newBuiltinModule("struct", (m) => {
   void isinstance;
   void callObj;
 });
+
+// A float field's argument as CPython's PyFloat_AsDouble reads it (a float, a subclass's by its value; else its
+// type's __float__, an int subclass's own too, its result checked; else __index__), a NaN's bits kept; any Python
+// error from it struct.error's "required argument is not a float", as np_double and bp_double replace it
+function floatArg(v: any): any {
+  let value: any;
+  try {
+    value = Ty.asDoubleBits(v);
+  } catch (e) {
+    if (e === null || typeof e !== "object" || !isinstance(e, T.Exception)) throw e;
+    value = undefined;
+  }
+  if (value === undefined) raise(StructError, "required argument is not a float");
+  return value;
+}
+// An offset as an index (its __index__; a float a TypeError): pack_into's as PyNumber_AsSsize_t(x, IndexError) reads
+// it, unpack_from's as its Py_ssize_t converter (an OverflowError); a JS number either way, bounds checked by the
+// caller (an offset past 2**53 is far beyond any buffer)
+function offsetArg(x: any, index: boolean): number {
+  const k = O.index(x);
+  if (typeof k === "bigint" && (k > 9223372036854775807n || k < -9223372036854775808n)) {
+    if (index) raise(T.IndexError, `cannot fit '${typeName(x)}' into an index-sized integer`);
+    raise(T.OverflowError, "Python int too large to convert to C ssize_t");
+  }
+  return Number(k);
+}

@@ -1,0 +1,61 @@
+# Audit B1428 (struct, P1 #3-#8) as CPython 3.14.10: a float field's argument as PyFloat_AsDouble reads it (an int
+# subclass's own __float__, an invalid hook or any error from it struct.error), pack_into's region zeroed before it is
+# packed, its offset an index (a float refused, an __index__ taken), binary16 rounded once from the double, and its
+# overflow at the rounding boundary. test/struct-audit.test.ts; the .out is CPython's.
+import struct, math
+n = float.fromhex('-nan')
+def show(label, f):
+    try:
+        r = f()
+        print(label, r.hex() if isinstance(r, (bytes, bytearray)) else repr(r))
+    except Exception as e: print(label, type(e).__name__, e)
+class I(int):
+    def __float__(self): return n
+show("3 int subclass __float__", lambda: struct.pack('>d', I(1)))
+show("3 int subclass __float__ f e", lambda: struct.pack('>fe', I(1), I(2)))
+class J(int): pass
+show("3 int subclass plain", lambda: struct.pack('>d', J(3)))
+class X:
+    def __index__(self): return n
+show("4 __index__ non-int", lambda: struct.pack('>d', X()))
+class Y:
+    def __float__(self): return 1
+show("4 __float__ non-float", lambda: struct.pack('>d', Y()))
+class Z:
+    def __float__(self): raise ValueError('sentinel')
+show("4 __float__ raises", lambda: struct.pack('>d', Z()))
+class W:
+    def __index__(self): return 7
+show("4 __index__ int", lambda: struct.pack('>d', W()))
+show("4 huge int", lambda: struct.pack('>d', 10**400))
+show("4 str", lambda: struct.pack('>d', '1'))
+show("4 None", lambda: struct.pack('>e', None))
+class FS(float):
+    def __float__(self): return 9.0
+show("4 float subclass value", lambda: struct.pack('>d', FS(2.0)))
+b = bytearray(b'!' * 9)
+show("5 pad zeroed", lambda: (struct.pack_into('>xd', b, 0, n), b)[1])
+b2 = bytearray(b'!' * 13)
+show("5 later field fails", lambda: struct.pack_into('>dhh', b2, 1, 1.0, 1, 'x'))
+show("5 later field fails: bytes", lambda: b2)
+b3 = bytearray(b'!' * 9)
+show("6 float offset", lambda: struct.pack_into('>d', b3, 0.5, n))
+show("6 float offset: bytes", lambda: b3)
+class O:
+    def __index__(self): return 1
+show("6 __index__ offset", lambda: (struct.pack_into('>d', b3, O(), n), b3)[1])
+show("6 Struct __index__ offset", lambda: (struct.Struct('>h').pack_into(b3, O(), 5), b3)[1])
+show("6 huge offset", lambda: struct.pack_into('>d', b3, 2**70, n))
+show("6 unpack_from float offset", lambda: struct.unpack_from('>h', b'abcd', 0.5))
+show("6 unpack_from __index__ offset", lambda: struct.unpack_from('>h', b'abcd', O()))
+show("7 binary16 once", lambda: struct.pack('>2e', n, 1 + 2**-11 + 2**-40))
+show("7 binary16 ties", lambda: struct.pack('<5e', 1 + 2**-11, 1 + 3 * 2**-11, 2**-25, 2**-25 + 2**-60, 3 * 2**-26))
+show("7 binary16 subnormal", lambda: struct.pack('>4e', 2**-24, 2**-14 - 2**-25, 5.960464477539063e-08, -1e-30))
+show("7 binary16 small", lambda: struct.pack('>3e', 2**-26, -0.0, 6.103515625e-05))
+show("8 binary16 overflow", lambda: struct.pack('>2e', n, 65520.0))
+show("8 binary16 max", lambda: struct.pack('>3e', 65504.0, 65519.99999999999, -65519.0))
+show("8 binary16 inf", lambda: struct.pack('>2e', math.inf, -math.inf))
+show("8 binary16 big", lambda: struct.pack('>e', 1e300))
+show("f boundary", lambda: struct.pack('>f', 3.4028235677973366e38))
+show("f below boundary", lambda: struct.pack('>f', 3.4028235677973362e38))
+show("arity pack_into", lambda: struct.pack_into('>d', bytearray(8), 0, n, n))

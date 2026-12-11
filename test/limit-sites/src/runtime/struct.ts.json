@@ -1,0 +1,22 @@
+{
+ "src/runtime/struct.ts :: offsetArg :: raise(T.OverflowError, \"Python int too large to convert to C ssize_t\"); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own contract, not a Sagebrush cap: struct's OverflowError where the C type can't hold the value (PyFloat_Pack2/Pack4, a Py_ssize_t offset)"
+ },
+ "src/runtime/struct.ts :: packInto :: if (Number.isFinite(x) && !Number.isFinite(Math.fround(x))) raise(T.OverflowError, \"float too large to pack with f format\"); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own contract, not a Sagebrush cap: struct's OverflowError where the C type can't hold the value (PyFloat_Pack2/Pack4, a Py_ssize_t offset)"
+ },
+ "src/runtime/struct.ts :: toHalf :: if (++e === 31) raise(T.OverflowError, \"float too large to pack with e format\"); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own contract, not a Sagebrush cap: struct's OverflowError where the C type can't hold the value (PyFloat_Pack2/Pack4, a Py_ssize_t offset)"
+ },
+ "src/runtime/struct.ts :: toHalf :: if (e >= 16) raise(T.OverflowError, \"float too large to pack with e format\"); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own contract, not a Sagebrush cap: struct's OverflowError where the C type can't hold the value (PyFloat_Pack2/Pack4, a Py_ssize_t offset)"
+ }
+}
