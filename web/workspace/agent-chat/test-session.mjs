@@ -810,6 +810,98 @@ const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id =
   check(JSON.stringify(m) === before, "a runner's events, receipts and replays for that id change nothing in it: a snapshot, never its live thread", m);
 }
 
+// (audit B1318) a reconnect: a live event that arrives before the replay brings the ones before it waits for the
+// replay, and the text reads in the log's order (A B C, never A C)
+{
+  const { HELD_MAX } = await import("./session.ts");
+  const text = (t) => (turnOf(t, "T1")?.parts ?? []).filter((p) => p.kind === "message").map((p) => p.text).join("");
+  const setup = () => {
+    const { h, host: hs } = host();
+    const s = new ChatSession(hs);
+    h.pairing = resumable();
+    const t = s.current();
+    s.submit("go", "sent");
+    s.onAgent(...ev(t, 2, "T1", { type: "turn_started" }));
+    s.onAgent(...ev(t, 3, "T1", { type: "message_revised", message: "m1", revision: 1 }));
+    s.onAgent(...ev(t, 4, "T1", { type: "text_delta", message: "m1", revision: 1, text: "A" }));
+    s.endLive(true);
+    const sent = [];
+    h.pairing = resumable("aaaaaaaaaaaaaaaa", sent);
+    s.resume();
+    return { h, s, t, sent };
+  };
+  const B = (t) => ({ seq: 5, method: "turn.event", params: { conversation: t.id, turn_id: "T1", event: { type: "text_delta", message: "m1", revision: 1, text: "B" } } });
+  const C = (t) => ev(t, 7, "T1", { type: "text_delta", message: "m1", revision: 1, text: "C" });
+  {
+    const { s, t } = setup();
+    s.onAgent(...C(t));
+    check(text(t) === "A", "a live event during the resume waits for the replay", text(t));
+    s.onAgent("chat.replay", { conversation: t.id, instance: "aaaaaaaaaaaaaaaa", last: 7, done: true, running: ["T1"], events: [B(t), { seq: 7, method: "turn.event", params: { conversation: t.id, turn_id: "T1", event: { type: "text_delta", message: "m1", revision: 1, text: "C" } } }] });
+    check(text(t) === "ABC", "after the replay the text reads in the log's order, each number once", text(t));
+  }
+  {
+    // (the replay ends before the live event's number: the held event is applied after it)
+    const { s, t } = setup();
+    s.onAgent(...C(t));
+    s.onAgent("chat.replay", { conversation: t.id, instance: "aaaaaaaaaaaaaaaa", last: 5, done: true, running: ["T1"], events: [B(t)] });
+    check(text(t) === "ABC", "a held event the replay doesn't hold is applied after it", text(t));
+  }
+  {
+    // (an agent without `running`: a live event of the away turn, held, still says it runs, as before the replay came)
+    const { s, t } = setup();
+    s.onAgent(...C(t));
+    s.onAgent("chat.replay", { conversation: t.id, instance: "aaaaaaaaaaaaaaaa", last: 5, done: true, events: [B(t)] });
+    check(text(t) === "ABC" && !turnOf(t, "T1").outcome && !turnOf(t, "T1").away && s.isRunning(t), "without `running`, a held live event of the away turn keeps it running", turnOf(t, "T1"));
+  }
+  {
+    // (a replay that changes nothing ends the wait: the held event is applied as it came)
+    const { s, t } = setup();
+    s.onAgent(...C(t));
+    s.onAgent("chat.replay", { conversation: t.id, instance: "zzzzzzzzzzzzzzzz", last: 5, done: true, events: [] });
+    check(text(t) === "AC", "a replay that changes nothing releases what was held", text(t));
+  }
+  {
+    // (bounded: past HELD_MAX, what waited is applied)
+    const { s, t } = setup();
+    for (let i = 0; i < HELD_MAX + 1; i++) s.onAgent(...ev(t, 10 + i, "T1", { type: "text_delta", message: "m1", revision: 1, text: "x" }));
+    check(text(t).length > 1, "past the bound, held events are applied", text(t).length);
+  }
+  {
+    // (the pairing ends while held: dropped, never applied against the next pairing)
+    const { s, t } = setup();
+    s.onAgent(...C(t));
+    s.endLive(true);
+    s.onAgent("chat.replay", { conversation: t.id, instance: "aaaaaaaaaaaaaaaa", last: 7, done: true, events: [] });
+    check(text(t) === "A", "what was held over an ended pairing is dropped", text(t));
+  }
+}
+
+// (audit B1318) a message queued during a turn, then a reload: the replayed end of the turn sends it, once
+{
+  const { h, host: hs } = host();
+  h.kept = { threads: [
+    { id: "a", title: "A", entries: [
+      { kind: "user", id: "u1", text: "start", mode: "sent", time: 1 },
+      { kind: "turn", turn_id: "T1", state: "running", parts: [], tools: {}, attention: {}, started: 1, agent: "Claude" },
+      { kind: "user", id: "u2", text: "after it", mode: "queued", time: 2 },
+      { kind: "user", id: "u3", text: "and this", mode: "queued", time: 3 },
+    ], artifacts: [], applied_seq: 1, agent_seq: 4, agent_instance: "aaaaaaaaaaaaaaaa", agent: true },
+  ], current: "a" };
+  const s = new ChatSession(hs);
+  s.endInterrupted();
+  const t = s.current();
+  check((s.queues.get("a") ?? []).map((e) => e.id).join() === "u2,u3", "after a reload, the queued messages are queued again, in order", s.queues.get("a"));
+  const sent = [];
+  h.pairing = resumable("aaaaaaaaaaaaaaaa", sent);
+  s.resume();
+  const replay = { conversation: "a", instance: "aaaaaaaaaaaaaaaa", last: 5, done: true, events: [{ seq: 5, method: "turn.event", params: { conversation: "a", turn_id: "T1", event: { type: "turn_finished", outcome: "completed" } } }] };
+  s.onAgent("chat.replay", replay);
+  s.onAgent("chat.replay", replay);
+  const msgs = sent.filter(([m]) => m === "chat.message").map(([, p]) => p.text);
+  check(JSON.stringify(msgs) === JSON.stringify(["after it"]), "the replayed end of the turn sends the first queued message, once", msgs);
+  check(t.entries.find((e) => e.id === "u2").mode === "sent" && t.entries.find((e) => e.id === "u3").mode === "queued", "it's marked sent; the next still waits its turn", t.entries.filter((e) => e.kind === "user").map((e) => e.mode));
+}
+
 const failed = results.filter(([ok]) => !ok).length;
 console.log(failed ? `test-session: ${failed} failed` : `ok: the agents chat's session, ${results.length} checks`);
 process.exit(failed ? 1 : 0);
