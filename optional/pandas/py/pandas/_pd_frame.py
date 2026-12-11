@@ -171,6 +171,13 @@ def _same_name(a, b):
         return False
 
 
+def _dict_series(d):
+    # (a nested dict of DataFrame's data as a Series, as Series(d) makes it but without its refusal of complex values:
+    # the frame refuses its column after the index selects the values, and after dtype=)
+    keys = list(d.keys())
+    return Series._pd_new(column_from(list(d.values())), Index(keys) if keys else default_index(0))
+
+
 def _refuse_complex_columns(cols, want):
     # (columns inferred from a caller's rows: refused where pandas makes one complex)
     if not want:
@@ -257,8 +264,8 @@ class DataFrame(object):
         series = [v for k, v in vals.items() if k in keys and isinstance(v, Series)]
         dicts = [v for k, v in vals.items() if k in keys and isinstance(v, dict)]
         if dicts:
-            series = series + [Series(v) for v in dicts]
-            vals = dict((k, Series(v) if isinstance(v, dict) else v) for k, v in vals.items())
+            series = series + [_dict_series(v) for v in dicts]
+            vals = dict((k, _dict_series(v) if isinstance(v, dict) else v) for k, v in vals.items())
         if index is not None:
             idx = ensure_index(index)
         elif series:
@@ -275,6 +282,8 @@ class DataFrame(object):
             idx = default_index(lengths[0])
         n = len(idx)
         cols = []
+        # (values refused as complex once every column's length is checked: pandas' length error comes first)
+        pending = []
         for k in keys:
             if k not in vals:
                 cols.append(column_from([float("nan")] * n, want if want else "object"))
@@ -283,19 +292,24 @@ class DataFrame(object):
             if isinstance(v, Series):
                 s = v if v.index.equals(idx) else v._pd_reindex(idx)
                 col = s._pd_col.copy()
+                if not want and isinstance(data.get(k), dict) and col.dtype == "object":
+                    # (a nested dict's values as selected by the index, as pandas infers them)
+                    pending.append(col._pd_values)
                 cols.append(_astype(col, want) if want else col)
             elif _is_scalar(v):
                 if not want:
-                    refuse_complex([v])
+                    pending.append([v])
                 cols.append(column_from([v] * n, want))
             else:
                 # (an empty list is float64 here, numpy's empty array; a Series of one is object)
                 col = column_from(v, want if want or not isinstance(v, (list, tuple)) or len(v) else "float64")
                 if len(col) != n:
                     raise ValueError("Length of values (%d) does not match length of index (%d)" % (len(col), n))
-                if not want:
-                    refuse_complex_column(col)
+                if not want and not isinstance(v, Index) and col.dtype == "object":
+                    pending.append(col._pd_values)
                 cols.append(col)
+        for values in pending:
+            refuse_complex(values)
         self._pd_init(cols, Index(keys) if keys else _empty_columns(), idx)
 
     def _pd_from_list(self, rows, index, columns, want):
@@ -1389,7 +1403,9 @@ class DataFrame(object):
             col = column_from(value)
             if (len(self._pd_cols) or n) and len(col) != n:
                 raise ValueError("Length of values (%d) does not match length of index (%d)" % (len(col), n))
-            refuse_complex_column(col)
+            if not isinstance(value, Index):
+                # (an Index keeps its own dtype, object included)
+                refuse_complex_column(col)
             if not len(self._pd_cols) and not n:
                 # (the first column of an empty frame sets its length)
                 self._pd_index = default_index(len(col))
@@ -1439,8 +1455,9 @@ class DataFrame(object):
         for c, v in zip(self._pd_cols, vals):
             old = c.tolist()
             d = c.dtype
-            if d in INTS or d in FLOATS:
-                # (pandas upcasts a numeric column to complex128 for a complex value; an object or bool one stays object)
+            if d in INTS or d in FLOATS or not old:
+                # (pandas upcasts a numeric column to complex128 for a complex value, and an empty one of any dtype
+                # takes the value's; a non-empty object or bool one stays object)
                 refuse_complex([v])
             try:
                 cols.append(column_from(old + [v], d if infer([v]) == d or (d in FLOATS and infer([v]) in ("int64", "float64")) else None))

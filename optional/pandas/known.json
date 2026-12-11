@@ -127,6 +127,21 @@
       "reason": "a complex value set at a new row label of a frame: pandas upcasts its numeric columns to complex128, outside the subset; object columns stay object"
     },
     {
+      "case": "value.complex-enlarge-empty",
+      "message": "pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset",
+      "reason": "a complex value set at a new label of an empty Series: pandas gives it the value's dtype, complex128, whatever the Series' dtype was; outside the subset"
+    },
+    {
+      "case": "value.complex-enlarge-empty-row",
+      "message": "pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset",
+      "reason": "a complex value set as the first row of a frame with empty columns: pandas gives each column complex128, whatever its dtype was; outside the subset"
+    },
+    {
+      "case": "value.complex-nested-dict",
+      "message": "pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset",
+      "reason": "a nested dict of complex and int values: pandas infers complex128 for the column from the values the index selects; outside the subset"
+    },
+    {
       "case": "value.complex-empty-assign",
       "message": "pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset",
       "reason": "assign of a complex scalar to an empty frame: pandas gives an empty complex128 column; refused as with rows, not an empty object column"

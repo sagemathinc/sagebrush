@@ -85,3 +85,30 @@ dtype: int64
 !! ValueError: Length of values (1) does not match length of index (2)
 == frame-short-list
 !! ValueError: All arrays must be of the same length
+== assign-object-index
+
+   a   b
+0  0  1j
+1  1   2
+== assign-object-index-dtypes
+[('a', 'int64'), ('b', 'object')]
+== frame-dict-object-index
+[('b', 'object')]
+== series-dict-mixed-selected
+
+x    1j
+dtype: object
+== frame-nested-dict-object
+
+    a
+0  1j
+== frame-nested-dict-selected
+
+   a
+1  2
+== frame-nested-dict-mixed
+[('a', 'object')]
+== frame-complex-then-short-list
+!! ValueError: Length of values (2) does not match length of index (3)
+== frame-complex-scalar-then-short-list
+!! ValueError: Length of values (2) does not match length of index (3)

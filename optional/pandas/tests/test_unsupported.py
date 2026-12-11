@@ -83,6 +83,17 @@ def _row_enlarged(v):
     t.loc[5] = v
     return t
 case("value.complex-enlarge-row", lambda: _row_enlarged(1j))
+def _empty_enlarged(v):
+    t = pd.Series([], dtype=bool)
+    t.loc[0] = v
+    return t
+def _empty_row_enlarged(v):
+    t = pd.DataFrame({"a": pd.Series([], dtype=bool)})
+    t.loc[0] = v
+    return t
+case("value.complex-enlarge-empty", lambda: _empty_enlarged(1j))
+case("value.complex-enlarge-empty-row", lambda: _empty_row_enlarged(1j))
+case("value.complex-nested-dict", lambda: pd.DataFrame({"a": {0: 1j, 1: 2}}))
 case("value.complex-empty-assign", lambda: pd.DataFrame().assign(b=1j))
 case("value.complex-empty-series", lambda: pd.Series(1j, index=[]))
 case("value.complex-empty-frame-dict", lambda: pd.DataFrame({"a": 1j}, index=[]))

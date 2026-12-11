@@ -100,6 +100,12 @@
 !! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
 == value.complex-enlarge-row
 !! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-enlarge-empty
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-enlarge-empty-row
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-nested-dict
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
 == value.complex-empty-assign
 !! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
 == value.complex-empty-series

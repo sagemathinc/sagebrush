@@ -106,7 +106,8 @@ class Series(object):
                 vals = [data[k] if k in data else float("nan") for k in idx.tolist()]
                 col = column_from(vals, dtype)
             if dtype is None:
-                refuse_complex_column(col)
+                # (pandas infers the dtype from all of the dict's values, then selects the index's labels)
+                refuse_complex(list(data.values()))
         elif isinstance(data, CT.Categorical):
             col = column_from(data, dtype)
             idx = default_index(len(col)) if index is None else ensure_index(index)
@@ -818,8 +819,9 @@ class Series(object):
         # (a new label: appended, the dtype kept where the value fits)
         vals = self.tolist() + [value]
         dt = self._pd_col.dtype
-        if dt in INTS or dt in FLOATS:
-            # (pandas upcasts a numeric Series to complex128 for a complex value; an object or bool one stays object)
+        if dt in INTS or dt in FLOATS or not len(self._pd_col):
+            # (pandas upcasts a numeric Series to complex128 for a complex value, and an empty one of any dtype takes
+            # the value's; a non-empty object or bool one stays object)
             refuse_complex([value])
         try:
             col = column_from(vals, dt if infer([value]) == dt or (dt in FLOATS and infer([value]) in ("int64", "float64")) else None)
