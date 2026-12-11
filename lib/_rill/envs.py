@@ -285,10 +285,17 @@ def _beyond(sess, name, mode, what, probe=False, after=None):
     if probe and mode == "any" and (any(name in m for m in maps) or name in sess.builtins or name in DATASETS
                                     or name in NAMES or name == "ifelse"):
         return True
-    # (each database and package in search order: one whose binding has another mode is passed, R 4.5.3)
+    # (each database and package in search order: one whose binding has another mode is passed, R 4.5.3.  The
+    # binding is kept before a promise in it is forced, which may remove or replace it; a forcing that changes the
+    # search path is refused)
+    before = sess.values
     for m in maps:
-        if name in m and _matches(sess, m[name], mode):
-            return m[name]
+        if name in m:
+            v = m[name]
+            if _matches(sess, v, mode):
+                return v
+            if sess.values is not before:
+                raise NotSupported("%s() whose promise changed the search path" % what)
     if name in sess.builtins or name == "ifelse":
         v = RBuiltin(name)
     elif name in DATASETS:
@@ -1098,7 +1105,11 @@ def _attach(sess, call, args):
             raise NotSupported("attach(name =) other than one string")
         name = nv.data[0]
     else:
-        # (a symbol is its name, a non-syntactic one without backticks: R 4.5.3, attach(`a b`) is "a b")
+        # (a symbol is its name, a non-syntactic one without backticks: R 4.5.3, attach(`a b`) is "a b"; a value
+        # do.call() passed R deparses whole, structure() and all: refused)
+        from .eval import _Literal
+        if isinstance(wa.expr, _Literal):
+            raise NotSupported("attach() of a value without name =")
         name = wa.expr.name if isinstance(wa.expr, Sym) else deparse(wa.expr)
         if "\n" in name:
             raise NotSupported("attach() of an expression written over several lines, without name =")

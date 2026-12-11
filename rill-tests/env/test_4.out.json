@@ -257,6 +257,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"package:stats\"\n"
+  },
+  {
+   "id": "env4-codex2-typed-lookup-promise-removes-itself",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42\n[1] FALSE\n"
+  },
+  {
+   "id": "env4-codex2-typed-lookup-promise-replaces-itself",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42\n[1] \"new\"\n"
   }
  ],
  "file": "rill-tests/env/test_4.R",

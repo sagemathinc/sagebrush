@@ -201,3 +201,13 @@ attach(list(a = 1), name = "db")
 x <- "db"
 detach(x, character.only = TRUE)
 search()[2]
+#-- env4-codex2-typed-lookup-promise-removes-itself
+e <- attach(list(x = 1))
+delayedAssign("k", { rm(k, envir = e); 42 }, assign.env = e)
+get("k", mode = "numeric")
+exists("k")
+#-- env4-codex2-typed-lookup-promise-replaces-itself
+e <- attach(list(x = 1))
+delayedAssign("k", { assign("k", "new", envir = e); 42 }, assign.env = e)
+get("k", mode = "numeric")
+get("k")
