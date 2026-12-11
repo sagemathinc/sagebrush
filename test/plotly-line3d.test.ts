@@ -148,11 +148,15 @@ print([(t["name"], t["x"]["dtype"], list(struct.unpack("<bb", base64.b64decode(t
 df = pd.DataFrame(dict(x=[1,2], y=[3,4], z=[5,6], k=["a","b"], color=[7,8]))
 f = px.line_3d(df, x="x", y="y", z="z", color=df["k"], labels={"k": "color", "color": "Group"})
 print(f.layout.legend.title.text, f.data[0].hovertemplate)
+# A standalone Series named as another argument's field (z) is named by its argument, "color" (#4753).
+f = px.line_3d(x=[1,2], y=[3,4], z=[5,6], color=pd.Series(["a","b"], name="z"))
+print(f.layout.legend.title.text, f.data[0].hovertemplate)
 `], { encoding: "utf8", timeout: 60000 });
   assert.equal(out, [
     "[('a', [3.0, 5.0], [30.0, 50.0], [300.0, 500.0]), ('b', [4.0, 6.0], [40.0, 60.0], [400.0, 600.0])]",
     "['i1', 'i1']",
     "[('a', 'i1', [3, 5]), ('b', 'i1', [4, 6])]",
+    "color color=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>",
     "color color=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>",
     "",
   ].join("\n"));
@@ -211,6 +215,10 @@ for bad in (7, None, ["Group"]):
         px.line_3d(x=[1,2], y=[3,4], z=[5,6], color=["a","b"], labels={"color": bad})
     except TypeError as e:
         print("TypeError", e)
+# No values: no traces and no legend title, whatever the label (plotly's empty figure).
+for label in (None, "Group"):
+    f = px.line_3d(x=[], y=[], z=[], color=[], labels={"color": label})
+    print(len(f.data), f.layout.legend.title.text)
 `);
   assert.equal(out, [
     "Group ['Group=a<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'Group=b<br>x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>']",
@@ -221,6 +229,8 @@ for bad in (7, None, ["Group"]):
     "TypeError line_3d(labels=...): the label of 'color' must be a str, not int",
     "TypeError line_3d(labels=...): the label of 'color' must be a str, not NoneType",
     "TypeError line_3d(labels=...): the label of 'color' must be a str, not list",
+    "0 None",
+    "0 None",
     "",
   ].join("\n"));
 });

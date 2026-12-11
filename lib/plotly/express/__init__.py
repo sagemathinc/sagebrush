@@ -595,6 +595,16 @@ def _column(data, key, what):
                          % (what, cols, key))
 
 
+def _same_column(data_frame, name, keys):
+    """Whether data_frame has a column name holding exactly keys (a Series taken from it)."""
+    try:
+        column = data_frame[name]
+    except (KeyError, IndexError, TypeError):
+        return False
+    column = column.tolist() if hasattr(column, "tolist") else list(column)
+    return column == keys
+
+
 def line_3d(data_frame=None, x=None, y=None, z=None, color=None, labels=None, title=None,
             color_discrete_sequence=None, line_group=None, **kwargs):
     """plotly.express.line_3d: one 3D line through the points (x, y, z), or one per value of the color column,
@@ -613,10 +623,11 @@ def line_3d(data_frame=None, x=None, y=None, z=None, color=None, labels=None, ti
         if kwargs.get(name) is not None:
             raise NotImplementedError("line_3d(%s=...): facets are not in Sagebrush's plotly" % name)
     labels = dict(labels or {})
-    names, cols, originals = [], [], []
+    names, cols, originals, fields = [], [], [], []
     for key, v in (("x", x), ("y", y), ("z", z)):
         if v is None:
             raise ValueError("line_3d needs x, y and z (%s is missing)" % key)
+        fields.append(v if isinstance(v, str) else key)
         if isinstance(v, str):
             names.append(labels.get(v, v))
             original = _column(data_frame, v, key)
@@ -666,8 +677,13 @@ def line_3d(data_frame=None, x=None, y=None, z=None, color=None, labels=None, ti
         # renames it by that name.
         name = color if isinstance(color, str) else getattr(color, "name", None)
         name = name if isinstance(name, str) else "color"
+        if not isinstance(color, str) and name in fields and not _same_column(data_frame, name, keys):
+            # (a Series named as another argument's field, and not that column itself: named by its argument)
+            name = "color"
         legend_title = labels.get(name, name)
-        if not isinstance(legend_title, str):
+        if not traces:
+            legend_title = None  # (no values, no legend: plotly's empty figure has no legend title)
+        elif not isinstance(legend_title, str):
             raise TypeError("line_3d(labels=...): the label of %r must be a str, not %s"
                             % (name, type(legend_title).__name__))
     return Figure(traces, names, title, legend_title)
