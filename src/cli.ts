@@ -8,7 +8,7 @@
 //   pyjs --emit program.py    print the generated JavaScript
 
 import { readFileSync, readSync, writeSync, mkdirSync, appendFileSync, writeFileSync, existsSync, realpathSync, mkdtempSync, rmSync, rmdirSync, unlinkSync, readdirSync, lstatSync, opendirSync, type Dirent } from "fs";
-import { dirname, resolve, join, isAbsolute } from "path";
+import { basename, dirname, resolve, join, isAbsolute } from "path";
 import { createRequire } from "module";
 import { homedir, tmpdir } from "os";
 import { isatty } from "tty";
@@ -16,7 +16,7 @@ import * as readline from "readline";
 import { PassThrough } from "stream";
 import { oneLine } from "./terminal-text";
 import { nameTaken } from "./fs-write";
-import { initParser, compile, execModule, R, libDir, findModuleSource, packageModuleNames, installPackageSet, coreBuildId, reservedNames } from "./compile";
+import { initParser, compile, execModule, R, libDir, findModuleSource, markRunByDashM, packageModuleNames, installPackageSet, coreBuildId, reservedNames } from "./compile";
 import { prepareSet } from "./pkgcache";
 import { magmaToPython, magmaIsIncomplete, MagmaSyntaxError, magmaSyntaxMessage, type Recover } from "./magma";
 import { installMagmaCompile } from "./magma-builtin";
@@ -1331,7 +1331,9 @@ function flushFiles() {
   if (o) guarded(() => R.callObj(getattr(o, "_flush_all"), []));
 }
 
-// `-m name`: find the module's source along sys.path and run it as __main__.
+// `-m name`: find the module's source along sys.path and run it as __main__, with runpy's __package__: the package
+// itself when a package's __main__ runs, else the module's parent ("" at the top level), which relative imports read;
+// and marked as -m's run, for importlib.resources.files() (markRunByDashM).
 function execModuleAsMain(name: string): any {
   const found = findModuleSource(name);
   if (found === null) {
@@ -1339,7 +1341,9 @@ function execModuleAsMain(name: string): any {
     throw R.T.SystemExit(1);
   }
   R.importModule("sys").argv[0] = found[1];
-  return execModule(found[0], found[1], "__main__");
+  const ranMain = basename(found[1]) === "__main__.py" && name.split(".").pop() !== "__main__";
+  const pkg = ranMain ? name : name.includes(".") ? name.slice(0, name.lastIndexOf(".")) : "";
+  return execModule(found[0], found[1], "__main__", false, undefined, markRunByDashM, undefined, pkg);
 }
 
 // (a local gateway's native session host, src/local-gateway.ts processPort: its own process, so one native engine

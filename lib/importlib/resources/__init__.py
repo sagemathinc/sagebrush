@@ -106,8 +106,10 @@ def files(anchor=None, package=None):
     module = importlib.import_module(anchor) if isinstance(anchor, str) else anchor
     if not isinstance(module, types.ModuleType):
         raise AttributeError(f"{type(module).__name__!r} object has no attribute '__spec__'")
-    # (the script run as __main__ has no spec in CPython either: its AttributeError)
-    if module.__name__ == "__main__":
+    # (the script run as __main__ has no spec in CPython either: its AttributeError; a module run by -m has one, and
+    # Sagebrush records that run (src/compile.ts markRunByDashM): its directory, as CPython's)
+    run_by_m = getattr(sys.modules["builtins"], "__pyjs_run_by_m__", None)
+    if module.__name__ == "__main__" and not (run_by_m is not None and run_by_m(module) and getattr(module, "__file__", None)):
         raise AttributeError("'NoneType' object has no attribute 'name'")
     path = getattr(module, "__path__", None)
     file = getattr(module, "__file__", None)

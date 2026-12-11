@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import * as C from "../src/compile";
 
 // What networkx imports from the standard library: ast.literal_eval (CPython's, over the node classes built from
 // Sagebrush's parser), queue (CPython's, with _queue's Empty and SimpleQueue), hashlib's blake2b and blake2s, bz2 (its
@@ -83,4 +85,58 @@ for mode in ("rb", "r"):
 `;
   const got = execFileSync(process.execPath, [bundle, "-c", src], { encoding: "utf8" }).trim().split("\n");
   assert.deepEqual(got, ["True False decoder.py True True", "True True False", "True decoder.py", "True", "FileNotFoundError 2", "True True", "rb True False", "r True False"]);
+});
+
+// (issue #6553: a module run by -m has a spec in CPython, so files() is its directory, and its relative imports work;
+// only a script's __main__ raises; as CPython 3.14.10's python3 -m prints)
+test("-m: files() is the run module's directory and relative imports work; a script's __main__ is refused", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-resources-m-"));
+  try {
+    mkdirSync(join(dir, "pkg", "sub"), { recursive: true });
+    const body = "from importlib.resources import files\nprint(files().name, repr(__package__))\n";
+    writeFileSync(join(dir, "pkg", "__init__.py"), "");
+    writeFileSync(join(dir, "pkg", "a.py"), "X = 1\n");
+    writeFileSync(join(dir, "pkg", "__main__.py"), "from . import a\n" + body);
+    writeFileSync(join(dir, "pkg", "sub", "__init__.py"), "");
+    writeFileSync(join(dir, "pkg", "sub", "m.py"), "from .. import a\n" + body);
+    writeFileSync(join(dir, "top.py"), body);
+    const run = (...args: string[]) => execFileSync(process.execPath, [CLI, ...args], { cwd: dir, encoding: "utf8" }).trim();
+    assert.equal(run("-m", "pkg"), "pkg 'pkg'");
+    assert.equal(run("-m", "pkg.__main__"), "pkg 'pkg'");
+    assert.equal(run("-m", "pkg.sub.m"), "sub 'pkg.sub'");
+    assert.equal(run("-m", "top"), `${basename(dir)} ''`);
+    const refused = "AttributeError 'NoneType' object has no attribute 'name'";
+    const script = "import importlib.resources as r\ntry:\n    print(r.files().name)\nexcept AttributeError as e:\n    print('AttributeError', e)\n";
+    writeFileSync(join(dir, "script.py"), script);
+    assert.equal(run("script.py"), refused);
+    assert.equal(run("-c", script), refused);
+    assert.equal(execFileSync(process.execPath, [CLI], { cwd: dir, input: script, encoding: "utf8" }).trim(), refused);
+    // (PEP 366: a script that sets its own __package__ is still a script, with no spec: refused, as CPython's)
+    writeFileSync(join(dir, "pep366.py"), "if not __package__:\n    __package__ = 'pkg'\n" + script);
+    assert.equal(run("pep366.py"), refused);
+    // (a direct relative __import__ from a script, -c or stdin: CPython's ImportError, never a lookup under __main__)
+    const rel = "try:\n    __import__('sibling', globals(), locals(), (), 1)\nexcept ImportError as e:\n    print(type(e).__name__, e)\n";
+    const noParent = "ImportError attempted relative import with no known parent package";
+    writeFileSync(join(dir, "rel.py"), rel);
+    assert.equal(run("rel.py"), noParent);
+    assert.equal(run("-c", rel), noParent);
+    assert.equal(execFileSync(process.execPath, [CLI], { cwd: dir, input: rel, encoding: "utf8" }).trim(), noParent);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// (a file run as __main__ some other way than -m, as the Terminal's `python FILE` runs it (web/term-run.ts:
+// execModule(source, file, "__main__")), is a script: files() refused, as CPython's)
+test("files() refuses a __main__ that -m didn't run, whoever ran it", async () => {
+  await C.initParser();
+  C.R.importModule("sys").path.push(C.libDir());
+  const dir = mkdtempSync(join(tmpdir(), "sb-resources-term-"));
+  try {
+    const src = "from importlib.resources import files\ntry:\n    got = files().is_dir()\nexcept AttributeError as e:\n    got = 'AttributeError ' + str(e)\n";
+    const m = C.execModule(src, join(dir, "probe.py"), "__main__");
+    assert.equal(m.got, "AttributeError 'NoneType' object has no attribute 'name'");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
