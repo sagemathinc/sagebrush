@@ -278,10 +278,6 @@ export class Reactive {
   widgetDriven = new Set<string>();
   private queue: Promise<unknown> = Promise.resolve();
   private inFlight = 0;
-  /** an action is queued or running (a new one waits behind it) */
-  get busy(): boolean {
-    return this.inFlight > 0;
-  }
   /** the running action's consent (remote approval), while it still holds */
   private consent: unknown = undefined;
   // each cell's run output, with the epoch it was derived in (its registration, the graph's version,
@@ -607,6 +603,11 @@ export class Reactive {
   }
 
   // ---------------------------------------------------------------------
+
+  /** an action is queued or running (a new one waits behind it) */
+  get busy(): boolean {
+    return this.inFlight > 0;
+  }
 
   private serial<T>(f: () => Promise<T>): Promise<T> {
     // (each serial step is one action: remote approval's budget is per action)
