@@ -1492,3 +1492,13 @@ Reshape your data either using array.reshape(-1, 1) if your data has a single fe
 ("!! ValueError: Input X contains infinity or a value too large for dtype('float32').", [('RuntimeWarning', 'overflow encountered in cast')])
 == checks.cast-overflow-array
 ("!! ValueError: Input X contains infinity or a value too large for dtype('float32').", [('RuntimeWarning', 'overflow encountered in cast')])
+== checks.poisson-object-text
+("!! TypeError: '<' not supported between instances of 'str' and 'int'", [])
+== checks.poisson-object-mixed-text
+("!! TypeError: '<' not supported between instances of 'str' and 'int'", [])
+== checks.poisson-object-none
+("!! TypeError: '<' not supported between instances of 'NoneType' and 'int'", [])
+== checks.poisson-object-numbers
+([1.5, 3.0], [])
+== storage.view-shape.n_leaves
+(((3,), np.int64(2), 1), [])

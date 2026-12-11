@@ -159,6 +159,10 @@ class BaseDecisionTree(MultiOutputMixin, BaseEstimator):
                 # (an object array of numbers checked as numbers, as NumPy compares and sums it)
                 y = np.asarray(y)
                 if y.dtype == object:
+                    # (NumPy compares an object array with 0 element by element, in order: an element that can't be
+                    # compared, text or None, raises its TypeError there)
+                    for v in y.ravel().tolist():
+                        v < 0
                     y = y.astype(np.float64)
                 if np.any(y < 0):
                     raise ValueError(

@@ -450,3 +450,22 @@ case("checks.array-provider-dtype", fit_result(_provider_dtype))
 case("checks.array-provider-list-subclass", fit_result(_provider_list))
 case("checks.cast-overflow-tuple", fit_result(lambda: DecisionTreeRegressor(random_state=0).fit(((0.0,), (1e40,)), [1., 3.])))
 case("checks.cast-overflow-array", fit_result(lambda: DecisionTreeRegressor(random_state=0).fit(np.array([[0.0], [1e40]]), [1., 3.])))
+
+
+# (poisson with an object y: numbers fit, text or None is the TypeError of comparing it with 0)
+for _label, _y in (("text", np.array(["1", "3"], dtype=object)), ("mixed-text", np.array([1, "3"], dtype=object)),
+                   ("none", np.array([1, None], dtype=object)), ("numbers", np.array([1.5, np.float32(3)], dtype=object))):
+    case("checks.poisson-object-" + _label, fit_result(lambda _y=_y: DecisionTreeRegressor(
+        criterion="poisson", random_state=0).fit([[0.], [1.]], _y).predict([[0.], [1.]]).tolist()))
+
+
+def _reshape_children():
+    m = DecisionTreeRegressor(random_state=0).fit([[0.], [1.]], [1., 3.])
+    a = m.tree_.children_left
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        a.shape = (3, 1)
+    return m.tree_.children_left.shape, m.get_n_leaves(), m.get_depth()
+
+
+case("storage.view-shape.n_leaves", fit_result(_reshape_children))
