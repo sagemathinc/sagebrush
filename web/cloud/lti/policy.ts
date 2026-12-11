@@ -240,11 +240,21 @@ export function matchesPreset(p: Policy, preset: Preset, bootstrapHosts: string[
   );
 }
 
-/** An audience as stored: an https URL that passes §2.2's checks (no userinfo, no fragment, no forbidden host), as the
- * URL parser writes it, so its origin is its href up to the first path slash; anything else is refused. */
-function normalAud(a: string, env: EnvName): string {
+/** An audience: an https URL that passes §2.2's checks (no userinfo, no fragment, no forbidden host, no surrounding
+ * whitespace). Kept exactly as given: it is what the platform advertised, and the assertion names it verbatim. */
+function checkedAud(a: string, env: EnvName): string {
   if (a !== a.trim()) throw new LtiError(400, "bad_policy");
-  return checkedUrl(a, env).href;
+  checkedUrl(a, env);
+  return a;
+}
+
+/**
+ * A policy's two origins, as the URL parser reads them (host case, default port and every spelling resolved): the
+ * audience's (token_aud, or the token endpoint when there is none) and the token endpoint's. Stored beside the policy
+ * on every write; migration 0007's two unique indexes keep one client to one registration per origin.
+ */
+export function originsOf(p: Pick<Policy, "token_endpoint" | "token_aud">): { aud_origin: string; te_origin: string } {
+  return { aud_origin: new URL(p.token_aud ?? p.token_endpoint).origin, te_origin: new URL(p.token_endpoint).origin };
 }
 
 /** Validate a policy's shape and every URL in it (§2.2).  Throws on anything wrong. */
@@ -274,10 +284,9 @@ export function validatePolicy(v: unknown, env: EnvName): Policy {
     issuer: o.issuer,
     auth_endpoint: o.auth_endpoint,
     jwks_uri: o.jwks_uri,
-    // (normalized, as the URL parser writes them: host case and a default port can't make two names for one endpoint or
-    //  audience, which the one-client index (0007) compares as strings)
-    token_endpoint: checkedUrl(o.token_endpoint, env).href,
-    ...(o.token_aud !== undefined ? { token_aud: normalAud(o.token_aud, env) } : {}),
+    // (both exactly as given: an assertion names the advertised identifier; origins are compared through originsOf)
+    token_endpoint: o.token_endpoint,
+    ...(o.token_aud !== undefined ? { token_aud: checkedAud(o.token_aud, env) } : {}),
     service_origins: o.service_origins,
     framing_origins: o.framing_origins,
     ...(o.storage_origin !== undefined ? { storage_origin: o.storage_origin } : {}),

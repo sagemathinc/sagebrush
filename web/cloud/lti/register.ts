@@ -7,7 +7,7 @@ import { audit } from "./audit.ts";
 import { deploymentSize, guarded, insertRegistrationStmts, regSize, type Bootstrap, type D1, type OwnerKind } from "./db.ts";
 import { envName, type Env } from "./env.ts";
 import { registeredPage } from "./pages.ts";
-import { categoryHosts, checkedUrl, policyDigest, trustedFetch, validatePolicy, type Policy, type Preset } from "./policy.ts";
+import { categoryHosts, originsOf, checkedUrl, policyDigest, trustedFetch, validatePolicy, type Policy, type Preset } from "./policy.ts";
 import { byteLength, LtiError, randomHex, sha256Hex } from "./util.ts";
 
 type RegEnv = Env & Required<Pick<Env, "LTI_ORIGIN" | "LTI_DB" | "LTI_AUDIT" | "LTI_REG">>;
@@ -162,7 +162,7 @@ export async function register(req: Request, env: RegEnv): Promise<Response> {
     // step 7: pending, with its policy and deployment; the code is used up
     await guarded(() =>
       env.LTI_DB.batch([
-        env.LTI_DB.prepare("UPDATE registrations SET state = 'pending', iss = ?, client_id = ?, policy = ?, policy_version = 1, policy_digest = ?, size = ? WHERE rid = ? AND state = 'bootstrapping'").bind(policy.issuer, clientId, ps, digest, size, rid),
+        env.LTI_DB.prepare("UPDATE registrations SET state = 'pending', iss = ?, client_id = ?, policy = ?, policy_version = 1, policy_digest = ?, size = ?, aud_origin = ?, te_origin = ? WHERE rid = ? AND state = 'bootstrapping'").bind(policy.issuer, clientId, ps, digest, size, ...Object.values(originsOf(policy)), rid),
         ...(deployment ? [env.LTI_DB.prepare("INSERT INTO deployments (rid, deployment_id, size) VALUES (?, ?, ?)").bind(rid, deployment, deploymentSize(deployment))] : []),
         env.LTI_DB.prepare("DELETE FROM codes WHERE code_hash = ? AND rid = ?").bind(hash, rid),
       ]),

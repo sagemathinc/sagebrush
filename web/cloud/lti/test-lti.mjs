@@ -153,7 +153,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [
     { name: "lti", modules: true, script, compatibilityDate: "2026-10-01", bindings: { ...bindings, ENV: "vm-test" }, d1Databases: ["LTI_DB", "LTI_AUDIT", "LTI_CONTENT"], r2Buckets: ["LTI_BUNDLES"], durableObjects: objects, routes: ["lti.vmtest/*"], outboundService: platform, ratelimits: { LTI_PREAUTH: { namespace_id: "2001", simple: { limit: 100000, period: 60 } } } },
     // the same code as dev: .vmtest names are never fetched there (§2.2)
-    { name: "lti-dev", modules: true, script, compatibilityDate: "2026-10-01", bindings: { ...bindings, ENV: "dev", LTI_ORIGIN: "https://lti.devtest.example.org" }, d1Databases: ["LTI_DB_DEV", "LTI_AUDIT_DEV"].map((n) => n), durableObjects: objects, routes: ["lti.devtest.example.org/*"], outboundService: platform, ratelimits: { LTI_PREAUTH: { namespace_id: "2002", simple: { limit: 100000, period: 60 } } } },
+    { name: "lti-dev", modules: true, script, compatibilityDate: "2026-10-01", bindings: { ...bindings, ENV: "dev", LTI_ORIGIN: "https://lti.devtest.example.org" }, d1Databases: ["LTI_DB_DEV", "LTI_DB_M7A", "LTI_DB_M7B", "LTI_AUDIT_DEV"].map((n) => n), durableObjects: objects, routes: ["lti.devtest.example.org/*"], outboundService: platform, ratelimits: { LTI_PREAUTH: { namespace_id: "2002", simple: { limit: 100000, period: 60 } } } },
     // no per-IP limit bound: off
     { name: "lti-off", modules: true, script, compatibilityDate: "2026-10-01", bindings: { ...bindings, ENV: "vm-test" }, d1Databases: ["LTI_DB", "LTI_AUDIT", "LTI_CONTENT"], r2Buckets: ["LTI_BUNDLES"], durableObjects: objects, routes: ["off.vmtest/*"] },
     // Sagebrush's admin page's place: service bindings to each tool's LtiAdmin entrypoint (the only way to its operations)
@@ -334,7 +334,7 @@ ok(r.status === 400 && !seen.some(([u]) => u.includes("elsewhere")), "a discover
   Object.assign(audp, { authServer: "https://elsewhere.vmtest", tokenEndpoint: undefined, clientId: "aud-client-1" });
   const r1 = await reg(await audCode(), "https://aud.vmtest/config");
   const p1 = await polOf("aud-client-1");
-  ok(r1.status === 200 && p1?.token_aud === "https://elsewhere.vmtest/", `F1: an authorization_server on another origin is kept as the audience (${r1.status} ${JSON.stringify(p1?.token_aud)})`);
+  ok(r1.status === 200 && p1?.token_aud === "https://elsewhere.vmtest", `F1: an authorization_server on another origin is kept as the audience, exactly as advertised (${r1.status} ${JSON.stringify(p1?.token_aud)})`);
   const Z1 = (await zList()).find((x) => x.client_id === "aud-client-1");
   ok(Z1?.token_aud_other_origin === true, "F1: the approval form shows the audience is on another origin");
   const a1 = await admin("approve", { owner_ref: "ownerZ", rid: Z1.rid, policy_version: Z1.policy_version, policy_digest: Z1.policy_digest, actor_ref: "adminZ" });
@@ -396,6 +396,11 @@ ok(r.status === 400 && !seen.some(([u]) => u.includes("elsewhere")), "a discover
   for (let k = 0; k < 51; k++) many.push((await man("many-1", `https://m${k}.vmtest/token`, `ownerM${k}`)).status);
   const dup = await man("many-1", "https://m50.vmtest/token2", "ownerMx");
   ok(many.every((x) => x === 200) && dup.status === 409 && (await j(dup)).error === "client_id_taken" && (await live("many-1")) === 51, `F1: the 51st audience's duplicate is refused like the first (${dup.status}, ${await live("many-1")})`);
+  // one client at one token endpoint origin, whatever the audiences: A with an audience on another origin, then B with
+  // A's token endpoint and no audience
+  const ta = await admin("manual", { owner_ref: "ownerZ", owner_kind: "license", staff_ref: "staff1", client_id: "te-1", deployments: ["m-dep"], policy: { ...Z5.policy, issuer: "https://tea.vmtest", token_endpoint: "https://tex.vmtest/token", token_aud: "https://tey.vmtest/" } });
+  const tb = await admin("manual", { owner_ref: "ownerZ", owner_kind: "license", staff_ref: "staff1", client_id: "te-1", deployments: ["m-dep"], policy: { ...Z5.policy, issuer: "https://teb.vmtest", token_endpoint: "https://tex.vmtest/token2" } });
+  ok(ta.status === 200 && tb.status === 409 && (await j(tb)).error === "client_id_taken", `F1: a client_id taken at a token endpoint origin is refused, whatever the audiences (${ta.status}, ${tb.status})`);
   // a revoked registration still holds its client (security hardening): a revoked client can't be taken over
   const held = await db.prepare("SELECT rid, owner_ref FROM registrations WHERE client_id = 'race-1'").first();
   await admin("revoke", { owner_ref: held.owner_ref, rid: held.rid, actor_ref: "staff1" });
@@ -2292,6 +2297,16 @@ async function sessionFor(sub, context) {
     await db.prepare("UPDATE registrations SET policy = ?, size = ? WHERE rid = ?").bind(row.policy, row.size, R1.rid).run();
     const back = await ags("drain");
     ok(unsigned && back.left === 0 && agsP.scores.at(-1).scoreGiven === 4, `F1: a stored audience on another origin: no assertion is signed or sent, and the score waits; with the policy restored it is delivered (${unsigned}, ${back.left})`);
+    // ...a staff approval of another digest is none
+    const rr = await db.prepare("SELECT policy, size, staff_digest FROM registrations WHERE rid = ?").bind(R1.rid).first();
+    await db.prepare("UPDATE registrations SET policy = ?, size = ?, staff_digest = ? WHERE rid = ?").bind(odd, rr.size + blen(odd) - blen(rr.policy), "f".repeat(64), R1.rid).run();
+    const t9 = agsP.tokenReqs.length;
+    await queue({ score: 3 });
+    await ags("drain", "&n=1");
+    const otherDigest = agsP.tokenReqs.length === t9;
+    await db.prepare("UPDATE registrations SET policy = ?, size = ?, staff_digest = ? WHERE rid = ?").bind(rr.policy, rr.size, rr.staff_digest, R1.rid).run();
+    await ags("drain");
+    ok(otherDigest, "F1: a staff approval of another digest than the approved one: no assertion is signed for the other-origin audience");
     // ...and with that exact policy staff-approved, the assertion is signed for it (the platform decides whether it answers)
     const r2 = await db.prepare("SELECT policy, size, staff_digest, approved_digest FROM registrations WHERE rid = ?").bind(R1.rid).first();
     await db.prepare("UPDATE registrations SET policy = ?, size = ?, staff_digest = approved_digest WHERE rid = ?").bind(odd, r2.size + blen(odd) - blen(r2.policy), R1.rid).run();
@@ -2412,6 +2427,46 @@ async function sessionFor(sub, context) {
 
 // the flag: without the per-IP limit bound, the tool is off
 ok((await at("https://off.vmtest", "/lti/jwks")).status === 404, "without LTI_PREAUTH every route is a 404");
+
+// ---- 0007 fills the two origins of the rows before it, as the URL parser reads them, and its indexes hold one client
+// to one registration per origin: bare audiences on two origins are two clients; a legacy spelling of one origin
+// (case, :443) and a canonical one are the same, so 0007 refuses the pair and changes nothing
+{
+  const fresh = async (name) => {
+    const d = await mf.getD1Database(name, "lti-dev");
+    const dir = join(here, "migrations");
+    for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql") && f < "0007").sort())
+      for (const s of splitSql(readFileSync(join(dir, f), "utf8"))) await d.prepare(s).run();
+    return d;
+  };
+  const row = async (d, rid, client, policy) => {
+    const owner = "o" + rid.slice(0, 4), iss = "https://i" + rid.slice(0, 4) + ".vmtest", boot = "{}", ps = JSON.stringify(policy);
+    const blen = (x) => Buffer.byteLength(x, "utf8");
+    const size = 32 + blen(owner) + 16 + 16 + blen(iss) + blen(client) + 16 + blen(boot) + blen(ps) + 8 + 3 * 64 + 8;
+    await d.prepare("INSERT INTO quota (scope, kind, cap_count, cap_bytes) VALUES (?, 'placements', 10000, 10240000)").bind(rid).run().catch(() => {});
+    await d.prepare("INSERT INTO registrations (rid, owner_ref, owner_kind, state, iss, client_id, preset, bootstrap, policy, policy_version, created, size) VALUES (?, ?, 'license', 'approved', ?, ?, NULL, ?, ?, 1, 0, ?)").bind(rid, owner, iss, client, boot, ps, size).run();
+  };
+  const m7 = async (d) => {
+    try {
+      for (const s of splitSql(readFileSync(join(here, "migrations", "0007_client_aud.sql"), "utf8"))) await d.prepare(s).run();
+      return "ok";
+    } catch (e) {
+      return String(e?.message ?? e);
+    }
+  };
+  const d1 = await fresh("LTI_DB_M7A");
+  await row(d1, "a".repeat(32), "legacy-1", { token_endpoint: "https://t1.vmtest/token", token_aud: "https://a1.vmtest" });
+  await row(d1, "b".repeat(32), "legacy-1", { token_endpoint: "https://t2.vmtest/token", token_aud: "https://a2.vmtest" });
+  const r1 = await m7(d1);
+  const o1 = (await d1.prepare("SELECT aud_origin, te_origin FROM registrations ORDER BY rid").all()).results;
+  ok(r1 === "ok" && o1[0].aud_origin === "https://a1.vmtest" && o1[1].aud_origin === "https://a2.vmtest" && o1[0].te_origin === "https://t1.vmtest", `0007: bare audiences on two origins are two clients, and their origins are filled (${r1}, ${JSON.stringify(o1)})`);
+  const d2 = await fresh("LTI_DB_M7B");
+  await row(d2, "c".repeat(32), "legacy-2", { token_endpoint: "https://LMS.vmtest:443/token" });
+  await row(d2, "d".repeat(32), "legacy-2", { token_endpoint: "https://lms.vmtest/token" });
+  const r2 = await m7(d2);
+  const cols = (await d2.prepare("SELECT name FROM pragma_table_info('registrations') WHERE name IN ('aud_origin', 'te_origin')").all()).results.length;
+  ok(r2 !== "ok" && /UNIQUE/.test(r2), `0007: a legacy spelling (case, :443) and a canonical one of one origin, one client: refused (${r2.slice(0, 80)}; columns now ${cols})`);
+}
 
 // ---- 0006 repairs a placements counter that 0004's trigger overcharged: on a database migrated to 0005, three
 // refreshes of one placement leave the counter at 3; 0006 sets it back to the one row

@@ -2,7 +2,7 @@
 // admission is a trigger (migrations/0001_registry.sql); this file computes the
 // encoded sizes those triggers check and keeps the statements in one place.
 
-import type { Policy, Preset } from "./policy.ts";
+import { originsOf, type Policy, type Preset } from "./policy.ts";
 import { byteLength, LtiError } from "./util.ts";
 
 export interface D1Result<T = unknown> { results: T[]; meta: { changes: number; rows_read?: number; rows_written?: number } }
@@ -95,8 +95,8 @@ export function insertRegistrationStmts(db: D1, r: Omit<Registration, "bootstrap
   return [
     ...PER_REG_QUOTA.map(([kind, c, b]) => db.prepare("INSERT INTO quota (scope, kind, cap_count, cap_bytes) VALUES (?, ?, ?, ?)").bind(r.rid, kind, c, b)),
     db
-      .prepare("INSERT INTO registrations (rid, owner_ref, owner_kind, state, iss, client_id, preset, bootstrap, policy, policy_version, policy_digest, staff_digest, approved_digest, created, size) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(r.rid, r.owner_ref, r.owner_kind, r.state, r.iss, r.client_id, r.preset, r.bootstrap, r.policy, r.policy_version, r.policy_digest, r.staff_digest, r.approved_digest, r.created, size),
+      .prepare("INSERT INTO registrations (rid, owner_ref, owner_kind, state, iss, client_id, preset, bootstrap, policy, policy_version, policy_digest, staff_digest, approved_digest, created, size, aud_origin, te_origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(r.rid, r.owner_ref, r.owner_kind, r.state, r.iss, r.client_id, r.preset, r.bootstrap, r.policy, r.policy_version, r.policy_digest, r.staff_digest, r.approved_digest, r.created, size, ...(r.policy === null ? [null, null] : Object.values(originsOf(JSON.parse(r.policy) as Policy)))),
   ];
 }
 
@@ -112,8 +112,8 @@ export function isQuota(e: unknown): boolean {
  */
 export class DbRefusal extends LtiError {}
 const TRIGGER_ABORT = /^D1_ERROR: (quota|owner_immutable): SQLITE_CONSTRAINT(?: \(extended: SQLITE_CONSTRAINT_TRIGGER\))?$/;
-/** 0007's one-client index: a client_id with an audience another live registration already signs for. */
-const CLIENT_AUD_ABORT = /^D1_ERROR: UNIQUE constraint failed: index 'registrations_client_aud': SQLITE_CONSTRAINT(?: \(extended: SQLITE_CONSTRAINT_UNIQUE\))?$/;
+/** 0007's one-client indexes: a client_id another registration holds at that audience origin or token endpoint origin. */
+const CLIENT_AUD_ABORT = /^D1_ERROR: UNIQUE constraint failed: registrations\.client_id, registrations\.(?:aud_origin|te_origin): SQLITE_CONSTRAINT(?: \(extended: SQLITE_CONSTRAINT_UNIQUE\))?$/;
 const UNIQUE_ABORT = /^D1_ERROR: UNIQUE constraint failed: [a-z_]+\.[a-z_]+(?:, [a-z_]+\.[a-z_]+)*: SQLITE_CONSTRAINT(?: \(extended: SQLITE_CONSTRAINT_(?:UNIQUE|PRIMARYKEY)\))?$/;
 /** The confirmed refusal a D1 error message proves, if it is exactly one of SQLite's abort forms; otherwise null. */
 export function confirmedRefusal(message: string): "quota" | "owner_immutable" | "exists" | "client_id_taken" | null {

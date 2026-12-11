@@ -9,7 +9,7 @@ import { contentRead, gateOf, type ContentEnv } from "./content.ts";
 import type { Stmt, WriteResult } from "./gate.ts";
 import { getRegistration, guarded, insertRegistrationStmts, codeSize, deploymentSize, listForOwner, regSize, type Bootstrap, type D1, type OwnerKind } from "./db.ts";
 import { envName, type Env } from "./env.ts";
-import { audOnTokenOrigin, checkedUrl, matchesPreset, policyDigest, presetHosts, PRESETS, validatePolicy, type Preset } from "./policy.ts";
+import { audOnTokenOrigin, checkedUrl, matchesPreset, originsOf, policyDigest, presetHosts, PRESETS, validatePolicy, type Preset } from "./policy.ts";
 import { byteLength, derivedKey, fail, json, LtiError, randomHex, sha256Hex, testGate } from "./util.ts";
 
 export const CODE_MS = 24 * 3600_000;
@@ -119,8 +119,8 @@ async function editPolicy(b: Record<string, unknown>, env: AdminEnv): Promise<Re
   await audit(env.LTI_AUDIT, { action: "registration.policy", actor_ref: b.staff_ref, owner_ref: r.owner_ref, rid: r.rid, detail: { policy_version: r.policy_version + 1, policy_digest: digest } });
   await testGate("policy_update");
   const res = await guarded(() =>
-    env.LTI_DB.prepare("UPDATE registrations SET policy = ?, iss = ?, policy_version = policy_version + 1, policy_digest = ?, staff_digest = NULL, approved_digest = NULL, state = 'pending', size = ? WHERE rid = ? AND policy_version = ? AND state = ? AND state <> 'revoked' RETURNING rid")
-      .bind(ps, p.issuer, digest, size, r.rid, r.policy_version, r.state).all(),
+    env.LTI_DB.prepare("UPDATE registrations SET policy = ?, iss = ?, policy_version = policy_version + 1, policy_digest = ?, staff_digest = NULL, approved_digest = NULL, state = 'pending', size = ?, aud_origin = ?, te_origin = ? WHERE rid = ? AND policy_version = ? AND state = ? AND state <> 'revoked' RETURNING rid")
+      .bind(ps, p.issuer, digest, size, ...Object.values(originsOf(p)), r.rid, r.policy_version, r.state).all(),
   );
   // (RETURNING, not meta.changes: D1 counts the quota triggers' writes too)
   if (res.results.length !== 1) throw new LtiError(409, "stale_policy");
