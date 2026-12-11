@@ -27,6 +27,9 @@ function equal(got: any, want: any): boolean {
   return Object.is(got, want);
 }
 function check(got: any, want: any, known?: { reason: string; observed: any }): "match" | "KNOWN" {
+  // #3921: the Legend is observed before (and apart from) the artist data, so a case whose artist observation is
+  // KNOWN still compares its legend with seaborn's; no KNOWN entry covers a legend that differs.
+  if ("legend" in got && "legend" in want) assert.ok(equal(got.legend, want.legend), "legend differs from seaborn's");
   if (equal(got, want)) return "match";
   assert.ok(known, "unmarked mismatch");
   assert.deepEqual(got, known.observed, "KNOWN drift; replay the real reference before updating");
@@ -36,6 +39,24 @@ const number = (x: number) => { const b = Buffer.alloc(8); b.writeDoubleBE(x); r
 test("seaborn 001 matcher: values, counts, structure, warnings and KNOWN controls", () => {
   assert.ok(equal(number(1), number(1 + 1e-14)));
   for (const [a, b] of [[number(1.01), number(1)], [number(0), number(-0)], [number(Infinity), number(3)], [[1], [1, 2]], [{ counts: [3] }, { counts: [4] }], [{ warnings: [] }, { warnings: ["warning"] }]]) assert.ok(!equal(a, b));
+  // #3921: legend_labels reads the Axes' labelled handles even when no Legend exists, so the Legend itself is observed.
+  const shown = { visible: true, title: "", labels: ["a", "b"] };
+  const drawn = { id: "c", legend: shown, value: { legend_labels: ["a", "b"] } };
+  assert.ok(!equal({ ...drawn, legend: null }, drawn), "a missing legend is a mismatch");
+  assert.ok(!equal({ ...drawn, legend: shown }, { ...drawn, legend: null }), "an extra legend is a mismatch");
+  assert.ok(!equal({ ...drawn, legend: { ...shown, labels: ["a"] } }, drawn));
+  assert.ok(!equal({ ...drawn, legend: { ...shown, labels: ["b", "a"] } }, drawn));
+  assert.ok(!equal({ ...drawn, legend: { ...shown, title: "hue" } }, drawn));
+  assert.ok(!equal({ ...drawn, legend: { ...shown, visible: false } }, drawn), "a hidden legend is a mismatch");
+  // The artist observation fails (as Axes.lines does today) and the legend is missing: KNOWN pins the artist gap only.
+  const gap = { id: "c", error: { class: "AttributeError", message: "lines", phase: "observation" }, legend: shown };
+  assert.equal(check(gap, drawn, { reason: "gap", observed: gap }), "KNOWN");
+  const lost = { ...gap, legend: null };
+  assert.throws(() => check(lost, drawn, { reason: "gap", observed: gap }), /legend differs/);
+  assert.throws(() => check(lost, drawn, { reason: "gap", observed: lost }), /legend differs/, "a KNOWN entry cannot pin a missing legend");
+  const golden = read("golden.json"), scatter = golden.cases.find((c: any) => c.id === "SNS-scatter-016");
+  assert.deepEqual(scatter.legend, shown, "the reference records seaborn's hue legend");
+  assert.ok(golden.cases.every((c: any) => ("error" in c) !== ("legend" in c)), "every reference observation records its Legend or null");
   const want = { id: "control", value: [number(1)] }, wrong = { id: "control", value: [number(2)] };
   assert.throws(() => check(wrong, want), /unmarked mismatch/);
   const known = { reason: "control", observed: wrong };
