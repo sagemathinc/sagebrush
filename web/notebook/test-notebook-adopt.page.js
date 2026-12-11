@@ -42,7 +42,7 @@ window.run = async () => {
     t.nb.adopt(doc("x = 3")); await sleep(20);
     const before = t.counts().changes;
     t.nb.applyRemote(doc("x = 4"), true); await sleep(700);
-    out.adopt = { conflicts: conflicts(t.nb), text: t.nb.cells()[0].ta.value, changes: t.counts().changes - before };
+    out.adopt = { conflicts: conflicts(t.nb), text: t.nb.cells()[0].ta.value, changes: t.counts().changes - before, total: t.counts().changes };
     await t.done();
   }
   // (typed then undone before the 500 ms save: "dirty", but no "change")

@@ -65,6 +65,7 @@ try {
   check(r?.undo?.changes === 0 && r.undo.dirty > 0, "an edit typed then undone before the save: \"dirty\" but no \"change\"", r?.undo);
   check(r?.edit?.changes === 1, "an edit kept: one \"change\"", r?.edit);
   check(r?.replace?.changes === 1 && r.replace.text === "x = 0", "replace (a revert): one \"change\", with the replaced document", r?.replace);
+  check(r?.adopt?.total === 0, "the Reload itself (adopt, over an edit not yet saved) fires no \"change\": nothing counted, nothing saved", r?.adopt);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
