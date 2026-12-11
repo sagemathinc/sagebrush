@@ -4911,6 +4911,26 @@ def einsum(subscripts, *operands, optimize=False):
         if len(ops) == 2 and _builtins.all(op.dtype.kind in "biuf" for op in ops):
             a_term, b_term = ins.split(",")
             return _bmm_einsum(b_term + "," + a_term + "->" + out, ops[1], ops[0])
+        # (three or more operands, a letter summed: NumPy's path of contractions (einsum_path's greedy or optimal,
+        # its memory limit the largest operand or output), each pair by bmm_einsum and any other step by its plain
+        # einsum, so each intermediate, and the result, are laid out as NumPy's. Not complex operands, as above)
+        path = _einsum_opt_path(ins, out, sizes, ops, optimize)
+        if path is not None and _builtins.all(op.dtype.kind in "biuf" for op in ops):
+            terms, pending = ins.split(","), list(ops)
+            for num, inds in enumerate(path):
+                inds = tuple(sorted(inds, reverse=True))
+                tmp = [pending.pop(x) for x in inds]
+                tmp_terms = [terms.pop(x) for x in inds]
+                if num == len(path) - 1:
+                    res = out
+                else:
+                    keep = set(out).union(*[set(t) for t in terms])
+                    res = "".join(sorted(set("".join(tmp_terms)) & keep, key=lambda c: (sizes[c], c)))
+                eq = ",".join(tmp_terms) + "->" + res
+                pending.append(_bmm_einsum(eq, tmp[0], tmp[1]) if len(tmp) == 2 else einsum(eq, *tmp))
+                terms.append(res)
+            # (as NumPy's: the last step's result as it is, a 0-d matmul product left a 0-d array)
+            return pending[0]
     ins = ins.split(",")
     # (NumPy's checks, in its order and words: the operand count (its two messages as NumPy has them), then each
     # operand's subscripts against its dimensions, then the output's letters)
@@ -4981,8 +5001,11 @@ def einsum(subscripts, *operands, optimize=False):
     # laid out as NumPy allocates it. Not an optimized einsum of three or more operands, whose path of pairwise
     # contractions is not followed here, nor an optimized complex one of two, whose matmul is zgemv's or cgemv's:
     # those are summed as before)
-    if numeric and not viewed and common.kind in "fc" and not (optimize and len(ops) > 2 and set(out) != set(letters)) \
-            and not (optimize and len(ops) == 2 and common.kind == "c"):
+    # (summed as before: an optimized complex contraction, its products and sums left as they come out, transposed to
+    # the output, as before; NumPy's matmul of its path's last step leaves its result much the same way)
+    summed_before = optimize and ((len(ops) > 2 and set(out) != set(letters)) or (len(ops) == 2 and common is not None
+                                                                                   and common.kind == "c"))
+    if numeric and not viewed and common.kind in "fc" and not summed_before:
         return _np.einsum_sop(ops, ",".join(ins) + "->" + out, common)
     acc = None
     for spec, op in zip(ins, ops):
@@ -5000,11 +5023,116 @@ def einsum(subscripts, *operands, optimize=False):
         r = transpose(r, [remaining.index(c) for c in out])
     # (a result computed, not a lone operand's view: a fresh array owning its data, laid out as NumPy's einsum
     # allocates it)
-    if not viewed and numeric:
+    if not viewed and numeric and not summed_before:
         r = _np.einsum_laid(r, ops, ",".join(ins) + "->" + out)
-    if not viewed and r.base is not None:
+    if not viewed and r.base is not None and not summed_before:
         r = _np.copy_k(r)
     return r if r.ndim else r[()]
+
+
+def _einsum_opt_path(ins, out, sizes, ops, optimize):
+    # (einsum_path's path, numpy/_core/einsumfunc.py (NumPy 2.5.1, BSD-3-Clause): None for one or two operands, where
+    # every letter is kept, or where the optimize argument is not one followed here; else a list of tuples of operand
+    # positions)
+    import itertools as _it
+    terms = ins.split(",")
+    if len(terms) < 3:
+        return None
+    kind, limit = optimize, None
+    if kind is True:
+        kind = "greedy"
+    if isinstance(kind, (list, tuple)) and len(kind) and kind[0] == "einsum_path":
+        return [tuple(p) for p in kind[1:]]
+    if isinstance(kind, (list, tuple)) and len(kind) == 2 and isinstance(kind[0], str) \
+            and isinstance(kind[1], (int, float)) and not isinstance(kind[1], bool):
+        kind, limit = kind[0], int(kind[1])
+    if kind not in ("greedy", "optimal"):
+        return None
+    sets, oset = [set(t) for t in terms], set(out)
+    if set("".join(terms)) == oset:
+        return None
+    def size(ix):
+        n = 1
+        for c in ix:
+            n *= sizes[c]
+        return n
+    if limit is None:
+        limit = _builtins.max(size(t) for t in terms + [out])
+    def flops(contract, inner, nterms):
+        f = _builtins.max(1, nterms - 1)
+        return size(contract) * (f + 1 if inner else f)
+    def find(pos, isets):
+        contract, remain, rest = set(), set(oset), []
+        for i, s in enumerate(isets):
+            if i in pos:
+                contract |= s
+            else:
+                rest.append(s)
+                remain |= s
+        new = remain & contract
+        rest.append(new)
+        return new, rest, contract - new, contract
+    n = len(sets)
+    if kind == "optimal":
+        full = [(0, [], sets)]
+        for it in range(n - 1):
+            results = []
+            for cost, positions, remaining in full:
+                for con in _it.combinations(range(n - it), 2):
+                    new, nsets, removed, contract = find(con, remaining)
+                    if size(new) > limit:
+                        continue
+                    results.append((cost + flops(contract, removed, len(con)), positions + [con], nsets))
+            if results:
+                full = results
+            else:
+                return _builtins.min(full, key=lambda x: x[0])[1] + [tuple(range(n - it))]
+        return _builtins.min(full, key=lambda x: x[0])[1]
+    _, _, removed, contract = find(range(n), sets)
+    naive = flops(contract, removed, n)
+    def parse(pos, isets, path_cost):
+        new, nsets, removed, contract = find(pos, isets)
+        nsize = size(new)
+        if nsize > limit:
+            return None
+        cost = flops(contract, removed, len(pos))
+        if path_cost + cost > naive:
+            return None
+        return [(-(_builtins.sum(size(isets[p]) for p in pos) - nsize), cost), pos, nsets]
+    combos = _it.combinations(range(n), 2)
+    known, path, path_cost = [], [], 0
+    for it in range(n - 1):
+        for pos in combos:
+            if sets[pos[0]].isdisjoint(sets[pos[1]]):
+                continue
+            r = parse(pos, sets, path_cost)
+            if r is not None:
+                known.append(r)
+        if not known:
+            for pos in _it.combinations(range(len(sets)), 2):
+                r = parse(pos, sets, path_cost)
+                if r is not None:
+                    known.append(r)
+            if not known:
+                path.append(tuple(range(len(sets))))
+                break
+        best = _builtins.min(known, key=lambda x: x[0])
+        bx, by = best[1]
+        moved = []
+        for cost, (x, y), csets in known:
+            if x in best[1] or y in best[1]:
+                continue
+            del csets[by - int(by > x) - int(by > y)]
+            del csets[bx - int(bx > x) - int(bx > y)]
+            csets.insert(-1, best[2][-1])
+            moved.append((cost, (x - int(x > bx) - int(x > by), y - int(y > bx) - int(y > by)), csets))
+        known = moved
+        sets = best[2]
+        last = len(sets) - 1
+        combos = ((i, last) for i in range(last))
+        path.append(best[1])
+        path_cost += best[0][1]
+    return path
 
 
 def _bmm_einsum(eq, a, b):

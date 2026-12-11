@@ -368,3 +368,57 @@ for s, x, y in lay_ops:
     for opt in (True, 'greedy', 'optimal'):
         r = np.einsum(s, x, y, optimize=opt)
         print(s, opt, r.dtype, r.shape, r.strides, r.flags.owndata, r.base is None, show(r))
+def chain_show(r):
+    return [str(float(v)) for v in np.asarray(r, float).ravel()]
+# (optimized chains of two to four operands: each intermediate and the result laid out as NumPy's path makes them;
+# numeric-review's witness first)
+def chain_lay(x, how):
+    if how == 'T':
+        return x.T.copy().T
+    if how == 'F':
+        return np.asfortranarray(x)
+    if how == 'R':
+        return x[::-1]
+    if how == 'RC':
+        return x[:, ::-1] if x.ndim > 1 else x[::-1]
+    return x
+ch_a = np.asfortranarray(np.arange(6.).reshape(2, 3)); ch_b = np.arange(6.).reshape(3, 2)
+ch_c = np.asfortranarray(np.arange(4.).reshape(2, 2))
+for opt in (False, True, 'greedy', 'optimal'):
+    r = np.einsum("ij,jk,kl->il", ch_a, ch_b, ch_c, optimize=opt)
+    print(opt, r.strides, r.flags.c_contiguous, r.flags.f_contiguous, chain_show(r))
+chains = [
+    ('ij,jk->ik', [(2, 3), (3, 4)]), ('ij,jk->ki', [(2, 3), (3, 4)]), ('ij,kl->lijk', [(2, 3), (2, 2)]),
+    ('ij,jk,kl->il', [(2, 3), (3, 2), (2, 2)]), ('ij,jk,kl->li', [(2, 3), (3, 4), (4, 5)]),
+    ('ij,jk,kl->ijkl', [(2, 3), (3, 2), (2, 2)]), ('ij,jk,kl->lkj', [(2, 3), (3, 4), (4, 2)]),
+    ('ij,jk,ki->i', [(3, 4), (4, 2), (2, 3)]), ('ij,jk,kl->', [(2, 3), (3, 4), (4, 2)]),
+    ('ijk,jl,kl->il', [(2, 3, 4), (3, 5), (4, 5)]), ('ab,bc,cd,de->ae', [(2, 3), (3, 4), (4, 5), (5, 2)]),
+    ('ab,bc,cd,de->ea', [(5, 3), (3, 4), (4, 2), (2, 6)]), ('ab,bc,cd,de->bd', [(2, 3), (3, 4), (4, 5), (5, 2)]),
+    ('ab,ac,ad,ae->bcde', [(2, 2), (2, 3), (2, 2), (2, 3)]), ('ia,ib,ic,id->abcd', [(3, 2), (3, 2), (3, 2), (3, 2)]),
+    ('ij,j,jk->ik', [(3, 4), (4,), (4, 2)]), ('i,ij,j->', [(3,), (3, 4), (4,)]), ('bij,bjk,bkl->bil', [(2, 3, 4), (2, 4, 3), (2, 3, 2)]),
+    ('ij,ik,il->jkl', [(4, 2), (4, 3), (4, 2)]), ('ij,jk,kl,lm->mi', [(2, 3), (3, 2), (2, 4), (4, 3)]),
+]
+hows = ['C', 'T', 'F', 'R', 'RC']
+k = 0
+for s, shapes in chains:
+    for opt in (True, 'greedy', 'optimal'):
+        for h in range(len(hows)):
+            ops = [chain_lay(np.arange(1., 1. + np.prod(sh)).reshape(sh) % 7 - 3, hows[(h + i) % len(hows)])
+                   for i, sh in enumerate(shapes)]
+            r = np.einsum(s, *ops, optimize=opt)
+            kind = type(r).__name__
+            r = np.asarray(r)
+            print(s, opt, hows[h], kind, r.dtype, r.shape, r.strides, r.flags.c_contiguous, r.flags.f_contiguous,
+                  r.flags.owndata, chain_show(r))
+for dt in (np.int64, np.float32, np.bool_):
+    for s, shapes in chains[3:9]:
+        ops = [chain_lay((np.arange(1., 1. + np.prod(sh)).reshape(sh) % 5).astype(dt), hows[(i + 2) % 5])
+               for i, sh in enumerate(shapes)]
+        for opt in (True, 'optimal'):
+            r = np.asarray(np.einsum(s, *ops, optimize=opt))
+            print(s, opt, dt.__name__, r.dtype, r.shape, r.strides, r.flags.c_contiguous, r.flags.f_contiguous, chain_show(r))
+# (a memory limit and an explicit path, as einsum_path takes them)
+ops = [np.ones((2, 3)), np.ones((3, 4)).T.copy().T, np.asfortranarray(np.ones((4, 2)))]
+for opt in (('greedy', 8), ('optimal', 1), ['einsum_path', (1, 2), (0, 1)], ['einsum_path', (0, 1, 2)]):
+    r = np.einsum('ij,jk,kl->il', *ops, optimize=opt)
+    print(opt, r.strides, r.flags.c_contiguous, r.flags.f_contiguous, chain_show(r))
