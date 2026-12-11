@@ -21,3 +21,8 @@ for f, x0 in [(x**2 + 1, 1), (x**2 + 1, 0.5), (1/x, 1)]:
     except ValueError as e:
         m = str(e)
         print("ValueError", m.split(" (")[0], "|", m.split("\n")[-1])
+# a multiple root: SymPy stops at its secant's 30th step or its tolerance (TESTS review of #12095)
+print(nsolve(x**3, 1))
+print(nsolve(x**2 - Rational(1, 10**20), 1))
+print(nsolve(x**4, 1))
+print(nsolve(x**2, 0.5))

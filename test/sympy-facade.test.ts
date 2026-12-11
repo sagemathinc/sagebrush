@@ -795,6 +795,10 @@ for f, x0 in [(x**2 + 1, 1), (x**2 + 1, 0.5), (1/x, 1)]:
     except ValueError as e:
         m = str(e)
         print("ValueError", m.split(" (")[0], "|", m.split("\\n")[-1])
+print(nsolve(x**3, 1))
+print(nsolve(x**2 - Rational(1, 10**20), 1))
+print(nsolve(x**4, 1))
+print(nsolve(x**2, 0.5))
 `);
   assert.equal(out, [
     "84.5805206973553 Float",
@@ -808,5 +812,9 @@ for f, x0 in [(x**2 + 1, 1), (x**2 + 1, 0.5), (1/x, 1)]:
     "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
     "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
     "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
+    "0.000224835521515931",
+    "5.23819328088735e-7",
+    "0.00267117593442144",
+    "2.89092092791624e-7",
   ].join("\n") + "\n");
 });
