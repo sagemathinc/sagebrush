@@ -1646,6 +1646,14 @@ def primitive_root(n, check=True):
 
 # ------------------------------------------------------------------ polynomials over F_p (ints)
 
+def _is_int_literal(t):
+    try:
+        int(t, 0)
+        return True
+    except ValueError:
+        return False
+
+
 def _eval_str(x, name, gen, const):
     """Evaluate a string in the generator `name`, with its integer literals
     made constants of the target ring by `const` (exponents excepted): plain
@@ -1686,9 +1694,14 @@ def _eval_str(x, name, gen, const):
     for kind, t in toks:
         in_exponent = expo or depth > 0
         if kind == "num" and not in_exponent:
-            if not t.isdigit():
+            if t.isdigit():
+                out.append("__c(%s)" % t)
+            elif t[:2].lower() in ("0x", "0o", "0b") and _is_int_literal(t):
+                # (a hexadecimal, octal or binary literal is its integer, as
+                # Sage reads it: K('0x3'); audit B1903 #18)
+                out.append("__c(%d)" % int(t, 0))
+            else:
                 raise TypeError("unable to convert %r: %r is not an integer" % (x, t))
-            out.append("__c(%s)" % t)
         else:
             out.append(t)
         if kind == "sp":
@@ -2308,7 +2321,14 @@ class FiniteField_ext:
 
             sage: k('1/2')  # sagebrush only
             2
+
+        None is 0, and an integer string may be hexadecimal::
+
+            sage: K = GF(4, 'a'); K(None), K('0x3'), k('0x10')
+            (0, 1, 1)
         """
+        if x is None:
+            return self.zero()
         if isinstance(x, FiniteFieldElement):
             if x._parent is self:
                 return x
@@ -2326,6 +2346,13 @@ class FiniteField_ext:
             return self._make([int(x)])
         if isinstance(x, _F):
             return self._make([int(self._prime_field(x))])
+        if type(x).__name__ in ("Vector", "FFVector") and hasattr(x, "base_ring"):
+            # (a vector is its coordinates over the prime field: Sage's
+            # conversion takes one of GF(p)^n only, not a vector over ZZ or
+            # of another length; audit B1903 #10)
+            if x.base_ring() is not self._prime_field or len(x) != self._n:
+                raise TypeError("unable to convert %r to %r" % (x, self))
+            return self._reduce([int(c) for c in x])
         if isinstance(x, (list, tuple)):
             return self._reduce([int(GF(self._p)(c)) for c in x])
         if type(x).__name__ == "Expression" and _is_symbolic(x):
@@ -2450,13 +2477,43 @@ class FiniteField_ext:
                 self._small_gen = first(a * a + b * a + c for b in cs for c in [0] + cs)
         return self._small_gen
 
+    def from_integer(self, n, reverse=False):
+        """The element whose base-p digits, constant first, are those of n
+        (0 <= n < q); with reverse, the digits are the coefficients from the
+        top (the inverse of to_integer(reverse=True)).
+
+        EXAMPLES::
+
+            sage: K.<a> = GF(4); K.from_integer(2), K.from_integer(2, reverse=True)
+            (a, 1)
+            sage: k.<b> = GF(9); k.from_integer(7), k.from_integer(7).to_integer()
+            (2*b + 1, 7)
+        """
+        n = int(n)
+        if not 0 <= n < self._q:
+            raise ValueError("n must be between 0 and self.order()")
+        c = []
+        for _ in range(self._n):
+            n, d = divmod(n, self._p)
+            c.append(d)
+        return self._make(c[::-1] if reverse else c)
+
     def __iter__(self):
-        """0, then the powers of the generator (Sage's order), or all
-        polynomials when the modulus is not primitive."""
+        """0, then the powers of the generator (Sage's order below 2^16
+        elements, its givaro fields), or all polynomials in the order of
+        to_integer (Sage's generic order, its fields of 2^16 elements or more,
+        and here a modulus that is not primitive).
+
+        EXAMPLES::
+
+            sage: from itertools import islice
+            sage: [x.to_integer() for x in islice(GF(2^16, 'b'), 4)]
+            [0, 1, 2, 3]
+        """
         yield self.zero()
-        if self._primitive is None:
+        if self._primitive is None and self._q < 2 ** 16:
             self.multiplicative_generator()
-        if self._primitive:
+        if self._primitive and self._q < 2 ** 16:
             g = self.gen()
             x = g
             for _ in range(self._q - 1):
@@ -2771,18 +2828,46 @@ class FiniteFieldElement:
 
     _vector_ = list
 
-    def to_integer(self):
-        """sum c_i p^i.
+    def __getitem__(self, i):
+        """The coefficient of the generator's i-th power (as in list(), so
+        that list(a) is its coefficients and vector(a) its vector).
+
+        EXAMPLES::
+
+            sage: K.<a> = GF(4); a[0], a[1], list(a), vector(a)
+            (0, 1, [0, 1], (0, 1))
+        """
+        if isinstance(i, bool) or not isinstance(i, (int, slice)) and not hasattr(i, "__index__"):
+            raise TypeError("an index must be an integer, not %s" % type(i).__name__)
+        return self.list()[i if isinstance(i, slice) else int(i)]
+
+    def to_integer(self, reverse=False):
+        """sum c_i p^i (with reverse, the coefficients read from the top:
+        sum c_(n-1-i) p^i).
 
         EXAMPLES::
 
             sage: k.<a> = GF(9); (2*a + 1).to_integer()
             7
+            sage: K.<a> = GF(4); a.to_integer(), a.to_integer(reverse=True)
+            (2, 1)
         """
         p = self._parent._p
-        return _Integer(sum(c * p ** i for i, c in enumerate(self._c)))
+        c = reversed(self._c) if reverse else self._c
+        return _Integer(sum(x * p ** i for i, x in enumerate(c)))
 
-    integer_representation = to_integer
+    def __int__(self):
+        """The integer of an element of the prime field (a TypeError for one
+        outside it).
+
+        EXAMPLES::
+
+            sage: K.<a> = GF(4); int(K(1)), int(K(0))
+            (1, 0)
+        """
+        if any(self._c[1:]):
+            raise TypeError("Cannot coerce element to an integer.")
+        return int(self._c[0])
 
     def frobenius(self, k=1):
         """self^(p^k).
@@ -3041,6 +3126,14 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
         sage: F.<z> = GF(3^4); z^80
         1
 
+    A list of integers is the coefficients, each reduced mod p. Known
+    difference from Sage, by ruling (audit B1903): Sage's NTL fields
+    GF(2^n), n >= 16, pack the entries as bits, so there GF(2^16)([2]) is
+    the generator; here it is 0, as in Sage's smaller fields::
+
+        sage: N = GF(2^16, 'b'); N([2]), N([2, 1]), GF(4, 'a')([2])
+        (0, b, 0)
+
     A given modulus must be irreducible of the right degree (it is made
     monic)::
 
@@ -3228,12 +3321,38 @@ def _ff_over(self, base=None, names=None, **kwds):
         (z2 + 2) + (3*z2 + 1)*z4
         sage: z.trace(), z.norm(), (z^10).minpoly()
         (z2 + 2, z2, x^2 + 3*z2*x + 4*z2 + 4)
+
+    A generator other than the field's own is refused (its coordinates were
+    silently those over the field's generator)::
+
+        sage: A.<z> = GF(4); A.over(GF(2), gen=z + 1, names='v')  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: a generator of Finite Field in z of size 2^2 over Finite Field of size 2 other than z is not supported yet
+        sage: A.over(GF(2), gen=z, names='v')(z + 1).vector()
+        (1, 1)
     """
     S = _ffsub()
     p = S.pnq(self)[0]
     F = GF(p) if base is None else base
     if not (F is self or (_is_finite_field(F) and _ff_embeds(F, self))):
         raise ValueError("No coercion map from %r to %r" % (F, self))
+    # (the extension is computed in the basis of the powers of self.gen():
+    # another generator, Sage's gen= or gens=, is refused, not ignored;
+    # audit B1903 #2)
+    for key, given in (("gen", kwds.get("gen")), ("gens", kwds.get("gens"))):
+        if given is None:
+            continue
+        if key == "gens":
+            given = list(given) if isinstance(given, (list, tuple)) else [given]
+            ok = len(given) == 1
+            given = given[0] if ok else None
+        try:
+            ok = given is not None and self(given) == self.gen()
+        except (TypeError, ValueError, ZeroDivisionError):
+            ok = False
+        if not ok:
+            raise NotImplementedError("a generator of %r over %r other than %r is not supported yet" % (self, F, self.gen()))
     name = _gf_name(0, names) or _gf_name(0, kwds.get("name"))
     if name is not None:
         name = _ff_var_name(name)
@@ -3364,6 +3483,32 @@ class RingExtensionElement_ff:
 
     def backend(self, force=False):
         return self._x
+
+    def to_integer(self, reverse=False):
+        """The backend element's to_integer (as Sage's ring extensions expose
+        their backend's methods).
+
+        EXAMPLES::
+
+            sage: L = GF(4).over(GF(2)); L.gen().to_integer()
+            2
+        """
+        return self._x.to_integer(reverse=reverse)
+
+    def __getitem__(self, i):
+        """The i-th coordinate over the base (so that vector(x) is
+        x.vector()).
+
+        EXAMPLES::
+
+            sage: L = GF(4).over(GF(2)); L.gen()[1], list(L.gen()), vector(L.gen())
+            (1, [0, 1], (0, 1))
+        """
+        if self._L._K is self._L._F:
+            raise TypeError("'RingExtensionElement' object is not subscriptable")
+        if isinstance(i, bool) or not isinstance(i, (int, slice)) and not hasattr(i, "__index__"):
+            raise TypeError("an index must be an integer, not %s" % type(i).__name__)
+        return list(self.vector())[i if isinstance(i, slice) else int(i)]
 
     def vector(self, base=None):
         """The coordinates over base (default: the extension's base), a
