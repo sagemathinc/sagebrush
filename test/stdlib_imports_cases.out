@@ -153,6 +153,11 @@ SimpleQueue item inf ! OverflowError timestamp out of range for C PyTime_t
 SimpleQueue item str ! TypeError 'str' object cannot be interpreted as an integer or float
 SimpleQueue item neg ! ValueError 'timeout' must be a non-negative number
 SimpleQueue item index -> 1
+SimpleQueue item int subclass ! ValueError 'timeout' must be a non-negative number
+SimpleQueue item bool -> 1
+SimpleQueue item float subclass ! ValueError 'timeout' must be a non-negative number
+SimpleQueue item float subclass nan ! ValueError Invalid value NaN (not a number)
+SimpleQueue item float subclass 1e300 ! OverflowError timestamp out of range for C PyTime_t
 SimpleQueue copy ! TypeError cannot pickle '_queue.SimpleQueue' object
 SimpleQueue kept 1
 SimpleQueue nonblocking nan -> 1

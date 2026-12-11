@@ -97,6 +97,25 @@ class Three:
         return 3
 
 
+class IndexThree(int):
+    def __index__(self):
+        return 3
+
+
+class Overriding(float):
+    def __float__(self):
+        return 1.0
+
+    def __ne__(self, other):
+        return False
+
+    def __lt__(self, other):
+        return False
+
+    def __abs__(self):
+        return 0.0
+
+
 class BadBool:
     def __bool__(self):
         raise RuntimeError("bool!")
@@ -113,7 +132,9 @@ sq = queue.SimpleQueue()
 t0 = time.monotonic()
 show("SimpleQueue 0.075", lambda: sq.get(timeout=0.075))
 print("SimpleQueue waited", time.monotonic() - t0 >= 0.075)
-for label, timeout in (("nan", float("nan")), ("inf", float("inf")), ("str", "1"), ("neg", -1), ("index", Three())):
+for label, timeout in (("nan", float("nan")), ("inf", float("inf")), ("str", "1"), ("neg", -1), ("index", Three()),
+                       ("int subclass", IndexThree(-1)), ("bool", True), ("float subclass", Overriding(-1.0)),
+                       ("float subclass nan", Overriding("nan")), ("float subclass 1e300", Overriding(1e300))):
     sq.put(1)
     show("SimpleQueue item " + label, lambda: sq.get(timeout=timeout))
     while not sq.empty():

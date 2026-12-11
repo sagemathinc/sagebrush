@@ -15,10 +15,14 @@ class Empty(Exception):
 
 def _timeout_seconds(timeout):
     # (CPython's _PyTime_FromSecondsObject, as SimpleQueue.get converts its timeout: a float, or an int by __index__;
-    # a NaN, a time out of PyTime_t's range; then a negative one refused)
+    # a NaN, a time out of PyTime_t's range; then a negative one refused. A float or int subclass is its own value,
+    # whatever it overrides (__index__, __float__, its comparisons); only a non-int's __index__ is called)
     if isinstance(timeout, float):
+        timeout = float.__float__(timeout)
         if timeout != timeout:
             raise ValueError("Invalid value NaN (not a number)")
+    elif isinstance(timeout, int):
+        timeout = int.__index__(timeout)
     else:
         try:
             timeout = timeout.__index__()
