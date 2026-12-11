@@ -4163,9 +4163,12 @@ test("§9: search path positions of Inf, -Inf and NaN, and a detached database's
   }
 });
 
+// (run through the CLI and on the host's CPython: the CLI's frames have no f_locals, so whether a snapshot is
+// still held during the conflict report is read on CPython)
 test("environments: attach() reserves its database before storing a binding", () => {
-  const got = py(`
-import json, io
+  const src = `
+import json, io, sys
+sys.path.insert(0, "lib")
 import _rill
 from _rill import mem, envs
 from _rill.eval import Session
@@ -4234,7 +4237,8 @@ real_masks = envs._masks
 held = []
 def masks(*a):
     f = _sys._getframe(1)
-    held.append("snapshot" in f.f_locals)
+    if hasattr(f, "f_locals"):
+        held.append("snapshot" in f.f_locals)
     return real_masks(*a)
 envs._masks = masks
 s.evaluate(parse("attach(big, name = 'q2', warn.conflicts = {TRUE})")[0])
@@ -4254,11 +4258,15 @@ except Exception as e:
 del envs.id
 r["open"] = mem.open_bytes()
 print(json.dumps(r))
-`);
-  assert.deepEqual(got, { big: "SagebrushMemoryError", "stored while refusing": 0, "copied before reserving": 0,
+`;
+  const want = (held: boolean[]) => ({ big: "SagebrushMemoryError", "stored while refusing": 0, "copied before reserving": 0,
     "small stored under a reservation": true, "constant warn.conflicts snapshots": 0,
-    "expression warn.conflicts snapshots reserved": true, "snapshot held during the report": [false],
+    "expression warn.conflicts snapshots reserved": true, "snapshot held during the report": held,
     "growing warn.conflicts": ["NotSupported", 1], open: 0 });
+  assert.deepEqual(py(src), want([]));
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 240000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout.trim().split("\n").pop()!), want([false]));
 });
 
 // (the Codex review of #11571) what attach() can't follow is refused before the database is attached: a name a
