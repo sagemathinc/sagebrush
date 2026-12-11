@@ -212,7 +212,9 @@ for mode in ("rb", "r"):
 print("== importlib.resources of a namespace package (#6554)")
 # (two directories of one namespace package: files() merges them, CPython's MultiplexedPath)
 import os, tempfile
-with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+with tempfile.TemporaryDirectory() as a0, tempfile.TemporaryDirectory() as b0:
+    # (their canonical paths, which __path__ has whatever TMPDIR is: Sagebrush's portions are normalized)
+    a, b = os.path.realpath(a0), os.path.realpath(b0)
     for root, rel, text in ((a, "marker.txt", "a"), (a, "sub/s.txt", "as"), (b, "marker.txt", "b"), (b, "b.txt", "bb"),
                             (b, "sub/t.txt", "bt"), (b, "only_b/x.txt", "x")):
         os.makedirs(os.path.dirname(os.path.join(root, "probe_ns", rel)), exist_ok=True)
@@ -248,3 +250,42 @@ with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
     os.rmdir(os.path.join(a, "gone_ns"))
     show("no directory", lambda: importlib.resources.files("gone_ns"))
     del sys.path[:3]
+    # (files() again gives the portions as they are now: CPython's _NamespacePath, recomputed when sys.path has
+    # changed or importlib.invalidate_caches() has been called since)
+    os.makedirs(os.path.join(a, "live_ns"))
+    os.makedirs(os.path.join(b, "live_ns"))
+    for root, name in ((a, "one.txt"), (b, "two.txt")):
+        with open(os.path.join(root, "live_ns", name), "w") as f:
+            f.write(name[:3])
+    sys.path.insert(0, a)
+    import live_ns
+    print("live", [c.name for c in importlib.resources.files("live_ns").iterdir()])
+    sys.path.insert(0, b)
+    p = importlib.resources.files("live_ns")
+    print("live b, a", [c.name for c in p.iterdir()], (p / "two.txt").read_text())
+    sys.path.remove(a)
+    print("live b", [c.name for c in importlib.resources.files("live_ns").iterdir()])
+    sys.path.insert(1, a)
+    os.mkdir(os.path.join(b, "late_ns"))
+    import late_ns
+    os.mkdir(os.path.join(a, "late_ns"))
+    with open(os.path.join(a, "late_ns", "late.txt"), "w") as f:
+        f.write("late")
+    print("late", [c.name for c in importlib.resources.files("late_ns").iterdir()])
+    importlib.invalidate_caches()
+    print("late invalidated", [c.name for c in importlib.resources.files("late_ns").iterdir()])
+    # (iterdir() reads the directories at the call: a file made after it isn't listed, a directory gone raises there)
+    p = importlib.resources.files("live_ns")
+    it = p.iterdir()
+    with open(os.path.join(b, "live_ns", "after.txt"), "w") as f:
+        f.write("")
+    print("iterdir", [c.name for c in it])
+    import shutil
+    shutil.rmtree(os.path.join(a, "live_ns"))
+    shutil.rmtree(os.path.join(b, "live_ns"))
+    try:
+        p.iterdir()
+        print("iterdir gone: no error")
+    except FileNotFoundError as e:
+        print("iterdir gone: FileNotFoundError", e.errno)
+    del sys.path[:2]

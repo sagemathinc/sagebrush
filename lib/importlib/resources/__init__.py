@@ -19,7 +19,7 @@ import posixpath
 import sys
 import types
 
-from _pyjs_import import resource as _resource, resource_names as _resource_names
+from _pyjs_import import namespace_path as _namespace_path, resource as _resource, resource_names as _resource_names
 
 __all__ = ["files", "as_file"]
 
@@ -107,10 +107,11 @@ class MultiplexedPath:
             raise NotADirectoryError("MultiplexedPath only supports directories")
 
     def iterdir(self):
-        # (the children of every directory by name, in sorted order: one name's in several is merged, or its first)
+        # (the children of every directory by name, in sorted order: one name's in several is merged, or its first;
+        # the directories are read at the call, as CPython's)
         children = sorted((child for path in self._paths for child in path.iterdir()), key=lambda child: child.name)
-        for _, group in itertools.groupby(children, key=lambda child: child.name):
-            yield self._follow(list(group))
+        groups = itertools.groupby(children, key=lambda child: child.name)
+        return map(self._follow, (list(group) for _, group in groups))
 
     @classmethod
     def _follow(cls, children):
@@ -183,8 +184,9 @@ def files(anchor=None, package=None):
     file = getattr(module, "__file__", None)
     if path is not None:
         if not file:
-            # (a namespace package: its directories, those that are, merged)
-            return MultiplexedPath(*(_directory(p) for p in path if _directory(p).is_dir()))
+            # (a namespace package: its directories, those that are, merged; its portions as they are now, as
+            # CPython's _NamespacePath gives them)
+            return MultiplexedPath(*(_directory(p) for p in _namespace_path(module) if _directory(p).is_dir()))
         return _directory(posixpath.dirname(file) if file.startswith("/$pyjs/") else os.path.dirname(file))
     if not file:
         _not_yet(f"the resources of module {module.__name__!r}, which has no file")

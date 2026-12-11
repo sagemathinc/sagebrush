@@ -224,3 +224,10 @@ PosixPath probe_ns ['b.txt', 'marker.txt', 'only_b', 'sub'] a ['s.txt', 't.txt']
 False
 True
 no directory ! FileNotFoundError MultiplexedPath must contain at least one path
+live ['one.txt']
+live b, a ['one.txt', 'two.txt'] two
+live b ['two.txt']
+late []
+late invalidated ['late.txt']
+iterdir ['one.txt', 'two.txt']
+iterdir gone: FileNotFoundError 2

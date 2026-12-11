@@ -787,6 +787,10 @@ function nsRefresh(m: any): void {
   const now = nsPortions(dirs, st.leaf);
   if (now !== null && now.length) st.path.splice(0, st.path.length, ...now);
 }
+R.loader.nsPath = (m: any) => {
+  if (m?.$ns) nsRefresh(m);
+  return m.__path__;
+};
 // Every module the loader runs from a file goes through here.  A file of the
 // optional set (optKeys, by its mounted path, whatever name or sys.path entry
 // found it) is refused before any of it runs while a grading allowance is armed
