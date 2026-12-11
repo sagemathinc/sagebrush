@@ -766,3 +766,13 @@
 3c to_integral_value power ('-4', '3') Decimal('-64') 
 3c to_integral_value power ('2', '3') Decimal('8') 
 3c to_integral_value power ('0.75', '1E+2') Decimal('3.20720219E-13') Inexact,Rounded
+3d fma ('NaN', 3, 3) Decimal('NaN') 
+3d fma (3, 'NaN', 3) Decimal('NaN') 
+3d fma ('Inf', 2, 3) Decimal('Infinity') 
+3d fma (2, 3, 'NaN') Decimal('NaN') 
+3d quantize Inf Decimal('NaN') InvalidOperation
+3d to_integral_exact Inf Decimal('Infinity') 
+3d quantize NaN Decimal('NaN') 
+3d to_integral_exact NaN Decimal('NaN') 
+3d quantize 1.5 Decimal('2.2') Inexact,Rounded
+3d to_integral_exact 1.5 Decimal('2') Inexact,Rounded

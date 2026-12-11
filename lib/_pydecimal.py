@@ -1581,14 +1581,14 @@ class Decimal(object):
         # (the integer quotient is a result too: the C module rounds it into
         # the context's exponent range, so it overflows past Emax and clamps)
         if quotient._is_special:
-            return quotient, remainder._fix(context)
+            return quotient, Decimal._fix(remainder, context)
         # (both are rounded before any signal is raised, as the C module)
         quiet = context.copy()
         quiet.clear_flags()
         for signal in _signals:
             quiet.traps[signal] = 0
-        quotient = quotient._fix(quiet)
-        remainder = remainder._fix(quiet)
+        quotient = Decimal._fix(quotient, quiet)
+        remainder = Decimal._fix(remainder, quiet)
         signals = [signal for signal in _signals if quiet.flags[signal]]
         if signals:
             context._signal(*signals, args=(quotient._sign,) if quiet.flags[Overflow] else ())
@@ -1625,7 +1625,7 @@ class Decimal(object):
                 return context._raise_error(DivisionUndefined, '0 % 0')
 
         remainder = Decimal._divide(self, other, context)[1]
-        remainder = remainder._fix(context)
+        remainder = Decimal._fix(remainder, context)
         return remainder
 
     def __rmod__(self, other, context=None):
@@ -1740,7 +1740,7 @@ class Decimal(object):
 
         # (rounded into the context's exponent range, as the C module does)
         quotient = Decimal._divide(self, other, context)[0]
-        return quotient if quotient._is_special else quotient._fix(context)
+        return quotient if quotient._is_special else Decimal._fix(quotient, context)
 
     def __rfloordiv__(self, other, context=None):
         """Swaps self/other and returns __floordiv__."""
@@ -2106,7 +2106,7 @@ class Decimal(object):
                                        _dstr(_dint(self._int) * _dint(other._int)),
                                        self._exp + other._exp)
 
-        return product.__add__(third, context)
+        return Decimal.__add__(product, third, context)
 
     def _power_modulo(self, other, modulo, context=None):
         """Three argument version of __pow__"""
@@ -2760,7 +2760,7 @@ class Decimal(object):
                 return ans
 
         dup = Decimal._fix(self, context)
-        if dup._isinfinity():
+        if Decimal._isinfinity(dup):
             return dup
 
         if not dup:
@@ -2791,8 +2791,8 @@ class Decimal(object):
             if ans:
                 return ans
 
-            if exp._isinfinity() or Decimal._isinfinity(self):
-                if exp._isinfinity() and Decimal._isinfinity(self):
+            if Decimal._isinfinity(exp) or Decimal._isinfinity(self):
+                if Decimal._isinfinity(exp) and Decimal._isinfinity(self):
                     return Decimal(self)  # if both are inf, it is OK
                 return context._raise_error(InvalidOperation,
                                         'quantize with one INF')

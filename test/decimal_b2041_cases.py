@@ -229,3 +229,20 @@ for _name, _methods in _LEAKS.items():
                     _r = type(_e).__name__
                 print("3c", _name, _method, _vals[:_k], repr(_r), flags(_c))
                 break
+
+
+# 3d. fma with a quiet NaN operand: the product is that operand, and the sum
+# is still Decimal's (the TESTS review's second round)
+class _AddSeven(D):
+    def __add__(self, other, context=None): return D(7)
+    def _isinfinity(self): return 1
+
+
+for _vals in (("NaN", 3, 3), (3, "NaN", 3), ("Inf", 2, 3), (2, 3, "NaN")):
+    _c = Context(traps=[])
+    show("3d fma %s" % (_vals,), lambda: _c.fma(*[_AddSeven(v) if isinstance(v, str) else v for v in _vals]), _c)
+for _q in ("Inf", "NaN", "1.5"):
+    _c = Context(traps=[])
+    show("3d quantize %s" % _q, lambda: _c.quantize(_AddSeven("2.25"), _AddSeven(_q)), _c)
+    _c = Context(traps=[])
+    show("3d to_integral_exact %s" % _q, lambda: _c.to_integral_exact(_AddSeven(_q)), _c)
