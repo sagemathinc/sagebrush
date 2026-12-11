@@ -22,6 +22,9 @@ with its index file's mtime; one probe per filesystem the walk enters, a mount i
 server clock behind this one can't make a fresh key look old. The probe is the one
 thing the scan writes: a TMP_PREFIX file, created and removed at once (and swept if a crash leaves it). Where it
 can't be made (a read-only folder), no key is recorded and every run hashes every file.
+A known limit, as in git: an edit made through a shared writable mmap that stays open may not update mtime or ctime
+until its pages are written back (on some filesystems, not even then), so it keeps its key, however old, and the
+shortcut misses it until the key changes (design/fs-sync.md §2.2).
 
 Bounds (§4.5): past 200,000 entries visited or 100,000 files, the scan stops before planning (TooMany, exit 1). A
 path deeper than 64 folders or longer than 1,024 bytes is skipped and listed (§4.5's "a deeper or longer path is

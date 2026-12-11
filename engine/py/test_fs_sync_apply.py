@@ -3,6 +3,7 @@
 the real scan, planner, base and holding folder against an in-memory workspace with seams (409, 429, 401, 413, the
 network), every action's check made to fail by changing a side at a seam, and the report's words as board wrote them."""
 
+import dataclasses
 import errno
 import hashlib
 import json
@@ -2096,6 +2097,41 @@ def test_key_refresh_bounds_and_refusals():
         with later():
             p.plan()
         assert p.scan.hashed == 0
+    finally:
+        p.close()
+
+
+def test_key_refresh_leaves_stepped_paths_and_copies():
+    # a path a step touched (here a download skipped as changed there) and a conflict's copy name keep their rows as
+    # they were, even with the base's bytes and a key that is no longer racy: only files no step touched are refreshed
+    p = Pair({"a.txt": b"a", "b.tex": b"b"})
+    try:
+        p.sync()                                                    # (all recorded, all racy: no keys)
+        p.ws.put("a.txt", b"theirs")
+        p.ws.fail["read"] = [W.Conflict()]
+        with later():
+            p.sync(now=NOW + 60)
+        assert p.kinds() == [(P.DOWNLOAD, "a.txt", A.SKIPPED, A.CHANGED_THERE)] and not p.report.stopped, p.kinds()
+        rows = p.base.rows()
+        assert rows["a.txt"].sha256 == sha(b"a") and rows["a.txt"].ino == 0, rows["a.txt"]
+        assert rows["b.tex"].ino != 0                               # (untouched: refreshed in the same run)
+    finally:
+        p.close()
+    p = Pair({"main.tex": b"base", "b.tex": b"b"})
+    try:
+        p.sync()                                                    # (all recorded, all racy: no keys)
+        p.write("main.tex", b"mine")
+        p.ws.put("main.tex", b"theirs")
+        with later():
+            plan = p.plan()
+        # (the planner names a copy no file has; a copy named after one the scan saw is still left as it was)
+        plan.steps = [dataclasses.replace(s, copy="b.tex") if s.kind == P.CONFLICT else s for s in plan.steps]
+        with later():
+            p.sync(plan, now=NOW + 60)
+        assert p.kinds() == [(P.CONFLICT, "main.tex", A.SKIPPED, A.CHANGED_HERE)] and not p.report.stopped
+        assert p.read("b.tex") == b"b" and p.read("main.tex") == b"mine"
+        rows = p.base.rows()
+        assert rows["b.tex"].sha256 == sha(b"b") and rows["b.tex"].ino == 0, rows["b.tex"]
     finally:
         p.close()
 
