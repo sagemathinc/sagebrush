@@ -232,6 +232,54 @@ Name: count, dtype: int64
 ([('(1+0j)', 'complex', 1)], 'count', None)
 == complex-nan-kept
 ([('(nan+0j)', 'complex', 2), ('(1+0j)', 'complex', 1)], 'count', None)
+== decimal-snan.dropna-False.trap-False
+(([("Decimal('sNaN')", 'Decimal', 1)], 'count', None), False)
+== decimal-snan.dropna-False.trap-True
+(([("Decimal('sNaN')", 'Decimal', 1)], 'count', None), False)
+== decimal-snan.dropna-True.trap-False
+(([], 'count', None), True)
+== decimal-snan.dropna-True.trap-True
+('InvalidOperation', True)
+== decimal-snan-1.dropna-False.trap-False
+(([("Decimal('sNaN')", 'Decimal', 1), ("Decimal('1')", 'Decimal', 1)], 'count', None), False)
+== decimal-snan-1.dropna-False.trap-True
+(([("Decimal('sNaN')", 'Decimal', 1), ("Decimal('1')", 'Decimal', 1)], 'count', None), False)
+== decimal-snan-1.dropna-True.trap-False
+(([("Decimal('1')", 'Decimal', 1)], 'count', None), True)
+== decimal-snan-1.dropna-True.trap-True
+('InvalidOperation', True)
+== decimal-1-snan.dropna-False.trap-False
+(([("Decimal('1')", 'Decimal', 1), ("Decimal('sNaN')", 'Decimal', 1)], 'count', None), False)
+== decimal-1-snan.dropna-False.trap-True
+(([("Decimal('1')", 'Decimal', 1), ("Decimal('sNaN')", 'Decimal', 1)], 'count', None), False)
+== decimal-1-snan.dropna-True.trap-False
+(([("Decimal('1')", 'Decimal', 1)], 'count', None), True)
+== decimal-1-snan.dropna-True.trap-True
+('InvalidOperation', True)
+== decimal-snan-float-none.dropna-False.trap-False
+(([("Decimal('sNaN')", 'Decimal', 1), ('1.0', 'float', 1), ('None', 'NoneType', 1)], 'count', None), False)
+== decimal-snan-float-none.dropna-False.trap-True
+(([("Decimal('sNaN')", 'Decimal', 1), ('1.0', 'float', 1), ('None', 'NoneType', 1)], 'count', None), False)
+== decimal-snan-float-none.dropna-True.trap-False
+(([('1.0', 'float', 1)], 'count', None), True)
+== decimal-snan-float-none.dropna-True.trap-True
+('InvalidOperation', True)
+== decimal-2-snan-2.dropna-False.trap-False
+(([("Decimal('2')", 'Decimal', 2), ("Decimal('sNaN')", 'Decimal', 1)], 'count', None), False)
+== decimal-2-snan-2.dropna-False.trap-True
+(([("Decimal('2')", 'Decimal', 2), ("Decimal('sNaN')", 'Decimal', 1)], 'count', None), False)
+== decimal-2-snan-2.dropna-True.trap-False
+(([("Decimal('2')", 'Decimal', 2)], 'count', None), True)
+== decimal-2-snan-2.dropna-True.trap-True
+('InvalidOperation', True)
+== decimal-snan-snan.dropna-False.trap-False
+(([("Decimal('sNaN')", 'Decimal', 1), ("Decimal('sNaN')", 'Decimal', 1)], 'count', None), True)
+== decimal-snan-snan.dropna-False.trap-True
+(([("Decimal('sNaN')", 'Decimal', 1), ("Decimal('sNaN')", 'Decimal', 1)], 'count', None), True)
+== decimal-snan-snan.dropna-True.trap-False
+(([], 'count', None), True)
+== decimal-snan-snan.dropna-True.trap-True
+('InvalidOperation', True)
 == sort-index-before-error
 !! ValueError: The truth value of a Index is ambiguous. Use a.empty, a.item(), a.any() or a.all().
 == sort-index-before-error-dropna

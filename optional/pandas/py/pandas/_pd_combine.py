@@ -253,7 +253,9 @@ def count_values(col, dropna, then=None):
     keys and counts differ in length."""
     raw = col._pd_values if col.is_list else col._pd_values.tolist()
     if col.dtype == "object":
-        missing = [checknull(v) for v in raw]
+        # (with dropna False pandas never calls checknull: the missing values only choose the table, so a signaling
+        # Decimal NaN is found without the comparison that signals)
+        missing = [checknull(v, quiet=not dropna) for v in raw]
         if (not dropna and any(missing)) or not all(m or type(v) in _HASH_EQ_TYPES for v, m in zip(raw, missing)):
             return _khash_buckets(raw, missing, dropna, then)
     else:

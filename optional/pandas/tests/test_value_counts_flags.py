@@ -88,6 +88,29 @@ case("decimal-nan-dropped", lambda: pairs(pd.Series([Decimal("2"), Decimal("NaN"
 case("complex-nan-dropped", lambda: pairs(pd.Series([complex("nan"), 1 + 0j], dtype=object).value_counts()))
 case("complex-nan-kept", lambda: pairs(pd.Series([complex("nan"), 1 + 0j, complex("nan")], dtype=object).value_counts(
     dropna=False)))
+# (with dropna=False pandas never calls checknull, so a signaling Decimal NaN is counted without signaling; only its
+# table's comparisons of two distinct ones signal, their error cleared. With dropna=True checknull signals.)
+
+
+def flagged(vals, dropna, trap):
+    from decimal import InvalidOperation, localcontext
+    with localcontext() as ctx:
+        ctx.traps[InvalidOperation] = trap
+        ctx.clear_flags()
+        try:
+            r = pairs(pd.Series(vals, dtype=object).value_counts(dropna=dropna))
+        except InvalidOperation:
+            r = "InvalidOperation"
+        return r, ctx.flags[InvalidOperation]
+
+
+for nm, vals in [("snan", [Decimal("sNaN")]), ("snan-1", [Decimal("sNaN"), Decimal(1)]),
+                 ("1-snan", [Decimal(1), Decimal("sNaN")]), ("snan-float-none", [Decimal("sNaN"), 1.0, None]),
+                 ("2-snan-2", [Decimal(2), Decimal("sNaN"), Decimal(2)]),
+                 ("snan-snan", [Decimal("sNaN"), Decimal("sNaN")])]:
+    for dropna in (False, True):
+        for trap in (False, True):
+            case("decimal-%s.dropna-%s.trap-%s" % (nm, dropna, trap), lambda v=vals, d=dropna, t=trap: flagged(v, d, t))
 # (sort's truth is read before pandas builds the counts' Series, ascending's after)
 case("sort-index-before-error", lambda: gm.value_counts(sort=pd.Index([False])))
 case("sort-index-before-error-dropna", lambda: gm.value_counts(sort=pd.Index([False]), dropna=False))

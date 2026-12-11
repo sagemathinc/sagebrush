@@ -111,17 +111,19 @@ def is_missing(v):
     return False
 
 
-def checknull(v):
+def checknull(v, quiet=False):
     """pandas' checknull (missing.pyx), as an object column's counts and
     ranks read it: is_missing's values, and a complex NaN and a Decimal NaN
-    (compared with itself, so a signaling one raises)."""
+    (compared with itself, so a signaling one raises, or sets the context's
+    InvalidOperation flag). quiet: a Decimal NaN found by is_nan(), which
+    signals nothing, for callers where pandas doesn't call checknull."""
     if is_missing(v):
         return True
     if isinstance(v, (complex, np.complexfloating)):
         return bool(v != v)
     from decimal import Decimal
     if isinstance(v, Decimal):
-        return v != v
+        return v.is_nan() if quiet else v != v
     return False
 
 
