@@ -151,6 +151,27 @@ const originDrafts = (kv) => new Drafts({ kv, project: "p", path: "", tab: "", n
   ok(!lapse.hidden && /Not reconnected/.test(all(bar.el).find((e) => e.className === "sb-trust-status").textContent), "reauth refused: the bar stays as it was, and says it didn't reconnect");
 }
 {
+  // (#5957: a reauth() that throws at once, not a rejected promise: refused the same way, and Reconnect works again)
+  const doc = fakeDoc(), root = doc.createElement("div"), h = session();
+  let throws = true;
+  h.s.reauth = () => { h.calls.push("reauth"); if (throws) throw new Error("popup blocked"); return Promise.resolve(); };
+  const bar = trustBar({ session: h.s, root, doc });
+  h.emit("authLapse", { reason: "SID_DEAD" });
+  const lapse = all(bar.el).find((e) => e.className === "sb-trust-lapse"), rc = byText(bar.el, "Reconnect");
+  let threw = null, p;
+  try { p = rc.onclick(); } catch (e) { threw = e; }
+  ok(threw === null && h.calls.join(",") === "reauth", "reauth() throwing at once: the click doesn't throw, reauth() was called once");
+  await p;
+  ok(!lapse.hidden && !rc.hidden && /Not reconnected/.test(all(bar.el).find((e) => e.className === "sb-trust-status").textContent), "reauth() throwing at once: the bar stays as it was, and says it didn't reconnect");
+  const p2 = rc.onclick();
+  ok(h.calls.join(",") === "reauth,reauth", "after a reauth() that threw, a second Reconnect calls reauth() again");
+  await p2;
+  ok(!lapse.hidden && h.calls.length === 2 && /Not reconnected/.test(all(bar.el).find((e) => e.className === "sb-trust-status").textContent), "…and refused again, the same way");
+  throws = false;
+  await rc.onclick();
+  ok(lapse.hidden && rc.hidden && h.calls.length === 3, "…and once reauth() works, Reconnect reconnects");
+}
+{
   const doc = fakeDoc(), root = doc.createElement("div"), h = session();
   const bar = trustBar({ session: h.s, root, doc });
   h.emit("authLapse", { reason: "SID_DEAD" });
