@@ -1,0 +1,12 @@
+one [1]
+one gens ([()], [1])
+one S4 (1, 1)
+(2,3) 3
+(1,2) 2
+mixed [5, 3, 3, 2]
+lone [2, 2, 2]
+series [4, 4, 4, 4]
+V4 4
+trivial [1, 1]
+domain (4, 2)
+elements ['()', '(2,3)']

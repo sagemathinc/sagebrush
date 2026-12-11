@@ -264,6 +264,11 @@
   "owner": "sage2",
   "reason": "Integer(s, base): a base beyond a C long is Sage's OverflowError (parser protection, as Sage refuses it; not a user work limit)"
  },
+ "lib/sage_all.py :: _int_value :: padic = _sys_limit.modules.get(\"_sage_padic\") #0": {
+  "class": "none",
+  "owner": "Sage integers",
+  "reason": "sys.modules read (sys imported as _sys_limit): whether the p-adic module is loaded; refuses nothing itself"
+ },
  "lib/sage_all.py :: _load_file :: raise NotImplementedError(\"load() of a Cython file (%s) is not available in Sagebrush\" % ext) #0": {
   "class": "coverage",
   "owner": "Sage kernel",

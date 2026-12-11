@@ -4,6 +4,16 @@
   "owner": "permutation groups (@sagebrush-sage2)",
   "reason": "PermutationGroup.is_isomorphic: groups of order above _ISO_MAX (5040), or a search past _ISO_STEPS, are refused as not available yet (never guessed)"
  },
+ "lib/sage_permgroup.py ::  :: _SN_CLASSES_LIST_MAX = 8192 #0": {
+  "class": "coverage",
+  "owner": "permutation groups",
+  "reason": "SymmetricGroup conjugacy classes: more than _SN_CLASSES_LIST_MAX (8192), n >= 32, are refused as not available yet for representatives and single characters, more than _SN_CLASSES_MAX (1024), n >= 23, for the character table; counted before any is listed past the bound"
+ },
+ "lib/sage_permgroup.py ::  :: _SN_CLASSES_MAX = 1024 #0": {
+  "class": "coverage",
+  "owner": "permutation groups",
+  "reason": "SymmetricGroup character tables: more than _SN_CLASSES_MAX (1024) conjugacy classes, p(n) > 1024 (n >= 23), are refused as not available yet, counted before any is listed past the bound"
+ },
  "lib/sage_permgroup.py :: PermutationGroup.is_isomorphic :: if n > _ISO_MAX: #0": {
   "class": "coverage",
   "owner": "permutation groups (@sagebrush-sage2)",
@@ -23,5 +33,60 @@
   "class": "coverage",
   "owner": "permutation groups (@sagebrush-sage2)",
   "reason": "PermutationGroup.is_isomorphic: groups of order above _ISO_MAX (5040), or a search past _ISO_STEPS, are refused as not available yet (never guessed)"
+ },
+ "lib/sage_permgroup.py :: SymmetricGroup.__new__ :: raise NotImplementedError(\"SymmetricGroup on a domain other than 1, ..., n in this order is not supported yet\") #0": {
+  "class": "coverage",
+  "owner": "permutation groups",
+  "reason": "SymmetricGroup on a domain other than 1, ..., n in this order (other labels, another order, a repeated point; Sage keeps them) is refused in words, never reordered; 1, ..., n is SymmetricGroup(n)"
+ },
+ "lib/sage_permgroup.py :: SymmetricGroup._class_partitions :: lexicographically increasing), bounded first (_SN_CLASSES_LIST_MAX, or bound).\"\"\" #0": {
+  "class": "coverage",
+  "owner": "permutation groups",
+  "reason": "SymmetricGroup conjugacy classes: more than _SN_CLASSES_LIST_MAX (8192), n >= 32, are refused as not available yet for representatives and single characters, more than _SN_CLASSES_MAX (1024), n >= 23, for the character table; counted before any is listed past the bound"
+ },
+ "lib/sage_permgroup.py :: SymmetricGroup.character_table :: ps = self._class_partitions(_SN_CLASSES_MAX) #0": {
+  "class": "coverage",
+  "owner": "permutation groups",
+  "reason": "SymmetricGroup conjugacy classes: more than _SN_CLASSES_LIST_MAX (8192), n >= 32, are refused as not available yet for representatives and single characters, more than _SN_CLASSES_MAX (1024), n >= 23, for the character table; counted before any is listed past the bound"
+ },
+ "lib/sage_permgroup.py :: SymmetricGroupRepresentation.__call__ :: raise NotImplementedError(\"the matrices of a symmetric group representation are not supported yet\") #0": {
+  "class": "coverage",
+  "owner": "permutation groups",
+  "reason": "a symmetric group representation's matrices are refused in words; only its character is computed"
+ },
+ "lib/sage_permgroup.py :: SymmetricGroupRepresentation.__init__ :: raise NotImplementedError(\"only seminormal, orthogonal and specht are implemented\") #0": {
+  "class": "coverage",
+  "owner": "permutation groups",
+  "reason": "SymmetricGroupRepresentation: an implementation other than specht, seminormal or orthogonal is Sage's NotImplementedError; a character over a ring other than ZZ or QQ (Sage's GAP error over GF(2)) is refused in words"
+ },
+ "lib/sage_permgroup.py :: SymmetricGroupRepresentation.to_character :: raise NotImplementedError(\"the character of a symmetric group representation over %s is not supported yet\" % (self._ring,)) #0": {
+  "class": "coverage",
+  "owner": "permutation groups",
+  "reason": "SymmetricGroupRepresentation: an implementation other than specht, seminormal or orthogonal is Sage's NotImplementedError; a character over a ring other than ZZ or QQ (Sage's GAP error over GF(2)) is refused in words"
+ },
+ "lib/sage_permgroup.py :: _sn_partitions :: bound = _SN_CLASSES_LIST_MAX if bound is None else bound #0": {
+  "class": "coverage",
+  "owner": "permutation groups",
+  "reason": "SymmetricGroup conjugacy classes: more than _SN_CLASSES_LIST_MAX (8192), n >= 32, are refused as not available yet for representatives and single characters, more than _SN_CLASSES_MAX (1024), n >= 23, for the character table; counted before any is listed past the bound"
+ },
+ "lib/sage_permgroup.py :: _sn_partitions :: if bound == _SN_CLASSES_MAX: #0": {
+  "class": "coverage",
+  "owner": "permutation groups",
+  "reason": "SymmetricGroup conjugacy classes: more than _SN_CLASSES_LIST_MAX (8192), n >= 32, are refused as not available yet for representatives and single characters, more than _SN_CLASSES_MAX (1024), n >= 23, for the character table; counted before any is listed past the bound"
+ },
+ "lib/sage_permgroup.py :: _sn_partitions :: raise NotImplementedError(\"the character table of SymmetricGroup(%d) is not supported yet (more than %d conjugacy classes)\" % (n, bound)) #0": {
+  "class": "coverage",
+  "owner": "permutation groups",
+  "reason": "SymmetricGroup conjugacy classes: more than _SN_CLASSES_LIST_MAX (8192), n >= 32, are refused as not available yet for representatives and single characters, more than _SN_CLASSES_MAX (1024), n >= 23, for the character table; counted before any is listed past the bound"
+ },
+ "lib/sage_permgroup.py :: _sn_partitions :: raise NotImplementedError(\"the conjugacy classes of SymmetricGroup(%d) are not supported yet (more than %d of them)\" % (n, bound)) #0": {
+  "class": "coverage",
+  "owner": "permutation groups",
+  "reason": "SymmetricGroup conjugacy classes: more than _SN_CLASSES_LIST_MAX (8192), n >= 32, are refused as not available yet for representatives and single characters, more than _SN_CLASSES_MAX (1024), n >= 23, for the character table; counted before any is listed past the bound"
+ },
+ "lib/sage_permgroup.py :: _sn_partitions :: refused past bound of them (_SN_CLASSES_LIST_MAX; the character table's _SN_CLASSES_MAX), before any is #0": {
+  "class": "coverage",
+  "owner": "permutation groups",
+  "reason": "SymmetricGroup conjugacy classes: more than _SN_CLASSES_LIST_MAX (8192), n >= 32, are refused as not available yet for representatives and single characters, more than _SN_CLASSES_MAX (1024), n >= 23, for the character table; counted before any is listed past the bound"
  }
 }

@@ -22,6 +22,7 @@ __all__ = [
     # permutation groups (Sagebrush's engine)
     "PermutationGroup", "PermutationGroupElement", "SymmetricGroup", "AlternatingGroup",
     "CyclicPermutationGroup", "DihedralGroup", "MathieuGroup", "PSL", "PGL", "KleinFourGroup", "TransitiveGroup", "TransitiveGroups",
+    "SymmetricGroupRepresentation",
     # modular forms and elliptic curves (Sagebrush's engines)
     "ModularSymbols", "ModularForms", "CuspForms", "Gamma0", "Cusp", "DirichletGroup", "EllipticCurve",
     "Newforms", "newform_orbits",
@@ -1916,6 +1917,13 @@ def _int_value(x=0, base=0):
         # (Sage's own names for the classes it refuses)
         cls = "<class 'complex'>" if type(x) is complex else "<class 'sage.rings.complex_mpfr.ComplexNumber'>"
         raise TypeError("unable to coerce %s to an integer" % cls)
+    padic = _sys_limit.modules.get("_sage_padic")
+    if padic is not None and isinstance(x, padic.pAdicCappedRelativeElement):
+        # (an integral p-adic is its lift, as Sage's Integer(Zp(5)(-1)) is
+        # 5^20 - 1; O(5^-2) and 1/5 have negative valuation)
+        if x.valuation() < 0:
+            raise ValueError("cannot form an integer out of a p-adic field element with negative valuation")
+        return int(x.lift())
     if not isinstance(x, (bytearray, memoryview)):  # (int() reads those; Sage refuses them)
         try:
             return int(x)

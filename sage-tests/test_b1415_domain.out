@@ -1,0 +1,15 @@
+series [1]
+dom1 [(2,)] ([()], 1)
+dom1 [(2,), (1,)] ([()], 1)
+dom1 (2,) ([()], 1)
+dom1 [(1,), (2,)] ([()], 1)
+dom1 [(5,), (1, 2)] ValueError
+dom1 '(2)' ValueError
+dom1 [(2, 2)] ValueError
+dom1 [(1, 2), (2,)] ValueError
+dom1 [(1, 2)] ValueError
+dom2 [(1, 2), (3,)] ([(1,2)], 2)
+dom2 [(3,), (4,)] ([()], 1)
+dom2 [(1, 2), (3, 4)] ValueError
+dom2 '(1,2)(3)' ValueError
+elements 2
