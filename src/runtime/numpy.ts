@@ -3443,36 +3443,38 @@ function combineComplex(r: any, i: any, dt: DType): any {
 }
 
 // The complex product of A (batch..., n, m) and B (batch..., m, p), both of the complex dtype ct, broadcast over
-// batch, C-contiguous [...batch, n, p]: each output a sum over k in order of the terms a*b, each in the four-multiply
-// form (ar br - ai bi, ar bi + ai br), as NumPy's complex loops and BLAS's zgemv. Not four real products summed
-// apart and combined after: there ar br's and ai bi's sums each round on their own, and a finite real part that
-// cancels between them (2^53 + 1 against 2^53) is lost. complex64: each product, difference and sum rounded to
-// float32. A row of the result at a time, B read along its rows
+// batch: [...batch, n, p]. Two real products of twice the summed length, on the real paths below (engine/nd's GEMM,
+// WebAssembly's, the row loops): the real part [ar0, -ai0, ar1, -ai1, ...] times [br0; bi0; br1; bi1; ...], the
+// imaginary [ai0, ar0, ai1, ar1, ...] times the same, so each output is one sum over k in order of the terms of the
+// four-multiply form (ar br - ai bi, then the next k), as NumPy's complex loops and BLAS's zgemv. Not four real
+// products summed apart and combined after: there ar br's and ai bi's sums each round on their own, and a finite real
+// part that cancels between them (2^53 + 1 against 2^53) is lost
 function complexMatmul(A: NDArray, B: NDArray, batch: number[], n: number, m: number, p: number, ct: DType): NDArray {
-  const out = empty([...batch, n, p], ct), od = out.data, ad = A.data, bd = B.data;
-  const f = ct === D.complex64 ? Math.fround : (x: number) => x;
-  const Ab = bstrides(new NDArray(A.dt, A.data, A.shape.slice(0, -2), A.strides.slice(0, -2), A.offset), batch);
-  const Bb = bstrides(new NDArray(B.dt, B.data, B.shape.slice(0, -2), B.strides.slice(0, -2), B.offset), batch);
-  const as0 = A.strides[A.ndim - 2], as1 = A.strides[A.ndim - 1], bs0 = B.strides[B.ndim - 2], bs1 = B.strides[B.ndim - 1];
-  const sr = new Float64Array(p), si = new Float64Array(p);
-  loop2(batch, Ab, A.offset, Bb, B.offset, (pa, pb, bk) => {
-    for (let i = 0; i < n; i++) {
-      sr.fill(0);
-      si.fill(0);
-      for (let k = 0; k < m; k++) {
-        const x = 2 * (pa + i * as0 + k * as1), ar = ad[x], ai = ad[x + 1];
-        for (let j = 0, y = 2 * (pb + k * bs0); j < p; j++, y += 2 * bs1) {
-          const br = bd[y], bi = bd[y + 1];
-          sr[j] = f(sr[j] + f(f(ar * br) - f(ai * bi)));
-          si[j] = f(si[j] + f(f(ar * bi) + f(ai * br)));
-        }
-      }
-      for (let j = 0, o = 2 * ((bk * n + i) * p); j < p; j++) {
-        od[o + 2 * j] = sr[j];
-        od[o + 2 * j + 1] = si[j];
-      }
+  const rdt = ct === D.complex64 ? D.float32 : D.float64;
+  const Ac = A.isC() ? A : copy(A), Bc = B.isC() ? B : copy(B);
+  const Are = empty([...Ac.shape.slice(0, -1), 2 * m], rdt), Aim = empty(Are.shape, rdt), Bst = empty([...Bc.shape.slice(0, -2), 2 * m, p], rdt);
+  const ad = Ac.data, ao = 2 * Ac.offset, re = Are.data, im = Aim.data;
+  for (let t = 0, N = Ac.size; t < N; t++) {
+    const ar = ad[ao + 2 * t], ai = ad[ao + 2 * t + 1];
+    re[2 * t] = ar;
+    re[2 * t + 1] = -ai;
+    im[2 * t] = ai;
+    im[2 * t + 1] = ar;
+  }
+  const bd = Bc.data, bo = 2 * Bc.offset, bs = Bst.data;
+  for (let r = 0, R = p === 0 ? 0 : Bc.size / p; r < R; r++)
+    for (let j = 0; j < p; j++) {
+      const x = bo + 2 * (r * p + j);
+      bs[2 * r * p + j] = bd[x];
+      bs[(2 * r + 1) * p + j] = bd[x + 1];
     }
-  });
+  const rr: NDArray = matmul(Are, Bst), ii: NDArray = matmul(Aim, Bst);
+  const out = empty([...batch, n, p], ct), od = out.data;
+  const rc = rr.isC() ? rr : copy(rr), ic = ii.isC() ? ii : copy(ii);
+  for (let t = 0, N = out.size; t < N; t++) {
+    od[2 * t] = rc.data[rc.offset + t];
+    od[2 * t + 1] = ic.data[ic.offset + t];
+  }
   return out;
 }
 
