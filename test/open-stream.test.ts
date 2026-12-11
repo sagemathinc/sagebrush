@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { closeSync, constants, mkdtempSync, openSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, constants, mkdtempSync, openSync, rmSync, symlinkSync, writeFileSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -266,4 +266,97 @@ Promise.resolve(c.initParser && c.initParser()).then(() => {
   } finally {
     rmSync(d, { recursive: true, force: true });
   }
+});
+
+// (#10952, round 2: a FIFO's descriptor is opened by open() and held to the close; a device's read from the path
+// open() found. A program run with FIFO as argv[1] and its directory as argv[2]; `writers` are shell commands
+// started with it, each given FIFO as $1, and `next` one started when the program prints "next", after which the
+// program is told "go" on its stdin once that writer has ended (or after 5 seconds, ended then). The result: the
+// program's output, then each writer's)
+function steps(cmd: string, prog: string, writers: string[], next = "", setup = (_d: string) => {}): Promise<string> {
+  const d = mkdtempSync(join(tmpdir(), "sb-open-stream-"));
+  const fifo = join(d, "f");
+  execFileSync("mkfifo", [fifo]);
+  setup(d);
+  writeFileSync(join(d, "prog.py"), prog);
+  const outs: string[] = [];
+  const all: ChildProcess[] = [];
+  const writer = (sh: string): Promise<void> => {
+    const w = spawn("sh", ["-c", sh, "sh", fifo], { stdio: ["ignore", "pipe", "ignore"] });
+    const i = outs.push("") - 1;
+    all.push(w);
+    w.stdout!.on("data", (b) => (outs[i] += b));
+    return new Promise((r) => w.on("exit", () => r()));
+  };
+  const ended = writers.map(writer);
+  const p = spawn(cmd, [...(cmd === "python3" ? ["-I"] : [CLI]), join(d, "prog.py"), fifo, d], { stdio: ["pipe", "pipe", "pipe"] });
+  let out = "", err = "", nexted = false;
+  p.stdout!.on("data", async (b) => {
+    out += b;
+    if (!nexted && out.includes("next\n")) {
+      nexted = true;
+      const w = writer(next);
+      ended.push(w);
+      await Promise.race([w, new Promise((r) => setTimeout(r, 5000))]);
+      p.stdin!.write("go\n");
+    }
+  });
+  p.stderr!.on("data", (b) => (err += b));
+  const killer = setTimeout(() => p.kill(), 60000);
+  return new Promise<string>((resolve, reject) =>
+    p.on("exit", async (code) => {
+      clearTimeout(killer);
+      // (a writer still waiting 5 seconds after the program ended is ended, and says so)
+      await Promise.race([Promise.all(ended), new Promise((r) => setTimeout(r, 5000))]);
+      for (const w of all) if (w.exitCode === null && w.signalCode === null) w.kill();
+      await Promise.all(ended);
+      rmSync(d, { recursive: true, force: true });
+      code === 0 ? resolve(out + "--\n" + outs.join("--\n")) : reject(new Error(`${cmd}: exit ${code}: ${err}`));
+    }),
+  );
+}
+const bothSteps = async (prog: string, writers: string[], next = "", setup?: (d: string) => void) => {
+  const [want, got] = await Promise.all([steps("python3", prog, writers, next, setup), steps(process.execPath, prog, writers, next, setup)]);
+  assert.equal(got, want);
+};
+
+test("a FIFO opened and closed unread: its writer connects at the open and ends", async () => {
+  await bothSteps(`import sys
+open(sys.argv[1], "rb").close()
+print("closed")
+`, [`exec 3>"$1"; echo writer connected; exec 3>&-`]);
+});
+
+test("a FIFO read to its end, then a second writer: the same file reads what it sends", async () => {
+  await bothSteps(`import sys
+f = open(sys.argv[1], "rb")
+print(f.read(1), f.read())
+print("next", flush=True)
+sys.stdin.readline()
+print(f.read())
+f.close()
+`, [`printf a > "$1"; echo first done`], `printf b > "$1"; echo second done`);
+});
+
+test("a device opened through a link: a read after the link is replaced reads the device", async () => {
+  await bothSteps(`import os, sys
+link = os.path.join(sys.argv[2], "link")
+f = open(link, "rb")
+os.replace(os.path.join(sys.argv[2], "plain"), link)
+print(f.read(1), open(link, "rb").read())
+f.close()
+`, [], "", (d) => {
+    symlinkSync("/dev/zero", join(d, "link"));
+    writeFileSync(join(d, "plain"), "replacement");
+  });
+});
+
+test("closing a closefd=False file of a FIFO another file owns leaves that file's descriptor and data", async () => {
+  await bothSteps(`import os, sys
+owner = open(sys.argv[1], "rb")
+b = open(owner.fileno(), "rb", closefd=False)
+b.close()
+print(b.closed, os.fstat(owner.fileno()).st_size, owner.read())
+owner.close()
+`, [`printf abc > "$1"; echo written`]);
 });

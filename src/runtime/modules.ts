@@ -2423,9 +2423,11 @@ newBuiltinModule("_fs", (m) => {
   // FileIO, never read whole at open, which waited for the writer to close or never ended (#6547). null for a
   // regular file, a directory, a block device or a path that isn't there, which open() reads whole, and raises for, as
   // before, and always in the browser, whose file system has none of these: no stat added to its open (#10952).
-  // Else (fd, seekable, isatty): a path's descriptor is opened by stream_open at its first read (fd None; a FIFO's
-  // open would wait for a writer, and an open() never read or closed would hold one, with no reference counting to
-  // close it), but a terminal's here, kept; a descriptor given is the caller's, counted while a file reads it)
+  // Else (fd, seekable, isatty, path): a FIFO's descriptor is opened here, waiting for a writer as CPython's open
+  // does, and kept to the close, so a writer connects at the open and a later writer after an end (#10952, round 2);
+  // a terminal's here too; another device's (/dev/null, /dev/zero) by stream_open at its first read, from its real
+  // path as found here (path), so that an open() never read to its end or closed holds none, with no reference
+  // counting to close it; a descriptor given is the caller's, counted while a file reads it)
   const ownFds = new Set<number>();
   const lentFds = new Map<number, number>();
   const isatty = (fd: number): boolean => { try { return require("tty").isatty(fd); } catch { return false; } };
@@ -2443,17 +2445,17 @@ newBuiltinModule("_fs", (m) => {
       if (!(chr || st.isFIFO?.() || st.isSocket?.())) return null;
       lentFds.set(path, (lentFds.get(path) ?? 0) + 1);
       const tty = chr && isatty(path);
-      return tuple([path, chr && !tty, tty]);
+      return tuple([path, chr && !tty, tty, null]);
     }
     // (a socket's path is not opened, as before: ENXIO)
     if (!(chr || st.isFIFO?.())) return null;
     try {
       fs.accessSync(at(path), fs.constants.R_OK);
-      if (!chr) return tuple([null, false, false]);
       const fd = fs.openSync(at(path), "r");
-      if (isatty(fd)) return (ownFds.add(fd), tuple([fd, false, true]));
+      if (!chr || isatty(fd)) return (ownFds.add(fd), tuple([fd, false, chr, null]));
+      const real = fs.realpathSync(at(path));
       fs.closeSync(fd);
-      return tuple([null, true, false]);
+      return tuple([null, true, false, real]);
     } catch (e: any) {
       return oserr(e, path);
     }
@@ -2483,11 +2485,14 @@ newBuiltinModule("_fs", (m) => {
       throw markRaised(callObj(T.OSError, [e?.errno ? -e.errno : 0, STRERROR[e?.code] ?? String(e?.message)]));
     }
   });
-  // (done with a descriptor: an own one closed; a lent one's count down, and closed if close (closefd=True))
-  fn(m, "close_fd", (fd: any, close: any) => {
+  // (done with a descriptor: an own one (lent false) closed; a lent one's count down, and closed if close
+  // (closefd=True); a file of a descriptor another file owns never closes it for that one (#10952, round 2))
+  fn(m, "close_fd", (fd: any, lent: any, close: any) => {
     const f = streamFd(fd);
-    if (ownFds.delete(f)) close = true;
-    else {
+    if (!O.truth(lent)) {
+      ownFds.delete(f);
+      close = true;
+    } else {
       const k = lentFds.get(f)! - 1;
       if (k > 0 && !O.truth(close)) lentFds.set(f, k);
       else lentFds.delete(f);
