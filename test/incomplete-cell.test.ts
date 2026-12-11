@@ -62,14 +62,18 @@ test("notebook: more incomplete shapes, and code wrong before or inside an unfin
     "x = {1:", "x = [i for i in", "x = (1 +", "def f(x=", "x = f\"{1 +", "class A(B", "if (a and", "f(x)(", "d = {\"a\": [1,",
     // (the last line ending in a comment or a backslash, the brackets still open: #6472)
     "x = [1,  # c", "x = (1 +  # c", "class A(B  # c", "x = {1:  # c", "f(a,\n  b,  # c", "x = (\n  # c", "if (a and  # c\n  b  # d", "x = (1  #",
-    "x = ('#'  # c", "x = (1  # c \\", "x = (1 + \\", "x = [1, \\", "x = f\"{1 +  # c", "x = f\"{1 +  # c}\"", "x = f\"{1 \\"]) {
+    "x = ('#'  # c", "x = (1  # c \\", "x = (1 + \\", "x = [1, \\", "x = f\"{1 +  # c", "x = f\"{1 +  # c}\"", "x = f\"{1 \\",
+    // (an f-string's field left open inside brackets, perhaps ending in a comment; a comment holding U+2028 or U+2029,
+    //  which Python doesn't read as a line break)
+    "print(f\"{1 +", "x = [f\"{1 +", "d = {\"a\": f\"{1 +", "x = (f\"{1 + # c", "x = [1, f\"{1 +  # c}\"",
+    "x = f\"{1 + # a\u2028b", "x = f\"{1 + # a\u2029b", "x = (1 # a\u2028b", "try:  # a\u2028b", "try:  # a\u2029b"]) {
     assert.equal((await run(code)).ename, "_IncompleteInputError", JSON.stringify(code));
   }
   for (const [code, ename, evalue] of [["@", "SyntaxError", "invalid syntax"], ["@dec +", "SyntaxError", "invalid syntax"], ["x = (1 2", "SyntaxError", "'(' was never closed"],
     ["x = 1 +\ns = \'\'\'abc", "SyntaxError", "unterminated triple-quoted string literal (detected at line 2)"], ["print(\'\'\'a\nb\'\'\'\nfor i in x:", "SyntaxError", "'(' was never closed"],
     ["x = 1 +", "SyntaxError", "invalid syntax"], ["f(1 2", "SyntaxError", "'(' was never closed"], ["x = f\"abc", "SyntaxError", "unterminated f-string literal (detected at line 1)"],
     ["x = (1 2  # c", "SyntaxError", "'(' was never closed"], ["x = (1  # c\n2", "SyntaxError", "'(' was never closed"], ["x = (1 2 \\", "SyntaxError", "'(' was never closed"],
-    ["x = 1 +  # c", "SyntaxError", "invalid syntax"]] as const) {
+    ["x = 1 +  # c", "SyntaxError", "invalid syntax"], ["print(f\"{1 2", "SyntaxError", "'{' was never closed"]] as const) {
     const r = await run(code);
     assert.deepEqual([r.ename, (r.evalue ?? "").replace(/ \(<cell>, line \d+\)$/, "")], [ename, evalue], JSON.stringify(code));
   }

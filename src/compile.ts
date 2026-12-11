@@ -112,9 +112,10 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
     }
   }
   // (an f-string's replacement field left open, `x = f"{1 +`, perhaps ending in a comment, `x = f"{1 +  # c}"`: the
-  //  field ended on a line of its own, as CPython 3.12+ reads one)
-  const fq = /[fFtT][rR]?(["'])[^"'\n]*\{[^}"'\n#]*(?:#.*)?$/.exec(lastText);
-  if (fq) for (const more of ["", " 0"]) { const b = body + "\n" + more + "}" + fq[1]; tries.push(b + openBrackets(b)); }
+  //  field ended on a line of its own, as CPython 3.12+ reads one; the brackets around the f-string, `print(f"{1 +`,
+  //  closed after it, as the body leaves them: openBrackets reads no further than a one-quote string's line)
+  const fq = /[fFtT][rR]?(["'])[^"'\n]*\{[^}"'\n#]*(?:#[^\n]*)?$/.exec(lastText);
+  if (fq) for (const more of ["", " 0"]) tries.push(body + "\n" + more + "}" + fq[1] + openBrackets(body));
   if (/\\$/.test(body)) for (const more of ["0", "+0", ".real"]) tries.push(body + "\n" + more);
   if (!closers && !triple) {
     const ind = indent(lastText);
@@ -129,7 +130,7 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
       if (!code(l)) continue;
       const w = indent(l).length;
       if (w < deepest) {
-        if (/^[ \t]*try\s*:\s*(#.*)?$/.test(l)) open.push(l);
+        if (/^[ \t]*try\s*:\s*(#[^\n]*)?$/.test(l)) open.push(l);
         deepest = w;
       }
       if (w === 0) break;
