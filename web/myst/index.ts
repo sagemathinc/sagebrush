@@ -269,9 +269,10 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
             // paragraph, read as text)
             const caption = inlineText(d.name === "table" ? d.arg : d.body.trim().split(/\n[ \t]*\n/)[0] ?? "");
             if (caption) o.number = bump(d.name);
-            label(lab, d.name, caption || lab || "", cell, o);
-            if (before) label(before.lab, d.name, caption || before.lab, cell, before.o, o.number);
-          } else if (has(ADMON, d.name)) label(lab, "admonition", d.name === "admonition" ? d.arg || "Note" : ADMON[d.name][1], cell, o);
+            // (one without a caption has no title: a bare {ref} to it stays unlinked, as Sphinx leaves it)
+            label(lab, d.name, caption, cell, o);
+            if (before) label(before.lab, d.name, caption, cell, before.o, o.number);
+          } else if (has(ADMON, d.name)) label(lab, "admonition", "", cell, o);
           if (d.name !== "math") scan(d.body, cell, depth + 1);
         }
         pos += d.raw.length || next - pos;
@@ -299,14 +300,14 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
       if (t) {
         const o: Occurrence = { name: "target" };
         ts.push(o);
-        // (what it names: the heading after it, a table or figure right after it (labelled when it is read), else the
-        // label)
+        // (what it names: the heading after it, a table or figure right after it (labelled when it is read), else
+        // nothing with a title)
         const rest = text.slice(next).replace(/^\s*\n/, "");
         const h = /^ {0,3}#{1,6}[ \t]+([^\n]*)/.exec(rest);
         const obj = !h && /^ {0,3}(?:`{3,}|~{3,}|:{3,})\{(?:table|figure)\}/.test(rest) ? matchDirective(rest) : null;
         // (Sphinx's labels are case-folded: (MixedCase)= is mixedcase's)
         if (obj && (obj.name === "table" || obj.name === "figure") && depth < MAX_DEPTH) pending = { lab: fold(t[1]), o };
-        else label(fold(t[1]), "target", h ? headingText(h[1]) : t[1], cell, o);
+        else label(fold(t[1]), "target", h ? headingText(h[1]) : "", cell, o);
       }
       pos = next;
     }
@@ -404,15 +405,20 @@ export function hook(idx: MystIndex | null, cell: string, evals?: Map<string, st
         // (one pass, each placeholder replaced by a function: a caption's own "$&" or "{number}" stays as it is; %% is %)
         return w.replace(/%%|%s|\{number\}|\{name\}/g, (p) => (p === "%%" ? "%" : p === "{name}" ? x.display : x.number!));
       };
+      // (a label with no title (not before a heading, an admonition's, a table's or figure's without a caption): Sphinx
+      // links it only from a reference with its own title, so a bare one is its label, said so, no link)
+      const untitled = `<span class="myst-ref-missing">${esc(lab)} (no title: the reference needs its own)</span>`;
       // (not in this notebook: another chapter's, P2 links it; its own text as text, else its label said so, no dead link)
       if (!e) {
         // (another chapter's, in this notebook's book (P2): a link that reads as that chapter numbers it, followed by
         // the page's book capability; a label two chapters define: the first's, said)
         const be = book?.labels.get(lab) ?? book?.labels.get(fold(lab));
+        if (be && !(numbered(be) || shown || be.display)) return untitled;
         if (be) return `<a href="#" class="myst-ref myst-ref-book" data-myst-ref="${esc(lab)}">${esc(numbered(be) || shown || be.display)}</a>` + (book!.dups.has(book!.labels.has(lab) ? lab : fold(lab)) ? `<span class="myst-note"> (label in two chapters)</span>` : "");
         return shown ? `<span class="myst-ref-other">${esc(shown)}</span>` : `<span class="myst-ref-missing">${esc(lab)} (in another chapter)</span>`;
       }
-      return `<a href="#" class="myst-ref" data-myst-ref="${esc(lab)}">${esc(numbered(e) || shown || e!.display)}</a>`;
+      const said = numbered(e) || shown || e.display;
+      return said ? `<a href="#" class="myst-ref" data-myst-ref="${esc(lab)}">${esc(said)}</a>` : untitled;
     }
     return `<code>${esc(text)}</code>`;
   }
