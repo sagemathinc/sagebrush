@@ -7,6 +7,9 @@ import { connectWire, fsCalls, socketTarget, typeOfMode, errorOf, WireError } fr
 import { encode, decode } from "./msgpack-lite.js";
 
 let failures = 0, count = 0;
+// (the whole run's backstop, in real time: a hang (a mutant that never answers) is a reported FAIL and a nonzero exit;
+//  each row's own waits use the injected clock or soon())
+const runGuard = globalThis.setTimeout(() => { console.log("FAIL the run timed out (a call never settled)"); process.exit(1); }, 120_000);
 const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail, (k, v) => (typeof v === "bigint" ? `${v}n` : v instanceof Uint8Array ? `<${v.length} bytes>` : v)).slice(0, 400) : "")); if (!c) failures++; };
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const settle = async (n = 30) => { for (let i = 0; i < n; i++) await tick(); };
@@ -275,6 +278,53 @@ async function wired(opts = {}, wireOpts = {}) {
   wire.close();
 }
 
+// ==== §3 the chunk boundary: a body of exactly 2 x the chunk size is 2 chunks, the second done, with the headers
+{
+  const { S, wire } = await wired({ maxPayload: 101_000 }); // (size = 1,000)
+  S.handler = () => ({ value: "ok" });
+  let n = 1950;
+  const body = (k) => encode(["writeFile", ["a", { data: new Uint8Array(k), sha256: "s" }]]);
+  while (body(n).length < 2000) n++;
+  while (body(n).length > 2000) n--;
+  ok(body(n).length === 2000, "(test setup: a request body of exactly 2,000 bytes)", body(n).length);
+  const v = await soon(wire.request("fs.project-p", "writeFile", ["a", { data: new Uint8Array(n), sha256: "s" }]));
+  const pubs = S.publishes;
+  ok(v === "ok" && pubs.length === 2 && pubs[0][3] === 0 && pubs[0].length === 6 && pubs[1][3] === 1 && pubs[1].length === 7 && pubs[1][6]["CN-Reply"] && pubs[0][5].length === 1000 && pubs[1][5].length === 1000, "§3: exactly 2 x chunk size: 2 chunks of 1,000, the last done with the headers, and the call succeeds", { v, chunks: pubs.map((x) => [x[2], x[3], x[5].length, x.length]) });
+  wire.close();
+}
+
+// ==== §4 a partial reply older than 120 s is discarded; a later stray chunk with its id isn't joined to it
+{
+  const { S, c, wire } = await wired();
+  S.handler = () => ({ value: new Uint8Array(30).fill(4) }); S.replyChunk = 10;
+  let held = null;
+  S.mangle = (ch) => { held = ch; return [ch[0]]; }; // (only the first chunk arrives now)
+  const p = pend(wire.request("fs.project-p", "readFile", ["x"], { timeoutMs: 600_000 }));
+  await settle();
+  await c.advance(121_000);
+  const pattern = S.subs[0].subject;
+  for (const data of held.slice(1)) S.emit(pattern, { subject: S.delivered[0].headers["CN-Reply"], data }); // (the rest, too late)
+  ok((await soon(p))?.code === "still pending", "§4: the rest of a reply whose first part is over 120 s old isn't joined to it (no answer)");
+  S.mangle = null;
+  S.answer(S.delivered[0].headers["CN-Reply"], "readFile", ["x"]); // (a fresh, whole reply)
+  const v = await soon(p);
+  ok(v instanceof Uint8Array && v.length === 30 && v.every((x) => x === 4), "§4: ...and a whole reply afterwards is still delivered", v?.code);
+  wire.close();
+}
+
+// ==== §4 a 429 admission retry whose backoff would pass the call's deadline is not made
+{
+  const { S, c, wire } = await wired();
+  let calls = 0;
+  S.handler = () => (++calls, { error: "busy", code: 429, attrs: { retry_after_ms: 4000 } });
+  const p = pend(wire.request("fs.project-p", "exists", ["a"], { timeoutMs: 3000 }));
+  await settle();
+  const e = await soon(p);
+  await c.advance(10_000);
+  ok(e?.code === 429 && e.admission === true && !e.unknownOutcome && calls === 1, "§4: a 429 whose retry wait (4 s+) would pass the 3 s deadline fails at once with the 429 (it didn't run), no retry", e && { code: e.code, calls, unknown: e.unknownOutcome });
+  wire.close();
+}
+
 // ==== §4 dropped and out-of-order reply chunks; partial expiry
 {
   const { S, c, wire } = await wired();
@@ -435,5 +485,6 @@ async function wired(opts = {}, wireOpts = {}) {
   wire.close();
 }
 
+globalThis.clearTimeout(runGuard);
 console.log(failures ? `${count - failures}/${count} passed; ${failures} failed` : `${count}/${count} passed`);
 process.exit(failures ? 1 : 0);
