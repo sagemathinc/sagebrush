@@ -552,8 +552,10 @@ class DataFrameGroupBy(_GroupBy):
                 raise KeyError("Column not found: %s" % (lab,))
         if isinstance(key, list):
             out = DataFrameGroupBy.__new__(DataFrameGroupBy)
-            out._pd_obj, out._pd_groups, out._pd_as_index = f, self._pd_groups, self._pd_as_index
-            out._pd_cols = [f.columns._pd_positions(lab) for lab in labels]
+            # Selection applies to group retrieval and iteration as well as reductions.
+            js = [f.columns._pd_positions(lab) for lab in labels]
+            out._pd_obj, out._pd_groups, out._pd_as_index = f._pd_take_cols(js), self._pd_groups, self._pd_as_index
+            out._pd_cols = list(range(len(js)))
             return out
         p = f.columns._pd_positions(key)
         if isinstance(p, list):

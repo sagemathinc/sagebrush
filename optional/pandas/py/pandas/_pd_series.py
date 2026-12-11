@@ -775,6 +775,8 @@ class Series(object):
         return self._pd_take(positions)
 
     def _pd_getitem_positions(self, key):
+        if key is Ellipsis:
+            return list(range(len(self))), False
         if isinstance(key, slice):
             return X.getitem_slice_positions(self._pd_index, key), False
         if X.is_bool_key(key):
@@ -789,6 +791,9 @@ class Series(object):
         return self._pd_select(*self._pd_getitem_positions(key))
 
     def __setitem__(self, key, value):
+        if key is Ellipsis:
+            self._pd_set_positions(list(range(len(self))), value)
+            return
         if X.is_scalar_key(key):
             self._pd_set_labels(key, value)
             return

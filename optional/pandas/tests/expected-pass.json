@@ -51,6 +51,7 @@
   "test_repr_escape.py",
   "test_repr_html.py",
   "test_repr_text.py",
+  "test_selection_audit.py",
   "test_setitem.py",
   "test_sort_values.py",
   "test_str_export.py",
