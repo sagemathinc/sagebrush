@@ -305,3 +305,36 @@ for dt in [np.int32, np.int16, np.uint8, np.float64, np.bool_]:
 show("complex64 and int list into int32", setv((2,), slice(None), [np.complex64(1 + 2j), 2], np.int32))
 show("complex64 tuple into int32", setv((2,), slice(None), (np.complex64(1 + 2j), np.complex64(3 + 4j)), np.int32))
 show("nested complex64 lists into int32", setv((2, 2), slice(None), [[np.complex64(1 + 2j)] * 2] * 2, np.int32))
+
+# that copy keeps the plane's memory order (NumPy's order 'K'): its strides, contiguity and a reduction's order
+def layout(label, a, key, reduce=True):
+    def f():
+        b = a[key]
+        f_ = b.flags
+        r = (b.strides, f_.c_contiguous, f_.f_contiguous, f_.writeable, b.base is None)
+        if reduce:
+            r += (b.sum().item() if b.dtype != object else b.sum(), b.cumsum(axis=-1).tolist() if b.ndim else None)
+        return r + (b.tolist(),)
+    show(label, f)
+
+
+big = np.array([[[2.**54, -2.**54, 1.], [1., 1., 1.]]])
+layout("transposed plane, float64 sum order", big.transpose(0, 2, 1), np.array(0))
+layout("transposed plane, float64 sum order, ellipsis", big.transpose(0, 2, 1), (np.array(0), Ellipsis))
+cube = np.arange(24.0).reshape(2, 3, 4)
+for dt in ["f8", "i4", "U4", "O"]:
+    c = cube.astype(dt)
+    num = dt in ("f8", "i4")
+    layout("3-d transpose (2,1,0), " + dt, c.transpose(2, 1, 0), np.array(1), num)
+    layout("3-d transpose (0,2,1), " + dt, c.transpose(0, 2, 1), np.array(1), num)
+    layout("3-d transpose (1,0,2), " + dt, c.transpose(1, 0, 2), np.array(2), num)
+    layout("reversed plane, " + dt, c[:, ::-1, ::-1], np.array(1), num)
+    layout("reversed, transposed, " + dt, c[:, ::-1].transpose(0, 2, 1), np.array(0), num)
+    layout("stepped plane, " + dt, c[:, ::2, ::3], np.array(1), num)
+    layout("stepped, transposed, " + dt, c[:, :, ::2].transpose(0, 2, 1), np.array(0), num)
+    layout("transposed, ellipsis, " + dt, c.transpose(2, 0, 1), (np.array(3), Ellipsis), num)
+    layout("transposed, slice after, " + dt, c.transpose(2, 0, 1), (np.array(3), slice(None, None, -1)), num)
+    layout("leading axis kept, 0-d later, " + dt, c.transpose(2, 1, 0), (slice(None), np.array(1)), num)
+    layout("C plane (control), " + dt, c, np.array(1), num)
+layout("F-ordered 4-d, 0-d index", np.asfortranarray(np.arange(48.0).reshape(2, 3, 4, 2)), np.array(1))
+layout("length-1 axes, transposed", np.arange(6.0).reshape(1, 2, 3, 1).transpose(3, 2, 1, 0), np.array(0))
