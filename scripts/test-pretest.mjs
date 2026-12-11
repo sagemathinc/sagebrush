@@ -1818,6 +1818,43 @@ try {
       ok(readFileSync(join(repo2, "calls.txt"), "utf8") === "other\n" && u2.unresolved === "pid 4242 left running" && !u2.jobs.some((j) => j.name === "node-tests"),
         `a first run that left a process unresolved stops the shard: the engine jobs' run never starts (calls ${JSON.stringify(readFileSync(join(repo2, "calls.txt"), "utf8"))})`);
     }
+    // (tests4's pin row, Dec 11: a tree whose own ci-local.py predates CI_LOCAL_CLEAN_IGNORED, with a stale
+    //  dist/test/x.test.js planted in the reused checkout, never runs x: the worker removes ignored output after the
+    //  checkout and before each job, and runs such a tree's jobs one at a time)
+    {
+      const o3 = join(d9, "origin-oldcl");
+      mkdirSync(join(o3, "scripts"), { recursive: true });
+      copyFileSync(join(o, "scripts", "wasm-fetch.mjs"), join(o3, "scripts", "wasm-fetch.mjs"));
+      writeFileSync(join(o3, "scripts", "ci-local.py"), [
+        "import json, os, sys",
+        "a = sys.argv[1:]",
+        "if '--list-json' in a:",
+        "    print(json.dumps({'jobs': [{'name': 'j1', 'runs': 1, 'timeout_minutes': 2}, {'name': 'j2', 'runs': 1, 'timeout_minutes': 2}], 'skipped': [], 'units': True})); sys.exit(0)",
+        "only = a[a.index('--only') + 1]",
+        "seen = sorted(os.listdir('dist/test')) if os.path.isdir('dist/test') else []",
+        "open('../calls-oldcl.txt', 'a').write(only + ':' + ','.join(seen) + '\\n')",
+        "os.makedirs('dist/test', exist_ok=True); open('dist/test/' + only + '.test.js', 'w').write('built by ' + only)",
+        "rep = a[a.index('--report-json') + 1]",
+        "json.dump({'v': 1, 'failed': False, 'jobs': [{'name': n, 'ok': True, 'seconds': 1} for n in only.split(',')]}, open(rep, 'w'))",
+        "sys.exit(0)", ""].join("\n"));
+      writeFileSync(join(o3, ".gitignore"), "wasm/\ncalls.txt\ndist/\nnode_modules/\n");
+      git(o3, "init", "-q", "-b", "master");
+      git(o3, "add", ".");
+      git(o3, "commit", "-q", "-m", "base");
+      const m3 = git(o3, "rev-parse", "HEAD");
+      const repo3 = join(d9, "repo-oldcl");
+      git(d9, "clone", "-q", o3, repo3);
+      mkdirSync(join(repo3, "dist", "test"), { recursive: true });
+      writeFileSync(join(repo3, "dist", "test", "x.test.js"), "stale, from the image's bake");
+      mkdirSync(join(repo3, "node_modules", "kept"), { recursive: true });
+      writeFileSync(join(repo3, "node_modules", "kept", "index.js"), "installed");
+      const out3 = join(d9, "r-oldcl.json");
+      spawnSync("node", [workerPath, "--repo", o3, "--master", m3, "--head", m3, "--tree", git(o3, "rev-parse", "HEAD^{tree}"), "--jobs", "j1,j2", "--out", out3, "--dir", repo3, "--env", env9], { encoding: "utf8", timeout: 120_000 });
+      const calls3 = readFileSync(join(d9, "calls-oldcl.txt"), "utf8");
+      const r3 = JSON.parse(readFileSync(out3, "utf8"));
+      ok(calls3 === "j1:\nj2:\n" && r3.jobs.length === 2 && r3.jobs.every((j) => j.ok) && existsSync(join(repo3, "node_modules", "kept", "index.js")),
+        `an old tree's ci-local: the stale dist/test/x.test.js is gone before j1, j1's own output is gone before j2, one run per job, node_modules kept (calls ${JSON.stringify(calls3)})`);
+    }
     // (Codex #1: a unit past M's combinations (the PR shrank the matrix) is beyond, not run)
     const { r: s9 } = go({}, "node-tests.0,node-tests.1,node-tests.3+,other");
     ok(JSON.stringify(s9.beyond) === '["node-tests.3+"]' && !s9.jobs.some((j) => j.name === "node-tests.3+"), `a unit past M's own combinations is beyond: nothing of it runs (${JSON.stringify(s9.beyond)})`);
