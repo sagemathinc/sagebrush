@@ -463,8 +463,13 @@ export function bindArgs(name: string, s: Signature, pos: any[], names: string[]
       continue;
     }
     if (kwdict !== undefined) dictSet(kwdict, k, values[i]);
-    else if (j >= 0) raise(T.TypeError, `${name}() got some positional-only arguments passed as keyword arguments: '${k}'`);
-    else raise(T.TypeError, `${name}() got an unexpected keyword argument '${k}'`);
+    else {
+      // (a keyword no parameter takes: CPython's error names every positional-only parameter passed as a keyword, in
+      // the parameters' order, whichever keyword it met first; only where there are none, this one)
+      const posonly = s.args.slice(0, s.posonly).filter((x) => names.includes(x));
+      if (posonly.length) raise(T.TypeError, `${name}() got some positional-only arguments passed as keyword arguments: '${posonly.join(", ")}'`);
+      raise(T.TypeError, `${name}() got an unexpected keyword argument '${k}'`);
+    }
   }
   if (fn !== undefined) {
     if (pos.length > n && s.vararg === null) tooManyPositional(name, n, defaultsOf(fn), pos.length, kwonly.filter((v) => v !== undefined).length);
