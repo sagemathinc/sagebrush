@@ -385,7 +385,7 @@ def _dtclass(dt):
 def _contig(a):
     """a C-contiguous array with a's values (a copy: Sagebrush's numpy's
     ascontiguousarray can return a view whose reshape(-1) is a copy)"""
-    return np.array(a)
+    return np.array(a, order="C")
 
 
 def _canon(a):
@@ -3556,7 +3556,7 @@ def _set_numeric(cur, pos, v):
         else:
             va = _contig(va.real)
     flat_v = va.reshape(-1)
-    out = np.array(out)  # (a fresh contiguous array: its reshape(-1) is a view)
+    out = np.array(out, order="C")  # (a fresh contiguous array: its reshape(-1) is a view)
     k = out.dtype.kind
     if k in "iu":
         if flat_v.dtype.kind not in "iu":
