@@ -194,6 +194,20 @@ class RealNumber(float):
         ...
         TypeError: unsupported operand parent(s) for //: 'Real Field with 53 bits of precision' and 'Real Field with 53 bits of precision'
 
+    format(x, spec) formats the printed digits as a Decimal (the decimal
+    module's rules and current context), not the double's digits::
+
+        sage: x = RR('2.5')
+        sage: format(x, '>20'), format(x, 'e'), format(x, '.3f'), f"{RR(0.1):g}"
+        ('    2.50000000000000', '2.50000000000000e+0', '2.500', '0.100000000000000')
+        sage: format(RR(2.675), '.2f'), format(-RR(oo), '+'), format(RR('NaN'), '08')
+        ('2.68', '-Infinity', '     NaN')
+        sage: format(RR('99.9995'), '.3n'), format(RR(-0.0), 'z.2f'), len(format(RR('12.5'), '08192,.2f'))
+        ('100', '0.00', 8192)
+        sage: from decimal import localcontext, ROUND_DOWN
+        sage: with localcontext(rounding=ROUND_DOWN, capitals=0): print(format(RR(2.675), '.2f'), format(RR('1e-25'), '.1'))
+        2.67 1e-25
+
     Where sagebrush has no MP value, an error, never a double's infinity or
     zero (Sage has values for these)::
 
@@ -317,22 +331,14 @@ class RealNumber(float):
 
     def __format__(self, spec):
         """format(x, spec): Sage's printed digits formatted as a Decimal
-        (as RealField(p)'s elements), not the double's.
-
-        EXAMPLES::
-
-            sage: x = RR('2.5')
-            sage: format(x, '>20'), format(x, 'e'), format(x, '.3f'), f"{RR(0.1):g}"
-            ('    2.50000000000000', '2.50000000000000e+0', '2.500', '0.100000000000000')
-            sage: format(RR(2.675), '.2f'), format(-RR(oo), '+'), format(RR(NaN), '08')
-            ('2.68', '-Infinity', '     NaN')
-        """
+        (Python's decimal module, with its current context), not the
+        double's; the examples are in the class's docstring."""
         if spec == "":
             return repr(self)
-        import _sage_real
-        x = float(self)
-        special = "nan" if x != x else "+inf" if x == _INF else "-inf" if x == -_INF else None
-        return _sage_real._real_format(repr(self), special, spec)
+        # (as Sage: Decimal(repr(x)), so a repr that is not a number raises
+        # and a subclass's repr gives the digits)
+        from decimal import Decimal
+        return format(Decimal(repr(self)), spec)
 
     def _repr_latex_(self):
         return "$" + repr(self) + "$"
