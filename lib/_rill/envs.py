@@ -1111,9 +1111,6 @@ def _attach(sess, call, args):
         nm = what.attrs.get("names") if what.attrs else None
         if what.data and (nm is None or any(n is None or n == "" for n in nm.data)):
             raise NotSupported("attach() of a list with an empty or NA name")
-        if what.data and len(set(nm.data)) != len(nm.data):
-            # (R keeps both bindings of a repeated name; a Rill environment holds one)
-            raise NotSupported("attach() of a list with a repeated name")
         items, count = what, len(what.data)
     else:
         raise RError("'attach' only works for lists, data frames and environments", call)
@@ -1123,8 +1120,12 @@ def _attach(sess, call, args):
             raise NotSupported("attach() while a package is attached with library()")
     frame = EnvFrame(SEARCH_REST, None)
     frame.name = name
-    # (counted first: the database's bindings are reserved before any is made)
-    with mem.reserve(count, "list", (count, "list")):
+    # (counted first: the database's bindings, and the names seen while checking for a repeated one, are
+    # reserved before any is made)
+    with mem.reserve(count, "list", (count, "list"), (count, "list")):
+        if not isinstance(items, dict) and count and len(set(items.attrs["names"].data)) != count:
+            # (R keeps both bindings of a repeated name; a Rill environment holds one)
+            raise NotSupported("attach() of a list with a repeated name")
         if isinstance(items, dict):
             for n, v in items.items():
                 frame.bindings[n] = v

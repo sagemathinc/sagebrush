@@ -4186,7 +4186,7 @@ class SpyFrame(Base):
         Base.__init__(self, *a)
         self.bindings = Spy()
 envs.EnvFrame = SpyFrame
-# (and no copy of the 70,000 items, as a list, before the reservation)
+# (and no copy of the 70,000 items, as a list or a set, before the reservation)
 import builtins
 copies = []
 def spy_list(*a):
@@ -4194,7 +4194,13 @@ def spy_list(*a):
     if len(out) >= 1000:
         copies.append(mem.open_bytes())
     return out
+def spy_set(*a):
+    out = builtins.set(*a)
+    if len(out) >= 1000:
+        copies.append(mem.open_bytes())
+    return out
 envs.list = spy_list
+envs.set = spy_set
 real = mem._allowance
 mem._allowance = lambda: (64 * 1024 - mem.open_bytes(), None)
 r = {}
@@ -4206,6 +4212,7 @@ except Exception as e:
 r["stored while refusing"] = len(stored)
 r["copied before reserving"] = sum(1 for b in copies if b == 0)
 del envs.list
+del envs.set
 mem._allowance = real
 del stored[:]
 s.evaluate(parse("attach(list(a = 1, b = 2), name = 'small')")[0])
