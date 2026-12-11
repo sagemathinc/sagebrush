@@ -724,13 +724,14 @@ class DataFrame(object):
         if axis not in (0, "index", "rows", 1, "columns"):
             raise ValueError("No axis named %s for object type DataFrame" % (axis,))
         if len(self) == 0 or not self._pd_cols:
-            # (pandas' empty result: func of an empty float64 Series, whatever the columns' dtypes; a value is
+            # (pandas' empty result: probe a float64 Series, empty for columns, indexed for rows; a value is
             # broadcast over the other axis's labels (nan where there are none), a Series result gives a copy)
             agg = self._pd_columns if axis in (0, "index", "rows") else self._pd_index
             reduce = False
             state = _apply_state(self)
             try:
-                r = func(Series([], dtype="float64"), *args, **kwargs)
+                probe = Series([], dtype="float64") if axis in (0, "index", "rows") else Series(index=self._pd_columns, dtype="float64")
+                r = func(probe, *args, **kwargs)
                 reduce = not isinstance(r, Series)
             except Exception:
                 pass

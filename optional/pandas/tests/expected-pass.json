@@ -15,6 +15,7 @@
   "test_compare.py",
   "test_concat.py",
   "test_construct.py",
+  "test_construction_audit.py",
   "test_corr.py",
   "test_cow.py",
   "test_datetime.py",

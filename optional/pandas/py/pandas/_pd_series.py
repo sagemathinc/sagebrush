@@ -816,8 +816,14 @@ class Series(object):
             col = column_from(vals, dt if infer([value]) == dt or (dt in FLOATS and infer([value]) in ("int64", "float64")) else None)
         except (TypeError, ValueError):
             col = column_from(vals)
-        self._pd_col = col
-        self._pd_index = Index(self._pd_index.tolist() + [label], name=self._pd_index.name)
+        if self._pd_index._pd_column().dtype is DT and isinstance(label, str):
+            from ._pd_datetime import Timestamp
+            try:
+                label = Timestamp(label)
+            except (TypeError, ValueError):
+                pass
+        index = Index(self._pd_index.tolist() + [label], name=self._pd_index.name)
+        self._pd_col, self._pd_index = col, index
 
     def _pd_set_positions(self, positions, value):
         values = _broadcast(value, len(positions))
