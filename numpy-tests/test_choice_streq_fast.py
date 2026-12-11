@@ -170,3 +170,29 @@ for dtype, bits in ((np.float32, b32), (np.complex64, b32), (np.float64, b64), (
     print(words(g.choice(pool, 300)[:16]), int(g.integers(0, 1000)))
     print(words(pool[np.array([0, 2, -2, -8, 6, 4])]), words(pool[::-1][np.array([1, 3, -1])]), words(pool.take([2, 0])))
     print(words(np.random.RandomState(5).permutation(pool)), words(np.random.default_rng(5).permutation(pool)))
+# (review witnesses: a refused choice draws nothing; signalling NaN bytes through shuffle; bool sums of raw bytes,
+# shuffled or not; integer arange with a huge step; how often a size's __index__ is read)
+for mk, draw in ((lambda: np.random.RandomState(3), lambda g: g.randint(1_000_000)),
+                 (lambda: np.random.default_rng(3), lambda g: int(g.integers(1_000_000)))):
+    for pool in (np.arange(8), np.array(["a", "b"]), np.arange(4.0)):
+        g = mk()
+        try:
+            g.choice(pool, (1,) * 65)
+        except ValueError as e:
+            print("ValueError")
+        print(draw(g))
+for hx, dt in (("0100807f0000803f00000080770780ff", np.float32), ("0100807f770780ff0000803f00000080", np.complex64)):
+    a = np.frombuffer(bytearray.fromhex(hx), dt)
+    np.random.RandomState(3).shuffle(a)
+    print(a.tobytes().hex())
+    a = np.frombuffer(bytearray.fromhex(hx), dt)
+    np.random.default_rng(3).shuffle(a)
+    print(a.tobytes().hex())
+for shuf in (None, np.random.RandomState(3).shuffle, np.random.default_rng(3).shuffle):
+    b = np.frombuffer(bytearray([2, 128, 0, 1]), dtype=bool)
+    if shuf is not None:
+        shuf(b)
+    print(b.sum(), np.sum(b), np.count_nonzero(b))
+print(np.frombuffer(b"\x02\x00\xff\x01", dtype=bool).sum())
+for args in ((1, 2, 10**400), (1, 2, -10**400), (5, 0, -10**400), (0, 3, 2**60), (2**52, 2**53, 2**53)):
+    show(lambda: np.arange(*args, dtype=np.int64))

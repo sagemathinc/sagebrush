@@ -8,7 +8,7 @@
 import * as Obj from "./object";
 import * as O from "./ops";
 import { newBuiltinModule } from "./modules";
-import { NDArray, StrArray, ObjArray, admitWork, empty, take1d, toDtype } from "./numpy";
+import { NDArray, StrArray, ObjArray, admitArray, admitWork, empty, take1d, toDtype } from "./numpy";
 import { glibcLog as crlog, glibcExp, glibcLog1p, glibcPow, LOG_TABLES, EXP_TABLES } from "./libm";
 import { KI, WI, FI, KE, WE, FE, ZIGGURAT_NOR_R, ZIGGURAT_NOR_INV_R, ZIGGURAT_EXP_R } from "./ziggurat_data";
 import { wasmRandom } from "./kernels";
@@ -690,16 +690,24 @@ newBuiltinModule("_nprandom", (m) => {
   // choice(a, size) with replacement and no p, for a 1-D array a (real numeric or string) of n > 0 elements: the
   // indices drawn exactly as bounded(g, 0, n - 1, size, lemire) draws them (the same kernel or loop, the same stream),
   // into a scratch buffer reused from call to call rather than an int64 array, then a[indices]; null (nothing drawn)
-  // for any other operand, or a size with no elements. The draws and the output admitted before either is made.
+  // for any other operand. The size is checked and the draws and the output admitted (its dimensions, elements and
+  // bytes, as bounded's int64 array is) before any number is drawn or any buffer made, so a refused call leaves the
+  // generator as it was; and a pending Stop is taken before the draws.
   fn("choice_take", (g: Gen, pop: any, size: any, lemire: any) => {
     if (!((pop instanceof NDArray && !pop.dt.cplx) || pop instanceof StrArray) || pop.shape.length !== 1) return null;
     const n = pop.shape[0], sh = shape(size);
     if (sh === null || n === 0 || n - 1 > 0xffffffff) return null;
+    admitArray(sh, toDtype("int64"));
+    admitArray(sh, pop.dt as any);
     let m = 1;
     for (const d of sh) m *= d;
-    if (m === 0) return null;
     admitWork(m * (8 + pop.dt.itemsize), "choice");
-    if (m <= CHOICE_SCRATCH_ELEMS && choiceScratch.length < m) choiceScratch = new Float64Array(Math.min(CHOICE_SCRATCH_ELEMS, Math.max(m, 2 * choiceScratch.length)));
+    O.pollInterrupt();
+    // (the scratch replaced by one of exactly m, within what was admitted, when it is too small: never a larger one)
+    if (m <= CHOICE_SCRATCH_ELEMS && choiceScratch.length < m) {
+      choiceScratch = EMPTY_SCRATCH;
+      choiceScratch = new Float64Array(m);
+    }
     const idx = m <= CHOICE_SCRATCH_ELEMS ? choiceScratch.subarray(0, m) : new Float64Array(m);
     const rng = n - 1;
     if (!wasm(g, lemire ? 4 : 3, { data: idx } as NDArray, 0, rng)) {
@@ -719,6 +727,7 @@ newBuiltinModule("_nprandom", (m) => {
   // or object), each draw as shuffle_order's, in its order; false (nothing drawn) for any other operand
   fn("shuffle_1d", (g: Gen, x: any, lemire: any) => {
     if (!(x instanceof NDArray || x instanceof StrArray || x instanceof ObjArray) || x.shape.length !== 1 || x.ro) return false;
+    O.pollInterrupt();
     // (float and complex storage moved as its raw words, so every bit is kept, a signalling NaN's too (a float32 read
     // as a JS number is quieted): float32 one Uint32 an element, float64 two, a complex number twice its part's;
     // integer and bool storage holds no NaN and moves as numbers, exactly)
@@ -818,10 +827,11 @@ newBuiltinModule("_nprandom", (m) => {
   fn("next32", (g: Gen) => g.next32());
 });
 
-// choice_take's index buffer, reused by the draws of up to 2**17 elements (1 MiB), grown as needed; a larger draw has
-// its own
+// choice_take's index buffer, reused by the draws of up to 2**17 elements (1 MiB), replaced by one of the size a draw
+// needs when it is too small; a larger draw has its own
 const CHOICE_SCRATCH_ELEMS = 2 ** 17;
-let choiceScratch = new Float64Array(0);
+const EMPTY_SCRATCH = new Float64Array(0);
+let choiceScratch = EMPTY_SCRATCH;
 
 // Draws made by the WebAssembly kernel a chunk at a time: 2**24 draws (128 MiB) a chunk, the last part up to 2**25 (256 MiB)
 let randomChunk = 2 ** 24;

@@ -3341,25 +3341,43 @@ function maskedSum(a: NDArray, mask: NDArray, ax: number[], keepdims: boolean, r
 }
 
 // A contiguous run's sum and its count of nonzero values: a bool (or uint8) array's Uint8Array in loops of their own,
-// so their element reads stay monomorphic, any other storage in the general ones
+// so their element reads stay monomorphic, any other storage in the general ones; Stop polled after each 1024
+// elements (a pending one taken before any is read, at the caller)
 function sumU8(d: Uint8Array, o: number, m: number): number {
   let t = 0;
-  for (let k = 0; k < m; k++) t += d[o + k];
+  for (let k0 = 0; k0 < m; k0 += 1024) {
+    const e = Math.min(m, k0 + 1024);
+    for (let k = k0; k < e; k++) t += d[o + k];
+    O.pollInterrupt();
+  }
   return t;
 }
 function sumRun(d: any, o: number, m: number): number {
   let t = 0;
-  for (let k = 0; k < m; k++) t += d[o + k];
+  for (let k0 = 0; k0 < m; k0 += 1024) {
+    const e = Math.min(m, k0 + 1024);
+    for (let k = k0; k < e; k++) t += d[o + k];
+    O.pollInterrupt();
+  }
   return t;
 }
 function nonzeroU8(d: Uint8Array, o: number, m: number): number {
   let t = 0;
-  for (let k = 0; k < m; k++) t += d[o + k] !== 0 ? 1 : 0;
+  for (let k0 = 0; k0 < m; k0 += 1024) {
+    const e = Math.min(m, k0 + 1024);
+    // (branch-free: (b + 255) >> 8 is 1 for each byte 1..255 and 0 for 0, so a random mask costs no mispredictions)
+    for (let k = k0; k < e; k++) t += (d[o + k] + 255) >> 8;
+    O.pollInterrupt();
+  }
   return t;
 }
 function nonzeroRun(d: any, o: number, m: number): number {
   let t = 0;
-  for (let k = 0; k < m; k++) t += d[o + k] !== 0 ? 1 : 0;
+  for (let k0 = 0; k0 < m; k0 += 1024) {
+    const e = Math.min(m, k0 + 1024);
+    for (let k = k0; k < e; k++) t += d[o + k] !== 0 ? 1 : 0;
+    O.pollInterrupt();
+  }
   return t;
 }
 
@@ -3376,8 +3394,11 @@ function sum(a: NDArray, axis: any, keepdims: boolean, dtype: any = null, first 
   // 2**53, as the fold below adds them; any order of exact integer additions gives the same total)
   if (axs === null && mask === null && !part && !cast && !keepdims && a.ndim > 0 && rt === sumType(a.dt) && rt !== a.dt
       && a.size > 0 && a.size * 2 ** (8 * a.dt.itemsize) <= 2 ** 53 && a.isC()) {
+    // (a bool element counts 1 whatever nonzero byte it holds (one from frombuffer of raw bytes, say), as NumPy's cast
+    // to int64 reads it)
     const d = a.data, o = a.offset, m = a.size;
-    const t = d instanceof Uint8Array ? sumU8(d, o, m) : sumRun(d, o, m);
+    O.pollInterrupt();
+    const t = a.dt.kind === "b" ? nonzeroU8(d, o, m) : d instanceof Uint8Array ? sumU8(d, o, m) : sumRun(d, o, m);
     const out = empty([], rt);
     out.data[0] = t;
     return finish(out, axis, keepdims);
@@ -6630,9 +6651,9 @@ newBuiltinModule("_numpy", (m) => {
       const N = Number(nb < 0n ? 0n : nb);
       const out = empty([N], dt);
       // (every value a safe integer (the first and the last are, the rest lie between; so is every offset i * step from
-      // the first), and none negative for uint64: each one exactly in doubles, as admitWide admits it, without a BigInt an element)
+      // the first, and the step itself, so a huge step of a one-element range is never Infinity times 0), and none negative for uint64: each one exactly in doubles, as admitWide admits it, without a BigInt an element)
       const SAFE = 2n ** 53n - 1n, bl = N > 0 ? b0 + BigInt(N - 1) * bs : b0;
-      if (N > 0 && b0 <= SAFE && b0 >= -SAFE && bl <= SAFE && bl >= -SAFE && bl - b0 <= SAFE && b0 - bl <= SAFE && (dt.kind === "i" || (b0 >= 0n && bl >= 0n))) {
+      if (N > 0 && b0 <= SAFE && b0 >= -SAFE && bl <= SAFE && bl >= -SAFE && bl - b0 <= SAFE && b0 - bl <= SAFE && bs <= SAFE && bs >= -SAFE && (dt.kind === "i" || (b0 >= 0n && bl >= 0n))) {
         const d = out.data, x0 = Number(b0), xs = Number(bs);
         for (let i = 0; i < N; i++) d[i] = x0 + i * xs;
         return out;
@@ -6810,6 +6831,7 @@ newBuiltinModule("_numpy", (m) => {
     if (!(x instanceof NDArray) || x.dt.cplx) return null;
     const d = x.data;
     let t = 0;
+    O.pollInterrupt();
     if (x.isC()) t = d instanceof Uint8Array ? nonzeroU8(d, x.offset, x.size) : nonzeroRun(d, x.offset, x.size);
     else loop1(x.shape, x.strides, x.offset, (p) => {
       if (d[p] !== 0) t++;
@@ -6833,7 +6855,11 @@ newBuiltinModule("_numpy", (m) => {
     }
     const n: number = a.shape[0], vd = ascontig(v), out = empty(v.shape.slice(), D.int64), od = out.data;
     const src = a.data, ao: number = a.offset, as: number = a.strides[0], ad = new Float64Array(n);
-    for (let i = 0; i < n; i++) ad[i] = src[ao + i * as];
+    O.pollInterrupt();
+    for (let i = 0; i < n; i++) {
+      ad[i] = src[ao + i * as];
+      if ((i & 1023) === 1023) O.pollInterrupt();
+    }
     const xd = vd.data, xo = vd.offset, lft = !!left;
     for (let k = 0, m = od.length; k < m; k++) {
       const x = xd[xo + k];

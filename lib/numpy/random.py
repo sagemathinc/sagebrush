@@ -250,9 +250,10 @@ class RandomState:
         pop = _np.arange(a) if isinstance(a, int) else _np.asarray(a)
         n = len(pop)
         shape = size
-        # (draws with replacement from a 1-D array: the indices randint draws, the same stream, gathered at once)
+        # (draws with replacement from a 1-D real or string array: the indices randint draws, the same stream, gathered
+        # at once; the size read once, choice_take never declining such an array)
         if replace and p is None and shape is not None and n > 0 and not isinstance(a, int) and type(pop) is _np.ndarray \
-                and pop.ndim == 1:
+                and pop.ndim == 1 and pop.dtype.kind in "biufU":
             r = _r.choice_take(self._g, pop, _size(shape), False)
             if r is not None:
                 return r
@@ -812,7 +813,15 @@ class Generator:
             r = _r.choice_take(self._g, pop, [size], True)
             if r is not None:
                 return r
-        drawn = size is None or int(_np.prod(_np.asarray(size))) != 0
+        # (the size read once, through __index__, as integers reads it; one it refuses read as before, by asarray,
+        # so its error comes where it came)
+        shp = None
+        if size is not None:
+            try:
+                shp = _size(size)
+            except (TypeError, ValueError, OverflowError):
+                shp = None
+        drawn = size is None or (_math.prod(shp) != 0 if shp is not None else int(_np.prod(_np.asarray(size))) != 0)
         # (a 0-d a is an integer population size, as NumPy's)
         whole = pop.ndim == 0
         if whole:
@@ -826,10 +835,11 @@ class Generator:
             n = pop.shape[axis]
             if n == 0 and drawn:
                 raise ValueError("a cannot be empty unless no samples are taken")
-        # (draws with replacement from a 1-D array: the indices integers draws, the same stream, gathered at once)
-        if replace and p is None and size is not None and n > 0 and not whole and type(pop) is _np.ndarray \
-                and pop.ndim == 1:
-            r = _r.choice_take(self._g, pop, _size(size), True)
+        # (draws with replacement from a 1-D real or string array: the indices integers draws, the same stream,
+        # gathered at once; the size read once, choice_take never declining such an array)
+        if replace and p is None and shp is not None and n > 0 and not whole and type(pop) is _np.ndarray \
+                and pop.ndim == 1 and pop.dtype.kind in "biufU":
+            r = _r.choice_take(self._g, pop, shp, True)
             if r is not None:
                 return r
         if replace:
