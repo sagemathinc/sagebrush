@@ -206,10 +206,20 @@ def _to_bool(v):
 
 
 def _v_bool(key, v):
-    b = _to_bool(v)
-    if b is None:
-        _bad(key, "Cannot convert %r to bool" % (v,))
-    return b
+    """matplotlib's validate_bool: 't', 'y', 'yes', 'on', 'true', '1' (any case), 1 and True (1.0, numpy.True_)
+    are True; 'f', 'n', 'no', 'off', 'false', '0', 0 and False are False; anything else ValueError with its value
+    as compared (a string lowered), nothing set; an array's own error, with the key, as matplotlib's RcParams"""
+    b = v.lower() if isinstance(v, str) else v
+    try:
+        if b in ("t", "y", "yes", "on", "true", "1", 1, True):
+            return True
+        if b in ("f", "n", "no", "off", "false", "0", 0, False):
+            return False
+    except ValueError as e:  # (an array: NumPy's truth-value error)
+        raise ValueError("Key %s: %s" % (key, e)) from None
+    except TypeError:  # (an uncomparable value)
+        pass
+    _bad(key, "Cannot convert %r to bool" % (b,))
 
 
 def _v_axisbelow(key, v):
@@ -376,20 +386,6 @@ def _v_legend_loc(key, v):
     raise ValueError("Key %s: %s is not a valid legend location." % (key, v))
 
 
-def _v_bool(key, v):
-    """matplotlib's validate_bool: 't', 'y', 'yes', 'on', 'true', '1' (any case), 1 and True are True; 'f', 'n',
-    'no', 'off', 'false', '0', 0 and False are False; anything else ValueError, nothing set"""
-    b = v.lower() if isinstance(v, str) else v
-    try:
-        if b in ("t", "y", "yes", "on", "true", "1", 1, True):
-            return True
-        if b in ("f", "n", "no", "off", "false", "0", 0, False):
-            return False
-    except TypeError:  # (an unhashable or uncomparable value)
-        pass
-    raise ValueError("Key %s: Cannot convert %r to bool" % (key, v))
-
-
 def _v_date_converter(key, v):
     if v not in ("auto", "concise"):
         raise ValueError("Key %s: %r is not a valid value for date.converter; supported values are ['auto', 'concise']"
@@ -397,22 +393,42 @@ def _v_date_converter(key, v):
     return v
 
 
-_DATETIME64 = _re.compile(r"^[+-]?\d{4,}(-(\d{2})(-(\d{2})([T ](\d{2})(:(\d{2})(:(\d{2})(\.\d+)?)?)?)?)?)?$")
+# (numpy.datetime64's ISO 8601 strings: a year of any number of digits, signed or not; then -MM, -DD, a T or a space
+# and HH, :MM, :SS, a fraction, and a time zone Z or +-HH[[:]MM], each part optional in turn)
+_DATETIME64 = _re.compile(r"([+-]?\d+)(?:-(\d\d)(?:-(\d\d)(?:[T ](\d\d)(?::(\d\d)(?::(\d\d)(?:\.\d+)?)?)?"
+                          r"(?:Z|[+-]\d\d(?::?\d\d)?)?)?)?)?")
+
+
+def _datetime64_ok(v):
+    """whether numpy.datetime64(v) parses v: None, a date or a datetime, or a string (bytes as ASCII) after leading
+    whitespace: empty, NaT, today or now (any case), or an ISO 8601 date and time with a real day and time"""
+    import datetime
+    if v is None or isinstance(v, (datetime.date, datetime.datetime)):
+        return True
+    if isinstance(v, bytes):
+        try:
+            v = v.decode("ascii")
+        except UnicodeDecodeError:
+            return False
+    if not isinstance(v, str):
+        return False
+    s = v.lstrip()
+    if s.lower() in ("", "nat", "today", "now"):
+        return True
+    m = _DATETIME64.fullmatch(s)
+    if m is None:
+        return False
+    y = int(m.group(1))
+    mo, d, h, mi, sec = (int(g) if g else None for g in m.groups()[1:])
+    leap = y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)
+    days = [31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    return ((mo is None or 1 <= mo <= 12) and (d is None or 1 <= d <= days[mo - 1])
+            and (h is None or h <= 23) and (mi is None or mi <= 59) and (sec is None or sec <= 59))
 
 
 def _v_date_epoch(key, v):
-    """matplotlib's _validate_date: a string numpy.datetime64 parses (a year, a month, a day, a time to fractions of
-    a second, in ISO form, a real one), kept as given"""
-    m = _DATETIME64.match(v) if isinstance(v, str) else None
-    ok = m is not None
-    if ok:
-        import calendar
-        mo, d, h, mi, sec = (int(g) if g else None for g in (m.group(2), m.group(4), m.group(6), m.group(8), m.group(10)))
-        year = int(v.split("-")[0] or v.split("-")[1]) if not v.startswith(("-", "+")) else int(v[1:].split("-")[0])
-        ok = (mo is None or 1 <= mo <= 12) and (d is None or 1 <= d <= calendar.monthrange(year if 1 <= year <= 9999
-                                                                                            else 2000, mo)[1]) \
-            and (h is None or h <= 23) and (mi is None or mi <= 59) and (sec is None or sec <= 59)
-    if not ok:
+    """matplotlib's _validate_date: what numpy.datetime64 parses, kept as given"""
+    if not _datetime64_ok(v):
         raise ValueError("Key %s: %r should be a string that can be parsed by numpy.datetime64" % (key, v))
     return v
 
@@ -431,7 +447,7 @@ _VALIDATE = {
 # the keys Sagebrush draws from (the others are kept, and a style that sets
 # them says so)
 # (axes.titlelocation is validated but not drawn: a title is drawn centered, and a style that sets it says so)
-_DRAWN = (frozenset(_VALIDATE) - {"axes.titlelocation"}) | {
+_DRAWN = (frozenset(_VALIDATE) - {"axes.titlelocation", "date.converter", "date.epoch"}) | {
     "font.size", "xtick.labelsize", "axes.labelsize", "axes.titlesize", "figure.dpi",
     "savefig.bbox", "savefig.format", "savefig.transparent", "savefig.facecolor", "savefig.dpi", "savefig.pad_inches",
 }
