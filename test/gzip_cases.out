@@ -219,6 +219,30 @@ f9 EOFError Compressed file ended before the end-of-stream marker was reached
 9s peek TypeError 'str' object cannot be interpreted as an integer
 9 readinto b'' TypeError readinto() argument must be read-write bytes-like object, not bytes
 9 readinto1 bytes TypeError readinto1() argument must be read-write bytes-like object, not bytes
+9c readinto [::2] TypeError readinto() argument must be read-write bytes-like object, not memoryview
+9c 0 [0, 0, 0]
+9c readinto [::-1] TypeError readinto() argument must be read-write bytes-like object, not memoryview
+9c 0 [0, 0, 0]
+9c readinto empty [::2] TypeError readinto() argument must be read-write bytes-like object, not memoryview
+9c 0 []
+9c readinto int [::2] TypeError readinto() argument must be read-write bytes-like object, not memoryview
+9c 0 [0, 0]
+9c readinto readonly [::2] TypeError readinto() argument must be read-write bytes-like object, not memoryview
+9c 0 [97, 99, 101]
+9c readinto 1 of [::2] 1
+9c 1 [97]
+9c readinto1 [::2] TypeError readinto1() argument must be read-write bytes-like object, not memoryview
+9c 0 [0, 0, 0]
+9c readinto1 [::-1] TypeError readinto1() argument must be read-write bytes-like object, not memoryview
+9c 0 [0, 0, 0]
+9c readinto1 empty [::2] TypeError readinto1() argument must be read-write bytes-like object, not memoryview
+9c 0 []
+9c readinto1 int [::2] TypeError readinto1() argument must be read-write bytes-like object, not memoryview
+9c 0 [0, 0]
+9c readinto1 readonly [::2] TypeError readinto1() argument must be read-write bytes-like object, not memoryview
+9c 0 [97, 99, 101]
+9c readinto1 1 of [::2] 1
+9c 1 [97]
 9 read -2 ValueError read length must be non-negative or -1
 9 read1 -1 b'abcdef'
 9 peek -5 b''
