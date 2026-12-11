@@ -120,14 +120,17 @@ const HOSTS = /(?<![a-z0-9.-])(?:(?<label>[a-z0-9*][a-z0-9*.-]*)\.)?(?<root>(?:s
 const WORKER_CONFIG = /(?:^|\/)wrangler\.(?:jsonc?|toml)$/;
 const ROOT = /^(?:sagebrush|cocalc)usercontent\.(?:com|dev)$/i;
 // The routes a Worker config defines ("route" and "routes", at the top and in each env; a string or { pattern }) whose host
-// is a content root itself, or the zone wildcard "*<root>" that also matches it: each serves the apex.
+// is a content root itself, or the zone wildcard "*<root>" that also matches it: each serves the apex. (A pattern may name
+// its scheme, "https://<root>/*"; a file may start with a byte order mark, which Wrangler skips.)
+const routeKey = (pattern) => pattern.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").replace(/^\*/, "").toLowerCase();
 function apexRoutes(file, text) {
+  text = text.replace(/^\uFEFF/, "");
   const config = file.endsWith(".toml") ? Bun.TOML.parse(text) : Bun.JSONC.parse(text);
   const out = [];
   for (const c of [config, ...Object.values(config?.env ?? {})]) {
     for (const r of [...(c?.route === undefined ? [] : [c.route]), ...(Array.isArray(c?.routes) ? c.routes : [])]) {
       const pattern = typeof r === "string" ? r : r?.pattern;
-      if (typeof pattern === "string" && ROOT.test(pattern.split("/")[0].replace(/^\*/, ""))) out.push(pattern);
+      if (typeof pattern === "string" && ROOT.test(routeKey(pattern).split("/")[0])) out.push(pattern);
     }
   }
   return out;
@@ -149,7 +152,7 @@ function scanHosts(file, text) {
   const problems = [], seen = [], apex = new Set();
   if (WORKER_CONFIG.test(file)) {
     try {
-      for (const pattern of apexRoutes(file, text)) { apex.add(pattern.replace(/^\*/, "").toLowerCase()); problems.push(`${file}: ${pattern}: the bare content root is never served`); }
+      for (const pattern of apexRoutes(file, text)) { apex.add(routeKey(pattern)); problems.push(`${file}: ${pattern}: the bare content root is never served`); }
     } catch (e) { problems.push(`${file}: the Worker config doesn't parse: ${e.message}`); }
   }
   for (const m of stripComments(text, /\.(?:ya?ml|toml)$/.test(file)).matchAll(HOSTS)) {
@@ -194,6 +197,10 @@ it("sec2 U3, the scan: comments, case, other wildcards and the bare root", () =>
   bad(T, `routes = [{ pattern = "${R}", custom_domain = true }]`, /bare content root/, "TOML: a Custom Domain");
   bad(T, `route = '''${R}'''`, /bare content root/, "TOML: a literal multi-line string");
   bad(T, `[env.staging]\nroute = "sagebrushusercontent.dev"`, /bare content root/, "TOML: an env's one route");
+  bad(W, entry(`{ "pattern": "https:\\/\\/${R}\\/*", "zone_name": "${R}" }`), /https:\/\/sagebrushusercontent\.com\/\*: the bare content root/, "a scheme, its slashes escaped");
+  bad(W, entry(`{ "pattern": "https://${R}/*", "zone_name": "${R}" }`), /https:\/\/sagebrushusercontent\.com\/\*: the bare content root/, "a scheme, reported once");
+  bad(T, `\uFEFFroute = "${R}"`, /bare content root/, "TOML: a byte order mark");
+  bad(W, `\uFEFF{ "route": "${R}" }`, /bare content root/, "JSONC: a byte order mark");
   bad(T, `routes = ["files.${R}/*", "${R}/*"]`, /sagebrushusercontent\.com\/\*: the bare content root/, "the apex with a path, reported once");
   bad(W, "{ routes: [", /doesn't parse/, "a config that doesn't parse is a problem, never a pass");
   // (no route: a zone name, vars of any name or text, a host on another zone, and code or YAML outside a Worker config)
