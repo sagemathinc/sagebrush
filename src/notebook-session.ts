@@ -58,10 +58,10 @@
 // (web/replay-env.ts ClockRecord).
 // `target` is null for the cell's own output, or the id of the @interact
 // whose function is running, whose output area should receive it.
-import { initParser, R, libDir, packageModuleNames, optionalModuleNames } from "./compile";
+import { initParser, R, libDir, packageModuleNames, optionalModuleNames, type CompileOptions } from "./compile";
 import { typeName } from "./runtime/object";
 import { needsMore, completeIn, ipythonSyntax } from "./interactive";
-import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, QUITTERS, matlabQuit, outputHistory } from "./magic-syntax";
+import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, QUITTERS, matlabQuit, outputHistory, cellMagicBodyStart } from "./magic-syntax";
 import { magmaToPython, MagmaSyntaxError } from "./magma";
 import { installMagmaCompile } from "./magma-builtin";
 import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage, matlabHostOps, matlabIsIncomplete, pyName } from "./matlab";
@@ -448,7 +448,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
   // (the Console's exit() and quit(), installed at its first run)
   let quitters = false;
   // Run Python, reporting an exception as a traceback on stderr; false if it raised.
-  function run(src: string, ns: any, mode: string, filename: string, o: { sage?: boolean; transform?: (tree: any) => void } = {}): boolean {
+  function run(src: string, ns: any, mode: string, filename: string, o: CompileOptions = {}): boolean {
     try {
       R.loader.exec(src, ns, mode, filename, o);
       return true;
@@ -719,7 +719,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         // (a reactive notebook's cell: _, __ and ___ are the values shown by the nearest cells above it that showed
         // one, `above` the keys of the cells above, nearest first; and what this cell shows is kept by its key)
         if (mangle) run(`try: __import__('builtins').__pyjs_record_output__.begin(${JSON.stringify(aboveOf(m))})\nexcept Exception: pass\n`, host, "exec", "<outputs>");
-        ok = run(ipythonSyntax(code, !!m.sage) + "\n", main, m.repl ? "single" : "cell", m.repl ? "<stdin>" : "<cell>", { sage: !!m.sage, transform });
+        ok = run(ipythonSyntax(code, !!m.sage) + "\n", main, m.repl ? "single" : "cell", m.repl ? "<stdin>" : "<cell>", { sage: !!m.sage, transform, cellMagicBody: cellMagicBodyStart(code) ?? undefined });
         if (mangle) shown = ranShown(mangle);
       }
       if (modeReady) run(FLUSH_FIGURES, host, "exec", "<figures>");

@@ -52,6 +52,8 @@ export interface CompileOptions {
   sage?: boolean;
   /** changes the parsed tree (CPython's AST) before compiling it */
   transform?: (tree: any) => void;
+  /** a %%time or %%timeit cell's: the number of its lines before its body (magic-syntax.ts cellMagicBodyStart) */
+  cellMagicBody?: number;
 }
 
 export function compile(source: string, filename: string, moduleName: string, evalMode = false, single: boolean | "cell" = false, opts: CompileOptions = {}): Compiled {
@@ -103,10 +105,11 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
   if (closers) {
     // (a bracket left open may also be missing its last value, a header after it its body: `x = (1 +`, `def f(x=`,
     //  `class A(B`; a value is never supplied with nothing open, so `x = 1 +` stays the cell's own error)
+    // `from m import (` its name; a comment after it, `x = ( # c`, the rest on the next line)
     const ind = indent(lastText);
-    for (const more of ["", " 0"]) {
+    for (const more of ["", " 0", " _"]) {
       const c = openBrackets(body + more);
-      tries.push(body + more + c, body + more + c + ":\n" + ind + "    pass");
+      tries.push(body + more + c, body + more + c + ":\n" + ind + "    pass", body + "\n" + more + c);
     }
   }
   // (an f-string's replacement field left open: `x = f"{1 +`)
@@ -115,7 +118,7 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
   if (/\\$/.test(body)) for (const more of ["0", "+0", ".real"]) tries.push(body + "\n" + more);
   if (!closers && !triple) {
     const ind = indent(lastText);
-    tries.push(body + "\n" + ind + "    pass", body + "\n" + ind + "def _f(): pass");
+    tries.push(body + "\n" + ind + "    pass", body + "\n" + ind + "def _f(): pass", body + "\n" + ind + "    case _: pass");
     // (only a try whose block goes on to the cell's end, every later line of code indented past it, may be the one
     //  left without its handler: a cell of many finished try blocks isn't reparsed for each)
     const code = (l: string) => l.trim() !== "" && !/^\s*#/.test(l);
@@ -142,6 +145,15 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
   const lineno = lines.length;
   const text = lines[lineno - 1];
   return new PySyntaxError("incomplete input", e.filename, lineno, text + "\n", cp(text) + 1, lineno, -1, "_IncompleteInputError");
+}
+
+/** A %%time or %%timeit cell's incomplete input reported on the line of its body, the magic's own code, as IPython
+ * reports it (the body's leading blank lines dropped, as IPython reads it). */
+function inCellMagicBody(e: PySyntaxError | null, opts: CompileOptions): PySyntaxError | null {
+  const start = opts.cellMagicBody;
+  if (e === null || start === undefined || e.lineno <= start) return e;
+  const lineno = e.lineno - start;
+  return new PySyntaxError(e.msg, e.filename, lineno, e.text, e.offset, lineno, e.end_offset, e.type);
 }
 
 /** The brackets a source leaves open, as the text that closes them (strings and comments skipped). */
@@ -425,6 +437,19 @@ export function execModule(source: string, filename: string, name: string, isPac
 // {name: may the class be updated} for its top-level classes, or null if the
 // source does not parse
 R.builtins.__pyjs_class_cells__ = (src: any) => JSON.stringify(classCellReport(String(src)));
+// lib/_pyjs_magic.py: a %time or %timeit statement whose input stops too soon raises _IncompleteInputError on its own
+// line, as a cell's does (incompleteCell) and as IPython's magics do; None for any other code, which compile() checks
+// (an unterminated triple-quoted string too: IPython's magics report it as a SyntaxError)
+R.builtins.__pyjs_check_incomplete__ = (src: any, filename: any) => {
+  const s = String(src), f = String(filename);
+  try {
+    parse(s, f, "exec");
+  } catch (e) {
+    const inc = e instanceof PySyntaxError && !/^unterminated triple-quoted/.test(e.msg) ? incompleteCell(e, s) : null;
+    if (inc !== null) throw syntaxError(inc);
+  }
+  return null;
+};
 
 // compile(src, filename, "single"), as CPython's: one interactive statement,
 // that is one logical line (statements joined by ;) or one compound
@@ -492,7 +517,7 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
     compiled = compile(src, filename, "__main__", evalMode, mode === "cell" ? "cell" : mode === "single", opts);
     if (mode === "check-single") checkSingle(src, filename, opts);
   } catch (e) {
-    if (e instanceof PySyntaxError) throw syntaxError((mode === "cell" && incompleteCell(e, src, opts)) || e);
+    if (e instanceof PySyntaxError) throw syntaxError((mode === "cell" && inCellMagicBody(incompleteCell(e, src, opts), opts)) || e);
     throw e;
   }
   if (mode === "check" || mode === "check-eval" || mode === "check-single") return null;
