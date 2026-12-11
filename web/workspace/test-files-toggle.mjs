@@ -138,14 +138,15 @@ try {
     await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   }
 
-  // ---- the notebook's toolbar, stuck at the top once scrolled (#6344): at narrow widths with a fine pointer (no
-  // html.phone, so the toolbar is at the top, not the bottom), its first row starts right of the button, nothing of
-  // it under the button, whether stuck (scrolled 500 px) or about to stick (10 px below the window's top); and sticking
-  // changes nothing in the bar: no row more (no scroll adjusted for it), the same fitBar step, Connect shown as before,
-  // and all as they were once scrolled back up. Swept across the widths: where a row is nearly full depends on the
-  // fonts, so a few chosen widths miss it in one browser or another. At a wide width Run all doesn't move.
+  // ---- the notebook's toolbar beside the button once scrolled (#6344), at widths from 330 to 1280 px with a fine pointer
+  // (no html.phone, so the toolbar is at the top, not the bottom), the files hidden. Before it reaches the button the
+  // bar is as on master: Run all at the cells' column's left edge. Stuck (scrolled 500 px) or about to stick (10 px
+  // below the window's top), its first row starts right of the button where that row has the room, and nothing else in
+  // the bar changes, there or once scrolled back up: its rows and height (no scroll adjusted for them), the fitBar step,
+  // Connect. Where the row hasn't the room, the bar stays as it was: shown by moving Run all right as far as needed,
+  // which changes its rows. Swept across the widths, since where a row is full depends on the fonts.
   const widths = [...Array(28).keys()].map((i) => 330 + 24 * i).concat([390, 640, 878, 1280]);
-  const notStuck = [], under = [], unmoved = [];
+  const notStuck = [], atColumn = [], changed = [], under = [], fixedAt = [];
   for (const width of widths) {
     await send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: false });
     await ev(`(localStorage.setItem("sagebrush-files-sidebar", "0"), 1)`);
@@ -154,23 +155,33 @@ try {
     // (y: a scroll position, or "near": the toolbar 10 px below the window's top)
     const bar = (y) => ev(`(async () => { const wait = () => new Promise((r) => setTimeout(r, 300)); const bar = document.querySelector(".bar");
       if (${JSON.stringify(y)} === "near") { scrollTo(0, 0); await wait(); scrollTo(0, Math.max(0, Math.round(bar.getBoundingClientRect().top) - 10)); } else scrollTo(0, ${JSON.stringify(y)});
-      await wait(); const b = ${B}.getBoundingClientRect(), run = document.getElementById("runall").getBoundingClientRect(), agent = document.getElementById("agentbtn");
+      await wait(); const b = ${B}.getBoundingClientRect(), runEl = document.getElementById("runall"), run = runEl.getBoundingClientRect(), main = document.querySelector("main");
+      const shape = () => bar.offsetHeight + ":" + [...bar.children].map((e) => (e.offsetParent ? e.offsetTop : -1)).join(",");
       const under = [...bar.querySelectorAll("*")].filter((e) => !e.children.length && e.offsetParent && e.getBoundingClientRect().width > 0)
         .filter((e) => { const q = e.getBoundingClientRect(); return q.left < b.right && q.right > b.left && q.top < b.bottom && q.bottom > b.top; }).map((e) => e.id || e.className || e.tagName);
       const hits = [run.x + 4, run.x + run.width / 2].map((x) => document.elementFromPoint(x, run.y + run.height / 2));
-      return { phone: document.documentElement.classList.contains("phone"), y: Math.round(scrollY), stuck: bar.classList.contains("stuck"), h: bar.offsetHeight,
-        fit: [...bar.classList].filter((c) => c.startsWith("fit")).join(" "), connect: !!agent?.offsetParent, run: [run.left, run.top].map(Math.round), gap: Math.round(run.left - b.right),
-        under, pressable: hits.every((hit) => !!hit && (hit.id === "runall" || !!hit.closest?.("#runall"))) }; })()`);
+      // (the room refused: Run all moved right of the button by hand changes the bar's rows)
+      let full = null;
+      if (under.length) { const s0 = shape(), m = runEl.style.marginLeft; runEl.style.marginLeft = Math.ceil(b.right + 8 - run.left + (parseFloat(m) || 0)) + "px"; full = shape() !== s0; runEl.style.marginLeft = m; }
+      return { phone: document.documentElement.classList.contains("phone"), y: Math.round(scrollY), stuck: bar.classList.contains("stuck"), shape: shape(),
+        fit: [...bar.classList].filter((c) => c.startsWith("fit")).join(" "), connect: !!document.getElementById("agentbtn")?.offsetParent, run: [run.left, run.top].map(Math.round),
+        column: Math.round(main.getBoundingClientRect().left + parseFloat(getComputedStyle(main).paddingLeft)), gap: Math.round(run.left - b.right), under, full,
+        pressable: hits.every((hit) => !!hit && (hit.id === "runall" || !!hit.closest?.("#runall"))) }; })()`);
     const top = await bar(0), down = await bar(500), near = await bar("near"), back = await bar(0);
     if (top.phone || top.stuck || !down.stuck || down.y !== 500 || down.run[1] > 40) notStuck.push({ width, top, down });
-    for (const [when, s] of [["stuck", down], ["about to stick", near]])
-      if (s.under.length || !s.pressable || (width < 1000 && (s.gap < 0 || s.gap > 20))) under.push({ width, when, s });
-    const same = (s) => s.h === top.h && s.fit === top.fit && s.connect === top.connect;
-    if (!same(down) || !same(back) || (width >= 1180 && down.run[0] !== top.run[0])) unmoved.push({ width, top, down, back });
+    for (const s of [top, back]) if (s.run[0] !== s.column) atColumn.push({ width, s });
+    const same = (s) => s.shape === top.shape && s.fit === top.fit && s.connect === top.connect;
+    if (!same(down) || !same(near) || !same(back) || (width >= 1000 && down.run[0] !== top.run[0])) changed.push({ width, top, down, near, back });
+    for (const [when, s] of [["stuck", down], ["about to stick", near]]) {
+      if (s.under.length ? s.full !== true : !s.pressable || (width < 1000 && (s.gap < 0 || s.gap > 20))) under.push({ width, when, s });
+      if (when === "stuck" && !s.under.length) fixedAt.push(width);
+    }
   }
   check(notStuck.length === 0, `notebook, ${widths.length} widths 330-1280 px, fine pointer, scrolled 500 px: the toolbar stuck at the top, beside the button`, notStuck.slice(0, 2));
-  check(under.length === 0, `notebook, the same widths: nothing of the toolbar under the button, stuck or about to stick; Run all pressable from its left edge, just right of the button`, under.slice(0, 2));
-  check(unmoved.length === 0, `notebook, the same widths: sticking changes nothing in the toolbar (its height, fitBar step, Connect), nor does scrolling back up; at 1280 px Run all where it was`, unmoved.slice(0, 2));
+  check(atColumn.length === 0, "notebook, the same widths, not scrolled and scrolled back up: Run all at the cells' column's left edge, as before (no room kept for the button there)", atColumn.slice(0, 2));
+  check(changed.length === 0, "notebook, the same widths: the toolbar beside the button (stuck, about to stick) and scrolled back up keeps its rows, height, fitBar step and Connect; from 1000 px Run all where it was", changed.slice(0, 2));
+  check(under.length === 0, "notebook, the same widths: beside the button, Run all just right of it and pressable from its left edge, or, where the row is full, the bar as it was", under.slice(0, 2));
+  check(fixedAt.includes(390) && fixedAt.includes(1280), "notebook, 390 px (#6344's width) and 1280 px: nothing of the stuck toolbar under the button", { fixedAt });
 
   // ---- the shortcut's near misses, on the notebook page at a desktop width (the files hidden to begin with)
   await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
