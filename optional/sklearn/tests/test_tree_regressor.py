@@ -364,3 +364,50 @@ for c in range(150):
     if wr.sum() > 0:
         case("mae-signed-random.%d" % c, lambda Xr=Xr, yr=yr, wr=wr, kw=kw: short(
             DecisionTreeRegressor(**kw).fit(Xr, yr, sample_weight=wr), Xr))
+
+
+# ---- one conversion of an array provider; values that round down to float32's largest don't overflow; a
+# returned array's shape is the caller's
+class _Provider:
+    def __init__(self):
+        self.calls = 0
+
+    def __array__(self, dtype=None, copy=None):
+        self.calls += 1
+        return np.array([[0.], [float(self.calls)]], dtype=dtype)
+
+
+def _provider_fit():
+    x = _Provider()
+    m = DecisionTreeRegressor(random_state=0).fit(x, [1., 3.])
+    return x.calls, m.predict([[0.], [1.]]).tolist()
+
+
+case("checks.array-provider-once", fit_result(_provider_fit))
+_f32max = float(np.finfo(np.float32).max)
+for _label, _v in (("max", _f32max), ("max+2**100", _f32max + 2.0 ** 100), ("max+2**102", _f32max + 2.0 ** 102),
+                   ("midpoint", 2.0 ** 128 - 2.0 ** 103), ("2**128", 2.0 ** 128), ("-midpoint", -(2.0 ** 128 - 2.0 ** 103))):
+    case("checks.cast-round." + _label, fit_result(lambda _v=_v: DecisionTreeRegressor(random_state=0).fit(
+        [[0.], [_v]], [1., 3.]).predict([[0.]]).tolist()))
+
+    def _raise(_v=_v):
+        with np.errstate(over="raise"):
+            return DecisionTreeRegressor(random_state=0).fit([[0.], [_v]], [1., 3.]).predict([[0.]]).tolist()
+    case("checks.cast-round-raise." + _label, fit_result(_raise))
+
+
+def view_shape(attr, shape):
+    def run():
+        m = DecisionTreeRegressor(max_depth=1, random_state=0).fit([[0.], [1.], [2.], [3.]], [0., 0., 10., 10.])
+        a = getattr(m.tree_, attr)
+        with warnings.catch_warnings():
+            # (NumPy 2.5 deprecates setting shape; that warning is core NumPy's, not the tree's)
+            warnings.simplefilter("ignore", DeprecationWarning)
+            a.shape = shape
+        return getattr(m.tree_, attr).shape, m.predict([[0.], [3.]]).tolist(), m.apply([[0.], [3.]]).tolist()
+    return run
+
+
+case("storage.view-shape.threshold", fit_result(view_shape("threshold", (3, 1))))
+case("storage.view-shape.children_left", fit_result(view_shape("children_left", (1, 3))))
+case("storage.view-shape.value", fit_result(view_shape("value", (3,))))

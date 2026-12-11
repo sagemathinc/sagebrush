@@ -32,6 +32,17 @@ def _sk_ssize(v):
         raise OverflowError("Python int too large to convert to C ssize_t")
 
 
+def _sk_array_provider(X):
+    """X is an object NumPy converts through its __array__ (not an array, list, pandas or SciPy object)"""
+    if isinstance(X, (np.ndarray, list, tuple)) or type(X).__module__.startswith(("pandas", "scipy")):
+        return False
+    try:
+        type(X).__array__
+    except AttributeError:
+        return False
+    return True
+
+
 def _sk_cast_overflow(X):
     """X's numbers past float32's range: NumPy's cast overflow, a RuntimeWarning (or FloatingPointError, or nothing,
     as np.errstate says), before the conversion to float32 that check_array then refuses"""
@@ -42,7 +53,9 @@ def _sk_cast_overflow(X):
     if a.size == 0:
         return
     finite = a[np.isfinite(a)]
-    if finite.size and bool(np.any(np.abs(finite) > 3.4028234663852886e38)):
+    # (the cast overflows where a value rounds past float32's largest, from 2**128 - 2**103 (the midpoint, rounding
+    # to even, so up) on; one above the largest that rounds down to it does not)
+    if finite.size and bool(np.any(np.abs(finite) >= 2.0 ** 128 - 2.0 ** 103)):
         mode = np.geterr().get("over", "warn")
         if mode == "raise":
             raise FloatingPointError("overflow encountered in cast")
@@ -125,6 +138,10 @@ class BaseDecisionTree(MultiOutputMixin, BaseEstimator):
         random_state = check_random_state(self.random_state)
 
         if check_input:
+            if _sk_array_provider(X):
+                # (an array provider converted once, as scikit-learn's check_array does: the overflow check and
+                # the checks below read the same array)
+                X = np.asarray(X)
             _sk_cast_overflow(X)
             check_X_params = dict(dtype=np.float32, accept_sparse="csc", ensure_all_finite=False)
             check_y_params = dict(ensure_2d=False, dtype=None)

@@ -1452,3 +1452,35 @@ Reshape your data either using array.reshape(-1, 1) if your data has a single fe
 (3, 1, '07e1a544cf1f95d57e04')
 == mae-signed-random.149
 (5, 2, '28cd7c396f1a6c69046b')
+== checks.array-provider-once
+((1, [1.0, 3.0]), [])
+== checks.cast-round.max
+([1.0], [])
+== checks.cast-round-raise.max
+([1.0], [])
+== checks.cast-round.max+2**100
+([1.0], [])
+== checks.cast-round-raise.max+2**100
+([1.0], [])
+== checks.cast-round.max+2**102
+([1.0], [])
+== checks.cast-round-raise.max+2**102
+([1.0], [])
+== checks.cast-round.midpoint
+("!! ValueError: Input X contains infinity or a value too large for dtype('float32').", [('RuntimeWarning', 'overflow encountered in cast')])
+== checks.cast-round-raise.midpoint
+('!! FloatingPointError: overflow encountered in cast', [])
+== checks.cast-round.2**128
+("!! ValueError: Input X contains infinity or a value too large for dtype('float32').", [('RuntimeWarning', 'overflow encountered in cast')])
+== checks.cast-round-raise.2**128
+('!! FloatingPointError: overflow encountered in cast', [])
+== checks.cast-round.-midpoint
+("!! ValueError: Input X contains infinity or a value too large for dtype('float32').", [('RuntimeWarning', 'overflow encountered in cast')])
+== checks.cast-round-raise.-midpoint
+('!! FloatingPointError: overflow encountered in cast', [])
+== storage.view-shape.threshold
+(((3,), [0.0, 10.0], [1, 2]), [])
+== storage.view-shape.children_left
+(((3,), [0.0, 10.0], [1, 2]), [])
+== storage.view-shape.value
+(((3, 1, 1), [0.0, 10.0], [1, 2]), [])

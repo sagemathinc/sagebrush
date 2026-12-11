@@ -94,17 +94,23 @@ class Tree:
             a = np.array(self._sk_value, dtype=np.float64).reshape(self.node_count, self.n_outputs, self.max_n_classes)
             if self._sk_frozen:
                 self._sk_arrays["value"] = a
-        return a
+            else:
+                return a
+        return a.view()
 
     def _sk_array(self, name, dtype):
-        """the node array: once the tree is built, the one array kept and given out each time, so that writes to it
-        change the model, as scikit-learn's arrays are views of the tree's own storage"""
+        """the node array: once the tree is built, a view of the one array kept, so that writes to it change the
+        model, as scikit-learn's arrays are views of the tree's own storage"""
         a = self._sk_arrays.get(name)
         if a is None:
             a = np.array(self._sk_lists[name], dtype=dtype)
             if self._sk_frozen:
                 self._sk_arrays[name] = a
-        return a
+            else:
+                return a
+        # (a new view of the kept array each time, as scikit-learn's properties: its data is the model's, its shape
+        # and strides the caller's)
+        return a.view()
 
     def _sk_freeze(self):
         """the tree is built: its arrays from now on the ones read and written"""
