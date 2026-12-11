@@ -258,6 +258,34 @@ const KEYS_HTML = `<form method="dialog"><b>Keyboard shortcuts</b><button aria-l
  *   still shown (another document loaded takes its cells out)
  * @returns {import("./types").Notebook}
  */
+// A stream's text as a terminal shows it (Jupyter too): a carriage return not before a newline goes back to the start
+// of its line, what follows writing over it; a backspace deletes the character before it on its line. As a state that
+// takes text a part at a time (a live stream's messages), each character once: the line being written (its characters
+// and the cursor), whether the last part ended in a carriage return (a newline next makes it CRLF, a line break), and
+// what's finished. `overstrikeSteps` counts the characters taken (the tests bound the work with it).
+const OVERSTRIKE = /[\r\b]/;
+export let overstrikeSteps = 0;
+export const overstrikeState = () => ({ line: [], at: 0, cr: false });
+/** `text` taken into the state `o`; returns the finished lines it completed (each with its newline). */
+export function overstrikeTake(o, text) {
+  let done = "";
+  for (let i = 0; i < text.length; i++) {
+    overstrikeSteps++;
+    const c = text[i];
+    if (o.cr) { o.cr = false; if (c !== "\n") o.at = 0; }
+    if (c === "\n") { done += o.line.join("") + "\n"; o.line = []; o.at = 0; }
+    else if (c === "\r") o.cr = true;
+    else if (c === "\b") { if (o.at > 0) { o.line.splice(o.at - 1, 1); o.at--; } }
+    else { o.line[o.at] = c; o.at++; }
+  }
+  return done;
+}
+export function resolveOverstrike(s) {
+  if (!OVERSTRIKE.test(s)) return s;
+  const o = overstrikeState(), done = overstrikeTake(o, s);
+  return done + o.line.join("");
+}
+
 export function createNotebook(root, opts = {}) {
   addStyle();
   installPlotTip();
@@ -346,8 +374,47 @@ export function createNotebook(root, opts = {}) {
       if (k) { pre.sbKind = k; pre.sbMark = mark; }
       if (k === "error") pre.sbError = { ename: String(kind.exception.ename ?? ""), evalue: String(kind.exception.evalue ?? "") };
     }
+    // (a stream's carriage returns and backspaces: shown as a terminal (and Jupyter) shows them, overwritten; kept as
+    //  written for saving)
+    if (!k) {
+      const last = pre.lastChild;
+      const run = last && last.sbTail !== undefined && (last.nodeType === 1) === !!isErr ? last : null;
+      if (run || OVERSTRIKE.test(text)) return overstrike(pre, run, text, isErr), pre;
+    }
     pre.appendChild(isErr ? h("span", "e", { textContent: text }) : document.createTextNode(text));
     return pre;
+  }
+  // (a stream run with \r or \b in it, as two nodes: its finished lines (`done`, only ever appended to) and the line
+  //  still being written (the run's tail), each write taken into the run's state once (overstrikeTake), so a progress
+  //  bar's thousands of returns cost no more than their characters; the tail keeps the run's text as written (sbRaw),
+  //  which saveOutputs saves, the finished lines' node none of it)
+  function overstrike(pre, run, text, isErr) {
+    const mk = () => (isErr ? h("span", "e") : document.createTextNode(""));
+    if (!run) {
+      // (the line the run continues, written before it without a \r: taken into it, so a \r goes back to its start)
+      const prev = pre.lastChild;
+      let carry = "";
+      if (prev && prev.sbTail === undefined && prev.sbRaw === undefined && (prev.nodeType === 1 ? isErr && prev.classList?.contains("e") : !isErr && prev.nodeType === 3)) {
+        const t = prev.textContent, j = t.lastIndexOf("\n");
+        carry = t.slice(j + 1);
+        prev.textContent = t.slice(0, j + 1);
+      }
+      const done = mk();
+      done.sbRaw = "";
+      run = mk();
+      run.sbRaw = carry;
+      run.sbTail = overstrikeState();
+      run.sbDone = done;
+      overstrikeTake(run.sbTail, carry);
+      pre.append(done, run);
+    }
+    run.sbRaw += text;
+    const lines = overstrikeTake(run.sbTail, text);
+    if (lines) {
+      if (isErr) run.sbDone.append(lines);
+      else run.sbDone.appendData(lines);
+    }
+    run.textContent = run.sbTail.line.join("");
   }
   // 3D graphics: an interactive WebGL view (web/viewer3d.js, loaded on first
   // use) over the SVG, which stays for saving, agents and when WebGL fails.
@@ -406,7 +473,7 @@ export function createNotebook(root, opts = {}) {
     //  its text below)
     if (drawingHost && PACKAGED_SHELL && OUTPUT_MATH && tex.length <= FRAME_PROTOCOL.mathChars) return appendHostOutput(box, b, "math", tex);
     const el = h("div", "latex-out");
-    el.sbBundle = { "text/latex": b["text/latex"], "text/plain": b["text/plain"] ?? tex, "application/vnd.sagebrush.typeset": "1" };
+    el.sbBundle = { "text/latex": b["text/latex"], "text/plain": b["text/plain"] ?? tex, ...(b["application/vnd.sagebrush.typeset"] ? { "application/vnd.sagebrush.typeset": "1" } : {}) };
     const m = h("div", "math display", { textContent: b["text/plain"] ?? tex });
     el.appendChild(m);
     box.appendChild(el);
@@ -566,7 +633,9 @@ export function createNotebook(root, opts = {}) {
     }
   }
   function drawDisplay(box, b, md) {
-    if (b["text/latex"] && b["application/vnd.sagebrush.typeset"]) return appendLatex(box, b);
+    // (math: this page's own typeset displays, and any display whose only rich form is LaTeX (a saved notebook's
+    //  text/latex, which Jupyter typesets); one with a richer form (HTML, Markdown, a picture) is drawn as that)
+    if (typeof b["text/latex"] === "string" && (b["application/vnd.sagebrush.typeset"] || Object.keys(b).every((k) => k === "text/latex" || k === "text/plain"))) return appendLatex(box, b);
     if (typeof b["text/markdown"] === "string" && !b["image/svg+xml"] && !b["image/png"] && !b["image/jpeg"] && !b["image/webp"]) return appendMarkdown(box, b);
     const fig = h("figure", "plot");
     if (b[PLOTLY] !== undefined) {
@@ -759,7 +828,7 @@ export function createNotebook(root, opts = {}) {
       } else if (el.tagName === "PRE" && el.sbKind === "result") {
         outs.push({ output_type: "execute_result", execution_count: countOf(el), data: { "text/plain": el.textContent.replace(/\n$/, "") }, metadata: el.sbMd ?? {} });
       } else if (el.tagName === "PRE") {
-        for (const n of el.childNodes) stream(n.nodeType === 1 && n.classList.contains("e") ? "stderr" : "stdout", n.textContent);
+        for (const n of el.childNodes) stream(n.nodeType === 1 && n.classList.contains("e") ? "stderr" : "stdout", n.sbRaw ?? n.textContent);
       } else if ((el.tagName === "FIGURE" || el.classList.contains("latex-out") || el.classList.contains("md-out") || el.classList.contains("html-out") || el.classList.contains("host-out")) && (el.sbBundle || el.sbFull)) {
         // a big 3D scene (a mesh of millions of triangles) is not kept with the
         // notebook: its picture is, and running the cell again restores the view
@@ -814,7 +883,9 @@ export function createNotebook(root, opts = {}) {
         //  3D viewer and the others read it; a list of lines, any other type's text)
         for (const [key, v] of Object.entries(o.data)) b[key] = isJsonMime(key) ? (typeof v === "string" ? v : JSON.stringify(v)) : joinText(v);
         const result = o.output_type === "execute_result";
-        if (Object.keys(b).every((k) => k === "text/plain")) {
+        // (a value's text (execute_result) as the run's value; a display of text alone, display_data, as a block of its
+        //  own (drawDisplay), never run into the stream before it, as Jupyter shows it)
+        if (result && Object.keys(b).every((k) => k === "text/plain")) {
           const pre = appendText(box, (b["text/plain"] ?? "") + "\n", false, result ? { result: true } : null);
           if (result && o.metadata && typeof o.metadata === "object" && Object.keys(o.metadata).length) pre.sbMd = o.metadata;
         } else appendDisplay(box, b, o.metadata, result);
