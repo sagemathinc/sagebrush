@@ -87,6 +87,46 @@
       "reason": "pandas makes a uint64 or object column for an integer outside int64; Sagebrush has neither, so it is refused"
     },
     {
+      "case": "value.complex-assign",
+      "message": "pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset",
+      "reason": "assign of a complex scalar: pandas makes a complex128 column; the subset has no complex dtype, so it is refused rather than made an object column"
+    },
+    {
+      "case": "value.complex-assign-list",
+      "message": "pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset",
+      "reason": "a list of complex values: pandas infers complex128, outside the subset; refused rather than kept as an object column"
+    },
+    {
+      "case": "value.complex-assign-array",
+      "message": "pandas: an array of dtype complex128 is not in Sagebrush's pandas 0.x subset",
+      "reason": "a numpy complex128 array: pandas keeps its dtype, which is outside the subset"
+    },
+    {
+      "case": "value.complex-with-missing",
+      "message": "pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset",
+      "reason": "complex values with ints and None or NaN: pandas infers complex128 (a missing value as nan+0j); refused, as with no missing value"
+    },
+    {
+      "case": "value.complex64",
+      "message": "pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset",
+      "reason": "numpy complex64 values with float32 ones: pandas infers complex64, outside the subset"
+    },
+    {
+      "case": "value.complex-index",
+      "message": "pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset",
+      "reason": "an Index of complex and int labels: pandas infers complex128, outside the subset"
+    },
+    {
+      "case": "value.complex-rows",
+      "message": "pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset",
+      "reason": "rows of lists whose column holds a complex value and numbers: pandas makes that column complex128, outside the subset"
+    },
+    {
+      "case": "value.complex-enlarge",
+      "message": "pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset",
+      "reason": "a complex value set at a new label of an int64 Series: pandas upcasts it to complex128 (with a warning), outside the subset; an object Series stays object, as in pandas"
+    },
+    {
       "case": "value.int64-beyond-2-53",
       "message": "int64 values beyond 2**53 are not supported yet",
       "reason": "pandas computes the exact int64; Sagebrush's numpy holds int64 exactly only up to 2**53 so far (a numpy follow-up in this lane), so the value is refused rather than rounded"

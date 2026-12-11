@@ -17,7 +17,7 @@ and never with a caller's array.
 
 import numpy as np
 
-from ._pd_dtypes import STR, SMALL_INTS, INTS, FLOATS, StringDtype, infer, is_missing, resolve_dtype
+from ._pd_dtypes import STR, SMALL_INTS, INTS, FLOATS, StringDtype, infer, is_missing, refuse_complex, resolve_dtype
 from ._pd_datetime import DT, NAT_INT, from_us, as_us, is_time, to_us
 
 __all__ = ["Column", "column_from", "astype_column"]
@@ -219,6 +219,8 @@ def column_from(data, dtype=None):
     values = _as_values(data)
     if want is None:
         want = infer(values)
+        if want == "object":
+            refuse_complex(values)
     return _cast_list(values, want)
 
 
