@@ -2,8 +2,8 @@
 // GitHub's own job durations for the pretest shard plan (ci/pretest/controller.mjs planShards): the median minutes of
 // each ci.yml job's runs (one per matrix combination), from the last WINDOW successful ci.yml runs on any event, written
 // to ci/pretest/durations.json with the window it came from, and each job's timeout its samples ran under (the smallest
-// in the ci.yml of the window's runs, short and long tiers), so planShards can tell a job whose timeout a later PR
-// raised.  Refreshed by running this, never edited by hand (@sagebrush, Dec 8).  Needs gh, signed in (the Actions API's job lists).
+// in the ci.yml of the window's runs, for each tier: timeout_minutes the short's, timeout_minutes_long the long's), so
+// planShards can tell a job whose timeout a later PR raised.  Refreshed by running this, never edited by hand (@sagebrush, Dec 8).  Needs gh, signed in (the Actions API's job lists).
 //
 //   node scripts/pretest-durations.mjs [--window 40] [--out ci/pretest/durations.json]
 import { spawnSync } from "node:child_process";
@@ -25,8 +25,8 @@ const median = (v) => {
 
 // From the window's runs ([{id, created_at, jobs: [{name, conclusion, started_at, completed_at}]}]) -> durations.json's
 // object.  Only a job that succeeded, with both times, counts (a skipped job takes no time and says nothing).
-// timeouts: {job: minutes} the medians were recorded under (planTimeouts).
-export function durations(runs, { window = WINDOW, now = () => new Date(), timeouts = {} } = {}) {
+// timeouts: {job: minutes} the medians were recorded under (planTimeouts), the short tier's; timeoutsLong the long's.
+export function durations(runs, { window = WINDOW, now = () => new Date(), timeouts = {}, timeoutsLong = {} } = {}) {
   const by = new Map();
   for (const r of runs) {
     for (const j of r.jobs ?? []) {
@@ -51,11 +51,12 @@ export function durations(runs, { window = WINDOW, now = () => new Date(), timeo
     window: { runs: runs.length, first: created[0] ?? null, last: created.at(-1) ?? null, run_ids: runs.map((r) => r.id) },
     minutes, samples,
     timeout_minutes: Object.fromEntries(Object.keys(timeouts).sort().map((n) => [n, timeouts[n]])),
+    timeout_minutes_long: Object.fromEntries(Object.keys(timeoutsLong).sort().map((n) => [n, timeoutsLong[n]])),
   };
 }
 
-// Each job's timeout in the given ci-local.py --list-json plans: the smallest, for a job in more than one (the window's
-// samples may have run under any of them: a tier's or an older ci.yml's shorter one), so a timeout raised past any of
+// Each job's timeout in the given ci-local.py --list-json plans (one tier's): the smallest, for a job in more than one
+// (the window's samples may have run under any of them: an older ci.yml's shorter one), so a timeout raised past any of
 // them is seen.  -> {job: minutes} (no prototype: a job may be named "constructor")
 export function planTimeouts(plans) {
   const t = Object.create(null);
@@ -63,18 +64,26 @@ export function planTimeouts(plans) {
   return t;
 }
 
-// The timeouts the window's samples ran under: every ci.yml its runs ran (each distinct head_sha's, workflowAt(sha) ->
-// the file's text), planned by plan(text, long) for both tiers.  A run without its sha, or a ci.yml that can't be read
-// or planned, throws: nothing is recorded that the samples didn't run under.
+// The timeouts the window's samples ran under, for each tier: every ci.yml its runs ran (each distinct head_sha's,
+// workflowAt(sha) -> the file's text), planned by plan(text, long).  A run without its sha, or a ci.yml that can't be
+// read or planned (an older one this ci-local.py doesn't model), is passed over and named in untimed: leaving one out
+// can only record a timeout as large or larger, so never a raise the samples didn't see; a job no planned ci.yml has
+// records none, and weighs its median, as before.  -> {short, long, untimed: [sha or null]}
 export function windowTimeouts(runs, { workflowAt, plan }) {
   const shas = [...new Set(runs.map((r) => r.head_sha))];
-  if (shas.some((h) => typeof h !== "string" || !/^[0-9a-f]{40}$/.test(h))) throw new Error("a run in the window has no head_sha");
-  const plans = [];
+  const short = [], long = [], untimed = [];
   for (const sha of shas) {
-    const text = workflowAt(sha);
-    for (const long of [false, true]) plans.push(plan(text, long));
+    if (typeof sha !== "string" || !/^[0-9a-f]{40}$/.test(sha)) { untimed.push(null); continue; }
+    try {
+      const text = workflowAt(sha);
+      const p = [plan(text, false), plan(text, true)];
+      short.push(p[0]);
+      long.push(p[1]);
+    } catch {
+      untimed.push(sha);
+    }
   }
-  return planTimeouts(plans);
+  return { short: planTimeouts(short), long: planTimeouts(long), untimed };
 }
 
 // The window: the newest `window` successful runs whose job lists GitHub serves, read page by page (list(page) -> runs,
@@ -154,8 +163,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     rmSync(tmp, { recursive: true, force: true });
   }
   if (timeouts instanceof Error) { console.error(`${timeouts.message}: durations.json left as it was`); process.exit(1); }
-  const d = durations(runs, { window, timeouts });
+  if (timeouts.untimed.length) console.error(`${timeouts.untimed.length} ci.yml of the window couldn't be read or planned: their timeouts not recorded (${timeouts.untimed.join(" ")})`);
+  const d = durations(runs, { window, timeouts: timeouts.short, timeoutsLong: timeouts.long });
   d.window.unread = unread;
+  d.window.untimed = timeouts.untimed;
   writeFileSync(out, JSON.stringify(d, null, 1) + "\n");
   console.log(`${out}: ${runs.length} runs, ${runs.at(-1)?.created_at} .. ${runs[0]?.created_at}`);
 }

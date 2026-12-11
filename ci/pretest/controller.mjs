@@ -102,6 +102,8 @@ export function masterPlan(checkout, bare, master, long = false, { ciLocal = nul
   return {
     // (units: the plan's ci-local takes job#i, so planShards may split a job's combinations)
     units: plan.units === true,
+    // (the tier: planShards compares its timeouts with the ones durations.json recorded for this tier)
+    long: long === true,
     jobs: plan.jobs.filter((j) => !Object.hasOwn(other, j.name)),
     skipped: [...plan.skipped, ...plan.jobs.filter((j) => Object.hasOwn(other, j.name)).map((j) => ({ name: j.name, why: `runs on ${other[j.name]}` }))],
   };
@@ -130,8 +132,10 @@ export function planShards(plan, k, { engineTogether = true, units = false, engi
   // (a job whose timeout this plan raised past the one its median was recorded under (durations' timeout_minutes) may
   //  now run longer than the median says, which only a refresh after merge can show: it weighs at least its timeout,
   //  capped, so a guard on the shards' weights sees the growth in review)
-  // (an own number only: a job may be named "constructor")
-  const was = (n) => (durations?.timeout_minutes && Object.hasOwn(durations.timeout_minutes, n) && typeof durations.timeout_minutes[n] === "number" ? durations.timeout_minutes[n] : NaN);
+  // (an own number only: a job may be named "constructor"; the long tier's plan (masterPlan's long) against the long
+  //  tier's timeouts, timeout_minutes_long, so a job the long tier gives a longer timeout isn't a raise there)
+  const rec = plan.long === true ? durations?.timeout_minutes_long : durations?.timeout_minutes;
+  const was = (n) => (rec && Object.hasOwn(rec, n) && typeof rec[n] === "number" ? rec[n] : NaN);
   const raised = (j) => Number.isFinite(was(j.name)) && j.timeout_minutes > was(j.name);
   const perRun = (j) => {
     const cap = Math.min(j.timeout_minutes, WEIGHT_CAP);

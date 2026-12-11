@@ -1543,9 +1543,19 @@ try {
     const wf = { ["1".repeat(40)]: 40, ["2".repeat(40)]: 120 };
     const wt = D0.windowTimeouts([{ head_sha: "1".repeat(40) }, { head_sha: "2".repeat(40) }, { head_sha: "1".repeat(40) }],
       { workflowAt: (h) => String(wf[h]), plan: (text, long) => ({ jobs: [{ name: "node-tests", runs: 1, timeout_minutes: Number(text) + (long ? 5 : 0) }] }) });
-    let thrown = "";
-    try { D0.windowTimeouts([{ head_sha: undefined }], { workflowAt: () => "", plan: () => ({ jobs: [] }) }); } catch (x) { thrown = x.message; }
-    ok(wt["node-tests"] === 40 && /head_sha/.test(thrown), `the window's runs under 40 and 120: 40 recorded; a run without its sha refuses (${wt["node-tests"]}, ${thrown})`);
+    ok(wt.short["node-tests"] === 40 && wt.long["node-tests"] === 45 && wt.untimed.length === 0, `the window's runs under 40 and 120: 40 recorded, 45 for the long tier (${wt.short["node-tests"]}, ${wt.long["node-tests"]})`);
+    // (Codex round 2 #4: a run without its sha, or an older ci.yml this ci-local.py can't plan, is passed over, never
+    //  refusing the whole refresh; the rest still recorded)
+    const wu = D0.windowTimeouts([{ head_sha: undefined }, { head_sha: "1".repeat(40) }, { head_sha: "3".repeat(40) }],
+      { workflowAt: (h) => { if (h === "3".repeat(40)) return "matrix"; return "40"; }, plan: (text) => { if (text === "matrix") throw new Error("unsupported"); return { jobs: [{ name: "node-tests", runs: 1, timeout_minutes: Number(text) }] }; } });
+    ok(wu.short["node-tests"] === 40 && JSON.stringify(wu.untimed) === JSON.stringify([null, "3".repeat(40)]), `a run without a sha and an unplannable ci.yml are passed over, named in untimed (${JSON.stringify(wu)})`);
+    const wn = D0.windowTimeouts([{ head_sha: "3".repeat(40) }], { workflowAt: () => "x", plan: () => { throw new Error("unsupported"); } });
+    ok(Object.keys(wn.short).length === 0 && Object.keys(wn.long).length === 0, "... and a window none of whose ci.yml can be planned records no timeouts (medians weigh as before)");
+    // (Codex round 2 #3: the long tier's plan is compared with the long tier's timeouts: web-artifacts 20 short, 40 long)
+    const tl = { minutes: { "web-artifacts": 12.2 }, timeout_minutes: { "web-artifacts": 20 }, timeout_minutes_long: { "web-artifacts": 40 } };
+    const lw = (t) => C.planShards({ long: true, jobs: [{ name: "web-artifacts", runs: 1, timeout_minutes: t }] }, 1, { durations: tl })[0].weight;
+    const sw = (t) => C.planShards({ jobs: [{ name: "web-artifacts", runs: 1, timeout_minutes: t }] }, 1, { durations: tl })[0].weight;
+    ok(lw(40) === 12.2 && lw(45) === 45 && sw(20) === 12.2 && sw(40) === 40, `each tier against its own recorded timeouts: long 40 kept (${lw(40)}), long 45 raised (${lw(45)}), short 20 kept (${sw(20)}), short 40 raised (${sw(40)})`);
   }
   const total = 4 * 9 + 13 + 10 + 3 + 3 * 14 + 2 * 10 + 45 + 3 * sh.filter((s) => s.engine).length;
   ok(Math.abs(sh.reduce((t, s) => t + s.weight, 0) - total) < 0.01, `weights are the medians, plus engine-wasm's for each shard that builds (${total})`);
@@ -1584,17 +1594,21 @@ try {
     // (#6181: node-tests made 75 minutes slower, its timeout raised to 120, against medians recorded under this ci.yml's
     //  timeouts: the guard sees it, where the medians alone left the heaviest shard as it was)
     //  (Codex round 1 #6: no fixed total asserted, so a valid change to node-tests' matrix doesn't fail this row)
+    //  (Codex round 2 #2: compared with the medians alone, not with the checked-in snapshot's recorded timeouts, which a
+    //  valid PR's raise elsewhere moves)
     const rec = { ...C.DURATIONS, timeout_minutes: Object.fromEntries(cur.jobs.map((j) => [j.name, j.timeout_minutes])) };
     const slow = { ...cur, jobs: cur.jobs.map((j) => (j.name === "node-tests" ? { ...j, timeout_minutes: 120 } : j)) };
     const plans = (p) => C.planShards(p, 8, { units: true, engineBuild: true, durations: rec });
     const heaviest = (p) => Math.max(...plans(p).map((s) => s.weight));
     const nt = plans(slow).filter((s) => s.jobs.some((n) => C.unitJob(n) === "node-tests"));
-    ok(heaviest(cur) === max && nt.length > 0 && nt.every((s) => s.weight >= 45),
+    const alone = Math.max(...C.planShards(cur, 8, { units: true, engineBuild: true, durations: { ...C.DURATIONS, timeout_minutes: {} } }).map((s) => s.weight));
+    ok(heaviest(cur) === alone && nt.length > 0 && nt.every((s) => s.weight >= 45),
       `node-tests' timeout raised to 120: each shard holding one of its units weighs at least 45 (${nt.map((s) => s.weight)}; heaviest ${heaviest(slow)}, unchanged ${heaviest(cur)})`);
   }
   // (the long tier's plan, which trains use: its own guard, 80, as it has more jobs (70.6 today); and every shard count
   //  from 2, by hand too, keeps engine-wasm's own job apart from the builds (tests6 on #6177))
-  const curLong = JSON.parse(spawnSync("python3", ["scripts/ci-local.py", "--list-json", "--long"], { cwd: root, encoding: "utf8" }).stdout);
+  // (long: as masterPlan's, so planShards weighs it against the long tier's recorded timeouts)
+  const curLong = { ...JSON.parse(spawnSync("python3", ["scripts/ci-local.py", "--list-json", "--long"], { cwd: root, encoding: "utf8" }).stdout), long: true };
   const l8 = C.planShards(curLong, 8, { units: true, engineBuild: true });
   const maxL = Math.max(...l8.map((s) => s.weight));
   ok(maxL <= 80, `the long tier's plan at 8 shards: the heaviest shard is ${maxL} GitHub-minutes (at most 80)`);
@@ -1711,6 +1725,18 @@ else process.exit(1);
       const j5 = r5.status === 0 ? JSON.parse(readFileSync(outP, "utf8")) : {};
       ok(r5.status === 0 && j5.minutes?.["node-tests"] === 14 && j5.timeout_minutes?.["node-tests"] === 40,
         `the script from a checkout with a space in its path records the timeout the run ran under, 40, not this checkout's 120 (exit ${r5.status}, ${JSON.stringify(j5.timeout_minutes)}${r5.status ? `: ${r5.stderr.trim().split("\n").pop()}` : ""})`);
+      // (Codex round 2 #4: the run's ci.yml is one this ci-local.py can't plan (a timeout from the matrix): its median is
+      //  still written, as master's, with no timeout recorded and the sha named in untimed)
+      writeFileSync(join(co, ".github", "workflows", "ci.yml"), `name: t\non: push\njobs:\n  node-tests:\n    runs-on: ubuntu-24.04\n    timeout-minutes: \${{ matrix.minutes }}\n    strategy:\n      matrix:\n        minutes: [40, 60]\n    steps:\n      - run: "true"\n`);
+      git(co, "commit", "-q", "-am", "matrix");
+      const mx = git(co, "rev-parse", "HEAD");
+      writeFileSync(join(d5, "bin", "gh"), readFileSync(join(d5, "bin", "gh"), "utf8").replace(old, mx));
+      wf5(120);
+      git(co, "commit", "-q", "-am", "120 again");
+      const r6 = spawnSync("node", [join(co, "scripts", "pretest-durations.mjs"), "--window", "1", "--out", outP], { cwd: d5, encoding: "utf8", env: { ...process.env, PATH: `${join(d5, "bin")}:${process.env.PATH}` } });
+      const j6 = r6.status === 0 ? JSON.parse(readFileSync(outP, "utf8")) : {};
+      ok(r6.status === 0 && j6.minutes?.["node-tests"] === 14 && JSON.stringify(j6.timeout_minutes) === "{}" && JSON.stringify(j6.window?.untimed) === JSON.stringify([mx]),
+        `a window run under a ci.yml this ci-local.py can't plan: the median written, no timeout recorded, its sha named (exit ${r6.status}, ${JSON.stringify(j6.timeout_minutes)}, ${JSON.stringify(j6.window?.untimed)}${r6.status ? `: ${r6.stderr.trim().split("\n").pop()}` : ""})`);
     } finally {
       rmSync(d5, { recursive: true, force: true });
     }
