@@ -40,6 +40,7 @@
   "test_linalg_basic.py",
   "test_linalg_cholesky.py",
   "test_linalg_cholesky_nan.py",
+  "test_matmul_audit_b2084.py",
   "test_max_dims.py",
   "test_mean_where.py",
   "test_median_out.py",

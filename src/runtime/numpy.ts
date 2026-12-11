@@ -1546,6 +1546,13 @@ export function tolist(a: NDArray): any {
 // NumPy's AxisError (numpy.exceptions, a ValueError and an IndexError), which the numpy
 // package hands over as it loads (set_axis_error); before that, an IndexError
 let axisError: any = null;
+// NumPy's UFuncTypeError (numpy._core._exceptions, a TypeError), handed over the same way (set_ufunc_type_error):
+// an in-place operator's refused cast; before that, a TypeError
+let ufuncTypeErrorCls: any = null;
+function ufuncTypeError(msg: string): never {
+  if (ufuncTypeErrorCls) throw Obj.markRaised(Obj.callObj(ufuncTypeErrorCls, [msg]));
+  return raise(T.TypeError, msg);
+}
 function normAxis(ax: number, nd: number, prefix: string | null = null): number {
   const a = ax < 0 ? ax + nd : ax;
   if (a < 0 || a >= nd || !Number.isInteger(a)) {
@@ -3435,6 +3442,40 @@ function combineComplex(r: any, i: any, dt: DType): any {
   return out;
 }
 
+// The complex product of A (batch..., n, m) and B (batch..., m, p), both of the complex dtype ct, broadcast over
+// batch, C-contiguous [...batch, n, p]: each output a sum over k in order of the terms a*b, each in the four-multiply
+// form (ar br - ai bi, ar bi + ai br), as NumPy's complex loops and BLAS's zgemv. Not four real products summed
+// apart and combined after: there ar br's and ai bi's sums each round on their own, and a finite real part that
+// cancels between them (2^53 + 1 against 2^53) is lost. complex64: each product, difference and sum rounded to
+// float32. A row of the result at a time, B read along its rows
+function complexMatmul(A: NDArray, B: NDArray, batch: number[], n: number, m: number, p: number, ct: DType): NDArray {
+  const out = empty([...batch, n, p], ct), od = out.data, ad = A.data, bd = B.data;
+  const f = ct === D.complex64 ? Math.fround : (x: number) => x;
+  const Ab = bstrides(new NDArray(A.dt, A.data, A.shape.slice(0, -2), A.strides.slice(0, -2), A.offset), batch);
+  const Bb = bstrides(new NDArray(B.dt, B.data, B.shape.slice(0, -2), B.strides.slice(0, -2), B.offset), batch);
+  const as0 = A.strides[A.ndim - 2], as1 = A.strides[A.ndim - 1], bs0 = B.strides[B.ndim - 2], bs1 = B.strides[B.ndim - 1];
+  const sr = new Float64Array(p), si = new Float64Array(p);
+  loop2(batch, Ab, A.offset, Bb, B.offset, (pa, pb, bk) => {
+    for (let i = 0; i < n; i++) {
+      sr.fill(0);
+      si.fill(0);
+      for (let k = 0; k < m; k++) {
+        const x = 2 * (pa + i * as0 + k * as1), ar = ad[x], ai = ad[x + 1];
+        for (let j = 0, y = 2 * (pb + k * bs0); j < p; j++, y += 2 * bs1) {
+          const br = bd[y], bi = bd[y + 1];
+          sr[j] = f(sr[j] + f(f(ar * br) - f(ai * bi)));
+          si[j] = f(si[j] + f(f(ar * bi) + f(ai * br)));
+        }
+      }
+      for (let j = 0, o = 2 * ((bk * n + i) * p); j < p; j++) {
+        od[o + 2 * j] = sr[j];
+        od[o + 2 * j + 1] = si[j];
+      }
+    }
+  });
+  return out;
+}
+
 // NumPy's float32/float64 maximum, minimum, fmax and fmin reductions as its loops compute them on x86-64 with AVX2
 // (its default dispatch there: 256-bit vectors of W = 4 doubles or 8 floats), modelled lane by lane, so that the
 // signed zero a tie leaves, and which NaN, are NumPy's (B74). Its vector max (and min) gives the second operand on a
@@ -4098,10 +4139,8 @@ function matmul(x: any, y: any): any {
     ? 2 * (A.size + B.size) * ct.itemsize + 6 * outN * 8 + outN * ct.itemsize + 8 * (n * m + m * p + n * p + 5 * p)
     : outN * ct.itemsize + 8 * (n * m + m * p + n * p + 5 * p), "matmul");
   if (ct.cplx) {
-    // via real arithmetic on the parts
-    const ar = realPart(copy(A, ct)), ai = imagPart(copy(A, ct)), br = realPart(copy(B, ct)), bi = imagPart(copy(B, ct));
-    const rr = binary("subtract", matmul(ar, br), matmul(ai, bi)), ii = binary("add", matmul(ar, bi), matmul(ai, br));
-    return squeezeMatmul(combineComplex(rr, ii, ct), a, b, ct);
+    // (each term's complex product, then the sum over k: complexMatmul; within the admitted size above)
+    return squeezeMatmul(complexMatmul(A.dt === ct ? A : copy(A, ct), B.dt === ct ? B : copy(B, ct), batch, n, m, p, ct), a, b, ct);
   }
   const out = empty([...batch, n, p], ct);
   const Ab = bstrides(new NDArray(A.dt, A.data, A.shape.slice(0, -2), A.strides.slice(0, -2), A.offset), batch);
@@ -6270,7 +6309,7 @@ newBuiltinModule("_numpy", (m) => {
       const f = py === "pow" ? fastScalarPower(a, o) : null;
       if (f !== null) {
         const r = unary(f, a);
-        if (r.dt !== a.dt && !sameKind(r.dt, a.dt)) raise(T.UFuncTypeError ?? T.TypeError, `Cannot cast ufunc '${f}' output from dtype('${r.dt.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
+        if (r.dt !== a.dt && !sameKind(r.dt, a.dt)) ufuncTypeError(`Cannot cast ufunc '${f}' output from dtype('${r.dt.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
         assign(a, r);
         return a;
       }
@@ -6279,13 +6318,53 @@ newBuiltinModule("_numpy", (m) => {
       if ((o === a || !(o instanceof NDArray && o.data.buffer === a.data.buffer)) && binary(pick(a, o), a, o, a, true) !== undefined) return a;
       const r = binary(pick(a, o), a, o);
       const rt = r.dt;
-      if (rt !== a.dt && !sameKind(rt, a.dt)) raise(T.UFuncTypeError ?? T.TypeError, `Cannot cast ufunc '${op}' output from dtype('${rt.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
+      if (rt !== a.dt && !sameKind(rt, a.dt)) ufuncTypeError(`Cannot cast ufunc '${op}' output from dtype('${rt.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
       assign(a, r);
       return a;
     });
   }
   M("__matmul__", (a: NDArray, o: any) => matmul(a, o));
   M("__rmatmul__", (a: NDArray, o: any) => matmul(o, a));
+  // a @= b: NumPy's matmul(a, b, out=a), a itself the result (its identity, dtype and memory, so every alias sees
+  // it), the product cast into a under same_kind casting. NumPy's checks in its order and words: a writable, the cast,
+  // each operand's dimensions (b at least 2-D: NumPy's in-place message), the core dimensions of the inputs, then of
+  // the output, then the batch dimensions broadcast (the inputs together, then a against them: a missing dimension
+  // NumPy's iterator calls a reduction, a 1 a non-broadcastable output)
+  // (string and object arrays: their product, as before, a new array)
+  M("__imatmul__", (a: NDArray, o: any) => {
+    if (isO(a) || isO(o) || isS(a) || isS(o)) return matmul(a, o);
+    if (!isOperand(o)) return NotImplemented;
+    outWritable(a);
+    const b = operand(o).arr;
+    const rt = promote(a.dt, b.dt), ct = rt.kind === "b" ? D.bool : rt;
+    if (ct !== a.dt && !sameKind(ct, a.dt)) ufuncTypeError(`Cannot cast ufunc 'matmul' output from dtype('${ct.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
+    const sig = "with gufunc signature (n?,k),(k,m?)->(n?,m?)";
+    for (const [i, x] of [[0, a], [1, b]] as [number, NDArray][])
+      if (x.ndim === 0) raise(T.ValueError, `matmul: Input operand ${i} does not have enough dimensions (has 0, gufunc core with signature (n?,k),(k,m?)->(n?,m?) requires 1)`);
+    if (b.ndim < 2) raise(T.ValueError, "inplace matrix multiplication requires the first operand to have at least one and the second at least two dimensions.");
+    const m = a.shape[a.ndim - 1], m2 = b.shape[b.ndim - 2], p = b.shape[b.ndim - 1];
+    if (m !== m2) raise(T.ValueError, `matmul: Input operand 1 has a mismatch in its core dimension 0, ${sig} (size ${m2} is different from ${m})`);
+    if (p !== m) raise(T.ValueError, `matmul: Output operand 0 has a mismatch in its core dimension ${a.ndim === 1 ? 0 : 1}, ${sig} (size ${m} is different from ${p})`);
+    const aB = a.ndim === 1 ? [] : a.shape.slice(0, -2), bB = b.shape.slice(0, -2), core = a.shape.slice(aB.length);
+    const nd = Math.max(aB.length, bB.length), at = (s: number[], d: number) => (d < nd - s.length ? -1 : s[d - nd + s.length]);
+    const S: number[] = [];
+    for (let d = 0; d < nd; d++) {
+      const x = at(aB, d), y = at(bB, d);
+      if (x > 1 && y > 1 && x !== y) {
+        const remap = (s: number[], bt: number[]) => `${shapeStr(s)}->(${[...bt.map(String), "newaxis", "newaxis"].join(",")})`;
+        raise(T.ValueError, `operands could not be broadcast together with remapped shapes [original->remapped]: ${remap(a.shape, aB)} ${remap(b.shape, bB)} ${shapeStr(a.shape)}->${shapeStr(a.shape)}  and requested shape ${shapeStr([a.shape[a.ndim - 2], p])}`);
+      }
+      S.push(Math.max(x, y, 1));
+    }
+    for (let d = 0; d < nd; d++) {
+      const x = at(aB, d);
+      if (x === -1 && S[d] > 1) raise(T.ValueError, "output operand requires a reduction along dimension -1, but the reduction is not enabled. The dimension size of 1 does not match the expected output shape.");
+      if (x === 1 && S[d] > 1) raise(T.ValueError, `non-broadcastable output operand with shape ${shapeStr(a.shape)} [remapped to ${shapeStr(a.shape.slice().reverse())}] doesn't match the broadcast shape ${shapeStr([...S, ...core])}`);
+    }
+    const r = matmul(a, b);
+    assign(a, reshape(r as NDArray, a.shape));
+    return a;
+  });
   M("__divmod__", (a: NDArray, o: any) => tuple([binary("floor_divide", a, o), binary("remainder", a, o)]));
   const CMPS: [string, string][] = [["eq", "equal"], ["ne", "not_equal"], ["lt", "less"], ["le", "less_equal"], ["gt", "greater"], ["ge", "greater_equal"]];
   for (const [py, op] of CMPS) M(`__${py}__`, (a: NDArray, o: any) => (isO(a) ? objCompareOut(op, a, o) : isO(o) ? objCompareOut(op, o, a, true) : isS(a) ? strCompareOut(op, a, o) : isOperand(o) ? binary(op, a, o) : py === "eq" ? false : py === "ne" ? true : NotImplemented));
@@ -7271,6 +7350,7 @@ newBuiltinModule("_numpy", (m) => {
   });
   // (lib/numpy's set_printoptions validates and passes every option)
   fn("set_axis_error", (cls: any) => ((axisError = cls), null));
+  fn("set_ufunc_type_error", (cls: any) => ((ufuncTypeErrorCls = cls), null));
   fn("set_printoptions", (precision: any, threshold: any, edgeitems: any, linewidth: any, suppress: any, sign: any, floatmode: any, nanstr: any, infstr: any, fb: any, fi: any, ff: any, fc: any, fU: any, overrideRepr: any) => {
     printopts.precision = Number(precision);
     printopts.threshold = Number(threshold);
