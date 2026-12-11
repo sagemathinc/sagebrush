@@ -1873,6 +1873,52 @@ function itemPos(a: { shape: number[]; strides: number[]; offset: number; size: 
   return p;
 }
 
+// A 1-D gather's plain run, out[k] = a[idx[k]] while each index is non-negative and below n: getitem's and
+// strGetitem's fast paths. Each loop sees one pair of storage types only (an int64 index's Float64Array, and
+// Float64Array or a string array's JS array), so its element accesses stay monomorphic, and the loop is kept to the
+// shape V8 compiles tightest (a negative index, which wraps, or one out of bounds ends the run: the caller's general
+// loop goes on from the k returned, m when every element is gathered; Stop polled between runs of 1024 elements, as
+// loop1 polls, outside the inner loop, where a call would halve its speed). n is below 2**31 here.
+function gatherF64(kd: Float64Array, ko: number, ks: number, m: number, ad: Float64Array, ao: number, as: number, n: number, od: Float64Array): number {
+  for (let k0 = 0; k0 < m; k0 += 1024) {
+    const e = Math.min(m, k0 + 1024);
+    for (let k = k0; k < e; k++) {
+      const raw = kd[ko + k * ks];
+      if (raw >= 0 && raw < n) od[k] = ad[ao + (raw | 0) * as];
+      else return k;
+    }
+    O.pollInterrupt();
+  }
+  return m;
+}
+function gatherStr(kd: Float64Array, ko: number, ks: number, m: number, ad: string[], ao: number, as: number, n: number, od: string[]): number {
+  for (let k0 = 0; k0 < m; k0 += 1024) {
+    const e = Math.min(m, k0 + 1024);
+    for (let k = k0; k < e; k++) {
+      const raw = kd[ko + k * ks];
+      if (raw >= 0 && raw < n) od[k] = ad[ao + (raw | 0) * as];
+      else return k;
+    }
+    O.pollInterrupt();
+  }
+  return m;
+}
+
+// a[idx] for choice's draws: a 1-D array (real numeric or string) and indices already in [0, n), in a Float64Array
+// that may be a scratch buffer; the output, of the given shape (idx's length of elements), admitted before it is made
+export function take1d(a: NDArray | StrArray, kd: Float64Array, shape: number[]): NDArray | StrArray {
+  const m = kd.length, n = a.shape[0], ao = a.offset, as = a.strides[0];
+  if (a instanceof StrArray) {
+    admitArray(shape, a.dt as unknown as DType);
+    const od: string[] = new Array(m), ad = a.data;
+    for (let k = n < 2 ** 31 ? gatherStr(kd, 0, 1, m, ad, ao, as, n, od) : 0; k < m; k++) od[k] = ad[ao + kd[k] * as];
+    return new StrArray(a.dt, od, shape.slice(), allocStrides(shape));
+  }
+  const out = empty(shape, a.dt), od = f32Bits(out.data), ad = f32Bits(a.data);
+  for (let k = ad instanceof Float64Array && n < 2 ** 31 ? gatherF64(kd, 0, 1, m, ad, ao, as, n, od) : 0; k < m; k++) od[k] = ad[ao + kd[k] * as];
+  return out;
+}
+
 function getitem(a: NDArray, key: any): any {
   // a[i] on a 1-D array
   if (typeof key === "number" && a.ndim === 1 && Number.isInteger(key)) {
@@ -1887,9 +1933,12 @@ function getitem(a: NDArray, key: any): any {
     const n = a.shape[0], kd = key.data, ad = f32Bits(a.data), ao = a.offset, as = a.strides[0];
     const out = empty(key.shape.slice(), a.dt), od = f32Bits(out.data);
     // (a 1-D index read through its stride, a C-ordered one in order; Stop polled every 1024 elements, as loop1)
-    const ks = key.ndim === 1 ? key.strides[0] : 1;
+    // (the count read once: size is a getter, a product over the shape, too dear to run every element)
+    const ks = key.ndim === 1 ? key.strides[0] : 1, m = out.data.length;
     O.pollInterrupt();
-    for (let k = 0, p = key.offset; k < key.size; k++, p += ks) {
+    // (an int64 index into float64 or 64-bit integer storage, the common pair: gatherF64's run first)
+    const k0 = kd instanceof Float64Array && ad instanceof Float64Array && n < 2 ** 31 ? gatherF64(kd, key.offset, ks, m, ad, ao, as, n, od) : 0;
+    for (let k = k0, p = key.offset + k0 * ks; k < m; k++, p += ks) {
       const raw = kd[p], v = raw < 0 ? raw + n : raw;
       if (v < 0 || v >= n) raise(T.IndexError, `index ${raw} is out of bounds for axis 0 with size ${n}`);
       od[k] = ad[ao + v * as];
@@ -3250,6 +3299,29 @@ function maskedSum(a: NDArray, mask: NDArray, ax: number[], keepdims: boolean, r
   return shaped(out);
 }
 
+// A contiguous run's sum and its count of nonzero values: a bool (or uint8) array's Uint8Array in loops of their own,
+// so their element reads stay monomorphic, any other storage in the general ones
+function sumU8(d: Uint8Array, o: number, m: number): number {
+  let t = 0;
+  for (let k = 0; k < m; k++) t += d[o + k];
+  return t;
+}
+function sumRun(d: any, o: number, m: number): number {
+  let t = 0;
+  for (let k = 0; k < m; k++) t += d[o + k];
+  return t;
+}
+function nonzeroU8(d: Uint8Array, o: number, m: number): number {
+  let t = 0;
+  for (let k = 0; k < m; k++) t += d[o + k] !== 0 ? 1 : 0;
+  return t;
+}
+function nonzeroRun(d: any, o: number, m: number): number {
+  let t = 0;
+  for (let k = 0; k < m; k++) t += d[o + k] !== 0 ? 1 : 0;
+  return t;
+}
+
 // (first: no identity, NumPy's initial=None: each result starts from its first element; see reduceAxes. mask: a
 // where= mask of a's shape, maskedSum. part: a complex array's real or imaginary part, summed pairwise as NumPy sums
 // the complex array, pairwiseCplx)
@@ -3258,6 +3330,17 @@ function maskedSum(a: NDArray, mask: NDArray, ax: number[], keepdims: boolean, r
 function sum(a: NDArray, axis: any, keepdims: boolean, dtype: any = null, first = false, mask: NDArray | null = null, part = false, cast = false): any {
   const rt = dtype !== null ? toDtype(dtype) : sumType(a.dt);
   const axs = axesArg(axis, a.ndim);
+  // (the whole of a C-ordered bool or narrow integer array summed in its default int64 or uint64 (np.sum(s == "b"),
+  // a resampling loop's count): one loop over the stored values, exact in doubles where every partial sum stays below
+  // 2**53, as the fold below adds them; any order of exact integer additions gives the same total)
+  if (axs === null && mask === null && !part && !cast && !keepdims && a.ndim > 0 && rt === sumType(a.dt) && rt !== a.dt
+      && a.size > 0 && a.size * 2 ** (8 * a.dt.itemsize) <= 2 ** 53 && a.isC()) {
+    const d = a.data, o = a.offset, m = a.size;
+    const t = d instanceof Uint8Array ? sumU8(d, o, m) : sumRun(d, o, m);
+    const out = empty([], rt);
+    out.data[0] = t;
+    return finish(out, axis, keepdims);
+  }
   const outN = axs === null ? 1 : prod(a.shape.filter((_, i) => !axs.includes(i)));
   if (a.dt.cplx && !rt.cplx && !part) {
     // (a complex operand in a real dtype: its real parts, converted as NumPy's cast converts them, with its
@@ -5234,6 +5317,23 @@ function strAstype(a: StrArray, dtype: any): StrArray | NDArray {
 }
 
 function strGetitem(a: StrArray, key: any): any {
+  // a[idx] on a 1-D string array with an integer index array (a resampling loop's gather, choice's): getitem's
+  // fast path, each element's string copied by reference, the output admitted before it is made
+  if (key instanceof NDArray && a.ndim === 1 && key.dt.isInt && key.dt.name !== "uint64" && key.ndim >= 1 && key.size > 0 && (key.ndim === 1 || key.isC())) {
+    const n = a.shape[0], kd = key.data, ad = a.data, ao = a.offset, as = a.strides[0];
+    admitArray(key.shape, a.dt as unknown as DType);
+    const m = key.size, od: string[] = new Array(m);
+    const ks = key.ndim === 1 ? key.strides[0] : 1;
+    O.pollInterrupt();
+    const k0 = kd instanceof Float64Array && n < 2 ** 31 ? gatherStr(kd, key.offset, ks, m, ad, ao, as, n, od) : 0;
+    for (let k = k0, p = key.offset + k0 * ks; k < m; k++, p += ks) {
+      const raw = kd[p], v = raw < 0 ? raw + n : raw;
+      if (v < 0 || v >= n) raise(T.IndexError, `index ${raw} is out of bounds for axis 0 with size ${n}`);
+      od[k] = ad[ao + v * as];
+      if (((k + 1) & 1023) === 0) O.pollInterrupt();
+    }
+    return new StrArray(a.dt, od, key.shape.slice(), allocStrides(key.shape));
+  }
   const r = resolveIndex(N(a), key);
   if ("view" in r) {
     // (an element is the np.str_; a[...] stays an array, 0-d too, as NumPy's)
@@ -5289,6 +5389,14 @@ function strCompare(op: string, a: StrArray, o: any, ufunc = false): NDArray {
     if (op !== "equal" && op !== "not_equal") raise(T.TypeError, `'${{ less: "<", less_equal: "<=", greater: ">", greater_equal: ">=" }[op]}' not supported between a string array and '${typeName(o)}'`);
     const out = empty(broadcastShapes(a.shape, other), D.bool);
     if (op === "not_equal") out.data.fill(1);
+    return out;
+  }
+  // (== and != against one string over a C-ordered array (a resampling loop's count of a label): each element
+  // against it by JS string equality, the same as a code-point comparison's 0, without the per-element comparator)
+  if (b.ndim === 0 && (op === "equal" || op === "not_equal") && a.isC()) {
+    const out = empty(a.shape.slice(), D.bool), od = out.data, ad = a.data, m = od.length, ao = a.offset;
+    const sv: string = b.data[b.offset], eq = op === "equal" ? 1 : 0, ne = 1 - eq;
+    for (let k = 0; k < m; k++) od[k] = ad[ao + k] === sv ? eq : ne;
     return out;
   }
   const shape = broadcastShapes(a.shape, b.shape);
@@ -6480,6 +6588,14 @@ newBuiltinModule("_numpy", (m) => {
       admitArray([nb < 0n ? 0n : nb], dt);
       const N = Number(nb < 0n ? 0n : nb);
       const out = empty([N], dt);
+      // (every value a safe integer (the first and the last are, the rest lie between; so is every offset i * step from
+      // the first), and none negative for uint64: each one exactly in doubles, as admitWide admits it, without a BigInt an element)
+      const SAFE = 2n ** 53n - 1n, bl = N > 0 ? b0 + BigInt(N - 1) * bs : b0;
+      if (N > 0 && b0 <= SAFE && b0 >= -SAFE && bl <= SAFE && bl >= -SAFE && bl - b0 <= SAFE && b0 - bl <= SAFE && (dt.kind === "i" || (b0 >= 0n && bl >= 0n))) {
+        const d = out.data, x0 = Number(b0), xs = Number(bs);
+        for (let i = 0; i < N; i++) d[i] = x0 + i * xs;
+        return out;
+      }
       for (let i = 0; i < N; i++) out.data[i] = admitWide(b0 + BigInt(i) * bs, dt);
       return out;
     }
@@ -6646,6 +6762,58 @@ newBuiltinModule("_numpy", (m) => {
     } finally {
       maskedStart = maskedStartIm = 0;
     }
+  });
+  // np.count_nonzero(a) of a whole real numeric array (a bool mask's count, say), as sum(a != 0) gives it: an
+  // np.int64, the stored values tested directly, without the mask; None for any other operand
+  fn("count_nonzero_all", (x: any) => {
+    if (!(x instanceof NDArray) || x.dt.cplx) return null;
+    const d = x.data;
+    let t = 0;
+    if (x.isC()) t = d instanceof Uint8Array ? nonzeroU8(d, x.offset, x.size) : nonzeroRun(d, x.offset, x.size);
+    else loop1(x.shape, x.strides, x.offset, (p) => {
+      if (d[p] !== 0) t++;
+    });
+    return pyScalarOf(D.int64, [t], 0);
+  });
+  // searchsorted(a, v, side) of a 1-D real numeric array a and a real numeric array v (choice's cdf and its uniforms,
+  // say): lib/numpy's bisection over a.tolist() for each element of v (bisect_left or bisect_right), its very probes
+  // and comparisons, in doubles, which hold every stored value exactly as Python's int or float compare them (a NaN
+  // compares false either way, as there), over a's values copied once; an int64 array of v's shape. None
+  // for any other operand, a 0-d v, or an a of 2**31 knots or more (a broadcast view, say: lib/numpy's path, whose
+  // a.tolist() refuses one past a JS array's length with its MemoryError)
+  fn("searchsorted_real", (a: any, v: any, left: any) => {
+    const real = (x: any) => x instanceof NDArray && (x.dt.kind === "i" || x.dt.kind === "u" || x.dt.kind === "f");
+    if (!real(a) || !real(v) || a.ndim !== 1 || v.ndim === 0 || !(a.shape[0] < 2 ** 31) || (a.strides as any).exact !== undefined) return null;
+    // (as much as lib/numpy's a.tolist() would take, at least: past what is admitted, that path and its MemoryError)
+    try {
+      admitWork(a.size * 8 + v.size * 16, "searchsorted");
+    } catch {
+      return null;
+    }
+    const n: number = a.shape[0], vd = ascontig(v), out = empty(v.shape.slice(), D.int64), od = out.data;
+    const src = a.data, ao: number = a.offset, as: number = a.strides[0], ad = new Float64Array(n);
+    for (let i = 0; i < n; i++) ad[i] = src[ao + i * as];
+    const xd = vd.data, xo = vd.offset, lft = !!left;
+    for (let k = 0, m = od.length; k < m; k++) {
+      const x = xd[xo + k];
+      let lo = 0, hi = n;
+      if (lft) {
+        while (lo < hi) {
+          const mid = (lo + hi) >>> 1;
+          if (ad[mid] < x) lo = mid + 1;
+          else hi = mid;
+        }
+      } else {
+        while (lo < hi) {
+          const mid = (lo + hi) >>> 1;
+          if (x < ad[mid]) hi = mid;
+          else lo = mid + 1;
+        }
+      }
+      od[k] = lo;
+      if ((k & 1023) === 1023) O.pollInterrupt();
+    }
+    return out;
   });
   // sum((a - m)**2) over a whole C-contiguous float64 array, or None
   fn("sqdev_sum", (x: any, m: any) => {

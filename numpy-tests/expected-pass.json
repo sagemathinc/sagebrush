@@ -13,6 +13,7 @@
   "test_b86_lstsq_complex.py",
   "test_b86_poly.py",
   "test_b86_roots_known.py",
+  "test_choice_streq_fast.py",
   "test_complex_reductions.py",
   "test_complex_reductions_more.py",
   "test_creation.py",

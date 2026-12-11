@@ -8,7 +8,7 @@
 import * as Obj from "./object";
 import * as O from "./ops";
 import { newBuiltinModule } from "./modules";
-import { NDArray, admitWork, empty, toDtype } from "./numpy";
+import { NDArray, StrArray, ObjArray, admitWork, empty, take1d, toDtype } from "./numpy";
 import { glibcLog as crlog, glibcExp, glibcLog1p, glibcPow, LOG_TABLES, EXP_TABLES } from "./libm";
 import { KI, WI, FI, KE, WE, FE, ZIGGURAT_NOR_R, ZIGGURAT_NOR_INV_R, ZIGGURAT_EXP_R } from "./ziggurat_data";
 import { wasmRandom } from "./kernels";
@@ -687,12 +687,50 @@ newBuiltinModule("_nprandom", (m) => {
     const f = lemire ? () => lo + lemireBounded(g, rng) : () => lo + maskedBounded(g, rng);
     return rng <= 0xffffffff ? fill(size, "int64", f, g, lemire ? 4 : 3, lo, rng) : fill(size, "int64", f);
   });
+  // choice(a, size) with replacement and no p, for a 1-D array a (real numeric or string) of n > 0 elements: the
+  // indices drawn exactly as bounded(g, 0, n - 1, size, lemire) draws them (the same kernel or loop, the same stream),
+  // into a scratch buffer reused from call to call rather than an int64 array, then a[indices]; null (nothing drawn)
+  // for any other operand, or a size with no elements. The draws and the output admitted before either is made.
+  fn("choice_take", (g: Gen, pop: any, size: any, lemire: any) => {
+    if (!((pop instanceof NDArray && !pop.dt.cplx) || pop instanceof StrArray) || pop.shape.length !== 1) return null;
+    const n = pop.shape[0], sh = shape(size);
+    if (sh === null || n === 0 || n - 1 > 0xffffffff) return null;
+    let m = 1;
+    for (const d of sh) m *= d;
+    if (m === 0) return null;
+    admitWork(m * (8 + pop.dt.itemsize), "choice");
+    if (m <= CHOICE_SCRATCH_ELEMS && choiceScratch.length < m) choiceScratch = new Float64Array(Math.min(CHOICE_SCRATCH_ELEMS, Math.max(m, 2 * choiceScratch.length)));
+    const idx = m <= CHOICE_SCRATCH_ELEMS ? choiceScratch.subarray(0, m) : new Float64Array(m);
+    const rng = n - 1;
+    if (!wasm(g, lemire ? 4 : 3, { data: idx } as NDArray, 0, rng)) {
+      if (lemire) for (let i = 0; i < m; i++) idx[i] = lemireBounded(g, rng);
+      else for (let i = 0; i < m; i++) idx[i] = maskedBounded(g, rng);
+    }
+    return take1d(pop, idx, sh);
+  });
   // in-place Fisher-Yates shuffle of an array's first axis, as NumPy (legacy: masked; Generator: Lemire)
   fn("shuffle_order", (g: Gen, n: any, lemire: any) => {
     const N = Number(n);
     const js: number[] = [];
     for (let i = N - 1; i >= 1; i--) js.push(lemire ? lemireBounded(g, i) : randomInterval(g, i));
     return js;
+  });
+  // the same Fisher-Yates swaps made in place on a writable 1-D array's storage (numeric, complex by its pairs, string
+  // or object), each draw as shuffle_order's, in its order; false (nothing drawn) for any other operand
+  fn("shuffle_1d", (g: Gen, x: any, lemire: any) => {
+    if (!(x instanceof NDArray || x instanceof StrArray || x instanceof ObjArray) || x.shape.length !== 1 || x.ro) return false;
+    const n = x.shape[0], d = x.data, o = x.offset, st = x.strides[0], w = x instanceof NDArray && x.dt.cplx ? 2 : 1;
+    for (let i = n - 1; i >= 1; i--) {
+      const j = lemire ? lemireBounded(g, i) : randomInterval(g, i);
+      const p = w * (o + i * st), q = w * (o + j * st);
+      for (let c = 0; c < w; c++) {
+        const t = d[p + c];
+        d[p + c] = d[q + c];
+        d[q + c] = t;
+      }
+      if ((i & 1023) === 0) O.pollInterrupt();
+    }
+    return true;
   });
   fn("shuffle_index", (g: PCG64, i: number) => randomInterval(g, i));
   // Generator.choice(replace=False): Floyd's algorithm (or a tail shuffle for
@@ -769,6 +807,11 @@ newBuiltinModule("_nprandom", (m) => {
   });
   fn("next32", (g: Gen) => g.next32());
 });
+
+// choice_take's index buffer, reused by the draws of up to 2**17 elements (1 MiB), grown as needed; a larger draw has
+// its own
+const CHOICE_SCRATCH_ELEMS = 2 ** 17;
+let choiceScratch = new Float64Array(0);
 
 // Draws made by the WebAssembly kernel a chunk at a time: 2**24 draws (128 MiB) a chunk, the last part up to 2**25 (256 MiB)
 let randomChunk = 2 ** 24;

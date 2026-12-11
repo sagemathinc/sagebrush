@@ -2893,6 +2893,11 @@ def count_nonzero(a, axis=None, *, keepdims=False):
     # (an object array's elements count by their truth, bool() of each, as NumPy's)
     if a.dtype.kind == "O":
         a = a.astype(bool)
+    # (the whole of a real numeric array: counted directly, the same np.int64 as the sum of a != 0)
+    if axis is None and not keepdims:
+        n = _np.count_nonzero_all(a)
+        if n is not None:
+            return n
     return sum(a != 0, axis=axis, keepdims=keepdims)
 
 
@@ -4285,11 +4290,19 @@ def searchsorted(a, v, side="left", sorter=None):
     # (a sorted 1-D array, as NumPy's; any other depth refused in its words)
     if a.ndim != 1:
         raise ValueError("object of too small depth for desired array" if a.ndim == 0 else "object too deep for desired array")
+    # (real numbers: the same bisection, each element's, in the runtime)
+    vv = None
+    if sorter is None:
+        vv = asarray(v)
+        r = _np.searchsorted_real(a, vv, side == "left")
+        if r is not None:
+            return r
     a = a.tolist()
     if sorter is not None:
         a = [a[i] for i in asarray(sorter).tolist()]
     f = bisect.bisect_left if side == "left" else bisect.bisect_right
-    vv = asarray(v)
+    if vv is None:
+        vv = asarray(v)
     res = [f(a, x) for x in vv.ravel().tolist()]
     return array(res, dtype=int64).reshape(vv.shape) if vv.ndim else int64(res[0])
 
