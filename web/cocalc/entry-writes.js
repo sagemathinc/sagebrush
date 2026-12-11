@@ -1,0 +1,118 @@
+// The CoCalc entry's write wiring (milestone M2; the plan's document-layer annex §1.5–§1.11): what the page needs, on
+// top of the store (web/cocalc/store.js), for a notebook opened from a cocalc.ai project to save to it.  Off until
+// ENTRY_WRITES (web/cocalc/entry-boot.js) turns it on.
+//   entryDrafts   this tab's drafts and recovery copies (web/cocalc/drafts.js), under a tab id of this page load, and
+//                 whether another tab of the project is open (so its unsaved draft is never offered as a crashed one)
+//   wireEntryWrites  the notebook's edits and runs reach the store (without them a save writes nothing: the store
+//                 sends only after an edit), the "changed on disk" dialog (web/cocalc/dialog.js) and the offers of
+//                 drafts and recovery copies the store finds
+// Every text shown is set as text (textContent), never as HTML.
+import { Drafts, idbKv } from "./drafts.js";
+import { watchDiskChanged } from "./dialog.js";
+
+/** How long a tab waits for another tab of the project to answer "are you open?" (ms). */
+export const LIVE_WAIT_MS = 300;
+
+// (a tab id for this page load: a reload is a new one, so the draft the page left before it is offered back)
+const newTabId = (crypto = globalThis.crypto) =>
+  crypto?.randomUUID?.() ?? `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+
+/**
+ * This tab's drafts for `path` in the session's project, and the project's open tabs.
+ * @param o.session the session (projectId, since); o.path the notebook's path; o.channel(name) a BroadcastChannel;
+ * o.kv the storage (idbKv by default); o.tab this tab's id (tests); o.waitMs how long isLive waits
+ * @returns {Promise<{drafts: Drafts, isLive(tab): Promise<boolean>, tab, close()}>}  (the drafts' session marker is
+ * written by the store as it loads the file, web/cocalc/store.js)
+ */
+export async function entryDrafts({ session, path, channel, kv = idbKv(), tab = newTabId(), waitMs = LIVE_WAIT_MS }) {
+  const drafts = new Drafts({ kv, project: session.projectId, path, tab });
+  let ch = null;
+  try { ch = channel(`sb-cocalc-tabs:${session.projectId}`); } catch { ch = null; }
+  const waiting = new Map();
+  if (ch) {
+    ch.onmessage = (ev) => {
+      const m = ev?.data;
+      if (!m || typeof m !== "object") return;
+      if (m.ask === "open?" && m.tab === tab) ch.postMessage({ open: tab, nonce: m.nonce });
+      else if (typeof m.open === "string") waiting.get(m.nonce)?.(m.open);
+    };
+  }
+  // (another tab answers for itself only; with no channel, no tab is known to be open, and its drafts are offered)
+  const isLive = (other) => new Promise((resolve) => {
+    if (!ch || other === tab) return resolve(other === tab);
+    const nonce = newTabId();
+    const done = (v) => { clearTimeout(t); waiting.delete(nonce); resolve(v); };
+    const t = setTimeout(() => done(false), waitMs);
+    waiting.set(nonce, (who) => { if (who === other) done(true); });
+    try { ch.postMessage({ ask: "open?", tab: other, nonce }); } catch { done(false); }
+  });
+  return { drafts, isLive, tab, close: () => { try { ch?.close(); } catch {} } };
+}
+
+const when = (ms) => {
+  try { return new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }); } catch { return "an earlier time"; }
+};
+
+/**
+ * The offers bar: drafts from other tabs (not open now) and recovery copies the project's file doesn't have, each with
+ * Save as copy (a new file beside this one, store.saveAsCopy) and Discard (a draft) or Hide (a recovery copy, which is
+ * never deleted here: it is only deleted once confirmed in the project).  Returns off().
+ */
+export function offersBar({ store, root, doc = globalThis.document, onCopy = () => {} }) {
+  const box = doc.createElement("div");
+  box.className = "sb-offers";
+  box.setAttribute?.("role", "status");
+  const shown = new Set();
+  let attached = false;
+  const row = (label, item, discard) => {
+    const r = doc.createElement("div");
+    r.className = "sb-offer";
+    const text = doc.createElement("span");
+    text.textContent = label;
+    const out = doc.createElement("span");
+    const gone = () => { r.remove(); shown.delete(item.key); if (!box.children.length) { box.remove(); attached = false; } };
+    const btn = (name, f) => {
+      const b = doc.createElement("button");
+      b.textContent = name;
+      b.onclick = async () => {
+        b.disabled = true;
+        try { await f(); } catch (e) { out.textContent = ` Couldn't do that: ${String(e?.message ?? e).slice(0, 200)}`; b.disabled = false; }
+      };
+      return b;
+    };
+    r.append(text, btn("Save as copy…", async () => { const p = await store.saveAsCopy(item.entry.doc); onCopy(p); gone(); }), btn(discard, async () => { if (discard === "Discard") await store.drafts?.drop(item.key); gone(); }), out);
+    return r;
+  };
+  const off = store.onOffer(({ drafts = [], recovery = [] }) => {
+    for (const d of drafts) {
+      if (shown.has(d.key) || !d.entry?.doc) continue;
+      shown.add(d.key);
+      box.append(row(`Unsaved work on this notebook from ${when(d.entry.time)} was kept in this browser (a tab that closed before it saved).`, d, "Discard"));
+    }
+    for (const c of recovery) {
+      if (shown.has(c.key) || !c.entry?.doc) continue;
+      shown.add(c.key);
+      box.append(row(`A save from ${when(c.entry.savedAt)} isn't in the project's file now (the project may have been moved or restored). A copy is kept in this browser.`, c, "Hide"));
+    }
+    if (box.children.length && !attached) { root.append(box); attached = true; }
+  });
+  return () => { off(); box.remove(); };
+}
+
+/**
+ * The notebook wired to its store for saving: edits and runs counted, the "changed on disk" dialog, the offers.
+ * @param o.store the CocalcProjectStore; o.notebook the page's notebook ({on, snapshot, applyRemote}); o.root where the
+ * dialog and offers go; o.doc the document; o.onCopy(path) when a copy was made
+ * @returns off()
+ */
+export function wireEntryWrites({ store, notebook, root, doc = globalThis.document, onCopy = () => {} }) {
+  const offs = [
+    // (an edit: the store sends the notebook's next save; without it, a save is answered "saved" with nothing sent)
+    notebook.on("dirty", () => store.markEdited()),
+    // (a run under way: its outputs will change the document, so a change from elsewhere asks, never reloads over it)
+    notebook.on("running", (on) => (on ? store.runStarted() : store.runEnded())),
+    watchDiskChanged({ store, notebook: { snapshot: () => notebook.snapshot(), applyRemote: (d, keep) => notebook.applyRemote(d, keep) }, root, doc, onCopy }),
+    offersBar({ store, root, doc, onCopy }),
+  ];
+  return () => { for (const f of offs.splice(0)) { try { f(); } catch {} } };
+}
