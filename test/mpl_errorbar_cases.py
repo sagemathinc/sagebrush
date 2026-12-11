@@ -17,7 +17,7 @@ def r(v):
     v = float(v)
     return 0.0 if v == 0 else (v if v != v or abs(v) > 1e15 else round(v, 9))
 def line(l):
-    return (str(l.get_marker()), [r(v) for v in l.get_xdata()], [r(v) for v in l.get_ydata()])
+    return (str(l.get_marker()), [r(v) for v in np.ravel(l.get_xdata())], [r(v) for v in np.ravel(l.get_ydata())])
 def show(label, f):
     fig, ax = plt.subplots()
     try:
@@ -106,6 +106,13 @@ show("errorevery memoryview", lambda ax: ax.errorbar([0, 1, 2], [1, 2, 3], yerr=
 show("3-D error", lambda ax: ax.errorbar([0, 1], [1, 2], yerr=[[[1], [2]], [[2], [3]]]))
 show("empty data none error", lambda ax: ax.errorbar([], [], yerr=[None]))
 show("empty data negative", lambda ax: ax.errorbar([], [], yerr=-1))
+# (the Codex review of round 2: a list of NumPy arrays as the two rows, and column arrays as matplotlib broadcasts
+# them)
+show("uint8 rows as a list", lambda ax: ax.errorbar([0], [1], yerr=[np.array([128], np.uint8), np.array([128], np.uint8)], fmt="none"))
+show("float32 rows as a list", lambda ax: ax.errorbar([0], np.array([1], np.float32), yerr=[np.array([1e-8], np.float32)] * 2, fmt="none"))
+show("column arrays", lambda ax: ax.errorbar(np.array([[1], [2]]), np.array([[3], [4]]), yerr=1))
+show("column arrays capsize", lambda ax: ax.errorbar(np.array([[1], [2]]), np.array([[3], [4]]), yerr=1, capsize=2))
+show("column arrays x errors", lambda ax: ax.errorbar(np.array([[1], [2]]), np.array([[3], [4]]), xerr=[0.5, 1]))
 def sizes(ax):
     c = ax.errorbar([0, 1], [1, 2], yerr=1, lolims=[True, False], capsize=12)
     d = ax.errorbar([0], [1], yerr=1, uplims=True)

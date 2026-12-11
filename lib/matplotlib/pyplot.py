@@ -1340,6 +1340,9 @@ def _eb_errors(err, n, axis):
             _eb_refuse_units("")
         obj, shape = err.dtype.kind == "O", tuple(err.shape)
     else:
+        # (a list of NumPy arrays becomes an object array of their items as Python numbers, as NumPy converts them)
+        if np.iterable(err) and not isinstance(err, (str, bytes)):
+            err = [e.tolist() if isinstance(e, np.ndarray) else e for e in err]
         obj, shape = True, _eb_shape(err)
 
     def fail():
@@ -3062,6 +3065,7 @@ class Axes:
             else:
                 data_prim = Points(xs, ys, color=col, marker=marker or "o", size=3.5, label=label)
         try:
+            self._eb_given = (x, y)
             caps, barlines = self._errorbar_bars(xv, yv, xobj, yobj, xerr, yerr, lolims, uplims, xlolims, xuplims,
                                                  every, ecol, elinewidth, capsize)
         finally:
@@ -3121,8 +3125,23 @@ class Axes:
                 if dobj and not eobj:
                     p = _eb_item(p)
                 return dv + p
-            low = [add(d, -(1 - int(l)), a) for d, l, a in zip(dep, lo, elo)]
-            high = [add(d, 1 - int(u), b) for d, u, b in zip(dep, up, ehi)]
+            given = self._eb_given[0 if axis == "x" else 1]
+            if any(isinstance(g, np.ndarray) and g.ndim > 1 for g in self._eb_given):
+                # (a coordinate of more than one dimension: matplotlib's dep + signs * err broadcast as NumPy
+                # broadcasts it (a column against the (2, n) signs), the two rows its lower and upper ends, each
+                # coordinate raveled)
+                res = (np.atleast_1d(np.asarray(given, dtype=float)) +
+                       np.array([[-(1 - int(l)) for l in lo], [1 - int(u) for u in up]], dtype=float) *
+                       np.array([[float(v) for v in elo], [float(v) for v in ehi]], dtype=float))
+                low, high = res[0].reshape(-1).tolist(), res[1].reshape(-1).tolist()
+                other = self._eb_given[1 if axis == "x" else 0]
+                indep = np.atleast_1d(np.asarray(other, dtype=float)).reshape(-1).tolist()
+                if len(low) != n or len(indep) != n:
+                    raise ValueError("operands could not be broadcast together: %r with %d bars"
+                                     % (tuple(np.shape(given)), n))
+            else:
+                low = [add(d, -(1 - int(l)), a) for d, l, a in zip(dep, lo, elo)]
+                high = [add(d, 1 - int(u), b) for d, u, b in zip(dep, up, ehi)]
             idx = [i for i in range(n) if every[i]]
             segs = [((float(indep[i]), float(low[i])), (float(indep[i]), float(high[i]))) if axis == "y" else
                     ((float(low[i]), float(indep[i])), (float(high[i]), float(indep[i]))) for i in idx]
