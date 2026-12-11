@@ -414,6 +414,40 @@ const renewed = { token: TOKEN, exp: 2, caps: ["run"], sid: "s2", project_id: PI
   ok(x.status === 200 && JSON.stringify(x.json) === '{"signed_out":true}' && x.setCookie.join() === CLEAR && calls.length === 0, "a sign-out with two __Host-sbr cookies: 200 {signed_out: true}, Set-Cookie Max-Age=0, no bay call (no inter-bay request)", [x.status, calls.length]);
 }
 
+// ---- TESTS lane: (1) clean()'s cookie-named key drop, with values that hold nothing secret (so only the key test can
+// drop them); (2) the bay's 10 s timeout (AbortSignal.timeout): a bay that never answers is a 503, no revoked, no cookie
+{
+  bay = () => Response.json({ ...exchanged, project: { id: PID, title: "t", cookie: "x", Set_Cookie: "y" }, caps: [{ cookie_policy: "x", ok: 1 }, "run"], account: { name: "A", cookieJar: { a: 1 } } });
+  let x = await sb("exchange");
+  ok(x.status === 200 && JSON.stringify(x.json?.project) === JSON.stringify({ id: PID, title: "t" }) && JSON.stringify(x.json?.caps) === JSON.stringify([{ ok: 1 }, "run"]) && JSON.stringify(x.json?.account) === JSON.stringify({ name: "A" }), "exchange: keys naming a cookie dropped at any depth, though their values hold nothing secret", x.json && { project: x.json.project, caps: x.json.caps, account: x.json.account });
+  bay = () => Response.json({ ...renewed, caps: [{ cookie_policy: "x", ok: 1 }, { nested: { COOKIE: "plain" } }, "run"] });
+  x = await sb("renew", { cookie: C });
+  ok(x.status === 200 && JSON.stringify(x.json?.caps) === JSON.stringify([{ ok: 1 }, { nested: {} }, "run"]), "renew: the same inside caps", x.json?.caps);
+  const allKeys = (v) => (v && typeof v === "object" ? Object.entries(v).flatMap(([k, y]) => [k, ...allKeys(y)]) : []);
+  ok(!allKeys(x.json).some((k) => /cookie/i.test(k)), "…no key naming a cookie reaches the page");
+
+  // (the timeout: AbortSignal.timeout stubbed to abort at once (as its 10 s would), the bay a stub that never answers
+  //  but honours the signal; a guard fails the test, rather than hanging, if the Worker gave fetch no such signal)
+  const realTimeout = AbortSignal.timeout, asked = [];
+  AbortSignal.timeout = (ms) => { asked.push(ms); const c = new AbortController(); setTimeout(() => c.abort(new DOMException("timed out", "TimeoutError")), 5); return c.signal; };
+  bay = (c) => new Promise((_, reject) => {
+    const signal = c.init.signal;
+    if (!signal) return; // (never answers)
+    if (signal.aborted) reject(signal.reason);
+    signal.addEventListener("abort", () => reject(signal.reason));
+  });
+  try {
+    for (const op of ["exchange", "renew", "signout"]) {
+      const guard = new Promise((r) => setTimeout(() => r("hung"), 3000));
+      const y = await Promise.race([sb(op, { cookie: C }), guard]);
+      // (a hung call never takes the console spy off: taken off here, so the failure is seen)
+      if (y === "hung" && inside > 0) { inside = 0; Object.assign(console, saved); }
+      ok(y !== "hung" && y.status === 503 && y.json?.code === "UNAVAILABLE" && y.json?.revoked === undefined && y.setCookie.length === 0, `${op}: a bay that never answers: 503 after the timeout, no revoked, no Set-Cookie`, y === "hung" ? y : [y.status, y.setCookie.length]);
+    }
+    ok(asked.length === 3 && asked.every((ms) => ms === 10000), "…the bay call's signal is AbortSignal.timeout(10000)", asked);
+  } finally { AbortSignal.timeout = realTimeout; }
+}
+
 // ---- nothing printed, ever; no answer body carrying a cookie
 ok(printed.length === 0, "the Worker printed nothing at all (console spied on through every call)", printed.length);
 ok(!/\bconsole\./.test(readFileSync(new URL("./worker.mjs", import.meta.url), "utf8")), "worker.mjs has no console call");
