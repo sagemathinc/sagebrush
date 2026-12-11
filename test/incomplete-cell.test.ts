@@ -160,7 +160,10 @@ test("Jupyter kernel: a line of only whitespace is blank in a cell and in is_com
     for (const code of ["def f():\n    pass\n\u0085", "def f():\n    pass\n\u00a0", "x = 1\n\u3000", "def f():\n    pass\n"]) {
       assert.deepEqual(await k.isComplete(code), { status: "complete" }, JSON.stringify(code));
     }
-    for (const code of ["def f():\n    pass", "x = (\n\u00a0"]) assert.equal((await k.isComplete(code)).status, "incomplete", JSON.stringify(code));
+    // (a bracket or string left open goes on past a whitespace or empty line)
+    for (const code of ["def f():\n    pass", "x = (\n\u00a0", "def f():\n    return (\n\u0085", "def f():\n    return (\n", "def f():\n    return \'\'\'a\n\u0085"]) {
+      assert.equal((await k.isComplete(code)).status, "incomplete", JSON.stringify(code));
+    }
   } finally {
     k.close();
     await k.stop();
@@ -177,4 +180,10 @@ test("the Python prompt keeps a whitespace line as CPython 3.14's does: in a str
   const u = spawnSync(process.execPath, [cli, "-q", "-i"], { input: "def f():\n    pass\n\u0085\nprint('after')\n", encoding: "utf8", timeout: 20000 });
   assert.match(u.stderr, /SyntaxError: invalid non-printable character U\+0085/, u.stderr);
   assert.match(u.stdout, /after/, u.stdout + u.stderr);
+  // (but not inside a string or bracket a block leaves open: CPython 3.14's prompt reads on to its end)
+  for (const [input, out] of [["def f():\n    return \'\'\'a\n\u0085\nb\'\'\'\n\nprint(repr(f()))\n", "'a\\n\\x85\\nb'"],
+    ["def f():\n    x = [1,\n \n 2]\n    return x\n\nprint(f())\n", "[1, 2]"]]) {
+    const o = spawnSync(process.execPath, [cli, "-q", "-i"], { input, encoding: "utf8", timeout: 20000 });
+    assert.ok(o.stdout.includes(out), JSON.stringify(input) + ": " + o.stdout + o.stderr);
+  }
 });
