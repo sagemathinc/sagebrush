@@ -203,6 +203,13 @@ try {
   // its own dialogs), and a person's Escape closes it
   await ev(`[...document.querySelectorAll(${J(B + " .sbacct-menu button")})].find((b) => b.textContent === "Account…").click()`);
   check(await until(`!!document.querySelector("#board dialog.sbacct-dlg[open]")`, 5000), "the board page: Account… opens the dialog, inside the board's root");
+  // (#6298: the File menu's keys typed on its focused Done, Ctrl+O, Cmd+O and Ctrl+Alt+N: their own defaults (the
+  //  browser's Open) prevented as the key comes in, before the dialog's own keys, which stop it there, see it; nothing
+  //  opened behind it, the dialog still open)
+  const acctKeys = await ev(`(() => { const d = document.activeElement, done = d?.textContent === "Done" && !!d.closest("dialog.sbacct-dlg[open]");
+    return [{ key: "o", ctrlKey: true }, { key: "o", metaKey: true }, { key: "n", code: "KeyN", ctrlKey: true, altKey: true }].map((k) => { const e = new KeyboardEvent("keydown", { ...k, bubbles: true, cancelable: true }); d.dispatchEvent(e); return done && e.defaultPrevented; }); })()`);
+  await sleep(600);
+  check(J(acctKeys) === J([true, true, true]) && await ev(`!document.querySelector(".sbfopen") && !!document.querySelector("#board dialog.sbacct-dlg[open]")`), "…with it open, Done focused: Ctrl+O's own default (the browser's Open) is prevented, as Cmd+O's and Ctrl+Alt+N's; nothing opened behind it", acctKeys);
   await press("Escape", "Escape", 27);
   check(await until(`!document.querySelector("dialog.sbacct-dlg")`, 3000), "…a person's Escape closes it");
   // in Edit, a note selected (on page 1 of 2): a closed menu's button keeping the focus leaves the note its keys (an
@@ -259,6 +266,25 @@ try {
   check(await until(`document.activeElement?.textContent === "Account…"`, 2000), "…and ArrowUp back");
   await press("Escape", "Escape", 27);
   check(await until(`!document.querySelector(${J(B + " .sbacct-menu")}) || document.querySelector(${J(B + " .sbacct-menu")}).hidden`, 2000) && await ev(`window.board.grip === "k1"`), "…Escape closes the account's menu and the note stays selected", await ev(`window.board.grip`));
+  // (#6462: the account's menu open, Shift+Tab back to File and Enter: File opens and the account's menu is closed, as a
+  //  click on File closes it; the focus leaving the account's menu for anything outside it closes it)
+  const shiftTab = async () => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9, modifiers: 8 }); };
+  const acctOpen = `!document.querySelector(${J(B + " .sbacct-menu")}).hidden || document.querySelector(${J(B + " .sbacct-btn")}).getAttribute("aria-expanded") === "true"`;
+  await ev(`document.querySelector(${J(B + " .sbacct-btn")}).click()`);
+  await until(`document.activeElement?.textContent === "Account…"`, 2000);
+  for (let i = 0; i < 20 && await ev(`document.activeElement?.dataset?.sbb !== "filebtn"`); i++) await shiftTab();
+  check(await ev(`document.activeElement?.dataset?.sbb === "filebtn"`) && await ev(`!(${acctOpen})`), "…the account's menu open, Shift+Tab back to File: the account's menu closes", await ev(`[document.activeElement?.dataset?.sbb ?? document.activeElement?.className, ${acctOpen}]`));
+  await enter();
+  check(await until(`!document.querySelector('#board [data-sbb="filemenu"]').hidden`, 3000) && await ev(`!(${acctOpen})`), "…then Enter on File: File opens and the account's menu stays closed", await ev(`[document.querySelector('#board [data-sbb="filemenu"]').hidden, ${acctOpen}]`));
+  await press("Escape", "Escape", 27);
+  // (the focus on the account's button, its menu open, Shift+Tab from the button out of its slot: closed as well; Tab
+  //  within the menu (from its button to its first item) leaves it open)
+  await ev(`document.querySelector(${J(B + " .sbacct-btn")}).click()`);
+  await until(`document.activeElement?.textContent === "Account…"`, 2000);
+  await shiftTab();
+  check(await ev(`document.activeElement === document.querySelector(${J(B + " .sbacct-btn")}) && (${acctOpen})`), "…Shift+Tab from its first item to its own button leaves the account's menu open", await ev(`[document.activeElement?.className, ${acctOpen}]`));
+  await shiftTab();
+  check(await ev(`!(${acctOpen})`), "…and Shift+Tab on out of the account's slot closes it", await ev(`[document.activeElement?.dataset?.sbb ?? document.activeElement?.className, ${acctOpen}]`));
   // (Enter on a focused button of a panel in the board that isn't a <dialog> (as Submit's is: a role=dialog div, its
   //  Close), a note selected: the button is pressed, the panel closes, the note's editor doesn't open)
   await ev(`(() => { const p = document.createElement("div"); p.setAttribute("role", "dialog"); p.id = "kpanel"; const b = document.createElement("button"); b.textContent = "Close"; b.onclick = () => { p.hidden = true; }; p.append(b); document.querySelector("#board").append(p); b.focus(); return 1; })()`);
