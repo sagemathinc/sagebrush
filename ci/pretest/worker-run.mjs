@@ -136,34 +136,53 @@ export const tailBounds = (unit) => (typeof unit === "string" && WIDE_UNIT.test(
 // tail's oldest lines giving way. Only lines that start (after spaces) with one of these words and " [" count
 export const MARK_RE = /^\s*(?:FAIL|SIG[A-Z]{2,8}|TIMEOUT|LEAK|LEAK-FAIL) \[/;
 export const MARK_KEEP = 8, MARK_MAX = 1024, MARK_LINE_MAX = 512;
-// (a line as it will stay: redacted and clipped until another redaction doesn't change it, so the controller's own
-//  redaction of what it reads (readTails) never lengthens a kept line and evicts another (Codex on #12752))
+// (a line as it will stay: redacted and cut until another redaction leaves it byte for byte (never mid-redaction, such as
+//  a cut "[re" that a second redaction would grow back), so the controller's own redaction of what it reads (readTails)
+//  never lengthens a kept line and evicts another; "" when no such cut exists (Codex on #12752))
 function settled(line, lim) {
   let l = clip(redactLine(line), lim);
-  for (let i = 0; i < 4; i++) {
-    const r = clip(redactLine(l), lim);
-    if (r === l) break;
-    l = r;
+  for (let i = 0; i < 64 && l && redactLine(l) !== l; i++) l = clip(redactLine(l), Math.max(0, Math.min(lim, Buffer.byteLength(l) - 8)));
+  return l && redactLine(l) === l ? l : "";
+}
+// (the last n bytes of s, on a character boundary)
+const clipEnd = (s, n) => { const b = Buffer.from(s, "utf8"); return b.length > n ? b.subarray(b.length - n).toString("utf8").replace(/^\uFFFD+/, "") : s; };
+// (a result line as a mark: redacted; a long one cut in the MIDDLE, so its "FAIL [ 1.2s]" head and its test name at the
+//  end both survive and two failures sharing a long prefix stay distinct; then settled as above. "" when it can't be
+//  kept whole and stable (Codex and TESTS on #12752))
+export const MARK_HEAD = 160;
+export function markOf(raw, lim = MARK_LINE_MAX) {
+  let r = redactLine(raw);
+  if (Buffer.byteLength(r) > lim) {
+    // (each side cut back until it's a fixpoint of redaction itself: the head from its end, the name's side from its
+    //  start, so neither cut lands inside a redaction and the test name at the end is never the part given up)
+    let head = clip(r, Math.min(MARK_HEAD, lim));
+    for (let i = 0; i < 64 && head && redactLine(head) !== head; i++) head = clip(head, Math.max(0, Buffer.byteLength(head) - 8));
+    let tail = clipEnd(r, Math.max(0, lim - Buffer.byteLength(head) - 5));
+    for (let i = 0; i < 64 && tail && redactLine(tail) !== tail; i++) tail = clipEnd(tail, Math.max(0, Buffer.byteLength(tail) - 8));
+    r = head + " ... " + tail;
   }
-  return l;
+  r = clip(r, lim);
+  return redactLine(r) === r ? r : settled(r, lim);
 }
 // (cap: a tighter byte bound for this tail, as addTails gives a wide tail so it never crowds out another job's; marks: the
 //  run's result lines (MARK_RE, judged on the line with escapes stripped) from anywhere in it, kept first and never
-//  trimmed before the tail's other lines: a tail line equal to a mark (or to its clipped form) is dropped from the tail)
+//  trimmed before the tail's other lines: a tail line whose own mark form is a kept mark is dropped from the tail)
 export function boundTail(lines, unit = null, cap = Infinity, marks = []) {
   const b = tailBounds(unit);
   const max = Math.max(0, Math.min(b.max, cap));
   let out = lines.slice(-b.lines).map((l) => settled(l, Math.min(TAIL_LINE_MAX, max))).filter(Boolean);
   // (each at most MARK_LINE_MAX bytes, at most MARK_KEEP of them and MARK_MAX bytes in all, the run's first ones)
+  const lim = Math.min(MARK_LINE_MAX, max);
   let m = [];
   for (const raw of Array.isArray(marks) ? marks : []) {
     if (typeof raw !== "string" || !MARK_RE.test(redactLine(raw))) continue;
-    const l = settled(raw, Math.min(MARK_LINE_MAX, max));
+    const l = markOf(raw, lim);
     if (!l || m.includes(l)) continue;
     if (m.length >= MARK_KEEP || Buffer.byteLength([...m, l].join("\n")) > Math.min(MARK_MAX, max)) break;
     m.push(l);
   }
-  if (m.length) out = out.filter((l) => !m.includes(l) && !m.includes(settled(l, Math.min(MARK_LINE_MAX, max))));
+  // (a tail line is dropped only when it IS a kept mark, or its own mark form is one: never on a shared prefix)
+  if (m.length) out = out.filter((l) => !m.includes(l) && !(MARK_RE.test(l) && m.includes(markOf(l, lim))));
   // (the tail gives way: at most b.lines lines and max bytes with the marks in front)
   out = out.slice(Math.max(0, out.length - (b.lines - m.length)));
   while (out.length && Buffer.byteLength([...m, ...out].join("\n")) > max) out = out.slice(1);

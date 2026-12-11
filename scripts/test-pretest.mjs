@@ -567,11 +567,31 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
       const btl = W.boundTail([long, "cleanup"], "engine-rust", Infinity, [long]);
       ok(btl.filter((l) => l.startsWith("FAIL [")).length === 1 && Buffer.byteLength(btl[0]) <= W.MARK_LINE_MAX, `a long result line isn't doubled (${btl.map((l) => Buffer.byteLength(l)).join(",")})`);
       for (const sig of ["SIGFPE", "SIGTERM", "SIGSEGV", "SIGABRT", "SIGKILL"]) ok(W.MARK_RE.test(`  ${sig} [   1.000s] c t::x`), `${sig} is a mark`);
-      const sk = "FAIL [   0.1s] fixture tests::" + "k".repeat(470) + "::key::fails";
-      const cleanBig = "c".repeat(20) + " " + "w ".repeat(760);
-      const accK = W.addTails({}, [{ name: "engine-rust", index: 0, lines: ["pre", sk, cleanBig], marks: [sk] }], ["engine-rust"]);
+      // (Codex's exact input: a 514-B FAIL line ending ::key::fails, 205 cleanup lines and a 1,535-B last line, worker ->
+      //  controller: the mark first, byte-identical after the controller's own redaction)
+      const sk = ("FAIL [   0.123s] fixture tests::" + "ab::".repeat(200)).slice(0, 514 - "::key::fails".length) + "::key::fails";
+      ok(Buffer.byteLength(sk) === 514, "the 514-byte input");
+      const cl = [...Array.from({ length: 205 }, (_, i) => "cleanup " + i), "L".repeat(10) + " " + "w ".repeat(762)];
+      ok(Buffer.byteLength(cl[cl.length - 1]) === 1535, "the 1,535-byte last line");
+      const accK = W.addTails({}, [{ name: "engine-rust", index: 0, lines: [sk, ...cl], marks: [sk] }], ["engine-rust"]);
       const readK = C.readTails(accK, { runs: { "engine-rust": {} } }, new Set(["engine-rust"]));
-      ok(readK && /^FAIL \[/.test(readK["engine-rust"][0]), `the controller's re-redaction keeps the mark first (${JSON.stringify(readK?.["engine-rust"]?.map((l) => l.slice(0, 20)))})`);
+      ok(Buffer.byteLength(accK["engine-rust"][0]) > 400, `the mark reaches the 512-byte cut (${Buffer.byteLength(accK["engine-rust"][0])} B)`);
+      ok(readK && /^FAIL \[/.test(readK["engine-rust"][0]) && readK["engine-rust"][0] === accK["engine-rust"][0], `through the controller the mark stays first, byte-identical (${JSON.stringify(readK?.["engine-rust"]?.[0]?.slice(-30))})`);
+      for (const l of accK["engine-rust"]) ok(W.redactLine(l) === l, `every kept line is a fixpoint of redaction (${Buffer.byteLength(l)} B)`);
+      // (two failures sharing a 550-byte prefix stay distinct, each with its test name (Codex's final round, TESTS))
+      const pre = "FAIL [   0.200s] fixture " + "md::".repeat(132);
+      const two = [pre + "::first_case", pre + "::second_case"];
+      const bt2 = W.boundTail([...two, "cleanup"], "engine-rust", Infinity, two);
+      ok(bt2.filter((l) => l.startsWith("FAIL [")).length === 2 && /first_case$/.test(bt2[0]) && /second_case$/.test(bt2[1]), `two long failures with a shared prefix: both kept, names intact (${bt2.map((l) => l.slice(-14)).join(", ")})`);
+      // (a cut that would land inside a redaction (the head's 160-byte cut through "password=[redacted]"): the kept mark is
+      //  still a fixpoint, so the controller's redaction can't grow it, at every offset around the cut)
+      for (let k = 120; k <= 170; k++) {
+        const raw = "FAIL [   0.300s] fx " + "q ".repeat(k / 2 | 0) + "password=hunter2 " + "z ".repeat(250) + "tests::the_name";
+        const mk = W.markOf(raw);
+        if (!(W.redactLine(mk) === mk && !mk.includes("hunter2") && /the_name$/.test(mk))) { ok(false, `offset ${k}: ${JSON.stringify(mk.slice(140, 200))}`); break; }
+        if (k === 170) ok(true, "a mark cut near a redaction is a fixpoint at every offset 120-170, with its name and no secret");
+      }
+      ok(W.markOf(pre + "::first_case").startsWith("FAIL [   0.200s]") && Buffer.byteLength(W.markOf(pre + "::first_case")) <= W.MARK_LINE_MAX, "a long mark keeps its head and its name, within 512 B");
       writeFileSync(script, ["import sys", "print('::ci-local-job:: start engine-rust 0')", "print('setup')",
         "sys.stdout.write('Z' * 65536 + '" + F + "\\n')", "print('\\x1b[1;31m    FAIL\\x1b[0m [   2.000s] crate tests::colored')",
         "[print('cleanup', i) for i in range(300)]", "sys.stdout.write('" + F.replace("fails", "last") + "')", "print('::ci-local-job:: end engine-rust 0 fail')", ""].join("\n"));
