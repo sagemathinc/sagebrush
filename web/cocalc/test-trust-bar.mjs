@@ -222,7 +222,7 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
   const doc = fakeDoc(), root = doc.createElement("div");
   trustBar({ session: f.session, drafts: d, clearLocal: async () => {}, root, doc });
   await byText(root, "Sign out of Sagebrush").onclick();
-  ok(!f.signedOut && kv.entries() === 1 && [...kv.m.keys()].some((k) => k.includes("hw/new.ipynb")), "a second tab's draft written after the keys were read: kept, and sign-out refused");
+  ok(!f.signedOut && kv.entries() === 1 && [...kv.m.keys()].some((k) => k.includes(encodeURIComponent("hw/new.ipynb"))), "a second tab's draft written after the keys were read: kept, and sign-out refused");
 }
 {
   // (4) the local history is deleted before the session goes; a tab holding it open refuses sign-out

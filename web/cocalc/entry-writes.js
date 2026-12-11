@@ -9,7 +9,7 @@
 // Every text shown is set as text (textContent), never as HTML.
 // The "open?" answers are a courtesy between this origin's own tabs, not proof of anything: the origin is the project's
 // own (p-<k>), and any of its tabs could answer for any tab id; a wrong answer only hides or shows a draft offer.
-import { Drafts, idbKv } from "./drafts.js";
+import { Drafts, idbKv, tabOfKey } from "./drafts.js";
 import { watchDiskChanged } from "./dialog.js";
 
 /** How long a tab waits for another tab of the project to answer "are you open?" (ms). */
@@ -31,7 +31,8 @@ export async function entryDrafts({ session, path, channel, kv = idbKv(), tab = 
   //  last as long as the page, as the entry's boot says, and the file still opens for saving)
   let memoryOnly = false;
   try { await kv.keys("sb-cocalc-draft:"); } catch { kv = memoryKv(); memoryOnly = true; }
-  const drafts = new Drafts({ kv, project: session.projectId, path, tab });
+  // (the account is the session's own, from the exchange: never the URL's or storage's)
+  const drafts = new Drafts({ kv, project: session.projectId, path, tab, account: session.account?.account_id });
   let ch = null;
   try { ch = channel(`sb-cocalc-tabs:${session.projectId}`); } catch { ch = null; }
   const waiting = new Map();
@@ -75,48 +76,100 @@ const when = (ms) => {
 };
 
 /**
- * The offers bar: drafts from other tabs (not open now) and recovery copies the project's file doesn't have, each with
- * Save as copy (a new file beside this one, store.saveAsCopy) and Discard (a draft) or Hide (a recovery copy, which is
- * never deleted here: it is only deleted once confirmed in the project).  Returns off().
+ * The offers bar: drafts from other tabs (not open now), recovery copies the project's file doesn't have, and what an
+ * earlier version of the page kept (its writer unknown).  Every action is explicit, and only what was offered is acted
+ * on (web/cocalc/drafts.js discardIf, markHandled: the entry unchanged since the offer):
+ *   Save as copy…  a new file beside this one (store.saveAsCopy); the entry is kept, marked saved as a copy
+ *   Discard        a draft, deleted; refused when its tab answers that it is open now (checked again at the click)
+ *   Hide           a recovery copy, not offered again; kept, listed under "Kept copies", until confirmed or discarded
+ * An earlier version's entry asks for a confirm first.  "Kept copies (n)" lists the copies acted on already, each with
+ * Save as copy and Discard (a confirm first: it may be the only copy).  Returns off().
  */
-export function offersBar({ store, root, doc = globalThis.document, onCopy = () => {} }) {
+export function offersBar({ store, root, doc = globalThis.document, onCopy = () => {}, confirm = (q) => globalThis.confirm?.(q) ?? false }) {
   const box = doc.createElement("div");
   box.className = "sb-offers";
   box.setAttribute?.("role", "status");
   const shown = new Set();
-  let attached = false;
-  const row = (label, item, discard) => {
+  let attached = false, keptRow = null;
+  const drafts = () => store.drafts;
+  const stampOf = (e) => (e.kind === "draft" ? { time: e.time, editGen: e.editGen } : { savedAt: e.savedAt });
+  const show = () => { if (box.children.length && !attached) { root.append(box); attached = true; } if (!box.children.length && attached) { box.remove(); attached = false; } };
+  const row = (label, item, actions) => {
     const r = doc.createElement("div");
     r.className = "sb-offer";
     const text = doc.createElement("span");
     text.textContent = label;
     const out = doc.createElement("span");
-    const gone = () => { r.remove(); shown.delete(item.key); if (!box.children.length) { box.remove(); attached = false; } };
+    const gone = () => { r.remove(); shown.delete(item.key); show(); void refreshKept(); };
     const btn = (name, f) => {
       const b = doc.createElement("button");
       b.textContent = name;
       b.onclick = async () => {
         b.disabled = true;
-        try { await f(); } catch (e) { out.textContent = ` Couldn't do that: ${String(e?.message ?? e).slice(0, 200)}`; b.disabled = false; }
+        try { if (await f(say)) gone(); else b.disabled = false; } catch (e) { say(`Couldn't do that: ${String(e?.message ?? e).slice(0, 200)}`); b.disabled = false; }
       };
       return b;
     };
-    r.append(text, btn("Save as copy…", async () => { const p = await store.saveAsCopy(item.entry.doc); onCopy(p); gone(); }), btn(discard, async () => { if (discard === "Discard") await store.drafts?.drop(item.key); gone(); }), out);
+    const say = (t) => { out.textContent = ` ${t}`; };
+    r.append(text, ...actions.map(([name, f]) => btn(name, f)), out);
     return r;
   };
-  const off = store.onOffer(({ drafts = [], recovery = [] }) => {
-    for (const d of drafts) {
-      if (shown.has(d.key) || !d.entry?.doc) continue;
-      shown.add(d.key);
-      box.append(row(`Unsaved work on this notebook from ${when(d.entry.time)} was kept in this browser (a tab that closed before it saved).`, d, "Discard"));
+  const earlier = (item) => !item.legacy || confirm("This was kept by an earlier version of Sagebrush, and who wrote it isn't recorded. Use it anyway?");
+  const saveCopy = (item) => async (say) => {
+    if (!earlier(item)) return false;
+    const p = await store.saveAsCopy(item.entry.doc);
+    onCopy(p);
+    if (!(await drafts().markHandled(item.key, stampOf(item.entry), "copy"))) say("Saved as a copy; this entry changed meanwhile and is still offered.");
+    return true;
+  };
+  const discard = (item, { ask = null } = {}) => async (say) => {
+    if (ask && !confirm(ask)) return false;
+    if (!earlier(item)) return false;
+    if (item.entry.kind === "draft" && !item.legacy && (await store.isLive?.(tabOfKey(item.key)))) { say("That tab is open now: its work is still being edited there, so it wasn't discarded."); return false; }
+    if (!(await drafts().discardIf(item.key, stampOf(item.entry)))) { say("It changed since it was offered, so it wasn't discarded."); return false; }
+    return true;
+  };
+  const hide = (item) => async (say) => {
+    if (!(await drafts().markHandled(item.key, stampOf(item.entry), "hide"))) { say("It changed since it was offered; still offered."); return false; }
+    return true;
+  };
+  const labelOf = (item) => {
+    const e = item.entry;
+    if (item.legacy) return `${e.kind === "draft" ? "Unsaved work" : "A save"} on this notebook from ${when(e.kind === "draft" ? e.time : e.savedAt)} was kept by an earlier version of Sagebrush in this browser (who wrote it isn't recorded).`;
+    if (e.kind === "draft") return `Unsaved work on this notebook from ${when(e.time)} was kept in this browser (a tab that closed before it saved).`;
+    return `A save from ${when(e.savedAt)} isn't in the project's file now (the project may have been moved or restored). A copy is kept in this browser.`;
+  };
+  const offer = (item) => {
+    if (shown.has(item.key) || !item.entry?.doc) return;
+    shown.add(item.key);
+    const second = item.entry.kind === "draft" ? ["Discard", discard(item)] : ["Hide", hide(item)];
+    box.append(row(labelOf(item), item, [["Save as copy…", saveCopy(item)], second]));
+  };
+  // ("Kept copies (n)": the ones acted on already, listed on request)
+  async function refreshKept() {
+    let kept = [];
+    try { kept = (await drafts()?.kept?.()) ?? []; } catch {}
+    keptRow?.remove(); keptRow = null;
+    if (kept.length) {
+      keptRow = doc.createElement("div");
+      keptRow.className = "sb-offer sb-kept";
+      const b = doc.createElement("button");
+      b.textContent = `Kept copies (${kept.length})`;
+      b.onclick = () => {
+        b.remove();
+        for (const k of kept) keptRow.append(row(labelOf(k), k, [["Save as copy…", saveCopy(k)], ["Discard", discard(k, { ask: k.entry.kind === "recovery" ? "This copy may be the only one of that save. Discard it?" : null })]]));
+      };
+      keptRow.append(b);
+      box.append(keptRow);
     }
-    for (const c of recovery) {
-      if (shown.has(c.key) || !c.entry?.doc) continue;
-      shown.add(c.key);
-      box.append(row(`A save from ${when(c.entry.savedAt)} isn't in the project's file now (the project may have been moved or restored). A copy is kept in this browser.`, c, "Hide"));
-    }
-    if (box.children.length && !attached) { root.append(box); attached = true; }
+    show();
+  }
+  const off = store.onOffer(({ drafts: ds = [], recovery = [] }) => {
+    for (const d of ds) offer(d);
+    for (const c of recovery) offer(c);
+    show();
   });
+  void refreshKept();
   return () => { off(); box.remove(); };
 }
 
@@ -126,14 +179,14 @@ export function offersBar({ store, root, doc = globalThis.document, onCopy = () 
  * dialog and offers go; o.doc the document; o.onCopy(path) when a copy was made
  * @returns off()
  */
-export function wireEntryWrites({ store, notebook, root, doc = globalThis.document, onCopy = () => {} }) {
+export function wireEntryWrites({ store, notebook, root, doc = globalThis.document, onCopy = () => {}, confirm = undefined }) {
   const offs = [
     // (an edit: the store sends the notebook's next save; without it, a save is answered "saved" with nothing sent)
     notebook.on("dirty", () => store.markEdited()),
     // (a run under way: its outputs will change the document, so a change from elsewhere asks, never reloads over it)
     notebook.on("running", (on) => (on ? store.runStarted() : store.runEnded())),
     watchDiskChanged({ store, notebook: { snapshot: () => notebook.snapshot(), applyRemote: (d, keep) => notebook.applyRemote(d, keep) }, root, doc, onCopy }),
-    offersBar({ store, root, doc, onCopy }),
+    offersBar({ store, root, doc, onCopy, ...(confirm ? { confirm } : {}) }),
   ];
   return () => { for (const f of offs.splice(0)) { try { f(); } catch {} } };
 }

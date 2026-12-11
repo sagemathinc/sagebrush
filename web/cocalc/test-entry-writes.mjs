@@ -7,7 +7,7 @@
 //   bun web/cocalc/test-entry-writes.mjs
 import { ENTRY_WRITES, finishCocalcEntry, startCocalcEntry } from "./entry-boot.js";
 import { fakeSession } from "./fake-session.js";
-import { Drafts, draftKey } from "./drafts.js";
+import { Drafts, draftKey, legacyDraftKey } from "./drafts.js";
 import { entryDrafts } from "./entry-writes.js";
 
 let checks = 0;
@@ -37,6 +37,7 @@ const all = (el) => [el, ...el.children.flatMap(all)];
 const textOf = (el) => all(el).map((x) => x.textContent).join(" ");
 const buttons = (el) => all(el).filter((x) => x.tag === "button");
 const click = async (el, label) => { const b = buttons(el).find((x) => x.textContent.startsWith(label)); await b.onclick(); await settle(); };
+const offerWith = async (kv, f) => { const w = new Drafts({ kv, project: PROJECT, path: PATH, tab: "gone-tab", account: "a1" }); await w.startSession(); await f(w); return w; };
 
 // (BroadcastChannels of one origin: a message reaches the others with the same name, never the sender)
 function channelBus() {
@@ -79,10 +80,10 @@ function fakeNotebook() {
     snapshot: () => nb.doc, applyRemote(d, keep) { nb.applied.push({ d, keep }); nb.doc = d; } };
   return nb;
 }
-async function openEntry({ writes = true, kv = memKv(), Bus } = {}) {
+async function openEntry({ writes = true, kv = memKv(), Bus, confirm = () => true } = {}) {
   const w = fakeWin({ Bus }), doc = fakeDoc(), root = doc.createElement("div"), dialogRoot = doc.createElement("div"), statuses = [];
   const nb = fakeNotebook();
-  const e = await finishCocalcEntry(startCocalcEntry({ doc, win: w, connect: w.connect }), { doc, root, dialogRoot, status: (t) => statuses.push(t), writes, kv, notebook: nb,
+  const e = await finishCocalcEntry(startCocalcEntry({ doc, win: w, connect: w.connect }), { doc, root, dialogRoot, status: (t) => statuses.push(t), writes, kv, notebook: nb, confirm,
     open: async (store) => { nb.doc = await store.load(); nb.store = store; } });
   await settle();
   return { w, doc, root, dialogRoot, statuses, nb, e, store: e.store, kv, disk: async () => new TextDecoder().decode((await w.project.files.read(PATH)).bytes) };
@@ -157,11 +158,11 @@ async function openEntry({ writes = true, kv = memKv(), Bus } = {}) {
 // a crashed tab's draft is offered on open, with Save as copy and Discard; a live tab's is not
 {
   const Bus = channelBus(), kv = memKv();
-  const crashed = new Drafts({ kv, project: PROJECT, path: PATH, tab: "gone-tab" });
+  const crashed = new Drafts({ kv, project: PROJECT, path: PATH, tab: "gone-tab", account: "a1" });
   await crashed.startSession();
   await crashed.writeDraft(docOf("lost work"), "x", 3);
   // (another tab of the project, open now, with its own draft: it answers for itself)
-  const live = await entryDrafts({ session: { projectId: PROJECT, since: 0 }, path: PATH, channel: (n) => new Bus(n), kv, tab: "live-tab" });
+  const live = await entryDrafts({ session: { projectId: PROJECT, since: 0, account: { account_id: "a1" } }, path: PATH, channel: (n) => new Bus(n), kv, tab: "live-tab" });
   await live.drafts.writeDraft(docOf("open elsewhere"), "x", 1);
   const t = await openEntry({ kv, Bus });
   await tick(400); await settle();
@@ -171,19 +172,20 @@ async function openEntry({ writes = true, kv = memKv(), Bus } = {}) {
   await click(t.dialogRoot, "Save as copy");
   const copies = (await t.w.project.files.list("hw")).map((x) => x.name).filter((n) => n.includes("my copy"));
   ok(copies.length === 1 && /lost work/.test(new TextDecoder().decode((await t.w.project.files.read(`hw/${copies[0]}`)).bytes)) && t.statuses.some((s) => s.includes(copies[0])), "Save as copy makes a new file beside it with the draft, and says where", copies);
-  ok(t.dialogRoot.children.length === 0 && (await kv.get(draftKey(PROJECT, PATH, "gone-tab")))?.kind === "draft", "the offer goes; the draft itself stays (Save as copy doesn't discard it)");
+  const kept = await kv.get(draftKey(PROJECT, PATH, "gone-tab", "a1"));
+  ok(!all(t.dialogRoot).some((x) => x.className === "sb-offer" && /Unsaved work/.test(textOf(x))) && kept?.kind === "draft" && kept.handled?.how === "copy" && /Kept copies \(1\)/.test(textOf(t.dialogRoot)), "the offer goes; the draft itself stays, marked saved as a copy, listed under Kept copies", kept?.handled);
   live.close(); t.store.close();
 }
 // Discard drops a crashed tab's draft
 {
   const kv = memKv();
-  const crashed = new Drafts({ kv, project: PROJECT, path: PATH, tab: "gone-tab" });
+  const crashed = new Drafts({ kv, project: PROJECT, path: PATH, tab: "gone-tab", account: "a1" });
   await crashed.startSession();
   await crashed.writeDraft(docOf("lost work"), "x", 3);
   const t = await openEntry({ kv });
   await tick(400); await settle();
   await click(t.dialogRoot, "Discard");
-  ok(!(await kv.get(draftKey(PROJECT, PATH, "gone-tab"))) && t.dialogRoot.children.length === 0, "Discard drops that draft; the offer goes");
+  ok(!(await kv.get(draftKey(PROJECT, PATH, "gone-tab", "a1"))) && t.dialogRoot.children.length === 0, "Discard drops that draft; the offer goes");
   t.store.close();
 }
 
@@ -191,7 +193,7 @@ async function openEntry({ writes = true, kv = memKv(), Bus } = {}) {
 {
   const Bus = channelBus(), kv = memKv();
   const t = await openEntry({ kv, Bus });
-  const other = await entryDrafts({ session: { projectId: PROJECT, since: 0 }, path: PATH, channel: (n) => new Bus(n), kv, tab: "other-tab" });
+  const other = await entryDrafts({ session: { projectId: PROJECT, since: 0, account: { account_id: "a1" } }, path: PATH, channel: (n) => new Bus(n), kv, tab: "other-tab" });
   const mine = t.store.drafts.tab;
   ok(await other.isLive(mine), "open: another tab of the project hears this tab answer for its drafts");
   t.store.close();
@@ -218,28 +220,81 @@ async function openEntry({ writes = true, kv = memKv(), Bus } = {}) {
 // offers it again
 {
   const kv = memKv();
-  const gone = new Drafts({ kv, project: PROJECT, path: PATH, tab: "gone-tab" });
+  const gone = new Drafts({ kv, project: PROJECT, path: PATH, tab: "gone-tab", account: "a1" });
   await gone.startSession();
   await gone.saved(docOf("saved elsewhere"), "sha-not-in-the-file", "placement-1");
   const t = await openEntry({ kv });
   await tick(100); await settle();
   ok(/isn't in the project's file now/.test(textOf(t.dialogRoot)) && buttons(t.dialogRoot).map((b) => b.textContent).join("|") === "Save as copy…|Hide", "a recovery copy the file lacks is offered, with Save as copy and Hide");
   await click(t.dialogRoot, "Hide");
-  ok(t.dialogRoot.children.length === 0 && (await kv.get(gone.recoveryKey))?.kind === "recovery", "Hide: the offer goes; the recovery copy itself is kept");
+  ok(!all(t.dialogRoot).some((x) => x.tag === "button" && x.textContent === "Hide") && (await kv.get(gone.recoveryKey))?.handled?.how === "hide", "Hide: the offer goes; the recovery copy itself is kept, marked hidden");
   t.store.close();
   const again = await openEntry({ kv });
   await tick(100); await settle();
-  ok(/isn't in the project's file now/.test(textOf(again.dialogRoot)), "…so the next open offers it again");
+  ok(!buttons(again.dialogRoot).some((b) => b.textContent === "Hide") && /Kept copies \(1\)/.test(textOf(again.dialogRoot)), "…the next open doesn't offer it again; it's listed under Kept copies");
+  await click(again.dialogRoot, "Kept copies");
+  ok(/isn't in the project's file now/.test(textOf(again.dialogRoot)) && buttons(again.dialogRoot).map((b) => b.textContent).join("|") === "Save as copy…|Discard", "Kept copies lists it, with Save as copy and Discard");
   again.store.close();
 }
 // no BroadcastChannel (blocked or missing): no tab is known to be open, so a closed tab's draft counts as closed
 {
   const kv = memKv();
   for (const [how, channel] of [["none", () => null], ["throws", () => { throw new Error("BroadcastChannel unavailable"); }]]) {
-    const d = await entryDrafts({ session: { projectId: PROJECT, since: 0 }, path: PATH, channel, kv, tab: "me" });
+    const d = await entryDrafts({ session: { projectId: PROJECT, since: 0, account: { account_id: "a1" } }, path: PATH, channel, kv, tab: "me" });
     ok((await d.isLive("gone-tab")) === false && (await d.isLive("me")) === true, `no channel (${how}): another tab's draft counts as a closed tab's (offered); this tab is itself`);
     d.close();
   }
+}
+
+// ---- the pre-flip SEC items
+// a frozen tab: not answering at open (its draft offered), answering at the click: Discard refused, the draft kept
+{
+  const Bus = channelBus(), kv = memKv();
+  await offerWith(kv, (w) => w.writeDraft(docOf("frozen tab's work"), "x", 3));
+  const t = await openEntry({ kv, Bus });
+  await tick(400); await settle();
+  ok(/Unsaved work on this notebook/.test(textOf(t.dialogRoot)), "a tab that didn't answer at open: its draft is offered");
+  const thaw = await entryDrafts({ session: { projectId: PROJECT, since: 0, account: { account_id: "a1" } }, path: PATH, channel: (n) => new Bus(n), kv, tab: "gone-tab" });
+  await click(t.dialogRoot, "Discard"); await tick(50);
+  ok((await kv.get(draftKey(PROJECT, PATH, "gone-tab", "a1")))?.kind === "draft" && /open now/.test(textOf(t.dialogRoot)), "it answers at the click: Discard refused, said, the draft kept");
+  thaw.close(); t.store.close();
+}
+// a draft its tab wrote again after the offer: Discard does nothing
+{
+  const kv = memKv();
+  const w = await offerWith(kv, (w) => w.writeDraft(docOf("v1"), "x", 3));
+  const t = await openEntry({ kv });
+  await tick(400); await settle();
+  await w.writeDraft(docOf("v2"), "x", 4);
+  await click(t.dialogRoot, "Discard");
+  ok((await kv.get(draftKey(PROJECT, PATH, "gone-tab", "a1")))?.doc.cells[0].code === "v2" && /changed since it was offered/.test(textOf(t.dialogRoot)), "written again after the offer (editGen 4): Discard does nothing, and says why");
+  t.store.close();
+}
+// another account's draft, on this browser: never offered
+{
+  const kv = memKv();
+  const b = new Drafts({ kv, project: PROJECT, path: PATH, tab: "b-tab", account: "b9" });
+  await b.startSession();
+  await b.writeDraft(docOf("account B's work"), "x", 2);
+  const t = await openEntry({ kv });
+  await tick(400); await settle();
+  ok(!/account B's work|Unsaved work/.test(textOf(t.dialogRoot)) && (await kv.get(b.key))?.kind === "draft", "account B's draft isn't offered to account A, and isn't touched");
+  t.store.close();
+}
+// an earlier version's entry (no account in its key): offered as such, acted on only after a confirm, never dropped
+{
+  const kv = memKv();
+  const marker = new Drafts({ kv, project: PROJECT, path: PATH, tab: "m", account: "a1" });
+  await marker.startSession();
+  await kv.put(legacyDraftKey(PROJECT, PATH, "old-tab"), { kind: "draft", doc: docOf("old version's work"), baseSha: "x", editGen: 1, time: Date.now() - 1000 });
+  await kv.put(legacyDraftKey(PROJECT, PATH + ":b.ipynb", "t"), { kind: "draft", doc: docOf("another path"), baseSha: "x", editGen: 1, time: Date.now() });
+  let asked = 0;
+  const t = await openEntry({ kv, confirm: () => (asked++, false) });
+  await tick(400); await settle();
+  ok(/earlier version of Sagebrush/.test(textOf(t.dialogRoot)) && !/another path/.test(textOf(t.dialogRoot)) && all(t.dialogRoot).filter((x) => x.className === "sb-offer").length === 1, `an earlier version's draft for this path is offered as such; one for "${PATH}:b.ipynb" isn't`);
+  await click(t.dialogRoot, "Discard");
+  ok(asked === 1 && (await kv.get(legacyDraftKey(PROJECT, PATH, "old-tab")))?.kind === "draft", "acting on it asks first; refused, it's kept as it was (never migrated or dropped silently)");
+  t.store.close();
 }
 
 console.log(`${checks - fails.length}/${checks} passed`);

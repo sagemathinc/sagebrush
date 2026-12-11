@@ -2,7 +2,7 @@
 // web/cocalc/drafts.js against an in-memory store and a fake clock: the annex's draft and recovery-copy rows (S-45,
 // S-52, S-54, and Codex's final-round F3 interleaving), so a copy dropped before it's confirmed fails here.
 //   bun web/cocalc/test-drafts.mjs
-import { Drafts, RECOVERY_KEEP_MS, DRAFT_EXPIRY_MS, SESSION_MARKER, draftKey } from "./drafts.js";
+import { Drafts, RECOVERY_KEEP_MS, DRAFT_EXPIRY_MS, SESSION_MARKER, draftKey, legacyDraftKey } from "./drafts.js";
 
 let checks = 0;
 const fails = [];
@@ -153,6 +153,62 @@ const doc = (s) => ({ name: "lab1", cells: [{ id: "c1", type: "code", code: s }]
   ok((await d.startSession(60)) === true && (await code(d.writeDraft({ cells: [] }, "s", 2))) === "kept", "a session begun after it (signed in again): drafts kept");
   await other.endSession();
   ok((await d.startSession()) === true && (await code(d.writeDraft({ cells: [] }, "s", 3))) === "kept", "no `since` (a refused sign-out putting its marker back): written as it is");
+}
+
+// ---- the pre-flip SEC items
+// paths isolated: "hw/a.ipynb" never sees "hw/a.ipynb:b.ipynb"'s drafts or copies (the path is encoded in the key)
+{
+  const clock = { now: 0 }, kv = memKv();
+  const other = new Drafts({ kv, project: "p1", path: "hw/a.ipynb:b.ipynb", tab: "x", account: "a", now: () => clock.now });
+  await other.writeDraft(doc("colon path"), "s", 1);
+  await other.saved(doc("colon saved"), "sC", "rev1");
+  await other.writeDraft(doc("colon path again"), "s", 2);
+  const me = new Drafts({ kv, project: "p1", path: "hw/a.ipynb", tab: "y", account: "a", now: () => clock.now });
+  ok((await me.offers()).length === 0 && (await me.observedRead("other", "rev1")).length === 0, "\"hw/a.ipynb\" isn't offered \"hw/a.ipynb:b.ipynb\"'s draft or recovery copy");
+}
+// accounts isolated: account b's draft isn't offered to account a on the same browser
+{
+  const kv = memKv();
+  const b = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "x", account: "b" });
+  await b.writeDraft(doc("b's work"), "s", 1);
+  const a = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "y", account: "a" });
+  ok((await a.offers()).length === 0 && (await b.offers()).length === 0, "account a isn't offered account b's draft");
+}
+// handled copies: Save as copy stops one blocking sign-out; Hide keeps it blocking; neither offers it again; kept() lists them
+{
+  const clock = { now: 0 }, kv = memKv();
+  const w = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "w", account: "a", now: () => clock.now });
+  await w.saved(doc("saved"), "sS", "rev1");
+  const me = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "m", account: "a", now: () => clock.now });
+  const [offer] = await me.observedRead("other", "rev1");
+  ok(offer && (await me.unconfirmed("rev1")), "an unhandled recovery copy is offered and blocks sign-out");
+  ok(!(await me.markHandled(offer.key, { savedAt: 999 }, "hide")), "an action on an entry that changed since the offer does nothing");
+  ok(await me.markHandled(offer.key, { savedAt: offer.entry.savedAt }, "hide"), "Hide marks it");
+  ok((await me.observedRead("other", "rev1")).length === 0 && (await me.unconfirmed("rev1")) && (await me.kept()).length === 1, "hidden: not offered again, still blocks sign-out (its work is only here), listed by kept()");
+  ok(await me.markHandled(offer.key, { savedAt: offer.entry.savedAt }, "copy"), "Save as copy marks it");
+  ok(!(await me.unconfirmed("rev1")) && (await kv.get(offer.key))?.kind === "recovery", "saved as a copy in the project: no longer blocks sign-out; still kept until confirmed or discarded");
+  ok(!(await me.discardIf(offer.key, { savedAt: 1 })) && (await me.discardIf(offer.key, { savedAt: offer.entry.savedAt })) && !(await kv.get(offer.key)), "discardIf deletes only the entry that was offered");
+}
+// a closed tab's draft saved as a copy: not offered again, listed by kept(), still kept
+{
+  const kv = memKv();
+  const dead = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "dead", account: "a", now: () => 0 });
+  await dead.writeDraft(doc("lost"), "s", 3);
+  const me = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "me", account: "a", now: () => 0 });
+  const [o] = await me.offers();
+  ok(o && (await me.markHandled(o.key, { time: o.entry.time, editGen: o.entry.editGen }, "copy")), "a closed tab's draft offered, then saved as a copy");
+  ok((await me.offers()).length === 0 && (await me.kept()).length === 1 && (await kv.get(o.key))?.kind === "draft", "…not offered again; listed by kept(); the draft still kept");
+}
+// an earlier version's keys: offered for exactly this path, counted by sign-out, cleared like any entry, never migrated
+{
+  const kv = memKv();
+  await kv.put(legacyDraftKey("p1", "hw/lab1.ipynb", "old"), { kind: "draft", doc: doc("old"), baseSha: "s", editGen: 1, time: 0 });
+  await kv.put(legacyDraftKey("p1", "hw/lab1.ipynb:x.ipynb", "old"), { kind: "draft", doc: doc("other"), baseSha: "s", editGen: 1, time: 0 });
+  const me = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "m", account: "a", now: () => 0 });
+  const offers = await me.offers();
+  ok(offers.length === 1 && offers[0].legacy && offers[0].entry.doc.cells[0].code === "old", "an earlier version's draft for exactly this path is offered, marked as such");
+  ok(await me.unconfirmed("rev1"), "…and sign-out counts it (refused while it's there)");
+  ok((await kv.get(legacyDraftKey("p1", "hw/lab1.ipynb", "old")))?.kind === "draft" && ![...kv.m.keys()].some((k) => k.startsWith("sb-cocalc-draft2:") && k.includes("old")), "…kept under its old key, not rewritten under a guessed account");
 }
 
 console.log(`${checks - fails.length}/${checks} passed`);
