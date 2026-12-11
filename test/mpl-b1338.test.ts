@@ -141,3 +141,48 @@ def width(**kw):
 print(width() == width(in_layout=np.bool_(False)))`]);
   assert.equal(out, "512 [0, 255]\nTrue\n");
 });
+
+test("final review: a top colorbar's bottom labels, a 2e-16 arrow's head, a turned label's title on the canvas, the offset text inside it, minor labels under the title, a top colorbar's turned labels", () => {
+  // (Matplotlib 3.11.1: labelbottom=True on a top colorbar draws the label below the bar (bar bottom 113.04 px from
+  // the top, label box to 137.1); an arrow 2e-16 long has its head; the title of a 45-degree top label 'initial
+  // fitting' at most 5 px from the top, on the canvas; '+1e8' with top-only labels in the canvas (box 5.9 to 19.8 px
+  // up); a minor top label under the title; a top colorbar's labelrotation=45 turned)
+  const out = run(["-c", `import matplotlib.pyplot as plt, re
+fig, ax = plt.subplots()
+cb = fig.colorbar(ax.imshow([[0, 1]]), location="top", ticks=[.5])
+cb.ax.set_xticklabels(["Midpoint"])
+cb.ax.tick_params(labeltop=False, labelbottom=True)
+s = fig._svg()
+x, y, w, h = (float(v) for v in re.findall(r'data-box="([^"]*)"', s)[-1].split())
+print([y + h < float(v) < 140 for v in re.findall(r'<text[^>]*y="([0-9.]+)"[^>]*>Midpoint<', s)])
+f = plt.figure(figsize=(4, 3))
+ax = f.add_axes([0, 0, 1, 1])
+ax.annotate("", xy=(.2, .8), xytext=(.2 + 2e-16, .8), arrowprops=dict(arrowstyle="->", shrinkA=0, shrinkB=0))
+print(len(re.findall(r'<path d="M[^"]*"[^>]*stroke-linecap="round"', f._svg(background=False))))
+fig = plt.figure()
+ax = fig.add_axes([.125, .15, .775, .63])
+ax.set_xticks([.5], ["initial fitting"])
+ax.tick_params(labeltop=True, labelbottom=False, labelrotation=45)
+ax.set_title("Model title")
+print(float(re.search(r'<text[^>]*y="([-0-9.]+)"[^>]*>Model title<', fig._svg()).group(1)) - 12 * 0.76 / 0.72 > 0)
+fig, ax = plt.subplots()
+ax.set_position([.125, .05, .775, .75])
+ax.set_xlim(1e8, 1e8 + 2)
+ax.set_xticks([1e8, 1e8 + 1, 1e8 + 2])
+ax.tick_params(labeltop=True, labelbottom=False)
+print(float(re.search(r'<text[^>]*y="([-0-9.]+)"[^>]*>\\+1e8<', fig._svg()).group(1)) < 480)
+fig, ax = plt.subplots()
+ax.set_xticks([.5], ["Long centered tick"], minor=True)
+ax.tick_params(which="minor", labeltop=True, labelbottom=False)
+ax.set_title("Centered title")
+s = fig._svg()
+ly = float(re.search(r'<text[^>]*y="([-0-9.]+)"[^>]*>Long centered tick<', s).group(1))
+ty = float(re.search(r'<text[^>]*y="([-0-9.]+)"[^>]*>Centered title<', s).group(1))
+print(ty + 0.24 * 12 / 0.72 < ly - 0.76 * 10 / 0.72, ty - 0.76 * 12 / 0.72 > 0)
+fig, ax = plt.subplots()
+cb = fig.colorbar(ax.imshow([[0, 1]]), location="top", ticks=[.5])
+cb.ax.set_xticklabels(["Midpoint"])
+cb.ax.tick_params(labeltop=True, labelbottom=False, labelrotation=45)
+print(len(re.findall(r'<text[^>]*rotate\\(-45 [^)]*\\)[^>]*>Midpoint<', fig._svg())))`]);
+  assert.equal(out, "[True]\n2\nTrue\nTrue\nTrue True\n1\n");
+});
