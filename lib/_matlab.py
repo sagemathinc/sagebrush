@@ -10101,8 +10101,9 @@ def _regex(p):
     if "(?<" not in p:
         return p
     out, i, n = [], 0, len(p)
-    # (free-spacing mode, (?x): # starts a comment to the end of the line, Codex final round on #9253)
-    xmode = "(?x" in p
+    # (free-spacing mode, from a (?x) or (?x:...) flag group outside a character class on: # starts a comment to the
+    # end of the line, Codex final round on #9253; a [(?x] class is three characters, TESTS on #9253)
+    xmode = False
     while i < n:
         c = p[i]
         if c == "\\" and i + 1 < n:
@@ -10115,6 +10116,10 @@ def _regex(p):
             out.append(p[i:j])
             i = j
             continue
+        if c == "(" and p.startswith("(?", i):
+            fm = _re.match(r"\(\?([a-zA-Z]*)(?:-[a-zA-Z]*)?[):]", p[i:])
+            if fm and "x" in fm.group(1):
+                xmode = True
         if p.startswith("(?#", i):
             # (a comment: to its closing parenthesis, as it is)
             j = p.find(")", i)

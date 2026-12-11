@@ -900,3 +900,11 @@ test("regex: a free-spacing (?x) comment before a named group (Codex final round
   ].join("\n"))).map((l) => l.trim());
   assert.deepEqual(out, ["1", "a!"], out.join("\n"));
 });
+
+test("regex: (?x inside a character class is not the free-spacing flag (TESTS on #9253)", () => {
+  const out = lines(run([
+    "disp(regexp('(#a','[(?x]#(?<key>a)','once'))",
+    "p = sprintf('(?x)# (?# ignored\\n(?<key>a)'); disp(regexprep('a',p,'$1!'))",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, ["1", "a!"], out.join("\n"));
+});
