@@ -162,9 +162,10 @@ jobs:
         # (PR CI light: the checked-in switch .github/pr-ci-light, its first line without spaces, off unless exactly
         # "true"; a file in the checkout, not a repository variable, so a pull request from a fork reads it too.
         # William, Nov 23 2026; scripts/ci-paths.mjs prLight)
-        # (path-aware CI, live: the checked-in switch .github/pr-ci-path-aware, read the same way; a pull request that
+        # (path-aware CI, live: the checked-in switch .github/pr-ci-path-aware, its first line exactly "true" (only a CR
+        #  dropped, no other whitespace: Codex on #11957); a pull request that
         #  changes the switch itself changes an unmapped path, so it gets no plan; scripts/ci-paths.mjs planSkip)
-        run: CI_PR_LIGHT="$(head -n 1 .github/pr-ci-light 2>/dev/null | tr -d ' \t\r')" CI_PATH_AWARE="$(head -n 1 .github/pr-ci-path-aware 2>/dev/null | tr -d ' \t\r')" node scripts/ci-paths.mjs >> "$GITHUB_OUTPUT"
+        run: CI_PR_LIGHT="$(head -n 1 .github/pr-ci-light 2>/dev/null | tr -d ' \t\r')" CI_PATH_AWARE="$(head -n 1 .github/pr-ci-path-aware 2>/dev/null | tr -d '\r')" node scripts/ci-paths.mjs >> "$GITHUB_OUTPUT"
       # (the path-aware plan, in shadow only: what a pull request's mapped paths would run and skip, logged next to what
       #  really runs, so a skipped job's failures can be counted before any skip is live; William's merge-rate order, Dec 10)
       - name: the path-aware plan, logged (scripts/ci-paths.mjs shadowPlan, planSkip)
@@ -1421,7 +1422,7 @@ jobs:
   # pull request, so a new revision cancels only its own obsolete run.
   webkit:
     needs: [changes, wasm-modules]
-    if: ${{ !contains(needs.changes.outputs.plan_skip, ',webkit,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.webkit == 'true')) }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.webkit == 'true') }}
     # (on GitHub's runners only: its WebKit system packages come from `sudo apt-get`, which the sagebrush-ci runners
     #  don't allow)
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
@@ -1540,7 +1541,7 @@ jobs:
   web-browser:
     name: web-browser (${{ matrix.name }})
     needs: [changes, wasm-modules]
-    if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-browser,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web_groups != '[]')) }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web_groups != '[]') }}
     strategy:
       fail-fast: false
       matrix:
@@ -2730,7 +2731,7 @@ jobs:
   # requires every selected example to have run exactly once
   examples:
     needs: [changes, wasm-modules]
-    if: ${{ !contains(needs.changes.outputs.plan_skip, ',examples,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.examples_matrix != '[]')) }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.examples_matrix != '[]') }}
     strategy:
       fail-fast: false
       matrix:
@@ -2770,7 +2771,7 @@ jobs:
 
   examples-census:
     needs: [changes, examples]
-    if: ${{ !contains(needs.changes.outputs.plan_skip, ',examples-census,') && (always() && (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.examples_matrix != '[]') }}
+    if: always() && (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.examples_matrix != '[]'
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:
