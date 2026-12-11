@@ -108,3 +108,28 @@ for _lab, _v in (("complex 0-d", np.array(2 + 3j)), ("object 0-d", np.array(2.0,
             print(_lab, np.round(odeint(lambda y, t: _v, [1.0], [0.0, 0.25])[-1], 6).tolist())
     except TypeError as e:
         print(_lab, "TypeError", e)
+# integer options are a C long, then (ixpr, mxstep, mxhnil, mxordn, mxords) a C int: OverflowError outside the long
+# range before any callback, otherwise the low 32 bits, signed; workspace sizes wrap as C ints too (#5036)
+for _kw in (dict(mxstep=2**32 + 1), dict(mxstep=-2**32 + 1), dict(mxstep=2**31), dict(mxstep=2**63 - 1),
+            dict(mxstep=-2**63), dict(mxstep=np.int64(2**32 + 1)), dict(mxhnil=2**63 - 1), dict(ixpr=2**32),
+            dict(ixpr=2**31 - 1), dict(mxordn=2**32 + 1), dict(mxordn=2**31), dict(mxordn=2**32 - 30),
+            dict(mxordn=2**31 - 25), dict(mxordn=2**31 - 24), dict(mxords=2**31), dict(mxords=-2**31 - 1),
+            dict(col_deriv=2**32), dict(mxstep=2**63), dict(mxstep=-2**63 - 1), dict(mxstep=np.uint64(2**63)),
+            dict(mxhnil=2**64 + 1), dict(ixpr=2**63), dict(mxordn=2**63), dict(mxords=-2**63 - 1),
+            dict(col_deriv=2**63), dict(mxordn=2**31, mxstep=2**63),
+            dict(mxstep=2**63, args=5)):
+    _calls = []
+    try:
+        with warnings.catch_warnings(record=True) as _w:
+            warnings.simplefilter("always")
+            _r, _info = odeint(lambda y, t: _calls.append(t) or -y, [1.0], [0.0, 1.0], full_output=True, **_kw)
+        print("int option", _kw, _info["message"], _info["nst"].tolist(), np.round(_r[-1], 6).tolist(),
+              [str(x.message)[:30] for x in _w])
+    except Exception as e:
+        print("int option", _kw, type(e).__name__, e, len(_calls))
+_r = odeint(lambda y, t: -y, [1.0], [0.0, 1.0], full_output=2**32)
+print("full_output 2**32", type(_r).__name__, len(_r))
+try:
+    odeint(lambda y, t: -y, [1.0], [0.0, 1.0], full_output=-2**63 - 1)
+except OverflowError as e:
+    print("full_output -2**63-1", e)

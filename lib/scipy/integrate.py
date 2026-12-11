@@ -1289,6 +1289,22 @@ def _odeint_real_option(value):
     return float(value)
 
 
+def _odeint_long(value):
+    # SciPy 1.18.1's argument parser reads odeint's integer options as a C
+    # long: OverflowError outside it, before any callback (#5036).
+    value = _odeint_index(value)
+    if not -0x8000000000000000 <= value <= 0x7fffffffffffffff:
+        raise OverflowError("Python int too large to convert to C long")
+    return value
+
+
+def _odeint_int(value):
+    # ixpr, mxstep, mxhnil, mxordn and mxords are then stored in a C int:
+    # their low 32 bits, signed, so mxstep=2**32+1 is mxstep=1 (#5036).
+    value = _odeint_long(value)
+    return value if -0x80000000 <= value <= 0x7fffffff else (value + 0x80000000) % 0x100000000 - 0x80000000
+
+
 def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None, mu=None, rtol=None, atol=None,
            tcrit=None, h0=0.0, hmax=0.0, hmin=0.0, ixpr=0, mxstep=0, mxhnil=0, mxordn=12, mxords=5,
            printmessg=0, tfirst=False):
@@ -1352,26 +1368,26 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
     if not monotone:
         raise ValueError("The values in t must be monotonically increasing or monotonically decreasing; "
                          "repeated values are allowed.")
-    if type(col_deriv) is not int:
-        col_deriv = _odeint_index(col_deriv)
-    if type(full_output) is not int:
-        full_output = _odeint_index(full_output)
+    if type(col_deriv) is not int or not -0x8000000000000000 <= col_deriv <= 0x7fffffffffffffff:
+        col_deriv = _odeint_long(col_deriv)
+    if type(full_output) is not int or not -0x8000000000000000 <= full_output <= 0x7fffffffffffffff:
+        full_output = _odeint_long(full_output)
     if type(h0) is not float:
         h0 = _odeint_real_option(h0)
     if type(hmax) is not float:
         hmax = _odeint_real_option(hmax)
     if type(hmin) is not float:
         hmin = _odeint_real_option(hmin)
-    if type(ixpr) is not int:
-        ixpr = _odeint_index(ixpr)
-    if type(mxstep) is not int:
-        mxstep = _odeint_index(mxstep)
-    if type(mxhnil) is not int:
-        mxhnil = _odeint_index(mxhnil)
-    if type(mxordn) is not int:
-        mxordn = _odeint_index(mxordn)
-    if type(mxords) is not int:
-        mxords = _odeint_index(mxords)
+    if type(ixpr) is not int or not -0x80000000 <= ixpr <= 0x7fffffff:
+        ixpr = _odeint_int(ixpr)
+    if type(mxstep) is not int or not -0x80000000 <= mxstep <= 0x7fffffff:
+        mxstep = _odeint_int(mxstep)
+    if type(mxhnil) is not int or not -0x80000000 <= mxhnil <= 0x7fffffff:
+        mxhnil = _odeint_int(mxhnil)
+    if type(mxordn) is not int or not -0x80000000 <= mxordn <= 0x7fffffff:
+        mxordn = _odeint_int(mxordn)
+    if type(mxords) is not int or not -0x80000000 <= mxords <= 0x7fffffff:
+        mxords = _odeint_int(mxords)
     if not isinstance(args, tuple):
         raise _lsoda.error("Extra arguments must be in a tuple.")
     if not callable(func) or (Dfun is not None and not callable(Dfun)):
