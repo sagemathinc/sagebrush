@@ -807,6 +807,22 @@ test("graphics objects, review cases: color properties only match as colors, Lin
   ], out.join("\n"));
 });
 
+test("rng's settings: State is the generator's state, a 625-by-1 uint32 column that restores it; isosurface's struct lists vertices first (plans80 T1 #12)", () => {
+  // (rng's page shows "State: [625×1 uint32]"; a copy of that struct, State changed by nothing but copying, restores
+  // the stream; a State of another size is refused)
+  const out = lines(run([
+    "rng('default'); s = rng; disp(s)",
+    "rng(2); s = rng; a = rand(1, 3); t = struct('Type', s.Type, 'Seed', s.Seed, 'State', s.State); rng(1); rng(t); b = rand(1, 3); disp(isequal(a, b))",
+    "try, rng(struct('Type', 'twister', 'Seed', 0, 'State', 99)), catch, disp('refused'), end",
+    // (the review's rows: the degenerate all-zero state, a complex State and another generator's settings are refused)
+    "s = rng; s.State = zeros(625, 1, 'uint32'); try, rng(s), catch e, disp(e.message), end",
+    "s = rng; s.State = complex(double(s.State)); try, rng(s), catch, disp('refused'), end",
+    "s = rng; s.Type = 'philox'; try, rng(s), catch, disp('refused'), end",
+    "[x, y, z] = meshgrid(-2:2); v = x.^2 + y.^2 + z.^2; s = isosurface(x, y, z, v, 2); disp(strjoin(fieldnames(s)', ' '))",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, ["Type: 'twister'", "Seed: 0", "State: [625×1 uint32]", "1", "refused", "rng: the settings' State is the degenerate all-zero state, which no generator can be in.", "refused", "refused", "vertices faces"], out.join("\n"));
+});
+
 test("who and whos -file list a MAT-file's variables, not the workspace's; properties of an MException lists its five (plans80 T1 #7)", () => {
   // (-file was dropped and the file name taken for a variable pattern, so nothing printed)
   const out = lines(run([

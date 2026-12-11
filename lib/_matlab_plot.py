@@ -2315,12 +2315,15 @@ def isosurface_(nargout, args):
         if view3:
             ax.props["View"] = np.array([[-37.5], [30.0]])
         return None
-    fv = {"faces": _m._unmat(F), "vertices": _m._unmat(P)}
-    if C is not None:
-        fv["facevertexcdata"] = _m._unmat(cols)
+    # (the struct's fields as the page shows them, vertices first; [faces, verts, colors] = isosurface(...) as
+    # its syntax lists them)
+    outs = [_m._unmat(F), _m._unmat(P)] + ([_m._unmat(cols)] if C is not None else [])
     if nargout == 1:
+        fv = {"vertices": outs[1], "faces": outs[0]}
+        if C is not None:
+            fv["facevertexcdata"] = outs[2]
         return _m._struct1(fv)
-    return list(fv.values())[:nargout]
+    return outs[:nargout]
 
 
 @_fn("isonormals")
