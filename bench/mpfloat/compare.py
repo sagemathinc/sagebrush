@@ -13,7 +13,7 @@ import collections, importlib.util, json, os, sys
 
 
 def corpus_keys():
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "corpus.py")
+    path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "corpus.py")
     spec = importlib.util.spec_from_file_location("mpfloat_corpus", path)
     corpus = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(corpus)
@@ -21,7 +21,8 @@ def corpus_keys():
 
 
 def load(path, expected):
-    rows = [json.loads(line) for line in open(path)]
+    with open(path) as f:
+        rows = [json.loads(line) for line in f]
     if not rows or rows[-1].get("end") != len(rows) - 1 or len(rows) == 1:
         sys.exit("%s: incomplete run (no results, or no matching end line)" % path)
     rows = rows[:-1]

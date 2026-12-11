@@ -17,7 +17,8 @@ RUNS = [os.path.join(RESULTS, f) for f in sorted(os.listdir(RESULTS)) if f.endsw
 
 
 def rows(path):
-    return [json.loads(line) for line in open(path)][:-1]
+    with open(path) as f:
+        return [json.loads(line) for line in f][:-1]
 
 
 class Compare(unittest.TestCase):
@@ -93,6 +94,14 @@ class Compare(unittest.TestCase):
         code, out = self.compare(p, p)
         self.assertEqual(code, 1, out)
         self.assertIn("incomplete run", out)
+
+    def test_through_a_symlink(self):
+        # compare.py finds corpus.py beside the file the link points to, not beside the link
+        link = os.path.join(self.dir.name, "compare-link.py")
+        os.symlink(COMPARE, link)
+        p = subprocess.run([sys.executable, "-I", link, RUNS[0], RUNS[0]], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("%d results, 0 differ" % len(self.full), p.stdout)
 
     def test_one_side_cut_short(self):
         code, out = self.compare(RUNS[0], self.write("p.jsonl", self.full[:4]))
