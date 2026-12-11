@@ -11,7 +11,7 @@
 // ALLOWED_DOT; unlink only under TRASH (EACCES elsewhere); versions takes any number of paths (the client batches by 64); mtime_ns and ino are decimal
 // strings; sha256 is lowercase hex; a write while caps().write is false is refused READ_ONLY at once, never sent. Each
 // call runs alone (one at a time, as the facade's compare-and-set is atomic), so two writes from one base never both
-// succeed; a file over FILE_MAX is TOO_LARGE; a listing omits dot entries outside ALLOWED_DOT (the root's included); a
+// succeed; a write over FILE_MAX (7 MiB) is TOO_LARGE before sending, a read of one TOO_LARGE; a folder over LIST_MAX entries lists TOO_LARGE; a listing omits dot entries outside ALLOWED_DOT (the root's included); a
 // folder never moves into itself (EACCES); a trash name never replaces an earlier one.
 //
 // Its controls (not part of the contract): s.fail(code, {times, verbs, retry_after_ms}) refuses the next calls (sent
@@ -26,7 +26,9 @@ export const SAGEBRUSH_FILES_PROTOCOL = "sagebrush-files-v1";
 export const ALLOWED_DOT = ".local/share/sagebrush/";
 export const TRASH = ".local/share/sagebrush/trash/";
 export const VERSIONS_MAX = 64;
-export const FILE_MAX = 64 * 1024 * 1024; // (the facade's per-file cap: TOO_LARGE above it; v1.5 doesn't name the code)
+export const FILE_MAX = 7 * 1024 * 1024; // (v1.5.3: MAX_FILE_BYTES, one conat message carries at most 8 MB; a larger write
+//  is refused in the client before sending (TOO_LARGE, sent false), a larger read answered TOO_LARGE (sent true))
+export const LIST_MAX = 10_000; // (v1.5.3: a folder with more entries lists as TOO_LARGE)
 const WRITES = new Set(["writeIfUnchanged", "create", "rename", "trash", "mkdir", "unlink"]);
 
 export class FilesError extends Error {
@@ -106,6 +108,7 @@ export function standinProjectFiles(o = {}) {
       const shown = (name) => !name.startsWith(".") || `${pre}`.startsWith(ALLOWED_DOT);
       for (const [p, id] of folders) if (p !== "" && parentOf(p) === dir && shown(p.slice(pre.length))) entries.push({ name: p.slice(pre.length), isDir: true, isSymlink: false, size: 0, version: `dir-${id}` });
       for (const [p, f] of disk) if (parentOf(p) === dir && shown(p.slice(pre.length))) entries.push({ name: p.slice(pre.length), isDir: false, isSymlink: false, size: f.bytes.length, version: versionOf(f) });
+      if (entries.length > LIST_MAX) throw E("TOO_LARGE", "too many entries to list");
       return { entries };
     },
     async versions(paths) {
@@ -122,11 +125,11 @@ export function standinProjectFiles(o = {}) {
       check(p);
       const f = disk.get(p);
       if (!f) throw E("ENOENT", "no such file");
+      if (f.bytes.length > FILE_MAX) throw E("TOO_LARGE", "over the per-file cap");
       return { bytes: f.bytes.slice(), version: versionOf(f), sha256: await sha256Hex(f.bytes) };
     },
     async writeIfUnchanged(p, bytes, baseSha) {
       check(p);
-      if (bytes.length > FILE_MAX) throw E("TOO_LARGE", "over the per-file cap");
       const f = disk.get(p);
       if (!f) return { ok: false, conflict: { version: null, sha256: null } };
       const now = await sha256Hex(f.bytes);
@@ -136,7 +139,6 @@ export function standinProjectFiles(o = {}) {
     },
     async create(p, bytes) {
       check(p);
-      if (bytes.length > FILE_MAX) throw E("TOO_LARGE", "over the per-file cap");
       if (exists(p)) throw E("EEXIST", "it exists");
       if (!folders.has(parentOf(p))) throw E("ENOENT", "no such folder");
       const g = put(p, bytes.slice());
@@ -200,6 +202,9 @@ export function standinProjectFiles(o = {}) {
         if (rec.closed) return reject(new FilesError("OFFLINE", { message: "closed", sent: false }));
         if (down) return reject(new FilesError("OFFLINE", { message: "not connected", sent: false }));
         if (WRITES.has(verb) && !files.caps().write) return reject(new FilesError("READ_ONLY", { message: "read-only", sent: false }));
+        // (v1.5.3: a write over the per-file cap is refused in the client, before sending)
+        const body = verb === "create" ? args[1] : verb === "writeIfUnchanged" ? args[1] : null;
+        if (body && body.length > FILE_MAX) return reject(new FilesError("TOO_LARGE", { message: "over the per-file cap", sent: false }));
         s.calls.push({ verb, token: opts.token, connect_url: opts.connect_url, args });
         let done = false;
         const settle = (f) => (x) => { if (done) return; done = true; rec.pending.delete(cut); f(x); };
