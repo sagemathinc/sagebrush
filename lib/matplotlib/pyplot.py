@@ -1084,6 +1084,8 @@ def _snapshot(p):
     # (a legend's own handle has its own label only, '' for a 3-D collection's, as matplotlib's: legend(handles=
     # L.legend_handles) shows that, not the artist's)
     q.options.pop("entry_label", None)
+    if getattr(p, "_handle_linestyle", None) is not None:
+        q._style_spec = dict(getattr(p, "_style_spec", {}), linestyle=p._handle_linestyle)
     if p.kind == "quiver":
         # (a quiver's swatch: its color as of now, the first arrow's once drawn, as matplotlib's legend copies it)
         q.options["color"] = p.swatch
@@ -3124,6 +3126,9 @@ class Axes:
         # (an empty collection is an artist too: an undrawn line, out of the limits, carries its legend entry)
         prims = prims or [Line([], [], nodata=True)]
         prims[0].options["legend_role"] = "child"
+        # (its legend handle's style reads back '--' whatever the collection's, solid too, as matplotlib's
+        # LineCollection handler gives its line the collection's dashes)
+        prims[0]._handle_linestyle = "--"
         lc = _LineCollection(prims, n, None)
         lc.set_linestyle(linestyles)
         if colors is not None:

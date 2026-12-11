@@ -8,6 +8,8 @@
 //
 // --tier: fast (the default) leaves out ci/test-tiers.json's full_only jobs; full runs every job, as ci-local --long
 //         plans them (the long tier's own jobs and its matrix values).
+// --only: just these jobs, of either tier; a name that won't run here (no such job, one ci-local skips or that can't run
+//         alone, another platform's, engine-wasm with the pinned engine) is refused, saying why.
 // One run at a time in a work directory (its lock file): a second is refused, never let delete the first's lanes.
 // --lanes: jobs at once, each in its own local clone (default: one per 3 CPUs, at most 12: the browser jobs use
 //         well under their share of CPU).
@@ -163,13 +165,27 @@ export function otherPlatform(labels, platform) {
   return Object.keys(labels).filter((n) => !(platform === "darwin" && /^macos-/.test(labels[n])));
 }
 
-// The tier's jobs from ci-local's plan, weighed by their measured minutes
+// The tier's jobs from ci-local's plan, weighed by their measured minutes. An --only name that won't run here is
+// refused, each with why (never a run of fewer jobs than named, or of none), and so is a plan of no job at all
 export function tierPlan(plan, tiers, { tier, only, engine, elsewhere = [] }) {
   const fullOnly = new Set(tier === "full" ? [] : tiers.full_only ?? []);
   const jobs = plan.jobs
     .filter((j) => JOB.test(j.name) && !NOT_ALONE.includes(j.name) && !elsewhere.includes(j.name) && !(engine === "pinned" && j.name === "engine-wasm"))
     .filter((j) => (only ? only.includes(j.name) : !fullOnly.has(j.name)))
     .map((j) => ({ ...j, timeout_minutes: Number(tiers.minutes?.[j.name]) > 0 ? Number(tiers.minutes[j.name]) : j.timeout_minutes }));
+  const unrun = [...new Set(only ?? [])].filter((n) => !jobs.some((j) => j.name === n));
+  if (unrun.length) {
+    // (a job ci-local skips: its own reason, as --list-json records it; ci-local's --long is make test's --tier full)
+    const skipped = new Map((plan.skipped ?? []).map((x) => [x.name, x.why]));
+    const why = (n) => (skipped.has(n) ? `ci-local skips it: ${String(skipped.get(n)).replace("run with --long", "run with --tier full")}`
+      : !plan.jobs.some((j) => j.name === n) ? `no such job in ci.yml's ${tier} plan`
+      : NOT_ALONE.includes(n) ? "it reads another job's artifacts, so it never runs alone"
+      : elsewhere.includes(n) ? "it runs only on another platform's runner"
+      : engine === "pinned" && n === "engine-wasm" ? "the engine is the pinned one (the tree doesn't change engine/): nothing to build"
+      : "not planned");
+    throw new Error(`--only: ${unrun.map((n) => `${n}: ${why(n)}`).join("; ")}`);
+  }
+  if (!jobs.length) throw new Error(`no job to run in the ${tier} tier`);
   return { jobs, left: plan.jobs.filter((j) => !jobs.some((x) => x.name === j.name)).map((j) => j.name) };
 }
 
@@ -261,18 +277,20 @@ export function cpuList(s) {
 }
 // The alone jobs' own cores: whole physical cores from the end of those this process may use, at least n CPUs, so no
 // lane shares a core's hyperthreads with them (siblings(cpu) -> that core's CPUs, Linux's thread_siblings_list; without
-// it each CPU is a core); the rest everyone else's -> {packed, alone} as taskset lists, or null with fewer than 2n
-// (the alone jobs then run after the lanes, on the whole machine)
+// it each CPU is a core); the rest everyone else's -> {packed, alone} as taskset lists, or null with fewer than 2n, or
+// fewer than n CPUs in whole cores (the alone jobs then run after the lanes, on the whole machine)
 export function reserveCores(allowed, n = 4, siblings = (c) => [c]) {
   if (!Array.isArray(allowed) || allowed.length < 2 * n) return null;
   const mine = new Set();
   for (let k = allowed.length - 1; k >= 0 && mine.size < n; k--) {
     if (mine.has(allowed[k])) continue;
     const core = siblings(allowed[k]);
-    // (a core some of whose CPUs this process may not use can't be had whole: none of it)
-    if (!Array.isArray(core) || !core.includes(allowed[k]) || !core.every((c) => allowed.includes(c))) return null;
+    // (a core some of whose CPUs this process may not use can't be had whole: none of it, its CPUs stay the lanes',
+    //  and the next core is tried)
+    if (!Array.isArray(core) || !core.includes(allowed[k]) || !core.every((c) => allowed.includes(c))) continue;
     for (const c of core) mine.add(c);
   }
+  if (mine.size < n) return null;
   const packed = allowed.filter((c) => !mine.has(c));
   if (packed.length < n) return null;
   return { packed: packed.join(","), alone: allowed.filter((c) => mine.has(c)).join(",") };
@@ -532,7 +550,10 @@ async function run(a, now, t0) {
   a.setupPython = new Set(JSON.parse(sp.stdout));
   const elsewhere = [...otherPlatform(JSON.parse(on.stdout), process.platform), ...(process.platform === "darwin" ? tiers.linux_only ?? [] : [])];
   const planned = JSON.parse(pl.stdout);
-  const { jobs: whole, left } = tierPlan(planned, tiers, { tier: a.tier, only: a.only, engine, elsewhere });
+  // (refused before any lane or engine build: its temporary directory goes with it)
+  let tp;
+  try { tp = tierPlan(planned, tiers, { tier: a.tier, only: a.only, engine, elsewhere }); } catch (e) { rmSync(a.tmp, { recursive: true, force: true }); throw e; }
+  const { jobs: whole, left } = tp;
   const jobs = splitUnits(whole, planned.units === true);
   if (engine === "rebuilt") a.built = buildEngine(a, snap.commit);
   // (every lane has the same engine, so the engine jobs pack like any other)
@@ -590,7 +611,7 @@ async function run(a, now, t0) {
     if (y) again.push([n, y]);
   }
   // (a setup refusal, the same in every lane, is one error, not a row of missing jobs)
-  if (results.every((x) => !x.jobs.length && x.error)) throw new Error(`no lane ran a job: ${results[0].error} (log: ${results[0].log})`);
+  if (results.length && results.every((x) => !x.jobs.length && x.error)) throw new Error(`no lane ran a job: ${results[0].error} (log: ${results[0].log})`);
   const names = shards.flatMap((s) => s.jobs);
   const logs = Object.fromEntries(shards.flatMap((s, i) => s.jobs.map((n) => [n, results[i].logs?.[n] ?? results[i].log])));
   const st = statuses(results, names);

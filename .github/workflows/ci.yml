@@ -12,8 +12,9 @@ on:
   push:
     branches: [master, "track/**"]
   pull_request:
-    # (labeled: adding the full-ci label reruns the pull request on the full tier)
-    types: [opened, synchronize, reopened, labeled]
+    # (labeled: adding the full-ci label reruns the pull request on the full tier; ready_for_review: a draft's queued
+    # runs are cancelled to keep the runner queue for ready PRs, so marking it ready runs CI at its head)
+    types: [opened, synchronize, reopened, labeled, ready_for_review]
   merge_group:
     types: [checks_requested]
   workflow_dispatch:
@@ -160,6 +161,15 @@ jobs:
         # "true"; a file in the checkout, not a repository variable, so a pull request from a fork reads it too.
         # William, Nov 23 2026; scripts/ci-paths.mjs prLight)
         run: CI_PR_LIGHT="$(head -n 1 .github/pr-ci-light 2>/dev/null | tr -d ' \t\r')" node scripts/ci-paths.mjs >> "$GITHUB_OUTPUT"
+      # (the path-aware plan, in shadow only: what a pull request's mapped paths would run and skip, logged next to what
+      #  really runs, so a skipped job's failures can be counted before any skip is live; William's merge-rate order, Dec 10)
+      - name: the path-aware plan, shadow only (scripts/ci-paths.mjs shadowPlan)
+        if: github.event_name == 'pull_request'
+        env:
+          SHADOW_PLAN: ${{ steps.paths.outputs.shadow_plan }}
+        # (shadow only: a summary that can't be written (a full disk) never fails changes or anything after it (Codex on #10082))
+        continue-on-error: true
+        run: echo "shadow_plan $SHADOW_PLAN" | tee -a "$GITHUB_STEP_SUMMARY" || true
 
   # (the limits census alone, in seconds and with no build: it must run on an
   # engine-only pull request too, whose node suites are path-skipped)
