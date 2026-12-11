@@ -344,9 +344,10 @@ def format_column(col, na_rep="NaN", justify="right", leading_space=True, max_co
     if isinstance(col, CatColumn):
         # (pandas' _ExtensionArrayFormatter: Categorical._internal_get_values,
         # the values as an array of the categories' dtype, formatted as such;
-        # integer categories with a missing value as objects, as are the rest)
+        # integer categories with a missing value as objects, as are the rest
+        # but datetimes)
         cd = col.dtype.categories.dtype
-        if cd in FLOATS or (cd in INTS and not bool(col.isna().any())):
+        if cd in FLOATS or cd is DT or (cd in INTS and not bool(col.isna().any())):
             return format_column(col.decoded(), na_rep, justify, leading_space, max_colwidth)
         return _make_fixed_width(_generic_strings(col.tolist(), na_rep, leading_space), justify,
                                  max_colwidth=max_colwidth)[0]

@@ -250,3 +250,17 @@ for name, fn in [("all-missing", lambda: repr(pd.Series([float("nan")]))),
                  ("int-category-missing", lambda: repr(pd.Categorical([1, None])))]:
     case("precision-none." + name, lambda fn=fn: at(("display.precision", None), fn))
 case("precision-none.after", lambda: (pd.get_option("display.precision"), repr(pd.Series([1.25]))))
+
+# datetime categories format as datetimes (no leading space, so a value as long as display.max_colwidth is
+# not cut; NaT; the dates alone when every time is midnight), in the standalone repr, its legend and a column
+for mc in (None, 19, 18, 10):
+    case("categorical.datetime-max_colwidth-%s" % mc, lambda mc=mc: at(("display.max_colwidth", mc), lambda: "\n".join([
+        repr(pd.Categorical([pd.Timestamp("2026-02-03 01:30:00")])),
+        repr(pd.Categorical([pd.Timestamp("2026-02-03 01:30:00"), pd.Timestamp("2027-02-03 01:30:00")], ordered=True)),
+        repr(pd.Categorical([pd.Timestamp("2026-02-03"), None])),
+        repr(pd.Series(pd.Categorical([pd.Timestamp("2026-02-03 01:30:00"), None]))),
+        repr(pd.DataFrame({"a": pd.Categorical([pd.Timestamp("2026-02-03 01:30:00")])})),
+        pd.DataFrame({"a": pd.Categorical([pd.Timestamp("2026-02-03")])})._repr_html_()])))
+case("categorical.datetime-max_colwidth-nat", lambda: at(("display.max_colwidth", 25), lambda: "\n".join([
+    repr(pd.Categorical([pd.Timestamp("2026-02-03 01:30:00.000123"), pd.Timestamp("2026-02-03"), None])),
+    repr(pd.Series(pd.Categorical([None, pd.Timestamp("2026-02-03 01:30:00.000123")])))])))

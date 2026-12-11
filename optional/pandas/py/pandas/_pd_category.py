@@ -227,11 +227,15 @@ def _quoted_strings(values, dtype, legend=False):
     display.max_colwidth by _make_fixed_width before the strip.  legend: the
     categories, whose str formatter adds no leading space."""
     from ._pd_repr import _float_strings, _generic_strings, _make_fixed_width, _opt, _ESCAPES, pprint_thing
+    from ._pd_datetime import DT, fmt_times
     if dtype in FLOATS:
         arr = np.array([float("nan") if is_missing(v) else v for v in values], dtype=str(dtype))
         strs = _float_strings(arr, "NaN", True, "right", _opt("precision"))
     elif dtype in INTS and not any(is_missing(v) for v in values):
         strs = [format(v, " d") for v in values]
+    elif dtype is DT:
+        # (Datetime64Formatter: no leading space, NaT, the dates alone when every time is midnight)
+        strs = fmt_times(column_from(values, DT)._pd_values.tolist())
     elif legend and dtype == STR:
         strs = ["NaN" if is_missing(v) else str(pprint_thing(v, escape_chars=_ESCAPES, quote_strings=True))
                 for v in values]
