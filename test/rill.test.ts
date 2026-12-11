@@ -269,6 +269,27 @@ test("§9: read.csv(text =) never opens a file", () => {
   }
 });
 
+// (#3528) a length-1 numeric header or stringsAsFactors flag is coerced as R's as.logical does: nonzero is TRUE;
+// NA, NaN and longer flags stay refused
+test("read.csv coerces a numeric header flag", () => {
+  const same = (num: string, lgl: string) => {
+    const a = rill(`str(read.csv(text = "a,b\\n1,x", ${num}))`, ROOT), b = rill(`str(read.csv(text = "a,b\\n1,x", ${lgl}))`, ROOT);
+    assert.equal(a.status, 0, a.stderr);
+    assert.deepEqual(a, b, num);
+  };
+  same("header = 1", "header = TRUE");
+  same("header = 1L", "header = TRUE");
+  same("header = -2.5", "header = TRUE");
+  same("header = 0", "header = FALSE");
+  same("header = 0L", "header = FALSE");
+  same("stringsAsFactors = 0", "stringsAsFactors = FALSE");
+  for (const flag of ["header = NA_real_", "header = NaN", "header = NA_integer_", "header = c(1, 2)"]) {
+    const r = rill(`read.csv(text = "a,b\\n1,x", ${flag})`, ROOT);
+    assert.equal(r.status, 1, flag);
+    assert.match(r.stderr, /doesn't support read\.csv\(\) with this header/, flag);
+  }
+});
+
 // (design §9's pins: exists() and ls() are supported introspection) they answer with R's own values from the R
 // session's names only: the host's names are R's FALSE, as R 4.5.3 gives them (rill-tests/env/test_1.R
 // #env-exists-host-names), and ls() lists only the person's variables
