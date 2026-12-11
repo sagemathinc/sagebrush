@@ -1,0 +1,113 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
+
+// Base graphics as drawn (lib/_rill/graphics.py): what the corpus can't see, the page the host is shown. Each
+// annotation reaches the SVG (its text in the drawing, its kind in the description), a layout's plots are panels of
+// one page, and curve() reserves its points before it builds them (design/rill.md §8.5).
+const CLI = join(__dirname, "..", "src", "cli.js");
+
+function run(py: string) {
+  const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: 300000 });
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout.trim().split("\n").pop()!);
+}
+
+const SHOW = `
+import json, _rill, _graphics
+shown = []
+_graphics.host_display = lambda o: shown.append(o._repr_mimebundle_())
+_rill.host_shows_figures()
+s = _rill.session(); s.write_out = lambda t: None
+def figures(src):
+    shown.clear()
+    assert _rill.run_cell(src) == 0, _rill.cell_error()
+    return [(b["image/svg+xml"], b["text/plain"]) for b in shown]
+`;
+
+test("R graphics: every annotation reaches the page the host is shown", () => {
+  const got = run(SHOW + `
+svg, desc = figures('plot(1:3); text(2, 2, "UNIQTEXT"); mtext("UNIQMTEXT", adj = 0); axis(1, at = 2, labels = "UNIQAXISONE"); axis(2, at = 2, labels = "UNIQAXISTWO"); axis(3, at = 2, labels = "UNIQAXISTHREE"); title(sub = "UNIQSUB"); rect(1, 1, 2, 2); polygon(c(1, 2, 2), c(1, 1, 2), col = "red"); segments(1, 1, 3, 3); arrows(1, 3, 3, 1)')[0]
+print(json.dumps({"svg": svg, "desc": desc}))
+`);
+  for (const word of ["UNIQTEXT", "UNIQMTEXT", "UNIQAXISONE", "UNIQAXISTWO", "UNIQAXISTHREE", "UNIQSUB"]) assert.ok(got.svg.includes(word), word);
+  // (the description names the first items and counts the rest: the rectangle, then the polygon, segments and arrow)
+  assert.match(got.desc, /text "UNIQSUB", 1 bars, 3 more;/, got.desc);
+});
+
+test("R graphics: par(mfrow) puts the plots on one page, a new page once it is full", () => {
+  const got = run(SHOW + `
+pages = figures("par(mfrow = c(1, 2)); plot(1:2); plot(2:3); plot(3:4)")
+print(json.dumps([d for _, d in pages]))
+`);
+  assert.equal(got.length, 2, JSON.stringify(got));
+  assert.match(got[0], /^Figure with 2 plots/);
+  assert.match(got[1], /^Plot/);
+});
+
+test("R graphics: curve() reserves its points before building them; refused, nothing is held", () => {
+  const got = run(SHOW + `
+from _rill import mem
+mem.SMALL_BYTES = 0
+assert _rill.run_cell("f <- function(x) x") == 0
+# (2 MB: room for each cell's parse and a small curve, not for 150001 points' (about 38 MB); so the refusal is
+# curve's own, and the small curve shows the cell itself was admitted)
+mem._allowance = lambda: (2_000_000 - mem.open_bytes(), None)
+out = []
+for src in ("length(curve(f, 0, 1, n = 11L)$x)", "length(curve(f, 0, 1, n = 150001L)$x)", "length(curve(f, 0, 1, n = 11L)$x)"):
+    st = _rill.run_cell(src)
+    err = _rill.cell_error()
+    out.append([st, (err[0] if err else "")[:22], mem.open_bytes()])
+print(json.dumps(out))
+`);
+  // (admitted, refused with R's allocation error, admitted again: nothing held after the refusal)
+  assert.deepEqual(got, [[0, "", 0], [1, "cannot allocate vector", 0], [0, "", 0]]);
+});
+
+test("R graphics: annotations draw as R's do (styles, borders, NA breaks, margins, layout and usr kept)", () => {
+  const got = run(SHOW + `
+import re
+def one(src):
+    return figures(src)[-1]
+out = {}
+svg, desc = one('plot(1:5, type = "n"); segments(1, 1, 4, 4, lwd = 5); arrows(1, 4, 4, 1, code = 0); arrows(1, 2, 4, 2, code = 3)')
+out["lwd"] = 'stroke-width="5"' in svg
+out["arrows"] = re.findall(r'(\\d+ arrows?|\\d+ segments)', desc)
+svg, desc = one('plot(1:5, type = "n"); rect(1, 1, 2, 2, border = "red"); rect(3, 3, 4, 4, col = "blue", border = NA); polygon(c(1, 2, 2, NA, 4, 5, 5), c(1, 1, 2, NA, 1, 1, 2), col = "red", border = FALSE)')
+out["border"] = ['stroke="#FF0000"' in svg, len(re.findall(r'<rect[^>]*fill="#0000FF"[^>]*stroke=', svg)), desc.count("filled region")]
+svg, desc = one('plot(1:4); text(2:3, 2:3, c(11, NA)); text(3, 3, "HIDE", col = 0)')
+out["text"] = ['>NA<' in svg, bool(re.search(r'fill="none"[^>]*>HIDE<', svg))]
+svg, desc = one('plot(1:4, type = "n"); mtext("LINE", line = 1); plot(1:5, xlab = "xOLD"); title(xlab = "xNEW")')
+ys = [float(y) for y in re.findall(r'<text x="[^"]*" y="([^"]*)"[^>]*>LINE<', figures('plot(1:4, type = "n"); mtext("LINE", line = 1)')[0][0])]
+out["margins"] = [0 < ys[0] < 61, "xOLD" in svg and "xNEW" in svg]
+pages = figures('par(mfcol = c(2, 1)); plot(1:3); plot(2:4); par(mfrow = c(1, 2)); dev.off()')
+boxes = re.findall(r'data-box="([^ ]*) ([^ ]*)', pages[-1][0])
+out["layout"] = [boxes[0][0] == boxes[1][0], boxes[0][1] != boxes[1][1]]
+svg, desc = one('plot(1:5, type = "n"); text(3, 3, "OLD"); par(usr = c(1, 100, 1, 100)); text(50, 50, "NEW")')
+old = [float(v) for v in re.search(r'x="([^"]*)" y="([^"]*)"[^>]*>OLD<', svg).groups()]
+new = [float(v) for v in re.search(r'x="([^"]*)" y="([^"]*)"[^>]*>NEW<', svg).groups()]
+out["usr"] = abs(old[0] - new[0]) < 10 and abs(old[1] - new[1]) < 10
+svg, desc = one('plot(1:5, type = "n"); axis(1, at = c(2, 4), labels = c("UNIQA", "UNIQB")); axis(3, at = 2, labels = FALSE)')
+out["axis"] = ["UNIQA" in svg and "UNIQB" in svg, bool(re.search(r'v-7\\.2', svg))]
+svg, desc = one('invisible(tryCatch(plot(1:4, type = "z"), error = function(e) 0)); box()')
+out["box"] = desc.startswith("Plot: box")
+# (a tick outside the window isn't drawn, nor its label; the axis line stays inside the window)
+svg, desc = one('plot(1:4, xlab = "", ylab = ""); axis(3, at = c(0.8, 2, 4.2), labels = c("UNIQQ", "UNIQZ", "UNIQW"))')
+line = re.search(r'<path d="M([0-9.]+) [0-9.]+H([0-9.]+)M[0-9.]+ [0-9.]+v-7\\.2"', svg)
+frame = re.search(r'<rect x="([0-9.]+)" y="[0-9.]+" width="([0-9.]+)"[^>]*fill="none"', svg)
+out["clipped"] = ["UNIQZ" in svg, "UNIQQ" in svg or "UNIQW" in svg, line is not None and frame is not None
+                  and float(line.group(1)) >= float(frame.group(1)) - 0.01 and float(line.group(2)) <= float(frame.group(1)) + float(frame.group(2)) + 0.01]
+# (NaN breaks a polygon as NA does; NA margin text and axis labels aren't drawn)
+svg, desc = one('plot(1:10, type = "n"); polygon(c(2, 3, 3, NaN, 6, 7, 7), c(2, 2, 3, NaN, 2, 2, 3), col = "red", border = FALSE); mtext(c("UNIQM", NA)); axis(3, at = c(2, 3), labels = c("UNIQL", NA))')
+out["nan"] = [desc.count("filled region"), "UNIQM" in svg and "UNIQL" in svg, ">NA<" in svg]
+# (data past 1e250 is still drawn, its axes ticked)
+svg, desc = one('plot(1:2, c(1e251, 2e251))')
+out["huge"] = "e+251" in svg
+print(json.dumps(out))
+`);
+  assert.deepEqual(got, {
+    lwd: true, arrows: ["1 segments", "1 segments", "1 arrow"], border: [true, 0, 2], text: [false, true], margins: [true, true],
+    layout: [true, true], usr: true, axis: [true, true], box: true, clipped: [true, false, true], nan: [2, true, false], huge: true,
+  });
+});
