@@ -1423,10 +1423,11 @@ export function createNotebook(root, opts = {}) {
         kernel?.ran?.add(cell.id);
         kernel?.ended?.set(cell.id, ending(info));
         if (reactive()) refreshSkipped();
-        // (R (GNU R), the fallback runtime: R has no def/use analysis yet, so the cells below one that ran may now
-        //  compute something else: their outputs are marked stale, never left looking current. Run all freshens them in
-        //  order)
-        if (mode === "gnur") {
+        // (R (GNU R), the fallback runtime, outside the reactive notebook (no def/use analysis to say which cells read
+        //  what it changed): the cells below one that ran may now compute something else, so their outputs are marked
+        //  stale, never left looking current. Run all freshens them in order. In the reactive notebook the scheduler
+        //  says which.)
+        if (mode === "gnur" && !reactive()) {
           const all = cells();
           for (const c of all.slice(all.indexOf(cell) + 1)) {
             if (c.el.classList.contains("stale") || c.el.classList.contains("running") || c.el.classList.contains("queued")) continue;
