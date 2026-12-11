@@ -1654,6 +1654,7 @@ export function hashExact(x: any): any {
   if (isPyInt(x)) return normBig(hashIntExact(x));
   if (typeof x === "number" || x instanceof FloatBox) {
     const v = fv(x)!;
+    if (x instanceof FloatBox && Number.isNaN(v)) return objectHash(x);
     if (!Number.isFinite(v) || (isInt(v) && Math.abs(v) < 2 ** 52)) return hashFloat(v);
     if (isInt(v)) return normBig(hashIntExact(BigInt(v)));
     return normBig(hashFloatExact(v));
@@ -1749,7 +1750,7 @@ export function hashAny(x: any): number {
   }
   // (None's hash: CPython 3.12+'s constant 0xFCA86420, as tuples and sets of None mix it)
   if (x === null) return 0xfca86420;
-  if (x instanceof FloatBox) return hashFloat(x.v);
+  if (x instanceof FloatBox) return Number.isNaN(x.v) ? objectHash(x) : hashFloat(x.v);
   if (Array.isArray(x) && (x as any).$cls === undefined) {
     if ((x as any).$t !== true) raise(T.TypeError, "unhashable type: 'list'");
     return hashTuple(x);

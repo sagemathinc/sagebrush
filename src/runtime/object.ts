@@ -1057,7 +1057,7 @@ export function selfChecked(f: any): any {
   // class body's __hash__ = str.__hash__; of the other arguments only the
   // str values STR_VALUE_ARGS names, any other passed as it is; __format__
   // takes the instance itself, an empty spec being str(self), as CPython's)
-  const prim = (cls === T.str || cls === T.int || cls === T.float) && f.__name__ !== "__format__";
+  const prim = (cls === T.str || cls === T.int || cls === T.float) && f.__name__ !== "__format__" && !(cls === T.float && f.__name__ === "__hash__");
   const valueArgs = cls === T.str ? STR_VALUE_ARGS[f.__name__] : undefined;
   const valueKeywords = cls === T.str ? STR_VALUE_KEYWORDS[f.__name__] : undefined;
   // (argument i, self being 0, as passed on)
@@ -1988,12 +1988,16 @@ function primitiveKey(k: any): any {
     case "object":
       if (k === null) return null;
       if (k instanceof FloatBox) {
+        if (Number.isNaN(k.v)) return undefined;
         const v = k.v + 0;
         return Number.isSafeInteger(v) ? v : Number.isFinite(v) ? BigInt(v) : v;
       }
       // A str/int/float subclass keeping the base __hash__ and __eq__ is
       // the same key as its value.
-      if (k instanceof PrimBox && lookupType(k.$cls, "__hash__")?.$unboxing === true && lookupType(k.$cls, "__eq__")?.$unboxing === true) return primitiveKey(k.$v);
+      if (k instanceof PrimBox && lookupType(k.$cls, "__hash__")?.$unboxing === true && lookupType(k.$cls, "__eq__")?.$unboxing === true) {
+        const v = k.$v instanceof FloatBox ? k.$v.v : k.$v;
+        return typeof v === "number" && Number.isNaN(v) ? undefined : primitiveKey(k.$v);
+      }
   }
   return undefined;
 }
