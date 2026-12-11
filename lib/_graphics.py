@@ -795,6 +795,9 @@ class Line(Primitive):
                 ' stroke-dasharray="%s"' % dash if dash else "",
                 ' stroke-opacity="%s"' % _fmt(o["alpha"]) if o.get("alpha") is not None else "")
         if o.get("marker"):
+            if o.get("later") is not None and float(o.get("markersize", 3.5) or 0) > 0:
+                # (what matplotlib refuses when it draws the markers, of a size above 0: a step line's markevery)
+                raise o["later"][0](*o["later"][1:])
             # (a step line's markers at its data points, not its steps' corners)
             mx, my = getattr(self, "marker_xs", None), getattr(self, "marker_ys", None)
             out += _markers(P, self.xs if mx is None else mx, self.ys if my is None else my, o.get("marker"),
@@ -832,7 +835,8 @@ class Points(Primitive):
 
     def svg(self, P):
         o = self.options
-        if o.get("later") is not None:  # (what matplotlib refuses when it draws the markers: a step line's markevery)
+        if o.get("later") is not None and float(o.get("size", 3.5) or 0) > 0:
+            # (what matplotlib refuses when it draws the markers, of a size above 0: a step line's markevery)
             raise o["later"][0](*o["later"][1:])
         # (a step line's markers at its data points, not its steps' corners)
         mx, my = getattr(self, "marker_xs", None), getattr(self, "marker_ys", None)

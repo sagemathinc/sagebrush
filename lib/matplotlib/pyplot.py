@@ -436,7 +436,13 @@ def _given_rows(v):
     if flat and all(num(u) for u in flat) and any(isinstance(u, (float, np.floating)) for u in flat):
         conv = float
     elif flat and all(num(u) for u in flat):
-        conv = int
+        lo, hi = min(int(u) for u in flat), max(int(u) for u in flat)
+        if -2 ** 63 <= lo and hi < 2 ** 63:
+            conv = int  # (an int64 array)
+        elif -2 ** 63 <= lo and hi < 2 ** 64:
+            conv = float  # (past int64 (uint64, or signed too): read back as floats, as matplotlib's step line)
+        else:
+            return rows  # (past 64 bits: an object array, the values as given)
     else:
         return rows
     return [[conv(u) for u in r] if isinstance(r, list) else conv(r) for r in rows]
@@ -473,7 +479,8 @@ def _markevery_indices(n, every):
         return idx[every].tolist()
     if np.iterable(every):
         try:
-            return np.atleast_1d(idx[every]).tolist()
+            # (a range, a fancy index to NumPy, as a list here)
+            return np.atleast_1d(idx[list(every) if isinstance(every, range) else every]).tolist()
         except Exception as err:  # (IndexError, ValueError; this numpy's refusals of what it can't index with too)
             raise ValueError("markevery=%r is iterable but not a valid numpy fancy index" % (every,)) from err
     raise ValueError("markevery=%r is not a recognized value" % (every,))

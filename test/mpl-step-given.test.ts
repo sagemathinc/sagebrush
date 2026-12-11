@@ -79,3 +79,22 @@ print([int(v) for v in ax.step([0, 1], [[2**53 + 1, 1], [2**53 + 3, 2]])[0].get_
   assert.equal(out, "6\n2\n" + "[('float', 0.1), ('float', 0.3), ('float', 0.3), ('float', 0.5)]\n".repeat(2) +
     "[('float', 9007199254740992.0), ('float', 0.5)]\n[9007199254740993, 9007199254740995]\n");
 });
+
+test("step's markevery as a range, a line with markers refusing a bad selector when drawn, zero-size markers drawing; values past int64 floats", () => {
+  // (Matplotlib 3.11.1: range(1, 4, 2) markers [1, 3] with 'o-' and 'o'; 'o-' with [10] ValueError when saved; 'o' with
+  // markersize=0 and [10] saved; [[2**63 + 1, 1], [-1, 2]] and [2**63 + 1, 5] read back as floats)
+  const out = run(["-c", `import matplotlib.pyplot as plt, io
+def go(fmt, **kw):
+    fig, ax = plt.subplots()
+    l = ax.step([0, 1, 2, 3], [1, 4, 2, 3], fmt, **kw)[0]
+    try:
+        fig.savefig(io.StringIO(), format="svg")
+        return [int(v) for v in l._prim.marker_xs]
+    except ValueError:
+        return "ValueError"
+print(go("o-", markevery=range(1, 4, 2)), go("o", markevery=range(1, 4, 2)), go("o-", markevery=[10]), go("o", markersize=0, markevery=[10]))
+fig, ax = plt.subplots()
+print([type(v).__name__ for v in ax.step([0, 1], [[2**63 + 1, 1], [-1, 2]])[0].get_ydata()],
+      [type(v).__name__ for v in ax.step([0, 1], [2**63 + 1, 5])[0].get_ydata()])`]);
+  assert.equal(out, "[1, 3] [1, 3] ValueError []\n['float', 'float'] ['float', 'float']\n");
+});
