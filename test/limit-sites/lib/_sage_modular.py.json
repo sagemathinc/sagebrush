@@ -164,6 +164,11 @@
   "owner": "modular forms (Sage mode)",
   "reason": "spaces with a nontrivial character: their bases need the engine's forms over Q(chi), not available yet; refused, never a wrong basis"
  },
+ "lib/_sage_modular.py :: _QSpace.sturm_bound :: raise NotImplementedError(\"the Sturm bound of two spaces is not implemented\") #0": {
+  "class": "none",
+  "owner": "modular forms",
+  "reason": "Sage's own NotImplementedError for the Sturm bound of two spaces (audit B1357); refuses nothing for size"
+ },
  "lib/_sage_modular.py :: _dims :: raise NotImplementedError(\"weight 1 with a character: not yet\") #0": {
   "class": "coverage",
   "owner": "modular forms (Sage mode)",

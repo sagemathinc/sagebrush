@@ -1303,7 +1303,30 @@ class Gamma0Methods:
             (2, 24, 7)
         """
         from sage_all import Integer
-        return Integer(-(-int(weight) * _gamma0_index(self._N) // 12))
+        if isinstance(weight, (str, bytes)):
+            raise TypeError("unsupported operand parent(s) for *: '<class 'str'>' and 'Integer Ring'")
+        from fractions import Fraction
+        import math
+        # (as Sage, (weight * index / 12).ceil() in the weight's own arithmetic: a weight of 9/2 was
+        # truncated to 4 (audit B1357), and RR('3.2') at level 29 is 8, its product being 8.0 there, not 9;
+        # a Python float has no ceil(), Sage's AttributeError; Codex review of #9592. An integer or a
+        # rational exactly)
+        idx = _gamma0_index(self._N)
+        if isinstance(weight, (int, Fraction)) and not isinstance(weight, bool):
+            return Integer(math.ceil(Fraction(weight) * idx / 12))
+        if type(weight) is float:
+            raise AttributeError("'float' object has no attribute 'ceil'")
+        r = weight * idx / 12
+        if hasattr(r, "lower") and hasattr(r, "upper") and "Interval" in type(r).__name__:
+            # (an interval's ceiling, when both its ends have the same one, as Sage's RIF(4) gives 10)
+            lo, hi = math.ceil(Fraction(r.lower().exact_rational())), math.ceil(Fraction(r.upper().exact_rational()))
+            if lo != hi:
+                raise ValueError("interval does not have a unique ceiling")
+            return Integer(lo)
+        c = getattr(r, "ceil", None)
+        if c is None:
+            raise AttributeError("'%s' object has no attribute 'ceil'" % type(r).__name__)
+        return Integer(c())
 
     projective_index = index
 

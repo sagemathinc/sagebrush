@@ -2126,7 +2126,8 @@ class _QSpace:
         return self.dimension()
 
     def q_expansion_basis(self, prec=None):
-        """The q-expansions of the basis to precision prec (6 by default).
+        """The q-expansions of the basis to precision prec (by default
+        Sage's, max(6, floor(1.2 d) + 3) for a space of dimension d).
 
         EXAMPLES::
 
@@ -2138,21 +2139,34 @@ class _QSpace:
             sage: CuspForms(11, 2).q_expansion_basis(1)
             [O(q^1)]
         """
-        prec = 6 if prec is None else _prec_arg(prec)
+        if prec is None:
+            # (Sage's default for a space of dimension d, max(6, floor(1.2 d) + 3): CuspForms(6, 10) to
+            # O(q^11), CuspForms(1, 72) to O(q^10); a fixed 6 showed CuspForms(6, 10)'s row 5 as O(q^6),
+            # audit B1357 and the Codex review of #9592. Should a row still show as zero (Sage goes further
+            # for some Eisenstein spaces), the Sturm bound, where every row shows)
+            d = self.dimension()
+            prec = max(6, 6 * d // 5 + 3)
+            if any(not any(r[:prec]) for r in self._qrows(prec)):
+                prec = max(prec, self.sturm_bound())
+        else:
+            prec = _prec_arg(prec)
         return _Basis(_series(r, prec) for r in self._qrows(max(prec, 1)))
 
     def sturm_bound(self, M=None):
         """Sage's Sturm bound: forms in the space are determined by their
-        q-expansions to this precision (with M, also those of M).
+        q-expansions to this precision (Sage does not implement the bound
+        for a second space M).
 
         EXAMPLES::
 
             sage: CuspForms(11, 2).sturm_bound(), CuspForms(37, 2).sturm_bound(), ModularForms(1, 12).sturm_bound()
             (3, 8, 2)
         """
+        if M is not None:
+            # (as Sage: the larger of the two bounds was too small for forms of two spaces, audit B1357)
+            raise NotImplementedError("the Sturm bound of two spaces is not implemented")
         A = self._amb()
-        b = _sturm_bound(A._N, A._k)
-        return b if M is None else max(b, M.sturm_bound())
+        return _sturm_bound(A._N, A._k)
 
     def hecke_matrix(self, n):
         """The matrix of T_n on the basis: its rows are the images of the basis elements.
