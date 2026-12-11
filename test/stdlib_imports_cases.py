@@ -289,3 +289,53 @@ with tempfile.TemporaryDirectory() as a0, tempfile.TemporaryDirectory() as b0:
     except FileNotFoundError as e:
         print("iterdir gone: FileNotFoundError", e.errno)
     del sys.path[:2]
+    # (a portion added later is taken whatever else is beside it: a directory named ns.py or ns/__init__.py is no
+    # module, as CPython's finder takes only a file; and an entry of a str subclass is a directory as its str is)
+    class PathStr(str):
+        pass
+    for blocker in ("shadow_ns.py", os.path.join("shadow_ns", "__init__.py"), None):
+        with tempfile.TemporaryDirectory() as c0, tempfile.TemporaryDirectory() as d0:
+            c, d = os.path.realpath(c0), os.path.realpath(d0)
+            for root, name, text in ((c, "shared.txt", "old"), (d, "shared.txt", "new"), (d, "added.txt", "")):
+                os.makedirs(os.path.join(root, "shadow_ns"), exist_ok=True)
+                with open(os.path.join(root, "shadow_ns", name), "w") as f:
+                    f.write(text)
+            sys.path.insert(0, c)
+            sys.modules.pop("shadow_ns", None)
+            import shadow_ns
+            if blocker is not None:
+                os.makedirs(os.path.join(d, blocker))
+            sys.path.insert(0, PathStr(d) if blocker is None else d)
+            for _ in range(2):
+                try:
+                    p = importlib.resources.files(shadow_ns)
+                    print("shadow", blocker is not None and blocker.replace(os.sep, "/"), [c.name for c in p.iterdir()],
+                          (p / "shared.txt").read_text())
+                except Exception as e:
+                    print("shadow", type(e).__name__)
+            if blocker is None:
+                with open(os.path.join(d, "shadow_ns", "sub.py"), "w") as f:
+                    f.write("v = 1")
+                import shadow_ns.sub
+                print("shadow sub", shadow_ns.sub.v)
+            del sys.path[:2]
+            sys.modules.pop("shadow_ns", None)
+            sys.modules.pop("shadow_ns.sub", None)
+    # (nor is a directory named mod.py or pkg/__init__.py a module to import: the namespace package, or the package)
+    with tempfile.TemporaryDirectory() as c0:
+        c = os.path.realpath(c0)
+        for rel in ("dir_mod.py", "dir_mod/f.txt", "dir_pkg/__init__.py/x", "dir_pkg/f.txt"):
+            os.makedirs(os.path.join(c, rel) if not rel.endswith(".txt") else os.path.join(c, os.path.dirname(rel)), exist_ok=True)
+            if rel.endswith(".txt"):
+                with open(os.path.join(c, rel), "w") as f:
+                    f.write(rel[:3])
+        sys.path.insert(0, PathStr(c))
+        sys.path.insert(0, b"/nonexistent")
+        sys.path.insert(0, 5)
+        for name in ("dir_mod", "dir_pkg"):
+            try:
+                m = importlib.import_module(name)
+                print(name, getattr(m, "__file__", None), (importlib.resources.files(m) / "f.txt").read_text())
+            except Exception as e:
+                print(name, type(e).__name__)
+        del sys.path[:3]

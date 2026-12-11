@@ -231,3 +231,12 @@ late []
 late invalidated ['late.txt']
 iterdir ['one.txt', 'two.txt']
 iterdir gone: FileNotFoundError 2
+shadow shadow_ns.py ['added.txt', 'shared.txt'] new
+shadow shadow_ns.py ['added.txt', 'shared.txt'] new
+shadow shadow_ns/__init__.py ['__init__.py', 'added.txt', 'shared.txt'] new
+shadow shadow_ns/__init__.py ['__init__.py', 'added.txt', 'shared.txt'] new
+shadow False ['added.txt', 'shared.txt'] new
+shadow False ['added.txt', 'shared.txt'] new
+shadow sub 1
+dir_mod None dir
+dir_pkg None dir
