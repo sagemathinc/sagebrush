@@ -9,8 +9,7 @@ for f in (lambda: torch.tensor([1.0], requires_grad=True), lambda: torch.zeros(2
           lambda: torch.tensor([1.0], device="cuda"), lambda: torch.device("mps"), lambda: torch.nn,
           lambda: torch.optim, lambda: torch.randn(3), lambda: torch.manual_seed(0), lambda: torch.nonexistent,
           lambda: torch.as_tensor(torch.tensor([1]), device="cuda"), lambda: torch.rand_like(torch.ones(1)),
-          lambda: torch.ones(2).uniform_(), lambda: torch.utils,
-          lambda: torch.where(torch.tensor([True]), torch.tensor([1.0]), 0.0)):
+          lambda: torch.ones(2).uniform_(), lambda: torch.utils):
     try:
         print(f())
     except Exception as e:

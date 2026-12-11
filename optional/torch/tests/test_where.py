@@ -45,3 +45,5 @@ for d in (torch.uint16, torch.uint32, torch.uint64):
             print(f())
         except Exception as e:
             print(type(e).__name__, e)
+# (the three-argument form by keyword, input also as self)
+print(torch.where(c, input=c, other=~c), torch.where(condition=c, self=1, other=c), torch.where(c, 2.5, other=0))

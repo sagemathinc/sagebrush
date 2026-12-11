@@ -11,6 +11,7 @@
     "modules": [
       "torch",
       "torch._torch_license",
+      "torch._torch_ops",
       "torch._torch_str",
       "torch.nn",
       "torch.optim",
@@ -21,8 +22,9 @@
   "private_prefix": "_torch_",
   "distribution": "torch",
   "files": {
-    "py/torch/__init__.py": "b1da9fd470095ee88325e485e4930f032c15b9f08501cd5ff252da4241801c61",
+    "py/torch/__init__.py": "2daf5952cb194c54503018f0286493107f20f1d30b4cd15be0589813a5006050",
     "py/torch/_torch_license.py": "04147462ab31dbe625571afea18cd1cd2fd77e6d461029444854becf550f04d6",
+    "py/torch/_torch_ops.py": "5f331f40576d235148877b364526ea0675910c12b71318bca7ec0dc1818a4963",
     "py/torch/_torch_str.py": "13c48ef0d777f3764934a3984431af28ed221b50852c43853eb99e109029a45c",
     "py/torch/nn/__init__.py": "3848609cd126f1a42e5267c78ed096759d37b43b548ea477e600b8741f280ac9",
     "py/torch/optim/__init__.py": "076973037688083aa0b4768a91d21a6760082649195f63eb3cd65394143aa3db",

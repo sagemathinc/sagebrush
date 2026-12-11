@@ -13,7 +13,6 @@ NotImplementedError the device 'cuda' is not in Sagebrush's torch (CPU tensors w
 NotImplementedError torch.rand_like is not in Sagebrush's torch (CPU tensors without autograd only)
 NotImplementedError Tensor.uniform_ (PyTorch's random streams) is not in Sagebrush's torch (CPU tensors without autograd only)
 NotImplementedError torch.utils is not in Sagebrush's torch (CPU tensors without autograd only)
-NotImplementedError torch.where(condition, input, other) is not in Sagebrush's torch yet (torch.where(condition) is)
 NotImplementedError torch.nn.Linear is not in Sagebrush's torch (CPU tensors without autograd only)
 NotImplementedError torch.optim.SGD is not in Sagebrush's torch (CPU tensors without autograd only)
 False None tensor([1., 2.]) tensor([1., 2.]) False

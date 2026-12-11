@@ -129,3 +129,7 @@ NotImplementedError "nonzero_count_cpu" not implemented for 'UInt32'
 NotImplementedError "nonzero_count_cpu" not implemented for 'UInt64'
 NotImplementedError "nonzero_count_cpu" not implemented for 'UInt64'
 NotImplementedError "nonzero_count_cpu" not implemented for 'UInt64'
+tensor([[True, True],
+        [True, True]]) tensor([[1, 0],
+        [0, 1]]) tensor([[2.5000, 0.0000],
+        [0.0000, 2.5000]])
