@@ -614,6 +614,8 @@ export async function runReplay(a, d, file, { log = console.log } = {}) {
       //  started head before it returns, so the live pass never starts beside replay runs (cx16 on #9917))
       let spentNow, waiting;
       try { spentNow = await d.spentSince(progress.since); waiting = d.deployWaiting?.(); } catch (e) { stopped ??= `a spend or deploy read failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 120)}`; return; }
+      // (a spend that isn't a finite number is a read that failed, never "nothing spent" (sec2 on #10395))
+      if (!Number.isFinite(spentNow)) { stopped ??= "a spend or deploy read failed: the spend isn't a number"; return; }
       if (spentNow >= header.usd_cap) { stopped ??= `the cap ($${header.usd_cap}) is reached`; return; }
       // (the heads in flight and the new one, each at its worst (RUN_RESERVE_USD, as a live lane reserves), must fit both
       //  in what's left of usd_cap and in the day's budget left: the workers' own check only refuses once a day is spent,
@@ -623,7 +625,7 @@ export async function runReplay(a, d, file, { log = console.log } = {}) {
       // (the reserve counted after the last await, with the heads in flight as they are now: no await between it and the
       //  head's admission below, so two lanes can't both pass on the same count)
       const need = RUN_RESERVE_USD * (active + 1);
-      if (header.usd_cap - spentNow < need) {
+      if (!(header.usd_cap - spentNow >= need)) {
         if (active > 0) { await new Promise((r) => waiters.push(r)); continue; }
         stopped ??= `the cap ($${header.usd_cap}) would be passed`; return;
       }

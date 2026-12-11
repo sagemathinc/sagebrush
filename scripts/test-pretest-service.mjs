@@ -1198,6 +1198,13 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
       const mW = mk();
       const rW2 = await S.runReplay({ out }, mW.d, write({ ...head, usd_cap: 3 * R - 0.01 }, [1, 2, 3, 4]), { log: () => {} });
       ok(mW.most() === 2, `what's left of usd_cap holds the heads in flight at their reserve: 2 at once under a cap just short of 3 (${mW.most()}, ${rW2.ran} run)`);
+      // (sec2 on #10395: a spend that isn't a finite number fails closed, as a failed read: none starts, not done)
+      for (const v of [NaN, undefined, "3", Infinity]) {
+        const mNaN = mk({ d: { spentSince: async () => v } });
+        const fNaN = write(head, [31, 32]);
+        const rNaN = await S.runReplay({ out }, mNaN.d, fNaN, { log: () => {} });
+        ok(mNaN.ran.length === 0 && /read failed/.test(rNaN.stopped ?? "") && !existsSync(join(dR, S.REPLAY_DONE(S.readReplay(fNaN).sha256))), `a spend of ${String(v)}: none starts, not marked done`);
+      }
     }
     const m4 = mk({ cost: 25 });
     const r4 = await S.runReplay({ out }, m4.d, write({ ...head, usd_cap: 50, lanes: 1 }, [1, 2, 3, 4]), { log: () => {} });
