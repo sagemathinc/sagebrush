@@ -4139,9 +4139,10 @@ print(json.dumps(out))
     "refused", "refused", "refused", "missing observations in cov/cor", "no complete element pairs", "'x' is empty", "refused"]);
 });
 
-// (the checks for missing observations read a matrix's or data frame's storage in place: a 70,000-row input, all NA
-// or all complete, allocates no copy of its rows; measured with tracemalloc around cor's and cov's check alone)
-test("cor() and cov() of a large matrix or data frame check for missing observations without copying rows", () => {
+// (the checks for missing observations read a matrix's or data frame's storage in place: a 70,000-row or a
+// 70,000-column input, all NA or all complete, allocates nothing per row or per column; measured with tracemalloc
+// around cor's and cov's check alone)
+test("cor() and cov() of a large matrix or data frame check for missing observations without copying rows or columns", () => {
   const src = `
 import json, sys, tracemalloc
 sys.path.insert(0, "lib")
@@ -4153,6 +4154,15 @@ s = Session(lambda t: None, lambda t: None)
 N = 70000
 for e in parse("m <- matrix(NA_real_, %d, 1); m2 <- matrix(1, %d, 2); d <- data.frame(a = rep(NA_real_, %d)); d2 <- data.frame(a = rep(1, %d), b = rep(2L, %d))" % ((N,) * 5)):
     s.evaluate(e)
+# (and the wide shapes: one row of N columns, as a matrix and as a data frame, all NA or all complete; and no rows)
+from _rill.values import RList, RVector
+def wide(v):
+    attrs = {"names": RVector("character", ["V%d" % k for k in range(N)]), "class": RVector("character", ["data.frame"]),
+             "row.names": RVector("integer", [1])}
+    return RList([RVector("double", [v]) for _ in range(N)], attrs)
+for e in parse("w <- matrix(NA_real_, 1, %d); w2 <- matrix(1, 1, %d); z <- matrix(numeric(0), 0, %d)" % (N, N, N)):
+    s.evaluate(e)
+s.globals["wd"], s.globals["wd2"] = wide(None), wide(1.0)
 mem.SMALL_BYTES = 0
 real = S._two
 peak = [0]
@@ -4166,7 +4176,10 @@ def measured(*a):
 S._two = measured
 out = []
 for code in ('cor(m, use = "all.obs")', 'cov(m, use = "complete.obs")', 'cor(d, use = "all.obs")', 'cov(d, use = "complete.obs")',
-             'cor(m2, use = "all.obs")', 'cor(m2, use = "complete.obs")', 'cov(d2, use = "all.obs")', 'cor(d2, use = "complete.obs")'):
+             'cor(m2, use = "all.obs")', 'cor(m2, use = "complete.obs")', 'cov(d2, use = "all.obs")', 'cor(d2, use = "complete.obs")',
+             'cor(w, use = "all.obs")', 'cov(w, use = "complete.obs")', 'cor(wd, use = "all.obs")', 'cov(wd, use = "complete.obs")',
+             'cor(w2, use = "all.obs")', 'cov(w2, use = "complete.obs")', 'cor(wd2, use = "all.obs")', 'cov(wd2, use = "complete.obs")',
+             'cor(z, use = "all.obs")', 'cov(z, use = "complete.obs")'):
     tree = parse(code)[0]
     peak[0] = 0
     try:
@@ -4183,8 +4196,10 @@ print(json.dumps(out))
   assert.equal(r.status, 0, r.stderr);
   const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
   assert.deepEqual(got.map((g: any) => g[1]), ["missing observations in cov/cor", "no complete element pairs",
-    "missing observations in cov/cor", "no complete element pairs", "refused", "refused", "refused", "refused"]);
+    "missing observations in cov/cor", "no complete element pairs", "refused", "refused", "refused", "refused",
+    "missing observations in cov/cor", "no complete element pairs", "missing observations in cov/cor", "no complete element pairs",
+    "refused", "refused", "refused", "refused", "'x' is empty", "no complete element pairs"]);
   for (const [code, , peak] of got) {
-    assert.ok(peak < 64 * 1024, `${code}: allocated ${peak} bytes while checking ${70000} rows`);
+    assert.ok(peak < 64 * 1024, `${code}: allocated ${peak} bytes while checking 70,000 rows or columns`);
   }
 });
