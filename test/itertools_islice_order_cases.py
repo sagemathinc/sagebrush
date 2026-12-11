@@ -51,3 +51,9 @@ for stop in [-1, -2, 2**63, 2**63 - 1]:
         print('stop-boundary', stop, list(islice([], stop)))
     except ValueError as e:
         print('stop-boundary', stop, type(e).__name__, str(e))
+
+# When both bounds fail conversion, the stop diagnostic takes precedence.
+try:
+    islice([], 'a', 'b')
+except ValueError as e:
+    print('both-invalid', type(e).__name__, str(e))
