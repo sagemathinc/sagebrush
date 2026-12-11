@@ -212,10 +212,9 @@ test("outer", async (t) => { await t.test("inner flake", () => { throw new Error
     const packed = wrap(weighted, { shard: "3/4", env: { SB_TEST_WEIGHTS: weightsFile } });
     assert.equal(packed.status, 0, packed.out + packed.err);
     assert.deepEqual(packed.ok, ["weighted wa"], "shard 3 of 4 by SB_TEST_WEIGHTS's seconds");
-    const everyNth = wrap(weighted, { shard: "3/4", env: { SB_TEST_WEIGHTS: join(dir, "no-weights.json") } });
-    assert.equal(everyNth.status, 0, everyNth.out + everyNth.err);
-    assert.deepEqual(everyNth.ok, ["weighted wc"], "no weights file: shard 3 of 4 is every 4th file from the 3rd");
-    assert.match(everyNth.err, /quarantine: no shard weights \(ENOENT\): every 4th file/);
+    // (the contrast, without running a weightless shard: since #6574 a shard that can't read the weights fails, checked
+    // below; with no weights the packer would put wc, the every 4th file from the 3rd, in shard 3, so wa came from them)
+    assert.deepEqual(shardFiles(weighted.map(at), [3, 4]), [at("wc.test.mjs")], "no weights: shard 3 of 4 would be wc, so the weights put wa there");
     n += 3;
     // (and with SB_TEST_WEIGHTS unset, as in CI, the committed weights reach it: four of its files, in path order, with
     // distinct seconds (so one per shard, whatever the slots) whose shard 3 by weight isn't the every-Nth one)
