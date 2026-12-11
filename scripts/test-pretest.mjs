@@ -1442,6 +1442,62 @@ try {
   } finally { rmSync(d6, { recursive: true, force: true }); }
 }
 
+// ---- the spend ledger: a delete GCP accepted but hadn't done (PENDING) doesn't end the run's spend; a whole listing
+// begun after it that no longer shows the VM does (#6309)
+{
+  const d8 = mkdtempSync(join(tmpdir(), "pretest-ledger-"));
+  try {
+    const T0 = Date.parse("2026-12-10T01:00:00Z"), name = "pretest-w-6309-a-0";
+    const ops = (L) => readFileSync(L, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).map((l) => `${l.op}@${(l.at - T0) / 60_000}`).join(" ");
+    const mk = (del, tag) => {
+      const L = join(d8, `${tag}.jsonl`), s = { t: T0, listed: true, broken: false };
+      writeFileSync(L, JSON.stringify({ op: "create", name, zone: "us-central1-a", type: "n2d-standard-4", at: T0 }) + "\n");
+      const api = async (method, path) => {
+        if (method === "GET" && path.startsWith("/aggregated/instances")) return s.broken ? { status: 200, json: null } : { status: 200, json: { items: s.listed ? { "zones/us-central1-a": { instances: [{ name, status: "STOPPING" }] } } : {} } };
+        if (method === "DELETE") return del;
+        return { status: 404, json: {} };
+      };
+      s.vm = pretestVm({ api, now: () => s.t, sleep: async () => {}, spawn: () => { throw new Error("no spawn"); }, tmp: join(d8, "k"), ledger: L });
+      s.L = L;
+      return s;
+    };
+    const left = async (s) => Math.round((await s.vm.capacity()).dayUsdLeft * 1e6) / 1e6;
+    const p = mk({ status: 200, json: { status: "PENDING" } }, "pending");
+    p.t = T0 + 60_000; await p.vm.destroy(name);
+    p.t = T0 + 3_600_000;
+    const l1 = await left(p);
+    ok(l1 === 39.955 && ops(p.L) === "create@0 deleting@1", `a PENDING delete, the VM still listed an hour on: billed the whole hour, $0.045 of $40 (${l1}; ${ops(p.L)})`);
+    p.listed = false; p.broken = true; p.t = T0 + 5_400_000;
+    let threw = false;
+    try { await p.vm.live(); } catch { threw = true; }
+    ok(threw && ops(p.L) === "create@0 deleting@1", "... a listing that can't be read proves nothing: the run stays open");
+    p.broken = false; p.t = T0 + 7_200_000;
+    const l2 = await left(p);
+    p.t = T0 + 9_000_000;
+    const l3 = await left(p);
+    ok(l2 === 39.91 && l3 === 39.91 && ops(p.L) === "create@0 deleting@1 delete@120", `... a listing that answered without it ends the run then, once (${l2}, ${l3}; ${ops(p.L)})`);
+    // (gone at once: a 404, or an operation already DONE without an error)
+    for (const [what, del] of [["a 404", { status: 404, json: {} }], ["a DONE operation", { status: 200, json: { status: "DONE" } }]]) {
+      const g = mk(del, what.replace(/\W/g, ""));
+      g.t = T0 + 60_000; await g.vm.destroy(name);
+      g.t = T0 + 3_600_000;
+      const lg = await left(g);
+      ok(lg === 39.99925 && ops(g.L) === "create@0 delete@1", `${what} to the DELETE ends the run at once (${lg}; ${ops(g.L)})`);
+    }
+    const e = mk({ status: 200, json: { status: "DONE", error: { errors: [{ code: "RESOURCE_IN_USE" }] } } }, "doneerror");
+    e.t = T0 + 60_000; await e.vm.destroy(name);
+    e.t = T0 + 3_600_000;
+    const le = await left(e);
+    ok(le === 39.955 && ops(e.L) === "create@0 deleting@1", `a DONE operation with an error, the VM still listed: the run stays open (${le}; ${ops(e.L)})`);
+    // (a listing that began before the delete was asked for proves nothing about it)
+    const b = mk(null, "before");
+    b.listed = false;
+    writeFileSync(b.L, JSON.stringify({ op: "deleting", name, zone: "us-central1-a", at: T0 + 120_000 }) + "\n", { flag: "a" });
+    b.t = T0 + 60_000; await b.vm.live();
+    ok(ops(b.L) === "create@0 deleting@2", `a listing begun before the delete's ask closes nothing (${ops(b.L)})`);
+  } finally { rmSync(d8, { recursive: true, force: true }); }
+}
+
 // ---- a worker's detail reaches runs.jsonl (recorded) only: never the line a train's check posts, nor the log's details
 {
   const errResult = Buffer.from(JSON.stringify({ v: 1, tree: T, error: "merge", detail: "merge-tree failed: secret-ish " + "Q".repeat(45), failed: true, jobs: [] }));

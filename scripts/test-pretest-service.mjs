@@ -605,6 +605,9 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
       const logs9 = [], recs9 = [];
       const n9 = await S.reapOrphans(v9, { started: T0, log: (l) => logs9.push(l), record: (o) => recs9.push(o), sleep: async () => {} });
       ok(n9.length === 0 && recs9.length === 0 && lists === 2 + S.REAP_CONFIRM_TRIES && logs9.some((l) => /couldn't be read to confirm/.test(l)), `a listing with the worker's zone UNREACHABLE confirms no reap: none counted, no record (${n9.length}, ${recs9.length})`);
+      // (#6309, #6358: nor does it end the worker's spend: the ledger has the delete asked for, never done)
+      const ops9 = readFileSync(join(d9, "l.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l).op);
+      ok(JSON.stringify(ops9) === JSON.stringify(["deleting"]), `... and the spend ledger has the delete only asked for, the run still open (${ops9})`);
     } finally { rmSync(d9, { recursive: true, force: true }); }
   }
 }

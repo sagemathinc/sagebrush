@@ -184,6 +184,8 @@ export function pretestVm(opts = {}) {
   async function live() {
     const out = [];
     let tok = "";
+    // (the listing's start: a delete asked for by then and not listed is proven, below)
+    const asked = now();
     do {
       const r = await api("GET", `/aggregated/instances?filter=${encodeURIComponent('name eq "pretest-w-.*"')}${tok ? `&pageToken=${encodeURIComponent(tok)}` : ""}`);
       if (r.status !== 200) throw new VmError("api", `list ${r.status}${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
@@ -199,19 +201,39 @@ export function pretestVm(opts = {}) {
       for (const [z, v] of Object.entries(r.json?.items ?? {})) for (const i of v.instances ?? []) if (NAME.test(i.name)) out.push({ name: i.name, zone: z.split("/").pop(), status: i.status, labels: { ...(i.labels ?? {}) }, created: Date.parse(i.creationTimestamp ?? "") });
       tok = r.json?.nextPageToken ?? "";
     } while (tok);
+    // (a delete GCP accepted but hadn't done (a PENDING operation) is only asked for: its run is closed in the ledger here,
+    //  once a whole listing that began after the ask no longer shows the VM (#6309). A ledger that can't be read is
+    //  capacity()'s error, never the listing's)
+    try {
+      const listed = new Set(out.map((v) => v.name)), done = new Set();
+      for (const r of ledgerRuns().values()) {
+        if (r.end !== null || r.asked === null || r.asked > asked || listed.has(r.name) || done.has(r.name)) continue;
+        done.add(r.name);
+        record({ op: "delete", name: r.name, zone: r.zone, at: now() });
+      }
+    } catch { /* (a run left open is counted to its lifetime limit: never less spend) */ }
     return out;
   }
 
-  /** Spend today (UTC), from the ledger: started VMs counted to their delete, or to now while live. */
-  function spentToday() {
-    const day = new Date(now()).toISOString().slice(0, 10);
-    const start = Date.parse(`${day}T00:00:00Z`);
+  /** The ledger's runs: each create, its end (a delete record: the VM gone) and its first delete still in progress
+   *  (asked: a "deleting" record, which never ends a run). */
+  function ledgerRuns() {
     const runs = new Map();
     for (const l of ledgerLines()) {
       if (!Number.isFinite(l?.at)) throw new VmError("capacity", "a ledger record without a time: no budget");
-      if (l.op === "create") runs.set(l.name + "@" + l.at, { ...l, end: null });
+      if (l.op === "create") runs.set(l.name + "@" + l.at, { ...l, end: null, asked: null });
       if (l.op === "delete") for (const r of runs.values()) if (r.name === l.name && r.end === null) r.end = l.at;
+      if (l.op === "deleting") for (const r of runs.values()) if (r.name === l.name && r.end === null) r.asked ??= l.at;
     }
+    return runs;
+  }
+
+  /** Spend today (UTC), from the ledger: started VMs counted to their delete, or to now while live (a delete only
+   *  asked for, still in progress, is live). */
+  function spentToday() {
+    const day = new Date(now()).toISOString().slice(0, 10);
+    const start = Date.parse(`${day}T00:00:00Z`);
+    const runs = ledgerRuns();
     let usd = 0;
     for (const r of runs.values()) {
       // (a run with no delete record ended at its lifetime limit at the latest: GCP deletes it then)
@@ -456,7 +478,10 @@ export function pretestVm(opts = {}) {
     if (zone) {
       const r = await api("DELETE", `/zones/${zone}/instances/${name}`);
       if (r.status !== 200 && r.status !== 404) throw new VmError("api", `delete ${name} ${r.status}`);
-      record({ op: "delete", name, zone, at: now() });
+      // (gone: a 404, or an operation already DONE without an error. Otherwise (PENDING, RUNNING, an error) the VM may
+      //  still run and bill: the run stays open until a listing no longer shows it (live(): #6309))
+      const gone = r.status === 404 || (r.json?.status === "DONE" && r.json?.error == null);
+      record({ op: gone ? "delete" : "deleting", name, zone, at: now() });
     }
     if (v) { fs.rmSync(v.dir, { recursive: true, force: true }); vms.delete(name); }
   }
