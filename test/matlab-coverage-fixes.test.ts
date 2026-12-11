@@ -918,9 +918,12 @@ test("regex: the 'freespacing' option's # comment holding [ before a named group
       "disp(regexp('a',sprintf('# [ inside a comment\\n(?<key>a)'),'freespacing','once'))",
       "t = regexp('a',sprintf('# [ x\\n(?<key>a)'),'names','freespacing'); disp(t.key)",
       `fid = fopen('${f}','r'); v = fread(fid, [2 1], '*single'); fclose(fid); disp(class(v)); disp(num2hex(v))`,
+      // (repeated calls keep the payload: the decision is read from the stored word, TESTS on #9253)
+      "for k = 1:8, h = num2hex(v); fprintf('%s ', h(1,:)); end; fprintf('\\n')",
+      "disp(num2hex(single(NaN))); disp(num2hex(NaN))",
       "format hex; disp(v)",
     ].join("\n"))).map((l) => l.trim());
-    assert.deepEqual(out, ["1", "a", "single", "7f801234", "3f800000", "7f801234", "3f800000"], out.join("\n"));
+    assert.deepEqual(out, ["1", "a", "single", "7f801234", "3f800000", Array(8).fill("7f801234").join(" "), "ffc00000", "fff8000000000000", "7f801234", "3f800000"], out.join("\n"));
   } finally {
     rmSync(d, { recursive: true, force: true });
   }

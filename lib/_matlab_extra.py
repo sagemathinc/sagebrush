@@ -475,7 +475,12 @@ def num2hex_(x):
         if v != v and not sign:
             b[0] |= 0x80
         return bytes(b).hex()
-    rows = [bits(v, n, ">f" if cls == "single" else ">d") for v, n in zip(vals, neg)]
+    # (whether a NaN carries a payload is read from its stored word, never from a converted float, which may come back
+    # as the default NaN on a later call: TESTS on #9253, repeated num2hex of a fread single)
+    quiet = 0x7FC00000 if nb == 4 else 0x7FF8000000000000
+    mag = 0x7FFFFFFF if nb == 4 else 0x7FFFFFFFFFFFFFFF
+    rows = [("%08x" if nb == 4 else "%016x") % int(w) if v != v and (int(w) & mag) != quiet
+            else bits(v, n, ">f" if cls == "single" else ">d") for v, n, w in zip(vals, neg, raw)]
     rows = [r if r is not None else ("%08x" if cls == "single" else "%016x") % int(w) for r, w in zip(rows, raw)]
     if not rows:
         # (an empty input is a 0-by-16 char, 0-by-8 for a single)
