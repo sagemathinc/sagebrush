@@ -131,8 +131,23 @@ def _is_float(v):
 def infer(values):
     """The dtype pandas 3.1 infers for a list of Python values: 'int64',
     'float64', 'bool', STR, datetime64[us] (datetimes and Timestamps, with
-    missing values; not bare dates) or 'object'.  An int outside int64 raises
-    NotImplementedError (pandas makes it uint64 or object)."""
+    missing values; not bare dates) or 'object'.  An int outside int64 is
+    kept in an object column (beside a str, a bool, a time or any other
+    object, as pandas does); where the column would be numeric it raises
+    NotImplementedError (pandas makes it uint64, float64, complex128 or
+    object)."""
+    big = []
+    dtype = _infer(values, big)
+    # (with complex values and only numbers or missing values beside them,
+    # pandas makes complex128, not object: refused as well)
+    if big and (dtype != "object" or all(v is None or _is_int(v) or _is_float(v) or isinstance(v, (complex, np.complexfloating)) for v in values)):
+        raise NotImplementedError("pandas: an integer outside int64 (%d) is not in Sagebrush's pandas 0.x subset" % big[0])
+    return dtype
+
+
+def _infer(values, big):
+    # (big collects the first int outside int64, for infer to refuse when
+    # the column would be numeric)
     if not values:
         return "object"
     from ._pd_datetime import DT, NaT, is_time
@@ -145,8 +160,8 @@ def infer(values):
         elif _is_bool(v):
             has_bool = True
         elif _is_int(v):
-            if not _I64_MIN <= int(v) <= _I64_MAX:
-                raise NotImplementedError("pandas: an integer outside int64 (%d) is not in Sagebrush's pandas 0.x subset" % int(v))
+            if not big and not _I64_MIN <= int(v) <= _I64_MAX:
+                big.append(int(v))
             has_int = True
         elif _is_float(v):
             if v != v:
