@@ -3353,15 +3353,18 @@ const viewTypes = ["dict_keys", "dict_values", "dict_items"].map((name, kind) =>
       // (an empty one copied as a new empty dict, as PyDict_Copy's first case, nothing of the subclass called)
       const temp = a.d.$m.size === 0 ? new PyDict() : typeOf(a.d) === T.dict || isOwnSlot(lookupType(typeOf(a.d), "__iter__"), lookupType(T.dict, "__iter__")) ? cloneDict(a.d, true) : (() => {
         const t = new PyDict();
-        O.dictUpdate(t, a.d);
+        O.dictUpdate(t, a.d, true);
         return t;
       })();
       const result = O.newSet();
-      O.forEach(O.toArray(O.dictIter(b.d, 2)), (pair: any) => {
-        const val1 = dictGet(temp, pair[0]);
-        if (val1 !== undefined && O.eqBool(val1, pair[1])) dictDelete(temp, pair[0]);
-        else O.setAdd(result, pair);
-      });
+      // (the second's entries with their stored hashes, as _PyDict_Next gives them: never hashed again)
+      for (const [mk, val2] of [...b.d.$m]) {
+        const stored = mk !== null && typeof mk === "object";
+        const key = stored ? mk.k : dictKeyOf(b.d, mk), h = stored ? mk.h : undefined;
+        const val1 = dictGet(temp, key, h);
+        if (val1 !== undefined && O.eqBool(val1, val2)) dictDelete(temp, key, h);
+        else O.setAdd(result, tuple([key, val2]));
+      }
       O.forEach(O.toArray(O.dictIter(temp, 2)), (pair: any) => O.setAdd(result, pair));
       return result;
     };

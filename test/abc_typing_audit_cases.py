@@ -310,3 +310,33 @@ class G:
 for name, f in (("gen star", lambda: [*G()]), ("gen ext", lambda: [].extend(G())), ("inherit", lambda: [*type('L2', (list,), {'__len__': lambda s: -1})([7])])):
     try: print(name, f())
     except Exception as e: print(name, type(e).__name__, e)
+# (train #11163: dict(d) and update(d) take a keys lookup's AttributeError as no keys, the iterable-of-pairs fallback;
+# the items XOR's copy requires keys(); its lookups by the stored hashes)
+class DK(dict):
+    def __iter__(self): return iter(self.items())
+    @property
+    def keys(self): raise AttributeError("keys missing")
+def upd():
+    e = {}
+    e.update(DK(a=1))
+    return e
+show("6 keys property missing", lambda: (dict(DK(a=1)), upd()))
+class DG(dict):
+    def __iter__(self): return iter(self.items())
+    def __getattribute__(self, name):
+        if name == 'keys': raise AttributeError("keys missing")
+        return super().__getattribute__(name)
+show("6 items xor copy requires keys", lambda: DG(a=1).items() ^ {}.items())
+hashes = [0]
+class HK:
+    def __hash__(self):
+        hashes[0] += 1
+        return 1
+class DS(dict):
+    def __iter__(self): return super().__iter__()
+def xor_hashes():
+    d = DS({HK(): 1})
+    hashes[0] = 0
+    r = d.items() ^ d.items()
+    return (r, hashes[0])
+show("6 items xor hashes", xor_hashes)

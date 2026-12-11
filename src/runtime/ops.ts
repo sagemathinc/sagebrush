@@ -2547,7 +2547,7 @@ export function dictCopy(d: PyDict): PyDict {
   return r;
 }
 const NO_KEYS = {};
-export function dictUpdate(d: PyDict, other: any) {
+export function dictUpdate(d: PyDict, other: any, merge = false) {
   // (by its table only when its type keeps dict's __iter__, as CPython's dict_merge; a subclass with its own goes
   // through keys() and [])
   if (other instanceof PyDict && (typeOf(other) === T.dict || isOwnSlot(lookupType(typeOf(other), "__iter__"), lookupType(T.dict, "__iter__")))) {
@@ -2556,9 +2556,11 @@ export function dictUpdate(d: PyDict, other: any) {
   }
   // (a dict subclass with its own __iter__: its keys() found as any attribute, an instance's own too, as CPython's
   // PyMapping_Keys calls it, every key taken first, then each looked up)
-  // (one with no keys attribute at all is an iterable of pairs, as dict_update_arg's fallback)
+  // (one with no keys attribute at all, an AttributeError from looking it up included, is an iterable of pairs, as
+  // dict_update_arg's PyObject_GetOptionalAttr and fallback; merging, as PyDict_Copy's dict_merge, keys() is required,
+  // its lookup's error raised, as PyMapping_Keys)
   if (other instanceof PyDict) {
-    const keysFn = getattr(other, "keys", NO_KEYS);
+    const keysFn = merge ? getattr(other, "keys") : optionalAttr(other, "keys");
     if (keysFn !== NO_KEYS) {
       for (const k of toArray(callObj(keysFn, []))) dictSet(d, k, getitem(other, k));
       return;
@@ -3044,3 +3046,14 @@ export function arrDel(o: any[], k: any): void {
 
 // `str % args`, filled in by format.ts.
 export const strFormatOpHook: { f: (s: string, args: any) => string } = { f: () => "" };
+
+// (an attribute or NO_KEYS where looking it up raises AttributeError, as PyObject_GetOptionalAttr: a property's or
+// __getattribute__'s AttributeError too)
+function optionalAttr(o: any, name: string): any {
+  try {
+    return getattr(o, name);
+  } catch (e) {
+    if (e !== null && typeof e === "object" && isinstance(e, T.AttributeError)) return NO_KEYS;
+    throw e;
+  }
+}

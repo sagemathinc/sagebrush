@@ -74,3 +74,6 @@ lh ext ValueError __length_hint__() should return >= 0
 gen star ValueError __len__() should return >= 0
 gen ext ValueError __len__() should return >= 0
 inherit ValueError __len__() should return >= 0
+6 keys property missing ({'a': 1}, {'a': 1})
+6 items xor copy requires keys AttributeError keys missing
+6 items xor hashes (set(), 2)
