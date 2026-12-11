@@ -143,8 +143,90 @@ u^sqrt(2) -> False
 (-p)^(1/2) -> False
 (-p)^n -> True
 exp(-u^2) -> True
+arctan2(SR(0),SR(0)) -> False
+arctan2(SR(0),u) -> False
+arctan2(u,SR(0)) -> False
+arctan2(u,p) -> True
+arctan2(p,u) -> False
+arctan2(u,u) -> False
+arctan2(SR(1),u) -> False
+arctan2(u,SR(1)) -> True
+arctan2(u,SR(-1)) -> False
+arctan2(SR(0),p) -> True
+arctan2(SR(0),SR(1)) -> True
+arctan2(SR(1),SR(0)) -> True
+arctan2(n,u) -> False
+arctan2(u,n) -> False
+arctan2(p,p) -> True
+arctan2(u,x) -> False
+arctan2(sqrt(2),u) -> False
+arctan2(u,pi) -> True
+u^(n^2) -> True
+u^abs(n) -> True
+u^(n^3) -> True
+u^(2^n) -> False
+u^(n^p) -> False
+u^(n^-1) -> False
+u^factorial(n) -> True
+u^(n*n) -> True
+SR(0)^p -> False
+SR(0)^(-p) -> False
+(u^2)^(p*u) -> False
+sqrt(u^(2*n)) -> False
+sqrt(u^2) -> True
+sqrt(u^4) -> True
+(u^2)^(1/3) -> False
+(u^2+1)^u -> True
+(u^2+p)^u -> True
+(abs(u))^u -> False
+abs(x)^u -> False
+(abs(u)+1)^u -> True
+(p*u^2)^u -> False
+(p+u^2)^(1/2) -> True
+exp(u)^u -> True
+(cosh(u))^u -> True
+(p^u)^u -> True
+(p/2)^u -> True
+(u^2*p)^(1/2) -> True
+(u^4)^(1/2) -> True
+SR(0)^u -> False
+SR(0)^(1/2) -> True
+p^p -> True
+(p-p+2)^u -> True
+log(u^2) -> False
+gamma(u^2) -> False
+log(u^2+1) -> True
+gamma(u^2+1) -> True
+log(abs(u)) -> False
+log(p^2) -> True
+log(exp(u)) -> True
+gamma(p) -> True
+log(p*u^2) -> False
+log(cosh(u)) -> True
+log(SR(0)) -> True
+gamma(SR(2)) -> True
+SR(RR('NaN')) -> False
+SR(RealField(160)('NaN')) -> False
+SR(float('nan')) -> False
+SR(RR('inf')) -> True
+SR(float('inf')) -> True
+SR(CC(RR('NaN'),0)) -> True
+max_symbolic False False
+real_part False False
+imag_part False False
+conjugate False False
 assume real True True
 assume x>0 True True True
 assume int True
 assume even True
 assume x<0 True False
+x>0 True True True
+x>=0 False False False
+x>pi False False False
+x>1 False False False
+x<0 True False False
+x<=0 False False False
+x>-1 False False False
+x<1 False False False
+x>y False False False
+x!=0 False False False

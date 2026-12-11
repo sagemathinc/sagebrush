@@ -866,7 +866,7 @@ class Expression:
             (True, False, False, True)
             sage: forget()
         """
-        return _is_real(self)
+        return _is_real(self, sage=True)
 
     def is_rational_expression(self):
         """Whether the expression is a rational function: a quotient of
@@ -3749,16 +3749,17 @@ def _const_sign(e):
     return int(r) if r else None
 
 
-# functions real at a real argument (where they are defined), and those real
-# at any argument, as Sage's is_real() decides them (Sage, as a black box:
-# arcsin(u), floor(u) and erf(u) are not known real there)
-_REAL_AT_REAL = frozenset("sin cos tan cot sec csc sinh cosh tanh coth sech csch arctan arccot arcsinh conjugate zeta factorial".split())
-_REAL_ALWAYS = frozenset("abs real_part imag_part".split())
+# functions real at a real argument (where they are defined), as Sage's
+# is_real() decides them (Sage, as a black box: arcsin(u), floor(u) and erf(u)
+# are not known real there).  Only names Sagebrush evaluates as built-ins: an
+# undefined function('real_part') or function('max_symbolic') is not real.
+_REAL_AT_REAL = frozenset("sin cos tan cot sec csc sinh cosh tanh coth sech csch arctan arccot arcsinh zeta factorial".split())
 
 
 def _is_integer_expr(e):
     """Whether e is certainly an integer: an integer, a symbol assumed
-    integer (or even, odd), or a sum or product of such."""
+    integer (or even, odd), or sums, products, abs, factorial and
+    nonnegative integer powers of such (n^2, abs(n); not 2^n)."""
     if e.is_numeric():
         v = _py_number(e._s)
         return isinstance(v, int) and not isinstance(v, bool)
@@ -3767,6 +3768,12 @@ def _is_integer_expr(e):
         return bool(_features(str(e)) & {"integer", "even", "odd"})
     if t in ("add", "mul"):
         return all(_is_integer_expr(a) for a in e.operands())
+    if t == "pow":
+        b, x = e.operands()
+        k = _py_number(x._s) if x.is_numeric() else None
+        return isinstance(k, int) and not isinstance(k, bool) and k >= 0 and _is_integer_expr(b)
+    if t in ("fun:abs", "fun:factorial"):
+        return _is_integer_expr(e.operands()[0])
     return False
 
 
@@ -3785,42 +3792,107 @@ def _is_even_expr(e):
     return False
 
 
-def _is_nonneg(e):
-    """Whether e is certainly real and >= 0 (or undefined there, as 0^-1):
-    a constant of certified sign, a symbol assumed positive or bounded below
-    by 0, an even power of a real, abs, and sums, products and real powers of
-    such (u^2 + 1, sqrt(u^2), exp(u))."""
+def _sym_bound(name, strict_zero):
+    """+1 / -1 when an assumption bounds the symbol name above 0 / below 0
+    (strictly), else None.  With strict_zero, only x > 0 and x < 0 count, as
+    in Sage's is_real() (assume(x >= 0) or assume(x > pi) leaves x not known
+    real there); otherwise any constant bound of the right sign does."""
+    for r in _ASSUMPTIONS:
+        if not isinstance(r, Expression):
+            continue
+        k = r._op()[0][4:]
+        if k not in ("Lt", "Le", "Gt", "Ge"):
+            continue
+        a, b = r.lhs(), r.rhs()
+        if str(b) == name:
+            a, b, k = b, a, {"Lt": "Gt", "Le": "Ge", "Gt": "Lt", "Ge": "Le"}[k]
+        if str(a) != name or b.variables():
+            continue
+        if strict_zero:
+            if k in ("Gt", "Lt") and b.is_trivial_zero():
+                return 1 if k == "Gt" else -1
+            continue
+        try:
+            c = _const_sign(b)
+        except (TypeError, ValueError):
+            continue
+        if (k == "Gt" and c in (0, 1)) or (k == "Ge" and c == 1):
+            return 1
+        if (k == "Lt" and c in (0, -1)) or (k == "Le" and c == -1):
+            return -1
+    return None
+
+
+def _is_positive(e, sage=False):
+    """Whether e is certainly real and > 0: a positive constant, a symbol
+    assumed positive, and sums of nonnegatives with a positive term, products
+    of positives, real powers of positives (p^u, e^u, u^2 + 1, cosh(u))."""
     t = e._op()[0]
     if not e._names():
         if e._s == "c+":
             return True
-        c = _const_sign(e)
-        if c is not None:
-            return c >= 0
+        return _const_sign(e) == 1
     if t == "symbol":
-        return _sign_of(e) == 1
-    if t in ("add", "mul"):
-        if all(_is_nonneg(a) for a in e.operands()):
-            return True
-        return t == "mul" and _sign_of(e) == 1
+        return "positive" in _features(str(e)) or _sym_bound(str(e), sage) == 1
+    if t == "add":
+        ops = e.operands()
+        return all(_is_nonneg(a, sage) for a in ops) and any(_is_positive(a, sage) for a in ops)
+    if t == "mul":
+        return all(_is_positive(a, sage) for a in e.operands())
     if t == "pow":
         b, x = e.operands()
-        return (_is_nonneg(b) and _is_real(x)) or (_is_even_expr(x) and _is_real(b))
-    if t == "fun:abs":
-        return True
+        return _is_positive(b, sage) and _is_real(x, sage)
     if t == "fun:cosh":
-        return _is_real(e.operands()[0])
+        return _is_real(e.operands()[0], sage)
     return False
 
 
-def _is_real(e):
+def _is_nonneg(e, sage=False):
+    """Whether e is certainly real and >= 0: a positive, an even power of a
+    real, abs, and sums and products of such."""
+    if _is_positive(e, sage):
+        return True
+    t = e._op()[0]
+    if t in ("add", "mul"):
+        return all(_is_nonneg(a, sage) for a in e.operands())
+    if t == "pow":
+        b, x = e.operands()
+        return _is_even_expr(x) and _is_real(b, sage)
+    return t == "fun:abs"
+
+
+def _even_root_real(b, x, sage):
+    """b^x real for a rational x by its factors: each positive, or c^k with c
+    real, k even and k*x an integer (sqrt(u^2) = abs(u), sqrt(p*u^2); not
+    (u^2)^(1/3) or sqrt(u^(2*n)))."""
+    q = _py_number(x._s) if x.is_numeric() else None
+    if q is None or _inexact(q) or isinstance(q, complex):
+        return False
+    for f in (b.operands() if b._op()[0] == "mul" else [b]):
+        if _is_positive(f, sage):
+            continue
+        if f._op()[0] != "pow":
+            return False
+        c, k = f.operands()
+        if not (_is_even_expr(k) and k.is_numeric() and _is_real(c, sage)):
+            return False
+        if getattr(_py_number(k._s) * q, "denominator", 1) != 1:
+            return False
+    return True
+
+
+def _is_real(e, sage=False):
     """Whether e is certainly real: a real constant, a symbol assumed real
     (or integer, positive, ..., or bounded by a relation), or built from such
-    by sums, products, powers with an integer exponent or a nonnegative base,
-    and functions real on the reals (sin(u), log of a positive): Sage's
-    is_real().  Sound, not complete: x*conjugate(x) is real, and not known
-    so (nor in Sage)."""
+    by sums, products, powers with an integer exponent or a positive base,
+    and functions real on the reals (sin(u), log of a positive).  Sound, not
+    complete: x*conjugate(x) is real, and not known so (nor in Sage).  With
+    sage, a symbol is real as in Sage's is_real(): declared or assumed real,
+    integer or even, or assumed > 0 or < 0."""
     if e.is_numeric():
+        q = _py_number(e._s)
+        if q is not None and q != q:
+            return False  # NaN
         try:
             return _call("is_zero", e.imag()._s)[0] == "1"
         except Exception:
@@ -3830,21 +3902,27 @@ def _is_real(e):
         # pi, e, euler_gamma and +-oo; not unsigned infinity or undefined
         return e._s in ("cp", "ce", "cg", "c+", "c-")
     if t in ("add", "mul"):
-        return all(_is_real(a) for a in e.operands())
+        return all(_is_real(a, sage) for a in e.operands())
     if t == "pow":
         b, x = e.operands()
-        return (_is_real(b) and _is_integer_expr(x)) or (_is_real(x) and _is_nonneg(b))
+        return (_is_real(b, sage) and _is_integer_expr(x)) or (_is_real(x, sage) and _is_positive(b, sage)) or _even_root_real(b, x, sage)
     if t.startswith("fun:"):
         f, args = t[4:], e.operands()
-        if f in _REAL_ALWAYS:
+        if f == "abs":
             return True
-        if f in _REAL_AT_REAL or f in ("arctan2", "max_symbolic", "min_symbolic"):
-            return all(_is_real(a) for a in args)
+        if f in _REAL_AT_REAL:
+            return all(_is_real(a, sage) for a in args)
+        if f == "arctan2":
+            # arctan2(y, x) is real for x > 0 (Sage: arctan2(0, u) and
+            # arctan2(0, 0) are not known real)
+            return len(args) == 2 and _is_real(args[0], sage) and _is_positive(args[1], sage)
         if f in ("log", "gamma"):
-            return len(args) == 1 and _is_nonneg(args[0])
+            return len(args) == 1 and _is_positive(args[0], sage)
         return False
     if t == "symbol":
         name = str(e)
+        if sage:
+            return bool(_features(name) & {"real", "integer", "even", "positive", "negative"}) or _sym_bound(name, True) is not None
         if _features(name) & {"real", "integer", "rational", "even", "odd", "positive", "negative"}:
             return True
         # a relation makes real its two sides, not each symbol in them (a + b
