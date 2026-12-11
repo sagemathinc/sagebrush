@@ -5518,9 +5518,10 @@ def _m_argsort(self, axis=-1, kind=None, order=None, *, stable=None):
 
 def _m_flatten(self, order="C"):
     # (one copy: ravel already copies an array whose order isn't contiguous)
+    # (one copy: ravel returns a view only of a C-contiguous array, and copies any other, object arrays included)
     t = _ravel_order(self, order)
     r = _np.ravel(t)
-    return _np.copy(r) if r.base is not None or r is t else r
+    return _np.copy(r) if t.flags.c_contiguous else r
 
 
 def _m_ravel(self, order="C"):

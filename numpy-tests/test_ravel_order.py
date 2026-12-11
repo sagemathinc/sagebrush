@@ -34,6 +34,12 @@ print(a.ravel(S("C")).tolist(), a.ravel(B(b"C")).tolist(), np.ravel(a, S("f")).t
 for o in [b"X", "\ud800", "\xe9", "CC", "", b"", Custom(), np.str_("F"), bytearray(b"F"), memoryview(b"F"), 1.5, np.array(["F"]), [1]]:
     try:
         print(a.ravel(o).tolist())
+    except Exception as e:
+        print(type(e).__name__, e)
+a = np.empty((2048, 512), dtype=object)
+a[0, 0] = "first"
+b = a.flatten("F")
+print(b.shape, b[0], b[1], b.flags.owndata, a.T.ravel().base is None)
 rng = np.random.default_rng(5)
 bad = 0
 for t in range(600):
