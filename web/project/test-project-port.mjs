@@ -265,6 +265,63 @@ function session(opts = {}) {
       `${op} after a failed save: ECONFLICT, the project's file kept in place (${r.error})`);
   }
 }
+// Audit B2035: a save that failed and FINISHED before the removal or move began still stands in its way, until Python reads
+// the file again or the file is gone; never a removal or move of the other writer's version, which Python never saw
+{
+  // (Python's write to f.txt refused for good: the project's version changed meanwhile, and the push has finished)
+  const conflicted = async (extra) => {
+    const s = session();
+    s.fs.put("/course/hw1/f.txt", "orig");
+    if (extra) extra(s);
+    await s.readAll("/course/hw1/f.txt");
+    const o = await s.req("openw", { path: "/course/hw1/f.txt", create: false, trunc: false, excl: false });
+    await s.req("write", { path: "/course/hw1/f.txt", fid: o.fid, mode: "at", rev: o.rev, pos: 0 }, enc("mine"));
+    s.fs.put("/course/hw1/f.txt", "theirs");
+    await s.port.settle();
+    return s;
+  };
+  const kept = (s) => dec(s.fs.get("/course/hw1/f.txt")) === "theirs" && !s.fs.trashed.includes("/course/hw1/f.txt");
+  {
+    const s = await conflicted();
+    ok(s.failed.some(([p]) => p === "/course/hw1/f.txt"), "(the failed save is reported, and finished)");
+    const r = await s.req("remove", { path: "/course/hw1/f.txt", folder: false, recursive: false });
+    ok(r.error === "ECONFLICT" && kept(s) && /read it again in Python/.test(r.message ?? ""), `remove after a FINISHED failed save: ECONFLICT, theirs kept, and what to do said (${r.error}: ${r.message})`);
+    ok((await s.req("remove", { path: "/course/hw1/f.txt", folder: false, recursive: false })).error === "ECONFLICT" && kept(s), "…and again: it stands, not forgotten after one refusal");
+    ok((await s.req("stat", { path: "/course/hw1/f.txt" })).kind === "file" && (await s.req("remove", { path: "/course/hw1/f.txt", folder: false, recursive: false })).error === "ECONFLICT", "…a stat isn't a read: still refused");
+    ok((await s.readAll("/course/hw1/f.txt")) === "theirs", "(Python reads the file again: the project's version)");
+    ok((await s.req("remove", { path: "/course/hw1/f.txt", folder: false, recursive: false })) === true && s.fs.trashed.includes("/course/hw1/f.txt"), "…then the removal goes ahead, on the version Python has seen");
+  }
+  {
+    const s = await conflicted();
+    const r = await s.req("rename", { from: "/course/hw1/f.txt", to: "/course/hw1/g.txt" });
+    ok(r.error === "ECONFLICT" && kept(s) && s.fs.get("/course/hw1/g.txt") === undefined, `rename FROM a file whose save failed and finished: ECONFLICT, nothing moved (${r.error})`);
+  }
+  {
+    const s = await conflicted((s) => s.fs.put("/course/hw1/h.txt", "h"));
+    const r = await s.req("rename", { from: "/course/hw1/h.txt", to: "/course/hw1/f.txt" });
+    ok(r.error === "ECONFLICT" && kept(s) && dec(s.fs.get("/course/hw1/h.txt")) === "h", `rename ONTO it: ECONFLICT, theirs not replaced (${r.error})`);
+  }
+  {
+    const s = await conflicted();
+    await s.fs.trash("course/hw1/f.txt");
+    const r = await s.req("remove", { path: "/course/hw1/f.txt", folder: false, recursive: false });
+    ok(r.error === "ENOENT", `the file gone from the project since: nothing to lose, the removal is the plain ENOENT (${r.error})`);
+    s.fs.put("/course/hw1/g.txt", "g");
+    const r2 = await s.req("rename", { from: "/course/hw1/g.txt", to: "/course/hw1/f.txt" });
+    ok(r2 === true && dec(s.fs.get("/course/hw1/f.txt")) === "g", `…and a move onto its name now is a plain move (the old failure is gone) (${JSON.stringify(r2)})`);
+  }
+  {
+    // (an exclusive create that lost to a file made elsewhere meanwhile)
+    const s = session();
+    s.fs.addFolder("/course/hw1");
+    const o = await s.req("openw", { path: "/course/hw1/new.txt", create: true, trunc: true, excl: true });
+    await s.req("write", { path: "/course/hw1/new.txt", fid: o.fid, mode: "at", rev: o.rev, pos: 0 }, enc("mine"));
+    s.fs.put("/course/hw1/new.txt", "theirs");
+    await s.port.settle();
+    const r = await s.req("remove", { path: "/course/hw1/new.txt", folder: false, recursive: false });
+    ok(r.error === "ECONFLICT" && dec(s.fs.get("/course/hw1/new.txt")) === "theirs" && !s.fs.trashed.includes("/course/hw1/new.txt"), `remove after a FINISHED failed exclusive create: ECONFLICT, theirs kept (${r.error})`);
+  }
+}
 // A new file under a folder that isn't there: refused at open, not lost at its push
 {
   const s4 = session();

@@ -134,6 +134,8 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
 
   // Python's path -> the project's
   const proj = (p: string) => (root === "/" ? p : p === "/" ? root : root + p);
+  // (a project path's path as Python sees it: proj's inverse, for a path at or under the root)
+  const unproj = (pp: string) => (root === "/" ? pp : pp === root ? "/" : pp.slice(root.length));
   // (per project path: its versions as small revisions, in the order seen; the SHA-256 of each revision read or
   // written; when each version was first seen, as its mtime)
   const revs = new Map<string, Map<string, number>>();
@@ -199,8 +201,9 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   let localN = 0;
   // (each path's pushes, one at a time, in order; another path's never waits on them)
   const pushing = new Map<string, Promise<unknown>>();
-  // (each push that failed, by project path: its errno and when, in pushes finished, so a barrier sees one that was in
-  // flight when it began)
+  // (each push that failed, by project path: its errno. It stands until Python's version of that path is pushed, Python
+  // reads the path's content again, or the path is gone from the project: until then a change at or above it (a
+  // removal, a move) would act on another writer's version that Python never saw, so it is refused, audit B2035)
   let pushesDone = 0;
   const pushFailed = new Map<string, { at: number; code: string }>();
 
@@ -394,8 +397,9 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     if (still.length) o.waiting?.(still);
     return "EBUSY";
   }
-  // (a change that needs p's pending writes in the project first: none saved, nothing changed)
-  // (`mark`: pushes finished when the change began, so a push of p in flight then, which fails at any point after, counts)
+  // (a change that needs p's pending writes in the project first: none saved, nothing changed; and none refused earlier
+  // and still standing, whether it failed before this began or while it waited. `mark`: pushes finished when the change
+  // began, so one in flight then that fails while it waits always counts, even if the file it would have made is absent)
   async function barrier(p: string, what: string, mark = pushesDone) {
     const pp = proj(p);
     // (p's own pushes go first, not after other files' in the slots; a push of p in flight as this began (a pending
@@ -408,8 +412,19 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       for (const k of [...hurried]) if (within(k, pp)) hurried.delete(k);
     }
     if (failed === "EBUSY") throw refuse("EBUSY", p, `the project asked to wait while Python's version is saved, so nothing was ${what} yet: try again`);
-    for (const [k, f] of pushFailed) if (within(k, pp) && f.at > mark) failed ??= f.code;
     if (failed) throw refuse(failed, p, `Python's version wasn't saved to the project, so nothing was ${what}`);
+    for (const [k, f] of [...pushFailed]) {
+      if (!within(k, pp)) continue;
+      // (failed before this began, and gone from the project since: no other writer's version left there to lose)
+      if (f.at <= mark && !(await stat(unproj(k), true))) {
+        pushFailed.delete(k);
+        continue;
+      }
+      const shown = unproj(k);
+      throw refuse(f.code, p, f.code === "ECONFLICT"
+        ? `${shown} changed in the project and Python's version wasn't saved, so nothing was ${what}: read it again in Python (or reopen it) first`
+        : `Python's version of ${shown} wasn't saved to the project, so nothing was ${what}: read it again in Python (or reopen it) first`);
+    }
   }
 
   const port = {
@@ -431,6 +446,8 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       const r = await client.read(pp);
       if (r.bytes.length > bounds.fileBytes) throw refuse("EFBIG", p, `a file of more than ${MB(bounds.fileBytes)} isn't read here`);
       used.read_bytes += r.bytes.length;
+      // (Python has the project's version now: a failed push of it no longer stands in the way of a change)
+      pushFailed.delete(pp);
       const rev = revOf(pp, r.version);
       shas.set(`${pp}\0${rev}`, r.sha256);
       return { entry: { kind: "file", fid: fidOf(pp, "file"), rev, size: r.bytes.length, updated: seen.get(`${pp}\0${rev}`) ?? 0 }, content: r.bytes };
