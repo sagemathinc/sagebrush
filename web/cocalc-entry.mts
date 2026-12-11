@@ -16,9 +16,10 @@
 //     no-referrer; B v4.7 §4.5, §6.6); anything else refused; no Service-Worker-Allowed anywhere;
 //   - the notebook page may be framed by no site at all (`frame-ancestors 'none'`, X-Frame-Options DENY: plan §5,
 //     clickjacking); the runner keeps `'self'`, as the notebook page frames it;
-//   - the page policy's connect-src also admits wss: (the project host's socket: Chromium doesn't count it under
-//     https:); its img-src (https:) already admits CoCalc's /blobs/ pictures (plan §5 CSP). The rest of the site's
-//     headers are kept as they are: cross-origin isolation (COOP same-origin, COEP require-corp, so Stop and input()
+//   - the page policy's connect-src: PROD's exactly 'self' https://*.cocalc.ai wss://*.cocalc.ai (B v4.7 delta D1r
+//     §1 D1.2; the build's variant, PROD unless SB_ENTRY_TARGET is exactly dev); DEV's the site's with wss: (the
+//     project host's socket: Chromium doesn't count it under https:), an interim; its img-src (https:) already admits
+//     CoCalc's /blobs/ pictures (plan §5 CSP). The rest of the site's headers are kept as they are: cross-origin isolation (COOP same-origin, COEP require-corp, so Stop and input()
 //     work), nosniff;
 //   - no service worker: the site's sw.js is left out (no persistence on a project origin, B v4.7 §6.5; the Worker
 //     refuses a service worker's script too, and the page registers none when it is the entry);
@@ -27,11 +28,13 @@
 // The entry is made in a new directory beside OUT and put in its place only once whole, so a refused build leaves the
 // last one as it was; OUT may be neither DIST nor inside it, nor hold it, as the file system resolves them (symbolic
 // links followed).
-//   bun web/cocalc-entry.mts [DIST [OUT]]      (default web/dist, web/dist-cocalc)
+//   SB_ENTRY_TARGET=dev|prod bun web/cocalc-entry.mts [DIST [OUT]]      (default web/dist, web/dist-cocalc; PROD
+//   unless SB_ENTRY_TARGET is exactly dev)
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PROD_CONNECT_PATTERNS } from "./cloud/deploy/entry-config.mjs";
 
 /** The site's top-level directories that serve pages other than the notebook's: never on the entry. */
 export const LEFT_OUT = ["agents", "s", "gh", "space", "frame", "embed", "board", "atlas", "badge"];
@@ -59,7 +62,11 @@ export function parseHeaders(text: string): { rules: Rule[]; tail: string[] } {
 const leftOut = (path: string) => LEFT_OUT.some((d) => path === `/${d}` || path.startsWith(`/${d}/`));
 
 /** The entry's _headers, from the site's: the left-out pages' rules dropped, the notebook page unframeable. */
-export function entryHeaders(site: string): string {
+/** The policy variant a build makes (B v4.7 delta D1r §1 D1.2 (5)): DEV only for the exact selector "dev"; anything
+ * else (missing, empty, "prd", "Dev", "staging") is PROD, the narrow one. Chosen at build time, never at run time. */
+export const entryVariant = (selector: string | undefined | null): "dev" | "prod" => (selector === "dev" ? "dev" : "prod");
+
+export function entryHeaders(site: string, variant: "dev" | "prod" = "prod"): string {
   const { rules, tail } = parseHeaders(site);
   const out: string[] = ["# The per-project CoCalc entry's headers (web/cocalc-entry.mts, from the site's: web/_headers, web/csp.ts)"];
   for (const p of ["/", "/index.html"]) {
@@ -97,7 +104,9 @@ export function entryHeaders(site: string): string {
       const policy = dirs.flatMap((d) => {
         if (name(d) === "frame-ancestors") return ["frame-ancestors 'none'"];
         if (name(d) !== "connect-src") return [d];
-        return [d.split(/\s+/).includes("wss:") ? d : `${d} wss:`, ...missing];
+        // (connect-src: PROD's exactly D1r's three sources (entry-config.mjs PROD_CONNECT_PATTERNS); DEV's the site's
+        // with wss: (the project host's socket), the interim)
+        return [variant === "prod" ? `connect-src ${PROD_CONNECT_PATTERNS.join(" ")}` : d.split(/\s+/).includes("wss:") ? d : `${d} wss:`, ...missing];
       }).join("; ");
       headers = headers.map((h) => (/^\s+Content-Security-Policy:/i.test(h) ? `  Content-Security-Policy: ${policy}` : h.replace(/^\s+X-Frame-Options: SAMEORIGIN$/i, "  X-Frame-Options: DENY")));
       if (!referrer.length) headers = [...headers, "  Referrer-Policy: no-referrer"];
@@ -160,7 +169,21 @@ const inside = (a: string, b: string) => a === b || a.startsWith(b + sep);
 const real = (p: string): string => (existsSync(p) ? realpathSync(p) : join(real(dirname(p)), basename(p)));
 
 /** web/dist-cocalc from web/dist. */
-export function buildEntry(dist: string, out: string, shellHashes: string[] = []) {
+/** The single exception to the page's hash-drift check (D1r §1 D1.1): the hashes listed in DIR/shell-script-hash, each
+ * verified to be the sha256 of a runnable inline script in the built output-shell HTML under DIR; a listed hash that
+ * is none throws. No file, or an empty one: no exception. */
+export function shellExceptions(dir: string): string[] {
+  const list = join(dir, "shell-script-hash");
+  if (!existsSync(list)) return [];
+  const hashes = readFileSync(list, "utf8").split("\n").map((l) => l.trim()).filter(Boolean);
+  const html = (d: string): string[] => readdirSync(d).flatMap((e) => (statSync(join(d, e)).isDirectory() ? html(join(d, e)) : e.endsWith(".html") ? [join(d, e)] : []));
+  const inline = new Set(html(dir).flatMap((f) => inlineScriptHashes(readFileSync(f, "utf8"))));
+  const unmatched = hashes.filter((h) => !inline.has(h));
+  if (unmatched.length) throw new Error(`${list}: ${unmatched.join(", ")} matches no runnable inline script in the output shell's built HTML (B v4.7 delta D1r §1 D1.1)`);
+  return hashes;
+}
+
+export function buildEntry(dist: string, out: string, shellHashes: string[] = [], variant: "dev" | "prod" = "prod") {
   if (!existsSync(join(dist, "index.html")) || !existsSync(join(dist, "_headers"))) throw new Error(`${dist}: not a built site (run bun web/build.ts)`);
   const src = real(resolve(dist)), dst = real(resolve(out));
   if (inside(dst, src) || inside(src, dst)) throw new Error(`the entry's directory (${dst}) may be neither the site's (${src}) nor inside it, nor hold it`);
@@ -172,7 +195,7 @@ export function buildEntry(dist: string, out: string, shellHashes: string[] = []
     const stray = files(tmp).filter((p) => p !== "_headers" && !SERVED.test(p) && !PAGES.some((re) => re.test(p)));
     if (stray.length) throw new Error(`files the entry doesn't know (add their directory to LEFT_OUT, them to PAGES if the notebook page needs them, or their kind to SERVED if no browser runs script in it as a page): ${stray.join(", ")}`);
     const page = Buffer.from(entryPage(readFileSync(join(tmp, "index.html"), "utf8")));
-    const headers = entryHeaders(readFileSync(join(tmp, "_headers"), "utf8"));
+    const headers = entryHeaders(readFileSync(join(tmp, "_headers"), "utf8"), variant);
     writeFileSync(join(tmp, "index.html"), page);
     writeFileSync(join(tmp, "_headers"), headers);
     // (no service worker on a project origin)
@@ -190,8 +213,9 @@ export function buildEntry(dist: string, out: string, shellHashes: string[] = []
 if (import.meta.main) {
   const here = dirname(fileURLToPath(import.meta.url));
   const dist = process.argv[2] ?? join(here, "dist"), out = process.argv[3] ?? join(here, "dist-cocalc");
-  // (the output shell's script hashes, which every page policy lists: web/build.ts writes them, web/csp.ts reads them)
-  const shell = join(here, "dist-output-shell", "shell-script-hash");
-  buildEntry(dist, out, existsSync(shell) ? readFileSync(shell, "utf8").trim().split("\n") : []);
-  console.log(`the CoCalc entry: ${out} (${pages(out).length} pages)`);
+  // (the output shell's script hashes, which every page policy lists: web/build.ts writes them, web/csp.ts reads them;
+  // each verified against the shell's built HTML. The variant: SB_ENTRY_TARGET, exactly "dev" for DEV, else PROD)
+  const variant = entryVariant(process.env.SB_ENTRY_TARGET);
+  buildEntry(dist, out, shellExceptions(join(here, "dist-output-shell")), variant);
+  console.log(`the CoCalc entry: ${out} (${pages(out).length} pages, the ${variant.toUpperCase()} policy)`);
 }

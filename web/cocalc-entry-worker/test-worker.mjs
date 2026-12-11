@@ -15,7 +15,8 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import worker, { HOST_RE } from "./worker.mjs";
+import worker, { HOST_RE, ipKey, leaks } from "./worker.mjs";
+import { PROD_CONNECT_PATTERNS, connectProblems } from "../cloud/deploy/entry-config.mjs";
 
 let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail) : "")); if (!c) failures++; };
@@ -187,9 +188,19 @@ const renewed = { token: TOKEN, exp: 2, caps: ["run"], sid: "s2", project_id: PI
     x = await sb("exchange", { cookie: C });
     ok(x.status === 401 && x.json?.revoked === true && x.json?.reason === reason && x.setCookie.length === 0, `exchange with a live cookie: the bay's 401 {revoked: true, reason: ${reason}}: 401, the cookie left intact (no Set-Cookie)`, x.setCookie);
   }
-  bay = () => Response.json({}, { status: 401 });
-  x = await sb("renew", { cookie: C });
-  ok(x.status === 401 && x.json?.revoked === true && x.setCookie.join() === CLEAR, "renew: a 401 without the flag is revoked all the same (every 401 is): Max-Age=0");
+  // (SEC round 1, (3): only a DEFINITE answer ends a session, §1 MUST C: a 401 that isn't JSON saying revoked: true with
+  // one of §8's reasons (a load balancer's, a WAF's, a bay's own odd one) is a 503, no revoked, the cookie kept)
+  for (const [what, make] of [["a 401 {} ", () => Response.json({}, { status: 401 })], ["a 401 not JSON (an intermediary's page)", () => new Response("<html>401 Unauthorized</html>", { status: 401 })],
+    ["a 401 JSON array", () => Response.json([{ revoked: true, reason: "ended" }], { status: 401 })], ["a 401 revoked without a reason", () => Response.json({ revoked: true }, { status: 401 })],
+    ["a 401 revoked with an unknown reason", () => Response.json({ revoked: true, reason: "because" }, { status: 401 })], ["a 401 with a reason but revoked missing", () => Response.json({ reason: "ended" }, { status: 401 })],
+    ["a 401 revoked: \"true\" (a string)", () => Response.json({ revoked: "true", reason: "ended" }, { status: 401 })], ["a 200 revoked with an unknown reason", () => Response.json({ revoked: true, reason: "x", token: TOKEN })]]) {
+    for (const op of ["renew", "exchange", "signout"]) {
+      bay = make;
+      x = await sb(op, { cookie: C });
+      const want = op === "signout" && /a 200/.test(what) ? 200 : 503;
+      ok(x.status === want && x.json?.revoked === undefined && (want === 503 ? x.setCookie.length === 0 : true) && !x.text.includes(TOKEN), `${op}, ${what}: indefinite, ${want}${want === 503 ? ", no revoked, the cookie kept" : " (a sign-out's 2xx is terminal)"}`, [x.status, x.setCookie.length]);
+    }
+  }
   bay = () => Response.json({ revoked: true, token: TOKEN, reason: "ended" });
   x = await sb("renew", { cookie: C });
   ok(x.status === 401 && x.setCookie.join() === CLEAR && !x.text.includes(TOKEN), "renew: a 200 saying revoked: true: 401, Max-Age=0, no token", x.status);
@@ -341,6 +352,48 @@ const renewed = { token: TOKEN, exp: 2, caps: ["run"], sid: "s2", project_id: PI
   ok(calls.length === 2, "…nothing forwarded once limited", calls.length);
 }
 
+// ---- SEC round 1: (1) keys that are codes, cookie values or the secret; (4) a limiter that throws; (7) IPv6 by /64;
+// the 429's retry_after_ms from the binding's period
+{
+  bay = () => Response.json({ ...exchanged, project: { id: PID, title: "t", [VALUE]: 1, [`x${SECRET}`]: 2, [CODE]: 3, kept: 4 } });
+  let x = await sb("exchange");
+  ok(x.status === 200 && JSON.stringify(x.json?.project) === JSON.stringify({ id: PID, title: "t", kept: 4 }) && !x.text.includes("sbr1.") && !x.text.includes(SECRET), "exchange: a key that is a cookie value, a code or holds the secret is dropped, at any depth", x.json?.project && Object.keys(x.json.project));
+  bay = () => Response.json({ ...renewed, caps: ["run", { [VALUE]: true }, `${SECRET}`, { [`k${SECRET}k`]: 1, ok: 1 }] });
+  x = await sb("renew", { cookie: C });
+  ok(x.status === 200 && JSON.stringify(x.json?.caps) === JSON.stringify(["run", {}, { ok: 1 }]), "renew: the same inside caps", x.json?.caps);
+  ok(leaks({ a: [{ [`sbr1.b.${b64(43)}`]: 1 }] }, SECRET) && leaks({ a: `..${SECRET}..` }, SECRET) && leaks({ [`sbc1.x`]: 1 }, "") && !leaks({ a: "fine" }, SECRET) && !leaks({ a: "fine" }, ""), "the backstop (leaks): a code, a cookie value or the secret anywhere in the answer, key or value; an empty secret matches nothing");
+  for (const op of ["exchange", "renew", "signout"]) {
+    const y = await sb(op, { cookie: C, e: senv({ SB_RATE: { limit: async () => { throw new Error("binding down"); } } }) });
+    ok(y.status === 503 && y.json?.code === "UNAVAILABLE" && y.setCookie.length === 0, `${op}: a rate limiter that throws: the Worker's 503 UNAVAILABLE, the cookie kept`, y.status);
+  }
+  ok(["1.2.3.4", "2001:db8:1:2:3:4:5:6", "2001:db8:1:2::9", "2001:DB8:1:2:ffff::", "::1", "", undefined].map(ipKey).join() === "1.2.3.4,2001:db8:1:2::/64,2001:db8:1:2::/64,2001:db8:1:2::/64,0:0:0:0::/64,unknown,unknown", "ipKey: IPv4 whole, IPv6 by its /64");
+  rateKeys.length = 0;
+  await sb("exchange", { headers: { "CF-Connecting-IP": "2001:db8:aa:bb:1:2:3:4" } });
+  await sb("exchange", { headers: { "CF-Connecting-IP": "2001:db8:aa:bb::77" } });
+  ok(rateKeys.join() === "ip:2001:db8:aa:bb::/64,ip:2001:db8:aa:bb::/64", "two addresses of one IPv6 /64 count as one", rateKeys);
+  for (const [period, want] of [["10", 10000], ["60", 60000], ["600", 60000], [undefined, 60000], ["x", 60000]]) {
+    const y = await sb("renew", { cookie: C, e: senv({ SB_RATE_PERIOD: period, SB_RATE: { limit: async () => ({ success: false }) } }) });
+    ok(y.status === 429 && y.json?.retry_after_ms === want, `the Worker's 429 with SB_RATE_PERIOD ${period}: retry_after_ms ${want}`, y.json);
+  }
+}
+// ---- the app page's headers are the build's alone (D1r §1 D1.2 (5)): no variable or binding changes them at run time
+{
+  const policy = "default-src 'self'; connect-src 'self' https:; frame-ancestors 'none'";
+  const assets = { fetch: async () => new Response("<!doctype html>", { headers: { "content-security-policy": policy } }) };
+  for (const e of [{}, { SB_CONNECT_SRC: "'self' https://*.cocalc.ai wss://*.cocalc.ai" }, { SB_TARGET: "prod" }]) {
+    const x = await call(new Request(`${ORIGIN}/`), { ...env, ASSETS: assets, ...e });
+    ok(x.headers.get("content-security-policy") === policy, `the app page's policy exactly the build's, whatever the env (${Object.keys(e).join() || "none"})`);
+  }
+  ok(!/SB_CONNECT_SRC|content-security-policy/i.test(readFileSync(new URL("./worker.mjs", import.meta.url), "utf8").replace(/^\s*\/\/.*$/gm, "")), "worker.mjs's code names no policy and no connect-src variable");
+}
+// ---- D1r §2 item 11: a sign-out with two __Host-sbr cookies: 200, the cookie cleared, no bay call
+{
+  calls.length = 0;
+  bay = () => { throw new Error("the bay was called"); };
+  const x = await sb("signout", { cookie: `${C}; __Host-sbr=sbr1.other.${b64(43)}` });
+  ok(x.status === 200 && JSON.stringify(x.json) === '{"signed_out":true}' && x.setCookie.join() === CLEAR && calls.length === 0, "a sign-out with two __Host-sbr cookies: 200 {signed_out: true}, Set-Cookie Max-Age=0, no bay call (no inter-bay request)", [x.status, calls.length]);
+}
+
 // ---- nothing printed, ever; no answer body carrying a cookie
 ok(printed.length === 0, "the Worker printed nothing at all (console spied on through every call)", printed.length);
 ok(!/\bconsole\./.test(readFileSync(new URL("./worker.mjs", import.meta.url), "utf8")), "worker.mjs has no console call");
@@ -386,10 +439,23 @@ function builtPageProblems(dist, shell) {
   if (existsSync(join(dist, "sw.js")) || /service-worker-allowed/i.test(headers)) p.push("a service worker");
   return p;
 }
+// (the output shell's listed hashes, D1r §1 D1.1's single exception: each a runnable inline script of the shell's
+// built HTML, or a problem; no list, no exception)
+function shellHashes(dir) {
+  const list = join(dir, "shell-script-hash");
+  if (!existsSync(list)) return { shell: [], p: [] };
+  const shell = readFileSync(list, "utf8").split("\n").map((l) => l.trim()).filter(Boolean);
+  const html = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? html(join(d, e.name)) : e.name.endsWith(".html") ? [join(d, e.name)] : []));
+  const inline = new Set(html(dir).flatMap((f) => [...readFileSync(f, "utf8").matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
+    .filter((m) => !/\bsrc\s*=/i.test(m[1]) && ["", "module", "text/javascript", "application/javascript"].includes((/\btype\s*=\s*["']?([^"'\s>]+)/i.exec(m[1])?.[1] ?? "").toLowerCase()))
+    .map((m) => `'sha256-${createHash("sha256").update(m[2]).digest("base64")}'`)));
+  return { shell, p: shell.filter((h) => !inline.has(h)).map((h) => `the output shell's listed ${h} is no inline script of its built HTML`) };
+}
 function builtPage(dist) {
-  const shellFile = join(dist, "..", "dist-output-shell", "shell-script-hash");
-  const shell = existsSync(shellFile) ? readFileSync(shellFile, "utf8").trim().split("\n") : [];
-  const p = builtPageProblems(dist, shell);
+  const { shell, p: sp } = shellHashes(join(dist, "..", "dist-output-shell"));
+  const p = [...sp, ...builtPageProblems(dist, shell)];
+  // (the variant: PROD's exact connect-src unless this build was told dev, D1r §1 D1.2 (5))
+  if (process.env.SB_ENTRY_TARGET !== "dev") p.push(...connectProblems(readFileSync(join(dist, "_headers"), "utf8"), "prod", PROD_CONNECT_PATTERNS, readdirSync(dist, { recursive: true }).map(String).filter((f) => f.endsWith(".html")).map((f) => f.split("\\").join("/"))));
   ok(p.length === 0, `built web/dist-cocalc: the app page's inline scripts' hashes, recomputed from the built HTML, exactly its script-src (with the output shell's ${shell.length}); script-src only 'self', 'wasm-unsafe-eval' and hashes; object-src, base-uri, frame-ancestors 'none'; form-action 'self' or 'none'; worker-src 'self' blob:; no Referer; no service worker`, p.slice(0, 5));
 }
 {
@@ -416,6 +482,16 @@ function builtPage(dist) {
       ok(builtPageProblems(tmp, shell).length > 0, `the built-page check refuses ${what}`);
     }
   } finally { rmSync(tmp, { recursive: true, force: true }); }
+  const sd = mkdtempSync(join(tmpdir(), "entry-shell-"));
+  try {
+    ok(shellHashes(sd).shell.length === 0 && shellHashes(sd).p.length === 0, "the shell's exception: none without its list");
+    mkdirSync(join(sd, "production"));
+    writeFileSync(join(sd, "production", "index.html"), "<body><script>shell()</script></body>");
+    writeFileSync(join(sd, "shell-script-hash"), `${sha("shell()")}\n`);
+    ok(shellHashes(sd).p.length === 0, "…a listed hash that is the shell's inline script: the exception");
+    writeFileSync(join(sd, "shell-script-hash"), `${sha("shell()")}\n${sha("other()")}\n`);
+    ok(shellHashes(sd).p.length === 1, "…one that is no inline script of the shell's HTML: a problem");
+  } finally { rmSync(sd, { recursive: true, force: true }); }
 }
 
 // ---- SEC (3): no secret-shaped value in the Worker's source, its config or the built assets

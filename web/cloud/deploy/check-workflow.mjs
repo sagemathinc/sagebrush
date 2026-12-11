@@ -569,6 +569,8 @@ export function checkRollback(text) {
 //   - evidence refuses zero qualifying dev runs (set -eo pipefail, and its [ "$n" -ge 1 ] || ... exit 1 line exactly);
 //   - deploy-dev: the repository variable SB_DEV_BAY_URL (dev's bay URL) exactly in its preflight's and deploy's env;
 //     deploy-prod: no bay URL variable at all (prod's is wrangler.jsonc's reviewed constant);
+//   - build's cocalc-entry.mts step sets exactly SB_ENTRY_TARGET: ${{ inputs.target }} (the policy variant, D1r);
+//     each deploy job downloads the run's build before its preflight;
 //   - build checks wrangler.jsonc's targets first (entry-config.mjs --check: a placeholder zone id fails the run), and
 //     that the entry's version.json names this commit;
 //   - every action pinned by a full commit sha, every checkout with persist-credentials: false, and no event or input
@@ -644,6 +646,12 @@ export function checkEntry(text) {
       if (/\bnpm (?:ci|install|i)\b/.test(l) && !/\bnpm ci --ignore-scripts\b/.test(l)) fail(`line ${n}: npm other than npm ci --ignore-scripts`);
     }
     if (checkouts !== persistOff) fail(`job ${name}: ${checkouts} checkouts, ${persistOff} with persist-credentials: false`);
+    // (the build's policy variant, B v4.7 delta D1r: the entry step's SB_ENTRY_TARGET exactly the input, nowhere else)
+    if (name === "build") {
+      const bs = t.split(/\n(?= {6}- )/);
+      const entry = bs.filter((st) => st.includes("          bun web/cocalc-entry.mts"));
+      if (entry.length !== 1 || !entry[0].includes("        env:\n          SB_ENTRY_TARGET: ${{ inputs.target }}\n") || (t.match(/SB_ENTRY_TARGET/g) ?? []).length !== 1) fail("job build's cocalc-entry.mts step doesn't set exactly SB_ENTRY_TARGET: ${{ inputs.target }} (the build's policy variant, D1r)");
+    }
     if (name === "build" && !b.includes("        run: node web/cloud/deploy/entry-config.mjs --check")) fail("job build doesn't check wrangler.jsonc's targets (entry-config.mjs --check: no placeholder zone id)");
     if (name === "build" && !b.includes(`          jq -e --arg s "$GITHUB_SHA" '.core == $s' web/dist-cocalc/version.json`)) fail("job build doesn't check the entry's version.json names this commit (the smoke's proof of the served build)");
     // (the evidence step fails on zero qualifying dev runs: its set -e and its refusal, exactly)
@@ -657,6 +665,9 @@ export function checkEntry(text) {
     }
     const at = (verb) => steps.findIndex((st) => st.includes(`        run: bash web/cloud/deploy/cocalc-entry.sh ${verb} ${want.env}`));
     const pre = at("preflight"), dep = at("deploy"), smoke = at("smoke");
+    // (the run's build downloaded before the preflight: cocalc-entry.sh checks its policies before any Cloudflare call)
+    const dl = steps.findIndex((st) => st.some((l) => /uses: actions\/download-artifact@/.test(l)));
+    if (dl < 0 || !(dl < pre)) fail(`job ${name} doesn't download the run's build before its preflight (its policies are checked before any Cloudflare call)`);
     if (pre < 0 || !(pre < dep && dep < smoke)) fail(`job ${name} doesn't run cocalc-entry.sh preflight, deploy and smoke ${want.env}, in that order`);
     const holds = steps.map((st, i) => (st.includes(`          CLOUDFLARE_API_TOKEN: \${{ secrets.${want.secret} }}`) ? i : -1)).filter((i) => i >= 0);
     if (JSON.stringify(holds) !== JSON.stringify([pre, dep])) fail(`job ${name}: ${want.secret} isn't in exactly the preflight's and the deploy's env`);

@@ -49,11 +49,12 @@ function site(extra = {}) {
   for (const [p, t] of Object.entries(files)) { mkdirSync(dirname(join(dir, p)), { recursive: true }); writeFileSync(join(dir, p), t); }
   return dir;
 }
+const site0 = (extra) => site(extra);
 const rule = (text, path) => parseHeaders(text).rules.find((r) => r.path === path);
 
 // the headers
 {
-  const h = entryHeaders(HEADERS);
+  const h = entryHeaders(HEADERS, "dev");
   for (const p of ["/", "/index.html"]) {
     const r = rule(h, p);
     ok(r && r.headers.some((x) => /frame-ancestors 'none'$/.test(x)) && !r.headers.some((x) => /frame-ancestors 'self'/.test(x)) && r.headers.includes("  X-Frame-Options: DENY"), `${p}: frame-ancestors 'none', X-Frame-Options DENY`);
@@ -78,7 +79,7 @@ const rule = (text, path) => parseHeaders(text).rules.find((r) => r.path === pat
     // (the policy's name alone, as the security review's probe, and both names)
     for (const [what, lower] of [["the policy's header name", HEADERS.replace(/^(\/(?:index\.html)?\n)  Content-Security-Policy: /gm, "$1  content-security-policy: ")], ["both header names", HEADERS.replace(/^(\/(?:index\.html)?\n)  Content-Security-Policy: (.*)\n  X-Frame-Options: SAMEORIGIN$/gm, "$1  content-security-policy: $2\n  x-frame-options: SAMEORIGIN")]]) {
     let lh = "";
-    const err = throws(() => { lh = entryHeaders(lower); });
+    const err = throws(() => { lh = entryHeaders(lower, "dev"); });
     for (const p of ["/", "/index.html"]) {
       const hs = rule(lh, p)?.headers ?? [];
       ok(err === null && lower !== HEADERS && hs.some((x) => /^\s+Content-Security-Policy: .*connect-src 'self' https: http: wss:;.*frame-ancestors 'none'$/.test(x)) && !hs.some((x) => /frame-ancestors 'self'/.test(x)) && hs.includes("  X-Frame-Options: DENY") && !hs.some((x) => /SAMEORIGIN/i.test(x)), `${p} with ${what} in lower case: frame-ancestors 'none', wss:, X-Frame-Options DENY${err ? ` (${err})` : ""}`);
@@ -88,7 +89,7 @@ const rule = (text, path) => parseHeaders(text).rules.find((r) => r.path === pat
   {
     const p = rule(h, "/").headers.find((x) => /Content-Security-Policy/.test(x));
     ok(/connect-src 'self' https: http: wss:(;|$)/.test(p) && (p.match(/wss:/g) ?? []).length === 1, "the page policy's connect-src admits wss: (the project host's socket), once");
-    const again = rule(entryHeaders(HEADERS.replace(/connect-src 'self' https: http:/g, "connect-src 'self' https: http: wss:")), "/").headers.find((x) => /Content-Security-Policy/.test(x));
+    const again = rule(entryHeaders(HEADERS.replace(/connect-src 'self' https: http:/g, "connect-src 'self' https: http: wss:"), "dev"), "/").headers.find((x) => /Content-Security-Policy/.test(x));
     ok((again.match(/wss:/g) ?? []).length === 1, "…not added twice when the site's already has it");
   }
 }
@@ -117,13 +118,56 @@ const rule = (text, path) => parseHeaders(text).rules.find((r) => r.path === pat
   // (the site's own page policy, web/csp-policy.mts, as the entry serves it: pinned here)
   const { machinePagePolicy } = await import("./csp-policy.mts");
   const site = machinePagePolicy(["'sha256-" + "A".repeat(43) + "='"]);
-  const real = entryHeaders(HEADERS.replace(/^(\/(?:index\.html)?\n  Content-Security-Policy: ).*$/gm, `$1${site}`));
+  const real = entryHeaders(HEADERS.replace(/^(\/(?:index\.html)?\n  Content-Security-Policy: ).*$/gm, `$1${site}`), "dev");
   const dirs = rule(real, "/").headers.find((x) => /Content-Security-Policy/.test(x)).replace(/^\s+Content-Security-Policy: /, "").split("; ");
   ok(dirs.find((d) => d.startsWith("script-src ")) === `script-src 'self' 'wasm-unsafe-eval' 'sha256-${"A".repeat(43)}='`, "the site's page policy: script-src exactly 'self', 'wasm-unsafe-eval' and the page's hashes (no 'unsafe-inline', no other site)");
   ok(dirs.find((d) => d.startsWith("worker-src ")) === "worker-src 'self' blob:" && dirs.filter((d) => d.startsWith("worker-src ")).length === 1, "…worker-src 'self' blob:, once");
   ok(dirs.find((d) => d.startsWith("object-src ")) === "object-src 'none'" && dirs.find((d) => d.startsWith("base-uri ")) === "base-uri 'none'" && dirs.find((d) => d.startsWith("form-action ")) === "form-action 'none'" && dirs.at(-1) === "frame-ancestors 'none'", "…object-src 'none', base-uri 'none', form-action 'none' (the site's, stricter than 'self'), frame-ancestors 'none'");
   ok(dirs.join("; ") === `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-${"A".repeat(43)}='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' data: blob: https: http: ws://127.0.0.1:* ws://localhost:* wss://*.proxy.runpod.net wss://*.trycloudflare.com wss:; worker-src 'self' blob:; media-src 'self' data: blob:; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'; frame-ancestors 'none'`, "…the whole app-page policy, exactly (B v4.7 §11)");
   ok(dirs.find((d) => d.startsWith("connect-src ")) === "connect-src 'self' data: blob: https: http: ws://127.0.0.1:* ws://localhost:* wss://*.proxy.runpod.net wss://*.trycloudflare.com wss:", "…connect-src as it is today (any https: and wss: host: the project host's connect origin is known only at run time)");
+}
+// the policy variant (B v4.7 delta D1r §1 D1.2 (5)): DEV only for the exact selector "dev"; PROD otherwise, connect-src
+// exactly the three PROD sources
+{
+  const { entryVariant } = await import("./cocalc-entry.mts");
+  const { PROD_CONNECT_PATTERNS } = await import("./cloud/deploy/entry-config.mjs");
+  for (const sel of [undefined, null, "", "prd", "Dev", "DEV", "staging", "prod", " dev", "dev "]) ok(entryVariant(sel) === "prod", `selector ${JSON.stringify(sel)}: the PROD policy`);
+  ok(entryVariant("dev") === "dev", "selector \"dev\": the DEV policy");
+  const { machinePagePolicy } = await import("./csp-policy.mts");
+  const site = HEADERS.replace(/^(\/(?:index\.html)?\n  Content-Security-Policy: ).*$/gm, `$1${machinePagePolicy(["'sha256-" + "A".repeat(43) + "='"])}`);
+  const conn = (h, p) => rule(h, p).headers.find((x) => /Content-Security-Policy/.test(x)).split(";").map((d) => d.trim()).find((d) => d.startsWith("connect-src"));
+  for (const p of ["/", "/index.html"]) {
+    ok(conn(entryHeaders(site), p) === "connect-src 'self' https://*.cocalc.ai wss://*.cocalc.ai" && conn(entryHeaders(site, "prod"), p) === conn(entryHeaders(site), p), `${p}: PROD (the default): connect-src exactly 'self' https://*.cocalc.ai wss://*.cocalc.ai`);
+    ok(conn(entryHeaders(site, "dev"), p) === "connect-src 'self' data: blob: https: http: ws://127.0.0.1:* ws://localhost:* wss://*.proxy.runpod.net wss://*.trycloudflare.com wss:", `${p}: DEV: the wide interim`);
+  }
+  ok(PROD_CONNECT_PATTERNS.join(" ") === "'self' https://*.cocalc.ai wss://*.cocalc.ai", "the PROD set is entry-config.mjs's reviewed constant");
+  ok(rule(entryHeaders(site), "/runner/*").headers.join() === rule(entryHeaders(site, "dev"), "/runner/*").headers.join(), "the runner's rule the same in both variants");
+  // (the build: PROD unless told dev)
+  for (const [variant, want] of [[undefined, "'self' https://*.cocalc.ai wss://*.cocalc.ai"], ["prod", "'self' https://*.cocalc.ai wss://*.cocalc.ai"], ["dev", "'self' https: http: wss:"]]) {
+    const dir = site0(), out = join(dir, "..", "sb-entry-v-" + Date.now() + Math.random());
+    try {
+      buildEntry(dir, out, [SHELL], variant);
+      ok(conn(readFileSync(join(out, "_headers"), "utf8"), "/") === `connect-src ${want}`, `the built entry (${variant ?? "no selector"}): connect-src ${want}`);
+    } finally { rmSync(out, { recursive: true, force: true }); rmSync(dir, { recursive: true, force: true }); }
+  }
+}
+// the output shell's hashes, the single exception (D1r §1 D1.1): each must be a runnable inline script in its built HTML
+{
+  const { shellExceptions } = await import("./cocalc-entry.mts");
+  const d = mkdtempSync(join(tmpdir(), "sb-shell-"));
+  try {
+    ok(shellExceptions(d).length === 0, "no shell-script-hash: no exception");
+    writeFileSync(join(d, "shell-script-hash"), "");
+    ok(shellExceptions(d).length === 0, "an empty one: no exception");
+    mkdirSync(join(d, "production"));
+    writeFileSync(join(d, "production", "index.html"), '<html><body><script>shell()</script><script type="application/json">{"x":1}</script></body></html>');
+    writeFileSync(join(d, "shell-script-hash"), SHELL + "\n");
+    ok(JSON.stringify(shellExceptions(d)) === JSON.stringify([SHELL]), "a listed hash that is the shell's built inline script: the exception");
+    writeFileSync(join(d, "shell-script-hash"), `${SHELL}\n${sha("math()")}\n`);
+    ok(/matches no runnable inline script in the output shell's built HTML/.test(throws(() => shellExceptions(d)) ?? ""), "a listed hash that matches no inline script there: the build fails");
+    writeFileSync(join(d, "shell-script-hash"), `${sha('{"x":1}')}\n`);
+    ok(/matches no runnable inline script/.test(throws(() => shellExceptions(d)) ?? ""), "…nor a data block's (not runnable)");
+  } finally { rmSync(d, { recursive: true, force: true }); }
 }
 // the page
 {
@@ -214,8 +258,10 @@ for (const doc of ["lib/help.htm", "icons/logo.svg", "katex/feed.xml", "lib/page
   if (!existsSync(join(dist, "index.html"))) console.log("note: no web/dist (bun web/build.ts): the built site isn't checked");
   else {
     const out = mkdtempSync(join(tmpdir(), "sb-entry-dist-"));
-    const shellFile = new URL("./dist-output-shell/shell-script-hash", import.meta.url).pathname;
-    const shell = existsSync(shellFile) ? readFileSync(shellFile, "utf8").trim().split("\n") : [];
+    const { shellExceptions } = await import("./cocalc-entry.mts");
+    let shell = [];
+    const shellErr = throws(() => { shell = shellExceptions(new URL("./dist-output-shell/", import.meta.url).pathname); });
+    ok(shellErr === null, `web/dist-output-shell: every listed hash a runnable inline script of the shell's built HTML${shellErr ? ": " + shellErr : ""}`);
     const err = throws(() => buildEntry(dist, out, shell));
     ok(err === null, `web/dist makes the entry${err ? ": " + err : ""}`);
     if (err === null) {

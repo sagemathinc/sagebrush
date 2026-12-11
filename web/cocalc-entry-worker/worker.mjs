@@ -16,7 +16,9 @@
 //
 // Page sessions (CoCalc's design "B v4.7: Sagebrush page sessions" §2, §5.3, §6, §7/§8, §9, §11; sha256
 // 9582b17cc21bcf499ba37395dc542c74dd5002d965521cc29084707ee93c490c, 46342 bytes, superseding v4.6 (sha256
-// 9f7d86b051f0505eeed2a72f5f4f44815f7cc87c540303089c1c9d87e14417d0)): the only state-changing endpoints on a p- host,
+// 9f7d86b051f0505eeed2a72f5f4f44815f7cc87c540303089c1c9d87e14417d0); with its delta D1r, sha256
+// 0d658ebbc5f51ff8af14b1b756eb742711076be692d5a744d7e8703718a4bd7e, for §6.6): the only state-changing endpoints on a
+// p- host,
 // POST /__sb/exchange, /__sb/renew and /__sb/signout. Each is relayed to the bay at SB_BAY_URL (one public base URL
 // per environment: prod's the reviewed constant in wrangler.jsonc, dev's the repository variable SB_DEV_BAY_URL that
 // the deploy passes as a var; that bay routes internally by the bay id inside the code or cookie), at
@@ -59,6 +61,8 @@ const PASS = {
   signout: ["reason"],
   failure: ["error", "code", "reason", "retry_after_ms"],
 };
+// (§8: the reasons a bay's revoked answer may give; any other is no definite answer)
+const REASONS = new Set(["ended", "weekly", "idle", "cocalc_session", "unshared", "moved", "evicted", "code_invalid", "unknown_bay"]);
 const MAX_BODY = 1024, MAX_ANSWER = 65536, BAY_TIMEOUT_MS = 10000;
 
 const refuse = (status, text) => new Response(text, { status, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
@@ -76,21 +80,25 @@ const out = (status, body, cookie) => ({ status, body, cookie });
 const revoked = (error, reason) => ({ error, code: "REVOKED", reason, revoked: true });
 const unavailable = (error = "sessions are unavailable") => out(503, { error, code: "UNAVAILABLE" });
 
-// A value the page may see: any key naming a cookie, and any string holding a code or a cookie value (or the proxy
-// secret), dropped at every depth (the bay is trusted for its keys, not for what they might carry)
+// A value the page may see: any key naming a cookie, and any key or string holding a code or a cookie value (or the
+// proxy secret), dropped at every depth (the bay is trusted for its keys, not for what they might carry). session()
+// then checks the whole answer once more (leaks)
+const secretish = (t, secret) => /sb[rc]1\./.test(t) || (!!secret && t.includes(secret));
 function clean(v, secret) {
-  if (typeof v === "string") return /sb[rc]1\./.test(v) || v.includes(secret) ? undefined : v;
+  if (typeof v === "string") return secretish(v, secret) ? undefined : v;
   if (Array.isArray(v)) return v.map((x) => clean(x, secret)).filter((x) => x !== undefined);
   if (v && typeof v === "object") {
     const o = {};
     for (const [k, x] of Object.entries(v)) {
-      const c = /cookie/i.test(k) ? undefined : clean(x, secret);
+      const c = /cookie/i.test(k) || secretish(k, secret) ? undefined : clean(x, secret);
       if (c !== undefined) o[k] = c;
     }
     return o;
   }
   return v;
 }
+// (the backstop: a body that would still show a code, a cookie value or the secret is never sent)
+export const leaks = (body, secret) => secretish(JSON.stringify(body), secret);
 const pick = (body, keys, secret) => clean(Object.fromEntries(keys.filter((f) => Object.hasOwn(body, f)).map((f) => [f, body[f]])), secret);
 
 // The request's __Host-sbr values, each one sent
@@ -98,6 +106,15 @@ const sbrCookies = (request) => (request.headers.get("cookie") ?? "").split(";")
 async function sha256(text) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+// The rate limit's key for an address: an IPv4 one whole, an IPv6 one by its /64 (one host's or site's block)
+export function ipKey(ip) {
+  if (typeof ip !== "string" || !ip) return "unknown";
+  if (!ip.includes(":")) return ip;
+  const [head, tail = ""] = ip.toLowerCase().split("::");
+  const a = head ? head.split(":") : [], b = tail ? tail.split(":") : [];
+  const groups = ip.includes("::") ? [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill("0"), ...b] : a;
+  return groups.slice(0, 4).map((g) => (parseInt(g, 16) || 0).toString(16)).join(":") + "::/64";
 }
 // The bay's base, SB_BAY_URL: exactly an https origin (no port, path, query or credentials), else null and the routes 503
 const bayBase = (env) => (typeof env.SB_BAY_URL === "string" && /^https:\/\/[a-z0-9.-]+$/.test(env.SB_BAY_URL) ? env.SB_BAY_URL : null);
@@ -108,12 +125,16 @@ async function session(request, url, op, env) {
   if (request.headers.get("origin") !== origin) return fail(403, "forbidden", "ORIGIN");
   if (request.headers.get("x-sagebrush") !== "1") return fail(403, "forbidden", "HEADER");
   const sent = sbrCookies(request);
-  const { status, body, cookie } = await relay(request, origin, op, env, sent);
+  let { status, body, cookie } = await relay(request, origin, op, env, sent);
+  // (the backstop of SEC (1): any answer that still holds a code, a cookie value or the secret becomes a 503, without
+  // revoked, the cookie neither set nor cleared)
+  if (leaks(body, typeof env.SB_PROXY_SECRET === "string" ? env.SB_PROXY_SECRET : "")) ({ status, body, cookie } = { ...unavailable(), cookie: undefined });
   // The cookie changes only here (§6.4, MUST A): exchange sets it on success and NEVER clears or changes it otherwise
   // (a failed or retried exchange can't wipe a live session); renew clears it on an answer saying revoked: true when
   // one was sent (not on no_cookie: nothing to clear); sign-out clears it only on a terminal 200 (the bay's, or the
-  // Worker's own for a malformed one), when one was sent (§6.2: "cleared if present"). A sign-out that didn't end (a 503, a 403, any other refusal, no
-  // answer from the bay) keeps the cookie, so the page can retry it and never claims success.
+  // Worker's own for a malformed one), when one was sent (§6.2: "cleared if present"). A sign-out that didn't end (a
+  // 503, a 403, any other refusal, no answer from the bay) keeps the cookie, so the page can retry it and never claims
+  // success.
   const line = op === "exchange" ? (cookie ? SET_COOKIE(cookie) : null)
     : op === "signout" ? (status === 200 && sent.length ? CLEAR_COOKIE : null)
     : body.revoked === true && sent.length ? CLEAR_COOKIE : null;
@@ -124,9 +145,16 @@ async function session(request, url, op, env) {
 async function relay(request, origin, op, env, sent) {
   const secret = env.SB_PROXY_SECRET, base = bayBase(env);
   if (typeof secret !== "string" || !secret || !base || typeof env.SB_RATE?.limit !== "function") return unavailable("sessions are not configured");
-  const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
+  // (per IP, an IPv6 one by its /64, and per cookie hash; a limiter that throws is the Worker's 503, never Cloudflare's
+  // own error page. retry_after_ms: the binding's period, SB_RATE_PERIOD (wrangler.jsonc, the same as ratelimits'
+  // simple.period, entry-config.mjs checks), in ms, at most 60000)
   const limited = async (key) => (await env.SB_RATE.limit({ key })).success !== true;
-  if ((await limited(`ip:${ip}`)) || (sent.length === 1 && (await limited(`cookie:${await sha256(sent[0])}`)))) return out(429, { error: "too many requests", code: "RATE_LIMITED", retry_after_ms: 60000 });
+  try {
+    if ((await limited(`ip:${ipKey(request.headers.get("cf-connecting-ip"))}`)) || (sent.length === 1 && (await limited(`cookie:${await sha256(sent[0])}`)))) {
+      const period = Number(env.SB_RATE_PERIOD);
+      return out(429, { error: "too many requests", code: "RATE_LIMITED", retry_after_ms: Number.isFinite(period) && period > 0 ? Math.min(60000, period * 1000) : 60000 });
+    }
+  } catch { return unavailable(); }
 
   // (§6.2: the forwarded body from an allowlist, and nothing forwarded otherwise. Exchange: only {code, verifier}, of
   // their forms, from a JSON object of at most 1 KB, any other key ignored; else 400. Renew and sign-out: no body read
@@ -161,15 +189,19 @@ async function relay(request, origin, op, env, sent) {
     const text = await res.text();
     if (text.length <= MAX_ANSWER) body = JSON.parse(text);
   } catch {}
-  if (!body || typeof body !== "object" || Array.isArray(body)) body = {};
+  const definite = !!body && typeof body === "object" && !Array.isArray(body);
+  if (!definite) body = {};
   // (the page sees the bay's 2xx as 200 and its 4xx as they are. Every authority or transport failure (its 5xx, a
-  // redirect, no answer) is 503 without revoked. Every 401 is a revoked session (§7/§8), as is an exchange's or a
-  // renew's 2xx saying so (then a 401, no token); no other status carries revoked. A sign-out's 2xx is its end (§9: an
-  // unknown or ended cookie too), whatever else it says)
+  // redirect, no answer) is 503 without revoked. Only a DEFINITE answer ends a session (§1 MUST C): a 401 (or an
+  // exchange's or a renew's 2xx) whose JSON says revoked: true with one of §8's reasons is relayed as revoked (a 401, no
+  // token); any other 401, from the bay or anything in front of it (a load balancer's, a WAF's), is indefinite: 503,
+  // no revoked, the cookie kept. No other status carries revoked. A sign-out's 2xx is its end (§9: an unknown or ended
+  // cookie too), whatever else it says)
   const s = res?.status ?? 0;
   if (s === 401 || (op !== "signout" && s >= 200 && s < 300 && body.revoked === true)) {
-    const b = pick(body, ["error", "reason"], secret);
-    return out(401, revoked(typeof b.error === "string" ? b.error : "revoked", typeof b.reason === "string" ? b.reason : "ended"));
+    if (!definite || body.revoked !== true || !REASONS.has(body.reason)) return unavailable();
+    const b = pick(body, ["error"], secret);
+    return out(401, revoked(typeof b.error === "string" ? b.error : "revoked", body.reason));
   }
   if ((s >= 400 && s < 500) || s === 503) {
     const b = pick(body, PASS.failure, secret);
@@ -195,10 +227,14 @@ export default {
     const op = SB_OPS[url.pathname];
     if (op) return session(request, url, op, env);
     if (request.method !== "GET" && request.method !== "HEAD") return refuse(405, "method not allowed");
-    // (the files need no cookie: the Cookie header goes nowhere past this Worker)
-    if (!request.headers.has("cookie")) return env.ASSETS.fetch(request);
-    const headers = new Headers(request.headers);
-    headers.delete("cookie");
-    return env.ASSETS.fetch(new Request(request, { headers }));
+    // (the files need no cookie: the Cookie header goes nowhere past this Worker. Their headers, the app page's policy
+    // among them, are the build's alone: never chosen here at run time (B v4.7 delta D1r §1 D1.2 (5)))
+    let asset = request;
+    if (request.headers.has("cookie")) {
+      const headers = new Headers(request.headers);
+      headers.delete("cookie");
+      asset = new Request(request, { headers });
+    }
+    return env.ASSETS.fetch(asset);
   },
 };

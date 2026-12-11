@@ -12,7 +12,9 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ENTRY_CONFIG, PROD_BAY_URL, connectProblems, devBayProblem, entryTarget, parseJsonc } from "./entry-config.mjs";
+import { createHash } from "node:crypto";
+import { DEV_BAY_URL_SHA256, ENTRY_CONFIG, routeProblems, PROD_BAY_URL, PROD_CONNECT_PATTERNS, PROD_PATTERN_CHOSEN, connectProblems, prodGateProblem, devBayProblem, entryTarget, parseJsonc } from "./entry-config.mjs";
+const PROD_CONNECT_SRC = PROD_CONNECT_PATTERNS.join(" ");
 
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const realConfig = readFileSync(join(repo, ENTRY_CONFIG), "utf8");
@@ -74,7 +76,12 @@ case "$SCEN:$url" in
   dash*:*/workers/scripts/*/schedules) ans 200 '{"success":true,"result":{"schedules":[]}}' ;;
   dashdenied:*/workers/domains/records?*|domainsdenied:*/workers/domains/records?*) ans 403 "$denied" ;;
   domainattached:*/workers/domains/records?*|dashdomain:*/workers/domains/records?*) ans 200 '{"success":true,"result":[{"id":"d1","hostname":"entry.example.com","service":"x","zone_name":"example.com"}]}' ;;
+  domainsodd:*/workers/domains/records?*) ans 200 '{"success":true,"result":{"hostname":"x"}}' ;;
   *:*/workers/domains/records?*) ans 200 '{"success":true,"result":[]}' ;;
+  routesodd:*/workers/services/*/environments/production/routes?show_zonename=true) ans 200 '{"success":true,"result":[{"pattern":"*.sagebrushusercontent.dev/*"}]}' ;;
+  routesnull:*/workers/services/*/environments/production/routes?show_zonename=true) ans 200 '{"success":true,"result":null}' ;;
+  ownotherzone:*/workers/services/*/environments/production/routes?show_zonename=true) ans 200 '{"success":true,"result":[{"id":"r2","pattern":"x.example.com/*","zone_name":"example.com"}]}' ;;
+  *:*/workers/services/*/environments/production/routes?show_zonename=true) ans 200 '{"success":true,"result":[]}' ;;
   dash*:*/workers/services/*) ans 200 '{"success":true,"result":{"default_environment":{"environment":"production","script":{"last_deployed_from":"dash"}}}}' ;;
   *:*/workers/services/*) ans 200 '{"success":true,"result":{"default_environment":{"environment":"production","script":{"last_deployed_from":"wrangler"}}}}' ;;
   noroutes:*/workers/routes|routes403:*/workers/routes) ans 403 "$denied" ;;
@@ -114,12 +121,19 @@ esac
 echo "Deployed"
 `;
 const TOKEN = "fake-token-for-the-test-0123456789";
-function tree(config = filled) {
+// (the copy's entry-config.mjs: dev's pinned bay the neutral example's hash, and the PROD gate open unless d1 is false,
+// so the other steps are exercised; the real file's gate and pin are tested on their own below)
+const BAY_SHA = createHash("sha256").update(DEV_BAY).digest("hex");
+function tree(config = filled, { d1 = true } = {}) {
   const root = mkdtempSync(join(tmpdir(), "cocalc-entry-"));
   for (const f of ["web/cloud/deploy/cocalc-entry.sh", "web/cloud/deploy/entry-config.mjs", "web/cloud/deploy/scan-log.mjs"]) {
     mkdirSync(join(root, f, ".."), { recursive: true });
     cpSync(join(repo, f), join(root, f));
   }
+  const ec = join(root, "web/cloud/deploy/entry-config.mjs");
+  const src = readFileSync(ec, "utf8");
+  assert.ok(src.includes(`DEV_BAY_URL_SHA256 = "${DEV_BAY_URL_SHA256}"`) && src.includes("PROD_PATTERN_CHOSEN = false;"));
+  writeFileSync(ec, src.replace(DEV_BAY_URL_SHA256, BAY_SHA).replace("PROD_PATTERN_CHOSEN = false;", `PROD_PATTERN_CHOSEN = ${d1};`));
   mkdirSync(join(root, "web/cocalc-entry-worker"), { recursive: true });
   writeFileSync(join(root, ENTRY_CONFIG), config);
   mkdirSync(join(root, "bin"));
@@ -130,7 +144,8 @@ function tree(config = filled) {
   chmodSync(join(root, "web/cocalc-entry-worker/node_modules/.bin/wrangler"), 0o755);
   mkdirSync(join(root, "web/dist-cocalc"), { recursive: true });
   writeFileSync(join(root, "web/dist-cocalc/index.html"), "<head>");
-  writeFileSync(join(root, "web/dist-cocalc/_headers"), appHeaders(WIDE));
+  // (the run's build: PROD's variant unless a test says otherwise)
+  writeFileSync(join(root, "web/dist-cocalc/_headers"), appHeaders(PROD_CONNECT_SRC));
   return root;
 }
 function run(root, step, target, scen, env = {}) {
@@ -154,6 +169,7 @@ test("preflight: the Worker by name, the zone's routes by id, the token only on 
       `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/scripts/sagebrush-cocalc-entry-dev/settings`,
       `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/services/sagebrush-cocalc-entry-dev`,
       `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/domains/records?page=0&per_page=5&service=sagebrush-cocalc-entry-dev&environment=production`,
+      `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/services/sagebrush-cocalc-entry-dev/environments/production/routes?show_zonename=true`,
       `https://api.cloudflare.com/client/v4/zones/${DEV_ZONE}/workers/routes`,
     ]);
     assert.ok(!read(join(root, "curl.argv")).includes(TOKEN), "the token on a command line");
@@ -362,31 +378,45 @@ test("evidence: a successful same-commit dev run on master, on any page of the r
 });
 
 // ---- the page sessions (B v4.7 §6): the bay's URL and the rate limit binding per target, and the smoke's refused renew
-test("entry-config.mjs: prod's SB_BAY_URL exactly the reviewed constant, none in env.dev; no SB_PROXY_SECRET key anywhere", () => {
+test("entry-config.mjs: prod's SB_BAY_URL exactly the reviewed constant, none in env.dev; no policy variable, no SB_PROXY_SECRET key anywhere", () => {
   assert.equal(PROD_BAY, PROD_BAY_URL);
   assert.equal(PROD_BAY_URL, "https://cocalc.ai");
-  assert.deepEqual(parseJsonc(realConfig).env.dev.vars, {}, "env.dev holds no vars: dev's bay is the repository variable");
-  const prodVars = `"vars": { "SB_BAY_URL": "${PROD_BAY}" }`;
-  assert.ok(filled.includes(prodVars));
-  assert.ok(filled.includes('"vars": {},'));
-  const devVars = (v) => filled.replace('"vars": {},', `"vars": ${v},`);
-  for (const [what, cfg, target, re] of [
-    ["no SB_BAY_URL at the top", filled.replace(`${prodVars},`, ""), "prod", /prod vars' SB_BAY_URL is null, not the reviewed https:\/\/cocalc\.ai/],
-    ["another prod bay", filled.replace(prodVars, '"vars": { "SB_BAY_URL": "https://bay.example" }'), "prod", /not the reviewed/],
-    ["…seen from dev too", filled.replace(prodVars, '"vars": { "SB_BAY_URL": "https://bay.example" }'), "dev", /not the reviewed/],
-    ["a trailing slash", filled.replace(prodVars, '"vars": { "SB_BAY_URL": "https://cocalc.ai/" }'), "prod", /not the reviewed/],
-    ["an SB_BAY_URL in env.dev", devVars('{ "SB_BAY_URL": "https://bay.example" }'), "dev", /env\.dev names an SB_BAY_URL: dev's comes only from the repository variable SB_DEV_BAY_URL/],
-    ["…seen from prod too", devVars('{ "SB_BAY_URL": "https://bay.example" }'), "prod", /env\.dev names an SB_BAY_URL/],
-    ["SB_PROXY_SECRET as a var", devVars('{ "SB_PROXY_SECRET": "x" }'), "prod", /SB_PROXY_SECRET is a Worker secret/],
+  const cfg = parseJsonc(realConfig);
+  assert.deepEqual(cfg.vars, { SB_BAY_URL: PROD_BAY_URL, SB_RATE_PERIOD: "60" });
+  assert.deepEqual(cfg.env.dev.vars, { SB_RATE_PERIOD: "60" }, "env.dev: no bay (the repository variable)");
+  const prodVars = '"vars": { "SB_BAY_URL": "https://cocalc.ai", "SB_RATE_PERIOD": "60" }';
+  const devVarsNow = '"vars": { "SB_RATE_PERIOD": "60" }';
+  assert.ok(filled.includes(prodVars) && filled.includes(devVarsNow));
+  const prod = (v) => filled.replace(prodVars, `"vars": ${JSON.stringify(v)}`);
+  const devVars = (v) => filled.replace(devVarsNow, `"vars": ${JSON.stringify(v)}`);
+  for (const [what, text, target, re] of [
+    ["no SB_BAY_URL at the top", prod({ SB_RATE_PERIOD: "60" }), "prod", /prod vars' SB_BAY_URL is null, not the reviewed https:\/\/cocalc\.ai/],
+    ["another prod bay", prod({ ...cfg.vars, SB_BAY_URL: "https://bay.example" }), "prod", /not the reviewed/],
+    ["…seen from dev too", prod({ ...cfg.vars, SB_BAY_URL: "https://bay.example" }), "dev", /not the reviewed/],
+    ["a trailing slash", prod({ ...cfg.vars, SB_BAY_URL: "https://cocalc.ai/" }), "prod", /not the reviewed/],
+    ["a policy variable (D1r: never chosen at run time)", prod({ ...cfg.vars, SB_CONNECT_SRC: PROD_CONNECT_SRC }), "prod", /names a policy variable/],
+    ["…in env.dev", devVars({ SB_RATE_PERIOD: "60", SB_CSP: "x" }), "dev", /names a policy variable/],
+    ["an SB_BAY_URL in env.dev", devVars({ SB_RATE_PERIOD: "60", SB_BAY_URL: "https://bay.example" }), "dev", /env\.dev names an SB_BAY_URL: dev's comes only from the repository variable SB_DEV_BAY_URL/],
+    ["…seen from prod too", devVars({ SB_RATE_PERIOD: "60", SB_BAY_URL: "https://bay.example" }), "prod", /env\.dev names an SB_BAY_URL/],
+    ["an SB_RATE_PERIOD unlike the binding's", devVars({ SB_RATE_PERIOD: "10" }), "dev", /SB_RATE_PERIOD is "10", not "60"/],
+    ["no SB_RATE_PERIOD", devVars({}), "dev", /SB_RATE_PERIOD is null/],
+    ["SB_PROXY_SECRET as a var", devVars({ SB_RATE_PERIOD: "60", SB_PROXY_SECRET: "x" }), "prod", /SB_PROXY_SECRET is a Worker secret/],
     ["SB_PROXY_SECRET anywhere", filled.replace('"workers_dev": false,', '"workers_dev": false, "x": { "SB_PROXY_SECRET": "" },'), "dev", /SB_PROXY_SECRET is a Worker secret/],
-  ]) assert.throws(() => entryTarget(cfg, target), re, what);
+  ]) assert.throws(() => entryTarget(text, target), re, what);
 });
-test("entry-config.mjs: dev's bay, the repository variable SB_DEV_BAY_URL: set, an https origin, not prod's", () => {
-  assert.equal(devBayProblem(DEV_BAY), null);
-  for (const [v, re] of [["", /SB_DEV_BAY_URL is empty/], ["http://bay.example", /not an https origin/], ["https://bay.example/api", /not an https origin/], ["https://bay.example/", /not an https origin/],
-    ["https://bay.example:8443", /not an https origin/], ["https://bay.example?x=1", /not an https origin/], [PROD_BAY_URL, /prod's bay/]]) {
-    const why = devBayProblem(v) ?? "";
-    assert.match(why, re, v);
+test("entry-config.mjs: dev's bay, the repository variable SB_DEV_BAY_URL, exactly the URL whose sha256 is pinned (SEC round 1, (2))", () => {
+  // (the pin is a sha256 of 64 hex, and isn't the neutral example's, nor prod's)
+  assert.match(DEV_BAY_URL_SHA256, /^[0-9a-f]{64}$/);
+  assert.notEqual(DEV_BAY_URL_SHA256, BAY_SHA);
+  assert.notEqual(DEV_BAY_URL_SHA256, createHash("sha256").update(PROD_BAY_URL).digest("hex"));
+  assert.match(devBayProblem(DEV_BAY) ?? "", /its sha256 isn't entry-config\.mjs's DEV_BAY_URL_SHA256/, "any https origin but the pinned one: refused");
+  assert.equal(devBayProblem(DEV_BAY, BAY_SHA), null);
+  for (const [v, re] of [["", /SB_DEV_BAY_URL is empty/], ["https://attacker.example", /isn't entry-config\.mjs's DEV_BAY_URL_SHA256/], ["http://bay.example", /not exactly https:/], ["https://bay.example/api", /not exactly https:/],
+    ["https://bay.example/", /not exactly https:/], ["https://bay.example.", /not exactly https:/], ["https://u@bay.example", /not exactly https:/], ["https://bay.example:8443", /not exactly https:/],
+    ["https://bay.example?x=1", /not exactly https:/], ["https://Bay.example", /not exactly https:/], ["https://xn--bay-xxa.example", /not exactly https:/], ["https://bäy.example", /not exactly https:/],
+    [" https://bay.example", /not exactly https:/], ["https://bay.example\n", /not exactly https:/], ["https://bay.example\t", /not exactly https:/], ["https://bay", /not exactly https:/], [PROD_BAY_URL, /prod's bay/]]) {
+    const why = devBayProblem(v, BAY_SHA) ?? "";
+    assert.match(why, re, JSON.stringify(v));
     assert.match(why, /set the repository variable SB_DEV_BAY_URL .*the owner's step/, v);
   }
 });
@@ -394,7 +424,7 @@ test("dev preflight and deploy: SB_DEV_BAY_URL refused before any call, named as
   const root = tree();
   try {
     for (const step of ["preflight", "deploy"]) {
-      for (const v of ["", "http://bay.example", "https://bay.example/x", PROD_BAY_URL]) {
+      for (const v of ["", "http://bay.example", "https://bay.example/x", "https://bay.example.", "https://attacker.example", PROD_BAY_URL]) {
         const r = run(root, step, "dev", "ok", { SB_DEV_BAY_URL: v });
         assert.equal(r.status, 1, `${step} ${v}: ${r.out}`);
         assert.match(r.out, /::error::SB_DEV_BAY_URL .*set the repository variable SB_DEV_BAY_URL/, `${step} ${v}`);
@@ -410,30 +440,99 @@ test("dev preflight and deploy: SB_DEV_BAY_URL refused before any call, named as
     assert.doesNotMatch(prod.out, /--var|SB_DEV_BAY_URL/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
-test("deploy: the built app page's connect-src, wide, refused for PROD before anything is uploaded (dev: allowed, the interim)", () => {
-  // (the check itself)
+test("PROD's policies, before any Cloudflare call: the app page's connect-src exactly D1r's three sources, every other rule within them (B v4.7 delta D1r §1 D1.2 (4)); dev keeps the interim", () => {
+  assert.deepEqual([...PROD_CONNECT_PATTERNS], ["'self'", "https://*.cocalc.ai", "wss://*.cocalc.ai"], "the reviewed constant, 'self' included");
+  assert.ok(Object.isFrozen(PROD_CONNECT_PATTERNS));
   assert.deepEqual(connectProblems(appHeaders(WIDE), "dev"), []);
+  assert.deepEqual(connectProblems(appHeaders(PROD_CONNECT_SRC), "prod"), []);
+  assert.deepEqual(connectProblems(appHeaders("wss://*.cocalc.ai 'self' https://*.cocalc.ai"), "prod"), [], "in any order");
   const [why] = connectProblems(appHeaders(WIDE), "prod");
-  assert.match(why, /the app page's CSP must be narrowed to 'self' plus the fixed host pattern before PROD: its connect-src has /);
-  for (const src of ["data:", "blob:", "https:", "http:", "ws://127.0.0.1:*", "wss://*.proxy.runpod.net", "wss:"]) assert.ok(why.includes(src), src);
-  for (const bad of ["'self' https:", "'self' wss:", "'self' ws:", "'self' http:", "'self' data:", "'self' blob:", "'self' wss://*.hosts.example", "'self' https://*", "'self' *"]) assert.equal(connectProblems(appHeaders(bad), "prod").length, 1, bad);
-  assert.deepEqual(connectProblems(appHeaders("'self'"), "prod"), []);
-  assert.deepEqual(connectProblems(appHeaders("'self' wss://h1.hosts.example https://h1.hosts.example"), "prod"), [], "exact origins");
-  assert.deepEqual(connectProblems(appHeaders("'self' wss://*.hosts.example"), "prod", ["wss://*.hosts.example"]), [], "the fixed host pattern, once named");
-  assert.match(connectProblems("/\n  X-Frame-Options: DENY\n", "prod")[0], /0 policies for the app page/);
-  // (the deploy step: prod refused with the reason before wrangler; dev and a narrowed prod deployed)
+  assert.match(why, /the PROD build's CSP isn't exactly connect-src 'self' https:\/\/\*\.cocalc\.ai wss:\/\/\*\.cocalc\.ai on the app page.*added: data: blob: https: http:/, "a DEV-built asset");
+  const one = (connect, path) => appHeaders(PROD_CONNECT_SRC).replace(new RegExp(`(^${path.replace(/[./]/g, "\\$&")}\\n  Content-Security-Policy: [^\\n]*)connect-src [^;]*`, "m"), `$1connect-src ${connect}`);
+  for (const [what, text, re] of [
+    ["an added source", appHeaders(`${PROD_CONNECT_SRC} https://h1.cocalc.ai`), /added: https:\/\/h1\.cocalc\.ai/],
+    ["an omitted source", appHeaders("'self' https://*.cocalc.ai"), /omitted: wss:\/\/\*\.cocalc\.ai/],
+    ["'self' omitted", appHeaders("https://*.cocalc.ai wss://*.cocalc.ai"), /omitted: 'self'/],
+    ["a bare scheme (https:)", appHeaders(`${PROD_CONNECT_SRC} https:`), /added: https:/], ["wss:", appHeaders(`${PROD_CONNECT_SRC} wss:`), /added: wss:/], ["ws:", appHeaders(`${PROD_CONNECT_SRC} ws:`), /added: ws:/],
+    ["http:", appHeaders(`${PROD_CONNECT_SRC} http:`), /added: http:/], ["data:", appHeaders(`${PROD_CONNECT_SRC} data:`), /added: data:/], ["blob:", appHeaders(`${PROD_CONNECT_SRC} blob:`), /added: blob:/],
+    ["a broader wildcard (*.ai)", appHeaders("'self' https://*.ai wss://*.cocalc.ai"), /added: https:\/\/\*\.ai/], ["*", appHeaders(`${PROD_CONNECT_SRC} *`), /added: \*/],
+    ["a DEV-only source", appHeaders(`${PROD_CONNECT_SRC} wss://*.trycloudflare.com`), /added: wss:\/\/\*\.trycloudflare\.com/],
+    ["a source twice", appHeaders(`${PROD_CONNECT_SRC} 'self'`), /connect-src/],
+    ["no connect-src", appHeaders(PROD_CONNECT_SRC).replace(/; connect-src [^;]*/g, ""), /no connect-src/],
+    ["two connect-src", appHeaders(`${PROD_CONNECT_SRC}; connect-src *`), /two connect-src directives/],
+    ["the two rules disagreeing", one(`${PROD_CONNECT_SRC} https:`, "/index.html"), /\/index\.html: connect-src .*added: https:/],
+    ["no app-page policy", "/*\n  X-Content-Type-Options: nosniff\n", /\/: 0 rules, 0 policies/],
+    ["another rule (a /* catch-all) wider", `${appHeaders(PROD_CONNECT_SRC)}/*\n  Content-Security-Policy: default-src 'self'; connect-src 'self' https:\n`, /\/\*: a connect source https: outside the PROD set/],
+    ["another rule falling back to a wide default-src", `${appHeaders(PROD_CONNECT_SRC)}/x/*\n  Content-Security-Policy: default-src *\n`, /\/x\/\*: a connect source \* outside the PROD set/],
+    ["another rule with no connect-src nor default-src", `${appHeaders(PROD_CONNECT_SRC)}/x/*\n  Content-Security-Policy: script-src 'self'\n`, /neither connect-src nor default-src/],
+  ]) assert.match(connectProblems(text, "prod").join(), re, what);
+  // (the two rules disagreeing, each still within the set: refused too)
+  assert.match(connectProblems(one("'self' https://*.cocalc.ai wss://*.cocalc.ai", "/index.html").replace(/(^\/\n  Content-Security-Policy: [^\n]*)connect-src [^;]*/m, "$1connect-src 'self' https://*.cocalc.ai"), "prod").join(), /omitted|disagree/);
+  // (stricter rules are fine: the runner's 'none', a narrower set)
+  assert.deepEqual(connectProblems(`${appHeaders(PROD_CONNECT_SRC)}/runner/*\n  Content-Security-Policy: default-src 'none'; connect-src 'none'\n/engine/*\n  Content-Security-Policy: default-src 'none'\n/shell/worker-boot.js\n  Content-Security-Policy: default-src 'none'; connect-src 'self'\n`, "prod"), []);
+  // (every page under a rule with a policy)
+  assert.deepEqual(connectProblems(`${appHeaders(PROD_CONNECT_SRC)}/runner/*\n  Content-Security-Policy: connect-src 'none'\n`, "prod", PROD_CONNECT_PATTERNS, ["index.html", "runner/index.html"]), []);
+  assert.match(connectProblems(appHeaders(PROD_CONNECT_SRC), "prod", PROD_CONNECT_PATTERNS, ["index.html", "runner/index.html"]).join(), /\/runner\/: a page under no rule with a policy/);
+  // (the steps: a DEV-built asset refused for PROD in the preflight and the deploy, before any call; dev not)
   const root = tree();
   try {
-    const prod = run(root, "deploy", "prod", "ok");
-    assert.equal(prod.status, 1, prod.out);
-    assert.match(prod.out, /::error::the app page's CSP must be narrowed to 'self' plus the fixed host pattern before PROD/);
-    assert.doesNotMatch(prod.out, /^wrangler /m, "wrangler ran");
-    assert.equal(run(root, "deploy", "dev", "ok").status, 0);
-    writeFileSync(join(root, "web/dist-cocalc/_headers"), appHeaders("'self' wss://h1.hosts.example"));
-    const narrow = run(root, "deploy", "prod", "ok");
-    assert.equal(narrow.status, 0, narrow.out);
-    assert.match(narrow.out, /^wrangler deploy --env= --message /m);
+    writeFileSync(join(root, "web/dist-cocalc/_headers"), appHeaders(WIDE));
+    for (const step of ["preflight", "deploy"]) {
+      const r = run(root, step, "prod", "ok");
+      assert.equal(r.status, 1, `${step}: ${r.out}`);
+      assert.match(r.out, /::error::the PROD build's CSP isn't exactly connect-src/, step);
+      assert.doesNotMatch(r.out, /^wrangler /m, step);
+    }
+    assert.equal(read(join(root, "curl.argv")), "", "a Cloudflare call was made");
+    assert.equal(run(root, "preflight", "dev", "ok").status, 0, "dev: the interim");
+    rmSync(join(root, "web/dist-cocalc/_headers"));
+    const none = run(root, "preflight", "prod", "ok");
+    assert.equal(none.status, 1, none.out);
+    assert.match(none.out, /no built _headers .*the PROD build isn't here/);
+    writeFileSync(join(root, "web/dist-cocalc/_headers"), appHeaders(PROD_CONNECT_SRC));
+    assert.equal(run(root, "preflight", "prod", "ok").status, 0, "a PROD build: on to the Cloudflare reads");
+    assert.equal(run(root, "deploy", "prod", "ok").status, 0);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+test("the PROD gate: while PROD_PATTERN_CHOSEN is false (the hosts pattern is William's choice, D1r), prod's preflight and deploy stop before any call; dev and the smoke are not gated", () => {
+  assert.equal(typeof PROD_PATTERN_CHOSEN, "boolean");
+  assert.match(prodGateProblem("prod", false), /PROD is held until William chooses the hosts pattern .*PROD_PATTERN_CHOSEN is false.*Nothing was deployed/);
+  assert.equal(prodGateProblem("prod", true), null);
+  assert.equal(prodGateProblem("dev", false), null);
+  const root = tree(filled, { d1: false });
+  try {
+    for (const step of ["preflight", "deploy"]) {
+      const r = run(root, step, "prod", "ok");
+      assert.equal(r.status, 1, `${step}: ${r.out}`);
+      assert.match(r.out, /::error::PROD is held until William chooses the hosts pattern/, step);
+      assert.doesNotMatch(r.out, /^wrangler /m);
+    }
+    assert.equal(read(join(root, "curl.argv")), "", "a call was made");
+    assert.equal(run(root, "preflight", "dev", "ok").status, 0);
+    assert.equal(run(root, "smoke", "prod", "ok").status, 0);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+  // (the repository's own: held today)
+  const real = spawnSync(process.execPath, [join(repo, "web/cloud/deploy/entry-config.mjs"), "gate", "prod"], { encoding: "utf8" });
+  assert.equal(real.status, PROD_PATTERN_CHOSEN ? 0 : 1, real.stdout);
+});
+test("preflight: odd API shapes fail closed (SEC round 1, (6)); the Worker's own routes checked for every Worker, not only dashboard-deployed ones", () => {
+  const root = tree();
+  try {
+    const d = run(root, "preflight", "dev", "domainsodd");
+    assert.equal(d.status, 1, d.out);
+    assert.match(d.out, /custom domains for sagebrush-cocalc-entry-dev came back in a form the preflight doesn't know/);
+    for (const scen of ["routesodd", "routesnull"]) {
+      const r = run(root, "preflight", "dev", scen);
+      assert.equal(r.status, 1, `${scen}: ${r.out}`);
+      assert.match(r.out, /own routes came back in a form the preflight doesn't know/, scen);
+    }
+    const o = run(root, "preflight", "prod", "ownotherzone");
+    assert.equal(o.status, 1, o.out);
+    assert.match(o.out, /has a route attached other than \*\.sagebrushusercontent\.com\/\* on sagebrushusercontent\.com: x\.example\.com\/\* \(example\.com\)/);
+    assert.match(read(join(root, "curl.authed")), /\/workers\/services\/sagebrush-cocalc-entry\/environments\/production\/routes\?show_zonename=true/, "the own-routes read made for a wrangler-deployed Worker");
+  } finally { rmSync(root, { recursive: true, force: true }); }
+  // (the zone's list: an entry without a pattern is a problem, not skipped)
+  assert.match(routeProblems({ result: [{ script: "x" }] }, "dev").join(), /isn't a route with a pattern/);
 });
 test("entry-config.mjs: each target's own SB_RATE Rate Limiting binding (worker.mjs answers 503 without it), namespaces not shared", () => {
   const cfg = parseJsonc(realConfig);

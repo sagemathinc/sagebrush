@@ -6,6 +6,9 @@
 # The Worker's name and its route's zone id are wrangler.jsonc's, read by entry-config.mjs (which refuses a placeholder).
 # For dev, both preflight and deploy first require SB_DEV_BAY_URL (the repository variable, passed to wrangler as
 # --var SB_BAY_URL:<it>) to be an https origin unlike prod's.
+# PROD is held, before any call, while entry-config.mjs's PROD_PATTERN_CHOSEN is false (the hosts pattern for the app
+# page's connect-src is William's choice, B v4.7 delta D1r); and the built policies are checked (prod: exactly D1r's)
+# before any call, in both the preflight and the deploy.
 #   cocalc-entry.sh preflight <dev|prod>   the token sees the Worker (it must already exist: the DEV token is scoped to
 #                                          named Workers) and its service, and the zone's Workers routes, and no route
 #                                          but the Worker's own would serve its hosts, and no custom domain nor other
@@ -14,7 +17,7 @@
 #                                          reads only, per Worker and per zone (no zone lookup by name: the tokens
 #                                          can't), save that one listing of the account's custom domains for this
 #                                          Worker, which wrangler itself makes; nothing is changed
-#   cocalc-entry.sh deploy <dev|prod>      the app page's connect-src checked for the target (prod: no wide source),
+#   cocalc-entry.sh deploy <dev|prod>      the built policies checked for the target (prod: exactly D1r's),
 #                                          then wrangler deploy (from web/cocalc-entry-worker's lockfile), non-interactive,
 #                                          its log scanned for the token before a line is printed; then the route must
 #                                          be this Worker's (a read can't prove a route write in the preflight)
@@ -87,7 +90,16 @@ routes_check() {
 # devBayProblem; never in wrangler.jsonc); prod's is wrangler.jsonc's reviewed constant
 dev_bay() { [ "$TARGET" != dev ] || node web/cloud/deploy/entry-config.mjs dev-bay || exit 1; }
 
+# the PROD gate (entry-config.mjs PROD_PATTERN_CHOSEN): held, prod stops here, before any call
+d1_gate() { node web/cloud/deploy/entry-config.mjs gate "$TARGET" || exit 1; }
+
+# the built policies (web/dist-cocalc/_headers, the job's artifact) for the target, before any Cloudflare API call: PROD's
+# app page exactly entry-config.mjs's PROD_CONNECT_PATTERNS, every other rule within them (B v4.7 delta D1r §1 D1.2 (4))
+csp_guard() { node web/cloud/deploy/entry-config.mjs csp "$TARGET" web/dist-cocalc/_headers || exit 1; }
+
 preflight() {
+  d1_gate
+  csp_guard
   dev_bay
   [ -n "${CLOUDFLARE_API_TOKEN:-}" ] || die "no token in CLOUDFLARE_API_TOKEN (is the $SECRET secret set in the job's environment?)"
   [[ "${CLOUDFLARE_ACCOUNT_ID:-}" =~ ^[0-9a-f]{32}$ ]] || die "CLOUDFLARE_ACCOUNT_ID isn't an account id (the repository variable). Nothing was deployed."
@@ -108,26 +120,31 @@ preflight() {
   # (the account's Workers custom domains for this Worker, as wrangler reads them for a dashboard-deployed Worker
   # (download-worker-config.ts), read here for every target: a custom domain would serve this Worker on a host the
   # route doesn't name, so any one stops the run; the owner removes it in the dashboard)
+  # (each list read fails closed: an answer whose result isn't a list of objects with the fields needed is refused)
   local domains="$A/domains/records?page=0&per_page=5&service=$WORKER&environment=$env" attached
   code=$(cfget "$domains") || die "the Cloudflare API can't be reached. Nothing was deployed."
   okbody "$code" || die "The $WHO token is refused the account's list of Workers custom domains for $WORKER ($domains: HTTP $code, $(cferrors)), which the preflight reads to make sure none is attached. Give the $SECRET token that read (Workers Scripts: Read on the account covers it). Nothing was deployed."
-  attached=$(jq -r '[.result[]? | .hostname // .id // "?"] | join(", ")' "$T/body")
+  attached=$(jq -er 'if (.result | type) != "array" then "?" else [.result[] | if type == "object" then (.hostname // .id // "?") else "?" end] | join(", ") end' "$T/body") || attached="?"
+  [ "$attached" != "?" ] || die "The account's list of Workers custom domains for $WORKER came back in a form the preflight doesn't know ($domains), so it can't show that none is attached. Nothing was deployed."
   [ -z "$attached" ] || die "The Worker $WORKER has a Workers custom domain attached ($attached): remove it in the Cloudflare dashboard (Workers & Pages, $WORKER, Settings, Domains & Routes). Only the route $PATTERN may serve it. Nothing was deployed."
   echo "preflight ok: no custom domain is attached to $WORKER"
+  # (this Worker's own routes, in every zone, as wrangler reads them for a dashboard-deployed Worker: read here for
+  # every Worker; none but exactly the configured pattern on the configured zone, each route naming its pattern and
+  # its zone)
+  local routes="$A/services/$WORKER/environments/$env/routes?show_zonename=true"
+  code=$(cfget "$routes") || die "the Cloudflare API can't be reached. Nothing was deployed."
+  okbody "$code" || die "The $WHO token is refused the Worker $WORKER's own routes ($routes: HTTP $code, $(cferrors)), which the preflight reads to make sure no other route is attached. Give the $SECRET token that read (Workers Scripts: Read covers it). Nothing was deployed."
+  attached=$(jq -er --arg p "$PATTERN" --arg z "$ZONE" --arg id "$ZONE_ID" 'if (.result | type) != "array" or any(.result[]; type != "object" or (.pattern | type) != "string" or (((.zone_name | type) != "string") and ((.zone_id | type) != "string"))) then "?" else [.result[] | select(.pattern != $p or ((.zone_name // $z) != $z) or ((.zone_id // $id) != $id)) | "\(.pattern) (\(.zone_name // .zone_id))"] | join(", ") end' "$T/body") || attached="?"
+  [ "$attached" != "?" ] || die "The Worker $WORKER's own routes came back in a form the preflight doesn't know ($routes: not a list of routes each with its pattern and zone), so it can't show that no other route is attached. Nothing was deployed."
+  [ -z "$attached" ] || die "The Worker $WORKER has a route attached other than $PATTERN on $ZONE: $attached. Remove it in the Cloudflare dashboard (Workers & Pages, $WORKER, Settings, Domains & Routes). Nothing was deployed."
+  echo "preflight ok: no route but $PATTERN is attached to $WORKER"
   if [ "$from" = dash ]; then
-    for u in "$A/services/$WORKER/environments/$env/bindings" "$A/services/$WORKER/environments/$env/routes?show_zonename=true" \
-      "$A/services/$WORKER/environments/$env/subdomain" "$A/services/$WORKER/environments/$env" "$A/scripts/$WORKER/schedules"; do
+    for u in "$A/services/$WORKER/environments/$env/bindings" "$A/services/$WORKER/environments/$env/subdomain" \
+      "$A/services/$WORKER/environments/$env" "$A/scripts/$WORKER/schedules"; do
       code=$(cfget "$u") || die "the Cloudflare API can't be reached. Nothing was deployed."
       okbody "$code" || die "The Worker $WORKER was last deployed from the dashboard (the placeholder), so wrangler reads its dashboard config before uploading, and the $WHO token is refused $u (HTTP $code, $(cferrors)). Give the $SECRET token that read (Workers Scripts: Read on the account covers it), or deploy the Worker once from a person's machine with wrangler (it is then no longer last deployed from the dashboard). Nothing was deployed."
-      # (this Worker's own routes, in every zone, as wrangler reads them: none but exactly the configured pattern on
-      # the configured zone)
-      case "$u" in
-        */routes\?*)
-          attached=$(jq -r --arg p "$PATTERN" --arg z "$ZONE" --arg id "$ZONE_ID" '[.result[]? | select(.pattern != $p or ((.zone_name // $z) != $z) or ((.zone_id // $id) != $id)) | "\(.pattern) (\(.zone_name // .zone_id // "?"))"] | join(", ")' "$T/body")
-          [ -z "$attached" ] || die "The Worker $WORKER has a route attached other than $PATTERN on $ZONE: $attached. Remove it in the Cloudflare dashboard (Workers & Pages, $WORKER, Settings, Domains & Routes). Nothing was deployed." ;;
-      esac
     done
-    echo "preflight ok: the Worker was last deployed from the dashboard, the token reads everything wrangler compares it with, and it has no other route"
+    echo "preflight ok: the Worker was last deployed from the dashboard, and the token reads everything wrangler compares it with"
   fi
   # (the workers.dev subdomain the dashboard's template turns on needs no step of the owner's: on every deploy, the
   # first included, wrangler 4.155.0's triggersDeploy calls subdomainDeploy, which POSTs the Worker's /subdomain with
@@ -145,10 +162,9 @@ preflight() {
 deploy() {
   [ -f web/dist-cocalc/index.html ] || die "no web/dist-cocalc/index.html: the build's assets aren't here"
   [ -x "$DIR/node_modules/.bin/wrangler" ] || die "no wrangler in $DIR/node_modules (npm ci --ignore-scripts there first)"
+  d1_gate
+  csp_guard
   dev_bay
-  # (the built app page's connect-src: wide is a dev-only interim; prod is refused here, before anything is uploaded,
-  # until it is narrowed to 'self' plus the fixed host pattern: entry-config.mjs connectProblems)
-  node web/cloud/deploy/entry-config.mjs csp "$TARGET" web/dist-cocalc/_headers || exit 1
   local log=$T/deploy.log rc=0 why vars=()
   [ "$TARGET" != dev ] || vars=(--var "SB_BAY_URL:$SB_DEV_BAY_URL")
   (cd "$DIR" && CI=true ./node_modules/.bin/wrangler deploy "$ENV_ARG" "${vars[@]}" --message "${DEPLOY_MESSAGE:-cloud-entry}" < /dev/null) > "$log" 2>&1 || rc=$?

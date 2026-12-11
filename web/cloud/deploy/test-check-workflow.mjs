@@ -724,6 +724,17 @@ test("the entry Worker's deploy: prod only after the dev evidence, master only, 
   // (no preflight: the deploy would be the first thing to meet a scope gap)
   refusesEn(enOnce("        run: bash web/cloud/deploy/cocalc-entry.sh preflight prod\n", "        run: echo skipped\n"), /doesn't run cocalc-entry\.sh preflight, deploy and smoke prod, in that order/);
   refusesEn(enOnce("        run: bash web/cloud/deploy/cocalc-entry.sh smoke prod\n", "        run: echo none\n"), /doesn't run cocalc-entry\.sh preflight, deploy and smoke prod/);
+  // (D1r: the build's policy variant from the input, and each deploy job's build downloaded before its preflight)
+  refusesEn(enOnce("        env:\n          SB_ENTRY_TARGET: ${{ inputs.target }}\n", ""), /cocalc-entry\.mts step doesn't set exactly SB_ENTRY_TARGET/);
+  refusesEn(enOnce("          SB_ENTRY_TARGET: ${{ inputs.target }}\n", "          SB_ENTRY_TARGET: dev\n"), /cocalc-entry\.mts step doesn't set exactly SB_ENTRY_TARGET/);
+  refusesEn(enOnce("        run: node web/cloud/deploy/entry-config.mjs --check\n", "        env:\n          SB_ENTRY_TARGET: dev\n        run: node web/cloud/deploy/entry-config.mjs --check\n"), /doesn't set exactly SB_ENTRY_TARGET/);
+  {
+    const dl = "      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0\n        with:\n          name: cocalc-entry-${{ github.run_id }}\n          path: web/dist-cocalc\n";
+    const i = enReal.lastIndexOf(dl);
+    const moved = enReal.slice(0, i) + enReal.slice(i + dl.length);
+    const j = moved.indexOf("      - name: wrangler, from the lockfile", moved.indexOf("  deploy-prod:"));
+    refusesEn(moved.slice(0, j) + dl + moved.slice(j), /job deploy-prod doesn't download the run's build before its preflight/);
+  }
   // (dev's bay URL: the repository variable, in exactly the dev preflight's and deploy's env; none in prod's)
   const bayVar = "          SB_DEV_BAY_URL: ${{ vars.SB_DEV_BAY_URL }}\n";
   assert.equal(enReal.split(bayVar).length, 3);

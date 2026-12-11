@@ -41,8 +41,13 @@ run-name: cloud-entry ${{ inputs.target }} ${{ github.sha }}
 #   smoke      no credential: https://p-<k>.<zone>/version.json names this run's commit (GITHUB_SHA), so an edge
 #              still serving the previous build fails; https://p-<k>.<zone>/ answers 200 with the entry's page and its
 #              X-Frame-Options DENY,
-#              p-check.<zone> the Worker's own 404 (no-store), a POST to the project origin 405; retried for up to two
-#              minutes while the route propagates.
+#              p-check.<zone> the Worker's own 404 (no-store), a POST to the project origin's page 405, and a POST to
+#              its /__sb/renew refused (403) without the exact Origin and X-Sagebrush: 1 (no cookie, no credential);
+#              retried for up to two minutes while the route propagates.
+# The build's app-page policy is per target (B v4.7 delta D1r): SB_ENTRY_TARGET, the input, exactly dev gives DEV's wide
+# connect-src; anything else PROD's exact one. Each deploy job downloads its run's build first, and cocalc-entry.sh
+# checks its policies before any Cloudflare call (prod: exactly D1r's). PROD is also held by entry-config.mjs's
+# PROD_PATTERN_CHOSEN (the hosts pattern is William's choice): while it is false, prod's preflight and deploy stop.
 # No gate is optional: no continue-on-error, no step-level if: (check-workflow.mjs's checkEntry refuses both).
 # No schedule and no automatic rollback: a failed deploy or smoke is a person's to look at.  One run at a time (the
 # group cloud-entry, never cancelling the running one).  queue: max keeps up to 100 pending runs in order; GitHub's
@@ -100,6 +105,8 @@ jobs:
           node scripts/build-cli.mjs
           bun web/build.ts
       - name: the cocalc entry (web/dist-cocalc), and the Worker's tests
+        env:
+          SB_ENTRY_TARGET: ${{ inputs.target }}
         run: |
           bun web/cocalc-entry.mts
           [ -f web/dist-cocalc/index.html ] || { echo "::error::the entry build wrote no web/dist-cocalc/index.html"; exit 1; }
@@ -149,16 +156,16 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24.21.0"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: cocalc-entry-${{ github.run_id }}
+          path: web/dist-cocalc
       - name: preflight (the token sees the Worker, and the zone's Workers routes)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           SB_DEV_BAY_URL: ${{ vars.SB_DEV_BAY_URL }}
         run: bash web/cloud/deploy/cocalc-entry.sh preflight dev
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: cocalc-entry-${{ github.run_id }}
-          path: web/dist-cocalc
       - name: wrangler, from the lockfile, without install scripts
         run: (cd web/cocalc-entry-worker && npm ci --ignore-scripts)
       - name: deploy sagebrush-cocalc-entry-dev
@@ -189,15 +196,15 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24.21.0"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: cocalc-entry-${{ github.run_id }}
+          path: web/dist-cocalc
       - name: preflight (the token sees the Worker, and the zone's Workers routes)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_WORKER_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: bash web/cloud/deploy/cocalc-entry.sh preflight prod
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: cocalc-entry-${{ github.run_id }}
-          path: web/dist-cocalc
       - name: wrangler, from the lockfile, without install scripts
         run: (cd web/cocalc-entry-worker && npm ci --ignore-scripts)
       - name: deploy sagebrush-cocalc-entry

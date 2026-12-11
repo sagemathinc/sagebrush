@@ -12,9 +12,12 @@
 //                                                        checked (routeProblems, below); exit 1 on a problem
 //   node web/cloud/deploy/entry-config.mjs dev-bay      the repository variable SB_DEV_BAY_URL (from the environment)
 //                                                        checked (devBayProblem); exit 1 on a problem
-//   node web/cloud/deploy/entry-config.mjs csp <dev|prod> <_headers>   the built app page's connect-src checked for the
-//                                                        target (connectProblems); exit 1 on a problem
-import { readFileSync } from "node:fs";
+//   node web/cloud/deploy/entry-config.mjs csp <dev|prod> <_headers>   the built policies checked for the target
+//                                                        (connectProblems; prod: exact); exit 1 on a problem
+//   node web/cloud/deploy/entry-config.mjs gate <dev|prod>   the PROD gate (prodGateProblem); exit 1 if held
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const ENTRY_CONFIG = "web/cocalc-entry-worker/wrangler.jsonc";
@@ -54,46 +57,92 @@ export function parseJsonc(text) {
   return JSON.parse(pass(noComments, (src, i) => [src[i] === "," && /^\s*[}\]]/.test(src.slice(i + 1)) ? "" : src[i], 0]));
 }
 
-/** Why the repository variable SB_DEV_BAY_URL can't be dev's bay (null if it can): it must be set, an https origin with
- * no port, path or query, and not prod's. */
-export function devBayProblem(value) {
-  const owner = "set the repository variable SB_DEV_BAY_URL (Settings, Secrets and variables, Actions, Variables) to the dev bay's public base URL, https://<host> with no path (the owner's step); nothing was deployed";
+// Dev's bay is one host (B v4.7 §6.3), pinned here by the sha256 of its exact URL, so the repository never spells it:
+// whoever can edit the Actions variables still can't point the dev Worker (its proxy secret, users' cookies) anywhere
+// else. Reviewed constant: change it only with §6.3.
+export const DEV_BAY_URL_SHA256 = "c26b1147e2c7db1aa044b634c7c73dc1b08bfbc1244972d786e53322bb0a8069";
+/** Why the repository variable SB_DEV_BAY_URL can't be dev's bay (null if it can): it must be set, exactly
+ * https://<lower-case ASCII host> (no trailing dot, userinfo, port, path, query, upper case, IDN or whitespace), and
+ * the URL whose sha256 is pinned. */
+export function devBayProblem(value, pinned = DEV_BAY_URL_SHA256) {
+  const owner = "set the repository variable SB_DEV_BAY_URL (Settings, Secrets and variables, Actions, Variables) to the dev bay's public base URL, B v4.7 §6.3's, exactly (the owner's step); nothing was deployed";
   if (!value) return `SB_DEV_BAY_URL is empty: ${owner}`;
-  if (!HTTPS_ORIGIN.test(value)) return `SB_DEV_BAY_URL is not an https origin without a port, path or query: ${owner}`;
+  if (!/^https:\/\/[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/.test(value) || /(^|\.)xn--/.test(value.slice(8))) return `SB_DEV_BAY_URL is not exactly https://<lower-case host> (no trailing dot, userinfo, port, path, query, upper case, IDN or whitespace): ${owner}`;
   if (value === PROD_BAY_URL) return `SB_DEV_BAY_URL is prod's bay (${PROD_BAY_URL}): dev has its own; ${owner}`;
+  if (createHash("sha256").update(value).digest("hex") !== pinned) return `SB_DEV_BAY_URL is not the dev bay B v4.7 §6.3 names (its sha256 isn't entry-config.mjs's DEV_BAY_URL_SHA256): ${owner}`;
   return null;
 }
 
-// The built app page's connect-src (_headers' "/" and "/index.html" rules). Wide is allowed on dev only, as an
-// interim; prod needs 'self' plus exact origins or the fixed host pattern(s) below. No pattern is fixed yet: the host's
-// connect origin is known only at run time (the exchange's host.connect_url), and CoCalc's side names the pattern its
-// hosts are served under. Until then, the prod deploy is refused here, with the reason.
-export const PROD_CONNECT_PATTERNS = [];
-/** The problems with the app page's connect-src for the target: on prod, a bare scheme source (https:, http:, wss:,
- * ws:, data:, blob:, any scheme) or a wildcard (in its host or port) that isn't one of patterns. Dev: none. */
-export function connectProblems(headers, target, patterns = PROD_CONNECT_PATTERNS) {
-  const policies = [];
-  let path = null;
-  for (const line of String(headers).split("\n")) {
+// The PROD gate. B v4.7 delta D1r (sha256 0d658ebbc5f51ff8af14b1b756eb742711076be692d5a744d7e8703718a4bd7e) is
+// cleared as a design, but which hosts pattern PROD's connect-src names is William's to choose: *.cocalc.ai (D1r
+// §1 D1.2 (1), with its residual) or the .hosts label follow-up (D1.2 (3)). Until he does, no PROD preflight or deploy
+// runs; flipping this is its own reviewed one-line change.
+export const PROD_PATTERN_CHOSEN = false;
+/** Why the target can't be deployed under the PROD gate (null if it can). */
+export function prodGateProblem(target, chosen = PROD_PATTERN_CHOSEN) {
+  return target === "prod" && chosen !== true ? "PROD is held until William chooses the hosts pattern for the app page's connect-src (*.cocalc.ai, B v4.7 delta D1r §1 D1.2 (1), or the .hosts label follow-up, D1.2 (3)): entry-config.mjs's PROD_PATTERN_CHOSEN is false; it is flipped in its own reviewed one-line change. Nothing was deployed." : null;
+}
+
+// The app page's connect-src (B v4.7 delta D1r §1 D1.2). PROD's is exactly these three sources, a reviewed constant,
+// never read from a variable or the environment: prod hosts are https://host-<host_id>-cocalc-prod.cocalc.ai (wss the
+// same), and CSP allows a host wildcard only as a leading "*.". Assumptions (a change to either needs a new delta):
+// (a) prod's dns is cocalc.ai; (b) no prod project host has a public_url or connect_url override outside *.cocalc.ai.
+// The build bakes the variant into _headers (web/cocalc-entry.mts: PROD unless its selector is exactly "dev"); DEV's
+// stays wide as an interim.
+export const PROD_CONNECT_PATTERNS = Object.freeze(["'self'", "https://*.cocalc.ai", "wss://*.cocalc.ai"]);
+const APP = ["/", "/index.html"];
+// (the Pages _headers format: each rule's path and its header lines)
+function headerRules(text) {
+  const rules = [];
+  for (const line of String(text).split("\n")) {
     if (line.startsWith("#") || !line.trim()) continue;
-    if (!/^\s/.test(line)) { path = line.trim(); continue; }
-    const m = /^\s+Content-Security-Policy:\s*(.*)$/i.exec(line);
-    if (m && (path === "/" || path === "/index.html")) policies.push(m[1]);
+    if (!/^\s/.test(line)) rules.push({ path: line.trim(), headers: [] });
+    else if (rules.length) rules.at(-1).headers.push(line.trim());
   }
-  if (policies.length !== 2) return [`the built _headers have ${policies.length} policies for the app page (/ and /index.html), not 2`];
+  return rules;
+}
+// (a policy's connect sources, as a browser takes them: connect-src's, else default-src's; null if neither is given)
+const connectOf = (policy) => {
+  const dirs = policy.split(";").map((d) => d.trim().split(/\s+/)).filter((d) => d[0]);
+  const of = (n) => dirs.filter((d) => d[0].toLowerCase() === n);
+  return { connect: of("connect-src"), fallback: of("default-src")[0]?.slice(1) ?? null };
+};
+/** The problems with a PROD build's policies (its _headers text; with `dir`, the built directory, every HTML file must
+ * be under a rule that gives a policy): the app page's (/ and /index.html) connect-src exactly PROD_CONNECT_PATTERNS,
+ * the two the same; every other rule's connect sources within that set ('none' allowed: stricter). Dev: none. */
+export function connectProblems(headers, target, patterns = PROD_CONNECT_PATTERNS, htmlPaths = []) {
   if (target !== "prod") return [];
-  const p = [];
-  for (const policy of policies) {
-    const dir = policy.split(";").map((d) => d.trim().split(/\s+/)).find((d) => d[0].toLowerCase() === "connect-src");
-    if (!dir) { p.push("the app page's policy has no connect-src (default-src would decide)"); continue; }
-    for (const src of dir.slice(1)) {
-      if (src === "'self'" || src === "'none'" || patterns.includes(src)) continue;
-      if (/^[a-z][a-z0-9+.-]*:$/i.test(src)) p.push(`a bare scheme source ${src}`);
-      else if (src.includes("*")) p.push(`a wildcard source ${src}`);
+  const want = new Set(patterns), p = [];
+  const rules = headerRules(headers);
+  const policyOf = (r) => r.headers.filter((h) => /^content-security-policy:/i.test(h)).map((h) => h.replace(/^[^:]*:\s*/, ""));
+  const sets = {};
+  for (const path of APP) {
+    const rs = rules.filter((r) => r.path === path), pols = rs.flatMap(policyOf);
+    if (rs.length !== 1 || pols.length !== 1) { p.push(`${path}: ${rs.length} rules, ${pols.length} policies (not exactly one)`); continue; }
+    const { connect } = connectOf(pols[0]);
+    if (connect.length !== 1) { p.push(`${path}: ${connect.length ? "two connect-src directives" : "no connect-src"}`); continue; }
+    const srcs = connect[0].slice(1);
+    sets[path] = [...srcs].sort().join(" ");
+    const extra = srcs.filter((x) => !want.has(x)), missing = [...want].filter((x) => !srcs.includes(x));
+    if (extra.length || missing.length || new Set(srcs).size !== srcs.length) p.push(`${path}: connect-src ${srcs.join(" ")}${extra.length ? ` (added: ${extra.join(" ")})` : ""}${missing.length ? ` (omitted: ${missing.join(" ")})` : ""}`);
+  }
+  if (sets["/"] !== undefined && sets["/index.html"] !== undefined && sets["/"] !== sets["/index.html"]) p.push("the / and /index.html rules disagree");
+  for (const r of rules) {
+    if (APP.includes(r.path)) continue;
+    for (const pol of policyOf(r)) {
+      const { connect, fallback } = connectOf(pol);
+      const srcs = connect.length ? connect.flatMap((d) => d.slice(1)) : fallback;
+      if (srcs === null) p.push(`${r.path}: a policy with neither connect-src nor default-src`);
+      else for (const x of srcs) if (x !== "'none'" && !want.has(x)) p.push(`${r.path}: a connect source ${x} outside the PROD set`);
     }
   }
+  // (every page of the build under a rule with a policy: a rule's path exactly, or its prefix before a trailing *)
+  for (const f of htmlPaths) {
+    const urls = f === "index.html" ? ["/", "/index.html"] : f.endsWith("/index.html") ? [`/${f.slice(0, -10)}`, `/${f}`] : [`/${f}`];
+    for (const u of urls) if (!rules.some((r) => (r.path === u || (r.path.endsWith("*") && u.startsWith(r.path.slice(0, -1)))) && policyOf(r).length)) p.push(`${u}: a page under no rule with a policy`);
+  }
   if (!p.length) return [];
-  return [`the app page's CSP must be narrowed to 'self' plus the fixed host pattern before PROD: its connect-src has ${[...new Set(p)].join(", ")} (B v4.7 §6.6; wide is an interim allowed on dev only)`];
+  return [`the PROD build's CSP isn't exactly connect-src ${patterns.join(" ")} on the app page (and within it everywhere else): ${[...new Set(p)].join("; ")} (B v4.7 delta D1r §1 D1.2 (4); a DEV-built asset never goes to PROD)`];
 }
 
 /** { worker, zoneId, zone, pattern, bayUrl (prod's; dev's is the repository variable) } of one target, or throws. */
@@ -120,6 +169,8 @@ export function entryTarget(text, target) {
   // takes it only from --var, the repository variable SB_DEV_BAY_URL (devBayProblem); the proxy secret never in this
   // file, under any name's key, at any level: it is a Worker secret only)
   if (cfg.vars?.SB_BAY_URL !== PROD_BAY_URL) throw new Error(`${ENTRY_CONFIG}: the prod vars' SB_BAY_URL is ${JSON.stringify(cfg.vars?.SB_BAY_URL ?? null)}, not the reviewed ${PROD_BAY_URL} (B v4.7 §6.3)`);
+  // (the app page's policy is the build's (D1r: never a runtime variable): no CSP-ish var in this file at all)
+  if (/"SB_CONNECT_SRC"\s*:|"[A-Z_]*CSP[A-Z_]*"\s*:/.test(JSON.stringify(cfg))) throw new Error(`${ENTRY_CONFIG}: names a policy variable: the app page's policy is the build's _headers, chosen at build time, never at run time (B v4.7 delta D1r §1 D1.2 (5))`);
   if (cfg.env?.dev?.vars && "SB_BAY_URL" in cfg.env.dev.vars) throw new Error(`${ENTRY_CONFIG}: env.dev names an SB_BAY_URL: dev's comes only from the repository variable SB_DEV_BAY_URL (cloud-entry.yml passes it to wrangler), never from this file`);
   const bayUrl = target === "prod" ? PROD_BAY_URL : null;
   // (and SB_RATE, the routes' Rate Limiting binding: without it worker.mjs answers 503. Exactly one, in the target's own
@@ -127,6 +178,7 @@ export function entryTarget(text, target) {
   const rate = (s) => (s?.ratelimits ?? []).filter((b) => b?.name === "SB_RATE");
   const [rl] = rate(sect);
   if (rate(sect).length !== 1 || !/^[0-9]+$/.test(rl.namespace_id ?? "") || !(Number.isInteger(rl.simple?.limit) && rl.simple.limit > 0) || ![10, 60].includes(rl.simple?.period)) throw new Error(`${ENTRY_CONFIG}: the ${target} section has no ratelimits binding SB_RATE with a numeric namespace_id and a simple limit (worker.mjs answers 503 without it)`);
+  if (sect.vars?.SB_RATE_PERIOD !== String(rl.simple.period)) throw new Error(`${ENTRY_CONFIG}: the ${target} vars' SB_RATE_PERIOD is ${JSON.stringify(sect.vars?.SB_RATE_PERIOD ?? null)}, not "${rl.simple.period}", SB_RATE's period (worker.mjs's retry_after_ms)`);
   if (rate(cfg)[0]?.namespace_id === rate(cfg.env?.dev)[0]?.namespace_id) throw new Error(`${ENTRY_CONFIG}: dev and prod share the SB_RATE namespace ${rl.namespace_id}: each environment counts on its own`);
   if (/"SB_PROXY_SECRET"\s*:/.test(JSON.stringify(cfg))) throw new Error(`${ENTRY_CONFIG}: SB_PROXY_SECRET is a Worker secret (wrangler secret put SB_PROXY_SECRET), never a key in this file`);
   return { worker: want.worker, zoneId, zone: want.zone, pattern, bayUrl };
@@ -156,6 +208,8 @@ export function routeProblems(body, target, { deployed = false } = {}) {
   if (!Array.isArray(routes)) return [`the zone ${zone} answered no list of routes (${JSON.stringify(body?.result ?? null).slice(0, 80)})`];
   const p = [];
   for (const r of routes) {
+    // (fail closed: an entry that isn't a route with a pattern can't be shown not to serve these hosts)
+    if (!r || typeof r !== "object" || typeof r.pattern !== "string") { p.push(`the zone ${zone}'s routes list holds an entry that isn't a route with a pattern (${JSON.stringify(r).slice(0, 80)})`); continue; }
     if (servesProjectHosts(r?.pattern, zone) && (r.script ?? "") !== worker) p.push(`the route ${r.pattern} is held by ${r.script ? `another Worker (${r.script})` : "no Worker (Workers disabled there)"}, not ${worker}, and would serve this Worker's hosts on ${zone}`);
     // (and this Worker on no route of the zone but exactly its own pattern)
     if (r?.script === worker && r.pattern !== pattern) p.push(`the route ${r.pattern} is attached to ${worker}, which may serve only ${pattern}: remove it in the Cloudflare dashboard (Workers & Pages, ${worker}, Settings, Domains & Routes)`);
@@ -181,7 +235,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (arg === "dev-bay") {
       const why = devBayProblem(process.env.SB_DEV_BAY_URL ?? "");
       if (why) throw new Error(why);
-      console.log("ok: SB_DEV_BAY_URL is an https origin, not prod's");
+      console.log("ok: SB_DEV_BAY_URL is the pinned dev bay");
+      process.exit(0);
+    }
+    if (arg === "gate") {
+      const why = prodGateProblem(process.argv[3]);
+      if (why) throw new Error(why);
+      console.log(`ok: no gate on ${process.argv[3]}`);
       process.exit(0);
     }
     if (arg === "csp") {
@@ -189,7 +249,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       if (!TARGETS[target]) throw new Error(`no target ${target} (dev or prod)`);
       let text = "";
       try { text = readFileSync(file, "utf8"); } catch {}
-      const p = connectProblems(text, target);
+      const dir = dirname(file);
+      const html = (d) => (existsSync(d) ? readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? html(join(d, e.name)) : e.name.endsWith(".html") ? [relative(dir, join(d, e.name)).split(sep).join("/")] : [])) : []);
+      const p = text ? connectProblems(text, target, PROD_CONNECT_PATTERNS, html(dir)) : target === "prod" ? [`no built _headers at ${file}: the PROD build isn't here`] : [];
       if (p.length) throw new Error(p.join("; "));
       console.log(`ok: the app page's connect-src (${target})`);
       process.exit(0);
