@@ -2206,7 +2206,16 @@ class Handle:
 
 
 def handle(name, cls=None):
-    return Handle(None, name, cls)
+    """@name: resolved when it is made, if the name is a function then, so the handle keeps that function even if the
+    search path changes before its first call (MATLAB's handle stores the file it found, Codex round 1 on #9949); a
+    name that isn't one yet is resolved at the first call, as before"""
+    h = Handle(None, name, cls)
+    try:
+        h.target = fn(name, cls=cls)
+        h.gen = _CD_GEN[0]
+    except Exception:
+        pass
+    return h
 
 
 _CALLABLE = (Builtin, Function, Anon, Handle)
@@ -10761,7 +10770,12 @@ def _same_handle(a, b):
         except Exception:
             return None
     ta, tb = target(a), target(b)
-    return ta is not None and ta is tb
+    if isinstance(ta, Function) or isinstance(tb, Function):
+        # (a program's own function, a file on the path or a local one: equal only to a handle to that same one)
+        return ta is tb
+    # (both the named built-in, called directly or through a class's dispatcher: the same named function, @sin made
+    # before and after a class with a sin method loads, Codex final round on #11587)
+    return ta is not None and tb is not None
 
 
 def _isequal2(a, b, nan_equal):
@@ -11005,7 +11019,15 @@ def mexception_(ident, fmt, *args):
 def _throw(err):
     if type(err) is MException:
         e = MatlabError(err.message, err.identifier)
-        e._mexc = err
+        # (what a catch gets is a thrown copy, whose stack, not recorded, says where it was thrown: equal only to
+        # itself, two throws on different lines differ, Codex final round on #11587; err itself is unchanged)
+        if err.thrown:
+            # (a caught exception thrown again keeps its own stack: the same exception, rethrow(err))
+            t = err
+        else:
+            t = MException(err.identifier, err.message)
+            t.stack, t.cause, t.thrown = err.stack, err.cause, True
+        e._mexc = t
         raise e
     if type(err) is Struct:
         ident, msg = _error_args([err])

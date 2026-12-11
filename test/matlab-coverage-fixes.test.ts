@@ -839,3 +839,27 @@ test("isequal: handles to two different files of one name differ; exceptions thr
     rmSync(d, { recursive: true, force: true });
   }
 });
+
+test("isequal, final review: uncalled handles keep the file they were made with; @sin before and after a class with a sin method; throws on different lines differ (Codex final round on #11587)", () => {
+  const d = mkdtempSync(join(tmpdir(), "sb-heq2-"));
+  try {
+    const fs = require("node:fs");
+    fs.mkdirSync(join(d, "a")); fs.mkdirSync(join(d, "b"));
+    fs.writeFileSync(join(d, "a", "audit_target.m"), "function r = audit_target()\n  r = 11;\nend\n");
+    fs.writeFileSync(join(d, "b", "audit_target.m"), "function r = audit_target()\n  r = 22;\nend\n");
+    fs.writeFileSync(join(d, "SinThing.m"), "classdef SinThing\n  methods\n    function r = sin(obj)\n      r = 5;\n    end\n  end\nend\n");
+    fs.writeFileSync(join(d, "main.m"), [
+      "addpath('a'); f=@audit_target; addpath('b'); g=@audit_target; disp([isequal(f,g) isequaln(f,g) f() g()])",
+      "h=@sin; h(0); s = SinThing(); k=@sin; disp([isequal(h,k) isequaln(h,k) k(s)])",
+      "e1 = MException('Audit:Failure','message'); e2 = MException('Audit:Failure','message');",
+      "try, throw(e1), catch x, end",
+      "try, throw(e2), catch y, end",
+      "disp([isequal(x,y) isequaln(x,y) isequal(e1,e2)])",
+    ].join("\n") + "\n");
+    const r = execFileSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--matlab", "main.m"], { cwd: d, encoding: "utf8", timeout: 600000 });
+    const out = r.split("\n").map((l: string) => l.trim()).filter(Boolean);
+    assert.deepEqual(out, ["0     0    11    22", "1     1     5", "0   0   1"], out.join("\n"));
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+});
