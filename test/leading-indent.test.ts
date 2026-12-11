@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { leadingIndent } from "../src/help-syntax";
+import { leadingIndent, ipythonSyntax } from "../src/help-syntax";
+import { renameRedefinitions } from "../src/rename";
+import { analyzeCell } from "../src/dataflow";
 import { startKernel } from "./kernel-harness";
 
 // A notebook or kernel cell whose lines all start with the same indent runs with that indent removed, as IPython's
@@ -29,9 +31,14 @@ test("leadingIndent: the margin every non-blank line has is removed, as IPython'
     // (IPython drops the leading blank lines: here they stay, so line numbers are the cell's)
     ["\n  x=1\n  y=2", "\nx=1\ny=2"],
     ["   \n  x=1", "\nx=1"],
-    // (line ends kept as they are)
+    // (line ends kept as they are; as textwrap.dedent, a line ends at \n only: a lone \r is inside its line, Codex round 1)
     ["  x=1\r\n  y=2\r\n", "x=1\r\ny=2\r\n"],
-    ["  x=1\r  y=2", "x=1\ry=2"],
+    ["  x=1\r  y=2", "x=1\r  y=2"],
+    ['  s = """a\r  b"""\n  print(ascii(s))', 's = """a\r  b"""\nprint(ascii(s))'],
+    // (a blank line is Python's str.isspace(): U+0085 and U+001C are whitespace, U+FEFF is not, Codex round 1)
+    ['  s = """\n  \ufeff\n  """', 's = """\n\ufeff\n"""'],
+    ['  s = """\n  \u0085\n  """', 's = """\n\n"""'],
+    ['  s = """\n  \u001c\n  """', 's = """\n\n"""'],
   ]) assert.equal(leadingIndent(cell), want, JSON.stringify(cell));
   // (no margin: a line not indented, indents with no common prefix, or nothing but blank lines; unchanged)
   for (const cell of ["x = 1", "  x = 1\ny = 2", "  x=1\n# c\n  y=2", '  x="""\nab"""', '  x=1\n  s="""\n  a\n"""', "\tx=1\n  y=2", "", "   ", "\n\n", 'x="""\n   \n"""']) {
@@ -76,6 +83,41 @@ test("notebook: a cell with a common leading indent runs; its errors are at the 
   assert.equal(z.ename, "ZeroDivisionError");
   assert.match(z.text, /line 2, in g\b/);
   assert.match(z.text, /return 1\/0/);
+});
+
+test("ipythonSyntax: a magic or help line ending in CRLF, indented or not, is recognized (Codex round 1)", () => {
+  for (const cell of ["%%time\r\nprint(42)\r\n", "  %%time\r\n  print(42)\r\n"]) assert.equal(ipythonSyntax(cell), '__pyjs_cell_magic__("time", "")\nprint(42)\n', JSON.stringify(cell));
+  for (const cell of ["%time print(42)\r\n", "  %time print(42)\r\n"]) assert.equal(ipythonSyntax(cell), '__pyjs_magic__("time", "print(42)")\n', JSON.stringify(cell));
+});
+
+test("notebook: CRLF magics after an indent, a lone \\r and U+FEFF/U+0085 lines are read as IPython 9.17 reads them (Codex round 1)", async () => {
+  const run = await session();
+  assert.equal((await run("  %%time\r\n  print(42)\r\n")).out.split("\n")[0], "42");
+  assert.equal((await run("  %time print(42)\r\n")).out.split("\n")[0], "42");
+  assert.equal((await run('  s = """a\r  b"""\n  print(ascii(s))')).out, "'a\\n  b'\n");
+  assert.deepEqual([(await run("  print(1)\r  print(2)")).ename, (await run("  print(1)\r  print(2)")).evalue], ["IndentationError", "unexpected indent (<cell>, line 2)"]);
+  assert.equal((await run('  s = """\n  \ufeff\n  """\n  print(ascii(s))')).out, "'\\n\\ufeff\\n'\n");
+  assert.equal((await run('  s = """\n  \u0085\n  """\n  print(ascii(s))')).out, "'\\n\\n'\n");
+});
+
+test("reactive: an indented redefinition is renamed as it runs; non-breaking spaces are not indent (Codex round 1)", async () => {
+  // (the renamer reads the cell as it runs, without its common indent)
+  const r = renameRedefinitions([{ id: "a", code: "x = 1", defines: true, reads: false }, { id: "b", code: "  x = x + 1", defines: true, reads: true }, { id: "c", code: "print(x)", defines: false, reads: true }], "x", new Set(["x"]));
+  assert.ok(r, "renamed");
+  // (analysis: two U+00A0 before a statement are a syntax error, as running the cell says, not a definition)
+  assert.deepEqual([...analyzeCell("  x = x + 1").defs], ["x"]);
+  assert.throws(() => analyzeCell("\u00a0\u00a0x = x + 1"));
+  // (run as a reactive board runs them, in page order)
+  for (const [cells, want, failed] of [
+    [["x = 1", "  x = x + 1", "print(x)"], ["", "", "2\n"], []],
+    [["x = 1", "\u00a0\u00a0x = x + 1", "print(x)"], ["", "", "1\n"], ["c1"]],
+  ] as [string[], string[], string[]][]) {
+    const doc = { format: "sagebrush-board", version: 1, title: "T", nodes: cells.map((code, i) => ({ id: "c" + i, x: 0, y: i * 300, w: 300, text: "", code })) };
+    const p = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "board", "run", "-", "--json", "--timeout", "20"], { encoding: "utf8", input: JSON.stringify(doc), timeout: 180_000 });
+    const items = JSON.parse(p.stdout).items;
+    assert.deepEqual(cells.map((_, i) => items.find((it: any) => it.id === "c" + i)?.stdout ?? ""), want, JSON.stringify(cells));
+    assert.deepEqual(items.filter((it: any) => it.status !== "ok").map((it: any) => it.id), failed, JSON.stringify(items));
+  }
 });
 
 test("a script and -c keep CPython's IndentationError for an indented first line", () => {

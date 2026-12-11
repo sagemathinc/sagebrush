@@ -16,6 +16,7 @@ import { parse } from "../pyparse/src/index";
 import { preparse } from "./sagepre";
 import { isTranslated, type ModeName } from "./modes";
 import { renameMatlabCell } from "./rename-matlab";
+import { cellIndent } from "./help-syntax";
 
 type Mode = ModeName;
 
@@ -1497,6 +1498,9 @@ export function renameRedefinitions(
   mode: Mode = "python",
   sep = "_",
 ): Map<string, string> | null {
+  // (a Python or Sage cell as it runs: its common leading indent removed, IPython's, as its analysis reads it; the
+  // renamed code runs so, Codex round 1 on #10795)
+  if (mode === "python" || mode === "sage") cells = cells.map((c) => ({ ...c, code: cellIndent(c.code) }));
   // (a quoted annotation naming it, in any cell, resolves to the global as
   // written: refused, REACT-9848-1)
   if (cells.some((c) => forwardRefers(c.code, name, mode))) return null;

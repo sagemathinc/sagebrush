@@ -30,12 +30,16 @@ export function helpSyntax(src: string): string {
 // its surrounding indent runs; a line that is only whitespace becomes empty.
 // A cell with a line not indented has no margin and keeps its error.  Unlike
 // IPython, leading blank lines are kept, so line numbers stay the cell's.
+// As textwrap.dedent: lines end at \n only (a lone \r stays inside its line),
+// and a line is blank when Python's str.isspace() says so (U+0085 and
+// U+001C-U+001F are whitespace there, U+FEFF is not, unlike JS's \s).
+const PY_BLANK = /^[\t\n\v\f\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]*$/;
 export function leadingIndent(src: string): string {
-  const parts = src.split(/(\r\n|\r|\n)/); // lines at even indices, their line ends between
+  const lines = src.split("\n");
   let margin: string | null = null;
-  for (let i = 0; i < parts.length; i += 2) {
-    if (!/\S/.test(parts[i])) continue;
-    const indent = /^[ \t]*/.exec(parts[i])![0];
+  for (const line of lines) {
+    if (PY_BLANK.test(line)) continue;
+    const indent = /^[ \t]*/.exec(line)![0];
     let k = 0;
     if (margin === null) k = indent.length;
     else while (k < margin.length && margin[k] === indent[k]) k++;
@@ -44,13 +48,23 @@ export function leadingIndent(src: string): string {
   }
   if (!margin) return src;
   const n = margin.length;
-  return parts.map((p, i) => (i % 2 ? p : /\S/.test(p) ? p.slice(n) : "")).join("");
+  return lines.map((l) => (PY_BLANK.test(l) ? "" : l.slice(n))).join("\n");
 }
 
 // IPython's syntax in a notebook cell or interactive input: its common
 // leading indent removed, magics (src/magic-syntax.ts) and help lines.
 // The code magics run is then expanded in the parsed tree (magicTransform).
 // In Sage mode, `time STATEMENT` is `%time STATEMENT` too, as in Sage.
-export function ipythonSyntax(src: string, sage = false): string {
-  return helpSyntax(magicSyntax(leadingIndent(src), sage));
+// CRLF line ends are read as \n first, as the compiler reads them, so a magic's
+// line or a help line ending in \r\n is recognized too.  `dedent` false: the
+// caller has removed the indent already (cellIndent).
+export function ipythonSyntax(src: string, sage = false, dedent = true): string {
+  return helpSyntax(magicSyntax(dedent ? cellIndent(src) : src, sage));
+}
+
+// A cell's CRLF line ends read as \n and its common indent removed, as it runs.
+// An analysis that reads non-breaking spaces as spaces does that after this: they
+// are not indent when the cell runs (Codex round 1 on #10795).
+export function cellIndent(src: string): string {
+  return leadingIndent(src.replaceAll("\r\n", "\n"));
 }
