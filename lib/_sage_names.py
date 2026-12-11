@@ -735,6 +735,7 @@ SHIM_NAMES = {
     'AmbientVector': '_sage_lie',
     'Arrow': 'sage_plot',
     'BCHCode': '_sage_coding',
+    'BCHUnderlyingGRSDecoder': '_sage_coding',
     'CONWAY_WORK': '_sage_ff',
     'CartanMatrixType': '_sage_lie',
     'CartanType_': '_sage_lie',

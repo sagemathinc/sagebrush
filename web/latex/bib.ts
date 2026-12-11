@@ -89,7 +89,11 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
       ws();
       if (!name || text[i] !== "=") break;
       i++;
-      fields.set(name.toLowerCase(), value().replace(/^ | $/g, ""));
+      // (a field given twice keeps its first value, as BibTeX does ("I'm ignoring x's extra "title" field"); the repeat
+      //  is still read past)
+      //  (a name's case folded as BibTeX folds it, A-Z only: toLowerCase would make "booKtitle", its K U+212A, booktitle)
+      const v = value().replace(/^ | $/g, ""), fk = name.replace(/[A-Z]+/g, (c) => c.toLowerCase());
+      if (!fields.has(fk)) fields.set(fk, v);
     }
     const lk = km[0].toLowerCase();
     if (!bib.entries.has(lk)) bib.entries.set(lk, { type, key: km[0], fields });
