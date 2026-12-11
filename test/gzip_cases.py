@@ -383,3 +383,52 @@ def round3_contiguous():
 
 
 round3_contiguous()
+
+
+# ---- #6396 review: open(F, M).write(S) as a statement (the compiler's open-once site) refuses a strided view too, the
+# file left as the open made it; a PEP 688 exporter (__buffer__, and __release_buffer__ after) is a bytes-like object
+# for BytesIO and a write, its view C-contiguous; a BytesIO re-init is emptied before its argument is checked
+def round4_review():
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "f")
+        for mode in ("ab", "wb", "a", "w"):
+            with open(p, "wb") as f:
+                f.write(b"seed")
+            try:
+                n = open(p, mode).write(memoryview(b"abcdef")[::2])
+                print("r1", mode, n)
+            except Exception as e:
+                print("r1", mode, type(e).__name__, e)
+            with open(p, "rb") as f:
+                print("r1", mode, f.read())
+            n = open(p, "ab").write(memoryview(b"abcdef")[1:3])
+            with open(p, "rb") as f:
+                print("r1", mode, n, f.read())
+
+    class E:
+        def __init__(s, r): s.r = r
+        def __buffer__(s, flags): print("r2 __buffer__", flags); return s.r
+        def __iter__(s): return iter(b"it")
+
+    class R(E):
+        def __release_buffer__(s, v): print("r2 __release_buffer__", v.tobytes())
+
+    for tag, r in (("ok", memoryview(b"ok")), ("[::2]", memoryview(b"abcd")[::2]), ("bytes", b"xy"), ("rw", memoryview(bytearray(b"rw")))):
+        for cls in (E, R):
+            show("r2 BytesIO %s %s" % (cls.__name__, tag), lambda: io.BytesIO(cls(r)).getvalue())
+            show("r2 write %s %s" % (cls.__name__, tag), lambda: io.BytesIO().write(cls(r)))
+            show("r2 BufferedWriter %s %s" % (cls.__name__, tag), lambda: io.BufferedWriter(io.BytesIO()).write(cls(r)))
+
+    class K:
+        def __buffer__(s, flags): raise KeyError("k")
+    show("r2 raises", lambda: io.BytesIO().write(K()))
+
+    for arg in (memoryview(b"abcd")[::2], 5, "x", None, b"new"):
+        b = io.BytesIO(b"old"); b.seek(2)
+        show("r3 %s" % ("view" if isinstance(arg, memoryview) else repr(arg)), lambda: b.__init__(arg))
+        print("r3", b.tell(), b.getvalue())
+    b = io.BytesIO(b"old"); b.close(); show("r3 closed", lambda: b.__init__(5)); show("r3 closed", lambda: b.getvalue())
+    show("r3 closed", lambda: b.__init__(b"x")); print("r3 closed", b.closed, b.getvalue())
+
+
+round4_review()

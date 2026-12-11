@@ -336,3 +336,84 @@ c7 BytesIO('x') TypeError a bytes-like object is required, not 'str'
 c7 BytesIO(5) TypeError a bytes-like object is required, not 'int'
 c7 BytesIO([1]) TypeError a bytes-like object is required, not 'list'
 c7 BytesIO(bytearray(b'q')) b'q'
+r1 ab BufferError memoryview: underlying buffer is not C-contiguous
+r1 ab b'seed'
+r1 ab 2 b'seedbc'
+r1 wb BufferError memoryview: underlying buffer is not C-contiguous
+r1 wb b''
+r1 wb 2 b'bc'
+r1 a TypeError write() argument must be str, not memoryview
+r1 a b'seed'
+r1 a 2 b'seedbc'
+r1 w TypeError write() argument must be str, not memoryview
+r1 w b''
+r1 w 2 b'bc'
+r2 __buffer__ 8
+r2 BytesIO E ok b'ok'
+r2 __buffer__ 8
+r2 write E ok 2
+r2 __buffer__ 0
+r2 BufferedWriter E ok 2
+r2 __buffer__ 8
+r2 __release_buffer__ b'ok'
+r2 BytesIO R ok b'ok'
+r2 __buffer__ 8
+r2 __release_buffer__ b'ok'
+r2 write R ok 2
+r2 __buffer__ 0
+r2 __release_buffer__ b'ok'
+r2 BufferedWriter R ok 2
+r2 __buffer__ 8
+r2 BytesIO E [::2] BufferError memoryview: underlying buffer is not C-contiguous
+r2 __buffer__ 8
+r2 write E [::2] BufferError memoryview: underlying buffer is not C-contiguous
+r2 __buffer__ 0
+r2 BufferedWriter E [::2] BufferError memoryview: underlying buffer is not C-contiguous
+r2 __buffer__ 8
+r2 BytesIO R [::2] BufferError memoryview: underlying buffer is not C-contiguous
+r2 __buffer__ 8
+r2 write R [::2] BufferError memoryview: underlying buffer is not C-contiguous
+r2 __buffer__ 0
+r2 BufferedWriter R [::2] BufferError memoryview: underlying buffer is not C-contiguous
+r2 __buffer__ 8
+r2 BytesIO E bytes TypeError __buffer__ returned non-memoryview object
+r2 __buffer__ 8
+r2 write E bytes TypeError __buffer__ returned non-memoryview object
+r2 __buffer__ 0
+r2 BufferedWriter E bytes TypeError __buffer__ returned non-memoryview object
+r2 __buffer__ 8
+r2 BytesIO R bytes TypeError __buffer__ returned non-memoryview object
+r2 __buffer__ 8
+r2 write R bytes TypeError __buffer__ returned non-memoryview object
+r2 __buffer__ 0
+r2 BufferedWriter R bytes TypeError __buffer__ returned non-memoryview object
+r2 __buffer__ 8
+r2 BytesIO E rw b'rw'
+r2 __buffer__ 8
+r2 write E rw 2
+r2 __buffer__ 0
+r2 BufferedWriter E rw 2
+r2 __buffer__ 8
+r2 __release_buffer__ b'rw'
+r2 BytesIO R rw b'rw'
+r2 __buffer__ 8
+r2 __release_buffer__ b'rw'
+r2 write R rw 2
+r2 __buffer__ 0
+r2 __release_buffer__ b'rw'
+r2 BufferedWriter R rw 2
+r2 raises KeyError 'k'
+r3 view BufferError memoryview: underlying buffer is not C-contiguous
+r3 0 b''
+r3 5 TypeError a bytes-like object is required, not 'int'
+r3 0 b''
+r3 'x' TypeError a bytes-like object is required, not 'str'
+r3 0 b''
+r3 None None
+r3 0 b''
+r3 b'new' None
+r3 0 b'new'
+r3 closed TypeError a bytes-like object is required, not 'int'
+r3 closed ValueError I/O operation on closed file.
+r3 closed None
+r3 closed False b'x'

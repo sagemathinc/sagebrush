@@ -18,23 +18,34 @@ class UnsupportedOperation(OSError, ValueError):
 _CLOSED = "I/O operation on closed file."
 
 
-def _bytes_like(b):
+def _bytes_like(b, flags=0):
     """b's bytes, for a write: a bytes-like object (one that exports a buffer,
-    as memoryview takes: bytes, bytearray, memoryview, an array), or
-    CPython's TypeError; a view that isn't C-contiguous (memoryview(b)[::2])
-    is CPython's BufferError, as its Py_buffer argument refuses it.  A method
-    named tobytes is no buffer (CORR-50F-1)."""
+    as memoryview takes: bytes, bytearray, memoryview, an array, or a class
+    with __buffer__, PEP 688, called with flags as CPython's request: 0, or
+    BytesIO's 8), or CPython's TypeError; a view that isn't C-contiguous
+    (memoryview(b)[::2]) is CPython's BufferError, as its Py_buffer argument
+    refuses it.  A method named tobytes is no buffer (CORR-50F-1)."""
     if isinstance(b, (bytes, bytearray)):
         return bytes(b)
     if isinstance(b, (str, int, float, complex, list, tuple, dict, set)) or b is None:
         raise TypeError("a bytes-like object is required, not '%s'" % type(b).__name__)
+    release = _MISSING
     try:
         view = memoryview(b)
     except TypeError:
-        raise TypeError("a bytes-like object is required, not '%s'" % type(b).__name__) from None
+        get = _special(b, "__buffer__")
+        if get is _MISSING:
+            raise TypeError("a bytes-like object is required, not '%s'" % type(b).__name__) from None
+        view = get(flags)
+        if not isinstance(view, memoryview):
+            raise TypeError("__buffer__ returned non-memoryview object") from None
+        release = _special(b, "__release_buffer__")
     if not view.c_contiguous:
         raise BufferError("memoryview: underlying buffer is not C-contiguous")
-    return view.tobytes()
+    data = view.tobytes()
+    if release is not _MISSING:
+        release(view)
+    return data
 
 
 _SSIZE_MAX = (1 << 63) - 1
@@ -266,9 +277,13 @@ class TextIOBase(IOBase):
 
 class BytesIO(BufferedIOBase):
     def __init__(self, initial_bytes=b""):
-        # (None is empty; anything else a bytes-like object, as write's)
-        self._buf = bytearray() if initial_bytes is None else bytearray(_bytes_like(initial_bytes))
+        # (emptied first, so a re-init with a bad argument leaves it empty, as
+        # CPython's; None is empty, anything else a bytes-like object, as
+        # write's, requested C-contiguous)
+        self._buf = bytearray()
         self._pos = 0
+        if initial_bytes is not None:
+            self._buf = bytearray(_bytes_like(initial_bytes, 8))
         self.closed = False
 
     def _check(self):
@@ -328,7 +343,7 @@ class BytesIO(BufferedIOBase):
         return _readlines(self, _int_hint(size, "integer argument expected, got '%s'"), True, False)
 
     def write(self, b):
-        b = _bytes_like(b)  # (the argument first, then closed, as CPython's)
+        b = _bytes_like(b, 8)  # (the argument first, then closed, as CPython's)
         self._check()
         n = len(b)
         if self._pos > len(self._buf):
