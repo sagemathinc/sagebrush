@@ -842,6 +842,14 @@ function warnInvalidReduce(): void {
 function f32Bits(d: any): any {
   return d instanceof Float32Array ? new Uint32Array(d.buffer, d.byteOffset, d.length) : d;
 }
+// A float array's storage as its raw bits, so a copy through it keeps every bit (a signalling NaN stays signalling:
+// a float32 read as a JS number is quieted): float32 as one Uint32 word an element, float64 (and int64 and uint64
+// storage) as two; [the words, the words an element]. Any other storage as it is, one an element
+function rawWords(d: any): [any, number] {
+  if (d instanceof Float32Array) return [new Uint32Array(d.buffer, d.byteOffset, d.length), 1];
+  if (d instanceof Float64Array) return [new Uint32Array(d.buffer, d.byteOffset, 2 * d.length), 2];
+  return [d, 1];
+}
 function assign(out: NDArray, src: NDArray) {
   writable(out);
   // overlapping storage (a[1:] = a[:-1], a[:] = a[::-1]): read from a copy
@@ -1874,18 +1882,22 @@ function itemPos(a: { shape: number[]; strides: number[]; offset: number; size: 
 }
 
 // A 1-D gather's plain run, out[k] = a[idx[k]] while each index is non-negative and below n: getitem's and
-// strGetitem's fast paths. Each loop sees one pair of storage types only (an int64 index's Float64Array, and
-// Float64Array or a string array's JS array), so its element accesses stay monomorphic, and the loop is kept to the
+// strGetitem's fast paths. Each loop sees one pair of storage types only (an int64 index's Float64Array, and 64-bit
+// storage as its raw words, a Uint32Array two words an element, or a string array's JS array), so its element accesses
+// stay monomorphic, and the loop is kept to the
 // shape V8 compiles tightest (a negative index, which wraps, or one out of bounds ends the run: the caller's general
 // loop goes on from the k returned, m when every element is gathered; Stop polled between runs of 1024 elements, as
 // loop1 polls, outside the inner loop, where a call would halve its speed). n is below 2**31 here.
-function gatherF64(kd: Float64Array, ko: number, ks: number, m: number, ad: Float64Array, ao: number, as: number, n: number, od: Float64Array): number {
+function gatherW2(kd: Float64Array, ko: number, ks: number, m: number, ad: Uint32Array, ao: number, as: number, n: number, od: Uint32Array): number {
   for (let k0 = 0; k0 < m; k0 += 1024) {
     const e = Math.min(m, k0 + 1024);
     for (let k = k0; k < e; k++) {
       const raw = kd[ko + k * ks];
-      if (raw >= 0 && raw < n) od[k] = ad[ao + (raw | 0) * as];
-      else return k;
+      if (raw >= 0 && raw < n) {
+        const q = 2 * (ao + (raw | 0) * as);
+        od[2 * k] = ad[q];
+        od[2 * k + 1] = ad[q + 1];
+      } else return k;
     }
     O.pollInterrupt();
   }
@@ -1914,8 +1926,15 @@ export function take1d(a: NDArray | StrArray, kd: Float64Array, shape: number[])
     for (let k = n < 2 ** 31 ? gatherStr(kd, 0, 1, m, ad, ao, as, n, od) : 0; k < m; k++) od[k] = ad[ao + kd[k] * as];
     return new StrArray(a.dt, od, shape.slice(), allocStrides(shape));
   }
-  const out = empty(shape, a.dt), od = f32Bits(out.data), ad = f32Bits(a.data);
-  for (let k = ad instanceof Float64Array && n < 2 ** 31 ? gatherF64(kd, 0, 1, m, ad, ao, as, n, od) : 0; k < m; k++) od[k] = ad[ao + kd[k] * as];
+  // (the values copied as their raw bits, rawWords)
+  const out = empty(shape, a.dt), [od, w] = rawWords(out.data), [ad] = rawWords(a.data);
+  if (w === 2) {
+    for (let k = n < 2 ** 31 ? gatherW2(kd, 0, 1, m, ad, ao, as, n, od) : 0; k < m; k++) {
+      const q = 2 * (ao + kd[k] * as);
+      od[2 * k] = ad[q];
+      od[2 * k + 1] = ad[q + 1];
+    }
+  } else for (let k = 0; k < m; k++) od[k] = ad[ao + kd[k] * as];
   return out;
 }
 
@@ -1927,21 +1946,25 @@ function getitem(a: NDArray, key: any): any {
     if (i >= 0 && i < n) return pyScalarOf(a.dt, a.data, a.offset + i * a.strides[0]);
   }
   // a[idx] on a 1-D array with an integer index array (a resampling loop's gather): each index wrapped once and
-  // bounded, with resolveIndex's error, the values copied as they are stored (float32 by its bits)
+  // bounded, with resolveIndex's error, the values copied as their raw bits (rawWords)
   if (key instanceof NDArray && a.ndim === 1 && key.dt.isInt && key.dt.name !== "uint64" && !a.dt.cplx
       && a.shape[0] <= Number.MAX_SAFE_INTEGER && key.size > 0 && (key.ndim === 1 || key.isC())) {
-    const n = a.shape[0], kd = key.data, ad = f32Bits(a.data), ao = a.offset, as = a.strides[0];
-    const out = empty(key.shape.slice(), a.dt), od = f32Bits(out.data);
+    const n = a.shape[0], kd = key.data, [ad, w] = rawWords(a.data), ao = a.offset, as = a.strides[0];
+    const out = empty(key.shape.slice(), a.dt), [od] = rawWords(out.data);
     // (a 1-D index read through its stride, a C-ordered one in order; Stop polled every 1024 elements, as loop1)
     // (the count read once: size is a getter, a product over the shape, too dear to run every element)
     const ks = key.ndim === 1 ? key.strides[0] : 1, m = out.data.length;
     O.pollInterrupt();
-    // (an int64 index into float64 or 64-bit integer storage, the common pair: gatherF64's run first)
-    const k0 = kd instanceof Float64Array && ad instanceof Float64Array && n < 2 ** 31 ? gatherF64(kd, key.offset, ks, m, ad, ao, as, n, od) : 0;
+    // (an int64 index into float64 or 64-bit integer storage, the common pair: gatherW2's run first)
+    const k0 = kd instanceof Float64Array && w === 2 && n < 2 ** 31 ? gatherW2(kd, key.offset, ks, m, ad, ao, as, n, od) : 0;
     for (let k = k0, p = key.offset + k0 * ks; k < m; k++, p += ks) {
       const raw = kd[p], v = raw < 0 ? raw + n : raw;
       if (v < 0 || v >= n) raise(T.IndexError, `index ${raw} is out of bounds for axis 0 with size ${n}`);
-      od[k] = ad[ao + v * as];
+      if (w === 2) {
+        const q = 2 * (ao + v * as);
+        od[2 * k] = ad[q];
+        od[2 * k + 1] = ad[q + 1];
+      } else od[k] = ad[ao + v * as];
       if (((k + 1) & 1023) === 0) O.pollInterrupt();
     }
     return out;

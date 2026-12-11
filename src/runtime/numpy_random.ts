@@ -719,7 +719,16 @@ newBuiltinModule("_nprandom", (m) => {
   // or object), each draw as shuffle_order's, in its order; false (nothing drawn) for any other operand
   fn("shuffle_1d", (g: Gen, x: any, lemire: any) => {
     if (!(x instanceof NDArray || x instanceof StrArray || x instanceof ObjArray) || x.shape.length !== 1 || x.ro) return false;
-    const n = x.shape[0], d = x.data, o = x.offset, st = x.strides[0], w = x instanceof NDArray && x.dt.cplx ? 2 : 1;
+    // (numeric storage moved as its raw words, so every bit is kept, a signalling NaN's too (a float32 read as a JS
+    // number is quieted): float32 one Uint32 an element, float64 and 64-bit integers two, a complex number twice its
+    // part's)
+    const n = x.shape[0], o = x.offset, st = x.strides[0], raw = x.data;
+    let d: any = raw, w = x instanceof NDArray && x.dt.cplx ? 2 : 1;
+    if (raw instanceof Float32Array) d = new Uint32Array(raw.buffer, raw.byteOffset, raw.length);
+    else if (raw instanceof Float64Array) {
+      d = new Uint32Array(raw.buffer, raw.byteOffset, 2 * raw.length);
+      w *= 2;
+    }
     for (let i = n - 1; i >= 1; i--) {
       const j = lemire ? lemireBounded(g, i) : randomInterval(g, i);
       const p = w * (o + i * st), q = w * (o + j * st);

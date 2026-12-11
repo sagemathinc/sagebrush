@@ -139,3 +139,34 @@ lst = list(range(8))
 np.random.seed(4)
 np.random.shuffle(lst)
 print(lst)
+# (signalling NaNs and NaN payloads kept bit for bit by every move: shuffle (legacy and Generator, forward and
+# reversed views), choice and fancy gathers, float32, complex64 and float64; the stream after each)
+b32 = np.array([0x7f800001, 0x3f800000, 0xff800001, 0x40000000, 0x7fc01234, 0x40400000, 0xffc05678, 0x40800000],
+               dtype=np.uint32)
+# (float64's bits as little-endian uint32 pairs: low word, high word)
+b64 = np.array([1, 0x7ff00000, 0, 0x3ff00000, 5, 0xfff00000, 0, 0x40000000, 0x1234, 0x7ff80000, 0, 0x40080000,
+                0x5678, 0xfff80000, 0, 0x40100000], dtype=np.uint32)
+words = lambda x: np.frombuffer(x.tobytes(), dtype=np.uint32).tolist()
+for dtype, bits in ((np.float32, b32), (np.complex64, b32), (np.float64, b64), (np.complex128, b64)):
+    for kind in ("legacy", "generator"):
+        for stride in (1, -1):
+            base = np.frombuffer(bits.tobytes(), dtype=dtype).copy()
+            a = base[::stride]
+            if kind == "legacy":
+                np.random.seed(7)
+                np.random.shuffle(a)
+                nxt = np.random.randint(0, 1000)
+            else:
+                g = np.random.default_rng(7)
+                g.shuffle(a)
+                nxt = g.integers(0, 1000)
+            print(np.dtype(dtype).name, kind, stride, words(base), int(nxt))
+    pool = np.frombuffer(bits.tobytes(), dtype=dtype).copy()
+    if pool.dtype.kind == "c":
+        continue
+    np.random.seed(3)
+    print(words(np.random.choice(pool, 300)[:16]), np.random.randint(0, 1000))
+    g = np.random.default_rng(3)
+    print(words(g.choice(pool, 300)[:16]), int(g.integers(0, 1000)))
+    print(words(pool[np.array([0, 2, -2, -8, 6, 4])]), words(pool[::-1][np.array([1, 3, -1])]), words(pool.take([2, 0])))
+    print(words(np.random.RandomState(5).permutation(pool)), words(np.random.default_rng(5).permutation(pool)))
