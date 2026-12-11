@@ -1309,8 +1309,14 @@ function arrayMethod(x: any): any {
   const m = Obj.getattr(x, "__array__", NO_ATTR);
   return m === NO_ATTR ? undefined : m;
 }
+// (the method the last hasArrayProtocol found, and its object: discovery's check, then viaArrayProtocol's call, read
+// __array__ once, as NumPy's conversion does; an attribute that is a property runs once. fromPy clears it as it
+// starts, viaArrayProtocol as it takes it)
+let protoMemo: { x: any; m: any } | null = null;
 function hasArrayProtocol(x: any): boolean {
-  return arrayMethod(x) !== undefined;
+  const m = arrayMethod(x);
+  if (m !== undefined) protoMemo = { x, m };
+  return m !== undefined;
 }
 // (a list or tuple whose type isn't exactly list or tuple, with __array__)
 function protocolSeq(x: any): boolean {
@@ -1336,7 +1342,9 @@ function viaArrayProtocol(x: any, dt: DType | null, copyKw: any, objOK = false, 
     });
     return changed ? out : x;
   }
-  const m = method !== undefined ? method : arrayMethod(x);
+  const memo = protoMemo !== null && protoMemo.x === x ? protoMemo.m : undefined;
+  protoMemo = null;
+  const m = method !== undefined ? method : memo !== undefined ? memo : arrayMethod(x);
   if (m === undefined) return x;
   const pos = dt === null ? [] : [dt];
   let r: any;
@@ -1427,6 +1435,7 @@ function flatDtype(x: any): DType | null | undefined {
 // (strOK: the caller takes a string array, which is returned for data with
 // strings in it or a string dtype; any other caller gets none: refused)
 export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK = false): NDArray {
+  protoMemo = null;
   const shape: number[] & { leaf?: number } = [];
   const kinds = { dt: null as DType | null };
   const given = dtype !== null && dtype !== undefined;

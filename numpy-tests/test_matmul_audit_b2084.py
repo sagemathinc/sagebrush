@@ -330,3 +330,42 @@ for cls in (HugePriority, HugeNegativePriority, HugeIndexPriority, InfPriority, 
             print(cls.__name__, op, a is alias, r if isinstance(r, str) else show(r), show(alias))
         except BaseException as e:
             print(cls.__name__, op, "%s: %s" % (type(e).__name__, e), a is alias, show(alias))
+
+# ---- b's attributes read as often as NumPy reads them (Codex round 2): __array__ once, for @ and @=, and
+# __array_priority__ once where it is read
+reads = []
+
+
+class CountedArray:
+    @property
+    def __array__(self):
+        reads.append("__array__")
+        return self.convert
+
+    def convert(self, dtype=None, copy=None):
+        return np.array([[3]])
+
+
+class CountedPriority(CountedArray):
+    @property
+    def __array_priority__(self):
+        reads.append("__array_priority__")
+        return -1
+
+
+class CountedRows(CountedArray):
+    def convert(self, dtype=None, copy=None):
+        return np.array([[3, 0], [0, 3]])
+
+
+for cls, a0 in ((CountedArray, [[2]]), (CountedPriority, [[2]]), (CountedRows, [[1, 2], [3, 4]])):
+    for op in ("@", "@="):
+        del reads[:]
+        a = np.array(a0)
+        alias = a
+        if op == "@":
+            r = a @ cls()
+        else:
+            a @= cls()
+            r = a
+        print(cls.__name__, op, a is alias, show(r), show(alias), sorted(reads), len(reads))
