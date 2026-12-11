@@ -150,6 +150,36 @@ for shp in ((2, 0, 4), (0, 3), (2, 0)):
              lambda shp=shp, kw=kw: (lambda x: own(check_array(x, allow_nd=True, ensure_min_samples=0, ensure_min_features=0, **kw), x))(read_only(np.empty(shp))))
 
 
+# object and str arrays (dtype=None): Fortran and order-keeping copies have NumPy's strides and values, and leave the
+# input alone (ownership aside: a copy of such an array is a view here)
+def text_copy(a, x):
+    before = x.tolist()
+    if a.flags.writeable and a.size:
+        a[(0,) * a.ndim] = a[(0,) * a.ndim] * 2
+    return (str(a.dtype), a.shape, a.strides, bool(a.flags["C_CONTIGUOUS"]), bool(a.flags["F_CONTIGUOUS"]), a is x,
+            bool(a.flags.writeable), a.tolist(), x.tolist() == before)
+
+
+for name, make in (("object (2, 1)", lambda: np.array([[1], [2]], dtype=object)),
+                   ("str (2, 1)", lambda: np.array([["a"], ["b"]])),
+                   ("object (1, 2)", lambda: np.array([[1, 2]], dtype=object)),
+                   ("str (1, 2)", lambda: np.array([["a", "b"]])),
+                   ("object (2, 2)", lambda: np.array([[1, 2], [3, 4]], dtype=object)),
+                   ("str (2, 2)", lambda: np.array([["a", "bb"], ["c", "d"]])),
+                   ("object (2, 2).T", lambda: np.array([[1, 2], [3, 4]], dtype=object).T),
+                   ("str (2, 2).T", lambda: np.array([["a", "bb"], ["c", "d"]]).T),
+                   ("str (1, 2, 1)", lambda: np.array([[["a"], ["b"]]])),
+                   ("object (2, 3)[:, ::2]", lambda: np.array([[1, 2, 3], [4, 5, 6]], dtype=object)[:, ::2])):
+    for kw in ({"order": "F", "copy": True}, {"order": "F"}, {"copy": True}, {"order": "C", "copy": True},
+               {"force_writeable": True}):
+        def run(make=make, kw=kw):
+            x = make()
+            if "force_writeable" in kw:
+                x.flags.writeable = False
+            return text_copy(check_array(x, dtype=None, allow_nd=True, **kw), x)
+        case(f"text copy {name} {sorted(kw)}", run)
+
+
 # copy=False: the transform works in place, in a DataFrame whose columns share the dtype kept, as scikit-learn's
 def reuse(est, make):
     X = make()

@@ -218,13 +218,22 @@ def _sk_unique_columns(df):
         raise DuplicateError(f"Expected unique column names, got:{msg}")
 
 
+def _sk_asfortranarray(a):
+    # (np.asfortranarray(a). Sagebrush's np.asfortranarray refuses to copy an object or str array (TypeError from
+    # its _own): such an array gets a Fortran-ordered copy with NumPy's strides here, a view of a C-ordered copy of
+    # its transpose, B1851)
+    if a.dtype.kind not in "OU" or a.ndim == 0 or a.flags["F_CONTIGUOUS"]:
+        return np.asfortranarray(a)
+    return a.T.copy().T
+
+
 def _sk_fortran(a):
     # (np.asarray of a pandas 3.1 DataFrame is in Fortran order: a view of its block, stored column by column, or
     # the columns interleaved into a Fortran-ordered array; sums over axis 0 then add in NumPy's order for that
     # layout, B1851. A read-only array stays read-only.)
     if a.ndim != 2 or a.flags["F_CONTIGUOUS"]:
         return a
-    f = np.asfortranarray(a)
+    f = _sk_asfortranarray(a)
     if not a.flags.writeable:
         f.flags.writeable = False
     return f
@@ -288,14 +297,14 @@ def _sk_fortran_copy(array, dtype=None, fresh=False):
     if dtype is not None and np.dtype(dtype) != array.dtype:
         array, fresh = np.asarray(array, dtype=dtype), True
     if not array.flags["F_CONTIGUOUS"]:
-        return np.asfortranarray(array)
+        return _sk_asfortranarray(array)
     if fresh and array.strides == _sk_fortran_strides(array):
         return array
     k = next((i for i, n in enumerate(array.shape) if n > 1), None)
     if k is None or array.size == 0:
         # (at most one element, or none: any strides of a contiguous array are NumPy's)
         return array if fresh else np.array(array, copy=True)
-    out = np.asfortranarray(array[(slice(None),) * k + (slice(None, None, -1),)])
+    out = _sk_asfortranarray(array[(slice(None),) * k + (slice(None, None, -1),)])
     out[...] = array
     return out
 
@@ -396,7 +405,7 @@ def check_array(array, accept_sparse=False, *, accept_large_sparse=True, dtype="
     # (np.asarray here doesn't reorder; these do. A conversion keeps the array's memory order in any number of
     # dimensions, as NumPy's order "K" does, where Sagebrush's numpy converts into C order: see _sk_axis_order)
     if order == "F" and not array.flags["F_CONTIGUOUS"]:
-        array = np.asfortranarray(array)
+        array = _sk_asfortranarray(array)
     elif order == "F" and array is not source and not from_pandas and not (dtype is not None and dtype.kind in "iu") \
             and array.strides != _sk_fortran_strides(array):
         # (a converted array, Fortran- and C-contiguous at once: NumPy lays a new one out with Fortran strides. An

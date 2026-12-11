@@ -1582,6 +1582,106 @@ np.float64(-0.42191383033588153)
 ('float64', (2, 0), (0, 0), True, True, False, True, [])
 == own empty read-only (2, 0) ['order']
 ('float64', (2, 0), (0, 0), True, True, True, False, [])
+== text copy object (2, 1) ['copy', 'order']
+('object', (2, 1), (8, 16), True, True, False, True, [[2], [2]], True)
+== text copy object (2, 1) ['order']
+('object', (2, 1), (8, 8), True, True, True, True, [[2], [2]], False)
+== text copy object (2, 1) ['copy']
+('object', (2, 1), (8, 8), True, True, False, True, [[2], [2]], True)
+== text copy object (2, 1) ['copy', 'order']
+('object', (2, 1), (8, 8), True, True, False, True, [[2], [2]], True)
+== text copy object (2, 1) ['force_writeable']
+('object', (2, 1), (8, 8), True, True, False, True, [[2], [2]], True)
+== text copy str (2, 1) ['copy', 'order']
+('<U1', (2, 1), (4, 8), True, True, False, True, [['a'], ['b']], True)
+== text copy str (2, 1) ['order']
+('<U1', (2, 1), (4, 4), True, True, True, True, [['a'], ['b']], True)
+== text copy str (2, 1) ['copy']
+('<U1', (2, 1), (4, 4), True, True, False, True, [['a'], ['b']], True)
+== text copy str (2, 1) ['copy', 'order']
+('<U1', (2, 1), (4, 4), True, True, False, True, [['a'], ['b']], True)
+== text copy str (2, 1) ['force_writeable']
+('<U1', (2, 1), (4, 4), True, True, False, True, [['a'], ['b']], True)
+== text copy object (1, 2) ['copy', 'order']
+('object', (1, 2), (8, 8), True, True, False, True, [[2, 2]], True)
+== text copy object (1, 2) ['order']
+('object', (1, 2), (16, 8), True, True, True, True, [[2, 2]], False)
+== text copy object (1, 2) ['copy']
+('object', (1, 2), (16, 8), True, True, False, True, [[2, 2]], True)
+== text copy object (1, 2) ['copy', 'order']
+('object', (1, 2), (16, 8), True, True, False, True, [[2, 2]], True)
+== text copy object (1, 2) ['force_writeable']
+('object', (1, 2), (16, 8), True, True, False, True, [[2, 2]], True)
+== text copy str (1, 2) ['copy', 'order']
+('<U1', (1, 2), (4, 4), True, True, False, True, [['a', 'b']], True)
+== text copy str (1, 2) ['order']
+('<U1', (1, 2), (8, 4), True, True, True, True, [['a', 'b']], True)
+== text copy str (1, 2) ['copy']
+('<U1', (1, 2), (8, 4), True, True, False, True, [['a', 'b']], True)
+== text copy str (1, 2) ['copy', 'order']
+('<U1', (1, 2), (8, 4), True, True, False, True, [['a', 'b']], True)
+== text copy str (1, 2) ['force_writeable']
+('<U1', (1, 2), (8, 4), True, True, False, True, [['a', 'b']], True)
+== text copy object (2, 2) ['copy', 'order']
+('object', (2, 2), (8, 16), False, True, False, True, [[2, 2], [3, 4]], True)
+== text copy object (2, 2) ['order']
+('object', (2, 2), (8, 16), False, True, False, True, [[2, 2], [3, 4]], True)
+== text copy object (2, 2) ['copy']
+('object', (2, 2), (16, 8), True, False, False, True, [[2, 2], [3, 4]], True)
+== text copy object (2, 2) ['copy', 'order']
+('object', (2, 2), (16, 8), True, False, False, True, [[2, 2], [3, 4]], True)
+== text copy object (2, 2) ['force_writeable']
+('object', (2, 2), (16, 8), True, False, False, True, [[2, 2], [3, 4]], True)
+== text copy str (2, 2) ['copy', 'order']
+('<U2', (2, 2), (8, 16), False, True, False, True, [['aa', 'bb'], ['c', 'd']], True)
+== text copy str (2, 2) ['order']
+('<U2', (2, 2), (8, 16), False, True, False, True, [['aa', 'bb'], ['c', 'd']], True)
+== text copy str (2, 2) ['copy']
+('<U2', (2, 2), (16, 8), True, False, False, True, [['aa', 'bb'], ['c', 'd']], True)
+== text copy str (2, 2) ['copy', 'order']
+('<U2', (2, 2), (16, 8), True, False, False, True, [['aa', 'bb'], ['c', 'd']], True)
+== text copy str (2, 2) ['force_writeable']
+('<U2', (2, 2), (16, 8), True, False, False, True, [['aa', 'bb'], ['c', 'd']], True)
+== text copy object (2, 2).T ['copy', 'order']
+('object', (2, 2), (8, 16), False, True, False, True, [[2, 3], [2, 4]], True)
+== text copy object (2, 2).T ['order']
+('object', (2, 2), (8, 16), False, True, True, True, [[2, 3], [2, 4]], False)
+== text copy object (2, 2).T ['copy']
+('object', (2, 2), (8, 16), False, True, False, True, [[2, 3], [2, 4]], True)
+== text copy object (2, 2).T ['copy', 'order']
+('object', (2, 2), (16, 8), True, False, False, True, [[2, 3], [2, 4]], True)
+== text copy object (2, 2).T ['force_writeable']
+('object', (2, 2), (8, 16), False, True, False, True, [[2, 3], [2, 4]], True)
+== text copy str (2, 2).T ['copy', 'order']
+('<U2', (2, 2), (8, 16), False, True, False, True, [['aa', 'c'], ['bb', 'd']], True)
+== text copy str (2, 2).T ['order']
+('<U2', (2, 2), (8, 16), False, True, True, True, [['aa', 'c'], ['bb', 'd']], False)
+== text copy str (2, 2).T ['copy']
+('<U2', (2, 2), (8, 16), False, True, False, True, [['aa', 'c'], ['bb', 'd']], True)
+== text copy str (2, 2).T ['copy', 'order']
+('<U2', (2, 2), (16, 8), True, False, False, True, [['aa', 'c'], ['bb', 'd']], True)
+== text copy str (2, 2).T ['force_writeable']
+('<U2', (2, 2), (8, 16), False, True, False, True, [['aa', 'c'], ['bb', 'd']], True)
+== text copy str (1, 2, 1) ['copy', 'order']
+('<U1', (1, 2, 1), (4, 4, 8), True, True, False, True, [[['a'], ['b']]], True)
+== text copy str (1, 2, 1) ['order']
+('<U1', (1, 2, 1), (8, 4, 4), True, True, True, True, [[['a'], ['b']]], True)
+== text copy str (1, 2, 1) ['copy']
+('<U1', (1, 2, 1), (8, 4, 4), True, True, False, True, [[['a'], ['b']]], True)
+== text copy str (1, 2, 1) ['copy', 'order']
+('<U1', (1, 2, 1), (8, 4, 4), True, True, False, True, [[['a'], ['b']]], True)
+== text copy str (1, 2, 1) ['force_writeable']
+('<U1', (1, 2, 1), (8, 4, 4), True, True, False, True, [[['a'], ['b']]], True)
+== text copy object (2, 3)[:, ::2] ['copy', 'order']
+('object', (2, 2), (8, 16), False, True, False, True, [[2, 3], [4, 6]], True)
+== text copy object (2, 3)[:, ::2] ['order']
+('object', (2, 2), (8, 16), False, True, False, True, [[2, 3], [4, 6]], True)
+== text copy object (2, 3)[:, ::2] ['copy']
+('object', (2, 2), (16, 8), True, False, False, True, [[2, 3], [4, 6]], True)
+== text copy object (2, 3)[:, ::2] ['copy', 'order']
+('object', (2, 2), (16, 8), True, False, False, True, [[2, 3], [4, 6]], True)
+== text copy object (2, 3)[:, ::2] ['force_writeable']
+('object', (2, 2), (16, 8), True, False, False, True, [[2, 3], [4, 6]], True)
 == reuse float StandardScaler(copy=False)
 ([[-1.0], [1.0]], [[-1.0], [1.0]], [[-3.0], [-1.0]], [[-3.0], [-1.0]])
 == reuse float MinMaxScaler(copy=False)
