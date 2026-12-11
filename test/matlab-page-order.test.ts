@@ -72,11 +72,13 @@ test("MATLAB page-order scoping: refused where the workspace is reached by name,
   assert.equal(ren("exist = 7; fprintf('x is %d, exist is %d\\n', x, exist);", "x"), `exist = 7; fprintf('x is %d, exist is %d\\n', x${S}2, exist);`);
   assert.equal(ren("x = 2; exist = 1;", "x", { from: "definition" }), `x${S}2 = 2; exist = 1;`);
   // (but a lookup is still one: called before the assignment, on its own right-hand side, an assignment that may not
-  // run, a field s.clearvars, or a function's own variable clearvars (the Codex review of #10359))
+  // run, a field s.clearvars, or a function's own variable clearvars (the Codex review of #10359), or in a
+  // function after the script assigned it: its workspace has no variable exist (round 2)
   for (const src of [
     "exist('x', 'var'); exist = 7; y = x;", "exist = exist('x', 'var'); fprintf('%d %d\\n', exist, x);",
     "if c, exist = 1; end; disp(exist('x', 'var')); y = x;",
     "s.clearvars = 7; clearvars('x'); y = x;", "s = 1;\nfunction clearvars = f()\nclearvars = 7;\nend\nclearvars('x'); y = x;",
+    "exist = 7;\nfprintf('%d %d\\n', f(), x);\nfunction y = f()\nglobal x\nif exist('x', 'var'), y = x; else, y = -1; end\nend",
   ]) assert.equal(ren(src, "x"), null, src);
   // (the cells' renames together, in page order, as the notebook asks for them)
   const cells = [

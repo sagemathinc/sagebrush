@@ -56,7 +56,13 @@ function occurrences(toks: Tok[], name: string, opts: { lookups?: boolean; local
     if (t.t === "op" && "([{".includes(t.v)) d++;
     else if (t.t === "op" && ")]}".includes(t.v)) d--;
     else if (d <= 0 && (t.t === "nl" || isOp(t, ";") || isOp(t, ","))) { for (const p of pending) assigned.add(p); pending = []; }
-    else if (t.t === "kw" && t.v === "function") inFns = true; // (then only functions, whose workspaces are their own)
+    else if (t.t === "kw" && t.v === "function") {
+      // (then only functions, whose workspaces are their own: the script's variable exist is not theirs, so their
+      // exist is the lookup; Codex round 2)
+      inFns = true;
+      assigned.clear();
+      pending = [];
+    }
     else if (t.t === "kw" && d <= 0 && OPENERS.has(t.v)) blk++;
     else if (t.t === "kw" && d <= 0 && t.v === "end") blk--;
     else if ((t.t === "id" || t.t === "cmd") && DYNAMIC.has(t.v) && !assigned.has(t.v)) {
