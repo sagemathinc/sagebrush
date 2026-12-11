@@ -387,9 +387,34 @@ class FractionFieldElement:
 
             sage: R.<x> = QQ[]; (1/x).derivative()
             -1/x^2
+            sage: (1/(x + 1)).derivative(2), (1/(x + 1)).derivative(x, 2), (1/x).derivative(x, 0)
+            (2/(x^3 + 3*x^2 + 3*x + 1), 2/(x^3 + 3*x^2 + 3*x + 1), 1/x)
         """
-        n, d = self._num, self._den
-        return FractionFieldElement(n.derivative(*args) * d - n * d.derivative(*args), d * d)
+        # (one derivative at a time: a count after a variable takes it that
+        # many times, a count alone the generator's, as in Sage)
+        steps, last = [], None
+        for a in args or (None,):
+            if isinstance(a, int) and not isinstance(a, bool):
+                if a < 0:
+                    raise ValueError("derivative counts must be nonnegative")
+                if last is not None:
+                    if a:
+                        steps.extend([last] * (a - 1))
+                    else:
+                        steps.pop()  # (x, 0: not at all)
+                elif not steps:
+                    steps.extend([()] * a)
+                elif a:
+                    raise ValueError("a derivative count must follow a variable")
+                last = None
+            else:
+                last = () if a is None else (a,)
+                steps.append(last)
+        f = self
+        for v in steps:
+            n, d = f._num, f._den
+            f = FractionFieldElement(n.derivative(*v) * d - n * d.derivative(*v), d * d)
+        return f
 
     diff = derivative
 

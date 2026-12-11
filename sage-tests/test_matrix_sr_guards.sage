@@ -160,3 +160,28 @@ print(val(lambda: matrix([[(x + 1)^2 - x^2 - 2*x - 1]]).rank()))
 print(counted(lambda: matrix([[function('F3:sin1{')(x)]]).rank()))
 print(counted(lambda: matrix([[function('g')(sin(x)*cos(x))]]).rank()))
 print(counted(lambda: matrix([[function('ééé')(sin(x))]]).rank()))
+# jacobian and gradient read their inputs bounded and check the size before any derivative (audit B1409, the first review's #3, #4):
+# with an allowance of 16 entries, a callable vector of 4 components in 3 variables is refused with no derivative taken, a gradient
+# of 50 variables after reading 17, and one whose second variable is not one stops there
+from _sage_expr import Expression as _E
+x, y = var('x y')
+V4, X3, F1 = vector([x]*4).function(x), [x]*3, x.function(x)
+_diff, _n = _E.diff, [0]
+def _spy(self, *a, **k):
+    _n[0] += 1
+    return _diff(self, *a, **k)
+_E.diff = _spy
+def reading(items, n):
+    for v in items:
+        n[0] += 1
+        yield v
+FM._heap_limit = lambda: 4 * 512
+print(which(lambda: jacobian(V4, X3)), _n[0])
+_r = [0]
+print(which(lambda: F1.gradient(reading([x]*50, _r))), _r[0])
+_r = [0]
+print(which(lambda: F1.gradient(reading([x, x + y] + [x]*20, _r))), _r[0])
+FM._heap_limit = lambda: 4 * 134348800
+_E.diff = _diff
+_n[0] = 0
+print(jacobian(V4, X3).dimensions(), len(F1.gradient(reading([x]*50, [0]))))
