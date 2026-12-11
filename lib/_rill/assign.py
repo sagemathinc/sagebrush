@@ -22,9 +22,9 @@ import itertools
 import math
 
 from . import mem
-from .access import _positions
+from .access import _positions, names_or_1d
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RList, RVector
+from .values import MISSING, NULL, Lang, RList, RVector, Sym, has_class, sym
 
 ORDER = ("logical", "integer", "double", "complex", "character")
 
@@ -55,17 +55,14 @@ def _value(v, call):
     return v
 
 
-def _names(x):
-    return x.attrs.get("names") if x.attrs else None
-
-
 def _assign_positions(i, x, call):
     """The 0-based positions `x[i] <- v` writes (None: an NA subscript), and the new names it adds (for
     positions past the end reached by name)."""
     if i is MISSING:
         return list(range(len(x.data))), {}
     if isinstance(i, RVector) and i.type == "character":
-        nm = _names(x)
+        # (a Date made from a one-way table is matched by its dimnames, R 4.5.3)
+        nm = names_or_1d(x)
         # (an empty name never matches, not even an empty name of x: each "" adds an element, R 4.5.3)
         where = {}
         if nm is not None:
@@ -141,30 +138,164 @@ def _assign_empty(x, i, v, call):
             return x
         data = list(x.data) if rtype == x.type else _coerce(x, rtype)
         data.extend(itertools.repeat(None, grow))
-        out = RVector(rtype, data)
-        nm = _names(x)
-        if nm is not None:
-            out.attrs = {"names": RVector("character", list(nm.data) + [""] * grow)}
-        return out
+        return RVector(rtype, data, _result_attrs(x, n + grow, {}))
 
 
-def subassign(sess, call, args):
-    """`[<-`(x, i, value)."""
+def _result_attrs(x, size, added):
+    """x[i] <- v's attributes, of size elements: x's, all kept, as R's default `[<-` keeps them (its class, levels,
+    dim, units: m[1] <- 9L is still a matrix).  Grown past x's length, x loses its dim and dimnames (m[5] <- 1L of
+    a 2x2 matrix is a plain vector), and its names (a one-way array's dimnames) grow with "" or the names added,
+    R 4.5.3."""
+    attrs = dict(x.attrs) if x.attrs else {}
+    n = len(x.data)
+    if size == n:
+        return attrs or None
+    nm = names_or_1d(x)
+    first = nm is not None and "names" not in attrs
+    attrs.pop("dim", None)
+    attrs.pop("dimnames", None)
+    if nm is not None or added:
+        names = list(nm.data) if nm is not None else [""] * n
+        names.extend(itertools.repeat("", size - n))
+        for p, s in added.items():
+            names[p] = s
+        nv = RVector("character", names)
+        # (a one-way array's names come first, where its dim was: names, then class)
+        attrs = dict({"names": nv}, **attrs) if first else dict(attrs, names=nv)
+    return attrs or None
+
+
+def _in_method(f, frames):
+    """f(), its errors from inside an R method: R's "Calls: [<- -> [<-.factor"."""
+    try:
+        return f()
+    except RError as err:
+        if getattr(err, "frames", None) is None:
+            err.frames = frames
+        raise
+
+
+def _subscripts(call, i):
+    """The subscripts as the user wrote them, for the call R names a method's warning by (x[i] <- v's i), or i's
+    value when x isn't a variable."""
+    t = call.args[0][1] if isinstance(call, Lang) and call.args else None
+    if isinstance(t, Lang) and t.args and isinstance(t.args[0][1], Sym):
+        # (f[] <- v: R's `[<-.factor`(`*tmp*`, , value = v))
+        return list(t.args[1:]) or [(None, MISSING)]
+    return [(None, i)]
+
+
+def _shown(v):
+    """v as R deparses a value in a call: 1:2, c("z", "y") (a factor by its codes, R 4.5.3); a long one as it
+    is, not rebuilt element by element."""
+    if not 2 <= len(v.data) <= 100 or (v.attrs and set(v.attrs) - {"levels", "class"}):
+        return RVector(v.type, v.data)
+    d = v.data
+    if v.type == "integer" and None not in d and all(b == a + 1 for a, b in zip(d, d[1:])):
+        return Lang(sym(":"), [(None, RVector("integer", [d[0]])), (None, RVector("integer", [d[-1]]))])
+    return Lang(sym("c"), [(None, RVector(v.type, [e])) for e in d])
+
+
+def _assign_factor(sess, call, x, i, raw, double):
+    """`[<-.factor` (`[[<-.factor`): the value as x's level codes, each matched by its text (a factor value's
+    labels); one not among x's levels is NA, with R's warning; then R's x[...] <- m, R 4.5.3."""
+    from .factors import is_factor, labels_of, levels_of
+    generic = "[[<-" if double else "[<-"
+    method = generic + ".factor"
+    inner = Lang(sym("<-"), [(None, Lang(sym("[[" if double else "["), [(None, sym("x")), (None, sym("..."))])),
+                             (None, sym("m"))])
+    codes = raw
+    if isinstance(raw, RVector):
+        if raw.attrs and "class" in raw.attrs and not is_factor(raw):
+            raise NotSupported("assigning a %s value into a factor" % raw.attrs["class"].data[0])
+        # (the value's text and its codes, held together)
+        with mem.reserve(len(raw.data), "integer", (len(raw.data), "character")):
+            labels = labels_of(raw) if is_factor(raw) else _coerce(raw, "character")
+            where = {}
+            for k, lev in enumerate(levels_of(x)):
+                where.setdefault(lev, k + 1)
+            data = [None if s is None else where.get(s) for s in labels]
+        if any(c is None and s is not None for c, s in zip(data, labels)):
+            sess.warn("invalid factor level, NA generated",
+                      Lang(sym(method), [(None, sym("*tmp*"))] + _subscripts(call, i) + [("value", _shown(raw))]))
+        codes = RVector("integer", data)
+    elif raw is not NULL:
+        raise NotSupported("replacing with this kind of value")
+    return _in_method(lambda: _assign_default(sess, inner, x, i, codes), [generic, method])
+
+
+def _assign_dated(sess, call, x, i, raw):
+    """`[<-.Date` and `[<-.difftime`: the value as days (as.Date's) or in x's units, then R's default, x's class
+    and units kept; a zero-length value leaves a Date as it is, R 4.5.3."""
+    if has_class(x, "Date"):
+        if raw is NULL or (isinstance(raw, RVector) and not raw.data):
+            return x
+        inner, frames = Lang(sym("NextMethod"), [(None, sym(".Generic"))]), ["[<-", "[<-.Date", ".Date", "NextMethod"]
+        value = _as_days(sess, call, raw)
+    else:
+        inner, frames = Lang(sym("NextMethod"), [(None, RVector("character", ["[<-"]))]), ["[<-", "[<-.difftime", "NextMethod"]
+        value = raw
+        if has_class(raw, "difftime"):
+            from .dates import UNIT_SECONDS
+            f = UNIT_SECONDS[raw.attrs["units"].data[0]] / UNIT_SECONDS[x.attrs["units"].data[0]]
+            with mem.reserve(len(raw.data), "double"):
+                value = RVector("double", [None if e is None else e * f for e in raw.data])
+    return _in_method(lambda: _assign_default(sess, inner, x, i, value), frames)
+
+
+def _as_days(sess, call, v):
+    """A value assigned into a Date, as as.Date() reads it: a Date's or a number's days, NA, or a date's text."""
+    if not isinstance(v, RVector):
+        raise NotSupported("replacing with this kind of value")
+    if has_class(v, "Date"):
+        return RVector(v.type, v.data)
+    if v.attrs and "class" in v.attrs:
+        raise NotSupported("assigning a %s value into a Date" % v.attrs["class"].data[0])
+    if v.type in ("integer", "double"):
+        return v
+    if v.type == "logical" and all(e is None for e in v.data):
+        # (as.Date(NA) is a double NA)
+        with mem.reserve(len(v.data), "double"):
+            return RVector("double", list(v.data))
+    if v.type == "character":
+        from .dates import as_date
+        try:
+            d = as_date(sess, call, [("x", RVector("character", v.data))])
+            return RVector(d.type, d.data)
+        except RError:
+            raise NotSupported("assigning this text into a Date")
+    raise NotSupported("assigning a %s value into a Date" % v.type)
+
+
+def subassign(sess, call, args, double=False):
+    """`[<-`(x, i, value) (`[[<-` when double), with R's methods for a factor and (`[<-` only) a Date and a
+    difftime; any other x keeps its attributes, as R's default does."""
     if len(args) > 3:
         raise NotSupported("[<- with %d subscripts" % (len(args) - 2))
     # (x[] <- v: no subscript, all of x)
     i = args[1][1] if len(args) == 3 else MISSING
-    raw = args[-1][1]
+    x, raw = args[0][1], args[-1][1]
+    from .factors import is_factor
+    if is_factor(x):
+        return _assign_factor(sess, call, x, i, raw, double)
+    if not double and (has_class(x, "Date") or has_class(x, "difftime")):
+        return _assign_dated(sess, call, x, i, raw)
+    return _assign_default(sess, call, x, i, raw)
+
+
+def _assign_default(sess, call, x, i, raw):
+    """R's default `[<-`: x[i] <- raw, x's attributes kept (_result_attrs); call is the one its errors and
+    warnings name."""
     if raw is NULL or (isinstance(raw, RVector) and not raw.data):
-        return _assign_empty(args[0][1], i, raw, call)
-    x = _target(args[0][1], call)
+        return _assign_empty(x, i, raw, call)
+    x = _target(x, call)
     value = _value(raw, call)
     n = len(x.data)
     li = len(i.data) if isinstance(i, RVector) else n
     m = len(value.data)
     rtype = _higher(x.type, value.type)
     by_name = isinstance(i, RVector) and i.type == "character"
-    nm = _names(x)
+    nm = names_or_1d(x)
     bound = _size_bound(i, n)
     # (the whole peak: the result, the positions, the value coerced, a name subscript's index, the names)
     extra = [(max(li, n), "integer"), (m, rtype)]
@@ -195,14 +326,7 @@ def subassign(sess, call, args):
         vals = value.data if value.type == rtype else _coerce(value, rtype)
         for k, p in enumerate(pos):
             data[p] = vals[k % m]
-        out = RVector(rtype, data)
-        if nm is not None or added:
-            names = list(nm.data) if nm is not None else [""] * n
-            names.extend(itertools.repeat("", size - n))
-            for p, s in added.items():
-                names[p] = s
-            out.attrs = {"names": RVector("character", names)}
-        return out
+        return RVector(rtype, data, _result_attrs(x, size, added))
 
 
 def subassign2(sess, call, args):
@@ -237,7 +361,7 @@ def subassign2(sess, call, args):
             raise RError("attempt to select less than one element in " + where, call)
     elif i.type != "character":
         raise NotSupported("[[<- with a %s subscript" % i.type)
-    return subassign(sess, call, [args[0], (None, i), ("value", value)])
+    return subassign(sess, call, [args[0], (None, i), ("value", value)], double=True)
 
 
 def _as_text(value):
