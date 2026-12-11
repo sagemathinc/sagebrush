@@ -142,13 +142,6 @@ pass, and CI runs them.
     `dgelsd` reports a smallest singular value of 3.06e-28, about 309× the
     true 9.9e-31, and so returns rank 31. Sagebrush's value is correct to
     1e-14, and its rank is 30.
-  - One documented difference: complex `matmul`, `@`, `dot`, `inner`, `tensordot` and `vdot` sum each term's
-    four-multiply product (ar·br − ai·bi, ar·bi + ai·br) in k order on every shape, so a finite real part that
-    cancels between the real and imaginary products is kept (`[[2**53·(1+1j), 1]] @ [[1+1j, 1+1j], [1, 1]]` is
-    `1+2**54j`). NumPy's result depends on the shape and on OpenBLAS's kernel: its zgemv keeps the 1 (as here,
-    byte-identical in `numpy-tests/test_matmul_audit_b2084.py`), but its zgemm and zdotu at some shapes (2×4 @ 4×2,
-    a vector dot) sum the parts apart and return 0. Pinned in `test/numpy-complex-matmul-deviation.test.ts`
-    (audit B2084).
 - **`fft`:** `fft`/`ifft`/`rfft`/`irfft`/`fft2`/`fftn`, ..., with norms,
   `fftfreq` and `fftshift`.
 - **Polynomials:** `polyfit` (NumPy's scaled least squares, its rank cutoff,

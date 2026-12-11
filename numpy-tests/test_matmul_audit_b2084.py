@@ -1,7 +1,6 @@
-# Audit B2084 against NumPy: in-place a @= b is matmul(a, b, out=a) (a itself the result, its dtype and its aliases
-# kept, the product cast into it under same_kind casting, NumPy's errors in its order), and complex contractions sum
-# each term's complex product, so a finite real part that cancels between the real and imaginary products (2**53 + 1
-# against 2**53) is kept, through matmul, @, dot, inner, tensordot and complex64
+# Audit B2084 (P1 #1) against NumPy: in-place a @= b is matmul(a, b, out=a): a itself the result, its dtype and its
+# aliases kept, the product cast into it under same_kind casting, NumPy's errors in its order. (P1 #2, complex
+# contractions at large magnitudes, is #12525)
 import numpy as np
 
 
@@ -92,59 +91,3 @@ inplace("batch, 1-D a", np.ones(2), np.ones((4, 2, 2)))
 inplace("batch, a's 1", np.ones((1, 2, 2)), np.ones((3, 2, 2)))
 inplace("batch, a's inner 1", np.ones((2, 1, 2, 2)), np.ones((3, 2, 2)))
 inplace("batch, a's 1s", np.ones((1, 1, 3, 2)), np.ones((4, 1, 2, 2)))
-
-# ---- complex contractions: each term's complex product, then the sum
-s = 2 ** 53
-a = np.array([[complex(s, s), 1]])
-b = np.array([[1 + 1j, 1 + 1j], [1, 1]])
-print("witness", (a @ b).real.tolist(), (a @ b).imag.tolist())
-print("matmul", show(np.matmul(a, b)))
-print("dot", show(np.dot(a, b)))
-print("inner", show(np.inner(a, b.T)))
-print("tensordot", show(np.tensordot(a, b, 1)))
-print("tensordot axes", show(np.tensordot(a, b, axes=([1], [0]))))
-print("vector @ matrix", show(a[0] @ b))
-print("matrix @ vector", show(b.T @ a[0]))
-print("batched", show(np.stack([a, 2 * a]) @ b))
-print("float64 @ complex", show(np.array([[float(s), 1.]]) @ np.array([[1 + 1j, 1j], [1, 1]])))
-print("strided", show(np.array([[complex(s, s), 9j, 1, 9]])[:, ::2] @ b))
-ac = np.ascontiguousarray(a)
-inplace("c128 @= at 2**53", ac, b)
-t = 2 ** 24
-a32 = np.array([[complex(t, t), 1]], np.complex64)
-b32 = np.array([[1 + 1j, 1 + 1j], [1, 1]], np.complex64)
-print("complex64 witness", (a32 @ b32).real.tolist())
-print("complex64 matmul", show(a32 @ b32))
-print("complex64 inner", show(np.inner(a32, b32.T)))
-print("complex64 tensordot", show(np.tensordot(a32, b32, 1)))
-print("complex64 @ complex128", show(a32 @ b))
-# (small exact products: every summation order agrees)
-rng = np.arange(24).reshape(2, 3, 4)
-za = (rng % 5 - 2) + 1j * (rng % 3 - 1)
-zb = ((rng.transpose(0, 2, 1) % 4) - 1) - 1j * (rng.transpose(0, 2, 1) % 2)
-print("batched exact", show(za @ zb))
-print("exact dot", show(np.dot(za[0], zb[0])))
-print("exact inner", show(np.inner(za[0], za[1])))
-print("exact tensordot", show(np.tensordot(za, zb, axes=([1, 2], [2, 1]))))
-print("exact vdot", show(np.vdot(za[0], za[1])))
-print("empty k", show(np.ones((2, 0), complex) @ np.ones((0, 3), complex)))
-print("complex nan", show(np.array([[complex(np.nan, 0), 1]]) @ np.array([[1.], [1j]])))
-
-# ---- the terms in any order: each term's complex product formed, then added (not the real products in one sum,
-# where (1 + s) - s loses the 1 that 1 + (s - s) keeps)
-for dt, u in ((np.complex128, 2 ** 53), (np.complex64, 2 ** 24)):
-    ra = np.array([[complex(u, u), 1]], dt)
-    rb = np.array([[1 + 1j, 1 + 1j], [1, 1]], dt)
-    print(np.dtype(dt).name, "reversed", (ra[:, ::-1] @ rb[::-1]).real.tolist(), show(ra[:, ::-1] @ rb[::-1]),
-          show(np.inner(ra[:, ::-1], rb[::-1].T)), show(np.tensordot(ra[:, ::-1], rb[::-1], 1)))
-import itertools
-for dt, u in ((np.complex128, 2 ** 53), (np.complex64, 2 ** 24)):
-    # (each term's product exact: (u+ui)(1+i) = 2ui, 1, (u-ui)(1-i) = -2ui, 2; the sum 3 in every order)
-    ta = np.array([[complex(u, u), 1, complex(u, -u), 2]], dt)
-    tb = np.array([[1 + 1j, -1 - 1j], [1, -1], [1 - 1j, -1 + 1j], [1, -1]], dt)
-    seen = set()
-    for perm in itertools.permutations(range(4)):
-        p = list(perm)
-        seen.add((show(ta[:, p] @ tb[p]), show(np.inner(ta[:, p], tb[p].T)), show(np.tensordot(ta[:, p], tb[p], 1)),
-                  show(np.dot(ta[0, p], tb[p]))))
-    print(np.dtype(dt).name, "every order of the terms", len(seen), sorted(seen))

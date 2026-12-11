@@ -3442,104 +3442,6 @@ function combineComplex(r: any, i: any, dt: DType): any {
   return out;
 }
 
-// The complex product of A (batch..., n, m) and B (batch..., m, p), both of the complex dtype ct, broadcast over
-// batch, C-contiguous [...batch, n, p]: each output a sum over k in order of the terms a*b, each term formed first in
-// the four-multiply form (ar br - ai bi, ar bi + ai br), as NumPy's complex loops and BLAS's zgemv, then added. Not
-// real products summed apart or interleaved in one real sum: there a finite real part that cancels between ar br and
-// ai bi (2^53 + 1 against 2^53) is lost, in one order of the terms or another. In doubles (complex64: its operands
-// exact in them, the result rounded once to float32, as the real GEMM paths do). Each batch's operands split into
-// real and imaginary parts, A row-major and B transposed; then complexTile
-function complexMatmul(A: NDArray, B: NDArray, batch: number[], n: number, m: number, p: number, ct: DType): NDArray {
-  const out = empty([...batch, n, p], ct), od = out.data, ad = A.data, bd = B.data;
-  const Ab = bstrides(new NDArray(A.dt, A.data, A.shape.slice(0, -2), A.strides.slice(0, -2), A.offset), batch);
-  const Bb = bstrides(new NDArray(B.dt, B.data, B.shape.slice(0, -2), B.strides.slice(0, -2), B.offset), batch);
-  const as0 = A.strides[A.ndim - 2], as1 = A.strides[A.ndim - 1], bs0 = B.strides[B.ndim - 2], bs1 = B.strides[B.ndim - 1];
-  const ar = new Float64Array(n * m), ai = new Float64Array(n * m), br = new Float64Array(m * p), bi = new Float64Array(m * p);
-  const cr = new Float64Array(n * p), ci = new Float64Array(n * p);
-  loop2(batch, Ab, A.offset, Bb, B.offset, (pa, pb, bk) => {
-    for (let i = 0, t = 0; i < n; i++)
-      for (let k = 0, x = 2 * (pa + i * as0); k < m; k++, t++, x += 2 * as1) {
-        ar[t] = ad[x];
-        ai[t] = ad[x + 1];
-      }
-    for (let j = 0, t = 0; j < p; j++)
-      for (let k = 0, y = 2 * (pb + j * bs1); k < m; k++, t++, y += 2 * bs0) {
-        br[t] = bd[y];
-        bi[t] = bd[y + 1];
-      }
-    complexTile(ar, ai, br, bi, n, m, p, cr, ci);
-    for (let t = 0, o = 2 * bk * n * p, N = n * p; t < N; t++) {
-      od[o + 2 * t] = cr[t];
-      od[o + 2 * t + 1] = ci[t];
-    }
-  });
-  return out;
-}
-// C = A B for A (n x m, row-major) and B (given transposed: p x m, row-major) as split real and imaginary parts, in
-// doubles: a 2 x 2 block of C at a time, its eight sums in registers, each element of A and B loaded once per two
-// complex multiply-adds. Each output is one sum over k in order of its terms, each term (tr, ti) rounded before it is
-// added. (Blocking k and j for the cache measured no faster: the loop is bound by its arithmetic)
-function complexTile(ar: Float64Array, ai: Float64Array, br: Float64Array, bi: Float64Array, n: number, m: number, p: number, cr: Float64Array, ci: Float64Array): void {
-  let i = 0;
-  for (; i + 1 < n; i += 2) {
-    const o0 = i * m, o1 = o0 + m, c0 = i * p, c1 = c0 + p;
-    let j = 0;
-    for (; j + 1 < p; j += 2) {
-      const u0 = j * m, u1 = u0 + m;
-      let r00 = 0, q00 = 0, r01 = 0, q01 = 0, r10 = 0, q10 = 0, r11 = 0, q11 = 0;
-      for (let k = 0; k < m; k++) {
-        const a0r = ar[o0 + k], a0i = ai[o0 + k], a1r = ar[o1 + k], a1i = ai[o1 + k];
-        const b0r = br[u0 + k], b0i = bi[u0 + k], b1r = br[u1 + k], b1i = bi[u1 + k];
-        r00 += a0r * b0r - a0i * b0i;
-        q00 += a0r * b0i + a0i * b0r;
-        r01 += a0r * b1r - a0i * b1i;
-        q01 += a0r * b1i + a0i * b1r;
-        r10 += a1r * b0r - a1i * b0i;
-        q10 += a1r * b0i + a1i * b0r;
-        r11 += a1r * b1r - a1i * b1i;
-        q11 += a1r * b1i + a1i * b1r;
-      }
-      cr[c0 + j] = r00;
-      ci[c0 + j] = q00;
-      cr[c0 + j + 1] = r01;
-      ci[c0 + j + 1] = q01;
-      cr[c1 + j] = r10;
-      ci[c1 + j] = q10;
-      cr[c1 + j + 1] = r11;
-      ci[c1 + j + 1] = q11;
-    }
-    if (j < p) {
-      const u0 = j * m;
-      let r00 = 0, q00 = 0, r10 = 0, q10 = 0;
-      for (let k = 0; k < m; k++) {
-        const b0r = br[u0 + k], b0i = bi[u0 + k], a0r = ar[o0 + k], a0i = ai[o0 + k], a1r = ar[o1 + k], a1i = ai[o1 + k];
-        r00 += a0r * b0r - a0i * b0i;
-        q00 += a0r * b0i + a0i * b0r;
-        r10 += a1r * b0r - a1i * b0i;
-        q10 += a1r * b0i + a1i * b0r;
-      }
-      cr[c0 + j] = r00;
-      ci[c0 + j] = q00;
-      cr[c1 + j] = r10;
-      ci[c1 + j] = q10;
-    }
-  }
-  if (i < n) {
-    const o0 = i * m, c0 = i * p;
-    for (let j = 0; j < p; j++) {
-      const u0 = j * m;
-      let r00 = 0, q00 = 0;
-      for (let k = 0; k < m; k++) {
-        const a0r = ar[o0 + k], a0i = ai[o0 + k], b0r = br[u0 + k], b0i = bi[u0 + k];
-        r00 += a0r * b0r - a0i * b0i;
-        q00 += a0r * b0i + a0i * b0r;
-      }
-      cr[c0 + j] = r00;
-      ci[c0 + j] = q00;
-    }
-  }
-}
-
 // NumPy's float32/float64 maximum, minimum, fmax and fmin reductions as its loops compute them on x86-64 with AVX2
 // (its default dispatch there: 256-bit vectors of W = 4 doubles or 8 floats), modelled lane by lane, so that the
 // signed zero a tie leaves, and which NaN, are NumPy's (B74). Its vector max (and min) gives the second operand on a
@@ -4203,8 +4105,10 @@ function matmul(x: any, y: any): any {
     ? 2 * (A.size + B.size) * ct.itemsize + 6 * outN * 8 + outN * ct.itemsize + 8 * (n * m + m * p + n * p + 5 * p)
     : outN * ct.itemsize + 8 * (n * m + m * p + n * p + 5 * p), "matmul");
   if (ct.cplx) {
-    // (each term's complex product, then the sum over k: complexMatmul; within the admitted size above)
-    return squeezeMatmul(complexMatmul(A.dt === ct ? A : copy(A, ct), B.dt === ct ? B : copy(B, ct), batch, n, m, p, ct), a, b, ct);
+    // via real arithmetic on the parts
+    const ar = realPart(copy(A, ct)), ai = imagPart(copy(A, ct)), br = realPart(copy(B, ct)), bi = imagPart(copy(B, ct));
+    const rr = binary("subtract", matmul(ar, br), matmul(ai, bi)), ii = binary("add", matmul(ar, bi), matmul(ai, br));
+    return squeezeMatmul(combineComplex(rr, ii, ct), a, b, ct);
   }
   const out = empty([...batch, n, p], ct);
   const Ab = bstrides(new NDArray(A.dt, A.data, A.shape.slice(0, -2), A.strides.slice(0, -2), A.offset), batch);
