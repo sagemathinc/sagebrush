@@ -119,3 +119,39 @@ for kw in [dict(name=Reading(3.5)), dict(legendgroup=Reading(3.5)), dict(hoverte
     "",
   ].join("\n"));
 });
+
+test("update_traces: a tuple or bracket property path is plotly's dotted one (#5134)", () => {
+  // (each row's result checked against plotly 7.1.0)
+  const out = py(`
+import plotly.express as px
+for p in [{("line", "width"): 8}, {"line[width]": 8}, {("line",): {"width": 8}}, {"[line].": {"width": 8}},
+          {"line..width": 8}, {("marker", "size"): 4}, {"marker[color]": "red"}, {"line[foo]": 1}, {("line", "foo"): 1},
+          {("foo", "width"): 1}, {"marker[line][width]": 3}, {("error_x", "width"): 2}]:
+    f = px.line_3d(x=[0, 1, 2], y=[0, 1, 4], z=[1, 2, 3])
+    try:
+        f.update_traces(p)
+        print(f.data[0].line.width, f.data[0].marker.size, f.data[0].marker.color)
+    except (ValueError, NotImplementedError) as e:
+        print(str(e).strip().splitlines()[0])
+f = px.line_3d(x=[0, 1, 2], y=[0, 1, 4], z=[1, 2, 3])
+f.update_traces({("line", "width"): 3, ("line",): {"color": "red"}}, overwrite=True)
+t = f.data[0]
+print(t.line.to_plotly_json(), t["line[width]"], t[("line", "width")], ("line", "width") in t, "line[foo]" in t)
+`);
+  assert.equal(out, [
+    "8 None None",
+    "8 None None",
+    "8 None None",
+    "8 None None",
+    "8 None None",
+    "None 4 None",
+    "None None red",
+    "Invalid property specified for object of type plotly.graph_objs.scatter3d.Line: 'foo'",
+    "Invalid property specified for object of type plotly.graph_objs.scatter3d.Line: 'foo'",
+    "Invalid property specified for object of type plotly.graph_objs.Scatter3d: 'foo'",
+    "update_traces: scatter3d.marker.line.width is not in Sagebrush's plotly",
+    "update_traces: scatter3d.error_x.width is not in Sagebrush's plotly",
+    "{'color': 'red', 'width': 3} 3 3 True False",
+    "",
+  ].join("\n"));
+});

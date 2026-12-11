@@ -112,17 +112,24 @@ _TRACE_VALIDATORS = {
 
 
 def _key_path(key):
-    """plotly's key path: parts joined by '.', each split at its underscores (line_width is line.width) unless
-    it is a name that holds one."""
+    """plotly's key path: a tuple's own parts (("line", "width")), or a string's parts separated by '.', '[' or
+    ']' (line.width, line[width]; an empty part dropped), each split at its underscores (line_width is
+    line.width) unless it is a name that holds one."""
+    if isinstance(key, tuple):
+        return list(key) or [key]
+    if not isinstance(key, str):
+        return [key]
     parts = []
-    for piece in key.split("."):
+    for piece in key.replace("[", ".").replace("]", ".").split("."):
+        if not piece:
+            continue
         if "_" in piece[1:]:
             for name in _UNDERSCORE_NAMES:
                 piece = piece.replace(name, name.replace("_", "-"))
             parts.extend(p.replace("-", "_") for p in piece.split("_"))
         else:
             parts.append(piece)
-    return parts
+    return parts or [key]
 
 
 def _class_path(parts):
@@ -137,7 +144,7 @@ def _resolve(obj, key):
     """(the object holding key's last property or None where Sagebrush's plotly has none, that property's
     name, its node in _TREE, the path's names), checking each name against plotly's tree as plotly does: a name
     plotly hasn't raises its ValueError.  obj is the trace, its line or its marker."""
-    parts = _key_path(key) if isinstance(key, str) else [key]
+    parts = _key_path(key)
     if isinstance(obj, _Trace):
         node, prefix = _TREE, []
     else:
@@ -161,7 +168,7 @@ def _check_names(value, node, path):
     invalid one is plotly's ValueError before the refusal."""
     if isinstance(value, dict) and isinstance(node, dict):
         for k, v in value.items():
-            for part_path in [_key_path(k) if isinstance(k, str) else [k]]:
+            for part_path in [_key_path(k)]:
                 n = node
                 for i, part in enumerate(part_path):
                     if not isinstance(n, dict) or not isinstance(part, str) or part not in n:
@@ -250,7 +257,7 @@ class _Trace:
         for part in (dict1, kwargs):
             for key in part or ():
                 _resolve(self, key)
-        first = [i for i, (k, _) in enumerate(items) if isinstance(k, str) and k in _COMPOUNDS]
+        first = [i for i, (k, _) in enumerate(items) if len(_key_path(k)) == 1 and _key_path(k)[0] in _COMPOUNDS]
         # (a path set to the value it already has records nothing in plotly's batch, so the compound's value stands)
         same = [i for i in range(len(items)) if i not in first and _unchanged(self, *items[i])]
         for i in first + [i for i in range(len(items)) if i not in first and i not in same]:
