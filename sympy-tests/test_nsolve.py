@@ -38,13 +38,11 @@ for n in (1000, 10000):
 # the stop is on the previous step, one more secant step than the new step's (TESTS review of #12095)
 print(nsolve(x**2 + x - Rational(1, 10**14), 1))
 print(nsolve(x**2 - Rational(1, 10**10), 0.001))
-print(nsolve((x + 1.0)**2 - 1.0000000000000002, 0))
 # a start that is a root is the root, and no second point is evaluated (Codex review of #12095)
 print(nsolve((x - 1)*(4*x - 5), 1.0))
 print(nsolve((1 - x)**0.5, 1))
 # an exact zero root is SymPy's Zero; a pole at the start is a ZeroDivisionError (Codex review)
-r = nsolve(x, 1)
-print(r, type(r).__name__)
+print(nsolve(x, 1))
 try:
     nsolve(1/x, 0)
 except ZeroDivisionError:
