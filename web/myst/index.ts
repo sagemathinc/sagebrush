@@ -177,6 +177,9 @@ export type Occurrence = { name: string; number?: string; anchor?: number; dup?:
 export type MystIndex = {
   chapter: number;
   labels: Map<string, Entry>;
+  // labels one object is given twice (its own :name: and a (label)= target right above it): out of `labels`, as
+  // docutils leaves a duplicate explicit target unresolved, so a reference to one is left unlinked
+  ambiguous: Set<string>;
   // per cell id: its directives and its (label)= targets, in the order they render
   directives: Map<string, Occurrence[]>;
   targets: Map<string, Occurrence[]>;
@@ -206,11 +209,11 @@ const HTML_ALONE = /^ {0,3}(?:<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\
  * (an unnumbered chapter's: the book numbers those on through the chapters, as jupyter-book does). */
 export function buildIndex(cells: { id: string; text: string }[], chapter: number, start?: Iterable<readonly [string, number]>): MystIndex {
   const counts = new Map<string, number>(start ?? []);
-  const idx: MystIndex = { chapter, labels: new Map(), directives: new Map(), targets: new Map(), texts: new Map(), counts };
+  const idx: MystIndex = { chapter, labels: new Map(), ambiguous: new Set(), directives: new Map(), targets: new Map(), texts: new Map(), counts };
   let anchors = 0;
   const label = (lab: string | undefined, kind: string, display: string, cell: string, o: Occurrence, number = o.number) => {
     if (!lab) return;
-    if (idx.labels.has(lab)) { o.dup = lab; return; }
+    if (idx.labels.has(lab) || idx.ambiguous.has(lab)) { o.dup = lab; return; }
     o.anchor = ++anchors;
     // (the number apart from the display only for what {numref} reads it from: a table, a figure)
     idx.labels.set(lab, { kind, display, cell, anchor: o.anchor, ...(number && has(NUMREF, kind) ? { number } : {}) });
@@ -271,6 +274,8 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
             if (caption) o.number = bump(d.name);
             label(lab, d.name, caption || lab || "", cell, o);
             if (before) label(before.lab, d.name, caption || before.lab, cell, before.o, o.number);
+            // (the target above naming it by its own name again: neither one resolves, as in jupyter-book)
+            if (before?.o.dup && before.o.dup === lab && o.anchor) { idx.labels.delete(lab); idx.ambiguous.add(lab); }
           } else if (has(ADMON, d.name)) label(lab, "admonition", d.name === "admonition" ? d.arg || "Note" : ADMON[d.name][1], cell, o);
           if (d.name !== "math") scan(d.body, cell, depth + 1);
         }
@@ -410,6 +415,7 @@ export function hook(idx: MystIndex | null, cell: string, evals?: Map<string, st
         // the page's book capability; a label two chapters define: the first's, said)
         const be = book?.labels.get(lab) ?? book?.labels.get(fold(lab));
         if (be) return `<a href="#" class="myst-ref myst-ref-book" data-myst-ref="${esc(lab)}">${esc(numbered(be) || shown || be.display)}</a>` + (book!.dups.has(book!.labels.has(lab) ? lab : fold(lab)) ? `<span class="myst-note"> (label in two chapters)</span>` : "");
+        if (idx?.ambiguous.has(lab) || idx?.ambiguous.has(fold(lab))) return `<span class="myst-ref-missing">${esc(lab)} (duplicate label)</span>`;
         return shown ? `<span class="myst-ref-other">${esc(shown)}</span>` : `<span class="myst-ref-missing">${esc(lab)} (in another chapter)</span>`;
       }
       return `<a href="#" class="myst-ref" data-myst-ref="${esc(lab)}">${esc(numbered(e) || shown || e!.display)}</a>`;

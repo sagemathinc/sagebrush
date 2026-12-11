@@ -419,3 +419,22 @@ test("B1307 last round (#5473) 8: a comment after a key, and block scalars", asy
   const d = fromMyst("t.md", MYST_FM + "```{code-cell} python\n---\ntags: # render options\n- hide-input\ndescription: >\n  first line\n  second line\nliteral: |-\n  a\n  b\n---\nx\n```\n", newId);
   assert.deepEqual(d.cells[0].metadata, { tags: ["hide-input"], description: "first line second line\n", literal: "a\nb" });
 });
+
+test("#5555: a table or figure named twice by one label, its :name: and a (label)= above it: said, and left unlinked", () => {
+  const obj = { table: "```{table} Cap\n:name: t\n\n| a |\n|---|\n| 1 |\n```\n", figure: "```{figure} x.png\n:name: t\n\nCap\n```\n" };
+  for (const [kind, o] of Object.entries(obj)) {
+    const { idx, html } = one(`(t)=\n${o}\nSee {numref}\`t\`, {numref}\`Here %s <t>\` and {ref}\`t\`.\n\n(T)=\n## Again\n`);
+    assert.equal(idx.labels.has("t"), false, kind);
+    assert.equal((html.match(/Duplicate label: t/g) ?? []).length, 2, `${kind}: the target above and the later one said`);
+    assert.doesNotMatch(html, /data-myst-ref="t"/, kind);
+    assert.equal((html.match(/<span class="myst-ref-missing">t \(duplicate label\)<\/span>/g) ?? []).length, 3, kind);
+    // (still numbered: the next one is the second)
+    assert.match(one(`(t)=\n${o}\n${o.replace(":name: t", ":name: u")}\n{numref}\`u\`\n`).html, new RegExp(`data-myst-ref="u">${kind === "table" ? "Table" : "Fig\\."} 2</a>`), kind);
+  }
+  // (a target above it by another name: both its names link; one an earlier object has: the first's, as before)
+  const two = one("(s)=\n" + obj.table + "\n{numref}`s` {numref}`t`\n").html;
+  assert.match(two, /data-myst-ref="s">Table 1<\/a> <a href="#" class="myst-ref" data-myst-ref="t">Table 1<\/a>/);
+  const first = one("(t)=\n## Head\n\n(t)=\n" + obj.table + "\n{ref}`t`\n");
+  assert.equal(first.idx.labels.get("t")?.kind, "target");
+  assert.match(first.html, /data-myst-ref="t">Head<\/a>/);
+});
