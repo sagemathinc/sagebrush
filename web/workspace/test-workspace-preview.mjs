@@ -428,21 +428,23 @@ try {
   await closePanel();
   await sleep(1500);
   check(!(await ev(`!!document.querySelector(".sbpdf")`)), "a PDF's preview closed at once: no viewer drawn after it");
-  // (closed while mountPdfViewer loads: the panel's close aborts the signal the Files panel passes it, nothing drawn
-  //  into the closed panel (#6346). PDF.js's worker held: what the page posts it delayed 2.4 s, in order, so the load
-  //  waits; the panel closed once that worker is made, then waited on until the worker is let go of (terminated: at
-  //  once after the abort's destroy reaches it, or, without the signal, only after the viewer was drawn and disposed).
-  //  The closed panel is detached, so a query of the document can't see it: kept, and watched for anything added to it
-  //  after the close, each with its ms after the close)
-  await ev(`(() => { const W0 = window.Worker; window.__W0 = W0; window.__held = 0; window.__ended = undefined; window.Worker = class extends W0 { constructor(u, o) { super(u, o); if (!/sagebrush-pdf-worker/.test(String(u))) return; window.__held++; this.postMessage = (...a) => setTimeout(() => W0.prototype.postMessage.apply(this, a), 2400); this.terminate = () => { window.__ended ??= Math.round(performance.now() - window.__t0); W0.prototype.terminate.call(this); }; } }; return 1; })()`);
+  // (closed while mountPdfViewer loads: the panel's close aborts the signal the Files panel passes it, which stops the
+  //  load (the loading task destroyed) and so draws nothing into the closed panel (#6346). PDF.js's worker held: what the
+  //  page posts it delayed 2.4 s, in order, so the load waits; the panel closed once that worker is made, then waited on
+  //  until the worker is let go of (terminated: once the abort's destroy reaches it, or, without the signal, only after
+  //  the viewer was drawn and disposed). The closed panel is detached, so a query of the document can't see it: kept,
+  //  and watched for anything added to it after the close, each with its ms after the close. The load stopped: after
+  //  the close the worker sends nothing of its own (a message with an action, its "ready" handshake aside), only
+  //  replies; a load left running reports the document read (DataLoaded, GetDoc) though nothing is drawn after)
+  await ev(`(() => { const W0 = window.Worker; window.__W0 = W0; window.__pdfWorkers = 0; window.__ended = undefined; window.__t0 = undefined; window.__said = []; window.Worker = class extends W0 { constructor(u, o) { super(u, o); if (!/sagebrush-pdf-worker/.test(String(u))) return; window.__pdfWorkers++; this.addEventListener("message", (e) => { const a = e.data?.action; if (window.__t0 !== undefined && a && a !== "ready") window.__said.push(a + "@" + Math.round(performance.now() - window.__t0)); }); this.postMessage = (...a) => setTimeout(() => W0.prototype.postMessage.apply(this, a), 2400); this.terminate = () => { window.__ended ??= Math.round(performance.now() - window.__t0); W0.prototype.terminate.call(this); }; } }; return 1; })()`);
   await openRow("/doc.pdf");
-  const loading = await until(`window.__held > 0 && !!${P}?.querySelector(".pdf")`);
+  const loading = await until(`window.__pdfWorkers > 0 && !!${P}?.querySelector(".pdf")`);
   await ev(`(() => { window.__added = []; window.__watch = new MutationObserver((ms) => { for (const m of ms) for (const x of m.addedNodes) window.__added.push((x.className || x.nodeName) + "@" + Math.round(performance.now() - window.__t0)); }); window.__watch.observe(${P}, { childList: true, subtree: true }); window.__t0 = performance.now(); return 1; })()`);
   await closePanel();
   await until(`window.__ended !== undefined`, 30000);
   await sleep(500);
-  const held = await ev(`(() => { window.__watch.disconnect(); window.Worker = window.__W0; return { added: window.__added, ended: window.__ended ?? null }; })()`);
-  check(loading && held.ended !== null && held.added.length === 0, "a PDF's preview closed while the PDF loads (its worker held): its load stopped, nothing added to the closed panel after: " + JSON.stringify({ loading, ...held }));
+  const held = await ev(`(() => { window.__watch.disconnect(); window.Worker = window.__W0; return { added: window.__added, said: window.__said, ended: window.__ended ?? null }; })()`);
+  check(loading && held.ended !== null && held.added.length === 0 && held.said.length === 0, "a PDF's preview closed while the PDF loads (its worker held): its load stopped (the worker reports nothing after), nothing added to the closed panel after: " + JSON.stringify({ loading, ...held }));
   const ab = await ev(`(async () => {
     const m = await import(new URL("sagebrush-pdf.js", location.href).href), host = document.createElement("div"), c = new AbortController();
     document.body.append(host);
