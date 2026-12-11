@@ -584,7 +584,7 @@ fn slot_take(handle: f64) -> Option<(usize, sagebrush_ledger::Reservation)> {
 /// parse (no-cliffs plan C r10; callers adopt it as their caps go).
 pub fn memory_error_value(r: &sagebrush_ledger::Refusal) -> Value {
     json!({ "what": r.what, "row": r.row, "need": r.need, "allowance": r.allowance, "live": r.live, "outstanding": r.outstanding,
-            "total": r.total, "status": r.status.name(), "joint": r.joint, "retired": r.retired })
+            "total": r.total, "status": r.status.name(), "joint": r.joint, "retired": r.retired, "available": r.available })
 }
 
 /// After a trap (an error aborts in WebAssembly): "err\x1fKind\x1fmessage"
@@ -667,10 +667,34 @@ thread_local! {
     /// A memory refusal a dispatched op met, for call's typed "memory" reply
     /// (in place of its error text).
     static REFUSED: std::cell::RefCell<Option<sagebrush_ledger::Refusal>> = const { std::cell::RefCell::new(None) };
+    /// Reservations an op keeps until call has written its reply (the
+    /// reply's text is made after the op returns): released by call, on
+    /// every path, once the reply string exists.
+    static HELD_FOR_REPLY: std::cell::RefCell<Vec<sagebrush_ledger::Reservation>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Keep a reservation until call has serialized the reply.
+fn hold_for_reply(r: sagebrush_ledger::Reservation) {
+    HELD_FOR_REPLY.with(|h| h.borrow_mut().push(r));
+}
+
+/// Releases what ops held for their reply when dropped: call's guard,
+/// dropped after the returned string is made (an unwinding too).
+struct ReleaseHeld;
+
+impl Drop for ReleaseHeld {
+    fn drop(&mut self) {
+        HELD_FOR_REPLY.with(|h| h.borrow_mut().clear());
+    }
 }
 
 /// The same JSON call natively (examples/atlas.rs builds the atlas with it).
 pub fn call(req: &str) -> String {
+    // (what an op held for its reply is released once the reply's text
+    // exists, or as an interrupt unwinds; a wasm trap doesn't unwind, and
+    // the next call's start releases it)
+    HELD_FOR_REPLY.with(|h| h.borrow_mut().clear());
+    let _release = ReleaseHeld;
     REFUSED.with(|c| c.borrow_mut().take());
     // (an internal error's provenance: cleared here, read by error_json)
     let _ = sagebrush_poly::take_internal_raised();
@@ -1238,6 +1262,200 @@ fn with_rounds<T>(v: &Value, f: impl FnOnce() -> Result<T, String>) -> Result<T,
     }
 }
 
+/// The bytes `zz_gcd_op` reserves for operands of `hex_a` and `hex_b`
+/// hexadecimal digits (a sign aside): the decoded operands (dashu's heap
+/// words, `wire::bigint_heap_words`), the facade call's peak
+/// (`sagebrush_bigint::gcd_call_peak_bytes`, its results included), the
+/// reply (three results of at most the larger operand's digits, each in the
+/// reply's Value and again in its text), then an eighth more and 64 KiB for
+/// the allocator's own overhead (headers, alignment, the rounding of each
+/// block).  None on an overflow.
+fn zz_gcd_reservation(hex_a: u64, hex_b: u64) -> Option<u64> {
+    let (bits_a, bits_b) = (hex_a.checked_mul(4)?, hex_b.checked_mul(4)?);
+    let limbs = |bits: u64| bits.div_ceil(64);
+    let heap = |bits: u64| sagebrush_wire::bigint_heap_words(limbs(bits))?.checked_mul(8);
+    let inputs = heap(bits_a)?.checked_add(heap(bits_b)?)?;
+    let call = sagebrush_bigint::gcd_call_peak_bytes(bits_a, bits_b)?;
+    let reply = hex_a.max(hex_b).checked_add(2)?.checked_mul(3 * 2)?.checked_add(1024)?;
+    let total = inputs.checked_add(call)?.checked_add(reply)?;
+    total.checked_add(total / 8)?.checked_add(64 << 10)
+}
+
+/// "zz_gcd" (a, b), "zz_xgcd" (a, b) and "zz_invmod" (a, m > 0): the gcd,
+/// the extended gcd (Euclid's cofactors, checked: g = s a + t b) and the
+/// inverse of a modulo m in [0, m) (null when there is none), every integer
+/// as signed hexadecimal, never decimal (no quadratic conversion, whatever
+/// the size).  The call's bytes are reserved before any integer is decoded
+/// (`zz_gcd_reservation`); refused, the typed memory reply.
+fn zz_gcd_op(f: &str, v: &Value) -> Result<Value, String> {
+    let k2 = if f == "zz_invmod" { "m" } else { "b" };
+    let text = |k: &str| v.get(k).and_then(Value::as_str).ok_or_else(|| format!("{}: '{}' must be a hexadecimal integer", f, k));
+    let (ta, tb) = (text("a")?, text(k2)?);
+    let digits = |t: &str| u64::try_from(t.trim_start_matches('-').len()).unwrap_or(u64::MAX);
+    let need = zz_gcd_reservation(digits(ta), digits(tb)).ok_or_else(|| format!("{}: operands too large to bound", f))?;
+    let held = match sagebrush_ledger::reserve(f, need) {
+        Ok(r) => r,
+        Err(sagebrush_ledger::EngineError::Memory(r)) => {
+            let m = format!("{}: the call's memory reservation was refused", f);
+            REFUSED.with(|c| *c.borrow_mut() = Some(r));
+            return Err(m);
+        }
+        Err(e) => return Err(e.to_string()),
+    };
+    // (held until call has written the reply, whose text the reservation counts)
+    hold_for_reply(held);
+    let parse = |k: &str, t: &str| BigInt::parse_bytes(t.as_bytes(), 16).ok_or_else(|| format!("{}: '{}' is not a hexadecimal integer", f, k));
+    let (a, b) = (parse("a", ta)?, parse(k2, tb)?);
+    let hex = |x: &BigInt| x.to_str_radix(16);
+    match f {
+        "zz_gcd" => Ok(json!({ "g": hex(&sagebrush_bigint::gcd(&a, &b)) })),
+        "zz_xgcd" => {
+            let (e, _) = sagebrush_bigint::extended_gcd_metered(&a, &b);
+            Ok(json!({ "g": hex(&e.gcd), "s": hex(&e.x), "t": hex(&e.y) }))
+        }
+        _ => {
+            if b.sign() != sagebrush_bigint::Sign::Plus {
+                return Err(format!("{}: the modulus must be positive", f));
+            }
+            let (x, _) = sagebrush_bigint::modinv_metered(&a, &b);
+            Ok(json!({ "inv": x.as_ref().map(hex) }))
+        }
+    }
+}
+
+/// A ledger reservation for an op, a memory refusal recorded for call's
+/// typed "memory" reply (its text the error).
+fn op_reserve(what: &str, bytes: u64) -> Result<sagebrush_ledger::Reservation, String> {
+    match sagebrush_ledger::reserve(what, bytes) {
+        Ok(r) => Ok(r),
+        Err(sagebrush_ledger::EngineError::Memory(r)) => {
+            REFUSED.with(|c| *c.borrow_mut() = Some(r));
+            Err(format!("{}: the call's memory reservation was refused", what))
+        }
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+thread_local! {
+    /// The resident that holds this thread's Bernoulli table
+    /// (sagebrush_bigint::exact), registered by the "bernoulli" op that made
+    /// it and replaced when one makes it longer.
+    static BERNOULLI_TABLE: std::cell::RefCell<Option<sagebrush_ledger::Resident>> = const { std::cell::RefCell::new(None) };
+}
+
+/// "bernoulli" (n): B_n in lowest terms, {"num", "den"} in signed
+/// hexadecimal (never decimal: linear on both sides, whatever the size).
+/// When the thread's table must be made longer (exact::table_target), the
+/// new table's bytes (exact::table_bytes) and the making's own
+/// (exact::make_extra_bytes) are reserved before it is made: refused, the
+/// typed memory reply, and the old table stays.  Made, the new table's
+/// reservation becomes the resident that holds it, replacing the old one's.
+/// The reply (B_n as a value, then twice as text) is reserved in either case.
+fn bernoulli_op(v: &Value) -> Result<Value, String> {
+    let n = v.get("n").and_then(Value::as_u64).ok_or("bernoulli: 'n' must be a nonnegative integer")?;
+    // (B_n = 0 for every odd n > 1: answered at once, with no table and no
+    // reservation, however large n is)
+    if n > 1 && n % 2 == 1 {
+        return Ok(json!({ "num": "0", "den": "1" }));
+    }
+    let n = usize::try_from(n).map_err(|_| "bernoulli: 'n' too large".to_string())?;
+    let too_large = || "bernoulli: n too large to bound".to_string();
+    // (B_n: one entry's bound, O(1) for any n; B_0 and B_1 are a few words)
+    let entry = if n >= 2 { sagebrush_bigint::exact::entry_bytes(n as u64 / 2).ok_or_else(too_large)? } else { 64 };
+    let reply = entry.checked_mul(3).and_then(|x| x.checked_add(1024)).ok_or_else(too_large)?;
+    let _reply = op_reserve("bernoulli", reply)?;
+    let made = match sagebrush_bigint::exact::table_target(n) {
+        None => None,
+        Some(t) => {
+            let keep = sagebrush_bigint::exact::table_bytes(t).ok_or_else(too_large)?;
+            let extra = sagebrush_bigint::exact::make_extra_bytes(t).ok_or_else(too_large)?;
+            Some((op_reserve("bernoulli", keep)?, op_reserve("bernoulli", extra)?))
+        }
+    };
+    let b = sagebrush_bigint::exact::bernoulli_number(n);
+    if let Some((keep, _extra)) = made {
+        let resident = keep.register_resident();
+        BERNOULLI_TABLE.with(|c| drop(c.borrow_mut().replace(resident)));
+    }
+    Ok(json!({ "num": b.numer().to_str_radix(16), "den": b.denom().to_str_radix(16) }))
+}
+
+thread_local! {
+    /// The pi this thread's partitions_p calls computed last (its precision,
+    /// the ball, and its bytes as a ledger resident): reused by a later call
+    /// that needs no more bits.  Per thread, so concurrent calls never share it.
+    static PARTITIONS_PI: std::cell::RefCell<Option<(u64, sagebrush_arith::partitions_hrr::Ball, sagebrush_ledger::Resident)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// A ball's bytes beyond its midpoint's: the exponent, radius and Vec header.
+const PI_RESIDENT_SLACK: u64 = 256;
+
+/// The bytes a kept pi of p bits is charged: its midpoint's words w (at
+/// most p / 64 + 2) as the integer type allocates them, at most w + w/4 + 4
+/// words (its largest compact capacity; a fresh clone takes w + w/8 + 2),
+/// and the slack.
+fn pi_resident_bytes(p: u64) -> u64 {
+    let w = p / 64 + 2;
+    8 * (w + w / 4 + 4) + PI_RESIDENT_SLACK
+}
+
+/// "partitions_p" (n): p(n) in hexadecimal, by the Hardy-Ramanujan-Rademacher
+/// formula (sagebrush_arith::partitions_hrr: every term's error proven, the
+/// integer certified).  The call's peak (partitions_hrr::peak_bytes, a
+/// closed form in n) is reserved first; n outside the route's range is a
+/// cap refusal.
+fn partitions_p_op(v: &Value) -> Result<Value, String> {
+    use sagebrush_arith::partitions_hrr as hrr;
+    let n = v.get("n").and_then(Value::as_u64).ok_or("partitions_p: 'n' must be a nonnegative integer")?;
+    let peak = hrr::peak_bytes(n).ok_or_else(|| format!("partitions_p: n = {} is outside [{}, {}]", n, hrr::N_MIN, hrr::N_MAX))?;
+    // pi from this thread's cache when it has enough bits (any enclosure of
+    // pi gives the same certified p(n)); a larger one computed here replaces it
+    let need = hrr::pi_precision(n).ok_or("partitions_p: n outside the range")?;
+    // a kept pi with too few bits is dropped before the reservation (this call
+    // replaces it anyway), so that it never holds the room this call needs
+    PARTITIONS_PI.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.as_ref().is_some_and(|(p, _, _)| *p < need) {
+            drop(c.take());
+        }
+    });
+    // refused with a kept pi, the pi is dropped and the reservation asked
+    // once more (the same computation, with pi computed: the kept pi only
+    // saves time, so it never decides whether a call runs)
+    // a kept pi this call uses is rounded to its precision first, which
+    // copies the kept midpoint once: that copy is reserved with the call
+    let copy = PARTITIONS_PI.with(|c| c.borrow().as_ref().map_or(0, |(p, _, _)| pi_resident_bytes(*p)));
+    let _held = match op_reserve("partitions_p", peak + copy) {
+        Ok(h) => h,
+        Err(e) => match PARTITIONS_PI.with(|c| c.borrow_mut().take()) {
+            Some(kept) => {
+                drop(kept);
+                REFUSED.with(|c| c.borrow_mut().take());
+                op_reserve("partitions_p", peak)?
+            }
+            None => return Err(e),
+        },
+    };
+    // (rounded to this call's precision before it is copied out of the cache)
+    let cached = PARTITIONS_PI.with(|c| c.borrow().as_ref().filter(|(p, _, _)| *p >= need).map(|(_, b, _)| (need, b.rounded(need))));
+    let r = hrr::partitions_hrr_pi(n, cached.as_ref().map(|(p, b)| (*p, b)));
+    if let (Ok((_, (p, b))), None) = (&r, &cached) {
+        // the kept pi's bytes on the ledger as a resident, as the Bernoulli
+        // table's (at most about 130 KB, n = N_MAX's pi); refused, nothing is
+        // kept and nothing is recorded (the call itself succeeded)
+        let bytes = pi_resident_bytes(*p);
+        if let Ok(res) = sagebrush_ledger::reserve("partitions_p's pi", bytes) {
+            let resident = res.register_resident();
+            PARTITIONS_PI.with(|c| drop(c.borrow_mut().replace((*p, b.clone(), resident))));
+        }
+    }
+    match r.map(|(v, _)| v) {
+        Ok(p) => Ok(json!(p.to_str_radix(16))),
+        // (never a value: the sum is recomputed with more guard bits first)
+        Err(e) => Err(format!("partitions_p: internal error, the sum did not certify ({:?})", e)),
+    }
+}
+
 /// "c0,c1,..." in hexadecimal, each optionally signed (no decimal
 /// conversion on either side, whatever the size).
 fn hex_bigs(v: Option<&Value>) -> Result<Vec<BigInt>, String> {
@@ -1795,6 +2013,12 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             Ok(json!({ "units": units.to_string(), "bits": bits }))
         }
         "is_prime" => Ok(json!(sagebrush_classgroup::api::is_prime(&big1(v.get("n"))?))),
+        // ---- integer gcd, extended gcd and inverse (the Sage and Magma layers' route above their crossovers) ----
+        "zz_gcd" | "zz_xgcd" | "zz_invmod" => zz_gcd_op(f, v),
+        // ---- Sage's bernoulli from its crossover: the shared table (engine/bigint exact.rs), admitted ----
+        "bernoulli" => bernoulli_op(v),
+        // ---- Sage's number_of_partitions from its crossover: Hardy-Ramanujan-Rademacher, certified ----
+        "partitions_p" => partitions_p_op(v),
         "nf_data" => {
             let d = typed(sagebrush_classgroup::api::nf_data(&bigs(v.get("f"))?))?;
             Ok(json!({ "degree": d.degree, "r1": d.r1, "r2": d.r2, "disc": d.disc.to_string(), "index": d.index.to_string(),

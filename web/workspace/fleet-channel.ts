@@ -26,6 +26,9 @@ export interface HostChannel {
   host_gen: number;
   chain_seq?: number;
   device: { id: string; signer: DeviceSigner };
+  /** When the signer is a bound key (the site page's own, fleet-site-key.ts): its binding as the page's verified chain
+   *  holds it. The record is then signed as kind "bound", its window inside the binding's (web-channel.mjs). */
+  binding?: { id: string; at_ms: number; not_after_ms: number };
   suite?: "aesgcm" | "chachapoly";
 }
 
@@ -45,7 +48,7 @@ async function openSession(h: HostChannel) {
   const key = await core.asKey(h.device.signer.publicRaw, (m: Uint8Array) => h.device.signer.sign(m));
   return openWebChannel({
     url: h.url, aud: h.aud, fleet: h.fleet, host: h.host, hostKey: core.unb64(h.hostKey, 32), host_gen: h.host_gen,
-    chain_seq: h.chain_seq ?? 0, device: { id: h.device.id, key }, scope: "host", suite: h.suite ?? "aesgcm",
+    chain_seq: h.chain_seq ?? 0, device: { id: h.device.id, key }, ...(h.binding ? { binding: h.binding } : {}), scope: "host", suite: h.suite ?? "aesgcm",
   });
 }
 

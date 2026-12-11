@@ -226,6 +226,15 @@
     "argument_control": "(x.round(),out)"
   },
   {
+    "id": "NP251-C3-round-007",
+    "family": "round",
+    "feature": "zero-d round honours decimals",
+    "setup": "x=np.array(1.25,dtype=\"float64\")",
+    "expr": "x.round(decimals=1)",
+    "comparison": "exact",
+    "argument_control": "x.round()"
+  },
+  {
     "id": "NP251-C3-astype-001",
     "family": "astype",
     "feature": "scalar astype float64",
