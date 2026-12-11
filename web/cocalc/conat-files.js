@@ -36,7 +36,10 @@ export function makeConnect(connectProjectFiles, { timeoutMs = CLIENT_TIMEOUT_MS
     const clientFor = () => {
       const t = token();
       if (!current || current.token !== t) {
-        if (current) retire(current);
+        // (the old client retired once, even when making the new one throws and a later call tries again)
+        const old = current;
+        current = null;
+        if (old) retire(old);
         current = { token: t, inflight: 0, retiring: false,
           client: connectProjectFiles({ connect_url: host.connect_url, project_id: projectId, token: t, timeout_ms: timeoutMs }) };
       }

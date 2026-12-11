@@ -9,7 +9,10 @@
 // The facade's rules it keeps: paths are project-relative, "/"-separated, with no leading or trailing "/" and no
 // empty, "." or ".." segment; a segment starting with "." is refused EACCES unless the path is on the way to, or under,
 // ALLOWED_DOT; unlink only under TRASH (EACCES elsewhere); versions takes any number of paths (the client batches by 64); mtime_ns and ino are decimal
-// strings; sha256 is lowercase hex; a write while caps().write is false is refused READ_ONLY at once, never sent.
+// strings; sha256 is lowercase hex; a write while caps().write is false is refused READ_ONLY at once, never sent. Each
+// call runs alone (one at a time, as the facade's compare-and-set is atomic), so two writes from one base never both
+// succeed; a file over FILE_MAX is TOO_LARGE; a listing omits dot entries outside ALLOWED_DOT (the root's included); a
+// folder never moves into itself (EACCES); a trash name never replaces an earlier one.
 //
 // Its controls (not part of the contract): s.fail(code, {times, verbs, retry_after_ms}) refuses the next calls (sent
 // true); s.expire(token) refuses that token's calls TOKEN_EXPIRED; s.stale(connect_url) refuses PLACEMENT_STALE on that
@@ -23,6 +26,7 @@ export const SAGEBRUSH_FILES_PROTOCOL = "sagebrush-files-v1";
 export const ALLOWED_DOT = ".local/share/sagebrush/";
 export const TRASH = ".local/share/sagebrush/trash/";
 export const VERSIONS_MAX = 64;
+export const FILE_MAX = 64 * 1024 * 1024; // (the facade's per-file cap: TOO_LARGE above it; v1.5 doesn't name the code)
 const WRITES = new Set(["writeIfUnchanged", "create", "rename", "trash", "mkdir", "unlink"]);
 
 export class FilesError extends Error {
@@ -56,6 +60,9 @@ export function standinProjectFiles(o = {}) {
   for (const [p, v] of Object.entries(o.files ?? {})) { addParents(p); put(p, typeof v === "string" ? enc.encode(v) : v); }
 
   const s = { calls: [], clients: [], disk, protocol: SAGEBRUSH_FILES_PROTOCOL };
+  // (one call at a time, as the facade applies each atomically: a check and its write are never split by another call)
+  let chain = Promise.resolve();
+  const serial = (fn) => { const p = chain.then(fn); chain = p.catch(() => {}); return p; };
   let failing = null, hanging = null, holding = null, down = false;
   const expired = new Set(), staleUrls = new Set(), held = [];
   s.fail = (code, { times = 1, verbs, retry_after_ms } = {}) => { failing = { code, times, verbs, retry_after_ms }; };
@@ -93,10 +100,12 @@ export function standinProjectFiles(o = {}) {
   const verbs = {
     async list(dir) {
       check(dir, { dir: true });
-      if (!folders.has(dir)) throw E(disk.has(dir) ? "ENOENT" : "ENOENT", "no such folder");
+      if (!folders.has(dir)) throw E("ENOENT", "no such folder");
       const pre = dir === "" ? "" : `${dir}/`, entries = [];
-      for (const [p, id] of folders) if (p !== "" && parentOf(p) === dir) entries.push({ name: p.slice(pre.length), isDir: true, isSymlink: false, size: 0, version: `dir-${id}` });
-      for (const [p, f] of disk) if (parentOf(p) === dir) entries.push({ name: p.slice(pre.length), isDir: false, isSymlink: false, size: f.bytes.length, version: versionOf(f) });
+      // (a dot entry is listed only inside ALLOWED_DOT, never at the root or elsewhere)
+      const shown = (name) => !name.startsWith(".") || `${pre}`.startsWith(ALLOWED_DOT);
+      for (const [p, id] of folders) if (p !== "" && parentOf(p) === dir && shown(p.slice(pre.length))) entries.push({ name: p.slice(pre.length), isDir: true, isSymlink: false, size: 0, version: `dir-${id}` });
+      for (const [p, f] of disk) if (parentOf(p) === dir && shown(p.slice(pre.length))) entries.push({ name: p.slice(pre.length), isDir: false, isSymlink: false, size: f.bytes.length, version: versionOf(f) });
       return { entries };
     },
     async versions(paths) {
@@ -117,6 +126,7 @@ export function standinProjectFiles(o = {}) {
     },
     async writeIfUnchanged(p, bytes, baseSha) {
       check(p);
+      if (bytes.length > FILE_MAX) throw E("TOO_LARGE", "over the per-file cap");
       const f = disk.get(p);
       if (!f) return { ok: false, conflict: { version: null, sha256: null } };
       const now = await sha256Hex(f.bytes);
@@ -126,6 +136,7 @@ export function standinProjectFiles(o = {}) {
     },
     async create(p, bytes) {
       check(p);
+      if (bytes.length > FILE_MAX) throw E("TOO_LARGE", "over the per-file cap");
       if (exists(p)) throw E("EEXIST", "it exists");
       if (!folders.has(parentOf(p))) throw E("ENOENT", "no such folder");
       const g = put(p, bytes.slice());
@@ -133,8 +144,10 @@ export function standinProjectFiles(o = {}) {
     },
     async rename(from, to, opts = {}) {
       check(from); check(to);
-      if (!exists(from)) throw E("ENOENT", "no such file");
+      // (a conditional call on a gone source is a conflict with no version, as the source isn't at that version)
       if (opts.ifVersion !== undefined && versionAt(from) !== opts.ifVersion) return { ok: false, conflict: { version: versionAt(from) } };
+      if (!exists(from)) throw E("ENOENT", "no such file");
+      if (to !== from && under(to, from)) throw E("EACCES", "a folder can't move into itself");
       if (exists(to)) throw E("EEXIST", "the target exists");
       if (!folders.has(parentOf(to))) throw E("ENOENT", "no such folder");
       move(from, to);
@@ -142,10 +155,12 @@ export function standinProjectFiles(o = {}) {
     },
     async trash(p, opts = {}) {
       check(p);
-      if (!exists(p)) throw E("ENOENT", "no such file");
       if (opts.ifVersion !== undefined && versionAt(p) !== opts.ifVersion) return { ok: false, conflict: { version: versionAt(p) } };
+      if (!exists(p)) throw E("ENOENT", "no such file");
       for (const q of [".local", ".local/share", ".local/share/sagebrush", TRASH.slice(0, -1)]) addFolder(q);
-      const as = `${TRASH}${++trashN}-${p.split("/").pop()}`;
+      // (never onto an earlier trash entry: the next free name)
+      let as;
+      do as = `${TRASH}${++trashN}-${p.split("/").pop()}`; while (exists(as));
       move(p, as);
       return { ok: true, trashed_as: as };
     },
@@ -198,7 +213,7 @@ export function standinProjectFiles(o = {}) {
           return verbs[verb](...args);
         };
         if (take(hanging, verb)) { setTimer(() => cut(new FilesError("UNKNOWN_OUTCOME", { message: "no answer in time" })), timeout); return; }
-        const go = () => answer().then(settle(resolve), (e) => settle(reject)(e instanceof FilesError ? e : new FilesError("ENOENT", { message: String(e?.message ?? e) })));
+        const go = () => serial(answer).then(settle(resolve), (e) => settle(reject)(e instanceof FilesError ? e : new FilesError("ENOENT", { message: String(e?.message ?? e) })));
         if (take(holding, verb)) held.push(go); else go();
       });
     }

@@ -260,18 +260,22 @@ export async function openSession(o) {
   const call = (name, args) => {
     // (past the deadline nothing more is sent: a retry after it could still act, an unlink after the caller saw OFFLINE)
     let over = false;
+    // (attempts whose request may be in flight: when the deadline fires during one, the call may still act, so its
+    //  OFFLINE says unknownOutcome and sent; between attempts (a renew pending) nothing was in flight: sent false)
+    let inFlight = 0;
+    const tryOnce = async () => { inFlight++; try { return await attempt(name, args); } finally { inFlight--; } };
     return bounded((async () => {
     const g = gen;
     try {
       const n = connN;
-      try { return await attempt(name, args); } catch (e) {
+      try { return await tryOnce(); } catch (e) {
         if (!RETRIED.has(e.reason)) throw e;
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out"); // (no renew after a sign-out)
         await refresh();
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out");
         if (over) throw fault("OFFLINE", "past the call's deadline");
         if (connN === n) connectNow(); // (the renew kept the host: a fresh connection all the same)
-        try { return await attempt(name, args); } catch (e2) {
+        try { return await tryOnce(); } catch (e2) {
           if (!RETRIED.has(e2.reason)) throw e2;
           throw fault("PROJECT_MOVING", e2.message, { reason: e2.reason, retryMs: e2.retryMs ?? DEFAULT_RETRY_MS });
         }
@@ -283,7 +287,13 @@ export async function openSession(o) {
       if (e.superseded) throw signedOut ? fault("AUTH_LAPSED", "signed out") : fault("OFFLINE", "the session was renewed meanwhile: call again");
       throw e;
     }
-    })(), CALL_TIMEOUT_MS, name).catch((e) => { if (e?.timedOut) over = true; throw e; });
+    })(), CALL_TIMEOUT_MS, name).catch((e) => {
+      if (e?.timedOut) {
+        over = true;
+        throw inFlight > 0 ? Object.assign(e, { reason: "UNKNOWN_OUTCOME", unknownOutcome: true, sent: true }) : Object.assign(e, { sent: false });
+      }
+      throw e;
+    });
   };
   const conflict = (r) => { if (r?.ok === false) throw fault("CONFLICT", undefined, { version: r.conflict?.version ?? null }); return r; };
   const files = {

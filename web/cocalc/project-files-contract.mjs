@@ -8,21 +8,35 @@
 //     ok: (cond, msg, detail) => ...,       // records one check
 //   });
 //
-// It works only inside one new folder at the project's top (`sagebrush-contract-<random>`), which it trashes and unlinks
-// at the end, so a real project keeps nothing of it. It never passes onTokenNeeded (as Sagebrush's adapter doesn't).
+// It works only inside one NEW folder it makes (`sagebrush-contract-<random>`, at the project's top or under `parent`):
+// it refuses to start if that name exists, and at the end it trashes and unlinks only that folder, so it never deletes
+// anything it didn't create. Every client it opens is closed, and a cleanup that fails is a failed check. It never passes
+// onTokenNeeded (as Sagebrush's adapter doesn't).
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 const codeOf = async (p) => { try { await p; return "no error"; } catch (e) { return e?.code ?? String(e); } };
 const errOf = async (p) => { try { await p; return null; } catch (e) { return e; } };
 const DECIMAL = /^[0-9]+$/;
+const HEX64 = /^[0-9a-f]{64}$/;
+const hexOf = async (bytes) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
 
-/** Runs the suite. o: { connect ({write}) -> ProjectFiles, ok (cond, msg, detail?), root? (the test folder's name) }. */
-export async function runProjectFilesContract({ connect, ok, root = `sagebrush-contract-${Math.random().toString(36).slice(2, 10)}` }) {
-  const f = connect({ write: true });
+/** Runs the suite. o: { connect ({write}) -> ProjectFiles, ok (cond, msg, detail?), parent? (an existing folder to work
+ *  under; default the project's top) }. */
+export async function runProjectFilesContract({ connect, ok, parent = "", root: legacyParent }) {
+  if (legacyParent !== undefined) parent = legacyParent; // (an older caller's `root` is only ever the parent)
+  const name = `sagebrush-contract-${Math.random().toString(36).slice(2, 10)}`;
+  const root = parent ? `${parent}/${name}` : name;
+  const opened = [];
+  const open = (o) => { const c = connect(o); opened.push(c); return c; };
+  const f = open({ write: true });
   const P = (x) => `${root}/${x}`;
+  let made = false;
   try {
     ok(f.caps().write === true, "caps(): a read-write token says write: true");
+    // (a fresh folder only: never one that exists, so cleanup can't remove anything the suite didn't make)
+    if ((await f.list(parent)).entries.some((e) => e.name === name)) { ok(false, `the test folder ${root} already exists: not started`); return; }
     await f.mkdir(root);
+    made = true;
     await f.mkdir(P("sub/deeper"));
     ok((await f.mkdir(P("sub"))) !== undefined, "mkdir: recursive, and an existing folder is fine");
 
@@ -34,7 +48,14 @@ export async function runProjectFilesContract({ connect, ok, root = `sagebrush-c
     ok(r.bytes instanceof Uint8Array && dec.decode(r.bytes) === "one" && r.version === c.version && r.sha256 === c.sha256, "read: {bytes, version, sha256}, as create answered", { version: r.version });
     ok(await codeOf(f.read(P("missing.txt"))) === "ENOENT", "read of a missing file: ENOENT");
     const [v1, v2] = await f.versions([P("a.txt"), P("missing.txt")]);
-    ok(v1.path === P("a.txt") && v1.size === 3 && v1.version === c.version && DECIMAL.test(v1.mtime_ns) && DECIMAL.test(v1.ino), "versions: size, version, and mtime_ns and ino as decimal strings", v1);
+    ok(v1.path === P("a.txt") && v1.size === 3 && v1.version === c.version && typeof v1.mtime_ns === "string" && typeof v1.ino === "string" && DECIMAL.test(v1.mtime_ns) && DECIMAL.test(v1.ino), "versions: size, version, and mtime_ns and ino as decimal strings (strings, not numbers)", v1);
+    ok(HEX64.test(c.sha256) && c.sha256 === await hexOf(enc.encode("one")), "sha256: the lowercase hex SHA-256 of the bytes", c.sha256);
+
+    // (bytes are bytes: a binary file round-trips exactly)
+    const bin = new Uint8Array([128, 255, 0]);
+    const bc = await f.create(P("bin.dat"), bin);
+    const br = await f.read(P("bin.dat"));
+    ok(br.bytes.length === 3 && br.bytes[0] === 128 && br.bytes[1] === 255 && br.bytes[2] === 0 && br.sha256 === bc.sha256 && bc.sha256 === await hexOf(bin), "a binary file [128, 255, 0] round-trips exactly, its sha256 the bytes' own", Array.from(br.bytes));
     ok(v2.path === P("missing.txt") && v2.missing === true, "versions: a missing path is {path, missing: true}", v2);
     // (v1.5.1: more than 64 paths is one answer in input order; the client batches the calls)
     const many = Array.from({ length: 130 }, (_, i) => (i === 77 ? P("a.txt") : P(`none-${i}.txt`)));
@@ -56,16 +77,45 @@ export async function runProjectFilesContract({ connect, ok, root = `sagebrush-c
     ok(dec.decode((await f.read(P("a.txt"))).bytes) === "two", "…and the conflict wrote nothing");
     const gone = await f.writeIfUnchanged(P("gone.txt"), enc.encode("x"), r.sha256);
     ok(gone.ok === false && gone.conflict.version === null && gone.conflict.sha256 === null, "writeIfUnchanged on a missing file: a conflict with null version and sha", gone);
+    // (two writes from one base at once: exactly one wins, the other conflicts)
+    const base = (await f.read(P("a.txt"))).sha256;
+    const both = await Promise.all([f.writeIfUnchanged(P("a.txt"), enc.encode("left"), base), f.writeIfUnchanged(P("a.txt"), enc.encode("right"), base)]);
+    const won = both.filter((x) => x.ok === true);
+    ok(won.length === 1 && both.some((x) => x.ok === false), "two concurrent writes from one base: one ok, one conflict", both.map((x) => x.ok));
+    const after = dec.decode((await f.read(P("a.txt"))).bytes);
+    const winner = after;
+    const back = await f.writeIfUnchanged(P("a.txt"), enc.encode("two"), (await f.read(P("a.txt"))).sha256);
+    ok((winner === "left" || winner === "right") && back.ok === true, "…the file holds the winner's bytes", winner);
+    const w2 = back;
 
     // (rename and trash with ifVersion)
     const rc = await f.rename(P("a.txt"), P("b.txt"), { ifVersion: c.version });
-    ok(rc.ok === false && rc.conflict.version === w.version, "rename with a stale ifVersion: a conflict naming the current version, nothing moved", rc);
-    ok((await f.rename(P("a.txt"), P("b.txt"), { ifVersion: w.version })).ok === true, "rename with the current ifVersion: ok");
-    ok((await f.versions([P("a.txt")]))[0].missing === true && (await f.versions([P("b.txt")]))[0].version === w.version, "rename: the file is at its new path, its version kept");
+    ok(rc.ok === false && rc.conflict.version === w2.version, "rename with a stale ifVersion: a conflict naming the current version, nothing moved", rc);
+    ok((await f.rename(P("a.txt"), P("b.txt"), { ifVersion: w2.version })).ok === true, "rename with the current ifVersion: ok");
+    ok((await f.versions([P("a.txt")]))[0].missing === true && (await f.versions([P("b.txt")]))[0].version === w2.version, "rename: the file is at its new path, its version kept");
+    // (a conditional rename or trash whose source is gone: a conflict with a null version, not ENOENT)
+    const rg = await f.rename(P("a.txt"), P("c.txt"), { ifVersion: c.version });
+    ok(rg.ok === false && rg.conflict.version === null, "rename with ifVersion of a gone source: a conflict, version null", rg);
+    const tg = await f.trash(P("a.txt"), { ifVersion: c.version });
+    ok(tg.ok === false && tg.conflict.version === null, "trash with ifVersion of a gone source: a conflict, version null", tg);
+    // (a folder never moves into itself; the tree stays)
+    await f.mkdir(P("tree/inner"));
+    await f.create(P("tree/inner/item"), enc.encode("i"));
+    const into = await errOf(f.rename(P("tree"), P("tree/inner/new")));
+    ok(into?.code === "EACCES" && (await f.versions([P("tree/inner/item")]))[0].missing !== true && (await f.list(root)).entries.some((e) => e.name === "tree"), "rename of a folder into itself: refused EACCES, the tree intact", into?.code);
     const tc = await f.trash(P("b.txt"), { ifVersion: c.version });
-    ok(tc.ok === false && tc.conflict.version === w.version, "trash with a stale ifVersion: a conflict, nothing moved", tc);
-    const t = await f.trash(P("b.txt"));
-    ok(t.ok === true && typeof t.trashed_as === "string" && t.trashed_as.startsWith(".local/share/sagebrush/trash/"), "trash: ok, trashed_as under .local/share/sagebrush/trash/", t);
+    ok(tc.ok === false && tc.conflict.version === w2.version, "trash with a stale ifVersion: a conflict, nothing moved", tc);
+    const t = await f.trash(P("b.txt"), { ifVersion: w2.version });
+    ok(t.ok === true && typeof t.trashed_as === "string" && t.trashed_as.startsWith(".local/share/sagebrush/trash/"), "trash with the current ifVersion: ok, trashed_as under .local/share/sagebrush/trash/", t);
+    ok((await f.versions([P("b.txt")]))[0].missing === true && (await f.versions([t.trashed_as]))[0].missing !== true, "…the source gone, the file in the trash", t.trashed_as);
+    // (two trashed files of one name: both kept, under different names, neither overwritten)
+    await f.create(P("sub/b.txt"), enc.encode("second"));
+    const t2 = await f.trash(P("sub/b.txt"));
+    ok(t2.ok === true && t2.trashed_as !== t.trashed_as && dec.decode((await f.read(t.trashed_as)).bytes) === "two" && dec.decode((await f.read(t2.trashed_as)).bytes) === "second", "trash of a second file with the same name: a new trash name, the first kept", [t.trashed_as, t2.trashed_as]);
+    await f.unlink(t2.trashed_as);
+
+    // (dot entries: never listed at the project's top)
+    ok((await f.list("")).entries.every((e) => !e.name.startsWith(".")), "list of the project's top: no dot entries");
 
     // (path rules: EACCES)
     ok(await codeOf(f.read(".ssh/id_rsa")) === "EACCES", "a dot path outside .local/share/sagebrush/: EACCES");
@@ -74,19 +124,17 @@ export async function runProjectFilesContract({ connect, ok, root = `sagebrush-c
     ok((await f.unlink(t.trashed_as)) !== undefined && (await f.versions([t.trashed_as]))[0].missing === true, "unlink under the trash: gone");
 
     // (a read-only token: writes refused READ_ONLY at once, never sent; reads answered)
-    const ro = connect({ write: false });
-    try {
-      ok(ro.caps().write === false, "caps(): a read-only token says write: false");
-      const e = await errOf(ro.create(P("ro.txt"), enc.encode("x")));
-      ok(e?.code === "READ_ONLY", "read-only: create refused READ_ONLY", e?.code);
-      for (const [name, call] of [["writeIfUnchanged", () => ro.writeIfUnchanged(P("sub/x"), enc.encode("x"), "0")], ["mkdir", () => ro.mkdir(P("ro"))],
-        ["rename", () => ro.rename(P("sub"), P("sub2"))], ["trash", () => ro.trash(P("sub"))], ["unlink", () => ro.unlink(t.trashed_as)]])
-        ok(await codeOf(call()) === "READ_ONLY", `read-only: ${name} refused READ_ONLY`);
-      ok(Array.isArray((await ro.list(root)).entries), "read-only: list answered");
-    } finally { ro.close(); }
+    const ro = open({ write: false });
+    ok(ro.caps().write === false, "caps(): a read-only token says write: false");
+    for (const [verb, call] of [["create", () => ro.create(P("ro.txt"), enc.encode("x"))], ["writeIfUnchanged", () => ro.writeIfUnchanged(P("sub/x"), enc.encode("x"), "0")], ["mkdir", () => ro.mkdir(P("ro"))],
+      ["rename", () => ro.rename(P("sub"), P("sub2"))], ["trash", () => ro.trash(P("sub"))], ["unlink", () => ro.unlink(t.trashed_as)]]) {
+      const e = await errOf(call());
+      ok(e?.code === "READ_ONLY" && e?.sent === false, `read-only: ${verb} refused READ_ONLY at once, sent false`, { code: e?.code, sent: e?.sent });
+    }
+    ok(Array.isArray((await ro.list(root)).entries), "read-only: list answered");
 
     // (close(): every later call refused OFFLINE, sent false)
-    const k = connect({ write: true });
+    const k = open({ write: true });
     await k.list(root);
     k.close();
     const ke = await errOf(k.list(root));
@@ -95,8 +143,15 @@ export async function runProjectFilesContract({ connect, ok, root = `sagebrush-c
     const ne = await errOf(f.read(P("missing.txt")));
     ok(ne?.sent === true, "a facade's refusal (ENOENT) says sent: true", ne?.sent);
   } finally {
-    // (the test folder trashed and unlinked; best effort)
-    try { const tt = await f.trash(root); if (tt?.ok) await f.unlink(tt.trashed_as); } catch { /* (left for a person to remove) */ }
-    f.close();
+    // (only the folder this run made: trashed, then unlinked; a failure is a failed check, the folder named)
+    if (made) {
+      let cleaned = false, why;
+      try {
+        const tt = await f.trash(root);
+        if (tt?.ok) { await f.unlink(tt.trashed_as); cleaned = (await f.versions([tt.trashed_as]))[0]?.missing === true; } else why = "trash conflict";
+      } catch (e) { why = e?.code ?? String(e); }
+      ok(cleaned, `cleanup: the test folder ${root} removed`, why);
+    }
+    for (const c of opened) { try { c.close(); } catch { /* (closed already) */ } }
   }
 }

@@ -27,6 +27,88 @@ const HOST_A = { id: "host-a", connect_url: "https://host-a.cocalc.test" }, HOST
   ok(s.disk.size === 0, "the suite leaves nothing behind", [...s.disk.keys()]);
 }
 
+// ---- the suite itself: it catches faulty clients, never removes what it didn't make, and reports a failed cleanup
+const runSuite = async (s, wrap = (f) => f, o = {}) => {
+  const rows = [];
+  // (a run that stops on an error fails as surely as a failed check)
+  try {
+    await runProjectFilesContract({ connect: ({ write }) => wrap(s.connectProjectFiles({ connect_url: HOST_A.connect_url, project_id: PROJECT, token: write ? "rw" : "ro" }), write),
+      ok: (c, msg) => rows.push({ c: !!c, msg }), ...o });
+  } catch (e) { rows.push({ c: false, msg: `the run stopped: ${e?.code ?? e?.message ?? e}` }); }
+  return rows;
+};
+const failsOf = (rows) => rows.filter((r) => !r.c).map((r) => r.msg);
+const rw = () => standinProjectFiles({ caps: (t) => ({ write: !t.startsWith("ro") }) });
+{
+  const s = standinProjectFiles({ caps: (t) => ({ write: !t.startsWith("ro") }), files: { "fixture/keep.txt": "keep" } });
+  const rows = await runSuite(s, undefined, { root: "fixture" });
+  ok(failsOf(rows).length === 0 && dec.decode(s.disk.get("fixture/keep.txt")?.bytes ?? new Uint8Array()) === "keep", "suite under an existing folder: that folder and its file kept", failsOf(rows));
+}
+{
+  // (a client that turns numbers into the version metadata, marks READ_ONLY as sent, always conflicts a conditional
+  //  trash, copies into the trash instead of moving, corrupts binary bytes through UTF-8, or upper-cases sha256: each fails the suite)
+  const faults = {
+    "numeric mtime_ns and ino": (f) => ({ ...f, versions: async (ps) => (await f.versions(ps)).map((v) => (v.missing ? v : { ...v, mtime_ns: Number(v.mtime_ns), ino: Number(v.ino) })) }),
+    "READ_ONLY marked sent": (f, write) => write ? f : Object.fromEntries(Object.entries(f).map(([k, v]) => [k, typeof v !== "function" || k === "caps" || k === "close" ? v : async (...a) => { try { return await v(...a); } catch (e) { if (e.code === "READ_ONLY") e.sent = true; throw e; } }])),
+    "a conditional trash always conflicts": (f) => ({ ...f, trash: async (p, o) => (o?.ifVersion !== undefined ? { ok: false, conflict: { version: o.ifVersion } } : f.trash(p, o)) }),
+    "trash copies, leaving the source": (f) => ({ ...f, trash: async (p, o) => { const r = await f.read(p).catch(() => null); const t = await f.trash(p, o); if (t.ok && r) await f.create(p, r.bytes).catch(() => {}); return t; } }),
+    "bytes through UTF-8": (f) => ({ ...f, read: async (p) => { const r = await f.read(p); return { ...r, bytes: enc.encode(dec.decode(r.bytes)) }; } }),
+    "upper-case sha256": (f) => ({ ...f, create: async (...a) => { const r = await f.create(...a); return { ...r, sha256: r.sha256.toUpperCase() }; }, read: async (p) => { const r = await f.read(p); return { ...r, sha256: r.sha256.toUpperCase() }; } }),
+  };
+  for (const [name, wrap] of Object.entries(faults)) {
+    const rows = await runSuite(rw(), wrap);
+    ok(failsOf(rows).length > 0, `the suite fails a client whose ${name}`, rows.length);
+  }
+}
+{
+  // (cleanup that fails is a failed check; every client opened is closed even when the run stops early)
+  const s = rw();
+  let trashes = 0;
+  const rows = await runSuite(s, (f) => ({ ...f, trash: async (p, o) => { trashes++; if (!p.includes("/")) throw Object.assign(new Error("offline"), { code: "OFFLINE", sent: false }); return f.trash(p, o); } }));
+  ok(failsOf(rows).some((m) => m.startsWith("cleanup:")), "a cleanup that can't trash the test folder: a failed check, not a silent pass", failsOf(rows));
+  ok(s.clients.every((c) => c.closed), "…and every client closed", s.clients.map((c) => c.closed));
+  const s2 = rw();
+  let lists = 0;
+  const err = await errOf(runSuite(s2, (f, write) => ({ ...f, list: async (d) => { if (write && ++lists === 6) throw Object.assign(new Error("offline"), { code: "OFFLINE", sent: false }); return f.list(d); } })));
+  ok(s2.clients.every((c) => c.closed), "a run stopped by an error: every client still closed", { err: err?.code, closed: s2.clients.map((c) => c.closed) });
+}
+
+// ---- the stand-in's own facade rules
+{
+  const s = standinProjectFiles({ files: { ".hidden": "h", visible: "v", "dir/sub/item": "i", "t.txt": "t" } });
+  const f = s.connectProjectFiles({ connect_url: HOST_A.connect_url, project_id: PROJECT, token: "rw" });
+  const names = (await f.list("")).entries.map((e) => e.name).sort();
+  ok(!names.includes(".hidden") && names.includes("visible"), "stand-in: list of the top omits dot entries", names);
+  const into = await errOf(f.rename("dir", "dir/sub/new"));
+  ok(into?.code === "EACCES" && s.disk.has("dir/sub/item"), "stand-in: a folder into itself refused EACCES, the tree intact", into?.code);
+  const big = new Uint8Array(64 * 1024 * 1024 + 1);
+  ok((await errOf(f.create("big.bin", big)))?.code === "TOO_LARGE", "stand-in: create over 64 MiB is TOO_LARGE");
+  const r = await f.read("t.txt");
+  ok((await errOf(f.writeIfUnchanged("t.txt", big, r.sha256)))?.code === "TOO_LARGE", "stand-in: writeIfUnchanged over 64 MiB is TOO_LARGE");
+  const both = await Promise.all([f.writeIfUnchanged("t.txt", enc.encode("L"), r.sha256), f.writeIfUnchanged("t.txt", enc.encode("R"), r.sha256)]);
+  ok(both.filter((x) => x.ok).length === 1, "stand-in: two writes from one base, one wins", both.map((x) => x.ok));
+  s.touch(".local/share/sagebrush/trash/1-a.txt", "keep");
+  await f.create("a.txt", enc.encode("new"));
+  const t = await f.trash("a.txt");
+  ok(dec.decode(s.disk.get(".local/share/sagebrush/trash/1-a.txt").bytes) === "keep" && t.trashed_as !== ".local/share/sagebrush/trash/1-a.txt", "stand-in: trash never overwrites an earlier trash entry", t.trashed_as);
+  const v = (await f.versions(["visible"]))[0].version;
+  await f.trash("visible");
+  const rg = await f.rename("visible", "v2", { ifVersion: v }), tg = await f.trash("visible", { ifVersion: v });
+  ok(rg.ok === false && rg.conflict.version === null && tg.ok === false && tg.conflict.version === null, "stand-in: a conditional rename or trash of a gone source is a null conflict", { rg, tg });
+}
+
+// ---- the adapter retires an old client once, even when making the new one keeps failing
+{
+  const s = standinProjectFiles();
+  let tok = "tok-1", fail = false, closes = 0;
+  const factory = (o) => { if (fail) throw Object.assign(new Error("can't connect"), { code: "OFFLINE", sent: false }); const c = s.connectProjectFiles(o); const close = c.close; c.close = () => { closes++; close(); }; return c; };
+  const conn = makeConnect(factory)({ host: HOST_A, token: () => tok, projectId: PROJECT });
+  await conn.list("");
+  tok = "tok-2"; fail = true;
+  for (let i = 0; i < 3; i++) await errOf(conn.list(""));
+  ok(closes === 1, "a failing new client: the old one closed once, not once per failed call", closes);
+}
+
 // ---- errors.js: the client's v1.5 codes
 {
   const m = (w) => { const e = contractError(w); return { code: e.code, reason: e.reason, sent: e.sent, unknownOutcome: e.unknownOutcome, retryMs: e.retryMs }; };
@@ -159,6 +241,31 @@ function world({ token = (n) => `tok-${n}`, timeoutMs } = {}) {
   ok(e?.code === "READ_ONLY" && e.sent === false, "a read-only token: create refused READ_ONLY, never sent", { code: e?.code, sent: e?.sent });
   ok(w.s.calls.length === 0, "…nothing reached the facade");
   ok(Array.isArray(await files.list("")), "…and reads still answer");
+}
+
+// ---- session.js's 30 s deadline: a request in flight says unknownOutcome and sent; none in flight says sent false
+{
+  const w = world({ timeoutMs: 120_000 });
+  const { files } = await w.open();
+  w.s.hold({ verbs: ["create"] });
+  const p = errOf(files.create("x.txt", enc.encode("x")));
+  await settle();
+  await w.advance(30_000);
+  const e = await p;
+  ok(e?.code === "OFFLINE" && e.unknownOutcome === true && e.sent === true, "the call's deadline with its request in flight: OFFLINE, unknownOutcome, sent true", { code: e?.code, u: e?.unknownOutcome, sent: e?.sent });
+  w.s.release();
+}
+{
+  const w = world({ timeoutMs: 120_000 });
+  const { files } = await w.open();
+  w.s.expire("tok-1");
+  const real = w.fetch;
+  w.fetch = (url, init) => (new URL(url).pathname === "/api/sagebrush/renew" ? new Promise(() => {}) : real(url, init));
+  const p = errOf(files.create("x.txt", enc.encode("x")));
+  await settle();
+  await w.advance(30_000);
+  const e = await p;
+  ok(e?.code === "OFFLINE" && e.sent === false && !e.unknownOutcome, "the call's deadline while its renew is pending (nothing in flight): OFFLINE, sent false", { code: e?.code, u: e?.unknownOutcome, sent: e?.sent });
 }
 
 // ---- the connection closed: calls refused OFFLINE, sent false; a call in flight is not cut off
