@@ -594,6 +594,39 @@ print(Rational(2, None), Rational("1/3", None), Rational(0.5, q=None), type(Rati
   ].join("\n"));
 });
 
+test("sympy: Rational is a class with p, q, numerator and denominator, and an Integer or an exact quotient is an instance of it, as SymPy 1.14 (#5172)", () => {
+  const out = py(`
+from sympy import Rational, Integer, Float, Expr, sympify, diff
+from sympy.abc import X
+for r in (Rational(2), Rational(2, 3), Rational(-4, 6), Rational(6, -4), Rational(0), Rational("1/3"), Rational(0.5), Integer(-7),
+          Rational(1, 2) + 1, Integer(1) / 3, sympify("3/4"), Rational(1, 2)*2, (X/2).subs(X, 3), diff(X**2/3, X).subs(X, 1)):
+    print(r, isinstance(r, Rational), isinstance(r, Integer), isinstance(r, Expr) or isinstance(r, Integer), r.p, r.q, r.numerator, r.denominator, type(r.p) is int and type(r.q) is int)
+print(isinstance(X, Rational), isinstance(X + 1, Rational), isinstance(X**-1, Rational), isinstance(Float(1.5), Rational), isinstance(1.5, Rational), isinstance(2, Rational), isinstance(True, Rational))
+print(issubclass(Integer, Rational), issubclass(Rational, Expr), issubclass(int, Rational), Rational.__name__, type(Rational(2, 3)).__name__)
+print(Rational(3, 4) == Rational(6, 8), hash(Rational(3, 4)) == hash(Rational(6, 8)), Rational(5, 2).p * 2, Rational(2, 3) * 3, -Rational(1, 2), Rational(1, 2)**2, float(Rational(1, 4)))
+`);
+  assert.equal(out, [
+    "2 True True True 2 1 2 1 True",
+    "2/3 True False True 2 3 2 3 True",
+    "-2/3 True False True -2 3 -2 3 True",
+    "-3/2 True False True -3 2 -3 2 True",
+    "0 True True True 0 1 0 1 True",
+    "1/3 True False True 1 3 1 3 True",
+    "1/2 True False True 1 2 1 2 True",
+    "-7 True True True -7 1 -7 1 True",
+    "3/2 True False True 3 2 3 2 True",
+    "1/3 True False True 1 3 1 3 True",
+    "3/4 True False True 3 4 3 4 True",
+    "1 True True True 1 1 1 1 True",
+    "3/2 True False True 3 2 3 2 True",
+    "2/3 True False True 2 3 2 3 True",
+    "False False False False False False False",
+    "True True False Rational Rational",
+    "True True 10 2 -1/2 1/4 0.25",
+    "",
+  ].join("\n"));
+});
+
 test("sympy: sympify of a string (numbers, symbols, + - * / ** ^, parentheses; rational=True) and comparisons of numbers, as SymPy 1.14", () => {
   const out = py(`
 from sympy import sympify, Rational, Float, Integer, Symbol, diff
