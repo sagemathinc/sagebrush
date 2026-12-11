@@ -235,9 +235,16 @@ export function matchesPreset(p: Policy, preset: Preset, bootstrapHosts: string[
     eq(p.service_origins.map(hostOf), want.service) &&
     eq(p.framing_origins.map(hostOf), want.framing) &&
     (p.storage_origin === undefined || eq([hostOf(p.storage_origin)], want.auth)) &&
-    // (an audience other than the token endpoint itself never matches a preset: staff approve it, seeing it in the policy)
+    // (an audience other than the token endpoint itself never matches a preset: staff approve that exact policy)
     (p.token_aud === undefined || p.token_aud === p.token_endpoint)
   );
+}
+
+/** An audience as stored: an https URL that passes §2.2's checks (no userinfo, no fragment, no forbidden host), as the
+ * URL parser writes it, so its origin is its href up to the first path slash; anything else is refused. */
+function normalAud(a: string, env: EnvName): string {
+  if (a !== a.trim()) throw new LtiError(400, "bad_policy");
+  return checkedUrl(a, env).href;
 }
 
 /** Validate a policy's shape and every URL in it (§2.2).  Throws on anything wrong. */
@@ -250,8 +257,6 @@ export function validatePolicy(v: unknown, env: EnvName): Policy {
     checkedUrl(o[k], env);
   }
   if (o.token_aud !== undefined && (typeof o.token_aud !== "string" || o.token_aud.length > 400)) throw new LtiError(400, "bad_policy");
-  // (an audience on another origin than the token endpoint is refused on every path: dynamic, manual and staff edits)
-  if (o.token_aud !== undefined && !audOnTokenOrigin(o.token_aud, o.token_endpoint)) throw new LtiError(400, "bad_policy");
   for (const k of ["service_origins", "framing_origins"] as const) {
     if (!Array.isArray(o[k]) || o[k].length < 1 || o[k].length > 4) throw new LtiError(400, "bad_policy");
     for (const origin of o[k]) {
@@ -269,8 +274,10 @@ export function validatePolicy(v: unknown, env: EnvName): Policy {
     issuer: o.issuer,
     auth_endpoint: o.auth_endpoint,
     jwks_uri: o.jwks_uri,
-    token_endpoint: o.token_endpoint,
-    ...(o.token_aud !== undefined ? { token_aud: o.token_aud } : {}),
+    // (normalized, as the URL parser writes them: host case and a default port can't make two names for one endpoint or
+    //  audience, which the one-client index (0007) compares as strings)
+    token_endpoint: checkedUrl(o.token_endpoint, env).href,
+    ...(o.token_aud !== undefined ? { token_aud: normalAud(o.token_aud, env) } : {}),
     service_origins: o.service_origins,
     framing_origins: o.framing_origins,
     ...(o.storage_origin !== undefined ? { storage_origin: o.storage_origin } : {}),

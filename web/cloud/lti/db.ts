@@ -79,25 +79,6 @@ export async function findForLogin(db: D1, iss: string, clientId: string | null)
   return rs.results.length === 1 ? row(rs.results[0] as Record<string, unknown>) : null;
 }
 
-/**
- * Whether another registration that isn't revoked holds this client_id on the same token server (the token endpoint's
- * origin). One client of one token server is one registration: a second registration naming a client_id that server
- * already gave another registration is refused, so a passback is never signed in another registration's name. The same
- * client_id on a different token server is a different client.
- */
-export async function clientIdHeld(db: D1, clientId: string, tokenEndpoint: string, exceptRid: string | null): Promise<boolean> {
-  const origin = new URL(tokenEndpoint).origin;
-  const rs = await db.prepare("SELECT policy FROM registrations WHERE client_id = ? AND rid <> ? AND state <> 'revoked' AND policy IS NOT NULL LIMIT 50").bind(clientId, exceptRid ?? "").all();
-  return rs.results.some((r) => {
-    try {
-      return new URL((JSON.parse((r as { policy: string }).policy) as { token_endpoint: string }).token_endpoint).origin === origin;
-    } catch {
-      // (an unreadable stored policy counts as holding it: refuse rather than guess)
-      return true;
-    }
-  });
-}
-
 export async function listForOwner(db: D1, owner: string): Promise<Registration[]> {
   const rs = await db.prepare("SELECT * FROM registrations WHERE owner_ref = ? ORDER BY created LIMIT 100").bind(owner).all();
   return rs.results.map((r) => row(r as Record<string, unknown>));
@@ -131,11 +112,14 @@ export function isQuota(e: unknown): boolean {
  */
 export class DbRefusal extends LtiError {}
 const TRIGGER_ABORT = /^D1_ERROR: (quota|owner_immutable): SQLITE_CONSTRAINT(?: \(extended: SQLITE_CONSTRAINT_TRIGGER\))?$/;
+/** 0007's one-client index: a client_id with an audience another live registration already signs for. */
+const CLIENT_AUD_ABORT = /^D1_ERROR: UNIQUE constraint failed: index 'registrations_client_aud': SQLITE_CONSTRAINT(?: \(extended: SQLITE_CONSTRAINT_UNIQUE\))?$/;
 const UNIQUE_ABORT = /^D1_ERROR: UNIQUE constraint failed: [a-z_]+\.[a-z_]+(?:, [a-z_]+\.[a-z_]+)*: SQLITE_CONSTRAINT(?: \(extended: SQLITE_CONSTRAINT_(?:UNIQUE|PRIMARYKEY)\))?$/;
 /** The confirmed refusal a D1 error message proves, if it is exactly one of SQLite's abort forms; otherwise null. */
-export function confirmedRefusal(message: string): "quota" | "owner_immutable" | "exists" | null {
+export function confirmedRefusal(message: string): "quota" | "owner_immutable" | "exists" | "client_id_taken" | null {
   const t = TRIGGER_ABORT.exec(message);
   if (t) return t[1] as "quota" | "owner_immutable";
+  if (CLIENT_AUD_ABORT.test(message)) return "client_id_taken";
   return UNIQUE_ABORT.test(message) ? "exists" : null;
 }
 

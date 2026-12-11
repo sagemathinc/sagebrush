@@ -7,9 +7,9 @@
 import { audit } from "./audit.ts";
 import { contentRead, gateOf, type ContentEnv } from "./content.ts";
 import type { Stmt, WriteResult } from "./gate.ts";
-import { clientIdHeld, getRegistration, guarded, insertRegistrationStmts, codeSize, deploymentSize, listForOwner, regSize, type Bootstrap, type D1, type OwnerKind } from "./db.ts";
+import { getRegistration, guarded, insertRegistrationStmts, codeSize, deploymentSize, listForOwner, regSize, type Bootstrap, type D1, type OwnerKind } from "./db.ts";
 import { envName, type Env } from "./env.ts";
-import { checkedUrl, matchesPreset, policyDigest, presetHosts, PRESETS, validatePolicy, type Preset } from "./policy.ts";
+import { audOnTokenOrigin, checkedUrl, matchesPreset, policyDigest, presetHosts, PRESETS, validatePolicy, type Preset } from "./policy.ts";
 import { byteLength, derivedKey, fail, json, LtiError, randomHex, sha256Hex, testGate } from "./util.ts";
 
 export const CODE_MS = 24 * 3600_000;
@@ -69,7 +69,9 @@ async function codes(b: Record<string, unknown>, env: AdminEnv): Promise<Respons
 async function registrations(b: Record<string, unknown>, env: AdminEnv): Promise<Response> {
   if (!isRef(b.owner_ref)) throw new LtiError(400, "params");
   const rs = await listForOwner(env.LTI_DB, b.owner_ref);
-  return json({ registrations: rs.map((r) => ({ rid: r.rid, state: r.state, iss: r.iss, client_id: r.client_id, preset: r.preset, policy: r.policy, policy_version: r.policy_version, policy_digest: r.policy_digest, staff_approved: r.staff_digest !== null && r.staff_digest === r.policy_digest })) });
+  return json({ registrations: rs.map((r) => ({ rid: r.rid, state: r.state, iss: r.iss, client_id: r.client_id, preset: r.preset, policy: r.policy, policy_version: r.policy_version, policy_digest: r.policy_digest, staff_approved: r.staff_digest !== null && r.staff_digest === r.policy_digest,
+    // (shown on the approval form: an assertion audience other than the token endpoint, and whether it is on another origin)
+    token_aud: r.policy?.token_aud ?? null, token_aud_other_origin: !!r.policy?.token_aud && !audOnTokenOrigin(r.policy.token_aud, r.policy.token_endpoint) })) });
 }
 
 /** The approve operation: rid's owner, the current version and digest, and a preset match or this digest's staff approval. */
@@ -111,7 +113,6 @@ async function editPolicy(b: Record<string, unknown>, env: AdminEnv): Promise<Re
   if (!r || r.owner_ref !== b.owner_ref) throw new LtiError(404, "registration");
   if (r.state === "revoked") throw new LtiError(409, "revoked");
   const p = validatePolicy(b.policy, envName(env)!);
-  if (r.client_id !== null && (await clientIdHeld(env.LTI_DB, r.client_id, p.token_endpoint, r.rid))) throw new LtiError(409, "client_id_taken");
   const ps = JSON.stringify(p);
   const digest = await policyDigest(p);
   const size = regSize({ owner_ref: r.owner_ref, iss: p.issuer, client_id: r.client_id, bootstrap: JSON.stringify(r.bootstrap), policy: ps });
@@ -133,7 +134,6 @@ async function manual(b: Record<string, unknown>, env: AdminEnv): Promise<Respon
   const deps = b.deployments;
   if (!Array.isArray(deps) || deps.length < 1 || deps.length > 50 || !deps.every((d) => typeof d === "string" && d.length >= 1 && d.length <= 255)) throw new LtiError(400, "deployments");
   const p = validatePolicy(b.policy, envName(env)!);
-  if (await clientIdHeld(env.LTI_DB, b.client_id, p.token_endpoint, null)) throw new LtiError(409, "client_id_taken");
   const ps = JSON.stringify(p);
   const digest = await policyDigest(p);
   const rid = randomHex(16);

@@ -323,47 +323,84 @@ seen.length = 0;
 r = await reg(codeR, "https://redir.vmtest/config");
 ok(r.status === 400 && !seen.some(([u]) => u.includes("elsewhere")), "a discovery redirect outside the bootstrap hosts is not followed");
 
-// ---- the token assertion's audience and the client_id (sec2 F1): an assertion names only the server it is sent to,
-// and one token server's client is one registration
+// ---- the token assertion's audience and the client_id (security finding F1): an assertion names the server it is sent to unless
+// staff approved another, and no two live registrations sign the same (client_id, audience)
 {
   const audCode = async () => (await j(await admin("codes", { owner_ref: "ownerZ", owner_kind: "license", actor_ref: "adminZ", preset: "moodle", bootstrap_hosts: ["aud.vmtest"] }))).code;
-  const polOf = async (client) => JSON.parse((await db.prepare("SELECT policy FROM registrations WHERE client_id = ? AND owner_ref = 'ownerZ'").bind(client).first())?.policy ?? "null");
-  // an authorization_server on another origin than the token endpoint is not proposed as the audience
+  const polOf = async (client) => JSON.parse((await db.prepare("SELECT policy FROM registrations WHERE client_id = ? AND owner_ref = 'ownerZ' ORDER BY created DESC").bind(client).first())?.policy ?? "null");
+  const zList = async () => (await j(await admin("registrations", { owner_ref: "ownerZ" }))).registrations;
+  const live = async (client) => (await db.prepare("SELECT count(*) AS n FROM registrations WHERE client_id = ?").bind(client).first()).n;
+  // the platform's authorization_server is kept as the audience (LTI DR 1.0), on another origin too, but never auto-approved
   Object.assign(audp, { authServer: "https://elsewhere.vmtest", tokenEndpoint: undefined, clientId: "aud-client-1" });
   const r1 = await reg(await audCode(), "https://aud.vmtest/config");
   const p1 = await polOf("aud-client-1");
-  ok(r1.status === 200 && p1 && p1.token_aud === undefined && p1.token_endpoint === "https://aud.vmtest/token", `F1: an authorization_server on another origin is dropped: the audience is the token endpoint (${r1.status} ${JSON.stringify(p1?.token_aud)})`);
-  // one on the token endpoint's origin is kept, but no longer matches the preset: staff approve it, seeing it
-  Object.assign(audp, { authServer: "https://aud.vmtest", clientId: "aud-client-2" });
-  const r2 = await reg(await audCode(), "https://aud.vmtest/config");
-  const p2 = await polOf("aud-client-2");
-  ok(r2.status === 200 && p2?.token_aud === "https://aud.vmtest", `F1: an authorization_server on the token endpoint's origin is kept as the audience (${JSON.stringify(p2?.token_aud)})`);
-  const z = (await j(await admin("registrations", { owner_ref: "ownerZ" }))).registrations;
-  const Z2 = z.find((x) => x.client_id === "aud-client-2"), Z1 = z.find((x) => x.client_id === "aud-client-1");
-  const a2 = await admin("approve", { owner_ref: "ownerZ", rid: Z2.rid, policy_version: Z2.policy_version, policy_digest: Z2.policy_digest, actor_ref: "adminZ" });
-  ok(a2.status === 403 && (await j(a2)).error === "staff_approval_required", `F1: an audience other than the token endpoint needs staff approval (${a2.status})`);
+  ok(r1.status === 200 && p1?.token_aud === "https://elsewhere.vmtest/", `F1: an authorization_server on another origin is kept as the audience (${r1.status} ${JSON.stringify(p1?.token_aud)})`);
+  const Z1 = (await zList()).find((x) => x.client_id === "aud-client-1");
+  ok(Z1?.token_aud_other_origin === true, "F1: the approval form shows the audience is on another origin");
   const a1 = await admin("approve", { owner_ref: "ownerZ", rid: Z1.rid, policy_version: Z1.policy_version, policy_digest: Z1.policy_digest, actor_ref: "adminZ" });
-  ok(a1.status === 200, `F1: (its control) the token endpoint as the audience still matches the preset (${a1.status})`);
-  // a client_id another registration holds on the same token server: refused, nothing stored
+  ok(a1.status === 403 && (await j(a1)).error === "staff_approval_required", `F1: an audience on another origin needs staff approval (${a1.status})`);
+  // on the token endpoint's origin but not the endpoint itself: staff approval too
+  Object.assign(audp, { authServer: "https://aud.vmtest", clientId: "aud-client-2" });
+  await reg(await audCode(), "https://aud.vmtest/config");
+  const Z2 = (await zList()).find((x) => x.client_id === "aud-client-2");
+  const a2 = await admin("approve", { owner_ref: "ownerZ", rid: Z2.rid, policy_version: Z2.policy_version, policy_digest: Z2.policy_digest, actor_ref: "adminZ" });
+  ok(Z2.token_aud_other_origin === false && a2.status === 403, `F1: an audience other than the token endpoint, on its origin, needs staff approval too (${a2.status})`);
+  // control: no authorization_server, the token endpoint is the audience, and the preset approves it
+  Object.assign(audp, { authServer: undefined, clientId: "aud-client-3" });
+  await reg(await audCode(), "https://aud.vmtest/config");
+  const Z3 = (await zList()).find((x) => x.client_id === "aud-client-3");
+  const a3 = await admin("approve", { owner_ref: "ownerZ", rid: Z3.rid, policy_version: Z3.policy_version, policy_digest: Z3.policy_digest, actor_ref: "adminZ" });
+  ok(a3.status === 200 && Z3.token_aud === null, `F1: (its control) the token endpoint as the audience matches the preset (${a3.status})`);
+  // a client_id another live registration signs for at the same audience: refused, nothing stored
   const before = (await db.prepare("SELECT count(*) AS n FROM registrations").first()).n;
-  Object.assign(audp, { authServer: undefined, tokenEndpoint: `${LMS}/token`, clientId: "client-1" });
-  const r3 = await reg(await audCode(), "https://aud.vmtest/config");
-  const after = (await db.prepare("SELECT count(*) AS n FROM registrations").first()).n;
-  ok(r3.status !== 200 && after === before, `F1: a registration claiming a client_id another registration holds on that token server is refused, nothing stored (${r3.status}, ${before} -> ${after})`);
-  // the same client_id string from a different token server is a different client
-  Object.assign(audp, { tokenEndpoint: undefined, clientId: "client-1" });
+  Object.assign(audp, { tokenEndpoint: `${LMS}/token`, clientId: "client-1" });
   const r4 = await reg(await audCode(), "https://aud.vmtest/config");
-  ok(r4.status === 200, `F1: the same client_id from another token server registers (${r4.status})`);
-  // ...and the staff paths: a policy naming another origin as the audience, or another registration's client_id
-  const Z4 = (await j(await admin("registrations", { owner_ref: "ownerZ" }))).registrations.find((x) => x.client_id === "client-1");
-  const e1 = await admin("policy", { owner_ref: "ownerZ", rid: Z4.rid, staff_ref: "staff1", policy: { ...Z4.policy, token_aud: "https://elsewhere.vmtest/token" } });
-  ok(e1.status === 400 && (await j(e1)).error === "bad_policy", `F1: a staff edit naming an audience on another origin is refused (${e1.status})`);
-  const e2 = await admin("policy", { owner_ref: "ownerZ", rid: Z4.rid, staff_ref: "staff1", policy: { ...Z4.policy, token_endpoint: `${LMS}/token` } });
-  ok(e2.status === 409 && (await j(e2)).error === "client_id_taken", `F1: a staff edit moving a registration onto a token server where its client_id is taken is refused (${e2.status})`);
-  const m1 = await admin("manual", { owner_ref: "ownerZ", owner_kind: "license", staff_ref: "staff1", client_id: "client-1", deployments: ["m-dep"], policy: { ...Z4.policy, token_endpoint: `${LMS}/token` } });
-  ok(m1.status === 409 && (await j(m1)).error === "client_id_taken", `F1: a manual registration with a client_id taken on that token server is refused (${m1.status})`);
-  const m2 = await admin("manual", { owner_ref: "ownerZ", owner_kind: "license", staff_ref: "staff1", client_id: "manual-z", deployments: ["m-dep"], policy: { ...Z4.policy, token_aud: "https://elsewhere.vmtest" } });
-  ok(m2.status === 400 && (await j(m2)).error === "bad_policy", `F1: a manual registration with an audience on another origin is refused (${m2.status})`);
+  const after = (await db.prepare("SELECT count(*) AS n FROM registrations").first()).n;
+  ok(r4.status !== 200 && after === before && (await live("client-1")) === 1, `F1: a registration with a client_id another registration signs for at that audience is refused, nothing stored (${r4.status}, ${before} -> ${after})`);
+  // the same client_id at an audience on another origin is another client; on one origin it is the same one (the security review's ruling)
+  Object.assign(audp, { tokenEndpoint: undefined, clientId: "client-1" });
+  const r5 = await reg(await audCode(), "https://aud.vmtest/config");
+  Object.assign(audp, { tokenEndpoint: "https://aud.vmtest/tenant-b/token" });
+  const r6 = await reg(await audCode(), "https://aud.vmtest/config");
+  ok(r5.status === 200 && r6.status !== 200 && (await live("client-1")) === 2, `F1: the same client_id registers on another token origin, and not again on that origin (${r5.status}, ${r6.status})`);
+  // an audience naming another registration's origin is refused, whatever the token endpoint
+  Object.assign(audp, { authServer: `${LMS}/`, tokenEndpoint: "https://aud.vmtest/token-c", clientId: "client-1" });
+  const r7 = await reg(await audCode(), "https://aud.vmtest/config");
+  ok(r7.status !== 200 && (await live("client-1")) === 2, `F1: a registration naming another registration's audience origin for its client_id is refused (${r7.status})`);
+  Object.assign(audp, { authServer: undefined });
+  // an audience that isn't a plain https URL is refused (userinfo, whitespace)
+  for (const bad of ["https://u:p@lms.vmtest/", " https://aud.vmtest/x", "blob:https://aud.vmtest/x"]) {
+    Object.assign(audp, { authServer: bad, clientId: "aud-bad" });
+    const rb = await reg(await audCode(), "https://aud.vmtest/config");
+    ok(rb.status !== 200 && (await live("aud-bad")) === 0, `F1: an audience ${JSON.stringify(bad)} is refused`);
+  }
+  Object.assign(audp, { authServer: undefined });
+  // the staff paths, through the same index
+  const Z5 = (await zList()).find((x) => x.client_id === "client-1");
+  const e1 = await admin("policy", { owner_ref: "ownerZ", rid: Z5.rid, staff_ref: "staff1", policy: { ...Z5.policy, token_endpoint: `${LMS}/token` } });
+  ok(e1.status === 409 && (await j(e1)).error === "client_id_taken", `F1: a staff edit moving a registration onto an audience its client_id is taken at is refused (${e1.status})`);
+  // (each manual registration its own issuer, so only the one-client index can refuse it, never (iss, client_id)'s)
+  let isn = 0;
+  const man = (client, te, owner = "ownerZ") => admin("manual", { owner_ref: owner, owner_kind: "license", staff_ref: "staff1", client_id: client, deployments: ["m-dep"], policy: { ...Z5.policy, issuer: `https://iss${++isn}.vmtest`, token_endpoint: te } });
+  const m1 = await man("client-1", `${LMS}/token`);
+  ok(m1.status === 409 && (await j(m1)).error === "client_id_taken", `F1: a manual registration with a client_id taken at that audience is refused (${m1.status})`);
+  // another spelling of the same endpoint (host case, the default port) is the same audience
+  const m2 = await man("client-1", "https://LMS.vmtest:443/other");
+  ok(m2.status === 409 && (await j(m2)).error === "client_id_taken", `F1: another spelling of a taken endpoint (case, :443) is the same audience (${m2.status})`);
+  // concurrent writes: one wins, the other is refused
+  const [c1, c2] = await Promise.all([man("race-1", "https://race.vmtest/token"), man("race-1", "https://race.vmtest/token", "ownerY")]);
+  const lost = [c1, c2].find((x) => x.status === 409);
+  ok([c1.status, c2.status].sort().join() === "200,409" && lost && (await j(lost)).error === "client_id_taken" && (await live("race-1")) === 1, `F1: two concurrent registrations of one client at one audience: one stored, one refused (${c1.status}, ${c2.status})`);
+  // no bound on how many holders are compared: 51 audiences for one client_id, then a duplicate of the last
+  const many = [];
+  for (let k = 0; k < 51; k++) many.push((await man("many-1", `https://m${k}.vmtest/token`, `ownerM${k}`)).status);
+  const dup = await man("many-1", "https://m50.vmtest/token2", "ownerMx");
+  ok(many.every((x) => x === 200) && dup.status === 409 && (await j(dup)).error === "client_id_taken" && (await live("many-1")) === 51, `F1: the 51st audience's duplicate is refused like the first (${dup.status}, ${await live("many-1")})`);
+  // a revoked registration still holds its client (security hardening): a revoked client can't be taken over
+  const held = await db.prepare("SELECT rid, owner_ref FROM registrations WHERE client_id = 'race-1'").first();
+  await admin("revoke", { owner_ref: held.owner_ref, rid: held.rid, actor_ref: "staff1" });
+  const m3 = await man("race-1", "https://race.vmtest/token", "ownerX");
+  ok(m3.status === 409 && (await j(m3)).error === "client_id_taken", `F1: a revoked registration still holds its client (${m3.status})`);
   Object.assign(audp, { authServer: undefined, tokenEndpoint: undefined, clientId: "aud-client-x" });
 }
 
@@ -2255,6 +2292,16 @@ async function sessionFor(sub, context) {
     await db.prepare("UPDATE registrations SET policy = ?, size = ? WHERE rid = ?").bind(row.policy, row.size, R1.rid).run();
     const back = await ags("drain");
     ok(unsigned && back.left === 0 && agsP.scores.at(-1).scoreGiven === 4, `F1: a stored audience on another origin: no assertion is signed or sent, and the score waits; with the policy restored it is delivered (${unsigned}, ${back.left})`);
+    // ...and with that exact policy staff-approved, the assertion is signed for it (the platform decides whether it answers)
+    const r2 = await db.prepare("SELECT policy, size, staff_digest, approved_digest FROM registrations WHERE rid = ?").bind(R1.rid).first();
+    await db.prepare("UPDATE registrations SET policy = ?, size = ?, staff_digest = approved_digest WHERE rid = ?").bind(odd, r2.size + blen(odd) - blen(r2.policy), R1.rid).run();
+    const t1 = agsP.tokenReqs.length;
+    await queue({ score: 2 });
+    await ags("drain", "&n=1");
+    const signedFor = agsP.tokenReqs.slice(t1).map((t) => t.payload?.aud);
+    await db.prepare("UPDATE registrations SET policy = ?, size = ?, staff_digest = ? WHERE rid = ?").bind(r2.policy, r2.size, r2.staff_digest, R1.rid).run();
+    const back2 = await ags("drain");
+    ok(signedFor.length >= 1 && signedFor.every((x) => x === "https://elsewhere.vmtest/token") && back2.left === 0, `F1: staff-approved, the audience on another origin is signed for (${JSON.stringify(signedFor)}, ${back2.left})`);
   }
   // erasure: the member's score keys are released and deleted
   agsP.scoreStatus.push(503);

@@ -34,11 +34,11 @@ export class AgsReg {
    * before it expires; concurrent requests for one key share one acquisition.  `stale` names a token a
    * 401 just refused: it is dropped if it is still the cached one, and a fresh one is acquired.
    */
-  async token(p: { policy: Policy; clientId: string; deployment: string; scopes: string[]; stale?: string }, held = false): Promise<R<string>> {
+  async token(p: { policy: Policy; clientId: string; deployment: string; scopes: string[]; stale?: string; audStaff?: boolean }, held = false): Promise<R<string>> {
     const aud = p.policy.token_aud ?? p.policy.token_endpoint;
-    // (defense in depth: an assertion is signed only for the server it is sent to; a stored policy from before this
-    //  rule, with an audience on another origin, is refused here rather than signed)
-    if (!audOnTokenOrigin(aud, p.policy.token_endpoint)) return { ok: false, code: "token_aud" };
+    // (an assertion names the server it is sent to; an audience on another origin is signed for only when staff approved
+    //  that exact policy (audStaff), never on a preset match or an unreviewed pending policy)
+    if (!audOnTokenOrigin(aud, p.policy.token_endpoint) && p.audStaff !== true) return { ok: false, code: "token_aud" };
     const scopes = [...new Set(p.scopes)].sort();
     const key = JSON.stringify([this.env.ENV ?? "", p.deployment, aud, scopes]);
     if (p.stale) this.sql.exec("DELETE FROM tokens WHERE k = ? AND token = ?", key, p.stale);
@@ -93,14 +93,14 @@ export class AgsReg {
    * refreshes once and retries once; the status of the last try is returned for the caller to judge
    * (a second 401 or any 403 means the grant is missing).
    */
-  async call(p: { policy: Policy; clientId: string; deployment: string; scopes: string[]; grant: string[]; method: "GET" | "POST"; url: string; body?: string; contentType?: string; accept: string; maxBytes: number }): Promise<R<{ status: number; body: string; link: string | null }>> {
+  async call(p: { policy: Policy; clientId: string; deployment: string; audStaff?: boolean; scopes: string[]; grant: string[]; method: "GET" | "POST"; url: string; body?: string; contentType?: string; accept: string; maxBytes: number }): Promise<R<{ status: number; body: string; link: string | null }>> {
     if (!p.scopes.length || !p.scopes.every((s) => p.grant.includes(s))) return { ok: false, code: "scope_not_granted" };
     const lease = this.reserve("ags");
     if (!lease) return { ok: false, code: "rate" };
     try {
       let stale: string | undefined;
       for (let attempt = 0; ; attempt++) {
-        const t = await this.token({ policy: p.policy, clientId: p.clientId, deployment: p.deployment, scopes: p.scopes, stale }, true);
+        const t = await this.token({ policy: p.policy, clientId: p.clientId, deployment: p.deployment, scopes: p.scopes, stale, audStaff: p.audStaff }, true);
         if (!t.ok) return t;
         if (!(await this.unit())) return { ok: false, code: "rate" };
         const r = await trustedFetch((this.env.ENV ?? "prod") as EnvName, categoryHosts(p.policy, "service"), p.url, { method: p.method, body: p.body, contentType: p.contentType, accept: p.accept, bearer: t.value }, { maxBytes: p.maxBytes, timeoutMs: 10_000, maxRedirects: p.method === "POST" ? 0 : 2 });
