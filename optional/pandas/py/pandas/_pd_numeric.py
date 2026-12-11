@@ -231,6 +231,10 @@ def _convert(values, coerce):
                 elif p[0] == "int":
                     n = p[1]
                     seen_int = True
+                    # Keep the textual sign if another value requires the floating result.
+                    # An all-integer result still uses n, where zero has no sign.
+                    if n == 0 and (v if isinstance(v, str) else v.decode("ascii")).strip(_SPACE).startswith("-"):
+                        f = -0.0
                 else:
                     f = p[1]
                     seen_float = True

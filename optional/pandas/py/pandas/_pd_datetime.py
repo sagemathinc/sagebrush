@@ -183,7 +183,21 @@ class Timestamp(object):
         return self._pd_dt.date()
 
     def strftime(self, fmt):
-        return self._pd_dt.strftime(fmt)
+        # Timestamp supports nanoseconds even though its stored precision is microseconds.
+        # Consume escaped percent signs in pairs so %%N remains literal.
+        parts = []
+        i = 0
+        while i < len(fmt):
+            if fmt[i:i + 2] == "%%":
+                parts.append("%%")
+                i += 2
+            elif fmt[i:i + 2] == "%N":
+                parts.append("%09d" % (self._pd_dt.microsecond * 1000))
+                i += 2
+            else:
+                parts.append(fmt[i])
+                i += 1
+        return self._pd_dt.strftime("".join(parts))
 
     def isoformat(self, sep="T"):
         return self._pd_dt.isoformat(sep)
