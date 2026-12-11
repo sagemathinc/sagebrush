@@ -945,7 +945,7 @@ test("a master push the merge queue already tested (CI_QUEUE_TESTED): every test
     assert.equal(o.queue_tested, "true");
     // (the matrices' contents, read only by jobs now off, and the counts aren't selections; app_build is app.yml's,
     // which a queue-tested push doesn't change; deploy_gate, below)
-    const kept = new Set(["shadow_plan", "wasm_build", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "app_build", "pin_commit", "deploy_gate"]);
+    const kept = new Set(["shadow_plan", "node_tests_shards", "wasm_build", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "app_build", "pin_commit", "deploy_gate"]);
     for (const [k, v] of Object.entries(o)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${files.join()}: ${k}=${v}`);
     assert.equal(o.wasm_build, "true");
     // (the DEV deploy's gate: web-sync's seven hosted and LTI shards, and only those)
@@ -987,7 +987,7 @@ test("master's pin commit (a push to master changing only wasm/pins.json): no te
   const push = { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" };
   const o = classify(["wasm/pins.json"], "", push);
   assert.equal(o.pin_commit, "true");
-  const kept = new Set(["shadow_plan", "wasm_build", "pin_commit", "mpmath_backends", "web_sync_shards", "files", "app_build", "queue_tested", "deploy_gate"]);
+  const kept = new Set(["shadow_plan", "node_tests_shards", "wasm_build", "pin_commit", "mpmath_backends", "web_sync_shards", "files", "app_build", "queue_tested", "deploy_gate"]);
   for (const [k, v] of Object.entries(o)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([o.wasm_build, o.queue_tested], ["true", "false"]);
   // (a master commit too: the DEV deploy's gate runs)
@@ -1005,7 +1005,7 @@ test("the pin's own merge queue group (its whole diff is wasm/pins.json): no tes
   const group = { GITHUB_EVENT_NAME: "merge_group" };
   const o = classify(["wasm/pins.json"], "", group);
   assert.equal(o.pin_group, "true");
-  const kept = new Set(["shadow_plan", "wasm_build", "pin_commit", "pin_group", "mpmath_backends", "web_sync_shards", "files", "app_build", "queue_tested"]);
+  const kept = new Set(["shadow_plan", "node_tests_shards", "wasm_build", "pin_commit", "pin_group", "mpmath_backends", "web_sync_shards", "files", "app_build", "queue_tested"]);
   for (const [k, v] of Object.entries(o)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([o.wasm_build, o.pin_commit], ["true", "false"]);
   // (the pins and one other file, a group that deletes or renames them, a pull request or push of the pins: the usual
@@ -1175,7 +1175,7 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   // (since batch merging, Dec 7 2026: no merge_group run follows, so the affected-only examples, web-browser groups and
   // engine-cpython stay, exactly as an ordinary pull request selects them)
   const affected = ["examples_ids", "examples_matrix", "web_groups", "web_matrix", "engine_cpython"];
-  const kept = new Set(["shadow_plan", "size_inputs", "wasm_build", "pr_light", "node_tests", "census", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long", ...affected]);
+  const kept = new Set(["shadow_plan", "size_inputs", "wasm_build", "pr_light", "node_tests", "census", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long", "node_tests_shards", ...affected]);
   for (const [k, v] of Object.entries(on)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([on.size_inputs, on.wasm_build], ["true", off.wasm_build]);
   for (const k of affected) assert.equal(on[k], off[k], k);
@@ -1211,6 +1211,50 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   assert.equal(classify(files, "", { CI_PR_LIGHT: "true", GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).full, "true");
   // (a docs-only change runs no checks either way)
   assert.equal(classify(["design/x.md"], "", { CI_PR_LIGHT: "true" }).size_inputs, classify(["design/x.md"]).size_inputs);
+});
+
+test("PR CI fast (.github/pr-ci-fast exactly \"true\", named by CI_PR_FAST_FILE): an ordinary pull request runs the gates and node-tests shard 1 of 5; a train's batch/* pull request, a full-ci label and every other event keep their selection", () => {
+  const sw = (v: string) => { const f = join(dir, `pr-ci-fast-${Buffer.from(v).toString("hex")}`); writeFileSync(f, v); return f; };
+  const FAST = { CI_PR_FAST_FILE: sw("true\n") };
+  const files = ["src/compile.ts", "web/notebook/x.ts", "engine/poly/src/lib.rs", "engine/py/test_remote_fd.py", "web/latex/split.ts", "web/sync/sync-client.ts"];
+  const off = classify(files);
+  const on = classify(files, "", FAST);
+  assert.deepEqual([on.pr_fast, off.pr_fast], ["true", "false"]);
+  // (on: the gates only: census, checks' and the size gate's inputs, the modules' build, node-tests' first shard)
+  const kept = new Set(["shadow_plan", "size_inputs", "wasm_build", "pr_fast", "node_tests", "node_tests_shards", "census", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long"]);
+  for (const [k, v] of Object.entries(on)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
+  assert.deepEqual([on.size_inputs, on.wasm_build, on.node_tests, on.census, on.node_tests_shards], ["true", off.wasm_build, "true", "true", "[1]"]);
+  assert.equal(off.node_tests_shards, "[1,2,3,4,5]");
+  // (full-tier paths, engine-cpython's, the LaTeX caps' and the examples' selections all wait for the train)
+  assert.equal(off.full, "true");
+  for (const k of ["engine_cpython", "engine_clippy", "latex_budget"]) assert.equal(on[k], "false", k);
+  for (const k of ["examples_ids", "web_groups"]) assert.equal(on[k], "[]", k);
+  // (a train's pull request (a batch/* head) is never fast and never light: its run is the full selection)
+  for (const env of [FAST, { ...FAST, CI_PR_LIGHT: "true" }]) {
+    const t = classify(files, "", { ...env, GITHUB_HEAD_REF: "batch/train-9" });
+    assert.deepEqual([t.pr_fast, t.pr_light], ["false", "false"]);
+    assert.deepEqual(t, off);
+  }
+  // (any other head is fast; the full-ci label still runs everything it selected)
+  assert.equal(classify(files, "", { ...FAST, GITHUB_HEAD_REF: "lane/x-batch/y" }).pr_fast, "true");
+  assert.deepEqual(classify(files, "full-ci", FAST), classify(files, "full-ci"));
+  // (off: no file named, a missing file, or a first line other than exactly "true")
+  for (const env of [{} as Record<string, string>, { CI_PR_FAST_FILE: join(dir, "no-such-switch") }, { CI_PR_FAST_FILE: sw("false\n") }, { CI_PR_FAST_FILE: sw("TRUE\n") }, { CI_PR_FAST_FILE: sw("\ntrue\n") }])
+    assert.deepEqual(classify(files, "", env), off, JSON.stringify(env));
+  assert.equal(classify(files, "", { CI_PR_FAST_FILE: sw(" true \r\nx") }).pr_fast, "true");
+  // (a push, a dispatch and the schedule ignore it)
+  for (const [event, ref] of [["push", "refs/heads/master"], ["workflow_dispatch", "refs/heads/master"], ["schedule", "refs/heads/master"]]) {
+    const o = classify(files, "", { ...FAST, GITHUB_EVENT_NAME: event, GITHUB_REF: ref });
+    assert.deepEqual(o, classify(files, "", { GITHUB_EVENT_NAME: event, GITHUB_REF: ref }), event);
+    assert.equal(o.node_tests_shards, "[1,2,3,4,5]", event);
+  }
+  // (the checked-in switch is well formed, and ci.yml names it)
+  const root = join(__dirname, "..", "..");
+  assert.match(readFileSync(join(root, ".github", "pr-ci-fast"), "utf8").split("\n")[0].replace(/[ \t\r]/g, ""), /^(?:true|false)$/);
+  const yml = readFileSync(join(root, ".github", "workflows", "ci.yml"), "utf8");
+  assert.match(yml, /\n          CI_PR_FAST_FILE: \.github\/pr-ci-fast\n/);
+  assert.match(yml, /\n        shard: \$\{\{ fromJSON\(needs\.changes\.outputs\.node_tests_shards\) \}\}\n/);
+  assert.match(yml, /quarantine\.mjs run --shard \$\{\{ matrix\.shard \}\}\/5 -- /);
 });
 
 test("app_build: a light pull request builds the desktop app only when it changes app/, the pins or app.yml; everything else always", () => {

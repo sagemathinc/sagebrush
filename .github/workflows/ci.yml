@@ -72,6 +72,7 @@ jobs:
       app_only: ${{ steps.paths.outputs.app_only }}
       node: ${{ steps.paths.outputs.node }}
       node_tests: ${{ steps.paths.outputs.node_tests }}
+      node_tests_shards: ${{ steps.paths.outputs.node_tests_shards }}
       web: ${{ steps.paths.outputs.web }}
       modes: ${{ steps.paths.outputs.modes }}
       engine_smoke: ${{ steps.paths.outputs.engine_smoke }}
@@ -157,6 +158,9 @@ jobs:
           CI_PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
           # (a dispatch's long input: the long tier, scripts/ci-paths.mjs)
           CI_LONG: ${{ inputs.long }}
+          # (PR CI fast: the checked-in switch .github/pr-ci-fast, read by scripts/ci-paths.mjs prFast; an ordinary pull
+          # request runs the gates and one node-tests shard, a train's batch/* pull request its full selection)
+          CI_PR_FAST_FILE: .github/pr-ci-fast
         # (PR CI light: the checked-in switch .github/pr-ci-light, its first line without spaces, off unless exactly
         # "true"; a file in the checkout, not a repository variable, so a pull request from a fork reads it too.
         # William, Nov 23 2026; scripts/ci-paths.mjs prLight)
@@ -283,7 +287,9 @@ jobs:
         #  15 min apart); setup is about a minute on the spot VMs, so the count is changed here alone.
         #  5 shards, Dec 6 2026, a measured experiment: with 4 the slowest shard averaged 16.9 min of tests over 10 merge
         #  groups; kept only if 5 brings that down 2 min or more over 10 groups, for about 1 runner-minute more a group)
-        shard: [1, 2, 3, 4, 5]
+        # (all five, or under PR CI fast shard 1 alone, scripts/ci-paths.mjs node_tests_shards; the shard is always K of
+        #  5, so a fast pull request runs exactly shard 1's files)
+        shard: ${{ fromJSON(needs.changes.outputs.node_tests_shards) }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (40: shard 1 took 28-29 min on some runners on Dec 3 2026, with 2 shards by file position; the packed shards
     #  take 12-19, so this is only the ceiling for a stuck one)
@@ -318,7 +324,7 @@ jobs:
       - run: pnpm run build
       # (the CLI bundle: test/notebook-run.test.ts runs its Deno launch only with it)
       - run: node scripts/build-cli.mjs
-      - name: Node tests, shard ${{ matrix.shard }}/${{ strategy.job-total }}
+      - name: Node tests, shard ${{ matrix.shard }}/5
         # CI 44540774555: slowest ordinary test 169 s. Default 300 s per
         # test; seven long sweeps observed at 205-432 s in 44487308167
         # explicitly request 900 s in their test definitions.
@@ -339,7 +345,7 @@ jobs:
           files=(); while IFS= read -r -d '' f; do files+=("$f"); done < <(find dist/test target -maxdepth 1 -type f -name '*.test.js' ! -name 'magma.test.js' ! -name 'matlab.test.js' ! -name 'sprig*.test.js' -print0 | sort -z)
           # (the flake quarantine, test/quarantine.json: each quarantined test skipped in a run of its own file only, run in
           # the long tier; scripts/quarantine.mjs)
-          node scripts/quarantine.mjs run --shard ${{ matrix.shard }}/${{ strategy.job-total }} -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files "${files[@]}"
+          node scripts/quarantine.mjs run --shard ${{ matrix.shard }}/5 -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files "${files[@]}"
       # (read-only memory and CPU telemetry: the cgroup this step runs in, which is the whole job so far, its
       # install, build and every test of the shard, not the parity test alone; printed even when a step before failed;
       # a file that is missing or unreadable is printed as unavailable, never as 0)
