@@ -121,3 +121,14 @@ test("train review: a program's own int64.m with a literal argument, save.m givi
   }, "disp([double(int64(2)), double(int64(-2)), double(int64(2+0))]); disp(save()); disp(usec())");
   assert.deepEqual(out(o), ["73    73    73", "74", "75", "75", "5"]);
 });
+
+test("train review: a handle bound to a program's own local function keeps it for an object whose class has a method of the name, as a direct call does (Codex train review on #12256)", () => {
+  const o = run({
+    "Kc.m": "classdef Kc\n  methods\n    function r = choice(o)\n      r = 22;\n    end\n  end\nend\n",
+    "tune.m": fnFile("tune", 42),
+    "Tuner.m": "classdef Tuner\n  methods\n    function r = tune(o)\n      r = 91;\n    end\n  end\nend\n",
+  }, "function main\n  x = Kc(); f = @choice; disp([choice(x) f(x)])\n  t = Tuner(); g = @tune; disp([g(3) g(t)])\nend\nfunction r = choice(varargin)\n  r = 11;\nend");
+  // (the local choice comes before Kc's method, for the handle as for the call; a path file's handle still gives way
+  // to a class's method for an object of that class)
+  assert.deepEqual(out(o), ["11    11", "42    91"]);
+});
