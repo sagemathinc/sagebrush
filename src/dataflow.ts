@@ -60,6 +60,8 @@ interface RefData {
   parents: Block[];
   // (a `global x` statement's, which reads nothing itself)
   global?: boolean;
+  // (ours: and x read after it, in that function)
+  read?: boolean;
 }
 
 /** marimo's is_local: `_x` (not `__x`), and `__` itself. */
@@ -182,17 +184,21 @@ class Visitor {
     while (!this.strict && i > 0 && this.blocks[i].outside) i--;
     const block = this.blocks[i];
     const found = list.find((r) => r.block === block);
-    if (found && deleted) found.deleted = true;
-    else if (!found) list.push({ deleted, block, parents: this.blocks.slice(0, i), ...(global ? { global } : {}) });
+    if (found) {
+      found.read = true;
+      if (deleted) found.deleted = true;
+    } else list.push({ deleted, block, parents: this.blocks.slice(0, i), ...(global ? { global } : {}) });
   }
-  removeRef(name: string, block: Block): void {
+  removeRef(name: string, block: Block, unread = false): void {
     // (ours: only the reads that run later, from a function's body; a class
     // body or a comprehension runs at once, before the definition)
     // (and, not strict, at the module's top level, only `global x`'s: a
     // function written before the definition may be called before it too,
     // reading the previous value; in a function, a later assignment makes
     // the name its own, as marimo has it)
-    const deferred = (r: RefData) => this.strict || block !== this.blocks[0] || !!r.global;
+    // (unread: only a `global x` declaration's that no read followed, for a
+    // possible definition)
+    const deferred = (r: RefData) => (unread ? !!r.global && !r.read : this.strict || block !== this.blocks[0] || !!r.global);
     const list = (this.refs.get(name) ?? []).filter((r) => !(r.parents.includes(block) && deferred(r)));
     if (list.length) this.refs.set(name, list);
     else this.refs.delete(name);
@@ -210,7 +216,7 @@ class Visitor {
     ks.push(kind);
     // a name defined at the top after being captured (def f(): print(x) / x = 0)
     // (ours: not a class's names, which the scopes inside it do not see)
-    if (!keepRefs && kind !== "method" && (this.strict || block.scope !== Scope.Class) && (this.refs.get(name) ?? []).some((r) => r.parents.includes(block))) this.removeRef(name, block);
+    if (kind !== "method" && (this.strict || block.scope !== Scope.Class) && (this.refs.get(name) ?? []).some((r) => r.parents.includes(block))) this.removeRef(name, block, keepRefs);
   }
   define(name: string, kind: string): void {
     const idx = this.blocks[this.blocks.length - 1].globalNames.has(name) ? 0 : -1;
@@ -482,6 +488,11 @@ class Visitor {
       this.defineIn(node.id, "variable", at);
     } else if (ctx === "Store") {
       node.id = this.mangle(node.id);
+      // (ours: a `:=` at the module's top level in a part that may be skipped
+      // binds in the rest of that part, and is a possible definition after it:
+      // maybe, #10010)
+      const top = this.blocks[0], part = this.blocks.length === 1 && !this.strict ? top.cond[top.cond.length - 1] : undefined;
+      if (part && !(top.defs.has(node.id) && !top.lazyDefs.has(node.id))) part.add(node.id);
       this.define(node.id, "variable");
     } else if (ctx === "Load" && !this.isDefined(node.id) && !isLocal(node.id)) {
       // (`___`, not private by marimo's rule: an output name, the interpreter's, never a reference)

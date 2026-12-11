@@ -132,6 +132,18 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
   assert.deepEqual(refs("out = list({(x := i): 0, 0: x} for i in items)"), ["items", "list"]);
   // (a possible definition keeps a function's `global x` read)
   assert.deepEqual(refs("def f():\n    global x\n    return x\n[(x := i) for i in items]\nout = f()"), ["items", "x"]);
+  // (#10010, round 2: a `global x` that nothing reads after it reads nothing)
+  assert.deepEqual(refs("def identity(value: \"x\"):\n    global x\n    return value\n[(x := i) for i in items]\nprint(identity(5))"), ["items", "print"]);
+  assert.deepEqual(refs("def f():\n    global x\n    del x\n[(x := i) for i in items]"), ["items", "x"]);
+  // (and a `:=` at the top level in a part that may be skipped is a possible
+  // definition after that part: a later read, here a later key, is of the
+  // previous value; one both branches make, or in the same part, binds)
+  assert.deepEqual(refs("print({0: flag and (x := 1), x: 0})"), ["flag", "print", "x"]);
+  assert.deepEqual([...(analyzeCell("print({0: flag and (___ := 1), ___: 0})").outputs ?? [])], ["___"]);
+  assert.deepEqual(refs("y = flag and (x := 1)\nprint(x)"), ["flag", "print", "x"]);
+  assert.deepEqual(refs("y = (x := 1) and x"), []);
+  assert.deepEqual(refs("y = (x := 1) if c else (x := 2)\nprint(x)"), ["c", "print"]);
+  assert.deepEqual(refs("x = 1\nflag and (x := 2)\nprint(x)"), ["flag", "print"]);
   // (strict: marimo's, a definition)
   assert.deepEqual(sorted(analyzeCell("[((x := i), x) for i in items]\ny = x", "c", { strict: true }).refs), ["items"]);
   assert.deepEqual([...(analyzeCell("try:\n    1 // 0\nexcept ZeroDivisionError as x:\n    pass").unbinds ?? [])], ["x"]);
