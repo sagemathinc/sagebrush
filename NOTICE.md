@@ -1426,6 +1426,8 @@ scatter3d and mesh3d; Plotly's subplot machinery remains included.
 input and output hashes. `scripts/vendor-plotly.mjs` reproduces the bundle.
 Transitive bundled dependencies and their complete license texts are listed
 in `web/vendor/plotly/THIRD-PARTY-NOTICES.txt`.
+`lib/plotly/express/__init__.py`'s SVG fallback ports Plotly.js 3.1.0's axis autotype, `cleanNumber`,
+fast-isnumeric, `dateTime2ms` and category map to Python, so it places points as Plotly.js does.
 
 Source: https://github.com/plotly/plotly.js/tree/v3.1.0
 
