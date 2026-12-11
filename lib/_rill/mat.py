@@ -415,8 +415,10 @@ def _no_linpack(a, call, method=True):
 
 
 def _first_zero_pivot(data, n):
-    """LAPACK's partial-pivoting LU (each column's pivot the first of largest magnitude): the first column whose
-    pivot is exactly 0 (1-based), or 0 when none is (the case for which a solver refused)."""
+    """LAPACK's partial-pivoting LU (each column's pivot the first of largest magnitude, the column below it scaled
+    by the pivot's reciprocal, as dgetrf2 and _lapack_lu: R's solve(matrix(c(5, 3, 1, 0.6000000000000001), 2)) is
+    exactly singular at U[2,2], 3 * (1 / 5) cancelling where 3 / 5 doesn't, #6716): the first column whose pivot
+    is exactly 0 (1-based), or 0 when none is (the case for which a solver refused)."""
     a = [[float(data[j * n + i]) for j in range(n)] for i in range(n)]
     first = 0
     for j in range(n):
@@ -425,8 +427,9 @@ def _first_zero_pivot(data, n):
             first = first or j + 1
             continue
         a[j], a[p] = a[p], a[j]
+        rp = 1.0 / a[j][j] if abs(a[j][j]) >= 2.2250738585072014e-308 else None
         for i in range(j + 1, n):
-            f = a[i][j] / a[j][j]
+            f = a[i][j] * rp if rp is not None else a[i][j] / a[j][j]
             if f:
                 for k in range(j + 1, n):
                     a[i][k] -= f * a[j][k]
@@ -472,17 +475,34 @@ def solve(sess, call, args):
     m = n if b is None else (dims(b) or (len(b.data), 1))[1]
     # (the result; a as an array, its inverse, which the condition check needs even with b, and b as an array)
     with mem.reserve(n * m, "double", (n * n, "double"), (n * n, "double"), (n * m, "double")):
+        # (R's dgesv refuses an exactly singular system before tol is looked at: a zero on the diagonal of
+        # LAPACK's LU, the first one named, where the engine's LU may not meet it, #6716)
+        lu = _lapack_lu(data, n) if n <= _DGECON_MAX else None
+        k = next((j + 1 for j in range(n) if lu[j][j] == 0), 0) if lu is not None else 0
+        if k:
+            raise _method_error("Lapack routine dgesv: system is exactly singular: U[%d,%d] = 0" % (k, k), call)
+        anorm = _norm1(data, n)
+        # (R's estimate needs LAPACK's LU finite, or a whose 1-norm overflows)
+        estimate = lu is not None and (anorm > _DBL_MAX or all(math.isfinite(e) for row in lu for e in row[:n]))
         try:
             inv = _nplinalg.inv(_array(data, n, n)).T.ravel().tolist()
         except ValueError:
-            k = _first_zero_pivot(data, n)
-            raise _method_error("Lapack routine dgesv: system is exactly singular: U[%d,%d] = 0" % (k, k), call)
+            k = 0 if lu is not None else _first_zero_pivot(data, n)
+            if k:
+                raise _method_error("Lapack routine dgesv: system is exactly singular: U[%d,%d] = 0" % (k, k), call)
+            # (the engine's LU, dividing by its pivots, met a zero that LAPACK's, scaling by their reciprocals,
+            # doesn't: R 4.3.3 on LAPACK 3.12 refuses solve(matrix(c(5, 7, 3, 4.2), 2)) with its estimate, and
+            # solves it with tol = 0, which is refused here)
+            if tol > 0 and estimate:
+                rcond = _dgecon(lu, n, anorm)
+                if rcond < tol:
+                    raise _method_error("system is computationally singular: reciprocal condition number = %g" % rcond,
+                                        call)
+            raise NotSupported("solve() of a nearly singular matrix whose zero pivot LAPACK's LU doesn't meet")
         # (R refuses a system whose reciprocal condition number, in the 1-norm, is below tol: rill-tests/mat/)
         # (a matrix whose 1-norm is below the smallest normal double has reciprocal condition number 0, as
         # R 4.5.3's estimate gives it: solve(matrix(2.2e-308)) is singular, solve(matrix(2.3e-308)) is not)
-        anorm = _norm1(data, n)
-        lu = _lapack_lu(data, n) if tol > 0 and n <= _DGECON_MAX else None
-        if lu is not None and (anorm > _DBL_MAX or all(math.isfinite(e) for row in lu for e in row[:n])):
+        if tol > 0 and estimate:
             # (R's number: LAPACK's estimate on the LU, rill-tests/mat/: solve(diag(2.3e-308, 2)) is singular with 0,
             # solve(diag(4.5e-308, 2)) solves; an inverse that overflows is singular unless tol is below the estimate)
             rcond = _dgecon(lu, n, anorm)
@@ -491,6 +511,12 @@ def solve(sess, call, args):
             # finite where it doesn't, and the estimate on an infinite U would be NaN, which passes any tol)
             # (past _DGECON_MAX, the exact 1-norm product, as before: LAPACK's estimate there is tech-debt, #3540)
             rcond = 0.0 if anorm < 2.2250738585072014e-308 else 1.0 / (anorm * _norm1(inv, n))
+        if lu is None and not rcond >= 1e-8:
+            # (past _DGECON_MAX, LAPACK's LU only for a nearly singular a: a zero pivot makes L U, which is within
+            # n eps |L| |U| of a, singular, so rcond is then of the order of n eps times the growth, far below this)
+            k = _first_zero_pivot(data, n)
+            if k:
+                raise _method_error("Lapack routine dgesv: system is exactly singular: U[%d,%d] = 0" % (k, k), call)
         if rcond < tol:
             raise _method_error("system is computationally singular: reciprocal condition number = %g" % rcond, call)
         if b is None:

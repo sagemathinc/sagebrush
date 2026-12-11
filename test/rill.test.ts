@@ -309,6 +309,26 @@ test("all.equal() refuses a NaN or NA tolerance or scale", () => {
   }
 });
 
+// (#6716) LAPACK's LU scales the column below a pivot by its reciprocal: 3 * (1 / 5) = 0.6000000000000001 cancels
+// exactly, so R refuses this system as exactly singular at U[2,2] whatever tol, at every size; the engine's LU,
+// dividing, meets another zero or none.  Where only the engine's LU meets a zero, R's own estimate, and with tol = 0
+// (which R solves) a refusal.  R 4.5.3 for the issue's rows, R 4.3.3 on reference LAPACK 3.12 for the others.
+test("solve() of a system LAPACK's LU finds exactly singular gives R's U[k,k], at every size and tol", () => {
+  const src = `for (n in c(2, 64, 65, 256)) { u <- as.vector(diag(n)); u[c(1, 2, n+1, n+2)] <- c(5, 3, 1, 0.6000000000000001)
+  for (t in c(0, 1e-300)) print(tryCatch(solve(matrix(u, n), rep(1, n), tol = t), error = function(e) conditionMessage(e))) }
+print(tryCatch(solve(matrix(u, 256)), error = function(e) conditionMessage(e)))
+print(tryCatch(solve(matrix(c(5, 7, 3, 4.2), 2)), error = function(e) conditionMessage(e)))
+print(tryCatch(solve(matrix(c(5, 7, 3, 4.2), 2), c(1, 1)), error = function(e) conditionMessage(e)))`;
+  const r = rill(src, ROOT);
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, '[1] "Lapack routine dgesv: system is exactly singular: U[2,2] = 0"\n'.repeat(9) +
+    '[1] "system is computationally singular: reciprocal condition number = 2.31296e-17"\n'.repeat(2));
+  const z = rill("solve(matrix(c(5, 7, 3, 4.2), 2), tol = 0)", ROOT);
+  assert.equal(z.status, 1);
+  assert.equal(z.stdout, "");
+  assert.match(z.stderr, /doesn't support solve\(\) of a nearly singular matrix whose zero pivot LAPACK's LU doesn't meet/);
+});
+
 // (the automatic Codex review of #3580) R cuts an array of three and more extents past max.print by rows and
 // slices; Rill refuses it rather than print every value
 test("an array of three and more extents past max.print is refused, not printed whole", () => {
