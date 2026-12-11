@@ -218,7 +218,9 @@ export const LATEX_LAZY = {
 // (337,859 raw / 116,067 gzip: Dec 10 2026, a control sequence KaTeX doesn't know in math said at its line (#5907, render.mjs's
 //  texMath naming it from a render with throwOnError): 337,795 / 116,003 measured on the shipped build over master 40059c08's
 //  337,641 / 115,897 (+154 / +106), with bun 1.4.4 and node 24.21.0, + 64)
-export const LATEX_CAPS = { raw: 337859, gzip: 116067 };
+// (338,612 raw / 116,367 gzip: Dec 11 2026, #5907's review: every unknown command of a formula said at its own line, under
+//  a cap of its own: 338,548 / 116,303 measured on the shipped build (+753 / +300 over 337,795 / 116,003), + 64)
+export const LATEX_CAPS = { raw: 338612, gzip: 116367 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:

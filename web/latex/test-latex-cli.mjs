@@ -133,6 +133,20 @@ try {
   const ry = await run(dir, "render", "typo.tex", "-o", "typo.html");
   const ty = existsSync(join(dir, "typo.html")) ? readFileSync(join(dir, "typo.html"), "utf8") : "";
   check("render-math-undefined-command-shown", ry.code === 0 && (ty.match(/mathcolor="#cc0000"><mtext>\\textbg</g) ?? []).length === 3 && /<mtext>\\foo</.test(ty), { code: ry.code, err: ry.err });
+  // (#10779's review: each command at its own line in a formula over several lines, in the main file and in an \input
+  //  file; every unknown one of a formula, a LaTeX command the preview lacks (\mbox) not hiding a typo after it, and the
+  //  message claiming nothing of LaTeX; a character after the backslash that doesn't show named as U+hex; 500 such
+  //  warnings not crowding out an error after them)
+  writeFileSync(join(dir, "typosub.tex"), "\\[\n a\n +\\zork{x}\n\\]\n");
+  const TYPO2 = "\\documentclass{article}\n\\begin{document}\n\\[\n a+b\n +\\textbg{x}\n\\]\n$\\mbox{ok}+\\textbg{x}+\\mbox{z}$\n\\input{typosub}\n$a\\\u2009b$\n\\end{document}\n";
+  writeFileSync(join(dir, "typo2.tex"), TYPO2);
+  const cy2 = await run(dir, "check", "typo2.tex", "--json"), cyp2 = cy2.json?.problems ?? [];
+  const said2 = cyp2.filter((x) => x.kind === "mathcommand").map((x) => `${x.file ?? ""}:${x.line}:${x.name}`).join(" ");
+  check("check-math-undefined-command-lines-and-all", cy2.code === 0 && said2 === ":5:textbg :7:mbox :7:textbg typosub.tex:3:zork :9:U+2009", cyp2);
+  check("check-math-undefined-command-message", /^\\mbox in math is unknown to the preview \(shown in red\): a typo, or a LaTeX or package command it doesn't have$/.test(cyp2.find((x) => x.name === "mbox")?.message ?? ""), cyp2);
+  writeFileSync(join(dir, "flood.tex"), "\\documentclass{article}\n\\begin{document}\n" + "$\\mbox{x}$\n".repeat(500) + "$\\frac{1}{$\n\\end{document}\n");
+  const cf = await run(dir, "check", "flood.tex", "--json"), cfp = cf.json?.problems ?? [];
+  check("check-math-undefined-command-flood-keeps-error", cf.code === 1 && cfp.filter((x) => x.kind === "mathcommand").length === 500 && cfp.some((x) => x.kind === "math" && x.line === 503), { code: cf.code, n: cfp.length, last: cfp.slice(-2) });
   // (a frame the editor's preview shows as a placeholder, over 128 KiB of markup: a warning at its line, exit 0; a
   //  frame with an image over 128 KiB, inlined as a data: URL, none: the preview shows it, sim run 8)
   const BIGSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">` + `<circle cx="5" cy="5" r="4"/>`.repeat(6000) + "</svg>";
