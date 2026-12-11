@@ -93,7 +93,11 @@ object.$dict.set("__ne__", O.objectNe);
 object.$dict.set("__hash__", O.objectHash);
 for (const n of ["__lt__", "__le__", "__gt__", "__ge__"]) object.$dict.set(n, pyfn((_a: any, _b: any) => NotImplemented, n));
 method(object, "__repr__", (self: any) => defaultRepr(self));
-method(object, "__str__", (self: any) => repr(self));
+method(object, "__str__", (self: any) => {
+  // The slot returns the repr hook's result unchanged; str() validates it.
+  const f = O.lookupSpecial(self, "__repr__");
+  return f === undefined ? repr(self) : f(self);
+});
 method(object, "__format__", (self: any, spec: string) => {
   if (formatSpecText(spec, "__format__") !== "") raise(T.TypeError, `unsupported format string passed to ${typeName(self)}.__format__`);
   return S(self);
@@ -3993,6 +3997,9 @@ for (const bt of [bytesType, bytearray]) {
     const text = bytesRepr(b.a.subarray(0, b.n), bt === bytearray);
     return bt === bytearray ? `${typeOf(b).$name}(${text})` : text;
   });
+  // Byte string conversion uses the base representation even when a subclass
+  // overrides __repr__; its own __str__ override is still dispatched normally.
+  method(bt, "__str__", (b: PyBytes) => bt.$dict.get("__repr__")(b));
   method(bt, "count", (b: PyBytes, x: any) => (O.isPyInt(x) ? b.a.subarray(0, b.n).filter((v) => v === Number(x)).length : decode(b, "latin1").split(decode(x, "latin1")).length - 1));
   method(bt, "find", (b: PyBytes, x: any) => (O.isPyInt(x) ? b.a.subarray(0, b.n).indexOf(Number(x)) : decode(b, "latin1").indexOf(decode(x, "latin1"))));
   method(bt, "startswith", (b: PyBytes, x: PyBytes) => decode(b, "latin1").startsWith(decode(x, "latin1")));

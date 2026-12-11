@@ -1046,7 +1046,7 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
             body = Buffer.from(r.a.subarray(0, r.n)).toString("latin1");
           }
         } else if (type === "b") raise(T.ValueError, `unsupported format character 'b' (0x62) at index ${i - 1}`);
-        else body = type === "s" ? str(v) : type === "r" && !bytesMode ? repr(v) : unbox(fmt(v, "a", ""));
+        else body = type === "s" ? str(v) : type === "r" && !bytesMode ? repr(v) : unbox(asciiValue(v));
         if (precision >= 0) body = [...body].slice(0, precision).join("");
         body = padW(body, false);
         break;

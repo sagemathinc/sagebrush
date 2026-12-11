@@ -17,11 +17,18 @@ for text in ["x", "é", "\u200b", "\U0001f600", "\ud800"]:
         r, a = repr(obj), ascii(obj)
         print(type(r).__name__, r is value, type(a).__name__, a is value, str.__repr__(a))
         print("{!r:spec}".format(obj), f"{obj!r:spec}")
+value = S("x")
+print(f"{C()!a:>4}", "{!a:>4}".format(C()))
+fmt = "[%a]"
+print(fmt % (C(),))
+for template in [b"%a", b"%r", bytearray(b"%a"), bytearray(b"%r")]:
+    print(template % C())
 for base in [bytes, bytearray]:
     class B(base):
         def __repr__(self): return "é"
     b = B(b"hi")
     print(repr(b), ascii(b), repr([b]), base.__repr__(b))
+    print(str(b), format(b), f"{b!s}", base.__str__(b), object.__str__(b))
     class Inherited(base): pass
     print(repr(Inherited(b"hi")))
     class Super(base):
@@ -33,10 +40,23 @@ for bad in [1, None, b"x", ["x"]]:
     class M(type):
         def __repr__(self): return bad
     class D(metaclass=M): pass
-    for obj in [C(), D]:
+    class BadBytes(bytes):
+        def __repr__(self): return bad
+    class BadArray(bytearray):
+        def __repr__(self): return bad
+    print(str(BadBytes(b"x")), str(BadArray(b"x")))
+    for obj in [C(), D, BadBytes(b"x"), BadArray(b"x")]:
         for fn in [repr, ascii]:
             try: fn(obj)
             except TypeError as e: print(type(e).__name__, str(e))
+    print(object.__str__(D))
+    try: str(D)
+    except TypeError as e: print(type(e).__name__, str(e))
+value = S("kept")
+class M(type):
+    def __repr__(self): return value
+class D(metaclass=M): pass
+print(object.__str__(D) is value)
 print(repr(None), repr(True), repr(1), repr(1.5), repr("é"), repr([1]), repr({"x": 2}))
 `;
   const want = execFileSync("python3", ["-c", code], { encoding: "utf8" });
