@@ -1231,6 +1231,7 @@ def _mp_pow_int(s, n, bits=53):
     more bits); None for a power mpmath approximates (mantissa bits times n
     1000 or more)."""
     from fractions import Fraction
+    n0 = n
     if n == 0:
         return Fraction(1)
     if n in (1, 2):
@@ -1240,14 +1241,33 @@ def _mp_pow_int(s, n, bits=53):
     if n < 0:
         inv = _mp_pow_int(s, -n, bits + 5)
         return None if inv is None else _round53(1 / inv, bits)
-    man = abs(s.numerator)
+    man, exp = abs(s.numerator), 1 - s.denominator.bit_length()
     while man and not man & 1:
-        man >>= 1
-    if man.bit_length() * n < 1000 or (man == 1 and abs(s.numerator.bit_length() - s.denominator.bit_length()) * n
-                                       < 10 ** 5):
-        # (a power of 2 is exact at any n in mpmath; here only short of a size past any Float)
+        man, exp = man >> 1, exp + 1
+    if abs(exp + man.bit_length()) * n > 10 ** 5:
+        return None  # (a power past any Float here)
+    if man == 1 or man.bit_length() * n < 1000:
         return _round53(s ** n, bits)
-    return None
+    # (mpmath's binary powering at a working precision, each product and square truncated to it, then rounded:
+    # SymPy's (1e-20)**20.0 is 9.99999999999999e-401)
+    wp = bits + 4 * n.bit_length() + 4
+    pm, pe = 1, 0
+    while True:
+        if n & 1:
+            pm, pe = pm * man, pe + exp
+            if pm.bit_length() > wp:
+                d = pm.bit_length() - wp
+                pm, pe = pm >> d, pe + d
+            n -= 1
+            if not n:
+                break
+        man, exp = man * man, exp + exp
+        if man.bit_length() > wp:
+            d = man.bit_length() - wp
+            man, exp = man >> d, exp + d
+        n //= 2
+    r = _round53(Fraction(pm) * Fraction(2) ** pe, bits)
+    return -r if s < 0 and n0 & 1 else r
 
 
 def _mp_pow(s, x, bits=53):
@@ -1354,10 +1374,14 @@ class Expr(object):
             if b.variables() and _kind(e1) == "num":
                 from fractions import Fraction
                 v = _num(e1)
-                f = float(Fraction(*v)) if isinstance(v, tuple) else float(v)
-                if abs(f) < 1:
+                q = Fraction(*v) if isinstance(v, tuple) else Fraction(v)
+                f = float(q) if abs(q) < 1 else 0.0
+                normal = lambda t: 2.2250738585072014e-308 <= abs(t) <= 1.7976931348623157e308
+                if normal(f) and normal(f * x):
                     # (a power of a power whose exponent is below 1 in size, as SymPy's Pow._eval_power: the exponents
-                    # multiplied, (X**0.5)**0.5 is X**0.25; (X**1.5)**0.5 and (X**2)**2.0 stay)
+                    # multiplied, (X**0.5)**0.5 is X**0.25; (X**1.5)**0.5 and (X**2)**2.0 stay.  Where the exponent or
+                    # the product is past a float's normal range, which SymPy's Float holds, the power stays a power:
+                    # (X**1e-200)**1e-200 is no X**0.0)
                     return _wrap(b ** _E.SR(f * x))
         elif isinstance(x, float) and _finite(x) and x != 0 and _kind(self._e) == "mul":
             c = _mul_coeff(self._e)
@@ -1923,7 +1947,7 @@ def _subs1(e, o, n):
             if "past the double range" not in str(x):
                 raise
             v = _float_value(e, o, n)
-            if v is None or not v[1] or not 2.2250738585072014e-308 <= abs(v[0]) <= 1.7976931348623157e308:
+            if v is None or not v[1] or not (v[0] == 0 or 2.2250738585072014e-308 <= abs(v[0]) <= 1.7976931348623157e308):
                 raise
             return _E.SR(float(v[0]))
     return _sub(e, o, n)

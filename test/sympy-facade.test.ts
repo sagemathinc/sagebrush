@@ -70,6 +70,20 @@ print(float(Rational(9384, 3007)**0.46938775510204084).hex(), float(((Rational(9
   ].join("\n"));
 });
 
+test("sympy: a power of a power past a float's range stays one, and subs through values past it (a long integer power, a sum cancelling to 0), as SymPy", () => {
+  const out = py(`
+from sympy import Rational
+from sympy.abc import X
+print(((X**1e-200)**1e-200).subs(X, 0), ((X**Rational(1, 10**400))**1e300).subs(X, 0), ((X**(10**400))**0.5).subs(X, 1))
+print(((1e15*X)**20.0).subs(X, 1e-20), (((2.0**500*X)**2.0) - 2.0**-200).subs(X, 2.0**-600), (1.1*X)**40.0, Rational(7, 3)**31.0)
+`);
+  assert.equal(out, [
+    "0 0 1",
+    "9.99999999999999e-101 0 45.2592555681761*X**40.0 255434964471.606",
+    "",
+  ].join("\n"));
+});
+
 test("sympy: Matrix data and jacobian's X read as SymPy 1.14's Matrix constructor reads them (NumPy vectors, nested lists, ragged rows, iterators)", () => {
   const out = py(`
 import numpy as np

@@ -46,3 +46,6 @@ print(((Float("inf")*X)**0.5).subs(X, 4), ((Float("nan")*X)**0.5).subs(X, 4), ((
 for q, x in [(Rational(9384, 3007), 0.46938775510204084), (Rational(9051, 5681), 2.306122448979592), (Rational(2, 3), 2.5),
              (Rational(5, 7), -1.5), (Rational(3, 11), 7.0), (Rational(3, 11), -3.0), (Rational(10, 3), 0.5)]:
     print(float(q**x).hex(), float(((q*X)**x).subs(X, 1)).hex())
+print(((X**1e-200)**1e-200).subs(X, 0), ((X**Rational(1, 10**400))**1e300).subs(X, 0), ((X**(10**400))**0.5).subs(X, 1),
+      ((1e15*X)**20.0).subs(X, 1e-20), (((2.0**500*X)**2.0) - 2.0**-200).subs(X, 2.0**-600), (1.1*X)**40.0,
+      Rational(7, 3)**31.0, (Rational(7, 3)*X)**-31.0)
