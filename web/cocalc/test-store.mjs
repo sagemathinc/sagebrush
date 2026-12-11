@@ -1109,6 +1109,112 @@ for (const eventFirst of [false, true]) {
   ok(t.p.count("read") === reads + 1 && err === null, "and no more reads; sign-out clears");
   t.store.close();
 }
+// #5651: reopened before the copy is 24 h old, the file left unchanged: one read once it is confirms the copy
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  t.store.close();
+  t.c.now += H;
+  const drafts = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "t1", now: () => t.c.now });
+  const store = new CocalcProjectStore({ files: t.p.files, session: t.s, path: "hw/lab1.ipynb", env: t.c.env, drafts });
+  await store.load(); await t.c.settle();
+  const reads = t.p.count("read");
+  await t.c.advance(CHECK_VISIBLE_MS * 3);
+  ok(t.p.count("read") === reads && !!(await kv.get(drafts.recoveryKey)), "reopened: no reads before the copy is 24 h old");
+  t.c.now += 24 * H; await t.c.advance(CHECK_VISIBLE_MS * 5); await t.c.settle();
+  let err = null;
+  try { await store.clearOrigin(); } catch (e) { err = e; }
+  ok(t.p.count("read") === reads + 1 && !(await kv.get(drafts.recoveryKey)) && err === null, "reopened: one read after 24 h confirms the copy; sign-out clears");
+  store.close();
+}
+// (a store opening the same project's file, on the same kv, clock and session: a reopen in tab `tab`)
+async function reopen(t, tab = "t1", path = "hw/lab1.ipynb") {
+  const drafts = new Drafts({ kv: t.kv, project: "p1", path, tab, now: () => t.c.now });
+  const store = new CocalcProjectStore({ files: t.p.files, session: t.s, path, env: t.c.env, drafts });
+  await store.load(); await t.c.settle();
+  return { drafts, store };
+}
+const clears = async (store) => { try { await store.clearOrigin(); return null; } catch (e) { return e.code; } };
+// a Codex review: another notebook whose path begins with this one's and ":" keeps its copy, even when its text matches
+{
+  const kv = memKv();
+  const sha = (await project(nb("x = 1")).files.read()).sha256;
+  const other = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb:b.ipynb", tab: "t9", now: () => 0 });
+  await other.saved(docOf("x = 1"), sha, "r1", Infinity, 0);
+  const t = await openWithDrafts(kv);
+  const reads = t.p.count("read");
+  t.c.now += 25 * H; await t.c.advance(CHECK_VISIBLE_MS * 5); await t.c.settle();
+  ok(t.p.count("read") === reads && !!(await kv.get(other.recoveryKey)) && (await clears(t.store)) === "UNCONFIRMED_RECOVERY", "a.ipynb's unchanged file never confirms a.ipynb:b.ipynb's copy");
+  t.store.close();
+}
+// a Codex review: two tabs' copies of the same text, saved an hour apart: each is confirmed by a read after its own 24 h
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  t.store.close();
+  t.c.now += H;
+  const b = await reopen(t, "t2");
+  b.store.markEdited(); await b.store.save(docOf("mine")); await t.c.settle();
+  b.store.close();
+  t.c.now += H;
+  const r = await reopen(t, "t3");
+  const reads = t.p.count("read");
+  t.c.now += 22 * H; await t.c.advance(CHECK_VISIBLE_MS * 3);
+  ok(t.p.count("read") === reads + 1 && !(await kv.get(t.drafts.recoveryKey)) && !!(await kv.get(b.drafts.recoveryKey)), "two copies: the first's 24 h, one read confirms it; the second kept");
+  t.c.now += H; await t.c.advance(CHECK_VISIBLE_MS * 3);
+  ok(t.p.count("read") === reads + 2 && !(await kv.get(b.drafts.recoveryKey)) && (await clears(r.store)) === null, "two copies: the second's 24 h, one more read confirms it; sign-out clears");
+  r.store.close();
+}
+// a Codex review: the opening's scan for the copy's time interrupted (a storage error, a lapse and reconnect): tried again
+for (const how of ["storage", "reconnect"]) {
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  t.store.close();
+  t.c.now += H;
+  const r = await reopen(t);
+  let armed = true;
+  kv.onKeys = async () => {
+    if (!armed) return;
+    armed = false;
+    if (how === "storage") throw Object.assign(new Error("aborted"), { name: "AbortError" });
+    t.s.emit("authLapse"); t.s.emit("reconnected");
+  };
+  await t.c.advance(CHECK_VISIBLE_MS * 3);
+  const reads = t.p.count("read");
+  t.c.now += 24 * H; await t.c.advance(CHECK_VISIBLE_MS * 3);
+  ok(!armed && t.p.count("read") === reads + 1 && !(await kv.get(r.drafts.recoveryKey)) && (await clears(r.store)) === null, `scan interrupted (${how}): tried again, one read after 24 h confirms the copy`);
+  r.store.close();
+}
+// a Codex review: a slow scan for the copy's time never holds up the polling: an outside edit is still loaded at once
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  t.store.close();
+  t.c.now += H;
+  const r = await reopen(t);
+  const g = gated();
+  let held = false;
+  kv.onKeys = async () => { if (!held) { held = true; await g.gate; } };
+  await t.c.advance(CHECK_VISIBLE_MS);                      // (the scan starts, and waits)
+  const versions = t.p.count("versions");
+  t.p.edit(nb("theirs")); await t.c.advance(CHECK_VISIBLE_MS * 2);
+  ok(held && t.p.count("versions") > versions && r.store.diskText === nb("theirs"), "scan held: polling goes on, the outside edit loaded");
+  g.release(); await t.c.settle();
+  r.store.close();
+}
+// a Codex review: a draft kept under a tab id with ":" is still this path's, offered on reopen
+{
+  const kv = memKv();
+  const dead = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "tab:previous", now: () => 0 });
+  await dead.writeDraft(docOf("unsaved"), "x", 2);
+  const t = await openWithDrafts(kv, "me");
+  ok(t.offers.length === 1 && t.offers[0].drafts.length === 1 && t.offers[0].drafts[0].entry.doc.cells[0].code === "unsaved", "a tab id with \":\": its draft offered on reopen");
+  t.store.close();
+}
 // a move after 24 h: the confirming read waits for it to settle, then confirms on the new revision
 {
   const kv = memKv();
