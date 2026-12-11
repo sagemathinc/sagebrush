@@ -44,8 +44,20 @@ class _Props:
     _path = _names = _validators = None
 
     def __init__(self, values=None):
+        """plotly's constructor: its own properties first, in its (alphabetical) order, a None skipped, then each
+        other key (a path, or a name plotly hasn't) checked and set in turn, so line=dict(width=-8, bogus=7) is
+        the width's ValueError."""
         object.__setattr__(self, "_set", {})
-        _update(self, values)
+        rest = dict(values or {})
+        for name in sorted(self._names):
+            value = rest.pop(name, None)
+            if value is not None:
+                holder, name, node, path = _resolve(self, name)
+                _set(holder, name, value, False, path, node)
+        for key, value in rest.items():
+            _resolve(self, key, True)
+            holder, name, node, path = _resolve(self, key)
+            _set(holder, name, value, False, path, node)
 
     def __getattr__(self, name):
         if not name.startswith("_") and name in self._names:
@@ -111,17 +123,29 @@ _TRACE_VALIDATORS = {
     "x": _v.DataArray("x", "scatter3d"), "y": _v.DataArray("y", "scatter3d"), "z": _v.DataArray("z", "scatter3d")}
 
 
-def _key_path(key):
-    """plotly's key path: parts joined by '.', each split at its underscores (line_width is line.width) unless
-    it is a name that holds one."""
+def _split_piece(piece):
+    """one '.'-part of a key path, split at its underscores unless it is a name that holds one, each '-' read as
+    '_'"""
+    if "_" in piece[1:]:
+        for name in _UNDERSCORE_NAMES:
+            piece = piece.replace(name, name.replace("_", "-"))
+        return [p.replace("-", "_") for p in piece.split("_")]
+    return [piece.replace("-", "_")]
+
+
+def _key_path(key, check=False):
+    """plotly's key path: parts joined by '.' (an empty part, as in line..width, dropped), each split at its
+    underscores (line_width is line.width) unless it is a name that holds one, a '-' read as '_' and each part
+    read once more as plotly's own lookup reads it (line-width is line_width, so line.width).  Setting or reading a
+    key with no '.', '[' or '_' takes it whole, as plotly's fast path does: line-width passes plotly's check
+    (check=True) but is no property when it is set."""
+    if not check and not any(c in key for c in ".[_"):
+        return [key]
     parts = []
     for piece in key.split("."):
-        if "_" in piece[1:]:
-            for name in _UNDERSCORE_NAMES:
-                piece = piece.replace(name, name.replace("_", "-"))
-            parts.extend(p.replace("-", "_") for p in piece.split("_"))
-        else:
-            parts.append(piece)
+        if piece:
+            for p in _split_piece(piece):
+                parts.extend(_split_piece(p) if "_" in p else [p])
     return parts
 
 
@@ -133,11 +157,16 @@ def _class_path(parts):
     return ".".join(["scatter3d"] + parts[:-1] + ["".join(w[:1].upper() + w[1:] for w in parts[-1].split("_"))])
 
 
-def _resolve(obj, key):
+def _resolve(obj, key, check=False):
     """(the object holding key's last property or None where Sagebrush's plotly has none, that property's
     name, its node in _TREE, the path's names), checking each name against plotly's tree as plotly does: a name
-    plotly hasn't raises its ValueError.  obj is the trace, its line or its marker."""
-    parts = _key_path(key) if isinstance(key, str) else [key]
+    plotly hasn't raises its ValueError.  obj is the trace, its line or its marker.  check: plotly's check of the
+    path before any key is set (a path of no names, as '.', passes it), not the set's own reading of the key."""
+    parts = _key_path(key, check) if isinstance(key, str) else [key]
+    if not parts:
+        if check:
+            return None
+        raise ValueError("Invalid property path %r: it names no property" % (key,))
     if isinstance(obj, _Trace):
         node, prefix = _TREE, []
     else:
@@ -206,7 +235,7 @@ def _update(obj, values, overwrite=False):
     if values is None:
         return
     for key in values:
-        _resolve(obj, key)
+        _resolve(obj, key, True)
     for key in values:
         holder, name, node, path = _resolve(obj, key)
         _set(holder, name, values[key], overwrite, path, node)
@@ -249,7 +278,7 @@ class _Trace:
         items = [(k, v) for part in (dict1, kwargs) if part is not None for k, v in part.items()]
         for part in (dict1, kwargs):
             for key in part or ():
-                _resolve(self, key)
+                _resolve(self, key, True)
         first = [i for i, (k, _) in enumerate(items) if isinstance(k, str) and k in _COMPOUNDS]
         # (a path set to the value it already has records nothing in plotly's batch, so the compound's value stands)
         same = [i for i in range(len(items)) if i not in first and _unchanged(self, *items[i])]
