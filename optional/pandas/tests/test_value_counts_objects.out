@@ -402,3 +402,91 @@ Name: sample, dtype: float64
 ('count', 'int64', None, [('DecTrue', '1')], [3])
 == Decimal-then-int32-then-DecTrue
 ('count', 'int64', None, [('Decimal', '1'), ('int32', '1')], [2, 1])
+== descriptor-true-decimal-first
+([2], [False])
+== descriptor-notimplemented-decimal-first
+([1, 1], False)
+== descriptor-true-int32-first
+([2], [False])
+== descriptor-notimplemented-int32-first
+([1, 1], False)
+== DecStatic-then-int8
+('count', 'int64', None, [('DecStatic', '1')], [2])
+== int8-then-DecStatic
+('count', 'int64', None, [('int8', '1')], [2])
+== DecStatic-then-uint8
+('count', 'int64', None, [('DecStatic', '1')], [2])
+== uint8-then-DecStatic
+('count', 'int64', None, [('uint8', '1')], [2])
+== DecStatic-then-int32
+('count', 'int64', None, [('DecStatic', '1')], [2])
+== int32-then-DecStatic
+('count', 'int64', None, [('int32', '1')], [2])
+== DecStatic-then-int64
+('count', 'int64', None, [('DecStatic', '1')], [2])
+== int64-then-DecStatic
+('count', 'int64', None, [('int64', '1')], [2])
+== DecClass-then-int8
+('count', 'int64', None, [('DecClass', '1')], [2])
+== int8-then-DecClass
+('count', 'int64', None, [('int8', '1')], [2])
+== DecClass-then-uint8
+('count', 'int64', None, [('DecClass', '1')], [2])
+== uint8-then-DecClass
+('count', 'int64', None, [('uint8', '1')], [2])
+== DecClass-then-int32
+('count', 'int64', None, [('DecClass', '1')], [2])
+== int32-then-DecClass
+('count', 'int64', None, [('int32', '1')], [2])
+== DecClass-then-int64
+('count', 'int64', None, [('DecClass', '1')], [2])
+== int64-then-DecClass
+('count', 'int64', None, [('int64', '1')], [2])
+== DecStaticNotImplemented-then-int8
+('count', 'int64', None, [('DecStaticNotImplemented', '1'), ('int8', '1')], [1, 1])
+== int8-then-DecStaticNotImplemented
+('count', 'int64', None, [('int8', '1'), ('DecStaticNotImplemented', '1')], [1, 1])
+== DecStaticNotImplemented-then-uint8
+('count', 'int64', None, [('DecStaticNotImplemented', '1'), ('uint8', '1')], [1, 1])
+== uint8-then-DecStaticNotImplemented
+('count', 'int64', None, [('uint8', '1'), ('DecStaticNotImplemented', '1')], [1, 1])
+== DecStaticNotImplemented-then-int32
+('count', 'int64', None, [('DecStaticNotImplemented', '1'), ('int32', '1')], [1, 1])
+== int32-then-DecStaticNotImplemented
+('count', 'int64', None, [('int32', '1'), ('DecStaticNotImplemented', '1')], [1, 1])
+== DecStaticNotImplemented-then-int64
+('count', 'int64', None, [('DecStaticNotImplemented', '1'), ('int64', '1')], [1, 1])
+== int64-then-DecStaticNotImplemented
+('count', 'int64', None, [('int64', '1'), ('DecStaticNotImplemented', '1')], [1, 1])
+== DecLeaf-then-int8
+('count', 'int64', None, [('DecLeaf', '1'), ('int8', '1')], [1, 1])
+== int8-then-DecLeaf
+('count', 'int64', None, [('int8', '1')], [2])
+== DecLeaf-then-uint8
+('count', 'int64', None, [('DecLeaf', '1'), ('uint8', '1')], [1, 1])
+== uint8-then-DecLeaf
+('count', 'int64', None, [('uint8', '1')], [2])
+== DecLeaf-then-int32
+('count', 'int64', None, [('DecLeaf', '1'), ('int32', '1')], [1, 1])
+== int32-then-DecLeaf
+('count', 'int64', None, [('int32', '1')], [2])
+== DecLeaf-then-int64
+('count', 'int64', None, [('DecLeaf', '1'), ('int64', '1')], [1, 1])
+== int64-then-DecLeaf
+('count', 'int64', None, [('int64', '1')], [2])
+== DecSetBack-then-int8
+('count', 'int64', None, [('DecSetBack', '1'), ('int8', '1')], [1, 1])
+== int8-then-DecSetBack
+('count', 'int64', None, [('int8', '1')], [2])
+== DecSetBack-then-uint8
+('count', 'int64', None, [('DecSetBack', '1'), ('uint8', '1')], [1, 1])
+== uint8-then-DecSetBack
+('count', 'int64', None, [('uint8', '1')], [2])
+== DecSetBack-then-int32
+('count', 'int64', None, [('DecSetBack', '1'), ('int32', '1')], [1, 1])
+== int32-then-DecSetBack
+('count', 'int64', None, [('int32', '1')], [2])
+== DecSetBack-then-int64
+('count', 'int64', None, [('DecSetBack', '1'), ('int64', '1')], [1, 1])
+== int64-then-DecSetBack
+('count', 'int64', None, [('int64', '1')], [2])

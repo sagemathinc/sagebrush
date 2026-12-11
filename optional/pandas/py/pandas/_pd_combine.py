@@ -242,13 +242,20 @@ def _same_object(stored, v, Decimal):
     that pair is unequal too: pd.Series([Decimal(1), np.int32(1)],
     dtype=object) has two values, and the reverse order (NumPy's == passes
     a Python int to the Decimal) one. A subclass's own __eq__ is called as
-    it is."""
+    it is (_decimal_eq)."""
     if stored is v:
         return True
-    # (Decimal's own __eq__, read off a Decimal's type: a subclass that overrides it is called as it is)
-    if isinstance(v, np.integer) and isinstance(stored, Decimal) and type(stored).__eq__ is type(Decimal(0)).__eq__:
+    if isinstance(v, np.integer) and isinstance(stored, Decimal) and _decimal_eq(type(stored), Decimal):
         return False
     try:
         return bool(stored == v)
     except Exception:
         return False
+
+
+def _decimal_eq(cls, Decimal):
+    """Whether cls compares with Decimal's own __eq__ (inherited, or set to
+    it), looked up statically: a custom descriptor standing for __eq__ is
+    not invoked here, only by the comparison itself."""
+    from inspect import getattr_static
+    return getattr_static(cls, "__eq__", None) is getattr_static(Decimal, "__eq__")

@@ -180,3 +180,75 @@ case("DecTrue-then-int32-then-Decimal",
      lambda: counts(pd.Series([DecTrue("1"), np.int32(1), Decimal("1")], dtype=object).value_counts(sort=False)))
 case("Decimal-then-int32-then-DecTrue",
      lambda: counts(pd.Series([Decimal("1"), np.int32(1), DecTrue("1")], dtype=object).value_counts(sort=False)))
+
+
+# A custom descriptor standing for __eq__ is invoked by the comparison only (on the instance), never looked up on
+# the class first; staticmethod and classmethod __eq__ are overrides too; a subclass of a subclass, or one setting
+# __eq__ = Decimal.__eq__, still compares as Decimal does.
+def described(result):
+    calls = []
+
+    class Eq(object):
+        def __get__(self, obj, cls=None):
+            calls.append(obj is None)
+            return lambda other: result
+
+    class DecDescribed(Decimal):
+        __eq__ = Eq()
+        __hash__ = Decimal.__hash__
+
+    return DecDescribed, calls
+
+
+for first in (True, False):
+    def run_true(first=first):
+        cls, calls = described(True)
+        vals = [cls("1"), np.int32(1)] if first else [np.int32(1), cls("1")]
+        return pd.Series(vals, dtype=object).value_counts(sort=False).tolist(), calls
+    case("descriptor-true-%s" % ("decimal-first" if first else "int32-first"), run_true)
+
+    def run_notimpl(first=first):
+        cls, calls = described(NotImplemented)
+        vals = [cls("1"), np.int32(1)] if first else [np.int32(1), cls("1")]
+        return pd.Series(vals, dtype=object).value_counts(sort=False).tolist(), True in calls
+    case("descriptor-notimplemented-%s" % ("decimal-first" if first else "int32-first"), run_notimpl)
+
+
+class DecStatic(Decimal):
+    @staticmethod
+    def __eq__(a, b=None):
+        return True
+
+    __hash__ = Decimal.__hash__
+
+
+class DecClass(Decimal):
+    @classmethod
+    def __eq__(cls, other):
+        return True
+
+    __hash__ = Decimal.__hash__
+
+
+class DecStaticNotImplemented(Decimal):
+    @staticmethod
+    def __eq__(a, b=None):
+        return NotImplemented
+
+    __hash__ = Decimal.__hash__
+
+
+class DecLeaf(DecPlain):
+    pass
+
+
+class DecSetBack(Decimal):
+    __eq__ = Decimal.__eq__
+    __hash__ = Decimal.__hash__
+
+
+for cls in (DecStatic, DecClass, DecStaticNotImplemented, DecLeaf, DecSetBack):
+    for v in (np.int8(1), np.uint8(1), np.int32(1), np.int64(1)):
+        t = type(v).__name__
+        case("%s-then-%s" % (cls.__name__, t), lambda: counts(pd.Series([cls("1"), v], dtype=object).value_counts(sort=False)))
+        case("%s-then-%s" % (t, cls.__name__), lambda: counts(pd.Series([v, cls("1")], dtype=object).value_counts(sort=False)))
