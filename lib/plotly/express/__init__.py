@@ -674,9 +674,13 @@ except ImportError:  # (this file under CPython, loaded by path: the plain Attri
 
 def __getattr__(name):
     # (the module's own __getattr__, as before: plotly's message, a public name saying it is not in Sagebrush yet)
-    # (the name's own characters, as CPython's message: str.__str__, not a str subclass's __str__)
-    shown = str.__str__(name) if isinstance(name, str) else name
-    raise _missing("module 'plotly.express' has no attribute '%s'" % (shown,), name, __name__)
+    # (a str: its own characters, as CPython's message: str.__str__, not a subclass's __str__; type(), not
+    # isinstance, so a name's __class__ is never read; anything else, only by calling this directly: its repr, as before)
+    if issubclass(type(name), str):
+        msg = "module 'plotly.express' has no attribute '%s'" % (str.__str__(name),)
+    else:
+        msg = "module 'plotly.express' has no attribute %r" % (name,)
+    raise _missing(msg, name, __name__)
 
 
 try:

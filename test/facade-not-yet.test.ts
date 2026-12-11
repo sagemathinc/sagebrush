@@ -238,7 +238,11 @@ class Alias(str):
     def __str__(self): return "_alias"
 class Raises(str):
     def __str__(self): raise RuntimeError("render called")
-for name in (Alias("_missing"), Raises("_missing")):
+class ClassRaises:
+    @property
+    def __class__(self): raise RuntimeError("class read")
+    def __repr__(self): return "_from_repr"
+for name in (Alias("_missing"), Raises("_missing"), ClassRaises()):
     try:
         px.__getattr__(name)
     except AttributeError as e:
@@ -254,6 +258,8 @@ print(matplotlib.animation.__name__)
     `False module 'plotly.express' has no attribute 'can't': plotly.express.can't is not in Sagebrush yet (to find what is: sagebrush --search can't --mode python, or the search box)`,
     // (a str subclass's name: its own characters, never its __str__, as CPython's message)
     "True module 'plotly.express' has no attribute '_missing'", "True module 'plotly.express' has no attribute '_missing'",
+    // (not a str, only by calling the hook itself: its repr, as before, and its __class__ never read)
+    "True module 'plotly.express' has no attribute _from_repr",
     "matplotlib.animation", ""].join("\n"));
 });
 
