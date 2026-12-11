@@ -518,13 +518,16 @@ def _unchanged(trace, key, value):
     except (ValueError, NotImplementedError):
         return False
     if isinstance(current, _Props):
-        # (a whole line or marker: the same properties set)
-        if isinstance(value, dict) and all(isinstance(k, str) for k in value):
+        # (a whole line or marker: the same properties set, None as no properties; arrays compared as plotly's)
+        if value is None or (isinstance(value, dict) and all(isinstance(k, str) for k in value)):
             try:
                 value = type(current)(value)
             except Exception:
                 return False
-        return isinstance(value, type(current)) and value._set == current._set
+        try:
+            return isinstance(value, type(current)) and bool(_vals_equal(value._set, current._set))
+        except Exception:
+            return False
     try:
         return bool(_vals_equal(current, value))
     except Exception:

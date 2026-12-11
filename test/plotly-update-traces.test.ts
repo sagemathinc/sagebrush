@@ -206,3 +206,27 @@ run({"opacity": 0.3, "marker": {"size": 3, ("color",): "red"}})
     "",
   ].join("\n"));
 });
+
+test("update_traces: overwrite compares a whole line or marker as plotly does: arrays, and None as no properties (#5134)", () => {
+  // (each row checked against plotly 7.1.0)
+  const out = py(`
+import numpy as np, plotly.express as px
+for c in ([3, 4], [1, 2]):
+    for name in ("line", "marker"):
+        f = px.line_3d(x=[0, 1], y=[0, 1], z=[0, 1])
+        f.update_traces({name: {"color": np.array([1, 2])}}, overwrite=True)
+        f.update_traces({name: {"color": np.array(c)}}, opacity=0.5, overwrite=True)
+        print(getattr(f.data[0], name).color.tolist(), f.data[0].opacity)
+for init in ({}, {"width": 4}):
+    for v in (None, {}):
+        f = px.line_3d(x=[0, 1], y=[0, 1], z=[0, 1])
+        f.update_traces(line=init, overwrite=True)
+        f.update_traces({("line",): {"width": 8}, "line": v}, overwrite=True)
+        print(f.data[0].line.to_plotly_json())
+`);
+  assert.equal(out, [
+    "[3, 4] 0.5", "[3, 4] 0.5", "[1, 2] 0.5", "[1, 2] 0.5",
+    "{'width': 8}", "{'width': 8}", "{}", "{}",
+    "",
+  ].join("\n"));
+});
