@@ -209,3 +209,10 @@ for mode in ("rb", "r"):
     print(mode, f.readable(), f.writable())
     show("write " + mode, lambda: f.write(b"x" if mode == "rb" else "x"))
     f.close()
+print("== _blake2 (#6532)")
+import _blake2
+print(_blake2.blake2b is hashlib.blake2b, _blake2.blake2s is hashlib.blake2s, _blake2.blake2b.__module__, _blake2.blake2s.__name__)
+print(sorted(n for n in vars(_blake2) if not n.startswith("__")))
+print([(n, getattr(_blake2, n)) for n in sorted(vars(_blake2)) if n.isupper()])
+from _blake2 import blake2s as s2, BLAKE2S_MAX_DIGEST_SIZE
+print(s2(b"abc", digest_size=BLAKE2S_MAX_DIGEST_SIZE).hexdigest() == hashlib.blake2s(b"abc").hexdigest())
