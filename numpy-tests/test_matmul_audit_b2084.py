@@ -265,3 +265,68 @@ for cls in (InstancePriority, PropertyPriority, RaisingPriority, StrPriority, No
             print(cls.__name__, op, a is alias, r if isinstance(r, str) else show(r), show(alias))
         except Exception as e:
             print(cls.__name__, op, "%s: %s" % (type(e).__name__, e), a is alias, show(alias))
+
+# ---- a priority past the doubles (PyFloat_AsDouble's OverflowError) and any exception from reading it (SystemExit,
+# KeyboardInterrupt raised by the code itself) cleared as NumPy's PyErr_Clear clears it: the default priority, no
+# deferral. A float inf, and a __float__ giving inf, are numbers: they defer
+
+
+class HugePriority(Rmatmul):
+    __array_priority__ = 10 ** 400
+
+
+class HugeNegativePriority(Rmatmul):
+    __array_priority__ = -10 ** 400
+
+
+class HugeIndexPriority(Rmatmul):
+    class _Huge:
+        def __index__(self):
+            return 10 ** 400
+    __array_priority__ = _Huge()
+
+
+class InfPriority(Rmatmul):
+    __array_priority__ = float("inf")
+
+
+class FloatInfPriority(Rmatmul):
+    class _Inf:
+        def __float__(self):
+            return float("inf")
+    __array_priority__ = _Inf()
+
+
+class SystemExitPriority(Rmatmul):
+    @property
+    def __array_priority__(self):
+        raise SystemExit(3)
+
+
+class KeyboardInterruptPriority(Rmatmul):
+    @property
+    def __array_priority__(self):
+        raise KeyboardInterrupt
+
+
+class FloatRaisesPriority(Rmatmul):
+    class _Bad:
+        def __float__(self):
+            raise ValueError("no float")
+    __array_priority__ = _Bad()
+
+
+for cls in (HugePriority, HugeNegativePriority, HugeIndexPriority, InfPriority, FloatInfPriority, SystemExitPriority,
+            KeyboardInterruptPriority, FloatRaisesPriority):
+    for op in ("@", "@="):
+        a = np.arange(4).reshape(2, 2)
+        alias = a
+        try:
+            if op == "@":
+                r = a @ cls()
+            else:
+                a @= cls()
+                r = a
+            print(cls.__name__, op, a is alias, r if isinstance(r, str) else show(r), show(alias))
+        except BaseException as e:
+            print(cls.__name__, op, "%s: %s" % (type(e).__name__, e), a is alias, show(alias))

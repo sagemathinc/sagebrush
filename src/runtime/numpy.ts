@@ -27,6 +27,7 @@ import { admitHeap, nativeHost } from "./heap";
 import * as CR from "./crmath";
 import * as RK from "./rk";
 import { PyMemoryView } from "./memoryview";
+import { ctrlCTakenCount, takeCtrlC } from "./interrupt";
 
 const { T, raise, tuple, typeName, NotImplemented } = Obj;
 
@@ -739,22 +740,30 @@ function matmulDefers(o: any, inplace: boolean): "no" | "defer" | "none" {
   return arrayPriority(o) > 0 ? "defer" : "no";
 }
 // An object's __array_priority__ as NumPy's PyArray_GetPriority reads it: an attribute of the object (its own dict,
-// its class, a property), as a float (PyFloat_AsDouble: a number, or an object with __float__ or __index__); where
-// reading or converting it raises, or it is no number, the default priority (NPY_SCALAR_PRIORITY), below an array's
+// its class, a property), as a float (PyFloat_AsDouble: a number, or an object with __float__ or __index__, an int
+// past the doubles an OverflowError); where reading or converting raises anything (NumPy's PyErr_Clear: SystemExit
+// and KeyboardInterrupt the code raised included), or it is no number, the default priority (NPY_SCALAR_PRIORITY),
+// below an array's. Sagebrush's one difference: a real Stop (a Ctrl-C taken while the attribute was read, or one
+// pending after it) still propagates, as the KeyboardInterrupt it is
 function arrayPriority(o: any): number {
   const DEFAULT = -1000000;
-  const pyErr = (e: any) => Obj.isinstance(e, T.Exception);
+  const taken0 = ctrlCTakenCount();
+  const cleared = (e: any): number => {
+    if (!Obj.isinstance(e, T.BaseException) || ctrlCTakenCount() !== taken0) throw e;
+    if (takeCtrlC()) raise(T.KeyboardInterrupt);
+    return DEFAULT;
+  };
   let v: any;
   try {
     v = Obj.getattr(o, "__array_priority__");
   } catch (e) {
-    if (pyErr(e)) return DEFAULT;
-    throw e;
+    return cleared(e);
   }
   v = Obj.unbox(v);
   if (typeof v === "number") return v;
   if (typeof v === "boolean") return v ? 1 : 0;
-  if (typeof v === "bigint") return Number(v);
+  // (an int past the largest double: PyFloat_AsDouble's OverflowError, cleared)
+  if (typeof v === "bigint") return Number.isFinite(Number(v)) ? Number(v) : DEFAULT;
   if (v instanceof Obj.FloatBox) return v.v;
   const t = Obj.typeOf(v);
   if (Obj.lookupType(t, "__float__") === undefined && Obj.lookupType(t, "__index__") === undefined) return DEFAULT;
@@ -762,8 +771,7 @@ function arrayPriority(o: any): number {
     const f = Obj.unbox(Obj.callObj(T.float, [v]));
     return f instanceof Obj.FloatBox ? f.v : Number(f);
   } catch (e) {
-    if (pyErr(e)) return DEFAULT;
-    throw e;
+    return cleared(e);
   }
 }
 // A one-dimensional memoryview of numbers as np.asarray reads it: its items, in its format's dtype (null: not one)
