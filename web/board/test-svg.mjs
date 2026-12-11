@@ -168,6 +168,11 @@ if (process.env.UPDATE) console.log(JSON.stringify(got));
   const low2 = { nodes: [{ id: "squares", shape: "circle", w: 138, h: 138, text: "x  \n".repeat(5) + "■■■■■■■" }, { id: "under", shape: "stadium", w: 300, h: 128.7, text: fenced(6, "_".repeat(16)) }] };
   const lr = boardSvg(low2), lc = cutNotes(cleanDoc(low2), 0).map((n) => n.id);
   check(JSON.stringify(lr.overflow) === '["squares","under"]' && JSON.stringify(lc) === '["squares","under"]', "a text line or underscores clipped in a round note's bottom padding: said to be cut (render and check): " + JSON.stringify({ render: lr.overflow, check: lc }));
+  // (and only content too tall for its box is held to that: an "x" that fits a 200 x 37.8 stadium isn't said to be cut;
+  //  too tall, every line counts, a text line of squares above a low ASCII code line said to be cut)
+  const low3 = { nodes: [{ id: "fits", shape: "stadium", w: 200, h: 37.8, text: "x" }, { id: "above", shape: "circle", w: 130, h: 130, text: "■■■■■■■\n\n" + fenced(4, "0") }] };
+  const l3r = boardSvg(low3), l3c = cutNotes(cleanDoc(low3), 0).map((n) => n.id);
+  check(JSON.stringify(l3r.overflow) === '["above"]' && JSON.stringify(l3c) === '["above"]', "a round note that fits isn't said to be cut; a too-tall one's clipped text above a low code line is: " + JSON.stringify({ render: l3r.overflow, check: l3c }));
   const other = boardSvg({ nodes: [
     { id: "t300", shape: "circle", w: 300, h: 300, text: fenced(8, "日本語の表示例文を確認するために書") }, { id: "d250", shape: "circle", w: 250, h: 250, detail: fenced(8, "日本語の表示例文を確認するために書") },
     { id: "flags", shape: "circle", w: 200, h: 200, detail: fenced(8, "🇺🇸".repeat(12)) }, { id: "arabic", shape: "circle", w: 146, h: 146, text: fenced(6, "شُ".repeat(6)) },
