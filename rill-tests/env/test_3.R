@@ -544,3 +544,36 @@ as.list(e)
 e <- new.env()
 delayedAssign("a", stop("failed"), assign.env = e)
 eapply(e, function(x) x)
+#-- env3-codex2-break-in-argument
+for (i in 1:2) { exists({break; "x"}); cat("ran") }
+i
+#-- env3-codex2-next-in-argument
+for (i in 1:2) { exists({next; "x"}); cat("ran") }
+i
+#-- env3-codex2-invisible-argument
+x <- 1
+exists(invisible("x"))
+ls(all.names = invisible(TRUE))
+get(invisible("x"))
+#-- env3-codex2-as-environment-in-promise
+g <- function(z) z
+f <- function() { x <- 11; g(as.environment(-1)$x) }
+x <- 22
+f()
+#-- env3-codex2-topenv-empty-match
+environmentName(topenv(emptyenv(), matchThisEnv = emptyenv()))
+environmentName(topenv(new.env(parent = emptyenv()), matchThisEnv = emptyenv()))
+#-- env3-codex2-recursive-argument
+x <- 1
+f <- function(n) if (n == 0) "x" else { exists(f(n - 1)); "x" }
+f(180)
+#-- env3-tests-ls-name-error
+ls(stop("bad"), envir = globalenv())
+#-- env3-tests-ls-name-promise-error
+f <- function(x) ls(x, envir = globalenv())
+f(nope)
+#-- env3-tests-ls-name-break
+for (i in 1:2) { ls({break; 1}, envir = globalenv()); cat("ran") }
+i
+#-- env3-tests-ls-name-side-effect
+ls({cat("side\n"); 1})

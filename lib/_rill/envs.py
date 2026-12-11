@@ -58,15 +58,30 @@ def _arg(args, formal, default=None):
     return default
 
 
-def _forced(sess, args, order):
-    """The arguments of a builtin that reads them unevaluated (eval.UNEVALUATED), forced in R's order: those in
-    order only, so an argument R ignores (assign()'s immediate, pos beside envir) never runs."""
+def forcing(args, order):
+    """Steps forcing the arguments of a builtin that gets them as promises (eval.CALLBACK_DOTS), in R's order and
+    in the evaluator's own loop (a break, next or deep recursion in one is the evaluator's, never the host's): those
+    in order only, so an argument R ignores (assign()'s immediate, pos beside envir) never runs."""
     out = []
     for f in order:
         a = _arg(args, f)
-        if a is not None:
-            out.append((f, force_arg(sess, a) if isinstance(a, LazyArg) else a))
+        if a is None or a is MISSING:
+            continue
+        if isinstance(a, _Promise):
+            a = yield a
+        out.append((f, a))
     return out
+
+
+def framed(steps, call, name):
+    """Steps of a closure-in-R builtin: an error they raise themselves is under its name on Rscript's "Calls:" line
+    (R 4.5.3: f <- function() get("nosuch"); f() is "Calls: f -> get")."""
+    try:
+        return (yield from steps)
+    except RError as err:
+        if err.call is call and not err.frames:
+            err.frames = [name]
+        raise
 
 
 def _where_order(args, where="pos"):
@@ -450,10 +465,17 @@ def _primitive_pos(sess, x, call, what, error):
     """A position given to as.environment() or pos.to.env(), primitives: -1 is the environment the calling
     function was called from (R 4.5.3), an error at top level."""
     if isinstance(x, RVector) and x.type in ("integer", "double") and x.data == [-1]:
-        frame = _current(sess, what)
-        if frame is None:
-            raise RError("no enclosing environment", call)
-        return _caller(sess, frame)
+        # (the innermost function running, even while it forces a promise of its caller's: R 4.5.3,
+        # g(as.environment(-1)$x) inside f reads f's x)
+        _current(sess, what)
+        for konts in reversed(sess.stacks):
+            for i in range(len(konts) - 1, -1, -1):
+                k = konts[i]
+                if k[0] in ("closure", "closure_exit"):
+                    if i and konts[i - 1][0] == "callback":
+                        raise NotSupported("%s of -1 in a function a builtin called" % what)
+                    return k[2]
+        raise RError("no enclosing environment", call)
     return _frame(sess, x, call, what, error, "pos")
 
 
@@ -489,7 +511,11 @@ def _local(frame, frame_call, expr):
 # ---------------------------------------------------------------- assign, get and the others
 
 def assign(sess, call, args):
-    args = _forced(sess, args, ["x", "value"] + _where_order(args) + ["inherits"])
+    return Callback(framed(_assign(sess, call, args), call, "assign"), preserve_visibility=True)
+
+
+def _assign(sess, call, args):
+    args = yield from forcing(args, ["x", "value"] + _where_order(args) + ["inherits"])
     name, several = _name(_arg(args, "x"), call, "assign")
     if several:
         sess.warn("only the first element is used as variable name", call)
@@ -545,7 +571,11 @@ def _forced_value(sess, v, call):
 
 
 def get(sess, call, args):
-    args = _forced(sess, args, ["x"] + _where_order(args) + ["mode", "inherits"])
+    return Callback(framed(_get(sess, call, args), call, "get"))
+
+
+def _get(sess, call, args):
+    args = yield from forcing(args, ["x"] + _where_order(args) + ["mode", "inherits"])
     name, _ = _name(_arg(args, "x"), call, "get")
     mode = _mode(_arg(args, "mode"), call)
     inherits = _arg(args, "inherits")
@@ -557,7 +587,11 @@ def get(sess, call, args):
 
 
 def get0(sess, call, args):
-    args = _forced(sess, args, ["x"] + _where_order(args) + ["mode", "inherits", "ifnotfound"])
+    return Callback(framed(_get0(sess, call, args), call, "get0"))
+
+
+def _get0(sess, call, args):
+    args = yield from forcing(args, ["x"] + _where_order(args) + ["mode", "inherits", "ifnotfound"])
     name, _ = _name(_arg(args, "x"), call, "get0")
     mode = _mode(_arg(args, "mode"), call)
     inherits = _arg(args, "inherits")
@@ -696,10 +730,11 @@ def topenv(sess, call, args):
     if m is not None and m is not NULL and not isinstance(m, REnv):
         raise NotSupported("topenv(matchThisEnv =) of this kind of value")
     while frame is not None:
+        if frame is EMPTY_ENV.frame:
+            # (the empty environment is never one: R 4.5.3, topenv(emptyenv(), matchThisEnv = emptyenv()) is global)
+            break
         if frame is target or frame is BASE_ENV.frame:
             return _env(frame)
-        if frame is EMPTY_ENV.frame:
-            break
         if isinstance(frame, SpecialFrame):
             raise NotSupported("topenv() of an environment on the search path")
         frame = frame.parent
@@ -1129,6 +1164,6 @@ ENTRIES = {"new.env": new_env, "list2env": list2env, "as.environment": as_enviro
            "environmentName": environment_name, "parent.env": parent_env, "topenv": topenv,
            "parent.frame": parent_frame, "nargs": nargs, "as.list": as_list, "eapply": eapply, "attach": attach,
            "detach": detach, "find": find_on_path, "pos.to.env": pos_to_env}
-for _name_ in ("new.env", "list2env", "assign", "get", "get0", "mget", "delayedAssign", "environmentName", "parent.env",
-               "topenv", "parent.frame", "attach", "detach", "find"):
+for _name_ in ("new.env", "list2env", "mget", "delayedAssign", "environmentName", "parent.env", "topenv",
+               "parent.frame", "attach", "detach", "find"):
     ENTRIES[_name_] = _closure(ENTRIES[_name_], _name_)

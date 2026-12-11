@@ -45,12 +45,11 @@ EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require"} | _T_F_DISTRIBU
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)
-CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply"}
+CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get", "get0", "exists", "ls"}
 LAZY_DOTS = {"outer", "rm", "with", "det", "aggregate"} | CALLBACK_DOTS
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
-UNEVALUATED = {"library", "require", "suppressPackageStartupMessages", "data", "local", "delayedAssign", "assign", "get",
-               "get0", "exists", "ls", "attach", "detach"}
+UNEVALUATED = {"library", "require", "suppressPackageStartupMessages", "data", "local", "delayedAssign", "attach", "detach"}
 UNFORCED = object()
 EMPTY_DOT = object()
 

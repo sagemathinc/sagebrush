@@ -67,31 +67,53 @@ def _target(sess, call, args, what):
     return envs._bindings(sess, frame, what), frame
 
 
-def _ls_args(sess, call, args):
-    """ls()'s arguments, read unevaluated (eval.UNEVALUATED) and forced in order.  A name that doesn't evaluate
-    is R's warning and is ignored when envir is given (R 4.5.3: ls(frobnicate, envir = globalenv()))."""
-    from .eval import force_arg
-    out = []
-    for f, a in args:
-        if f == "name":
-            try:
-                out.append((f, force_arg(sess, a)))
-            except RError:
-                if _arg(args, "envir") is None:
-                    raise NotSupported("ls() of a name that isn't a variable")
-                from .fmt import deparse
-                from .library import _quote
-                sess.warn("%s converted to character string" % _quote(sess, deparse(a.expr)), call)
-        else:
-            out.append((f, force_arg(sess, a)))
-    return out
+# (the value a name's tryCatch() handler gives: the name raised an R error)
+_FAILED = object()
+
+
+def _caught(sess):
+    """function(e) <_FAILED>: the handler ls() gives tryCatch() for its name."""
+    from .eval import _Literal
+    from .parse import parse
+    from .values import Lang, RClosure
+    closure = sess.evaluate(parse("function(e) NULL")[0])
+    d = closure.definition
+    return RClosure(Lang(d.fn, [d.args[0], (None, _Literal(_FAILED))], d.attrs), closure.signature, None)
+
+
+def _name_arg(sess, call, args):
+    """ls(name): evaluated in the evaluator's loop under tryCatch(), so a break or next in it is the loop's.  An R
+    error is R's warning, and the name is ignored when envir is given (R 4.5.3: ls(stop("bad"), envir =
+    globalenv()) is character(0) with "'stop("bad")' converted to character string").  Returns args with the
+    name's value, or without it."""
+    from .eval import Callback, _Promise
+    from .values import Lang, sym
+    a = _arg(args, "name")
+    if not isinstance(a, _Promise):
+        return args
+    v = yield Callback.in_environment(Lang(sym("tryCatch"), [(None, a.expr), ("error", _caught(sess))]),
+                                      envs._env(a.env))
+    if v is not _FAILED:
+        return [(f, v if f == "name" else x) for f, x in args]
+    if _arg(args, "envir") is None:
+        raise NotSupported("ls() of a name that raises an error")
+    from .fmt import deparse
+    from .library import _quote
+    sess.warn("%s converted to character string" % _quote(sess, deparse(a.expr)), call)
+    return [(f, x) for f, x in args if f != "name"]
 
 
 def ls(sess, call, args):
     for name, _ in args:
         if name not in ("name", "pos", "envir", "all.names", "pattern", "sorted"):
             raise NotSupported("ls() with the argument %s" % (name or "given by position"))
-    args = _ls_args(sess, call, args)
+    from .eval import Callback
+    return Callback(envs.framed(_ls(sess, call, args), call, "ls"))
+
+
+def _ls(sess, call, args):
+    args = yield from _name_arg(sess, call, args)
+    args = yield from envs.forcing(args, ["name", "pos", "envir", "all.names", "pattern", "sorted"])
     a = _arg(args, "all.names")
     every = False if a is None else _flag(a, "all.names")
     a = _arg(args, "sorted")
@@ -166,8 +188,13 @@ def exists(sess, call, args):
     for name, _ in args:
         if name not in ("x", "inherits", "envir", "where", "mode"):
             raise NotSupported("exists() with %s" % name)
-    # (read unevaluated, eval.UNEVALUATED: where beside envir never runs, R 4.5.3)
-    args = envs._forced(sess, args, ["x"] + envs._where_order(args, "where") + ["mode", "inherits"])
+    from .eval import Callback
+    return Callback(envs.framed(_exists(sess, call, args), call, "exists"))
+
+
+def _exists(sess, call, args):
+    # (arguments as promises, eval.CALLBACK_DOTS: where beside envir never runs, R 4.5.3)
+    args = yield from envs.forcing(args, ["x"] + envs._where_order(args, "where") + ["mode", "inherits"])
     x = _arg(args, "x")
     inh = _arg(args, "inherits")
     inherits = True if inh is None else _flag(inh, "inherits")
