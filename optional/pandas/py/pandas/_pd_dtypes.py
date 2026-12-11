@@ -21,7 +21,7 @@ is in the 0.x subset (NotImplementedError), rather than another dtype.
 
 import numpy as np
 
-__all__ = ["StringDtype", "STR", "SMALL_INTS", "INTS", "FLOATS", "is_missing", "infer", "resolve_dtype"]
+__all__ = ["StringDtype", "STR", "SMALL_INTS", "INTS", "FLOATS", "is_missing", "checknull", "infer", "resolve_dtype"]
 
 # (numpy's smaller integers: a column of one holds a numpy array of that dtype, as int64 does; astype gives them)
 SMALL_INTS = ("int8", "int16", "int32", "uint8", "uint16", "uint32")
@@ -108,6 +108,22 @@ def is_missing(v):
         return v != v
     if isinstance(v, np.floating):
         return bool(v != v)
+    return False
+
+
+def checknull(v, quiet=False):
+    """pandas' checknull (missing.pyx), as an object column's counts and
+    ranks read it: is_missing's values, and a complex NaN and a Decimal NaN
+    (compared with itself, so a signaling one raises, or sets the context's
+    InvalidOperation flag). quiet: a Decimal NaN found by is_nan(), which
+    signals nothing, for callers where pandas doesn't call checknull."""
+    if is_missing(v):
+        return True
+    if isinstance(v, (complex, np.complexfloating)):
+        return bool(v != v)
+    from decimal import Decimal
+    if isinstance(v, Decimal):
+        return v.is_nan() if quiet else v != v
     return False
 
 
