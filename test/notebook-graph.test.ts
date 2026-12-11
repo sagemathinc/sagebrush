@@ -231,19 +231,14 @@ test("output names: holds that close a circle with the edges: order() still give
 
 // ---- opaque cells (R, until R has a def/use analysis): every cell below one is its descendant
 
-// (the reference: the plain all-pairs rule, edge by edge, each checked for a cycle with the edges already there)
+// (the reference: the plain all-pairs rule: an opaque cell reaches every cell below it, and from each its dependents)
 function referenceClosures(cells: { id: string; code: string; analysis: any }[]): Map<string, string[]> {
   const plain = new NotebookGraph(cells.map((c) => ({ ...c, analysis: { ...c.analysis, opaque: undefined } })));
   const ids = cells.map((c) => c.id);
   const children = new Map(ids.map((id) => [id, new Set(plain.children(id))]));
-  const reach = (from: string, to: string) => {
-    const seen = new Set([from]), q = [from];
-    while (q.length) { const v = q.pop()!; if (v === to) return true; for (const c of children.get(v)!) if (!seen.has(c)) (seen.add(c), q.push(c)); }
-    return false;
-  };
   ids.forEach((id, i) => {
     if (!cells[i].analysis.opaque) return;
-    for (let j = i + 1; j < ids.length; j++) if (ids[j] !== id && !reach(ids[j], id)) children.get(id)!.add(ids[j]);
+    for (let j = i + 1; j < ids.length; j++) children.get(id)!.add(ids[j]);
   });
   const out = new Map<string, string[]>();
   for (const id of ids) {
@@ -302,7 +297,10 @@ test("opaque cells: the build stays cheap on long all-R pages (times are reporte
     // (each cell below one is its descendant; the edges are a chain, not every pair)
     assert.equal(g.closure(["c0"]).size, n);
     assert.equal(g.closure([`c${n - 2}`]).size, 2);
-    assert.ok(g.children("c0").size <= 1, "a chain on an all-R page");
+    // (invalidation edges, a chain: not dependency edges)
+    assert.equal(g.children("c0").size, 0);
+    assert.equal(g.invalidates("c0").size, 1);
+    assert.equal(g.parents("c1").size, 0);
     t.diagnostic(`${n} R cells: build ${build.toFixed(1)} ms, rerun from the first ${run.toFixed(1)} ms`);
   }
   // (for comparison: 4,000 Python cells no cell reads)

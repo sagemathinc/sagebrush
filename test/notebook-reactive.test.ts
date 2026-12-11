@@ -1218,8 +1218,8 @@ test("the names a fix of a name must not make: a name with any connector punctua
 // R cells (opaque until R has a def/use analysis: src/dataflow.ts): running one makes every R cell below it its
 // descendant, so a cell below never silently keeps a result from before it.  A toy R interpreter: `name <- value`
 // binds name, and a bare `name` shows its value.
-function rNotebook(codes: string[]) {
-  let cells: CellInfo[] = codes.map((code, i) => ({ id: `c${i}`, code, manual: false }));
+function rNotebook(codes: string[], manual: number[] = []) {
+  let cells: CellInfo[] = codes.map((code, i) => ({ id: `c${i}`, code, manual: manual.includes(i) }));
   const env = new Map<string, string>();
   const shown = new Map<string, string>();
   const log: string[] = [];
@@ -1274,6 +1274,28 @@ test("R: re-running a cell reruns the cells below it under autorun, and marks th
   assert.equal(three.shown.get("c2"), "[1] 3");
   // (running a lower cell doesn't rerun the cells above it)
   assert.deepEqual((await three.r.run(["c1"])).ran, ["c1", "c2"]);
+});
+
+test("R: running a cell doesn't run a stale manual cell above it (the cells above aren't its ancestors), nor does a failure above stop it", async () => {
+  // (x <- 10 has run; the manual cell x <- 11 above `x` is stale and was never run; running only `x` shows 10)
+  const nb = rNotebook(["x <- 10", "x <- 11", "x"], [1]);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.run(["c0"]);
+  assert.ok(nb.r.stale.has("c1"), "the manual cell is left stale");
+  nb.r.budget = 0;
+  nb.log.length = 0;
+  const rep = await nb.r.run(["c2"]);
+  assert.deepEqual(rep.ran, ["c2"]);
+  assert.deepEqual(nb.log, ["c2"]);
+  assert.equal(nb.shown.get("c2"), "[1] 10");
+  // (a cell that fails doesn't keep the cells below it from running: they don't wait on it)
+  const failing = rNotebook(["undefined_name", "y <- 2", "y"]);
+  failing.r.budget = Infinity;
+  await failing.r.load();
+  const all = await failing.r.run(["c0"]);
+  assert.deepEqual(all.ran, ["c0", "c1", "c2"]);
+  assert.equal(failing.shown.get("c2"), "[1] 2");
 });
 
 test("R's opaque cells leave Python notebooks as they were: a cell no other reads reruns nothing", async () => {

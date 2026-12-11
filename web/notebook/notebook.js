@@ -1483,9 +1483,9 @@ export function createNotebook(root, opts = {}) {
   // the analysis a worker's: opts.analyzer.analyze(code, mode))
   let reactiveOn = !!opts.reactive;
   let budget = opts.budget ?? 10000;
-  // (R: not reactive: lib/_rill has no def/use analysis yet, and R is never given to the Python analyzer; its cells run
-  // as a person runs them, as outside the reactive notebook)
-  const reactive = () => reactiveOn && !!kernel && !!opts.analyzer && !isR();
+  // (R too: until R has a def/use analysis its cells are opaque (src/dataflow.ts), so running one reruns every R cell
+  // below it, or marks it stale, and none keeps a result from before it)
+  const reactive = () => reactiveOn && !!kernel && !!opts.analyzer;
   const analyses = new Map(); // mode + code -> Promise<analysis>
   const cellById = (id) => cells().find((c) => c.id === id);
   // The scheduler of the interpreter's state: one per interpreter (kept on it).
@@ -1497,8 +1497,8 @@ export function createNotebook(root, opts = {}) {
       // cells it last saw, and it touches no other notebook's cells)
       const k = kernel;
       const shown = () => kernel === k;
-      // (runs only while the notebook is reactive: a run in flight when the page switched into R doesn't rerun its
-      // readers in R, which runs only what a person runs)
+      // (runs only while the notebook is reactive: a run in flight when the page turned reactivity off doesn't rerun
+      // its readers)
       const live = () => shown() && reactive();
       let lastCells = [];
       const baseHost = {

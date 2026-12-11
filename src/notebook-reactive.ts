@@ -1246,7 +1246,8 @@ export class Reactive {
   }
 
   private cancelDescendants(id: string, block: { by: string; why: "exception" | "error" | "interrupted" }, blockedBy: Map<string, typeof block>, order: string[]): void {
-    for (const d of this.graph.closure([id], { inclusive: false })) if (order.includes(d) && !blockedBy.has(d)) blockedBy.set(d, block);
+    // (only the cells depending on it: an opaque cell's invalidation edges make the cells below it rerun, not wait on it)
+    for (const d of this.graph.closure([id], { inclusive: false, invalidation: false })) if (order.includes(d) && !blockedBy.has(d)) blockedBy.set(d, block);
   }
 
   // The cells a run's follow-up round runs: in the action's first follow-up, every reader of a file it wrote and of an

@@ -747,6 +747,31 @@ try {
   await set(["x = 5;"]);
   r = await run(0);
   ok(JSON.stringify(r?.ran) === "[0,1]" && /y =\s+10/.test(await out(1)), `editing x reruns y = twice(x) only (${JSON.stringify(r?.ran)}, ${JSON.stringify(await out(1))})`);
+
+  // R (opaque cells until R has a def/use analysis): the reported case. Cell 1 `v <- 5`, cell 2 `v`; cell 1 becomes
+  // `v <- 939393` and is run: cell 2 reruns and shows it (autorun), or is marked stale (budget 0); it never keeps
+  // [1] 5 as if current
+  await fileNew();
+  await ev("sagebrush.notebook.setMode('r'); sagebrush.notebook.setBudget(Infinity); true");
+  // (switching into R starts R's interpreter: the notebook is reactive again once it is ready)
+  ok(await until("!!sagebrush.notebook.reactive && sagebrush.kernel?.ready", 30000), "an R notebook is reactive");
+  await set(["v <- 5", "v"]);
+  r = await run([0, 1]);
+  ok((await out(1)) === "[1] 5", `R: cell 2 shows v (${JSON.stringify(await out(1))}; ${JSON.stringify(r)})`);
+  await set(["v <- 939393"]);
+  r = await run(0);
+  ok(JSON.stringify(r?.ran) === "[0,1]" && (await out(1)) === "[1] 939393", `R, autorun: rerunning cell 1 reruns cell 2, which shows [1] 939393 (${JSON.stringify(await out(1))}; ${JSON.stringify(r)})`);
+  await ev("sagebrush.notebook.setBudget(0); true");
+  await set(["v <- 42"]);
+  r = await run(0);
+  ok(JSON.stringify(r?.ran) === "[0]" && JSON.stringify(r?.stale) === "[1]" && (await has(1, "stale")), `R, no autorun: cell 2 is marked stale, not left showing an old value as current (${JSON.stringify(r)})`);
+  r = await run(1);
+  ok((await out(1)) === "[1] 42" && !(await has(1, "stale")), `R: running the stale cell shows the new value (${JSON.stringify(await out(1))})`);
+  // (a failing R cell doesn't stop the ones below it: they don't wait on it)
+  await ev("sagebrush.notebook.setBudget(Infinity); true");
+  await set(["stop('oops')", "print(42L)"]);
+  r = await run(0);
+  ok(JSON.stringify(r?.ran) === "[0,1]" && (await out(1)) === "[1] 42", `R: a cell below a failing one still runs (${JSON.stringify(await out(1))}; ${JSON.stringify(r)})`);
 } catch (e) {
   ok(false, String(e?.stack ?? e));
 } finally {
