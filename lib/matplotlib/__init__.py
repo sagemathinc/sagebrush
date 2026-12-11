@@ -338,7 +338,10 @@ def _literal(text):
     # comments may follow) and is skipped inside them; '#' starts a comment to the line's end; a backslash before a
     # newline joins the lines (not as the text's end); a line starting a logical line may not be indented (a form feed
     # resets the column) unless it is blank (only a comment or a newline follows, after joined lines too); at most 200
-    # parentheses open (Python's SyntaxError past that)
+    # parentheses open (Python's SyntaxError past that); a NUL or a lone surrogate anywhere, a comment too, is refused
+    # (CPython's "source code string cannot contain null bytes" and its UTF-8 encoding error)
+    if any(c == "\x00" or "\ud800" <= c <= "\udfff" for c in text):
+        return _NOT_LITERAL
     text = text.lstrip(" \t")
     word = re.compile(r"(?:[0-9A-Za-z_.]|(?<=[eE])[-+])+")
     toks, depth, i, n, ended, bol, indent = [], 0, 0, len(text), False, True, False

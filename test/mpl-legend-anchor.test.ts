@@ -349,3 +349,24 @@ deep ValueError True
 2
 `);
 });
+
+test("rcParams' legend.loc strings with a NUL or a lone surrogate, even in a comment, refused as CPython does (Codex round 2 on #10780)", () => {
+  // (CPython 3.14's ast.literal_eval raises "source code string cannot contain null bytes" or a UTF-8 encoding error
+  // for these, and Matplotlib 3.11.1 a ValueError, keeping the location set before)
+  const out = py(`import matplotlib
+for v in ["((1 # \\x00\\n))", "(1,2)\\n# \\x00", "1\\x00", "1 # \\ud800", "(1, # \\udcff\\n2)", "1 # \\x01\\ue000"]:
+    matplotlib.rcParams["legend.loc"] = "upper left"
+    try:
+        matplotlib.rcParams["legend.loc"] = v
+        print(repr(v), repr(matplotlib.rcParams["legend.loc"]))
+    except ValueError as e:
+        print(repr(v), "ValueError", repr(matplotlib.rcParams["legend.loc"]))
+`);
+  assert.equal(out, `'((1 # \\x00\\n))' ValueError 'upper left'
+'(1,2)\\n# \\x00' ValueError 'upper left'
+'1\\x00' ValueError 'upper left'
+'1 # \\ud800' ValueError 'upper left'
+'(1, # \\udcff\\n2)' ValueError 'upper left'
+'1 # \\x01\\ue000' 1
+`);
+});
