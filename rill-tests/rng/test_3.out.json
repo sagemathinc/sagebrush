@@ -149,6 +149,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] FALSE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "invalid-populations",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n[1] 8\n[1] 7\n[1] 8\n[1] 7\n[1] 8\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"length(n) == 1L is not TRUE\"\n[1] \"length(n) == 1L is not TRUE\"\n[1] \"length(n) == 1L is not TRUE\"\n[1] \"invalid first argument\"\n[1] \"invalid 'size' argument\"\n[1] \"invalid first argument\"\n[1] \"invalid first argument\"\n[1] \"invalid first argument\"\n[1] \"invalid first argument\"\nnumeric(0)\n"
+  },
+  {
+   "id": "invalid-population-na-error",
+   "status": 1,
+   "stderr": "Error in if (useHash) { : missing value where TRUE/FALSE needed\nCalls: sample.int\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "invalid-population-length-error",
+   "status": 1,
+   "stderr": "Error in sample.int(c(3, 4)) : length(n) == 1L is not TRUE\nCalls: sample.int -> stopifnot\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/rng/test_3.R",

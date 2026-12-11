@@ -4328,3 +4328,47 @@ print(json.dumps([cold, warm, s.evaluate(parse("y")[0]).data, refused, bound]))
 `);
   assert.deepEqual(got, [[], ["_rill.data", "_rill.data.swiss"], [80.2], Array(8).fill("refused"), true]);
 });
+
+// (the Codex review of #12240) a .Random.seed that names another generator, or a position R reads outside the
+// state, is refused through the CLI, never a host traceback, and set.seed doesn't silently switch generators
+test("random numbers: other generators' states and positions outside the state are refused", () => {
+  for (const source of [
+    ".Random.seed <- 10400L; set.seed(1)",
+    ".Random.seed <- c(10400L, 1L, 2L, 3L); runif(1)",
+    "set.seed(1); s <- .Random.seed; s[2] <- -5L; .Random.seed <- s; runif(1)",
+    "set.seed(1); s <- .Random.seed; s[2] <- NA; .Random.seed <- s; rnorm(1)",
+  ]) {
+    const r = rill(source, ROOT);
+    assert.equal(r.status, 1, source);
+    assert.match(r.stderr, /doesn't support/, source);
+    assert.doesNotMatch(r.stderr, /Traceback/, source);
+  }
+});
+
+// (the Codex review of #12240) runif's and rnorm's parameters are recycled where they are, not copied: one draw
+// from a 262,144-element min holds well under a copy of it (8 MB as floats), on the host's CPython, whose
+// tracemalloc counts every allocation
+test("random numbers: parameters are read in place, never copied before the reservation", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill.eval import Session
+from _rill.parse import parse
+from _rill.values import RVector
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse("set.seed(1)")[0])
+s.globals["x"] = RVector("integer", list(range(1, 262145)))
+s.evaluate(parse("runif(1)")[0])
+s.evaluate(parse("set.seed(1)")[0])
+tracemalloc.start()
+v = s.evaluate(parse("runif(1, x, 262146)")[0])
+peak = tracemalloc.get_traced_memory()[1]
+tracemalloc.stop()
+print(json.dumps({"peak": peak, "value": repr(v.data[0])}))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 240000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.ok(got.peak < 1000000, `peak ${got.peak}`);
+  assert.equal(got.value, "69602.7684993858");
+});

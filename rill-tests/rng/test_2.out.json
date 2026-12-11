@@ -233,6 +233,72 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] TRUE\n[1] 10403     2\n[1] TRUE\n"
+  },
+  {
+   "id": "rnorm-probability-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf\n[1] 3\n"
+  },
+  {
+   "id": "n-too-large",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid arguments\"\n[1] \"invalid arguments\"\n[1] \"invalid arguments\"\n"
+  },
+  {
+   "id": "n-complex",
+   "status": 0,
+   "stderr": "Warning message:\nIn runif(2 + (0+1i)) : imaginary parts discarded in coercion\n",
+   "stdout": "[1] 0.2655087 0.3721239\n[1] 0.5728534\n"
+  },
+  {
+   "id": "na-words",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] NA\n[1] TRUE\n[1] 2\n"
+  },
+  {
+   "id": "set-seed-warns-for-character-state",
+   "status": 0,
+   "stderr": "Warning message:\nIn set.seed(1) :\n  '.Random.seed' is not an integer vector but of type 'character', so ignored\n",
+   "stdout": "[1]      10403        624 -169270483\n"
+  },
+  {
+   "id": "set-seed-warns-for-invalid-kind",
+   "status": 0,
+   "stderr": "Warning message:\nIn set.seed(1) : '.Random.seed[1]' is not a valid RNG kind so ignored\n",
+   "stdout": "[1]      10403        624 -169270483\n"
+  },
+  {
+   "id": "language-and-function-states",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In runif(1) :\n  '.Random.seed' is not an integer vector but of type 'symbol', so ignored\n2: In runif(1) :\n  '.Random.seed' is not an integer vector but of type 'closure', so ignored\n3: In runif(1) :\n  '.Random.seed' is not an integer vector but of type 'language', so ignored\n",
+   "stdout": "TRUE 10403 1 \nTRUE 10403 1 \nTRUE 10403 1 \n"
+  },
+  {
+   "id": "zero-state-keeps-kinds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 403   1\n"
+  },
+  {
+   "id": "removed-state-keeps-kinds",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10503   624\n"
+  },
+  {
+   "id": "params-checked-before-n",
+   "status": 1,
+   "stderr": "Error in runif(\"x\", \"y\") : invalid arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "params-checked-before-n-list",
+   "status": 1,
+   "stderr": "Error in rnorm(\"x\", list(1), -1) : invalid arguments\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/rng/test_2.R",
