@@ -88,3 +88,19 @@ class Observe:
 
 observed_bases = (Observe,)
 type('Observed', observed_bases, {})
+
+class SnapshotDict(dict):
+    def __iter__(self):
+        return super().__iter__()
+
+    def keys(self):
+        print('snapshot keys')
+        return ['__slots__']
+
+    def __getitem__(self, key):
+        self['extra'] = 1
+        return ('z',)
+
+
+C = type('Snapshot', (), SnapshotDict(__slots__=('x',)))
+print('z' in vars(C), 'extra' in vars(C))

@@ -496,11 +496,14 @@ function typeNewImpl(mcls: any, name: any, bases: any, ns: any, kw: Map<string, 
   const m = new Map<string, any>();
   // A dict subclass with its own iterator is copied through its mapping lookup.
   const direct = lookupType(typeOf(ns), "__iter__") === lookupType(T.dict, "__iter__");
-  for (const [k, v] of (ns as PyDict).$m) {
-    const key = dictKeyOf(ns, k);
-    const value = direct ? v : O.getitem(ns, key);
-    const plain = unbox(key);
-    m.set(typeof plain === "string" && dictGet(ns, plain) === v ? plain : key, value);
+  const copied = direct ? ns : new PyDict();
+  if (!direct) {
+    const keys = O.toArray(callObj(getattr(ns, "keys"), []));
+    for (const key of keys) dictSet(copied, key, O.getitem(ns, key));
+  }
+  for (const [k, v] of (copied as PyDict).$m) {
+    const key = dictKeyOf(copied, k), plain = unbox(key);
+    m.set(typeof plain === "string" && dictGet(copied, plain) === v ? plain : key, v);
   }
   const b = O.toArray(bases);
   let winner: PyType = mcls;
