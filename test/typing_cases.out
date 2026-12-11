@@ -130,3 +130,13 @@ True [('T', 'R'), ('T', 'R'), ('T', 'R'), ('T', 'R'), ('T', 'R'), ('T', 'R'), ('
 False []
 True [('D', 'A'), ('D', 'A'), ('D', 'A'), ('D', 'A'), ('D', 'A'), ('D', 'A'), ('D', 'A')]
 True [('B', 'A'), ('E', 'G')]
+(~T,) (~T,) A[int]
+A[int] ()
+TypeError non-default type parameter '~T' follows default type parameter
+(~T,) dict[int, ('G', (<class 'int'>,))]
+list[U] dict[str, int] tuple[U, ...]
+A[int] ()
+TypeError non-default type parameter '~T' follows default type parameter
+(~T,) dict[int, ('G', (<class 'int'>,))]
+list[U] dict[str, int] tuple[U, ...]
+dict[int, ('G', (<class 'int'>,))]

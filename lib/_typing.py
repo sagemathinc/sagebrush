@@ -556,7 +556,8 @@ def _type_param_default(tp):
 
 
 def _check_type_params(type_params):
-    if not type_params:
+    # (the tuple's own size, as CPython's PyTuple_GET_SIZE: not a subclass's __bool__ or __len__)
+    if type_params is None or not _items(type_params):
         return None
     default_seen = False
     for tp in _items(type_params):
@@ -930,7 +931,9 @@ def _unpack_args(item):
     for arg in _items(item) if isinstance(item, tuple) else (item,):
         if not isinstance(arg, type):
             subargs = _unpacked_tuple_args(arg)
-            if isinstance(subargs, tuple) and not (subargs and subargs[-1] is ...):
+            # (its real size and last item, as CPython's PyTuple_GET_SIZE and PyTuple_GET_ITEM; extended through its
+            # iterator, as CPython's list extend)
+            if isinstance(subargs, tuple) and not (_items(subargs) and _items(subargs)[-1] is ...):
                 newargs.extend(subargs)
                 continue
         newargs.append(arg)
@@ -952,9 +955,9 @@ def _tuple_index(params, arg):
 
 def _subs_tvars(obj, params, argitems):
     subparams = getattr(obj, "__parameters__", None)
-    if isinstance(subparams, tuple) and subparams:
+    if isinstance(subparams, tuple) and _items(subparams):
         subargs = []
-        for arg in subparams:
+        for arg in _items(subparams):
             iparam = _tuple_index(params, arg)
             if iparam >= 0:
                 param = params[iparam]
