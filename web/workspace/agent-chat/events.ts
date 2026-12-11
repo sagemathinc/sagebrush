@@ -57,6 +57,9 @@ export interface UserEntry {
   //  "rejected" are final)
   receipt?: "steering" | "delivered" | "queued" | "rejected";
   receipt_reason?: string;
+  // (what the page told the agent with it, in front of its text: what happened to the workspace's tasks since the
+  //  agent's last message (agents/delegate.ts taskNewsText); shown, folded, under the bubble)
+  context?: string;
   // (a steer still without a receipt when a turn ended: no longer said to be on its way)
   settled?: boolean;
 }

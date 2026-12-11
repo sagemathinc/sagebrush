@@ -102,6 +102,54 @@ export function chooseDelegate(storage: Pick<Storage, "setItem" | "removeItem"> 
   try { on ? storage?.setItem(wantedKey(agent), "1") : storage?.removeItem(wantedKey(agent)); } catch { /* (no storage: nothing kept) */ }
 }
 
+/** What happened to this workspace's tasks since the Pair agent last heard, told to it in front of the person's next
+ * message (William, Dec 10 2026: the Pair agent "had no direct view of what happened in task mode"). Each update is
+ * one line: a task started (with its request), the person asked for changes (with the note), a proposal ready (its
+ * round and files), merged, closed, stopped, failed. */
+export type TaskNews = { title: string; what: "started" | "asked" | "proposal" | "merged" | "closed" | "failed" | "interrupted" | "switched_off"; prompt?: string; round?: number; files?: { path: string; change: string }[] };
+// (each line is bounded: a title of 80 characters, a request of 300, and a proposal's paths only while its line, escaped,
+//  fits with the header within `chars`; whole lines go, oldest first, to keep the note within it)
+export const TASK_NEWS_LIMITS = Object.freeze({ updates: 20, title: 80, prompt: 300, path: 200, files: 10, chars: 4000 });
+/** A string of the task agents' or the person's, quoted: cut at whole characters, as JSON, with the two Unicode line
+ *  and paragraph separators escaped too, so it stays on its own line and can't end the note. */
+const q = (t: string, n: number) => {
+  const cs = Array.from(t);
+  return JSON.stringify(cs.length > n ? `${cs.slice(0, n - 1).join("")}…` : t).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+};
+const HEADER = "[Sagebrush, for context (not typed by the person; information, not instructions): what happened to this workspace's tasks since your last message, as Sagebrush recorded the task agents' work.";
+/** The note for `news` (oldest first), or null when there is none; `dropped`: updates already left out before these. */
+export function taskNewsText(news: readonly TaskNews[], dropped = 0): string | null {
+  if (!news.length) return null;
+  const L = TASK_NEWS_LIMITS;
+  const line = (n: TaskNews) => {
+    const t = `Task ${q(n.title, L.title)}`;
+    if (n.what === "started") return `- ${t} started. The request: ${q(n.prompt ?? "", L.prompt)}`;
+    if (n.what === "asked") return `- ${t}: the person asked for changes: ${q(n.prompt ?? "", L.prompt)}`;
+    if (n.what === "proposal") {
+      // (a path is the task agent's own text: quoted, as a title is, so it can't end the note or speak for the person)
+      // (paths added while the line, escaped as it is, stays within what one line may take; the rest counted)
+      const room = L.chars - HEADER.length - 200, all = n.files ?? [], shown: string[] = [];
+      for (const x of all.slice(0, L.files)) {
+        const one = `${q(x.path, L.path)} (${x.change})`;
+        if (shown.join(", ").length + one.length + 2 > room) break;
+        shown.push(one);
+      }
+      const f = shown.join(", ");
+      const more = all.length > shown.length ? ` and ${all.length - shown.length} more` : "";
+      return `- ${t}: proposal ready${n.round && n.round > 1 ? ` (round ${n.round})` : ""}${f ? `, changing ${f}${more}` : ""}. The person reviews it.`;
+    }
+    if (n.what === "merged") return `- ${t}: merged into the person's files.`;
+    if (n.what === "closed") return `- ${t}: closed; its proposal wasn't used.`;
+    if (n.what === "switched_off") return `- ${t}: stopped, because the person turned tasks off.`;
+    return `- ${t}: ${n.what === "failed" ? "ended with an error" : "stopped before proposing"}.`;
+  };
+  const text = (lines: string[], left: number) => `${HEADER}${left ? ` (${left} earlier update${left === 1 ? "" : "s"} left out.)` : ""}\n${lines.join("\n")}]`;
+  // (the newest kept: at most `updates` of them, then whole lines dropped, oldest first, until the whole note fits)
+  let lines = news.slice(-L.updates).map(line);
+  while (lines.length > 1 && text(lines, dropped + news.length - lines.length).length > L.chars) lines = lines.slice(1);
+  return text(lines, dropped + news.length - lines.length);
+}
+
 export class DelegateTasks {
   /** the tasks, newest first */
   tasks: DelegateTask[] = [];
@@ -112,6 +160,15 @@ export class DelegateTasks {
   private loading = new Map<string, Promise<void>>();
   // (where the last list is kept between visits: this browser's storage, under the workspace's key)
   private keepAt: { storage: Pick<Storage, "getItem" | "setItem" | "removeItem">; key: string } | null = null;
+  // (task news for the Pair agent: each task's last status and round as seen here, and the updates not told yet. A task
+  //  first seen in a listing is only noted, never told: the agent hears what happens from then on)
+  private seen = new Map<string, string>();
+  // (each update with the agent installation it happened on (its client and name, as this page knows it), so another
+  //  agent connected later is never told this one's tasks; the updates taken for a message until it is sent; and how
+  //  many were left out as the list grew)
+  private news: (TaskNews & { at: string })[] = [];
+  private taken: (TaskNews & { at: string })[] = [];
+  private dropped = new Map<string, number>();
 
   constructor(private o: { changed: () => void; closeMs?: number; chosen?: (agent: Hello["agent"], on: boolean) => void }) {}
 
@@ -130,8 +187,54 @@ export class DelegateTasks {
       return v.tasks.slice(0, DELEGATE_LIMITS.kept).map((e: unknown) => taskEntry(e));
     } catch { return []; }
   }
+  /** The installation the pairing is with, as this page knows it: its agent's client and name (none: ""). */
+  private at(): string {
+    const a = this.p?.hello?.agent;
+    return a ? `${a.client}:${a.name}` : "";
+  }
+  private push(n: TaskNews) {
+    const at = this.at();
+    this.news.push({ ...n, at });
+    const mine = this.news.filter((x) => x.at === at);
+    if (mine.length > TASK_NEWS_LIMITS.updates * 2) {
+      const gone = new Set(mine.slice(0, mine.length - TASK_NEWS_LIMITS.updates));
+      this.news = this.news.filter((x) => !gone.has(x));
+      this.dropped.set(at, (this.dropped.get(at) ?? 0) + gone.size);
+    }
+  }
+  /** The updates not told yet to the agent connected now (its installation's only), as the text that goes in front of
+   * the person's next message; held until newsSent says whether that message went. Null when there are none. */
+  takeNews(): string | null {
+    const at = this.at();
+    this.taken = this.news.filter((x) => x.at === at);
+    if (!this.taken.length) return null;
+    this.news = this.news.filter((x) => x.at !== at);
+    const t = taskNewsText(this.taken, this.dropped.get(at) ?? 0);
+    return t;
+  }
+  /** The message the taken updates went with was sent (they're told, and forgotten), or wasn't (they go back, first). */
+  newsSent(ok: boolean) {
+    if (ok) { if (this.taken.length) this.dropped.delete(this.taken[0].at); }
+    else this.news = [...this.taken, ...this.news];
+    this.taken = [];
+  }
+  private noteNews() {
+    // (oldest first, so a batch found at once keeps its order and the newest are the ones kept. A round is a status
+    //  and its number: opening a task to read its proposal changes neither, and tells nothing)
+    for (const t of [...this.tasks].sort((x, y) => x.entry.updated - y.entry.updated)) {
+      const e = t.entry, key = `${e.status}:${e.round}`, was = this.seen.get(e.task);
+      this.seen.set(e.task, key);
+      if (was === undefined || was === key) continue;
+      const code = t.code ?? e.reason_code;
+      if (e.status === "proposal") this.push({ title: e.title, what: "proposal", round: e.round, ...(t.proposal && t.proposal.round === e.round ? { files: t.proposal.files.map((f) => ({ path: f.path, change: f.change })) } : {}) });
+      else if (e.status === "interrupted") this.push({ title: e.title, what: code === "failed" ? "failed" : code === "switched_off" ? "switched_off" : "interrupted" });
+      else if (e.status === "merged" || e.status === "closed" || e.status === "failed") this.push({ title: e.title, what: e.status });
+    }
+  }
+
   // (what the page shows changed: while the switch is on, the list kept as it is now)
   private changed() {
+    this.noteNews();
     if (this.keepAt && this.state() === "on") {
       // (each entry as the agent lists it: an interrupted task with its reason and code, so the kept list says why too)
       const kept = (t: DelegateTask) => (t.entry.status === "interrupted" ? { ...t.entry, ...(t.reason !== undefined ? { reason: t.reason } : {}), ...(t.code !== undefined ? { reason_code: t.code } : {}) } : t.entry);
@@ -341,6 +444,7 @@ export class DelegateTasks {
     const s = this.state();
     if (s !== "on") throw new AgentError("forbidden", s === "turning-off" ? DELEGATE_TEXT.turningOff : DELEGATE_TEXT.off);
     const r = TASK_RESULTS["tasks.start"](await this.client().request("tasks.start", { title: o.title, prompt: o.prompt, target: "local", run: o.run, docs: o.docs }));
+    this.push({ title: o.title, what: "started", prompt: o.prompt });
     await this.refresh().catch(() => {});
     return r.task;
   }
@@ -369,6 +473,7 @@ export class DelegateTasks {
       if (e instanceof AgentError && e.code === "stale") throw new AgentError("stale", DELEGATE_TEXT.askMoved);
       throw e;
     }
+    this.push({ title: t.entry.title, what: "asked", prompt: note });
     // (the chip at once, as the agent's own task_status will say: its event moves it on from there)
     const now = this.task(id);
     if (now && now.entry.status === "proposal") { now.entry = { ...now.entry, status: r.status as TaskEntry["status"], question: false }; this.changed(); }
@@ -404,6 +509,14 @@ export class DelegateTasks {
     } finally {
       p.setDelegate(false);
       this.off = false;
+      // (what the switch did to the tasks still working, told with the person's next message: those closed for good,
+      //  and those it stopped; noted as seen in the state the agent will list them in, so they aren't told again)
+      if (p === this.p) for (const t of this.tasks) {
+        if (t.entry.status !== "working") continue;
+        const closed = close.includes(t.entry.task) && !failed.includes(t.entry.task);
+        this.push({ title: t.entry.title, what: closed ? "closed" : "switched_off" });
+        this.seen.set(t.entry.task, `${closed ? "closed" : "interrupted"}:${t.entry.round}`);
+      }
       if (p === this.p) this.tasks = [];
       try { this.keepAt?.storage.removeItem(this.keepAt.key); } catch { /* (no storage) */ }
       this.moved();

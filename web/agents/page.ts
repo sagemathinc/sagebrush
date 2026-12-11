@@ -169,6 +169,9 @@ let openArtifact: string | null = null;
 let fullscreen = false;
 
 const session = new ChatSession({
+  // (what happened to the tasks since the agent's last message, told in front of the person's next one: no round trip)
+  preface: () => delegateTasks?.takeNews() ?? null,
+  prefaceSent: (ok) => delegateTasks?.newsSent(ok),
   load() {
     try {
       return JSON.parse(localStorage.getItem(STORE) ?? "");

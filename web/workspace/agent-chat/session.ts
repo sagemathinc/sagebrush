@@ -1,6 +1,7 @@
 // The agents chat's conversation, apart from any page that draws it (the Agents page, and the chat panel to come): the
 // threads, the person's messages and their queue, the paired agent's turns and permission cards, and a scripted turn
 // where the page offers one. Drawing, persistence and the page's words are the host's, passed in.
+import { splitPreface, withPreface } from "./preface";
 import { apply, awayTurn, newThread, runningTurn, type Draft, type Thread, type Turn, type TurnEvent, type UserEntry } from "./events";
 import type { AgentPairing } from "../agent-pair";
 import { PermissionCards } from "../agent-cards";
@@ -36,6 +37,11 @@ export interface SessionHost {
   changed(all: boolean): void;
   /** a message didn't go to the agent: its queue is full, it's over the connection's limit, or the agent is gone */
   notSent(why: "full" | "over" | "disconnected"): void;
+  /** What to tell the agent in front of the person's next message, taken once (the Agents page: task updates since
+   *  its last message); none: null */
+  preface?(thread: Thread): string | null;
+  /** whether the message the last preface went with was sent (it's told), or not (it waits for the next message) */
+  prefaceSent?(ok: boolean): void;
   /** a chat.replay with a tag: the log mirror's (mirror.ts), never the display's. Without a host for it, dropped */
   tagged?(params: unknown, from?: AgentPairing): void;
 }
@@ -199,7 +205,8 @@ export class ChatSession {
     if (thread.title === "New chat") thread.title = text.split("\n")[0].slice(0, 48);
     if (mode === "steer") {
       // (into the running turn, never interrupting it: the agent's receipts say what became of it)
-      const sent = this.host.pairing()?.notifyWhy("chat.message", { conversation: thread.id, id: entry.id, author: "person", text: entry.text, steer: true });
+      const sent = this.host.pairing()?.notifyWhy("chat.message", { conversation: thread.id, id: entry.id, author: "person", text: this.prefaced(thread, entry), steer: true });
+      this.prefaceDone(entry, sent === "ok");
       if (sent !== "ok") {
         thread.entries.pop();
         this.host.notSent(this.host.pairing()?.link && sent === "full" ? "full" : this.host.pairing()?.link && sent === "over" ? "over" : "disconnected");
@@ -241,13 +248,32 @@ export class ChatSession {
     this.host.changed(true);
   }
 
+  /** The text the agent is sent for `entry`: what the page has to tell it first (task updates), then the person's
+   *  text, unless together they'd be over the protocol's bound. Taken here; prefaceDone says whether it went. */
+  private prefaced(thread: Thread, entry: UserEntry): string {
+    const pre = this.host.preface?.(thread) ?? null;
+    const all = pre ? withPreface(pre, entry.text) : null;
+    if (pre && all === null) { this.host.prefaceSent?.(false); return entry.text; }
+    if (pre) entry.context = pre;
+    return all ?? entry.text;
+  }
+  /** The message went (the note it carried is kept on it and told), or didn't (the note goes back for the next one, and
+   *  nothing on the entry says it was told). */
+  private prefaceDone(entry: UserEntry, ok: boolean) {
+    if (entry.context === undefined) return;
+    this.host.prefaceSent?.(ok);
+    if (!ok) delete entry.context;
+    this.save();
+  }
+
   private send(thread: Thread, entry: UserEntry) {
     if (this.readOnly(thread)) return;
     const pairing = this.host.pairing();
     if (this.live() && pairing) {
       this.mark(thread);
       this.liveRunning.add(thread.id);
-      const sent = pairing.notifyWhy("chat.message", { conversation: thread.id, id: entry.id, author: "person", text: entry.text });
+      const sent = pairing.notifyWhy("chat.message", { conversation: thread.id, id: entry.id, author: "person", text: this.prefaced(thread, entry) });
+      this.prefaceDone(entry, sent === "ok");
       if (sent !== "ok") {
         this.liveRunning.delete(thread.id);
         // (over a runner, each cause in its own words: a queue that's full now, or a message over the connection's limit)
@@ -425,7 +451,9 @@ export class ChatSession {
         const m = e.params as { id: string; text: string };
         // (a message the person sent from another tab: shown as sent; never queued again, never sent again)
         if (e.method === "chat.message" && !thread.entries.some((x) => x.kind === "user" && x.id === m.id)) {
-          thread.entries.push({ kind: "user", id: m.id, text: m.text, mode: (e.params as { steer?: unknown }).steer === true ? "steer" : "sent", time: Date.now() });
+          // (the person's own words, and apart from them the note the page put in front, if it did)
+          const sp = splitPreface(m.text);
+          thread.entries.push({ kind: "user", id: m.id, text: sp.text, ...(sp.context ? { context: sp.context } : {}), mode: (e.params as { steer?: unknown }).steer === true ? "steer" : "sent", time: Date.now() });
         }
       }
     }
