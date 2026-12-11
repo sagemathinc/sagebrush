@@ -1201,7 +1201,11 @@ newBuiltinModule("math", (m) => {
   fn(m, "trunc", intOr("__trunc__", Math.trunc));
   fn(m, "isfinite", (x: any) => Number.isFinite(F(x)));
   fn(m, "isinf", (x: any) => Math.abs(F(x)) === Infinity);
-  fn(m, "isnan", (x: any) => F(x) !== F(x));
+  // (x converted once: a __float__ with side effects is called once, as CPython's PyFloat_AsDouble)
+  fn(m, "isnan", (x: any) => {
+    const v = F(x);
+    return v !== v;
+  });
   // (CPython's math_isclose_impl: rel_tol and abs_tol keyword-only)
   const isclose = (a: any, b: any, relTol = 1e-9, absTol = 0.0) => {
     if (relTol < 0.0 || absTol < 0.0) raise(T.ValueError, "tolerances must be non-negative");
