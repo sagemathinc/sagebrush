@@ -11,8 +11,9 @@ const CLI = join(__dirname, "../src/cli.js");
 const CASES = join(ROOT, "test/resub_audit_cases.py");
 const OUT = join(ROOT, "test/resub_audit_cases.out");
 
+// (under a 96 MiB old space: a template of 2000 empty groups over 10,000 matches fits, as it must)
 test("re.sub templates, as CPython 3.14.10", () => {
-  assert.equal(execFileSync(process.execPath, [CLI, CASES], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }), readFileSync(OUT, "utf8"));
+  assert.equal(execFileSync(process.execPath, ["--max-old-space-size=96", CLI, CASES], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }), readFileSync(OUT, "utf8"));
 });
 
 test("resub_audit_cases.out is what CPython 3.14.10 prints", (t) => {

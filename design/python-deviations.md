@@ -103,8 +103,11 @@ Ruling: December 10, 2026 (a property of the host's libc set-up, not of datetime
 CPython's template parser reads a replacement template with a backslash by indexing it, one item at a time and lazily,
 so a str subclass's own `__getitem__` decides what the template says; and it caches compiled templates by equality, so
 an equal plain str compiled first decides it instead.  Sagebrush doesn't emulate either: such a template is refused
-with `NotImplementedError` rather than read from its str value, which would be a silently different result.  A
-template without a backslash is a literal, as in CPython, and `str(template)` reads the value.
+with `NotImplementedError` rather than read from its str value, which would be a silently different result; one
+whose `__getitem__` merely forwards to `str.__getitem__` is refused too, as Sagebrush can't tell the two apart.  The
+class's own `__getitem__` is found along its MRO, as type lookup finds it (a metaclass's attribute access and a
+descriptor's `__get__` unused).  A template without a backslash is a literal, as in CPython, and `str(template)` reads
+the value.
 
 | Input, with `class T(str): def __getitem__(self, i): ...` | CPython | Sagebrush |
 |---|---|---|

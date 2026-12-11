@@ -51,3 +51,35 @@ class BE(bytes):
 show("3 escaped bytes subclass: its own storage", lambda: re.sub(b'a', BE(rb'\n'), b'a'))
 show("1 empty groups", lambda: (re.subn(rb'()a', rb'\1' * 2000, b'a' * 10000), re.subn(r'()a', r'\1' * 2000, 'a' * 10000)))
 show("ok", lambda: (re.sub('(a)(b)', r'\2\1', 'ab'), re.subn('a', r'\g<0>\g<0>', 'aa')))
+# (round 2: the __getitem__ check by type lookup, a metaclass's attribute access unused; a callback's or a literal
+# template's bytearray-subclass exports taken at the join, all held until read; super().__buffer__; a refused simple
+# export never released)
+class Meta(type):
+    def __getattribute__(cls, name):
+        if name == '__getitem__': raise AttributeError('class lookup blocked')
+        return super().__getattribute__(name)
+class TM(str, metaclass=Meta): pass
+show("2 metaclass blocks class lookup", lambda: re.sub('a', TM(r'<\g<0>>'), 'a'))
+counter = [0]
+class BC(bytearray):
+    def __buffer__(self, flags): return memoryview(b'%d' % counter[0])
+def bump(m):
+    counter[0] += 1
+    return BC(b'2')
+show("3 callback results exported at the join", lambda: re.sub(b'a', bump, b'aa'))
+class BS(bytearray):
+    def __buffer__(self, flags): return super().__buffer__(flags)
+show("3 super().__buffer__", lambda: (re.sub(b'a', lambda m: BS(b'<a>'), b'a'), re.sub(b'a', BS(rb'<\g<0>>'), b'a')))
+active = set()
+class BA(bytearray):
+    def __buffer__(self, flags):
+        v = memoryview(b'%d' % (len(active) + 1))
+        active.add(id(v)); self.held = getattr(self, 'held', []) + [v]
+        return v
+    def __release_buffer__(self, view): active.discard(id(view))
+show("3 join exports held together", lambda: (re.sub(b'a', BA(b'x'), b'aa'), len(active)))
+log2 = []
+class BL(bytearray):
+    def __buffer__(self, flags): log2.append(flags); return memoryview(b'abcdef')[::2]
+    def __release_buffer__(self, v): log2.append('release')
+show("3 refused simple export not released", lambda: (re.sub(b'a', BL(b'x'), b'aa'), log2[:]))

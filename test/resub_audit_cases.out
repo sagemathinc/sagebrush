@@ -13,3 +13,8 @@
 3 escaped bytes subclass: its own storage b'\n'
 1 empty groups ((b'', 10000), ('', 10000))
 ok ('ba', ('aaaa', 2))
+2 metaclass blocks class lookup '<a>'
+3 callback results exported at the join b'22'
+3 super().__buffer__ (b'<a>', b'<a>')
+3 join exports held together (b'12', 0)
+3 refused simple export not released (b'aceace', [0, 284, 'release'])

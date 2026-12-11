@@ -826,7 +826,7 @@ function replOf(p: PyPattern, repl: any): Repl {
 // template by indexing it, lazily, and caches templates by equality, which Sagebrush doesn't emulate)
 function subclassText(repl: any): string {
   const v = repl.$v as string;
-  if (v.includes("\\") && getattr(typeOf(repl), "__getitem__") !== getattr(T.str, "__getitem__"))
+  if (v.includes("\\") && ownGetitem(typeOf(repl)))
     raise(T.NotImplementedError, `a template of ${typeName(repl)}, a str subclass with its own __getitem__, is not supported by re in Sagebrush: use str(template)`);
   return v;
 }
@@ -837,19 +837,20 @@ const ownBuffer = (repl: any): boolean => {
   const f = lookupType(typeOf(repl), "__buffer__");
   return f !== undefined && f !== lookupType(T.bytearray, "__buffer__");
 };
-// (one export through __buffer__(flags), its bytes copied, the view released after with __release_buffer__, as
-// PyObject_GetBuffer and PyBuffer_Release: flags 0 a contiguous buffer only (else BufferError), 284 (PyBUF_FULL_RO)
-// a strided one too)
-function exportBytes(repl: any, flags: number): Uint8Array {
+// (one export through __buffer__(flags), its bytes copied, as PyObject_GetBuffer: flags 0 a contiguous buffer only
+// (else BufferError, the view refused and never released, as slot_bf_getbuffer), 284 (PyBUF_FULL_RO) a strided one
+// too; the view given back by its release, PyBuffer_Release, when the caller is done with it)
+function acquireExport(repl: any, flags: number): { bytes: Uint8Array; release: () => void } {
   const view = O.lookupSpecial(repl, "__buffer__")(repl, flags);
   if (typeOf(view) !== T.memoryview) raise(T.TypeError, "__buffer__ returned non-memoryview object");
-  try {
-    const b = flags === 0 ? O.bufferViewOf(view) : O.bufferOf(view);
-    if (b === undefined) raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
-    return b.slice();
-  } finally {
-    releaseExport(repl, view);
-  }
+  const b = flags === 0 ? O.bufferViewOf(view) : O.bufferOf(view);
+  if (b === undefined) raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
+  return { bytes: b.slice(), release: () => releaseExport(repl, view) };
+}
+function exportBytes(repl: any, flags: number): Uint8Array {
+  const x = acquireExport(repl, flags);
+  x.release();
+  return x.bytes;
 }
 // (a bytes-like template's bytes: a bytearray subclass's through its own __buffer__ as _sre's pattern_subx takes
 // them: a simple export (flags 0, any failure cleared) to find a backslash; with none the template is literal, read
@@ -875,12 +876,18 @@ function subImpl(p: PyPattern, repl: any, string: any, count: any): [any, number
   // each replacement but a callable's None; the first of the wrong kind is
   // refused after every match is made, as the join does, by its place)
   let piece = 0, bad: { at: number; v: any } | null = null;
+  // (a bytearray subclass with its own __buffer__ exported at the join, as bytes.join's simple export: after every
+  // match and replacement callback, each export kept until all are read; its place in the output kept meanwhile)
+  const deferred: { at: number; v: any }[] = [];
   const add = (v: any) => {
     if (bad === null) {
       const text = p.isBytes ? undefined : typeof v === "string" ? v : v instanceof StrLayout ? (v.$v as string) : undefined;
-      // (a bytearray subclass's own __buffer__ read at each join, as bytes.join's simple export)
-      const b = p.isBytes && typeof v !== "string" && !(v instanceof StrLayout) ? (ownBuffer(v) ? exportBytes(v, 0) : O.bufferOf(v)) : undefined;
-      if (text !== undefined) out += text;
+      const own = p.isBytes && ownBuffer(v);
+      if (own) deferred.push({ at: out.length, v });
+      const b = !own && p.isBytes && typeof v !== "string" && !(v instanceof StrLayout) ? O.bufferOf(v) : undefined;
+      if (own) {
+        // (filled in at the join)
+      } else if (text !== undefined) out += text;
       else if (b !== undefined) out += Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
       else bad = { at: piece, v };
     }
@@ -926,6 +933,7 @@ function subImpl(p: PyPattern, repl: any, string: any, count: any): [any, number
     raise(T.TypeError, `sequence item ${at}: expected ${p.isBytes ? "a bytes-like object" : "str instance"}, ${typeName(v)} found`);
   }
   out += s.slice(last);
+  if (deferred.length > 0) out = joinExports(out, deferred);
   return [p.out(SP.checkSeams(out, seams)), k];
 }
 const advance = (s: string, i: number) => (i < s.length && s.charCodeAt(i) >= 0xd800 && s.charCodeAt(i) < 0xdc00 ? i + 2 : i + 1);
@@ -1172,4 +1180,29 @@ function releaseExport(exporter: any, view: any): void {
   } catch (e) {
     if (e === null || typeof e !== "object" || !isinstance(e, T.BaseException) || isinstance(e, T.KeyboardInterrupt)) throw e;
   }
+}
+
+
+// (the deferred exports joined as bytes.join joins them: each acquired in order and kept, then all read, then all
+// released in order; any error releases those acquired so far)
+function joinExports(out: string, deferred: { at: number; v: any }[]): string {
+  const held: { bytes: Uint8Array; release: () => void }[] = [];
+  try {
+    for (const d of deferred) held.push(acquireExport(d.v, 0));
+    let r = "", from = 0;
+    for (let i = 0; i < deferred.length; i++) {
+      const b = held[i].bytes;
+      r += out.slice(from, deferred[i].at) + Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
+      from = deferred[i].at;
+    }
+    return r + out.slice(from);
+  } finally {
+    for (const h of held) h.release();
+  }
+}
+// (a class whose __getitem__ is its own or a Python base's, found along its MRO as type lookup finds it, without a
+// metaclass's attribute access or a descriptor's __get__: a class statement's, not a builtin's)
+function ownGetitem(t: any): boolean {
+  for (const c of t.$mro) if (c.$dict.has("__getitem__")) return c.$heap === true;
+  return false;
 }
