@@ -1075,11 +1075,15 @@ def _lrw_liw(n, mxordn, mxords):
         raise error("Incorrect value for mxordn.")
     if mxords < 0:
         raise error("Incorrect value for mxords.")
-    # Each size is C int arithmetic: past 2**31-1 it wraps negative, too
-    # small for the core, which then reports illegal input (#5036).
+    # Each size is C int arithmetic: past 2**31-1 it wraps, too small for
+    # the core, which then reports illegal input. When the larger one is
+    # negative, allocating the workspace fails at once (#5036).
     wrap = lambda v: (v + 0x80000000) % 0x100000000 - 0x80000000
-    return max(wrap(20 + n*(mxordn + 1) + 3*n),
-               wrap(20 + n*(mxords + 1) + 3*n + n*n + 2)), 20 + n
+    lrw = max(wrap(20 + n*(mxordn + 1) + 3*n),
+              wrap(20 + n*(mxords + 1) + 3*n + n*n + 2))
+    if lrw < 0:
+        raise MemoryError()
+    return lrw, 20 + n
 
 
 # Ported from ODEPACK LSODA (public domain) / SciPy 1.18.1 (BSD-3):
