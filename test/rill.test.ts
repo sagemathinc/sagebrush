@@ -395,6 +395,41 @@ test("x[i] <- value keeps x's class, levels, units and dim, as R's [<- methods d
   }
 });
 
+// (#11159's review) the Codex review of the [<- methods: `[<-` by name on a one-way array drops its dim (`[[<-` keeps
+// it); a Date's empty value returns it before the subscripts are forced (and `[<-`(d, 2, numeric(0)) is R's missing
+// value); a factor's empty value keeps its codes; empty values, `[[<-` of a factor with two values and an unknown
+// integer level are under the method's call and frames; a long "Calls:" line is elided as R's.  The outputs are R's,
+// from black-box runs (R 4.3.3; the review's R 4.5.3 rows agree).
+test("x[i] <- value: one-way arrays by name, empty values and method diagnostics, as R's [<- methods", () => {
+  const cases: [string, string, string, number][] = [
+    ["d <- as.Date(0) + table(c(\"u\", \"v\")); d[\"v\"] <- 9L; is.array(d); names(d); x <- d - as.Date(0); x[[\"v\"]] <- 9; is.array(x)",
+     "[1] FALSE\n[1] \"u\" \"v\"\n[1] FALSE\n", "", 0],
+    ["y <- (as.Date(0) + table(c(\"u\", \"v\"))) - as.Date(0); y[\"v\"] <- 9; is.array(y); y[rep(FALSE, 3)] <- numeric(0); names(y)",
+     "[1] FALSE\n[1] \"u\" \"v\" \"\" \n", "", 0],
+    ["d <- as.Date(1:3); `[<-`(d, 2, numeric(0))",
+     "", "Error in `[<-.Date`(d, 2, numeric(0)) : \n  argument \"value\" is missing, with no default\nCalls: [<- -> [<-.Date\n", 1],
+    ["d <- as.Date(1:3); n <- 0; d[{n <- n + 1; 2}] <- numeric(0); n; d[stop(\"forced\")] <- numeric(0); d[2] <- list(); d",
+     "[1] 0\n[1] \"1970-01-02\" \"1970-01-03\" \"1970-01-04\"\n", "", 0],
+    ["f <- factor(c(\"a\", \"b\")); f[1:2] <- c(1L, 3L); as.integer(f); f[2:1] <- 2:1; f[1:2] <- c(5L, NA)",
+     "[1] NA NA\n", "Warning message:\nIn `[<-.factor`(`*tmp*`, 1:2, value = c(1L, 3L)) :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 2:1, value = 2:1) :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 1:2, value = c(5L, NA)) :\n  invalid factor level, NA generated\n", 0],
+    ["f <- factor(c(\"a\", \"b\")); f[rep(FALSE, 3)] <- character(0); typeof(f); f; f[] <- \"q\"",
+     "[1] \"integer\"\n[1] a    b    <NA>\nLevels: a b\n", "Warning message:\nIn `[<-.factor`(`*tmp*`, , value = \"q\") :\n  invalid factor level, NA generated\n", 0],
+    ["f <- factor(c(\"a\", \"b\")); f[1] <- character(0)",
+     "", "Error in x[...] <- m : replacement has length zero\nCalls: [<- -> [<-.factor\n", 1],
+    ["d <- as.Date(1:3) - as.Date(0); d[1] <- numeric(0)",
+     "", "Error in NextMethod(\"[<-\") : replacement has length zero\nCalls: [<- -> [<-.difftime -> NextMethod\n", 1],
+    ["f <- factor(c(\"a\", \"b\")); f[[1]] <- c(\"a\", \"z\")",
+     "", "Error in x[[...]] <- m : more elements supplied than there are to replace\nCalls: [[<- -> [[<-.factor\nIn addition: Warning message:\nIn `[[<-.factor`(`*tmp*`, 1, value = c(\"a\", \"z\")) :\n  invalid factor level, NA generated\n", 1],
+    ["f <- factor(c(\"a\", \"b\")); f[[1]] <- character(0)",
+     "", "Error in x[[...]] <- m : replacement has length zero\nCalls: [[<- -> [[<-.factor\n", 1],
+    ["a <- function() b(); b <- function() g(); g <- function() h(); h <- function() j(); j <- function() { d <- as.Date(1:3); d[c(NA, 1)] <- 1:2 }; a()",
+     "", "Error in NextMethod(.Generic) : \n  NAs are not allowed in subscripted assignments\nCalls: a ... g -> h -> j -> [<- -> [<-.Date -> .Date -> NextMethod\n", 1],
+  ];
+  for (const [src, stdout, stderr, status] of cases) {
+    assert.deepEqual(rill(src, ROOT), { stdout, stderr, status }, src);
+  }
+});
+
 // (the automatic Codex review of #3580 at 165286b7) array() and is.array() are found from R's namespace by
 // aggregate()'s default and formula methods, not a global binding of the same name; array as FUN returns more than one
 // value, which is refused, never the global function's value

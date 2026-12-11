@@ -990,6 +990,12 @@ class Session:
                 return None, st
             st["cur"] = st["steps"].pop(0)
             k = st["cur"][1]
+            if st["cur"][0] == "set" and st["levels"][k].fn.name == "[" and has_class(st["objs"][k], "Date") and \
+                    (st["new"] is NULL or (isinstance(st["new"], (RVector, RList)) and not st["new"].data)):
+                # (`[<-.Date` returns x for a value of length zero before its subscripts are forced, R 4.5.3:
+                # d[stop("e")] <- numeric(0) and d[2] <- list() leave d)
+                st["new"], st["cur"] = st["objs"][k], None
+                continue
             st["pending"] = list(range(1, len(st["levels"][k].args)))
             st["args"] = []
 
