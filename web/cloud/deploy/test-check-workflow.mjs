@@ -293,7 +293,7 @@ test("runner policy through the lint CLI itself: a protected cloud-selfhost.yml 
     writeFileSync(join(root, ".github/workflows/cloud-dev.yml"), real);
     // (what the CLI's ownership check reads besides: CODEOWNERS, the PROD workflow and the probe scripts)
     const repo = fileURLToPath(new URL("../../../", import.meta.url));
-    for (const f of [".github/CODEOWNERS", ".github/workflows/cloud-prod.yml", ".github/workflows/cloud-dev-tick.yml", ".github/workflows/cloud-dev-d1-inspect.yml", ".github/workflows/cloud-prod-d1.yml", ".github/workflows/cloud-dev-rollback.yml", "web/cloud/sync/dev-dbsize-probe.mjs", "web/cloud/sync/dev-purge-canary.mjs", "web/cloud/sync/size-fixture.mts"]) {
+    for (const f of [".github/CODEOWNERS", ".github/workflows/cloud-prod.yml", ".github/workflows/cloud-dev-tick.yml", ".github/workflows/cloud-dev-d1-inspect.yml", ".github/workflows/cloud-prod-d1.yml", ".github/workflows/cloud-dev-rollback.yml", ".github/workflows/cloud-entry.yml", "web/cloud/sync/dev-dbsize-probe.mjs", "web/cloud/sync/dev-purge-canary.mjs", "web/cloud/sync/size-fixture.mts"]) {
       mkdirSync(join(root, f, ".."), { recursive: true });
       cpSync(join(repo, f), join(root, f));
     }
@@ -673,4 +673,61 @@ test("the DEV rollback workflow: master only, hosted image, the environment and 
   // (the first checkout, rollback's)
   refusesRb(rbReal.replace("        with:\n          persist-credentials: false\n", "        with:\n          fetch-depth: 1\n"), /job rollback: 1 checkouts, 0 with persist-credentials: false/);
   refusesRb(rbOnce("    needs: rollback\n", ""), /job record doesn't need rollback/);
+});
+
+// ---- the per-project entry Worker's deploy (cloud-entry.yml, Dec 11 2026): checkEntry on the real file and its mutations
+import { checkEntry } from "./check-workflow.mjs";
+const enReal = readRepo(".github/workflows/cloud-entry.yml");
+const enOnce = (a, b) => {
+  assert.equal(enReal.split(a).length, 2, `once: ${a}`);
+  return enReal.replace(a, b);
+};
+// (the same text in the dev and the prod deploy job: the mutation in the prod one, the second)
+const enProd = (a, b) => {
+  assert.equal(enReal.split(a).length, 3, `twice: ${a}`);
+  const i = enReal.lastIndexOf(a);
+  return enReal.slice(0, i) + b + enReal.slice(i + a.length);
+};
+const refusesEn = (text, re) => {
+  const p = checkEntry(text);
+  assert.ok(p.some((x) => re.test(x)), `${re}: ${JSON.stringify(p)}`);
+};
+test("the entry Worker's deploy passes checkEntry, the CLI's list includes it, and every script its tokens reach is owned", () => {
+  assert.deepEqual(checkEntry(enReal), []);
+  const reader = (over) => (f) => (f in over ? over[f] : readRepo(f));
+  const p = cliProblems(reader({ ".github/workflows/cloud-entry.yml": enOnce("\npermissions: {}\n", "\n") }));
+  assert.ok(p.some((x) => /^cloud-entry\.yml: the workflow's permissions aren't \{\}/.test(x)), JSON.stringify(p));
+  assert.throws(() => cliProblems(reader({ ".github/workflows/cloud-entry.yml": null })), /cloud-entry\.yml isn't in the repository/);
+  assert.deepEqual(secretClosure(enReal, readRepo, ownedBy(readRepo(".github/CODEOWNERS"))), []);
+  assert.match(secretClosure(enReal, readRepo, () => false).join(), /job deploy-dev runs web\/cloud\/deploy\/cocalc-entry\.sh with its secrets/);
+  // (the Worker's own directory, its code, routes and wrangler lockfile, is owned too)
+  for (const f of ["web/cocalc-entry-worker/worker.mjs", "web/cocalc-entry-worker/wrangler.jsonc", "web/cocalc-entry-worker/package-lock.json"]) assert.ok(ownedBy(readRepo(".github/CODEOWNERS"))(f), f);
+});
+test("the entry Worker's deploy: triggers, the input, permissions, the lock: refused when loosened", () => {
+  refusesEn(enOnce("on:\n  workflow_dispatch:\n", "on:\n  push:\n  workflow_dispatch:\n"), /triggers aren't exactly workflow_dispatch/);
+  refusesEn(enOnce("        options: [dev, prod]\n", "        options: [dev, prod, both]\n"), /isn't a choice of exactly dev, prod/);
+  refusesEn(enOnce("        default: dev\n", "        default: prod\n"), /isn't a choice of exactly dev, prod, default dev/);
+  refusesEn(enOnce("\npermissions: {}\n", "\npermissions:\n  contents: write\n"), /permissions aren't \{\}/);
+  refusesEn(enOnce("cancel-in-progress: false", "cancel-in-progress: true"), /concurrency isn't group cloud-entry/);
+  refusesEn(enOnce("    permissions:\n      actions: read\n", "    permissions:\n      actions: write\n"), /job evidence's permissions aren't exactly actions: read/);
+  refusesEn(enOnce("    environment: prod\n    permissions:\n      contents: read\n", "    environment: prod\n    permissions:\n      contents: write\n"), /job deploy-prod's permissions/);
+  refusesEn(enOnce('          bun-version: "1.4.4"\n', '          bun-version: "1.4.4"\n          cache: true\n'), /a cache/);
+});
+test("the entry Worker's deploy: prod only after the dev evidence, master only, each token only in its own job's preflight and deploy", () => {
+  refusesEn(enOnce("    needs: [build, evidence]\n", "    needs: build\n"), /job deploy-prod needs build, not \[build, evidence\]/);
+  refusesEn(enOnce("    if: github.ref == 'refs/heads/master' && inputs.target == 'prod'\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n", "    if: inputs.target == 'prod'\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n"), /job evidence's if:/);
+  refusesEn(enOnce("    environment: prod\n", "    environment: dev\n"), /job deploy-prod's environment is dev, not prod/);
+  refusesEn(enOnce("    environment: dev\n", ""), /job deploy-dev's environment is none/);
+  refusesEn(enOnce("          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_WORKER_TOKEN }}\n          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n        run: bash web/cloud/deploy/cocalc-entry.sh preflight prod\n", "          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}\n          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n        run: bash web/cloud/deploy/cocalc-entry.sh preflight prod\n"), /job deploy-prod names the secret CF_DEV_WORKER_TOKEN/);
+  refusesEn(enOnce("        run: node web/cloud/deploy/core-wasm.mjs . --release\n", "        env:\n          T: ${{ secrets.CF_DEV_WORKER_TOKEN }}\n        run: node web/cloud/deploy/core-wasm.mjs . --release\n"), /job build names the secret CF_DEV_WORKER_TOKEN: it holds none/);
+  refusesEn(enOnce("        run: bash web/cloud/deploy/cocalc-entry.sh smoke dev\n", "        env:\n          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}\n        run: bash web/cloud/deploy/cocalc-entry.sh smoke dev\n"), /CF_DEV_WORKER_TOKEN isn't in exactly the preflight's and the deploy's env/);
+  // (no preflight: the deploy would be the first thing to meet a scope gap)
+  refusesEn(enOnce("        run: bash web/cloud/deploy/cocalc-entry.sh preflight prod\n", "        run: echo skipped\n"), /doesn't run cocalc-entry\.sh preflight, deploy and smoke prod, in that order/);
+  refusesEn(enOnce("        run: bash web/cloud/deploy/cocalc-entry.sh smoke prod\n", "        run: echo none\n"), /doesn't run cocalc-entry\.sh preflight, deploy and smoke prod/);
+});
+test("the entry Worker's deploy: unpinned actions, kept credentials, install scripts, an input in a script: refused", () => {
+  refusesEn(enReal.replace("actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0", "actions/download-artifact@v4"), /isn't pinned by a full commit sha/);
+  refusesEn(enReal.replace("      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n        with:\n          fetch-depth: 0\n          persist-credentials: false\n", "      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n        with:\n          fetch-depth: 0\n"), /job build: 1 checkouts, 0 with persist-credentials: false/);
+  refusesEn(enProd("(cd web/cocalc-entry-worker && npm ci --ignore-scripts)", "(cd web/cocalc-entry-worker && npm ci)"), /npm other than npm ci --ignore-scripts/);
+  refusesEn(enOnce("        run: bash web/cloud/deploy/cocalc-entry.sh smoke dev\n", "        run: bash web/cloud/deploy/cocalc-entry.sh smoke ${{ inputs.target }}\n"), /an event or input expression in a run: script/);
 });

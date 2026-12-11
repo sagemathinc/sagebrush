@@ -39,7 +39,8 @@
 //     no environment, no secret, every permission read or none (comments stripped; any other form refused), and no
 //     sudo, docker, service or container.
 // The PROD workflow, cloud-prod.yml, is checked by checkProd (below) on every run of the CLI, and the DEV rollback
-// workflow, cloud-dev-rollback.yml, by checkRollback.
+// workflow, cloud-dev-rollback.yml, by checkRollback, and the per-project entry Worker's deploy, cloud-entry.yml, by
+// checkEntry.
 //   node web/cloud/deploy/check-workflow.mjs [workflow.yml]
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
@@ -552,6 +553,97 @@ export function checkRollback(text) {
   return problems;
 }
 
+// The per-project entry Worker's deploy, cloud-entry.yml (Dec 11 2026), checked on its text:
+//   - workflow_dispatch its only trigger, with exactly the input target (a choice of exactly dev, prod; default dev);
+//     permissions: {}; its own concurrency group cloud-entry, never cancelling; no cache;
+//   - its jobs exactly build, evidence, deploy-dev, deploy-prod, each on master only, on a fixed GitHub-hosted image,
+//     with a timeout; evidence only for target prod; deploy-dev only for target dev, after build; deploy-prod only for
+//     target prod, after build and evidence;
+//   - build and evidence: no environment and no secret (build contents: read, evidence actions: read); deploy-dev:
+//     Environment dev and only the DEV Worker token; deploy-prod: Environment prod and only the PROD Worker token; each
+//     deploy job's permissions exactly contents: read;
+//   - in each deploy job, its token exactly in the env of the preflight step and of the deploy step (cocalc-entry.sh
+//     preflight, then deploy, of the job's own target), as CLOUDFLARE_API_TOKEN, and the smoke after them; npm only as
+//     npm ci --ignore-scripts;
+//   - every action pinned by a full commit sha, every checkout with persist-credentials: false, and no event or input
+//     expression in a run: script.
+export const ENTRY_JOBS = {
+  build: { if: "github.ref == 'refs/heads/master'", perms: ["contents: read"] },
+  evidence: { if: "github.ref == 'refs/heads/master' && inputs.target == 'prod'", perms: ["actions: read"] },
+  "deploy-dev": { if: "github.ref == 'refs/heads/master' && inputs.target == 'dev'", needs: "build", perms: ["contents: read"], env: "dev", secret: "CF_DEV_WORKER_TOKEN" },
+  "deploy-prod": { if: "github.ref == 'refs/heads/master' && inputs.target == 'prod'", needs: "[build, evidence]", perms: ["contents: read"], env: "prod", secret: "CF_PROD_WORKER_TOKEN" },
+};
+export function checkEntry(text) {
+  if (text === null) return ["cloud-entry.yml isn't in the repository"];
+  const problems = [];
+  const fail = (m) => problems.push(m);
+  const lines = text.split("\n");
+  const code = lines.filter((l) => !/^\s*#/.test(l)).join("\n");
+  const on = /\non:\n((?: {2}.*\n|\s*\n)+)/.exec(code)?.[1] ?? "";
+  const triggers = [...on.matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]);
+  if (triggers.join() !== "workflow_dispatch") fail(`its triggers aren't exactly workflow_dispatch: ${triggers.join(", ") || "none"}`);
+  const inputs = [...on.matchAll(/^ {6}([a-z_]+):$/gm)].map((m) => m[1]);
+  if (inputs.join() !== "target") fail(`its inputs aren't exactly target: ${inputs.join(", ") || "none"}`);
+  if (!on.includes("        type: choice\n") || !on.includes("        options: [dev, prod]\n") || !on.includes("        default: dev\n")) fail("the input target isn't a choice of exactly dev, prod, default dev");
+  if (!/\npermissions: \{\}\n/.test(code)) fail("the workflow's permissions aren't {}");
+  if (!/\nconcurrency:\n {2}group: cloud-entry\n {2}cancel-in-progress: false\n/.test(code)) fail("concurrency isn't group cloud-entry without cancelling");
+  if (/actions\/cache|^\s+cache:/m.test(code)) fail("a cache");
+  const start = lines.indexOf("jobs:");
+  if (start < 0) return [...problems, "no jobs:"];
+  const jobs = {};
+  let cur = null;
+  for (let i = start + 1; i < lines.length; i++) {
+    const m = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(lines[i]);
+    if (m) { cur = m[1]; jobs[cur] = []; continue; }
+    if (cur && !/^\s*#/.test(lines[i])) jobs[cur].push([i + 1, lines[i]]);
+  }
+  if (Object.keys(jobs).join() !== Object.keys(ENTRY_JOBS).join()) return [...problems, `its jobs aren't exactly ${Object.keys(ENTRY_JOBS).join(", ")}: ${Object.keys(jobs).join(", ")}`];
+  for (const [name, body] of Object.entries(jobs)) {
+    const want = ENTRY_JOBS[name];
+    const b = body.map(([, l]) => l);
+    const t = b.join("\n");
+    const ifs = b.filter((l) => /^ {4}if:/.test(l));
+    if (ifs.length !== 1 || ifs[0] !== `    if: ${want.if}`) fail(`job ${name}'s if: is ${JSON.stringify(ifs)}, not exactly ${want.if}`);
+    const needs = b.map((l) => /^ {4}needs: (.*)$/.exec(l)?.[1]).filter((x) => x !== undefined);
+    if (needs.join() !== (want.needs ?? "")) fail(`job ${name} needs ${needs.join() || "nothing"}, not ${want.needs ?? "nothing"}`);
+    if (!/^ {4}runs-on: ubuntu-\d\d\.\d\d$/m.test(t)) fail(`job ${name} doesn't run on a fixed GitHub-hosted image (runs-on: ubuntu-<version>)`);
+    if (!/^ {4}timeout-minutes: \d+$/m.test(t)) fail(`job ${name} has no timeout`);
+    const env = b.map((l) => /^ {4}environment: (.*)$/.exec(l)?.[1]).filter((x) => x !== undefined);
+    if (env.join() !== (want.env ?? "")) fail(`job ${name}'s environment is ${env.join() || "none"}, not ${want.env ?? "none"}`);
+    const pi = b.indexOf("    permissions:");
+    const perms = [];
+    for (let k = pi + 1; pi >= 0 && k < b.length && /^ {6}\S/.test(b[k]); k++) perms.push(b[k].trim());
+    if (JSON.stringify(perms) !== JSON.stringify(want.perms)) fail(`job ${name}'s permissions aren't exactly ${want.perms.join(", ")}: ${JSON.stringify(perms)}`);
+    let checkouts = 0, persistOff = 0;
+    for (const [n, l] of body) {
+      const uses = /^\s+(?:- )?uses: ([^\s#]+)/.exec(l)?.[1];
+      if (uses) {
+        if (!/^[\w.-]+\/[\w.\/-]+@[0-9a-f]{40}$/.test(uses)) fail(`line ${n}: ${uses} isn't pinned by a full commit sha`);
+        if (uses.startsWith("actions/checkout@")) checkouts++;
+      }
+      if (/^\s+persist-credentials: false\s*$/.test(l)) persistOff++;
+      for (const m of l.matchAll(/secrets\s*[.[]\s*['"]?([A-Za-z0-9_]+)/g)) if (m[1] !== want.secret || l !== `          CLOUDFLARE_API_TOKEN: \${{ secrets.${want.secret} }}`) fail(`line ${n}: job ${name} names the secret ${m[1]}: ${want.secret ? `only ${want.secret}, as CLOUDFLARE_API_TOKEN in a step's env` : "it holds none"}`);
+      // (a run: line, or a line of a run: block, which isn't a key: no event or input expression there)
+      if ((/^\s+(?:- )?run:/.test(l) || !/^\s+(?:- )?[A-Za-z_][\w-]*:/.test(l)) && /\$\{\{\s*(?:github\.event|inputs)\./.test(l)) fail(`line ${n}: an event or input expression in a run: script`);
+      if (/\bnpm (?:ci|install|i)\b/.test(l) && !/\bnpm ci --ignore-scripts\b/.test(l)) fail(`line ${n}: npm other than npm ci --ignore-scripts`);
+    }
+    if (checkouts !== persistOff) fail(`job ${name}: ${checkouts} checkouts, ${persistOff} with persist-credentials: false`);
+    if (!want.secret) continue;
+    // (the deploy job's steps: its token in exactly the preflight's and the deploy's env, in that order, the smoke after)
+    const steps = [];
+    for (const l of b) {
+      if (/^ {6}- /.test(l)) steps.push([l]);
+      else if (steps.length && !/^ {0,4}\S/.test(l)) steps.at(-1).push(l);
+    }
+    const at = (verb) => steps.findIndex((st) => st.includes(`        run: bash web/cloud/deploy/cocalc-entry.sh ${verb} ${want.env}`));
+    const pre = at("preflight"), dep = at("deploy"), smoke = at("smoke");
+    if (pre < 0 || !(pre < dep && dep < smoke)) fail(`job ${name} doesn't run cocalc-entry.sh preflight, deploy and smoke ${want.env}, in that order`);
+    const holds = steps.map((st, i) => (st.includes(`          CLOUDFLARE_API_TOKEN: \${{ secrets.${want.secret} }}`) ? i : -1)).filter((i) => i >= 0);
+    if (JSON.stringify(holds) !== JSON.stringify([pre, dep])) fail(`job ${name}: ${want.secret} isn't in exactly the preflight's and the deploy's env`);
+  }
+  return problems;
+}
+
 // token-check.mjs reads only: every fetch method is GET, no S3 client at all (r3: no R2 key), no write verb anywhere
 export function checkTokenScript(src) {
   const problems = [];
@@ -641,8 +733,9 @@ export function cliProblems(read, dev = read(".github/workflows/cloud-dev.yml"))
   p.push(...runnerPolicy(wf("cloud-selfhost.yml"), RUNNER_ALLOWED["cloud-selfhost.yml"]).map((x) => `cloud-selfhost.yml: ${x}`));
   p.push(...checkProd(wf("cloud-prod.yml")).map((x) => `cloud-prod.yml: ${x}`));
   p.push(...checkRollback(wf("cloud-dev-rollback.yml")).map((x) => `cloud-dev-rollback.yml: ${x}`));
+  p.push(...checkEntry(wf("cloud-entry.yml")).map((x) => `cloud-entry.yml: ${x}`));
   const owned = ownedBy(need(".github/CODEOWNERS"));
-  for (const n of ["cloud-dev.yml", "cloud-prod.yml", "cloud-selfhost.yml", "cloud-dev-d1-inspect.yml", "cloud-prod-d1.yml", "cloud-dev-rollback.yml"]) p.push(...secretClosure(wf(n), read, owned).map((x) => `${n}: ${x}`));
+  for (const n of ["cloud-dev.yml", "cloud-prod.yml", "cloud-selfhost.yml", "cloud-dev-d1-inspect.yml", "cloud-prod-d1.yml", "cloud-dev-rollback.yml", "cloud-entry.yml"]) p.push(...secretClosure(wf(n), read, owned).map((x) => `${n}: ${x}`));
   return p;
 }
 
