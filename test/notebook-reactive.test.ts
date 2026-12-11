@@ -5,6 +5,7 @@ import type { CellError } from "../src/notebook-graph";
 import type { WaveDecision } from "../src/wave-policy";
 import { Budget, BUDGET } from "../src/remote-approval";
 import { analyzeCell } from "../src/dataflow";
+import { analysisFromWire, analysisToWire } from "../src/analysis-wire";
 import { renameRedefinitions } from "../src/rename";
 
 // The reactive scheduler (src/notebook-reactive.ts) with a toy interpreter:
@@ -1212,4 +1213,79 @@ test("the names a fix of a name must not make: a name with any connector punctua
   const cells = codes.map((code, i) => ({ id: "c" + i, code, ...mod.renameFlags(analyzeCell(code), "x") }));
   const r = renameRedefinitions(cells, "x", mod.renameTaken(codes.map((code) => ({ code, analysis: analyzeCell(code) }))), "python", "_");
   assert.match(r!.get("c2")!, /return x_4\n/);
+});
+
+// R cells (opaque until R has a def/use analysis: src/dataflow.ts): running one makes every R cell below it its
+// descendant, so a cell below never silently keeps a result from before it.  A toy R interpreter: `name <- value`
+// binds name, and a bare `name` shows its value.
+function rNotebook(codes: string[]) {
+  let cells: CellInfo[] = codes.map((code, i) => ({ id: `c${i}`, code, manual: false }));
+  const env = new Map<string, string>();
+  const shown = new Map<string, string>();
+  const log: string[] = [];
+  const states = new Map<string, CellState>();
+  const r = new Reactive({
+    cells: () => cells,
+    analyze: async (code) => analyzeCell(code, "c", { mode: "r" }),
+    execute: async (id, code) => {
+      log.push(id);
+      const bind = /^\s*(\w+)\s*<-\s*(\S+)\s*$/.exec(code);
+      if (bind) env.set(bind[1], bind[2]);
+      else if (env.has(code.trim())) shown.set(id, `[1] ${env.get(code.trim())}`);
+      else return { ok: false, ms: 1 };
+      return { ok: true, ms: 1 };
+    },
+    forget: async () => {},
+    status: (id, s) => states.set(id, s),
+  });
+  return { r, shown, log, states, set(i: number, code: string) { cells[i] = { ...cells[i], code }; } };
+}
+
+test("R: re-running a cell reruns the cells below it under autorun, and marks them stale otherwise; none keeps an old result", async () => {
+  // (the reported case: cell 1 `v <- 5`, cell 2 `v`; cell 1 becomes `v <- 939393` and is re-run)
+  const auto = rNotebook(["v <- 5", "v"]);
+  auto.r.budget = Infinity;
+  await auto.r.load();
+  await auto.r.run(["c0"]);
+  assert.equal(auto.shown.get("c1"), "[1] 5");
+  auto.set(0, "v <- 939393");
+  auto.log.length = 0;
+  const rep = await auto.r.run(["c0"]);
+  assert.deepEqual(rep.ran, ["c0", "c1"]);
+  assert.equal(auto.shown.get("c1"), "[1] 939393");
+  assert.equal(auto.r.stale.size, 0);
+  // (not autorun: the cell below is marked stale, not left showing [1] 5 as if current)
+  const lazy = rNotebook(["v <- 5", "v"]);
+  lazy.r.budget = Infinity;
+  await lazy.r.load();
+  await lazy.r.run(["c0"]);
+  lazy.r.budget = 0;
+  lazy.set(0, "v <- 939393");
+  assert.deepEqual((await lazy.r.run(["c0"])).ran, ["c0"]);
+  assert.deepEqual([...lazy.r.stale], ["c1"]);
+  assert.equal(lazy.states.get("c1")?.state, "stale");
+  // (every R cell below is downstream, in page order, not only the next one)
+  const three = rNotebook(["v <- 1", "w <- 2", "v"]);
+  three.r.budget = Infinity;
+  await three.r.load();
+  await three.r.run(["c0"]);
+  three.set(0, "v <- 3");
+  assert.deepEqual((await three.r.run(["c0"])).ran, ["c0", "c1", "c2"]);
+  assert.equal(three.shown.get("c2"), "[1] 3");
+  // (running a lower cell doesn't rerun the cells above it)
+  assert.deepEqual((await three.r.run(["c1"])).ran, ["c1", "c2"]);
+});
+
+test("R's opaque cells leave Python notebooks as they were: a cell no other reads reruns nothing", async () => {
+  const nb = notebook(["a = 1", "b = 2", "print(a)"]);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.run(["c0"]);
+  assert.deepEqual((await nb.r.run(["c1"])).ran, ["c1"]);
+  assert.deepEqual((await nb.r.run(["c0"])).ran, ["c0", "c2"]);
+  assert.equal(analyzeCell("a = 1").opaque, undefined);
+  assert.equal(analyzeCell("v <- 5", "c", { mode: "r" }).opaque, true);
+  // (and the flag crosses from the analyzer worker to the page)
+  assert.equal(analysisFromWire(analysisToWire(analyzeCell("v <- 5", "c", { mode: "r" }))).opaque, true);
+  assert.equal(analysisFromWire(analysisToWire(analyzeCell("a = 1"))).opaque, undefined);
 });

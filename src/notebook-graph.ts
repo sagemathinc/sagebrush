@@ -150,6 +150,7 @@ export interface AnalysisView {
   readonly outputs?: SetView<string>;
   readonly mayShow?: boolean;
   readonly injects?: SetView<string>;
+  readonly opaque?: boolean;
 }
 const analysisViews = new WeakSet<object>();
 /** A private, read-only copy of an analysis (one already made is itself). */
@@ -165,6 +166,7 @@ export function analysisView(a: CellAnalysis | AnalysisView): AnalysisView {
     ...(a.outputs ? { outputs: new SetView(a.outputs) } : {}),
     ...(a.mayShow !== undefined ? { mayShow: a.mayShow } : {}),
     ...(a.injects ? { injects: new SetView(a.injects) } : {}),
+    ...(a.opaque ? { opaque: true } : {}),
   });
   analysisViews.add(v);
   return v;
@@ -373,6 +375,13 @@ export class NotebookGraph {
         for (let i = 0; i + 1 < us.length; i++) edge(us[i], us[i + 1]);
         for (const r of readers.get(name) ?? []) if (!us.includes(r)) for (const u of us) edge(u, r);
       }
+    }
+    // Opaque cells (ours): what an opaque cell defines and reads can't be known, so every cell below it on the page is
+    // its child, and nothing below it keeps a result from before it ran.  These edges point down the page; one that
+    // would close a cycle with a known edge up the page is left out, as for files below.
+    for (let i = 0; i < ids.length; i++) {
+      if (!this.nodes.get(ids[i])!.analysis?.opaque) continue;
+      for (let j = i + 1; j < ids.length; j++) if (!reaches(childrenOf, ids[j], ids[i])) edge(ids[i], ids[j]);
     }
     for (const scc of this.components((v) => childrenOf.get(v)!)) {
       if (scc.length > 1) for (const id of scc) addError(id, { kind: "cycle", cells: scc });
