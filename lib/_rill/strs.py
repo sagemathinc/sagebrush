@@ -85,6 +85,9 @@ def _short(vals):
 # "| __truncated__": 128 characters in all, as R 4.5.3's str() shows it (its nchar.max)
 STRING_MAX = 128
 STRING_KEPT = 111
+# (the fewest columns a truncated string takes: its kept characters are 1 or 2 columns each, so they take at least
+# STRING_KEPT - 1, and the quotes and "| __truncated__" take 17 more)
+TRUNCATED_MIN = STRING_KEPT - 1 + 17
 
 
 def _quoted(e):
@@ -125,8 +128,8 @@ def _values(v, nested, scipen, budget=None):
             out, used = [], 0
             for e in v.data:
                 # (its escaped width is at least its own display width, combining marks counting none, and the
-                # quotes: past the budget, it isn't shown, and isn't escaped)
-                if out and e is not None and used + min(fmt.width(e) + 2, STRING_MAX) + 1 > budget:
+                # quotes, or TRUNCATED_MIN when it is cut: past the budget, it isn't shown, and isn't escaped)
+                if out and e is not None and used + min(fmt.width(e) + 2, TRUNCATED_MIN) + 1 > budget:
                     break
                 s = _quoted(e)
                 w = fmt.width(s) + 1
@@ -278,7 +281,7 @@ def _string_bound(v, nested, budget=WIDTH):
     # counts its whole escaped length, which a zero-width string's marks can make far longer than its width)
     chars, used = max(budget, 0) + 4, 0
     for k, e in enumerate(v.data):
-        w = 3 if e is None else min(fmt.width(e) + 2, STRING_MAX) + 1
+        w = 3 if e is None else min(fmt.width(e) + 2, TRUNCATED_MIN) + 1
         if k and used + w > budget:
             break
         chars += 2 if e is None else _shown_bound(e)
