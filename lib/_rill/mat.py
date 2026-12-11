@@ -85,7 +85,8 @@ def _dimnames_arg(v, nr, nc, call):
         raise RError("length of 'dimnames' [%d] must match that of 'dims' [2]" % len(v.data), call)
     out = []
     for k, (part, n) in enumerate(zip(list(v.data) + [NULL] * (2 - len(v.data)), (nr, nc))):
-        if part is NULL or (isinstance(part, RVector) and not part.data):
+        # (an empty part, list() included, is NULL, R 4.5.3)
+        if part is NULL or (isinstance(part, (RVector, RList)) and not part.data):
             out.append(None)
             continue
         if not isinstance(part, RVector) or part.type != "character":
@@ -258,9 +259,12 @@ def _transposed(v):
     if d is None:
         d = (len(v.data), 1)
     nr, nc = d
-    rn, cn = dimnames(v) if dims(v) else (None, None)
+    shaped = dims(v) is not None
+    rn, cn = dimnames(v) if shaped else (None, None)
     data = v.data
-    return _make(v.type, [data[j * nr + i] for i in range(nr) for j in range(nc)], nc, nr, cn, rn)
+    # (a matrix's dimnames are kept even when both parts are NULL, R 4.5.3: t(matrix(1:4, 2, dimnames = list(NULL))))
+    keep = shaped and "dimnames" in v.attrs
+    return _make(v.type, [data[j * nr + i] for i in range(nr) for j in range(nc)], nc, nr, cn, rn, keep)
 
 
 def cross(sess, call, args, left):
