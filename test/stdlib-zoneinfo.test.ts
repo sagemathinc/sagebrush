@@ -37,6 +37,12 @@ const PYBASE: NodeJS.ProcessEnv = (() => {
   return e;
 })();
 const cpython = (file: string, env: Record<string, string> = {}) => run("python3", [...PY, TEST + file], env, PYBASE);
+// (how many zones CPython lists over a mode's TZPATH (-S: no tzdata package); 0 on a host with no zone files, as
+//  with an empty PYTHONTZPATH, where a test that needs the host's zones is skipped, saying so)
+const available = (py: Record<string, string> = {}) =>
+  Number(execFileSync("python3", [...PY, "-c", "import zoneinfo; print(len(zoneinfo.available_timezones()))"], { encoding: "utf8", env: { ...PYBASE, ...py } }).trim());
+const noZones = (py: Record<string, string> = {}, path = py.PYTHONTZPATH ?? process.env.PYTHONTZPATH) =>
+  `no zone files on this host's TZPATH (${path === undefined ? "the default" : path === "" ? "PYTHONTZPATH empty" : path})`;
 
 // TODO(python-core-semantics): Sagebrush cannot pickle getattr yet, which
 // ZoneInfo's pickles (getattr(ZoneInfo, "_unpickle")) need; until that
@@ -51,7 +57,10 @@ function same(got: string[], want: string[], what: string) {
   }
 }
 
-test("zoneinfo_api_cases.py under Node (the host's TZPATH, no tzdata): CPython's output", () => {
+test("zoneinfo_api_cases.py under Node (the host's TZPATH, no tzdata): CPython's output", (t) => {
+  // (its cases past the keys use zones such as America/New_York, which a host with no zone files doesn't have:
+  //  CPython and Sagebrush then both stop at the first with ZoneInfoNotFoundError, so there is nothing to compare)
+  if (!(available() > 0)) return t.skip(`${noZones()}: the cases' zones aren't there`);
   same(sagebrush("zoneinfo_api_cases.py"), cpython("zoneinfo_api_cases.py"), "zoneinfo_api_cases.py");
 });
 
@@ -76,8 +85,8 @@ for (const [mode, sb, py] of [
     // (every zone the mode's zone files have, as CPython lists them over the same TZPATH (-S: no tzdata package):
     //  the host's own count, or the pinned tzdata's; not a fixed number, which a host's slimmed zoneinfo (486 zones
     //  on a project box, without the legacy ones) fell under. A host with none is skipped, saying so)
-    const available = Number(execFileSync("python3", [...PY, "-c", "import zoneinfo; print(len(zoneinfo.available_timezones()))"], { encoding: "utf8", env: { ...PYBASE, ...py } }).trim());
-    if (!(available > 0)) return t.skip(`no zone files on this host's TZPATH (${py.PYTHONTZPATH ?? process.env.PYTHONTZPATH ?? "the default"}): nothing to sweep`);
+    const zones = available(py);
+    if (!(zones > 0)) return t.skip(`${noZones(py)}: nothing to sweep`);
     const { execFile } = await import("node:child_process");
     const go = (cmd: string, args: string[], env: Record<string, string>, base: NodeJS.ProcessEnv = process.env) =>
       new Promise<string>((ok, no) => execFile(cmd, args, { encoding: "utf8", env: { ...base, ...env }, maxBuffer: 256 << 20, timeout: 900000 }, (e, out) => (e ? no(e) : ok(out))));
@@ -86,8 +95,8 @@ for (const [mode, sb, py] of [
       Promise.all(shards.map((i) => go(process.execPath, [__dirname + "/../src/cli.js", TEST + "zoneinfo_sweep_cases.py"], { ...sb, ZI_SHARD: `${i}/${SHARDS}` }))),
       Promise.all(shards.map((i) => go("python3", [...PY, TEST + "zoneinfo_sweep_cases.py"], { ...py, ZI_SHARD: `${i}/${SHARDS}` }, PYBASE))),
     ]);
-    const zones = want.join("").split("\n").filter((l) => /^['"]/.test(l)).length;
-    assert.equal(zones, available, `the sweep covered ${zones} zones of the ${available} available`);
+    const swept = want.join("").split("\n").filter((l) => /^['"]/.test(l)).length;
+    assert.equal(swept, zones, `the sweep covered ${swept} zones of the ${zones} available`);
     same(got.join("").split("\n"), want.join("").split("\n"), `zoneinfo_sweep_cases.py ${mode}`);
   });
 
