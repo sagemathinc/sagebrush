@@ -695,6 +695,30 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"x\"\n"
+  },
+  {
+   "id": "env3-tests-ls-name-error",
+   "status": 0,
+   "stderr": "Warning message:\nIn ls(stop(\"bad\"), envir = globalenv()) :\n  ‘stop(\"bad\")’ converted to character string\n",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "env3-tests-ls-name-promise-error",
+   "status": 0,
+   "stderr": "Warning message:\nIn ls(x, envir = globalenv()) : ‘x’ converted to character string\n",
+   "stdout": "[1] \"f\"\n"
+  },
+  {
+   "id": "env3-tests-ls-name-break",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "env3-tests-ls-name-side-effect",
+   "status": 0,
+   "stderr": "",
+   "stdout": "side\ncharacter(0)\n"
   }
  ],
  "file": "rill-tests/env/test_3.R",

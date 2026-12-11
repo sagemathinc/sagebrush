@@ -67,22 +67,40 @@ def _target(sess, call, args, what):
     return envs._bindings(sess, frame, what), frame
 
 
-def _unbound_name(sess, call, args):
-    """ls(name)'s name, a symbol that isn't a variable: R's warning, and the name ignored when envir is given (R
-    4.5.3: ls(frobnicate, envir = globalenv())); looked up without evaluating anything.  Returns args without it."""
-    from .eval import _Promise
+# (the value a name's tryCatch() handler gives: the name raised an R error)
+_FAILED = object()
+
+
+def _caught(sess):
+    """function(e) <_FAILED>: the handler ls() gives tryCatch() for its name."""
+    from .eval import _Literal
+    from .parse import parse
+    from .values import Lang, RClosure
+    closure = sess.evaluate(parse("function(e) NULL")[0])
+    d = closure.definition
+    return RClosure(Lang(d.fn, [d.args[0], (None, _Literal(_FAILED))], d.attrs), closure.signature, None)
+
+
+def _name_arg(sess, call, args):
+    """ls(name): evaluated in the evaluator's loop under tryCatch(), so a break or next in it is the loop's.  An R
+    error is R's warning, and the name is ignored when envir is given (R 4.5.3: ls(stop("bad"), envir =
+    globalenv()) is character(0) with "'stop("bad")' converted to character string").  Returns args with the
+    name's value, or without it."""
+    from .eval import Callback, _Promise
+    from .values import Lang, sym
     a = _arg(args, "name")
-    if not (isinstance(a, _Promise) and isinstance(a.expr, Sym)):
+    if not isinstance(a, _Promise):
         return args
-    try:
-        sess._lookup(a.expr.name)
-        return args
-    except RError:
-        if _arg(args, "envir") is None:
-            raise NotSupported("ls() of a name that isn't a variable")
-        from .library import _quote
-        sess.warn("%s converted to character string" % _quote(sess, a.expr.name), call)
-        return [(f, v) for f, v in args if f != "name"]
+    v = yield Callback.in_environment(Lang(sym("tryCatch"), [(None, a.expr), ("error", _caught(sess))]),
+                                      envs._env(a.env))
+    if v is not _FAILED:
+        return [(f, v if f == "name" else x) for f, x in args]
+    if _arg(args, "envir") is None:
+        raise NotSupported("ls() of a name that raises an error")
+    from .fmt import deparse
+    from .library import _quote
+    sess.warn("%s converted to character string" % _quote(sess, deparse(a.expr)), call)
+    return [(f, x) for f, x in args if f != "name"]
 
 
 def ls(sess, call, args):
@@ -94,7 +112,7 @@ def ls(sess, call, args):
 
 
 def _ls(sess, call, args):
-    args = _unbound_name(sess, call, args)
+    args = yield from _name_arg(sess, call, args)
     args = yield from envs.forcing(args, ["name", "pos", "envir", "all.names", "pattern", "sorted"])
     a = _arg(args, "all.names")
     every = False if a is None else _flag(a, "all.names")

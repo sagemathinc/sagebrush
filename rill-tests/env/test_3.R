@@ -567,3 +567,13 @@ environmentName(topenv(new.env(parent = emptyenv()), matchThisEnv = emptyenv()))
 x <- 1
 f <- function(n) if (n == 0) "x" else { exists(f(n - 1)); "x" }
 f(180)
+#-- env3-tests-ls-name-error
+ls(stop("bad"), envir = globalenv())
+#-- env3-tests-ls-name-promise-error
+f <- function(x) ls(x, envir = globalenv())
+f(nope)
+#-- env3-tests-ls-name-break
+for (i in 1:2) { ls({break; 1}, envir = globalenv()); cat("ran") }
+i
+#-- env3-tests-ls-name-side-effect
+ls({cat("side\n"); 1})
