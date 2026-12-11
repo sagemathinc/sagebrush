@@ -535,11 +535,12 @@ _SPACE_NUMBERS = set("ekls")  # (padded with spaces unless a flag says otherwise
 
 
 def _strftime(fmt, tm):
-    """glibc's strftime in the C locale: flags _ - 0 ^ # (and +, taken as
-    0), a width, the E and O modifiers, and its conversions, each padded and
-    cased as glibc pads and cases it (checked against CPython 3.14 on glibc
-    2.39, every flag, width and modifier with every letter); a directive it
-    does not know is copied, padded to its width."""
+    """glibc's strftime in the C locale: flags _ - 0 ^ #, a width, the E
+    and O modifiers, and its conversions, each padded and cased as glibc
+    pads and cases it (checked against CPython 3.14 on glibc 2.39, every
+    flag, width and modifier with every letter); a directive it does not
+    know is copied, padded to its width (glibc 2.39 has no + flag: "%+8Y"
+    is copied as "%+8Y")."""
     out = []
     i, n = 0, len(fmt)
     while i < n:
@@ -551,7 +552,7 @@ def _strftime(fmt, tm):
         start = i
         i += 1
         pad, upcase, swapcase = None, False, False
-        while i < n and fmt[i] in "_-0^#+":
+        while i < n and fmt[i] in "_-0^#":
             f = fmt[i]
             if f == "^":
                 upcase = True
@@ -595,7 +596,7 @@ def _fill(s, width, ch):
 def _copied(s, width, pad, upcase):
     # (a directive copied, as glibc's bad_format: upper-cased by ^, padded
     # to its width with zeros for 0, else spaces, "-" too)
-    return _fill(s.upper() if upcase else s, width, "0" if pad in ("0", "+") else " ")
+    return _fill(s.upper() if upcase else s, width, "0" if pad == "0" else " ")
 
 
 def _number(value, digits, pad, width, space=False):
@@ -606,8 +607,8 @@ def _number(value, digits, pad, width, space=False):
     neg = value < 0
     body = str(-value if neg else value)
     sign = "-" if neg else ""
-    style = pad if pad in ("_", "-", "0", "+") else ("_" if space else "0")
-    if style in ("0", "+"):
+    style = pad if pad in ("_", "-", "0") else ("_" if space else "0")
+    if style == "0":
         return sign + body.zfill(max(digits, width) - len(sign))
     if style == "-":
         return _fill(sign + body, width, " ")
@@ -624,14 +625,14 @@ def _text(s, width, pad, upcase=False, swapcase=False, swap=None, zone=False):
         s = s.upper()
     if pad == "-" and zone:
         return s
-    return _fill(s, width, "0" if pad in ("0", "+") else " ")
+    return _fill(s, width, "0" if pad == "0" else " ")
 
 
 def _conversion(c, tm, pad, width, upcase, swapcase):
     year = tm["year"] + 1900
     hour12 = tm["hour"] % 12 or 12
     if c == "%":
-        return _fill("%", width, "0" if pad in ("0", "+") else " ")
+        return _fill("%", width, "0" if pad == "0" else " ")
     if c == "a":
         return _text(_WDAY[tm["wday"]], width, pad, upcase, swapcase, "upper")
     if c == "A":
