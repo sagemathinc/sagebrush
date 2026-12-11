@@ -2108,9 +2108,8 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
             if lab in dtype:
                 return _parsed_dtype(resolve_dtype(dtype[lab]))
             if pos[j] in dtype:
-                # (an object column by position is str: pandas keeps object only for a column its dtype names)
-                d = _parsed_dtype(resolve_dtype(dtype[pos[j]]))
-                return STR if d == "object" else d
+                # Object data is parsed without re-inference; nonmissing positional text becomes str below.
+                return _parsed_dtype(resolve_dtype(dtype[pos[j]]))
             return None
         return _parsed_dtype(resolve_dtype(dtype))
 
@@ -2290,6 +2289,15 @@ def _parse_rows(reader, header, names, index_col, usecols, na, dtype, nrows, ski
         index_col = None
         kept_labels = list(labels)
         keep = list(range(passed))
+    if count and isinstance(dtype, dict):
+        for k, j in enumerate(keep):
+            lab = labels[j]
+            inherited = lab not in dtype and j in renamed and renamed[j] in dtype
+            positional = lab not in dtype and not inherited and pos[j] in dtype
+            if (inherited or positional) and forced_for(j) == "object" and any(isinstance(v, str) for v in cols[k]._pd_values):
+                # Only explicitly named object columns retain object when text is present.
+                # An all-missing column retains object even for a positional or inherited dtype.
+                cols[k] = Column(STR, cols[k]._pd_values)
     empty_dt = None
     if count == 0:
         # (no rows: each column empty, of its forced dtype if it has one, else object, as pandas'; a dict dtype read

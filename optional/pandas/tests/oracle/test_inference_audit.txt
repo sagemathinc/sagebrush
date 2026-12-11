@@ -1,0 +1,42 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+'x\n1\n' {0: 'object'} ['str'] [['1']]
+'x\n1\n' {'x': 'object'} ['object'] [['1']]
+'x\n1\n' {'x.1': 'object'} ['int64'] [[1]]
+'x\n1\n' {'x': 'float'} ['float64'] [[1.0]]
+'x\nNA\n' {0: 'object'} ['object'] [[nan]]
+'x\nNA\n' {'x': 'object'} ['object'] [[nan]]
+'x\nNA\n' {'x.1': 'object'} ['float64'] [[nan]]
+'x\nNA\n' {'x': 'float'} ['float64'] [[nan]]
+'x,x\n1,2\n' {0: 'object'} ['str', 'int64'] [['1'], [2]]
+'x,x\n1,2\n' {'x': 'object'} ['object', 'str'] [['1'], ['2']]
+'x,x\n1,2\n' {'x.1': 'object'} ['int64', 'object'] [[1], ['2']]
+'x,x\n1,2\n' {'x': 'float'} ['float64', 'float64'] [[1.0], [2.0]]
+'x,x\nNA,NA\n' {0: 'object'} ['object', 'float64'] [[nan], [nan]]
+'x,x\nNA,NA\n' {'x': 'object'} ['object', 'object'] [[nan], [nan]]
+'x,x\nNA,NA\n' {'x.1': 'object'} ['float64', 'object'] [[nan], [nan]]
+'x,x\nNA,NA\n' {'x': 'float'} ['float64', 'float64'] [[nan], [nan]]
+'x,x\n1,NA\n' {0: 'object'} ['str', 'float64'] [['1'], [nan]]
+'x,x\n1,NA\n' {'x': 'object'} ['object', 'object'] [['1'], [nan]]
+'x,x\n1,NA\n' {'x.1': 'object'} ['int64', 'object'] [[1], [nan]]
+'x,x\n1,NA\n' {'x': 'float'} ['float64', 'float64'] [[1.0], [nan]]
+labels object ['x']
+labels str ['x']
+labels object ['x']
+labels str ['x']
