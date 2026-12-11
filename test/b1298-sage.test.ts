@@ -60,3 +60,10 @@ sage("#5347 string coefficients into GF(p^n)", [
   ["GF(9, 'a')(['1', '0'])", ["TypeError"]],
   ["GF(9, 'a')([1, 2])", ["ok", "2*a + 1"]],
 ]);
+// Sage 10.10 (Codex review of #10430, round 2): a field of 2^16 or more elements reads a string coefficient, and
+// the coefficients convert in turn, so an earlier one's error comes first
+sage("#5347 string coefficients into larger GF(p^n), in order", [
+  ["GF(66049, 'a')(['1', '0'])", ["ok", "1"]],
+  ["GF(131072, 'a')(('1', '0'))", ["ok", "1"]],
+  ["GF(4, 'a')([QQ(1)/2, '1'])", ["ZeroDivisionError"]],
+]);

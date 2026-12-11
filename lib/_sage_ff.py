@@ -2348,11 +2348,16 @@ class FiniteField_ext:
         if isinstance(x, _F):
             return self._make([int(self._prime_field(x))])
         if isinstance(x, (list, tuple)):
-            if any(isinstance(c, str) for c in x):
-                # (Sage refuses a string coefficient, '1' too; the prime
-                # field's string reading let ['0x10', '0'] through)
-                raise TypeError("unable to convert %r to %r" % (x, self))
-            return self._reduce([int(GF(self._p)(c)) for c in x])
+            # (a field with fewer than 2^16 elements refuses a string
+            # coefficient, '1' too, as Sage's givaro fields do; larger
+            # fields read it as the prime field does; each coefficient in
+            # turn, so an earlier one's error comes first)
+            F, cs = GF(self._p), []
+            for c in x:
+                if isinstance(c, str) and self._q < 2 ** 16:
+                    raise TypeError("unable to convert %r to %r" % (x, self))
+                cs.append(int(F(c)))
+            return self._reduce(cs)
         if type(x).__name__ == "Expression" and _is_symbolic(x):
             # (Sage refuses every symbolic value here, SR(2) too; an Expression's list() and degree() made it
             # look like a polynomial, and SR(1/2) became 2)
