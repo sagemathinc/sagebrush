@@ -672,8 +672,11 @@ def nice_ticks(lo, hi, target=6):
     first = math.ceil(lo / step - 1e-9)
     ticks = []
     k = first
+    # (12 decimals, or more for a step below 1e-9: 12 alone merges the ticks of a step below 1e-11, 2e-12 and 2.5e-12
+    #  both 2e-12)
+    digits = max(12, 3 - math.floor(math.log10(step)))
     while k * step <= hi + step * 1e-9:
-        ticks.append(round(k * step, 12))
+        ticks.append(round(k * step, digits))
         k += 1
     return ticks, step
 

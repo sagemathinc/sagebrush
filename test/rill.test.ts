@@ -3487,12 +3487,13 @@ out = {}
 for key, code in (("col", "plot(cbind(2, 4:6))"), ("vec", "plot(c(-3, -3, -3), 4:6)"), ("zero", "plot(0)"),
                   ("ylim", "plot(1:3, ylim = c(4, 4))"), ("tiny", "plot(c(1e-300, 1e-300), 1:2)"),
                   ("name", "\`wide data\` <- cbind(1:3, 4:6); plot(\`wide data\`)"), ("brace", "m <- cbind(1:3, 4:6); plot({m})"),
-                  ("vec_labels", "\`a b\` <- 1:3; plot(\`a b\` + 1, {\`a b\`})")):
+                  ("vec_labels", "\`a b\` <- 1:3; plot(\`a b\` + 1, {\`a b\`})"),
+                  ("small", "plot(cbind(3e-12, 4:6))"), ("small_neg", "plot(cbind(-3e-12, 4:6))")):
     n = len(shown)
     st = _rill.run_cell(code)
     out[key] = [st, shown[-1].text if len(shown) > n else _rill.cell_error()[0]]
-    if key == "col":
-        out[key].append(sorted(set(re.findall(r">([-0-9.]+)<", shown[-1]._repr_mimebundle_()["image/svg+xml"]))))
+    if key in ("col", "small", "small_neg"):
+        out[key].append(sorted(set(re.findall(r">([-0-9.e]+)<", shown[-1]._repr_mimebundle_()["image/svg+xml"]))))
 print(json.dumps(out))
 `;
   const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
@@ -3506,6 +3507,10 @@ print(json.dumps(out))
   assert.deepEqual(got.tiny, [1, "Sagebrush's R doesn't support plot() of a x range this narrow yet"]);
   assert.deepEqual(got.name, [0, "Plot: 3 points; x (wide data[,1]) from 0.92 to 3.08, y (wide data[,2]) from 3.92 to 6.08"]);
   assert.deepEqual(got.brace, [0, "Plot: 3 points; x ({     m }[,1]) from 0.92 to 3.08, y ({     m }[,2]) from 3.92 to 6.08"]);
+  // (the ticks of a step below 1e-11 were rounded to 12 decimals, two of them at 2e-12 and two at 4e-12: R's axTicks(1)
+  // 2.0e-12 2.5e-12 3.0e-12 3.5e-12 4.0e-12)
+  assert.deepEqual(got.small[2].filter((t: string) => t.endsWith("e-12")), ["2.0e-12", "2.5e-12", "3.0e-12", "3.5e-12", "4.0e-12"]);
+  assert.deepEqual(got.small_neg[2].filter((t: string) => t.endsWith("e-12")), ["-2.0e-12", "-2.5e-12", "-3.0e-12", "-3.5e-12", "-4.0e-12"]);
   assert.deepEqual(got.vec_labels, [0, "Plot: 3 points; x (`a b` + 1) from 1.92 to 4.08, y ({     `a b` }) from 0.92 to 3.08"]);
 });
 
