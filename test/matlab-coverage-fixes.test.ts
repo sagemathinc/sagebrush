@@ -842,3 +842,14 @@ test("who and whos -file list a MAT-file's variables, not the workspace's; prope
     "1.0000 + 1.0000i   0.5000 - 0.5000i", "single", "8     1", "{'alpha'}", "1", "0   1",
   ], out.join("\n"));
 });
+
+test("graphics, final review: peaks returns X and Y as given; colors match exactly; style and marker follow LineStyleOrder separately; close deletes titles and labels; overlapping links join (Codex final round on #8833)", () => {
+  const out = lines(run([
+    "[X,Y,Z]=peaks([0;1],[0 1 2]); disp([size(X) size(Y) size(Z)])",
+    "figure; h = plot(1:3); h.Color = [1 5e-13 0]; disp(numel(findobj(h,'Color',[1 0 0])))",
+    "close all; figure; h = plot(1:3); h.Marker = 'o'; ax = gca; ax.LineStyleOrder = {'--'}; disp({h.LineStyle, h.Marker})",
+    "f = figure; a = axes; t = title('example'); x = xlabel('x'); close(f); disp([isvalid(f) isvalid(a) isvalid(t) isvalid(x)])",
+    "figure; a = subplot(1,3,1); b = subplot(1,3,2); c = subplot(1,3,3); a.XLim=[0 1]; b.XLim=[0 1]; c.XLim=[0 1]; linkaxes([a b],'x'); linkaxes([b c],'x'); b.XLim = [3 7]; disp([a.XLim b.XLim c.XLim])",
+  ].join("\n"))).map((l) => l.trim()).filter((l) => !l.startsWith("Figure with"));
+  assert.deepEqual(out, ["2     1     1     3     2     3", "0", "{'--'}    {'o'}", "0   0   0   0", "3     7     3     7     3     7"], out.join("\n"));
+});

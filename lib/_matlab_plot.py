@@ -193,6 +193,12 @@ def _invalidate(o):
     o.valid = False
     for c in o.children:
         _invalidate(c)
+    # (an axes' title, subtitle and labels are its own, not among its children: deleted with it, Codex final round on
+    # #8833)
+    for name in ("title", "subtitle", "xlabel", "ylabel", "zlabel"):
+        t = getattr(o, name, None)
+        if isinstance(t, GObj):
+            t.valid = False
 
 
 def _harr(objs):
@@ -397,10 +403,14 @@ class Axes(GObj):
             # first, then the next line style, by each line's series index; a line given a style keeps it)
             ncol = max(1, _m._dims(self.props["ColorOrder"])[0]) if _m._numel(self.props["ColorOrder"]) >= 3 else len(COLOR_ORDER)
             for ln in self.children:
-                if isinstance(ln, Line) and ln.auto_style:
+                if isinstance(ln, Line) and (ln.auto_style or ln.auto_marker):
+                    # (the line style and the marker each follow the order unless set on the line itself, as their
+                    # separate modes do, Codex final round on #8833)
                     ls, mk = styles[(ln.series // ncol) % len(styles)]
-                    ln.props["LineStyle"] = _m.Char(ls or ("none" if mk else "-"))
-                    ln.props["Marker"] = _m.Char(mk or "none")
+                    if ln.auto_style:
+                        ln.props["LineStyle"] = _m.Char(ls or ("none" if mk else "-"))
+                    if ln.auto_marker:
+                        ln.props["Marker"] = _m.Char(mk or "none")
             self.touch()
             return
         self.props[k] = value
@@ -505,11 +515,14 @@ class Line(GObj):
     TYPE = "line"
     # (plot's lines drawn without a line style or marker: LineStyleOrder restyles them, by their series index)
     auto_style = False
+    auto_marker = False
     series = 0
 
     def set_prop(self, k, value):
-        if k in ("LineStyle", "Marker"):
+        if k == "LineStyle":
             self.auto_style = False
+        elif k == "Marker":
+            self.auto_marker = False
         GObj.set_prop(self, k, value)
 
     def defaults(self):
@@ -1042,7 +1055,7 @@ def _line_args(ax, args, cls=Line):
                      LineStyle=_m.Char(ls if ls else ("none" if marker else "-")), Marker=_m.Char(marker or "none"))
             ln.series = ax.series_index
             ax.series_index += 1
-            ln.auto_style = not ls and not marker
+            ln.auto_style = ln.auto_marker = not ls and not marker
             _apply(ln, props)
             lines.append(ln)
     return lines
@@ -3075,21 +3088,30 @@ def linkaxes_(nargout, args):
     if opt not in _LINK_OPTS:
         raise _m._err("Invalid dimension; specify 'x', 'y', 'z', 'xy', 'xz', 'yz', 'xyz' or 'off'.")
     dims = "xyz" if opt == "off" else opt
-    for ln in _links:
-        if ln[1] in dims:
+    if opt == "off":
+        for ln in _links:
             ln[0][:] = [a for a in ln[0] if not any(a is b for b in axes)]
+        _prune_links()
+        return None
     _prune_links()
-    if opt == "off" or len(axes) < 2:
+    if len(axes) < 2:
         return None
     for d in dims:
+        # (a link in d that shares an axes with these joins them: earlier links are kept, linkaxes([a b],'x') then
+        # linkaxes([b c],'x') links all three, Codex final round on #8833)
+        group = list(axes)
+        for ln in [ln for ln in _links if ln[1] == d and any(a is b for a in ln[0] for b in axes)]:
+            group += [a for a in ln[0] if not any(a is b for b in group)]
+            _links.remove(ln)
+        axes_d = group
         k = d.upper() + "Lim"
-        lims = [_vec(a.get_prop(k)) for a in axes]
+        lims = [_vec(a.get_prop(k)) for a in axes_d]
         lo, hi = min(l[0] for l in lims), max(l[1] for l in lims)
-        for a in axes:
+        for a in axes_d:
             a.props[k] = np.array([[lo], [hi]])
             a.props[k + "Mode"] = _m.Char("manual")
             a.touch()
-        _links.append([list(axes), d])
+        _links.append([list(axes_d), d])
     return None
 
 
@@ -3281,7 +3303,8 @@ def _same_color(k, have, v):
         return None
     if a == "none" or b == "none":
         return a == b
-    return all(abs(float(x) - float(y)) <= 1e-12 for x, y in zip(a, b))
+    # (exactly: a stored [1 5e-13 0] is not [1 0 0], Codex final round on #8833)
+    return all(float(x) == float(y) for x, y in zip(a, b))
 
 
 @_fn("fplot")
@@ -5050,8 +5073,11 @@ def nexttile_(nargout, args):
 @_fn("peaks")
 def peaks_(nargout, args):
     """MATLAB's sample function: z = 3(1-x)^2 e^{-x^2-(y+1)^2} - 10(x/5-x^3-y^5) e^{-x^2-y^2} - e^{-(x+1)^2-y^2}/3"""
+    out_xy = None
     if len(args) >= 2:
-        # (X and Y of compatible sizes: both taken to the common size, as the formula's implicit expansion gives)
+        # (X and Y of compatible sizes: both taken to the common size for Z and the surface, as the formula's implicit
+        # expansion gives; the X and Y returned are the inputs as given, Codex final round on #8833)
+        out_xy = [args[0], args[1]]
         try:
             X, Y = (np.array(t, dtype=float) for t in np.broadcast_arrays(_m._farr(args[0]), _m._farr(args[1])))
         except ValueError:
@@ -5076,6 +5102,8 @@ def peaks_(nargout, args):
         return _m.NOVAL
     if nargout <= 1:
         return _m._box(Z)
+    if out_xy is not None:
+        return [_m.cp(out_xy[0]), _m.cp(out_xy[1]), _m._box(Z)][:nargout]
     return [_m._box(np.array(X)), _m._box(np.array(Y)), _m._box(Z)][:nargout]
 
 
