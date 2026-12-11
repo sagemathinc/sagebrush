@@ -906,6 +906,17 @@ for (const cancel of [true, false]) {
   ok(code === "DISK_FULL" && t.store.state === "diskChanged" && t.store.diskSeen()?.doc?.cells[0].code === "theirs" && t.store.unsynced(), "15: Overwrite failed: still asking, the disk version kept for Reload");
   t.store.close();
 }
+// 15b: Overwrite of an over-cap notebook after a change in CoCalc: the too-large state and its Download, not "save failed"
+{
+  const t = await open();
+  t.p.edit(nb("theirs"));
+  t.store.markEdited(); await t.store.save(docOf("mine"));
+  t.p.fail.write = [{ err: Object.assign(new Error("too large"), { code: "TOO_LARGE", sent: false }) }];
+  let code = null;
+  try { await t.store.overwrite(docOf("mine")); } catch (e) { code = e.code; }
+  ok(code === "TOO_LARGE" && t.store.state === "tooLarge" && /too large to save to CoCalc/.test(t.store.problem ?? "") && t.store.unsynced(), "15b: Overwrite refused TOO_LARGE: the too-large state (with Download), the edit kept", { code, state: t.store.state });
+  t.store.close();
+}
 // a review's test gap: the checksum a verification read brings back is the one the write is made against
 {
   const t = await open();

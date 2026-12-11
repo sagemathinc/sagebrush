@@ -388,6 +388,8 @@ export class CocalcProjectStore {
     this.pump(true);
     // (a write that fails (disk full, archived): the question stands, with every choice still there: a Codex review)
     return p.catch((e) => {
+      // (over the cap: the too-large state stands, with its Download; asking again couldn't help)
+      if (e?.code === "TOO_LARGE") throw e;
       if (!this.asking && !this.closed) {
         const now = e?.code === "NOT_FOUND" ? MISSING : d;
         this.lastDisk = now; this.ask("diskChanged", now.missing ? GONE : "Not overwritten: the save failed. Your changes are kept here.", now);
