@@ -411,7 +411,10 @@ class DataFrame(object):
                 # Interleaved numeric blocks fill with the original scalar before converting to strings.
                 parts = [[str(v) for v in c._pd_values.tolist()] for c in cols]
                 missing = [c.isna().tolist() for c in cols]
-                fill = "None" if na_value is None else na_value.decode("ascii") if isinstance(na_value, bytes) else na_value
+                fill = na_value
+                if any(any(mask) for mask in missing):
+                    # Read bytes storage directly, and only when a missing cell needs the fill.
+                    fill = "None" if na_value is None else bytes.decode(na_value, "ascii") if isinstance(na_value, bytes) else na_value
                 rows = [[fill if mask[i] else part[i] for part, mask in zip(parts, missing)] for i in range(len(self))]
                 a = np.array(rows, dtype=str) if len(self) else np.empty((0, len(cols)), dtype="<U1")
             else:
