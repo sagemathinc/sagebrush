@@ -520,6 +520,27 @@ def test_runner_refuses_an_endpoint():
         assert relay.take_allow_endpoint(["--serve-agents", "--allow-agent-endpoint"]) == (["--serve-agents"], True)
         assert relay.take_allow_endpoint(["--serve-agents"]) == (["--serve-agents"], False)
         assert "--allow-agent-endpoint" in relay.USAGE
+        # (with the flag, each endpoint is said at start, a URL's userinfo masked; the run then goes on to enrollment,
+        #  stopped here by a key-file loader that raises)
+        os.environ["OPENAI_BASE_URL"] = "https://me:sk-secret@proxy.example/v1"
+        class Stop(Exception):
+            pass
+        def boom():
+            raise Stop()
+        saved_load = relay._keys.load
+        relay._keys.load = boom
+        err = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(err):
+                relay.main(["--serve-agents", "--agent-cmd", "/bin/true", "--allow-agent-endpoint"])
+            raise AssertionError("went past the key load")
+        except Stop:
+            pass
+        finally:
+            relay._keys.load = saved_load
+        said = err.getvalue()
+        assert "--allow-agent-endpoint: the agent gets OPENAI_BASE_URL=https://***@proxy.example/v1" in said, said
+        assert "sk-secret" not in said and "me:" not in said, said
     finally:
         os.environ.clear()
         os.environ.update(saved)

@@ -1927,7 +1927,9 @@ def main(argv):
         if bad and allow_endpoint:
             # (the person's explicit flag: said at the start, each variable with its value, so it is never silent)
             for k in bad:
-                sys.stderr.write("sagebrush remote: --allow-agent-endpoint: the agent gets %s=%s\n" % (k, os.environ[k]))
+                # (a URL's userinfo, user:token@, is masked: the endpoint is said, a credential in it isn't (sec2))
+                shown = re.sub(r"^([A-Za-z][A-Za-z0-9+.-]*://)[^/@]*@", r"\1***@", os.environ[k])
+                sys.stderr.write("sagebrush remote: --allow-agent-endpoint: the agent gets %s=%s\n" % (k, shown))
         elif bad:
             sys.stderr.write("sagebrush remote: %s %s set in this terminal, and the agent never runs against another "
                              "endpoint. To fix it: unset %s   (then start the runner again)\n"
