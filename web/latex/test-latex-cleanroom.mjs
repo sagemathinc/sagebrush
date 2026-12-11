@@ -108,6 +108,15 @@ const same = (a, b) => a.length === b.length && a.every((p, i) => p.length === b
     ["a tiny divisor", String.raw`\draw (0,0) -- (0,{1pt/0.0001-9999pt});`, 0, [0, 1]],
     ["a tiny square root", String.raw`\draw (0,0) -- (0,{sqrt(.00001999)*10000pt});`, 0, [0, 44.71]],
     ["a tiny node scale", String.raw`\draw (0,0) -- (1,0); \node[scale=.000001] at (0,0) {};`, 0, [28.45, 0]],
+    // (the final review's TeX Live probes: a computed domain end is written in as pgfmath writes it (0.00021), a product
+    //  is truncated to sp, a decimal in cm is read to sp before its factor, and a node may be scaled to 0)
+    ["a sum of tiny samples, a sum ending the domain", `\\draw plot[domain=0:0.0001+0.0001,samples=4] (0,{(${sum})*1000});`, 0, [0, 139.80]],
+    ["a sum of tiny samples, a product ending the domain", `\\draw plot[domain=0:0.0001*2,samples=4] (0,{(${sum})*1000});`, 0, [0, 139.80]],
+    ["a computed tiny node scale", String.raw`\draw (0,0) -- (1,0); \node[scale=.000001+.000001] at (0,0) {};`, 0, [28.45, 0]],
+    ["a chained product of tiny values", String.raw`\draw (0,0) -- (0,{0.01pt*0.01*10000});`, 0, [0, 0.92]],
+    ["a chained product of scaled points", String.raw`\draw (0,0) -- (0,{3sp*0.5*10000});`, 0, [0, 0.15]],
+    ["a difference of cm and pt", String.raw`\draw (0,0) -- (0,{(.0002cm-.00565pt)*10000});`, 0, [0, -0.15]],
+    ["a tiny coordinate in cm", String.raw`\draw (0,0) -- (0,{.0002cm*10000});`, 0, [0, 56.30]],
   ]) {
     let got = null, err = null;
     try { got = paths(source)?.[0]; } catch (e) { err = e.why ?? e.message; }
@@ -116,7 +125,7 @@ const same = (a, b) => a.length === b.length && a.every((p, i) => p.length === b
   }
   check(evalMath("0.0002*10000").v === 130000 / 65536 && evalMath("-0.0002*1").v === -13 / 65536
     && evalMath("0.0002").v === 0.0002 && evalMath("16383.999995").v === 16383.999995 && evalMath("16383.999995*1").v === 16383.999995
-    && evalMath("0.5cm").v === 0.5 * 72.27 / 2.54,
+    && evalMath("0.5cm").v === 932339 / 65536 && evalMath("0.5cm*1e0").v === 932339 / 65536 && evalMath("0.5e0cm").v === 0.5 * 72.27 / 2.54,
   "pgfmath operands of + - * to the nearest sp", [evalMath("0.0002*10000").v, evalMath("16383.999995*1").v]);
 
   const nested = "1/-".repeat(TIKZ_LIMITS.EXPR_DEPTH + 1) + "1";

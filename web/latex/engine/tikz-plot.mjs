@@ -54,7 +54,12 @@ export function plotSamples(keys, h) {
   const [start, end] = bounds.map(h.num);
   const count = h.num(samples);
   if (![start, end, count].every(Number.isFinite)) h.fail("a plot with an invalid domain or sample count");
-  if (count <= 2) return [String(start), String(end)];
+  // A computed end (0.0001+0.0001) is written in as pgfmath writes its result, in sp (0.00021); a number as before.
+  const [startText, endText] = bounds.map((text, k) => {
+    const v = k ? end : start, sp = toSp(v);
+    return NUMBER.test(text.trim()) || !(Math.abs(sp) < 2 ** 30) ? String(v) : pointText(sp);
+  });
+  if (count <= 2) return [startText, endText];
   const startSp = toSp(start), endSp = toSp(end), spanSp = endSp - startSp;
   const fixed = explicitDomainSampling && Number.isInteger(count)
     && [startSp, endSp, spanSp].every(Number.isSafeInteger);
@@ -63,11 +68,11 @@ export function plotSamples(keys, h) {
   // range, so the last sample can differ from the endpoint by the accumulated rounding.
   const step = fixed ? Math.trunc(spanSp / (count - 1)) / SP_PER_PT : (end - start) / (count - 1);
   // For very small steps, draw the ends (plot-bounded).
-  if (Math.abs(step) < 0.0001) return [String(start), String(end)];
+  if (Math.abs(step) < 0.0001) return [startText, endText];
   const second = fixed ? Number(pointText(startSp + step * SP_PER_PT)) : Number((start + step).toFixed(5));
   if (!Number.isFinite(second)) h.fail("a plot with a domain too wide to sample");
-  if (second === start) return [String(start), String(end)];
-  return h.expand(`${start},${second},...,${end}`);
+  if (second === start) return [startText, endText];
+  return h.expand(`${startText},${second},...,${endText}`);
 }
 
 /**
