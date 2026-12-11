@@ -138,3 +138,12 @@ for c in ["complex(real=CFl(1, 2))", "complex(real=CIx(1, 2))", "complex(real=np
     with warnings.catch_warnings():
         warnings.simplefilter('error')
         print(c, '->', t(lambda: eval(c)))
+
+# An index reads the real type, never a __class__ property (CPython's
+# PyNumber_Index; NumPy's matrix_power exponent the same)
+class ClassProxy:
+    __class__ = property(lambda self: (print("class read"), np.ndarray)[1])
+    __index__ = lambda self: 2
+
+print("operator.index(ClassProxy()) ->", operator.index(ClassProxy()))
+print("matrix_power(eye(2), ClassProxy()) ->", np.linalg.matrix_power(np.eye(2), ClassProxy()).tolist())
