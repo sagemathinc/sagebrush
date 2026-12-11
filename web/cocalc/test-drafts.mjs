@@ -211,5 +211,36 @@ const doc = (s) => ({ name: "lab1", cells: [{ id: "c1", type: "code", code: s }]
   ok((await kv.get(legacyDraftKey("p1", "hw/lab1.ipynb", "old")))?.kind === "draft" && ![...kv.m.keys()].some((k) => k.startsWith("sb-cocalc-draft2:") && k.includes("old")), "…kept under its old key, not rewritten under a guessed account");
 }
 
+// SEC round 1: sign-out is scoped to the session's account: B is neither blocked by A's copy nor clears or discards it
+{
+  const kv = memKv();
+  const a = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "x", account: "a" });
+  await a.saved(doc("a's save"), "sA", "rev1");
+  const b = new Drafts({ kv, project: "p1", path: "", tab: "", account: "b" });
+  ok(!(await b.unconfirmed("rev1")) && (await b.othersKept()) === 1, "B's sign-out isn't blocked by A's unconfirmed copy (it's counted as another account's)");
+  await b.clearAll("rev1"); await b.discardAll();
+  ok((await kv.get(a.recoveryKey))?.kind === "recovery" && (await a.unconfirmed("rev1")), "…and B's clearing and discarding leave A's copy, which still blocks A's sign-out");
+}
+// the account is encoded in the key: "a" and "a:b" never share a prefix
+{
+  const kv = memKv();
+  const ab = new Drafts({ kv, project: "p1", path: "x.ipynb", tab: "t", account: "a:b" });
+  await ab.writeDraft(doc("a:b's"), "s", 1);
+  const a = new Drafts({ kv, project: "p1", path: "x.ipynb", tab: "u", account: "a" });
+  const odd = new Drafts({ kv, project: "p1", path: "b:x.ipynb", tab: "u", account: "a" });
+  ok((await a.offers()).length === 0 && (await odd.offers()).length === 0 && !(await a.unconfirmed("r")), "account \"a\" sees nothing of account \"a:b\" (the account is encoded)");
+}
+// a draft saved as a copy in the project no longer blocks sign-out; an unhandled one does
+{
+  const kv = memKv();
+  const dead = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "dead", account: "a", now: () => 0 });
+  await dead.writeDraft(doc("lost"), "s", 3);
+  const me = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "me", account: "a", now: () => 0 });
+  ok(await me.unconfirmed("r"), "an unhandled draft blocks sign-out");
+  const [o] = await me.offers();
+  await me.markHandled(o.key, { time: o.entry.time, editGen: o.entry.editGen }, "copy");
+  ok(!(await me.unconfirmed("r")), "saved as a copy in the project: it no longer blocks");
+}
+
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);

@@ -9,7 +9,7 @@
 // Every text shown is set as text (textContent), never as HTML.
 // The "open?" answers are a courtesy between this origin's own tabs, not proof of anything: the origin is the project's
 // own (p-<k>), and any of its tabs could answer for any tab id; a wrong answer only hides or shows a draft offer.
-import { Drafts, idbKv, tabOfKey } from "./drafts.js";
+import { Drafts, idbKv, keepableAccount, tabOfKey } from "./drafts.js";
 import { watchDiskChanged } from "./dialog.js";
 
 /** How long a tab waits for another tab of the project to answer "are you open?" (ms). */
@@ -31,6 +31,8 @@ export async function entryDrafts({ session, path, channel, kv = idbKv(), tab = 
   //  last as long as the page, as the entry's boot says, and the file still opens for saving)
   let memoryOnly = false;
   try { await kv.keys("sb-cocalc-draft:"); } catch { kv = memoryKv(); memoryOnly = true; }
+  // (a session with no account id: drafts in this page's memory only, never on disk under a shared "unknown" account)
+  if (!memoryOnly && !keepableAccount(session.account?.account_id)) { kv = memoryKv(); memoryOnly = true; }
   // (the account is the session's own, from the exchange: never the URL's or storage's)
   const drafts = new Drafts({ kv, project: session.projectId, path, tab, account: session.account?.account_id });
   let ch = null;
@@ -119,7 +121,7 @@ export function offersBar({ store, root, doc = globalThis.document, onCopy = () 
     if (!earlier(item)) return false;
     const p = await store.saveAsCopy(item.entry.doc);
     onCopy(p);
-    if (!(await drafts().markHandled(item.key, stampOf(item.entry), "copy"))) say("Saved as a copy; this entry changed meanwhile and is still offered.");
+    if (!(await drafts().markHandled(item.key, stampOf(item.entry), "copy"))) { say(`Saved as a copy (${p}); this entry changed since it was offered, so it's still offered.`); return false; }
     return true;
   };
   const discard = (item, { ask = null } = {}) => async (say) => {

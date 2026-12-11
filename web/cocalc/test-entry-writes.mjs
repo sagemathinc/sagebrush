@@ -297,6 +297,16 @@ async function openEntry({ writes = true, kv = memKv(), Bus, confirm = () => tru
   t.store.close();
 }
 
+// SEC round 1: a session with no account id keeps its drafts in this page's memory only, never on disk
+{
+  const kv = memKv();
+  const d = await entryDrafts({ session: { projectId: PROJECT, since: 0, account: {} }, path: PATH, channel: () => null, kv, tab: "me" });
+  await d.drafts.startSession();
+  await d.drafts.writeDraft(docOf("no account"), "x", 1);
+  ok(d.memoryOnly && kv.m.size === 0 && (await d.drafts.kv.get(d.drafts.key))?.kind === "draft", "no account id: drafts kept in memory, nothing written to the browser's storage");
+  d.close();
+}
+
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);
 process.exit(0);

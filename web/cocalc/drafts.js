@@ -40,15 +40,21 @@ const PREFIX = "sb-cocalc-draft2:";
 const LEGACY = "sb-cocalc-draft:";
 const PREFIXES = [PREFIX, LEGACY];
 const UNKNOWN_ACCOUNT = "unknown";
-export const draftKey = (project, path, tab, account = UNKNOWN_ACCOUNT) => `${PREFIX}${project}:${account}:${encodeURIComponent(path)}:${tab}`;
+export const draftKey = (project, path, tab, account = UNKNOWN_ACCOUNT) => `${PREFIX}${project}:${encodeURIComponent(account)}:${encodeURIComponent(path)}:${tab}`;
 /** A first-format key (tests, and reading what an earlier version kept). */
 export const legacyDraftKey = (project, path, tab) => `${LEGACY}${project}:${path}:${tab}`;
 const RECOVERY = "~recovery";
-const pathPrefix = (project, path, account) => `${PREFIX}${project}:${account}:${encodeURIComponent(path)}:`;
+const pathPrefix = (project, path, account) => `${PREFIX}${project}:${encodeURIComponent(account)}:${encodeURIComponent(path)}:`;
+// (one account's entries in this project, every path: what its sign-out checks and clears; an earlier version's
+//  entries (no account recorded) are counted for every account)
+const accountPrefix = (project, account) => `${PREFIX}${project}:${encodeURIComponent(account)}:`;
 // (a key's tab id, its recovery suffix removed)
 export const tabOfKey = (key) => key.slice(key.lastIndexOf(":") + 1).replace(/~recovery$/, "");
 // (an entry that stops sign-out: a draft not expired, or a recovery copy not confirmed and not saved as a copy)
 const safeElsewhere = (e) => e?.handled?.how === "copy";
+/** Whether `a` is an account id drafts may be kept under (a non-empty string): without one, a page keeps no drafts on
+ *  disk (web/cocalc/entry-writes.js keeps them in its memory), so accountless sessions never share them. */
+export const keepableAccount = (a) => typeof a === "string" && a.length > 0 && a !== UNKNOWN_ACCOUNT;
 /** The session marker's key: outside PREFIX, so no scan of the entries ever counts or deletes it. */
 export const SESSION_MARKER = "sb-cocalc-session";
 // (a marker that lets drafts be kept: there, and not the record of a sign-out)
@@ -209,11 +215,24 @@ export class Drafts {
   expired(e) { return e.kind === "draft" && this.now() - e.time > DRAFT_EXPIRY_MS; }
   // (what sign-out must not clear: a draft not yet expired, or a recovery copy not yet confirmed whose work isn't saved
   //  in the project as a copy)
-  keep(e, placement) { return e?.kind === "draft" ? !this.expired(e) : e?.kind === "recovery" && !this.confirmed(e, placement) && !safeElsewhere(e); }
+  keep(e, placement) { return e?.kind === "draft" ? !this.expired(e) && !safeElsewhere(e) : e?.kind === "recovery" && !this.confirmed(e, placement) && !safeElsewhere(e); }
 
-  /** Whether any copy in this origin isn't confirmed (sign-out must not clear it silently). */
+  // (what this account's sign-out checks and clears: its own entries in this project and an earlier version's; with no
+  //  known account (an origin-wide clearing), every entry, as before)
+  async scopedKeys() {
+    if (!keepableAccount(this.account)) { const out = []; for (const pre of PREFIXES) out.push(...(await this.kv.keys(pre))); return out; }
+    return [...(await this.kv.keys(accountPrefix(this.project, this.account))), ...(await this.kv.keys(`${LEGACY}${this.project}:`))];
+  }
+  /** How many entries this origin keeps for other accounts (said at sign-out; never cleared by it). */
+  async othersKept() {
+    if (!keepableAccount(this.account)) return 0;
+    const mine = new Set(await this.scopedKeys());
+    return (await this.kv.keys(PREFIX)).filter((k) => !mine.has(k)).length;
+  }
+
+  /** Whether any of this account's copies isn't confirmed (sign-out must not clear it silently). */
   async unconfirmed(placement) {
-    for (const pre of PREFIXES) for (const key of await this.kv.keys(pre)) if (this.keep(await this.kv.get(key), placement)) return true;
+    for (const key of await this.scopedKeys()) if (this.keep(await this.kv.get(key), placement)) return true;
     return false;
   }
 
@@ -221,7 +240,7 @@ export class Drafts {
    *  same transaction, it may be; an entry another tab wrote since the check is kept.  Returns how many were kept. */
   async clearAll(placement) {
     let kept = 0;
-    for (const pre of PREFIXES) for (const key of await this.kv.keys(pre)) await update(this.kv, key, (e) => (this.keep(e, placement) ? (kept++, undefined) : null));
+    for (const key of await this.scopedKeys()) await update(this.kv, key, (e) => (this.keep(e, placement) ? (kept++, undefined) : null));
     return kept;
   }
   /** Sign out and discard (the trust bar, when the sign-in can't come back: no longer a collaborator, exam mode, an
@@ -230,7 +249,7 @@ export class Drafts {
   async discardAll() {
     let n = 0;
     // (each deletion counted only by the call that found the entry there: two at once count it once)
-    for (const pre of PREFIXES) for (const key of await this.kv.keys(pre)) await update(this.kv, key, (e) => (e === undefined || e === null ? undefined : (n++, null)));
+    for (const key of await this.scopedKeys()) await update(this.kv, key, (e) => (e === undefined || e === null ? undefined : (n++, null)));
     return n;
   }
 }
