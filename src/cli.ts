@@ -15,6 +15,7 @@ import { isatty } from "tty";
 import * as readline from "readline";
 import { PassThrough } from "stream";
 import { oneLine } from "./terminal-text";
+import { nameTaken } from "./fs-write";
 import { initParser, compile, execModule, R, libDir, findModuleSource, packageModuleNames, installPackageSet, coreBuildId, reservedNames } from "./compile";
 import { prepareSet } from "./pkgcache";
 import { magmaToPython, magmaIsIncomplete, MagmaSyntaxError, magmaSyntaxMessage, type Recover } from "./magma";
@@ -324,7 +325,7 @@ function figurePath(): string {
   // (in a directory of the user's: never over a file that is there, nor a
   // dangling link, which existsSync, following it, calls free, #5331)
   let path: string;
-  do path = join(figuresDir, `figure-${++plotCount}.svg`); while (figuresKept && lstatSync(path, { throwIfNoEntry: false }) !== undefined);
+  do path = join(figuresDir, `figure-${++plotCount}.svg`); while (figuresKept && nameTaken(path));
   return path;
 }
 R.host = {

@@ -24,7 +24,7 @@
 //
 // Loaded only for `board run` (src/cli.ts), so nothing else starts slower.
 
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join, dirname, basename } from "path";
 import { createHash } from "crypto";
@@ -43,6 +43,7 @@ import { oneLine, textLines } from "./terminal-text";
 import { CLI_READER, pictureWarning, previewsPath } from "./board-cli";
 import { DISPLAY_ENVELOPE, displayCost } from "./output-cost";
 import { isTranslated, modeFlags } from "./modes";
+import { nameTaken } from "./fs-write";
 
 const USAGE = `usage: sagebrush board run FILE [--json] [--timeout S] [--figures DIR] [--store-previews [-o OUT] [--preview-ms MS]]
   run every code item of a board as the board runs it in a browser (its
@@ -663,7 +664,7 @@ function saveEach(run: BoardRun, dir: string) {
       let path: string, n = k + 1;
       for (;;) {
         // (a dangling link is taken too: lstat's, not existsSync's, and a name taken since, the next one, #5331)
-        do path = join(dir, `${base}-${n++}.${EXT[type]}`); while (lstatSync(path, { throwIfNoEntry: false }) !== undefined);
+        do path = join(dir, `${base}-${n++}.${EXT[type]}`); while (nameTaken(path));
         try {
           writeFileSync(path, type === "image/svg+xml" ? text : Buffer.from(text, "base64"), { flag: "wx" });
           if (figs[k]?.figure) figs[k].figure!.path = path;

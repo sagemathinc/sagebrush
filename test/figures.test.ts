@@ -102,19 +102,61 @@ test("--figures DIR with a dangling link of a figure's name: every page saved un
   assert.ok(!existsSync(join(out, "target.svg")), "written through the link");
 });
 
-test("--figures DIR that can't be written: each page says so on stderr, not dropped without a word (#5331)", { skip: (process.platform === "win32" || process.getuid?.() === 0) && "no read-only directory here" }, () => {
-  const out = join(dir, "read-only");
-  mkdirSync(out);
-  chmodSync(out, 0o555);
-  try {
-    writeFileSync(join(dir, "two.R"), "plot(1:3)\nplot(1:5)\n");
-    const r = run(["--figures", out, "two.R"]);
-    assert.equal(r.status, 0, r.stderr);
-    assert.deepEqual(r.stderr.split("\n").filter(Boolean).map((l) => l.replace(/: [A-Z]+$/, "")),
-      [`--figures: can't write ${join(out, "figure-1.svg")}`, `--figures: can't write ${join(out, "figure-2.svg")}`]);
-  } finally {
-    chmodSync(out, 0o755);
+test("--figures DIR that can't be written: each page says so, with its file's name, not dropped without a word (#5331)", { skip: (process.platform === "win32" || process.getuid?.() === 0) && "no read-only directory here" }, () => {
+  writeFileSync(join(dir, "two.R"), "plot(1:3)\nplot(1:5)\n");
+  const f = join(dir, "unwritable.board.json");
+  writeFileSync(f, JSON.stringify(BOARD));
+  // (0o555: its entries can be looked at, not made; 0o600: not even looked at)
+  for (const mode of [0o555, 0o600]) {
+    const out = join(dir, `read-only-${mode.toString(8)}`);
+    mkdirSync(out);
+    chmodSync(out, mode);
+    try {
+      const r = run(["--figures", out, "two.R"]);
+      assert.equal(r.status, 0, r.stderr);
+      assert.deepEqual(r.stderr.split("\n").filter(Boolean),
+        [`--figures: can't write ${join(out, "figure-1.svg")}: EACCES`, `--figures: can't write ${join(out, "figure-2.svg")}: EACCES`]);
+      // board run and board check: the same message, the run refused
+      for (const cmd of ["run", "check"]) {
+        const b = run(["board", cmd, "--figures", out, f]);
+        assert.equal(b.status, 1, b.stdout + b.stderr);
+        assert.ok((b.stdout + b.stderr).includes(`--figures: can't write ${join(out, "sq-1.svg")}: EACCES`), `${cmd}: ${b.stdout + b.stderr}`);
+        assert.doesNotMatch(b.stdout + b.stderr, /lstat/);
+      }
+    } finally {
+      chmodSync(out, 0o755);
+    }
   }
+});
+
+test("--figures DIR: a file made between the name's lookup and its write is kept, and the page saved under the next free name (#5331)", () => {
+  // (a preload that, once per process, makes the file a figure is about to be written to, just before the write)
+  const pre = join(dir, "race-preload.js");
+  writeFileSync(pre, `const fs = require("fs"), orig = fs.writeFileSync;
+let done = false;
+fs.writeFileSync = function (p, data, opts) {
+  if (!done && opts && opts.flag === "wx" && /(^|[\\\\/])(figure|sq)-\\d+\\.svg$/.test(String(p))) { done = true; orig(p, "mine", { flag: "wx" }); }
+  return orig.apply(this, arguments);
+};
+`);
+  const runRacing = (args: string[]) => spawnSync(process.execPath, ["--require", pre, cli, ...args], { encoding: "utf8", cwd: dir });
+  writeFileSync(join(dir, "two.R"), "plot(1:3)\nplot(1:5)\n");
+  const out = join(dir, "racing");
+  let r = runRacing(["--figures", out, "two.R"]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stderr, "");
+  assert.deepEqual([...r.stdout.matchAll(/^Saved (\S+) /gm)].map((m) => m[1]), [join(out, "figure-2.svg"), join(out, "figure-3.svg")], r.stdout);
+  assert.equal(readFileSync(join(out, "figure-1.svg"), "utf8"), "mine");
+  assert.match(readFileSync(join(out, "figure-2.svg"), "utf8"), /^<svg /);
+  // board run: the same
+  const f = join(dir, "racing.board.json");
+  writeFileSync(f, JSON.stringify(BOARD));
+  const bout = join(dir, "racing-board");
+  r = runRacing(["board", "run", "--figures", bout, f]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, new RegExp(`\\(saved ${bout.replace(/[/\\\\.]/g, "\\$&")}/sq-2\\.svg\\)\\n`));
+  assert.deepEqual(readdirSync(bout).sort(), ["sq-1.svg", "sq-2.svg"]);
+  assert.equal(readFileSync(join(bout, "sq-1.svg"), "utf8"), "mine");
 });
 
 // (a child's stdout until `re` matches it, then the match)
