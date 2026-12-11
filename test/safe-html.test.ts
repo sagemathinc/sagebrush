@@ -152,12 +152,12 @@ test("safe HTML: an <ol start>, <li value>, colspan or font size with a sign, le
   assert.equal(safeHtml('<table><tr><td colspan="+2" rowspan="03">x</td></tr></table>'), '<table><tr><td colspan="2" rowspan="3">x</td></tr></table>');
   assert.equal(safeHtml('<font size="+1">a</font><font size="-2">b</font><font size="5">c</font>'), '<font size="+1">a</font><font size="-2">b</font><font size="5">c</font>');
   // (not an integer, or outside a 32-bit long: dropped)
-  for (const v of ["", "+", "-", "1.5", "1e3", "0x10", "+-1", "1 2", "2147483648", "-2147483649", "99999999999"])
+  for (const v of ["", "+", "-", "x1", ".5", "+-1", "2147483648", "-2147483649", "99999999999", "2147483648junk"])
     assert.equal(safeHtml(`<ol start="${v}"><li>a</li></ol>`), "<ol><li>a</li></ol>", JSON.stringify(v));
   assert.equal(render('<ol start="+10000"><li>a</li></ol>'), '<ol start="10000"><li>a</li></ol>');
   // (only ASCII whitespace around it, as the browser reads it: a no-break space, vertical tab or U+FEFF before it,
   //  however written, leaves the attribute meaningless, so the list starts at 1, as in the browser)
-  for (const v of ["&nbsp;+10000", "\u00a0+10000", "\u000b+10000", "&#xb;+10000", "\ufeff+10000", "&#xfeff;+10000", "+10000\u00a0"])
+  for (const v of ["&nbsp;+10000", "\u00a0+10000", "\u000b+10000", "&#xb;+10000", "\ufeff+10000", "&#xfeff;+10000"])
     assert.equal(safeHtml(`<ol start="${v}"><li>a</li></ol>`), "<ol><li>a</li></ol>", JSON.stringify(v));
   assert.equal(safeHtml('<ol start="\t\n\f\r +10000 \t"><li>a</li></ol>'), '<ol start="10000"><li>a</li></ol>');
   // (its references decoded as the browser decodes an attribute: "&Tab" without ";" is text and "&#0;" is U+FFFD,
@@ -173,10 +173,19 @@ test("safe HTML: an <ol start>, <li value>, colspan or font size with a sign, le
   assert.equal(safeHtml(`<table><tr><td colspan="${"9".repeat(400)}">x</td></tr></table>`), '<table><tr><td colspan="1000">x</td></tr></table>');
   assert.equal(safeHtml('<table><colgroup span="+5000"><col span="1000"></colgroup></table>'), '<table><colgroup span="1000"><col span="1000"></colgroup></table>');
   assert.equal(safeHtml('<font size="2147483648">a</font><font size="+00002">b</font>'), '<font size="2147483648">a</font><font size="+00002">b</font>');
-  // (a long run of zeros before junk is read in linear time)
-  const t = Date.now();
-  assert.equal(safeHtml(`<td colspan="${"0".repeat(200000)}x">x</td>`), "<td>x</td>");
-  assert.ok(Date.now() - t < 2000, `${Date.now() - t} ms`);
+  // (whatever follows the digits is ignored, as the browser ignores it: "5&nbsp;" and "7junk" are 5 and 7)
+  for (const [v, n] of [["5&nbsp;", "5"], ["5\u00a0", "5"], ["5&#0;", "5"], ["7junk", "7"], ["+10000\u00a0", "10000"], ["1.5", "1"], ["1e3", "1"], ["0x10", "0"], ["1 2", "1"]])
+    assert.equal(safeHtml(`<ol start="${v}"><li>a</li></ol>`), `<ol start="${n}"><li>a</li></ol>`, JSON.stringify(v));
+  assert.equal(render('<ol start="5&nbsp;"><li>a</li></ol>'), '<ol start="5"><li>a</li></ol>');
+  assert.equal(safeHtml('<ol><li value="3&nbsp;">a</li></ol><table><tr><td colspan="2&#0;" rowspan="4px">x</td></tr></table><font size="+1&nbsp;">b</font>'),
+    '<ol><li value="3">a</li></ol><table><tr><td colspan="2" rowspan="4">x</td></tr></table><font size="+1">b</font>');
+  // (a long run of zeros, or of spaces, before junk is read in linear time)
+  for (const v of ["0".repeat(200000) + "x", "5" + " ".repeat(200000) + "x", " ".repeat(200000) + "x"]) {
+    const t = Date.now();
+    safeHtml(`<table><tr><td colspan="${v}">x</td></tr></table><ol start="${v}"><li>a</li></ol><font size="${v}">b</font>`);
+    assert.ok(Date.now() - t < 2000, `${Date.now() - t} ms`);
+  }
+  assert.equal(safeHtml(`<ol start="5${" ".repeat(32000)}x"><li>a</li></ol>`), '<ol start="5"><li>a</li></ol>');
 });
 
 // An <iframe> (IPython's IFrame, YouTubeVideo and VimeoVideo; one in a
