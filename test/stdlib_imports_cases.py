@@ -236,3 +236,13 @@ try:
 except SyntaxError as e:
     print("no limit plus !", e.msg)
 sys.set_int_max_str_digits(4300)
+print("== review round 1 (#6549): an error's line text after a lone \\r, \\r\\n or \\n, the last line's without a newline")
+sys.set_int_max_str_digits(640)
+for label, src in [("cr", "\r" + N), ("cr plus", "\r" + N + " +"), ("crlf", "\r\n" + N), ("crlf plus", "\r\n" + N + " +"),
+                   ("cr cr", "1\r\r" + N), ("cr name", "1\r" + N), ("cr paren", "\r\r("), ("cr plus line", "x\r+"),
+                   ("cr list", "[0,\r" + N + ",\n0]")]:
+    try:
+        print(label, "->", repr(ast.literal_eval(src)))
+    except SyntaxError as e:
+        print(label, "!", e.msg[:40], e.lineno, len(e.text), repr(e.text[-4:]), e.end_lineno)
+sys.set_int_max_str_digits(4300)

@@ -41,8 +41,9 @@ export function rawTree(source: string, filename: string, mode: "exec" | "eval",
   } catch (e) {
     if (e instanceof PegenError) {
       const i = e.info;
-      // (the line's text with its newline only if the source has one after it, as CPython's for a str source)
-      const lines = source.split("\n");
+      // (the line's text with its newline only if the source has one after it, as CPython's for a str source; the
+      // lines end where the tokenizer's do, at \r\n, \n or a lone \r)
+      const lines = source.split(/\r\n?|\n/);
       let text: string = i.text ?? lines[i.lineno - 1] ?? "";
       if (i.lineno === lines.length && text === lines[i.lineno - 1] + "\n") text = lines[i.lineno - 1];
       throw new PySyntaxError(i.msg, filename, i.lineno, text, i.offset, i.end_lineno, i.end_offset, i.type);
