@@ -172,62 +172,54 @@ export function pretestVm(opts = {}) {
 
   // (DAY_USD is a hard cap only with a ledger: required, and one that can't be read is no budget, never "nothing spent")
   if (typeof o.ledger !== "string" || !o.ledger) throw new VmError("bad_form", "pretestVm needs a ledger path (DAY_USD's record)");
-  // (the ledger is only appended to: its runs are kept here and only the bytes added since the last read are parsed, so a
-  //  listing or a budget read costs the new lines, never the whole history (Codex on #11098). A file that shrank or was
-  //  replaced is read again from its start; a line not yet ended (a write in progress) waits for the next read)
-  let led = null; // { ino, off, runs: key -> run, open: name -> Set of runs without a delete record }
-  const readFail = () => new VmError("capacity", "the ledger can't be read: no budget");
-  function ledgerRuns() {
-    let fd;
-    try { fd = fs.openSync(o.ledger, "r"); } catch (e) {
-      if (e?.code === "ENOENT") { led = null; return new Map(); }
-      throw readFail();
+  // (the ledger, read whole and parsed in one pass (an index of open runs by name, never a scan per record); its runs are
+  //  kept while its bytes are unchanged, so a listing or a budget read of an unchanged ledger costs a read and a compare,
+  //  never a parse of its history, and any write, truncation or replacement (whatever the file's times say) parses it
+  //  again (Codex on #11098). A last line without a newline is read like any other; one that doesn't parse is no budget)
+  let led = null; // { buf, runs: key -> run, open: name -> Set of runs without a delete record }
+  function ledgerRead() {
+    let buf;
+    try { buf = fs.readFileSync(o.ledger); } catch (e) {
+      if (e?.code !== "ENOENT") throw new VmError("capacity", "the ledger can't be read: no budget");
+      buf = Buffer.alloc(0);
     }
-    try {
-      let st;
-      try { st = fs.fstatSync(fd); } catch { throw readFail(); }
-      if (!led || led.ino !== st.ino || st.size < led.off) led = { ino: st.ino, off: 0, runs: new Map(), open: new Map() };
-      if (st.size > led.off) {
-        const buf = Buffer.alloc(st.size - led.off);
-        for (let got = 0, n; got < buf.length; got += n) {
-          try { n = fs.readSync(fd, buf, got, buf.length - got, led.off + got); } catch { led = null; throw readFail(); }
-          if (n === 0) break;
-        }
-        const end = buf.lastIndexOf(10) + 1;
-        try {
-          for (let p = 0; p < end;) {
-            const nl = buf.indexOf(10, p), text = buf.toString("utf8", p, nl), at = led.off + p;
-            p = nl + 1;
-            if (!text) continue;
-            let l;
-            try { l = JSON.parse(text); } catch { throw new VmError("capacity", "the ledger doesn't parse: no budget"); }
-            ledgerApply(l, at);
-          }
-        } catch (e) { led = null; throw e; }
-        led.off += end;
-      }
-      return led.runs;
-    } finally { fs.closeSync(fd); }
+    if (led?.buf.equals(buf)) return led;
+    led = null;
+    const next = { buf, runs: new Map(), open: new Map() };
+    for (let p = 0; p < buf.length;) {
+      let nl = buf.indexOf(10, p);
+      if (nl < 0) nl = buf.length;
+      const text = buf.toString("utf8", p, nl), at = p;
+      p = nl + 1;
+      if (!text) continue;
+      let l;
+      try { l = JSON.parse(text); } catch { throw new VmError("capacity", "the ledger doesn't parse: no budget"); }
+      ledgerApply(next, l, at);
+    }
+    led = next;
+    return led;
   }
+  const ledgerRuns = () => ledgerRead().runs;
   /** One ledger line into the runs: a create opens a run; a delete record (the VM gone) ends it; a "deleting" record (a
    *  delete asked for, still in progress) never ends it, but keeps its byte offset (asked), which a later listing
    *  compares with its own start. A record with a zone applies to that zone's run only. */
-  function ledgerApply(l, pos) {
+  function ledgerApply(into, l, pos) {
     if (!Number.isFinite(l?.at)) throw new VmError("capacity", "a ledger record without a time: no budget");
-    const open = led.open.get(l?.name);
+    const open = into.open.get(l?.name);
     const mine = (r) => l.zone == null || r.zone == null || r.zone === l.zone;
     if (l.op === "create") {
       const key = l.name + "@" + l.at, run = { ...l, end: null, asked: null };
-      led.open.get(led.runs.get(key)?.name)?.delete(led.runs.get(key));
-      led.runs.set(key, run);
-      if (open) open.add(run); else led.open.set(l.name, new Set([run]));
+      into.open.get(into.runs.get(key)?.name)?.delete(into.runs.get(key));
+      into.runs.set(key, run);
+      if (open) open.add(run); else into.open.set(l.name, new Set([run]));
     }
     if (l.op === "delete") for (const r of open ?? []) if (mine(r)) { r.end = l.at; open.delete(r); }
     if (l.op === "deleting") for (const r of open ?? []) if (mine(r)) r.asked ??= pos;
   }
-  /** The ledger's size now: a listing begun after it proves gone only the deletes asked for before it (-1: none). */
+  /** The ledger's bytes now: a listing begun after them proves gone only the deletes recorded in them, and only while
+   *  the ledger still begins with them (null: none). */
   function ledgerMark() {
-    try { return fs.statSync(o.ledger).size; } catch (e) { return e?.code === "ENOENT" ? 0 : -1; }
+    try { return ledgerRead().buf; } catch { return null; }
   }
   const record = (line) => fs.appendFileSync(o.ledger, JSON.stringify(line) + "\n", { mode: 0o600 });
 
@@ -247,8 +239,9 @@ export function pretestVm(opts = {}) {
   async function listing() {
     const out = [];
     let tok = "";
-    // (the ledger's end at the listing's start: a delete recorded before it and not listed is proven, confirmGone();
-    //  a position, not a time, so a shared clock tick or a clock stepped back can't let an older listing prove it)
+    // (the ledger's bytes at the listing's start: a delete recorded in them and not listed is proven, confirmGone();
+    //  a position in those bytes, not a time, so a shared clock tick or a clock stepped back can't let an older listing
+    //  prove it, nor can a ledger replaced or rewritten meanwhile (Codex on #11098))
     const mark = ledgerMark();
     do {
       const r = await api("GET", `/aggregated/instances?filter=${encodeURIComponent('name eq "pretest-w-.*"')}${tok ? `&pageToken=${encodeURIComponent(tok)}` : ""}`);
@@ -273,11 +266,13 @@ export function pretestVm(opts = {}) {
    *  once a whole listing that began after the ask was recorded no longer shows the VM in its zone (#6309). Throws a
    *  capacity error when the ledger can't be read or written. */
   function confirmGone(out, mark) {
-    if (mark < 0) return;
-    ledgerRuns();
+    if (mark == null) return;
+    const cur = ledgerRead();
+    // (the ledger rewritten or replaced since the listing began: its offsets aren't the listing's, and nothing is proven)
+    if (cur.buf.length < mark.length || cur.buf.compare(mark, 0, mark.length, 0, mark.length) !== 0) return;
     const listed = new Set(out.map((v) => v.name + "@" + v.zone)), names = new Set(out.map((v) => v.name)), done = new Set();
-    for (const open of led?.open.values() ?? []) for (const r of [...open]) {
-      if (r.asked === null || r.asked >= mark || (r.zone == null ? names.has(r.name) : listed.has(r.name + "@" + r.zone)) || done.has(r.name + "@" + r.zone)) continue;
+    for (const open of cur.open.values()) for (const r of [...open]) {
+      if (r.asked === null || r.asked >= mark.length || (r.zone == null ? names.has(r.name) : listed.has(r.name + "@" + r.zone)) || done.has(r.name + "@" + r.zone)) continue;
       done.add(r.name + "@" + r.zone);
       try { record({ op: "delete", name: r.name, zone: r.zone, at: now() }); } catch { throw new VmError("capacity", "the ledger can't be written: no budget"); }
     }

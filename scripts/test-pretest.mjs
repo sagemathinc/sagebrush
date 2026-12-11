@@ -6,7 +6,7 @@
 // tested without GCP or SSH.
 //   node scripts/test-pretest.mjs
 import { spawnSync } from "node:child_process";
-import fs, { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import fs, { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1607,22 +1607,60 @@ try {
       for (let i = 0; i < 20_000; i++) hist.push(JSON.stringify({ op: "create", name: `pretest-w-old-${i}-0`, zone: "us-central1-a", type: "n2d-standard-4", at: T0 - 86_400_000 }), JSON.stringify({ op: "delete", name: `pretest-w-old-${i}-0`, zone: "us-central1-a", at: T0 - 86_000_000 }));
       writeFileSync(h.L, hist.join("\n") + "\n", { flag: "a" });
       h.listed = false;
-      const read = fs.readSync;
-      let bytes = 0;
-      fs.readSync = (...a) => { const n = read(...a); bytes += n; return n; };
+      // (counted: the ledger lines parsed, through JSON.parse; the stub API hands objects, never text)
+      const parse = JSON.parse;
+      let parsed = 0;
+      JSON.parse = (...a) => { parsed++; return parse(...a); };
       try {
         const l0 = await left(h);
-        const first = bytes;
-        bytes = 0;
+        const first = parsed;
+        parsed = 0;
         for (let i = 0; i < 5; i++) { await h.vm.live(); await h.vm.capacity(); }
-        const again = bytes;
+        const again = parsed;
         h.listed = true; h.t = T0 + 60_000; await h.vm.destroy(name);
-        h.listed = false; bytes = 0;
+        h.listed = false;
         h.t = T0 + 120_000; await h.vm.capacity();
-        // (the new lines only: the ask, and the confirmation capacity() itself appended before reading the spend)
-        const line = JSON.stringify({ op: "deleting", name, zone: "us-central1-a", at: T0 + 60_000 }).length + JSON.stringify({ op: "delete", name, zone: "us-central1-a", at: T0 + 120_000 }).length + 2;
-        ok(l0 === 40 && first > 1_000_000 && again === 0 && bytes === line && ops(h.L).endsWith("deleting@1 delete@2"), `a ledger of 20000 closed runs is parsed once: later reads take only the new lines (${first}, ${again}, ${bytes} of ${line} bytes)`);
-      } finally { fs.readSync = read; }
+        ok(l0 === 40 && first === 40_001 && again === 0 && ops(h.L).endsWith("deleting@1 delete@2"), `a ledger of 20000 closed runs is parsed once while it's unchanged, again after a write (${first}, then ${again} lines parsed)`);
+      } finally { JSON.parse = parse; }
+    }
+    // (Codex on #11098, final round: a ledger whose last line has no newline is read whole; a last line that doesn't
+    //  parse is no budget, never a usable balance)
+    {
+      const n = mk(null, "nonl");
+      writeFileSync(n.L, JSON.stringify({ op: "create", name, zone: "us-central1-a", type: "n2d-standard-4", at: T0 }));
+      n.t = T0 + 3_600_000;
+      const ln = await left(n);
+      writeFileSync(n.L, JSON.stringify({ op: "create", name, zone: "us-central1-a", type: "n2d-standard-4", at: T0 }) + "\n{\"op\":\"cre");
+      let nt = "";
+      try { await n.vm.capacity(); } catch (e) { nt = e.message; }
+      ok(ln === 39.955 && /^capacity: the ledger doesn't parse/.test(nt), `a last line without a newline is counted ($${ln} left), and one that doesn't parse is no budget (${nt})`);
+    }
+    // (Codex on #11098, final round: a ledger rewritten in place, same length, is read again)
+    {
+      const w = mk(null, "rewrite");
+      writeFileSync(w.L, JSON.stringify({ op: "create", name, zone: "us-central1-a", type: "n2d-standard-4", at: T0 - 86_400_000 }) + "\n");
+      w.t = T0 + 3_600_000;
+      const before = await left(w);
+      writeFileSync(w.L, JSON.stringify({ op: "create", name, zone: "us-central1-a", type: "n2d-standard-4", at: T0 }) + "\n");
+      const after = await left(w);
+      ok(before === 40 && after === 39.955, `a ledger rewritten in place with a record of the same length is read again ($${before}, then $${after} left)`);
+    }
+    // (Codex on #11098, final round: a listing begun before the ledger was replaced proves nothing about the new one's
+    //  deletes, though their offsets fall inside the old one's bytes)
+    {
+      const r = mk(null, "replaced");
+      writeFileSync(r.L, JSON.stringify({ op: "create", name: "pretest-w-old-1-0", zone: "us-central1-a", type: "n2d-standard-4", at: T0 - 86_400_000 }).padEnd(400, " ") + "\n");
+      r.listed = false; r.t = T0;
+      r.onList = () => {
+        r.onList = null;
+        const tmp = r.L + ".new";
+        writeFileSync(tmp, JSON.stringify({ op: "create", name, zone: "us-central1-a", type: "n2d-standard-4", at: T0 + 60_000 }) + "\n" + JSON.stringify({ op: "deleting", name, zone: "us-central1-a", at: T0 + 120_000 }) + "\n");
+        renameSync(tmp, r.L);
+      };
+      await r.vm.live();
+      r.listed = true; r.t = T0 + 3_660_000;
+      const lr = await left(r);
+      ok(lr === 39.955 && ops(r.L) === "create@1 deleting@2", `a listing begun before the ledger was replaced closes none of the new one's runs ($${lr}; ${ops(r.L)})`);
     }
   } finally { rmSync(d8, { recursive: true, force: true }); }
 }
