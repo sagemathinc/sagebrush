@@ -402,24 +402,26 @@ try {
   // Fit width fits it in the viewer, below the least zoom)
   await openRow("/small.pdf");
   await until(`${V}?.dataset.page === "1"`, 30000);
-  // (the two widths compared only when taken at the same viewer width: the panel's layout may still settle after the
-  // first page is shown (its viewer narrowing as a scrollbar appears), and the page is fitted again to it, which is no
-  // zoom. Fit width is asked for afresh before each pair, and a pair taken across a change of the viewer's width is
-  // taken again)
-  const widths = `[parseFloat(${V}.querySelector("canvas").style.width), ${V}.clientWidth]`;
-  let small0 = 0, small1 = 0, pairs = [];
-  for (let i = 0; i < 5; i++) {
+  // (the two widths compared only when taken at the same width of the PDF's scroll area, .sbpdf-view, the element Fit
+  // width measures and a scrollbar narrows: the panel's layout may still settle after the first page is shown, and the
+  // page is fitted again to it, which is no zoom. Fit width is asked for afresh before each pair; a pair is eligible
+  // only if Fit width settled (the canvas within the scroll area) and the scroll area kept its width across Zoom in.
+  // No eligible pair in 5 tries is a failure, with the pairs: a mismatched pair is never compared)
+  const SV = `${V}?.querySelector(".sbpdf-view")`;
+  const widths = `[parseFloat(${V}.querySelector("canvas").style.width), ${SV}.clientWidth]`;
+  let pair = null;
+  const pairs = [];
+  for (let i = 0; i < 5 && !pair; i++) {
     await pdfButton("Fit width");
-    await until(`parseFloat(${V}.querySelector("canvas").style.width) <= ${V}.clientWidth`, 10000);
+    const settled = await until(`parseFloat(${V}.querySelector("canvas").style.width) <= ${SV}.clientWidth`, 10000);
     const [w0, v0] = await ev(widths);
     await pdfButton("Zoom in");
     await sleep(500);
     const [w1, v1] = await ev(widths);
-    pairs.push([w0, v0, w1, v1]);
-    [small0, small1] = [w0, w1];
-    if (v0 === v1) break;
+    pairs.push({ settled, w0, v0, w1, v1 });
+    if (settled && v0 === v1) pair = [w0, w1];
   }
-  check(small0 > 0 && small1 >= small0, "a 72-point page at Fit width: Zoom in doesn't shrink it: " + JSON.stringify([small0, small1]) + (pairs.length > 1 ? ` (taken again: ${JSON.stringify(pairs)})` : ""));
+  check(!!pair && pair[0] > 0 && pair[1] >= pair[0], "a 72-point page at Fit width: Zoom in doesn't shrink it: " + JSON.stringify(pair ?? { "no pair at a steady scroll-area width": pairs }) + (pairs.length > 1 ? ` (tries: ${JSON.stringify(pairs)})` : ""));
   await closePanel();
   await openRow("/wide.pdf");
   await until(`${V}?.dataset.page === "1"`, 30000);
