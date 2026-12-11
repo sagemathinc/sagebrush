@@ -422,6 +422,58 @@
    "decision": "gated",
    "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
   },
+  "builtin:par": {
+   "decision": "gated",
+   "why": "reads and sets the session's graphics device state only (its parameters and the page's layout); no file, process or network effect; a later page reaches the host only as plot()'s does"
+  },
+  "builtin:dev.off": {
+   "decision": "gated",
+   "why": "closes the session's graphics device: its current page reaches the host only as plot()'s does (when the host asked for figures); no file is written (Rscript's Rplots.pdf is not modelled)"
+  },
+  "builtin:graphics.off": {
+   "decision": "gated",
+   "why": "closes the session's graphics device, as dev.off(); no file is written"
+  },
+  "builtin:curve": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed; evaluates its expression, or calls an R function, inside the session only"
+  },
+  "builtin:text": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:mtext": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:title": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:axis": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:box": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:segments": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:arrows": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:rect": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:polygon": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
   "builtin:sum": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"

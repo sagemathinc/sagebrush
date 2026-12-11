@@ -13,13 +13,15 @@ export function isLazyLib(p) {
 
 // The keyed family blobs beyond pathlib's (design/rill.md §6.3, daybreak2's ruling for Rill A1.1): each family is a
 // blob of its own, decoded only by the first read of one of its files, so a Python or Sage start decodes none and a
-// Rill start only Rill's. A family is listed here only once it has files (rill-more, rill-ggplot2, rill-dplyr and
-// rill-data join as their first files land); its files are exactly those its entries name.  Sprig's (design/sprig-mvp.md
+// Rill start only Rill's. A family is listed here only once it has files (rill-more, rill-ggplot2, rill-dplyr,
+// rill-data and rill-graphics join as their first files land; base graphics left rill-more for a family of its own,
+// so its code is decoded only at a session's first graphics call); its files are exactly those its entries name.  Sprig's (design/sprig-mvp.md
 // §6.3) holds its start's files; sprig-more and sprig-plot join as their first files land.
 export const LAZY_FAMILIES = {
-  "rill-more": ["_rill/datasets.py", "_rill/graphics.py", "_rill/kernels.py"],
+  "rill-more": ["_rill/datasets.py", "_rill/kernels.py"],
   "rill-dplyr": ["_rill/dplyr/", "_rill/tibble.py"],
   "rill-data": ["_rill/data/"],
+  "rill-graphics": ["_rill/graphics.py"],
   rill: ["_rill/"],
   sprig: ["_sprig/"],
 };

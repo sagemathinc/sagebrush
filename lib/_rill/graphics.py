@@ -51,19 +51,87 @@ def _error(message, call_text, frames):
 class Page:
     """The current plot: its window (par("usr")), labels, and what was drawn on it, in order."""
 
-    def __init__(self, usr, xlab, ylab, main):
+    def __init__(self, usr, xlab, ylab, main, margins=None):
         self.usr, self.xlab, self.ylab, self.main = usr, xlab, ylab, main
+        # (the window the plot was drawn in: par(usr =) changes the coordinates of what is drawn next, not where
+        # what was drawn already is, nor the axes)
+        self.usr0 = usr
         self.items = []
         self.bare = False  # (a page whose plot() failed in plot.xy: started, with no axes, box or labels drawn)
+        # (par("mai") when the plot started, in inches (bottom, left, top, right): the plot region's margins; and a
+        # margin line's height in inches, par("csi") times mex)
+        self.margins = margins or (1.02, 0.82, 0.82, 0.42)
+        self.line_in = 0.2
 
 
 def _page(sess):
     return getattr(sess, "graphics_page", None)
 
 
+def _add(sess, page, item):
+    """item drawn on the page, in the coordinates of its current par("usr"): moved into the window the page was
+    drawn in, when par(usr =) changed them since."""
+    if page.usr != page.usr0:
+        item = _moved(item, page.usr, page.usr0)
+    page.items.append(item)
+    sess.graphics_shown = False
+
+
+def _moved(item, usr, usr0):
+    u0, u1, v0, v1 = usr
+    U0, U1, V0, V1 = usr0
+    px, py = (U1 - U0) / (u1 - u0), (V1 - V0) / (v1 - v0)
+    qx, qy = U0 - u0 * px, V0 - v0 * py
+    fx = lambda x: None if x is None else x * px + qx
+    fy = lambda y: None if y is None else y * py + qy
+    kind = item[0]
+    if kind == "xy":
+        return ("xy", [(fx(x), fy(y)) for x, y in item[1]]) + tuple(item[2:])
+    if kind == "line":
+        line = item[1]
+        if line[0] == "h":
+            return ("line", ("h", fy(line[1])), item[2])
+        if line[0] == "v":
+            return ("line", ("v", fx(line[1])), item[2])
+        _, a, b = line
+        # (a level line stays level; where the window's width is past a double's range, px is 0 and a sloped line is
+        # upright in the drawn window, at the x every point of the new window maps to)
+        if b == 0:
+            return ("line", ("ab", py * a + qy, 0.0), item[2])
+        if px == 0 or not math.isfinite(px):
+            return ("line", ("v", qx), item[2])
+        return ("line", ("ab", py * (a - b * qx / px) + qy, py * b / px), item[2])
+    if kind == "text":
+        return ("text", [(fx(x), fy(y), s) for x, y, s in item[1]]) + tuple(item[2:])
+    if kind == "axis":
+        f = fx if item[1] in (1, 3) else fy
+        ext = item[4]
+        return ("axis", item[1], [f(t) for t in item[2]], item[3], None if ext is None else (f(ext[0]), f(ext[1])))
+    if kind == "segments":
+        return ("segments", [(fx(a), fy(b), fx(c), fy(d)) for a, b, c, d in item[1]]) + tuple(item[2:])
+    if kind == "rect":
+        return ("rect", [(fx(a), fy(b), fx(c), fy(d)) for a, b, c, d in item[1]]) + tuple(item[2:])
+    if kind == "polygon":
+        return ("polygon", [fx(x) for x in item[1]], [fy(y) for y in item[2]]) + tuple(item[3:])
+    return item
+
+
 def _new_page(sess, page):
-    """page becomes the current one; one the host hasn't been shown yet is shown first, as R shows each page."""
-    show_figure(sess)
+    """page becomes the current plot: the next place of the page's layout (par(mfrow), par(mfcol)), or the first of a
+    new page when the page is full or its layout was just set; a page the host hasn't been shown yet is shown
+    first, as R shows each page."""
+    p = _open(sess)
+    page.margins = tuple(p["mai"].data)
+    page.line_in = _CSI * p["cex"].data[0] * p["mex"].data[0]
+    nr, nc, _ = _layout(sess)
+    sheet = sess.graphics_sheet
+    if sess.graphics_fresh or not sheet or len(sheet) >= nr * nc:
+        show_figure(sess)
+        sheet = sess.graphics_sheet = []
+        sess.graphics_fresh = False
+        # (the page keeps the layout it was started with: a later par(mfrow) applies to the next page)
+        sess.graphics_sheet_layout = (nr, nc, getattr(sess, "graphics_bycol", False))
+    sheet.append(page)
     sess.graphics_page = page
     sess.graphics_shown = False
 
@@ -74,7 +142,8 @@ def show_figure(sess):
     if page is None or getattr(sess, "graphics_shown", True) or not getattr(sess, "shows_figures", False):
         return
     sess.graphics_shown = True
-    _graphics.host_display(_Figure(page))
+    nr, nc, bycol = getattr(sess, "graphics_sheet_layout", None) or _layout(sess)
+    _graphics.host_display(_Figure(list(getattr(sess, "graphics_sheet", None) or [page]), nr, nc, bycol))
 
 
 def end_cell(sess):
@@ -84,6 +153,9 @@ def end_cell(sess):
         show_figure(sess)
     finally:
         sess.graphics_page = None
+        # (and its device: the next cell's graphics call opens a new one, its parameters R's defaults, as IRkernel's)
+        sess.graphics_open = False
+        sess.graphics_sheet = []
 
 
 # ------------------------------------------------------------------ arguments
@@ -161,7 +233,8 @@ def _colour(v, fn, call_text, frames):
         k = int(c)
         if k < 0:
             raise _error("numerical color values must be >= 0, found %d" % k, call_text, frames)
-        return None if k == 0 else _PALETTE[(k - 1) % 8]
+        # (0 is the background, transparent on R's default device: drawn in it, nothing shows)
+        return "none" if k == 0 else _PALETTE[(k - 1) % 8]
     if v.type != "character":
         raise NotSupported("%s(col =) of this kind of value" % fn)
     s = c.strip()
@@ -323,21 +396,118 @@ def _check_marker_lwd(style, t, fn):
 
 
 def _xy(sess, call, args, fn, call_text, frames):
-    """(xs, ys, x's expression, whether y was given) for plot(x, y), points(x, y) and lines(x, y): y missing means x
-    against its index."""
+    """(xs, ys, whether y was given) for plot(x, y), points(x, y) and lines(x, y): y missing means x against its
+    index; x alone may also be a list of x and y, a data frame or matrix of two columns (xy.coords)."""
+    xs, ys, has_y, _ = _xy_labelled(call, args, fn, call_text, frames)
+    return xs, ys, has_y
+
+
+def _columns(x, fn, where):
+    """x's two coordinates and their labels (as xy.coords names them, R 4.5.3 a black box), when x alone holds
+    both: a list with x and y (labels "<x>$x" and "<x>$y"), a data frame of two columns (their names) or a matrix
+    of two (labels "<x>[,1]" and "<x>[,2]"); None for a plain vector."""
+    # (labels: (xlab, ylab, whether each is a suffix to x's expression))
+    if isinstance(x, RList):
+        names = list(x.attrs["names"].data) if x.attrs and "names" in x.attrs else []
+        from .frames import is_df
+        if is_df(x):
+            if len(x.data) != 2:
+                raise NotSupported("%s() of a data frame of other than two columns" % fn)
+            if None in names[:2]:
+                raise NotSupported("%s() of a data frame with an NA column name" % fn)
+            return (_numbers(x.data[0], "%s(x =)" % fn), _numbers(x.data[1], "%s(x =)" % fn), (names[0], names[1], False))
+        if x.attrs and set(x.attrs) - {"names"}:
+            raise NotSupported("%s(x =) of this kind of value" % fn)
+        if "x" in names and "y" in names:
+            return (_coords(x.data[names.index("x")], fn), _coords(x.data[names.index("y")], fn), ("$x", "$y", True))
+        call_text, frames = _XY_COORDS.get(fn, (where, [fn, "xy.coords"]))
+        raise _error("'x' is a list, but does not have components 'x' and 'y'", call_text, frames)
+    if isinstance(x, RVector) and x.attrs and "dim" in x.attrs:
+        dim = x.attrs["dim"].data
+        if len(dim) != 2 or set(x.attrs) - {"dim", "dimnames"} or x.type not in ("logical", "integer", "double"):
+            raise NotSupported("%s(x =) of this kind of array" % fn)
+        n, k = dim
+        if k == 1:
+            # (one column: a vector, against its index)
+            return None
+        # (two or more columns: the first two, labelled by their column names, else "<x>[,1]" and "<x>[,2]",
+        # as xy.coords gives them, R 4.5.3)
+        vals = _numbers(RVector(x.type, x.data), "%s(x =)" % fn)
+        dn = x.attrs.get("dimnames")
+        cn = dn.data[1] if isinstance(dn, RList) and len(dn.data) == 2 else NULL
+        if isinstance(cn, RVector) and cn.type == "character" and len(cn.data) >= 2:
+            if None in cn.data[:2]:
+                raise NotSupported("%s() of a matrix with an NA column name" % fn)
+            return vals[:n], vals[n:2 * n], (cn.data[0], cn.data[1], False)
+        return vals[:n], vals[n:2 * n], ("[,1]", "[,2]", True)
+    return None
+
+
+def _coords(v, fn):
+    """A list's x or y component as numbers: strings read as numbers (as as.numeric(), R 4.5.3's xy.coords), a
+    string that isn't a number refused (R's coercion warning isn't modelled)."""
+    if isinstance(v, RVector) and v.type == "character" and not v.attrs:
+        out = []
+        for e in v.data:
+            if e is None:
+                out.append(None)
+                continue
+            try:
+                if "_" in e:
+                    raise ValueError(e)  # (Python's 1_000 isn't R's number)
+                out.append(float(e.strip()))
+            except ValueError:
+                raise NotSupported("%s() of strings that aren't numbers" % fn)
+        return out
+    return _numbers(v, "%s(x =)" % fn)
+
+
+# (the call R names, and the stack, when xy.coords refuses x: R 4.5.3, a black box)
+_XY_COORDS = {
+    "plot": ("xy.coords(x, y, xlabel, ylabel, log)", ["plot", "plot.default", "xy.coords"]),
+    "lines": ("xy.coords(x, y)", ["lines", "lines.default", "plot.xy", "xy.coords"]),
+    "points": ("xy.coords(x, y)", ["points", "points.default", "plot.xy", "xy.coords"]),
+    "text": ("xy.coords(x, y, recycle = TRUE, setLab = FALSE)", ["text", "text.default", "xy.coords"]),
+    "polygon": ("xy.coords(x, y, setLab = FALSE)", ["polygon", "xy.coords"]),
+}
+
+
+def _xy_labelled(call, args, fn, call_text, frames, recycle=False):
+    """_xy, and the labels xy.coords gives x alone holding both coordinates (None otherwise): (xlab, ylab, whether
+    each is a suffix to x's expression); with recycle (text's), coordinates of different lengths recycled."""
     x, y = _arg(args, "x"), _arg(args, "y")
     if x is MISSING:
         raise NotSupported("%s() without x" % fn)
+    if y is MISSING or y is NULL:
+        cols = _columns(x, fn, "xy.coords(x, y, xlabel, ylabel, log)" if fn == "plot" else "xy.coords(x, y)")
+        if cols is not None:
+            xs, ys, labels = cols
+            if len(xs) != len(ys):
+                if recycle:
+                    xs, ys = _recycled(xs, ys)
+                else:
+                    where, stack = _XY_COORDS.get(fn, ("xy.coords(x, y)", frames + ["xy.coords"]))
+                    raise _error("'x' and 'y' lengths differ", where, stack)
+            return xs, ys, True, labels
     xs = _numbers(x, "%s(x =)" % fn)
     if y is MISSING or y is NULL:
-        return [float(i) for i in range(1, len(xs) + 1)], xs, False
+        return [float(i) for i in range(1, len(xs) + 1)], xs, False, None
     ys = _numbers(y, "%s(y =)" % fn)
+    if len(xs) != len(ys) and recycle:
+        xs, ys = _recycled(xs, ys)
     if len(xs) != len(ys):
         if fn == "plot":
             raise _error("'x' and 'y' lengths differ", "xy.coords(x, y, xlabel, ylabel, log)",
                          ["plot", "plot.default", "xy.coords"])
         raise _error("'x' and 'y' lengths differ", "xy.coords(x, y)", frames + ["xy.coords"])
-    return xs, ys, True
+    return xs, ys, True, None
+
+
+def _recycled(xs, ys):
+    if not xs or not ys:
+        raise NotSupported("text() of an empty coordinate with another not")
+    n = max(len(xs), len(ys))
+    return [xs[i % len(xs)] for i in range(n)], [ys[i % len(ys)] for i in range(n)]
 
 
 def _expression(call, formal, sig):
@@ -383,8 +553,10 @@ def _window(lo_hi, values, which):
     else:
         lo, hi = lo_hi
     if lo == hi:
-        # (a single value: R widens the window around it; refused until checked against the oracle)
-        raise NotSupported("plot() of a single distinct %s value" % which)
+        # (a single value: R widens the window around it by 40% of the value, or to -1 .. 1 around 0 (R 4.5.3: plot(rep(5, 3))'s
+        # y window is 2.84 .. 7.16, plot(rep(0, 3))'s -1.08 .. 1.08))
+        d = 0.4 * abs(lo) if lo != 0 else 1.0
+        lo, hi = lo - d, hi + d
     if lo > hi:
         raise NotSupported("plot() with a reversed %slim" % which)
     d = (hi - lo) * 0.04
@@ -409,6 +581,10 @@ def _plot_sig():
 def plot(sess, call, args):
     """plot(x, y, ...) of numbers: plot.default's points, lines or both."""
     frames = ["plot", "plot.default", "plot.xy"]
+    from .values import RClosure, RBuiltin
+    x = _arg(args, "x")
+    if isinstance(x, (RClosure, RBuiltin)):
+        return _plot_function(sess, call, args, x)
     own = ("x", "y", "type", "xlim", "ylim", "main", "xlab", "ylab")
     _check_dots(args, own, "plot")
     for n in ("log", "sub", "asp"):
@@ -418,16 +594,31 @@ def plot(sess, call, args):
         if has_class(_arg(args, n), "Date") or has_class(_arg(args, n), "difftime"):
             # (R 4.5.3 labels a Date axis with calendar dates, and its plot method for difftime isn't fitted)
             raise NotSupported("plot() of dates or time differences")
-    xs, ys, has_y = _xy(sess, call, args, "plot", "plot.xy(xy, type, ...)", frames)
+    xs, ys, has_y, labels = _xy_labelled(call, args, "plot", "plot.xy(xy, type, ...)", frames)
     sig = _plot_sig()
     xlab, ylab = _string1(_arg(args, "xlab"), "plot(xlab =)"), _string1(_arg(args, "ylab"), "plot(ylab =)")
+    if labels is not None:
+        # (x alone held both: a data frame's column names, else x's expression with $x and $y, or [,1] and [,2])
+        xl, yl, suffix = labels
+        if suffix:
+            base = _label(call, "x", sig)
+            xl, yl = base + xl, base + yl
+        xlab = xl if xlab is None else xlab
+        ylab = yl if ylab is None else ylab
     if xlab is None:
         xlab = _label(call, "x", sig) if has_y else "Index"
     if ylab is None:
         ylab = _label(call, "y" if has_y else "x", sig)
     pairs = [(x, y) for x, y in zip(xs, ys)]
-    usr = (_window(_lim(_arg(args, "xlim"), "plot(xlim =)", "x"), xs, "x") +
-           _window(_lim(_arg(args, "ylim"), "plot(ylim =)", "y"), ys, "y"))
+    try:
+        usr = (_window(_lim(_arg(args, "xlim"), "plot(xlim =)", "x"), xs, "x") +
+               _window(_lim(_arg(args, "ylim"), "plot(ylim =)", "y"), ys, "y"))
+    except RError:
+        # (plot.window's error comes after plot.new: the device open and a new page started, blank, R 4.5.3)
+        page = Page((0.0, 1.0, 0.0, 1.0), "", "", None)
+        page.bare = True
+        _new_page(sess, page)
+        raise
     page = Page(usr, xlab, ylab, _string1(_arg(args, "main"), "plot(main =)"))
     # (R starts the new page before plot.xy checks the type and style (R 4.5.3, a black box: an error there leaves
     #  the new page current, bare, so a later points() draws on it): an R error from those checks does the same)
@@ -448,6 +639,8 @@ def plot(sess, call, args):
 
 def _low_level(sess, call, args, fn, default_type):
     frames = [fn, fn + ".default", "plot.xy"]
+    # (the call opens the device, also when it then fails for want of a plot (R 4.5.3: dev.off() after it closes it))
+    _open(sess)
     page = _page(sess)
     _check_dots(args, ("x", "y", "type"), fn)
     xs, ys, _ = _xy(sess, call, args, fn, "plot.xy(xy.coords(x, y), type = type, ...)", frames)
@@ -457,8 +650,7 @@ def _low_level(sess, call, args, fn, default_type):
     if page is None:
         raise _error("plot.new has not been called yet", "plot.xy(xy.coords(x, y), type = type, ...)", frames)
     if t != "n":
-        page.items.append(("xy", list(zip(xs, ys)), t, style))
-        sess.graphics_shown = False
+        _add(sess, page, ("xy", list(zip(xs, ys)), t, style))
     sess.visible = False
     return NULL
 
@@ -507,6 +699,7 @@ def abline(sess, call, args):
         v = _arg(args, n)
         if v is not MISSING and v is not NULL:
             lines.extend((kind, e) for e in _numbers(v, "abline(%s =)" % n) if e is not None)
+    _open(sess)
     page = _page(sess)
     if page is None:
         raise _error("plot.new has not been called yet", where, frames)
@@ -515,9 +708,7 @@ def abline(sess, call, args):
             raise _error("'a' and 'b' must be finite", where, frames)
     lines = [line for line in lines if line[0] == "ab" or (line[1] == line[1] and abs(line[1]) != math.inf)]
     for line in lines:
-        page.items.append(("line", line, style))
-    if lines:
-        sess.graphics_shown = False
+        _add(sess, page, ("line", line, style))
     sess.visible = False
     return NULL
 
@@ -537,11 +728,24 @@ def _lm_coef(fit):
 
 # ------------------------------------------------------------------ drawing
 
+def _drawn_ticks(lo, hi):
+    """The default axes' ticks as drawn: _ticks's, or, for a window past 1e250 that pretty() doesn't take yet, the
+    renderer's own nice ticks (as before pretty() drew them), so such a plot is still drawn."""
+    try:
+        return _ticks(lo, hi)
+    except NotSupported:
+        eps = (hi - lo) * 1e-10
+        return [t for t in _graphics.nice_ticks(lo, hi)[0] if lo - eps <= t <= hi + eps]
+
+
 def _ticks(lo, hi):
     """The axis ticks inside [lo, hi], as R's graphics engine chooses them."""
-    # (a stand-in until Rill's pretty() lands, with the graphics engine's settings ?pretty documents)
+    # (pretty()'s values for the window with par("lab")'s 5 intervals, those inside it: R 4.5.3's axTicks, e.g.
+    # 1, 1.5, ..., 4 for plot(1:4); its biases toward larger units, 0.8 and 1.7, fitted to the oracle's axTicks over 42
+    # windows, every one the same)
+    from .pretty import pretty_values
     eps = (hi - lo) * 1e-10
-    return [t for t in _graphics.nice_ticks(lo, hi)[0] if lo - eps <= t <= hi + eps]
+    return [0.0 if t == 0 else t for t in pretty_values(lo, hi, 5, high_u_bias=0.8, u5_bias=1.7) if lo - eps <= t <= hi + eps]
 
 
 def _tick_labels(ticks):
@@ -562,8 +766,8 @@ class _Literal:
 class _Figure:
     """A page as the host shows it: its SVG, and its description as text."""
 
-    def __init__(self, page):
-        self.svg, self.text = _render(page)
+    def __init__(self, sheet, nr=1, nc=1, bycol=False):
+        self.svg, self.text = _render_sheet(sheet, nr, nc, bycol)
 
     def _repr_mimebundle_(self, include=None, exclude=None):
         return {"image/svg+xml": self.svg, "text/plain": self.text}
@@ -572,22 +776,40 @@ class _Figure:
         return self.text
 
 
-def _render(page):
+def _render_sheet(sheet, nr, nc, bycol):
+    """A page's SVG and description: its plots in the layout's places, row by row (by column for mfcol)."""
     G = _graphics
-    x0, x1, y0, y1 = page.usr
+    panels = []
+    for i, page in enumerate(sheet):
+        r, c = (i % nr, i // nr) if bycol else (i // nc, i % nc)
+        panels.append((_panel(page), (c / nc, r / nr, 1.0 / nc, 1.0 / nr)))
+    svg = G.render_svg(panels, _SIZE, _SIZE)
+    return svg, G.describe_svg(svg)
+
+
+def _render(page):
+    return _render_sheet([page], 1, 1, False)
+
+
+def _panel(page):
+    G = _graphics
+    usr = page.usr0
+    x0, x1, y0, y1 = usr
     prims = []
     for item in page.items:
         if item[0] == "xy":
             _, pairs, t, style = item
-            prims.extend(_xy_prims(G, pairs, t, style, page.usr))
-        else:
+            prims.extend(_xy_prims(G, pairs, t, style, usr))
+        elif item[0] == "line":
             _, line, style = item
-            prims.append(_line_prim(G, line, style, page.usr))
+            prims.append(_line_prim(G, line, style, usr))
+        else:
+            prims.extend(_annotation_prims(G, item, page))
     if page.bare:
         opts = dict(xlabel="", ylabel="", xmin=x0, xmax=x1, ymin=y0, ymax=y1, frame=False, legend=False,
                     xticks=[], xticklabels=[], yticks=[], yticklabels=[], margins=0)
     else:
-        xt, yt = _ticks(x0, x1), _ticks(y0, y1)
+        xt, yt = _drawn_ticks(x0, x1), _drawn_ticks(y0, y1)
         opts = dict(xlabel=page.xlab, ylabel=page.ylab, xmin=x0, xmax=x1, ymin=y0, ymax=y1, frame=True,
                     legend=False, xticks=xt, xticklabels=_tick_labels(xt), yticks=yt, yticklabels=_tick_labels(yt),
                     margins=0)
@@ -595,9 +817,149 @@ def _render(page):
         opts["title"] = page.main
     # (R's titles and labels are plain text: "$x$" keeps its dollars)
     opts["markup"] = _Literal()
-    panel = G.Panel(prims, **opts)
-    svg = G.render_svg([(panel, (0, 0, 1, 1))], _SIZE, _SIZE)
-    return svg, G.describe_svg(svg)
+    # (the plot region at least par("mai")'s margins in from the figure's edges, as R's: what is drawn in a margin
+    # (mtext(), axis(), title()) has room there; a margin past 40% of the page held to that)
+    b, l, t, r = (min(m * _PX_PER_IN, 0.4 * _SIZE) if m == m else 0.0 for m in page.margins)
+    opts["margins_at_least"] = (l, t, r, b)
+    return G.Panel(prims, **opts)
+
+
+# (pixels per inch: R's 7-inch page drawn 504 pixels across)
+_PX_PER_IN = _SIZE / 7.0
+
+
+class _MarginText(_graphics.Text):
+    """Text in a margin of the plot region, as mtext() places it: `line` lines out from the side, at `at` along
+    it (a data coordinate) or at the fraction `adj` of it; drawn where the plot region is laid out, unclipped."""
+
+    def __init__(self, string, side, line, line_px, adj=0.5, at=None, **options):
+        super().__init__(string, 0, 0, no_bbox=True, clip=False, **options)
+        self.side, self.line, self.line_px, self.adj, self.at = side, line, line_px, adj, at
+
+    def svg(self, P):
+        o = self.options
+        off = self.line * self.line_px
+        if self.side in (1, 3):
+            x = P.map(self.at, P.ylo)[0] if self.at is not None else P.left + P.w * self.adj
+            if not math.isfinite(x):
+                return ""
+            if self.side == 1:
+                p, o["vertical_alignment"] = (x, P.top + P.h + off), "top"
+            else:
+                p, o["vertical_alignment"] = (x, P.top - off), "baseline"
+            o["rotation"] = 0
+        else:
+            y = P.map(P.xlo, self.at)[1] if self.at is not None else P.top + P.h * (1 - self.adj)
+            if not math.isfinite(y):
+                return ""
+            # (read from bottom to top on both sides, as R's (las = 0): its foot toward the plot)
+            o["rotation"] = 90
+            if self.side == 2:
+                p, o["vertical_alignment"] = (P.left - off, y), "baseline"
+            else:
+                p, o["vertical_alignment"] = (P.left + P.w + off, y), "top"
+        return self._svg_at(P, p)
+
+
+class _Axis(_graphics.Primitive):
+    """axis(): its line from the first tick to the last along the side, the ticks (half a line long, outward:
+    par("tcl")) and their labels a line out (par("mgp")[2])."""
+    kind = "axis"
+
+    def __init__(self, side, ticks, words, line_px, extent=None):
+        super().__init__(clip=False)
+        self.side, self.ticks, self.words, self.line_px = side, ticks, words, line_px
+        # (the line's ends along the side, data coordinates; None: from the first tick to the last)
+        self.extent = extent
+
+    def svg(self, P):
+        G = _graphics
+        tick = 0.5 * self.line_px
+        path, labels = [], []
+        def along(t):
+            q = P.map(t, P.ylo) if self.side in (1, 3) else P.map(P.xlo, t)
+            if q is None:
+                return None
+            v = q[0] if self.side in (1, 3) else q[1]
+            return v if math.isfinite(v) else None
+        pos = [v for v in map(along, self.ticks) if v is not None]
+        ends = pos
+        if self.extent is not None:
+            ends = [v for v in map(along, self.extent) if v is not None] or pos
+        if ends:
+            if self.side in (1, 3):
+                y = P.top + P.h if self.side == 1 else P.top
+                d = tick if self.side == 1 else -tick
+                path.append("M%s %sH%s" % (G._fmt(min(ends)), G._fmt(y), G._fmt(max(ends))))
+                path.extend("M%s %sv%s" % (G._fmt(x), G._fmt(y), G._fmt(d)) for x in pos)
+            else:
+                x = P.left if self.side == 2 else P.left + P.w
+                d = -tick if self.side == 2 else tick
+                path.append("M%s %sV%s" % (G._fmt(x), G._fmt(min(ends)), G._fmt(max(ends))))
+                path.extend("M%s %sh%s" % (G._fmt(x), G._fmt(y), G._fmt(d)) for y in pos)
+        out = ['<path d="%s" stroke="currentColor" stroke-width="0.8" fill="none"/>' % "".join(path)] if path else []
+        for t, w in zip(self.ticks, self.words):
+            if w:
+                out.append(_MarginText(w, self.side, 1.0, self.line_px, at=t, fontsize=_TEXT_PX).svg(P))
+        return "<g>%s</g>" % "".join(out)
+
+    def describe(self):
+        shown = [w for w in self.words if w]
+        return "axis on side %d%s" % (self.side, (" (%s)" % ", ".join('"%s"' % w for w in shown)) if shown else "")
+
+
+class _Arrows(_graphics.Primitive):
+    """arrows(): each a segment with R's heads, two strokes `length` (pixels here) long at `angle` degrees either
+    side of the shaft, at the end (code 2), the start (1) or both (3), as ?arrows draws them."""
+    kind = "segments"
+
+    def __init__(self, quads, code, length, angle, color, width):
+        super().__init__()
+        self.quads, self.code, self.length, self.angle, self.color, self.width = quads, code, length, angle, color, width
+
+    def svg(self, P):
+        G = _graphics
+        d = []
+        th = math.radians(self.angle)
+        for a, b, c, e in self.quads:
+            p, q = P.map(a, b), P.map(c, e)
+            if p is None or q is None:
+                continue
+            d.append("M%s %sL%s %s" % (G._fmt(p[0]), G._fmt(p[1]), G._fmt(q[0]), G._fmt(q[1])))
+            for tip, tail, on in ((q, p, self.code in (2, 3)), (p, q, self.code in (1, 3))):
+                dx, dy = tail[0] - tip[0], tail[1] - tip[1]
+                n = math.hypot(dx, dy)
+                if not on or n == 0:
+                    continue
+                ux, uy = dx / n, dy / n
+                for sgn in (1, -1):
+                    cs, sn = math.cos(sgn * th), math.sin(sgn * th)
+                    hx, hy = ux * cs - uy * sn, ux * sn + uy * cs
+                    d.append("M%s %sL%s %s" % (G._fmt(tip[0] + hx * self.length), G._fmt(tip[1] + hy * self.length),
+                                               G._fmt(tip[0]), G._fmt(tip[1])))
+        if not d:
+            return ""
+        return '<path d="%s" stroke="%s" stroke-width="%s" stroke-linecap="round" fill="none"/>' % (
+            "".join(d), G._esc(self.color or "currentColor"), G._fmt(self.width))
+
+    def describe(self):
+        return "%d arrow%s" % (len(self.quads), "" if len(self.quads) == 1 else "s")
+
+
+class _Box(_graphics.Primitive):
+    """box(): the plot region's frame."""
+    kind = "box"
+
+    def __init__(self):
+        super().__init__(clip=False)
+
+    def svg(self, P):
+        G = _graphics
+        return '<rect x="%s" y="%s" width="%s" height="%s" fill="none" stroke="currentColor" stroke-width="0.8"/>' % (
+            G._fmt(P.left), G._fmt(P.top), G._fmt(P.w), G._fmt(P.h))
+
+    def describe(self):
+        return "box"
 
 
 def _xy_prims(G, pairs, t, style, usr):
@@ -648,4 +1010,963 @@ def _line_prim(G, line, style, usr):
     return G.Line([x0, x1], [a + b * x0, a + b * x1], color=color, thickness=width)
 
 
-ENTRIES = {"plot": plot, "points": points, "lines": lines, "abline": abline}
+def _plot_function(sess, call, args, f):
+    """plot(f, from, to): plot.function's curve of f (its y argument is `from`); ylab f's expression for a named
+    function, none for one written in place (R 4.5.3, read from its PostScript output)."""
+    vals = {}
+    for name, v in args:
+        if name == "x" or v is MISSING:
+            continue
+        # (plot.function's formals are x, y (from), to: a third argument given by position, which plot's own
+        #  formals read as type, is `to`)
+        if name == "type" and not any(tag == "type" for tag, _ in call.args):
+            name = "to"
+        key = {"y": "from"}.get(name, name)
+        if key not in ("from", "to", "n", "xlab", "ylab", "main", "col", "lwd", "ylim"):
+            raise NotSupported("plot(%s =) of a function" % name)
+        vals[key] = v
+    e = _expression(call, "x", _plot_sig())
+    if "ylab" not in vals:
+        vals["ylab"] = _cv(e.name if isinstance(e, Sym) else "")
+    return _curve(sess, call, e, vals, f)
+# ------------------------------------------------------------------ the device and par()
+#
+# R's graphics device, as Rscript's: opened by the first graphics call (par() too, and a call that fails because no
+# plot is open), closed by dev.off(). Its parameters (par()) hold R's defaults on that device (R 4.5.3, a black box:
+# par(name) of each). The layout ones (mfrow, mfcol) place each plot() on the page; the margin ones (mar, mai, mgp,
+# oma, omi, mex, pty) are kept and returned, and don't move our drawing (values, not pixels: design section 5.5);
+# the drawing ones (col, cex, pch, lwd, ...) are kept at their defaults until their drawing is modelled: setting one
+# to another value is refused, never drawn wrong.
+
+_CSI = 0.2  # (par("csi"): the line height in inches, from which mar and mai convert)
+
+
+def _iv(*v):
+    return RVector("integer", list(v))
+
+
+def _dv(*v):
+    return RVector("double", [float(e) if e is not None else None for e in v])
+
+
+def _cv(*v):
+    return RVector("character", list(v))
+
+
+def _lv(*v):
+    return RVector("logical", list(v))
+
+
+# (name: (default, kind, length, check)): kind "int", "num" or "chr" or "lgl"; check a predicate on the values, or a
+# tuple of the strings allowed; "layout", "margin" and "draw" say what setting it does
+_PAR = {
+    "mfrow": (_iv(1, 1), "int", 2, lambda v: all(e >= 1 for e in v), "layout"),
+    "mfcol": (_iv(1, 1), "int", 2, lambda v: all(e >= 1 for e in v), "layout"),
+    "mar": (_dv(5.1, 4.1, 4.1, 2.1), "num", 4, lambda v: all(e >= 0 for e in v), "margin"),
+    "mai": (_dv(1.02, 0.82, 0.82, 0.42), "num", 4, lambda v: all(e >= 0 for e in v), "margin"),
+    "oma": (_dv(0, 0, 0, 0), "num", 4, lambda v: all(e >= 0 for e in v), "margin"),
+    "omi": (_dv(0, 0, 0, 0), "num", 4, lambda v: all(e >= 0 for e in v), "margin"),
+    "mgp": (_dv(3, 1, 0), "num", 3, None, "margin"),
+    "mex": (_dv(1), "num", 1, lambda v: v[0] > 0, "margin"),
+    "pty": (_cv("m"), "chr", 1, ("m", "s"), "margin"),
+    "ask": (_lv(False), "lgl", 1, None, "margin"),
+    "cex": (_dv(1), "num", 1, lambda v: v[0] > 0, "draw"),
+    "cex.axis": (_dv(1), "num", 1, lambda v: v[0] > 0, "draw"),
+    "cex.lab": (_dv(1), "num", 1, lambda v: v[0] > 0, "draw"),
+    "cex.main": (_dv(1.2), "num", 1, lambda v: v[0] > 0, "draw"),
+    "cex.sub": (_dv(1), "num", 1, lambda v: v[0] > 0, "draw"),
+    "las": (_iv(0), "int", 1, lambda v: v[0] in (0, 1, 2, 3), "draw"),
+    "lty": (_cv("solid"), "chr", 1, None, "draw"),
+    "lwd": (_dv(1), "num", 1, lambda v: v[0] >= 0, "draw"),
+    "col": (_cv("black"), "chr", 1, None, "draw"),
+    "pch": (_iv(1), "int", 1, None, "draw"),
+    "bg": (_cv("transparent"), "chr", 1, None, "draw"),
+    "fg": (_cv("black"), "chr", 1, None, "draw"),
+    "xpd": (_lv(False), "lgl", 1, None, "draw"),
+    "adj": (_dv(0.5), "num", 1, None, "draw"),
+    "ann": (_lv(True), "lgl", 1, None, "draw"),
+    "bty": (_cv("o"), "chr", 1, ("o", "l", "7", "c", "u", "]", "n"), "draw"),
+    "family": (_cv(""), "chr", 1, None, "draw"),
+    "font": (_iv(1), "int", 1, lambda v: v[0] in (1, 2, 3, 4, 5), "draw"),
+    "font.axis": (_iv(1), "int", 1, lambda v: v[0] in (1, 2, 3, 4, 5), "draw"),
+    "font.lab": (_iv(1), "int", 1, lambda v: v[0] in (1, 2, 3, 4, 5), "draw"),
+    "font.main": (_iv(2), "int", 1, lambda v: v[0] in (1, 2, 3, 4, 5), "draw"),
+    "font.sub": (_iv(1), "int", 1, lambda v: v[0] in (1, 2, 3, 4, 5), "draw"),
+    "lend": (_cv("round"), "chr", 1, ("round", "butt", "square"), "draw"),
+    "ljoin": (_cv("round"), "chr", 1, ("round", "mitre", "bevel"), "draw"),
+    "lmitre": (_dv(10), "num", 1, lambda v: v[0] >= 1, "draw"),
+    "tck": (_dv(None), "num", 1, None, "draw"),
+    "tcl": (_dv(-0.5), "num", 1, None, "draw"),
+    "xaxs": (_cv("r"), "chr", 1, ("r", "i", "e", "s", "d"), "draw"),
+    "yaxs": (_cv("r"), "chr", 1, ("r", "i", "e", "s", "d"), "draw"),
+    "xaxt": (_cv("s"), "chr", 1, ("s", "l", "t", "n"), "draw"),
+    "yaxt": (_cv("s"), "chr", 1, ("s", "l", "t", "n"), "draw"),
+    "xlog": (_lv(False), "lgl", 1, None, "draw"),
+    "ylog": (_lv(False), "lgl", 1, None, "draw"),
+    "srt": (_dv(0), "num", 1, None, "draw"),
+    "crt": (_dv(0), "num", 1, None, "draw"),
+    "col.axis": (_cv("black"), "chr", 1, None, "draw"),
+    "col.lab": (_cv("black"), "chr", 1, None, "draw"),
+    "col.main": (_cv("black"), "chr", 1, None, "draw"),
+    "col.sub": (_cv("black"), "chr", 1, None, "draw"),
+    "lab": (_iv(5, 5, 7), "int", 3, None, "draw"),
+    "lheight": (_dv(1), "num", 1, lambda v: v[0] > 0, "draw"),
+    "new": (_lv(False), "lgl", 1, None, "draw"),
+    "err": (_iv(0), "int", 1, None, "draw"),
+    "mkh": (_dv(0.001), "num", 1, None, "draw"),
+    "smo": (_dv(1), "num", 1, None, "draw"),
+    "ps": (_iv(12), "int", 1, None, "draw"),
+}
+# (read only, the device's constants: R 4.5.3's values on Rscript's default device, 7 inches square)
+_PAR_FIXED = {
+    "din": _dv(7, 7), "cin": _dv(0.15, 0.2), "cra": _dv(10.8, 14.4), "ylbias": _dv(0.2),
+}
+# (read only and derived from the layout, the margins and the plot: not modelled yet, refused)
+_PAR_DERIVED = ("fig", "fin", "pin", "plt", "cxy", "mfg", "xaxp", "yaxp")
+
+
+def _open(sess):
+    """The device, opened if it isn't: Rscript's is opened by the first graphics call, whatever it is."""
+    if not getattr(sess, "graphics_open", False):
+        sess.graphics_open = True
+        sess.graphics_par = {k: v[0] for k, v in _PAR.items()}
+        sess.graphics_sheet = []
+        sess.graphics_fresh = False
+        sess.graphics_bycol = False
+        # (the unit each pair of margins was last set in, "lines" (mar, oma) or "inches" (mai, omi): when mex or
+        # cex changes, the other follows, R 4.5.3 a black box)
+        sess.graphics_units = {"mar": "lines", "oma": "lines"}
+        # (par("usr") set before any plot)
+        sess.graphics_usr = (0.0, 1.0, 0.0, 1.0)
+    return sess.graphics_par
+
+
+def _close(sess):
+    """The device closed: the page shown, its state gone (the next graphics call opens a new one)."""
+    try:
+        show_figure(sess)
+    finally:
+        sess.graphics_open = False
+        sess.graphics_page = None
+        sess.graphics_sheet = []
+
+
+def _layout(sess):
+    """(rows, columns, by column) of the page's plots: par(mfrow) or par(mfcol), whichever was set last."""
+    p = _open(sess)
+    nr, nc = p["mfrow"].data
+    return nr, nc, getattr(sess, "graphics_bycol", False)
+
+
+def _par_value(sess, name):
+    """par(name)'s value, or None for a name that isn't a graphical parameter."""
+    p = _open(sess)
+    if name == "usr":
+        page = _page(sess)
+        return _dv(*(page.usr if page is not None else sess.graphics_usr))
+    if name in p:
+        return p[name]
+    if name == "csi":
+        # (the line height in inches, scaled with cex: 0.2 at cex 1, 0.166 at a 2 x 2 layout's 0.83)
+        return _dv(_CSI * p["cex"].data[0])
+    if name == "page":
+        # (whether the next plot starts a new page: none drawn yet, the page full, or its layout just set)
+        nr, nc, _ = _layout(sess)
+        sheet = sess.graphics_sheet
+        return _lv(bool(sess.graphics_fresh or not sheet or len(sheet) >= nr * nc))
+    if name in _PAR_FIXED:
+        return _PAR_FIXED[name]
+    if name in _PAR_DERIVED:
+        raise NotSupported("par(\"%s\")" % name)
+    return None
+
+
+# (read only: setting one is R's warning, and its value is returned unchanged)
+_PAR_READ_ONLY = ("din", "cin", "cra", "ylbias", "csi", "page")
+
+
+def _par_coerce(name, v):
+    """v as par(name =)'s values: R's error for a wrong length or value ("length", "value"), or "range" for an
+    integer past R's range (its coercion warning, then the value's error); values R coerces with a warning (a string
+    for a number) are refused."""
+    default, kind, length, check, _ = _PAR[name]
+    if not isinstance(v, RVector) or v.attrs and set(v.attrs) - {"names"}:
+        raise NotSupported("par(%s =) of this kind of value" % name)
+    if kind in ("int", "num"):
+        if v.type == "character":
+            raise NotSupported("par(%s =) of strings" % name)
+        if v.type not in ("integer", "double", "logical"):
+            raise NotSupported("par(%s =) of this kind of value" % name)
+        vals = [None if e is None else float(e) for e in v.data]
+        if len(vals) != length:
+            return "length", None
+        if kind == "int" and any(e is not None and e == e and not abs(e) < 2 ** 31 for e in vals):
+            return "range", None
+        if any(e is None or e != e or abs(e) == math.inf for e in vals):
+            return "value", None
+        if kind == "int":
+            vals = [int(e) for e in vals]  # (truncated, as R's par(mfrow = c(1.5, 2)) is 1 2)
+        if check is not None and not check(vals):
+            return "value", None
+        return None, (_iv(*vals) if kind == "int" else _dv(*vals))
+    if kind == "lgl":
+        if v.type != "logical" or len(v.data) != 1 or v.data[0] is None:
+            raise NotSupported("par(%s =) other than TRUE or FALSE" % name)
+        return None, _lv(v.data[0])
+    if v.type != "character":
+        if isinstance(check, tuple):
+            return "value", None
+        raise NotSupported("par(%s =) other than a string" % name)
+    if len(v.data) != length:
+        return "length", None
+    if isinstance(check, tuple) and v.data[0] not in check:
+        return "value", None
+    return None, _cv(*v.data)
+
+
+def _same(a, b):
+    return a.type == b.type and list(a.data) == list(b.data)
+
+
+def _sync_margins(sess):
+    """Each pair of margins (mar and mai, oma and omi) agreeing again after mex or cex changed: the one last set
+    kept, the other converted through the device's units, as R's are (72 to the inch, a line mex * cex * 14.4 of
+    them): past a double's range Inf, and Inf over Inf NaN (R 4.5.3: par(mai = rep(1e308, 4)); par(mex = 1e308) gives
+    a NaN mar; par(mai = rep(1, 4)); par(mex = 1e308) a 0 mar)."""
+    p = sess.graphics_par
+    cex, mex = p["cex"].data[0], p["mex"].data[0]
+    line = mex * cex * _LINE_UNITS
+    for lines, inches in (("mar", "mai"), ("oma", "omi")):
+        if sess.graphics_units[lines] == "lines":
+            p[inches] = _dv(*[_ratio(e * line, _UNITS_PER_IN) for e in p[lines].data])
+        else:
+            p[lines] = _dv(*[_ratio(e * _UNITS_PER_IN, line) for e in p[inches].data])
+
+
+# (the device's units: 72 to the inch, and a line of text at cex 1 and mex 1 14.4 of them, par("csi") 0.2 inches)
+_UNITS_PER_IN, _LINE_UNITS = 72.0, 14.4
+
+
+def _ratio(a, b):
+    """a / b as a double's: a zero b gives Inf (NaN for a zero or NaN a), Inf over Inf NaN."""
+    if b == 0:
+        return math.nan if a == 0 or a != a else math.copysign(math.inf, a)
+    return a / b
+
+
+def _par_name(n):
+    return "NA" if n is None else n
+
+
+def par(sess, call, args):
+    """par(): the device's graphical parameters, read (par("mfrow"), par(c("mfrow", "mar"))) or set (par(mfrow =
+    c(2, 1)), par(oldpar)); setting returns the old values, invisibly, so par(old) restores them."""
+    _open(sess)
+    if not args:
+        raise NotSupported("par() with no arguments")
+    sets, gets = [], []
+    for i, (name, v) in enumerate(args, 1):
+        if name == "no.readonly":
+            raise NotSupported("par(no.readonly =)")
+        if name:
+            sets.append((name, v))
+        elif isinstance(v, RList):
+            names = v.attrs.get("names") if v.attrs else None
+            if not v.data:
+                continue
+            if names is None:
+                sess.warn("argument %d does not name a graphical parameter" % i, call)
+                continue
+            if any(n in ("", None) for n in names.data):
+                raise NotSupported("par() of a list with unnamed elements")
+            sets.extend((n, e) for n, e in zip(names.data, v.data))
+        elif isinstance(v, RVector) and v.type == "character" and not v.attrs:
+            gets.extend(v.data)
+        elif v is NULL:
+            continue
+        else:
+            sess.warn("argument %d does not name a graphical parameter" % i, call)
+    if sets and gets:
+        raise NotSupported("par() reading and setting at once")
+    out_names, out_vals = [], []
+    if gets:
+        for name in gets:
+            val = None if name is None else _par_value(sess, name)
+            if val is None:
+                sess.warn("\"%s\" is not a graphical parameter" % _par_name(name), call)
+            out_names.append(name)
+            out_vals.append(NULL if val is None else val)
+        if len(gets) == 1 and len(args) == 1 and isinstance(args[0][1], RVector) and len(args[0][1].data) == 1:
+            sess.visible = True
+            return out_vals[0]
+        sess.visible = True
+        return RList(out_vals, {"names": _cv(*out_names)})
+    p = sess.graphics_par
+    for name, v in sets:
+        if name == "usr":
+            vals = _numbers(v, "par(usr =)")
+            if len(vals) != 4:
+                raise RError("graphical parameter \"usr\" has the wrong length", call)
+            if any(e is None or e != e or abs(e) == math.inf for e in vals) or vals[0] == vals[1] or vals[2] == vals[3]:
+                raise RError("invalid value specified for graphical parameter \"usr\"", call)
+            out_names.append(name)
+            out_vals.append(_par_value(sess, "usr"))
+            page = _page(sess)
+            if page is None:
+                # (before any plot: kept, and par("usr") is it, until a plot sets its own)
+                sess.graphics_usr = tuple(vals)
+            else:
+                page.usr = tuple(vals)
+            continue
+        if name not in _PAR:
+            if name in _PAR_READ_ONLY:
+                sess.warn("graphical parameter \"%s\" cannot be set" % name, call)
+                out_names.append(name)
+                out_vals.append(_par_value(sess, name))
+                continue
+            if name in _PAR_DERIVED:
+                raise NotSupported("par(%s =)" % name)
+            sess.warn("\"%s\" is not a graphical parameter" % _par_name(name), call)
+            out_names.append(name)
+            out_vals.append(NULL)
+            continue
+        problem, value = _par_coerce(name, v)
+        if problem == "range":
+            sess.warn("NAs introduced by coercion to integer range", call)
+            problem = "value"
+        if problem == "length":
+            raise RError("graphical parameter \"%s\" has the wrong length" % name, call)
+        if problem == "value":
+            raise RError("invalid value specified for graphical parameter \"%s\"" % name, call)
+        out_names.append(name)
+        out_vals.append(p[name])
+        role = _PAR[name][4]
+        if role == "draw" and not _same(value, p[name]):
+            raise NotSupported("par(%s =) other than its current value" % name)
+        p[name] = value
+        if role == "layout":
+            # (mfrow and mfcol are one setting, read either way; the next plot starts a new page. As ?par says, a
+            # layout sets the base cex: 0.83 for two rows and two columns, 0.66 for three or more of either, else 1;
+            # and mex goes back to 1; the margins follow (R 4.5.3, a black box))
+            other = "mfcol" if name == "mfrow" else "mfrow"
+            p[other] = value
+            sess.graphics_bycol = name == "mfcol"
+            sess.graphics_fresh = True
+            nr, nc = value.data
+            p["cex"] = _dv(0.66 if max(nr, nc) >= 3 else 0.83 if (nr, nc) == (2, 2) else 1.0)
+            p["mex"] = _dv(1)
+            _sync_margins(sess)
+        elif name in ("mar", "mai", "oma", "omi", "mex"):
+            if name in ("mar", "oma"):
+                sess.graphics_units[name] = "lines"
+            elif name in ("mai", "omi"):
+                sess.graphics_units["mar" if name == "mai" else "oma"] = "inches"
+            _sync_margins(sess)
+    sess.visible = False
+    return RList(out_vals, {"names": _cv(*out_names)})
+
+
+def dev_off(sess, call, args):
+    """dev.off(which): the device closed (Rscript's, device 2), its page shown; R's value names the device now
+    current: the null device, or the open device when `which` named another."""
+    which = 2
+    if args:
+        if len(args) > 1 or args[0][0] not in (None, "which"):
+            raise NotSupported("dev.off() of more arguments")
+        w = _one(args[0][1], "dev.off(which =)", None)
+        if w is None or not math.isfinite(w) or w < 1:
+            raise NotSupported("dev.off(which =) other than a device number")
+        which = int(w)
+    if which == 1:
+        raise RError("cannot shut down device 1 (the null device)", call)
+    sess.visible = True
+    if not getattr(sess, "graphics_open", False):
+        if not args:
+            raise RError("cannot shut down device 1 (the null device)", call)
+        # (no device open: nothing to close, the null device current, R 4.5.3)
+        return RVector("integer", [1], {"names": _cv("null device")})
+    if which != 2:
+        # (not the open device: it stays open and current)
+        return RVector("integer", [2], {"names": _cv("pdf")})
+    _close(sess)
+    return RVector("integer", [1], {"names": _cv("null device")})
+
+
+def graphics_off(sess, call, args):
+    """graphics.off(): every device closed, silently."""
+    if getattr(sess, "graphics_open", False):
+        _close(sess)
+    sess.visible = False
+    return NULL
+
+
+# ------------------------------------------------------------------ annotations on the current plot
+#
+# text(), mtext(), title(), axis(), box(), segments(), arrows(), rect() and polygon() draw on the current plot and
+# return NULL invisibly (axis() its tick positions); with no plot, each is R's "plot.new has not been called yet"
+# (R 4.5.3, a black box), after the device opened.
+
+_TEXT_PX = 12.0
+
+
+def _current(sess, call):
+    """The current plot (the device opened first, as R's call opens it), or R's error."""
+    _open(sess)
+    page = _page(sess)
+    if page is None:
+        raise RError("plot.new has not been called yet", call)
+    return page
+
+
+def _strings(v, what, na="NA"):
+    """A vector's elements as text, as as.character() writes them (numbers as R prints each alone); an NA as `na`."""
+    if isinstance(v, RVector) and v.type == "character":
+        return [na if e is None else e for e in v.data]
+    if isinstance(v, RVector) and v.type in ("integer", "double", "logical") and (not v.attrs or set(v.attrs) <= {"names"}):
+        return [na if e is None else fmt.format_elements(RVector(v.type, [e]), False)[0].strip() for e in v.data]
+    raise NotSupported("%s of this kind of value" % what)
+
+
+def _drawn(sess, page, item):
+    _add(sess, page, item)
+    sess.visible = False
+    return NULL
+
+
+def _plain_col(args, fn, call_text, frames):
+    cols = _colour(_arg(args, "col"), fn, call_text, frames)
+    if cols is None or isinstance(cols, str):
+        return cols
+    if len(set(cols)) > 1:
+        raise NotSupported("%s(col =) of more than one colour" % fn)
+    return cols[0] if cols else None
+
+
+def _only(args, allowed, fn):
+    for n, v in args:
+        if n not in allowed and v is not MISSING:
+            raise NotSupported("%s(%s =)" % (fn, n) if n else "%s() with more unnamed arguments" % fn)
+
+
+def text(sess, call, args):
+    """text(x, y, labels): labels at the points."""
+    _only(args, ("x", "y", "labels", "adj", "col", "cex"), "text")
+    # (R's error names text.default, the method the call reached, under text)
+    from .values import Lang, sym
+    try:
+        page = _current(sess, Lang(sym("text.default"), call.args))
+    except RError as e:
+        e.frames = ["text", "text.default"]
+        raise
+    # (xy.coords(recycle = TRUE): coordinates of different lengths are recycled to the longer, R 4.5.3)
+    xs, ys, has_y, _ = _xy_labelled(call, [("x", _arg(args, "x")), ("y", _arg(args, "y"))], "text", "text.default",
+                                    ["text"], recycle=True)
+    labels = _arg(args, "labels")
+    if labels in (MISSING, NULL):
+        labels = [str(i) for i in range(1, len(xs) + 1)]
+    else:
+        labels = _strings(labels, "text(labels =)", na=None)
+        if not labels:
+            raise _error("zero-length 'labels' specified", fmt.deparse(Lang(sym("text.default"), call.args)),
+                         ["text", "text.default"])
+    n = max(len(xs), len(labels))
+    # (an NA label isn't drawn, as R's)
+    pts = [(xs[i % len(xs)], ys[i % len(ys)], labels[i % len(labels)]) for i in range(n)] if xs else []
+    pts = [p for p in pts if p[2] is not None]
+    cex = _number1(_arg(args, "cex"), "text(cex =)", 1.0)
+    adj = _numbers(_arg(args, "adj"), "text(adj =)") if _arg(args, "adj") not in (MISSING, NULL) else []
+    # (an empty adj is the default, centred, as R's)
+    adj = [a for a in adj if a is not None] or [0.5]
+    return _drawn(sess, page, ("text", pts, adj[0], cex, _plain_col(args, "text", fmt.deparse(Lang(sym("text.default"), call.args)), ["text", "text.default"])))
+
+
+def mtext(sess, call, args):
+    """mtext(text, side, line, adj): text in a margin of the current plot."""
+    _only(args, ("text", "side", "line", "adj", "col", "at"), "mtext")
+    page = _current(sess, call)
+    words = _strings(_arg(args, "text"), "mtext(text =)", na=None) if _arg(args, "text") is not MISSING else []
+    side = _side(sess, call, _one(_arg(args, "side"), "mtext(side =)", 3.0))
+    line = _number1(_arg(args, "line"), "mtext(line =)", 0.0)
+    adj = _number1(_arg(args, "adj"), "mtext(adj =)", 0.5)
+    if not all(math.isfinite(v) for v in (line, adj)):
+        raise NotSupported("mtext(line =, adj =) other than finite numbers")
+    at = _arg(args, "at")
+    if at not in (MISSING, NULL):
+        raise NotSupported("mtext(at =)")
+    col = _plain_col(args, "mtext", fmt.deparse(call), ["mtext"])
+    if side not in (1, 2, 3, 4):
+        # (a side other than 1 to 4, or NA, draws nothing, silently: R 4.5.3)
+        sess.visible = False
+        return NULL
+    return _drawn(sess, page, ("mtext", words, side, line, adj, col))
+
+
+def _side(sess, call, v):
+    """A side as R coerces it to an integer: truncated; NA and NaN NA (None); past the integer range NA, with R's
+    coercion warning."""
+    if v is None or v != v:
+        return None
+    if not abs(v) < 2 ** 31:
+        sess.warn("NAs introduced by coercion to integer range", call)
+        return None
+    return int(v)
+
+
+def title(sess, call, args):
+    """title(main, sub, xlab, ylab): the plot's titles and labels, drawn over its own."""
+    _only(args, ("main", "sub", "xlab", "ylab"), "title")
+    page = _current(sess, call)
+    for name in ("main", "sub", "xlab", "ylab"):
+        v = _arg(args, name)
+        if v not in (MISSING, NULL):
+            s = _string1(v, "title(%s =)" % name)
+            if name == "main":
+                page.main = s if page.main is None else page.main + "\n" + s
+            elif name == "sub":
+                _add(sess, page, ("mtext", [s], 1, 4.0, 0.5, None))
+            else:
+                # (drawn where the plot's own label is, at line 3 (par("mgp")[1]), over it: both show, as R draws
+                # them, R 4.5.3)
+                _add(sess, page, ("mtext", [s], 1 if name == "xlab" else 2, 3.0, 0.5, None))
+    sess.graphics_shown = False
+    sess.visible = False
+    return NULL
+
+
+def axis(sess, call, args):
+    """axis(side, at, labels): an axis on one side, its line, ticks and labels; its value is the tick positions,
+    invisibly (NULL for none)."""
+    _only(args, ("side", "at", "labels", "las", "tick", "line", "col", "col.axis", "cex.axis"), "axis")
+    page = _current(sess, call)
+    if _arg(args, "side") in (MISSING, NULL):
+        raise NotSupported("axis() without side")
+    side = _side(sess, call, _one(_arg(args, "side"), "axis(side =)", None))
+    if side not in (1, 2, 3, 4):
+        raise RError("invalid axis number %d" % (-2147483648 if side is None else side), call)
+    # (its colour checked as R checks it; a style other than R's default isn't drawn yet: refused, never ignored)
+    _colour(_arg(args, "col"), "axis", fmt.deparse(call), ["axis"])
+    for n in ("col", "las", "tick", "line", "col.axis", "cex.axis"):
+        if _arg(args, n) not in (MISSING, NULL):
+            raise NotSupported("axis(%s =)" % n)
+    lo, hi = (page.usr[0], page.usr[1]) if side in (1, 3) else (page.usr[2], page.usr[3])
+    at = _arg(args, "at")
+    if at in (MISSING, NULL):
+        if lo > hi:
+            # (R's default ticks in a reversed window (par(usr = c(4, 1, 4, 1)): 2 and 2, R 4.5.3) aren't modelled
+            # yet, as plot()'s reversed limits aren't: refused, never the ticks of the window put in order)
+            raise NotSupported("axis() without at in a reversed window")
+        ticks = _ticks(lo, hi)
+        value = ticks
+    else:
+        # (R's value: the positions sorted, NA and NaN last in their order; only finite ones are drawn, and with
+        # none finite R's error)
+        raw = _numbers(at, "axis(at =)")
+        ordered = sorted(e for e in raw if e is not None and e == e)
+        value = ordered + [e for e in raw if e is None or e != e]
+        ticks = [e for e in ordered if abs(e) != math.inf]
+        if raw and not ticks:
+            raise RError("no locations are finite", call)
+    labels = _arg(args, "labels")
+    if labels in (MISSING, NULL) or (isinstance(labels, RVector) and labels.type == "logical" and labels.data == [True]):
+        words = _tick_labels(ticks) if ticks else []
+    elif isinstance(labels, RVector) and labels.type == "logical" and labels.data == [False]:
+        words = [""] * len(ticks)
+    else:
+        words = _strings(labels, "axis(labels =)", na=None)
+        if len(words) != len(value):
+            raise RError("'at' and 'labels' lengths differ, %d != %d" % (len(value), len(words)), call)
+        if at not in (MISSING, NULL):
+            # (each label with its position, as given; drawn in the positions' order)
+            raw = _numbers(at, "axis(at =)")
+            pairs = sorted(((e, w) for e, w in zip(raw, words) if e is not None and e == e and abs(e) != math.inf),
+                           key=lambda p: p[0])
+            words = [w for _, w in pairs]
+    # (drawn: the ticks inside the window, with their labels (formatted with the others, R 4.5.3: at = c(0.5, 2, 3)
+    # labels 2.0 and 3.0); the line from the lowest position to the highest, clipped to the window)
+    wlo, whi = min(lo, hi), max(lo, hi)
+    fuzz = (whi - wlo) * 1e-10 if math.isfinite(whi - wlo) else 0.0
+    extent = None
+    if ticks and min(ticks) <= whi + fuzz and max(ticks) >= wlo - fuzz:
+        extent = (max(min(ticks), wlo), min(max(ticks), whi))
+    kept = [(t, w) for t, w in zip(ticks, words) if wlo - fuzz <= t <= whi + fuzz]
+    _add(sess, page, ("axis", side, [t for t, _ in kept], [w for _, w in kept], extent))
+    sess.visible = False
+    return _dv(*value) if value else NULL
+
+
+_BTY = ("o", "l", "7", "c", "u", "]", "n")
+
+
+def box(sess, call, args):
+    """box(): the box around the plot (drawn with the axes; drawn again, as R does, where they weren't)."""
+    _only(args, ("which", "bty", "lty", "col"), "box")
+    page = _current(sess, call)
+    which = _arg(args, "which")
+    if which not in (MISSING, NULL):
+        w = _string1(which, "box(which =)")
+        if w is None or not any(k.startswith(w) for k in ("plot", "figure", "inner", "outer")) or w == "":
+            raise RError("invalid 'which' argument", call)
+        if not "plot".startswith(w):
+            raise NotSupported("box(which =) other than \"plot\"")
+    bty = _arg(args, "bty")
+    if bty not in (MISSING, NULL):
+        b = _string1(bty, "box(bty =)")
+        if b not in _BTY:
+            raise RError("invalid value specified for graphical parameter \"bty\"", call)
+        if b != "o":
+            raise NotSupported("box(bty =) other than \"o\"")
+    _colour(_arg(args, "col"), "box", fmt.deparse(call), ["box"])
+    for n in ("col", "lty"):
+        if _arg(args, n) not in (MISSING, NULL):
+            raise NotSupported("box(%s =)" % n)
+    return _drawn(sess, page, ("box",))
+
+
+def _four(args, names, fn):
+    vals = [_numbers(_arg(args, n), "%s(%s =)" % (fn, n)) if _arg(args, n) not in (MISSING, NULL) else None
+            for n in names]
+    return vals
+
+
+def _lwd(args, fn):
+    lwd = _number1(_arg(args, "lwd"), "%s(lwd =)" % fn, 1.0)
+    if not (lwd == lwd and 0 <= lwd < 1e5):
+        raise NotSupported("%s(lwd =) other than a number from 0 to 1e5" % fn)
+    return lwd
+
+
+def segments(sess, call, args):
+    """segments(x0, y0, x1, y1): line segments, each from (x0, y0) to (x1, y1) (x1 and y1 default to x0 and y0)."""
+    _only(args, ("x0", "y0", "x1", "y1", "col", "lwd"), "segments")
+    page = _current(sess, call)
+    quads = _pairs(args, "segments", call)
+    col = _plain_col(args, "segments", fmt.deparse(call), ["segments"])
+    return _drawn(sess, page, ("segments", quads, col, 0, _lwd(args, "segments"), 0.0, 0.0))
+
+
+def arrows(sess, call, args):
+    """arrows(x0, y0, x1, y1): arrows from (x0, y0) to (x1, y1), heads as code says (0 none, 1 at the start, 2 at
+    the end, 3 both)."""
+    _only(args, ("x0", "y0", "x1", "y1", "col", "lwd", "length", "angle", "code"), "arrows")
+    page = _current(sess, call)
+    # (code coerced to an integer as R does: truncated toward 0 (2.5 is 2, -0.5 is 0); NA and NaN are NA; a value
+    # outside the integer range is NA with R's coercion warning; then it must be 0 to 3, R 4.5.3 a black box)
+    code = _one(_arg(args, "code"), "arrows(code =)", 2.0)
+    if code is not None and code == code and not abs(code) < 2 ** 31:
+        sess.warn("NAs introduced by coercion to integer range", call)
+        code = None
+    if code is None or code != code or not 0 <= int(code) <= 3:
+        raise RError("invalid arrow head specification", call)
+    code = int(code)
+    length = _one(_arg(args, "length"), "arrows(length =)", 0.25)
+    if length is None or length != length or length == math.inf or length < 0:
+        raise RError("invalid arrow head length", call)
+    angle = _one(_arg(args, "angle"), "arrows(angle =)", 30.0)
+    if angle is None or not math.isfinite(angle):
+        raise RError("invalid arrow head angle", call)
+    quads = _pairs(args, "arrows", call)
+    col = _plain_col(args, "arrows", fmt.deparse(call), ["arrows"])
+    lwd = _lwd(args, "arrows")
+    if code:
+        # (an arrow of no length has no direction: R skips it, with its warning, R 4.5.3; measured in inches on
+        # the plot region)
+        sx, sy = page.usr[1] - page.usr[0], page.usr[3] - page.usr[2]
+        kept = [q for q in quads if math.hypot((q[2] - q[0]) / sx * _PLOT_IN[0], (q[3] - q[1]) / sy * _PLOT_IN[1]) > 1e-3]
+        if len(kept) < len(quads):
+            sess.warn("zero-length arrow is of indeterminate angle and so skipped", call)
+        quads = kept
+    return _drawn(sess, page, ("segments", quads, col, code, lwd, length, angle))
+
+
+def _one(v, what, default):
+    """One number (NA as None), a logical read as 0 or 1; the default when not given."""
+    if v is MISSING or v is NULL:
+        return default
+    vals = _numbers(v, what)
+    if len(vals) != 1:
+        raise NotSupported("%s other than one value" % what)
+    return vals[0]
+
+
+def _pairs(args, fn, call):
+    """The segments' (x0, y0, x1, y1), recycled; one with a missing or infinite end isn't drawn, as R's."""
+    x0, y0, x1, y1 = _four(args, ("x0", "y0", "x1", "y1"), fn)
+    if x0 is None:
+        raise RError("argument \"x0\" is missing, with no default", call)
+    if y0 is None:
+        y0 = [None] * len(x0)
+    x1 = x0 if x1 is None else x1
+    y1 = y0 if y1 is None else y1
+    lens = [len(x0), len(y0), len(x1), len(y1)]
+    if 0 in lens and any(lens):
+        raise RError("cannot mix zero-length and non-zero-length coordinates", call)
+    n = max(lens) if all(lens) else 0
+    out = []
+    for i in range(n):
+        q = (x0[i % len(x0)], y0[i % len(y0)], x1[i % len(x1)], y1[i % len(y1)])
+        if all(e is not None and math.isfinite(e) for e in q):
+            out.append(q)
+    return out
+
+
+def _border(args, fn, call):
+    """border: a stroke colour; NA, FALSE or 0 none ("none"); TRUE or not given the page's ink (None)."""
+    v = _arg(args, "border")
+    if v is MISSING or v is NULL:
+        return None
+    if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1:
+        return None if v.data[0] is True else "none"
+    if isinstance(v, RVector) and len(v.data) == 1 and v.data[0] is None:
+        return "none"
+    return _colour(v, fn, fmt.deparse(call), [fn])
+
+
+def rect(sess, call, args):
+    """rect(xleft, ybottom, xright, ytop): rectangles."""
+    _only(args, ("xleft", "ybottom", "xright", "ytop", "col", "border"), "rect")
+    page = _current(sess, call)
+    l, b, r, t = _four(args, ("xleft", "ybottom", "xright", "ytop"), "rect")
+    if None in (l, b, r, t):
+        raise NotSupported("rect() without all four sides")
+    lens = [len(l), len(b), len(r), len(t)]
+    if 0 in lens:
+        if any(lens):
+            raise RError("cannot mix zero-length and non-zero-length coordinates", call)
+        return _drawn(sess, page, ("nothing",))
+    n = max(lens)
+    boxes = [(l[i % len(l)], b[i % len(b)], r[i % len(r)], t[i % len(t)]) for i in range(n)]
+    boxes = [q for q in boxes if all(e is not None and math.isfinite(e) for e in q)]
+    fill = _plain_col(args, "rect", fmt.deparse(call), ["rect"]) if _arg(args, "col") not in (MISSING, NULL) else None
+    return _drawn(sess, page, ("rect", boxes, fill, _border(args, "rect", call)))
+
+
+def polygon(sess, call, args):
+    """polygon(x, y): a polygon through the points; an NA point separates one polygon from the next."""
+    _only(args, ("x", "y", "col", "border"), "polygon")
+    page = _current(sess, call)
+    xs, ys, _ = _xy(sess, call, [("x", _arg(args, "x")), ("y", _arg(args, "y"))], "polygon", "polygon", ["polygon"])
+    fill = _plain_col(args, "polygon", fmt.deparse(call), ["polygon"]) if _arg(args, "col") not in (MISSING, NULL) else None
+    return _drawn(sess, page, ("polygon", xs, ys, fill, _border(args, "polygon", call)))
+
+
+# ------------------------------------------------------------------ curve() and plot() of a function
+
+def curve(sess, call, args):
+    """curve(expr, from, to, n, add): expr, an expression in x or a function's name, at n points from `from` to
+    `to`; a new plot, or lines on the current one (add = TRUE). Its value is list(x, y), invisibly."""
+    from .eval import force_arg
+    vals = {}
+    expr = None
+    for name, v in args:
+        if name == "expr":
+            expr = v.expr
+        elif name in ("from", "to", "n", "add", "type", "xlab", "ylab", "main", "col", "lwd", "xlim", "ylim"):
+            vals[name] = force_arg(sess, v)
+        elif name is not None and v is not MISSING:
+            raise NotSupported("curve(%s =)" % name)
+    return _curve(sess, call, expr, vals, None)
+
+
+def _mentions(e, name):
+    """Whether the expression uses the variable `name` anywhere."""
+    from .values import Lang
+    if isinstance(e, Sym):
+        return e.name == name
+    if isinstance(e, Lang):
+        return _mentions(e.fn, name) or any(_mentions(v, name) for _, v in e.args)
+    return False
+
+
+def _seq_error(message):
+    # (curve's points are seq.int(from, to, length.out = n)'s: its errors, under curve, R 4.5.3)
+    return _error(message, "seq.int(from, to, length.out = n)", ["curve"])
+
+
+def _curve(sess, call, expr, vals, fn_value):
+    add = vals.get("add", MISSING)
+    if add is MISSING or add is NULL:
+        add = False
+    elif isinstance(add, RVector) and add.type == "logical" and len(add.data) == 1:
+        add = "na" if add.data[0] is None else add.data[0]
+    else:
+        raise NotSupported("curve(add =) other than TRUE, FALSE or NA")
+    if add is not False and not getattr(sess, "graphics_open", False):
+        # (?curve: add is taken as FALSE, with a warning, when no device is open)
+        sess.warn("'add' will be ignored as there is no existing plot", call)
+        add = False
+    n = _one(vals.get("n", MISSING), "curve(n =)", 101.0)
+    # (from and to: NA is seq's "must be a finite number", below)
+    lo = _one(vals.get("from", MISSING), "curve(from =)", None)
+    hi = _one(vals.get("to", MISSING), "curve(to =)", None)
+    lo = math.nan if lo is None and vals.get("from", MISSING) not in (MISSING, NULL) else lo
+    hi = math.nan if hi is None and vals.get("to", MISSING) not in (MISSING, NULL) else hi
+    xlim = _lim(vals.get("xlim", MISSING), "curve(xlim =)", "x")
+    if xlim is not None:
+        # (from and to default to xlim's ends, and the plot's x range is xlim's; xlim before the current plot's range, with add too, R 4.5.3)
+        lo = xlim[0] if lo is None else lo
+        hi = xlim[1] if hi is None else hi
+    page = _page(sess)
+    if add is not False and page is not None:
+        # (the current plot's x range: par("usr") without the 4% xaxs = "r" added at each end, so the curve spans
+        # the plotted data (R 4.5.3: plot(c(0, 10), ...); curve(sqrt, add = TRUE) runs from 0 to 10); with add = NA,
+        # the defaults of a new plot)
+        trim = (page.usr[1] - page.usr[0]) * 0.04 / 1.08
+        lo = page.usr[0] + trim if lo is None else lo
+        hi = page.usr[1] - trim if hi is None else hi
+    elif add == "na":
+        raise NotSupported("curve(add = NA) without a plot")
+    lo = 0.0 if lo is None else lo
+    hi = 1.0 if hi is None else hi
+    for v, which in ((lo, "from"), (hi, "to")):
+        if not math.isfinite(v):
+            raise _seq_error("'%s' must be a finite number" % which)
+    if n is None or not math.isfinite(n):
+        raise _seq_error("'length.out' must be a finite number")
+    if n < 0:
+        raise _seq_error("'length.out' must be a non-negative number")
+    # (seq's length.out rounded up: n = 2.5 is 3 points, R 4.5.3)
+    n = int(math.ceil(n))
+    if n < 1:
+        raise NotSupported("curve(n =) below 1")
+    if n > 2 ** 31 - 1:
+        raise NotSupported("curve(n =) past the integer range")
+    from . import mem
+    reservation = mem.reserve(n, "double", (n, "double"), (2 * n, "double"))
+    if fn_value is None and isinstance(expr, Sym):
+        # (a name: the function it names, called on x (curve(sin), curve(f)), found as R finds a function, past
+        # bindings that aren't functions; a name that names none is "could not find function", R 4.5.3)
+        from .values import RClosure, RBuiltin
+        try:
+            f = sess.callback_function(RVector("character", [expr.name]), call)
+        except (RError, NotSupported):
+            f = None
+        if isinstance(f, (RClosure, RBuiltin)):
+            fn_value = f
+        else:
+            from .values import Lang, sym
+            err = RError('could not find function "%s"' % expr.name, Lang(sym(expr.name), [(None, sym("x"))]))
+            err.frames = ["curve", "eval", "eval"]
+            raise err
+    elif fn_value is None and not _mentions(expr, "x"):
+        raise RError("'expr' must be a function, or a call or an expression containing 'x'", call)
+    ylab_text = fmt.deparse(expr) + "(x)" if fn_value is not None and isinstance(expr, Sym) else (fmt.deparse(expr) if expr is not None else "y")
+    if add is True:
+        where, frames = "plot.xy(xy.coords(x, y), type = type, ...)", ["curve", "lines", "lines.default", "plot.xy"]
+    else:
+        where, frames = "plot.xy(xy, type, ...)", ["curve", "plot", "plot.default", "plot.xy"]
+
+    def run():
+      # (its n points, their values and pairs reserved before anything is built (§8.5), inside the generator, so
+      # an error or a Stop anywhere after gives them back)
+      with reservation:
+        if n == 1:
+            xs = [lo]
+        else:
+            xs = [lo + (hi - lo) * i / (n - 1) for i in range(n)]
+            xs[-1] = hi
+        xv = RVector("double", xs)
+        if fn_value is not None:
+            from .eval import Callback
+            y = yield Callback.call(fn_value, [(None, xv)])
+        else:
+            sess.scopes.append(({"x": xv}, len(sess.stacks)))
+            try:
+                y = sess.evaluate(expr)
+            finally:
+                sess.scopes.pop()
+        ys = _numbers(y, "curve() of this kind of value")
+        if len(ys) != n:
+            raise RError("'expr' did not evaluate to an object of length 'n'", call)
+        style = {"col": _colour(vals.get("col", MISSING), "curve", where, frames), "pch": 1,
+                 "lwd": _number1(vals.get("lwd", MISSING), "curve(lwd =)", 1.0), "cex": 1.0}
+        pairs = list(zip(xs, ys))
+        if add is True:
+            page = _current(sess, call) if _page(sess) is not None else None
+            if page is None:
+                raise _error("plot.new has not been called yet", where, frames)
+            t = _type(list(vals.items()), "l", "curve", where, frames)
+            _check_marker_lwd(style, t, "curve")
+            if t != "n":
+                _add(sess, page, ("xy", pairs, t, style))
+        else:
+            usr = (_window(xlim, xs, "x") + _window(_lim(vals.get("ylim", MISSING), "curve(ylim =)", "y"), ys, "y"))
+            xlab = _string1(vals.get("xlab", MISSING), "curve(xlab =)")
+            ylab = _string1(vals.get("ylab", MISSING), "curve(ylab =)")
+            xlab = "x" if xlab is None else xlab
+            ylab = ylab_text if ylab is None else ylab
+            page = Page(usr, xlab, ylab, _string1(vals.get("main", MISSING), "curve(main =)"))
+            # (the page starts before plot.xy checks the type, as plot()'s: an error there leaves it bare)
+            try:
+                t = _type(list(vals.items()), "l", "curve", where, frames)
+            except RError:
+                page.bare = True
+                _new_page(sess, page)
+                raise
+            _check_marker_lwd(style, t, "curve")
+            _new_page(sess, page)
+            if t != "n":
+                page.items.append(("xy", pairs, t, style))
+        sess.visible = False
+        # (y as the expression gave it: its type and names kept, as R's)
+        return RList([xv, y], {"names": _cv("x", "y")})
+
+    from .eval import Callback
+    return Callback(run(), preserve_visibility=True)
+
+
+# ------------------------------------------------------------------ rendering the annotations
+
+def _annotation_prims(G, item, page):
+    x0, x1, y0, y1 = page.usr0
+    # (a line's height in pixels: par("csi") (0.2 inch at cex 1) times mex, when the plot started)
+    lh = page.line_in * _PX_PER_IN
+    lh = lh if math.isfinite(lh) else float(_SIZE)
+    kind = item[0]
+    if kind == "text":
+        _, pts, adj, cex, col = item
+        align = "left" if adj <= 0.25 else "right" if adj >= 0.75 else "center"
+        return [G.Text(s, x, y, color=col, fontsize=_TEXT_PX * cex, horizontal_alignment=align, no_bbox=True)
+                for x, y, s in pts if x is not None and y is not None]
+    if kind == "mtext":
+        _, words, side, line, adj, col = item
+        align = "left" if adj <= 0.25 else "right" if adj >= 0.75 else "center"
+        return [_MarginText(s, side, line, lh, adj=adj, color=col, fontsize=_TEXT_PX, horizontal_alignment=align)
+                for s in words if s is not None]
+    if kind == "axis":
+        _, side, ticks, words, extent = item
+        return [_Axis(side, ticks, words, lh, extent)]
+    if kind == "box":
+        return [_Box()]
+    if kind == "segments":
+        _, quads, col, code, lwd, length, angle = item
+        width = lwd if lwd > 0 else 0.5
+        if not quads:
+            return []
+        if code == 0:
+            return [G.Segments([((a, b), (c, d)) for a, b, c, d in quads], color=col or "currentColor", thickness=width)]
+        return [_Arrows(quads, code, length * _PX_PER_IN, angle, col, width)]
+    if kind == "rect":
+        _, boxes, fill, border = item
+        if not boxes:
+            return []
+        return [G.Rects([(min(l, r), min(b, t), abs(r - l), abs(t - b)) for l, b, r, t in boxes],
+                        color=fill or "none", edgecolor=border or "currentColor")]
+    if kind == "polygon":
+        _, xs, ys, fill, border = item
+        out, run = [], []
+        # (an NA or NaN point ends one polygon and starts the next, as R draws them)
+        for x, y in list(zip(xs, ys)) + [(None, None)]:
+            if x is None or y is None or x != x or y != y:
+                if run:
+                    out.append(G.Polygon([p[0] for p in run], [p[1] for p in run], color=fill or "none",
+                                         fill=fill is not None, edgecolor=None if border == "none" else border or "currentColor"))
+                run = []
+            else:
+                run.append((x, y))
+        return out
+    return []
+
+
+ENTRIES = {"plot": plot, "points": points, "lines": lines, "abline": abline, "par": par, "dev.off": dev_off,
+           "graphics.off": graphics_off, "text": text, "mtext": mtext, "title": title, "axis": axis, "box": box,
+           "segments": segments, "arrows": arrows, "rect": rect, "polygon": polygon, "curve": curve}
