@@ -1,5 +1,15 @@
-2 str subclass getitem ('aY', 'zxzx')
+2 own getitem, no backslash: literal 'litlit'
 2 plain subclass '[a]b'
 3 buffer export b'a'
+3 bytes subclass: its own storage b'zzbc'
+3 bytes subclass with groups: its own storage b'<a>bc'
 3 plain bytearray b'[a]b'
+3 exports released (b'<a>', [0, 'release', 284, 'release'])
+3 simple export fails: the full one (b'<a>', [0, 284])
+3 non-memoryview TypeError __buffer__ returned non-memoryview object
+3 non-memoryview log [0, 284]
+3 literal read at each match (b'L2L3L4', [0, 0, 0, 0])
+3 strided export (b'aceace', [0, 284])
+3 escaped bytes subclass: its own storage b'\n'
+1 empty groups ((b'', 10000), ('', 10000))
 ok ('ba', ('aaaa', 2))

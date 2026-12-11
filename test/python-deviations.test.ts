@@ -39,3 +39,7 @@ test("time is POSIX time, also under a leap-second zone: TZ=right/UTC leaves UTC
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", "from datetime import datetime, timezone\nprint(datetime.fromtimestamp(1730615400.25, timezone.utc))"], { encoding: "utf8", env: { ...process.env, TZ: "right/UTC" } }).trim();
   assert.equal(out, "2024-11-03 06:30:00.250000+00:00");
 });
+
+test("a str subclass's re template with its own __getitem__ and a backslash: NotImplementedError; without a backslash, a literal", () => {
+  assert.equal(run("import re\nclass T(str):\n    def __getitem__(self, i): return 'Y'\ntry:\n    re.sub('a', T(r'\\g<0>'), 'a')\nexcept NotImplementedError:\n    print('refused', re.sub('a', T('lit'), 'a'))"), "refused lit");
+});

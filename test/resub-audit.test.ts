@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-// re.sub templates: str-subclass indexing, bytes-like buffers, as CPython 3.14.10 (audit B2037).
+// re.sub templates: bytearray subclasses' own buffers, bytes subclasses' storage, as CPython 3.14.10 (audit B2037).
 // test/resub_audit_cases.py; its .out is CPython 3.14.10's stdout.
 const ROOT = join(__dirname, "../..");
 const CLI = join(__dirname, "../src/cli.js");

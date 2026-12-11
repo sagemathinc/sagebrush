@@ -3,7 +3,7 @@
 // Indices are UTF-16 code units, like the rest of the runtime's strings.
 
 import * as SP from "./strpos";
-import { T, PyBytes, PyDict, StrLayout, raise, raiseExc, typeName, tuple, objectType, callObj, dictSet, isinstance, sig, lookupType, typeOf } from "./object";
+import { T, PyBytes, PyByteArray, PyDict, StrLayout, raise, raiseExc, typeName, tuple, objectType, callObj, dictSet, isinstance, sig, lookupType, typeOf, getattr } from "./object";
 import * as Shape from "./re-shape";
 import * as O from "./ops";
 import * as Ty from "./types";
@@ -807,7 +807,9 @@ function replOf(p: PyPattern, repl: any): Repl {
   // (callable() as the builtin decides it)
   if (typeof repl === "function" || lookupType(typeOf(repl), "__call__") !== undefined) return { call: repl };
   const text = typeof repl === "string" ? repl : repl instanceof StrLayout ? subclassText(repl) : undefined;
-  const b = text === undefined ? templateBuffer(repl) : undefined;
+  const tb = text === undefined ? templateBuffer(repl) : undefined;
+  if (tb === "literal") return { literal: repl };
+  const b = tb;
   if (text === undefined && b === undefined) raise(T.TypeError, `decoding to str: need a bytes-like object, ${typeName(repl)} found`);
   const own = b !== undefined ? Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1") : text!;
   if (p.isBytes ? b !== undefined : text !== undefined) return { tmpl: templatePieces(p, own) };
@@ -819,35 +821,49 @@ function replOf(p: PyPattern, repl: any): Repl {
   return { other: pieces, lits: p.isBytes ? lits : new PyBytes(new Uint8Array(Buffer.from(lits, "latin1"))) };
 }
 
-// (a str subclass's template read as CPython's template tokenizer reads it: by indexing it, its own __getitem__
-// where it has one, until an IndexError)
+// (a str subclass's template: its str value, as CPython's _sre reads it to find a backslash; one with a backslash
+// whose class has its own __getitem__ refused, the documented deviation: CPython's template tokenizer reads such a
+// template by indexing it, lazily, and caches templates by equality, which Sagebrush doesn't emulate)
 function subclassText(repl: any): string {
   const v = repl.$v as string;
-  // (no backslash: the template is literal, never tokenized, as CPython's)
-  if (!v.includes("\\") || lookupType(typeOf(repl), "__getitem__") === lookupType(T.str, "__getitem__")) return v;
-  let out = "";
-  for (let i = 0; ; i++) {
-    if ((i & 1023) === 1023) O.pollInterrupt();
-    let c: any;
-    try {
-      c = O.getitem(repl, i);
-    } catch (e: any) {
-      if (isinstance(e, T.IndexError)) break;
-      throw e;
-    }
-    out += str(c);
-  }
-  return out;
+  if (v.includes("\\") && getattr(typeOf(repl), "__getitem__") !== getattr(T.str, "__getitem__"))
+    raise(T.NotImplementedError, `a template of ${typeName(repl)}, a str subclass with its own __getitem__, is not supported by re in Sagebrush: use str(template)`);
+  return v;
 }
-// (a bytes-like template's bytes, as CPython takes them through the buffer protocol: a subclass's own __buffer__ where
-// it has one)
-function templateBuffer(repl: any): Uint8Array | undefined {
-  const t = typeOf(repl);
-  if (repl instanceof PyBytes && t !== T.bytes && t !== T.bytearray && lookupType(t, "__buffer__") !== undefined && lookupType(t, "__buffer__") !== lookupType(T.bytearray, "__buffer__") && lookupType(t, "__buffer__") !== lookupType(T.bytes, "__buffer__")) {
-    const mv = O.lookupSpecial(repl, "__buffer__")(repl, 0);
-    return O.bufferOf(mv);
+// (a bytearray subclass with its own __buffer__, read through it as CPython reads it; a bytes subclass is read from
+// its own storage, whatever its __buffer__)
+const ownBuffer = (repl: any): boolean => {
+  if (!(repl instanceof PyByteArray)) return false;
+  const f = lookupType(typeOf(repl), "__buffer__");
+  return f !== undefined && f !== lookupType(T.bytearray, "__buffer__");
+};
+// (one export through __buffer__(flags), its bytes copied, the view released after with __release_buffer__, as
+// PyObject_GetBuffer and PyBuffer_Release: flags 0 a contiguous buffer only (else BufferError), 284 (PyBUF_FULL_RO)
+// a strided one too)
+function exportBytes(repl: any, flags: number): Uint8Array {
+  const view = O.lookupSpecial(repl, "__buffer__")(repl, flags);
+  if (typeOf(view) !== T.memoryview) raise(T.TypeError, "__buffer__ returned non-memoryview object");
+  try {
+    const b = flags === 0 ? O.bufferViewOf(view) : O.bufferOf(view);
+    if (b === undefined) raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
+    return b.slice();
+  } finally {
+    releaseExport(repl, view);
   }
-  return O.bufferOf(repl);
+}
+// (a bytes-like template's bytes: a bytearray subclass's through its own __buffer__ as _sre's pattern_subx takes
+// them: a simple export (flags 0, any failure cleared) to find a backslash; with none the template is literal, read
+// again at each match; else the template is compiled from a full export (flags 284))
+function templateBuffer(repl: any): Uint8Array | "literal" | undefined {
+  if (!ownBuffer(repl)) return O.bufferOf(repl);
+  let first: Uint8Array | undefined;
+  try {
+    first = exportBytes(repl, 0);
+  } catch (e) {
+    if (!isinstance(e, T.Exception)) throw e;
+  }
+  if (first !== undefined && !first.includes(0x5c)) return "literal";
+  return exportBytes(repl, 284);
 }
 
 function subImpl(p: PyPattern, repl: any, string: any, count: any): [any, number] {
@@ -862,7 +878,8 @@ function subImpl(p: PyPattern, repl: any, string: any, count: any): [any, number
   const add = (v: any) => {
     if (bad === null) {
       const text = p.isBytes ? undefined : typeof v === "string" ? v : v instanceof StrLayout ? (v.$v as string) : undefined;
-      const b = p.isBytes && typeof v !== "string" && !(v instanceof StrLayout) ? O.bufferOf(v) : undefined;
+      // (a bytearray subclass's own __buffer__ read at each join, as bytes.join's simple export)
+      const b = p.isBytes && typeof v !== "string" && !(v instanceof StrLayout) ? (ownBuffer(v) ? exportBytes(v, 0) : O.bufferOf(v)) : undefined;
       if (text !== undefined) out += text;
       else if (b !== undefined) out += Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
       else bad = { at: piece, v };
@@ -881,10 +898,11 @@ function subImpl(p: PyPattern, repl: any, string: any, count: any): [any, number
     }
     seams.push(out.length);
     if ("tmpl" in r) {
-      // (each piece's ends a seam too: a group and a literal, or two groups, never join lone surrogates)
+      // (each piece's ends a seam too: a group and a literal, or two groups, never join lone surrogates; a str
+      // pattern's only, an empty piece none)
       for (const x of r.tmpl) {
         out += "lit" in x ? x.lit : (pm.m[x.group] ?? "");
-        seams.push(out.length);
+        if (!p.isBytes && seams[seams.length - 1] !== out.length) seams.push(out.length);
       }
       piece++;
     } else if ("literal" in r) add(r.literal);
@@ -1143,3 +1161,15 @@ newBuiltinModule("re", (mod) => {
   }, ["pattern"]);
   void isinstance;
 });
+
+// (an export's release, as PyBuffer_Release: the exporter's own __release_buffer__ where it has one; a Python
+// exception from it is CPython's unraisable one, reported there and the result kept; a KeyboardInterrupt, a Stop, a
+// runtime fault or limit goes on)
+function releaseExport(exporter: any, view: any): void {
+  if (lookupType(typeOf(exporter), "__release_buffer__") === undefined) return;
+  try {
+    O.lookupSpecial(exporter, "__release_buffer__")(exporter, view);
+  } catch (e) {
+    if (e === null || typeof e !== "object" || !isinstance(e, T.BaseException) || isinstance(e, T.KeyboardInterrupt)) throw e;
+  }
+}
