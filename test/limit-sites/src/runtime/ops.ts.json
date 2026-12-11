@@ -1,13 +1,18 @@
 {
+ "src/runtime/ops.ts :: binaryDunder :: raise(T.TypeError, `unsupported operand type(s) for ${sym}: '${typeName(a)}' and '${typeName(b)}'`); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "not a cap: the binary operators' TypeError for operands with no implementation, CPython's message, the types named by their tp_name as CPython's (decimal.Decimal, datetime.date)"
+ },
  "src/runtime/ops.ts :: bytearrayInplaceRepeat :: if (size > SSIZE_MAX) raise(T.MemoryError); #0": {
   "class": "2",
   "owner": "pyjs containers/runtime memory",
   "row": "src-4"
  },
- "src/runtime/ops.ts :: imulSlow :: raise(T.TypeError, `unsupported operand type(s) for *=: '${typeOf(a).$name}' and '${typeOf(b).$name}'`); #0": {
+ "src/runtime/ops.ts :: imulSlow :: raise(T.TypeError, `unsupported operand type(s) for *=: '${typeName(a)}' and '${typeName(b)}'`); #0": {
   "class": "none",
   "owner": "python (@sagebrush-python)",
-  "reason": "not a cap: *='s TypeError for operands that neither multiply nor repeat, CPython's message (PyNumber_InPlaceMultiply); moved from imul into imulSlow, its unchanged text"
+  "reason": "not a cap: the binary operators' TypeError for operands with no implementation, CPython's message, the types named by their tp_name as CPython's (decimal.Decimal, datetime.date)"
  },
  "src/runtime/ops.ts :: lengthHint :: if (b > 9223372036854775807n || b < -9223372036854775808n) raise(T.OverflowError, \"Python int too large to convert to C ssize_t\"); #0": {
   "class": "2",

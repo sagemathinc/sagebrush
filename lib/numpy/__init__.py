@@ -657,7 +657,7 @@ def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, lik
 
 
 def asarray(a, dtype=None, order=None, *, copy=None, like=None):
-    return _np.asarray(a, dtype)
+    return _np.asarray(a, dtype, copy)
 
 
 asanyarray = asarray
@@ -1213,6 +1213,44 @@ def _dtype_class(dt):
     return "<class 'numpy.dtypes.%sDType'>" % name
 
 
+# (the binary ufuncs that have no loop for a string array, in NumPy's words: its UFuncTypeError)
+_NO_STRING_LOOP = frozenset(["subtract", "maximum", "minimum", "fmax", "fmin"])
+
+
+# (their object loops, NumPy's: Python's subtraction; npy_ObjectMax and npy_ObjectMin, the first operand where it
+# compares >= (<=) with the second, else the second)
+_OBJECT_LOOPS = {"subtract": _operator.sub,
+                 "maximum": lambda x, y: x if x >= y else y, "fmax": lambda x, y: x if x >= y else y,
+                 "minimum": lambda x, y: x if x <= y else y, "fmin": lambda x, y: x if x <= y else y}
+
+
+def _no_string_loop(uf, args):
+    """A binary ufunc the runtime refused, of a string array: with an object operand NumPy's object loop (the strings
+    cast to str objects), each pair by _OBJECT_LOOPS in the order NumPy's iterator visits them (_iter_axes of the
+    operands' broadcast strides: a transposed operand's memory order), an object array (of 0-d operands the element);
+    without one, NumPy's UFuncTypeError. Else None"""
+    if uf._op in _NO_STRING_LOOP:
+        xs = [asarray(x) for x in args]
+        dts = [x.dtype for x in xs]
+        if _builtins.any(d.kind in "US" for d in dts):
+            if _builtins.any(d.kind == "O" for d in dts):
+                f = _OBJECT_LOOPS[uf._op]
+                shape = broadcast_shapes(*[x.shape for x in xs])
+                axes = _iter_axes(*[broadcast_to(v, shape).strides for v in xs]) if shape else []
+                x, y = (broadcast_to(v.astype(object), shape) for v in xs)
+                r = empty(shape, dtype=object)
+                for jx in _itertools.product(*[range(shape[k]) for k in axes]):
+                    ix = [0] * len(axes)
+                    for k, j in zip(axes, jx):
+                        ix[k] = j
+                    ix = tuple(ix)
+                    r[ix] = f(x[ix], y[ix])
+                return r[()] if r.ndim == 0 else r
+            raise _UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types (%s) -> None"
+                                  % (uf.__name__, ", ".join(repr(d) for d in dts)))
+    return None
+
+
 class ufunc:
     def __init__(self, name, nin, op=None, identity=None):
         self.__name__ = name
@@ -1398,7 +1436,13 @@ class ufunc:
     def _apply(self, args):
         if self.nin == 1:
             return getattr(_np, "u_" + self._op)(args[0])
-        return _np.binary(self._op, args[0], args[1])
+        try:
+            return _np.binary(self._op, args[0], args[1])
+        except NotImplementedError:
+            r = _no_string_loop(self, args)
+            if r is None:
+                raise
+            return r
 
     def _apply_cast(self, pairs):
         """The ufunc of (array, dtype) pairs, each array cast to its dtype:
@@ -2130,11 +2174,17 @@ def lcm(a, b):
 # ------------------------------------------------------------------ reductions
 
 def _normalize_axis_index(axis, ndim, msg_prefix=None):
-    # (as NumPy's normalize_axis_index: an integer in [-ndim, ndim), else AxisError; a float refused in its C
-    # conversion's words, any other non-index by operator.index's)
-    if isinstance(axis, float):
+    # (as NumPy's normalize_axis_index: an integer in [-ndim, ndim), else AxisError; a float (a float64 too, a float
+    # subclass) refused in its C conversion's words, any other non-index (a float32) by operator.index's)
+    if isinstance(axis, float) and (not isinstance(axis, generic) or isinstance(axis, float64)):
         raise TypeError("integer argument expected, got float")
-    axis = _operator.index(axis)
+    try:
+        axis = _operator.index(axis)
+    except TypeError:
+        # (a NumPy scalar named as its type's tp_name names it, 'numpy.float32')
+        if isinstance(axis, generic):
+            raise TypeError("'numpy.%s' object cannot be interpreted as an integer" % type(axis).__name__) from None
+        raise
     # (read into a C int, through a C long, as NumPy's conversion reads it)
     if not -2 ** 63 <= axis < 2 ** 63:
         raise OverflowError("Python int too large to convert to C long")
@@ -4392,57 +4442,150 @@ def setdiff1d(a, b, assume_unique=False):
     return unique(array([v for v in asarray(a).ravel().tolist() if v not in bs], dtype=asarray(a).dtype))
 
 
-_NO_DIFF_EXTRA = object()
+def _iter_axes(*operands):
+    """The axes in the order NumPy's iterator visits them for operands of these strides, each a tuple of one length
+    (an allocated output has none yet), outermost first: npyiter_find_best_axis_ordering's insertion sort (NumPy 2.5.1,
+    numpy/_core/src/multiarray/nditer_constr.c, BSD 3-Clause) from C order, an axis moved inward past one of a larger
+    stride, a zero stride saying nothing, C order winning where the operands disagree"""
+    nd = len(operands[0])
+    perm = list(range(nd - 1, -1, -1))
+    for i0 in range(1, nd):
+        ipos, a0 = i0, perm[i0]
+        for i1 in range(i0 - 1, -1, -1):
+            ambig, swap = True, False
+            for strides in operands:
+                s0, s1 = strides[a0], strides[perm[i1]]
+                if s0 != 0 and s1 != 0:
+                    if _builtins.abs(s1) <= _builtins.abs(s0):
+                        swap = False
+                    elif ambig:
+                        swap = True
+                    ambig = False
+            if ambig:
+                continue
+            if not swap:
+                break
+            ipos = i1
+        if ipos != i0:
+            del perm[i0]
+            perm.insert(ipos, a0)
+    return perm[::-1]
 
 
-def diff(a, n=1, axis=-1, prepend=_NO_DIFF_EXTRA, append=_NO_DIFF_EXTRA):
-    # (NumPy's order: n = 0 gives back the input itself, unconverted; a negative n and a 0-d input refused; then the
-    # axis read as an index, as normalize_axis_index reads it: a list, tuple or np.bool_ refused, a float in its own
-    # words, #1944)
+def _concat_axes(arrays):
+    """The axes of np.concatenate's result, outermost first, in the memory order NumPy gives it from its inputs:
+    PyArray_CreateMultiSortedStridePerm (NumPy 2.5.1, numpy/_core/src/multiarray/shape.c, BSD 3-Clause), an insertion
+    sort by decreasing stride over the arrays whose axes both have more than one element, C order winning a conflict"""
+    nd = arrays[0].ndim
+    perm = list(range(nd))
+    for i0 in range(1, nd):
+        ipos, a0 = i0, perm[i0]
+        for i1 in range(i0 - 1, -1, -1):
+            a1 = perm[i1]
+            ambig, swap = True, False
+            for x in arrays:
+                if x.shape[a0] != 1 and x.shape[a1] != 1:
+                    if _builtins.abs(x.strides[a0]) <= _builtins.abs(x.strides[a1]):
+                        swap = False
+                    elif ambig:
+                        swap = True
+                    ambig = False
+            if not ambig:
+                if not swap:
+                    break
+                ipos = i1
+        if ipos != i0:
+            del perm[i0]
+            perm.insert(ipos, a0)
+    return perm
+
+
+def _laid_out(shape, axes):
+    """The strides of a new array of this shape whose axes lie in memory in this order, outermost first"""
+    st = [0] * len(shape)
+    step = 1
+    for ax in reversed(axes):
+        st[ax] = step
+        step *= shape[ax]
+    return st
+
+
+def _object_subtract(x, y, strides):
+    """x - y for object slices of one array (strides its strides, as NumPy's would have them), each element's
+    difference by Python's operator, in the order NumPy's object subtract loop visits them: its iterator's (order 'K'),
+    the operands' memory order; a list stored as one element. With the strides NumPy's result would have"""
+    r = empty(x.shape, dtype=object)
+    axes = _iter_axes(strides)
+    for jx in _itertools.product(*[range(x.shape[k]) for k in axes]):
+        ix = [0] * len(axes)
+        for k, j in zip(axes, jx):
+            ix[k] = j
+        ix = tuple(ix)
+        r[ix] = x[ix] - y[ix]
+    return r, _laid_out(x.shape, axes)
+
+
+def diff(a, n=1, axis=-1, prepend=_NoValue, append=_NoValue):
+    # (ported from NumPy 2.5.1's diff, numpy/lib/_function_base_impl.py, BSD 3-Clause; NOTICE.md: __array_function__
+    # dispatched on a, prepend and append (array_function_dispatch below); n = 0 gives back the input itself; prepend
+    # and append made arrays, a 0-d one broadcast to the input's shape with one along the axis, and all concatenated
+    # in one call (one result_type over them); then not_equal for a bool array, else subtract, n times, over the
+    # slices. Left: the subtract's floating-point warnings and errstate, and its layout (order 'K'), the runtime's)
     if n == 0:
         return a
     if n < 0:
         raise ValueError("order must be non-negative but got " + repr(n))
-    a = asarray(a)
-    if a.ndim == 0:
-        raise ValueError("diff requires input that is at least one dimensional")
-    if isinstance(axis, float):
-        raise TypeError("integer argument expected, got float")
-    axis = _normalize_axis_index(axis, a.ndim)
-    # (prepend=/append= given, None too, are values, as NumPy's: only an omitted one adds nothing)
-    if prepend is not _NO_DIFF_EXTRA or append is not _NO_DIFF_EXTRA:
-        parts = []
-        for extra, first in ((prepend, True), (append, False)):
-            if extra is _NO_DIFF_EXTRA:
-                continue
-            p = asarray(extra)
-            if p.ndim == 0:
-                s = list(a.shape)
-                s[axis] = 1
-                p = full(s, p[()], dtype=object) if p.dtype.kind == "O" else broadcast_to(p, s)
-            parts.append((first, p))
-        a = concatenate([p for f, p in parts if f] + [a] + [p for f, p in parts if not f], axis=axis)
-    for _ in range(n):
-        lo = [slice(None)] * a.ndim
-        hi = [slice(None)] * a.ndim
-        lo[axis] = slice(None, -1)
-        hi[axis] = slice(1, None)
-        if a.dtype.kind == "O":
-            # (object elements subtracted as Python subtracts them, element by element along the axis: their own
-            # results or errors, as NumPy's object loop)
-            m = moveaxis(a, axis, -1)
-            # (the result's shape exactly, never a -1: an empty one, any axis of length 0 or the last one used up, too;
-            # each difference stored as it is, a list one too, never discovered as nested)
-            shape = m.shape[:-1] + (_builtins.max(m.shape[-1] - 1, 0),)
-            d = empty(shape, dtype=object)
-            import itertools
 
-            for ix in itertools.product(*(range(k) for k in shape)):
-                d[ix] = m[ix[:-1] + (ix[-1] + 1,)] - m[ix]
-            a = moveaxis(d, -1, axis)
-            continue
-        a = a[tuple(hi)] - a[tuple(lo)] if a.dtype.kind != "b" else not_equal(a[tuple(hi)], a[tuple(lo)])
+    a = asanyarray(a)
+    nd = a.ndim
+    if nd == 0:
+        raise ValueError("diff requires input that is at least one dimensional")
+    axis = _normalize_axis_index(axis, nd)
+
+    combined = []
+    if prepend is not _NoValue:
+        prepend = asanyarray(prepend)
+        if prepend.ndim == 0:
+            shape = list(a.shape)
+            shape[axis] = 1
+            prepend = broadcast_to(prepend, tuple(shape))
+        combined.append(prepend)
+
+    combined.append(a)
+
+    if append is not _NoValue:
+        append = asanyarray(append)
+        if append.ndim == 0:
+            shape = list(a.shape)
+            shape[axis] = 1
+            append = broadcast_to(append, tuple(shape))
+        combined.append(append)
+
+    if len(combined) > 1:
+        a = concatenate(combined, axis)
+
+    slice1 = [slice(None)] * nd
+    slice2 = [slice(None)] * nd
+    slice1[axis] = slice(1, None)
+    slice2[axis] = slice(None, -1)
+    slice1 = tuple(slice1)
+    slice2 = tuple(slice2)
+
+    # (an object array's subtract by its elements' own operator, _object_subtract, in NumPy's memory order: the
+    # strides NumPy's array would have, a concatenated one's as np.concatenate lays it out)
+    if a.dtype.kind == "O":
+        strides = _laid_out(a.shape, _concat_axes(combined)) if len(combined) > 1 else a.strides
+        for _ in range(n):
+            a, strides = _object_subtract(a[slice1], a[slice2], strides)
+        return a
+    op = not_equal if a.dtype == bool_ else subtract
+    for _ in range(n):
+        a = op(a[slice1], a[slice2])
+
     return a
+
+
+diff = _np.array_function_dispatch(diff, ("a", "prepend", "append"), "numpy.diff")
 
 
 def ediff1d(ary, to_end=None, to_begin=None):
