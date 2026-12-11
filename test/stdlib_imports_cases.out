@@ -168,6 +168,56 @@ blake2s last_node ! RuntimeError bool!
 blake2b key view ! BufferError memoryview: underlying buffer is not C-contiguous
 blake2s person view ! BufferError memoryview: underlying buffer is not C-contiguous
 blake2b conversion first ! TypeError 'float' object cannot be interpreted as an integer
+blake2b subclass ! TypeError type '_blake2.blake2b' is not an acceptable base type
+blake2b subclass kw ! TypeError type '_blake2.blake2b' is not an acceptable base type
+blake2b unknown ! TypeError blake2b() got an unexpected keyword argument 'unknown'
+blake2b unknown first ! TypeError blake2b() got an unexpected keyword argument 'digest_sise'. Did you mean 'digest_size'?
+blake2b unknown first 2 ! TypeError blake2b() got an unexpected keyword argument 'zz'
+blake2b suggest dat ! TypeError blake2b() got an unexpected keyword argument 'dat'. Did you mean 'data'?
+blake2b suggest strin ! TypeError blake2b() got an unexpected keyword argument 'strin'. Did you mean 'string'?
+blake2b suggest DATA ! TypeError blake2b() got an unexpected keyword argument 'DATA'
+blake2b suggest Digest_Size ! TypeError blake2b() got an unexpected keyword argument 'Digest_Size'. Did you mean 'digest_size'?
+blake2b suggest lastnode ! TypeError blake2b() got an unexpected keyword argument 'lastnode'. Did you mean 'last_node'?
+blake2b suggest ke ! TypeError blake2b() got an unexpected keyword argument 'ke'. Did you mean 'key'?
+blake2b suggest a ! TypeError blake2b() got an unexpected keyword argument 'a'
+blake2b suggest usedforsecurityy ! TypeError blake2b() got an unexpected keyword argument 'usedforsecurityy'. Did you mean 'usedforsecurity'?
+blake2b suggest xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ! TypeError blake2b() got an unexpected keyword argument 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+blake2b positional ! TypeError blake2b() takes at most 1 positional argument (2 given)
+blake2b positional unknown ! TypeError blake2b() takes at most 1 positional argument (2 given)
+blake2b name and position ! TypeError argument for blake2b() given by name ('data') and position (1)
+blake2b too many ! TypeError blake2b() takes at most 14 arguments (15 given)
+blake2b too many keyword ! TypeError blake2b() takes at most 14 keyword arguments (15 given)
+blake2b new unknown ! TypeError blake2b() got an unexpected keyword argument 'unknown'
+blake2b __new__() ! TypeError _blake2.blake2b.__new__(): not enough arguments
+blake2b __new__(5) ! TypeError _blake2.blake2b.__new__(X): X is not a type object (int)
+blake2b __new__(object) ! TypeError _blake2.blake2b.__new__(object): object is not a subtype of _blake2.blake2b
+blake2b __new__(alg) -> 'd8bb14d833d59559'
+blake2b data keyword -> 'd8bb14d833d59559'
+blake2s subclass ! TypeError type '_blake2.blake2s' is not an acceptable base type
+blake2s subclass kw ! TypeError type '_blake2.blake2s' is not an acceptable base type
+blake2s unknown ! TypeError blake2s() got an unexpected keyword argument 'unknown'
+blake2s unknown first ! TypeError blake2s() got an unexpected keyword argument 'digest_sise'. Did you mean 'digest_size'?
+blake2s unknown first 2 ! TypeError blake2s() got an unexpected keyword argument 'zz'
+blake2s suggest dat ! TypeError blake2s() got an unexpected keyword argument 'dat'. Did you mean 'data'?
+blake2s suggest strin ! TypeError blake2s() got an unexpected keyword argument 'strin'. Did you mean 'string'?
+blake2s suggest DATA ! TypeError blake2s() got an unexpected keyword argument 'DATA'
+blake2s suggest Digest_Size ! TypeError blake2s() got an unexpected keyword argument 'Digest_Size'. Did you mean 'digest_size'?
+blake2s suggest lastnode ! TypeError blake2s() got an unexpected keyword argument 'lastnode'. Did you mean 'last_node'?
+blake2s suggest ke ! TypeError blake2s() got an unexpected keyword argument 'ke'. Did you mean 'key'?
+blake2s suggest a ! TypeError blake2s() got an unexpected keyword argument 'a'
+blake2s suggest usedforsecurityy ! TypeError blake2s() got an unexpected keyword argument 'usedforsecurityy'. Did you mean 'usedforsecurity'?
+blake2s suggest xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ! TypeError blake2s() got an unexpected keyword argument 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+blake2s positional ! TypeError blake2s() takes at most 1 positional argument (2 given)
+blake2s positional unknown ! TypeError blake2s() takes at most 1 positional argument (2 given)
+blake2s name and position ! TypeError argument for blake2s() given by name ('data') and position (1)
+blake2s too many ! TypeError blake2s() takes at most 14 arguments (15 given)
+blake2s too many keyword ! TypeError blake2s() takes at most 14 keyword arguments (15 given)
+blake2s new unknown ! TypeError blake2s() got an unexpected keyword argument 'unknown'
+blake2s __new__() ! TypeError _blake2.blake2s.__new__(): not enough arguments
+blake2s __new__(5) ! TypeError _blake2.blake2s.__new__(X): X is not a type object (int)
+blake2s __new__(object) ! TypeError _blake2.blake2s.__new__(object): object is not a subtype of _blake2.blake2s
+blake2s __new__(alg) -> '972e9d2cd6de6402'
+blake2s data keyword -> '972e9d2cd6de6402'
 ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923
 List -> []
 Tuple -> ()
