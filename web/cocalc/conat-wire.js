@@ -92,7 +92,7 @@ export function connectWire(o) {
   }
   status("connecting");
 
-  let closed = false, info = null, inbox = null, gen = 0;
+  let closed = false, info = null, inbox = null, inboxPrefix = null, gen = 0;
   /** @type {{promise: Promise<any>, resolve: Function, reject: Function, settled: boolean}} */
   let readyP = deferred();
   /** pending requests by reply subject */
@@ -120,10 +120,15 @@ export function connectWire(o) {
       return;
     }
     info = data;
-    // (§2: one inbox for this connection's life; re-subscribed on each re-sent info, after a reconnect)
-    const next = `${prefix}.${rid()}`;
-    if (inbox && inbox !== next) socket.off(`${inbox}.*`, onDelivery);
-    inbox = next;
+    // (§2: the prefix is stable for the session (the host derives it from the token's sid), so the SAME inbox is
+    //  re-subscribed after a reconnect, and a request in flight still gets its reply. A different prefix is a new
+    //  session: the old inbox is dropped, and what was pending on it fails as an unknown outcome.)
+    if (inbox && inboxPrefix !== prefix) {
+      socket.off(`${inbox}.*`, onDelivery);
+      for (const req of [...pending.values()]) req.lost("a new session: the reply can't come", true);
+      inbox = null;
+    }
+    if (!inbox) { inbox = `${prefix}.${rid()}`; inboxPrefix = prefix; }
     socket.off(`${inbox}.*`, onDelivery);
     socket.on(`${inbox}.*`, onDelivery);
     let ackSub;
@@ -144,7 +149,9 @@ export function connectWire(o) {
     gen++;
     if (readyP.settled) { readyP = deferred(); }
     status("disconnected");
-    // (requests in flight lose their reply subject's subscription: each ends by its own deadline, or by close())
+    // (a request whose whole message wasn't published can't have run: it fails now, OFFLINE. One fully published
+    //  keeps waiting: the responder retries its reply once we're back, so only its own deadline ends it.)
+    for (const req of [...pending.values()]) if (!req.sentWhole()) req.lost("disconnected before the request was sent");
   };
 
   // §4: reassemble per message id; deliver the first complete message for its reply subject
@@ -196,7 +203,7 @@ export function connectWire(o) {
       } catch (e) {
         // (§4 busy: an admission refusal ran nothing, so it is retried, at most 3 times, never past the deadline)
         const retryMs = Number(e?.retry_after_ms);
-        if (e?.code === 429 && e?.admission && attempt < ADMISSION_RETRIES && Number.isFinite(retryMs)) {
+        if ((e?.code === 429 || e?.code === "429") && e?.admission && attempt < ADMISSION_RETRIES && Number.isFinite(retryMs)) {
           const wait = Math.min(5000, retryMs * (attempt + 1)) + Math.floor(random() * 250);
           if (now() + wait >= deadline) throw e;
           await sleep(wait);
@@ -219,7 +226,7 @@ export function connectWire(o) {
         fn(v);
       };
       // (no answer: once the whole message has gone out it may have run; before that, it didn't)
-      const lost = (why) => finish(reject, sentWhole
+      const lost = (why, unknown = false) => finish(reject, sentWhole || unknown
         ? new WireError("UNKNOWN_OUTCOME", why, { sent: true, unknownOutcome: true })
         : new WireError("OFFLINE", why, { sent: false }));
       const onAbort = () => lost("aborted");
@@ -262,6 +269,9 @@ export function connectWire(o) {
           }
           return { count: 0 };
         };
+        // (each publish() is the WHOLE message under a NEW id: a retry never reuses an id, so a partial earlier attempt
+        //  (refused, e.g. a publish-ack 429, which is surfaced with its retryMs and not retried here) can never
+        //  combine with it at the receiver, which drops incomplete messages)
         let r = await publish();
         if (r.stop || finished) return;
         if (r.error) return finish(reject, r.error);
@@ -314,7 +324,7 @@ export function errorOf(headers) {
   if (attrs && typeof attrs === "object") for (const k of Object.keys(attrs)) if (k !== "sent" && k !== "__proto__") e[k] = attrs[k];
   if (e.code === undefined && headers.code != null) e.code = headers.code;
   // (an admission refusal: 429 with retry_after_ms; the call didn't run)
-  if (e.code === 429 && e.retry_after_ms != null) e.admission = true;
+  if ((e.code === 429 || e.code === "429") && e.retry_after_ms != null) e.admission = true;
   return e;
 }
 
@@ -389,5 +399,7 @@ export function fsCalls(wire, projectId, opts = {}) {
     mkdir: (path, o) => call("mkdir", [path, { recursive: true }], o),
     /** Only under .local/share/sagebrush/trash/ (the host refuses others EACCES). */
     unlink: (path, o) => call("unlink", [path], o),
+    /** Recursive removal of a trashed folder: only under .local/share/sagebrush/trash/ (the host enforces that). */
+    rmTrash: (path, o) => call("rm", [path, { recursive: true }], o),
   };
 }

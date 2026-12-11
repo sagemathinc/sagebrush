@@ -137,6 +137,15 @@ async function wired(opts = {}, wireOpts = {}) {
   g(new Date(1000), "d6ff00000001", "Date, whole seconds (timestamp 32)");
   g(new Date(1500), "d7ff7735940000000001", "Date with ms (timestamp 64)");
   g(new Date(-1000), "c70cff00000000ffffffffffffffff", "Date before 1970 (timestamp 96)");
+  // (§5 stat over the wire: the *Ms fields are plain floats; only the Date fields use timestamp -1)
+  const statBytes = new Uint8Array([0x84,
+    0xa4, ..."size".split("").map((x) => x.charCodeAt(0)), 0xcd, 0x10, 0x00,
+    0xa7, ..."mtimeMs".split("").map((x) => x.charCodeAt(0)), 0xcb, 0x42, 0x78, 0xbc, 0xfe, 0x56, 0x87, 0xbc, 0x00,
+    0xa5, ..."mtime".split("").map((x) => x.charCodeAt(0)), 0xd7, 0xff, 0x1d, 0x53, 0x53, 0x00, 0x65, 0x53, 0xf1, 0x00,
+    0xa3, ..."ino".split("").map((x) => x.charCodeAt(0)), 0xce, 0x00, 0x12, 0xd6, 0x87]);
+  const st = decode(statBytes);
+  ok(st.size === 4096 && typeof st.mtimeMs === "number" && st.mtimeMs === 1700000000123.75 && st.mtime instanceof Date && st.mtime.getTime() === 1700000000123 && st.ino === 1234567, "msgpack: a stat object decodes with float *Ms fields and Date fields (golden bytes)", st);
+  ok(hex(encode({ size: 4096, mtimeMs: 1700000000123.75, mtime: new Date(1700000000123), ino: 1234567 })) === hex(statBytes), "msgpack: ...and encodes to the same bytes");
   const big = new Uint8Array(70000).fill(7);
   const rt = [null, true, 0, -5, 300, -70000, 2 ** 40, -(2 ** 40), 0.25, "hé", "s".repeat(300), "t".repeat(70000), big, [1, "x", [null]], { k: { n: [1, 2] } }, new Date(1_700_000_000_123), new Date(-1500), 2n ** 64n - 1n];
   const same = (a, b) => a instanceof Date ? b instanceof Date && a.getTime() === b.getTime() : a instanceof Uint8Array ? b instanceof Uint8Array && a.length === b.length && a.every((x, i) => x === b[i]) : typeof a === "object" && a ? JSON.stringify(a) === JSON.stringify(b) : a === b;
@@ -185,6 +194,55 @@ async function wired(opts = {}, wireOpts = {}) {
   ok(S.subs.length === 2 && S.has(S.subs[1].subject), "§2: after a reconnect, the re-sent info re-subscribes the inbox", S.subs.map((s) => s.subject));
   const v = await soon(wire.request("fs.project-p", "exists", ["a.txt"]));
   ok(v?.method === "exists", "§2: requests work after the reconnect", v);
+  wire.close();
+}
+
+// ==== §2 the reply prefix is stable for the session: same inbox across reconnects; a new prefix fails what's pending
+{
+  const { S, c, wire } = await wired();
+  const first = S.subs[0].subject;
+  let reply = null;
+  S.handler = () => null; // (silent: the test answers by hand, after the reconnect)
+  const p = pend(wire.request("fs.project-p", "exists", ["a"], { timeoutMs: 60_000 }));
+  await settle();
+  reply = S.delivered[0].headers["CN-Reply"];
+  S.emit("disconnect", "transport close");
+  await settle();
+  S.connect(); // (the same prefix: the host derives it from the session)
+  await settle();
+  ok(S.subs.length === 2 && S.subs[1].subject === first, "§2: after a reconnect with the same prefix, the SAME inbox pattern is re-subscribed", S.subs.map((x) => x.subject));
+  S.handler = () => ({ value: "late but fine" });
+  S.answer(reply, "exists", ["a"]); // (the responder retries its reply once we're back)
+  const v = await soon(p);
+  ok(v === "late but fine", "§2: a request in flight across a reconnect completes when its reply arrives after the re-subscribe", v);
+  // (a different prefix: a new session; the old inbox is dropped and what's pending fails as an unknown outcome)
+  S.handler = () => null;
+  const q = pend(wire.request("fs.project-p", "exists", ["b"], { timeoutMs: 60_000 }));
+  await settle();
+  S.emit("disconnect", "transport close"); await settle();
+  S.info({ account_id: "a", page_reply_prefix: "_INBOX.page-new" });
+  await settle();
+  const e = await soon(q);
+  ok(e?.code === "UNKNOWN_OUTCOME" && e.sent === true, "§2: a changed prefix (a new session) fails the pending request as an unknown outcome", e && { code: e.code });
+  ok(!S.has(first) && S.subs.at(-1).subject.startsWith("_INBOX.page-new."), "§2: ...the old inbox is dropped and a new one subscribed under the new prefix", S.subs.map((x) => x.subject));
+  void c;
+  wire.close();
+}
+
+// ==== a disconnect: a request whose whole message was NOT published fails at once (OFFLINE); one fully published waits
+{
+  const { S, wire } = await wired({ maxPayload: 101_000 }); // (1,000-byte chunks)
+  S.publishAck = (v) => (v[2] === 1 ? new Promise(() => {}) : null); // (the second chunk's ack never comes)
+  const part = pend(wire.request("fs.project-p", "writeFile", ["a", { data: new Uint8Array(5000), sha256: "s" }], { timeoutMs: 60_000 }));
+  await settle();
+  S.publishAck = null;
+  S.handler = () => null;
+  const whole = pend(wire.request("fs.project-p", "exists", ["b"], { timeoutMs: 60_000 }));
+  await settle();
+  S.emit("disconnect", "transport close");
+  const e = await soon(part);
+  ok(e?.code === "OFFLINE" && e.sent === false, "a disconnect fails a partly published request at once: OFFLINE, sent false", e && { code: e.code, sent: e.sent });
+  ok((await soon(whole))?.code === "still pending", "...while a fully published one keeps waiting for its reply across the reconnect");
   wire.close();
 }
 
@@ -260,7 +318,13 @@ async function wired(opts = {}, wireOpts = {}) {
   await c.advance(500);
   const v = await p.catch((e) => e);
   ok(v === "ran" && n === 3, "§4: a 429 admission refusal is retried (the call didn't run), then succeeds", n);
+  let m = 0;
+  S.handler = () => (++m <= 1 ? { error: "busy", attrs: { code: "429", retry_after_ms: 100 } } : { value: "ran again" });
+  const ps = pend(wire.request("fs.project-p", "exists", ["a"]));
+  await settle(); await c.advance(400);
+  ok((await soon(ps)) === "ran again" && m === 2, "§4: a 429 given as the string \"429\" is retried the same way", m);
   n = -10;
+  S.handler = () => (++n <= 2 ? { error: "busy", code: 429, attrs: { retry_after_ms: 100 } } : { value: "ran" });
   const p2 = pend(wire.request("fs.project-p", "exists", ["a"], { timeoutMs: 60_000 }));
   await settle();
   for (let i = 0; i < 6; i++) await c.advance(6000);
@@ -359,13 +423,13 @@ async function wired(opts = {}, wireOpts = {}) {
   const data = new Uint8Array([5]);
   await fs.readFile("a"); await fs.exists("a"); await fs.lstat("a");
   await fs.writeIfUnchanged("a", data, "beef"); await fs.create("n", data);
-  await fs.move("a", "b"); await fs.mkdir("d/e"); await fs.unlink(".local/share/sagebrush/trash/x");
+  await fs.move("a", "b"); await fs.mkdir("d/e"); await fs.unlink(".local/share/sagebrush/trash/x"); await fs.rmTrash(".local/share/sagebrush/trash/d");
   ok(st.type === "file" && st.mtimeMs === 1.25 && st.mtime instanceof Date, "§5: stat gives the type, the sub-ms mtimeMs and Dates", st);
   ok(JSON.stringify(dir) === JSON.stringify([{ name: "a", type: "file" }, { name: "d", type: "dir" }, { name: "l", type: "symlink" }, { name: "s", type: "other" }]), "§5: readdir's numeric types become file/dir/symlink/other", dir);
   const shape = calls.map(([m, a]) => [m, a.map((x) => (x instanceof Uint8Array ? "<bytes>" : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v instanceof Uint8Array ? "<bytes>" : v])) : x))]);
   const want = [["stat", ["a"]], ["readdir", ["", { withFileTypes: true }]], ["readFile", ["a"]], ["exists", ["a"]], ["lstat", ["a"]],
     ["writeFile", ["a", { data: "<bytes>", sha256: "beef" }]], ["writeFile", ["n", { data: "<bytes>", create: true }]],
-    ["move", ["a", "b", { overwrite: false }]], ["mkdir", ["d/e", { recursive: true }]], ["unlink", [".local/share/sagebrush/trash/x"]]];
+    ["move", ["a", "b", { overwrite: false }]], ["mkdir", ["d/e", { recursive: true }]], ["unlink", [".local/share/sagebrush/trash/x"]], ["rm", [".local/share/sagebrush/trash/d", { recursive: true }]]];
   ok(JSON.stringify(shape) === JSON.stringify(want), "§5: each call's wire body is exactly the spec's table", shape);
   ok(S.delivered.every((d) => d.subject === "fs.project-p1"), "§5: every call goes to fs.project-<project id>");
   wire.close();
