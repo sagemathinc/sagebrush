@@ -185,6 +185,25 @@ SimpleQueue timeout float subclass big ! OverflowError timestamp out of range fo
   kept 1 []
 SimpleQueue timeout complex ! TypeError 'complex' object cannot be interpreted as an integer or float
   kept 1 []
+SimpleQueue type pretends float -> 1
+  kept 0
+SimpleQueue type pretends int -> 1
+  kept 0
+SimpleQueue type module None ! 'NoModule' object cannot be interpreted as an integer or float | context None False
+  kept 1
+SimpleQueue type metaclass names ! 'actual.MetaNamed' object cannot be interpreted as an integer or float | context None False
+  kept 1
+SimpleQueue type index None ! 'IndexNone' object cannot be interpreted as an integer or float | context None False
+  kept 1
+SimpleQueue type instance index ! 'IndexNone' object cannot be interpreted as an integer or float | context None False
+  kept 1
+SimpleQueue type index returns float ! 'IndexReturns' object cannot be interpreted as an integer or float | context None False
+  kept 1
+SimpleQueue type index raises TypeError ! 'IndexRaises' object cannot be interpreted as an integer or float | context None False
+  kept 1
+SimpleQueue default filters [('DeprecationWarning', True, 233)]
+SimpleQueue warning as error ! DeprecationWarning __index__ returned non-int (type bool).  The ability to return an instance of a strict subclass of int is deprecated, and may be removed in a future version of Python.
+  kept 1
 SimpleQueue copy ! TypeError cannot pickle '_queue.SimpleQueue' object
 SimpleQueue kept 1
 SimpleQueue nonblocking nan -> 1

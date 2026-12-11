@@ -172,6 +172,72 @@ for label, timeout in (("index float", IndexReturns(3.0)), ("index str", IndexRe
     print("  kept", sq.qsize(), [type(w.message).__name__ for w in caught])
     while not sq.empty():
         sq.get_nowait()
+# (the timeout's own type decides, not the __class__ it reports; the TypeError names the type by its own __module__
+# and __qualname__, not a metaclass's, and has no context; a strict int subclass from __index__ is the
+# DeprecationWarning at get's caller, shown under the default filters)
+class PretendsFloat(int):
+    @property
+    def __class__(self):
+        return float
+
+
+class PretendsInt:
+    @property
+    def __class__(self):
+        return int
+
+    def __index__(self):
+        return 0
+
+
+class NoModule:
+    __module__ = None
+
+
+class AdvertisingMeta(type):
+    def __getattribute__(cls, name):
+        if name == "__module__":
+            return "advertised"
+        if name == "__qualname__":
+            return "Advertised"
+        return type.__getattribute__(cls, name)
+
+
+class MetaNamed(metaclass=AdvertisingMeta):
+    pass
+
+
+type.__setattr__(MetaNamed, "__module__", "actual")
+
+
+class IndexNone:
+    __index__ = None
+
+
+instance_index = IndexNone()
+instance_index.__dict__["__index__"] = lambda: 0
+for label, timeout in (("pretends float", PretendsFloat(0)), ("pretends int", PretendsInt()),
+                       ("module None", NoModule()), ("metaclass names", MetaNamed()),
+                       ("index None", IndexNone()), ("instance index", instance_index),
+                       ("index returns float", IndexReturns(3.0)), ("index raises TypeError", IndexRaises(TypeError("own")))):
+    sq.put(1)
+    try:
+        print("SimpleQueue type " + label, "->", repr(sq.get(timeout=timeout)))
+    except TypeError as e:
+        print("SimpleQueue type " + label, "!", e, "| context", repr(e.__context__), e.__suppress_context__)
+    print("  kept", sq.qsize())
+    while not sq.empty():
+        sq.get_nowait()
+with warnings.catch_warnings(record=True) as caught:
+    sq.put(1)
+    sq.get(timeout=IndexReturns(True))
+print("SimpleQueue default filters", [(type(w.message).__name__, w.filename == __file__, w.lineno) for w in caught])
+with warnings.catch_warnings():
+    warnings.simplefilter("error")
+    sq.put(1)
+    show("SimpleQueue warning as error", lambda: sq.get(timeout=IndexReturns(True)))
+    print("  kept", sq.qsize())
+    sq.get_nowait()
 sq.put(1)
 show("SimpleQueue copy", lambda: copy.copy(sq))
 print("SimpleQueue kept", sq.qsize())
