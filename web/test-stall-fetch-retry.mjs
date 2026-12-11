@@ -194,13 +194,45 @@ ok(!transientFetch(new TypeError("Failed to fetch")) && transientFetch({ status:
     onMessage({ origin: scope.origin, source: { id: "c1" }, data: { pkgGiveUp: url.href } });
     ok(!foreign && mine.signal.aborted && !other.signal.aborted && !otherFile.signal.aborted && listeners.at(-1)[0] === "message", "sw.js {pkgGiveUp}: ends that page's retries of that file only, and only from the scope's origin");
   }
+  {
+    // (round 2, finding 1: a long URL, as under a deep scope, is honoured too; there was a 300-character cap)
+    const { pkgGiveUps } = make(async () => {}, setTimeout, 8 << 20, fakeSelf, scope);
+    const onMessage = listeners.at(-1)[1], long = new URL("/" + "s".repeat(400) + "/pkg/" + "e".repeat(64) + ".json", scope.origin), c = new AbortController();
+    pkgGiveUps.set("c1 " + long.pathname, new Set([c]));
+    onMessage({ origin: scope.origin, source: { id: "c1" }, data: { pkgGiveUp: long.href } });
+    ok(long.href.length > 400 && c.signal.aborted, `sw.js {pkgGiveUp}: a ${long.href.length}-character URL ends that file's retries`);
+  }
 }
 // (the page's fetch for the runner goes through it, with its options as before, and its fetches end with the runner)
 {
   const src = readFileSync(new URL("./notebook/runner-worker.js", import.meta.url), "utf8");
   ok(/import \{ fetchMoving, fetchMovingRetried \} from "\.\.\/stall-fetch\.js";/.test(src) && /const get = retriedFetch\(raw, swControlled\(\)\) \? fetchMovingRetried : fetchMoving;\n[^]*?u = await get\(raw, \{ redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: this\.fetches\.signal \}\)/.test(src) && !/\bfetchMoving(Retried)?\(/.test(src), "web/notebook/runner-worker.js fetchFor fetches through fetchMovingRetried (once for the service worker's package files), credentials omitted, no redirect, with the runner's signal");
   ok(/const giveUp = \(\) => \{ try \{ navigator\.serviceWorker\.controller\?\.postMessage\(\{ pkgGiveUp: raw \}\); \} catch \{\} \};\n\s*if \(get === fetchMoving\) this\.fetches\.signal\.addEventListener\("abort", giveUp, \{ once: true \}\);/.test(src) && /\} finally \{\n\s*this\.fetches\.signal\.removeEventListener\("abort", giveUp\);/.test(src), "…and when the runner's fetches end, it tells the service worker of a package file it fetches once ({pkgGiveUp}), while that fetch is in flight");
+  ok(/\} catch \(e\) \{\n\s*if \(get === fetchMoving\) giveUp\(\);\n\s*throw e;/.test(src), "…and when its once-only fetch failed (its stall bound, say), it tells the service worker too");
   ok(/terminate\(\) \{\n    this\.closed = true;\n    this\.fetches\.abort\(/.test(src), "…and terminate() aborts the runner's fetches");
+}
+{
+  // (round 2, finding 2: fetchFor run on a runner under a service worker: its package file's fetch fails, as when its stall
+  // bound ends it, while the runner stays open: the service worker is told; a file it got, or a file tried again here
+  // (not the service worker's), is not given up)
+  const { RunnerWorker } = await import("./notebook/runner-worker.js");
+  const posted = [];
+  const had = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { serviceWorker: { controller: { postMessage: (m) => posted.push(m) } } } });
+  const pkg = "https://h.example/pkgset/" + "f".repeat(64) + ".json", lib = "https://h.example/lib/a.json";
+  const runner = () => Object.assign(Object.create(RunnerWorker.prototype), { base: "https://h.example/", indexes: new Map(), allowed: new Set([pkg, lib]), zones: new Set(), mounted: new Set(), fetches: new AbortController(), closed: false, port: { postMessage: () => {} } });
+  globalThis.fetch = async () => { throw stalledError(20000); };
+  const w = runner();
+  await w.fetchFor(1, pkg);
+  const failed = posted.splice(0);
+  await w.fetchFor(2, lib);
+  const libFailed = posted.splice(0);
+  globalThis.fetch = async () => new Response(BYTES);
+  await w.fetchFor(3, pkg);
+  const got = posted.splice(0);
+  if (had) Object.defineProperty(globalThis, "navigator", had); else delete globalThis.navigator;
+  ok(failed.length === 1 && failed[0].pkgGiveUp === pkg && w.fetches.signal.aborted === false && libFailed.length === 0 && got.length === 0,
+    `fetchFor: a failed fetch of a package file the service worker answers tells it ({pkgGiveUp}); nothing for one that was served or one tried here (${JSON.stringify([failed, libFailed, got])})`);
 }
 console.log(fails.length ? `${fails.length} of ${n} failed` : `${n}/${n} passed`);
 process.exit(fails.length ? 1 : 0);

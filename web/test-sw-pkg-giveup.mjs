@@ -4,7 +4,8 @@
 // asked again.  Chromium doesn't abort the fetch event's request.signal when the page aborts its fetch, so the page
 // says so ({pkgGiveUp: url}, web/notebook/runner-worker.js fetchFor): then the origin is asked once and nothing is
 // kept.  The control, the same without the message: asked three times and kept.  Also: with nothing given up, a 503
-// and then the bytes are served after one try again.
+// and then the bytes are served after one try again; and (round 2) the same give-up at a URL over 300 characters, the
+// page and its service worker under a deep scope.
 // The service worker is web/sw.js with an empty build (no shell, no lazy files), served here with the page.
 //   node web/test-sw-pkg-giveup.mjs      (CHROME=... for the browser)
 import { spawn } from "node:child_process";
@@ -20,18 +21,21 @@ let failures = 0, count = 0;
 const ok = (cond, name) => { count++; console.log((cond ? "ok   " : "FAIL ") + name); if (!cond) failures++; return cond; };
 const SW = readFileSync(new URL("./sw.js", import.meta.url), "utf8").replace('"__VERSION__"', '"0000000000000000"').replace("__SHELL__", "[]")
   .replace("__LAZY__", "[]").replace("__DIGESTS__", "{}").replace("__STALL_LIMIT_MS__", "30000");
-const PAGE = "<!doctype html><title>t</title><script>navigator.serviceWorker.register('/sw.js')</script>";
+// (relative: at / the scope is /, at DEEP it is DEEP)
+const PAGE = "<!doctype html><title>t</title><script>navigator.serviceWorker.register('sw.js')</script>";
+const DEEP = "/" + "d".repeat(300) + "/";
 
 // (each package file's answers in turn: [delay ms, status]; then the bytes, at once)
 const BODY = (k) => JSON.stringify({ file: k, pad: "x".repeat(1000) });
 const files = {}, asked = {};
-for (const k of ["given-up", "control", "served"]) {
+for (const k of ["given-up", "control", "served", "given-up-long"]) {
   const d = createHash("sha256").update(BODY(k)).digest("hex");
   files[d] = { k, answers: [[180, 503], [0, 503]] };
   asked[k] = 0;
 }
 const server = http.createServer((q, r) => {
-  const p = new URL(q.url, "http://x").pathname;
+  let p = new URL(q.url, "http://x").pathname;
+  if (p.startsWith(DEEP)) p = p.slice(DEEP.length - 1);
   if (p === "/sw.js") return r.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" }).end(SW);
   const m = /^\/pkg\/([0-9a-f]{64})\.json$/.exec(p);
   if (m && files[m[1]]) {
@@ -65,7 +69,7 @@ try {
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
   const ev = async (expression) => (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.value;
   const until = async (f, ms) => { for (let i = 0; i < ms / 100; i++) { if (await f()) return true; await sleep(100); } return false; };
-  const url = (k) => `http://127.0.0.1:${port}/pkg/${Object.keys(files).find((d) => files[d].k === k)}.json`;
+  const url = (k) => `http://127.0.0.1:${port}${k.endsWith("-long") ? DEEP : "/"}pkg/${Object.keys(files).find((d) => files[d].k === k)}.json`;
   const kept = (k) => ev(`caches.open("sb-pkg-v1").then((c) => c.match(${JSON.stringify(url(k))})).then((r) => !!r)`);
   // (the page's fetch, given up at `abortMs` as the runner's are when it closes, telling the service worker if `tell`)
   const get = (k, abortMs, tell) => ev(`new Promise((resolve) => {
@@ -89,6 +93,14 @@ try {
 
   const served = await get("served", 0, false);
   ok(served === BODY("served") && asked.served === 3, `not given up: two 503s, then the bytes served (${asked.served} requests)`);
+
+  await send("Page.navigate", { url: `http://127.0.0.1:${port}${DEEP}` });
+  let deep = await until(async () => (await ev("navigator.serviceWorker?.controller?.scriptURL ?? ''")).includes(DEEP), 15000);
+  if (!deep) { await send("Page.reload"); deep = await until(async () => (await ev("navigator.serviceWorker?.controller?.scriptURL ?? ''")).includes(DEEP), 30000); }
+  ok(deep, "a page under the deep scope is controlled by its own web/sw.js");
+  const long = await get("given-up-long", 100, true);
+  await sleep(2500);
+  ok(url("given-up-long").length > 300 && long === "AbortError" && asked["given-up-long"] === 1 && !(await kept("given-up-long")), `a ${url("given-up-long").length}-character URL given up at 100 ms and said so: the origin asked once (${asked["given-up-long"]}), nothing kept; the page saw ${long}`);
 } catch (e) {
   ok(false, "the run: " + (e?.stack ?? e));
 } finally {

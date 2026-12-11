@@ -407,7 +407,7 @@ async function pkgFetchRetried(url, r, signal) {
 const pkgGiveUps = new Map();
 self.addEventListener("message", (ev) => {
   const u = ev.data?.pkgGiveUp;
-  if (ev.origin !== scope.origin || typeof u !== "string" || u.length > 300 || typeof ev.source?.id !== "string") return;
+  if (ev.origin !== scope.origin || typeof u !== "string" || typeof ev.source?.id !== "string") return;
   let path;
   try { path = new URL(u).pathname; } catch { return; }
   for (const c of pkgGiveUps.get(ev.source.id + " " + path) ?? []) c.abort(new Error("the page gave the fetch up"));

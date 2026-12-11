@@ -264,13 +264,17 @@ export class RunnerWorker {
         // unless the service worker answers it: retriedFetch, web/stall-fetch.js; a redirect is refused and never asked
         // again)
         const get = retriedFetch(raw, swControlled()) ? fetchMovingRetried : fetchMoving;
-        // (the service worker's own tries again end when this runner's fetches do: it is told, as Chromium doesn't pass
-        // the abort on to it; web/sw.js pkgGiveUps)
+        // (the service worker's own tries again end when this runner's fetches do, or when this fetch failed (its stall
+        // bound, say): nobody waits for its answer then.  It is told, as Chromium doesn't pass the abort on to it;
+        // web/sw.js pkgGiveUps)
         const giveUp = () => { try { navigator.serviceWorker.controller?.postMessage({ pkgGiveUp: raw }); } catch {} };
         if (get === fetchMoving) this.fetches.signal.addEventListener("abort", giveUp, { once: true });
         let u;
         try {
           u = await get(raw, { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: this.fetches.signal });
+        } catch (e) {
+          if (get === fetchMoving) giveUp();
+          throw e;
         } finally {
           this.fetches.signal.removeEventListener("abort", giveUp);
         }
