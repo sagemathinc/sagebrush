@@ -89,7 +89,7 @@ async function tab(url) {
   const key = async (k) => {
     const text = k.length === 1 ? k : k === "Enter" ? "\r" : undefined;
     const code = k.length === 1 ? (/[a-z]/i.test(k) ? "Key" + k.toUpperCase() : /\d/.test(k) ? "Digit" + k : "") : k;
-    const vk = k.length === 1 ? k.toUpperCase().charCodeAt(0) : { Enter: 13, Backspace: 8, ArrowLeft: 37, ArrowRight: 39 }[k] ?? 0;
+    const vk = k.length === 1 ? k.toUpperCase().charCodeAt(0) : { Enter: 13, Backspace: 8, ArrowLeft: 37, ArrowRight: 39, Tab: 9, Escape: 27 }[k] ?? 0;
     await send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", key: k, code, text, windowsVirtualKeyCode: vk });
     await send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk });
   };
@@ -731,13 +731,18 @@ try {
     const stillIn = await A.ev(`!!(!(${S}?.store?.writer && ${S}?.store?.ready) && document.querySelector("#cells .cell textarea")?.readOnly)`);
     await A.clickCell();
     await A.type("s9");
+    // (then keys that aren't typing, left to the page as before, never kept and typed in later: Escape (the cell's
+    // command mode), there "c" (copy the cell), and a Tab)
+    await A.key("Escape");
+    await A.key("c");
+    await A.key("Tab");
     await sleep(300);
     await A.ev(`(window.__holdRecovery?.release(), true)`);
     const took = await A.until(writes(A), 15000);
     await sleep(600);
     const now = await code(A);
     check(inWindow && stillIn, "9b2. A held granted the lock and still taking over (not writing yet, its cell read-only) when it is used", { hooked, inWindow, stillIn });
-    check(inWindow && stillIn && took && keptAll(now, was, "s9"), "9b2. …A, used then, writes once let go, and its keys are kept (not typed into the read-only cell)", { took, lenNow: now?.length, lenWas: was?.length, tail: now?.slice(-12) });
+    check(inWindow && stillIn && took && typeof now === "string" && now.length === was.length + 2 && now.includes("s9") && now.replace("s9", "") === was, "9b2. …A, used then, writes once let go: its keys kept, in the order typed, where typed (not lost to the read-only cell); Escape, a command-mode c and a Tab not typed in", { took, lenNow: now?.length, lenWas: was?.length, at: now?.indexOf("s9"), tail: now?.slice(-8), spaces: (now?.match(/ {4}/g) ?? []).length - (was?.match(/ {4}/g) ?? []).length });
     await B.until(follows, 15000);
   }
 
