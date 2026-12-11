@@ -246,6 +246,11 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       // (the notebook's store closed with the session: a read still out is discarded, never shown)
       try { store?.close?.(); } catch {}
     } catch (e) {
+      // (the drafts said discarded only if none is left before they may be kept again: another tab's refused discard
+      //  may have put the marker back and kept a draft while this one's scan ran, #11116's review)
+      if (stage === "discarded" && !gone) {
+        try { if ((await d.remaining()) > 0) stage = "discard"; } catch { stage = "discard"; }
+      }
       // (not signed out: drafts may be kept again, and the editor edited again, as before)
       if (ended) d.startSession().catch(() => {});
       lock(false);

@@ -630,6 +630,32 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
     ok(/^Not signed out: disk error\. Some of this computer's drafts may have been discarded; try again\.$/.test(r.st()), `…the scan failing part way: some drafts may have been discarded (${r.st()})`);
   }
   {
+    // (#11116's review: two tabs' discards overlap; the other tab's, refused, puts the marker back and autosaves a draft
+    //  after this one's scan read the keys: that draft is left, so the drafts are not said discarded, at the refusal
+    //  or after the history's late failure)
+    let end; const late = new Promise((res) => (end = res));
+    const r = await run({
+      drafts: (d) => {
+        const scan = d.discardAll.bind(d);
+        d.discardAll = async () => {
+          const n = await scan();
+          const a = new Drafts({ kv: d.kv, project: "p", path: "hw/b.ipynb", tab: "tA", now: () => NOW });
+          await a.startSession(); await a.writeDraft({ cells: [] }, "y", 1);
+          return n;
+        };
+        return d;
+      },
+      clearLocal: async () => { throw Object.assign(new Error(BUSY), { code: "LOCAL_HISTORY_BUSY", late }); },
+    });
+    const before = r.st();
+    end("failed"); await new Promise((res) => setTimeout(res, 0));
+    ok(r.kv.entries() === 1 && /Some of this computer's drafts may have been discarded; try again\.$/.test(before) && r.st() === before, `…another tab's draft kept while the scan ran: not said discarded, at the refusal or after a late failure (${r.st()})`);
+  }
+  {
+    const r = await run({ drafts: (d) => { d.remaining = async () => { throw new Error("read failed"); }; return d; }, clearLocal: async () => { throw new Error("timed out"); } });
+    ok(/^Not signed out: timed out\. Some of this computer's drafts may have been discarded; try again\.$/.test(r.st()), `…what is left can't be read: not said discarded (${r.st()})`);
+  }
+  {
     // (a discard's late failure after a retry: the retry's status left as it was)
     const lates = [];
     const r = await run({ clearLocal: async () => { let end; const late = new Promise((res) => (end = res)); lates.push(end); throw Object.assign(new Error(BUSY), { code: "LOCAL_HISTORY_BUSY", late }); } });
