@@ -221,7 +221,9 @@ export function readResult(buf, { tree, shard }) {
   }
   // (the run itself failed, its cleanup or the restore of the engine, with no job failed: not a pass)
   const jobTails = readTails(r.job_tails, shard, new Set(Object.keys(jobs).filter((n) => jobs[n] === "fail")));
-  return { ok: true, jobs, seconds, runFailed: r.failed !== false, ...(engine ? { engine } : {}), ...(jobTails ? { jobTails } : {}) };
+  // (ran: the worker reported at least one of the shard's own units as run; a unit passed only as beyond M's matrix, or a
+  //  job M dropped (absent), never ran: #6275's over-plan measure counts only a shard whose jobs ran, Codex on #11097)
+  return { ok: true, jobs, seconds, ran: Object.keys(seen).length > 0, runFailed: r.failed !== false, ...(engine ? { engine } : {}), ...(jobTails ? { jobTails } : {}) };
 }
 
 // The worker's failing jobs' tails (sec2's T2): believed only as an object of this shard's own units to arrays of strings,
@@ -404,7 +406,7 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long,
     const eng = res.engine ? { engine: res.engine } : {};
     const tails = res.jobTails ? { jobTails: res.jobTails, ...(created.type ? { type: String(created.type).slice(0, 40) } : {}) } : {};
     if (!red && res.runFailed) return out("infra", { why: "runner_failed", jobs: res.jobs, seconds: res.seconds, exit: x.code, ...eng, ...tails });
-    return out(red ? "red" : "green", { jobs: res.jobs, seconds: res.seconds, exit: x.code, ...eng, ...tails });
+    return out(red ? "red" : "green", { jobs: res.jobs, seconds: res.seconds, ran: res.ran, exit: x.code, ...eng, ...tails });
   } catch (e) {
     return out("infra", { why: "error", detail: detailOf(e) });
   }
@@ -462,13 +464,13 @@ export async function measurePr(vm, { pr, master, head, tree, shards, repo, long
   for (const r of results) Object.assign(jobs, r.final.jobs ?? {}), Object.assign(seconds, r.final.seconds ?? {});
   // (each refused or failed attempt's own words, for the log only: never in the line, which a train's check posts)
   const details = [...new Set(results.flatMap((r) => r.attempts).map((a) => a.detail).filter(Boolean))].slice(0, 5);
-  // (each shard's planned weight, and the minutes its final attempt took when that attempt ran the shard's jobs: green,
-  //  red by its own timeout, or red with at least one job that passed or failed; a red whose jobs are all missing (its
-  //  setup or engine build failed, no planned job ran) isn't measured.  The bound is checked on the unrounded minutes,
+  // (each shard's planned weight, and the minutes its final attempt took when that attempt ran the shard's jobs: red by
+  //  its own timeout, or green or red with at least one of its units reported as run by the worker; a shard none of whose
+  //  units ran (its setup or engine build failed, or its units are all beyond M's matrix or dropped by M) isn't measured.  The bound is checked on the unrounded minutes,
   //  so the line's one-decimal rounding never moves a shard across it: Codex on #11097)
   const exact = (r) => {
     const f = r.final;
-    const jobsRan = f.outcome === "green" || (f.outcome === "red" && (f.why === "timeout" || Object.values(f.jobs ?? {}).some((x) => x === "pass" || x === "fail")));
+    const jobsRan = (f.outcome === "red" && f.why === "timeout") || ((f.outcome === "green" || f.outcome === "red") && f.ran === true);
     return jobsRan && Number.isFinite(f.vm_seconds) ? f.vm_seconds / 60 : null;
   };
   const ran = (r) => (exact(r) == null ? null : Math.round(exact(r) * 10) / 10);

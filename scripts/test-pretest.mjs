@@ -350,6 +350,15 @@ const G0 = await import("../ci/pretest/github.mjs");
   const setup = await at(fakeVm({ exec: () => { t += 40 * 60_000; return { code: 1 }; }, fetch: () => Buffer.from(JSON.stringify({ v: 1, tree: T, error: null, failed: true, jobs: [] })) }), [{ ...shard, weight: 17.1 }]);
   ok(setup.outcome === "red" && Object.values(setup.jobs).every((x) => x === "missing") && !("minutes" in setup.shards[0]) && !("over_weight" in setup) && !G0.checkText(setup).summary.includes("over plan"),
     `a red shard with no planned job run (failed setup, 40 min against weight 17.1): no minutes, nothing flagged (${JSON.stringify(setup.shards[0])})`);
+  // (Codex on #11097 round 2: units passed only as beyond M's matrix, or dropped by M (absent), never ran: not measured,
+  //  red or green)
+  const gone = { jobs: ["m.1", "removed"], runs: { "m.1": 1, removed: 1 }, minutes: 10, weight: 2.2 };
+  const notRun = (extra) => fakeVm({ exec: () => { t += 20 * 60_000; return { code: 1 }; }, fetch: () => Buffer.from(JSON.stringify({ v: 1, tree: T, error: null, failed: true, jobs: [], beyond: ["m.1"], ...extra })) });
+  const shrunk = await at(notRun({ absent: ["removed"] }), [gone]);
+  ok(shrunk.outcome === "red" && shrunk.jobs["m.1"] === "pass" && shrunk.jobs.removed === "missing" && !("minutes" in shrunk.shards[0]) && !("over_weight" in shrunk) && !G0.checkText(shrunk).summary.includes("over plan"),
+    `a red shard whose units are beyond M's matrix or dropped by it, none run (20 min against weight 2.2): no minutes, nothing flagged (${JSON.stringify(shrunk.over_weight)})`);
+  const allBeyond = await at(fakeVm({ exec: () => { t += 20 * 60_000; return { code: 0 }; }, fetch: () => Buffer.from(JSON.stringify({ v: 1, tree: T, error: null, failed: false, jobs: [], beyond: ["m.1"] })) }), [{ ...gone, jobs: ["m.1"], runs: { "m.1": 1 } }]);
+  ok(allBeyond.outcome === "green" && !("minutes" in allBeyond.shards[0]) && !("over_weight" in allBeyond), `... and a green shard whose only unit is beyond M's matrix, nothing run, isn't measured either (${JSON.stringify(allBeyond.over_weight)})`);
   const G = await import("../ci/pretest/github.mjs");
   const sum = G.checkText(slow).summary;
   ok(sum.includes("- over plan: shard 0 60 min vs weight 30 GitHub-min (durations.json may be out of date)") && !G.checkText(fine).summary.includes("over plan"), `the check's summary names a shard over its plan, and only then`);
