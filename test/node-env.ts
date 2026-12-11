@@ -11,14 +11,17 @@ import { randomUUID } from "node:crypto";
 // that, never as secure mode: Codex and tests6 on #6704)
 export function assertNodeSees(name: "TMPDIR" | "TZDIR"): void {
   const probe = "/sagebrush-env-probe";
-  const marker = `sb-env-${randomUUID()}`;
-  const r = spawnSync(process.execPath, ["-e", `process.stdout.write("<<${marker}:" + String(process.env.${name}) + ">>")`], {
+  const nonce = randomUUID();
+  // (the nonce as an argument, the marker assembled in the child: a preload that logs process.execArgv, the -e
+  // source, prints no complete marker; Codex on #11140)
+  const code = `process.stdout.write("<<sb-env-" + process.argv[1] + ":" + String(process.env.${name}) + ">>")`;
+  const r = spawnSync(process.execPath, ["-e", code, nonce], {
     env: { ...process.env, [name]: probe },
     encoding: "utf8",
   });
   if (r.error) throw r.error;
   if (r.status !== 0) throw new Error(`the probe of ${name} (${process.execPath} -e) exited ${r.status ?? r.signal}: ${String(r.stderr).slice(0, 500)}`);
-  const seen = new RegExp(`<<${marker}:([^>]*)>>`).exec(String(r.stdout))?.[1];
+  const seen = new RegExp(`<<sb-env-${nonce}:([^>]*)>>`).exec(String(r.stdout))?.[1];
   if (seen === undefined) throw new Error(`the probe of ${name} printed no answer: ${String(r.stdout).slice(0, 500)}`);
   if (seen !== probe)
     throw new Error(`${process.execPath} does not see ${name} set for it: this node binary has file capabilities (or is setuid), so glibc strips TZDIR/TMPDIR from its environment; run the tests with a node without setcap`);
