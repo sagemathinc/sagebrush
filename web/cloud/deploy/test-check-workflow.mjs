@@ -725,6 +725,11 @@ test("the entry Worker's deploy: prod only after the dev evidence, master only, 
   refusesEn(enOnce("        run: bash web/cloud/deploy/cocalc-entry.sh preflight prod\n", "        run: echo skipped\n"), /doesn't run cocalc-entry\.sh preflight, deploy and smoke prod, in that order/);
   refusesEn(enOnce("        run: bash web/cloud/deploy/cocalc-entry.sh smoke prod\n", "        run: echo none\n"), /doesn't run cocalc-entry\.sh preflight, deploy and smoke prod/);
   refusesEn(enOnce("        run: node web/cloud/deploy/entry-config.mjs --check\n", "        run: echo skipped\n"), /job build doesn't check wrangler\.jsonc's targets/);
+  // (the evidence script's zero-match refusal removed or softened, or its set -e dropped)
+  const refusal = `          [ "$n" -ge 1 ] || { echo "::error::no successful dev run of cloud-entry for $SHA: dispatch target dev at this commit first, and prod once it passes"; exit 1; }\n`;
+  refusesEn(enOnce(refusal, ""), /job evidence doesn't refuse zero successful dev runs/);
+  refusesEn(enOnce(refusal, refusal.replace("exit 1;", "exit 0;")), /job evidence doesn't refuse zero successful dev runs/);
+  refusesEn(enOnce("          set -eo pipefail\n          # (every page", "          # (every page"), /job evidence doesn't refuse zero successful dev runs/);
 });
 test("the entry Worker's deploy: unpinned actions, kept credentials, install scripts, an input in a script: refused", () => {
   refusesEn(enReal.replace("actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0", "actions/download-artifact@v4"), /isn't pinned by a full commit sha/);

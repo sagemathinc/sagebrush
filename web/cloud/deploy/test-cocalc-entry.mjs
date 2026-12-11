@@ -65,7 +65,9 @@ case "$SCEN:$url" in
   dash*:*/workers/domains/records?*) ans 200 '{"success":true,"result":[]}' ;;
   dash*:*/workers/services/*) ans 200 '{"success":true,"result":{"default_environment":{"environment":"production","script":{"last_deployed_from":"dash"}}}}' ;;
   *:*/workers/services/*) ans 200 '{"success":true,"result":{"default_environment":{"environment":"production","script":{"last_deployed_from":"wrangler"}}}}' ;;
-  noroutes:*/workers/routes) ans 403 "$denied" ;;
+  noroutes:*/workers/routes|routes403:*/workers/routes) ans 403 "$denied" ;;
+  routes503:*/workers/routes) ans 503 '{"success":false,"errors":[{"code":10013,"message":"service unavailable"}]}' ;;
+  routes429:*/workers/routes) ans 429 '{"success":false,"errors":[{"code":971,"message":"Please wait"}]}' ;;
   taken:*/workers/routes) ans 200 '{"success":true,"result":[{"pattern":"*.sagebrushusercontent.dev/*","script":"someone-else"}]}' ;;
   casetaken:*/workers/routes) ans 200 '{"success":true,"result":[{"pattern":"*.SagebrushUserContent.dev/*","script":"someone-else"}]}' ;;
   widetaken:*/workers/routes) ans 200 '{"success":true,"result":[{"pattern":"*sagebrushusercontent.dev/*","script":"someone-else"}]}' ;;
@@ -91,6 +93,8 @@ echo "wrangler $*"
 case "$SCEN" in
   leak) echo "using the token $CLOUDFLARE_API_TOKEN" ;;
   routedenied) echo "Uploaded sagebrush-cocalc-entry-dev"; echo "Authentication error [code: 10000]"; exit 1 ;;
+  routewritefail) echo "Uploaded sagebrush-cocalc-entry-dev"; echo "Deployed sagebrush-cocalc-entry-dev version 1"; echo "A request to the Cloudflare API (/zones/x/workers/routes) failed. Authentication error [code: 10000]"; exit 1 ;;
+  uploadfail) echo "Uploaded sagebrush-cocalc-entry-dev"; echo "Internal error [code: 10002]"; exit 1 ;;
 esac
 echo "Deployed"
 `;
@@ -255,6 +259,32 @@ test("deploy: the log scanned before it is printed (a log holding the token with
       assert.equal(r.status, 1, `${scen}: ${r.out}`);
       assert.match(r.out, /::error::.*the route \*\.sagebrushusercontent\.dev\/\* isn't sagebrush-cocalc-entry-dev's.*Workers Routes: Edit/, scen);
     }
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+test("deploy: wrangler failing after its upload began says a new version may be live; an unreadable route list is unverified, not a scope gap", () => {
+  const root = tree();
+  try {
+    // (the Worker already owns its wildcard: wrangler activated the new version, then its route write was refused)
+    const rw = run(root, "deploy", "dev", "routewritefail");
+    assert.equal(rw.status, 1, rw.out);
+    assert.match(rw.out, /::error::wrangler deploy of sagebrush-cocalc-entry-dev failed \(exit 1\).*may already be live.*shows a route error.*Workers Routes: Edit.*is sagebrush-cocalc-entry-dev's/);
+    // (wrangler's own failure, no route error in its log, the route already the Worker's)
+    const up = run(root, "deploy", "dev", "uploadfail");
+    assert.equal(up.status, 1, up.out);
+    assert.match(up.out, /::error::.*may already be live.*wrangler's own failure/);
+    assert.doesNotMatch(up.out, /Workers Routes: Edit/);
+    // (wrangler succeeded, the route list then answers 503 or 429: no verdict, and no scope advice)
+    for (const [scen, code] of [["routes503", 503], ["routes429", 429]]) {
+      const r = run(root, "deploy", "dev", scen);
+      assert.equal(r.status, 1, `${scen}: ${r.out}`);
+      assert.match(r.out, new RegExp(`::error::.*couldn't verify the route \\(HTTP ${code}.*route ownership and serving status are unknown: re-run or check the dashboard.*may already be live`), scen);
+      assert.doesNotMatch(r.out, /Workers Routes: Edit|serves no host/, scen);
+    }
+    // (only a refused read, a 403, gets the scope advice)
+    const denied = run(root, "deploy", "dev", "routes403");
+    assert.equal(denied.status, 1, denied.out);
+    assert.match(denied.out, /::error::.*can't list the Workers routes.*HTTP 403.*Workers Routes: Edit/);
+    assert.doesNotMatch(denied.out, /couldn't verify/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 test("smoke: the served build must be this run's commit (version.json), and the page must carry X-Frame-Options DENY", () => {

@@ -566,6 +566,7 @@ export function checkRollback(text) {
 //   - in each deploy job, its token exactly in the env of the preflight step and of the deploy step (cocalc-entry.sh
 //     preflight, then deploy, of the job's own target), as CLOUDFLARE_API_TOKEN, and the smoke after them; npm only as
 //     npm ci --ignore-scripts;
+//   - evidence refuses zero qualifying dev runs (set -eo pipefail, and its [ "$n" -ge 1 ] || ... exit 1 line exactly);
 //   - build checks wrangler.jsonc's targets first (entry-config.mjs --check: a placeholder zone id fails the run), and
 //     that the entry's version.json names this commit;
 //   - every action pinned by a full commit sha, every checkout with persist-credentials: false, and no event or input
@@ -576,6 +577,7 @@ export const ENTRY_JOBS = {
   "deploy-dev": { if: "github.ref == 'refs/heads/master' && inputs.target == 'dev'", needs: "build", perms: ["contents: read"], env: "dev", secret: "CF_DEV_WORKER_TOKEN" },
   "deploy-prod": { if: "github.ref == 'refs/heads/master' && inputs.target == 'prod'", needs: "[build, evidence]", perms: ["contents: read"], env: "prod", secret: "CF_PROD_WORKER_TOKEN" },
 };
+const EVIDENCE_REFUSAL = `          [ "$n" -ge 1 ] || { echo "::error::no successful dev run of cloud-entry for $SHA: dispatch target dev at this commit first, and prod once it passes"; exit 1; }`;
 export function checkEntry(text) {
   if (text === null) return ["cloud-entry.yml isn't in the repository"];
   const problems = [];
@@ -642,6 +644,8 @@ export function checkEntry(text) {
     if (checkouts !== persistOff) fail(`job ${name}: ${checkouts} checkouts, ${persistOff} with persist-credentials: false`);
     if (name === "build" && !b.includes("        run: node web/cloud/deploy/entry-config.mjs --check")) fail("job build doesn't check wrangler.jsonc's targets (entry-config.mjs --check: no placeholder zone id)");
     if (name === "build" && !b.includes(`          jq -e --arg s "$GITHUB_SHA" '.core == $s' web/dist-cocalc/version.json`)) fail("job build doesn't check the entry's version.json names this commit (the smoke's proof of the served build)");
+    // (the evidence step fails on zero qualifying dev runs: its set -e and its refusal, exactly)
+    if (name === "evidence" && (!b.includes("          set -eo pipefail") || !b.includes(EVIDENCE_REFUSAL))) fail("job evidence doesn't refuse zero successful dev runs (set -eo pipefail and its [ \"$n\" -ge 1 ] || ... exit 1)");
     if (!want.secret) continue;
     // (the deploy job's steps: its token in exactly the preflight's and the deploy's env, in that order, the smoke after)
     const steps = [];

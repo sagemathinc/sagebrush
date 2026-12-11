@@ -23,7 +23,15 @@
 # wrangler first reads that config to compare (its bindings, routes, subdomain, schedules, service environment, and
 # the account's custom domains filtered to this Worker); a refusal of any of those stops wrangler before it uploads,
 # so the preflight makes the same reads first.  No Worker is created by the preflight, and no other Worker or account
-# setting is written.
+# setting is written.  The preflight requires the Worker to exist already: the DEV token is per-Worker and can't create
+# one, and for PROD the owner creates sagebrush-cocalc-entry once as an empty placeholder, as for dev.  The deploy step
+# doesn't promise update-only: a Worker deleted after the preflight would be recreated by wrangler itself where the
+# token can create Workers (the PROD token's account-wide Workers Scripts: Edit can; the DEV token can't, and its
+# wrangler fails).  That outcome is still this Worker's name serving this commit, which the route check and the smoke
+# prove.
+# When wrangler fails after its upload began, a new version may already be live (on a route that is already this
+# Worker's), and the deploy step says so; a route list the deploy step can't read (429, 5xx, no answer) is reported as
+# unverified, route ownership and serving status unknown, never as a missing scope.
 # The token is read from CLOUDFLARE_API_TOKEN (and the account from CLOUDFLARE_ACCOUNT_ID); it is never printed, and
 # never on a command line: curl reads its Authorization header from standard input.
 set -uo pipefail
@@ -61,9 +69,11 @@ missing_worker() {
 # a refusal that isn't about scope (a rate limit, Cloudflare's own trouble): no owner's step, try again
 transient() { [ "$1" = 429 ] || [ "${1:0:1}" = 5 ] || [ "$1" = 000 ]; }
 # the zone's Workers routes, checked by entry-config.mjs (routeProblems); $1 is --deployed after the deploy
+# exit 1: a route problem or a refused read (a scope); exit 2: no verdict (no answer, a rate limit, Cloudflare's trouble)
 routes_check() {
   local code
-  code=$(cfget "/zones/$ZONE_ID/workers/routes") || { echo "the Cloudflare API can't be reached"; return 1; }
+  code=$(cfget "/zones/$ZONE_ID/workers/routes") || { echo "couldn't verify the route (HTTP 000: the Cloudflare API can't be reached)"; return 2; }
+  ! transient "$code" || { echo "couldn't verify the route (HTTP $code, $(cferrors))"; return 2; }
   okbody "$code" || { echo "the $WHO token can't list the Workers routes of the zone $ZONE ($ZONE_ID) (HTTP $code, $(cferrors))"; return 1; }
   node web/cloud/deploy/entry-config.mjs routes "$TARGET" "$T/body" "$@"
 }
@@ -72,7 +82,7 @@ preflight() {
   [ -n "${CLOUDFLARE_API_TOKEN:-}" ] || die "no token in CLOUDFLARE_API_TOKEN (is the $SECRET secret set in the job's environment?)"
   [[ "${CLOUDFLARE_ACCOUNT_ID:-}" =~ ^[0-9a-f]{32}$ ]] || die "CLOUDFLARE_ACCOUNT_ID isn't an account id (the repository variable). Nothing was deployed."
   local code why env from u A=/accounts/$CLOUDFLARE_ACCOUNT_ID/workers
-  # (the Worker itself, by name: the deploy updates it and creates nothing)
+  # (the Worker itself, by name: it must already exist; the preflight creates nothing)
   code=$(cfget "$A/scripts/$WORKER/settings") || die "the Cloudflare API can't be reached. Nothing was deployed."
   ! transient "$code" || die "Cloudflare answered HTTP $code reading the Worker $WORKER (a rate limit or Cloudflare's own trouble, not a scope): try again later. Nothing was deployed. ($(cferrors))"
   okbody "$code" || die "$(missing_worker) (HTTP $code, $(cferrors))"
@@ -111,10 +121,25 @@ deploy() {
   (cd "$DIR" && CI=true ./node_modules/.bin/wrangler deploy "$ENV_ARG" --message "${DEPLOY_MESSAGE:-cloud-entry}" < /dev/null) > "$log" 2>&1 || rc=$?
   node web/cloud/deploy/scan-log.mjs "$log" || die "the deploy's log was withheld (it held the token)"
   tail -n 40 "$log"
-  # (wrangler activates the new version before it writes the route, so a refused route write leaves that version live
-  # but served nowhere (workers_dev and preview_urls are off) until the route is this Worker's: said here, loudly)
-  why=$(routes_check --deployed) || die "after wrangler (exit $rc): $why. The Worker's new version may be uploaded and active, but it serves no host until the route is its: give the $SECRET token Zone / Workers Routes: Edit on $ZONE and dispatch again."
-  [ "$rc" = 0 ] || die "wrangler deploy of $WORKER failed (exit $rc)"
+  # (wrangler activates the new version before it writes the route: once its upload began, a failure may leave that
+  # version live, serving on a route that is already this Worker's, or served nowhere (workers_dev and preview_urls are
+  # off) until the route is its. Said here, loudly; a route list that can't be read is no verdict, not a scope gap)
+  why=$(routes_check --deployed); rv=$?
+  local live="a new version of $WORKER may already be live, serving on any route that is already $WORKER's (wrangler activates it before it writes the route)"
+  local unknown="couldn't verify the route; route ownership and serving status are unknown: re-run or check the dashboard"
+  local scope="give the $SECRET token Zone / Workers Routes: Edit on $ZONE and dispatch again"
+  if [ "$rc" != 0 ]; then
+    local what="wrangler's own failure (its log above)"
+    grep -qiE 'route' "$log" && what="wrangler's log above shows a route error ($scope)"
+    case "$rv" in
+      0) why="the route check after it finds the route $PATTERN is $WORKER's" ;;
+      2) why="$why; $unknown" ;;
+      *) why="the route check after it: $why ($scope)" ;;
+    esac
+    die "wrangler deploy of $WORKER failed (exit $rc): if its upload began, $live. It was $what; $why."
+  fi
+  [ "$rv" != 2 ] || die "after wrangler (exit 0): $why; $unknown. $live."
+  [ "$rv" = 0 ] || die "after wrangler (exit 0): $why. The Worker's new version is uploaded and active, but it serves no host until the route is its: $scope."
   echo "deploy ok: the route $PATTERN is $WORKER's"
 }
 

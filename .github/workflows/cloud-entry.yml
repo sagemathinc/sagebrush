@@ -28,7 +28,13 @@ run-name: cloud-entry ${{ inputs.target }} ${{ github.sha }}
 #              nowhere (workers_dev and preview_urls off), and the deploy step says so and fails;
 #   deploy     wrangler deploy (wrangler from web/cocalc-entry-worker's lockfile, npm ci --ignore-scripts), its log
 #              scanned for the token before a line is printed, then the zone's routes read again: the route must be
-#              this Worker's;
+#              this Worker's (a route list that can't be read, a 429 or 5xx, fails as unverified, ownership unknown;
+#              a wrangler failure says a new version may already be live).  The preflight requires the Worker to
+#              exist (the DEV token is per-Worker and can't create one; for prod the owner creates
+#              sagebrush-cocalc-entry once as an empty placeholder, as for dev), but the deploy isn't update-only:
+#              a Worker deleted after the preflight is recreated by wrangler where the token can create Workers (the
+#              PROD token's account-wide Workers Scripts: Edit), still this Worker's name serving this commit, as the
+#              smoke proves;
 #   smoke      no credential: https://p-<k>.<zone>/version.json names this run's commit (GITHUB_SHA), so an edge
 #              still serving the previous build fails; https://p-<k>.<zone>/ answers 200 with the entry's page and its
 #              X-Frame-Options DENY,
