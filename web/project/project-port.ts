@@ -51,6 +51,13 @@ export interface ProjectPortOptions {
   /** whether the operation being served was given up (a Stop): asked again just before each change it would make, after
    * every lookup it waited on, so a stopped one changes nothing (default: never) */
   cancelled?: () => boolean;
+  /** each pending write kept in this browser as it changes (`put`, resolved once it is kept or couldn't be: a write is
+   * answered to Python only after that, or KEEP_MS), and dropped (`drop`) once it is in the project or refused for good;
+   * `leave`: not pending here any more, but kept for a later page (the project couldn't be reached now)
+   * (web/project/drafts.ts); project paths */
+  keep?: { put(pp: string, p: string, bytes: Uint8Array, base: string | null): Promise<unknown> | void; drop(pp: string): void; leave(pp: string): void; kept(pp: string): boolean };
+  /** a write the project refused that a reload brought back (replay): its bytes, to offer the person as a download */
+  lost?: (path: string, bytes: Uint8Array) => void;
   /** (tests) the clock */
   now?: () => number;
 }
@@ -89,6 +96,12 @@ export function canonPath(p: unknown): string {
 }
 
 // The session's errors, as the worker's errnos (web/shims/fs.ts MED_ERRNO), with words for those that aren't a file's
+// (a push refused for good: the project answered, and won't take these bytes; any other failure (offline, moving, not
+// running, archived, full, or no answer) leaves a kept write in this browser for the next page)
+const REFUSED_FOR_GOOD = new Set(["CONFLICT", "EEXIST", "NOT_FOUND", "BAD_PATH", "TOO_LARGE", "AUTH_LAPSED"]);
+// (how long a write waits for this browser to keep it before it is answered anyway: then said as not kept)
+const KEEP_MS = 2000;
+
 const ERRNO: Record<string, [string, string]> = {
   NOT_FOUND: ["ENOENT", "No such file or directory"],
   EEXIST: ["EEXIST", "File exists"],
@@ -163,7 +176,8 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   };
   // (the writes not pushed yet, by project path: the content, the SHA-256 it replaces (null: a file to create), its
   // revision, and the push's timer)
-  type Pending = { p: string; bytes: Uint8Array; base: string | null; rev: number; timer: ReturnType<typeof setTimeout> | null };
+  // (replayed: brought back by a reload from this browser's drafts: if the project refuses it, its bytes are offered)
+  type Pending = { p: string; bytes: Uint8Array; base: string | null; rev: number; timer: ReturnType<typeof setTimeout> | null; replayed?: boolean };
   const pending = new Map<string, Pending>();
   const pushMs = o.pushMs ?? 1000;
   // (a push the service asks to pause (RATE_LIMITED) is tried again after each pause until it is taken, the write
@@ -265,9 +279,23 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     if (may !== true) throw refuse("EACCES", p, may);
   }
 
+  // (gates: until the drafts an earlier page kept are known (all), and each one's replay has ended (by project path),
+  // an operation on its path waits: Python reads and writes what the replay leaves, never the project's older file
+  // under a kept draft; operations on other paths go on)
+  let gateAll: Promise<unknown> | null = null;
+  const gates = new Map<string, Promise<unknown>>();
+  const gateOf = (p: string): Promise<unknown> | null => {
+    if (gateAll) return gateAll;
+    if (!gates.size) return null;
+    let pp: string;
+    try { pp = proj(canonPath(p)); } catch { return null; }
+    return gates.get(pp) ?? null;
+  };
   // One queue: each operation's turn, its value or its refusal answered as the shell's are
   let queue: Promise<unknown> = Promise.resolve();
   function turn<T>(p: string, fn: () => Promise<T>): Promise<{ ok: T } | { err: { code: string; message: string } }> {
+    const gate = gateOf(p);
+    if (gate) return gate.then(() => turn(p, fn), () => turn(p, fn));
     const next = queue.then(async () => {
       if (!open) return { err: { code: "EBADF", message: "this session has ended" } };
       try {
@@ -327,7 +355,12 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
         } finally {
           if (slotted) giveSlot();
         }
-        if (failureCode(err) !== "RATE_LIMITED") return pushLost(pp, w, err);
+        // (refused as changed, or as there already: if what is there now is these very bytes (this write landed once
+        // and the page went before it knew, or another tab replayed the same draft), it is saved)
+        const code = failureCode(err);
+        const there = code === "CONFLICT" || code === "EEXIST" ? await sameBytes(pp, w.bytes) : null;
+        if (there) return landed(pp, w, there);
+        if (code !== "RATE_LIMITED") return pushLost(pp, w, err);
         if (!told) {
           told = true;
           o.waiting?.([w.p]);
@@ -341,17 +374,35 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     void tail.then(() => { if (pushing.get(pp) === tail) pushing.delete(pp); });
     return run;
   }
+  // (the project's file at `pp`, if it is these bytes now: its version)
+  async function sameBytes(pp: string, b: Uint8Array): Promise<{ version: string; sha256: string } | null> {
+    try {
+      const r = await client.read(pp);
+      return r.bytes.length === b.length && r.bytes.every((x, i) => x === b[i]) ? { version: r.version, sha256: r.sha256 } : null;
+    } catch {
+      return null;
+    }
+  }
   async function pushOnce(pp: string, w: Pending): Promise<null> {
     const r = w.base === null ? await client.create(pp, w.bytes) : await client.writeIfUnchanged(pp, w.bytes, w.base);
+    return landed(pp, w, r);
+  }
+  function landed(pp: string, w: Pending, r: { version: string; sha256: string }): null {
     shas.set(`${pp}\0${revOf(pp, r.version)}`, r.sha256);
     listings.delete(parentOf(pp));
     if (pending.get(pp) === w) {
       pending.delete(pp);
       o.pending?.(pending.size);
+      o.keep?.drop(pp);
       // (the revision Python holds is the pushed version's now)
       revs.get(pp)!.set(r.version, w.rev);
       shas.set(`${pp}\0${w.rev}`, r.sha256);
-    } else pending.get(pp)!.base = r.sha256;
+    } else {
+      const next = pending.get(pp)!;
+      next.base = r.sha256;
+      // (the kept draft of the newer write now replaces this version)
+      o.keep?.put(pp, next.p, next.bytes, next.base);
+    }
     pushFailed.delete(pp);
     pushesDone++;
     o.wrote?.(w.p);
@@ -359,17 +410,25 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   }
   // (a push the project refused for good: Python's write is lost, said in the status line)
   function pushLost(pp: string, w: Pending, e: unknown): string {
+    const code = failureCode(e);
+    const forGood = REFUSED_FOR_GOOD.has(code ?? "");
+    // (said as kept for the next page only if this browser has its latest bytes)
+    const kept = !forGood && !!o.keep?.kept(pp);
     if (pending.get(pp) === w) {
       pending.delete(pp);
       o.pending?.(pending.size);
+      if (forGood) {
+        o.keep?.drop(pp);
+        // (a write a reload brought back, refused now: its bytes offered to the person, never lost silently)
+        if (w.replayed) o.lost?.(w.p, w.bytes);
+      } else o.keep?.leave(pp);
     }
     // (Python's file wasn't saved: its handles reach no other)
     ids.delete(pp);
     listings.delete(parentOf(pp));
-    const code = failureCode(e);
     const why = code === "CONFLICT" || code === "EEXIST"
       ? "it changed in the project since Python read it, so Python's version wasn't saved"
-      : `the project didn't take it (${ERRNO[code ?? ""]?.[1] ?? String((e as any)?.message ?? e).slice(0, 120)})`;
+      : `the project didn't take it (${ERRNO[code ?? ""]?.[1] ?? String((e as any)?.message ?? e).slice(0, 120)})${kept ? "; it is kept in this browser and saved when this project is opened here again" : ""}`;
     o.failed?.(w.p, why);
     const errno = code === "CONFLICT" || code === "EEXIST" ? "ECONFLICT" : "EIO";
     pushFailed.set(pp, { at: ++pushesDone, code: errno });
@@ -480,6 +539,9 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       next.timer = setTimeout(() => void push(pp), pushMs);
       pending.set(pp, next);
       o.pending?.(pending.size);
+      // (answered once kept in this browser: a page that goes right after Python's write loses none of it)
+      const kept = o.keep?.put(pp, p, b, baseSha);
+      if (kept) await within_(Promise.resolve(kept), KEEP_MS);
       if (!w) listings.delete(parentOf(pp));
       return { fid: fidOf(pp, "file"), rev };
     },
@@ -566,6 +628,41 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       listGen++;
       listings.clear();
     },
+    /**
+     * A write a reload brought back from this browser's drafts (web/project/drafts.ts), by project path: each one checked
+     * as a write now (the notebook's folder, the person's permission: one not allowed here stays kept, for the
+     * notebook it belongs to) and pushed at once, by compare-and-swap against the version it replaced or as a new
+     * file, resolved when that push ends (landed or refused). One the project refuses is said, and its bytes offered
+     * (lost). True if it was taken here.
+     */
+    async replay(d: { path: string; p: string; bytes: Uint8Array; base: string | null }): Promise<boolean> {
+      const pp = canonPath(d.path);
+      if (pending.has(pp)) return false;
+      const pyPath = root === "/" ? pp : pp === root ? "/" : pp.startsWith(root + "/") ? pp.slice(root.length) : null;
+      if (pyPath === null) return false;
+      try {
+        mutating(pyPath);
+      } catch {
+        return false;
+      }
+      if (d.bytes.length > bounds.fileBytes) return false;
+      const rev = revOf(pp, `local:${++localN}`);
+      pending.set(pp, { p: pyPath, bytes: d.bytes, base: d.base, rev, timer: null, replayed: true });
+      o.pending?.(pending.size);
+      await push(pp);
+      return true;
+    },
+    /** every operation waits for `until` (the kept drafts listed); then those on project path `pp` for `gate(pp, …)`'s */
+    gateAll(until: Promise<unknown>) {
+      const g = (gateAll = until.then(() => {}, () => {}).then(() => { if (gateAll === g) gateAll = null; }));
+    },
+    gate(pp: string, until: Promise<unknown>) {
+      const k = canonPath(pp);
+      const g = until.then(() => {}, () => {}).then(() => { if (gates.get(k) === g) gates.delete(k); });
+      gates.set(k, g);
+    },
+    /** whether a write to project path `pp` is pending here */
+    isPending: (pp: string) => pending.has(canonPath(pp)),
     /** (tests) how many writes are pending */
     pendingCount: () => pending.size,
     /** what this session has read and written, in bytes */
