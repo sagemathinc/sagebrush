@@ -26,7 +26,8 @@ from _graphics import Primitive as _Primitive, _fmt as _svg_num
 from _graphics import (InlineFigure as _InlineFigure, Panel, Line, Points, Polygon, Rects, Text, Arrow, AxLine, Image, Quiver, render_svg, render_frame,
                        show as _show, save_svg, TAB10, to_color as _css, colormap, describe_svg, mpl_ticks, DASHES,
                        LEGEND_LOCS as _LEGEND_LOCS, pixel_size as _pixel_size)
-from matplotlib.colors import to_rgba as _to_rgba, CSS4_COLORS as _CSS4_COLORS, Colormap as _Colormap
+from matplotlib.colors import to_rgba as _to_rgba, CSS4_COLORS as _CSS4_COLORS, Colormap as _Colormap, \
+    _named_changed
 # (one rcParams: matplotlib's, with its defaults and its key checks)
 from matplotlib import rcParams, rcParamsDefault, rcParamsOrig, rc, rcdefaults, rc_context
 from matplotlib import style
@@ -58,7 +59,7 @@ def to_color(c, default=None):
     if isinstance(c, str) and c.lower() == "none":
         return "none"
     rgba = _to_rgba(c)
-    if isinstance(c, str):
+    if isinstance(c, str) and not _named_changed(c):  # (a name given another color in the map: its numbers)
         css = _css(c, default)
         if isinstance(css, str) and (css.startswith("#") or css.lower() in _CSS4_COLORS):
             return css
