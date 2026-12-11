@@ -338,6 +338,25 @@ def test_case_clash_folders():
     assert [(s.kind, s.path) for s in pl.steps] == [(P.DOWNLOAD, "A/x"), (P.DOWNLOAD, "a/y")], pl.steps
 
 
+def test_case_clash_folders_codex():
+    # Codex round 1 on the case-clash fix:
+    # (1) a third spelling here of a clashing folder is that folder: nothing under it is deleted here
+    rem = {"Docs": Remote("folder", F1), "docs": Remote("folder", F2), "Docs/x": Remote("file", F1, A),
+           "docs/y": Remote("file", F2, B_)}
+    pl = P.plan({"DoCs/old": Local(C)}, rem, {"DoCs/old": Base(C, F1)}, P.BOTH, "lap", case_insensitive=True)
+    assert [(s.kind, s.path) for s in pl.steps] == [(P.CASE_CLASH, "Docs"), (P.CASE_CLASH, "docs")], pl.steps
+    # (2) a listed subfolder implies its parent, which clashes with another spelling of it
+    pl = P.plan({}, {"A/empty": Remote("folder", F1), "a/y": Remote("file", F2, B_)}, {}, P.BOTH, "lap",
+                case_insensitive=True)
+    assert [(s.kind, s.path) for s in pl.steps] == [(P.CASE_CLASH, "A"), (P.CASE_CLASH, "a")], pl.steps
+    # (3) a conflict copy's name is free of every folder there, implied ones too, in any case
+    rem = {"X": Remote("file", F1, A), "X (conflict, lap)/a": Remote("file", F2, B_),
+           "x (conflict, lap)/b": Remote("file", F2, C)}
+    pl = P.plan({"X": Local(B_)}, rem, {}, P.BOTH, "lap", case_insensitive=True)
+    conflicts = [s for s in pl.steps if s.kind == P.CONFLICT]
+    assert [s.copy for s in conflicts] == ["X (conflict, lap) (2)"], pl.steps
+
+
 def test_delete_guard():
     def guard(n_here, n_there, base_files):
         loc, rem, base = {}, {}, {}
