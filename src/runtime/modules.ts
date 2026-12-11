@@ -660,7 +660,13 @@ newBuiltinModule("sys", (m) => {
   fn(m, "getrecursionlimit", () => limit);
   fn(m, "setrecursionlimit", (n: any) => ((limit = Number(n)), null));
   fn(m, "exit", (code: any = undefined) => {
-    throw markRaised(code === undefined ? T.SystemExit() : T.SystemExit(code));
+    // (as CPython sets SystemExit with code as its value and normalizes it: a SystemExit instance, or a subclass's, is
+    // raised as it is; a tuple, or a tuple subclass's instance, is the exception's arguments; anything else, another
+    // exception too, is its one argument)
+    if (code === undefined) throw markRaised(T.SystemExit());
+    if (isinstance(code, T.SystemExit)) throw markRaised(code);
+    if (isinstance(code, T.tuple)) throw markRaised(T.SystemExit(...code));
+    throw markRaised(T.SystemExit(code));
   });
   // (sys._getframe and _getframemodulename: index.ts)
   Object.assign(m, sysExtras);
