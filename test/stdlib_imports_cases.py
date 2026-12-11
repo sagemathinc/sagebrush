@@ -141,6 +141,24 @@ class NoAbs(float):
         return 0.0
 
 
+class MulZero(int):
+    def __mul__(self, other):
+        return 0
+
+
+class MulRefused(int):
+    def __mul__(self, other):
+        raise TypeError("mul!")
+
+
+class IndexReturns:
+    def __init__(self, value):
+        self.value = value
+
+    def __index__(self):
+        return self.value
+
+
 class BadBool:
     def __bool__(self):
         raise RuntimeError("bool!")
@@ -170,6 +188,15 @@ for label, timeout in (("nan", float("nan")), ("inf", float("inf")), ("str", "1"
     show("SimpleQueue item " + label, lambda: sq.get(timeout=timeout))
     while not sq.empty():
         sq.get_nowait()
+# (an int subclass returned by __index__ is its own value, whatever it overrides; CPython also warns of it)
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore", DeprecationWarning)
+    for label, timeout in (("-1", IndexReturns(MulZero(-1))), ("9223372037", IndexReturns(MulZero(9223372037))),
+                           ("1", IndexReturns(MulRefused(1)))):
+        sq.put(1)
+        show("SimpleQueue item index int subclass " + label, lambda: sq.get(timeout=timeout))
+        while not sq.empty():
+            sq.get_nowait()
 show("SimpleQueue empty below a nanosecond", lambda: sq.get(timeout=-1e-12))
 sq.put(1)
 show("SimpleQueue copy", lambda: copy.copy(sq))

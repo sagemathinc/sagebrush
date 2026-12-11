@@ -171,6 +171,9 @@ SimpleQueue item 9223372036 -> 1
 SimpleQueue item 9223372037 ! OverflowError timestamp out of range for C PyTime_t
 SimpleQueue item -9223372037 ! OverflowError timestamp out of range for C PyTime_t
 SimpleQueue item 10**400 ! OverflowError timestamp out of range for C PyTime_t
+SimpleQueue item index int subclass -1 ! ValueError 'timeout' must be a non-negative number
+SimpleQueue item index int subclass 9223372037 ! OverflowError timestamp out of range for C PyTime_t
+SimpleQueue item index int subclass 1 -> 1
 SimpleQueue empty below a nanosecond ! Empty 
 SimpleQueue copy ! TypeError cannot pickle '_queue.SimpleQueue' object
 SimpleQueue kept 1

@@ -18,7 +18,7 @@ def _timeout_seconds(timeout):
     # float, or an int by __index__; a NaN, then nanoseconds out of PyTime_t's [-2**63, 2**63), then negative ones
     # refused, so a float above -1e-9 is a timeout of 0. A float or int (by its type, not its __class__) is its own
     # value, whatever a subclass overrides (__index__, __float__, its arithmetic); only another type's __index__ is
-    # called)
+    # called, and an int subclass it returns is its own value too)
     if issubclass(type(timeout), float):
         timeout = float.__float__(timeout)
         if timeout != timeout:
@@ -36,6 +36,8 @@ def _timeout_seconds(timeout):
             timeout = timeout.__index__()
         except AttributeError:
             raise TypeError(f"'{type(timeout).__name__}' object cannot be interpreted as an integer or float") from None
+        if issubclass(type(timeout), int):
+            timeout = int.__index__(timeout)
     ns = timeout * 1000000000 if isinstance(timeout, int) else timeout * 1e9
     if not -2 ** 63 <= ns < 2 ** 63:
         raise OverflowError("timestamp out of range for C PyTime_t")
