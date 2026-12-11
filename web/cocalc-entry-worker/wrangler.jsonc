@@ -6,19 +6,19 @@
   // reserved host with no route (run., render.) gets a 404 here.
   // Each route names its zone by zone_id, not zone_name: the deploy tokens have no Zone: Read, so a zone can't be looked
   // up by name (web/cloud/deploy/entry-config.mjs reads these ids for .github/workflows/cloud-entry.yml's preflight).
-  // PLACEHOLDERS: the two zone_id values below are placeholders until the real ids are filled in (each zone's Overview
-  // page in the Cloudflare dashboard; not secrets). Until then entry-config.mjs, the workflow and the test refuse them.
+  // The two zone ids are each zone's own (Cloudflare's zone list, Dec 11 2026; not secrets). entry-config.mjs refuses
+  // anything but 32 lowercase hex.
   "name": "sagebrush-cocalc-entry",
   "main": "worker.mjs",
   "compatibility_date": "2026-10-01",
   "workers_dev": false,
   "preview_urls": false,
-  "routes": [{ "pattern": "*.sagebrushusercontent.com/*", "zone_id": "PLACEHOLDER-zone-id-of-sagebrushusercontent.com" }],
+  "routes": [{ "pattern": "*.sagebrushusercontent.com/*", "zone_id": "e733dea5ec1211cba685ce50086b2593" }],
   "assets": { "directory": "../dist-cocalc", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "none", "html_handling": "auto-trailing-slash" },
   "env": {
     "dev": {
       "name": "sagebrush-cocalc-entry-dev",
-      "routes": [{ "pattern": "*.sagebrushusercontent.dev/*", "zone_id": "PLACEHOLDER-zone-id-of-sagebrushusercontent.dev" }]
+      "routes": [{ "pattern": "*.sagebrushusercontent.dev/*", "zone_id": "d9490b58e82004b0b45ab36e6bd82c1f" }]
     }
   }
 }
