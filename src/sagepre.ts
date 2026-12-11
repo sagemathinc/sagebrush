@@ -101,6 +101,10 @@ function preparseFString(lit: string, raw: boolean, f: (code: string) => string)
         const q = lit.startsWith(d.repeat(3), j) ? d.repeat(3) : d;
         for (j += q.length; j < lit.length && !lit.startsWith(q, j);) j += lit[j] === "\\" ? 2 : 1;
         j += q.length - 1;
+      } else if (d === "#") {
+        // (a comment in a field, which from Python 3.12 can span lines: its quotes and : { } are text too)
+        const k = lit.indexOf("\n", j);
+        j = (k < 0 ? lit.length : k) - 1;
       }
     }
     out += "{" + f(lit.slice(i + 1, j));

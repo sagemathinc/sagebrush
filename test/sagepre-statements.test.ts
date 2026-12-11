@@ -97,6 +97,11 @@ const NESTED: [string, string, string, string?][] = [
     String.raw`f'\\N{x} {RealNumber("1.5")}'`],
   [String.raw`rf'\N{x} {1.5}'`, String.raw`rf'\N{x} {RealNumber('1.5')}'`, String.raw`rf'\N{x} {RealNumber('1.5')}'`,
     String.raw`rf'\N{x} {RealNumber("1.5")}'`],
+  // (a comment in a field, which from Python 3.12 can span lines, is text: its quote doesn't start a string)
+  [`f"""{(1.5 # don't round\n)} label 2.5"""`, `f"""{(RealNumber('1.5') # don't round\n)} label 2.5"""`,
+    `f"""{(RealNumber('1.5') # don't round\n)} label 2.5"""`],
+  [`f'''{f"""{(1.5 # don't round\n)} label 2.5"""}'''`, `f'''{f"""{(RealNumber('1.5') # don't round\n)} label 2.5"""}'''`,
+    `f'''{f"""{(RealNumber('1.5') # don't round\n)} label 2.5"""}'''`],
 ];
 
 test("preparse: the fields of an f-string in an f-string's field, as Sage", () => {
