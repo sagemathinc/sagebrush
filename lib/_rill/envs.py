@@ -1,31 +1,8 @@
-"""Rill's environments (the best-80% plan's R item 1, part 1): new.env, local, assign, get, get0, mget, exists' and
-ls' and rm's envir, delayedAssign, list2env, as.environment, as.list and eapply of an environment, parent.env,
-parent.frame, environmentName, is.environment, globalenv, emptyenv, baseenv, topenv, nargs, and $ and [[ on an
-environment, as R 4.5.3 gives them (rill-tests/env/test_3.R).  Recorded from R as a black box.
-
-An environment is an REnv: the global one has no frame; new.env() and the others make an eval.EnvFrame, in a
-closure frame's shape, so lookup, <- and <<- inside local() and closures made there walk it as they walk a
-function's frame.  base's environment and the empty one are values.SpecialFrame singletons: names can be looked up
-through them here (the empty one has none), but no code is evaluated in an environment whose parents end at one.
-
-The order of an environment's names, which as.list(), eapply(), names() and ls(sorted = FALSE) give:
-- A function's frame and an environment that isn't hashed (new.env(hash = FALSE), and list2env() of 100 elements or
-  fewer) list the newest binding first; a function's formals come last, in their order.
-- A hashed environment (new.env(), the global environment) lists its hash table's chains in order, each newest
-  first.  A name's chain is its PJW hash, over its bytes read as signed chars, modulo the table's size (29 unless
-  new.env(size =) says).  Each new binding counts one; when the count passes 0.85 of the size, the table grows to
-  floor(1.2 * size) + 1 and every chain, in order, is put again at the front of its new chain; the count is then
-  the number of chains in use.  rm() lowers the count when it empties a chain.  This was fitted from env.profile()
-  and checked against R on random names, insertions and removals; Rill replays it from the bindings' order, so
-  after rm() has taken a binding out of a hashed environment the order is refused.
-
-Refused, among others: the search path (attach(), pos and where other than the current or the global
-environment; part 2), environments that aren't new.env()'s, the global one, base's, the empty one or a
-function's, printing an environment R prints by its address, and code evaluated in an environment whose parents
-end at base or the empty environment.
-
-Memory (design section 8.5): every result that holds one element per binding is reserved before it is built.
-"""
+"""Rill's environments (the best-80% plan's R item 1): new.env, local, assign/get/get0/mget/exists/ls/rm with
+envir, delayedAssign, list2env, as.environment, as.list and eapply of an environment, parent.env, parent.frame,
+environmentName, topenv, nargs, $ and [[ on an environment, and the search path (attach, detach, find,
+pos.to.env), as R 4.5.3 gives them (rill-tests/env/test_3.R, test_4.R).  The model, R's order of names and what is
+refused: design/rill.md section 5.9."""
 
 from . import mem
 from .collate import key
@@ -48,9 +25,8 @@ def _arg(args, formal, default=None):
 
 
 def forcing(args, order):
-    """Steps forcing the arguments of a builtin that gets them as promises (eval.CALLBACK_DOTS), in R's order and
-    in the evaluator's own loop (a break, next or deep recursion in one is the evaluator's, never the host's): those
-    in order only, so an argument R ignores (assign()'s immediate, pos beside envir) never runs."""
+    """Steps forcing the arguments of a builtin that gets them as promises (eval.CALLBACK_DOTS), in R's order and in
+    the evaluator's own loop (a break, next or deep recursion in one is the evaluator's, never the host's)."""
     out = []
     for f in order:
         a = _arg(args, f)
@@ -63,8 +39,7 @@ def forcing(args, order):
 
 
 def framed(steps, call, name):
-    """Steps of a closure-in-R builtin: an error they raise themselves is under its name on Rscript's "Calls:" line
-    (R 4.5.3: f <- function() get("nosuch"); f() is "Calls: f -> get")."""
+    """Steps of a closure-in-R builtin."""
     try:
         return (yield from steps)
     except RError as err:
@@ -110,10 +85,8 @@ def _current(sess, what):
 
 
 def _frame(sess, v, call, what, error="invalid 'envir' argument", kind="envir"):
-    """The frame of an environment argument (None for the global environment, a SpecialFrame for base's or the
-    empty one).  kind "pos" (pos, where, as.environment()): -1 is the current environment, 1 the global one, and
-    ".GlobalEnv" and "package:base" name theirs; kind "envir": a number is a frame on the call stack (refused);
-    kind "env": only an environment."""
+    """The frame of an environment argument (None for the global environment, a SpecialFrame for base's or the empty
+    one)."""
     if isinstance(v, REnv):
         if v is GLOBAL_ENV:
             return None
@@ -222,8 +195,7 @@ _NOT_FOUND = object()
 
 
 def _beyond(sess, name, mode, what, probe=False):
-    """name past the global environment: the attached packages, R's base, Rill's builtins and the datasets.  With
-    probe (exists()), a name R has is found without its value, when its mode doesn't matter."""
+    """name past the global environment."""
     if probe and mode == "any" and (name in sess.values or name in sess.builtins or name in DATASETS
                                     or name in NAMES or name == "ifelse"):
         return True
@@ -244,9 +216,7 @@ def _beyond(sess, name, mode, what, probe=False):
 
 
 def find(sess, frame, name, inherits, mode, what, probe=False):
-    """name's value from frame (None: the global environment), searching its parents with inherits; _NOT_FOUND if
-    there is none of that mode.  A promise is returned as it is unless mode had to force it.  With probe
-    (exists()), a missing argument is found too."""
+    """name's value from frame (None is the global environment), up its parents with inherits; else _NOT_FOUND."""
     while True:
         if isinstance(frame, SpecialFrame):
             if frame is EMPTY_ENV.frame:
@@ -418,8 +388,7 @@ def as_environment(sess, call, args):
 
 
 def _primitive_pos(sess, x, call, what, error):
-    """A position given to as.environment() or pos.to.env(), primitives: -1 is the environment the calling
-    function was called from (R 4.5.3), an error at top level."""
+    """A position given to as.environment() or pos.to.env(), primitives."""
     if isinstance(x, RVector) and x.type in ("integer", "double") and x.data == [-1]:
         # (the innermost function running, even while it forces a promise of its caller's: R 4.5.3,
         # g(as.environment(-1)$x) inside f reads f's x)
@@ -514,8 +483,7 @@ def bind(sess, frame, name, value, call):
 
 
 def _forced_value(sess, v, call):
-    """A binding's value, a promise forced; an error the promise raises without a call is under call (R 4.5.3:
-    get("a", e) of delayedAssign("a", stop("boom")) is "Error in get("a", e) : boom"), and the result prints."""
+    """A binding's value, a promise forced; an error the promise raises without a call is under call."""
     try:
         v = _value(sess, v)
     except RError as err:
@@ -747,16 +715,13 @@ def nargs(sess, call, args):
 
 
 def _count(sess, frame, every, what):
-    """(every binding, the names order() will give), counted without a copy: the reservations come before the
-    list, and order() goes through every binding, hidden ones too."""
+    """(every binding, the names order() will give), counted without a copy."""
     bindings = _bindings(sess, frame, what)
     return len(bindings), sum(1 for k in bindings if every or not k.startswith("."))
 
 
 def order_temps(total):
-    """The temporaries order() holds for an environment of `total` bindings, hidden ones too: its list of names
-    and, for a hashed one, a chain entry per name (about 190 bytes a binding, measured: a string's and a list
-    slot's reservation)."""
+    """The temporaries order() holds for an environment of `total` bindings, hidden ones too."""
     return (total, "character"), (total, "list")
 
 
@@ -795,8 +760,7 @@ def as_list(sess, call, args):
 
 
 def _forced_member(sess, bindings, k, call, frames, what):
-    """bindings[k], a promise forced; an error it raises without a call is under call (with R's frames).  A
-    promise that takes a later binding out is refused (R gives an unnamed NULL in its place)."""
+    """bindings[k], a promise forced; an error it raises without a call is under call (with R's frames)."""
     if k not in bindings:
         raise NotSupported("%s of an environment whose promises remove its bindings" % what)
     try:
@@ -913,8 +877,7 @@ def env_length(sess, x):
 
 
 def _closure(f, name):
-    """A builtin that is a closure in R: an error it raises itself is under its name on Rscript's "Calls:" line
-    (R 4.5.3: f <- function() get("nosuch"); f() is "Calls: f -> get")."""
+    """A builtin that is a closure in R."""
     def run(sess, call, args):
         try:
             return f(sess, call, args)
