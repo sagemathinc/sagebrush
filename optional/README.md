@@ -44,7 +44,7 @@ Optional packages are **reviewed first-party code**. `scripts/optional-packages.
 - the public names of the packages in its `optional_requires`, under the same rules as `requires`. These are packages it imports only on some calls, as scikit-learn imports pandas only for a DataFrame. They aren't in the set's `requires`, so importing the package doesn't fetch them: they are fetched when first imported, and where the set doesn't hold them, that import raises ImportError.
 
 **Banned whatever their arguments:**
-- reflection and dynamic import (`importlib` but its read-only `importlib.resources` and `importlib.metadata`, `__import__`, `builtins`, `eval`/`exec`/`compile`, `getattr`/`setattr`/`hasattr`/`vars`/`dir`, `__dict__`, `sys.modules`), and aliases of them;
+- reflection and dynamic import (`importlib` but its read-only `importlib.resources` and `importlib.metadata`, imported `as` a name or from; `import importlib.resources` alone binds `importlib`; `files(anchor)` imports the module its anchor names, so the anchor is a module, `__name__`, `__package__` or a literal name, checked as an import of it; `__import__`, `builtins`, `eval`/`exec`/`compile`, `getattr`/`setattr`/`hasattr`/`vars`/`dir`, `__dict__`, `sys.modules`), and aliases of them;
 - private core names;
 - changing core modules or types.
 

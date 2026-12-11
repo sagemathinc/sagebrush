@@ -74,6 +74,15 @@ test("the contract lint flags reflection, private access and monkeypatching, and
     ["importlib.util through importlib.resources' binding", "import importlib.resources\nn = importlib.util.resolve_name('a', 'b')\n"],
     ["import_module beside resources", "from importlib import resources, import_module\n"],
     ["importlib.util", "import importlib.util\n"],
+    // (import importlib.resources binds importlib, in every scope: the module's binding returned from another function)
+    ["importlib bound by a resources import", "import importlib.resources\ndef parent():\n    return importlib\ndef reads_json():\n    import importlib.resources as importlib\n    return importlib.files('json').is_dir()\n"],
+    // (files() imports the module its anchor names)
+    ["a computed files() anchor", "from importlib.resources import files\ndef f(name):\n    return files(name)\n"],
+    ["files() of a private module", "from importlib.resources import files\nx = files('_sb_check')\n"],
+    ["files() of a banned module", "from importlib.resources import files\nx = files('importlib.util')\n"],
+    ["files() with unpacked arguments", "from importlib.resources import files\nx = files(*['json'])\n"],
+    ["files passed on", "from importlib.resources import files\ng = files\n"],
+    ["importlib.resources passed on", "import importlib.resources as r\ndef f(m):\n    return m.files('x')\nf(r)\n"],
   ];
   for (const [what, src] of flagged) {
     const r = lintPackage(pkg({ "py/fixture.py": src }), api);
@@ -84,10 +93,11 @@ test("the contract lint flags reflection, private access and monkeypatching, and
     "import numpy as np\nimport matplotlib.pyplot as plt\n_helper = 1\ndef f(xs):\n    return np.sum(np.asarray(xs))\n",
     // (read-only resources and metadata need no reflection waiver, #6628)
     "from importlib.resources import files\n\ndef check():\n    return (files('json') / 'decoder.py').is_file()\n",
-    "import importlib.resources\nok = importlib.resources.files('json').is_dir()\n",
     "import importlib.resources as r\nok = r.files('json').is_dir()\n",
     "from importlib import resources, metadata\nok = resources.files('json').is_dir()\nv = metadata.version('numpy')\n",
-    "import importlib.metadata\nv = importlib.metadata.version('numpy')\n",
+    "import importlib.metadata as md\nv = md.version('numpy')\n",
+    "import json\nfrom importlib.resources import files, as_file\na = files(json)\nb = files(__name__)\nc = files()\nd = files(anchor='fixture')\nwith as_file(a / 'x') as p:\n    pass\n",
+    "def identity(importlib):\n    return importlib\ndef g():\n    from importlib.resources import files\n    return files('json')\n",
   ];
   for (const src of passing) {
     const r = lintPackage(pkg({ "py/fixture.py": src }), api);
@@ -100,6 +110,12 @@ test("the contract lint flags reflection, private access and monkeypatching, and
   // a private prefix the core already uses is refused
   const used = api.prefixes[0];
   assert.ok(lintPackage(pkg({ "py/fixture.py": "" }, { private_prefix: used }), api).findings.some((f: any) => f.construct === "private_prefix"));
+  // an imported core module is a use at its level, as a name imported from it is
+  for (const src of ["import importlib.resources as resources\n", "from importlib import resources as resources\n"]) assert.equal(lintPackage(pkg({ "py/fixture.py": src }), api).level, api.modules["importlib.resources"].since, src);
+  // a waived import importlib in one function waives nothing in another that imports importlib.resources
+  const waived = [{ file: "py/fixture.py", line: 2, construct: "import", target: "importlib", reason: "test" }];
+  const two = "def a():\n    import importlib\n    return importlib.import_module('json')\ndef b():\n    import importlib.resources\n    return importlib.import_module('json')\n";
+  assert.deepEqual(lintPackage(pkg({ "py/fixture.py": two }, { declarations: waived }), api).findings.map((f: any) => f.line), [5]);
 });
 
 test("a package uses the packages it requires, at their exact ids, never their private names; a reference finding waives only by its declared line", async () => {
@@ -110,6 +126,12 @@ test("a package uses the packages it requires, at their exact ids, never their p
   const lint = (src: string, requires?: string[], declarations?: any[]) => lintPackage(pkg(src, requires, declarations), api, [dep]).findings;
   // (its public modules and names: allowed, and not checked against the Core API)
   assert.deepEqual(lint("import dep\nimport dep.sub as s\nfrom dep.sub import f\nx = dep.Thing(1).method(s.g, f)\n"), []);
+  // (files() of a module of a package it doesn't require imports that package, as import would: #6628's review)
+  for (const src of ["from importlib.resources import files\nprint(files('dep').is_dir())\n", "from importlib.resources import files\nprint(files(anchor='dep.sub').is_dir())\n"]) {
+    assert.ok(lint(src, []).some((f: any) => f.construct === "import" && f.hard === true), src);
+    assert.deepEqual(lint(src), [], src);
+  }
+  assert.ok(lint("from importlib.resources import files\nx = files('dep._dp_impl')\n").some((f: any) => f.hard === true));
   // (not required, or required at another version: not allowed)
   assert.ok(lint("import dep\n", []).some((f: any) => f.construct === "import" && f.target === "dep"));
   assert.ok(lint("import dep\n", ["@sagebrush/dep@0.2.0"]).some((f: any) => f.construct === "import"));
