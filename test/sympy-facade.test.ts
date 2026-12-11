@@ -572,6 +572,11 @@ print(Rational(Fraction(2, 3)), Rational(Rational(1, 2), Rational(3, 5)), Ration
 t = symbols("t")
 print((t + Rational(1, 2))**2, Rational(1, 3)*t)
 print(Rational(2, None), Rational("1/3", None), Rational(0.5, q=None), type(Rational(2, None)).__name__)
+print(Rational("3/-4"), Rational("0.1/0.2"), Rational(2, "0.1/0.2"), Rational("-3/-4"), Rational("1 / 3"), Rational("0.5/-0.25"), Rational("1.5e-1/3"), Rational("1/2", "1/3"))
+try:
+    Rational("1/2/3")
+except TypeError:
+    print("TypeError")
 `);
   assert.equal(out, [
     "x (x,) (x, y) (x, y, z) [x, y]",
@@ -590,6 +595,8 @@ print(Rational(2, None), Rational("1/3", None), Rational(0.5, q=None), type(Rati
     "2/3 5/6 5/6 5/6 5/6",
     "(t + 1/2)**2 t/3",
     "2 1/3 1/2 Integer",
+    "-3/4 1/2 4 3/4 1/3 -2 1/20 3/2",
+    "TypeError",
     "",
   ].join("\n"));
 });
