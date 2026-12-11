@@ -362,6 +362,11 @@ except RuntimeError:
 export function cleanIgnored(dir, env = process.env) {
   return spawnSync("python3", ["-I", "-c", CLEANER], { cwd: dir, env, encoding: "utf8" });
 }
+// (the stop's detail: the cleaner's stderr, or why it couldn't start; never a throw on a missing stream)
+export function cleanFailDetail(r) {
+  const why = String(r?.stderr ?? "").trim() || String(r?.error?.message ?? "").trim() || `exit ${r?.status ?? r?.signal ?? "unknown"}`;
+  return `removing ignored build output failed: ${why}`;
+}
 
 // The image's toolchain environment: an object of strings (PATH, RUSTUP_HOME, CARGO_HOME, ...), or none
 export function imageEnv(file) {
@@ -557,8 +562,10 @@ export function run(a, log = (s) => process.stderr.write(s + "\n")) {
   const co = git(a.dir, ["checkout", "--quiet", "--force", "--detach", commit]);
   const cl = co.status === 0 ? git(a.dir, ["clean", "-ffdq"]) : co;
   if (cl.status !== 0) return fail("checkout", `checkout failed: ${cl.stderr.trim()}`);
-  const ci = cleanIgnored(a.dir);
-  if (ci.status !== 0) return fail("checkout", `removing ignored build output failed: ${ci.stderr.trim()}`);
+  // (with the worker's own toolchain environment, whose PATH has the image's python3 (Codex on #11548); a cleaner that
+  //  couldn't even start (no python3) is a failure too, with whatever reason there is)
+  const ci = cleanIgnored(a.dir, ENV);
+  if (ci.status !== 0) return fail("checkout", cleanFailDetail(ci));
   if (a.ciLocal) {
     try { copyFileSync(a.ciLocal, join(a.dir, "scripts", "ci-local.py")); } catch { return fail("checkout", `no ${a.ciLocal}`); }
   }

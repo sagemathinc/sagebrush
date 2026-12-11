@@ -1849,7 +1849,13 @@ try {
       mkdirSync(join(repo3, "node_modules", "kept"), { recursive: true });
       writeFileSync(join(repo3, "node_modules", "kept", "index.js"), "installed");
       const out3 = join(d9, "r-oldcl.json");
-      spawnSync("node", [workerPath, "--repo", o3, "--master", m3, "--head", m3, "--tree", git(o3, "rev-parse", "HEAD^{tree}"), "--jobs", "j1,j2", "--out", out3, "--dir", repo3, "--env", env9], { encoding: "utf8", timeout: 120_000 });
+      // (Codex on #11548's final round: the launcher's PATH has only node; git and python3 come from the --env file's
+      //  PATH, as on a worker, where sudo resets the environment and env.json supplies the toolchains)
+      const envTool = join(d9, "env-tool.json");
+      writeFileSync(envTool, JSON.stringify({ PATH: process.env.PATH }));
+      const r3run = spawnSync(process.execPath, [workerPath, "--repo", o3, "--master", m3, "--head", m3, "--tree", git(o3, "rev-parse", "HEAD^{tree}"), "--jobs", "j1,j2", "--out", out3, "--dir", repo3, "--env", envTool],
+        { encoding: "utf8", timeout: 120_000, env: { PATH: "/nonexistent-launcher-path", HOME: process.env.HOME ?? "/tmp" } });
+      ok(r3run.status === 0, `the worker runs with a launcher PATH lacking git and python3, taking them from --env's PATH (exit ${r3run.status}${r3run.stderr ? ": " + r3run.stderr.trim().split("\n").pop().slice(0, 120) : ""})`);
       const calls3 = readFileSync(join(d9, "calls-oldcl.txt"), "utf8");
       const r3 = JSON.parse(readFileSync(out3, "utf8"));
       ok(calls3 === "j1,j2:\n" && r3.jobs.length === 2 && r3.jobs.every((j) => j.ok) && existsSync(join(repo3, "node_modules", "kept", "index.js")),
@@ -1914,8 +1920,14 @@ try {
     spawnSync("chmod", ["0755", join(d, "dist", "ro")]);
     ok(isRoot || (r2.status !== 0 && /removing git-ignored build output failed/.test(r2.stderr)), `an ignored path that can't be removed fails the clean (${r2.status})`);
   } finally { spawnSync("chmod", ["-R", "u+w", d]); rmSync(d, { recursive: true, force: true }); }
+  // (Codex on #11548's final round: the cleaner runs with the worker's toolchain env, and one that can't start (no python3
+  //  on PATH) is a checkout stop with a reason, never a throw)
+  const noPy = W.cleanIgnored(tmpdir(), { PATH: "/nonexistent" });
+  const det = W.cleanFailDetail(noPy);
+  ok(noPy.status !== 0 && typeof det === "string" && det.startsWith("removing ignored build output failed: ") && det.length > 40, `a cleaner that can't start gives a stop with a reason (${det})`);
+  ok(W.cleanFailDetail({ status: 1, stderr: undefined }) === "removing ignored build output failed: exit 1" && W.cleanFailDetail(null).endsWith("exit unknown"), "no stderr and no error: the exit code, no throw");
   const src = readFileSync(workerPath, "utf8");
-  ok(/const ci = cleanIgnored\(a\.dir\);\n\s+if \(ci\.status !== 0\) return fail\("checkout"/.test(src), "worker-run cleans ignored output right after the checkout, and a failure there fails the run as a checkout stop");
+  ok(/const ci = cleanIgnored\(a\.dir, ENV\);\n\s+if \(ci\.status !== 0\) return fail\("checkout", cleanFailDetail\(ci\)\)/.test(src), "worker-run cleans right after the checkout with its own ENV (the toolchain PATH), and a failure there is a checkout stop");
   ok(!/perJob|planRuns|treeCleansPerJob/.test(src), "no per-job splitting of a tree's ci-local runs (Codex on #11548: the engine pass, matrix units, errors)");
 }
 
