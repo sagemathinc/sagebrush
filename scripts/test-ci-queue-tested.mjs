@@ -97,11 +97,18 @@ for (const block of yml.split("\njobs:\n")[1].split(/\n(?=  [a-z][a-z0-9-]*:\n)/
 }
 assert.ok(jobs.size > 30 && jobs.has("changes") && jobs.has("ci") && jobs.has("wasm-publish"), `ci.yml's jobs read: ${jobs.size}`);
 // (the changes job's outputs, as ci.yml wires them to its steps: a job reads needs.changes.outputs.k, which is the
-// paths step's output the wiring names, not ci-paths' output k itself; #10121)
-const WIRING = new Map([...yml.split("\n  changes:\n")[1].split("\n    outputs:\n")[1].split(/\n    [a-z]/)[0]
-  .matchAll(/^      ([a-z_]+): (.*)$/gm)].map(([, k, v]) => [k, /^\$\{\{ steps\.paths\.outputs\.([a-z_]+) \}\}$/.exec(v)?.[1] ?? v]));
+// paths step's output the wiring names, not ci-paths' output k itself; #10121. Read from the parsed YAML, so a comment
+// or quoting that leaves the workflow the same leaves the wiring the same)
+const wiring = (text) => new Map(Object.entries(JSON.parse(execFileSync("bun", ["-e", "console.log(JSON.stringify(Bun.YAML.parse(await Bun.stdin.text()).jobs.changes.outputs))"], { input: text, encoding: "utf8" })))
+  .map(([k, v]) => [k, /^\$\{\{\s*steps\.paths\.outputs\.([a-z_]+)\s*\}\}$/.exec(String(v).trim())?.[1] ?? v]));
+const WIRING = wiring(yml);
 assert.ok(WIRING.size > 20, `changes' outputs read: ${WIRING.size}`);
-n++;
+assert.equal(WIRING.get("engine_cpython"), "engine_cpython");
+// (a trailing comment, single or double quotes around a binding: the same YAML, the same wiring)
+for (const v of ["${{ steps.paths.outputs.engine_cpython }} # Select CPython tests", "'${{ steps.paths.outputs.engine_cpython }}'", '"${{ steps.paths.outputs.engine_cpython }}"']) {
+  assert.deepEqual(wiring(yml.replace(/\n      engine_cpython: .*\n/, () => `\n      engine_cpython: ${v}\n`)), WIRING, v);
+}
+n += 5;
 function evaluate(cond, ctx) {
   let e = cond.trim().replace(/^\$\{\{\s*/, "").replace(/\s*\}\}$/, "");
   if (e === "") return true;
