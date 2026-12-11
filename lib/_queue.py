@@ -35,34 +35,57 @@ class SimpleQueue:
     """Simple, unbounded, reentrant FIFO queue."""
     __slots__ = ("_queue",)
 
-    def __new__(cls, *args, **kwargs):
-        # (as the C type's: no arguments, checked unless a subclass has its own __init__ to take them; object's
-        # __init__, which ignores them, and no __dict__)
-        if cls is SimpleQueue or cls.__init__ is object.__init__:
+    def __new__(*args, **kwargs):
+        # (as the C type's: its type checked, then no arguments unless a subclass has its own __init__ to take them;
+        # object's __init__, which ignores them, and no __dict__; cls taken from args, so a keyword cls is an argument)
+        if not args:
+            raise TypeError("_queue.SimpleQueue.__new__(): not enough arguments")
+        cls, args = args[0], args[1:]
+        if not isinstance(cls, type):
+            raise TypeError(f"_queue.SimpleQueue.__new__(X): X is not a type object ({type(cls).__name__})")
+        if not issubclass(cls, SimpleQueue):
+            raise TypeError(f"_queue.SimpleQueue.__new__({cls.__name__}): {cls.__name__} is not a subtype of "
+                            "_queue.SimpleQueue")
+        if cls is SimpleQueue or _inherits_object_init(cls):
             if args:
                 raise TypeError("SimpleQueue() takes no positional arguments")
             if kwargs:
                 raise TypeError("SimpleQueue() takes no keyword arguments")
         self = object.__new__(cls)
-        object.__setattr__(self, "_queue", deque())
+        _ITEMS.__set__(self, deque())
         return self
 
-    def __setattr__(self, name, value):
-        if type(self) is not SimpleQueue or name == "__class__":
+    def __setattr__(*args, **kwargs):
+        # (object's slot wrapper's argument checks, then, on a SimpleQueue itself, the C type's refusals)
+        if not args:
+            raise TypeError("descriptor '__setattr__' of 'object' object needs an argument")
+        if kwargs:
+            raise TypeError("wrapper __setattr__() takes no keyword arguments")
+        if len(args) != 3:
+            raise TypeError(f"__setattr__ expected 2 arguments, got {len(args) - 1}")
+        self, name, value = args
+        if type(self) is not SimpleQueue or (isinstance(name, str) and name == "__class__"):
             return object.__setattr__(self, name, value)
-        _no_setting(name)
+        _no_setting(self, name)
 
-    def __delattr__(self, name):
-        if type(self) is not SimpleQueue or name == "__class__":
+    def __delattr__(*args, **kwargs):
+        if not args:
+            raise TypeError("descriptor '__delattr__' of 'object' object needs an argument")
+        if kwargs:
+            raise TypeError("wrapper __delattr__() takes no keyword arguments")
+        if len(args) != 2:
+            raise TypeError(f"expected 1 argument, got {len(args) - 1}")
+        self, name = args
+        if type(self) is not SimpleQueue or (isinstance(name, str) and name == "__class__"):
             return object.__delattr__(self, name)
-        _no_setting(name)
+        _no_setting(self, name)
 
     def put(self, item, block=True, timeout=None):
         """Put the item on the queue.
 
         The optional 'block' and 'timeout' arguments are ignored, as this method
         never blocks.  They are provided for compatibility with the Queue class."""
-        self._queue.append(item)
+        _ITEMS.__get__(self).append(item)
 
     def get(self, block=True, timeout=None):
         """Remove and return an item from the queue.
@@ -78,8 +101,8 @@ class SimpleQueue:
         # wait no other thread can end: a timeout slept out, then Empty, and no timeout the single thread's refusal)
         if block and timeout is not None:
             timeout = _timeout_seconds(timeout)
-        if self._queue:
-            return self._queue.popleft()
+        if _ITEMS.__get__(self):
+            return _ITEMS.__get__(self).popleft()
         if not block:
             raise Empty
         if timeout is None:
@@ -105,11 +128,11 @@ class SimpleQueue:
 
     def empty(self):
         """Return True if the queue is empty, False otherwise (not reliable!)."""
-        return len(self._queue) == 0
+        return len(_ITEMS.__get__(self)) == 0
 
     def qsize(self):
         """Return the approximate size of the queue (not reliable!)."""
-        return len(self._queue)
+        return len(_ITEMS.__get__(self))
 
     def __reduce_ex__(self, protocol):
         raise TypeError("cannot pickle '_queue.SimpleQueue' object")
@@ -117,15 +140,38 @@ class SimpleQueue:
     __class_getitem__ = classmethod(types.GenericAlias)
 
 
-def _no_setting(name):
-    # (CPython's PyObject_GenericSetAttr on a _queue.SimpleQueue, a C type's instance with no __dict__: the type's
-    # attributes read-only, any other name refused; its slot here and __slots__ are not the C type's attributes)
+# (the queue's deque: the slot's descriptor, taken off the class with __slots__, as the C type has neither, so a
+# subclass's own _queue is its own and an instance's deque is not an attribute)
+_ITEMS = SimpleQueue.__dict__["_queue"]
+del SimpleQueue._queue, SimpleQueue.__slots__
+_OBJECT_INIT = object.__dict__["__init__"]
+# (the names CPython 3.14's _queue.SimpleQueue and object have in their __dict__s, where a C type's instance's
+# setattr finds them read-only)
+_TYPE_NAMES = frozenset((
+    "__class_getitem__", "__doc__", "__module__", "__new__", "empty", "get", "get_nowait", "put", "put_nowait",
+    "qsize", "__class__", "__delattr__", "__dir__", "__eq__", "__format__", "__ge__", "__getattribute__",
+    "__getstate__", "__gt__", "__hash__", "__init__", "__init_subclass__", "__le__", "__lt__", "__ne__",
+    "__reduce__", "__reduce_ex__", "__repr__", "__setattr__", "__sizeof__", "__str__", "__subclasshook__"))
+
+
+def _inherits_object_init(cls):
+    # (CPython's check that a subclass's tp_init is still the C type's, object's: the first __init__ in its MRO's
+    # dicts, whatever kind of object it is, is object's own)
+    for klass in cls.__mro__:
+        if "__init__" in klass.__dict__:
+            return klass.__dict__["__init__"] is _OBJECT_INIT
+    return True
+
+
+def _no_setting(self, name):
+    # (CPython's PyObject_GenericSetAttr on a _queue.SimpleQueue, a C type's instance with no __dict__: the names in
+    # the type's and object's dicts read-only, any other name missing, with the exception's name and obj)
     if not isinstance(name, str):
         raise TypeError(f"attribute name must be string, not '{type(name).__name__}'")
-    if name not in ("_queue", "__slots__") and hasattr(SimpleQueue, name):
+    if name in _TYPE_NAMES:
         raise AttributeError(f"'_queue.SimpleQueue' object attribute '{name}' is read-only")
     raise AttributeError(f"'_queue.SimpleQueue' object has no attribute '{name}' and no __dict__ for setting new "
-                         "attributes")
+                         "attributes", name=name, obj=self)
 
 
 Empty.__module__ = SimpleQueue.__module__ = "_queue"

@@ -156,6 +156,90 @@ sub.foo = 2
 sub.put(7)
 print("SubQueue", sub.foo, sub.__dict__, sub.get())
 print("SubQueueInit", SubQueueInit(3).n, SubQueueInit(n=4).qsize())
+# (review: the storage is not a subclass's _queue; cls is an argument; __new__'s type checks; the wrappers' argument
+# errors; names only the metatype has are missing; the error's name and obj; __slots__ not on the class)
+
+
+class SubQueueField(queue.SimpleQueue):
+    __slots__ = ()
+    _queue = None
+
+
+class SubQueueProperty(queue.SimpleQueue):
+    @property
+    def _queue(self):
+        return "mine"
+
+
+class SubQueueCls(queue.SimpleQueue):
+    def __init__(self, *, cls):
+        super().__init__()
+        self.c = cls
+
+
+class InitDescriptor:
+    def __get__(self, obj, typ=None):
+        return object.__init__ if obj is None else (lambda n: None)
+
+
+class SubQueueInitDescriptor(queue.SimpleQueue):
+    __init__ = InitDescriptor()
+
+
+class InitMixin:
+    def __init__(self, n):
+        self.n = n
+
+
+class SubQueueMixin(queue.SimpleQueue, InitMixin):
+    pass
+
+
+class OtherQueue:
+    log = []
+    _queue = property(lambda self: None, lambda self, v: OtherQueue.log.append(v))
+
+
+class InvalidName:
+    def __eq__(self, other):
+        raise RuntimeError("compared")
+    __hash__ = None
+
+
+sf = SubQueueField()
+sf.put(7)
+print("SubQueueField", sf.get(), sf._queue)
+sp = SubQueueProperty()
+sp.put(7)
+print("SubQueueProperty", sp.get(), sp._queue)
+sc = SubQueueCls(cls=4)
+sc.put(1)
+sc.put(2)
+print("SubQueueCls", sc.c, sc.get(), sc.get())
+show("SimpleQueue(cls=4)", lambda: queue.SimpleQueue(cls=4))
+show("SimpleQueue(3, cls=4)", lambda: queue.SimpleQueue(3, cls=4))
+show("SimpleQueue.__new__()", lambda: queue.SimpleQueue.__new__())
+show("SimpleQueue.__new__(3)", lambda: queue.SimpleQueue.__new__(3))
+show("SimpleQueue.__new__(OtherQueue)", lambda: queue.SimpleQueue.__new__(OtherQueue))
+print("OtherQueue setter calls", OtherQueue.log)
+show("SimpleQueue.__new__ init descriptor", lambda: type(queue.SimpleQueue.__new__(SubQueueInitDescriptor, 4)).__name__)
+show("SubQueueMixin(5)", lambda: SubQueueMixin(5).n)
+sq = queue.SimpleQueue()
+show("SimpleQueue __setattr__ keywords", lambda: sq.__setattr__(name="foo", value=2))
+show("SimpleQueue __setattr__ ()", lambda: sq.__setattr__())
+show("SimpleQueue __setattr__ 3", lambda: sq.__setattr__("foo", 1, 2))
+show("SimpleQueue __delattr__ keywords", lambda: sq.__delattr__(name="foo"))
+show("SimpleQueue __delattr__ 2", lambda: sq.__delattr__("foo", 1))
+show("SimpleQueue __delattr__ invalid name", lambda: sq.__delattr__(InvalidName()))
+for name in ("__dict__", "__name__", "__mro__", "__qualname__", "__weakref__", "__module__", "__init__"):
+    show("SimpleQueue set " + name, lambda: setattr(sq, name, 1))
+    show("SimpleQueue del " + name, lambda: delattr(sq, name))
+for f in (lambda: setattr(sq, "x", 1), lambda: delattr(sq, "x")):
+    try:
+        f()
+    except AttributeError as e:
+        print("SimpleQueue error fields", e.name, e.obj is sq)
+print("SimpleQueue __slots__", hasattr(queue.SimpleQueue, "__slots__"))
 # (blake2's argument conversion: ints by __index__ within C's types, flags by their truth, contiguous buffers)
 show("blake2b index", lambda: hashlib.blake2b(digest_size=Three()).hexdigest())
 show("blake2s fanout index", lambda: hashlib.blake2s(fanout=Three(), depth=Three(), node_depth=Three(), inner_size=Three(), leaf_size=Three(), node_offset=Three()).hexdigest()[:16])
