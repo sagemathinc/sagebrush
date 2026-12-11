@@ -28,3 +28,25 @@ for name, src in (("list", lambda: [10, 20]), ("tuple", lambda: (10, 20)), ("ran
         g = g2(src()); next(g); return g.send(None), list(g)
     show("2 send None " + name, d)
 show("tuple iterator type", lambda: (type(iter((1, 2))).__name__, type(iter(())).__name__, type(iter([1])).__name__))
+# (round 1: yield from's result the StopIteration's stored value, never a subclass's value property; a value assigned
+# after construction is the stored one)
+class EndP(StopIteration):
+    @property
+    def value(self): return "property"
+class EndR(StopIteration):
+    @property
+    def value(self): raise ValueError("value property ran")
+class Raiser:
+    def __init__(self, e): self.e = e
+    def __iter__(self): return self
+    def __next__(self): raise self.e
+def delegate(src):
+    yield (yield from src)
+def reassigned():
+    e = StopIteration('original'); e.value = 'changed'
+    return e
+show("5 value property", lambda: (next(delegate(Raiser(EndP("stored")))), next(delegate(Raiser(EndR("stored")))), next(delegate(Raiser(reassigned())))))
+def thrown():
+    g = delegate([1, 2]); next(g)
+    return g.throw(EndP("stored"))
+show("5 value property, thrown in", thrown)

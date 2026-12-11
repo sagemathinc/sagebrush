@@ -16,3 +16,5 @@
 2 throw value iter ValueError v 
 2 send None iter (20, [])
 tuple iterator type ('tuple_iterator', 'tuple_iterator', 'list_iterator')
+5 value property ('stored', 'stored', 'changed')
+5 value property, thrown in 'stored'

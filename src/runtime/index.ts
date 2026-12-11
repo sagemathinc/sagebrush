@@ -291,7 +291,9 @@ export function yieldFrom(x: any): any {
   const it = O.iter(x);
   if (it instanceof O.GenIter) return O.delegateTo(it.g);
   const target = it instanceof O.ProtoIter ? it.o : it;
-  const stop = (e: any) => ({ done: true, value: Obj.getattr(e, "value", null) });
+  const plain = it instanceof O.ListIter && Array.isArray(x) && ((x as any).$cls === undefined);
+  // (the StopIteration's stored value, as CPython reads its value field: never a subclass's value property)
+  const stop = (e: any) => ({ done: true, value: Object.prototype.hasOwnProperty.call(e, "value") ? (e.value ?? null) : null });
   const step = (f: () => any) => {
     try {
       return { done: false, value: f() };
@@ -309,6 +311,14 @@ export function yieldFrom(x: any): any {
     next(v: any) {
       if (v !== undefined && v !== null) return step(() => Obj.callObj(Obj.getattr(target, "send"), [v]));
       if (it instanceof O.ProtoIter) return step(() => it.nx(it.o));
+      // (a list's or tuple's own iterator, which never raises: stepped directly, a long list's delegation at the
+      // speed of the native yield*)
+      if (plain) {
+        const r = it.$next();
+        if (r !== Obj.DONE) return { done: false, value: r };
+        adaptor.live = false;
+        return { done: true, value: null };
+      }
       return step(() => {
         O.lastStop.e = null;
         const r = it.$next();
