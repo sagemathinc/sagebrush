@@ -1083,6 +1083,21 @@ impl Drop for AccGuard<'_> {
     }
 }
 
+/// Frees this thread's ACC when dropped (also on an unwind): a check run
+/// inline on the calling thread (one thread, or one pair) would otherwise
+/// keep its columns' accumulators for the rest of that thread's life.
+struct AccRelease;
+
+impl Drop for AccRelease {
+    fn drop(&mut self) {
+        let _ = ACC.try_with(|acc| {
+            if let Ok(mut acc) = acc.try_borrow_mut() {
+                *acc = vec![];
+            }
+        });
+    }
+}
+
 impl std::ops::Deref for AccGuard<'_> {
     type Target = Vec<BigInt>;
     fn deref(&self) -> &Vec<BigInt> {
@@ -1223,6 +1238,7 @@ fn spairs_reduce_to_zero(g: &[ZT], pairs: &[(usize, usize, u64)], pk: Packing, o
             true
         })
     };
+    let _release = AccRelease;
     Ok(crate::run_parallel(crate::threads(), pairs, check).into_iter().all(|ok| ok))
 }
 
@@ -1321,6 +1337,22 @@ mod tests {
             assert_eq!(acc[2], BigInt::from(3));
             acc[2] = BigInt::zero();
         });
+    }
+
+    #[test]
+    fn a_check_on_the_calling_thread_frees_the_accumulator() {
+        // (#7978: one pair runs inline, on this thread; its accumulator must
+        // not stay live after the check, as a worker's goes with the worker)
+        let fs: Vec<QPoly> = ["1,0,0,0:1;0,1,0,0:2;0,0,1,0:2;0,0,0,1:2;0,0,0,0:-1", "2,0,0,0:1;0,2,0,0:2;0,0,2,0:2;0,0,0,2:2;1,0,0,0:-1", "1,1,0,0:2;0,1,1,0:2;0,0,1,1:2;0,1,0,0:-1", "0,2,0,0:1;1,0,1,0:2;0,1,0,1:2;0,0,1,0:-1"].iter().map(|s| q(4, s)).collect();
+        let o = Order::DegRevLex;
+        let pk = Packing { n: 4, bits: 8 };
+        let gz: Vec<ZT> = groebner_q(&fs, o).unwrap().iter().map(|f| to_zt(&crate::sparse::to_q(f, o).repack(8))).collect();
+        let pairs = gm_pairs(&pk, o, &gz.iter().map(|f| f[0].1).collect::<Vec<_>>());
+        assert!(!pairs.is_empty());
+        for p in &pairs {
+            assert!(spairs_reduce_to_zero(&gz, std::slice::from_ref(p), pk, o).unwrap());
+            ACC.with(|acc| assert_eq!(acc.borrow().capacity(), 0));
+        }
     }
 
     #[test]
