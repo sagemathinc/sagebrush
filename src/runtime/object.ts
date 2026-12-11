@@ -1985,6 +1985,32 @@ export function detachInstanceDict(o: any): void {
   instanceDicts.delete(o);
 }
 
+// (o.__dict__ = d, as CPython's: d becomes the instance's attribute dict, d's items its attributes, so the two stay one
+// (no copy). null when done; else why d cannot be shared, for the setter's refusal: the attribute storage takes str
+// keys only, and one dict cannot be two objects' attributes)
+export function adoptInstanceDict(o: any, d: PyDict): string | null {
+  if (instanceDicts.get(o) === d) return null;
+  if (typeOf(d) !== T.dict) return "it is a dict subclass";
+  if (d.$m instanceof AttrMap) return "it is already another object's attribute dict";
+  if (d.$m.constructor !== Map) return "it is a namespace's dict";
+  if (d.$buckets !== null || d.$orig !== null) return "it has a key that is not a plain str";
+  if (d.$it !== null && d.$it.shared) return "it is already another object's attribute dict";
+  if (d.$it !== null) return "it has been iterated (an iterator over it would not follow the attributes)";
+  for (const k of d.$m.keys()) {
+    if (typeof k !== "string") return "it has a key that is not a str";
+    if (!isAttrKey(o, k) || reservedName(k)) return `its key ${JSON.stringify(k)} cannot be an attribute here`;
+  }
+  const items = [...d.$m];
+  detachInstanceDict(o);
+  for (const k of attrNames(o)) delete o[k];
+  for (const [k, v] of items) putAttr(o, k, v);
+  (d as any).$m = new AttrMap(o);
+  d.$hasNum = false;
+  d.$nidx = null;
+  instanceDicts.set(o, d);
+  return null;
+}
+
 export function newDict(): PyDict {
   return new PyDict();
 }

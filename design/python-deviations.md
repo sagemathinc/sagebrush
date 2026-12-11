@@ -113,17 +113,22 @@ store.
 
 Ruling: December 10, 2026 (audit B1430).  Pinned by `test/python-deviations.test.ts`.
 
-## Assigning `__dict__` copies the dict
+## Assigning `__dict__` shares the dict or refuses
 
-An instance's attributes are a JavaScript object's properties, so `o.__dict__ = d` copies `d`'s items into the
-instance rather than making `d` its attribute dict: later changes to `d` don't reach the instance, and the instance's
-don't reach `d`.  (Making `d` the live attribute dict would need it to take non-str keys and to stay one dict when it
-is another instance's or a function's, which the attribute storage cannot.)  `vars(o)` and `o.__dict__` themselves
-are live, as CPython's.
+`o.__dict__ = d` makes `d` the instance's attribute dict, as CPython's: afterwards `o.__dict__ is d`, and a change on
+either side shows on the other.  An instance's attributes are a JavaScript object's properties, though, which take str
+keys only and belong to one object.  So a `d` that cannot be shared that way is refused with `NotImplementedError`,
+saying why, and the instance is left as it was: a dict subclass, a dict with a key that is not a plain str (or one
+that cannot be an attribute name), another object's attribute dict, or a dict that has been iterated (an iterator
+over it would not follow the attributes).  After sharing, storing a non-str key into `d` is a `TypeError`.  A copy is
+never made silently.
 
 | Input | CPython | Sagebrush |
 |---|---|---|
-| `d = {"x": 1}; o.__dict__ = d; d["y"] = 2; o.z = 3; d.popitem(), hasattr(o, "x"), hasattr(o, "y"), vars(o) is d` | `('z', 3), True, True, True` | `('y', 2), True, False, False` |
+| `class D(dict): pass; o.__dict__ = D(x=1)` | accepted | `NotImplementedError` (a dict subclass) |
+| `o.__dict__ = {1: 2}` | accepted | `NotImplementedError` (a key that is not a str) |
+| `d = {}; o.__dict__ = d; d[1] = 'one'` | accepted | `TypeError` |
 
-Ruling: pending (audit B1430 P1 #6; an adopting version regressed writes, function dicts and iterators, Codex round 1
-on #10540).  Pinned by `test/python-deviations.test.ts`.
+Ruling: December 11, 2026 (audit B1430 P1 #6: "follow CPython ... if the runtime really can't alias, refuse with a
+clear error and a documented difference; a silent copy is the one thing that's not OK").  Pinned by
+`test/python-deviations.test.ts` and `test/dict_audit_cases.py`.

@@ -43,6 +43,8 @@ test("attribute names that look like integers come first in an instance dict", (
   assert.equal(run("class C: pass\nc = C()\nv = vars(c)\nv['2'] = 2\nv['1'] = 1\nv['b'] = 3\nprint(list(v), v.popitem())"), "['1', '2', 'b'] ('b', 3)");
 });
 
-test("assigning __dict__ copies the dict: later changes on either side stay there", () => {
-  assert.equal(run("class C: pass\nc = C()\nd = {'x': 1}\nc.__dict__ = d\nd['y'] = 2\nc.z = 3\nprint(d.popitem(), hasattr(c, 'x'), hasattr(c, 'y'), vars(c) is d)"), "('y', 2) True False False");
+test("assigning __dict__ shares the dict, or refuses one it cannot share; never a copy", () => {
+  assert.equal(run("class C: pass\nc = C()\nd = {'x': 1}\nc.__dict__ = d\nd['y'] = 2\nc.z = 3\nprint(vars(c) is d, c.y, d['z'])"), "True 2 3");
+  assert.equal(run("class C: pass\nclass D(dict): pass\nc = C()\nc.keep = 1\nout = []\nfor v in (D(x=1), {1: 2}):\n    try:\n        c.__dict__ = v\n    except NotImplementedError:\n        out.append('refused')\nprint(out, c.keep)"), "['refused', 'refused'] 1");
+  assert.equal(run("class C: pass\nc = C()\nd = {}\nc.__dict__ = d\ntry:\n    d[1] = 'one'\nexcept TypeError:\n    print('TypeError')"), "TypeError");
 });

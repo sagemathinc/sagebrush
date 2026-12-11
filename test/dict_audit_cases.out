@@ -5,6 +5,10 @@ strsub del (1, ['y'])
 strsub pop (1, 'gone', 9, {'y': 2, 'q': 9})
 vars values [2, 3]
 vars items [('x', 2), ('y', 3)]
+alias (('z', 3), True, True, False, True, True, ['x', 'y'])
+alias del (False, {})
+own dict (True, 3)
+old dict iterator ([2], {'x': 2}, {})
 popitem hashes (1, ['hash'])
 popitem second hash (1, 0, ['hash'])
 % getitem 'override'
@@ -42,11 +46,7 @@ attr iter properties keys del a add d True True
 attr iter properties keys del b re-add b True True
 replaced dict iter plain 0 [('a', 1), ('b', 2)] [('a', 9), ('z', 7)]
 replaced dict iter plain 1 [('a', 1), ('b', 2)] [('a', 9), ('z', 7)]
-replaced dict iter subclass 0 [('a', 1), ('b', 2)] [('a', 9), ('z', 7)]
-replaced dict iter subclass 1 [('a', 1), ('b', 2)] [('a', 9), ('z', 7)]
 1 second edit [('a', 1), 'a', ('d', 4), 'd', ('f', 6), 'f']
 5 detached writes ([2], {'x': 2})
 7 after rejected {'x': 2}
 8 pop once (7, 0, ['x'])
-4 iterators before assignment (('x', 2), 2)
-2 non-str key after assignment {1: 'one'}

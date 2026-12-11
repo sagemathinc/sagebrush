@@ -50,7 +50,25 @@ c.y = 3
 show("vars values", lambda: list(i))
 show("vars items", lambda: list(it))
 
-# (o.__dict__ = d copies d into the instance: design/python-deviations.md, "Assigning __dict__ copies the dict")
+# (o.__dict__ = d makes d the instance's dict, as CPython's: no copy)
+class C:
+    pass
+
+
+def a1():
+    c = C(); c.old = 0; d = {"x": 1}; c.__dict__ = d; d["y"] = 2; c.z = 3
+    return d.popitem(), hasattr(c, "x"), hasattr(c, "y"), hasattr(c, "old"), vars(c) is d, c.__dict__ is d, sorted(d)
+show("alias", a1)
+def a2():
+    c = C(); d = {"x": 1}; c.__dict__ = d; del c.x; return "x" in d, d
+show("alias del", a2)
+def a3():
+    c = C(); d = vars(c); c.__dict__ = d; d["x"] = 3; return vars(c) is d, c.x
+show("own dict", a3)
+def a4():
+    o = C(); o.x = 1; old = vars(o); it = iter(old.values()); o.__dict__ = {}; old['x'] = 2; return list(it), old, vars(o)
+show("old dict iterator", a4)
+
 
 log = []
 
@@ -188,7 +206,8 @@ class DSub(dict):
     pass
 
 
-for label, new in (("plain", lambda: {"p": 3}), ("subclass", lambda: DSub(p=3))):
+# (a dict subclass is refused here: design/python-deviations.md, "Assigning __dict__ shares the dict or refuses")
+for label, new in (("plain", lambda: {"p": 3}),):
     for start in (0, 1):
         o = O()
         o.a, o.b = 1, 2
@@ -202,7 +221,7 @@ for label, new in (("plain", lambda: {"p": 3}), ("subclass", lambda: DSub(p=3)))
 
 
 # Codex round 1 rows: a second same-size edit, writes to a dict replaced since, a refused key leaving nothing behind,
-# pop comparing once, and dicts assigned to __dict__ keeping their own iterators and keys.
+# pop comparing once (an iterated dict or a non-str key under __dict__ assignment: the documented refusals).
 class C:
     pass
 
@@ -235,10 +254,3 @@ show("7 after rejected", c7)
 def c8():
     calls.clear(); d = {S('x'): 7}; r = d.pop('x', 'missing'); return r, len(d), calls
 show("8 pop once", c8)
-def c4():
-    o = C(); d = {'x': 1}; a = iter(d.items()); b = reversed(d.values()); o.__dict__ = d; d['x'] = 2
-    return next(a), next(b)
-show("4 iterators before assignment", c4)
-def c2():
-    o = C(); d = {}; o.__dict__ = d; d[1] = 'one'; return d
-show("2 non-str key after assignment", c2)
