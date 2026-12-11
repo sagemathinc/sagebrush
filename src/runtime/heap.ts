@@ -11,15 +11,18 @@ import { fullGc } from "./gc";
 // Node 24 what the VMs refused.  Without the flag, a limit of at most 1 GiB
 // is taken as a third old space, a larger one less 256 MiB; Chrome's
 // jsHeapSizeLimit likewise; a nominal 1 GiB when the host cannot say.
+// As Node applies them: NODE_OPTIONS first, then the command line, the last
+// one winning, so a command-line flag overrides NODE_OPTIONS (#6674).
 function oldSpaceFlag(): number | null {
   const g: any = globalThis;
-  const args = [...(g.process?.execArgv ?? []), ...String(g.process?.env?.NODE_OPTIONS ?? "").split(/\s+/)];
   let mib: number | null = null;
-  for (let i = 0; i < args.length; i++) {
-    const m = /^--max[-_]old[-_]space[-_]size(?:=(\d+))?$/.exec(String(args[i]));
-    if (m) {
-      const v = Number(m[1] ?? args[i + 1]);
-      if (Number.isFinite(v) && v > 0) mib = v;
+  for (const args of [String(g.process?.env?.NODE_OPTIONS ?? "").split(/\s+/), [...(g.process?.execArgv ?? [])]]) {
+    for (let i = 0; i < args.length; i++) {
+      const m = /^--max[-_]old[-_]space[-_]size(?:=(\d+))?$/.exec(String(args[i]));
+      if (m) {
+        const v = Number(m[1] ?? args[i + 1]);
+        if (Number.isFinite(v) && v > 0) mib = v;
+      }
     }
   }
   return mib === null ? null : mib * 2 ** 20;

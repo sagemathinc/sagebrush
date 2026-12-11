@@ -366,3 +366,28 @@ C._set_sources()
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// --max-old-space-size as Node applies it (#6674): NODE_OPTIONS first, then
+// the command line, the last flag winning, so the command line's overrides
+// NODE_OPTIONS' (before, NODE_OPTIONS' 32 MiB was taken over the command
+// line's 256 MiB)
+test("the heap figure from --max-old-space-size: the command line's over NODE_OPTIONS', the last one in each", () => {
+  const MiB = 2 ** 20;
+  const out = execFileSync(process.execPath, ["--max-old-space-size=256", CLI, "-c", "print(__import__('_capacity').heap_figure())"], {
+    encoding: "utf8", timeout: 120000, env: { ...process.env, NODE_OPTIONS: "--max-old-space-size=32" },
+  });
+  assert.equal(Number(out.trim()), 256 * MiB);
+  const HEAP = JSON.stringify(require.resolve("../src/runtime/heap"));
+  for (const [opts, argv, want] of [
+    ["--max-old-space-size=256", ["--max-old-space-size=96"], 96],
+    ["--max-old-space-size=64", ["--max-old-space-size=256", "--max_old_space_size=128"], 128],
+    ["--max-old-space-size=256 --max_old_space_size=64", [], 64],
+    ["--max-old-space-size=128", [], 128],
+    ["", ["--max-old-space-size=96"], 96],
+  ] as [string, string[], number][]) {
+    const got = execFileSync(process.execPath, [...argv, "-e", `console.log(require(${HEAP}).heapLimit())`], {
+      encoding: "utf8", env: { ...process.env, NODE_OPTIONS: opts },
+    });
+    assert.equal(Number(got.trim()), want * MiB, `NODE_OPTIONS=${JSON.stringify(opts)} ${argv.join(" ")}`);
+  }
+});

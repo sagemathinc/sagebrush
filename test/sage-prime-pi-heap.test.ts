@@ -9,10 +9,9 @@ import { join } from "node:path";
 const CLI = join(__dirname, "..", "src", "cli.js");
 
 test("prime_pi with a 32 MiB heap figure: the sieve's answers where the engine's tables are not admitted", () => {
-  // (the heap figure from NODE_OPTIONS, 32 MiB; the process itself 256 MiB, so that it loads: Codex's reproduction)
-  const out = execFileSync(process.execPath, ["--max-old-space-size=256", CLI, "--sage", "-c", "print([prime_pi(n) for n in (999, 1000, 7919, 10^5)])"], {
-    encoding: "utf8",
-    env: { ...process.env, NODE_OPTIONS: "--max-old-space-size=32" },
-  });
+  // (the heap figure patched to 32 MiB, as test/combinat-stack-guard.test.ts does; the process itself 256 MiB, so
+  // that it loads: Codex's reproduction)
+  const src = "import _capacity\n_capacity.heap_figure = lambda: 32 * 2^20\nprint([prime_pi(n) for n in (999, 1000, 7919, 10^5)])";
+  const out = execFileSync(process.execPath, ["--max-old-space-size=256", CLI, "--sage", "-c", src], { encoding: "utf8" });
   assert.equal(out.trim(), "[168, 168, 1000, 9592]");
 });
