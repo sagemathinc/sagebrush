@@ -44,6 +44,17 @@ const INCOMPLETE: [string, number, string, number][] = [
   ["f('a\\", 1, "f('a\\", 2],
   ["s = 'a\\\nb\\", 1, "s = 'a\\", 4],
   ["x = 1 + \\\n", 1, "x = 1 + \\", 9],
+  // (the input ends inside a continued line, whatever else it lacks: a header, a lambda's body, a string in a header or
+  //  a default value, a try's handler; a cell that would run but for its last backslash)
+  ["if True \\\n", 1, "if True \\", 9],
+  ["x = lambda \\\n", 1, "x = lambda \\", 12],
+  ["print(42) \\\n", 1, "print(42) \\", 11],
+  ["if 'a\\", 1, "if 'a\\", 3],
+  ["def f(x='a\\", 1, "def f(x='a\\", 8],
+  ["try:\n    s = 'a\\", 2, "s = 'a\\", 4],
+  ["x = (f\"{\"(\"}\", 'a\\", 1, "x = (f\"{\"(\"}\", 'a\\", 15],
+  ["x = (1 + \\", 1, "x = (1 + \\", 10],
+  ["x = (1 # c \\", 1, "x = (1 # c \\", 12],
 ];
 
 test("notebook: a cell whose input stops too soon raises _IncompleteInputError at its last line's end", async () => {
@@ -56,6 +67,10 @@ test("notebook: a cell whose input stops too soon raises _IncompleteInputError a
   }
   // (nothing ran: a cell printing first and ending incomplete prints nothing, as IPython)
   assert.equal((await run("print(1)\ndef f():")).ename, "_IncompleteInputError");
+  assert.equal((await run("y6452 = 42 \\\n")).ename, "_IncompleteInputError");
+  assert.equal((await run("y6452")).ename, "NameError");
+  // (a line break after a backslash's line break ends it: the cell is complete and runs)
+  assert.deepEqual([(await run("print(42) \\\n\n")).ename, (await run("x = 1  # c \\\n")).ename], [null, null]);
 });
 
 test("notebook: more incomplete shapes, and code wrong before or inside an unfinished part keeps its own error (IPython 9.15)", async () => {
@@ -64,7 +79,8 @@ test("notebook: more incomplete shapes, and code wrong before or inside an unfin
     "try:\n    pass", "def f():\n    if x:", "x = [1,\n 2", "if x:\n    pass\nelif y:", "x = 1 \\", "lambda: (", "f(a,\n  b,", "try:",
     "x = {1:", "x = [i for i in", "x = (1 +", "def f(x=", "x = f\"{1 +", "class A(B", "if (a and", "f(x)(", "d = {\"a\": [1,",
     "s = \"hello\\", "s = b'a\\", "s = rb'a\\", "x = [1, 'a\\", "s = 'a'\nt = 'b\\", "if x:\n    s = 'a\\", "s = 'a\\\\\\", "s = 'hello\\\n",
-    "s = 'hello\\\r\n", "f('a\\\n"]) {
+    "s = 'hello\\\r\n", "f('a\\\n", "print(42) \\\r\n", "return 1 \\\n", "def f():\n    return 1 \\\n", "x = [1,\n 2 \\", "@dec \\", "for x in \\",
+    "x = 1; \\", "print(1)\nx = 1 +\\\n"]) {
     assert.equal((await run(code)).ename, "_IncompleteInputError", JSON.stringify(code));
   }
   for (const [code, ename, evalue] of [["@", "SyntaxError", "invalid syntax"], ["@dec +", "SyntaxError", "invalid syntax"], ["x = (1 2", "SyntaxError", "'(' was never closed"],
@@ -73,7 +89,7 @@ test("notebook: more incomplete shapes, and code wrong before or inside an unfin
     ["s = f'a\\", "SyntaxError", "unterminated f-string literal (detected at line 1)"], ["s = t'a\\", "SyntaxError", "unterminated t-string literal (detected at line 1)"],
     ["s = 'a\\\\", "SyntaxError", "unterminated string literal (detected at line 1)"], ["s = 'a\\\nb", "SyntaxError", "unterminated string literal (detected at line 2)"],
     ["s = 'hello\\\n\n", "SyntaxError", "unterminated string literal (detected at line 2)"], ["x = 1 +\ns = 'a\\", "SyntaxError", "unterminated string literal (detected at line 2)"],
-    ["x = 1 + \\\n\n", "SyntaxError", "invalid syntax"]] as const) {
+    ["x = 1 + \\\n\n", "SyntaxError", "invalid syntax"], ["if True \\\n\n", "SyntaxError", "expected ':'"], ["x = 1 +\ny = 2 \\", "SyntaxError", "invalid syntax"]] as const) {
     const r = await run(code);
     assert.deepEqual([r.ename, (r.evalue ?? "").replace(/ \(<cell>, line \d+\)$/, "")], [ename, evalue], JSON.stringify(code));
   }

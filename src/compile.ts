@@ -69,9 +69,9 @@ export function compile(source: string, filename: string, moduleName: string, ev
 
 /** A notebook cell's syntax error that says only that its input stopped too soon (IPython 9 on CPython 3.14 compiles a
  * cell with incomplete input allowed): CPython's _IncompleteInputError, "incomplete input".  The cell is incomplete
- * when one of the shortest ways to go on makes it valid Python: the brackets left open closed, a triple-quoted string
+ * when one of the shortest ways to go on makes it valid Python, or ends inside a line continued by its backslash: the brackets left open closed, a triple-quoted string
  * ended, a block given its body (`pass`), a decorator given its `def`, a `try` its `finally`, a line continued after
- * its backslash, a single-quoted string after the backslash ending its line.  Code wrong in itself (`x = 1 +`,
+ * its backslash.  Code wrong in itself (`x = 1 +`,
  * `x = (1 2`, `@`) stays the cell's own error.  Reported on the cell's last line (one line break dropped, as IPython
  * reads a cell) one past its end in code points, an unterminated string at its start.  Null for any other error. */
 export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptions = {}): PySyntaxError | null {
@@ -85,8 +85,9 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
       return false;
     }
   };
-  // (a cell that parses is complete: its error is the compiler's, `return` outside a function say, and stays)
-  if (parses(body)) return null;
+  // (a cell that parses is complete: its error is the compiler's, `return` outside a function say, and stays; read
+  //  as IPython reads it, its one line break added only when it has none: `print(1) \` and a line break isn't)
+  if (parses(body.endsWith("\n") ? body.slice(0, -1) : body)) return null;
   const lines = body.replace(/\n$/, "").split("\n");
   const lastText = [...lines].reverse().find((l) => l.trim() !== "") ?? "";
   const indent = (l: string) => /^[ \t]*/.exec(l)![0];
@@ -106,10 +107,20 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
   // (so does a single-quoted string, `s = 'abc\`, as CPython's tokenizer reads it; an f- or t-string so left stays
   //  CPython's SyntaxError)
   const single = /^unterminated string literal/.test(e.msg) && cont !== null;
-  if (single) {
+  let continued = false;
+  if (cont !== null) {
     const at = body.split("\n")[e.lineno - 1] ?? "";
-    const q = /^[A-Za-z]*(['"])/.exec([...at].slice(Math.max(0, (e.offset ?? 1) - 1)).join(""));
-    if (q) { const b = cont + "\n" + q[1]; tries.push(b + openBrackets(b)); }
+    const q = single ? /^[A-Za-z]*(['"])/.exec([...at].slice(Math.max(0, (e.offset ?? 1) - 1)).join("")) : null;
+    // (CPython's tokenizer meets the input's end inside the continued line, so the input is incomplete when the parser
+    //  took everything before it, whatever it still lacks (`if True \`, `def f(x='a\`): the line ended there, the
+    //  string closed and the brackets left open closed, the parser stops only past the continued line)
+    const b = cont + "\n" + (q ? q[1] : ""), n = cont.split("\n").length;
+    try {
+      parse(b + openBrackets(b) + "\n", "<incomplete>", "exec", opts);
+      continued = true;
+    } catch (x) {
+      continued = x instanceof PySyntaxError && x.lineno > n;
+    }
   }
   if (closers) {
     // (a bracket left open may also be missing its last value, a header after it its body: `x = (1 +`, `def f(x=`,
@@ -144,7 +155,7 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
     }
     for (const l of open) tries.push(body + "\n" + indent(l) + "finally:\n" + indent(l) + "    pass", body + "\n" + ind + "    pass\n" + indent(l) + "finally:\n" + indent(l) + "    pass");
   }
-  if (!tries.some(parses)) return null;
+  if (!continued && !tries.some(parses)) return null;
   const cp = (s: string) => [...s].length;
   if ((triple || single) && e.lineno >= 1) {
     const line = norm.split("\n")[e.lineno - 1] ?? "";
@@ -501,6 +512,9 @@ R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: Com
   let compiled: Compiled;
   try {
     compiled = compile(src, filename, "__main__", evalMode, mode === "cell" ? "cell" : mode === "single", opts);
+    // (a cell typed with a line break after its last backslash, `print(1) \` and a line break, is read as IPython reads
+    //  it, its line break not doubled: the continued line never ends, and the cell is incomplete input)
+    if (mode === "cell" && /\\(\r?\n|\r)(\r?\n|\r)$/.test(src)) parse(src.replace(/(\r?\n|\r)$/, ""), filename, "exec", opts);
     if (mode === "check-single") checkSingle(src, filename, opts);
   } catch (e) {
     if (e instanceof PySyntaxError) throw syntaxError((mode === "cell" && incompleteCell(e, src, opts)) || e);
