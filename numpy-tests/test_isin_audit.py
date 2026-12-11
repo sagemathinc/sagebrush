@@ -95,3 +95,22 @@ def put(v):
     return r
 s(lambda: put(o(None, 1, 'a')))
 s(lambda: put(np.array(['', 'a', 'False'])))
+# concatenate converts each operand once: a sequence's __array__ is called once, as NumPy's
+batches = iter([1, 2])
+class Batch(list):
+    def __array__(self, dtype=None, copy=None):
+        return np.array([next(batches)], dtype=dtype)
+s(lambda: np.concatenate((Batch(), [3])))
+calls = []
+class Counted(list):
+    def __array__(self, dtype=None, copy=None):
+        calls.append(1)
+        return np.array([5.5], dtype=dtype)
+for args in (lambda: ((Counted(), [3]),), lambda: (([Counted()], [[3]]),), lambda: ((Counted(), np.array([1, 2])),),
+             lambda: ((Counted(), Counted()), None)):
+    calls.clear()
+    s(lambda: np.concatenate(*args()))
+    print(len(calls))
+s(lambda: np.concatenate(([1, 2], [3.5])))
+s(lambda: np.concatenate(([True], [2])))
+s(lambda: np.concatenate(([[1, 2]], [[3, 4]]), axis=1))

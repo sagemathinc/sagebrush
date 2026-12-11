@@ -6821,11 +6821,13 @@ newBuiltinModule("_numpy", (m) => {
   fn("matmul", (a: any, b: any) => matmul(a, b));
   fn("concatenate", (arrays: any, axis: any = 0) => {
     // (a sequence whose array is an object array, [None] say, is that object array, as np.asarray makes it; not
-    // bytes, which NumPy's 'S' dtype, not here yet, would promote as strings)
+    // bytes, which NumPy's 'S' dtype, not here yet, would promote as strings; a numeric array is kept too, so an
+    // __array__ in the sequence is called once, as NumPy's)
     const given = O.toArray(arrays), anyObj = given.some(isO);
     const xs = given.map((x: any) => {
       if (anyObj || anyArray(x) || !isSeq(x) || strArg(x)) return x;
-      const r = fromPy(x, null, undefined, true);
+      const r: any = fromPy(x, null, undefined, true);
+      if (r instanceof NDArray) return r;
       return r instanceof ObjArray && !r.data.some((v: any) => v instanceof Obj.PyBytes) ? r : x;
     });
     // (an object array among them: an object array of every element, as NumPy's)
