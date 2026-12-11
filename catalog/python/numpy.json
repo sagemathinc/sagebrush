@@ -3568,5 +3568,41 @@
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.nextafter",
+    "kind": "function",
+    "signature": "(x1, x2, out=None)",
+    "summary": "The next floating-point value after x1 towards x2, elementwise, in float32 or float64 as NumPy's loop picks.",
+    "examples": [
+      {
+        "code": "np.nextafter(np.float32(1), 2.0)",
+        "expected": "np.float32(1.0000001)\n"
+      }
+    ],
+    "differs": [
+      "Computed on the operands' bits, as NumPy 2.5.1's (a NaN's sign and payload kept), with its dtypes, out= checks and np.errstate errors (overflow, underflow, a signalling NaN's invalid).",
+      "float16 is refused: bool, int8 and uint8 operands (NumPy's float16 loop) raise NotImplementedError. The ufunc keywords (where=, casting=, dtype=, order=, subok=, signature=) raise NotImplementedError, and it is a function, not a ufunc object (no .reduce or .outer)."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.spacing",
+    "kind": "function",
+    "signature": "(x, out=None)",
+    "summary": "The distance from x to the adjacent floating-point value away from zero, with x's sign, elementwise.",
+    "examples": [
+      {
+        "code": "np.spacing(np.float32(1))",
+        "expected": "np.float32(1.1920929e-07)\n"
+      }
+    ],
+    "differs": [
+      "As NumPy 2.5.1's for float32 and float64, bit for bit: a zero gives the smallest subnormal, an infinity NaN, the largest finite value an infinity (overflow), a NaN itself; np.errstate errors as NumPy's.",
+      "float16 is refused: bool, int8 and uint8 operands (NumPy's float16 loop) raise NotImplementedError. The ufunc keywords (where=, casting=, dtype=, order=, subok=, signature=) raise NotImplementedError, and it is a function, not a ufunc object."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
   }
 ]
