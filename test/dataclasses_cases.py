@@ -595,5 +595,36 @@ def k4(format):
 """, g), g["k4"])[1])({"__builtins__": {k: v for k, v in vars(_bi).items() if k != "__name__"}})
 for _n in ("k1", "k2", "k3", "k4", "k5"):
     show("d6292 " + _n, lambda: call_annotate_function(_g6292b[_n], Format.FORWARDREF))
-for _n in ("k1", "k3", "k4", "k5"):
+for _n in ("k3", "k4"):
     show("d6292 STRING " + _n, lambda: call_annotate_function(_g6292b[_n], Format.STRING))
+# ---- the second run (and STRING's) still reads what the function stored with `global`, and a class factory it calls
+# its own globals (PR #10643 review round 2)
+_g6292c = {"ordinary_value": 9}
+exec("""
+def make():
+    class K:
+        value = ordinary_value
+    return K
+def m1(format, make=make):
+    if format > 2: raise NotImplementedError
+    return {'x': make().value}
+def m2(format, make=make, n=[0]):
+    if format > 2: raise NotImplementedError
+    n[0] += 1
+    if n[0] == 1: raise ValueError('first run')
+    return {'x': make().value}
+def m3(format):
+    if format > 2: raise NotImplementedError
+    global marker
+    marker = 7
+    class C:
+        try:
+            value = marker == 7
+        except NameError:
+            value = False
+    return {'x': C.value}
+""", _g6292c)
+show("e6292 STRING m1", lambda: call_annotate_function(_g6292c["m1"], Format.STRING))
+show("e6292 m2", lambda: call_annotate_function(_g6292c["m2"], Format.FORWARDREF))
+show("e6292 STRING m3", lambda: call_annotate_function(_g6292c["m3"], Format.STRING))
+show("e6292 m3", lambda: call_annotate_function(_g6292c["m3"], Format.FORWARDREF))

@@ -122,7 +122,9 @@ d6292 k2 {'x': 'len'}
 d6292 k3 {'x': ForwardRef('Missing')}
 d6292 k4 {'x': 'builtins'}
 d6292 k5 {'x': 9}
-d6292 STRING k1 {'x': 'caught'}
 d6292 STRING k3 {'x': 'Missing'}
 d6292 STRING k4 {'x': 'builtins'}
-d6292 STRING k5 NameError name 'marker' is not defined
+e6292 STRING m1 {'x': '9'}
+e6292 m2 {'x': 9}
+e6292 STRING m3 {'x': 'True'}
+e6292 m3 {'x': True}
