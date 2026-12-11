@@ -246,53 +246,121 @@ class BinaryFile(_Mixin, io.BytesIO):
 class _StreamRaw(io.RawIOBase):
     # (a FIFO's or a character device's host descriptor, read as the bytes come, as CPython's FileIO: open() reads
     # it whole at open no more, which waited for the writer to close, or for ever (#6547); src/runtime/modules.ts's
-    # _fs.open_stream)
-    def __init__(self, fd, name, own):
-        self._fd = fd
+    # _fs.open_stream. A path's descriptor is opened at the first read and closed at its end, so that an open() never
+    # closed holds none past its end, with no reference counting to close it (#10952); a terminal's is held, as a
+    # descriptor given is)
+    def __init__(self, name, fd, seekable, tty, closefd):
         self.name = name
         self.mode = "rb"
-        self._own = own
+        self.closefd = closefd
+        self._fd = fd
+        self._lazy = fd is None
+        self._ended = False
+        self._seekable = seekable
+        self._tty = tty
+
+    def _closed_check(self):
+        if self.closed:
+            raise ValueError(_PLAIN)
 
     def readable(self):
-        self._checkClosed()
+        self._closed_check()
         return True
 
+    def seekable(self):
+        self._closed_check()
+        return self._seekable
+
+    def isatty(self):
+        self._closed_check()
+        return self._tty
+
     def readinto(self, b):
-        self._checkClosed()
-        m = memoryview(b).cast("B")
+        # (a buffer it can't write is refused before anything is read, as CPython's)
+        try:
+            m = memoryview(b)
+        except TypeError:
+            m = None
+        if m is None or m.readonly:
+            raise TypeError("readinto() argument 1 must be read-write bytes-like object, not %s" % type(b).__name__)
+        m = m.cast("B")
+        self._closed_check()
+        if not len(m) or self._ended:
+            return 0
+        if self._fd is None:
+            self._fd = _fs.stream_open(self.name)
         data = _fs.read_fd(self._fd, len(m))
+        if data is None:
+            return None
         m[: len(data)] = data
+        if not data and self._lazy:
+            self._ended = True
+            fd, self._fd = self._fd, None
+            _fs.close_fd(fd, True)
         return len(data)
 
+    def seek(self, pos, whence=0):
+        # (a device that seeks, as /dev/zero, is always at 0; a pipe or a terminal doesn't: ESPIPE, as lseek says)
+        self._closed_check()
+        if not self._seekable:
+            raise OSError(29, "Illegal seek")
+        if whence not in (0, 1, 2):
+            raise OSError(22, "Invalid argument")
+        return 0
+
+    def tell(self):
+        return self.seek(0, 1)
+
     def fileno(self):
-        self._checkClosed()
+        # (asked for, the descriptor is the program's to use: opened if it isn't yet, and kept to the close)
+        self._closed_check()
+        if self._fd is None:
+            self._fd = _fs.stream_open(self.name)
+        self._lazy = False
         return self._fd
 
     def close(self):
         if not self.closed:
             self.closed = True
-            _fs.close_fd(self._fd, self._own)
+            if self._fd is not None:
+                _fs.close_fd(self._fd, self.closefd)
+
+    def __repr__(self):
+        if self.closed:
+            return "<_io.FileIO [closed]>"
+        return "<_io.FileIO name=%r mode='rb' closefd=%r>" % (self.name, self.closefd)
 
 
-_Reader = None
+# (its type's name and module, CPython's raw file's: repr and type() say FileIO)
+_StreamRaw.__name__ = _StreamRaw.__qualname__ = "FileIO"
+_StreamRaw.__module__ = "_io"
 
 
-def _stream(fd, file, mode, encoding, errors, newline, own):
-    # (CPython's open() of it: a BufferedReader, under a TextIOWrapper in text mode, its mode open()'s own; made at
-    # the first, as io's BufferedReader loads _io_text then)
-    global _Reader
-    if _Reader is None:
-        class BufferedReader(io.BufferedReader):
-            def __repr__(self):
-                return "<_io.BufferedReader name=%r>" % (self.name,)
+def _stream(s, file, mode, buffering, encoding, errors, newline, closefd):
+    # (CPython's open() of it: a BufferedReader, under a TextIOWrapper in text mode, its mode open()'s own; with
+    # buffering=0 the raw file itself; a terminal's text line buffered)
+    fd, seekable, tty = s
+    raw = _StreamRaw(file, fd, seekable, tty, closefd or not isinstance(file, int))
+    try:
+        binary = "b" in mode
+        if buffering == 1 and binary:
+            import warnings
 
-        _Reader = BufferedReader
-    f = _Reader(_StreamRaw(fd, file, own))
-    if "b" in mode:
-        return f
-    t = io.TextIOWrapper(f, encoding or "utf-8", errors, newline)
-    t.mode = mode
-    return t
+            warnings.warn("line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used", RuntimeWarning, 3)
+            buffering = -1
+        if buffering == 0:
+            if binary:
+                return raw
+            raise ValueError("can't have unbuffered text I/O")
+        f = io.BufferedReader(raw, buffering if buffering > 1 else io.DEFAULT_BUFFER_SIZE)
+        if binary:
+            return f
+        t = io.TextIOWrapper(f, encoding or "utf-8", errors, newline, buffering == 1 or (buffering < 0 and tty))
+        t.mode = mode
+        return t
+    except BaseException:
+        raw.close()
+        raise
 
 
 def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None, closefd=True, opener=None):
@@ -312,9 +380,9 @@ def open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None,
     if "x" in mode and _fs.exists(file):
         raise FileExistsError(17, "File exists", file)
     if "r" in mode and "+" not in mode:
-        fd = _fs.open_stream(file)
-        if fd is not None:
-            return _stream(fd, file, mode, encoding, errors, newline, closefd or not isinstance(file, int))
+        s = _fs.open_stream(file)
+        if s is not None:
+            return _stream(s, file, mode, buffering, encoding, errors, newline, closefd)
     if "r" in mode:
         data = _fs.read(file)
     else:

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { closeSync, constants, mkdtempSync, openSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -13,39 +13,61 @@ import { join } from "node:path";
 const CLI = __dirname + "/../src/cli.js";
 const HOLD = 1.5;
 
-// (a program's output, run with FIFO as argv[1]; the writer opens FIFO, waits HOLD seconds, then writes `data`
-// (and, for "stdin", the program's stdin is the pipe instead))
-function run(cmd: string, prog: string, data: Buffer, via: "fifo" | "stdin"): Promise<string> {
+// (a program's output, run with FIFO as argv[1]. "fifo": the writer opens FIFO, waits HOLD seconds, then writes
+// `data`, and is ended when the program ends, whatever it did (#10952: a program that failed before its open left the
+// writer waiting); "stdin": the program's stdin is a pipe, `first` written at once and `data` after HOLD seconds;
+// "nonblock": the program opens FIFO's read end non-blocking and prints "opened"; a writer then opens FIFO and says
+// "go" on the program's stdin; `data` is written when the program prints "ready", then the writer closed (a
+// descriptor given to a child is made blocking: libuv's); "none": nothing)
+type Via = "fifo" | "stdin" | "nonblock" | "none";
+function run(cmd: string, prog: string, data: Buffer, via: Via, first = Buffer.alloc(0)): Promise<string> {
   const d = mkdtempSync(join(tmpdir(), "sb-open-stream-"));
   const fifo = join(d, "f"), src = join(d, "data");
   writeFileSync(join(d, "prog.py"), prog);
   writeFileSync(src, data);
-  const done: Promise<void>[] = [];
+  let writer: ChildProcess | undefined, wrote: Promise<void> = Promise.resolve();
+  let wfd = -1;
   if (via === "fifo") {
     execFileSync("mkfifo", [fifo]);
-    const w = spawn("sh", ["-c", `exec 3>"$1"; sleep ${HOLD}; cat "$2" >&3`, "sh", fifo, src], { stdio: "ignore" });
-    done.push(new Promise((r) => w.on("exit", () => r())));
-  }
+    const w = (writer = spawn("sh", ["-c", `exec 3>"$1"; sleep ${HOLD}; cat "$2" >&3`, "sh", fifo, src], { stdio: "ignore" }));
+    wrote = new Promise((r) => w.on("exit", () => r()));
+  } else if (via === "nonblock") execFileSync("mkfifo", [fifo]);
   const p = spawn(cmd, [...(cmd === "python3" ? ["-I"] : [CLI]), join(d, "prog.py"), fifo], { stdio: ["pipe", "pipe", "pipe"] });
-  if (via === "stdin") setTimeout(() => p.stdin.end(data), HOLD * 1000);
+  if (via === "stdin") {
+    p.stdin!.write(first);
+    setTimeout(() => p.stdin!.end(data), HOLD * 1000);
+  }
   let out = "", err = "";
-  p.stdout.on("data", (b) => (out += b));
-  p.stderr.on("data", (b) => (err += b));
+  p.stdout!.on("data", (b) => {
+    out += b;
+    if (via === "nonblock" && wfd === -1 && out.includes("opened\n")) {
+      wfd = openSync(fifo, constants.O_WRONLY | constants.O_NONBLOCK);
+      p.stdin!.write("go\n");
+    }
+    if (wfd >= 0 && out.includes("ready\n")) {
+      writeSync(wfd, data);
+      closeSync(wfd);
+      wfd = -2;
+    }
+  });
+  p.stderr!.on("data", (b) => (err += b));
   const killer = setTimeout(() => p.kill(), 60000);
   return new Promise<string>((resolve, reject) =>
     p.on("exit", async (code) => {
       clearTimeout(killer);
-      await Promise.all(done);
+      if (writer && writer.exitCode === null) writer.kill();
+      if (wfd >= 0) closeSync(wfd);
+      await wrote;
       rmSync(d, { recursive: true, force: true });
       code === 0 ? resolve(out) : reject(new Error(`${cmd}: exit ${code}: ${err}`));
     }),
   );
 }
 
-const both = async (prog: string, data: string | Buffer, via: "fifo" | "stdin" = "fifo") => {
+const both = async (prog: string, data: string | Buffer, via: Via = "fifo", first = "") => {
   const b = Buffer.from(data);
-  const [want, got] = await Promise.all([run("python3", prog, b, via), run(process.execPath, prog, b, via)]);
-  assert.match(want, /^at once True\n/);
+  const [want, got] = await Promise.all([run("python3", prog, b, via, Buffer.from(first)), run(process.execPath, prog, b, via, Buffer.from(first))]);
+  if (via === "fifo" || via === "stdin") assert.match(want, /^at once True\n/);
   assert.equal(got, want);
 };
 
@@ -102,4 +124,146 @@ print(g.read(5), g.read1(3))
 g.close()
 print(repr(open("/dev/null").read()), open("/dev/null", "rb").read())
 `, "from the pipe\n", "stdin");
+});
+
+// (#10952, the review of the fix)
+test("no descriptor held past the end: a device read and dropped, or an open() that raised, holds none afterwards", async () => {
+  await both(`import os, gc, bz2
+n = lambda: len(os.listdir("/proc/self/fd"))
+before = n()
+for i in range(100):
+    open(os.devnull, "rb").read(1)
+    open(os.devnull).read()
+for enc in ("no-such-encoding",):
+    try:
+        open(os.devnull, encoding=enc)
+    except LookupError as e:
+        print("LookupError", e)
+try:
+    open(os.devnull, "r", buffering=0)
+except ValueError as e:
+    print("ValueError", e)
+try:
+    bz2.BZ2File(os.devnull).read()  # (no bz2 decompression in Sagebrush yet: its constructor raises, after the open)
+except (NotImplementedError, EOFError):
+    pass
+gc.collect()
+print("held", n() - before)
+`, "", "none");
+});
+
+test("a descriptor given twice with closefd=False: closing one file leaves the other reading", async () => {
+  await both(TIMED + `a = open(0, "rb", closefd=False)
+b = open(0, "rb", closefd=False)
+print("at once", time.monotonic() - t < 1.0)
+a.close()
+print(b.read(1), a.closed, b.closed)
+b.close()
+print(b.closed)
+`, "", "stdin", "a");
+});
+
+test("buffering: 0 is the raw file, whose read returns what has come; a buffer size; 1 in binary mode warns; unbuffered text refused", async () => {
+  await both(TIMED + `import io, warnings
+f = open(0, "rb", buffering=0, closefd=False)
+print("at once", time.monotonic() - t < 1.0)
+print(f, type(f).__name__, f.closefd, f.read(10))
+f.close()
+print(f)
+print(len(open("/dev/zero", "rb", buffering=2).peek()))
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    open("/dev/zero", "rb", buffering=1).close()
+print([(x.category.__name__, str(x.message)) for x in w])
+try:
+    open("/dev/zero", "r", buffering=0)
+except ValueError as e:
+    print("ValueError", e)
+`, "rest", "stdin", "a");
+});
+
+test("a non-blocking descriptor with nothing yet: None from read, b'' from read1; then what has come, and the end", async () => {
+  await both(`import os, sys, time
+fd = os.open(sys.argv[1], os.O_RDONLY | os.O_NONBLOCK)
+print("opened", flush=True)
+sys.stdin.readline()
+f = open(fd, "rb")
+print(f.read(1), f.read1(1), f.raw.read(1))
+print("ready", flush=True)
+while (d := f.read(2)) is None:
+    time.sleep(0.02)
+print(d, f.read())
+`, "a", "nonblock");
+});
+
+test("a refused readinto reads nothing; the interface CPython's: types, closefd, seek and tell of a pipe and of a device, after close", async () => {
+  await both(TIMED + `import io
+f = open(0, "rb", closefd=False)
+print("at once", time.monotonic() - t < 1.0)
+try:
+    f.raw.readinto(b"x")
+except TypeError as e:
+    print("TypeError", e)
+print(f.raw.read(1))
+print(type(f) is io.BufferedReader, repr(f), repr(f.raw), f.raw.closefd, f.seekable(), f.isatty())
+for g in (f.tell, f.raw.tell, lambda: f.seek(0), lambda: f.raw.seek(0)):
+    try:
+        print(g())
+    except OSError as e:
+        print(type(e).__name__, e.errno, e)
+f.close()
+for g in (f.seekable, f.raw.seekable, f.raw.isatty, f.raw.tell):
+    try:
+        print(g())
+    except ValueError as e:
+        print("ValueError", e)
+z = open("/dev/zero", "rb")
+print(z.seekable(), z.read(3), z.seek(0), z.tell(), z.raw.tell(), z.seek(5, 1), z.isatty(), repr(z.raw))
+z.close()
+print(repr(z.raw))
+n = open("/dev/null")
+print(n.seekable(), n.line_buffering, n.read())
+n.close()
+`, "rest", "stdin", "ab");
+});
+
+test("a program that fails before it opens the FIFO: its run ends, the writer with it", async () => {
+  const t = Date.now();
+  await assert.rejects(run(process.execPath, "x = (\n", Buffer.from("data"), "fifo"), /SyntaxError/);
+  assert.ok(Date.now() - t < 30000);
+});
+
+test("in the browser (its file system, web/shims/fs.ts, has seekFd) a read-only open() asks nothing more of the file system than before: no stat", () => {
+  const d = mkdtempSync(join(tmpdir(), "sb-open-stream-"));
+  try {
+    writeFileSync(join(d, "f"), "ok");
+    const js = `
+const fs = require("fs");
+const log = [];
+for (const k of ["statSync", "fstatSync", "lstatSync", "accessSync", "openSync", "readFileSync", "existsSync"]) {
+  const f = fs[k];
+  fs[k] = (...a) => (log.push(k), f(...a));
+}
+const c = require(${JSON.stringify(__dirname + "/../src/compile.js")});
+const prog = ${JSON.stringify(`import sys\nprint(open(${JSON.stringify(join(d, "f"))}, "rb").read())\nsys.stdout.flush()\n`)};
+Promise.resolve(c.initParser && c.initParser()).then(() => {
+  try {
+    c.R.importModule("sys").path.push(c.libDir());
+    c.execModule(prog, "<warm>", "__main__");
+    fs.seekFd = () => 0;
+    log.length = 0;
+    c.execModule(prog, "<shim>", "__main__");
+    console.log(JSON.stringify(log));
+  } catch (e) {
+    console.log(c.R.formatException(e));
+  }
+});
+`;
+    const out = execFileSync(process.execPath, ["-e", js], { encoding: "utf8" }).trim().split("\n");
+    assert.deepEqual(out.slice(0, 2), ["b'ok'", "b'ok'"]);
+    const log: string[] = JSON.parse(out[2]);
+    assert.ok(log.includes("readFileSync") && !log.some((k) => /stat|access/.test(k)), out[2]);
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
 });

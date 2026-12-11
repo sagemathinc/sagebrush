@@ -1889,6 +1889,7 @@ class TextIOWrapper(TextIOBase):  # (Sagebrush: io's TextIOBase)
 
 
 # (Sagebrush: the C classes' module, as their repr shows it)
+BufferedReader.__module__ = "_io"
 BufferedWriter.__module__ = "_io"
 IncrementalNewlineDecoder.__module__ = "_io"
 TextIOWrapper.__module__ = "_io"
