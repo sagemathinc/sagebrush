@@ -40,7 +40,7 @@ import { request as httpRequest } from "node:http";
 import { createServer as httpsServer } from "node:https";
 import { createRequire } from "node:module";
 import { connect as netConnect } from "node:net";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { connect as tlsConnect, createServer as tlsServer } from "node:tls";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -102,17 +102,18 @@ try {
   if (!BUN) throw new Error("no bun on PATH (the host's terminal runs under bun)");
 
   // ---- the agent: its published tarball, by its pinned SHA-256, unpacked here; `ws` from web/site's install
-  //  (cached by its SHA-256 under the user's cache folder: a cached copy is used only if its hash is the pin's, and a
+  //  (cached by its SHA-256 under the system temp folder (the census's rule for a test's dirs): a cached copy is used only if its hash is the pin's, and a
   //   download is cached only once it is checked)
   const sha = (b) => createHash("sha256").update(b).digest("hex");
-  const cached = join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "sagebrush-test", `sagebrush-agent-${AGENT.sha256}.tgz`);
+  const cacheDir = join(tmpdir(), "sagebrush-test-cache");
+  const cached = join(cacheDir, `sagebrush-agent-${AGENT.sha256}.tgz`);
   let tgz = process.env.AGENT_TGZ ? readFileSync(process.env.AGENT_TGZ) : existsSync(cached) ? readFileSync(cached) : null;
   if (!process.env.AGENT_TGZ && (!tgz || sha(tgz) !== AGENT.sha256)) {
     tgz = await fetch(AGENT_URL).then(async (r) => { if (!r.ok) throw new Error(`${AGENT_URL}: ${r.status}`); return Buffer.from(await r.arrayBuffer()); });
     // (best effort: a cache that can't be written never stops a verified download; each writer its own temporary file)
     if (sha(tgz) === AGENT.sha256) {
       const part = `${cached}.${process.pid}.${randomBytes(4).toString("hex")}.part`;
-      try { mkdirSync(dirname(cached), { recursive: true }); writeFileSync(part, tgz); renameSync(part, cached); } catch { try { rmSync(part, { force: true }); } catch {} }
+      try { mkdirSync(cacheDir, { recursive: true }); writeFileSync(part, tgz); renameSync(part, cached); } catch { try { rmSync(part, { force: true }); } catch {} }
     }
   }
   const got = sha(tgz);
