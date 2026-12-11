@@ -812,7 +812,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     items.push(["Copy path name", () => navigator.clipboard?.writeText(e.path).then(() => say(`Copied path '${e.path}'`), () => say(e.path))]);
     if (host.reveal) items.push(["Show in folder", () => reveal(e.path)]);
     // (only a person deletes old versions, §2.5)
-    if (e.kind === "folder" && ws && ws.actor === "person") items.push(["Delete older versions in this folder…", () => dropFolderVersions(ws, e.path, { say, fail }).then(meter)]);
+    if (e.kind === "folder" && ws && ws.actor === "person") items.push(["Delete older versions in this folder…", () => dropFolderVersions(ws, e.path, { say, fail }).then(() => meter())]);
     if (writable) items.push("-", ["Move to Trash", () => toTrash(e), "danger"]);
     popup(at, items);
   }
