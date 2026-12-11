@@ -1,0 +1,51 @@
+tensor([ 6.5000, -4.5000, 11.5000]) torch.float32
+tensor([ 2.0000, -3.5000,  4.5000]) torch.float32
+tensor([ 2, -4,  4]) torch.int64
+tensor([1, 2, 0]) torch.int64
+tensor([ 12, -21,  27]) torch.int64
+tensor([ 4.5000, -5.0000,  5.7500]) torch.float32
+tensor([ 1.5000,  4.0000, -0.2500], dtype=torch.float64) torch.float64
+tensor([ True, False,  True]) torch.bool
+tensor([2, 1, 2]) torch.int64
+tensor([1.5000, 0.0000, 1.5000]) torch.float32
+tensor([6, 7, 8], dtype=torch.int32) torch.int32
+tensor([10, 11, 12], dtype=torch.int32) torch.int32
+tensor([10., 11., 12.]) torch.float32
+tensor([ 1.5000,  3.0000, -2.2500]) torch.float32
+tensor([ 4, 13, 14], dtype=torch.uint8) torch.uint8
+tensor([244,   6,   8], dtype=torch.uint8) torch.uint8
+tensor([38, 47, 48], dtype=torch.uint8) torch.uint8
+tensor([16, 49, 81]) torch.int64
+RuntimeError Integers to negative integer powers are not allowed.
+tensor([ 0.2500,  4.0000, 10.5625]) torch.float32
+tensor([ 16,   0, 512]) torch.int64
+tensor([1.6000e+01, 7.8125e-03, 5.1200e+02]) torch.float32
+tensor([-4,  7, -9]) torch.int64
+tensor([0.5000, 2.0000, 3.2500]) torch.float32
+NotImplementedError Negation, the `-` operator, on a bool tensor is not supported. If you are trying to invert a mask, use the `~` or `logical_not()` operator instead.
+tensor([inf, -inf, inf]) torch.float32
+RuntimeError ZeroDivisionError
+tensor([inf, inf, -inf]) torch.float32
+RuntimeError ZeroDivisionError
+tensor([ True,  True, False]) torch.bool
+tensor([ True, False,  True]) torch.bool
+RuntimeError The size of tensor a (3) must match the size of tensor b (2) at non-singleton dimension 0
+tensor([[10., 20., 30.],
+        [20., 40., 60.]]) torch.float32
+tensor([False,  True, False]) torch.bool
+tensor([ -5,   6, -10]) torch.int64
+tensor([ True, False, False]) torch.bool
+tensor([0, 1, 1]) torch.int64
+NotImplementedError "bitwise_and_cpu" not implemented for 'Float'
+tensor([ 9.5000,  8.0000, 13.2500]) torch.float32
+tensor([ 2.0000,  0.5000, -0.3077]) torch.float32
+tensor([1., 2.]) torch.float32
+tensor([-4.]) torch.float32
+tensor(1.5000) torch.float32
+tensor([0.3000, 0.3000]) torch.float32
+[0.05000000074505806, 0.20000000298023224, -0.32500001788139343] 
+tensor([ 0.5000+1.j,  2.0000+1.j, -3.2500+1.j]) torch.complex64
+torch.int16 torch.float32 torch.float32
+tensor([4., 6., 8.]) tensor([ 7.,  9., 11.]) tensor([12., 18., 24.]) tensor([3., 5., 7.]) tensor([ 8., 12., 16.]) tensor([1.0000, 1.5000, 2.0000])
+RuntimeError result type Float can't be cast to the desired output type Long
+tensor([4, 5]) tensor([4., 5.]) tensor([4., 5.], dtype=torch.float64) tensor([4, 6, 8]) tensor([4, 6, 8], dtype=torch.int32) tensor([4., 6., 8.], dtype=torch.float64) torch.FloatTensor torch.LongTensor tensor([4., 6., 8.])
