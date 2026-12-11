@@ -84,6 +84,17 @@ def operands(p, rng):
     # the ends of the exponent range (arithmetic only: argument reduction of
     # 2^(2^62) is not a benchmark); written with the odd mantissa, see exact()
     out.append(("near-emin", ("2^", -2 ** 62), 2, ARITH))
+    # underflow off the tie (x / 2 above is exactly half the smallest positive
+    # number, to nearest +0): x * 3/4 and x / (3/2) lie above half of it and
+    # round to nearest up to it, so returning zero on every underflow fails;
+    # x * -1/2 is the negative tie, to nearest -0
+    out.append(("near-emin-above-half", ("2^", -2 ** 62), QQ(3) / 4, ARITH))
+    out.append(("near-emin-div-above-half", ("2^", -2 ** 62), QQ(3) / 2, ARITH))
+    out.append(("near-emin-neg-tie", ("2^", -2 ** 62), -QQ(1) / 2, ARITH))
+    # double rounding: the next number above u times the one below 1/2 is
+    # u/2 (1 + 2^-p - 2^(1-2p)), above the tie by less than half an ulp at p
+    # bits, so to nearest it is u, but rounding to p bits first makes it the tie
+    out.append(("near-emin-double-round", ("2^", -2 ** 62, 1 + dyadic(1, 1 - p)), dyadic(2 ** p - 1, -p - 1), ARITH))
     out.append(("near-emax", ("2^", 2 ** 62 - 2), 2, ARITH))
     return out
 
@@ -102,11 +113,12 @@ def fit(q, p):
 
 def held(R, q):
     """q as an element of R, exactly (every corpus operand is representable).
-    A string is a special value; ("2^", e) is 2^e, built in the field."""
+    A string is a special value; ("2^", e) is 2^e and ("2^", e, m) is m 2^e,
+    built in the field (m held exactly at p bits, so the product is exact)."""
     if isinstance(q, str):
         return R(q)
     if isinstance(q, tuple):
-        return R(2) ** Integer(q[1])
+        return R(2) ** Integer(q[1]) * (held(R, q[2]) if len(q) > 2 else 1)
     x = R(q)
     assert x.exact_rational() == q, (q, R)
     return x
