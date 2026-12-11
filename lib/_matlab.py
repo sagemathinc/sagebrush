@@ -8561,11 +8561,22 @@ def null_(x):
 
 @_bs("expm")
 def expm_(x):
+    """exp(A) by scaling and squaring: the Taylor series of A / 2^s (norm at most 1/2), squared s times;
+    a triangular A (upper, or lower through its reversal J A J) with the diagonal and first superdiagonal of
+    each square recomputed exactly (lib/_matlab_numeric._expm_tri)"""
     M = _mat(x)
     n = M.shape[0]
+    mn = _matlab_numeric
+    if n and M.shape[1] == n and np.all(np.isfinite(M)):
+        kind = mn._triangular(M)
+        if kind == "upper":
+            return _unmat(mn._expm_tri(M))
+        if kind == "lower":
+            return _unmat(np.array(mn._expm_tri(np.array(M[::-1, ::-1]))[::-1, ::-1]))
     nrm = float(np.max(np.sum(np.abs(M), axis=0))) if n else 0.0
     s = max(0, int(_math.ceil(_math.log2(nrm))) + 1) if nrm > 0.5 else 0
-    A = M / (2.0 ** s)
+    # (2^s itself may be out of range, A / 2^s not)
+    A = mn._scaled(M, s)
     E = np.eye(n)
     term = np.eye(n)
     for k in range(1, 25):

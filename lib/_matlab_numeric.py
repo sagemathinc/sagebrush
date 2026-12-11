@@ -3,6 +3,7 @@ matrices and matrix functions.  Each registers a built-in in _matlab's table
 (_bs/_bi), the same way lib/_matlab.py's do.
 """
 
+import cmath as _cmath
 import itertools as _itertools
 import math as _math
 
@@ -183,9 +184,433 @@ def _cdiv_right(A, V):
     return np.array(X.T)
 
 
-def _fun_of_matrix(x, f, name):
+def _inv(M):
+    n = M.shape[0]
+    return _m._lu_solve_through(np.array(M, dtype=np.complex128), np.eye(n, dtype=np.complex128))
+
+
+def _norm1(M):
+    return float(np.max(np.sum(np.abs(M), axis=0))) if M.size else 0.0
+
+
+def _well_diagonalizable(A):
+    """whether A's eigenvectors are a well-conditioned basis (else f(A) by them is inaccurate, its error
+    about cond(V) eps: a 1-norm condition number below 1e5, Sagebrush's bound)"""
+    if np.array_equal(A, np.conj(A.T)):
+        return True
+    w, V = np.linalg._eig(A)
+    V = np.asarray(V).astype(np.complex128)
+    with np.errstate(all="ignore"):
+        Vi = _inv(V)
+    c = _norm1(V) * _norm1(Vi)
+    return np.isfinite(c) and c < 1e5
+
+
+_EPS = 2.220446049250313e-16
+
+
+def _triangular(A):
+    """'upper' or 'lower' when A is exactly triangular (a diagonal A is 'upper'), else None"""
+    if not np.any(np.tril(A, -1)):
+        return "upper"
+    if not np.any(np.triu(A, 1)):
+        return "lower"
+    return None
+
+
+def _givens(x, y):
+    """c (real), s and r with [c s; -conj(s) c] [x; y] = [r; 0]"""
+    x, y = complex(x), complex(y)
+    if y == 0:
+        return 1.0, 0j, x
+    ax, ay = abs(x), abs(y)
+    if ax == 0:
+        return 0.0, y.conjugate() / ay, complex(ay)
+    nrm = _math.hypot(ax, ay)
+    ph = x / ax
+    return ax / nrm, ph * y.conjugate() / nrm, ph * nrm
+
+
+def _rot_rows(M, p, c, s, j0=0):
+    """rows p and p+1 of M (from column j0) times [c s; -conj(s) c]"""
+    a = np.array(M[p, j0:])
+    b = np.array(M[p + 1, j0:])
+    M[p, j0:] = c * a + s * b
+    M[p + 1, j0:] = c * b - s.conjugate() * a
+
+
+def _rot_cols(M, p, c, s, i1=None):
+    """columns p and p+1 of M (rows above i1) times [c s; -conj(s) c]^H"""
+    i1 = M.shape[0] if i1 is None else i1
+    a = np.array(M[:i1, p])
+    b = np.array(M[:i1, p + 1])
+    M[:i1, p] = c * a + s.conjugate() * b
+    M[:i1, p + 1] = c * b - s * a
+
+
+def _schur(A):
+    """the complex Schur form A = Q T Q^H (Q unitary, T upper triangular): Householder reflections to
+    Hessenberg form, then the QR algorithm with Wilkinson's shifts (an exceptional shift after 10 steps
+    without a deflation), by Givens rotations"""
+    n = A.shape[0]
+    H = np.array(A, dtype=np.complex128)
+    Q = np.eye(n, dtype=np.complex128)
+    for k in range(n - 2):
+        x = np.array(H[k + 1:, k])
+        if not np.any(x[1:]):
+            continue
+        a = float(np.sqrt(np.sum(np.abs(x) ** 2)))
+        x0 = complex(x[0])
+        x[0] = x0 + (x0 / abs(x0) if x0 != 0 else 1.0) * a
+        v = x / float(np.sqrt(np.sum(np.abs(x) ** 2)))
+        vh = np.conj(v)
+        H[k + 1:, :] = H[k + 1:, :] - 2.0 * np.outer(v, vh @ H[k + 1:, :])
+        H[:, k + 1:] = H[:, k + 1:] - 2.0 * np.outer(H[:, k + 1:] @ v, vh)
+        Q[:, k + 1:] = Q[:, k + 1:] - 2.0 * np.outer(Q[:, k + 1:] @ v, vh)
+        H[k + 2:, k] = 0
+    hi = n - 1
+    its = total = 0
+    small = 2.0 ** -1022 * n / _EPS
+    while hi > 0:
+        l = hi
+        while l > 0:
+            h = abs(complex(H[l, l - 1]))
+            if h <= small or h <= _EPS * (abs(complex(H[l - 1, l - 1])) + abs(complex(H[l, l]))):
+                H[l, l - 1] = 0
+                break
+            l -= 1
+        if l == hi:
+            hi -= 1
+            its = 0
+            continue
+        its += 1
+        total += 1
+        if total > 30 * n * 10:
+            raise _err("The Schur decomposition did not converge.")
+        d = complex(H[hi, hi])
+        if its % 10 == 0:
+            mu = d + 0.75 * abs(complex(H[hi, hi - 1]))
+        else:
+            a, b, c = complex(H[hi - 1, hi - 1]), complex(H[hi - 1, hi]), complex(H[hi, hi - 1])
+            hm = (a - d) / 2
+            r = _cmath.sqrt(hm * hm + b * c)
+            m1, m2 = d + hm + r, d + hm - r
+            mu = m1 if abs(m1 - d) <= abs(m2 - d) else m2
+        x, y = complex(H[l, l]) - mu, complex(H[l + 1, l])
+        for k in range(l, hi):
+            if k > l:
+                x, y = complex(H[k, k - 1]), complex(H[k + 1, k - 1])
+            c, s, r = _givens(x, y)
+            if k > l:
+                H[k, k - 1] = r
+                H[k + 1, k - 1] = 0
+            _rot_rows(H, k, c, s, k)
+            _rot_cols(H, k, c, s, min(k + 2, hi) + 1)
+            _rot_cols(Q, k, c, s)
+    return Q, np.triu(H)
+
+
+def _swap(T, Q, k):
+    """T's diagonal entries k and k+1 exchanged by a unitary similarity, accumulated in Q"""
+    t11, t22 = complex(T[k, k]), complex(T[k + 1, k + 1])
+    c, s, _ = _givens(T[k, k + 1], t22 - t11)
+    _rot_rows(T, k, c, s, k)
+    _rot_cols(T, k, c, s, k + 2)
+    _rot_cols(Q, k, c, s)
+    T[k + 1, k] = 0
+    T[k, k], T[k + 1, k + 1] = t22, t11
+
+
+def _blocks(T, Q, close):
+    """T's eigenvalues grouped (two in a group when close(a, b) says so, and transitively), the groups made
+    contiguous along T's diagonal by swaps accumulated in Q (made when it is None and a swap is needed);
+    (the blocks' index ranges, Q)"""
+    n = T.shape[0]
+    lam = [complex(z) for z in np.diag(T)]
+    grp = list(range(n))
+    def find(i):
+        while grp[i] != i:
+            grp[i] = grp[grp[i]]
+            i = grp[i]
+        return i
+    for i in range(n):
+        for j in range(i + 1, n):
+            if close(lam[i], lam[j]):
+                a, b = find(i), find(j)
+                if a != b:
+                    grp[max(a, b)] = min(a, b)
+    g = [find(i) for i in range(n)]
+    # (each group at its members' mean position, so that few swaps are needed)
+    pos = {}
+    for i, r in enumerate(g):
+        pos.setdefault(r, []).append(i)
+    rank = {r: k for k, r in enumerate(sorted(pos, key=lambda r: (sum(pos[r]) / len(pos[r]), r)))}
+    key = [rank[r] for r in g]
+    changed = True
+    while changed:
+        changed = False
+        for k in range(n - 1):
+            if key[k] > key[k + 1]:
+                if Q is None:
+                    Q = np.eye(n, dtype=np.complex128)
+                _swap(T, Q, k)
+                key[k], key[k + 1] = key[k + 1], key[k]
+                changed = True
+    out = []
+    i = 0
+    while i < n:
+        j = i + 1
+        while j < n and key[j] == key[i]:
+            j += 1
+        out.append((i, j))
+        i = j
+    return out, Q
+
+
+def _taylor(Tb, deriv, tol, maxterms):
+    """f of an atomic block by f's Taylor series at the mean s of its eigenvalues, the sum of
+    f^(k)(s) (Tb - s)^k / k! (deriv(s, k) is f^(k)(s)), exact when a power of Tb - s is zero;
+    (F, whether the series converged)"""
+    m = Tb.shape[0]
+    s = complex(np.sum(np.diag(Tb))) / m
+    I = np.eye(m, dtype=np.complex128)
+    M = Tb - s * I
+    F = complex(deriv(s, 0)) * I
+    P = I
+    nsmall = 0
+    for k in range(1, maxterms + 1):
+        P = P @ M / k
+        if not np.any(P):
+            return F, True
+        term = complex(deriv(s, k)) * P
+        F = F + term
+        if not np.all(np.isfinite(F)):
+            return F, True
+        nsmall = nsmall + 1 if _norm1(term) <= tol * _norm1(F) else 0
+        if nsmall >= 2:
+            return F, True
+    return F, False
+
+
+def _trisolve(U, b):
+    """U \\ b for an upper triangular U, by back substitution"""
+    p = U.shape[0]
+    x = np.zeros(p, dtype=np.complex128)
+    for i in range(p - 1, -1, -1):
+        x[i] = (b[i] - np.dot(U[i, i + 1:], x[i + 1:])) / U[i, i]
+    return x
+
+
+def _diag_idx(n, d):
+    """the rows i and columns j = i + d of T's d-th superdiagonal, and for d > 1 the indices i < k < j
+    between them (as index arrays, one row per entry)"""
+    i = np.arange(n - d)
+    j = i + d
+    K = i.reshape((-1, 1)) + np.arange(1, d).reshape((1, -1)) if d > 1 else None
+    return i, j, K
+
+
+def _parlett(T, deriv, close, tol, maxterms, Q=None):
+    """f(T) for an upper triangular T by the Schur-Parlett method (Davies and Higham, 2003): close
+    eigenvalues grouped into atomic blocks, contiguous along the diagonal (by swaps, accumulated in Q),
+    f of each block by its Taylor series, the diagonal f(t_ii) by f itself, then the blocks above the
+    diagonal by the block Parlett recurrence, a Sylvester equation each.  T is reordered in place;
+    returns (F, Q, whether every Taylor series converged), Q None when no swap was needed"""
+    n = T.shape[0]
+    blocks, Q = _blocks(T, Q, close)
+    F = np.zeros((n, n), dtype=np.complex128)
+    ok = True
+    for (i0, i1) in blocks:
+        if i1 - i0 > 1:
+            Fb, conv = _taylor(np.array(T[i0:i1, i0:i1]), deriv, tol, maxterms)
+            F[i0:i1, i0:i1] = Fb
+            ok = ok and conv
+    # (the diagonal f(t_ii) directly, also in the blocks, where the series sums it with rounding errors)
+    idx = np.arange(n)
+    F[idx, idx] = np.asarray(deriv(np.array(T[idx, idx]), 0), dtype=np.complex128).reshape(-1)
+    nb = len(blocks)
+    with np.errstate(all="ignore"):
+        if nb == n:
+            # (every block 1-by-1: Parlett's scalar recurrence, a superdiagonal at a time,
+            # F_ij = (T_ij (F_jj - F_ii) + sum_k (T_ik F_kj - F_ik T_kj)) / (T_jj - T_ii))
+            for d in range(1, n):
+                i, j, K = _diag_idx(n, d)
+                # (a zero T entry contributing exactly 0, also against an infinite f value: log(0))
+                t = T[i, j]
+                num = np.where(t == 0, 0j, t * (F[j, j] - F[i, i]))
+                if K is not None:
+                    ii, jj = i.reshape((-1, 1)), j.reshape((-1, 1))
+                    a, b = T[ii, K], T[K, jj]
+                    num = num + np.sum(np.where(a == 0, 0j, a * F[K, jj]) - np.where(b == 0, 0j, F[ii, K] * b), axis=1)
+                F[i, j] = num / (T[j, j] - T[i, i])
+            return F, Q, ok
+        for d in range(1, nb):
+            for b in range(nb - d):
+                (i0, i1), (j0, j1) = blocks[b], blocks[b + d]
+                rhs = F[i0:i1, i0:i1] @ T[i0:i1, j0:j1] - T[i0:i1, j0:j1] @ F[j0:j1, j0:j1]
+                if j0 > i1:
+                    rhs = rhs + F[i0:i1, i1:j0] @ T[i1:j0, j0:j1] - T[i0:i1, i1:j0] @ F[i1:j0, j0:j1]
+                # (T_ii X - X T_jj = rhs, a column of X at a time)
+                A = np.array(T[i0:i1, i0:i1])
+                B = np.array(T[j0:j1, j0:j1])
+                X = np.zeros(rhs.shape, dtype=np.complex128)
+                I = np.eye(i1 - i0, dtype=np.complex128)
+                for c in range(j1 - j0):
+                    X[:, c] = _trisolve(A - B[c, c] * I, rhs[:, c] + X[:, :c] @ B[:c, c])
+                F[i0:i1, j0:j1] = X
+    return F, Q, ok
+
+
+def _sqrtm_tri(T):
+    """the principal square root of an upper triangular T: R's diagonal the square roots of T's, then
+    R_ij = (T_ij - sum_k R_ik R_kj) / (R_ii + R_jj) (Bjorck and Hammarling), a superdiagonal at a time;
+    a zero sum over a zero numerator (a singular T's zero roots) is 0, anything else over it Inf"""
+    n = T.shape[0]
+    R = np.zeros((n, n), dtype=np.complex128)
+    i = np.arange(n)
+    R[i, i] = np.sqrt(np.array(np.diag(T), dtype=np.complex128))
+    with np.errstate(all="ignore"):
+        for d in range(1, n):
+            i, j, K = _diag_idx(n, d)
+            num = np.array(T[i, j], dtype=np.complex128)
+            if K is not None:
+                num = num - np.sum(R[i.reshape((-1, 1)), K] * R[K, j.reshape((-1, 1))], axis=1)
+            den = R[i, i] + R[j, j]
+            zero = den == 0
+            q = num / np.where(zero, 1.0, den)
+            R[i, j] = np.where(zero, np.where(num == 0, 0.0, np.inf), q)
+    return R
+
+
+def _scaled(T, j):
+    """T / 2^j, by steps that stay in range (2^j itself may not)"""
+    while j > 0:
+        k = min(j, 1000)
+        T = T * 2.0 ** -k
+        j -= k
+    return T
+
+
+def _expm_tri(T):
+    """exp of an upper triangular T by scaling and squaring (the Taylor series of T / 2^s, squared s times),
+    the diagonal and the first superdiagonal of each square recomputed from T's entries (Al-Mohy and Higham,
+    2009): exp(a) on the diagonal and t exp((a+b)/2) sinh((b-a)/2) / ((b-a)/2) (for b far from a,
+    t (exp(b) - exp(a)) / (b - a)), exp of the 2-by-2 [a t; 0 b], above it"""
+    n = T.shape[0]
+    T = np.array(T, dtype=np.complex128 if T.dtype.kind == "c" else np.float64)
+    nrm = _norm1(T)
+    s = max(0, int(_math.ceil(_math.log2(nrm))) + 1) if nrm > 0.5 else 0
+    idx = np.arange(n)
+    def fix(E, A):
+        a = np.diag(A)
+        E[idx, idx] = np.exp(a)
+        if n > 1:
+            x, y = a[:-1], a[1:]
+            h = (y - x) / 2
+            t = A[idx[:-1], idx[1:]]
+            with np.errstate(all="ignore"):
+                # (near each other, without the difference's cancellation; far apart, the plain divided
+                # difference, where the sinh form's exp((a+b)/2) can underflow against an overflowing sinh)
+                near = np.abs(h) <= 0.5
+                hn = np.where(near & (h != 0), h, 1.0)
+                sinh = _SINH if h.dtype.kind == "c" else np.sinh
+                sh = np.where(h == 0, 1.0, sinh(hn) / hn)
+                dd = np.where(near, np.exp((x + y) / 2) * sh, (np.exp(y) - np.exp(x)) / np.where(near, 1.0, y - x))
+                E[idx[:-1], idx[1:]] = np.where(t == 0, 0.0, t * dd)
+        return E
+    A = _scaled(T, s)
+    E = np.eye(n, dtype=T.dtype)
+    term = np.eye(n, dtype=T.dtype)
+    for k in range(1, 25):
+        term = term @ A / k
+        E = E + term
+    E = fix(E, A)
+    for j in range(s - 1, -1, -1):
+        E = fix(E @ E, _scaled(T, j))
+    return E
+
+
+def _real_if(F, cplx, n):
+    F = np.asarray(F)
+    if not np.any(np.imag(F)):
+        return np.real(F)
+    if not cplx and np.max(np.abs(np.imag(F))) <= 10 * n * 2.220446049250313e-16 * max(1.0, float(np.max(np.abs(F)))):
+        return np.real(F)
+    return F
+
+
+def _eigvals(A):
+    """a real A's eigenvalues (exactly real where they are real)"""
+    return np.asarray(np.linalg.eigh(A)[0] if np.array_equal(A, A.T) else np.linalg._eig(A)[0])
+
+
+def _neg_real(lam):
+    """whether any of the eigenvalues lam is real and negative (where sqrt and log are not real)"""
+    lam = np.asarray(lam, dtype=np.complex128).reshape(-1)
+    return bool(np.any((np.imag(lam) == 0) & (np.real(lam) < 0)))
+
+
+def _on_cut(lam):
+    """whether any of the eigenvalues lam is on the closed negative real axis (where log and sqrt have their cut)"""
+    lam = np.asarray(lam, dtype=np.complex128).reshape(-1)
+    return bool(np.any((np.imag(lam) == 0) & (np.real(lam) <= 0)))
+
+
+def _route(A):
+    """how f(A) is computed: 'tri' (A triangular: exactly, from A itself), 'eig' (a real A whose eigenvectors are
+    a well-conditioned basis, or one with Inf or NaN, refused there) or 'schur' (by the complex Schur form)"""
+    if _triangular(A) is not None:
+        return "tri"
+    if A.dtype.kind != "c" and (not np.all(np.isfinite(A)) or _well_diagonalizable(A)):
+        return "eig"
+    if not np.all(np.isfinite(A)):
+        raise _err("Input matrix must not contain Inf or NaN.")
+    return "schur"
+
+
+def _triangular_form(A):
+    """(Q, T) with A = Q T Q^H and T upper triangular: Q None (the identity) and T A itself for an upper
+    triangular A, Q the reversal J for a lower triangular one (J A J is upper triangular), else the complex
+    Schur form; for a real A, the Schur form's eigenvalues within rounding of the real axis put on it"""
+    n = A.shape[0]
+    kind = _triangular(A)
+    if kind == "upper":
+        return None, np.array(A, dtype=np.complex128)
+    if kind == "lower":
+        return "J", np.array(A[::-1, ::-1], dtype=np.complex128)
+    Q, T = _schur(A)
+    if A.dtype.kind != "c":
+        i = np.arange(n)
+        d = np.array(T[i, i])
+        near = np.abs(np.imag(d)) <= 4 * n * _EPS * np.abs(d)
+        T[i, i] = np.where(near, np.real(d) + 0j, d)
+    return Q, T
+
+
+def _back(Q, F, Z=None):
+    """f(A) = Q Z f(T) Z^H Q^H from f of the reordered triangular form (Z the reordering's swaps, None if none)"""
+    if Z is not None:
+        F = Z @ F @ np.conj(Z.T)
+    if Q is None:
+        return F
+    if type(Q) is str:
+        return np.array(F[::-1, ::-1])
+    return Q @ F @ np.conj(Q.T)
+
+
+def _finish_real(F, A, real):
+    """F as the result for A: real when A is real and f(A) is real in exact arithmetic (real), F's imaginary
+    parts then rounding errors"""
+    if A.dtype.kind != "c" and real:
+        return np.real(F)
+    return F
+
+
+def _fun_of_matrix(x, f, name, cut=False):
     """f(A) through the eigendecomposition: V f(D) V^-1 (V orthonormal for a
-    symmetric or Hermitian A); real when the result is"""
+    symmetric or Hermitian A); real when the result is: within rounding of real
+    for a real A, unless f has a cut on the negative real axis (cut: sqrt and log)
+    and an eigenvalue is on it"""
     A = _mat(x)
     _square(A, name)
     n = A.shape[0]
@@ -202,150 +627,228 @@ def _fun_of_matrix(x, f, name):
         V = np.asarray(V).astype(np.complex128)
         F = _cdiv_right(V * f(w).reshape((1, -1)), V)
     F = np.asarray(F)
-    if not np.any(np.imag(F)):
-        F = np.real(F)
-    elif not cplx and np.max(np.abs(np.imag(F))) <= 10 * n * 2.220446049250313e-16 * max(1.0, float(np.max(np.abs(F)))):
-        F = np.real(F)
-    return _box(np.array(F.T))
+    if not cplx and cut and _neg_real(w):
+        cplx = True
+    return _box(np.array(_real_if(F, cplx, n).T))
 
 
-def _inv(M):
-    n = M.shape[0]
-    return _m._lu_solve_through(np.array(M, dtype=np.complex128), np.eye(n, dtype=np.complex128))
-
-
-def _norm1(M):
-    return float(np.max(np.sum(np.abs(M), axis=0))) if M.size else 0.0
-
-
-def _well_diagonalizable(A):
-    """whether A's eigenvectors are a well-conditioned basis (else f(A) by them is inaccurate)"""
-    if np.array_equal(A, np.conj(A.T)):
-        return True
-    w, V = np.linalg._eig(A)
-    V = np.asarray(V).astype(np.complex128)
-    with np.errstate(all="ignore"):
-        Vi = _inv(V)
-    c = _norm1(V) * _norm1(Vi)
-    return np.isfinite(c) and c < 1e8
-
-
-def _sqrtm_triu(T):
-    """the principal square root of an upper triangular T (the recurrence of Schur's method)"""
-    n = T.shape[0]
-    R = np.zeros((n, n), dtype=np.complex128)
-    for i in range(n):
-        R[i, i] = np.sqrt(complex(T[i, i]))
-    for d in range(1, n):
-        for i in range(n - d):
-            j = i + d
-            s_ = T[i, j] - np.dot(R[i, i + 1:j], R[i + 1:j, j])
-            den = R[i, i] + R[j, j]
-            R[i, j] = s_ / den if den != 0 else (0.0 if s_ == 0 else np.inf)
-    return R
-
-
-def _sqrtm_db(A):
-    """the principal square root by the Denman-Beavers iteration (any A without eigenvalues on the closed negative axis)"""
-    n = A.shape[0]
-    Y = np.array(A, dtype=np.complex128)
-    Z = np.eye(n, dtype=np.complex128)
-    for _ in range(100):
-        Yi, Zi = _inv(Y), _inv(Z)
-        Y2 = (Y + Zi) / 2
-        Z = (Z + Yi) / 2
-        done = _norm1(Y2 - Y) <= 1e-15 * _norm1(Y2)
-        Y = Y2
-        if done:
-            break
-    return Y
-
-
-def _sqrtm(A):
-    if np.allclose(A, np.triu(A), rtol=0, atol=0):
-        return _sqrtm_triu(A)
-    if _well_diagonalizable(A):
-        return None
-    return _sqrtm_db(A)
-
-
-def _real_if(F, cplx, n):
-    F = np.asarray(F)
-    if not np.any(np.imag(F)):
-        return np.real(F)
-    if not cplx and np.max(np.abs(np.imag(F))) <= 10 * n * 2.220446049250313e-16 * max(1.0, float(np.max(np.abs(F)))):
-        return np.real(F)
-    return F
-
-
-@_bs("sqrtm")
-def sqrtm_(x):
+@_bi("sqrtm")
+def sqrtm_(nargout, x):
+    """X = sqrtm(A), the principal square root, and [X, residual] = sqrtm(A), residual
+    norm(A - X^2, 'fro') / norm(A, 'fro'): by the complex Schur form A = Q T Q^H (exactly
+    T = A for a triangular A) and the Bjorck-Hammarling recurrence on T, or by A's
+    eigenvectors when they are a well-conditioned basis of a real A.  One output warns
+    when A is exactly singular (a zero eigenvalue), as the page says"""
+    if nargout > 2:
+        raise _err("[X, alpha, condx] = sqrtm(A) is not supported in Sagebrush.")
     A = _mat(x)
     _square(A, "sqrtm")
-    if A.shape[0]:
-        R = _sqrtm(A)
-        if R is not None:
-            return _box(np.array(_real_if(R, A.dtype.kind == "c", A.shape[0]).T))
-    return _fun_of_matrix(x, np.sqrt, "sqrtm")
+    n = A.shape[0]
+    singular = False
+    if n == 0:
+        X = _unmat(A)
+    elif _route(A) == "eig":
+        X = _fun_of_matrix(x, np.sqrt, "sqrtm", cut=True)
+        singular = np.all(np.isfinite(A)) and bool(np.any(_eigvals(A) == 0))
+    else:
+        Q, T = _triangular_form(A)
+        lam = np.array(np.diag(T))
+        singular = bool(np.any(lam == 0))
+        R = _back(Q, _sqrtm_tri(T))
+        X = _box(np.array(_finish_real(R, A, not _neg_real(lam)).T))
+    if singular and nargout < 2:
+        _m.warning_("Matrix is singular and may not have a square root.", "MATLAB:sqrtm:SingularMatrix")
+    if nargout < 2:
+        return X
+    Xm = _mat(X)
+    nA = float(np.sqrt(np.sum(np.abs(A) ** 2))) if n else 0.0
+    res = float(np.sqrt(np.sum(np.abs(A - Xm @ Xm) ** 2))) / nA if nA else 0.0
+    return [X, res]
 
 
-@_bs("logm")
-def logm_(x):
-    """log(A): by eigenvectors when they are a good basis, else by inverse
-    scaling and squaring (square roots until near I, then log(I + E)'s series)"""
+def _deriv_log(z, k):
+    """the k-th derivative of log at z: log(z), then (-1)^(k-1) (k-1)! / z^k (in logarithms, in range)"""
+    z = np.asarray(z, dtype=np.complex128)
+    if k == 0:
+        return np.log(z)
+    with np.errstate(all="ignore"):
+        return (-1.0) ** (k - 1) * np.exp(_math.lgamma(k) - k * np.log(z))
+
+
+def _close_log(a, b):
+    """log's grouping of eigenvalues: within 0.1 of each other, relative to their size below 1 (log's Taylor
+    series at s converges within |s| of s)"""
+    return abs(a - b) <= 0.1 * min(1.0, max(abs(a), abs(b)))
+
+
+def _expm1(z):
+    """exp(z) - 1 for a complex z, without exp(z)'s cancellation against 1 near z = 0"""
+    x, y = z.real, z.imag
+    return complex(_math.expm1(x) * _math.cos(y) - 2 * _math.sin(y / 2) ** 2, _math.exp(x) * _math.sin(y))
+
+
+def _log_dd(a, b):
+    """(log b - log a) / (b - a) for the principal log, accurate when b is near a (Higham, Functions of
+    Matrices, (11.28): through atanh((b - a)/(b + a)), with the unwinding number of log b - log a)"""
+    if a == b:
+        return 1 / a
+    la, lb = _cmath.log(a), _cmath.log(b)
+    if abs(a) < abs(b) / 2 or abs(b) < abs(a) / 2:
+        return (lb - la) / (b - a)
+    u = _math.ceil(((lb - la).imag - _math.pi) / (2 * _math.pi))
+    return (2 * _cmath.atanh((b - a) / (b + a)) + 2j * _math.pi * u) / (b - a)
+
+
+def _logm_tri(T, maxsqrt=100):
+    """log of an upper triangular T without a zero eigenvalue, by inverse scaling and squaring (after
+    Al-Mohy and Higham, 2012): Bjorck-Hammarling square roots R = T^(1/2^k) until |R - I| <= 1/4 (1-norm),
+    R - I's diagonal exp(log(t_ii)/2^k) - 1 directly, log(I + X)'s Taylor series times 2^k, then the
+    diagonal log(t_ii) and the first superdiagonal t_ij (log t_jj - log t_ii) / (t_jj - t_ii) (_log_dd) from
+    T's own entries; (L, whether at most maxsqrt square roots were needed)"""
+    n = T.shape[0]
+    idx = np.arange(n)
+    lam = [complex(z) for z in np.diag(T)]
+    I = np.eye(n, dtype=np.complex128)
+    R = np.array(T, dtype=np.complex128)
+    k = 0
+    while _norm1(R - I) > 0.25 and k < maxsqrt:
+        R = _sqrtm_tri(R)
+        k += 1
+    X = R - I
+    X[idx, idx] = np.array([_expm1(_cmath.log(z) * 2.0 ** -k) for z in lam], dtype=np.complex128)
+    L = np.zeros((n, n), dtype=np.complex128)
+    P = I
+    nsmall = 0
+    for j in range(1, 400):
+        P = P @ X
+        term = P / j if j % 2 else -P / j
+        L = L + term
+        nsmall = nsmall + 1 if _norm1(term) <= _EPS * _norm1(L) / 4 else 0
+        if nsmall >= 2 or not np.any(P):
+            break
+    L = L * 2.0 ** k
+    L[idx, idx] = np.array([_cmath.log(z) for z in lam], dtype=np.complex128)
+    for i in range(n - 1):
+        L[i, i + 1] = complex(T[i, i + 1]) * _log_dd(lam[i], lam[i + 1])
+    return L, k < maxsqrt or _norm1(R - I) <= 0.25
+
+
+def _logm(A):
+    """(log(A) by the complex Schur form A = Q T Q^H and log(T) (_logm_tri; for a singular T, whose log is
+    infinite, by the Schur-Parlett method), whether it converged, whether an eigenvalue is on the closed
+    negative real axis)"""
+    Q, T = _triangular_form(A)
+    lam = np.array(np.diag(T))
+    if np.any(lam == 0):
+        F, Z, ok = _parlett(T, _deriv_log, _close_log, _EPS, 250)
+        F = _back(Q, F, Z)
+    else:
+        F, ok = _logm_tri(T)
+        F = _back(Q, F)
+    return _finish_real(F, A, not _neg_real(lam)), ok, _on_cut(lam)
+
+
+@_bi("logm")
+def logm_(nargout, x):
+    """L = logm(A), the principal logarithm, and [L, exitflag] = logm(A): by A's eigenvectors
+    when they are a well-conditioned basis of a real A, else by the complex Schur form
+    A = Q T Q^H (exactly T = A for a triangular A) and the Schur-Parlett method: close
+    eigenvalues in blocks, log of each block by its Taylor series, the Parlett recurrence
+    between them.  exitflag is 1 when a block's Taylor series did not converge.  A warning
+    when an eigenvalue is on the closed negative real axis, where the principal logarithm
+    is not defined (a nonprincipal one is returned), as the page says"""
+    if nargout > 2:
+        raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
     A = _mat(x)
     _square(A, "logm")
     n = A.shape[0]
-    if n == 0 or _well_diagonalizable(A):
-        return _fun_of_matrix(x, np.log, "logm")
-    X = np.array(A, dtype=np.complex128)
-    k = 0
-    I = np.eye(n, dtype=np.complex128)
-    while _norm1(X - I) > 0.25 and k < 60:
-        # (numpy.linalg's eig here is real only: no eigenvectors of the complex roots)
-        X = _sqrtm_triu(X) if np.allclose(X, np.triu(X), rtol=0, atol=0) else _sqrtm_db(X)
-        k += 1
-    E = X - I
-    L = np.zeros((n, n), dtype=np.complex128)
-    P = I.copy()
-    for j in range(1, 60):
-        P = P @ E
-        term = P / j * (1 if j % 2 else -1)
-        L = L + term
-        if _norm1(term) <= 1e-17 * max(_norm1(L), 1e-300):
-            break
-    L = L * (2.0 ** k)
-    return _box(np.array(_real_if(L, A.dtype.kind == "c", n).T))
+    ok, cut = True, False
+    if n == 0:
+        L = _unmat(A)
+    elif _route(A) == "eig":
+        L = _fun_of_matrix(x, np.log, "logm", cut=True)
+        cut = np.all(np.isfinite(A)) and _on_cut(_eigvals(A))
+    else:
+        F, ok, cut = _logm(A)
+        L = _box(np.array(F.T))
+    if cut:
+        _m.warning_("Principal matrix logarithm is not defined for A with nonpositive real eigenvalues. "
+                    "A non-principal matrix logarithm is returned.", "MATLAB:logm:nonPosRealEig")
+    return L if nargout < 2 else [L, 0.0 if ok else 1.0]
 
 
-def _expm(M):
-    return _mat(_m.expm_(_unmat(np.array(M, dtype=np.complex128))))
+def _cmap(fn):
+    """the cmath function fn on each element of z (Sagebrush's numpy has no complex sinh or cosh)"""
+    def g(z):
+        z = np.asarray(z, dtype=np.complex128)
+        return np.array([fn(complex(w)) for w in z.reshape(-1)], dtype=np.complex128).reshape(z.shape)
+    return g
 
 
-def _by_expm(name, A):
-    """the functions with a closed form in exp(A) and exp(+-iA)"""
-    if name == "exp":
-        return _expm(A)
-    if name in ("cos", "sin"):
-        P, Q = _expm(1j * A), _expm(-1j * A)
-        return (P + Q) / 2 if name == "cos" else (P - Q) / 2j
-    P, Q = _expm(A), _expm(-A)
-    return (P + Q) / 2 if name == "cosh" else (P - Q) / 2
+_SIN, _COS, _SINH, _COSH = _cmap(_cmath.sin), _cmap(_cmath.cos), _cmap(_cmath.sinh), _cmap(_cmath.cosh)
+_FUNM_NAMED = {
+    "exp": lambda z, k: _cmap(_cmath.exp)(z),
+    "sin": lambda z, k: (1, 1, -1, -1)[k % 4] * (_SIN if k % 2 == 0 else _COS)(z),
+    "cos": lambda z, k: (1, -1, -1, 1)[k % 4] * (_COS if k % 2 == 0 else _SIN)(z),
+    "sinh": lambda z, k: (_COSH if k % 2 else _SINH)(z),
+    "cosh": lambda z, k: (_SINH if k % 2 else _COSH)(z),
+    "log": _deriv_log,
+}
 
 
-@_bs("funm")
-def funm_(x, f):
-    """f(A): by A's eigenvectors when they are a well-conditioned basis.  Else
-    (a defective or nearly defective A, whose f(A) needs f's derivatives) only
-    for the functions with a matrix algorithm of their own, as named handles:
-    exp, cos, sin, cosh, sinh (by expm), log (logm) and sqrt (sqrtm)"""
+def _takes_k(f):
+    """whether the callback f takes a second input, the derivative order k (a function of one input is
+    called with x alone: f itself, no derivatives)"""
+    t = type(f)
+    if t is _m.Handle:
+        if f.target is None:
+            f.target = _m.fn(f.name)
+        f, t = f.target, type(f.target)
+    if t is _m.Anon:
+        return f.n >= 2
+    if t is _m.Function:
+        return bool(f.varargin) or f.nin >= 2
+    return False
+
+
+_FUNM_OPTS = ("TolBlk", "TolTay", "MaxTerms", "MaxSqrt", "Ord", "Display")
+
+
+@_bi("funm")
+def funm_(nargout, x, f, options=None):
+    """F = funm(A, fun), F = funm(A, fun, options) and [F, exitflag] = funm(...): f(A) by the
+    Schur-Parlett method (Davies and Higham): the complex Schur form A = Q T Q^H (exactly
+    T = A for a triangular A), T's eigenvalues within TolBlk (0.1) of each other in blocks,
+    f of each block by f's Taylor series at the mean of its eigenvalues (fun(x, k), the k-th
+    derivative, k = 0 for f itself), summed until two terms are below TolTay (eps) relative,
+    at most MaxTerms (250), then the block Parlett recurrence between the blocks.  The named
+    built-ins @sin, @cos, @sinh and @cosh have their own derivatives; @exp is expm, @log
+    logm (without its warning) and @sqrt sqrtm.  A real A whose
+    eigenvectors are a well-conditioned basis is evaluated through them, fun(x, 0) at its
+    eigenvalues.  Sagebrush's own: a callback of one input is called with x alone (no
+    derivatives: a block of close eigenvalues of size over 1 is then refused); options' Ord is
+    not supported (MaxSqrt and Display are accepted, Display ignored).  exitflag is 1 when a
+    Taylor series did not converge (with one output, a warning)"""
+    if nargout > 2:
+        raise _err("[F, exitflag, output] = funm(...) is not supported in Sagebrush.")
     A = _mat(x)
     _square(A, "funm")
-    if A.shape[0] == 0 or _well_diagonalizable(A):
-        def g(w):
-            r = _m._call(f, [_box(np.array(w.reshape((1, -1))))])
-            return _arr(r).reshape(-1).astype(np.complex128)
-        return _fun_of_matrix(x, g, "funm")
+    tol_blk, tol_tay, maxterms = 0.1, _EPS, 250
+    if options is not None:
+        if type(options) is not _m.Struct:
+            raise _err("funm: OPTIONS must be a structure.")
+        d = options.a[0] if options.a else {}
+        for k in d:
+            if k not in _FUNM_OPTS:
+                raise _err("funm: unknown option '%s'." % k)
+        if "Ord" in d and _m._numel(d["Ord"]):
+            raise _err("funm: the Ord option is not supported in Sagebrush.")
+        if "TolBlk" in d and _m._numel(d["TolBlk"]):
+            tol_blk = _m._real_scalar(d["TolBlk"], "TolBlk")
+        if "TolTay" in d and _m._numel(d["TolTay"]):
+            tol_tay = _m._real_scalar(d["TolTay"], "TolTay")
+        if "MaxTerms" in d and _m._numel(d["MaxTerms"]):
+            maxterms = int(_m._real_scalar(d["MaxTerms"], "MaxTerms"))
     name = None
     if type(f) is _m.Handle:
         # (the function the handle calls, resolved as a call resolves it: a
@@ -354,17 +857,54 @@ def funm_(x, f):
             f.target = _m.fn(f.name)
         if f.target is _m._B.get(f.name):
             name = f.name
-    if name in ("exp", "cos", "sin", "cosh", "sinh"):
-        F = _by_expm(name, A)
-        if A.dtype.kind != "c":
-            F = np.real(F)  # (f real on the real line, so f(A) is real)
-        return _box(np.array(np.asarray(F).T))
-    if name == "log":
-        return logm_(x)
     if name == "sqrt":
-        return sqrtm_(x)
-    raise _err("funm: this matrix is defective or nearly so (its eigenvectors are an ill-conditioned basis), "
-               "and Sagebrush has no Schur-Parlett method for it: only the built-in @exp, @cos, @sin, @cosh, @sinh, @log and @sqrt are supported here.")
+        r = sqrtm_(1, x)
+        return r if nargout < 2 else [r, 0.0]
+    n = A.shape[0]
+    if name in _FUNM_NAMED:
+        deriv = _FUNM_NAMED[name]
+        real_f = name != "log"
+    else:
+        takes_k = _takes_k(f)
+        real_f = False
+        def deriv(z, k):
+            z = np.asarray(z, dtype=np.complex128)
+            if k and not takes_k:
+                raise _err("funm: this matrix has close eigenvalues, whose f(A) needs f's derivatives: the "
+                           "function must take a second input k and return the k-th derivative, fun(x, k).")
+            xs = z.reshape((-1, 1))
+            xv = np.real(xs) if not np.any(np.imag(xs)) else xs
+            args = [_box(np.array(xv.T))] + ([float(k)] if takes_k else [])
+            r = _arr(_m._call(f, args)).reshape(-1).astype(np.complex128)
+            if r.size != z.size:
+                raise _err("funm: the function must return an array the size of its input.")
+            return r.reshape(z.shape)
+    if n == 0:
+        F = _unmat(A)
+        return F if nargout < 2 else [F, 0.0]
+    ok = True
+    route = _route(A)
+    if route == "eig":
+        if name in _FUNM_NAMED:
+            g = lambda w: np.asarray(deriv(w, 0), dtype=np.complex128).reshape(-1)
+        else:
+            def g(w):
+                return deriv(np.asarray(w).reshape((1, -1)), 0).reshape(-1)
+        F = _fun_of_matrix(x, g, "funm", cut=name == "log")
+    elif name == "exp":
+        F = _m.expm_(x)
+    elif name == "log":
+        Fm, ok, _ = _logm(A)
+        F = _box(np.array(np.asarray(Fm).T))
+    else:
+        Q, T = _triangular_form(A)
+        Fm, Z, ok = _parlett(T, deriv, lambda a, b: abs(a - b) <= tol_blk, tol_tay, maxterms)
+        Fm = _back(Q, Fm, Z)
+        Fm = _finish_real(Fm, A, True) if real_f else _real_if(Fm, A.dtype.kind == "c", n)
+        F = _box(np.array(np.asarray(Fm).T))
+    if not ok and nargout < 2:
+        _m.warning_("funm: a Taylor series did not converge in %d terms; the result may be inaccurate." % maxterms)
+    return F if nargout < 2 else [F, 0.0 if ok else 1.0]
 
 
 @_bs("orth")
