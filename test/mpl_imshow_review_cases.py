@@ -70,6 +70,19 @@ def c11(op):
     return f
 for op in ("autoscale", "plot", "hide", "ticks", "rc", "tighty"):
     case("11 " + op, c11(op))
+def c11join(how):
+    def f():
+        matplotlib.rcParams["axes.xmargin"] = .05; fig = plt.figure(); a = fig.add_subplot(131)
+        matplotlib.rcParams["axes.xmargin"] = .25; b = fig.add_subplot(132, sharex=a); matplotlib.rcParams["axes.xmargin"] = .05
+        a.imshow(A, extent=(1, 4, 0, 1)); a.plot([0, 3], [0, 1]); a.get_xlim()
+        if how == "sharex":
+            fig.add_subplot(133).sharex(a)
+        else:
+            fig.add_subplot(133, sharex=a)
+        return r(b.get_xlim())
+    return f
+for how in ("sharex", "add_subplot"):
+    case("11 join " + how, c11join(how))
 def c12():
     fig = plt.figure(figsize=(4, 4)); a = fig.add_axes([.1, .1, .35, .35]); b = fig.add_axes([.55, .55, .35, .35], sharex=a, sharey=a)
     a.set_xlim(0, 2); a.set_ylim(0, 1); a.set_aspect("equal", adjustable="datalim"); a.get_position(); return r(a.get_xlim())
