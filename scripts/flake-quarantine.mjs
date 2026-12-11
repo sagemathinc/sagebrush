@@ -15,8 +15,19 @@
 //     planned, a duplicate, no reason), the issue says so, once.
 // More than MAX_NEW new flaky tests in one run is not flakiness: one "many tests flaky at once" issue instead.
 //
+// A second source, for pull requests' and trains' runs (merging goes through trains and pull requests now, not the merge
+// queue, so its retry records are rare): a ci.yml run of a pull request, or of a train's batch/* branch, that was re-run
+// (GitHub's "re-run", run_attempt above 1) and in which a job that failed in one attempt passed in a later one.  An
+// attempt re-runs the same commit on the same merge ref, so the same job failing and then passing is the flake rule's
+// "failed, then passed on the same commit".  As in a merge group, a test the run's own changes touch (its file, or its
+// name in a changed line: the pull request's diff from GitHub's compare, read here) is never a flake, it is that pull
+// request's bug; and a diff GitHub doesn't give in full (300 files or more, a file without its patch) proves nothing,
+// so such a run is skipped (fail closed).  One pull request's own test failing on every attempt never passes in a later
+// one, so it is never read as a flake.
+//
 //   node scripts/flake-quarantine.mjs [--hours N] [--dry-run]
-//            the merge-group runs created in the last N hours (default 4); --dry-run prints what it would do.
+//            the merge-group runs, and the re-run pull request and train runs, created in the last N hours (default 4);
+//            --dry-run prints what it would do.
 //            Environment: GITHUB_TOKEN (actions read, issues write), GH_TOKEN (the pins App's: contents and pull
 //            requests write, for QUARANTINE_BRANCH and its pull request only), GITHUB_REPOSITORY.
 //
@@ -28,7 +39,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { crateDirs, failingTests } from "./flake-classify.mjs";
+import { crateDirs, failingTests, repoAt, resolveSources, touches } from "./flake-classify.mjs";
 import { LIST, MAX_DAYS, UNWIRED, problems } from "./quarantine.mjs";
 
 export const LABEL = "flake-quarantine", ESCALATED = "flake-escalated", DEBT = "tech-debt";
@@ -89,7 +100,7 @@ export function issueBody(test, runs, opened, repoUrl, why) {
   const { sources, touched, ...plain } = test;
   const lines = [
     `<!-- flake-quarantine ${JSON.stringify({ test: plain, runs }).replace(/-->/g, "--\\u003e")} -->`,
-    `A merge-queue run failed on this test, and the same job passed when run again on the same commit, in a group that didn't change the test: a flake (the CI flake rule).`,
+    `A CI run (a merge group's, a pull request's or a train's) failed on this test, and the same job passed when run again on the same commit, with changes that don't touch the test: a flake (the CI flake rule).`,
     "",
     `- suite: ${test.suite}`,
     `- test: ${code(test.name)}`,
@@ -226,6 +237,80 @@ export function collect(gh, ghRaw, repo, since, crates) {
   return out;
 }
 
+// The jobs of a re-run run that failed in one attempt and passed in a later one: [{failed, passed}] (job objects), one
+// per job name, the first failed attempt with the first later pass.
+export function rerunFlips(jobs) {
+  const byName = new Map();
+  for (const j of jobs) {
+    if (!Number.isInteger(j.run_attempt)) continue;
+    (byName.get(j.name) ?? byName.set(j.name, []).get(j.name)).push(j);
+  }
+  const out = [];
+  for (const js of byName.values()) {
+    js.sort((a, b) => a.run_attempt - b.run_attempt);
+    const failed = js.find((j) => j.conclusion === "failure");
+    const passed = failed && js.find((j) => j.run_attempt > failed.run_attempt && j.conclusion === "success");
+    if (passed) out.push({ failed, passed });
+  }
+  return out;
+}
+
+// A pull request's changes from GitHub's compare answer, as flake-classify.mjs's groupDiff gives a merge group's:
+// {files, text}, or null when the answer isn't the whole diff (300 files or more, or a changed file without its patch).
+export function compareDiff(cmp) {
+  const fs = cmp?.files;
+  if (!Array.isArray(fs) || fs.length >= 300) return null;
+  const files = new Set(), text = [];
+  for (const f of fs) {
+    files.add(f.filename);
+    if (f.previous_filename) files.add(f.previous_filename);
+    if (typeof f.patch !== "string") {
+      if (f.changes === 0) continue; // (a rename or mode change only: nothing to read)
+      return null;
+    }
+    for (const l of f.patch.split("\n")) if (/^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l)) text.push(l.slice(1));
+  }
+  return { files, text: text.join("\n") };
+}
+
+// Whether a ci.yml run is one this source reads: a pull request's (from this repository: a fork's runs are on GitHub's
+// machines with no secrets, but its code is no more trusted for that), or a push to a train's batch/* branch.
+export const rerunSource = (r, repo) =>
+  (r.event === "pull_request" && r.head_repository?.full_name === repo) || (r.event === "push" && /^batch\//.test(r.head_branch ?? ""));
+
+// The flakes in pull requests' and trains' re-run runs created since `since`: [{test, run}].
+export function collectReruns(gh, repo, since, crates, repo_ = repoAt()) {
+  const runs = [];
+  for (const event of ["pull_request", "push"]) {
+    const out = gh(["api", "--paginate", `repos/${repo}/actions/workflows/ci.yml/runs?event=${event}&created=>=${since}&per_page=100`, "--jq",
+      '.workflow_runs[] | select(.status == "completed" and .run_attempt > 1) | {id, event, head_branch, head_sha, head_repository: {full_name: .head_repository.full_name}, pull_requests: [.pull_requests[] | {base: {sha: .base.sha}}]} | tojson'])
+      .split("\n").filter(Boolean).map((l) => JSON.parse(l));
+    runs.push(...out.filter((r) => rerunSource(r, repo)));
+  }
+  const out = [];
+  for (const r of runs) {
+    const jobs = gh(["api", "--paginate", `repos/${repo}/actions/runs/${r.id}/jobs?filter=all&per_page=100`, "--jq", ".jobs[] | {id, name, run_id, run_attempt, conclusion} | tojson"])
+      .split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((j) => j.run_id === r.id);
+    const flips = rerunFlips(jobs);
+    if (!flips.length) continue;
+    // (the run's own changes: a pull request's against its base; a train's push against master, its merge base there)
+    const base = r.event === "pull_request" ? r.pull_requests?.[0]?.base?.sha : "master";
+    if (!base) { console.error(`flake-quarantine: run ${r.id}: no pull request base to diff against: skipped`); continue; }
+    let diff;
+    try { diff = compareDiff(json(gh(["api", `repos/${repo}/compare/${base}...${r.head_sha}?per_page=100`]))); } catch { diff = null; }
+    if (!diff) { console.error(`flake-quarantine: run ${r.id}: its diff isn't readable in full: skipped (fail closed)`); continue; }
+    for (const { failed } of flips) {
+      const { tests, complete } = failingTests(gh(["api", `repos/${repo}/actions/jobs/${failed.id}/logs`]), crates);
+      if (!complete) continue;
+      for (const t of tests) {
+        if (touches(diff, resolveSources({ ...t, sources: [...(t.sources ?? [])] }, repo_, crates))) continue;
+        out.push({ test: { ...t, sources: undefined, touched: undefined }, run: r.id });
+      }
+    }
+  }
+  return out;
+}
+
 function main(argv) {
   const dry = argv.includes("--dry-run");
   const h = argv.indexOf("--hours");
@@ -238,7 +323,8 @@ function main(argv) {
   const repoUrl = `https://github.com/${repo}`;
   const now = new Date(), today = day(now.toISOString());
   const since = new Date(now - hours * 3600000).toISOString().slice(0, 19) + "Z";
-  const flakes = collect(gh, ghWith(process.env.GITHUB_TOKEN, true), repo, since, crateDirs());
+  const crates = crateDirs();
+  const flakes = [...collect(gh, ghWith(process.env.GITHUB_TOKEN, true), repo, since, crates), ...collectReruns(gh, repo, since, crates)];
   const issues = JSON.parse(gh(["api", "--paginate", "--slurp", `repos/${repo}/issues?labels=${LABEL}&state=all&since=${addDays(today, -60)}T00:00:00Z&per_page=100`]))
     .flat().filter((i) => !i.pull_request).map((i) => ({ ...i, labels: i.labels.map((l) => l.name) }));
   const list = JSON.parse(readFileSync(LIST, "utf8"));
@@ -248,7 +334,7 @@ function main(argv) {
   const say = (n, body) => gh(["api", `repos/${repo}/issues/${n}/comments`, "-F", "body=@-"], body);
   if (p.health) {
     const open = issues.find((i) => i.state === "open" && i.title === HEALTH_TITLE);
-    const body = `${p.health.count} tests failed and then passed on a retry within ${hours} hours: more likely master or the machines are broken than ${p.health.count} tests flaky. Nothing was quarantined.\n\n${p.health.tests.slice(0, 30).map((t) => `- ${code(t)}`).join("\n")}\n\nRuns: ${p.health.runs.slice(0, 30).map((r) => `${repoUrl}/actions/runs/${r}`).join(" ")}`;
+    const body = `${p.health.count} tests failed and then passed on a retry or re-run within ${hours} hours: more likely master or the machines are broken than ${p.health.count} tests flaky. Nothing was quarantined.\n\n${p.health.tests.slice(0, 30).map((t) => `- ${code(t)}`).join("\n")}\n\nRuns: ${p.health.runs.slice(0, 30).map((r) => `${repoUrl}/actions/runs/${r}`).join(" ")}`;
     if (open) say(open.number, body);
     else gh(["api", `repos/${repo}/issues`, "-f", `title=${HEALTH_TITLE}`, "-f", `labels[]=${LABEL}`, "-f", `labels[]=${ESCALATED}`, "-F", "body=@-"], body);
   }
@@ -258,7 +344,7 @@ function main(argv) {
   }
   for (const u of p.update) {
     gh(["api", "-X", "PATCH", `repos/${repo}/issues/${u.number}`, "-F", "body=@-"], issueBody(u.test, u.runs, u.created, repoUrl, skipReason(u.test)));
-    say(u.number, `Failed again, then passed on its retry: ${u.runs.slice(-3).map((r) => `${repoUrl}/actions/runs/${r}`).join(" ")}`);
+    say(u.number, `Failed again, then passed on its retry or re-run: ${u.runs.slice(-3).map((r) => `${repoUrl}/actions/runs/${r}`).join(" ")}`);
   }
   for (const e of p.escalate) {
     gh(["api", `repos/${repo}/issues/${e.number}/labels`, "-f", `labels[]=${ESCALATED}`]);
