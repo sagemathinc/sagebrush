@@ -14,24 +14,38 @@ import { fullGc } from "./gc";
 // As Node applies them (#6674): NODE_OPTIONS first, then the command line,
 // the last one winning, so a command-line flag overrides NODE_OPTIONS.  A
 // value V8 refuses as out of bounds (negative, past 2**63 - 1) leaves the
-// one before; 0 (or none) restores V8's own sizing; a value past what the
-// heap can be (MiB past 2**44 wrap in V8) is clamped by readHeapLimit.
-// --max-old-space-size-percentage, wherever it is, takes precedence (Node's
-// --help), the last one winning: that percentage of the machine's memory,
-// or of the process's memory constraint where smaller.
+// one before; 0, -0 (or none) restores V8's own sizing; the MiB are taken
+// to bytes modulo 2**64, as V8 does (2**44 + 128 is 128 MiB), and a figure
+// still past the whole heap is clamped by readHeapLimit.
+// --max-old-space-size-percentage (=P or P as the next word; P a decimal or
+// hexadecimal floating-point number), wherever it is, takes precedence
+// (Node's --help), the last one winning: that percentage of the machine's
+// memory, or of the process's memory constraint where smaller, in whole MiB
+// (rounded down; none restores V8's own sizing).  NODE_OPTIONS is read up to
+// its first word that is not an option or an option's value, as Node does.
 export function oldSpaceFlag(g: any = globalThis): number | null {
   const p = g.process;
-  let mib: number | null = null, pct: number | null = null;
-  for (const args of [nodeOptionsWords(String(p?.env?.NODE_OPTIONS ?? "")), [...(p?.execArgv ?? [])]]) {
-    for (const arg of args) {
-      const m = /^--max[-_]old[-_]space[-_]size=(\+?\d*)$/.exec(String(arg));
-      if (m && m[1] !== "+") {
-        const v = BigInt(m[1] || "0");
-        if (v <= 2n ** 63n - 1n) mib = v === 0n ? null : Number(v);
+  let bytes: number | null = null, pct: number | null = null;
+  for (const [args, env] of [[nodeOptionsWords(String(p?.env?.NODE_OPTIONS ?? "")), true], [[...(p?.execArgv ?? [])].map(String), false]] as [string[], boolean][]) {
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i];
+      if (!arg.startsWith("-")) {
+        if (env) break;
+        continue;
       }
-      const q = /^--max[-_]old[-_]space[-_]size[-_]percentage=(.*)$/s.exec(String(arg));
-      if (q && q[1].trim() !== "") {
-        const v = Number(q[1].trim());
+      const eq = arg.indexOf("=");
+      const name = (eq < 0 ? arg : arg.slice(0, eq)).replace(/_/g, "-");
+      let value: string | null = eq < 0 ? null : arg.slice(eq + 1);
+      if (value === null && NODE_VALUE_OPTIONS.has(name) && i + 1 < args.length && !args[i + 1].startsWith("-")) value = args[++i];
+      if (name === "--max-old-space-size" && value !== null) {
+        const m = /^([+-]?)(\d*)$/.exec(value);
+        if (m && (m[2] !== "" || m[1] === "")) {
+          const v = BigInt(m[2] || "0");
+          if (v === 0n) bytes = null;
+          else if (m[1] !== "-" && v <= 2n ** 63n - 1n) bytes = Number((v << 20n) & (2n ** 64n - 1n)) || null;
+        }
+      } else if (name === "--max-old-space-size-percentage" && value !== null) {
+        const v = cDouble(value);
         if (v > 0 && v <= 100) pct = v;
       }
     }
@@ -45,9 +59,43 @@ export function oldSpaceFlag(g: any = globalThis): number | null {
       // (no os module: the size flag's figure, or V8's own)
     }
     if (typeof constrained === "number" && constrained > 0 && (!(typeof total === "number" && total > 0) || constrained < total)) total = constrained;
-    if (typeof total === "number" && total > 0) return Math.floor((total * pct) / 100);
+    if (typeof total === "number" && total > 0) {
+      const mib = Math.floor((total * pct) / 100 / 2 ** 20);
+      return mib > 0 ? mib * 2 ** 20 : null;
+    }
   }
-  return mib === null ? null : mib * 2 ** 20;
+  return bytes;
+}
+
+// Node 24's options that take a value and may be in NODE_OPTIONS (node --help,
+// process.allowedNodeEnvironmentFlags): one of these without "=" takes the
+// next word, unless that starts with "-"
+const NODE_VALUE_OPTIONS = new Set(
+  ("-C -r --allow-fs-read --allow-fs-write --conditions --cpu-prof-dir --cpu-prof-interval --cpu-prof-name --diagnostic-dir " +
+    "--disable-proto --disable-warning --dns-result-order --experimental-package-map --heap-prof-dir --heap-prof-interval " +
+    "--heap-prof-name --heapsnapshot-near-heap-limit --heapsnapshot-signal --icu-data-dir --import --input-type " +
+    "--inspect-publish-uid --localstorage-file --max-http-header-size --max-old-space-size-percentage " +
+    "--network-family-autoselection-attempt-timeout --openssl-config --redirect-warnings --report-filename --report-signal " +
+    "--require --secure-heap --secure-heap-min --snapshot-blob --test-coverage-branches --test-coverage-exclude " +
+    "--test-coverage-functions --test-coverage-include --test-coverage-lines --test-global-setup --test-name-pattern " +
+    "--test-random-seed --test-reporter --test-reporter-destination --test-rerun-failures --test-shard --test-skip-pattern " +
+    "--title --tls-cipher-list --tls-keylog --trace-event-categories --trace-event-file-pattern --trace-require-module " +
+    "--unhandled-rejections --use-largepages --v8-pool-size --watch-kill-signal --watch-path").split(" "),
+);
+
+// A number as C's strtod reads all of a string (spaces around it allowed):
+// decimal, or hexadecimal with an optional binary exponent ("0x1p-4" is
+// 0.0625); NaN for anything else
+function cDouble(s: string): number {
+  const t = s.trim();
+  if (/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(t)) return Number(t);
+  const h = /^([+-]?)0x([0-9a-f]*)(?:\.([0-9a-f]*))?(?:p([+-]?\d+))?$/i.exec(t);
+  if (!h || (h[2] + (h[3] ?? "")) === "") return NaN;
+  const digits = h[2] + (h[3] ?? "");
+  let v = 0;
+  for (const d of digits) v = v * 16 + parseInt(d, 16);
+  v *= 2 ** (Number(h[4] ?? 0) - 4 * (h[3] ?? "").length);
+  return h[1] === "-" ? -v : v;
 }
 
 // NODE_OPTIONS's words as Node splits them: spaces (only) separate them, double

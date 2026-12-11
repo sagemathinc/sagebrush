@@ -439,6 +439,48 @@ test("the heap figure from --max-old-space-size: out-of-bounds values, 0, signs,
   }
 });
 
+// The second Codex review of #11115: a percentage as the next word or in hexadecimal, in whole MiB (rounded down,
+// none restoring V8's own sizing); -0; MiB wrapping past 2**64 bytes; NODE_OPTIONS read up to its first word that is
+// not an option or an option's value.  Each figure is the old space Node itself took: its heap_size_limit less the
+// young generation it adds to a plain 128 MiB flag
+test("the heap figure from --max-old-space-size: the percentage's forms and rounding, -0, wrapped MiB, a bare word", () => {
+  const MiB = 2 ** 20;
+  const HEAP = JSON.stringify(require.resolve("../src/runtime/heap"));
+  const run = (opts: string, argv: string[]) => {
+    const r = spawnSync(process.execPath, [...argv, "-e", `console.log(require(${HEAP}).heapLimit(), require("v8").getHeapStatistics().heap_size_limit)`], {
+      encoding: "utf8", env: { ...process.env, NODE_OPTIONS: opts },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim().split(" ").map(Number);
+  };
+  const young = run("", ["--max-old-space-size=128"])[1] - 128 * MiB;
+  const auto = run("", [])[0];
+  const os = require("node:os");
+  const c = process.constrainedMemory(), t = os.totalmem(), mem = c > 0 && c < t ? c : t;
+  // (percentages of this machine's memory that come to 300.9 MiB, about 384 MiB as k / 2**20 for the hexadecimal
+  // form, and half a MiB)
+  const p1 = (100 * 300.9 * MiB) / mem, k = Math.round(((100 * 384 * MiB) / mem) * 2 ** 20), tiny = (100 * 0.5 * MiB) / mem;
+  const hex = `0x${k.toString(16)}p-20`, pHex = k / 2 ** 20;
+  for (const [opts, argv, want] of [
+    ["--max-old-space-size=128", ["--max-old-space-size=17592186044544"], 128 * MiB],
+    ["--max-old-space-size=256", ["--max-old-space-size=-0"], auto],
+    ["--max-old-space-size=256 --max-old-space-size=-00", [], auto],
+    ['--max-old-space-size=128 filler "--max-old-space-size=256"', [], 128 * MiB],
+    ["--max-old-space-size=128 --expose-gc filler --max-old-space-size=256", [], 128 * MiB],
+    ["--max-old-space-size=128 --title filler --max-old-space-size=256", [], 256 * MiB],
+    ["--max-old-space-size=128 --expose_gc --max-old-space-size=256", [], 256 * MiB],
+    ["--max-old-space-size=128", ["--max-old-space-size-percentage=" + p1], 300 * MiB],
+    ["--max-old-space-size=128", ["--max-old-space-size=256", "--max-old-space-size-percentage", String(p1)], 300 * MiB],
+    [`--max-old-space-size-percentage ${p1} --max-old-space-size=128`, [], 300 * MiB],
+    ["--max-old-space-size=128", ["--max-old-space-size-percentage=" + hex], Math.floor((mem * pHex) / 100 / MiB) * MiB],
+    ["--max-old-space-size=128", ["--max-old-space-size-percentage=" + tiny], auto],
+  ] as [string, string[], number][]) {
+    const [got, hsl] = run(opts, argv), what = `NODE_OPTIONS=${JSON.stringify(opts)} ${argv.join(" ")}`;
+    assert.equal(got, want, what);
+    if (want !== auto) assert.equal(hsl - young, want, `${what}: Node's own old space`);
+  }
+});
+
 // oldSpaceFlag on made-up processes: a process memory constraint smaller than the machine's bounds the percentage;
 // without an os module the size flag's figure stays
 test("oldSpaceFlag: the percentage of the smaller of the machine's memory and the process's constraint", () => {
