@@ -644,3 +644,7 @@
 !! NotImplementedError: pandas.DataFrame.to_csv is not in Sagebrush's pandas 0.x subset
 == to_csv.assigned-column-refusal
 !! NotImplementedError: pandas.DataFrame.to_csv is not in Sagebrush's pandas 0.x subset
+== merge.refusal-class
+[True, False, True]
+== to_csv.refusal-class
+[True, False, True]

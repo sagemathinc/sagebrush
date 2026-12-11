@@ -499,11 +499,11 @@ class DataFrame(object):
 
     def merge(self, *args, **kwargs):
         """A callable method even with a column named merge; joins remain outside the subset."""
-        raise unsupported_name("DataFrame.merge")
+        raise _unsupported("DataFrame.merge")
 
     def to_csv(self, *args, **kwargs):
         """A callable method even with a column named to_csv; export remains outside the subset."""
-        raise unsupported_name("DataFrame.to_csv")
+        raise _unsupported("DataFrame.to_csv")
 
     def assign(self, **kwargs):
         """A new frame with each keyword set as a column, in order, a callable

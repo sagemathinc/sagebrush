@@ -487,3 +487,15 @@ case("merge.column-refusal", lambda: pd.DataFrame({"merge": [7]}).merge(pd.DataF
 case("to_csv.empty-column-refusal", lambda: pd.DataFrame({"to_csv": []}).to_csv(index=False))
 case("to_csv.duplicate-column-refusal", lambda: pd.DataFrame([[1, 2]], columns=["to_csv", "to_csv"]).to_csv(index=False))
 case("to_csv.assigned-column-refusal", lambda: pd.DataFrame({"x": [1]}).assign(to_csv=7).to_csv(index=False))
+
+
+def method_refusal_class(name):
+    try:
+        getattr(pd.DataFrame({name: [1]}), name)()
+    except Exception as e:
+        return [isinstance(e, NotImplementedError), isinstance(e, AttributeError), type(e) is NotImplementedError]
+
+
+# Call-time refusals are not missing attributes: an AttributeError fallback must not swallow them.
+case("merge.refusal-class", lambda: method_refusal_class("merge"))
+case("to_csv.refusal-class", lambda: method_refusal_class("to_csv"))
