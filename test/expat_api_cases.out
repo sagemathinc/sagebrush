@@ -1,0 +1,64 @@
+expat_2.9.0 (2, 9, 0) UTF-8 [('sizeof(XML_Char)', 1), ('sizeof(XML_LChar)', 1), ('XML_DTD', 0), ('XML_CONTEXT_BYTES', 1024), ('XML_NS', 0), ('XML_BLAP_MAX_AMP', 100), ('XML_BLAP_ACT_THRES', 8388608), ('XML_GE', 0), ('XML_AT_MAX_AMP', 100), ('XML_AT_ACT_THRES', 67108864)]
+True 44 limit on input amplification factor (from DTD and entities) breached syntax error pyexpat.errors
+[('XML_CQUANT_NONE', 0), ('XML_CQUANT_OPT', 1), ('XML_CQUANT_PLUS', 3), ('XML_CQUANT_REP', 2), ('XML_CTYPE_ANY', 2), ('XML_CTYPE_CHOICE', 5), ('XML_CTYPE_EMPTY', 1), ('XML_CTYPE_MIXED', 3), ('XML_CTYPE_NAME', 4), ('XML_CTYPE_SEQ', 6)] pyexpat.model
+['EXPAT_VERSION', 'ErrorString', 'ExpatError', 'ParserCreate', 'XMLParserType', 'XML_PARAM_ENTITY_PARSING_ALWAYS', 'XML_PARAM_ENTITY_PARSING_NEVER', 'XML_PARAM_ENTITY_PARSING_UNLESS_STANDALONE', 'error', 'errors', 'features', 'model', 'native_encoding', 'version_info']
+mismatched tag None None TypeError: 'str' object cannot be interpreted as an integer
+True xml.parsers.expat (<class 'Exception'>, <class 'BaseException'>, <class 'object'>) xmlparser AttributeError: module 'pyexpat' has no attribute 'xmlparser' TypeError: cannot create 'pyexpat.xmlparser' instances
+True True
+True True True
+0 1 2
+() {'namespace_separator': 'ab'} ValueError: namespace_separator must be at most one characte
+(1,) {} TypeError: ParserCreate() argument 'encoding' must be str or
+(None, 1) {} TypeError: ParserCreate() argument 'namespace_separator' mus
+() {'intern': 3} TypeError: intern must be a dictionary
+() {'intern': None} ok 'xmlparser'
+() {'encoding': 'klingon'} ok 'xmlparser'
+() {'bogus': 1} TypeError: ParserCreate() got an unexpected keyword argument
+('a', 'b', {}, 4) {} TypeError: ParserCreate() takes at most 3 arguments (4 given
+False 8192 0 False False False {} 0 1 0 -1 1 0 -1 True None None None
+buffer_size 0 ValueError: buffer_size must be greater than zero
+buffer_size x TypeError: buffer_size must be an integer
+buffer_size 2147483648 ValueError: buffer_size must not be greater than 2147483647
+buffer_size -1 ValueError: buffer_size must be greater than zero
+CurrentLineNumber 3 AttributeError: attribute 'CurrentLineNumber' of 'pyexpat.xmlparser' objects is not writable
+ErrorCode 1 AttributeError: attribute 'ErrorCode' of 'pyexpat.xmlparser' objects is not writable
+intern {} AttributeError: readonly attribute
+buffer_used 1 AttributeError: attribute 'buffer_used' of 'pyexpat.xmlparser' objects is not writable
+Bogus 1 AttributeError: 'pyexpat.xmlparser' object has no attribute 'Bogus' and no __dict__ for setting new attributes
+ordered_attributes yes ok None
+buffer_text [] ok None
+namespace_prefixes 2 ok None
+True False True
+TypeError: SetBase() argument must be str, not int ok None base
+SetBillionLaughsAttackProtectionActivationThreshold -1 ValueError: Cannot convert negative int
+SetBillionLaughsAttackProtectionActivationThreshold 18446744073709551616 OverflowError: Python int too large for C unsigned long long
+SetBillionLaughsAttackProtectionActivationThreshold 1.5 TypeError: 'float' object cannot be interpreted as an integer
+SetBillionLaughsAttackProtectionMaximumAmplification 0.5 ExpatError: 'max_factor' must be at least 1.0
+SetBillionLaughsAttackProtectionMaximumAmplification nan ExpatError: 'max_factor' must be at least 1.0
+SetBillionLaughsAttackProtectionMaximumAmplification 1 TypeError: must be real number, not str
+SetBillionLaughsAttackProtectionMaximumAmplification 1 ok None
+SetAllocTrackerMaximumAmplification 1.0 ok None
+SetAllocTrackerMaximumAmplification 0.99 ExpatError: 'max_factor' must be at least 1.0
+SetAllocTrackerActivationThreshold 0 ok None
+TypeError: Parse() takes at least 1 positional argument (0 given) TypeError: a bytes-like object is required, not 'int' TypeError: Parse() takes at most 2 arguments (3 given) ok 1 ok 1 ExpatError: parsing finished: line 1, column 4 36 1 4 4
+ExpatError: mismatched tag: line 1, column 5 ExpatError: mismatched tag: line 1, column 10 7 1 10 5
+ZeroDivisionError: division by zero ExpatError: parsing finished: line 1, column 3 36
+RuntimeError: cannot call Parse() from within a handler
+ok 1
+UnicodeEncodeError: 'utf-8' codec can't encode character '\udcff' in position 3: surrogates not allowed
+[('a', b'<a>\n <b/>', 1, 0, 0), ('b', b'<b/>', 2, 1, 5), ('b', 2, 5, 9), ('a', 2, 6, 11)] None
+['a', 't', 'x']
+0 ['hello']
+3 0 ['hello', ' there']
+['hello', ' there', 'abcd', '&ef']
+['x', ('comment', 'c'), 'y']
+['x', ('comment', 'c'), 'y', 'z']
+3 TypeError: 'int' object is not callable
+True None
+['ZeroDivisionError: isfinal', 'ZeroDivisionError: isfinal', 'ZeroDivisionError: isfinal']
+KeyError: 'in the handler' [(36, 1, 7, 7, 7), (36, 1, 7, 7, 7)]
+KeyError: 'in the handler' [(36, 1, 7, 7, 7), (36, 1, 7, 7, 7)]
+KeyError: 'in the handler' [(36, 2, 1, 6, 6), (36, 2, 1, 6, 6)]
+KeyError: 'in the handler' [(36, 1, 5, 6, 6), (36, 1, 5, 6, 6)]
+UnicodeEncodeError 'utf-8' codec can't encode characters in position 2-3: surrogates not allowed 2 4 True
+UnicodeEncodeError 'utf-8' codec can't encode characters in position 6-8: surrogates not allowed 6 9 True

@@ -978,17 +978,35 @@ def _rcond_estimate(A):
     anorm = float(np.max(np.sum(np.abs(A), axis=0)))
     if anorm == 0:
         return 0.0
-    f = _lu_factors(A)
-    if f is None:
-        return 0.0
-    L, U = f
-    cplx = U.dtype.kind == "c"
+    e = _lu_engine(A, np.float64 if A.dtype.kind == "f" else None, divide=True, stop=True)
+    if e is not None:
+        # (the engine's factors and triangular solves, each as _lu_factors and _tri_solve compute them: the same
+        # estimate, bit for bit, at every size; never the blocked route)
+        import _nplinalg
+        LU, _perm, _sign, info = e
+        if info:
+            return 0.0
+        cplx = False
+        vdt = np.float64
 
-    def B(x):
-        return _tri_solve(U, _tri_solve(L, x, True), False)
+        def B(x):
+            return _nplinalg.lu_tri(LU, _nplinalg.lu_tri(LU, x, 0), 1)
 
-    def Bt(x):
-        return _tri_solve(L, _tri_solve(U, x, False, True), True, True)
+        def Bt(x):
+            return _nplinalg.lu_tri(LU, _nplinalg.lu_tri(LU, x, 2), 3)
+    else:
+        f = _lu_factors(A)
+        if f is None:
+            return 0.0
+        L, U = f
+        cplx = U.dtype.kind == "c"
+        vdt = U.dtype
+
+        def B(x):
+            return _tri_solve(U, _tri_solve(L, x, True), False)
+
+        def Bt(x):
+            return _tri_solve(L, _tri_solve(U, x, False, True), True, True)
 
     def sgn(x):
         if cplx:
@@ -996,7 +1014,7 @@ def _rcond_estimate(A):
             return np.where(a == 0, 1.0, x / np.where(a == 0, 1.0, a))
         return np.where(x >= 0, 1.0, -1.0)
     with np.errstate(all="ignore"):
-        x = B(np.full(n, 1.0 / n, dtype=U.dtype))
+        x = B(np.full(n, 1.0 / n, dtype=vdt))
         est = float(np.sum(np.abs(x)))
         if n > 1 and np.isfinite(est):
             xi = sgn(x)
@@ -1004,7 +1022,7 @@ def _rcond_estimate(A):
             j = int(np.argmax(np.abs(x)))
             it = 2
             while True:
-                e = np.zeros(n, dtype=U.dtype)
+                e = np.zeros(n, dtype=vdt)
                 e[j] = 1.0
                 x = B(e)
                 old = est
@@ -1020,7 +1038,7 @@ def _rcond_estimate(A):
                     break
                 it += 1
             # (Higham's extra estimate from the alternating vector 1, -(1 + 1/(n-1)), ...)
-            alt = np.array([(-1.0) ** i * (1.0 + i / (n - 1)) for i in range(n)], dtype=U.dtype)
+            alt = np.array([(-1.0) ** i * (1.0 + i / (n - 1)) for i in range(n)], dtype=vdt)
             t = 2.0 * float(np.sum(np.abs(B(alt)))) / (3.0 * n)
             est = max(est, t)
     if not np.isfinite(est) or est == 0:
@@ -10022,6 +10040,31 @@ def _regex(p):
     return p
 
 
+def _regex_words(p):
+    """_regex, with MATLAB's word anchors \\< (a word's start) and \\> (its end), which Python's re reads as a
+    literal < and >; outside a character class only, an escaped backslash left as it is"""
+    out, i, cls = [], 0, False
+    while i < len(p):
+        c = p[i]
+        if c == "\\" and i + 1 < len(p):
+            nxt = p[i + 1]
+            if not cls and nxt == "<":
+                out.append(r"\b(?=\w)")
+            elif not cls and nxt == ">":
+                out.append(r"\b(?<=\w)")
+            else:
+                out.append(c + nxt)
+            i += 2
+            continue
+        if c == "[" and not cls:
+            cls = True
+        elif c == "]" and cls:
+            cls = False
+        out.append(c)
+        i += 1
+    return _regex("".join(out))
+
+
 def _regex_rep(r):
     out = []
     i = 0
@@ -10716,6 +10759,13 @@ def _isequal2(a, b, nan_equal):
 
 @_bi("properties")
 def properties_b(nargout, x):
+    if isinstance(x, MException):
+        # (MException's public properties, as properties(me) lists them on its page)
+        names = ["identifier", "message", "cause", "stack", "Correction"]
+        if nargout >= 1:
+            return Cell([Char(n) for n in names], (len(names), 1))
+        _write("\nProperties for class MException:\n\n%s\n\n" % "\n".join("    " + n for n in names))
+        return NOVAL
     return _cd().properties_(nargout, x)
 
 
@@ -11161,19 +11211,19 @@ def _ws_vars(ns):
     return out
 
 
-def ws_call(name, ns, args, nargout):
+def ws_call(name, ns, args, nargout, decl=None):
     """functions that see the caller's variables; one that gives no value where one is
     asked for (x = save) is MATLAB's error, raised before the call for those with no
     outputs at all, as MATLAB's, so nothing is written or cleared"""
     if nargout >= 1 and name in ("save", "clear", "clearvars"):
         raise _err("Too many output arguments.", "MATLAB:TooManyOutputs" if name == "clearvars" else "MATLAB:maxlhs")
-    r = _ws_call(name, ns, args, nargout)
+    r = _ws_call(name, ns, args, nargout, decl)
     if nargout == 1 and r is NOVAL:
         raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
     return r
 
 
-def _ws_call(name, ns, args, nargout):
+def _ws_call(name, ns, args, nargout, decl=None):
     if name in ("clear", "clearvars"):
         tokens = [_text(a) for a in args]
         if "__name__" not in ns:
@@ -11227,22 +11277,57 @@ def _ws_call(name, ns, args, nargout):
                 pass
         return 0.0
     if name in ("who", "whos"):
-        vs = sorted(_ws_vars(ns))
-        want = [_text(a) for a in args if not _text(a).startswith("-")]
+        words = [_text(a) for a in args]
+        src, gl = ns, set()
+        if any(w.lower() == "-file" for w in words):
+            # (who/whos -file NAME: the variables in that MAT-file, read as load reads them, not the workspace's; the
+            # word after -file is the file name, even one that starts with a dash)
+            i = [w.lower() for w in words].index("-file")
+            if i + 1 >= len(words):
+                raise _err("%s: -file must be followed by a file name." % name)
+            src, gl = {}, set()
+            for n, v, g in _mat_file_vars(words[i + 1]):
+                src[n] = v
+                if g:
+                    gl.add(n)
+            words = words[:i] + words[i + 2:]
+        vs = sorted(src) if src is not ns else sorted(_ws_vars(ns))
+        # (name patterns: wildcards, or regular expressions after -regexp, each kept if any matches)
+        regexp = any(w.lower() == "-regexp" for w in words)
+        want = [w for w in words if not w.startswith("-")]
         if want:
-            chosen = set(_glob_select(want, vs))
-            vs = [v for v in vs if v in chosen]
+            if regexp:
+                vs = [v for v in vs if any(_re.search(_regex_words(w), v) for w in want)]
+            else:
+                chosen = set(_glob_select(want, vs))
+                vs = [v for v in vs if v in chosen]
         if name == "who":
             if nargout >= 1:
                 return Cell([Char(v) for v in vs], (len(vs), 1))
             if vs:
                 _write("\nYour variables are:\n\n" + "  ".join(vs) + "  \n\n")
             return NOVAL
-        vals = [(v, ns["_k_" + v if v in _PYKW else v]) for v in vs]
+        vals = [(v, src[v] if src is not ns else ns["_k_" + v if v in _PYKW else v]) for v in vs]
+        # (in the workspace: global and persistent as the calling scope declares them (decl, from the translation);
+        # a local that only shares a global's name is neither)
+        per = set()
+        if src is ns:
+            gl = set(decl[0]) if decl else set()
+            per = set(decl[1]) if decl else set()
+            if "__name__" in ns:
+                # (the base workspace keeps a global declared earlier: another cell, a script, eval('global g'))
+                gl |= {v for v in vs if v in _globals}
+
+        def cplx(x):
+            return _isnumlike(x) and not _sp.isreal(x)
         if nargout >= 1:
+            # (whos's nine fields, as its page lists them; nesting: the base workspace, function '' at level 1)
             return Struct([{"name": Char(v), "size": _box(np.array([float(x) for x in _dims(x)]).reshape((-1, 1))),
-                            "bytes": float(_bytes(x)), "class": Char(class_(x))} for v, x in vals], (len(vals), 1),
-                          ["name", "size", "bytes", "class"])
+                            "bytes": float(_bytes(x)), "class": Char(class_(x)), "global": v in gl,
+                            "sparse": type(x) is Sparse, "complex": bool(cplx(x)),
+                            "nesting": _struct1({"function": Char(""), "level": 1.0}), "persistent": v in per}
+                           for v, x in vals], (len(vals), 1),
+                          ["name", "size", "bytes", "class", "global", "sparse", "complex", "nesting", "persistent"])
         if vals:
             w = max(4, max(len(v) for v in vs))
             # (the size column as wide as the widest size, 14 at least)
@@ -11250,7 +11335,7 @@ def _ws_call(name, ns, args, nargout):
             lines = ["  %s      %sBytes  Class     Attributes" % ("Name".ljust(w), "Size".ljust(sw + 2)), ""]
             for v, x in vals:
                 size = "x".join(str(d) for d in _dims(x)).ljust(sw)
-                attrs = ", ".join(a for a, on in (("sparse", type(x) is Sparse), ("complex", _isnumlike(x) and not _sp.isreal(x))) if on)
+                attrs = ", ".join(a for a, on in (("global", v in gl), ("persistent", v in per), ("sparse", type(x) is Sparse), ("complex", cplx(x))) if on)
                 lines.append(("  %s      %-14s%7d  %-10s%s" % (v.ljust(w), size, _bytes(x), class_(x), attrs)).rstrip() if attrs else
                              "  %s      %-14s%7d  %-10s" % (v.ljust(w), size, _bytes(x), class_(x)))
             _write("\n".join(lines) + "\n\n")
@@ -12321,10 +12406,7 @@ def clock_n():
     return _box(np.array([float(v) for v in _civil(time.time())]).reshape((6, 1)))
 
 
-_rng_states = {}
 _rng_seed = [0.0]
-# (the generator states rng's outputs name, the most recent ones: an older one is forgotten)
-_RNG_STATES_MAX = 1000
 
 
 def _rng_generator(g):
@@ -12345,12 +12427,13 @@ def _rng_seed_arg(a):
 def rng_n(nargout, *args):
     prev = None
     if nargout >= 1:
-        st = _rng[0].get_state()
-        key = float(max(_rng_states, default=0.0) + 1)
-        _rng_states[key] = st
-        while len(_rng_states) > _RNG_STATES_MAX:
-            del _rng_states[min(_rng_states)]
-        prev = _struct1({"Type": Char("twister"), "Seed": _rng_seed[0], "State": key})
+        # (State: the generator's state as a 625-by-1 uint32 column, as rng's page shows it: Mersenne Twister's
+        # 624 words, then its position; MATLAB doesn't document the words' layout, only that rng(s) restores it)
+        _n, key, pos = _rng[0].get_state()[:3]
+        state = np.empty((1, 625), dtype=np.uint32)
+        state[0, :624] = key
+        state[0, 624] = pos
+        prev = _struct1({"Type": Char("twister"), "Seed": _rng_seed[0], "State": state})
     if len(args) > 2:
         raise _err("rng: too many input arguments.")
     if args:
@@ -12360,9 +12443,18 @@ def rng_n(nargout, *args):
                 raise _err("rng: a settings structure takes no other argument.")
             d = a.a[0] if len(a.a) == 1 else {}
             key = d.get("State")
-            if key is None or _numel(key) != 1 or _scalar(key) not in _rng_states:
-                raise _err("rng: these generator settings are not ones this session's rng returned, or are too old to restore.")
-            _rng[0].set_state(_rng_states[_scalar(key)])
+            bad = "rng: the settings' State must be a generator state as rng returns it, a 625-by-1 uint32 vector."
+            typ = d.get("Type")
+            if typ is not None and (not _istext(typ) or _text(typ).lower() != "twister"):
+                raise _err("rng: only the 'twister' generator is supported in Sagebrush; these settings are for another.")
+            st = None if key is None or _numel(key) != 625 or not _isnumlike(key) or np.iscomplexobj(_arr(key)) else np.asarray(_arr(key)).reshape(-1)
+            if st is None or not (0 <= float(st[624]) <= 624) or np.any(st != np.floor(st)) or np.any(st < 0) or np.any(st > 4294967295):
+                raise _err(bad)
+            if (int(st[0]) & 0x80000000) == 0 and not np.any(st[1:624]):
+                # (the Mersenne Twister's one degenerate state: every bit that matters zero; it would give zeros forever
+                # (randn would never return))
+                raise _err("rng: the settings' State is the degenerate all-zero state, which no generator can be in.")
+            _rng[0].set_state(("MT19937", st[:624].astype(np.uint32), int(st[624]), 0, 0.0))
             _rng_seed[0] = float(_scalar(d.get("Seed", 0.0)))
             return prev if prev is not None else NOVAL
         if len(args) > 1:
@@ -13330,6 +13422,21 @@ def _matfile(name, ns, args, nargout):
     return _save(mat, ns, rest, flags, args)
 
 
+def _mat_file_vars(fname):
+    """a MAT-file's variables as (name, value, global) triples, as load reads them (who/whos -file)"""
+    import _matlab_mat as mat
+    path = _mat_path(fname, True)
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read()
+    except OSError:
+        raise _err("Unable to find file or directory '%s'." % fname, "MATLAB:load:couldNotReadFile")
+    try:
+        return mat.read(data)
+    except mat.MatError as e:
+        raise _err("Unable to read MAT-file %s: %s." % (fname, e), "MATLAB:load:unableToReadMatFile")
+
+
 def _mat_path(f, must_exist):
     import os
     if os.path.splitext(f)[1] == "" and not (must_exist and os.path.exists(f)):
@@ -14074,7 +14181,6 @@ def latex_run():
     error framed with its name and line (report_cell), and each figure an item would show replaced by
     LATEX_FIGURE."""
     fresh_session()
-    _rng_states.clear()
     _rng_seed[0] = 0.0
     _warn_modes.update({"backtrace": "on", "verbose": "off"})
     for f in list(_files.values()):
