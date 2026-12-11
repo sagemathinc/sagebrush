@@ -3205,7 +3205,7 @@ const seqOps = (cls: PyType, isTuple: boolean) => {
   method(cls, "__len__", (a: any[]) => a.length);
   method(cls, "__getitem__", (a: any[], k: any) => O.arrGet(a, k));
   method(cls, "__contains__", (a: any[], x: any) => O.arrContains(a, x));
-  method(cls, "__iter__", (a: any[]) => new O.ListIter(a));
+  method(cls, "__iter__", (a: any[]) => ((a as any).$t === true ? new O.TupleIter(a) : new O.ListIter(a)));
   method(cls, "__repr__", (a: any[]) => seqRepr(a));
   method(cls, "__mul__", (a: any[], n: any) => O.repeatArray(a, O.ssizeCount(n)));
   method(cls, "__rmul__", (a: any[], n: any) => O.repeatArray(a, O.ssizeCount(n)));
@@ -4145,6 +4145,7 @@ function iteratorType(name: string, jsClass: any, call?: (...a: any[]) => any): 
   return iteratorClass;
 }
 iteratorType("list_iterator", O.ListIter);
+iteratorType("tuple_iterator", O.TupleIter);
 // (a range too long for doubles iterates as a range_iterator while it fits in a C long, as CPython's)
 bindClass(BigRangeIter, iteratorType("range_iterator", O.RangeIter));
 iteratorType("longrange_iterator", LongRangeIter);
