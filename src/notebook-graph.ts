@@ -377,11 +377,30 @@ export class NotebookGraph {
       }
     }
     // Opaque cells (ours): what an opaque cell defines and reads can't be known, so every cell below it on the page is
-    // its child, and nothing below it keeps a result from before it ran.  These edges point down the page; one that
-    // would close a cycle with a known edge up the page is left out, as for files below.
-    for (let i = 0; i < ids.length; i++) {
-      if (!this.nodes.get(ids[i])!.analysis?.opaque) continue;
-      for (let j = i + 1; j < ids.length; j++) if (!reaches(childrenOf, ids[j], ids[i])) edge(ids[i], ids[j]);
+    // its descendant, and nothing below it keeps a result from before it ran.  These edges point down the page, so they
+    // can close a cycle only through a known edge up it; one that would is left out, as for files below.  (With an
+    // edge up the page, every opaque cell links to each cell below it except its own ancestors, found once per opaque
+    // cell rather than searched for pair by pair.)
+    const opaque = ids.filter((id) => this.nodes.get(id)!.analysis?.opaque);
+    const up = opaque.length > 0 && ids.some((p) => [...childrenOf.get(p)!].some((c) => page.get(c)! < page.get(p)!));
+    if (opaque.length && !up) {
+      // (no edge up the page: each opaque cell links to the cells below it down to the next opaque one, and that one,
+      // which links on below; its descendants are the same, in O(n) edges rather than O(n^2), and a cell between two
+      // opaque ones gets no edge of its own, so its descendants are unchanged too)
+      for (let k = 0; k < opaque.length; k++) {
+        const end = k + 1 < opaque.length ? page.get(opaque[k + 1])! : ids.length - 1;
+        for (let j = page.get(opaque[k])! + 1; j <= end; j++) edge(opaque[k], ids[j]);
+      }
+    } else if (opaque.length) {
+      for (const o of opaque) {
+        let above: Set<string> | null = null;
+        if (up) {
+          above = new Set([o]);
+          const queue = [o];
+          while (queue.length) for (const p of parentsOf.get(queue.pop()!)!) if (!above.has(p)) (above.add(p), queue.push(p));
+        }
+        for (let j = page.get(o)! + 1; j < ids.length; j++) if (!above?.has(ids[j])) edge(o, ids[j]);
+      }
     }
     for (const scc of this.components((v) => childrenOf.get(v)!)) {
       if (scc.length > 1) for (const id of scc) addError(id, { kind: "cycle", cells: scc });
