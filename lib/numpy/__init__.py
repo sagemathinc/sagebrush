@@ -14,7 +14,9 @@ import builtins as _builtins
 import itertools as _itertools
 import _numpy as _np
 from _numpy import ndarray, dtype
-from _pyjs_types import stands_for_c as _stands_for_c
+from _pyjs_types import stands_for_c as _stands_for_c, c_name as _c_name
+# (ndarray, a C type in NumPy: messages name it by its tp_name, 'numpy.ndarray' object has no attribute ...)
+_c_name(ndarray, "numpy.ndarray")
 try:
     from _not_yet import missing as _missing
 except ImportError:  # (this file under CPython, loaded by path: the plain AttributeError)
@@ -163,9 +165,46 @@ class complexfloating(inexact):
     __slots__ = ()
 
 
+# (a scalar's operation with an object NumPy knows nothing of, as NumPy's object loop: the Python operator on the
+# scalar's plain value (np.True_ as True, an int64 as an int, a float32 as a float) and the object, whose own
+# methods answer, np.True_ + mpmath.mpf(1) is mpf('2.0'), or Python's TypeError naming the plain type. Not for an
+# object NumPy may make an array of or defer to: a sequence, a str or bytes, one with the array protocols, an
+# __array_ufunc__ or an __array_priority__, which keep the reflected operation's way)
+_PYOPS = {"add": _operator.add, "subtract": _operator.sub, "multiply": _operator.mul, "true_divide": _operator.truediv,
+          "floor_divide": _operator.floordiv, "remainder": _operator.mod, "power": _operator.pow,
+          "less": _operator.lt, "less_equal": _operator.le, "greater": _operator.gt, "greater_equal": _operator.ge,
+          "equal": _operator.eq, "not_equal": _operator.ne, "left_shift": _operator.lshift,
+          "right_shift": _operator.rshift, "bitwise_and": _operator.and_, "bitwise_or": _operator.or_,
+          "bitwise_xor": _operator.xor}
+_NO_COMPLEX_LOOP = ("floor_divide", "remainder")
+_ARRAYISH = ("__array_ufunc__", "__array_priority__", "__array__", "__array_interface__", "__array_struct__",
+             "__len__", "__getitem__", "__iter__")
+
+
+def _object_operand(other):
+    t = type(other)
+    return not isinstance(other, (str, bytes, bytearray)) and not _builtins.any(hasattr(t, a) for a in _ARRAYISH)
+
+
+def _plain(x):
+    for c in type(x).__mro__:
+        conv = _PLAIN.get(c)
+        if conv is not None:
+            return conv(x)
+    return x
+
+
 def _binop(name, rev=False):
+    pyop = _PYOPS.get(name)
+
     def f(self, other):
         if not isinstance(other, (int, float, complex, ndarray, generic)):
+            # (a complex scalar's // and %: NumPy declines them, so Python's TypeError names the scalar's own type,
+            # np.complex64(0) // None)
+            no_loop = name in _NO_COMPLEX_LOOP and isinstance(self, complex)
+            if pyop is not None and not no_loop and _object_operand(other):
+                v = _plain(self)
+                return pyop(other, v) if rev else pyop(v, other)
             return NotImplemented
         return _np.binary(name, other, self, True) if rev else _np.binary(name, self, other, True)
     f.__name__ = name
@@ -465,6 +504,15 @@ class bool(int, generic):
 bool_ = bool  # NumPy 2 calls it np.bool, with np.bool_ an alias
 
 
+def _complex_real(z, conv):
+    # (float() and int() of a NumPy complex scalar, as NumPy's nb_float and nb_int of one: its real part, with the
+    # ComplexWarning a cast to a real type gives, attributed to the caller of float() or int(); a Python complex
+    # refuses both)
+    import warnings
+    warnings.warn("Casting complex values to real discards the imaginary part", exceptions.ComplexWarning, stacklevel=3)
+    return conv(z.real)
+
+
 @_arith
 class complex128(complex, complexfloating):
     __slots__ = ()
@@ -472,6 +520,12 @@ class complex128(complex, complexfloating):
     # already gives NumPy's result, so not the scalars' reflected-first rule)
     _pyjs_numpy_scalar = False
     __hash__ = complex.__hash__
+
+    def __float__(self):
+        return _complex_real(self, float)
+
+    def __int__(self):
+        return _complex_real(self, int)
 
     def __repr__(self):
         r = complex.__repr__(self)
@@ -481,17 +535,53 @@ class complex128(complex, complexfloating):
         return complex.__repr__(self)
 
 
+_NO_IMAG = object()  # (complex64's imag not given)
+
+
 @_arith
 class complex64(complex, complexfloating):
     __slots__ = ()
     __hash__ = complex.__hash__
 
+    def __new__(cls, real=0, imag=_NO_IMAG):
+        # (each part rounded to float32, as NumPy's complex64 holds it: np.complex64(1.7) is 1.7000000476837158.
+        # An imag given, None too, makes two parts, which NumPy refuses for None: np.complex64(2, None) raises)
+        if imag is _NO_IMAG and (isinstance(real, (list, tuple)) or (isinstance(real, ndarray) and real.ndim)):
+            return asarray(real, complex64)
+        if imag is not _NO_IMAG and (real is None or imag is None):
+            raise TypeError("Could not convert arguments into a complex scalar. '%r' given." % ((real, imag),))
+        z = complex(real) if imag is _NO_IMAG else complex(real, imag)
+        return complex.__new__(cls, _np.fround(z.real), _np.fround(z.imag))
+
+    def __float__(self):
+        return _complex_real(self, float)
+
+    def __int__(self):
+        return _complex_real(self, int)
+
+    # (repr and str as NumPy's: each part's float32 shortest digits, a trailing .0 dropped, as Python's complex)
     def __repr__(self):
-        r = complex.__repr__(self)
+        r = _c64_text(self)
         return "np.complex64(%s)" % (r[1:-1] if r.startswith("(") else r)
 
     def __str__(self):
-        return complex.__repr__(self)
+        return _c64_text(self)
+
+
+def _c64_part(v, sign):
+    t = _np.format_f32(v)
+    if t.endswith(".0"):
+        t = t[:-2]
+    elif ".0e" in t:
+        t = t.replace(".0e", "e")
+    return "+" + t if sign and not t.startswith("-") else t
+
+
+def _c64_text(z):
+    re, im = z.real, z.imag
+    if re == 0 and _math.copysign(1.0, re) > 0:
+        return _c64_part(im, False) + "j"
+    return "(%s%sj)" % (_c64_part(re, False), _c64_part(im, True))
 
 
 True_ = bool_(True)
