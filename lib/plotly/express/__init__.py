@@ -281,8 +281,8 @@ def _snapshot(trace):
 def _set(obj, name, value, overwrite, path, node=None, before=None):
     if obj is None or (isinstance(obj, _Props) and name not in obj._validators) or \
             (isinstance(obj, _Trace) and name not in _TRACE_VALIDATORS and name not in _COMPOUNDS and name != "type"):
-        if value is None:
-            return  # (unset, as Sagebrush's plotly always has it)
+        if value is None and not (isinstance(obj, _Trace) and name == "scene"):
+            return  # (unset, as Sagebrush's plotly always has it; its scene it always has, so clearing it is refused)
         _check_names(value, node, path)
         raise NotImplementedError("update_traces: scatter3d.%s is not in Sagebrush's plotly" % ".".join(path))
     if isinstance(obj, _Trace) and name in _COMPOUNDS:
@@ -304,7 +304,10 @@ def _set(obj, name, value, overwrite, path, node=None, before=None):
                 raise NotImplementedError("update_traces: removing a trace's %s is not in Sagebrush's plotly" % name)
             # (the trace's own copy: the caller's array changed later doesn't move its points)
             value = value.copy() if hasattr(value, "dtype") and hasattr(value, "copy") else tuple(value)
-        if before is None or not _same(before.get(tuple(path)), value):
+            # (always set: plotly compares with the arrays plotly express stored, which a list Sagebrush compares
+            # equal, as [1, None] or an int past 2**53, need not equal)
+            setattr(obj, name, value)
+        elif before is None or not _same(before.get(tuple(path)), value):
             setattr(obj, name, value)
     else:
         value = obj._validators[name].validate_coerce(value)

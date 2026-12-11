@@ -219,3 +219,32 @@ run({"line.colorbar": {".": 3}}, overwrite=True)
     "",
   ].join("\n"));
 });
+
+test("update_traces: coordinates are always set, and clearing the scene is refused (#10934 review)", () => {
+  // (plotly 7.1.0 emits x=[1, None] and [9007199254740992, 2]; it clears the scene, which Sagebrush's plotly
+  // always draws in, so Sagebrush refuses that rather than report success)
+  const out = py(`
+import json, plotly.express as px
+f = px.line_3d(x=[1, None], y=[3, 4], z=[5, 6]); f.update_traces({"x": [9, 10]}, x=[1, None])
+print(json.dumps(f._figure()["data"][0]["x"]))
+f = px.line_3d(x=[9007199254740993, 2], y=[3, 4], z=[5, 6]); f.update_traces(x=[9007199254740992, 2])
+print(json.dumps(f._figure()["data"][0]["x"]))
+for ow in (False, True):
+    f = px.line_3d(x=[1, 2], y=[3, 4], z=[5, 6])
+    try:
+        f.update_traces(scene=None, overwrite=ow)
+        print("set")
+    except NotImplementedError as e:
+        print(e)
+    print(f.data[0].scene, f.data[0].mode)
+`);
+  assert.equal(out, [
+    "[1, null]",
+    "[9007199254740992, 2]",
+    "update_traces: scatter3d.scene is not in Sagebrush's plotly",
+    "scene lines",
+    "update_traces: scatter3d.scene is not in Sagebrush's plotly",
+    "scene lines",
+    "",
+  ].join("\n"));
+});
