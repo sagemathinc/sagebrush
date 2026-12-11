@@ -3,6 +3,8 @@
 // close()). The real one is S2's adapter over CoCalc's conat files client (web/cocalc/conat-files.js connectFiles, once
 // the pinned client lands); until then every call is refused OFFLINE with a plain reason, so the entry says it can't
 // reach the project's files instead of hanging. The swap is this file's one export.
+// (the swap: `export const connect = makeConnect(connectProjectFiles)`, web/cocalc/conat-files.js, once the client is
+//  pinned; contract v1.5)
 
 const METHODS = ["read", "versions", "writeIfUnchanged", "create", "list", "rename", "trash", "mkdir", "unlink"];
 
