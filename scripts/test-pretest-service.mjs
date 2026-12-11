@@ -1135,7 +1135,8 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
     const f = join(dA, "app.json");
     const rd = (txt) => { writeFileSync(f, txt); try { return S.readApp(f); } catch (e) { return e.message; } };
     ok(rd('{"app_id": 6050750}').lanes === 1 && rd('{"app_id": 6050750, "lanes": 3}').lanes === 3 && rd('{"app_id": 6050750, "lanes": 4}').lanes === 4, "lanes: absent is 1; 3 and 4 are read");
-    for (const bad of ['5', '0', '"3"', '2.0', '-1', '[2]']) ok(/lanes isn't 1 to 4/.test(String(rd(`{"app_id": 6050750, "lanes": ${bad}}`))), `lanes ${bad} is refused`);
+    ok(rd('{"app_id": 6050750, "lanes": 5}').lanes === 5 && rd('{"app_id": 6050750, "lanes": 64}').lanes === 64, "lanes: 5 and 64 (MAX_LANES) are read");
+    for (const bad of ['65', '0', '"3"', '2.0', '-1', '[2]', '640', '64.0']) ok(/lanes isn't 1 to 64/.test(String(rd(`{"app_id": 6050750, "lanes": ${bad}}`))), `lanes ${bad} is refused`);
     ok(S.unitArgs({ appId: "6050750", kmsKeyVersion: 1, lanes: 3 }, dA).lanes === 3 && S.unitArgs(null, dA).lanes === 1, "the unit's arguments carry the lanes");
   } finally { rmSync(dA, { recursive: true, force: true }); }
 }
