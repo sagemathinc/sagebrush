@@ -417,6 +417,14 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long,
 export const ALARM_MIN = 60;
 // (the alarm's log line: the run's label (PR n, train id), the shard, its jobs and weight)
 export const shardAlarm = (log, label) => (i, s) => log(`${label}: shard ${i} still running at ${ALARM_MIN} min (${s.jobs.length} jobs, weight ${s.weight} GitHub-min${s.engine ? ", engine build" : ""}): ${s.jobs.join(" ").slice(0, 300)}`);
+// (a shard's measured minutes against its planned weight (#6275): the weights are durations.json's medians, so a job that
+//  grew since they were taken passes the review-time guards (test-pretest's 70/80) unseen; the run itself shows it.  A
+//  shard whose final attempt ran its jobs (green or red) for more than OVER_FACTOR times its weight plus OVER_SLACK_MIN
+//  (the VM's boot and check, and a median's ordinary spread) is over its plan: in the line (over_weight), the log and
+//  the check's summary)
+export const OVER_FACTOR = 1.25, OVER_SLACK_MIN = 10;
+export const overWeight = (weight, minutes) => Number.isFinite(weight) && Number.isFinite(minutes) && minutes > weight * OVER_FACTOR + OVER_SLACK_MIN;
+export const overLines = (line, label) => (Array.isArray(line?.over_weight) ? line.over_weight : []).map((o) => `${label}: shard ${o.shard} ran ${o.minutes} min, over its planned weight of ${o.weight} GitHub-min (durations.json may be out of date): ${(line.shards?.[o.shard]?.jobs ?? []).join(" ").slice(0, 300)}`);
 // (started: when the run began, the service's busy-since (its preflight and plan included), so the controller's budget and
 //  the deploy's wait count from the same moment; without it, the shards' start)
 // (budgetNow: the budget's own clock (steadyNow in the service); now stays the wall clock for the line's times. The run's
@@ -454,16 +462,20 @@ export async function measurePr(vm, { pr, master, head, tree, shards, repo, long
   for (const r of results) Object.assign(jobs, r.final.jobs ?? {}), Object.assign(seconds, r.final.seconds ?? {});
   // (each refused or failed attempt's own words, for the log only: never in the line, which a train's check posts)
   const details = [...new Set(results.flatMap((r) => r.attempts).map((a) => a.detail).filter(Boolean))].slice(0, 5);
+  // (each shard's planned weight, and the minutes its final attempt took when that attempt ran the shard's jobs)
+  const ran = (r) => (r.final.outcome === "green" || r.final.outcome === "red" ? Math.round(r.final.vm_seconds / 6) / 10 : null);
+  const over = results.map((r, shard) => ({ shard, weight: shards[shard].weight, minutes: ran(r) })).filter((o) => overWeight(o.weight, o.minutes));
   const line = {
     v: 1, run, pr, master, head, tree, outcome, long: !!long,
     wall_seconds: Math.round((now() - t0) / 1000),
     vm_minutes: Math.round(results.flatMap((r) => r.attempts).reduce((t, a) => t + a.vm_seconds, 0) / 6) / 10,
-    shards: results.map((r) => ({ jobs: r.jobs, attempts: r.attempts.map((a) => ({ outcome: a.outcome, why: a.why ?? null, vm_seconds: a.vm_seconds, ...(a.destroy_failed ? { destroy_failed: a.destroy_failed } : {}),
+    shards: results.map((r, i) => ({ jobs: r.jobs, ...(Number.isFinite(shards[i].weight) ? { weight: shards[i].weight } : {}), ...(ran(r) != null ? { minutes: ran(r) } : {}), attempts: r.attempts.map((a) => ({ outcome: a.outcome, why: a.why ?? null, vm_seconds: a.vm_seconds, ...(a.destroy_failed ? { destroy_failed: a.destroy_failed } : {}),
       // (which rule checks failed: check-rules.sh's own fixed names, allowlisted twice, so they go in the record (Codex on #6509))
       ...(a.why === "check_rules" && typeof a.detail === "string" && a.detail ? { checks_failed: a.detail.split("; ").filter((x) => CHECK_ITEMS.includes(x)) } : {}) })) })),
     jobs, seconds,
     // (a run its budget stopped says so, with the budget: the reap and its reason in runs.jsonl)
     ...(results.some((r) => r.final.why === "run_budget") ? { why: "run_budget", budget_minutes: RUN_BUDGET_MIN } : {}),
+    ...(over.length ? { over_weight: over } : {}),
     ...(engines.length ? { engine_digests: engines } : {}),
     ...(digests.size > 1 ? { why: "engine_digest_mismatch" } : {}),
   };
@@ -639,6 +651,7 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
     wrote++;
     if (post && line.head && !line.chosen) await post(line);
     log(`PR ${pr}: ${line.outcome}${line.wall_seconds != null ? `, ${Math.round(line.wall_seconds / 60)} min, ${line.vm_minutes} VM-min` : ""}`);
+    for (const o of overLines(line, `PR ${pr}`)) log(o);
     for (const d of detailsOf(line)) log(`PR ${pr}: ${d}`);
     // (a refusal of rights means the project isn't as set up: stop, for a person to look, with GCP's words when it said any)
     if (line.outcome === "rights") throw new Error(`GCP refused a right the controller should have (PR ${pr}): stopped${detailsOf(line).length ? `: ${detailsOf(line)[0]}` : ""}`);

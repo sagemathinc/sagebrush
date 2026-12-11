@@ -181,6 +181,7 @@ export async function measureTrain(a, vm, { id, head: expect }, { log = console.
   const rec = measured ? C.recorded(measured) : {};
   appendFileSync(a.out, JSON.stringify({ ...line, ...(rec.worker_details ? { worker_details: rec.worker_details } : {}), ...(rec.worker_diag ? { worker_diag: rec.worker_diag } : {}) }) + "\n");
   log(`train ${id}: ${line.outcome}${line.wall_seconds != null ? `, ${Math.round(line.wall_seconds / 60)} min, ${line.vm_minutes} VM-min` : ""}`);
+  for (const o of C.overLines(line, `train ${id}`)) log(o);
   if (line.outcome === "rights") throw new Error(`GCP refused a right the controller should have (train ${id}): stopped`);
   return line;
 }

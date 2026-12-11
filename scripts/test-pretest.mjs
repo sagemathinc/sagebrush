@@ -312,6 +312,41 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
     "a PR's line: the shards' jobs together, red if any is, with its wall time, VM-minutes and the controller's own shas");
 }
 
+// ---- a shard's measured minutes against its planned weight (#6275): a job grown past durations.json's median, which the
+//  review-time guards can't see, is flagged by the run itself
+{
+  let t = 0;
+  const now = () => t;
+  const took = (min) => fakeVm({ exec: () => { t += min * 60_000; return { code: 0 }; }, fetch: () => greenResult });
+  const at = async (vm, shards) => { t = 0; return C.measurePr(vm, { pr: 7, master: M, head: H, tree: T, shards, repo: C.REPO, long: false, run: "7-r" }, now); };
+  // (weight 30: 30 * 1.25 + 10 = 47.5 minutes is the most a shard may run before it's over its plan)
+  const fine = await at(took(45), [shard]);
+  ok(fine.outcome === "green" && fine.shards[0].weight === 30 && fine.shards[0].minutes === 45 && !("over_weight" in fine),
+    `a shard within its plan: its weight and minutes on the line, nothing flagged (${JSON.stringify(fine.shards[0])})`);
+  const slow = await at(took(60), [shard]);
+  ok(slow.outcome === "green" && JSON.stringify(slow.over_weight) === JSON.stringify([{ shard: 0, weight: 30, minutes: 60 }]),
+    `a green shard that ran 60 min against a weight of 30 is over its plan (${JSON.stringify(slow.over_weight)})`);
+  const said = C.overLines(slow, "PR 7");
+  ok(said.length === 1 && said[0] === "PR 7: shard 0 ran 60 min, over its planned weight of 30 GitHub-min (durations.json may be out of date): x y", `... and the log says so (${said[0]})`);
+  // (the repro: the checks job grown by 75 minutes, its median unchanged)
+  const grown = await at(fakeVm({ exec: () => { t += (30 + 75) * 60_000; return { code: 0 }; }, fetch: () => Buffer.from(JSON.stringify({ v: 1, tree: T, error: null, failed: true, jobs: [{ name: "x", ok: false, seconds: 1 }, { name: "y", ok: true, seconds: 1 }] })) }), [shard]);
+  ok(grown.outcome === "red" && grown.over_weight?.[0]?.minutes === 105, "a red shard that ran its jobs is measured too");
+  // (an attempt that didn't run the shard's jobs (infra) isn't measured; the other shard keeps its own index)
+  const mixed = await at(fakeVm({ create: ({ shard: s }) => { if (String(s).startsWith("0")) throw vmError("boom"); }, exec: () => { t += 90 * 60_000; return { code: 0 }; }, fetch: () => greenResult }), [{ ...shard, weight: 12.5 }, shard]);
+  ok(mixed.outcome === "infra" && !("minutes" in mixed.shards[0]) && mixed.shards[0].weight === 12.5 && JSON.stringify(mixed.over_weight) === JSON.stringify([{ shard: 1, weight: 30, minutes: 90 }]),
+    `an infra shard has no minutes; the over-plan shard is named by its own index (${JSON.stringify(mixed.over_weight)})`);
+  const timedOut = await at(fakeVm({ exec: () => { t += 50 * 60_000; return { code: null, timedOut: true }; } }), [{ ...shard, weight: 5 }]);
+  ok(timedOut.outcome === "red" && timedOut.over_weight?.[0]?.minutes === 50, "a shard that hit its own timeout far past its weight is over its plan");
+  ok(C.overWeight(0, 10) === false && C.overWeight(0, 10.1) === true && C.overWeight(30, 47.5) === false && C.overWeight(30, 47.6) === true && C.overWeight(undefined, 99) === false && C.overWeight(30, null) === false,
+    "the bound: weight * 1.25 + 10 minutes, and nothing without both numbers");
+  const ctl = readFileSync(join(root, "ci", "pretest", "controller.mjs"), "utf8"), trn = readFileSync(join(root, "ci", "pretest", "train.mjs"), "utf8");
+  ok(ctl.includes("for (const o of overLines(line, `PR ${pr}`)) log(o);") && trn.includes("for (const o of C.overLines(line, `train ${id}`)) log(o);"), "a PR's run and a train's both log a shard over its plan");
+  const G = await import("../ci/pretest/github.mjs");
+  const sum = G.checkText(slow).summary;
+  ok(sum.includes("- over plan: shard 0 60 min vs weight 30 GitHub-min (durations.json may be out of date)") && !G.checkText(fine).summary.includes("over plan"), `the check's summary names a shard over its plan, and only then`);
+  ok(!G.checkText({ ...slow, over_weight: [{ shard: "<b>", weight: 1, minutes: 99 }, { shard: 1, weight: "x", minutes: 2 }] }).summary.includes("over plan"), "... from the controller's numbers only");
+}
+
 // ---- the run's budget (RUN_BUDGET_MIN): the service's limit, not the PR's: infra, never red, and the VM destroyed
 {
   ok(C.RUN_BUDGET_MIN === 120, "the run's budget is 120 minutes");
