@@ -40,7 +40,8 @@ def _timeout_seconds(timeout):
     # a NaN, a time out of PyTime_t's range; then a negative one refused. The type is the object's own, not the
     # __class__ it reports; a subclass gives its value: a float's without its overrides, an int's without its
     # __index__. An __index__ that is missing, raises TypeError or returns a non-int is the TypeError, with no
-    # context; a strict int subclass returned is CPython's DeprecationWarning, at get's caller)
+    # context; a strict int subclass returned is CPython's DeprecationWarning, at get's caller, naming the type by
+    # type's own __name__, not a metaclass's)
     tp = type(timeout)
     if issubclass(tp, float):
         timeout = float.__float__(timeout)
@@ -62,7 +63,7 @@ def _timeout_seconds(timeout):
             import warnings
             warnings.warn("__index__ returned non-int (type %s).  The ability to return an instance of a strict "
                           "subclass of int is deprecated, and may be removed in a future version of Python."
-                          % type(v).__name__, DeprecationWarning, stacklevel=3)
+                          % type.__dict__["__name__"].__get__(type(v)), DeprecationWarning, stacklevel=3)
         timeout = int.__index__(v)
     if abs(timeout) * 1e9 >= 2.0 ** 63:
         raise OverflowError("timestamp out of range for C PyTime_t")

@@ -238,6 +238,25 @@ with warnings.catch_warnings():
     show("SimpleQueue warning as error", lambda: sq.get(timeout=IndexReturns(True)))
     print("  kept", sq.qsize())
     sq.get_nowait()
+# (the warning names the int subclass by type's own __name__, not a metaclass's that fails)
+class NamelessMeta(type):
+    @property
+    def __name__(cls):
+        raise AttributeError("name unavailable")
+
+
+class NamelessInt(int, metaclass=NamelessMeta):
+    pass
+
+
+sq.put(1)
+sq.put(2)
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    show("SimpleQueue nameless int subclass", lambda: sq.get(timeout=IndexReturns(NamelessInt(0))))
+print("  kept", sq.qsize(), [str(w.message)[:45] for w in caught])
+while not sq.empty():
+    sq.get_nowait()
 sq.put(1)
 show("SimpleQueue copy", lambda: copy.copy(sq))
 print("SimpleQueue kept", sq.qsize())
