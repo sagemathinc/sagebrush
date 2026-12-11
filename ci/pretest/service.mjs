@@ -495,11 +495,13 @@ export const REAP_CONFIRM_MS = 10_000;
 export async function reapOrphans(vm, { started, own = new Set(), log = console.log, record = () => {}, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   if (!Number.isFinite(started)) throw new Error("reapOrphans needs the process's start time");
   const gone = [], deleted = [];
+  let candidates = 0;
   for (const v of await vm.live()) {
     const run = String(v.labels?.run ?? "");
     const shard = v.name.startsWith(`pretest-w-${run}-`) ? v.name.slice(`pretest-w-${run}-`.length) : "";
     if (!NAME.test(v.name) || v.labels?.purpose !== "pretest-worker" || !RUN_ID.test(run) || !SHARD.test(shard)) continue;
     if (own.has(run) || !Number.isFinite(v.created) || v.created >= started) continue;
+    candidates++;
     try {
       await vm.destroy(v.name);
       deleted.push({ name: v.name, run, created: v.created });
@@ -526,6 +528,9 @@ export async function reapOrphans(vm, { started, own = new Set(), log = console.
     log(`reap: ${d.name} (run ${d.run}, created ${new Date(d.created).toISOString()}, before this process): deleted`);
     try { record({ v: 1, event: "reap", vm: d.name, run: d.run, created: new Date(d.created).toISOString(), at: new Date(now()).toISOString(), why: "left by an earlier process" }); } catch { /* (a record never costs the reap) */ }
   }
+  // (clean: the listing answered and every earlier process's worker is confirmed gone, so none of its heads can still be
+  //  running; a replay starts a cut-off head again only after a clean reap (Codex on #12059))
+  gone.clean = gone.length === candidates;
   return gone;
 }
 
@@ -567,7 +572,7 @@ export function readReplay(path) {
 // Runs one list: refused (and not marked done) unless the family's newest image is the header's; at most header.lanes
 // at once; no new head once the spend since the start reaches usd_cap (the day's ledger, as the workers' own cap reads
 // it). Each head through the controller with its pin; the lines go to runs.jsonl as usual, with replay.pins_sha256.
-export async function runReplay(a, d, file, { log = console.log } = {}) {
+export async function runReplay(a, d, file, { log = console.log, reapClean = false } = {}) {
   const { header, pins, sha256 } = readReplay(file);
   const done = join(dirname(a.out), REPLAY_DONE(sha256));
   if (existsSync(done)) return { skipped: "done" };
@@ -598,10 +603,12 @@ export async function runReplay(a, d, file, { log = console.log } = {}) {
   //  workers' spend since that first start, from the ledger, so neither a restart nor a new UTC day resets the cap (cx16
   //  on #9917))
   // (and which heads ended (finished: a result or an error, either way its run is over). A head started but not ended
-  //  was cut off with its process (a crash, a kill, ctl-1 itself preempted): its VMs are this process's orphans, reaped
-  //  at start, so it is started again, once (requeued); one lost a second time is not run again, so a head that takes
-  //  its process down can't loop the list's spend. A progress file from before "finished" keeps the old rule: every
-  //  started head counts as ended (coordinator, Dec 11: 12 heads looked lost to a restart; this makes a restart safe))
+  //  was cut off with its process (a crash, a kill, ctl-1 itself preempted). It is started again, once (requeued), only
+  //  when it has no result line in runs.jsonl for this list (a kill after the result was written is an end) and this
+  //  process's start reaped every earlier worker, confirmed gone (reapClean), so the old attempt can't still be running.
+  //  Otherwise, and for a head lost a second time, it ends with no result, so a head that takes its process down can't
+  //  loop the list's spend. A progress file from before "finished" keeps the old rule: every started head counts as
+  //  ended (coordinator, Dec 11; Codex on #12059))
   const progressFile = join(dirname(a.out), `replay-progress-${sha256}.json`);
   let progress = { since: Date.now(), started: [], finished: [], requeued: [] };
   try {
@@ -610,14 +617,26 @@ export async function runReplay(a, d, file, { log = console.log } = {}) {
       progress = { ...p, finished: Array.isArray(p.finished) ? p.finished : [...p.started], requeued: Array.isArray(p.requeued) ? p.requeued : [] };
     }
   } catch { /* (first start) */ }
-  const lost = progress.started.filter((pr) => !progress.finished.includes(pr) && !progress.requeued.includes(pr));
-  if (lost.length) {
-    progress.requeued.push(...lost);
-    progress.started = progress.started.filter((pr) => !lost.includes(pr));
-    log(`replay ${sha256.slice(0, 12)}: ${lost.length} started head(s) never ended (a process cut off): started again, once`);
+  const unended = progress.started.filter((pr) => !progress.finished.includes(pr));
+  if (unended.length) {
+    const recorded = new Set();
+    try {
+      for (const l of readFileSync(a.out, "utf8").split("\n")) {
+        if (!l.includes(sha256)) continue;
+        try { const o = JSON.parse(l); if (o?.replay?.pins_sha256 === sha256 && Number.isInteger(o.pr)) recorded.add(o.pr); } catch { /* (a torn line) */ }
+      }
+    } catch { /* (no runs file yet: no result recorded) */ }
+    const lost = unended.filter((pr) => !recorded.has(pr) && !progress.requeued.includes(pr));
+    if (lost.length && reapClean) {
+      progress.requeued.push(...lost);
+      progress.started = progress.started.filter((pr) => !lost.includes(pr));
+      log(`replay ${sha256.slice(0, 12)}: ${lost.length} started head(s) never ended (a process cut off): requeued once, to start again if the cap and the day's budget allow`);
+    } else if (lost.length) {
+      log(`replay ${sha256.slice(0, 12)}: ${lost.length} started head(s) never ended, but the earlier workers aren't confirmed gone: not started again`);
+    }
+    // (every head still started and not finished ends here: its result recorded, lost twice, or not safe to start again)
+    for (const pr of progress.started) if (!progress.finished.includes(pr)) progress.finished.push(pr);
   }
-  // (a head lost after its one requeue: ended for this list, with no result)
-  for (const pr of progress.started) if (!progress.finished.includes(pr)) progress.finished.push(pr);
   const saveProgress = () => writeWhole(progressFile, JSON.stringify(progress) + "\n");
   saveProgress();
   const todo = pins.filter((p) => !progress.started.includes(p.pr));
@@ -670,8 +689,10 @@ export async function runReplay(a, d, file, { log = console.log } = {}) {
       saveProgress();
       active++;
       try { await d.replayOne(p, { sha256, image: header.image }); ran++; } catch (e) { failed++; log(`replay ${sha256.slice(0, 12)}: PR ${p.pr}: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); }
+      // (the end is saved, but a write that fails (a full disk) never stops the lane or strands one waiting: the head is
+      //  over either way, and at a restart its result line marks it ended (Codex on #12059))
       progress.finished.push(p.pr);
-      saveProgress();
+      try { saveProgress(); } catch (e) { log(`replay ${sha256.slice(0, 12)}: PR ${p.pr}: its end couldn't be saved: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 120)}`); }
       active--; ended();
     }
   };
@@ -731,14 +752,15 @@ export async function unit({ state = process.env.PRETEST_CTL_STATE || STATE, app
   rmSync(join(dirname(a.out), BUSY_SINCE), { force: true });
   const d = await makeDeps(a, { started });
   // (the earlier process's workers, before this one starts any; a failed look is logged, never the end of the service)
+  let reapClean = false;
   if (d.reap) {
-    try { await d.reap(log); } catch (e) { log(`reap: the look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); }
+    try { reapClean = (await d.reap(log))?.clean === true; } catch (e) { log(`reap: the look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); }
   }
   // (any replay list in ci/pretest/replay/ not yet done, before the passes; a list that can't be read or run is logged,
   //  never the end of the service)
   if (d.replayOne) {
     for (const f of replayLists()) {
-      try { await runReplay(a, d, f, { log }); } catch (e) { log(`replay ${f}: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); }
+      try { await runReplay(a, d, f, { log, reapClean }); } catch (e) { log(`replay ${f}: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); }
     }
   }
   await run(a, d, { sleep, log });
