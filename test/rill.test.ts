@@ -675,6 +675,23 @@ print(json.dumps(out))
 // remap, the new levels) before any new work: over 50,000 levels, at 64 KiB it refuses having held a few KB, at
 // 32 MiB it is admitted, and every measured peak stays within its reservation, with nothing left open after. A small
 // factor is admitted at 64 KiB, and a subscript error inside the reservation leaves nothing open.
+// R's `[.factor` matches drop = before evaluating anything, so a repeated drop = is R's matching error with
+// neither value forced; a vector's `[` evaluates both.  x's class is known only after x runs, so Rill refuses
+// a repeated drop = that is not a constant before any argument runs, and keeps the matching error for constants.
+test("a repeated drop = of `[` is refused before any argument runs unless every value is a constant", () => {
+  for (const src of [
+    'f <- factor("a"); f[drop = {cat("ran\\n"); FALSE}, drop = FALSE]',
+    'f <- factor(c("a", "b")); tryCatch(f[drop = stop("drop"), drop = FALSE], error = function(e) cat("caught\\n"))',
+    'x <- 1:3; x[drop = FALSE, drop = {cat("ran\\n"); FALSE}]']) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support drop = given more than once, not as constants/, src);
+  }
+  const r = rill('f <- factor("a"); tryCatch(f[drop = 1, drop = FALSE], error = function(e) conditionMessage(e))', ROOT);
+  assert.equal(r.stdout, '[1] "formal argument \\"drop\\" matched by multiple actual arguments"\n');
+});
+
 test("§8.5: a factor's [(drop = TRUE) admits its whole peak before building (measured)", () => {
   const src = `
 import json, sys, tracemalloc

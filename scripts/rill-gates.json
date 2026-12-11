@@ -970,6 +970,10 @@
    "decision": "internal",
    "why": "attr()'s argument count (R's error) and names, checked before any argument is evaluated: no host effect"
   },
+  "preflight:[": {
+   "decision": "refused",
+   "why": "x[...] with drop = given more than once, not all as constants, refused before any argument is evaluated (a factor's [ matches drop = before forcing anything, a vector's evaluates both, and x's class is known only after x runs)"
+  },
   "builtin:attr": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"

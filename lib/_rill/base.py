@@ -1546,6 +1546,19 @@ PREFLIGHT = {"cat": _preflight_cat, "print": _preflight_print}
 PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw
 PREFLIGHT["options"] = _preflight_options
+
+
+def _preflight_index(call, plan):
+    # (x[..., drop = a, drop = b]: a factor's `[.factor` matches its formals before any argument runs, so R's
+    # matching error comes first and neither drop = is evaluated; a vector's `[` evaluates both.  Which one applies
+    # is known only once x is evaluated, so a repeated drop = whose value could have an effect or an error is
+    # refused before anything runs; constants come out the same either way: astra2's #8347 TESTS round)
+    drops = [v for name, v in call.args[1:] if name == "drop"]
+    if len(drops) > 1 and any(isinstance(v, (Lang, Sym)) for v in drops):
+        raise NotSupported("drop = given more than once, not as constants")
+
+
+PREFLIGHT["["] = _preflight_index
 PREFLIGHT["format.pval"] = _preflight_coefmat
 PREFLIGHT["printCoefmat"] = _preflight_coefmat
 
