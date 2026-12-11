@@ -216,6 +216,29 @@ class interp1d(_Interpolator1D):
     def __init__(self, x, y, kind='linear', axis=-1,
                  copy=True, bounds_error=None, fill_value=np.nan,
                  assume_sorted=False):
+        # (interp1d itself, kind 'linear', copy=True, not assume_sorted, an int axis: for exact float64 ndarrays, x
+        # 1-d and ascending, the runtime makes the copies and checks in one call (_numpy.interp1d_prep), and the
+        # attributes below are the general path's, set in its order; a delay-equation solver's history, rebuilt every
+        # step, #12139)
+        if type(self) is interp1d and type(kind) is str and kind == 'linear' and copy is True \
+                and assume_sorted is False and type(axis) is int:
+            prep = _numpy.interp1d_prep(x, y, axis)
+            if prep is not None:
+                x, y, ax, extra = prep
+                self._y_axis = ax
+                self._y_extra_shape = extra
+                self.dtype = np.float64
+                self.bounds_error = bounds_error
+                self.copy = copy
+                self.axis = ax
+                self.y = y
+                self._y = self._reshape_yi(y)
+                self.x = x
+                self._kind = kind
+                self._call = interp1d._call_linear_np if len(extra) == 0 and not _do_extrapolate(fill_value) \
+                    else interp1d._call_linear
+                self.fill_value = fill_value
+                return
         _Interpolator1D.__init__(self, x, y, axis=axis)
         self.bounds_error = bounds_error
         self.copy = copy
