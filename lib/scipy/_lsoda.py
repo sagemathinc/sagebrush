@@ -33,8 +33,10 @@ def _sgn(a):
     # tests (has tn reached tout or tcrit along h?) multiply two differences,
     # a product that underflows to zero on spans near 1e-170 and so reports
     # tout reached early (#5052). Products of these signs keep each test's
-    # outcome without the underflow. intdy's range guard keeps SciPy's
-    # product: there an underflow only admits a time, as in SciPy.
+    # outcome without the underflow. intdy's range guard and itask 4's tout
+    # tests keep SciPy's product: with tcrit = tout an underflow there takes
+    # tout as reached and intdy's value at tout, as SciPy and master do, where
+    # the tcrit test would return the state at tn for it (#10930 review).
     return 1.0 if a > 0.0 else -1.0 if a < 0.0 else a
 
 
@@ -900,7 +902,8 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
                 return _mark_error(st, t)
             if _sgn(tcrit - tout) * _sgn(st.h) < 0.0:
                 return _mark_error(st, t)
-            if _sgn(st.tn - tout) * _sgn(st.h) < 0.0:
+            # itask 4's tout tests keep SciPy's product (see _sgn).
+            if (st.tn - tout) * st.h < 0.0:
                 hmx = abs(st.tn) + abs(st.h)
                 if abs(st.tn - tcrit) <= 100.0 * _EPS * hmx:
                     for i in range(n):
@@ -977,7 +980,7 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
                 return _mark_error(st, t)
             return _finish(st, tout, 2)
         # itask 4
-        if _sgn(st.tn - tout) * _sgn(st.h) >= 0.0:
+        if (st.tn - tout) * st.h >= 0.0:
             _intdy(st, tout, yh, y)
             return _finish(st, tout, 2)
         hmx = abs(st.tn) + abs(st.h)

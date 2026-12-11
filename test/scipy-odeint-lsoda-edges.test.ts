@@ -58,12 +58,12 @@ for t in ([0., 1e-170], [0., 1e-170, 2e-170], [0., -1e-170]):
   ]);
 });
 
-test("odeint: a critical output time within LSODA's roundoff of tn is reached at every scale, as SciPy's at the scales it does not underflow", () => {
-  // f = 1/h with h = hmax = h0 and t = [a, a + k*h], tcrit = [a + k*h]. After one step tn = a + h is within
-  // 100*eps*(|tn| + |h|) of tcrit, so LSODA's itask 4 returns the state at tn for tcrit: SciPy 1.18.1 gives 1.0 at
-  // a = 1 and a = 2**40. At a = 2**-515 SciPy's (tn - tout)*h underflows and it extrapolates to tout after that one
-  // step instead (8.0, nst 1, tcur = a + h < tout), the early success of #5052; Sagebrush keeps the rule there too.
-  // Without tcrit, every scale steps to tout (k steps, k.0).
+test("odeint: a critical output time equal to tout is reached as SciPy's and master's at every scale; without tcrit a tiny span steps to tout", () => {
+  // f = 1/h with h = hmax = h0 and t = [a, a + k*h]. With tcrit = [a + k*h] the expected rows are SciPy 1.18.1's (and
+  // master's): at a = 1 and 2**40 tcrit lies within LSODA's 100*eps*(|tn| + |h|) of tn after one step, which returns
+  // the state at tn (1.0); at a = 2**-515 itask 4's (tn - tout)*h underflows and takes tout as reached, intdy giving
+  // the exact k.0 after one step. Without tcrit (itask 1, #5052) every scale steps to tout (k steps, k.0), where
+  // SciPy gives k.0 after one step at 2**-515.
   const out = run(`
 from scipy.integrate import odeint
 for a, h in ((2.0**-515, 2.0**-567), (1.0, 2.0**-52), (2.0**40, 2.0**-12)):
@@ -71,11 +71,12 @@ for a, h in ((2.0**-515, 2.0**-567), (1.0, 2.0**-52), (2.0**40, 2.0**-12)):
         for tc in ([a + k*h], None):
             y, i = odeint(lambda y, t: [1/h], [0.], [a, a + k*h], h0=h, hmax=h, tcrit=tc, full_output=True)
             print(y[:, 0].tolist(), i["message"], i["nst"].tolist(), (i["tcur"][0] - a)/h)`);
-  const scale = [
-    "[0.0, 1.0] Integration successful. [1] 1.0", "[0.0, 8.0] Integration successful. [8] 8.0",
-    "[0.0, 1.0] Integration successful. [1] 1.0", "[0.0, 3.0] Integration successful. [3] 3.0",
-  ];
-  assert.deepEqual(out.trim().split("\n"), [...scale, ...scale, ...scale]);
+  const steps = ["[0.0, 8.0] Integration successful. [8] 8.0", "[0.0, 3.0] Integration successful. [3] 3.0"];
+  const scale = ["[0.0, 1.0] Integration successful. [1] 1.0", steps[0], "[0.0, 1.0] Integration successful. [1] 1.0", steps[1]];
+  assert.deepEqual(out.trim().split("\n"), [
+    "[0.0, 8.0] Integration successful. [1] 1.0", steps[0], "[0.0, 3.0] Integration successful. [1] 1.0", steps[1],
+    ...scale, ...scale,
+  ]);
 });
 
 test("odeint: a subnormal hmax on a constant solution is still NaN with success, as SciPy's", () => {
