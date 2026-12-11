@@ -8,7 +8,7 @@
 //   pyjs --emit program.py    print the generated JavaScript
 
 import { readFileSync, readSync, writeSync, mkdirSync, appendFileSync, writeFileSync, existsSync, realpathSync, mkdtempSync, rmSync, rmdirSync, unlinkSync, readdirSync, lstatSync, opendirSync, type Dirent } from "fs";
-import { dirname, resolve, join, isAbsolute } from "path";
+import { basename, dirname, resolve, join, isAbsolute } from "path";
 import { createRequire } from "module";
 import { homedir, tmpdir } from "os";
 import { isatty } from "tty";
@@ -410,6 +410,8 @@ const opts = () => ({ sage });
 function mainModule(file: string): any {
   const m = R.newModule("__main__");
   m.__file__ = file;
+  // (a script's, -c's and stdin's __main__ has no package, as CPython's: None)
+  m.__package__ = null;
   m.__builtins__ = R.builtins;
   R.dictSet(R.sysModules, "__main__", m);
   if (sage) R.loader.exec("import _sage_lazy as _sage_lazy_; _sage_lazy_.session(globals()); del _sage_lazy_\n", m, "exec", "<sage>");
@@ -1233,7 +1235,7 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
     }
     code = guarded(() => {
       // (made: the module as soon as it exists, so that -i after a program that raised has what it defined)
-      main = execModule(source, filename, "__main__", false, sageFile, (m) => (main = m));
+      main = execModule(source, filename, "__main__", false, sageFile, (m) => (main = m), undefined, null);
     });
   } else if (!interactive && isRill(null)) {
     // R on stdin (or `--r -`): a program, as `Rscript -` runs one
@@ -1322,7 +1324,9 @@ function flushFiles() {
   if (o) guarded(() => R.callObj(getattr(o, "_flush_all"), []));
 }
 
-// `-m name`: find the module's source along sys.path and run it as __main__.
+// `-m name`: find the module's source along sys.path and run it as __main__, with runpy's __package__: the package
+// itself when a package's __main__ runs, else the module's parent ("" at the top level). Relative imports read it, and
+// importlib.resources.files() tells a -m run from a script's (None) by it.
 function execModuleAsMain(name: string): any {
   const found = findModuleSource(name);
   if (found === null) {
@@ -1330,7 +1334,9 @@ function execModuleAsMain(name: string): any {
     throw R.T.SystemExit(1);
   }
   R.importModule("sys").argv[0] = found[1];
-  return execModule(found[0], found[1], "__main__");
+  const ranMain = basename(found[1]) === "__main__.py" && name.split(".").pop() !== "__main__";
+  const pkg = ranMain ? name : name.includes(".") ? name.slice(0, name.lastIndexOf(".")) : "";
+  return execModule(found[0], found[1], "__main__", false, undefined, undefined, undefined, pkg);
 }
 
 // (a local gateway's native session host, src/local-gateway.ts processPort: its own process, so one native engine

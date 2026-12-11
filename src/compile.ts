@@ -387,12 +387,13 @@ const pyEntry: (code: any, g: any, R: any, state: typeof frameState) => any = ru
 // the module is already known as what it is: execFile's optional-set tag)
 let moduleRuns = 0;
 // (keys: the sys.modules names it is kept under, `name` unless given; pkg: its __package__, which relative imports read,
-// when that isn't its name's: the library's own sagebrush package, libraryPackage)
-export function execModule(source: string, filename: string, name: string, isPackage = false, sage = filename.endsWith(".sage"), made?: (m: any) => void, keys: string[] = [name], pkg?: string): any {
+// when that isn't its name's: the library's own sagebrush package, libraryPackage; `-m`'s __main__, runpy's; a script's
+// __main__, None, as CPython's)
+export function execModule(source: string, filename: string, name: string, isPackage = false, sage = filename.endsWith(".sage"), made?: (m: any) => void, keys: string[] = [name], pkg?: string | null): any {
   const m = R.newModule(name);
   made?.(m);
   m.__file__ = filename;
-  m.__package__ = pkg ?? (isPackage ? name : name.includes(".") ? name.slice(0, name.lastIndexOf(".")) : "");
+  m.__package__ = pkg !== undefined ? pkg : (isPackage ? name : name.includes(".") ? name.slice(0, name.lastIndexOf(".")) : "");
   if (isPackage) m.__path__ = [dirname(filename)];
   m.__builtins__ = R.builtins;
   for (const k of keys) R.dictSet(R.sysModules, k, m);
