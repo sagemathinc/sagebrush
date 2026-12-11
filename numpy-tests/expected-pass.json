@@ -34,6 +34,7 @@
   "test_int_dtype_reduce.py",
   "test_int_negzero.py",
   "test_interp_knots.py",
+  "test_isin_audit.py",
   "test_item.py",
   "test_lexsort.py",
   "test_linalg.py",

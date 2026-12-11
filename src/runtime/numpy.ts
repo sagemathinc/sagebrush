@@ -1947,6 +1947,10 @@ function setitem(a: NDArray, key: any, value: any) {
   // (a Python or NumPy float into an integer array as NumPy packs it, by int(), #2149: toNum's checks; a sequence
   // stays an array, cast)
   if (a.dt.isInt && ((typeof value === "number" && !Number.isInteger(value)) || value instanceof Obj.FloatBox || typeName(value) === "float64" || typeName(value) === "float32")) value = toNum(value, a.dt);
+  // (an object or string array cast to the target's dtype first, as NumPy's unsafe assignment cast: an object's
+  // truth, int() or float(), a string parsed, a non-empty string True)
+  if (value instanceof ObjArray) value = objAstype(value, a.dt);
+  else if (value instanceof StrArray) value = strAstype(value, a.dt);
   // (a Python value into int64/uint64 through the admission, its original)
   const src = value instanceof NDArray ? value : isWide(a.dt) || noneInto(a.dt, value) ? fromPy(value, a.dt) : operand(value).arr;
   if ("view" in r) return assign(r.view, src);
@@ -5741,7 +5745,19 @@ function objAstype(a: ObjArray, dtype: any): ObjArray | StrArray | NDArray {
 // an operand of an object array's operation as an object array: one already,
 // another array's elements, or any Python value (a sequence as np.array(x,
 // dtype=object) makes it; anything else a 0-d element)
-const objOperand = (v: any): ObjArray => (v instanceof ObjArray ? v : v instanceof NDArray || v instanceof StrArray ? toObj(v) : objFromPy(v, true));
+// (a NumPy scalar is a 0-d array of its dtype first, so the object loop sees the Python value its cast to object
+// gives: np.int64(1) an int, np.str_('x') a str, as NumPy's)
+const objOperand = (v: any): ObjArray => (v instanceof ObjArray ? v : v instanceof NDArray || v instanceof StrArray ? toObj(v) : objFromPy(npScalarPlain(v), true));
+function npScalarPlain(v: any): any {
+  if (v === null || typeof v !== "object") return v;
+  if (strScalar !== null && v instanceof Obj.PrimBox && Obj.typeOf(v) === strScalar) return Obj.unbox(v);
+  const w = pyScalar(v, true);
+  if (w === null || w.dt === null) return v;
+  if (w.dt.cplx) return new PyComplex(w.v, w.im ?? 0);
+  if (w.dt.kind === "b") return w.v !== 0;
+  if (w.dt.kind === "f") return O.mkfloat(w.v);
+  return intOf(w.big ?? w.v);
+}
 
 function objGetitem(a: ObjArray, key: any): any {
   const r = resolveIndex(NO(a), key);
@@ -6804,7 +6820,16 @@ newBuiltinModule("_numpy", (m) => {
   fn("nonzero", (a: any) => tuple(nonzero(asarray(a))));
   fn("matmul", (a: any, b: any) => matmul(a, b));
   fn("concatenate", (arrays: any, axis: any = 0) => {
-    const xs = O.toArray(arrays);
+    // (a sequence whose array is an object array, [None] say, is that object array, as np.asarray makes it; not
+    // bytes, which NumPy's 'S' dtype, not here yet, would promote as strings; a numeric array is kept too, so an
+    // __array__ in the sequence is called once, as NumPy's)
+    const given = O.toArray(arrays), anyObj = given.some(isO);
+    const xs = given.map((x: any) => {
+      if (anyObj || anyArray(x) || !isSeq(x) || strArg(x)) return x;
+      const r: any = fromPy(x, null, undefined, true);
+      if (r instanceof NDArray) return r;
+      return r instanceof ObjArray && !r.data.some((v: any) => v instanceof Obj.PyBytes) ? r : x;
+    });
     // (an object array among them: an object array of every element, as NumPy's)
     if (xs.some(isO)) {
       if (axis === null) return objConcat(xs.map((x: any) => objReshape(objOperand(x), [objOperand(x).size])), 0);
