@@ -216,3 +216,14 @@ print(sorted(n for n in vars(_blake2) if not n.startswith("__")))
 print([(n, getattr(_blake2, n)) for n in sorted(vars(_blake2)) if n.isupper()])
 from _blake2 import blake2s as s2, BLAKE2S_MAX_DIGEST_SIZE
 print(s2(b"abc", digest_size=BLAKE2S_MAX_DIGEST_SIZE).hexdigest() == hashlib.blake2s(b"abc").hexdigest())
+print("== _blake2 review round 1")
+print(sorted(dir(_blake2)))
+import pickle, copy
+for alg in (hashlib.blake2b, hashlib.blake2s):
+    h = alg(key=bytes(range(1, 17)))
+    for p in range(pickle.HIGHEST_PROTOCOL + 1):
+        show(f"pickle {alg.__name__} {p}", lambda: pickle.dumps(h, protocol=p))
+    show(f"reduce {alg.__name__}", lambda: h.__reduce__())
+    show(f"copy {alg.__name__}", lambda: copy.copy(h))
+    show(f"deepcopy {alg.__name__}", lambda: copy.deepcopy(alg(b"abc")))
+    print(h.copy().hexdigest() == h.hexdigest())

@@ -17,3 +17,6 @@ BLAKE2S_MAX_DIGEST_SIZE = blake2s.MAX_DIGEST_SIZE
 
 # (the C module's threshold for releasing the GIL while hashing; one thread runs here, so it is only the value)
 _GIL_MINSIZE = 2048
+
+# (a C module: no __file__, and no __builtins__ in its namespace)
+del __file__, __builtins__
