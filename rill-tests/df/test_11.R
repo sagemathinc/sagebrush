@@ -299,3 +299,7 @@ d <- data.frame(y = 1:2, g = c("a", "a"))
 print(tryCatch(aggregate(d, missing_y ~ g, FUN = 1), error = conditionMessage))
 print(tryCatch(aggregate(d, {cat("term\n"); y} ~ g, FUN = 1), error = conditionMessage))
 mean <- 3; print(aggregate(d, y ~ g, FUN = mean))
+#-- aggregate-by-formula-fun-missing-first
+d <- data.frame(y = 1:2, g = c("a", "a"))
+tryCatch(aggregate(d, {cat("term\n"); y} ~ g), error = function(e) cat(conditionMessage(e), "\n"))
+aggregate(d, {cat("term\n"); y} ~ g)

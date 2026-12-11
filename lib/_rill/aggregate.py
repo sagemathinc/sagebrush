@@ -129,6 +129,9 @@ def aggregate(sess, call, args):
             # (FUN is forced first, as R's match.fun forces it; a string, however it is written or computed
             # (fun <- "mean", paste0("me", "an")), R looks up in the caller's frame: refused)
             fun = got.get("FUN")
+            if fun is None or fun is MISSING:
+                # (no FUN: match.fun's error comes first too, under aggregate.data.frame, and no term runs, R 4.5.3)
+                _fun(sess, _Path("aggregate.data.frame", Lang(sym("aggregate.data.frame"), call.args)), MISSING)
             if fun is not None:
                 fun_value = force_arg(sess, fun)
                 if isinstance(fun_value, RVector) and fun_value.type == "character":

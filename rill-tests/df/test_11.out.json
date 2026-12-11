@@ -371,6 +371,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"'1' is not a function, character or symbol\"\n[1] \"'1' is not a function, character or symbol\"\n  g   y\n1 a 1.5\n"
+  },
+  {
+   "id": "aggregate-by-formula-fun-missing-first",
+   "status": 1,
+   "stderr": "Error in aggregate.data.frame(d, { : \n  argument \"FUN\" is missing, with no default\nCalls: aggregate -> aggregate.data.frame -> match.fun\nExecution halted\n",
+   "stdout": "argument \"FUN\" is missing, with no default \n"
   }
  ],
  "file": "rill-tests/df/test_11.R",
