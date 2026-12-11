@@ -786,7 +786,12 @@ export class Emitter {
         this.useClass(cc.kind === "free" ? cc.scope : null);
         free.push(["__class__", cc.kind === "classcell" ? `${this.cellOf(cc.scope)}.v` : js("__class__")]);
       }
-      free.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      // (by code points, as Python's str order: not JS's UTF-16 code units, which put U+10400 before U+FA0E)
+      free.sort(([a], [b]) => {
+        const x = [...a], y = [...b];
+        for (let i = 0; i < x.length && i < y.length; i++) if (x[i] !== y[i]) return x[i].codePointAt(0)! - y[i].codePointAt(0)!;
+        return x.length - y.length;
+      });
       for (const [x, v] of free) {
         ls.push(x);
         vs.push(v);

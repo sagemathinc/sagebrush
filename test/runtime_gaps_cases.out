@@ -207,3 +207,4 @@ mro2 False
 cc exec CC
 cc CC ('CC', ['__class__', 'k', 'self'], ['__class__', 'k', 'self'], ['__class__', 'k', 'self']) True False ['__class__'] ['self', 'k', '__class__'] [] (5, {'k': 5, '__class__': 5})
 cc2 ((('self', 'X', '__class__', '_b', 'a', 'z'), 'z'), ['self', 'super'], 'NameError', ('X', '_b', 'a', 'z'))
+cc3 (('z', '﨎', '𐐀'), 2, 2)

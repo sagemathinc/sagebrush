@@ -606,3 +606,10 @@ def ccorder(z, a, X, _b):
         return tuple(locals())
     return C().method(), C().bindsuper(), C().nested(), g()
 print("cc2", ccorder(1, 2, 3, 4))
+# (by code points, as Python's str order: U+FA0E before U+10400, whose UTF-16 code units sort the other way)
+def ccuni(﨎, 𐐀, z):
+    def f():
+        𐐀; z; 﨎
+        return tuple(locals()), vars().popitem()[1], eval('vars().popitem()[1]')
+    return f()
+print("cc3", ccuni(1, 2, 3))
