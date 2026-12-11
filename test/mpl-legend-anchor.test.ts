@@ -293,3 +293,59 @@ for v in ["((1))", "((1,2))", "(1),(2)", "((0.15), (.15),)", "(((0.1, (0.2))))",
 '(,)' ValueError Key legend.loc: (,) is not a valid legend location.
 `);
 });
+
+test("rcParams' legend.loc strings as Python's tokenizer reads them: newlines, comments, joined lines, whitespace, signs, depth (Codex round 1 on #10780)", () => {
+  // (the values are CPython 3.14's ast.literal_eval of each string, which Matplotlib 3.11.1 stores; past 200
+  // parentheses Python refuses the string, as a SyntaxError or MemoryError, and Sagebrush with a ValueError)
+  const out = py(`import time
+import matplotlib
+for v in ["(1),\\n(2)", "+\\n(1)", "((1\\u00a0))", "((1\\x0b))", "((\\uff11.2), 0.5)", "((+((1))))", "((-(0.0)), (.25))",
+          "((+\\t1))", "((.15, -\\n.5))", "((1 # )\\n))", "(1),\\\\\\n(2)", "(1),\\\\\\r\\n(2)", "\\n1", "1\\n# c\\n", "\\n\\t1",
+          "1\\n\\t", "1\\n\\t#c", "\\\\\\n1", "1 \\\\\\n", "1\\\\", "(1,\\r2)", "01", "0_0", "1__0", "1e5_0",
+          "(" * 200 + "1" + ")" * 200, "(" * 201 + "1" + ")" * 201]:
+    matplotlib.rcdefaults()
+    try:
+        matplotlib.rcParams["legend.loc"] = v
+        print(repr(v)[:24], repr(matplotlib.rcParams["legend.loc"]))
+    except ValueError as e:
+        print(repr(v)[:24], "ValueError")
+for v in ["(" * 10000 + "1" + ")" * 10000, "(0," * 2200 + "0" + ")" * 2200]:
+    t = time.time()
+    try:
+        matplotlib.rcParams["legend.loc"] = v
+    except ValueError:
+        print("deep ValueError", time.time() - t < 1)
+matplotlib.rcParams["legend.loc"] = "((2))"; print(matplotlib.rcParams["legend.loc"])
+`);
+  assert.equal(out, `'(1),\\n(2)' ValueError
+'+\\n(1)' ValueError
+'((1\\xa0))' ValueError
+'((1\\x0b))' ValueError
+'((１.2), 0.5)' ValueError
+'((+((1))))' 1
+'((-(0.0)), (.25))' (-0.0, 0.25)
+'((+\\t1))' 1
+'((.15, -\\n.5))' (0.15, -0.5)
+'((1 # )\\n))' 1
+'(1),\\\\\\n(2)' (1, 2)
+'(1),\\\\\\r\\n(2)' (1, 2)
+'\\n1' 1
+'1\\n# c\\n' 1
+'\\n\\t1' ValueError
+'1\\n\\t' ValueError
+'1\\n\\t#c' 1
+'\\\\\\n1' 1
+'1 \\\\\\n' ValueError
+'1\\\\' ValueError
+'(1,\\r2)' (1, 2)
+'01' ValueError
+'0_0' 0
+'1__0' ValueError
+'1e5_0' ValueError
+'((((((((((((((((((((((( 1
+'((((((((((((((((((((((( ValueError
+deep ValueError True
+deep ValueError True
+2
+`);
+});
