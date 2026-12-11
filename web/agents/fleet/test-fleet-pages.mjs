@@ -78,6 +78,7 @@ function api(u) {
     return jsonRes(svc.chainPage ? svc.chainPage(entries, head) : JSON.stringify({ entries, head }));
   }
   if (p === "/api/fleet/v1/hosts") return jsonRes(svc.hostsBody ?? { hosts: [hostRow({ ack: null })] });
+  if (p === `/api/fleet/v1/hosts/${HOST}/grants` && svc.grantsStatus) return jsonRes({ error: "rate_limited" }, svc.grantsStatus);
   if (p === `/api/fleet/v1/hosts/${HOST}/grants`) return jsonRes(svc.grantsBody ?? { grants: [grant], head: 1 });
   return jsonRes({ error: "not_found" }, 404);
 }
@@ -168,6 +169,26 @@ try {
       await P.until(`/grant 1/.test(document.querySelector(".card .grant")?.textContent ?? "")`, 20000);
       const opened = served.slice(at).filter((x) => /\/grants/.test(x));
       ok(t === "its grants are read when you open this host" && opened.join() === `/api/fleet/v1/hosts/${HOST}/grants`, "C-1d: an expired host's grant, unread in the list, is read and verified when the host is opened", { t, opened });
+    }
+    // (C-1e: an expired host opened while the service refuses its grant read (429, its rate limit) says so, and that
+    //  failure isn't kept: opened again once the service answers, its grant is read and shown, with no reload)
+    {
+      service = { hostsBody: await rowsOf(2, (i) => (i === 0 ? { revoked: true, expired_ms: NOW - 60_000 } : {})), grantsStatus: 429 };
+      await hostsText();
+      const P = last;
+      await P.ev(`(location.hash = "#host/${HOST}", true)`);
+      await P.until(`/couldn't be read/.test(document.querySelector(".card .grant")?.textContent ?? "")`, 20000);
+      const limited = await P.ev(`document.querySelector(".card .grant").textContent`);
+      await P.ev(`(location.hash = "#hosts", true)`);
+      await P.until(`!!document.querySelector("li.host")`, 20000);
+      service = { ...service, grantsStatus: null };
+      const at = served.length;
+      await P.ev(`(location.hash = "#host/${HOST}", true)`);
+      let again = null;
+      try { await P.until(`/grant 1/.test(document.querySelector(".card .grant")?.textContent ?? "")`, 20000); } catch {}
+      again = await P.ev(`document.querySelector(".card .grant")?.textContent ?? null`);
+      const reads = served.slice(at).filter((x) => /\/grants/.test(x));
+      ok(limited === "its newest grants couldn't be read: not checked" && /grant 1/.test(again ?? "") && reads.join() === `/api/fleet/v1/hosts/${HOST}/grants`, "C-1e: an expired host's grant read refused (429) on opening isn't kept: opened again after, it is read and shown", { limited, again, reads });
     }
     for (const stream of [false, true]) {
       service = { stream, hostsBody: padTo({ hosts: [hostRow({ ack: null })] }, 1_048_576) };

@@ -548,11 +548,14 @@ async function hostView(l: Loaded, id: string, ticket: { n: number; key: string 
   let h = l.hosts.find((x) => x.host === id && !x.certRefused);
   const back = el("a", { href: "#hosts", className: "back", textContent: T.back });
   if (!h) return draw(back, note(T.unknownHost));
-  // (a revoked or gone host's grants, read now that it is opened, and kept with the loaded fleet)
+  // (a revoked or gone host's grants, read now that it is opened, and kept with the loaded fleet; a read that came back
+  //  unresolved (the service refused it, e.g. its rate limit) isn't kept: the host stays deferred and opening it again
+  //  reads again, as a reload of the list would)
   if (h.deferred) {
     const v: HostDraft = { ...h, deferred: null };
     await readGrants(l.ctx, l.chain, h.cert!, h.deferred, v);
-    l.hosts[l.hosts.indexOf(h)] = h = v;
+    if (!v.grantUnresolved) l.hosts[l.hosts.indexOf(h)] = v;
+    h = v;
   }
   // (the host's report and ops: unverified, read after the verified facts are on screen, and drawn only if the person
   //  is still on this host)
