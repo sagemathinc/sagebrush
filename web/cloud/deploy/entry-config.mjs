@@ -16,6 +16,8 @@
 //                                                        (connectProblems; prod: exact); exit 1 on a problem
 //   node web/cloud/deploy/entry-config.mjs gate <dev|prod>   the PROD gate (prodGateProblem); exit 1 if held
 import { createHash } from "node:crypto";
+// (the one rule for a bay's base URL, the Worker's own: worker.mjs imports nothing, so this pulls in no more)
+import { bayUrlOk } from "../../cocalc-entry-worker/worker.mjs";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,7 +25,6 @@ import { fileURLToPath } from "node:url";
 export const ENTRY_CONFIG = "web/cocalc-entry-worker/wrangler.jsonc";
 /** Prod's bay (B v4.7 §6.3): the reviewed constant, and the only value wrangler.jsonc's top level may hold. */
 export const PROD_BAY_URL = "https://cocalc.ai";
-const HTTPS_ORIGIN = /^https:\/\/[a-z0-9.-]+$/;
 export const TARGETS = {
   dev: { worker: "sagebrush-cocalc-entry-dev", zone: "sagebrushusercontent.dev" },
   prod: { worker: "sagebrush-cocalc-entry", zone: "sagebrushusercontent.com" },
@@ -67,7 +68,7 @@ export const DEV_BAY_URL_SHA256 = "c26b1147e2c7db1aa044b634c7c73dc1b08bfbc124497
 export function devBayProblem(value, pinned = DEV_BAY_URL_SHA256) {
   const owner = "set the repository variable SB_DEV_BAY_URL (Settings, Secrets and variables, Actions, Variables) to the dev bay's public base URL, B v4.7 §6.3's, exactly (the owner's step); nothing was deployed";
   if (!value) return `SB_DEV_BAY_URL is empty: ${owner}`;
-  if (!/^https:\/\/[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/.test(value) || /(^|\.)xn--/.test(value.slice(8))) return `SB_DEV_BAY_URL is not exactly https://<lower-case host> (no trailing dot, userinfo, port, path, query, upper case, IDN or whitespace): ${owner}`;
+  if (!bayUrlOk(value)) return `SB_DEV_BAY_URL is not exactly https://<lower-case host> (no trailing dot, userinfo, port, path, query, upper case, IDN or whitespace): ${owner}`;
   if (value === PROD_BAY_URL) return `SB_DEV_BAY_URL is prod's bay (${PROD_BAY_URL}): dev has its own; ${owner}`;
   if (createHash("sha256").update(value).digest("hex") !== pinned) return `SB_DEV_BAY_URL is not the dev bay B v4.7 §6.3 names (its sha256 isn't entry-config.mjs's DEV_BAY_URL_SHA256): ${owner}`;
   return null;

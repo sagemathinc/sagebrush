@@ -164,10 +164,91 @@ const rule = (text, path) => parseHeaders(text).rules.find((r) => r.path === pat
     writeFileSync(join(d, "shell-script-hash"), SHELL + "\n");
     ok(JSON.stringify(shellExceptions(d)) === JSON.stringify([SHELL]), "a listed hash that is the shell's built inline script: the exception");
     writeFileSync(join(d, "shell-script-hash"), `${SHELL}\n${sha("math()")}\n`);
-    ok(/matches no runnable inline script in the output shell's built HTML/.test(throws(() => shellExceptions(d)) ?? ""), "a listed hash that matches no inline script there: the build fails");
+    ok(/matches neither a runnable inline script in the output shell's built HTML nor the built output-shell-math\.js/.test(throws(() => shellExceptions(d)) ?? ""), "a listed hash that matches no inline script there (and no math file): the build fails");
     writeFileSync(join(d, "shell-script-hash"), `${sha('{"x":1}')}\n`);
-    ok(/matches no runnable inline script/.test(throws(() => shellExceptions(d)) ?? ""), "…nor a data block's (not runnable)");
+    ok(/matches neither/.test(throws(() => shellExceptions(d)) ?? ""), "…nor a data block's (not runnable)");
+    // (D1r-a: (b) the built output-shell-math.js of the same build)
+    const mathFile = join(d, "output-shell-math.js");
+    writeFileSync(mathFile, "math()");
+    writeFileSync(join(d, "shell-script-hash"), `${SHELL}\n${sha("math()")}\n`);
+    ok(JSON.stringify(shellExceptions(d, mathFile)) === JSON.stringify([SHELL, sha("math()")]), "D1r-a: the shell's hash and the built math file's both pass");
+    writeFileSync(join(d, "shell-script-hash"), `${SHELL}\n${sha("math()")}\n${sha("other()")}\n`);
+    ok(/sha256-.* matches neither/.test(throws(() => shellExceptions(d, mathFile)) ?? ""), "D1r-a: an extra listed hash matching neither artifact fails");
+    writeFileSync(join(d, "shell-script-hash"), `${SHELL}\n${sha("math()")}\n`);
+    writeFileSync(mathFile, "math();");
+    ok(/matches neither/.test(throws(() => shellExceptions(d, mathFile)) ?? ""), "D1r-a: one byte changed in output-shell-math.js after the list is written fails");
   } finally { rmSync(d, { recursive: true, force: true }); }
+}
+// D1r-a's required test, on the real output-shell build with math (web/build.ts's own steps, into a temporary
+// directory): (a) the shell's hash and output-shell-math.js's both pass; (b) an extra listed hash fails; (c) one byte
+// changed in output-shell-math.js after the list is written fails. Needs the installed katex (CI's checkout has it)
+{
+  const katex = new URL("../node_modules/katex/dist/", import.meta.url).pathname;
+  if (!existsSync(join(katex, "katex.min.js"))) console.log("note: no node_modules/katex: D1r-a's real-build test isn't run here");
+  else {
+    const { shellExceptions } = await import("./cocalc-entry.mts");
+    const { buildOutputShell, buildMathAssets, hostedShellFiles } = await import("./output-shell/build.mts");
+    const { SITES } = await import("./output-shell/sites.mts");
+    const top = mkdtempSync(join(tmpdir(), "sb-d1ra-")), shellDir = join(top, "dist-output-shell"), mathFile = join(top, "dist", "output-shell-math.js");
+    try {
+      mkdirSync(join(top, "dist"), { recursive: true });
+      const math = buildMathAssets(katex);
+      writeFileSync(mathFile, math.js);
+      const built = await buildOutputShell((o) => Bun.build(o), new URL("./output-shell/shell.js", import.meta.url).pathname, math);
+      for (const [env, st] of Object.entries(SITES)) {
+        mkdirSync(join(shellDir, env), { recursive: true });
+        for (const [f, text] of Object.entries(hostedShellFiles(built, st.ancestors))) writeFileSync(join(shellDir, env, f), text);
+      }
+      const list = (hs) => writeFileSync(join(shellDir, "shell-script-hash"), hs.join("\n") + "\n");
+      list(built.scriptHashes);
+      const err = throws(() => shellExceptions(shellDir, mathFile));
+      ok(built.scriptHashes.length === 2 && err === null, `D1r-a, the real build with math: the shell's hash and output-shell-math.js's both pass${err ? ": " + err : ""}`);
+      ok(/matches neither/.test(throws(() => shellExceptions(shellDir)) ?? ""), "…(and without the math file, D1r's rule alone, KaTeX's hash fails: why D1r-a)");
+      list([...built.scriptHashes, sha("extra")]);
+      ok(/matches neither/.test(throws(() => shellExceptions(shellDir, mathFile)) ?? ""), "D1r-a (b): an extra listed hash matching neither artifact fails");
+      list(built.scriptHashes);
+      const bytes = readFileSync(mathFile); bytes[bytes.length - 1] ^= 1; writeFileSync(mathFile, bytes);
+      ok(/matches neither/.test(throws(() => shellExceptions(shellDir, mathFile)) ?? ""), "D1r-a (c): one byte changed in output-shell-math.js after the list is written fails");
+    } finally { rmSync(top, { recursive: true, force: true }); }
+  }
+}
+// D1r-a's implementation review: (1) the built output-shell-math.js is byte-identical to the lockfile-pinned katex
+// 0.19.0's dist/katex.min.js (nothing else: no auto-render, no contrib, no wrapper); (3) the fetched script goes into the
+// math frame's srcdoc byte for byte (output-frames.js mathSrcdoc), so the inline script there is exactly that hash
+{
+  // (the pin: pnpm-lock.yaml's root importer resolves katex to 0.19.0)
+  const lock = readFileSync(new URL("../pnpm-lock.yaml", import.meta.url), "utf8");
+  const importer = /\n {6}katex:\n {8}specifier: ([^\n]+)\n {8}version: ([^\n]+)\n/.exec(lock);
+  ok(importer?.[2] === "0.19.0" && /\n {2}katex@0\.19\.0:\n/.test(lock), `pnpm-lock.yaml pins katex at 0.19.0 (${importer?.[2]})`);
+  const pinnedKatex = (built, katexMin) => Buffer.from(built).equals(Buffer.from(katexMin));
+  const katexDir = new URL("../node_modules/katex/", import.meta.url).pathname;
+  const builtMath = new URL("./dist/output-shell-math.js", import.meta.url).pathname;
+  let katexJs = null;
+  if (!existsSync(join(katexDir, "dist", "katex.min.js"))) console.log("note: no node_modules/katex: the byte-identity test isn't run here");
+  else {
+    ok(JSON.parse(readFileSync(join(katexDir, "package.json"), "utf8")).version === "0.19.0", "node_modules' katex is the pinned 0.19.0");
+    katexJs = readFileSync(join(katexDir, "dist", "katex.min.js"));
+    const { buildMathAssets } = await import("./output-shell/build.mts");
+    const math = buildMathAssets(join(katexDir, "dist"));
+    ok(pinnedKatex(Buffer.from(math.js), katexJs), "the output-shell math script the build writes is byte-identical to katex 0.19.0's dist/katex.min.js");
+    if (existsSync(builtMath)) ok(pinnedKatex(readFileSync(builtMath), katexJs), "web/dist/output-shell-math.js (built): byte-identical to dist/katex.min.js");
+    // (anything else fails: auto-render, contrib, a wrapper, an added byte)
+    const others = [["auto-render", join(katexDir, "dist", "contrib", "auto-render.min.js")], ["copy-tex", join(katexDir, "dist", "contrib", "copy-tex.min.js")]].filter(([, f]) => existsSync(f));
+    for (const [what, f] of others) ok(!pinnedKatex(readFileSync(f), katexJs), `…contrib ${what} instead: fails`);
+    ok(!pinnedKatex(Buffer.concat([katexJs, readFileSync(others[0]?.[1] ?? join(katexDir, "dist", "katex.min.js"))]), katexJs), "…KaTeX with auto-render appended: fails");
+    ok(!pinnedKatex(Buffer.from(`(function(){${katexJs}})();`), katexJs), "…KaTeX in a wrapper: fails");
+    ok(!pinnedKatex(Buffer.concat([katexJs, Buffer.from("\n")]), katexJs), "…one byte more: fails");
+  }
+  // (3) mathSrcdoc: the fetched text inlined byte for byte; the frame's inline script is exactly the listed hash
+  const { mathSrcdoc } = await import("./notebook/output-frames.js");
+  const js = katexJs ? katexJs.toString("utf8") : "self.katex={render:function(){}};/* é ✓ */", css = ".katex{font:1em serif}";
+  const shell = '<!doctype html><html><head><meta charset="utf-8"><title>output</title></head><body><script>shell()</script></body></html>';
+  const asked = [];
+  const fetcher = async (u, o) => { asked.push([String(u), o.integrity]); return new Response(String(u).endsWith(".js") ? js : css); };
+  const doc = await mathSrcdoc(shell, { js: "output-shell-math.js", css: "output-shell-math.css", jsIntegrity: "sha256-J", cssIntegrity: "sha256-C" }, "https://p-x.example/", fetcher);
+  ok(typeof doc === "string" && doc.split(`<script>${js}</script>`).length === 2 && doc.indexOf(`<script>${js}</script>`) < doc.indexOf("</head>"), "mathSrcdoc: the fetched script's text inlined byte for byte, once, before </head>");
+  ok(inlineScriptHashes(doc ?? "").includes(sha(js)) && inlineScriptHashes(doc ?? "").includes(sha("shell()")), "…so the math frame's inline scripts are exactly the shell's and the fetched file's hashes");
+  ok(JSON.stringify(asked) === JSON.stringify([["https://p-x.example/output-shell-math.js", "sha256-J"], ["https://p-x.example/output-shell-math.css", "sha256-C"]]), "…fetched from the page's own site with the pinned integrity");
 }
 // the page
 {
@@ -260,8 +341,8 @@ for (const doc of ["lib/help.htm", "icons/logo.svg", "katex/feed.xml", "lib/page
     const out = mkdtempSync(join(tmpdir(), "sb-entry-dist-"));
     const { shellExceptions } = await import("./cocalc-entry.mts");
     let shell = [];
-    const shellErr = throws(() => { shell = shellExceptions(new URL("./dist-output-shell/", import.meta.url).pathname); });
-    ok(shellErr === null, `web/dist-output-shell: every listed hash a runnable inline script of the shell's built HTML${shellErr ? ": " + shellErr : ""}`);
+    const shellErr = throws(() => { shell = shellExceptions(new URL("./dist-output-shell/", import.meta.url).pathname, join(dist, "output-shell-math.js")); });
+    ok(shellErr === null, `web/dist-output-shell: every listed hash a runnable inline script of the shell's built HTML or the built output-shell-math.js${shellErr ? ": " + shellErr : ""}`);
     const err = throws(() => buildEntry(dist, out, shell));
     ok(err === null, `web/dist makes the entry${err ? ": " + err : ""}`);
     if (err === null) {

@@ -17,8 +17,8 @@
 // Page sessions (CoCalc's design "B v4.7: Sagebrush page sessions" §2, §5.3, §6, §7/§8, §9, §11; sha256
 // 9582b17cc21bcf499ba37395dc542c74dd5002d965521cc29084707ee93c490c, 46342 bytes, superseding v4.6 (sha256
 // 9f7d86b051f0505eeed2a72f5f4f44815f7cc87c540303089c1c9d87e14417d0); with its delta D1r, sha256
-// 0d658ebbc5f51ff8af14b1b756eb742711076be692d5a744d7e8703718a4bd7e, for §6.6): the only state-changing endpoints on a
-// p- host,
+// 0d658ebbc5f51ff8af14b1b756eb742711076be692d5a744d7e8703718a4bd7e, for §6.6, amended by D1r-a, sha256
+// 98258fa0ce3c3ff57b4a499b982c134e31a461e45bf6c80376195de1307d5b85): the only state-changing endpoints on a p- host,
 // POST /__sb/exchange, /__sb/renew and /__sb/signout. Each is relayed to the bay at SB_BAY_URL (one public base URL
 // per environment: prod's the reviewed constant in wrangler.jsonc, dev's the repository variable SB_DEV_BAY_URL that
 // the deploy passes as a var; that bay routes internally by the bay id inside the code or cookie), at
@@ -37,6 +37,10 @@
 // the assets or a log. Rotation: on the bays, previous = the old value and current = the new, previous expiring within
 // 24 h; then put the new value on this Worker (each environment its own); then the bays clear previous. The Worker
 // holds only the current one. Unset: every session route answers 503.
+// Residual (D1r-a): the app page's script-src lists the hash of KaTeX's script (web/dist's output-shell-math.js,
+// byte-identical to the pinned katex 0.19.0's dist/katex.min.js), because a math output frame's srcdoc inherits the
+// page's policy. So the hash also admits those exact bytes as an inline script on the app page itself. That is
+// acceptable: KaTeX core only defines a library (self.katex) and runs nothing on load.
 // Rate limits (§6.1): per IP and per cookie hash, through the Rate Limiting binding SB_RATE (wrangler.jsonc
 // "ratelimits", each environment its own); the Worker keeps no storage of its own. Without the binding the routes
 // answer 503 (fail closed): the limit is one of the design's stated controls, and a deploy that lost it should be
@@ -107,17 +111,25 @@ async function sha256(text) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
-// The rate limit's key for an address: an IPv4 one whole, an IPv6 one by its /64 (one host's or site's block)
+// The rate limit's key for an address: an IPv4 one whole (an IPv4-mapped IPv6 one, ::ffff:a.b.c.d, as its IPv4), an
+// IPv6 one by its /64 (one host's or site's block); null for none (the caller refuses it)
 export function ipKey(ip) {
-  if (typeof ip !== "string" || !ip) return "unknown";
+  if (typeof ip !== "string" || !ip.trim()) return null;
+  ip = ip.trim().toLowerCase();
+  const mapped = /^(?:0{0,4}:){0,5}:?ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(ip) ?? /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(ip);
+  if (mapped) return mapped[1];
   if (!ip.includes(":")) return ip;
   const [head, tail = ""] = ip.toLowerCase().split("::");
   const a = head ? head.split(":") : [], b = tail ? tail.split(":") : [];
   const groups = ip.includes("::") ? [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill("0"), ...b] : a;
   return groups.slice(0, 4).map((g) => (parseInt(g, 16) || 0).toString(16)).join(":") + "::/64";
 }
-// The bay's base, SB_BAY_URL: exactly an https origin (no port, path, query or credentials), else null and the routes 503
-const bayBase = (env) => (typeof env.SB_BAY_URL === "string" && /^https:\/\/[a-z0-9.-]+$/.test(env.SB_BAY_URL) ? env.SB_BAY_URL : null);
+// A bay's base URL, exactly https://<lower-case ASCII host>: no trailing dot, port, userinfo, path, query, upper case,
+// IDN (an xn-- label) or whitespace. The one rule, shared: web/cloud/deploy/entry-config.mjs's deploy check imports it
+export const BAY_URL_RE = /^https:\/\/[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
+export const bayUrlOk = (v) => typeof v === "string" && BAY_URL_RE.test(v) && !/(^|\.)xn--/.test(v.slice(8));
+// (SB_BAY_URL of that form, else null and the routes 503)
+const bayBase = (env) => (bayUrlOk(env.SB_BAY_URL) ? env.SB_BAY_URL : null);
 
 async function session(request, url, op, env) {
   const origin = `https://${url.hostname}`;
@@ -148,9 +160,14 @@ async function relay(request, origin, op, env, sent) {
   // (per IP, an IPv6 one by its /64, and per cookie hash; a limiter that throws is the Worker's 503, never Cloudflare's
   // own error page. retry_after_ms: the binding's period, SB_RATE_PERIOD (wrangler.jsonc, the same as ratelimits'
   // simple.period, entry-config.mjs checks), in ms, at most 60000)
+  // (a request without CF-Connecting-IP, which Cloudflare sets on every request it proxies, is refused (400, nothing
+  // forwarded) rather than counted: every such request would share one bucket, so one client could use up all the
+  // others' limit, and there is nothing narrower to key it by)
+  const ip = ipKey(request.headers.get("cf-connecting-ip"));
+  if (ip === null) return out(400, { error: "bad request", code: "BAD_REQUEST" });
   const limited = async (key) => (await env.SB_RATE.limit({ key })).success !== true;
   try {
-    if ((await limited(`ip:${ipKey(request.headers.get("cf-connecting-ip"))}`)) || (sent.length === 1 && (await limited(`cookie:${await sha256(sent[0])}`)))) {
+    if ((await limited(`ip:${ip}`)) || (sent.length === 1 && (await limited(`cookie:${await sha256(sent[0])}`)))) {
       const period = Number(env.SB_RATE_PERIOD);
       return out(429, { error: "too many requests", code: "RATE_LIMITED", retry_after_ms: Number.isFinite(period) && period > 0 ? Math.min(60000, period * 1000) : 60000 });
     }

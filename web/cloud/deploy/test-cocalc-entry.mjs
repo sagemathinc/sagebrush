@@ -126,7 +126,7 @@ const TOKEN = "fake-token-for-the-test-0123456789";
 const BAY_SHA = createHash("sha256").update(DEV_BAY).digest("hex");
 function tree(config = filled, { d1 = true } = {}) {
   const root = mkdtempSync(join(tmpdir(), "cocalc-entry-"));
-  for (const f of ["web/cloud/deploy/cocalc-entry.sh", "web/cloud/deploy/entry-config.mjs", "web/cloud/deploy/scan-log.mjs"]) {
+  for (const f of ["web/cloud/deploy/cocalc-entry.sh", "web/cloud/deploy/entry-config.mjs", "web/cloud/deploy/scan-log.mjs", "web/cocalc-entry-worker/worker.mjs"]) {
     mkdirSync(join(root, f, ".."), { recursive: true });
     cpSync(join(repo, f), join(root, f));
   }
@@ -410,6 +410,8 @@ test("entry-config.mjs: dev's bay, the repository variable SB_DEV_BAY_URL, exact
   assert.notEqual(DEV_BAY_URL_SHA256, BAY_SHA);
   assert.notEqual(DEV_BAY_URL_SHA256, createHash("sha256").update(PROD_BAY_URL).digest("hex"));
   assert.match(devBayProblem(DEV_BAY) ?? "", /its sha256 isn't entry-config\.mjs's DEV_BAY_URL_SHA256/, "any https origin but the pinned one: refused");
+  // (SEC final round, deferred (b): the deploy check and the Worker share one rule, worker.mjs's bayUrlOk)
+  assert.match(readFileSync(join(repo, "web/cloud/deploy/entry-config.mjs"), "utf8"), /import \{ bayUrlOk \} from "\.\.\/\.\.\/cocalc-entry-worker\/worker\.mjs";[\s\S]*if \(!bayUrlOk\(value\)\) return/);
   assert.equal(devBayProblem(DEV_BAY, BAY_SHA), null);
   for (const [v, re] of [["", /SB_DEV_BAY_URL is empty/], ["https://attacker.example", /isn't entry-config\.mjs's DEV_BAY_URL_SHA256/], ["http://bay.example", /not exactly https:/], ["https://bay.example/api", /not exactly https:/],
     ["https://bay.example/", /not exactly https:/], ["https://bay.example.", /not exactly https:/], ["https://u@bay.example", /not exactly https:/], ["https://bay.example:8443", /not exactly https:/],

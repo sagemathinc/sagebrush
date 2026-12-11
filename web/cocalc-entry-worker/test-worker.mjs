@@ -85,6 +85,9 @@ globalThis.fetch = async (url, init) => { calls.push({ url: String(url), init, h
 const sbAnswers = [];
 async function sb(op, { method = "POST", origin = ORIGIN, x = "1", cookie, body = op === "exchange" ? { code: CODE, verifier: VERIFIER } : {}, headers = {}, host = ORIGIN, e = senv() } = {}) {
   const h = { ...headers };
+  // (Cloudflare sets CF-Connecting-IP on every proxied request: a default here unless a test gives its own, or null)
+  if (!Object.keys(h).some((k) => k.toLowerCase() === "cf-connecting-ip")) h["CF-Connecting-IP"] = "192.0.2.1";
+  for (const k of Object.keys(h)) if (h[k] === null) delete h[k];
   if (origin !== null) h.Origin = origin;
   if (x !== null) h["X-Sagebrush"] = x;
   if (cookie !== undefined) h.Cookie = cookie;
@@ -324,7 +327,8 @@ const renewed = { token: TOKEN, exp: 2, caps: ["run"], sid: "s2", project_id: PI
   // the secret, the bay's URL and the rate limit binding: missing or malformed, 503, nothing forwarded
   calls.length = 0;
   for (const [what, over] of [["no SB_PROXY_SECRET", { SB_PROXY_SECRET: undefined }], ["an empty SB_PROXY_SECRET", { SB_PROXY_SECRET: "" }], ["no SB_BAY_URL", { SB_BAY_URL: undefined }],
-    ["SB_BAY_URL over http:", { SB_BAY_URL: "http://bay.example" }], ["SB_BAY_URL with a path", { SB_BAY_URL: "https://bay.example/x" }], ["SB_BAY_URL with a trailing slash", { SB_BAY_URL: "https://bay.example/" }], ["SB_BAY_URL with credentials", { SB_BAY_URL: "https://u:p@bay.example" }],
+    ["SB_BAY_URL over http:", { SB_BAY_URL: "http://bay.example" }], ["SB_BAY_URL in upper case", { SB_BAY_URL: "https://Bay.example" }], ["SB_BAY_URL with a trailing dot", { SB_BAY_URL: "https://bay.example." }],
+    ["SB_BAY_URL with a port", { SB_BAY_URL: "https://bay.example:8443" }], ["SB_BAY_URL with whitespace", { SB_BAY_URL: "https://bay.example " }], ["SB_BAY_URL an IDN", { SB_BAY_URL: "https://xn--by-via.example" }], ["SB_BAY_URL with a path", { SB_BAY_URL: "https://bay.example/x" }], ["SB_BAY_URL with a trailing slash", { SB_BAY_URL: "https://bay.example/" }], ["SB_BAY_URL with credentials", { SB_BAY_URL: "https://u:p@bay.example" }],
     ["no SB_RATE binding (fail closed)", { SB_RATE: undefined }], ["an SB_RATE without limit()", { SB_RATE: {} }]]) {
     for (const op of ["exchange", "renew"]) {
       const x = await sb(op, { cookie: C, e: senv(over) });
@@ -366,7 +370,23 @@ const renewed = { token: TOKEN, exp: 2, caps: ["run"], sid: "s2", project_id: PI
     const y = await sb(op, { cookie: C, e: senv({ SB_RATE: { limit: async () => { throw new Error("binding down"); } } }) });
     ok(y.status === 503 && y.json?.code === "UNAVAILABLE" && y.setCookie.length === 0, `${op}: a rate limiter that throws: the Worker's 503 UNAVAILABLE, the cookie kept`, y.status);
   }
-  ok(["1.2.3.4", "2001:db8:1:2:3:4:5:6", "2001:db8:1:2::9", "2001:DB8:1:2:ffff::", "::1", "", undefined].map(ipKey).join() === "1.2.3.4,2001:db8:1:2::/64,2001:db8:1:2::/64,2001:db8:1:2::/64,0:0:0:0::/64,unknown,unknown", "ipKey: IPv4 whole, IPv6 by its /64");
+  ok(JSON.stringify(["1.2.3.4", "2001:db8:1:2:3:4:5:6", "2001:db8:1:2::9", "2001:DB8:1:2:ffff::", "::1", "", " ", undefined].map(ipKey)) === JSON.stringify(["1.2.3.4", "2001:db8:1:2::/64", "2001:db8:1:2::/64", "2001:db8:1:2::/64", "0:0:0:0::/64", null, null, null]), "ipKey: IPv4 whole, IPv6 by its /64, none null");
+  // (SEC final round, deferred (a): an IPv4-mapped IPv6 address is its IPv4 one, never a /64 shared by all of them)
+  ok(JSON.stringify(["::ffff:198.51.100.7", "::FFFF:198.51.100.7", "0:0:0:0:0:ffff:198.51.100.7"].map(ipKey)) === JSON.stringify(["198.51.100.7", "198.51.100.7", "198.51.100.7"]), "ipKey: ::ffff:a.b.c.d is keyed as a.b.c.d");
+  rateKeys.length = 0;
+  await sb("exchange", { headers: { "CF-Connecting-IP": "::ffff:198.51.100.7" } });
+  await sb("exchange", { headers: { "CF-Connecting-IP": "::ffff:198.51.100.8" } });
+  ok(rateKeys.join() === "ip:198.51.100.7,ip:198.51.100.8", "…so two mapped addresses are two buckets", rateKeys);
+  // (…and a request without CF-Connecting-IP: 400, nothing forwarded, nothing counted, the cookie untouched)
+  calls.length = 0; rateKeys.length = 0;
+  bay = () => Response.json(renewed);
+  for (const op of ["exchange", "renew", "signout"]) {
+    for (const ipv of [null, "", " "]) {
+      const y = await sb(op, { cookie: C, headers: { "CF-Connecting-IP": ipv } });
+      ok(y.status === 400 && y.json?.code === "BAD_REQUEST" && y.setCookie.length === 0, `${op} without CF-Connecting-IP (${JSON.stringify(ipv)}): 400, the cookie untouched`, y.status);
+    }
+  }
+  ok(calls.length === 0 && rateKeys.length === 0, "…none forwarded, none counted");
   rateKeys.length = 0;
   await sb("exchange", { headers: { "CF-Connecting-IP": "2001:db8:aa:bb:1:2:3:4" } });
   await sb("exchange", { headers: { "CF-Connecting-IP": "2001:db8:aa:bb::77" } });
@@ -439,9 +459,9 @@ function builtPageProblems(dist, shell) {
   if (existsSync(join(dist, "sw.js")) || /service-worker-allowed/i.test(headers)) p.push("a service worker");
   return p;
 }
-// (the output shell's listed hashes, D1r §1 D1.1's single exception: each a runnable inline script of the shell's
-// built HTML, or a problem; no list, no exception)
-function shellHashes(dir) {
+// (the output shell's listed hashes, D1r §1 D1.1's single exception as amended by D1r-a: each a runnable inline script
+// of the shell's built HTML, or the built output-shell-math.js of the same build, or a problem; no list, no exception)
+function shellHashes(dir, math) {
   const list = join(dir, "shell-script-hash");
   if (!existsSync(list)) return { shell: [], p: [] };
   const shell = readFileSync(list, "utf8").split("\n").map((l) => l.trim()).filter(Boolean);
@@ -449,11 +469,15 @@ function shellHashes(dir) {
   const inline = new Set(html(dir).flatMap((f) => [...readFileSync(f, "utf8").matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
     .filter((m) => !/\bsrc\s*=/i.test(m[1]) && ["", "module", "text/javascript", "application/javascript"].includes((/\btype\s*=\s*["']?([^"'\s>]+)/i.exec(m[1])?.[1] ?? "").toLowerCase()))
     .map((m) => `'sha256-${createHash("sha256").update(m[2]).digest("base64")}'`)));
-  return { shell, p: shell.filter((h) => !inline.has(h)).map((h) => `the output shell's listed ${h} is no inline script of its built HTML`) };
+  if (math && existsSync(math)) inline.add(`'sha256-${createHash("sha256").update(readFileSync(math)).digest("base64")}'`);
+  return { shell, p: shell.filter((h) => !inline.has(h)).map((h) => `the output shell's listed ${h} is neither an inline script of its built HTML nor the built output-shell-math.js`) };
 }
 function builtPage(dist) {
-  const { shell, p: sp } = shellHashes(join(dist, "..", "dist-output-shell"));
+  const { shell, p: sp } = shellHashes(join(dist, "..", "dist-output-shell"), join(dist, "output-shell-math.js"));
   const p = [...sp, ...builtPageProblems(dist, shell)];
+  // (D1r-a: the entry's output-shell-math.js byte-identical to the pinned katex's dist/katex.min.js)
+  const katexMin = join(dist, "..", "..", "node_modules", "katex", "dist", "katex.min.js"), mathJs = join(dist, "output-shell-math.js");
+  if (existsSync(mathJs) && !(existsSync(katexMin) && readFileSync(mathJs).equals(readFileSync(katexMin)))) p.push("output-shell-math.js isn't byte-identical to node_modules/katex/dist/katex.min.js");
   // (the variant: PROD's exact connect-src unless this build was told dev, D1r §1 D1.2 (5))
   if (process.env.SB_ENTRY_TARGET !== "dev") p.push(...connectProblems(readFileSync(join(dist, "_headers"), "utf8"), "prod", PROD_CONNECT_PATTERNS, readdirSync(dist, { recursive: true }).map(String).filter((f) => f.endsWith(".html")).map((f) => f.split("\\").join("/"))));
   ok(p.length === 0, `built web/dist-cocalc: the app page's inline scripts' hashes, recomputed from the built HTML, exactly its script-src (with the output shell's ${shell.length}); script-src only 'self', 'wasm-unsafe-eval' and hashes; object-src, base-uri, frame-ancestors 'none'; form-action 'self' or 'none'; worker-src 'self' blob:; no Referer; no service worker`, p.slice(0, 5));
@@ -491,6 +515,10 @@ function builtPage(dist) {
     ok(shellHashes(sd).p.length === 0, "…a listed hash that is the shell's inline script: the exception");
     writeFileSync(join(sd, "shell-script-hash"), `${sha("shell()")}\n${sha("other()")}\n`);
     ok(shellHashes(sd).p.length === 1, "…one that is no inline script of the shell's HTML: a problem");
+    writeFileSync(join(sd, "output-shell-math.js"), "other()");
+    ok(shellHashes(sd, join(sd, "output-shell-math.js")).p.length === 0, "…unless it is the built output-shell-math.js (D1r-a)");
+    writeFileSync(join(sd, "output-shell-math.js"), "other();");
+    ok(shellHashes(sd, join(sd, "output-shell-math.js")).p.length === 1, "…and a byte changed in that file: a problem again");
   } finally { rmSync(sd, { recursive: true, force: true }); }
 }
 

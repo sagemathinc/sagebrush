@@ -169,17 +169,20 @@ const inside = (a: string, b: string) => a === b || a.startsWith(b + sep);
 const real = (p: string): string => (existsSync(p) ? realpathSync(p) : join(real(dirname(p)), basename(p)));
 
 /** web/dist-cocalc from web/dist. */
-/** The single exception to the page's hash-drift check (D1r §1 D1.1): the hashes listed in DIR/shell-script-hash, each
- * verified to be the sha256 of a runnable inline script in the built output-shell HTML under DIR; a listed hash that
- * is none throws. No file, or an empty one: no exception. */
-export function shellExceptions(dir: string): string[] {
+/** The single exception to the page's hash-drift check (B v4.7 delta D1r §1 D1.1, as amended by D1r-a, sha256
+ * 98258fa0ce3c3ff57b4a499b982c134e31a461e45bf6c80376195de1307d5b85): exactly the hashes listed in DIR/shell-script-hash,
+ * each the sha256 of (a) a runnable inline script in the built output-shell HTML under DIR, or (b) MATH, the built
+ * output-shell-math.js of the same build (KaTeX's script, which the page inlines only into math output frames); a
+ * listed hash that is neither throws. No list, or an empty one: no exception. */
+export function shellExceptions(dir: string, math?: string): string[] {
   const list = join(dir, "shell-script-hash");
   if (!existsSync(list)) return [];
   const hashes = readFileSync(list, "utf8").split("\n").map((l) => l.trim()).filter(Boolean);
   const html = (d: string): string[] => readdirSync(d).flatMap((e) => (statSync(join(d, e)).isDirectory() ? html(join(d, e)) : e.endsWith(".html") ? [join(d, e)] : []));
-  const inline = new Set(html(dir).flatMap((f) => inlineScriptHashes(readFileSync(f, "utf8"))));
-  const unmatched = hashes.filter((h) => !inline.has(h));
-  if (unmatched.length) throw new Error(`${list}: ${unmatched.join(", ")} matches no runnable inline script in the output shell's built HTML (B v4.7 delta D1r §1 D1.1)`);
+  const known = new Set(html(dir).flatMap((f) => inlineScriptHashes(readFileSync(f, "utf8"))));
+  if (math && existsSync(math)) known.add(`'sha256-${createHash("sha256").update(readFileSync(math)).digest("base64")}'`);
+  const unmatched = hashes.filter((h) => !known.has(h));
+  if (unmatched.length) throw new Error(`${list}: ${unmatched.join(", ")} matches neither a runnable inline script in the output shell's built HTML nor the built output-shell-math.js (B v4.7 delta D1r §1 D1.1, D1r-a)`);
   return hashes;
 }
 
@@ -216,6 +219,6 @@ if (import.meta.main) {
   // (the output shell's script hashes, which every page policy lists: web/build.ts writes them, web/csp.ts reads them;
   // each verified against the shell's built HTML. The variant: SB_ENTRY_TARGET, exactly "dev" for DEV, else PROD)
   const variant = entryVariant(process.env.SB_ENTRY_TARGET);
-  buildEntry(dist, out, shellExceptions(join(here, "dist-output-shell")), variant);
+  buildEntry(dist, out, shellExceptions(join(here, "dist-output-shell"), join(dist, "output-shell-math.js")), variant);
   console.log(`the CoCalc entry: ${out} (${pages(out).length} pages, the ${variant.toUpperCase()} policy)`);
 }
