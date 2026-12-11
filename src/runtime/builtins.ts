@@ -8,7 +8,7 @@ import {
 } from "./object";
 import * as O from "./ops";
 import { takeCtrlC } from "./interrupt";
-import { repr, str, format, formatFixed, roundToDecimalMultiple } from "./format";
+import { repr, reprValue, asciiValue, str, format, formatFixed, roundToDecimalMultiple } from "./format";
 import * as Ty from "./types";
 import { documentBuiltin } from "./builtin-docs";
 import { cpCount } from "./strpos";
@@ -636,12 +636,6 @@ function powImpl(a: any, b: any, m: any = null): any {
 function formatImpl(v: any, spec: any = "") {
   return format(v, spec);
 }
-function asciiImpl(x: any): string {
-  return repr(x).replace(/[^\x00-\x7f]/gu, (c) => {
-    const n = c.codePointAt(0)!;
-    return n <= 0xff ? "\\x" + n.toString(16).padStart(2, "0") : n <= 0xffff ? "\\u" + n.toString(16).padStart(4, "0") : "\\U" + n.toString(16).padStart(8, "0");
-  });
-}
 
 // ------------------------------------------------------------------ the builtins module
 
@@ -668,8 +662,8 @@ define("Ellipsis", Ellipsis);
 define("__debug__", true);
 define("print", print);
 define("len", O.len, [1, 1]);
-define("repr", repr, [1, 1]);
-define("ascii", asciiImpl);
+define("repr", reprValue, [1, 1]);
+define("ascii", asciiValue);
 define("abs", absImpl);
 define("sum", sum, [1, 2]);
 define("min", (...a: any[]) => minmax("min", a, null, undefined, false));

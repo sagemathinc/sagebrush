@@ -22,7 +22,7 @@ import { timsort } from "./listsort";
 import * as UC from "./unicodecs";
 import { admitHeap } from "./heap";
 import * as AC from "./argconv";
-import { repr, str, defaultRepr, dictRepr, setRepr, format, formatConvert, formatNative, formatSpecText, floatRepr, seqRepr, percentFormat, intDigits, admitDigits, parseDigits, strReprPrefix, bytesReprPrefix } from "./format";
+import { repr, str, defaultRepr, dictRepr, setRepr, format, formatConvert, formatNative, formatSpecText, floatRepr, seqRepr, percentFormat, intDigits, admitDigits, parseDigits, strReprPrefix, bytesReprPrefix, bytesRepr } from "./format";
 
 // Store a builtin method (a JS function taking self first) in a type's dict.
 // (range: its positional counts, self included, when f's own parameter list doesn't say them)
@@ -3989,7 +3989,10 @@ for (const bt of [bytesType, bytearray]) {
   if (bt === bytearray) method(bt, "__imul__", (b: PyByteArray, n: any) => O.bytearrayInplaceRepeat(b, n, true));
   method(bt, "__iter__", (b: PyBytes) => new O.BytesIter(b));
   method(bt, "__getitem__", (b: PyBytes, k: any) => O.getitem(b, k));
-  method(bt, "__repr__", (b: PyBytes) => repr(b));
+  method(bt, "__repr__", (b: PyBytes) => {
+    const text = bytesRepr(b.a.subarray(0, b.n), bt === bytearray);
+    return bt === bytearray ? `${typeOf(b).$name}(${text})` : text;
+  });
   method(bt, "count", (b: PyBytes, x: any) => (O.isPyInt(x) ? b.a.subarray(0, b.n).filter((v) => v === Number(x)).length : decode(b, "latin1").split(decode(x, "latin1")).length - 1));
   method(bt, "find", (b: PyBytes, x: any) => (O.isPyInt(x) ? b.a.subarray(0, b.n).indexOf(Number(x)) : decode(b, "latin1").indexOf(decode(x, "latin1"))));
   method(bt, "startswith", (b: PyBytes, x: PyBytes) => decode(b, "latin1").startsWith(decode(x, "latin1")));
