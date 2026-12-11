@@ -1175,7 +1175,11 @@ def _attach(sess, call, args):
         with mem.reserve(0, "list", (n, "list"), (n, "list")):
             snapshot = ({k: id(v) for k, v in frame.bindings.items()}, sess.values)
             warn = _flag((yield from _forced_arg(wc)), "warn.conflicts")
-            changed = ({k: id(v) for k, v in frame.bindings.items()}, sess.values) != snapshot
+            # (a changed count is a change, found without a second, larger snapshot; both are let go inside the
+            # reservation)
+            changed = (len(frame.bindings) != n
+                       or ({k: id(v) for k, v in frame.bindings.items()}, sess.values) != snapshot)
+            del snapshot
         if changed or frame not in sess.attached:
             raise NotSupported("attach() whose warn.conflicts changed the database or the search path")
     if warn:

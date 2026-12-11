@@ -4228,15 +4228,37 @@ envs.id = spy_id
 s.evaluate(parse("attach(big, name = 'q1', warn.conflicts = FALSE)")[0])
 r["constant warn.conflicts snapshots"] = len(ids)
 del ids[:]
-s.evaluate(parse("attach(big, name = 'q2', warn.conflicts = {FALSE})")[0])
-r["expression warn.conflicts snapshots reserved"] = len(ids) == 2 * n and all(b > 0 for b in ids)
+# (and no snapshot is still held when the conflict report runs, after the reservation ends)
+import sys as _sys
+real_masks = envs._masks
+held = []
+def masks(*a):
+    f = _sys._getframe(1)
+    held.append("snapshot" in f.f_locals)
+    return real_masks(*a)
+envs._masks = masks
+s.evaluate(parse("attach(big, name = 'q2', warn.conflicts = {TRUE})")[0])
+envs._masks = real_masks
+r["snapshot held during the report"] = held
+del ids[:]
+s.evaluate(parse("attach(big, name = 'q2b', warn.conflicts = {FALSE})")[0])
+# (each snapshot call with both snapshots' reservation open: 2 list slots per binding)
+r["expression warn.conflicts snapshots reserved"] = len(ids) == 2 * n and all(b >= 2 * n * 8 for b in ids)
+del ids[:]
+# (an expression that adds 5,000 bindings: refused on the changed count, with no second snapshot)
+try:
+    s.evaluate(parse("attach(list(seed = 1), name = 'q3', warn.conflicts = {for (i in 1:5000) assign(paste0('v', i), i, envir = pos.to.env(2)); TRUE})")[0])
+    r["growing warn.conflicts"] = "ran"
+except Exception as e:
+    r["growing warn.conflicts"] = [type(e).__name__, len(ids)]
 del envs.id
 r["open"] = mem.open_bytes()
 print(json.dumps(r))
 `);
   assert.deepEqual(got, { big: "SagebrushMemoryError", "stored while refusing": 0, "copied before reserving": 0,
     "small stored under a reservation": true, "constant warn.conflicts snapshots": 0,
-    "expression warn.conflicts snapshots reserved": true, open: 0 });
+    "expression warn.conflicts snapshots reserved": true, "snapshot held during the report": [false],
+    "growing warn.conflicts": ["NotSupported", 1], open: 0 });
 });
 
 // (the Codex review of #11571) what attach() can't follow is refused before the database is attached: a name a
