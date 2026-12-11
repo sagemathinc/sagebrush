@@ -104,3 +104,17 @@ def flaky():
     it = iter(Flaky())
     return (next(it, 'end'), next(it, 'end'))
 show("4 ended for good", flaky)
+class ZI(zip): pass
+class EI(enumerate):
+    def __next__(self): return 'e'
+def same():
+    z, e = ZI([1]), EI([1])
+    return (iter(z) is z, iter(e) is e, type(iter(z)).__name__, next(iter(e)))
+show("4 iter of a subclass instance is itself", same)
+class GenHolder:
+    def __iter__(self): return falls2()
+def falls2():
+    for _ in enumerate(inner()): pass
+    for _ in iter(inner()): pass
+    yield 'z'
+show("4 stale return, wrapped inner loop", lambda: [drain(grab(w)) for w in (enumerate(falls2()), zip(falls2()), map(str, falls2()), filter(None, falls()), filter(None, falls2()), filter(None, GenHolder()))])

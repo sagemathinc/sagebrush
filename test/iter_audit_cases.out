@@ -23,3 +23,5 @@
 4 override mid-loop [(1,), ('o',), ('o',)]
 4 subclass from __iter__ ('override',)
 4 ended for good ('end', 'end')
+4 iter of a subclass instance is itself (True, True, 'ZI', 'e')
+4 stale return, wrapped inner loop [None, None, None, None, None, None]

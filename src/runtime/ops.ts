@@ -2305,7 +2305,7 @@ function nativeNext(it: any): any {
 }
 // (a builtin iterator's subclass instance, its class's __next__ looked up again whenever a class on its MRO changes, as
 // CPython's tp_iternext slot follows an assignment: the native step while it is the base's, else the override)
-class SlotIter {
+export class SlotIter {
   t: any = undefined;
   ver = -1;
   over: ProtoIter | null = null;
