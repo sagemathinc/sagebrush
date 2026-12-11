@@ -1,4 +1,9 @@
 {
+ "lib/_sage_rpoly.py :: PolynomialInexact.__call__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self._ring._base, x._ring)) #0": {
+  "class": "none",
+  "owner": "rings and coercion",
+  "reason": "Sage's TypeError: an RR polynomial evaluated at a polynomial over a modular base has no common ring"
+ },
  "lib/_sage_rpoly.py :: PolynomialInexact.__pow__ :: raise NotImplementedError(\"a power of a polynomial over %r by %r is not available in sagebrush yet\" % (self._ring._base, n)) #0": {
   "class": "coverage",
   "owner": "polynomials over inexact fields (@sagebrush-sage2)",

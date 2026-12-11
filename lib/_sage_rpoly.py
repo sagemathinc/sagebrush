@@ -999,6 +999,17 @@ class PolynomialInexact:
             # (a matrix: the coefficients times its identity, as Sage; a polynomial likewise: each coefficient
             # in the result's ring first (RR[x] at a RealField(3)[x] polynomial is in RealField(3)[x], each
             # coefficient rounded there before Horner's rule), and a constant one is in that ring too, not a number)
+            if not hasattr(x, "nrows"):
+                # (a polynomial over ZZ or QQ: first in the real base, as Sage's pushout: RR['x'](1) at
+                # QQ['u,v'].gen() is a constant over RR; over a modular base, no common ring: Sage's TypeError)
+                from _sage_mpoly import _ring_kind
+                base = getattr(x._ring, "base_ring", None)
+                kind = _ring_kind(base()) if callable(base) else None
+                if kind in ("mod", "ff"):
+                    raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (self._ring._base, x._ring))
+                if kind in ("ZZ", "QQ") and type(x).__name__ == "MPolynomial":
+                    # (a multivariate one; a univariate one keeps the path below, which already gives RR's ring)
+                    x = x.change_ring(self._ring._base)
             one = x ** 0
             r = cs[-1] * one
             for c in reversed(cs[:-1]):

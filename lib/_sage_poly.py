@@ -796,7 +796,9 @@ class PolynomialRing_:
                                              (max(es) + 1) * 8, _MAX_DENSE_COEFFS * 8, "this conversion", fixed=True)
             cs = [0] * (max(es) + 1 if es else 0)
             for e, c in x.items():
-                cs[int(e)] += c
+                # (each coefficient into the base ring, as Sage's: ZZ['x']({1: '2'}) is 2*x, ZZ['x']({1: 1.5}) its
+                # TypeError; keys that truncate alike, 1.1 and 1.9, the later one's value, never their sum)
+                cs[int(e)] = self._base(c)
             return self._coeffs(cs)
         if isinstance(x, (list, tuple)):
             return self._coeffs(list(x))

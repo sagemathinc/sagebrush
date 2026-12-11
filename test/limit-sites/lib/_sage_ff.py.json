@@ -49,6 +49,11 @@
   "owner": "finite fields + configuration",
   "reason": "monics(max_degree=...) is Sage's argument: the caller's degree bound for the enumeration, not a size or work limit"
  },
+ "lib/_sage_ff.py :: Polynomial_ff.__eq__ :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "rings and coercion",
+  "reason": "== of two modular polynomial rings with no common ring: unequal, as Sage's comparison; a fallback of equality, not a refusal"
+ },
  "lib/_sage_ff.py :: Polynomial_ff._need_field :: raise NotImplementedError(\"%s over %r, which is not a field\" % (what, B)) #0": {
   "class": "none",
   "owner": "finite fields + configuration",

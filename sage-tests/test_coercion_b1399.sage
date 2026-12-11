@@ -52,4 +52,33 @@ t(lambda: (lambda r: (r, parent(r)))((a6^2 - 1).lcm(b3 - 1)))
 t(lambda: (a6^2 - 1).xgcd(b3 - 1))
 t(lambda: (lambda r: (r, parent(r)))(pow(a6, 3, b3 + 1)))
 t(lambda: (lambda r: (r, parent(r)))((a6^2 - 1) / (b3 - 1)))
+# the train review (audit B1399): change_ring's Zmod only for small dense matrices, mixed modular equality and
+# arithmetic, zero and nonfinite exponents, dictionaries, entries into GF(7)['t'], RR['x'] at other polynomials,
+# rational against real comparisons
+def k(f):
+    try:
+        f()
+        return "no error"
+    except Exception as e:
+        return type(e).__name__
+t(lambda: matrix(QQ, [[QQ(1)/2]]).change_ring(GF(2147483659)).base_ring())
+t(lambda: matrix(QQ, [[QQ(1)/2]], sparse=True).change_ring(GF(7)).base_ring())
+t(lambda: matrix(QQ, [[QQ(1)/2]]).change_ring(GF(7)).base_ring())
+t(lambda: (Zmod(6)['x,y'].gen() == GF(3)['x'].gen(), GF(3)['x'].gen() == Zmod(6)['x,y'].gen()))
+t(lambda: (Zmod(6)['x'].gen() == GF(3)(2), GF(3)(2) == Zmod(6)['x'].gen()))
+t(lambda: k(lambda: Zmod(4)['x'].gen() / ZZ(0)))
+t(lambda: (k(lambda: GF(7)(3)**float('inf')), k(lambda: GF(7)(3)**float('nan'))))
+u6, v3 = Zmod(6)['x,y'].gen(), GF(3)['x,y'].gen()
+t(lambda: (u6 // v3, parent(u6 // v3), u6 % v3, parent(u6 % v3)))
+x6 = Zmod(6)['x'].gen()
+t(lambda: (x6 + GF(3)(2), parent(x6 + GF(3)(2)), x6 / GF(3)(2), parent(x6 / GF(3)(2))))
+t(lambda: (parent(Zmod(3)['x'].gen() + GF(3)['x'].gen()), parent(GF(3)['x'].gen() + Zmod(3)['x'].gen())))
+t(lambda: (lambda r: (r, parent(r)))(Zmod(6)['y,x'].gen() + GF(3)['x,y'].gen()))
+t(lambda: (k(lambda: pow(x6, QQ(1)/2, GF(3)['x'].gen() + 1)), k(lambda: GF(4,'a').gen()**(QQ(3)/2))))
+t(lambda: (QQ['x']({1.1: 2, 1.9: 3}), ZZ['x']({1: '2'}), k(lambda: ZZ['x']({1: 1.5}))))
+t(lambda: (lambda e: (e, parent(e)))(matrix(QQ, [[QQ(1)/2]]).change_ring(GF(7)['t'])[0,0]))
+t(lambda: k(lambda: matrix(QQ, [[QQ(1)/7]]).change_ring(GF(7)['t'])))
+t(lambda: (k(lambda: RR['x'](1)(GF(7)['u,v'].gen())), parent(RR['x'](1)(QQ['u,v'].gen()))))
+q3 = QQ(1)/3
+t(lambda: (q3 == RealField(100)(1)/3, RealField(100)(1)/3 == q3, q3 == RealField(20)(1)/3, RealField(20)(1)/3 == q3))
 print("end")

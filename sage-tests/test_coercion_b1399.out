@@ -39,4 +39,21 @@ inf
 (x + 2, 0, 1)
 (2, Univariate Polynomial Ring in x over Finite Field of size 3)
 (x + 1, Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 3)
+Finite Field of size 2147483659
+Finite Field of size 7
+Ring of integers modulo 7
+(True, True)
+(False, False)
+ZeroDivisionError
+('OverflowError', 'ValueError')
+(1, Multivariate Polynomial Ring in x, y over Finite Field of size 3, 0, Multivariate Polynomial Ring in x, y over Finite Field of size 3)
+(x + 2, Univariate Polynomial Ring in x over Finite Field of size 3, 2*x, Univariate Polynomial Ring in x over Finite Field of size 3)
+(Univariate Polynomial Ring in x over Finite Field of size 3, Univariate Polynomial Ring in x over Finite Field of size 3)
+(x + y, Multivariate Polynomial Ring in x, y over Finite Field of size 3)
+('TypeError', 'TypeError')
+(3*x, 2*x, 'TypeError')
+(4, Univariate Polynomial Ring in t over Finite Field of size 7)
+ZeroDivisionError
+('TypeError', Multivariate Polynomial Ring in u, v over Real Field with 53 bits of precision)
+(True, True, True, True)
 end

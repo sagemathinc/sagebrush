@@ -19,6 +19,11 @@
   "owner": "ideals/varieties",
   "row": "inv-12"
  },
+ "lib/_sage_mpoly.py :: MPolynomial.__eq__ :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "rings and coercion",
+  "reason": "== of two modular polynomial rings with no common ring: unequal, as Sage's comparison; a fallback of equality, not a refusal"
+ },
  "lib/_sage_mpoly.py :: MPolynomial._over_mod :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "multivariate polynomials",

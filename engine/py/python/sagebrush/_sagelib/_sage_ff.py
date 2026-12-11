@@ -4162,7 +4162,14 @@ def _is_ff_base(base):
 
 def _int_exponent(e):
     """An exponent as an int; a real one only when integral, with Sage's errors (int() truncated it:
-    GF(7)(3)^RR(1.5) was 3)."""
+    GF(7)(3)^RR(1.5) was 3); a rational only when integral (GF(4)'s a^(3/2) was a); a float infinity or NaN is
+    int()'s own OverflowError or ValueError, as Sage's."""
+    if isinstance(e, _F) and not isinstance(e, float):
+        if e.denominator != 1:
+            raise TypeError("no conversion of this rational to integer")
+        return int(e)
+    if type(e) is float and e != e or type(e) is float and e in (float("inf"), float("-inf")):
+        return int(e)
     if not isinstance(e, (int, _F)) and callable(getattr(e, "is_integer", None)) and not e.is_integer():
         if type(e) is float or type(e).__name__.startswith("RealDouble"):
             raise TypeError("cannot convert non-integral float to integer")
@@ -4177,6 +4184,16 @@ def _coerces_quietly(S, B):
         return _base_coerces(S, B)
     except NotImplementedError:
         return False
+
+
+def _larger(S, B):
+    """Whether the modular ring S is taken into B when they meet: S coerces into B, and B into S only if B is the
+    finite field (Zmod(3) and GF(3) meet in GF(3), whichever comes first, as Sage's)."""
+    if not _coerces_quietly(S, B):
+        return False
+    if _coerces_quietly(B, S):
+        return str(B).startswith("Finite Field") or not str(S).startswith("Finite Field")
+    return True
 
 
 def _refuse_mod_scalar(b, B):
@@ -4397,13 +4414,25 @@ class Polynomial_ff:
 
     # ---- arithmetic
     def _up(self, b):
-        """This polynomial in b's ring, when b is a polynomial in the same variable over a modular base this one's
-        coerces into (b's ring is the larger: Python reflects no operation between two Polynomial_ff); else None."""
-        if isinstance(b, Polynomial_ff) and b._ring._name == self._ring._name and b._ring is not self._ring and \
-                _coerces_quietly(self._ring._base, b._ring._base):
-            B = b._ring._base
-            return Polynomial_ff(b._ring, [B(c) for c in self._c])
-        return None
+        """This polynomial in the larger ring, when b's is: b a polynomial in the same variable over a modular
+        base this one's coerces into (and not the other way, unless b's base is the finite field: Zmod(3)['x']
+        and GF(3)['x'] meet in GF(3)['x'], as Sage's), or b an element of such a base (Zmod(6)['x'].gen() +
+        GF(3)(2) is x + 2 over GF(3)); else None."""
+        R = self._ring
+        if isinstance(b, Polynomial_ff):
+            if b._ring._name == R._name and b._ring is not R and _larger(R._base, b._ring._base):
+                B = b._ring._base
+                return Polynomial_ff(b._ring, [B(c) for c in self._c])
+            return None
+        S = getattr(b, "parent", None)
+        if S is None or isinstance(b, (bool, int)):
+            return None
+        S = S()
+        from _sage_mpoly import _ring_kind
+        if S is R._base or _ring_kind(S) not in ("mod", "ff") or not _larger(R._base, S):
+            return None
+        P = _sa().PolynomialRing(S, R._name)
+        return Polynomial_ff(P, [S(c) for c in self._c])
 
     def _coerce(self, b, up=False):
         R = self._ring
@@ -4417,9 +4446,9 @@ class Polynomial_ff:
                 # (one variable over two modular bases: in the ring whose base the other's coerces into, as Sage's
                 # Zmod(6)['x'].gen() + GF(3)['x'].gen() is 2*x over GF(3); the larger ring's reflected method
                 # takes this one)
-                if _coerces_quietly(b._ring._base, R._base):
+                if _larger(b._ring._base, R._base):
                     return Polynomial_ff(R, [R._base(c) for c in b._c])
-                if up and _coerces_quietly(R._base, b._ring._base):
+                if up and _larger(R._base, b._ring._base):
                     # (only for a caller that then computes in b's ring, _up; any other keeps the TypeError)
                     return None
             raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (R, b._ring))
@@ -4428,6 +4457,9 @@ class Polynomial_ff:
             # (a polynomial over ZZ in the same variable: ZZ coerces into every ring, so in this one, as Sage's
             # GF(5)['x'].gen() + ZZ['x'].gen() is 2*x over GF(5))
             return Polynomial_ff(R, [R._base(int(c)) for c in b._c])
+        if up and self._up(b) is not None:
+            # (a scalar of a modular ring this one's base coerces into: computed in that ring, by the caller)
+            return None
         _refuse_mod_scalar(b, R._base)
         try:
             return Polynomial_ff(R, [R._base(b)])
@@ -4506,7 +4538,7 @@ class Polynomial_ff:
         return self.__mul__(b)
 
     def __pow__(self, e, mod=None):
-        e = int(e)
+        e = _int_exponent(e)
         if e < 0:
             raise ValueError("negative exponent")
         r = Polynomial_ff(self._ring, [self._ring._base.one()])
@@ -4570,6 +4602,9 @@ class Polynomial_ff:
         b2 = self._coerce(b)
         if b2 is None:
             return NotImplemented
+        if not isinstance(b, Polynomial_ff) and not b2:
+            # (a zero scalar: Sage's ZeroDivisionError, before any ring question)
+            raise ZeroDivisionError("inverse of Mod(0, %d) does not exist" % self._ring._base.characteristic())
         if not isinstance(b, Polynomial_ff) and b2.degree() == 0:
             return self * (1 / b2._c[0])
         # a polynomial: an element of the fraction field, even when the
@@ -4592,7 +4627,20 @@ class Polynomial_ff:
     def __eq__(self, b):
         if _inexact(b) is not None:
             return refuse_inexact(self, b, "==")
-        b = self._coerce(b) if not isinstance(b, Polynomial_ff) else b
+        u = self._up(b)
+        if u is not None:
+            # (in the larger ring, as Sage compares: Zmod(6)['x'].gen() == GF(3)(2) is False there)
+            return u == b
+        if isinstance(b, Polynomial_ff) and b._ring is not self._ring:
+            v = b._up(self)
+            if v is not None:
+                # (b taken into this ring, the larger)
+                return self._c == v._c
+        try:
+            b = self._coerce(b) if not isinstance(b, Polynomial_ff) else b
+        except NotImplementedError:
+            # (two modular rings with no common one: not equal, as Sage's ==)
+            return False
         if b is None:
             return NotImplemented
         if b._ring is not self._ring:

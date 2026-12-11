@@ -931,9 +931,14 @@ def _no_generalized(m, other):
         _sage_matrix_more.refuse_generalized(m)
 
 
+# The moduli below which Sage reduces a dense rational matrix into Zmod(p) even for GF(p) (its dense modn
+# matrices' limit, 94906266; Sage 10.10: 94906249 gives Zmod, 94906297 GF)
+_QQ_MODN_DENSE_MAX = 94906266
+
+
 def _is_poly_ring(R):
     """Whether R is one of the polynomial rings (univariate, multivariate, inexact)."""
-    return type(R).__name__ in ("PolynomialRing_", "MPolynomialRing_", "PolynomialRingInexact")
+    return type(R).__name__ in ("PolynomialRing_", "MPolynomialRing_", "PolynomialRingInexact", "PolynomialRing_ff_")
 
 
 class Matrix:
@@ -1005,7 +1010,7 @@ class Matrix:
         ...
         TypeError: no common canonical parent for objects with parents: 'Integer Ring' and '<class 'str'>'
     """
-    __slots__ = ("_base", "_rows", "_subdiv", "_nc", "_immutable")
+    __slots__ = ("_base", "_rows", "_subdiv", "_nc", "_immutable", "_sparse")
 
     def __init__(self, base, rows, ncols=None):
         # read boundedly and check the shape before converting anything
@@ -1593,16 +1598,20 @@ class Matrix:
         if self._base is _sa().QQ and not getattr(R, "_is_generic_field", False) and _sa_ff_base(R) and \
                 type(R).__name__ != "FiniteField_ext":
             # (a rational matrix reduced mod n: Sage's own TypeError for a denominator sharing a factor with n,
-            # and, into a prime field GF(p), a matrix over Zmod(p), as Sage gives it)
+            # and, into a prime field GF(p) of p below _QQ_MODN_DENSE_MAX, a dense matrix over Zmod(p), as Sage
+            # gives it; a sparse one, or a larger p, stays over GF(p))
             n = int(R.order())
             if any(_math.gcd(_F(x).denominator, n) != 1 for r in self._rows for x in r):
                 raise TypeError("matrix denominator not coprime to modulus")
-            R = _sa().Zmod(n)
+            if n < _QQ_MODN_DENSE_MAX and not getattr(self, "_sparse", False):
+                R = _sa().Zmod(n)
         if getattr(R, "_is_generic_field", False) or _sa_ff_base(R):
             return matrix(R, self.nrows(), self._nc, [x for r in self._rows for x in r])
         if _is_poly_ring(R):
-            # (each entry converted into the polynomial ring, as Sage's: in R, and 1/2 into ZZ['x'] refused)
-            return Matrix(R, [[R(x) for x in r] for r in self._rows], self._nc)
+            # (each entry converted into the polynomial ring through its base, as Sage's: 1/2 is 4 in GF(7)['t'],
+            # 1/7 there its ZeroDivisionError, and 1/2 into ZZ['x'] refused)
+            B = R.base_ring()
+            return Matrix(R, [[R(B(x)) for x in r] for r in self._rows], self._nc)
         return Matrix(R, self._rows, self._nc)
 
     # ---- arithmetic
@@ -5757,3 +5766,19 @@ def numeric_roots(coeffs, ring):
 
 
 _matrix_constructors()
+
+
+def _flag_sparse(f):
+    """matrix(..., sparse=True) marked sparse: change_ring keeps GF(p) for it, as Sage's sparse matrices do."""
+    import functools
+
+    @functools.wraps(f)
+    def g(*args, **kwds):
+        m = f(*args, **kwds)
+        if kwds.get("sparse") and isinstance(m, Matrix):
+            m._sparse = True
+        return m
+    return g
+
+
+matrix = _flag_sparse(matrix)

@@ -1599,7 +1599,12 @@ class MPolynomial:
         onames = list(getattr(oring, "_names", None) or ([oring._name] if hasattr(oring, "_name") and oring is not S else []))
         if not up or not all(n in R._names for n in onames):
             raise NotImplementedError("arithmetic of %s with %s is not supported yet" % (R, oring))
-        Q = R.change_ring(S)
+        # (in o's own ring when it is over S and has every variable of this one, as Sage's pushout:
+        # Zmod(6)['y,x'].gen() + GF(3)['x,y'].gen() is in GF(3)['x,y']; else over S in this ring's variables)
+        if isinstance(o, MPolynomial) and o._ring._base is S and sorted(o._ring._names) == sorted(R._names):
+            Q = o._ring
+        else:
+            Q = R.change_ring(S)
         return _by_name(Q, self), _by_name(Q, o)
 
     def __add__(self, o):
@@ -1727,18 +1732,21 @@ class MPolynomial:
         return self._ring.fraction_field()(self._ring(o), self)
 
     def __floordiv__(self, o):
-        o = self._coerce(o)
+        o0, o = o, self._coerce(o)
         if o is None:
-            return NotImplemented
+            # (over a common modular base, as + and *: Zmod(6)['x,y'] // GF(3)['x,y'] is over GF(3))
+            p = self._over_qq(o0) if _mod_base(o0, self._ring._base) is not None else None
+            return p[0] // p[1] if p is not None else NotImplemented
         q, r = self.quo_rem(o)
         return q
 
     def __mod__(self, o):
         if isinstance(o, MPolynomialIdeal):
             return o.reduce(self)
-        o = self._coerce(o)
+        o0, o = o, self._coerce(o)
         if o is None:
-            return NotImplemented
+            p = self._over_qq(o0) if _mod_base(o0, self._ring._base) is not None else None
+            return p[0] % p[1] if p is not None else NotImplemented
         return self.quo_rem(o)[1]
 
     def quo_rem(self, g):
@@ -1777,6 +1785,14 @@ class MPolynomial:
         if isinstance(o, MFraction):
             return o == self
         o2 = self._coerce(o)
+        if o2 is None and _mod_base(o, self._ring._base) is not None:
+            # (over a common modular base, as Sage compares: Zmod(6)['x,y'].gen() == GF(3)['x'].gen() is True;
+            # two modular rings with none (Zmod(4), Zmod(6)) are unequal)
+            try:
+                p = self._over_qq(o)
+            except NotImplementedError:
+                return False
+            return p[0] == p[1]
         if o2 is None:
             return NotImplemented if not isinstance(o, (int, _F)) else False
         if self._fast(o2):

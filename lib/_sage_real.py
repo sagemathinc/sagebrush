@@ -2193,6 +2193,10 @@ class RealNumberMP:
         number; infinities by their sign (a finite number, however large,
         is below +infinity: no float conversion)."""
         o = _rr_big_mp(o) or o
+        if isinstance(o, _F) and not isinstance(o, float) and o.denominator != 1:
+            # (a rational: into this field, rounded, as Sage's coercion compares them: RealField(100)(1)/3 ==
+            # QQ(1)/3 is True, the order of the operands no matter)
+            o = self._R(o)
         if isinstance(o, RealNumberMP):
             if o._special or self._special:
                 return _cmp_special(self._special, o._special)
