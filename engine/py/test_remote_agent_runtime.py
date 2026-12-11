@@ -519,6 +519,15 @@ def test_runner_refuses_an_endpoint():
         # (without --serve-agents the runner has no agent to protect: no refusal for this)
         assert relay.take_allow_endpoint(["--serve-agents", "--allow-agent-endpoint"]) == (["--serve-agents"], True)
         assert relay.take_allow_endpoint(["--serve-agents"]) == (["--serve-agents"], False)
+        # (a command's value is never the flag (Codex on #12677): --agent-cmd --allow-agent-endpoint is a command named so)
+        assert relay.take_allow_endpoint(["--serve-agents", "--agent-cmd", "--allow-agent-endpoint", "--serve-agents"]) == (
+            ["--serve-agents", "--agent-cmd", "--allow-agent-endpoint", "--serve-agents"], False)
+        assert relay.take_allow_endpoint(["--agent", "x=--allow-agent-endpoint", "--allow-agent-endpoint"]) == (
+            ["--agent", "x=--allow-agent-endpoint"], True)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = relay.main(["--serve-agents", "--agent-cmd", "--allow-agent-endpoint", "--serve-agents"])
+        assert code == 2 and "OPENAI_BASE_URL is set in this terminal" in err.getvalue(), (code, err.getvalue())
         assert "--allow-agent-endpoint" in relay.USAGE
         # (with the flag, each endpoint is said at start, a URL's userinfo masked; the run then goes on to enrollment,
         #  stopped here by a key-file loader that raises)

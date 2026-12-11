@@ -1821,9 +1821,21 @@ _KERNEL_NAME = re.compile(r"^(?!\.\.?$)[A-Za-z0-9_.][A-Za-z0-9._-]{0,63}$")
 
 
 def take_allow_endpoint(argv):
-    """(argv without --allow-agent-endpoint, whether it was given)."""
-    rest = [a for a in argv if a != "--allow-agent-endpoint"]
-    return rest, len(rest) != len(argv)
+    """(argv without --allow-agent-endpoint, whether it was given). Only an option counts: the value of --agent-cmd or
+    --agent is never read as the flag, whatever it is (Codex on #12677)."""
+    rest, allow, i = [], False, 0
+    while i < len(argv):
+        a = argv[i]
+        if a in ("--agent-cmd", "--agent") and i + 1 < len(argv):
+            rest += argv[i:i + 2]
+            i += 2
+            continue
+        if a == "--allow-agent-endpoint":
+            allow = True
+        else:
+            rest.append(a)
+        i += 1
+    return rest, allow
 
 
 def take_jupyter(argv):
