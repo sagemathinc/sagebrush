@@ -39,6 +39,25 @@ def _unsupported(what):
     raise NotImplementedError("scipy.optimize: %s is not in Sagebrush's scipy subset" % what)
 
 
+def _workers_map(workers):
+    # (SciPy's `workers`, read where a finite difference first needs it, so an analytic gradient never reads it: a
+    # false value is the builtin map, a callable is used as workers(fun, iterable), anything else is read with int():
+    # 1 is the builtin map, -1 and ints above 1 a multiprocessing pool, which Sagebrush does not have, other ints a
+    # RuntimeError; int() of an array is NumPy's, only for 0-d arrays)
+    if not workers:
+        return map
+    if callable(workers):
+        return workers
+    if isinstance(workers, np.ndarray) and workers.ndim != 0:
+        raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+    n = int(workers)
+    if n == 1:
+        return map
+    if n == -1 or n > 1:
+        _unsupported("workers=%d (a process pool; pass workers=1 or a map-like callable)" % n)
+    raise RuntimeError("Number of workers specified must be -1, an int >= 1, or a map-like callable")
+
+
 def _admit(nbytes, what):
     # (the working memory a step keeps at once, admitted against the array limit before its first array is made:
     # each array's own check alone would let several, each under the limit, together exceed it; MemoryError if not)
@@ -264,7 +283,7 @@ def approx_derivative(fun, x0, method='3-point', rel_step=None, abs_step=None, f
         h, use_one_sided = _adjust_scheme_to_bounds(x0, h, 1, '2-sided', lb, ub)
     elif method == 'cs':
         use_one_sided = False
-    J, _nfev = _dense_difference(fun_wrapped, x0, f0, h, use_one_sided, method, workers or map)
+    J, _nfev = _dense_difference(fun_wrapped, x0, f0, h, use_one_sided, method, _workers_map(workers))
     if full_output:
         nfev += _nfev
         info_dict['nfev'] = nfev

@@ -11,6 +11,7 @@
   "test_samples.py",
   "test_special.py",
   "test_special_edges.py",
+  "test_special_logistic.py",
   "test_stats.py",
   "test_stats_boundaries.py",
   "test_stats_degenerate.py",

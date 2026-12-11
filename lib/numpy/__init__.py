@@ -687,6 +687,10 @@ asfarray = _removed_alias(_asfarray, "asfarray", "np.asarray(a, dtype=float)")
 def _contiguous(a, forward):
     # (each axis's stride is the item size times the sizes of the axes after
     # it, C order, or before it, Fortran order; axes of size 1 don't matter)
+    # (an array with no elements is both C and F contiguous, whatever its
+    # strides, as NumPy's flags)
+    if a.size == 0:
+        return True
     step = a.itemsize
     axes = list(zip(a.shape, a.strides))
     for n, st in (axes if forward else reversed(axes)):
@@ -1945,6 +1949,19 @@ def angle(z, deg=False):
     z = asarray(z)
     a = arctan2(z.imag, z.real)
     return rad2deg(a) if deg else a
+
+
+def real_if_close(a, tol=100):
+    """a's real part when every imaginary part is below tol (in machine epsilons of a's dtype when tol > 1), as
+    NumPy's; a itself otherwise, and for a real a."""
+    a = asanyarray(a)
+    if a.dtype.kind != "c":
+        return a
+    if tol > 1:
+        tol = finfo(a.dtype).eps * tol
+    if all(absolute(a.imag) < tol):
+        a = a.real
+    return a
 
 
 def iscomplexobj(x):
@@ -4238,10 +4255,44 @@ def argsort(a, axis=-1, kind=None, order=None, *, stable=None):
 
 
 def lexsort(keys, axis=-1):
-    keys = [asarray(k).tolist() for k in keys]
-    n = len(keys[0])
-    return array(sorted(range(n), key=lambda i: tuple(k[i] for k in reversed(keys))), dtype=int64)
-
+    # (as NumPy's: the last key primary; a stable argsort by each key in turn, the first key first, so each key's
+    # order is argsort's (NaN last, -0 equal to 0, complex and strings as argsort orders them) and ties keep the
+    # earlier keys' order; along axis, each 1-d slice on its own. keys: a sequence of arrays, or an array whose
+    # first axis holds them (an object array's items made arrays); a mapping, an iterator or a scalar refused)
+    import collections.abc as _abc
+    if isinstance(keys, ndarray):
+        if keys.ndim == 0:
+            raise TypeError("need sequence of keys with len > 0 in lexsort")
+        ks = [asarray(keys[i]) for i in range(keys.shape[0])]
+    elif isinstance(keys, (list, tuple)):
+        ks = [asarray(k) for k in keys]
+    elif not isinstance(keys, _abc.Mapping) and hasattr(type(keys), "__getitem__") and hasattr(type(keys), "__len__"):
+        # (any sequence, as NumPy's PySequence_Check: range, str, a class with __len__ and __getitem__)
+        ks = [asarray(keys[i]) for i in range(len(keys))]
+    else:
+        raise TypeError("need sequence of keys with len > 0 in lexsort")
+    if not ks:
+        raise TypeError("need sequence of keys with len > 0 in lexsort")
+    shape = ks[0].shape
+    for k in ks[1:]:
+        if k.shape != shape:
+            raise ValueError("all keys need to be the same shape")
+    axis = _operator.index(axis)
+    if len(shape) == 0:
+        # (0-d keys: NumPy's own case, axis 0 or -1 only)
+        if axis not in (0, -1):
+            raise _AxisError(axis, 0)
+        return int64(0)
+    axis = _normalize_axis_index(axis, len(shape))
+    if ks[0].size == 0:
+        # (no elements: an empty index array of the keys' shape, nothing allocated along the sorted axis)
+        return empty(shape, dtype=int64)
+    ks = [moveaxis(k, axis, -1) for k in ks]
+    order = broadcast_to(arange(shape[axis], dtype=int64), ks[0].shape)
+    for k in ks:
+        order = take_along_axis(order, argsort(take_along_axis(k, order, -1), axis=-1, kind="stable"), -1)
+    # (a new array owning its data, as NumPy's)
+    return array(moveaxis(order, -1, axis), dtype=int64, order="C")
 
 def searchsorted(a, v, side="left", sorter=None):
     import bisect
@@ -4805,9 +4856,12 @@ def einsum(subscripts, *operands, optimize=False):
             c = next(c for c in spec if spec.count(c) > 1)
             i = spec.index(c)
             j = spec.index(c, i + 1)
-            shape = op.shape[:i] + op.shape[i + 1:j] + op.shape[j + 1:] + (op.shape[i],)
-            # (an empty operand's diagonal is empty: made, not gathered)
-            op = empty(shape, op.dtype) if op.size == 0 else diagonal(op, 0, i, j).copy()
+            # (a view of the diagonal, as NumPy's, for every dtype: a lone operand's result left a view of it, writes
+            # going through, read-only where it is; where letters are summed or operands multiplied, a contiguous
+            # copy of it, so the sums run in the order they did before views)
+            op = _np.diagonal_view(op, i, j)
+            if not lone_view:
+                op = op.copy()
             spec = spec[:i] + spec[i + 1:j] + spec[j + 1:] + c
         ins[k], ops[k] = spec, op
     # (each index's length across the operands, a length 1 broadcasting, as NumPy's; else its error)
@@ -4828,7 +4882,9 @@ def einsum(subscripts, *operands, optimize=False):
     common = result_type(*ops) if numeric else None
     # (an operand with no elements: the result is empty, or zeros where the empty letters are summed, made at its
     # size; nothing is cast or multiplied)
-    if numeric and _builtins.any(op.size == 0 for op in ops):
+    # (not for a lone operand only viewed, no letter summed: that stays a view, read-only where it is, as NumPy's)
+    viewed = len(ops) == 1 and set(out) == set(ins[0]) and ops[0].dtype == common
+    if numeric and not viewed and _builtins.any(op.size == 0 for op in ops):
         r = zeros(tuple(dims[c] for c in out), dtype=common)
         return r if r.ndim else r[()]
     acc = None

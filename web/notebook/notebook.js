@@ -468,12 +468,12 @@ export function createNotebook(root, opts = {}) {
   // HTML output (IPython.display.HTML, tables): the restricted HTML of
   // web/safe-html.ts (formatting only, nothing that runs), no images from
   // other sites
-  function appendHtml(box, b) {
+  function appendHtml(box, b, safe = null) {
     // (sanitized here as a string, never put in this DOM, with this document's pixels; the shell sanitizes it again)
-    if (drawingHost) return appendHostOutput(box, b, "html", safeHtml(b["text/html"], { remote: false, pixels }));
+    if (drawingHost) return appendHostOutput(box, b, "html", safe ?? safeHtml(b["text/html"], { remote: false, pixels }));
     const el = h("div", "html-out");
     el.sbBundle = { ...b };
-    el.innerHTML = safeHtml(b["text/html"], { remote: false, pixels });
+    el.innerHTML = safe ?? safeHtml(b["text/html"], { remote: false, pixels });
     box.appendChild(el);
   }
   // A picture past the document's pixels: says why, and shows it when asked.
@@ -565,9 +565,22 @@ export function createNotebook(root, opts = {}) {
       if (result) el.sbResult = true;
     }
   }
+  function showsSomething(html) {
+    const t = document.createElement("template");
+    t.innerHTML = html;
+    return !!t.content.textContent.trim() || !!t.content.querySelector("img, svg, video, audio, canvas, picture");
+  }
   function drawDisplay(box, b, md) {
     if (b["text/latex"] && b["application/vnd.sagebrush.typeset"]) return appendLatex(box, b);
-    if (typeof b["text/markdown"] === "string" && !b["image/svg+xml"] && !b["image/png"] && !b["image/jpeg"] && !b["image/webp"]) return appendMarkdown(box, b);
+    // (HTML before Markdown, as Jupyter orders them: a table whose Markdown can't hold a cell's text, a | in it say,
+    //  shows from its HTML; an empty one, R's 0 x 0 frame's say, isn't drawn: its text is)
+    if (b["text/markdown"] && typeof b["text/markdown"] === "string" && !b["image/svg+xml"] && !b["image/png"] && !b["image/jpeg"] && !b["image/webp"]) {
+      // (the HTML only when, made safe, it still shows something: MathML, say, which the safe subset drops, leaves
+      //  the Markdown to be shown)
+      const safe = typeof b["text/html"] === "string" && b["text/html"] ? safeHtml(b["text/html"], { remote: false, pixels }) : "";
+      if (safe && showsSomething(safe)) return appendHtml(box, b, safe);
+      return appendMarkdown(box, b);
+    }
     const fig = h("figure", "plot");
     if (b[PLOTLY] !== undefined) {
       const figure = figureJSON(b[PLOTLY]);
@@ -649,7 +662,7 @@ export function createNotebook(root, opts = {}) {
         fig.appendChild(bigPicture(why, show, `data:${raster[0]};base64,${raster[1]}`));
       }
     }
-    else if (typeof b["text/html"] === "string" && !b["application/json"]) return appendHtml(box, b);
+    else if (b["text/html"] && typeof b["text/html"] === "string" && !b["application/json"]) return appendHtml(box, b);
     else {
       // nothing to draw: shown as text (JSON pretty-printed), and the whole
       // bundle kept for saving (an application/json result was saved as its
@@ -894,6 +907,9 @@ export function createNotebook(root, opts = {}) {
   }
   // (a remote kernel runs only in the reactive notebook: there is nothing to check a run against otherwise)
   const REMOTE_NEEDS_REACTIVE = "(a remote kernel runs cells only in the reactive notebook)\n";
+  // (how a run ended, as the reactive notebook's scheduler says it (its outcome): kept with the interpreter, not the
+  // cell shown, so the notebook switched away from and back, or a run that ended meanwhile, still says so)
+  const ending = (info) => (info?.interrupted ? "stopped" : info?.error ? "exception" : "ok");
   function bindKernel(k) {
     kernel = k;
     if (!k) return;
@@ -902,11 +918,13 @@ export function createNotebook(root, opts = {}) {
     k.targetSink = (target) => areaSink(interactBox(target), undefined, k);
     k.execCount ??= 0;
     k.ran ??= new Set(); // the cells whose output this interpreter computed
+    k.ended ??= new Map(); // and how each one's last run in it ended (graph()'s state outside the reactive notebook)
     if (!k.__sbnbBound) {
       k.__sbnbBound = true;
       k.on("restart", () => {
         k.execCount = 0;
         k.ran = new Set();
+        k.ended = new Map();
         // (what a run kept while its notebook wasn't shown is that interpreter's: gone with it, never shown as fresh)
         k.parked?.clear();
         k.reactive?.restarted();
@@ -1317,6 +1335,9 @@ export function createNotebook(root, opts = {}) {
     if (!code.trim() && !reactive() && !viaWave) {
       clear();
       cell.n.textContent = "[ ]";
+      // (its output now none this interpreter computed: graph()'s "not run", as its prompt says)
+      kernel?.ran?.delete(cell.id);
+      kernel?.ended?.delete(cell.id);
       return Promise.resolve({ ok: true, ms: 0 });
     }
     if (!kernel) {
@@ -1378,6 +1399,7 @@ export function createNotebook(root, opts = {}) {
             settle(cell);
             const n = ++k.execCount;
             k.ran?.add(cell.id);
+            k.ended?.set(cell.id, ending(info));
             (k.parked ??= new Map()).set(cell.id, { nodes: [...cell.out.childNodes], n, ms, interrupted: !!info?.interrupted, host: !!k?.remote });
             return resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
           }
@@ -1392,6 +1414,7 @@ export function createNotebook(root, opts = {}) {
         }
         cell.n.textContent = `[${kernel ? ++kernel.execCount : ++execCount}]`;
         kernel?.ran?.add(cell.id);
+        kernel?.ended?.set(cell.id, ending(info));
         if (reactive()) refreshSkipped();
         if (!info?.interrupted) rememberTime(cell, ms);
         cell.time.textContent = `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`;
@@ -3262,8 +3285,12 @@ export function createNotebook(root, opts = {}) {
       const a = r?.graph.analysis(c.id);
       const cls = c.el.classList;
       // (how its last run ended, from the scheduler: raised, interrupted, waiting)
-      const end = r?.outcome.get(c.id);
-      const state = cls.contains("running") ? "running" : cls.contains("queued") ? "queued" : cls.contains("error") ? "error" : end === "cancelled" || cls.contains("cancelled") ? "cancelled" : cls.contains("stale") ? "stale" : end === "exception" ? "failed" : end === "stopped" ? "interrupted" : r && r.submitted(c.id) === undefined ? "not run" : "ok";
+      // (without a scheduler (R, the reactive notebook off, no kernel): the interpreter's record, the cells whose output
+      // it computed, and how the cell's last run in it ended; not the prompt, which a loaded output's count also fills)
+      const ran = !r && !!kernel?.ran?.has(c.id);
+      const end = r ? r.outcome.get(c.id) : ran ? kernel.ended?.get(c.id) : undefined;
+      const unrun = r ? r.submitted(c.id) === undefined : !ran;
+      const state = cls.contains("running") ? "running" : cls.contains("queued") ? "queued" : cls.contains("error") ? "error" : end === "cancelled" || cls.contains("cancelled") ? "cancelled" : cls.contains("stale") ? "stale" : end === "exception" ? "failed" : end === "stopped" ? "interrupted" : unrun ? "not run" : "ok";
       const written = (n) => (r ? r.written(n) : n);
       return {
         id: c.id, index: index(c), state, edited: cls.contains("edited"),
@@ -3525,6 +3552,16 @@ export function createNotebook(root, opts = {}) {
     get leftOutstanding() { return leftCount(); },
     /** Saves of documents no longer shown that met a change made elsewhere and couldn't be kept: only in this page. */
     get unkeptCount() { return unkept.size; },
+    /** The document shown now, as a key (a new one each time a document is shown): the `left` of what saved() rejects
+     * with, when it names a notebook left. */
+    get docKey() { return shown; },
+    /** Why the saves of the document `key` (docKey, taken while it was shown) aren't made, said as saved() says it, or
+     * that a copy of it couldn't be kept; null if neither (saved, or still to save): saved() names only one notebook. */
+    saveFailure(key) {
+      const f = failed.get(key);
+      if (f) return key === shown ? f.error : Object.assign(new Error(`${f.sent?.name ?? "a notebook"}, a notebook you left: ${f.error?.message ?? f.error}`), { left: key });
+      return unkept.get(key)?.error ?? null;
+    },
     onDetachedConflict(f) { const was = detachedConflict; detachedConflict = f; return was; },
     detach() { if (timer) flush(); unsubscribe?.(); unsubscribe = null; if (store?.journaled) store.onremote = null; store = null; shown = { synced: null, remoteSeen: 0 }; leftChanged(); guard(); },
     get store() { return store; },

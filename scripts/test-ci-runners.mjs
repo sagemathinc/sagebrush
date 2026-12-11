@@ -157,7 +157,10 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
       }
     }
     assert.deepEqual(routed2.sort(), sec.jobs, `${wf}: exactly the listed jobs follow SB_CI_RUNNER_APP`);
-    const top = w2.permissions ?? {};
+    // (the workflow keeps an explicit top-level permissions map, read-only: losing the block would hand its jobs the
+    // repository's default token, which may write; read-all/write-all strings aren't a map, #3724)
+    const top = w2.permissions;
+    assert.ok(top !== null && typeof top === "object" && !Array.isArray(top), `${wf}: an explicit top-level permissions map (read-only), got ${JSON.stringify(top)}`);
     for (const [scope, level] of Object.entries(top)) assert.ok(level === "read" && scope !== "id-token", `${wf} top-level ${scope}: ${level}`);
     n += 4;
     continue;
@@ -236,15 +239,19 @@ assert.ok(!spec.jobs.includes("wasm-publish") && !spec.jobs.includes("wasm-pins"
 // (master's Core API stamp, as wasm-modules and wasm-pins on master's push: GitHub's runner, never the pool)
 for (const name of ["core-api-surface", "core-api-stamp"]) assert.equal(ci.jobs[name]["runs-on"], "ubuntu-24.04", `${name}: GitHub's runner`);
 // (newest-wins on master, #5763: each shared-group stage needs a newest-* guard (GitHub's runner, contents: read, no
-// secret) and runs only when it says newest; a non-push event is always newest)
+// secret) and runs only when it says newest; a non-push event is always newest.  newest-publish and newest-stamp say
+// newest when master's head is this commit; newest-pins when it has this commit's wasm source (Dec 9 2026, below))
+assert.deepEqual(ci.permissions, { contents: "read" }, "ci.yml: the workflow's explicit contents: read");
+n++;
 for (const [guard, jobs] of [["newest-publish", ["wasm-publish", "core-api-surface"]], ["newest-pins", ["wasm-pins"]], ["newest-stamp", ["core-api-stamp"]]]) {
   const g = ci.jobs[guard];
   assert.equal(g["runs-on"], "ubuntu-24.04", `${guard}: GitHub's runner`);
   assert.equal(g.permissions, undefined, `${guard}: no token override (the workflow's contents: read)`);
-  assert.deepEqual(ci.permissions, { contents: "read" });
   assert.ok(!/secrets\./.test(JSON.stringify(g)) && !g.environment, `${guard}: no secret, no environment`);
   assert.match(g.steps.at(-1).run, /if \[ "\$EVENT" != push \]; then echo "newest=true"/);
-  assert.match(g.steps.at(-1).run, /if \[ "\$now" = "\$GITHUB_SHA" \]; then echo "newest=true" >> "\$GITHUB_OUTPUT"\n\s*else echo "newest=false"/);
+  assert.match(g.steps.at(-1).run, /if ! \[\[ "\$now" =~ \^\[0-9a-f\]\{40\}\$ \]\]; then echo "newest=true" >> "\$GITHUB_OUTPUT"; echo "::warning::/);
+  if (guard === "newest-pins") assert.match(g.steps.at(-1).run, /elif node scripts\/master-newest\.mjs same-source "\$now" "\$GITHUB_SHA"; then echo "newest=true" >> "\$GITHUB_OUTPUT"\n\s*else echo "newest=false"/);
+  else assert.match(g.steps.at(-1).run, /if \[ "\$now" = "\$GITHUB_SHA" \]; then echo "newest=true" >> "\$GITHUB_OUTPUT"\n\s*else echo "newest=false"/);
   for (const j of jobs) {
     assert.ok([].concat(ci.jobs[j].needs).includes(guard), `${j} needs ${guard}`);
     assert.match(String(ci.jobs[j].if), new RegExp(`needs\\.${guard}\\.outputs\\.newest == 'true'`), `${j} runs only when ${guard} says newest`);
@@ -254,7 +261,7 @@ for (const [guard, jobs] of [["newest-publish", ["wasm-publish", "core-api-surfa
   }
   // (the guard's script, run against a fake gh: newest only when the head reads as another commit; a failed or odd
   // lookup, as a 503, is newest (publish, as master did); a non-push event is newest)
-  {
+  if (guard !== "newest-pins") {
     const script = g.steps.at(-1).run;
     const d = mkdtempSync(join(tmpdir(), "newest-guard-"));
     try {
@@ -279,6 +286,71 @@ for (const [guard, jobs] of [["newest-publish", ["wasm-publish", "core-api-surfa
     }
   }
   n += 4;
+}
+// (newest-pins: this run's commit checked out (the pinned checkout, no credential kept) and node, before the guard; no
+// other step.  Its script, run in a scratch repository whose origin is a local bare one, against a fake gh: newest when
+// master's head is this commit or another with this commit's wasm source (fetched from origin when missing here), not
+// when the head has another source or can't be fetched; a failed or odd lookup is newest (as master did); a non-push
+// event is newest)
+{
+  const g = ci.jobs["newest-pins"];
+  assert.equal(g.steps.length, 3, "newest-pins: checkout, node, the guard");
+  assert.equal(g.steps[0].uses, "actions/checkout@11d5960a326750d5838078e36cf38b85af677262", "newest-pins: the pinned checkout");
+  assert.deepEqual(g.steps[0].with, { ref: "${{ github.sha }}", "fetch-depth": 1, "persist-credentials": false }, "newest-pins: this run's commit, no credential kept");
+  assert.equal(g.steps[1].uses, "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020", "newest-pins: the pinned setup-node");
+  assert.deepEqual(g.steps[1].with, { "node-version": 24 });
+  assert.deepEqual(Object.keys(g.steps[2].env).sort(), ["EVENT", "GH_TOKEN"]);
+  assert.equal(g.steps[2].env.GH_TOKEN, "${{ github.token }}", "newest-pins: the workflow's own token");
+  assert.equal(g.steps[2].id, "head");
+  n += 7;
+  const script = g.steps[2].run.replace("node scripts/master-newest.mjs", `node ${JSON.stringify(join(root, "scripts", "master-newest.mjs"))}`);
+  assert.notEqual(script, g.steps[2].run);
+  const d = mkdtempSync(join(tmpdir(), "newest-pins-"));
+  const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+  try {
+    const R = join(d, "origin.git"), W = join(d, "work"), C = join(d, "checkout");
+    const g0 = (cwd, ...a) => execFileSync("git", ["-C", cwd, ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env }).trim();
+    execFileSync("git", ["init", "-q", "--bare", "-b", "master", R]);
+    mkdirSync(join(W, "engine"), { recursive: true });
+    mkdirSync(join(W, "wasm"));
+    g0(W, "init", "-q", "-b", "master");
+    const commit = (file, text, msg) => { writeFileSync(join(W, file), text); g0(W, "add", "-A"); g0(W, "commit", "-qm", msg); g0(W, "push", "-q", R, "HEAD:refs/heads/master"); return g0(W, "rev-parse", "HEAD"); };
+    const sha = commit("engine/lib.rs", "fn f() {}\n", "this run's commit");
+    const sameSrc = commit("README.md", "outside the source\n", "a merge outside the wasm source");
+    const pin = commit("wasm/pins.json", "{}\n", "a pin commit");
+    const otherSrc = commit("engine/lib.rs", "fn f() { 1; }\n", "a merge that changes the wasm source");
+    // (the checkout: this run's commit, one deep, as actions/checkout leaves it: the later commits aren't here)
+    // (fetched by its sha, as GitHub allows and actions/checkout does)
+    g0(R, "config", "uploadpack.allowAnySHA1InWant", "true");
+    mkdirSync(C);
+    g0(C, "init", "-q");
+    g0(C, "remote", "add", "origin", `file://${R}`);
+    g0(C, "fetch", "-q", "--no-tags", "--depth=1", "origin", sha);
+    g0(C, "checkout", "-q", "--detach", sha);
+    assert.ok(g0(C, "cat-file", "-t", sha) === "commit" && spawnSync("git", ["-C", C, "cat-file", "-e", `${sameSrc}^{commit}`]).status !== 0, "newest-pins: the scratch checkout lacks master's later commits");
+    mkdirSync(join(d, "bin"));
+    for (const [what, ghScript, event, want] of [
+      ["the head is this commit", `echo ${sha}`, "push", "newest=true"],
+      ["the head is another commit with this source (fetched)", `echo ${sameSrc}`, "push", "newest=true"],
+      ["the head is a pin commit on this source", `echo ${pin}`, "push", "newest=true"],
+      ["the head has another source", `echo ${otherSrc}`, "push", "newest=false"],
+      ["the head can't be fetched", `echo ${"b".repeat(40)}`, "push", "newest=false"],
+      ["a 503 on the lookup", "echo 'HTTP 503: Service Unavailable' >&2; exit 1", "push", "newest=true"],
+      ["an odd answer", "echo null", "push", "newest=true"],
+      ["a dispatch", "exit 1", "workflow_dispatch", "newest=true"],
+    ]) {
+      writeFileSync(join(d, "bin/gh"), `#!/bin/bash\n${ghScript}\n`, { mode: 0o755 });
+      const out = join(d, "out");
+      writeFileSync(out, "");
+      const r = spawnSync("bash", ["-e", "-c", script], { cwd: C, encoding: "utf8", env: { ...env, PATH: `${join(d, "bin")}:${process.env.PATH}`, EVENT: event, GITHUB_SHA: sha, GITHUB_REPOSITORY: "o/r", GITHUB_OUTPUT: out } });
+      assert.equal(r.status, 0, `newest-pins, ${what}: ${r.stderr}`);
+      assert.equal(readFileSync(out, "utf8").trim(), want, `newest-pins, ${what}`);
+      if (what === "a 503 on the lookup") assert.match(r.stdout, /::warning::master's head can't be read/);
+      n++;
+    }
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
 }
 // (nightly-red writes an issue: GitHub's runner, never the pool)
 assert.equal(ci.jobs["nightly-red"]["runs-on"], "ubuntu-24.04");
