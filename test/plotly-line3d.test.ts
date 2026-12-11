@@ -178,6 +178,38 @@ print(f.data[0].x[1] == 10**309, json.loads(f._repr_mimebundle_()["application/v
   ].join("\n"));
 });
 
+test("the SVG fallback's axes, second review: bools, huge literals, null, BC dates, milliseconds, arrays, JS spaces (#5132)", () => {
+  // Each expected position is what the bundled Plotly.js renders for the same figure JSON.
+  const out = py(`
+import plotly.express as px
+def L(x, **kw):
+    return px.line_3d(x=x, y=list(range(len(x))), z=list(range(len(x))), **kw)
+def xs(f):
+    g = f._scene()
+    return [[None if p is None else p[0] for p in pr.pts] for pr in g._primitives if type(pr).__name__ == "Lines"]
+f = L([0, 1, 2]); f.data[0].x = [0, True, 2]
+print(xs(f))
+f = L([0, 1, 2, 3, 4], color=["u", "u", "u", "v", "v"]); f.data[0].visible = False; f.data[0].x = ["0x" + "f" * 257, "1", "2"]
+print(xs(f))
+print(xs(L([None, "null", "Jan", "Feb", 1])))
+c = xs(L(["-0001-01-01", "-0001-02-28", "-0001-03-01", "-0001-03-02"]))[0]
+print([(v - c[0]) / 86400000 for v in c])
+print([t for _, t in L(["2026-01-01 10:00:00.001", "2026-01-01 10:00:00.002", "2026-01-01 10:00:00.003"])._scene()._options["_tick_labels"][0]])
+f = L(list(range(7))); f.data[0].x = ["a", [1], "1", "b", "c", "d", "e"]
+print(xs(f), xs(L(["\\x1c1", "2", "3"])))
+`);
+  const lines = out.split("\n");
+  assert.equal(lines[0], "[[0, 1, 2]]");
+  assert.equal(lines[1], "[[3.0, 4.0]]");
+  assert.equal(lines[2], "[[None, None, None, None, 1]]");
+  assert.equal(lines[3], "[0.0, 58.0, 59.0, 60.0]");
+  // (distinct millisecond ticks, wherever the nice ticks fall)
+  const ticks = JSON.parse(lines[4].replace(/'/g, '"'));
+  assert.ok(ticks.length >= 2 && new Set(ticks).size === ticks.length, lines[4]);
+  assert.ok(ticks.every((t: string) => /^2026-01-01 10:00:00\.\d+$/.test(t)), lines[4]);
+  assert.equal(lines[5], "[[0.0, 1.0, 1.0, 2.0, 3.0, 4.0, 5.0]] [[None, 2.0, 3.0]]");
+});
+
 test("integer arrays keep their own typed-array dtype; only int64 is narrowed by range (#4752)", () => {
   // Plotly 7.1.0 emits i2 and u1 for int16 and uint8 arrays holding [1,2,3], not the narrowest i1.
   const out = py(`

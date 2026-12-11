@@ -571,6 +571,8 @@ def _values(v):
 # (ECMAScript's Number(string): its white space, decimal, Infinity and 0x/0o/0b literals; no underscores, no nan)
 _JS_SPACE = "\t\n\v\f\r \xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a" \
             "\u2028\u2029\u202f\u205f\u3000\ufeff"
+# (JavaScript's regular-expression \s: Python's also matches \x1c-\x1f and \x85)
+_JS_S = "\\t\\n\\v\\f\\r \\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff"
 
 
 def _js_number(text):
@@ -584,7 +586,10 @@ def _js_number(text):
         return float(text.replace("Infinity", "inf"))
     m = re.fullmatch(r"0(?:([xX][0-9a-fA-F]+)|([oO][0-7]+)|([bB][01]+))", text)
     if m:
-        return float(int(text[2:], 16 if m.group(1) else 8 if m.group(2) else 2))
+        try:
+            return float(int(text[2:], 16 if m.group(1) else 8 if m.group(2) else 2))
+        except OverflowError:
+            return float("inf")  # (Number("0x" + "f" * 257) is Infinity)
     return float("nan")
 
 
@@ -613,7 +618,7 @@ def _js_clean_number(v):
     """Plotly.js's cleanNumber: a string's quotes, %, $, #, commas and spaces dropped, then the number, or None"""
     import re
     if isinstance(v, str):
-        v = re.sub(r"^['\"%,$#\s]+|[, ]|['\"%,$#\s]+$", "", v)
+        v = re.sub(r"^['\"%%,$#%s]+|[, ]|['\"%%,$#%s]+$" % (_JS_S, _JS_S), "", v)
         return _js_number(v) if _js_isnumeric(v) else None
     return _finite_number(v)
 
@@ -622,6 +627,10 @@ def _js_string(v):
     """JavaScript's String(v) of a JSON value: a category's name"""
     if isinstance(v, str):
         return v
+    if v is None:
+        return "null"
+    if isinstance(v, (list, tuple)):
+        return ",".join("" if e is None else _js_string(e) for e in v)
     if isinstance(v, bool):
         return "true" if v else "false"
     if isinstance(v, (int, float)):
@@ -658,7 +667,7 @@ def _js_string(v):
 def _days_from_civil(y, m, d):
     """days since 1970-01-01 of a proleptic Gregorian date (H. Hinnant's days_from_civil)"""
     y -= m <= 2
-    era = (y if y >= 0 else y - 399) // 400
+    era = y // 400  # (Python's // floors: Hinnant's C writes (y >= 0 ? y : y - 399) / 400)
     yoe = y - era * 400
     doy = (153 * (m + (-3 if m > 2 else 9)) + 2) // 5 + d - 1
     return era * 146097 + yoe * 365 + yoe // 4 - yoe // 100 + doy - 719468
@@ -666,7 +675,7 @@ def _days_from_civil(y, m, d):
 
 def _civil_from_days(z):
     z += 719468
-    era = (z if z >= 0 else z - 146096) // 146097
+    era = z // 146097
     doe = z - era * 146097
     yoe = (doe - doe // 1460 + doe // 36524 - doe // 146096) // 365
     doy = doe - (365 * yoe + yoe // 4 - yoe // 100)
@@ -681,8 +690,9 @@ def _js_date_ms(v):
     import datetime
     if isinstance(v, bool) or not isinstance(v, (str, int, float)):
         return None
-    m = re.search(r"^\s*(-?[0-9]{4}|[0-9]{2})(-([0-9]?[0-9])(-([0-9]?[0-9])([ Tt]([01]?[0-9]|2[0-3])(:([0-5][0-9])"
-                  r"(:([0-5][0-9](\.[0-9]+)?))?(Z|z|[+\-][0-9]{2}(:?[0-9]{2})?)?)?)?)?)?\s*$", _js_string(v), re.M)
+    m = re.search(r"^[%s]*(-?[0-9]{4}|[0-9]{2})(-([0-9]?[0-9])(-([0-9]?[0-9])([ Tt]([01]?[0-9]|2[0-3])(:([0-5][0-9])"
+                  r"(:([0-5][0-9](\.[0-9]+)?))?(Z|z|[+\-][0-9]{2}(:?[0-9]{2})?)?)?)?)?)?[%s]*$" % (_JS_S, _JS_S),
+                  _js_string(v), re.M)
     if not m:
         return None
     year, month, day = m.group(1), int(m.group(3) or 1), int(m.group(5) or 1)
@@ -753,17 +763,22 @@ def _axis_conversion(cols, visible):
             out = []
             for t in nice_ticks(lo / scale, hi / scale, 4)[0]:
                 ms = t * scale
-                y, mo, d = _civil_from_days(int(ms // day))
+                us = round(ms * 1000)  # (in whole microseconds, so a millisecond tick keeps its digits)
+                y, mo, d = _civil_from_days(us // 86400000000)
                 text = "%04d-%02d-%02d" % (y, mo, d)
                 if scale != day:
-                    rest = ms - (ms // day) * day
-                    text += " %02d:%02d:%02d" % (rest // 3600000, rest % 3600000 // 60000, rest % 60000 // 1000)
+                    rest = us % 86400000000
+                    text += " %02d:%02d:%02d" % (rest // 3600000000, rest % 3600000000 // 60000000,
+                                                 rest % 60000000 // 1000000)
+                    if rest % 1000000:
+                        # (a tick within a second shows its fraction, as Plotly's 10:00:00.001)
+                        text += "." + ("%06d" % (rest % 1000000)).rstrip("0")
                 out.append((ms, text))
             return out
         return position, labels
     # (a linear axis: a number keeps its own value, as the SVG before; a string is read by cleanNumber)
-    return (lambda v: (v if _finite_number(v) is not None else None) if not isinstance(v, str) else
-            _js_clean_number(v)), None
+    return (lambda v: int(v) if isinstance(v, bool) else (v if _finite_number(v) is not None else None)
+            if not isinstance(v, str) else _js_clean_number(v)), None
 
 
 _TYPED_INT = {"int8": "i1", "int16": "i2", "int32": "i4", "uint8": "u1", "uint16": "u2", "uint32": "u4"}
