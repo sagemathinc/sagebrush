@@ -1218,7 +1218,9 @@ test("the names a fix of a name must not make: a name with any connector punctua
 // R cells (opaque until R has a def/use analysis: src/dataflow.ts): running one makes every R cell below it its
 // descendant, so a cell below never silently keeps a result from before it.  A toy R interpreter: `name <- value`
 // binds name, and a bare `name` shows its value.
-function rNotebook(codes: string[], manual: number[] = []) {
+// (`ms`: each cell's run time by number; `waves`: the host also offers to run an action as one wave, counted)
+function rNotebook(codes: string[], manual: number[] = [], opts: { ms?: Record<number, number>; waves?: boolean } = {}) {
+  let waveCalls = 0;
   let cells: CellInfo[] = codes.map((code, i) => ({ id: `c${i}`, code, manual: manual.includes(i) }));
   const env = new Map<string, string>();
   const shown = new Map<string, string>();
@@ -1233,12 +1235,13 @@ function rNotebook(codes: string[], manual: number[] = []) {
       if (bind) env.set(bind[1], bind[2]);
       else if (env.has(code.trim())) shown.set(id, `[1] ${env.get(code.trim())}`);
       else return { ok: false, ms: 1 };
-      return { ok: true, ms: 1 };
+      return { ok: true, ms: opts.ms?.[Number(id.slice(1))] ?? 1 };
     },
     forget: async () => {},
     status: (id, s) => states.set(id, s),
+    ...(opts.waves ? { executeWave: async () => { waveCalls++; throw new Error("an R action is never sent as a wave"); } } : {}),
   });
-  return { r, shown, log, states, set(i: number, code: string) { cells[i] = { ...cells[i], code }; } };
+  return { r, shown, log, states, waveCalls: () => waveCalls, set(i: number, code: string) { cells[i] = { ...cells[i], code }; } };
 }
 
 test("R: re-running a cell reruns the cells below it under autorun, and marks them stale otherwise; none keeps an old result", async () => {
@@ -1296,6 +1299,36 @@ test("R: running a cell doesn't run a stale manual cell above it (the cells abov
   const all = await failing.r.run(["c0"]);
   assert.deepEqual(all.ran, ["c0", "c1", "c2"]);
   assert.equal(failing.shown.get("c2"), "[1] 2");
+});
+
+test("R: a cell left stale by the budget keeps the cells below it stale too (they would read its old values), and an R action is never a wave", async () => {
+  // (x <- 1; a slow cell y <- 10 (3 s); y.  Under a 2 s budget, rerunning x <- 2 leaves the slow cell stale: y is
+  // stale with it, not rerun against the old y and shown as current)
+  const nb = rNotebook(["x <- 1", "y <- 10", "y"], [], { ms: { 1: 3000 }, waves: true });
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.run(["c0", "c1", "c2"]);
+  assert.equal(nb.shown.get("c2"), "[1] 10");
+  nb.r.budget = 2000;
+  nb.set(0, "x <- 2");
+  nb.log.length = 0;
+  const rep = await nb.r.run(["c0"]);
+  assert.deepEqual(rep.ran, ["c0"]);
+  assert.deepEqual([...rep.stale].sort(), ["c1", "c2"]);
+  assert.deepEqual(nb.log, ["c0"]);
+  assert.equal(nb.states.get("c1")?.state, "stale");
+  assert.equal(nb.states.get("c2")?.state, "stale");
+  // (Run stale: both, in page order)
+  nb.r.budget = Infinity;
+  assert.deepEqual((await nb.r.run(["c1"])).ran, ["c1", "c2"]);
+  assert.equal(nb.r.stale.size, 0);
+  // (a failure doesn't hold the cells below, in an action with a wave-capable host too)
+  const failing = rNotebook(["stop_here", "print_me <- 42", "print_me"], [], { waves: true });
+  failing.r.budget = Infinity;
+  await failing.r.load();
+  assert.deepEqual((await failing.r.run(["c0"])).ran, ["c0", "c1", "c2"]);
+  assert.equal(failing.shown.get("c2"), "[1] 42");
+  assert.equal(nb.waveCalls() + failing.waveCalls(), 0);
 });
 
 test("R's opaque cells leave Python notebooks as they were: a cell no other reads reruns nothing", async () => {

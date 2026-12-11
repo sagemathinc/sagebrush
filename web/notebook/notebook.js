@@ -1296,11 +1296,20 @@ export function createNotebook(root, opts = {}) {
     // the reactive notebook: the cell, its stale ancestors and the never-run or edited cells it needs (said, and asked about
     // when slow), its descendants (within the budget)
     if (reactive()) {
+      // (a Run that waits behind an action in flight: the cell shows it queued meanwhile, so it isn't started twice)
+      // (and what the actions before it say of the cell meanwhile doesn't clear that: showStatus, until its own action
+      // queues it)
+      if (engine().busy) { cell.waitingRun = true; cell.el.classList.add("queued"); armStop(cell); }
       const pending = [...pendingCells(cell), ...editedCells(cell)];
       return upstreamFirst(cell, pending, !too).then((need) => need === null ? undefined
         : engine().run([cell.id], { ...(gesture ? consentFor([cell.id, ...need]) : {}), pending })
-          .then((report) => { for (const id of report?.failed ?? []) { const c = cellById(id); if (c) void offerDefiner(c); } return report; }))
-        .finally(() => sayUpstream(cell, null))
+          .then((report) => {
+            // (its own action left it stale (held while it waited): said now)
+            if (cell.waitingRun && report?.stale?.includes(cell.id)) { cell.waitingRun = false; showStatus(cell, { state: "stale", why: "ancestor" }); }
+            for (const id of report?.failed ?? []) { const c = cellById(id); if (c) void offerDefiner(c); }
+            return report;
+          }))
+        .finally(() => { sayUpstream(cell, null); if (cell.waitingRun) { cell.waitingRun = false; unqueue(cell); } })
         .then(async (report) => { if (report) await saySkipped(cell); return report; });
     }
     if (kernel?.remote) { appendText(cell.out, REMOTE_NEEDS_REACTIVE, true); return Promise.resolve(); }
@@ -1497,11 +1506,14 @@ export function createNotebook(root, opts = {}) {
       // cells it last saw, and it touches no other notebook's cells)
       const k = kernel;
       const shown = () => kernel === k;
-      // (runs only while the notebook is reactive: a run in flight when the page turned reactivity off doesn't rerun
-      // its readers)
-      const live = () => shown() && reactive();
+      // (runs only while the notebook is reactive, and in the language its action began in: a run in flight when the
+      // page turned reactivity off, or switched language (into R or out of it), doesn't rerun its readers)
+      let actionMode = null;
+      const live = () => shown() && reactive() && (actionMode === null || actionMode === mode);
       let lastCells = [];
       const baseHost = {
+        beginAction() { actionMode = mode; },
+        endAction() { actionMode = null; },
         // (a cell's code is its text version's text: what a consent captured is what is registered)
         cells: () => (shown() ? (lastCells = cells().filter((c) => c.type === "code").map((c) => ({ id: c.id, code: c.version.text, version: c.version, manual: !!c.metadata?.sagebrush?.manual }))) : lastCells),
         analyze(code) {
@@ -1518,7 +1530,7 @@ export function createNotebook(root, opts = {}) {
         },
         execute(id, code, forget, scoped, extra) {
           if (!live()) {
-            const c = shown() ? cellById(id) : null;
+            const c = shown() && (actionMode === null || actionMode === mode) ? cellById(id) : null;
             if (c) unqueue(c);
             return Promise.resolve({ ok: false, ms: 0, stopped: true });
           }
@@ -1594,6 +1606,11 @@ export function createNotebook(root, opts = {}) {
   }
   function showStatus(cell, st) {
     const cls = cell.el.classList;
+    // (a person's Run waiting behind another action: that one's word on the cell is not shown; its own action's is)
+    if (cell.waitingRun) {
+      if (st.state !== "queued") return;
+      cell.waitingRun = false;
+    }
     if (st.state === "queued") {
       cls.remove("stale", "cancelled", "error");
       cls.add("queued");
@@ -3230,6 +3247,8 @@ export function createNotebook(root, opts = {}) {
     if (notify) { emit("mode", mode); schedule(); }
     // (the reactive notebook: its cells are analyzed again in the new language, and stale)
     if (mode !== before && reactive() && kernel.reactive) {
+      // (an action in flight runs only in the language it began in: the cells it had queued won't run)
+      if (wasReactive) for (const c of cells()) unqueue(c);
       kernel.reactive.reset();
       kernel.remoteGate?.documentReplaced();
     }

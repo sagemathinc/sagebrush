@@ -200,6 +200,7 @@ export class NotebookGraph {
   private childrenOf = new Map<string, SetView<string>>();
   // (an opaque cell's invalidation edges: the cells below it it makes rerun or stale, not ones that depend on it)
   private invalidatesOf = new Map<string, SetView<string>>();
+  private invalidatedByOf = new Map<string, SetView<string>>();
   private errorsOf = new MapView<string, CellError[]>();
   private definersOf = new MapView<string, string[]>();
   private updaters = new MapView<string, string[]>();
@@ -434,6 +435,9 @@ export class NotebookGraph {
     this.parentsOf = new Map(ids.map((id) => [id, new SetView(parentsOf.get(id)!)]));
     this.childrenOf = new Map(ids.map((id) => [id, new SetView(childrenOf.get(id)!)]));
     this.invalidatesOf = new Map([...invalidates].map(([id, b]) => [id, new SetView(b)]));
+    const by = new Map<string, Set<string>>();
+    for (const [o, below] of invalidates) for (const d of below) { if (!by.has(d)) by.set(d, new Set()); by.get(d)!.add(o); }
+    this.invalidatedByOf = new Map([...by].map(([id, b]) => [id, new SetView(b)]));
     this.errorsOf = new MapView<string, CellError[]>([...errorsOf].map(([id, es]) => [id, Object.freeze(es.map(frozenError)) as CellError[]] as const));
     this.definersOf = listsView(definers);
     this.updaters = listsView(updatersOf);
@@ -555,6 +559,11 @@ export class NotebookGraph {
   /** the cells an opaque cell makes rerun or stale directly (read-only; none for another cell) */
   invalidates(id: string): SetView<string> {
     return this.invalidatesOf.get(id) ?? NONE;
+  }
+
+  /** the opaque cells that make this cell rerun or stale directly (the reverse of `invalidates`) */
+  invalidatedBy(id: string): SetView<string> {
+    return this.invalidatedByOf.get(id) ?? NONE;
   }
 
   /**

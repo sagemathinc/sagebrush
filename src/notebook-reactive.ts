@@ -277,6 +277,11 @@ export class Reactive {
    * they are not cached (design/outputs.md) until the interpreter restarts */
   widgetDriven = new Set<string>();
   private queue: Promise<unknown> = Promise.resolve();
+  private inFlight = 0;
+  /** an action is queued or running (a new one waits behind it) */
+  get busy(): boolean {
+    return this.inFlight > 0;
+  }
   /** the running action's consent (remote approval), while it still holds */
   private consent: unknown = undefined;
   // each cell's run output, with the epoch it was derived in (its registration, the graph's version,
@@ -616,8 +621,10 @@ export class Reactive {
         this.host.endAction?.();
       }
     };
+    this.inFlight++;
     const p = this.queue.then(g, g);
     this.queue = p.catch(() => {});
+    void this.queue.then(() => this.inFlight--);
     return p;
   }
 
@@ -977,7 +984,9 @@ export class Reactive {
         this.markStale(id, "interrupted");
         continue;
       }
-      if (isAuto && !all && (budget <= 0 || autoMs + (this.times.get(id) ?? 0) > budget) && ![...this.graph.parents(id)].some((p) => stale.has(p))) {
+      // (an opaque cell above it, left stale in this action: it waits, stale, as for a parent; a failure doesn't hold it)
+      const staleInvalidator = [...this.graph.invalidatedBy(id)].some((p) => stale.has(p));
+      if (isAuto && !all && (budget <= 0 || autoMs + (this.times.get(id) ?? 0) > budget) && !staleInvalidator && ![...this.graph.parents(id)].some((p) => stale.has(p))) {
         stale.add(id);
         this.markStale(id, "budget");
         continue;
@@ -998,6 +1007,10 @@ export class Reactive {
             break;
           }
           if (block) break;
+        }
+        if (!block && !stale.has(id) && staleInvalidator) {
+          stale.add(id);
+          this.markStale(id, "ancestor");
         }
         if (stale.has(id)) continue;
       }
@@ -1085,6 +1098,9 @@ export class Reactive {
   // wave (or a placeholder before it), so that only cells that may run are checked and sent.
   private async wave(order: string[], required: Set<string>, held: Set<string>, notSent: Map<string, string>, budget: number, all: boolean,
     forget: { names: string[]; cells: string[] } | null): Promise<WaveResult | null> {
+    // (opaque cells' invalidation edges, which a wave's parents can't say (wait if stale, but never cancelled by a
+    // failure): cell by cell)
+    if (order.some((id) => this.graph.invalidatedBy(id).size)) return null;
     const index = new Map(order.map((id, k) => [id, k]));
     const certain = new Set<number>();
     const entries: WaveEntry[] = [];
