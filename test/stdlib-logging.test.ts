@@ -615,6 +615,36 @@ test("sys.stdout/sys.stderr.write take a str subclass (its value, none of its me
   sameUnderBun(code, ran);
 });
 
+test("sys.stdout/sys.stderr.write return the code points written, as len(): a character outside the BMP is one, as CPython", () => {
+  const code = [
+    "import sys",
+    "class P(str): pass",
+    "n = sys.stdout.write('\\U0001F600\\n')",
+    "m = sys.stderr.write('a\\U0001F600b\\n')",
+    "k = sys.stdout.write(P('\\U0001F600\\U00010348\\u00e9\\n'))",
+    "e = sys.stdout.write('')",
+    "print(n, m, k, e, len('\\U0001F600\\n'))",
+  ].join("\n");
+  const ran = sameAsCPython(code);
+  assert.match(ran.out, /^2 4 4 0 2$/m);
+  sameUnderBun(code, ran);
+});
+
+// (the count keeps nothing: two 8-million-character astral writes, each flushed, fit a 64 MiB heap, as before the
+// count was in code points; a count through strpos's cache kept the first payload alive and aborted the second)
+test("sys.stdout.write's count keeps no payload alive: two large astral writes run in a 64 MiB heap", () => {
+  const code = [
+    "import sys",
+    "for char in ('\\U0001f600', '\\U0001f642'):",
+    "    count = sys.stdout.write(char * (8 * 1024 * 1024))",
+    "    sys.stdout.flush()",
+    "    print('wrote', count, file=sys.stderr)",
+  ].join("\n");
+  const r = spawnSync(process.execPath, ["--max-old-space-size=64", CLI, "-c", code], { encoding: "utf8", stdio: ["ignore", "ignore", "pipe"], timeout: 120_000 });
+  assert.equal(r.stderr, "wrote 8388608\nwrote 8388608\n");
+  assert.equal(r.status, 0);
+});
+
 // ---- a failure inside the report itself (a str subclass's __str__ for __module__ or __qualname__ raising, a custom
 // stream's write raising) ends it there and is reported as CPython reports its sys.unraisablehook's failure
 for (const [what, lines, want] of [
