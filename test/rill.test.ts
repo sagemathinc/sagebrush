@@ -4239,7 +4239,8 @@ r = {}
 for src in ('attach(list(pi = 3))', 'attach(list(k = 1, k = 2))', 'attach(list("\\u4e00" = 1), name = "db")',
             'attach(list(z = 1, a = 2, m = 3), name = "o"); ls(2, sorted = FALSE)',
             'do.call(attach, list(list(a = 1)))',
-            'attach(list(k = 3), name = "A"); b <- attach(list(k = 1), name = "B"); delayedAssign("k", {detach("A"); "text"}, assign.env = b); get0("k", mode = "numeric", ifnotfound = 99)'):
+            'attach(list(k = 3), name = "A"); b <- attach(list(k = 1), name = "B"); delayedAssign("k", {detach("A"); "text"}, assign.env = b); get0("k", mode = "numeric", ifnotfound = 99)',
+            'attach(list(k = 3), name = "A"); b <- attach(list(k = 1), name = "B"); delayedAssign("k", {detach("A"); 5}, assign.env = b); get0("k", mode = "numeric", ifnotfound = 99)'):
     s = Session(out.write, out.write)
     err = None
     for e in parse(src):
@@ -4252,7 +4253,7 @@ for src in ('attach(list(pi = 3))', 'attach(list(k = 1, k = 2))', 'attach(list("
 print(json.dumps(r))
 `);
   assert.deepEqual(Object.values(got), [["NotSupported", []], ["NotSupported", []], ["NotSupported", []], ["NotSupported", ["o"]],
-    ["NotSupported", []], ["NotSupported", ["B"]]]);
+    ["NotSupported", []], ["NotSupported", ["B"]], ["NotSupported", ["B"]]]);
 });
 
 test("dplyr: filter(), arrange() and mutate() results are admitted as [ admits them", () => {

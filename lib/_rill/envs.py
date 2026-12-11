@@ -292,10 +292,11 @@ def _beyond(sess, name, mode, what, probe=False, after=None):
     for m in maps:
         if name in m:
             v = m[name]
-            if _matches(sess, v, mode):
-                return v
+            found = _matches(sess, v, mode)
             if sess.values is not before:
                 raise NotSupported("%s() whose promise changed the search path" % what)
+            if found:
+                return v
     if name in sess.builtins or name == "ifelse":
         v = RBuiltin(name)
     elif name in DATASETS:
