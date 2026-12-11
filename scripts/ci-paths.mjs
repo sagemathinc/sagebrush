@@ -637,15 +637,18 @@ outputs.engine_clippy = outputs.engine_cpython === true && !prLight;
 const appBuildPaths = [/^app\//, /^wasm\/pins\.json$/, /^\.github\/workflows\/app\.yml$/, /^web\/workspace\/persist-probe\.ts$/];
 outputs.app_build = !prLight || matches(appBuildPaths);
 // (the gates every pull request keeps whatever it changes: the plan, the census, checks and the size gate)
-export const SHADOW_ALWAYS = ["changes", "census", "checks", "size-base", "size-gate"];
+// (always kept: the classifier, the gates every PR runs, and the required aggregate "ci" (Codex on #10082))
+export const SHADOW_ALWAYS = ["changes", "census", "checks", "size-base", "size-gate", "ci"];
 // (path -> the jobs its changes need; the first matching rule of each path counts; a path no rule matches is unmapped)
 export const SHADOW_MAP = [
   { name: "matlab", re: /^lib\/_matlab/, jobs: ["language-node", "node-tests", "conformance"] },
   { name: "numpy", re: /^lib\/numpy\//, jobs: ["node-tests", "conformance"] },
   { name: "sage", re: /^lib\/_sage/, jobs: ["node-tests", "conformance"] },
+  // (a changed WebKit suite keeps the job that runs it (Codex on #10082))
+  { name: "latex-webkit", re: /^web\/latex\/test-[^/]*webkit[^/]*$/, jobs: ["web-browser", "web-artifacts", "webkit"] },
   { name: "latex", re: /^(web\/latex|articles\/latex|bench\/latex)\//, jobs: ["web-browser", "web-artifacts"] },
 ];
-export const SHADOW_JOBS = ["census", "records", "node-tests", "sprig", "language-node", "checks", "size-base", "size-gate", "web-sync", "web-export",
+export const SHADOW_JOBS = ["ci", "census", "records", "node-tests", "sprig", "language-node", "checks", "size-base", "size-gate", "web-sync", "web-export",
   "web-runner", "web-lookalike", "web-sync-ops", "web-runner-sync", "web-artifacts", "interrupt-matrix", "webkit", "web-browser", "conformance", "modes",
   "mpmath-suite", "engine-rust", "engine-nd-neon", "windows-smoke", "engine-unsafe-sweep", "wasm-modules", "engine-wasm", "engine-modes",
   "engine-native", "engine-cpython", "engine-clippy", "examples", "examples-census"];

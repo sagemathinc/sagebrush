@@ -1265,12 +1265,19 @@ test("shadow plan: mapped paths give their jobs plus the gates; an unmapped path
   const m = plan(["lib/_matlab_numeric.py", "lib/numpy/core.py"]);
   assert.equal(m.mapped, true);
   assert.deepEqual(m.rules, ["matlab", "numpy"]);
-  assert.deepEqual(m.would_run, ["census", "changes", "checks", "conformance", "language-node", "node-tests", "size-base", "size-gate"]);
+  assert.deepEqual(m.would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "size-base", "size-gate"]);
+  // (each rule alone, exactly, so a rule that loses a job fails here (Codex on #10082))
+  assert.deepEqual(plan(["lib/numpy/core.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "node-tests", "size-base", "size-gate"]);
+  assert.deepEqual(plan(["lib/_matlab_numeric.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "size-base", "size-gate"]);
+  assert.deepEqual(plan(["web/latex/x.ts"]).would_run, ["census", "changes", "checks", "ci", "size-base", "size-gate", "web-artifacts", "web-browser"]);
+  // (a changed WebKit suite keeps webkit (Codex on #10082))
+  assert.ok(plan(["web/latex/test-latex-webkit-wrap.mjs"]).would_run.includes("webkit"));
+  assert.ok(!plan(["web/latex/x.ts"]).would_run.includes("webkit"));
   assert.ok(m.would_skip.includes("web-browser") && m.would_skip.includes("engine-rust") && !m.would_skip.includes("node-tests"));
   const l = plan(["web/latex/x.ts", "articles/latex/a.md", "bench/latex/run.mjs"]);
   assert.deepEqual(l.rules, ["latex"]);
   assert.ok(l.would_run.includes("web-browser") && l.would_run.includes("web-artifacts") && !l.would_run.includes("node-tests"));
-  assert.deepEqual(plan(["lib/_sage_matrix.py"]).would_run, ["census", "changes", "checks", "conformance", "node-tests", "size-base", "size-gate"]);
+  assert.deepEqual(plan(["lib/_sage_matrix.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "node-tests", "size-base", "size-gate"]);
   const u = plan(["lib/_matlab.py", "README.md"]);
   assert.equal(u.mapped, false);
   assert.equal(u.would_run, "all");
@@ -1290,13 +1297,20 @@ test("shadow plan: shadow only, today's selection is still output beside it", ()
 
 test("shadow plan: ci.yml logs it in the changes job, for pull requests, through env (no expression in the script)", () => {
   const yml = readFileSync(join(__dirname, "..", "..", ".github", "workflows", "ci.yml"), "utf8");
-  assert.match(yml, /- name: the path-aware plan, shadow only[^\n]*\n\s+if: github\.event_name == 'pull_request'\n\s+env:\n\s+SHADOW_PLAN: \$\{\{ steps\.paths\.outputs\.shadow_plan \}\}\n\s+run: echo "shadow_plan \$SHADOW_PLAN" \| tee -a "\$GITHUB_STEP_SUMMARY"/);
+  assert.match(yml, /- name: the path-aware plan, shadow only[^\n]*\n\s+if: github\.event_name == 'pull_request'\n\s+env:\n\s+SHADOW_PLAN: \$\{\{ steps\.paths\.outputs\.shadow_plan \}\}\n(?:\s+#[^\n]*\n)*\s+continue-on-error: true\n\s+run: echo "shadow_plan \$SHADOW_PLAN" \| tee -a "\$GITHUB_STEP_SUMMARY" \|\| true$/m);
   // (every job the plan names, run or skip, is a ci.yml job: a renamed job can't silently drop out of the plan)
   const jobs = new Set([...yml.split("\njobs:\n")[1].matchAll(/^ {2}([a-z0-9-]+):$/gm)].map((m) => m[1]));
   const src = readFileSync(join(__dirname, "..", "..", "scripts", "ci-paths.mjs"), "utf8");
   const named = [...src.slice(src.indexOf("export const SHADOW_ALWAYS"), src.indexOf("export function shadowPlan")).matchAll(/"([a-z0-9-]+)"/g)].map((m) => m[1]);
-  const ruleNames = new Set(["matlab", "numpy", "sage", "latex"]);
+  const ruleNames = new Set(["matlab", "numpy", "sage", "latex", "latex-webkit"]);
   const jobNames = named.filter((n) => !ruleNames.has(n));
   assert.ok(jobNames.length > 30);
   for (const j of jobNames) assert.ok(jobs.has(j), `${j} is not a ci.yml job`);
+  // (and the other way: every ci.yml job a pull request can run is in the plan, run or skip, so none is silently
+  //  omitted, as "ci" was (Codex on #10082); the rest run only on master, a dispatch, the schedule or the long tier)
+  const notOnPr = new Set(["newest-publish", "wasm-publish", "newest-pins", "wasm-pins", "newest-stamp", "core-api-stamp", "core-api-surface",
+    "nightly-red", "export-controls", "lookalike-controls"]);
+  const plan = JSON.parse(classify(["lib/numpy/core.py"]).shadow_plan);
+  const covered = new Set([...plan.would_run, ...plan.would_skip]);
+  for (const j of jobs) if (!notOnPr.has(j)) assert.ok(covered.has(j), `${j} is in neither would_run nor would_skip`);
 });

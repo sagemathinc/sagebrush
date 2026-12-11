@@ -167,7 +167,9 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           SHADOW_PLAN: ${{ steps.paths.outputs.shadow_plan }}
-        run: echo "shadow_plan $SHADOW_PLAN" | tee -a "$GITHUB_STEP_SUMMARY"
+        # (shadow only: a summary that can't be written (a full disk) never fails changes or anything after it (Codex on #10082))
+        continue-on-error: true
+        run: echo "shadow_plan $SHADOW_PLAN" | tee -a "$GITHUB_STEP_SUMMARY" || true
 
   # (the limits census alone, in seconds and with no build: it must run on an
   # engine-only pull request too, whose node suites are path-skipped)
