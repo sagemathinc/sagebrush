@@ -23,7 +23,7 @@ const check = (ok, what, detail) => { checks++; if (!ok) fails.push(what + (deta
 try {
   writeFileSync(join(site, "entry.js"), [
     `export { createNotebook } from ${J(join(web, "notebook/notebook.js"))};`,
-    `export { FallbackKernel, routeFallback, fallbackOf } from ${J(join(web, "notebook/fallback-kernel.js"))};`,
+    `export { FallbackKernel, routeFallback, fallbackOf, restartFallbacks } from ${J(join(web, "notebook/fallback-kernel.js"))};`,
   ].join("\n"));
   const b = await Bun.build({ entrypoints: [join(site, "entry.js")], outdir: site, naming: "all.js", target: "browser", format: "esm" });
   if (!b.success) throw new Error(String(b.logs));
@@ -82,7 +82,17 @@ try {
   check(r?.cap?.notes === 1 && r?.cap?.length < 17 * 2 ** 20, "output: at most 16 MB of a run shown, then one note", r?.cap);
   const g = r?.rStale;
   check(g?.staleNow === true && g?.staleBack === true && g?.topFresh === true, "R: the cells below a rerun are stale, and still stale after switching notebooks and back", g);
+  const rf = r?.restartFallbacks;
+  check(J(rf?.inner) === J(["1", true]) && J(rf?.router) === J(["1", true]) && J(rf?.remote) === J(["1", true]) && rf?.none === true, "restartFallbacks: through the interpreter or its router (a remote interpreter's too) the fallback runtime restarts; with none made, nothing", rf);
+  check(r?.rStop?.ms < 1000 && r?.rStop?.state === "stale" && r?.rStop?.staleAfter === true, "R: Stop restarts a run it can't interrupt at once (not after the 5 s wait), every output stale, the stopped one too", r?.rStop);
   check(errors.length === 0, "no page errors", errors);
+  // The page's own wiring (web/index.html, which this suite doesn't load): checked in its source.
+  const page = readFileSync(join(web, "index.html"), "utf8");
+  const recompute = page.slice(page.indexOf("async function recompute("), page.indexOf("async function recompute(") + 1200);
+  check(/restartFallbacks\(nb\.kernel\)/.test(recompute) && /restartFallbacks\(kernel\)/.test(recompute), "the page: a recomputed version restarts the fallback runtimes of the notebook's interpreter (a remote one too) and the page's", recompute.slice(0, 300));
+  check(/const makeFallback = \(\) => new FallbackKernel\(/.test(page) && /routeFallback\(k, makeFallback\)/.test(page), "the page: every interpreter given to the notebook is routed, each with a new fallback kernel");
+  check((page.match(/o\.kernel\.close\(\);\s*restartFallbacks\(o\.kernel\)/g) ?? []).length === 2, "the page: an interpreter closed (evicted, or all at once) ends its fallback runtimes too");
+  check(/if \(isFallbackMode\(m\) \|\| FALLBACK_ON\) offerFallbacks\(\);\s*else for \(const o of \[\.\.\.modeEl\.options\]\) if \(isFallbackMode\(o\.value\)\) o\.remove\(\);/.test(page), "the page: with the flag off, the options leave every notebook not using one");
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
 } finally {

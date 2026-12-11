@@ -3,7 +3,7 @@
 // toy language (no Pyodide, no webR, no network):
 //   set NAME VALUE | get NAME (a value, or a NameError) | partial TEXT (no newline) | fail (an error)
 //   loop (runs until interrupted: KeyboardInterrupt) | stuck (never ends, an interrupt or not) | big (17 MB of output)
-import { createNotebook, FallbackKernel, routeFallback, fallbackOf } from "./all.js";
+import { createNotebook, FallbackKernel, routeFallback, fallbackOf, restartFallbacks } from "./all.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -32,7 +32,7 @@ function fakeConnect({ silent = false } = {}) {
       } else if (cmd === "partial") { post({ t: "out", id: m.id, text: a, err: false }); done(); }
       else if (cmd === "fail") { post({ t: "out", id: m.id, text: "ValueError: boom\n", err: true }); done({ error: true }); }
       else if (cmd === "big") { const s = "x".repeat(2 ** 20); for (let i = 0; i < 17; i++) post({ t: "out", id: m.id, text: s, err: false }); done(); }
-      else if (cmd === "loop" || cmd === "stuck") { /* (until interrupted, or never) */ }
+      else if (cmd === "loop" || cmd === "stuck" || cmd === "rstuck") { /* (until interrupted, or never) */ }
       else done();
     };
     ch.port2.onmessage = (e) => {
@@ -44,6 +44,8 @@ function fakeConnect({ silent = false } = {}) {
         // (the run going, if it can be stopped, and every run queued up to `through`: skipped)
         const r = page.running;
         if (r && r.cmd === "loop" && r.id <= m.through) { post({ t: "out", id: r.id, text: "KeyboardInterrupt\n", err: true }); r.done({ interrupted: true }); }
+        // (as webR's page: a run it can't interrupt, said at once)
+        if (r && r.cmd === "rstuck" && r.id <= m.through) post({ t: "uninterruptible" });
         for (let i = queue.length - 1; i >= 0; i--) if (queue[i].op === "run" && queue[i].id <= m.through) { post({ t: "done", id: queue[i].id, ms: 0, interrupted: true }); queue.splice(i, 1); }
         return;
       }
@@ -256,6 +258,44 @@ window.run = async () => {
     nb.load(doc);
     await sleep(20);
     r.rStale = { staleNow, staleBack: nb.cells()[1].el.classList.contains("stale"), topFresh: !nb.cells()[0].el.classList.contains("stale") };
+  }
+
+  // 13. restartFallbacks (history recompute, an interpreter evicted): through the interpreter or its router, a remote
+  //     interpreter's too; an interpreter with no fallback made: nothing
+  {
+    const out = {};
+    for (const [name, remote, via] of [["inner", false, "inner"], ["router", false, "router"], ["remote", true, "inner"]]) {
+      const inner = innerKernel({ remote });
+      const rk = routeFallback(inner, maker());
+      const nb = notebook(rk, "cpython", ["set h 1", "get h"]);
+      await runCell(nb, 0);
+      await runCell(nb, 1);
+      const before = outOf(nb, 1);
+      restartFallbacks(via === "inner" ? inner : rk);
+      await sleep(10);
+      await runCell(nb, 1);
+      out[name] = [before, /NameError/.test(outOf(nb, 1))];
+    }
+    let threw = false;
+    try { restartFallbacks(innerKernel()); restartFallbacks(null); } catch { threw = true; }
+    out.none = !threw;
+    r.restartFallbacks = out;
+  }
+
+  // 14. R (GNU R): a run Stop can't interrupt is restarted at once (the page says so), not left to finish
+  {
+    const rk = routeFallback(innerKernel(), maker({ stopMs: 5000 }));
+    const nb = notebook(rk, "gnur", ["set z 1", "rstuck", "get z"]);
+    await runCell(nb, 0);
+    await runCell(nb, 2);
+    const running = nb.run(nb.cells()[1]);
+    await sleep(30);
+    const t0 = performance.now();
+    rk.interrupt("stop");
+    await running;
+    const ms = performance.now() - t0;
+    await sleep(10);
+    r.rStop = { ms: Math.round(ms), state: stateOf(nb, 1), staleAfter: nb.cells()[2].el.classList.contains("stale") };
   }
 
   return r;

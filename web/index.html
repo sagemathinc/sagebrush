@@ -838,7 +838,7 @@ import "./active.ts";
 import { mountVersionStamp } from "./version.ts";
 (window.requestIdleCallback ?? ((f) => setTimeout(f, 1)))(() => void mountVersionStamp(document.getElementById("sbversion")));
 import { WorkerKernel } from "./notebook/worker-kernel.js";
-import { FallbackKernel, FALLBACK_MODES, isFallbackMode, routeFallback } from "./notebook/fallback-kernel.js";
+import { FallbackKernel, FALLBACK_MODES, isFallbackMode, routeFallback, restartFallbacks } from "./notebook/fallback-kernel.js";
 import "./notebook/kernel-live.js"; // (live data's page default: seaborn's example datasets)
 import { RunnerWorker } from "./notebook/runner-worker.js";
 import { NativeWorker } from "./notebook/native-worker.js";
@@ -859,7 +859,7 @@ import { IdbStore, IdbPatchStore, openDb, openHistoryDb, openBlobDb, openShareSe
 // (TimeTravel not keeping up while another tab holds the workspace's lock: said, notebook/stores.js HISTORY_BACKLOG)
 onHistoryRefused((m) => showBusyNotice(m));
 import { createJournal, fmtEstimate } from "./replay-page.js";
-import { toIpynb, toScript, scriptFile, fromFile, cellId } from "./notebook/ipynb.js";
+import { toIpynb, toScript, scriptFile, fromFile, cellId, LINK_MODES, linkMode } from "./notebook/ipynb.js";
 // (the MyST reader: given to convertCopy, which the board page shares without it)
 import { fromMyst } from "./notebook/myst.js";
 import { bookAccess } from "./workspace/book-cap.ts";
@@ -1454,6 +1454,7 @@ function kernelFor(id) {
   for (const [oid, o] of byUse.slice(MAX_KERNELS)) {
     if (oid === id) continue;
     o.kernel.close();
+    restartFallbacks(o.kernel); // (its fallback runtimes' frames and workers too)
     o.stopRunnerInfo();
     kernels.delete(oid);
     perms.endSession(oid); // (its "once" grants and this session's denials end with it: SESSION934-4)
@@ -2316,8 +2317,11 @@ $("#ttrevert").onclick = async () => {
 async function recompute(plan, what) {
   if (!kernel) return null;
   const ready = new Promise((r) => { const off = kernel.on("ready", () => { off(); r(); }); });
-  // (through the notebook's router: its fallback runtime restarts too, so a version recomputes from nothing)
-  routeFallback(kernel, makeFallback).restart();
+  kernel.restart();
+  // (and the fallback runtimes of the interpreter the notebook runs on (a remote one too): a version recomputes from
+  //  nothing)
+  restartFallbacks(nb.kernel);
+  restartFallbacks(kernel);
   await ready;
   let missing = [];
   const report = await recreating(async () => {
@@ -3964,8 +3968,7 @@ const downloadDialog = createDownloadDialog({
 beforeSwitch.push(async () => downloadDialog.invalidate());
 
 // (a share link's language: its m=, a whole parameter of the fragment, else Python)
-const LINK_MODES = ["python", "sage", "magma", "matlab", "r", "cpython", "gnur"];
-const linkMode = (hash) => { const m = /(?:^#?|&)m=([a-z]+)(?=&|$)/.exec(hash)?.[1]; return LINK_MODES.includes(m) ? m : "python"; };
+// (LINK_MODES, linkMode: web/notebook/nbformat.js, where web/test-ipynb.mjs reads them)
 async function fromLink(hash) {
   const z = /z=([\w-]+)/.exec(hash), c = /c=([\w-]+)/.exec(hash);
   if (!z && !c) return null;
@@ -6420,7 +6423,7 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
       try { ttShow(false); ttView?.destroy(); } catch {}
       ttView = null;
       $("#ttview").replaceChildren(); $("#ttinfo").textContent = "";
-      for (const [oid, o] of [...kernels]) { try { o.kernel.close(); o.stopRunnerInfo(); } catch {} kernels.delete(oid); }
+      for (const [oid, o] of [...kernels]) { try { o.kernel.close(); restartFallbacks(o.kernel); o.stopRunnerInfo(); } catch {} kernels.delete(oid); }
       try { consoleKernel?.close?.(); } catch {}
       consoleKernel = null;
       $("#console").hidden = true; $("#term").replaceChildren(); $("#cplot").replaceChildren();

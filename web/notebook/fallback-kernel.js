@@ -79,6 +79,11 @@ export class FallbackKernel {
     clearTimeout(f.silent);
     const sink = d.id !== undefined ? f.runs.get(d.id) : undefined;
     if (d.t === "loading") { f.loading = String(d.text ?? ""); this.emit("status", `loading ${runtime}: ${f.loading}`); return; }
+    // (Stop reached a run its runtime can't interrupt (webR): restarted now, not after the wait)
+    if (d.t === "uninterruptible") {
+      if (this.frames.get(runtime) === f && f.runs.size) { this.drop(runtime, f.stopMessage ?? "Stopped: the runtime restarted"); this.emit("restart"); }
+      return;
+    }
     if (d.t === "ready") { f.ready = true; this.emit("loading", null); this.emit("status", `${runtime} ready (${d.ms} ms)`); this.emit("ready", runtime, d.ms); return; }
     if (d.t === "failed") {
       if (f.failed) return;
@@ -134,6 +139,7 @@ export class FallbackKernel {
     for (const [runtime, f] of this.frames) {
       if (!f.runs.size) continue;
       const waiting = [...f.runs.keys()];
+      f.stopMessage = message;
       f.port.postMessage({ op: "interrupt", through: this.n });
       setTimeout(() => {
         if (this.frames.get(runtime) !== f || !waiting.some((id) => f.runs.has(id))) return;
@@ -178,6 +184,12 @@ const fallbacks = new WeakMap(); // router -> its fallback kernel, once made
 const isRouter = new WeakSet();
 /** The router's fallback kernel, if it has made one (tests; the page's Stop). */
 export const fallbackOf = (router) => fallbacks.get(router) ?? null;
+/** The fallback runtimes of an interpreter (`k`: the router the notebook was given, or the interpreter inside it)
+ *  restarted, if it has any: a history version recomputed from nothing, an interpreter closed (evicted). */
+export function restartFallbacks(k, message = "Restarted") {
+  const r = isRouter.has(k) ? k : routers.get(k);
+  (r && fallbacks.get(r))?.restart(message);
+}
 export function routeFallback(inner, makeFallback) {
   if (!inner || isRouter.has(inner)) return inner;
   const had = routers.get(inner);

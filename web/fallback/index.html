@@ -26,7 +26,8 @@ Protocol: the page posts {sagebrushFallback: 1, runtime: "pyodide" | "webr"} wit
 in: {op: "run", id, code, key, mangle, above, scoped} | {op: "forget", id, names} | {op: "interrupt", through}
     (Stop: the run going and every run up to `through` stopped) | {op: "close"} (the runtime ended, before the frame goes)
 out: {t: "loading", text} | {t: "ready", ms} | {t: "out", id, text, err} | {t: "display", id, bundle}
-     | {t: "done", id, ms, error, shown, interrupted} | {t: "failed", text} (the runtime didn't load)
+     | {t: "done", id, ms, error, shown, interrupted} | {t: "failed", text}
+     | {t: "uninterruptible"} (Stop reached a run this runtime can't interrupt: restart it now) (the runtime didn't load)
 -->
 <script>
 (() => {
@@ -125,51 +126,109 @@ class Names(ast.NodeVisitor):
             self.add(n.rest)
         self.generic_visit(n)
 
-class Rename(ast.NodeTransformer):
+# (the scopes Python has: a nested function's, lambda's, class's or comprehension's names are its own)
+SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+COMPS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+
+def params(a):
+    return [x.arg for x in a.posonlyargs + a.args + a.kwonlyargs + [a.vararg, a.kwarg] if x is not None]
+
+def headers(n):
+    # (what a nested scope's statement evaluates in the scope around it: decorators, defaults, annotations, bases,
+    #  a comprehension's first iterable)
+    if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+        a = n.args
+        out = list(a.defaults) + [d for d in a.kw_defaults if d is not None]
+        if not isinstance(n, ast.Lambda):
+            out += n.decorator_list + ([n.returns] if n.returns else [])
+            out += [x.annotation for x in a.posonlyargs + a.args + a.kwonlyargs + [a.vararg, a.kwarg] if x is not None and x.annotation]
+        return out
+    if isinstance(n, ast.ClassDef):
+        return n.decorator_list + n.bases + [k.value for k in n.keywords]
+    if isinstance(n, COMPS):
+        return [n.generators[0].iter]
+    return []
+
+def body_of(n):
+    if isinstance(n, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return list(n.body)
+    if isinstance(n, ast.Lambda):
+        return [n.body]
+    g = n.generators
+    return [x.target for x in g] + [c for x in g for c in x.ifs] + [x.iter for x in g[1:]] + ([n.key, n.value] if isinstance(n, ast.DictComp) else [n.elt])
+
+def own(nodes):
+    # (every node of this scope: a nested scope's statement and headers, never its body)
+    stack = list(nodes)
+    while stack:
+        n = stack.pop()
+        yield n
+        stack += headers(n) if isinstance(n, SCOPES) else list(ast.iter_child_nodes(n))
+
+def scope_info(node):
+    kind = "module" if isinstance(node, ast.Module) else "class" if isinstance(node, ast.ClassDef) else "function"
+    local, glob, nonl = set(), set(), set()
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+        local.update(params(node.args))
+    for n in own(body_of(node)):
+        if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load):
+            local.add(n.id)
+        elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            local.add(n.name)
+        elif isinstance(n, ast.alias) and n.name != "*":
+            local.add(bound_name(n))
+        elif isinstance(n, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and n.name:
+            local.add(n.name)
+        elif isinstance(n, ast.MatchMapping) and n.rest:
+            local.add(n.rest)
+        elif isinstance(n, ast.Global):
+            glob.update(n.names)
+        elif isinstance(n, ast.Nonlocal):
+            nonl.update(n.names)
+    return (kind, local - glob - nonl, glob)
+
+class Rename:
+    # The cell's private names renamed where they are the module's (the cell's globals): at its top level, and in a
+    # nested scope only where Python resolves them to the module (never a parameter, a function's own local, a class's
+    # attribute or a keyword argument's name), as Sagebrush's own Python renames them (src/dataflow.ts mangle).
     def __init__(self, ren):
         self.ren = ren
-    def r(self, n):
-        return self.ren.get(n, n)
-    def visit_Name(self, n):
-        n.id = self.r(n.id)
-        return n
-    def visit_arg(self, n):
-        n.arg = self.r(n.arg)
-        self.generic_visit(n)
-        return n
-    def defn(self, n):
-        n.name = self.r(n.name)
-        self.generic_visit(n)
-        return n
-    visit_FunctionDef = visit_AsyncFunctionDef = visit_ClassDef = defn
-    def visit_alias(self, n):
-        # (import a.b binds a: given an alias it would bind a.b instead, so it is left as written)
-        if n.name != "*" and bound_name(n) in self.ren and (n.asname or "." not in n.name):
-            n.asname = self.ren[bound_name(n)]
-        return n
-    def visit_ExceptHandler(self, n):
-        if n.name:
-            n.name = self.r(n.name)
-        self.generic_visit(n)
-        return n
-    def visit_Global(self, n):
-        n.names = [self.r(x) for x in n.names]
-        return n
-    visit_Nonlocal = visit_Global
-    def visit_MatchAs(self, n):
-        if n.name:
-            n.name = self.r(n.name)
-        self.generic_visit(n)
-        return n
-    def visit_MatchStar(self, n):
-        if n.name:
-            n.name = self.r(n.name)
-        return n
-    def visit_MatchMapping(self, n):
-        if n.rest:
-            n.rest = self.r(n.rest)
-        self.generic_visit(n)
-        return n
+    def is_global(self, name, stack):
+        for i in range(len(stack) - 1, -1, -1):
+            kind, local, glob = stack[i]
+            if kind == "module" or name in glob:
+                return True
+            if kind == "class":
+                if i == len(stack) - 1 and name in local:
+                    return False
+                continue
+            if name in local:
+                return False
+        return True
+    def r(self, name, stack):
+        return self.ren[name] if name in self.ren and self.is_global(name, stack) else name
+    def scope(self, node, stack):
+        st = stack + [scope_info(node)]
+        for n in own(body_of(node)):
+            self.fix(n, st)
+            if isinstance(n, SCOPES):
+                self.scope(n, st)
+    def fix(self, n, st):
+        if isinstance(n, ast.Name):
+            n.id = self.r(n.id, st)
+        elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            n.name = self.r(n.name, st)
+        elif isinstance(n, ast.alias):
+            # (import a.b binds a: given an alias it would bind a.b instead, so it is left as written)
+            b = bound_name(n)
+            if n.name != "*" and (n.asname or "." not in n.name) and self.r(b, st) != b:
+                n.asname = self.r(b, st)
+        elif isinstance(n, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and n.name:
+            n.name = self.r(n.name, st)
+        elif isinstance(n, ast.MatchMapping) and n.rest:
+            n.rest = self.r(n.rest, st)
+        elif isinstance(n, ast.Global):
+            n.names = [self.ren.get(x, x) for x in n.names]
 
 def set_outputs(above):
     if above is None:
@@ -228,7 +287,7 @@ async def run(code, key, mangle, above, scoped):
             v.visit(runner.ast)
             ren = {n: "_" + key + n for n in v.all if is_local(n) and not (is_output(n) and n not in v.bound)}
             if ren:
-                Rename(ren).visit(runner.ast)
+                Rename(ren).scope(runner.ast, [])
                 ast.fix_missing_locations(runner.ast)
                 disp.update({m: n for n, m in ren.items()})
         if disp:
@@ -400,7 +459,7 @@ def forget(names):
   })`;
 
   function webr(port, say, t0) {
-    let R = null, through = 0;
+    let R = null, through = 0, current = null;
     let chain = (async () => {
       const { WebR, ChannelType } = await load(PIN.webr, say);
       say("starting R (GNU R)");
@@ -454,13 +513,17 @@ def forget(names):
           }
           if (msg.id <= through) { port.postMessage({ t: "done", id: msg.id, ms: 0, interrupted: true }); return; }
           const s = performance.now();
-          const end = await run(msg.id, msg.code);
+          current = msg.id;
+          let end;
+          try { end = await run(msg.id, msg.code); } finally { current = null; }
           port.postMessage({ t: "done", id: msg.id, ms: Math.round(performance.now() - s), error: end.error, shown: false });
         });
         chain.catch(() => {});
       },
       interrupt(upTo) {
         through = Math.max(through, upTo);
+        // (a run going: R can't be interrupted here, so it is restarted at once, never left to finish)
+        if (current !== null && current <= upTo) port.postMessage({ t: "uninterruptible" });
       },
       close() { try { R?.close(); } catch { /* (gone) */ } },
     };

@@ -43,6 +43,10 @@ export function isRKernel(metadata) {
 }
 
 /** The mode a notebook's metadata says (its kernel). */
+/** The modes a share link names (#m=<mode>&...; web/index.html shareLink): Python, the default, isn't named. */
+export const LINK_MODES = Object.freeze(["python", "sage", "magma", "matlab", "r", "cpython", "gnur"]);
+/** A share link's mode, from its hash: one of LINK_MODES, else Python. */
+export const linkMode = (hash) => { const m = /(?:^#?|&)m=([a-z]+)(?=&|$)/.exec(hash)?.[1]; return LINK_MODES.includes(m) ? m : "python"; };
 /** The fallback runtimes' modes (web/notebook/fallback-kernel.js), and the language each is a runtime of. */
 export const FALLBACK_BASE = Object.freeze({ cpython: "python", gnur: "r" });
 export function modeOf(metadata) {

@@ -17,7 +17,7 @@ mkdirSync(join(root, "src"));
 writeFileSync(join(root, "package.json"), '{"type": "module"}');
 for (const f of ["ipynb.js", "nbformat.js", "marimo.js"]) copyFileSync(new URL("./notebook/" + f, import.meta.url), join(tmp, f));
 copyFileSync(new URL("../src/m-file.ts", import.meta.url), join(root, "src", "m-file.ts"));
-const { fromFile, toIpynb, toScript, scriptFile } = await import(pathToFileURL(join(tmp, "ipynb.js")));
+const { fromFile, toIpynb, toScript, scriptFile, LINK_MODES, linkMode } = await import(pathToFileURL(join(tmp, "ipynb.js")));
 
 const original = {
   cells: [
@@ -147,6 +147,16 @@ console.log(`${pass} passed`);
   // (switched back to Sagebrush's Python: the note gone, other notes of Sagebrush's kept)
   const left = round("python", { ...py.j.metadata, sagebrush: { mode: "cpython", other: 1 } });
   assert.deepEqual([left.j.metadata.sagebrush, left.back], [{ other: 1 }, "python"]);
+  // (the ordinary case: the note is all of Sagebrush's metadata. Reopened, switched to Sagebrush's Python (or R), exported
+  //  again: no note left, and it reopens in Python (or R))
+  for (const [fb, base] of [["cpython", "python"], ["gnur", "r"]]) {
+    const opened = fromFile("n.ipynb", JSON.stringify(round(fb).j));
+    const again = JSON.parse(toIpynb({ ...opened, mode: base }));
+    assert.deepEqual([again.metadata.sagebrush, fromFile("n.ipynb", JSON.stringify(again)).mode], [undefined, base], `${fb} switched to ${base}`);
+  }
+  // (a share link names the runtime, and reads it back)
+  for (const m of ["cpython", "gnur", "r", "sage"]) assert.equal(linkMode(`#m=${m}&z=abc`), m);
+  assert.deepEqual([linkMode("#z=abc"), linkMode("#m=toString&z=1"), LINK_MODES.includes("cpython") && LINK_MODES.includes("gnur")], ["python", "python", true]);
   // (a note that doesn't match its kernelspec's language, or isn't a runtime: the kernelspec's language)
   const odd = (kernelspec, mode) => fromFile("k.ipynb", JSON.stringify({ cells: [], metadata: { kernelspec, sagebrush: { mode } }, nbformat: 4, nbformat_minor: 5 })).mode;
   assert.deepEqual([odd({ name: "ir", language: "R" }, "cpython"), odd({ name: "python3", language: "python" }, "gnur"), odd({ name: "python3", language: "python" }, "toString"), odd({ name: "python3", language: "python" }, "__proto__")], ["r", "python", "python", "python"]);

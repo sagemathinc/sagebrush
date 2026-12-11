@@ -6,6 +6,7 @@ import { isMarimo, fromMarimo } from "./marimo.js";
 import { looksLikeMagma } from "../../src/m-file.ts";
 import { joinText, cellId, modeOf, cellOf, FALLBACK_BASE } from "./nbformat.js";
 export { joinText, cellId };
+export { LINK_MODES, linkMode } from "./nbformat.js";
 const lines = (t) => t.split(/(?<=\n)/);
 
 const KERNELSPEC = {
@@ -35,8 +36,10 @@ export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
   //  runtime chosen, which Sagebrush reopens it in: nbformat.js modeOf)
   const { mode: _was, ...sbRest } = md.sagebrush ?? {};
   const sb = Object.hasOwn(FALLBACK_BASE, doc.mode) ? { ...sbRest, mode: doc.mode } : sbRest;
+  const { sagebrush: _sb, ...rest } = md;
   const metadata = {
-    ...md,
+    ...rest,
+    // (nothing of Sagebrush's left: no note at all, never the old one)
     ...(Object.keys(sb).length ? { sagebrush: sb } : {}),
     kernelspec: same ? md.kernelspec : KERNELSPEC[doc.mode] ?? KERNELSPEC.python,
     language_info: same && md.language_info ? md.language_info : { name: (KERNELSPEC[doc.mode] ?? KERNELSPEC.python).language },
