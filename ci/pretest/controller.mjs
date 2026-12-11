@@ -117,7 +117,8 @@ print(json.dumps({n: j["runs-on"] for n, j in jobs.items() if isinstance(j.get("
 // With units, a job with several matrix combinations (the plan says units: ci-local takes job#i) is split into one
 // unit per combination, packed apart.  With engineBuild (and at least 2 shards), the engine jobs aren't kept together:
 // each shard holding an ENGINE_USERS unit builds M's modules first (its `engine`, and the build's weight, engine-wasm's),
-// and engine-wasm's own job goes to a shard holding none of them.  Weights: durations' median minutes per run.
+// and engine-wasm's own job goes to a shard holding none of them.  Weights: durations' median minutes per run
+// (a job whose timeout grew since its median was recorded: at least its timeout, capped).
 export function planShards(plan, k, { engineTogether = true, units = false, engineBuild = false, durations = DURATIONS } = {}) {
   if (!Number.isInteger(k) || k < 1) throw new Error("the shard count must be a positive integer");
   // (a job id outside the form a worker's arguments can carry is refused, never silently left out of the run)
@@ -126,7 +127,15 @@ export function planShards(plan, k, { engineTogether = true, units = false, engi
   const jobs = plan.jobs.filter((j) => !EXCLUDE.includes(j.name));
   const pos = new Map(jobs.map((j, i) => [j.name, i]));
   const med = (n) => Number(durations?.minutes?.[n]);
-  const perRun = (j) => (Number.isFinite(med(j.name)) && med(j.name) >= 0 ? med(j.name) : Math.min(j.timeout_minutes, WEIGHT_CAP));
+  // (a job whose timeout this plan raised past the one its median was recorded under (durations' timeout_minutes) may
+  //  now run longer than the median says, which only a refresh after merge can show: it weighs at least its timeout,
+  //  capped, so a guard on the shards' weights sees the growth in review)
+  const raised = (j) => Number.isFinite(Number(durations?.timeout_minutes?.[j.name])) && j.timeout_minutes > Number(durations.timeout_minutes[j.name]);
+  const perRun = (j) => {
+    const cap = Math.min(j.timeout_minutes, WEIGHT_CAP);
+    if (!(Number.isFinite(med(j.name)) && med(j.name) >= 0)) return cap;
+    return raised(j) ? Math.max(med(j.name), cap) : med(j.name);
+  };
   const w = (j) => j.runs * perRun(j);
   const build = engineBuild && k >= 2 && jobs.some((j) => ENGINE_USERS.includes(j.name));
   const together = (j) => !build && engineTogether && ENGINE_ORDER.includes(j.name);

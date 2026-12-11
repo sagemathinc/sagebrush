@@ -1515,6 +1515,21 @@ try {
   ok(sh.every((s) => !!s.engine === s.jobs.some((n) => W.ENGINE_USERS.includes(C.unitJob(n)))), "... and every shard holding an engine-testing unit builds M's engine first (engine), no other");
   const newJob = sh.find((s) => s.jobs.includes("new-job"));
   ok(newJob.weight >= 45, "a job with no GitHub median weighs its timeout, capped at 45");
+  {
+    // (#6181: a job whose timeout a PR raised past the one its median was recorded under weighs at least its timeout,
+    //  capped, until the medians are refreshed; a timeout kept or lowered, or none recorded, keeps the median)
+    const pw = (timeout, rec, m = 14) => C.planShards({ jobs: [{ name: "node-tests", runs: 1, timeout_minutes: timeout }] }, 1,
+      { durations: { minutes: { "node-tests": m }, ...(rec === undefined ? {} : { timeout_minutes: { "node-tests": rec } }) } })[0].weight;
+    ok(pw(30, 30) === 14 && pw(20, 30) === 14 && pw(120, undefined) === 14, `a timeout kept, lowered or not recorded: the median (${pw(30, 30)}, ${pw(20, 30)}, ${pw(120, undefined)})`);
+    ok(pw(120, 30) === 45 && pw(35, 30) === 35, `a timeout raised: at least the timeout, capped at 45 (${pw(120, 30)}, ${pw(35, 30)})`);
+    ok(pw(120, 60, 50) === 50, `... never less than the median itself (${pw(120, 60, 50)})`);
+    const rs = C.planShards({ units: true, jobs: [{ name: "web-sync", runs: 3, timeout_minutes: 60 }] }, 3, { units: true, durations: { minutes: { "web-sync": 9 }, timeout_minutes: { "web-sync": 30 } } });
+    ok(rs.every((x) => x.weight === 45), `... for each combination of a split job (${rs.map((x) => x.weight)})`);
+    const D0 = await import("./pretest-durations.mjs");
+    const t0 = D0.planTimeouts([{ jobs: [{ name: "b", runs: 1, timeout_minutes: 20 }, { name: "a", runs: 1, timeout_minutes: 5 }] }, { jobs: [{ name: "b", runs: 2, timeout_minutes: 40 }] }]);
+    const d0 = D0.durations([], { timeouts: t0 });
+    ok(JSON.stringify(d0.timeout_minutes) === '{"a":5,"b":40}', `pretest-durations records each job's timeout, the largest of the tiers' plans (${JSON.stringify(d0.timeout_minutes)})`);
+  }
   const total = 4 * 9 + 13 + 10 + 3 + 3 * 14 + 2 * 10 + 45 + 3 * sh.filter((s) => s.engine).length;
   ok(Math.abs(sh.reduce((t, s) => t + s.weight, 0) - total) < 0.01, `weights are the medians, plus engine-wasm's for each shard that builds (${total})`);
   const e = sh.find((s) => s.engine);
@@ -1548,6 +1563,14 @@ try {
   const s8 = C.planShards(cur, 8, { units: true, engineBuild: true });
   const max = Math.max(...s8.map((s) => s.weight));
   ok(s8.length === 8 && max <= 70, `this ci.yml at 8 shards: the heaviest shard is ${max} GitHub-minutes (at most 70): ${s8.map((s) => s.weight).join(", ")}`);
+  {
+    // (#6181: node-tests made 75 minutes slower, its timeout raised to 120, against medians recorded under this ci.yml's
+    //  timeouts: the guard sees it, where the medians alone left the heaviest shard as it was)
+    const rec = { ...C.DURATIONS, timeout_minutes: Object.fromEntries(cur.jobs.map((j) => [j.name, j.timeout_minutes])) };
+    const slow = { ...cur, jobs: cur.jobs.map((j) => (j.name === "node-tests" ? { ...j, timeout_minutes: 120 } : j)) };
+    const heaviest = (p, d) => Math.max(...C.planShards(p, 8, { units: true, engineBuild: true, durations: d }).map((s) => s.weight));
+    ok(heaviest(cur, rec) === max && heaviest(slow, rec) > 70, `a job's raised timeout fails the 70-minute guard: ${heaviest(slow, rec)} (unchanged: ${heaviest(cur, rec)})`);
+  }
   // (the long tier's plan, which trains use: its own guard, 80, as it has more jobs (70.6 today); and every shard count
   //  from 2, by hand too, keeps engine-wasm's own job apart from the builds (tests6 on #6177))
   const curLong = JSON.parse(spawnSync("python3", ["scripts/ci-local.py", "--list-json", "--long"], { cwd: root, encoding: "utf8" }).stdout);

@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // GitHub's own job durations for the pretest shard plan (ci/pretest/controller.mjs planShards): the median minutes of
 // each ci.yml job's runs (one per matrix combination), from the last WINDOW successful ci.yml runs on any event, written
-// to ci/pretest/durations.json with the window it came from.  Refreshed by running this, never edited by hand
-// (@sagebrush, Dec 8).  Needs gh, signed in (the Actions API's job lists).
+// to ci/pretest/durations.json with the window it came from, and each job's timeout in this checkout's ci.yml (the
+// largest of the short and long tiers' plans), so planShards can tell a job whose timeout a later PR raised.  Refreshed
+// by running this from an up-to-date master, never edited by hand (@sagebrush, Dec 8).  Needs gh, signed in (the Actions API's job lists).
 //
 //   node scripts/pretest-durations.mjs [--window 40] [--out ci/pretest/durations.json]
 import { spawnSync } from "node:child_process";
@@ -22,7 +23,8 @@ const median = (v) => {
 
 // From the window's runs ([{id, created_at, jobs: [{name, conclusion, started_at, completed_at}]}]) -> durations.json's
 // object.  Only a job that succeeded, with both times, counts (a skipped job takes no time and says nothing).
-export function durations(runs, { window = WINDOW, now = () => new Date() } = {}) {
+// timeouts: {job: minutes} the medians were recorded under (planTimeouts).
+export function durations(runs, { window = WINDOW, now = () => new Date(), timeouts = {} } = {}) {
   const by = new Map();
   for (const r of runs) {
     for (const j of r.jobs ?? []) {
@@ -46,7 +48,16 @@ export function durations(runs, { window = WINDOW, now = () => new Date() } = {}
     source: `the last ${window} successful ci.yml runs of ${REPO}, any event: each job's median minutes per run (matrix combination)`,
     window: { runs: runs.length, first: created[0] ?? null, last: created.at(-1) ?? null, run_ids: runs.map((r) => r.id) },
     minutes, samples,
+    timeout_minutes: Object.fromEntries(Object.keys(timeouts).sort().map((n) => [n, timeouts[n]])),
   };
+}
+
+// Each job's timeout in the given ci-local.py --list-json plans: the largest, for a job in more than one (a tier may give
+// it a longer one).  -> {job: minutes}
+export function planTimeouts(plans) {
+  const t = {};
+  for (const p of plans) for (const j of p.jobs ?? []) if (Number.isFinite(j.timeout_minutes)) t[j.name] = Math.max(t[j.name] ?? 0, j.timeout_minutes);
+  return t;
 }
 
 // The window: the newest `window` successful runs whose job lists GitHub serves, read page by page (list(page) -> runs,
@@ -87,6 +98,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     else { console.error(`unknown argument ${argv[i]}`); process.exit(2); }
   }
   if (!Number.isInteger(window) || window < 1 || window > 100) { console.error("--window is 1 to 100"); process.exit(2); }
+  // (the timeouts the medians are recorded under: this checkout's ci.yml plans, short and long)
+  const plans = [[], ["--long"]].map((extra) => {
+    const r = spawnSync("python3", ["scripts/ci-local.py", "--list-json", ...extra], { cwd: new URL("..", import.meta.url).pathname, encoding: "utf8" });
+    if (r.status !== 0) { console.error(`ci-local.py --list-json ${extra.join(" ")} failed: ${r.stderr.trim().split("\n").pop()}`); process.exit(1); }
+    return JSON.parse(r.stdout);
+  });
   // (a run whose job list GitHub keeps failing to serve (a 502, three tries a few seconds apart) is passed over for the
   //  next one, and named in the file: the window is still the last WINDOW runs that could be read)
   const { runs, unread } = readWindow({
@@ -97,7 +114,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   });
   // (a window GitHub couldn't fill is no window: nothing is written)
   if (runs.length < window) { console.error(`only ${runs.length} of ${window} runs could be read (${unread.length} unreadable): durations.json left as it was`); process.exit(1); }
-  const d = durations(runs, { window });
+  const d = durations(runs, { window, timeouts: planTimeouts(plans) });
   d.window.unread = unread;
   writeFileSync(out, JSON.stringify(d, null, 1) + "\n");
   console.log(`${out}: ${runs.length} runs, ${runs.at(-1)?.created_at} .. ${runs[0]?.created_at}`);
