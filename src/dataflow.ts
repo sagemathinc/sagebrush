@@ -335,7 +335,7 @@ class Visitor {
   // (ours) the arms of an if, a match, or a try's handlers and else, of which
   // at most one runs: a class body's `del x` of a name it surely bound leaves
   // x the class's in the others, and after them all x may be the global's
-  // (issue #5482); an arm's `hide` are unbound when it starts
+  // (issue #5482); an arm's `hide` are unbound in it only
   arms(arms: Arm[]): void {
     const b = this.classBody();
     const gone = new Set<string>();
@@ -346,10 +346,8 @@ class Visitor {
       }
       const hidden = [...(arm.hide ?? [])].filter((n) => b.defs.delete(n));
       const deleted = this.logDels(arm.run);
-      for (const n of hidden) {
-        if (!b.defs.has(n)) gone.add(n);
-        b.defs.add(n);
-      }
+      // (as before this statement after it: the body that completes binds them, PR #10110's review)
+      for (const n of hidden) b.defs.add(n);
       for (const n of deleted) {
         if (b.defs.has(n)) continue;
         gone.add(n);
@@ -465,11 +463,11 @@ class Visitor {
         }
       }
     } else {
-      // (ours: a `:=` may not run, in a class's body only maybe binding)
-      const b = this.blocks[this.blocks.length - 1];
-      b.cond++;
+      // (ours: a `:=` may not run, in a class's body only maybe binding; in a
+      // method's default, the class's)
+      for (const b of this.blocks) b.cond++;
       this.visit(node.target);
-      b.cond--;
+      for (const b of this.blocks) b.cond--;
     }
   }
   visit_Name(node: Node): void {

@@ -102,6 +102,12 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
   // (a handler may run after any part of the try's body: what the body deletes is unbound there, rebound or not)
   assert.deepEqual(refs("class C:\n    x = 1\n    try:\n        del x\n        f()\n        x = 2\n    except ValueError: del x\n    except TypeError: result = x"), ["TypeError", "ValueError", "f", "x"]);
   assert.deepEqual(refs("class C:\n    x = 1\n    try:\n        del x\n        x = 2\n    except E: pass\n    else: result = x"), ["E"]);
+  // (after the try, a body that completes has bound them again: a `_` name stays the class's, PR #10110's review)
+  const tt = parse("_x = 10\nclass C:\n    _x = 1\n    try:\n        del _x\n        _x = 2\n    except ValueError:\n        pass\n    result = _x", "exec");
+  mangleLocals(tt, "c");
+  assert.equal(tt.body[1].body[2].value.id, "_x");
+  // (a `:=` in a method's default maybe binds the class's name)
+  assert.deepEqual(refs("class C:\n    def method(self, p=True or (x := 1)): pass\n    if flag: del x\n    else: result = x"), ["flag", "x"]);
   // (`except*`'s handlers may all run, in turn; the else still excludes them)
   assert.deepEqual(refs("class C:\n    x = 1\n    try: f()\n    except* ValueError: del x\n    except* TypeError: result = x"), ["TypeError", "ValueError", "f", "x"]);
   assert.deepEqual(refs("class C:\n    x = 1\n    try: f()\n    except* ValueError: del x\n    else: result = x"), ["ValueError", "f"]);
