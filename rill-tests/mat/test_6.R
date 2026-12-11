@@ -101,6 +101,18 @@ s <- 5.132599956780345e307; t <- 3.8494499675852585e307
 a <- matrix(c(0.3, -0.285, -0.27, -0.135, 0, 1.1, -1.045, -0.5225, 0, 0, 0.3, 0.075, s, s, t, -t), 4)
 tryCatch(solve(a, c(0.3, -0.285, -0.27, -0.135)), error = function(e) cat(substr(conditionMessage(e), 1, 34), "\n"))
 tryCatch(solve(a), error = function(e) cat(substr(conditionMessage(e), 1, 34), "\n"))
+#-- chol2inv-sizes-around-64
+for (k in c(63, 64, 65, 100, 160)) { i <- rep(1:k, k); j <- rep(1:k, each = k); u <- matrix(ifelse(j > i, ((i * k + j) * 7919 %% 1009) / 1009 / k / k, ifelse(i == j, 2 + i / k, 0)), k); x <- chol2inv(u); print(dim(x)); print(sum(diag(x))); print(max(abs(x))); print(as.vector(x)[c(1, 2, k + 1, k * k)]) }
+#-- chol2inv-size-arg-block
+k <- 80; i <- rep(1:k, k); j <- rep(1:k, each = k); u <- matrix(ifelse(j > i, ((i * k + j) * 7919 %% 1009) / 1009 / k / k, ifelse(i == j, 3, 0)), k); x <- chol2inv(u, size = 70); print(dim(x)); sum(diag(x)); max(abs(x))
+#-- chol2inv-na-below-diagonal
+u <- as.vector(diag(64)); u[2] <- NA_real_; sum(chol2inv(matrix(u, 64)))
+u <- as.vector(diag(3)); u[2] <- NA_real_; u[3 + 3] <- NaN; chol2inv(matrix(u, 3))
+u <- as.vector(diag(65)) * 2; u[2] <- NA_real_; sum(chol2inv(matrix(u, 65)))
+#-- chol2inv-mixed-scale-overflow
+u <- as.vector(diag(64)) * 1e154; u[1] <- 1e-160; u[2 * 64 + 1] <- -1e300; x <- chol2inv(matrix(u, 64)); c(sum(is.nan(x)), sum(is.infinite(x)), sum(x == 0, na.rm = TRUE))
+u <- as.vector(diag(3)) * 1e154; u[1] <- 1e-160; u[2 * 3 + 1] <- -1e300; chol2inv(matrix(u, 3))
+u <- as.vector(diag(100)) * 1e-200; x <- chol2inv(matrix(u, 100)); c(sum(is.infinite(x)), sum(x == 0))
 #-- chol2inv-nonfinite-below-diagonal
 u <- as.vector(diag(64)); u[2] <- NA_real_; sum(chol2inv(matrix(u, 64)))
 chol2inv(matrix(c(2, NaN, 1, 3), 2)); chol2inv(matrix(c(2, -Inf, 1, 3), 2)); chol2inv(matrix(c(TRUE, NA, FALSE, TRUE), 2))

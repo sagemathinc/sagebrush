@@ -277,6 +277,30 @@
    "stdout": "system is computationally singular \nsystem is computationally singular \n"
   },
   {
+   "id": "chol2inv-sizes-around-64",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 63 63\n[1] 11.15149\n[1] 0.2462126\n[1]  0.246212595 -0.001443197 -0.001443197  0.111111111\n[1] 64 64\n[1] 11.33069\n[1] 0.2462699\n[1]  0.246269950 -0.001422442 -0.001422442  0.111111111\n[1] 65 65\n[1] 11.50991\n[1] 0.2463256\n[1]  0.246325587 -0.001402286 -0.001402286  0.111111111\n[1] 100 100\n[1] 17.78583\n[1] 0.2475846\n[1]  0.2475845852 -0.0009397047 -0.0009397047  0.1111111111\n[1] 160 160\n[1] 28.55286\n[1] 0.2484769\n[1]  0.2484769072 -0.0006028949 -0.0006028949  0.1111111111\n"
+  },
+  {
+   "id": "chol2inv-size-arg-block",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 70 70\n[1] 8.241313\n[1] 0.1245831\n"
+  },
+  {
+   "id": "chol2inv-na-below-diagonal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 64\n     [,1] [,2] [,3]\n[1,]    1    0    0\n[2,]    0    1    0\n[3,]    0    0    1\n[1] 16.25\n"
+  },
+  {
+   "id": "chol2inv-mixed-scale-overflow",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  127    0 3906\n     [,1]   [,2]   [,3]\n[1,]  Inf    NaN    Inf\n[2,]  NaN 1e-308  0e+00\n[3,]  Inf  0e+00 1e-308\n[1]  100 9900\n"
+  },
+  {
    "id": "chol2inv-nonfinite-below-diagonal",
    "status": 0,
    "stderr": "",
