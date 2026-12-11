@@ -2385,6 +2385,12 @@ const tooMany = (x: any, n: number) => {
   const known = t === T.list || t === T.tuple || t === T.dict ? `, got ${len(x)}` : "";
   return raise(T.ValueError, `too many values to unpack (expected ${n}${known})`);
 };
+// (numpy.ts: `x, y, z = a` of an exact 1-d real ndarray of exactly that length, its elements made as ndarray's
+// __iter__ makes them, without the iterator and its list; undefined for anything else, which iterates as before)
+let ndUnpack: ((x: any, n: number) => any[] | undefined) | null = null;
+export function registerNdUnpack(f: (x: any, n: number) => any[] | undefined): void {
+  ndUnpack = f;
+}
 export function unpack(x: any, n: number): any[] {
   if (Array.isArray(x)) {
     const c = (x as any).$cls;
@@ -2393,6 +2399,9 @@ export function unpack(x: any, n: number): any[] {
       if (x.length < n) raise(T.ValueError, `not enough values to unpack (expected ${n}, got ${x.length})`);
       tooMany(x, n);
     }
+  } else if (ndUnpack !== null && x !== null && typeof x === "object") {
+    const r = ndUnpack(x, n);
+    if (r !== undefined) return r;
   }
   const it = unpackIter(x);
   const out: any[] = [];

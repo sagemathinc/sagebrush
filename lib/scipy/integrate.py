@@ -1343,13 +1343,18 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
     # Short ordinary grids stay lists: constructing several temporary NumPy
     # arrays for each two-time restart dominates its setup cost. Subclasses
     # and general arrays retain the original conversion/validation route.
-    short = type(t) in (list,tuple) and len(t) <= 8 and all(type(v) in (float,int) for v in t)
+    # A short grid of floats and np.float64s (a delay solver's [a, b] from a
+    # grid array) is the floats np.asarray(t, dtype=float) holds: their diffs
+    # are float64's, so it takes this route too (without ints, whose NumPy
+    # dtype could be object).
+    short = type(t) in (list,tuple) and len(t) <= 8 and (all(type(v) in (float,int) for v in t)
+                                                         or all(type(v) in (float,np.float64) for v in t))
     if short:
         # Diff as np.diff(t) would, in the dtype NumPy infers for the list:
         # each int is int64, uint64 beyond 2**63-1, or object beyond uint64;
         # int64 with uint64 (or any float) is float64. Integer diffs wrap,
         # object diffs are exact. Only then convert to float (#5013).
-        kinds = {'f' if type(v) is float else 'i' if -2**63 <= v < 2**63
+        kinds = {'f' if type(v) in (float,np.float64) else 'i' if -2**63 <= v < 2**63
                  else 'u' if 0 <= v < 2**64 else 'O' for v in t}
         if 'O' in kinds:
             tc,wrap = t,None

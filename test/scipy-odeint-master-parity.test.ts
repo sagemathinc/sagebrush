@@ -38,10 +38,13 @@ for initial in (1.,np.float64(1.),np.array(1.)):
 `), "(2, 1) True True\n(2, 1) True True\n(2, 1) True True\n");
 });
 
+// (the Python port's own storage, so it runs with CORE = "python"; the native core's admission at the switch is
+// checked in odeint-native-core.test.ts)
 test("odeint: dense workspace is absent in Adams and admitted at its first BDF switch", () => {
   assert.equal(py(`
 from scipy import _lsoda
 from scipy.integrate import odeint
+_lsoda.CORE="python"
 original_call,original_admit=_lsoda._lsoda,_lsoda._admit_workspace
 states=[]
 events=[]

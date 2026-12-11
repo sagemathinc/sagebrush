@@ -320,6 +320,9 @@ no OpenBLAS implementation was ported.
 Sagebrush retains critical-time bounds in both directions and allocates
 dense workspace only upon a switch to BDF; those established behaviors
 take precedence where SciPy's wrapper differs.
+`src/runtime/odeint.ts` is the same port in TypeScript, statement by
+statement (the driver's loop, `lsoda`, `stoda` and their helpers), which
+`odeint` runs by default.
 
 `lib/scipy/special.py` follows SciPy 1.18's `scipy/special`: the argument
 handling of `comb`, `perm` and `factorial` and the formula of `polygamma`
@@ -439,7 +442,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### ODEPACK (public domain)
 
-The LSODA solver that `lib/scipy/_lsoda.py` ports through SciPy is
+The LSODA solver that `lib/scipy/_lsoda.py` and `src/runtime/odeint.ts`
+port through SciPy is
 A. C. Hindmarsh's and L. R. Petzold's DLSODA from ODEPACK (Lawrence
 Livermore National Laboratory; the 12 November 2003 version at
 https://netlib.org/odepack/). Work performed under the auspices of the

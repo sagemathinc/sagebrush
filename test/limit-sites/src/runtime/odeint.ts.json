@@ -1,0 +1,172 @@
+{
+ "src/runtime/odeint.ts :: finish :: interface Opt { h0: number; hmax: number; hmin: number; ixpr: number; mxstep: number; mxhnil: number; mxordn: number; mxords: number } #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: fmax :: const fmax = (a: number, b: number): number => (a !== a || b > a ? b : a); #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: lsoda :: S.ccmax = 0.3; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: lsoda :: S.hmxi = opt.hmax > 0.0 ? 1.0 / opt.hmax : 0.0; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: lsoda :: S.maxcor = 3; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: lsoda :: S.maxord = S.meth === 2 ? S.mxords : S.mxordn; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: lsoda :: S.maxord = S.mxordn; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: lsoda :: h0 = opt.hmax > 0.0 ? fmin(tdist, opt.hmax) : tdist; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: lsoda :: if (opt.hmax < 0.0 || opt.hmin < 0.0) return markError(S); #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: odeintDrive :: const opt: Opt = { h0: num(optIn[0]), hmax: num(optIn[1]), hmin: num(optIn[2]), ixpr: int(optIn[3]), mxstep: int(optIn[4]), mxhnil: int(optIn[5]), mxordn: int(optIn[6]), mxords: int(optIn[7]) }; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: stoda :: S.lmax = S.maxord + 1; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: stoda :: S.rmax = 2.0; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: stoda :: for (let i = 0; i < n; i++) savf[i] = acor[i] - yh[i + (S.lmax - 1) * nyh]; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: stoda :: if (!(S.ialth > 1 || S.l === S.lmax)) for (let i = 0; i < n; i++) yh[i + (S.lmax - 1) * nyh] = acor[i]; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: stoda :: if (S.l !== S.lmax) { #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: stoda :: if (S.l < S.lmax) rhup = fmin(rhup, SM1[S.l - 1] / pdh); #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: stoda :: if (shouldResetRmax) S.rmax = 10.0; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: stoda :: let shouldResetRmax = 0; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: stoda :: shouldResetRmax = 0; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: stoda :: shouldResetRmax = 0; #1": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: stoda :: shouldResetRmax = 1; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: stoda :: shouldResetRmax = 1; #1": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: stoda :: shouldResetRmax = 1; #2": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: stoda :: shouldResetRmax = 1; #3": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: stoda :: shouldResetRmax = 1; #4": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: stodaCorrector :: if (m === S.maxcor || (m >= 2 && dl > 2.0 * delp)) { #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: stodaCorrectorFailure :: S.rmax = 2.0; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: stodaInit :: S.lmax = S.maxord + 1; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: stodaInit :: S.rmax = 10000.0; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: stodaPredict :: if (Math.abs(S.rc - 1.0) > S.ccmax) S.ipup = S.miter; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: stodaRescale :: rh = fmin(rh, S.rmax); #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: tablesOf :: ixpr = 0; mxhnil = 0; mxstep = 0; mxordn = 0; mxords = 0; meth = 0; maxord = 0; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: tablesOf :: jstart = 0; nhnil = 0; nslast = 0; miter = 0; ccmax = 0.0; maxcor = 0; msbp = 0; mxncf = 0; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ },
+ "src/runtime/odeint.ts :: tablesOf :: nq = 0; h = 0.0; lmax = 0; l = 0; ialth = 0; rmax = 0.0; rc = 0.0; el0 = 0.0; crate = 0.0; hold = 0.0; #0": {
+  "class": "none",
+  "owner": "scipy.integrate (@sagebrush-numeric-lead)",
+  "reason": "refuses nothing beyond SciPy: LSODA's own state and options as lsoda.c names them (maxord, lmax, rmax, maxcor, ccmax, hmax, mxstep, mxordn, mxords, mirrored from lib/scipy/_lsoda.py), the method's order and step controls and the user's odeint options; not a limit Sagebrush adds"
+ }
+}
