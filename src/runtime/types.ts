@@ -2292,7 +2292,7 @@ method(float, "__trunc__", (x: any) => intCall(x));
 method(float, "__floor__", (x: any) => intCall(Math.floor(O.fv(x)!)));
 method(float, "__ceil__", (x: any) => intCall(Math.ceil(O.fv(x)!)));
 method(float, "__repr__", (x: any) => floatRepr(O.fv(x)!));
-method(float, "__hash__", (x: any) => O.hashExact(unbox(x))); // (a subclass's __hash__ calling float.__hash__(self) recursed)
+method(float, "__hash__", (x: any) => Number.isNaN(O.fv(unbox(x))) ? O.objectHash(x) : O.hashExact(unbox(x))); // (a subclass's __hash__ calling float.__hash__(self) recursed)
 method(float, "__format__", formatNative);
 method(float, "as_integer_ratio", (x: any) => {
   let v = O.fv(x)!;
@@ -5024,7 +5024,8 @@ getset(object, "__dict__", (o) => {
 const proxies = new Map<PyType, PyType>();
 function unboxing(f: any): any {
   const w = function (self: any, ...args: any[]) {
-    return f(unbox(self), ...args.map(unbox));
+    const receiver = f.__name__ === "__hash__" && self instanceof FloatLayout && Number.isNaN(O.fv(unbox(self))) ? self : unbox(self);
+    return f(receiver, ...args.map(unbox));
   };
   pyfn(w, f.__name__, f.$sig ?? null);
   (w as any).$builtinMethod = true;
