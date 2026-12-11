@@ -404,11 +404,15 @@ class DataFrame(object):
             # Without block tracking, retain the base branch's fill for multiple same-dtype columns.
             # Consolidated blocks need the pending block-layout tracking to distinguish them.
             interleaved = mixed_numeric or (numeric_cols and len(cols) > 1 and any(c.isna().any() for c in cols))
-            if string_target and filling and interleaved:
+            if string_target and filling and numeric_cols and not mixed_numeric and len(cols) > 1 and na_value is None:
+                # Preserve the base branch's None fill until consolidated and separate blocks can be distinguished.
+                a = export_as([with_na_value(c, na_value) for c in cols], dtype, what, len(self))
+            elif string_target and filling and interleaved:
                 # Interleaved numeric blocks fill with the original scalar before converting to strings.
                 parts = [[str(v) for v in c._pd_values.tolist()] for c in cols]
                 missing = [c.isna().tolist() for c in cols]
-                rows = [[str(na_value) if mask[i] else part[i] for part, mask in zip(parts, missing)] for i in range(len(self))]
+                fill = "None" if na_value is None else na_value.decode("ascii") if isinstance(na_value, bytes) else na_value
+                rows = [[fill if mask[i] else part[i] for part, mask in zip(parts, missing)] for i in range(len(self))]
                 a = np.array(rows, dtype=str) if len(self) else np.empty((0, len(cols)), dtype="<U1")
             else:
                 # A homogeneous numeric block casts first: Unicode "nan" is no longer missing.
