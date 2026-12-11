@@ -133,18 +133,35 @@ COMPS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
 def params(a):
     return [x.arg for x in a.posonlyargs + a.args + a.kwonlyargs + [a.vararg, a.kwarg] if x is not None]
 
+def typed(n):
+    # (a def's or class's type parameters (PEP 695): their own scope, around its annotations, bases and body)
+    return [p.name for p in getattr(n, "type_params", None) or []]
+
+def typed_headers(n):
+    # (what is evaluated in that scope: annotations, return, bases, keywords, the parameters' bounds and defaults)
+    out = []
+    for p in getattr(n, "type_params", None) or []:
+        out += [x for x in (getattr(p, "bound", None), getattr(p, "default_value", None)) if x is not None]
+    if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        a = n.args
+        out += ([n.returns] if n.returns else []) + [x.annotation for x in a.posonlyargs + a.args + a.kwonlyargs + [a.vararg, a.kwarg] if x is not None and x.annotation]
+    elif isinstance(n, ast.ClassDef):
+        out += n.bases + [k.value for k in n.keywords]
+    return out
+
 def headers(n):
     # (what a nested scope's statement evaluates in the scope around it: decorators, defaults, annotations, bases,
-    #  a comprehension's first iterable)
+    #  a comprehension's first iterable; with type parameters, the annotations and bases are theirs: typed_headers)
     if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
         a = n.args
         out = list(a.defaults) + [d for d in a.kw_defaults if d is not None]
         if not isinstance(n, ast.Lambda):
-            out += n.decorator_list + ([n.returns] if n.returns else [])
-            out += [x.annotation for x in a.posonlyargs + a.args + a.kwonlyargs + [a.vararg, a.kwarg] if x is not None and x.annotation]
+            out += n.decorator_list
+            if not typed(n):
+                out += ([n.returns] if n.returns else []) + [x.annotation for x in a.posonlyargs + a.args + a.kwonlyargs + [a.vararg, a.kwarg] if x is not None and x.annotation]
         return out
     if isinstance(n, ast.ClassDef):
-        return n.decorator_list + n.bases + [k.value for k in n.keywords]
+        return n.decorator_list + ([] if typed(n) else n.bases + [k.value for k in n.keywords])
     if isinstance(n, COMPS):
         return [n.generators[0].iter]
     return []
@@ -235,10 +252,19 @@ class Rename:
         return True
     def r(self, name, stack):
         return self.ren[name] if name in self.ren and self.is_global(name, stack) else name
+    def walk(self, nodes, st):
+        for n in own(nodes):
+            self.fix(n, st)
+            if isinstance(n, SCOPES):
+                self.scope(n, st)
     def run(self, tree):
         self.scope(tree, [])
         ClassFallback().visit(tree)
     def scope(self, node, stack):
+        tp = typed(node)
+        if tp:
+            stack = stack + [("function", set(tp), set())]
+            self.walk(typed_headers(node), stack)
         st = stack + [scope_info(node)]
         for n in own(body_of(node)):
             self.fix(n, st)
