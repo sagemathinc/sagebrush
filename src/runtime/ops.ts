@@ -2123,7 +2123,11 @@ export class GenIter {
   constructor(public g: Generator) {}
   $next(): any {
     const r = genStep(this.g, false, null);
-    return r.done ? DONE : r.value;
+    if (!r.done) return r.value;
+    // (a return value kept as the StopIteration a wrapper (enumerate, zip, map) passes on, as CPython's: yield from
+    // enumerate(g()) gets g's return value)
+    if (r.value !== undefined && r.value !== null) lastStop.e = stopIteration(r.value);
+    return DONE;
   }
 }
 
@@ -2265,17 +2269,39 @@ export class ProtoIter {
     }
   }
 }
+// (CPython's seqiter: the index advanced only past an item it got, so an error is raised again at the same index;
+// an IndexError or StopIteration ends it for good)
 export class GetitemIter {
   i = 0;
+  done = false;
   constructor(public o: any, public gi: any) {}
   $next(): any {
+    if (this.done) return DONE;
+    let v: any;
     try {
-      return this.gi(this.o, this.i++);
+      v = this.gi(this.o, this.i);
     } catch (e: any) {
-      if (isExc(e, T.IndexError) || isExc(e, T.StopIteration)) return DONE;
+      if (isExc(e, T.IndexError) || isExc(e, T.StopIteration)) {
+        this.done = true;
+        return DONE;
+      }
       throw e;
     }
+    this.i++;
+    return v;
   }
+}
+// (an object of a builtin iterator type (zip, map, enumerate...) as a Python subclass's instance: its own __next__
+// used when the subclass overrides it, as CPython's slot does; the native iterator itself otherwise)
+function builtinBase(t: any): any {
+  for (const c of t.$mro) if (c.$heap !== true) return c;
+  return t;
+}
+const sameSlot = (a: any, b: any) => a === b || (b != null && a !== undefined && a === b.$selfChecked);
+function nativeNext(it: any): any {
+  const t = typeOf(it);
+  if (t === undefined || (t as any).$heap !== true) return it;
+  return sameSlot(lookupType(t, "__next__"), lookupType(builtinBase(t), "__next__")) ? it : new ProtoIter(it);
 }
 function isExc(e: any, cls: PyType): boolean {
   return e !== null && typeof e === "object" && e.$cls !== undefined && e.$cls.$mro.includes(cls);
@@ -2292,7 +2318,11 @@ export function iterOrNull(x: any): any {
   if (typeof x === "string") return new StrIter(x);
   const isObj = x !== null && typeof x === "object";
   if (isObj) {
-    if (typeof x.$next === "function") return x;
+    // (a subclass's own __iter__ called below, as CPython's; its own __next__ through ProtoIter)
+    if (typeof x.$next === "function") {
+      const t = typeOf(x);
+      if (t === undefined || (t as any).$heap !== true || sameSlot(lookupType(t, "__iter__"), lookupType(builtinBase(t), "__iter__"))) return nativeNext(x);
+    }
     if (x instanceof PyDict && x.$cls === T.dict) return new DictIter(x);
     if (x instanceof PySet && (x.$cls === T.set || x.$cls === T.frozenset)) return new SetIter(x.$d);
     if (x instanceof PyBytes) return new BytesIter(x);
@@ -2304,7 +2334,7 @@ export function iterOrNull(x: any): any {
     const f = special(x, "__iter__");
     if (f !== undefined) {
       const it = f(x);
-      if (it !== null && typeof it === "object" && typeof it.$next === "function") return it;
+      if (it !== null && typeof it === "object" && typeof it.$next === "function") return nativeNext(it);
       if (isGen(it)) return new GenIter(it);
       return new ProtoIter(it);
     }
@@ -2317,6 +2347,7 @@ const unpackIter = (x: any) => iterOrNull(x) ?? raise(T.TypeError, `cannot unpac
 
 export function next(it: any, dflt?: any): any {
   if (it !== null && typeof it === "object" && typeof it.$next === "function") {
+    it = nativeNext(it);
     lastStop.e = null;
     const v = it.$next();
     if (v !== DONE) return v;

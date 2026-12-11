@@ -1,0 +1,19 @@
+1 zip ['end', 'end']
+1v zip ['VE first', 'VE first']
+1 map ['end', 'end']
+1v map ['VE first', 'VE first']
+1 enum ['end', 'end']
+1v enum ['VE first', 'VE first']
+1 iter ['end', 'end']
+1v iter ['VE first', 'VE first']
+1 list-it ['end', 'end']
+1v list-it ['VE first', 'VE first']
+2 iter (42,)
+2 next ('override',)
+2 zipnext (('override',),)
+2 enum ['E', ('E',)]
+2 map [('m',)]
+3 enum ret big [42]
+3 enum ret small [42]
+3 zip ret [42]
+3 map ret [42]
