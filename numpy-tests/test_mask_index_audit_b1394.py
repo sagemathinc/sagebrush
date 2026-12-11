@@ -272,3 +272,36 @@ show("row set (3,1) into (3,)", setv((2, 3), 0, np.ones((3, 1))))
 show("slice set (1,1,2) into (2,)", setv((3,), slice(0, 2), np.ones((1, 1, 2))))
 show("list into slice, too long", setv((3,), slice(None), [1, 2]))
 show("string slice set (3,) into (2,)", setv((2,), slice(None), np.array(["a", "b", "c"]), "U1"))
+
+
+# a 0-d integer array index reads a copy, never a view of the array (NumPy's HAS_SCALAR_ARRAY): writes to the result
+# leave the source; with an ellipsis the result is a 0-d array, without one a full integer index an element
+def write_through(dtype, key, fill):
+    def f():
+        a = np.arange(6).reshape(2, 3).astype(dtype)
+        b = a[key]
+        b[...] = fill
+        return a.tolist(), type(b).__name__, b.tolist()
+    return f
+
+
+for dt in ["i8", "f8", "c16", "?", "U3", "O"]:
+    show("0-d index row write, " + dt, write_through(dt, np.array(0), 5))
+    show("0-d index, slice write, " + dt, write_through(dt, (np.array(1), slice(1, None)), 0))
+    show("0-d index, ellipsis write, " + dt, write_through(dt, (np.array(1), np.array(2), Ellipsis), 0))
+    show("integer row write (control), " + dt, write_through(dt, 0, 5))
+    show("0-d index, ellipsis, type " + dt, lambda dt=dt: type(np.arange(3).astype(dt)[np.array(0), ...]).__name__)
+    show("0-d index, full, type " + dt, lambda dt=dt: type(np.arange(3).astype(dt)[np.array(0)]).__name__)
+show("0-d index, new axis", lambda: np.arange(3)[np.array(1), None])
+show("0-d index result owns its data", lambda: np.arange(6).reshape(2, 3)[np.array(0)].base is None)
+show("0-d index on a read-only array, writeable copy", lambda: np.frombuffer(bytes(6), np.int8).reshape(2, 3)[np.array(0)].flags.writeable)
+show("0-d index assignment still writes", setv((2, 3), np.array(1), 7))
+
+# NumPy complex scalars in a list into a real array: their real parts
+for dt in [np.int32, np.int16, np.uint8, np.float64, np.bool_]:
+    show("complex64 list, slice, " + np.dtype(dt).str, setv((2,), slice(None), [np.complex64(1 + 2j), np.complex64(3 + 4j)], dt))
+    show("complex128 list, index array, " + np.dtype(dt).str, setv((2,), [0, 1], [np.complex128(1 + 2j), np.complex128(3 + 4j)], dt))
+    show("complex64 list, full mask, " + np.dtype(dt).str, setv((2,), np.array([True, True]), [np.complex64(5 + 2j), np.complex64(3 + 4j)], dt))
+show("complex64 and int list into int32", setv((2,), slice(None), [np.complex64(1 + 2j), 2], np.int32))
+show("complex64 tuple into int32", setv((2,), slice(None), (np.complex64(1 + 2j), np.complex64(3 + 4j)), np.int32))
+show("nested complex64 lists into int32", setv((2, 2), slice(None), [[np.complex64(1 + 2j)] * 2] * 2, np.int32))

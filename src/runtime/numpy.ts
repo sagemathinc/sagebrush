@@ -1182,6 +1182,10 @@ function noneInto(dt: DType, v: any): boolean {
 function hasNone(v: any): boolean {
   return v === null || (isSeq(v) && seqItems(v).some(hasNone));
 }
+// (a NumPy complex scalar, alone or in a sequence: a Python complex is not one)
+function hasNpComplex(v: any): boolean {
+  return (v instanceof PyComplex && isNpComplex(v)) || (v !== null && typeof v === "object" && v.$npscalar instanceof PyComplex) || (isSeq(v) && seqItems(v).some(hasNpComplex));
+}
 // (ndarray.fill's value is one scalar, as NumPy's: a list, tuple or range is no array there; into bool its truth,
 // into a float dtype NumPy's ValueError, into a complex or integer one the scalar conversion's TypeError; an
 // ndarray of one or more dimensions likewise, a size-1 one's truth into bool; a Python complex into a real dtype
@@ -1555,7 +1559,10 @@ function normAxis(ax: number, nd: number, prefix: string | null = null): number 
   return a;
 }
 
-type IndexResult = { view: NDArray } | { shape: number[]; offsets: number[] };
+// (scalarArr: a 0-d integer array among the indices, so a read gives a copy, never the view, as NumPy's
+// HAS_SCALAR_ARRAY: an element where every axis takes an integer and no ellipsis is given, else a new array)
+type IndexResult = { view: NDArray; scalarArr?: boolean } | { shape: number[]; offsets: number[] };
+const hasEllipsis = (key: any): boolean => key === Obj.Ellipsis || (Array.isArray(key) && (key as any).$t && key.includes(Obj.Ellipsis));
 
 function isIntLike(k: any): boolean {
   if (typeof k === "number") return Number.isInteger(k);
@@ -1626,7 +1633,7 @@ function resolveIndex(a: NDArray, key: any, before?: (shape: number[]) => void):
   // scalar that is no integer refused, a 0-d integer array read as the integer it is (past int64 refused); only then
   // too many indices, then each boolean array's shape. Integer bounds and slice steps come after, as the view or the
   // gather is built
-  let ellipses = 0;
+  let ellipses = 0, scalarArr = false;
   items = items.map((k) => {
     const b = boolScalarIndex(k);
     if (b !== undefined) return new BoolIndex(b);
@@ -1648,7 +1655,9 @@ function resolveIndex(a: NDArray, key: any, before?: (shape: number[]) => void):
     }
     if (k instanceof NDArray) {
       if (k.dt.kind !== "b" && !k.dt.isInt) raise(T.IndexError, "arrays used as indices must be of integer (or boolean) type");
-      // (a 0-d integer array is the integer it holds, as NumPy's: a basic index, read as a scalar; past int64 refused)
+      // (a 0-d integer array is the integer it holds, as NumPy's: a basic index, read as a scalar; past int64 refused.
+      // Its view is read as a copy, NumPy's HAS_SCALAR_ARRAY: scalarArr)
+      if (k.ndim === 0) scalarArr = true;
       return k.ndim === 0 ? scalarIndex(pyScalarOf(k.dt, k.data, k.offset)) : k;
     }
     if (k instanceof StrArray || k instanceof ObjArray) raise(T.IndexError, "arrays used as indices must be of integer (or boolean) type");
@@ -1720,7 +1729,7 @@ function resolveIndex(a: NDArray, key: any, before?: (shape: number[]) => void):
       const srcEx = exStrides(a);
       if (srcEx !== null) st = fromExact(axes.map((ax, j) => (ax < 0 ? 0n : BigInt.asIntN(64, srcEx[ax] * steps[j]))));
     }
-    return { view: viewOf(new NDArray(a.dt, a.data, shape, st, off, a.base ?? a), a) };
+    return { view: viewOf(new NDArray(a.dt, a.data, shape, st, off, a.base ?? a), a), scalarArr };
   }
   // Advanced indexing: integer scalars count as advanced too.  The
   // broadcast index shape goes where the advanced indices are, if they are
@@ -1978,6 +1987,8 @@ function getitem(a: NDArray, key: any): any {
   const r = resolveIndex(a, key);
   if ("view" in r) {
     const v = r.view;
+    // (with a 0-d integer array among the indices a copy, a[np.array(0), ...] a 0-d array, as NumPy's)
+    if (r.scalarArr) return v.ndim === 0 && !hasEllipsis(key) ? pyScalarOf(v.dt, v.data, v.offset) : copy(v);
     return v.ndim === 0 ? pyScalarOf(v.dt, v.data, v.offset) : v;
   }
   const out = empty(r.shape, a.dt);
@@ -2044,8 +2055,9 @@ function setitem(a: NDArray, key: any, value: any) {
     // stays an array, cast)
     if (a.dt.isInt && ((typeof value === "number" && !Number.isInteger(value)) || value instanceof Obj.FloatBox || typeName(value) === "float64" || typeName(value) === "float32")) value = toNum(value, a.dt);
     // (a Python value into int64/uint64 through the admission, its original; a list or a tuple into an integer array
-    // as np.array(value, dtype) makes it, a NaN or an out-of-range integer refused)
-    return (src = value instanceof NDArray ? value : isWide(a.dt) || noneInto(a.dt, value) || (a.dt.isInt && Array.isArray(value)) ? fromPy(value, a.dt) : operand(value).arr);
+    // as np.array(value, dtype) makes it, a NaN or an out-of-range integer refused; one holding a NumPy complex scalar
+    // as an array cast, its real part, as NumPy's)
+    return (src = value instanceof NDArray ? value : isWide(a.dt) || noneInto(a.dt, value) || (a.dt.isInt && Array.isArray(value) && !hasNpComplex(value)) ? fromPy(value, a.dt) : operand(value).arr);
   };
   const r = resolveIndex(a, key, (shape) => (skip = fancyValueCheck(a.shape, key, shape, valueShape(value, conv))));
   if ("view" in r) return assign(r.view, viewValueCheck(r.view.shape, conv()));
@@ -5338,8 +5350,8 @@ function strGetitem(a: StrArray, key: any): any {
   if ("view" in r) {
     // (an element is the np.str_; a[...] stays an array, 0-d too, as NumPy's)
     const v = r.view;
-    const ell = key === Obj.Ellipsis || (Array.isArray(key) && (key as any).$t && key.includes(Obj.Ellipsis));
-    return v.ndim === 0 && !ell ? strScalarOf(v.data[v.offset]) : strView(v);
+    // (with a 0-d integer array among the indices a copy, as NumPy's)
+    return v.ndim === 0 && !hasEllipsis(key) ? strScalarOf(v.data[v.offset]) : r.scalarArr ? strCopy(strView(v)) : strView(v);
   }
   const out = strEmpty(r.shape, a.dt);
   r.offsets.forEach((p, k) => (out.data[k] = a.data[p]));
@@ -5852,8 +5864,8 @@ function objGetitem(a: ObjArray, key: any): any {
   if ("view" in r) {
     // (an element is the object itself; a[...] stays an array, 0-d too, as NumPy's)
     const v = r.view;
-    const ell = key === Obj.Ellipsis || (Array.isArray(key) && (key as any).$t && key.includes(Obj.Ellipsis));
-    return v.ndim === 0 && !ell ? v.data[v.offset] : objView(v);
+    // (with a 0-d integer array among the indices a copy, as NumPy's)
+    return v.ndim === 0 && !hasEllipsis(key) ? v.data[v.offset] : r.scalarArr ? objCopy(objView(v)) : objView(v);
   }
   const out = objEmpty(r.shape);
   r.offsets.forEach((p, k) => (out.data[k] = a.data[p]));
