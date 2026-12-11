@@ -12,7 +12,10 @@ sage: E.analytic_rank()
 ```
 
 * `sagebrush -m _pyjs_doctest MODULE ...` runs them (`--long` includes
-  `# long time` examples, `--verbose` lists each one); `test/doctest.test.ts`
+  `# long time` examples, `--optional=all` or `--optional=FEATURE,...` the
+  `# optional - FEATURE` ones, as Sage's `sage -t` does (a list without `sage`
+  runs only tagged examples); `--verbose` lists each one; `--` ends the
+  options; an unknown option is an error); `test/doctest.test.ts`
   runs every module in `test/doctest-coverage.json` in `npm test`.
 * `sagebrush -m _pyjs_doctest --coverage --verbose MODULE` lists the functions
   without examples.  `test/doctest-coverage.json` records how many have them:
@@ -32,7 +35,8 @@ sage: E.analytic_rank()
 
 Markers on an example's first line, as in Sage: `# random`, `# not tested`,
 `# optional`, `# known bug`, `# long time`, `# abs tol 1e-10`,
-`# rel tol 1e-10`; `...` in an expected output matches anything, and a
+`# rel tol 1e-10`; a marker after "not" is none (`# not long time` runs
+always, as in Sage 10.10); `...` in an expected output matches anything, and a
 traceback matches by its last line.
 
 ## Open problems

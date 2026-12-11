@@ -1,6 +1,6 @@
 """Sage-style doctests for Sagebrush's library.
 
-    sagebrush -m _pyjs_doctest [--long] [--verbose] MODULE ...
+    sagebrush -m _pyjs_doctest [--long] [--optional=all|FEATURE,...] [--verbose] MODULE ...
     sagebrush -m _pyjs_doctest --coverage MODULE ...
     sagebrush -m _pyjs_doctest --open-problems MODULE ...
 
@@ -14,7 +14,12 @@ compare the exception type and full message for an expected traceback.
 
 In Sage examples, ``# random`` on the first source line runs the example
 without checking its output. On that line, ``# not tested`` skips it and
-``# long time`` runs it only with --long. ``# abs tol 1e-10`` and
+``# long time`` runs it only with --long, and ``# optional - FEATURE`` only with
+--optional=all or an --optional= list naming each feature; a tag after "not" is
+no tag (``# not long time`` runs always).  An --optional= list without ``sage``
+runs only tagged examples, as Sage 10.10's runner does, and no --optional is the
+list ``sage``; a feature Sage 10.10 finds present (``# needs sage.symbolic``,
+the list _PRESENT) never blocks an example, nor does ``!name``.  ``--`` ends the options. ``# abs tol 1e-10`` and
 ``# rel tol 1e-10`` compare the numbers in the output with that tolerance.
 
 A docstring section ``OPEN PROBLEM:`` describes an open problem that the
@@ -213,15 +218,102 @@ _OPTIONS = ("DONT_ACCEPT_TRUE_FOR_1", "DONT_ACCEPT_BLANKLINE", "NORMALIZE_WHITES
             "FAIL_FAST")
 
 
+def _skip_explanation(text, pos):
+    """Past a parenthesized explanation at pos (blanks before it skipped), or None when there is none or it is unclosed."""
+    n = len(text)
+    while pos < n and text[pos].isspace():
+        pos += 1
+    if pos < n and text[pos] == "(":
+        close = text.find(")", pos)
+        return None if close < 0 else close + 1
+    return None
+
+
+def _features(text, pos=0):
+    """(features, end): an optional clause's features from pos, as Sage 10.10 reads them (black box: its
+    parse_optional_tags): words of letters, digits, "_", "." (and a leading "!"); a parenthesized explanation
+    anywhere between them is skipped, separators inside it included, with or without blanks around it
+    ("foo(slow)bar" is foo and bar); after a word, anything but a blank, "(" or "[" ends the list ("foo-bar" and
+    "foo: why" are foo), as does an unclosed "(".  After the list, each "[needs a b]" adds its own words (read the
+    same way) and other text is passed over ("foo [needs a] x [needs b]" is foo, a and b)."""
+    re = _re()
+    word = re.compile(r"!?[\w.]+")
+    out, n = [], len(text)
+    while True:
+        while pos < n and text[pos].isspace():
+            pos += 1
+        if pos >= n or text[pos] == "[":
+            break
+        if text[pos] == "(":
+            after = _skip_explanation(text, pos)
+            if after is None:
+                return out, n
+            pos = after
+            continue
+        m = word.match(text, pos)
+        if not m:
+            return out, pos
+        out.append(m.group(0))
+        pos = m.end()
+        if pos < n and not (text[pos].isspace() or text[pos] in "(["):
+            return out, pos
+    # (the brackets after the list: every "[needs ...]" to the end of the comment)
+    for m in re.finditer(r"\[needs\b([^\]]*)\]?", text[pos:]):
+        inner, _ = _features(m.group(1))
+        out.extend(inner)
+    return out, n
+
+
+def _sage_tags(comment):
+    """The tags of a Sage example's comment, as Sage 10.10's parser reads them (black box: its parse_optional_tags).
+    Read left to right: a tag starts the comment or follows ",", ";", "#" or "(" ("# hello optional - foo" has
+    none, "# hello (optional - foo)" is foo); "not tested" is one, any other clause after "not" is none; "long time"
+    and "known bug" (the feature "bug") may carry an explanation; "optional - a b" (also "optional: a",
+    "optional a", "needs a") reads its features with _features, explanations swallowing separators.  The features
+    together are required (_runs_optional); none at all ("optional - (why)") is no optional tag."""
+    re = _re()
+    tags, features, pos, n = {}, [], 0, len(comment)
+    boundary = re.compile(r"[,;#(]")
+    while pos < n:
+        while pos < n and comment[pos].isspace():
+            pos += 1
+        rest = comment[pos:]
+        m = re.match(r"(?:optional|needs)\b\s*(?:-+|:)?", rest)
+        if rest.startswith("not tested"):
+            tags["not tested"] = True
+            pos += len("not tested")
+        elif re.match(r"not\s", rest):
+            pos += 3
+        elif rest.startswith("long time") or rest.startswith("known bug"):
+            if rest.startswith("known bug"):
+                features.append("bug")
+            else:
+                tags["long time"] = True
+            pos += 9
+            after = _skip_explanation(comment, pos)
+            if after is not None:
+                pos = after
+        elif m:
+            got, pos = _features(comment, pos + m.end())
+            features.extend(got)
+        b = boundary.search(comment, pos)
+        if not b:
+            break
+        pos = b.end()
+    if features:
+        tags["optional"] = features
+    return tags
+
+
 def _flags(src, sage):
     re = _re()
     flags = {}
     if sage:
-        # Sage's tags are substring matches in comments on the first line.
+        # (the first line's comments: "random" anywhere in them, the other tags by clause, _sage_tags)
         c = next(_comments(src[0]), "").lower()
-        for key in ("random", "not tested", "long time", "optional", "known bug"):
-            if key in c:
-                flags[key] = True
+        if "random" in c:
+            flags["random"] = True
+        flags.update(_sage_tags(c))
         t = re.search(r"(abs|rel) tol(?:erance)?\s+(" + r"[-+]?" + _MAGNITUDE + r")", c)
         if t:
             flags[t.group(1) + " tol"] = t.group(2)
@@ -554,16 +646,47 @@ def _run_example(ex, ns):
         builtins.__sagebrush_doctest__ = saved_mode
 
 
-def run_docstring(name, doc, long=False, verbose=False, report=None, globs=None):
+# (the "sage.*" features Sage 10.10's runner finds present, observed black box: "# needs NAME" under --optional=sage runs
+# for these and is skipped for others, such as sage.rings.integer, sage.matrix and sage.categories)
+_PRESENT = frozenset("""sage.combinat sage.geometry.polyhedron sage.graphs sage.groups sage.libs.flint sage.libs.gap
+    sage.libs.linbox sage.libs.m4ri sage.libs.ntl sage.libs.pari sage.libs.singular sage.misc.cython sage.modular
+    sage.modules sage.numerical.mip sage.plot sage.rings.complex_double sage.rings.finite_rings sage.rings.function_field
+    sage.rings.number_field sage.rings.padics sage.rings.real_mpfr sage.schemes sage.symbolic""".split())
+
+
+def _runs_optional(features, optional):
+    """Whether an example marked optional (needing features) runs: --optional=all runs every one,
+    --optional=a,b one whose features are all named; with no --optional, one that needs none (as a list of
+    "sage").  A "!name" feature never counts, nor does one Sage 10.10's runner finds present (_PRESENT:
+    "# needs sage.symbolic" runs, "# needs sage.rings.integer" doesn't)."""
+    if optional is not None and "all" in optional:
+        return True
+    chosen = optional if optional is not None else {"sage"}
+    return all(f in chosen for f in features if not (f.startswith("!") or f in _PRESENT))
+
+
+def _runs_plain(optional):
+    """Whether an example with no optional tag runs: always by default; with an --optional= list, only when it
+    names "sage" (or "all"), as Sage 10.10's runner selects (--optional=foo runs only foo's examples)."""
+    return optional is None or "sage" in optional or "all" in optional
+
+
+def run_docstring(name, doc, long=False, verbose=False, report=None, globs=None, optional=None):
     """(tried, failures) for one docstring; report(name, ex, got, err, bad)
-    is called for every example run."""
+    is called for every example run.  optional: the features --optional= names (or None)."""
     exs = examples(doc)
     if not exs:
         return 0, []
     ns = {}
     tried, failed = 0, []
     for ex in exs:
-        if ex.flags.get("not tested") or ex.flags.get("optional") or ex.flags.get("known bug") or ex.flags.get("SKIP"):
+        if ex.flags.get("not tested") or ex.flags.get("SKIP"):
+            continue
+        if "optional" in ex.flags:
+            if not _runs_optional(ex.flags["optional"], optional):
+                continue
+        elif not (ex.flags.get("long time") or _runs_plain(optional)):
+            # (a "long time" example is tagged: like an optional one, it doesn't need "sage" in the list)
             continue
         if ex.flags.get("long time") and not long:
             continue
@@ -582,11 +705,11 @@ def run_docstring(name, doc, long=False, verbose=False, report=None, globs=None)
     return tried, failed
 
 
-def run_module(modname, long=False, verbose=False):
+def run_module(modname, long=False, verbose=False, optional=None):
     """Run every doctest of a module; print failures; (tried, failed)."""
     tried = nfail = 0
     for name, doc, kind in collect(modname):
-        t, f = run_docstring(name, doc, long, verbose, globs=sys.modules[modname].__dict__)
+        t, f = run_docstring(name, doc, long, verbose, globs=sys.modules[modname].__dict__, optional=optional)
         tried += t
         for ex, why in f:
             nfail += 1
@@ -599,7 +722,7 @@ def run_module(modname, long=False, verbose=False):
     return tried, nfail
 
 
-def run_json(modname, long=False):
+def run_json(modname, long=False, optional=None):
     """One JSON line per example run (for scripts/doctest-fix.py)."""
     import json
 
@@ -622,7 +745,7 @@ def run_json(modname, long=False):
         if key in seen:
             continue
         seen.add(key)
-        run_docstring(name, doc, long, False, report, sys.modules[modname].__dict__)
+        run_docstring(name, doc, long, False, report, sys.modules[modname].__dict__, optional)
 
 
 def coverage(modname):
@@ -640,11 +763,30 @@ def open_problems(modname):
     return out
 
 
+_FLAGS = ("--long", "--verbose", "--coverage", "--open-problems", "--json")
+
+
 def main(argv):
-    long = "--long" in argv
-    verbose = "--verbose" in argv
-    mods = [a for a in argv if not a.startswith("--")]
-    if "--coverage" in argv:
+    # (options end at "--": every argument after it is a module)
+    end = argv.index("--") if "--" in argv else len(argv)
+    opts, mods = argv[:end], [a for a in argv[:end] if not a.startswith("--")] + argv[end + 1:]
+    long = "--long" in opts
+    verbose = "--verbose" in opts
+    optional = None
+    for a in opts:
+        if a.startswith("--optional="):
+            names = [f.lower() for f in a[len("--optional="):].split(",")]
+            for f in names:
+                if not _re().fullmatch(r"!?[\w.]+", f):
+                    # (as Sage 10.10's runner: an empty or malformed name is an error, not an empty selection)
+                    sys.stderr.write("ValueError: invalid optional tag %r\n" % f)
+                    return 1
+            optional = set(names)
+        elif a.startswith("--") and a not in _FLAGS:
+            # (an option it doesn't know is an error, never silently ignored)
+            sys.stderr.write("_pyjs_doctest: unknown option %s\n" % a)
+            return 2
+    if "--coverage" in opts:
         tot_have = tot_all = 0
         for m in mods:
             have, total, missing = coverage(m)
@@ -656,18 +798,18 @@ def main(argv):
         if len(mods) > 1:
             print("total: %d of %d (%d%%)" % (tot_have, tot_all, 100 * tot_have // max(tot_all, 1)))
         return 0
-    if "--open-problems" in argv:
+    if "--open-problems" in opts:
         for m in mods:
             for name, text in open_problems(m):
                 print("%s\n    %s\n" % (name, text))
         return 0
-    if "--json" in argv:
+    if "--json" in opts:
         for m in mods:
-            run_json(m, long)
+            run_json(m, long, optional)
         return 0
     total = fails = 0
     for m in mods:
-        t, f = run_module(m, long, verbose)
+        t, f = run_module(m, long, verbose, optional)
         print("%s: %d examples, %d failed" % (m, t, f))
         total += t
         fails += f
