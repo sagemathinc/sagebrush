@@ -101,6 +101,42 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"X.a.1\" \"X.a\"  \n[1] \"X.a\"  \"X_a\"  \"X.1a\" \"X.1\"  \"a.\"  \n"
+  },
+  {
+   "id": "zero-column-row-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "data frame with 0 columns and 2 rows\n[1] 2 0\n[1] \"r1\" \"r2\"\n   x\nr1 1\nr2 2\n[1] 1 2 3\ndata frame with 0 columns and 1 row\n[1] 7\n[1] 0 0\n[1] 2 0\ndata frame with 0 columns and 2 rows\n[1] \"r1\" \"r2\"\n"
+  },
+  {
+   "id": "zero-column-row-names-null-argument",
+   "status": 1,
+   "stderr": "Error in data.frame(NULL, row.names = c(\"r1\", \"r2\")) : \n  row names supplied are of the wrong length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "zero-column-row-names-empty-frame",
+   "status": 1,
+   "stderr": "Error in data.frame(data.frame(), row.names = c(\"r1\", \"r2\")) : \n  row names supplied are of the wrong length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "row-names-wrong-length",
+   "status": 1,
+   "stderr": "Error in data.frame(a = 1:2, row.names = c(\"r1\", \"r2\", \"r3\")) : \n  row names supplied are of the wrong length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "row-names-wrong-length-before-duplicates",
+   "status": 1,
+   "stderr": "Error in data.frame(a = 1:2, row.names = c(\"r1\", \"r1\", \"r3\")) : \n  row names supplied are of the wrong length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "row-names-wrong-length-empty",
+   "status": 1,
+   "stderr": "Error in data.frame(a = 1:2, row.names = character(0)) : \n  row names supplied are of the wrong length\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/df/test_13.R",
