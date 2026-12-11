@@ -20,7 +20,7 @@ import math
 import numpy as np
 
 from ._pd_column import Column, column_from
-from ._pd_dtypes import STR, INTS, FLOATS, is_missing
+from ._pd_dtypes import STR, INTS, FLOATS, StringDtype, is_missing
 from ._pd_datetime import DT
 from . import _pd_combine as CB
 
@@ -92,18 +92,17 @@ def format_percentiles(percentiles):
     return [("%d" % int(round(x)) if ok else repr(_round(x, prec))) + "%" for x, ok in zip(pcts, int_idx)]
 
 
-def _quantile(values, q):
-    # (numpy's quantile, method 'linear', of sorted values: its virtual index and lerp)
+def _quantile(values, q, signed_bits=None):
+    # numpy's linear interpolation subtracts adjacent values in the input dtype.
     n = len(values)
     virtual = (n - 1) * q
-    if virtual >= n - 1:
-        return values[-1]
-    if virtual < 0:
-        return values[0]
-    prev = math.floor(virtual)
+    prev = min(n - 1, max(0, int(math.floor(virtual))))
     gamma = virtual - prev
-    a, b = values[int(prev)], values[int(prev) + 1]
+    a, b = values[prev], values[min(prev + 1, n - 1)]
     diff = b - a
+    if signed_bits is not None:
+        half = 2 ** (signed_bits - 1)
+        diff = (int(b) - int(a) + half) % (2 * half) - half
     if gamma >= 0.5:
         return b - diff * (1 - gamma)
     return a + diff * gamma
@@ -190,7 +189,8 @@ def _numeric_stats(col, qs):
     hi = vals.copy()
     hi[mask] = float("-inf")
     present = sorted(x for x, m in zip(vals.tolist(), mask.tolist()) if not m)
-    quantiles = [_quantile(present, q) for q in qs]
+    bits = {"int8": 8, "int16": 16, "int32": 32}.get(col.dtype)
+    quantiles = [_quantile(present, q, bits) for q in qs]
     return [float(count), mean, std, float(_scalar(lo.min()))] + quantiles + [float(_scalar(hi.max()))]
 
 
@@ -230,6 +230,14 @@ def describe_values(values, forced, numeric):
 def _kind_of(spec):
     """What an include/exclude entry selects, as a predicate on a column's
     dtype (select_dtypes' common spellings)."""
+    if isinstance(spec, StringDtype):
+        return (lambda d: d is STR and not spec._pd_na_default), False
+    if isinstance(spec, np.dtype) and spec.kind == "O":
+        return (lambda d: d == "object"), False
+    if spec is int or (isinstance(spec, str) and spec == "int"):
+        return (lambda d: d in ("int32", "int64")), False
+    if spec is float or (isinstance(spec, str) and spec == "float"):
+        return (lambda d: d in FLOATS), False
     if spec is np.number or spec == "number":
         return is_numeric, False
     if spec is object or spec in ("object", "O"):

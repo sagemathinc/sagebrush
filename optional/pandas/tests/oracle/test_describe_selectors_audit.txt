@@ -1,0 +1,40 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+0 include ['i32', 'i64']
+0 exclude ['i8', 'f32', 'f64', 's', 'o']
+1 include ['i32', 'i64']
+1 exclude ['i8', 'f32', 'f64', 's', 'o']
+2 include ['f32', 'f64']
+2 exclude ['i8', 'i32', 'i64', 's', 'o']
+3 include ['f32', 'f64']
+3 exclude ['i8', 'i32', 'i64', 's', 'o']
+4 include ['i64']
+4 exclude ['i8', 'i32', 'f32', 'f64', 's', 'o']
+5 include ['f64']
+5 exclude ['i8', 'i32', 'i64', 'f32', 's', 'o']
+6 include ['i64']
+6 exclude ['i8', 'i32', 'f32', 'f64', 's', 'o']
+7 include ['o']
+7 exclude ['i8', 'i32', 'i64', 'f32', 'f64', 's']
+8 include ['s', 'o']
+8 exclude ['i8', 'i32', 'i64', 'f32', 'f64']
+9 include ValueError No columns match the specified include or exclude data types
+9 exclude ['i8', 'i32', 'i64', 'f32', 'f64', 's', 'o']
+10 include ['s']
+10 exclude ['i8', 'i32', 'i64', 'f32', 'f64', 'o']

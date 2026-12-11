@@ -40,7 +40,7 @@ class StringDtype(object):
     """pandas' StringDtype, its default str dtype: storage 'python', missing
     values NaN (there is no pyarrow here)."""
 
-    __slots__ = ()
+    __slots__ = ("_pd_na_default",)
     name = "str"
     storage = "python"
     kind = "O"
@@ -57,10 +57,14 @@ class StringDtype(object):
         if storage not in (None, "python"):
             raise ValueError("Storage must be 'python' or 'pyarrow'. Got %s instead." % (storage,))
         if na_value is _NA_DEFAULT:
-            return object.__new__(cls)
+            out = object.__new__(cls)
+            out._pd_na_default = True
+            return out
         if not (isinstance(na_value, float) and na_value != na_value):
             raise ValueError("'na_value' must be np.nan or pd.NA, got %r" % (na_value,))
-        return object.__new__(cls)
+        out = object.__new__(cls)
+        out._pd_na_default = False
+        return out
 
     def __getnewargs__(self):
         return ("python", float("nan"))
