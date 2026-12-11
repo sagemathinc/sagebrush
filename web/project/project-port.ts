@@ -193,9 +193,15 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       if (hurried.has(slotWaiters[i].pp)) slotWaiters.splice(i, 1)[0].go(false);
     }
   };
-  // (`p` settled, or past `ms`: whether it settled)
-  const within_ = <T>(p: Promise<T>, ms: number) =>
-    Promise.race([p.then(() => true), new Promise<boolean>((res) => setTimeout(() => res(false), ms))]);
+  // (`p` settled, or past `ms`: whether it settled; the timer cleared either way, so it doesn't hold the event loop open)
+  const within_ = async <T>(p: Promise<T>, ms: number) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([p.then(() => true), new Promise<boolean>((res) => (timer = setTimeout(() => res(false), ms)))]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
   let localN = 0;
   // (each path's pushes, one at a time, in order; another path's never waits on them)
   const pushing = new Map<string, Promise<unknown>>();
