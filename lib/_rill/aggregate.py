@@ -193,6 +193,13 @@ def _fun(sess, path, v, forced=MISSING):
                 if isinstance(target, RClosure):
                     raise NotSupported("aggregate(FUN =) of a function written in R")
                 name = target.name if isinstance(target, RBuiltin) else v.expr.name
+                if target is None and name not in sess.builtins and not _later(name):
+                    # (no function of that name anywhere: match.fun's get() error, an R error tryCatch catches,
+                    # before any term of a formula runs, R 4.5.3: fun <- 3; FUN = fun)
+                    get = Lang(sym("get"), [(None, Lang(sym("as.character"), [(None, sym("FUN"))])),
+                                            ("mode", RVector("character", ["function"])), ("envir", sym("envir"))])
+                    raise _error("object '%s' of mode 'function' was not found" % name, get,
+                                 path.frames("match.fun", "get"))
             else:
                 # (through the default method R looks the name up from its own namespace: base's first)
                 name = _namespace_lookup(sess, v.expr.name)

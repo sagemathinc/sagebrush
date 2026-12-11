@@ -303,3 +303,8 @@ mean <- 3; print(aggregate(d, y ~ g, FUN = mean))
 d <- data.frame(y = 1:2, g = c("a", "a"))
 tryCatch(aggregate(d, {cat("term\n"); y} ~ g), error = function(e) cat(conditionMessage(e), "\n"))
 aggregate(d, {cat("term\n"); y} ~ g)
+#-- aggregate-fun-lookup-fails-catchable
+d <- data.frame(y = 1:2, g = c("a", "a")); fun <- 3
+print(tryCatch(aggregate(d, y ~ g, FUN = fun), error = conditionMessage)); cat("after\n")
+print(tryCatch(aggregate(data.frame(y = 1:2), by = list(c(1, 1)), FUN = fun), error = conditionMessage))
+aggregate(d, {cat("term\n"); y} ~ g, FUN = fun)

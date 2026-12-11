@@ -377,6 +377,12 @@
    "status": 1,
    "stderr": "Error in aggregate.data.frame(d, { : \n  argument \"FUN\" is missing, with no default\nCalls: aggregate -> aggregate.data.frame -> match.fun\nExecution halted\n",
    "stdout": "argument \"FUN\" is missing, with no default \n"
+  },
+  {
+   "id": "aggregate-fun-lookup-fails-catchable",
+   "status": 1,
+   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'fun' of mode 'function' was not found\nCalls: aggregate -> aggregate.data.frame -> match.fun -> get\nExecution halted\n",
+   "stdout": "[1] \"object 'fun' of mode 'function' was not found\"\nafter\n[1] \"object 'fun' of mode 'function' was not found\"\n"
   }
  ],
  "file": "rill-tests/df/test_11.R",
