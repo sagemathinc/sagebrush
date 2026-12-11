@@ -298,8 +298,11 @@ test("the fixtures' git ignores the caller's git configuration: file, command-sc
   assert.equal(g(fixtureGitEnv(hostile), "init", "-q").status, 0);
   writeFileSync(join(repo, "caf\u00e9.txt"), "a\n");
   assert.equal(g(fixtureGitEnv(hostile), "add", "-A").status, 0);
-  // (the hostile environment itself can't commit: the check below is not vacuous)
-  assert.notEqual(g(hostile, "commit", "-q", "-m", "one").status, 0);
+  // (the hostile environment itself can't commit: the check below is not vacuous.  The probe runs no hooks, from an
+  // empty hooks directory: a caller's pre-commit hook could stage a file of its own before the signer fails)
+  const noHooks = join(dir, "no-hooks");
+  mkdirSync(noHooks);
+  assert.notEqual(g(hostile, "-c", `core.hooksPath=${noHooks}`, "commit", "-q", "-m", "one").status, 0);
   const r = g(fixtureGitEnv(hostile), "commit", "-q", "-m", "one");
   assert.equal(r.status, 0, r.stderr);
   assert.equal(g(fixtureGitEnv(hostile), "ls-files").stdout.trim(), '"caf\\303\\251.txt"');
