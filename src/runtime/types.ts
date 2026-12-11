@@ -4287,6 +4287,7 @@ export class ReversedIter {
   // $i the next index, $get the item getter, $size the sequence's current
   // length for __length_hint__, a list's storage, as list's own reverse
   // iterator, else len())
+  $fresh = false;
   constructor(public $a: any, public $i: number, public $get: (i: number) => any, public $size: () => number) {}
   // As CPython's reversed_next: the item at the index taken before the read,
   // and then that index less one (a getter that calls next on the same
@@ -4334,7 +4335,7 @@ iteratorType("reversed", ReversedIter, (sequence: any) => {
   // (a hook's result as it is: never a subclass's instance, even an iterator reversed() made inside the hook)
   if (r !== undefined) {
     const hooked = O.lookupSpecial(sequence, "__reversed__")(sequence);
-    if (hooked !== null && typeof hooked === "object") FRESH_REVERSED.delete(hooked);
+    if (hooked instanceof ReversedIter) hooked.$fresh = false;
     return hooked;
   }
   const gi = lookupType(typeOf(sequence), "__getitem__");
@@ -5136,7 +5137,7 @@ subclassable(T.zip, Zip, ["its", "strict"]);
 subclassable(T.enumerate, Enumerate, ["it", "i"]);
 // (a reversed subclass's instance only from the generic sequence path, as CPython's reversed_new_impl: a list's own
 // reverse iterator, or what a __reversed__ hook returns, is returned as it is, whatever the class called)
-subclassable(T.reversed, ReversedIter, [], false, (o: any) => FRESH_REVERSED.delete(o) && !(o instanceof ListRevIter));
+subclassable(T.reversed, ReversedIter, [], false, (o: any) => o instanceof ReversedIter && o.$fresh && !(o instanceof ListRevIter) && !(o.$fresh = false));
 subclassable(staticmethod, PyStaticMethod, ["f"]);
 subclassable(classmethod, PyClassMethod, ["f"]);
 // property subclasses commonly override __init__ and call super().__init__.
@@ -5734,10 +5735,9 @@ for (const [t, name] of [[dict, "__getitem__"], [dict, "__contains__"], [list, "
 
 // (a list's reverse iterator, as reversed(list) gives one: reversed's steps, never adopted by a reversed subclass)
 class ListRevIter extends ReversedIter {}
-// (the iterators reversed() itself just made, by the generic sequence path: only one of these becomes a subclass's
+// (an iterator reversed() itself just made, by the sequence path, $fresh: only such a one becomes a subclass's
 // instance, never an existing one a __reversed__ hook hands back)
-const FRESH_REVERSED = new WeakSet<object>();
 function fresh(it: ReversedIter): ReversedIter {
-  FRESH_REVERSED.add(it);
+  it.$fresh = true;
   return it;
 }
