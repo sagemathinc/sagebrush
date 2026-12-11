@@ -164,3 +164,21 @@ show("9 annot read", f9)
 # 11
 def f11(x: [sorted(locals()) for i in (1,)]): pass
 show("11 annot locals", lambda: f11.__annotations__['x'])
+
+
+# Codex final-round rows at 5d40291b: a nested comprehension isolates its variable only for itself when the outer one
+# reads it; comprehension locals() lists the comprehension's variables before captured names.
+def f():
+    x = 42
+    return [(x, locals().get('x'), [x for x in (0,)]) for i in (0,)]
+print("nested reader", f())
+def outer():
+    x = 2
+    def f():
+        return [list(locals()) for i in (0,) if x], {tuple(locals()) for i in (0,) if x}, {k: list(locals()) for k in (0,) if x}
+    return f()
+print("capture order", outer())
+def t4():
+    x = 42
+    return [[x for x in sorted(locals())] for i in (1,)]
+print("shadowed", t4())

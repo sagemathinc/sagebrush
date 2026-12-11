@@ -792,14 +792,15 @@ export class Emitter {
         collect(chain[0]);
         const own = new Set<string>();
         for (const c of chain) for (const x of c.bound) if (!c.globals.has(x)) own.add(x);
-        if (b.kind === "function") {
-          for (const x of b.bound) if (!b.globals.has(x)) add(x);
-          for (const x of b.before.keys()) if (x !== "__class__" && !own.has(x) && resolve(b, x).kind === "free") add(x);
-        }
-        // (the free variables the comprehensions read: inlined, they are the enclosing function's, or the class
-        // body's, as CPython's)
-        for (const c of chain) for (const x of c.before.keys()) if (x !== "__class__" && !own.has(x) && resolve(scope, x).kind === "free") add(x);
+        // (a name a comprehension of the chain itself reads is no isolated one: the nested comprehension binding it
+        // isolates it only for itself, as CPython's inlining keeps the reader's)
+        for (const c of chain) for (const [x, f] of c.before) if ((f & 1) !== 0 && !c.bound.has(x)) hidden.delete(x);
+        // (in the frame's order, as CPython's locals(): the function's own variables, the comprehensions' variables,
+        // then the free variables read, the function's and the comprehensions')
+        if (b.kind === "function") for (const x of b.bound) if (!b.globals.has(x)) add(x);
         for (const c of chain) for (const x of c.bound) if (!c.globals.has(x)) add(x);
+        if (b.kind === "function") for (const x of b.before.keys()) if (x !== "__class__" && !own.has(x) && resolve(b, x).kind === "free") add(x);
+        for (const c of chain) for (const x of c.before.keys()) if (x !== "__class__" && !own.has(x) && resolve(scope, x).kind === "free") add(x);
         // (an annotation scope's format parameter first, as its own locals() lists it; a class-visible one inlines
         // no comprehension)
         const pre = b.kind === "function" && b.annotation ? ["format"] : [];
