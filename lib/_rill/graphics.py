@@ -1032,9 +1032,9 @@ def _plot_function(sess, call, args, f):
     """plot(f, from, to): plot.function's curve of f (its y argument is `from`); ylab f's expression for a named
     function, none for one written in place (R 4.5.3, read from its PostScript output)."""
     vals = {}
-    # (plot.function's formals are x, y (from), to: the arguments given by position fill plot's own formals left
-    # free by the named ones, so the third positional one is `to` whichever formal of plot's it landed on (type
-    # unless type was named, then xlim, ...), R 4.5.3)
+    # (plot.function's formals are x, y = 0, to = 1, from = y: R matches the call's arguments to them afresh, the named
+    # ones by name and then the ones given by position, in their order, to the formals still unnamed, x, y, to, from;
+    # from defaults to y. So plot(f, 0, 1, to = 2) has y 0 and from 1, R 4.5.3)
     from .args import DOTS
     formals = [p for p in _plot_sig().formals if p != DOTS]
 
@@ -1046,20 +1046,32 @@ def _plot_function(sess, call, args, f):
     taken = {_matched(tag) for tag, _ in call.args if tag}
     free = [p for p in formals if p not in taken]
     positional = sum(1 for tag, _ in call.args if not tag)
-    # (plot.function's own positional slots: x and y unless named, then to)
-    own = [p for p in ("x", "y") if p not in taken] + ["to"]
-    if positional > len(own):
-        raise NotSupported("plot() of a function with more arguments by position than x, from and to")
-    third = next((slot for k, slot in enumerate(free[:positional]) if own[k] == "to"), None)
+    given = dict(args)
+    # (the values given by position, in their order: plot's own matching put them in its free formals, in order)
+    by_position = [given.get(slot, MISSING) for slot in free[:positional]]
+    named = {}
     for name, v in args:
-        if name == "x" or v is MISSING:
+        if name == "x" or name in free[:positional] or v is MISSING:
             continue
-        if name == third:
-            name = "to"
-        key = {"y": "from"}.get(name, name)
-        if key not in ("from", "to", "n", "xlab", "ylab", "main", "col", "lwd", "ylim", "type"):
+        named[name] = v
+    pf = {}
+    for name in ("y", "to", "from"):
+        if name in named:
+            pf[name] = named.pop(name)
+    open_slots = [p for p in ("x", "y", "to", "from") if p not in pf and not (p == "x" and "x" in taken)]
+    if len(by_position) > len(open_slots):
+        raise NotSupported("plot() of a function with more arguments by position than x, y, to and from")
+    for slot, v in zip(open_slots, by_position):
+        if slot != "x" and v is not MISSING:
+            pf[slot] = v
+    if "from" not in pf and "y" in pf:
+        pf["from"] = pf["y"]
+    pf.pop("y", None)
+    vals.update(pf)
+    for name, v in named.items():
+        if name not in ("n", "xlab", "ylab", "main", "col", "lwd", "ylim", "type"):
             raise NotSupported("plot(%s =) of a function" % name)
-        vals[key] = v
+        vals[name] = v
     e = _expression(call, "x", _plot_sig())
     if "ylab" not in vals:
         vals["ylab"] = _cv(e.name if isinstance(e, Sym) else "")

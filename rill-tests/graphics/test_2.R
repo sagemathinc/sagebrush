@@ -354,3 +354,5 @@ plot(1:4); print(curve(x + 0, from = 0, to = 1e308, add = TRUE, n = 5)$x); print
 print(curve(x + 0, from = 0.123, to = 7.31, n = 7)$x, digits = 17); print(curve(x + 0, from = -3.3, to = 9.1, n = 11)$x, digits = 17)
 #-- plot-function-positional-to
 f <- function(x) x^2; r <- plot(f, 0, 1, n = 3, type = "p"); print(r$x); print(r$y); r <- plot(f, 0, n = 3, type = "p"); print(r$x); r <- plot(f, -1, n = 3); print(r$x); r <- plot(x = f, 0, 2, n = 3); print(r$x); r <- plot(f, 0, 2, n = 3, ty = "l"); print(r$x)
+#-- plot-function-named-to-positional-from
+f <- function(x) x^2; r <- plot(f, 0, 1, to = 2, n = 3, type = "p"); print(r$x); print(r$y); r <- plot(f, from = 0.5, n = 3); print(r$x); r <- plot(f, 0.5, n = 3); print(r$x); r <- plot(f, to = 3, 1, n = 3); print(r$x); r <- plot(f, from = 2, 0, 3, n = 3); print(r$x); r <- plot(f, n = 3, 1, 2); print(r$x)
