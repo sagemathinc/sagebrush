@@ -273,6 +273,24 @@ test("SR() of a rational or Gaussian rational algebraic number is that number; a
     "3.146264369941973? False\n");
 });
 
+test("algebraic numbers in SR keep orders, floor, ceil and sgn as Sage's; any Gaussian rational converts (#5391 review)", () => {
+  // (values as Sage 10.10's: an order with a non-real element of QQbar stays
+  // QQbar's own; floor of an irrational one falls to its own floor, never the
+  // SR() refusal; sgn and floor of a non-real number stay symbolic, sgn(I) was 1
+  // and floor(4*I + 3) a NotImplementedError; 1 + I from a generator other
+  // than x^2 + c, and I from x^4 + 1, convert; a user's class named
+  // AlgebraicNumber is SR's TypeError)
+  const src = "print(bool(SR(2) > QQbar(I)), bool(SR(0) < QQbar(I)), floor(AA(2).sqrt()), ceil(-AA(2).sqrt()))\n" +
+    "print(sgn(QQbar(I)), sgn(I), sgn(SR(-2/3)), floor(QQbar(3 + 4*I)), ceil(QQbar(3 + 4*I)), floor(QQbar(7/2)))\n" +
+    "for v in (QQbar(2*I).sqrt(), QQbar(-1).sqrt().sqrt()^2, 1/3 - QQbar(-2*I).sqrt()):\n s = SR(v)\n print(s, bool(s == v))\n" +
+    "class AlgebraicNumber: pass\ntry:\n SR(AlgebraicNumber())\nexcept TypeError as e:\n print(type(e).__name__)\n";
+  assert.equal(cli("--sage", "-c", src),
+    "True True 1 -1\n" +
+    "sgn(I) sgn(I) -1 floor(4*I + 3) ceil(4*I + 3) 3\n" +
+    "I + 1 True\nI True\nI - 2/3 True\n" +
+    "TypeError\n");
+});
+
 test("a quotient ring keeps at most a few sum quotients for reuse (HARD-ACE-1)", () => {
   // (the cache was unbounded and kept on both parents: 2,000 temporary
   // quotients mixed with one stayed reachable from it)

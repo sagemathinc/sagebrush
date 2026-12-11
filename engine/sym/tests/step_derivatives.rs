@@ -22,6 +22,15 @@ fn derivatives_as_sage() {
 }
 
 #[test]
+fn sgn_of_numbers() {
+    // (an exact non-real number stays sgn(I), as Sage's; sgn(I) was 1)
+    sagebrush_sym::err::install_quiet_hook();
+    for (e, v) in [("sgn(I)", "sgn(I)"), ("sgn(4*I + 3)", "sgn(4*I + 3)"), ("sgn(-1/2*I)", "sgn(-1/2*I)"), ("sgn(-2/3)", "-1"), ("sgn(0)", "0"), ("sgn(5)", "1")] {
+        assert_eq!(to_string(&parse(e)), v, "{e}");
+    }
+}
+
+#[test]
 fn dirac_delta_values_and_integrals() {
     sagebrush_sym::err::install_quiet_hook();
     for (e, v) in [("dirac_delta(1)", "0"), ("dirac_delta(-2)", "0"), ("dirac_delta(1/3)", "0"), ("dirac_delta(pi)", "0"), ("dirac_delta(0)", "dirac_delta(0)")] {

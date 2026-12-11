@@ -1179,8 +1179,31 @@ class AlgebraicNumber:
             return self._q()
         gc = self._gaussian_coords()
         if gc is None:
-            return None
+            gc = self._gaussian_value()
+            if gc is None:
+                return None
         return _sage_expr._expr(gc[0]) + _sage_expr._expr(gc[1]) * _sage_expr.I
+
+    def _gaussian_value(self):
+        """[a, b] with this number a + b*I for rationals a, b, from its
+        minimal polynomial, whatever its generator (QQbar(2*I).sqrt() is
+        1 + I); else None.  A Gaussian rational with b != 0 has minimal
+        polynomial m2 x^2 + m1 x + m0 with -disc a rational square, and is
+        the one of a +- s I whose imaginary part has its sign."""
+        g = self._gen
+        if g is None or g.real:
+            # (its value is rational, or real and irrational)
+            return None
+        m = self._minpoly_coeffs()
+        if len(m) == 2:
+            return [_F(-m[0], m[1]), _F(0)]
+        if len(m) != 3:
+            return None
+        m0, m1, m2 = m
+        s = _rational_sqrt(_F(4 * m0 * m2 - m1 * m1, 4 * m2 * m2))
+        if s is None or s == 0:
+            return None
+        return [_F(-m1, 2 * m2), s if self.imag() > 0 else -s]
 
     # ---- algebra
     def _minpoly_coeffs(self):
