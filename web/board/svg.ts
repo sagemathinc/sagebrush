@@ -47,10 +47,13 @@ const EMOJI = /\p{Emoji_Presentation}|\uFE0F/u;
 // (a grapheme of code: its width, thousandths of the size, as Chrome draws it in the monospace font and its fallbacks
 //  (Noto Sans CJK, Noto Color Emoji): a CJK character a full em, a Hangul syllable 0.92 of one, an emoji 1.248; and
 //  whether it is known, ASCII or CJK (an emoji's font differs from system to system); another character a cell each, as before)
+//  (an emoji asked for as text, U+FE0E, or a syllable of conjoining jamo: drawn by the monospace font, a cell each, as
+//  before; skin tones not after an emoji they modify: each one an emoji of its own)
+const MODIFIER = /\p{Emoji_Modifier}/u, MODIFIED = /\p{Emoji_Modifier_Base}/u;
 function monoGlyph(g: string): { w: number; known: boolean } {
-  const c = g.codePointAt(0)!;
-  if (EMOJI.test(g)) return { w: 1248, known: false };
-  if (wide(c) && !emoji(c)) return { w: c >= 0xac00 && c <= 0xd7a3 ? 920 : 1000, known: true };
+  const c = g.codePointAt(0)!, cs = [...g];
+  if (EMOJI.test(g) && !g.includes("\uFE0E")) return { w: 1248 * Math.max(1, cs.filter((x, k) => MODIFIER.test(x) && !(k && MODIFIED.test(cs[k - 1]))).length + (MODIFIER.test(cs[0]) ? 0 : 1)), known: false };
+  if (wide(c) && !emoji(c) && !(c <= 0x115f && cs.length > 1)) return { w: c >= 0xac00 && c <= 0xd7a3 ? 920 : 1000, known: true };
   return { w: MONO * [...g].length, known: /^[\x20-\x7e]$/.test(g) };
 }
 interface Run { t: string; b?: boolean; i?: boolean; m?: boolean; math?: MathSvg }

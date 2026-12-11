@@ -186,6 +186,18 @@ if (process.env.UPDATE) console.log(JSON.stringify(got));
   const drawn = [...g.svg.matchAll(/monospace">(.*?)<\/tspan>/g)].map((m) => m[1]).filter((t) => t !== "x");
   check(JSON.stringify(drawn) === JSON.stringify(["𠮷𠮷𠮷𠮷𠮷", "𠮷", "日" + "\u3000".repeat(5), "\u3000日", "\u304B\u3099".repeat(5), "한한한한한", "\u3297\uFE0F".repeat(4), "😀".repeat(6), "😀".repeat(6), "⭕⭕⭕⭕", "⭕⭕⭕⭕"]), "code broken between graphemes, at its spaces only, at Chrome's widths: " + JSON.stringify(drawn));
   check(JSON.stringify(g.overflow) === JSON.stringify(["smile"]), "wide code drawn whole not said to be cut; emoji wrapped past a stadium's bottom, said: " + g.overflow.join(", "));
+  // (its second review, as Chrome draws them: Hangul syllables of conjoining jamo, a cell a jamo in the monospace font,
+  //  three to a line in a stadium's detail; watches asked for as text, U+FE0E, a cell each, four on a line; four skin
+  //  tones on their own, one grapheme drawn as four emoji, measured so, centered: all drawn whole, none said to be cut)
+  const h = boardSvg({ nodes: [
+    { id: "jamo", shape: "stadium", w: 108, h: 62, detail: "```\n" + "\u1112\u1161\u11AB".repeat(6) + "\n```" }, { id: "watch", shape: "stadium", w: 109, h: 38, text: "```\n" + "\u231A\uFE0E".repeat(4) + "\n```" },
+    { id: "tones", shape: "stadium", w: 104, h: 38, text: "```\n" + "\u{1F3FF}".repeat(4) + "\n```" },
+  ] });
+  const hd = [...h.svg.matchAll(/monospace">(.*?)<\/tspan>|<text x="([\d.]+)"/g)].map((m) => m[1] ?? m[2]);
+  check(JSON.stringify(hd.filter((t, k) => k % 2)) === JSON.stringify(["\u1112\u1161\u11AB".repeat(3), "\u1112\u1161\u11AB".repeat(3), "\u231A\uFE0E".repeat(4), "\u{1F3FF}".repeat(4)]) && !h.overflow.length, "conjoining jamo, text-style watches and lone skin tones wrapped as Chrome draws them, not said to be cut: " + JSON.stringify({ hd, overflow: h.overflow }));
+  // (the skin tones centered: their line starts where four emoji, 59.9 px, centered in the stadium's 104 start)
+  const tx = boardSvg({ nodes: [{ id: "tones", shape: "stadium", w: 104, h: 38, text: "```\n" + "\u{1F3FF}".repeat(4) + "\n```" }] }).svg.match(/<text x="([\d.]+)"/)[1];
+  check(Math.abs(Number(tx) - (52 - 59.9 / 2)) < 0.2, "four lone skin tones centered at their drawn width: " + tx);
 }
 
 // ---- test-xss's hostile boards ------------------------------------------------
