@@ -406,6 +406,34 @@ async function viaIo() {
   ok(S.subs.length === 2 && S.subs[1].subject === S.subs[0].subject, "lease (b): ...the same inbox is re-subscribed");
   wire.close();
 }
+// (R2-1) close() from the caller's own onStatus("disconnected"), on the lease's "io server disconnect": no reconnect
+{
+  let wire = null;
+  const { S, wire: w } = await wired({}, { onStatus: (s) => { if (s === "disconnected" && wire) wire.close(); } });
+  wire = w;
+  S.handler = () => null;
+  const p = pend(wire.request("fs.project-p", "exists", ["a"], { timeoutMs: 600_000 }));
+  await settle();
+  S.emit("disconnect", "io server disconnect"); await settle();
+  const e = await soon(p);
+  const held = wire._held();
+  ok(!S.connects && S.socket.connected === false && e?.code === "UNKNOWN_OUTCOME" && e.sent === true && held.pending === 0 && held.waiters === 0 && held.incoming === 0 && held.backoffs === 0,
+    "R2-1: close() from onStatus(\"disconnected\") on an \"io server disconnect\": no connect(), the request in flight ends at once (UNKNOWN_OUTCOME, sent true), nothing held",
+    { connects: S.connects, connected: S.socket.connected, e: e?.code, held });
+  const r = await soon(wire.ready());
+  ok(r?.code === "OFFLINE" && !S.has("info") && !S.has("disconnect"), "R2-1: ...and afterwards ready() is OFFLINE (closed), and no handler is left on the socket", r?.code);
+}
+// (R2-backlog) a refusal AFTER a successful sign-in (the renewed handshake is refused) stops the lease reconnect
+{
+  const { S, wire } = await wired();
+  S.emit("disconnect", "io server disconnect"); await settle();
+  ok(S.connects === 1, "R2-backlog: signed in, a server disconnect reconnects once", S.connects);
+  S.info({ error: "expired", code: "TOKEN_EXPIRED" }); await settle();
+  S.emit("disconnect", "io server disconnect"); await settle();
+  const r = await soon(wire.ready());
+  ok(S.connects === 1 && r?.code === "TOKEN_EXPIRED", "R2-backlog: ...then TOKEN_EXPIRED and its server disconnect: no further connect(), ready() is TOKEN_EXPIRED", { connects: S.connects, r: r?.code });
+  wire.close();
+}
 
 // ==== §3 chunked requests; §4 reassembled replies
 {

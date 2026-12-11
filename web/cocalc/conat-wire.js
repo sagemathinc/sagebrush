@@ -160,6 +160,8 @@ export function connectWire(o) {
     //  subscribed: dropped, so nothing is ever published before the subscription is acked, §2)
     if (Array.isArray(socket.sendBuffer)) socket.sendBuffer.length = 0;
     status("disconnected");
+    // (the caller may close() from its own onStatus: then close() has ended everything, and nothing reconnects)
+    if (closed) return;
     // (a request whose whole message wasn't published can't have run: it fails now, OFFLINE. One fully published
     //  keeps waiting: the responder retries its reply once we're back, so only its own deadline ends it.)
     for (const req of [...pending.values()]) if (!req.sentWhole()) req.lost("disconnected before the request was sent");
