@@ -214,6 +214,34 @@ async function openEntry({ writes = true, kv = memKv(), Bus } = {}) {
   t.store.close();
 }
 
+// Hide on a recovery copy: the offer goes, the copy stays (only a confirmation in the project deletes it); the next open
+// offers it again
+{
+  const kv = memKv();
+  const gone = new Drafts({ kv, project: PROJECT, path: PATH, tab: "gone-tab" });
+  await gone.startSession();
+  await gone.saved(docOf("saved elsewhere"), "sha-not-in-the-file", "placement-1");
+  const t = await openEntry({ kv });
+  await tick(100); await settle();
+  ok(/isn't in the project's file now/.test(textOf(t.dialogRoot)) && buttons(t.dialogRoot).map((b) => b.textContent).join("|") === "Save as copy…|Hide", "a recovery copy the file lacks is offered, with Save as copy and Hide");
+  await click(t.dialogRoot, "Hide");
+  ok(t.dialogRoot.children.length === 0 && (await kv.get(gone.recoveryKey))?.kind === "recovery", "Hide: the offer goes; the recovery copy itself is kept");
+  t.store.close();
+  const again = await openEntry({ kv });
+  await tick(100); await settle();
+  ok(/isn't in the project's file now/.test(textOf(again.dialogRoot)), "…so the next open offers it again");
+  again.store.close();
+}
+// no BroadcastChannel (blocked or missing): no tab is known to be open, so a closed tab's draft counts as closed
+{
+  const kv = memKv();
+  for (const [how, channel] of [["none", () => null], ["throws", () => { throw new Error("BroadcastChannel unavailable"); }]]) {
+    const d = await entryDrafts({ session: { projectId: PROJECT, since: 0 }, path: PATH, channel, kv, tab: "me" });
+    ok((await d.isLive("gone-tab")) === false && (await d.isLive("me")) === true, `no channel (${how}): another tab's draft counts as a closed tab's (offered); this tab is itself`);
+    d.close();
+  }
+}
+
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);
 process.exit(0);
