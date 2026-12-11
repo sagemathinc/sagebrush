@@ -209,3 +209,42 @@ for mode in ("rb", "r"):
     print(mode, f.readable(), f.writable())
     show("write " + mode, lambda: f.write(b"x" if mode == "rb" else "x"))
     f.close()
+print("== importlib.resources of a namespace package (#6554)")
+# (two directories of one namespace package: files() merges them, CPython's MultiplexedPath)
+import os, tempfile
+with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+    for root, rel, text in ((a, "marker.txt", "a"), (a, "sub/s.txt", "as"), (b, "marker.txt", "b"), (b, "b.txt", "bb"),
+                            (b, "sub/t.txt", "bt"), (b, "only_b/x.txt", "x")):
+        os.makedirs(os.path.dirname(os.path.join(root, "probe_ns", rel)), exist_ok=True)
+        with open(os.path.join(root, "probe_ns", rel), "w") as f:
+            f.write(text)
+    os.mkdir(os.path.join(a, "gone_ns"))
+    sys.path[:0] = [a, b, a]
+    clean = lambda s: str(s).replace(a, "A").replace(b, "B")
+    import probe_ns, gone_ns
+    p = importlib.resources.files("probe_ns")
+    print(type(p).__name__, p.name, p.is_dir(), p.is_file(), clean(repr(p)), type(importlib.resources.files(probe_ns)).__name__)
+    print([(c.name, type(c).__name__) for c in p.iterdir()])
+    print((p / "marker.txt").is_file(), (p / "marker.txt").read_text(), (p / "b.txt").read_text(), clean(p / "only_b"))
+    print(type(p / "sub").__name__, [c.name for c in (p / "sub").iterdir()], p.joinpath("sub/t.txt").read_text(),
+          p.joinpath("sub", "s.txt").read_text(), (p / "sub" / "t.txt").read_text())
+    print(clean(p / "nope"), (p / "nope").is_file(), clean(p.joinpath("nope", "x")), clean(p.joinpath("./marker.txt")),
+          clean(p.joinpath("../probe_ns/marker.txt")), p.joinpath() is p, p == importlib.resources.files("probe_ns"))
+    for name in ("read_bytes", "read_text", "open"):
+        try:
+            getattr(p, name)()
+        except FileNotFoundError as e:
+            print(name, "FileNotFoundError", clean(e))
+    try:
+        p.joinpath("")
+    except StopIteration as e:
+        print("joinpath ''", type(e).__name__, e.args)
+    with importlib.resources.as_file(p) as d:
+        print(type(d).__name__, d.name, [x.name for x in sorted(d.iterdir())], (d / "marker.txt").read_text(),
+              [x.name for x in sorted((d / "sub").iterdir())], (d / "only_b" / "x.txt").read_text())
+    print(os.path.exists(d))
+    with importlib.resources.as_file(p / "b.txt") as f:
+        print(f == p / "b.txt")
+    os.rmdir(os.path.join(a, "gone_ns"))
+    show("no directory", lambda: importlib.resources.files("gone_ns"))
+    del sys.path[:3]

@@ -210,3 +210,17 @@ rb True False
 write rb ! UnsupportedOperation write
 r True False
 write r ! UnsupportedOperation not writable
+== importlib.resources of a namespace package (#6554)
+MultiplexedPath probe_ns True False MultiplexedPath('A/probe_ns', 'B/probe_ns') MultiplexedPath
+[('b.txt', 'PosixPath'), ('marker.txt', 'PosixPath'), ('only_b', 'PosixPath'), ('sub', 'MultiplexedPath')]
+True a bb B/probe_ns/only_b
+MultiplexedPath ['s.txt', 't.txt'] bt as bt
+A/probe_ns/nope False A/probe_ns/nope/x A/probe_ns/marker.txt A/probe_ns/../probe_ns/marker.txt True False
+read_bytes FileNotFoundError MultiplexedPath('A/probe_ns', 'B/probe_ns') is not a file
+read_text FileNotFoundError MultiplexedPath('A/probe_ns', 'B/probe_ns') is not a file
+open FileNotFoundError MultiplexedPath('A/probe_ns', 'B/probe_ns') is not a file
+joinpath '' StopIteration ()
+PosixPath probe_ns ['b.txt', 'marker.txt', 'only_b', 'sub'] a ['s.txt', 't.txt'] x
+False
+True
+no directory ! FileNotFoundError MultiplexedPath must contain at least one path
