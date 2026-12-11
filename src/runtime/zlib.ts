@@ -3,7 +3,7 @@
 // no compression), crc32 and adler32; base64 and hex for binascii.  Enough
 // for scipy.io.loadmat's compressed MATLAB arrays and for base64 data.
 
-import { T, PyBytes, raise, objectType, tuple, typeName, withExport } from "./object";
+import { T, PyBytes, raise, objectType, tuple, typeName, typeOf, withExport } from "./object";
 import { newBuiltinModule, importModule } from "./modules";
 import { ARRAY_LIMITS } from "./numpy";
 import * as Ty from "./types";
@@ -644,7 +644,8 @@ export class PyDecompress {
 /** zdict's bytes, read as zlib reads a buffer when it needs it: any C-contiguous buffer (a class's __buffer__ too),
  *  else CPython's errors (BufferError, ValueError for a released memoryview, TypeError). */
 function zdictBytes(zdict: any): Uint8Array {
-  if (zdict instanceof PyBytes) return bytesOf(zdict);
+  // (a bytes or bytearray itself; a subclass's own __buffer__ is its buffer, through _zdict)
+  if (typeOf(zdict) === T.bytes || typeOf(zdict) === T.bytearray) return bytesOf(zdict);
   return bytesOf(callObj(getattr(importModule("_zlib_stream"), "_zdict"), [zdict]));
 }
 

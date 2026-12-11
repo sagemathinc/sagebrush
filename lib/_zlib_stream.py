@@ -55,7 +55,7 @@ def _zdict(zdict):
     # (zdict's bytes, as zlib's dictionary reads its buffer when it needs it: a class's __buffer__ (PEP 688) too, then
     # _buffer's errors, and a released memoryview's ValueError)
     exporter = getattr(type(zdict), "__buffer__", None)
-    if exporter is not None and not isinstance(zdict, (bytes, bytearray, memoryview)):
+    if exporter is not None and type(zdict) not in (bytes, bytearray, memoryview):
         zdict = exporter(zdict, 0)
     return _buffer(zdict)
 
