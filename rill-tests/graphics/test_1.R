@@ -73,3 +73,6 @@ plot(pan = 1, 1:3)
 print(tryCatch(plot(x = stop("forced x"), y = 4:6, y = 7:9), error = conditionMessage))
 print(tryCatch(plot(x = {cat("forced x\n"); 1:3}, y = 4:6, y = 7:9), error = conditionMessage))
 print(tryCatch(plot(x = stop("X"), 1:3, y = 2, z = 1, z = 2), error = conditionMessage))
+#-- plot-asis
+plot(I(1:3)); cat("ok\n")
+plot(I(c(2, 5, 3)), I(1:3)); x <- I(1:3); plot(x, type = "l"); cat("ok2\n")

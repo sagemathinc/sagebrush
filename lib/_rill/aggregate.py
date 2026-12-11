@@ -133,7 +133,14 @@ def aggregate(sess, call, args):
                 fun_value = force_arg(sess, fun)
                 if isinstance(fun_value, RVector) and fun_value.type == "character":
                     raise NotSupported("aggregate() of a data frame by a formula with FUN given as a string")
-                rest = [(n, fun_value if v is fun else v) for n, v in rest]
+                # (and matched as aggregate.data.frame's match.fun matches it, before the formula's terms are
+                # touched, R 4.5.3: FUN = 1 is "'1' is not a function, character or symbol" though the formula names
+                # a column that doesn't exist, and a name bound to a value that isn't a function is looked up as a
+                # function, so mean <- 3; FUN = mean is still mean)
+                from .values import RBuiltin
+                head = Lang(sym("aggregate.data.frame"), call.args)
+                resolved = RBuiltin(_fun(sess, _Path("aggregate.data.frame", head), fun, forced=fun_value))
+                rest = [(n, resolved if v is fun else v) for n, v in rest]
             by = force_arg(sess, got["by"])
             if is_formula(by):
                 return _formula_method(sess, call, by, [("data", x)] + [(n, v) for n, v in rest if v is not got["by"]])
@@ -155,13 +162,14 @@ def aggregate(sess, call, args):
 
 # ---------------------------------------------------------------- FUN
 
-def _fun(sess, path, v):
-    """match.fun(FUN): the builtin's name."""
+def _fun(sess, path, v, forced=MISSING):
+    """match.fun(FUN): the builtin's name (forced: FUN's value when the caller has already forced it, so it isn't
+    evaluated twice)."""
     from .eval import _later
     if v is MISSING:
         raise _error('argument "FUN" is missing, with no default', path.head, path.frames("match.fun"))
     from .values import RBuiltin, RClosure
-    val = force_arg(sess, v)
+    val = force_arg(sess, v) if forced is MISSING else forced
     if isinstance(val, RClosure):
         # (a function written in R: aggregate() doesn't call one yet)
         raise NotSupported("aggregate(FUN =) of a function written in R")

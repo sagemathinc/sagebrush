@@ -920,8 +920,15 @@ def _calendar_seq(a, b, months, n, unit="month"):
         # element whose field passes the integer range is NA with a coercion warning in R 4.5.3, from 2020-01-31 by
         # "715827883 quarters" the second, with length.out or with a to that makes two. Refused here, never an
         # overflowed date)
-        if n and max(abs(field + i * step) for i in ((1 - n, 0) if backward else (0, n - 1))) > 2147483647:
+        if not n:
+            return
+        ends = (1 - n, 0) if backward else (0, n - 1)
+        if max(abs(field + i * step) for i in ends) > 2147483647:
             raise NotSupported("seq.Date() with a calendar step past the integer range")
+        # (nor past the integer year: R holds the year as an integer too, so a date whose year passes it is NA,
+        # R 4.5.3: from as.Date(784352270706) by "quarter" the second and third are NA)
+        if any(not -2147481747 <= (start + i * months) // 12 <= 2147483647 for i in ends):
+            raise NotSupported("seq.Date() with a calendar step past the integer year range")
 
     check(n, a is None)
 

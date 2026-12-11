@@ -684,6 +684,14 @@ def _matrix(sess, call, x, use, method, cor):
     from .mat import dims
     from .values import RList
     d = dims(x)
+    # (R's own errors come before any refusal, so they stay catchable, R 4.5.3: a character matrix is "'x' must be
+    # numeric" in cor() and cov()'s check "is.numeric(x) || is.logical(x) is not TRUE"; then a missing value with
+    # use = "all.obs" is "missing observations in cov/cor", whatever the method)
+    plain = d is not None and not set(x.attrs) - {"dim", "dimnames"}
+    if plain and x.type == "character":
+        raise RError("'x' must be numeric" if cor else "is.numeric(x) || is.logical(x) is not TRUE", call)
+    if plain and x.type in ("logical", "integer", "double") and use == "all.obs" and any(e is None or e != e for e in x.data):
+        raise RError("missing observations in cov/cor", call)
     if d is None or x.type not in ("logical", "integer", "double") or set(x.attrs) - {"dim", "dimnames"}:
         raise NotSupported("cor() and cov() of this kind of matrix")
     if method != "pearson":

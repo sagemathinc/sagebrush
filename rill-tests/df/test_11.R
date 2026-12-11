@@ -294,3 +294,8 @@ aggregate(y ~ (if (TRUE) g else (0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 + 0 +
 df <- data.frame(len = c(1, 2, 3, 4), supp = c("a", "a", "b", "b"))
 print(aggregate(df, len ~ ., FUN = mean)); print(aggregate(df, len ~ supp, mean)); print(aggregate(df, by = len ~ supp, FUN = mean))
 print(aggregate(x = df, len ~ supp, FUN = mean)); print(df |> aggregate(len ~ supp, FUN = mean))
+#-- aggregate-by-formula-fun-matched-first
+d <- data.frame(y = 1:2, g = c("a", "a"))
+print(tryCatch(aggregate(d, missing_y ~ g, FUN = 1), error = conditionMessage))
+print(tryCatch(aggregate(d, {cat("term\n"); y} ~ g, FUN = 1), error = conditionMessage))
+mean <- 3; print(aggregate(d, y ~ g, FUN = mean))

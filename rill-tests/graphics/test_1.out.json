@@ -197,6 +197,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"formal argument \\\"y\\\" matched by multiple actual arguments\"\n[1] \"formal argument \\\"y\\\" matched by multiple actual arguments\"\n[1] \"X\"\n"
+  },
+  {
+   "id": "plot-asis",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ok\nok2\n"
   }
  ],
  "file": "rill-tests/graphics/test_1.R",
