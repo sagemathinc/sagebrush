@@ -10,6 +10,7 @@ NotImplementedError when called.
 """
 
 import _sage_expr as _E
+from abc import ABCMeta as _ABCMeta
 
 _COVERED = ("symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, "
             "subs and Matrix (jacobian, subs, NumPy arrays)")
@@ -1351,18 +1352,7 @@ class Symbol(Expr):
         self.name = name
 
 
-class _RationalType(type):
-    """Rational's type: an Integer is a Rational too, as SymPy's Integer is
-    a subclass of its Rational (Integer here is an int)."""
-
-    def __instancecheck__(cls, x):
-        return cls is Rational and isinstance(x, Integer) or type.__instancecheck__(cls, x)
-
-    def __subclasscheck__(cls, c):
-        return cls is Rational and isinstance(c, type) and issubclass(c, Integer) or type.__subclasscheck__(cls, c)
-
-
-class Rational(Expr, metaclass=_RationalType):
+class Rational(Expr, metaclass=_ABCMeta):
     """The exact rational number p/q, as SymPy's Rational: p and q may be
     integers, floats (taken exactly, so Rational(0.1) is
     3602879701896397/36028797018963968) or strings ("1/3", "0.1"); q=None
@@ -1405,7 +1395,8 @@ class Rational(Expr, metaclass=_RationalType):
             raise NotImplementedError("Rational(%s, 0) (SymPy's %s) is not part of Sagebrush's sympy, which covers %s"
                                       % (p, "nan" if num == 0 else "zoo", _COVERED))
         r = num / den
-        return Integer(int(r)) if r.denominator == 1 else _rational(_sr(r))
+        # (a subclass's instance for a subclass, an Integer for an integer value, as SymPy's)
+        return Integer(int(r)) if r.denominator == 1 else _rational(_sr(r), cls)
 
     def __init__(self, *args, **kwds):
         pass  # (made by __new__ or _rational)
@@ -1421,10 +1412,20 @@ class Rational(Expr, metaclass=_RationalType):
     numerator = p
     denominator = q
 
+    def __reduce__(self):
+        # (copied and pickled as its p and q, as SymPy's: __new__ needs them)
+        return (type(self), (self.p, self.q))
 
-def _rational(e):
-    """A Rational for engine rational number e (not an integer)."""
-    r = object.__new__(Rational)
+
+# (an Integer is a Rational too, as SymPy's Integer is a subclass of its Rational; Integer here is an int, so it
+# is registered: an ABC, so a subclass can also derive from abc.ABC, as with SymPy's)
+Rational.register(Integer)
+
+
+def _rational(e, cls=None):
+    """A Rational (or an instance of subclass cls) for engine rational
+    number e (not an integer)."""
+    r = object.__new__(cls or Rational)
     r._e = e
     return r
 

@@ -627,6 +627,35 @@ print(Rational(3, 4) == Rational(6, 8), hash(Rational(3, 4)) == hash(Rational(6,
   ].join("\n"));
 });
 
+test("sympy: a Rational copies and pickles, a subclass of Rational (with abc.ABC too) makes its own instances, as SymPy 1.14 (#5172)", () => {
+  const out = py(`
+import copy, pickle
+from abc import ABC
+from sympy import Rational, Integer
+for r in (Rational(2, 3), Integer(2) / 3, Rational(-5, 7)):
+    print(copy.copy(r), copy.deepcopy(r), [pickle.loads(pickle.dumps(r, protocol=k)) for k in range(2, 6)], type(copy.copy(r)).__name__, copy.deepcopy(r) == r, pickle.loads(pickle.dumps(r)).p)
+class R(Rational):
+    pass
+x = R(2, 3)
+print(isinstance(x, R), type(x).__name__, isinstance(x, Rational), x, x.p, x.q, type(R(4, 2)).__name__, R(4, 2), isinstance(Integer(2), R), issubclass(Integer, R), issubclass(R, Rational))
+y = copy.deepcopy(x); z = pickle.loads(pickle.dumps(x))
+print(type(y).__name__, y, type(z).__name__, z, type(x + 1).__name__)
+class S(Rational, ABC):
+    pass
+s = S(2, 3)
+print(isinstance(s, S), type(s).__name__, s, isinstance(s, Rational), isinstance(Integer(2), Rational), issubclass(Integer, Rational), issubclass(int, Rational), isinstance(2, Rational), isinstance(True, Rational))
+`);
+  assert.equal(out, [
+    "2/3 2/3 [2/3, 2/3, 2/3, 2/3] Rational True 2",
+    "2/3 2/3 [2/3, 2/3, 2/3, 2/3] Rational True 2",
+    "-5/7 -5/7 [-5/7, -5/7, -5/7, -5/7] Rational True -5",
+    "True R True 2/3 2 3 Integer 2 False False True",
+    "R 2/3 R 2/3 Rational",
+    "True S 2/3 True True True False False False",
+    "",
+  ].join("\n"));
+});
+
 test("sympy: sympify of a string (numbers, symbols, + - * / ** ^, parentheses; rational=True) and comparisons of numbers, as SymPy 1.14", () => {
   const out = py(`
 from sympy import sympify, Rational, Float, Integer, Symbol, diff
