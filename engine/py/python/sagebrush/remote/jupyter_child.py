@@ -280,6 +280,11 @@ class JupyterKernel:
         self.send({"id": rid, "start": True})
         t0 = time.perf_counter()
         try:
+            if self.proc is None:
+                # (no kernel: the last start, after it exited, failed (#4291): started again now, or said again)
+                self.start()
+                self.send({"out": "(a new Jupyter kernel was started: earlier variables are gone)\n", "stream": "stderr",
+                           "id": rid})
             was = self._exited()
             if was is not None:
                 # (it exited since the last run: a cell's os._exit, a crash; a new one, said, and this run goes on)
