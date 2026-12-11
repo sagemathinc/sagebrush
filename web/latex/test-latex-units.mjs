@@ -1313,6 +1313,18 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   //  text alone: still read)
   const oldRead = B.bblFor(["\\cite{x}\\bibliography{refs}"], (nm) => nm === "refs.bib" ? '@misc{x,title="X"}\n' : undefined);
   check("bib-bblfor-text-read", oldRead !== null && /\\bibitem\{x\}\s*X\./.test(oldRead.bbl), oldRead);
+  // (#5735: a field given twice in an entry, whatever its case, keeps its first value, as BibTeX does ("I'm ignoring x's
+  //  extra "title" field"), and the fields after the repeat are still read; an @string given twice is the later one)
+  const dup = B.parseBib('@string{s = "One"}\n@string{s = "Two"}\n@article{x,author={Jane Doe},title={First},Title={Second},journal=s,year={2020},year=1999,note={N}}\n');
+  const df = dup.entries.get("x")?.fields;
+  check("bib-repeated-field-first-wins", df?.get("title") === "First" && df?.get("year") === "2020" && df?.get("journal") === "Two" && df?.get("note") === "N", df && [...df]);
+  const dupBbl = B.bibToBbl(["@article{x,author={Jane Doe},title={First},title={Second},journal={Journal},year={2020}}\n"], { all: false, keys: ["x"] });
+  check("bib-repeated-field-bbl", /\\newblock First\./.test(dupBbl) && !/Second/.test(dupBbl), dupBbl);
+  // (#10123 review: only A-Z is folded, as BibTeX does; a field named with the Kelvin sign K (U+212A) is another field,
+  //  before or after booktitle, so booktitle's value is used: "In {\em Proceedings}")
+  const kelvin = B.bibToBbl(["@inproceedings{x,author={Jane Doe},title={Title},boo\u212Atitle={Extra},booktitle={Proceedings},year=2020}\n"
+    + "@inproceedings{y,author={Jane Roe},title={Title},booktitle={Proceedings},boo\u212Atitle={Extra},year=2021}\n"], { all: false, keys: ["x", "y"] });
+  check("bib-field-name-ascii-fold", (kelvin.match(/In \{\\em Proceedings\}/g) ?? []).length === 2 && !/Extra/.test(kelvin), kelvin);
   // (names, as BibTeX splits them)
   const np = (n) => { const p = B.nameParts(n); return [p.first, p.von, p.last, p.jr].join("|"); };
   check("bib-names", np("Charles Louis Xavier Joseph de la Vall{\\'e}e Poussin") === "Charles Louis Xavier Joseph|de la|Vall{\\'e}e Poussin|"
