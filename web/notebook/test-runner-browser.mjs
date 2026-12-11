@@ -136,7 +136,8 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
   };
   const workers = (obj, runner) => id(propOf(obj, "WorkerKernel")?.value, "WorkerKernel") && id(propOf(obj, "RunnerWorker")?.value, runner);
   // (texSandbox and AppTexWorker are declared at the script's top level, a const and a class, and never written; the
-  // selector is a plain arrow (not async: a Promise is truthy, where null turns Run off), and every use calls it)
+  // selector is a plain arrow (not async: a Promise is truthy, where null turns Run off), and every use calls it and
+  // hands its value straight to a call (latexBoot, mountTex), never gated again)
   page.tex = (all) => {
     if (!all) return false;
     const parent = new Map(all.map(({ n, parent }) => [n, parent]));
@@ -150,7 +151,7 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
       imports(all, "desktopApp", /^\.\/desktop-app\.ts$/) &&
       cls.length === 1 && cls[0].type === "ClassDeclaration" && top(cls[0]) &&
       !all.some(({ n }) => (n.type === "AssignmentExpression" && binds(n.left, "AppTexWorker")) || (n.type === "UpdateExpression" && id(n.argument, "AppTexWorker"))) &&
-      uses.length > 0 && uses.every((u) => { const p = parent.get(u); return p?.type === "CallExpression" && p.callee === u && p.arguments.length === 0; });
+      uses.length > 0 && uses.every((u) => { const p = parent.get(u); const g = parent.get(p); return p?.type === "CallExpression" && p.callee === u && p.arguments.length === 0 && g?.type === "CallExpression" && g.arguments.includes(p); });
   };
   const board = {
     gate: (all) => !!all && gateOk(all, onlyDecl(all, "runnerHere"), (x) => not(x, (a) => id(a, "TAURI"))) && imports(all, "RUNNER_BROWSER", /^\.\.\/notebook\/runner-browser\.js$/) && !reads(all, "userAgentData"),
@@ -194,7 +195,8 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
   const { decl: pTexDecl, tex: pTex, app: pTexApp, appProp: pTexAppProp, runnerProp: pTexRunnerWorker } = texNodes(pageSrc), pTexAppWorker = pTexAppProp.value;
   const pTexStmt = at(pageSrc, false, (n) => n.type === "VariableDeclaration" && n.declarations.some((d) => id(d.id, "texSandbox")), "texSandbox's statement");
   const pTexClass = at(pageSrc, false, (n) => n.type === "ClassDeclaration" && id(n.id, "AppTexWorker"), "class AppTexWorker");
-  const pTexBoot = at(pageSrc, false, (n) => n.type === "CallExpression" && id(n.callee, "latexBoot"), "latexBoot(...)").arguments[1];
+  // (a texSandbox() handed to a call, found by the selector, so the callee's own name (an import alias) never matters)
+  const pTexBoot = at(pageSrc, false, (n) => n.type === "CallExpression" && n.arguments.some((a) => a.type === "CallExpression" && id(a.callee, "texSandbox")), "a call given texSandbox()").arguments.find((a) => a.type === "CallExpression" && id(a.callee, "texSandbox"));
   // (both keys quoted in the page: the check still holds, and the desktop branch's plain RunnerWorker is still refused)
   const quotedSrc = ((src) => { const q = texNodes(src); return splice(splice(src, q.appProp, '"RunnerWorker": AppTexWorker'), q.runnerProp, '"RunnerWorker": RunnerWorker'); })(pageSrc);
   const qTex = texNodes(quotedSrc);
@@ -252,7 +254,8 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
     ["the LaTeX editor's AppTexWorker declared only inside if (desktopApp()) { ... }", page.tex, P(splice(pageSrc, pTexClass, "if (desktopApp()) {\n" + text(pageSrc, pTexClass) + "\n}")), false],
     ["the LaTeX editor's AppTexWorker updated (AppTexWorker++)", page.tex, P(after(pageSrc, pTexClass, "\nAppTexWorker++;")), false],
     ["the LaTeX editor's selector declared with let", page.tex, P(splice(pageSrc, pTexStmt, text(pageSrc, pTexStmt).replace(/^const\b/, "let"))), false],
-    ["the LaTeX editor's boot given the selector, not its classes (latexBoot(ws, texSandbox, ...))", page.tex, P(splice(pageSrc, pTexBoot, "texSandbox")), false],
+    ["the LaTeX editor given the selector, not its classes (texSandbox uncalled)", page.tex, P(splice(pageSrc, pTexBoot, "texSandbox")), false],
+    ["the LaTeX editor given its classes only by RUNNER (RUNNER ? texSandbox() : null), never AppTexWorker", page.tex, P(splice(pageSrc, pTexBoot, "RUNNER ? texSandbox() : null")), false],
     ["the LaTeX editor's keys both quoted (\"RunnerWorker\": ...)", page.tex, P(quotedSrc), true],
     ["the LaTeX editor's keys both quoted, the desktop branch taking the browser's RunnerWorker", page.tex, P(splice(quotedSrc, qTex.app.consequent, '{ WorkerKernel, "RunnerWorker": RunnerWorker }')), false],
     ["the board's runnerHere in a declaration list after another name", board.gate, B(before(boardSrc, bHereDecl, "runnerFlag = 1, ")), true],
