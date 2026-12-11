@@ -54,3 +54,17 @@ t("expression and callable", lambda: jacobian([x^2, f], [x]))
 t("callable vector gradient", lambda: g.gradient([]))
 t("row matrix", lambda: jacobian(matrix([[x^2, x*y]]), [x, y]))
 t("column matrix", lambda: jacobian(matrix([[x^2], [x*y]]), [x, y]))
+# the final review (audit B1409): a zero derivative ends the differentiation, a 0 x 0 matrix is no function,
+# a ring element that is no expression beside an expression
+q = PolynomialRing(QQ, 'q').gen()
+t("a constant rational function, a millionth derivative", lambda: (q/q).derivative(1000000))
+t("counts that add up", lambda: (1/(q + 1)).derivative(1, 1))
+def kind(f):
+    try:
+        f()
+        return "no error"
+    except Exception as ex:
+        return type(ex).__name__
+t("a 0 x 0 matrix", lambda: kind(lambda: jacobian(matrix(SR, 0, 0), [x])))
+h = PolynomialRing(GF(5), 'x').gen()
+t("GF(5)[x] beside an expression", lambda: kind(lambda: jacobian([h^5 + h^4, x*y], [h])))

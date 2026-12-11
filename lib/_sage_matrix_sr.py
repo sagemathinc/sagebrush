@@ -502,6 +502,10 @@ def _jacobian_entry(g, x):
     from _sage_lang import SymbolicFunction
     if isinstance(g, Vector) or isinstance(g, SymbolicFunction) and g._vec:
         raise TypeError("base_ring (=%s) must be a ring or a semiring" % (g.parent(),))
+    if isinstance(g, Matrix):
+        # (a matrix that is not a row or a column is no function: refused, as on Sage's
+        # 0 x 0 matrix, not differentiated entrywise)
+        raise TypeError("a %d x %d matrix is not a function of a Jacobian" % (g.nrows(), g.ncols()))
     if isinstance(g, SymbolicFunction):
         if isinstance(x, str):
             raise TypeError("no canonical coercion from <class 'str'> to %s" % (g.parent(),))
@@ -581,14 +585,15 @@ def jacobian(f, v):
                     o.append(SymbolicFunction(e, args))
                 else:
                     # (a ring element's derivative is not made callable, but is
-                    # an expression, as in Sage, when it can be one)
-                    try:
-                        o.append(_norm(_sr(e)))
-                    except TypeError:
-                        o.append(e)
+                    # an expression, as in Sage; one that can't be is its TypeError)
+                    o.append(_norm(_sr(e)))
             out.append(o)
         return Matrix(S.SR, out) if args is not None else S.matrix(out)
     if all(hasattr(e, "_s") for r in rows for e in r):
         return _sr_matrix(rows, len(vs))
-    # (ring elements' derivatives: the matrix's ring found from its entries)
-    return S.matrix(rows)
+    if all(not hasattr(e, "_s") for r in rows for e in r):
+        # (ring elements' derivatives only: the matrix's ring found from its entries)
+        return S.matrix(rows)
+    # (ring elements beside expressions: each one an expression, which a ring element of another
+    # kind (GF(5)[x]'s) refuses with Sage's TypeError, rather than kept in a matrix over SR)
+    return _sr_matrix([[_norm(_sr(e)) for e in r] for r in rows], len(vs))

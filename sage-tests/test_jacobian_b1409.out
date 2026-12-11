@@ -54,3 +54,7 @@ row matrix [2*x   0]
 [  y   x]
 column matrix [2*x   0]
 [  y   x]
+a constant rational function, a millionth derivative 0
+counts that add up 2/(q^3 + 3*q^2 + 3*q + 1)
+a 0 x 0 matrix TypeError
+GF(5)[x] beside an expression TypeError

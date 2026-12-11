@@ -391,29 +391,33 @@ class FractionFieldElement:
             (2/(x^3 + 3*x^2 + 3*x + 1), 2/(x^3 + 3*x^2 + 3*x + 1), 1/x)
         """
         # (one derivative at a time: a count after a variable takes it that
-        # many times, a count alone the generator's, as in Sage)
+        # many times, a count alone the generator's, as in Sage; the steps
+        # kept as (variable, count) pairs, never listed one by one, and none
+        # taken once the function is zero: (p/p).derivative(10^6) is 0 at once)
         steps, last = [], None
         for a in args or (None,):
             if isinstance(a, int) and not isinstance(a, bool):
                 if a < 0:
                     raise ValueError("derivative counts must be nonnegative")
                 if last is not None:
-                    if a:
-                        steps.extend([last] * (a - 1))
-                    else:
-                        steps.pop()  # (x, 0: not at all)
+                    steps[-1][1] += a - 1
                 elif not steps:
-                    steps.extend([()] * a)
+                    steps.append([(), a])
+                elif len(steps) == 1 and steps[0][0] == ():
+                    steps[0][1] += a  # (counts alone add up: derivative(1, 1) is the second, as Sage's)
                 elif a:
                     raise ValueError("a derivative count must follow a variable")
                 last = None
             else:
                 last = () if a is None else (a,)
-                steps.append(last)
+                steps.append([last, 1])
         f = self
-        for v in steps:
-            n, d = f._num, f._den
-            f = FractionFieldElement(n.derivative(*v) * d - n * d.derivative(*v), d * d)
+        for v, k in steps:
+            for _ in range(k):
+                n, d = f._num, f._den
+                if not n:
+                    return f
+                f = FractionFieldElement(n.derivative(*v) * d - n * d.derivative(*v), d * d)
         return f
 
     diff = derivative
