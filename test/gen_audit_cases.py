@@ -66,3 +66,14 @@ def sent_list():
     try: g.send(5)
     except AttributeError as e: return str(e)
 show("6 stored value, not instance metadata", lambda: (next(delegate(Meta())), StopIteration(5).value, 'value' in vars(StopIteration(5)), sent_list()))
+import copy, pickle
+def copies():
+    e = StopIteration(4)
+    e.value = 9
+    e.note = 'n'
+    d = StopIteration(4)
+    del d.value
+    class S(StopIteration): pass
+    return (copy.copy(StopIteration(4)).value, copy.deepcopy(StopIteration(4)).value, pickle.loads(pickle.dumps(StopIteration(4))).value,
+            StopIteration(4).__reduce__(), copy.copy(e).value, copy.copy(e).note, e.__reduce__()[1:], d.value, type(copy.deepcopy(S(5))).__name__, copy.deepcopy(S(5)).value)
+show("6 value through copy and pickle", copies)

@@ -312,14 +312,6 @@ export function yieldFrom(x: any): any {
     next(v: any) {
       if (v !== undefined && v !== null) return step(() => Obj.callObj(Obj.getattr(target, "send"), [v]));
       if (it instanceof O.ProtoIter) return step(() => it.nx(it.o));
-      // (a list's or tuple's own iterator, which never raises: stepped directly, a long list's delegation at the
-      // speed of the native yield*)
-      if (plain) {
-        const r = it.$next();
-        if (r !== Obj.DONE) return { done: false, value: r };
-        adaptor.live = false;
-        return { done: true, value: null };
-      }
       return step(() => {
         O.lastStop.e = null;
         const r = it.$next();

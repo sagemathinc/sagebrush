@@ -19,3 +19,4 @@ tuple iterator type ('tuple_iterator', 'tuple_iterator', 'list_iterator')
 5 value property ('stored', 'stored', 'changed')
 5 value property, thrown in 'stored'
 6 stored value, not instance metadata ('payload', 5, False, "'list_iterator' object has no attribute 'send'")
+6 value through copy and pickle (4, 4, 4, (<class 'StopIteration'>, (4,)), 4, 'n', ((4,), {'note': 'n'}), None, 'S', 5)

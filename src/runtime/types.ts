@@ -1429,7 +1429,15 @@ exc("StopIteration", Exception, (c) => {
     self.$value = args.length ? args[0] : null;
     return null;
   });
-  getset(c, "value", (o: any) => o.$value ?? null, (o: any, v: any) => void (o.$value = v));
+  // (deleting it sets it to None, as CPython's T_OBJECT member does)
+  getset(c, "value", (o: any) => o.$value ?? null, (o: any, v: any) => void (o.$value = v), (o: any) => void (o.$value = null));
+  // (reduced as BaseException.__reduce__ reduces it: its type and args, then its instance dict when it has entries
+  // other than args; a copy or an unpickled one rebuilt by __init__, which sets its value from args, as CPython's)
+  method(c, "__reduce__", (self: any) => {
+    const state = new PyDict();
+    for (const [k, v] of instanceDict(self).$m) if (dictKeyOf(instanceDict(self), k) !== "args") dictSet(state, dictKeyOf(instanceDict(self), k), v);
+    return state.$m.size === 0 ? tuple([typeOf(self), self.args]) : tuple([typeOf(self), self.args, state]);
+  });
 });
 exc("StopAsyncIteration", Exception);
 const ArithmeticError = exc("ArithmeticError", Exception);
