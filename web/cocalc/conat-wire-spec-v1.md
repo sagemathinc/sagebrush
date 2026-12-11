@@ -1,8 +1,8 @@
 # Sagebrush page <-> CoCalc fs: wire spec v1 (Dec 11 2026)
 
 Provenance: written by CoCalc's side of the pilot from cocalc-ai @ 88f576c170 (`src/packages/conat`) and sent to
-Sagebrush on Dec 11 2026. The text below the rule is the spec as bundled here: its sha256 (the UTF-8 body after the
-rule's line) is b24e7dfbf9313cb115e2391f77ecb530ef2430e1727a461fb573c2015a2ebe30. As relayed, the message's own digest had the prefix 528ad0ca12f6bbbb; the two differ
+Sagebrush on Dec 11 2026. The text below the rule is the spec as bundled here: its sha256 (the UTF-8 text after the
+first rule, up to the v1 clarifications) is b24e7dfbf9313cb115e2391f77ecb530ef2430e1727a461fb573c2015a2ebe30. As relayed, the message's own digest had the prefix 528ad0ca12f6bbbb; the two differ
 because the relay reformatted it (the sender's attribution line removed, markdown layout). The content is the
 contract `web/cocalc/conat-wire.js` implements. Items marked **[PAGE, allowlist PR]** land in CoCalc's
 allowlist PR (target Dec 12) and are pinned there; later changes come as a new spec version.
@@ -113,3 +113,20 @@ cocalc-ai CI gets a test-only reference client written to this spec. It runs aga
 - a dropped or out-of-order chunk;
 - a mid-message timeout;
 - every allowed call, and refusal of the rest.
+
+---
+
+## v1 clarifications (pinned by CoCalc's side, Dec 11 2026)
+
+- **Subscriptions:** a page may subscribe to `P`, or to any subject starting with `P.`, where `P` is its
+  `page_reply_prefix`. Wildcards are allowed only after `P.`. It is never an exact `{P, P.*}` check, so §2's
+  `P.<id>.*` is allowed.
+- **Trash removal (§5):** `unlink` and `rm` with `{recursive: true}` are allowed ONLY for paths strictly under
+  `.local/share/sagebrush/trash/`, never the trash folder itself. Any other `rm` is `EACCES`.
+- **Lease expiry:** at the page token's `exp` the host calls `socket.disconnect(true)`, then closes the transport.
+  - The client usually sees `"io server disconnect"`. socket.io does not reconnect on that reason, so the client calls
+    `socket.connect()` itself, with the current token.
+  - If the disconnect packet is lost, the client sees `"transport close"`, and socket.io reconnects on its own. The
+    client must not connect a second time.
+  - Either way the handshake auth must be the function form, `auth: (cb) => cb({bearer: token()})`, so every
+    reconnect carries the current token. After either reason, the same inbox is re-subscribed on the re-sent `"info"`.

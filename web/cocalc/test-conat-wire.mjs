@@ -172,8 +172,9 @@ async function wired(opts = {}, wireOpts = {}) {
   let made = null;
   const fake = fakeServer();
   connectWire({ connectUrl: "https://h.example.test/p/", token: () => "T1", io: (origin, o) => { made = { origin, o }; return fake.socket; } }).close();
-  let bearer = null; made?.o.auth((x) => { bearer = x; });
-  ok(made?.origin === "https://h.example.test" && made.o.path === "/p/conat" && JSON.stringify(made.o.transports) === '["websocket"]' && bearer?.bearer === "T1" && made.o.withCredentials === false, "§1: io() gets websocket only, the bearer in the handshake auth (read from the getter), no credentials", made?.o);
+  let bearer = null;
+  if (typeof made?.o.auth === "function") made.o.auth((x) => { bearer = x; }); else bearer = made?.o.auth;
+  ok(made?.origin === "https://h.example.test" && made.o.path === "/p/conat" && JSON.stringify(made.o.transports) === '["websocket"]' && typeof made.o.auth === "function" && bearer?.bearer === "T1" && made.o.withCredentials === false, "§1: io() gets websocket only, the bearer in the handshake auth as a function (read from the getter at each handshake), no credentials", made?.o);
   const { S, wire, acked } = await wired();
   ok(acked() === true, "§1: the info event is acked");
   ok(S.subs.length === 1 && /^_INBOX\.page-abc\.[2-9A-HJ-NP-Z]{10}\.\*$/.test(S.subs[0].subject) && S.has(S.subs[0].subject), "§2: the inbox (the page's prefix plus a 10-character id) is subscribed, and listened on", S.subs);
@@ -364,6 +365,45 @@ async function wired(opts = {}, wireOpts = {}) {
   S.connect(); await settle();
   S.handler = () => ({ value: "again" });
   ok((await soon(wire.request("fs.project-p", "exists", ["a"]))) === "again" && S.subs.length === 2 && S.subs[1].subject === S.subs[0].subject, "R1-backlog: ...and after the re-sent info, the same inbox again and requests work");
+  wire.close();
+}
+
+// ==== the lease (pinned): at exp the host disconnects. "io server disconnect": we call connect() ourselves;
+//      "transport close": socket.io reconnects on its own. Either way the handshake reads the CURRENT token (auth is a
+//      function), and the same inbox is re-subscribed on the re-sent info.
+async function viaIo() {
+  const S = fakeServer(); const c = clock();
+  let tok = "tok-1", opts = null;
+  const wire = connectWire({ io: (origin, o) => { opts = o; return S.socket; }, connectUrl: "https://h.example.test/", token: () => tok, timers: c.timers, now: c.now });
+  S.connect(); await settle();
+  // (what the next handshake sends: socket.io calls a function auth at each (re)connect; an object is fixed)
+  const bearer = () => { if (typeof opts.auth !== "function") return opts.auth?.bearer; let b = null; opts.auth((x) => { b = x?.bearer; }); return b; };
+  return { S, c, wire, setToken: (t) => { tok = t; }, bearer };
+}
+{
+  const { S, wire, setToken, bearer } = await viaIo();
+  S.handler = () => null;
+  const p = pend(wire.request("fs.project-p", "exists", ["a"], { timeoutMs: 600_000 }));
+  await settle();
+  const reply = S.delivered[0].headers["CN-Reply"];
+  setToken("tok-2"); // (renewed before the lease ran out)
+  S.emit("disconnect", "io server disconnect"); await settle();
+  ok(S.connects === 1 && bearer() === "tok-2", "lease (a): \"io server disconnect\" -> connect() is called, and the handshake carries the renewed token", { connects: S.connects, bearer: bearer() });
+  S.connect(); await settle();
+  ok(S.subs.length === 2 && S.subs[1].subject === S.subs[0].subject, "lease (a): ...the same inbox is re-subscribed on the re-sent info");
+  S.handler = () => ({ value: "after the lease" });
+  S.answer(reply, "exists", ["a"]);
+  ok((await soon(p)) === "after the lease", "lease (a): ...and a fully sent request in flight completes");
+  wire.close();
+}
+{
+  const { S, wire, setToken, bearer } = await viaIo();
+  setToken("tok-3");
+  S.emit("disconnect", "transport close"); await settle();
+  ok(!S.connects, "lease (b): \"transport close\" -> no manual connect() (socket.io reconnects by itself)", S.connects);
+  ok(bearer() === "tok-3", "lease (b): ...and its reconnect handshake carries the CURRENT token (auth is a function, not a captured string)", bearer());
+  S.connect(); await settle(); // (socket.io's own reconnect: the re-sent info)
+  ok(S.subs.length === 2 && S.subs[1].subject === S.subs[0].subject, "lease (b): ...the same inbox is re-subscribed");
   wire.close();
 }
 
