@@ -1283,8 +1283,22 @@ try {
   r = await run({ baseList: (path) => path.includes("pageToken=p2") ? { status: 200, json: { items: [{ name: "pretest-base-0501", status: "READY", creationTimestamp: "2026-12-06T00:00:00Z" }] } } : { status: 200, json: { items: [{ name: "pretest-base-0500", status: "READY", creationTimestamp: "2026-11-30T00:00:00Z" }], nextPageToken: "p2" } } });
   ok(r.posts.find((b) => b?.name === "pretest-w-preflight-0")?.disks?.[0]?.initializeParams?.sourceImage === `${P}/global/images/pretest-base-0501`, "check 4 follows the listing's pages to the newest image");
   // (Codex on #5035: 20 full pages and still a page token: incomplete, so FAIL, never an older image)
-  r = await run({ baseList: (path) => ({ status: 200, json: { items: [{ name: `pretest-base-p${(path.match(/pageToken=p(\d+)/) ?? [0, "0"])[1]}`, status: "READY", creationTimestamp: "2026-11-01T00:00:00Z" }], nextPageToken: `p${Number((path.match(/pageToken=p(\d+)/) ?? [0, "0"])[1]) + 1}` } }) });
-  ok(!r.okAll && /^FAIL 4\. .*listing incomplete/.test(r.out.find((l) => / 4\. /.test(l)) ?? "") && !r.posts.some((b) => b?.name === "pretest-w-preflight-0"), "20 pages and still a page token: FAIL 4 'listing incomplete', and no insert");
+  //  (the first page is empty, so a cap counting images instead of pages reads a 21st page; Codex on #9752)
+  r = await run({ baseList: (path) => {
+    const k = Number((path.match(/pageToken=p(\d+)/) ?? [0, "0"])[1]);
+    return { status: 200, json: { items: k === 0 ? [] : [{ name: `pretest-base-p${k}`, status: "READY", creationTimestamp: "2026-11-01T00:00:00Z" }], nextPageToken: `p${k + 1}` } };
+  } });
+  const baseGets = (calls) => calls.filter((c) => c.startsWith("GET /global/images") && c.includes("pretest-base")).length;
+  ok(!r.okAll && /^FAIL 4\. .*listing incomplete/.test(r.out.find((l) => / 4\. /.test(l)) ?? "") && !r.posts.some((b) => b?.name === "pretest-w-preflight-0") && baseGets(r.calls) === 20, `20 pages and still a page token: FAIL 4 'listing incomplete' after exactly 20 listing reads (${baseGets(r.calls)}), and no insert`);
+  // (#5073: a listing that ends on its 20th page is complete: every page is read, and the newest image, on page 20, is
+  //  the one inserted from (a lower page cap would call it incomplete). The first page is full (500 older images), so a
+  //  cap counting images instead of pages stops after it (Codex on #9752)
+  const older = Array.from({ length: 500 }, (_, i) => ({ name: `pretest-base-old-${i}`, status: "READY", creationTimestamp: "2026-10-01T00:00:00Z" }));
+  r = await run({ baseList: (path) => {
+    const k = Number((path.match(/pageToken=p(\d+)/) ?? [0, "0"])[1]);
+    return { status: 200, json: { items: k === 0 ? older : [{ name: `pretest-base-p${k}`, status: "READY", creationTimestamp: `2026-11-${String(k + 1).padStart(2, "0")}T00:00:00Z` }], ...(k < 19 ? { nextPageToken: `p${k + 1}` } : {}) } };
+  } });
+  ok(/^PASS 4\. a pretest-w-\* VM from pretest-base image pretest-base-p19:/.test(r.out.find((l) => / 4\. /.test(l)) ?? "") && r.posts.find((b) => b?.name === "pretest-w-preflight-0")?.disks?.[0]?.initializeParams?.sourceImage === `${P}/global/images/pretest-base-p19` && baseGets(r.calls) === 20, `a listing ending on page 20: all 20 pages read (${baseGets(r.calls)}), and check 4 inserts from the newest image, on page 20`);
   r = await run({ baseList: { status: 200, json: { items: [{ name: "pretest-base-x", status: "PENDING" }] } } });
   ok(!r.okAll && /^FAIL 4\. .*none READY to try/.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "no READY pretest-base image: FAIL (nothing to prove the condition with)");
   r = await run({ baseList: { status: 403, json: { error: { message: "Required 'compute.images.list' permission for 'projects/sagebrush-pretest'", errors: [{ reason: "forbidden" }] } } } });
