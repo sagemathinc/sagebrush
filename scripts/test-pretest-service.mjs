@@ -629,6 +629,26 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
       ok(JSON.stringify(ops9) === JSON.stringify(["deleting"]), `... and the spend ledger has the delete only asked for, the run still open (${ops9})`);
     } finally { rmSync(d9, { recursive: true, force: true }); }
   }
+  // (Codex on #11098: a reap whose PENDING delete a complete listing then confirms closes the run in the spend ledger
+  //  before the reap returns. Through the real live())
+  {
+    const d10 = mkdtempSync(join(tmpdir(), "pretest-reap-ledger-"));
+    try {
+      let lists = 0;
+      const inst = { name: "pretest-w-5161-mxckl5g0-0", status: "RUNNING", labels: { purpose: "pretest-worker", run: "5161-mxckl5g0" }, creationTimestamp: new Date(T0 - 3_600_000).toISOString() };
+      const api = async (method, path) => {
+        if (method === "GET" && path.startsWith("/aggregated/instances")) return { status: 200, json: lists++ < 3 ? { items: { "zones/us-central1-b": { instances: [inst] } } } : { items: {} } };
+        if (method === "DELETE") return { status: 200, json: { status: "PENDING" } };
+        return { status: 404, json: {} };
+      };
+      const L10 = join(d10, "l.jsonl");
+      writeFileSync(L10, JSON.stringify({ op: "create", name: inst.name, zone: "us-central1-b", type: "n2d-standard-4", at: T0 - 3_600_000 }) + "\n");
+      const v10 = pretestVm({ api, spawn: () => { throw new Error("no spawn"); }, sleep: async () => {}, tmp: join(d10, "k"), ledger: L10 });
+      const n10 = await S.reapOrphans(v10, { started: T0, log: () => {}, record: () => {}, sleep: async () => {} });
+      const ops10 = readFileSync(L10, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l).op);
+      ok(n10.length === 1 && JSON.stringify(ops10) === JSON.stringify(["create", "deleting", "delete"]), `a reap confirmed by a complete listing closes the run in the spend ledger (${n10.length}; ${ops10})`);
+    } finally { rmSync(d10, { recursive: true, force: true }); }
+  }
 }
 
 // ---- the unit's start: an earlier marker removed, the reap before the first pass with the start time, and a failed

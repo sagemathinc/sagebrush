@@ -172,23 +172,84 @@ export function pretestVm(opts = {}) {
 
   // (DAY_USD is a hard cap only with a ledger: required, and one that can't be read is no budget, never "nothing spent")
   if (typeof o.ledger !== "string" || !o.ledger) throw new VmError("bad_form", "pretestVm needs a ledger path (DAY_USD's record)");
-  const ledgerLines = () => {
-    let text;
-    try { text = fs.readFileSync(o.ledger, "utf8"); } catch (e) {
-      if (e?.code === "ENOENT") return [];
-      throw new VmError("capacity", "the ledger can't be read: no budget");
+  // (the ledger is only appended to: its runs are kept here and only the bytes added since the last read are parsed, so a
+  //  listing or a budget read costs the new lines, never the whole history (Codex on #11098). A file that shrank or was
+  //  replaced is read again from its start; a line not yet ended (a write in progress) waits for the next read)
+  let led = null; // { ino, off, runs: key -> run, open: name -> Set of runs without a delete record }
+  const readFail = () => new VmError("capacity", "the ledger can't be read: no budget");
+  function ledgerRuns() {
+    let fd;
+    try { fd = fs.openSync(o.ledger, "r"); } catch (e) {
+      if (e?.code === "ENOENT") { led = null; return new Map(); }
+      throw readFail();
     }
-    try { return text.split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { throw new VmError("capacity", "the ledger doesn't parse: no budget"); }
-  };
+    try {
+      let st;
+      try { st = fs.fstatSync(fd); } catch { throw readFail(); }
+      if (!led || led.ino !== st.ino || st.size < led.off) led = { ino: st.ino, off: 0, runs: new Map(), open: new Map() };
+      if (st.size > led.off) {
+        const buf = Buffer.alloc(st.size - led.off);
+        for (let got = 0, n; got < buf.length; got += n) {
+          try { n = fs.readSync(fd, buf, got, buf.length - got, led.off + got); } catch { led = null; throw readFail(); }
+          if (n === 0) break;
+        }
+        const end = buf.lastIndexOf(10) + 1;
+        try {
+          for (let p = 0; p < end;) {
+            const nl = buf.indexOf(10, p), text = buf.toString("utf8", p, nl), at = led.off + p;
+            p = nl + 1;
+            if (!text) continue;
+            let l;
+            try { l = JSON.parse(text); } catch { throw new VmError("capacity", "the ledger doesn't parse: no budget"); }
+            ledgerApply(l, at);
+          }
+        } catch (e) { led = null; throw e; }
+        led.off += end;
+      }
+      return led.runs;
+    } finally { fs.closeSync(fd); }
+  }
+  /** One ledger line into the runs: a create opens a run; a delete record (the VM gone) ends it; a "deleting" record (a
+   *  delete asked for, still in progress) never ends it, but keeps its byte offset (asked), which a later listing
+   *  compares with its own start. A record with a zone applies to that zone's run only. */
+  function ledgerApply(l, pos) {
+    if (!Number.isFinite(l?.at)) throw new VmError("capacity", "a ledger record without a time: no budget");
+    const open = led.open.get(l?.name);
+    const mine = (r) => l.zone == null || r.zone == null || r.zone === l.zone;
+    if (l.op === "create") {
+      const key = l.name + "@" + l.at, run = { ...l, end: null, asked: null };
+      led.open.get(led.runs.get(key)?.name)?.delete(led.runs.get(key));
+      led.runs.set(key, run);
+      if (open) open.add(run); else led.open.set(l.name, new Set([run]));
+    }
+    if (l.op === "delete") for (const r of open ?? []) if (mine(r)) { r.end = l.at; open.delete(r); }
+    if (l.op === "deleting") for (const r of open ?? []) if (mine(r)) r.asked ??= pos;
+  }
+  /** The ledger's size now: a listing begun after it proves gone only the deletes asked for before it (-1: none). */
+  function ledgerMark() {
+    try { return fs.statSync(o.ledger).size; } catch (e) { return e?.code === "ENOENT" ? 0 : -1; }
+  }
   const record = (line) => fs.appendFileSync(o.ledger, JSON.stringify(line) + "\n", { mode: 0o600 });
 
   /** Every live pretest-w-* instance, from the API (never from memory): [{ name, zone, status, labels, created }]
    *  (created: GCP's creationTimestamp in ms, NaN when it has none). */
   async function live() {
+    const { out, mark } = await listing();
+    // (a ledger that can't be read or written is capacity()'s error, never the listing's: a run left open is counted to
+    //  its lifetime limit, never less spend)
+    try { confirmGone(out, mark); } catch { /* (capacity() reports it) */ }
+    return out;
+  }
+
+  // (a listing's warning that says results may be missing: at the top or in a zone, the listing is a part, never proof
+  //  that a VM is gone (Codex on #11098))
+  const PART_WARNINGS = new Set(["UNREACHABLE", "PARTIAL_SUCCESS", "LIST_OVERHEAD_QUOTA_EXCEED"]);
+  async function listing() {
     const out = [];
     let tok = "";
-    // (the listing's start: a delete asked for by then and not listed is proven, below)
-    const asked = now();
+    // (the ledger's end at the listing's start: a delete recorded before it and not listed is proven, confirmGone();
+    //  a position, not a time, so a shared clock tick or a clock stepped back can't let an older listing prove it)
+    const mark = ledgerMark();
     do {
       const r = await api("GET", `/aggregated/instances?filter=${encodeURIComponent('name eq "pretest-w-.*"')}${tok ? `&pageToken=${encodeURIComponent(tok)}` : ""}`);
       if (r.status !== 200) throw new VmError("api", `list ${r.status}${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
@@ -201,34 +262,25 @@ export function pretestVm(opts = {}) {
       // (a zone's own UNREACHABLE warning, with no top-level unreachables, is a part too: Compute's aggregated listing
       //  reports a zone it couldn't reach that way: Codex on #6305)
       for (const v of Object.values(r.json.items ?? {})) if (v?.warning?.code === "UNREACHABLE") throw new VmError("api", "list 200 with an unreachable zone");
+      for (const w of [r.json.warning, ...Object.values(r.json.items ?? {}).map((v) => v?.warning)]) if (PART_WARNINGS.has(w?.code)) throw new VmError("api", `list 200 with a warning that results may be missing (${w.code})`);
       for (const [z, v] of Object.entries(r.json?.items ?? {})) for (const i of v.instances ?? []) if (NAME.test(i.name)) out.push({ name: i.name, zone: z.split("/").pop(), status: i.status, labels: { ...(i.labels ?? {}) }, created: Date.parse(i.creationTimestamp ?? "") });
       tok = r.json?.nextPageToken ?? "";
     } while (tok);
-    // (a delete GCP accepted but hadn't done (a PENDING operation) is only asked for: its run is closed in the ledger here,
-    //  once a whole listing that began after the ask no longer shows the VM (#6309). A ledger that can't be read is
-    //  capacity()'s error, never the listing's)
-    try {
-      const listed = new Set(out.map((v) => v.name)), done = new Set();
-      for (const r of ledgerRuns().values()) {
-        if (r.end !== null || r.asked === null || r.asked > asked || listed.has(r.name) || done.has(r.name)) continue;
-        done.add(r.name);
-        record({ op: "delete", name: r.name, zone: r.zone, at: now() });
-      }
-    } catch { /* (a run left open is counted to its lifetime limit: never less spend) */ }
-    return out;
+    return { out, mark };
   }
 
-  /** The ledger's runs: each create, its end (a delete record: the VM gone) and its first delete still in progress
-   *  (asked: a "deleting" record, which never ends a run). */
-  function ledgerRuns() {
-    const runs = new Map();
-    for (const l of ledgerLines()) {
-      if (!Number.isFinite(l?.at)) throw new VmError("capacity", "a ledger record without a time: no budget");
-      if (l.op === "create") runs.set(l.name + "@" + l.at, { ...l, end: null, asked: null });
-      if (l.op === "delete") for (const r of runs.values()) if (r.name === l.name && r.end === null) r.end = l.at;
-      if (l.op === "deleting") for (const r of runs.values()) if (r.name === l.name && r.end === null) r.asked ??= l.at;
+  /** A delete GCP accepted but hadn't done (a PENDING operation) is only asked for: its run is closed in the ledger here,
+   *  once a whole listing that began after the ask was recorded no longer shows the VM in its zone (#6309). Throws a
+   *  capacity error when the ledger can't be read or written. */
+  function confirmGone(out, mark) {
+    if (mark < 0) return;
+    ledgerRuns();
+    const listed = new Set(out.map((v) => v.name + "@" + v.zone)), names = new Set(out.map((v) => v.name)), done = new Set();
+    for (const open of led?.open.values() ?? []) for (const r of [...open]) {
+      if (r.asked === null || r.asked >= mark || (r.zone == null ? names.has(r.name) : listed.has(r.name + "@" + r.zone)) || done.has(r.name + "@" + r.zone)) continue;
+      done.add(r.name + "@" + r.zone);
+      try { record({ op: "delete", name: r.name, zone: r.zone, at: now() }); } catch { throw new VmError("capacity", "the ledger can't be written: no budget"); }
     }
-    return runs;
   }
 
   /** Spend today (UTC), from the ledger: started VMs counted to their delete, or to now while live (a delete only
@@ -251,7 +303,9 @@ export function pretestVm(opts = {}) {
   }
 
   async function capacity() {
-    const n = (await live()).length;
+    const { out, mark } = await listing();
+    confirmGone(out, mark);
+    const n = out.length;
     const day = new Date(now()).toISOString().slice(0, 10);
     const cap = Object.hasOwn(o.dayUsdByDay ?? {}, day) ? o.dayUsdByDay[day] : o.dayUsd;
     return { free: Math.max(0, o.workers - n), dayUsdLeft: Math.max(0, cap - spentToday()) };
@@ -490,9 +544,10 @@ export function pretestVm(opts = {}) {
     if (zone) {
       const r = await api("DELETE", `/zones/${zone}/instances/${name}`);
       if (r.status !== 200 && r.status !== 404) throw new VmError("api", `delete ${name} ${r.status}`);
-      // (gone: a 404, or an operation already DONE without an error. Otherwise (PENDING, RUNNING, an error) the VM may
-      //  still run and bill: the run stays open until a listing no longer shows it (live(): #6309))
-      const gone = r.status === 404 || (r.json?.status === "DONE" && r.json?.error == null);
+      // (gone: a 404, or an operation already DONE without an error, structured or an httpErrorStatusCode (Codex on
+      //  #11098). Otherwise (PENDING, RUNNING, an error) the VM may still run and bill: the run stays open until a
+      //  listing no longer shows it (confirmGone(): #6309))
+      const gone = r.status === 404 || (r.json?.status === "DONE" && r.json?.error == null && r.json?.httpErrorStatusCode == null);
       record({ op: gone ? "delete" : "deleting", name, zone, at: now() });
     }
     if (v) { fs.rmSync(v.dir, { recursive: true, force: true }); vms.delete(name); }
