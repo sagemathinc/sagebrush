@@ -605,13 +605,16 @@ export async function runReplay(a, d, file, { log = console.log } = {}) {
   const todo = pins.filter((p) => !progress.started.includes(p.pr));
   let next = 0, ran = 0, failed = 0, stopped = null, active = 0;
   // (a head's end wakes the lanes waiting for the day's budget to cover one more head)
-  let waiters = [];
-  const ended = () => { const w = waiters; waiters = []; for (const r of w) r(); };
+  let waiters = [], ends = 0;
+  const ended = () => { ends++; const w = waiters; waiters = []; for (const r of w) r(); };
   const lane = async () => {
     for (;;) {
       if (stopped) return;
       // (a spend or deploy read that fails stops new heads, never the lanes already running: the list waits for every
       //  started head before it returns, so the live pass never starts beside replay runs (cx16 on #9917))
+      // (the heads ended so far, before the reads: a head that ends while a read is pending frees its reserve but its spend
+      //  may not be in that read, so the reads are taken again (cx16 on #10395))
+      const endsBefore = ends;
       let spentNow, waiting;
       try { spentNow = await d.spentSince(progress.since); waiting = d.deployWaiting?.(); } catch (e) { stopped ??= `a spend or deploy read failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 120)}`; return; }
       // (a spend that isn't a finite number is a read that failed, never "nothing spent" (sec2 on #10395))
@@ -622,8 +625,10 @@ export async function runReplay(a, d, file, { log = console.log } = {}) {
       //  so without this a wave of 16 heads could pass either cap by up to 16 heads' cost (Codex on #10395))
       let dayLeft;
       try { dayLeft = await d.budget(); } catch (e) { stopped ??= `a spend or deploy read failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 120)}`; return; }
+      if (ends !== endsBefore) continue;
       // (the reserve counted after the last await, with the heads in flight as they are now: no await between it and the
-      //  head's admission below, so two lanes can't both pass on the same count)
+      //  head's admission below, so two lanes can't both pass on the same count; and no head ended since the reads, so
+      //  every head not in flight is in the spend read)
       const need = RUN_RESERVE_USD * (active + 1);
       if (!(header.usd_cap - spentNow >= need)) {
         if (active > 0) { await new Promise((r) => waiters.push(r)); continue; }

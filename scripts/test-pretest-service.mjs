@@ -1198,6 +1198,26 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
       const mW = mk();
       const rW2 = await S.runReplay({ out }, mW.d, write({ ...head, usd_cap: 3 * R - 0.01 }, [1, 2, 3, 4]), { log: () => {} });
       ok(mW.most() === 2 && rW2.ran === 3, `what's left of usd_cap holds the heads in flight at their reserve: 2 at once under a cap just short of 3 (${mW.most()}, ${rW2.ran} run)`);
+      // (cx16 on #10395: a head that ends while another lane's read is pending frees its reserve, but that read may not
+      //  have its spend: the lane reads again, so with one reserve's room only the first head starts, for the window cap
+      //  and for the day's budget alike)
+      for (const which of ["window", "day"]) {
+        let spent = 0, calls = 0, bcalls = 0;
+        const events = [];
+        const late = (v) => new Promise((r) => setTimeout(() => r(v), 15));
+        const dX = {
+          workers: 64, newestImage: async () => head.image,
+          // (every read after the first answers late, with the spend as it was when asked: the second lane's first read
+          //  was asked before head 1 ended and answers after, before the first lane's next read does)
+          spentSince: async () => { const v = spent; return which === "day" || ++calls === 1 ? v : late(v); },
+          // (and for the day: every budget read after the first answers late, as it was when asked)
+          budget: async () => { if (which !== "day") return 1000; const v = R - spent; return ++bcalls === 1 ? v : late(v); },
+          replayOne: async (p) => { events.push(`start:${p.pr}`); await new Promise((r) => setTimeout(r, 5)); spent += R; events.push(`finish:${p.pr}`); },
+        };
+        const fX = write({ ...head, lanes: 2, usd_cap: which === "window" ? R : 60 }, which === "window" ? [41, 42] : [43, 44]);
+        const rX = await S.runReplay({ out }, dX, fX, { log: () => {} });
+        ok(events.filter((e) => e.startsWith("start")).length === 1 && spent <= R, `${which}: a head ending during another lane's read doesn't let a second head pass the cap (${events.join(" ")}, $${spent}, ${rX.stopped})`);
+      }
       // (sec2 on #10395: a spend that isn't a finite number fails closed, as a failed read: none starts, not done)
       for (const v of [NaN, undefined, "3", Infinity]) {
         const mNaN = mk({ d: { spentSince: async () => v } });
