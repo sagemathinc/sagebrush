@@ -202,8 +202,9 @@ def coerce_elt(e, frm, to):
 
 
 def coerce(v, to):
+    # (a list as it is; packed data as a list, since a caller may extend the result: packed.py)
     if v.type == to:
-        return v.data
+        return v.data if type(v.data) is list else list(v.data)
     return [coerce_elt(e, v.type, to) for e in v.data]
 
 
@@ -416,7 +417,7 @@ def _factor_ops(sess, call, op, vs):
         sess.warn('Incompatible methods (%s, %s) for "%s"' % (methods[0], methods[1], op))
         a, b = vs
         la, lb = len(a.data), len(b.data)
-        if "dim" in a.attrs and "dim" in b.attrs and a.attrs["dim"].data != b.attrs["dim"].data:
+        if "dim" in a.attrs and "dim" in b.attrs and list(a.attrs["dim"].data) != list(b.attrs["dim"].data):
             raise RError("non-conformable arrays", call)
         r = arith(sess, call, [(None, RVector(v.type, v.data)) for v in vs])
         if la == 0 or lb == 0:
@@ -1135,7 +1136,7 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
                 raise NotSupported("printing this value")
         return
     if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "dim" in v.attrs \
-            and list(v.attrs["class"].data) == ["AsIs"]:
+            and (len(v.attrs["class"].data) == 1 and list(v.attrs["class"].data) == ["AsIs"]):
         # (an AsIs matrix prints as the matrix, R 4.5.3)
         print_value(sess, RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k != "class"}), digits)
         return
@@ -1638,6 +1639,8 @@ def _lazy(module, name):
             from .lm import ENTRIES
         elif module == "library":
             from .library import ENTRIES
+        elif module == "helpstub":
+            from .helpstub import ENTRIES
         elif module == "datasets":
             from .datasets import ENTRIES
         else:
@@ -1697,6 +1700,12 @@ difftime_ = _lazy("dates", "difftime")
 units_ = _lazy("dates", "units")
 sys_date_ = _lazy("dates", "Sys.Date")
 sys_time_ = _lazy("dates", "Sys.time")
+help_help = _lazy("helpstub", "help")
+help_q = _lazy("helpstub", "?")
+help_example = _lazy("helpstub", "example")
+help_demo = _lazy("helpstub", "demo")
+help_help_start = _lazy("helpstub", "help.start")
+help_help_search = _lazy("helpstub", "help.search")
 model_frame_ = _lazy("models", "model.frame")
 model_matrix_ = _lazy("models", "model.matrix")
 I_ = _lazy("models", "I")
@@ -1978,13 +1987,32 @@ for _f in ("is.numeric", "is.character", "is.logical", "is.integer", "is.double"
            "is.nan", "is.finite", "is.infinite"):
     FORMALS[_f] = Primitive("x")
 
+def _packed_kept(f):
+    """f, whose numeric result is packed when an operand's data is (packed.py): x[i] - y[i] on a packed column
+    stays compact."""
+    def run(sess, call, args):
+        result = f(sess, call, args)
+        if any(hasattr(getattr(v, "data", None), "take") for _, v in args):
+            from .packed import pack_like, packable
+            if not (isinstance(result, RVector) and packable(result.type)):
+                return result
+            # (the packed copy is made while the list result is still alive: reserved on top of it)
+            with mem.reserve(len(result.data), "packed " + result.type):
+                return pack_like(result, *(v for _, v in args))
+        return result
+    return run
+
+
+arith_ = _packed_kept(arith)
+compare_ = _packed_kept(compare)
+logic_ = _packed_kept(logic)
 BUILTINS = {}
 for _op in ("+", "-", "*", "/", "^", "%%", "%/%"):
-    BUILTINS[_op] = arith
+    BUILTINS[_op] = arith_
 for _op in ("==", "!=", "<", ">", "<=", ">="):
-    BUILTINS[_op] = compare
+    BUILTINS[_op] = compare_
 for _op in ("!", "&", "|"):
-    BUILTINS[_op] = logic
+    BUILTINS[_op] = logic_
 BUILTINS[":"] = colon
 BUILTINS["c"] = combine
 BUILTINS["print"] = print_
@@ -2176,6 +2204,13 @@ BUILTINS["julian"] = julian_
 BUILTINS["difftime"] = difftime_
 BUILTINS["units"] = units_
 BUILTINS["Sys.Date"] = sys_date_
+# (help, ?, example, demo, help.start, help.search: soft refusals, helpstub.py; their topics unevaluated, eval.UNEVALUATED)
+BUILTINS["help"] = help_help
+BUILTINS["?"] = help_q
+BUILTINS["example"] = help_example
+BUILTINS["demo"] = help_demo
+BUILTINS["help.start"] = help_help_start
+BUILTINS["help.search"] = help_help_search
 BUILTINS["Sys.time"] = sys_time_
 # A3: sequences and repetition (seqrep.py), summaries (summary.py)
 BUILTINS["seq"] = seq
