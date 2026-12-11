@@ -34,5 +34,8 @@ test("GF(p) and Z/nZ refuse a float or RDF NaN with ValueError, an RR NaN and in
     "Integers(8)(np.float32('nan')) !! TypeError: unable to convert np.float32(nan) to an element of Ring of integers modulo 8",
     `GF(7)(np.float64('nan')) !! ${V}`,
     "GF(7)(np.float32(3)) -> 3",
+    `GF(7)(Float32Subclass('nan')) !! TypeError: unable to convert np.float32(nan) to ${F7}`,
+    "GF(2)(Float32Subclass('nan')) !! TypeError: unable to convert np.float32(nan) to an element of Finite Field of size 2",
+    "Integers(8)(Float32Subclass('nan')) !! TypeError: unable to convert np.float32(nan) to an element of Ring of integers modulo 8",
   ]);
 });

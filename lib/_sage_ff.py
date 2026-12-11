@@ -454,12 +454,14 @@ class IntegerModRing_:
             # #5390; an RR or RealField element, by its class and not a
             # user class's name, stays a TypeError, as ZZ(RR('NaN')) is,
             # and so does a NumPy scalar other than float64, which in Sage
-            # is no float: GF(7)(np.float32('nan')))
+            # is no float: GF(7)(np.float32('nan')), a subclass's too, by
+            # its first NumPy class)
             try:
                 i = int(x)
             except ValueError:
                 rr = tuple(getattr(_sys.modules.get(m), c, None) for m, c in (("_sage_lang", "RealNumber"), ("_sage_real", "RealNumberMP"), ("_sage_real", "_RealLiteralMP")))
-                if isinstance(x, tuple(c for c in rr if isinstance(c, type))) or (type(x).__module__ == "numpy" and type(x).__name__ != "float64"):
+                npc = next((c for c in type(x).__mro__ if c.__module__ == "numpy"), None)
+                if isinstance(x, tuple(c for c in rr if isinstance(c, type))) or (npc is not None and npc.__name__ != "float64"):
                     raise TypeError("unable to convert %r to an element of %r" % (x, self))
                 raise
             except OverflowError:

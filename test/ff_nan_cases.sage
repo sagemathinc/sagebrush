@@ -21,6 +21,10 @@ class RefusingFloat(float):
         raise ValueError("integer conversion unavailable")
 class RealNumber(float):
     pass
+# (a NumPy float32 subclass's NaN too stays a TypeError, by its first NumPy class)
+class Float32Subclass(np.float32):
+    pass
 for s in ["GF(7)(RefusingFloat(3.0))", "GF(7)(RealNumber('nan'))", "GF(7)(np.float32('nan'))",
-          "Integers(8)(np.float32('nan'))", "GF(7)(np.float64('nan'))", "GF(7)(np.float32(3))"]:
+          "Integers(8)(np.float32('nan'))", "GF(7)(np.float64('nan'))", "GF(7)(np.float32(3))",
+          "GF(7)(Float32Subclass('nan'))", "GF(2)(Float32Subclass('nan'))", "Integers(8)(Float32Subclass('nan'))"]:
     show(s)
