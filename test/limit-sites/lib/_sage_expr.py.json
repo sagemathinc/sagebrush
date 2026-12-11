@@ -4,6 +4,11 @@
   "owner": "symbolic engine",
   "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
  },
+ "lib/_sage_expr.py ::  :: _LAPLACE_ALGORITHMS = (\"maxima\", \"sympy\", \"giac\") #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "the word maxima (Sage's algorithm='maxima' name for laplace and inverse_laplace), not a limit"
+ },
  "lib/_sage_expr.py ::  :: _MP_MAX_EXP = 4096 #0": {
   "class": "coverage",
   "owner": "sage kernel",
@@ -119,6 +124,26 @@
   "owner": "Sage kernel (@sagebrush-sage2)",
   "reason": "laplace/inverse_laplace: no rule for this input; the public function returns it unevaluated, as Sage does (an unsupported case, not a cap)"
  },
+ "lib/_sage_expr.py :: _laplace_algorithm :: \"\"\"Sage's algorithm= of laplace and inverse_laplace: this module's table gives Maxima's results (the #0": {
+  "class": "none",
+  "owner": "symbolic calculus",
+  "reason": "the word maxima names Sage's default Laplace algorithm (Maxima), not a maximum"
+ },
+ "lib/_sage_expr.py :: _laplace_algorithm :: if algorithm != \"maxima\": #0": {
+  "class": "none",
+  "owner": "symbolic calculus",
+  "reason": "the word maxima names Sage's default Laplace algorithm (Maxima), not a maximum"
+ },
+ "lib/_sage_expr.py :: _laplace_algorithm :: raise NotImplementedError(\"algorithm='%s' is not available in sagebrush yet (its transforms are Maxima's, the default)\" % algorithm) #0": {
+  "class": "coverage",
+  "owner": "symbolic calculus",
+  "reason": "laplace and inverse_laplace with algorithm='sympy' or 'giac' (Sage's other back ends, whose results differ in form) are refused in words; the table gives Maxima's results"
+ },
+ "lib/_sage_expr.py :: _laplace_algorithm :: refused rather than answered as Maxima; any other name is Sage's ValueError.\"\"\" #0": {
+  "class": "none",
+  "owner": "symbolic calculus",
+  "reason": "the word maxima names Sage's default Laplace algorithm (Maxima), not a maximum"
+ },
  "lib/_sage_expr.py :: _mp_call_value :: or NotImplementedError.\"\"\" #0": {
   "class": "none",
   "owner": "sage kernel",
@@ -223,10 +248,20 @@
   "owner": "Sage-mode symbolic sums",
   "reason": "a sum from -oo is refused as Sage refuses it (Maxima asks for the summand's sign), and its doctest: an unsupported question, not a cap"
  },
+ "lib/_sage_expr.py :: inverse_laplace :: def inverse_laplace(F, s, t, algorithm=\"maxima\"): #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "the word maxima (Sage's algorithm='maxima' name for laplace and inverse_laplace), not a limit"
+ },
  "lib/_sage_expr.py :: inverse_laplace :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "Sage kernel (@sagebrush-sage2)",
   "reason": "catches the internal no-rule signal (or partial_fraction's refusal) to fall back to the unevaluated form or the per-term path; it refuses nothing"
+ },
+ "lib/_sage_expr.py :: laplace :: def laplace(f, t, s, algorithm=\"maxima\"): #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "the word maxima (Sage's algorithm='maxima' name for laplace and inverse_laplace), not a limit"
  },
  "lib/_sage_expr.py :: laplace :: except NotImplementedError: #0": {
   "class": "none",

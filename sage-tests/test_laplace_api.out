@@ -1,0 +1,5 @@
+1/(s^2 + 1)
+1/(s^2 + 1)
+sin(t)
+e^(3*t)
+laplace(tan(t), t, s)
