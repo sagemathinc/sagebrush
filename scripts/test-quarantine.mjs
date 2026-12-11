@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
-import { LIST, UNWIRED, WEIGHTS, expired, nextestArgs, plan, problems, read, shardFiles } from "./quarantine.mjs";
+import { LIST, SHARD_SLOTS, UNWIRED, WEIGHTS, expired, nextestArgs, plan, problems, read, shardFiles } from "./quarantine.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const script = fileURLToPath(new URL("./quarantine.mjs", import.meta.url));
@@ -187,8 +187,8 @@ test("outer", async (t) => { await t.test("inner flake", () => { throw new Error
     const entries = [{ ...node, file: at("q.test.mjs") }, { ...node, name: "outer inner flake", file: at("q.test.mjs") }];
     const listFile = join(dir, "list.json");
     writeFileSync(listFile, JSON.stringify(entries));
-    const wrap = (files, { shard, env = {} } = {}) => {
-      const r = spawnSync(process.execPath, [script, "run", ...(shard ? ["--shard", shard] : []), "--", process.execPath, "--test", "--test-reporter=tap", "--files", ...files.map(at)],
+    const wrap = (files, { shard, env = {}, opts = [] } = {}) => {
+      const r = spawnSync(process.execPath, [script, "run", ...(shard ? ["--shard", shard] : []), "--", process.execPath, "--test", "--test-reporter=tap", ...opts, "--files", ...files.map(at)],
         { cwd: dir, encoding: "utf8", env: { ...process.env, SB_QUARANTINE: "on", SB_QUARANTINE_LIST: listFile, ...env } });
       return { status: r.status, out: r.stdout, err: r.stderr, ok: [...r.stdout.matchAll(/^\s*ok \d+ - (.*)$/gm)].map((m) => m[1]).filter((t) => !/# SKIP/.test(t)).sort(), bad: [...r.stdout.matchAll(/^\s*not ok \d+ - (.*)$/gm)].map((m) => m[1]).sort() };
     };
@@ -212,10 +212,9 @@ test("outer", async (t) => { await t.test("inner flake", () => { throw new Error
     const packed = wrap(weighted, { shard: "3/4", env: { SB_TEST_WEIGHTS: weightsFile } });
     assert.equal(packed.status, 0, packed.out + packed.err);
     assert.deepEqual(packed.ok, ["weighted wa"], "shard 3 of 4 by SB_TEST_WEIGHTS's seconds");
-    const everyNth = wrap(weighted, { shard: "3/4", env: { SB_TEST_WEIGHTS: join(dir, "no-weights.json") } });
-    assert.equal(everyNth.status, 0, everyNth.out + everyNth.err);
-    assert.deepEqual(everyNth.ok, ["weighted wc"], "no weights file: shard 3 of 4 is every 4th file from the 3rd");
-    assert.match(everyNth.err, /quarantine: no shard weights \(ENOENT\): every 4th file/);
+    // (the contrast, without running a weightless shard: since #6574 a shard that can't read the weights fails, checked
+    // below; with no weights the packer would put wc, the every 4th file from the 3rd, in shard 3, so wa came from them)
+    assert.deepEqual(shardFiles(weighted.map(at), [3, 4]), [at("wc.test.mjs")], "no weights: shard 3 of 4 would be wc, so the weights put wa there");
     n += 3;
     // (and with SB_TEST_WEIGHTS unset, as in CI, the committed weights reach it: four of its files, in path order, with
     // distinct seconds (so one per shard, whatever the slots) whose shard 3 by weight isn't the every-Nth one)
@@ -248,6 +247,26 @@ test("outer", async (t) => { await t.test("inner flake", () => { throw new Error
     assert.equal(twins.status, 0, twins.out + twins.err);
     assert.ok(twins.ok.includes("twin control") && twins.ok.includes("inner fine"), "both files' other tests ran");
     n += 2;
+    // (#6572: each shard's runner plans all the shards and keeps its own, so they plan at SHARD_SLOTS whatever the
+    // runner's --test-concurrency or CPUs: planned at its own, 1 slot's shard 1 (d, e, z) and 2 slots' shard 2 (a, b, c,
+    // d) ran d twice; with 5 shards at CPUs [4, 2, 4, 4, 4], 85 of 623 files ran in none)
+    const sw = { a: 2, b: 4, c: 4, d: 2, e: 4, z: 6 };
+    for (const x of Object.keys(sw)) put(`s${x}.test.mjs`, `test("shard s${x}", () => {});`);
+    const sfiles = Object.keys(sw).map((x) => `s${x}.test.mjs`);
+    writeFileSync(join(dir, "weights.json"), JSON.stringify(Object.fromEntries(sfiles.map((x, i) => [at(x), Object.values(sw)[i]]))));
+    const senv = { SB_TEST_WEIGHTS: join(dir, "weights.json") };
+    const ran = (shard, opts) => {
+      const r = wrap(sfiles, { shard, env: senv, opts });
+      assert.equal(r.status, 0, r.out + r.err);
+      return r.ok;
+    };
+    const one = ran("1/2", ["--test-concurrency=1"]), two = ran("2/2", ["--test-concurrency=2"]);
+    assert.deepEqual([...one, ...two].sort(), sfiles.map((x) => `shard ${x.replace(".test.mjs", "")}`).sort(), "shards at different --test-concurrency: each file once");
+    assert.ok(one.length && two.length, "both shards run files");
+    assert.deepEqual(ran("1/2", ["--test-concurrency=3"]), one, "shard 1's files whatever its --test-concurrency");
+    assert.deepEqual(ran("1/2", []), one, "and with node's default, this machine's CPUs");
+    assert.deepEqual(one, shardFiles(sfiles.map(at), [1, 2], JSON.parse(readFileSync(senv.SB_TEST_WEIGHTS, "utf8")), SHARD_SLOTS).map((x) => `shard ${x.slice("dist/test/".length, -".test.js".length)}`), "planned at SHARD_SLOTS");
+    n += 5;
     // (the long tier: everything runs, so the flake fails the run)
     assert.equal(wrap(["q.test.mjs"], { env: { SB_QUARANTINE: "off" } }).status, 1);
     // (a failing run fails the wrapper even when a later one passes)
