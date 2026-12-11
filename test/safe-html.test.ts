@@ -189,3 +189,30 @@ test("safeHtml: a tag or entity named for a property every object has (construct
   assert.equal(ent, "a&constructor;b&toString;c");
   assert.ok(!/function|native code/.test(ent));
 });
+
+// Codex audit B1841's P1s (against JupyterLab's rendering): two display equations on one line stay two; a character
+// reference in a link's address is read as the browser reads it; a relative name outside ASCII stays a link
+test("markdown: two display equations on one line are two equations", () => {
+  const tex = (h: string) => [...h.matchAll(/data-tex="([^"]*)"/g)].map((m) => m[1]);
+  assert.deepEqual(tex(render("$$x%$$ $$y$$")), ["x%", "y"]);
+  assert.deepEqual(tex(render("$$x$$ $$y$$")), ["x", "y"]);
+  // (a block still takes one equation on its own line, and one spread over lines)
+  assert.deepEqual(tex(render("$$a$$\n\n$$\nb\n$$")), ["a", "b"]);
+  assert.match(render("$$a$$"), /^<div class="math display" data-tex="a">/);
+});
+test("markdown: a link's address is read as a browser reads an attribute value", () => {
+  const href = (h: string) => { const a = (parseFragment(h) as any).childNodes[0]?.childNodes?.find((n: any) => n.tagName === "a"); return a?.attrs.find((x: any) => x.name === "href")?.value ?? null; };
+  assert.equal(href(render("[x](#a&amp;b)")), "#a&b");
+  // (a reference spelling a scheme is read before the check, so it's refused)
+  assert.equal(href(render("[x](&#106;avascript:alert(1))")), null);
+  assert.equal(href(render("[x](javascript&colon;alert(1))")), null);
+});
+test("markdown: a relative name outside ASCII stays a link, percent-encoded", () => {
+  const href = (h: string) => /href="([^"]*)"/.exec(h)?.[1] ?? null;
+  assert.equal(href(render("[x](é)")), "%C3%A9");
+  assert.equal(href(render("[x](données/é.ipynb)")), "donn%C3%A9es/%C3%A9.ipynb");
+  assert.equal(href(render("[x](#é)")), "#%C3%A9");
+  // (a percent-encoding is never a scheme: refused if it hides one, a relative name otherwise)
+  assert.equal(href(render("[x](java%73cript:alert(1))")), null);
+  assert.equal(href(render("[x](%2F%2Fevil.example)")), "%2F%2Fevil.example");
+});

@@ -9,6 +9,8 @@ import type { PixelBudget } from "./image-size";
 import { Marked, type Tokens } from "marked";
 import { cocalcBlobMarkup, cocalcBlobSrc, isCocalcBlob, remotePicture, safeHtml, safeImage, safeLink } from "./safe-html";
 
+// (each run of characters outside ASCII as its UTF-8 percent-encoding; a lone surrogate, which has none, as U+FFFD's)
+const encodeNonAscii = (s: string) => s.replace(/[^\x00-\x7f]+/g, (r) => encodeURIComponent(r.replace(/[\ud800-\udfff]/g, (c, i, w) => (/[\ud800-\udbff]/.test(c) && /[\udc00-\udfff]/.test(w[i + 1] ?? "")) || (/[\udc00-\udfff]/.test(c) && /[\ud800-\udbff]/.test(w[i - 1] ?? "")) ? c : "\ufffd")));
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 export interface Options {
@@ -63,13 +65,15 @@ function mathExtension() {
           return i < 0 ? undefined : i;
         },
         tokenizer(src: string) {
-          const m = /^ {0,3}(?:\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\])[ \t]*(?:\n|$)/.exec(src);
+          // (one equation's TeX never holds "$$": `$$x$$ $$y$$` is two equations, not one block with a TeX of
+          //  `x$$ $$y`; a line holding more than one is left to the inline rule, which takes them one at a time)
+          const m = /^ {0,3}(?:\$\$((?:(?!\$\$)[\s\S])+?)\$\$|\\\[([\s\S]+?)\\\])[ \t]*(?:\n|$)/.exec(src);
           if (m) return { type: "mathBlock", raw: m[0], tex: m[1] ?? m[2] };
           return undefined;
         },
         renderer: (t: any) => `<div class="math display" data-tex="${esc(t.tex.trim())}">${esc(t.raw.trim())}</div>\n`,
       },
-      inline(/^(?:\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\])/, true),
+      inline(/^(?:\$\$((?:(?!\$\$)[\s\S])+?)\$\$|\\\[([\s\S]+?)\\\])/, true),
       // $x$: no space just inside the dollars, and no digit right after (prices)
       inline(/^(?:\$(?!\s)((?:\\.|[^\\$\n])+?)(?<!\s)\$(?!\d)|\\\(([\s\S]+?)\\\))/, false),
     ],
@@ -86,7 +90,10 @@ export function render(src: string, opts: Options = {}): string {
       },
       link(t: Tokens.Link) {
         const text = this.parser.parseInline(t.tokens);
-        const href = safeLink(t.href);
+        // (Marked leaves character references in a link's address as written: read them as a browser reads an
+        // attribute value before the check (`#a&amp;b` is `#a&b`, and a reference spelling a scheme is caught), and
+        // a name outside ASCII percent-encoded as a browser would (`é` is `%C3%A9`))
+        const href = safeLink(encodeNonAscii(cocalcBlobSrc(t.href)));
         if (href === null) return text;
         const ext = /^https?:/i.test(href);
         return `<a href="${esc(href)}"${t.title ? ` title="${esc(t.title)}"` : ""}${ext ? ' target="_blank" rel="noopener noreferrer"' : ""}>${text}</a>`;
