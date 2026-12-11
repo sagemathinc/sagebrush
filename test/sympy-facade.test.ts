@@ -807,6 +807,17 @@ for n in (1000, 10000):
     except ValueError as e:
         m = str(e)
         print("ValueError", m.split(" (")[0], "|", m.split("\\n")[-1])
+print(nsolve(x**2 + x - Rational(1, 10**14), 1))
+print(nsolve(x**2 - Rational(1, 10**10), 0.001))
+print(nsolve((x - 1)*(4*x - 5), 1.0))
+print(nsolve((1 - x)**0.5, 1))
+print(nsolve(x, 1))
+print(nsolve((x + 1.0)**2 - 1.0000000000000002, 0))
+for f, x0 in [(1/x, 0), (x - Rational(1, 10**330), 1), (x - 2, 10**309), (x*x + 1, 1j), (x**0.5 - 1, 10)]:
+    try:
+        print(nsolve(f, x0))
+    except (ZeroDivisionError, NotImplementedError) as e:
+        print(type(e).__name__)
 `);
   assert.equal(out, [
     "84.5805206973553 Float",
@@ -828,5 +839,17 @@ for n in (1000, 10000):
     "1.00000000000000e+20",
     "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
     "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
+    "9.99999999999990e-15",
+    "1.00000000000000e-5",
+    "1.00000000000000",
+    "1.00000000000000",
+    "0",
+    // (the root to 100 bits; SymPy's, 1.11022328932806e-16, has f's cancellation at 53 bits)
+    "1.11022302462515e-16",
+    "ZeroDivisionError",
+    "NotImplementedError",
+    "NotImplementedError",
+    "NotImplementedError",
+    "NotImplementedError",
   ].join("\n") + "\n");
 });

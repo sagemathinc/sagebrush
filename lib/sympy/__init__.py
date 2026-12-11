@@ -2003,16 +2003,21 @@ def nsolve(*args, **kwargs):
     """A root of one equation in one variable near a starting point, as SymPy's nsolve(f, x0) and
     nsolve(f, x, x0): a Float (#4152, classroom's course A lab 6).
 
-    The secant method from x0 and x0 + 1/4, as mpmath's default, in doubles; the root must make f
-    vanish to the tolerance, as SymPy verifies it, else a ValueError. Systems, complex roots and
-    the solver= options are not part of Sagebrush's sympy.
+    The secant method from x0 and x0 + 1/4, as SymPy's default, the points doubles and f at 100
+    bits; the root must make f vanish to the tolerance, as SymPy verifies it, else a ValueError.
+    Systems, complex starting points or intermediate values, points beyond the double range and
+    the solver= options are not part of Sagebrush's sympy (NotImplementedError).  Where f loses
+    digits to cancellation at 53 bits, SymPy's root has that error and this one hasn't:
+    nsolve((x + 1.0)**2 - 1.0000000000000002, 0) is 1.11022302462515e-16 (SymPy:
+    1.11022328932806e-16); and 10**22*(x - Rational(1, 3)) is about 1.8e5 at the double nearest
+    its root, a ValueError, where SymPy's 53-bit value of f there is 0.
 
     EXAMPLES::
 
-        >>> from sympy import nsolve, symbols, cos
+        >>> from sympy import nsolve, symbols
         >>> x = symbols('x')
-        >>> nsolve(x**2 - 2, 1), nsolve(cos(x) - x, 1)
-        (1.41421356237310, 0.739085133215161)
+        >>> nsolve(x**2 - 2, 1), nsolve(x**3 - x - 1, 1.5), nsolve(x, 1)
+        (1.41421356237310, 1.32471795724475, 0)
     """
     if kwargs:
         raise NotImplementedError("nsolve's options (%s) are not part of Sagebrush's sympy, which covers %s"
@@ -2024,7 +2029,7 @@ def nsolve(*args, **kwargs):
         f, x, x0 = args
     else:
         raise TypeError("nsolve takes (f, x0) or (f, x, x0)")
-    if isinstance(f, (list, tuple)) or isinstance(x0, (list, tuple)):
+    if isinstance(f, (list, tuple)) or isinstance(x0, (list, tuple)) or "Matrix" in type(f).__name__ or "Matrix" in type(x0).__name__:
         raise NotImplementedError("nsolve of a system is not part of Sagebrush's sympy, which covers %s" % _COVERED)
     f = f if isinstance(f, Expr) else sympify(f)
     if not isinstance(f, Expr):
@@ -2034,7 +2039,14 @@ def nsolve(*args, **kwargs):
         if len(fs) != 1:
             raise ValueError("nsolve: expected a one-dimensional and numerical function")
         x = next(iter(fs))
-    t0 = float(x0)
+    if isinstance(x0, complex) or getattr(x0, "is_real", True) is False:
+        raise NotImplementedError("nsolve from a complex starting point is not part of Sagebrush's sympy, which covers %s"
+                                  % _COVERED)
+    try:
+        t0 = float(x0)
+    except OverflowError:
+        raise NotImplementedError("nsolve from a starting point beyond the double range is not part of "
+                                  "Sagebrush's sympy") from None
     # (at 100 bits, each point substituted exactly and the function evaluated by the engine's MP
     # evaluator, then the root rounded to a double, as SymPy's mpmath works past the double's
     # precision: in doubles x**2 - 2 is +-4.4e-16 on both neighbours of sqrt(2), and the secant
@@ -2054,7 +2066,13 @@ def nsolve(*args, **kwargs):
     def g(t):
         c = _E._expr(W(Fraction(float(t))))._s
         s2 = c if form == tok else form.replace("{" + tok + "}", "{" + c + "}")
-        r = _sage_real._ev(s2, W, 100)
+        try:
+            r = _sage_real._ev(s2, W, 100)
+        except ZeroDivisionError:
+            raise ZeroDivisionError("nsolve: the function has a pole at %s" % float(t)) from None
+        if isinstance(r, _sage_real.RealNumberMP) and (r.is_infinity() or r.is_NaN()):
+            # (a pole at the point, as SymPy's ZeroDivisionError for nsolve(1/x, 0) (Codex review))
+            raise ZeroDivisionError("nsolve: the function is not finite at %s" % float(t))
         if not isinstance(r, _sage_real.RealNumberMP):
             raise NotImplementedError("nsolve: the function is not real at %s (complex roots are not part of "
                                       "Sagebrush's sympy)" % float(t))
@@ -2067,17 +2085,30 @@ def nsolve(*args, **kwargs):
     # (ENGINE review))
     tol = 2.0 ** -42
     a, b = t0, t0 + 0.25
-    fa, fb = g(a), g(b)
+    fa = g(a)
+    if fa == 0:
+        # (a start that is a root is the root, as SymPy's: the second point is not evaluated,
+        # nsolve((1 - x)**0.5, 1) is 1.0 (Codex review of #12095))
+        return Float(a) if a != 0 else Integer(0)
+    fb = g(b)
     for _ in range(30):
         if fb == 0 or fb == fa:
             break
-        c = float(W(b) - fb * (W(b) - W(a)) / (fb - fa))
+        # (the stop is on the step before this one, as SymPy's: one more step than the new step's
+        # stop, nsolve(x**2 - Rational(1, 10**10), 0.001) is 1.00000000000000e-5 (TESTS review))
+        step = abs(b - a)
+        cw = W(b) - fb * (W(b) - W(a)) / (fb - fa)
+        c = float(cw)
+        if c == 0 and cw != 0 or c != 0 and abs(c) < 2.0 ** -1022:
+            # (the double would lose the point: 1e-330 was 0.0 (Codex review))
+            raise NotImplementedError("nsolve: a point below the double range (%s) is not part of "
+                                      "Sagebrush's sympy" % cw)
         a, fa = b, fb
         b = c
         if not math.isfinite(b):
             break
         fb = g(b)
-        if abs(b - a) < tol * max(1.0, abs(b)):
+        if step < tol * max(1.0, abs(b)):
             break
     # (accepted when f(x)^2 is within SymPy's tolerance, 2^-62; else its ValueError: x**2 + 1 has no
     # real root, and 1/x only tends to 0 as the secant runs off)
@@ -2086,7 +2117,8 @@ def nsolve(*args, **kwargs):
     if fv * fv > 2.16840434497100886801e-19:
         raise ValueError("Could not find root within given tolerance. (%r > 2.16840434497100886801e-19)\n"
                          "Try another starting point or tweak arguments." % (fv * fv,))
-    return Float(b)
+    # (an exact zero root is SymPy's Zero: nsolve(x, 1) is 0, not 0.0 (Codex review))
+    return Float(b) if b != 0 else Integer(0)
 
 
 def solve(*args, **kwds):
