@@ -143,3 +143,7 @@ attach(list(x = 1), name = "B", warn.conflicts = FALSE)
 get("x", mode = "function")()
 exists("x", mode = "function")
 get("x")
+#-- env4-break-in-attach-argument
+for (i in 1:2) { attach({break; list(a = 1)}); cat("ran") }
+i
+search()[2]

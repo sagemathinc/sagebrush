@@ -173,6 +173,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 2\n[1] TRUE\n[1] 1\n"
+  },
+  {
+   "id": "env4-break-in-attach-argument",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] \"package:stats\"\n"
   }
  ],
  "file": "rill-tests/env/test_4.R",
