@@ -2197,11 +2197,14 @@ class Handle:
     """A handle to a named function (@sin): the function the name was when the handle was made (or, for a name that
     wasn't one then, when first called), kept as MATLAB's handle keeps what it found; called with an object whose class
     has a method of the name, that method."""
-    __slots__ = ("target", "name", "cls")
+    __slots__ = ("target", "name", "cls", "own")
 
     def __init__(self, target, name, cls=None):
         self.target = target
         self.name = name
+        # (made with its function already bound: the compiler binds a local or nested function of the file the
+        # handle is in, which comes before a class's method; handle() binds the rest after construction)
+        self.own = type(target) is Function
         # (the class whose method made the handle: it resolves with that class's access)
         self.cls = cls
 
@@ -2212,7 +2215,7 @@ class Handle:
         # round on #9949 and Codex train review on #12160)
         # (a handle bound to the program's own function, a local or nested one, keeps it even for an object: it comes
         # before a class's method in MATLAB's precedence, as a direct call does, Codex train review on #12256)
-        own = self.target is not None and type(self.target) is Function and _workspace().get(self.name) is self.target
+        own = self.own or (type(self.target) is Function and _workspace().get(self.name) is self.target)
         if self.name in _CDM and not own:
             for a in args:
                 if type(a) is Obj or type(a) is ObjArr:
