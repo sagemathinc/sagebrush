@@ -327,3 +327,50 @@ except ValueError as e:
     "",
   ].join("\n"));
 });
+
+// Per-component tolerances are used per component, never broadcast from one element (#3924). SciPy 1.18.0 gives
+// 0.453999297659 for the issue's odeint call; broadcasting rtol[0] gives 0.4539978. Two components exchanged with
+// their tolerances give the exchanged solution exactly (the error norms are symmetric in two components), and
+// differ from both broadcasts, for rtol and atol vectors in odeint and in solve_ivp's explicit methods.
+test("odeint and solve_ivp: rtol and atol vectors apply per component, not broadcast", () => {
+  const out = py(`
+import numpy as np
+from scipy.integrate import odeint, solve_ivp
+t=[0.,1.,3.,10.]
+print(abs(odeint(lambda y,t: -y,[100.,10000.],t,rtol=[1e-6,1e-11],atol=0.)[-1,1]/0.453999297659-1) < 1e-10)
+def ode(y0,**k):
+    return odeint(lambda y,t: -y,y0,t,**k)[-1]
+def ivp(m):
+    return lambda y0,**k: solve_ivp(lambda t,y: -y,[0.,10.],y0,method=m,**k).y[:,-1]
+for name,run,y0,lo,hi,other in (("odeint",ode,[100.,10000.],1e-6,1e-11,0.),
+                                ("RK45",ivp("RK45"),[1.,2.],1e-3,1e-10,0.),("RK23",ivp("RK23"),[1.,2.],1e-3,1e-10,0.),
+                                ("DOP853",ivp("DOP853"),[1.,2.],1e-3,1e-10,0.)):
+    for kind,fixed in (("rtol",other),("atol",1e-13)):
+        k=lambda a,b: {kind:[a,b],("atol" if kind=="rtol" else "rtol"):fixed}
+        a=run(y0,**k(lo,hi))
+        swapped=run(y0[::-1],**k(hi,lo))[::-1]
+        first,last=run(y0,**k(lo,lo)),run(y0,**k(hi,hi))
+        print(name,kind,bool((a==swapped).all()),bool((a!=first).any()),bool((a!=last).any()))
+`);
+  const rows = ["odeint", "RK45", "RK23", "DOP853"].flatMap((m) => [`${m} rtol True True True`, `${m} atol True True True`]);
+  assert.equal(out, ["True", ...rows, ""].join("\n"));
+});
+
+// Unequal rates hold each tolerance to its own component against SciPy 1.18.0's values (black-box runs from the
+// review of #8656): RK45 with the loosest rtol used for every step, odeint with the atol vector reversed, and odeint
+// losing the rtol-vector mode when atol is a vector too (more than mxstep=22 steps, a warning) all move them.
+test("odeint and solve_ivp: per-component tolerances match SciPy with unequal rates (#3924)", () => {
+  const out = py(`
+import warnings
+from scipy.integrate import odeint, solve_ivp
+near=lambda v,ref: abs(float(v)/ref-1) < 1e-9
+print(near(solve_ivp(lambda t,y: [-0.2*y[0],-2*y[1]],[0.,3.],[1.,2.],rtol=[1e-2,1e-9],atol=0.).y[1,-1],0.00495750436252769))
+print(near(odeint(lambda y,t: [-0.2*y[0],-2*y[1]],[1.,2.],[0.,3.],rtol=1e-12,atol=[1e-2,1e-9])[-1,1],0.00495750431856373))
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    y,info=odeint(lambda y,t: [-0.2*y[0],-2*y[1],-0.03*y[2]],[1.,2.,3.],[0.,3.],rtol=[1e-4,1e-3,1e-9],
+                  atol=[1e-2,1e-10,1e-4],mxstep=22,full_output=True)
+print(near(y[-1,1],0.004972899795325013),info["nst"].tolist(),info["message"],len(w))
+`);
+  assert.equal(out, "True\nTrue\nTrue [22] Integration successful. 0\n");
+});
