@@ -254,3 +254,44 @@ show("7 after rejected", c7)
 def c8():
     calls.clear(); d = {S('x'): 7}; r = d.pop('x', 'missing'); return r, len(d), calls
 show("8 pop once", c8)
+
+
+# Codex final-round rows at a09ab668: an ordinary str-subclass key in an instance dict, a colliding pop in one lookup,
+# iteration after same-size replacements staying linear.
+import time
+
+
+class C:
+    pass
+
+
+class S(str): pass
+def r1():
+    o = C(); vars(o)[S('x')] = 1; a = o.x; vars(o)[S('x')] = 2; return a, o.x, list(vars(o))
+show("str subclass key in instance dict", r1)
+calls2 = []
+class S2(str):
+    def __hash__(self): return hash("x")
+    def __eq__(self, other):
+        calls2.append(other)
+        return False
+def r2():
+    d = {S2("different"): 7}; return d.pop("x", "missing"), len(d), calls2
+show("colliding pop unequal", r2)
+calls3 = []
+class S3(str):
+    def __hash__(self): return hash("x")
+    def __eq__(self, other):
+        calls3.append(other); return True
+def r3():
+    d = {S3("different"): 7}; return d.pop("x", "missing"), len(d), calls3
+show("colliding pop equal", r3)
+def r4():
+    o = C(); d = vars(o)
+    for i in range(4096): d['old%d' % i] = i
+    it = iter(d)
+    for i in range(4096):
+        del d['old%d' % i]; d['new%d' % i] = i
+    t = time.perf_counter(); out = list(it); dt = time.perf_counter() - t
+    return len(out), out[0], out[-1], dt < 0.5
+show("same-size replacements", r4)

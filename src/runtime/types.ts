@@ -3424,7 +3424,8 @@ method(dict, "pop", (d: PyDict, k: any, dflt: any = undefined) => {
   // (but a class namespace's dict refuses a key other than a str even
   // when empty, daybreak2's HARD-E4A-1)
   const empty = d.$m.size === 0 && (d as any).$strOnly !== true;
-  // (a str key stored as an equal str-subclass key: that entry found once and removed, compared once, as CPython's)
+  // (a str key not stored as itself: the entry an equal str-subclass key holds found in one comparison pass and that
+  // entry removed, or none: one lookup, as CPython's dict_pop)
   if (!empty && typeof k === "string" && d.$buckets !== null && !d.$m.has(k)) {
     const e = strBucket(d, k);
     if (e !== undefined) {
@@ -3432,6 +3433,8 @@ method(dict, "pop", (d: PyDict, k: any, dflt: any = undefined) => {
       dictDeleteEntry(d, e);
       return v;
     }
+    if (dflt !== undefined) return dflt;
+    throw markRaised(T.KeyError(k));
   }
   const kh = empty ? undefined : dictKeyHash(d, k);
   const v = empty ? undefined : dictGet(d, k, kh);

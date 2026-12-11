@@ -1924,13 +1924,16 @@ export class AttrMap {
     const has = (k: string) => (this.frozen !== null ? this.frozen.has(k) : this.has(k));
     for (const k of names) if (has(k)) yield k;
     // (names added since, each once, in their order, each checked when reached: a later edit's additions follow and
-    // its deletions are passed over)
+    // its deletions are passed over; the current names read once per pass, again only when a pass is done, so an
+    // iteration stays linear)
     for (;;) {
-      const cur = this.frozen !== null ? [...this.frozen.keys()] : this.names();
-      const next = cur.find((k) => !seen.has(k));
-      if (next === undefined) return;
-      seen.add(next);
-      if (has(next)) yield next;
+      const cur = (this.frozen !== null ? [...this.frozen.keys()] : this.names()).filter((k) => !seen.has(k));
+      if (cur.length === 0) return;
+      for (const k of cur) {
+        if (seen.has(k)) continue;
+        seen.add(k);
+        if (has(k)) yield k;
+      }
     }
   }
   // (the names taken at the call, not at the first next(): a generator's body starts lazily)
@@ -2137,7 +2140,10 @@ export function dictSet(d: PyDict, k: any, v: any, kh?: number): void {
   // (an instance's attribute dict takes str keys only: any other refused by it before a bucket entry is made, so a
   // refused key leaves nothing behind)
   if (d.$m instanceof AttrMap) {
-    d.$m.set(k, v);
+    // (a str subclass keeping str's __hash__ and __eq__ is the attribute name it spells, as CPython's; any other key
+    // refused by the attribute storage)
+    const p = primitiveKey(k);
+    d.$m.set(typeof p === "string" ? p : k, v);
     return;
   }
   const p = primitiveKey(k);
