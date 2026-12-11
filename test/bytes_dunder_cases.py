@@ -1,5 +1,5 @@
 # bytes() consults __bytes__ first (before the str refusal, the int count and the buffer), bytearray() never does;
-# a non-convertible argument is "cannot convert". Compared with CPython 3.14 (unicode-errors.test.ts).
+# a non-convertible argument is "cannot convert". Compared with CPython 3.14 (bytes-dunder.test.ts).
 class B(bytes):
     def __bytes__(self): return b'b'
 class BA(bytearray):
