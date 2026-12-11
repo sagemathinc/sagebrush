@@ -53,7 +53,7 @@ export function headerOk(h: Header): boolean {
 /** What the file channel's handler uses of a run: a Terminal command's CommandPort, or a notebook's port onto a
  * cocalc.ai project's files (web/project/project-port.ts). */
 export type FilePort = Pick<CommandPort, "live" | "turn" | "canon" | "check" | "mutating" | "readCapped" | "commit" | "mkdir" | "rm" | "mv" | "flush" | "list" | "refuse" | "over" | "limits" | "ledger"> & {
-  ws(): { stat(p: string, o: { admit: CommandPort["check"] }): Promise<unknown> };
+  ws(): { stat(p: string, o: { admit: CommandPort["check"]; fresh?: boolean }): Promise<unknown> };
 };
 
 type Slot = { path: string; fid: string; rev: number; bytes: Uint8Array } | null;
@@ -64,7 +64,8 @@ export function fileHandler(port: FilePort) {
   let slot: Slot = null;
   let inflight = 0;
   const ws = () => port.ws();
-  const stat = async (p: string): Promise<Entry | undefined> => (p === "/" ? { kind: "folder", fid: "/", rev: 0, size: 0, updated: 0 } : ((await ws().stat(p, { admit: port.check })) as any));
+  // (fresh: looked up now, not from a cached listing: what a change is decided on, as the ports' own checks are)
+  const stat = async (p: string, fresh = false): Promise<Entry | undefined> => (p === "/" ? { kind: "folder", fid: "/", rev: 0, size: 0, updated: 0 } : ((await ws().stat(p, { admit: port.check, fresh })) as any));
   // (a data file at p, or the refusal for what is there; a notebook or board is refused in this PR, r1 §4.2)
   const dataFile = (p: string, e: Entry | undefined, missing = "ENOENT"): Entry => {
     if (!e) throw port.refuse(missing, p, missing === "EBADF" ? "the file was removed" : undefined);
@@ -176,7 +177,7 @@ export function fileHandler(port: FilePort) {
             await port.turn(p, async () => {
               port.mutating(p);
               await port.flush(p);
-              const e = await stat(p);
+              const e = await stat(p, true);
               if (e && e.kind === "folder") throw port.refuse("EISDIR", p);
               if (e && e.kind !== "file") throw port.refuse("EACCES", p, "a notebook or board: edit it in its editor");
               if (e && a.create && a.excl) throw port.refuse("EEXIST", p);
@@ -198,7 +199,7 @@ export function fileHandler(port: FilePort) {
               if (a.folder !== null) {
                 port.mutating(q);
                 await port.flush(q);
-                const e = await stat(q);
+                const e = await stat(q, true);
                 if (!e) throw port.refuse("ENOENT", q);
                 if (a.folder && e.kind !== "folder") throw port.refuse("ENOTDIR", q);
                 if (!a.folder && e.kind === "folder") throw port.refuse("EISDIR", q);
