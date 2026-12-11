@@ -7,7 +7,7 @@ import * as AST from "./ast.gen";
 import {
   BaseParser, Token, PyComplex, RAISE_ERROR_KNOWN_LOCATION, RAISE_SYNTAX_ERROR, RAISE_SYNTAX_ERROR_KNOWN_LOCATION,
   RAISE_SYNTAX_ERROR_KNOWN_RANGE, RAISE_SYNTAX_ERROR_STARTING_FROM, RAISE_INDENTATION_ERROR,
-  RAISE_SYNTAX_ERROR_ON_NEXT_TOKEN,
+  RAISE_SYNTAX_ERROR_ON_NEXT_TOKEN, byteToCharOffset,
 } from "./pegen";
 
 export {
@@ -367,8 +367,15 @@ export class UnicodeNameTable {
 
 class DecodeError extends Error {}
 
-/** Decode Python escape sequences in a str literal body. */
-function decodeUnicodeEscapes(s: string): string {
+// A literal's first invalid escape, for its SyntaxWarning: `at`, its backslash's index in the literal's text, -1 if
+// none; `octal`, an octal escape past \377 (else an unknown escape)
+interface InvalidEscape {
+  at: number;
+  octal: boolean;
+}
+
+/** Decode Python escape sequences in a str literal body (`bad`: set to its first invalid escape). */
+function decodeUnicodeEscapes(s: string, bad: InvalidEscape): string {
   let out = "";
   // (where the last escape's output ended: a lone high surrogate there and a
   // lone low one next would read as one astral character in a JS string,
@@ -409,6 +416,7 @@ function decodeUnicodeEscapes(s: string): string {
       case "0": case "1": case "2": case "3": case "4": case "5": case "6": case "7": {
         let j = i, v = 0;
         while (j < s.length && j < i + 3 && s[j] >= "0" && s[j] <= "7") v = v * 8 + (s.charCodeAt(j++) - 48);
+        if (v > 0o377 && bad.at < 0) Object.assign(bad, { at: i - 1, octal: true });
         add(String.fromCodePoint(v), true);
         i = j - 1;
         break;
@@ -434,14 +442,18 @@ function decodeUnicodeEscapes(s: string): string {
         break;
       }
       default:
-        out += "\\" + e; // invalid escape: kept (CPython warns)
+        // (an invalid escape: kept, with CPython's SyntaxWarning, which a non-ASCII character after the backslash
+        // doesn't get)
+        if (bad.at < 0 && e.charCodeAt(0) < 0x80) bad.at = i - 1;
+        out += "\\" + e;
     }
   }
   return out;
 }
 
-function decodeBytesEscapes(p: P, t: Token, s: string): Uint8Array {
+function decodeBytesEscapes(p: P, t: Token, s: string, skip: number): Uint8Array {
   const out: number[] = [];
+  const bad: InvalidEscape = { at: -1, octal: false };
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);
     if (s[i] !== "\\") {
@@ -465,6 +477,7 @@ function decodeBytesEscapes(p: P, t: Token, s: string): Uint8Array {
       case "0": case "1": case "2": case "3": case "4": case "5": case "6": case "7": {
         let j = i, v = 0;
         while (j < s.length && j < i + 3 && s[j] >= "0" && s[j] <= "7") v = v * 8 + (s.charCodeAt(j++) - 48);
+        if (v > 0o377 && bad.at < 0) Object.assign(bad, { at: i - 1, octal: true });
         out.push(v & 0xff);
         i = j - 1;
         break;
@@ -479,20 +492,49 @@ function decodeBytesEscapes(p: P, t: Token, s: string): Uint8Array {
         break;
       }
       default:
+        if (bad.at < 0) bad.at = i - 1;
         out.push(92, s.charCodeAt(i));
     }
   }
+  warnInvalidEscape(p, s, bad, t, skip);
   return new Uint8Array(out);
 }
 
-export function decode_string(p: P, raw: boolean, s: string, _t: Token | null): string {
+type Place = { lineno: number; col_offset: number };
+
+/** CPython's SyntaxWarning for a literal's first invalid escape (warn_invalid_escape_sequence), told to the parser's
+ *  warn hook at the escape's line and column, counted as CPython's: from `at`, `skip` characters past which the
+ *  literal's text `s` starts, when the escape is on its first line.  Each literal is told once: the parser's second
+ *  pass reads it again. */
+function warnInvalidEscape(p: P, s: string, bad: InvalidEscape, at: Place | null, skip: number): void {
+  if (p.warn === null || at === null || bad.at < 0) return;
+  const key = at.lineno + ":" + at.col_offset + ":" + bad.at;
+  if (p.warned.has(key)) return;
+  p.warned.add(key);
+  const before = s.slice(0, bad.at);
+  const nl = before.lastIndexOf("\n");
+  const lineno = at.lineno + before.split("\n").length - 1;
+  const text = p.sourceLine(lineno);
+  const col = nl >= 0 ? [...before.slice(nl + 1)].length : byteToCharOffset(text, at.col_offset) + skip + [...before].length;
+  const esc = "\\" + (bad.octal ? s.slice(bad.at + 1, bad.at + 4) : s[bad.at + 1]);
+  const what = `"${esc}" is an invalid ${bad.octal ? "octal " : ""}escape sequence.`;
+  const hint = `Did you mean "\\${esc}"? A raw string is also an option.`;
+  // (the error's range is the backslash and the character after it, an octal escape's too, as CPython's)
+  p.warn({ msg: `${what} Such sequences will not work in the future. ${hint}`, errorMsg: `${what} ${hint}`, lineno, offset: col + 1, end_offset: col + 3, text });
+}
+
+export function decode_string(p: P, raw: boolean, s: string, t: Place | null, skip = 0): string {
   if (raw) return s;
+  const bad: InvalidEscape = { at: -1, octal: false };
+  let out: string;
   try {
-    return decodeUnicodeEscapes(s);
+    out = decodeUnicodeEscapes(s, bad);
   } catch (e) {
     if (e instanceof DecodeError) RAISE_SYNTAX_ERROR(p, "(unicode error) 'unicodeescape' codec can't decode bytes: %s", e.message);
     throw e;
   }
+  warnInvalidEscape(p, s, bad, t, skip);
+  return out;
 }
 
 /** _PyPegen_parse_string: a STRING token (with prefix and quotes) -> str or bytes. */
@@ -507,14 +549,20 @@ export function parse_string(p: P, t: Token): string | Uint8Array {
   }
   const q = s[i];
   s = s.slice(i + 1, -1);
-  if (s.length >= 4 && s[0] === q && s[1] === q) s = s.slice(2, -2);
+  // (where an invalid escape's column is counted from: the token's start and its quotes, or, after a prefix, the
+  // token's start alone, as CPython's are)
+  let skip = i > 0 ? 0 : 1;
+  if (s.length >= 4 && s[0] === q && s[1] === q) {
+    s = s.slice(2, -2);
+    skip *= 3;
+  }
   rawmode = rawmode || !s.includes("\\");
   if (bytesmode) {
     if (/[^\x00-\x7f]/.test(s)) RAISE_SYNTAX_ERROR_KNOWN_LOCATION(p, t, "bytes can only contain ASCII literal characters");
     if (rawmode) return new Uint8Array([...s].map((c) => c.charCodeAt(0)));
-    return decodeBytesEscapes(p, t, s);
+    return decodeBytesEscapes(p, t, s, skip);
   }
-  return decode_string(p, rawmode, s, t);
+  return decode_string(p, rawmode, s, t, skip);
 }
 
 const constant = (value: any, kind: any, t: any) => AST._PyAST_Constant(value, kind, t.lineno, t.col_offset, t.end_lineno, t.end_col_offset, null);
@@ -535,7 +583,8 @@ function decodeFstringPart(p: P, is_raw: boolean, c: any, token: Token): any {
   let s: string = c.value;
   if (s === "{{" || s === "}}") s = s[0];
   is_raw = is_raw || !s.includes("\\");
-  return AST._PyAST_Constant(decode_string(p, is_raw, s, token), null, c.lineno, c.col_offset, c.end_lineno, c.end_col_offset, null);
+  // (an invalid escape's line counted from the f-string's end, `token`, as CPython's)
+  return AST._PyAST_Constant(decode_string(p, is_raw, s, { lineno: token.lineno, col_offset: c.col_offset }), null, c.lineno, c.col_offset, c.end_lineno, c.end_col_offset, null);
 }
 
 function resizedExprs(p: P, a: Token, raw: any[], b: Token): any[] {

@@ -44,6 +44,18 @@ export interface SyntaxErrorInfo {
   end_offset: number;
 }
 
+/** A SyntaxWarning of the parser (an invalid escape sequence in a literal), at its place: msg, the warning's text;
+ *  errorMsg, the SyntaxError's text when a warnings filter makes it an error; offset and end_offset 1-based, in
+ *  characters of `text`, line `lineno`. */
+export interface ParseWarning {
+  msg: string;
+  errorMsg: string;
+  lineno: number;
+  offset: number;
+  end_offset: number;
+  text: string;
+}
+
 export class PegenError extends Error {
   constructor(public info: SyntaxErrorInfo) {
     super(`${info.type}: ${info.msg}`);
@@ -77,9 +89,14 @@ export abstract class BaseParser {
   abstract keywords: Record<string, number>;
   abstract soft_keywords: string[];
   filename = "<string>";
+  // (the parser's SyntaxWarnings, each told as it is found, or null: not reported; `warned`, the places told, since
+  // the second pass reads the literals again)
+  warn: ((w: ParseWarning) => void) | null;
+  warned = new Set<string>();
 
-  constructor(source: string, opts: { sage?: boolean } = {}) {
+  constructor(source: string, opts: { sage?: boolean; warn?: (w: ParseWarning) => void } = {}) {
     this.tok = new TokState(source, opts);
+    this.warn = opts.warn ?? null;
   }
 
   errorOccurred(): boolean {

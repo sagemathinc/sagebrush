@@ -15,7 +15,8 @@ import { Emitter, Compiled } from "./emit";
 import { encodeLineMap, expandLineMap } from "./linemap";
 import { R, ENTRY_FILE, ENTRY_NAME, frameState } from "./runtime/index";
 import { cwdPath, isBuiltinModule, isConfined, libraryModuleRan, oserr as fsOSError } from "./runtime/modules";
-import { dictDelete } from "./runtime/object";
+import { dictDelete, callObj, getattr, isinstance, toPyExc } from "./runtime/object";
+import type { ParseWarning } from "../pyparse/src/index";
 import { admitIndex, checkChunk, gradingExcluded, PkgsetError, type ChunkRef, type SetPlan, type SrcChunk, type PreChunk } from "./pkgset";
 import { INTR, INTR_GRADING } from "./runtime/interrupt";
 import { listingEpoch } from "./runtime/listing-epoch";
@@ -52,6 +53,22 @@ export interface CompileOptions {
   sage?: boolean;
   /** changes the parsed tree (CPython's AST) before compiling it */
   transform?: (tree: any) => void;
+  /** told the parser's SyntaxWarnings (syntaxWarnings: warnings.warn_explicit's), as they are found */
+  warn?: (w: ParseWarning) => void;
+}
+
+/** CPython's SyntaxWarnings of compiling `filename`'s source (an invalid escape sequence in a literal):
+ *  warnings.warn_explicit's, at the line, with no module or registry, as CPython's compiler warns; one a warnings
+ *  filter turns into an error is the SyntaxError CPython raises in its place, at the escape. */
+function syntaxWarnings(filename: string): (w: ParseWarning) => void {
+  return (w) => {
+    try {
+      callObj(getattr(R.importModule("warnings"), "warn_explicit"), [w.msg, R.T.SyntaxWarning, filename, w.lineno]);
+    } catch (e) {
+      if (isinstance(toPyExc(e), R.T.SyntaxWarning)) throw new PySyntaxError(w.errorMsg, filename, w.lineno, w.text, w.offset, w.lineno, w.end_offset);
+      throw e;
+    }
+  };
 }
 
 export function compile(source: string, filename: string, moduleName: string, evalMode = false, single: boolean | "cell" = false, opts: CompileOptions = {}): Compiled {
@@ -343,7 +360,7 @@ function compileCached(source: string, filename: string, name: string, sage: boo
       if (lineMap !== null) compiled = { code: c.code, lineMap };
     } catch {}
     if (compiled === null) {
-      compiled = compile(source, filename, name, false, false, { sage });
+      compiled = compile(source, filename, name, false, false, { sage, warn: syntaxWarnings(filename) });
       writeAtomic(jsonPath, JSON.stringify({ code: compiled.code, lineMap: encodeLineMap(compiled.lineMap), sum: sum(compiled.code) }));
     }
     let cachedData: Buffer | undefined;
@@ -358,7 +375,7 @@ function compileCached(source: string, filename: string, name: string, sage: boo
     }
     return { compiled, script };
   }
-  const compiled = compile(source, filename, name, false, false, { sage });
+  const compiled = compile(source, filename, name, false, false, { sage, warn: syntaxWarnings(filename) });
   return { compiled, script: new Script(compiled.code, { filename: jsName }) };
 }
 
@@ -485,14 +502,16 @@ function checkSingle(src: string, filename: string, opts: CompileOptions): void 
 
 // exec/eval/compile: compile `src` and run it with `ns` as its globals.
 let execCounter = 0;
-R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: CompileOptions = {}) => {
+// (opts.warned: the source of a code object, whose SyntaxWarnings compile() gave when it made it)
+R.loader.exec = (src: string, ns: any, mode: string, filename: string, opts: CompileOptions & { warned?: boolean } = {}) => {
   const evalMode = mode === "eval" || mode === "check-eval";
+  const { warned, ...copts } = opts;
   let compiled: Compiled;
   try {
-    compiled = compile(src, filename, "__main__", evalMode, mode === "cell" ? "cell" : mode === "single", opts);
-    if (mode === "check-single") checkSingle(src, filename, opts);
+    compiled = compile(src, filename, "__main__", evalMode, mode === "cell" ? "cell" : mode === "single", warned ? copts : { ...copts, warn: syntaxWarnings(filename) });
+    if (mode === "check-single") checkSingle(src, filename, copts);
   } catch (e) {
-    if (e instanceof PySyntaxError) throw syntaxError((mode === "cell" && incompleteCell(e, src, opts)) || e);
+    if (e instanceof PySyntaxError) throw syntaxError((mode === "cell" && incompleteCell(e, src, copts)) || e);
     throw e;
   }
   if (mode === "check" || mode === "check-eval" || mode === "check-single") return null;
@@ -528,7 +547,7 @@ R.loader.resourceNames = (dir: string): string[] | null => {
 // CPython's AST of `src` as Python values (lib/ast.py's literal_eval), or its SyntaxError
 R.loader.astTree = (src: string, filename: string, mode: "exec" | "eval") => {
   try {
-    return astValue(rawTree(src, filename, mode));
+    return astValue(rawTree(src, filename, mode, syntaxWarnings(filename)));
   } catch (e) {
     if (e instanceof PySyntaxError) throw syntaxError(e);
     throw e;
