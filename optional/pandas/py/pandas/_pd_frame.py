@@ -186,7 +186,7 @@ class DataFrame(object):
             labels = [] if columns is None else list(ensure_index(columns).tolist())
             idx = default_index(0) if index is None else ensure_index(index)
             cols = [column_from([float("nan")] * len(idx) if len(idx) else [], want) for _ in labels]
-            self._pd_init(cols, Index(labels) if columns is not None else _empty_columns(), idx)
+            self._pd_init(cols, ensure_index(columns).copy() if columns is not None else _empty_columns(), idx)
             return
         if isinstance(data, DataFrame):
             if index is not None or columns is not None:
@@ -274,9 +274,16 @@ class DataFrame(object):
                 continue
             v = vals[k]
             if isinstance(v, Series):
+                from ._pd_category import CatColumn
+                # No-category casts turn existing missing codes into True; alignment adds new NaNs afterward.
+                cast_first = want == "bool" and isinstance(v._pd_col, CatColumn) and not len(v._pd_col.dtype.categories)
+                if cast_first:
+                    v = v.astype(bool)
                 s = v if v.index.equals(idx) else v._pd_reindex(idx)
                 col = s._pd_col.copy()
-                cols.append(_astype(col, want) if want else col)
+                if cast_first and col.dtype != "bool":
+                    col = Column("object", [float("nan") if is_missing(v) else bool(v) for v in col.tolist()])
+                cols.append(_astype(col, want) if want and not cast_first else col)
             elif _is_scalar(v):
                 cols.append(column_from([v] * n, want))
             else:
@@ -740,6 +747,9 @@ class DataFrame(object):
                 return self.copy()
             if not len(agg):
                 return Series([], index=agg.copy(), dtype="float64")
+            # The inference result determines shape only. The reduction gets a fresh empty argument.
+            r = func(Series([], dtype="float64"), *args, **kwargs)
+            _apply_check(self, state)
             return Series(r, index=agg.copy())
         state = _apply_state(self)
         if axis in (0, "index", "rows"):

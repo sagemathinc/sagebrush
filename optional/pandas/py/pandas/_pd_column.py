@@ -285,7 +285,7 @@ def astype_column(col, dtype):
         if target == "object":
             # (the categories' own values, missing as NaN: int categories stay ints)
             return Column("object", col.tolist())
-        if target == "bool" and bool(col.isna().any()):
+        if target == "bool" and len(col.dtype.categories) and bool(col.isna().any()):
             return Column("object", [float("nan") if is_missing(v) else bool(v) for v in col.tolist()])
         if target in INTS and bool(col.isna().any()):
             raise ValueError("Cannot convert float NaN to integer")
