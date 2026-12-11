@@ -18,6 +18,8 @@ def show(label, f):
     try:
         c = f(ax)
         paths = [[(r6(a), r6(b)) for a, b in p.vertices.tolist()] for p in c.get_paths()]
+        codes = sorted(set(tuple(p.codes.tolist()) for p in c.get_paths()), key=len)
+        paths = (paths, [(k[0], k[-1], len(k)) for k in codes])
         print(label, paths, tuple(r6(v) for v in ax.get_xlim()), tuple(r6(v) for v in ax.get_ylim()))
     except Exception as e:
         print(label, type(e).__name__, e)
