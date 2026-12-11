@@ -830,3 +830,11 @@ test("histcounts near realmax: a tiny positive lower limit stays the first edge,
   ].join("\n"))).map((l) => l.trim());
   assert.deepEqual(out, ["1     1     1     1     0     1     2"], out.join("\n"));
 });
+
+test("histcounts near realmax: 8 bins over [0 2^1023] and [-realmax realmax] keep every edge finite (TESTS on #9254)", () => {
+  const out = lines(run([
+    "h=2^1023; [N,E,B]=histcounts(h,'BinLimits',[0 h],'NumBins',8); disp([all(isfinite(E)) E(5)/h E(8)/h B])",
+    "r=realmax; [N,E]=histcounts(0,'BinLimits',[-r r],'NumBins',4); disp([all(isfinite(E)) E(2)/r E(3) E(4)/r])",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, ["1.0000    0.5000    0.8750    8.0000", "1.0000   -0.5000         0    0.5000"], out.join("\n"));
+});

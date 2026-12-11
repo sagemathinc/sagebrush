@@ -1525,7 +1525,14 @@ def _hist_edges(data, nbins=None, method="auto", limits=None, width=None, name="
             # and a itself starts every edge: an exact edge stays exact, 0 in q*[-6 9], and a tiny positive lower
             # limit is not rounded to 0 as scaling the limits would round it, Codex final round on #9254)
             half = b / 2 - a / 2
-            return [a + 2 * (half * i / nbins) for i in range(nbins)] + [b]
+
+            def step(i):
+                # (half*i/n when half*i is finite, which keeps an exact edge exact; else half*(i/n): past the midpoint
+                # half*i overflows, 8 bins over [0 2^1023], TESTS on #9254)
+                t = half * i
+                return t / nbins if math.isfinite(t) else half * (i / nbins)
+            # (a + t + t, each partial sum between the limits, never 2*t, which can overflow)
+            return [(a + step(i)) + step(i) for i in range(nbins)] + [b]
         if width is not None and width > 0:
             k = (b - a) / width
             if abs(k - round(k)) < 1e-9 * max(1.0, abs(k)) and round(k) >= 1:
