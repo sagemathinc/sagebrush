@@ -66,6 +66,13 @@
    "new": "(self, label, *, loc=, labelpad=, **kw=)",
    "reason": "Matplotlib's own Colorbar.set_label signature (3.11.1, inspect.signature: (self, label, *, loc=None, **kwargs)): the label is required, so cb.set_label() is Matplotlib's TypeError instead of silently clearing the label (#5031); loc is keyword-only and checked along the long axis (#5032); labelpad is one of Matplotlib's **kwargs (the axis label's), so a positional labelpad, cb.set_label('v', 10), is refused as Matplotlib refuses it.",
    "pr": 5064
+  },
+  {
+   "name": "numpy.nextafter",
+   "old": "(x1, x2, out=, **kw=)",
+   "new": "(x1, x2, *args=, out=, **kw=)",
+   "reason": "NumPy's ufunc call parses its output positionally and by keyword differently (NumPy 2.5.1): a positional output must be an array or None (np.nextafter(1.0, 2.0, (o,)) is a TypeError, 'return arrays must be of ArrayType', leaving o untouched), a keyword out= may be a tuple of one, both together are refused, and a fourth positional argument is refused; one parameter can't tell a positional tuple from a keyword one. Every call the recorded signature took is still taken with its meaning, except the positional tuple NumPy refuses (Codex review of daedaa16).",
+   "pr": 9980
   }
  ]
 }

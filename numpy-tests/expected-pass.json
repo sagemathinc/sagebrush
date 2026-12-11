@@ -46,6 +46,7 @@
   "test_median_out.py",
   "test_minmax_empty.py",
   "test_minmax_into_out.py",
+  "test_nextafter_audit_b1410.py",
   "test_object.py",
   "test_out_casting_followups.py",
   "test_poly.py",
