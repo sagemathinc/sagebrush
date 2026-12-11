@@ -45,42 +45,39 @@ check(toScript(lic) === "# %%\n" + banner, "...and downloaded again: " + J(toScr
 const empties = { mode: "r", cells: [{ id: "a", code: "x <- 2L" }, { id: "b", code: "" }, { id: "c", type: "markdown", code: "" }, { id: "d", type: "raw", code: "" }, { id: "e", code: "print(x)" }] };
 check(kinds(fromFile("e.R", toScript(empties), "python")) === J([["code", "x <- 2L"], ["code", ""], ["markdown", ""], ["raw", ""], ["code", "print(x)"]]), "empty cells kept, downloaded and opened again: " + kinds(fromFile("e.R", toScript(empties), "python")));
 check(kinds(fromFile("f.R", "# %%\n\n# %%\nx\n", "python")) === J([["code", ""], ["code", "x"]]), "an empty first cell is kept");
-// (#6136, as jupytext 1.18.1 reads them: a "#!" first line, and a coding line first or after it, are the notebook's
-// metadata ("executable", "encoding"), not a cell, before or without the header; downloaded again, they come first)
+// (#6136, as jupytext 1.18.1 reads it: a "#!" first line is the notebook's metadata ("executable"), not a cell, before
+// or without the header; downloaded again, it comes first)
 const body = "# %%\nx <- 2L\n\n# %% [markdown]\n# Notes\n\n# %%\nprint(x+1L)\n";
 const ir = "# ---\n# jupyter:\n#   kernelspec:\n#     display_name: R\n#     language: R\n#     name: ir\n# ---\n\n";
-for (const [name, text, jt] of [
-  ["sh.R", "#!/usr/bin/env Rscript\n" + ir + body, { executable: "/usr/bin/env Rscript" }],
-  ["sh2.R", "#!/usr/bin/env Rscript\n" + body, { executable: "/usr/bin/env Rscript" }],
-  ["sh.py", "#!/usr/bin/env python\n# -*- coding: utf-8 -*-\n" + ir + body, { executable: "/usr/bin/env python", encoding: "# -*- coding: utf-8 -*-" }],
-  ["c.py", "# -*- coding: utf-8 -*-\n" + ir + body, { encoding: "# -*- coding: utf-8 -*-" }],
-  ["c.sage", "# vim: set fileencoding=utf-8 :\n" + body, { encoding: "# vim: set fileencoding=utf-8 :" }],
-  ["w.R", ("#!/usr/bin/env Rscript\n" + ir + body).replace(/\n/g, "\r\n"), { executable: "/usr/bin/env Rscript" }],
+for (const [name, text, x] of [
+  ["sh.R", "#!/usr/bin/env Rscript\n" + ir + body, "/usr/bin/env Rscript"],
+  ["sh2.R", "#!/usr/bin/env Rscript\n" + body, "/usr/bin/env Rscript"],
+  ["sh.py", "#!/usr/bin/env python\n" + ir + body, "/usr/bin/env python"],
+  ["sh.sage", "#!/usr/bin/env sage\n" + body, "/usr/bin/env sage"],
+  ["w.R", ("#!/usr/bin/env Rscript\n" + ir + body).replace(/\n/g, "\r\n"), "/usr/bin/env Rscript"],
 ]) {
   const d = fromFile(name, text, "python");
-  check(kinds(d) === three && J(d.metadata) === J({ jupytext: jt }), `${name}: the "#!"/coding lines are metadata, not a cell: ${kinds(d)} ${J(d.metadata)}`);
-  const head = (jt.executable ? "#!" + jt.executable + "\n" : "") + (jt.encoding ? jt.encoding + "\n" : "");
-  check(toScript(d).startsWith(head + "# %%\nx <- 2L\n") && kinds(fromFile(name, toScript(d), "python")) === three, `${name}: downloaded again, its "#!"/coding lines first: ${J(toScript(d))}`);
+  check(kinds(d) === three && J(d.metadata) === J({ jupytext: { executable: x } }), `${name}: the "#!" line is metadata, not a cell: ${kinds(d)} ${J(d.metadata)}`);
+  check(toScript(d).startsWith("#!" + x + "\n# %%\nx <- 2L\n") && kinds(fromFile(name, toScript(d), "python")) === three, `${name}: downloaded again, its "#!" line first: ${J(toScript(d))}`);
 }
-// (a coding line second without a "#!" first, or after a blank line, is a comment in a cell, as jupytext keeps it;
-// a file without either has no metadata, as before; in MATLAB, "%" comments, no "#!" line is read)
-check(kinds(fromFile("n.py", "# hello\n# -*- coding: utf-8 -*-\n" + body, "python")) === J([["code", "# hello\n# -*- coding: utf-8 -*-"], ...JSON.parse(three)]), "a coding line second, after a comment, is the cell's");
-check(kinds(fromFile("b.py", "#!python\n\n# -*- coding: utf-8 -*-\n" + body, "python")) === J([["code", "# -*- coding: utf-8 -*-"], ...JSON.parse(three)]), "a coding line after a blank line is the cell's");
-check(fromFile("p.R", body, "python").metadata === undefined, "no \"#!\" or coding line: no metadata");
+// (a file without one has no metadata, as before; in MATLAB, "%" comments, no "#!" line is written; nor an executable
+// of two lines)
+check(fromFile("p.R", body, "python").metadata === undefined, "no \"#!\" line: no metadata");
 check(toScript({ mode: "matlab", metadata: { jupytext: { executable: "/usr/bin/env octave" } }, cells }).startsWith("%%\n1 + 1"), "MATLAB's script writes no \"#!\" line");
-// (review of #6136: only a UTF-8 coding line is metadata (the script is written in UTF-8; jupytext refuses others): a
-// Latin-1 one stays the cell's comment, downloaded on its third line, where Python ignores it; a notebook's encoding
-// that isn't a UTF-8 coding comment ("utf-8", Latin-1) or isn't one line is not written; a "# %%" marker whose title
-// says "Decoding: utf-8" is a marker, its Markdown cell Markdown)
-const lat = fromFile("l.py", "#!/usr/bin/env python3\n# coding: latin-1\nprint('caf')\n", "python");
-check(J(lat.metadata) === J({ jupytext: { executable: "/usr/bin/env python3" } }) && kinds(lat) === J([["code", "# coding: latin-1\nprint('caf')"]]), "a Latin-1 coding line is the cell's: " + kinds(lat) + " " + J(lat.metadata));
-check(toScript(lat) === "#!/usr/bin/env python3\n# %%\n# coding: latin-1\nprint('caf')\n", "...downloaded after the marker: " + J(toScript(lat)));
-check(kinds(fromFile("u.py", "# coding=UTF8\n" + body, "python")) === three && fromFile("u.py", "# coding=UTF8\n" + body, "python").metadata.jupytext.encoding === "# coding=UTF8", "\"UTF8\" is UTF-8");
-for (const encoding of ["utf-8", "# coding: latin-1", "# coding: utf-8\nx = 2", "# utf-8"]) {
-  const s = toScript({ mode: "python", metadata: { jupytext: { encoding } }, cells: [{ id: "a", code: "x = 1" }] });
-  check(s === "# %%\nx = 1\n", `a notebook's encoding ${J(encoding)} is not written: ${J(s)}`);
-}
 check(toScript({ mode: "python", metadata: { jupytext: { executable: "/usr/bin/env python\nx = 2" } }, cells: [{ id: "a", code: "x = 1" }] }) === "# %%\nx = 1\n", "an executable of two lines is not written");
+// (review of #6136: a coding line is never metadata and never written: the script is written in UTF-8, whatever a
+// line declared.  After a "#!" line it is the first cell's comment, as before, downloaded on the third line, where
+// Python ignores it; a notebook's jupytext "encoding" (a coding comment, "utf-8", a "# %%" marker) is not written, so
+// it can't be code, a wrong declaration, or a cell of its own)
+for (const c of ["# coding: latin-1", "# coding: latin-1 (previously coding: utf-8)", "# -*- coding: utf-8 -*-"]) {
+  const d = fromFile("l.py", `#!/usr/bin/env python3\n${c}\nprint('café')\n`, "python");
+  check(J(d.metadata) === J({ jupytext: { executable: "/usr/bin/env python3" } }) && kinds(d) === J([["code", `${c}\nprint('café')`]]), `${J(c)} is the cell's: ${kinds(d)} ${J(d.metadata)}`);
+  check(toScript(d) === `#!/usr/bin/env python3\n# %%\n${c}\nprint('café')\n`, `...downloaded after the marker: ${J(toScript(d))}`);
+}
+for (const encoding of ["utf-8", "# coding: latin-1", "# -*- coding: utf-8 -*-", "# %% Decoding: utf-8 [markdown]"]) {
+  const s = toScript({ mode: "python", metadata: { jupytext: { encoding } }, cells: [{ id: "a", code: "# Notes" }, { id: "b", code: "x = 1" }] });
+  check(s === "# %%\n# Notes\n\n# %%\nx = 1\n" && kinds(fromFile("e.py", s, "python")) === J([["code", "# Notes"], ["code", "x = 1"]]), `a notebook's encoding ${J(encoding)} is not written: ${J(s)}`);
+}
 const dec = fromFile("d.py", "# %% Decoding: utf-8 [markdown]\n# Notes\n\n# %%\nx = 1\n", "python");
 check(kinds(dec) === J([["markdown", "Notes"], ["code", "x = 1"]]) && dec.metadata === undefined, "a marker titled \"Decoding: utf-8\" is a marker: " + kinds(dec));
 check(J(scriptFile("r")) === J({ ext: ".R", type: "text/plain" }), `an R notebook downloads as .R, text/plain: ${J(scriptFile("r"))}`);
