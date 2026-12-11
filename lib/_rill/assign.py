@@ -40,7 +40,7 @@ def _higher(a, b):
 def _coerce(v, to):
     """v's elements as type `to` (base.coerce's rules)."""
     from .base import coerce
-    return v.data if v.type == to else coerce(v, to)
+    return coerce(v, to)
 
 
 def _target(x, call):
