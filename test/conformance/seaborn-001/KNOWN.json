@@ -9,6 +9,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-000",
+        "legend": null,
         "warnings": []
       }
     },
@@ -21,6 +22,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-001",
+        "legend": null,
         "warnings": []
       }
     },
@@ -33,6 +35,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-002",
+        "legend": null,
         "warnings": []
       }
     },
@@ -45,6 +48,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-003",
+        "legend": null,
         "warnings": []
       }
     },
@@ -57,6 +61,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-004",
+        "legend": null,
         "warnings": []
       }
     },
@@ -69,6 +74,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-005",
+        "legend": null,
         "warnings": []
       }
     },
@@ -81,6 +87,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-006",
+        "legend": null,
         "warnings": []
       }
     },
@@ -93,6 +100,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-007",
+        "legend": null,
         "warnings": []
       }
     },
@@ -105,6 +113,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-008",
+        "legend": null,
         "warnings": []
       }
     },
@@ -117,6 +126,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-009",
+        "legend": null,
         "warnings": []
       }
     },
@@ -129,6 +139,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-010",
+        "legend": null,
         "warnings": []
       }
     },
@@ -141,6 +152,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-011",
+        "legend": null,
         "warnings": []
       }
     },
@@ -153,6 +165,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-012",
+        "legend": null,
         "warnings": []
       }
     },
@@ -165,6 +178,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-013",
+        "legend": null,
         "warnings": []
       }
     },
@@ -177,6 +191,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-014",
+        "legend": null,
         "warnings": []
       }
     },
@@ -189,6 +204,7 @@
           "phase": "observation"
         },
         "id": "SNS-bar-015",
+        "legend": null,
         "warnings": []
       }
     },
@@ -201,6 +217,7 @@
           "phase": "observation"
         },
         "id": "SNS-box-000",
+        "legend": null,
         "warnings": []
       }
     },
@@ -213,6 +230,7 @@
           "phase": "observation"
         },
         "id": "SNS-box-001",
+        "legend": null,
         "warnings": []
       }
     },
@@ -225,6 +243,7 @@
           "phase": "observation"
         },
         "id": "SNS-box-002",
+        "legend": null,
         "warnings": []
       }
     },
@@ -237,6 +256,7 @@
           "phase": "observation"
         },
         "id": "SNS-box-003",
+        "legend": null,
         "warnings": []
       }
     },
@@ -249,6 +269,7 @@
           "phase": "observation"
         },
         "id": "SNS-box-004",
+        "legend": null,
         "warnings": []
       }
     },
@@ -261,6 +282,7 @@
           "phase": "observation"
         },
         "id": "SNS-box-005",
+        "legend": null,
         "warnings": []
       }
     },
@@ -273,6 +295,7 @@
           "phase": "observation"
         },
         "id": "SNS-box-006",
+        "legend": null,
         "warnings": []
       }
     },
@@ -285,6 +308,7 @@
           "phase": "observation"
         },
         "id": "SNS-box-007",
+        "legend": null,
         "warnings": []
       }
     },
@@ -441,6 +465,7 @@
           "phase": "observation"
         },
         "id": "SNS-hist-000",
+        "legend": null,
         "warnings": []
       }
     },
@@ -465,6 +490,7 @@
           "phase": "observation"
         },
         "id": "SNS-hist-002",
+        "legend": null,
         "warnings": []
       }
     },
@@ -489,6 +515,7 @@
           "phase": "observation"
         },
         "id": "SNS-hist-004",
+        "legend": null,
         "warnings": []
       }
     },
@@ -513,6 +540,7 @@
           "phase": "observation"
         },
         "id": "SNS-hist-006",
+        "legend": null,
         "warnings": []
       }
     },
@@ -537,6 +565,7 @@
           "phase": "observation"
         },
         "id": "SNS-hist-008",
+        "legend": null,
         "warnings": []
       }
     },
@@ -561,6 +590,7 @@
           "phase": "observation"
         },
         "id": "SNS-hist-010",
+        "legend": null,
         "warnings": []
       }
     },
@@ -585,6 +615,7 @@
           "phase": "observation"
         },
         "id": "SNS-hist-012",
+        "legend": null,
         "warnings": []
       }
     },
@@ -609,6 +640,7 @@
           "phase": "observation"
         },
         "id": "SNS-hist-014",
+        "legend": null,
         "warnings": []
       }
     },
@@ -633,6 +665,7 @@
           "phase": "observation"
         },
         "id": "SNS-hist-016",
+        "legend": null,
         "warnings": []
       }
     },
@@ -657,6 +690,7 @@
           "phase": "observation"
         },
         "id": "SNS-hist-018",
+        "legend": null,
         "warnings": []
       }
     },
@@ -933,6 +967,7 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-000",
+        "legend": null,
         "warnings": []
       }
     },
@@ -945,6 +980,7 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-001",
+        "legend": null,
         "warnings": []
       }
     },
@@ -957,6 +993,7 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-002",
+        "legend": null,
         "warnings": []
       }
     },
@@ -969,6 +1006,7 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-003",
+        "legend": null,
         "warnings": []
       }
     },
@@ -981,6 +1019,7 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-004",
+        "legend": null,
         "warnings": []
       }
     },
@@ -993,6 +1032,7 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-005",
+        "legend": null,
         "warnings": []
       }
     },
@@ -1005,6 +1045,7 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-006",
+        "legend": null,
         "warnings": []
       }
     },
@@ -1017,6 +1058,7 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-007",
+        "legend": null,
         "warnings": []
       }
     },
@@ -1029,6 +1071,7 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-008",
+        "legend": null,
         "warnings": []
       }
     },
@@ -1041,6 +1084,7 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-009",
+        "legend": null,
         "warnings": []
       }
     },
@@ -1053,6 +1097,14 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-010",
+        "legend": {
+          "labels": [
+            "a",
+            "b"
+          ],
+          "title": "",
+          "visible": true
+        },
         "warnings": []
       }
     },
@@ -1065,6 +1117,14 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-011",
+        "legend": {
+          "labels": [
+            "a",
+            "b"
+          ],
+          "title": "",
+          "visible": true
+        },
         "warnings": []
       }
     },
@@ -1077,6 +1137,7 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-012",
+        "legend": null,
         "warnings": []
       }
     },
@@ -1089,6 +1150,14 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-013",
+        "legend": {
+          "labels": [
+            "a",
+            "b"
+          ],
+          "title": "",
+          "visible": true
+        },
         "warnings": []
       }
     },
@@ -1101,6 +1170,14 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-014",
+        "legend": {
+          "labels": [
+            "a",
+            "b"
+          ],
+          "title": "",
+          "visible": true
+        },
         "warnings": []
       }
     },
@@ -1113,6 +1190,14 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-015",
+        "legend": {
+          "labels": [
+            "a",
+            "b"
+          ],
+          "title": "",
+          "visible": true
+        },
         "warnings": []
       }
     },
@@ -1125,6 +1210,14 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-016",
+        "legend": {
+          "labels": [
+            "a",
+            "b"
+          ],
+          "title": "",
+          "visible": true
+        },
         "warnings": []
       }
     },
@@ -1137,6 +1230,14 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-017",
+        "legend": {
+          "labels": [
+            "a",
+            "b"
+          ],
+          "title": "",
+          "visible": true
+        },
         "warnings": []
       }
     },
@@ -1149,6 +1250,14 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-018",
+        "legend": {
+          "labels": [
+            "a",
+            "b"
+          ],
+          "title": "",
+          "visible": true
+        },
         "warnings": []
       }
     },
@@ -1161,6 +1270,14 @@
           "phase": "observation"
         },
         "id": "SNS-scatter-019",
+        "legend": {
+          "labels": [
+            "a",
+            "b"
+          ],
+          "title": "",
+          "visible": true
+        },
         "warnings": []
       }
     }

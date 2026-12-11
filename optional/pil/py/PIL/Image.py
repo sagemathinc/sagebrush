@@ -20,6 +20,7 @@ import enum
 import hashlib
 import io
 import math
+import operator
 import os
 import warnings
 
@@ -471,6 +472,64 @@ def _pil_buffer(data):
     raise TypeError("a bytes-like object is required, not '%s'" % type(data).__name__)
 
 
+def _pil_raw_args(args, mode):
+    """The arguments after the raw mode in the raw codec's arguments `args`
+    (as tobytes and frombytes take them: rawmode, stride=0, ystep=1, or
+    that tuple as one argument), when the raw mode is `mode`; None for
+    another raw mode."""
+    if len(args) == 1 and isinstance(args[0], tuple):
+        args = args[0]
+    if not args:
+        return ()
+    if not isinstance(args[0], str) or args[0] != mode:
+        return None
+    return args[1:]
+
+
+def _pil_raw_linesize(mode, w):
+    """The bytes of a row of `w` pixels in Pillow's raw layout of `mode`."""
+    if mode == "1":
+        return (w + 7) // 8
+    if mode == "I;16":
+        return w * 2
+    return w * _pil_nbands[mode]
+
+
+def _pil_number_index(v):
+    # PyNumber_Index (PyArg_ParseTuple's "i" and "n"): an int, or an int
+    # subclass, as its own value, else __index__; the error names a NumPy
+    # scalar by its C type name (numpy.float32), as CPython does
+    try:
+        return operator.index(v)
+    except TypeError as e:
+        t = type(v)
+        bare = "'%s' object cannot be interpreted as an integer" % t.__name__
+        if t.__module__ == "numpy" and str(e) == bare:
+            raise TypeError("'numpy.%s' object cannot be interpreted as an integer" % t.__name__) from None
+        raise
+
+
+def _pil_raw_stride(extra, encoder):
+    """(stride, ystep) of the raw codec's arguments `extra` (after the raw
+    mode). Pillow's encoder takes them as C ssize_t cut to C int, its
+    decoder as C int."""
+    if len(extra) > 2:
+        raise TypeError("function takes at most 4 arguments (%d given)" % (len(extra) + 2))
+    vals = []
+    for v in extra:
+        v = _pil_number_index(v)
+        if not -2 ** 63 <= v < 2 ** 63:
+            raise OverflowError("Python int too large to convert to C %s" % ("ssize_t" if encoder else "long"))
+        if encoder:
+            v = (v + 2 ** 31) % 2 ** 32 - 2 ** 31
+        elif v >= 2 ** 31:
+            raise OverflowError("signed integer is greater than maximum")
+        elif v < -2 ** 31:
+            raise OverflowError("signed integer is less than minimum")
+        vals.append(v)
+    return (vals[0] if vals else 0), (vals[1] if len(vals) > 1 else 1)
+
+
 def _decompression_bomb_check(size):
     if MAX_IMAGE_PIXELS is None:
         return
@@ -776,12 +835,25 @@ class Image:
     # -- bytes
 
     def tobytes(self, encoder_name="raw", *args):
-        if encoder_name != "raw" or (args and args not in ((self._pil_mode,), ((self._pil_mode,),))):
+        extra = _pil_raw_args(args, self._pil_mode) if encoder_name == "raw" else None
+        if extra is None:
             raise _pil_absent("Image.Image.tobytes with encoder arguments", " (only the default raw form)")
         a = self._pil_pixels()
         self._pil_need_indices("tobytes")
         if self.width == 0 or self.height == 0:
             return b""
+        if extra:
+            # (the raw encoder's stride and ystep, as Pillow: each row padded
+            # with zero bytes to `stride` bytes (a row's own bytes for 0 or
+            # less), the rows bottom to top for a negative ystep; a stride
+            # shorter than a row or longer than tobytes' buffer,
+            # max(65536, 4 * width) bytes, is the encoder's error -8)
+            stride, ystep = _pil_raw_stride(extra, True)
+            linesize = _pil_raw_linesize(self._pil_mode, self.width)
+            if stride <= 0:
+                stride = linesize
+            if stride < linesize or stride > max(65536, self.width * 4):
+                raise RuntimeError("encoder error -8 in tobytes")
         if self._pil_mode == "1":
             h, w = a.shape
             bits = (a != 0).astype(np.int64)
@@ -789,11 +861,21 @@ class Image:
             if padded != w:
                 bits = np.concatenate([bits, np.zeros((h, padded - w), dtype=np.int64)], axis=1)
             weights = np.array([128, 64, 32, 16, 8, 4, 2, 1], dtype=np.int64)
-            return (bits.reshape((h, padded // 8, 8)) * weights).sum(axis=2).astype(np.uint8).tobytes()
-        if self._pil_mode == "I;16":
+            data = (bits.reshape((h, padded // 8, 8)) * weights).sum(axis=2).astype(np.uint8).tobytes()
+        elif self._pil_mode == "I;16":
             v = a.astype(np.int64)
-            return np.stack([(v & 255).astype(np.uint8), (v >> 8).astype(np.uint8)], axis=2).tobytes()
-        return np.ascontiguousarray(a).tobytes()
+            data = np.stack([(v & 255).astype(np.uint8), (v >> 8).astype(np.uint8)], axis=2).tobytes()
+        else:
+            data = np.ascontiguousarray(a).tobytes()
+        if not extra:
+            return data
+        h = self.height
+        rows = np.frombuffer(data, dtype=np.uint8).reshape((h, linesize))
+        if ystep < 0:
+            rows = rows[::-1]
+        out = np.zeros((h, stride), dtype=np.uint8)
+        out[:, :linesize] = rows
+        return out.tobytes()
 
     # -- pixels
 
@@ -1411,31 +1493,43 @@ def frombytes(mode, size, data, decoder_name="raw", *args):
     """An image of `mode` and `size` from raw pixel bytes (Pillow's raw
     layout: packed bits for 1, little-endian for I;16)."""
     _pil_check_size(size)
-    if decoder_name != "raw" or (args and args not in ((mode,), ((mode,),))):
+    extra = _pil_raw_args(args, mode) if decoder_name == "raw" else None
+    if extra is None:
         raise _pil_absent("Image.frombytes with a decoder or raw mode", " (only the default raw form)")
     if mode not in ("1", "L", "LA", "RGB", "RGBA", "I;16"):
         raise _pil_unsupported_mode("Image.frombytes", mode)
     w, h = _pil_index_int(size[0]), _pil_index_int(size[1])
     if w == 0 or h == 0:
-        # (as Pillow: the data isn't looked at)
+        # (as Pillow: the data and the decoder's arguments aren't looked at)
         return new(mode, (w, h))
+    stride, ystep = _pil_raw_stride(extra, False)
     data = _pil_buffer(data)
-    if mode == "1":
-        stride = (w + 7) // 8
-        need = stride * h
-    elif mode == "I;16":
-        need = w * h * 2
-    else:
-        need = w * h * _pil_nbands[mode]
+    linesize = _pil_raw_linesize(mode, w)
+    # (the raw decoder's stride and ystep, as Pillow: rows `stride` bytes
+    # apart (0 for a row's own bytes), bottom to top for a negative ystep;
+    # the gap between rows, stride - a row's bytes, is a C int, and a
+    # negative one is "cannot decode image data")
+    gap = (stride - linesize + 2 ** 31) % 2 ** 32 - 2 ** 31 if stride else 0
+    if gap < 0:
+        raise ValueError("cannot decode image data")
+    stride = linesize + gap
+    need = stride * (h - 1) + linesize
     if len(data) < need:
         raise ValueError("not enough image data")
     raw = np.frombuffer(data[:need], dtype=np.uint8)
+    if stride != linesize or ystep < 0:
+        # (rows h - 1 strides, then the last row: no padding after it)
+        rows = raw[:stride * (h - 1)].reshape((h - 1, stride))[:, :linesize]
+        rows = np.concatenate([rows, raw[stride * (h - 1):].reshape((1, linesize))])
+        if ystep < 0:
+            rows = rows[::-1]
+        raw = np.ascontiguousarray(rows).reshape(-1)
     if mode == "1":
-        bits = raw.reshape((h, stride)).astype(np.int64)
+        bits = raw.reshape((h, linesize)).astype(np.int64)
         cols = []
         for i in range(8):
             cols.append(((bits >> (7 - i)) & 1))
-        a = np.stack(cols, axis=2).reshape((h, stride * 8))[:, :w]
+        a = np.stack(cols, axis=2).reshape((h, linesize * 8))[:, :w]
         a = np.where(a != 0, 255, 0).astype(np.uint8)
     elif mode == "I;16":
         pairs = raw.reshape((h, w, 2)).astype(np.int64)
