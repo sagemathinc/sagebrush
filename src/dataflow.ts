@@ -45,6 +45,9 @@ class Block {
   // (ours) a function's or lambda's own names, bound anywhere in its body: Python makes them local for all of it, so
   // no read of them there is a global's, even one before the binding (functionLocals)
   locals = new Set<string>();
+  // (ours) a class body's own names, bound anywhere in it (functionLocals): read there, CPython looks such a name up
+  // in the class, then the module, never in the functions around it (classLookup)
+  binds = new Set<string>();
   constructor(public scope: Scope = Scope.Module) {}
 }
 
@@ -206,6 +209,14 @@ class Visitor {
   mangle(name: string, ignoreScope = false): string {
     return isLocal(name) && (this.blocks.length === 1 || ignoreScope) ? `_${this.id}${name}` : name;
   }
+  // (ours) the index of the class block whose body reads `name` here, when that body binds it anywhere (Block.binds),
+  // else -1: the blocks between it and the module are not seen
+  classLookup(name: string): number {
+    if (this.strict) return -1;
+    let i = this.blocks.length - 1;
+    while (i > 0 && this.blocks[i].outside) i--;
+    return i > 0 && this.blocks[i].scope === Scope.Class && this.blocks[i].binds.has(name) ? i : -1;
+  }
   isDefined(name: string): boolean {
     // (ours: a class's names are not seen from the bodies of the functions,
     // lambdas, comprehensions and classes inside it, as in Python; marimo's
@@ -213,7 +224,9 @@ class Visitor {
     if (this.strict) return this.blocks.some((b) => b.defs.has(name));
     let skipClasses = false;
     let inFunction = false;
+    const c = this.classLookup(name);
     for (let i = this.blocks.length - 1; i >= 0; i--) {
+      if (i > 0 && i < c) continue;
       const b = this.blocks[i];
       if (b.defs.has(name) && !b.lazyDefs.has(name) && !(skipClasses && b.scope === Scope.Class && !b.typeParams.has(name))) return true;
       // (ours: a function's own name, even before it is bound; and, in a function inside a class, `__class__`, the
@@ -227,14 +240,17 @@ class Visitor {
   }
   // whether `name` read here is an open handler's (marimo: any open handler's name is; ours: only where its block's
   // binding is seen, by isDefined's rule: not from a function, lambda or comprehension inside a class, which reads the
-  // global, nor from a scope that declares it `global`)
+  // global, nor from a scope that declares it `global`, nor from a class body that binds it, past the functions around
+  // it: classLookup)
   isObscured(name: string): boolean {
     for (let k = this.obscured.length - 1; k >= 0; k--) {
       const o = this.obscured[k];
       if (o.name !== name) continue;
       if (this.strict) return true;
       let skipClasses = false;
+      const c = this.classLookup(name);
       for (let i = this.blocks.length - 1; i >= 0; i--) {
+        if (i > 0 && i < c) continue;
         const b = this.blocks[i];
         if (b === o.block) {
           if (!(skipClasses && b.scope === Scope.Class)) return true;
@@ -331,6 +347,7 @@ class Visitor {
     if (t === "ClassDef" || t === "Lambda") {
       const b = new Block(t === "ClassDef" ? Scope.Class : Scope.Function);
       if (!this.strict && t === "Lambda") b.locals = functionLocals([node.body]);
+      if (!this.strict && t === "ClassDef") b.binds = functionLocals(node.body);
       this.blocks.push(b);
       for (const p of node.type_params ?? []) this.visit(p);
       b.typeParams = new Set(b.defs);
@@ -518,7 +535,9 @@ class Visitor {
     } else if (isLocal(node.id)) {
       // a local resolves against the top-level block (marimo's mangling)
       const mangled = this.mangle(node.id, true);
+      const c = this.classLookup(node.id);
       for (let i = this.blocks.length - 1; i >= 0; i--) {
+        if (i > 0 && i < c) continue;
         const b = this.blocks[i];
         if (i === 0) {
           if (b.defs.has(mangled) || (!b.defs.has(node.id) && !isOutputName(node.id))) node.id = mangled;

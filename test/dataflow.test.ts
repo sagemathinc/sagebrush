@@ -148,6 +148,24 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
   assert.deepEqual(refs("class C:\n    y = [__class__ for _ in (1,)]"), ["__class__"]);
   assert.deepEqual(refs("class C:\n    class D:\n        z = __class__"), ["__class__"]);
   assert.deepEqual(refs("class C:\n    def m(self, p=__class__): return p"), ["__class__"]);
+  // (a class body that binds a name anywhere looks it up in the class, then the module: never in the functions
+  // around it, not even one binding it as its own, as a handler's name or as `__class__`; review 2 of #10111)
+  const inF = (body: string, after = "") => `def f():\n    class C:\n${body}${after}\n    return C.z\nprint(f())`;
+  assert.deepEqual(refs(inF("        z = x\n        x = 2", "\n    try: raise ValueError\n    except ValueError as x: pass")), ["ValueError", "print", "x"]);
+  assert.deepEqual(refs("def f():\n    x = 1\n    class C:\n        z = x\n        x = 2\n    return C.z"), ["x"]);
+  assert.deepEqual(refs("def f():\n    try: raise ValueError\n    except ValueError as x:\n        class C:\n            z = x\n            x = 2\n        return C.z"), ["ValueError", "x"]);
+  assert.deepEqual(refs("class C:\n    def m(self):\n        class D:\n            z = __class__\n            __class__ = 1\n        return D.z"), ["__class__"]);
+  // (not when it does not bind it there, or binds it before the read, or reads it in a comprehension)
+  assert.deepEqual(refs("def f():\n    x = 1\n    class C:\n        z = x\n    return C.z"), []);
+  assert.deepEqual(refs("def f():\n    x = 1\n    class C:\n        x = 2\n        z = x\n    return C.z"), []);
+  assert.deepEqual(refs("def f():\n    x = 1\n    class C:\n        z = [x for i in (1,)]\n        x = 2\n    return C.z"), []);
+  // (an output name, `_`, and a `_`-name: the notebook's and the cell's, renamed as at the top level)
+  assert.deepEqual(sorted(analyzeCell(inF("        z = _\n        _ = 1", "\n    _ = 2")).outputs ?? new Set()), ["_"]);
+  const tree2 = parse("_x = 7\ndef m():\n    class D:\n        z = _x\n        _x = 1\n    _x = 2\n    return D.z", "exec");
+  mangleLocals(tree2, "c");
+  ids.length = 0;
+  walk(tree2);
+  assert.deepEqual(ids, ["_cell_c_x:Store", "_cell_c_x:Load", "_x:Store", "_x:Store"]);
   assert.deepEqual(refs(cls + "        y = x"), ["ValueError"]);
   assert.deepEqual(refs(cls + "        ys = [i for i in x]"), ["ValueError"]);
   assert.deepEqual(refs(cls + "        def m(self, p=x): return p"), ["ValueError"]);
