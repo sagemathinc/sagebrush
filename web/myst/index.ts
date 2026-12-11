@@ -20,7 +20,7 @@
 // 9.1"), labelled equations as "(9.1)"; the chapter number is the notebook's
 // (metadata.sagebrush.myst.chapter, from the .md's name), none if it has none.
 
-import { buildBook, hold, type Book, type BookCap, type BookChapter, type Pending } from "./book";
+import { buildBook, hold, type Book, type BookCap, type BookLabel, type BookChapter, type Pending } from "./book";
 
 export const MAX_DEPTH = 8;
 // (quote levels read one at a time by the index; deeper, all at once: each level copies its text, so the bound keeps
@@ -204,10 +204,16 @@ const HTML_RAW = /^ {0,3}<(?:script|pre|style|textarea)(?:\s|>|$)/i, HTML_COMMEN
 const HTML_BLOCK = /^ {0,3}<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:\s|\/?>|$)/i;
 const HTML_ALONE = /^ {0,3}(?:<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?>|<\/[A-Za-z][A-Za-z0-9-]*\s*>)\s*$/;
 
+// what docutils passes over to find what a (label)= target names: blank lines, other targets, Markdown cell breaks (+++),
+// HTML comments (to the end of the line their --> is on, as CommonMark ends that block)
+const INVISIBLE = /^(?:[ \t]*\n| {0,3}\([^()\s]+\)=[ \t]*(?:\n|$)| {0,3}\+\+\+[^\n]*(?:\n|$)| {0,3}<!--[\s\S]*?-->[^\n]*(?:\n|$))/;
+const invisible = (s: string) => { for (let m; s && (m = INVISIBLE.exec(s)); ) s = s.slice(m[0].length); return s; };
+
 /** The index of a notebook's Markdown cells, in order: labels (a Map: no inherited names), each
  * directive's number and anchor, each (label)= target's anchor.  `start`: each kind's count before this notebook
- * (an unnumbered chapter's: the book numbers those on through the chapters, as jupyter-book does). */
-export function buildIndex(cells: { id: string; text: string }[], chapter: number, start?: Iterable<readonly [string, number]>): MystIndex {
+ * (an unnumbered chapter's: the book numbers those on through the chapters, as jupyter-book does).  A cell's `apart`:
+ * another kind of cell comes between it and the Markdown cell before it. */
+export function buildIndex(cells: { id: string; text: string; apart?: boolean }[], chapter: number, start?: Iterable<readonly [string, number]>): MystIndex {
   const counts = new Map<string, number>(start ?? []);
   const idx: MystIndex = { chapter, labels: new Map(), ambiguous: new Set(), directives: new Map(), targets: new Map(), texts: new Map(), counts };
   let anchors = 0;
@@ -219,8 +225,9 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
     idx.labels.set(lab, { kind, display, cell, anchor: o.anchor, ...(number && has(NUMREF, kind) ? { number } : {}) });
   };
   const bump = (kind: string) => { const c = (counts.get(kind) ?? 0) + 1; counts.set(kind, c); return num(chapter, c); };
-  // (a (label)= target right above a table or figure: that object's label, numbered, once it is read)
-  let pending: { lab: string; o: Occurrence } | null = null;
+  // (the (label)= targets right above a table or figure: that object's labels, numbered, once it is read; `carry`: ones
+  // at the end of a cell, naming the next cell's first object)
+  let pending: { lab: string; o: Occurrence }[] = [], carry = false, following = "";
   const scan = (text: string, cell: string, depth: number, quote = 0) => {
     const ds = idx.directives.get(cell)!, ts = idx.targets.get(cell)!;
     let pos = 0, fence: [string, number] | null = null, html: RegExp | null = null, blank = true;
@@ -256,10 +263,12 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
         if (depth < MAX_DEPTH && KNOWN(d.name)) {
           const o: Occurrence = { name: d.name };
           ds.push(o);
-          const name = d.opts.get("name");
-          const lab = d.opts.get("label") ?? (name === undefined ? undefined : fold(name));
+          // (a name as docutils normalizes it: case-folded, its spaces collapsed and trimmed; a table's or a figure's
+          // name only its :name: (:label: isn't one of their options))
+          const name = d.opts.get("name"), named = name === undefined ? undefined : fold(name).trim();
+          const lab = d.name === "table" || d.name === "figure" ? named : d.opts.get("label") ?? named;
           const before = pending;
-          pending = null;
+          pending = [];
           const nonumber = d.opts.has("nonumber");
           if (has(PRF, d.name)) {
             if (!nonumber) o.number = bump(d.name);
@@ -273,9 +282,11 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
             const caption = inlineText(d.name === "table" ? d.arg : d.body.trim().split(/\n[ \t]*\n/)[0] ?? "");
             if (caption) o.number = bump(d.name);
             label(lab, d.name, caption || lab || "", cell, o);
-            if (before) label(before.lab, d.name, caption || before.lab, cell, before.o, o.number);
-            // (the target above naming it by its own name again: neither one resolves, as in jupyter-book)
-            if (before?.o.dup && before.o.dup === lab && o.anchor) { idx.labels.delete(lab); idx.ambiguous.add(lab); }
+            for (const b of before) label(b.lab, d.name, caption || b.lab, cell, b.o, o.number);
+            // (one object given a name twice, by its :name: and a target above it or by two targets: neither one
+            // resolves, as in jupyter-book)
+            const own = new Set([...(lab && o.anchor ? [lab] : []), ...before.filter((b) => b.o.anchor).map((b) => b.lab)]);
+            for (const b of before) if (b.o.dup && own.has(b.o.dup)) { idx.labels.delete(b.o.dup); idx.ambiguous.add(b.o.dup); }
           } else if (has(ADMON, d.name)) label(lab, "admonition", d.name === "admonition" ? d.arg || "Note" : ADMON[d.name][1], cell, o);
           if (d.name !== "math") scan(d.body, cell, depth + 1);
         }
@@ -305,28 +316,44 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
         const o: Occurrence = { name: "target" };
         ts.push(o);
         // (what it names: the heading after it, a table or figure right after it (labelled when it is read), else the
-        // label)
-        const rest = text.slice(next).replace(/^\s*\n/, "");
+        // label; past blank lines, other targets, comments and cell breaks, which docutils passes over; at the end of a
+        // cell, the next cell's first)
+        let rest = invisible(text.slice(next));
+        const last = !rest.trim() && depth === 0 && quote === 0 && !!following;
+        if (last) rest = invisible(following);
         const h = /^ {0,3}#{1,6}[ \t]+([^\n]*)/.exec(rest);
         const obj = !h && /^ {0,3}(?:`{3,}|~{3,}|:{3,})\{(?:table|figure)\}/.test(rest) ? matchDirective(rest) : null;
         // (Sphinx's labels are case-folded: (MixedCase)= is mixedcase's)
-        if (obj && (obj.name === "table" || obj.name === "figure") && depth < MAX_DEPTH) pending = { lab: fold(t[1]), o };
+        if (obj && (obj.name === "table" || obj.name === "figure") && depth < MAX_DEPTH) { pending.push({ lab: fold(t[1]), o }); carry ||= last; }
         else label(fold(t[1]), "target", h ? headingText(h[1]) : t[1], cell, o);
       }
       pos = next;
     }
   };
-  for (const c of cells) {
+  cells.forEach((c, i) => {
     idx.texts.set(c.id, c.text);
     idx.directives.set(c.id, []);
     idx.targets.set(c.id, []);
+    following = cells[i + 1] && !cells[i + 1].apart ? cells[i + 1].text : "";
     scan(c.text, c.id, 0);
-    pending = null;
-  }
+    if (!carry) pending = [];
+    carry = false;
+  });
   return idx;
 }
 
 // ---------------------------------------------------------------- rendering
+
+// (the kinds a reference role reaches, as Sphinx's domains part them: {eq} an equation's, {prf:ref} a proof box's,
+// {ref} and {numref} the rest)
+const reaches = (role: string, kind: string) => (role === "eq" ? kind === "math" : role === "prf:ref" ? has(PRF, kind) : kind !== "math" && !has(PRF, kind));
+/** For a label this notebook gives one object twice: the book's definition of it in another chapter that `role`
+ * reaches (this chapter's saved one isn't this notebook's), with the key the book has it under; else null. */
+export function elsewhere(book: Book | null | undefined, lab: string, role: string): [string, BookLabel] | null {
+  if (!book) return null;
+  for (const l of [lab, fold(lab)]) for (const be of [book.labels.get(l), ...(book.more.get(l) ?? [])]) if (be && be.chapter !== book.own && reaches(role, be.kind)) return [l, be];
+  return null;
+}
 
 /** The renderer's view of one render (web/markdown.ts MystHook): `render` a body as Markdown with the same
  * options one level deeper, `inline` a title, `depth` this level. */
@@ -411,11 +438,17 @@ export function hook(idx: MystIndex | null, cell: string, evals?: Map<string, st
       };
       // (not in this notebook: another chapter's, P2 links it; its own text as text, else its label said so, no dead link)
       if (!e) {
+        // (a label this notebook gives one object twice: resolved nowhere here; another chapter's of the role's kind,
+        // else its own text, unlinked, as jupyter-book leaves it)
+        if (idx?.ambiguous.has(lab) || idx?.ambiguous.has(fold(lab))) {
+          const o = elsewhere(book, lab, name);
+          if (o) return `<a href="#" class="myst-ref myst-ref-book myst-ref-via-${name === "prf:ref" ? "prf" : name}" data-myst-ref="${esc(lab)}">${esc(numbered(o[1]) || shown || o[1].display)}</a>`;
+          return shown ? `<span class="myst-ref-other">${esc(shown)}</span>` : `<span class="myst-ref-missing">${esc(lab)} (duplicate label)</span>`;
+        }
         // (another chapter's, in this notebook's book (P2): a link that reads as that chapter numbers it, followed by
         // the page's book capability; a label two chapters define: the first's, said)
         const be = book?.labels.get(lab) ?? book?.labels.get(fold(lab));
         if (be) return `<a href="#" class="myst-ref myst-ref-book" data-myst-ref="${esc(lab)}">${esc(numbered(be) || shown || be.display)}</a>` + (book!.dups.has(book!.labels.has(lab) ? lab : fold(lab)) ? `<span class="myst-note"> (label in two chapters)</span>` : "");
-        if (idx?.ambiguous.has(lab) || idx?.ambiguous.has(fold(lab))) return `<span class="myst-ref-missing">${esc(lab)} (duplicate label)</span>`;
         return shown ? `<span class="myst-ref-other">${esc(shown)}</span>` : `<span class="myst-ref-missing">${esc(lab)} (in another chapter)</span>`;
       }
       return `<a href="#" class="myst-ref" data-myst-ref="${esc(lab)}">${esc(numbered(e) || shown || e!.display)}</a>`;
@@ -611,6 +644,12 @@ export function attach(nb: Notebook) {
     const lab = a.dataset.mystRef ?? "";
     const ent = idx?.labels.get(lab) ?? idx?.labels.get(fold(lab));
     if (ent) { reveal(nb.cells().find((c) => c.id === ent.cell), ent.anchor); return; }
+    // (a label this notebook gives one object twice: the other chapter its link was drawn for)
+    if (idx?.ambiguous.has(lab) || idx?.ambiguous.has(fold(lab))) {
+      const via = /\bmyst-ref-via-(\w+)/.exec(a.className)?.[1], o = via ? elsewhere(book, lab, via === "prf" ? "prf:ref" : via) : null;
+      if (o && book) open(a, book.chapters[o[1].chapter], o[0]);
+      return;
+    }
     const be = book?.labels.get(lab) ?? book?.labels.get(fold(lab));
     if (be && book) open(a, book.chapters[be.chapter], book.labels.has(lab) ? lab : fold(lab));
   });
@@ -625,7 +664,8 @@ export function attach(nb: Notebook) {
       const from = JSON.stringify(counts ?? []);
       if (!idx || chapter !== chapterUsed || from !== countsUsed || (!editing && (k !== key || idx.texts.get(cell.id) !== cell.ta.value))) {
         const again = !!idx;
-        idx = buildIndex(md.map((c) => ({ id: c.id, text: c.ta.value })), chapter, counts);
+        const all = nb.cells(), prev = new Map(all.map((c, i) => [c, all[i - 1]]));
+        idx = buildIndex(md.map((c) => ({ id: c.id, text: c.ta.value, apart: prev.get(c)?.type !== "markdown" })), chapter, counts);
         countsUsed = from;
         key = k;
         chapterUsed = chapter;

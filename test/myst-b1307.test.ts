@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { render } from "../web/markdown";
 import { buildIndex, hook } from "../web/myst";
+import { elsewhere } from "../web/myst/index";
 import { buildBook, BOUNDS, parseToc, titleOf, type BookCap, type Book } from "../web/myst/book";
 import { bookFolderOf, chapterFile } from "../web/workspace/book-names";
 
@@ -427,7 +428,9 @@ test("#5555: a table or figure named twice by one label, its :name: and a (label
     assert.equal(idx.labels.has("t"), false, kind);
     assert.equal((html.match(/Duplicate label: t/g) ?? []).length, 2, `${kind}: the target above and the later one said`);
     assert.doesNotMatch(html, /data-myst-ref="t"/, kind);
-    assert.equal((html.match(/<span class="myst-ref-missing">t \(duplicate label\)<\/span>/g) ?? []).length, 3, kind);
+    assert.equal((html.match(/<span class="myst-ref-missing">t \(duplicate label\)<\/span>/g) ?? []).length, 2, kind);
+    // (a reference's own text: kept, unlinked, as jupyter-book leaves it)
+    assert.match(html, /<span class="myst-ref-other">Here %s<\/span>/, kind);
     // (still numbered: the next one is the second)
     assert.match(one(`(t)=\n${o}\n${o.replace(":name: t", ":name: u")}\n{numref}\`u\`\n`).html, new RegExp(`data-myst-ref="u">${kind === "table" ? "Table" : "Fig\\."} 2</a>`), kind);
   }
@@ -437,4 +440,64 @@ test("#5555: a table or figure named twice by one label, its :name: and a (label
   const first = one("(t)=\n## Head\n\n(t)=\n" + obj.table + "\n{ref}`t`\n");
   assert.equal(first.idx.labels.get("t")?.kind, "target");
   assert.match(first.html, /data-myst-ref="t">Head<\/a>/);
+});
+
+const TABLE = (name: string, cap = "Cap") => `\`\`\`{table} ${cap}\n${name}\n\n| a |\n|---|\n| 1 |\n\`\`\`\n`;
+
+test("#5555 review 1: a reference's own text to a doubly named table stays, unlinked", () => {
+  const { html } = one(`(t)=\n${TABLE(":name: t")}\n{ref}\`Author text <t>\` {numref}\`See %s <t>\`\n`);
+  assert.match(html, /<span class="myst-ref-other">Author text<\/span> <span class="myst-ref-other">See %s<\/span>/);
+  assert.doesNotMatch(html, /duplicate label\)|data-myst-ref="t"/);
+});
+
+test("#5555 review 2, 3: another chapter's definition only, and only one the role reaches", async () => {
+  const toc = "format: jb-book\nroot: intro\nchapters:\n- file: a\n- file: b\n";
+  const copy = `(t)=\n${TABLE(":name: t")}\n{numref}\`t\` {ref}\`t\` {eq}\`t\` {prf:ref}\`t\`\n`;
+  const draw = (book: Book) => render(copy, { myst: hook(buildIndex([{ id: "a", text: copy }], 1), "a", undefined, book) });
+  // (chapter a's saved text names its table t once: this notebook, a's copy, still leaves it unlinked)
+  const alone = await bookOf({ "_toc.yml": toc, "intro.md": MYST_FM + "# I\n", "a.md": MYST_FM + "# A\n" + TABLE(":name: t"), "b.md": MYST_FM + "# B\n" }, "a.ipynb");
+  assert.equal(alone.labels.get("t")?.chapter, alone.own);
+  assert.equal(elsewhere(alone, "t", "numref"), null);
+  assert.doesNotMatch(draw(alone), /<a /);
+  // (b's table: {numref} and {ref} reach it, not {eq} or {prf:ref})
+  const tab = await bookOf({ "_toc.yml": toc, "intro.md": MYST_FM + "# I\n", "a.md": MYST_FM + "# A\n" + TABLE(":name: t"), "b.md": MYST_FM + "# B\n" + TABLE(":name: t", "Other") }, "a.ipynb");
+  assert.equal(elsewhere(tab, "t", "numref")?.[1].chapter, 2);
+  assert.equal(elsewhere(tab, "t", "eq"), null);
+  const h1 = draw(tab);
+  assert.match(h1, /<a href="#" class="myst-ref myst-ref-book myst-ref-via-numref" data-myst-ref="t">Table 2<\/a> <a href="#" class="myst-ref myst-ref-book myst-ref-via-ref" data-myst-ref="t">Other<\/a> <span class="myst-ref-missing">t \(duplicate label\)<\/span> <span class="myst-ref-missing">t \(duplicate label\)<\/span>/, h1);
+  // (b's equation: only {eq} reaches it)
+  const eq = await bookOf({ "_toc.yml": toc, "intro.md": MYST_FM + "# I\n", "a.md": MYST_FM + "# A\n", "b.md": MYST_FM + "# B\n```{math}\n:label: t\nx\n```\n" }, "a.ipynb");
+  const h2 = draw(eq);
+  assert.equal((h2.match(/<a /g) ?? []).length, 1, h2);
+  assert.match(h2, /class="myst-ref myst-ref-book myst-ref-via-eq" data-myst-ref="t">\(1\)<\/a>/);
+});
+
+test("#5555 review 4, 5: a table's name is its :name:, normalized; :label: isn't one", () => {
+  const lab = one(`(t)=\n${TABLE(":name: s\n:label: t")}\n{numref}\`t\` {numref}\`s\`\n`).html;
+  assert.doesNotMatch(lab, /Duplicate label/);
+  assert.match(lab, /data-myst-ref="t">Table 1<\/a> <a href="#" class="myst-ref" data-myst-ref="s">Table 1<\/a>/);
+  const sp = one(`(t)=\n${TABLE(':name: " t "')}\n{numref}\`t\`\n`);
+  assert.ok(sp.idx.ambiguous.has("t"));
+  assert.match(sp.html, /<span class="myst-ref-missing">t \(duplicate label\)<\/span>/);
+});
+
+test("#5555 review 6, 7: other targets, comments and a cell break between a target and its table", () => {
+  // (both targets name the table: s its number, t a duplicate)
+  const two = one(`(t)=\n(s)=\n${TABLE(":name: t")}\n{ref}\`t\` {numref}\`s\`\n`);
+  assert.ok(two.idx.ambiguous.has("t"));
+  assert.match(two.html, /<span class="myst-ref-missing">t \(duplicate label\)<\/span> <a href="#" class="myst-ref" data-myst-ref="s">Table 1<\/a>/);
+  for (const gap of ["<!-- a comment -->\n", "<!--\n(u)=\n-->\n\n", "+++\n"]) assert.ok(one(`(t)=\n${gap}${TABLE(":name: t")}`).idx.ambiguous.has("t"), gap);
+  // (a heading past another target: what both name)
+  assert.equal(one("(t)=\n(s)=\n\n## Head\n").idx.labels.get("t")?.display, "Head");
+  // (a target ending one Markdown cell names the next one's table, unless another cell comes between)
+  const cells = (apart: boolean) => buildIndex([{ id: "a", text: "Text.\n\n(t)=\n" }, { id: "b", text: TABLE(":name: t") + "\n{numref}`t`\n", apart }], 0);
+  const joined = cells(false);
+  assert.ok(joined.ambiguous.has("t"));
+  assert.match(render(joined.texts.get("b")!, { myst: hook(joined, "b") }), /<span class="myst-ref-missing">t \(duplicate label\)<\/span>/);
+  // (apart: the target names what comes between; the table's own name is the duplicate, the first kept, as before)
+  assert.equal(cells(true).labels.get("t")?.kind, "target");
+  assert.equal(cells(true).directives.get("b")![0].dup, "t");
+  // (and still numbers the table, which takes the target's label when its own :name: is another)
+  const named = buildIndex([{ id: "a", text: "(t)=\n" }, { id: "b", text: TABLE(":name: u") }], 0);
+  assert.equal(named.labels.get("t")?.number, "1");
 });
