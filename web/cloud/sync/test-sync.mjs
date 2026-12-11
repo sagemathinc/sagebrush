@@ -316,6 +316,17 @@ async function resendExpired(send, tries = 5) {
   }
   return r;
 }
+// (several sends that share one retry budget (#6515, BH-0a-1's clear roots): each `resend(send)` is sent once, and again
+// while its answer is "busy: this call expired; send again" or "busy: this forward expired; send again", word for word,
+// at most `resends` times in all, across every call, so the sends stay bounded rather than multiplying per call)
+const sendAgain = (r) => r?.t === "error" && r.code === "busy" && /^this (call|forward) expired; send again$/.test(r.detail?.message ?? "");
+function sharedResends(resends) {
+  return async (send) => {
+    let r = await send();
+    while (resends > 0 && sendAgain(r)) resends--, r = await send();
+    return r;
+  };
+}
 // (a document's recount for rows that read its totals: none (no such document) fails a row naming the call's line, and
 // gives back a recount whose numbers are NaN, so every comparison of them is false; the calls that pass them on skip
 // a missing one)
@@ -342,6 +353,23 @@ async function recountOf(d) {
   // (only that refusal, word for word: another busy answer that also says "expired" is the answer, sent once)
   const d = script([{ t: "error", code: "busy", detail: { message: "this forward expired" } }, { t: "ack" }]);
   ok((await resendExpired(d.send))?.code === "busy" && d.sent() === 1, `resendExpired: a different "expired" message is the answer: sent once (${d.sent()})`);
+  // (#6515: sharedResends' budget is shared: a claim and three clears answered expired every time make 4 + 2 sends, not 30)
+  const FWD = { t: "error", code: "busy", detail: { message: "this forward expired; send again" } };
+  for (const always of [EXP, FWD]) {
+    const resend = sharedResends(2);
+    const e = script([always]);
+    const got = [];
+    for (let i = 0; i < 4; i++) got.push(await resend(e.send));
+    ok(got.every(sendAgain) && e.sent() === 6, `sharedResends: always "${always.detail.message}": 4 sends, 2 resends in all (${e.sent()} sends)`);
+  }
+  const f = script([FWD, { t: "ack" }]);
+  const resendF = sharedResends(2);
+  ok((await resendF(f.send))?.t === "ack" && f.sent() === 2, `sharedResends: an expired forward is sent again until it is answered (${f.sent()} sends)`);
+  // (only those refusals, word for word: another busy, or one that only says "expired", is the answer, sent once)
+  for (const other of [{ t: "error", code: "busy", detail: { message: "this forward expired" } }, { t: "error", code: "busy", detail: { message: "another checkpoint of this document is being registered" } }, { t: "error", code: "invalid", detail: { message: "this forward expired; send again" } }]) {
+    const g = script([other, { t: "ack" }]);
+    ok((await sharedResends(2)(g.send)) === other && g.sent() === 1, `sharedResends: ${JSON.stringify(other)} is the answer: sent once (${g.sent()})`);
+  }
 }
 
 function batch(doc, epoch, patches, extra = {}) {
@@ -5155,14 +5183,17 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   ok(r?.code === "busy" && r.detail?.checkpoint === "required", "BH-0a-1: the cap on again over a tail past it: required: " + JSON.stringify(r?.detail));
 
   // ---- a clear's root (§4): ONE patch (doc.ts:1526); the new epoch's tail is that root's item, counted, never 0
+  // (a large root's forward can outlive the tests' 1 s pin (SYNC_TEST_PIN_MS): "this forward expired; send again" is
+  // sent again, as is an expired call, from ONE budget of 2 resends shared by the claim and the three roots (#6515: per
+  // root, with the socket helper claiming again before each, they multiplied to 30 sends); the roots' client is claimed
+  // once, here, so no clear claims it again)
+  const resendRoot = sharedResends(2);
+  const claimR = await resendRoot(() => ask({ t: "doc_claim", doc: dP, epoch: 1, client: "clientR000" }, { wait: 30_000 }));
+  ok(claimR?.t === "ack", "BH-0a-1: (the clear roots' client claimed): " + JSON.stringify(claimR));
   for (const k of [2, 1001, 2000]) {
     // (consecutive cseqs, increasing ids, all parentless: past every other check, to the document's own one-patch rule)
     const patches = Array.from({ length: k }, (_, i) => ({ cseq: 1 + i, id: pid(900_000 + i, "clientR000"), parents: [], size: 1 }));
-    // (a large root's forward can outlive the tests' 1 s pin (SYNC_TEST_PIN_MS): "this forward expired; send again" is retried)
-    for (let i = 0; i < 5; i++) {
-      r = await ask({ t: "clear", doc: dP, expect_head: { epoch: 1, seq: 7 }, root: { patches, body: Buffer.from("r".repeat(k)).toString("base64") } });
-      if (!(r?.code === "busy" && /expired/.test(r.detail?.message ?? ""))) break;
-    }
+    r = await resendRoot(() => ask({ t: "clear", doc: dP, expect_head: { epoch: 1, seq: 7 }, fgen: { clientR000: 0 }, root: { patches, body: Buffer.from("r".repeat(k)).toString("base64") }, noClaim: true }));
     ok(r?.t === "error" && ["invalid", "order"].includes(r.code) && (await served(dP, 1)).items?.length === 7, `BH-0a-1: a clear root of ${k} patches is refused before anything changes (the root is one patch, doc.ts:1526): ` + JSON.stringify(r?.t === "error" ? [r.code, r.detail] : r?.t));
   }
   r = await ask({ t: "clear", doc: dP, expect_head: { epoch: 1, seq: 7 }, root: { patches: [{ cseq: 1, id: pid(900_000, "clientR000"), parents: [], size: 4 }], body: Buffer.from("root").toString("base64") } });
