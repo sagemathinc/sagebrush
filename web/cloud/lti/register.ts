@@ -4,10 +4,10 @@
 // hosts in the proposed policy are only listed, never fetched, until approved.
 
 import { audit } from "./audit.ts";
-import { deploymentSize, guarded, insertRegistrationStmts, regSize, type Bootstrap, type D1, type OwnerKind } from "./db.ts";
+import { clientIdHeld, deploymentSize, guarded, insertRegistrationStmts, regSize, type Bootstrap, type D1, type OwnerKind } from "./db.ts";
 import { envName, type Env } from "./env.ts";
 import { registeredPage } from "./pages.ts";
-import { categoryHosts, checkedUrl, policyDigest, trustedFetch, validatePolicy, type Policy, type Preset } from "./policy.ts";
+import { audOnTokenOrigin, categoryHosts, checkedUrl, policyDigest, trustedFetch, validatePolicy, type Policy, type Preset } from "./policy.ts";
 import { byteLength, LtiError, randomHex, sha256Hex } from "./util.ts";
 
 type RegEnv = Env & Required<Pick<Env, "LTI_ORIGIN" | "LTI_DB" | "LTI_AUDIT" | "LTI_REG">>;
@@ -55,7 +55,11 @@ export function proposePolicy(config: Record<string, unknown>, configUrl: string
     auth_endpoint: auth,
     jwks_uri: config.jwks_uri,
     token_endpoint: config.token_endpoint,
-    ...(typeof config.authorization_server === "string" ? { token_aud: config.authorization_server } : {}),
+    // (the platform's authorization server is kept as the assertion's audience only on the token endpoint's own origin:
+    //  an assertion goes only to the token endpoint, so another server's name in it is never proposed)
+    ...(typeof config.authorization_server === "string" && typeof config.token_endpoint === "string" && audOnTokenOrigin(config.authorization_server, config.token_endpoint)
+      ? { token_aud: config.authorization_server }
+      : {}),
     service_origins: [origin],
     framing_origins: [origin],
     ...(storage ? { storage_origin: storage } : {}),
@@ -153,6 +157,8 @@ export async function register(req: Request, env: RegEnv): Promise<Response> {
     const deployment = depOf(tc?.deployment_id) ?? depOf(answer.deployment_id);
     // step 6: propose, validated; never fetched
     const policy: Policy = validatePolicy(proposePolicy(config, configUrl), en);
+    // (a client_id another registration holds on the same token server is refused: one client, one registration)
+    if (await clientIdHeld(env.LTI_DB, clientId, policy.token_endpoint, rid)) throw new LtiError(409, "client_id_taken");
     const ps = JSON.stringify(policy);
     const digest = await policyDigest(policy);
     const size = regSize({ owner_ref: row.owner_ref, iss: policy.issuer, client_id: clientId, bootstrap: row.bootstrap, policy: ps });

@@ -47,6 +47,8 @@ let clients = 0;
 // (erasure makes no call to cocalc.ai: any outbound fetch to a cocalc host is recorded here, and asserted absent)
 const toCocalc = () => seen.filter(([url]) => /cocalc/i.test(new URL(url).host));
 const mb = { regEndpoint: undefined, redirect: "" };
+// (aud.vmtest: a platform whose authorization_server, token_endpoint and answered client_id the test sets)
+const audp = { authServer: undefined, tokenEndpoint: undefined, clientId: "aud-client-1" };
 async function platform(req) {
   const u = new URL(req.url);
   seen.push([u.toString(), req.headers.get("authorization")]);
@@ -74,6 +76,18 @@ async function platform(req) {
     if (u.pathname === "/config") return cfg("mb.vmtest", mb.regEndpoint);
     if (u.pathname === "/config-redirect") return new Response(null, { status: 302, headers: { location: mb.redirect } });
     if (u.pathname === "/register" && req.method === "POST") return Response.json({ client_id: "mb-client", "https://purl.imsglobal.org/spec/lti-tool-configuration": { deployment_id: "mb-dep" } });
+    return new Response("not found", { status: 404 });
+  }
+  if (u.host === "aud.vmtest") {
+    if (u.pathname === "/config") {
+      const host = "aud.vmtest";
+      return Response.json({
+        issuer: `https://${host}`, authorization_endpoint: `https://${host}/auth`, token_endpoint: audp.tokenEndpoint ?? `https://${host}/token`,
+        jwks_uri: `https://${host}/jwks`, registration_endpoint: `https://${host}/register`,
+        ...(audp.authServer !== undefined ? { authorization_server: audp.authServer } : {}),
+      });
+    }
+    if (u.pathname === "/register" && req.method === "POST") return Response.json({ client_id: audp.clientId, "https://purl.imsglobal.org/spec/lti-tool-configuration": { deployment_id: "aud-dep" } });
     return new Response("not found", { status: 404 });
   }
   // the platform's AGS (r5 §5): tokens by client assertion, line items, scores
@@ -308,6 +322,50 @@ const codeR = (await j(r)).code;
 seen.length = 0;
 r = await reg(codeR, "https://redir.vmtest/config");
 ok(r.status === 400 && !seen.some(([u]) => u.includes("elsewhere")), "a discovery redirect outside the bootstrap hosts is not followed");
+
+// ---- the token assertion's audience and the client_id (sec2 F1): an assertion names only the server it is sent to,
+// and one token server's client is one registration
+{
+  const audCode = async () => (await j(await admin("codes", { owner_ref: "ownerZ", owner_kind: "license", actor_ref: "adminZ", preset: "moodle", bootstrap_hosts: ["aud.vmtest"] }))).code;
+  const polOf = async (client) => JSON.parse((await db.prepare("SELECT policy FROM registrations WHERE client_id = ? AND owner_ref = 'ownerZ'").bind(client).first())?.policy ?? "null");
+  // an authorization_server on another origin than the token endpoint is not proposed as the audience
+  Object.assign(audp, { authServer: "https://elsewhere.vmtest", tokenEndpoint: undefined, clientId: "aud-client-1" });
+  const r1 = await reg(await audCode(), "https://aud.vmtest/config");
+  const p1 = await polOf("aud-client-1");
+  ok(r1.status === 200 && p1 && p1.token_aud === undefined && p1.token_endpoint === "https://aud.vmtest/token", `F1: an authorization_server on another origin is dropped: the audience is the token endpoint (${r1.status} ${JSON.stringify(p1?.token_aud)})`);
+  // one on the token endpoint's origin is kept, but no longer matches the preset: staff approve it, seeing it
+  Object.assign(audp, { authServer: "https://aud.vmtest", clientId: "aud-client-2" });
+  const r2 = await reg(await audCode(), "https://aud.vmtest/config");
+  const p2 = await polOf("aud-client-2");
+  ok(r2.status === 200 && p2?.token_aud === "https://aud.vmtest", `F1: an authorization_server on the token endpoint's origin is kept as the audience (${JSON.stringify(p2?.token_aud)})`);
+  const z = (await j(await admin("registrations", { owner_ref: "ownerZ" }))).registrations;
+  const Z2 = z.find((x) => x.client_id === "aud-client-2"), Z1 = z.find((x) => x.client_id === "aud-client-1");
+  const a2 = await admin("approve", { owner_ref: "ownerZ", rid: Z2.rid, policy_version: Z2.policy_version, policy_digest: Z2.policy_digest, actor_ref: "adminZ" });
+  ok(a2.status === 403 && (await j(a2)).error === "staff_approval_required", `F1: an audience other than the token endpoint needs staff approval (${a2.status})`);
+  const a1 = await admin("approve", { owner_ref: "ownerZ", rid: Z1.rid, policy_version: Z1.policy_version, policy_digest: Z1.policy_digest, actor_ref: "adminZ" });
+  ok(a1.status === 200, `F1: (its control) the token endpoint as the audience still matches the preset (${a1.status})`);
+  // a client_id another registration holds on the same token server: refused, nothing stored
+  const before = (await db.prepare("SELECT count(*) AS n FROM registrations").first()).n;
+  Object.assign(audp, { authServer: undefined, tokenEndpoint: `${LMS}/token`, clientId: "client-1" });
+  const r3 = await reg(await audCode(), "https://aud.vmtest/config");
+  const after = (await db.prepare("SELECT count(*) AS n FROM registrations").first()).n;
+  ok(r3.status !== 200 && after === before, `F1: a registration claiming a client_id another registration holds on that token server is refused, nothing stored (${r3.status}, ${before} -> ${after})`);
+  // the same client_id string from a different token server is a different client
+  Object.assign(audp, { tokenEndpoint: undefined, clientId: "client-1" });
+  const r4 = await reg(await audCode(), "https://aud.vmtest/config");
+  ok(r4.status === 200, `F1: the same client_id from another token server registers (${r4.status})`);
+  // ...and the staff paths: a policy naming another origin as the audience, or another registration's client_id
+  const Z4 = (await j(await admin("registrations", { owner_ref: "ownerZ" }))).registrations.find((x) => x.client_id === "client-1");
+  const e1 = await admin("policy", { owner_ref: "ownerZ", rid: Z4.rid, staff_ref: "staff1", policy: { ...Z4.policy, token_aud: "https://elsewhere.vmtest/token" } });
+  ok(e1.status === 400 && (await j(e1)).error === "bad_policy", `F1: a staff edit naming an audience on another origin is refused (${e1.status})`);
+  const e2 = await admin("policy", { owner_ref: "ownerZ", rid: Z4.rid, staff_ref: "staff1", policy: { ...Z4.policy, token_endpoint: `${LMS}/token` } });
+  ok(e2.status === 409 && (await j(e2)).error === "client_id_taken", `F1: a staff edit moving a registration onto a token server where its client_id is taken is refused (${e2.status})`);
+  const m1 = await admin("manual", { owner_ref: "ownerZ", owner_kind: "license", staff_ref: "staff1", client_id: "client-1", deployments: ["m-dep"], policy: { ...Z4.policy, token_endpoint: `${LMS}/token` } });
+  ok(m1.status === 409 && (await j(m1)).error === "client_id_taken", `F1: a manual registration with a client_id taken on that token server is refused (${m1.status})`);
+  const m2 = await admin("manual", { owner_ref: "ownerZ", owner_kind: "license", staff_ref: "staff1", client_id: "manual-z", deployments: ["m-dep"], policy: { ...Z4.policy, token_aud: "https://elsewhere.vmtest" } });
+  ok(m2.status === 400 && (await j(m2)).error === "bad_policy", `F1: a manual registration with an audience on another origin is refused (${m2.status})`);
+  Object.assign(audp, { authServer: undefined, tokenEndpoint: undefined, clientId: "aud-client-x" });
+}
 
 // the owner's list, and another owner's
 r = await admin("registrations", { owner_ref: "ownerA" });
@@ -2183,6 +2241,21 @@ async function sessionFor(sub, context) {
   await outday(0);
   d = await ags("drain");
   ok(d.left === 0 && agsP.scores.at(-1).scoreGiven === 3 && counts().tokens === c0.tokens + 1, "...and with the budget back, one refresh and the retry deliver it");
+  // F1, defense in depth: a stored policy (from before the rule) whose audience is on another origin is never signed for
+  {
+    const row = await db.prepare("SELECT policy, size FROM registrations WHERE rid = ?").bind(R1.rid).first();
+    const odd = JSON.stringify({ ...JSON.parse(row.policy), token_aud: "https://elsewhere.vmtest/token" });
+    // (the row's size counts its policy's bytes: moved by the difference, as the CHECK requires)
+    const blen = (x) => Buffer.byteLength(x, "utf8");
+    await db.prepare("UPDATE registrations SET policy = ?, size = ? WHERE rid = ?").bind(odd, row.size + blen(odd) - blen(row.policy), R1.rid).run();
+    const t0 = agsP.tokenReqs.length, s0 = agsP.scores.length;
+    await queue({ score: 4 });
+    const dd = await ags("drain", "&n=1");
+    const unsigned = agsP.tokenReqs.length === t0 && agsP.scores.length === s0 && dd.left === 1;
+    await db.prepare("UPDATE registrations SET policy = ?, size = ? WHERE rid = ?").bind(row.policy, row.size, R1.rid).run();
+    const back = await ags("drain");
+    ok(unsigned && back.left === 0 && agsP.scores.at(-1).scoreGiven === 4, `F1: a stored audience on another origin: no assertion is signed or sent, and the score waits; with the policy restored it is delivered (${unsigned}, ${back.left})`);
+  }
   // erasure: the member's score keys are released and deleted
   agsP.scoreStatus.push(503);
   await queue({ score: 6 });

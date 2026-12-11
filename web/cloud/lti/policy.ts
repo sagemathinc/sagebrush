@@ -58,6 +58,16 @@ export function checkedUrl(raw: string, env: EnvName, maxLength = 400): URL {
   return u;
 }
 
+/** True iff a token assertion's audience is on the token endpoint's own origin (or is the endpoint itself). An
+ * assertion is only ever sent to the token endpoint, so its audience must name that server, never another one. */
+export function audOnTokenOrigin(aud: string, tokenEndpoint: string): boolean {
+  try {
+    return aud === tokenEndpoint || new URL(aud).origin === new URL(tokenEndpoint).origin;
+  } catch {
+    return false;
+  }
+}
+
 export function hostOf(urlOrOrigin: string): string {
   return new URL(urlOrOrigin).hostname.toLowerCase();
 }
@@ -224,7 +234,9 @@ export function matchesPreset(p: Policy, preset: Preset, bootstrapHosts: string[
     eq([hostOf(p.token_endpoint)], want.token) &&
     eq(p.service_origins.map(hostOf), want.service) &&
     eq(p.framing_origins.map(hostOf), want.framing) &&
-    (p.storage_origin === undefined || eq([hostOf(p.storage_origin)], want.auth))
+    (p.storage_origin === undefined || eq([hostOf(p.storage_origin)], want.auth)) &&
+    // (an audience other than the token endpoint itself never matches a preset: staff approve it, seeing it in the policy)
+    (p.token_aud === undefined || p.token_aud === p.token_endpoint)
   );
 }
 
@@ -238,6 +250,8 @@ export function validatePolicy(v: unknown, env: EnvName): Policy {
     checkedUrl(o[k], env);
   }
   if (o.token_aud !== undefined && (typeof o.token_aud !== "string" || o.token_aud.length > 400)) throw new LtiError(400, "bad_policy");
+  // (an audience on another origin than the token endpoint is refused on every path: dynamic, manual and staff edits)
+  if (o.token_aud !== undefined && !audOnTokenOrigin(o.token_aud, o.token_endpoint)) throw new LtiError(400, "bad_policy");
   for (const k of ["service_origins", "framing_origins"] as const) {
     if (!Array.isArray(o[k]) || o[k].length < 1 || o[k].length > 4) throw new LtiError(400, "bad_policy");
     for (const origin of o[k]) {

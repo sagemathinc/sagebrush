@@ -5,7 +5,7 @@
 
 import { fullScopes } from "./claims.ts";
 import { signRs256, type Jwk } from "./jwt.ts";
-import { categoryHosts, trustedFetch, type EnvName, type Policy } from "./policy.ts";
+import { audOnTokenOrigin, categoryHosts, trustedFetch, type EnvName, type Policy } from "./policy.ts";
 import { LtiError, randomHex } from "./util.ts";
 
 export const TOKEN_ENTRIES = 200;
@@ -36,6 +36,9 @@ export class AgsReg {
    */
   async token(p: { policy: Policy; clientId: string; deployment: string; scopes: string[]; stale?: string }, held = false): Promise<R<string>> {
     const aud = p.policy.token_aud ?? p.policy.token_endpoint;
+    // (defense in depth: an assertion is signed only for the server it is sent to; a stored policy from before this
+    //  rule, with an audience on another origin, is refused here rather than signed)
+    if (!audOnTokenOrigin(aud, p.policy.token_endpoint)) return { ok: false, code: "token_aud" };
     const scopes = [...new Set(p.scopes)].sort();
     const key = JSON.stringify([this.env.ENV ?? "", p.deployment, aud, scopes]);
     if (p.stale) this.sql.exec("DELETE FROM tokens WHERE k = ? AND token = ?", key, p.stale);
