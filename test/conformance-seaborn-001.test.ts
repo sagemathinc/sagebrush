@@ -15,7 +15,7 @@ function equal(got: any, want: any): boolean {
     if (got.float64 === want.float64) return true;
     if (!/^[a-f0-9]{16}$/.test(got.float64) || !/^[a-f0-9]{16}$/.test(want.float64)) return false;
     const a = Buffer.from(got.float64, "hex").readDoubleBE(), b = Buffer.from(want.float64, "hex").readDoubleBE();
-    if (!Number.isFinite(a) || !Number.isFinite(b) || (a === 0 && b === 0)) return false;
+    if (!Number.isFinite(a) || !Number.isFinite(b) || a === 0 || b === 0) return false; // a zero reference or result is exact: its bits already differ
     return Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(b));
   }
   if (Array.isArray(got) || Array.isArray(want)) return Array.isArray(got) && Array.isArray(want) && got.length === want.length && got.every((x, i) => equal(x, want[i]));
@@ -34,7 +34,7 @@ function check(got: any, want: any, known?: { reason: string; observed: any }): 
 const number = (x: number) => { const b = Buffer.alloc(8); b.writeDoubleBE(x); return { float64: b.toString("hex") }; };
 test("seaborn 001 matcher: values, counts, structure, warnings and KNOWN controls", () => {
   assert.ok(equal(number(1), number(1 + 1e-14)));
-  for (const [a, b] of [[number(1.01), number(1)], [number(0), number(-0)], [number(Infinity), number(3)], [[1], [1, 2]], [{ counts: [3] }, { counts: [4] }], [{ warnings: [] }, { warnings: ["warning"] }]]) assert.ok(!equal(a, b));
+  for (const [a, b] of [[number(1.01), number(1)], [number(0), number(-0)], [number(-1e-13), number(0)], [number(1e-300), number(-0)], [number(0), number(1e-13)], [number(Infinity), number(3)], [[1], [1, 2]], [{ counts: [3] }, { counts: [4] }], [{ warnings: [] }, { warnings: ["warning"] }]]) assert.ok(!equal(a, b));
   const want = { id: "control", value: [number(1)] }, wrong = { id: "control", value: [number(2)] };
   assert.throws(() => check(wrong, want), /unmarked mismatch/);
   const known = { reason: "control", observed: wrong };
