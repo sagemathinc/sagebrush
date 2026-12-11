@@ -5,11 +5,12 @@ counts of one column's values."""
 import numpy as np
 
 from ._pd_column import Column
-from ._pd_dtypes import INTS, FLOATS
+from ._pd_dtypes import INTS, FLOATS, is_missing
 from ._pd_datetime import DT, NAT_INT
 from . import _pd_indexing as X
 
-__all__ = ["join_dtype", "join_columns", "join_indexes", "join_labels", "keep_positions", "kept_index", "count_values"]
+__all__ = ["join_dtype", "join_columns", "join_indexes", "join_labels", "outer_join", "outer_join_repeated",
+           "safe_sorted", "keep_positions", "kept_index", "count_values"]
 
 
 def join_dtype(dtypes, gap):
@@ -147,6 +148,86 @@ def join_labels(indexes, how, sort):
 
 def _keys(index):
     return index.tolist()
+
+
+def _increasing(labels):
+    # (pandas' is_monotonic_increasing: never with a NaN or NaT, nor with labels that don't compare)
+    if any(is_missing(v) and v is not None for v in labels):
+        return False
+    try:
+        return all(not labels[i + 1] < labels[i] for i in range(len(labels) - 1))
+    except TypeError:
+        return False
+
+
+def safe_sorted(labels):
+    """pandas' safe_sort of labels: sorted with the missing ones last; where
+    they don't compare, the numbers (and other non-strings) sorted, then the
+    strings sorted, then the missing ones as they came; as they came when
+    even those don't sort."""
+    miss = [v for v in labels if is_missing(v)]
+    rest = [v for v in labels if not is_missing(v)]
+    try:
+        return sorted(rest) + miss
+    except TypeError:
+        pass
+    try:
+        return sorted(v for v in rest if not isinstance(v, str)) + sorted(v for v in rest if isinstance(v, str)) + miss
+    except TypeError:
+        return labels
+
+
+def outer_join(a, b):
+    """The labels arithmetic aligns two indexes of unique labels on (pandas
+    3.1's Index.join(how='outer')): None when they are equal (a is kept);
+    else both indexes' labels, merged in order where both are increasing (as
+    they came, a's then b's new ones, where their labels don't compare),
+    otherwise in safe_sort's order (numbers, then strings, then missing
+    labels). The result has a's name, as pandas'."""
+    from ._pd_index import Index
+    if a.equals(b):
+        return None
+    la, lb = a.tolist(), b.tolist()
+    seen = {}
+    for lab in la + lb:
+        if lab not in seen:
+            seen[lab] = True
+    labels = list(seen)
+    if _increasing(la) and _increasing(lb):
+        try:
+            labels = sorted(labels)
+        except TypeError:
+            pass
+    else:
+        labels = safe_sorted(labels)
+    return Index(labels, name=a.name)
+
+
+def outer_join_repeated(a, b, what):
+    """pandas 3.1's outer join of two unequal indexes where one has repeated
+    labels (the rows of frames with no columns): each label as many times as
+    the product of its counts where both have it, else its count in the one
+    that has it, sorted; a's name. Missing labels, and labels that don't
+    sort, are refused."""
+    from ._pd_index import Index
+    la, lb = a.tolist(), b.tolist()
+    if any(is_missing(v) for v in la + lb):
+        raise NotImplementedError("pandas.%s with repeated and missing labels is not in Sagebrush's pandas 0.x "
+                                  "subset" % what)
+    ca, cb = {}, {}
+    for lab in la:
+        ca[lab] = ca.get(lab, 0) + 1
+    for lab in lb:
+        cb[lab] = cb.get(lab, 0) + 1
+    try:
+        keys = sorted(set(ca) | set(cb))
+    except TypeError:
+        raise NotImplementedError("pandas.%s with repeated labels that don't sort is not in Sagebrush's pandas 0.x "
+                                  "subset" % what)
+    labels = []
+    for k in keys:
+        labels.extend([k] * (ca[k] * cb[k] if k in ca and k in cb else ca.get(k, 0) + cb.get(k, 0)))
+    return Index(labels, name=a.name)
 
 
 def keep_positions(index, labels, errors):

@@ -58,6 +58,22 @@ def _array_op_values(col, values, n):
     return column_from(values) if values else Column("object", [])
 
 
+def _flex_args(name, level, axis):
+    # (a named arithmetic method's level and axis: level= needs a MultiIndex; axis as pandas' _get_axis_number
+    # takes it, None too)
+    if level is not None:
+        raise _unsupported("Series.%s(level=, axis=)" % name)
+    if axis is None:
+        return
+    try:
+        hash(axis)
+    except TypeError:
+        t = type(axis).__name__
+        raise TypeError("cannot use '%s' as a dict key (unhashable type: '%s')" % (t, t))
+    if axis not in (0, "index", "rows"):
+        raise ValueError("No axis named %s for object type Series" % (axis,))
+
+
 def _compare_values(values, n, broadcast):
     # (a list-like compared by an operator: its length must be the Series', with pandas' message, or numpy's
     # broadcast message for a range)
@@ -479,12 +495,15 @@ class Series(object):
 
     def _pd_operand(self, other, owner):
         """(this Series' column, the other operand, the result's index and
-        name): another Series aligned on the sorted union of the labels."""
+        name): another Series aligned on the outer join of the labels."""
         from ._pd_frame import DataFrame
         if isinstance(other, DataFrame):
             raise _unsupported("%s with a DataFrame (a frame result)" % owner)
         if isinstance(other, Index):
-            other = other.tolist()
+            # (an Index is its array, as pandas extracts it: of its own dtype (int8 stays int8) for numbers and bools)
+            c = other._pd_column()
+            num = c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"
+            other = c._pd_values.copy() if num else other.tolist()
         if not isinstance(other, Series):
             return self._pd_col, other, self._pd_index.copy(), self._pd_name
         name = self._pd_name if self._pd_name == other._pd_name else None
@@ -493,7 +512,7 @@ class Series(object):
         if not self._pd_index.is_unique or not other._pd_index.is_unique:
             raise _unsupported("%s of Series with other, repeated labels" % owner)
         from . import _pd_combine as CB
-        labels = CB.join_labels([self._pd_index, other._pd_index], "outer", True)
+        labels = CB.outer_join(self._pd_index, other._pd_index)
         return self._pd_aligned(labels), other._pd_aligned(labels), labels, name
 
     def _pd_aligned(self, labels):
@@ -521,6 +540,9 @@ class Series(object):
         if isinstance(other, DataFrame) and not method:
             # (an operator with a frame is the frame's: Python then calls its reflected operator)
             return NotImplemented
+        if isinstance(other, DataFrame):
+            name = ("r" if reflected else "") + op
+            raise TypeError("Series.%s does not support a DataFrame `other`. Use df.%s(ser) instead." % (name, name))
         from . import _pd_category as CT
         self_cat = isinstance(self._pd_col, CT.CatColumn)
         other_cat = isinstance(other, Series) and isinstance(other._pd_col, CT.CatColumn)
@@ -532,6 +554,17 @@ class Series(object):
         # checked first, and numpy's op without the zero division masks; a range, an Index, a scalar (a 0-d array
         # too) and the operators keep the operator's path, numpy's broadcast message and the masks)
         flex = method and isinstance(other, (Series, list, tuple, np.ndarray))
+        if fill_value is not None and method and isinstance(other, Index):
+            # (pandas' flex method with an Index: `if isna(other)`, the truth of its array, so one label only (else
+            # numpy's ValueError); a missing one gives op(self, fill_value), this Series' own missing values kept)
+            miss = other._pd_column().isna()
+            if len(miss) != 1:
+                raise ValueError("The truth value of an empty array is ambiguous. Use `array.size > 0` to check that "
+                                 "an array is not empty." if not len(miss) else
+                                 "The truth value of an array with more than one element is ambiguous. Use a.any() "
+                                 "or a.all()")
+            if bool(miss[0]):
+                other, fill_value = fill_value, None
         left, right, index, name = self._pd_operand(other, owner)
         if flex and not isinstance(other, Series) and len(right) != len(left):
             raise ValueError("Lengths must be equal")
@@ -628,98 +661,79 @@ class Series(object):
         return self.__abs__()
 
     def add(self, other, level=None, fill_value=None, axis=0):
-        if level is not None or axis not in (0, "index", "rows"):
-            raise _unsupported("Series.add(level=, axis=)")
+        _flex_args("add", level, axis)
         return self._pd_arith(other, "add", False, fill_value, method=True)
 
     def sub(self, other, level=None, fill_value=None, axis=0):
-        if level is not None or axis not in (0, "index", "rows"):
-            raise _unsupported("Series.sub(level=, axis=)")
+        _flex_args("sub", level, axis)
         return self._pd_arith(other, "sub", False, fill_value, method=True)
 
     def subtract(self, other, level=None, fill_value=None, axis=0):
-        if level is not None or axis not in (0, "index", "rows"):
-            raise _unsupported("Series.subtract(level=, axis=)")
+        _flex_args("subtract", level, axis)
         return self._pd_arith(other, "sub", False, fill_value, method=True)
 
     def mul(self, other, level=None, fill_value=None, axis=0):
-        if level is not None or axis not in (0, "index", "rows"):
-            raise _unsupported("Series.mul(level=, axis=)")
+        _flex_args("mul", level, axis)
         return self._pd_arith(other, "mul", False, fill_value, method=True)
 
     def multiply(self, other, level=None, fill_value=None, axis=0):
-        if level is not None or axis not in (0, "index", "rows"):
-            raise _unsupported("Series.multiply(level=, axis=)")
+        _flex_args("multiply", level, axis)
         return self._pd_arith(other, "mul", False, fill_value, method=True)
 
     def truediv(self, other, level=None, fill_value=None, axis=0):
-        if level is not None or axis not in (0, "index", "rows"):
-            raise _unsupported("Series.truediv(level=, axis=)")
+        _flex_args("truediv", level, axis)
         return self._pd_arith(other, "truediv", False, fill_value, method=True)
 
     def div(self, other, level=None, fill_value=None, axis=0):
-        if level is not None or axis not in (0, "index", "rows"):
-            raise _unsupported("Series.div(level=, axis=)")
+        _flex_args("div", level, axis)
         return self._pd_arith(other, "truediv", False, fill_value, method=True)
 
     def divide(self, other, level=None, fill_value=None, axis=0):
-        if level is not None or axis not in (0, "index", "rows"):
-            raise _unsupported("Series.divide(level=, axis=)")
+        _flex_args("divide", level, axis)
         return self._pd_arith(other, "truediv", False, fill_value, method=True)
 
     def floordiv(self, other, level=None, fill_value=None, axis=0):
-        if level is not None or axis not in (0, "index", "rows"):
-            raise _unsupported("Series.floordiv(level=, axis=)")
+        _flex_args("floordiv", level, axis)
         return self._pd_arith(other, "floordiv", False, fill_value, method=True)
 
     def mod(self, other, level=None, fill_value=None, axis=0):
-        if level is not None or axis not in (0, "index", "rows"):
-            raise _unsupported("Series.mod(level=, axis=)")
+        _flex_args("mod", level, axis)
         return self._pd_arith(other, "mod", False, fill_value, method=True)
 
     def pow(self, other, level=None, fill_value=None, axis=0):
-        if level is not None or axis not in (0, "index", "rows"):
-            raise _unsupported("Series.pow(level=, axis=)")
+        _flex_args("pow", level, axis)
         return self._pd_arith(other, "pow", False, fill_value, method=True)
 
     def radd(self, other, level=None, fill_value=None, axis=0):
-        if level is not None or axis not in (0, "index", "rows"):
-            raise _unsupported("Series.radd(level=, axis=)")
+        _flex_args("radd", level, axis)
         return self._pd_arith(other, "add", True, fill_value, method=True)
 
     def rsub(self, other, level=None, fill_value=None, axis=0):
-        if level is not None or axis not in (0, "index", "rows"):
-            raise _unsupported("Series.rsub(level=, axis=)")
+        _flex_args("rsub", level, axis)
         return self._pd_arith(other, "sub", True, fill_value, method=True)
 
     def rmul(self, other, level=None, fill_value=None, axis=0):
-        if level is not None or axis not in (0, "index", "rows"):
-            raise _unsupported("Series.rmul(level=, axis=)")
+        _flex_args("rmul", level, axis)
         return self._pd_arith(other, "mul", True, fill_value, method=True)
 
     def rtruediv(self, other, level=None, fill_value=None, axis=0):
-        if level is not None or axis not in (0, "index", "rows"):
-            raise _unsupported("Series.rtruediv(level=, axis=)")
+        _flex_args("rtruediv", level, axis)
         return self._pd_arith(other, "truediv", True, fill_value, method=True)
 
     def rdiv(self, other, level=None, fill_value=None, axis=0):
-        if level is not None or axis not in (0, "index", "rows"):
-            raise _unsupported("Series.rdiv(level=, axis=)")
+        _flex_args("rdiv", level, axis)
         return self._pd_arith(other, "truediv", True, fill_value, method=True)
 
     def rfloordiv(self, other, level=None, fill_value=None, axis=0):
-        if level is not None or axis not in (0, "index", "rows"):
-            raise _unsupported("Series.rfloordiv(level=, axis=)")
+        _flex_args("rfloordiv", level, axis)
         return self._pd_arith(other, "floordiv", True, fill_value, method=True)
 
     def rmod(self, other, level=None, fill_value=None, axis=0):
-        if level is not None or axis not in (0, "index", "rows"):
-            raise _unsupported("Series.rmod(level=, axis=)")
+        _flex_args("rmod", level, axis)
         return self._pd_arith(other, "mod", True, fill_value, method=True)
 
     def rpow(self, other, level=None, fill_value=None, axis=0):
-        if level is not None or axis not in (0, "index", "rows"):
-            raise _unsupported("Series.rpow(level=, axis=)")
+        _flex_args("rpow", level, axis)
         return self._pd_arith(other, "pow", True, fill_value, method=True)
 
     def __getattr__(self, name):
@@ -764,6 +778,9 @@ class Series(object):
             codes = np.full(len(pos), -1, dtype=col._pd_codes.dtype)
             codes[pos >= 0] = col._pd_codes[pos[pos >= 0]]
             return Series._pd_new(CT.CatColumn(col.dtype, codes), index, self._pd_name)
+        if all(p >= 0 for p in positions):
+            # (every label found: the values taken, the dtype kept (int8 stays int8), as pandas' reindex)
+            return Series._pd_new(col.take(positions), index, self._pd_name)
         vals = [float("nan") if p < 0 else col.value(p) for p in positions]
         # (a float column keeps its dtype, NaN being one of its values: float32 stays float32, as pandas's)
         return Series._pd_new(column_from(vals, col.dtype if col.dtype in FLOATS else None) if vals else col.take([]),

@@ -15,7 +15,7 @@ abs), as pandas 3.1 computes it over numpy:
 - str: + concatenates and * an int repeats, a missing value staying
   missing; anything else is Python's TypeError; object columns are refused
   (pandas masks their missing values out, which this subset doesn't);
-- two Series with other labels align on the sorted union of their labels
+- two Series with other labels align on the outer join of their labels
   (missing values where one side has none); the name is kept when both
   names are the same.
 """
@@ -29,7 +29,7 @@ from ._pd_column import Column, column_from
 from ._pd_dtypes import STR, INTS, FLOATS, is_missing
 from ._pd_datetime import DT
 
-__all__ = ["binary", "unary", "OPS"]
+__all__ = ["binary", "unary", "OPS", "Strong"]
 
 OPS = {
     "add": operator.add, "sub": operator.sub, "mul": operator.mul, "truediv": operator.truediv,
@@ -69,6 +69,17 @@ def _weak_dtype(d, v):
     return d if d in FLOATS else "float64"
 
 
+class Strong(object):
+    """A numpy scalar taken as a strong one (its own dtype, as NumPy 2
+    promotes it): a 0-d array in a frame's named method, which pandas
+    leaves to its array op as a numpy scalar."""
+
+    __slots__ = ("value",)
+
+    def __init__(self, value):
+        self.value = value
+
+
 def zerodim(other):
     """A 0-d array as its numpy scalar (strong, as a comparison takes it);
     anything else as it is."""
@@ -98,16 +109,25 @@ def operand(other, owner, method):
     return other
 
 
-def _right_values(right, n, reflected=False):
+def _right_values(right, n, reflected=False, d=None):
     """The other operand as (kind, values): 'col' with a Column, 'weak' with
     a Python number, 'scalar' with a numpy scalar, 'obj' with any other
-    scalar."""
+    scalar. A list-like of one number against a numeric column of d
+    broadcasts, as numpy's arrays do."""
     if isinstance(right, Column):
         return "col", right
+    if isinstance(right, Strong):
+        return "scalar", right.value
     if isinstance(right, range):
         right = list(right)
     if isinstance(right, (list, tuple, np.ndarray)):
         col = column_from(right) if not isinstance(right, np.ndarray) else column_from(right.copy())
+        if len(col) != n and d is not None and _numeric(d) and _numeric(col.dtype):
+            # (numpy's broadcasting of one value; one row against more values is pandas' length error)
+            if len(col) == 1:
+                return "col", col.take([0] * n)
+            if n == 1:
+                raise ValueError("Length of values (%d) does not match length of index (1)" % len(col))
         if len(col) != n:
             shapes = (len(col), n) if reflected else (n, len(col))
             raise ValueError("operands could not be broadcast together with shapes (%d,) (%d,) " % shapes)
@@ -150,9 +170,11 @@ def _mask_zero_div_zero(x, y, out):
     return out
 
 
-def _fill_zeros(y, out):
+def _fill_zeros(y, out, bool_divisor=False):
     # (pandas' _fill_zeros, for %: an integer result is NaN, as float64, where the integer divisor is 0; a float
-    # result is numpy's own, NaN there)
+    # result is numpy's own, NaN there; a bool divisor isn't an integer one, so numpy's 0 stays)
+    if bool_divisor and out.dtype.kind != "f":
+        return out
     zero = [p for p, b in enumerate(y.tolist()) if b == 0]
     if not zero:
         return out
@@ -180,10 +202,11 @@ def _unmasked(op, x, y, out, d):
     return out
 
 
-def _numeric_op(op, x, y, d, mask_zero=True):
+def _numeric_op(op, x, y, d, mask_zero=True, bool_divisor=False):
     """op of two numpy arrays already of dtype d (the result's dtype class);
     mask_zero=False leaves // and % by 0 to numpy (pandas' flex methods
-    with a list-like argument)."""
+    with a list-like argument); bool_divisor: the divisor was bool (% then
+    keeps numpy's 0)."""
     if op == "truediv":
         # (numpy's true division: an integer one in float64; a zero divisor gives its signed infinity or NaN)
         xf, yf = (x, y) if d in FLOATS else (x.astype(np.float64), y.astype(np.float64))
@@ -195,7 +218,7 @@ def _numeric_op(op, x, y, d, mask_zero=True):
         out = (x // safe) if op == "floordiv" else (x % safe)
         if not mask_zero:
             return _unmasked(op, x, y, out, d)
-        return _mask_zero_div_zero(x, y, out) if op == "floordiv" else _fill_zeros(y, out)
+        return _mask_zero_div_zero(x, y, out) if op == "floordiv" else _fill_zeros(y, out, bool_divisor)
     if op == "pow" and d in INTS and bool(_scalar((y < 0).any())):
         raise ValueError("Integers to negative integer powers are not allowed.")
     return OPS[op](x, y)
@@ -214,20 +237,33 @@ def _bool_bool(op, x, y):
     raise NotImplementedError("operator '%s' not implemented for bool dtypes" % op)
 
 
+def _raw_bool(op, x, y):
+    # (numpy's own op of two bool arrays, as pandas' flex paths without its bool checks give it: + and * logical,
+    # - numpy's TypeError, / float64, //, % and ** int8, by 0 numpy's 0)
+    if op in ("add", "mul", "sub"):
+        return _bool_bool(op, x, y)
+    if op == "truediv":
+        return Column("float64", _numeric_op(op, x.astype(np.float64), y.astype(np.float64), "float64", False))
+    return Column("int8", _numeric_op(op, x.astype(np.int8), y.astype(np.int8), "int8", False))
+
+
 def binary(col, right, op, reflected, owner, mask_zero=True):
     """col <op> right (right <op> col when reflected): a Column. right is a
     Column (already aligned), a list or array, or a scalar. mask_zero=False:
     // and % by 0 as numpy gives them (pandas' flex methods with a list-like)."""
     d = col.dtype
     n = len(col)
-    kind, rv = _right_values(right, n, reflected)
+    kind, rv = _right_values(right, n, reflected, d)
     if d == "object" or (kind == "col" and rv.dtype == "object"):
         # (pandas masks missing values out of an object column's arithmetic; not in the subset)
         raise _unsupported("%s of an object column" % owner)
     if d is DT or (kind == "col" and rv.dtype is DT):
         raise _unsupported("%s of a datetime64[us] column (Timedelta arithmetic)" % owner)
     if _numeric(d) and (kind in ("weak", "scalar") or (kind == "col" and _numeric(rv.dtype))):
-        if kind == "weak":
+        if kind == "weak" and op == "truediv" and d in INTS and isinstance(rv, int) and not isinstance(rv, bool):
+            # (numpy's true division of integers runs in float64, the Python int converted there: no bounds check)
+            rcol, rd, res_d = Column("float64", np.full(n, float(rv))), "float64", "float64"
+        elif kind == "weak":
             rd = _weak_dtype(d, rv)
             if d == "bool" and rd == "bool":
                 rcol = Column("bool", np.full(n, bool(rv), dtype=bool))
@@ -244,12 +280,14 @@ def binary(col, right, op, reflected, owner, mask_zero=True):
                 raise _unsupported("%s giving %s" % (owner, res_d))
         x = col._pd_values.astype(res_d)
         y = rcol._pd_values.astype(res_d)
+        # (the divisor's own dtype: pandas' % masks an integer zero divisor, not a bool one)
+        bool_divisor = d == "bool" if reflected else isinstance(rv, bool) if kind == "weak" else rcol.dtype == "bool"
         if reflected:
             x, y = y, x
         if res_d == "bool":
-            out = _bool_bool(op, x, y)
+            out = _bool_bool(op, x, y) if mask_zero else _raw_bool(op, x, y)
             return out if isinstance(out, Column) else Column("bool", out)
-        out = _numeric_op(op, x, y, res_d, mask_zero)
+        out = _numeric_op(op, x, y, res_d, mask_zero, bool_divisor)
         out_d = str(out.dtype)
         return Column(out_d, out)
     # (str, object, and mixes: Python's operators value by value, a missing value staying missing)

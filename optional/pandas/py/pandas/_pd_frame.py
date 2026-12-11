@@ -1125,12 +1125,16 @@ class DataFrame(object):
         raise _unsupported("DataFrame.__rmatmul__ (a matrix product)")
 
     def __divmod__(self, other):
+        # (pandas' own: self // other, and self - (self // other) * other, so divmod(1.0, inf) leaves NaN)
         from . import _pd_frame_arith as FA
-        return FA.binary(self, other, "floordiv"), FA.binary(self, other, "mod")
+        div = FA.binary(self, other, "floordiv")
+        return div, FA.binary(self, FA.binary(div, other, "mul"), "sub")
 
     def __rdivmod__(self, other):
+        # (pandas' own: other // self, and other - (other // self) * self)
         from . import _pd_frame_arith as FA
-        return FA.binary(self, other, "floordiv", True), FA.binary(self, other, "mod", True)
+        div = FA.binary(self, other, "floordiv", True)
+        return div, FA.binary(FA.binary(div, self, "mul"), other, "sub", True)
 
     def __neg__(self):
         from . import _pd_frame_arith as FA
