@@ -142,8 +142,32 @@ class LazyLinear(interp1d):
 print(float(LazyLinear([0., 1.], [10., 20.])(0.5)))
 y = np.arange(65536.).reshape(8, 8192)
 print(interp1d(np.linspace(0., 1., 8), y, axis=0, bounds_error=False)([0.37, 0.58]).shape)
+# (which path ran: the point-by-point one takes data of up to _FAST_X_MAX = 16 columns, none wider, for every kind;
+# and __call__ does not even ask it for wider data)
+kinds = ['linear', 'nearest', 'nearest-up', 'previous', 'next']
+for cols in (16, 17, 8192):
+    yw = np.arange(8. * cols).reshape(8, cols)
+    print(cols, [interp1d(np.linspace(0., 1., 8), yw, axis=0, kind=k, bounds_error=False)
+                 ._evaluate_points([0.37, 0.58], (2,))[0] is not None for k in kinds])
+asked = []
+points = interp1d._evaluate_points
+interp1d._evaluate_points = lambda self, vs, shape: (asked.append(len(vs)), points(self, vs, shape))[1]
+try:
+    for cols in (16, 17, 8192):
+        yw = np.arange(8. * cols).reshape(8, cols)
+        calls = []
+        for k in kinds:
+            del asked[:]
+            interp1d(np.linspace(0., 1., 8), yw, axis=0, kind=k, bounds_error=False)([0.37, 0.58])
+            calls.append(list(asked))
+        print(cols, calls)
+finally:
+    interp1d._evaluate_points = points
 `);
-  assert.equal(out, ["9.0", "0000000000000040785600000000f07f", "ValueError", "15.0", "(2, 8192)", ""].join("\n"));
+  assert.equal(out, ["9.0", "0000000000000040785600000000f07f", "ValueError", "15.0", "(2, 8192)",
+    "16 [True, True, True, True, True]", "17 [False, False, False, False, False]",
+    "8192 [False, False, False, False, False]",
+    "16 [[2], [2], [2], [2], [2]]", "17 [[], [], [], [], []]", "8192 [[], [], [], [], []]", ""].join("\n"));
 });
 
 test("interp1d's linear points on 1-d data in one runtime call: the general path's result, view, bytes and errors", () => {
