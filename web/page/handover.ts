@@ -209,6 +209,9 @@ export function writerHandover(page: HandoverPage) {
     if (handing) return true;
     // (writing, nothing kept: typed in as usual; keys still kept, waiting for their field: this one kept after them)
     if (!follows() && writes()) return buffer.length > 0;
+    // (granted the lock, still taking over (its reload not done, the field still read-only): kept, and typed in by
+    // taken() once it writes, as a key typed while it waited)
+    if (store?.journaled && store.writer && !store.ready) return true;
     // (used again while it still wants it: asked again now with the new time, at most every quarter second)
     if (follows()) { if (!wanting) startWanting(); else if (Date.now() - lastPost > 250) want(); }
     return wanting;
