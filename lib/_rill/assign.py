@@ -10,6 +10,10 @@ copy on modify), and a refusal leaves the variable as it was.  What R does, obse
   result's type is the higher of x's and the value's.
 - `x[[i]] <- value`: one position or name, one value.
 - `names(x) <- value`: as character, padded with NA; NULL removes them.
+- x's other attributes stay (a matrix's dim and dimnames, a factor's levels, a class): all of them when x keeps its
+  length, all but dim and dimnames when it grows.  A Date, a factor and a time difference take the value as their
+  own `[<-` methods do (_class_value): a value not among a factor's levels is NA, with R's warning; a value one of
+  them would convert in a way not yet fitted is refused, never stored as plain numbers or codes.
 
 Lists have their own module (lists.py): their branches go on top of these.
 
@@ -62,6 +66,12 @@ def _names(x):
 def _assign_positions(i, x, call):
     """The 0-based positions `x[i] <- v` writes (None: an NA subscript), and the new names it adds (for
     positions past the end reached by name)."""
+    dim = x.attrs.get("dim") if x.attrs else None
+    idim = i.attrs.get("dim") if isinstance(i, RVector) and i.attrs else None
+    if dim is not None and idim is not None and len(idim.data) == 2 and idim.data[1] == len(dim.data) and \
+            i.type in ("integer", "double", "character"):
+        # (a matrix with a column per dimension of x: its rows are coordinates, R 4.5.3, not fitted here)
+        raise NotSupported("[<- with a matrix of coordinates")
     if i is MISSING:
         return list(range(len(x.data))), {}
     if isinstance(i, RVector) and i.type == "character":
@@ -117,6 +127,21 @@ def _size_bound(i, n):
     return n
 
 
+def _kept_attrs(x, names, grown):
+    """x's attributes for x[i] <- v's result (R 4.5.3): all of them, names as `names` (None: none), but dim and
+    dimnames dropped when it grew (m <- matrix(1:4, 2); m[6] <- 1L is a plain vector)."""
+    out = {}
+    for k, v in (x.attrs or {}).items():
+        if k == "names":
+            if names is not None:
+                out[k] = names
+        elif not (grown and k in ("dim", "dimnames")):
+            out[k] = v
+    if names is not None and "names" not in out:
+        out["names"] = names
+    return out or None
+
+
 def _assign_empty(x, i, v, call):
     """x[i] <- a zero-length value (R 4.5.3): NULL, or a zero-length x and a value of its type, stay as they are;
     else nothing may be selected (an NA position counts), and x takes the higher type."""
@@ -137,19 +162,22 @@ def _assign_empty(x, i, v, call):
             raise RError("replacement has length zero", call)
         # (a logical subscript longer than x still grows it, with NA: x[c(FALSE, FALSE, FALSE, FALSE)] <- NULL)
         grow = len(i.data) - n if isinstance(i, RVector) and i.type == "logical" and len(i.data) > n else 0
+        if not grow and x.attrs and "class" in x.attrs:
+            # (a classed x, nothing replaced: as it was, its class's method converting the value first, R 4.5.3:
+            # f[0] <- character(0) leaves the factor)
+            return x
         if rtype == x.type and not grow:
             return x
         data = list(x.data) if rtype == x.type else _coerce(x, rtype)
         data.extend(itertools.repeat(None, grow))
         out = RVector(rtype, data)
         nm = _names(x)
-        if nm is not None:
-            out.attrs = {"names": RVector("character", list(nm.data) + [""] * grow)}
+        out.attrs = _kept_attrs(x, None if nm is None else RVector("character", list(nm.data) + [""] * grow), grow > 0)
         return out
 
 
-def subassign(sess, call, args):
-    """`[<-`(x, i, value)."""
+def subassign(sess, call, args, double=False):
+    """`[<-`(x, i, value) (`double`: for `[[<-`, whose methods' warnings name it)."""
     if len(args) > 3:
         raise NotSupported("[<- with %d subscripts" % (len(args) - 2))
     # (x[] <- v: no subscript, all of x)
@@ -159,6 +187,10 @@ def subassign(sess, call, args):
         return _assign_empty(args[0][1], i, raw, call)
     x = _target(args[0][1], call)
     value = _value(raw, call)
+    if x.attrs and "class" in x.attrs:
+        # (a classed x's method, classassign.py: loaded the first time one is replaced in, not at Rill's start)
+        from .classassign import class_value
+        value = class_value(sess, x, value, call, double)
     n = len(x.data)
     li = len(i.data) if isinstance(i, RVector) else n
     m = len(value.data)
@@ -196,12 +228,14 @@ def subassign(sess, call, args):
         for k, p in enumerate(pos):
             data[p] = vals[k % m]
         out = RVector(rtype, data)
+        names = None
         if nm is not None or added:
             names = list(nm.data) if nm is not None else [""] * n
             names.extend(itertools.repeat("", size - n))
             for p, s in added.items():
                 names[p] = s
-            out.attrs = {"names": RVector("character", names)}
+            names = RVector("character", names)
+        out.attrs = _kept_attrs(x, names, size > n)
         return out
 
 
@@ -237,7 +271,7 @@ def subassign2(sess, call, args):
             raise RError("attempt to select less than one element in " + where, call)
     elif i.type != "character":
         raise NotSupported("[[<- with a %s subscript" % i.type)
-    return subassign(sess, call, [args[0], (None, i), ("value", value)])
+    return subassign(sess, call, [args[0], (None, i), ("value", value)], double=True)
 
 
 def _as_text(value):

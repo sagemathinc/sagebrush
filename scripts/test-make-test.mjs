@@ -223,12 +223,17 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
     ok(r32.alone === "28,29,30,31" && r32.packed === T.cpuList("0-27").join() && T.reserveCores(T.cpuList("0-6")) === null && T.reserveCores(T.cpuList("0-7")).alone === "4,5,6,7" && T.reserveCores(null) === null,
       "reserveCores: the last 4 for the alone jobs, the rest the lanes'; none under 8 cores");
     // (whole cores: on 32 vCPUs where CPU i and i+16 share a core, the last 4 CPUs' cores are 12-15 and 28-31, all 8
-    //  theirs; a core this process can't use whole gives no reservation)
+    //  theirs; a core this process can't use whole is skipped, and too few whole cores give no reservation)
     const ht = (c) => [c % 16, (c % 16) + 16];
     const r = T.reserveCores(T.cpuList("0-31"), 4, ht);
     ok(r.alone === "14,15,30,31" && r.packed.split(",").length === 28 && !r.packed.split(",").some((c) => ["14", "15", "30", "31"].includes(c)),
       `reserveCores takes whole cores, no lane on a reserved CPU's sibling (${r.alone})`);
-    ok(T.reserveCores(T.cpuList("0-15"), 4, ht) === null && T.reserveCores(T.cpuList("0-7"), 4, (c) => [c, c + 8]) === null, "a core not wholly this process's gives no reservation (then after the lanes)");
+    ok(T.reserveCores(T.cpuList("0-15"), 4, ht) === null && T.reserveCores(T.cpuList("0-7"), 4, (c) => [c, c + 8]) === null, "no core wholly this process's gives no reservation (then after the lanes)");
+    // (#4107: taskset -c 0-3,16-19,31 -> 31's sibling 15 isn't this process's: skip that core, take 3+19 and 2+18)
+    const part = T.reserveCores(T.cpuList("0-3,16-19,31"), 4, ht);
+    ok(part?.alone === "2,3,18,19" && part?.packed === "0,1,16,17,31", `a core not wholly this process's is skipped, the next whole ones reserved (${JSON.stringify(part)})`);
+    ok(T.reserveCores(T.cpuList("0,16,26-31"), 4, ht) === null && T.reserveCores(T.cpuList("0-7"), 4, (c) => (c === 7 ? null : c === 6 ? [5] : [c])).alone === "2,3,4,5",
+      "too few whole cores after the skipped ones give no reservation; a malformed core is skipped too");
     ok(/if \(alone\.length && a\.lanes >= 2 && process\.platform === "linux"\)/.test(src) && /const width = cores \? a\.lanes - 1 : a\.lanes;/.test(src) && /planUnits\(packed, width\)/.test(src) && /const slot = limiter\(width\);/.test(src),
       "the alone job takes one of the --lanes slots: the packed lanes and their retries share the other --lanes - 1, and --lanes 1 never reserves (then after the lanes)");
     ok(/reserveCores\(cpuList\([^\n]*\), 4, siblingsOf\)/.test(src) && /thread_siblings_list/.test(src), "the run reserves by /sys's thread siblings");

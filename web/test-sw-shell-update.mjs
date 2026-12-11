@@ -11,7 +11,7 @@
 //   bun web/build.ts && node web/test-sw-shell-update.mjs      (CHROME=... for the browser)
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { devtoolsPort, freePort } from "./test-port.mjs";
@@ -61,16 +61,22 @@ const port = await freePort();
 const server = spawn("python3", [join(here, "serve.py"), String(port)], { stdio: "ignore", env: { ...process.env, SB_SERVE_OVERRIDES: overridesFile, SB_SERVE_LOG: logFile } });
 await sleep(800);
 const profile = mkdtempSync(join(tmpdir(), "sb-sw-update-p-"));
-const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
-const cleanup = () => {
-  chrome.kill();
+// (Chrome in a process group of its own, and its own temporary directory, com.google.Chrome.*, made inside the profile,
+// so it goes with it)
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore", detached: true, env: { ...process.env, TMPDIR: profile } });
+// (the profile removed once all of Chrome's processes have exited: its helpers outlive the browser process and write to
+// the profile after it)
+const groupAlive = () => { try { process.kill(-chrome.pid, 0); return true; } catch (e) { return e?.code === "EPERM"; } };
+const cleanup = async () => {
+  try { process.kill(-chrome.pid, "SIGKILL"); } catch { chrome.kill("SIGKILL"); }
   server.kill();
   utimesSync(distFile, atime, mtime);
   utimesSync(otherFile, other.atime, other.mtime);
-  for (const d of [tmp, profile]) { try { rmSync(d, { recursive: true, force: true }); } catch {} }
+  for (let i = 0; i < 100 && groupAlive(); i++) await sleep(50);
+  for (const d of [tmp, profile]) { try { rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {} }
 };
 let at = "starting";
-setTimeout(() => { console.log(`FAIL the run did not finish in 120 s; it was at: ${at}`); cleanup(); process.exit(1); }, 120_000).unref();
+setTimeout(async () => { console.log(`FAIL the run did not finish in 120 s; it was at: ${at}`); await cleanup(); process.exit(1); }, 120_000).unref();
 
 try {
   const cdpPort = await devtoolsPort(profile);
@@ -116,7 +122,8 @@ try {
 } catch (e) {
   ok(false, `${at}: ${e?.stack ?? e}`);
 } finally {
-  cleanup();
+  await cleanup();
 }
+ok(!existsSync(tmp) && !existsSync(profile), "the fixture directory and Chrome's profile (with its temporary directory) are removed");
 console.log(failures ? `${failures} failed` : "all passed");
 process.exit(failures ? 1 : 0);
