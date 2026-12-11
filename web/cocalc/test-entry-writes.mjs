@@ -8,7 +8,7 @@
 import { ENTRY_WRITES, finishCocalcEntry, startCocalcEntry } from "./entry-boot.js";
 import { fakeSession } from "./fake-session.js";
 import { Drafts, draftKey } from "./drafts.js";
-import { entryDrafts } from "./entry-writes.js";
+import { entryDrafts, TYPING_MS } from "./entry-writes.js";
 
 let checks = 0;
 const fails = [];
@@ -285,7 +285,9 @@ async function openEntry({ writes = true, kv = memKv(), Bus } = {}) {
 {
   const t = await openEntry();
   t.nb.emit("dirty");                                  // (typed, then undone: the notebook never reports a change)
-  ok(!t.store.unsynced() && t.store.editGen === 0, "\"dirty\" alone (an edit undone before saving) counts nothing");
+  ok(t.store.unsynced(), "typing not yet saved (\"dirty\") counts as unsaved for now");
+  await tick(TYPING_MS + 100);
+  ok(!t.store.unsynced() && t.store.editGen === 0, "\"dirty\" with no \"change\" after it (an edit undone before saving): nothing counted once the save would have come");
   t.w.project.touch(PATH, nbText("outside"));
   await t.store.check(); await settle();
   ok(t.store.state === "clean" && t.dialogRoot.children.length === 0, "…so an outside change reloads, with no dialog");
@@ -353,6 +355,43 @@ async function openEntry({ writes = true, kv = memKv(), Bus } = {}) {
   ok(buttons(t.dialogRoot).length === 0 && t.store.state === "diskChanged", "a conflict, then another document shown: the dialog is put away, the question stays");
   t.nb.store = t.store; t.nb.emit("active", "c1");
   ok(buttons(t.dialogRoot).length === 4, "this file shown again: the dialog is back with its four choices");
+  t.store.close();
+}
+
+// Codex round 2: a poll while typing (before the notebook's save): the dialog asks; nothing is merged or written
+{
+  const t = await openEntry();
+  t.nb.emit("dirty");                                  // (x = 2 typed; its save comes 500 ms later)
+  t.w.project.touch(PATH, nbText("x = 3"));
+  await t.store.check(); await settle();
+  ok(t.store.state === "diskChanged" && t.nb.applied.length === 0 && buttons(t.dialogRoot).length === 4 && /x = 3/.test(await t.disk()), "a change on disk seen while typing: asked, nothing applied over the typing, the disk untouched");
+  t.nb.emit("change"); t.nb.doc = docOf("x = 2");
+  const r = await t.store.save(t.nb.doc); await settle();
+  ok(r?.policy === "ask" && /x = 3/.test(await t.disk()), "…and the save that follows is answered with the question, not written");
+  t.store.close();
+}
+// Codex round 2: another document shown with no "active" (a detach and attach): the stale dialog's Reload refuses,
+// A's draft and question kept
+{
+  const kv = memKv();
+  const t = await openEntry({ kv });
+  t.nb.emit("change"); t.nb.doc = docOf("x = 2");
+  t.w.project.touch(PATH, nbText("x = 3"));
+  await t.store.save(t.nb.doc); await settle();
+  t.nb.store = { other: true };                        // (B shown; no event)
+  await click(t.dialogRoot, "Reload");
+  ok(t.store.state === "diskChanged" && t.store.unsynced() && (await kv.get(t.store.drafts.key))?.doc.cells[0].code === "x = 2" && t.nb.adopted.length === 0, "B shown: A's stale Reload changes nothing (A's draft and question kept, nothing applied)");
+  t.nb.store = t.store;
+  t.store.close();
+}
+// Codex round 2: detached (no store) and attached again (a reconnect's reopen): edits count and save again
+{
+  const t = await openEntry();
+  t.nb.store = null; t.nb.emit("active", null);        // (detached: the placeholder's cell deselected)
+  t.nb.store = t.store; t.nb.emit("active", "c1");     // (attached again)
+  t.nb.emit("change"); t.nb.doc = docOf("x = 2");
+  const r = await t.store.save(t.nb.doc); await settle();
+  ok(r === "saved" && /x = 2/.test(await t.disk()), "detached then attached again: the edit is saved");
   t.store.close();
 }
 

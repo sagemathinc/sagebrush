@@ -12,6 +12,10 @@
 import { Drafts, idbKv } from "./drafts.js";
 import { watchDiskChanged } from "./dialog.js";
 
+/** How long after the notebook's last "dirty" typing still counts as unsaved when no "change" came (an edit undone
+ *  before the save): a little over the notebook's own 500 ms. */
+export const TYPING_MS = 800;
+
 /** The key entryDrafts writes and removes to check the browser's storage takes writes (outside the drafts' prefixes). */
 const PROBE_KEY = "sb-cocalc-probe";
 /** How long a tab waits for another tab of the project to answer "are you open?" (ms). */
@@ -133,7 +137,7 @@ export function offersBar({ store, root, doc = globalThis.document, onCopy = () 
  * dialog and offers go; o.doc the document; o.onCopy(path) when a copy was made
  * @returns off()
  */
-export function wireEntryWrites({ store, notebook, root, doc = globalThis.document, onCopy = () => {} }) {
+export function wireEntryWrites({ store, notebook, root, doc = globalThis.document, onCopy = () => {}, timers = globalThis }) {
   // (only while this store's file is the notebook shown: while the page shows another document, its edits and runs
   //  don't count here, the dialog is put away and its choices refuse, so nothing of another notebook is ever written
   //  into this file; when this file is shown again, all of it resumes, the question asked again if one is open)
@@ -171,7 +175,19 @@ export function wireEntryWrites({ store, notebook, root, doc = globalThis.docume
   };
   // (the dialog's watcher: put away while another document is shown, back with the question when this one is)
   let unwatch = null, closed = false;
-  const watch = () => { if (!unwatch && !closed) unwatch = watchDiskChanged({ store, notebook: view, root, doc, onCopy: copied }); };
+  // (the store as the dialog sees it: each of its choices refuses while another document is shown, before anything
+  //  changes (a Reload would otherwise drop this file's draft while another notebook is on screen))
+  const GUARDED = new Set(["reload", "overwrite", "saveAsCopy", "hold"]);
+  const dialogStore = new Proxy(store, { get: (t, k) => {
+    const v = t[k];
+    if (typeof v !== "function") return v;
+    return GUARDED.has(k) ? (...a) => (shown() ? v.apply(t, a) : notShown()) : v.bind(t);
+  } });
+  const watch = () => { if (!unwatch && !closed) unwatch = watchDiskChanged({ store: dialogStore, notebook: view, root, doc, onCopy: copied }); };
+  // (typing not yet saved: "dirty" until the notebook's "change" (its save) or, for an edit undone before the save,
+  //  a little after the last "dirty" with no "change")
+  let typingTimer = null;
+  const typing = (on) => { timers.clearTimeout(typingTimer); typingTimer = on ? timers.setTimeout(() => store.markTyping(false), TYPING_MS) : null; store.markTyping(on); };
   const putAway = () => { const u = unwatch; unwatch = null; u?.(); };
   const back = () => {
     if (unwatch || closed) return;
@@ -182,13 +198,14 @@ export function wireEntryWrites({ store, notebook, root, doc = globalThis.docume
   const offs = [
     // (an edit: the notebook's "change" fires when the document really changed, just before it saves (an undo back to
     //  what was saved isn't one; a revert's replace is); without it a save is answered "saved" with nothing sent)
-    notebook.on("change", () => { if (shown()) store.markEdited(); }),
+    notebook.on("change", () => { if (shown()) { store.markEdited(); typing(false); } }),
+    notebook.on("dirty", () => { if (shown()) typing(true); }),
     // (a run under way: its outputs will change the document, so a change from elsewhere asks, never reloads over it)
     notebook.on("running", (on) => { if (shown()) on ? store.runStarted() : store.runEnded(); }),
     // (the page shows another document, or this one again (a cell activated): the dialog put away, or back)
     notebook.on("active", () => (shown() ? back() : putAway())),
     offersBar({ store, root, doc, onCopy }),
   ];
-  function off() { closed = true; putAway(); for (const f of offs.splice(0)) { try { f(); } catch {} } }
+  function off() { closed = true; putAway(); typing(false); for (const f of offs.splice(0)) { try { f(); } catch {} } }
   return off;
 }

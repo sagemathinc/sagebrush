@@ -2116,6 +2116,7 @@ export function createNotebook(root, opts = {}) {
     if (trash.length > 50) trash.shift();
     if (comp?.cell === cell) closeCompleter();
     cell.el.remove();
+    runOver(cell); // (a deleted cell's run, queued or under way, no longer counts)
     if (active === cell) activate(null);
     if (!cells().length) addCell("", null, true);
     else if (command) select(next);
@@ -3185,6 +3186,7 @@ export function createNotebook(root, opts = {}) {
       if (keep) { dirty = true; continue; }
       if (active === c) activate(null);
       c.el.remove();
+      runOver(c); // (a cell gone with its run queued or under way: that run no longer counts)
     }
     // kept cells go back after the cell they followed here
     for (const c of mine.values()) {
@@ -3284,6 +3286,7 @@ export function createNotebook(root, opts = {}) {
       if (!cell) continue;
       if (active === cell) activate(null);
       cell.el.remove();
+      runOver(cell);
       if (cell.type === "code") removed.push(id);
     }
     if (!cells().length) addCell("");

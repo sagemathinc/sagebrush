@@ -112,6 +112,17 @@ window.run = async () => {
   await rall;
   await sleep(600);
   out.reactive.queuedEnd = rcount;
+  // (a cell the scheduler queued, deleted while it waits (the document replaced without it): its count goes)
+  nb1.cells()[1].ta.value = "y = 3"; nb1.cells()[1].ta.dispatchEvent(new Event("input"));
+  await sleep(50);
+  const rall2 = nb1.runAll();
+  await sleep(80);
+  const beforeDelete = rcount;
+  nb1.replace({ name: "running-reactive", mode: "python", cells: [{ id: "s", type: "code", code: "slow" }] });
+  await sleep(10);
+  await rall2.catch(() => {});
+  await sleep(700);
+  out.reactive.deleted = { beforeDelete, end: rcount };
   nb1.destroy();
   await st1.release();
   root1.remove();
