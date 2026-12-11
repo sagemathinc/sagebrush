@@ -215,6 +215,18 @@ max_symbolic False False
 real_part False False
 imag_part False False
 conjugate False False
+(1 + sqrt(u^2))^u -> True
+log(1 + sqrt(u^2)) -> True
+gamma(1 + sqrt(u^2)) -> True
+log(sqrt(u^2)) -> False
+(p + sqrt(u^4))^u -> True
+log(1 + (u^2)^(1/3)) -> False
+arctan2(p, -p) -> True
+arctan2(-p, -p) -> True
+arctan2(p, -1) -> True
+arctan2(-p, -2*p) -> True
+arctan2(u, -p) -> False
+nested True True True
 assume real True True
 assume x>0 True True True
 assume int True
@@ -230,3 +242,5 @@ x>-1 False False False
 x<1 False False False
 x>y False False False
 x!=0 False False False
+x>0.0 True True True
+x<0.0 True False False

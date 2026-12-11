@@ -3809,7 +3809,8 @@ def _sym_bound(name, strict_zero):
         if str(a) != name or b.variables():
             continue
         if strict_zero:
-            if k in ("Gt", "Lt") and b.is_trivial_zero():
+            # (0 or 0.0: Sage's assume(x > 0.0) makes x real too)
+            if k in ("Gt", "Lt") and b.is_numeric() and _py_number(b._s) == 0:
                 return 1 if k == "Gt" else -1
             continue
         try:
@@ -3823,6 +3824,33 @@ def _sym_bound(name, strict_zero):
     return None
 
 
+_REAL_MEMO = None
+
+
+def _memo_real(f):
+    """f(e, sage) remembered for each subexpression during one outer call:
+    _is_real, _is_positive and _is_nonneg ask each other about the same
+    operands, which without it is exponential in the nesting ((b + u^2)^u
+    18 deep took a minute in abs(p^b))."""
+    def g(e, sage=False):
+        global _REAL_MEMO
+        top = _REAL_MEMO is None
+        if top:
+            _REAL_MEMO = {}
+        try:
+            k = (f.__name__, e._s, sage)
+            if k not in _REAL_MEMO:
+                _REAL_MEMO[k] = f(e, sage)
+            return _REAL_MEMO[k]
+        finally:
+            if top:
+                _REAL_MEMO = None
+    g.__name__ = f.__name__
+    g.__doc__ = f.__doc__
+    return g
+
+
+@_memo_real
 def _is_positive(e, sage=False):
     """Whether e is certainly real and > 0: a positive constant, a symbol
     assumed positive, and sums of nonnegatives with a positive term, products
@@ -3847,6 +3875,7 @@ def _is_positive(e, sage=False):
     return False
 
 
+@_memo_real
 def _is_nonneg(e, sage=False):
     """Whether e is certainly real and >= 0: a positive, an even power of a
     real, abs, and sums and products of such."""
@@ -3857,7 +3886,8 @@ def _is_nonneg(e, sage=False):
         return all(_is_nonneg(a, sage) for a in e.operands())
     if t == "pow":
         b, x = e.operands()
-        return _is_even_expr(x) and _is_real(b, sage)
+        # (and an even root of such: 1 + sqrt(u^2) is positive)
+        return (_is_even_expr(x) and _is_real(b, sage)) or _even_root_real(b, x, sage)
     return t == "fun:abs"
 
 
@@ -3881,6 +3911,7 @@ def _even_root_real(b, x, sage):
     return True
 
 
+@_memo_real
 def _is_real(e, sage=False):
     """Whether e is certainly real: a real constant, a symbol assumed real
     (or integer, positive, ..., or bounded by a relation), or built from such
@@ -3913,9 +3944,13 @@ def _is_real(e, sage=False):
         if f in _REAL_AT_REAL:
             return all(_is_real(a, sage) for a in args)
         if f == "arctan2":
-            # arctan2(y, x) is real for x > 0 (Sage: arctan2(0, u) and
+            # arctan2(y, x) is real for x > 0, or x < 0 and y != 0 (Sage
+            # evaluates arctan2(p, -p) to 3/4*pi; arctan2(0, u) and
             # arctan2(0, 0) are not known real)
-            return len(args) == 2 and _is_real(args[0], sage) and _is_positive(args[1], sage)
+            if len(args) != 2:
+                return False
+            y, x = args
+            return (_is_real(y, sage) and _is_positive(x, sage)) or (_is_positive(-x, sage) and (_is_positive(y, sage) or _is_positive(-y, sage)))
         if f in ("log", "gamma"):
             return len(args) == 1 and _is_positive(args[0], sage)
         return False
