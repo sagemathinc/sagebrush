@@ -12,8 +12,9 @@ on:
   push:
     branches: [master, "track/**"]
   pull_request:
-    # (labeled: adding the full-ci label reruns the pull request on the full tier)
-    types: [opened, synchronize, reopened, labeled]
+    # (labeled: adding the full-ci label reruns the pull request on the full tier; ready_for_review: a draft's queued
+    # runs are cancelled to keep the runner queue for ready PRs, so marking it ready runs CI at its head)
+    types: [opened, synchronize, reopened, labeled, ready_for_review]
   merge_group:
     types: [checks_requested]
   workflow_dispatch:
