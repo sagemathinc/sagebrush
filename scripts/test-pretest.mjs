@@ -1840,5 +1840,42 @@ try {
   ok(/CI_LOCAL_JOB_MARKERS: "1", CI_LOCAL_CLEAN_IGNORED: "1"/.test(src), "worker-run runs ci-local with CI_LOCAL_CLEAN_IGNORED=1");
 }
 
+// ---- the worker removes git-ignored build output itself (the coordinator, Dec 11: #6600's replay tested a stale dist/test
+//      the image's bake left, because that tree's own ci-local.py predates CI_LOCAL_CLEAN_IGNORED)
+{
+  const W = await import("../ci/pretest/worker-run.mjs");
+  const d = mkdtempSync(join(tmpdir(), "pretest-clean-"));
+  try {
+    const g = (...args) => spawnSync("git", args, { cwd: d, encoding: "utf8" });
+    g("init", "-q");
+    writeFileSync(join(d, ".gitignore"), "node_modules/\ndist/\n/engine/target/\nwasm/*.wasm\nweb/dist-cocalc/\n*.tmp.js\nbuild/\n");
+    for (const f of ["node_modules/a/x", "web/node_modules/b/y", "dist/test/t.test.js", "engine/target/debug/z", "wasm/m.wasm", "web/dist-cocalc/c", "web/app.tmp.js", "build/cli/k", "src/keep.ts"]) {
+      mkdirSync(join(d, dirname(f)), { recursive: true });
+      writeFileSync(join(d, f), "x");
+    }
+    g("add", ".gitignore", "src");
+    g("-c", "user.name=a", "-c", "user.email=a@b", "commit", "-qm", "i");
+    const r = W.cleanIgnored(d, (dir, args) => spawnSync("git", args, { cwd: dir, encoding: "utf8" }));
+    const gone = ["dist/test/t.test.js", "web/dist-cocalc/c", "web/app.tmp.js", "build/cli/k"].every((f) => !existsSync(join(d, f)));
+    const kept = ["node_modules/a/x", "web/node_modules/b/y", "engine/target/debug/z", "wasm/m.wasm", "src/keep.ts"].every((f) => existsSync(join(d, f)));
+    ok(r.status === 0 && gone && kept, "cleanIgnored removes ignored build output (a stale dist/test, web/dist-*, *.tmp.js, build/) and keeps node_modules at any depth, wasm/'s modules and engine/target");
+    // (whether the tree's own ci-local cleans per job decides one run per job)
+    mkdirSync(join(d, "scripts"), { recursive: true });
+    writeFileSync(join(d, "scripts", "ci-local.py"), "# an old ci-local\n");
+    ok(W.treeCleansPerJob(d) === false, "a tree whose ci-local.py has no CI_LOCAL_CLEAN_IGNORED doesn't clean per job");
+    writeFileSync(join(d, "scripts", "ci-local.py"), "x = os.environ.get('CI_LOCAL_CLEAN_IGNORED')\n");
+    ok(W.treeCleansPerJob(d) === true, "one that has it does");
+    rmSync(join(d, "scripts", "ci-local.py"));
+    ok(W.treeCleansPerJob(d) === false, "no ci-local.py at all: the worker cleans per job");
+    const groups = [[["a", "b.1"], {}], [["node-tests"], { CI_LOCAL_ENGINE_BUILT: "1" }]];
+    ok(JSON.stringify(W.planRuns(groups, false)) === JSON.stringify(groups), "a tree that cleans per job: the groups run whole, as before");
+    ok(JSON.stringify(W.planRuns(groups, true)) === JSON.stringify([[["a"], {}], [["b.1"], {}], [["node-tests"], { CI_LOCAL_ENGINE_BUILT: "1" }]]),
+      "an older tree: one run per unit, each with its group's env (the engine jobs keep CI_LOCAL_ENGINE_BUILT)");
+  } finally { rmSync(d, { recursive: true, force: true }); }
+  const src = readFileSync(workerPath, "utf8");
+  ok(/const ci = cleanIgnored\(a\.dir\);\n\s+if \(ci\.status !== 0\) return fail\("checkout"/.test(src), "worker-run cleans ignored output right after the checkout, and a failure there fails the run");
+  ok(/if \(perJob\) \{\n\s+const pc = cleanIgnored\(a\.dir\);/.test(src), "and before each job when the tree's ci-local doesn't");
+}
+
 console.log(failures ? `${failures} failed` : "all passed");
 process.exit(failures ? 1 : 0);

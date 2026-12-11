@@ -237,6 +237,25 @@ export function startHeartbeat(path, { every = HEARTBEAT_MS, keep = HEARTBEAT_KE
 }
 export const ENV_FILE = "/opt/pretest/env.json";
 
+// (git-ignored build output removed by the worker itself, whatever the tree's own ci-local.py does: what the image's
+//  bake built (dist/, a stale dist/test above all), what an earlier job of the shard built (web/dist-*, *.tmp.js, build/),
+//  so no job reads output a fresh runner never has (#6600's replay: a tree whose ci-local.py predates
+//  CI_LOCAL_CLEAN_IGNORED tested stale dist/test). Kept, as ci-local's KEEP_IGNORED: installed packages (node_modules at
+//  any depth), wasm/'s ignored contents (the engine modules laid there), cargo's engine/target cache)
+export const CLEAN_KEEP = ["!node_modules/", "!/wasm/", "!/wasm/**", "!/engine/target/"];
+export function cleanIgnored(dir, run = git) {
+  return run(dir, ["clean", "-ffdqX", ...CLEAN_KEEP.flatMap((k) => ["-e", k])]);
+}
+// (whether the tree's own ci-local.py cleans before each job itself (CI_LOCAL_CLEAN_IGNORED, #7931); an older one
+//  doesn't, so the worker runs it one job at a time and cleans before each)
+// (the ci-local runs: each group whole, or with perJob one run per unit, each keeping its group's extra env)
+export function planRuns(groups, perJob) {
+  return perJob ? groups.flatMap(([g, extra]) => g.map((u) => [[u], extra])) : groups;
+}
+export function treeCleansPerJob(dir) {
+  try { return readFileSync(join(dir, "scripts", "ci-local.py"), "utf8").includes("CI_LOCAL_CLEAN_IGNORED"); } catch { return false; }
+}
+
 // The image's toolchain environment: an object of strings (PATH, RUSTUP_HOME, CARGO_HOME, ...), or none
 export function imageEnv(file) {
   if (!file || !existsSync(file)) return {};
@@ -431,6 +450,8 @@ export function run(a, log = (s) => process.stderr.write(s + "\n")) {
   const co = git(a.dir, ["checkout", "--quiet", "--force", "--detach", commit]);
   const cl = co.status === 0 ? git(a.dir, ["clean", "-ffdq"]) : co;
   if (cl.status !== 0) return fail("checkout", `checkout failed: ${cl.stderr.trim()}`);
+  const ci = cleanIgnored(a.dir);
+  if (ci.status !== 0) return fail("checkout", `removing ignored build output failed: ${ci.stderr.trim()}`);
   if (a.ciLocal) {
     try { copyFileSync(a.ciLocal, join(a.dir, "scripts", "ci-local.py")); } catch { return fail("checkout", `no ${a.ciLocal}`); }
   }
@@ -486,7 +507,14 @@ export function run(a, log = (s) => process.stderr.write(s + "\n")) {
   const groups = [[jobs.filter((j) => !engineJobs.includes(j)), {}], [engineJobs, { CI_LOCAL_ENGINE_BUILT: "1" }]].filter(([g]) => g.length);
   result.failed = false;
   result.jobs = [];
-  for (const [group, extra] of groups) {
+  const perJob = !treeCleansPerJob(a.dir);
+  const runs = planRuns(groups, perJob);
+  for (const [group, extra] of runs) {
+    // (an older tree's ci-local.py: the worker cleans before each job itself)
+    if (perJob) {
+      const pc = cleanIgnored(a.dir);
+      if (pc.status !== 0) { result.failed = true; log(`removing ignored build output before ${group[0]} failed`); break; }
+    }
     if (Object.keys(extra).length) restoreDir(join(a.dir, "wasm"), builtSnap);
     // (beside the clone, named for it: several runs, each with its own clone, may share one parent directory)
     const report = join(a.dir, "..", `${basename(a.dir)}.ci-local-report.json`);
