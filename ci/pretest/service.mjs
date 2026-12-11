@@ -619,20 +619,24 @@ export async function runReplay(a, d, file, { log = console.log, reapClean = fal
   } catch { /* (first start) */ }
   const unended = progress.started.filter((pr) => !progress.finished.includes(pr));
   if (unended.length) {
+    // (the results read must be complete to trust a missing result: a runs file that can't be read (anything but ENOENT,
+    //  no file yet) or a line naming this list that doesn't parse (a torn write, with a result maybe joined to it)
+    //  starts nothing again (Codex on #12059))
     const recorded = new Set();
+    let resultsRead = true;
     try {
       for (const l of readFileSync(a.out, "utf8").split("\n")) {
         if (!l.includes(sha256)) continue;
-        try { const o = JSON.parse(l); if (o?.replay?.pins_sha256 === sha256 && Number.isInteger(o.pr)) recorded.add(o.pr); } catch { /* (a torn line) */ }
+        try { const o = JSON.parse(l); if (o?.replay?.pins_sha256 === sha256 && Number.isInteger(o.pr)) recorded.add(o.pr); } catch { resultsRead = false; }
       }
-    } catch { /* (no runs file yet: no result recorded) */ }
+    } catch (e) { if (e?.code !== "ENOENT") resultsRead = false; }
     const lost = unended.filter((pr) => !recorded.has(pr) && !progress.requeued.includes(pr));
-    if (lost.length && reapClean) {
+    if (lost.length && reapClean && resultsRead) {
       progress.requeued.push(...lost);
       progress.started = progress.started.filter((pr) => !lost.includes(pr));
       log(`replay ${sha256.slice(0, 12)}: ${lost.length} started head(s) never ended (a process cut off): requeued once, to start again if the cap and the day's budget allow`);
     } else if (lost.length) {
-      log(`replay ${sha256.slice(0, 12)}: ${lost.length} started head(s) never ended, but the earlier workers aren't confirmed gone: not started again`);
+      log(`replay ${sha256.slice(0, 12)}: ${lost.length} started head(s) never ended, but ${reapClean ? "runs.jsonl couldn't be read whole" : "the earlier workers aren't confirmed gone"}: not started again`);
     }
     // (every head still started and not finished ends here: its result recorded, lost twice, or not safe to start again)
     for (const pr of progress.started) if (!progress.finished.includes(pr)) progress.finished.push(pr);

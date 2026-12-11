@@ -1323,11 +1323,21 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
         const outR = join(dR, "runs-recorded.jsonl");
         const fK5 = write({ ...head, usd_cap: 50, max_runs: 2, lanes: 1 }, [53, 54]);
         const sK5 = S.readReplay(fK5).sha256;
-        writeFileSync(join(dR, `replay-progress-${sK5}.json`), JSON.stringify({ since: T, started: [53], finished: [] }) + "\n");
+        writeFileSync(join(dR, `replay-progress-${sK5}.json`), JSON.stringify({ since: T, started: [53, 54], finished: [] }) + "\n");
         writeFileSync(outR, JSON.stringify({ v: 1, pr: 53, outcome: "green", replay: { pins_sha256: sK5 } }) + "\n" + JSON.stringify({ v: 1, pr: 54, outcome: "red", replay: { pins_sha256: "e".repeat(64) } }) + "\n");
         const startsK5 = [];
         await S.runReplay({ out: outR }, { ...dK, replayOne: async (p) => { startsK5.push(p.pr); } }, fK5, { log: () => {}, reapClean: true });
         ok(startsK5.join() === "54", `a head whose result is already recorded for this list isn't run again; another list's line doesn't count (starts ${startsK5})`);
+        // (a runs file that can't be read, or a torn line naming this list: nothing is started again (Codex on #12059))
+        for (const [what, a1, prep] of [["unreadable", 63, (f) => { writeFileSync(f, ""); chmodSync(f, 0o200); }], ["torn", 65, (f, sh) => writeFileSync(f, `{"v":1,"pr":65,"outcome":"gr` + JSON.stringify({ v: 1, pr: 65, outcome: "green", replay: { pins_sha256: sh } }) + "\n")]]) {
+          const fT = write({ ...head, usd_cap: 50, max_runs: 2, lanes: 1 }, [a1, a1 + 1]);
+          const sT = S.readReplay(fT).sha256, outT = join(dR, `runs-${what}.jsonl`);
+          writeFileSync(join(dR, `replay-progress-${sT}.json`), JSON.stringify({ since: T, started: [a1], finished: [] }) + "\n");
+          prep(outT, sT);
+          const startsT = [], logsT = [];
+          try { await S.runReplay({ out: outT }, { ...dK, replayOne: async (p) => { startsT.push(p.pr); } }, fT, { log: (l) => logsT.push(l), reapClean: true }); } finally { chmodSync(outT, 0o644); }
+          ok(startsT.join() === String(a1 + 1) && logsT.some((l) => /runs\.jsonl couldn't be read whole: not started again/.test(l)), `a runs file ${what}: the cut-off head isn't started again (starts ${startsT})`);
+        }
         // (a list's spend cap already reached: nothing starts, and the requeue log promises no start)
         const fK6 = write({ ...head, usd_cap: 2, max_runs: 1, lanes: 1 }, [55]);
         writeFileSync(join(dR, `replay-progress-${S.readReplay(fK6).sha256}.json`), JSON.stringify({ since: T, started: [55], finished: [] }) + "\n");
