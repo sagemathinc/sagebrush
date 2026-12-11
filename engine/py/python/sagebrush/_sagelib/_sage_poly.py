@@ -153,6 +153,12 @@ class _Ring:
             if x.degree() > 0:
                 raise TypeError("not a constant polynomial")
             x = x[0]
+        nfp = _sys.modules.get("_sage_nfpoly")
+        if nfp is not None and isinstance(x, nfp.Polynomial_nf):
+            # (a constant over a number field: its value, as Sage's QQ(R(2)))
+            if x.degree() > 0:
+                raise TypeError("%s is not a constant polynomial" % (x,))
+            x = x[0]
         if self._field:
             return _sa()._QQ(x, *base)
         if _sa()._real_kind(x) is None and hasattr(x, "_integer_") and not isinstance(x, (int, _F, str)):
@@ -768,11 +774,18 @@ class PolynomialRing_:
             if d._ring._base is self._base:
                 raise TypeError("fraction must have unit denominator")
             raise TypeError("denominator must be a unit")
+        if isinstance(x, dict):
+            # ({exponent: coefficient}, as Sage)
+            return self(dict_coeffs(x))
         if isinstance(x, (list, tuple)):
             return Polynomial(self, list(x))
         if isinstance(x, str):
-            import sage_all
-            return eval(x.replace("^", "**"), {self._name: self.gen(), "__builtins__": {}})
+            # (integer literals are rationals: plain eval made '1/10' a float
+            # and '3' a Python int; a rational result in ZZ['x'] is refused
+            # by the conversions below, as in Sage)
+            import _sage_ff
+            r = _sage_ff._eval_str(x, self._name, self.gen(), QQ)
+            return self(r if isinstance(r, Polynomial) else self._base(r))
         return Polynomial(self, [x])
 
     def is_field(self):
@@ -800,6 +813,36 @@ _RINGS = {}
 
 # The most coefficients a conversion from a sparse polynomial writes densely.
 _MAX_DENSE_COEFFS = 1 << 20
+
+
+def dict_coeffs(d):
+    """The dense coefficient list (constant first) of a univariate
+    polynomial given as {exponent: coefficient}, as Sage's R(d): an
+    exponent is a nonnegative integer (Sage's TypeError, and IndexError for
+    a negative one); the list is admitted against the dense limit first.
+
+    EXAMPLES::
+
+        sage: import _sage_poly
+        sage: _sage_poly.dict_coeffs({2: 5, 0: -1}), _sage_poly.dict_coeffs({})  # sagebrush only
+        ([-1, 0, 5], [])
+    """
+    for k in d:
+        if isinstance(k, bool) or not isinstance(k, int):
+            raise TypeError("an exponent must be an integer, not %r" % (k,))
+        if k < 0:
+            raise IndexError("negative exponent %d" % (k,))
+    if not d:
+        return []
+    n = max(d)
+    if n >= _MAX_DENSE_COEFFS:
+        import _memguard
+        raise _memguard.memory_guard("Converting this polynomial of degree %d to a dense one" % n,
+                                     (n + 1) * 8, _MAX_DENSE_COEFFS * 8, "this conversion", fixed=True)
+    c = [0] * (n + 1)
+    for k, v in d.items():
+        c[k] = v
+    return c
 
 
 def _check_ring_names(names):
@@ -845,6 +888,35 @@ def ring_names(names, n=None):
     return out
 
 
+def _check_implementation(base, implementation, sparse):
+    """Sage's refusal of a univariate dense ring's unknown implementation=
+    over ZZ, QQ and a number field (the implementation is otherwise not
+    used: sagebrush has one for each base).  Other bases are not checked.
+
+    EXAMPLES::
+
+        sage: PolynomialRing(ZZ, 'x', implementation='NTL')
+        Univariate Polynomial Ring in x over Integer Ring
+        sage: PolynomialRing(QQ, 'x', implementation='FLINT')
+        Traceback (most recent call last):
+        ...
+        ValueError: unknown implementation 'FLINT' for dense polynomial rings over Rational Field
+    """
+    if implementation is None or sparse:
+        return
+    if base is ZZ:
+        known = ("generic", "FLINT", "NTL", "singular")
+    elif base is QQ:
+        known = ("generic", "singular")
+    else:
+        import _sage_nfpoly
+        if not _sage_nfpoly.is_number_field(base):
+            return
+        known = ("generic", "singular")
+    if implementation not in known:
+        raise ValueError("unknown implementation %r for dense polynomial rings over %s" % (implementation, base))
+
+
 def PolynomialRing(base, *args, **kwds):
     """PolynomialRing(ZZ, 'x'), PolynomialRing(QQ, names=('y',)); several
     variables: PolynomialRing(QQ, 'x,y'), PolynomialRing(QQ, 3, 'x'),
@@ -887,6 +959,7 @@ def PolynomialRing(base, *args, **kwds):
     if not internal:
         ring_names(names)
     names = str(names).strip()
+    _check_implementation(base, kwds.get("implementation"), kwds.get("sparse"))
     if _sage_ff._is_ff_base(base):
         # (an internal ring, _t, is built without the user-name check)
         return _sage_ff.PolynomialRing_ff(base, names) if internal else _sage_ff._poly_ring_from_names(base, names)
@@ -1572,6 +1645,9 @@ class Polynomial:
             v = kwds[self._ring._name]
         else:
             (v,) = args
+        if v is None:
+            # (Sage: f(None) is f, a constant or not)
+            return self
         from _sagebrush_lib import poly
         if _is_polynomial(v):
             ring = v._ring
@@ -1600,9 +1676,6 @@ class Polynomial:
             return int(n, 16)
         if len(self._c) <= 1 and not isinstance(v, (int, _F)):
             c0 = self._out(self._c[0] if self._c else 0)
-            if v is None:
-                # (Sage: R(c)(None) is R(c) itself)
-                return self
             nr, nc = getattr(v, "nrows", None), getattr(v, "ncols", None)
             if callable(nr) and callable(nc):
                 if nr() == nc():

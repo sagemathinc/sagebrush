@@ -1646,12 +1646,13 @@ def primitive_root(n, check=True):
 
 # ------------------------------------------------------------------ polynomials over F_p (ints)
 
-def _eval_str(x, name, gen, const):
+def _eval_str(x, name, gen, const, names=None):
     """Evaluate a string in the generator `name`, with its integer literals
     made constants of the target ring by `const` (exponents excepted): plain
     eval returned Python ints and floats for '5' and '1/2' (the second
     review's R2-POL-F4).  A small tokenizer of its own: the browser runtime
-    has no tokenize module (Astra's review)."""
+    has no tokenize module (Astra's review).  `names` adds other names (the
+    base field's generator); `name` wins over them when they share one."""
     src = x.replace("^", "**")
     toks = []  # (kind, text): "num", "name", "op", "sp"
     k = 0
@@ -1706,7 +1707,9 @@ def _eval_str(x, name, gen, const):
                 depth += 1
             elif t == ")":
                 depth -= 1
-    return eval("".join(out), {name: gen, "__c": const, "__builtins__": {}})
+    env = dict(names or {})
+    env.update({name: gen, "__c": const, "__builtins__": {}})
+    return eval("".join(out), env)
 
 
 def _derivative_count(args, gen, name):
@@ -4000,6 +4003,10 @@ class PolynomialRing_ff_:
             if x._ring is self:
                 return x
             return Polynomial_ff(self, [B(c) for c in x._c])
+        if isinstance(x, dict):
+            # ({exponent: coefficient}, as Sage)
+            import _sage_poly
+            x = _sage_poly.dict_coeffs(x)
         if isinstance(x, (list, tuple)):
             return Polynomial_ff(self, [B(c) for c in x])
         if isinstance(x, str):
@@ -4539,6 +4546,9 @@ class Polynomial_ff:
             sage: R.<x> = GF(7)[]; (x^2 + 1)(3), (x^2 + 1)(x + 1)
             (3, x^2 + 2*x + 2)
         """
+        if x is None:
+            # (Sage: f(None) is f, a constant or not)
+            return self
         refuse_inexact(self, x, "call")
         if _inexact_polynomial(x):
             _sys.modules["_sage_rpoly"].refuse_value(self, x)
