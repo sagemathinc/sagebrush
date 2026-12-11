@@ -1,4 +1,5 @@
 [
+  "test_integrate_audit_b1846.py",
   "test_interpolate.py",
   "test_ivp.py",
   "test_odeint.py",

@@ -71,16 +71,16 @@
       }
     ],
     "differs": [
-      "Accepts every argument of SciPy 1.18.0's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
-      "Checked against SciPy 1.18.0 by its signature and examples, not reviewed line by line."
+      "A port of SciPy 1.18.1's code: the arithmetic in the operands' dtypes and broadcasting, summed along axis as given in their floating result type.",
+      "NumPy's floating-point warnings of whole-array arithmetic (\"invalid value encountered in add\") are not given; those of scalar arithmetic and of the running sum are."
     ],
     "status": "partial",
-    "upstream_version": "SciPy 1.18.0"
+    "upstream_version": "SciPy 1.18.1"
   },
   {
     "name": "scipy.integrate.simpson",
     "kind": "function",
-    "signature": "(y, x=None, dx=1.0, axis=-1)",
+    "signature": "(y, x=None, *, dx=1.0, axis=-1)",
     "summary": "The integral of samples by Simpson's rule.",
     "examples": [
       {
@@ -89,11 +89,11 @@
       }
     ],
     "differs": [
-      "Accepts every argument of SciPy 1.18.0's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
-      "Checked against SciPy 1.18.0 by its signature and examples, not reviewed line by line."
+      "A port of SciPy 1.18.1's code: y, x and dx promoted to one dtype first, and the arithmetic in that dtype, as SciPy's; a dx NumPy can't promote (a Fraction) is SciPy's TypeError.",
+      "NumPy's floating-point warnings of whole-array arithmetic (\"invalid value encountered in add\") are not given; those of scalar arithmetic and of the running sum are."
     ],
     "status": "partial",
-    "upstream_version": "SciPy 1.18.0"
+    "upstream_version": "SciPy 1.18.1"
   },
   {
     "name": "scipy.integrate.cumulative_trapezoid",
@@ -107,11 +107,34 @@
       }
     ],
     "differs": [
-      "Accepts every argument of SciPy 1.18.0's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
-      "Checked against SciPy 1.18.0 by its signature and examples, not reviewed line by line."
+      "A port of SciPy 1.18.1's code: the arithmetic in the operands' dtypes and broadcasting, the running sum along axis as given, with NumPy's invalid-value flag under np.errstate.",
+      "Samples or points that are objects with __float__ (a Fraction among them) are taken as float64, where NumPy makes an object array; an object spacing dx is NumPy's object arithmetic, as SciPy's.",
+      "NumPy's floating-point warnings of whole-array arithmetic (\"invalid value encountered in add\") are not given; those of scalar arithmetic and of the running sum are."
     ],
     "status": "partial",
-    "upstream_version": "SciPy 1.18.0"
+    "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.integrate.romb",
+    "kind": "function",
+    "signature": "(y, dx=1.0, axis=-1, show=False)",
+    "summary": "Romberg integration of 2**k + 1 equally spaced samples; show=True prints the table of Richardson extrapolation.",
+    "examples": [
+      {
+        "code": "from scipy.integrate import romb\nromb([0.0, 1.0, 4.0])",
+        "expected": "np.float64(2.6666666666666665)\n"
+      },
+      {
+        "code": "from scipy.integrate import romb\nromb(np.arange(3, 12))",
+        "expected": "np.float64(56.0)\n"
+      }
+    ],
+    "differs": [
+      "A port of SciPy 1.18.1's code, its table and errors included.",
+      "NumPy's floating-point warnings of whole-array arithmetic (\"invalid value encountered in add\") are not given; those of scalar arithmetic and of the running sum are."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1"
   },
   {
     "name": "scipy.integrate.dblquad",
