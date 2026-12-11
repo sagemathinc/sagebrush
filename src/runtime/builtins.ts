@@ -11,6 +11,7 @@ import { takeCtrlC } from "./interrupt";
 import { repr, str, format, formatFixed, roundToDecimalMultiple } from "./format";
 import * as Ty from "./types";
 import { documentBuiltin } from "./builtin-docs";
+import { cpCount } from "./strpos";
 
 const isInt = Number.isInteger;
 
@@ -58,7 +59,9 @@ Ty.method(streamType, "write", (s: StdStream, x: any) => {
   if (typeof x !== "string" && !isinstance(x, T.str)) raise(T.TypeError, `write() argument must be str, not ${typeName(x)}`);
   const t: string = typeof x === "string" ? x : unbox(x);
   s.write(t);
-  return t.length;
+  // (the count of code points written, as len(): an astral character is one, not its two UTF-16 units;
+  // cpCount, not cpLen, whose cache would keep a large payload alive after it is flushed)
+  return cpCount(t);
 });
 Ty.method(streamType, "flush", (s: StdStream) => (s.flush(), null));
 Ty.getset(streamType, "name", (s) => s.name);
