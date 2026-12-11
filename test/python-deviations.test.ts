@@ -39,7 +39,8 @@ test("time is POSIX time, also under a leap-second zone: TZ=right/UTC leaves UTC
   assert.equal(out, "2024-11-03 06:30:00.250000+00:00");
 });
 
-test("a memoryview pins a bytearray's size only inside with: held views don't, a with block's does", () => {
+test("a memoryview never pins a bytearray's size: held views and with blocks alike; an abandoned generator's block too", () => {
   assert.equal(run("b = bytearray(b'ab')\nv = memoryview(b)\ndel b[::2]\nprint(bytes(b))"), "b'b'");
-  assert.equal(run("b = bytearray(b'ab')\ntry:\n    with memoryview(b) as m:\n        del b[::2]\nexcept BufferError:\n    print('BufferError', bytes(b))\nb.append(1)\nprint(len(b))"), "BufferError b'ab'\n3");
+  assert.equal(run("b = bytearray(b'ab')\nwith memoryview(b) as m:\n    del b[::2]\nprint(bytes(b))"), "b'b'");
+  assert.equal(run("b = bytearray(b'ab')\ndef values():\n    with memoryview(b):\n        yield 1\nnext(values())\nb.append(33)\nprint(bytes(b))"), "b'ab!'");
 });
