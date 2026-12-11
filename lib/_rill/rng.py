@@ -368,11 +368,19 @@ def _sample_int(sess, call, n, size, replace, prob, via=None):
     if prob not in (MISSING, NULL):
         raise NotSupported("sample() and sample.int() with prob =")
     if n != n:
-        raise NotSupported("sample.int() of an NA population")
+        # (sample.int's default useHash is n > 1e7 && !replace && is.null(prob) && ...: NA for an NA population
+        # unless replace or prob makes it FALSE, and R's `if` refuses NA)
+        if replace is MISSING or (isinstance(replace, RVector) and replace.type == "logical" and replace.data == [False]):
+            if prob in (MISSING, NULL):
+                from .parse import parse
+                err = RError("missing value where TRUE/FALSE needed", parse(_USE_HASH_IF)[0])
+                err.frames = ("sample", "sample.int") if via is not None else ("sample.int",)
+                raise err
+        raise _sample_error("invalid first argument", call, via)
     if math.isinf(n):
         sess.warn("NAs introduced by coercion to integer range", call if via is None else _sample_error("", call, via).call)
         raise _sample_error("invalid first argument", call, via)
-    if n < 0:
+    if n < 0 or n >= XLEN_MAX:
         raise _sample_error("invalid first argument", call, via)
     n = int(n)
     rep = False if replace is MISSING else _replace_flag(replace, call, via)
@@ -421,14 +429,25 @@ def _sample_int(sess, call, n, size, replace, prob, via=None):
         return RVector(kind, [float(x) for x in out] if kind == "double" else out)
 
 
+_USE_HASH_IF = ("if (useHash) {\n    stopifnot(is.null(prob), !replace)\n    .Internal(sample2(n, size))\n} else "
+                ".Internal(sample(n, size, replace, prob))")
+
+
 def sample_int(sess, call, args):
     a = dict(args)
     if a.get("useHash", MISSING) is not MISSING:
         raise NotSupported("sample.int(useHash =)")
-    n = _whole(a["n"])
+    v = a["n"]
+    if v is NULL or (isinstance(v, (RVector, RList)) and len(v.data) != 1):
+        raise RError("length(n) == 1L is not TRUE", call)
+    if isinstance(v, RList):
+        raise RError("invalid first argument", call)
+    n = _whole(v)
     if n is None:
         raise NotSupported("sample.int() of this kind of n")
-    return _sample_int(sess, call, n, a.get("size", MISSING), a.get("replace", MISSING), a.get("prob", MISSING))
+    # (size defaults to n itself: a logical n is then an invalid size, R 4.5.3)
+    size = a.get("size", MISSING)
+    return _sample_int(sess, call, n, v if size is MISSING else size, a.get("replace", MISSING), a.get("prob", MISSING))
 
 
 def sample(sess, call, args):
