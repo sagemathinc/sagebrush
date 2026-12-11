@@ -7273,10 +7273,12 @@ class _MFunRat:
         self._name = "$.1"
         if ground is _ZZ:
             self._backend_ring = _sp.PolynomialRing_(_sp.QQ, self._name)
-            self._integer_ring = source or _sp.PolynomialRing_(_sp.ZZ, "$.1")
+            # (the session's one polynomial ring over the integers, _zq_ring, as Magma has one: its names are
+            # the ring's wherever it was named, PolynomialRing, IntegerRing(F) or ChangeRing)
+            self._integer_ring = source or _zq_ring(_sp.ZZ)
         elif ground is _QQ:
             self._backend_ring = _sp.PolynomialRing_(_sp.QQ, self._name)
-            self._integer_ring = source or _sp.PolynomialRing_(_sp.QQ, "$.1")
+            self._integer_ring = source or _zq_ring(_sp.QQ)
         else:
             self._backend_ring = _sff.PolynomialRing_ff(ground.K, self._name)
             self._integer_ring = source or _MFFPolyRing(ground)
@@ -9485,11 +9487,9 @@ def _cr_ring(R):
     """Magma's univariate polynomial ring over R (Z, Q or a finite field)."""
     if isinstance(R, _MFinField):
         return _ffpoly_ring(R)
-    key = _fun_base_key(R)
-    S = _FUN_POLY_BY_BASE.get(key)
-    if S is None:
-        S = _sp.PolynomialRing_(_sp.ZZ if R is _ZZ else _sp.QQ, "$.1")
-        _fun_remember_poly(key, S)
+    # (over Z or Q the session's one ring, _zq_ring, as Magma has one: never a copy with its own names)
+    S = _zq_ring(_sp.ZZ if R is _ZZ else _sp.QQ)
+    _fun_remember_poly(_fun_base_key(R), S)
     return S
 
 
@@ -11832,24 +11832,16 @@ def QuadraticField(d):
     K = _MNumberField([-s, 0, 1], quadratic=True)
     # (its defining polynomial is in the session's polynomial ring over the integers, as Magma 2.18-5 has it: it
     # prints as $.1^2 - 5, P.1^2 - 5 for an unnamed ring a global P holds, w^2 - 5 once the ring is named w, even
-    # later: the ring is found when it prints, _zz_poly_ring_named, and never remembered here, so a function
-    # field made later keeps its own polynomial ring's names)
+    # later: the ring is found when it prints, _zz_poly_ring_named, and never remembered here; a function
+    # field's IntegerRing and ChangeRing to the integers are that same ring, so naming either names it)
     K._fring = "ZZ"
     return K
 
 
 def _zz_poly_ring_named():
-    """The polynomial ring over the integers as it prints now.  Magma has one;
-    Sagebrush has the session's (_zq_ring), a function field's over the
-    integers and one ChangeRing made: the first whose variable has a name
-    (or a global holding it, P.1), else the session's, $.1."""
-    key = _fun_base_key(_ZZ)
-    F = _FUN_LIVE.get(key)
-    zq = _zq_ring(_sp.ZZ)
-    for r in (zq, _FUN_POLY_BY_BASE.get(key), F._integer_ring if F is not None else None):
-        if r is not None and hasattr(r, "_repr_name") and r._repr_name() != "$.1":
-            return r
-    return zq
+    """The polynomial ring over the integers as it prints now: the session's one ring (_zq_ring), which a
+    function field over the integers (IntegerRing) and ChangeRing to the integers share, as Magma has one."""
+    return _zq_ring(_sp.ZZ)
 
 
 # (the degree of a cyclotomic field built: Phi_n is made in O(2^k d) steps
