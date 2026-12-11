@@ -20,6 +20,20 @@ import { contractError, DEFAULT_RETRY_MS, KILL_SWITCH_RETRY_MS } from "./errors.
 
 export const RENEW_LEAD_MS = 60_000; // (renew at exp - 60 s, 2.4)
 export const CALL_TIMEOUT_MS = 30_000; // (one deadline per call, retries and renews included: OFFLINE past it)
+// (a call that moves file bytes gets more time: there's no progress reporting, so the deadline scales with the size:
+//  30 s + 10 s per 8 MiB started. The host allows 5 min per call by default (and 120 s between two chunks of one
+//  transfer), so the page's deadline is capped at those 5 min: above about 2 GB a transfer would meet the host's cap
+//  first, and the page says so at the same moment the host gives up. The client's own timeout is the page's minus
+//  INNER_MARGIN_MS, so the outer deadline stays slightly longer than the inner one.)
+export const SIZE_STEP_BYTES = 8 * 1024 * 1024;
+export const SIZE_STEP_MS = 10_000;
+export const HOST_CALL_MAX_MS = 5 * 60_000;
+export const INNER_MARGIN_MS = 2_000;
+/** The deadline for a call moving `bytes` of file data. */
+export function deadlineFor(bytes = 0) {
+  const n = Number.isFinite(bytes) && bytes > 0 ? Math.ceil(bytes / SIZE_STEP_BYTES) : 0;
+  return Math.min(CALL_TIMEOUT_MS + n * SIZE_STEP_MS, HOST_CALL_MAX_MS);
+}
 export const RENEW_RETRY_MS = [1000, 5000, 15_000, 60_000]; // (a renew that got no answer, then every minute)
 export const REAUTH_QUEUE_MAX = 8; // (codes waiting in one attempt; more are dropped, so a flood can't grow it)
 export const REAUTH_WAIT_MS = 10 * 60_000; // (a re-auth with no code by then is given up; Reconnect starts a new one)
@@ -180,7 +194,8 @@ export async function openSession(o) {
   let lapsed = startLapsed, signedOut = false, timer = null, retry = 0, gen = 0, pausedUntil = 0;
   let lapseReason = startLapsed ? startReason : null;
   let conn = null, connN = 0; // (connN: one more for each connection made)
-  const connectNow = () => { conn?.close(); conn = o.connect({ host: cur.host, token: () => cur?.token, projectId }); connN++; };
+  // (caps: the session's own, so a write on a read-only session is refused before it is sent)
+  const connectNow = () => { conn?.close(); conn = o.connect({ host: cur.host, token: () => cur?.token, caps: () => cur?.caps, projectId }); connN++; };
   const live = (g) => g === gen && !signedOut;
   // (signed out here: the session, its token and its connection gone; `elsewhere`: by another tab of the project,
   //  said to the page ("signedOut"), which then takes the project's notebook away as its own sign-out does)
@@ -249,29 +264,33 @@ export async function openSession(o) {
   if (!lapsed) { connectNow(); schedule(); }
 
   // (one attempt on the current connection, the refusal mapped)
-  const attempt = async (name, args) => {
+  const attempt = async (name, args, ms) => {
     if (signedOut || lapsed || outElsewhere()) throw fault("AUTH_LAPSED", undefined, { reason: lapseReason });
-    try { return await conn[name](...args); } catch (e) { throw contractError(e); }
+    try { return await conn[name](...args, { timeoutMs: ms - INNER_MARGIN_MS }); } catch (e) { throw contractError(e); }
   };
   // (each call: one 30 s deadline over everything it does; an expired token or a stale placement renews (re-resolving
   //  the host), reconnects and retries once (the call was refused before it ran, so even writeIfUnchanged is safe to
   //  send again, and its compare-and-set holds); a refusal that needs the person lapses the session)
   const RETRIED = new Set(["TOKEN_EXPIRED", "PLACEMENT_STALE"]);
-  const call = (name, args) => {
+  const call = (name, args, ms = CALL_TIMEOUT_MS) => {
     // (past the deadline nothing more is sent: a retry after it could still act, an unlink after the caller saw OFFLINE)
     let over = false;
+    // (attempts whose request may be in flight: when the deadline fires during one, the call may still act, so its
+    //  OFFLINE says unknownOutcome and sent; between attempts (a renew pending) nothing was in flight: sent false)
+    let inFlight = 0;
+    const tryOnce = async () => { inFlight++; try { return await attempt(name, args, ms); } finally { inFlight--; } };
     return bounded((async () => {
     const g = gen;
     try {
       const n = connN;
-      try { return await attempt(name, args); } catch (e) {
+      try { return await tryOnce(); } catch (e) {
         if (!RETRIED.has(e.reason)) throw e;
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out"); // (no renew after a sign-out)
         await refresh();
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out");
         if (over) throw fault("OFFLINE", "past the call's deadline");
         if (connN === n) connectNow(); // (the renew kept the host: a fresh connection all the same)
-        try { return await attempt(name, args); } catch (e2) {
+        try { return await tryOnce(); } catch (e2) {
           if (!RETRIED.has(e2.reason)) throw e2;
           throw fault("PROJECT_MOVING", e2.message, { reason: e2.reason, retryMs: e2.retryMs ?? DEFAULT_RETRY_MS });
         }
@@ -283,14 +302,25 @@ export async function openSession(o) {
       if (e.superseded) throw signedOut ? fault("AUTH_LAPSED", "signed out") : fault("OFFLINE", "the session was renewed meanwhile: call again");
       throw e;
     }
-    })(), CALL_TIMEOUT_MS, name).catch((e) => { if (e?.timedOut) over = true; throw e; });
+    })(), ms, name).catch((e) => {
+      if (e?.timedOut) {
+        over = true;
+        throw inFlight > 0 ? Object.assign(e, { reason: "UNKNOWN_OUTCOME", unknownOutcome: true, sent: true }) : Object.assign(e, { sent: false });
+      }
+      throw e;
+    });
   };
   const conflict = (r) => { if (r?.ok === false) throw fault("CONFLICT", undefined, { version: r.conflict?.version ?? null }); return r; };
   const files = {
-    read: (path) => call("read", [path]),
+    // (a read's deadline from the file's size: one stat first)
+    async read(path) {
+      const vs = await call("versions", [[path]]);
+      const v = Array.isArray(vs) ? vs[0] : null;
+      return call("read", [path], deadlineFor(v && !v.missing ? v.size : 0));
+    },
     versions: (paths) => call("versions", [paths]),
-    async writeIfUnchanged(path, bytes, baseSha) { const r = conflict(await call("writeIfUnchanged", [path, bytes, baseSha])); return { version: r.version, sha256: r.sha256 }; },
-    create: (path, bytes) => call("create", [path, bytes]),
+    async writeIfUnchanged(path, bytes, baseSha) { const r = conflict(await call("writeIfUnchanged", [path, bytes, baseSha], deadlineFor(bytes?.length))); return { version: r.version, sha256: r.sha256 }; },
+    create: (path, bytes) => call("create", [path, bytes], deadlineFor(bytes?.length)),
     async list(dir) { const r = await call("list", [dir]); return r.entries ?? r; },
     async rename(from, to, opts) { conflict(await call("rename", [from, to, opts ?? {}])); },
     async trash(path, opts) { const r = conflict(await call("trash", [path, opts ?? {}])); return { trashedAs: r.trashed_as }; },

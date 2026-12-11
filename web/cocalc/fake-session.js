@@ -21,10 +21,12 @@
 // Paths are project-relative, "/"-separated, with no leading "/", no "." or ".." segment and no empty segment. A
 // segment starting with "." is refused (NOT_FOUND, as the file-sync service refuses dot-paths), except under ALLOWED_DOT.
 // Errors are thrown as {code, message, retryMs?}: OFFLINE, AUTH_LAPSED, PROJECT_MOVING{retryMs}, PROJECT_NOT_RESIDENT,
-// ARCHIVED, RATE_LIMITED{retryMs}, DISK_FULL, NOT_FOUND, EEXIST, CONFLICT{version}, TOO_LARGE, BAD_PATH, SYMLINK (the
-// service refuses a symlink: writes anywhere through one, reads outside the project), each perhaps with `reason`, the
-// wire's own code (AUTH_LAPSED's SID_DEAD, CODE_INVALID, NOT_COLLABORATOR, EXAM_MODE). A version is
-// opaque: compare versions for equality only. The real client gives each call one 30 s timeout (OFFLINE past it) and
+// ARCHIVED, RATE_LIMITED{retryMs}, DISK_FULL, NOT_FOUND, EEXIST, CONFLICT{version}, TOO_LARGE, BAD_PATH, READ_ONLY (a
+// write on a read-only session), SYMLINK (the service refuses a symlink: writes anywhere through one, reads outside the
+// project), each perhaps with `reason`, the wire's own code (AUTH_LAPSED's SID_DEAD, CODE_INVALID, NOT_COLLABORATOR,
+// EXAM_MODE). A version is opaque: compare versions for equality only. The real client also says whether a refusal's
+// request left the page (`sent`, a boolean), and an OFFLINE with `unknownOutcome` was sent and may have acted
+// (errors.js). The real client gives each call one 30 s timeout (OFFLINE past it) and
 // never retries writeIfUnchanged itself (the caller re-reads first, annex §1.5).
 //
 // The fake's own controls (not part of the contract): fake.fail(code, {times, retryMs, verbs}) makes the next calls

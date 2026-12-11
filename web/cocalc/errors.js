@@ -8,12 +8,20 @@
 // The hub's /api/sagebrush answers and the files.project-<id> service's thrown codes (wire contract v1, Dec 7 2026):
 // every refusal that needs the person (a dead sid, a used code, no longer a collaborator, exam mode) is AUTH_LAPSED,
 // with the wire's code as `reason` so the page can say which; the kill switch is OFFLINE for at least 5 minutes.
+//
+// CoCalc's fs API for pages (plan v3.26 section 2.6, through web/cocalc/fs-files.js) has no `sent` flag; the adapter adds
+// it to each refusal: false, the request never ran (not connected, closed, a 429 admission refusal, or refused here
+// before sending); true, the host answered it. UNKNOWN_OUTCOME is a write sent with no answer (a timeout or a dropped
+// connection): it may have acted, so it is OFFLINE with `unknownOutcome` (a create, rename, trash, mkdir or unlink is
+// checked with versions() before it is sent again; writeIfUnchanged is safe through its compare-and-set). READ_ONLY is a
+// write on a read-only session; EDQUOT/ENOSPC (the project's quota) is DISK_FULL. `sent` is carried on every mapped
+// refusal that has it.
 
 export const DEFAULT_RETRY_MS = 1000;
 export const RETRY_MAX_MS = 60_000;
 
 const NAMED = new Set(["OFFLINE", "AUTH_LAPSED", "PROJECT_MOVING", "PROJECT_NOT_RESIDENT", "ARCHIVED", "RATE_LIMITED",
-  "DISK_FULL", "NOT_FOUND", "EEXIST", "CONFLICT", "TOO_LARGE", "BAD_PATH", "SYMLINK"]);
+  "DISK_FULL", "NOT_FOUND", "EEXIST", "CONFLICT", "TOO_LARGE", "BAD_PATH", "SYMLINK", "READ_ONLY"]);
 // (EACCES is the service's path rule, a dot path among them: NOT_FOUND, as the fake answers a dot path)
 const POSIX = { ENOENT: "NOT_FOUND", EEXIST: "EEXIST", ENOSPC: "DISK_FULL", EDQUOT: "DISK_FULL", EFBIG: "TOO_LARGE", EACCES: "NOT_FOUND" };
 const HUB = { CODE_INVALID: "AUTH_LAPSED", SID_DEAD: "AUTH_LAPSED", TOKEN_EXPIRED: "AUTH_LAPSED", NOT_COLLABORATOR: "AUTH_LAPSED",
@@ -32,11 +40,16 @@ export function contractError(w) {
   if (typeof w === "number" || typeof w === "string") w = { code: w };
   const raw = w?.code;
   const message = typeof w?.message === "string" ? w.message.slice(0, 300) : undefined;
-  const make = (code, extra = {}) => Object.assign(new Error(message ?? code), { code, ...extra });
+  const sent = typeof w?.sent === "boolean" ? { sent: w.sent } : {};
+  const make = (code, extra = {}) => Object.assign(new Error(message ?? code), { code, ...sent, ...extra });
   if (raw === 429 || raw === "429" || raw === 503 || raw === "503") return make("RATE_LIMITED", { retryMs: retryOf(w) });
   if (raw === 401 || raw === 403 || raw === "401" || raw === "403") return make("AUTH_LAPSED");
   if (raw === 404 || raw === "404") return make("NOT_FOUND");
   if (raw === 413 || raw === "413") return make("TOO_LARGE");
+  if (raw === "UNKNOWN_OUTCOME") return make("OFFLINE", { reason: raw, unknownOutcome: true });
+  if (raw === "PROTOCOL_MISMATCH") return make("OFFLINE", { reason: raw });
+  // (EACCES is only the facade's path rules: shown as a missing file, the code kept as the reason for logs)
+  if (raw === "EACCES") return make("NOT_FOUND", { reason: raw });
   if (raw === "SAGEBRUSH_OFF") return make("OFFLINE", { reason: raw, retryMs: KILL_SWITCH_RETRY_MS });
   if (typeof raw === "string" && Object.hasOwn(HUB, raw)) {
     const c = HUB[raw];
