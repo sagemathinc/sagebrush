@@ -398,10 +398,18 @@ class DataFrame(object):
         ext = [c.dtype is STR or isinstance(c.dtype, CategoricalDtype) for c in cols]
         if na_value is not RS.NO_VALUE and not numeric_kind(dtype):
             # (a str or object target: master's, the missing values filled, then the export)
-            # Numeric columns cast first: Unicode "nan" is no longer missing.
             string_target = dtype is str or (isinstance(dtype, str) and dtype in ("str", "U", "<U"))
-            filled = [c if string_target and (c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool") else with_na_value(c, na_value) for c in cols] if filling else cols
-            a = export_as(filled, dtype, what, len(self))
+            mixed_numeric = bool(cols) and all(c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" for c in cols) and any(c.dtype != cols[0].dtype for c in cols)
+            if string_target and filling and mixed_numeric:
+                # Different numeric blocks fill with the original scalar, without casting it to a column's dtype.
+                parts = [[str(v) for v in c._pd_values.tolist()] for c in cols]
+                missing = [c.isna().tolist() for c in cols]
+                rows = [[str(na_value) if mask[i] else part[i] for part, mask in zip(parts, missing)] for i in range(len(self))]
+                a = np.array(rows, dtype=str) if len(self) else np.empty((0, len(cols)), dtype="<U1")
+            else:
+                # A homogeneous numeric block casts first: Unicode "nan" is no longer missing.
+                filled = [c if string_target and (c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool") else with_na_value(c, na_value) for c in cols] if filling else cols
+                a = export_as(filled, dtype, what, len(self))
         elif na_value is not RS.NO_VALUE and any(ext):
             a = np.empty((len(self), len(cols)), dtype=numeric_target(dtype, what))
             for j, (c, e) in enumerate(zip(cols, ext)):
