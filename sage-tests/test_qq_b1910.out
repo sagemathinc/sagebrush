@@ -1,0 +1,22 @@
+tuple I(2)/1 2 Rational Field
+tuple 1/I(2) 1/2 Rational Field
+tuple I(6)/I(4) 3/2 Rational Field
+Rational tuple I(2)/1 2 Rational Field
+literal 5000000000000000.1 45000000000000001/9 Rational Field
+literal 1.0000000000000002 4803839602528531/4803839602528530 Rational Field
+literal 0.30000000000000004 732789091911133/2442630306370443 Rational Field
+literal 123456789.12345678 142159011194191/1151488 Rational Field
+literal 3.14159265358979323 1726375805/549522486 Rational Field
+literal 0.333333333333333333 219604096115589900/658812288346769701 Rational Field
+literal 9007199254740993.5 18014398509481987/2 Rational Field
+literal 1e-20 1/99999999999999990439 Rational Field
+QQ(1/2, 2) 1/2 Rational Field
+QQ(2/3, 0) 2/3 Rational Field
+QQ(1/2, 7) 1/2 Rational Field
+QQ(0.5, 0) 1/2 Rational Field
+QQ(2, 3) NotImplementedError
+QQ(int 2, int 3) NotImplementedError
+str subclass 1/2 Rational Field
+str subclass base 16 1/255 Rational Field
+bytes subclass 1/2 Rational Field
+Rational str subclass 1/2 Rational Field
