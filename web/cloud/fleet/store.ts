@@ -16,6 +16,16 @@ export interface D1Stmt {
 export interface D1 { prepare(sql: string): D1Stmt; batch(s: D1Stmt[]): Promise<D1Result<unknown>[]> }
 
 export const MAX_SAFE = Number.MAX_SAFE_INTEGER;
+
+/**
+ * G3 (Open in Sagebrush: a GPU course machine is its own member's only): TRUE when `host` carries the gpu-course marker
+ * (migration 0019) under a fleet other than `fleet`. Every statement that binds a host to anything (a grant, an agent,
+ * a transfer, a lease) is decided with this refused, so nothing binds a gpu-course host outside its member's fleet.
+ * Today every such write is already within one fleet; this is the fail-closed guard for any later path that isn't (a
+ * share, a team, a host invite), and test-fleet-g3.mjs's census pins that every binding write is decided with it.
+ * SEC (Dec 7 2026): any team or multi-person host feature refuses gpu-course hosts, and its design goes to SEC first.
+ */
+export const gpuCourseForeign = (host: string, fleet: string) => `EXISTS (SELECT 1 FROM fleet_host_liveness WHERE host = ${host} AND fleet <> ${fleet})`;
 /** The closed set of decisions the batch may store (§2.4). */
 export const DECISIONS = Object.freeze(["ok", "unknown_host", "host_revoked", "agent_revoked", "not_granted", "stale_generation"]);
 const ID = /^[a-z2-7]{25}[aeimquy4]$/;
@@ -64,6 +74,7 @@ export const ISSUE_SQL = Object.freeze({
   decide:
     "UPDATE lease_nonces SET decided = CASE" +
     " WHEN NOT EXISTS (SELECT 1 FROM fleet_hosts WHERE host = ?1 AND fleet = ?4) THEN 'unknown_host'" +
+    ` WHEN ${gpuCourseForeign("?1", "?4")} THEN 'not_granted'` +
     " WHEN EXISTS (SELECT 1 FROM fleet_hosts WHERE host = ?1 AND revoked = 1) THEN 'host_revoked'" +
     " WHEN NOT EXISTS (SELECT 1 FROM fleet_hosts WHERE host = ?1 AND fingerprint = ?6) THEN 'not_granted'" +
     // (no agent row: refused BEFORE any agent-field condition, so a missing row can never fall through, §2 H1)
