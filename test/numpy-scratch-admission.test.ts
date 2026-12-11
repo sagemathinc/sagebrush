@@ -56,6 +56,8 @@ test("each widening operation is refused one byte under the typed buffers it all
       "S6 = rng.standard_normal((60, 60)); L.cholesky(S6 @ S6.T + 60 * np.eye(60))",
       "SPDI = 2 * np.eye(1024, dtype=np.int64)",
       "SPDT = (2.0 * np.eye(900))[::-1, ::-1].T",
+      // (upper_inverse, Rill's chol2inv: a contiguous U and a transposed view of one, which view() copies)
+      "UT = rng.standard_normal((70, 70)) + 70 * np.eye(70); UTV = UT.T.copy().T",
     ].join("\n"),
   });
   const main = Obj.getattr(require("../src/runtime").R.importModule("__main__"), "__dict__");
@@ -91,6 +93,8 @@ test("each widening operation is refused one byte under the typed buffers it all
     // which is counted too, below: astra ND657-ADMIT-1, at astra's n = 1024)
     ["cholesky int64", () => call("L", "cholesky", [g("SPDI")])],
     ["cholesky of a view", () => call("L", "cholesky", [g("SPDT")])],
+    ["upper_inverse", () => call("L", "upper_inverse", [g("UT")])],
+    ["upper_inverse of a view", () => call("L", "upper_inverse", [g("UTV")])],
     ["eigh", () => call("L", "eigh", [g("SPD"), false])],
     ["eig", () => call("L", "eig", [g("S"), false])],
     ["eig complex", () => call("L", "eig", [g("ROT"), false])],
@@ -121,6 +125,12 @@ test("each widening operation is refused one byte under the typed buffers it all
           f();
           np.ARRAY_LIMITS.bytes = saved.bytes;
         }
+      }
+      // (upper_inverse on engine/nd: its typed buffers and the growth of the module's memory within what it admits,
+      // 5 n^2 float64s: U's copy, X and the result, and the module's U and X)
+      if (name.startsWith("upper_inverse") && nd.ndPath().path === "engine/nd") {
+        const grew = nd.ndMemoryBytes() - w0;
+        assert.ok(A + grew <= 8 * 5 * 70 * 70, `${name}: ${A} typed + ${grew} grown > admitted ${8 * 5 * 70 * 70}`);
       }
       assert.ok(A > 0, `${name}: allocates something`);
       np.ARRAY_LIMITS.bytes = A - 1;

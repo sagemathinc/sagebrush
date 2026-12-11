@@ -1747,7 +1747,8 @@ export function hashAny(x: any): number {
     case "boolean":
       return x ? 1 : 0;
   }
-  if (x === null) return 0x5f5e1;
+  // (None's hash: CPython 3.12+'s constant 0xFCA86420, as tuples and sets of None mix it)
+  if (x === null) return 0xfca86420;
   if (x instanceof FloatBox) return hashFloat(x.v);
   if (Array.isArray(x) && (x as any).$cls === undefined) {
     if ((x as any).$t !== true) raise(T.TypeError, "unhashable type: 'list'");
