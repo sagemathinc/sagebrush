@@ -1,0 +1,7 @@
+{
+ "lib/_ast.py :: __getattr__ :: raise NotImplementedError(f\"_ast.{name} is not supported yet: Sagebrush's ast has literal_eval and the node \" #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "_ast's PyCF_* compile flags: compile() doesn't take them yet (it would return a code object, not an AST): an unsupported feature, refused with NotImplementedError, as ast's"
+ }
+}
