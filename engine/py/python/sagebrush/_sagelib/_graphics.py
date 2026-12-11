@@ -1591,6 +1591,10 @@ class Image(Primitive):
         o = self.options
         # (axes_frac: the extent in the Axes' fractions (transform=ax.transAxes), not data)
         pm = (lambda x, y, clamp=False: P.frac(x, y)) if o.get("axes_frac") else P.map
+        if (P.xlog or P.ylog) and not o.get("axes_frac") and o.get("pixelated") and getattr(self, "_px", None) is not None:
+            # (a sharp picture on a log axis: resampled over the part of it in view, each drawn pixel the cell its data
+            # coordinate falls in, as matplotlib resamples through a nonlinear transform; a smooth one stretched)
+            return self._log_svg(P)
         a, b = pm(self.x0, self.y1, clamp=False), pm(self.x1, self.y0, clamp=False)
         # (an image of no pixels (no rows or no columns) draws nothing, made visible or not, as matplotlib's)
         if a is None or b is None or self.href is None:
@@ -1615,45 +1619,55 @@ class Image(Primitive):
         if sx != 1 or sy != 1:
             flip = ' transform="matrix(%d 0 0 %d %s %s)"' % (sx, sy, _fmt(2 * x + w if sx < 0 else 0), _fmt(2 * y + h if sy < 0 else 0))
         href = self.href
-        if (P.xlog or P.ylog) and not o.get("axes_frac") and getattr(self, "_px", None) is not None:
-            # (a log axis: the picture resampled, each drawn pixel the cell its data coordinate falls in, as
-            # matplotlib resamples an image through a nonlinear transform; drawn unflipped)
-            href = self._log_resampled(P, x, y, w, h, sx, sy)
-            flip = ""
         return '<image href="%s" x="%s" y="%s" width="%s" height="%s" preserveAspectRatio="none"%s%s/>' % (
             _esc(href), _fmt(x), _fmt(y), _fmt(w), _fmt(h),
             ' style="image-rendering:pixelated"' if o.get("pixelated") else "", flip)
 
-    def _log_resampled(self, P, x, y, w, h, sx, sy):
-        """the picture as drawn on its pixel box (x, y, w, h) in a panel with a log axis: each drawn pixel the source
-        cell its data coordinate falls in (the picture's first row and column where its flips say), a PNG URL"""
+    def _log_svg(self, P):
+        """the picture on a panel with a log axis: the part of its extent in view (a log axis's nonpositive part
+        left out), each drawn pixel the source cell its data coordinate falls in (the picture's first row and column
+        where its options say), a PNG drawn unflipped; nothing when no part is in view"""
         import numpy as np
         px = self._px
         nr, nc = px.shape[0], px.shape[1]
+        o = self.options
+
+        def visible(lo, hi, vlo, vhi, log):
+            a, b = min(lo, hi), max(lo, hi)
+            a, b = max(a, min(vlo, vhi)), min(b, max(vlo, vhi))
+            if log and a <= 0:
+                return None
+            return (a, b) if a < b else None
+        xs = visible(self.x0, self.x1, P.xlo, P.xhi, P.xlog)
+        ys = visible(self.y0, self.y1, P.ylo, P.yhi, P.ylog)
+        if xs is None or ys is None:
+            return ""
+        p0, p1 = P.map(xs[0], ys[1], clamp=False), P.map(xs[1], ys[0], clamp=False)
+        if p0 is None or p1 is None:
+            return ""
+        x, y = min(p0[0], p1[0]), min(p0[1], p1[1])
+        w, h = abs(p1[0] - p0[0]), abs(p1[1] - p0[1])
         W, H = max(1, min(2048, int(round(w)))), max(1, min(2048, int(round(h))))
 
-        def inv(log, frac, lo, hi):
-            # (a fraction across the drawn box, from its left or top, back to data, on the axis's scale)
+        def data_at(log, frac, lo, hi):
+            # (a fraction across the drawn box back to data, on the axis's scale)
             if log:
                 return 10 ** (math.log10(lo) + frac * (math.log10(hi) - math.log10(lo)))
             return lo + frac * (hi - lo)
-        x0, x1, y0, y1 = self.x0, self.x1, self.y0, self.y1
-        # (the drawn box's left and right edges in data, its top and bottom)
-        xl, xr = (min(x0, x1), max(x0, x1)) if not (P._x1 is not None and P._x0 is not None and P._x1 < P._x0) else (max(x0, x1), min(x0, x1))
-        yt, yb = (max(y0, y1), min(y0, y1)) if not (P._y1 is not None and P._y0 is not None and P._y1 < P._y0) else (min(y0, y1), max(y0, y1))
-        fc = self.options.get("first_col_x", x0)
-        fr = self.options.get("first_row_y", y1)
-        cols, rows = [], []
-        for i in range(W):
-            xd = inv(P.xlog, (i + 0.5) / W, xl, xr)
-            t = (xd - fc) / ((x1 if fc == x0 else x0) - fc) if x1 != x0 else 0.0
-            cols.append(min(nc - 1, max(0, int(math.floor(t * nc)))))
-        for j in range(H):
-            yd = inv(P.ylog, (j + 0.5) / H, yt, yb)
-            t = (yd - fr) / ((y0 if fr == y1 else y1) - fr) if y1 != y0 else 0.0
-            rows.append(min(nr - 1, max(0, int(math.floor(t * nr)))))
-        out = px[np.array(rows)][:, np.array(cols)]
-        return png_url(np.ascontiguousarray(out).astype(np.uint8))
+        # (the drawn box's left and right in data, its top and bottom, as the panel's directions put them)
+        xl, xr = (xs[0], xs[1]) if P.map(xs[0], ys[0], clamp=False)[0] <= P.map(xs[1], ys[0], clamp=False)[0] else (xs[1], xs[0])
+        yt, yb = (ys[1], ys[0]) if P.map(xs[0], ys[1], clamp=False)[1] <= P.map(xs[0], ys[0], clamp=False)[1] else (ys[0], ys[1])
+        fc = float(o.get("first_col_x", self.x0))
+        lc = self.x1 if fc == self.x0 else self.x0
+        fr = float(o.get("first_row_y", self.y1))
+        lr = self.y0 if fr == self.y1 else self.y1
+        cols = [min(nc - 1, max(0, int(math.floor((data_at(P.xlog, (i + 0.5) / W, xl, xr) - fc) / (lc - fc) * nc))))
+                for i in range(W)] if lc != fc else [0] * W
+        rows = [min(nr - 1, max(0, int(math.floor((data_at(P.ylog, (j + 0.5) / H, yt, yb) - fr) / (lr - fr) * nr))))
+                for j in range(H)] if lr != fr else [0] * H
+        out = np.ascontiguousarray(px[np.array(rows)][:, np.array(cols)]).astype(np.uint8)
+        return '<image href="%s" x="%s" y="%s" width="%s" height="%s" preserveAspectRatio="none" style="image-rendering:pixelated"/>' % (
+            _esc(png_url(out)), _fmt(x), _fmt(y), _fmt(w), _fmt(h))
 
     def describe(self):
         return self.options.get("what") or "image"
@@ -1934,7 +1948,19 @@ def _mpl_decade_greater(x, warn=None):
     return greater * 10.0 if greater == x else greater
 
 
-def _mpl_log_autoscale(lo, hi, margin, stickies=(), warned=None, key="", raw=None):
+def _mpl_decade_le(v):
+    """the largest power of ten at or below v (v itself when one): matplotlib's _decade_less_equal, base 10"""
+    p = 10.0 ** math.floor(math.log10(v))
+    return v if p == v else (p if p <= v else p / 10)
+
+
+def _mpl_decade_ge(v):
+    """the smallest power of ten at or above v (v itself when one): matplotlib's _decade_greater_equal, base 10"""
+    p = 10.0 ** math.ceil(math.log10(v))
+    return v if p == v else (p if p >= v else p * 10)
+
+
+def _mpl_log_autoscale(lo, hi, margin, stickies=(), warned=None, key=""):
     """matplotlib's autoscaling of a log axis from its positive data limits: LogLocator.nonsingular (no positive
     data 1 to 10; a single value the decades around it, the data's smallest where the decade below underflows),
     then the margins in log10 space, not past a positive sticky value (with a margin); a range still not finite 1
@@ -1952,15 +1978,12 @@ def _mpl_log_autoscale(lo, hi, margin, stickies=(), warned=None, key="", raw=Non
     if lo is None or hi is None:
         lo, hi = 1.0, 10.0
     minpos = lo  # (the smallest positive value: LogLocator's minpos)
-    # (the sticky bounds from the data's range as it is, nonpositive values too, before nonsingular widens it, as
-    # matplotlib's autoscale_view finds them; else from the positive range)
-    blo, bhi = raw if raw is not None and None not in raw else (lo, hi)
     if lo == hi:
         lo, hi = _mpl_decade_less(lo), _mpl_decade_greater(hi, power_overflow)
     if lo <= 0:  # (the decade below a tiny value underflowing: the value itself)
         lo = minpos
     # (sticky values only with a margin, as matplotlib's autoscale_view collects them)
-    lob, hib = _mpl_sticky_bounds(blo, bhi, [v for v in stickies if v > 0] if margin else ())
+    lob, hib = _mpl_sticky_bounds(lo, hi, [v for v in stickies if v > 0] if margin else ())
     if margin:
         # (matplotlib's LogTransform there and back: log10, then exp(v ln 10), its inverse for base 10; past the
         # doubles numpy's exp is inf, with its warning)
@@ -2357,7 +2380,6 @@ class Panel:
         boxes = [p.bbox() for p in prims]
         bb = self.data_bbox(boxes)
         xlo, xhi, ylo, yhi = bb if bb else (None, None, None, None)
-        raw = bb  # (the data's range before a log axis keeps only its positive values: where sticky bounds are found)
         if xlog or ylog:
             # (only positive values have a place on a log axis: each coordinate dropped on its own, as matplotlib's
             # minpos data limits, so a point's other coordinate still counts on its axis)
@@ -2455,13 +2477,17 @@ class Panel:
         # (an axis whose limits are both set doesn't autoscale: none of its warnings)
         if mlog and xlog:
             if o.get("xmin") is None or o.get("xmax") is None:
-                xlo, xhi = _mpl_log_autoscale(xlo, xhi, m_x, sx, o.get("log_warned"), "x overflow",
-                                              raw=(raw[0], raw[1]) if raw else None)
+                xlo, xhi = _mpl_log_autoscale(xlo, xhi, m_x, sx, o.get("log_warned"), "x overflow")
+                if o.get("autolimit_round") and xlo > 0 and xhi > 0:
+                    # (round_numbers: out to the decades, as matplotlib's LogLocator.view_limits)
+                    xlo, xhi = _mpl_decade_le(xlo), _mpl_decade_ge(xhi)
             m_x = 0.0
         if mlog and ylog:
             if o.get("ymin") is None or o.get("ymax") is None:
-                ylo, yhi = _mpl_log_autoscale(ylo, yhi, m_y, sy, o.get("log_warned"), "y overflow",
-                                              raw=(raw[2], raw[3]) if raw else None)
+                ylo, yhi = _mpl_log_autoscale(ylo, yhi, m_y, sy, o.get("log_warned"), "y overflow")
+                if o.get("autolimit_round") and ylo > 0 and yhi > 0:
+                    # (round_numbers: out to the decades, as matplotlib's LogLocator.view_limits)
+                    ylo, yhi = _mpl_decade_le(ylo), _mpl_decade_ge(yhi)
             m_y = 0.0
         if m_x and xlo is not None and not mx:
             if xlog:

@@ -309,6 +309,10 @@ def apply_aspect(ax):
     from _graphics import Panel
     # (the data limits: an image's extent too when it has no pixels (hidden for that), as matplotlib's dataLim)
     bb = Panel([p for p in ax._prims if not p.options.get("hidden") or p.kind == "image"]).data_bbox()
+    # (both axes shared: matplotlib's error, whatever the data)
+    if len(ax._group("x")) > 1 and len(ax._group("y")) > 1:
+        raise RuntimeError("set_aspect(..., adjustable='datalim') or axis('equal') are not allowed when both axes are "
+                           "shared.  Try set_aspect(..., adjustable='box').")
     if bb is None or None in bb:
         return
     (fx, ix), (fy, iy) = _scale(ax, "x"), _scale(ax, "y")
@@ -504,6 +508,8 @@ class FigureCanvas:
 
     def draw(self):
         for ax in self.figure.axes:
+            ax._stale("x")  # (drawn: a pending autoscale taken, as matplotlib's draw does)
+            ax._stale("y")
             ax._apply_aspect()
             for p in ax._prims:
                 if p.kind == "table" and p.table.get_visible():
@@ -571,6 +577,7 @@ def autoscale(ax, enable, axis, tight=None):
         if tight is not None and enable is not False:
             ax._opts["_tight"] = bool(tight)  # (matplotlib's _tight: no rounding of the view to its ticks)
         if enable is not False:
+            ax._request(a)
             for g in group:
                 g.__dict__["_mfrom_" + a] = ax
         if enable is None and ax._opts.get("_" + a + "fixed"):

@@ -42,6 +42,16 @@
   "owner": "matplotlib graphics",
   "reason": "xmax/ymax/_vmax are axis limits and tick bounds, not caps: autolimit_mode round_numbers rounding of an autoscaled view (refuses nothing)"
  },
+ "lib/_graphics.py :: Panel.ranges :: if o.get(\"autolimit_round\") and xlo > 0 and xhi > 0: #0": {
+  "class": "none",
+  "owner": "matplotlib graphics",
+  "reason": "matplotlib's round_numbers on a log axis: decades are taken only for a view with both ends positive (a semantic condition, not a limit)"
+ },
+ "lib/_graphics.py :: Panel.ranges :: if o.get(\"autolimit_round\") and ylo > 0 and yhi > 0: #0": {
+  "class": "none",
+  "owner": "matplotlib graphics",
+  "reason": "matplotlib's round_numbers on a log axis: decades are taken only for a view with both ends positive (a semantic condition, not a limit)"
+ },
  "lib/_graphics.py :: Panel.ranges :: if o.get(\"xmin\") is None or o.get(\"xmax\") is None: #0": {
   "class": "none",
   "owner": "matplotlib",

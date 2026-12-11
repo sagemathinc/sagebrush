@@ -41,3 +41,9 @@ for fx, fy in ((.663, .943), (.3, .3), (.9, .9), (.86, .2), (.84, .2)):
 print(out)`]);
   assert.equal(out, "rbgkb\n");
 });
+
+const expectedReview = "1a (100.0, 1.0) []\n1b (1.0, 100.0) []\n1c (1.0, 10.0) ['Attempting to set identical low and high']\n2 (0.891251, 11.220185) []\n3a (0.891251, 2.0) ['Attempt to set non-positive xlim on a lo']\n3b (0.891251, 2.0) ['Attempt to set non-positive xlim on a lo']\n3c (2.0, 11.220185) ['Attempt to set non-positive xlim on a lo']\nt6 (0.891251, 10.0) ['Attempt to set non-positive ylim on a lo']\n6 ([0.0, 2.0, 0.0, 1.0], (0.0, 2.0)) []\n8 ((0.0, 2.07), (0.0, 1.07)) []\n9 (1.0, 100.0) []\n10 ylim (10.0, 20.0) []\n10 draw (10.0, 20.0) []\n10 invert (20.0, 10.0) []\n11 autoscale (-1.0, 4.0) []\n11 plot (-1.0, 4.0) []\n11 hide (-0.2, 4.0) []\n11 ticks (-0.2, 4.0) []\n11 rc (-0.2, 4.0) []\n11 tighty (-0.2, 4.0) []\n12 !! RuntimeError set_aspect(..., adjustable='datalim') or axis('equ []\nround [0, 2.05] ((-0.5, 2.5), (-0.2, 1.2)) []\nround [0.13, 9.7] ((-2.0, 12.0), (-10.0, 50.0)) []\nround [0, 7.7] ((-2.0, 10.0), (-0.1, 0.8)) []\nround [-0.4, 0.61] ((-0.6, 0.8), (80.0, 240.0)) []\n";
+
+test("imshow review: log extents as set_xlim sets them, round_numbers (linear, log, tight), first-reader shared views and their refreshes (test/mpl_imshow_review_cases.py)", () => {
+  assert.equal(run([TEST + "mpl_imshow_review_cases.py"]), expectedReview);
+});
