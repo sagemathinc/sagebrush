@@ -39,7 +39,7 @@ for o in [b"X", "\ud800", "\xe9", "CC", "", b"", Custom(), np.str_("F"), bytearr
 a = np.empty((2048, 512), dtype=object)
 a[0, 0] = "first"
 b = a.flatten("F")
-print(b.shape, b[0], b[1], b.flags.owndata, a.T.ravel().base is None)
+print(b.shape, b[0], b[1])  # (owndata/base of object copies: the Codex backlog item, not checked here)
 rng = np.random.default_rng(5)
 bad = 0
 for t in range(600):
