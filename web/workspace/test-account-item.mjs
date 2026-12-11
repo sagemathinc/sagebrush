@@ -203,6 +203,13 @@ try {
   // its own dialogs), and a person's Escape closes it
   await ev(`[...document.querySelectorAll(${J(B + " .sbacct-menu button")})].find((b) => b.textContent === "Account…").click()`);
   check(await until(`!!document.querySelector("#board dialog.sbacct-dlg[open]")`, 5000), "the board page: Account… opens the dialog, inside the board's root");
+  // (#6298: the File menu's keys typed on its focused Done, Ctrl+O, Cmd+O and Ctrl+Alt+N: their own defaults (the
+  //  browser's Open) prevented as the key comes in, before the dialog's own keys, which stop it there, see it; nothing
+  //  opened behind it, the dialog still open)
+  const acctKeys = await ev(`(() => { const d = document.activeElement, done = d?.textContent === "Done" && !!d.closest("dialog.sbacct-dlg[open]");
+    return [{ key: "o", ctrlKey: true }, { key: "o", metaKey: true }, { key: "n", code: "KeyN", ctrlKey: true, altKey: true }].map((k) => { const e = new KeyboardEvent("keydown", { ...k, bubbles: true, cancelable: true }); d.dispatchEvent(e); return done && e.defaultPrevented; }); })()`);
+  await sleep(600);
+  check(J(acctKeys) === J([true, true, true]) && await ev(`!document.querySelector(".sbfopen") && !!document.querySelector("#board dialog.sbacct-dlg[open]")`), "…with it open, Done focused: Ctrl+O's own default (the browser's Open) is prevented, as Cmd+O's and Ctrl+Alt+N's; nothing opened behind it", acctKeys);
   await press("Escape", "Escape", 27);
   check(await until(`!document.querySelector("dialog.sbacct-dlg")`, 3000), "…a person's Escape closes it");
   // in Edit, a note selected (on page 1 of 2): a closed menu's button keeping the focus leaves the note its keys (an
