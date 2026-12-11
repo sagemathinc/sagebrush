@@ -93,6 +93,10 @@ def _signature_fromstr(cls, obj, s, skip_bound_arg=True):
             return {"None": None, "True": True, "False": False}[text]
         if len(text) >= 2 and text[0] == text[-1] and text[0] in "'\"" and "\\" not in text and text[0] not in text[1:-1]:
             return text[1:-1]
+        # (a bytes literal without escapes, b'', as _blake2.blake2b's data default)
+        if text[:1] in ("b", "B") and len(text) >= 3 and text[1] == text[-1] and text[1] in "'\"" \
+                and "\\" not in text and text[1] not in text[2:-1] and text.isascii():
+            return text[2:-1].encode("ascii")
         try:
             return int(text)
         except ValueError:

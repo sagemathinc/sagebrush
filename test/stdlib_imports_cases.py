@@ -179,6 +179,18 @@ for alg in (hashlib.blake2b, hashlib.blake2s):
     _proxy = type("Proxy", (), {"__class__": property(lambda self: type)})()
     show(n + " __new__(proxy)", lambda: alg.__new__(_proxy))
     show(n + " instance attribute", lambda: alg().nope)
+    # (review round 2: the signature without following __wrapped__, getfullargspec, __new__ unwrapped and its own)
+    show(n + " signature nofollow", lambda: str(inspect.signature(alg, follow_wrapped=False)))
+    show(n + " signature nofollow bind", lambda: list(inspect.signature(alg, follow_wrapped=False).bind(b"abc", digest_size=8).arguments))
+    show(n + " signature nofollow bind unknown", lambda: inspect.signature(alg, follow_wrapped=False).bind(unknown=1))
+    show(n + " getfullargspec", lambda: inspect.getfullargspec(alg))
+    show(n + " unwrap __new__", lambda: inspect.unwrap(alg.__new__)(alg, b"abc", digest_size=8).hexdigest())
+    show(n + " __new__ signature", lambda: str(inspect.signature(alg.__new__)))
+    show(n + " __new__ type", lambda: type(alg.__new__).__name__)
+# (review round 2: each base in turn, a layout conflict before a later base that is no base type)
+for _bases in ((list, dict, types.UnionType), (list, tuple, types.UnionType), (list, types.UnionType, dict),
+               (list, dict, hashlib.blake2b), (list, hashlib.blake2b, dict), (dict, set, hashlib.blake2s)):
+    show("bases " + ", ".join(b.__name__ for b in _bases), lambda: type("C", _bases, {}))
 print(hashlib.blake2b(b"abc").hexdigest())
 # (ast's constructors: defaults, a field given twice, too many)
 show("List", lambda: ast.literal_eval(ast.List()))

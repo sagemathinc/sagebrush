@@ -2001,10 +2001,11 @@ newBuiltinModule("_pyjs_types", (m) => {
     return f;
   }, "stands_for_c");
   // (a function written in Python as one of CPython's C functions: the same code, called as it is, but a
-  // builtin_function_or_method, which binds to nothing as a class attribute; lib/_operator.py's, as _operator's are)
-  m.as_builtin = builtin((f: any, module: any) => {
+  // builtin_function_or_method, which binds to nothing as a class attribute; lib/_operator.py's, as _operator's are;
+  // text_sig: its __text_signature__, as lib/hashlib.py's blake2 __new__'s)
+  m.as_builtin = builtin((f: any, module: any, textSig: any = null) => {
     standsForC(f);
-    return asBuiltin(f, module);
+    return asBuiltin(f, module, typeof textSig === "string" ? textSig : undefined);
   }, "as_builtin");
 });
 

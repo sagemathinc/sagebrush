@@ -484,12 +484,7 @@ def _blake2_args(alg, base, args, kwargs, defaults):
 def _blake2_type(alg):
     w, _, _, bs, max_size, salt_size, offset_bytes, iv = _BLAKE2[alg]
     title = "Blake2" + alg[-1]
-
-    def signature(cls, data=_NO_DATA, *, digest_size=max_size, key=b"", salt=b"", person=b"", fanout=1, depth=1,
-                  leaf_size=0, node_offset=0, node_depth=0, inner_size=0, last_node=False, usedforsecurity=True,
-                  string=_NO_STRING):
-        pass
-    defaults = signature.__defaults__ + tuple(signature.__kwdefaults__[name] for name in _BLAKE2_ARGS[1:])
+    defaults = (_NO_DATA, max_size, b"", b"", b"", 1, 1, 0, 0, 0, 0, False, True, _NO_STRING)
 
     class blake2:
         __slots__ = ("_state",)
@@ -590,10 +585,14 @@ def _blake2_type(alg):
 
     blake2.__name__ = blake2.__qualname__ = alg
     blake2.__module__ = "_blake2"
-    # (the C type is final, and named _blake2.blake2b; inspect.signature finds the C signature by __wrapped__)
+    # (the C type is final, and named _blake2.blake2b; its __new__ is a builtin taking (*args, **kwargs), as the C
+    # type's tp_new, and inspect.signature finds the C signature in the type's __text_signature__, as CPython's)
     _pyjs_types.final(blake2)
     _pyjs_types.c_name(blake2, "_blake2." + alg)
-    blake2.__new__.__wrapped__ = signature
+    blake2.__new__ = _pyjs_types.as_builtin(blake2.__new__, "_blake2", "($type, *args, **kwargs)")
+    blake2.__text_signature__ = (f"(data={defaults[0]!r}, *, "
+                                 + ", ".join(f"{name}={value!r}" for name, value in zip(_BLAKE2_ARGS[1:], defaults[1:]))
+                                 + ")")
     blake2.__doc__ = f"Return a new {title} hash object."
     return blake2
 
