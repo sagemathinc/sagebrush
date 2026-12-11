@@ -4148,7 +4148,7 @@ print(json.dumps(r))
 // (the TESTS and SEC HOLDs on #11571) non-finite search path positions and lookups through a detached database are
 // an R error or a refusal through the CLI, never a host traceback; attach() stores no binding before its reservation
 test("§9: search path positions of Inf, -Inf and NaN, and a detached database's environment, are handled through the CLI", () => {
-  const srcs = [];
+  const srcs: string[] = [];
   for (const k of ["Inf", "-Inf", "NaN"]) {
     srcs.push(`pos.to.env(${k})`, `get("x", pos = ${k})`, `ls(${k})`, `exists("x", where = ${k})`, `assign("x", 1, pos = ${k})`,
       `detach(pos = ${k})`, `attach(list(a = 1)); exists("a", ${k})`);
