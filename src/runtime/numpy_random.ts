@@ -719,13 +719,14 @@ newBuiltinModule("_nprandom", (m) => {
   // or object), each draw as shuffle_order's, in its order; false (nothing drawn) for any other operand
   fn("shuffle_1d", (g: Gen, x: any, lemire: any) => {
     if (!(x instanceof NDArray || x instanceof StrArray || x instanceof ObjArray) || x.shape.length !== 1 || x.ro) return false;
-    // (numeric storage moved as its raw words, so every bit is kept, a signalling NaN's too (a float32 read as a JS
-    // number is quieted): float32 one Uint32 an element, float64 and 64-bit integers two, a complex number twice its
-    // part's)
+    // (float and complex storage moved as its raw words, so every bit is kept, a signalling NaN's too (a float32 read
+    // as a JS number is quieted): float32 one Uint32 an element, float64 two, a complex number twice its part's;
+    // integer and bool storage holds no NaN and moves as numbers, exactly)
     const n = x.shape[0], o = x.offset, st = x.strides[0], raw = x.data;
+    const fl = x instanceof NDArray && (x.dt.kind === "f" || x.dt.kind === "c");
     let d: any = raw, w = x instanceof NDArray && x.dt.cplx ? 2 : 1;
-    if (raw instanceof Float32Array) d = new Uint32Array(raw.buffer, raw.byteOffset, raw.length);
-    else if (raw instanceof Float64Array) {
+    if (fl && raw instanceof Float32Array) d = new Uint32Array(raw.buffer, raw.byteOffset, raw.length);
+    else if (fl && raw instanceof Float64Array) {
       d = new Uint32Array(raw.buffer, raw.byteOffset, 2 * raw.length);
       w *= 2;
     }
