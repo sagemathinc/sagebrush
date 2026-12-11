@@ -2249,84 +2249,109 @@ function cpow(a: number, b: number, c: number, d: number, mul = cmul, div = cdiv
   return cpowGeneral(a, b, c, d, single);
 }
 // (a + ib) ** (c + id) for an exponent other than an integer below 100 in magnitude, a base not 0, as C11 G.6.4.1
-// notes cpow may be computed: cexp(w * clog z), w = c + id. Two evaluations of that formula:
-// - as written, in the result's precision (the "first evaluation"): clog z = log|z| + i arg z (C11 G.6.3.2: an
-//   infinite part makes log|z| +inf, a NaN part with no infinite one NaN; arg z is atan2(b, a), correctly rounded,
-//   whose C special values give G.6.3.2's imaginary parts); log|z| for complex64 the correctly rounded float, for
-//   complex128 clogRealPart's double where |z|^2 is in [1/2, 2] and log(hypot(a, b)) elsewhere; each part rounded
-//   to float for complex64; the product by C11 G.5.1's multiplication, each operation rounded likewise, so that a
-//   complex64 product past float's range is infinite (and inf - inf NaN); then cexp, G.6.3.1's special values for
-//   a non-finite product. It gives every result that is NaN or infinite or zero by far, and any whose angle is too
-//   large to mean anything (|Im(w log z)| >= 2^40): their classes and signs. Where that angle is past double
-//   precision, its bits (and so the signs) follow log|z|'s last bit: on 2,000 random bases with |z| in [0.05, 20]
-//   and six exponents of parts 1e38 and 1.7e38, NumPy 2.5.1's signs were this log|z|'s on 97% (the correctly rounded
-//   log|z|'s on 83%, log(hypot)'s alone on 93%);
-// - elsewhere (the first evaluation's product finite, the result finite and nonzero, or nearly, and the angle
-//   moderate) the accurate one: log z to double-double precision (clogDD below), the products c log|z| - d arg z and
-//   c arg z + d log|z| from error-free products (x = xh + xl, y = yh + yl), e^x = 2^k (1 + expm1(t)) with
-//   t = x - k log 2 (|t| <= log 2 / 2) in double-double, cos(yh + yl) = cos yh - yl sin yh and sin(yh + yl) =
-//   sin yh + yl cos yh, and the scaling by 2^k last, so that neither an intermediate overflow nor a double underflow
-//   loses the result. Each part is within a few ulps in double (cos's or sin's rounding, the subtraction beside it
-//   and the last one: 2 at most on a 14,928-row grid against mpmath, NumPy 2.5.1's 9.2e5 there, a part small beside
-//   the other amplifying its log z's rounding), plus log z's error, about 2^-100 relative, times |w log z|; rounded
-//   to float for complex64, the correctly rounded value but within about 2^-28 of a float ulp of a midpoint (every
-//   row of a 14,928-row grid). (The first evaluation's product rounded to float costs up to |w log z| 2^-24
-//   relative: np.complex64(1+1j) ** 100, exactly -2^50, is -1.1259011e+15-1.655428e+09j in NumPy 2.5.1, here
-//   -1.1258999e+15-1.110223e-16j.)
-// Where the accurate result's part rounds to zero it is the first evaluation's part instead (a zero's sign, or, where
-// the exact part is 0 or far below the other, NumPy's tiny nonzero rounding residue: (0.5+0.5j) ** 100.0 in
-// complex64 is -2^-50 exactly, NumPy's imaginary part -1.3e-21), so that the result's class is NumPy's; and where the
-// first evaluation's angle is an exact zero (a positive real base, a real exponent) that signed zero is the
-// imaginary part, as cexp(x + 0i) = e^x + 0i. On the real axis (b = +-0) arg z is the double nearest 0 or +-pi, not
-// refined (a half-integer power of a negative real is tiny, not 0, in its real part, as in NumPy's).
+// notes cpow may be computed: cexp(w * clog z), w = c + id, in up to three evaluations:
+// - the fast one, in double whatever the dtype, for a finite base and an exponent whose parts are below 2^100
+//   (complex64) or 2^960 (complex128): log|z| (clogRealPart near the unit circle, where the plain formula would
+//   cancel; log(a^2 + b^2) / 2 elsewhere for complex128), arg z = atan2(b, a), the products c log|z| - d arg z and
+//   c arg z + d log|z| error-free (x = xh + xl, y = yh + yl), then e^xh (cos yh + i sin yh) with xl and yl as
+//   first-order corrections, rounded once to float for complex64. Taken where xh keeps the result finite and nonzero
+//   or nearly (complex64: -110 < xh < 95, float's range being e^-103.3 .. e^88.7; complex128: -708 < xh < 709) and
+//   |yh| < 2^40. Its error is a few double roundings plus log z's (an ulp of log|z| and of arg z, times |w|): for
+//   complex64 the correctly rounded float but within about |w log z| 2^-29 of a float ulp of a midpoint (every row of
+//   a 14,928-row grid; NumPy 2.5.1 rounds w log z to float, 1.1e6 ulps at most there: np.complex64(1+1j) ** 100,
+//   exactly -2^50, is -1.1259011e+15-1.655428e+09j in NumPy, -1.1258999e+15+3.4470742j here);
+// - complex128's accurate one, where a part's error bound in ulps, |w| |log z| / |cos y| (or / |sin y|), passes
+//   2^14 (a part small beside the other, its relative error amplified): cpowAccurate, from log z in double-double;
+// - the first evaluation (cpowFirst), the formula as written in the result's precision, for everything else: clog z
+//   = log|z| + i arg z (C11 G.6.3.2: an infinite part makes log|z| +inf, a NaN part with no infinite one NaN; arg z
+//   is atan2(b, a), correctly rounded, whose C special values give G.6.3.2's imaginary parts); log|z| for complex64
+//   the correctly rounded float, for complex128 clogRealPart's double where |z|^2 is in [1/2, 2] and log(hypot(a,
+//   b)) elsewhere; each part rounded to float for complex64; the product by C11 G.5.1's multiplication, each
+//   operation rounded likewise, so that a complex64 product past float's range is infinite (and inf - inf NaN); then
+//   cexp, G.6.3.1's special values for a non-finite product. It gives every result that is NaN or infinite or zero
+//   by far, and any whose angle is too large to mean anything: their classes and signs. Where that angle is past
+//   double precision, its bits (and so the signs) follow log|z|'s last bit: on 2,000 random bases with |z| in
+//   [0.05, 20] and six exponents of parts 1e38 and 1.7e38, NumPy 2.5.1's signs were this log|z|'s on 97% (the
+//   correctly rounded log|z|'s on 83%, log(hypot)'s alone on 93%).
+// Where the fast or accurate result's part rounds to zero it is the first evaluation's part instead (a zero's sign,
+// or, where the exact part is 0 or far below the other, NumPy's tiny nonzero rounding residue: (0.5+0.5j) ** 100.0
+// in complex64 is -2^-50 exactly, NumPy's imaginary part -1.3e-21), so that the result's class is NumPy's. On the
+// real axis (b = +-0) arg z is the double nearest 0 or +-pi (a half-integer power of a negative real is tiny, not 0,
+// in its real part, as in NumPy's).
 function cpowGeneral(a: number, b: number, c: number, d: number, single: boolean): [number, number] {
-  const r = single ? f32 : (v: number) => v;
-  const finite = Number.isFinite(a) && Number.isFinite(b);
-  const isInf = (v: number) => v === Infinity || v === -Infinity;
-  let lr = isInf(a) || isInf(b) ? Infinity : NaN;
-  if (finite) {
-    const ax = Math.abs(a), ay = Math.abs(b), s = ax * ax + ay * ay;
-    lr = single || (s >= 0.5 && s <= 2) ? clogRealPart(a, b, single) : glibcLog(CR.hypot(a, b));
+  const lim = single ? 2 ** 100 : 2 ** 960;
+  if (!(Number.isFinite(a) && Number.isFinite(b) && Math.abs(c) < lim && Math.abs(d) < lim)) return cpowFirst(a, b, c, d, single);
+  let lr: number;
+  if (single) lr = clogRealPart(a, b, true);
+  else {
+    const s = a * a + b * b;
+    lr = s > 2 ** -1000 && s < 2 ** 1000 && (s < 0.5 || s > 2) ? glibcLog(s) / 2 : clogRealPart(a, b, false);
   }
-  const li = CR.atan2(b, a);
-  const [pr, pi] = cmulAnnexG(c, d, r(lr), r(li), r);
-  const first = (): [number, number] => {
-    if (!Number.isFinite(pr) || !Number.isFinite(pi)) {
-      const [x, y] = cexpNonFinite(pr, pi);
-      return [r(x), r(y)];
-    }
-    return single ? cexpFinite32(pr, pi) : cexp(pr, pi);
-  };
-  if (!finite || !Number.isFinite(pr) || !Number.isFinite(pi) || !(Math.abs(c) < 2 ** 480 && Math.abs(d) < 2 ** 480)) return first();
-  const [lh, ll, ah, al] = clogDD(a, b);
-  const [xh, xl] = distill([...twoProd(c, lh), c * ll, ...twoProd(-d, ah), -d * al]);
-  const [yh, yl] = distill([...twoProd(c, ah), c * al, ...twoProd(d, lh), d * ll]);
-  // (the result's exponent range with a margin: float's 2^-149 .. 2^128 is e^-103.3 .. e^88.7, double's 2^-1074 ..
-  // 2^1024 e^-744.4 .. e^709.8)
-  if (!(xh > (single ? -110 : -750) && xh < (single ? 95 : 715) && Math.abs(yh) < 2 ** 40)) return first();
-  const k = Math.round(xh / Math.LN2);
-  const [th, tl] = twoSum(xh - k * LN2_HI, xl - k * LN2_LO);
-  const [mh, ml] = expm1DD(th, tl);
-  const [eh, el] = twoSum(1, mh);
-  const e1 = el + ml;
-  const s1 = 2 ** (k - (k >> 1)), s2 = 2 ** (k >> 1);
-  // (e^t (1 + expm1's low parts) times v, rounded once, then scaled)
-  const times = (v: number) => {
-    const [p, q] = twoProd(eh, v);
-    return (p + (q + e1 * v)) * s1 * s2;
-  };
-  if (pi === 0) return [r(times(1)), pi];
-  const co = CR.cos(yh), si = CR.sin(yh);
-  let re = r(times(co - yl * si)), im = r(times(si + yl * co));
+  const li = FD.atan2(b, a);
+  const [ph, pl] = twoProd(c, lr), [qh, ql] = twoProd(d, li), [uh, ul] = twoProd(c, li), [vh, vl] = twoProd(d, lr);
+  const [xh, xe] = twoSum(ph, -qh), [yh, ye] = twoSum(uh, vh);
+  const xl = xe + (pl - ql), yl = ye + (ul + vl);
+  if (!(xh > (single ? -110 : -708) && xh < (single ? 95 : 709) && Math.abs(yh) < 2 ** 40)) return cpowFirst(a, b, c, d, single);
+  const e = glibcExp(xh), co = FD.cos(yh), si = FD.sin(yh);
+  // (complex128: a part whose error bound in ulps, |w| |log z| / |cos y| or / |sin y|, passes 2^14 is recomputed
+  // from log z in double-double; 2^14, not lower, keeps the cost within 1.3x the plain formula's on bench/cpow)
+  if (!single && (Math.abs(c) + Math.abs(d)) * (Math.abs(lr) + Math.abs(li)) > 2 ** 14 * Math.min(Math.abs(co), Math.abs(si))) {
+    return cpowAccurate(a, b, c, d);
+  }
+  let re = e * (co + (xl * co - yl * si)), im = e * (si + (xl * si + yl * co));
+  if (single) {
+    re = f32(re);
+    im = f32(im);
+  }
   if (re === 0 || im === 0) {
-    const [fr, fi] = first();
+    const [fr, fi] = cpowFirst(a, b, c, d, single);
     if (re === 0 && Number.isFinite(fr)) re = fr;
     if (im === 0 && Number.isFinite(fi)) im = fi;
   }
   return [re, im];
 }
+// complex128's accurate evaluation (above): log z in double-double (clogDD), the products error-free, e^x = 2^k
+// (1 + expm1(t)) in double-double, cos and sin of y = yh + yl to first order in yl.
+function cpowAccurate(a: number, b: number, c: number, d: number): [number, number] {
+  const [lh, ll, ah, al] = clogDD(a, b);
+  const [xh, xl] = distill([...twoProd(c, lh), c * ll, ...twoProd(-d, ah), -d * al]);
+  const [yh, yl] = distill([...twoProd(c, ah), c * al, ...twoProd(d, lh), d * ll]);
+  const k = Math.round(xh / Math.LN2);
+  const [th, tl] = twoSum(xh - k * LN2_HI, xl - k * LN2_LO);
+  const [mh, ml] = expm1DD(th, tl);
+  const [eh, el] = twoSum(1, mh);
+  const e1 = el + ml, s1 = 2 ** (k - (k >> 1)), s2 = 2 ** (k >> 1);
+  const times = (v: number) => {
+    const [p, q] = twoProd(eh, v);
+    return (p + (q + e1 * v)) * s1 * s2;
+  };
+  const co = CR.cos(yh), si = CR.sin(yh);
+  let re = times(co - yl * si), im = times(si + yl * co);
+  if (re === 0 || im === 0) {
+    const [fr, fi] = cpowFirst(a, b, c, d, false);
+    if (re === 0 && Number.isFinite(fr)) re = fr;
+    if (im === 0 && Number.isFinite(fi)) im = fi;
+  }
+  return [re, im];
+}
+// The first evaluation (above): the formula as written in the result's precision, its special values C11's.
+function cpowFirst(a: number, b: number, c: number, d: number, single: boolean): [number, number] {
+  const r = single ? f32 : (v: number) => v;
+  const isInf = (v: number) => v === Infinity || v === -Infinity;
+  let lr = isInf(a) || isInf(b) ? Infinity : NaN;
+  if (Number.isFinite(a) && Number.isFinite(b)) {
+    const s = a * a + b * b;
+    lr = single || (s >= 0.5 && s <= 2) ? clogRealPart(a, b, single) : glibcLog(CR.hypot(a, b));
+  }
+  const [pr, pi] = cmulAnnexG(c, d, r(lr), r(CR.atan2(b, a)), r);
+  if (!Number.isFinite(pr) || !Number.isFinite(pi)) {
+    const [x, y] = cexpNonFinite(pr, pi);
+    return [r(x), r(y)];
+  }
+  return single ? cexpFinite32(pr, pi) : cexp(pr, pi);
+}
 
-// ---- double-double pieces for the accurate evaluation above (a value h + l, |l| <= ulp(h); about 2^-104 relative)
+// ---- double-double pieces for cpowAccurate (a value h + l, |l| <= ulp(h); about 2^-104 relative)
 const fastTwoSum = (p: number, q: number): [number, number] => {
   const s = p + q;
   return [s, q - (s - p)];

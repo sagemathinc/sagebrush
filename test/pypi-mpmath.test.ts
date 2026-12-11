@@ -142,8 +142,9 @@ test("the final review round's NumPy scalar, mpmath conversion and operator-mess
 // Finding 10 of the final review round: a complex64 power by an integer of magnitude 100 or more is the general
 // power's, not repeated multiplication. Its value is the more accurate one (the coordinator's policy; numpy.ts,
 // cpowGeneral): np.complex64(1+1j)**100 is exactly -2^50 (mpmath: -1125899906842624 + 0i), here
-// -1.1258999e+15-1.110223e-16j; NumPy 2.5.1's is -1.1259011e+15-1.655428e+09j, its product w log z rounded to float
-// (an imaginary part 1.7e9 where the exact one is 0, a real part 1.2e9 off). Decision (finding 2): the cast's
+// -1.1258999e+15+3.4470742j (the formula in double, rounded once: an imaginary part 3e-15 of the real one); NumPy
+// 2.5.1's is -1.1259011e+15-1.655428e+09j, its product w log z rounded to float (an imaginary part 1.7e9 where the
+// exact one is 0, a real part 1.2e9 off). Decision (finding 2): the cast's
 // RuntimeWarning (overflow encountered in cast) NumPy gives for an exponent that overflows complex64 is not given
 // (np.complex64(1e40) has the same gap); the value is NumPy's.
 test("complex64 powers: the integer-exponent cutoff as cpowf, and the cast's missing warning, a decision pinned", () => {
@@ -156,7 +157,7 @@ test("complex64 powers: the integer-exponent cutoff as cpowf, and the cast's mis
     "    print(repr(np.complex64(1+1j)**1e100j), len(w))",
   ].join("\n");
   const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", code], { encoding: "utf8" });
-  assert.equal(out, "np.complex64(-1.1258999e+15-1.110223e-16j)\nnp.complex64(0j) 0\n");
+  assert.equal(out, "np.complex64(-1.1258999e+15+3.4470742j)\nnp.complex64(0j) 0\n");
 });
 
 // A complex power's exponent with a real part of exactly -inf is glibc's cexp(-inf + i*y), 0 for an infinite y, as
@@ -306,20 +307,22 @@ test("complex power near the unit circle and with a Python float exponent: glibc
 });
 
 // Documented differences from NumPy 2.5.1 (the coordinator's policy: where NumPy's last bits are not the more
-// accurate, the more accurate result): a complex power is computed from log z in double-double and exact products
-// (numpy.ts, cpowGeneral), NumPy's from log z and w log z rounded to the result's precision. Three rows, each part
-// within half an ulp of mpmath's (50 digits):
+// accurate, the more accurate result): a complex power is computed in double with exact products (numpy.ts,
+// cpowGeneral; complex64 rounded once to float), NumPy's from w log z rounded to the result's precision. Three rows,
+// each nearer mpmath's value (50 digits) than NumPy's:
 // - np.complex64(-3+4j) ** 2.5 is exactly 41-38j (mpmath 41-38j): NumPy's 41.000008-37.999996j;
-// - np.complex128(-3+4j) ** 2.5 the same: NumPy's 40.99999999999998-38.000000000000014j;
-// - np.complex128(10-7j) ** (0.3+0.7j): mpmath 0.0085521977427549761841 + 3.2481858966610095166i, here
-//   0.008552197742754977+3.2481858966610098j; NumPy's real part 0.008552197742755284, 177 ulps from it.
+// - np.complex128(1.5-0.5j) ** (7.25-1.5j): mpmath -16.97100572407346296 - 2.075337479802480506i, here
+//   -16.971005724073464-2.075337479802481j (1.3 ulps), NumPy's -16.971005724073468-2.0753374798024846j (9.3 ulps);
+// - np.complex128(5+0.5j) ** (-1.75+3j): mpmath -0.0019151980387865644174 - 0.043929099848697436716i, here
+//   -0.0019151980387865618-0.04392909984869743j (12 ulps in the small real part), NumPy's real part
+//   -0.001915198038786538 (122 ulps).
 test("complex power: documented differences from NumPy's last bits, each the more accurate", () => {
-  const code = "import numpy as np\nprint(repr(np.complex64(-3+4j) ** 2.5))\nprint(repr(np.complex128(-3+4j) ** 2.5))\nprint(repr(np.complex128(10-7j) ** (0.3+0.7j)))\n";
+  const code = "import numpy as np\nprint(repr(np.complex64(-3+4j) ** 2.5))\nprint(repr(np.complex128(1.5-0.5j) ** (7.25-1.5j)))\nprint(repr(np.complex128(5+0.5j) ** (-1.75+3j)))\n";
   const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", code], { encoding: "utf8" });
   assert.deepEqual(out.trimEnd().split("\n"), [
     "np.complex64(41-38j)",
-    "np.complex128(41-38j)",
-    "np.complex128(0.008552197742754977+3.2481858966610098j)",
+    "np.complex128(-16.971005724073464-2.075337479802481j)",
+    "np.complex128(-0.0019151980387865618-0.04392909984869743j)",
   ]);
 });
 
