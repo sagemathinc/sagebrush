@@ -820,8 +820,11 @@ class Series(object):
         if isinstance(self._pd_index, DatetimeIndex) and isinstance(label, str) and (label == "" or label.strip()):
             from ._pd_datetime import Timestamp
             try:
-                label = Timestamp(label)
-                datetime_label = True
+                parsed = Timestamp(label)
+                # Padded NaT tokens are literal labels, unlike padded date strings or the empty token.
+                if parsed is not NaT or label == label.strip():
+                    label = parsed
+                    datetime_label = True
             except (TypeError, ValueError):
                 pass
         labels = self._pd_index.tolist() + [label]
