@@ -3109,8 +3109,10 @@ class Axes:
                                   "collections.LineCollection")
             bars._segs = segs
             barlines.append(bars)
+            # (the plain caps whenever any point has no limit, as matplotlib's nolims.any(): empty caplines when
+            # errorevery selects none of those points)
             plain = [i for i in idx if not (lo[i] or up[i])]
-            if plain and capsize > 0:
+            if any(not (lo[i] or up[i]) for i in range(n)) and capsize > 0:
                 for ends in (low, high):
                     pts = [ends[i] for i in plain]
                     ind = [indep[i] for i in plain]
