@@ -97,6 +97,68 @@ class Three:
         return 3
 
 
+class IndexThree(int):
+    def __index__(self):
+        return 3
+
+
+class Overriding(float):
+    def __float__(self):
+        return 1.0
+
+    def __ne__(self, other):
+        return False
+
+    def __lt__(self, other):
+        return False
+
+    def __abs__(self):
+        return 0.0
+
+
+class IntProxy:
+    @property
+    def __class__(self):
+        return int
+
+    def __index__(self):
+        return 1
+
+
+class IntAsFloat(int):
+    @property
+    def __class__(self):
+        return float
+
+
+class BelowNanosecond(float):
+    def __lt__(self, other):
+        return float(self) < other - 1e-9
+
+
+class NoAbs(float):
+    def __abs__(self):
+        return 0.0
+
+
+class MulZero(int):
+    def __mul__(self, other):
+        return 0
+
+
+class MulRefused(int):
+    def __mul__(self, other):
+        raise TypeError("mul!")
+
+
+class IndexReturns:
+    def __init__(self, value):
+        self.value = value
+
+    def __index__(self):
+        return self.value
+
+
 class BadBool:
     def __bool__(self):
         raise RuntimeError("bool!")
@@ -113,11 +175,29 @@ sq = queue.SimpleQueue()
 t0 = time.monotonic()
 show("SimpleQueue 0.075", lambda: sq.get(timeout=0.075))
 print("SimpleQueue waited", time.monotonic() - t0 >= 0.075)
-for label, timeout in (("nan", float("nan")), ("inf", float("inf")), ("str", "1"), ("neg", -1), ("index", Three())):
+for label, timeout in (("nan", float("nan")), ("inf", float("inf")), ("str", "1"), ("neg", -1), ("index", Three()),
+                       ("int subclass", IndexThree(-1)), ("bool", True), ("float subclass", Overriding(-1.0)),
+                       ("float subclass nan", Overriding("nan")), ("float subclass 1e300", Overriding(1e300)),
+                       ("int proxy", IntProxy()), ("int as float", IntAsFloat(1)),
+                       ("below a nanosecond", BelowNanosecond(-1e-12)), ("-1e-10", -1e-10), ("-1e-9", -1e-9),
+                       ("-2**63 ns", NoAbs(-9223372036.854776)), ("-9223372036.854776", -9223372036.854776),
+                       ("9223372036.854776", 9223372036.854776), ("9223372036.854775", 9223372036.854775),
+                       ("9223372036", 9223372036), ("9223372037", 9223372037), ("-9223372037", -9223372037),
+                       ("10**400", 10 ** 400)):
     sq.put(1)
     show("SimpleQueue item " + label, lambda: sq.get(timeout=timeout))
     while not sq.empty():
         sq.get_nowait()
+# (an int subclass returned by __index__ is its own value, whatever it overrides; CPython also warns of it)
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore", DeprecationWarning)
+    for label, timeout in (("-1", IndexReturns(MulZero(-1))), ("9223372037", IndexReturns(MulZero(9223372037))),
+                           ("1", IndexReturns(MulRefused(1)))):
+        sq.put(1)
+        show("SimpleQueue item index int subclass " + label, lambda: sq.get(timeout=timeout))
+        while not sq.empty():
+            sq.get_nowait()
+show("SimpleQueue empty below a nanosecond", lambda: sq.get(timeout=-1e-12))
 sq.put(1)
 show("SimpleQueue copy", lambda: copy.copy(sq))
 print("SimpleQueue kept", sq.qsize())
