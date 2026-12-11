@@ -1196,8 +1196,8 @@ cases = {
   # 80 - 5 - len("chr [1:2] ") = 65, and the first value, here 1 character, escaped)
   "str(lo)": 136 + 2 * (64 + 65 + (2 + 10 * 1) + 4),
   # (a string of 200 combining marks has no width, so the budget admits it: its escaped length is counted, not
-  # its width)
-  "str(cm)": 136 + 2 * (64 + 65 + 4 + (2 + 10 * 1) + (2 + 10 * 200)),
+  # its width, and the 15 characters of "| __truncated__" a string that long might get)
+  "str(cm)": 136 + 2 * (64 + 65 + 4 + (2 + 10 * 1) + (2 + 10 * 200 + 15)),
   # (table of one factor: each element's level string and index, and the counts, bounded by one per element and
   # NA's; two factors reserve their counts once their levels are known, a peak in two steps this pin doesn't
   # describe.  print of a one-way table: base._print_need of its counts under the levels as names (50 counts at

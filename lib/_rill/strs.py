@@ -81,8 +81,28 @@ def _short(vals):
     return True
 
 
+# a string whose quoted form is longer than this shows its first STRING_KEPT characters, quoted, then
+# "| __truncated__": 128 characters in all, as R 4.5.3's str() shows it (its nchar.max)
+STRING_MAX = 128
+STRING_KEPT = 111
+
+
 def _quoted(e):
-    return "NA" if e is None else '"' + fmt.escape_string(e) + '"'
+    """A string quoted as str() shows it; wider than STRING_MAX (display width, so zero-width marks count none), its
+    first characters up to STRING_KEPT wide, then '"| __truncated__'."""
+    if e is None:
+        return "NA"
+    body = fmt.escape_string(e)
+    if fmt.width(body) + 2 <= STRING_MAX:
+        return '"' + body + '"'
+    kept, w = [], 0
+    for ch in body:
+        cw = fmt.width(ch)
+        if w + cw > STRING_KEPT:
+            break
+        kept.append(ch)
+        w += cw
+    return '"' + "".join(kept) + '"| __truncated__'
 
 
 def _chr_budget(n, named, width):
@@ -106,7 +126,7 @@ def _values(v, nested, scipen, budget=None):
             for e in v.data:
                 # (its escaped width is at least its own display width, combining marks counting none, and the
                 # quotes: past the budget, it isn't shown, and isn't escaped)
-                if out and e is not None and used + fmt.width(e) + 3 > budget:
+                if out and e is not None and used + min(fmt.width(e) + 2, STRING_MAX) + 1 > budget:
                     break
                 s = _quoted(e)
                 w = fmt.width(s) + 1
@@ -252,18 +272,25 @@ def _string_bound(v, nested, budget=WIDTH):
     """The characters a character vector's shown values take at most: nested, its first 4, escaped; at the top, the
     budget and each value the budget may admit (the first always), escaped."""
     if nested:
-        return sum(3 + (ESCAPED * len(e) if e is not None else 2) for e in v.data[:NESTED_STRINGS]) + 4
+        return sum(1 + (_shown_bound(e) if e is not None else 2) for e in v.data[:NESTED_STRINGS]) + 4
     # (at the top, every value the budget's loop may escape: it runs as _values does, but on each value's own display
     # width, never more than its escaped width, so it stops no sooner and its values include all those escaped; each
     # counts its whole escaped length, which a zero-width string's marks can make far longer than its width)
     chars, used = max(budget, 0) + 4, 0
     for k, e in enumerate(v.data):
-        w = 3 if e is None else fmt.width(e) + 3
+        w = 3 if e is None else min(fmt.width(e) + 2, STRING_MAX) + 1
         if k and used + w > budget:
             break
-        chars += 2 if e is None else 2 + ESCAPED * len(e)
+        chars += 2 if e is None else _shown_bound(e)
         used += w
     return chars
+
+
+def _shown_bound(e):
+    """The characters a string's shown form takes at most: its quotes and escapes, and the "| __truncated__" a
+    string that may be wider than STRING_MAX gets (never escaped first: a bound is taken before anything is built)."""
+    n = 2 + ESCAPED * len(e)
+    return n + 15 if n > STRING_MAX else n
 
 
 def _names_bound(v, depth):

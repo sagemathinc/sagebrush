@@ -35,6 +35,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "List of 2\n $ a: num 1\n $ b: Named num [1:5] 1 2 3 4 5\n  ..- attr(*, \"names\")= chr [1:5] \"p\" \"q\" \"r\" \"s\" ...\nList of 1\n $ k: Named chr [1:26] \"a\" \"b\" \"c\" \"d\" ...\n  ..- attr(*, \"names\")= chr [1:26] \"A\" \"B\" \"C\" \"D\" ...\nList of 1\n $ a:List of 1\n  ..$ b: chr [1:26] \"a\" \"b\" \"c\" \"d\" ...\n"
+  },
+  {
+   "id": "long-strings-truncated",
+   "status": 0,
+   "stderr": "",
+   "stdout": " chr [1:3] \"a\" \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"| __truncated__ \"b\"\n chr [1:3] \"a\" \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\" \"b\"\n chr [1:3] \"a\" \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"| __truncated__ \"b\"\n chr \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"| __truncated__\n Named int [1:5] 1 2 3 4 5\n - attr(*, \"names\")= chr [1:5] \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"| __truncated__ \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"| __truncated__ \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"| __truncated__ \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"| __truncated__ ...\nList of 1\n $ a: chr \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"| __truncated__\n chr [1:3] \"a\" ...\n chr \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"| __truncated__\n"
+  },
+  {
+   "id": "long-strings-by-display-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": " chr [1:2] \"a\" \"́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́\"\n chr \"ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\"| __truncated__\n Named int [1:2] 1 2\n - attr(*, \"names\")= chr [1:2] \"ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\"| __truncated__ \"q\"\n"
   }
  ],
  "file": "rill-tests/str/test_15.R",
