@@ -4268,6 +4268,8 @@ export class FilterIter {
   constructor(public f: any, public it: any) {}
   $next(): any {
     for (;;) {
+      // (each source step's StopIteration its own: one a predicate's loop left, cleared first)
+      O.lastStop.e = null;
       const value = this.it.$next();
       if (value === DONE) return DONE;
       if (this.f === null ? O.truth(value) : O.truth(callObj(this.f, [value]))) return value;
@@ -4324,21 +4326,26 @@ export class ReversedIter {
 iteratorType("reversed", ReversedIter, (sequence: any) => {
   // Retain the live array, with its initial length fixing the starting index.
   // (a list's own reverse iterator (ListRevIter), a tuple's the generic one, as CPython's: a tuple has no __reversed__)
-  if (Array.isArray(sequence)) return new ((sequence as any).$t ? ReversedIter : ListRevIter)(sequence, sequence.length - 1, (index) => (index < sequence.length ? sequence[index] : PAST_END), () => sequence.length);
+  if (Array.isArray(sequence)) return fresh(new ((sequence as any).$t ? ReversedIter : ListRevIter)(sequence, sequence.length - 1, (index) => (index < sequence.length ? sequence[index] : PAST_END), () => sequence.length));
   // r is the reverse hook; gi below is the item getter. These local names
   // also occur in existing native errors for non-callable hooks.
   const r = lookupType(typeOf(sequence), "__reversed__");
   if (r === null) raise(T.TypeError, `'${typeName(sequence)}' object is not reversible`);
-  if (r !== undefined) return O.lookupSpecial(sequence, "__reversed__")(sequence);
+  // (a hook's result as it is: never a subclass's instance, even an iterator reversed() made inside the hook)
+  if (r !== undefined) {
+    const hooked = O.lookupSpecial(sequence, "__reversed__")(sequence);
+    if (hooked !== null && typeof hooked === "object") FRESH_REVERSED.delete(hooked);
+    return hooked;
+  }
   const gi = lookupType(typeOf(sequence), "__getitem__");
   if (gi === undefined) raise(T.TypeError, `'${typeName(sequence)}' object is not reversible`);
   if (typeof sequence === "string") {
     // Copy Unicode code points, rather than indexing UTF-16 code units.
     const codePoints = [...sequence];
-    return new ReversedIter(codePoints, codePoints.length - 1, (index) => codePoints[index], () => codePoints.length);
+    return fresh(new ReversedIter(codePoints, codePoints.length - 1, (index) => codePoints[index], () => codePoints.length));
   }
   const getitem = O.specialOf(sequence, gi, "__getitem__");
-  return new ReversedIter(sequence, O.len(sequence) - 1, (index) => getitem(sequence, index), () => O.len(sequence));
+  return fresh(new ReversedIter(sequence, O.len(sequence) - 1, (index) => getitem(sequence, index), () => O.len(sequence)));
 });
 // (CPython's reversed_len and listreviter_len: the index taken first; 0
 // once ended, without asking the sequence; else the items left, the
@@ -5129,7 +5136,7 @@ subclassable(T.zip, Zip, ["its", "strict"]);
 subclassable(T.enumerate, Enumerate, ["it", "i"]);
 // (a reversed subclass's instance only from the generic sequence path, as CPython's reversed_new_impl: a list's own
 // reverse iterator, or what a __reversed__ hook returns, is returned as it is, whatever the class called)
-subclassable(T.reversed, ReversedIter, [], false, (o: any) => o instanceof ReversedIter && !(o instanceof ListRevIter));
+subclassable(T.reversed, ReversedIter, [], false, (o: any) => FRESH_REVERSED.delete(o) && !(o instanceof ListRevIter));
 subclassable(staticmethod, PyStaticMethod, ["f"]);
 subclassable(classmethod, PyClassMethod, ["f"]);
 // property subclasses commonly override __init__ and call super().__init__.
@@ -5727,3 +5734,10 @@ for (const [t, name] of [[dict, "__getitem__"], [dict, "__contains__"], [list, "
 
 // (a list's reverse iterator, as reversed(list) gives one: reversed's steps, never adopted by a reversed subclass)
 class ListRevIter extends ReversedIter {}
+// (the iterators reversed() itself just made, by the generic sequence path: only one of these becomes a subclass's
+// instance, never an existing one a __reversed__ hook hands back)
+const FRESH_REVERSED = new WeakSet<object>();
+function fresh(it: ReversedIter): ReversedIter {
+  FRESH_REVERSED.add(it);
+  return it;
+}

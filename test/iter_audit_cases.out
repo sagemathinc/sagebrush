@@ -25,3 +25,5 @@
 4 ended for good ('end', 'end')
 4 iter of a subclass instance is itself (True, True, 'ZI', 'e')
 4 stale return, wrapped inner loop [None, None, None, None, None, None]
+4 filter predicate's loop [None, None, None, None]
+4 reverse hook's existing iterator (2, 'reversed', 'RO')

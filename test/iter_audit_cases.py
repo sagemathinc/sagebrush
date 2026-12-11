@@ -118,3 +118,14 @@ def falls2():
     for _ in iter(inner()): pass
     yield 'z'
 show("4 stale return, wrapped inner loop", lambda: [drain(grab(w)) for w in (enumerate(falls2()), zip(falls2()), map(str, falls2()), filter(None, falls()), filter(None, falls2()), filter(None, GenHolder()))])
+# (final round: a filter predicate's own loop leaves no StopIteration; a reverse hook's existing iterator is returned
+# as it is, never made a subclass's instance)
+def reject(x):
+    for _ in inner(): pass
+    return False
+show("4 filter predicate's loop", lambda: [drain(grab(w)) for w in (filter(reject, [0]), enumerate(filter(reject, [0])), zip(filter(reject, [0])), map(str, filter(reject, [0])))])
+class HookOld:
+    def __reversed__(self): return reversed((1, 2))
+class RO(reversed):
+    def __next__(self): return 'override'
+show("4 reverse hook's existing iterator", lambda: (next(RO(HookOld())), type(RO(HookOld())).__name__, type(RO((1, 2))).__name__))
