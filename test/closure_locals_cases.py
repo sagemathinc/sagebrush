@@ -136,3 +136,25 @@ exec("def outer():\n __class__=1\n def f():\n  return [super for _ in 'x'], list
 exec("def outer():\n __class__=1\n def f():\n  super = 3\n  return list(locals())\n return list(locals()), f()\nprint(outer())")
 exec("def outer():\n __class__=1\n class C:\n  super\n return list(locals())\nprint(outer())")
 exec("def outer():\n __class__=1\n def f():\n  __class__\n  return list(locals())\n return list(locals()), f()\nprint(outer())")
+
+# (review of #6222, round 2) a name an inlined comprehension's own cell
+# shares takes its place where the first such comprehension begins; a
+# class's annotated name (`z: int`) is the class's, not a free variable
+exec("def f():\n z=1\n [lambda: z for z in [0]]\n a=2\n return list(locals())\nprint(f())")
+exec("def f():\n z=1\n a=2\n [lambda: z for z in [0]]\n return list(locals())\nprint(f())")
+exec("def f():\n z=1\n b=0\n [lambda: z for z in [0]]\n a=2\n return list(locals())\nprint(f())")
+exec("def f():\n [lambda: z for z in [0]]\n z=1\n a=2\n return list(locals())\nprint(f())")
+exec("def f():\n a=2\n [lambda: z for z in [0]]\n z=1\n b=3\n return list(locals())\nprint(f())")
+exec("def f():\n z=1\n y=5\n [lambda: z for z in [0]]\n a=2\n def g(): return y\n return list(locals())\nprint(f())")
+exec("def f():\n c=0\n z=1\n [lambda: z for z in [0]]\n a=2\n return list(locals())\nprint(f())")
+exec("def f():\n z=1\n a=2\n [lambda: z for z in [0]]\n b=3\n return list(locals())\nprint(f())")
+exec("def f():\n z=1\n [lambda: z for z in [0]]\n a=2\n [lambda: z for z in [0]]\n b=3\n return list(locals())\nprint(f())")
+exec("def f():\n z=1\n a=2\n [lambda: z for z in [0]]\n b=3\n def g(): return z\n return list(locals())\nprint(f())")
+exec("def f():\n z=1\n a=2\n [z for z in [0]]\n b=3\n return list(locals())\nprint(f())")
+exec("def f():\n z=1\n a=2\n [[lambda: z for _ in [0]] for z in [0]]\n b=3\n return list(locals())\nprint(f())")
+exec("def f():\n z=1\n a=2\n [[lambda: z for z in [0]] for _ in [0]]\n b=3\n return list(locals())\nprint(f())")
+exec("def f(z):\n a=2\n [lambda: z for z in [0]]\n b=3\n return list(locals())\nprint(f(1))")
+exec("def f():\n z=1\n a=2\n [lambda: w for z in [0] for w in [z]]\n w = 5\n b=3\n return list(locals())\nprint(f())")
+exec("def outer():\n z=1\n def mid():\n  class C:\n   z: int\n   x: z\n  return list(locals())\n return mid()\nprint(outer())")
+exec("def outer():\n z=1\n def mid():\n  class C:\n   x: z\n  return list(locals())\n return mid()\nprint(outer())")
+exec("def outer():\n z=1\n def mid():\n  class C:\n   z: int\n   def m(self, a: z): pass\n  return list(locals())\n return mid()\nprint(outer())")

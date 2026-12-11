@@ -43,6 +43,9 @@ export class Scope {
   // CPython's symbol table, the names it reads are no free variables of the
   // function, but those of a lambda or comprehension in it are
   localAnnotation = false;
+  // a comprehension's: how many names its function had bound when it began
+  // (where, inlined, a cell of its own takes the function's name's place)
+  boundAt = 0;
   children = new Map<object, Scope>();
   constructor(
     public kind: ScopeKind,
@@ -139,9 +142,12 @@ function findEnclosing(scope: Scope | null, name: string): Scope | null {
 // dict comprehension is inlined in its function (PEP 709): the names it
 // reads make no cell there, but a cell of its own is one of the function's.
 // A function or comprehension reading `super` reads `__class__` too; a
-// class's annotation scope reads a name the class binds from the class.
-export function closureNames(s: Scope): { cells: Set<string>; frees: Set<string> } {
-  const cells = new Set<string>(), frees = new Set<string>();
+// class's annotation scope reads a name the class binds or annotates from
+// the class.  `moved`: a name of the function an inlined comprehension
+// makes a cell of its own (a lambda in it capturing its target), placed
+// where the first such comprehension begins, among the other locals.
+export function closureNames(s: Scope): { cells: Set<string>; frees: Set<string>; moved: Map<string, number> } {
+  const cells = new Set<string>(), frees = new Set<string>(), moved = new Map<string, number>();
   const inlinedIn = new Set<Scope>([s]);
   const outside = (f: Scope) => {
     for (let p = s.parent; p !== null; p = p.parent) if (p === f) return true;
@@ -152,18 +158,20 @@ export function closureNames(s: Scope): { cells: Set<string>; frees: Set<string>
     const names = new Set(t.localAnnotation ? [] : [...t.before.keys(), ...t.nonlocals]);
     if (t.kind !== "class" && !t.annotation && (t.before.get("super") ?? 0) & USE) names.add("__class__");
     for (const n of names) {
-      if (t.annotation && t.parent!.kind === "class" && t.parent!.bound.has(n) && !t.parent!.nonlocals.has(n)) continue;
+      const c = t.annotation ? t.parent! : t;
+      if (c.kind === "class" && (c.bound.has(n) || (c.before.get(n) ?? 0) & ANNOT) && !c.nonlocals.has(n)) continue;
       let r = resolve(t, n);
       while (r.kind === "class") r = r.outer;
       if (r.kind !== "free") continue;
       if (inlinedIn.has(r.scope)) {
         if (!inlined) cells.add(n);
+        if (!inlined && r.scope !== s && !moved.has(n)) moved.set(n, r.scope.boundAt);
       } else if (outside(r.scope)) frees.add(n);
     }
     for (const c of t.children.values()) visit(c, inlined && c.kind === "comp" && c.name !== "<genexpr>");
   };
   visit(s, true);
-  return { cells, frees };
+  return { cells, frees, moved };
 }
 
 // Names sorted as CPython's str: by code point (not UTF-16 unit)
@@ -455,6 +463,9 @@ class Collector {
         // The first iterable is evaluated in the enclosing scope.
         this.expr(e.generators[0].iter);
         const cs = this.newScope("comp", e.kind === "gen" ? "<genexpr>" : `<${e.kind}comp>`, e);
+        let fn: Scope = this.s;
+        while (fn.kind === "comp") fn = fn.parent!;
+        cs.boundAt = fn.bound.size;
         if (e.kind === "gen") cs.isGenerator = true;
         const saved = this.s;
         this.s = cs;
