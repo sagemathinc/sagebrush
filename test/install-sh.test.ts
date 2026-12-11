@@ -21,7 +21,9 @@ function fixture(latest = "v9.9.9\n") {
   const base = join(root, "site");
   // (v6.6.6's executable exits 1, as one built for another system would fail; v7.7.7's, run as the staged
   // .sagebrush.<pid>, sends TERM to the installer between the staging copy and the rename)
-  for (const v of ["v9.9.9", "v1.2.3", "v6.6.6", "v7.7.7"]) {
+  // (v8.8.8's makes a directory named sagebrush beside itself, between the check and the rename; every other one runs
+  // only as `--version`, so a check by any other argument fails)
+  for (const v of ["v9.9.9", "v1.2.3", "v6.6.6", "v7.7.7", "v8.8.8"]) {
     const rel = join(base, "releases", v);
     mkdirSync(rel, { recursive: true });
     const sums: string[] = [];
@@ -29,7 +31,8 @@ function fixture(latest = "v9.9.9\n") {
       const exe = join(rel, `sagebrush-${t}`);
       writeFileSync(exe, v === "v6.6.6" ? `#!/bin/sh\necho "cannot execute" >&2\nexit 1\n`
         : v === "v7.7.7" ? `#!/bin/sh\nkill -TERM "\${0##*.}"\nsleep 1\necho "sagebrush 7.7.7"\n`
-        : `#!/bin/sh\necho "sagebrush ${v.slice(1)} ${t}"\n`);
+        : v === "v8.8.8" ? `#!/bin/sh\nmkdir "\${0%/*}/sagebrush"\necho "sagebrush 8.8.8"\n`
+        : `#!/bin/sh\n[ "$1" = --version ] || exit 2\necho "sagebrush ${v.slice(1)} ${t}"\n`);
       execFileSync("xz", ["-6", exe]);
       sums.push(`${createHash("sha256").update(readFileSync(exe + ".xz")).digest("hex")}  sagebrush-${t}.xz`);
     }
@@ -52,13 +55,13 @@ function shim(root: string, s: string, m: string, tools: string[]) {
   }
   return bin;
 }
-const BASE_TOOLS = ["sh", "dash", "cat", "head", "tr", "grep", "awk", "mktemp", "rm", "mkdir", "cp", "mv", "chmod", "curl", "printf"];
+const BASE_TOOLS = ["sh", "dash", "cat", "head", "tr", "wc", "grep", "awk", "mktemp", "rm", "mkdir", "cp", "mv", "chmod", "curl", "printf"];
 
-function run(fx: { root: string; base: string }, o: { s?: string; m?: string; tools?: string[]; env?: Record<string, string>; dir?: string } = {}) {
+function run(fx: { root: string; base: string }, o: { s?: string; m?: string; tools?: string[]; env?: Record<string, string>; dir?: string; cwd?: string } = {}) {
   const dir = o.dir ?? join(fx.root, "install-" + Math.random().toString(36).slice(2));
   const bin = shim(fx.root, o.s ?? "Linux", o.m ?? "x86_64", o.tools ?? [...BASE_TOOLS, "xz", "sha256sum"]);
   const r = spawnSync(which("dash"), [script], {
-    encoding: "utf8", timeout: 60000,
+    encoding: "utf8", timeout: 60000, cwd: o.cwd,
     env: { PATH: bin, HOME: fx.root, SAGEBRUSH_BASE_URL: "file://" + fx.base, SAGEBRUSH_INSTALL_DIR: dir, ...(o.env ?? {}) },
   });
   const exe = join(dir, "sagebrush");
@@ -158,7 +161,7 @@ test("install.sh: refused, with nothing installed: a wrong checksum, no line for
     writeFileSync(join(fx.base, "latest"), `v1.0.0; touch ${marker}\n`);
     r = run(fx);
     assert.equal(r.status, 1);
-    assert.match(r.stderr, /not a release version/);
+    assert.match(r.stderr, /(?:not|isn't) a release version/);
     assert.equal(existsSync(marker), false);
     assert.equal(run(fx, { env: { SAGEBRUSH_VERSION: "$(touch " + marker + ")" } }).status, 1);
     assert.equal(existsSync(marker), false);
@@ -166,11 +169,22 @@ test("install.sh: refused, with nothing installed: a wrong checksum, no line for
     writeFileSync(join(fx.base, "latest"), "v9.9.9\nextra\n");
     r = run(fx);
     assert.equal(r.status, 1);
-    assert.match(r.stderr, /not a release version/);
+    assert.match(r.stderr, /(?:not|isn't) a release version/);
     assert.equal(r.installed, null);
+    for (const bad of ["v9.\r9.9\n", "v9.\u00009.9\n"]) {
+      writeFileSync(join(fx.base, "latest"), bad);
+      r = run(fx);
+      assert.equal(r.status, 1, JSON.stringify(bad));
+      assert.match(r.stderr, /(?:not|isn't) a release version/);
+      assert.equal(r.installed, null);
+    }
+    writeFileSync(join(fx.base, "latest"), "v9.9.9\r\n");
+    r = run(fx);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.installed, "sagebrush 9.9.9 x86_64-unknown-linux-gnu");
     r = run(fx, { env: { SAGEBRUSH_VERSION: "9.9.9\nextra" } });
     assert.equal(r.status, 1);
-    assert.match(r.stderr, /not a release version/);
+    assert.match(r.stderr, /(?:not|isn't) a release version/);
     assert.equal(r.installed, null);
   } finally { rmSync(fx.root, { recursive: true, force: true }); }
 });
@@ -224,6 +238,18 @@ test("install.sh: an executable that doesn't run here fails the install (status 
     assert.equal(again.status, 0, again.stderr);
     assert.equal(again.installed, "sagebrush 1.2.3 x86_64-unknown-linux-gnu");
     assert.notEqual(statSync(ok.exe).ino, before);
+    // (a directory made at the destination after the check, before the rename: refused, the file taken back out)
+    const raced = join(fx.root, "raced");
+    const rr = run(fx, { dir: raced, env: { SAGEBRUSH_VERSION: "8.8.8" } });
+    assert.equal(rr.status, 1);
+    assert.match(rr.stderr, /sagebrush is there and isn't a file: not installed/);
+    assert.doesNotMatch(rr.stderr, /sagebrush install: installed \S+ \(/);
+    assert.deepEqual(readdirSync(raced), ["sagebrush"]);
+    assert.deepEqual(readdirSync(join(raced, "sagebrush")), []);
+    // (an install folder whose name starts with -: the same folder as ./-bin)
+    const dash = run(fx, { dir: "-bin", cwd: fx.root });
+    assert.equal(dash.status, 0, dash.stderr);
+    assert.equal(version(join(fx.root, "-bin", "sagebrush")), "sagebrush 9.9.9 x86_64-unknown-linux-gnu");
     // (a directory named sagebrush in the way: refused, and left as it was)
     const blocked = join(fx.root, "blocked");
     mkdirSync(join(blocked, "sagebrush"), { recursive: true });

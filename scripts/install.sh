@@ -58,7 +58,10 @@ main() {
   version=${SAGEBRUSH_VERSION:-}
   if [ -z "$version" ]; then
     fetch "$base/latest" "$tmp/latest" || die "couldn't read the latest version from $base/latest"
-    version=$(tr -d '\r' < "$tmp/latest")
+    # (only tag characters, a line end and one carriage return before it; then the value is checked whole below)
+    [ "$(LC_ALL=C tr -d '0-9A-Za-z.\r\n-' < "$tmp/latest" | wc -c)" -eq 0 ] || die "$base/latest isn't a release version"
+    version=$(cat "$tmp/latest")
+    version=${version%"$(printf '\r')"}
   fi
   case "$version" in v*) ;; *) version=v$version ;; esac
   case "$version" in *[!0-9A-Za-z.-]*) die "not a release version: $version" ;; esac
@@ -95,6 +98,7 @@ with lzma.open(sys.argv[1]) as i, open(sys.argv[2], "wb") as o:
   chmod 755 "$tmp/sagebrush"
 
   dir=${SAGEBRUSH_INSTALL_DIR:-$HOME/.local/bin}
+  case "$dir" in /*) ;; *) dir=./$dir ;; esac   # (so a name starting with - is never read as an option)
   mkdir -p "$dir" || die "couldn't make $dir"
   if [ -e "$dir/sagebrush" ] && [ ! -f "$dir/sagebrush" ]; then
     die "$dir/sagebrush is there and isn't a file: not installed"
@@ -105,6 +109,11 @@ with lzma.open(sys.argv[1]) as i, open(sys.argv[2], "wb") as o:
   cp "$tmp/sagebrush" "$staged" || die "couldn't write $staged"
   installed=$("$staged" --version 2>&1) || die "the new sagebrush doesn't run here: $installed (not installed)"
   mv -f "$staged" "$dir/sagebrush" || die "couldn't write $dir/sagebrush"
+  # (a directory made there since the check above receives the file instead: take it back out and refuse)
+  if [ -d "$dir/sagebrush" ]; then
+    staged=$dir/sagebrush/.sagebrush.$$
+    die "$dir/sagebrush is there and isn't a file: not installed"
+  fi
   staged=
   say "installed $dir/sagebrush ($installed)"
   case ":$PATH:" in
