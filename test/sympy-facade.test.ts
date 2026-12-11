@@ -772,3 +772,41 @@ for f in (lambda: Symbol("X") < 0, lambda: sympify("sin(x)"), lambda: sympify("I
     "sympify of 'pi' (a SymPy constant, function or class)", "sympify of 'gamma' (a SymPy constant, function or class)",
     "sympify of 0 to a negative power (SymPy's zoo)", "sympify of 'True' (a SymPy constant, function or class)", ""].join("\n"));
 });
+
+test("sympy: nsolve, one equation in one variable from a starting point, as SymPy 1.14 (#4152)", () => {
+  const out = py(`
+from sympy import diff, nsolve, symbols, Rational
+from sympy.abc import X
+fx = 14*107**4.5/(107**4.5 + X**4.5)
+d_fx = diff(fx, X)
+r = nsolve(40*d_fx - (fx.subs(X, X + 40) - fx), 80)
+print(r, type(r).__name__)
+x = symbols('x')
+print(nsolve(x**2 - 2, 1))
+print(nsolve(x**2 - 2, -1))
+print(nsolve(x**3 - x - 1, 1.5))
+print(nsolve(x - Rational(1, 3), 0))
+print(nsolve(x**0.5 - 2, 3))
+print(nsolve(x**2 - 2, x, 1))
+print(nsolve(2.5*x**3.2/(1.5 + x**3.2) - 1, 1))
+for f, x0 in [(x**2 + 1, 1), (x**2 + 1, 0.5), (1/x, 1)]:
+    try:
+        print(nsolve(f, x0))
+    except ValueError as e:
+        m = str(e)
+        print("ValueError", m.split(" (")[0], "|", m.split("\\n")[-1])
+`);
+  assert.equal(out, [
+    "84.5805206973553 Float",
+    "1.41421356237310",
+    "-1.41421356237310",
+    "1.32471795724475",
+    "0.333333333333333",
+    "4.00000000000000",
+    "1.41421356237310",
+    "1.00000000000000",
+    "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
+    "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
+    "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
+  ].join("\n") + "\n");
+});
