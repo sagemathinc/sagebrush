@@ -483,6 +483,76 @@ def test_exited_kernel_is_not_reaped_before_close():
         c.close()
 
 
+def check_close_reaps_after_the_group_sigkill():
+    """#3944: close() reaps the kernel only after the group's SIGKILL; when that SIGKILL is sent, the kernel's pid (the
+    group's id) is still unreaped, so the id can't be another process's group yet.  In-process, os.killpg wrapped,
+    with a stand-in kernel (a process in a group of its own: no Jupyter needed, run even when skipped): one that
+    SIGTERM ends (a zombie at the SIGKILL), one that ignores SIGTERM (still running at the SIGKILL), and one that had
+    exited before close() (a restart's close(): a zombie at both signals, never reaped on entry).  False when skipped
+    (no os.waitid: macOS's poll() reaps)."""
+    if not hasattr(os, "waitid"):
+        return False
+    from sagebrush.remote import jupyter_child
+
+    def state(proc):
+        if proc.returncode is not None:
+            return "reaped"
+        try:
+            r = os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+        except ChildProcessError:
+            return "reaped"
+        return "running" if r is None else "zombie"
+
+    cases = ((["sleep", "600"], ["running", "zombie"]),
+             (["sh", "-c", "trap '' TERM; echo ready; exec sleep 600"], ["running", "running"]),
+             (["sh", "-c", "exit 23"], ["zombie", "zombie"]))
+    for argv, want in cases:
+        ready = "echo ready" in argv[-1]
+        proc = subprocess.Popen(argv, start_new_session=True, stdout=subprocess.PIPE if ready else subprocess.DEVNULL)
+        pid = proc.pid
+        real = os.killpg
+        try:
+            if ready:
+                proc.stdout.readline()  # (sh's trap set before the SIGTERM)
+            end = time.monotonic() + 10
+            while argv[-1] == "exit 23" and state(proc) != "zombie":
+                assert time.monotonic() < end, "the stand-in didn't exit"
+                time.sleep(0.02)
+            k = jupyter_child.JupyterKernel.__new__(jupyter_child.JupyterKernel)
+            k.proc, k.pgid = proc, pid
+            k.kc = k.log = k.dir = None
+            seen = []
+
+            def killpg(pgid, sig):
+                if pgid == pid:
+                    seen.append((sig, state(proc)))
+                return real(pgid, sig)
+            os.killpg = killpg
+            try:
+                k.close()
+            finally:
+                os.killpg = real
+            assert seen == [(signal.SIGTERM, want[0]), (signal.SIGKILL, want[1])], (argv, seen)
+            try:
+                os.waitid(os.P_PID, pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+                raise AssertionError("not reaped by close(): %r" % (argv,))
+            except ChildProcessError:
+                pass
+            assert k.proc is None
+        finally:
+            # (interrupted or failed: the stand-in killed and reaped, never left running; its group is signalled only
+            # while it is unreaped, so the id is still its own)
+            if state(proc) != "reaped":
+                try:
+                    real(pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                proc.wait()
+            if ready:
+                proc.stdout.close()
+    return True
+
+
 def test_a_kernel_killed_by_a_signal_is_said_so():
     """A kernel a signal killed is reported as -N (as Popen says), not as exit(N) (Codex #2 on 2d3b644c)."""
     c = Child()
@@ -686,6 +756,10 @@ def check_take_jupyter():
 if __name__ == "__main__":
     check_take_jupyter()
     print("ok take_jupyter")
+    if check_close_reaps_after_the_group_sigkill():
+        print("ok close_reaps_after_the_group_sigkill")
+    else:
+        print("skipped close_reaps_after_the_group_sigkill: no os.waitid here")
     why = available()
     if why is not None:
         print("skipped: this Python can't start a python3 Jupyter kernel (%s)" % why)

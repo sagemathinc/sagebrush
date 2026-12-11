@@ -204,8 +204,13 @@ def parse_list(s):
         t = t[1:-1].strip()
     if not t:
         return []
-    if any(c in t for c in "[]{}"):
-        raise ValueError("parse_list: a list inside a list is not read")
+    # (brackets left inside, or a comma inside parentheses, "((1,2),3)", are a list inside a list; parentheses
+    # within one item, "red (dark)", are text, B1320)
+    depth = 0
+    for c in t:
+        depth += (c == "(") - (c == ")")
+        if c in "[]{}" or (c == "," and depth > 0):
+            raise ValueError("parse_list: a list inside a list is not read")
     out = []
     for item in t.split(","):
         item = item.strip()
@@ -263,13 +268,12 @@ class _Parser:
         self.S = S
         self.src = s
         self.toks = []
-        # (2e3x: 2000x or 2*e3x? refused rather than read either way)
-        if re.search(r"(?:\d|\.)[eE][+-]?\d+[A-Za-z_.]", s):
-            raise ValueError("parse_expression: a number in scientific notation followed by a name: write 2e3*x or 2*e3x")
+        # (a numeric minus sign reads as "-", as parse_number reads it, B1320)
+        s = s.replace("\u2212", "-")
         pos = 0
         # (a number as parse_number reads it, scientific too: 1e-3 is 1/1000,
         # never 1*e - 3; "2e" alone, or 2e followed by a name, is 2*e)
-        tok = re.compile(r"\s*(?:((?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+(?![A-Za-z_0-9.]))?)|([A-Za-z_][A-Za-z_0-9]*)|(\*\*|[-+*/^(),]))")
+        tok = re.compile(r"\s*(?:((?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+(?![A-Za-z_0-9.]))?)|([A-Za-z_][A-Za-z_0-9]*)|(\*\*|[-+*/^(),]))", re.ASCII)
         while pos < len(s):
             if s[pos:].strip() == "":
                 break
@@ -278,6 +282,10 @@ class _Parser:
                 c = s[pos:].lstrip()[:1]
                 raise ValueError("parse_expression: unexpected %r at %d" % (c, len(s) - len(s[pos:].lstrip())))
             num, name, op = m.groups()
+            # (2e3x: 2000x or 2*e3x? refused rather than read either way, decided at the number token itself:
+            # a.2e3x too; a name holding such letters and digits, a1e1a, is a name token, B1320)
+            if num and not re.search(r"[eE]", num) and re.match(r"[eE][+-]?[0-9]+[^0-9+\-*/^(),\s]", s[m.end():], re.ASCII):
+                raise ValueError("parse_expression: a number in scientific notation followed by a name: write 2e3*x or 2*e3x")
             self.toks.append(("num", num) if num else ("name", name) if name else ("op", "^" if op == "**" else op))
             pos = m.end()
         self.k = 0
@@ -363,6 +371,8 @@ class _Parser:
                 arg = self.sum()
                 self.take(")")
                 self.depth -= 1
+                if v == "abs":
+                    return abs(arg)  # (Python's abs: Sage's |x| of an expression, B1320)
                 f = {"ln": "log", "arcsin": "asin", "arccos": "acos", "arctan": "atan"}.get(v, v)
                 return getattr(S, f)(arg)
             if v in _CONSTANTS:
@@ -445,6 +455,13 @@ def close(answer, expected, rel=None, abs=None):
         return _wrong("it is not a number")
     if _nan(expected):
         return Verdict(None, "the expected value is not a number")
+    # (something not a number is refused before an infinity decides anything: close([], oo) is no attempt, B1320)
+    for v, what in ((answer, "the answer"), (expected, "the expected value")):
+        if not _infinite(v) and _exact_complex(v) is None:
+            try:
+                _number(v, "close: " + what)
+            except OverflowError:
+                pass
     ia, ie = _infinite(answer), _infinite(expected)
     if ia or ie:
         if ia and ie:
@@ -472,6 +489,28 @@ def close(answer, expected, rel=None, abs=None):
                 _number(v, "close: " + what)
             except OverflowError:
                 pass
+    # (exact constants, I or 1 + I: their difference's real and imaginary parts as exact rationals, B1320)
+    try:
+        import sage_all
+        g = _exact_gauss(_sr_exact(answer, sage_all) - _sr_exact(expected, sage_all), None, sage_all.QQ)
+    except Exception:
+        g = None
+    if g is not None:
+        d2 = Fraction(int(g[0].numerator()), int(g[0].denominator())) ** 2 + Fraction(int(g[1].numerator()), int(g[1].denominator())) ** 2
+        # (within abs= is right whatever |e| is; with no rel=, |e| never enters, B1320)
+        if d2 <= qb * qb:
+            return _right()
+        e2 = Fraction(0) if qr == 0 else None
+        if e2 is None:
+            try:
+                ge = _exact_gauss(_sr_exact(expected, sage_all), None, sage_all.QQ)
+                e2 = Fraction(int(ge[0].numerator()), int(ge[0].denominator())) ** 2 + Fraction(int(ge[1].numerator()), int(ge[1].denominator())) ** 2 if ge else None
+            except Exception:
+                e2 = None
+        if e2 is not None:
+            if d2 <= max(qr * qr * e2, qb * qb):
+                return _right()
+            return _wrong("off by %s, more than the tolerance" % _sci_exact(d2, root=True))
     # (an irrational real, pi or sqrt(2): a certified enclosure, right only
     # if all of |d| is within the tolerance, wrong only if all of it is
     # beyond; else undecided)
@@ -897,13 +936,24 @@ def symbolic_equal(answer, expected):
             return _right()
     except Exception:
         pass
+    # (a difference that simplifies to 0 is proved equal: simplify_full (which reads the assumptions in force,
+    # sqrt(x^2) with x > 0), and the trigonometric expansions (sin(2x) = 2 sin(x) cos(x)), B1320)
+    # (only a result of bounded size is tested: sin(1000 x) expands to 500 terms, B1320)
+    if _simplifies_to_zero(d, ("simplify_full",)):
+        return _right()
+    vs = _sorted(set(a.variables()) | set(e.variables()), )
     try:
         assumed = bool(sage_all.assumptions())
     except Exception:
         assumed = False
-    if assumed:
+    # (the trigonometric expansions only where their size is bounded beforehand: sin of a sum of 16 names expands
+    # to 2^15 terms, so it is never built; and only after the points below found no difference, B1320)
+    trig = ("trig_expand", "simplify_trig") if _trig_bounded(d) else ()
+    # (with no variables, the exact values below need no point, so assumptions can't be broken, B1320)
+    if assumed and vs:
+        if _simplifies_to_zero(d, trig):
+            return _right()
         return Verdict(None, "the check could not decide whether these are equal (with assumptions in force)")
-    vs = _sorted(set(a.variables()) | set(e.variables()), )
     QQ = sage_all.QQ
     for k in range(len(_POINTS)):
         at = {v: QQ(_POINTS[(k + j) % len(_POINTS)][0]) / QQ(_POINTS[(k + j) % len(_POINTS)][1]) for j, v in enumerate(vs)}
@@ -913,6 +963,13 @@ def symbolic_equal(answer, expected):
         except Exception:
             va = ve = None
         where = ", ".join("%s = %s" % (v, at[v]) for v in vs)
+        if va is None or ve is None:
+            # (exact complex values, I and -I: their real and imaginary parts as exact rationals, B1320)
+            ga, ge = _exact_gauss(a, at, QQ), _exact_gauss(e, at, QQ)
+            if ga is not None and ge is not None:
+                if ga != ge:
+                    return _wrong("they differ at $%s$" % where if vs else "they are different numbers")
+                continue
         if va is not None and ve is not None:
             if va != ve:
                 return _wrong("they differ at $%s$" % where if vs else "they are different numbers")
@@ -932,6 +989,8 @@ def symbolic_equal(answer, expected):
             continue
         if ends[1] < ends[2] or ends[3] < ends[0]:
             return _wrong("they differ at $%s$" % where if vs else "they are different numbers")
+    if _simplifies_to_zero(d, trig):
+        return _right()
     return Verdict(None, "the check could not decide whether these are equal")
 
 
@@ -942,6 +1001,98 @@ def _sym(v, S, what):
         return S.SR(v)
     except Exception as err:
         raise TypeError("%s: %s is not an expression (%s)" % (what, type(v).__name__, err))
+
+
+_SIMPLIFIED_SIZE = 200
+# (a trigonometric function's argument a trig expansion may take: at most this many terms in a sum, and integer
+# multiples at most this large; past either the expansion's size grows exponentially or linearly without use)
+_TRIG_TERMS = 4
+_TRIG_MULTIPLE = 24
+_TRIG_NAMES = ("sin", "cos", "tan", "cot", "sec", "csc", "sinh", "cosh", "tanh", "coth", "sech", "csch")
+
+
+def _simplifies_to_zero(d, hows):
+    """True when one of the simplifications `hows` takes d to 0, its result of bounded size."""
+    for how in hows:
+        try:
+            r = getattr(d, how)()
+            if _size_at_most(r, _SIMPLIFIED_SIZE) and r.is_zero():
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def _trig_bounded(expr):
+    """True when every trigonometric function's argument in expr is small enough for trig_expand: a sum of at
+    most _TRIG_TERMS terms, each at most _TRIG_MULTIPLE times a term; and expr itself of bounded size."""
+    todo, seen = [expr], 0
+    while todo:
+        seen += 1
+        if seen > _SIMPLIFIED_SIZE:
+            return False
+        t = todo.pop()
+        try:
+            ops = t.operands()
+            f = t.operator()
+        except Exception:
+            continue
+        name = getattr(f, "__name__", None) or str(f)
+        if name in _TRIG_NAMES and ops:
+            g = ops[0]
+            try:
+                terms = g.operands() if "add" in str(g.operator()) else [g]
+            except Exception:
+                terms = [g]
+            if len(terms) > _TRIG_TERMS:
+                return False
+            for u in terms:
+                try:
+                    num = [w for w in (u.operands() if "mul" in str(u.operator()) else []) if w.is_numeric()]
+                except Exception:
+                    num = []
+                for w in num:
+                    try:
+                        if abs(w) > _TRIG_MULTIPLE:
+                            return False
+                    except Exception:
+                        return False
+        todo.extend(ops)
+    return True
+
+
+def _size_at_most(expr, n):
+    """True when expr has at most n nodes (counted without walking further)."""
+    todo, seen = [expr], 0
+    while todo:
+        seen += 1
+        if seen > n:
+            return False
+        try:
+            todo.extend(todo.pop().operands())
+        except Exception:
+            pass
+    return True
+
+
+def _sr_exact(v, S):
+    """v in SR, a Python or Sage complex with exact parts as the rationals they are (1.0 + 2.0j is 1 + 2*I)."""
+    q = _exact_complex(v)
+    if q is None:
+        return S.SR(v)
+    QQ = S.QQ
+    return S.SR(QQ(q[0].numerator) / QQ(q[0].denominator)) + S.SR(QQ(q[1].numerator) / QQ(q[1].denominator)) * S.I
+
+
+def _exact_gauss(expr, at, QQ):
+    """expr at the point, as exact rational (real, imaginary) parts, or None if it isn't one."""
+    try:
+        # (a point where a side isn't defined, a pole, gives None: skipped, as _exact's callers skip it)
+        v = expr.subs(at) if at else expr
+        re_, im = v.real_part().simplify_full(), v.imag_part().simplify_full()
+        return (QQ(re_), QQ(im))
+    except Exception:
+        return None
 
 
 def _exact(expr, at, QQ):
