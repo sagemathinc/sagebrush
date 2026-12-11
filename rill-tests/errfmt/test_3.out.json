@@ -71,6 +71,36 @@
    "status": 0,
    "stderr": "Warning message:\nIn f(1) : NAs introduced by coercion\n",
    "stdout": "[1] NA\n"
+  },
+  {
+   "id": "warncall-closure-builtin-argument",
+   "status": 0,
+   "stderr": "Warning message:\nIn mean(as.integer(\"a\")) : NAs introduced by coercion\nWarning message:\nIn paste(as.integer(\"a\")) : NAs introduced by coercion\nWarning message:\nIn rev(as.integer(\"a\")) : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n[1] \"NA\"\n[1] NA\n"
+  },
+  {
+   "id": "warncall-closure-builtin-print-format",
+   "status": 0,
+   "stderr": "Warning message:\nIn format(as.integer(\"a\")) : NAs introduced by coercion\nWarning message:\nIn print(as.integer(\"a\")) : NAs introduced by coercion\n",
+   "stdout": "[1] \"NA\"\n[1] NA\n"
+  },
+  {
+   "id": "warncall-do-call-argument",
+   "status": 0,
+   "stderr": "Warning message:\nIn do.call(\"f2\", list(as.integer(\"g\"))) : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "warncall-primitive-argument",
+   "status": 0,
+   "stderr": "Warning message:\nIn f() : NAs introduced by coercion\nWarning message:\nIn g() : NAs introduced by coercion\nWarning message:\nIn h() : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n[1] NA\n[1] NA\n"
+  },
+  {
+   "id": "warncall-closure-builtin-top-level",
+   "status": 0,
+   "stderr": "Warning message:\nIn mean(as.integer(\"a\")) : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n"
   }
  ],
  "file": "rill-tests/errfmt/test_3.R",

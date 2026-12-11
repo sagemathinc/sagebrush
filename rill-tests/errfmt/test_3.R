@@ -36,3 +36,28 @@ switch(factor("b"), a = 1, b = 2)
 #-- warncall-recall
 f <- function(n) if (n > 0) Recall(n - 1) else as.integer("z")
 f(1)
+#-- warncall-closure-builtin-argument
+f <- function() mean(as.integer("a"))
+f()
+g <- function() paste(as.integer("a"))
+g()
+h <- function() rev(as.integer("a"))
+h()
+#-- warncall-closure-builtin-print-format
+f <- function() format(as.integer("a"))
+f()
+g <- function() print(as.integer("a"))
+g()
+#-- warncall-do-call-argument
+f2 <- function(x) x
+f <- function() do.call("f2", list(as.integer("g")))
+f()
+#-- warncall-primitive-argument
+f <- function() sum(as.integer("a"))
+f()
+g <- function() c(as.integer("a"))
+g()
+h <- function() { y <- as.integer("a") + 1; y }
+h()
+#-- warncall-closure-builtin-top-level
+mean(as.integer("a"))

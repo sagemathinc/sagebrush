@@ -906,15 +906,22 @@ class Session:
 
     def _context_call(self):
         """The call a builtin's call-less warning is under, as R names it (R 4.5.3, rill-tests/errfmt/test_3.R): the
-        innermost function running, a promise's forcing included (f(as.integer("a")) is under f's call), or a
-        closure-in-R builtin's frame call; None at top level.  A function a builtin called (lapply()'s FUN) R names
-        by that builtin's own call, which Rill doesn't keep: None there too."""
+        innermost function running, a promise's forcing included (f(as.integer("a")) is under f's call), a builtin
+        that is a closure in R while its arguments run (mean(as.integer("a"))), or a closure-in-R builtin's frame
+        call; None at top level.  A function or builtin a builtin called (lapply()'s FUN,
+        do.call("as.integer", ...)) R names by that builtin's own call, which Rill doesn't keep: None there too."""
         for konts in reversed(self.stacks):
             for k in reversed(konts):
                 if k[0] in ("closure", "closure_exit"):
                     c = k[1].call
                     return c if isinstance(c.fn, Sym) else None
-                if k[0] == "callback" and k[1].frame_call is not None:
+                if k[0] == "args" and isinstance(k[1].fn, Sym) and self._r_closure(k[1].fn.name):
+                    # (an argument of a builtin that is a closure in R runs in that closure's context: R 4.5.3,
+                    # f <- function() mean(as.integer("a")) warns in mean(as.integer("a")), sum(...) in f())
+                    return k[1]
+                if k[0] == "callback":
+                    # (a closure-in-R builtin's frame call; another builtin running callbacks, lapply() or do.call()
+                    # calling as.integer, R names by its own call, which Rill doesn't keep (#11572): no call)
                     return k[1].frame_call
         return None
 
@@ -1252,12 +1259,16 @@ class Session:
         error_call = closure or (call if sequence and not uncalled else None)
         raise RError("no loop for break/next, jumping to top level", error_call)
 
+    def _r_closure(self, fn):
+        """Whether builtin fn is a closure in R (its arguments run in its own context), not a primitive."""
+        from .args import Closure
+        return (fn in CLOSURES_WITHOUT_CLOSURE_MATCHING or
+                isinstance(self.formals.get(fn), Closure) and fn not in PRIMITIVES_WITH_CLOSURE_MATCHING)
+
     def _jump_kind(self, frame):
         _, e, _, _, i, _, order = frame
         fn = e.fn.name
-        from .args import Closure
-        if (fn in CLOSURES_WITHOUT_CLOSURE_MATCHING or
-                isinstance(self.formals.get(fn), Closure) and fn not in PRIMITIVES_WITH_CLOSURE_MATCHING):
+        if self._r_closure(fn):
             return "closure"
         if fn in UNCALLED_JUMP_CALLS:
             return "uncalled"
