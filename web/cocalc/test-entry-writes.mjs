@@ -39,6 +39,7 @@ const buttons = (el) => all(el).filter((x) => x.tag === "button");
 const click = async (el, label) => { const b = buttons(el).find((x) => x.textContent.startsWith(label)); await b.onclick(); await settle(); };
 
 // (BroadcastChannels of one origin: a message reaches the others with the same name, never the sender)
+const gated = () => { let release; const gate = new Promise((r) => (release = r)); return { gate, release }; };
 function channelBus() {
   const open = new Set();
   return class {
@@ -313,6 +314,26 @@ async function openEntry({ writes = true, kv = memKv(), Bus } = {}) {
   const d = await entryDrafts({ session: { projectId: PROJECT, since: 0, account: { account_id: "a1" } }, path: PATH, channel: () => null, kv: refuseWrites, tab: "me" });
   ok(d.memoryOnly && d.drafts.kv !== refuseWrites, "storage that refuses writes: drafts kept in this page's memory (memoryOnly)");
   d.close();
+}
+
+// SEC at ac645cba: Save as copy from the dialog while edits are typed during the copy: they're kept, and the question stands
+{
+  const t = await openEntry();
+  t.nb.emit("change");
+  t.w.project.touch(PATH, nbText("x = 3"));
+  t.nb.doc = docOf("x = 2");
+  await t.store.save(t.nb.doc); await settle();
+  const g = gated(), create = t.w.project.files.create;
+  t.w.project.files.create = async (...a) => { await g.gate; return create(...a); };
+  const b = buttons(t.dialogRoot).find((x) => x.textContent.startsWith("Save as copy"));
+  const clicking = b.onclick();
+  await settle();
+  t.nb.doc = docOf("x = 2 and more");                  // (typed while the copy is being made)
+  g.release(); await clicking; await settle();
+  const copies = (await t.w.project.files.list("hw")).map((x) => x.name).filter((n) => n.includes("my copy"));
+  ok(copies.length === 1 && t.nb.doc.cells[0].code === "x = 2 and more" && t.nb.adopted.length === 0, "edits typed while the copy is made stay in the editor; nothing reloaded over them", t.nb.doc);
+  ok(t.store.state === "diskChanged" && buttons(t.dialogRoot).length === 4 && t.statuses.some((x) => /still has your newer edits/.test(x)), "…the question stands (the dialog again), and the page says why", t.store.state);
+  t.store.close();
 }
 
 console.log(`${checks - fails.length}/${checks} passed`);

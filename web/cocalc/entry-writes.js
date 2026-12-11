@@ -138,16 +138,33 @@ export function wireEntryWrites({ store, notebook, root, doc = globalThis.docume
   //  and the dialog's choices refuse, so nothing of another notebook is ever written into this file)
   const shown = () => notebook.store === undefined || notebook.store === store;
   const notShown = () => { off(); throw new Error("this notebook isn't the one shown any more; nothing was written"); };
+  // (the document the dialog's last choice was made with: Save as copy copies it, then waits for the project)
+  let asked = null;
   const view = {
-    snapshot: () => (shown() ? notebook.snapshot() : notShown()),
+    snapshot: () => {
+      if (!shown()) return notShown();
+      const d = notebook.snapshot();
+      asked = { json: JSON.stringify(d), gen: store.editGen };
+      return d;
+    },
     // (Reload: the disk's document becomes the notebook's synced base too, so a later change from elsewhere merges
     //  against it, never against what was discarded)
     applyRemote: (d, keep) => (!shown() ? notShown() : keep === false && notebook.adopt ? notebook.adopt(d) : notebook.applyRemote(d, keep)),
   };
   // (Save as copy from the dialog: the edits are in the new file; this one takes the disk's version, so it isn't left
   //  waiting on a question nobody can answer any more, and the page says where the copy is)
+  //  Only if nothing was typed while the copy was made: then the editor keeps what's there (the edits made since are in
+  //  no file yet), the question stands, and the page says so; nothing is reloaded over them (a security review).
   const copied = (p) => {
-    const d = shown() ? store.reload() : null;
+    const same = shown() && asked && JSON.stringify(notebook.snapshot()) === asked.json && store.editGen === asked.gen;
+    asked = null;
+    if (!same) {
+      onCopy(p, { kept: true });
+      // (the question again: the watcher shows the dialog for the state it's in)
+      if (store.asking) store.setState(store.asking, store.problem, store.lastDisk ?? undefined);
+      return;
+    }
+    const d = store.reload();
     if (d) view.applyRemote(d, false);
     onCopy(p);
   };
