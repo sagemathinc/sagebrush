@@ -220,9 +220,20 @@ def mfilename_in(path, cls=None):
         if cls is None:
             folder = _os.path.basename(_os.path.dirname(path)) if path else ""
             cls = folder[1:] if folder.startswith("@") else ""
-        f = _mfilename_fns[(path, cls)] = Builtin(lambda nargout, *args: _mfilename(path, args, cls), "mfilename",
-                                                  (0, None))
+        f = _mfilename_fns[(path, cls)] = Builtin(lambda nargout, *args: _mfilename_or_own(nargout, path, args, cls),
+                                                  "mfilename", (0, None))
     return f
+
+
+def _mfilename_or_own(nargout, path, args, cls):
+    """mfilename, or a program's own mfilename.m on the search path, which comes before the built-in (the translator
+    names this built-in directly, so the file is looked for here, Codex round 1 on #9949)"""
+    own = _path_cache.get("mfilename", _MISS)
+    if own is _MISS:
+        own = _from_path("mfilename")
+    if own is not None:
+        return own.call(nargout, list(args))
+    return _mfilename(path, args, cls)
 
 
 def _mfilename(path, args, cls=""):
@@ -2195,7 +2206,16 @@ class Handle:
 
 
 def handle(name, cls=None):
-    return Handle(None, name, cls)
+    """@name: resolved when it is made, if the name is a function then, so the handle keeps that function even if the
+    search path changes before its first call (MATLAB's handle stores the file it found, Codex round 1 on #9949); a
+    name that isn't one yet is resolved at the first call, as before"""
+    h = Handle(None, name, cls)
+    try:
+        h.target = fn(name, cls=cls)
+        h.gen = _CD_GEN[0]
+    except Exception:
+        pass
+    return h
 
 
 _CALLABLE = (Builtin, Function, Anon, Handle)
@@ -11062,8 +11082,10 @@ def _rehash_path():
             if now != p:
                 newer = True
             else:
-                with open(p) as fh:
-                    text = fh.read()
+                with open(p, "rb") as fh:
+                    # (bytes decoded leniently: a file with bytes that aren't UTF-8 is compared, never an error,
+                    # Codex round 1 on #9949)
+                    text = fh.read().decode("utf-8", "replace")
                 newer = hash("\n".join(text.split("\n"))) != mt[1] and _os.stat(p).st_mtime_ns >= mt[0]
         except OSError:
             newer = True
@@ -11227,6 +11249,13 @@ def ws_call(name, ns, args, nargout, decl=None):
 
 
 def _ws_call(name, ns, args, nargout, decl=None):
+    f = _path_cache.get(name, _MISS)
+    if f is _MISS:
+        f = _from_path(name)
+    if f is not None:
+        # (a program's own exist.m, which.m, ... on the search path comes before the built-in, as for any name: the
+        # translator routes these names here, so the file is looked for here too, Codex round 1 on #9949)
+        return f.call(nargout, list(args))
     if name in ("clear", "clearvars"):
         tokens = [_text(a) for a in args]
         if "__name__" not in ns:
@@ -11265,10 +11294,12 @@ def _ws_call(name, ns, args, nargout, decl=None):
             return 1.0
         if kind == "var":
             return 0.0
+        if kind in (None, "file") and (type(ns.get(key)) is Function or _from_path(n) is not None):
+            # (a file on the search path before the built-in of its name, as the function that runs: 2, Codex round
+            # 1 on #9949)
+            return 2.0
         if kind in (None, "builtin") and n in _B:
             return 5.0
-        if kind in (None, "file") and (type(ns.get(key)) is Function or _from_path(n) is not None):
-            return 2.0
         if kind == "dir" or kind == "file" or kind is None:
             import os
             try:
@@ -13691,7 +13722,7 @@ def rmdir_(nargout, d, *opts):
             _os.rmdir(t)
         ok = True
         # (the function files it held, if any, are gone: names are looked up again)
-        _rehash_path()
+        _refresh_path()
     except OSError:
         ok = False
         if nargout == 0:
@@ -13718,9 +13749,10 @@ def delete_(nargout, *files):
             _os.remove(t)
         except OSError:
             warning_("File '%s' not found." % t)
-    if any(_istext(f) and _text(f).endswith(".m") for f in files):
-        # (a deleted function file: the name is the built-in, or another file's, again)
-        _rehash_path()
+    if any(_istext(f) for f in files):
+        # (a deleted function file, named or matched by a pattern (*.*): the name is the built-in, or another
+        # file's, again)
+        _refresh_path()
     return NOVAL
 
 
@@ -13831,10 +13863,12 @@ def fopen_(nargout, f, mode=None, *rest):
 @_bi("fclose")
 def fclose_(nargout, fid):
     if _istext(fid) and _text(fid) == "all":
+        closed = []
         for k in list(_files):
             _files[k].fh.close()
-            _code_file_changed(_files[k])
-            del _files[k]
+            closed.append(_files.pop(k))
+        for h in closed:
+            _code_file_changed(h)
         return 0.0 if nargout else NOVAL
     k = int(_scalar(fid))
     h = _files.pop(k, None)
@@ -13850,7 +13884,16 @@ def _code_file_changed(h):
     up again (_fn_tail's cache)"""
     if not str(h.mode).startswith("r") or "+" in str(h.mode):
         if str(h.name).endswith(".m"):
-            _rehash_path()
+            _refresh_path()
+
+
+def _refresh_path():
+    """after this program changed files on the search path: rehash's refresh, which never makes the file operation
+    that ran it fail (a lookup that fails now is refused at the name's next use instead, Codex round 1 on #9949)"""
+    try:
+        _rehash_path()
+    except Exception:
+        _path_cache.clear()
 
 
 def _fh(fid):
