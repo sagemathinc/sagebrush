@@ -2058,19 +2058,30 @@ def _struct1(d):
 
 class MException:
     """A caught error (try ... catch err)."""
-    __slots__ = ("identifier", "message", "stack", "cause")
+    __slots__ = ("identifier", "message", "stack", "cause", "thrown")
 
     def __init__(self, identifier, message):
         self.identifier = identifier
         self.message = message
         self.stack = Struct([], (0, 1), ["file", "name", "line"])
         self.cause = Cell([], (0, 1))
+        # (an exception caught from a throw: its stack, which Sagebrush does not record, says where it was thrown,
+        # so two such are equal only when they are the same one; one made by MException(...) has no stack)
+        self.thrown = False
 
 
 def caught(e):
     if isinstance(e, MatlabError) and getattr(e, "_mexc", None) is not None:
         return e._mexc
-    return MException(_identifier(e), _message(e))
+    m = MException(_identifier(e), _message(e))
+    m.thrown = True
+    if isinstance(e, MatlabError):
+        # (caught again, as the same exception: rethrow and a second catch compare equal to it)
+        try:
+            e._mexc = m
+        except Exception:
+            pass
+    return m
 
 
 def cp(v):
@@ -2188,14 +2199,34 @@ class Handle:
 
     def call(self, nargout, args):
         # (resolved again when a class has loaded since: its methods may now take the name, _CD_GEN)
-        if self.target is None or (self.gen != _CD_GEN[0] and self.gen >= 0):
+        # (a handle bound to a program's own function keeps it when a class loads, as MATLAB's handle keeps the file
+        # it found, TESTS on #11587 and Codex final round on #9949; called with an object whose class has a method of
+        # the name, that method)
+        if self.target is None or (self.gen != _CD_GEN[0] and self.gen >= 0 and type(self.target) is not Function):
             self.target = fn(self.name, cls=self.cls)
             self.gen = _CD_GEN[0]
+        if type(self.target) is Function and self.name in _CDM:
+            for a in args:
+                if type(a) is Obj or type(a) is ObjArr:
+                    m = a.cls.methods.get(self.name)
+                    if m is not None and not m[2]:
+                        _cd()._check_method(a.cls, self.name, m[1], self.cls)
+                        return m[0].call(nargout, list(args))
+                    break
         return self.target.call(nargout, args)
 
 
 def handle(name, cls=None):
-    return Handle(None, name, cls)
+    """@name: resolved when it is made, if the name is a function then, so the handle keeps that function even if the
+    search path changes before its first call (MATLAB's handle stores the file it found, Codex round 1 on #9949); a
+    name that isn't one yet is resolved at the first call, as before"""
+    h = Handle(None, name, cls)
+    try:
+        h.target = fn(name, cls=cls)
+        h.gen = _CD_GEN[0]
+    except Exception:
+        pass
+    return h
 
 
 _CALLABLE = (Builtin, Function, Anon, Handle)
@@ -6358,7 +6389,8 @@ def _collapse(A, dims):
     axes = [nd - k for k in dims]
     others = [ax for ax in range(nd) if ax not in axes]
     B = np.transpose(A, others + axes)
-    B = np.array(B).reshape(tuple(A.shape[ax] for ax in others) + (-1,))
+    # (the merged length given, not -1: an empty kept axis leaves -1 undetermined)
+    B = np.array(B).reshape(tuple(A.shape[ax] for ax in others) + (_prod([A.shape[ax] for ax in axes]),))
     shape = tuple(1 if ax in axes else A.shape[ax] for ax in range(nd))
     return B, shape
 
@@ -6800,15 +6832,23 @@ def _logical_val(x):
 
 @_bs("any")
 def any_(x, *args):
+    if len(args) > 1:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     if type(x) is bool and not args:
         return x
     if not args and _dims(x) == (0, 0):
         return False
-    return _reduce(_logical_val(x), args, lambda A, ax: np.any((A != 0) & ~np.isnan(A), axis=ax), "any", 0.0, out_cls="logical")
+    A = _arr(x) if _isnumlike(x) else None
+    if A is not None and A.dtype.kind == "c":
+        # (any ignores NaN, and a complex value is NaN when either part is: any(complex(NaN, 1)) is false)
+        x = _box((A != 0) & ~(np.isnan(A.real) | np.isnan(A.imag)))
+    return _reduce(x, args, lambda A, ax: np.any((A != 0) & ~np.isnan(A), axis=ax), "any", 0.0, out_cls="logical")
 
 
 @_bs("all")
 def all_(x, *args):
+    if len(args) > 1:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     if type(x) is bool and not args:
         return x
     if not args and _dims(x) == (0, 0):
@@ -7234,6 +7274,11 @@ def _minmax(nargout, args, which):
     if A2.shape[ax] == 0:
         shp = list(A2.shape)
         shp[ax] = 0
+        if type(dim) is list:
+            # (over a dimension vector whose merged length is 0: the empty input's own size, as one dimension of
+            # size 0 keeps it; the dimensions not reduced keep their sizes, max(zeros(0,2,0,4),[],[2 3]) has 4
+            # pages, Codex round 1 on #11587)
+            shp = list(A.shape)
         e = np.zeros(tuple(shp))
         return _finish(e, oc) if nargout <= 1 else [_finish(e, oc), e.copy()]
     key = np.abs(A2) if A2.dtype.kind == "c" else A2
@@ -10773,6 +10818,34 @@ def deal_(nargout, *args):
     return cp(args[0]) if n == 1 else [cp(a) for a in args]
 
 
+def _same_handle(a, b):
+    """whether two handles to named functions are equal, MATLAB's "Compare Function Handles" page:
+    handles made from the same named function are equal (@sin, str2func('sin')); handles to a nested
+    function only when made on the same call of the function it is nested in (its function object,
+    made on each call, is the same one)"""
+    if a is b:
+        return True
+    if a.name != b.name or a.cls != b.cls:
+        return False
+    # (the same name is not enough: equal only when both reach the same function, which a handle resolved
+    # when first called keeps; one not resolved yet is resolved now. Two audit_target.m files on the path
+    # give unequal handles, Codex round 1 on #11587)
+    def target(h):
+        if h.target is not None:
+            return h.target
+        try:
+            return fn(h.name, cls=h.cls)
+        except Exception:
+            return None
+    ta, tb = target(a), target(b)
+    if isinstance(ta, Function) or isinstance(tb, Function):
+        # (a program's own function, a file on the path or a local one: equal only to a handle to that same one)
+        return ta is tb
+    # (both the named built-in, called directly or through a class's dispatcher: the same named function, @sin made
+    # before and after a class with a sin method loads, Codex final round on #11587)
+    return ta is not None and tb is not None
+
+
 def _isequal2(a, b, nan_equal):
     ta, tb = type(a), type(b)
     if ta is Obj or tb is Obj or ta is ObjArr or tb is ObjArr:
@@ -10796,9 +10869,27 @@ def _isequal2(a, b, nan_equal):
             sb = _strings_of(b) if tb is not Cell else None
         except MatlabError:
             return False
+        # (a <missing> string is like NaN: unequal to everything under isequal, equal to a
+        # <missing> in the same place under isequaln)
+        if not nan_equal and (None in sa or None in sb):
+            return False
         return _dims(a) == _dims(b) and sa == sb
+    if ta is Handle and tb is Handle:
+        return _same_handle(a, b)
     if _iscallable(a) or _iscallable(b) or isinstance(a, HandleObj) or isinstance(b, HandleObj):
         return a is b
+    if ta is MException or tb is MException:
+        # (MException is a value object: equal when its properties are, isequal's rule for objects)
+        if ta is not tb:
+            return False
+        if a is b:
+            return True
+        if a.thrown or b.thrown:
+            # (thrown exceptions differ in the stacks Sagebrush doesn't record: equal only to themselves, Codex
+            # round 1 on #11587)
+            return False
+        return (a.identifier == b.identifier and a.message == b.message
+                and _isequal2(a.stack, b.stack, nan_equal) and _isequal2(a.cause, b.cause, nan_equal))
     if not (_isnumlike(a) and _isnumlike(b)):
         return False
     if _dims(a) != _dims(b):
@@ -10996,7 +11087,15 @@ def mexception_(ident, fmt, *args):
 def _throw(err):
     if type(err) is MException:
         e = MatlabError(err.message, err.identifier)
-        e._mexc = err
+        # (what a catch gets is a thrown copy, whose stack, not recorded, says where it was thrown: equal only to
+        # itself, two throws on different lines differ, Codex final round on #11587; err itself is unchanged)
+        if err.thrown:
+            # (a caught exception thrown again keeps its own stack: the same exception, rethrow(err))
+            t = err
+        else:
+            t = MException(err.identifier, err.message)
+            t.stack, t.cause, t.thrown = err.stack, err.cause, True
+        e._mexc = t
         raise e
     if type(err) is Struct:
         ident, msg = _error_args([err])
