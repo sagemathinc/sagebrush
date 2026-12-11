@@ -92,3 +92,15 @@ test("block_diagonal_matrix: a zero-height block keeps its width, first or last 
     "[0, 0, 3]",
   ]);
 });
+
+test("block_matrix without subdivide: a scalar in a zero-height block row fills the row (#10428 review, round 2)", () => {
+  assert.deepEqual(sage([
+    "block_matrix([[matrix(ZZ, 1, 1, [1]), matrix(ZZ, 1, 1, [2]), matrix(ZZ, 1, 1, [3])], [matrix(ZZ, 0, 1), 0]], subdivide=False).list()",
+    "block_matrix([[matrix(ZZ, 1, 1, [1]), matrix(ZZ, 1, 1, [2]), matrix(ZZ, 1, 1, [3])], [matrix(ZZ, 0, 1), 0]], subdivide=False).dimensions()",
+    "block_matrix([[matrix(ZZ, 1, 2, [1, 2]), matrix(ZZ, 1, 1, [3])], [matrix(ZZ, 0, 1), 0]], subdivide=False).list()",
+  ]), [
+    "[1, 2, 3]",
+    "(1, 3)",
+    "[1, 2, 3]",
+  ]);
+});

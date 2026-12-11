@@ -4253,7 +4253,12 @@ def block_matrix(*args, **kwds):
     # has its column's width (a block wrong both ways is reported as a
     # width), and without it the columns need not line up, only the block
     # rows' total widths must agree (checked after that row's heights).)
-    total = None
+    # A scalar in a block row of height 0 adds no entries, so without
+    # subdivide it takes whatever width fills the row, as in Sage: such a
+    # row only needs its matrices to fit in the others' total.
+    row_w = [sum(b.ncols() if is_m(b) else widths[j] for j, b in enumerate(r)) for r in grid]
+    flex = [heights[i] == 0 and not all(is_m(b) for b in r) for i, r in enumerate(grid)]
+    total = next((w for w, f in zip(row_w, flex) if not f), row_w[0] if grid else None)
     for i, r in enumerate(grid):
         for j, b in enumerate(r):
             if is_m(b):
@@ -4262,12 +4267,9 @@ def block_matrix(*args, **kwds):
                 if b.nrows() != heights[i]:
                     raise ValueError("incompatible submatrix heights")
         if not subdivide:
-            w = sum(b.ncols() if is_m(b) else widths[j] for j, b in enumerate(r))
-            if total is None:
-                total = w
-            elif w != total:
+            if (sum(b.ncols() for b in r if is_m(b)) > total) if flex[i] else row_w[i] != total:
                 raise ValueError("incompatible submatrix widths")
-    if total is None:
+    if subdivide:
         total = sum(widths)
     _shape(sum(heights), total)
     if base is None:
