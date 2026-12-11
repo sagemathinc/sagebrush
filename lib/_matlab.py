@@ -10817,6 +10817,16 @@ def methods_b(nargout, x):
     return _cd().methods_(nargout, x)
 
 
+@_bs("isvalid")
+def isvalid_(x):
+    """isvalid(h): for each handle, whether it still refers to an object (false once closed or deleted)"""
+    if type(x) is HandleArr:
+        return _box(np.array([bool(getattr(o, "valid", True)) for o in x.a], dtype=bool).reshape(_stored(x.shape)))
+    if isinstance(x, HandleObj):
+        return bool(getattr(x, "valid", True))
+    raise _err("Undefined function 'isvalid' for input arguments of type '%s'." % class_(x), "MATLAB:UndefinedFunction")
+
+
 @_bs("isobject")
 def isobject_(x):
     return type(x) is Obj or type(x) is ObjArr
@@ -14298,9 +14308,16 @@ def _handle_blocks(v):
     if type(v) is MapObj:
         return ["  Map with properties:"], ["        Count: %d\n      KeyType: %s\n    ValueType: %s" % (len(v.d), v.keytype, v.valuetype)]
     name = v._mclass.split(".")[-1]
+    if not getattr(v, "valid", True):
+        # (closed or deleted: what close(f1); f1 shows)
+        return ["  handle to deleted %s" % name], []
     if name == "Figure":
         name = "Figure (%d)" % int(_scalar(v.props.get("Number", 1.0)))
     keys = list(v.props)[:12]
+    if name == "Line":
+        # (a Line's short display in the order its page shows: the style first, then the data)
+        first = ["Color", "LineStyle", "LineWidth", "Marker", "MarkerSize", "MarkerFaceColor", "XData", "YData", "ZData"]
+        keys = [k for k in first if k in v.props]
     w = max([len(k) for k in keys] + [0])
     lines = ["    %s: %s" % (k.rjust(w), _brief(v.props[k], False) if v.props[k] is not None else "[]") for k in keys]
     return ["  %s with properties:" % name], ["\n".join(lines)] if lines else []

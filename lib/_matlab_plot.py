@@ -54,7 +54,10 @@ def _color(v):
         t = _m._text(v).strip().lower()
         if t in _NAMED:
             return tuple(float(x) for x in _NAMED[t])
-        if t.startswith("#") and len(t) == 7:
+        if t.startswith("#") and len(t) in (4, 7) and all(ch in "0123456789abcdef" for ch in t[1:]):
+            if len(t) == 4:
+                # (the short form, '#F00' = '#FF0000')
+                t = "#" + "".join(ch * 2 for ch in t[1:])
             return tuple(int(t[k:k + 2], 16) / 255 for k in (1, 3, 5))
         if t == "none":
             return "none"
@@ -178,10 +181,24 @@ class GObj(_m.HandleObj):
         self.props[k] = value
 
     def delete(self):
-        self.valid = False
+        _invalidate(self)
         if self.parent is not None and self in self.parent.children:
             self.parent.children.remove(self)
         self.touch()
+        _prune_links()
+
+
+def _invalidate(o):
+    """o and everything under it deleted: deleting (or closing) an object deletes its children"""
+    o.valid = False
+    for c in o.children:
+        _invalidate(c)
+    # (an axes' title, subtitle and labels are its own, not among its children: deleted with it, Codex final round on
+    # #8833)
+    for name in ("title", "subtitle", "xlabel", "ylabel", "zlabel"):
+        t = getattr(o, name, None)
+        if isinstance(t, GObj):
+            t.valid = False
 
 
 def _harr(objs):
@@ -278,6 +295,8 @@ class Axes(GObj):
         GObj.__init__(self, fig)
         self.grid = grid  # (m, n, [indices]) of subplot, or None
         self.color_index = 0
+        # (the next plotted line's series index: LineStyleOrder restyles a line by the index it was created with)
+        self.series_index = 0
         self.title = Text(None, FontWeight=_m.Char("bold"))  # (TitleFontWeight's documented default)
         self.xlabel = Text(None)
         self.ylabel = Text(None)
@@ -296,7 +315,7 @@ class Axes(GObj):
                 "ZTickLabel": _m.Cell([], (0, 1)), "ZTickLabelMode": _m.Char("auto"),
                 "PlotBoxAspectRatio": np.array([[1.0], [1.0], [1.0]]), "PlotBoxAspectRatioMode": _m.Char("auto"),
                 "XGrid": _m.Char("off"), "YGrid": _m.Char("off"), "ZGrid": _m.Char("off"), "Box": _m.Char("on"),
-                "TickLabelInterpreter": _m.Char("tex"),
+                "TickLabelInterpreter": _m.Char("tex"), "LineStyleOrder": _m.Char("-"),
                 "FontSize": 10.0, "XTick": np.zeros((0, 0)), "YTick": np.zeros((0, 0)), "XTickMode": _m.Char("auto"),
                 "YTickMode": _m.Char("auto"), "XTickLabel": _m.Cell([], (0, 1)), "YTickLabel": _m.Cell([], (0, 1)),
                 "XTickLabelMode": _m.Char("auto"), "YTickLabelMode": _m.Char("auto"),
@@ -352,6 +371,12 @@ class Axes(GObj):
                 raise _m._err("Value must be a 2-element vector of increasing numeric values.")
             self.props[k] = np.array([[v[0]], [v[1]]])
             self.props[k + "Mode"] = _m.Char("manual")
+            if k != "CLim":
+                # (axes linked by linkaxes take the same limit)
+                for b in _linked(self, k):
+                    b.props[k] = np.array([[v[0]], [v[1]]])
+                    b.props[k + "Mode"] = _m.Char("manual")
+                    b.touch()
             return
         if k in ("XTick", "YTick", "ZTick"):
             self.props[k] = _m.cp(value)
@@ -363,6 +388,30 @@ class Axes(GObj):
             return
         if k == "ColorOrderIndex":
             self.color_index = int(_f(value)) - 1
+            return
+        if k == "LineStyleOrder":
+            # (validated before it is installed: a rejected order leaves the previous one)
+            specs = [_m._text(e) for e in value.a] if type(value) is _m.Cell else [e for e in value.a] if type(value) is _m.StrArr else [_m._text(value)]
+            styles = []
+            for t in specs:
+                c, ls, mk = _linespec(t) if t else (None, None, None)
+                if c is not None or not (ls or mk):
+                    raise _m._err("Invalid LineStyleOrder value '%s': each element must be a line style and/or marker, such as '--' or ':o'." % t)
+                styles.append((ls, mk))
+            self.props[k] = value
+            # (lines already drawn with automatic styles take the new ones as MATLAB cycles them: through the colors
+            # first, then the next line style, by each line's series index; a line given a style keeps it)
+            ncol = max(1, _m._dims(self.props["ColorOrder"])[0]) if _m._numel(self.props["ColorOrder"]) >= 3 else len(COLOR_ORDER)
+            for ln in self.children:
+                if isinstance(ln, Line) and (ln.auto_style or ln.auto_marker):
+                    # (the line style and the marker each follow the order unless set on the line itself, as their
+                    # separate modes do, Codex final round on #8833)
+                    ls, mk = styles[(ln.series // ncol) % len(styles)]
+                    if ln.auto_style:
+                        ln.props["LineStyle"] = _m.Char(ls or ("none" if mk else "-"))
+                    if ln.auto_marker:
+                        ln.props["Marker"] = _m.Char(mk or "none")
+            self.touch()
             return
         self.props[k] = value
 
@@ -390,6 +439,7 @@ class Axes(GObj):
                 c.delete()
             self.children = []
             self.color_index = 0
+            self.series_index = 0
             # (the title and labels too: their defaults, the title bold)
             for t in (self.title, self.xlabel, self.ylabel, self.zlabel, self.subtitle):
                 t.props.update(t.defaults())
@@ -463,6 +513,17 @@ def _nice_limits(lo, hi, log=False, ticint=5):
 class Line(GObj):
     _mclass = "matlab.graphics.chart.primitive.Line"
     TYPE = "line"
+    # (plot's lines drawn without a line style or marker: LineStyleOrder restyles them, by their series index)
+    auto_style = False
+    auto_marker = False
+    series = 0
+
+    def set_prop(self, k, value):
+        if k == "LineStyle":
+            self.auto_style = False
+        elif k == "Marker":
+            self.auto_marker = False
+        GObj.set_prop(self, k, value)
 
     def defaults(self):
         return {"XData": np.zeros((0, 1)), "YData": np.zeros((0, 1)), "ZData": np.zeros((0, 0)), "Color": _rgb_value(COLOR_ORDER[0]),
@@ -992,6 +1053,9 @@ def _line_args(ax, args, cls=Line):
             c = color if color is not None else ax.next_color()
             ln = cls(ax, XData=_colvec(xs), YData=_colvec(ys), Color=_rgb_value(c),
                      LineStyle=_m.Char(ls if ls else ("none" if marker else "-")), Marker=_m.Char(marker or "none"))
+            ln.series = ax.series_index
+            ax.series_index += 1
+            ln.auto_style = ln.auto_marker = not ls and not marker
             _apply(ln, props)
             lines.append(ln)
     return lines
@@ -1246,13 +1310,14 @@ def close_(nargout, args):
                 ns = set(_vec(a))
                 targets.extend(f for f in _state["figs"] if _f(f.props["Number"]) in ns)
     for f in targets:
-        f.valid = False
+        _invalidate(f)
         if f in _state["figs"]:
             _state["figs"].remove(f)
         if f in _root.children:
             _root.children.remove(f)
     if _state["fig"] in targets:
         _state["fig"] = _state["figs"][-1] if _state["figs"] else None
+    _prune_links()
     if nargout:
         return True
 
@@ -2791,6 +2856,7 @@ def axis_(nargout, args):
                     if r is not None and r[0] < r[1]:
                         ax.props[k] = np.array([[r[0]], [r[1]]])
                         ax.props[k + "Mode"] = _m.Char("manual")
+                        _sync_links(ax, k)
             elif t in ("auto", "normal", "fill"):
                 ax.props["XLimMode"] = _m.Char("auto")
                 ax.props["YLimMode"] = _m.Char("auto")
@@ -3000,8 +3066,70 @@ def drawnow_(nargout, args):
     flush()
 
 
-for _k in ("rotate3d", "zoom", "pan", "linkaxes"):
+for _k in ("rotate3d", "zoom", "pan"):
     _FUNCS[_k] = lambda nargout, args: None
+
+# (linkaxes's links: each [axes, dim], the axes whose limit in dim ("x", "y" or "z") is shared)
+_links = []
+_LINK_OPTS = {"x", "y", "z", "xy", "xz", "yz", "xyz", "off"}
+
+
+def _prune_links():
+    """deleted axes leave their links; a link left with one axes is gone"""
+    for ln in _links:
+        ln[0][:] = [a for a in ln[0] if a.valid]
+    _links[:] = [ln for ln in _links if len(ln[0]) > 1]
+
+
+@_fn("linkaxes")
+def linkaxes_(nargout, args):
+    """linkaxes(ax, dims): the axes share their limits in dims ('xyz' by default; 'x', 'y', 'z', 'xy', 'xz', 'yz';
+    'off' unlinks them). Linking first sets each shared limit to one covering all the axes' current limits; then
+    setting one axes' limit sets the others' too. Linking in some dimensions leaves the axes' links in the others."""
+    axes = [a for a in _m._handles(args[0]) if isinstance(a, Axes) and a.valid] if args else []
+    opt = _m._text(args[1]).lower() if len(args) > 1 else "xyz"
+    if opt not in _LINK_OPTS:
+        raise _m._err("Invalid dimension; specify 'x', 'y', 'z', 'xy', 'xz', 'yz', 'xyz' or 'off'.")
+    dims = "xyz" if opt == "off" else opt
+    if opt == "off":
+        for ln in _links:
+            ln[0][:] = [a for a in ln[0] if not any(a is b for b in axes)]
+        _prune_links()
+        return None
+    _prune_links()
+    if len(axes) < 2:
+        return None
+    for d in dims:
+        # (a link in d that shares an axes with these joins them: earlier links are kept, linkaxes([a b],'x') then
+        # linkaxes([b c],'x') links all three, Codex final round on #8833)
+        group = list(axes)
+        for ln in [ln for ln in _links if ln[1] == d and any(a is b for a in ln[0] for b in axes)]:
+            group += [a for a in ln[0] if not any(a is b for b in group)]
+            _links.remove(ln)
+        axes_d = group
+        k = d.upper() + "Lim"
+        lims = [_vec(a.get_prop(k)) for a in axes_d]
+        lo, hi = min(l[0] for l in lims), max(l[1] for l in lims)
+        for a in axes_d:
+            a.props[k] = np.array([[lo], [hi]])
+            a.props[k + "Mode"] = _m.Char("manual")
+            a.touch()
+        _links.append([list(axes_d), d])
+    return None
+
+
+def _linked(ax, k):
+    """the other axes whose limit k (XLim, YLim, ZLim) is linked to ax's"""
+    d = k[0].lower()
+    return [b for ln in _links if ln[1] == d and any(a is ax for a in ln[0]) for b in ln[0] if b is not ax and b.valid]
+
+
+def _sync_links(ax, k):
+    """after ax's limit k changed other than by setting it (axis tight): its linked axes take the same limit"""
+    for b in _linked(ax, k):
+        b.props[k] = _m.cp(ax.props[k])
+        b.props[k + "Mode"] = _m.Char("manual")
+        b.touch()
 
 
 def _aspect(prop):
@@ -3143,7 +3271,12 @@ def findobj_(nargout, args):
             except _m.MatlabError:
                 ok = False
                 break
-            if _m._istext(v):
+            same = _same_color(k, have, v)
+            if same is not None:
+                # (a color property: any spelling of the same color matches, findobj('Color', 'red') a line whose
+                # Color is [1 0 0]; ordinary data, UserData = [1 0 0], is compared as data)
+                ok = same
+            elif _m._istext(v):
                 ok = _m._istext(have) and _m._text(have).lower() == _m._text(v).lower()
             else:
                 ok = have is v or bool(_m.isequal_(have, v))
@@ -3160,6 +3293,21 @@ def findobj_(nargout, args):
         else:
             walk(r)
     return _harr(out) if out else np.zeros((0, 1))
+
+
+def _same_color(k, have, v):
+    """for a color property k (Color, FaceColor, ...): whether have and v are the same color, whatever their spellings
+    (a name, short name, hex or triplet); None when k is not a color property or either value is not a color"""
+    if not k.lower().endswith("color"):
+        return None
+    try:
+        a, b = _color(have), _color(v)
+    except Exception:
+        return None
+    if a == "none" or b == "none":
+        return a == b
+    # (exactly: a stored [1 5e-13 0] is not [1 0 0], Codex final round on #8833)
+    return all(float(x) == float(y) for x, y in zip(a, b))
 
 
 @_fn("fplot")
@@ -4928,17 +5076,37 @@ def nexttile_(nargout, args):
 @_fn("peaks")
 def peaks_(nargout, args):
     """MATLAB's sample function: z = 3(1-x)^2 e^{-x^2-(y+1)^2} - 10(x/5-x^3-y^5) e^{-x^2-y^2} - e^{-(x+1)^2-y^2}/3"""
+    out_xy = None
     if len(args) >= 2:
-        X, Y = _m._farr(args[0]), _m._farr(args[1])
+        # (X and Y of compatible sizes: both taken to the common size for Z and the surface, as the formula's implicit
+        # expansion gives; the X and Y returned are the inputs as given, Codex final round on #8833)
+        out_xy = [args[0], args[1]]
+        try:
+            X, Y = (np.array(t, dtype=float) for t in np.broadcast_arrays(_m._farr(args[0]), _m._farr(args[1])))
+        except ValueError:
+            raise _m._err("Arrays have incompatible sizes for this operation.", "MATLAB:sizeDimensionsMustMatch")
     else:
-        n = int(_f(args[0])) if args else 49
-        v = np.linspace(-3.0, 3.0, n) if n > 1 else np.array([-3.0])
+        if args and _m._numel(args[0]) > 1:
+            # (a vector: the grid over its values, [X,Y] = meshgrid(v))
+            v = np.array(_vec(args[0]))
+            n = len(v)
+        else:
+            n = int(_f(args[0])) if args else 49
+            v = np.linspace(-3.0, 3.0, n) if n > 1 else np.array([-3.0])
         X = np.tile(v.reshape((1, -1)), (n, 1)).T.copy()
         Y = X.T.copy()
     Z = (3 * (1 - X) ** 2 * np.exp(-X ** 2 - (Y + 1) ** 2) - 10 * (X / 5 - X ** 3 - Y ** 5) * np.exp(-X ** 2 - Y ** 2)
          - np.exp(-(X + 1) ** 2 - Y ** 2) / 3)
+    if nargout == 0:
+        # (no output: the formula, as peaks's page prints it, and the surface drawn)
+        _m._write("z =  3*(1-x).^2.*exp(-(x.^2) - (y+1).^2) ... \n   - 10*(x/5 - x.^3 - y.^5).*exp(-x.^2-y.^2) ... \n"
+                  "   - 1/3*exp(-(x+1).^2 - y.^2) \n\n")
+        _surface([_m._box(np.array(X)), _m._box(np.array(Y)), _m._box(Z)], False)
+        return _m.NOVAL
     if nargout <= 1:
         return _m._box(Z)
+    if out_xy is not None:
+        return [_m.cp(out_xy[0]), _m.cp(out_xy[1]), _m._box(Z)][:nargout]
     return [_m._box(np.array(X)), _m._box(np.array(Y)), _m._box(Z)][:nargout]
 
 
