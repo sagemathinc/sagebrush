@@ -44,3 +44,36 @@ for kw in (dict(startangle=1e18, counterclock=False), dict()):
     print(round(0.5 * abs(sum(xs[i] * ys[(i + 1) % len(xs)] - xs[(i + 1) % len(xs)] * ys[i] for i in range(len(xs)))), 2))`]);
   assert.equal(out, "0.0\n3.14\n");
 });
+
+test("pie, as Matplotlib 3.11.1: integers past 2**53 kept, their fractions as int64 division; a huge angle's arc as Path.arc's Beziers; set_visible and set_label kept", () => {
+  // (Matplotlib: values [2**53 + 1, 2**53 + 3], fractions [0.4999999999999999, 0.5000000000000001]; autopct of
+  // [12947848928690173, 9570149208162302] '57%', '42%'; the wedge of startangle=2e18 clockwise, its Bezier arc sampled
+  // at 9 points a segment, 0.2135 square units, an ordinary one 3.1403; a blank text hidden stays hidden when given
+  // text; a renamed wedge's legend entry renamed)
+  const out = run(["-c", `import matplotlib.pyplot as plt, io
+fig, ax = plt.subplots()
+r = ax.pie([2**53 + 1, 2**53 + 3])
+print([int(v) for v in r.values.tolist()], [float(v) for v in r.fracs])
+r = ax.pie([12947848928690173, 9570149208162302], autopct="%.0f%%")
+print([t.get_text() for t in r.texts[-1]])
+for kw in (dict(startangle=2e18, counterclock=False), dict()):
+    p = ax.pie([1], **kw).wedges[0]._prim
+    xs, ys = p.xs, p.ys
+    print(round(0.5 * abs(sum(xs[i] * ys[(i + 1) % len(xs)] - xs[(i + 1) % len(xs)] * ys[i] for i in range(len(xs)))), 4))
+def svg(fig):
+    b = io.StringIO()
+    fig.savefig(b, format="svg")
+    return b.getvalue()
+for which in (1, 2):
+    fig, ax = plt.subplots()
+    t = ax.pie([1], autopct=lambda _: "")[which][0]
+    t.set_visible(False)
+    t.set_text("edited text")
+    print("edited text" in svg(fig))
+fig, ax = plt.subplots()
+w = ax.pie([1], labels=["initial"]).wedges[0]
+w.set_label("renamed")
+ax.legend()
+print(w.get_label(), "renamed" in svg(fig))`]);
+  assert.equal(out, "[9007199254740993, 9007199254740995] [0.4999999999999999, 0.5000000000000001]\n['57%', '42%']\n0.2135\n3.1403\nFalse\nFalse\nrenamed True\n");
+});

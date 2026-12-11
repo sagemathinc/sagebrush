@@ -23,6 +23,14 @@ class PieContainer:
 
     @property
     def fracs(self):
+        if self._values.dtype == object:
+            # (integers past 2**53, held as Python's: as NumPy's int64 x / x.sum(), each and the exact sum as floats)
+            import numpy as np
+            vals = self._values.tolist()
+            total = sum(vals) if self._normalize else 1
+            result = np.array([float(v) / float(total) for v in vals])
+            result.flags.writeable = False
+            return result
         result = self._values / self._values.sum() if self._normalize else self._values
         if result is self._values:
             result = result.view()

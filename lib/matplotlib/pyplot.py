@@ -1273,6 +1273,7 @@ class _Artist:
 
     def set_visible(self, b):
         self._prim.options["hidden"] = not b
+        self._prim.options.pop("_hidden_blank", None)  # (its visibility set: kept, whatever text it gets)
 
     def __repr__(self):
         return "<matplotlib.%s object at 0x%x>" % (self._kind, id(self) & 0xffffffffffff)
@@ -1288,7 +1289,37 @@ class _PieWedge(_Artist, _Wedge):
         return self._label
 
     def set_label(self, s):
+        # (the legend's entry too, as matplotlib's; an empty label none)
         self._label = s
+        self._prim.options["label"] = str(s) if s is not None and str(s) != "" else None
+
+
+def _arc_points(eta1, eta2, per=8):
+    """the unit arc matplotlib 3.11's Path.arc makes from eta1 to eta2 (radians, as it gets them): its n cubic
+    Bezier segments, 2**ceil(sweep / (pi/2)), their control points from the tangents, as it computes them (a huge
+    angle's rounding too), each sampled at per points"""
+    import numpy as np
+    halfpi = np.pi * 0.5
+    d = eta2 - eta1
+    if not math.isfinite(d):
+        return [(math.cos(eta1), math.sin(eta1))] if math.isfinite(eta1) else []
+    n = int(2 ** np.ceil(d / halfpi))
+    n = max(n, 1)
+    deta = d / n
+    t = np.tan(0.5 * deta)
+    alpha = np.sin(deta) * (np.sqrt(4.0 + 3.0 * t * t) - 1) / 3.0
+    steps = np.linspace(eta1, eta2, n + 1, True)
+    c, s_ = np.cos(steps), np.sin(steps)
+    out = [(float(c[0]), float(s_[0]))]
+    for k in builtin_range(n):
+        x0, y0, x3, y3 = c[k], s_[k], c[k + 1], s_[k + 1]
+        x1, y1 = x0 - alpha * s_[k], y0 + alpha * c[k]
+        x2, y2 = x3 + alpha * s_[k + 1], y3 - alpha * c[k + 1]
+        for j in builtin_range(1, per + 1):
+            u = j / per
+            a, b, cc, dd = (1 - u) ** 3, 3 * u * (1 - u) ** 2, 3 * u * u * (1 - u), u ** 3
+            out.append((float(a * x0 + b * x1 + cc * x2 + dd * x3), float(a * y0 + b * y1 + cc * y2 + dd * y3)))
+    return out
 
 
 def _scatter_sizes(s):
@@ -3158,10 +3189,14 @@ class Axes:
         counterclock, center, normalize = kw.get("counterclock", True), kw.get("center", (0, 0)), kw.get("normalize", True)
         # (as matplotlib 3.11's, its arithmetic in the array's own type: float32 sizes summed and divided as float32,
         # integers kept; checked for sign, finiteness and a zero sum, normalized or not)
+        big = None
         try:
             X = np.asarray(x)
         except NotImplementedError:
-            X = np.asarray(_list(x), dtype=float)  # (integers past 2**53, which this numpy can't hold: as floats)
+            # (integers past 2**53, which this numpy can't hold in int64: kept as Python's (an object array), their
+            # fractions as NumPy's int64 x / x.sum(): each and the exact sum as floats, divided)
+            big = [int(v) for v in (x.tolist() if hasattr(x, "tolist") else x)]
+            X = np.array([float(v) for v in big])
         if X.dtype.kind not in "biuf":
             X = np.asarray(_list(x) if not hasattr(x, "shape") else x, dtype=float)
         if X.ndim > 1:
@@ -3170,12 +3205,12 @@ class Axes:
             raise ValueError("Wedge sizes 'x' must be non negative values")
         if not np.all(np.isfinite(X)):
             raise ValueError("Wedge sizes must be finite numbers")
-        sx = X.sum()
+        sx = X.sum() if big is None else sum(big)
         if sx == 0:
             raise ValueError("All wedge sizes are zero")
         if normalize:
             with np.errstate(all="ignore"):
-                fracs = X / sx
+                fracs = X / sx if big is None else np.array([float(v) / float(sx) for v in big])
         elif sx > 1:
             raise ValueError("Cannot plot an unnormalized pie with sum(x) > 1")
         else:
@@ -3212,10 +3247,7 @@ class Axes:
             nearest = float(np.rint(n_turns))
             e2 = t1 + 360 if (nearest != 0 and abs(n_turns - nearest) <= 1e-12) else t2 - 360 * math.floor(n_turns)
             r1, r2 = (float(v) for v in np.deg2rad([t1, e2]))
-            sweep = r2 - r1
-            steps = max(2, int(60 * abs(sweep) / math.pi)) if math.isfinite(sweep) else 2
-            pts = [(cx, cy)] + [(cx + radius * math.cos(r1 + sweep * k / steps), cy + radius * math.sin(r1 + sweep * k / steps))
-                                for k in builtin_range(steps + 1)]
+            pts = [(cx, cy)] + [(cx + radius * u, cy + radius * v) for u, v in _arc_points(r1, r2)]
             c = to_color(colors[i % len(colors)]) if colors else self._color(None, True)
             prim = self._add(Polygon([q[0] for q in pts], [q[1] for q in pts], color=c,
                                      label=label if label != "" else None, edgecolor="#ffffff", wedge=True))
@@ -3246,7 +3278,12 @@ class Axes:
         self._opts.update({"aspect_ratio": 1, "axes": False, "xmin": -1.25 + x_c, "xmax": 1.25 + x_c, "ymin": -1.25 + y_c,
                            "ymax": 1.25 + y_c, "xinvert": False, "yinvert": False})
         from matplotlib.container import PieContainer
-        return PieContainer(wedges, label_texts, pct_texts, X, normalize, autopct is not None)
+        values = X
+        if big is not None:
+            values = np.empty(len(big), dtype=object)
+            for k, v in enumerate(big):
+                values[k] = v
+        return PieContainer(wedges, label_texts, pct_texts, values, normalize, autopct is not None)
 
     def imshow(self, X, cmap=None, norm=None, aspect=None, interpolation=None, alpha=None, vmin=None, vmax=None,
                origin=None, extent=None, **kw):
