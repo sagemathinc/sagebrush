@@ -303,3 +303,50 @@ zd5 TypeError a bytes-like object is required, not 'str'
 zd5 ValueError Invalid initialization option
 zd5 TypeError 'str' object cannot be interpreted as an integer
 zd6 024d0127
+zb buffer 0
+zb release
+zb1 783f024d0127010000ffff00000001
+zb1 783f024d0127010000ffff00000001
+zb2 TypeError __buffer__ returned non-memoryview object
+zb2 BufferError memoryview: underlying buffer is not C-contiguous
+zb buffer 0
+zb release
+zb3 7801010600f9ff616263616263080c024d
+zb buffer 0
+zb release
+zb4 7801010300fcff616263024d0127
+zb4 010300fcff616263
+zb buffer 0
+zb release
+zb4 b'abc'
+zi1 level 2147483648 OverflowError Python int too large to convert to C int
+zi1 level -2147483649 OverflowError Python int too large to convert to C int
+zi1 level 2147483647 TypeError a bytes-like object is required, not 'str'
+zi1 level -2147483648 TypeError a bytes-like object is required, not 'str'
+zi1 level 18446744073709551616 OverflowError Python int too large to convert to C int
+zi1 method 2147483648 OverflowError Python int too large to convert to C int
+zi1 method -2147483649 OverflowError Python int too large to convert to C int
+zi1 method 2147483647 TypeError a bytes-like object is required, not 'str'
+zi1 method -2147483648 TypeError a bytes-like object is required, not 'str'
+zi1 method 18446744073709551616 OverflowError Python int too large to convert to C int
+zi1 wbits 2147483648 OverflowError Python int too large to convert to C int
+zi1 wbits -2147483649 OverflowError Python int too large to convert to C int
+zi1 wbits 2147483647 TypeError a bytes-like object is required, not 'str'
+zi1 wbits -2147483648 TypeError a bytes-like object is required, not 'str'
+zi1 wbits 18446744073709551616 OverflowError Python int too large to convert to C int
+zi1 memLevel 2147483648 OverflowError Python int too large to convert to C int
+zi1 memLevel -2147483649 OverflowError Python int too large to convert to C int
+zi1 memLevel 2147483647 TypeError a bytes-like object is required, not 'str'
+zi1 memLevel -2147483648 TypeError a bytes-like object is required, not 'str'
+zi1 memLevel 18446744073709551616 OverflowError Python int too large to convert to C int
+zi1 strategy 2147483648 OverflowError Python int too large to convert to C int
+zi1 strategy -2147483649 OverflowError Python int too large to convert to C int
+zi1 strategy 2147483647 TypeError a bytes-like object is required, not 'str'
+zi1 strategy -2147483648 TypeError a bytes-like object is required, not 'str'
+zi1 strategy 18446744073709551616 OverflowError Python int too large to convert to C int
+zi2 OverflowError Python int too large to convert to C int
+zi2 OverflowError Python int too large to convert to C int
+zi2 OverflowError Python int too large to convert to C int
+zi2 error Bad compression level
+zi3 OverflowError Python int too large to convert to C int
+zi3 error Error -2 while flushing: inconsistent stream state

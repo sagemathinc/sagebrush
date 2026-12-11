@@ -42,7 +42,22 @@ def _framing(wbits):
 
 
 def _buffer(data):
-    # (a C-contiguous bytes-like object's bytes, as zlib's Py_buffer argument takes it, or CPython's errors)
+    # (a C-contiguous bytes-like object's bytes, as zlib's Py_buffer argument takes it, or CPython's errors; a
+    # Python-level exporter (PEP 688, a bytes subclass's own too) through its __buffer__(0), the view released after
+    # with __release_buffer__)
+    export = getattr(type(data), "__buffer__", None)
+    if export is not None:
+        view = export(data, 0)
+        if type(view) is not memoryview:
+            raise TypeError("__buffer__ returned non-memoryview object")
+        try:
+            if not view.c_contiguous:
+                raise BufferError("memoryview: underlying buffer is not C-contiguous")
+            return view.tobytes()
+        finally:
+            release = getattr(type(data), "__release_buffer__", None)
+            if release is not None:
+                release(data, view)
     if isinstance(data, str):
         raise TypeError("a bytes-like object is required, not 'str'")
     try:
@@ -52,6 +67,14 @@ def _buffer(data):
     if not view.c_contiguous:
         raise BufferError("memoryview: underlying buffer is not C-contiguous")
     return view.tobytes()
+
+
+def _int(x):
+    # (an integer by __index__ that fits a C int, as zlib's int arguments take it)
+    x = _index(x)
+    if not -0x80000000 <= x <= 0x7FFFFFFF:
+        raise OverflowError("Python int too large to convert to C int")
+    return x
 
 
 def _rank(flush):
@@ -82,10 +105,9 @@ class Compress:
     stored block)."""
 
     def __init__(self, level=-1, method=8, wbits=15, memLevel=8, strategy=0, zdict=_NODICT):
-        # (each an integer, by __index__, as zlib's C arguments, and zdict a bytes-like object (None too is refused);
-        # then deflateInit2's checks)
-        level, method, wbits, memLevel, strategy = _index(level), _index(method), _index(wbits), _index(memLevel), \
-            _index(strategy)
+        # (each an integer, by __index__, that fits a C int, as zlib's C arguments, and zdict a bytes-like object (None
+        # too is refused); then deflateInit2's checks)
+        level, method, wbits, memLevel, strategy = _int(level), _int(method), _int(wbits), _int(memLevel), _int(strategy)
         zdict = None if zdict is _NODICT else _buffer(zdict)
         kind = _framing(wbits)
         if kind is None or method != zlib.DEFLATED or not 1 <= memLevel <= 9 or not 0 <= strategy <= 4 \
@@ -155,7 +177,7 @@ class Compress:
             raise TypeError("flush() got an unexpected keyword argument '%s'" % next(iter(kwargs)))
         if len(args) > 1:
             raise TypeError("flush expected at most 1 argument, got %d" % len(args))
-        mode = _index(args[0]) if args else zlib.Z_FINISH
+        mode = _int(args[0]) if args else zlib.Z_FINISH
         if mode == zlib.Z_NO_FLUSH:
             return b""
         # (deflate's flush modes: Z_PARTIAL_FLUSH, Z_SYNC_FLUSH, Z_FULL_FLUSH, Z_FINISH and Z_BLOCK; any other is
@@ -195,7 +217,7 @@ def compressobj(level=-1, method=8, wbits=15, memLevel=8, strategy=0, zdict=_NOD
 
 def compress(data, level=-1, wbits=15):
     data = _buffer(data)
-    level, wbits = _index(level), _index(wbits)
+    level, wbits = _int(level), _int(wbits)
     if not -1 <= level <= 9 or _framing(wbits) is None:
         raise zlib.error("Bad compression level")
     c = Compress(level, zlib.DEFLATED, wbits)

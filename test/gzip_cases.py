@@ -378,3 +378,34 @@ def round3_zdict():
 
 
 round3_zdict()
+
+
+# ---- round 1 of review: a Python-level buffer exporter (PEP 688; a bytes subclass's own __buffer__ wins over its
+# bytes) for zdict and data, released after; integer arguments past a C int an OverflowError before zdict's check
+def round4_zlib():
+    class D(bytes):
+        def __buffer__(self, flags): print("zb buffer", flags); return memoryview(b"abc")
+        def __release_buffer__(self, view): print("zb release")
+    class P:
+        def __buffer__(self, flags): return memoryview(b"abc")
+    class N:
+        def __buffer__(self, flags): return b"abc"
+    class S:
+        def __buffer__(self, flags): return memoryview(b"abcd")[::2]
+    show("zb1", lambda: zlib.compressobj(0, zdict=D(b"xyz")).flush().hex())
+    show("zb1", lambda: zlib.compressobj(0, zdict=P()).flush().hex())
+    show("zb2", lambda: zlib.compressobj(zdict=N()))
+    show("zb2", lambda: zlib.compressobj(zdict=S()))
+    c = zlib.compressobj(0); show("zb3", lambda: (c.compress(D(b"xyz")) + c.compress(P()) + c.flush()).hex())
+    show("zb4", lambda: zlib.compress(D(b"xyz"), 0).hex()); show("zb4", lambda: zlib.compress(P(), 0, -15).hex())
+    show("zb4", lambda: zlib.decompress(zlib.compress(D(b"xyz"))))
+    for k in ("level", "method", "wbits", "memLevel", "strategy"):
+        for v in (2**31, -2**31 - 1, 2**31 - 1, -2**31, 2**64):
+            show("zi1 %s %d" % (k, v), lambda: zlib.compressobj(**{k: v, "zdict": "abc"}))
+    show("zi2", lambda: zlib.compressobj(level=2**31))
+    show("zi2", lambda: zlib.compress(b"x", 2**31)); show("zi2", lambda: zlib.compress(b"x", 1, -2**31 - 1))
+    show("zi2", lambda: zlib.compress(b"x", 2**31 - 1))
+    show("zi3", lambda: zlib.compressobj(0).flush(2**31)); show("zi3", lambda: zlib.compressobj(0).flush(2**31 - 1))
+
+
+round4_zlib()

@@ -44,6 +44,11 @@
   "owner": "python",
   "reason": "_ZlibDecompressor's max_length bound (0 strict, as zlib's), as CPython's: not a Sagebrush limit"
  },
+ "lib/_zlib_stream.py :: _int :: raise OverflowError(\"Python int too large to convert to C int\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "zlib's int arguments as CPython's C int converter takes them: past a C int an OverflowError, CPython's own, not a Sagebrush limit"
+ },
  "lib/_zlib_stream.py :: _stored :: size = min(_STORED_MAX, n - start) #0": {
   "class": "none",
   "owner": "python",
