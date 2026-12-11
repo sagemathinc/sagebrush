@@ -26,6 +26,7 @@ import * as FD from "./fdlibm";
 import { admitHeap, nativeHost } from "./heap";
 import * as CR from "./crmath";
 import * as RK from "./rk";
+import { PyMemoryView } from "./memoryview";
 
 const { T, raise, tuple, typeName, NotImplemented } = Obj;
 
@@ -724,6 +725,29 @@ function fromBytes(a: NDArray, buffer: any): NDArray {
 }
 function writable(a: NDArray) {
   if (a.ro) raise(T.ValueError, "assignment destination is read-only");
+}
+// Whether a matmul with an ndarray on the left gives way to the other operand, as NumPy's binop_should_defer: an
+// operand with __array_ufunc__ decides by it (None: a binary operator defers, an in-place one calls the ufunc, whose
+// TypeError it is: "none"); else one whose __array_priority__ is above an array's 0 ("defer")
+function matmulDefers(o: any, inplace: boolean): "no" | "defer" | "none" {
+  if (o instanceof NDArray || o instanceof StrArray || o instanceof ObjArray || pyScalar(o) !== null || Array.isArray(o)) return "no";
+  const t = Obj.typeOf(o);
+  if (t === undefined || t === null) return "no";
+  const uf = Obj.lookupType(t, "__array_ufunc__");
+  if (uf !== undefined) return uf === null ? (inplace ? "none" : "defer") : "no";
+  const pr = Obj.lookupType(t, "__array_priority__");
+  if (pr === undefined) return "no";
+  const v = Obj.unbox(pr);
+  const x = typeof v === "number" ? v : v instanceof Obj.FloatBox ? v.v : typeof v === "bigint" ? Number(v) : NaN;
+  return x > 0 ? "defer" : "no";
+}
+// A one-dimensional memoryview of numbers as np.asarray reads it: its items, in its format's dtype (null: not one)
+const MV_DTYPES: Record<string, string> = { B: "uint8", b: "int8", H: "uint16", h: "int16", I: "uint32", i: "int32", L: "uint64", l: "int64", Q: "uint64", q: "int64", f: "float32", d: "float64", "?": "bool" };
+function mvArray(o: any): NDArray | null {
+  if (!(o instanceof PyMemoryView) || MV_DTYPES[o.fmt] === undefined) return null;
+  const items: any[] = [];
+  for (let i = 0; i < o.n; i++) items.push(o.get(i));
+  return fromPy(items, MV_DTYPES[o.fmt]);
 }
 // (a ufunc's out=, and an in-place operator's target, in NumPy's words)
 function outWritable(a: NDArray) {
@@ -6969,7 +6993,9 @@ newBuiltinModule("_numpy", (m) => {
       return a;
     });
   }
-  M("__matmul__", (a: NDArray, o: any) => matmul(a, o));
+  // (NumPy's binary deferral: to an operand whose __array_ufunc__ is None, or, with none, an __array_priority__
+  // above the array's)
+  M("__matmul__", (a: NDArray, o: any) => (matmulDefers(o, false) !== "no" ? NotImplemented : matmul(a, o)));
   M("__rmatmul__", (a: NDArray, o: any) => matmul(o, a));
   // a @= b: NumPy's matmul(a, b, out=a), a itself the result (its identity, dtype and memory, so every alias sees
   // it), the product cast into a under same_kind casting. NumPy's checks in its order and words: a writable, the cast,
@@ -6978,11 +7004,21 @@ newBuiltinModule("_numpy", (m) => {
   // NumPy's iterator calls a reduction, a 1 a non-broadcastable output)
   // (string and object arrays: their product, as before, a new array)
   M("__imatmul__", (a: NDArray, o: any) => {
-    if (isO(a) || isO(o) || isS(a) || isS(o)) return matmul(a, o);
-    if (!isOperand(o)) return NotImplemented;
-    // (b converted first: a ragged b's error before a read-only a's, as NumPy's)
-    const b = operand(o).arr;
+    if (isO(a) || isS(a)) return matmul(a, o);
+    // (NumPy's in-place deferral: only to an operand with no __array_ufunc__ and an __array_priority__ above the
+    // array's; then Python's a @ b, which defers too. __array_ufunc__ = None is the ufunc's TypeError)
+    const d = matmulDefers(o, true);
+    if (d === "defer") return NotImplemented;
+    if (d === "none") raise(T.TypeError, `operand '${Obj.typeName(o)}' does not support ufuncs (__array_ufunc__=None)`);
+    // (b converted as np.asarray converts it, whatever it is: a range, a list, a generator, a memoryview, an
+    // __array__ object, a scalar; first, so a ragged b's error comes before a read-only a's)
+    const bc: any = o instanceof NDArray || pyScalar(o) !== null ? operand(o).arr : mvArray(o) ?? fromPy(o, null, undefined, true);
     outWritable(a);
+    // (an object b (None, a generator, any other object): NumPy's object loop, whose result an array of numbers
+    // refuses under same_kind; a string b: no loop)
+    if (isO(bc)) ufuncTypeError(`Cannot cast ufunc 'matmul' output from dtype('O') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
+    if (isS(bc)) ufuncTypeError(`ufunc 'matmul' did not contain a loop with signature matching types (dtype('${a.dt.name}'), dtype('<U${bc.dt.n}')) -> None`);
+    const b: NDArray = bc;
     const rt = promote(a.dt, b.dt), ct = rt.kind === "b" ? D.bool : rt;
     if (ct !== a.dt && !sameKind(ct, a.dt)) ufuncTypeError(`Cannot cast ufunc 'matmul' output from dtype('${ct.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
     const sig = "with gufunc signature (n?,k),(k,m?)->(n?,m?)";

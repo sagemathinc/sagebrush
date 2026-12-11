@@ -115,3 +115,72 @@ for shape, dt in (((1, 1), float), ((2, 2), float), ((2, 2), np.int8)):
     r.flags.writeable = False
     inplace("read-only, ragged b %s" % (shape,), r, [[1], [2, 3]])
 inplace("ragged b", np.ones((2, 2)), [[1], [2, 3]])
+
+# ---- any array-like b converted as np.asarray converts it, never handed back to a @ b (Codex round 1 at 66141b87,
+# claim 5): a 1-D b is the in-place 2-D error, a 0-d one the dimension error, an object one the object loop's cast
+# error, with a and its aliases untouched; NumPy defers only to an __array_priority__ above the array's
+
+
+class TwoByTwo:
+    def __array__(self, dtype=None, copy=None):
+        return np.array([[1, 0], [0, 2]])
+
+
+class Higher:
+    __array_priority__ = 100
+
+    def __rmatmul__(self, other):
+        return "Higher.__rmatmul__"
+
+
+class Lower:
+    __array_priority__ = -5
+
+    def __rmatmul__(self, other):
+        return "Lower.__rmatmul__"
+
+
+class NoUfuncs:
+    __array_ufunc__ = None
+
+    def __rmatmul__(self, other):
+        return "NoUfuncs.__rmatmul__"
+
+
+class Plain:
+    pass
+
+
+def like(label, b, dt=int):
+    a = np.arange(4).reshape(2, 2).astype(dt)
+    alias = a
+    try:
+        a @= b
+        print(label, a is alias, a if isinstance(a, str) else show(a), show(alias))
+    except Exception as e:
+        print(label, "%s: %s" % (type(e).__name__, e), a is alias, show(alias))
+
+
+like("range", range(2))
+like("range rows", [range(2), range(2)])
+like("1-D list", [1, 2])
+like("2-D list", [[1, 2], [3, 4]])
+like("tuple", ((1, 2), (3, 4)))
+like("int", 3)
+like("float", 3.5, float)
+like("generator", (x for x in [[1, 2], [3, 4]]))
+like("memoryview", memoryview(b"\x01\x02"))
+like("memoryview, bool target", memoryview(b"\x01\x02"), bool)
+like("__array__", TwoByTwo())
+like("None", None)
+like("plain object", Plain())
+like("dict", {1: 2})
+like("str", "ab")
+like("higher priority", Higher())
+like("lower priority", Lower())
+like("__array_ufunc__ = None", NoUfuncs())
+for name, f in (("a @ Higher", lambda: np.ones((2, 2)) @ Higher()), ("a @ NoUfuncs", lambda: np.ones((2, 2)) @ NoUfuncs())):
+    try:
+        print(name, f())
+    except Exception as e:
+        print(name, "%s: %s" % (type(e).__name__, e))
