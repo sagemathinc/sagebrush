@@ -5,6 +5,9 @@ run-name: cloud-entry ${{ inputs.target }} ${{ github.sha }}
 #   target dev   sagebrush-cocalc-entry-dev on *.sagebrushusercontent.dev/* (Environment dev, the DEV Worker token)
 #   target prod  sagebrush-cocalc-entry on *.sagebrushusercontent.com/* (Environment prod, the PROD Worker token), only
 #                for a commit whose own dev run of this workflow succeeded (evidence, below)
+# The zone ids are wrangler.jsonc's (its routes name the zone by zone_id: the tokens can't look a zone up by name), read
+# by web/cloud/deploy/entry-config.mjs; while they are placeholders the build's first check fails, and so does the test.
+# The account is the repository variable CLOUDFLARE_ACCOUNT_ID, as in cloud-dev.yml and cloud-prod.yml.
 # build (no secret, no environment): the site as the release build makes it (the WebAssembly modules by their pins,
 # this commit's own; pnpm build, build-cli, web/build.ts), then web/cocalc-entry.mts's entry from it, and the Worker's
 # own tests (web/cocalc-entry-worker/test-worker.mjs); the entry is uploaded as this run's artifact.
@@ -12,9 +15,11 @@ run-name: cloud-entry ${{ inputs.target }} ${{ github.sha }}
 # this very commit (its run name, set from the input when it was dispatched; a successful run is a dev deploy that
 # passed its preflight, its deploy and its smoke).  Master moved on since: dispatch dev again first.
 # deploy-dev / deploy-prod (the target's Environment and token, contents: read): web/cloud/deploy/cocalc-entry.sh
-#   preflight  before anything is installed or deployed, with the token: the account's Workers, the zone by name, the
-#              zone's Workers routes, and the route not held by another Worker; a scope the token lacks stops the run
-#              here with that scope named, never half way through a deploy;
+#   preflight  before anything is installed or deployed, with the token, only per-Worker and per-zone reads (the DEV
+#              token is scoped to named Workers, and neither token has Zone: Read or account-wide reads): the target
+#              Worker exists and the token sees it (its settings), the zone's Workers routes (by the zone_id in
+#              wrangler.jsonc), and the route not held by another Worker; a missing Worker or scope stops the run here
+#              with what to do named, never half way through a deploy;
 #   deploy     wrangler deploy (wrangler from web/cocalc-entry-worker's lockfile, npm ci --ignore-scripts), its log
 #              scanned for the token before a line is printed;
 #   smoke      no credential: https://p-<k>.<zone>/ answers 200 with the entry's page and its X-Frame-Options DENY,
@@ -26,7 +31,7 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: "dev (*.sagebrushusercontent.dev) first; prod (*.sagebrushusercontent.com) only after a successful dev run of the same commit"
+        description: "dev (the .dev content root) first; prod (the .com content root) only after a successful dev run of the same commit"
         type: choice
         options: [dev, prod]
         default: dev
@@ -55,6 +60,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24.21.0"
+      - name: the Worker's targets in wrangler.jsonc (real zone ids, not placeholders)
+        run: node web/cloud/deploy/entry-config.mjs --check
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
@@ -113,14 +120,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: preflight (the token sees the account's Workers, the zone and its Workers routes)
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.21.0"
+      - name: preflight (the token sees the Worker, and the zone's Workers routes)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: bash web/cloud/deploy/cocalc-entry.sh preflight dev
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: "24.21.0"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: cocalc-entry-${{ github.run_id }}
@@ -151,14 +158,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: preflight (the token sees the account's Workers, the zone and its Workers routes)
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.21.0"
+      - name: preflight (the token sees the Worker, and the zone's Workers routes)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_WORKER_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: bash web/cloud/deploy/cocalc-entry.sh preflight prod
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: "24.21.0"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: cocalc-entry-${{ github.run_id }}

@@ -565,6 +565,7 @@ export function checkRollback(text) {
 //   - in each deploy job, its token exactly in the env of the preflight step and of the deploy step (cocalc-entry.sh
 //     preflight, then deploy, of the job's own target), as CLOUDFLARE_API_TOKEN, and the smoke after them; npm only as
 //     npm ci --ignore-scripts;
+//   - build checks wrangler.jsonc's targets first (entry-config.mjs --check: a placeholder zone id fails the run);
 //   - every action pinned by a full commit sha, every checkout with persist-credentials: false, and no event or input
 //     expression in a run: script.
 export const ENTRY_JOBS = {
@@ -628,6 +629,7 @@ export function checkEntry(text) {
       if (/\bnpm (?:ci|install|i)\b/.test(l) && !/\bnpm ci --ignore-scripts\b/.test(l)) fail(`line ${n}: npm other than npm ci --ignore-scripts`);
     }
     if (checkouts !== persistOff) fail(`job ${name}: ${checkouts} checkouts, ${persistOff} with persist-credentials: false`);
+    if (name === "build" && !b.includes("        run: node web/cloud/deploy/entry-config.mjs --check")) fail("job build doesn't check wrangler.jsonc's targets (entry-config.mjs --check: no placeholder zone id)");
     if (!want.secret) continue;
     // (the deploy job's steps: its token in exactly the preflight's and the deploy's env, in that order, the smoke after)
     const steps = [];

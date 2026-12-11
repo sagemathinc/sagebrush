@@ -724,6 +724,7 @@ test("the entry Worker's deploy: prod only after the dev evidence, master only, 
   // (no preflight: the deploy would be the first thing to meet a scope gap)
   refusesEn(enOnce("        run: bash web/cloud/deploy/cocalc-entry.sh preflight prod\n", "        run: echo skipped\n"), /doesn't run cocalc-entry\.sh preflight, deploy and smoke prod, in that order/);
   refusesEn(enOnce("        run: bash web/cloud/deploy/cocalc-entry.sh smoke prod\n", "        run: echo none\n"), /doesn't run cocalc-entry\.sh preflight, deploy and smoke prod/);
+  refusesEn(enOnce("        run: node web/cloud/deploy/entry-config.mjs --check\n", "        run: echo skipped\n"), /job build doesn't check wrangler\.jsonc's targets/);
 });
 test("the entry Worker's deploy: unpinned actions, kept credentials, install scripts, an input in a script: refused", () => {
   refusesEn(enReal.replace("actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0", "actions/download-artifact@v4"), /isn't pinned by a full commit sha/);
