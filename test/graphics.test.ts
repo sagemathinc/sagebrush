@@ -178,6 +178,13 @@ interact(f, n=IntRangeSlider(value=(Decimal(N + 1), Decimal(N + 3)), min=0, max=
 interact(f, n=(N, N + 2, 2))
 interact(f, n=(0, 9, 2))
 interact(f, n=(-5, 4, 3))
+interact(f, n=IntRangeSlider(value=(5, 7), min=0, max=16, step=4))
+edit(n=[4, 4]); edit(n=[4, 8])
+interact(f, n=IntRangeSlider(value=("2", "4"), min=0, max=10))
+interact(f, n=FloatRangeSlider(value=("2.5", "4.5"), min=0, max=10, step=0.5))
+M = 2**56
+interact(f, c=True, n=IntSlider(value=M - 31, min=0, max=2 * M, step=64))
+edit(c=False, n=72057594037927870)
 `);
   const N = 2n ** 53n, s = (k: bigint) => String(N + k);
   assert.deepEqual(out.trim().split("\n"), [
@@ -193,6 +200,13 @@ interact(f, n=(-5, 4, 3))
     s(0n),
     "4",
     "-2",
+    // (a range of step 4 drawn at (4, 8), its upper end moved down to 4: the page's (4, 4), never (5, 4))
+    "(5, 7)", "(4, 4)", "(4, 8)",
+    // (strings made numbers, as ipywidgets' CInt and CFloat)
+    "(2, 4)", "(2.5, 4.5)",
+    // (2^56 - 31: the page writes its double, 2^56 - 32, as 72057594037927900, and the browser puts that on a step of
+    // 64 at 2^56 - 64, which JavaScript writes 72057594037927870: still the untouched slider's exact default)
+    "True 72057594037927905", "False 72057594037927905",
   ]);
 });
 

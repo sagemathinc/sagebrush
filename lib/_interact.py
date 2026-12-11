@@ -104,19 +104,22 @@ def _wide(n):
 
 def _snap(x, lo, step, hi):
     """The number a page's range input shows for the number x: within [lo, hi], on the nearest step from lo (of two,
-    the greater), as the HTML standard sanitizes a range input's value; computed exactly, then made a float.
+    the greater), as the HTML standard sanitizes a range input's value; computed exactly on the decimals the page
+    writes for these floats (JavaScript's shortest, as repr's: 2^56 - 32 is 72057594037927900), then made a float.
 
     EXAMPLES::
 
         sage: from _interact import _snap  # sagebrush only
         sage: _snap(5.0, 0.0, 2.0, 10.0), _snap(float(2^53 + 3), 0.0, 8.0, float(2^54)), _snap(11.0, 0.0, 3.0, 10.0)  # sagebrush only
         (6.0, 9007199254741000.0, 9.0)
+        sage: _snap(float(2^56 - 31), 0.0, 64.0, float(2^57)) == 2^56 - 64  # sagebrush only
+        True
     """
     import math
     from fractions import Fraction
     if not (step > 0 and all(math.isfinite(t) for t in (x, lo, step, hi))):
         return x
-    x, lo, step, hi = Fraction(x), Fraction(lo), Fraction(step), Fraction(hi)
+    x, lo, step, hi = (Fraction(repr(float(t))) for t in (x, lo, step, hi))
     y = lo + math.floor((min(max(x, lo), hi) - lo) / step + Fraction(1, 2)) * step
     return float(y - step if y > hi and y - step >= lo else y)
 
@@ -247,7 +250,13 @@ class _RangeSlider(_Slider):
             (2, 6)
         """
         if self.ints:
-            return (self._exact(0, v[0], self.default[0]), self._exact(1, v[1], self.default[1]))
+            out = (self._exact(0, v[0], self.default[0]), self._exact(1, v[1], self.default[1]))
+            if out[0] > out[1]:
+                # (an end kept at its exact default past the other end, which the page drew at the same place (a step
+                # of 4: 5 drawn at 4, the other end moved to 4): the page's numbers, both ends then moved)
+                self._moved.update((0, 1))
+                out = (int(round(float(v[0]))), int(round(float(v[1]))))
+            return out
         return (float(v[0]), float(v[1]))
 
     def _initial(self):
