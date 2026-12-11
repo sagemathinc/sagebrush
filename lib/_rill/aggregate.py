@@ -298,7 +298,7 @@ def _flag_true(sess, v, what):
     if v is MISSING:
         return
     val = force_arg(sess, v)
-    if not (isinstance(val, RVector) and val.type == "logical" and val.data == [True]):
+    if not (isinstance(val, RVector) and val.type == "logical" and (len(val.data) == 1 and list(val.data) == [True])):
         raise NotSupported("aggregate(%s =) other than TRUE" % what)
 
 

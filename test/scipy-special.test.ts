@@ -231,3 +231,15 @@ print(lpmv(-1, 0, float.fromhex("0x1.364c207753cd6p-1")).hex())
   assert.equal(out[2], "0x1.fb27da0bc0c5fp-2");
   assert.ok(Date.now() - t0 < 60000);
 });
+
+test("scipy.special.expit: the subnormal tail below -709.78 is exp(x), where SciPy's 1 / (1 + inf) flushes it to 0", () => {
+  // (the correctly rounded value there: 1 + exp(x) rounds to 1, so expit(x) = exp(x) / (1 + exp(x)) = exp(x) exactly)
+  const out = py(`
+import math
+import numpy as np
+from scipy.special import expit
+t = [-709.79, -710.0, -720.0, -740.0, -745.0, -745.13, -745.14, -1000.0]
+print([bool(expit(x) == math.exp(x)) for x in t], expit(np.array(t)).tolist()[:2], bool(expit(-745.0) > 0))
+`);
+  assert.equal(out, "[True, True, True, True, True, True, True, True] [5.522296106702186e-309, 4.47628622567513e-309] True\n");
+});

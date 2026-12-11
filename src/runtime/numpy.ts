@@ -304,6 +304,12 @@ const cStrides = (shape: number[]): number[] => {
   }
   return keepExact(st, shape, false, false);
 };
+// (a freshly allocated array's strides: C order, or all 0 when it has no elements, as NumPy's np.empty(0) and
+// np.zeros((0, 3)); a view or a reshape keeps its own)
+const allocStrides = (shape: number[]): number[] => (prod(shape) === 0 ? shape.map(() => 0) : cStrides(shape));
+// (a result NumPy allocates in its final shape, which the runtime made by reshaping its own: a reduction's keepdims
+// result, a matrix product's squeezed one; an empty one gets a fresh array's all-zero strides, not the reshape's)
+const freshResult = (r: NDArray): NDArray => (r.size === 0 && r.ndim ? new NDArray(r.dt, r.data, r.shape.slice(), allocStrides(r.shape)) : r);
 // Strides past 2**53 (an array with no elements can have them: np.zeros(0).reshape((0, d, d)) has d * d) may not be a
 // double's integers: their exact values, in BigInt, are kept on the strides array (its `exact`) for the strides
 // attribute, which refuses a stride past 2**53 without them, never rounding it. f: Fortran order; skipZero: a
@@ -438,10 +444,10 @@ export function empty(shape: number[], dt: DType): NDArray {
   // (a 1-D array, the common small one: its strides made directly)
   if (shape.length === 1) {
     const n = shape[0];
-    return new NDArray(dt, new dt.ctor(dt.cplx ? 2 * n : n), [n], [1]);
+    return new NDArray(dt, new dt.ctor(dt.cplx ? 2 * n : n), [n], [n === 0 ? 0 : 1]);
   }
   const n = prod(shape);
-  return new NDArray(dt, new dt.ctor(dt.cplx ? 2 * n : n), shape.slice(), cStrides(shape));
+  return new NDArray(dt, new dt.ctor(dt.cplx ? 2 * n : n), shape.slice(), allocStrides(shape));
 }
 
 // Store a JS number into an array of dtype dt (truncating and wrapping as C does).
@@ -1439,6 +1445,15 @@ function pyScalarOf(dt: DType, data: any, p: number): any {
   else v = intOf(data[p]);
   return ctor ? Obj.callObj(ctor, [v]) : v;
 }
+// (src/jit/rt.ts, the JIT's runtime: compiled code reads and makes arrays and scalars with these)
+export function jitSupport() {
+  return {
+    D,
+    pairwise: (d: any, off: number, n: number, st: number): number => pairwise(d, off, n, st),
+    scalar: (name: string, x: number): any => pyScalarOf(D[name], [x], 0),
+    scalarClass: (name: string): any => scalarCtors[name]?.$ctor,
+  };
+}
 const intOf = (x: number | bigint) => (typeof x === "number" && Number.isSafeInteger(x) ? x : O.normBig(BigInt(x)));
 // (NumPy's limits on a view (broadcast_to's): its iterator's first, the running product of the dimensions, first to
 // last, past the largest intp before a zero dimension makes it 0; then the array's, arrayTooBig. Exact, in BigInt)
@@ -2036,9 +2051,12 @@ function reshapeCheck(shape: readonly number[], itemsize: number, dims: readonly
 }
 // (checked: the shape is reshapeCheck's, its unknown dimension solved and its size matched exactly, so the size is not
 // compared again here in doubles, which round past 2**53)
-function reshapeNp(a: NDArray, shape: number[], order: string, copyMode: number, copyC: (x: NDArray) => NDArray = (x) => copy(x), checked = false): NDArray {
+// asked: the dimensions as given, before the unknown one was solved; NumPy compares those with the array's, so an empty
+// array reshaped with -1 into its own shape gets _array_fill_strides' strides (np.empty(0).reshape(-1) has (8,)), not
+// its own (0,)
+function reshapeNp(a: NDArray, shape: number[], order: string, copyMode: number, copyC: (x: NDArray) => NDArray = (x) => copy(x), checked = false, asked: bigint[] | null = null): NDArray {
   const f = order === "F";
-  if (copyMode !== 1 && shape.length === a.ndim && shape.every((d, i) => d === a.shape[i]))
+  if (copyMode !== 1 && shape.length === a.ndim && shape.every((d, i) => d === a.shape[i]) && !(a.size === 0 && asked?.some((d) => d < 0n)))
     return viewOf(new NDArray(a.dt, a.data, a.shape.slice(), keepStrides(a.strides), a.offset, a.base ?? a), a);
   const n = a.size, dims = shape.slice();
   if (!checked) {
@@ -2088,6 +2106,17 @@ function transpose(a: NDArray, axes: number[] | null): NDArray {
   const st = norm.map((i) => a.strides[i]), ex: bigint[] | undefined = (a.strides as any).exact;
   if (ex !== undefined) (st as any).exact = norm.map((i) => ex[i]);
   return viewOf(new NDArray(a.dt, a.data, norm.map((i) => a.shape[i]), st, a.offset, a.base ?? a), a);
+}
+
+// (einsum's repeated index, as NumPy's: axes i and j of equal length joined into one, last, of stride
+// strides[i] + strides[j]; a view, read-only where the array is; exact strides kept past 2**53)
+function diagView(a: NDArray, i: number, j: number): NDArray {
+  const keep = a.shape.map((_, d) => d).filter((d) => d !== i && d !== j);
+  const ex = exStrides(a);
+  let st: number[];
+  if (ex === null) st = keep.map((d) => a.strides[d]).concat([a.strides[i] + a.strides[j]]);
+  else st = fromExact(keep.map((d) => ex[d]).concat([ex[i] + ex[j]]));
+  return viewOf(new NDArray(a.dt, a.data, keep.map((d) => a.shape[d]).concat([a.shape[i]]), st, a.offset, a.base ?? a), a);
 }
 
 // ------------------------------------------------------------------ elementwise operations
@@ -3362,7 +3391,7 @@ function complexProd(a: NDArray, axes: number[] | null, keepdims: boolean, rt: D
 }
 function finish(r: NDArray, axis: any, keepdims: boolean): any {
   // (a 0-d result is NumPy's scalar, keepdims or not: a 0-d array's reduction kept as 0-d, #1907)
-  return r.ndim === 0 ? pyScalarOf(r.dt, r.data, r.offset) : r;
+  return r.ndim === 0 ? pyScalarOf(r.dt, r.data, r.offset) : freshResult(r);
 }
 // (a complex array's components are views of it, read-only where it is,
 // as NumPy's; a real array's imag is a new read-only array of zeros)
@@ -4028,7 +4057,12 @@ export function nonzero(a: NDArray): NDArray[] {
     if (isNz(p)) count++;
   });
   admitWork(nd * count * 8, "nonzero");
-  const outs = Array.from({ length: nd }, () => empty([count], D.int64));
+  // (NumPy's index arrays are views of its (count, nd) result: their stride is never 0, even with no matches)
+  const outs = Array.from({ length: nd }, () => {
+    const o = empty([count], D.int64);
+    o.strides = [1];
+    return o;
+  });
   let j = 0;
   loop1(shape, strides, a.offset, (p, k) => {
     if (isNz(p)) {
@@ -4187,7 +4221,7 @@ function squeezeMatmul(out: NDArray, a: NDArray, b: NDArray, ct: DType): any {
   const rs = out.shape.slice();
   if (a.ndim === 1) rs.splice(rs.length - 2, 1);
   if (b.ndim === 1) rs.splice(rs.length - 1, 1);
-  const res = reshape(out, rs);
+  const res = freshResult(reshape(out, rs));
   return res.ndim === 0 ? pyScalarOf(ct, res.data, res.offset) : res;
 }
 
@@ -5089,7 +5123,7 @@ function numStr(dt: DType, data: any, p: number): string {
 export function strEmpty(shape: number[], dt: StrDType): StrArray {
   // (admitArray refuses more than 64 dimensions before the strings are made)
   admitArray(shape, dt as unknown as DType);
-  return new StrArray(dt, new Array(prod(shape)).fill(""), shape.slice(), cStrides(shape));
+  return new StrArray(dt, new Array(prod(shape)).fill(""), shape.slice(), allocStrides(shape));
 }
 // a C-ordered copy
 export function strCopy(a: StrArray, dt: StrDType = a.dt): StrArray {
@@ -5166,7 +5200,7 @@ function strFromPy(x: any, dtype: any, objOK = false): StrArray | NDArray {
   };
   walk(x, 0);
   const n = sized ? sd.n : Math.max(1, len);
-  const out = new StrArray(strDtype(n), vals.map((s) => strStore(s, n)), shape.slice(), cStrides(shape));
+  const out = new StrArray(strDtype(n), vals.map((s) => strStore(s, n)), shape.slice(), allocStrides(shape));
   admitArray(shape, out.dt as unknown as DType);
   return given || dtype === null || dtype === undefined ? out : strAstype(out, dtype);
 }
@@ -5482,7 +5516,7 @@ function objRefs(shape: number[]): any[] {
 }
 export function objEmpty(shape: number[]): ObjArray {
   admitObjects(shape);
-  return new ObjArray(OBJ_DT, objRefs(shape), shape.slice(), cStrides(shape));
+  return new ObjArray(OBJ_DT, objRefs(shape), shape.slice(), allocStrides(shape));
 }
 // a C-ordered copy (of the references: the objects are shared, as NumPy's)
 export function objCopy(a: ObjArray): ObjArray {
@@ -6057,7 +6091,7 @@ newBuiltinModule("_numpy", (m) => {
   Ty.getset(A, "shape", (a: NDArray) => tuple(a.shape.map(intOf)), (a: NDArray, v: any) => {
     const dims = shapeBig(v);
     const noCopy = (): NDArray => raise(T.AttributeError, "Incompatible shape for in-place modification. Use `.reshape()` to make a copy with the desired shape.");
-    const r = reshapeNp(a, reshapeCheck(a.shape, a.dt.itemsize, dims), "C", 0, noCopy, true);
+    const r = reshapeNp(a, reshapeCheck(a.shape, a.dt.itemsize, dims), "C", 0, noCopy, true, dims);
     a.shape = r.shape;
     a.strides = r.strides;
   });
@@ -6677,12 +6711,13 @@ newBuiltinModule("_numpy", (m) => {
   fn("reshape", (a: any, shape: any, order: any = "C", copyMode: any = 0) => {
     const o = String(order), c = Number(copyMode);
     const dims = shapeBig(shape);
-    if (a instanceof StrArray) return strView(reshapeNp(N(a), reshapeCheck(a.shape, a.dt.itemsize, dims), o, c, (x) => N(strCopy(strView(x))), true));
-    if (a instanceof ObjArray) return objView(reshapeNp(NO(a), reshapeCheck(a.shape, a.dt.itemsize, dims), o, c, (x) => NO(objCopy(objView(x))), true));
+    if (a instanceof StrArray) return strView(reshapeNp(N(a), reshapeCheck(a.shape, a.dt.itemsize, dims), o, c, (x) => N(strCopy(strView(x))), true, dims));
+    if (a instanceof ObjArray) return objView(reshapeNp(NO(a), reshapeCheck(a.shape, a.dt.itemsize, dims), o, c, (x) => NO(objCopy(objView(x))), true, dims));
     const x = asarray(a);
-    return reshapeNp(x, reshapeCheck(x.shape, x.dt.itemsize, dims), o, c, undefined, true);
+    return reshapeNp(x, reshapeCheck(x.shape, x.dt.itemsize, dims), o, c, undefined, true, dims);
   });
   fn("transpose", (a: any, axes: any = null) => tr(a instanceof StrArray || a instanceof ObjArray ? a : asarray(a), axes === null ? null : permArg(axes)));
+  fn("diagonal_view", (a: any, i: any, j: any) => (isS(a) ? strView(diagView(N(a), Number(i), Number(j))) : isO(a) ? objView(diagView(NO(a), Number(i), Number(j))) : diagView(asarray(a), Number(i), Number(j))));
   fn("ravel", (a: any) => (a instanceof StrArray ? strReshape(a, [a.size]) : a instanceof ObjArray ? objReshape(a, [a.size]) : ravel(asarray(a))));
   fn("copy", (a: any) => (a instanceof StrArray ? strCopy(a) : a instanceof ObjArray ? objCopy(a) : copy(asarray(a))));
   // raw bytes in and out (little-endian, or '>' dtypes byte-swapped)
@@ -6729,6 +6764,8 @@ newBuiltinModule("_numpy", (m) => {
     // exactly (admitWide), never rounded)
     if (isWide(dt)) {
       const out = empty([n], dt);
+      // (an array over the buffer: its stride the itemsize, even with no elements, as NumPy's; not a fresh array's 0)
+      out.strides = [1];
       const dv = new DataView(raw.buffer, raw.byteOffset + off, n * isz);
       for (let i = 0; i < n; i++) out.data[i] = admitWide(dt.name === "int64" ? dv.getBigInt64(8 * i, !big) : dv.getBigUint64(8 * i, !big), dt);
       return fromBytes(out, buffer);
