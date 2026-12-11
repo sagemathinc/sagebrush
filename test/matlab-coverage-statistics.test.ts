@@ -69,3 +69,11 @@ test("histcounts near realmax: 8 bins over [0 2^1023] and [-realmax realmax] kee
   ].join("\n"))).map((l) => l.trim());
   assert.deepEqual(out, ["1.0000    0.5000    0.8750    8.0000", "1.0000   -0.5000         0    0.5000"], out.join("\n"));
 });
+
+test("histcounts: equal bins are a + (b - a)*i/n correctly rounded, so an exact edge near realmax stays exact (Codex train review on #12256)", () => {
+  const out = lines(run([
+    "q=2^1017; [N,E,B]=histcounts(0,'BinLimits',q*[-117 26],'NumBins',11); disp([E(10)==0 N(10) B])",
+    "[N,E]=histcounts(0.3,'BinLimits',[0 1],'NumBins',10); disp([E(4)==0.3 N(4)])",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, ["1     1    10", "1     1"], out.join("\n"));
+});

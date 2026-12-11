@@ -1518,21 +1518,19 @@ def _hist_edges(data, nbins=None, method="auto", limits=None, width=None, name="
     if limits is not None:
         a, b = limits
         if nbins is not None:
-            if math.isfinite((b - a) * nbins):
+            # (equal bins: each edge is a + (b - a)*i/n correctly rounded, computed exactly on the limits' integer
+            # ratios, so an edge that is exactly representable is exact and no intermediate overflows near realmax;
+            # the scaled forms, b/2 - a/2 doubled back, rounded twice and moved 0 off q*[-117 26]'s 10th edge,
+            # Codex train review on #12256. Python's int / int is correctly rounded, and the edge lies between the
+            # finite limits, so it is finite)
+            if nbins < 1 or not (math.isfinite(a) and math.isfinite(b)):
                 return [a + (b - a) * i / nbins for i in range(nbins)] + [b]
-            # ((b - a) * i overflows near realmax, histcounts(2^1023, 'BinLimits', [0 2^1023], 'NumBins', 4))
-            # (the width halved, b/2 - a/2, is finite; each step of it doubled back is at most b - a's own size,
-            # and a itself starts every edge: an exact edge stays exact, 0 in q*[-6 9], and a tiny positive lower
-            # limit is not rounded to 0 as scaling the limits would round it, Codex final round on #9254)
-            half = b / 2 - a / 2
-
-            def step(i):
-                # (half*i/n when half*i is finite, which keeps an exact edge exact; else half*(i/n): past the midpoint
-                # half*i overflows, 8 bins over [0 2^1023], TESTS on #9254)
-                t = half * i
-                return t / nbins if math.isfinite(t) else half * (i / nbins)
-            # (a + t + t, each partial sum between the limits, never 2*t, which can overflow)
-            return [(a + step(i)) + step(i) for i in range(nbins)] + [b]
+            pa, qa = float(a).as_integer_ratio()
+            pb, qb = float(b).as_integer_ratio()
+            d = max(qa, qb)
+            ia, ib = pa * (d // qa), pb * (d // qb)
+            den = d * nbins
+            return [a] + [(ia * nbins + (ib - ia) * i) / den for i in range(1, nbins)] + [b]
         if width is not None and width > 0:
             k = (b - a) / width
             if abs(k - round(k)) < 1e-9 * max(1.0, abs(k)) and round(k) >= 1:
