@@ -25,6 +25,7 @@ function clock() {
   let t = 1_000_000, id = 0;
   const due = new Map();
   return {
+    jump(ms) { t += ms; }, // (time passes, no timer has fired yet)
     now: () => t,
     timers: { setTimeout: (f, ms) => { due.set(++id, { f, at: t + ms }); return id; }, clearTimeout: (i) => due.delete(i) },
     async advance(ms) {
@@ -55,6 +56,7 @@ function fakeServer({ maxPayload = 8_000_000, refuse = null, prefix = "_INBOX.pa
       off(ev, cb) { if (!cb) handlers.delete(ev); else handlers.get(ev)?.delete(cb); },
       async emitWithAck(ev, ...a) { await tick(); return S.onEmit(ev, ...a); },
       disconnect() { S.socket.connected = false; S.log.push("disconnect"); },
+      connect() { S.connects = (S.connects ?? 0) + 1; S.socket.connected = true; },
     },
     emit(ev, ...a) { for (const cb of [...(handlers.get(ev) ?? [])]) cb(...a); },
     has: (ev) => (handlers.get(ev)?.size ?? 0) > 0,
@@ -67,7 +69,7 @@ function fakeServer({ maxPayload = 8_000_000, refuse = null, prefix = "_INBOX.pa
     incoming: new Map(),
     onEmit(ev, a) {
       S.log.push(ev);
-      if (ev === "subscribe") { S.subs.push(a); return a.subject.startsWith(prefix) ? { status: "added" } : { error: "forbidden", code: 403 }; }
+      if (ev === "subscribe") { S.subs.push(a); if (S.holdSubscribe) return S.holdSubscribe; return a.subject.startsWith(prefix) ? { status: "added" } : { error: "forbidden", code: 403 }; }
       if (ev === "wait-for-interest") { S.waits++; S.serving = true; return true; }
       if (ev === "publish") {
         S.publishes.push(a);
@@ -99,6 +101,7 @@ function fakeServer({ maxPayload = 8_000_000, refuse = null, prefix = "_INBOX.pa
       else { raw = encode(r.value); headers = undefined; }
       const id = "R" + Math.random().toString(36).slice(2, 8);
       let chunks = [];
+      if (raw.length === 0) chunks.push([id, 0, 1, 0, new ArrayBuffer(0), headers, undefined, { account_id: "a" }]); // (an empty body)
       for (let i = 0, seq = 0; i < raw.length; i += S.replyChunk, seq++) {
         const done = i + S.replyChunk >= raw.length ? 1 : 0;
         // (a browser receives an ArrayBuffer)
@@ -246,6 +249,121 @@ async function wired(opts = {}, wireOpts = {}) {
   const e = await soon(part);
   ok(e?.code === "OFFLINE" && e.sent === false, "a disconnect fails a partly published request at once: OFFLINE, sent false", e && { code: e.code, sent: e.sent });
   ok((await soon(whole))?.code === "still pending", "...while a fully published one keeps waiting for its reply across the reconnect");
+  wire.close();
+}
+
+// ==== Codex round 1 (#11161)
+// (1) nothing is published on a connection that dropped, or before its inbox subscription is acked; an abort before
+//     the request is sent is OFFLINE, sent false
+{
+  const { S, wire } = await wired();
+  S.socket.connected = false; // (the transport dropped; socket.io hasn't said "disconnect" yet)
+  const e = await soon(pend(wire.request("fs.project-p", "writeFile", ["n", { data: new Uint8Array(3), create: true }])));
+  ok(e?.code === "OFFLINE" && e.sent === false && S.publishes.length === 0, "R1-1: a request on a dropped transport isn't published (socket.io would buffer it for the next connection): OFFLINE, sent false", e && { code: e.code, sent: e.sent, pubs: S.publishes.length });
+  S.socket.connected = true;
+  S.socket.sendBuffer = [{ type: 2, data: ["publish", ["fs.project-p", "old", 0, 1, 0, new Uint8Array(1)]] }]; // (what socket.io buffered)
+  S.emit("disconnect", "transport close"); await settle();
+  ok(S.socket.sendBuffer.length === 0, "R1-1: on a disconnect, packets socket.io buffered for the next connection are dropped");
+  let release; S.holdSubscribe = new Promise((r) => { release = r; });
+  const ac = new AbortController();
+  const p = pend(wire.request("fs.project-p", "writeFile", ["m", { data: new Uint8Array(3), create: true }], { signal: ac.signal }));
+  S.connect(); await settle(); // (re-sent info; the subscription not acked yet)
+  ok(S.publishes.length === 0, "R1-1: before the new connection's inbox subscription is acked, nothing is published");
+  ac.abort();
+  const e2 = await soon(p);
+  S.holdSubscribe = null; release({ status: "added" }); await settle();
+  ok(e2?.code === "OFFLINE" && e2.sent === false && S.publishes.length === 0, "R1-1: aborted before it was sent: OFFLINE, sent false, and it never publishes after the reconnect", e2 && { code: e2.code, sent: e2.sent, pubs: S.publishes.length });
+  wire.close();
+}
+// (2) the deadline is checked right before publishing: past it, nothing goes out
+{
+  const S = fakeServer(); const c = clock();
+  const wire = connectWire({ socket: S.socket, connectUrl: "https://h.example.test/", token: "t", timers: c.timers, now: c.now });
+  const p = pend(wire.request("fs.project-p", "writeFile", ["n", { data: new Uint8Array(3), create: true }], { timeoutMs: 10 }));
+  c.jump(11); // (the clock passes the deadline before the sign-in completes and before the timer runs)
+  S.connect(); await settle();
+  const e = await soon(p);
+  ok(e?.code === "OFFLINE" && e.sent === false && S.publishes.length === 0, "R1-2: past the deadline before the first publish: OFFLINE, sent false, zero publishes", e && { code: e.code, pubs: S.publishes.length });
+  wire.close();
+}
+// (3) count 0 on ANY chunk: wait for interest once, then the whole message again under a new id
+{
+  const { S, wire } = await wired({ maxPayload: 101_000 });
+  S.handler = () => ({ value: "done" });
+  let first = true;
+  S.publishAck = (v) => (v[2] === 0 && first ? ((first = false), { count: 0 }) : null);
+  const v = await soon(wire.request("fs.project-p", "writeFile", ["a", { data: new Uint8Array(1500), sha256: "s" }]));
+  const ids = [...new Set(S.publishes.map((x) => x[1]))];
+  ok(v === "done" && S.log.filter((x) => x === "wait-for-interest").length === 1 && ids.length === 2 && S.publishes.filter((x) => x[1] === ids[1]).length === 2, "R1-3: count 0 on the first chunk: wait for interest once, then the WHOLE message again under a new id, and it succeeds", { v, ids: ids.length, log: S.log });
+  wire.close();
+}
+// (4) a sign-in refusal is sticky across the disconnect that follows it
+{
+  const { S, wire } = await wired({ refuse: "TOKEN_EXPIRED" });
+  S.emit("disconnect", "io server disconnect"); await settle();
+  const r = await soon(wire.ready());
+  const e = await soon(pend(wire.request("fs.project-p", "exists", ["a"])));
+  ok(r?.code === "TOKEN_EXPIRED" && e?.code === "TOKEN_EXPIRED" && e.sent === false && !S.connects, "R1-4: after a TOKEN_EXPIRED refusal and its disconnect, ready() and requests still get TOKEN_EXPIRED (sent false), and no reconnect is tried", { r: r?.code, e: e?.code, connects: S.connects });
+  wire.close();
+}
+// (5) abort or close during an admission backoff ends the call at once: OFFLINE, sent false
+{
+  const { S, wire } = await wired();
+  S.handler = () => ({ error: "busy", code: 429, attrs: { retry_after_ms: 350 } });
+  const ac = new AbortController();
+  const p = pend(wire.request("fs.project-p", "exists", ["a"], { signal: ac.signal }));
+  await settle(); ac.abort();
+  const e = await soon(p);
+  ok(e?.code === "OFFLINE" && e.sent === false && wire._held?.().backoffs === 0, "R1-5: an abort during the admission backoff: OFFLINE at once, sent false", e && { code: e.code, sent: e.sent });
+  const q = pend(wire.request("fs.project-p", "exists", ["a"]));
+  await settle(); wire.close();
+  const e2 = await soon(q);
+  ok(e2?.code === "OFFLINE" && e2.sent === false, "R1-5: close() during the admission backoff: OFFLINE at once, sent false", e2 && { code: e2.code, sent: e2.sent });
+}
+// (6) a leading U+FEFF in a string is kept
+{
+  ok(decode(encode("﻿budget.txt")) === "﻿budget.txt" && decode(encode("budget.txt")) === "budget.txt", "R1-6: msgpack keeps a leading U+FEFF (a file name starting with it is a different name)");
+  const { S, wire } = await wired();
+  S.handler = () => ({ value: [{ name: "﻿budget.txt", type: 1 }, { name: "budget.txt", type: 1 }] });
+  const names = (await soon(fsCalls(wire, "p").readdir(""))).map?.((d) => d.name);
+  ok(names?.length === 2 && names[0] !== names[1] && names[0] === "﻿budget.txt", "R1-6: a listing with \\uFEFFbudget.txt and budget.txt gives two distinct names", names);
+  wire.close();
+}
+// (7) requests that time out while waiting for sign-in hold nothing afterwards
+{
+  const S = fakeServer(); const c = clock();
+  const wire = connectWire({ socket: S.socket, connectUrl: "https://h.example.test/", token: "t", timers: c.timers, now: c.now });
+  const ps = [1, 2, 3].map(() => pend(wire.request("fs.project-p", "writeFile", ["n", { data: new Uint8Array(1_000_000), create: true }], { timeoutMs: 100 })));
+  await settle(); await c.advance(100);
+  const es = await Promise.all(ps.map(soon));
+  const held = wire._held?.();
+  ok(es.every((e) => e?.code === "OFFLINE" && e.sent === false) && held?.waiters === 0 && held?.pending === 0, "R1-7: requests that time out waiting for sign-in: OFFLINE, and the client holds no waiter (nor its payload) afterwards", held);
+  wire.close();
+}
+// (8) a partial reply is freed at 120 s, even if nothing else arrives
+{
+  const { S, c, wire } = await wired();
+  S.handler = () => ({ value: new Uint8Array(30) }); S.replyChunk = 10;
+  S.mangle = (ch) => [ch[0]];
+  const p = pend(wire.request("fs.project-p", "readFile", ["x"], { timeoutMs: 600_000 }));
+  await settle();
+  const before = wire._held?.().incoming;
+  await c.advance(121_000);
+  ok(before === 1 && wire._held?.().incoming === 0, "R1-8: a partial reply's chunks are freed at 120 s with nothing else arriving", { before, after: wire._held?.().incoming });
+  void p;
+  wire.close();
+}
+// (backlog) an empty reply body is an error, not null; the lease: a server disconnect after sign-in reconnects
+{
+  const { S, wire } = await wired();
+  S.handler = () => ({ raw: new Uint8Array(0) });
+  const e = await soon(pend(wire.request("fs.project-p", "exists", ["a"])));
+  ok(e?.code === "PROTOCOL", "R1-backlog: a reply with an empty body (no error header) is an error, not null", e && { code: e.code });
+  S.emit("disconnect", "io server disconnect"); await settle();
+  ok(S.connects === 1, "R1-backlog: the lease: a server disconnect after a sign-in reconnects (the handshake reads the renewed token)", S.connects);
+  S.connect(); await settle();
+  S.handler = () => ({ value: "again" });
+  ok((await soon(wire.request("fs.project-p", "exists", ["a"]))) === "again" && S.subs.length === 2 && S.subs[1].subject === S.subs[0].subject, "R1-backlog: ...and after the re-sent info, the same inbox again and requests work");
   wire.close();
 }
 

@@ -17,7 +17,8 @@
 /** @typedef {null | boolean | number | bigint | string | Uint8Array | Date | MsgValue[] | {[key: string]: MsgValue}} MsgValue */
 
 const enc = new globalThis.TextEncoder();
-const dec = new globalThis.TextDecoder("utf-8", { fatal: true });
+// (ignoreBOM: a leading U+FEFF is part of the string, e.g. a file name, never stripped)
+const dec = new globalThis.TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const TWO32 = 0x100000000;
 
 /**

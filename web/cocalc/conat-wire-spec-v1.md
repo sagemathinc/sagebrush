@@ -1,8 +1,10 @@
 # Sagebrush page <-> CoCalc fs: wire spec v1 (Dec 11 2026)
 
 Provenance: written by CoCalc's side of the pilot from cocalc-ai @ 88f576c170 (`src/packages/conat`) and sent to
-Sagebrush on Dec 11 2026, sha256 prefix 528ad0ca12f6bbbb (of the text as sent). Kept here verbatim (below the rule)
-as the contract `web/cocalc/conat-wire.js` implements. Items marked **[PAGE, allowlist PR]** land in CoCalc's
+Sagebrush on Dec 11 2026. The text below the rule is the spec as bundled here: its sha256 (the UTF-8 body after the
+rule's line) is b24e7dfbf9313cb115e2391f77ecb530ef2430e1727a461fb573c2015a2ebe30. As relayed, the message's own digest had the prefix 528ad0ca12f6bbbb; the two differ
+because the relay reformatted it (the sender's attribution line removed, markdown layout). The content is the
+contract `web/cocalc/conat-wire.js` implements. Items marked **[PAGE, allowlist PR]** land in CoCalc's
 allowlist PR (target Dec 12) and are pinned there; later changes come as a new spec version.
 
 ---

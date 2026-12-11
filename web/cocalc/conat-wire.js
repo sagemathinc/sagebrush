@@ -93,33 +93,42 @@ export function connectWire(o) {
   status("connecting");
 
   let closed = false, info = null, inbox = null, inboxPrefix = null, gen = 0;
-  /** @type {{promise: Promise<any>, resolve: Function, reject: Function, settled: boolean}} */
-  let readyP = deferred();
+  // (signed in: this connection's inbox subscription was acked; nothing is published before that, §2)
+  let signedIn = false, everSignedIn = false;
+  // (a sign-in refusal (§1 user.error) is sticky: every later ready() and request gets it, until a new sign-in)
+  let refusal = null;
+  /** waiters for sign-in (ready() calls and requests not yet sending): {ok, fail}; removed when they settle */
+  const waiters = new Set();
   /** pending requests by reply subject */
   const pending = new Map();
   /** partial replies by message id: {chunks, last, at} */
   const incoming = new Map();
+  /** admission backoffs in progress: {cancel} (abort and close end them at once) */
+  const backoffs = new Set();
+  let sweepTimer = null;
+
+  const wake = () => { for (const w of [...waiters]) w.ok(info); };
+  const failWaiters = (e) => { for (const w of [...waiters]) w.fail(e); };
 
   // §1 "info": ack first, then read it; a refusal carries user.error and user.code (the server then disconnects)
   const onInfo = async (data, ack) => {
     try { if (typeof ack === "function") ack(); } catch { /* (an ack that throws changes nothing here) */ }
     if (closed) return;
     const g = ++gen;
+    signedIn = false;
     const user = data?.user;
     if (user?.error) {
-      const e = new WireError(user.code ?? "AUTH", String(user.error), { sent: false });
-      if (!readyP.settled) readyP.reject(e); else (readyP = deferred(), readyP.reject(e));
-      readyP.promise.catch(() => {});
+      refusal = new WireError(user.code ?? "AUTH", String(user.error), { sent: false });
+      failWaiters(refusal);
       status("disconnected");
       return;
     }
     const prefix = user?.page_reply_prefix;
     if (typeof prefix !== "string" || !prefix) {
-      const e = new WireError("PROTOCOL", "the host gave no reply prefix for this page", { sent: false });
-      if (!readyP.settled) readyP.reject(e);
+      refusal = new WireError("PROTOCOL", "the host gave no reply prefix for this page", { sent: false });
+      failWaiters(refusal);
       return;
     }
-    info = data;
     // (§2: the prefix is stable for the session (the host derives it from the token's sid), so the SAME inbox is
     //  re-subscribed after a reconnect, and a request in flight still gets its reply. A different prefix is a new
     //  session: the old inbox is dropped, and what was pending on it fails as an unknown outcome.)
@@ -135,26 +144,44 @@ export function connectWire(o) {
     try { ackSub = await socket.emitWithAck("subscribe", { subject: `${inbox}.*`, queue: rid() }); } catch (err) { ackSub = { error: String(err?.message ?? err), code: "OFFLINE" }; }
     if (g !== gen || closed) return;
     if (ackSub?.error || (ackSub?.status !== "added" && ackSub?.status !== "already-added")) {
-      const e = new WireError(ackSub?.code ?? "SUBSCRIBE", String(ackSub?.error ?? "the inbox subscription was refused"), { sent: false });
-      if (!readyP.settled) readyP.reject(e);
-      readyP.promise.catch(() => {});
+      refusal = new WireError(ackSub?.code ?? "SUBSCRIBE", String(ackSub?.error ?? "the inbox subscription was refused"), { sent: false });
+      failWaiters(refusal);
       return;
     }
-    if (readyP.settled) readyP = deferred();
-    readyP.resolve(info);
+    info = data; refusal = null; signedIn = true; everSignedIn = true;
     status("connected");
+    wake();
   };
-  const onDisconnect = () => {
+  const onDisconnect = (reason) => {
     if (closed) return;
     gen++;
-    if (readyP.settled) { readyP = deferred(); }
+    signedIn = false;
+    // (packets socket.io buffered while disconnected would go out on the next connection before its inbox is
+    //  subscribed: dropped, so nothing is ever published before the subscription is acked, §2)
+    if (Array.isArray(socket.sendBuffer)) socket.sendBuffer.length = 0;
     status("disconnected");
     // (a request whose whole message wasn't published can't have run: it fails now, OFFLINE. One fully published
     //  keeps waiting: the responder retries its reply once we're back, so only its own deadline ends it.)
     for (const req of [...pending.values()]) if (!req.sentWhole()) req.lost("disconnected before the request was sent");
+    // (the lease: the host disconnects when the page token expires; socket.io doesn't reconnect after a server
+    //  disconnect, so reconnect here, and the handshake reads the renewed token from the getter. Never after a
+    //  sign-in refusal: that stays until the caller makes a new connection.)
+    if (reason === "io server disconnect" && everSignedIn && !refusal && typeof socket.connect === "function") {
+      try { socket.connect(); } catch { /* (the next attempt is the caller's) */ }
+    }
   };
 
   // §4: reassemble per message id; deliver the first complete message for its reply subject
+  const sweep = () => {
+    const t = now();
+    for (const [k, p] of incoming) if (t - p.at > PARTIAL_MAX_MS) incoming.delete(k);
+    if (sweepTimer != null) { timers.clearTimeout(sweepTimer); sweepTimer = null; }
+    // (a partial message is freed at 120 s even if nothing else arrives)
+    if (incoming.size && !closed) {
+      const oldest = Math.min(...[...incoming.values()].map((p) => p.at));
+      sweepTimer = timers.setTimeout(sweep, Math.max(0, oldest + PARTIAL_MAX_MS + 1 - t));
+    }
+  };
   const onDelivery = (msg) => {
     const subject = msg?.subject, data = msg?.data;
     if (!Array.isArray(data)) return;
@@ -167,11 +194,12 @@ export function connectWire(o) {
       p = { chunks: [], last: -1, at: t };
       incoming.set(id, p);
     }
-    if (seq !== p.last + 1) { incoming.delete(id); return; } // (out of order: the whole message is dropped)
+    if (seq !== p.last + 1) { incoming.delete(id); sweep(); return; } // (out of order: the whole message is dropped)
     p.last = seq;
     p.chunks.push(buffer instanceof ArrayBuffer ? new Uint8Array(buffer) : buffer);
-    if (!done) return;
+    if (!done) { sweep(); return; }
     incoming.delete(id);
+    sweep();
     const req = pending.get(subject);
     if (!req) return;
     req.answer({ encoding, raw: concat(p.chunks), headers });
@@ -180,7 +208,42 @@ export function connectWire(o) {
   socket.on("info", onInfo);
   socket.on("disconnect", onDisconnect);
 
-  const sleep = (ms) => new Promise((r) => timers.setTimeout(r, ms));
+  /** Wait until signed in, or until `until` (ms) / abort / close; resolves true, or rejects with the reason. */
+  function signedInBy(until, signal) {
+    if (closed) return Promise.reject(new WireError("OFFLINE", "closed", { sent: false }));
+    if (refusal) return Promise.reject(refusal);
+    if (signedIn) return Promise.resolve(true);
+    return new Promise((resolve, reject) => {
+      let timer = null;
+      const w = {
+        ok: () => { done(); resolve(true); },
+        fail: (e) => { done(); reject(e); },
+      };
+      const onAbort = () => w.fail(new WireError("OFFLINE", "aborted", { sent: false }));
+      // (settled any way: removed, so nothing keeps the request's payload alive)
+      const done = () => { waiters.delete(w); if (timer != null) timers.clearTimeout(timer); signal?.removeEventListener?.("abort", onAbort); };
+      waiters.add(w);
+      if (until != null) timer = timers.setTimeout(() => w.fail(new WireError("OFFLINE", "not signed in in time", { sent: false })), Math.max(0, until - now()));
+      if (signal?.aborted) return onAbort();
+      signal?.addEventListener?.("abort", onAbort, { once: true });
+    });
+  }
+
+  /** An admission backoff that abort and close end at once (the service refused admission: nothing ran). */
+  function backoff(ms, signal) {
+    return new Promise((resolve, reject) => {
+      let timer = null;
+      const b = {
+        cancel: (why) => { finish(); reject(new WireError("OFFLINE", why, { sent: false })); },
+      };
+      const onAbort = () => b.cancel("aborted");
+      const finish = () => { backoffs.delete(b); if (timer != null) timers.clearTimeout(timer); signal?.removeEventListener?.("abort", onAbort); };
+      if (signal?.aborted) return b.cancel("aborted");
+      backoffs.add(b);
+      signal?.addEventListener?.("abort", onAbort, { once: true });
+      timer = timers.setTimeout(() => { finish(); resolve(); }, ms);
+    });
+  }
 
   /**
    * One request: the message published in chunks, the reply awaited on this connection's inbox.
@@ -201,12 +264,14 @@ export function connectWire(o) {
       try {
         return await once(subject, raw, deadline, opts.signal);
       } catch (e) {
-        // (§4 busy: an admission refusal ran nothing, so it is retried, at most 3 times, never past the deadline)
+        // (§4 busy: an admission refusal ran nothing, so it is retried, at most 3 times, never past the deadline;
+        //  an abort or close during the wait ends it at once, OFFLINE)
         const retryMs = Number(e?.retry_after_ms);
         if ((e?.code === 429 || e?.code === "429") && e?.admission && attempt < ADMISSION_RETRIES && Number.isFinite(retryMs)) {
           const wait = Math.min(5000, retryMs * (attempt + 1)) + Math.floor(random() * 250);
           if (now() + wait >= deadline) throw e;
-          await sleep(wait);
+          if (closed) throw new WireError("OFFLINE", "closed", { sent: false });
+          await backoff(wait, opts.signal);
           continue;
         }
         throw e;
@@ -231,29 +296,34 @@ export function connectWire(o) {
         : new WireError("OFFLINE", why, { sent: false }));
       const onAbort = () => lost("aborted");
       if (signal?.aborted) return lost("aborted");
+      if (now() >= deadline) return lost("past the deadline");
       signal?.addEventListener?.("abort", onAbort, { once: true });
       timer = timers.setTimeout(() => lost("no answer in time"), Math.max(0, deadline - now()));
       const answer = ({ encoding, raw: body, headers }) => {
         if (headers?.error) return finish(reject, errorOf(headers));
         if (encoding !== 0) return finish(reject, new WireError("PROTOCOL", `unsupported encoding ${encoding}`, { sent: true }));
-        try { finish(resolve, body.length ? decode(body) : null); } catch (err) { finish(reject, new WireError("PROTOCOL", String(err?.message ?? err), { sent: true })); }
+        // (an empty body isn't a value: a nil reply is the one byte c0)
+        if (!body?.length) return finish(reject, new WireError("PROTOCOL", "an empty reply", { sent: true }));
+        try { finish(resolve, decode(body)); } catch (err) { finish(reject, new WireError("PROTOCOL", String(err?.message ?? err), { sent: true })); }
       };
+      // (may this request publish now? signed in on this very connection, not finished, not past the deadline)
+      const mayPublish = (g) => !finished && !closed && signedIn && g === gen && socket.connected !== false && now() < deadline;
       (async () => {
-        try {
-          await Promise.race([readyP.promise, new Promise((_, rej) => { if (closed) rej(new WireError("OFFLINE", "closed", { sent: false })); })]);
-        } catch (e) { return finish(reject, e instanceof WireError ? Object.assign(e, { sent: false }) : new WireError("OFFLINE", String(e?.message ?? e), { sent: false })); }
+        try { await signedInBy(deadline, signal); } catch (e) { return finish(reject, e instanceof WireError ? e : new WireError("OFFLINE", String(e?.message ?? e), { sent: false })); }
         if (finished) return;
-        if (closed) return lost("closed");
+        const g = gen;
+        if (!mayPublish(g)) return lost("not signed in on this connection, or past the deadline");
         reply = `${inbox}.${rid()}`;
-        const req = { answer, lost, sentWhole: () => sentWhole };
-        pending.set(reply, req);
-        // §3: chunks in order, one acked publish each; the reply header only on the last chunk
+        pending.set(reply, { answer, lost, sentWhole: () => sentWhole });
+        // §3: chunks in order, one acked publish each; the reply header only on the last chunk. Each publish() is the
+        // WHOLE message under a NEW id: a retry never reuses an id, so an earlier partial attempt (refused, e.g. a
+        // publish-ack 429, surfaced with its retryMs and not retried here) never combines with it at the receiver.
         const size = Math.max(1000, (info?.max_payload ?? 1_000_000) - 100_000);
         const publish = async () => {
           const id = rid();
-          let first = null;
           for (let i = 0, seq = 0; i < raw.length; i += size, seq++) {
             if (finished) return { stop: true };
+            if (!mayPublish(g)) { sentWhole = false; return { error: new WireError("OFFLINE", now() >= deadline ? "past the deadline" : "the connection changed before the request was sent", { sent: false }) }; }
             const done = i + size >= raw.length ? 1 : 0;
             const v = [subject, id, seq, done, 0, raw.slice(i, i + size)];
             if (done) { v.push({ "CN-Reply": reply }); sentWhole = true; }
@@ -264,20 +334,18 @@ export function connectWire(o) {
               sentWhole = false;
               return { error: new WireError(ack.code ?? "PUBLISH", String(ack.error), { sent: false, ...(Number.isFinite(ack.retryMs) ? { retry_after_ms: ack.retryMs } : {}) }) };
             }
-            if (first == null) first = ack;
-            if (done) return { count: ack?.count ?? first?.count };
+            // (§3: count 0 on ANY chunk: nobody is serving the subject; this attempt stops here)
+            if (ack?.count === 0) { sentWhole = false; return { count: 0 }; }
+            if (done) return { count: ack?.count };
           }
           return { count: 0 };
         };
-        // (each publish() is the WHOLE message under a NEW id: a retry never reuses an id, so a partial earlier attempt
-        //  (refused, e.g. a publish-ack 429, which is surfaced with its retryMs and not retried here) can never
-        //  combine with it at the receiver, which drops incomplete messages)
         let r = await publish();
         if (r.stop || finished) return;
         if (r.error) return finish(reject, r.error);
         if (r.count === 0) {
-          // (§3: nobody serves the subject yet: wait for interest once, then publish again; else 503)
-          sentWhole = false;
+          // (§3: nobody serves the subject yet: wait for interest once, then publish the whole message again, under a
+          //  new id; else 503)
           let w;
           try { w = await socket.emitWithAck("wait-for-interest", { subject, timeout: Math.min(WAIT_FOR_INTEREST_MS, Math.max(0, deadline - now())) }); } catch { w = false; }
           if (finished) return;
@@ -292,11 +360,13 @@ export function connectWire(o) {
   }
 
   return {
-    /** @returns {Promise<object>} the server's info, once signed in and subscribed */
-    ready: () => readyP.promise,
+    /** @returns {Promise<object>} the server's info, once signed in and subscribed (a sign-in refusal rejects, sticky) */
+    ready: () => signedInBy(null).then(() => info),
     request,
     /** @returns {object | null} */
     info: () => info,
+    /** For tests: what the client is holding (pending requests, sign-in waiters, partial replies, backoffs). */
+    _held: () => ({ pending: pending.size, waiters: waiters.size, incoming: incoming.size, backoffs: backoffs.size }),
     /** Close: every call in flight ends now (sent whole: UNKNOWN_OUTCOME; not yet: OFFLINE). */
     close() {
       if (closed) return;
@@ -304,8 +374,9 @@ export function connectWire(o) {
       for (const req of [...pending.values()]) req.lost("closed");
       pending.clear();
       incoming.clear();
-      if (!readyP.settled) readyP.reject(new WireError("OFFLINE", "closed", { sent: false }));
-      readyP.promise.catch(() => {});
+      if (sweepTimer != null) { timers.clearTimeout(sweepTimer); sweepTimer = null; }
+      failWaiters(new WireError("OFFLINE", "closed", { sent: false }));
+      for (const b of [...backoffs]) b.cancel("closed");
       socket.off("info", onInfo);
       socket.off("disconnect", onDisconnect);
       if (inbox) socket.off(`${inbox}.*`, onDelivery);
@@ -326,16 +397,6 @@ export function errorOf(headers) {
   // (an admission refusal: 429 with retry_after_ms; the call didn't run)
   if ((e.code === 429 || e.code === "429") && e.retry_after_ms != null) e.admission = true;
   return e;
-}
-
-function deferred() {
-  const d = { settled: false };
-  d.promise = new Promise((res, rej) => {
-    d.resolve = (v) => { if (!d.settled) { d.settled = true; res(v); } };
-    d.reject = (e) => { if (!d.settled) { d.settled = true; rej(e); } };
-  });
-  d.promise.catch(() => {}); // (a refusal nobody waited for isn't an unhandled rejection; ready() still rejects)
-  return d;
 }
 
 function concat(chunks) {
