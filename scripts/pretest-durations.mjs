@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 // GitHub's own job durations for the pretest shard plan (ci/pretest/controller.mjs planShards): the median minutes of
 // each ci.yml job's runs (one per matrix combination), from the last WINDOW successful ci.yml runs on any event, written
-// to ci/pretest/durations.json with the window it came from, and each job's timeout in this checkout's ci.yml (the
-// largest of the short and long tiers' plans), so planShards can tell a job whose timeout a later PR raised.  Refreshed
-// by running this from an up-to-date master, never edited by hand (@sagebrush, Dec 8).  Needs gh, signed in (the Actions API's job lists).
+// to ci/pretest/durations.json with the window it came from, and each job's timeout its samples ran under (the smallest
+// in the ci.yml of the window's runs, short and long tiers), so planShards can tell a job whose timeout a later PR
+// raised.  Refreshed by running this, never edited by hand (@sagebrush, Dec 8).  Needs gh, signed in (the Actions API's job lists).
 //
 //   node scripts/pretest-durations.mjs [--window 40] [--out ci/pretest/durations.json]
 import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const REPO = "sagemathinc/sagebrush";
@@ -52,12 +54,27 @@ export function durations(runs, { window = WINDOW, now = () => new Date(), timeo
   };
 }
 
-// Each job's timeout in the given ci-local.py --list-json plans: the largest, for a job in more than one (a tier may give
-// it a longer one).  -> {job: minutes}
+// Each job's timeout in the given ci-local.py --list-json plans: the smallest, for a job in more than one (the window's
+// samples may have run under any of them: a tier's or an older ci.yml's shorter one), so a timeout raised past any of
+// them is seen.  -> {job: minutes} (no prototype: a job may be named "constructor")
 export function planTimeouts(plans) {
-  const t = {};
-  for (const p of plans) for (const j of p.jobs ?? []) if (Number.isFinite(j.timeout_minutes)) t[j.name] = Math.max(t[j.name] ?? 0, j.timeout_minutes);
+  const t = Object.create(null);
+  for (const p of plans) for (const j of p.jobs ?? []) if (Number.isFinite(j.timeout_minutes)) t[j.name] = Math.min(t[j.name] ?? Infinity, j.timeout_minutes);
   return t;
+}
+
+// The timeouts the window's samples ran under: every ci.yml its runs ran (each distinct head_sha's, workflowAt(sha) ->
+// the file's text), planned by plan(text, long) for both tiers.  A run without its sha, or a ci.yml that can't be read
+// or planned, throws: nothing is recorded that the samples didn't run under.
+export function windowTimeouts(runs, { workflowAt, plan }) {
+  const shas = [...new Set(runs.map((r) => r.head_sha))];
+  if (shas.some((h) => typeof h !== "string" || !/^[0-9a-f]{40}$/.test(h))) throw new Error("a run in the window has no head_sha");
+  const plans = [];
+  for (const sha of shas) {
+    const text = workflowAt(sha);
+    for (const long of [false, true]) plans.push(plan(text, long));
+  }
+  return planTimeouts(plans);
 }
 
 // The window: the newest `window` successful runs whose job lists GitHub serves, read page by page (list(page) -> runs,
@@ -75,7 +92,7 @@ export function readWindow({ list, jobs, retry = () => {}, window = WINDOW }) {
       seen.add(w.id);
       let js = null;
       for (let t = 0; t < 3 && !js; t++) { try { js = jobs(w.id); } catch { if (t < 2) retry(); } }
-      if (js) runs.push({ id: w.id, created_at: w.created_at, jobs: js });
+      if (js) runs.push({ id: w.id, created_at: w.created_at, head_sha: w.head_sha, jobs: js });
       else unread.push(w.id);
     }
   }
@@ -90,7 +107,9 @@ const gh = (path) => {
 };
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  let window = WINDOW, out = new URL("../ci/pretest/durations.json", import.meta.url).pathname;
+  // (paths from fileURLToPath: a checkout's path may hold a space, which a URL's pathname keeps as %20)
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  let window = WINDOW, out = join(root, "ci", "pretest", "durations.json");
   const argv = process.argv.slice(2);
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--window") window = Number(argv[++i]);
@@ -98,12 +117,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     else { console.error(`unknown argument ${argv[i]}`); process.exit(2); }
   }
   if (!Number.isInteger(window) || window < 1 || window > 100) { console.error("--window is 1 to 100"); process.exit(2); }
-  // (the timeouts the medians are recorded under: this checkout's ci.yml plans, short and long)
-  const plans = [[], ["--long"]].map((extra) => {
-    const r = spawnSync("python3", ["scripts/ci-local.py", "--list-json", ...extra], { cwd: new URL("..", import.meta.url).pathname, encoding: "utf8" });
-    if (r.status !== 0) { console.error(`ci-local.py --list-json ${extra.join(" ")} failed: ${r.stderr.trim().split("\n").pop()}`); process.exit(1); }
-    return JSON.parse(r.stdout);
-  });
   // (a run whose job list GitHub keeps failing to serve (a 502, three tries a few seconds apart) is passed over for the
   //  next one, and named in the file: the window is still the last WINDOW runs that could be read)
   const { runs, unread } = readWindow({
@@ -114,7 +127,34 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   });
   // (a window GitHub couldn't fill is no window: nothing is written)
   if (runs.length < window) { console.error(`only ${runs.length} of ${window} runs could be read (${unread.length} unreadable): durations.json left as it was`); process.exit(1); }
-  const d = durations(runs, { window, timeouts: planTimeouts(plans) });
+  // (the timeouts the samples ran under: each run's own ci.yml, from this clone, else from GitHub; planned by this
+  //  checkout's ci-local.py)
+  const tmp = mkdtempSync(join(tmpdir(), "pretest-durations-"));
+  let timeouts;
+  try {
+    timeouts = windowTimeouts(runs, {
+      workflowAt: (sha) => {
+        const g = spawnSync("git", ["show", `${sha}:.github/workflows/ci.yml`], { cwd: root, encoding: "utf8", maxBuffer: 64 << 20 });
+        if (g.status === 0) return g.stdout;
+        const r = spawnSync("gh", ["api", "-H", "Accept: application/vnd.github.raw", `repos/${REPO}/contents/.github/workflows/ci.yml?ref=${sha}`], { encoding: "utf8", maxBuffer: 64 << 20 });
+        if (r.status !== 0) throw new Error(`ci.yml at ${sha} couldn't be read: ${String(r.stderr ?? r.error).trim().split("\n").pop()}`);
+        return r.stdout;
+      },
+      plan: (text, long) => {
+        const wf = join(tmp, "ci.yml");
+        writeFileSync(wf, text);
+        const r = spawnSync("python3", ["scripts/ci-local.py", "--list-json", ...(long ? ["--long"] : [])], { cwd: root, encoding: "utf8", env: { ...process.env, CI_LOCAL_WORKFLOW: wf } });
+        if (r.status !== 0) throw new Error(`ci-local.py --list-json${long ? " --long" : ""} failed: ${String(r.stderr ?? r.error).trim().split("\n").pop()}`);
+        return JSON.parse(r.stdout);
+      },
+    });
+  } catch (e) {
+    timeouts = e;
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+  if (timeouts instanceof Error) { console.error(`${timeouts.message}: durations.json left as it was`); process.exit(1); }
+  const d = durations(runs, { window, timeouts });
   d.window.unread = unread;
   writeFileSync(out, JSON.stringify(d, null, 1) + "\n");
   console.log(`${out}: ${runs.length} runs, ${runs.at(-1)?.created_at} .. ${runs[0]?.created_at}`);

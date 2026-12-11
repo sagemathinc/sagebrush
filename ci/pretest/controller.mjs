@@ -130,7 +130,9 @@ export function planShards(plan, k, { engineTogether = true, units = false, engi
   // (a job whose timeout this plan raised past the one its median was recorded under (durations' timeout_minutes) may
   //  now run longer than the median says, which only a refresh after merge can show: it weighs at least its timeout,
   //  capped, so a guard on the shards' weights sees the growth in review)
-  const raised = (j) => Number.isFinite(Number(durations?.timeout_minutes?.[j.name])) && j.timeout_minutes > Number(durations.timeout_minutes[j.name]);
+  // (an own number only: a job may be named "constructor")
+  const was = (n) => (durations?.timeout_minutes && Object.hasOwn(durations.timeout_minutes, n) && typeof durations.timeout_minutes[n] === "number" ? durations.timeout_minutes[n] : NaN);
+  const raised = (j) => Number.isFinite(was(j.name)) && j.timeout_minutes > was(j.name);
   const perRun = (j) => {
     const cap = Math.min(j.timeout_minutes, WEIGHT_CAP);
     if (!(Number.isFinite(med(j.name)) && med(j.name) >= 0)) return cap;

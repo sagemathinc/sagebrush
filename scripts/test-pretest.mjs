@@ -1528,7 +1528,24 @@ try {
     const D0 = await import("./pretest-durations.mjs");
     const t0 = D0.planTimeouts([{ jobs: [{ name: "b", runs: 1, timeout_minutes: 20 }, { name: "a", runs: 1, timeout_minutes: 5 }] }, { jobs: [{ name: "b", runs: 2, timeout_minutes: 40 }] }]);
     const d0 = D0.durations([], { timeouts: t0 });
-    ok(JSON.stringify(d0.timeout_minutes) === '{"a":5,"b":40}', `pretest-durations records each job's timeout, the largest of the tiers' plans (${JSON.stringify(d0.timeout_minutes)})`);
+    ok(JSON.stringify(d0.timeout_minutes) === '{"a":5,"b":20}', `pretest-durations records each job's timeout, the smallest of the plans' (${JSON.stringify(d0.timeout_minutes)})`);
+    // (Codex round 1 #2: a short-tier raise up to the long tier's timeout is still a raise: web-artifacts 20/40, then 40/40)
+    const tiers = D0.planTimeouts([{ jobs: [{ name: "web-artifacts", runs: 1, timeout_minutes: 20 }] }, { jobs: [{ name: "web-artifacts", runs: 1, timeout_minutes: 40 }] }]);
+    const wa = C.planShards({ jobs: [{ name: "web-artifacts", runs: 1, timeout_minutes: 40 }] }, 1, { durations: { minutes: { "web-artifacts": 12.2 }, timeout_minutes: tiers } })[0].weight;
+    ok(wa === 40, `a short tier's timeout raised to the long tier's: weighs 40, not its median 12.2 (${wa})`);
+    // (Codex round 1 #4: a job named like an Object.prototype property)
+    const ct = D0.durations([{ id: 1, head_sha: "a".repeat(40), jobs: [{ name: "constructor", conclusion: "success", started_at: "2026-12-01T00:00:00Z", completed_at: "2026-12-01T00:14:00Z" }] }],
+      { timeouts: D0.planTimeouts([{ jobs: [{ name: "constructor", runs: 1, timeout_minutes: 30 }] }]) });
+    const cw = C.planShards({ jobs: [{ name: "constructor", runs: 1, timeout_minutes: 30 }] }, 1, { durations: JSON.parse(JSON.stringify(ct)) })[0].weight;
+    const cw0 = C.planShards({ jobs: [{ name: "constructor", runs: 1, timeout_minutes: 30 }] }, 1, { durations: { minutes: { constructor: 14 }, timeout_minutes: {} } })[0].weight;
+    ok(ct.timeout_minutes.constructor === 30 && cw === 14 && cw0 === 14, `a job named constructor: its timeout recorded (${ct.timeout_minutes.constructor}), weighed by its median (${cw}, ${cw0})`);
+    // (Codex round 1 #3: the timeout recorded is the one the window's runs ran under, not this checkout's: each run's ci.yml)
+    const wf = { ["1".repeat(40)]: 40, ["2".repeat(40)]: 120 };
+    const wt = D0.windowTimeouts([{ head_sha: "1".repeat(40) }, { head_sha: "2".repeat(40) }, { head_sha: "1".repeat(40) }],
+      { workflowAt: (h) => String(wf[h]), plan: (text, long) => ({ jobs: [{ name: "node-tests", runs: 1, timeout_minutes: Number(text) + (long ? 5 : 0) }] }) });
+    let thrown = "";
+    try { D0.windowTimeouts([{ head_sha: undefined }], { workflowAt: () => "", plan: () => ({ jobs: [] }) }); } catch (x) { thrown = x.message; }
+    ok(wt["node-tests"] === 40 && /head_sha/.test(thrown), `the window's runs under 40 and 120: 40 recorded; a run without its sha refuses (${wt["node-tests"]}, ${thrown})`);
   }
   const total = 4 * 9 + 13 + 10 + 3 + 3 * 14 + 2 * 10 + 45 + 3 * sh.filter((s) => s.engine).length;
   ok(Math.abs(sh.reduce((t, s) => t + s.weight, 0) - total) < 0.01, `weights are the medians, plus engine-wasm's for each shard that builds (${total})`);
@@ -1566,10 +1583,14 @@ try {
   {
     // (#6181: node-tests made 75 minutes slower, its timeout raised to 120, against medians recorded under this ci.yml's
     //  timeouts: the guard sees it, where the medians alone left the heaviest shard as it was)
+    //  (Codex round 1 #6: no fixed total asserted, so a valid change to node-tests' matrix doesn't fail this row)
     const rec = { ...C.DURATIONS, timeout_minutes: Object.fromEntries(cur.jobs.map((j) => [j.name, j.timeout_minutes])) };
     const slow = { ...cur, jobs: cur.jobs.map((j) => (j.name === "node-tests" ? { ...j, timeout_minutes: 120 } : j)) };
-    const heaviest = (p, d) => Math.max(...C.planShards(p, 8, { units: true, engineBuild: true, durations: d }).map((s) => s.weight));
-    ok(heaviest(cur, rec) === max && heaviest(slow, rec) > 70, `a job's raised timeout fails the 70-minute guard: ${heaviest(slow, rec)} (unchanged: ${heaviest(cur, rec)})`);
+    const plans = (p) => C.planShards(p, 8, { units: true, engineBuild: true, durations: rec });
+    const heaviest = (p) => Math.max(...plans(p).map((s) => s.weight));
+    const nt = plans(slow).filter((s) => s.jobs.some((n) => C.unitJob(n) === "node-tests"));
+    ok(heaviest(cur) === max && nt.length > 0 && nt.every((s) => s.weight >= 45),
+      `node-tests' timeout raised to 120: each shard holding one of its units weighs at least 45 (${nt.map((s) => s.weight)}; heaviest ${heaviest(slow)}, unchanged ${heaviest(cur)})`);
   }
   // (the long tier's plan, which trains use: its own guard, 80, as it has more jobs (70.6 today); and every shard count
   //  from 2, by hand too, keeps engine-wasm's own job apart from the builds (tests6 on #6177))
@@ -1662,6 +1683,37 @@ try {
     const short = D9.readWindow({ list: (page) => (page === 1 ? all.slice(0, 40) : []), jobs: (id) => { if (id % 2) throw new Error("502"); return []; }, window: 40 });
     ok(short.runs.length < 40, "... and one GitHub can't fill comes back short, which the script refuses to write");
     ok(readFileSync(join(root, "scripts", "pretest-durations.mjs"), "utf8").split("\n").some((l) => l.includes("if (runs.length < window)") && l.includes("process.exit(1)")), "the script exits 1, writing nothing, when the window comes back short");
+    // (#6181, Codex round 1 #3 and #5: the script end to end, offline (a gh on PATH serving one run), from a checkout whose
+    //  path has a space: the run ran master's older ci.yml, node-tests at 40; this checkout has raised it to 120)
+    const d5 = mkdtempSync(join(tmpdir(), "pretest-durations-"));
+    try {
+      const co = join(d5, "a b");
+      mkdirSync(join(co, "scripts"), { recursive: true });
+      mkdirSync(join(co, ".github", "workflows"), { recursive: true });
+      mkdirSync(join(d5, "bin"));
+      for (const f of ["pretest-durations.mjs", "ci-local.py"]) copyFileSync(join(root, "scripts", f), join(co, "scripts", f));
+      const wf5 = (t) => writeFileSync(join(co, ".github", "workflows", "ci.yml"), `name: t\non: push\njobs:\n  node-tests:\n    runs-on: ubuntu-24.04\n    timeout-minutes: ${t}\n    steps:\n      - run: "true"\n`);
+      wf5(40);
+      git(co, "init", "-q", "-b", "master");
+      git(co, "add", ".");
+      git(co, "commit", "-q", "-m", "40");
+      const old = git(co, "rev-parse", "HEAD");
+      wf5(120);
+      git(co, "commit", "-q", "-am", "120");
+      writeFileSync(join(d5, "bin", "gh"), `#!/usr/bin/env node
+const a = process.argv.slice(2).join(" ");
+if (a.includes("/jobs")) console.log(JSON.stringify({ jobs: [{ name: "node-tests", conclusion: "success", started_at: "2026-12-01T00:00:00Z", completed_at: "2026-12-01T00:14:00Z" }] }));
+else if (a.includes("/runs?")) console.log(JSON.stringify({ workflow_runs: [{ id: 5, created_at: "2026-12-01T00:00:00Z", head_sha: "${old}" }] }));
+else process.exit(1);
+`, { mode: 0o755 });
+      const outP = join(co, "out.json");
+      const r5 = spawnSync("node", [join(co, "scripts", "pretest-durations.mjs"), "--window", "1", "--out", outP], { cwd: d5, encoding: "utf8", env: { ...process.env, PATH: `${join(d5, "bin")}:${process.env.PATH}` } });
+      const j5 = r5.status === 0 ? JSON.parse(readFileSync(outP, "utf8")) : {};
+      ok(r5.status === 0 && j5.minutes?.["node-tests"] === 14 && j5.timeout_minutes?.["node-tests"] === 40,
+        `the script from a checkout with a space in its path records the timeout the run ran under, 40, not this checkout's 120 (exit ${r5.status}, ${JSON.stringify(j5.timeout_minutes)}${r5.status ? `: ${r5.stderr.trim().split("\n").pop()}` : ""})`);
+    } finally {
+      rmSync(d5, { recursive: true, force: true });
+    }
   }
 
   // (the soft alarm: at ALARM_MIN, once for each shard still at work, never for one done)
