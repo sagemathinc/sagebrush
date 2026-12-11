@@ -28,15 +28,22 @@ import sys
 _OPEN, _CLOSE = "([{", ")]}"
 
 
-def _literal_end(code, i):
-    """The end of the comment or string literal that starts at code[i] (a # or a quote)."""
+def _literal_end(code, i, field=False):
+    """The end of the comment or string literal that starts at code[i] (a # or a quote).
+
+    field: code[i] is in an f-string's replacement field, where a comment also ends at a bare carriage return, and an
+    f-string's own fields are skipped whole, so a quote they reuse (PEP 701) does not end it: f"{ ":" }" in a field."""
     n = len(code)
     c = code[i]
     if c == "#":
-        j = code.find("\n", i)
-        return n if j < 0 else j
+        m = re.compile(r"[\r\n]" if field else r"\n").search(code, i)
+        return n if m is None else m.start()
     triple = code.startswith(c * 3, i)
     q = c * 3 if triple else c
+    k = i
+    while k and code[k - 1].isalpha():
+        k -= 1
+    fstr = field and code[k:i].lower() in ("f", "rf", "fr")
     j = i + len(q)
     while j < n:
         if code[j] == "\\":
@@ -46,8 +53,42 @@ def _literal_end(code, i):
             return j + len(q)
         if not triple and code[j] == "\n":
             break
+        if fstr and code[j] == "{":
+            if code[j + 1:j + 2] == "{":
+                j += 2
+                continue
+            j = _field_end(code, j)
+            continue
         j += 1
     return j
+
+
+def _field_end(code, j):
+    """The end of the f-string replacement field that starts at code[j] (a {), with the fields nested in its spec."""
+    n, depth, j = len(code), 0, j + 1
+    while j < n:
+        d = code[j]
+        if d in "#'\"":
+            j = _literal_end(code, j, True)
+            continue
+        if d in "([{":
+            depth += 1
+        elif d in ")]}":
+            if not depth:
+                break
+            depth -= 1
+        elif not depth and (d == ":" or d == "!" and code[j + 1:j + 2] != "="):
+            break
+        j += 1
+    # (its conversion and format spec: a { starts a nested field, a } ends this one)
+    while j < n:
+        if code[j] == "{":
+            j = _field_end(code, j)
+            continue
+        if code[j] == "}":
+            return j + 1
+        j += 1
+    return n
 
 
 def _strip(code):
@@ -275,7 +316,7 @@ def _fstring(lit, raw=False):
             d = lit[j]
             if d in "#'\"":
                 # (a string or comment in the field is skipped whole: its :, ! or brackets are not the field's)
-                j = _literal_end(lit, j)
+                j = _literal_end(lit, j, True)
                 continue
             if d in "([{":
                 depth += 1

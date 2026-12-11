@@ -88,6 +88,11 @@ const FORMAT_SPEC: [string, string, string][] = [
     `f'{RealNumber("1.5"):=>{{RealNumber("2.5")}.pop()}}'`],
   ["f'{{{1.5}}}'", "f'{{{RealNumber('1.5')}}}'", `f'{{{RealNumber("1.5")}}}'`],
   ["f'{x!r:>{1.5}}{{'", "f'{x!r:>{RealNumber('1.5')}}{{'", `f'{x!r:>{RealNumber("1.5")}}{{'`],
+  // (a field's comment ends at a bare carriage return too, and an f-string in a field is skipped with its own fields,
+  // whose quotes it may reuse (PEP 701); Codex review of #9911, round 2)
+  ["f'''{1r # comment\r:>{8r}}'''", "f'''{1 # comment\r:>{8}}'''", "f'''{1 # comment\r:>{8}}'''"],
+  [`f'''{f"{ ":" }" + str(2r)}'''`, `f'''{f"{ ":" }" + str(2)}'''`, `f'''{f"{ ":" }" + str(2)}'''`],
+  [`f'''{rf"{ ":" }" + str(2r)}'''`, `f'''{rf"{ ":" }" + str(2)}'''`, `f'''{rf"{ ":" }" + str(2)}'''`],
 ];
 
 // Their values, as Sage 10.10 gives them (but the comment's: 3, as CPython and the base preparsers give it, where
@@ -101,6 +106,9 @@ const FORMAT_SPEC_VALUES: [string, string][] = [
   ["f'''{1 # := comment\n + 2r}'''", "3"],
   ["f'{1r:=>{{8r}.pop()}}'", "=======1"],
   ["f'{1r:=>{{2^3}.pop()}}'", "=======1"],
+  ["f'''{1r # comment\r:>{8r}}'''", "       1"],
+  [`f'''{f"{ ":" }" + str(2r)}'''`, ":2"],
+  [`f'''{f"{ ":" }" + str(2^3)}'''`, ":8"],
 ];
 
 test("preparse: an f-string format spec whose fill is = is not a walrus, in both preparsers (#5422)", () => {
@@ -126,7 +134,8 @@ test("preparse: an f-string format spec whose fill is = is not a walrus, in both
 test("f-string format specs whose fill is =, and the fields around them, run as in Sage in the TS runtime (#5422)", () => {
   const { execFileSync } = require("node:child_process") as typeof import("node:child_process");
   // (type(1.5) is float only here: the CPython check above takes RealNumber as float)
-  const rows: [string, string][] = [...FORMAT_SPEC_VALUES, [`f"{':=' + str(type(1.5) is float)}"`, ":=False"]];
+  const rows: [string, string][] = [...FORMAT_SPEC_VALUES, [`f"{':=' + str(type(1.5) is float)}"`, ":=False"],
+    ["f'''{1r # comment\r:>{2 if type(1.5) is float else 8}}'''", "       1"]];
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", rows.map(([s]) => `print(${s})`).join("\n")],
     { encoding: "utf8" });
   assert.deepEqual(out.split("\n").slice(0, -1), rows.map(([, v]) => v));
