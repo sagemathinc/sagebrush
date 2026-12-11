@@ -1,0 +1,28 @@
+iloc-list <U32 (1, 2) False [['0.1', 'nan']]
+column-list <U32 (1, 2) False [['0.1', 'nan']]
+column-list-none <U32 (1, 2) True [['0.1', 'nan']]
+drop <U32 (1, 2) False [['0.1', 'nan']]
+transpose <U32 (1, 2) False [['0.1', 'nan']]
+original-block <U32 (1, 2) False [['0.1', 'nan']]
+original-block-none <U32 (2, 2) True [['0.1', 'nan'], ['2.0', '2.5']]
+sharing float32 kept-empty 0.0
+after-write <U32 (2, 2) False [['0.25', '3.0'], ['2.0', '4.0']]
+sharing float32 discarded-full 0.0
+after-write <U32 (2, 2) False [['0.25', '3.0'], ['2.0', '4.0']]
+sharing float64 kept-empty 0.0
+after-write <U32 (2, 2) False [['0.25', '3.0'], ['2.0', '4.0']]
+sharing float64 discarded-full 0.0
+after-write <U32 (2, 2) False [['0.25', '3.0'], ['2.0', '4.0']]
+categorical-neighbor [['1.0', '2.5'], ['3.0', '3.0']]
+text-neighbor <U7 [['missing', 's']]
+text-category-neighbor <U7 [['missing', 's'], ['missing', 'missing']]
+zero-cols-int64 <U32 (1, 0) True [[]]
+zero-both-int64 <U32 (0, 0) True []
+zero-cols-float32 <U32 (1, 0) True [[]]
+zero-both-float32 <U32 (0, 0) True []
+zero-cols-float64 <U32 (1, 0) True [[]]
+zero-both-float64 <U32 (0, 0) True []
+zero-cols-bool <U32 (1, 0) True [[]]
+zero-both-bool <U32 (0, 0) True []
+timestamp-fill <U19 [['2000-01-01 00:00:00', '1.0']]
+timestamp-fill <U3 [['NaT', '1.0']]

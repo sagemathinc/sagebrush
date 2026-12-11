@@ -1,7 +1,7 @@
 import pandas as pd
 import numpy as np
 for dtype in ('float32','float64'):
-    for kind in ('together','separate','dict-copy-false','deep-copy','shallow-copy','iloc','loc','empty','separate-empty'):
+    for kind in ('together','separate','dict-copy-false','deep-copy','shallow-copy'):
         x=pd.Series([.1,2.],dtype=dtype);y=pd.Series([np.nan,2.5],dtype=dtype)
         f=pd.DataFrame({'x':x,'y':y})
         if kind in ('separate','deep-copy','shallow-copy','separate-empty'):
@@ -17,9 +17,10 @@ for dtype in ('float32','float64'):
                 a=f.to_numpy(dtype=str,copy=copy) if tag=='omitted' else f.to_numpy(dtype=str,na_value=fill,copy=copy)
                 print(dtype,kind,tag,copy,str(a.dtype),a.shape,a.flags.writeable,a.tolist())
 
-# Shared blocks split on a one-column write; unshared blocks retain their layout.
+# Direct replacement proves separate blocks; unshared in-place writes retain the known block.
+# Derived views and shared-write uncertainty are pinned against the base separately.
 for dtype in ('float32','float64'):
-    for kind in ('unshared','shallow','iloc-view','loc-view','column-write'):
+    for kind in ('unshared','column-write'):
         f=pd.DataFrame({'x':pd.Series([.1,2.],dtype=dtype),'y':pd.Series([np.nan,2.5],dtype=dtype)})
         if kind=='shallow':other=f.copy(deep=False)
         if kind=='iloc-view':other=f.iloc[:]
