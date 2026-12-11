@@ -358,3 +358,84 @@ print("cap", q.t < 0.02, q.get_return_code())
 `);
   assert.equal(out, ["slots trial-7 trial-7 bytes", "solver slot bytes", "atol 0.1 1", "atol 0.1 1", "cap True -2", ""].join("\n"));
 });
+
+test("what f returns is checked by each integrator's own rule, SciPy's, not solve_ivp's (#5549)", () => {
+  const out = py(`
+import warnings
+import numpy as np
+from scipy.integrate import ode
+cases = [("surplus", lambda t, y: np.array([1., -2., 0.]), [10., 20.]), ("list", lambda t, y: [1., -2., 0.], [10., 20.]),
+         ("2x1", lambda t, y: np.array([[1.], [-2.]]), [10., 20.]), ("2x2", lambda t, y: np.array([[1., 0.], [-2., 0.]]), [10., 20.]),
+         ("nan", lambda t, y: np.array([1., -2., np.nan]), [10., 20.]), ("short", lambda t, y: np.array([1.]), [10., 20.]),
+         ("scalar", lambda t, y: 1.0, [10., 20.]), ("empty", lambda t, y: np.array([]), [10., 20.]),
+         ("n1", lambda t, y: np.float64(3.0), [1.])]
+for name in ("dopri5", "dop853", "vode", "lsoda"):
+    for what, f, y0 in cases:
+        r = ode(f).set_integrator(name).set_initial_value(y0, 0.0)
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", RuntimeWarning)
+                got = [round(v, 9) for v in r.integrate(1.0).tolist()]
+        except Exception as e:
+            got = "%s: %s" % (type(e).__name__, e)
+        print(name, what, got)
+`);
+  // (SciPy 1.18.1's: dopri5 and dop853 use the first n values, in C order, of any shape; vode wants exactly n, lsoda
+  // odeint's rule and words. Fewer than n leave SciPy's dopri5 and dop853 reading values never returned: refused)
+  const dopri = (name: string) => [
+    `${name} surplus [11.0, 18.0]`, `${name} list [11.0, 18.0]`, `${name} 2x1 [11.0, 18.0]`, `${name} 2x2 [11.0, 20.0]`,
+    `${name} nan [11.0, 18.0]`,
+    `${name} short ValueError: ode: the function returned an array of size 1; dopri5 and dop853 need at least the size of y0, 2`,
+    `${name} scalar ValueError: ode: the function returned an array of size 1; dopri5 and dop853 need at least the size of y0, 2`,
+    `${name} empty ValueError: ode: the function returned an array of size 0; dopri5 and dop853 need at least the size of y0, 2`,
+    `${name} n1 [4.0]`,
+  ];
+  const vode = "ValueError: DVODE function must return array of length NEQ";
+  const size = (k: number) => `RuntimeError: The size of the array returned by func (${k}) does not match the size of y0 (2).`;
+  const ndim = "RuntimeError: The array returned by func must be one-dimensional, but got ndim=2.";
+  assert.equal(out, [
+    ...dopri("dopri5"), ...dopri("dop853"),
+    `vode surplus ${vode}`, `vode list ${vode}`, `vode 2x1 ${vode}`, `vode 2x2 ${vode}`, `vode nan ${vode}`, `vode short ${vode}`,
+    `vode scalar ${vode}`, `vode empty ${vode}`, "vode n1 [4.0]",
+    `lsoda surplus ${size(3)}`, `lsoda list ${size(3)}`, `lsoda 2x1 ${ndim}`, `lsoda 2x2 ${ndim}`, `lsoda nan ${size(3)}`,
+    `lsoda short ${size(1)}`, `lsoda scalar ${size(1)}`, `lsoda empty ${size(0)}`, "lsoda n1 [4.0]",
+    "",
+  ].join("\n"));
+});
+
+test("f's return is cast safely and a list of arrays is two-dimensional, under each integrator's rule, as SciPy's", () => {
+  const out = py(`
+import warnings
+import numpy as np
+from scipy.integrate import ode
+cases = [("c3", lambda t, y: np.array([1+2j, -2+0j, 9+0j]), [10., 20.]), ("c2", lambda t, y: np.array([1+2j, -2+0j]), [10., 20.]),
+         ("o3", lambda t, y: np.array([1., -2., 9.], dtype=object), [10., 20.]), ("u3", lambda t, y: np.array(["1.", "-2.", "9."]), [10., 20.]),
+         ("c0", lambda t, y: np.array(1+0j), [10.]), ("listarr", lambda t, y: [np.array([1.]), np.array([-2.])], [10., 20.]),
+         ("list0d", lambda t, y: [np.array(1.), np.array(-2.)], [10., 20.]), ("ragged", lambda t, y: [1., np.array([-2.])], [10., 20.])]
+for name in ("dopri5", "dop853", "vode", "lsoda"):
+    for what, f, y0 in cases:
+        r = ode(f).set_integrator(name).set_initial_value(y0, 0.0)
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                warnings.simplefilter("ignore", RuntimeWarning)
+                got = [round(v, 9) for v in r.integrate(1.0).tolist()]
+        except Exception as e:
+            got = type(e).__name__ + (": " + str(e) if isinstance(e, TypeError) or "NEQ" in str(e) or "ndim" in str(e) else "")
+        print(name, what, got)
+`);
+  // (SciPy 1.18.1's, for every integrator: a complex, object or string array of any size is refused by the safe cast
+  // to float64; a list of one-value arrays is a (2, 1) array, which only dopri5 and dop853 take; a ragged list is a
+  // ValueError)
+  const cast = (d: string, what = "array data") => `TypeError: Cannot cast ${what} from dtype('${d}') to dtype('float64') according to the rule 'safe'`;
+  const rows = (name: string, listarr: string) => [
+    `${name} c3 ${cast("complex128")}`, `${name} c2 ${cast("complex128")}`, `${name} o3 ${cast("O")}`, `${name} u3 ${cast("<U3")}`,
+    `${name} c0 ${cast("complex128", "scalar")}`, `${name} listarr ${listarr}`, `${name} list0d [11.0, 18.0]`, `${name} ragged ValueError`,
+  ];
+  assert.equal(out, [
+    ...rows("dopri5", "[11.0, 18.0]"), ...rows("dop853", "[11.0, 18.0]"),
+    ...rows("vode", "ValueError: DVODE function must return array of length NEQ"),
+    ...rows("lsoda", "RuntimeError: The array returned by func must be one-dimensional, but got ndim=2."),
+    "",
+  ].join("\n"));
+});
