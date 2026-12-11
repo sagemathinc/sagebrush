@@ -4119,7 +4119,10 @@ from _rill.eval import Session, NotSupported, RError
 from _rill.parse import parse
 s = Session(lambda t: None, lambda t: None)
 out = []
-for src in ("cor(longley)", "cov(swiss)", "cor(matrix(c(1, 2, 3, 4, 2, 4, 6, 9), 4))", "cor(1:3)", "cov(c(1, 2, 3))"):
+# (a data frame with no rows is R's matrix of NAs, whatever its columns' types: refused too)
+for src in ("cor(longley)", "cov(swiss)", "cor(matrix(c(1, 2, 3, 4, 2, 4, 6, 9), 4))", "cor(1:3)", "cov(c(1, 2, 3))",
+            "cor(data.frame(x = character(0)))", "cov(data.frame(x = factor(character(0))))",
+            "cor(data.frame(x = numeric(0), y = character(0)))"):
     try:
         s.evaluate(parse(src)[0])
         out.append("ran")
@@ -4129,5 +4132,6 @@ for src in ("cor(longley)", "cov(swiss)", "cor(matrix(c(1, 2, 3, 4, 2, 4, 6, 9),
         out.append(str(e.message) if hasattr(e, "message") else "error")
 print(json.dumps(out))
 `);
-  assert.deepEqual(got, ["refused", "refused", "refused", "supply both 'x' and 'y' or a matrix-like 'x'", "supply both 'x' and 'y' or a matrix-like 'x'"]);
+  assert.deepEqual(got, ["refused", "refused", "refused", "supply both 'x' and 'y' or a matrix-like 'x'", "supply both 'x' and 'y' or a matrix-like 'x'",
+    "refused", "refused", "refused"]);
 });

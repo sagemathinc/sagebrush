@@ -602,9 +602,12 @@ def _two(sess, call, x, y, use, method, cor):
         # only a vector alone is R's error)
         if (isinstance(x, (RVector, RList)) and x.attrs and ("dim" in x.attrs or "class" in x.attrs
                                                              and "data.frame" in x.attrs["class"].data)):
-            # (a matrix or data frame that isn't all numbers or logicals is R's own error, caught as any is)
-            cols = x.data if isinstance(x, RList) and "dim" not in x.attrs else [x]
-            if not all(isinstance(c, RVector) and c.type in ("logical", "integer", "double") and not _is_factor(c)
+            # (a matrix or data frame that isn't all numbers or logicals is R's own error, caught as any is; a
+            # data frame with no rows is R's matrix of NAs, whatever its columns' types, so it is refused too)
+            frame = isinstance(x, RList) and "dim" not in x.attrs
+            cols = x.data if frame else [x]
+            empty_frame = frame and all(isinstance(c, (RVector, RList)) and len(c.data) == 0 for c in cols)
+            if not empty_frame and not all(isinstance(c, RVector) and c.type in ("logical", "integer", "double") and not _is_factor(c)
                        for c in cols):
                 raise RError("'x' must be numeric" if cor else "is.numeric(x) || is.logical(x) is not TRUE", call)
             raise NotSupported("cor() and cov() of a matrix or data frame")
