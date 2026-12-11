@@ -892,82 +892,95 @@ class Expression:
             sage: f.subs(x=2), f.subs({x: x + 1}), f.subs(x == 3)
             (5, (x + 1)^2 + 1, 10)
         """
-        pairs = []
-
-        def sr(v):
-            # (a string is no expression here, as Sage's: never parsed as one)
-            if isinstance(v, str):
-                raise TypeError("no canonical coercion from <class 'str'> to Symbolic Ring")
-            return _expr(v)
-
-        def rule(k, v):
-            k = sr(k)
-            pairs.extend((k._s, sr(v)._s))
+        rules = _subs_rules(args, kw)
+        if not rules:
+            return self
+        # (a relation is matched with its sides swapped too, as Sage's: y > x is x < y; of two keys
+        # that are the same relation, the later one's value, as Sage's)
+        final = {}
+        for k, v in rules:
+            final[k._s] = v._s
             if k.is_relational():
-                # (a relation is matched with its sides swapped too, as Sage's: y > x is x < y)
                 r = k._reversed_relation()
                 if r is not None:
-                    pairs.extend((r._s, sr(v)._s))
-
-        def add(a):
-            if isinstance(a, dict):
-                if type(a) is not dict:
-                    # (only a dict itself, as Sage's: a subclass is refused)
-                    raise TypeError("Argument 'd2' has incorrect type (expected dict, got %s)" % type(a).__name__)
-                for k, v in a.items():
-                    rule(k, v)
-            elif isinstance(a, (list, tuple)):
-                for r in a:
-                    add(r)
-            elif isinstance(a, Expression) and a.is_relational():
-                rule(a.lhs(), a.rhs())
-            else:
-                raise TypeError("subs: expected a relation or a dictionary, got %r" % (a,))
-        for a in args:
-            add(a)
-        for k, v in kw.items():
-            if not k.isidentifier():
-                raise ValueError('The name "%s" is not a valid Python identifier.' % k)
-            pairs.extend((_sym_s(k), sr(v)._s))
-        if not pairs:
-            return self
+                    final[r._s] = v._s
+        pairs = [t for kv in final.items() for t in kv]
         r = _one("subs", self._s, *pairs)
-        if repr(r) == "NaN" and repr(self) != "NaN" and any(repr(Expression(v)) in ("+Infinity", "-Infinity", "Infinity") for v in pairs[1::2]):
-            # (infinities that cancel: Sage's error, never a NaN)
-            raise RuntimeError("indeterminate expression: infinity - infinity encountered.")
+        if "NaN" in repr(r):
+            _check_cancelling_infinities(self, final)
         return r
 
     substitute = subs
 
     def substitute_function(self, original, new=None):
-        """Each call of the function original replaced by a call of new (or each key of a dict by its value).
+        """Each call of the function original replaced by a call of new (or each key of a dict by its value), as
+        Sage's: derivatives of it too (diff(f(x), x) becomes diff(g(x), x), or cos(x) for sin), in integrals' bodies,
+        exp as e^x; a function made with nargs only where it has that many arguments; a string selects nothing.
 
         EXAMPLES::
 
             sage: f = function('f'); g = function('g')
             sage: (f(x) + f(f(x))^2).substitute_function(f, g)
             g(g(x))^2 + g(x)
+            sage: diff(f(x), x).substitute_function(f, sin), exp(x).substitute_function(exp, g)
+            (cos(x), g(x))
         """
-        mapping = dict(original) if isinstance(original, dict) else {original: new}
-        # (a function by its name: function('f')'s __name__, or its text)
-        names = {getattr(k, "__name__", None) or str(k): v for k, v in mapping.items()}
-        # (each outermost call replaced at once, its arguments first replaced the same way: all at once, as Sage's,
-        # so {f: g, g: f} swaps them; one level of recursion per level of nested calls, bounded)
-        def rec(r, depth):
-            if depth > _SUBST_FUNCTION_DEPTH:
-                raise NotImplementedError("substitute_function: calls nested more than %d deep are not supported yet" % _SUBST_FUNCTION_DEPTH)
-            calls, stack = [], [r]
-            while stack:
-                c = stack.pop()
-                tag = c._op()[0]
-                if tag.startswith("fun:") and tag[4:] in names:
-                    calls.append(c)
+        if isinstance(original, dict):
+            # (a string key selects no function, as in Sage)
+            items = [(k, v) for k, v in original.items() if not isinstance(k, str)]
+        else:
+            items = [(original, new)]
+        keys = []
+        for k, v in items:
+            keys.append((_function_key(k), v))
+        if not keys:
+            return self
+
+        def match(s, tag):
+            """The new function for the node s (its encoding), and its kind: a call, a derivative or e^x."""
+            if tag == "pow" and s.startswith("P{ce}"):
+                for key, v in keys:
+                    if key == ("exp",):
+                        return v, "exp"
+                return None
+            h = _call_head(s)
+            if h is None:
+                return None
+            for key, v in keys:
+                if key[0] == h[1] and (key[1] is None or key[1] == h[2]):
+                    if h[0] == "F" or key[0].startswith("@"):
+                        return v, h[0]
+            return None
+        # (bottom-up without recursion, so that calls nested however deep take no Python stack: each node once,
+        # its children first; a node is rebuilt only when a child changed or it is replaced)
+        ops, done, stack = {}, {}, [self._s]
+        while stack:
+            s = stack[-1]
+            if s in done:
+                stack.pop()
+                continue
+            if s not in ops:
+                ops[s] = _call("operator", s)
+                stack.extend(c for c in ops[s][1:] if c not in done)
+                continue
+            stack.pop()
+            tag, kids = ops[s][0], ops[s][1:]
+            new_kids = [done[c] for c in kids]
+            m = match(s, tag)
+            if m is not None:
+                v, kind = m
+                if kind == "F":
+                    done[s] = _expr(v(*new_kids))
+                elif kind == "exp":
+                    done[s] = _expr(v(new_kids[1]))
                 else:
-                    stack.extend(c.operands())
-            if not calls:
-                return r
-            return r.subs({c: names[c._op()[0][4:]](*[rec(a, depth + 1) for a in c.operands()]) for c in calls})
-        return rec(self, 0)
+                    done[s] = _derivative_of(v, _call_head(s)[3], new_kids)
+                continue
+            if all(n._s == c for n, c in zip(new_kids, kids)):
+                done[s] = Expression(s)
+                continue
+            done[s] = _rebuild(s, tag, new_kids)
+        return done[self._s]
 
     def _reversed_relation(self):
         """The relation with its sides swapped and its operator turned (a < b is b > a), or None if it is its own."""
@@ -2270,36 +2283,17 @@ class _SeriesExpr(Expression):
     derivative = diff
 
     def subs(self, *args, **kw):
-        """Substitution in the coefficients; the series variable only by
-        another symbol (else the O-term has no meaning: truncate() first)."""
-        # every argument, as Expression.subs reads them: dictionaries,
-        # relations and lists or tuples of them, in order (a list of
-        # relations or a second dictionary was dropped: B1412-3)
-        d = {}
-
-        def add(a):
-            if isinstance(a, dict):
-                d.update(a)
-            elif isinstance(a, (list, tuple)):
-                for r in a:
-                    add(r)
-            elif isinstance(a, Expression) and a.is_relational():
-                d[a.lhs()] = a.rhs()
-            else:
-                raise TypeError("subs: expected a relation or a dictionary, got %r" % (a,))
-        for a in args:
-            add(a)
-        for k, val in kw.items():
-            d[_expr(SR.var(k))] = val
-        newvar = self._var
-        for k, val in list(d.items()):
-            if str(k) == str(self._var):
-                val = _expr(val)
-                if val._op()[0] != "symbol":
-                    raise NotImplementedError("subs: substituting %s for the series variable loses the O-term; use truncate() first" % val)
-                newvar = val
+        """Substitution in the coefficients; substituting the series variable
+        gives the polynomial part's value, the O-term dropped, as Sage's."""
+        # every argument, as Expression.subs reads them (dictionaries, relations and lists or tuples of them, then
+        # the keywords; a key given twice is Sage's ValueError, a dict subclass its TypeError)
+        rules = _subs_rules(args, kw)
+        d = {k: v for k, v in rules}
+        if any(str(k) == str(self._var) for k in d):
+            # (the series variable substituted, by anything: the polynomial part, its O-term dropped, as Sage's)
+            return Expression(self._s).subs(d)
         body = Expression(self._s).subs(d)
-        return _SeriesExpr(body, newvar, _expr(self._at).subs(d), self._order)
+        return _SeriesExpr(body, self._var, _expr(self._at).subs(d), self._order)
 
     substitute = subs
 
@@ -2782,15 +2776,33 @@ def _complete_special(s):
         for c in _call("special_calls", s, "float"):
             op = _call("operator", c)
             name, args = op[0][4:], op[1:]
+            # (the arguments' parent, as Sage's coercion picks it: RDF (CDF) if one is in RDF or CDF, else RR (CC);
+            # complex if one is in CDF)
+            rdf = any(t[:1] in ("d", "h") for t in args)
+            cdf = any(t[:1] == "h" for t in args)
+            vals = [_py_val(*_num_pair(t)) for t in args]
+            if rdf and not cdf and any(isinstance(t, float) and _m.isinf(t) for t in vals):
+                # (at RDF's infinities, as Sage: log_gamma is NaN, erfc's call is kept)
+                if name == "erfc":
+                    continue
+                if name == "log_gamma":
+                    rules += [c, _encode_value(float("nan"), True)]
+                    continue
             try:
-                v = _special_value(name, [_py_val(*_num_pair(t)) for t in args], kinds=False)
+                v = _special_value(name, vals, kinds=False)
             except _AmbiguousPole:
-                raise
+                if not rdf or cdf:
+                    raise
+                # (a pole at RDF's reals is RDF's NaN, as Sage's gamma(RDF(-2)))
+                v = float("nan")
             except (_Keep, NotImplementedError):
                 continue
-            # (in the arguments' parent: gamma(SR(RDF(0.5))) is over RDF,
-            # RR's floats among them make it RR's)
-            rules += [c, _encode_value(v, all(t[:1] not in ("f", "g") for t in args))]
+            if rdf and not cdf and isinstance(v, complex) and (name == "dilog" or name == "polylog" and vals[:1] == [2]):
+                # (RDF's dilog of a real is real: Sage's value is the real part)
+                v = v.real
+            if cdf and v is not _UnsignedInfinity:
+                v = complex(v)
+            rules += [c, _encode_value(v, rdf)]
         if not rules:
             break
         s = _call("subs", s, *rules)[0]
@@ -5164,6 +5176,9 @@ def function(name, nargs=None, latex_name=None, **kwds):
             def f(*args, _n=n):
                 return _one("fun", _n, *[_expr(a)._s for a in args])
             f.__name__ = n
+            # (for substitute_function: a function of function(), with nargs as given, as Sage tells p of one
+            # argument from p of two)
+            f._sb_symbolic, f._sb_nargs = True, nargs
         out.append(f)
     # (bound in __main__ only when the notebook's own code calls it, as Sage's interactive function() does: the
     # library's own calls (an unevaluated laplace(), an operator()) bind nothing there)
@@ -5176,11 +5191,166 @@ def function(name, nargs=None, latex_name=None, **kwds):
     return out[0] if len(out) == 1 else tuple(out)
 
 
+def _subs_rules(args, kw):
+    """The rules of subs(*args, **kw), as Sage reads them: (key, value) pairs in order, each argument a
+    dict (a dict itself, not a subclass), a relation or a list or tuple of them, then the keywords (each a
+    valid Python identifier); a string is no expression here; a key given by two arguments (or by an
+    argument and a keyword) is Sage's ValueError."""
+    import keyword
+    merged = {}
+
+    def sr(v):
+        if isinstance(v, str):
+            raise TypeError("no canonical coercion from <class 'str'> to Symbolic Ring")
+        return _expr(v)
+
+    def one(a, into):
+        if isinstance(a, dict):
+            if type(a) is not dict:
+                raise TypeError("Argument 'd2' has incorrect type (expected dict, got %s)" % type(a).__name__)
+            for k, v in a.items():
+                k = sr(k)
+                into[k._s] = (k, sr(v))
+        elif isinstance(a, (list, tuple)):
+            for r in a:
+                one(r, into)
+        elif isinstance(a, Expression) and a.is_relational():
+            into[a.lhs()._s] = (a.lhs(), a.rhs())
+        else:
+            raise TypeError("subs: expected a relation or a dictionary, got %r" % (a,))
+
+    def merge(d):
+        for key, (k, v) in d.items():
+            if key in merged:
+                raise ValueError("duplicate substitution for %s, got values %s and %s" % (k, merged[key][1], v))
+            merged[key] = (k, v)
+    for a in args:
+        d = {}
+        one(a, d)
+        merge(d)
+    if kw:
+        d = {}
+        for k, v in kw.items():
+            if not k.isidentifier() or keyword.iskeyword(k):
+                raise ValueError('The name "%s" is not a valid Python identifier.' % k)
+            key = Expression(_sym_s(k))
+            d[key._s] = (key, sr(v))
+        merge(d)
+    return list(merged.values())
+
+
+def _check_cancelling_infinities(ex, final):
+    """subs gave a NaN: Sage's RuntimeError if infinities among the values cancelled (the same rules with
+    each infinite value a new symbol give no NaN), naming the operation where they did (a sum: infinity -
+    infinity; a product: 0 * infinity); a NaN that a value brought is no error."""
+    infs = {k: v for k, v in final.items() if repr(Expression(v)) in ("+Infinity", "-Infinity", "Infinity")}
+    if not infs:
+        return
+    alt = dict(final)
+    for n, k in enumerate(infs):
+        alt[k] = _sym_s("_sb_infinity_%d" % n)
+    pairs = [t for kv in alt.items() for t in kv]
+    if "NaN" in repr(_one("subs", ex._s, *pairs)):
+        return
+    pairs = [t for kv in final.items() for t in kv]
+    # (the innermost node whose value is a NaN: children before parents, without recursion)
+    order, stack, seen = [], [ex._s], set()
+    while stack:
+        c = stack.pop()
+        if c in seen:
+            continue
+        seen.add(c)
+        order.append(c)
+        stack.extend(_call("operator", c)[1:])
+    kind = "infinity - infinity"
+    for c in reversed(order):
+        if "NaN" in repr(_one("subs", c, *pairs)):
+            if _call("operator", c)[0] == "mul":
+                kind = "0 * infinity"
+            break
+    raise RuntimeError("indeterminate expression: %s encountered." % kind)
+
+
+def _function_key(k):
+    """What substitute_function looks for, for the key k: ('@name', nargs or None) for a function made by
+    function(), ('name', None) for a built-in one, ('exp',) for exp (e^x)."""
+    if isinstance(k, str) or not callable(k):
+        raise TypeError("not able to determine a substitution from %s" % (k,))
+    name = getattr(k, "__name__", None)
+    if getattr(k, "_sb_symbolic", False):
+        return ("@" + name, getattr(k, "_sb_nargs", None))
+    if name == "exp" and k is _functions.get("exp"):
+        return ("exp",)
+    if name is None:
+        raise TypeError("not able to determine a substitution from %s" % (k,))
+    return (name, None)
+
+
+def _call_head(s):
+    """A call's or a derivative's head, from its encoding: ('F', name, nargs) for F<len>:<name><nargs>{...}
+    (name '@f' for a function of function()), ('D', '@f', nargs, indices) for D<len>:<f><k>,<i_1>,...,<i_k>,
+    <nargs>{...}; None for any other node."""
+    if s[:1] not in ("F", "D"):
+        return None
+    c = s.find(":")
+    if c < 2 or not s[1:c].isdigit():
+        return None
+    n = int(s[1:c])
+    name, j = s[c + 1:c + 1 + n], c + 1 + n
+    k = s.find("{", j)
+    nums = s[j:] if k < 0 else s[j:k]
+    try:
+        parts = [int(t) for t in nums.split(",")]
+    except ValueError:
+        return None
+    if s[0] == "F":
+        return ("F", name, parts[0]) if len(parts) == 1 else None
+    if len(parts) < 2 or parts[0] != len(parts) - 2:
+        return None
+    return ("D", "@" + name, parts[-1], parts[1:-1])
+
+
+def _derivative_of(v, indices, args):
+    """The derivative of the function v in its arguments at indices (in turn), at args: D[...](v)(args)."""
+    ts = [Expression(_sym_s("_sb_arg_%d" % i)) for i in range(len(args))]
+    h = _expr(v(*ts))
+    for i in indices:
+        h = h.diff(ts[i])
+    return h.subs({t: a for t, a in zip(ts, args)})
+
+
+# (calls kept as they are written when their arguments change: held or unevaluated forms)
+_HELD_CALLS = frozenset(("integrate", "sum", "limit", "product", "diff"))
+
+
+def _rebuild(s, tag, kids):
+    """The node s with its children replaced by kids: through its operation (so that it simplifies as it would
+    have been built), except a held call (an integral with hold=True), a call of a function of function() or a
+    derivative, kept as written."""
+    import operator as o
+    from functools import reduce
+    if tag == "add":
+        return reduce(o.add, kids)
+    if tag == "mul":
+        return reduce(o.mul, kids)
+    if tag == "pow":
+        return kids[0] ** kids[1]
+    if tag.startswith("rel:"):
+        return {"Eq": o.eq, "Ne": o.ne, "Lt": o.lt, "Le": o.le, "Gt": o.gt, "Ge": o.ge}[tag[4:]](kids[0], kids[1])
+    h = _call_head(s)
+    if h is not None and h[0] == "F" and not h[1].startswith("@") and h[1] not in _HELD_CALLS:
+        f = _functions.get(h[1])
+        if f is not None:
+            return _expr(f(*kids))
+    if h is not None:
+        k = s.find("{")
+        return Expression(s[:k] + "".join("{%s}" % e._s for e in kids))
+    # (any other node: its children replaced in it, all at once)
+    old = [Expression(c) for c in _call("operator", s)[1:]]
+    return Expression(s).subs({a: b for a, b in zip(old, kids) if a._s != b._s})
+
+
 pi = Expression("cp")
-# The most rounds substitute_function takes: one per level of calls nested in calls
-_SUBST_FUNCTION_DEPTH = 1000
-
-
 class _EulerE(Expression):
     """Euler's number e: an Expression, of a subclass only so that Python asks it first in a comparison, as
     Sage's class E: x == e is e == x and x < e is e > x (so x.subs(x == e) leaves x, as Sage's). Named

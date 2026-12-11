@@ -4,6 +4,11 @@
   "owner": "symbolic engine",
   "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
  },
+ "lib/_sage_expr.py ::  :: _HELD_CALLS = frozenset((\"integrate\", \"sum\", \"limit\", \"product\", \"diff\")) #0": {
+  "class": "none",
+  "owner": "symbolic expressions",
+  "reason": "substitute_function: the calls rebuilt as written (held integrals, sums, limits, products, derivatives), a set of names, not a bound"
+ },
  "lib/_sage_expr.py ::  :: _MP_MAX_EXP = 4096 #0": {
   "class": "coverage",
   "owner": "sage kernel",
@@ -33,11 +38,6 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "a complex value past the doubles: CC's numbers are doubles in Sagebrush, so it is refused rather than given as NaN (an unsupported case, not a cap)"
- },
- "lib/_sage_expr.py :: Expression.substitute_function.rec :: raise NotImplementedError(\"substitute_function: calls nested more than %d deep are not supported yet\" % _SUBST_FUNCTION_DEPTH) #0": {
-  "class": "coverage",
-  "owner": "symbolic expressions",
-  "reason": "substitute_function: one level of recursion per level of nested calls, refused in words past _SUBST_FUNCTION_DEPTH (1000) levels"
  },
  "lib/_sage_expr.py :: _Latex.__call__ :: if _latex_frames and _latex_frames[-1][0] == _display_budget._depth[0]: #0": {
   "class": "none",

@@ -264,11 +264,14 @@ fn step_at_float(f: &Fun, args: &[Expr]) -> Option<Expr> {
             Some(int(if x > 0.0 { 1 } else if x < 0.0 { -1 } else { 0 }))
         }
         Fun::Heaviside => {
-            // (at RDF's NaN, 1/2, as Sage's; RR's NaN keeps the call)
-            if x.is_nan() && k.double() {
-                return Some(half());
+            // (at RDF's NaN, 1/2, as Sage's; RR's and CDF's NaN keep the call, as Sage's heaviside(NaN))
+            if x.is_nan() {
+                if k.double() && !k.complex() {
+                    return Some(half());
+                }
+                return Some(raw(Kind::Fun(f.clone(), args.to_vec())));
             }
-            if x.is_nan() || x == 0.0 {
+            if x == 0.0 {
                 return None;
             }
             Some(int(if x > 0.0 { 1 } else { 0 }))
