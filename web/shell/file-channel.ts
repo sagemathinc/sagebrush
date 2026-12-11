@@ -85,19 +85,38 @@ export function fileHandler(port: FilePort) {
     if (e.kind !== "file") throw port.refuse("EACCES", p, "a notebook or board: open it in its editor");
     return e;
   };
+  // (the path the one slot of before #5377 would hold: the file read last, unless a fetch or a write since dropped it)
+  let last: string | null = null;
+  // (p's entry: fresh when asked, else as the port has it.  A fresh stat that fails (a listing refused, say) falls back
+  // to that, without the slots but last's, as the one slot would have it: never a read refused that it would answer)
+  const look = async (p: string, fresh: boolean): Promise<[Entry | undefined, boolean]> => {
+    if (fresh)
+      try {
+        return [await stat(p, true), true];
+      } catch {
+        for (const k of slots.keys()) if (k !== last) slots.delete(k);
+      }
+    return [await stat(p), false];
+  };
   // (the bytes of the file at p, which must still be fid: p's slot if its key still holds, else one atomic read into
-  // it, the oldest other slots dropped first to make room.  A read that goes back to another file's slot checks it on a
-  // fresh stat, as fresh as the fetch it saves (#5377); a slot is dropped only when a stat shows it stale, never for a
-  // refusal of another descriptor or a failed stat)
+  // it, the oldest other slots dropped first to make room for its size, taken fresh.  A read of any slot but last's
+  // checks it on a fresh stat, as fresh as the fetch it saves (#5377); a slot is dropped only when a stat shows it
+  // stale, never for a refusal of another descriptor or a failed stat)
   const bytesOf = async (p: string, fid: string): Promise<{ rev: number; bytes: Uint8Array }> => {
-    const st = await stat(p, slots.has(p) && [...slots.keys()].pop() !== p);
+    const others = () => slots.size > (slots.has(p) ? 1 : 0);
+    let [st, fresh] = await look(p, last !== p && (slots.has(p) || others()));
     const was = slots.get(p);
     if (was && (st?.kind !== "file" || st.fid !== was.fid || (st.rev ?? 0) !== was.rev)) slots.delete(p);
     const e = dataFile(p, st, "EBADF");
     if (e.fid !== fid) throw port.refuse("EBADF", p, "the file was removed");
     let slot = slots.get(p);
     if (!slot) {
-      trim(p, e.size ?? 0);
+      let size = e.size ?? 0;
+      if (!fresh && others()) [st, fresh] = await look(p, true);
+      if (fresh) size = st?.size ?? size;
+      // (no fresh size: the other slots all dropped, as the one slot was before a fetch)
+      last = null;
+      trim(p, fresh || !others() ? size : HELD_BYTES + 1);
       const r = await port.readCapped(p);
       if (r.entry.fid !== fid) throw port.refuse("EBADF", p, "the file was removed");
       slot = { fid, rev: r.entry.rev ?? 0, bytes: r.content };
@@ -105,6 +124,7 @@ export function fileHandler(port: FilePort) {
     slots.delete(p);
     slots.set(p, slot);
     trim(p, 0);
+    last = p;
     return slot;
   };
   const alive = (p: string) => {
@@ -265,6 +285,7 @@ export function fileHandler(port: FilePort) {
                     if (!body.length && a.mode !== "replace" && c.base) return { fid: c.base.fid, rev: c.base.rev, size: c.size };
                     const at = await port.commit(q, c.content!, c.base);
                     slots.delete(q);
+                    if (last === q) last = null;
                     return { fid: at.fid, rev: at.rev, size: c.content!.length };
                   }),
                 ) as any;

@@ -171,6 +171,47 @@ function session(opts = {}) {
   ok(JSON.stringify(atFetch) === "[0,0]" && s.held() === big, `two ${big / 2 ** 20} MiB files: the first's slot dropped before the second is fetched (held at each fetch: ${atFetch}; ${s.held()} B after)`);
   ok(HELD_BYTES === 64 * 2 ** 20, "the slots' bound: 64 MiB, one file at the read bounds");
 }
+// (Codex round 2: files in two folders, their listings cached (the default 2 s))
+{
+  const two = async (opts = {}) => {
+    const s = session(opts);
+    s.fs.put("/course/hw1/da/a.txt", "AAAA");
+    s.fs.put("/course/hw1/db/b.txt", "BBBB");
+    const A = await s.req("open", { path: "/course/hw1/da/a.txt" });
+    const B = await s.req("open", { path: "/course/hw1/db/b.txt" });
+    const read = (path, fid, pos) => s.req("read", { path, fid, pos, max: 1 }).then((b) => (b.error ? b.error : dec(b)));
+    const a = (pos) => read("/course/hw1/da/a.txt", A.fid, pos), b = (pos) => read("/course/hw1/db/b.txt", B.fid, pos);
+    return { s, a, b, got: [await a(0), await b(0)] };
+  };
+  // a write that drops the file read last: the other file's slot is still checked on a fresh listing
+  let { s, a, b, got } = await two();
+  s.fs.put("/course/hw1/da/a.txt", "aaaa");
+  const w = await s.req("write", { path: "/course/hw1/db/b.txt", mode: "replace" }, enc("bbbb"));
+  got.push(await a(1));
+  ok(!w.error && got.join(",") === "A,B,a", `a file rewritten elsewhere, then another written through the channel: its new bytes, not its slot's (${got.join(",")})`);
+  // a listing refused (RATE_LIMITED) while the file fetch is there: answered as from the cached listing, as before
+  ({ s, a, b, got } = await two());
+  const list = s.fs.list.bind(s.fs);
+  s.fs.list = async (p, ...r) => (/da$/.test(p) ? Promise.reject(Object.assign(new Error("busy"), { code: "RATE_LIMITED" })) : list(p, ...r));
+  got.push(await a(1), await b(1));
+  ok(got.join(",") === "A,B,A,B", `a fresh listing refused: the read answered from the cached one (${got.join(",")})`);
+}
+// (a file grown elsewhere since it was listed: room made for its size now, not its listed size)
+{
+  const s = session();
+  const big = 40 * 2 ** 20;
+  s.fs.put("/course/hw1/dx/x.bin", new Uint8Array(big));
+  s.fs.put("/course/hw1/dy/y.bin", "y");
+  const X = await s.req("open", { path: "/course/hw1/dx/x.bin" });
+  const Y = await s.req("open", { path: "/course/hw1/dy/y.bin" });
+  await s.req("read", { path: "/course/hw1/dx/x.bin", fid: X.fid, pos: 0, max: 1 });
+  s.fs.put("/course/hw1/dy/y.bin", new Uint8Array(big));
+  const atFetch = [];
+  const read = s.fs.read.bind(s.fs);
+  s.fs.read = (p) => (atFetch.push(s.held()), read(p));
+  const r = await s.req("read", { path: "/course/hw1/dy/y.bin", fid: Y.fid, pos: 0, max: 1 });
+  ok(!r.error && JSON.stringify(atFetch) === "[0]", `a file grown since it was listed: the other slots dropped for its size now before its fetch (held at the fetch: ${atFetch})`);
+}
 // (the slots' bound: past HELD_FILES files the oldest is dropped, and fetched again when read)
 {
   const s = session();
