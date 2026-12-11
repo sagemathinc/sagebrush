@@ -35,7 +35,7 @@ if ! command -v curl >/dev/null 2>&1; then
   exit 1
 fi
 echo "Installing uv (https://docs.astral.sh/uv/), which runs Sagebrush in its own Python..." >&2
-curl -LsSf https://astral.sh/uv/install.sh | sh
+curl --proto '=https' --tlsv1.2 -LsSf https://astral.sh/uv/install.sh | sh
 # (uv's installer puts uv and uvx in ~/.local/bin, or $XDG_BIN_HOME, or $UV_INSTALL_DIR; this shell's PATH may not have it yet)
 PATH="${UV_INSTALL_DIR:-${XDG_BIN_HOME:-$HOME/.local/bin}}:$HOME/.local/bin:$PATH"
 export PATH

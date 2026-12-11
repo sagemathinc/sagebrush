@@ -66,6 +66,25 @@ test("install.sh: plain sh (dash -n) and shellcheck-clean", () => {
   if (which("shellcheck")) assert.equal(spawnSync("shellcheck", [script], { encoding: "utf8" }).status, 0);
 });
 
+test("install.sh: a download cut off at any line runs nothing (curl | sh reads it from stdin)", () => {
+  const fx = fixture();
+  try {
+    const lines = readFileSync(script, "utf8").split("\n");
+    const last = lines.lastIndexOf('main "$@"');
+    assert.ok(last > 0);
+    const bin = shim(fx.root, "Linux", "x86_64", [...BASE_TOOLS, "xz", "sha256sum"]);
+    for (let n = 1; n < last; n++) {
+      const dir = join(fx.root, `cut-${n}`);
+      const r = spawnSync(which("dash"), ["-s"], {
+        input: lines.slice(0, n).join("\n") + "\n", encoding: "utf8", timeout: 60000,
+        env: { PATH: bin, HOME: fx.root, SAGEBRUSH_BASE_URL: "file://" + fx.base, SAGEBRUSH_INSTALL_DIR: dir },
+      });
+      assert.ok(!existsSync(dir), `cut after line ${n} installed`);
+      assert.ok(!r.stderr.includes("sagebrush install:"), `cut after line ${n} ran: ${r.stderr}`);
+    }
+  } finally { rmSync(fx.root, { recursive: true, force: true }); }
+});
+
 test("install.sh: the executable for each of the four POSIX targets, checked and installed; --version runs", () => {
   const fx = fixture();
   try {

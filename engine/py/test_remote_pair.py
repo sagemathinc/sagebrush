@@ -1230,7 +1230,7 @@ def test_remote_script():
         os.chmod(payload, 0o755)
         installer = 'mkdir -p "$HOME/.local/bin" && cp %s "$HOME/.local/bin/uvx"' % payload
         r, log = run({"curl": 'echo "curl $*" >> "$LOG"; cat <<\'EOF\'\n' + installer + '\nEOF'}, home=home)
-        assert r.returncode == 0 and log.splitlines() == ["curl -LsSf https://astral.sh/uv/install.sh",
+        assert r.returncode == 0 and log.splitlines() == ["curl --proto =https --tlsv1.2 -LsSf https://astral.sh/uv/install.sh",
                                                           "uvx --refresh-package sagebrush sagebrush@latest remote --loopback --port 5"], (r.stderr, log)
         assert "Installing uv" in r.stderr
     finally:
