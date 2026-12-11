@@ -21,7 +21,9 @@ from the file's own filesystem clock, not this computer's (`fs_now`: a probe fil
 with its index file's mtime; one probe per filesystem the walk enters, a mount inside LOCAL_DIR included), so a
 server clock behind this one can't make a fresh key look old. The probe is the one
 thing the scan writes: a TMP_PREFIX file, created and removed at once (and swept if a crash leaves it). Where it
-can't be made (a read-only folder), no key is recorded and every run hashes every file.
+can't be made (a read-only folder), no key is recorded and every run hashes every file. Nor is one on a memory
+filesystem (tmpfs, ramfs: UNKEYED_FS), where a store through a shared writable mapping can change the bytes long after
+the window with no timestamp moving: there every run hashes every file, and no key is trusted.
 
 Bounds (§4.5): past 200,000 entries visited or 100,000 files, the scan stops before planning (TooMany, exit 1). A
 path deeper than 64 folders or longer than 1,024 bytes is skipped and listed (§4.5's "a deeper or longer path is
@@ -59,10 +61,42 @@ def _probe_name():
     return "%sclock-%d" % (TMP_PREFIX, int.from_bytes(os.urandom(6), "big"))
 
 
+#: filesystems whose files can change with no timestamp moving: Linux's memory filesystems have no writeback, so msync
+#: doesn't write-protect a shared writable mapping's pages again, and later stores through it, msync'ed or not, leave
+#: mtime and ctime as they were (#6649). No key is kept there.
+UNKEYED_FS = frozenset(("tmpfs", "ramfs", "devtmpfs"))
+
+
+def fs_type(dev):
+    """The type of the filesystem mounted as device `dev` (an st_dev), from /proc/self/mountinfo (Linux), or None."""
+    want = "%d:%d" % (os.major(dev), os.minor(dev))
+    try:
+        with open("/proc/self/mountinfo", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                parts = line.split()        # (spaces in a mount point are escaped as \040)
+                if len(parts) > 2 and parts[2] == want and "-" in parts[6:]:
+                    i = parts.index("-", 6)
+                    return parts[i + 1] if i + 1 < len(parts) else None
+    except OSError:
+        pass
+    return None
+
+
+def keys_kept(dev):
+    """Whether a stat key may be kept (recorded, or trusted) for a file on device `dev`: not on an UNKEYED_FS."""
+    return fs_type(dev) not in UNKEYED_FS
+
+
 def fs_now(dfd):
     """The time (ns) on the clock of the filesystem holding the folder `dfd`, as a lower bound: the earlier of the
     timestamps of a probe file created in it (named TMP_PREFIX..., so ignored, and swept if left) and removed at once.
-    None if it can't be made (a read-only folder, no space)."""
+    None if it can't be made (a read-only folder, no space), or if no key may be kept there (`keys_kept`): then every
+    key there is racy, never recorded."""
+    try:
+        if not keys_kept(os.fstat(dfd).st_dev):
+            return None
+    except OSError:
+        return None
     name = _probe_name()
     try:
         fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NOFOLLOW | getattr(os, "O_CLOEXEC", 0), 0o600,
@@ -483,6 +517,7 @@ def scan(root, workspace_path="/", known=None, limits=None, probe=True):
     lim.update(limits or {})
     known = known or {}
     clocks = {}                     # st_dev -> its filesystem's time, probed before its first file is read (`racy`)
+    kept = {}                       # st_dev -> whether a key may be kept on its filesystem (`keys_kept`)
 
     def clock(dev, dfd):
         return _clock(clocks, dev, dfd, probe)
@@ -594,7 +629,10 @@ def scan(root, workspace_path="/", known=None, limits=None, probe=True):
         key = (st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino, st.st_dev)
         t0 = clock(st.st_dev, dfd)
         k = known.get(rel)
-        if k is not None and tuple(k[0]) == key:
+        if st.st_dev not in kept:
+            kept[st.st_dev] = keys_kept(st.st_dev)
+        # (on an UNKEYED_FS even a key a base kept before #6649 isn't trusted)
+        if k is not None and tuple(k[0]) == key and kept[st.st_dev]:
             sha = k[1]
         else:
             try:
@@ -603,7 +641,8 @@ def scan(root, workspace_path="/", known=None, limits=None, probe=True):
                 out.skipped.append((rel, CHANGED if err.errno == errno.ESTALE else UNREADABLE))
                 return
             out.hashed += 1
-        out.files[rel] = LocalFile(sha, *key, raw=raw, racy=racy(st.st_mtime_ns, st.st_ctime_ns, t0))
+        out.files[rel] = LocalFile(sha, *key, raw=raw,
+                                   racy=racy(st.st_mtime_ns, st.st_ctime_ns, t0) or not kept[st.st_dev])
 
     root_fd = open_root(root)
     try:
