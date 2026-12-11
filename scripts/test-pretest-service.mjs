@@ -514,11 +514,20 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     const mt = async (t) => { started.push(t.id); writeFileSync(f, ""); return true; };
     await S.pass({ out, max: 5 }, { list: async () => [pr(61)], get: async (k) => pr(k), measure: async (k) => { started.push(k); return true; }, trains: trainsList, guard: async () => true, measureTrain: mt, log: () => {} });
     ok(JSON.stringify(started) === '["t1"]', `a deploy that begins waiting during a train: no second train, no PR (${JSON.stringify(started)})`);
+    // (#6542: that skip names the deploy, and no failed run)
+    rmSync(f);
+    S.resetRulesState();
+    const logsD = [];
+    await S.pass({ out, max: 5 }, { list: async () => [], get: async (k) => pr(k), measure: async () => true, trains: trainsList, guard: async () => true, measureTrain: mt, log: (l) => logsD.push(l) });
+    const skipsD = logsD.filter((l) => l.startsWith("service: no new train now"));
+    ok(skipsD.length === 1 && skipsD[0] === "service: no new train now: a deploy is waiting", `... its skip logged as a deploy waiting, not a failed run (${JSON.stringify(skipsD)})`);
     rmSync(f);
     S.resetRulesState();
     const started2 = [];
-    await S.gapWithTrains({ out, max: 5 }, { trains: trainsList, guard: async () => true, measureTrain: async (t) => { started2.push(t.id); writeFileSync(f, ""); return true; } }, { sleep: async () => {}, gap: S.PASS_GAP_MS, log: () => {} });
+    const logsG = [];
+    await S.gapWithTrains({ out, max: 5 }, { trains: trainsList, guard: async () => true, measureTrain: async (t) => { started2.push(t.id); writeFileSync(f, ""); return true; } }, { sleep: async () => {}, gap: S.PASS_GAP_MS, log: (l) => logsG.push(l) });
     ok(JSON.stringify(started2) === '["t1"]', `... and in the gap between passes the same (${JSON.stringify(started2)})`);
+    ok(logsG.filter((l) => l.startsWith("service: no new train now")).every((l) => l === "service: no new train now: a deploy is waiting") && logsG.some((l) => l.startsWith("service: no new train now")), `... its skip logged as a deploy waiting (${JSON.stringify(logsG)})`);
     rmSync(f);
     // (#2: a marker made while the PR's head is re-read stops that PR from starting)
     const ran3 = [];
@@ -724,24 +733,31 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
       await ticks(30); releaseGet?.(); let e1 = null; await p1.catch((e) => { e1 = e; });
       ok(started.length === 1 && /boom/.test(String(e1?.message)), `a lane that failed during the next head's re-read: that PR never starts (${started.length} started)`);
     }
-    // (#1: a lane fails while a train's guard is asked: the train doesn't run)
-    {
-      const ps = [pr(92), pr(93)], trainsRun = [];
+    // (#1: a lane fails while a train's guard is asked: the train doesn't run; #6542: the skip is logged as the lane's
+    //  failure, and as a deploy waiting only when one is (the lane that fails makes the marker too in the second row))
+    for (const deployToo of [false, true]) {
+      // (the rules API's hourly budget, fresh for each row: the second one's asks would spend it for the later rows)
+      S.resetRulesState();
+      const ps = [pr(92), pr(93)], trainsRun = [], logs = [];
       let releaseGuard, failNow;
       const gate = new Promise((r) => { failNow = r; });
       const p2 = S.pass({ out, max: 10, lanes: 2 }, {
         list: async () => ps, get: async (k) => ps.find((p) => p.number === k),
-        measure: async () => { await gate; throw new Error("boom"); },
+        measure: async () => { await gate; if (deployToo) writeFileSync(join(dC, S.DEPLOY_PENDING), ""); throw new Error("boom"); },
         trains: async () => [{ id: "t1", head: "a".repeat(40) }],
         // (the first guard read waits for the test; later ones (#6537: the re-read after the drain) answer at once)
         guard: (() => { let n = 0; return () => (n++ === 0 ? new Promise((r) => { releaseGuard = () => r(true); }) : Promise.resolve(true)); })(),
         measureTrain: async (t) => { trainsRun.push(t.id); },
-        log: () => {},
+        log: (l) => logs.push(l),
       });
       p2.catch(() => {});
       // (the first train look at the pass's start: its guard answered false, so no train; the second, after the first PR)
       await ticks(10); releaseGuard?.(); await ticks(30); failNow(); await ticks(30); releaseGuard?.(); await p2.catch(() => {});
-      ok(trainsRun.length === 1, `no train starts once a lane has failed (the one before the failure only) (${trainsRun.length} trains)`);
+      rmSync(join(dC, S.DEPLOY_PENDING), { force: true });
+      const skips = logs.filter((l) => l.startsWith("service: no new train now"));
+      const want = deployToo ? "service: no new train now: a run failed, and a deploy is waiting" : "service: no new train now: a run failed";
+      if (!deployToo) ok(trainsRun.length === 1, `no train starts once a lane has failed (the one before the failure only) (${trainsRun.length} trains)`);
+      ok(trainsRun.length === 1 && skips.length > 0 && skips.every((l) => l === want), `... the train's skip logged as "${want}" (${JSON.stringify(skips)})`);
     }
     // (#2: a train's refusal of rights while a PR runs: the pass rejects only after that PR's run ended)
     {
