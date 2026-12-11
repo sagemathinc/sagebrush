@@ -76,9 +76,19 @@ case("value.complex-assign-list", lambda: df.assign(b=[1 + 2j, 3 + 4j]))
 case("value.complex-assign-array", lambda: df.assign(b=np.array([1 + 2j, 3 + 4j])))
 case("value.complex-with-missing", lambda: pd.Series([1j, None, float("nan"), 2]))
 case("value.complex64", lambda: pd.Series([np.complex64(1j), np.float32(2)]))
-case("value.complex-index", lambda: pd.Index([1j, 2]))
 case("value.complex-rows", lambda: pd.DataFrame([[1j, 2]]))
 case("value.complex-enlarge", lambda: _enlarged(1j))
+def _row_enlarged(v):
+    t = pd.DataFrame({"a": [1], "s": ["x"]})
+    t.loc[5] = v
+    return t
+case("value.complex-enlarge-row", lambda: _row_enlarged(1j))
+case("value.complex-empty-assign", lambda: pd.DataFrame().assign(b=1j))
+case("value.complex-empty-series", lambda: pd.Series(1j, index=[]))
+case("value.complex-empty-frame-dict", lambda: pd.DataFrame({"a": 1j}, index=[]))
+case("value.complex-dict", lambda: pd.Series({"x": 1j, "y": 2}))
+case("value.complex-apply", lambda: s.apply(lambda x: x * 1j))
+case("value.complex-frame-apply", lambda: df.apply(lambda c: c.sum() * 1j))
 
 # names outside the subset
 for name in ["NA", "merge", "crosstab", "Timedelta", "MultiIndex", "read_parquet"]:

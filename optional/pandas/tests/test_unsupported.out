@@ -94,11 +94,23 @@
 !! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
 == value.complex64
 !! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
-== value.complex-index
-!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
 == value.complex-rows
 !! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
 == value.complex-enlarge
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-enlarge-row
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-empty-assign
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-empty-series
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-empty-frame-dict
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-dict
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-apply
+!! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
+== value.complex-frame-apply
 !! NotImplementedError: pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset
 == name.pd.NA
 !! NotImplementedError: pandas.NA is not in Sagebrush's pandas 0.x subset

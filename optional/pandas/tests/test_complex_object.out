@@ -1,0 +1,69 @@
+== complex-label-then-write
+(3, [9], [7])
+== series-complex-label-then-write
+(4, [1, 2, 7, 9], np.int64(9), np.int64(7))
+== assign-object-series-aligned
+
+    a   b
+0  10   2
+1  20  1j
+== assign-object-series-aligned-dtypes
+[('a', 'int64'), ('b', 'object')]
+== object-series-enlarge
+('object', [1j, 2, 3])
+== bool-series-enlarge
+('object', [True, False, 1j])
+== series-object-realigned
+('object', [2, 1j, nan])
+== frame-object-realigned
+[('x', 'object')]
+== concat-object-missing
+[('x', 'object'), ('y', 'float64')]
+== object-columns-axis
+[1j, 2]
+== object-columns-append
+[1j, 2, 3]
+== object-column-enlarge-row
+([('s', 'object')], [1j, 2])
+== series-eq-list
+[True, False]
+== series-eq-op
+[True, False]
+== series-ne-tuple
+[False, True]
+== frame-eq-list-columns
+
+       a      b
+0  False  False
+1  False   True
+== frame-ne-tuple-columns
+
+      a      b
+0  True   True
+1  True  False
+== frame-eq-list-index
+
+       a
+0  False
+1   True
+== frame-eq-object-series
+
+       a
+0  False
+1   True
+== get-dummies
+
+    x_1j   x_2j
+0   True  False
+1  False   True
+== groupby-complex-keys
+
+0    1
+2    3
+dtype: int64
+== assign-short-list
+!! ValueError: Length of values (1) does not match length of index (2)
+== series-short-list
+!! ValueError: Length of values (1) does not match length of index (2)
+== frame-short-list
+!! ValueError: All arrays must be of the same length

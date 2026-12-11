@@ -11,8 +11,8 @@ import operator
 import numpy as np
 
 from ._pd_errors import unsupported_name, hint, NotInSagebrushYet, context
-from ._pd_column import Column, column_from, set_values
-from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
+from ._pd_column import Column, column_from, refuse_complex_column, set_values
+from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, refuse_complex, resolve_dtype
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
 from ._pd_series import Series, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
     with_na_value, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, numeric_na_value, na_kept, filled_cast, set_na, numeric_kind, numpy_into_float32
@@ -171,6 +171,13 @@ def _same_name(a, b):
         return False
 
 
+def _refuse_complex_columns(cols, want):
+    # (columns inferred from a caller's rows: refused where pandas makes one complex)
+    if not want:
+        for c in cols:
+            refuse_complex_column(c)
+
+
 class DataFrame(object):
     """A two-dimensional table of labelled columns."""
 
@@ -278,12 +285,16 @@ class DataFrame(object):
                 col = s._pd_col.copy()
                 cols.append(_astype(col, want) if want else col)
             elif _is_scalar(v):
+                if not want:
+                    refuse_complex([v])
                 cols.append(column_from([v] * n, want))
             else:
                 # (an empty list is float64 here, numpy's empty array; a Series of one is object)
                 col = column_from(v, want if want or not isinstance(v, (list, tuple)) or len(v) else "float64")
                 if len(col) != n:
                     raise ValueError("Length of values (%d) does not match length of index (%d)" % (len(col), n))
+                if not want:
+                    refuse_complex_column(col)
                 cols.append(col)
         self._pd_init(cols, Index(keys) if keys else _empty_columns(), idx)
 
@@ -301,6 +312,7 @@ class DataFrame(object):
             labels = list(keys) if columns is None else ensure_index(columns).tolist()
             cols = [column_from([r.get(k, float("nan")) for r in rows], want) for k in labels]
             self._pd_init_checked(cols, labels, index, len(rows))
+            _refuse_complex_columns(cols, want)
             return
         if all(isinstance(r, (list, tuple)) for r in rows):
             m = len(rows[0])
@@ -310,10 +322,13 @@ class DataFrame(object):
                 raise ValueError("%d columns passed, passed data had %d columns" % (len(ensure_index(columns)), m))
             cols = [column_from([r[j] for r in rows], want) for j in range(m)]
             self._pd_init_checked(cols, columns, index, len(rows))
+            _refuse_complex_columns(cols, want)
             return
         if any(isinstance(r, (list, tuple, dict, Series, np.ndarray)) for r in rows):
             raise _unsupported("DataFrame of a list mixing rows and values")
-        self._pd_init_checked([column_from(rows, want)], columns, index, len(rows))
+        cols = [column_from(rows, want)]
+        self._pd_init_checked(cols, columns, index, len(rows))
+        _refuse_complex_columns(cols, want)
 
     @classmethod
     def _pd_new(cls, cols, columns, index):
@@ -774,7 +789,9 @@ class DataFrame(object):
             return out
         if any(isinstance(r, (Series, DataFrame)) for r in results):
             raise _unsupported("DataFrame.apply with a func returning a mix of Series and values")
-        return Series._pd_new(column_from(results), index.copy())
+        col = column_from(results)
+        refuse_complex_column(col)
+        return Series._pd_new(col, index.copy())
 
     def fillna(self, value=RS.NO_VALUE, *, axis=None, inplace=_INPLACE, limit=None):
         """The missing values replaced by value: a scalar for every column,
@@ -1366,14 +1383,16 @@ class DataFrame(object):
             s = value if value.index.equals(self._pd_index) else value._pd_reindex(self._pd_index)
             col = s._pd_col.copy()
         elif _is_scalar(value):
+            refuse_complex([value])
             col = column_from([value] * n)
         else:
             col = column_from(value)
+            if (len(self._pd_cols) or n) and len(col) != n:
+                raise ValueError("Length of values (%d) does not match length of index (%d)" % (len(col), n))
+            refuse_complex_column(col)
             if not len(self._pd_cols) and not n:
                 # (the first column of an empty frame sets its length)
                 self._pd_index = default_index(len(col))
-            elif len(col) != n:
-                raise ValueError("Length of values (%d) does not match length of index (%d)" % (len(col), n))
         try:
             p = self._pd_columns._pd_positions(label)
         except KeyError:
@@ -1420,6 +1439,9 @@ class DataFrame(object):
         for c, v in zip(self._pd_cols, vals):
             old = c.tolist()
             d = c.dtype
+            if d in INTS or d in FLOATS:
+                # (pandas upcasts a numeric column to complex128 for a complex value; an object or bool one stays object)
+                refuse_complex([v])
             try:
                 cols.append(column_from(old + [v], d if infer([v]) == d or (d in FLOATS and infer([v]) in ("int64", "float64")) else None))
             except (TypeError, ValueError):

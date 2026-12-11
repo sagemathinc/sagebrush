@@ -112,11 +112,6 @@
       "reason": "numpy complex64 values with float32 ones: pandas infers complex64, outside the subset"
     },
     {
-      "case": "value.complex-index",
-      "message": "pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset",
-      "reason": "an Index of complex and int labels: pandas infers complex128, outside the subset"
-    },
-    {
       "case": "value.complex-rows",
       "message": "pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset",
       "reason": "rows of lists whose column holds a complex value and numbers: pandas makes that column complex128, outside the subset"
@@ -125,6 +120,41 @@
       "case": "value.complex-enlarge",
       "message": "pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset",
       "reason": "a complex value set at a new label of an int64 Series: pandas upcasts it to complex128 (with a warning), outside the subset; an object Series stays object, as in pandas"
+    },
+    {
+      "case": "value.complex-enlarge-row",
+      "message": "pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset",
+      "reason": "a complex value set at a new row label of a frame: pandas upcasts its numeric columns to complex128, outside the subset; object columns stay object"
+    },
+    {
+      "case": "value.complex-empty-assign",
+      "message": "pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset",
+      "reason": "assign of a complex scalar to an empty frame: pandas gives an empty complex128 column; refused as with rows, not an empty object column"
+    },
+    {
+      "case": "value.complex-empty-series",
+      "message": "pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset",
+      "reason": "a complex scalar over an empty index: pandas gives an empty complex128 Series; refused rather than an empty object one"
+    },
+    {
+      "case": "value.complex-empty-frame-dict",
+      "message": "pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset",
+      "reason": "a dict of complex scalars over an empty index: pandas gives empty complex128 columns; refused rather than empty object ones"
+    },
+    {
+      "case": "value.complex-dict",
+      "message": "pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset",
+      "reason": "a dict of complex and int values: pandas infers complex128, outside the subset"
+    },
+    {
+      "case": "value.complex-apply",
+      "message": "pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset",
+      "reason": "Series.apply whose func returns complex values: pandas infers complex128 for the result, outside the subset"
+    },
+    {
+      "case": "value.complex-frame-apply",
+      "message": "pandas: complex values (pandas' complex dtypes) are not in Sagebrush's pandas 0.x subset",
+      "reason": "DataFrame.apply reducing each column to a complex value: pandas infers complex128 for the result, outside the subset"
     },
     {
       "case": "value.int64-beyond-2-53",

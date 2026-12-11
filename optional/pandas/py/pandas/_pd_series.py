@@ -7,8 +7,8 @@ derived from a Series is an eager copy (Copy-on-Write, r7 §C3).
 import numpy as np
 
 from ._pd_errors import unsupported_name, hint, NotInSagebrushYet, context
-from ._pd_column import Column, column_from, set_values, astype_column
-from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
+from ._pd_column import Column, column_from, set_values, astype_column, refuse_complex_column
+from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, refuse_complex, resolve_dtype
 from ._pd_datetime import DT, NaT, FIELDS
 from .errors import _INPLACE, inplace_given
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
@@ -105,6 +105,8 @@ class Series(object):
                 idx = ensure_index(index)
                 vals = [data[k] if k in data else float("nan") for k in idx.tolist()]
                 col = column_from(vals, dtype)
+            if dtype is None:
+                refuse_complex_column(col)
         elif isinstance(data, CT.Categorical):
             col = column_from(data, dtype)
             idx = default_index(len(col)) if index is None else ensure_index(index)
@@ -115,6 +117,8 @@ class Series(object):
                 col, idx = column_from([], dtype), default_index(0)
             else:
                 idx = ensure_index(index) if index is not None else default_index(1)
+                if dtype is None:
+                    refuse_complex([data])
                 col = column_from([data if data is not None else float("nan")] * len(idx), dtype)
         else:
             if isinstance(data, Index):
@@ -128,6 +132,8 @@ class Series(object):
                 idx = ensure_index(index)
                 if len(idx) != len(col):
                     raise _length_error(len(col), len(idx))
+            if dtype is None and not isinstance(data, Column):
+                refuse_complex_column(col)
         self._pd_col = col
         self._pd_index = idx
         self._pd_name = name
@@ -812,6 +818,9 @@ class Series(object):
         # (a new label: appended, the dtype kept where the value fits)
         vals = self.tolist() + [value]
         dt = self._pd_col.dtype
+        if dt in INTS or dt in FLOATS:
+            # (pandas upcasts a numeric Series to complex128 for a complex value; an object or bool one stays object)
+            refuse_complex([value])
         try:
             col = column_from(vals, dt if infer([value]) == dt or (dt in FLOATS and infer([value]) in ("int64", "float64")) else None)
         except (TypeError, ValueError):
@@ -931,7 +940,9 @@ class Series(object):
         results = [func(v, *args, **kwargs) for v in self._pd_col.tolist()]
         if any(isinstance(r, Series) for r in results):
             raise _unsupported("Series.apply with a func returning a Series")
-        return Series._pd_new(column_from(results), self._pd_index.copy(), self._pd_name)
+        col = column_from(results)
+        refuse_complex_column(col)
+        return Series._pd_new(col, self._pd_index.copy(), self._pd_name)
 
     def unique(self):
         """The distinct values in order of first appearance (NaN once, -0.0
