@@ -103,6 +103,15 @@ window.run = async () => {
   await rslow;
   await sleep(500);
   out.reactive.end = rcount;
+  // (Run all: the second cell queued by the scheduler while the first runs: both counted)
+  nb1.cells()[1].ta.value = "y = 2"; nb1.cells()[1].ta.dispatchEvent(new Event("input"));
+  await sleep(50);
+  const rall = nb1.runAll();
+  await sleep(80);
+  out.reactive.queued = rcount;
+  await rall;
+  await sleep(600);
+  out.reactive.queuedEnd = rcount;
   nb1.destroy();
   await st1.release();
   root1.remove();

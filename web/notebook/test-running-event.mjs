@@ -65,6 +65,7 @@ try {
   check(r?.interact?.button === true && r.interact.afterClick === 1 && r.interact.midOwn === 1 && r.interact.end === 0, "an interact's rerun on a cell, then the cell's own run before it settles: counted once, none after", r?.interact);
   check(r?.settleOther?.during === 2 && r.settleOther.end === 0, "a cell settled with no run under way, while another cell runs: the other run still counts (no early false)", r?.settleOther);
   check(r?.reactive?.before === 1 && r.reactive.after === 1 && r.reactive.end === 0, "reactive: a cell settled by its syntax error while another runs: the other run still counts", r?.reactive);
+  check(r?.reactive?.queued === 2 && r.reactive.queuedEnd === 0, "reactive Run all: a cell the scheduler queued counts while the first runs; none after", r?.reactive);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));

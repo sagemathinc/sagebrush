@@ -1,7 +1,7 @@
 // ci: web-runner order=475 runner=bun
 // The CoCalc entry's write wiring (web/cocalc/entry-writes.js, through web/cocalc/entry-boot.js's finishCocalcEntry),
 // end to end against fakes: the real session over the fake project (web/cocalc/fake-session.js), the real store and
-// drafts, a fake notebook standing in for the page's (its events "dirty" and "running", snapshot, applyRemote), and a
+// drafts, a fake notebook standing in for the page's (its events "change", "running" and "active", snapshot, applyRemote, adopt, store), and a
 // tiny fake DOM.  Off by default (ENTRY_WRITES); on, an edit saves to the project, a run under way keeps an outside
 // change from reloading over it and asks instead, and a crashed tab's draft is offered (never a live tab's).
 //   bun web/cocalc/test-entry-writes.mjs
@@ -76,7 +76,8 @@ function fakeNotebook() {
   const nb = { doc: null, applied: [], listeners: ls,
     on(ev, f) { (ls[ev] ??= []).push(f); return () => { ls[ev] = ls[ev].filter((g) => g !== f); }; },
     emit(ev, ...a) { for (const f of ls[ev] ?? []) f(...a); },
-    snapshot: () => nb.doc, applyRemote(d, keep) { nb.applied.push({ d, keep }); nb.doc = d; } };
+    snapshot: () => nb.doc, applyRemote(d, keep) { nb.applied.push({ d, keep }); nb.doc = d; },
+    adopt(d) { nb.adopted.push(d); nb.applied.push({ d, keep: false }); nb.doc = d; }, adopted: [] };
   return nb;
 }
 async function openEntry({ writes = true, kv = memKv(), Bus } = {}) {
@@ -94,17 +95,17 @@ async function openEntry({ writes = true, kv = memKv(), Bus } = {}) {
   const t = await openEntry({ writes: false });
   ok(!t.store.drafts && Object.values(t.nb.listeners).every((l) => !l.length), "writes off: the store keeps no drafts; nothing listens to the notebook");
   let refused = false;
-  t.nb.emit("dirty");
+  t.nb.emit("change");
   try { await t.store.save(docOf("x = 2")); } catch (err) { refused = !!err.refused; }
   ok(refused && !t.w.project.calls?.writeIfUnchanged && /x = 1/.test(await t.disk()), "writes off: a save is refused (read-only), nothing written");
   t.store.close();
 }
 
-// on: an edit (the notebook's "dirty", then its save) is written to the project; its draft became a recovery copy
+// on: an edit (the notebook's "change", then its save) is written to the project; its draft became a recovery copy
 {
   const t = await openEntry();
   ok(t.store.drafts instanceof Drafts && t.store.state === "clean", "writes on: the store keeps this tab's drafts; the file opened clean");
-  t.nb.emit("dirty");
+  t.nb.emit("change");
   t.nb.doc = docOf("x = 2");
   const r = await t.store.save(t.nb.doc);
   await settle();
@@ -117,18 +118,18 @@ async function openEntry({ writes = true, kv = memKv(), Bus } = {}) {
 {
   const t = await openEntry();
   t.w.project.fail("OFFLINE", { times: 50, verbs: ["writeIfUnchanged", "read"] });
-  t.nb.emit("dirty");
+  t.nb.emit("change");
   t.store.save(docOf("offline edit")).catch(() => {});
   await tick(50); await settle();
   const d = await t.kv.get(t.store.drafts.key);
   ok(d?.kind === "draft" && d.doc.cells[0].code === "offline edit" && t.store.unsynced(), "offline: the edit is kept as this tab's draft, still unsynced", d);
   t.store.close();
 }
-// (why the "dirty" wiring matters: on a freshly opened file, a save with no edit counted sends nothing)
+// (why the "change" wiring matters: on a freshly opened file, a save with no edit counted sends nothing)
 {
   const t = await openEntry();
   const r = await t.store.save(docOf("x = 3"));
-  ok(r === "saved" && /x = 1/.test(await t.disk()), "no \"dirty\" before a save: nothing sent (the wiring is what makes the notebook's saves write)");
+  ok(r === "saved" && /x = 1/.test(await t.disk()), "no \"change\" before a save: nothing sent (the wiring is what makes the notebook's saves write)");
   t.store.close();
 }
 
@@ -198,7 +199,7 @@ async function openEntry({ writes = true, kv = memKv(), Bus } = {}) {
   await settle();
   ok(!(await other.isLive(mine)), "closed: it no longer answers, so its drafts are offered as a closed tab's");
   const gen = t.store.editGen;
-  t.nb.emit("dirty"); t.nb.emit("running", true);
+  t.nb.emit("change"); t.nb.emit("running", true);
   ok(t.store.editGen === gen && t.store.running === 0 && Object.values(t.nb.listeners).every((l) => !l.length), "closed: the notebook's events reach nothing; no listener is left");
   other.close();
 }
@@ -208,7 +209,7 @@ async function openEntry({ writes = true, kv = memKv(), Bus } = {}) {
     keys: async () => { throw new Error("blocked"); }, update: async () => { throw new Error("blocked"); } };
   const t = await openEntry({ kv: blocked });
   ok(t.store && !t.e.failed && t.store.drafts && t.statuses.some((s) => /blocks site storage/.test(s)), "storage blocked: the file opens with drafts in memory, and the page says so", t.statuses);
-  t.nb.emit("dirty");
+  t.nb.emit("change");
   const r = await t.store.save(docOf("x = 5")); await settle();
   ok(r === "saved" && /x = 5/.test(await t.disk()) && !/can't be kept/.test(t.store.problem ?? ""), "…and an edit still saves to the project, with no storage warning", t.store.problem);
   t.store.close();
@@ -240,6 +241,78 @@ async function openEntry({ writes = true, kv = memKv(), Bus } = {}) {
     ok((await d.isLive("gone-tab")) === false && (await d.isLive("me")) === true, `no channel (${how}): another tab's draft counts as a closed tab's (offered); this tab is itself`);
     d.close();
   }
+}
+
+// ---- the Codex review's round 1
+// 1: another document shown in the notebook: the old dialog's Overwrite refuses, the file isn't touched, the wiring is off
+{
+  const t = await openEntry();
+  t.nb.emit("change");
+  t.w.project.touch(PATH, nbText("theirs"));
+  await t.store.save(docOf("mine")); await settle();
+  ok(t.store.state === "diskChanged" && buttons(t.dialogRoot).length === 4, "a conflict: the dialog is shown");
+  t.nb.store = { other: true }; t.nb.doc = docOf("# separate notebook");
+  await click(t.dialogRoot, "Overwrite");
+  ok(/theirs/.test(await t.disk()) && !/separate notebook/.test(await t.disk()) && buttons(t.dialogRoot).length === 0, "another notebook shown: Overwrite writes nothing, and the old dialog goes away");
+  const gen = t.store.editGen;
+  t.nb.emit("change"); t.nb.emit("running", true);
+  ok(t.store.editGen === gen && t.store.running === 0, "…and the wiring is off: the other notebook's edits and runs don't reach this store");
+  t.store.close();
+}
+// 1b: the page shows another document (its "active" event): the old dialog is dismissed at once
+{
+  const t = await openEntry();
+  t.nb.emit("change");
+  t.w.project.touch(PATH, nbText("theirs"));
+  await t.store.save(docOf("mine")); await settle();
+  t.nb.store = { other: true };
+  t.nb.emit("active", null);
+  ok(buttons(t.dialogRoot).length === 0 && /theirs/.test(await t.disk()), "another document shown: A's dialog is dismissed, A's file untouched");
+  t.store.close();
+}
+// 2: Reload makes the disk's document the notebook's synced base (adopt), not a revert
+{
+  const t = await openEntry();
+  t.nb.emit("change");
+  t.w.project.touch(PATH, nbText("x = 3"));
+  await t.store.save(docOf("x = 2")); await settle();
+  await click(t.dialogRoot, "Reload");
+  ok(t.nb.adopted.length === 1 && t.nb.adopted[0].cells[0].code === "x = 3" && t.store.state === "clean", "Reload: the notebook adopts the disk's document as its base; the store is clean");
+  t.store.close();
+}
+// 3: an edit undone before the notebook saved (no "change"): nothing counted, sign-out isn't refused, an outside change reloads
+{
+  const t = await openEntry();
+  t.nb.emit("dirty");                                  // (typed, then undone: the notebook never reports a change)
+  ok(!t.store.unsynced() && t.store.editGen === 0, "\"dirty\" alone (an edit undone before saving) counts nothing");
+  t.w.project.touch(PATH, nbText("outside"));
+  await t.store.check(); await settle();
+  ok(t.store.state === "clean" && t.dialogRoot.children.length === 0, "…so an outside change reloads, with no dialog");
+  t.store.close();
+}
+// 4: Save as copy from the dialog: the copy has the edits; this notebook takes the disk's version and is clean
+{
+  const t = await openEntry();
+  t.nb.emit("change");
+  t.w.project.touch(PATH, nbText("x = 3"));
+  t.nb.doc = docOf("x = 2");
+  await t.store.save(t.nb.doc); await settle();
+  await click(t.dialogRoot, "Save as copy");
+  const copies = (await t.w.project.files.list("hw")).map((x) => x.name).filter((n) => n.includes("my copy"));
+  ok(copies.length === 1 && t.store.state === "clean" && t.nb.adopted.at(-1)?.cells[0].code === "x = 3" && /x = 3/.test(await t.disk()) && t.statuses.some((x) => x.includes(copies[0])), "Save as copy: the copy made, the notebook takes the disk's x = 3, clean, and the page says where the copy is", t.store.state);
+  t.nb.emit("change");
+  t.nb.doc = docOf("x = 9");
+  await t.store.save(t.nb.doc); await settle();
+  ok(/x = 9/.test(await t.disk()), "…and the next edit saves normally");
+  t.store.close();
+}
+// 6: storage that lists keys but refuses writes (a full quota): drafts kept in page memory, said
+{
+  const kv = memKv();
+  const refuseWrites = { ...kv, put: async () => { throw Object.assign(new Error("full"), { name: "QuotaExceededError" }); } };
+  const d = await entryDrafts({ session: { projectId: PROJECT, since: 0, account: { account_id: "a1" } }, path: PATH, channel: () => null, kv: refuseWrites, tab: "me" });
+  ok(d.memoryOnly && d.drafts.kv !== refuseWrites, "storage that refuses writes: drafts kept in this page's memory (memoryOnly)");
+  d.close();
 }
 
 console.log(`${checks - fails.length}/${checks} passed`);

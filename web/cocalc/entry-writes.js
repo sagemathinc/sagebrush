@@ -12,6 +12,8 @@
 import { Drafts, idbKv } from "./drafts.js";
 import { watchDiskChanged } from "./dialog.js";
 
+/** The key entryDrafts writes and removes to check the browser's storage takes writes (outside the drafts' prefixes). */
+const PROBE_KEY = "sb-cocalc-probe";
 /** How long a tab waits for another tab of the project to answer "are you open?" (ms). */
 export const LIVE_WAIT_MS = 300;
 
@@ -29,8 +31,13 @@ const newTabId = (crypto = globalThis.crypto) =>
 export async function entryDrafts({ session, path, channel, kv = idbKv(), tab = newTabId(), waitMs = LIVE_WAIT_MS }) {
   // (where the browser refuses site storage (IndexedDB blocked or failing), drafts are kept in this page's memory: they
   //  last as long as the page, as the entry's boot says, and the file still opens for saving)
+  //  (a write is probed too: storage that lists but refuses writes, a full quota, counts as refusing)
   let memoryOnly = false;
-  try { await kv.keys("sb-cocalc-draft:"); } catch { kv = memoryKv(); memoryOnly = true; }
+  try {
+    await kv.keys("sb-cocalc-draft:");
+    await kv.put(PROBE_KEY, { at: Date.now() });
+    await kv.del(PROBE_KEY);
+  } catch { kv = memoryKv(); memoryOnly = true; }
   const drafts = new Drafts({ kv, project: session.projectId, path, tab });
   let ch = null;
   try { ch = channel(`sb-cocalc-tabs:${session.projectId}`); } catch { ch = null; }
@@ -127,13 +134,34 @@ export function offersBar({ store, root, doc = globalThis.document, onCopy = () 
  * @returns off()
  */
 export function wireEntryWrites({ store, notebook, root, doc = globalThis.document, onCopy = () => {} }) {
+  // (only while this store's file is the notebook shown: once the page shows another document, the wiring comes off
+  //  and the dialog's choices refuse, so nothing of another notebook is ever written into this file)
+  const shown = () => notebook.store === undefined || notebook.store === store;
+  const notShown = () => { off(); throw new Error("this notebook isn't the one shown any more; nothing was written"); };
+  const view = {
+    snapshot: () => (shown() ? notebook.snapshot() : notShown()),
+    // (Reload: the disk's document becomes the notebook's synced base too, so a later change from elsewhere merges
+    //  against it, never against what was discarded)
+    applyRemote: (d, keep) => (!shown() ? notShown() : keep === false && notebook.adopt ? notebook.adopt(d) : notebook.applyRemote(d, keep)),
+  };
+  // (Save as copy from the dialog: the edits are in the new file; this one takes the disk's version, so it isn't left
+  //  waiting on a question nobody can answer any more, and the page says where the copy is)
+  const copied = (p) => {
+    const d = shown() ? store.reload() : null;
+    if (d) view.applyRemote(d, false);
+    onCopy(p);
+  };
   const offs = [
-    // (an edit: the store sends the notebook's next save; without it, a save is answered "saved" with nothing sent)
-    notebook.on("dirty", () => store.markEdited()),
+    // (an edit: the notebook's "change" fires when the document really changed, just before it saves (an undo back to
+    //  what was saved isn't one; a revert's replace is); without it a save is answered "saved" with nothing sent)
+    notebook.on("change", () => { if (shown()) store.markEdited(); }),
     // (a run under way: its outputs will change the document, so a change from elsewhere asks, never reloads over it)
-    notebook.on("running", (on) => (on ? store.runStarted() : store.runEnded())),
-    watchDiskChanged({ store, notebook: { snapshot: () => notebook.snapshot(), applyRemote: (d, keep) => notebook.applyRemote(d, keep) }, root, doc, onCopy }),
+    notebook.on("running", (on) => { if (shown()) on ? store.runStarted() : store.runEnded(); }),
+    // (another document shown: off)
+    notebook.on("active", () => { if (!shown()) off(); }),
+    watchDiskChanged({ store, notebook: view, root, doc, onCopy: copied }),
     offersBar({ store, root, doc, onCopy }),
   ];
-  return () => { for (const f of offs.splice(0)) { try { f(); } catch {} } };
+  function off() { for (const f of offs.splice(0)) { try { f(); } catch {} } }
+  return off;
 }
