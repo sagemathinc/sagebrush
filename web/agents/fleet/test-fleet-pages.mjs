@@ -202,6 +202,31 @@ try {
     ok(P.errors.length === 0, "no page errors (P-9)", P.errors);
   }
   {
+    // (T-1..T-4, #8130: the machine card's Terminal, beside Open notebook once this browser is allowed: offered exactly
+    //  when the host's verified grant turns its notebooks and terminals on (host_engine) and is in force; a click opens
+    //  the hosts page's terminal route, #terminal/<host>)
+    const G = (n) => F.objects.grants.find((c) => c.name === n && c.expect === "ok").bytes;
+    const bound = { not_after_ms: NOW + 7 * 86_400_000 };
+    const card = async (fx) => {
+      fixtures = fx; const P = await fresh();
+      await open(P, site + `?fixtures=1#host/${HOST}`, `!!document.querySelector("li.agent") && !!document.querySelector("#host-actions, #allow")`);
+      return { P, v: await P.ev(`({ nb: !!document.querySelector("#host-actions #open-notebook"), term: document.querySelector("#host-actions #open-terminal")?.textContent ?? null, href: document.querySelector("#open-terminal")?.getAttribute("href") ?? null })`) };
+    };
+    const on = await card({ ...base(), binding: bound, grants: { [HOST]: [G("host_engine true")] } });
+    ok(on.v.nb && on.v.term === "Terminal" && on.v.href === `#terminal/${HOST}`, "T-1: a grant turning notebooks and terminals on, this browser allowed: the card offers Terminal (#terminal/<host>) beside Open notebook", on.v);
+    await on.P.ev(`(document.querySelector("#open-terminal").click(), true)`);
+    await on.P.until(`location.hash === ${JSON.stringify("#terminal/" + HOST)} && !!document.querySelector("#host-terminal")`, 10000);
+    ok(true, "T-2: clicking Terminal opens the hosts page's terminal on that host (#terminal/<host>, its #host-terminal view)");
+    const off = await card({ ...base(), binding: bound, grants: { [HOST]: [G("host_engine false")] } });
+    ok(off.v.nb && off.v.term === null, "T-3: a grant with notebooks and terminals off (host_engine false): no Terminal; Open notebook still offered", off.v);
+    const none = await card({ ...base(), binding: bound });
+    ok(none.v.nb && none.v.term === null, "T-3: and a plain grant (no host_engine): no Terminal", none.v);
+    const late = await card({ ...base(), now_ms: NOW + 2 * 3_600_000, binding: bound, grants: { [HOST]: [G("host_engine true")] } });
+    ok(late.v.term === null, "T-4: the engine grant expired (now past its not_after): no Terminal", late.v);
+    const unbound = await card({ ...base(), grants: { [HOST]: [G("host_engine true")] } });
+    ok(unbound.v.term === null && unbound.v.nb === false, "T-4: this browser not allowed yet: the Allow card instead, no Terminal", unbound.v);
+  }
+  {
     // (A-1: an answer that arrives after the person moved on is dropped: the host's report held, the person goes to Hosts)
     fixtures = base();
     const P = await fresh();

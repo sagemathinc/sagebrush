@@ -9,7 +9,8 @@
 // posting an entry the app signed, and this browser's own site key (fleet-site-key.ts: made here, bound by one of the
 // person's devices on the keys page when the person clicks Allow; the binding is read only from the verified chain).
 // - A host's actions (#host/<id>, Dec 12 path): Open notebook (the notebook page's ?host=<id>, whose channel
-//   host-session.ts builds and verifies), for a host neither revoked nor gone, once this browser is allowed.
+//   host-session.ts builds and verifies), for a host neither revoked nor gone, once this browser is allowed; and
+//   Terminal (#terminal/<id>, #8130) when its verified grant turns notebooks and terminals on and is in force.
 import { ENTRY_SKEW_MS, bindingFor, NotSubmittable, PinMoved, StorageFailed, checkEntry, fleetFingerprintShown, hostFingerprintShown, readChainPage, readLine, syncChain, verifyGrant, verifyGrantAck, verifyHostCert, verifyHostRevocation, type Chain, type FleetCtx, type HostCert, type Submittable } from "../../workspace/fleet-verify";
 import { deviceKey, resetDevice } from "../../workspace/fleet-device";
 import { BIND_CHANNEL, requestBind, siteKey } from "../../workspace/fleet-site-key";
@@ -120,6 +121,7 @@ const T = {
   allowRefused: (why: string) => why === "closed" ? "The Keys window closed before you allowed it. Click Allow this browser… again." : `Not allowed (${why}). Nothing changed.`,
   allowNotSeen: "Your keys page said yes, but your fleet's device list doesn't show it yet. Try again in a moment.",
   openNotebook: "Open notebook",
+  terminal: "Terminal",
 } as const;
 
 // ---- the source, and the guard against late answers
@@ -160,7 +162,7 @@ type HostView = Readonly<{
   revoked: boolean;
   /** No verified revocation, but the service says the pairing is revoked: why, and when (unsigned). */
   gone: { why: "expired" | "stopped" | "service"; at: number | null } | null;
-  grant: { gen: number; notBefore: number; notAfter: number | null; agents: readonly any[] } | null;
+  grant: { gen: number; notBefore: number; notAfter: number | null; agents: readonly any[]; hostEngine: boolean } | null;
   grantRefused: string | null;
   /** The grants couldn't all be read (a page that failed to load, or more than this page reads): unresolved. */
   grantUnresolved: boolean;
@@ -254,8 +256,8 @@ async function verifyHost(ctx: FleetCtx, chain: Chain, h: HostRow): Promise<Host
     // (the service names a grant but none could be read and verified: not "no grant")
     if (!cur && !v.grantRefused) v.grantUnresolved = true;
     if (cur) {
-      const b = cur.body as { gen: number; not_before_ms: number; not_after_ms: number | null; agents: any[] };
-      v.grant = { gen: b.gen, notBefore: b.not_before_ms, notAfter: b.not_after_ms, agents: b.agents };
+      const b = cur.body as { gen: number; not_before_ms: number; not_after_ms: number | null; agents: any[]; host_engine?: unknown };
+      v.grant = { gen: b.gen, notBefore: b.not_before_ms, notAfter: b.not_after_ms, agents: b.agents, hostEngine: b.host_engine === true };
       v.narrowing = prevGen > 0 && prevGen < b.gen && !widened;
       if (h.grant_gen > b.gen && !v.grantRefused) v.grantUnresolved = true;
     }
@@ -484,7 +486,9 @@ function grantLine(h: HostView): string {
 }
 
 /** This browser's binding for the fleet, from the page's own verified chain (never from the keys page's message). */
-async function bindingNow(l: Extract<Loaded, { kind: "ok" }>) {
+async function bindingNow(l: Extract<Loaded, { kind: "ok" }>): Promise<{ not_after_ms: number } | null> {
+  // (a loopback test page's fixtures may state a binding; the service source has none to state)
+  if (src.kind === "fixtures") { const f = await src.fixtureBinding?.().catch(() => null); if (f) return f; }
   try { return bindingFor(l.chain, await siteKey(l.ctx.fleet), Date.now()); } catch { return null; }
 }
 /** The "Allow this browser" card: the binding's end when there is one, else the button (the keys page's #bind). */
@@ -574,7 +578,11 @@ async function hostView(l: Loaded, id: string, ticket: { n: number; key: string 
   const live = !h.revoked && !h.gone;
   // (with no binding yet, this machine's page offers the Allow itself: a fresh browser reaches it from the card)
   const actions = live ? ((await bindingNow(l))
-    ? el("div", { className: "card", id: "host-actions" }, el("a", { href: `/?host=${encodeURIComponent(h.host)}`, target: "_blank", rel: "noopener", id: "open-notebook", textContent: T.openNotebook }))
+    ? el("div", { className: "card", id: "host-actions" },
+        el("a", { href: `/?host=${encodeURIComponent(h.host)}`, target: "_blank", rel: "noopener", id: "open-notebook", textContent: T.openNotebook }),
+        // (a terminal on the machine (#terminal/<host>, #8130): offered only under a verified grant that turns its
+        //  notebooks and terminals on, in force now; the host refuses a terminal without one anyway)
+        terminalOn(h) ? el("a", { href: `#terminal/${encodeURIComponent(h.host)}`, id: "open-terminal", textContent: T.terminal }) : null)
     : await allowCard(l)) : null;
   if (!fresh.current(ticket)) return;
   draw(back, head, actions, agents, ...(ops && ops.length ? [el("h3", { textContent: T.ops }), reportBox(r, opList)] : []));
@@ -583,6 +591,12 @@ async function hostView(l: Loaded, id: string, ticket: { n: number; key: string 
   if (r.kind === "report" && !r.stale && r.age !== null) {
     setTimeout(() => { if (fresh.current(ticket)) void route(); }, V.STALE_MS - r.age + 250);
   }
+}
+
+/** Whether the host's verified grant turns its notebooks and terminals on and is in force now. */
+function terminalOn(h: { grant: { notBefore: number; notAfter: number | null; hostEngine: boolean } | null }): boolean {
+  const g = h.grant, now = src.now();
+  return !!g && g.hostEngine && now >= g.notBefore && (g.notAfter === null || now < g.notAfter);
 }
 
 // ---- a terminal on one of your machines (#terminal/<fingerprint>, the machine card's Terminal): host.js (host-session.ts,

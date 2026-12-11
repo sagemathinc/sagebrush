@@ -23,11 +23,13 @@
 //      Turn on right after is answered 503 by the front (a lost answer), so the host is paired with NO grant;
 //   3. negative: the notebook page ?host=<id> opens the host's channel through host.js and the host's handshake refuses
 //      it (no grant: the site sends host_gen 0, which the host refuses as bad_form); a page at https://evil.test opening
-//      the same well-formed channel URL is refused before the upgrade (404), unseen by the handshake;
+//      the same well-formed channel URL is refused before the upgrade (404), unseen by the handshake; the machine's card
+//      on the hosts page offers Open notebook and no Terminal action;
 //   4. the keys page's "Turn on notebooks and terminals" (grantHostEngine: host_engine, gen 1), and the host's own poll
 //      applying it (its grants/accepted hint), with no open meanwhile;
 //   5. the notebook page's Retry: "Runs on planb-e2e", a person's Run of 2+3 shows 5 (the host's kernel stream opened);
-//      the hosts page's terminal: echo E2E$((40+2))WEB shows E2E42WEB;
+//      the hosts page's terminal, opened as a person does: the machine's card (its name clicked in the hosts list) now
+//      offers a Terminal action, and clicking it opens #terminal/<host>, where echo E2E$((40+2))WEB shows E2E42WEB;
 //   6. SIGTERM's drain: the host exits 0.
 // About 70-100 s, most of it the host's own grant poll (every 60 s); no step waits on time, only on a condition. Linux
 // only (the host is); it fetches the agent's tarball from GitHub unless AGENT_TGZ is set.
@@ -363,6 +365,18 @@ try {
   });
   const evilAnswer = await upgrade(EVIL);
   ok(evilWs === "error" && /^HTTP\/1\.1 404/.test(evilAnswer) && refusals().length === seen, "3: a page at https://evil.test can't open the host's channel: its Origin is answered 404 before the upgrade (the host's handshake never sees it)", { evilWs, evilAnswer });
+  // (the machine's card as a person opens it: the hosts page opened afresh, the machine's name in its list clicked)
+  const card = async () => {
+    const P = await tab(`${SITE}/agents/fleet/#hosts`);
+    const link = `document.querySelector('li.host a.name[href=${JSON.stringify("#host/" + host)}]')`;
+    await P.until(`!!${link}`, 30_000);
+    await P.ev(`(${link}.click(), true)`);
+    await P.until(`location.hash === ${JSON.stringify("#host/" + host)} && !!document.querySelector("#host-actions #open-notebook")`, 30_000);
+    return P;
+  };
+  // (no grant yet: the card offers Open notebook (this browser is allowed) and no Terminal)
+  const C3 = await card();
+  ok(!(await C3.ev(`!!document.querySelector("#open-terminal")`)), "3: no grant: the machine's card on the hosts page offers Open notebook and no Terminal action");
 
   // ==== 4. Turn on notebooks and terminals (the keys page), the host's own poll applying it
   const opensBefore = refusals().length;
@@ -385,15 +399,19 @@ try {
     .catch(async (e) => { throw new Error(`${e.message}: the cell says ${JSON.stringify(await N.ev("sagebrush.notebook.cells().at(-1).el.className + ' ' + sagebrush.notebook.cells().at(-1).el.textContent"))}, dialogs ${JSON.stringify(await N.ev("[...document.querySelectorAll('dialog[open], [role=dialog]')].map((d) => d.textContent.slice(0, 200))"))}, the page ${JSON.stringify(await N.text("#status"))}; the host: ${JSON.stringify(lines.slice(-6))}`); });
   const opened = (type) => lines.some((l) => l.stream?.type === type && l.stream.scope === "host" && l.stream.outcome === "open" && l.stream.host === host);
   ok(opened("kernel") && lines.some((l) => /A page is paired \(fd\)/.test(l.kernel ?? "")), "5: a person's Run of 2+3 shows 5, run by the host's kernel (the host's log: a host-scope kernel stream opened, its gateway paired)");
-  // (the hosts page's terminal view, as the machine card's Terminal opens it: #terminal/<host>)
-  await F.ev(`(location.hash = ${JSON.stringify("terminal/" + host)}, true)`);
-  await F.until(`!!document.querySelector('#host-terminal .xterm-rows') && document.querySelector('#host-terminal .htstatus').textContent === ""`, 30_000);
-  await F.send("Page.bringToFront");
-  await F.ev(`(document.querySelector('#host-terminal textarea')?.focus(), true)`);
-  await F.send("Input.insertText", { text: "echo E2E$((40+2))WEB" });
-  await F.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
-  await F.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-  await F.until(`/E2E42WEB/.test(document.querySelector('#host-terminal .xterm-rows').textContent)`, 30_000);
+  // (the hosts page's terminal view, opened as a person does: the machine's card, its Terminal action clicked (#8130))
+  const F5 = await card();
+  await F5.until(`document.querySelector("#host-actions #open-terminal")?.textContent === "Terminal"`, 30_000);
+  ok((await F5.ev(`document.querySelector("#open-terminal").getAttribute("href")`)) === `#terminal/${host}`, "5: with notebooks and terminals on, the machine's card offers a Terminal action (#terminal/<host>)");
+  await F5.ev(`(document.querySelector("#open-terminal").click(), true)`);
+  await F5.until(`location.hash === ${JSON.stringify("#terminal/" + host)}`, 30_000);
+  await F5.until(`!!document.querySelector('#host-terminal .xterm-rows') && document.querySelector('#host-terminal .htstatus').textContent === ""`, 30_000);
+  await F5.send("Page.bringToFront");
+  await F5.ev(`(document.querySelector('#host-terminal textarea')?.focus(), true)`);
+  await F5.send("Input.insertText", { text: "echo E2E$((40+2))WEB" });
+  await F5.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+  await F5.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await F5.until(`/E2E42WEB/.test(document.querySelector('#host-terminal .xterm-rows').textContent)`, 30_000);
   ok(opened("terminal"), "5: the hosts page's terminal on the host (host.js mountTerminalFor): echo E2E$((40+2))WEB shows E2E42WEB, from the host's shell (a host-scope terminal stream in its log)");
 
   // ==== 6. the drain

@@ -47,6 +47,9 @@ export interface Source {
    *  it only if the session it resolves for this very request is that account at that re-authentication (refused
    *  otherwise). The seq it took, or a ServiceError. */
   postEntry(bytes: Uint8Array, expect: Expect): Promise<{ seq: number }>;
+  /** Fixtures only: the end of this browser's binding as the loopback test page states it (`binding: { not_after_ms }`),
+   *  standing in for the one a verified chain holds for the site key; absent on the service, which never has it. */
+  fixtureBinding?(): Promise<{ not_after_ms: number } | null>;
 }
 
 /** The service refused or failed: its reason code (§5.4), or "unavailable" when it didn't answer in its shape. */
@@ -302,6 +305,7 @@ export function fixtureSource(f: Fetch = (i, o) => fetch(i, o)): Source {
       if (!s) throw new ServiceError("unavailable", 200);
       return s;
     },
+    async fixtureBinding() { const v = await load(); return isRec(v.binding) && typeof v.binding.not_after_ms === "number" ? { not_after_ms: v.binding.not_after_ms } : null; },
     // (the fixtures take a post only to show what the page sent: window.__fleetPosted, on the loopback test page)
     async postEntry(bytes, expect) {
       const w = window as unknown as { __fleetPosted?: Uint8Array[]; __fleetPostedFor?: Expect[]; __fleetPostAnswer?: { status: number; body: unknown } };
