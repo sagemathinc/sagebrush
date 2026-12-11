@@ -482,3 +482,42 @@ def falsey_tuple_subclasses():
 
 
 falsey_tuple_subclasses()
+
+
+# ---- review of #6498: an object whose __class__ only says tuple is no tuple (CPython's PyTuple_Check) for an
+# argument's __parameters__, an unpacked argument's __typing_unpacked_tuple_args__ and TypeAliasType's type_params;
+# a tuple subclass's real last item decides the ellipsis, then its own iterator gives the items
+def tuple_proxies_and_iterators():
+    from typing import TypeAliasType, TypeVar, Union
+    T = TypeVar("T")
+
+    class Proxy:
+        __class__ = tuple
+        def __init__(self, t): self._t = t
+        def __len__(self): return len(self._t)
+        def __getitem__(self, i): return self._t[i]
+        def __iter__(self): return iter(self._t)
+
+    class G:
+        __parameters__ = Proxy(())
+        def __getitem__(self, a): return ("G", a)
+        def __repr__(self): return "G"
+
+    class U:
+        def __init__(self, a): self.__typing_unpacked_tuple_args__ = a
+        def __repr__(self): return "U"
+    print(dict[T, G()][int], Union[T, G()][int], list[T][U(Proxy((int, ...)))])
+    u = U(None)
+    M = type("M", (tuple,), {"__getitem__": lambda self, i: ..., "__iter__": lambda self: iter((u,))})
+    u.__typing_unpacked_tuple_args__ = M((int,))
+    r = list[T][u]
+    I = type("I", (tuple,), {"__iter__": lambda self: iter((float,))})
+    print(r, r.__args__[0] is u, list[T][U(I((int,)))], list[T][U(I((int, ...)))])
+    for tp in (Proxy(()), type("P", (), {"__class__": tuple, "__len__": lambda self: 0})()):
+        try:
+            TypeAliasType("A", int, type_params=tp)
+        except TypeError as e:
+            print("TypeError", e)
+
+
+tuple_proxies_and_iterators()

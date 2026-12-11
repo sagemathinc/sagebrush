@@ -130,6 +130,11 @@ def _items(t):
     return tuple.__getitem__(t, slice(None))
 
 
+# (a tuple by its real type, as CPython's PyTuple_Check: not an object whose __class__ only says tuple)
+def _is_tuple(x):
+    return issubclass(type(x), tuple)
+
+
 def _unpack_typevartuples(params):
     if any(type(p) is TypeVarTuple for p in _items(params)):
         return tuple(_unpack(p) if type(p) is TypeVarTuple else p for p in _items(params))
@@ -591,7 +596,7 @@ class TypeAliasType:
     def __new__(cls, *args, **kwargs):
         a, _ = _parse("typealias", args, kwargs, ("name", "value"), (("type_params", None),))
         type_params = a["type_params"]
-        if "type_params" in kwargs and not isinstance(type_params, tuple):
+        if "type_params" in kwargs and not _is_tuple(type_params):
             raise TypeError("type_params must be a tuple")
         type_params = _check_type_params(type_params)
         return _new_typealias(a["name"], type_params, None, a["value"], _caller())
@@ -931,11 +936,13 @@ def _unpack_args(item):
     for arg in _items(item) if isinstance(item, tuple) else (item,):
         if not isinstance(arg, type):
             subargs = _unpacked_tuple_args(arg)
-            # (its real size and last item, as CPython's PyTuple_GET_SIZE and PyTuple_GET_ITEM; extended through its
-            # iterator, as CPython's list extend)
-            if isinstance(subargs, tuple) and not (_items(subargs) and _items(subargs)[-1] is ...):
-                newargs.extend(subargs)
-                continue
+            # (its real size and last item, as CPython's PyTuple_GET_SIZE and PyTuple_GET_ITEM, neither copied; then
+            # extended through its own iterator, as CPython's)
+            if _is_tuple(subargs):
+                n = tuple.__len__(subargs)
+                if not (n and tuple.__getitem__(subargs, n - 1) is ...):
+                    newargs.extend(iter(subargs))
+                    continue
         newargs.append(arg)
     return tuple(newargs)
 
@@ -955,7 +962,7 @@ def _tuple_index(params, arg):
 
 def _subs_tvars(obj, params, argitems):
     subparams = getattr(obj, "__parameters__", None)
-    if isinstance(subparams, tuple) and _items(subparams):
+    if _is_tuple(subparams) and tuple.__len__(subparams):
         subargs = []
         for arg in _items(subparams):
             iparam = _tuple_index(params, arg)
