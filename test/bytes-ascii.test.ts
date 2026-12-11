@@ -23,6 +23,22 @@ test("a bounded bytes split and the ASCII predicates scan in place, in memory fo
   assert.equal(out, "2 99999998 2 99999997 False True False\n");
 });
 
+// (find and index of one byte read the bytes between start and end only, as CPython's: a 4 MiB buffer scanned a line
+// at a time, as io.BufferedReader.readline does with its 128 KiB default buffer, is linear, about 0.1 s; a latin-1
+// copy of the whole receiver per call took over a minute)
+test("one byte found between start and end without a copy of the whole receiver: a scan a line at a time is linear", () => {
+  const src = [
+    "for T in (bytes, bytearray):",
+    '    b = T(b"x" * 63 + b"\\n") * 65536',
+    "    p = n = 0",
+    '    while (i := b.find(b"\\n", p)) >= 0:',
+    "        p, n = i + 1, n + 1",
+    "    print(T.__name__, n, p == len(b), b.index(10, len(b) - 64))",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", src], { encoding: "utf8", timeout: 30_000 });
+  assert.equal(out, "bytes 65536 True 4194303\nbytearray 65536 True 4194303\n");
+});
+
 // (the ASCII methods read the bytes themselves, never a JS string of them, as CPython's: past V8's longest string,
 // 2**29 - 24 characters, a string view raised SystemError.  Here the answers found at the first byte, so the input's
 // allocation is the time; whole scans of it are the slow test, about 9 s)
