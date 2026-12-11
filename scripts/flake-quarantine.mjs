@@ -23,7 +23,11 @@
 // name in a changed line: the pull request's diff from GitHub's compare, read here) is never a flake, it is that pull
 // request's bug; and a diff GitHub doesn't give in full (300 files or more, a file without its patch) proves nothing,
 // so such a run is skipped (fail closed).  One pull request's own test failing on every attempt never passes in a later
-// one, so it is never read as a flake.
+// one, so it is never read as a flake.  And a pull request's run alone never opens an issue (so never quarantines): its
+// own race in a helper its diff doesn't name would look exactly like a flake, and the quarantine would then skip the
+// test that catches it.  Pull request evidence only adds runs to a test's open issue, or counts when something
+// independent agrees: a merge group's retry, a train's (batch/*) run, or the same fail-then-pass in two different pull
+// requests (different branches and different heads).
 //
 //   node scripts/flake-quarantine.mjs [--hours N] [--dry-run]
 //            the merge-group runs, and the re-run pull request and train runs, created in the last N hours (default 4);
@@ -127,12 +131,16 @@ export function plan({ flakes, issues, list, today }) {
     if (f && (i.state === "open" || byKey.get(f.key)?.state !== "open")) byKey.set(f.key, { ...i, flake: f });
   }
   const found = new Map();
-  for (const { test, run } of flakes) {
+  for (const { test, run, pr } of flakes) {
     const k = keyOf(test);
-    const e = found.get(k) ?? { test, runs: [] };
+    const e = found.get(k) ?? { test, runs: [], prs: [], independent: false };
     if (!e.runs.includes(run)) e.runs.push(run);
+    if (pr) e.prs.push(pr);
+    else e.independent = true;
     found.set(k, e);
   }
+  // (pull request evidence alone opens nothing: see the header; it extends an open issue below)
+  for (const [k, e] of found) if (byKey.get(k)?.state !== "open" && !e.independent && !twoPrs(e.prs)) found.delete(k);
   const out = { open: [], update: [], escalate: [], health: null, add: [], remove: [] };
   const fresh = [...found.entries()].filter(([k]) => byKey.get(k)?.state !== "open");
   if (fresh.length > MAX_NEW) {
@@ -179,6 +187,13 @@ export function plan({ flakes, issues, list, today }) {
     out.add.push(entry(i.flake.test, i.number, since, i.flake.runs));
   }
   return out;
+}
+
+// Whether pull request evidence comes from two different pull requests: two runs whose branches differ and whose heads
+// differ (pr: {branch, head}, the branch with its repository).
+export function twoPrs(prs) {
+  for (const a of prs) for (const b of prs) if (a.branch !== b.branch && a.head !== b.head) return true;
+  return false;
 }
 
 // The list after a plan: its removals gone, its additions appended; refused unless well formed.
@@ -304,7 +319,9 @@ export function collectReruns(gh, repo, since, crates, repo_ = repoAt()) {
       if (!complete) continue;
       for (const t of tests) {
         if (touches(diff, resolveSources({ ...t, sources: [...(t.sources ?? [])] }, repo_, crates))) continue;
-        out.push({ test: { ...t, sources: undefined, touched: undefined }, run: r.id });
+        // (a pull request's own run is evidence that needs corroboration (plan); a train's is independent)
+        const pr = r.event === "pull_request" && !/^batch\//.test(r.head_branch ?? "") ? { branch: `${r.head_repository?.full_name}:${r.head_branch}`, head: r.head_sha } : undefined;
+        out.push({ test: { ...t, sources: undefined, touched: undefined }, run: r.id, ...(pr ? { pr } : {}) });
       }
     }
   }
