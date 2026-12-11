@@ -8076,6 +8076,22 @@ def _basis_spacing(s, cls):
     return _math.ldexp(1.0, exponent)
 
 
+def _svd_count(s, shape, cls, tol=None):
+    """the number of singular values s of an A of this shape and class above tol, for rank, null and orth: their
+    pages' default tolerance is max(size(A))*eps(norm(A)), eps of the largest singular value in A's class (finite
+    for 2^1023*eye(2)); a single A's values are compared in single, as svd gives them, with an explicit tol as its
+    own value (so single values equal to a single tol are not above it)"""
+    if cls == "single":
+        s = _single_values(s)
+    if tol is None:
+        t = max(shape) * _basis_spacing(s, cls)
+        if cls == "single":
+            t = _single_scalar(t)
+    else:
+        t = _scalar(tol)
+    return int(np.sum(s > t))
+
+
 @_bs("pinv")
 def pinv_(x):
     M = _mat(x)
@@ -8148,8 +8164,7 @@ def rank_(x, tol=None):
     if M.size == 0:
         return 0.0
     s = np.linalg.svd(M, compute_uv=False)
-    t = _scalar(tol) if tol is not None else max(M.shape) * s[0] * 2.220446049250313e-16
-    return float(np.sum(s > t))
+    return float(_svd_count(s, M.shape, _float_class(x), tol))
 
 
 @_bs("norm")
@@ -8160,7 +8175,12 @@ def norm_(x, p=None):
     if p is not None and _istext(p):
         ps = _text(p)
         if ps == "fro":
-            return float(np.sqrt(np.sum(np.abs(M) ** 2)))
+            # (scaled by the largest magnitude, so that norm(2^540,'fro') neither overflows nor 2^-540's underflows)
+            v = np.abs(M.reshape(-1))
+            sc = float(np.max(v)) if v.size else 0.0
+            if sc == 0 or not _math.isfinite(sc):
+                return sc
+            return float(sc * np.sqrt(np.sum((v / sc) ** 2)))
         if ps.lower() == "inf":
             p = _math.inf
         else:
@@ -8547,15 +8567,12 @@ def chol_(nargout, x, *args):
 
 
 @_bs("null")
-def null_(x):
+def null_(x, tol=None):
     M = _svd_finite(_mat(x), "null")
     U, s, Vh = np.linalg.svd(M)
     cls = _float_class(x)
-    tol = max(M.shape) * _basis_spacing(s, cls)
-    if cls == "single":
-        s = _single_values(s)
-        tol = _single_scalar(tol)
-    r = int(np.sum(s > tol))
+    # (the page's tol: singular values at or below it count as zero)
+    r = _svd_count(s, M.shape, cls, tol)
     return _finish(np.array(np.conj(Vh[r:])), cls)
 
 
@@ -13705,10 +13722,33 @@ def interp1_n(*args):
 
 @_bs("cond")
 def cond_n(x, p=None):
-    if p is None or (not _istext(p) and _scalar(p) == 2):
-        M = _mat(x)
+    """cond(A) and cond(A, p) as the page describes them: the ratio of the extreme singular values for p = 2,
+    norm(A,p)*norm(inv(A),p) for p = 1, Inf and 'fro'; 0 for an empty matrix, NaN for one with an Inf or NaN, Inf
+    for a singular one (a sparse A: condest, in _matlab_sparse)"""
+    two = p is None or (not _istext(p) and _scalar(p) == 2)
+    M = _mat(x)
+    if not two:
+        known = _text(p).lower() in ("fro", "inf") if _istext(p) else _scalar(p) in (1.0, _math.inf)
+        if not known:
+            return norm_(x, p) * norm_(inv_(x), p)
+        _square(M)
+    if M.size == 0:
+        return 0.0
+    if not np.all(np.isfinite(M)):
+        return _math.nan
+    if two:
         s = np.linalg.svd(M, compute_uv=False)
         return float(s[0] / s[-1]) if s[-1] != 0 else _math.inf
+    big = float(np.max(np.abs(M)))
+    if big == 0:
+        return _math.inf
+    e = _math.frexp(big)[1]
+    if abs(e) > 500:
+        # (cond is scale-invariant: A scaled by a power of two, exactly, so that neither norm overflows to Inf
+        # nor underflows to 0, whose product would be NaN: cond(2^540,'fro') is 1)
+        # (in two factors: 2^-e alone overflows for a subnormal A)
+        h = -e // 2
+        x = _unmat(M * _math.ldexp(1.0, h) * _math.ldexp(1.0, -e - h))
     return norm_(x, p) * norm_(inv_(x), p)
 
 

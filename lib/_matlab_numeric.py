@@ -368,18 +368,15 @@ def funm_(x, f):
 
 
 @_bs("orth")
-def orth_(x):
-    """an orthonormal basis of the range: the left singular vectors of the nonzero singular values"""
+def orth_(x, tol=None):
+    """an orthonormal basis of the range: the left singular vectors of the singular values above tol (by default
+    max(size(A))*eps(norm(A)))"""
     A = _m._svd_finite(_mat(x), "orth")
     cls = _m._float_class(x)
     if A.size == 0:
         return _m._finish(np.zeros((0, A.shape[0])), cls)
     U, s, _ = np.linalg.svd(A, full_matrices=False)
-    tol = max(A.shape) * _m._basis_spacing(s, cls)
-    if cls == "single":
-        s = _m._single_values(s)
-        tol = _m._single_scalar(tol)
-    r = int(np.sum(s > tol))
+    r = _m._svd_count(s, A.shape, cls, tol)
     return _m._finish(np.array(U[:, :r].T), cls)
 
 

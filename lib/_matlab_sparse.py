@@ -1968,6 +1968,17 @@ def _norm_b(nargout, x, p=None):
     return _FULL["norm"](nargout, *args)
 
 
+def _cond_b(nargout, x, p=None):
+    """cond of a sparse matrix: the page's "cond ignores any specified p value and calls condest" (NaN for an Inf
+    or NaN, as for a full one)"""
+    if type(x) is Sparse:
+        if not np.all(np.isfinite(_fvals(x))):
+            return _math.nan
+        return _condest_b(1, x)
+    args = [x] + ([] if p is None else [full(p)])
+    return _FULL["cond"](nargout, *args)
+
+
 def _normest_b(nargout, S, tol=None):
     """[nrm, count] = normest(S, tol): the 2-norm by the power method for
     the p-norm (Higham, "Accuracy and Stability of Numerical Algorithms",
@@ -2625,7 +2636,7 @@ def _register():
         if name not in _m._B:
             _m._B[name] = _m.Builtin(f, name)
             _PASS.add(name)
-    for name, f in (("eig", _eig_b), ("svd", _svd_b), ("norm", _norm_b), ("accumarray", _accumarray_b)):
+    for name, f in (("eig", _eig_b), ("svd", _svd_b), ("norm", _norm_b), ("cond", _cond_b), ("accumarray", _accumarray_b)):
         _FULL[name] = _m._B[name].f
         _NATIVE[name] = f
     for name, ok in (("zeros", True), ("ones", True), ("eye", True), ("true", True), ("false", True), ("rand", False), ("randn", False), ("randi", False),
