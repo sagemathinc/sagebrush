@@ -1585,6 +1585,26 @@
       "case": "categorical.getitem-list",
       "message": "pandas: Categorical[list] is not in Sagebrush's pandas 0.x subset",
       "reason": "a Categorical indexed by a list, an array or a mask: only a position (giving its category, NaN where missing) and a slice (a Categorical) are in the subset; it raises before any work"
+    },
+    {
+      "case": "merge.column-refusal",
+      "message": "pandas.DataFrame.merge is not in Sagebrush's pandas 0.x subset",
+      "reason": "DataFrame.merge remains outside the subset; the method is callable and takes precedence over a column of that name, then refuses when invoked"
+    },
+    {
+      "case": "to_csv.empty-column-refusal",
+      "message": "pandas.DataFrame.to_csv is not in Sagebrush's pandas 0.x subset",
+      "reason": "DataFrame.to_csv remains outside the subset; the method is callable and takes precedence over a column of that name, then refuses when invoked"
+    },
+    {
+      "case": "to_csv.duplicate-column-refusal",
+      "message": "pandas.DataFrame.to_csv is not in Sagebrush's pandas 0.x subset",
+      "reason": "DataFrame.to_csv remains outside the subset; the method is callable and takes precedence over a column of that name, then refuses when invoked"
+    },
+    {
+      "case": "to_csv.assigned-column-refusal",
+      "message": "pandas.DataFrame.to_csv is not in Sagebrush's pandas 0.x subset",
+      "reason": "DataFrame.to_csv remains outside the subset; the method is callable and takes precedence over a column of that name, then refuses when invoked"
     }
   ],
   "value_divergences": [

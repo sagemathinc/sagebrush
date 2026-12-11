@@ -36,6 +36,7 @@
   "test_interval_empty.py",
   "test_known.py",
   "test_loc_iloc.py",
+  "test_method_columns.py",
   "test_name_errors.py",
   "test_options.py",
   "test_qcut.py",

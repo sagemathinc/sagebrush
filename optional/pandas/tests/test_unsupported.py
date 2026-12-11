@@ -71,7 +71,7 @@ case("frame.ragged-rows", lambda: pd.DataFrame([[1, 2], [3]]))
 for name in ["NA", "merge", "crosstab", "Timedelta", "MultiIndex", "read_parquet"]:
     case("name.pd." + name, lambda name=name: getattr(pd, name))
 for name in ["pivot", "merge", "cov", "rank", "query", "pivot_table", "nlargest", "plot", "nsmallest", "value_counts", "to_csv", "where"]:
-    case("name.DataFrame." + name, lambda name=name: getattr(df, name))
+    case("name.DataFrame." + name, lambda name=name: getattr(df, name)() if name in ("merge", "to_csv") else getattr(df, name))
 for name in ["str", "rolling", "cumsum", "mode", "rank", "map", "nlargest", "plot", "nunique", "quantile"]:
     case("name.Series." + name, lambda name=name: getattr(s, name))
 case("name.Index.sort_values", lambda: getattr(pd.Index([1]), "sort_values"))
@@ -482,3 +482,21 @@ case("interval.str-ends", lambda: pd.Interval("a", "b"))
 case("interval.dtype-new", lambda: pd.IntervalDtype("float64", "right"))
 case("interval.index-new", lambda: pd.IntervalIndex([pd.Interval(0, 1)]))
 case("categorical.getitem-list", lambda: pd.Categorical(["a", "b"])[[0, 1]])
+
+# Audits B2011/B1921: lookup is a callable method, and invocation keeps the clean subset refusal.
+case("merge.column-refusal", lambda: pd.DataFrame({"merge": [7]}).merge(pd.DataFrame({"merge": [7]}), on="merge", indicator=True))
+case("to_csv.empty-column-refusal", lambda: pd.DataFrame({"to_csv": []}).to_csv(index=False))
+case("to_csv.duplicate-column-refusal", lambda: pd.DataFrame([[1, 2]], columns=["to_csv", "to_csv"]).to_csv(index=False))
+case("to_csv.assigned-column-refusal", lambda: pd.DataFrame({"x": [1]}).assign(to_csv=7).to_csv(index=False))
+
+
+def method_refusal_class(name):
+    try:
+        getattr(pd.DataFrame({name: [1]}), name)()
+    except Exception as e:
+        return [isinstance(e, NotImplementedError), isinstance(e, AttributeError), type(e) is NotImplementedError]
+
+
+# Call-time refusals are not missing attributes: an AttributeError fallback must not swallow them.
+case("merge.refusal-class", lambda: method_refusal_class("merge"))
+case("to_csv.refusal-class", lambda: method_refusal_class("to_csv"))

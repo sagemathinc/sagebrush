@@ -497,6 +497,14 @@ class DataFrame(object):
     def copy(self, deep=True):
         return DataFrame._pd_new([c.copy() for c in self._pd_cols], self._pd_columns.copy(), self._pd_index.copy())
 
+    def merge(self, *args, **kwargs):
+        """A callable method even with a column named merge; joins remain outside the subset."""
+        raise _unsupported("DataFrame.merge")
+
+    def to_csv(self, *args, **kwargs):
+        """A callable method even with a column named to_csv; export remains outside the subset."""
+        raise _unsupported("DataFrame.to_csv")
+
     def assign(self, **kwargs):
         """A new frame with each keyword set as a column, in order, a callable
         called with the frame so far (so it sees the earlier ones); ported
