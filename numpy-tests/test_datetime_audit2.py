@@ -422,8 +422,18 @@ print("  can_cast's casting modes")
 _ts = ["?", "u1", "i1", "u8", "i8", "f4", "f8", "c8", "c16", "O"]
 for c in ("no", "equiv", "safe", "same_kind", "unsafe"):
     print("  ", c, " ".join("".join("1" if np.can_cast(a, b, c) else "0" for b in _ts) for a in _ts))
-for a, b in [("U3", "U2"), ("U2", "U3"), ("U3", "O")]:
+for a, b in [("U3", "U2"), ("U2", "U3"), ("U3", "O"), ("U3", str), ("U3", "U0"), ("U3", "U"), ("U3", np.str_),
+             ("U0", "U3"), (str, "U3"), ("U0", "U0"), ("U3", "U3"), (np.array(["ab"]), "U0"),
+             (np.array(["a"]), object), (np.array(["abc"]), "U2"), (np.array([1], "i1"), "i4"),
+             (np.array(1.5), "i4")]:
     print("  ", a, b, [np.can_cast(a, b, c) for c in ("no", "equiv", "safe", "same_kind", "unsafe")])
+print("  can_cast's casting as bytes or a str subclass")
+for c in (b"no", b"equiv", b"safe", b"same_kind", b"unsafe", np.str_("safe")):
+    print("  ", repr(c), np.can_cast("i1", "i4", casting=c), np.can_cast("i4", "i1", casting=c))
+for c in (b"bogus", b"SAFE", "SAFE", b"\xff", None, 1, bytearray(b"safe")):
+    show(lambda: np.can_cast("i1", "i4", casting=c))
+show(lambda: np.can_cast("i1", "nope2", None))
+show(lambda: np.can_cast("nope", "i2", None))
 show(lambda: np.can_cast("i1", "i2", "bogus"))
 show(lambda: np.can_cast("nope", "nope2"))
 show(lambda: np.can_cast("i1", "nope2", "bogus"))
