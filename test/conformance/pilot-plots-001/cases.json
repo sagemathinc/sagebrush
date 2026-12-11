@@ -418,25 +418,25 @@
     {
       "id": "PLOT-quiver-6",
       "group": "quiver",
-      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,2),np.linspace(-2,2,2)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
+      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,3),np.linspace(-2,2,4)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
       "expression": "[numbers(art.X),numbers(art.Y),numbers(art.U),numbers(art.V),list(ax.get_xlim()),list(ax.get_ylim())]"
     },
     {
       "id": "PLOT-quiver-7",
       "group": "quiver",
-      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,3),np.linspace(-2,2,3)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
+      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,4),np.linspace(-2,2,4)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
       "expression": "[numbers(art.X),numbers(art.Y),numbers(art.U),numbers(art.V),list(ax.get_xlim()),list(ax.get_ylim())]"
     },
     {
       "id": "PLOT-quiver-8",
       "group": "quiver",
-      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,4),np.linspace(-2,2,2)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
+      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,2),np.linspace(-2,2,4)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
       "expression": "[numbers(art.X),numbers(art.Y),numbers(art.U),numbers(art.V),list(ax.get_xlim()),list(ax.get_ylim())]"
     },
     {
       "id": "PLOT-quiver-9",
       "group": "quiver",
-      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,2),np.linspace(-2,2,3)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
+      "setup": "fig, ax=plt.subplots(); x,y=np.meshgrid(np.linspace(-1,1,5),np.linspace(-2,2,2)); art=ax.quiver(x,y,-y,x,color=\"teal\",angles=\"xy\",scale_units=\"xy\",scale=1)",
       "expression": "[numbers(art.X),numbers(art.Y),numbers(art.U),numbers(art.V),list(ax.get_xlim()),list(ax.get_ylim())]"
     },
     {
@@ -658,25 +658,25 @@
     {
       "id": "PLOT-hist-4",
       "group": "histogram",
-      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,3,4],bins=2,range=(0,5),density=False,label=\"sample\")",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,3,4],bins=6,range=(-1,5),density=False,label=\"sample\")",
       "expression": "[[int(v) for v in counts],numbers(edges)]"
     },
     {
       "id": "PLOT-hist-5",
       "group": "histogram",
-      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,3,4],bins=3,range=(0,5),density=True,label=\"sample\")",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,3,4],bins=4,range=(0,4),density=True,label=\"sample\")",
       "expression": "[numbers(counts),numbers(edges)]"
     },
     {
       "id": "PLOT-hist-6",
       "group": "histogram",
-      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,3,4],bins=4,range=(0,5),density=False,label=\"sample\")",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,3,4],bins=3,range=(1,4),density=False,label=\"sample\")",
       "expression": "[[int(v) for v in counts],numbers(edges)]"
     },
     {
       "id": "PLOT-hist-7",
       "group": "histogram",
-      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,3,4],bins=5,range=(0,5),density=True,label=\"sample\")",
+      "setup": "fig,ax=plt.subplots();counts,edges,patches=ax.hist([0,1,1,2,3,3,3,4],bins=10,range=(0,5),density=True,label=\"sample\")",
       "expression": "[numbers(counts),numbers(edges)]"
     },
     {

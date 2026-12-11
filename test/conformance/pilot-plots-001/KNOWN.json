@@ -120,54 +120,6 @@
       },
       "reason": "Public artist API AttributeError: 'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)"
     },
-    "PLOT-quiver-6": {
-      "observed": {
-        "error": {
-          "class": "AttributeError",
-          "message": "'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)",
-          "phase": "setup"
-        },
-        "id": "PLOT-quiver-6",
-        "warnings": []
-      },
-      "reason": "Public artist API AttributeError: 'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)"
-    },
-    "PLOT-quiver-7": {
-      "observed": {
-        "error": {
-          "class": "AttributeError",
-          "message": "'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)",
-          "phase": "setup"
-        },
-        "id": "PLOT-quiver-7",
-        "warnings": []
-      },
-      "reason": "Public artist API AttributeError: 'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)"
-    },
-    "PLOT-quiver-8": {
-      "observed": {
-        "error": {
-          "class": "AttributeError",
-          "message": "'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)",
-          "phase": "setup"
-        },
-        "id": "PLOT-quiver-8",
-        "warnings": []
-      },
-      "reason": "Public artist API AttributeError: 'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)"
-    },
-    "PLOT-quiver-9": {
-      "observed": {
-        "error": {
-          "class": "AttributeError",
-          "message": "'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)",
-          "phase": "setup"
-        },
-        "id": "PLOT-quiver-9",
-        "warnings": []
-      },
-      "reason": "Public artist API AttributeError: 'Axes' object has no attribute 'quiver': matplotlib's Axes.quiver is not in Sagebrush yet (to find what is: sagebrush --search quiver --mode python, or the search box)"
-    },
     "PLOT-scatter-0": {
       "observed": {
         "axis_limits": [

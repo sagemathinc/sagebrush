@@ -55,6 +55,8 @@ test("pilot plots 001: real Matplotlib 3.11.1 structured artist observations", {
   assert.equal(input.cases.length, 120);
   const ids = input.cases.map((c: any) => c.id);
   assert.equal(new Set(ids).size, ids.length);
+  const probes = input.cases.map((c: any) => JSON.stringify([c.setup, c.expression]));
+  assert.equal(new Set(probes).size, probes.length, "every case probes a distinct (setup, expression) pair");
   assert.deepEqual(golden.cases.map((r: any) => r.id), ids);
   for (const [id, entry] of Object.entries(known.cases) as [string, any][]) {
     assert.ok(ids.includes(id)); assert.ok(entry.reason.length > 0 && entry.reason.length <= 500);
