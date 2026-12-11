@@ -1187,13 +1187,13 @@ def test_version_flag():
     assert r.returncode == 2 and "sagebrush --version" in r.stdout, (r.returncode, r.stdout[:300])
 
 
-def test_install_script():
-    """scripts/install.sh (the future https://sagebrush.space/install.sh), offline with stubs: with uvx it runs the
+def test_remote_script():
+    """scripts/remote.sh (https://get.sagebrush.space/remote.sh), offline with stubs: with uvx it runs the
     latest sagebrush's runner, passing its arguments; with only uv, `uv tool run`; with neither, it installs uv with
     uv's own installer, then runs it; and on Windows shells it refuses, pointing to WSL."""
     import subprocess
     import tempfile
-    script = os.path.join(HERE, "..", "..", "scripts", "install.sh")
+    script = os.path.join(HERE, "..", "..", "scripts", "remote.sh")
     if shutil.which("shellcheck"):
         r = subprocess.run(["shellcheck", script], capture_output=True, text=True)
         assert r.returncode == 0, r.stdout

@@ -1,43 +1,100 @@
 #!/bin/sh
-# Sagebrush's runner for "Your computer (paired)", for people without uv:
+# Sagebrush's installer: the self-contained `sagebrush` executable (no Node, no Python), for Linux and macOS.
 #
-#   curl -fsSL https://sagebrush.space/install.sh | sh          (not hosted yet: William's call, with the release)
-#   sh scripts/install.sh [--port N]                            (from a checkout)
+#   curl -fsSL https://get.sagebrush.space/install.sh | sh
+#   curl -fsSL https://get.sagebrush.space/install.sh | SAGEBRUSH_VERSION=v0.10.9 sh
 #
-# It installs uv (https://docs.astral.sh/uv/, with uv's own installer) if neither uvx nor uv is on PATH, then runs the
-# latest released sagebrush in uv's own Python: `uvx sagebrush@latest remote --loopback`.  No binaries of ours, no
-# sudo, nothing written but uv's own install (~/.local/bin) and its cache.  For the person's own Python and packages,
-# the sheet's other command is the one: python -m pip install -U sagebrush && python -m sagebrush remote --loopback.
+# It downloads the release's executable for this computer (Linux or macOS, x86_64 or arm64) and the release's
+# SHA256SUMS from get.sagebrush.space, checks the executable's SHA-256 against it (and refuses on a mismatch, or with
+# no tool to check it), and installs it as ~/.local/bin/sagebrush (or $SAGEBRUSH_INSTALL_DIR/sagebrush).  No sudo;
+# nothing else is written.  Nothing it downloads is run as shell code: the version is checked against a pattern, the
+# checksum file is only read, and the executable is run once, as `sagebrush --version`, after its checksum matched.
+#   SAGEBRUSH_VERSION       a release tag (v0.10.9, or 0.10.9); default: the latest release
+#   SAGEBRUSH_INSTALL_DIR   where to put `sagebrush`; default: ~/.local/bin
+# Windows: the .zip on https://github.com/sagemathinc/sagebrush/releases.  With Python instead: pip install sagebrush.
+# (The paired runner for "Your computer (paired)" is remote.sh, beside this file: scripts/remote.sh.)
 set -eu
 
+base=${SAGEBRUSH_BASE_URL:-https://get.sagebrush.space}
+say() { printf '%s\n' "sagebrush install: $*" >&2; }
+die() { say "$*"; exit 1; }
+
 case "$(uname -s 2>/dev/null || echo unknown)" in
+  Linux) os=unknown-linux-gnu ;;
+  Darwin) os=apple-darwin ;;
   MINGW* | MSYS* | CYGWIN* | Windows_NT)
-    echo "sagebrush remote: not on Windows yet; run this in WSL (Windows Subsystem for Linux), where it works as on Linux." >&2
-    exit 2
-    ;;
+    die "on Windows, download sagebrush-x86_64-pc-windows-msvc.zip from https://github.com/sagemathinc/sagebrush/releases (or run this in WSL)" ;;
+  *) die "no executable for $(uname -s 2>/dev/null || echo this system); with Python 3.10 or later: pip install sagebrush" ;;
 esac
+case "$(uname -m 2>/dev/null || echo unknown)" in
+  x86_64 | amd64) arch=x86_64 ;;
+  aarch64 | arm64) arch=aarch64 ;;
+  *) die "no executable for $(uname -m 2>/dev/null || echo this processor); with Python 3.10 or later: pip install sagebrush" ;;
+esac
+target=$arch-$os
+file=sagebrush-$target.xz
 
-run() {
-  if command -v uvx >/dev/null 2>&1; then
-    exec uvx --refresh-package sagebrush sagebrush@latest remote --loopback "$@"
-  fi
-  if command -v uv >/dev/null 2>&1; then
-    exec uv tool run --refresh-package sagebrush sagebrush@latest remote --loopback "$@"
-  fi
-  return 1
-}
-
-run "$@" || true
-if ! command -v curl >/dev/null 2>&1; then
-  echo "This needs curl to install uv (https://docs.astral.sh/uv/getting-started/installation/), or install uv yourself and run it again." >&2
-  exit 1
+if command -v curl >/dev/null 2>&1; then
+  fetch() { curl -fsSL --proto '=https,file' --proto-redir '=https' -o "$2" "$1"; }
+elif command -v wget >/dev/null 2>&1; then
+  fetch() { wget -q -O "$2" "$1"; }
+else
+  die "this needs curl or wget"
 fi
-echo "Installing uv (https://docs.astral.sh/uv/), which runs Sagebrush in its own Python..." >&2
-curl -LsSf https://astral.sh/uv/install.sh | sh
-# (uv's installer puts uv and uvx in ~/.local/bin, or $XDG_BIN_HOME, or $UV_INSTALL_DIR; this shell's PATH may not have it yet)
-PATH="${UV_INSTALL_DIR:-${XDG_BIN_HOME:-$HOME/.local/bin}}:$HOME/.local/bin:$PATH"
-export PATH
-run "$@" || {
-  echo "uv was installed, but uvx isn't on PATH: open a new terminal and run: uvx sagebrush@latest remote --loopback" >&2
-  exit 1
-}
+
+tmp=$(mktemp -d 2>/dev/null || mktemp -d -t sagebrush) || die "couldn't make a temporary folder"
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 1' INT TERM HUP
+
+# the version: as given, or the latest release's tag, read as data and checked against a release tag's pattern
+version=${SAGEBRUSH_VERSION:-}
+if [ -z "$version" ]; then
+  fetch "$base/latest" "$tmp/latest" || die "couldn't read the latest version from $base/latest"
+  version=$(head -n 1 "$tmp/latest" | tr -d '\r')
+fi
+case "$version" in v*) ;; *) version=v$version ;; esac
+printf '%s\n' "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$' || die "not a release version: $version"
+
+say "downloading Sagebrush $version for $target"
+fetch "$base/releases/$version/SHA256SUMS" "$tmp/SHA256SUMS" || die "couldn't download $base/releases/$version/SHA256SUMS"
+fetch "$base/releases/$version/$file" "$tmp/$file" || die "couldn't download $base/releases/$version/$file"
+
+# the checksum: SHA256SUMS's line for this file, 64 hex digits, against the download's
+want=$(awk -v f="$file" '$2 == f || $2 == "*" f { print $1; exit }' "$tmp/SHA256SUMS")
+printf '%s\n' "$want" | grep -Eq '^[0-9a-f]{64}$' || die "SHA256SUMS has no checksum for $file"
+if command -v sha256sum >/dev/null 2>&1; then
+  got=$(sha256sum "$tmp/$file" | awk '{ print $1 }')
+elif command -v shasum >/dev/null 2>&1; then
+  got=$(shasum -a 256 "$tmp/$file" | awk '{ print $1 }')
+elif command -v openssl >/dev/null 2>&1; then
+  got=$(openssl dgst -sha256 "$tmp/$file" | awk '{ print $NF }')
+else
+  die "no sha256sum, shasum or openssl to check the download with: not installed"
+fi
+[ "$got" = "$want" ] || die "the download's SHA-256 is $got, not $want as SHA256SUMS says: not installed"
+
+# unpacked with xz, or Python's lzma where there's no xz (macOS has none by default)
+if command -v xz >/dev/null 2>&1; then
+  xz -dc "$tmp/$file" > "$tmp/sagebrush" || die "couldn't unpack $file"
+elif command -v python3 >/dev/null 2>&1 && python3 -c 'import lzma' 2>/dev/null; then
+  python3 -c 'import lzma, shutil, sys
+with lzma.open(sys.argv[1]) as i, open(sys.argv[2], "wb") as o:
+    shutil.copyfileobj(i, o)' "$tmp/$file" "$tmp/sagebrush" || die "couldn't unpack $file"
+else
+  die "unpacking needs xz (Debian and Ubuntu: apt install xz-utils; macOS: brew install xz) or python3"
+fi
+chmod 755 "$tmp/sagebrush"
+
+dir=${SAGEBRUSH_INSTALL_DIR:-$HOME/.local/bin}
+mkdir -p "$dir" || die "couldn't make $dir"
+# (copied beside its place, then renamed over it: a running sagebrush keeps its old file)
+if ! { cp "$tmp/sagebrush" "$dir/.sagebrush.$$" && mv -f "$dir/.sagebrush.$$" "$dir/sagebrush"; }; then
+  rm -f "$dir/.sagebrush.$$"
+  die "couldn't write $dir/sagebrush"
+fi
+installed=$("$dir/sagebrush" --version 2>&1) || die "installed $dir/sagebrush, but it doesn't run here: $installed"
+say "installed $dir/sagebrush ($installed)"
+case ":$PATH:" in
+  *":$dir:"*) ;;
+  *) say "$dir isn't on your PATH: add it (for bash, in ~/.bashrc: export PATH=\"$dir:\$PATH\"), or run $dir/sagebrush" ;;
+esac
