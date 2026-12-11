@@ -12,7 +12,7 @@
 // read folder by folder as they open; what only this browser's workspace has (sync, versions and the file preview,
 // the Storage panel, Open in 3D) isn't offered, nor, while the project's files are read-only here, any write.
 import { Workspace, WorkspaceError, LIMITS, type Entry, type TrashGate } from "./api";
-import { TRASH, freePath, join, nameOf, parentOf, splitExt, within, type DocKind } from "./paths";
+import { TRASH, freePath, join, kindOf, nameOf, parentOf, splitExt, within, type DocKind } from "./paths";
 import { fileHead, openableAsFile } from "./upload";
 import { dropFolderVersions, estimate, fmtBytes, openPreview, openStorage } from "./preview";
 import { SyncOwner } from "./sync-owner";
@@ -59,7 +59,7 @@ export type BrowserHost = {
   /** A file the page opens in an editor of its own rather than the file preview (the board page: a .tex file in the
    * LaTeX editor, on the notebook page's /?tex=); true if it took the file. (The notebook page's own hook, __sbTex,
    * is web/latex/boot.ts's.) */
-  openFile?(e: Entry, tab: boolean): boolean;
+  openFile?(e: Entry, tab: boolean, anyText?: boolean): boolean;
   /** New ▸ LaTeX document, in `folder` (the page's LaTeX editor: web/latex/boot.ts); none: not offered (U0). */
   newLatex?(folder: string): void;
   /** New ▸ From an example… (the page's examples); none: not offered (U0). */
@@ -111,6 +111,8 @@ export type BrowserHost = {
 export type TrashMoved = { entry: Entry; dropped(name: string, open: () => Promise<unknown>): void };
 
 const OPEN_KEY = "sagebrush-files-open";
+/** New ▸ File…'s words (the file panel's New, and a folder's ⋯ as "New file here…") */
+export const NEW_FILE = "File…";
 /** Recent's lengths to choose from (clicking Recent), the first the default; kept in this browser. */
 export const RECENT_CHOICES = [5, 10, 20, 50];
 const RECENT_KEY = "sagebrush-files-recent";
@@ -154,6 +156,7 @@ const STYLE = `
 .sbfiles .fh { display: flex; gap: 4px; padding: 10px 10px 6px; align-items: center; }
 .sbfiles .fh .sb-mode { margin-left: 4px; }
 .sbfiles .fh b { flex: 1; }
+.sbfiles .fwho { padding: 0 12px 6px; font-size: 12px; color: #5a615a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sbfiles .ib { border: 0; background: none; padding: 3px 7px; border-radius: 5px; color: #5d645f; font: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
 .sbfiles .ib:hover, .sbfiles .ib:focus-visible { background: #e6e5de; }
 /* (U2, William: "Selecting a checkbox MUST NOT move the checkbox or row". The search box and the selection bar share
@@ -242,6 +245,7 @@ const STYLE = `
 :root[data-theme="dark"] .sbfmenu button.danger:hover, :root[data-theme="dark"] .sbfmenu button.danger:focus-visible { background: #4a2724; }
 :root[data-theme="dark"] .sbfmenu hr { border-top-color: #39403a; }
 :root[data-theme="dark"] .sbfiles .fagents { background: #262b27; border-color: #39403a; }
+:root[data-theme="dark"] .sbfiles .fwho { color: #b3bab2; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .sbfiles { --sbf-bg: #1d211e; --sbf-fg: #e4e6e1; }
   :root:not([data-theme="light"]) .sbfiles .fsearch { background: #161917; color: #e4e6e1; border-color: #39403a; }
@@ -252,6 +256,7 @@ const STYLE = `
   :root:not([data-theme="light"]) .sbfmenu button.danger:hover, :root:not([data-theme="light"]) .sbfmenu button.danger:focus-visible { background: #4a2724; }
   :root:not([data-theme="light"]) .sbfmenu hr { border-top-color: #39403a; }
   :root:not([data-theme="light"]) .sbfiles .fagents { background: #262b27; border-color: #39403a; }
+  :root:not([data-theme="light"]) .sbfiles .fwho { color: #b3bab2; }
 }
 `;
 let styled = false;
@@ -333,8 +338,13 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
 
   const root = h("aside", { className: "sbfiles" });
   root.setAttribute("aria-label", "Files");
+  // (whose files these are, said in the heading itself: on a page whose notebook can run on one of your machines
+  //  (?host=), the browser's own panel and the machine's are told apart at a glance, William Dec 9)
+  // (the desktop app's workspace is real files on the computer (#1539), not this browser's storage)
+  const where = host.heading ?? (host.where || inApp ? "This computer" : "This browser");
   const head = h("div", { className: "fh" }, h("b", { textContent: "Files" }));
-  const newBtn = h("button", { className: "ib", textContent: "＋", title: "New notebook, board or folder" });
+  const whose = h("div", { className: "fwho", textContent: where === "This browser" ? "In this browser" : where === "This computer" ? "On this computer" : where, title: `The files shown here: ${where}` });
+  const newBtn = h("button", { className: "ib", textContent: "＋", title: "New notebook, board, file or folder" });
   const upBtn = h("button", { className: "ib", textContent: "⇪", title: "Upload files from this computer" });
   const moreBtn = h("button", { className: "ib", textContent: "⋯", title: "Trash, Storage" });
   newBtn.setAttribute("aria-label", "New");
@@ -382,7 +392,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   // (Agents…, above the foot, where the page gives a way to the agents page)
   const agentsBtn = host.agents ? h("button", { className: "fagents", type: "button", title: "Chat with an agent (Claude, Codex) about your files" }, agentsIcon(), "Agents…") : null;
   if (agentsBtn) agentsBtn.onclick = () => host.agents!();
-  root.append(head, h("div", { className: "ftop" }, search, selBar), tree, toastEl, ...(agentsBtn ? [agentsBtn] : []), foot, picker);
+  root.append(head, whose, h("div", { className: "ftop" }, search, selBar), tree, toastEl, ...(agentsBtn ? [agentsBtn] : []), foot, picker);
   container.append(root);
 
   // (a toast that isn't sticky goes after 10 s, but never while it is pointed at or holds the focus: its Undo is still
@@ -803,7 +813,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     const as = e.kind === "file" && host.openAs && ws ? openableAsFile(nameOf(e.path), /\.md$/i.test(e.path) ? await fileHead(ws, e.path, LIMITS.maxBoardBytes) : null) : null;
     if (as) items.push([as === "notebook" ? "Open as a notebook" : "Open as a board", () => void Promise.resolve(host.openAs!(e, as)).then((m) => { if (m) say(m); }, fail)]);
     if (e.kind === "file" && ws) items.push(["Preview and versions", () => preview(e)], "-");
-    if (e.kind === "folder" && writable) items.push(["New notebook", () => make(e.path, "notebook")], ["New board", () => make(e.path, "board")], ...(host.newLatex ? [["New LaTeX", () => host.newLatex!(e.path)] as Item] : []), ["New folder here", () => make(e.path, "folder")], ["Upload here…", () => pick(e.path)], "-");
+    if (e.kind === "folder" && writable) items.push(["New notebook", () => make(e.path, "notebook")], ["New board", () => make(e.path, "board")], ...(host.newLatex ? [["New LaTeX", () => host.newLatex!(e.path)] as Item] : []), ["New file here…", () => makeFile(e.path)], ["New folder here", () => make(e.path, "folder")], ["Upload here…", () => pick(e.path)], "-");
     if (writable) items.push(["Rename", () => startRename(r, e)], ["Move to…", () => void moveTo(at, e)]);
     if (e.kind !== "folder" && writable) items.push(["Duplicate", () => w.duplicate(e.path, undefined, { pictures: { keep: keepHere } }).then((x) => say(`Copied as ${nameOf(x.path)}` + (x.picturesLeft ? `, without ${x.picturesLeft === 1 ? "one of its pictures" : `${x.picturesLeft} of its pictures`}: they couldn't be copied, so the copy shows them as missing` : ""))).catch(fail).then(refresh)]);
     if (e.kind === "file") items.push(["Download", () => download(e)]);
@@ -910,7 +920,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
 
   // (after: called once the name is settled, with the entry as it is then (renamed or not), or null when it was moved,
   // deleted or not renamed for a conflict meanwhile)
-  function startRename(r: HTMLElement, e: Entry, after?: (now: Entry | null) => void) {
+  function startRename(r: HTMLElement, e: Entry, after?: (now: Entry | null) => void, whole = false) {
     const nameEl = r.querySelector<HTMLElement>(".n");
     if (!nameEl) return;
     const full = nameOf(e.path);
@@ -923,21 +933,22 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     // (a notebook's or board's name typed with its own extension gets it once, not twice: sage's n8 walkthrough,
     // "chapter1.ipynb.ipynb"; the extension alone is no name, and leaves the old one)
     const stem = (v: string) => (ext && v.toLowerCase().endsWith(ext.toLowerCase()) ? v.slice(0, -ext.length).trimEnd() : v);
-    const finalName = (v: string) => (file && fileExt && !splitExt(v)[1] ? v + fileExt : !stem(v) ? full : stem(v) + ext);
+    // (whole: a new file's name, typed in full: its placeholder extension isn't kept on a name typed without one)
+    const finalName = (v: string) => (file && fileExt && !whole && !splitExt(v)[1] ? v + fileExt : !stem(v) ? full : stem(v) + ext);
     const input = h("input", { value: base });
     input.setAttribute("aria-label", `New name for ${full}`);
     const note = h("span", { className: "extnote" });
     note.setAttribute("role", "status");
     const sayExt = () => {
       const typed = splitExt(input.value.trim())[1];
-      note.textContent = file && typed && typed.toLowerCase() !== fileExt.toLowerCase() ? `changes the file type: ${fileExt || "(none)"} → ${typed}` : "";
+      note.textContent = file && !whole && typed && typed.toLowerCase() !== fileExt.toLowerCase() ? `changes the file type: ${fileExt || "(none)"} → ${typed}` : "";
     };
     input.addEventListener("input", sayExt);
     nameEl.replaceWith(input);
     input.after(note);
     renamingNow = true;
     input.focus();
-    if (file && fileExt) input.setSelectionRange(0, full.length - fileExt.length);
+    if (file && fileExt && !whole) input.setSelectionRange(0, full.length - fileExt.length);
     else input.select();
     let done = false;
     const finish = async (keep: boolean) => {
@@ -945,9 +956,15 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       done = true;
       renamingNow = false;
       note.remove();
-      const v = input.value.trim();
+      // (whole: a new file's name exactly as typed, spaces included (the workspace allows them); only all-blank is none)
+      const v = whole && input.value.trim() ? input.value : input.value.trim();
       let now: Entry | null = e;
-      if (keep && v && finalName(v) !== full) {
+      // (a new file's name can't make it a notebook or a board: New ▸ Notebook and Board make those (U9's kinds))
+      if (keep && whole && v && v.includes("/")) {
+        say(`A file's name can't contain "/". Kept as "${full}"`, undefined, true);
+      } else if (keep && whole && v && kindOf(join(parentOf(e.path), finalName(v))) !== "file") {
+        say(`"${finalName(v)}" is a notebook's or board's name: use New ▸ Notebook or Board. Kept as "${full}"`, undefined, true);
+      } else if (keep && v && finalName(v) !== full) {
         host.renaming?.(e);
         try {
           // (a document renamed since the row was drawn, as by its typed
@@ -994,6 +1011,37 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       if (r) startRename(r, e, opens);
       else opens(e);
     } catch (err) { fail(err); }
+  }
+
+  // (New ▸ File…: an empty file, "untitled.txt", its whole name selected to type over (any name, any extension), then
+  //  opened where its kind opens: a .tex in the LaTeX editor, a .ipynb or .board.json is refused as a file (Notebook and
+  //  Board make those), and anything else on the code page, as plain text when it isn't a language it knows)
+  async function makeFile(folder: string) {
+    // (the new row must be drawn for its name box: out of Trash's view, and the search cleared, first)
+    if (trashView || query || search.value) { trashView = false; query = ""; search.value = ""; await refresh(); }
+    const taken = new Set(entries.map((x) => x.path));
+    const p = freePath(folder, "untitled", ".txt", (x) => taken.has(x));
+    if (!p) return say("No free name here");
+    try {
+      const e = await w.createByPerson(p, { content: new Uint8Array(0) });
+      // (the folder and every folder above it opened, so the new row is drawn even when its parent was collapsed: a
+      //  folder reached by a search, then the search cleared)
+      if (folder !== "/") { for (const a of [folder, ...ancestors(folder)]) open.add(a); saveOpen(); }
+      await refresh();
+      const opens = (now: Entry | null) => { if (now) openNewFile(now); };
+      const r = tree.querySelector<HTMLElement>(`.frow[data-path="${CSS.escape(e.path)}"]`);
+      if (r) startRename(r, e, opens, true);
+      else opens(e);
+    } catch (err) { fail(err); }
+  }
+  function openNewFile(e: Entry) {
+    const g = globalThis as any;
+    if (e.kind !== "file") return host.open(e, "here");
+    if (typeof __SB_LATEX__ !== "undefined" && __SB_LATEX__ && /\.tex$/i.test(e.path) && g.__sbTex?.(e, false)) return;
+    if (ws && g.__sbCode?.(e, false, true)) return;
+    if (host.openFile?.(e, false, true)) return;
+    // (no page hook took it: said, never opened as a document of another kind)
+    say(`Made "${nameOf(e.path)}": open it from Files`);
   }
 
   async function upload(all: File[], folder: string) {
@@ -1113,9 +1161,11 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   }
 
   // (New, in File ▸ New's order and words: filemenu.ts NEW_ITEMS, U0)
+  // (File…: any name and extension, a plain file, before Folder: William Dec 9, "no way to create an arbitrary file
+  //  like test.py". Only the file panel's New has it so far; the editors' File ▸ New keep U0's list)
   newBtn.onclick = () => popup(newBtn, NEW_ITEMS.flatMap((id): Item[] => {
     const go = id === "newNotebook" ? () => make("/", "notebook") : id === "newBoard" ? () => make("/", "board") : id === "newFolder" ? () => make("/", "folder") : id === "newLatex" ? host.newLatex && (() => host.newLatex!("/")) : host.fromExample;
-    return go ? [[fileLabel(id), go]] : [];
+    return [...(id === "newFolder" ? [[NEW_FILE, () => makeFile("/")] as Item] : []), ...(go ? [[fileLabel(id), go] as Item] : [])];
   }));
   upBtn.onclick = () => pick("/");
   // (Download everything: the Storage panel's export, offered here too, where a person looks for it)
