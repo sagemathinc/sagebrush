@@ -1591,7 +1591,11 @@ class Image(Primitive):
         o = self.options
         # (axes_frac: the extent in the Axes' fractions (transform=ax.transAxes), not data)
         pm = (lambda x, y, clamp=False: P.frac(x, y)) if o.get("axes_frac") else P.map
-        if (P.xlog or P.ylog) and not o.get("axes_frac") and o.get("pixelated") and getattr(self, "_px", None) is not None:
+        crosses = (P.xlog and min(self.x0, self.x1) <= 0) or (P.ylog and min(self.y0, self.y1) <= 0)
+        if ((P.xlog or P.ylog) and not o.get("axes_frac") and (o.get("pixelated") or crosses)
+                and getattr(self, "_px", None) is not None):
+            # (a smooth one whose extent reaches 0 or below on a log axis too: its positive part, nearest cells, not
+            # nothing)
             # (a sharp picture on a log axis: resampled over the part of it in view, each drawn pixel the cell its data
             # coordinate falls in, as matplotlib resamples through a nonlinear transform; a smooth one stretched)
             return self._log_svg(P)
@@ -1949,15 +1953,34 @@ def _mpl_decade_greater(x, warn=None):
 
 
 def _mpl_decade_le(v):
-    """the largest power of ten at or below v (v itself when one): matplotlib's _decade_less_equal, base 10"""
-    p = 10.0 ** math.floor(math.log10(v))
-    return v if p == v else (p if p <= v else p / 10)
+    """matplotlib's _decade_less_equal, base 10, for v > 0: 10 ** floor(ln v / ln 10), as computed there (1000 gives
+    100: ln 1000 / ln 10 is just under 3); below the doubles 0.0"""
+    return 10.0 ** math.floor(math.log(v) / math.log(10.0))
 
 
 def _mpl_decade_ge(v):
-    """the smallest power of ten at or above v (v itself when one): matplotlib's _decade_greater_equal, base 10"""
-    p = 10.0 ** math.ceil(math.log10(v))
-    return v if p == v else (p if p >= v else p * 10)
+    """matplotlib's _decade_greater_equal, base 10, for v > 0: 10 ** ceil(ln v / ln 10), as computed there; past the
+    doubles inf, with NumPy's overflow warning"""
+    try:
+        return 10.0 ** math.ceil(math.log(v) / math.log(10.0))
+    except OverflowError:
+        import warnings
+        warnings.warn("overflow encountered in scalar power", RuntimeWarning, stacklevel=5)
+        return math.inf
+
+
+def _mpl_round_log_view(lo, hi, axis):
+    """round_numbers on a log view (matplotlib's LogLocator.view_limits): out to the decades. An upper decade past
+    the doubles is matplotlib's ValueError from set_xlim; a lower one below them (0.0) matplotlib ignores, keeping
+    the view before this autoscale, which isn't kept here: refused"""
+    lo, hi = _mpl_decade_le(lo), _mpl_decade_ge(hi)
+    if math.isinf(hi):
+        raise ValueError("Axis limits cannot be NaN or Inf")
+    if lo == 0.0:
+        raise NotImplementedError("axes.autolimit_mode 'round_numbers' on a log %s axis whose data reach below "
+                                  "1e-323 (the decade below rounds to 0) is not supported by Sagebrush's matplotlib"
+                                  % axis)
+    return lo, hi
 
 
 def _mpl_log_autoscale(lo, hi, margin, stickies=(), warned=None, key=""):
@@ -2478,16 +2501,16 @@ class Panel:
         if mlog and xlog:
             if o.get("xmin") is None or o.get("xmax") is None:
                 xlo, xhi = _mpl_log_autoscale(xlo, xhi, m_x, sx, o.get("log_warned"), "x overflow")
-                if o.get("autolimit_round") and xlo > 0 and xhi > 0:
-                    # (round_numbers: out to the decades, as matplotlib's LogLocator.view_limits)
-                    xlo, xhi = _mpl_decade_le(xlo), _mpl_decade_ge(xhi)
+                if o.get("autolimit_round") and not o.get("_tight") and xlo > 0 and xhi > 0:
+                    # (round_numbers: out to the decades, as matplotlib's LogLocator.view_limits; not when tight)
+                    xlo, xhi = _mpl_round_log_view(xlo, xhi, "x")
             m_x = 0.0
         if mlog and ylog:
             if o.get("ymin") is None or o.get("ymax") is None:
                 ylo, yhi = _mpl_log_autoscale(ylo, yhi, m_y, sy, o.get("log_warned"), "y overflow")
-                if o.get("autolimit_round") and ylo > 0 and yhi > 0:
-                    # (round_numbers: out to the decades, as matplotlib's LogLocator.view_limits)
-                    ylo, yhi = _mpl_decade_le(ylo), _mpl_decade_ge(yhi)
+                if o.get("autolimit_round") and not o.get("_tight") and ylo > 0 and yhi > 0:
+                    # (round_numbers: out to the decades, as matplotlib's LogLocator.view_limits; not when tight)
+                    ylo, yhi = _mpl_round_log_view(ylo, yhi, "y")
             m_y = 0.0
         if m_x and xlo is not None and not mx:
             if xlog:

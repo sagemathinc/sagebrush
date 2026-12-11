@@ -309,21 +309,11 @@ def apply_aspect(ax):
     from _graphics import Panel
     # (the data limits: an image's extent too when it has no pixels (hidden for that), as matplotlib's dataLim)
     bb = Panel([p for p in ax._prims if not p.options.get("hidden") or p.kind == "image"]).data_bbox()
-    # (both axes shared: matplotlib's error, whatever the data)
-    if len(ax._group("x")) > 1 and len(ax._group("y")) > 1:
-        raise RuntimeError("set_aspect(..., adjustable='datalim') or axis('equal') are not allowed when both axes are "
-                           "shared.  Try set_aspect(..., adjustable='box').")
-    if bb is None or None in bb:
-        return
     (fx, ix), (fy, iy) = _scale(ax, "x"), _scale(ax, "y")
     try:
         (x0, x1), (y0, y1) = [fx(v) for v in ax._xlim()], [fy(v) for v in ax._ylim()]
     except ValueError:  # (limits at or below 0 on a log axis)
         return
-    # (the data, as matplotlib's log transform takes it: at or below 0 is
-    # clipped to -1000)
-    clip = lambda f, v: -1000.0 if f is math.log10 and v <= 0 else f(v)
-    dx0, dx1, dy0, dy1 = clip(fx, bb[0]), clip(fx, bb[1]), clip(fy, bb[2]), clip(fy, bb[3])
     pos = position(ax, original=True)
     fig_aspect = ax.figure._size[1] / ax.figure._size[0]
     data_ratio = fig_aspect * (pos.height / pos.width) / float(ax._opts["aspect_ratio"])
@@ -332,6 +322,16 @@ def apply_aspect(ax):
     y_expander = data_ratio * xsize / ysize - 1
     if abs(y_expander) < 0.005:
         return
+    # (both axes shared: matplotlib's error once a limit would have to move, with data or without)
+    if len(ax._group("x")) > 1 and len(ax._group("y")) > 1:
+        raise RuntimeError("set_aspect(..., adjustable='datalim') or axis('equal') are not allowed when both axes are "
+                           "shared.  Try set_aspect(..., adjustable='box').")
+    if bb is None or None in bb:
+        return
+    # (the data, as matplotlib's log transform takes it: at or below 0 is
+    # clipped to -1000)
+    clip = lambda f, v: -1000.0 if f is math.log10 and v <= 0 else f(v)
+    dx0, dx1, dy0, dy1 = clip(fx, bb[0]), clip(fx, bb[1]), clip(fy, bb[2]), clip(fy, bb[3])
     xr, yr = 1.05 * (dx1 - dx0), 1.05 * (dy1 - dy0)
     xmarg, ymarg = xsize - xr, ysize - yr
     Ysize, Xsize = data_ratio * xsize, ysize / data_ratio
@@ -564,6 +564,10 @@ def autoscale(ax, enable, axis, tight=None):
     _unwarn(ax, "xy" if axis == "both" or enable is None else axis)
     # (the views as they are before tight changes the margins: a view autoscaled with them is still the view; which
     # of them only autoscaling made and nothing has read, before reading them)
+    # (tight is set before the views are read: a view still pending is computed lazily in matplotlib, so with the
+    # _tight given here (no rounding to the ticks or decades))
+    if tight is not None and enable is not False:
+        ax._opts["_tight"] = bool(tight)
     auto_made = {a: ax._opts.get("_" + a + "view_auto") for a in ("x", "y")}
     views = {a: (ax._xlim() if a == "x" else ax._ylim()) for a in ("x", "y")}
     for a in ("x", "y"):

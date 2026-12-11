@@ -37,20 +37,20 @@
   "owner": "matplotlib graphics",
   "reason": "xmax/ymax/_vmax are axis limits and tick bounds, not caps: autolimit_mode round_numbers rounding of an autoscaled view (refuses nothing)"
  },
+ "lib/_graphics.py :: Panel.ranges :: if o.get(\"autolimit_round\") and not o.get(\"_tight\") and xlo > 0 and xhi > 0: #0": {
+  "class": "none",
+  "owner": "matplotlib graphics",
+  "reason": "matplotlib's round_numbers on a log axis (LogLocator.view_limits): decades for a positive view not tight; past the doubles matplotlib's ValueError, below them a named refusal (semantic, not a limit)"
+ },
+ "lib/_graphics.py :: Panel.ranges :: if o.get(\"autolimit_round\") and not o.get(\"_tight\") and ylo > 0 and yhi > 0: #0": {
+  "class": "none",
+  "owner": "matplotlib graphics",
+  "reason": "matplotlib's round_numbers on a log axis (LogLocator.view_limits): decades for a positive view not tight; past the doubles matplotlib's ValueError, below them a named refusal (semantic, not a limit)"
+ },
  "lib/_graphics.py :: Panel.ranges :: if o.get(\"autolimit_round\") and not o.get(\"_tight\"): #0": {
   "class": "none",
   "owner": "matplotlib graphics",
   "reason": "xmax/ymax/_vmax are axis limits and tick bounds, not caps: autolimit_mode round_numbers rounding of an autoscaled view (refuses nothing)"
- },
- "lib/_graphics.py :: Panel.ranges :: if o.get(\"autolimit_round\") and xlo > 0 and xhi > 0: #0": {
-  "class": "none",
-  "owner": "matplotlib graphics",
-  "reason": "matplotlib's round_numbers on a log axis: decades are taken only for a view with both ends positive (a semantic condition, not a limit)"
- },
- "lib/_graphics.py :: Panel.ranges :: if o.get(\"autolimit_round\") and ylo > 0 and yhi > 0: #0": {
-  "class": "none",
-  "owner": "matplotlib graphics",
-  "reason": "matplotlib's round_numbers on a log axis: decades are taken only for a view with both ends positive (a semantic condition, not a limit)"
  },
  "lib/_graphics.py :: Panel.ranges :: if o.get(\"xmin\") is None or o.get(\"xmax\") is None: #0": {
   "class": "none",
@@ -136,6 +136,21 @@
   "class": "none",
   "owner": "matplotlib",
   "reason": "axis view limits (xmin/xmax, data limits), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_round_log_view :: \"\"\"round_numbers on a log view (matplotlib's LogLocator.view_limits): out to the decades. An upper decade past #0": {
+  "class": "none",
+  "owner": "matplotlib graphics",
+  "reason": "matplotlib's round_numbers on a log axis (LogLocator.view_limits): decades for a positive view not tight; past the doubles matplotlib's ValueError, below them a named refusal (semantic, not a limit)"
+ },
+ "lib/_graphics.py :: _mpl_round_log_view :: raise NotImplementedError(\"axes.autolimit_mode 'round_numbers' on a log %s axis whose data reach below \" #0": {
+  "class": "none",
+  "owner": "matplotlib graphics",
+  "reason": "matplotlib's round_numbers on a log axis (LogLocator.view_limits): decades for a positive view not tight; past the doubles matplotlib's ValueError, below them a named refusal (semantic, not a limit)"
+ },
+ "lib/_graphics.py :: _mpl_round_log_view :: raise ValueError(\"Axis limits cannot be NaN or Inf\") #0": {
+  "class": "none",
+  "owner": "matplotlib graphics",
+  "reason": "matplotlib's round_numbers on a log axis (LogLocator.view_limits): decades for a positive view not tight; past the doubles matplotlib's ValueError, below them a named refusal (semantic, not a limit)"
  },
  "lib/_graphics.py :: _mpl_scalar_format :: abs_min, abs_max = sorted([abs(lmin), abs(lmax)]) #0": {
   "class": "none",

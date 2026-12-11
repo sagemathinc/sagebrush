@@ -1877,7 +1877,9 @@ class Axes:
             prs = tuple((id(p), rng(p)) for p in ax._prims if rng(p) is not None)
             req = ax.__dict__.get("_areq_" + a, 0)
             marg = (ax._opts.get(a + "margin"), ax._opts.get("margins"))
-            if prs or req or marg != (None, None):
+            # (an Axes without data or requests is not in it, whatever margins rcParams gave it when made: an empty
+            # Axes joining asks nothing, as matplotlib's sharex)
+            if prs or req:
                 items.append((id(ax), prs, req, marg))
         key = (a, tuple(items))
         cache = group[0].__dict__.get("_shared_view_" + a)
@@ -3665,7 +3667,9 @@ class Axes:
         return lo, hi
 
     def _invert(self, a):
-        self._stale(a)  # (its limits read first, as matplotlib's get_xlim in invert_xaxis)
+        # (its limits read first, as matplotlib's get_xlim in invert_xaxis: the pending autoscale of both axes)
+        self._stale("x")
+        self._stale("y")
         # (as matplotlib's Axis.set_inverted: limits that were set are
         # swapped; an autoscaled axis stays autoscaled, the other way round)
         lo, hi = self._opts.get(a + "min"), self._opts.get(a + "max")
@@ -3744,7 +3748,10 @@ class Axes:
 
     def set_xscale(self, s, **kw):
         _log_base(s, kw, "x")
-        self._request("x")
+        if _scale_lims_kind(s) != _scale_lims_kind(self._opts.get("xscale", "linear")):
+            # (matplotlib autoscales on a scale set only when the major locator's default limits change: linear,
+            # symlog and asinh share theirs; log and logit have their own)
+            self._request("x")
         # (the scale's default locators and formatters, as matplotlib's set_xscale: of every Axes sharing the axis,
         # whose locators are shared (the fixed major ticks go in _rescale_views); the labels' rotation, each Axes' own,
         # kept)
@@ -3759,7 +3766,10 @@ class Axes:
 
     def set_yscale(self, s, **kw):
         _log_base(s, kw, "y")
-        self._request("y")
+        if _scale_lims_kind(s) != _scale_lims_kind(self._opts.get("yscale", "linear")):
+            # (matplotlib autoscales on a scale set only when the major locator's default limits change: linear,
+            # symlog and asinh share theirs; log and logit have their own)
+            self._request("y")
         # (the scale's default locators and formatters, as matplotlib's set_yscale: of every Axes sharing the axis,
         # whose locators are shared (the fixed major ticks go in _rescale_views); the labels' rotation, each Axes' own,
         # kept)
@@ -5704,6 +5714,11 @@ def ion():
 
 def ioff():
     pass
+
+
+def _scale_lims_kind(scale):
+    """the default limits (nonsingular(-inf, inf)) of a scale's major locator, by kind"""
+    return scale if scale in ("log", "logit") else "linear"
 
 
 def _log_base(scale, kw, axis):
