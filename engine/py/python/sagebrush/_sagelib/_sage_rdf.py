@@ -1387,9 +1387,24 @@ def _eigenvalues(M, *args, **kwds):
     return out
 
 
+def _empty_eigenvectors(M):
+    """A 0 x 0 RDF or CDF matrix's eigenvectors, as Sage's (dense) RDF and CDF give them: the empty list and the 0 x 0
+    matrix (RR, CC and RealField(p) keep the empty list, as Sage's)."""
+    return ([], _sa().matrix(M._base, 0, 0))
+
+
 def _eigenvectors_right(M, *args, **kwds):
-    """[(eigenvalue, [unit eigenvector], 1)], as LAPACK gives them."""
+    """[(eigenvalue, [unit eigenvector], 1)], as LAPACK gives them (a 0 x 0 matrix: ([], its 0 x 0 matrix), as
+    Sage's).
+
+    EXAMPLES::
+
+        sage: matrix(RDF, 0, 0).eigenvectors_right()
+        ([], [])
+    """
     _no_generalized(args, kwds)
+    if M.nrows() == 0 and M.ncols() == 0 and M._base in (RDF, CDF):
+        return _empty_eigenvectors(M)
     np = _np()
     w, v = _eig(np, _array(M))
     return _pairs(M, w, v)
@@ -1397,6 +1412,8 @@ def _eigenvectors_right(M, *args, **kwds):
 
 def _eigenvectors_left(M, *args, **kwds):
     _no_generalized(args, kwds)
+    if M.nrows() == 0 and M.ncols() == 0 and M._base in (RDF, CDF):
+        return _empty_eigenvectors(M)
     np = _np()
     w, v = _eig(np, _array(M).T)
     return _pairs(M, w, v)
