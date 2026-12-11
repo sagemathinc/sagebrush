@@ -39,6 +39,9 @@ False 2
 5
 False 1
 AttributeError
+AttributeError
+42 {'tag': 7, '__dict__': 42}
+None False 3 False
 TypeError Cannot create a consistent method resolution order (MRO)
 (<class '__main__.MA'>,) (<class '__main__.MX'>, <class '__main__.MA'>, <class 'object'>) (<class '__main__.MY'>, <class '__main__.MB'>, <class '__main__.MX'>, <class '__main__.MA'>, <class 'object'>) [<class '__main__.MX'>] [<class '__main__.MY'>] False
 'del never_bound_1' NameError 'never_bound_1' name 'never_bound_1' is not defined

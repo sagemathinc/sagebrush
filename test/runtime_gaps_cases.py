@@ -104,6 +104,20 @@ try:
     del cd.__dict__
 except AttributeError:
     print("AttributeError")
+# (still not an attribute through super(), which reaches no descriptor of its own; and a class's descriptor saved
+# before its class was cleared reads and replaces the instance's attributes, "__dict__" among them)
+class Sd:
+    pass
+sd = Sd(); sd.tag = 7
+saved_sd = vars(Sd)["__dict__"]
+vars(sd)["__dict__"] = 42
+sys._clear_type_descriptors(Sd)
+try:
+    super(Sd, sd).__dict__
+except AttributeError:
+    print("AttributeError")
+print(sd.__dict__, saved_sd.__get__(sd, Sd))
+print(saved_sd.__set__(sd, {"new": 3}), hasattr(sd, "tag"), getattr(sd, "new", None), hasattr(sd, "__dict__"))
 
 # ---- a __bases__ assignment whose new MRO is valid for the class but not for a class below it: refused, everything
 # as it was
