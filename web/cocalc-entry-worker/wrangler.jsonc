@@ -4,17 +4,38 @@
   // on the root that serves anything (files.) needs an exact route of its own, which wins as the more specific pattern;
   // a Workers Custom Domain would NOT (it runs behind routes, as an origin). This Worker 404s any name but p-<k>, so a
   // reserved host with no route (run., render.) gets a 404 here.
+  // Each route names its zone by zone_id, not zone_name: the deploy tokens have no Zone: Read, so a zone can't be looked
+  // up by name (web/cloud/deploy/entry-config.mjs reads these ids for .github/workflows/cloud-entry.yml's preflight).
+  // The two zone ids are each zone's own (Cloudflare's zone list, Dec 11 2026; not secrets). entry-config.mjs refuses
+  // anything but 32 lowercase hex.
+  // The page sessions (worker.mjs; B v4.7 §5.3, §6): SB_BAY_URL, the environment's one public base URL, an https
+  // origin with no path; and SB_RATE, the Rate Limiting binding the routes' per-IP and per-cookie limits go through
+  // (100 a minute per key; without it the routes answer 503). Prod's SB_BAY_URL is the reviewed constant here. Dev's is
+  // not in this file: it is the repository variable SB_DEV_BAY_URL (an owner step), which cloud-entry.yml's deploy-dev
+  // job passes to wrangler (--var SB_BAY_URL:...), refused unless an https origin unlike prod's. Neither vars nor
+  // ratelimits are inherited by an environment: env.dev has its own SB_RATE namespace (entry-config.mjs checks all this).
+  // The proxy secret is NEVER here: a Worker secret, each environment its own, put by the owner, never by CI:
+  // `wrangler secret put SB_PROXY_SECRET` (prod) and `wrangler secret put SB_PROXY_SECRET --env=dev` (dev), from
+  // web/cocalc-entry-worker. Rotation: the bays take previous = old and current = new (previous expiring within 24 h),
+  // the new one is put here, then the bays clear previous. Without it the session routes answer 503.
   "name": "sagebrush-cocalc-entry",
   "main": "worker.mjs",
   "compatibility_date": "2026-10-01",
   "workers_dev": false,
   "preview_urls": false,
-  "routes": [{ "pattern": "*.sagebrushusercontent.com/*", "zone_name": "sagebrushusercontent.com" }],
+  "routes": [{ "pattern": "*.sagebrushusercontent.com/*", "zone_id": "e733dea5ec1211cba685ce50086b2593" }],
   "assets": { "directory": "../dist-cocalc", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "none", "html_handling": "auto-trailing-slash" },
+  // (SB_RATE_PERIOD: SB_RATE's period, for the Worker's 429. The app page's policy is never a var: the build bakes it
+  // into _headers per target, B v4.7 delta D1r)
+  "vars": { "SB_BAY_URL": "https://cocalc.ai", "SB_RATE_PERIOD": "60" },
+  "ratelimits": [{ "name": "SB_RATE", "namespace_id": "7301", "simple": { "limit": 100, "period": 60 } }],
   "env": {
     "dev": {
       "name": "sagebrush-cocalc-entry-dev",
-      "routes": [{ "pattern": "*.sagebrushusercontent.dev/*", "zone_name": "sagebrushusercontent.dev" }]
+      "routes": [{ "pattern": "*.sagebrushusercontent.dev/*", "zone_id": "d9490b58e82004b0b45ab36e6bd82c1f" }],
+      // (no SB_BAY_URL: it comes from --var, the repository variable SB_DEV_BAY_URL)
+      "vars": { "SB_RATE_PERIOD": "60" },
+      "ratelimits": [{ "name": "SB_RATE", "namespace_id": "7302", "simple": { "limit": 100, "period": 60 } }]
     }
   }
 }

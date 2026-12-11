@@ -1,0 +1,220 @@
+name: cloud-entry
+run-name: cloud-entry ${{ inputs.target }} ${{ github.sha }}
+# The deploy of the per-project entry Worker (web/cocalc-entry-worker: worker.mjs and wrangler.jsonc, its assets the
+# cocalc entry build, web/dist-cocalc): a person's dispatch only, on master, one target per run.
+#   target dev   sagebrush-cocalc-entry-dev on *.sagebrushusercontent.dev/* (Environment dev, the DEV Worker token)
+#   target prod  sagebrush-cocalc-entry on *.sagebrushusercontent.com/* (Environment prod, the PROD Worker token), only
+#                for a commit whose own dev run of this workflow succeeded (evidence, below)
+# The zone ids are wrangler.jsonc's (its routes name the zone by zone_id: the tokens can't look a zone up by name), read
+# by web/cloud/deploy/entry-config.mjs; while they are placeholders the build's first check fails, and so does the test.
+# The account is the repository variable CLOUDFLARE_ACCOUNT_ID, as in cloud-dev.yml and cloud-prod.yml.
+# Dev's page-session bay URL is the repository variable SB_DEV_BAY_URL (an owner step), in deploy-dev's preflight and
+# deploy env only: cocalc-entry.sh refuses it unless an https origin unlike prod's and passes it to wrangler as --var;
+# prod's is wrangler.jsonc's reviewed constant.
+# build (no secret, no environment): the site as the release build makes it (the WebAssembly modules by their pins,
+# this commit's own; pnpm build, build-cli, web/build.ts), then web/cocalc-entry.mts's entry from it (its version.json
+# naming this commit), and the Worker's own tests (web/cocalc-entry-worker/test-worker.mjs); the entry is uploaded as
+# this run's artifact.  setup-bun with no-cache: no tool cache is restored into, or saved from, a deploy's build.
+# evidence (prod only; no secret, no environment; actions: read): a successful run of this workflow with target dev for
+# this very commit on master (its run name, set from the input when it was dispatched; a successful run is a dev deploy
+# that passed its preflight, its deploy and its smoke), looked for on every page of the run list.  Master moved on
+# since: dispatch dev again first.
+# deploy-dev / deploy-prod (the target's Environment and token, contents: read): web/cloud/deploy/cocalc-entry.sh
+#   preflight  before anything is installed or deployed, with the token, only per-Worker and per-zone reads (the DEV
+#              token is scoped to named Workers, and neither token has Zone: Read or account-wide reads): the target
+#              Worker exists and the token sees it (its settings), the zone's Workers routes (by the zone_id in
+#              wrangler.jsonc), and no route but the Worker's own that would serve its hosts (any case, any wider
+#              wildcard, a project's host); for a Worker last deployed from the dashboard (the placeholder), the reads
+#              wrangler makes to compare it (the account's custom-domain list for it among them); a missing Worker or
+#              read scope stops the run here with what to do named.  A read can't prove a route WRITE: wrangler
+#              activates the new version before it writes the route, so a refused write leaves that version served
+#              nowhere (workers_dev and preview_urls off), and the deploy step says so and fails;
+#   deploy     wrangler deploy (wrangler from web/cocalc-entry-worker's lockfile, npm ci --ignore-scripts), its log
+#              scanned for the token before a line is printed, then the zone's routes read again: the route must be
+#              this Worker's (a route list that can't be read, a 429 or 5xx, fails as unverified, ownership unknown;
+#              a wrangler failure says a new version may already be live).  The preflight requires the Worker to
+#              exist (the DEV token is per-Worker and can't create one; for prod the owner creates
+#              sagebrush-cocalc-entry once as an empty placeholder, as for dev), but the deploy isn't update-only:
+#              a Worker deleted after the preflight is recreated by wrangler where the token can create Workers (the
+#              PROD token's account-wide Workers Scripts: Edit), still this Worker's name serving this commit, as the
+#              smoke proves;
+#   smoke      no credential: https://p-<k>.<zone>/version.json names this run's commit (GITHUB_SHA), so an edge
+#              still serving the previous build fails; https://p-<k>.<zone>/ answers 200 with the entry's page and its
+#              X-Frame-Options DENY,
+#              p-check.<zone> the Worker's own 404 (no-store), a POST to the project origin's page 405, and a POST to
+#              its /__sb/renew refused (403) without the exact Origin and X-Sagebrush: 1 (no cookie, no credential);
+#              retried for up to two minutes while the route propagates.
+# The build's app-page policy is per target (B v4.7 delta D1r): SB_ENTRY_TARGET, the input, exactly dev gives DEV's wide
+# connect-src; anything else PROD's exact one. Each deploy job downloads its run's build first, and cocalc-entry.sh
+# checks its policies before any Cloudflare call (prod: exactly D1r's). PROD is also held by entry-config.mjs's
+# PROD_PATTERN_CHOSEN (the hosts pattern is William's choice): while it is false, prod's preflight and deploy stop.
+# No gate is optional: no continue-on-error, no step-level if: (check-workflow.mjs's checkEntry refuses both).
+# No schedule and no automatic rollback: a failed deploy or smoke is a person's to look at.  One run at a time (the
+# group cloud-entry, never cancelling the running one).  queue: max keeps up to 100 pending runs in order; GitHub's
+# default (queue: single) keeps one pending run and cancels it when another is queued.  A 101st pending dispatch is
+# cancelled, which a dispatch-only workflow never nears.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "dev (the .dev content root) first; prod (the .com content root) only after a successful dev run of the same commit"
+        type: choice
+        options: [dev, prod]
+        default: dev
+
+permissions: {}
+
+concurrency:
+  group: cloud-entry
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.21.0"
+      - name: the Worker's targets in wrangler.jsonc (real zone ids, not placeholders)
+        run: node web/cloud/deploy/entry-config.mjs --check
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+          no-cache: true
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.14"
+      - name: the WebAssembly modules, exactly this commit's own pins
+        run: node web/cloud/deploy/core-wasm.mjs . --release
+      - name: the site (pnpm build, build-cli, web/build.ts)
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build
+          node scripts/build-cli.mjs
+          bun web/build.ts
+      - name: the cocalc entry (web/dist-cocalc), and the Worker's tests
+        env:
+          SB_ENTRY_TARGET: ${{ inputs.target }}
+        run: |
+          bun web/cocalc-entry.mts
+          [ -f web/dist-cocalc/index.html ] || { echo "::error::the entry build wrote no web/dist-cocalc/index.html"; exit 1; }
+          jq -e --arg s "$GITHUB_SHA" '.core == $s' web/dist-cocalc/version.json
+          node web/cocalc-entry-worker/test-worker.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cocalc-entry-${{ github.run_id }}
+          path: web/dist-cocalc
+          retention-days: 30
+          if-no-files-found: error
+          include-hidden-files: true
+
+  evidence:
+    if: github.ref == 'refs/heads/master' && inputs.target == 'prod'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: this commit's own dev run of this workflow succeeded
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -eo pipefail
+          # (every page of the list, not only the first 100 runs: gh api --paginate writes one JSON answer a page, and
+          # jq -s reads them all)
+          gh api --paginate "repos/$REPO/actions/workflows/cloud-entry.yml/runs?head_sha=$SHA&branch=master&event=workflow_dispatch&status=success&per_page=100" > "$RUNNER_TEMP/runs.json"
+          n=$(jq -s --arg t "cloud-entry dev $SHA" --arg s "$SHA" '[.[].workflow_runs[] | select(.display_title == $t and .head_branch == "master" and .head_sha == $s and .conclusion == "success")] | length' "$RUNNER_TEMP/runs.json")
+          [ "$n" -ge 1 ] || { echo "::error::no successful dev run of cloud-entry for $SHA: dispatch target dev at this commit first, and prod once it passes"; exit 1; }
+          echo "dev evidence: $n successful dev run(s) of $SHA"
+
+  deploy-dev:
+    needs: build
+    if: github.ref == 'refs/heads/master' && inputs.target == 'dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: dev
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.21.0"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: cocalc-entry-${{ github.run_id }}
+          path: web/dist-cocalc
+      - name: preflight (the token sees the Worker, and the zone's Workers routes)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          SB_DEV_BAY_URL: ${{ vars.SB_DEV_BAY_URL }}
+        run: bash web/cloud/deploy/cocalc-entry.sh preflight dev
+      - name: wrangler, from the lockfile, without install scripts
+        run: (cd web/cocalc-entry-worker && npm ci --ignore-scripts)
+      - name: deploy sagebrush-cocalc-entry-dev
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          SB_DEV_BAY_URL: ${{ vars.SB_DEV_BAY_URL }}
+          DEPLOY_MESSAGE: cloud-entry run ${{ github.run_id }}
+          SCAN_NAMES: CLOUDFLARE_API_TOKEN
+          WRANGLER_SEND_METRICS: "false"
+          NO_COLOR: "1"
+        run: bash web/cloud/deploy/cocalc-entry.sh deploy dev
+      - name: smoke (a project origin, another name, a POST)
+        run: bash web/cloud/deploy/cocalc-entry.sh smoke dev
+
+  deploy-prod:
+    needs: [build, evidence]
+    if: github.ref == 'refs/heads/master' && inputs.target == 'prod'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: prod
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.21.0"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: cocalc-entry-${{ github.run_id }}
+          path: web/dist-cocalc
+      - name: preflight (the token sees the Worker, and the zone's Workers routes)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_WORKER_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: bash web/cloud/deploy/cocalc-entry.sh preflight prod
+      - name: wrangler, from the lockfile, without install scripts
+        run: (cd web/cocalc-entry-worker && npm ci --ignore-scripts)
+      - name: deploy sagebrush-cocalc-entry
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_WORKER_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          DEPLOY_MESSAGE: cloud-entry run ${{ github.run_id }}
+          SCAN_NAMES: CLOUDFLARE_API_TOKEN
+          WRANGLER_SEND_METRICS: "false"
+          NO_COLOR: "1"
+        run: bash web/cloud/deploy/cocalc-entry.sh deploy prod
+      - name: smoke (a project origin, another name, a POST)
+        run: bash web/cloud/deploy/cocalc-entry.sh smoke prod

@@ -8,8 +8,7 @@
 //     project's files given by the loopback test seam (__SAGEBRUSH_TEST_COCALC__, honoured on 127.0.0.1 only): the
 //     fragment goes, the trust bar names the project, and the notebook's own cell runs Python (the engine and its
 //     worker under the entry's headers);
-//   - and with the server gone, the service worker serves this page from its cache, with the entry's headers (its record of the
-//     page made the entry's), not the site's or none.
+//   - and registers no service worker: the entry has no sw.js (B v4.7 §6.5, no persistence on a project origin).
 // Build web/dist first (bun web/build.ts), then
 //   node web/test-cocalc-entry-page.mjs
 import { execFileSync, spawn } from "node:child_process";
@@ -100,17 +99,11 @@ try {
     `({ ...${kernelState}, input: sagebrush.notebook.cells()[0].input?.value ?? null, output: sagebrush.notebook.cells()[0].out.textContent })`);
   ok((await ev("sagebrush.notebook.cells()[0].out.textContent")).trim() === "42", "Python runs under the entry's headers");
 
-  at = "the service worker's copy";
-  await until("navigator.serviceWorker.controller !== null || (location.reload(), false)", 60000).catch(() => {});
-  // (with no server, so the page can only come from the service worker's cache: a copy it keeps only if it is the page its
-  // record names, served with the record's headers)
-  await ev("navigator.serviceWorker.ready.then(() => true)");
+  at = "no service worker";
+  // (no persistence on a project origin, B v4.7 §6.5: the entry has no sw.js and the page registers none there)
   await sleep(2000);
-  // (the server stopped: the browser's offline emulation doesn't reach the service worker's own fetches)
-  server.kill("SIGKILL");
-  await sleep(300);
-  const sw = await ev(`(async () => { try { const r = await fetch("./"); return { via: !!navigator.serviceWorker.controller, status: r.status, xfo: r.headers.get("x-frame-options"), csp: r.headers.get("content-security-policy"), meta: (await r.text()).includes('name="sagebrush-entry"') }; } catch (e) { return { error: String(e) }; } })()`);
-  ok(sw.via && sw.status === 200 && sw.meta && sw.xfo === "DENY" && /frame-ancestors 'none'/.test(sw.csp ?? ""), `with the server gone, the service worker serves the entry's page with the entry's headers (${JSON.stringify({ ...sw, csp: undefined })})`);
+  const sw = await ev(`(async () => ({ controller: !!navigator.serviceWorker?.controller, registrations: (await navigator.serviceWorker?.getRegistrations?.() ?? []).length, file: (await fetch("./sw.js")).status }))()`);
+  ok(!sw.controller && sw.registrations === 0 && sw.file === 404, `no service worker on the entry: none registered, none in control, no sw.js (${JSON.stringify(sw)})`);
 
   at = "signing out with an edit that can't be saved";
   // (a real click on a trust bar button, found by its text and scrolled into view, so the browser may ask before the
