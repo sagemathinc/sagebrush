@@ -180,20 +180,24 @@ class _FiniteWords:
     def __call__(self, letters):
         return Word(letters, alphabet=self)
 
-    def accepts(self, letter):
+    def accepts(self, letter, checked=True):
         if self._letters is None:
             return True
         if self._ranks is None:
-            # (a complex letter: Sage's alphabet of at most 255 integers (words
-            # of bytes) takes one equal to an integer, then its int(): a
-            # TypeError for complex(1) or CC(1), 1 for a complex with an
-            # __int__; a larger alphabet refuses it, complex(1) in {1..1000}
-            # too, never by its equality with 1)
-            if _complex_letter(letter):
-                if self._letters.stop - self._letters.start > 255 or not _equal_member(letter, self._letters):
+            # (a complex letter, among the first 40, the ones Sage checks (a
+            # later one as before), never ranked as the integer it equals: in
+            # Sage 10.10's alphabet of at most 255 integers (words of bytes)
+            # one with no __int__ (any Python complex) is a TypeError; one
+            # with an __int__ equal to an integer is taken by it (a NumPy
+            # complex, a user's), or is its int()'s TypeError (CC(1)); a
+            # larger alphabet refuses it, complex(1) in {1..1000} too)
+            if checked and _complex_letter(letter):
+                if self._letters.stop - self._letters.start > 255:
                     return False
                 if getattr(type(letter), "__int__", None) is None:
                     raise TypeError("an integer is required")
+                if not _equal_member(letter, self._letters):
+                    return False
                 int(letter)
                 return True
             # (an integer alphabet 1..n: a letter equal to one of its integers,
@@ -282,8 +286,8 @@ class Word:
             self._parent = _ALL_WORDS
         else:
             self._parent = alphabet if isinstance(alphabet, _FiniteWords) else _FiniteWords(alphabet)
-            for letter in self._w:
-                if not self._parent.accepts(letter):
+            for k, letter in enumerate(self._w):
+                if not self._parent.accepts(letter, k < 40):
                     raise ValueError("%s not in alphabet" % letter)
 
     def parent(self):

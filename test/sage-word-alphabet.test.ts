@@ -4,11 +4,11 @@ import { spawnSync } from "node:child_process";
 
 // A complex letter (Python's complex, CC, CDF, a ComplexField of any
 // precision, NumPy's complex types) in an integer alphabet {1..n}, as Sage
-// 10.10 takes it (#4788): an alphabet of at most 255 integers (Sage's words
-// of bytes) takes one equal to an integer, then its int(): a TypeError for
-// complex(1) ("an integer is required") or CC(1) (its own int()'s), the
-// integer for a complex with an __int__ (NumPy's, a user's); a larger
-// alphabet refuses it with a ValueError. A user's classes named like Sage's
+// 10.10 takes it (#4788): in an alphabet of at most 255 integers (Sage's
+// words of bytes) one with no __int__ (any Python complex, complex(1, 1)
+// too) is a TypeError ("an integer is required"); one with an __int__ equal
+// to an integer is taken by it (NumPy's, a user's) or is its int()'s
+// TypeError (CC(1)); a larger alphabet refuses it with a ValueError. A user's classes named like Sage's
 // complex types are no complex letters. The integer-valued letters still are.
 
 const CLI = __dirname + "/../src/cli.js";
@@ -56,7 +56,7 @@ test("a complex letter in an integer alphabet is Sage's, in the CLI", () => {
     ...row(cc, "1.00000000000000"),
     ...row(cc, "1.0"),
     ...row(cc, "1.0000000000000000000000000000"),
-    ...row("ValueError (1+1j) not in alphabet", "(1+1j)"),
+    ...row("TypeError an integer is required", "(1+1j)"),
     ...row("ValueError 1.00000000000000 + 1.00000000000000*I not in alphabet", "1.00000000000000 + 1.00000000000000*I"),
     ...row("True", "(1+0j)"),
     ...row("True", "(1+0j)"),
@@ -81,7 +81,7 @@ test("a complex letter in an integer alphabet is Sage's, under CPython", () => {
   const want = [
     ...row("TypeError an integer is required", "(1+0j)"),
     ...row("TypeError an integer is required", "(2+0j)"),
-    ...row("ValueError (1+1j) not in alphabet", "(1+1j)"),
+    ...row("TypeError an integer is required", "(1+1j)"),
     ...row("True", "(1+0j)"),
     ...TAKEN,
     ...TAKEN,
