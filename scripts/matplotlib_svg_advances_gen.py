@@ -1,5 +1,6 @@
 r"""Writes lib/matplotlib/_svg_advances.py: each character's advance in matplotlib's default font (DejaVu Sans), in
-font units, unhinted, as matplotlib's SVG output measures text (TextToPath: no hinting, no ligatures; the kerning
+font units, unhinted, as matplotlib's SVG output measures text (ASCII, Latin-1, Greek, common punctuation and math
+signs; TextToPath: no hinting, no ligatures; the kerning
 between two characters is lib/matplotlib/_text_metrics.py's KERN, also in font units).
 
 Run with a CPython that has matplotlib 3.11:
@@ -11,8 +12,11 @@ matplotlib.use("svg")
 from matplotlib.font_manager import FontProperties, findfont, get_font  # noqa: E402
 from matplotlib.ft2font import LoadFlags  # noqa: E402
 
-CHARS = "".join(chr(c) for c in range(32, 127)) + "−"
+# (printable ASCII, Latin-1, Greek, and common punctuation and math signs: those the font has)
+RANGES = [(32, 127), (0xA0, 0x100), (0x391, 0x3CA), (0x2010, 0x2027), (0x2030, 0x203B), (0x2190, 0x2195),
+          (0x2200, 0x2213), (0x221A, 0x221F), (0x2260, 0x2266)]
 font = get_font(findfont(FontProperties()))
+CHARS = "".join(chr(c) for a, b in RANGES for c in range(a, b) if font.get_char_index(c)) + "\u2212"
 adv = [font.load_char(ord(c), flags=LoadFlags.NO_HINTING | LoadFlags.NO_SCALE).horiAdvance for c in CHARS]
 print('"""Advances of DejaVu Sans, matplotlib\'s default font, in font units (UPM %d), unhinted, as matplotlib\'s SVG'
       % font.units_per_EM)

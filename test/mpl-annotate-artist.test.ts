@@ -75,3 +75,62 @@ x, _, vw, _ = (float(v) for v in re.search(r'viewBox="([^"]*)"', s.getvalue()).g
 print(abs(w - 1231) <= 4, abs(h - 328) <= 2, x + vw >= 1250)`]);
   assert.equal(out, "True True True\n");
 });
+
+test("round 1 review: tight bounds as Matplotlib measures annotations; turned, escaped-dollar and Greek labels measured; visible, zorder, patch.linewidth, a hidden stroke's head, a live xy", () => {
+  // (Matplotlib 3.11.1, tight PNGs with no padding: an empty text's straight arrow, or one clipped to the Axes, adds
+  // nothing (342 x 328); a zero-width arrow from 'A' counts to its end (751 x 328), Sagebrush's tick labels a few pixels
+  // narrower. Shaft starts: 'WWWWWWWW' turned 90 degrees 69.598 pt, r'\$100\$100' 110.503 pt, eight omegas 120.736
+  // pt. A hidden annotation leaves the best legend upper right; a text of zorder 20 over an annotation of 10; a
+  // linewidth=None arrow 4 pt under patch.linewidth 4; '-|>' with linewidth 8 and linestyle 'None' its tip at
+  // 221.456 pt; a list given as xy read when drawn (230.4 pt); a NaN point draws nothing)
+  const out = run(["-c", fig + `import io, struct, matplotlib
+def tight(text, xy, **kw):
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    ax = f.add_axes([.125, .125, .75, .75])
+    ap = dict(arrowstyle="-", shrinkA=0, shrinkB=0)
+    ap.update(kw.pop("ap", {}))
+    ax.annotate(text, xy, xytext=(.5, .5), xycoords="axes fraction", textcoords="axes fraction", annotation_clip=False, arrowprops=ap, **kw)
+    b = io.BytesIO()
+    f.savefig(b, format="png", bbox_inches="tight", pad_inches=0)
+    return struct.unpack(">II", b.getvalue()[16:24])
+print([abs(a - b) <= 4 for a, b in zip(tight("", (4, .5)) + tight("A", (4, .5), clip_on=True) + tight("A", (2.4, .5), ap=dict(linewidth=0)), (342, 328) * 2 + (751, 328))])
+def start(t, **kw):
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    ax = f.add_axes([.125, .125, .75, .75])
+    ax.annotate(t, (.9, .5), xytext=(.1, .5), xycoords="axes fraction", textcoords="axes fraction", arrowprops=dict(arrowstyle="-", shrinkA=0, shrinkB=0), **kw)
+    return float(re.search(r'<path d="M([-0-9.]+) [-0-9.]+Q', f._svg(background=False)).group(1)) * 0.72
+print([abs(start(t, **kw) - want) < 0.15 for t, kw, want in (("WWWWWWWW", dict(rotation=90), 69.598), (r"\\$100\\$100", {}, 110.503), ("\\u03a9" * 8, {}, 120.736))])
+f = plt.figure(figsize=(4, 4), dpi=100)
+ax = f.add_axes([.125, .125, .75, .75])
+ax.plot([0, .1], [0, .1], "o", label="Series")
+ax.set_xlim(0, 1)
+ax.set_ylim(0, 1)
+ax.annotate("", (.98, .95), xytext=(.5, .5), xycoords="axes fraction", textcoords="axes fraction", visible=False, arrowprops=dict(arrowstyle="-", shrinkA=0, shrinkB=0))
+ax.legend(loc="best")
+print(float(re.search(r'<g class="sb-legend"><rect x="([0-9.]+)"', f._svg()).group(1)) > 200)
+f = plt.figure(figsize=(4, 4), dpi=100)
+ax = f.add_axes([.125, .125, .75, .75])
+ax.annotate("AAA", (.5, .5), zorder=10)
+ax.text(.5, .5, "BBB", zorder=20)
+s = f._svg()
+print(s.find(">AAA<") < s.find(">BBB<"))
+with matplotlib.rc_context({"patch.linewidth": 4}):
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    ax = f.add_axes([.125, .125, .75, .75])
+    ax.annotate("", (.9, .5), xytext=(.1, .5), xycoords="axes fraction", textcoords="axes fraction", arrowprops=dict(arrowstyle="-", linewidth=None))
+    print(round(float(re.findall(r'stroke-width="([0-9.]+)"', f._svg(background=False))[-1]) * 0.72, 1))
+f = plt.figure(figsize=(4, 4), dpi=100)
+ax = f.add_axes([.125, .125, .75, .75])
+ax.annotate("", (.9, .5), xytext=(.1, .5), xycoords="axes fraction", textcoords="axes fraction", arrowprops=dict(arrowstyle="-|>", linewidth=8, linestyle="None", shrinkA=0, shrinkB=0))
+print(round(max(float(v) for v in re.findall(r'L([0-9.]+) [0-9.]+', re.search(r'<path d="(M[^"]*Z)"', f._svg(background=False)).group(1))) * 0.72, 1))
+f = plt.figure(figsize=(4, 4), dpi=100)
+ax = f.add_axes([.125, .125, .75, .75])
+a = ax.annotate("Q", (.25, .5), xycoords="axes fraction", xytext=(0, 0), textcoords="offset points", annotation_clip=False)
+p = [.75, .5]
+a.xy = p
+p[0] = .9
+print(a.xy is p, round(float(re.search(r'<text x="([0-9.]+)"[^>]*>Q<', f._svg()).group(1)) * 0.72, 1))
+a.xy = (float("nan"), .5)
+print(">Q<" in f._svg(), 'x="nan"' in f._svg())`]);
+  assert.equal(out, "[True, True, True, True, True, True]\n[True, True, True]\nTrue\nTrue\n4.0\n221.5\nTrue 230.4\nFalse False\n");
+});

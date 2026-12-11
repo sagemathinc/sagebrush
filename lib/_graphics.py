@@ -1452,6 +1452,11 @@ class Text(Primitive):
         # (what matplotlib refuses when it draws the annotation: kept as a
         # class and its arguments, a fresh exception each draw; "error"
         # before annotation_clip's check, "later" after it)
+        if "_xy" in o:  # (an annotation: its point read now, as matplotlib's; one not finite draws nothing)
+            from matplotlib._annotations import refresh_xy
+            refresh_xy(self)
+            if o.get("_xy_bad"):
+                return ""
         if o.get("error") is not None:
             raise o["error"][0](*o["error"][1:])
         if o.get("only_inside") is not None and not _inside(P, _anchor(P, *o["only_inside"])):
@@ -2933,7 +2938,8 @@ class Panel:
         out.append("</g>")
         if any(p.options.get("zorder") is not None for p, _ in free):
             # (an annotation's zorder: drawn in zorder order, the rest as added (text's default 3), as matplotlib's)
-            free.sort(key=lambda v: 3 if v[0].options.get("zorder") is None else float(v[0].options["zorder"]))
+            free.sort(key=lambda v: (3 if v[0].kind == "text" else 2) if v[0].options.get("zorder") is None
+                      else float(v[0].options["zorder"]))
         out += [v for _, v in free]
         if grid and o.get("grid_above"):
             out.append(grid)
@@ -3128,6 +3134,11 @@ class Panel:
                 # (a text on the Axes: its box, as matplotlib counts a Text's window extent; none for an annotation
                 # of a point outside the axes, which it doesn't draw)
                 o = p.options
+                if "_xy" in o:  # (an annotation's point read now)
+                    from matplotlib._annotations import refresh_xy
+                    refresh_xy(p)
+                    if o.get("_xy_bad"):
+                        continue
                 if o.get("only_inside") is not None and not _inside(P, _anchor(P, *o["only_inside"])):
                     continue
                 a = _anchor(P, p.x, p.y, o) if p.x is not None and p.y is not None else None
