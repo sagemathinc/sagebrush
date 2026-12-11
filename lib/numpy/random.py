@@ -536,7 +536,7 @@ def _c_integer(v):
         return _c_integer_of_item(v)
     if f is None:
         raise TypeError("an integer is required")
-    return int(v)
+    return _int(v)
 
 
 def _c_integer_of_item(x):
@@ -545,6 +545,19 @@ def _c_integer_of_item(x):
         _warnings.warn("Casting complex values to real discards the imaginary part", _np.exceptions.ComplexWarning,
                        stacklevel=4)
         return int(x.real)
+    return _int(x)
+
+
+def _int(x):
+    # (CPython's int() of a str or bytes subclass: the subclass's own __int__ first, else its text parsed)
+    if isinstance(x, (str, _builtins.bytes)) and not isinstance(x, _np.generic):
+        f = getattr(type(x), "__int__", None)
+        if f is None:
+            return int(str.__str__(x) if isinstance(x, str) else _builtins.bytes(x))
+        n = f(x)
+        if not isinstance(n, int):
+            raise TypeError(f"__int__ returned non-int (type {type(n).__name__})")
+        return int.__int__(n)
     return int(x)
 
 
@@ -563,13 +576,23 @@ def _count_shape(x):
 def _size_dims(size):
     # (each dimension read by operator.index, in order: a NumPy float, complex or string names its type as
     # NumPy's tp_name does, numpy.<name>)
-    for d in size if isinstance(size, (list, tuple)) or isinstance(size, _np.ndarray) and size.ndim else ():
+    # (each __index__ is read once, and a dimension outside a C ssize_t is refused before the next is read)
+    if not (isinstance(size, (list, tuple)) or isinstance(size, _np.ndarray) and size.ndim):
+        return _array_core.shape_dims(size)
+    dims = []
+    for d in size:
         if isinstance(d, (bool, _np.bool_)):
-            break
+            # (a bool dimension is refused where shape_dims reads it; the dimensions before it are not read again)
+            return _array_core.shape_dims(dims + list(size[len(dims):]))
         if isinstance(d, _np.generic) and not isinstance(d, _np.integer):
             raise TypeError(f"'numpy.{type(d).__name__}' object cannot be interpreted as an integer")
-        _operator.index(d)
-    return _array_core.shape_dims(size)
+        if isinstance(d, _np.ndarray) and d.ndim:
+            raise TypeError("only integer scalar arrays can be converted to a scalar index")
+        n = _operator.index(d)
+        if not -2**63 <= n < 2**63:
+            raise ValueError("Maximum allowed dimension exceeded")
+        dims.append(n)
+    return _array_core.shape_dims(tuple(dims))
 
 
 def _safe_cast(dt, to):

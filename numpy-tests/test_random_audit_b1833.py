@@ -201,3 +201,50 @@ for s in [np.array(["1"]), np.array(["1", "2"]), np.str_("1"), np.array([1.0]), 
           np.array([True]), [np.int8(2), np.str_("1")]]:
     show_state("dir size %r" % (s,), lambda g: g.dirichlet([1, 2], size=s))
     show_state("mvn size %r" % (s,), lambda g: g.multivariate_normal([0], [[1]], size=s))
+
+# Review round 2. A str or bytes subclass is read as int() reads it: its own __int__ first, else its text; a
+# size dimension's __index__ is read once, and one past a C ssize_t is refused before the next is looked at.
+
+
+class CountText(str):
+    pass
+
+
+class CountBytes(bytes):
+    pass
+
+
+class SevenText(str):
+    def __int__(self):
+        return 1
+
+
+class SevenBytes(bytes):
+    def __int__(self):
+        return 1
+
+
+for mk in [lambda: CountText("1"), lambda: CountText("hi"), lambda: CountBytes(b"1"), lambda: SevenText("7"),
+           lambda: SevenBytes(b"7")]:
+    show_state("hyp2 %s %r" % (type(mk()).__name__, mk()), lambda g: g.hypergeometric(mk(), 7, 3, size=4))
+    show_state("hyp2 broadcast %s %r" % (type(mk()).__name__, mk()), lambda g: g.hypergeometric(mk(), [7], 3))
+for v in [SevenText("7"), SevenBytes(b"7")]:
+    for k in ("has_uint32", "uinteger"):
+        show_state("%s %s %r" % (k, type(v).__name__, v), setter(k, v, False))
+
+
+class Dimension:
+    # (__index__ gives 2, then 3: NumPy reads each dimension once)
+    def __init__(self):
+        self.values = iter((2, 3))
+
+    def __index__(self):
+        return next(self.values)
+
+
+show_state("dir size Dimension", lambda g: g.dirichlet([1, 2], size=(Dimension(),)))
+show_state("dir size Dimension True", lambda g: g.dirichlet([1, 2], size=(Dimension(), True)))
+for s in [(2**63, "1"), (2**64, "1"), (-(2**63) - 1, "1"), (2**63 - 1, "1"), (-1, "1"), (2**63,), (True, 2**63),
+          ("1", 2**63), [2**63, np.str_("1")], np.array([2, 3]), np.array([2, True])]:
+    show_state("dir size2 %r" % (s,), lambda g: g.dirichlet([1, 2], size=s))
+    show_state("mvn size2 %r" % (s,), lambda g: g.multivariate_normal([0], [[1]], size=s))
