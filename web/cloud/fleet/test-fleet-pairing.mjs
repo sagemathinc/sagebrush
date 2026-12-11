@@ -751,6 +751,48 @@ for (const order of ["B-first", "A-first"]) {
   const boundCert = await forged("sb.host-cert.v1", { fleet: f.fleet, aud: AUD, chain_seq: f.seq - 1, host: g.h.host, sign_key: core.b64(g.h.K.raw), enc_key: core.b64(g.h.encRaw), fingerprint: g.h.fingerprint, name: g.h.name, at_ms: NOW });
   const r3 = await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing), cert: boundCert });
   ok(r3.status >= 400 && r3.json?.error !== undefined && (await certs(g.h)) === 0, "CS-3 (B6): a host certificate signed by a bound key: refused, nothing certified", r3.json);
+  // (and a key the chain has really bound: a device's bind entry enrols B for channel-sign under binding `binding`,
+  //  appended through the person's chain route; the approval and the cert name that binding at the new head)
+  const binding = core.newId();
+  const prev = (await one("SELECT hash FROM fleet_chain_hashes WHERE fleet = ?1 AND seq = ?2", f.fleet, f.seq - 1)).hash;
+  const bind = await core.seal("sb.device-chain.v1", f.sN, { ...f.body("bind", { binding, device: f.nId, bound: [{ purpose: "channel-sign", alg: "ed25519", key: core.b64(B.raw) }],
+    request: core.b64(core.random(32)), not_after_ms: NOW + 7 * 24 * 3600_000 }), prev }, f.N);
+  const rb = await call("/api/fleet/v1/chain", { body: bind, headers: { "x-test-account": f.account, "x-test-reauth-ms": String(NOW), "x-fleet-expect-account": f.account, "x-fleet-expect-reauth-ms": String(NOW) } });
+  ok(rb.status === 200, "CS-B: the bind entry enrolling B is appended", rb.json);
+  f.seq++;
+  sBound.id = binding;
+  const enrolledApproval = await forged("sb.approval.v1", { fleet: f.fleet, aud: AUD, chain_seq: f.seq - 1, approval: core.newId(), kind: "host-pair", requester: { pairing: g.pairing }, subject,
+    subject_hash: await core.sha256b64(enc(core.canonText(subject))), at_ms: NOW, not_after_ms: NOW + 600_000, auth_time_ms: NOW });
+  const r4 = await approveAs(f, { pairing: g.pairing, approval: enrolledApproval, cert: await certOf(f, g.h) });
+  ok(r4.status === 401 && r4.json?.error === "bad_signature" && (await certs(g.h)) === 0, "CS-2b (B6): an approval signed by a key the chain has bound: 401 bad_signature, nothing certified", r4.json);
+  const enrolledCert = await forged("sb.host-cert.v1", { fleet: f.fleet, aud: AUD, chain_seq: f.seq - 1, host: g.h.host, sign_key: core.b64(g.h.K.raw), enc_key: core.b64(g.h.encRaw), fingerprint: g.h.fingerprint, name: g.h.name, at_ms: NOW });
+  const r5 = await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing), cert: enrolledCert });
+  ok(r5.status === 401 && r5.json?.error === "bad_signature" && (await certs(g.h)) === 0, "CS-3b (B6): a host certificate signed by a key the chain has bound: 401 bad_signature, nothing certified", r5.json);
+}
+// (CS-G: the route's own chain_seq <= head, the second wall behind the core: the real core refuses an approval past the
+//  head first (CS-1, device_unknown), so these rows run the approve route in this process over the same D1, with a core
+//  whose verifyApproval passes a real approval at the head through and then names another chain_seq)
+{
+  const f = await fleetOf();
+  const certs = async (h) => (await all("SELECT host FROM fleet_host_certs WHERE host = ?1", h.host)).length;
+  const spent = async (g) => (await all("SELECT approval FROM fleet_pairing_approvals WHERE pairing = ?1", g.pairing)).length;
+  const head = f.seq - 1;
+  const direct = async (g, seqOf) => {
+    const stub = { ...core, verifyApproval: async (bytes, ctx) => { const a = await core.verifyApproval(bytes, ctx); return { ...a, chain_seq: seqOf(a.chain_seq) }; } };
+    const deps = { signedWrites: true, session: async () => ({ kind: "ok", account: f.account, reauthMs: NOW, identity: async () => null }) };
+    const body = JSON.stringify({ pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing), cert: await certOf(f, g.h) });
+    const req = new Request(SITE + "/api/fleet/v1/pairings/approve", { method: "POST", body, headers: { "cf-connecting-ip": "198.51.100.250" } });
+    const r = await P.handlePairing(req, new URL(req.url), { FLEET_DB: db, FLEET_AUD: AUD, LEASE_KEY_SEED: core.b64(SEED) }, () => stub, deps, { now: () => NOW });
+    const bytes = await r.arrayBuffer();
+    return { status: r.status, json: bytes.byteLength ? JSON.parse(text(new Uint8Array(bytes))) : null };
+  };
+  const g = await asked("cs-guard");
+  for (const [what, seqOf] of [["head + 1", (s) => s + 1], ["head + 1000", (s) => s + 1000], ["head + 0.5", (s) => s + 0.5], ["NaN", () => NaN], ["the head as a string", (s) => String(s)]]) {
+    const r = await direct(g, seqOf);
+    ok(r.status === 403 && r.json?.error === "approval_stale" && (await certs(g.h)) === 0 && (await spent(g)) === 0, `CS-G: an approval the core passes with chain_seq ${what}: the route's own 403 approval_stale, nothing certified or spent`, r.json);
+  }
+  const r = await direct(g, (s) => s);
+  ok(head === 0 && r.status === 200 && (await certs(g.h)) === 1 && (await spent(g)) === 1, "CS-G: the same seam with chain_seq exactly the head: certified (so the refusals above are the guard's)", r.json);
 }
 
 console.log(`${count - failures}/${count} passed`);
