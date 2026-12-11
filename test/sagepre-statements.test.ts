@@ -83,11 +83,13 @@ test("a real literal with underscores, run: the debug field shows them, and they
     // (RealNumber of a string drops its underscores wherever they are, as Sage 10.10; a string it can't read is still
     // a TypeError past 15 digits)
     "print(RealNumber('1.000_000_000_000_000_000_1_').prec(), RealNumber('1__0.5'))",
+    // (underscores among a zero's leading zeros are not digits: it stays the double -0.0, its sign kept)
+    "print(1 / (-0.000_000_000_000_000), (-0.000_000_000_000_000).prec())",
     "try: RealNumber('1_2345678901234567x')",
     "except TypeError: print('TypeError')",
   ].join("\n"));
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout, "RealNumber('1_000.5')=1000.50000000000 RealNumber('1_0e3')=10000.0000000000\n87 True 54 53\nTrue 53\n90 10.5000000000000\nTypeError\n");
+  assert.equal(r.stdout, "RealNumber('1_000.5')=1000.50000000000 RealNumber('1_0e3')=10000.0000000000\n87 True 54 53\nTrue 53\n90 10.5000000000000\n-infinity 53\nTypeError\n");
   // (a literal whose underscores Python refuses is its SyntaxError)
   const bad = sage("x = 1__0.5");
   assert.notEqual(bad.status, 0);

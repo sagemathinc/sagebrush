@@ -932,11 +932,13 @@ def _literal_digit_count(lit):
     """The significant digits of a decimal literal as Sage counts them for
     its precision: the digits before any exponent, without the point and
     the leading zeros (trailing zeros count, and so do underscores, as Sage
-    10.10 counts them: 1_234_567.890_123_456_789_1 has 87 bits)."""
+    10.10 counts them: 1_234_567.890_123_456_789_1 has 87 bits; those
+    among the leading zeros don't, so -0.000_000_000_000_000 is the double
+    -0.0, its sign kept)."""
     s = lit.strip().lstrip("+-")
     for c in "eE":
         s = s.split(c)[0]
-    return len(s.replace(".", "").lstrip("0"))
+    return len(s.replace(".", "").lstrip("0_"))
 
 
 def _negated_literal(lit):
