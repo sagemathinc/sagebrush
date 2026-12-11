@@ -68,6 +68,7 @@ function notebook(codes: string[], manual: number[] = [], scoped = false, outs =
     r, globals, states, log,
     set(i: number, code: string) { cells[i] = { ...cells[i], code }; },
     del(i: number) { const id = cells[i].id; cells = cells.filter((_, j) => j !== i); return id; },
+    insert(i: number, cell: CellInfo) { cells.splice(i, 0, cell); },
     move(i: number, j: number) { const c = cells.splice(i, 1)[0]; cells.splice(j, 0, c); },
   };
 }
@@ -1091,6 +1092,29 @@ test("output names: cells edited and then loaded (a board restoring its outputs)
   assert.equal(log[log.length - 1], "c2", JSON.stringify(log));
   assert.ok(!nb.r.stale.has("c2"), JSON.stringify([...nb.r.stale]));
 });
+
+for (const how of ["removed", "dropped from the page"]) {
+  test(`output names: a deleted cell (${how}) restored with the same ID is unknown again: a reader below it waits for it (#5603)`, async () => {
+    // (c1 ran showing nothing; deleted and put back with the same ID, then edited to show v, it has no run record: c2,
+    // which reads `_`, waits for it and prints c1's value, not c0's old one)
+    const nb = notebook(["7", "w = 1", "print('restored', _)", "v = 2"], [], false, true);
+    nb.r.budget = Infinity;
+    await nb.r.load();
+    await nb.r.runAll();
+    const gone = nb.del(1);
+    // (a run of other cells removes the cells no longer on the page)
+    if (how === "removed") await nb.r.remove([gone]);
+    else await nb.r.run(["c0"]);
+    nb.insert(1, { id: gone, code: "w = 1", manual: false });
+    nb.set(1, "v");
+    nb.set(3, "v = 5");
+    nb.log.length = 0;
+    await nb.r.run(["c1", "c2", "c3"]);
+    assert.deepEqual(nb.log.filter((e) => !e.startsWith("forget:")), ["c3", "c1", "c2"]);
+    assert.equal(nb.r.graph.outputProviders().get("c2"), "_=c1");
+    assert.ok(!nb.r.stale.has("c2"), JSON.stringify([...nb.r.stale]));
+  });
+}
 
 test("follow-ups: a reader that ran before a writer in the same run reruns, its family not dropped in the first follow-up (web/test-reactive F8)", async () => {
   const nb = notebook(["print(1) # r:F", "x = 1 # w:F"], [], false, true);
