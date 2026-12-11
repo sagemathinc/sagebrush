@@ -357,12 +357,19 @@ try {
   const covered = await ev(`(() => { const a = document.querySelector("${SLOT} a"), r = a.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return a.contains(at) ? null : (at?.id || at?.className || at?.tagName); })()`);
   check(!!pa && pa.top >= 0 && pa.top < 120 && pa.right <= 390 && pa.left >= 0 && covered === null, "a phone: \"Sign in\" at the top, in the window, nothing over it", { pa, covered });
   // the board page on a narrow phone (280, 320, 335, 360 and 390 px), signed in and out, on a board of one, two and
-  // three pages, its code running or paused (▶ Run shown): the whole bar in the window, the account's control uncovered; with pages,
+  // three pages, its code running or paused (▶ Run shown): the whole bar in the window, each of its targets 24 px or
+  // spaced as one of 24 px (WCAG 2.2's 2.5.8), the account's control uncovered; with pages,
   // the page picker is ⋯'s Page item, its whole page name in the window, its list turning the page (the item following),
   // and PageDown still turning it. At 400 px the bar is as wide screens have it: the page picker on the bar, no Page item
   const barOut = (acct) => ev(`(() => { const a = document.querySelector(${J(B)} + " " + ${J(acct)}), r = a?.getBoundingClientRect(), at = r && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     const out = [...document.querySelectorAll("#board [data-sbb=top] button, #board [data-sbb=top] a, #board [data-sbb=top] select")].filter((e) => e.getClientRects().length && !e.closest(".menu")).map((e) => [e.dataset.sbb || e.className, e.getBoundingClientRect()]).filter(([, q]) => q.left < 0 || q.right > innerWidth + 0.5 || q.width === 0).map(([n, q]) => n + "@" + Math.round(q.left) + "-" + Math.round(q.right));
-    return { acct: r ? [Math.round(r.left), Math.round(r.right)] : null, covered: !a ? "none" : a.contains(at) ? null : (at?.className || at?.tagName), out, width: innerWidth }; })()`);
+    // (WCAG 2.2's 2.5.8: a target under 24 by 24 px, its 24-px circle at its center clear of every other target and of
+    //  the other small targets' circles)
+    const ts = [...document.querySelectorAll("#board [data-sbb=top] button, #board [data-sbb=top] a, #board [data-sbb=top] select")].filter((e) => e.getClientRects().length && !e.closest(".menu")).map((e) => [e.dataset.sbb || e.className, e.getBoundingClientRect()]);
+    const small = (q) => q.width < 24 || q.height < 24, cx = (q) => q.left + q.width / 2, cy = (q) => q.top + q.height / 2;
+    const near = (q, p) => Math.hypot(Math.max(p.left - cx(q), 0, cx(q) - p.right), Math.max(p.top - cy(q), 0, cy(q) - p.bottom)) < 12;
+    const tight = ts.filter(([, q]) => small(q)).flatMap(([n, q]) => ts.filter(([m, p]) => m !== n && (near(q, p) || (small(p) && Math.hypot(cx(q) - cx(p), cy(q) - cy(p)) < 24))).map(([m]) => n + "~" + m + "@" + q.width.toFixed(1)));
+    return { acct: r ? [Math.round(r.left), Math.round(r.right)] : null, covered: !a ? "none" : a.contains(at) ? null : (at?.className || at?.tagName), out, tight, width: innerWidth }; })()`);
   const LONG = "A page whose name runs well past the width of a small phone";
   const boards = [
     ["one page", { title: "One page", nodes: [{ id: "q1", title: "One", x: 0, y: 0 }] }, []],
@@ -385,7 +392,7 @@ try {
         await ev(`(document.querySelector('#board [data-sbb="runpaused"]').hidden = ${!paused}, 1)`); await sleep(150);
         const b = await barOut(acct);
         // (with 8 px to spare: the bar's width is the fonts', and CI's measure a few pixels wider than a developer's)
-        if (!(b.acct && b.acct[0] >= 0 && b.acct[1] <= b.width - 8 && b.covered === null && !b.out.length)) bad.push({ here, ...b });
+        if (!(b.acct && b.acct[0] >= 0 && b.acct[1] <= b.width - 8 && b.covered === null && !b.out.length && !b.tight.length)) bad.push({ here, ...b });
         if (!names.length) continue;
         // (⋯'s Page item: the whole name of the page shown (the page the board is on: it keeps the one last shown), in
         //  the window)
@@ -430,7 +437,7 @@ try {
       if (langOut.length) bad.push({ here: "Code row", langOut });
       await ev(`(document.querySelector('#board [data-sbb="menubtn"]').click(), 1)`);
       await shot(`phone-${w}-board-${who}`);
-      check(!bad.length, `…${w} px, signed ${who}: on one, two and three pages, running or paused, the whole bar in the window, the account's control uncovered; ⋯'s Page item its whole page name, its list and PageDown turning the page`, bad);
+      check(!bad.length, `…${w} px, signed ${who}: on one, two and three pages, running or paused, the whole bar in the window, its targets 24 px or spaced as 24 (WCAG 2.5.8), the account's control uncovered; ⋯'s Page item its whole page name, its list and PageDown turning the page`, bad);
     }
   }
   // (at 400 px, as wide screens: the page picker on the bar, no Page item in ⋯, Sagebrush whole)
