@@ -54,6 +54,8 @@ export function headerOk(h: Header): boolean {
  * cocalc.ai project's files (web/project/project-port.ts). */
 export type FilePort = Pick<CommandPort, "live" | "turn" | "canon" | "check" | "mutating" | "readCapped" | "commit" | "mkdir" | "rm" | "mv" | "flush" | "list" | "refuse" | "over" | "limits" | "ledger"> & {
   ws(): { stat(p: string, o: { admit: CommandPort["check"] }): Promise<unknown> };
+  // (a port that tracks refused saves: Python was given p's content)
+  seen?(p: string): void;
 };
 
 type Slot = { path: string; fid: string; rev: number; bytes: Uint8Array } | null;
@@ -72,15 +74,13 @@ export function fileHandler(port: FilePort) {
     if (e.kind !== "file") throw port.refuse("EACCES", p, "a notebook or board: open it in its editor");
     return e;
   };
-  // (the bytes of the file at p, which must still be fid: the slot if its key still holds, else one atomic read; `seen`:
-  // Python's own read, returned to it, not the merge read under a write (audit B2035: only the first is Python having
-  // seen the project's version)
-  const bytesOf = async (p: string, fid: string, seen = false): Promise<{ rev: number; bytes: Uint8Array }> => {
+  // (the bytes of the file at p, which must still be fid: the slot if its key still holds, else one atomic read)
+  const bytesOf = async (p: string, fid: string): Promise<{ rev: number; bytes: Uint8Array }> => {
     const e = dataFile(p, await stat(p), "EBADF");
     if (e.fid !== fid) throw port.refuse("EBADF", p, "the file was removed");
     if (slot && slot.path === p && slot.fid === fid && slot.rev === (e.rev ?? 0)) return slot;
     slot = null;
-    const r = await port.readCapped(p, { seen });
+    const r = await port.readCapped(p);
     if (r.entry.fid !== fid) throw port.refuse("EBADF", p, "the file was removed");
     slot = { path: p, fid, rev: r.entry.rev ?? 0, bytes: r.content };
     return slot;
@@ -155,10 +155,13 @@ export function fileHandler(port: FilePort) {
         case "read":
           return answered(
             await port.turn(p, async () => {
-              const b = (await bytesOf(p, a.fid, true)).bytes;
+              const b = (await bytesOf(p, a.fid)).bytes;
               alive(p);
               const from = Math.min(a.pos, b.length);
-              return b.subarray(from, Math.min(b.length, from + a.max));
+              const out = b.subarray(from, Math.min(b.length, from + a.max));
+              // (Python is given content: some bytes, or the whole of an empty file; from the slot or the project)
+              if (out.length > 0 || (b.length === 0 && a.max > 0)) port.seen?.(p);
+              return out;
             }),
             true,
           );

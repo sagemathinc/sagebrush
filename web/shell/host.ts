@@ -774,8 +774,7 @@ export class ShellRun {
       check: this.check,
       mutating: (p: string) => this.mutating(p),
       ws: () => this.ws,
-      // (seen: Python's own read of the content, not a merge read for a write; a port that tracks refused saves uses it)
-      readCapped: (p: string, _o?: { seen?: boolean }) => this.readCapped(p),
+      readCapped: (p: string) => this.readCapped(p),
       commit: (p: string, b: Uint8Array, o: { fid: string; rev: number } | null) => this.commitAt(p, b, o),
       mkdir: (p: string, recursive: boolean) => this.mkdir(p, recursive),
       rm: (p: string, recursive: boolean, empty = false) => this.rm(p, recursive, false, empty),

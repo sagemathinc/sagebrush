@@ -217,6 +217,9 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     const entries = await client.list(pp);
     if (entries.length > bounds.entries) throw refuse("E2BIG", pp, `a folder of more than ${bounds.entries} entries isn't listed here`);
     if (gen === listGen) listings.set(pp, { at: now(), entries });
+    // (a failed push of a file this listing, just fetched, doesn't have: gone from the project, nothing of another
+    // writer's left there to lose; one made there later starts clean)
+    for (const k of [...pushFailed.keys()]) if (parentOf(k) === pp && !entries.some((x) => x.name === k.slice(k.lastIndexOf("/") + 1))) pushFailed.delete(k);
     return entries;
   }
   const forget = (pp: string) => {
@@ -434,7 +437,14 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     check: () => {},
     mutating,
     ws: () => ({ stat: (p: string) => stat(p) }),
-    async readCapped(p: string, o?: { seen?: boolean }): Promise<{ entry: Entry; content: Uint8Array }> {
+    // Python was given some of p's content (a read that returned bytes, or the whole of an empty file), and the run
+    // wasn't stopped: it has seen the project's version, so a failed push of p no longer stands in the way of a change.
+    // Not a merge read under a write, a read past the end, a zero-byte read, or a read that failed (audit B2035)
+    seen(p: string) {
+      if (o.cancelled?.()) return;
+      pushFailed.delete(proj(p));
+    },
+    async readCapped(p: string): Promise<{ entry: Entry; content: Uint8Array }> {
       const pp = proj(p);
       const w = pending.get(pp);
       if (w) return { entry: (await stat(p))!, content: w.bytes };
@@ -446,9 +456,6 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       const r = await client.read(pp);
       if (r.bytes.length > bounds.fileBytes) throw refuse("EFBIG", p, `a file of more than ${MB(bounds.fileBytes)} isn't read here`);
       used.read_bytes += r.bytes.length;
-      // (Python's own read of it, given to Python: it has the project's version now, so a failed push of it no longer
-      // stands in the way of a change.  A merge read under a write (r+, append) isn't: Python never sees those bytes)
-      if (o?.seen) pushFailed.delete(pp);
       const rev = revOf(pp, r.version);
       shas.set(`${pp}\0${rev}`, r.sha256);
       return { entry: { kind: "file", fid: fidOf(pp, "file"), rev, size: r.bytes.length, updated: seen.get(`${pp}\0${rev}`) ?? 0 }, content: r.bytes };

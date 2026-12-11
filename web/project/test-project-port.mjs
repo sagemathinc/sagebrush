@@ -324,6 +324,63 @@ function session(opts = {}) {
     const r = await s.req("remove", { path: "/course/hw1/f.txt", folder: false, recursive: false });
     ok(w.error === "EIO" && r.error === "ECONFLICT" && kept(s), `an r+ write stopped in its merge read after the conflict: EIO, and the merge read doesn't count as Python reading it: rm still ECONFLICT, theirs kept (${w.error}; ${r.error})`);
   }
+  // (Codex round 1: only content given to Python counts as Python having read it)
+  const rm = (s) => s.req("remove", { path: "/course/hw1/f.txt", folder: false, recursive: false });
+  {
+    const s = await conflicted();
+    const o = await s.req("open", { path: "/course/hw1/f.txt" });
+    const past = await s.req("read", { path: "/course/hw1/f.txt", fid: o.fid, pos: 99, max: 1 });
+    const zero = await s.req("read", { path: "/course/hw1/f.txt", fid: o.fid, pos: 0, max: 0 });
+    const r = await rm(s);
+    ok(past.length === 0 && zero.length === 0 && r.error === "ECONFLICT" && kept(s), `a read past the end and a zero-byte read give Python nothing: rm still ECONFLICT, theirs kept (${r.error})`);
+    const mv = await s.req("rename", { from: "/course/hw1/f.txt", to: "/course/hw1/g.txt" });
+    ok(mv.error === "ECONFLICT" && kept(s), `…and rename too (${mv.error})`);
+  }
+  {
+    let stop = false;
+    const s = await conflicted(undefined, { cancelled: () => stop });
+    const o = await s.req("open", { path: "/course/hw1/f.txt" });
+    const read = s.fs.read.bind(s.fs);
+    s.fs.read = async (...args) => { const r = await read(...args); stop = true; return r; };
+    await s.req("read", { path: "/course/hw1/f.txt", fid: o.fid, pos: 0, max: 100 });
+    s.fs.read = read;
+    stop = false;
+    ok((await rm(s)).error === "ECONFLICT" && kept(s), "a read stopped while it was fetched: not counted as read, rm still ECONFLICT");
+  }
+  {
+    const s = await conflicted();
+    const o = await s.req("open", { path: "/course/hw1/f.txt" });
+    s.fs.read = async () => { throw { code: "IO", message: "fetch failed" }; };
+    const rd = await s.req("read", { path: "/course/hw1/f.txt", fid: o.fid, pos: 0, max: 100 });
+    ok(rd.error !== undefined && (await rm(s)).error === "ECONFLICT" && kept(s), `a read that fails: not counted, rm still ECONFLICT (${rd.error})`);
+  }
+  {
+    // (the slot a stopped r+ merge read filled: Python's read from it is Python reading theirs, so rm goes ahead)
+    let stop = false;
+    const s = await conflicted(undefined, { cancelled: () => stop });
+    const ow = await s.req("openw", { path: "/course/hw1/f.txt", create: false, trunc: false, excl: false });
+    const read = s.fs.read.bind(s.fs);
+    s.fs.read = async (...args) => { const r = await read(...args); stop = true; return r; };
+    await s.req("write", { path: "/course/hw1/f.txt", fid: ow.fid, mode: "at", rev: ow.rev, pos: 0 }, enc("X"));
+    s.fs.read = read;
+    stop = false;
+    const reads = s.fs.calls.read ?? 0;
+    const got = await s.readAll("/course/hw1/f.txt");
+    ok(got === "theirs" && (await rm(s)) === true && s.fs.trashed.includes("/course/hw1/f.txt"), `Python reads theirs (from the cache: ${(s.fs.calls.read ?? 0) - reads} fetches): rm then goes ahead`);
+  }
+  {
+    // (gone, seen gone by a fresh listing, then made again elsewhere: the new file starts clean)
+    const s = await conflicted();
+    await s.fs.trash("course/hw1/f.txt");
+    await s.port.invalidate?.();
+    await s.req("list", { path: "/course/hw1" });
+    ok((await rm(s)).error === "ENOENT", "(gone: ENOENT)");
+    s.fs.put("/course/hw1/f.txt", "recreated");
+    await s.port.invalidate?.();
+    await s.req("list", { path: "/course/hw1" });
+    const r = await rm(s);
+    ok(r === true && s.fs.trashed.includes("/course/hw1/f.txt"), `recreated elsewhere after a fresh listing saw it gone: removed as any file, not ECONFLICT (${JSON.stringify(r)})`);
+  }
   {
     // (an exclusive create that lost to a file made elsewhere meanwhile)
     const s = session();
