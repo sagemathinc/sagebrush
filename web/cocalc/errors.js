@@ -9,13 +9,13 @@
 // every refusal that needs the person (a dead sid, a used code, no longer a collaborator, exam mode) is AUTH_LAPSED,
 // with the wire's code as `reason` so the page can say which; the kill switch is OFFLINE for at least 5 minutes.
 //
-// CoCalc's files client (contract v1.5, Dec 10 2026: conat/files/sagebrush-client.ts, through web/cocalc/conat-files.js)
-// adds `sent` to each refusal: false, the request never left the page (OFFLINE: not connected, or closed before sending);
-// true, it reached the facade. UNKNOWN_OUTCOME is a request sent with no answer in time (or cut off by a dropped
+// CoCalc's fs API for pages (plan v3.26 section 2.6, through web/cocalc/fs-files.js) has no `sent` flag; the adapter adds
+// it to each refusal: false, the request never ran (not connected, closed, a 429 admission refusal, or refused here
+// before sending); true, the host answered it. UNKNOWN_OUTCOME is a write sent with no answer (a timeout or a dropped
 // connection): it may have acted, so it is OFFLINE with `unknownOutcome` (a create, rename, trash, mkdir or unlink is
-// checked with versions() before it is sent again; writeIfUnchanged is safe through its compare-and-set). READ_ONLY is
-// a write on a read-only token; PROTOCOL_MISMATCH is a facade speaking another protocol (OFFLINE: the page can't use it).
-// `sent` is carried on every mapped refusal that has it.
+// checked with versions() before it is sent again; writeIfUnchanged is safe through its compare-and-set). READ_ONLY is a
+// write on a read-only session; EDQUOT/ENOSPC (the project's quota) is DISK_FULL. `sent` is carried on every mapped
+// refusal that has it.
 
 export const DEFAULT_RETRY_MS = 1000;
 export const RETRY_MAX_MS = 60_000;

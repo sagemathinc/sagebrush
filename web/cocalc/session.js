@@ -180,7 +180,8 @@ export async function openSession(o) {
   let lapsed = startLapsed, signedOut = false, timer = null, retry = 0, gen = 0, pausedUntil = 0;
   let lapseReason = startLapsed ? startReason : null;
   let conn = null, connN = 0; // (connN: one more for each connection made)
-  const connectNow = () => { conn?.close(); conn = o.connect({ host: cur.host, token: () => cur?.token, projectId }); connN++; };
+  // (caps: the session's own, so a write on a read-only session is refused before it is sent)
+  const connectNow = () => { conn?.close(); conn = o.connect({ host: cur.host, token: () => cur?.token, caps: () => cur?.caps, projectId }); connN++; };
   const live = (g) => g === gen && !signedOut;
   // (signed out here: the session, its token and its connection gone; `elsewhere`: by another tab of the project,
   //  said to the page ("signedOut"), which then takes the project's notebook away as its own sign-out does)

@@ -1,17 +1,19 @@
-// The conformance suite for CoCalc's files client, connectProjectFiles (contract v1.5, Dec 10 2026: @cocalc/conat
-// conat/files/sagebrush-client.ts): what Sagebrush's page relies on, over the client's interface only. It runs here
-// against the stand-in (web/cocalc/test-conat-files.mjs), and against the real facade on CoCalc's staging with a real page token:
+// The page-contract conformance suite for S2's file connection (plan v3.26 section 2.6): what Sagebrush's page relies
+// on, called through the adapter (web/cocalc/fs-files.js makeConnect) over CoCalc's fs API surface. It runs here against
+// the stand-in (web/cocalc/test-fs-files.mjs), and against a real project on CoCalc's staging with real page tokens:
 //
+//   import { makeConnect } from "./fs-files.js";
 //   import { runProjectFilesContract } from "./project-files-contract.mjs";
+//   const connect = makeConnect({ connectWire, fsCalls });   // web/cocalc/conat-wire.js
 //   await runProjectFilesContract({
-//     connect: ({ write }) => connectProjectFiles({ connect_url, project_id, token: write ? rwToken : roToken }),
+//     connect: ({ write }) => connect({ host: { connect_url }, token: () => (write ? rwToken : roToken), caps: () => ({ write }), projectId }),
 //     ok: (cond, msg, detail) => ...,       // records one check
 //   });
 //
 // It works only inside one NEW folder it makes (`sagebrush-contract-<random>`, at the project's top or under `parent`):
 // it refuses to start if that name exists, and at the end it trashes and unlinks only that folder, so it never deletes
-// anything it didn't create. Every client it opens is closed, and a cleanup that fails is a failed check. It never passes
-// onTokenNeeded (as Sagebrush's adapter doesn't).
+// anything it didn't create. Every connection it opens is closed, and a cleanup that fails is a failed check. It needs
+// about 25 MB of the project's quota (one 20 MB file) for the time it runs.
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 const codeOf = async (p) => { try { await p; return "no error"; } catch (e) { return e?.code ?? String(e); } };
@@ -20,8 +22,8 @@ const DECIMAL = /^[0-9]+$/;
 const HEX64 = /^[0-9a-f]{64}$/;
 const hexOf = async (bytes) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
 
-/** Runs the suite. o: { connect ({write}) -> ProjectFiles, ok (cond, msg, detail?), parent? (an existing folder to work
- *  under; default the project's top) }. */
+/** Runs the suite. o: { connect ({write}) -> the adapter's connection, ok (cond, msg, detail?), parent? (an existing
+ *  folder to work under; default the project's top) }. */
 export async function runProjectFilesContract({ connect, ok, parent = "", root: legacyParent }) {
   if (legacyParent !== undefined) parent = legacyParent; // (an older caller's `root` is only ever the parent)
   const name = `sagebrush-contract-${Math.random().toString(36).slice(2, 10)}`;
@@ -32,7 +34,6 @@ export async function runProjectFilesContract({ connect, ok, parent = "", root: 
   const P = (x) => `${root}/${x}`;
   let made = false;
   try {
-    ok(f.caps().write === true, "caps(): a read-write token says write: true");
     // (a fresh folder only: never one that exists, so cleanup can't remove anything the suite didn't make)
     if ((await f.list(parent)).entries.some((e) => e.name === name)) { ok(false, `the test folder ${root} already exists: not started`); return; }
     await f.mkdir(root);
@@ -43,13 +44,22 @@ export async function runProjectFilesContract({ connect, ok, parent = "", root: 
     // (create, read, versions)
     const c = await f.create(P("a.txt"), enc.encode("one"));
     ok(typeof c.version === "string" && typeof c.sha256 === "string", "create: {version, sha256}", c);
-    ok(await codeOf(f.create(P("a.txt"), enc.encode("x"))) === "EEXIST", "create on an existing path: EEXIST");
+    ok(await codeOf(f.create(P("a.txt"), enc.encode("x"))) === "EEXIST", "create on an existing path (other bytes): EEXIST");
+    const again = await f.create(P("a.txt"), enc.encode("one")).catch((e) => ({ error: e?.code ?? String(e) }));
+    ok(again.sha256 === c.sha256, "create again with the same bytes (a lost answer's retry): success, not EEXIST", again);
     const r = await f.read(P("a.txt"));
     ok(r.bytes instanceof Uint8Array && dec.decode(r.bytes) === "one" && r.version === c.version && r.sha256 === c.sha256, "read: {bytes, version, sha256}, as create answered", { version: r.version });
     ok(await codeOf(f.read(P("missing.txt"))) === "ENOENT", "read of a missing file: ENOENT");
     const [v1, v2] = await f.versions([P("a.txt"), P("missing.txt")]);
     ok(v1.path === P("a.txt") && v1.size === 3 && v1.version === c.version && typeof v1.mtime_ns === "string" && typeof v1.ino === "string" && DECIMAL.test(v1.mtime_ns) && DECIMAL.test(v1.ino), "versions: size, version, and mtime_ns and ino as decimal strings (strings, not numbers)", v1);
     ok(HEX64.test(c.sha256) && c.sha256 === await hexOf(enc.encode("one")), "sha256: the lowercase hex SHA-256 of the bytes", c.sha256);
+
+    // (no size cap: 20 MB round-trips, its sha256 the bytes' own)
+    const big = new Uint8Array(20 * 1024 * 1024);
+    for (let i = 0; i < big.length; i += 4096) big[i] = i % 251;
+    const bigc = await f.create(P("big.bin"), big);
+    const bigr = await f.read(P("big.bin"));
+    ok(bigr.bytes.length === big.length && bigr.sha256 === bigc.sha256 && bigc.sha256 === await hexOf(big), "a 20 MB file round-trips (no size cap)", bigr.bytes.length);
 
     // (bytes are bytes: a binary file round-trips exactly)
     const bin = new Uint8Array([128, 255, 0]);
@@ -73,7 +83,7 @@ export async function runProjectFilesContract({ connect, ok, parent = "", root: 
     const w = await f.writeIfUnchanged(P("a.txt"), enc.encode("two"), r.sha256);
     ok(w.ok === true && typeof w.version === "string" && w.version !== c.version && w.sha256 !== r.sha256, "writeIfUnchanged with the current sha: ok, a new version and sha", w);
     const x = await f.writeIfUnchanged(P("a.txt"), enc.encode("three"), r.sha256);
-    ok(x.ok === false && x.conflict.version === w.version && x.conflict.sha256 === w.sha256, "writeIfUnchanged with a stale sha: a conflict naming the file's version and sha", x);
+    ok(x.ok === false && x.conflict.version === w.version && x.conflict.sha256 === null, "writeIfUnchanged with a stale sha (ETAG_MISMATCH): a conflict naming the file's version", x);
     ok(dec.decode((await f.read(P("a.txt"))).bytes) === "two", "…and the conflict wrote nothing");
     const gone = await f.writeIfUnchanged(P("gone.txt"), enc.encode("x"), r.sha256);
     ok(gone.ok === false && gone.conflict.version === null && gone.conflict.sha256 === null, "writeIfUnchanged on a missing file: a conflict with null version and sha", gone);
@@ -125,7 +135,6 @@ export async function runProjectFilesContract({ connect, ok, parent = "", root: 
 
     // (a read-only token: writes refused READ_ONLY at once, never sent; reads answered)
     const ro = open({ write: false });
-    ok(ro.caps().write === false, "caps(): a read-only token says write: false");
     for (const [verb, call] of [["create", () => ro.create(P("ro.txt"), enc.encode("x"))], ["writeIfUnchanged", () => ro.writeIfUnchanged(P("sub/x"), enc.encode("x"), "0")], ["mkdir", () => ro.mkdir(P("ro"))],
       ["rename", () => ro.rename(P("sub"), P("sub2"))], ["trash", () => ro.trash(P("sub"))], ["unlink", () => ro.unlink(t.trashed_as)]]) {
       const e = await errOf(call());
@@ -139,9 +148,9 @@ export async function runProjectFilesContract({ connect, ok, parent = "", root: 
     k.close();
     const ke = await errOf(k.list(root));
     ok(ke?.code === "OFFLINE" && ke?.sent === false, "after close(): calls refused OFFLINE, sent false", { code: ke?.code, sent: ke?.sent });
-    // (a definite answer from the facade says sent: true)
+    // (a definite answer from the host says sent: true)
     const ne = await errOf(f.read(P("missing.txt")));
-    ok(ne?.sent === true, "a facade's refusal (ENOENT) says sent: true", ne?.sent);
+    ok(ne?.sent === true, "the host's refusal (ENOENT) says sent: true", ne?.sent);
   } finally {
     // (only the folder this run made: trashed, then unlinked; a failure is a failed check, the folder named)
     if (made) {
