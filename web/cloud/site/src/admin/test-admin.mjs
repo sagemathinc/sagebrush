@@ -227,6 +227,9 @@ async function T4() {
   await site("/admin/health", { cookie: u.cookie });
   const n1 = (await R.db.prepare("SELECT COUNT(*) AS n FROM admin_views WHERE admin_id = ?1").bind(u.account).first()).n;
   c("one-row", n1 - n0 === 1, `a view wrote ${n1 - n0} rows`);
+  // (factor_at and fresh_until: NULL, admission being the ADMIN_ACCOUNTS list; never a zero or any other value)
+  const fr = await R.db.prepare("SELECT factor_at, fresh_until FROM admin_views WHERE admin_id = ?1 ORDER BY id DESC").bind(u.account).first();
+  c("no-factor", fr != null && fr.factor_at === null && fr.fresh_until === null, "the row's factor_at and fresh_until are NULL: " + JSON.stringify(fr));
   const st = await (await dispatch(R.mf, SITE + "/__test/stats")).json();
   c("before-render", st.beforeRender?.view === "health" && st.beforeRender.rows >= 1, "the row was there before rendering: " + JSON.stringify(st.beforeRender));
   const t = "d0000000-0000-4000-8000-000000000001";
@@ -428,6 +431,9 @@ async function T9() {
   const hashes = (await R.db.prepare("SELECT target_hash AS h FROM admin_view_targets").all()).results.map((r) => r.h).concat(rows9.map((v) => v.target_hash).filter((h) => h != null));
   const shapes = rows9.every((v) => Number.isInteger(v.id) && Number.isInteger(v.at) && (/^[0-9a-f-]{36}$/.test(v.admin_id) || ["old", "recent"].includes(v.admin_id)) && (v.view !== "search" || /^len=[0-9]{1,3}&page=[0-9]{1,5}$/.test(v.detail)));
   c("search-nostore", !typed.some((q) => free.includes(q.toLowerCase())) && shapes && hashes.every((h) => /^[0-9a-f]{64}$|^pt-/.test(h)) && s2.status === 200, "a query in the log");
+  // factor_at and fresh_until: NULL in every row (views, searches, denials), admission being the ADMIN_ACCOUNTS list
+  const factored = rows9.filter((v) => v.factor_at !== null || v.fresh_until !== null).map((v) => ({ view: v.view, factor_at: v.factor_at, fresh_until: v.fresh_until }));
+  c("no-factor", rows9.length > 0 && factored.length === 0, "rows with factor_at or fresh_until set: " + JSON.stringify(factored.slice(0, 5)));
   // refusals: a GET, another site, no origin, another form, too large, empty or too long, a bad page; nothing shown
   const refused = [
     await site("/admin/accounts/search?q=ada", { cookie: u.cookie }),
@@ -552,6 +558,10 @@ const MUTANTS = {
   C46: [["T9"], [["S", "      title = \"Search\";\n      shownTargets = hashes;\n", "      title = \"Search\";\n"]], ["T9.log", "T9.search-pages", "T9.search-targets", "T9.targets-fail"]],
   C47: [["T5", "T9"], [["Q", "SELECT i.issuer, i.email, i.created", "SELECT i.issuer, i.subject AS email, i.created"]], ["T5.body", "T5.sql", "T9.account", "T9.labels"]],
   C48: [["T9"], [["S", "  if (listed(env.REMOTE_ACCOUNTS)) out.push(\"Remotes: may enroll\");\n", "  if (listed(env.REMOTE_ACCOUNTS) || listed(env.SYNC_ACCOUNTS)) out.push(\"Remotes: may enroll\");\n"]], ["T9.labels"]],
+  // (factor_at and fresh_until written as zeros, not NULL)
+  C50: [["T4", "T9"], [["S", "detail, null, null).first<{ id: number }>()", "detail, 0, 0).first<{ id: number }>()"]], ["T4.no-factor", "T9.no-factor"]],
+  // (a denial's row with factor_at set: only the denial's own SQL; T1 writes the denials T9 reads)
+  C51: [["T1", "T9"], [["Q", "  DENIED: `INSERT INTO admin_views (at, admin_id, view, detail)", "  DENIED: `INSERT INTO admin_views (at, admin_id, view, detail, factor_at)"], ["Q", "SELECT ?1, ?2, 'denied', ?3\n", "SELECT ?1, ?2, 'denied', ?3, 0\n"]], ["T9.no-factor"]],
   C49: [["T1"], [["S", "searching ? req.method !== \"POST\" : req.method !== \"GET\" && req.method !== \"HEAD\")", "searching ? req.method !== \"POST\" : req.method !== \"GET\" && req.method !== \"HEAD\" && req.method !== \"POST\")"]], ["T1.post"]],
 };
 

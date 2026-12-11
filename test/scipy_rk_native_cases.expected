@@ -70,6 +70,11 @@ RK23/complex y (2, 6) 5e02db6b9d7e037cb4cf2407 ['c(0x1.0000000000000p+0,0x0.0p+0
 RK23/complex tev (0,) e3b0c44298fc1c149afbf4c8 [] []
 RK23/complex dense (2, 17) d1688cfab00505f83fcd731b ['c(0x1.0000000000000p+0,0x0.0p+0)'] ['c(-0x1.ae7b5d7fabbe7p-2,0x1.14420b81f88f9p-2)']
 RK23/complex teval (2, 9) 011d40ddd00728245b382953 ['c(0x1.0000000000000p+0,0x0.0p+0)'] ['c(-0x1.ae7b5d7fabbe7p-2,0x1.14420b81f88f9p-2)']
+RK23/complex-noev status 0 nfev 17 njev 0 msg The solver successfully reached the end of the integration interval.
+RK23/complex-noev t (6,) 6511a9d24af8a1616764d0bc ['0x0.0p+0'] ['0x1.0000000000000p+0']
+RK23/complex-noev y (2, 6) 5e02db6b9d7e037cb4cf2407 ['c(0x1.0000000000000p+0,0x0.0p+0)'] ['c(-0x1.ae7b5d7fabbe7p-2,0x1.14420b81f88f9p-2)']
+RK23/complex-noev dense (2, 17) d1688cfab00505f83fcd731b ['c(0x1.0000000000000p+0,0x0.0p+0)'] ['c(-0x1.ae7b5d7fabbe7p-2,0x1.14420b81f88f9p-2)']
+RK23/complex-noev teval (2, 9) 011d40ddd00728245b382953 ['c(0x1.0000000000000p+0,0x0.0p+0)'] ['c(-0x1.ae7b5d7fabbe7p-2,0x1.14420b81f88f9p-2)']
 RK23/blowup status -1 nfev 1091 njev 0 msg Required step size is less than spacing between numbers.
 RK23/blowup t (183,) 8aa11d1b44f64921a5ec3eb6 ['0x0.0p+0'] ['0x1.005d4aec29a11p+0']
 RK23/blowup y (1, 183) a52e0a84c334dfbb450cf4f7 ['0x1.0000000000000p+0'] ['0x1.330d66dfa7420p+46']
@@ -153,6 +158,11 @@ RK45/complex y (2, 3) 89a17b11d74a2e2699532469 ['c(0x1.0000000000000p+0,0x0.0p+0
 RK45/complex tev (0,) e3b0c44298fc1c149afbf4c8 [] []
 RK45/complex dense (2, 17) cf95244be40cc16af6ff1c58 ['c(0x1.0000000000000p+0,0x0.0p+0)'] ['c(-0x1.aedf73379c93ap-2,0x1.148ca5cbf54a8p-2)']
 RK45/complex teval (2, 9) 8358c24b875271547c8cc76b ['c(0x1.0000000000000p+0,0x0.0p+0)'] ['c(-0x1.aedf73379c93ap-2,0x1.148ca5cbf54a8p-2)']
+RK45/complex-noev status 0 nfev 14 njev 0 msg The solver successfully reached the end of the integration interval.
+RK45/complex-noev t (3,) 0ef1451c80f4a6b5c1376c33 ['0x0.0p+0'] ['0x1.0000000000000p+0']
+RK45/complex-noev y (2, 3) 89a17b11d74a2e2699532469 ['c(0x1.0000000000000p+0,0x0.0p+0)'] ['c(-0x1.aedf73379c935p-2,0x1.148ca5cbf54a6p-2)']
+RK45/complex-noev dense (2, 17) cf95244be40cc16af6ff1c58 ['c(0x1.0000000000000p+0,0x0.0p+0)'] ['c(-0x1.aedf73379c93ap-2,0x1.148ca5cbf54a8p-2)']
+RK45/complex-noev teval (2, 9) 8358c24b875271547c8cc76b ['c(0x1.0000000000000p+0,0x0.0p+0)'] ['c(-0x1.aedf73379c93ap-2,0x1.148ca5cbf54a8p-2)']
 RK45/blowup status -1 nfev 632 njev 0 msg Required step size is less than spacing between numbers.
 RK45/blowup t (67,) b0e4212b92260d34b6f94ae1 ['0x0.0p+0'] ['0x1.fff6a58ec073ep-1']
 RK45/blowup y (1, 67) ed1581a27b7d051e844f70f5 ['0x1.0000000000000p+0'] ['0x1.bea187094ec71p+48']
@@ -236,6 +246,11 @@ DOP853/complex y (2, 3) 0b85df49e0f4da5f883435c9 ['c(0x1.0000000000000p+0,0x0.0p
 DOP853/complex tev (0,) e3b0c44298fc1c149afbf4c8 [] []
 DOP853/complex dense (2, 17) 113408ab332c1564ffa914ea ['c(0x1.0000000000000p+0,0x0.0p+0)'] ['c(-0x1.aed548cb80571p-2,0x1.14a2811c1d8d8p-2)']
 DOP853/complex teval (2, 9) 3a1642edb09fe49ba96e8f52 ['c(0x1.0000000000000p+0,0x0.0p+0)'] ['c(-0x1.aed548cb80571p-2,0x1.14a2811c1d8d8p-2)']
+DOP853/complex-noev status 0 nfev 32 njev 0 msg The solver successfully reached the end of the integration interval.
+DOP853/complex-noev t (3,) 8177753e591000fb2da9b04e ['0x0.0p+0'] ['0x1.0000000000000p+0']
+DOP853/complex-noev y (2, 3) 0b85df49e0f4da5f883435c9 ['c(0x1.0000000000000p+0,0x0.0p+0)'] ['c(-0x1.aed548cb80571p-2,0x1.14a2811c1d8d8p-2)']
+DOP853/complex-noev dense (2, 17) 113408ab332c1564ffa914ea ['c(0x1.0000000000000p+0,0x0.0p+0)'] ['c(-0x1.aed548cb80571p-2,0x1.14a2811c1d8d8p-2)']
+DOP853/complex-noev teval (2, 9) 3a1642edb09fe49ba96e8f52 ['c(0x1.0000000000000p+0,0x0.0p+0)'] ['c(-0x1.aed548cb80571p-2,0x1.14a2811c1d8d8p-2)']
 DOP853/blowup status -1 nfev 1406 njev 0 msg Required step size is less than spacing between numbers.
 DOP853/blowup t (53,) 8c41d6edf1323a99b7b00188 ['0x0.0p+0'] ['0x1.00004395f9f5cp+0']
 DOP853/blowup y (1, 53) 487afc27b626f54882775222 ['0x1.0000000000000p+0'] ['0x1.22be971ea12c8p+48']
