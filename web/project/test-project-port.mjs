@@ -388,11 +388,15 @@ function session(opts = {}) {
     const s = session({ listMs: 0 });
     s.fs.addFolder("/course/hw1");
     await s.writeAll("/course/hw1/n.txt", "mine");
-    let open;
+    let open, asked;
     const gate = new Promise((res) => (open = res));
+    const taken = new Promise((res) => (asked = res));
     const list = s.fs.list.bind(s.fs);
-    s.fs.list = async (d) => { const r = await list(d); await gate; return r; };
+    // (the folder's own listing: its answer taken now, before theirs exists, and held)
+    s.fs.list = async (d) => { const r = await list(d); if (String(d).replace(/^\//, "") !== "course/hw1") return r; asked(r); await gate; return r; };
     const listed = s.port.list("/course/hw1");
+    const snapshot = await taken;
+    ok(!snapshot.some((x) => x.name === "n.txt"), "(the held listing has no n.txt)");
     s.fs.put("/course/hw1/n.txt", "theirs");
     await s.port.settle();
     open();
