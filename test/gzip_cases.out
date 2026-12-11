@@ -350,3 +350,23 @@ zi2 OverflowError Python int too large to convert to C int
 zi2 error Bad compression level
 zi3 OverflowError Python int too large to convert to C int
 zi3 error Error -2 while flushing: inconsistent stream state
+zr1 D1 b'abc'
+zr2 D1 7801010300fcff78797a02d7016c
+zr3 D1 7801010300fcff78797a02d7016c
+zr4 D1 783f02d7016c010000ffff00000001
+zr1 D2 b'abc'
+zr2 D2 7801010300fcff616263024d0127
+zr3 D2 7801010300fcff616263024d0127
+zr4 D2 783f024d0127010000ffff00000001
+zr release memoryview
+zr1 D3 b'abc'
+zr release memoryview
+zr2 D3 7801010300fcff616263024d0127
+zr release memoryview
+zr3 D3 7801010300fcff616263024d0127
+zr release memoryview
+zr4 D3 783f024d0127010000ffff00000001
+zr1 D4 b'abc'
+zr2 D4 7801010300fcff616263024d0127
+zr3 D4 7801010300fcff616263024d0127
+zr4 D4 783f024d0127010000ffff00000001

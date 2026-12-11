@@ -409,3 +409,28 @@ def round4_zlib():
 
 
 round4_zlib()
+
+
+# ---- round 2 of review: a subclass's __buffer__ delegating to bytes' own (super()), a staticmethod __buffer__ and
+# __release_buffer__ (not given the object), and an exception from __release_buffer__ (CPython's unraisable one, on
+# stderr: the result kept)
+def round5_zlib():
+    class D1(bytes):
+        def __buffer__(self, flags): return super().__buffer__(flags)
+    class D2(bytes):
+        __buffer__ = staticmethod(lambda flags: memoryview(b"abc"))
+    class D3(bytes):
+        def __buffer__(self, flags): return memoryview(b"abc")
+        __release_buffer__ = staticmethod(lambda view: print("zr release", type(view).__name__))
+    class D4(bytes):
+        def __buffer__(self, flags): return memoryview(b"abc")
+        def __release_buffer__(self, view): raise RuntimeError("release failed")
+    for D in (D1, D2, D3, D4):
+        n = D.__name__
+        show("zr1 " + n, lambda: zlib.decompress(zlib.compress(D(b"abc"))))
+        show("zr2 " + n, lambda: zlib.compress(D(b"xyz"), 0).hex())
+        c = zlib.compressobj(0); show("zr3 " + n, lambda: (c.compress(D(b"xyz")) + c.flush()).hex())
+        show("zr4 " + n, lambda: zlib.compressobj(0, zdict=D(b"xyz")).flush().hex())
+
+
+round5_zlib()

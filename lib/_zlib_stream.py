@@ -41,13 +41,34 @@ def _framing(wbits):
     return None
 
 
+def _special(obj, name):
+    # (a special method as CPython looks one up: on the type, bound by its descriptor, so a staticmethod isn't given obj;
+    # None when no class defines it)
+    for klass in type(obj).__mro__:
+        if name in klass.__dict__:
+            attr = klass.__dict__[name]
+            get = getattr(type(attr), "__get__", None)
+            return attr if get is None else get(attr, obj, type(obj))
+    return None
+
+
 def _buffer(data):
     # (a C-contiguous bytes-like object's bytes, as zlib's Py_buffer argument takes it, or CPython's errors; a
     # Python-level exporter (PEP 688, a bytes subclass's own too) through its __buffer__(0), the view released after
     # with __release_buffer__)
-    export = getattr(type(data), "__buffer__", None)
+    export = _special(data, "__buffer__")
     if export is not None:
-        view = export(data, 0)
+        try:
+            view = export(0)
+        except AttributeError as e:
+            # (Sagebrush's bytes, bytearray and memoryview have no __buffer__ of their own, so a subclass's delegation
+            # to it, super().__buffer__(flags), fails here: CPython's gives the object's own buffer, which memoryview()
+            # below takes)
+            if not isinstance(data, (bytes, bytearray, memoryview)) \
+                    or str(e) != "'super' object has no attribute '__buffer__'":
+                raise
+            export = None
+    if export is not None:
         if type(view) is not memoryview:
             raise TypeError("__buffer__ returned non-memoryview object")
         try:
@@ -55,9 +76,16 @@ def _buffer(data):
                 raise BufferError("memoryview: underlying buffer is not C-contiguous")
             return view.tobytes()
         finally:
-            release = getattr(type(data), "__release_buffer__", None)
+            release = _special(data, "__release_buffer__")
             if release is not None:
-                release(data, view)
+                # (an exception from it is CPython's unraisable one: reported there, the result kept; Sagebrush has no
+                # unraisable hook, so it is dropped, as the runtime's own buffer reads do; a KeyboardInterrupt goes on)
+                try:
+                    release(view)
+                except KeyboardInterrupt:
+                    raise
+                except BaseException:
+                    pass
     if isinstance(data, str):
         raise TypeError("a bytes-like object is required, not 'str'")
     try:
