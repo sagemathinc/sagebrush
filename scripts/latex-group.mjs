@@ -215,12 +215,18 @@ export const LATEX_LAZY = {
 //  323,172 / 110,132), + 64)
 // (337,705 raw / 115,961 gzip: Dec 7 2026, R0 above on its merge with master 9e09a708, after the clean-room TikZ
 //  (#5731): 337,641 / 115,897 measured on the shipped build (+11,342 / +4,371 over master's 326,299 / 111,526), + 64)
+// (340,006 raw / 116,695 gzip: Dec 9 2026, beamer's columns as a talk writes them: [t], [T], [b], [c] read (the last
+//  wins, the class's [t] the default), a column's own [pos] (inline blocks on one baseline) and overlay (its action), the short form \column<ov>[pos]{width} a group of
+//  its own, widths as TeX reads them: 339,942 / 116,631 measured on the shipped build (+1,772 / +579 over master's
+//  337,641 / 115,897), + 64)
 // (337,859 raw / 116,067 gzip: Dec 10 2026, a control sequence KaTeX doesn't know in math said at its line (#5907, render.mjs's
 //  texMath naming it from a render with throwOnError): 337,795 / 116,003 measured on the shipped build over master 40059c08's
 //  337,641 / 115,897 (+154 / +106), with bun 1.4.4 and node 24.21.0, + 64)
 // (338,612 raw / 116,367 gzip: Dec 11 2026, #5907's review: every unknown command of a formula said at its own line, under
 //  a cap of its own: 338,548 / 116,303 measured on the shipped build (+753 / +300 over 337,795 / 116,003), + 64)
-export const LATEX_CAPS = { raw: 338612, gzip: 116367 };
+// (340,913 raw / 117,118 gzip: Dec 11 2026, #5907 merged with master 70219179 (beamer's columns above): 340,849 / 117,054
+//  measured on the shipped build, with bun 1.4.4 and node 24.21.0, + 64)
+export const LATEX_CAPS = { raw: 340913, gzip: 117118 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:

@@ -543,15 +543,87 @@ class Channel:
     __call__ = transmit
 
 
+def _vector_in(a, S):
+    """Whether a lies in the vector space S by value, as Sage's: it converts into S and equals its image, so
+    a vector over ZZ is in GF(5)^n, one over GF(4) whose entries lie in GF(2) is in GF(2)^n; one over QQ
+    with 1/2, or over GF(3), is not in GF(5)^n, and a list is not a vector (Codex review of #9431)."""
+    if a in S:
+        return True
+    br = getattr(a, "base_ring", None)
+    if br is None:
+        # (a plain list or tuple is not a vector; a vector class that is a list has its base_ring)
+        return False
+    try:
+        if len(a) != int(S.dimension()):
+            return False
+        R, K = br(), S.base_ring()
+        if K.has_coerce_map_from(R):
+            return True
+        if R.has_coerce_map_from(K):
+            for c in a:
+                try:
+                    if R(K(c)) != c:
+                        return False
+                except (TypeError, ValueError, ArithmeticError):
+                    return False
+            return True
+    except (TypeError, ValueError, AttributeError, NotImplementedError):
+        return False
+    return False
+
+
+class _CartesianElement(tuple):
+    """An element of a Cartesian product of vector spaces: the tuple of its entries, with its parent."""
+
+    def parent(self):
+        return self._parent
+
+
 class _Cartesian:
+    """A Cartesian product of vector spaces, as Sage's: a tuple is in it when each entry is in its factor
+    by value (_vector_in); an element is built from a tuple of vectors or lists of the factors' lengths, an
+    entry 0 being the zero vector (Codex review of #9431)."""
+
     def __init__(self, spaces):
-        self._spaces = spaces
+        self._spaces = tuple(spaces)
 
     def __repr__(self):
         return "The Cartesian product of (%s)" % ", ".join(repr(s) for s in self._spaces)
 
+    def cartesian_factors(self):
+        """The factors."""
+        return self._spaces
+
+    def __eq__(self, other):
+        return isinstance(other, _Cartesian) and self._spaces == other._spaces
+
+    def __ne__(self, other):
+        return not self == other
+
+    def __hash__(self):
+        return hash(("Cartesian", self._spaces))
+
     def __contains__(self, x):
-        return isinstance(x, tuple) and len(x) == len(self._spaces) and all(a in s for a, s in zip(x, self._spaces))
+        return isinstance(x, tuple) and len(x) == len(self._spaces) and all(_vector_in(a, S) for a, S in zip(x, self._spaces))
+
+    def __call__(self, x):
+        """The element of the product with these entries (each converted into its factor)."""
+        x = tuple(x)
+        if len(x) != len(self._spaces):
+            raise TypeError("%r is not an element of %r" % (x, self))
+        out = []
+        for a, S in zip(x, self._spaces):
+            K, n = S.base_ring(), int(S.dimension())
+            if not hasattr(a, "__len__"):
+                if a != 0:
+                    raise TypeError("unable to convert %r to an element of %r" % (a, S))
+                a = [0] * n
+            if len(a) != n:
+                raise TypeError("the entry %r has length %d, not %d" % (a, len(a), n))
+            out.append(_vector(K, [K(c) for c in a]))
+        e = _CartesianElement(out)
+        e._parent = self
+        return e
 
 
 class StaticErrorRateChannel(Channel):
@@ -1472,6 +1544,26 @@ class BCHCode(AbstractLinearCode):
         immutable
         sage: C.encode(vector(GF(2), [1]))
         (1, 1, 1)
+
+    The supplied primitive root is used as given, in every field. Known
+    difference from Sage, by ruling (correctness over bug-compatibility,
+    #9431): Sage's default fields of odd characteristic and degree 2 below
+    2^16 elements (its Givaro backend) use the root's conjugate instead, so
+    over GF(9) Sage gives x + b + 2 where its PARI fields, GF(9, impl='pari_ffelt'),
+    and every larger field give x + 2*b, the generator here::
+
+        sage: F = GF(9, 'b'); codes.BCHCode(F, 8, 2, primitive_root=F.gen()).generator_polynomial()
+        x + 2*b
+
+    Sage conjugates the root in the same way, with either backend, over a
+    field whose modulus is not primitive: with a^2 = -1 and the root a, its
+    generator is x + a (the root -a); here it is x - a::
+
+        sage: K = GF(9, 'a', modulus=PolynomialRing(GF(3), 't')([1, 0, 1]))
+        sage: codes.BCHCode(K, 4, 2, primitive_root=K.gen()).generator_polynomial()
+        x + 2*a
+        sage: codes.BCHCode(F, 8, 2) == codes.BCHCode(F, 8, 2, primitive_root=F.gen())
+        True
     """
 
     _registered_encoders = {"Vector": LinearCodeGeneratorMatrixEncoder, "Systematic": LinearCodeSystematicEncoder}
@@ -1504,6 +1596,9 @@ class BCHCode(AbstractLinearCode):
             if not (K.is_field() and K.characteristic() == F.characteristic() and int(K.order()) == order + 1):
                 raise ValueError("primitive_root must be a primitive n-th root of unity")
 
+        self._given_root = root
+        self._offset, self._jump_size = offset, jump
+        self._grs = None
         # The Frobenius closure gives all conjugate roots over F. The product
         # of their distinct linear factors is the monic generator polynomial.
         _admit_vector(K, n + 1)
@@ -1523,8 +1618,10 @@ class BCHCode(AbstractLinearCode):
                 return NotImplementedError("BCH generator polynomial requires coefficient descent to the base field")
             budget = [_sage_ffsub.WORK]
             coefficients = [_sage_ffsub.down(c, F, budget, refuse) for c in g]
+        self._root = root
         self._generator_polynomial = S.PolynomialRing(F, "x")(coefficients)
-        AbstractLinearCode.__init__(self, F, n, "Vector", "Syndrome")
+        # (the default decoder decodes up to the designed distance's radius, as Sage's: audit B1350 item 3)
+        AbstractLinearCode.__init__(self, F, n, "Vector", "UnderlyingGRS")
         self._dimension = n - len(exponents)
         self._designed_distance = delta
         self._G = None
@@ -1536,6 +1633,43 @@ class BCHCode(AbstractLinearCode):
     def generator_polynomial(self):
         """The monic generator of the cyclic code."""
         return self._generator_polynomial
+
+    def primitive_root(self):
+        """The primitive n-th root of unity the code is built on (the one given, else the default).
+
+        EXAMPLES::
+
+            sage: codes.BCHCode(GF(2), 7, 3).primitive_root()
+            z3
+        """
+        return self._given_root
+
+    def bch_to_grs(self):
+        """The GRS code over the splitting field that this code is a subfield subcode of, as Sage's: its
+        evaluation points are a_i = r^(jump*i) and its column multipliers a_i / (n r^(offset*i)), r the
+        primitive root, of dimension n - designed_distance + 1 (Codex review of #9431).
+
+        EXAMPLES::
+
+            sage: C = codes.BCHCode(GF(2), 7, 3); C.bch_to_grs()
+            [7, 5, 3] Reed-Solomon Code over GF(8)
+            sage: codes.BCHCode(GF(3), 8, 3).bch_to_grs().column_multipliers()
+            (2, 2, 2, 2, 2, 2, 2, 2)
+        """
+        if self._grs is None:
+            n = self._length
+            if n == 1:
+                # (Sage's: a code of length 1 has no underlying GRS code)
+                raise TypeError("a BCH code of length 1 has no underlying GRS code")
+            r = self._root
+            K = r.parent()
+            from _sage_ffmat import _admit_vector
+            _admit_vector(K, 2 * n)
+            pts = [r ** ((self._jump_size * i) % n) for i in range(n)]
+            nK = K(n)
+            mults = [pts[i] / (nK * r ** ((self._offset * i) % n)) for i in range(n)]
+            self._grs = GeneralizedReedSolomonCode(pts, n - self._designed_distance + 1, mults)
+        return self._grs
 
     def designed_distance(self):
         """The designed distance."""
@@ -1553,9 +1687,106 @@ class BCHCode(AbstractLinearCode):
         return self._G
 
     def parity_check_matrix(self):
+        """The cyclic code's parity check matrix, as Sage's: its rows the shifts of the reciprocal of the
+        check polynomial h = (x^n - 1)/g (audit B1350 item 2: a systematic form gave other syndromes).
+
+        EXAMPLES::
+
+            sage: codes.BCHCode(GF(2), 7, 3).parity_check_matrix()
+            [1 0 1 1 1 0 0]
+            [0 1 0 1 1 1 0]
+            [0 0 1 0 1 1 1]
+        """
         if not self._dimension:
             return _frozen(_sa().identity_matrix(self._base_field, self._length))
-        return super().parity_check_matrix()
+        F, n, k = self._base_field, self._length, self._dimension
+        from _sage_ffmat import _admit_size
+        # (admitted before the rows are built, so a large code is a SagebrushMemoryError, not a heap abort;
+        # Codex review of #9431)
+        _admit_size(F, n - k, n)
+        R = self._generator_polynomial.parent()
+        x = R.gen()
+        h = (x ** n - 1) // self._generator_polynomial
+        hc = [F(c) for c in h.list()]
+        hc += [F(0)] * (k + 1 - len(hc))
+        hrev = list(reversed(hc[:k + 1]))
+        rows = [[F(0)] * i + hrev + [F(0)] * (n - k - 1 - i) for i in range(n - k)]
+        return _frozen(_matrix(F, rows))
+
+
+class BCHUnderlyingGRSDecoder(Decoder):
+    """A BCH code's default decoder, as Sage's: the word, read in the splitting field, is decoded in the
+    underlying GRS code (bch_to_grs) by its decoder grs_decoder (KeyEquationSyndrome by default, with the
+    remaining keywords), and the codeword found must lie in the base field (a ValueError otherwise). Its
+    radius is that decoder's (audit B1350 item 3, Codex review of #9431).
+
+    EXAMPLES::
+
+        sage: B = codes.BCHCode(GF(2), 7, 3); D = B.decoder(); D.decoding_radius(), D.grs_decoder()
+        (1, Key equation decoder for [7, 5, 3] Reed-Solomon Code over GF(8))
+        sage: D.decode_to_code(vector(GF(2), [1, 0, 0, 0, 0, 0, 0]))
+        (0, 0, 0, 0, 0, 0, 0)
+        sage: codes.BCHCode(GF(2), 3, 2).decoder().decoding_radius()
+        0
+    """
+
+    def __init__(self, code, grs_decoder="KeyEquationSyndrome", **kwargs):
+        if code._length == 1:
+            raise ValueError("a BCH code of length 1 has no decoder through an underlying GRS code")
+        self._grs_code = code.bch_to_grs()
+        self._grs_decoder = self._grs_code.decoder(grs_decoder, **kwargs)
+        Decoder.__init__(self, code, code.ambient_space(), "Vector")
+
+    def _repr_(self):
+        return "Decoder through the underlying GRS code of %s" % (self._code,)
+
+    def grs_code(self):
+        """The underlying GRS code."""
+        return self._grs_code
+
+    def grs_decoder(self):
+        """The decoder of the underlying GRS code."""
+        return self._grs_decoder
+
+    def decoder_type(self):
+        """Sage's types of this decoder."""
+        return {"always-succeed", "hard-decision"}
+
+    def decoding_radius(self):
+        return self._grs_decoder.decoding_radius()
+
+    def decode_to_code(self, r):
+        C = self._code
+        F, n = C.base_field(), C._length
+        r = list(r)
+        if len(r) != n:
+            raise ValueError("The word to decode has to be in the ambient space of the code")
+        K = self._grs_code.base_field()
+        r = [F(a) for a in r]
+        if K is F:
+            return _vector(F, list(self._grs_decoder.decode_to_code(_vector(K, r))))
+        import _sage_ffsub
+
+        def refuse():
+            return ValueError("The decoded word is not in the base field of the BCH code")
+        budget = [_sage_ffsub.WORK]
+        # (the word read in the splitting field through the base field's embedding)
+        w = self._grs_decoder.decode_to_code(_vector(K, [_sage_ffsub.up(a, K, budget, refuse) for a in r]))
+        out = []
+        for c in w:
+            d = _sage_ffsub.down(c, F, budget, refuse)
+            if d is None:
+                raise refuse()
+            out.append(d)
+        return _vector(F, out)
+
+    def decode_to_message(self, r):
+        return self.connected_encoder().unencode(self.decode_to_code(r))
+
+
+BCHCode._registered_decoders = dict(BCHCode._registered_decoders)
+BCHCode._registered_decoders["UnderlyingGRS"] = BCHUnderlyingGRSDecoder
+BCHUnderlyingGRSDecoder.__module__ = "sage.coding.bch_code"
 
 
 # --------------------------------------------- generalized Reed-Solomon codes
@@ -1979,6 +2210,12 @@ class GRSErrorErasureDecoder(Decoder):
     def __init__(self, code):
         Decoder.__init__(self, code, None, "EvaluationVector")
 
+    def input_space(self):
+        """The pairs (received word, erasure vector), as Sage's: the Cartesian product of the code's ambient
+        space and GF(2)^n (it was the ambient space alone, so no pair was in it; audit B1350 item 5)."""
+        C = self._code
+        return _Cartesian([_sa().VectorSpace(C.base_field(), C._length), _sa().VectorSpace(_sa().GF(2), C._length)])
+
     def _repr_(self):
         return "Error-Erasure decoder for %s" % (self._code,)
 
@@ -2036,7 +2273,8 @@ class GRSErrorErasureDecoder(Decoder):
         F = C._base_field
         if not _in_vector_space(r, F, C._length):
             raise ValueError("The word to decode has to be in the ambient space of the code")
-        if not _in_vector_space(e, _sa().GF(2), C._length):
+        if not _in_vector_space(e, _sa().GF(2), C._length) and not _vector_in(e, _sa().VectorSpace(_sa().GF(2), C._length)):
+            # (a vector over GF(4) whose entries lie in GF(2) is an erasure vector too, as Sage's)
             raise ValueError("The erasure vector has to be a vector over GF(2) of the same length as the code")
         # (an erasure is any nonzero entry, as Sage's: an integer mask's 2 was reduced mod 2 to "kept")
         keep = [i for i, value in enumerate(e) if value == 0]
@@ -2422,6 +2660,7 @@ class _Decoders:
         self.GRSKeyEquationSyndromeDecoder = GRSKeyEquationSyndromeDecoder
         self.GRSErrorErasureDecoder = GRSErrorErasureDecoder
         self.GRSGuruswamiSudanDecoder = GRSGuruswamiSudanDecoder
+        self.BCHUnderlyingGRSDecoder = BCHUnderlyingGRSDecoder
 
     def __repr__(self):
         return "The catalog of decoders"
