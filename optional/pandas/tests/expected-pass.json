@@ -35,6 +35,7 @@
   "test_known.py",
   "test_loc_iloc.py",
   "test_name_errors.py",
+  "test_numeric_sign_format.py",
   "test_options.py",
   "test_qcut.py",
   "test_read_csv.py",
