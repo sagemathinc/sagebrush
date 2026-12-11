@@ -12,7 +12,7 @@ for dtype in ('float32','float64'):
         if kind=='iloc':f=f.iloc[:]
         if kind=='loc':f=f.loc[:]
         if kind in ('empty','separate-empty'):f=f.iloc[:0]
-        for tag,fill in [('omitted',None),('none',None),('float',3.5),('npfloat',np.float32(3.5)),('bytes',b'fill'),('nan',np.nan),('npnan',np.float32(np.nan))]:
+        for tag,fill in [('omitted',None),('none',None),('float',3.5),('int',3),('text','missing'),('string-number','7'),('npfloat',np.float32(3.5)),('np64',np.float64(3.5)),('bytes',b'fill'),('nan',np.nan),('npnan',np.float32(np.nan))]:
             for copy in (False,True):
                 a=f.to_numpy(dtype=str,copy=copy) if tag=='omitted' else f.to_numpy(dtype=str,na_value=fill,copy=copy)
                 print(dtype,kind,tag,copy,str(a.dtype),a.shape,a.flags.writeable,a.tolist())
