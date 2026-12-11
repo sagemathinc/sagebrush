@@ -237,3 +237,5 @@ reduce blake2s ! TypeError cannot pickle 'blake2s' object
 copy blake2s ! TypeError cannot pickle '_blake2.blake2s' object
 deepcopy blake2s ! TypeError cannot pickle '_blake2.blake2s' object
 True
+== _blake2 review round 2
+True True True

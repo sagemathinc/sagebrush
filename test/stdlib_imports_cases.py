@@ -227,3 +227,18 @@ for alg in (hashlib.blake2b, hashlib.blake2s):
     show(f"copy {alg.__name__}", lambda: copy.copy(h))
     show(f"deepcopy {alg.__name__}", lambda: copy.deepcopy(alg(b"abc")))
     print(h.copy().hexdigest() == h.hexdigest())
+print("== _blake2 review round 2")
+# (a subclass's own __reduce__ is used at every protocol, by pickle and copy; CPython's types refuse subclassing, so
+# the subclass is made only where that succeeds)
+try:
+    class _Digest(hashlib.blake2b):
+        def __reduce__(self):
+            return hashlib.blake2b, (b"abc",)
+except TypeError:
+    _Digest = None
+if _Digest is None:
+    print(True, True, True)
+else:
+    d = _Digest(b"abc")
+    print(all(pickle.loads(pickle.dumps(d, protocol=p)).digest() == d.digest() for p in range(pickle.HIGHEST_PROTOCOL + 1)),
+          copy.copy(d).digest() == d.digest(), copy.deepcopy(d).digest() == d.digest())

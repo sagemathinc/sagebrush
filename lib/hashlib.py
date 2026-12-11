@@ -517,9 +517,10 @@ def _blake2_type(alg):
             return other
 
         # (the C type's state is not picklable, nor copyable by copy's protocol: object's refusals, the type's
-        # full name from protocol 2, its name through copyreg below it; the key stays out of any pickle)
+        # full name from protocol 2, its name through copyreg below it; the key stays out of any pickle. As object's
+        # __reduce_ex__, a subclass's own __reduce__ is used at every protocol)
         def __reduce_ex__(self, protocol):
-            if protocol < 2:
+            if protocol < 2 or type(self).__reduce__ is not blake2.__reduce__:
                 return self.__reduce__()
             raise TypeError(f"cannot pickle '_blake2.{alg}' object")
 
