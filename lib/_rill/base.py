@@ -14,7 +14,7 @@ import math
 from . import collate, factors, fmt, frames, lists, mem
 from .packages import preflight_library, search
 from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
-from .frames import data_frame, dim_, dollar_assign, head, ncol, nrow, tail
+from .frames import data_frame, dim_, dimnames_, dollar_assign, head, ncol, nrow, tail
 from .lists import double_bracket, is_list, list_, unlist_
 from .access import (option_refused, as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
                      double_, index, integer_, is_character, is_complex, is_double, is_finite, is_infinite,
@@ -908,6 +908,12 @@ def _print_control_order(args):
 
 
 def print_(sess, call, args):
+    # (a loaded package's print method for x's class takes the call's arguments: print.tbl_df's width; dispatch.py)
+    if sess.s3_methods:
+        from .dispatch import print_call
+        done = print_call(sess, call, args)
+        if done:
+            return done[0]
     # (each value by the formal it matched: print(digits = 3, x) is legal R; astra's #999 SEC 2)
     v, digits, width, max_print, quote, gap = NULL, None, None, None, True, 1
     method = Lang(sym("print.default"), call.args)
@@ -1033,6 +1039,11 @@ def _digits_option(a, call, sess=None):
 
 def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=True):
     from .eval import is_language
+    # (a loaded package's print method for v's class first: print.tbl_df, print.ggplot; dispatch.py)
+    if sess.s3_methods:
+        from .dispatch import print_method
+        if print_method(sess, v):
+            return
     atomic = isinstance(v, RVector) and (not v.attrs or set(v.attrs) == {"names"})
     if max_print is not None and not atomic and v is not NULL and not _is_table(v) and not (
             # (a matrix, with or without element names, that max doesn't shorten prints as without max: R 4.5.3)
@@ -1851,6 +1862,7 @@ FORMALS = {
     "nrow": Closure("x"),
     "ncol": Closure("x"),
     "dim": Primitive("x"),
+    "dimnames": Primitive("x"),
     "head": Closure("x", DOTS),
     "tail": Closure("x", DOTS),
     "str": Closure("object", DOTS),
@@ -2103,6 +2115,7 @@ BUILTINS["data.frame"] = data_frame
 BUILTINS["nrow"] = nrow
 BUILTINS["ncol"] = ncol
 BUILTINS["dim"] = dim_
+BUILTINS["dimnames"] = dimnames_
 BUILTINS["head"] = head
 BUILTINS["tail"] = tail
 # A5: base graphics (graphics.py, rill-more)
@@ -2256,7 +2269,7 @@ BUILTINS["rank"] = rank
 TABLE_BUILTINS = frozenset((
     "+", "-", "*", "/", "^", "%%", "%/%", "prop.table", "proportions",
     "IQR", "abs", "all", "all.vars", "any", "as.character", "as.complex", "as.double", "as.formula", "as.integer",
-    "as.logical", "as.numeric", "attr", "cat", "character", "class", "dbinom", "dexp", "df", "dim",
+    "as.logical", "as.numeric", "attr", "cat", "character", "class", "dbinom", "dexp", "df", "dim", "dimnames",
     "dnorm", "double", "dpois", "dt", "dunif", "duplicated", "endsWith", "formula", "inherits", "integer",
     "invisible", "is.character", "is.complex", "is.double", "is.factor", "is.integer", "is.list", "is.logical",
     "is.null", "is.numeric", "is.ordered", "is.vector", "length", "levels", "list", "logical", "match", "max",
