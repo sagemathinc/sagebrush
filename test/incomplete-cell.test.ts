@@ -149,3 +149,32 @@ test("Jupyter kernel: the error reply and its IOPub error are _IncompleteInputEr
     await k.stop();
   }
 });
+
+test("Jupyter kernel: a line of only whitespace is blank in a cell and in is_complete, as IPython 9.19 (#6454)", async () => {
+  const k = await startKernel([], {}, undefined, { kernel: (conn) => [join(__dirname, "..", "src", "cli.js"), "--jupyter-kernel", conn] });
+  try {
+    assert.ok(k.started, k.out.stderr);
+    const reply = await k.exec("def f():\n\u00a0");
+    assert.deepEqual([reply.status, reply.ename, reply.evalue], ["error", "_IncompleteInputError", "incomplete input (<cell>, line 2)"]);
+    // (IPython's check_complete: a block ended by a whitespace line is complete, U+0085 too; an open one isn't)
+    for (const code of ["def f():\n    pass\n\u0085", "def f():\n    pass\n\u00a0", "x = 1\n\u3000", "def f():\n    pass\n"]) {
+      assert.deepEqual(await k.isComplete(code), { status: "complete" }, JSON.stringify(code));
+    }
+    for (const code of ["def f():\n    pass", "x = (\n\u00a0"]) assert.equal((await k.isComplete(code)).status, "incomplete", JSON.stringify(code));
+  } finally {
+    k.close();
+    await k.stop();
+  }
+});
+
+test("the Python prompt keeps a whitespace line as CPython 3.14's does: in a string, and ending a block (#6454)", () => {
+  const cli = join(__dirname, "..", "src", "cli.js");
+  // (a line of one space inside a string stays, unlike a notebook cell's)
+  const r = spawnSync(process.execPath, [cli, "-q", "-i"], { input: "s = '''a\n \nb'''\nprint(repr(s))\n", encoding: "utf8" });
+  assert.match(r.stdout, /'a\\n \\nb'/, r.stdout + r.stderr);
+  // (a line of U+0085 ends the block, the prompt not waiting on: CPython's non-printable character error, then the
+  //  next line runs)
+  const u = spawnSync(process.execPath, [cli, "-q", "-i"], { input: "def f():\n    pass\n\u0085\nprint('after')\n", encoding: "utf8", timeout: 20000 });
+  assert.match(u.stderr, /SyntaxError: invalid non-printable character U\+0085/, u.stderr);
+  assert.match(u.stdout, /after/, u.stdout + u.stderr);
+});
