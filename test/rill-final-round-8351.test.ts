@@ -34,7 +34,7 @@ test("seq.Date's calendar step past the integer range is refused, never an overf
     'seq(to = as.Date("2020-01-31"), by = "715827883 quarters", length.out = 2)',
     'seq(as.Date("2020-02-29"), by = "2147483647 months", length.out = 2)',
     'seq(as.Date("2020-01-31"), by = "-2147483647 years", length.out = 3)',
-    // (the length set by from and to: the same overflowed field at the endpoint, cx4's carry witness)
+    // (the length set by from and to: the same overflowed field at the endpoint, the reviewer's carry witness)
     'seq(as.Date("2020-01-31"), to = as.Date(65362709681, origin = "1970-01-01"), by = "715827883 quarters")'];
   for (const [i, [out, err, status]] of run(forms.map((f) => "print(as.numeric(" + f + "))\n")).entries()) {
     assert.equal(out, "", forms[i]);
