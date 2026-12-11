@@ -229,6 +229,16 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) keeps a 1-D gather's fast path to axes a double counts exactly; longer ones take the general (exact BigInt) path, the same values"
  },
+ "src/runtime/numpy.ts :: glibcClogRe :: const MAX = single ? 3.4028234663852886e38 : Number.MAX_VALUE, MIN = single ? 1.1754943508222875e-38 : 2.2250738585072014e-308; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "not a cap: glibc's clog's floating-point range constants (FLT_MAX/DBL_MAX, FLT_MIN/DBL_MIN) and its rescaling of a huge argument, as s_clog_template.c"
+ },
+ "src/runtime/numpy.ts :: glibcClogRe :: if (ax > MAX / 2) (scale = -1), (ax = ax / 2), (ay = ay >= MIN * 2 ? ay / 2 : 0); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "not a cap: glibc's clog's floating-point range constants (FLT_MAX/DBL_MAX, FLT_MIN/DBL_MIN) and its rescaling of a huge argument, as s_clog_template.c"
+ },
  "src/runtime/numpy.ts :: indexIntp :: if (b > INTP_MAX || b < -INTP_MAX - 1n) raise(T.ValueError, \"Maximum allowed dimension exceeded\"); #0": {
   "class": "none",
   "owner": "NumPy shim",

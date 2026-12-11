@@ -139,12 +139,12 @@ test("the final review round's NumPy scalar, mpmath conversion and operator-mess
   ]);
 });
 
-// Decision (finding 10 of the final review round): a complex64 power by an integer of magnitude 100 or more is NumPy's
-// cpowf, glibc's in float, which is not ported; it is computed as the double cpow's general formula rounded once to
-// complex64, which differs from it in the low bits: np.complex64(1+1j)**100 is -1.1259011e+15-1.655428e+09j in NumPy.
-// Decision (finding 2): the cast's RuntimeWarning (overflow encountered in cast) NumPy gives for an exponent that
-// overflows complex64 is not given (np.complex64(1e40) has the same gap); the value is NumPy's.
-test("complex64 powers: the integer-exponent cutoff's double formula and the cast's missing warning, decisions pinned", () => {
+// Finding 10 of the final review round: a complex64 power by an integer of magnitude 100 or more is NumPy's cpowf,
+// glibc's in float, which the complex64 power's float path now follows (clogf, the product in float, cexpf):
+// np.complex64(1+1j)**100 is -1.1259011e+15-1.655428e+09j, as NumPy's. Decision (finding 2): the cast's
+// RuntimeWarning (overflow encountered in cast) NumPy gives for an exponent that overflows complex64 is not given
+// (np.complex64(1e40) has the same gap); the value is NumPy's.
+test("complex64 powers: the integer-exponent cutoff as cpowf, and the cast's missing warning, a decision pinned", () => {
   const code = [
     "import warnings",
     "import numpy as np",
@@ -154,7 +154,7 @@ test("complex64 powers: the integer-exponent cutoff's double formula and the cas
     "    print(repr(np.complex64(1+1j)**1e100j), len(w))",
   ].join("\n");
   const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", code], { encoding: "utf8" });
-  assert.equal(out, "np.complex64(-1.1258999e+15-0.5529257j)\nnp.complex64(0j) 0\n");
+  assert.equal(out, "np.complex64(-1.1259011e+15-1.655428e+09j)\nnp.complex64(0j) 0\n");
 });
 
 // A complex power's exponent with a real part of exactly -inf is glibc's cexp(-inf + i*y), 0 for an infinite y, as
@@ -266,6 +266,37 @@ test("complex64 power: the exponent's product in float, its overflows NaN where 
     "complex128 -0+0.001j 1e+38-infj In In",
     "complex128 -0+0.001j -1e+38+1e+300j +0+0 +0+0",
     "complex128 -0+0.001j -1e+38+infj +0-0 +0-0",
+  ]);
+});
+
+// The numeric review's HOLD at 47bce570: glibc's cpow is cexp(y * clog(x)) with C's complex product, whose Annex G
+// step recovers infinities only where both parts are NaN, and clog's real part near the unit circle is log1p(x^2 +
+// y^2 - 1) / 2, tiny but not 0, so np.exp(0.7j)**(inf+infj) is NaN + NaN*i (an inf times that tiny part, not 0
+// times inf); only where |z| is exactly 1, np.complex64(1e-40+1j) (1e-40 is 0 in float), does the recovery give 0 or
+// inf. A complex64 base's Python float exponent is cast to complex64 and its power computed in float, as cpowf:
+// np.complex64(np.exp(0.1j))**1e20 is inf+infj. Every row NumPy 2.5.1's; on grids of 3224 and 2600 exponent pairs
+// with an infinite or huge part and of 792 Python float exponents no row differs from NumPy where master agreed.
+test("complex power near the unit circle and with a Python float exponent: glibc's clog and cpowf, as NumPy", () => {
+  const code = "import math, warnings\nimport numpy as np\nwarnings.simplefilter(\"ignore\")\ninf = float(\"inf\")\ndef show(label, r):\n    print(label, repr(float(r.real)), repr(float(r.imag)))\nz = np.exp(np.complex128(0.7j))\nfor w in (complex(inf, inf), complex(-inf, -inf), complex(inf, -inf)):\n    show(\"exp(0.7j) ** %r\" % w, z ** np.complex128(w))\n    show(\"power(exp(0.7j), %r)\" % w, np.power(np.array([z]), np.array([np.complex128(w)]))[0])\nshow(\"c64 (1e-20+1j) ** (inf+infj)\", np.complex64(1e-20+1j) ** np.complex64(complex(inf, inf)))\nshow(\"c128 (1e-20+1j) ** (inf+infj)\", np.complex128(1e-20+1j) ** np.complex128(complex(inf, inf)))\nshow(\"c64 (1e-40+1j) ** (inf+infj)\", np.complex64(1e-40+1j) ** np.complex64(complex(inf, inf)))\nshow(\"c64 (1e-40+1j) ** (-inf-infj)\", np.complex64(1e-40+1j) ** np.complex64(complex(-inf, -inf)))\nshow(\"c128 (-1+1e-30j) ** (inf+infj)\", np.complex128(-1+1e-30j) ** np.complex128(complex(inf, inf)))\nz = np.complex64(np.exp(0.1j))\nfor w in (1e20, -1e20, 1e38, 123456789.5, 0.5):\n    print(\"c64 exp(0.1j) ** %r\" % w, repr(z ** w), repr(np.power(np.array([z]), w)[0]))\nshow(\"c64 -2 ** (-inf-1.7e38j)\", np.complex64(-2) ** np.complex64(complex(-inf, -1.7e38)))\n";
+  const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", code], { encoding: "utf8" });
+  assert.deepEqual(out.trimEnd().split("\n"), [
+    "exp(0.7j) ** (inf+infj) nan nan",
+    "power(exp(0.7j), (inf+infj)) nan nan",
+    "exp(0.7j) ** (-inf-infj) nan nan",
+    "power(exp(0.7j), (-inf-infj)) nan nan",
+    "exp(0.7j) ** (inf-infj) inf nan",
+    "power(exp(0.7j), (inf-infj)) inf nan",
+    "c64 (1e-20+1j) ** (inf+infj) nan nan",
+    "c128 (1e-20+1j) ** (inf+infj) nan nan",
+    "c64 (1e-40+1j) ** (inf+infj) 0.0 0.0",
+    "c64 (1e-40+1j) ** (-inf-infj) inf nan",
+    "c128 (-1+1e-30j) ** (inf+infj) nan nan",
+    "c64 exp(0.1j) ** 1e+20 np.complex64(inf+infj) np.complex64(inf+infj)",
+    "c64 exp(0.1j) ** -1e+20 np.complex64(-0j) np.complex64(-0j)",
+    "c64 exp(0.1j) ** 1e+38 np.complex64(-inf-infj) np.complex64(-inf-infj)",
+    "c64 exp(0.1j) ** 123456789.5 np.complex64(-1.7697159-3.7316363j) np.complex64(-1.7697159-3.7316363j)",
+    "c64 exp(0.1j) ** 0.5 np.complex64(0.99875027+0.049979165j) np.complex64(0.99875027+0.049979165j)",
+    "c64 -2 ** (-inf-1.7e38j) nan nan",
   ]);
 });
 

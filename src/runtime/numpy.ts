@@ -2246,20 +2246,80 @@ function cpow(a: number, b: number, c: number, d: number, mul = cmul, div = cdiv
     }
     return c < 0 ? div(1, 0, rr, ri) : [rr, ri];
   }
-  // (other exponents: NumPy calls the C library's cpow, glibc's on Linux,
-  // which is not ported here; this agrees with it but for the last bit or
-  // so of some results. Its exponent y * clog(x) is classified as glibc
-  // computes it: in float for complex64 (cpowf), where a product past float's
-  // range is infinite and inf - inf NaN, np.complex64(-2)**complex(-inf, -1.7e38)
-  // NaN, with C's complex product's recovery of infinities from NaNs (Annex G,
-  // __muldc3); a non-finite exponent is then cexp's special case)
+  // (other exponents: NumPy calls the C library's cpow, glibc's on Linux, cexp(y * clog(x)) with C's complex
+  // product (GCC's inline formula, then __muldc3's Annex G recovery of infinities where both parts are NaN). The
+  // product is classified as glibc computes it: clog's real part as glibc's (log1p of x^2 + y^2 - 1 near the unit
+  // circle, so a tiny nonzero log|x| times an infinite exponent is infinite, not NaN: np.exp(0.7j)**(inf+infj) is
+  // NaN + NaN*i) and its parts in float for complex64 (cpowf: a product past float's range infinite, inf - inf NaN,
+  // np.complex64(-2)**complex(-inf, -1.7e38) NaN + NaN*i); a non-finite one is then cexp's special case. A finite
+  // one: complex64's in float, cexpf's steps (a Python float exponent too, cast to complex64 first:
+  // np.complex64(np.exp(0.1j))**1e20 is inf+infj); complex128's as before, which agrees with glibc's but for the
+  // last bit or so of some results)
+  if (single) {
+    const lr = f32(glibcClogRe(a, b, true)), th = f32(FD.atan2(b, a));
+    const [xr, xi] = cmulC99(c, d, lr, th, f32);
+    return Number.isFinite(xr) && Number.isFinite(xi) ? cexpf(xr, xi) : cexpSpecial(xr, xi);
+  }
+  const [xr, xi] = cmulC99(c, d, glibcClogRe(a, b, false), FD.atan2(b, a), (v: number) => v);
+  if (!Number.isFinite(xr) || !Number.isFinite(xi)) return cexpSpecial(xr, xi);
   const logr = glibcLog(FD.v8hypot(a, b)), th = FD.atan2(b, a);
   const re = c * logr - d * th, ang = d * logr + c * th;
-  const r = single ? f32 : (v: number) => v;
-  const [xr, xi] = cmulC99(r(c), r(d), r(logr), r(th), r);
-  if (!Number.isFinite(xr) || !Number.isFinite(xi)) return cexpSpecial(xr, xi);
   const mr = glibcExp(re);
   return [mr * FD.cos(ang), mr * FD.sin(ang)];
+}
+// glibc's clog real part (s_clog_template.c), of a finite x + i*y, in double or (single) in float: log1p(x^2 + y^2 -
+// 1) / 2 near the unit circle (x^2 + y^2 - 1 exact, __x2y2m1; in float from doubles, __x2y2m1f), else log(hypot)
+function glibcClogRe(x: number, y: number, single: boolean): number {
+  if (x !== x || y !== y) return x === Infinity || x === -Infinity || y === Infinity || y === -Infinity ? Infinity : NaN;
+  let ax = Math.abs(x), ay = Math.abs(y);
+  if (ax === 0 && ay === 0) return -Infinity;
+  if (ax < ay) [ax, ay] = [ay, ax];
+  const r = single ? f32 : (v: number) => v;
+  const MAX = single ? 3.4028234663852886e38 : Number.MAX_VALUE, MIN = single ? 1.1754943508222875e-38 : 2.2250738585072014e-308;
+  const EPS = single ? 1.1920928955078125e-7 : Number.EPSILON, MANT = single ? 24 : 53;
+  let scale = 0;
+  if (ax > MAX / 2) (scale = -1), (ax = ax / 2), (ay = ay >= MIN * 2 ? ay / 2 : 0);
+  else if (ax < MIN && ay < MIN) (scale = MANT), (ax = ax * 2 ** MANT), (ay = ay * 2 ** MANT);
+  const lg1p = (v: number) => r(glibcLog1p(v)) / 2;
+  if (ax === 1 && scale === 0) return lg1p(r(ay * ay));
+  if (ax > 1 && ax < 2 && ay < 1 && scale === 0) {
+    let d2m1 = r((ax - 1) * (ax + 1));
+    if (ay >= EPS) d2m1 = r(d2m1 + r(ay * ay));
+    return lg1p(d2m1);
+  }
+  if (ax < 1 && ax >= 0.5 && ay < EPS / 2 && scale === 0) return lg1p(r((ax - 1) * (ax + 1)));
+  if (ax < 1 && ax >= 0.5 && scale === 0 && r(r(ax * ax) + r(ay * ay)) >= 0.5) return lg1p(single ? f32((ax - 1) * (ax + 1) + ay * ay) : x2y2m1(ax, ay));
+  return r(glibcLog(single ? f32(FD.v8hypot(ax, ay)) : FD.v8hypot(ax, ay))) - scale * (single ? f32(Math.LN2) : Math.LN2);
+}
+// x^2 + y^2 - 1 as glibc's __x2y2m1: the five exact parts summed smallest first, each carry kept (add_split)
+function x2y2m1(x: number, y: number): number {
+  const [xh, xl] = twoProd(x, x), [yh, yl] = twoProd(y, y);
+  const v = [xl, xh, yl, yh, -1];
+  const byAbs = (p: number, q: number) => Math.abs(p) - Math.abs(q);
+  v.sort(byAbs);
+  for (let i = 0; i <= 3; i++) {
+    const hi = v[i + 1] + v[i], lo = v[i + 1] - hi + v[i];
+    v[i + 1] = hi;
+    v[i] = lo;
+    const tail = v.slice(i + 1).sort(byAbs);
+    for (let k = 0; k < tail.length; k++) v[i + 1 + k] = tail[k];
+  }
+  return v[4] + v[3] + v[2] + v[1] + v[0];
+}
+// glibc's cexpf of a finite x + i*y (s_cexp_template.c in float): sincosf, a real part past 88 scaled down by
+// exp(88) once or twice, FLT_MAX times the cosine and sine past that, else expf(x) times them
+function cexpf(x: number, y: number): [number, number] {
+  const t = 88;
+  let s = y, c = 1;
+  if (Math.abs(y) > 1.1754943508222875e-38) (s = f32(FD.sin(y))), (c = f32(FD.cos(y)));
+  if (x > t) {
+    const et = f32(glibcExp(t));
+    x = f32(x - t), s = f32(s * et), c = f32(c * et);
+    if (x > t) (x = f32(x - t)), (s = f32(s * et)), (c = f32(c * et));
+  }
+  if (x > t) return [f32(3.4028234663852886e38 * c), f32(3.4028234663852886e38 * s)];
+  const ev = f32(glibcExp(x));
+  return [f32(ev * c), f32(ev * s)];
 }
 // (copysign of a magnitude, a NaN's sign taken as positive)
 const csign = (m: number, s: number) => (s < 0 || Object.is(s, -0) ? -Math.abs(m) : Math.abs(m));
@@ -2303,7 +2363,7 @@ function cexpSpecial(x: number, y: number): [number, number] {
   return x < 0 ? [0, csign(0, y)] : [Infinity, NaN];
 }
 // (complex64 scalar math's kernels, by ufunc: those whose formula takes more than one rounding; a power other than
-// a small integer one is NumPy's cpowf, computed here as cpow's in double, rounded once)
+// a small integer one is NumPy's cpowf, computed here in float as glibc's, cpow's single)
 const C32: Record<string, CBin> = {
   multiply: cmul32,
   true_divide: cdiv32,
