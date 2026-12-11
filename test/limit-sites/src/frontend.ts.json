@@ -1,0 +1,12 @@
+{
+ "src/frontend.ts :: rawTree :: export function rawTree(source: string, filename: string, mode: \"exec\" | \"eval\", intMaxStrDigits = 0): any { #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own SyntaxError for a decimal literal past sys.get_int_max_str_digits(), as its parser raises it in ast.parse (passed to pyparse, which applies it as it reads the literal): the user's setting (0 for none), CPython's check of its input, not a Sagebrush limit"
+ },
+ "src/frontend.ts :: rawTree :: return pyparse(source, mode, { intMaxStrDigits }); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython's own SyntaxError for a decimal literal past sys.get_int_max_str_digits(), as its parser raises it in ast.parse (passed to pyparse, which applies it as it reads the literal): the user's setting (0 for none), CPython's check of its input, not a Sagebrush limit"
+ }
+}

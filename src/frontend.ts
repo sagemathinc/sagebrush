@@ -33,10 +33,11 @@ const CMP: Record<string, string> = {
   Eq: "==", NotEq: "!=", Lt: "<", LtE: "<=", Gt: ">", GtE: ">=", Is: "is", IsNot: "is not", In: "in", NotIn: "not in",
 };
 
-/** CPython's own AST of `source` (pyparse's tree, as ast.parse gives it, no Sage syntax), or its PySyntaxError. */
-export function rawTree(source: string, filename: string, mode: "exec" | "eval"): any {
+/** CPython's own AST of `source` (pyparse's tree, as ast.parse gives it, no Sage syntax), or its PySyntaxError;
+ *  intMaxStrDigits: sys.get_int_max_str_digits(), the limit on a decimal int literal's digits. */
+export function rawTree(source: string, filename: string, mode: "exec" | "eval", intMaxStrDigits = 0): any {
   try {
-    return pyparse(source, mode, {});
+    return pyparse(source, mode, { intMaxStrDigits });
   } catch (e) {
     if (e instanceof PegenError) {
       const i = e.info;

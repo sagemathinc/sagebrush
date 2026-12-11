@@ -21,6 +21,7 @@ import { INTR, INTR_GRADING } from "./runtime/interrupt";
 import { listingEpoch } from "./runtime/listing-epoch";
 import { classCellReport, endsWithSemicolon } from "./magic-syntax";
 import { sha256Hex } from "./runtime/sha256";
+import { intDigits } from "./runtime/format";
 
 const builtinNames = new Set(Object.keys(R.builtins));
 
@@ -528,7 +529,7 @@ R.loader.resourceNames = (dir: string): string[] | null => {
 // CPython's AST of `src` as Python values (lib/ast.py's literal_eval), or its SyntaxError
 R.loader.astTree = (src: string, filename: string, mode: "exec" | "eval") => {
   try {
-    return astValue(rawTree(src, filename, mode));
+    return astValue(rawTree(src, filename, mode, intDigits.max));
   } catch (e) {
     if (e instanceof PySyntaxError) throw syntaxError(e);
     throw e;

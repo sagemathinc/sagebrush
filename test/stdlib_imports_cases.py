@@ -209,3 +209,30 @@ for mode in ("rb", "r"):
     print(mode, f.readable(), f.writable())
     show("write " + mode, lambda: f.write(b"x" if mode == "rb" else "x"))
     f.close()
+print("== digit limit before a later syntax error (#6549)")
+# (CPython's parser converts a decimal literal as it reads it: one past the limit is the error, ahead of a syntax error
+# after it, unless the parser never reaches it or a tokenizer error later in the source takes priority)
+sys.set_int_max_str_digits(640)
+N = "1" * 641
+for label, src, where in [("plus space", N + " + ", 1), ("plus", N + " +", 1), ("plus next line", N + "\n+", 1),
+                          ("name", "x " + N, 1), ("open paren", "(" + N, 1), ("call", "f(" + N + ",", 1),
+                          ("list", "[1, " + N + ", ", 1), ("dict", "{" + N + ": 1", 1), ("dollar", N + " $", 1),
+                          ("after str", "'a' " + N, 1), ("fstring", "f'{" + N + "}' +", 1), ("neg", "-" + N + " +", 1),
+                          ("underscores", "1_" + N + " +", 1), ("two", N + " " + N, 1), ("not", "not " + N + " +", 1),
+                          ("closed paren", "(1,\n" + N + " +\n)", 1), ("paren line", "(" + N + ",\n2\n", 1),
+                          ("assign", "x = " + N, 1), ("second line", "1\n" + N, 1), ("unmatched", N + " ]", 1),
+                          ("unterminated", N + " 'a", 1), ("never closed", "(1,\n" + N + "\n", 1),
+                          ("zeros", "0" * 641 + " +", 0), ("hex", "0x" + N + " +", 0), ("float", N + ".5 +", 0),
+                          ("imaginary", N + "j +", 0)]:
+    try:
+        print(label, "->", repr(ast.literal_eval(src)))
+    except SyntaxError as e:
+        print(label, "!", e.msg[:60], *((e.lineno, e.offset, repr(e.text[:3]), e.end_lineno, e.end_offset) if where else ()))
+show("zeros ok", lambda: ast.literal_eval("0" * 641))
+sys.set_int_max_str_digits(0)
+show("no limit", lambda: ast.literal_eval("1" * 5000) > 0)
+try:
+    ast.literal_eval("1" * 5000 + " +")
+except SyntaxError as e:
+    print("no limit plus !", e.msg)
+sys.set_int_max_str_digits(4300)
