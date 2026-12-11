@@ -66,6 +66,38 @@
    "new": "(self, label, *, loc=, labelpad=, **kw=)",
    "reason": "Matplotlib's own Colorbar.set_label signature (3.11.1, inspect.signature: (self, label, *, loc=None, **kwargs)): the label is required, so cb.set_label() is Matplotlib's TypeError instead of silently clearing the label (#5031); loc is keyword-only and checked along the long axis (#5032); labelpad is one of Matplotlib's **kwargs (the axis label's), so a positional labelpad, cb.set_label('v', 10), is refused as Matplotlib refuses it.",
    "pr": 5064
+  },
+  {
+   "name": "matplotlib.pyplot.Axes.fill_between",
+   "old": "(self, x, y1, y2=, alpha=, color=, label=, where=, **kw=)",
+   "new": "(self, x, y1, y2=, alpha=, color=, label=, where=, interpolate=, step=, **kw=)",
+   "upstream": "matplotlib 3.11.1",
+   "reason": "Matplotlib 3.11.1's own fill_between parameters (Axes.fill_between: interpolate, step): a call that passed them before had them swallowed by **kw and ignored, drawing the plain polygon (the Codex audit B1574, P1 items 2 and 3, silently wrong); they now mean what they mean in matplotlib. Every other call keeps its meaning.",
+   "pr": 12261
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.Axes3D.fill_between",
+   "old": "(self, x, y1, y2=, alpha=, color=, label=, where=, **kw=)",
+   "new": "(self, x, y1, y2=, alpha=, color=, label=, where=, interpolate=, step=, **kw=)",
+   "upstream": "matplotlib 3.11.1",
+   "reason": "Matplotlib 3.11.1's own fill_between parameters (Axes.fill_between: interpolate, step): a call that passed them before had them swallowed by **kw and ignored, drawing the plain polygon (the Codex audit B1574, P1 items 2 and 3, silently wrong); they now mean what they mean in matplotlib. Every other call keeps its meaning.",
+   "pr": 12261
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.fill_between",
+   "old": "(self, x, y1, y2=, alpha=, color=, label=, where=, **kw=)",
+   "new": "(self, x, y1, y2=, alpha=, color=, label=, where=, interpolate=, step=, **kw=)",
+   "upstream": "matplotlib 3.11.1",
+   "reason": "Matplotlib 3.11.1's own fill_between parameters (Axes.fill_between: interpolate, step): a call that passed them before had them swallowed by **kw and ignored, drawing the plain polygon (the Codex audit B1574, P1 items 2 and 3, silently wrong); they now mean what they mean in matplotlib. Every other call keeps its meaning.",
+   "pr": 12261
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes3D.fill_between",
+   "old": "(self, x, y1, y2=, alpha=, color=, label=, where=, **kw=)",
+   "new": "(self, x, y1, y2=, alpha=, color=, label=, where=, interpolate=, step=, **kw=)",
+   "upstream": "matplotlib 3.11.1",
+   "reason": "Matplotlib 3.11.1's own fill_between parameters (Axes.fill_between: interpolate, step): a call that passed them before had them swallowed by **kw and ignored, drawing the plain polygon (the Codex audit B1574, P1 items 2 and 3, silently wrong); they now mean what they mean in matplotlib. Every other call keeps its meaning.",
+   "pr": 12261
   }
  ]
 }
