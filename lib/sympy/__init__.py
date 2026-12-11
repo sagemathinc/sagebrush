@@ -1412,9 +1412,20 @@ class Rational(Expr, metaclass=_ABCMeta):
     numerator = p
     denominator = q
 
-    def __reduce__(self):
-        # (copied and pickled as its p and q, as SymPy's: __new__ needs them)
-        return (type(self), (self.p, self.q))
+    # (copied and pickled as SymPy's: rebuilt by __new__ from __getnewargs__, its p and q unless a subclass says
+    # otherwise, and then given __getstate__'s state, a subclass's __dict__ or its own __getstate__'s; pickle
+    # protocols 0 and 1, which would rebuild it without __new__, are refused, as there)
+
+    def __getnewargs__(self):
+        return (self.p, self.q)
+
+    def __getstate__(self):
+        return getattr(self, "__dict__", None) or None
+
+    def __reduce_ex__(self, protocol):
+        if protocol < 2:
+            raise NotImplementedError("Rational is pickled with protocol 2 or later, as SymPy's")
+        return object.__reduce_ex__(self, protocol)
 
 
 # (an Integer is a Rational too, as SymPy's Integer is a subclass of its Rational; Integer here is an int, so it

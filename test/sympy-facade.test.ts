@@ -656,6 +656,60 @@ print(isinstance(s, S), type(s).__name__, s, isinstance(s, Rational), isinstance
   ].join("\n"));
 });
 
+test("sympy: copying or pickling a Rational subclass keeps its state and __getnewargs__, and pickle protocols 0 and 1 are refused, as SymPy 1.14 (#5172)", () => {
+  const out = py(`
+import copy, pickle
+from sympy import Rational
+
+def trip(x):
+    return [copy.copy(x), copy.deepcopy(x)] + [pickle.loads(pickle.dumps(x, protocol=k)) for k in (2, 3, 4, 5)]
+
+class Labeled(Rational):
+    def __getstate__(self):
+        return {"label": self.label}
+    def __setstate__(self, state):
+        self.label = state["label"]
+x = Labeled(2, 3); x.label = "units"
+print([(type(y).__name__, y, getattr(y, "label", None)) for y in trip(x)])
+class Plain(Rational):
+    pass
+y = Plain(2, 3); y.tag = 7
+print([(type(z).__name__, z, getattr(z, "tag", None)) for z in trip(y)])
+class NewArgs(Rational):
+    def __new__(cls, p, q, unit="m"):
+        o = Rational.__new__(cls, p, q)
+        o.unit = unit
+        return o
+    def __getnewargs__(self):
+        return (self.p, self.q, self.unit)
+print([(type(z).__name__, z, getattr(z, "unit", None)) for z in trip(NewArgs(2, 3, "kg"))])
+class Red(Rational):
+    def __reduce__(self):
+        return (Rational, (1, 7))
+class Sl(Rational):
+    __slots__ = ("u",)
+print([(type(z).__name__, z) for z in trip(Red(2, 3)) + trip(Sl(-2, 3))])
+r = Rational(4, 9)
+l = pickle.loads(pickle.dumps([r, r, {"k": r}], 5))
+print(l, l[0] is l[1], l[0] is l[2]["k"], Rational(2, 3).__getstate__())
+for k in (0, 1):
+    try:
+        print(k, pickle.loads(pickle.dumps(Rational(2, 3), protocol=k)))
+    except Exception as e:
+        print(k, type(e).__name__)
+`);
+  assert.equal(out, [
+    "[('Labeled', 2/3, 'units'), ('Labeled', 2/3, 'units'), ('Labeled', 2/3, 'units'), ('Labeled', 2/3, 'units'), ('Labeled', 2/3, 'units'), ('Labeled', 2/3, 'units')]",
+    "[('Plain', 2/3, 7), ('Plain', 2/3, 7), ('Plain', 2/3, 7), ('Plain', 2/3, 7), ('Plain', 2/3, 7), ('Plain', 2/3, 7)]",
+    "[('NewArgs', 2/3, 'kg'), ('NewArgs', 2/3, 'kg'), ('NewArgs', 2/3, 'kg'), ('NewArgs', 2/3, 'kg'), ('NewArgs', 2/3, 'kg'), ('NewArgs', 2/3, 'kg')]",
+    "[('Rational', 1/7), ('Rational', 1/7), ('Rational', 1/7), ('Rational', 1/7), ('Rational', 1/7), ('Rational', 1/7), ('Sl', -2/3), ('Sl', -2/3), ('Sl', -2/3), ('Sl', -2/3), ('Sl', -2/3), ('Sl', -2/3)]",
+    "[4/9, 4/9, {'k': 4/9}] True True None",
+    "0 NotImplementedError",
+    "1 NotImplementedError",
+    "",
+  ].join("\n"));
+});
+
 test("sympy: sympify of a string (numbers, symbols, + - * / ** ^, parentheses; rational=True) and comparisons of numbers, as SymPy 1.14", () => {
   const out = py(`
 from sympy import sympify, Rational, Float, Integer, Symbol, diff
