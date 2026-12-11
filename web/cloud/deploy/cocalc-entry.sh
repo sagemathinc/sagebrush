@@ -5,17 +5,25 @@
 #   prod: sagebrush-cocalc-entry, the .com content root's wildcard route (wrangler's top level), the PROD Worker token.
 # The Worker's name and its route's zone id are wrangler.jsonc's, read by entry-config.mjs (which refuses a placeholder).
 #   cocalc-entry.sh preflight <dev|prod>   the token sees the Worker (it must already exist: the DEV token is scoped to
-#                                          named Workers) and the zone's Workers routes, and no other Worker holds the
-#                                          route; reads only, per Worker and per zone (no account-wide list, no zone
-#                                          lookup by name: the tokens have neither); nothing is changed
+#                                          named Workers) and its service, and the zone's Workers routes, and no route
+#                                          but the Worker's own would serve its hosts; for a Worker last deployed from
+#                                          the dashboard, every read wrangler makes to compare its dashboard config;
+#                                          reads only, per Worker and per zone (no zone lookup by name: the tokens
+#                                          can't), save that one listing of the account's custom domains for this
+#                                          Worker, which wrangler itself makes; nothing is changed
 #   cocalc-entry.sh deploy <dev|prod>      wrangler deploy (from web/cocalc-entry-worker's lockfile), non-interactive,
-#                                          its log scanned for the token before a line is printed
-#   cocalc-entry.sh smoke <dev|prod>       the deployed Worker answers as worker.mjs does (no credential)
+#                                          its log scanned for the token before a line is printed; then the route must
+#                                          be this Worker's (a read can't prove a route write in the preflight)
+#   cocalc-entry.sh smoke <dev|prod>       the deployed Worker serves this run's build (version.json names GITHUB_SHA)
+#                                          and answers as worker.mjs does (no credential)
 # What the deploy touches (wrangler 4.155.0, workers_dev and preview_urls false, routes by zone_id, the account given):
 # only this Worker's own script endpoints (its service, deployments, assets upload session, versions, script, its
 # workers.dev subdomain switch and its routes) and, when the script routes call is refused, the zone's Workers routes;
-# the assets themselves go with the session's own upload token.  No Worker is created by the preflight, and no other
-# Worker or account setting is read or written.
+# the assets themselves go with the session's own upload token.  For a Worker last deployed from the dashboard,
+# wrangler first reads that config to compare (its bindings, routes, subdomain, schedules, service environment, and
+# the account's custom domains filtered to this Worker); a refusal of any of those stops wrangler before it uploads,
+# so the preflight makes the same reads first.  No Worker is created by the preflight, and no other Worker or account
+# setting is written.
 # The token is read from CLOUDFLARE_API_TOKEN (and the account from CLOUDFLARE_ACCOUNT_ID); it is never printed, and
 # never on a command line: curl reads its Authorization header from standard input.
 set -uo pipefail
@@ -50,31 +58,64 @@ missing_worker() {
   fi
 }
 
+# a refusal that isn't about scope (a rate limit, Cloudflare's own trouble): no owner's step, try again
+transient() { [ "$1" = 429 ] || [ "${1:0:1}" = 5 ] || [ "$1" = 000 ]; }
+# the zone's Workers routes, checked by entry-config.mjs (routeProblems); $1 is --deployed after the deploy
+routes_check() {
+  local code
+  code=$(cfget "/zones/$ZONE_ID/workers/routes") || { echo "the Cloudflare API can't be reached"; return 1; }
+  okbody "$code" || { echo "the $WHO token can't list the Workers routes of the zone $ZONE ($ZONE_ID) (HTTP $code, $(cferrors))"; return 1; }
+  node web/cloud/deploy/entry-config.mjs routes "$TARGET" "$T/body" "$@"
+}
+
 preflight() {
   [ -n "${CLOUDFLARE_API_TOKEN:-}" ] || die "no token in CLOUDFLARE_API_TOKEN (is the $SECRET secret set in the job's environment?)"
   [[ "${CLOUDFLARE_ACCOUNT_ID:-}" =~ ^[0-9a-f]{32}$ ]] || die "CLOUDFLARE_ACCOUNT_ID isn't an account id (the repository variable). Nothing was deployed."
-  local code other
+  local code why env from u A=/accounts/$CLOUDFLARE_ACCOUNT_ID/workers
   # (the Worker itself, by name: the deploy updates it and creates nothing)
-  code=$(cfget "/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$WORKER/settings") || die "the Cloudflare API can't be reached. Nothing was deployed."
+  code=$(cfget "$A/scripts/$WORKER/settings") || die "the Cloudflare API can't be reached. Nothing was deployed."
+  ! transient "$code" || die "Cloudflare answered HTTP $code reading the Worker $WORKER (a rate limit or Cloudflare's own trouble, not a scope): try again later. Nothing was deployed. ($(cferrors))"
   okbody "$code" || die "$(missing_worker) (HTTP $code, $(cferrors))"
   echo "preflight ok: the token sees the Worker $WORKER"
-  # (the zone's Workers routes, by the zone id in wrangler.jsonc: what the deploy writes the wildcard route into)
-  code=$(cfget "/zones/$ZONE_ID/workers/routes") || die "the Cloudflare API can't be reached. Nothing was deployed."
-  okbody "$code" || die "The $WHO token can't list the Workers routes of the zone $ZONE ($ZONE_ID): give the $SECRET token Zone / Workers Routes: Edit on $ZONE, and check that zone id in $DIR/wrangler.jsonc. Nothing was deployed. (HTTP $code, $(cferrors))"
-  echo "preflight ok: the token lists the Workers routes of $ZONE ($(jq '.result | length' "$T/body") routes)"
-  other=$(jq -r --arg p "$PATTERN" --arg w "$WORKER" '[.result[] | select(.pattern == $p and (.script // "") != $w) | (.script // "(none)")] | join(", ")' "$T/body")
-  [ -z "$other" ] || die "The route $PATTERN on $ZONE is held by another Worker ($other), not $WORKER. Nothing was deployed."
-  echo "preflight ok: the route $PATTERN is free or already $WORKER's"
+  # (the Worker's service, as wrangler 4.155.0 reads it before an upload. A Worker last deployed from the dashboard (the
+  # placeholder) makes wrangler read its dashboard config to compare (download-worker-config.ts, fetchWorkerConfig):
+  # six reads, one of them the account's custom-domain list for this Worker, and any refusal there stops wrangler
+  # before it uploads. The same six reads here, so a scope gap stops the run before anything is deployed)
+  code=$(cfget "$A/services/$WORKER") || die "the Cloudflare API can't be reached. Nothing was deployed."
+  okbody "$code" || die "The $WHO token can't read the Worker $WORKER's service ($A/services/$WORKER), which wrangler reads before every upload. Nothing was deployed. (HTTP $code, $(cferrors))"
+  env=$(jq -r '.result.default_environment.environment // "production"' "$T/body")
+  from=$(jq -r '.result.default_environment.script.last_deployed_from // ""' "$T/body")
+  if [ "$from" = dash ]; then
+    for u in "$A/services/$WORKER/environments/$env/bindings" "$A/services/$WORKER/environments/$env/routes?show_zonename=true" \
+      "$A/domains/records?page=0&per_page=5&service=$WORKER&environment=$env" "$A/services/$WORKER/environments/$env/subdomain" \
+      "$A/services/$WORKER/environments/$env" "$A/scripts/$WORKER/schedules"; do
+      code=$(cfget "$u") || die "the Cloudflare API can't be reached. Nothing was deployed."
+      okbody "$code" || die "The Worker $WORKER was last deployed from the dashboard (the placeholder), so wrangler reads its dashboard config before uploading, the account's list of Workers custom domains for it among them, and the $WHO token is refused $u (HTTP $code, $(cferrors)). Give the $SECRET token that read (Workers Scripts: Read on the account covers the custom domains list), or deploy the Worker once from a person's machine with wrangler (it is then no longer last deployed from the dashboard). Nothing was deployed."
+    done
+    echo "preflight ok: the Worker was last deployed from the dashboard, and the token reads everything wrangler compares it with"
+  fi
+  # (the zone's Workers routes, by the zone id in wrangler.jsonc: what the deploy writes the wildcard route into. A read
+  # can't prove the token may WRITE a route; the deploy step checks the route after wrangler and fails loudly if it
+  # isn't this Worker's)
+  why=$(routes_check) && echo "preflight ok: the route $PATTERN is free or already $WORKER's, and no other route on $ZONE would serve its hosts" && return 0
+  case "$why" in
+    *"can't list"*) die "The $WHO token can't list the Workers routes of the zone $ZONE ($ZONE_ID): give the $SECRET token Zone / Workers Routes: Edit on $ZONE, and check that zone id in $DIR/wrangler.jsonc. Nothing was deployed. ($why)" ;;
+    *) die "$why. Nothing was deployed." ;;
+  esac
 }
 
 deploy() {
   [ -f web/dist-cocalc/index.html ] || die "no web/dist-cocalc/index.html: the build's assets aren't here"
   [ -x "$DIR/node_modules/.bin/wrangler" ] || die "no wrangler in $DIR/node_modules (npm ci --ignore-scripts there first)"
-  local log=$T/deploy.log rc=0
+  local log=$T/deploy.log rc=0 why
   (cd "$DIR" && CI=true ./node_modules/.bin/wrangler deploy "$ENV_ARG" --message "${DEPLOY_MESSAGE:-cloud-entry}" < /dev/null) > "$log" 2>&1 || rc=$?
   node web/cloud/deploy/scan-log.mjs "$log" || die "the deploy's log was withheld (it held the token)"
   tail -n 40 "$log"
+  # (wrangler activates the new version before it writes the route, so a refused route write leaves that version live
+  # but served nowhere (workers_dev and preview_urls are off) until the route is this Worker's: said here, loudly)
+  why=$(routes_check --deployed) || die "after wrangler (exit $rc): $why. The Worker's new version may be uploaded and active, but it serves no host until the route is its: give the $SECRET token Zone / Workers Routes: Edit on $ZONE and dispatch again."
   [ "$rc" = 0 ] || die "wrangler deploy of $WORKER failed (exit $rc)"
+  echo "deploy ok: the route $PATTERN is $WORKER's"
 }
 
 # smoke: every check passes in one round, or another round after a pause (the route's propagation), up to 12 rounds
@@ -88,13 +129,23 @@ probe() { # <method> <url> <status> <text the body must contain> [<header line t
   echo "smoke not yet: $1 $2 answered $code, wanted $3 with \"$4\"${5:+ and a header $5}: $(head -c 120 "$T/b" | tr '\n' ' ')"
   return 1
 }
+# the served build's /version.json names this run's commit (web/build.ts writes it, never cached; the entry keeps it)
+served_commit() {
+  local code
+  code=$(curl -sS --max-time 20 -o "$T/v" -w '%{http_code}' "$1" 2>/dev/null) || code=000
+  if [ "$code" = 200 ] && jq -e --arg s "$GITHUB_SHA" '.core == $s' "$T/v" > /dev/null 2>&1; then echo "smoke ok: $1 is $GITHUB_SHA"; return 0; fi
+  echo "smoke not yet: $1 answered $code, wanted this run's commit $GITHUB_SHA: $(head -c 120 "$T/v" | tr '\n' ' ')"
+  return 1
+}
 smoke() {
   local good=https://p-$K.$ZONE/ i
   [[ "p-$K.$ZONE" =~ ^p-[a-z2-7]{26}\.sagebrushusercontent\.(com|dev)$ ]] || die "the smoke's project host isn't one worker.mjs serves"
+  [[ "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] || die "no commit in GITHUB_SHA: the smoke can't tell this run's build from an earlier one"
   for i in $(seq 1 "${SMOKE_ROUNDS:-12}"); do
-    # (a project origin: the entry's notebook page with the build's headers; any other name on the zone: the Worker's
-    # own 404, no-store; a POST to a project origin: its 405)
-    if probe GET "$good" 200 "$ENTRY_META" "^x-frame-options: *DENY *$" &&
+    # (the served build is this run's commit; a project origin: the entry's notebook page with the build's headers; any
+    # other name on the zone: the Worker's own 404, no-store; a POST to a project origin: its 405)
+    if served_commit "${good}version.json" &&
+      probe GET "$good" 200 "$ENTRY_META" "^x-frame-options: *DENY *$" &&
       probe GET "https://p-check.$ZONE/" 404 "not found" "^cache-control: *no-store *$" &&
       probe POST "$good" 405 "method not allowed"; then
       echo "smoke passed: $WORKER on $ZONE (round $i)"; return 0

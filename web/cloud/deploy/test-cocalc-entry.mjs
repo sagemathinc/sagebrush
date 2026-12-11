@@ -41,25 +41,58 @@ test("entry-config.mjs: the targets, and a placeholder, a zone_name, a renamed W
 
 // A fake curl: answers by URL from the scenario in $SCEN; records its argv (never the token) and the URLs it was sent
 // an Authorization header for on stdin.
+const SHA = "0123456789abcdef0123456789abcdef01234567";
+const P26 = "p-" + "a".repeat(26);
 const FAKE_CURL = `#!/bin/bash
 out=; hdr=; m=GET; url=; stdin=
 printf '%s\\n' "$*" >> "$LOG.argv"
 while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift;; -D) hdr=$2; shift;; -X) m=$2; shift;; -H) [ "$2" = @- ] && stdin=1; shift;; -w|--max-time) shift;; -*) ;; *) url=$1;; esac; shift; done
 if [ -n "$stdin" ]; then a=$(cat); [ "$a" = "Authorization: Bearer $CLOUDFLARE_API_TOKEN" ] && echo "$url" >> "$LOG.authed"; fi
 ans() { printf '%s' "$2" > "$out"; [ -z "$hdr" ] || printf '%b' "$3" > "$hdr"; printf '%s' "$1"; }
+mine='{"success":true,"result":[{"pattern":"*.sagebrushusercontent.dev/*","script":"sagebrush-cocalc-entry-dev"},{"pattern":"*.sagebrushusercontent.com/*","script":"sagebrush-cocalc-entry"},{"pattern":"files.sagebrushusercontent.dev/*","script":"sagebrush-files-dev"}]}'
+denied='{"success":false,"errors":[{"code":10000,"message":"Authentication error"}]}'
 case "$SCEN:$url" in
-  noscript403:*/workers/scripts/*/settings) ans 403 '{"success":false,"errors":[{"code":10000,"message":"Authentication error"}]}' ;;
+  noscript403:*/workers/scripts/*/settings) ans 403 "$denied" ;;
   noscript404:*/workers/scripts/*/settings) ans 404 '{"success":false,"errors":[{"code":10007,"message":"workers.api.error.script_not_found"}]}' ;;
+  ratelimited:*/workers/scripts/*/settings) ans 429 '{"success":false,"errors":[{"code":971,"message":"Please wait and consider throttling your request speed"}]}' ;;
   *:*/workers/scripts/*/settings) ans 200 '{"success":true,"result":{}}' ;;
-  noroutes:*/workers/routes) ans 403 '{"success":false,"errors":[{"code":10000,"message":"Authentication error"}]}' ;;
+  dash*:*/workers/services/*/environments/production/bindings) ans 200 '{"success":true,"result":[]}' ;;
+  dash*:*/workers/services/*/environments/production/routes?show_zonename=true) ans 200 '{"success":true,"result":[]}' ;;
+  dash*:*/workers/services/*/environments/production/subdomain) ans 200 '{"success":true,"result":{"enabled":false}}' ;;
+  dash*:*/workers/services/*/environments/production) ans 200 '{"success":true,"result":{"script":{}}}' ;;
+  dash*:*/workers/scripts/*/schedules) ans 200 '{"success":true,"result":{"schedules":[]}}' ;;
+  dashdenied:*/workers/domains/records?*) ans 403 "$denied" ;;
+  dash*:*/workers/domains/records?*) ans 200 '{"success":true,"result":[]}' ;;
+  dash*:*/workers/services/*) ans 200 '{"success":true,"result":{"default_environment":{"environment":"production","script":{"last_deployed_from":"dash"}}}}' ;;
+  *:*/workers/services/*) ans 200 '{"success":true,"result":{"default_environment":{"environment":"production","script":{"last_deployed_from":"wrangler"}}}}' ;;
+  noroutes:*/workers/routes) ans 403 "$denied" ;;
   taken:*/workers/routes) ans 200 '{"success":true,"result":[{"pattern":"*.sagebrushusercontent.dev/*","script":"someone-else"}]}' ;;
-  *:*/workers/routes) ans 200 '{"success":true,"result":[{"pattern":"*.sagebrushusercontent.dev/*","script":"sagebrush-cocalc-entry-dev"}]}' ;;
+  casetaken:*/workers/routes) ans 200 '{"success":true,"result":[{"pattern":"*.SagebrushUserContent.dev/*","script":"someone-else"}]}' ;;
+  widetaken:*/workers/routes) ans 200 '{"success":true,"result":[{"pattern":"*sagebrushusercontent.dev/*","script":"someone-else"}]}' ;;
+  projecttaken:*/workers/routes) ans 200 '{"success":true,"result":[{"pattern":"https://${P26}.sagebrushusercontent.dev/x*","script":"someone-else"}]}' ;;
+  disabled:*/workers/routes) ans 200 '{"success":true,"result":[{"pattern":"${P26}.sagebrushusercontent.dev/*"}]}' ;;
+  nullroutes:*/workers/routes) ans 200 '{"success":true,"result":null}' ;;
+  noroute:*/workers/routes|routedenied:*/workers/routes) ans 200 '{"success":true,"result":[]}' ;;
+  *:*/workers/routes) ans 200 "$mine" ;;
   *:https://p-check.*) ans 404 'not found' 'HTTP/2 404\\r\\ncache-control: no-store\\r\\n' ;;
+  oldversion:https://p-*/version.json) ans 200 '{"core": "fedcba9876543210fedcba9876543210fedcba98"}' 'HTTP/2 200\\r\\n' ;;
+  *:https://p-*/version.json) ans 200 "{\\"core\\": \\"$EXPECT\\", \\"built\\": \\"x\\"}" 'HTTP/2 200\\r\\n' ;;
   oldpage:https://p-*) ans 200 '<!doctype html><head>' 'HTTP/2 200\\r\\nx-frame-options: DENY\\r\\n' ;;
+  noxfo:https://p-*) if [ "$m" = POST ]; then ans 405 'method not allowed' 'HTTP/2 405\\r\\n'; else ans 200 '<head>
+<meta name="sagebrush-entry" content="cocalc">' 'HTTP/2 200\\r\\nx-frame-options: SAMEORIGIN\\r\\n'; fi ;;
   *:https://p-*) if [ "$m" = POST ]; then ans 405 'method not allowed' 'HTTP/2 405\\r\\n'; else ans 200 '<head>
 <meta name="sagebrush-entry" content="cocalc">' 'HTTP/2 200\\r\\nX-Frame-Options: DENY\\r\\n'; fi ;;
   *) echo "fake curl: unexpected $url" >&2; exit 7 ;;
 esac
+`;
+// A fake wrangler: what the deploy step runs (web/cocalc-entry-worker/node_modules/.bin/wrangler)
+const FAKE_WRANGLER = `#!/bin/bash
+echo "wrangler $*"
+case "$SCEN" in
+  leak) echo "using the token $CLOUDFLARE_API_TOKEN" ;;
+  routedenied) echo "Uploaded sagebrush-cocalc-entry-dev"; echo "Authentication error [code: 10000]"; exit 1 ;;
+esac
+echo "Deployed"
 `;
 const TOKEN = "fake-token-for-the-test-0123456789";
 function tree(config = filled) {
@@ -73,12 +106,17 @@ function tree(config = filled) {
   mkdirSync(join(root, "bin"));
   writeFileSync(join(root, "bin/curl"), FAKE_CURL);
   chmodSync(join(root, "bin/curl"), 0o755);
+  mkdirSync(join(root, "web/cocalc-entry-worker/node_modules/.bin"), { recursive: true });
+  writeFileSync(join(root, "web/cocalc-entry-worker/node_modules/.bin/wrangler"), FAKE_WRANGLER);
+  chmodSync(join(root, "web/cocalc-entry-worker/node_modules/.bin/wrangler"), 0o755);
+  mkdirSync(join(root, "web/dist-cocalc"), { recursive: true });
+  writeFileSync(join(root, "web/dist-cocalc/index.html"), "<head>");
   return root;
 }
 function run(root, step, target, scen, env = {}) {
   const r = spawnSync("bash", ["web/cloud/deploy/cocalc-entry.sh", step, target], {
     cwd: root, encoding: "utf8", input: "",
-    env: { PATH: `${join(root, "bin")}:${process.env.PATH}`, HOME: root, LOG: join(root, "curl"), SCEN: scen, CLOUDFLARE_API_TOKEN: TOKEN, CLOUDFLARE_ACCOUNT_ID: ACCOUNT, SMOKE_ROUNDS: "1", SMOKE_PAUSE: "0", ...env },
+    env: { PATH: `${join(root, "bin")}:${process.env.PATH}`, HOME: root, LOG: join(root, "curl"), SCEN: scen, CLOUDFLARE_API_TOKEN: TOKEN, CLOUDFLARE_ACCOUNT_ID: ACCOUNT, SMOKE_ROUNDS: "1", SMOKE_PAUSE: "0", GITHUB_SHA: SHA, EXPECT: SHA, SCAN_NAMES: "CLOUDFLARE_API_TOKEN", ...env },
   });
   return { status: r.status, out: r.stdout + r.stderr };
 }
@@ -94,6 +132,7 @@ test("preflight: the Worker by name, the zone's routes by id, the token only on 
     // (exactly the per-Worker and per-zone reads: no account-wide list, no zone lookup by name)
     assert.deepEqual(read(join(root, "curl.authed")).trim().split("\n"), [
       `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/scripts/sagebrush-cocalc-entry-dev/settings`,
+      `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/services/sagebrush-cocalc-entry-dev`,
       `https://api.cloudflare.com/client/v4/zones/${DEV_ZONE}/workers/routes`,
     ]);
     assert.ok(!read(join(root, "curl.argv")).includes(TOKEN), "the token on a command line");
@@ -154,4 +193,123 @@ test("smoke: a project origin's entry page, the Worker's 404 for another name, 4
     assert.match(bad.out, /smoke failed: sagebrush-cocalc-entry-dev on sagebrushusercontent\.dev/);
     assert.equal(read(join(root, "curl.authed")), "", "the smoke sent a credential");
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+// ---- round 1 of the review (Dec 11 2026): each test below failed before its fix
+test("entry-config.mjs: workers_dev or preview_urls true at any level (env.dev's included) refused; JSONC strings kept whole", () => {
+  const devOn = (k) => filled.replace('"name": "sagebrush-cocalc-entry-dev",', `"name": "sagebrush-cocalc-entry-dev",\n      "${k}": true,`);
+  for (const k of ["preview_urls", "workers_dev"]) {
+    for (const t of ["dev", "prod"]) assert.throws(() => entryTarget(devOn(k), t), new RegExp(`env\\.dev's ${k}`), `${k} ${t}`);
+  }
+  assert.throws(() => entryTarget(filled.replace('"preview_urls": false', '"preview_urls": true'), "dev"), /preview_urls/);
+  assert.throws(() => entryTarget(filled.replace('"preview_urls": false,', ""), "prod"), /preview_urls/);
+  // (an explicit false under env.dev is fine)
+  assert.equal(entryTarget(filled.replace('"name": "sagebrush-cocalc-entry-dev",', '"name": "sagebrush-cocalc-entry-dev",\n      "preview_urls": false,'), "dev").worker, "sagebrush-cocalc-entry-dev");
+  assert.deepEqual(parseJsonc('{"label":"x,}","arr":[1,],}'), { label: "x,}", arr: [1] });
+});
+test("preflight: a route that would take our hosts from the Worker (another case, a wider wildcard, one project's host, a disabled route) refused; another host's route is not", () => {
+  const root = tree();
+  try {
+    for (const scen of ["casetaken", "widetaken", "projecttaken", "disabled"]) {
+      const r = run(root, "preflight", "dev", scen);
+      assert.equal(r.status, 1, `${scen}: ${r.out}`);
+      assert.match(r.out, /would serve this Worker's hosts on sagebrushusercontent\.dev.*Nothing was deployed/, scen);
+    }
+    // (files.<zone> held by another Worker: not one of ours; ok passes with it in the list)
+    assert.equal(run(root, "preflight", "dev", "ok").status, 0);
+    const n = run(root, "preflight", "dev", "nullroutes");
+    assert.equal(n.status, 1, n.out);
+    assert.match(n.out, /no list of routes/);
+    const rl = run(root, "preflight", "dev", "ratelimited");
+    assert.equal(rl.status, 1, rl.out);
+    assert.match(rl.out, /HTTP 429.*try again/);
+    assert.doesNotMatch(rl.out, /Create an empty placeholder/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+test("preflight: a Worker last deployed from the dashboard: wrangler's own reads of its dashboard config (the account's custom-domain list among them) made first, a refusal stops here", () => {
+  const root = tree();
+  try {
+    const ok = run(root, "preflight", "dev", "dashok");
+    assert.equal(ok.status, 0, ok.out);
+    const authed = read(join(root, "curl.authed"));
+    const W = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers`;
+    for (const u of [`${W}/services/sagebrush-cocalc-entry-dev/environments/production/bindings`, `${W}/services/sagebrush-cocalc-entry-dev/environments/production/routes?show_zonename=true`, `${W}/domains/records?page=0&per_page=5&service=sagebrush-cocalc-entry-dev&environment=production`, `${W}/services/sagebrush-cocalc-entry-dev/environments/production/subdomain`, `${W}/services/sagebrush-cocalc-entry-dev/environments/production`, `${W}/scripts/sagebrush-cocalc-entry-dev/schedules`]) assert.ok(authed.includes(u + "\n"), u);
+    const bad = run(root, "preflight", "dev", "dashdenied");
+    assert.equal(bad.status, 1, bad.out);
+    assert.match(bad.out, /last deployed from the dashboard.*custom domains.*Nothing was deployed/);
+    assert.doesNotMatch(bad.out, /preflight ok: the route/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+test("deploy: the log scanned before it is printed (a log holding the token withheld); the route checked after, loudly", () => {
+  const root = tree();
+  try {
+    const ok = run(root, "deploy", "dev", "ok");
+    assert.equal(ok.status, 0, ok.out);
+    assert.match(ok.out, /deploy ok: the route \*\.sagebrushusercontent\.dev\/\* is sagebrush-cocalc-entry-dev's/);
+    const leak = run(root, "deploy", "dev", "leak");
+    assert.equal(leak.status, 1, leak.out);
+    assert.ok(!leak.out.includes(TOKEN), "the token printed");
+    assert.match(leak.out, /withheld/);
+    for (const scen of ["routedenied", "noroute"]) {
+      const r = run(root, "deploy", "dev", scen);
+      assert.equal(r.status, 1, `${scen}: ${r.out}`);
+      assert.match(r.out, /::error::.*the route \*\.sagebrushusercontent\.dev\/\* isn't sagebrush-cocalc-entry-dev's.*Workers Routes: Edit/, scen);
+    }
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+test("smoke: the served build must be this run's commit (version.json), and the page must carry X-Frame-Options DENY", () => {
+  const root = tree();
+  try {
+    assert.equal(run(root, "smoke", "dev", "ok").status, 0);
+    for (const scen of ["oldversion", "noxfo"]) {
+      const r = run(root, "smoke", "dev", scen);
+      assert.equal(r.status, 1, `${scen}: ${r.out}`);
+      assert.match(r.out, /smoke failed/, scen);
+    }
+    assert.match(run(root, "smoke", "dev", "oldversion").out, new RegExp(`version\\.json.*${SHA}`));
+    const nosha = run(root, "smoke", "dev", "ok", { GITHUB_SHA: "" });
+    assert.equal(nosha.status, 1, nosha.out);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+// The evidence job's script, as cloud-entry.yml has it, on a fake gh (two pages of runs)
+const WF = readFileSync(join(repo, ".github/workflows/cloud-entry.yml"), "utf8");
+function evidenceScript(wf = WF) {
+  const lines = wf.split("\n");
+  const at = lines.indexOf("      - name: this commit's own dev run of this workflow succeeded");
+  const r = lines.indexOf("        run: |", at);
+  assert.ok(at >= 0 && r > at, "no evidence step");
+  const out = [];
+  for (let i = r + 1; i < lines.length && (lines[i].startsWith("          ") || lines[i] === ""); i++) out.push(lines[i].slice(10));
+  return out.join("\n");
+}
+const FAKE_GH = `#!/bin/bash
+printf '%s\\n' "$*" >> "$LOG.gh"
+cat "$PAGES/1.json"
+case " $* " in *" --paginate "*) cat "$PAGES/2.json" ;; esac
+`;
+const runOf = (title, branch = "master", sha = SHA) => ({ id: 1, display_title: title, head_branch: branch, head_sha: sha, event: "workflow_dispatch", status: "completed", conclusion: "success" });
+function evidence(page1, page2) {
+  const root = mkdtempSync(join(tmpdir(), "cocalc-entry-ev-"));
+  try {
+    mkdirSync(join(root, "bin")); mkdirSync(join(root, "pages"));
+    writeFileSync(join(root, "bin/gh"), FAKE_GH); chmodSync(join(root, "bin/gh"), 0o755);
+    writeFileSync(join(root, "pages/1.json"), JSON.stringify({ total_count: page1.length + page2.length, workflow_runs: page1 }));
+    writeFileSync(join(root, "pages/2.json"), JSON.stringify({ total_count: page1.length + page2.length, workflow_runs: page2 }));
+    writeFileSync(join(root, "ev.sh"), evidenceScript());
+    const r = spawnSync("bash", ["-e", join(root, "ev.sh")], { cwd: root, encoding: "utf8", env: { PATH: `${join(root, "bin")}:${process.env.PATH}`, HOME: root, LOG: join(root, "log"), PAGES: join(root, "pages"), RUNNER_TEMP: root, GH_TOKEN: "x", REPO: "o/r", SHA } });
+    return { status: r.status, out: r.stdout + r.stderr, gh: read(join(root, "log.gh")) };
+  } finally { rmSync(root, { recursive: true, force: true }); }
+}
+test("evidence: a successful same-commit dev run on master, on any page of the run list; a prod run, another branch's run, none: refused", () => {
+  const prods = Array.from({ length: 100 }, () => runOf(`cloud-entry prod ${SHA}`));
+  const ok = evidence(prods, [runOf(`cloud-entry dev ${SHA}`)]);
+  assert.equal(ok.status, 0, ok.out);
+  assert.match(ok.out, /dev evidence: 1 successful dev run/);
+  assert.match(ok.gh, new RegExp(`head_sha=${SHA}`));
+  for (const [what, runs] of [["a prod run only", [runOf(`cloud-entry prod ${SHA}`)]], ["the title without dev", [runOf(`cloud-entry ${SHA}`)]], ["another branch", [runOf(`cloud-entry dev ${SHA}`, "feature")]], ["another commit", [runOf(`cloud-entry dev ${"f".repeat(40)}`, "master", "f".repeat(40))]], ["none", []]]) {
+    const r = evidence(runs, []);
+    assert.equal(r.status, 1, `${what}: ${r.out}`);
+    assert.match(r.out, /no successful dev run of cloud-entry/, what);
+  }
 });

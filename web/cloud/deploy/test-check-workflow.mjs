@@ -732,3 +732,13 @@ test("the entry Worker's deploy: unpinned actions, kept credentials, install scr
   refusesEn(enProd("(cd web/cocalc-entry-worker && npm ci --ignore-scripts)", "(cd web/cocalc-entry-worker && npm ci)"), /npm other than npm ci --ignore-scripts/);
   refusesEn(enOnce("        run: bash web/cloud/deploy/cocalc-entry.sh smoke dev\n", "        run: bash web/cloud/deploy/cocalc-entry.sh smoke ${{ inputs.target }}\n"), /an event or input expression in a run: script/);
 });
+test("the entry Worker's deploy: no optional gate (continue-on-error, a step's if:), a queue that keeps pending runs, no tool cache, the build's commit checked", () => {
+  // (continue-on-error on the evidence step, the dev smoke step, a job: each refused, whatever its value)
+  refusesEn(enOnce("      - name: this commit's own dev run of this workflow succeeded\n", "      - name: this commit's own dev run of this workflow succeeded\n        continue-on-error: true\n"), /continue-on-error/);
+  refusesEn(enOnce("      - name: smoke (a project origin, another name, a POST)\n        run: bash web/cloud/deploy/cocalc-entry.sh smoke dev\n", "      - name: smoke (a project origin, another name, a POST)\n        continue-on-error: true\n        run: bash web/cloud/deploy/cocalc-entry.sh smoke dev\n"), /continue-on-error/);
+  refusesEn(enOnce("    timeout-minutes: 5\n", "    timeout-minutes: 5\n    continue-on-error: ${{ true }}\n"), /continue-on-error/);
+  refusesEn(enOnce("        run: bash web/cloud/deploy/cocalc-entry.sh smoke dev\n", "        if: false\n        run: bash web/cloud/deploy/cocalc-entry.sh smoke dev\n"), /a step's if:/);
+  refusesEn(enOnce("  queue: max\n", ""), /concurrency isn't group cloud-entry/);
+  refusesEn(enOnce("          no-cache: true\n", ""), /setup-bun without no-cache: true/);
+  refusesEn(enOnce('          jq -e --arg s "$GITHUB_SHA" \'.core == $s\' web/dist-cocalc/version.json\n', ""), /job build doesn't check the entry's version\.json/);
+});

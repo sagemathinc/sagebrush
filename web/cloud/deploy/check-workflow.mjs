@@ -555,7 +555,8 @@ export function checkRollback(text) {
 
 // The per-project entry Worker's deploy, cloud-entry.yml (Dec 11 2026), checked on its text:
 //   - workflow_dispatch its only trigger, with exactly the input target (a choice of exactly dev, prod; default dev);
-//     permissions: {}; its own concurrency group cloud-entry, never cancelling; no cache;
+//     permissions: {}; its own concurrency group cloud-entry, never cancelling, queue: max; no cache (setup-bun with
+//     no-cache: true); no continue-on-error anywhere and no step-level if: (no gate is optional);
 //   - its jobs exactly build, evidence, deploy-dev, deploy-prod, each on master only, on a fixed GitHub-hosted image,
 //     with a timeout; evidence only for target prod; deploy-dev only for target dev, after build; deploy-prod only for
 //     target prod, after build and evidence;
@@ -565,7 +566,8 @@ export function checkRollback(text) {
 //   - in each deploy job, its token exactly in the env of the preflight step and of the deploy step (cocalc-entry.sh
 //     preflight, then deploy, of the job's own target), as CLOUDFLARE_API_TOKEN, and the smoke after them; npm only as
 //     npm ci --ignore-scripts;
-//   - build checks wrangler.jsonc's targets first (entry-config.mjs --check: a placeholder zone id fails the run);
+//   - build checks wrangler.jsonc's targets first (entry-config.mjs --check: a placeholder zone id fails the run), and
+//     that the entry's version.json names this commit;
 //   - every action pinned by a full commit sha, every checkout with persist-credentials: false, and no event or input
 //     expression in a run: script.
 export const ENTRY_JOBS = {
@@ -587,8 +589,17 @@ export function checkEntry(text) {
   if (inputs.join() !== "target") fail(`its inputs aren't exactly target: ${inputs.join(", ") || "none"}`);
   if (!on.includes("        type: choice\n") || !on.includes("        options: [dev, prod]\n") || !on.includes("        default: dev\n")) fail("the input target isn't a choice of exactly dev, prod, default dev");
   if (!/\npermissions: \{\}\n/.test(code)) fail("the workflow's permissions aren't {}");
-  if (!/\nconcurrency:\n {2}group: cloud-entry\n {2}cancel-in-progress: false\n/.test(code)) fail("concurrency isn't group cloud-entry without cancelling");
+  if (!/\nconcurrency:\n {2}group: cloud-entry\n {2}cancel-in-progress: false\n {2}queue: max\n/.test(code)) fail("concurrency isn't group cloud-entry without cancelling, queue: max (pending runs kept, not replaced)");
   if (/actions\/cache|^\s+cache:/m.test(code)) fail("a cache");
+  // (no gate may be optional: continue-on-error on any job or step, whatever its value, or a step's own if:)
+  for (const [i, l] of lines.entries()) {
+    if (/^\s*#/.test(l)) continue;
+    if (/^\s+(?:- )?continue-on-error\s*:/.test(l)) fail(`line ${i + 1}: continue-on-error (every job and step of this deploy must succeed)`);
+    if (/^ {6,}(?:- )?if\s*:/.test(l)) fail(`line ${i + 1}: a step's if: (each step of this deploy always runs)`);
+  }
+  // (setup-bun saves and restores its downloaded bun in the actions cache unless no-cache: true)
+  const bunSteps = code.split(/\n(?= {6}- )/).filter((st) => /uses: oven-sh\/setup-bun@/.test(st));
+  for (const st of bunSteps) if (!/\n {10}no-cache: true(?:\n|$)/.test(st)) fail("setup-bun without no-cache: true (its default caches the bun executable)");
   const start = lines.indexOf("jobs:");
   if (start < 0) return [...problems, "no jobs:"];
   const jobs = {};
@@ -630,6 +641,7 @@ export function checkEntry(text) {
     }
     if (checkouts !== persistOff) fail(`job ${name}: ${checkouts} checkouts, ${persistOff} with persist-credentials: false`);
     if (name === "build" && !b.includes("        run: node web/cloud/deploy/entry-config.mjs --check")) fail("job build doesn't check wrangler.jsonc's targets (entry-config.mjs --check: no placeholder zone id)");
+    if (name === "build" && !b.includes(`          jq -e --arg s "$GITHUB_SHA" '.core == $s' web/dist-cocalc/version.json`)) fail("job build doesn't check the entry's version.json names this commit (the smoke's proof of the served build)");
     if (!want.secret) continue;
     // (the deploy job's steps: its token in exactly the preflight's and the deploy's env, in that order, the smoke after)
     const steps = [];
