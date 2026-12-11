@@ -27,6 +27,8 @@ z <- list(); names(z) <- character(0); z; names(z); names(z) <- NULL; z
 #-- list-names-assign-subassign
 x <- list(1, 2, 3); names(x)[2] <- "m"; x; x$m
 #-- data-frame-names-assign
-d <- data.frame(a = 1:2, b = 3:4); names(d) <- c("u", "v"); d; names(d) <- "u"; names(d)
+d <- data.frame(a = 1:2, b = 3:4); names(d) <- c("u", "v"); d; names(d) <- c("hello", "v"); d$he; d[["he", exact = FALSE]]; names(d[c(2, 2)]); summary(d)
+#-- data-frame-names-assign-empty-name
+d <- data.frame(a = 1, b = 2); names(d) <- c("", "b"); d; d$b; names(d[c(1, 1)]); d[[1]]
 #-- list-names-assign-too-long
 y <- list(1, 2); names(y) <- c("a", "b", "c")
