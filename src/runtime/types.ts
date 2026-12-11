@@ -1422,11 +1422,14 @@ exc("SystemExit", BaseException, (c) => {
 exc("KeyboardInterrupt", BaseException);
 exc("GeneratorExit", BaseException);
 exc("StopIteration", Exception, (c) => {
+  // (its value a field of the exception, as CPython's member descriptor: never an entry of the instance's __dict__,
+  // so `yield from` reads the stored value whatever the instance dict says)
   method(c, "__init__", (self: any, ...args: any[]) => {
     self.args = tuple(args);
-    self.value = args.length ? args[0] : null;
+    self.$value = args.length ? args[0] : null;
     return null;
   });
+  getset(c, "value", (o: any) => o.$value ?? null, (o: any, v: any) => void (o.$value = v));
 });
 exc("StopAsyncIteration", Exception);
 const ArithmeticError = exc("ArithmeticError", Exception);

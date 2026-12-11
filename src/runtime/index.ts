@@ -292,8 +292,9 @@ export function yieldFrom(x: any): any {
   if (it instanceof O.GenIter) return O.delegateTo(it.g);
   const target = it instanceof O.ProtoIter ? it.o : it;
   const plain = it instanceof O.ListIter && Array.isArray(x) && ((x as any).$cls === undefined);
+  if (plain) return new ListDelegate(it);
   // (the StopIteration's stored value, as CPython reads its value field: never a subclass's value property)
-  const stop = (e: any) => ({ done: true, value: Object.prototype.hasOwnProperty.call(e, "value") ? (e.value ?? null) : null });
+  const stop = (e: any) => ({ done: true, value: e.$value ?? null });
   const step = (f: () => any) => {
     try {
       return { done: false, value: f() };
@@ -2296,3 +2297,27 @@ Obj.hooks.callerModule = () => {
   for (const mod of M.sysModules.$m.values()) if (mod !== null && typeof mod === "object" && mod.__file__ === info.filename) return mod.__name__;
   return "__main__";
 };
+
+// `yield from` a plain list or tuple: its own iterator, which never raises, stepped directly by a small adaptor of
+// one shape. A value sent in is that iterator's missing send (AttributeError); an exception thrown in is raised at
+// the yield from, a StopIteration ending the delegation with its stored value (CLEANUP_THROW); a close just ends it
+class ListDelegate {
+  constructor(public it: any) {}
+  [Symbol.iterator]() {
+    return this;
+  }
+  next(v: any) {
+    if (v !== undefined && v !== null) Obj.raise(T.AttributeError, `'${Obj.typeName(this.it)}' object has no attribute 'send'`);
+    const r = this.it.$next();
+    return r === Obj.DONE ? { done: true, value: null } : { done: false, value: r };
+  }
+  throw(e: any) {
+    // (generator.throw's invalid arguments the TypeError they raise, the list iterator having no throw)
+    if (e?.$rawThrow?.invalid) throw Obj.markRaised(T.TypeError(e.$rawThrow.invalid));
+    if (e !== null && typeof e === "object" && Obj.isinstance(e, T.StopIteration)) return { done: true, value: e.$value ?? null };
+    throw e;
+  }
+  return(v: any) {
+    return { done: true, value: v };
+  }
+}

@@ -50,3 +50,19 @@ def thrown():
     g = delegate([1, 2]); next(g)
     return g.throw(EndP("stored"))
 show("5 value property, thrown in", thrown)
+# (final round: the stored value a field of the exception, not an instance-dict entry; vars(e)['value'] changes
+# nothing yield from returns)
+class EndM(StopIteration):
+    @property
+    def value(self): return self.args[0]
+class Meta:
+    def __iter__(self): return self
+    def __next__(self):
+        error = EndM("payload")
+        vars(error)["value"] = "metadata"
+        raise error
+def sent_list():
+    g = delegate([1, 2]); next(g)
+    try: g.send(5)
+    except AttributeError as e: return str(e)
+show("6 stored value, not instance metadata", lambda: (next(delegate(Meta())), StopIteration(5).value, 'value' in vars(StopIteration(5)), sent_list()))
