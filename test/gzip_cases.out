@@ -271,3 +271,189 @@ f9 EOFError Compressed file ended before the end-of-stream marker was reached
 (b'', True, False, b'x')
 (b'', True, False, b'rest')
 (b'', False, True, b'') (b'', True, False, b'')
+c1 gzip [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c1 gzip [::2] b''
+c2 BufferedWriter [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c3 BytesIO [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c3 BytesIO [::2] b'xy'
+c4 BytesIO() [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c5 writelines [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c6 file [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c6 raw file [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c6 [::2] b''
+c1 gzip [::-1] BufferError memoryview: underlying buffer is not C-contiguous
+c1 gzip [::-1] b''
+c2 BufferedWriter [::-1] BufferError memoryview: underlying buffer is not C-contiguous
+c3 BytesIO [::-1] BufferError memoryview: underlying buffer is not C-contiguous
+c3 BytesIO [::-1] b'xy'
+c4 BytesIO() [::-1] BufferError memoryview: underlying buffer is not C-contiguous
+c5 writelines [::-1] BufferError memoryview: underlying buffer is not C-contiguous
+c6 file [::-1] BufferError memoryview: underlying buffer is not C-contiguous
+c6 raw file [::-1] BufferError memoryview: underlying buffer is not C-contiguous
+c6 [::-1] b''
+c1 gzip empty [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c1 gzip empty [::2] b''
+c2 BufferedWriter empty [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c3 BytesIO empty [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c3 BytesIO empty [::2] b'xy'
+c4 BytesIO() empty [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c5 writelines empty [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c6 file empty [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c6 raw file empty [::2] BufferError memoryview: underlying buffer is not C-contiguous
+c6 empty [::2] b''
+c1 gzip one [::2] 1
+c1 gzip one [::2] b'a'
+c2 BufferedWriter one [::2] 1
+c3 BytesIO one [::2] 1
+c3 BytesIO one [::2] b'ay'
+c4 BytesIO() one [::2] b'a'
+c5 writelines one [::2] None
+c6 file one [::2] 1
+c6 raw file one [::2] 1
+c6 one [::2] b'aa'
+c1 gzip [1:3] 2
+c1 gzip [1:3] b'bc'
+c2 BufferedWriter [1:3] 2
+c3 BytesIO [1:3] 2
+c3 BytesIO [1:3] b'bc'
+c4 BytesIO() [1:3] b'bc'
+c5 writelines [1:3] None
+c6 file [1:3] 2
+c6 raw file [1:3] 2
+c6 [1:3] b'bcbc'
+c1 gzip bytearray [::3] BufferError memoryview: underlying buffer is not C-contiguous
+c1 gzip bytearray [::3] b''
+c2 BufferedWriter bytearray [::3] BufferError memoryview: underlying buffer is not C-contiguous
+c3 BytesIO bytearray [::3] BufferError memoryview: underlying buffer is not C-contiguous
+c3 BytesIO bytearray [::3] b'xy'
+c4 BytesIO() bytearray [::3] BufferError memoryview: underlying buffer is not C-contiguous
+c5 writelines bytearray [::3] BufferError memoryview: underlying buffer is not C-contiguous
+c6 file bytearray [::3] BufferError memoryview: underlying buffer is not C-contiguous
+c6 raw file bytearray [::3] BufferError memoryview: underlying buffer is not C-contiguous
+c6 bytearray [::3] b''
+c7 BytesIO(None) b''
+c7 BytesIO('x') TypeError a bytes-like object is required, not 'str'
+c7 BytesIO(5) TypeError a bytes-like object is required, not 'int'
+c7 BytesIO([1]) TypeError a bytes-like object is required, not 'list'
+c7 BytesIO(bytearray(b'q')) b'q'
+r1 ab BufferError memoryview: underlying buffer is not C-contiguous
+r1 ab b'seed'
+r1 ab 2 b'seedbc'
+r1 wb BufferError memoryview: underlying buffer is not C-contiguous
+r1 wb b''
+r1 wb 2 b'bc'
+r1 a TypeError write() argument must be str, not memoryview
+r1 a b'seed'
+r1 a 2 b'seedbc'
+r1 w TypeError write() argument must be str, not memoryview
+r1 w b''
+r1 w 2 b'bc'
+r2 __buffer__ 8
+r2 BytesIO E ok b'ok'
+r2 __buffer__ 8
+r2 write E ok 2
+r2 __buffer__ 0
+r2 BufferedWriter E ok 2
+r2 __buffer__ 8
+r2 __release_buffer__ b'ok'
+r2 BytesIO R ok b'ok'
+r2 __buffer__ 8
+r2 __release_buffer__ b'ok'
+r2 write R ok 2
+r2 __buffer__ 0
+r2 __release_buffer__ b'ok'
+r2 BufferedWriter R ok 2
+r2 __buffer__ 8
+r2 BytesIO E [::2] BufferError memoryview: underlying buffer is not C-contiguous
+r2 __buffer__ 8
+r2 write E [::2] BufferError memoryview: underlying buffer is not C-contiguous
+r2 __buffer__ 0
+r2 BufferedWriter E [::2] BufferError memoryview: underlying buffer is not C-contiguous
+r2 __buffer__ 8
+r2 BytesIO R [::2] BufferError memoryview: underlying buffer is not C-contiguous
+r2 __buffer__ 8
+r2 write R [::2] BufferError memoryview: underlying buffer is not C-contiguous
+r2 __buffer__ 0
+r2 BufferedWriter R [::2] BufferError memoryview: underlying buffer is not C-contiguous
+r2 __buffer__ 8
+r2 BytesIO E bytes TypeError __buffer__ returned non-memoryview object
+r2 __buffer__ 8
+r2 write E bytes TypeError __buffer__ returned non-memoryview object
+r2 __buffer__ 0
+r2 BufferedWriter E bytes TypeError __buffer__ returned non-memoryview object
+r2 __buffer__ 8
+r2 BytesIO R bytes TypeError __buffer__ returned non-memoryview object
+r2 __buffer__ 8
+r2 write R bytes TypeError __buffer__ returned non-memoryview object
+r2 __buffer__ 0
+r2 BufferedWriter R bytes TypeError __buffer__ returned non-memoryview object
+r2 __buffer__ 8
+r2 BytesIO E rw b'rw'
+r2 __buffer__ 8
+r2 write E rw 2
+r2 __buffer__ 0
+r2 BufferedWriter E rw 2
+r2 __buffer__ 8
+r2 __release_buffer__ b'rw'
+r2 BytesIO R rw b'rw'
+r2 __buffer__ 8
+r2 __release_buffer__ b'rw'
+r2 write R rw 2
+r2 __buffer__ 0
+r2 __release_buffer__ b'rw'
+r2 BufferedWriter R rw 2
+r2 raises KeyError 'k'
+r3 view BufferError memoryview: underlying buffer is not C-contiguous
+r3 0 b''
+r3 5 TypeError a bytes-like object is required, not 'int'
+r3 0 b''
+r3 'x' TypeError a bytes-like object is required, not 'str'
+r3 0 b''
+r3 None None
+r3 0 b''
+r3 b'new' None
+r3 0 b'new'
+r3 closed TypeError a bytes-like object is required, not 'int'
+r3 closed ValueError I/O operation on closed file.
+r3 closed None
+r3 closed False b'x'
+x1 BytesIO list b'ok'
+x2 reinit list (None, 0, b'ok')
+x3 write list (2, b'ok')
+x4 BufferedWriter list 2
+x5 plain list TypeError a bytes-like object is required, not 'list'
+x1 BytesIO tuple b'ok'
+x2 reinit tuple (None, 0, b'ok')
+x3 write tuple (2, b'ok')
+x4 BufferedWriter tuple 2
+x5 plain tuple TypeError a bytes-like object is required, not 'tuple'
+x1 BytesIO int b'ok'
+x2 reinit int (None, 0, b'ok')
+x3 write int (2, b'ok')
+x4 BufferedWriter int 2
+x5 plain int TypeError a bytes-like object is required, not 'int'
+x1 BytesIO str b'ok'
+x2 reinit str (None, 0, b'ok')
+x3 write str (2, b'ok')
+x4 BufferedWriter str 2
+x5 plain str TypeError a bytes-like object is required, not 'str'
+x1 BytesIO float b'ok'
+x2 reinit float (None, 0, b'ok')
+x3 write float (2, b'ok')
+x4 BufferedWriter float 2
+x5 plain float TypeError a bytes-like object is required, not 'float'
+x1 BytesIO complex b'ok'
+x2 reinit complex (None, 0, b'ok')
+x3 write complex (2, b'ok')
+x4 BufferedWriter complex 2
+x5 plain complex TypeError a bytes-like object is required, not 'complex'
+x1 BytesIO dict b'ok'
+x2 reinit dict (None, 0, b'ok')
+x3 write dict (2, b'ok')
+x4 BufferedWriter dict 2
+x5 plain dict TypeError a bytes-like object is required, not 'dict'
+x1 BytesIO set b'ok'
+x2 reinit set (None, 0, b'ok')
+x3 write set (2, b'ok')
+x4 BufferedWriter set 2
+x5 plain set TypeError a bytes-like object is required, not 'set'

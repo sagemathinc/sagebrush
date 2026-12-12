@@ -356,3 +356,94 @@ def round2_zlib():
 
 
 round2_zlib()
+
+
+# ---- #6396: a write takes a C-contiguous bytes-like object only; a strided or reversed memoryview is CPython's
+# BufferError (from GzipFile, BufferedWriter, BytesIO and a file's write, and BytesIO's initial bytes), not its bytes
+def round3_contiguous():
+    views = [("[::2]", memoryview(b"abc")[::2]), ("[::-1]", memoryview(b"abcd")[::-1]), ("empty [::2]", memoryview(b"")[::2]),
+             ("one [::2]", memoryview(b"a")[::2]), ("[1:3]", memoryview(b"abcd")[1:3]), ("bytearray [::3]", memoryview(bytearray(b"abcdef"))[::3])]
+    for name, v in views:
+        b = io.BytesIO(); g = gzip.GzipFile(fileobj=b, mode="wb")
+        show("c1 gzip %s" % name, lambda: g.write(v)); g.close(); print("c1 gzip %s" % name, gzip.decompress(b.getvalue()))
+        w = io.BytesIO(); show("c2 BufferedWriter %s" % name, lambda: io.BufferedWriter(w).write(v))
+        r = io.BytesIO(b"xy"); show("c3 BytesIO %s" % name, lambda: r.write(v)); print("c3 BytesIO %s" % name, r.getvalue())
+        show("c4 BytesIO() %s" % name, lambda: io.BytesIO(v).getvalue())
+        show("c5 writelines %s" % name, lambda: io.BytesIO().writelines([b"a", v]))
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "f")
+            with open(p, "wb") as f:
+                show("c6 file %s" % name, lambda: f.write(v))
+            with open(p, "ab", buffering=0) as f:
+                show("c6 raw file %s" % name, lambda: f.write(v))
+            with open(p, "rb") as f:
+                print("c6 %s" % name, f.read())
+    for x in (None, "x", 5, [1], bytearray(b"q")):
+        show("c7 BytesIO(%r)" % (x,), lambda: io.BytesIO(x).getvalue())
+
+
+round3_contiguous()
+
+
+# ---- #6396 review: open(F, M).write(S) as a statement (the compiler's open-once site) refuses a strided view too, the
+# file left as the open made it; a PEP 688 exporter (__buffer__, and __release_buffer__ after) is a bytes-like object
+# for BytesIO and a write, its view C-contiguous; a BytesIO re-init is emptied before its argument is checked
+def round4_review():
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "f")
+        for mode in ("ab", "wb", "a", "w"):
+            with open(p, "wb") as f:
+                f.write(b"seed")
+            try:
+                n = open(p, mode).write(memoryview(b"abcdef")[::2])
+                print("r1", mode, n)
+            except Exception as e:
+                print("r1", mode, type(e).__name__, e)
+            with open(p, "rb") as f:
+                print("r1", mode, f.read())
+            n = open(p, "ab").write(memoryview(b"abcdef")[1:3])
+            with open(p, "rb") as f:
+                print("r1", mode, n, f.read())
+
+    class E:
+        def __init__(s, r): s.r = r
+        def __buffer__(s, flags): print("r2 __buffer__", flags); return s.r
+        def __iter__(s): return iter(b"it")
+
+    class R(E):
+        def __release_buffer__(s, v): print("r2 __release_buffer__", v.tobytes())
+
+    for tag, r in (("ok", memoryview(b"ok")), ("[::2]", memoryview(b"abcd")[::2]), ("bytes", b"xy"), ("rw", memoryview(bytearray(b"rw")))):
+        for cls in (E, R):
+            show("r2 BytesIO %s %s" % (cls.__name__, tag), lambda: io.BytesIO(cls(r)).getvalue())
+            show("r2 write %s %s" % (cls.__name__, tag), lambda: io.BytesIO().write(cls(r)))
+            show("r2 BufferedWriter %s %s" % (cls.__name__, tag), lambda: io.BufferedWriter(io.BytesIO()).write(cls(r)))
+
+    class K:
+        def __buffer__(s, flags): raise KeyError("k")
+    show("r2 raises", lambda: io.BytesIO().write(K()))
+
+    for arg in (memoryview(b"abcd")[::2], 5, "x", None, b"new"):
+        b = io.BytesIO(b"old"); b.seek(2)
+        show("r3 %s" % ("view" if isinstance(arg, memoryview) else repr(arg)), lambda: b.__init__(arg))
+        print("r3", b.tell(), b.getvalue())
+    b = io.BytesIO(b"old"); b.close(); show("r3 closed", lambda: b.__init__(5)); show("r3 closed", lambda: b.getvalue())
+    show("r3 closed", lambda: b.__init__(b"x")); print("r3 closed", b.closed, b.getvalue())
+
+
+round4_review()
+
+
+# ---- final review of #6396: a subclass of list, tuple, int, str, float, complex, dict or set with __buffer__ is a
+# buffer exporter (BytesIO's init, re-init and write, BufferedWriter's write); the plain types stay refused
+def round5_review():
+    def mk(base, *a): return type("X" + base.__name__, (base,), {"__buffer__": lambda self, flags: memoryview(b"ok")})(*a)
+    for base, a in ((list, (b"ok",)), (tuple, ((1,),)), (int, (5,)), (str, ("s",)), (float, (1.5,)), (complex, (1j,)), (dict, ()), (set, ())):
+        show("x1 BytesIO %s" % base.__name__, lambda: io.BytesIO(mk(base, *a)).getvalue())
+        s = io.BytesIO(b"old"); s.seek(2); show("x2 reinit %s" % base.__name__, lambda: (s.__init__(mk(base, *a)), s.tell(), s.getvalue()))
+        s = io.BytesIO(); show("x3 write %s" % base.__name__, lambda: (s.write(mk(base, *a)), s.getvalue()))
+        w = io.BytesIO(); show("x4 BufferedWriter %s" % base.__name__, lambda: (io.BufferedWriter(w).write(mk(base, *a))))
+        show("x5 plain %s" % base.__name__, lambda: io.BytesIO(base(*a)).getvalue())
+
+
+round5_review()
