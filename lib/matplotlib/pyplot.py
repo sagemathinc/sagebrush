@@ -1876,6 +1876,17 @@ class Axes:
         self._ci += 1
         return cyc[(self._ci - 1) % len(cyc)]
 
+    def _mark_read(self):
+        """a limit read: every Axes sharing either axis has seen its autoscale requests so far, as matplotlib's
+        _unstale_viewLim clears the stale flag of all the siblings"""
+        for a in ("x", "y"):
+            for g in self._group(a):
+                g.__dict__["_aread_" + a] = g.__dict__.get("_areq_" + a, 0)
+
+    def _pending(self, a):
+        """whether an Axes sharing the a axis has asked for an autoscale not yet read (matplotlib's stale view)"""
+        return any(g.__dict__.get("_areq_" + a, 0) > g.__dict__.get("_aread_" + a, 0) for g in self._group(a))
+
     def _request(self, *axes):
         """an autoscale asked of this Axes on these axes (matplotlib's _request_autoscale_view): the shared view
         computed again by its next reader"""
@@ -1991,6 +2002,12 @@ class Axes:
                 self._opts.pop(k, None)
         # (then other's limits read, by other, over the group joined (the joiner's pending autoscale too, with other's
         # margins), and set on this Axes, as matplotlib's sharex does: a view held, new data still autoscaling it)
+        # (an Axes of the group joined with an autoscale not yet read (its data never read): the view autoscales again
+        # over them all, as matplotlib's get_xlim of a stale shared view; the views earlier joins settled go)
+        if other._pending(a):
+            for g in other._group(a):
+                if g._opts.pop("_" + a + "view_settled", None):
+                    g._opts.pop("_" + a + "view", None)
         settled = other._xlim() if a == "x" else other._ylim()
         if other._opts.get(a + "min") is None and other._opts.get(a + "max") is None:
             # (held by this Axes, and by those of the group with no view or limits of their own: one kept by an Axes
@@ -1999,6 +2016,7 @@ class Axes:
                 if g is self or (g._opts.get("_" + a + "view") is None and g._opts.get(a + "min") is None
                                  and g._opts.get(a + "max") is None):
                     g._opts["_" + a + "view"] = (min(settled), max(settled))
+                    g._opts["_" + a + "view_settled"] = True
                     g._opts.pop("_" + a + "view_auto", None)
 
     def _shared_from_lims(self, a, other):
@@ -4079,6 +4097,7 @@ class Axes:
         # (any limit read takes the pending autoscale of both axes, as matplotlib's _unstale_viewLim)
         self._stale("x")
         self._stale("y")
+        self._mark_read()
         # (views only autoscaling made are computed by this read, both axes', as matplotlib's lazy ones: set from now on)
         self._opts.pop("_xview_auto", None)
         self._opts.pop("_yview_auto", None)
@@ -4090,6 +4109,7 @@ class Axes:
         # (any limit read takes the pending autoscale of both axes, as matplotlib's _unstale_viewLim)
         self._stale("x")
         self._stale("y")
+        self._mark_read()
         # (views only autoscaling made are computed by this read, both axes', as matplotlib's lazy ones: set from now on)
         self._opts.pop("_xview_auto", None)
         self._opts.pop("_yview_auto", None)

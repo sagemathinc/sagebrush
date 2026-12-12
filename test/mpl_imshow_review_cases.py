@@ -208,3 +208,20 @@ def r3_exact_decades():
     matplotlib.rcParams["axes.autolimit_mode"] = "round_numbers"; matplotlib.rcParams["axes.xmargin"] = 0
     fig, ax = plt.subplots(); ax.set_xscale("log"); ax.plot([1000, 1e5], [0, 1]); return g10(ax.get_xlim())
 case("r3 log round exact decades, no margin", r3_exact_decades)
+# ---- round 4: populated Axes joining one after another: a joiner with data never read is a pending autoscale, so the
+# view autoscales again over all of them (one read before joining keeps the view settled)
+def r4_three(axis, between=None):
+    def f():
+        fig, (a, b, c) = plt.subplots(3, 1)
+        if axis == "x":
+            a.plot([1, 2], [0, 1]); b.plot([3, 4], [1, 0]); c.plot([5, 6], [0, 1]); b.sharex(a)
+            if between == "a": a.get_xlim()
+            if between == "a and c": a.get_xlim(); c.get_xlim()
+            c.sharex(a); return r(a.get_xlim()), r(b.get_xlim()), r(c.get_xlim())
+        a.plot([0, 1], [1, 2]); b.plot([1, 0], [3, 4]); c.plot([0, 1], [5, 6]); b.sharey(a); c.sharey(a)
+        return r(a.get_ylim()), r(b.get_ylim()), r(c.get_ylim())
+    return f
+case("r4 three populated joining, x", r4_three("x"))
+case("r4 three populated joining, y", r4_three("y"))
+case("r4 three populated joining, a read between", r4_three("x", "a"))
+case("r4 three populated joining, c read before", r4_three("x", "a and c"))
