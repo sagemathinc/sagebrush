@@ -404,8 +404,13 @@ export class WorkerKernel {
         if (m.display) { hashEvent(r, `${at}display`, canon({ data: m.display, metadata: m.metadata && Object.keys(m.metadata).length ? m.metadata : null })); hashAdd(r.hOld, `${at}display:${canonOld(m.display)}`); }
         if (m.interact) { hashEvent(r, `${at}interact`, canon(m.interact)); hashAdd(r.hOld, `${at}interact:${canonOld(m.interact)}`); }
         if (m.clear) { hashEvent(r, `${at}clear`); hashAdd(r.hOld, `${at}clear`); }
+        // (a widget's redraws: the last of each control in the run is part of what it shows, hashed at its end, in
+        //  order of their keys (their timing, which coalescing changes, is not))
+        if (m.update?.controls && typeof m.update.controls === "object") for (const [name, c] of Object.entries(m.update.controls)) (r.updates ??= new Map()).set(`${m.update.id}\u0000${name}`, canon(c));
       }
       if (m.start) p.start?.();
+      // (a widget changed from Python: its drawn controls redrawn, wherever they are: the page's interactUpdate)
+      if (m.update) this.interactUpdate?.(m.update);
       // output of an @interact's function goes to that interact's area
       const dest = m.target != null ? this.targetSink(m.target) : p;
       // input(): the worker waits on m.buffer for a line (web/worker.ts's stdin);
@@ -511,9 +516,10 @@ export class WorkerKernel {
   }
   finishRun(m, r) {
     this.runs.delete(m.id);
+    if (r.updates) for (const k of [...r.updates.keys()].sort()) hashEvent(r, "update:" + k, r.updates.get(k));
     hashClose(r);
     const rec = { ...r, ms: r.t0 ? performance.now() - r.t0 : m.ms, out: hashEnd(r.h), outv: OUT_HASH_VERSION, outOld: hashEnd(r.hOld) };
-    delete rec.h; delete rec.hOld; delete rec.oldLast; delete rec.hOpen; delete rec.t0;
+    delete rec.h; delete rec.hOld; delete rec.oldLast; delete rec.hOpen; delete rec.t0; delete rec.updates;
     if (m.clock?.length) rec.clock = m.clock;
     if (m.overflow) rec.overflow = true;
     if (m.extra) rec.extra = m.extra;

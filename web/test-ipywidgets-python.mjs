@@ -1,0 +1,169 @@
+// ci: web-runner order=414
+// Sagebrush's ipywidgets (lib/ipywidgets, lib/_interact.py), their state against the page's, under the host's CPython
+// with a stand-in page (no browser): it holds each interact's controls as the page does, applies the "update" redraws,
+// and moves a control or clicks a button the way the page sends it (every control's value). The semantics are
+// ipywidgets 8.1's (the selection widgets also against ipywidgets 8.1.8's own traces of generated programs,
+// test/fixtures/ipywidgets-selection-oracle.json): a button's clicks kept across a redraw; nested displays never redraw the wrong control; values
+// clipped into bounds (a non-finite one too), progress bars' defaults, validation and style; new options select the
+// first (unless they are the same, or nothing was selected); FloatRangeSlider's fractions kept; a widget given to interact
+// (or as a parameter's default) stays the control's, both ways, its other views kept in step; an observer's correction drawn; a callback's change
+// to another control of the same group not undone by that group's stale value; one widget shown twice kept in step.
+//   node web/test-ipywidgets-python.mjs
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+
+const lib = join(fileURLToPath(new URL(".", import.meta.url)), "..", "lib");
+const driver = String.raw`
+import builtins, json, sys
+sys.path.insert(0, sys.argv[1])
+SHOWN = {"progress", "html", "text"}
+class Page:
+    def __init__(self):
+        self.specs, self.vals = {}, {}
+    def host(self, op, *a):
+        if op == "interact":
+            sp = json.loads(a[0]); self.specs[sp["id"]] = {c["name"]: c for c in sp["controls"]}
+            self.vals[sp["id"]] = {c["name"]: c.get("value") for c in sp["controls"] if c["kind"] not in SHOWN}
+        elif op == "update":
+            u = json.loads(a[0])
+            for name, c in u["controls"].items():
+                self.specs[u["id"]][name] = c
+                if c["kind"] not in SHOWN: self.vals[u["id"]][name] = c.get("value")
+        return True
+    def move(self, iid, name, v):
+        import _interact
+        self.vals[iid][name] = v
+        _interact._update(iid, json.dumps(self.vals[iid]))
+    def click(self, iid, name):
+        self.move(iid, name, (self.vals[iid][name] or 0) + 1)
+page = Page()
+builtins.__pyjs_host__ = page.host
+import ipywidgets as w
+def show(x, of=None):
+    x._ipython_display_()
+    return (of or x)._views[-1][0]
+R = {}
+b = w.Button(description="Go"); rec = []; b.on_click(lambda x: rec.append(b.description)); i = show(b)
+page.click(i, "_w0"); b.description = "Next"; page.click(i, "_w0"); R["button"] = rec
+s = w.IntSlider(1); w.interactive_output(lambda x: w.Label("inside")._ipython_display_(), {"x": s}); i2 = show(s)
+labels = [k for k in page.specs if k != i2 and page.specs[k].get("_w0", {}).get("kind") == "text"]
+s.value = 8; R["nested"] = [page.vals[i2]["_w0"], sorted({page.specs[k]["_w0"]["kind"] for k in labels})]
+x = w.FloatSlider(1, max=10); show(x)
+try:
+    x.value = float("inf"); R["inf"] = x.value
+except Exception as e:
+    R["inf"] = repr(e)
+R["floatprogress_max"] = w.FloatProgress(5).max
+q = w.IntProgress(value=20, max=10); r = [q.value]; q.value = -1; r.append(q.value); q.value = 4.9; r.append(q.value); q.max = 3; r.append(q.value); R["progress_clip"] = r
+def err(f):
+    try:
+        f(); return "no error"
+    except w.TraitError:
+        return "TraitError"
+R["progress_min_max"] = err(lambda: w.IntProgress(min=10, max=3))
+p = w.IntProgress(); p.style.bar_color = "red"; R["style_attr"] = p.style.bar_color
+p2 = w.IntProgress(bar_style="INFO", orientation="VERTICAL"); R["normalized"] = [p2.bar_style, p2.orientation]
+R["bad_style"] = [err(lambda: w.IntProgress(bar_style="other")), err(lambda: w.IntProgress(orientation="diagonal"))]
+p3 = w.IntProgress(style={"bar_color": "rgb(12, 34, 56)"}); i3 = show(p3); R["style_dict"] = page.specs[i3]["_w0"]["color"]
+d = w.Dropdown(options=["a", "b"]); i8 = show(d); d.options = ["c", "d"]; v1 = d.value; page.move(i8, "_w0", 1); R["options"] = [v1, d.value]
+n = w.IntSlider(8); i9 = show(n); n.max = 3; R["max_shrink"] = [n.value, page.vals[i9]["_w0"]]
+n10 = w.IntSlider(2); seen = []; w.interact(lambda x: seen.append(x), x=n10); i10 = n10._views[-1][0]; n10.value = 7; R["interact_widget"] = [seen, page.vals[i10]["x"]]
+n11 = w.IntSlider(1); n11.observe(lambda c: setattr(n11, "value", 5) if c["new"] > 5 else None, names="value"); i11 = show(n11); page.move(i11, "_w0", 9); R["correction"] = [n11.value, page.vals[i11]["_w0"]]
+n12 = w.IntSlider(1); p12 = w.IntProgress(); w.interactive_output(lambda x: setattr(p12, "value", x), {"x": n12}); i12 = show(w.VBox([n12, p12]), n12); R["initial_linked"] = [p12.value, page.specs[i12]["_w1"]["value"]]
+b13 = w.Button(description="B"); n13 = w.IntSlider(1); b13.on_click(lambda x: setattr(n13, "value", 8)); i13 = show(w.VBox([b13, n13]), b13); page.click(i13, "_w0"); R["stale_group"] = [n13.value, page.vals[i13]["_w1"]]
+s2 = w.IntSlider(1); a = show(s2); bb = show(s2); page.move(a, "_w0", 4); R["two_views"] = [s2.value, page.vals[bb]["_w0"]]
+fr = w.FloatRangeSlider(value=(.25, .75), min=0, max=1, step=.05); fr1 = fr.value; fr.value = (.35, .9); R["float_range"] = [list(fr1), list(fr.value)]
+d14 = w.Dropdown(options=["a", "b"], value="b"); d14.options = ["a", "b"]; e14 = w.Dropdown(options=[]); e14.options = ["e", "f"]; R["same_options"] = [d14.value, e14.value]
+z15 = w.IntSlider(2); seen15 = []; w.interact(lambda x=z15: seen15.append(x)); z15.value = 6
+y15 = w.IntSlider(4); w.interact(lambda x, scale=3: None, x=y15); i15 = y15._views[-1][0]; R["widget_default"] = [seen15, sorted(page.specs[i15])]
+n16 = w.IntSlider(1); n16.observe(lambda c: setattr(n16, "value", 5) if c["new"] > 5 else None, names="value"); a16 = show(n16)
+w.interact(lambda x: None, x=n16); b16 = n16._views[-1][0]; page.move(b16, "x", 9); r16 = [n16.value, page.vals[a16]["_w0"], page.vals[b16]["x"]]
+page.move(b16, "x", 3); R["interact_views"] = r16 + [n16.value, page.vals[a16]["_w0"]]
+o24 = ["a", "b"]; d24 = w.Dropdown(options=o24, value="b"); a24 = show(d24); o24.append("c"); d24.options = o24
+R["appended_options"] = [d24.value, page.specs[a24]["_w0"]["options"], page.specs[a24]["_w0"]["value"]]
+e25 = w.Dropdown(options=[]); e25.options = ["e", "f"]; a25 = show(e25); seen25 = []; w.interact(lambda x: seen25.append(x), x=e25)
+b25 = e25._views[-1][0]; R["empty_filled"] = [e25.value, page.specs[a25]["_w0"]["value"], page.specs[b25]["x"]["value"], list(seen25)]
+page.move(a25, "_w0", 1); R["empty_filled"] += [e25.value, seen25]
+d26 = w.Dropdown(options=[("All", None), ("B", "b")], value=None); a26 = show(d26); w.interact(lambda v: None, v=d26); b26 = d26._views[-1][0]
+page.move(a26, "_w0", 0); r26 = [(d26.value, d26.label, d26.index), page.vals[a26]["_w0"], page.vals[b26]["v"]]
+d26.options = ["a", "b"]; R["none_option"] = r26 + [(d26.value, d26.label, d26.index)]
+d27 = w.Dropdown(options=[("A", 1), ("B", 1.0)]); a27 = show(d27); d27.index = 1; R["equal_values"] = [d27.index, d27.label, page.vals[a27]["_w0"]]
+d28 = w.Dropdown(options=["a", "b"]); seen28 = []; d28.observe(lambda c: seen28.append(c["name"]), names=["index", "label", "value", "options"])
+d28.index = 1; r28 = list(seen28); seen28.clear(); d28.options = ["c", "d"]; R["observers"] = [r28, list(seen28)]
+# (ipywidgets 8.1.8's own traces of 500 generated selection programs (test/ipywidgets_selection_oracle.py): options as
+# lists (some holding None), (label, value) tuples or lists (an "All" of None; values that compare equal, 1, 1.0 and
+# True), dicts; the same object changed and given again or a new one; value, index and label set, valid, None or
+# invalid; a choice on the page; each trace the state after each line (value, index, label, the options' labels, every
+# index/label/value/options observer event, and what the page shows: its index and labels), or the error's name)
+oracle = json.load(open(sys.argv[2]))
+mism, ran = [], 0
+for case in oracle["cases"]:
+    if not hasattr(w, case["code"][1].split("w.")[1].split("(")[0]):
+        continue
+    ran += 1
+    env = {"w": w, "ev": []}
+    def oshow(x, env=env):
+        x._ipython_display_()
+        env["iid"] = x._views[-1][0]
+    def olabels(env=env):
+        sp = page.specs[env["iid"]]["_w0"]
+        return tuple(sp.get("options") or sp.get("labels") or ())
+    def ochoose(k, env=env):
+        if k < len(olabels()):
+            page.move(env["iid"], "_w0", k)
+    env.update(show=oshow, choose=ochoose)
+    trace = []
+    for line in case["code"]:
+        try:
+            exec(line, env)
+            x = env.get("x")
+            if x is None:
+                trace.append("ok")
+                continue
+            view = (page.vals[env["iid"]]["_w0"], olabels()) if "iid" in env else (x.index, tuple(x._options_labels))
+            trace.append(repr((x.value, x.index, x.label, tuple(x._options_labels), list(env["ev"]), view)))
+        except Exception as e:
+            trace.append("!" + type(e).__name__)
+    if trace != case["trace"]:
+        mism.append(case["code"])
+R["oracle"] = [ran, len(mism), mism[:2]]
+print(json.dumps(R))
+`;
+let r;
+try {
+  r = JSON.parse(execFileSync("python3", ["-I", "-c", driver, lib, join(lib, "..", "test", "fixtures", "ipywidgets-selection-oracle.json")], { encoding: "utf8", timeout: 60000 }).trim().split("\n").pop());
+} catch (e) {
+  console.log("FAIL: the widgets didn't run under python3: " + String(e?.stderr ?? e).slice(0, 800));
+  process.exit(1);
+}
+const J = JSON.stringify;
+let fails = 0;
+const check = (ok, what, got) => { console.log((ok ? "ok   " : "FAIL ") + what); if (!ok) { fails++; console.log("     " + J(got)); } };
+check(J(r.button) === J(["Go", "Next"]), "a button's clicks are kept across a redraw (its description changed between them)", r.button);
+check(J(r.nested) === J([8, ["text"]]), "a nested display (interactive_output's Label) is never redrawn as the slider: the slider's own control moves", r.nested);
+check(r.inf === 10, "a non-finite value is clipped into the slider's bounds, never an error", r.inf);
+check(r.floatprogress_max === 100, "FloatProgress's default max is 100", r.floatprogress_max);
+check(J(r.progress_clip) === J([10, 0, 4, 3]), "a progress bar's value is an integer clipped into its bounds, also when they change", r.progress_clip);
+check(r.progress_min_max === "TraitError", "a progress bar with min > max is a TraitError", r.progress_min_max);
+check(r.style_attr === "red" && r.style_dict === "rgb(12, 34, 56)", "style takes attributes (style.bar_color) and a dict, an rgb() color kept", [r.style_attr, r.style_dict]);
+check(J(r.normalized) === J(["info", "vertical"]) && J(r.bad_style) === J(["TraitError", "TraitError"]), "bar_style and orientation are normalized; other words are a TraitError", [r.normalized, r.bad_style]);
+check(J(r.options) === J(["c", "d"]), "new options select the first; the page's next choice is among the new ones", r.options);
+check(J(r.max_shrink) === J([3, 3]), "lowering max clips the value, in Python and on the page", r.max_shrink);
+check(J(r.interact_widget) === J([[2, 7], 7]), "a widget given to interact: setting it runs the function again and moves the control", r.interact_widget);
+check(J(r.correction) === J([5, 5]), "an observer's correction of a page move is drawn on the page", r.correction);
+check(J(r.initial_linked) === J([1, 1]), "a change made by the first run of interactive_output is drawn", r.initial_linked);
+check(J(r.stale_group) === J([8, 8]), "a click whose handler sets another control of its group isn't undone by that group's stale value", r.stale_group);
+check(J(r.two_views) === J([4, 4]), "one widget shown twice: moving one view moves the other", r.two_views);
+check(J(r.float_range) === J([[0.25, 0.75], [0.35, 0.9]]), "FloatRangeSlider keeps fractional values (ipywidgets 8.1.8)", r.float_range);
+check(J(r.same_options) === J(["b", null]), "options equal to the current ones keep the selection; options filled in from empty select nothing (ipywidgets 8.1.8)", r.same_options);
+check(J(r.widget_default) === J([[2, 6], ["scale", "x"]]), "a widget as a parameter's default is its control, the function getting its value; other defaults keep their controls", r.widget_default);
+check(J(r.interact_views) === J([5, 5, 5, 3, 3]), "a move of interact's control is drawn on the widget's other views, an observer's correction on all of them", r.interact_views);
+check(J(r.appended_options) === J(["a", ["a", "b", "c"], 0]), "the same options list appended to and given again: new options, the first selected and drawn (ipywidgets 8.1.8)", r.appended_options);
+check(J(r.empty_filled) === J([null, null, null, [null], "f", [null, "f"]]), "an empty Dropdown filled: nothing selected in Python, on the page and for interact (None), until one is chosen", r.empty_filled);
+check(J(r.none_option) === J([[null, "All", 0], 0, 0, ["a", "a", 0]]), "choosing a None-valued option on the page selects it (index 0, label All), in both views; new options then select the first", r.none_option);
+check(J(r.equal_values) === J([1, "B", 1]), "index set from Python among values that compare equal (1, 1.0): the page shows that index", r.equal_values);
+check(J(r.observers) === J([["label", "value", "index"], ["label", "value", "index", "options"]]), "index, label, value and options observers called in ipywidgets 8.1.8's order", r.observers);
+check(r.oracle[0] >= 390 && r.oracle[1] === 0, `selection widgets as ipywidgets 8.1.8's own traces, over ${r.oracle[0]} generated programs (options mutated in place or new, None and equal values, value, index, label, a choice on the page; every observer; the page's view)`, r.oracle);
+console.log(fails ? `FAIL: ${fails} checks` : "ok: ipywidgets state, against a stand-in page");
+process.exit(fails ? 1 : 0);

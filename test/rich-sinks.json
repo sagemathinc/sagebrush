@@ -390,6 +390,20 @@
     "web/board/code.ts :: text"
    ]
   },
+  "web/notebook/notebook.js :: set :: else d.innerHTML = safeHtml(String(c.value ?? \"\"), { remote: false, pixels: null }); #0": {
+   "kind": "rich",
+   "owner": "phase-2",
+   "readers": [
+    "web/notebook/notebook.js :: outputText",
+    "web/notebook/notebook.js :: pictures",
+    "web/notebook/notebook.js :: recountPictures",
+    "web/notebook/notebook.js :: whole",
+    "web/notebook/notebook.js :: applyEdits",
+    "web/index.html :: result",
+    "web/index.html :: until",
+    "web/board/code.ts :: text"
+   ]
+  },
   "web/notebook/notebook.js :: showsSomething :: t.innerHTML = html; #0": {
    "kind": "rich",
    "owner": "phase-2",
