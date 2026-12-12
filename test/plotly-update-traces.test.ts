@@ -16,6 +16,15 @@ test("update_traces: plotly 7.1.0's figure JSON and errors, case by case", () =>
   for (let i = 0; i < expected.length; i++) assert.equal(actual[i], expected[i]);
 });
 
+test("update_traces: a pandas Series or Index of marker sizes or symbols is checked as plotly 7.1.0 checks it", () => {
+  const pandas = join(__dirname, "../../optional/pandas/py");
+  const expected = readFileSync(join(fixtures, "update-traces-pandas-7.1.0.txt"), "utf8").split(/(?=^== )/m);
+  const actual = py("import sys\nsys.path.insert(0, " + JSON.stringify(pandas) + ")\n" +
+    readFileSync(join(fixtures, "update-traces-pandas.py"), "utf8")).split(/(?=^== )/m);
+  assert.equal(actual.length, expected.length);
+  for (let i = 0; i < expected.length; i++) assert.equal(actual[i], expected[i]);
+});
+
 test("update_traces: what plotly takes but Sagebrush's plotly doesn't draw is refused by name", () => {
   const out = py(`
 import plotly.express as px
