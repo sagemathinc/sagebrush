@@ -128,7 +128,8 @@ export function cellOf(c, v3 = false) {
     if (!Number.isInteger(level) || level < 1 || level > 6) throw new Error(`a heading cell's level is 1 to 6, not ${String(JSON.stringify(level)).slice(0, 40)}`);
     return { id, type: "markdown", code: "#".repeat(level) + " " + src, ...metadata };
   }
-  return { id, type: "raw", code: src, ...metadata };
+  // (a raw cell's attachments kept as read, as nbformat keeps them: audit B1438)
+  return { id, type: "raw", code: src, ...(c.attachments ? { attachments: c.attachments } : {}), ...metadata };
 }
 
 // (an nbformat cell: its text in source (or 3's input), its kind in cell_type, and no Sagebrush code)

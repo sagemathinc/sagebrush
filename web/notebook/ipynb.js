@@ -36,7 +36,7 @@ export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
   const cell = (c) => {
     const base = { id: c.id, metadata: c.metadata ?? {}, source: toLines(c.code) };
     if (c.type === "markdown") return { cell_type: "markdown", ...base, ...(c.attachments ? { attachments: c.attachments } : {}) };
-    if (c.type === "raw") return { cell_type: "raw", ...base };
+    if (c.type === "raw") return { cell_type: "raw", ...base, ...(c.attachments ? { attachments: c.attachments } : {}) };
     // (its last run time, in Sagebrush's namespace of the cell's metadata)
     if (c.ms != null) base.metadata = { ...base.metadata, sagebrush: { ...(base.metadata.sagebrush ?? {}), ms: c.ms } };
     return { cell_type: "code", ...base, execution_count: c.n == null ? null : +c.n, outputs: (c.outputs ?? []).map((o) => (o.output_type === "stream" ? { ...o, text: toLines(o.text) } : o)) };

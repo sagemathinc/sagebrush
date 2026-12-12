@@ -2742,7 +2742,7 @@ export function createNotebook(root, opts = {}) {
   // (`doc`: the versioned part of that document, exactly: the base a version of what is typed here is merged from
   // (web/notebook/history.js record), so a change the history has and this page doesn't show yet is never recorded
   // back out)
-  const baseOf = (m, list) => ({ mode: m, cells: (list ?? []).map((c) => ({ id: c.id, code: c.code ?? "", ...(c.type === "markdown" || c.type === "raw" ? { type: c.type } : {}), ...(c.type === "markdown" && c.attachments ? { attachments: c.attachments } : {}) })) });
+  const baseOf = (m, list) => ({ mode: m, cells: (list ?? []).map((c) => ({ id: c.id, code: c.code ?? "", ...(c.type === "markdown" || c.type === "raw" ? { type: c.type } : {}), ...((c.type === "markdown" || c.type === "raw") && c.attachments ? { attachments: c.attachments } : {}) })) });
   const syncedOf = (rev, list, m) => ({ rev, cells: new Map((list ?? []).map((c) => [c.id, cellKey(c)])), doc: baseOf(m, list) });
   const setSynced = (rev, list, m) => { shown.synced = syncedOf(rev, list, m); };
   // How this notebook's figures are shown (the page's Figures choice, in every language): "auto" (an SVG, or a sharp
@@ -2776,7 +2776,7 @@ export function createNotebook(root, opts = {}) {
         ...(c.type === "markdown"
           ? { id: c.id, type: "markdown", code: c.ta.value, ...(c.attachments ? { attachments: c.attachments } : {}) }
           : c.type === "raw"
-            ? { id: c.id, type: "raw", code: c.ta.value }
+            ? { id: c.id, type: "raw", code: c.ta.value, ...(c.attachments ? { attachments: c.attachments } : {}) }
             : { id: c.id, code: c.ta.value, outputs: cellOutputs(c), n: (/\[(\d+)\]/.exec(c.n.textContent) || [])[1] ?? null, ...(c.ms != null ? { ms: c.ms } : {}) }),
         ...(c.metadata ? { metadata: c.metadata } : {}),
       })),
@@ -2980,7 +2980,8 @@ export function createNotebook(root, opts = {}) {
 
   function fill(cell, c) {
     cell.metadata = c.metadata ?? null;
-    if (cell.type === "raw") return;
+    // (a raw cell keeps its attachments, unshown, to save them back: audit B1438)
+    if (cell.type === "raw") { cell.attachments = c.attachments ?? null; return; }
     if (cell.type === "markdown") {
       cell.attachments = c.attachments ?? null;
       renderMd(cell);
@@ -3168,9 +3169,9 @@ export function createNotebook(root, opts = {}) {
         setInput(c, text);
         if (sel && document.activeElement === c.ta) c.ta.setSelectionRange(sel[0], sel[1], dir);
       }
-      if (c.type === "markdown") {
+      if (c.type === "markdown" || c.type === "raw") {
         c.attachments = rc.attachments ?? null;
-        if (textChanged && c.el.classList.contains("rendered")) renderMd(c);
+        if (c.type === "markdown" && textChanged && c.el.classList.contains("rendered")) renderMd(c);
       } else if (c.type === "code" && !c.el.classList.contains("running") && !c.el.classList.contains("queued")) {
         const lo = JSON.stringify(cellOutputs(c)), ro = JSON.stringify(rc.outputs ?? []);
         if (lo !== ro) {

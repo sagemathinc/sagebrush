@@ -3,7 +3,8 @@
 // Chromium (IndexedDB), released and loaded again: the saved record and the reloaded notebook hold exactly the
 // attachments submitted (Codex B06: the history's record comparison dropped every nested key, so such an edit was
 // reported saved but kept the previous bytes). Cases: an attachment's bytes replaced in place, its MIME type changed, a
-// second one added, one of two removed, and one of two replaced while the other stays.
+// second one added, one of two removed, and one of two replaced while the other stays; and a raw cell's attachments,
+// with an attachment added and across an edit of its text alone (audit B1438).
 //   CHROME=google-chrome bun web/notebook/test-attachment-save.mjs
 import { spawn } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -53,11 +54,12 @@ try {
   await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
   for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
   const results = await ev("window.run()", 120000);
-  check(Array.isArray(results) && results.length === 5, "five attachment-only edits saved and reloaded", results);
+  check(Array.isArray(results) && results.length === 7, "five attachment-only edits and two raw-cell edits saved and reloaded", results);
   for (const r of results ?? []) {
     check(r.answer === true || r.answer?.saved === true || (r.answer && !r.answer.refused && !/not saved/.test(String(r.answer))), `${r.what}: reported saved`, r.answer);
     check(J(r.saved) === J(r.want), `${r.what}: the saved record holds the attachments submitted`, { want: r.want, saved: r.saved });
     check(J(r.reloaded) === J(r.want), `${r.what}: reloaded by a new store, the same attachments`, { want: r.want, reloaded: r.reloaded });
+    if (r.text) check(r.text[0] === r.text[2] && r.text[1] === r.text[2], `${r.what}: the text saved and reloaded`, r.text);
   }
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {

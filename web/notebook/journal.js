@@ -42,12 +42,12 @@ export { writeIntent, prune, neverFits, replay } from "../journal/core.js";
 export { pageControls, switchJournal, hashOf, writerLock } from "../journal/store.js";
 
 /** The part of a notebook document the history keeps (history.js toRecords: its kind and each cell's id, type,
- * code and a Markdown cell's attachments, in order): what the store's hash is of. */
+ * code and a Markdown or raw cell's attachments, in order): what the store's hash is of. */
 export function versionedOf(doc) {
   const type = (c) => (c.type === "markdown" || c.type === "raw" ? c.type : "code");
   return {
     mode: doc?.mode ?? "python",
-    cells: (doc?.cells ?? []).map((c) => ({ id: c.id, type: type(c), code: c.code ?? "", ...(type(c) === "markdown" && c.attachments ? { attachments: c.attachments } : {}) })),
+    cells: (doc?.cells ?? []).map((c) => ({ id: c.id, type: type(c), code: c.code ?? "", ...((type(c) === "markdown" || type(c) === "raw") && c.attachments ? { attachments: c.attachments } : {}) })),
   };
 }
 /** The hash of what the history keeps of `doc` (SHA-256 of its canonical JSON). */
