@@ -38,10 +38,12 @@ import { Reactive, SCOPE_SEP, type Analysis, type CellState, type RunReport } fr
 import type { CellError } from "./notebook-graph";
 import { analyzeCell, ImportStarError } from "./dataflow";
 import { renameRedefinitions } from "./rename";
+import { matlabSpellings } from "./rename-matlab";
 import { oneLine, textLines } from "./terminal-text";
 import { CLI_READER, pictureWarning, previewsPath } from "./board-cli";
 import { DISPLAY_ENVELOPE, displayCost } from "./output-cost";
 import { isTranslated, modeFlags } from "./modes";
+import { nameTaken } from "./fs-write";
 
 const USAGE = `usage: sagebrush board run FILE [--json] [--timeout S] [--figures DIR] [--store-previews [-o OUT] [--preview-ms MS]]
   run every code item of a board as the board runs it in a browser (its
@@ -393,6 +395,7 @@ export async function runBoard(doc: BoardDoc, timeout: number, after?: (evaluate
         return { ok: !r.error, ms: r.ms, ...(r.timedOut ? { stopped: true, interrupted: true } : r.dead ? { stopped: true } : {}) };
       },
       forget: (names) => send({ code: "", opts: { forget: names } }, () => {}).then(() => {}),
+      spellings: (code, name) => (mode === "matlab" ? matlabSpellings(code, name) : null),
       rename: async (q) => {
         try {
           const r = renameRedefinitions(q.cells, q.name, new Set(q.taken), mode, SCOPE_SEP);
@@ -659,12 +662,17 @@ function saveEach(run: BoardRun, dir: string) {
     pictures.forEach((data: any, k: number) => {
       const type = Object.keys(data).find((t) => t in EXT)!, text = String(data[type]);
       let path: string, n = k + 1;
-      do path = join(dir, `${base}-${n++}.${EXT[type]}`); while (existsSync(path));
-      try {
-        writeFileSync(path, type === "image/svg+xml" ? text : Buffer.from(text, "base64"), { flag: "wx" });
-        if (figs[k]?.figure) figs[k].figure!.path = path;
-      } catch (e: any) {
-        throw new Error(`--figures: can't write ${oneLine(path)}: ${oneLine(String(e?.code ?? e?.message ?? e))}`);
+      for (;;) {
+        // (a dangling link is taken too: lstat's, not existsSync's, and a name taken since, the next one, #5331)
+        do path = join(dir, `${base}-${n++}.${EXT[type]}`); while (nameTaken(path));
+        try {
+          writeFileSync(path, type === "image/svg+xml" ? text : Buffer.from(text, "base64"), { flag: "wx" });
+          if (figs[k]?.figure) figs[k].figure!.path = path;
+          break;
+        } catch (e: any) {
+          if (e?.code === "EEXIST") continue;
+          throw new Error(`--figures: can't write ${oneLine(path)}: ${oneLine(String(e?.code ?? e?.message ?? e))}`);
+        }
       }
     });
   }

@@ -213,6 +213,63 @@ fn half(a: &UBig, b: &UBig) -> Mat {
     m
 }
 
+/// The multiple of the larger operand's bytes that [`gcd_peak_bytes`] and
+/// [`xgcd_peak_bytes`] allow (see there).
+pub const GCD_PEAK_PER_BYTE: u64 = 96;
+
+/// The fixed part of [`gcd_peak_bytes`] and [`xgcd_peak_bytes`], by the
+/// larger operand's size: 1 MiB from 2^16 bits (the multiplication tables
+/// built near the dispatch sizes), 64 KiB below (no tables).
+pub const fn gcd_peak_fixed_bytes(bits: u64) -> u64 {
+    if bits >= 1 << 16 { 1 << 20 } else { 64 << 10 }
+}
+
+/// An upper bound on the bytes [`gcd`] allocates beyond its inputs, for
+/// operands of `bits_a` and `bits_b` bits: [`GCD_PEAK_PER_BYTE`] (96) times
+/// the larger operand's bytes, plus [`gcd_peak_fixed_bytes`].  None on
+/// overflow (refuse: no such product fits anyway).  It bounds this
+/// function's own allocations, not the facade's (`BigInt::gcd`,
+/// `extended_gcd_metered`, `modinv_metered`), whose sign handling and
+/// checks allocate more: `gcd_call_peak_bytes` in the crate root bounds
+/// those.
+///
+/// For callers that admit memory before a gcd: the bytes live at once,
+/// before the allocator's own overhead.  It covers the transforms' tables,
+/// built inside the call when the cache doesn't hold them, and every route:
+/// the half-gcd with its shared transforms, the divisions of a large
+/// quotient, and dashu's Lehmer below the threshold.  Measured
+/// (tests/ntt_local_peak.rs, each case with the table caches emptied first,
+/// on 64-bit and 32-bit targets; random, Fibonacci, common-factor and
+/// unequal operands from 2^10 to 2^22 bits, every multiple of 2^16 bits
+/// from 2^18 to 2^22, multiples of 2^20 to 2^24, and sizes just past 2^k,
+/// 3 2^k, 5 2^(k-1) and 7 2^(k-2) bits up to 2^25):
+/// - at most 69.3 times the larger operand's bytes for gcd and 75.8 for
+///   xgcd.  The worst cases are just past a transform length, whose
+///   padding grows the products' transforms (75.8 at 17 2^16 bits); at
+///   powers of two, at most 54.3;
+/// - near the dispatch sizes, dashu's Lehmer just below the half-gcd
+///   threshold builds multiplication tables of a fixed size (operands of
+///   2^17 to 2^18 bits: 1.7 to 3.5 MB, up to 105 times the operand).  The
+///   most beyond 96 times the operand is 307,256 bytes (xgcd of Fibonacci
+///   numbers of 2^18 bits: 3,452,984 bytes against 3,145,728), which the
+///   1 MiB covers about 3.4 times over.  Below 2^16 bits nothing is built,
+///   and the peak is at most 14 times the operand.
+pub const fn gcd_peak_bytes(bits_a: u64, bits_b: u64) -> Option<u64> {
+    let bits = if bits_a > bits_b { bits_a } else { bits_b };
+    let words = bits.div_ceil(64);
+    match words.checked_mul(8 * GCD_PEAK_PER_BYTE) {
+        Some(x) => x.checked_add(gcd_peak_fixed_bytes(bits)),
+        None => None,
+    }
+}
+
+/// An upper bound on the bytes [`xgcd`] allocates beyond its inputs, its
+/// outputs included: the same as [`gcd_peak_bytes`] (measurements there),
+/// and likewise this function's own, not the facade's.
+pub const fn xgcd_peak_bytes(bits_a: u64, bits_b: u64) -> Option<u64> {
+    gcd_peak_bytes(bits_a, bits_b)
+}
+
 /// gcd(a, b) by half-gcd reductions down to GCD_THRESHOLD_BITS, then dashu's.
 pub fn gcd(a: &UBig, b: &UBig) -> UBig {
     gcd_from(a, b, GCD_THRESHOLD_BITS)
@@ -608,6 +665,12 @@ mod tests {
         let got = dots(&[&at, &under], [&[(0, 1, true)]]);
         assert_eq!(DOTS_SHARED.with(|c| c.get()), before, "one operand a word under: not shared");
         assert_eq!(got[0], -mm(&at, &under));
+        // the smallest operand of NTT_MUL_WORDS words, 2^(64 (w - 1)): shared (a gate one bit higher misses it)
+        let least = IBig::from(UBig::ONE << (64 * (w - 1)));
+        let before = DOTS_SHARED.with(|c| c.get());
+        let got = dots(&[&least, &at], [&[(0, 1, false)]]);
+        assert_eq!(DOTS_SHARED.with(|c| c.get()), before + SHARED, "the smallest NTT_MUL_WORDS-word operand: shared");
+        assert_eq!(got[0], mm(&least, &at));
     }
 
     /// The half-gcd and the extended gcd at sizes whose matrices take the

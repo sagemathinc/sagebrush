@@ -15,6 +15,7 @@ import { isatty } from "tty";
 import * as readline from "readline";
 import { PassThrough } from "stream";
 import { oneLine } from "./terminal-text";
+import { nameTaken } from "./fs-write";
 import { initParser, compile, execModule, R, libDir, findModuleSource, packageModuleNames, installPackageSet, coreBuildId, reservedNames } from "./compile";
 import { prepareSet } from "./pkgcache";
 import { magmaToPython, magmaIsIncomplete, MagmaSyntaxError, magmaSyntaxMessage, type Recover } from "./magma";
@@ -321,9 +322,10 @@ function figurePath(): string {
     process.on("exit", removeFigures);
     writeFileSync(join(figuresDir, FIGURES_MARK), `sagebrush figures ${process.pid}\n`, { flag: "wx" });
   }
-  // (in a directory of the user's: never over a file that is there)
+  // (in a directory of the user's: never over a file that is there, nor a
+  // dangling link, which existsSync, following it, calls free, #5331)
   let path: string;
-  do path = join(figuresDir, `figure-${++plotCount}.svg`); while (figuresKept && existsSync(path));
+  do path = join(figuresDir, `figure-${++plotCount}.svg`); while (figuresKept && nameTaken(path));
   return path;
 }
 R.host = {
@@ -332,12 +334,19 @@ R.host = {
   display(bundle: Record<string, string>): boolean {
     const svg = bundle["image/svg+xml"];
     if (svg === undefined) return false;
-    let path: string;
-    try {
-      path = figurePath();
-      writeFileSync(path, svg, { flag: figuresKept ? "wx" : "w" });
-    } catch {
-      return false; // e.g. a sandbox without environment or write access
+    let path = "";
+    for (;;) {
+      try {
+        path = figurePath();
+        writeFileSync(path, svg, { flag: figuresKept ? "wx" : "w" });
+        break;
+      } catch (e: any) {
+        // (a name taken since it was checked: the next one, never a page dropped, #5331)
+        if (figuresKept && e?.code === "EEXIST") continue;
+        // (--figures DIR asked for the file: said; else e.g. a sandbox without environment or write access)
+        if (figuresKept) R.stderr.write(`--figures: can't write ${oneLine(path)}: ${oneLine(String(e?.code ?? e?.message ?? e))}\n`);
+        return false;
+      }
     }
     const m = /<title>([^<]*)<\/title>/.exec(svg);
     const desc = m ? m[1].replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&") : "";

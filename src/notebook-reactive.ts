@@ -94,6 +94,11 @@ export interface ReactiveHost {
    */
   rename?(request: { name: string; cells: { id: string; code: string; defines: boolean; soft?: boolean; reads: boolean }[]; taken: string[] }): Promise<[string, string][] | null>;
   /**
+   * How many spellings of `name` (x, xʹ2, ...) the code has (optional: a language's own count; else a count of
+   * whole words). MATLAB's leaves out a name-value argument's label, struct(x=3), which renaming keeps.
+   */
+  spellings?(code: string, name: string): number | null;
+  /**
    * Remote approval (optional; web/notebook/remote-gate.js): a person's run
    * carries their consent (opaque here), checked before registration
    * ("beforeRegistration") and after it ("registered"); the host keeps
@@ -692,7 +697,7 @@ export class Reactive {
       if (!r) continue;
       // (kept only if a renamed definition reads an earlier one: its code
       // has two of the name's spellings, x and xʹ2, or xʹ2 and xʹ3)
-      if (unread.has(name) && !r.some(([, code]) => spellings(code, name) > 1)) continue;
+      if (unread.has(name) && !r.some(([, code]) => (this.host.spellings?.(code, name) ?? spellings(code, name)) > 1)) continue;
       for (const [id, code] of r) {
         eff.set(id, code);
       }
@@ -783,6 +788,8 @@ export class Reactive {
       this.outcome.delete(id);
       this.files.delete(id);
       this.shown.delete(id);
+      // (and its run record: put back with the same ID, whether it shows a value is unknown until it runs again, #5603)
+      this.graph.forgetRan(id);
     }
     this.graph.setShown(this.shown);
     for (const id of ids) if (!this.registered.has(id)) changed.add(id);

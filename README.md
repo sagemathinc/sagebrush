@@ -242,9 +242,13 @@ POSIX defaults.
   from other sites, and counting use do send data or make requests: see
   [What leaves this browser](https://sagebrush.space/docs/storage#leaves) and
   [web/README.md](web/README.md).
-- **Command line:** `npx sagebrush`, or one self-contained executable for
-  Linux, macOS or Windows from the [releases
-  page](https://github.com/sagemathinc/sagebrush/releases).
+- **Command line:** one self-contained executable, no Node or Python needed
+  (Linux and macOS: `curl -fsSL https://get.sagebrush.space/install.sh | sh`,
+  which checks it against the release's SHA256SUMS and installs it in
+  `~/.local/bin`; Windows: the .zip on the [releases
+  page](https://github.com/sagemathinc/sagebrush/releases)), or `npx sagebrush`
+  (Node 22 or newer). On a GPU pod, the installer first; with Python,
+  `pip install sagebrush`.
 - **Sage mode** (`--sage`): Sage's preparser (`src/sagepre.ts`): `2^3 == 8`,
   `2/3` is an exact rational, `[1..10]`, `[1,3..99]`, `(1..)`, `1.5` prints
   as `1.50000000000000`, `100r`, `12.factor()`, `R.<x> = ZZ[]`, `R.0`,
@@ -357,12 +361,32 @@ POSIX defaults.
 ## Build and test
 
 On a fresh Linux or macOS machine, with only git, make and a C compiler
-(`sudo apt-get install build-essential git curl` on Ubuntu,
+(`sudo apt-get install build-essential git curl unzip xz-utils` on Ubuntu,
 `xcode-select --install` on a Mac):
 
 ```sh
 git clone https://github.com/sagemathinc/sagebrush
 cd sagebrush
+make
+```
+
+`make` installs the toolchains a build needs (Node.js, pnpm, bun and Rust,
+at the versions in `ci/toolchain.env`, as you under
+`~/.cache/sagebrush/tools`; a Rust already on your system is left alone),
+then builds the CLI with the native engine and ends by saying how to run it:
+
+```sh
+build/bin/sagebrush                         # a prompt
+build/bin/sagebrush --sage                  # Sage mode
+build/bin/sagebrush -c "print(2**100)"
+```
+
+Where the native engine doesn't build, `build/bin/sagebrush` runs on
+WebAssembly and says so. `make all` builds everything else too (the desktop
+app, the Python wheel, the notebook page: `scripts/build-all.sh`), and
+`make help` lists the targets. Then run the tests:
+
+```sh
 make test
 ```
 

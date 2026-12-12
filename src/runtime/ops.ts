@@ -142,6 +142,11 @@ export function f64Scalar(x: any): number | undefined {
   if (x instanceof FloatBox) return x.nanBits === undefined ? x.v : undefined;
   return x !== null && typeof x === "object" && x.constructor === f64Ctor ? f64Arg(x, true) : undefined;
 }
+// (src/jit/rt.ts: whether np.float64's operator fast path holds, its class registered and unchanged; its True and
+// False; its class)
+export const f64FastOk = (): boolean => f64Cls !== null && f64Cls.$ver === f64Ver;
+export const f64Bools = (): [any, any] => [f64True, f64False];
+export const f64Class = (): any => f64Ctor;
 export function f64Make(r: number): any {
   const o = new f64Ctor();
   o.$v = mkfloat(r);
@@ -1742,7 +1747,8 @@ export function hashAny(x: any): number {
     case "boolean":
       return x ? 1 : 0;
   }
-  if (x === null) return 0x5f5e1;
+  // (None's hash: CPython 3.12+'s constant 0xFCA86420, as tuples and sets of None mix it)
+  if (x === null) return 0xfca86420;
   if (x instanceof FloatBox) return hashFloat(x.v);
   if (Array.isArray(x) && (x as any).$cls === undefined) {
     if ((x as any).$t !== true) raise(T.TypeError, "unhashable type: 'list'");
@@ -1798,11 +1804,17 @@ function hashTupleExact(a: any[]): bigint {
 // CPython's frozenset_hash on 64-bit lanes: each element's hash shuffled and xored (order-free), then the size
 // factored in and the bits dispersed
 function hashFrozensetExact(x: PySet): bigint {
+  return hashOfLanes(Array.from(setItems(x), hashLane));
+}
+// (a frozenset's hash from its members' own (hashLane), already computed, as CPython's frozenset_hash: what a union
+// with its members' hashes kept hashes as, without hashing them again)
+export const memberLane = (v: any): bigint => hashLane(v);
+export function hashOfLanes(lanes: Iterable<bigint>): bigint {
   const shuffle = (h: bigint) => ((((h ^ 89869747n) ^ (h << 16n)) & M64) * 3644798167n) & M64;
   let h = 0n;
   let n = 0n;
-  for (const v of setItems(x)) {
-    h ^= shuffle(hashLane(v));
+  for (const lane of lanes) {
+    h ^= shuffle(lane);
     n++;
   }
   h ^= ((n + 1n) * 1927868237n) & M64;

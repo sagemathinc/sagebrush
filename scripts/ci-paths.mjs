@@ -173,6 +173,9 @@ const fullTierPaths = [
   // (the Miniflare dispatch helper: its direct consumers, test-sync and test-share among them, run only in web-sync.1
   // and web-sync.2)
   /^web\/miniflare-dispatch\.mjs$/,
+  // (the runner's fetch broker, the page's side: the chunk fetch, the runner's worker and the frame that relays its
+  // requests; its G1s, G4 and G10 rows on the share page, web/share/test-share-broker.mjs, run only in web-sync.2, #5928)
+  /^web\/stall-fetch\.js$/, /^web\/notebook\/runner-worker\.js$/, /^web\/runner\/index\.html$/,
   // (a document's checkpoints, the client's side (BH-0b-2): sync, whose suite runs only in web-sync.1)
   /^web\/workspace\/checkpoint(?:-types)?\.ts$/,
   // (the LaTeX group's inputs and its measure: latexBudgetPaths, below)
@@ -361,7 +364,11 @@ const optionalOnly = !full && every(optionalPaths);
 const examplesPaths = [/^examples\//, /^test\/fixtures\/examples\//];
 const knownPaths = [...examplesPaths, ...docsPaths, ...workflowOrBuildPaths, ...runtimePaths, ...webPaths, ...modePaths, ...numericCorpusPaths, ...enginePaths, ...appPaths, ...optionalPaths];
 const fallback = files.some((file) => !knownPaths.some((pattern) => pattern.test(file)));
-const node = full || workflowOrBuild || runtime || webChange || matches(numericCorpusPaths) || checksPythonTest || fallback;
+// (the benchmark crates' lock files resolve the engine crates by path, so an engine manifest can make one stale:
+// scripts/test-bench-lockfiles.mjs, in checks, runs on an engine manifest's change too (#6496); a change under bench/
+// is the unknown-path fallback, which selects checks already)
+const benchLockInputPaths = [/^engine\/(?:.*\/)?Cargo\.toml$/, /^bench\/(?:.*\/)?Cargo\.(?:toml|lock)$/];
+const node = full || workflowOrBuild || runtime || webChange || matches(numericCorpusPaths) || checksPythonTest || matches(benchLockInputPaths) || fallback;
 const web = full || workflowOrBuild || runtime || webChange || fallback;
 const modes = full || workflowOrBuild || runtime || modeChange || fallback;
 const engineSmoke = full || workflowOrBuild || engineChange || fallback;
@@ -595,6 +602,9 @@ if (outputs.deploy_gate) outputs.web_sync_shards = JSON.stringify(DEPLOY_GATE_SH
 // affected-only selections, the ones whose skips turned master red (the coordinator, Dec 7 2026): the examples its
 // changes select (#5449: a src/ change broke a board example), its web-browser groups, and engine-cpython when its
 // own paths changed (#5267: an engine/py/ test).  The rest stay off as before.
+// And web-runner, web-export and web-lookalike, exactly as an ordinary pull request selects them (#6039, #6813): a
+// suite of one of them (`ci: web-runner`, such as the Gradescope print test) runs only in that job, so a light pull
+// request changing the suite, its sources or the build otherwise merged with no job running it.
 // A pull request that touches a full-tier path (sync, sharing and security, the hosted service's keys and fleet, data
 // loss, and the sources whose tests run only in the full tier) keeps its full tier under light, as a full-ci label
 // does: those paths never merge untested, and with no merge queue behind a pull request nothing else runs them before
@@ -607,7 +617,7 @@ if (prLight) {
   for (const key of ["full", "node", "web", "modes", "engine_smoke", "engine_full", "engine_cpython", "webkit", "web_runner", "web_export",
     "web_lookalike", "web_share", "census", "unsafe_sweep", "slow_tests"]) outputs[key] = false;
   outputs.engine_cpython = matches(cpythonPaths);
-  Object.assign(outputs, { slow_scope: "" });
+  Object.assign(outputs, { web_runner: webRunner, web_export: webExport, web_lookalike: webLookalike, slow_scope: "" });
   // (checks and size-base run on size_inputs; where checks would have run, they still do, and the gate measures)
   outputs.size_inputs = checksRan;
 }
@@ -636,5 +646,40 @@ outputs.engine_clippy = outputs.engine_cpython === true && !prLight;
 //  is tested only by the app build)
 const appBuildPaths = [/^app\//, /^wasm\/pins\.json$/, /^\.github\/workflows\/app\.yml$/, /^web\/workspace\/persist-probe\.ts$/];
 outputs.app_build = !prLight || matches(appBuildPaths);
+// (the gates every pull request keeps whatever it changes: the plan, the census, checks and the size gate)
+// (always kept: the classifier, the gates every PR runs, and the required aggregate "ci" (Codex on #10082))
+export const SHADOW_ALWAYS = ["changes", "census", "checks", "size-base", "size-gate", "ci"];
+// (path -> the jobs its changes need; the first matching rule of each path counts; a path no rule matches is unmapped)
+export const SHADOW_MAP = [
+  { name: "matlab", re: /^lib\/_matlab/, jobs: ["language-node", "node-tests", "conformance"] },
+  { name: "numpy", re: /^lib\/numpy\//, jobs: ["node-tests", "conformance"] },
+  { name: "sage", re: /^lib\/_sage/, jobs: ["node-tests", "conformance"] },
+  // (a changed WebKit suite keeps the job that runs it (Codex on #10082))
+  { name: "latex-webkit", re: /^web\/latex\/test-[^/]*webkit[^/]*$/, jobs: ["web-browser", "web-artifacts", "webkit"] },
+  { name: "latex", re: /^(web\/latex|articles\/latex|bench\/latex)\//, jobs: ["web-browser", "web-artifacts"] },
+];
+export const SHADOW_JOBS = ["ci", "census", "records", "node-tests", "sprig", "language-node", "checks", "size-base", "size-gate", "web-sync", "web-export",
+  "web-runner", "web-lookalike", "web-sync-ops", "web-runner-sync", "web-artifacts", "interrupt-matrix", "webkit", "web-browser", "conformance", "modes",
+  "mpmath-suite", "engine-rust", "engine-nd-neon", "windows-smoke", "engine-unsafe-sweep", "wasm-modules", "engine-wasm", "engine-modes",
+  "engine-native", "engine-cpython", "engine-clippy", "examples", "examples-census"];
+export function shadowPlan(ev, list) {
+  if (ev !== "pull_request") return { mapped: false, why: `not a pull request (${ev})` };
+  if (!Array.isArray(list) || list.length === 0) return { mapped: false, why: "no changed paths" };
+  const run = new Set(SHADOW_ALWAYS), rules = new Set(), unmapped = [];
+  for (const f of list) {
+    const r = SHADOW_MAP.find((m) => m.re.test(f));
+    if (!r) { unmapped.push(f); continue; }
+    rules.add(r.name);
+    for (const j of r.jobs) run.add(j);
+  }
+  if (unmapped.length) return { mapped: false, why: "unmapped paths keep today's selection", unmapped: unmapped.slice(0, 5), unmapped_count: unmapped.length, would_run: "all" };
+  return { mapped: true, rules: [...rules].sort(), would_run: [...run].sort(), would_skip: SHADOW_JOBS.filter((j) => !run.has(j)) };
+}
+
+// The path-aware PR plan, in SHADOW only (William's merge-rate work order, Dec 10 2026: shadow today, live after the
+// coordinator's go): for a pull request whose every changed path is mapped, the exact ci.yml jobs it would run; any
+// unmapped path keeps today's selection (would_run "all"). Nothing above reads it: it is logged, and the changes job
+// writes it next to what really ran, so the cost of each skip (a skipped job that failed) can be counted first.
+outputs.shadow_plan = JSON.stringify(shadowPlan(event, files));
 for (const [key, value] of Object.entries(outputs)) console.log(`${key}=${value}`);
 console.error(`ci paths (${event}, ${files.length} files): ${JSON.stringify(outputs)}`);

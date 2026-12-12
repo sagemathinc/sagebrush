@@ -293,8 +293,12 @@ pub fn mul_mod(a: &[u64], b: &[u64], m: &Modulus) -> Vec<u64> {
 
 /// The products modulo the primes needed, combined modulo m.n (CRT).
 fn combine(a: &[u64], b: &[u64], m: &Modulus, conv: impl Fn(usize) -> Vec<u64>) -> Vec<u64> {
-    let len = a.len() + b.len() - 1;
-    let k = primes_needed(m.n, a.len().min(b.len()));
+    combine_k(a.len() + b.len() - 1, primes_needed(m.n, a.len().min(b.len())), m, conv)
+}
+
+/// [`combine`] of `len` coefficients from the products modulo the first
+/// k (1 to 3) primes.
+fn combine_k(len: usize, k: usize, m: &Modulus, conv: impl Fn(usize) -> Vec<u64>) -> Vec<u64> {
     // (the CRT pass, counted once done: one reduction per prime per
     // coefficient)
     let crt_done = || crate::ntt_core::tally_reductions(k as u64 * len as u64);
@@ -337,6 +341,70 @@ fn combine(a: &[u64], b: &[u64], m: &Modulus, conv: impl Fn(usize) -> Vec<u64>) 
             r
         }
     }
+}
+
+/// A fixed factor b kept as its forward transforms at N = 2^log points
+/// modulo m (through the shared tables, as [`mul_mod`]): for many cyclic
+/// products by it ([`mul_fixed`]), each then two transforms per prime
+/// instead of three.  Either m's own transform (m an NTT prime at N:
+/// [`is_ntt_prime`]) or one per prime that products with a factor of at
+/// most b.len() coefficients need, then combined modulo m; N words per
+/// transform.
+pub struct Fixed {
+    own: bool,
+    k: usize,
+    log: u32,
+    parts: Vec<Vec<u64>>,
+}
+
+impl Fixed {
+    /// b (coefficients reduced mod m.n, at most 2^log of them) kept at 2^log
+    /// points.
+    pub fn new(b: &[u64], m: &Modulus, log: u32) -> Fixed {
+        let n = 1usize << log;
+        assert!(log <= MAX_LOG && b.len() <= n, "Fixed: a factor longer than its transform");
+        let _phase = sagebrush_interrupt::enter("ntt");
+        if is_ntt_prime(m, n) {
+            let t = table_for(m.n, log);
+            return Fixed { own: true, k: 1, log, parts: vec![ntt_core::forward(b, &t, log)] };
+        }
+        let k = primes_needed(m.n, b.len().max(1));
+        let parts = (0..k).map(|i| ntt_core::forward(b, &table(i, log), log)).collect();
+        Fixed { own: false, k, log, parts }
+    }
+
+    /// log2 of the transform length N.
+    pub fn log(&self) -> u32 {
+        self.log
+    }
+
+    /// The bytes the transforms hold.
+    pub fn bytes(&self) -> usize {
+        self.parts.iter().map(|v| v.len() * 8).sum()
+    }
+}
+
+/// The cyclic product a b mod (X^N - 1, m.n) for b kept in `fb` (N =
+/// 2^fb.log(); a at most N coefficients, reduced mod m.n; m the modulus fb
+/// was made for): its first `out` (<= N) coefficients.  When a.len() +
+/// b.len() - 1 <= N it is the ordinary product (zero past its length).
+/// Exact: each coefficient is a sum of at most min(a.len(), b.len())
+/// products, the bound [`Fixed::new`] chose its primes for.
+pub fn mul_fixed(a: &[u64], fb: &Fixed, m: &Modulus, out: usize) -> Vec<u64> {
+    let n = 1usize << fb.log;
+    assert!(a.len() <= n && out <= n, "mul_fixed: a factor or result longer than the transform");
+    if a.is_empty() || out == 0 {
+        return vec![0; out];
+    }
+    if fb.own {
+        return conv_with_forward(a, &fb.parts[0], &table_for(m.n, fb.log), out);
+    }
+    combine_k(out, fb.k, m, |i| conv_with_forward(a, &fb.parts[i], &table(i, fb.log), out))
+}
+
+fn conv_with_forward(a: &[u64], fb: &[u64], t: &Table<u64>, out: usize) -> Vec<u64> {
+    let _phase = sagebrush_interrupt::enter("ntt");
+    ntt_core::conv_with_forward(a, fb, t, out)
 }
 
 /// The transform tables of one computation modulo m with products of

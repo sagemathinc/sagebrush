@@ -30,8 +30,15 @@ import sys as _sys
 _sys.set_int_max_str_digits(0)
 
 import numpy as np
+import _numpy as _rt
 
 __all__ = []
+
+
+def _matmul(a, b):
+    """a @ b with mtimes's arithmetic: each element's sum in order. Not NumPy's matmul, whose matrix-vector
+    products follow OpenBLAS's gemv kernels' lanes"""
+    return _rt.matmul(a, b, False, "plain")
 
 # ------------------------------------------------------------------ sentinels
 
@@ -927,7 +934,7 @@ def mtimes(a, b):
         raise _err("Incorrect dimensions for matrix multiplication. Check that the number of columns in the first matrix matches the number of rows in the second matrix. To operate on each element of the matrix individually, use TIMES (.*) for elementwise multiplication.", "MATLAB:innerdim")
     _matprod_finite(A, B)
     # (stored transposed: (A B)^T = B^T A^T)
-    return _finish(np.matmul(B, A), cls)
+    return _finish(_matmul(B, A), cls)
 
 
 def _lu_factors(A):
@@ -978,17 +985,35 @@ def _rcond_estimate(A):
     anorm = float(np.max(np.sum(np.abs(A), axis=0)))
     if anorm == 0:
         return 0.0
-    f = _lu_factors(A)
-    if f is None:
-        return 0.0
-    L, U = f
-    cplx = U.dtype.kind == "c"
+    e = _lu_engine(A, np.float64 if A.dtype.kind == "f" else None, divide=True, stop=True)
+    if e is not None:
+        # (the engine's factors and triangular solves, each as _lu_factors and _tri_solve compute them: the same
+        # estimate, bit for bit, at every size; never the blocked route)
+        import _nplinalg
+        LU, _perm, _sign, info = e
+        if info:
+            return 0.0
+        cplx = False
+        vdt = np.float64
 
-    def B(x):
-        return _tri_solve(U, _tri_solve(L, x, True), False)
+        def B(x):
+            return _nplinalg.lu_tri(LU, _nplinalg.lu_tri(LU, x, 0), 1)
 
-    def Bt(x):
-        return _tri_solve(L, _tri_solve(U, x, False, True), True, True)
+        def Bt(x):
+            return _nplinalg.lu_tri(LU, _nplinalg.lu_tri(LU, x, 2), 3)
+    else:
+        f = _lu_factors(A)
+        if f is None:
+            return 0.0
+        L, U = f
+        cplx = U.dtype.kind == "c"
+        vdt = U.dtype
+
+        def B(x):
+            return _tri_solve(U, _tri_solve(L, x, True), False)
+
+        def Bt(x):
+            return _tri_solve(L, _tri_solve(U, x, False, True), True, True)
 
     def sgn(x):
         if cplx:
@@ -996,7 +1021,7 @@ def _rcond_estimate(A):
             return np.where(a == 0, 1.0, x / np.where(a == 0, 1.0, a))
         return np.where(x >= 0, 1.0, -1.0)
     with np.errstate(all="ignore"):
-        x = B(np.full(n, 1.0 / n, dtype=U.dtype))
+        x = B(np.full(n, 1.0 / n, dtype=vdt))
         est = float(np.sum(np.abs(x)))
         if n > 1 and np.isfinite(est):
             xi = sgn(x)
@@ -1004,7 +1029,7 @@ def _rcond_estimate(A):
             j = int(np.argmax(np.abs(x)))
             it = 2
             while True:
-                e = np.zeros(n, dtype=U.dtype)
+                e = np.zeros(n, dtype=vdt)
                 e[j] = 1.0
                 x = B(e)
                 old = est
@@ -1020,7 +1045,7 @@ def _rcond_estimate(A):
                     break
                 it += 1
             # (Higham's extra estimate from the alternating vector 1, -(1 + 1/(n-1)), ...)
-            alt = np.array([(-1.0) ** i * (1.0 + i / (n - 1)) for i in range(n)], dtype=U.dtype)
+            alt = np.array([(-1.0) ** i * (1.0 + i / (n - 1)) for i in range(n)], dtype=vdt)
             t = 2.0 * float(np.sum(np.abs(B(alt)))) / (3.0 * n)
             est = max(est, t)
     if not np.isfinite(est) or est == 0:
@@ -6511,6 +6536,22 @@ def _nanfull(A, ax):
     return np.full(shp, _math.nan)
 
 
+def _cdiv(s, n):
+    """s / n for a real count n: a complex s's parts divided each, so a finite part stays finite (Inf + 1i over 1
+    is Inf + 1i; NumPy's complex division by n + 0i gives Inf + NaNi)"""
+    if np.iscomplexobj(s):
+        a = np.asarray(s)
+        # (the parts set each: re + 1j * im would make 1j * Inf a NaN real part)
+        re, im = np.asarray(a.real / n), np.asarray(a.imag / n)
+        if re.ndim == 0:
+            return complex(float(re), float(im))
+        out = np.empty(re.shape, dtype=a.dtype)
+        out.real = re
+        out.imag = im
+        return out if out.ndim else out[()]
+    return s / n
+
+
 @_bs("mean")
 def mean_(x, *args):
     if _dims(x) == (0, 0) and not args:
@@ -6523,25 +6564,51 @@ def mean_(x, *args):
             return _nanfull(A, ax)
         if omit:
             ok = ~np.isnan(A)
-            return np.sum(np.where(ok, A, 0), axis=ax) / np.sum(ok, axis=ax)
-        return np.sum(A, axis=ax) / A.shape[ax]
+            return _cdiv(np.sum(np.where(ok, A, 0), axis=ax), np.sum(ok, axis=ax))
+        return _cdiv(np.sum(A, axis=ax), A.shape[ax])
     return _reduce(x, args, m, "mean", empty_value=_math.nan, out_cls="single" if cls == "single" else "double")
+
+
+def _ckeys():
+    """the keys of MATLAB's order of complex numbers, least significant first, for stable passes: phase
+    angle in (-pi, pi], then magnitude, then NaN (in either part) last; a NaN's phase and magnitude keys are
+    0, so NaNs are equal and a later sort column decides between them"""
+    def phase(z):
+        a = np.angle(z)
+        return np.where(np.isnan(z), 0.0, np.where(a == -_math.pi, _math.pi, a))
+
+    def mag(z):
+        return np.where(np.isnan(z), 0.0, np.abs(z))
+
+    def nan(z):
+        return np.isnan(z).astype(np.float64)
+    return (phase, mag, nan)
+
+
+def _stable_order(k, desc=False):
+    """the stable order of the 1-D keys k (argsort's own radix path): ascending with NaN last; descending
+    with NaN first, ties still in their original order (the reverse of the reversed keys' order, so no
+    key is negated: intmin and unsigned keys keep theirs)"""
+    if not desc:
+        return np.argsort(k, kind="stable")
+    n = k.shape[0]
+    return (n - 1 - np.argsort(k[::-1], kind="stable"))[::-1]
 
 
 def _csort(A, ax):
     """complex A sorted along ax as MATLAB's sort orders complex numbers: by magnitude, then by
-    phase angle in (-pi, pi]; NaN last"""
-    import cmath as _cm
-    B = np.moveaxis(A, ax, -1)
+    phase angle in (-pi, pi]; NaN last (_ckeys' stable passes, over the slices flattened, then by slice: each
+    pass one-dimensional, argsort's radix path)"""
+    B = np.moveaxis(np.asarray(A, dtype=np.complex128), ax, -1)
     shp = B.shape
-    flat = B.reshape((-1, shp[-1]))
-
-    def key(z):
-        if z != z:
-            return (1, 0.0, 0.0)
-        ph = _cm.phase(z)
-        return (0, abs(z), _math.pi if ph == -_math.pi else ph)
-    out = np.array([sorted((complex(z) for z in row), key=key) for row in flat], dtype=np.complex128).reshape(shp)
+    flat = np.ascontiguousarray(B).reshape(-1)
+    m = shp[-1] if shp else 1
+    idx = np.arange(flat.shape[0])
+    for key in _ckeys():
+        idx = idx[np.argsort(key(flat[idx]), kind="stable")]
+    if m:
+        idx = idx[np.argsort((idx // m).astype(np.float64), kind="stable")]
+    out = flat[idx].reshape(shp)
     return np.moveaxis(out, -1, ax)
 
 
@@ -6696,14 +6763,28 @@ def _var_impl(x, args, sq):
     return _reduce(x, rest, v, "var", empty_value=_math.nan, out_cls="double")
 
 
-@_bs("var")
-def var_(x, *args):
-    return _var_impl(x, args, False)
+def _var_mean(x, args):
+    """[S, M] = std(A, ...) and [V, M] = var(A, ...): M is the mean over the same dimension, with the same missing-value
+    flag (std's and var's pages); the weight w (0 or 1, the only ones computed here) does not change it"""
+    rest = list(args)
+    if rest and not _istext(rest[0]):
+        rest = rest[1:]
+    if _dims(x) == (0, 0) and not rest:
+        return _math.nan
+    if class_(x) == "logical":
+        x = _box(_farr(x).astype(np.float64)) if type(x) is not bool else float(x)
+    return mean_(x, *rest)
 
 
-@_bs("std")
-def std_(x, *args):
-    return _var_impl(x, args, True)
+def _var_bi(sq):
+    def f(nargout, x, *args):
+        r = _var_impl(x, args, sq)
+        return r if nargout < 2 else [r, _var_mean(x, args)]
+    return f
+
+
+var_ = _bi("var")(_var_bi(False))
+std_ = _bi("std")(_var_bi(True))
 
 
 def _logical_val(x):
@@ -7310,15 +7391,19 @@ def sort_(nargout, x, *args):
 def sortrows_(nargout, x, col=None):
     M = _mat_kept(x)
     cols = [int(c) for c in _arr(col).reshape(-1)] if col is not None else list(range(1, M.shape[1] + 1))
-    idx = list(range(M.shape[0]))
-    for c in reversed(cols):
+    # (stable passes, the last sort column first, through argsort's radix path; each key as sort orders it:
+    # NaN after every number, first when descending, NaNs equal so later columns decide; complex by magnitude,
+    # then phase angle; ties in their original order)
+    idx = np.arange(M.shape[0], dtype=np.intp)
+    keys = _ckeys() if M.dtype.kind == "c" else (lambda v: v,)
+    for c in reversed(cols if M.shape[0] else ()):
         j = abs(c) - 1
-        idx.sort(key=lambda r: M[r, j], reverse=c < 0)
-    # (an integer index array: an empty idx would otherwise index as floats; the class is kept)
-    out = _unmat_like(M[np.array(idx, dtype=np.intp)], x)
+        for key in keys:
+            idx = idx[_stable_order(key(M[idx, j]), c < 0)]
+    out = _unmat_like(M[idx], x)
     if nargout <= 1:
         return out
-    return [out, np.array([float(i + 1) for i in idx]).reshape((1, -1))]
+    return [out, (idx + 1).astype(np.float64).reshape((1, -1))]
 
 
 @_bi("find")
@@ -7852,8 +7937,22 @@ def det_(x):
         return 1.0
     if M.dtype.kind == "c":
         return complex(np.linalg.det(M))
+    # (the engine's factors, this elimination's own: P's sign, then U's diagonal multiplied in order, as below; 0 at
+    # the first zero pivot, where the elimination stops)
+    f = _lu_engine(M, np.float64, stop=True, diag_only=True)
+    if f is not None:
+        diag, _perm, sign, info = f
+        if info:
+            return 0.0
+        d = 1.0 if sign > 0 else -1.0
+        for k in range(diag.shape[0]):
+            d = d * diag[k]
+        return float(d)
     # (LU with partial pivoting, the multipliers by the pivot's reciprocal,
-    # as LAPACK computes them: det(magic(3)) is -360 exactly)
+    # as LAPACK computes them: det(magic(3)) is -360 exactly; and, as dgetf2,
+    # by division for a pivot below the smallest normal number, sfmin, whose
+    # reciprocal overflows: det of a triangular A with a 1e-309 pivot is
+    # 1e-309, not 0 * Inf = NaN)
     U = M.astype(np.float64).copy()
     n = U.shape[0]
     d = 1.0
@@ -7865,7 +7964,10 @@ def det_(x):
             U[[k, p], :] = U[[p, k], :]
             d = -d
         if k + 1 < n:
-            l = U[k + 1:, k] * (1.0 / U[k, k])
+            if abs(U[k, k]) >= 2.2250738585072014e-308:
+                l = U[k + 1:, k] * (1.0 / U[k, k])
+            else:
+                l = U[k + 1:, k] / U[k, k]
             U[k + 1:, k + 1:] = U[k + 1:, k + 1:] - l.reshape((-1, 1)) * U[k, k + 1:].reshape((1, -1))
     for k in range(n):
         d = d * U[k, k]
@@ -8088,6 +8190,24 @@ def svd_(nargout, x, *args):
     return [_unmat(U), _unmat(S), _unmat(np.conj(Vh.T))]
 
 
+def _lu_engine(A, dt, divide=False, blocked=False, stop=False, diag_only=False):
+    """the engine's dense LU of a real double A (src/runtime/numpy_linalg.ts lu_factors) as (LU, perm, sign,
+    info), each caller's own elimination bit for bit: lu_'s (dgetf2's reciprocal rule), with `divide` every
+    multiplier by division (rcond's _lu_factors, eigs' _dense_lu), with `stop` done at the first zero pivot
+    (det, rcond, eigs).  With `blocked` (lu_ only), a square A from 256 rows on engine/nd's blocked dgetrf
+    (@sagebrush's ruling, Dec 8); with `diag_only`, LU is only U's diagonal (det).  None where the caller's
+    own Python runs: single, complex, an Inf or NaN, or fewer than 16 rows or columns (the engine audit's
+    crossover, Dec 8)"""
+    if dt is not np.float64 or min(A.shape) < 16:
+        return None
+    import _nplinalg
+    # (info -1: an Inf or NaN in A, seen as the engine copies it)
+    LU, perm, sign, info, _blocked = _nplinalg.lu_factors(A, divide, blocked, stop, diag_only)
+    if info < 0:
+        return None
+    return LU, perm.astype(np.intp), int(sign), int(info)
+
+
 @_bi("lu")
 def lu_(nargout, x, *args):
     """lu as documented for an m-by-n matrix, real or complex: Gaussian
@@ -8116,24 +8236,38 @@ def lu_(nargout, x, *args):
     sfmin = 1.1754943508222875e-38 if single else 2.2250738585072014e-308
     m, n = A.shape
     k = min(m, n)
-    U = np.array(A, dtype=dt)
-    L = np.zeros((m, k), dtype=dt)
-    perm = list(range(m))
-    for j in range(k):
-        p = int(np.argmax(np.abs(U[j:, j]))) + j
-        if p != j:
-            U[[j, p], :] = U[[p, j], :]
-            L[[j, p], :j] = L[[p, j], :j]
-            perm[j], perm[p] = perm[p], perm[j]
-        L[j, j] = 1.0
-        if U[j, j] != 0:
-            recip = abs(U[j, j]) >= sfmin
-            r = (np.ones(1, dtype=dt) / U[j, j])[0] if recip else None
-            for i in range(j + 1, m):
-                L[i, j] = U[i, j] * r if recip else U[i, j] / U[j, j]
-                U[i, j + 1:] = U[i, j + 1:] - L[i, j] * U[j, j + 1:]
-                U[i, j] = 0.0
-    U = U[:k, :]
+    f = _lu_engine(A, dt, blocked=True)
+    if f is not None:
+        # (the packed factors split as the elimination below leaves them: below an exactly zero pivot, U keeps
+        # its column's zeros, signed as they were, and L has +0)
+        LU, perm_a, _sign, _info = f
+        U = np.triu(LU[:k, :])
+        L = np.tril(LU[:, :k], -1)
+        for j in range(k):
+            if LU[j, j] == 0:
+                U[j + 1:, j] = LU[j + 1:k, j]
+                L[j + 1:, j] = 0.0
+        L[np.arange(k), np.arange(k)] = 1.0
+        perm = [int(i) for i in perm_a]
+    else:
+        U = np.array(A, dtype=dt)
+        L = np.zeros((m, k), dtype=dt)
+        perm = list(range(m))
+        for j in range(k):
+            p = int(np.argmax(np.abs(U[j:, j]))) + j
+            if p != j:
+                U[[j, p], :] = U[[p, j], :]
+                L[[j, p], :j] = L[[p, j], :j]
+                perm[j], perm[p] = perm[p], perm[j]
+            L[j, j] = 1.0
+            if U[j, j] != 0:
+                recip = abs(U[j, j]) >= sfmin
+                r = (np.ones(1, dtype=dt) / U[j, j])[0] if recip else None
+                for i in range(j + 1, m):
+                    L[i, j] = U[i, j] * r if recip else U[i, j] / U[j, j]
+                    U[i, j + 1:] = U[i, j + 1:] - L[i, j] * U[j, j + 1:]
+                    U[i, j] = 0.0
+        U = U[:k, :]
     if nargout <= 1:
         Y = np.zeros((m, n), dtype=dt)
         Y[:k, :] = U
@@ -9781,8 +9915,8 @@ def strfind_(s, pat):
     return _box(np.array(idx).reshape((len(idx), 1))) if idx else np.zeros((0, 0))
 
 
-@_bs("strsplit")
-def strsplit_(s, *args):
+@_bi("strsplit")
+def strsplit_(nargout, s, *args):
     t = _text(s)
     delims = None
     collapse = True
@@ -9813,11 +9947,24 @@ def strsplit_(s, *args):
         delims = [_escapes(e) for e in delims]
         if any(d == "" for d in delims):
             raise _err("strsplit: an empty delimiter is not supported.")
-    pat = "|".join(_re.escape(d) for d in sorted(delims, key=len, reverse=True))
+    # (the delimiters tried in the order given: where two match at one place, the first listed wins, as the page's
+    # overlapping-delimiters example shows: {', ', ', and '} leaves 'and tomato')
+    pat = "|".join(_re.escape(d) for d in delims)
     if collapse:
         pat = "(?:%s)+" % pat
     parts = _re.split(pat, t)
-    return Cell([Char(p) for p in parts], (1, len(parts)))
+    # (the matches only when asked for: a second list as long as the parts doubles the memory of a long split, which
+    # the 128 MiB heap of a 70000-piece split does not have room for (Codex round 2 on #8400))
+    found = [m.group(0) for m in _re.finditer(pat, t)] if nargout >= 2 else []
+    if type(s) is Str:
+        # (a string scalar's parts and matches are string arrays, as the page says for string input)
+        C = _strarr(parts, (1, len(parts)))
+        M = _strarr(found, (1, len(found))) if found else StrArr([], (1, 0))
+    else:
+        C = Cell([Char(p) for p in parts], (1, len(parts)))
+        # ([C, matches] = strsplit(...): the delimiters as they appear, one fewer than C, collapsed runs as one)
+        M = Cell([Char(m) for m in found], (1, len(found)))
+    return C if nargout < 2 else [C, M]
 
 
 @_bs("strjoin")
@@ -9941,6 +10088,31 @@ def _regex(p):
     """MATLAB's regular expression syntax as Python's"""
     p = p.replace("(?<", "(?P<").replace("(?P<=", "(?<=").replace("(?P<!", "(?<!")
     return p
+
+
+def _regex_words(p):
+    """_regex, with MATLAB's word anchors \\< (a word's start) and \\> (its end), which Python's re reads as a
+    literal < and >; outside a character class only, an escaped backslash left as it is"""
+    out, i, cls = [], 0, False
+    while i < len(p):
+        c = p[i]
+        if c == "\\" and i + 1 < len(p):
+            nxt = p[i + 1]
+            if not cls and nxt == "<":
+                out.append(r"\b(?=\w)")
+            elif not cls and nxt == ">":
+                out.append(r"\b(?<=\w)")
+            else:
+                out.append(c + nxt)
+            i += 2
+            continue
+        if c == "[" and not cls:
+            cls = True
+        elif c == "]" and cls:
+            cls = False
+        out.append(c)
+        i += 1
+    return _regex("".join(out))
 
 
 def _regex_rep(r):
@@ -10637,6 +10809,13 @@ def _isequal2(a, b, nan_equal):
 
 @_bi("properties")
 def properties_b(nargout, x):
+    if isinstance(x, MException):
+        # (MException's public properties, as properties(me) lists them on its page)
+        names = ["identifier", "message", "cause", "stack", "Correction"]
+        if nargout >= 1:
+            return Cell([Char(n) for n in names], (len(names), 1))
+        _write("\nProperties for class MException:\n\n%s\n\n" % "\n".join("    " + n for n in names))
+        return NOVAL
     return _cd().properties_(nargout, x)
 
 
@@ -11082,19 +11261,19 @@ def _ws_vars(ns):
     return out
 
 
-def ws_call(name, ns, args, nargout):
+def ws_call(name, ns, args, nargout, decl=None):
     """functions that see the caller's variables; one that gives no value where one is
     asked for (x = save) is MATLAB's error, raised before the call for those with no
     outputs at all, as MATLAB's, so nothing is written or cleared"""
     if nargout >= 1 and name in ("save", "clear", "clearvars"):
         raise _err("Too many output arguments.", "MATLAB:TooManyOutputs" if name == "clearvars" else "MATLAB:maxlhs")
-    r = _ws_call(name, ns, args, nargout)
+    r = _ws_call(name, ns, args, nargout, decl)
     if nargout == 1 and r is NOVAL:
         raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
     return r
 
 
-def _ws_call(name, ns, args, nargout):
+def _ws_call(name, ns, args, nargout, decl=None):
     if name in ("clear", "clearvars"):
         tokens = [_text(a) for a in args]
         if "__name__" not in ns:
@@ -11148,22 +11327,57 @@ def _ws_call(name, ns, args, nargout):
                 pass
         return 0.0
     if name in ("who", "whos"):
-        vs = sorted(_ws_vars(ns))
-        want = [_text(a) for a in args if not _text(a).startswith("-")]
+        words = [_text(a) for a in args]
+        src, gl = ns, set()
+        if any(w.lower() == "-file" for w in words):
+            # (who/whos -file NAME: the variables in that MAT-file, read as load reads them, not the workspace's; the
+            # word after -file is the file name, even one that starts with a dash)
+            i = [w.lower() for w in words].index("-file")
+            if i + 1 >= len(words):
+                raise _err("%s: -file must be followed by a file name." % name)
+            src, gl = {}, set()
+            for n, v, g in _mat_file_vars(words[i + 1]):
+                src[n] = v
+                if g:
+                    gl.add(n)
+            words = words[:i] + words[i + 2:]
+        vs = sorted(src) if src is not ns else sorted(_ws_vars(ns))
+        # (name patterns: wildcards, or regular expressions after -regexp, each kept if any matches)
+        regexp = any(w.lower() == "-regexp" for w in words)
+        want = [w for w in words if not w.startswith("-")]
         if want:
-            chosen = set(_glob_select(want, vs))
-            vs = [v for v in vs if v in chosen]
+            if regexp:
+                vs = [v for v in vs if any(_re.search(_regex_words(w), v) for w in want)]
+            else:
+                chosen = set(_glob_select(want, vs))
+                vs = [v for v in vs if v in chosen]
         if name == "who":
             if nargout >= 1:
                 return Cell([Char(v) for v in vs], (len(vs), 1))
             if vs:
                 _write("\nYour variables are:\n\n" + "  ".join(vs) + "  \n\n")
             return NOVAL
-        vals = [(v, ns["_k_" + v if v in _PYKW else v]) for v in vs]
+        vals = [(v, src[v] if src is not ns else ns["_k_" + v if v in _PYKW else v]) for v in vs]
+        # (in the workspace: global and persistent as the calling scope declares them (decl, from the translation);
+        # a local that only shares a global's name is neither)
+        per = set()
+        if src is ns:
+            gl = set(decl[0]) if decl else set()
+            per = set(decl[1]) if decl else set()
+            if "__name__" in ns:
+                # (the base workspace keeps a global declared earlier: another cell, a script, eval('global g'))
+                gl |= {v for v in vs if v in _globals}
+
+        def cplx(x):
+            return _isnumlike(x) and not _sp.isreal(x)
         if nargout >= 1:
+            # (whos's nine fields, as its page lists them; nesting: the base workspace, function '' at level 1)
             return Struct([{"name": Char(v), "size": _box(np.array([float(x) for x in _dims(x)]).reshape((-1, 1))),
-                            "bytes": float(_bytes(x)), "class": Char(class_(x))} for v, x in vals], (len(vals), 1),
-                          ["name", "size", "bytes", "class"])
+                            "bytes": float(_bytes(x)), "class": Char(class_(x)), "global": v in gl,
+                            "sparse": type(x) is Sparse, "complex": bool(cplx(x)),
+                            "nesting": _struct1({"function": Char(""), "level": 1.0}), "persistent": v in per}
+                           for v, x in vals], (len(vals), 1),
+                          ["name", "size", "bytes", "class", "global", "sparse", "complex", "nesting", "persistent"])
         if vals:
             w = max(4, max(len(v) for v in vs))
             # (the size column as wide as the widest size, 14 at least)
@@ -11171,7 +11385,7 @@ def _ws_call(name, ns, args, nargout):
             lines = ["  %s      %sBytes  Class     Attributes" % ("Name".ljust(w), "Size".ljust(sw + 2)), ""]
             for v, x in vals:
                 size = "x".join(str(d) for d in _dims(x)).ljust(sw)
-                attrs = ", ".join(a for a, on in (("sparse", type(x) is Sparse), ("complex", _isnumlike(x) and not _sp.isreal(x))) if on)
+                attrs = ", ".join(a for a, on in (("global", v in gl), ("persistent", v in per), ("sparse", type(x) is Sparse), ("complex", cplx(x))) if on)
                 lines.append(("  %s      %-14s%7d  %-10s%s" % (v.ljust(w), size, _bytes(x), class_(x), attrs)).rstrip() if attrs else
                              "  %s      %-14s%7d  %-10s" % (v.ljust(w), size, _bytes(x), class_(x)))
             _write("\n".join(lines) + "\n\n")
@@ -11903,8 +12117,17 @@ def setfield_n(s, *args):
     return assign(cp(s), steps, cp(v))
 
 
-@_bs("orderfields")
-def orderfields_n(s, order=None):
+@_bi("orderfields")
+def orderfields_n(nargout, s, order=None):
+    r = _orderfields(s, order)
+    if nargout < 2:
+        return r
+    # ([S, P] = orderfields(...): P, a column, gives each new field's position in S, orderfields's page)
+    P = [float(s.fields.index(f) + 1) for f in r.fields]
+    return [r, _box(np.array(P).reshape((1, len(P))))]
+
+
+def _orderfields(s, order):
     r = cp(s)
     if order is None:
         r.fields = sorted(r.fields)
@@ -12242,10 +12465,7 @@ def clock_n():
     return _box(np.array([float(v) for v in _civil(time.time())]).reshape((6, 1)))
 
 
-_rng_states = {}
 _rng_seed = [0.0]
-# (the generator states rng's outputs name, the most recent ones: an older one is forgotten)
-_RNG_STATES_MAX = 1000
 
 
 def _rng_generator(g):
@@ -12266,12 +12486,13 @@ def _rng_seed_arg(a):
 def rng_n(nargout, *args):
     prev = None
     if nargout >= 1:
-        st = _rng[0].get_state()
-        key = float(max(_rng_states, default=0.0) + 1)
-        _rng_states[key] = st
-        while len(_rng_states) > _RNG_STATES_MAX:
-            del _rng_states[min(_rng_states)]
-        prev = _struct1({"Type": Char("twister"), "Seed": _rng_seed[0], "State": key})
+        # (State: the generator's state as a 625-by-1 uint32 column, as rng's page shows it: Mersenne Twister's
+        # 624 words, then its position; MATLAB doesn't document the words' layout, only that rng(s) restores it)
+        _n, key, pos = _rng[0].get_state()[:3]
+        state = np.empty((1, 625), dtype=np.uint32)
+        state[0, :624] = key
+        state[0, 624] = pos
+        prev = _struct1({"Type": Char("twister"), "Seed": _rng_seed[0], "State": state})
     if len(args) > 2:
         raise _err("rng: too many input arguments.")
     if args:
@@ -12281,9 +12502,18 @@ def rng_n(nargout, *args):
                 raise _err("rng: a settings structure takes no other argument.")
             d = a.a[0] if len(a.a) == 1 else {}
             key = d.get("State")
-            if key is None or _numel(key) != 1 or _scalar(key) not in _rng_states:
-                raise _err("rng: these generator settings are not ones this session's rng returned, or are too old to restore.")
-            _rng[0].set_state(_rng_states[_scalar(key)])
+            bad = "rng: the settings' State must be a generator state as rng returns it, a 625-by-1 uint32 vector."
+            typ = d.get("Type")
+            if typ is not None and (not _istext(typ) or _text(typ).lower() != "twister"):
+                raise _err("rng: only the 'twister' generator is supported in Sagebrush; these settings are for another.")
+            st = None if key is None or _numel(key) != 625 or not _isnumlike(key) or np.iscomplexobj(_arr(key)) else np.asarray(_arr(key)).reshape(-1)
+            if st is None or not (0 <= float(st[624]) <= 624) or np.any(st != np.floor(st)) or np.any(st < 0) or np.any(st > 4294967295):
+                raise _err(bad)
+            if (int(st[0]) & 0x80000000) == 0 and not np.any(st[1:624]):
+                # (the Mersenne Twister's one degenerate state: every bit that matters zero; it would give zeros forever
+                # (randn would never return))
+                raise _err("rng: the settings' State is the degenerate all-zero state, which no generator can be in.")
+            _rng[0].set_state(("MT19937", st[:624].astype(np.uint32), int(st[624]), 0, 0.0))
             _rng_seed[0] = float(_scalar(d.get("Seed", 0.0)))
             return prev if prev is not None else NOVAL
         if len(args) > 1:
@@ -13251,6 +13481,21 @@ def _matfile(name, ns, args, nargout):
     return _save(mat, ns, rest, flags, args)
 
 
+def _mat_file_vars(fname):
+    """a MAT-file's variables as (name, value, global) triples, as load reads them (who/whos -file)"""
+    import _matlab_mat as mat
+    path = _mat_path(fname, True)
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read()
+    except OSError:
+        raise _err("Unable to find file or directory '%s'." % fname, "MATLAB:load:couldNotReadFile")
+    try:
+        return mat.read(data)
+    except mat.MatError as e:
+        raise _err("Unable to read MAT-file %s: %s." % (fname, e), "MATLAB:load:unableToReadMatFile")
+
+
 def _mat_path(f, must_exist):
     import os
     if os.path.splitext(f)[1] == "" and not (must_exist and os.path.exists(f)):
@@ -13995,7 +14240,6 @@ def latex_run():
     error framed with its name and line (report_cell), and each figure an item would show replaced by
     LATEX_FIGURE."""
     fresh_session()
-    _rng_states.clear()
     _rng_seed[0] = 0.0
     _warn_modes.update({"backtrace": "on", "verbose": "off"})
     for f in list(_files.values()):

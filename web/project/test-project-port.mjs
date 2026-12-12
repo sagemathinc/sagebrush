@@ -588,5 +588,49 @@ function session(opts = {}) {
   ok(counts.at(-1) === 1, `a write pending: the page told (${counts})`);
 }
 
+// Nothing left pending once a settle, a rename, a removal and the session's end are done: the process exits right away,
+// not after the wait's timer (waitMs) runs out
+{
+  const { spawnSync } = await import("node:child_process");
+  const url = (f) => JSON.stringify(new URL(f, import.meta.url).href);
+  const script = `
+    const { FakeFileSync } = await import(${url("./file-sync.ts")});
+    const { projectPort } = await import(${url("./project-port.ts")});
+    const { fileHandler } = await import(${url("../shell/file-channel.ts")});
+    const idle = projectPort(new FakeFileSync(), { writable: "/w", waitMs: 30000 });
+    await idle.settle();
+    await idle.close();
+    const fs = new FakeFileSync();
+    fs.addFolder("/w");
+    const port = projectPort(fs, { writable: "/w", pushMs: 60000, waitMs: 30000 });
+    const h = fileHandler(port);
+    const req = async (op, args, body) => {
+      const r = await h.handler(body === undefined ? { op, args } : { op, args, length: body.length });
+      const a = "admit" in r ? await r.admit(body) : r;
+      if ("error" in a) throw new Error(op + ": " + a.error.code);
+      return a.json;
+    };
+    const write = async (path, text) => {
+      const o = await req("openw", { path, create: true, trunc: true, excl: false });
+      await req("write", { path, fid: o.fid, mode: "at", rev: o.rev, pos: 0 }, new TextEncoder().encode(text));
+    };
+    await write("/w/a.txt", "a");
+    await write("/w/b.txt", "b");
+    await port.settle();
+    await write("/w/c.txt", "c");
+    await req("rename", { from: "/w/c.txt", to: "/w/d.txt" });
+    await write("/w/e.txt", "e");
+    await req("remove", { path: "/w/e.txt", folder: false, recursive: false });
+    await write("/w/f.txt", "f");
+    await port.close();
+    if (["/w/a.txt", "/w/b.txt", "/w/d.txt", "/w/f.txt"].some((p) => !fs.get(p)) || fs.get("/w/c.txt") || fs.get("/w/e.txt")) throw new Error("not saved");
+    console.log("closed");
+  `;
+  const t0 = Date.now();
+  const r = spawnSync(process.execPath, ["-e", script], { encoding: "utf8", timeout: 20_000 });
+  const took = Date.now() - t0;
+  ok(r.status === 0 && r.stdout.includes("closed") && took < 10_000, `settle and close leave no timer behind: the process exits at once (${took} ms, status ${r.status}${r.stderr ? ", " + r.stderr.trim().slice(0, 200) : ""})`);
+}
+
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);

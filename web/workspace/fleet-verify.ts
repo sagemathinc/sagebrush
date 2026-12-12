@@ -184,10 +184,16 @@ export function readLine(line: string): Uint8Array {
 /**
  * What a line's entry is, verified for this page's audience and the person's fleet (`mine`: the fleet and its verified,
  * pinned chain, or null when the person has none). A genesis needs no fleet yet; a lease key must extend `mine` by one
- * entry, signed by a native device. Its age is checked as the service will (stale_auth: more than 5 minutes).
- * `now` is this page's clock.
+ * entry, signed by a native device. Its age is checked as the service will, both ways: the entry was made (at_ms)
+ * within ENTRY_SKEW_MS of `now` (entry_time; the service's writers.ts ENTRY_SKEW_MS, refused there as bad_form), and
+ * its sign-in (auth_time_ms) is at most 15 minutes old (stale_auth, the core's AUTH_MAX_AGE_MS). `now` is this page's clock.
+ * `latest` (default `now`) is the latest the service's clock can be, from a slow session read: an entry made just before
+ * it isn't refused as ahead of time, while its age is still judged on the lenient `now` (Codex r2).
  */
-export async function checkEntry(bytes: Uint8Array, aud: string, mine: { ctx: FleetCtx; chain: Chain } | null, now: number): Promise<Submittable> {
+/** How far an entry's at_ms may be from the service's clock: the service's writers.ts ENTRY_SKEW_MS (5 minutes). */
+export const ENTRY_SKEW_MS = 5 * 60_000;
+
+export async function checkEntry(bytes: Uint8Array, aud: string, mine: { ctx: FleetCtx; chain: Chain } | null, now: number, latest: number = now): Promise<Submittable> {
   const core = fleetCore();
   let env: any;
   try { env = core.parseCanonical(bytes); } catch (e) { return refuseEntry(entryCode(e)); }
@@ -196,6 +202,7 @@ export async function checkEntry(bytes: Uint8Array, aud: string, mine: { ctx: Fl
   if (env?.type !== "sb.device-chain.v1" || (env?.body?.op !== "genesis" && env?.body?.op !== "lease-key")) refuseEntry("not_submittable");
   const body = env.body;
   if (body.aud !== aud) refuseEntry("bad_audience");
+  if (typeof body.at_ms !== "number" || now - body.at_ms > ENTRY_SKEW_MS || body.at_ms - Math.max(now, latest) > ENTRY_SKEW_MS) refuseEntry("entry_time");
   const ctx = { aud, fleet: body.fleet, now, checkAuthTime: true };
   if (body.op === "genesis") {
     if (mine) refuseEntry("has_fleet");
@@ -217,4 +224,52 @@ export async function checkEntry(bytes: Uint8Array, aud: string, mine: { ctx: Fl
     op: "lease-key", fleet: body.fleet, aud, seq: state.seq, leaseId: body.lease_key.id, leaseKey: body.lease_key.key,
     leaseKeyId: await core.keyId("ed25519", core.unb64(body.lease_key.key, 32)), deviceName: d.name, tier: d.tier, madeAt: body.at_ms, authTime: body.auth_time_ms, bytes,
   });
+}
+
+// Opening a paired host from the fleet pages (Dec 12 GPU path): where the browser dials it. A host publishes its ways in
+// as a signed sb.host-candidates.v1 list (sagebrush-agent candidates-publish.mjs; the fleet service holds the newest,
+// GET /api/fleet/v1/hosts/<id>/candidates). The service is never trusted for it: the list is verified here against the
+// host's certificate as this page verified it from its own pinned chain (core openHostCandidates: signed by that host's
+// certified key, the certificate the list names, not revoked, inside its window), and only its browser wss ways in are
+// used (core usableCandidates). The channel's path on the host's listener is BROWSER_PATH (listener.mjs).
+/** The host listener's browser path (sagebrush-agent lib/fleet/host/listener.mjs BROWSER_PATH). */
+export const BROWSER_PATH = "/fleet/v1/channel";
+
+/**
+ * The channel URLs for a host, best first: each verified browser way in of its signed list, with the listener's path.
+ * Empty when the host is revoked or the list names no browser way in. Throws the core's refusal when the list doesn't
+ * verify (another host's, an old certificate's, expired, malformed): a list that fails is never partly used.
+ */
+export async function verifiedWayIns(bytes: Uint8Array, ctx: FleetCtx, cert: HostCert, revoked: boolean, now: number): Promise<string[]> {
+  if (revoked) return [];
+  const core = fleetCore();
+  const list = await core.openHostCandidates(bytes, { aud: ctx.aud, fleet: ctx.fleet, cert, hostRevoked: () => revoked, now, current: null });
+  return core.usableCandidates(list, { role: "browser" }).map((c: { addr: string }) => c.addr.replace(/\/+$/, "") + BROWSER_PATH);
+}
+
+/** A live binding of this page's site key, as the page's own verified chain holds it (fleet-site-key.ts). */
+export type SiteBinding = Readonly<{ id: string; device: string; at_ms: number; not_after_ms: number; request: string }>;
+
+/**
+ * The binding the verified `chain` holds for the site key `publicRaw` (its channel-sign key), live at `now`: not ended,
+ * its root device in the chain and not removed, now inside [at_ms, not_after_ms). The newest such, or null. When
+ * `request` is given (a 'done' just answered this page's own request), only a binding made for that request counts.
+ * Nothing here comes from the signer page's message: only the chain, verified from this device's pin.
+ */
+export function bindingFor(chain: Chain, publicRaw: Uint8Array, now: number, request?: string): SiteBinding | null {
+  const c = chain as unknown as { bindings: Map<string, any>; devices: Map<string, { removed: number | null }> };
+  let best: (SiteBinding & { seq: number }) | null = null;
+  for (const [id, b] of c.bindings) {
+    if (b.seq_ended !== null) continue;
+    const root = c.devices.get(b.device);
+    if (!root || root.removed !== null) continue;
+    if (!(now >= b.at_ms && now < b.not_after_ms)) continue;
+    if (request !== undefined && b.request !== request) continue;
+    const k = (b.bound as { purpose: string; raw: Uint8Array }[]).find((x) => x.purpose === "channel-sign");
+    if (!k || k.raw.length !== publicRaw.length || k.raw.some((x, i) => x !== publicRaw[i])) continue;
+    if (!best || b.seq_added > best.seq) best = { id, device: b.device, at_ms: b.at_ms, not_after_ms: b.not_after_ms, request: b.request, seq: b.seq_added };
+  }
+  if (!best) return null;
+  const { seq: _seq, ...out } = best;
+  return Object.freeze(out);
 }

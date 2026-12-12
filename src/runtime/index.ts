@@ -145,54 +145,134 @@ function funcStr(f: any): string {
   } catch {
     qual = null;
   }
-  if (typeof qual !== "string") return typeName(f) + " object";
-  return typeof mod === "string" && mod !== "builtins" ? `${mod}.${qual}()` : `${qual}()`;
+  // (no __qualname__, as a callable instance: its str())
+  if (qual === null) return F.str(f);
+  return typeof mod === "string" && mod !== "builtins" ? `${mod}.${F.str(qual)}()` : `${F.str(qual)}()`;
 }
 
-// Merge a call's keyword pieces: names/values for k=v, and mappings for **m,
-// as CPython's DICT_MERGE: a name given twice, also by a mapping that is not
-// a dict, is a TypeError, keys must be strings, and a KeyError from the
-// mapping's __getitem__ reads as a name given twice (format_kwargs_error).
-export function kwMerge(names: string[], values: any[], mapping: any, f?: any): void {
-  const who = () => (f === undefined ? "" : funcStr(f) + " ");
-  const twice = (key: string) => raise(T.TypeError, `${who()}got multiple values for keyword argument '${key}'`);
-  if (mapping instanceof Obj.PyDict) {
-    for (const [k, v] of mapping.$m) {
-      const key = Obj.dictKeyOf(mapping, k);
-      if (typeof key !== "string") raise(T.TypeError, "keywords must be strings");
-      if (names.includes(key)) twice(key);
+// A call's keywords as CPython builds its keywords dict: `names`/`values` in the order written, with the keys so far
+// as a dict's ($seen, by the keys' own __hash__ and __eq__, so 1 and 1.0 are the same key and an unhashable key
+// raises as a dict key); a key that isn't a str is kept, and refused by kwDone, once every keyword is merged.
+function kwSeen(names: any[]): Obj.PyDict {
+  let d: Obj.PyDict | undefined = (names as any).$seen;
+  if (d === undefined) {
+    d = new Obj.PyDict();
+    for (const k of names) Obj.dictSet(d, k, null);
+    Object.defineProperty(names, "$seen", { value: d });
+  }
+  return d;
+}
+
+// (a key the dict has already: DICT_MERGE's KeyError, as format_kwargs_error reports it)
+function kwTwice(f: any, key: any): void {
+  raise(T.TypeError, `${f === undefined ? "" : funcStr(f) + " "}got multiple values for keyword argument '${F.str(key)}'`);
+}
+
+const NO_KEYS = {};
+const KEYS_DONE = {};
+
+// keys()'s result as list() would take it: an exact list or tuple by its items, anything else (a list subclass
+// with its own __iter__ too) through its iterator
+function kwKeys(out: any): any[] {
+  const t = Obj.typeOf(out);
+  if (t === T.list || t === T.tuple) return O.toArray(out);
+  const it = O.iter(out);
+  const keys: any[] = [];
+  for (;;) {
+    const k = O.next(it, KEYS_DONE);
+    if (k === KEYS_DONE) return keys;
+    keys.push(k);
+  }
+}
+
+// Merge a ** mapping into a call's keywords, as CPython's DICT_MERGE (dict_merge, override 2): a dict whose type
+// keeps dict's __iter__ by its items; any other mapping by its keys() (an attribute, so an instance's own keys
+// too), every key taken before the first is looked at, then each key refused when given already, before its
+// value is fetched. Any KeyError of one argument in the merge reads as a name given twice (format_kwargs_error).
+export function kwMerge(names: any[], values: any[], mapping: any, f?: any): void {
+  const seen = kwSeen(names);
+  try {
+    if (mapping instanceof Obj.PyDict && Obj.lookupType(Obj.typeOf(mapping), "__iter__") === Obj.lookupType(T.dict, "__iter__")) {
+      for (const [mk, v] of [...mapping.$m]) {
+        const key = Obj.dictKeyOf(mapping, mk);
+        if (Obj.dictGet(seen, key) !== undefined) kwTwice(f, key);
+        Obj.dictSet(seen, key, null);
+        names.push(key);
+        values.push(v);
+      }
+      return;
+    }
+    const keysFn = Obj.getattr(mapping, "keys", NO_KEYS);
+    if (keysFn === NO_KEYS) raise(T.TypeError, `${f === undefined ? "" : funcStr(f) + " "}argument after ** must be a mapping, not ${typeName(mapping)}`);
+    const out = Obj.callObj(keysFn, []);
+    if (Ty.lookupDunder(out, "__iter__") === undefined && Ty.lookupDunder(out, "__getitem__") === undefined) {
+      raise(T.TypeError, `${typeName(mapping)}.keys() returned a non-iterable (type ${typeName(out)})`);
+    }
+    for (const key of kwKeys(out)) {
+      if (Obj.dictGet(seen, key) !== undefined) kwTwice(f, key);
+      const v = O.getitem(mapping, key);
+      Obj.dictSet(seen, key, null);
       names.push(key);
       values.push(v);
     }
-    return;
+  } catch (e: any) {
+    const x = Obj.toPyExc(e);
+    if (!Obj.isinstance(x, T.KeyError)) throw e;
+    const args = Obj.getattr(x, "args", null);
+    if (!(Array.isArray(args) && args.length === 1)) throw e;
+    kwTwice(f, args[0]);
   }
-  const keys = Ty.lookupDunder(mapping, "keys");
-  if (keys === undefined) raise(T.TypeError, `${who()}argument after ** must be a mapping, not ${typeName(mapping)}`);
-  O.forEach(keys(mapping), (k) => {
-    // (a name given twice is refused before its value is fetched, as
-    // CPython's dict_merge; a key that is not a string, after)
-    if (typeof k === "string" && names.includes(k)) twice(k);
-    let v: any;
-    try {
-      v = O.getitem(mapping, k);
-    } catch (e: any) {
-      const x = Obj.toPyExc(e);
-      if (!Obj.isinstance(x, T.KeyError)) throw e;
-      const args = Obj.getattr(x, "args", null);
-      const a = Array.isArray(args) && args.length === 1 ? args[0] : undefined;
-      if (a === undefined) throw e;
-      if (typeof a !== "string") raise(T.TypeError, "keywords must be strings");
-      twice(a);
-    }
-    if (typeof k !== "string") raise(T.TypeError, "keywords must be strings");
-    if (names.includes(k)) twice(k);
-    names.push(k);
-    values.push(v);
-  });
+}
+
+// A group of keywords written one after another (k=v, ...), their values evaluated before it is added, as CPython's
+// BUILD_MAP before its DICT_MERGE: a name a mapping gave already refused.
+export function kwAdds(names: any[], values: any[], keys: string[], vs: any[], f?: any): void {
+  const seen = kwSeen(names);
+  for (let i = 0; i < keys.length; i++) {
+    if (Obj.dictGet(seen, keys[i]) !== undefined) kwTwice(f, keys[i]);
+    Obj.dictSet(seen, keys[i], null);
+    names.push(keys[i]);
+    values.push(vs[i]);
+  }
+}
+
+// (every keyword merged: the callee's check, so a callee that isn't callable is reported as such by the call: a key
+// that isn't a str refused; a str subclass's key passed as its str)
+export function kwDone(names: any[], f?: any): void {
+  if (f !== undefined && typeof f !== "function" && Obj.lookupType(Obj.typeOf(f), "__call__") === undefined) return;
+  for (let i = 0; i < names.length; i++) {
+    const k = names[i];
+    if (typeof k === "string") continue;
+    // (a str subclass's key as its str only when its type keeps str's __hash__ and __eq__: then it is the same key as
+    // that str; one with its own is a key of its own, which the call can't pass by name, so refused as before)
+    const kt = k instanceof Obj.PrimBox && typeof k.$v === "string" && Obj.isinstance(k, T.str) ? Obj.typeOf(k) : null;
+    if (kt !== null && !strKeyOwn(kt)) names[i] = k.$v;
+    else raise(T.TypeError, "keywords must be strings");
+  }
+}
+
+// (whether a str subclass defines __hash__ or __eq__ of its own, in a class of its MRO before str)
+function strKeyOwn(t: any): boolean {
+  for (const c of t.$mro) {
+    if (c === T.str) return false;
+    if (c.$hidden) continue; // (a str subclass's layout proxy, not in its __mro__, carries str's own)
+    if (c.$dict.has("__hash__") || c.$dict.has("__eq__")) return true;
+  }
+  return false;
+}
+
+// A lone *iterable argument, made the call's positional arguments when the call is made (after its keywords), as
+// CPython's CALL_FUNCTION_EX
+export function starArgs(x: any, f: any): any[] {
+  if (Ty.lookupDunder(x, "__iter__") === undefined && Ty.lookupDunder(x, "__getitem__") === undefined && !Array.isArray(x) && typeof x !== "string") {
+    raise(T.TypeError, `${funcStr(f)} argument after * must be an iterable, not ${typeName(x)}`);
+  }
+  return O.toArray(x);
 }
 
 export function callEx(f: any, pos: any[], names: string[], values: any[], maps: any[]): any {
   for (const m of maps) kwMerge(names, values, m, f);
+  kwDone(names, f);
   return Obj.callKw(f, pos, names, values);
 }
 
@@ -463,13 +543,26 @@ export function localsDict(names: string[], values: any[]): Obj.PyDict {
 
 // The namespace exec/eval code runs in: explicit globals (and locals), or
 // the caller's module plus, inside a function, a snapshot of its locals.
-function execNamespace(globals: any, locals: any, g: any, callerLocals: any, bl?: any): any {
-  if (locals !== undefined && locals !== null && !(locals instanceof Obj.PyDict) && Ty.lookupDunder(locals, "__getitem__") === undefined) raise(T.TypeError, `locals must be a mapping or None, not ${typeName(locals)}`);
+function execNamespace(globals: any, locals: any, g: any, callerLocals: any, bl?: any, closure?: { v: any; src: any }, fn = "exec"): any {
+  // (as CPython's, each in its builtin's order and words: eval's locals, then its globals (a mapping that isn't a dict
+  // told to use the locals); exec's globals, then its locals; then the globals' __builtins__, and exec's closure)
+  const given = (x: any) => x !== undefined && x !== null;
+  const mapping = (x: any) => x instanceof Obj.PyDict || Ty.lookupDunder(x, "__getitem__") !== undefined;
+  if (fn === "eval") {
+    if (given(locals) && !mapping(locals)) raise(T.TypeError, "locals must be a mapping");
+    if (given(globals) && !(globals instanceof Obj.PyDict)) raise(T.TypeError, mapping(globals) ? "globals must be a real dict; try eval(expr, {}, mapping)" : "globals must be a dict");
+  } else {
+    if (given(globals) && !(globals instanceof Obj.PyDict)) raise(T.TypeError, `exec() globals must be a dict, not ${typeName(globals)}`);
+    if (given(locals) && !mapping(locals)) raise(T.TypeError, `locals must be a mapping or None, not ${typeName(locals)}`);
+  }
+  // (as CPython's exec/eval: the builtins module's dict, not the module)
+  // (the calling code's builtins, CPython's frame builtins, CORR-6C9-2)
+  if (given(globals) && Obj.dictGet(globals, "__builtins__") === undefined) Obj.dictSet(globals, "__builtins__", M.builtinsObject(bl));
+  // (a closure, only for a code object with free variables, which none here has: CPython's two refusals)
+  if (closure !== undefined && closure.v !== undefined && closure.v !== null) raise(T.TypeError, closure.src instanceof CodeObject ? "cannot use a closure with this code object" : "closure can only be used when source is a code object");
+  // (the caller's locals, made only when used: the compiler passes a function for them)
+  if (typeof callerLocals === "function") callerLocals = globals !== undefined && globals !== null ? null : callerLocals();
   if (globals !== undefined && globals !== null) {
-    if (!(globals instanceof Obj.PyDict)) raise(T.TypeError, `globals must be a dict, not ${typeName(globals)}`);
-    // (as CPython's exec/eval: the builtins module's dict, not the module)
-    // (the calling code's builtins, CPython's frame builtins, CORR-6C9-2)
-    if (Obj.dictGet(globals, "__builtins__") === undefined) Obj.dictSet(globals, "__builtins__", M.builtinsObject(bl));
     const ns = Obj.namespaceOf(globals);
     if (locals !== undefined && locals !== null && locals !== globals) return layered(localsNamespace(locals), ns);
     // (a dict subclass as both: its own methods for the names, as locals,
@@ -511,7 +604,7 @@ function mappingNamespace(m: any): any {
       try {
         O.delitem(m, k);
       } catch {
-        raise(T.NameError, `name '${k}' is not defined`);
+        Obj.raiseNameError(k, `name '${k}' is not defined`);
       }
       return true;
     },
@@ -546,7 +639,7 @@ function layered(front: any, back: any): any {
     // (del deletes from the locals only: unbound there, the NameError even
     // when the globals bind it, as DELETE_NAME)
     deleteProperty: (_t, k) => {
-      if (typeof k === "string" && front[NS_MAPPING] !== true && own(k) === undefined) raise(T.NameError, `name '${k}' is not defined`);
+      if (typeof k === "string" && front[NS_MAPPING] !== true && own(k) === undefined) Obj.raiseNameError(k, `name '${k}' is not defined`);
       delete front[k];
       return true;
     },
@@ -559,7 +652,7 @@ function layered(front: any, back: any): any {
 }
 // `del name` of a name unbound there (a builtin's too)
 export function unboundName(k: string): never {
-  return raise(T.NameError, `name '${k}' is not defined`);
+  return Obj.raiseNameError(k, `name '${k}' is not defined`);
 }
 // A class body's __module__: its __name__, as LOAD_NAME there, the globals'
 // (not exec's locals) and then the builtins'
@@ -593,13 +686,13 @@ export function delName(ns: any, k: string): void {
   const lazy = ns[Obj.NS_GLOBALS] === undefined ? ns[Obj.NS_LAZY] : undefined;
   if (lazy !== undefined) {
     const unloaded = Obj.callObj(Obj.getattr(lazy, "_delete"), [k]) === true;
-    if (ns[k] === undefined && !unloaded) raise(T.NameError, `name '${k}' is not defined`);
+    if (ns[k] === undefined && !unloaded) Obj.raiseNameError(k, `name '${k}' is not defined`);
     delete ns[k];
     return;
   }
   // (a layered namespace checks its locals itself; elsewhere a builtin's
   // name is unbound too, unlike a load's, CPython's DELETE_NAME/GLOBAL)
-  if (ns[Obj.NS_GLOBALS] === undefined && ns[k] === undefined) raise(T.NameError, `name '${k}' is not defined`);
+  if (ns[Obj.NS_GLOBALS] === undefined && ns[k] === undefined) Obj.raiseNameError(k, `name '${k}' is not defined`);
   delete ns[k];
 }
 
@@ -622,17 +715,24 @@ function sourceOf(src: any, fn: string): [string, string] {
   return [src, "<string>"];
 }
 
-export function execIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any): any {
+export function execIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any, closure?: any): any {
+  const ns = execNamespace(globals, locals, g, callerLocals, bl, { v: closure, src });
   const [text, filename] = sourceOf(src, "exec");
   const sage = src instanceof CodeObject && src.sage;
-  M.loader.exec(text, execNamespace(globals, locals, g, callerLocals, bl), src instanceof CodeObject && (src.mode === "single" || src.mode === "cell") ? src.mode : "exec", filename, { sage });
+  M.loader.exec(text, ns, src instanceof CodeObject && (src.mode === "single" || src.mode === "cell") ? src.mode : "exec", filename, { sage });
   return null;
 }
+// (the namespace, its checks and __builtins__ first, then the source, as CPython's builtin_eval_impl; a code object
+// compiled to exec runs as exec would, None its value)
 export function evalIn(src: any, globals: any, locals: any, g: any, callerLocals: any, bl?: any): any {
-  if (src instanceof CodeObject && (src.mode === "exec" || src.mode === "cell")) return execIn(src, globals, locals, g, callerLocals, bl);
+  const ns = execNamespace(globals, locals, g, callerLocals, bl, undefined, "eval");
   const [text, filename] = sourceOf(src, "eval");
   const sage = src instanceof CodeObject && src.sage;
-  return M.loader.exec(text.replace(/^[ \t]+/, ""), execNamespace(globals, locals, g, callerLocals, bl), "eval", filename, { sage });
+  if (src instanceof CodeObject && (src.mode === "exec" || src.mode === "cell")) {
+    M.loader.exec(text, ns, src.mode, filename, { sage });
+    return null;
+  }
+  return M.loader.exec(text.replace(/^[ \t]+/, ""), ns, "eval", filename, { sage });
 }
 function compileSource(src: any, filename: any, mode: any, sage: boolean): CodeObject {
   const [text] = sourceOf(src, "compile");
@@ -998,8 +1098,52 @@ B.builtins.input = Obj.builtin((...args: any[]) => {
   B.stdout.write(prompt + line + "\n");
   return line;
 }, "input");
-B.builtins.exec = Obj.builtin((src: any, gl: any = undefined, lo: any = undefined) => execIn(src, gl ?? null, lo, null, null), "exec");
-B.builtins.eval = Obj.builtin((src: any, gl: any = undefined, lo: any = undefined) => evalIn(src, gl ?? null, lo, null, null), "eval");
+B.builtins.exec = Obj.builtin((src: any, gl: any = undefined, lo: any = undefined, ...more: any[]) => {
+  if (more.length) raise(T.TypeError, `exec() takes at most 3 positional arguments (${3 + more.length} given)`);
+  return execIn(src, gl ?? null, lo, null, null);
+}, "exec");
+B.builtins.eval = Obj.builtin((src: any, gl: any = undefined, lo: any = undefined, ...more: any[]) => {
+  if (more.length) raise(T.TypeError, `eval() takes at most 3 arguments (${3 + more.length} given)`);
+  return evalIn(src, gl ?? null, lo, null, null);
+}, "eval");
+// (globals and locals by name too, as CPython 3.13's; exec's closure, which only a code object with free variables
+// takes: None here, a source string having none)
+// (CPython's argument parsing, in its order: the count of all the arguments, unknown ones too ("keyword" ones when none
+// is positional); then the source, positional; exec's positional ones; a name given twice; then a name it doesn't take)
+function introArgs(name: string, pos: any[], names: string[], values: any[]): any[] {
+  const params = ["source", "globals", "locals", ...(name === "exec" ? ["closure"] : [])];
+  const max = name === "exec" ? 4 : 3;
+  if (pos.length + names.length > max) raise(T.TypeError, `${name}() takes at most ${max} ${pos.length ? "" : "keyword "}arguments (${pos.length + names.length} given)`);
+  if (!pos.length) raise(T.TypeError, `${name}() takes at least 1 positional argument (0 given)`);
+  if (pos.length > 3) raise(T.TypeError, `${name}() takes at most 3 positional arguments (${pos.length} given)`);
+  for (const k of names) {
+    const at = params.indexOf(k);
+    if (at >= 1 && at < pos.length) raise(T.TypeError, `argument for ${name}() given by name ('${k}') and position (${at + 1})`);
+  }
+  const args = [...pos];
+  for (let i = 0; i < names.length; i++) {
+    const at = params.indexOf(names[i]);
+    if (at < 1) raise(T.TypeError, `${name}() got an unexpected keyword argument '${names[i]}'`);
+    args[at] = values[i];
+  }
+  return args;
+}
+for (const name of ["eval", "exec"]) {
+  const f = B.builtins[name];
+  f.$kw = (pos: any[], names: string[], values: any[]) => {
+    const args = introArgs(name, pos, names, values);
+    if (name === "exec") return execIn(args[0], args[1] ?? null, args[2], null, null, undefined, args[3]);
+    return f(...args);
+  };
+}
+// (eval or exec called with * or ** arguments, the compiler's (src/emit.ts introspectionCall): the mappings' keywords
+// merged as a call's, then the builtin's parsing, run with the caller's globals, locals and builtins)
+export function introCall(name: string, pos: any[], names: string[], values: any[], maps: any[], g: any, callerLocals: any, bl: any): any {
+  for (const m of maps) kwMerge(names, values, m, B.builtins[name]);
+  const args = introArgs(name, pos, names, values);
+  if (name === "exec") return execIn(args[0], args[1], args[2], g, callerLocals, bl, args[3]);
+  return evalIn(args[0], args[1], args[2], g, callerLocals, bl);
+}
 B.builtins.globals = Obj.builtin(() => raise(T.RuntimeError, "globals() called indirectly is not supported"), "globals");
 B.builtins.locals = Obj.builtin(() => raise(T.RuntimeError, "locals() called indirectly is not supported"), "locals");
 // The builtins the compiler runs in place (introspection calls, consuming
@@ -1009,6 +1153,8 @@ B.builtins.locals = Obj.builtin(() => raise(T.RuntimeError, "locals() called ind
 const originalBuiltins: any = Object.create(null);
 for (const n of ["globals", "locals", "vars", "dir", "eval", "exec", "tuple", "list", "set", "frozenset", "sum", "any", "all", "sorted", "min", "max", "range"]) originalBuiltins[n] = B.builtins[n];
 Object.freeze(originalBuiltins);
+// (the builtin an introspection call runs in place, as its errors name it: eval's, exec's)
+export const introFn = (name: string): any => originalBuiltins[name];
 
 // ------------------------------------------------------------------ classes
 
@@ -1046,9 +1192,12 @@ export function classModuleIn(ns: Map<string, any> | Ty.PreparedNs, g: any, b: a
   const v = ns.get("__name__");
   return v !== undefined ? v : classModule(g, b);
 }
-// locals() in a class body: a prepared namespace's mapping itself
+// locals() in a class body: the namespace itself, as CPython's, a prepared one's mapping, else a dict over the body's
+// own storage, so what exec or a write through it stores is the class's
 export function classLocals(ns: Map<string, any> | Ty.PreparedNs): any {
-  return ns instanceof Ty.PreparedNs ? ns.m : localsDict([...ns.keys()], [...ns.values()]);
+  if (ns instanceof Ty.PreparedNs) return ns.m;
+  // (the one dict over the namespace: its __classdict__'s, and the one a metaclass is given, as CPython's)
+  return nsView(ns);
 }
 // A class body's __classdict__, CPython's implicit cell of its annotation
 // scopes (a types.CellType, stored in the namespace as __classdictcell__):
@@ -1115,6 +1264,16 @@ const nsView = (ns: Map<string, any>) => {
   return d;
 };
 Ty.classDictHooks.view = nsView;
+// (the class made from the namespace: the dict over it that locals() gave goes on as a plain dict, a copy of it that
+// takes any key, the class with the namespace itself)
+Ty.classDictHooks.detach = (ns: Map<string, any>) => {
+  const d = nsViews.get(ns);
+  if (d !== undefined) {
+    nsViews.delete(ns);
+    (d as any).$m = new Map(ns);
+    (d as any).$strOnly = false;
+  }
+};
 export const classDictCell = (ns: Map<string, any> | Ty.PreparedNs) => Ty.newCell(ns instanceof Ty.PreparedNs ? ns.m : nsView(ns));
 export const classDict = (c: Ty.PyCell): any => c.v;
 // (the class made: its own dict, the same dict object when that is the
@@ -1834,7 +1993,12 @@ export const R: any = {
   unboundName,
   execIn,
   evalIn,
+  introCall,
   callEx,
+  kwAdds,
+  starArgs,
+  kwDone,
+  introFn,
   dictOf,
   yieldFrom,
   yfr,

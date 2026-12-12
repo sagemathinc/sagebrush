@@ -52,7 +52,9 @@ const shot = async (name) => {
 };
 const fails = [];
 let checks = 0;
-const check = (ok, what) => { checks++; if (!ok) fails.push(what); };
+// (a failure printed when it happens as well as in the summary: in CI the summary's lines, on stderr, can land after
+// the runner's FAILED line, where they were missed)
+const check = (ok, what) => { checks++; if (!ok) { fails.push(what); console.log("FAIL " + what); } };
 const W = "window.sagebrush?.workspace";
 const S = "document.querySelector('#wssidebar')";
 // (PNGs: a real 80 x 40 one, and one whose header says 10000 x 10000 though its file is tiny)
@@ -119,7 +121,12 @@ const openRow = async (p) => { await until(`!!document.querySelector(${JSON.stri
 // (the PDF viewer: the page it drew last, and the share of its canvas's pixels within 8 of a colour)
 const V = `${P}?.querySelector(".sbpdf")`;
 const pdfPage = () => ev(`({ drawn: ${V}?.dataset.page ?? null, label: ${V}?.querySelector(".sbpdf-page")?.textContent ?? null, width: ${V}?.querySelector("canvas")?.width ?? 0 })`);
-const share = (c) => ev(`(() => { const cv = ${V}?.querySelector("canvas"); if (!cv?.width) return 0; const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - ${c[0]}) <= 8 && Math.abs(d[i + 1] - ${c[1]}) <= 8 && Math.abs(d[i + 2] - ${c[2]}) <= 8) n++; return n / (d.length / 4); })()`);
+// (the canvas's shares of several colours in one read, read again until ok holds or ms is up; the last read is
+//  returned. The viewer's dataset.page names the page drawn last, and a Fit-width redraw (its ResizeObserver, as the
+//  panel's layout settles) sizes the canvas again, which clears it, before it draws: one read right after dataset.page
+//  can see a blank canvas (master runs 48168477418 and 48170253335: [0,0], and a JPEG 2000 page read before it was drawn))
+const shares = (cs) => ev(`(() => { const cs = ${JSON.stringify(cs)}, n = cs.map(() => 0), cv = ${V}?.querySelector("canvas"); if (!cv?.width) return n; const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; for (let i = 0; i < d.length; i += 4) for (let k = 0; k < cs.length; k++) if (Math.abs(d[i] - cs[k][0]) <= 8 && Math.abs(d[i + 1] - cs[k][1]) <= 8 && Math.abs(d[i + 2] - cs[k][2]) <= 8) n[k]++; return n.map((x) => x / (d.length / 4)); })()`);
+const settled = async (cs, ok, ms = 15000) => { const t = Date.now(); let s = await shares(cs); while (!ok(s) && Date.now() - t < ms) { await sleep(100); s = await shares(cs); } return s; };
 const pdfButton = (label) => click(`.sbfprev .sbpdf-bar button[aria-label=${JSON.stringify(label)}]`);
 const previewRow = async (p) => { await until(`!!document.querySelector(${JSON.stringify(rowSel(p))})`); await ev(`(() => { document.querySelector(${JSON.stringify(rowSel(p))}).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); return 1; })()`); await until(`[...document.querySelectorAll(".sbfmenu button")].some((x) => x.textContent === "Preview and versions")`); await menu("Preview and versions"); };
 
@@ -330,13 +337,13 @@ try {
   check(await until(`${V}?.dataset.page === "1"`, 30000), "clicking a PDF opens its preview: its first page drawn", await ev(`${P}?.textContent`));
   const p1 = await pdfPage();
   check(p1.label === "Page 1 of 2" && p1.width > 0, "…on a canvas, saying Page 1 of 2: " + JSON.stringify(p1));
-  const s1 = [await share(PDF_COLOURS[0]), await share(PDF_COLOURS[1])];
+  const s1 = await settled([PDF_COLOURS[0], PDF_COLOURS[1]], (s) => s[0] > 0.3 && s[1] < 0.01);
   check(s1[0] > 0.3 && s1[1] < 0.01, "…page 1's red rectangle drawn: " + JSON.stringify(s1));
   check(requests.some((u) => /\/sagebrush-pdf\.js$/.test(u)) && requests.some((u) => /\/sagebrush-pdf-worker\.js$/.test(u)), "…its chunk and PDF.js's worker beside it fetched now", requests.filter((u) => /pdf/.test(u)));
   await shot("preview-pdf");
   await pdfButton("Next page");
   check(await until(`${V}?.dataset.page === "2"`), "Next draws page 2");
-  const s2 = [await share(PDF_COLOURS[1]), await share(PDF_COLOURS[0])];
+  const s2 = await settled([PDF_COLOURS[1], PDF_COLOURS[0]], (s) => s[0] > 0.3 && s[1] < 0.01);
   check((await pdfPage()).label === "Page 2 of 2" && s2[0] > 0.3 && s2[1] < 0.01, "…Page 2 of 2, its blue rectangle: " + JSON.stringify([await pdfPage(), s2]));
   const before = (await pdfPage()).width, scale = await ev(`${V}.dataset.scale`);
   await pdfButton("Zoom in");
@@ -359,7 +366,7 @@ try {
   // renderPdfPage; the CMaps' pack and the decoder fetched from beside the chunk)
   const data = await ev(`(async () => {
     const m = await import(new URL("sagebrush-pdf.js", location.href).href);
-    const dark = (img) => { let n = 0; for (let i = 0; i < img.data.length; i += 4) if (img.data[i] + img.data[i + 1] + img.data[i + 2] < 384) n++; return n; };
+    const dark = (img) => { let n = 0; for (let i = 0; i < img.data.length; i += 4) if (img.data[i + 3] >= 128 && img.data[i] + img.data[i + 1] + img.data[i + 2] < 384) n++; return n; };
     const cjk = await m.renderPdfPage(new Uint8Array(${JSON.stringify(PDF_CJK)}), 1), jpx = await m.renderPdfPage(new Uint8Array(${JSON.stringify(PDF_JPX)}), 1);
     const at = (100 * jpx.width + 100) * 4;
     // (whether this browser has a font for 日本語 at all: drawn on a canvas, it differs from a private-use character no
@@ -374,11 +381,22 @@ try {
   check(requests.some((u) => /\/sagebrush-pdf-cmaps\.bin$/.test(u)) && requests.some((u) => /\/sagebrush-pdf-openjpeg\.wasm$/.test(u)), "…the CMaps' pack and the JPEG 2000 decoder fetched from beside the chunk", requests.filter((u) => /pdf/.test(u)));
   await ev(`(async () => { const w = ${W}; await w.create("/cjk.pdf", { content: new Uint8Array(${JSON.stringify(PDF_CJK)}) }); await w.create("/jpx.pdf", { content: new Uint8Array(${JSON.stringify(PDF_JPX)}) }); await w.create("/small.pdf", { content: new Uint8Array(${JSON.stringify(PDF_SMALL)}) }); await w.create("/wide.pdf", { content: new Uint8Array(${JSON.stringify(PDF_WIDE)}) }); await w.create("/strip.pdf", { content: new Uint8Array(${JSON.stringify(PDF_STRIP)}) }); return 1; })()`);
   await openRow("/jpx.pdf");
-  check(await until(`${V}?.dataset.page === "1"`, 30000) && (await share(JPX_COLOUR)) > 0.5, "the preview of a JPEG 2000 image's PDF: its colour drawn: " + (await share(JPX_COLOUR)));
+  const jx = (await until(`${V}?.dataset.page === "1"`, 30000)) ? await settled([JPX_COLOUR], (s) => s[0] > 0.5) : null;
+  check(jx !== null && jx[0] > 0.5, "the preview of a JPEG 2000 image's PDF: its colour drawn: " + JSON.stringify(jx));
   await closePanel();
   await openRow("/cjk.pdf");
-  const cjkShown = await until(`${V}?.dataset.page === "1"`, 30000) && await ev(`(() => { const cv = ${V}.querySelector("canvas"), d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] < 384) n++; return n; })()`);
-  check(!data.canCjk || cjkShown > 50, "the preview of a CJK font's PDF: its text drawn, where the browser has a CJK font: " + cjkShown);
+  // (read until the glyphs are drawn, as the other colour checks are: a redraw (Fit width) may leave the canvas
+  //  transparent or white for a while after dataset.page; only opaque dark pixels count, and a canvas mostly dark is
+  //  not glyphs: { dark, all } of the canvas, polled until 50 < dark < all / 2)
+  const glyphs = `(() => { const cv = ${V}?.querySelector("canvas"); if (!cv || !cv.width) return { dark: 0, all: 0 }; const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] >= 128 && d[i] + d[i + 1] + d[i + 2] < 384) n++; return { dark: n, all: d.length / 4 }; })()`;
+  const drawn = (g) => g.dark > 50 && g.dark < g.all / 2;
+  let cjkShown = { dark: 0, all: 0 };
+  if (await until(`${V}?.dataset.page === "1"`, 30000) && data.canCjk) {
+    const t = Date.now();
+    cjkShown = await ev(glyphs);
+    while (!drawn(cjkShown) && Date.now() - t < 15000) { await sleep(100); cjkShown = await ev(glyphs); }
+  }
+  check(!data.canCjk || drawn(cjkShown), "the preview of a CJK font's PDF: its text drawn (opaque dark pixels, not a blank or a dark canvas), where the browser has a CJK font: " + JSON.stringify(cjkShown));
   await closePanel();
   // (zoom: from Fit width on a small page, whose fit is past the largest zoom, + doesn't shrink it; on a very wide page
   // Fit width fits it in the viewer, below the least zoom)
@@ -410,6 +428,23 @@ try {
   await closePanel();
   await sleep(1500);
   check(!(await ev(`!!document.querySelector(".sbpdf")`)), "a PDF's preview closed at once: no viewer drawn after it");
+  // (closed while mountPdfViewer loads: the panel's close aborts the signal the Files panel passes it, which stops the
+  //  load (the loading task destroyed) and so draws nothing into the closed panel (#6346). PDF.js's worker held: what the
+  //  page posts it delayed 2.4 s, in order, so the load waits; the panel closed once that worker is made, then waited on
+  //  until the worker is let go of (terminated: once the abort's destroy reaches it, or, without the signal, only after
+  //  the viewer was drawn and disposed). The closed panel is detached, so a query of the document can't see it: kept,
+  //  and watched for anything added to it after the close, each with its ms after the close. The load stopped: after
+  //  the close the worker sends nothing of its own (a message with an action, its "ready" handshake aside), only
+  //  replies; a load left running reports the document read (DataLoaded, GetDoc) though nothing is drawn after)
+  await ev(`(() => { const W0 = window.Worker; window.__W0 = W0; window.__pdfWorkers = 0; window.__ended = undefined; window.__t0 = undefined; window.__said = []; window.Worker = class extends W0 { constructor(u, o) { super(u, o); if (!/sagebrush-pdf-worker/.test(String(u))) return; window.__pdfWorkers++; this.addEventListener("message", (e) => { const a = e.data?.action; if (window.__t0 !== undefined && a && a !== "ready") window.__said.push(a + "@" + Math.round(performance.now() - window.__t0)); }); this.postMessage = (...a) => setTimeout(() => W0.prototype.postMessage.apply(this, a), 2400); this.terminate = () => { window.__ended ??= Math.round(performance.now() - window.__t0); W0.prototype.terminate.call(this); }; } }; return 1; })()`);
+  await openRow("/doc.pdf");
+  const loading = await until(`window.__pdfWorkers > 0 && !!${P}?.querySelector(".pdf")`);
+  await ev(`(() => { window.__added = []; window.__watch = new MutationObserver((ms) => { for (const m of ms) for (const x of m.addedNodes) window.__added.push((x.className || x.nodeName) + "@" + Math.round(performance.now() - window.__t0)); }); window.__watch.observe(${P}, { childList: true, subtree: true }); window.__t0 = performance.now(); return 1; })()`);
+  await closePanel();
+  await until(`window.__ended !== undefined`, 30000);
+  await sleep(500);
+  const held = await ev(`(() => { window.__watch.disconnect(); window.Worker = window.__W0; return { added: window.__added, said: window.__said, ended: window.__ended ?? null }; })()`);
+  check(loading && held.ended !== null && held.added.length === 0 && held.said.length === 0, "a PDF's preview closed while the PDF loads (its worker held): its load stopped (the worker reports nothing after), nothing added to the closed panel after: " + JSON.stringify({ loading, ...held }));
   const ab = await ev(`(async () => {
     const m = await import(new URL("sagebrush-pdf.js", location.href).href), host = document.createElement("div"), c = new AbortController();
     document.body.append(host);
@@ -437,7 +472,7 @@ try {
   await shot("board-preview");
   await closePanel();
   await openRow("/doc.pdf");
-  check(await until(`${V}?.dataset.page === "1"`, 30000) && (await pdfPage()).label === "Page 1 of 2" && (await share(PDF_COLOURS[0])) > 0.3, "…and a PDF, its first page drawn", await ev(`${P}?.textContent`));
+  check(await until(`${V}?.dataset.page === "1"`, 30000) && (await pdfPage()).label === "Page 1 of 2" && (await settled([PDF_COLOURS[0]], (s) => s[0] > 0.3))[0] > 0.3, "…and a PDF, its first page drawn", await ev(`${P}?.textContent`));
   await closePanel();
   for (const e of errors) fails.push("page error: " + e);
 } catch (e) {

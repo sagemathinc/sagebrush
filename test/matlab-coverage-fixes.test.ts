@@ -698,3 +698,109 @@ test("null and orth use input precision and spacing in rank tolerance", () => {
     "single", "[2 2]", "single", "[2 0]",
   ]);
 });
+
+test("sortrows: NaN rows as sort places NaN, complex columns, descending ties, through stable passes (engine-bypass audit, Dec 8)", () => {
+  // (NaN after every number, first when descending, NaNs equal so the next column decides; it ordered NaN rows
+  // wrongly, and refused complex: "ufunc 'less' not supported for complex input")
+  const out = lines(run([
+    "[B, i] = sortrows([NaN 1; 2 1; NaN 0; 1 5; 2 0]); disp(B), disp(i')",
+    "[B, i] = sortrows([NaN 1; 2 1; NaN 0; 1 5; 2 0], -1); disp(i')",
+    "[B, i] = sortrows([1 2; -0 1; 0 0; 1 1], [1 -2]); disp(i')",
+    "[B, i] = sortrows([1+1i 2; -1 1; 1i 3]); disp(i')",
+    // (complex NaNs are equal too: the next column decides (Codex round 1 on #6671))
+    "[~, i] = sortrows([complex(Inf, NaN) 2; complex(NaN, 0) 1]); disp(i')",
+    "[B, i] = sortrows(int8([-128 1; 127 2; -128 0]), -1); disp(i')",
+    // (and at 1,500 rows, the order of a stable sort of one combined key)
+    "M = mod((1:1500)' * [7 13 29], [11 5 17]); [~, i] = sortrows(M, [1 -2 3]); [~, j] = sort(M(:,1)*1e6 + (99 - M(:,2))*1e3 + M(:,3)); disp(isequal(i, j))",
+    // (complex median: magnitude, then phase angle: 1i, -1, 1+1i, 2i, 3)
+    "disp(median([1+1i, -1, 1i, 3, 2i]))",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, [
+    "1     5", "2     0", "2     1", "NaN     0", "NaN     1", "4     5     2     3     1",
+    "1     3     2     5     4",
+    "2     3     1     4",
+    "3     2     1",
+    "2     1",
+    "2     1     3",
+    "1",
+    "1.0000 + 1.0000i",
+  ], out.join("\n"));
+});
+
+test("complex median's sort passes are one-dimensional (argsort's radix path), at 128 values (Codex round 2 on #6671)", () => {
+  // (np.argsort recorded: every pass over a 1-D key, none over the 2-D slices; the median as documented)
+  const d = mkdtempSync(join(tmpdir(), "sb-csort-"));
+  try {
+    const py = join(d, "csort.py");
+    require("node:fs").writeFileSync(py, [
+      "import numpy as np, _matlab",
+      "dims = []",
+      "orig = np.argsort",
+      "def rec(a, *args, **kw):",
+      "    dims.append(np.asarray(a).ndim)",
+      "    return orig(a, *args, **kw)",
+      "np.argsort = rec",
+      "try:",
+      "    m = _matlab.median_(np.ascontiguousarray((np.arange(1.0, 129.0) + 1j * np.arange(128.0, 0.0, -1.0)).reshape(1, -1)))",
+      "finally:",
+      "    np.argsort = orig",
+      "print(complex(np.asarray(m).ravel()[0]), len(dims) >= 4, set(dims))",
+    ].join("\n"));
+    const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", py], { cwd: d, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    assert.equal(out.trim(), "(65+64j) True {1}");
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test("rng's settings: State is the generator's state, a 625-by-1 uint32 column that restores it; isosurface's struct lists vertices first (plans80 T1 #12)", () => {
+  // (rng's page shows "State: [625×1 uint32]"; a copy of that struct, State changed by nothing but copying, restores
+  // the stream; a State of another size is refused)
+  const out = lines(run([
+    "rng('default'); s = rng; disp(s)",
+    "rng(2); s = rng; a = rand(1, 3); t = struct('Type', s.Type, 'Seed', s.Seed, 'State', s.State); rng(1); rng(t); b = rand(1, 3); disp(isequal(a, b))",
+    "try, rng(struct('Type', 'twister', 'Seed', 0, 'State', 99)), catch, disp('refused'), end",
+    // (the review's rows: the degenerate all-zero state, a complex State and another generator's settings are refused)
+    "s = rng; s.State = zeros(625, 1, 'uint32'); try, rng(s), catch e, disp(e.message), end",
+    "s = rng; s.State = complex(double(s.State)); try, rng(s), catch, disp('refused'), end",
+    "s = rng; s.Type = 'philox'; try, rng(s), catch, disp('refused'), end",
+    "[x, y, z] = meshgrid(-2:2); v = x.^2 + y.^2 + z.^2; s = isosurface(x, y, z, v, 2); disp(strjoin(fieldnames(s)', ' '))",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, ["Type: 'twister'", "Seed: 0", "State: [625×1 uint32]", "1", "refused", "rng: the settings' State is the degenerate all-zero state, which no generator can be in.", "refused", "refused", "vertices faces"], out.join("\n"));
+});
+
+test("who and whos -file list a MAT-file's variables, not the workspace's; properties of an MException lists its five (plans80 T1 #7)", () => {
+  // (-file was dropped and the file name taken for a variable pattern, so nothing printed)
+  const out = lines(run([
+    "a = 1; b = [1 2 3]; save('t.mat', 'a', 'b'); clear a b; z = 5;",
+    "who('-file', 't.mat')",
+    "whos('-file', 't.mat', 'b')",
+    "v = who('-file', 't.mat'); disp(v')",
+    "s = whos('-file', 't.mat'); disp({s.name})",
+    "p = properties(MException('Msg:ID', 'MsgText')); disp(p')",
+    // (the Codex review's rows: -regexp filters, in the workspace and a file; whos's nine fields; a stored complex
+    // value with a zero imaginary part stays complex, 16 bytes)
+    "alpha = 1; beta = 2; save('r.mat', 'alpha', 'beta'); disp(who('-file', 'r.mat', '-regexp', '^a')'), disp(who('-regexp', '^be')')",
+    "f = fopen('r.mat'); b = fread(f, Inf, '*uint8'); fclose(f); g = fopen('-prefix.mat', 'w'); fwrite(g, b, 'uint8'); fclose(g); gamma = 3; save('matlab.mat', 'gamma'); disp(who('-file', '-prefix.mat')')",
+    "sp = sparse([1 0; 0 2]); z = complex(1, 0); save('u.mat', 'sp', 'z'); S = whos('-file', 'u.mat'); disp(strjoin(fieldnames(S)', ' ')), disp([S.sparse S.complex S.bytes])",
+    // (Codex round 2: a loaded complex(1,1) still works in det and inv; a stored complex single stays complex, 8 bytes;
+    // MATLAB's word anchors in -regexp; a function's local that only shares a global's name is not global, and its
+    // persistent is persistent)
+    "w = complex(1, 1); save('c.mat', 'w'); L = load('c.mat'); disp([det(L.w) inv(L.w)])",
+    "zs = complex(single(1), single(0)); save('s.mat', 'zs'); W = whos('-file', 's.mat'); disp(W.class), disp([W.bytes W.complex])",
+    "disp(who('-file', 'r.mat', '-regexp', '\\<alpha\\>')')",
+    // (and in the base workspace, a global declared elsewhere (another script run here, an earlier cell) stays global)
+    "f = fopen('declg.m', 'w'); fprintf(f, 'global hh\\nhh = 2;\\n'); fclose(f); run('declg.m'); H = whos('hh'); disp(H.('global'))",
+    "global gg", "gg = 3;", "disp(probe())",
+    "function r = probe()", "  gg = 7;", "  persistent pp", "  pp = 1;", "  S = whos('gg'); T = whos('pp');", "  r = [S.('global') T.('persistent')];", "end",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, [
+    "Your variables are:", "a  b",
+    "Name      Size            Bytes  Class     Attributes", "b         1x3                24  double",
+    "{'a'}    {'b'}", "{'a'}    {'b'}",
+    "{'identifier'}    {'message'}    {'cause'}    {'stack'}    {'Correction'}",
+    "{'alpha'}", "{'beta'}", "{'alpha'}    {'beta'}",
+    "name size bytes class global sparse complex nesting persistent", "1     0     0     1    56    16",
+    "1.0000 + 1.0000i   0.5000 - 0.5000i", "single", "8     1", "{'alpha'}", "1", "0   1",
+  ], out.join("\n"));
+});
