@@ -279,3 +279,31 @@ def r7_image_then_populated(axis):
     return f
 for axis in ("x", "y"):
     case("r7 image then a populated sharer, %s" % axis, r7_image_then_populated(axis))
+def r8_reference_line_in_range(axis):
+    # (item 9: a reference line inside the joiner's bounds asks no autoscale (its bounds read when it is added), so
+    # the image's view stays through the join, as matplotlib's)
+    def f():
+        fig, (a, b) = plt.subplots(2, 1)
+        a.imshow([[0, 1], [1, 0]])
+        b.plot([0, 1, 2, 3], [0, 1, 2, 3])
+        (b.axvline if axis == "x" else b.axhline)(1)
+        (b.sharex if axis == "x" else b.sharey)(a)
+        g = (lambda ax: ax.get_xlim()) if axis == "x" else (lambda ax: ax.get_ylim())
+        return r(g(a)), r(g(b))
+    return f
+for axis in ("x", "y"):
+    case("r8 an in-range reference line on the joiner, %s" % axis, r8_reference_line_in_range(axis))
+def r9_set_lim_then_join(auto, emit):
+    # (#13450: set_xlim reads the view first, so the autoscale pending in the group is taken then, even with
+    # emit=False; a later join with nothing pending leaves each sharer the view it shows, the joiner's data outside it)
+    def f():
+        fig, (a, b, c) = plt.subplots(3, 1)
+        a.plot([1, 2], [0, 1]); b.plot([3, 4], [1, 0]); c.plot([15, 16], [0, 1])
+        b.sharex(a); a.get_xlim(); b.plot([10, 11], [0, 1])
+        a.set_xlim(0, 20, emit=emit, auto=auto)
+        c.get_xlim(); c.sharex(a)
+        return tuple(r(x.get_xlim()) for x in (a, b, c))
+    return f
+for auto in (False, True):
+    for emit in (False, True):
+        case("r9 set_xlim(emit=%s, auto=%s), then a join" % (emit, auto), r9_set_lim_then_join(auto, emit))

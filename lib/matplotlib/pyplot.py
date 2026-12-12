@@ -1902,8 +1902,10 @@ class Axes:
     def _add(self, p, scalex=True, scaley=True):
         self._prims.append(p)
         if p.kind == "axline":
-            # (matplotlib's axvline/axhline request autoscaling of their own axis only)
-            self._request("x" if p.vertical else "y")
+            # (matplotlib's axvline/axhline request autoscaling of their own axis only, and only for a value outside
+            # its bounds: one inside asks nothing, its bounds read just before, as matplotlib's get_xbound)
+            if p.options.get("autoscale_request", True):
+                self._request("x" if p.vertical else "y")
         elif p.kind not in ("text", "arrow"):
             self._request(*[a for a, on in (("x", scalex), ("y", scaley)) if on])
         if p.kind in ("text", "arrow"):
@@ -1978,6 +1980,15 @@ class Axes:
             auto = other._autos[a][0] if getattr(other, "_lim", None) is not None else other._autoscale_on(a)
             self._set_lim(a, *self._shared_from_lims(a, other), auto=auto, emit=False)
             return
+        # (each Axes already sharing, with nothing pending: the view it shows now, which the join leaves it, as
+        # matplotlib's sharex sets the joiner's limits alone; one set with emit=False may differ from other's)
+        shown = {}
+        if not (other._pending(a) or self._pending(a)):
+            for g in other._group(a) + [g for g in self._group(a) if g not in other._group(a)]:
+                if g is not self:
+                    # (seen without a read: an autoscale pending on its other axis stays pending)
+                    r = g._panel().ranges(500, 400)
+                    shown[id(g)] = (r[0], r[1]) if a == "x" else (r[2], r[3])
         group = other._group(a)
         for ax in self._group(a):
             if ax not in group:
@@ -2019,6 +2030,7 @@ class Axes:
                 if g._opts.get(a + "min") is None and g._opts.get(a + "max") is None and \
                         not g._opts.get("_" + a + "fixed"):
                     g._opts.pop("_" + a + "view", None)
+        pending = other._pending(a)
         settled = other._xlim() if a == "x" else other._ylim()
         if other._opts.get(a + "min") is None and other._opts.get(a + "max") is None:
             # (held by this Axes, and by those of the group with no view or limits of their own: one kept by an Axes
@@ -2026,8 +2038,19 @@ class Axes:
             for g in other._group(a):
                 if g is self or (g._opts.get("_" + a + "view") is None and g._opts.get(a + "min") is None
                                  and g._opts.get(a + "max") is None):
-                    g._opts["_" + a + "view"] = (min(settled), max(settled))
-                    g._opts["_" + a + "view_settled"] = (min(settled), max(settled))
+                    v = settled if (g is self or pending) else shown.get(id(g), settled)
+                    g._opts["_" + a + "view"] = (min(v), max(v))
+                    g._opts["_" + a + "view_settled"] = (min(v), max(v))
+                    g._opts.pop("_" + a + "view_auto", None)
+        elif not pending:
+            # (other's limits set: the others of the group with no view or limits of their own keep the view they
+            # showed, which the joiner's data doesn't widen, as matplotlib's sharex sets only the joiner's)
+            for g in other._group(a):
+                if g is not self and id(g) in shown and g._opts.get("_" + a + "view") is None \
+                        and g._opts.get(a + "min") is None and g._opts.get(a + "max") is None:
+                    v = shown[id(g)]
+                    g._opts["_" + a + "view"] = (min(v), max(v))
+                    g._opts["_" + a + "view_settled"] = (min(v), max(v))
                     g._opts.pop("_" + a + "view_auto", None)
 
     def _shared_from_lims(self, a, other):

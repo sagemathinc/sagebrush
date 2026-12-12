@@ -511,8 +511,10 @@ class FigureCanvas:
 
     def draw(self):
         for ax in self.figure.axes:
-            ax._stale("x")  # (drawn: a pending autoscale taken, as matplotlib's draw does)
-            ax._stale("y")
+            # (drawn: a pending autoscale taken and the limits read, as matplotlib's draw does: a later join has nothing
+            # of theirs pending)
+            ax._xlim()
+            ax._ylim()
             ax._apply_aspect()
             for p in ax._prims:
                 if p.kind == "table" and p.table.get_visible():
