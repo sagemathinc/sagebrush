@@ -2893,7 +2893,7 @@ class EllipticCurve_rational_field:
         """
         from sage_all import QQ
         c4, _ = self.c_invariants()
-        return QQ(c4 ** 3, self.discriminant())
+        return QQ((c4 ** 3, self.discriminant()))
 
     def _cremona_entry(self):
         if self._label is not None:
