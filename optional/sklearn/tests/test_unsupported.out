@@ -38,3 +38,21 @@ dtype('<U2')
 !! TypeError: Cannot interpret '[('a', 'f8')]' as a data type
 == onehot.string-dtype
 !! NotImplementedError: sklearn.preprocessing.OneHotEncoder(dtype=dtype('<U')) is not in Sagebrush's sklearn 0.x subset: use a numeric dtype such as np.float64
+== tree.nan-in-X
+!! NotImplementedError: sklearn.tree.DecisionTreeRegressor with missing values (NaN) in X is not in Sagebrush's sklearn 0.x subset
+== tree.splitter-random
+!! NotImplementedError: sklearn.tree.DecisionTreeRegressor with splitter='random' is not in Sagebrush's sklearn 0.x subset
+== tree.monotonic_cst
+!! NotImplementedError: sklearn.tree.DecisionTreeRegressor with monotonic_cst is not in Sagebrush's sklearn 0.x subset
+== tree.ccp_alpha
+!! NotImplementedError: sklearn.tree.DecisionTreeRegressor with cost-complexity pruning (ccp_alpha > 0) is not in Sagebrush's sklearn 0.x subset
+== tree.decision_path
+!! NotImplementedError: sklearn.tree.DecisionTreeRegressor.decision_path (a sparse matrix) is not in Sagebrush's sklearn 0.x subset
+== tree.cost_complexity_pruning_path
+!! NotImplementedError: sklearn.tree.DecisionTreeRegressor.cost_complexity_pruning_path is not in Sagebrush's sklearn 0.x subset
+== tree.classifier
+!! NotImplementedError: sklearn.tree.DecisionTreeClassifier is not in Sagebrush's sklearn 0.x subset
+== tree.absolute_error-signed-weights
+!! NotImplementedError: criterion='absolute_error' with sample weights of both signs whose total leaves no weighted median: scikit-learn's result there is undefined (it reads past its arrays); not supported by Sagebrush's sklearn
+== tree.check_input-false-nan
+!! NotImplementedError: sklearn.tree.DecisionTreeRegressor with missing values (NaN) in X is not in Sagebrush's sklearn 0.x subset
