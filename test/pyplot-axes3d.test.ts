@@ -122,3 +122,42 @@ test("axlim_clip breaks a face's path at each masked vertex, as matplotlib's: a 
   const out = run("import re\nimport matplotlib.pyplot as plt, numpy as np\nX, Y = np.meshgrid([0.0, 1], [0.0, 1])\ndef filled(s):\n    m = re.search(r'd=\"([^\"]*)\" fill=\"#0000ff\"', s)\n    if not m:\n        return False\n    total = 0.0\n    for sub in m.group(1).split('M')[1:]:\n        pts = [tuple(float(v) for v in q.strip().rstrip('Z').split()) for q in sub.split('L')]\n        total += abs(sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1] for i in range(len(pts)))) / 2\n    return total > 1\nfor name, cs in (('c00', [(0, 0)]), ('c01', [(0, 1)]), ('c11', [(1, 1)]), ('c10', [(1, 0)]), ('adjacent', [(0, 0), (0, 1)]),\n                 ('diagonal', [(0, 0), (1, 1)]), ('three', [(0, 0), (0, 1), (1, 1)]), ('none', [])):\n    Z = np.zeros((2, 2))\n    for r, c in cs:\n        Z[r, c] = 2.0\n    ax = plt.figure().add_subplot(projection='3d'); ax.set_zlim(0, 1)\n    ax.plot_surface(X, Y, Z, axlim_clip=True, color='#0000ff', shade=False)\n    print(name, filled(ax.figure._svg()))\n    plt.close('all')");
   assert.equal(out, "c00 True\nc01 True\nc11 False\nc10 True\nadjacent False\ndiagonal False\nthree False\nnone True\n");
 });
+
+test("shared 3-D axes share their ticks and tick labels (sharex(), sharez=, subplots(sharey=)): set on any of them, fixed or minor, taken on sharing, reset by clearing any of them, as matplotlib's shared locator and formatter (#4422)", () => {
+  const out = run("import matplotlib.pyplot as plt, numpy as np\nf = lambda t: [round(float(v), 12) for v in t]\nL = lambda ax, a, minor=False: [t.get_text() for t in getattr(ax, 'get_%sticklabels' % a)(minor=minor)]\nfig = plt.figure()\na = fig.add_subplot(121, projection='3d'); b = fig.add_subplot(122, projection='3d')\nb.sharex(a)\na.set_xticks([0, 0.5, 1], labels=['a', 'b', 'c']); fig.canvas.draw()\nprint('x', f(b.get_xticks()), L(b, 'x'), f(b.get_yticks()) == f(a.get_yticks()), f(b.get_yticks()))\nb.set_xticks([0.25, 0.75]); a.set_xticks([0.1, 0.9], minor=True); fig.canvas.draw()\nprint('back', f(a.get_xticks()), f(b.get_xticks(minor=True)), L(b, 'x', True), f(a.get_xlim()))\nfig = plt.figure()\nc = fig.add_subplot(131, projection='3d'); d = fig.add_subplot(132, projection='3d', sharez=c); e = fig.add_subplot(133, projection='3d')\nc.set_zticks([0.2, 0.4], ['p', 'q']); e.set_zticks([0.3, 0.6, 2], ['r', 's', 't']); fig.canvas.draw()\nprint('z', f(d.get_zticks()), L(d, 'z'), f(e.get_zlim()))\ne.sharez(c); fig.canvas.draw()\nprint('takes', f(e.get_zticks()), L(e, 'z'), f(e.get_zlim()), f(c.get_zlim()))\nfig, axs = plt.subplots(1, 3, subplot_kw={'projection': '3d'}, sharey=True)\naxs[2].set_yticks([0, 1], labels=['lo', 'hi']); fig.canvas.draw()\nprint('y', [f(x.get_yticks()) for x in axs], L(axs[0], 'y'))\naxs[1].cla(); fig.canvas.draw()\nprint('cla', [f(x.get_yticks()) for x in axs])");
+  assert.equal(out,
+    "x [0.0, 0.5, 1.0] ['a', 'b', 'c'] True [-0.2, 0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2]\n" +
+    "back [0.25, 0.75] [0.1, 0.9] ['', ''] [-0.020833333333, 1.020833333333]\n" +
+    "z [0.2, 0.4] ['p', 'q'] [-0.020833333333, 2.0]\n" +
+    "takes [0.2, 0.4] ['p', 'q'] [-0.020833333333, 1.020833333333] [-0.020833333333, 1.020833333333]\n" +
+    "y [[0.0, 1.0], [0.0, 1.0], [0.0, 1.0]] ['lo', 'hi']\n" +
+    "cla [[-0.5, 0.0, 0.5, 1.0, 1.5], [-0.5, 0.0, 0.5, 1.0, 1.5], [-0.5, 0.0, 0.5, 1.0, 1.5]]\n");
+});
+
+test("shared 3-D axes' tick labels by value, kept by a later set_xticks without labels (major and minor); minor ticks at a major tick dropped; an Axes whose leader joins another axis rejoins it on clearing, its limits joined, as matplotlib's (#4422)", () => {
+  const out = run("import matplotlib.pyplot as plt\nf = lambda t: [round(float(v), 12) for v in t]\nL = lambda ax, minor=False: [t.get_text() for t in ax.get_xticklabels(minor=minor)]\ndef two():\n    fig = plt.figure(); a = fig.add_subplot(121, projection='3d'); b = fig.add_subplot(122, projection='3d'); b.sharex(a); return fig, a, b\nfig, a, b = two()\na.set_xticks([.25, .75], ['LEFT', 'RIGHT']); b.set_xticks([.25, .75]); fig.canvas.draw(); print('kept', L(a), L(b))\nb.set_xticks([.25, .5]); a.set_xticks([.1, .2], ['m1', 'm2'], minor=True); b.set_xticks([.1, .2, .3], minor=True); fig.canvas.draw()\nprint('by value', L(a), L(b), L(a, True), L(b, True))\nax = plt.figure().add_subplot(projection='3d'); ax.set_xticks([.25, .25], ['left', 'right']); ax.figure.canvas.draw(); print('twice', L(ax))\nfig, a, b = two()\na.set_xticks([.5]); a.set_xticks([.5], ['minor'], minor=True); fig.canvas.draw()\nprint('overlap', f(a.get_xticks(minor=True)), L(a, True), f(b.get_xticks(minor=True)), L(b, True))\nax = plt.figure().add_subplot(projection='3d'); ax.set_xticks([.5 + 9e-6, .5 + 2e-5, .1, .3], minor=True); ax.set_xticks([.5]); ax.set_xlim(0, 1)\nprint('tol', f(ax.get_xticks(minor=True)))\nax = plt.figure().add_subplot(projection='3d'); ax.set_xticks([.4, .45], minor=True); ax.figure.canvas.draw(); print('auto', f(ax.get_xticks()), f(ax.get_xticks(minor=True)))\nfig = plt.figure(); a, b, c = [fig.add_subplot(131 + i, projection='3d') for i in range(3)]\nb.sharex(a); a.set_xticks([.25]); c.set_xticks([.75]); a.sharex(c); fig.canvas.draw()\nprint('rejoin', [f(x.get_xticks()) for x in (a, b, c)])\nb.cla(); fig.canvas.draw(); print('cla', [f(x.get_xticks()) for x in (a, b, c)])\nc.set_xticks([.5]); c.set_xlim(-3, 3); print('group', [f(x.get_xticks()) for x in (a, b, c)], [f(x.get_xlim()) for x in (a, b, c)])");
+  assert.equal(out,
+    "kept ['LEFT', 'RIGHT'] ['LEFT', 'RIGHT']\n" +
+    "by value ['LEFT', ''] ['LEFT', ''] ['m1', 'm2', ''] ['m1', 'm2', '']\n" +
+    "twice ['right', 'right']\n" +
+    "overlap [] [] [] []\n" +
+    "tol [0.50002, 0.1, 0.3]\n" +
+    "auto [-0.2, 0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2] [0.45]\n" +
+    "rejoin [[0.75], [0.25], [0.75]]\n" +
+    "cla [[0.75], [0.75], [0.75]]\n" +
+    "group [[0.5], [0.5], [0.5]] [[-3.0, 3.0], [-3.0, 3.0], [-3.0, 3.0]]\n");
+});
+
+test("a cleared follower shares its leader's current view and ticks again, the group's view kept; sharing again refreshes them; labels keyed by the exact integer locations (#4422)", () => {
+  const out = run("import matplotlib.pyplot as plt, numpy as np\nf = lambda t: [round(float(v), 6) for v in t]\nL = lambda ax, minor=False: [t.get_text() for t in ax.get_xticklabels(minor=minor)]\ndef three():\n    fig = plt.figure(); return fig, [fig.add_subplot(131 + i, projection='3d') for i in range(3)]\nfig, (a, b, c) = three()\nb.sharex(a); c.set_xlim(10, 20); c.set_xticks([12, 18], ['TWELVE', 'EIGHTEEN']); a.sharex(c); b.clear(); fig.canvas.draw()\nprint('1', [f(x.get_xlim()) for x in (a, b, c)], [L(x) for x in (a, b, c)])\nfig, (a, b, c) = three()\nb.sharex(a); c.set_xlim(10, 20); c.set_xticks([12, 18]); a.sharex(c); b.sharex(a); fig.canvas.draw()\nprint('2', f(b.get_xlim()), f(b.get_xticks()))\nfig, axs = plt.subplots(1, 2, subplot_kw={'projection': '3d'}, sharex=True)\naxs[0].set_xlim(3, 4); axs[1].cla(); print('2c', [f(x.get_xlim()) for x in axs]); axs[0].cla(); print('2d', [f(x.get_xlim()) for x in axs])\nax = plt.figure().add_subplot(projection='3d'); ax.set_xlim(2**53 - 512, 2**53 + 512)\nfor t in ([2**53, 2**53 + 1], [2.0**53, 2**53 + 1]):\n    ax.set_xticks(t, ['FIRST', 'SECOND']); ax.figure.canvas.draw(); print('3', L(ax))\nax.set_xticks([2**53, 2**53 + 1], ['FIRST', 'SECOND']); ax.set_xticks([2**53 + 1, 2**53]); ax.figure.canvas.draw(); print('3b', L(ax))\nax.set_xticks([2**53 + 1, 2**53], minor=True); ax.set_xticks([1, 2], ['p', 'q']); ax.set_xticks([1.0, 2.0]); ax.figure.canvas.draw(); print('3c', L(ax))\nax = plt.figure().add_subplot(projection='3d'); ax.set_xlim(2**53 - 512, 2**53 + 512); ax.set_xticks([2**53, 2**53 + 2])\nax.set_xticks([2**53 + 5, 2**53 + 6], ['m5', 'm6'], minor=True); ax.set_xticks([2**53 + 6, 2**53 + 2, 2**53 + 300], minor=True); ax.figure.canvas.draw(); print('3m', L(ax, True))");
+  assert.equal(out,
+    "1 [[10.0, 20.0], [10.0, 20.0], [10.0, 20.0]] [['TWELVE', 'EIGHTEEN'], ['TWELVE', 'EIGHTEEN'], ['TWELVE', 'EIGHTEEN']]\n" +
+    "2 [10.0, 20.0] [12.0, 18.0]\n" +
+    "2c [[3.0, 4.0], [3.0, 4.0]]\n" +
+    "2d [[-0.020833, 1.020833], [-0.020833, 1.020833]]\n" +
+    "3 ['FIRST', 'SECOND']\n" +
+    "3 ['SECOND', 'SECOND']\n" +
+    "3b ['SECOND', 'FIRST']\n" +
+    "3c ['p', 'q']\n" +
+    "3m ['m6', '']\n");
+});
