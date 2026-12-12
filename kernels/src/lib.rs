@@ -1,8 +1,8 @@
 //! WebAssembly SIMD kernels for sagebrush's numpy (src/runtime/numpy*.ts):
 //! matmul and LU here, QR, eigenproblems and the SVD in eigen.rs, the FFT
-//! in fft.rs, glibc's exp and log over arrays in libm.rs, correctly rounded
-//! sin and cos in crsin.rs, radix sorts in
-//! sort.rs, numpy.random's generators in random.rs.
+//! (NumPy's pocketfft) in the crate kernels/pocketfft, glibc's exp and log
+//! over arrays in libm.rs, correctly rounded sin and cos in crsin.rs, radix
+//! sorts in sort.rs, numpy.random's generators in random.rs.
 //!
 //! Plain exported functions on row-major f64 matrices in this module's
 //! linear memory; the TypeScript side copies operands in and results out.
@@ -16,7 +16,6 @@ use core::arch::wasm32::*;
 
 mod crsin;
 mod eigen;
-mod fft;
 mod libm;
 mod random;
 mod sort;
@@ -69,6 +68,24 @@ pub(crate) fn hypot(a: f64, b: f64) -> f64 {
     }
     let (x, y) = (a / max, b / max);
     sqrt(x * x + y * y) * max
+}
+
+/// numpy.fft's transforms: kernels/pocketfft (NumPy's pocketfft), whose pocketfft_rows says what the arguments are.
+#[no_mangle]
+pub unsafe extern "C" fn pocketfft_rows(
+    kind: u32,
+    single: u32,
+    hdr: *const i32,
+    tab: *const u8,
+    data: *mut f64,
+    out: *mut f64,
+    rows: usize,
+    fct: f64,
+    fwd: u32,
+    work: *mut u8,
+    status: *mut u8,
+) -> usize {
+    sagebrush_kernels_pocketfft::pocketfft_rows(kind, single, hdr, tab, data, out, rows, fct, fwd, work, status)
 }
 
 /// C (m x n) = A (m x k) . B (k x n); `bp` is scratch of k * 4 doubles.
