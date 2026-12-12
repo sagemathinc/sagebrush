@@ -88,3 +88,25 @@ m <- cbind(c(1e200, 2e200), c(1, 3), c(5, 4)); print(cor(m)); print(cov(m))
 m <- cbind(c(Inf, 1, 2), c(2, 3, 1), c(1, 1, 4)); print(cor(m)); print(cov(m))
 m <- cbind(c(-Inf, 1, 2), c(2, 3, 1)); print(cor(m))
 m <- cbind(c(1e-200, 2e-200), c(1, 3)); print(cor(m))
+#-- cor-cov-non-numeric-matrix-or-frame
+tryCatch(cor(matrix("z")), error = function(e) cat(conditionMessage(e), "\n")); 99L
+tryCatch(cov(data.frame(x = factor("z"))), error = function(e) cat(conditionMessage(e), "\n")); 99L
+tryCatch(cov(matrix("z")), error = function(e) cat(conditionMessage(e), "\n"))
+tryCatch(cor(data.frame(x = factor("z"))), error = function(e) cat(conditionMessage(e), "\n"))
+tryCatch(cor(data.frame(x = "z")), error = function(e) cat(conditionMessage(e), "\n"))
+tryCatch(cov(data.frame(x = 1:2, y = c("a", "b"))), error = function(e) cat(conditionMessage(e), "\n"))
+tryCatch(cor(matrix(character(0), 0, 1)), error = function(e) cat(conditionMessage(e), "\n"))
+tryCatch(cov(matrix(character(0), 0, 1)), error = function(e) cat(conditionMessage(e), "\n"))
+#-- cor-cov-matrix-or-frame-missing-observations
+tryCatch(cor(matrix(c(NA, 2, 3, 4), 2), use = "all.obs"), error = function(e) 7L); 8L
+tryCatch(cov(matrix(c(NA, NA, 1, 2), 2), use = "complete.obs"), error = function(e) 7L); 8L
+tryCatch(cor(data.frame(x = character(0)), use = "all.obs"), error = function(e) 7L); 8L
+f <- function(e) tryCatch({e; "value"}, error = function(c) conditionMessage(c))
+f(cor(matrix(numeric(0), 0, 2), use = "all.obs")); f(cov(matrix(numeric(0), 0, 2), use = "all.obs"))
+f(cor(data.frame(a = numeric(0)), use = "all.obs")); f(cor(matrix(numeric(0), 2, 0), use = "all.obs"))
+f(cor(matrix(numeric(0), 2, 0), use = "complete.obs")); f(cor(matrix(c(NaN, 1, 2, 3), 2), use = "all.obs"))
+f(cor(data.frame(a = c(1, NA), b = c(1, 2)), use = "all.obs")); f(cor(data.frame(a = c(1, NA), b = c(NA, 2)), use = "complete.obs"))
+f(cor(matrix(c(NA, NA), 1), use = "complete.obs")); f(cor(data.frame(), use = "all.obs")); f(cor(data.frame(), use = "complete.obs"))
+f(cor(data.frame(x = character(0)), use = "complete.obs")); f(cov(data.frame(x = character(0)), use = "all.obs"))
+f(cor(matrix(c(NA, 2, 3, 4), 2), use = "all.obs", method = "spearman")); f(cor(matrix(c(NA, NA, 1, 2), 2), use = "complete.obs", method = "kendall"))
+f(cor(matrix(c(TRUE, NA, 1, 2), 2), use = "all.obs")); f(cor(data.frame(a = c("a", NA)), use = "all.obs")); f(cor(matrix(character(0), 0, 1), use = "all.obs"))
