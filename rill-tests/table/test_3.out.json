@@ -143,6 +143,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "   \n      m n\n  a 0.5  \n  b 0.5  \n   \n      m n o\n  a 0.5    \n  b 0.5    \n   \n    u  v\n  1    0\n  2    2\n  3    0\n   \n    u   v\n  1     0\n  2   200\n  3     0\n   \n    u   v\n  1     0\n  2     2\n  3     0\n   \n     u v\n  1     \n  2     \n  3  1  \n"
+  },
+  {
+   "id": "table-class-without-dim-arith",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b c \n2 4 6 \n$class\n[1] \"table\"\n\n$names\n[1] \"a\" \"b\" \"c\"\n\n a  b  c \n-1 -2 -3 \na b c \n2 4 6 \n"
   }
  ],
  "file": "rill-tests/table/test_3.R",

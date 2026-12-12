@@ -706,6 +706,99 @@ print(json.dumps(out))
   }
 });
 
+// (#8347's review) A factor's `[`(drop = TRUE) reserves its whole peak (new codes, the used codes' set, sorted list and
+// remap, the new levels) before any new work: over 50,000 levels, at 64 KiB it refuses having held a few KB, at
+// 32 MiB it is admitted, and every measured peak stays within its reservation, with nothing left open after. A small
+// factor is admitted at 64 KiB, and a subscript error inside the reservation leaves nothing open.
+// R's `[.factor` matches drop = before evaluating anything, so a repeated drop = is R's matching error with
+// neither value forced; a vector's `[` evaluates both.  x's class is known only after x runs, so Rill refuses
+// a repeated drop = that is not a constant before any argument runs, and keeps the matching error for constants.
+test("a repeated drop = of `[` is refused before any argument runs unless every value is a constant", () => {
+  for (const src of [
+    'f <- factor("a"); f[drop = {cat("ran\\n"); FALSE}, drop = FALSE]',
+    'f <- factor(c("a", "b")); tryCatch(f[drop = stop("drop"), drop = FALSE], error = function(e) cat("caught\\n"))',
+    'x <- 1:3; x[drop = FALSE, drop = {cat("ran\\n"); FALSE}]']) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support drop = given more than once, not as constants/, src);
+  }
+  const r = rill('f <- factor("a"); tryCatch(f[drop = 1, drop = FALSE], error = function(e) conditionMessage(e))', ROOT);
+  assert.equal(r.stdout, '[1] "formal argument \\"drop\\" matched by multiple actual arguments"\n');
+});
+
+test("§8.5: a factor's [(drop = TRUE) admits its whole peak before building (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+import _memguard
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+for code in ["f <- factor(seq_len(50000L))", "ii <- seq_len(50000L)", "g <- factor(rep(c('a', 'b'), 25000L))",
+             "h <- factor(rep(c('a', 'b'), 75000L), levels = c('a', 'b', 'unused'))", "tiny <- factor(c('a', 'b'), levels = c('a', 'b', 'c'))"]:
+    s.evaluate(parse(code)[0])
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+CODES = ["f[drop = TRUE]", "f[, drop = TRUE]", "f[ii, drop = TRUE]", "f[-1, drop = TRUE]", "f[ii > 10, drop = TRUE]", "g[drop = TRUE]",
+         "h[, drop = TRUE]"]
+out = {"measured": {}, "small": {}, "adequate": {}, "tiny": None, "error": None}
+for code in CODES:
+    reserved[0] = 0
+    tracemalloc.start()
+    s.evaluate(parse(code)[0])
+    out["measured"][code] = [tracemalloc.get_traced_memory()[1], reserved[0], mem.open_bytes()]
+    tracemalloc.stop()
+for key, cap in (("small", 64 << 10), ("adequate", 32 << 20)):
+    mem._allowance = lambda: (cap, None)
+    for code in CODES[:3]:
+        tracemalloc.start()
+        try:
+            r = s.evaluate(parse(code)[0])
+            res = len(r.data)
+        except _memguard.SagebrushMemoryError:
+            res = "refused"
+        out[key][code] = [res, tracemalloc.get_traced_memory()[1], mem.open_bytes()]
+        tracemalloc.stop()
+mem._allowance = lambda: (64 << 10, None)
+r = s.evaluate(parse("tiny[2, drop = TRUE]")[0])
+out["tiny"] = [r.data, r.attrs["levels"].data, mem.open_bytes()]
+mem._allowance = lambda: (32 << 20, None)
+try:
+    s.evaluate(parse("f[c(-1, 2), drop = TRUE]")[0])
+    out["error"] = ["no error", mem.open_bytes()]
+except Exception as e:
+    out["error"] = [type(e).__name__, mem.open_bytes()]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  for (const [code, [peak, reserved, open]] of Object.entries<any>(got.measured)) {
+    assert.ok(peak > 300000, `${code}: the measure saw the result (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+    assert.equal(open, 0, `${code}: nothing left open`);
+  }
+  for (const [code, [res, peak, open]] of Object.entries<any>(got.small)) {
+    assert.equal(res, "refused", `${code} at 64 KiB`);
+    assert.ok(peak < 64 << 10, `${code}: refused having held ${peak} bytes`);
+    assert.equal(open, 0, `${code}: the refusal gives back its reservation`);
+  }
+  for (const [code, [res, , open]] of Object.entries<any>(got.adequate)) {
+    assert.equal(res, 50000, `${code} at 32 MiB`);
+    assert.equal(open, 0, `${code}: nothing left open`);
+  }
+  // (a small factor is admitted at 64 KiB; an error inside the reservation gives it back)
+  assert.deepEqual(got.tiny, [[1], ["b"], 0]);
+  assert.deepEqual(got.error, ["RError", 0]);
+});
+
 // (#3615, from #3572's review) pretty() admits before it builds, and finds x's range in one pass without a copy:
 // at no allowance, the builtin and the graphics' pretty_vector refuse 40,001 values having held a few KB (building
 // first held 1.6 MB); with x already made, length(pretty(x)) over 250,000 values holds a few KB (a copying scan
