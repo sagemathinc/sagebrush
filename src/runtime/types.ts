@@ -95,6 +95,9 @@ for (const n of ["__lt__", "__le__", "__gt__", "__ge__"]) object.$dict.set(n, py
 method(object, "__repr__", (self: any) => defaultRepr(self));
 method(object, "__str__", (self: any) => {
   // The slot returns the repr hook's result unchanged; str() validates it.
+  // Some built-in representations live in the runtime dispatcher rather than
+  // a type slot. Keep those when the only slot is object.__repr__.
+  if (lookupType(typeOf(self), "__repr__") === object.$dict.get("__repr__")) return repr(self);
   const f = O.lookupSpecial(self, "__repr__");
   return f === undefined ? repr(self) : f(self);
 });

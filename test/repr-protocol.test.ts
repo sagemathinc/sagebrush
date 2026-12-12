@@ -57,6 +57,16 @@ class M(type):
     def __repr__(self): return value
 class D(metaclass=M): pass
 print(object.__str__(D) is value)
+print(str(Ellipsis), str(NotImplemented), str(len), sep=" | ")
+print(object.__str__(Ellipsis), object.__str__(NotImplemented), object.__str__(len), sep=" | ")
+print(f"{Ellipsis!s}", format(NotImplemented))
+def function(): pass
+class MethodOwner:
+    def method(self): pass
+for obj in [Ellipsis, NotImplemented, len, function, MethodOwner().method,
+            None, True, 1, 1.5, "x", [], {}, int, str, bytes]:
+    print(str(obj) == repr(obj), object.__str__(obj) == repr(obj),
+          f"{obj!s}" == repr(obj), format(obj) == repr(obj))
 print(repr(None), repr(True), repr(1), repr(1.5), repr("é"), repr([1]), repr({"x": 2}))
 `;
   const want = execFileSync("python3", ["-c", code], { encoding: "utf8" });
