@@ -122,7 +122,8 @@ async function replay(actions, initial = "A") {
       checked[d] = "unchecked";
       // A delayed attach must not serialize the next switch behind it.
       nb.attach(stores[d]).then(() => {
-        visible = d;
+        // (only an attach that shows its document: one overtaken by a later attach may resolve without showing it)
+        if (nb.store === stores[d]) visible = d;
         if (ticket === request) loading = false;
       }, (e) => { thrown = e; });
     }
