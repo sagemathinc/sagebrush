@@ -884,6 +884,21 @@ def triu_indices_from(arr, k=0):
     return triu_indices(arr.shape[-2], k, arr.shape[-1])
 
 
+def diag_indices(n, ndim=2):
+    # (as NumPy's: the same index array once per axis)
+    idx = arange(n)
+    return (idx,) * ndim
+
+
+def diag_indices_from(arr):
+    # (arr as given, as NumPy's: a list has no ndim)
+    if not arr.ndim >= 2:
+        raise ValueError("input array must be at least 2-d")
+    if not _builtins.all(d == arr.shape[0] for d in arr.shape):
+        raise ValueError("All dimensions of input must be of equal length")
+    return diag_indices(arr.shape[0], arr.ndim)
+
+
 def meshgrid(*xi, indexing="xy", sparse=False, copy=True):
     xs = [asarray(x).ravel() for x in xi]
     n = len(xs)

@@ -74,6 +74,11 @@ def _compare_values(values, n, broadcast):
 _HINT = hint("pandas.Series")
 
 
+def _missing_kinds(labels):
+    # (the kinds of missing label among labels: None, NaN (any float) and NaT)
+    return {"None" if v is None else "NaT" if v is NaT else "NaN" for v in labels if is_missing(v)}
+
+
 class Series(object):
     """A one-dimensional labelled array."""
 
@@ -1045,22 +1050,55 @@ class Series(object):
 
     def corr(self, other, method="pearson", min_periods=None):
         """Pearson's correlation with other over the labels both have and the
-        rows where both are present (see _pd_stats.series_corr); NaN with
+        rows where both are present (see _pd_corr.series_corr); NaN with
         fewer than min_periods of them."""
+        from . import _pd_corr as CR
+        x, y, readonly = self._pd_pair(other, "Series.corr")
+        if x is None:
+            return float("nan")
+        CR.check_method(method, "Series.corr")
+        return CR.series_corr(x, y, method, min_periods, readonly)
+
+    def cov(self, other, min_periods=None, ddof=1):
+        """The covariance with other over the labels both have and the rows
+        where both are present: numpy's cov (see _pd_corr.series_cov); NaN
+        with fewer than min_periods of them."""
+        from . import _pd_corr as CR
+        x, y, _ = self._pd_pair(other, "Series.cov")
+        if x is None:
+            return float("nan")
+        return CR.series_cov(x, y, min_periods, ddof)
+
+    def _pd_pair(self, other, what):
+        # (the two Series aligned on the labels both have (an inner join), as float64 arrays; None, None when
+        # there are none; and which of pandas' arrays are read-only views: a float64 Series')
+        from . import _pd_corr as CR
         if not isinstance(other, Series):
-            raise _unsupported("Series.corr of a %s" % type(other).__name__)
+            raise _unsupported("%s of a %s" % (what, type(other).__name__))
         a, b = self._pd_col, other._pd_col
         if not self._pd_index.equals(other._pd_index):
-            if not self._pd_index.is_unique or not other._pd_index.is_unique:
-                raise _unsupported("Series.corr of Series with repeated labels")
-            labels = [lab for lab in self._pd_index.tolist() if lab in other._pd_index]
-            a = a.take([self._pd_index._pd_positions(lab) for lab in labels])
-            b = b.take([other._pd_index._pd_positions(lab) for lab in labels])
+            # (pandas' inner join: self's labels in order, each with every position of it in other, in order;
+            # labels compared by value, so 1.0 finds a RangeIndex's 1, as pandas' common dtype finds it)
+            mine, theirs = self._pd_index.tolist(), other._pd_index
+            kinds = [_missing_kinds(mine), _missing_kinds(theirs.tolist())]
+            if any(len(k) > 1 for k in kinds) or ("NaT" in kinds[0] | kinds[1] and len(kinds[0] | kinds[1]) > 1):
+                # (pandas tells None, NaN and NaT apart in some joins and not in others)
+                raise _unsupported("%s aligning labels None, NaN and NaT of different kinds" % what)
+            look = theirs._pd_positions if not isinstance(theirs, RangeIndex) else (lambda lab: Index._pd_positions(theirs, lab))
+            pa, pb = [], []
+            for i, lab in enumerate(mine):
+                try:
+                    q = look(lab)
+                except KeyError:
+                    continue
+                for j in (q if isinstance(q, list) else [q]):
+                    pa.append(i)
+                    pb.append(j)
+            a, b = a.take(pa), b.take(pb)
         if not len(a):
-            return float("nan")
-        x, y = ST.float_columns([a, b], "Series.corr")
-        ST.check_method(method, "Series.corr")
-        return ST.series_corr(x, y, method, min_periods)
+            return None, None, None
+        x, y = CR.float_arrays([a, b], what)
+        return x, y, (a.dtype == "float64", b.dtype == "float64")
 
     def groupby(self, by=None, level=None, *, as_index=True, sort=True, group_keys=True, observed=True, dropna=True):
         """The Series grouped by one key (a Series of the same labels, a list
