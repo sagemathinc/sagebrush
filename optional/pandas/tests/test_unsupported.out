@@ -60,6 +60,10 @@
 array(['a', 1], dtype=object)
 == c3.series-object-values
 array(['a', 1], dtype=object)
+== c3.frame-object-decimal-nan-na-value
+!! NotImplementedError: pandas.DataFrame.to_numpy() of a frame with str/object columns is not in Sagebrush's pandas 0.x subset
+== c3.frame-object-complex-nan-na-value
+!! NotImplementedError: pandas.DataFrame.to_numpy() of a frame with str/object columns is not in Sagebrush's pandas 0.x subset
 == c3.frame-str-to_numpy
 !! NotImplementedError: pandas.DataFrame.to_numpy() of a frame mixing str and other columns (pandas gives an object array; Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset
 == c3.frame-str-values

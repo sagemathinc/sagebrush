@@ -256,21 +256,22 @@ def _khash(v):
     """A hash consistent with _same_object, as pandas' kh_python_hash_func
     (khash_python.h): a float or complex NaN is 0, a tuple's (a subclass's,
     a namedtuple's too) is made of its items' (so equal tuples of NaNs
-    meet), and a value whose hash raises is 0, compared with == then. An
-    unhashable value (a list, a dict, a set: its type's __hash__ is None)
-    raises master's TypeError, as a dict key: pandas compares those with
+    meet), and a value whose hash raises is 0, compared with == then. A
+    hash that raises TypeError (an unhashable list, dict or set) raises
+    master's TypeError instead, as a dict key: pandas compares those with
     Python's own == of lists and dicts, which in Sagebrush can differ from
     CPython's (a Decimal against a NumPy integer, a NaN against another), so
-    no wrong count is given (backlog: pandas counts them)."""
+    no wrong count is given (backlog: pandas counts them). The hash is the
+    value's own, hash(v), as pandas takes it."""
     t = type(v)
     if t is float or t is complex:
         return 0 if v != v else hash(v)
     if isinstance(v, tuple):
         return hash(tuple(_khash(x) for x in _items(v)))
-    if t.__hash__ is None:
-        {}.get(v)  # (the dict's own TypeError, as master's count gave it)
     try:
         return hash(v)
+    except TypeError:
+        raise  # (count_values gives master's TypeError for the whole value)
     except BaseException as e:
         if not _swallowed(e):
             raise

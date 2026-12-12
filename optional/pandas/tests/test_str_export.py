@@ -60,3 +60,18 @@ case("value_counts.dict", lambda: pd.Series([{1: Decimal(1)}, {1: np.int32(1)}],
 case("value_counts.lists", lambda: pd.Series([[1], [1], [2]], dtype=object).value_counts())
 case("value_counts.set", lambda: pd.Series([{1}, {1}], dtype=object).value_counts())
 case("value_counts.list-in-tuple", lambda: pd.Series([([1],), ([1],)], dtype=object).value_counts())
+
+
+# (a value whose own __hash__ raises TypeError, or whose class sets __hash__ = None: the same TypeError as before, as
+# a dict key; pandas counts them by ==. Backlog, as above)
+class HashTypeError(object):
+    def __hash__(self):
+        raise TypeError("no hash")
+
+
+class NoHash(object):
+    __hash__ = None
+
+
+case("value_counts.hash-type-error", lambda: pd.Series([HashTypeError(), HashTypeError()], dtype=object).value_counts())
+case("value_counts.hash-none", lambda: pd.Series([NoHash(), NoHash()], dtype=object).value_counts())

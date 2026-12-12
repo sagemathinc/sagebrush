@@ -450,3 +450,21 @@ for exc in (SystemExit, GeneratorExit, ValueError, RecursionError):
 same = Raises("same", KeyboardInterrupt)
 case("raises-same-object", lambda: counts(pd.Series([same, same], dtype=object).value_counts()))
 case("truth-raises", lambda: counts(pd.Series([TruthRaises("a"), TruthRaises("b")], dtype=object).value_counts()))
+
+
+# The hash is the value's own (hash(k)), as pandas takes it: a __hash__ that is an instance-only descriptor works.
+class InstanceHash(object):
+    def __get__(self, obj, owner):
+        if obj is None:
+            raise AttributeError("instance only")
+        return lambda: 7
+
+
+class K(object):
+    __hash__ = InstanceHash()
+
+
+k1, k2 = K(), K()
+case("hash-instance-descriptor", lambda: (hash(k1), pd.Series([k1, k1], dtype=object).value_counts(sort=False).tolist()))
+case("hash-instance-descriptor-two", lambda: pd.Series([k1, k2, k1], dtype=object).value_counts(sort=False).tolist())
+case("hash-instance-descriptor-in-tuple", lambda: pd.Series([(k1,), (k1,)], dtype=object).value_counts(sort=False).tolist())

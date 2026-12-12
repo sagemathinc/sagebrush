@@ -72,3 +72,7 @@ array([1, 'a'], dtype=object)
 !! TypeError: cannot use 'set' as a dict key (unhashable type: 'set')
 == value_counts.list-in-tuple
 !! TypeError: cannot use 'tuple' as a dict key (unhashable type: 'list')
+== value_counts.hash-type-error
+!! TypeError: cannot use 'HashTypeError' as a dict key (no hash)
+== value_counts.hash-none
+!! TypeError: cannot use 'NoHash' as a dict key (unhashable type: 'NoHash')

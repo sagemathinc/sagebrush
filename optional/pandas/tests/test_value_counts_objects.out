@@ -1038,3 +1038,9 @@ Name: sample, dtype: float64
 ('count', 'int64', None, [('Raises', 'Raises(same)')], [2])
 == truth-raises
 ('count', 'int64', None, [('TruthRaises', 'TruthRaises(a)'), ('TruthRaises', 'TruthRaises(b)')], [1, 1])
+== hash-instance-descriptor
+(7, [2])
+== hash-instance-descriptor-two
+[2, 1]
+== hash-instance-descriptor-in-tuple
+[2]

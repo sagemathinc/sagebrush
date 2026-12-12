@@ -414,7 +414,10 @@ class DataFrame(object):
         if dtype is None and na_value is not RS.NO_VALUE and any(c.dtype == "object" for c in self._pd_cols) and \
                 all(c.dtype == "object" or c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" for c in self._pd_cols):
             # (object columns, with numeric or bool ones or not: pandas' object array of them all, interleaved, then
-            # its missing values na_value, NaN and None too; a writable copy)
+            # its missing values na_value, NaN and None too; a writable copy. A Decimal or complex NaN is missing in
+            # pandas, not in this subset's isna: refused, as master refused the export)
+            if any(_odd_nan(v) for c in self._pd_cols if c.dtype == "object" for v in c.tolist()):
+                raise _unsupported("DataFrame.to_numpy() of a frame with str/object columns")
             cols = [object_filled(c, na_value) for c in self._pd_cols]
             return DataFrame._pd_new(cols, self._pd_columns, self._pd_index)._pd_export("DataFrame.to_numpy()", True)
         if dtype is None and not filling:
@@ -1561,6 +1564,16 @@ class DataFrame(object):
 
 def _empty_columns():
     return RangeIndex(0, 0)
+
+
+def _odd_nan(v):
+    # (a NaN pandas' isna sees in an object column and this subset's doesn't: a Decimal NaN, a complex one)
+    from decimal import Decimal
+    if isinstance(v, Decimal):
+        return v.is_nan()
+    if isinstance(v, (complex, np.complexfloating)):
+        return v.real != v.real or v.imag != v.imag
+    return False
 
 
 def _given_index(labels):

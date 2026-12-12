@@ -258,3 +258,7 @@ r  NaN
 ('<U4', (1, 2), [['0', 'True']], ['str', 'str'], True)
 == object-none-int64.float-0
 ('float64', (1, 2), [[0.0, 5.0]], ['float', 'float'], True)
+== object-decimal-none.na-value-0
+('object', (2, 1), [[Decimal('1')], [0]], ['Decimal', 'int'], True)
+== object-decimal-nan.no-na-value
+('object', (1, 1), [[Decimal('NaN')]], ['Decimal'], False)

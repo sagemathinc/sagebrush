@@ -1,6 +1,7 @@
 # A frame built from columns alone (audit B2099): the columns kept as given (an object Index of numbers stays object,
 # its name and a RangeIndex kept, a range made one), the cells missing and object unless dtype= says otherwise (an
 # integer dtype float64 where there are rows); those object cells in means, arithmetic and exports.
+from decimal import Decimal
 import numpy as np
 import pandas as pd
 from _cases import case, dtypes
@@ -150,3 +151,5 @@ for na in (3, 3.5, 0):
     case("object-none-f32-i32.str-%r" % na, lambda: array(f32.to_numpy(dtype=str, na_value=na)))
     case("object-none-bool.str-%r" % na, lambda: array(pd.DataFrame({"a": [None], "c": [True]}).to_numpy(dtype=str, na_value=na)))
     case("object-none-int64.float-%r" % na, lambda: array(pd.DataFrame({"a": [None], "c": [5]}).to_numpy(dtype=float, na_value=na)))
+case("object-decimal-none.na-value-0", lambda: array(pd.DataFrame({"a": pd.Series([Decimal("1"), None], dtype=object)}).to_numpy(na_value=0)))
+case("object-decimal-nan.no-na-value", lambda: array(pd.DataFrame({"a": pd.Series([Decimal("NaN")], dtype=object)}).to_numpy()))

@@ -5,6 +5,7 @@
 import builtins
 import io
 import math
+from decimal import Decimal
 import numpy as np
 import pandas as pd
 from _cases import case
@@ -51,6 +52,10 @@ case("dt.format-year-0", lambda: pd.to_datetime("0000-01-01", format="%Y-%m-%d")
 case("c3.series-str-to_numpy-object", lambda: ss.to_numpy(dtype=object))
 case("c3.series-object-to_numpy", lambda: so.to_numpy())
 case("c3.series-object-values", lambda: so.values)
+# (a Decimal or complex NaN in an object column is missing in pandas, not in the subset's isna: a frame export with
+# na_value would keep it, so it is refused, as before)
+case("c3.frame-object-decimal-nan-na-value", lambda: pd.DataFrame({"a": pd.Series([Decimal("NaN")], dtype=object), "b": [np.nan]}).to_numpy(na_value="missing"))
+case("c3.frame-object-complex-nan-na-value", lambda: pd.DataFrame({"a": pd.Series([complex(float("nan"), 1)], dtype=object), "b": [np.nan]}).to_numpy(na_value="missing"))
 case("c3.frame-str-to_numpy", lambda: dfs.to_numpy())
 case("c3.frame-str-values", lambda: dfs.values)
 case("c3.frame-numeric-to_numpy-object", lambda: df.to_numpy(dtype=object))
