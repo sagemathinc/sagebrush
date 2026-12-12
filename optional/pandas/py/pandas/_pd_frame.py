@@ -190,7 +190,7 @@ def _fill_shape(value):
 
 
 def _interleaved_unicode(cols, na_value, n):
-    """Fill missing cells in row order before converting separate numeric blocks to Unicode."""
+    """Fill separate numeric blocks in column order before transposing and casting to Unicode."""
     parts = [[str(v) for v in c._pd_values.tolist()] for c in cols]
     missing = [c.isna().tolist() for c in cols]
     count = sum(sum(mask) for mask in missing)
@@ -203,14 +203,25 @@ def _interleaved_unicode(cols, na_value, n):
             raise TypeError("NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has %d dimensions" % len(shape))
         fill = na_value.tolist() if isinstance(na_value, np.ndarray) else na_value
         fills = list(fill) if shape else [fill]
-        fills = [str(v) if isinstance(v, np.ndarray) else v for v in fills]
+        normalized = []
+        for v in fills:
+            if isinstance(v, (list, tuple, range)) or (isinstance(v, np.ndarray) and v.ndim != 0):
+                raise ValueError("setting an array element with a sequence")
+            if isinstance(v, np.ndarray):
+                if isinstance(v.tolist(), bytes):
+                    # NumPy byte and object scalar arrays share this runtime representation, but export widths differ.
+                    raise _unsupported("DataFrame.to_numpy(dtype=str) with a bytes scalar-array element")
+                v = str(v)
+            normalized.append(v)
+        fills = normalized
         if len(fills) not in (1, count):
             raise ValueError("NumPy boolean array indexing assignment cannot assign %d input values to the %d output values where the mask is true" % (len(fills), count))
         fills = ["None" if v is None else bytes.decode(v, "ascii") if isinstance(v, bytes) else v for v in fills]
         if len(fills) == 1:
             fills = fills * count
     values = iter(fills)
-    rows = [[next(values) if mask[i] else part[i] for part, mask in zip(parts, missing)] for i in range(n)]
+    filled = [[next(values) if mask[i] else part[i] for i in range(n)] for part, mask in zip(parts, missing)]
+    rows = [[part[i] for part in filled] for i in range(n)]
     if rows and all(all(isinstance(v, str) and v == "" for v in row) for row in rows):
         return np.array(rows, dtype="<U2")
     return np.array(rows, dtype=str) if n else np.empty((0, len(cols)), dtype="<U1")

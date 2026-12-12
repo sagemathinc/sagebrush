@@ -132,3 +132,53 @@ cube False TypeError
 cube True TypeError
 empty-nested False TypeError
 empty-nested True TypeError
+scalar-bytes b'' False <U2 (1, 2) [['', '']] AB
+scalar-bytes b'' True <U2 (1, 2) [['', '']] AB
+scalar-bytes b'xy' False <U2 (1, 2) [['xy', 'xy']] AB
+scalar-bytes b'xy' True <U2 (1, 2) [['xy', 'xy']] AB
+scalar-bytes b'\xff' False UnicodeDecodeError
+scalar-bytes b'\xff' True UnicodeDecodeError
+element str False <U2 (1, 2) [['xy', 'xy']] AB
+element str True <U2 (1, 2) [['xy', 'xy']] AB
+element bool False <U4 (1, 2) [['True', 'True']] ABCD
+element bool True <U4 (1, 2) [['True', 'True']] ABCD
+element complex False <U6 (1, 2) [['(1+2j)', '(1+2j)']] ABCD
+element complex True <U6 (1, 2) [['(1+2j)', '(1+2j)']] ABCD
+element none False <U4 (1, 2) [['None', 'None']] ABCD
+element none True <U4 (1, 2) [['None', 'None']] ABCD
+order all-missing-two-rows list False <U1 (2, 2) [['A', 'C'], ['B', 'D']] A
+order all-missing-two-rows list True <U1 (2, 2) [['A', 'C'], ['B', 'D']] A
+order all-missing-two-rows tuple False <U1 (2, 2) [['A', 'C'], ['B', 'D']] A
+order all-missing-two-rows tuple True <U1 (2, 2) [['A', 'C'], ['B', 'D']] A
+order all-missing-two-rows array False <U1 (2, 2) [['A', 'C'], ['B', 'D']] A
+order all-missing-two-rows array True <U1 (2, 2) [['A', 'C'], ['B', 'D']] A
+order all-missing-two-rows range False <U1 (2, 2) [['0', '2'], ['1', '3']] A
+order all-missing-two-rows range True <U1 (2, 2) [['0', '2'], ['1', '3']] A
+order crossed list False <U3 (2, 2) [['1.0', 'B'], ['A', '2.5']] ABC
+order crossed list True <U3 (2, 2) [['1.0', 'B'], ['A', '2.5']] ABC
+order crossed tuple False <U3 (2, 2) [['1.0', 'B'], ['A', '2.5']] ABC
+order crossed tuple True <U3 (2, 2) [['1.0', 'B'], ['A', '2.5']] ABC
+order crossed array False <U3 (2, 2) [['1.0', 'B'], ['A', '2.5']] ABC
+order crossed array True <U3 (2, 2) [['1.0', 'B'], ['A', '2.5']] ABC
+order crossed range False <U3 (2, 2) [['1.0', '1'], ['0', '2.5']] ABC
+order crossed range True <U3 (2, 2) [['1.0', '1'], ['0', '2.5']] ABC
+order three-columns list False <U3 (3, 3) [['A', '2.0', 'E'], ['1.0', 'C', 'F'], ['B', 'D', '3.0']] ABC
+order three-columns list True <U3 (3, 3) [['A', '2.0', 'E'], ['1.0', 'C', 'F'], ['B', 'D', '3.0']] ABC
+order three-columns tuple False <U3 (3, 3) [['A', '2.0', 'E'], ['1.0', 'C', 'F'], ['B', 'D', '3.0']] ABC
+order three-columns tuple True <U3 (3, 3) [['A', '2.0', 'E'], ['1.0', 'C', 'F'], ['B', 'D', '3.0']] ABC
+order three-columns array False <U3 (3, 3) [['A', '2.0', 'E'], ['1.0', 'C', 'F'], ['B', 'D', '3.0']] ABC
+order three-columns array True <U3 (3, 3) [['A', '2.0', 'E'], ['1.0', 'C', 'F'], ['B', 'D', '3.0']] ABC
+order three-columns range False <U3 (3, 3) [['0', '2.0', '4'], ['1.0', '2', '5'], ['1', '3', '3.0']] ABC
+order three-columns range True <U3 (3, 3) [['0', '2.0', '4'], ['1.0', '2', '5'], ['1', '3', '3.0']] ABC
+codex nested-ranges False TypeError
+codex nested-ranges True TypeError
+codex scalar-array-singleton False <U1 (1, 2) [['1', '1']]
+codex scalar-array-singleton True <U1 (1, 2) [['1', '1']]
+codex mixed-ragged False ValueError
+codex mixed-ragged True ValueError
+object-scalar zero-d False <U1 (1, 2) [['1', '1']] A
+object-scalar zero-d True <U1 (1, 2) [['1', '1']] A
+object-scalar one-d False ValueError
+object-scalar one-d True ValueError
+object-scalar list False ValueError
+object-scalar list True ValueError
