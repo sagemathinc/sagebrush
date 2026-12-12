@@ -10,9 +10,9 @@ function save(key: string, value: string) {
 // Drop a step quickly, but require sustained headroom before trying a step up.
 // Auto also goes flat (Low's flat colours and no glow) when even the lowest resolution stays under 30 fps for 3 s,
 // and leaves flat only after 6 s at 55 fps or more, so it never flips back and forth. `changed` hears each switch.
-// (mean frame times, in ms, at 55 and 30 fps; 55's with a hair to spare, as frame times are differences of
-//  rounded clock readings, so a steady 55 fps can average a few ulps over 1000/55)
-const FPS55 = 1000 / 55 + 1e-6, FPS30 = 1000 / 30;
+// (mean frame times, in ms, at 55 and 30 fps; 55's with 0.05 ms to spare, as browsers round frame timestamps (to
+//  0.1 ms or coarser), so a steady 55 fps can average a little over 1000/55 across a window)
+const FPS55 = 1000 / 55 + 0.05, FPS30 = 1000 / 30;
 export function qualityControl(select: HTMLSelectElement, renderer, changed: () => void = () => {}) {
   const saved = read("quality");
   select.value = saved === "high" || saved === "low" ? saved : "auto";

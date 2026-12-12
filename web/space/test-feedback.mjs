@@ -51,9 +51,16 @@ await send("Page.addScriptToEvaluateOnNewDocument", { source: `
   // clock advances by exactly that once per browser frame, before any callback of that frame sees it (every callback
   // of one frame gets the same timestamp t), so each frame's gap is exactly the step, whichever callback runs first.
   const raf = requestAnimationFrame.bind(window);
-  let lastT = null;
+  let lastT = null, exact = null, shown;
   window.requestAnimationFrame = f => raf(t => {
-    if (window.clockStep && t !== lastT) { lastT = t; window.clock = (window.clock ?? t) + window.clockStep; window.clockFrames--; }
+    if (window.clockStep && t !== lastT) {
+      lastT = t;
+      // (exact: the unrounded clock, picked up again whenever the test sets window.clock itself; clockRound: timestamps
+      //  rounded to 0.1 ms, as browsers report them)
+      exact = (window.clock === shown && exact !== null ? exact : window.clock ?? t) + window.clockStep;
+      shown = window.clock = window.clockRound ? Math.round(exact * 10) / 10 : exact;
+      window.clockFrames--;
+    }
     f(window.clock ?? t);
   });
 ` });
@@ -96,6 +103,11 @@ await frames(100, 100);
 ok(await ev(`${autoLabel} === "Auto (low)"`), "10 s at 10 fps goes flat");
 await frames(385, 1000 / 55);
 ok(await ev(`${autoLabel} === "Auto" && ${autoLow}.hidden`), "7 s at 55 fps restores the patterns", await ev(autoLabel));
+await frames(100, 100);
+await ev("window.clockRound = true");
+await frames(385, 1000 / 55);
+await ev("window.clockRound = false");
+ok(await ev(`${autoLabel} === "Auto" && ${autoLow}.hidden`), "7 s at 55 fps with timestamps rounded to 0.1 ms restores the patterns", await ev(autoLabel));
 await frames(150, 1000 / 30.1);
 ok(await ev(`${autoLabel} === "Auto"`), "5 s at 30.1 fps stays with patterns", await ev(autoLabel));
 await frames(150, 1000 / 29.9);
