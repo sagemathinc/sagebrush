@@ -5511,10 +5511,13 @@ def _ev_arc_hyp(name, a, arg_s, R, prec):
         half_pi = R(0).arccos()
         return ComplexNumberMP(C, R(0), -half_pi if special == "+inf" else half_pi)
     if q is None:
-        if special is not None:
-            return None
-        q = a._q()
-    extra = min(q.numerator.bit_length() + q.denominator.bit_length(), 1 << 16)
+        # (only an exact rational is taken exactly: another argument, exp(-50000) or sqrt(2), keeps the
+        # real method, as before (Codex's review of #9978: a capped exact reading lost exp(-50000)))
+        return None
+    extra = q.numerator.bit_length() + q.denominator.bit_length()
+    if extra > 1 << 16:
+        # (past 65536 bits the real method, as before, rather than a capped and so inexact reading)
+        return None
     W = RealField(prec + 20 + extra)
     one = _F(1)
     if name == "arctanh":

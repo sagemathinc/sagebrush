@@ -961,9 +961,12 @@ class Expression:
             # any precision: _sage_real evaluates the expression tree
             import _sage_real
             return _sage_real.N(self, prec, digits)
-        if "arctanh" in self._s or "arccosh" in self._s:
-            # (by the MP evaluator, as Sage's values: exactly near the pole, arctanh(1 + 2^-53) is finite,
-            # and past the doubles, arccosh(-2^1024); the doubles gave +infinity and -infinity; audit B1901)
+        if _arc_hyp_shape(self):
+            # (arctanh or arccosh of an exact rational or an infinity, maybe times a rational, by the MP
+            # evaluator, as Sage's values: exactly near the pole, arctanh(1 + 2^-53) is finite, and past
+            # the doubles, arccosh(-2^1024); the doubles gave +infinity and -infinity (audit B1901). Any
+            # other expression keeps the double evaluator: routing every expression that names them
+            # broke complex and nested arguments and sums (Codex's review of #9978))
             import _sage_real
             return _sage_real.N(self, 53)
         re, im = _call("n", _lower_special(self._s))
@@ -1923,6 +1926,15 @@ def _real_imag(e, k):
         return parts[k]
     c = complex(e)
     return _expr(c.imag if k else c.real)
+
+
+def _arc_hyp_shape(e):
+    """Whether e is arctanh(a) or arccosh(a), a an exact rational or an infinity, or a rational multiple
+    of one."""
+    op = e._op()
+    if op[0] == "mul" and len(op) == 3 and op[1].startswith("n"):
+        return _arc_hyp_shape(Expression(op[2]))
+    return len(op) == 2 and op[0] in ("fun:arctanh", "fun:arccosh") and (op[1].startswith("n") or op[1] in ("c+", "c-"))
 
 
 def _arc_hyp_parts(e):
