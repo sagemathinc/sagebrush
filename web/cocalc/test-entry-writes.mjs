@@ -1,0 +1,439 @@
+// ci: web-runner order=475 runner=bun
+// The CoCalc entry's write wiring (web/cocalc/entry-writes.js, through web/cocalc/entry-boot.js's finishCocalcEntry),
+// end to end against fakes: the real session over the fake project (web/cocalc/fake-session.js), the real store and
+// drafts, a fake notebook standing in for the page's (its events "change", "running" and "active", snapshot, applyRemote, adopt, store), and a
+// tiny fake DOM.  Off by default (ENTRY_WRITES); on, an edit saves to the project, a run under way keeps an outside
+// change from reloading over it and asks instead, and a crashed tab's draft is offered (never a live tab's).
+//   bun web/cocalc/test-entry-writes.mjs
+import { ENTRY_WRITES, finishCocalcEntry, startCocalcEntry } from "./entry-boot.js";
+import { fakeSession } from "./fake-session.js";
+import { Drafts, draftKey } from "./drafts.js";
+import { entryDrafts, TYPING_MS } from "./entry-writes.js";
+
+let checks = 0;
+const fails = [];
+const ok = (c, what, detail) => { checks++; if (!c) { fails.push(what); console.log("FAIL " + what, detail ?? ""); } else console.log("ok   " + what); };
+const settle = async () => { for (let i = 0; i < 40; i++) await Promise.resolve(); };
+const tick = (ms) => new Promise((r) => setTimeout(r, ms));
+setTimeout(() => { console.log(`TIMEOUT after ${checks} checks`); process.exit(1); }, 30_000).unref?.();
+
+const PROJECT = "6a1d2c3b-0000-4000-8000-000000000001";
+const PATH = "hw/lab1.ipynb";
+const nbText = (src) => JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ id: "c1", cell_type: "code", source: src, metadata: {}, outputs: [], execution_count: null }] });
+const docOf = (src) => ({ name: "lab1", mode: "python", cells: [{ id: "c1", type: "code", code: src }] });
+
+function fakeDoc() {
+  const mk = (tag) => {
+    const el = { tag, children: [], textContent: "", parent: null, hidden: false, disabled: false, attrs: {}, className: "",
+      append(...cs) { for (const c of cs) { c.parent = el; el.children.push(c); } },
+      remove() { if (el.parent) el.parent.children = el.parent.children.filter((c) => c !== el); el.parent = null; },
+      setAttribute(k, v) { el.attrs[k] = v; } };
+    Object.defineProperty(el, "innerHTML", { set() { throw new Error("innerHTML used"); }, get() { return ""; } });
+    return el;
+  };
+  return { createElement: mk, querySelector: (sel) => (sel === 'meta[name="sagebrush-entry"][content="cocalc"]' ? {} : null) };
+}
+const all = (el) => [el, ...el.children.flatMap(all)];
+const textOf = (el) => all(el).map((x) => x.textContent).join(" ");
+const buttons = (el) => all(el).filter((x) => x.tag === "button");
+const click = async (el, label) => { const b = buttons(el).find((x) => x.textContent.startsWith(label)); await b.onclick(); await settle(); };
+
+// (BroadcastChannels of one origin: a message reaches the others with the same name, never the sender)
+const gated = () => { let release; const gate = new Promise((r) => (release = r)); return { gate, release }; };
+function channelBus() {
+  const open = new Set();
+  return class {
+    constructor(name) { this.name = name; this.onmessage = null; open.add(this); }
+    postMessage(data) { for (const c of [...open]) if (c !== this && c.name === this.name) queueMicrotask(() => c.onmessage?.({ data: structuredClone(data) })); }
+    close() { open.delete(this); }
+  };
+}
+function memKv() {
+  const m = new Map();
+  return { m, get: async (k) => structuredClone(m.get(k)), put: async (k, v) => { m.set(k, structuredClone(v)); }, del: async (k) => { m.delete(k); },
+    keys: async (pre) => [...m.keys()].filter((k) => k.startsWith(pre)),
+    update: async (k, f) => { const r = f(structuredClone(m.get(k))); if (r === null) m.delete(k); else if (r !== undefined) m.set(k, structuredClone(r)); return r; } };
+}
+// (a window: the hub answers the exchange (write caps); the host's connection is the fake project's files)
+function fakeWin({ Bus = channelBus(), text = nbText("x = 1") } = {}) {
+  const project = fakeSession({ projectId: PROJECT, files: { [PATH]: text } });
+  const w = { storage: new Map(), project, BroadcastChannel: Bus };
+  w.location = { hash: `#code=C1&project=${PROJECT}&path=${encodeURIComponent(PATH)}`, pathname: "/", search: "" };
+  w.history = { replaceState: () => { w.location.hash = ""; } };
+  w.sessionStorage = { getItem: (k) => w.storage.get(k) ?? null, setItem: (k, v) => w.storage.set(k, v), removeItem: (k) => w.storage.delete(k) };
+  w.fetch = async () => ({ ok: true, status: 200, json: async () => ({ token: "tok-1", exp: Date.now() + 900_000, sid: "sid-1", project: { id: PROJECT, title: "Lab" },
+    account: { account_id: "a1", name: "Student" }, host: { id: "host-a", connect_url: "https://host-a.cocalc.ai" }, path: PATH, caps: { write: true } }) });
+  w.open = () => null;
+  w.connect = () => {
+    const f = project.files;
+    return { close() {}, read: (p) => f.read(p), versions: (ps) => f.versions(ps), list: async (d) => ({ entries: await f.list(d) }),
+      writeIfUnchanged: (p, b, s) => f.writeIfUnchanged(p, b, s), create: (p, b) => f.create(p, b) };
+  };
+  return w;
+}
+// (the page's notebook, as the wiring sees it: events, the document shown, a replace from the disk)
+function fakeNotebook() {
+  const ls = {};
+  const nb = { doc: null, applied: [], listeners: ls,
+    on(ev, f) { (ls[ev] ??= []).push(f); return () => { ls[ev] = ls[ev].filter((g) => g !== f); }; },
+    emit(ev, ...a) { for (const f of ls[ev] ?? []) f(...a); },
+    snapshot: () => nb.doc, applyRemote(d, keep) { nb.applied.push({ d, keep }); nb.doc = d; },
+    adopt(d) { nb.adopted.push(d); nb.applied.push({ d, keep: false }); nb.doc = d; }, adopted: [] };
+  return nb;
+}
+async function openEntry({ writes = true, kv = memKv(), Bus } = {}) {
+  const w = fakeWin({ Bus }), doc = fakeDoc(), root = doc.createElement("div"), dialogRoot = doc.createElement("div"), statuses = [];
+  const nb = fakeNotebook();
+  const e = await finishCocalcEntry(startCocalcEntry({ doc, win: w, connect: w.connect }), { doc, root, dialogRoot, status: (t) => statuses.push(t), writes, kv, notebook: nb,
+    open: async (store) => { nb.doc = await store.load(); nb.store = store; } });
+  await settle();
+  return { w, doc, root, dialogRoot, statuses, nb, e, store: e.store, kv, disk: async () => new TextDecoder().decode((await w.project.files.read(PATH)).bytes) };
+}
+
+// off (the default until the write path lands): nothing wired, no drafts, a save refused
+{
+  ok(ENTRY_WRITES === false, "ENTRY_WRITES is off until the write path lands (it flips with it)");
+  const t = await openEntry({ writes: false });
+  ok(!t.store.drafts && Object.values(t.nb.listeners).every((l) => !l.length), "writes off: the store keeps no drafts; nothing listens to the notebook");
+  let refused = false;
+  t.nb.emit("change");
+  try { await t.store.save(docOf("x = 2")); } catch (err) { refused = !!err.refused; }
+  ok(refused && !t.w.project.calls?.writeIfUnchanged && /x = 1/.test(await t.disk()), "writes off: a save is refused (read-only), nothing written");
+  t.store.close();
+}
+
+// on: an edit (the notebook's "change", then its save) is written to the project; its draft became a recovery copy
+{
+  const t = await openEntry();
+  ok(t.store.drafts instanceof Drafts && t.store.state === "clean", "writes on: the store keeps this tab's drafts; the file opened clean");
+  t.nb.emit("change");
+  t.nb.doc = docOf("x = 2");
+  const r = await t.store.save(t.nb.doc);
+  await settle();
+  ok(r === "saved" && /x = 2/.test(await t.disk()) && t.store.state === "clean", "writes on: an edit is saved to the project's file", r);
+  const kept = await t.kv.get(t.store.drafts.recoveryKey);
+  ok(kept?.kind === "recovery" && kept.doc.cells[0].code === "x = 2", "…and kept as a recovery copy until the project confirms it");
+  t.store.close();
+}
+// an edit whose save can't reach the project yet is kept in this browser as a draft (the drafts' session marker written)
+{
+  const t = await openEntry();
+  t.w.project.fail("OFFLINE", { times: 50, verbs: ["writeIfUnchanged", "read"] });
+  t.nb.emit("change");
+  t.store.save(docOf("offline edit")).catch(() => {});
+  await tick(50); await settle();
+  const d = await t.kv.get(t.store.drafts.key);
+  ok(d?.kind === "draft" && d.doc.cells[0].code === "offline edit" && t.store.unsynced(), "offline: the edit is kept as this tab's draft, still unsynced", d);
+  t.store.close();
+}
+// (why the "change" wiring matters: on a freshly opened file, a save with no edit counted sends nothing)
+{
+  const t = await openEntry();
+  const r = await t.store.save(docOf("x = 3"));
+  ok(r === "saved" && /x = 1/.test(await t.disk()), "no \"change\" before a save: nothing sent (the wiring is what makes the notebook's saves write)");
+  t.store.close();
+}
+
+// a run under way: an outside change asks (the dialog, by the trust bar), never reloads over the run's outputs
+{
+  const t = await openEntry();
+  t.nb.emit("running", true);
+  t.w.project.touch(PATH, nbText("theirs"));
+  await t.store.check(); await settle();
+  ok(t.nb.applied.length === 0 && t.store.state === "diskChanged", "a run under way: the outside change isn't reloaded over it; the store asks", t.store.state);
+  ok(/changed on disk/.test(textOf(t.dialogRoot)) && buttons(t.dialogRoot).map((b) => b.textContent).join("|") === "Overwrite|Reload (discard my changes)|Cancel|Save as copy…", "the \"changed on disk\" dialog shown, with its four choices");
+  await click(t.dialogRoot, "Reload");
+  ok(t.nb.applied.length === 1 && t.nb.applied[0].keep === false && t.nb.applied[0].d.cells[0].code === "theirs", "Reload replaces the notebook with the disk's version");
+  t.nb.emit("running", false);
+  t.store.close();
+}
+// no run, nothing unsaved: an outside change reloads silently (the "running" wiring is what makes the case above ask)
+{
+  const t = await openEntry();
+  t.w.project.touch(PATH, nbText("outside"));
+  await t.store.check(); await settle();
+  ok(t.store.state === "clean" && t.dialogRoot.children.length === 0, "no run under way: an outside change reloads, no dialog");
+  t.store.close();
+}
+
+// a crashed tab's draft is offered on open, with Save as copy and Discard; a live tab's is not
+{
+  const Bus = channelBus(), kv = memKv();
+  const crashed = new Drafts({ kv, project: PROJECT, path: PATH, tab: "gone-tab" });
+  await crashed.startSession();
+  await crashed.writeDraft(docOf("lost work"), "x", 3);
+  // (another tab of the project, open now, with its own draft: it answers for itself)
+  const live = await entryDrafts({ session: { projectId: PROJECT, since: 0 }, path: PATH, channel: (n) => new Bus(n), kv, tab: "live-tab" });
+  await live.drafts.writeDraft(docOf("open elsewhere"), "x", 1);
+  const t = await openEntry({ kv, Bus });
+  await tick(400); await settle();
+  const offered = textOf(t.dialogRoot);
+  ok(/Unsaved work on this notebook/.test(offered) && buttons(t.dialogRoot).length === 2, "a closed tab's draft is offered on open, as text, with two choices", offered);
+  ok(!offered.includes("open elsewhere") && all(t.dialogRoot).filter((x) => x.className === "sb-offer").length === 1, "the open tab's draft isn't offered");
+  await click(t.dialogRoot, "Save as copy");
+  const copies = (await t.w.project.files.list("hw")).map((x) => x.name).filter((n) => n.includes("my copy"));
+  ok(copies.length === 1 && /lost work/.test(new TextDecoder().decode((await t.w.project.files.read(`hw/${copies[0]}`)).bytes)) && t.statuses.some((s) => s.includes(copies[0])), "Save as copy makes a new file beside it with the draft, and says where", copies);
+  ok(t.dialogRoot.children.length === 0 && (await kv.get(draftKey(PROJECT, PATH, "gone-tab")))?.kind === "draft", "the offer goes; the draft itself stays (Save as copy doesn't discard it)");
+  live.close(); t.store.close();
+}
+// Discard drops a crashed tab's draft
+{
+  const kv = memKv();
+  const crashed = new Drafts({ kv, project: PROJECT, path: PATH, tab: "gone-tab" });
+  await crashed.startSession();
+  await crashed.writeDraft(docOf("lost work"), "x", 3);
+  const t = await openEntry({ kv });
+  await tick(400); await settle();
+  await click(t.dialogRoot, "Discard");
+  ok(!(await kv.get(draftKey(PROJECT, PATH, "gone-tab"))) && t.dialogRoot.children.length === 0, "Discard drops that draft; the offer goes");
+  t.store.close();
+}
+
+// closed (sign-out, or the page leaving the file): this tab stops answering for its drafts; nothing listens any more
+{
+  const Bus = channelBus(), kv = memKv();
+  const t = await openEntry({ kv, Bus });
+  const other = await entryDrafts({ session: { projectId: PROJECT, since: 0 }, path: PATH, channel: (n) => new Bus(n), kv, tab: "other-tab" });
+  const mine = t.store.drafts.tab;
+  ok(await other.isLive(mine), "open: another tab of the project hears this tab answer for its drafts");
+  t.store.close();
+  await settle();
+  ok(!(await other.isLive(mine)), "closed: it no longer answers, so its drafts are offered as a closed tab's");
+  const gen = t.store.editGen;
+  t.nb.emit("change"); t.nb.emit("running", true);
+  ok(t.store.editGen === gen && t.store.running === 0 && Object.values(t.nb.listeners).every((l) => !l.length), "closed: the notebook's events reach nothing; no listener is left");
+  other.close();
+}
+// site storage blocked (IndexedDB refusing): drafts kept in this page's memory, said, and the file still saves
+{
+  const blocked = { get: async () => { throw new Error("blocked"); }, put: async () => { throw new Error("blocked"); }, del: async () => { throw new Error("blocked"); },
+    keys: async () => { throw new Error("blocked"); }, update: async () => { throw new Error("blocked"); } };
+  const t = await openEntry({ kv: blocked });
+  ok(t.store && !t.e.failed && t.store.drafts && t.statuses.some((s) => /blocks site storage/.test(s)), "storage blocked: the file opens with drafts in memory, and the page says so", t.statuses);
+  t.nb.emit("change");
+  const r = await t.store.save(docOf("x = 5")); await settle();
+  ok(r === "saved" && /x = 5/.test(await t.disk()) && !/can't be kept/.test(t.store.problem ?? ""), "…and an edit still saves to the project, with no storage warning", t.store.problem);
+  t.store.close();
+}
+
+// Hide on a recovery copy: the offer goes, the copy stays (only a confirmation in the project deletes it); the next open
+// offers it again
+{
+  const kv = memKv();
+  const gone = new Drafts({ kv, project: PROJECT, path: PATH, tab: "gone-tab" });
+  await gone.startSession();
+  await gone.saved(docOf("saved elsewhere"), "sha-not-in-the-file", "placement-1");
+  const t = await openEntry({ kv });
+  await tick(100); await settle();
+  ok(/isn't in the project's file now/.test(textOf(t.dialogRoot)) && buttons(t.dialogRoot).map((b) => b.textContent).join("|") === "Save as copy…|Hide", "a recovery copy the file lacks is offered, with Save as copy and Hide");
+  await click(t.dialogRoot, "Hide");
+  ok(t.dialogRoot.children.length === 0 && (await kv.get(gone.recoveryKey))?.kind === "recovery", "Hide: the offer goes; the recovery copy itself is kept");
+  t.store.close();
+  const again = await openEntry({ kv });
+  await tick(100); await settle();
+  ok(/isn't in the project's file now/.test(textOf(again.dialogRoot)), "…so the next open offers it again");
+  again.store.close();
+}
+// no BroadcastChannel (blocked or missing): no tab is known to be open, so a closed tab's draft counts as closed
+{
+  const kv = memKv();
+  for (const [how, channel] of [["none", () => null], ["throws", () => { throw new Error("BroadcastChannel unavailable"); }]]) {
+    const d = await entryDrafts({ session: { projectId: PROJECT, since: 0 }, path: PATH, channel, kv, tab: "me" });
+    ok((await d.isLive("gone-tab")) === false && (await d.isLive("me")) === true, `no channel (${how}): another tab's draft counts as a closed tab's (offered); this tab is itself`);
+    d.close();
+  }
+}
+
+// ---- the Codex review's round 1
+// 1: another document shown in the notebook: the old dialog's Overwrite refuses, the file isn't touched, the wiring is off
+{
+  const t = await openEntry();
+  t.nb.emit("change");
+  t.w.project.touch(PATH, nbText("theirs"));
+  await t.store.save(docOf("mine")); await settle();
+  ok(t.store.state === "diskChanged" && buttons(t.dialogRoot).length === 4, "a conflict: the dialog is shown");
+  t.nb.store = { other: true }; t.nb.doc = docOf("# separate notebook");
+  await click(t.dialogRoot, "Overwrite");
+  ok(/theirs/.test(await t.disk()) && !/separate notebook/.test(await t.disk()) && buttons(t.dialogRoot).length === 0, "another notebook shown: Overwrite writes nothing, and the old dialog goes away");
+  const gen = t.store.editGen;
+  t.nb.emit("change"); t.nb.emit("running", true);
+  ok(t.store.editGen === gen && t.store.running === 0, "…and while it's shown, the other notebook's edits and runs don't reach this store");
+  t.store.close();
+}
+// 1b: the page shows another document (its "active" event): the old dialog is dismissed at once
+{
+  const t = await openEntry();
+  t.nb.emit("change");
+  t.w.project.touch(PATH, nbText("theirs"));
+  await t.store.save(docOf("mine")); await settle();
+  t.nb.store = { other: true };
+  t.nb.emit("active", null);
+  ok(buttons(t.dialogRoot).length === 0 && /theirs/.test(await t.disk()), "another document shown: A's dialog is dismissed, A's file untouched");
+  t.store.close();
+}
+// 2: Reload makes the disk's document the notebook's synced base (adopt), not a revert
+{
+  const t = await openEntry();
+  t.nb.emit("change");
+  t.w.project.touch(PATH, nbText("x = 3"));
+  await t.store.save(docOf("x = 2")); await settle();
+  await click(t.dialogRoot, "Reload");
+  ok(t.nb.adopted.length === 1 && t.nb.adopted[0].cells[0].code === "x = 3" && t.store.state === "clean", "Reload: the notebook adopts the disk's document as its base; the store is clean");
+  t.store.close();
+}
+// 3: an edit undone before the notebook saved (no "change"): nothing counted, sign-out isn't refused, an outside change reloads
+{
+  const t = await openEntry();
+  t.nb.emit("dirty");                                  // (typed, then undone: the notebook never reports a change)
+  ok(t.store.unsynced(), "typing not yet saved (\"dirty\") counts as unsaved for now");
+  await tick(TYPING_MS + 100);
+  ok(!t.store.unsynced() && t.store.editGen === 0, "\"dirty\" with no \"change\" after it (an edit undone before saving): nothing counted once the save would have come");
+  t.w.project.touch(PATH, nbText("outside"));
+  await t.store.check(); await settle();
+  ok(t.store.state === "clean" && t.dialogRoot.children.length === 0, "…so an outside change reloads, with no dialog");
+  t.store.close();
+}
+// 4: Save as copy from the dialog: the copy has the edits; this notebook takes the disk's version and is clean
+{
+  const t = await openEntry();
+  t.nb.emit("change");
+  t.w.project.touch(PATH, nbText("x = 3"));
+  t.nb.doc = docOf("x = 2");
+  await t.store.save(t.nb.doc); await settle();
+  await click(t.dialogRoot, "Save as copy");
+  const copies = (await t.w.project.files.list("hw")).map((x) => x.name).filter((n) => n.includes("my copy"));
+  ok(copies.length === 1 && t.store.state === "clean" && t.nb.adopted.at(-1)?.cells[0].code === "x = 3" && /x = 3/.test(await t.disk()) && t.statuses.some((x) => x.includes(copies[0])), "Save as copy: the copy made, the notebook takes the disk's x = 3, clean, and the page says where the copy is", t.store.state);
+  t.nb.emit("change");
+  t.nb.doc = docOf("x = 9");
+  await t.store.save(t.nb.doc); await settle();
+  ok(/x = 9/.test(await t.disk()), "…and the next edit saves normally");
+  t.store.close();
+}
+// 6: storage that lists keys but refuses writes (a full quota): drafts kept in page memory, said
+{
+  const kv = memKv();
+  const refuseWrites = { ...kv, put: async () => { throw Object.assign(new Error("full"), { name: "QuotaExceededError" }); } };
+  const d = await entryDrafts({ session: { projectId: PROJECT, since: 0, account: { account_id: "a1" } }, path: PATH, channel: () => null, kv: refuseWrites, tab: "me" });
+  ok(d.memoryOnly && d.drafts.kv !== refuseWrites, "storage that refuses writes: drafts kept in this page's memory (memoryOnly)");
+  d.close();
+}
+
+// SEC at ac645cba: Save as copy from the dialog while edits are typed during the copy: they're kept, and the question stands
+{
+  const t = await openEntry();
+  t.nb.emit("change");
+  t.w.project.touch(PATH, nbText("x = 3"));
+  t.nb.doc = docOf("x = 2");
+  await t.store.save(t.nb.doc); await settle();
+  const g = gated(), create = t.w.project.files.create;
+  t.w.project.files.create = async (...a) => { await g.gate; return create(...a); };
+  const b = buttons(t.dialogRoot).find((x) => x.textContent.startsWith("Save as copy"));
+  const clicking = b.onclick();
+  await settle();
+  t.nb.doc = docOf("x = 2 and more");                  // (typed while the copy is being made)
+  g.release(); await clicking; await settle();
+  const copies = (await t.w.project.files.list("hw")).map((x) => x.name).filter((n) => n.includes("my copy"));
+  ok(copies.length === 1 && t.nb.doc.cells[0].code === "x = 2 and more" && t.nb.adopted.length === 0, "edits typed while the copy is made stay in the editor; nothing reloaded over them", t.nb.doc);
+  ok(t.store.state === "diskChanged" && buttons(t.dialogRoot).length === 4 && t.statuses.some((x) => /still has your newer edits/.test(x)), "…the question stands (the dialog again), and the page says why", t.store.state);
+  t.store.close();
+}
+
+// the round trip: another document shown, then this one again: edits count and save again; an open question is asked again
+{
+  const t = await openEntry();
+  t.nb.store = { other: true }; t.nb.emit("active", "c9");
+  t.nb.emit("change");
+  ok(t.store.editGen === 0, "another document shown: its \"change\" isn't counted here (the shown() guard)");
+  t.nb.store = t.store; t.nb.emit("active", "c1");
+  t.nb.emit("change"); t.nb.doc = docOf("back again");
+  const r = await t.store.save(t.nb.doc); await settle();
+  ok(r === "saved" && /back again/.test(await t.disk()), "shown again: an edit is counted and saved to the project");
+  t.w.project.touch(PATH, nbText("theirs"));
+  t.nb.emit("change");
+  await t.store.save(docOf("mine")); await settle();
+  t.nb.store = { other: true }; t.nb.emit("active", "c9");
+  ok(buttons(t.dialogRoot).length === 0 && t.store.state === "diskChanged", "a conflict, then another document shown: the dialog is put away, the question stays");
+  t.nb.store = t.store; t.nb.emit("active", "c1");
+  ok(buttons(t.dialogRoot).length === 4, "this file shown again: the dialog is back with its four choices");
+  t.store.close();
+}
+
+// Codex round 2: a poll while typing (before the notebook's save): the dialog asks; nothing is merged or written
+{
+  const t = await openEntry();
+  t.nb.emit("dirty");                                  // (x = 2 typed; its save comes 500 ms later)
+  t.w.project.touch(PATH, nbText("x = 3"));
+  await t.store.check(); await settle();
+  ok(t.store.state === "diskChanged" && t.nb.applied.length === 0 && buttons(t.dialogRoot).length === 4 && /x = 3/.test(await t.disk()), "a change on disk seen while typing: asked, nothing applied over the typing, the disk untouched");
+  t.nb.emit("change"); t.nb.doc = docOf("x = 2");
+  const r = await t.store.save(t.nb.doc); await settle();
+  ok(r?.policy === "ask" && /x = 3/.test(await t.disk()), "…and the save that follows is answered with the question, not written");
+  t.store.close();
+}
+// Codex round 2: another document shown with no "active" (a detach and attach): the stale dialog's Reload refuses,
+// A's draft and question kept
+{
+  const kv = memKv();
+  const t = await openEntry({ kv });
+  t.nb.emit("change"); t.nb.doc = docOf("x = 2");
+  t.w.project.touch(PATH, nbText("x = 3"));
+  await t.store.save(t.nb.doc); await settle();
+  t.nb.store = { other: true };                        // (B shown; no event)
+  await click(t.dialogRoot, "Reload");
+  ok(t.store.state === "diskChanged" && t.store.unsynced() && (await kv.get(t.store.drafts.key))?.doc.cells[0].code === "x = 2" && t.nb.adopted.length === 0, "B shown: A's stale Reload changes nothing (A's draft and question kept, nothing applied)");
+  t.nb.store = t.store;
+  t.store.close();
+}
+// Codex round 2: detached (no store) and attached again (a reconnect's reopen): edits count and save again
+{
+  const t = await openEntry();
+  t.nb.store = null; t.nb.emit("active", null);        // (detached: the placeholder's cell deselected)
+  t.nb.store = t.store; t.nb.emit("active", "c1");     // (attached again)
+  t.nb.emit("change"); t.nb.doc = docOf("x = 2");
+  const r = await t.store.save(t.nb.doc); await settle();
+  ok(r === "saved" && /x = 2/.test(await t.disk()), "detached then attached again: the edit is saved");
+  t.store.close();
+}
+
+// Codex final re-review: two copy requests in flight: the first landing after the second failed doesn't reload over newer work
+{
+  const kv = memKv();
+  const t = await openEntry({ kv });
+  t.nb.emit("change");
+  t.w.project.touch(PATH, nbText("x = 3"));
+  t.nb.doc = docOf("x = 2");
+  await t.store.save(t.nb.doc); await settle();
+  const g = gated(), create = t.w.project.files.create;
+  let n = 0;
+  t.w.project.files.create = async (...a) => { n++; if (n === 1) { await g.gate; return create(...a); } throw Object.assign(new Error("full"), { code: "DISK_FULL" }); };
+  const first = buttons(t.dialogRoot).find((x) => x.textContent.startsWith("Save as copy")).onclick();
+  await settle();
+  t.nb.store = { other: true }; t.nb.emit("active", "b1");          // (another notebook, then this one again)
+  t.nb.store = t.store; t.nb.emit("active", "c1");
+  t.nb.emit("change"); t.nb.doc = docOf("x = 99");
+  await t.store.save(t.nb.doc).catch(() => {}); await settle();
+  await click(t.dialogRoot, "Save as copy");                        // (the second request: refused, DISK_FULL)
+  g.release(); await first; await settle();
+  const copies = (await t.w.project.files.list("hw")).map((x) => x.name).filter((x) => x.includes("my copy"));
+  ok(copies.length === 1 && /x = 2/.test(new TextDecoder().decode((await t.w.project.files.read(`hw/${copies[0]}`)).bytes)), "the first copy holds x = 2");
+  ok(t.nb.doc.cells[0].code === "x = 99" && t.nb.adopted.length === 0 && t.store.state === "diskChanged" && (await kv.get(t.store.drafts.key))?.doc.cells[0].code === "x = 99", "…and the newer x = 99 stays in the editor and the draft; nothing reloaded; the question stands");
+  t.store.close();
+}
+// Codex final re-review: runs are counted against their own document (the event names the store)
+{
+  const t = await openEntry();
+  const other = { other: true };
+  t.nb.emit("running", true, t.store);                 // (A's run queued)
+  t.nb.emit("running", false, other);                  // (B's run ends while A is shown)
+  ok(t.store.running === 1, "another notebook's run ending doesn't lower this file's count");
+  t.nb.store = other;
+  t.nb.emit("running", true, other);
+  t.nb.emit("running", false, t.store);                // (A's run ends while B is shown)
+  ok(t.store.running === 0, "this file's run ending while another notebook is shown still counts here");
+  t.nb.store = t.store;
+  t.store.close();
+}
+
+console.log(`${checks - fails.length}/${checks} passed`);
+if (fails.length) process.exit(1);
+process.exit(0);

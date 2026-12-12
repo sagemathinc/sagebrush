@@ -1,1 +1,13 @@
-[]
+[
+  {
+    "suite": "node",
+    "name": "sys.stdout.write's count keeps no payload alive: two large astral writes run in a 64 MiB heap",
+    "file": "dist/test/stdlib-logging.test.js",
+    "issue": 12203,
+    "since": "2026-12-11",
+    "expires": "2026-12-18",
+    "evidence": [
+      48805982918
+    ]
+  }
+]
