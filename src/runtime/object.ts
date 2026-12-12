@@ -1996,11 +1996,11 @@ export function adoptInstanceDict(o: any, d: PyDict): string | null {
   if (typeOf(d) !== T.dict) return "it is a dict subclass";
   if (d.$m instanceof AttrMap) return "it is already another object's attribute dict";
   if (d.$m.constructor !== Map) return "it is a namespace's dict";
-  if (d.$buckets !== null || d.$orig !== null) return "it has a key that is not a plain str";
   if (d.$it !== null && d.$it.shared) return "it is already another object's attribute dict";
   if (d.$it !== null) return "it has been iterated (an iterator over it would not follow the attributes)";
+  // (by the keys it holds now: bucket or original-key records left by keys since deleted don't count)
   for (const k of d.$m.keys()) {
-    if (typeof k !== "string") return "it has a key that is not a str";
+    if (typeof k !== "string" || d.$orig?.get(k) !== undefined) return "it has a key that is not a plain str";
     if (!isAttrKey(o, k) || reservedName(k)) return `its key ${JSON.stringify(k)} cannot be an attribute here`;
   }
   const items = [...d.$m];
@@ -2008,6 +2008,8 @@ export function adoptInstanceDict(o: any, d: PyDict): string | null {
   for (const k of attrNames(o)) delete o[k];
   for (const [k, v] of items) putAttr(o, k, v);
   (d as any).$m = new AttrMap(o);
+  d.$buckets = null;
+  d.$orig = null;
   d.$hasNum = false;
   d.$nidx = null;
   instanceDicts.set(o, d);

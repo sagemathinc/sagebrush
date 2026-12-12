@@ -295,3 +295,13 @@ def r4():
     t = time.perf_counter(); out = list(it); dt = time.perf_counter() - t
     return len(out), out[0], out[-1], dt < 0.5
 show("same-size replacements", r4)
+# (final check: a dict that once held a non-str key, since deleted, is shared as any str-keyed dict)
+class CK: pass
+def once_nonstr():
+    o = CK()
+    d = {'x': 1, (0,): 0}
+    del d[(0,)]
+    o.__dict__ = d
+    o.y = 2
+    return (o.x, o.__dict__ is d, sorted(d))
+show("8 deleted non-str key", once_nonstr)
