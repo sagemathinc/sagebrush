@@ -1397,11 +1397,15 @@ def _handle_prim(h):
     if p is not None and getattr(p, "_proxy_colors", None) is not None:
         # (a Line2D made directly: its colors as given read when the legend is drawn, 'C<n>' from the color cycle
         # then, as matplotlib resolves them at draw time)
-        def resolve(p=p):
-            c, mfc, mec = p._proxy_colors
-            c = p._style_spec.get("color", c)
+        # (the handle's colors as given snapshotted as the legend is made, as matplotlib's legend copies its
+        # handles: a set_color after it doesn't recolor the legend; only 'C<n>' is resolved when drawn)
+        c, mfc, mec = p._proxy_colors
+        c = p._style_spec.get("color", c)
+        alpha = p.options.get("alpha")
+
+        def resolve(c=c, mfc=mfc, mec=mec, alpha=alpha):
             given = _resolved_color(c)
-            return {"color_given": given, "color": _opaque(given) if p.options.get("alpha") is not None else given,
+            return {"color_given": given, "color": _opaque(given) if alpha is not None else given,
                     "marker_face": None if mfc is None else _resolved_color(mfc),
                     "marker_edge": None if mec is None else _resolved_color(mec)}
         p.options["color_resolver"] = resolve
