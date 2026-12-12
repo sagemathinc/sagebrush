@@ -139,6 +139,11 @@ export interface CellAnalysis {
    * calling cell).  Absent when the cell is opaque.
    */
   ordered?: { defs: Set<string>; refs: Set<string>; deleted: Set<string>; fnRefs: Set<string> };
+  /**
+   * an opaque R cell's kind (src/r-names.ts): "session" binds no name a later cell would read; "dispatch" defines a
+   * method later cells may dispatch to; absent: it may bind any name
+   */
+  opaqueKind?: "session" | "dispatch";
 }
 
 const clone = (x: any): any =>
@@ -524,7 +529,7 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   if (opts.mode === "r") {
     const r = analyzeR(source);
     const none = { defs: new Set<string>(), refs: new Set<string>(), deleted: new Set<string>(), mutations: new Set<string>(), imports: new Map<string, string>(), unbinds: new Set<string>(), outputs: new Set<string>() };
-    return r.opaque ? { ...none, opaque: true } : { ...none, ordered: r.names };
+    return r.opaque ? { ...none, opaque: true, ...(r.kind ? { opaqueKind: r.kind } : {}) } : { ...none, ordered: r.names };
   }
   // (marimo: some frontends send non-breaking spaces)
   source = source.replaceAll(" ", " ");

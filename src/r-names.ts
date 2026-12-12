@@ -27,7 +27,12 @@ export interface RNames {
   fnRefs: Set<string>;
 }
 
-export type RAnalysis = { opaque: true; why: string } | { opaque: false; names: RNames };
+// An opaque cell's kind: "session" changes the session but binds no name a later cell would read (library, set.seed,
+// options: it reruns the cells below it, nothing more); "dispatch" defines a method R dispatches to from cells that never
+// name it (an S3 method, UseMethod, S4): every later cell may read it; otherwise (absent) it may bind any name (source,
+// load, eval): a later cell that names something not bound since may be reading one of them.
+export type OpaqueKind = "session" | "dispatch";
+export type RAnalysis = { opaque: true; why: string; kind?: OpaqueKind } | { opaque: false; names: RNames };
 
 type Kind = "id" | "str" | "num" | "op" | "nl";
 interface Tok {
@@ -48,6 +53,46 @@ const OPAQUE_CALLS = new Set([
   "ls", "objects", "attachNamespace", "set.seed", "RNGkind", "options", "par", "Sys.setenv", "Sys.setlocale", "setwd",
   "sink", "setGeneric", "setClass", "setMethod", "setValidity", "setRefClass", "setClassUnion", "removeMethod",
   "dyn.load", "library.dynam", "trace", "untrace", "reg.finalizer", "invokeRestart", "Recall",
+]);
+
+// (of those: calls that bind no name, and calls that define methods)
+const SESSION_CALLS = new Set(["library", "require", "attachNamespace", "set.seed", "RNGkind", "options", "par", "Sys.setenv",
+  "Sys.setlocale", "setwd", "sink", "trace", "untrace", "dyn.load", "library.dynam", "reg.finalizer", "ls", "objects"]);
+const DISPATCH_CALLS = new Set(["setGeneric", "setClass", "setMethod", "setValidity", "setRefClass", "setClassUnion",
+  "removeMethod", "UseMethod", "NextMethod"]);
+
+// Hidden state (ours): R's random number generator keeps its state in .Random.seed, which every call that draws a
+// random number reads and binds, a package's function included, whose body isn't known.  So a call of anything but
+// these base functions, known to draw none, reads and binds RNG (a cell's) or reads it when called (in a function
+// body: the calling cell then binds it too; src/notebook-graph.ts).  A session call (options, Sys.setenv, setwd, sink,
+// par, set.seed ...) in a function body acts when the function is called: SESSION, read by the calling cell, which
+// then counts as opaque.
+export const RNG = ".Random.seed";
+export const SESSION = ".SessionState";
+const NO_RANDOM = new Set([
+  "c", "list", "vector", "numeric", "character", "logical", "integer", "double", "complex", "length", "seq", "seq_len",
+  "seq_along", "seq.int", "rep", "rep_len", "rev", "sort", "order", "rank", "sum", "prod", "mean", "median", "var", "sd",
+  "min", "max", "range", "pmin", "pmax", "abs", "sqrt", "exp", "log", "log2", "log10", "log1p", "expm1", "sin", "cos",
+  "tan", "asin", "acos", "atan", "atan2", "round", "signif", "floor", "ceiling", "trunc", "cumsum", "cumprod", "cummax",
+  "cummin", "diff", "paste", "paste0", "sprintf", "format", "formatC", "nchar", "substr", "substring", "toupper",
+  "tolower", "trimws", "strsplit", "gsub", "sub", "grepl", "grep", "regmatches", "regexpr", "startsWith", "endsWith",
+  "print", "cat", "message", "warning", "stop", "stopifnot", "identity", "invisible", "is.na", "is.null", "ifelse",
+  "which", "which.max", "which.min", "any", "all", "unique", "duplicated", "table", "tabulate", "names", "colnames",
+  "rownames", "dimnames", "dim", "nrow", "ncol", "NROW", "NCOL", "matrix", "array", "t", "cbind", "rbind", "apply",
+  "sapply", "lapply", "vapply", "mapply", "Map", "Reduce", "Filter", "Position", "Find", "do.call", "data.frame",
+  "head", "tail", "summary", "str", "structure", "class", "inherits", "oldClass", "as.numeric", "as.integer",
+  "as.double", "as.character", "as.logical", "as.vector", "as.list", "as.matrix", "as.data.frame", "as.factor",
+  "unlist", "setdiff", "union", "intersect", "match", "attr", "attributes", "setNames", "rowSums", "colSums",
+  "rowMeans", "colMeans", "is.numeric", "is.character", "is.logical", "is.function", "is.list", "identical",
+  "all.equal", "isTRUE", "isFALSE", "xor", "outer", "crossprod", "tcrossprod", "solve", "det", "diag", "factor",
+  "levels", "nlevels", "cut", "split", "unsplit", "merge", "tryCatch", "try", "quote", "bquote", "substitute",
+  "deparse", "missing", "nargs", "on.exit", "switch", "return", "function", "max.col", "nchar", "rev", "append",
+  "mode", "typeof", "storage.mode", "is.element", "Recall", "Negate", "Vectorize", "emptyenv", "seq_len", "toString",
+  "noquote", "sQuote", "dQuote", "shQuote", "rowsum", "prettyNum", "chartr", "casefold", "make.names", "make.unique",
+  "vapply", "environmentName", "nlevels", "droplevels", "relevel", "rapply", "within", "with", "subset", "transform",
+  "aggregate", "tapply", "by", "ave", "rle", "inverse.rle", "embed", "jitter_none", "complete.cases", "na.omit",
+  "lm", "glm", "predict", "coef", "residuals", "fitted", "anova", "confint", "plot", "lines", "points", "abline",
+  "hist", "barplot", "boxplot", "legend", "text", "title", "axis", "curve",
 ]);
 
 // get("x") and the like read a name given as a string: a literal one is a ref, any other can't be known
@@ -260,7 +305,15 @@ export function analyzeR(src: string): RAnalysis {
       const qualified = p >= 0 && t[p].kind === "op" && (t[p].text === "$" || t[p].text === "@");
       if (called && !qualified) {
         const name = x.text;
-        if (OPAQUE_CALLS.has(name)) return { opaque: true, why: `${name}()` };
+        if (DISPATCH_CALLS.has(name)) return { opaque: true, why: `${name}()`, kind: "dispatch" };
+        // (a session call in a function body: it acts when the function is called; the calling cell is opaque then)
+        if (SESSION_CALLS.has(name) && inFn[k]) { fnRefs.add(SESSION); continue; }
+        // (a call that may draw random numbers: it reads and binds the RNG state)
+        if (!NO_RANDOM.has(name) && !OPAQUE_CALLS.has(name) && !NAME_READERS.has(name) && name !== "assign" && name !== "rm" && name !== "remove") {
+          if (inFn[k]) fnRefs.add(RNG);
+          else { refs.add(RNG); defs.add(RNG); }
+        }
+        if (OPAQUE_CALLS.has(name)) return { opaque: true, why: `${name}()`, ...(SESSION_CALLS.has(name) ? { kind: "session" as const } : {}) };
         const close = match[nx];
         // the call's arguments, split at top-level commas
         const args: [number, number][] = [];
@@ -349,6 +402,10 @@ export function analyzeR(src: string): RAnalysis {
       const s = lhsStart(k);
       const r = s >= 0 ? rootAt(s, k) : null;
       if (r === null) return { opaque: true, why: `an assignment whose target can't be read` };
+      // (a function bound to a dotted name may be an S3 method: R dispatches to it from cells that never name it)
+      const v = nextTok(k);
+      const fnValue = v < N && ((t[v].kind === "id" && t[v].text === "function") || (t[v].kind === "op" && t[v].text === "\\"));
+      if (fnValue && /^[^.]+\./.test(r)) return { opaque: true, why: `${r}: a function a method may be dispatched to`, kind: "dispatch" };
       defs.add(r);
       if (s === prevTok(k)) count(plainTargets, r);
     } else {

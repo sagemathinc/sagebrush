@@ -4,11 +4,12 @@
 // is a row, and every way the effect can't be read is an opaque row.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { analyzeR } from "../src/r-names";
+import { analyzeR, RNG, SESSION } from "../src/r-names";
 
 const names = (src: string) => {
   const a = analyzeR(src);
-  return a.opaque ? { opaque: a.why } : { defs: [...a.names.defs].sort(), deleted: [...a.names.deleted].sort() };
+  // (the binding forms; the hidden RNG state a call may bind is checked on its own, below)
+  return a.opaque ? { opaque: a.why } : { defs: [...a.names.defs].filter((n) => n !== RNG).sort(), deleted: [...a.names.deleted].sort() };
 };
 
 test("R names: every way a cell's top level binds a name is a def", () => {
@@ -80,4 +81,34 @@ test("R names: a `$` or `::` name isn't the builtin of that name", () => {
   // (obj$library(1) is a method, not library(); stats::setNames is not an opaque call either)
   assert.deepEqual(names("obj$library(1)"), { defs: ["obj"], deleted: [] });
   assert.deepEqual(names("y <- stats::setNames(v, n)"), { defs: ["y"], deleted: [] });
+});
+
+test("R names: opaque kinds (session cells bind nothing later cells read; methods are dispatched to unnamed)", () => {
+  const kind = (src: string) => { const a = analyzeR(src); return a.opaque ? a.kind ?? "binds" : "named"; };
+  assert.equal(kind("library(dplyr)"), "session");
+  assert.equal(kind("set.seed(1)"), "session");
+  assert.equal(kind("options(digits = 3)"), "session");
+  assert.equal(kind("source('a.R')"), "binds");
+  assert.equal(kind("load('f.RData')"), "binds");
+  assert.equal(kind("print.foo <- function(x, ...) cat('foo')"), "dispatch");
+  assert.equal(kind("area.circle <- \\(s) pi * s$r^2"), "dispatch");
+  assert.equal(kind("area <- function(s) UseMethod('area')"), "dispatch");
+  assert.equal(kind("setMethod('show', 'A', function(object) 1)"), "dispatch");
+  // (a dotted name bound to a value, not a function, is an ordinary name)
+  assert.equal(kind("my.data <- c(1, 2)"), "named");
+});
+
+test("R names: hidden state: a call that may draw random numbers reads and binds the RNG state; session state set in a function body is read by its callers", () => {
+  const n = (src: string) => { const a = analyzeR(src); assert.ok(!a.opaque, src); return a.names; };
+  for (const src of ["x <- rnorm(1)", "s <- sample(10)", "y <- mypkg_fit(d)", "z <- f(1)"]) {
+    const a = n(src);
+    assert.ok(a.refs.has(RNG) && a.defs.has(RNG), src);
+  }
+  // (base functions known to draw none: no RNG)
+  for (const src of ["x <- c(1, 2)", "y <- mean(x)", "print(paste0('a', x))", "m <- matrix(1:4, 2)"]) assert.ok(!n(src).defs.has(RNG), src);
+  // (in a function body: read when called)
+  const f = n("f <- function() rnorm(1)");
+  assert.ok(f.fnRefs.has(RNG) && !f.defs.has(RNG));
+  const g = n("g <- function() options(digits = 3)");
+  assert.ok(g.fnRefs.has(SESSION));
 });

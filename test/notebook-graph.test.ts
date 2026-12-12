@@ -379,3 +379,31 @@ test("R names, explicit pages: opaque cells and named R cells together (the TEST
   assert.deepEqual(desc(three, "c0"), ["c0", "c1", "c2", "c3", "c4"]);
   assert.deepEqual([...three.invalidates("c0")], ["c1"]);
 });
+
+test("R names fail safe (the TESTS HOLD at 5d10a413): each stale result checked against GNU R reruns now", () => {
+  const page = (codes: string[]) => new NotebookGraph(codes.map((code, i) => ({ id: `c${i}`, code, analysis: analyzeCell(code, "c", { mode: "r" }) })));
+  const reruns = (codes: string[], edited: number, cell: number) => page(codes).closure([`c${edited}`]).has(`c${cell}`);
+  // (1) a function's reads survive an opaque cell between it and the cell changing what it reads
+  for (const mid of ["library(stats)", "set.seed(1)", "options(digits = 3)"]) {
+    assert.ok(reruns(["scale_by <- function(x) x * k", mid, "k <- 2", "scale_by(5)"], 2, 3), mid);
+  }
+  // (1, source) a function source() binds: its reads are unknown, so a cell calling it reruns on any change above it
+  assert.ok(reruns(["source('helpers.R')", "k <- 2", "scale_by(5)"], 1, 2));
+  assert.ok(reruns(["source('helpers.R')", "k <- 2", "z <- 1", "scale_by(5)"], 2, 3));
+  // (2) S3 methods: an edited method reruns the cells that dispatch to it; a later change to what it reads too
+  assert.ok(reruns(["area.circle <- function(s) pi * s$r^2", "c1 <- structure(list(r = 1), class = 'circle')", "area(c1)"], 0, 2));
+  assert.ok(reruns(["print.foo <- function(x, ...) cat('foo', k, '\\n')", "obj <- structure(1, class = 'foo')", "k <- 2", "obj"], 2, 3));
+  assert.ok(reruns(["summary.foo <- function(object, ...) k", "obj <- structure(1, class = 'foo')", "k <- 2", "summary(obj)"], 2, 3));
+  // (3) a helper defined after its caller: f calls g, g reads a; changing a reruns f()
+  assert.ok(reruns(["f <- function() g() * 2", "g <- function() a + 1", "a <- 1", "f()"], 2, 3));
+  assert.ok(reruns(["f <- function() g() * 2", "g <- function() a + 1", "a <- 1", "f()"], 1, 3));
+  // (hidden state: the RNG state, drawn from by two cells with no set.seed between them; also through a function)
+  assert.ok(reruns(["x <- rnorm(1)", "y <- rnorm(1)"], 0, 1));
+  assert.ok(reruns(["draw <- function() runif(1)", "x <- draw()", "y <- sample(5)"], 1, 2));
+  assert.ok(reruns(["x <- rnorm(1)", "z <- 2", "y <- rnorm(1)"], 0, 2));
+  // (session state set when a function is called: the calling cell reruns everything below it)
+  assert.ok(reruns(["setd <- function() options(digits = 3)", "setd()", "print(pi)"], 1, 2));
+  assert.ok(reruns(["setd <- function() options(digits = 3)", "x <- 1", "setd()", "print(pi)"], 1, 3));
+  // (and still precise where it is provably safe: an unrelated name, with a session cell above)
+  assert.ok(!reruns(["library(stats)", "v <- 1", "w <- 2", "v"], 2, 3));
+});
