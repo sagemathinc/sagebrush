@@ -2163,8 +2163,15 @@ export function dictSet(d: PyDict, k: any, v: any, kh?: number): void {
   if (d.$m instanceof AttrMap) {
     // (a str subclass keeping str's __hash__ and __eq__ is the attribute name it spells, as CPython's; any other key
     // refused by the attribute storage)
+    // (the key object kept as CPython keeps it, the first one stored for that name: copy, deepcopy and pickle hand it
+    // back to __setattr__ as it was)
     const p = primitiveKey(k);
-    d.$m.set(typeof p === "string" ? p : k, v);
+    if (typeof p !== "string") {
+      d.$m.set(k, v);
+      return;
+    }
+    if (p !== k && !d.$m.has(p)) (d.$orig ??= new Map()).set(p, k);
+    d.$m.set(p, v);
     return;
   }
   const p = primitiveKey(k);

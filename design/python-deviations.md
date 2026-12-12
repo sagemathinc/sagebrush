@@ -120,9 +120,7 @@ either side shows on the other.  An instance's attributes are a JavaScript objec
 keys only and belong to one object.  So a `d` that cannot be shared that way is refused with `NotImplementedError`,
 saying why, and the instance is left as it was: a dict subclass, a dict with a key that is not a plain str, another object's attribute dict, or a dict that has been iterated (an iterator
 over it would not follow the attributes).  A key naming the runtime's own field of the instance's layout (as `'n'`
-on a `bytes` subclass) is refused with setattr's `AttributeError`.  After sharing, storing a non-str key into `d` is a `TypeError`.  An ordinary str-subclass key
-(one keeping str's `__hash__` and `__eq__`) stored into an instance dict is kept as the attribute name it spells, a
-plain str, where CPython keeps the subclass object as the key.  A copy is
+on a `bytes` subclass) is refused with setattr's `AttributeError`.  After sharing, storing a non-str key into `d` is a `TypeError`.  A copy is
 never made silently.
 
 | Input | CPython | Sagebrush |
