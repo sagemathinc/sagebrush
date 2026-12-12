@@ -484,15 +484,33 @@ def _forced(sess, call, a, n):
             out[name] = yield a[name]
         return out.get(name, MISSING)
 
+    na_hash = False
     if n is None or n != n or n > 10000000:
         rep = yield from force("replace")
-        order = ("size", "prob") if isinstance(rep, RVector) and rep.type == "logical" and rep.data == [True] \
-            else ("prob", "size")
+        # (!replace is FALSE for any nonzero number, TRUE for 0 or a missing replace, NA for NA, R 4.5.3)
+        first = rep.data[0] if isinstance(rep, RVector) and rep.type in ("logical", "integer", "double") \
+            and rep.data else 0
+        missing = first is None or first != first
+        order = ("size", "prob") if not missing and first != 0 else ("prob", "size")
+        for name in order:
+            yield from force(name)
+        size, prob = out.get("size", MISSING), out.get("prob", MISSING)
+        if missing and prob in (MISSING, NULL) and size not in (MISSING, NULL):
+            # (NA && is.null(prob) && !is.null(size) && size <= n/2: NA unless size <= n/2 is FALSE, and if() refuses
+            # NA, before the .Internal reads replace)
+            k = _whole(size)
+            na_hash = k is not None and (k != k or n is None or n != n or k <= n / 2)
     else:
-        order = ("size", "replace", "prob")
-    for name in order + ("replace",):
-        yield from force(name)
-    return out.get("size", MISSING), out.get("replace", MISSING), out.get("prob", MISSING)
+        for name in ("size", "replace", "prob"):
+            yield from force(name)
+    return out.get("size", MISSING), out.get("replace", MISSING), out.get("prob", MISSING), na_hash
+
+
+def _use_hash_na(via):
+    from .parse import parse
+    err = RError("missing value where TRUE/FALSE needed", parse(_USE_HASH_IF)[0])
+    err.frames = ("sample", "sample.int") if via is not None else ("sample.int",)
+    return err
 
 
 def _sample_int_steps(sess, call, a):
@@ -508,7 +526,9 @@ def _sample_int_steps(sess, call, a):
     n = _whole(v)
     if n is None:
         raise NotSupported("sample.int() of this kind of n")
-    size, replace, prob = yield from _forced(sess, call, a, n)
+    size, replace, prob, na_hash = yield from _forced(sess, call, a, n)
+    if na_hash:
+        raise _use_hash_na(None)
     # (size defaults to n itself: a logical n is then an invalid size, R 4.5.3)
     return _sample_int(sess, call, n, v if size is MISSING else size, replace, prob)
 
@@ -529,7 +549,9 @@ def _sample_steps(sess, call, a):
             n = float(len(x.data))
         else:
             raise NotSupported("sample() of this kind of value")
-    size, replace, prob = yield from _forced(sess, call, a, n)
+    size, replace, prob, na_hash = yield from _forced(sess, call, a, n)
+    if na_hash:
+        raise _use_hash_na("x" if whole else "length(x)")
     if whole:
         # (a single number of at least 1: a sample of 1:x)
         return _sample_int(sess, call, n, x if size is MISSING else size, replace, prob, via="x")

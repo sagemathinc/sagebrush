@@ -266,3 +266,18 @@ r <- function(v) { cat("replace\n"); v }
 x <- sample.int(f(2e7), size = s(2), replace = r(FALSE))
 x <- sample.int(f(2e7), size = s(2), replace = r(TRUE))
 x <- sample.int(f(100), size = s(2), replace = r(FALSE))
+#-- argument-order-replace-forms
+f <- function(name, x) { cat(name, ""); x }
+for (r in list(TRUE, 1L, 1, 2.5, 0, FALSE, NA, NA_real_)) {
+  set.seed(1)
+  tryCatch(invisible(sample.int(2e7, size = f("size", 2), replace = f("replace", r), prob = f("prob", NULL))),
+           error = function(e) cat("E:", conditionMessage(e)))
+  cat("\n")
+}
+g <- function(e) tryCatch(e, error = function(e) conditionMessage(e))
+g(sample.int(2e7, 2e7, replace = NA))
+g(sample.int(2e7, replace = NA))
+g(sample(2e7, 2, replace = NA))
+g(sample.int(100, 2, replace = NA))
+set.seed(1)
+x <- sample(f("x", 2e7), size = f("size", 2), replace = f("replace", 1L))
