@@ -50,7 +50,31 @@ ok(JSON.stringify(cp.strategy.matrix.part) === '["a","b"]' && cp.strategy["fail-
 const build = cp.steps.find((s) => s.name === "CPython extension");
 ok(build && !build.if && /maturin build --release/.test(build.run) && /pip install engine\/py\/dist/.test(build.run), "the extension is built and installed in both parts");
 const step = (p) => cp.steps.filter((s) => s.if === `matrix.part == '${p}'`);
-const lines = (p) => step(p).flatMap((s) => s.run.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#")));
+// (#4462: a row is the command bash runs, so its comment goes: a # that starts a word, outside quotes, to the end of
+// the line; a quoted or escaped #, or one inside a word, stays. Bash's blanks are only space and tab (a no-break space
+// is part of the word, #9513), and a line with $'...', a command or process substitution or a backquote is kept
+// whole, so the pin refuses it rather than guess where its comment starts.)
+const blank = /[ \t]/;
+const uncomment = (l) => {
+  if (/`|\$\(|\$'|[<>]\(/.test(l)) return l;
+  let q = null, start = true;
+  for (let i = 0; i < l.length; i++) {
+    const c = l[i];
+    if (q) { if (c === q) q = null; else if (c === "\\" && q === '"') i++; }
+    else if (c === "#" && start) return l.slice(0, i);
+    else {
+      if (c === "'" || c === '"') q = c;
+      else if (c === "\\") i++;
+      start = blank.test(c) || /[|&;()<>]/.test(c);
+      continue;
+    }
+    start = false;
+  }
+  return l;
+};
+const trimBlanks = (l) => l.replace(/^[ \t]+|[ \t]+$/g, "");
+const runLines = (run) => run.split("\n").map((l) => trimBlanks(uncomment(l))).filter((l) => l);
+const lines = (p) => step(p).flatMap((s) => runLines(s.run));
 ok(step("a").length === 1 && step("b").length === 1, "one test step per part");
 const a = lines("a"), b = lines("b");
 ok(a.length >= 15 && b.length >= 15 && a.every((l) => !b.includes(l)), `each part runs its own tests, none in both (${a.length} and ${b.length})`);
@@ -119,6 +143,37 @@ for (const [part, actual] of [["a", a], ["b", b]]) {
       /complete intended invocations/, `part ${part}: refuses deletion of ${row}`);
     n++;
   }
+}
+// (#4462: a trailing comment leaves the invocation as it is; a # that bash keeps stays part of the row)
+for (const [l, want] of [
+  ["python3 engine/py/test_factor_callback.py # Callback coverage", "python3 engine/py/test_factor_callback.py"],
+  ["python3 engine/py/test_factor_callback.py\t#tab", "python3 engine/py/test_factor_callback.py"],
+  ["python3 x.py;# after ;", "python3 x.py;"],
+  ["# a whole-line comment", ""],
+  ["python3 x.py a#b", "python3 x.py a#b"],
+  ["python3 x.py '# quoted' \"# too\" \\#escaped", "python3 x.py '# quoted' \"# too\" \\#escaped"],
+  ["python3 x.py \"a\\\" # in\" # out", "python3 x.py \"a\\\" # in\""],
+  // (#9513: bash's own output for each: an escaped space is part of the word, a no-break space is no blank, and a line
+  // bash would parse beyond quotes is kept whole)
+  ["echo a\\ #literal # c", "echo a\\ #literal"],
+  ["python3 x.py\u00a0# c", "python3 x.py\u00a0# c"],
+  ["python3 x.py\u00a0 # c", "python3 x.py\u00a0"],
+  ["echo $'it\\'s # literal' # c", "echo $'it\\'s # literal' # c"],
+  ["echo \"$(printf '%s' \" # arg\")\" # c", "echo \"$(printf '%s' \" # arg\")\" # c"],
+  ["echo `echo #x` # c", "echo `echo #x` # c"],
+]) ok(trimBlanks(uncomment(l)) === want, `uncomment ${JSON.stringify(l)} is ${JSON.stringify(want)}`);
+// (through the step's own line reading: the part b step's run text with the row edited)
+const callbackRow = /^([ \t]*)python3 engine\/py\/test_factor_callback\.py(?=[ \t]|$).*$/m;
+const bRun = (edit) => runLines(step("b")[0].run.replace(callbackRow, (_, ind) => ind + edit));
+ok(callbackRow.test(step("b")[0].run), "part b's run text has the callback row to edit");
+for (const tail of [" # Callback coverage", "\t# Callback coverage", "  # Callback coverage  "]) {
+  checkPythonPart(bRun(`python3 engine/py/test_factor_callback.py${tail}`), "b");
+  n++;
+}
+for (const tail of [" '# not a comment'", "\u00a0# Callback coverage", "\u00a0 # Callback coverage", "\u00a0"]) {
+  assert.throws(() => checkPythonPart(bRun(`python3 engine/py/test_factor_callback.py${tail}`), "b"),
+    /complete intended invocations/, `part b: ${JSON.stringify(tail)} changes the invocation, refused`);
+  n++;
 }
 ok(cp.steps.every((s) => !s.run || s === build || step("a").includes(s) || step("b").includes(s) || !/python3 (engine\/py|bench|sage-tests|test)\//.test(s.run)), "no test runs outside the two parts' steps");
 
