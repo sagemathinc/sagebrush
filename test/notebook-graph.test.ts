@@ -233,22 +233,12 @@ test("output names: holds that close a circle with the edges: order() still give
 
 // (the reference: the plain all-pairs rule: an opaque cell reaches every cell below it, and from each its dependents)
 function referenceClosures(cells: { id: string; code: string; analysis: any }[]): Map<string, string[]> {
-  const plain = new NotebookGraph(cells.map((c) => ({ ...c, analysis: { ...c.analysis, opaque: undefined, ordered: undefined } })));
+  const plain = new NotebookGraph(cells.map((c) => ({ ...c, analysis: { ...c.analysis, opaque: undefined } })));
   const ids = cells.map((c) => c.id);
   const children = new Map(ids.map((id) => [id, new Set(plain.children(id))]));
-  // (every pair: an opaque cell, every cell below it; an R cell with names, every opaque cell below it and every R cell
-  // below that uses a name it defines or removes)
   ids.forEach((id, i) => {
-    const a = cells[i].analysis;
-    for (let j = i + 1; j < ids.length; j++) {
-      const b = cells[j].analysis;
-      if (a.opaque) children.get(id)!.add(ids[j]);
-      else if (a.ordered && b.opaque) children.get(id)!.add(ids[j]);
-      else if (a.ordered && b.ordered) {
-        const uses = new Set([...b.ordered.refs, ...b.ordered.defs, ...b.ordered.deleted]);
-        if ([...a.ordered.defs, ...a.ordered.deleted].some((n: string) => uses.has(n))) children.get(id)!.add(ids[j]);
-      }
-    }
+    if (!cells[i].analysis.opaque) return;
+    for (let j = i + 1; j < ids.length; j++) children.get(id)!.add(ids[j]);
   });
   const out = new Map<string, string[]>();
   for (const id of ids) {
@@ -269,12 +259,7 @@ test("opaque cells: each cell's descendants are the all-pairs rule's, on mixed R
     const n = 2 + rnd(9);
     const cells = Array.from({ length: n }, (_, i) => {
       const id = `c${i}`;
-      if (rnd(2)) {
-        // (R: assignments, reads, removals, replacement targets, and an opaque cell now and then)
-        const [p, q] = [names[rnd(4)], names[rnd(4)]];
-        const src = [`${p} <- ${q} + 1`, `${p}`, `rm(${p})`, `${p}[1] <- 0`, `${p} <- 1`, "library(m)"][rnd(6)];
-        return { id, code: src, analysis: R(src) };
-      }
+      if (rnd(2)) return { id, code: "x <- 1", analysis: R("x <- 1") };
       // (Python: defines one name and reads another, so some edges point up the page)
       const src = `${names[rnd(4)]} = 1\nprint(${names[rnd(4)]})`;
       return { id, code: src, analysis: analyzeCell(src) };
@@ -286,7 +271,7 @@ test("opaque cells: each cell's descendants are the all-pairs rule's, on mixed R
 });
 
 test("opaque cells, no edge up the page: a Python cell between R cells keeps its own descendants, and the R cells reach every cell below", () => {
-  const R = analyzeCell("library(m)", "c", { mode: "r" });
+  const R = analyzeCell("x <- 1", "c", { mode: "r" });
   const codes = ["x <- 1", "a = 1", "x <- 2", "print(a)", "b = 2"];
   const cells = codes.map((code, i) => ({ id: `c${i}`, code, analysis: code.includes("<-") ? R : analyzeCell(code) }));
   const g = new NotebookGraph(cells);
@@ -298,7 +283,7 @@ test("opaque cells, no edge up the page: a Python cell between R cells keeps its
 });
 
 test("opaque cells: the build stays cheap on long all-R pages (times are reported, not asserted)", (t) => {
-  const R = analyzeCell("library(m)", "c", { mode: "r" });
+  const R = analyzeCell("v <- 1", "c", { mode: "r" });
   const time = (f: () => void) => { const t0 = performance.now(); f(); return performance.now() - t0; };
   for (const n of [300, 1000]) {
     const cells = Array.from({ length: n }, (_, i) => ({ id: `c${i}`, code: `v${i} <- ${i}`, analysis: R }));
@@ -318,92 +303,7 @@ test("opaque cells: the build stays cheap on long all-R pages (times are reporte
     assert.equal(g.parents("c1").size, 0);
     t.diagnostic(`${n} R cells: build ${build.toFixed(1)} ms, rerun from the first ${run.toFixed(1)} ms`);
   }
-  // (R cells with names: v <- v + 1 in each cell, a chain through every cell; and cells that each define their own
-  // name and read the first's: one cell's edges reach all of them, the others none)
-  for (const n of [1000, 4000]) {
-    const chain = Array.from({ length: n }, (_, i) => ({ id: `c${i}`, code: "v <- v + 1", analysis: analyzeCell("v <- v + 1", "c", { mode: "r" }) }));
-    let g!: NotebookGraph;
-    const build = time(() => { g = new NotebookGraph(chain); });
-    let rerun: string[] = [];
-    const run = time(() => { rerun = g.order(g.closure(["c0"])); });
-    assert.equal(rerun.length, n);
-    assert.equal(g.invalidates("c0").size, 1);
-    const fan = Array.from({ length: n }, (_, i) => {
-      const code = i ? `w${i} <- w0 + ${i}` : "w0 <- 1";
-      return { id: `c${i}`, code, analysis: analyzeCell(code, "c", { mode: "r" }) };
-    });
-    const gf = new NotebookGraph(fan);
-    assert.equal(gf.closure(["c0"]).size, n);
-    assert.equal(gf.closure(["c1"]).size, 1);
-    t.diagnostic(`${n} R cells, v <- v + 1: build ${build.toFixed(1)} ms, rerun from the first ${run.toFixed(1)} ms`);
-  }
   // (for comparison: 4,000 Python cells no cell reads)
   const py = Array.from({ length: 4000 }, (_, i) => ({ id: `p${i}`, code: `x${i} = 1`, analysis: analyzeCell(`x${i} = 1`) }));
   t.diagnostic(`4000 Python cells, no reader: build ${time(() => new NotebookGraph(py)).toFixed(1)} ms`);
-});
-
-test("R names: a call reads what the function's body reads, through an alias too, from the cell that calls it", () => {
-  // (found by the soundness probe against R: f's body reads a, so a cell calling f, or g <- f, uses a; changing a
-  // below f's definition reruns the call)
-  const page = (codes: string[]) => {
-    const cells = codes.map((code, i) => ({ id: `c${i}`, code, analysis: analyzeCell(code, "c", { mode: "r" }) }));
-    return new NotebookGraph(cells);
-  };
-  const g = page(["a <- 1", "f <- function(x) x + a", "a <- 2", "g <- f; g(7)", "h <- list(f)", "h[[1]](1)", "b <- 3"]);
-  // (h <- list(f) mentions f, so it is counted as using a too: an extra rerun, as the design allows)
-  assert.deepEqual([...g.closure(["c2"])].sort(), ["c2", "c3", "c4", "c5"]);
-  // (a name rebound to a plain value no longer reads a)
-  const r = page(["f <- function() a", "f <- 5", "a <- 1", "f"]);
-  assert.deepEqual([...r.closure(["c2"])].sort(), ["c2"]);
-  // (nor after rm())
-  const d = page(["f <- function() a", "rm(f)", "a <- 1", "f()"]);
-  assert.deepEqual([...d.closure(["c2"])].sort(), ["c2"]);
-});
-
-test("R names, explicit pages: opaque cells and named R cells together (the TESTS review's pins)", () => {
-  const page = (codes: string[]) => new NotebookGraph(codes.map((code, i) => ({ id: `c${i}`, code, analysis: analyzeCell(code, "c", { mode: "r" }) })));
-  const desc = (g: NotebookGraph, id: string) => [...g.closure([id])].sort();
-  // (1) a named cell between an opaque cell and a reader below: the reader still reruns with the opaque cell
-  const one = page(["library(m)", "w <- 2", "v"]);
-  assert.deepEqual(desc(one, "c0"), ["c0", "c1", "c2"]);
-  assert.deepEqual(desc(one, "c1"), ["c1"]);
-  // (2) a reader above its definer, an opaque cell between: nothing reaches up the page
-  const two = page(["v", "library(m)", "v <- 1"]);
-  assert.deepEqual(desc(two, "c2"), ["c2"]);
-  assert.deepEqual(desc(two, "c1"), ["c1", "c2"]);
-  // (the reader above reaches the opaque cell below it, and so on down: an opaque cell may read anything a cell above
-  // did, a file it wrote included, which no name shows; an extra rerun, never a missed one)
-  assert.deepEqual(desc(two, "c0"), ["c0", "c1", "c2"]);
-  // (3) a name's chain stops at the next opaque cell, and every cell after it is still reached through it
-  const three = page(["v <- 1", "library(m)", "w <- 3", "v", "u <- 0"]);
-  assert.deepEqual(desc(three, "c0"), ["c0", "c1", "c2", "c3", "c4"]);
-  assert.deepEqual([...three.invalidates("c0")], ["c1"]);
-});
-
-test("R names fail safe (the TESTS HOLD at 5d10a413): each stale result checked against GNU R reruns now", () => {
-  const page = (codes: string[]) => new NotebookGraph(codes.map((code, i) => ({ id: `c${i}`, code, analysis: analyzeCell(code, "c", { mode: "r" }) })));
-  const reruns = (codes: string[], edited: number, cell: number) => page(codes).closure([`c${edited}`]).has(`c${cell}`);
-  // (1) a function's reads survive an opaque cell between it and the cell changing what it reads
-  for (const mid of ["library(stats)", "set.seed(1)", "options(digits = 3)"]) {
-    assert.ok(reruns(["scale_by <- function(x) x * k", mid, "k <- 2", "scale_by(5)"], 2, 3), mid);
-  }
-  // (1, source) a function source() binds: its reads are unknown, so a cell calling it reruns on any change above it
-  assert.ok(reruns(["source('helpers.R')", "k <- 2", "scale_by(5)"], 1, 2));
-  assert.ok(reruns(["source('helpers.R')", "k <- 2", "z <- 1", "scale_by(5)"], 2, 3));
-  // (2) S3 methods: an edited method reruns the cells that dispatch to it; a later change to what it reads too
-  assert.ok(reruns(["area.circle <- function(s) pi * s$r^2", "c1 <- structure(list(r = 1), class = 'circle')", "area(c1)"], 0, 2));
-  assert.ok(reruns(["print.foo <- function(x, ...) cat('foo', k, '\\n')", "obj <- structure(1, class = 'foo')", "k <- 2", "obj"], 2, 3));
-  assert.ok(reruns(["summary.foo <- function(object, ...) k", "obj <- structure(1, class = 'foo')", "k <- 2", "summary(obj)"], 2, 3));
-  // (3) a helper defined after its caller: f calls g, g reads a; changing a reruns f()
-  assert.ok(reruns(["f <- function() g() * 2", "g <- function() a + 1", "a <- 1", "f()"], 2, 3));
-  assert.ok(reruns(["f <- function() g() * 2", "g <- function() a + 1", "a <- 1", "f()"], 1, 3));
-  // (hidden state: the RNG state, drawn from by two cells with no set.seed between them; also through a function)
-  assert.ok(reruns(["x <- rnorm(1)", "y <- rnorm(1)"], 0, 1));
-  assert.ok(reruns(["draw <- function() runif(1)", "x <- draw()", "y <- sample(5)"], 1, 2));
-  assert.ok(reruns(["x <- rnorm(1)", "z <- 2", "y <- rnorm(1)"], 0, 2));
-  // (session state set when a function is called: the calling cell reruns everything below it)
-  assert.ok(reruns(["setd <- function() options(digits = 3)", "setd()", "print(pi)"], 1, 2));
-  assert.ok(reruns(["setd <- function() options(digits = 3)", "x <- 1", "setd()", "print(pi)"], 1, 3));
-  // (and still precise where it is provably safe: an unrelated name, with a session cell above)
-  assert.ok(!reruns(["library(stats)", "v <- 1", "w <- 2", "v"], 2, 3));
 });

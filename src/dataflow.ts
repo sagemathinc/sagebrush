@@ -15,6 +15,9 @@ import { magmaToPython } from "./magma";
 import { matlabToPython } from "./matlab";
 import { ipythonSyntax } from "./help-syntax";
 import { analyzeR } from "./r-names";
+
+/** Whether R cells get the names analysis (src/r-names.ts) when analyzeCell isn't told: off, every R cell is opaque. */
+export const R_NAMES_DEFAULT = false;
 import { expandMagics, codeParser } from "./magic-syntax";
 import { isTranslated, type DocumentMode } from "./modes";
 
@@ -523,12 +526,15 @@ class Visitor {
  * Magma cells after translation to Python, as they run.  In Sage, a top-level
  * `var('x y')` (or `function('f')`) defines its names, as running it does.
  */
-export function analyzeCell(source: string, cellId = "c", opts: { mode?: DocumentMode; strict?: boolean } = {}): CellAnalysis {
-  // (R, lib/_rill: never parsed as Python.  Its names are page-ordered (src/r-names.ts), or, when they can't be read
-  // from its text, the cell is opaque: every cell below it reruns, or is marked stale, when it runs)
+export function analyzeCell(source: string, cellId = "c", opts: { mode?: DocumentMode; strict?: boolean; rNames?: boolean } = {}): CellAnalysis {
+  // (R, lib/_rill: never parsed as Python)
   if (opts.mode === "r") {
-    const r = analyzeR(source);
     const none = { defs: new Set<string>(), refs: new Set<string>(), deleted: new Set<string>(), mutations: new Set<string>(), imports: new Map<string, string>(), unbinds: new Set<string>(), outputs: new Set<string>() };
+    // (the R names analysis is OFF by default (R_NAMES_DEFAULT): every R cell is opaque, as #12615 made them, so running
+    // one reruns or stales every cell below it.  On (opts.rNames), its names are page-ordered, opaque only where the
+    // text can't tell; turning it on by default waits on the GNU R probe running clean over the review's findings)
+    if (!(opts.rNames ?? R_NAMES_DEFAULT)) return { ...none, opaque: true };
+    const r = analyzeR(source);
     return r.opaque ? { ...none, opaque: true, ...(r.kind ? { opaqueKind: r.kind } : {}) } : { ...none, ordered: r.names };
   }
   // (marimo: some frontends send non-breaking spaces)

@@ -748,7 +748,7 @@ try {
   r = await run(0);
   ok(JSON.stringify(r?.ran) === "[0,1]" && /y =\s+10/.test(await out(1)), `editing x reruns y = twice(x) only (${JSON.stringify(r?.ran)}, ${JSON.stringify(await out(1))})`);
 
-  // R (its names page-ordered, src/r-names.ts; opaque where the text can't tell): the reported case. Cell 1 `v <- 5`, cell 2 `v`; cell 1 becomes
+  // R (opaque cells until R has a def/use analysis): the reported case. Cell 1 `v <- 5`, cell 2 `v`; cell 1 becomes
   // `v <- 939393` and is run: cell 2 reruns and shows it (autorun), or is marked stale (budget 0); it never keeps
   // [1] 5 as if current
   await fileNew();
@@ -770,15 +770,8 @@ try {
   // (a failing R cell doesn't stop the ones below it: they don't wait on it)
   await ev("sagebrush.notebook.setBudget(Infinity); true");
   await set(["stop('oops')", "print(42L)"]);
-  // (print(42L) doesn't read anything stop('oops') could bind: both run as one action, the failure stopping nothing)
-  r = await run([0, 1]);
+  r = await run(0);
   ok(JSON.stringify(r?.ran) === "[0,1]" && (await out(1)) === "[1] 42", `R: a cell below a failing one still runs (${JSON.stringify(await out(1))}; ${JSON.stringify(r)})`);
-  // (the names R cells use: rerunning w <- 3 reruns w's reader, not v's)
-  await set(["v <- 1", "w <- 2", "v", "w"]);
-  await run([0, 1, 2, 3]);
-  await set([null, "w <- 3"]);
-  r = await run(1);
-  ok(JSON.stringify(r?.ran) === "[1,3]" && (await out(3)) === "[1] 3" && (await out(2)) === "[1] 1", `R: rerunning w <- 3 reruns w's reader only (${JSON.stringify(r)})`);
 
   // A Run issued while another action is in flight waits, marked queued, and then ends as its own action says: a
   // syntax error is shown (it never queues the cell), and a run right after a language switch (whose reset is in

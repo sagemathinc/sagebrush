@@ -71,13 +71,12 @@ test("sagebrush notebook run: an R notebook's cells run as R, in page order, 1L 
     assert.deepEqual([cell("c").status, cell("c").stdout], ["ok", "[1]  5  9 16\n"]);
     assert.equal(cell("e").status, "failed");
     assert.equal(cell("e").error, 'Error in not_a_function(1) : could not find function "not_a_function"');
-    // (a failed R cell cancels nothing: the cells below it don't wait on it)
+    // (a failed R cell cancels nothing: an R cell is opaque, so the cells below it rerun after it, but none waits on it)
     assert.deepEqual([cell("f").status, cell("f").stdout], ["ok", "[1]  8 16 30\n"]);
     assert.equal(r.status, 1);
-    // (the analyzer itself: an R cell isn't parsed as Python; its names are page-ordered ones (src/r-names.ts), not
-    // the dataflow's defs and refs)
+    // (the analyzer itself: an R cell defines and reads nothing it sees, and isn't parsed as Python)
     const a = analyzeCell("x <- 1L + 2L", "c", { mode: "r" });
-    assert.deepEqual([[...a.defs], [...a.refs], a.opaque, [...a.ordered!.defs]], [[], [], undefined, ["x"]]);
+    assert.deepEqual([[...a.defs], [...a.refs], a.opaque], [[], [], true]);
   } finally {
     rmSync(d, { recursive: true, force: true });
   }

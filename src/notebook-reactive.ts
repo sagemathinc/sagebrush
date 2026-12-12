@@ -1108,7 +1108,7 @@ export class Reactive {
     forget: { names: string[]; cells: string[] } | null): Promise<WaveResult | null> {
     // (opaque cells' invalidation edges, which a wave's parents can't say (wait if stale, but never cancelled by a
     // failure): cell by cell)
-    if (order.some((id) => this.graph.invalidatedBy(id).size || this.graph.invalidates(id).size)) return null;
+    if (order.some((id) => this.graph.invalidatedBy(id).size)) return null;
     const index = new Map(order.map((id, k) => [id, k]));
     const certain = new Set<number>();
     const entries: WaveEntry[] = [];

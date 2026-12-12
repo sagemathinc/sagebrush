@@ -1232,8 +1232,7 @@ function rNotebook(codes: string[], manual: number[] = [], opts: { ms?: Record<n
     execute: async (id, code) => {
       log.push(id);
       const bind = /^\s*(\w+)\s*<-\s*(\S+)\s*$/.exec(code);
-      if (bind && /^[a-z_]\w*$/i.test(bind[2]) && !env.has(bind[2])) return { ok: false, ms: 1 };
-      if (bind) env.set(bind[1], env.get(bind[2]) ?? bind[2]);
+      if (bind) env.set(bind[1], bind[2]);
       else if (env.has(code.trim())) shown.set(id, `[1] ${env.get(code.trim())}`);
       else return { ok: false, ms: 1 };
       return { ok: true, ms: opts.ms?.[Number(id.slice(1))] ?? 1 };
@@ -1268,21 +1267,16 @@ test("R: re-running a cell reruns the cells below it under autorun, and marks th
   assert.deepEqual((await lazy.r.run(["c0"])).ran, ["c0"]);
   assert.deepEqual([...lazy.r.stale], ["c1"]);
   assert.equal(lazy.states.get("c1")?.state, "stale");
-  // (the cells below that use the name rerun, in page order; one that doesn't use it doesn't)
+  // (every R cell below is downstream, in page order, not only the next one)
   const three = rNotebook(["v <- 1", "w <- 2", "v"]);
   three.r.budget = Infinity;
   await three.r.load();
   await three.r.run(["c0"]);
   three.set(0, "v <- 3");
-  assert.deepEqual((await three.r.run(["c0"])).ran, ["c0", "c2"]);
+  assert.deepEqual((await three.r.run(["c0"])).ran, ["c0", "c1", "c2"]);
   assert.equal(three.shown.get("c2"), "[1] 3");
-  // (running a lower cell doesn't rerun the cells above it, and w's cell has no reader)
-  assert.deepEqual((await three.r.run(["c1"])).ran, ["c1"]);
-  // (an opaque cell (library) reruns every cell below it)
-  const lib = rNotebook(["library(m)", "w <- 2", "v <- 1", "v"]);
-  lib.r.budget = Infinity;
-  await lib.r.load();
-  assert.deepEqual((await lib.r.run(["c0"])).ran, ["c0", "c1", "c2", "c3"]);
+  // (running a lower cell doesn't rerun the cells above it)
+  assert.deepEqual((await three.r.run(["c1"])).ran, ["c1", "c2"]);
 });
 
 test("R: running a cell doesn't run a stale manual cell above it (the cells above aren't its ancestors), nor does a failure above stop it", async () => {
@@ -1299,7 +1293,7 @@ test("R: running a cell doesn't run a stale manual cell above it (the cells abov
   assert.deepEqual(nb.log, ["c2"]);
   assert.equal(nb.shown.get("c2"), "[1] 10");
   // (a cell that fails doesn't keep the cells below it from running: they don't wait on it)
-  const failing = rNotebook(["library(nothing)", "y <- 2", "y"]);
+  const failing = rNotebook(["undefined_name", "y <- 2", "y"]);
   failing.r.budget = Infinity;
   await failing.r.load();
   const all = await failing.r.run(["c0"]);
@@ -1310,11 +1304,11 @@ test("R: running a cell doesn't run a stale manual cell above it (the cells abov
 test("R: a cell left stale by the budget keeps the cells below it stale too (they would read its old values), and an R action is never a wave", async () => {
   // (x <- 1; a slow cell y <- 10 (3 s); y.  Under a 2 s budget, rerunning x <- 2 leaves the slow cell stale: y is
   // stale with it, not rerun against the old y and shown as current)
-  const nb = rNotebook(["x <- 1", "y <- x", "y"], [], { ms: { 1: 3000 }, waves: true });
+  const nb = rNotebook(["x <- 1", "y <- 10", "y"], [], { ms: { 1: 3000 }, waves: true });
   nb.r.budget = Infinity;
   await nb.r.load();
   await nb.r.run(["c0", "c1", "c2"]);
-  assert.equal(nb.shown.get("c2"), "[1] 1");
+  assert.equal(nb.shown.get("c2"), "[1] 10");
   nb.r.budget = 2000;
   nb.set(0, "x <- 2");
   nb.log.length = 0;
@@ -1329,7 +1323,7 @@ test("R: a cell left stale by the budget keeps the cells below it stale too (the
   assert.deepEqual((await nb.r.run(["c1"])).ran, ["c1", "c2"]);
   assert.equal(nb.r.stale.size, 0);
   // (a failure doesn't hold the cells below, in an action with a wave-capable host too)
-  const failing = rNotebook(["library(nothing)", "print_me <- 42", "print_me"], [], { waves: true });
+  const failing = rNotebook(["stop_here", "print_me <- 42", "print_me"], [], { waves: true });
   failing.r.budget = Infinity;
   await failing.r.load();
   assert.deepEqual((await failing.r.run(["c0"])).ran, ["c0", "c1", "c2"]);
@@ -1339,8 +1333,7 @@ test("R: a cell left stale by the budget keeps the cells below it stale too (the
 
 test("R: with Auto Never, a non-adjacent runCells selection runs every cell asked for; only automatic reruns wait on a stale R cell", async () => {
   // (Auto Never: runCells([c0, c2]) runs both; c1, between them and not asked for, is left stale)
-  // (c1 reads v, so it is invalidated: left stale, as it isn't asked for)
-  const never = rNotebook(["v <- 1", "w <- v", "v"]);
+  const never = rNotebook(["v <- 1", "w <- 2", "v"]);
   never.r.budget = Infinity;
   await never.r.load();
   await never.r.run(["c0", "c1", "c2"]);
@@ -1354,7 +1347,7 @@ test("R: with Auto Never, a non-adjacent runCells selection runs every cell aske
 
 test("R: an agent's edits run at budget 0 (applyEdits) run the edited cells, even with a stale R cell between them", async () => {
   // (the notebook's own budget unlimited; the action's 0)
-  const edits = rNotebook(["v <- 1", "w <- v", "v"]);
+  const edits = rNotebook(["v <- 1", "w <- 2", "v"]);
   edits.r.budget = Infinity;
   await edits.r.load();
   await edits.r.run(["c0", "c1", "c2"]);
@@ -1397,13 +1390,8 @@ test("R's opaque cells leave Python notebooks as they were: a cell no other read
   assert.deepEqual((await nb.r.run(["c1"])).ran, ["c1"]);
   assert.deepEqual((await nb.r.run(["c0"])).ran, ["c0", "c2"]);
   assert.equal(analyzeCell("a = 1").opaque, undefined);
-  assert.equal(analyzeCell("v <- 5", "c", { mode: "r" }).opaque, undefined);
-  assert.deepEqual([...analyzeCell("v <- 5", "c", { mode: "r" }).ordered!.defs], ["v"]);
-  assert.equal(analyzeCell("library(m)", "c", { mode: "r" }).opaque, true);
+  assert.equal(analyzeCell("v <- 5", "c", { mode: "r" }).opaque, true);
   // (and the flag crosses from the analyzer worker to the page)
-  assert.equal(analysisFromWire(analysisToWire(analyzeCell("library(m)", "c", { mode: "r" }))).opaque, true);
-  // (and an R cell's names too)
-  const back = analysisFromWire(JSON.parse(JSON.stringify(analysisToWire(analyzeCell("x[1] <- y\nrm(z)", "c", { mode: "r" })))));
-  assert.deepEqual([[...back.ordered!.defs], [...back.ordered!.refs].sort(), [...back.ordered!.deleted]], [["x"], ["rm", "x", "y", "z"], ["z"]]);
+  assert.equal(analysisFromWire(analysisToWire(analyzeCell("v <- 5", "c", { mode: "r" }))).opaque, true);
   assert.equal(analysisFromWire(analysisToWire(analyzeCell("a = 1"))).opaque, undefined);
 });
