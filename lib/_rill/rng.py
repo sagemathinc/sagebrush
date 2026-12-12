@@ -439,7 +439,8 @@ def _sample_int(sess, call, n, size, replace, prob, via=None):
         st = _State(sess, call)
         out = []
         if rep:
-            m = dn if st.code // 10000 or dn > _INT_MAX else n
+            # (with replacement a fractional population is truncated first, within the integer range)
+            m = dn if dn > _INT_MAX else n
             for _ in range(k):
                 out.append(st.index(m) + 1)
         elif hashed:
@@ -471,11 +472,33 @@ _USE_HASH_IF = ("if (useHash) {\n    stopifnot(is.null(prob), !replace)\n    .In
                 ".Internal(sample(n, size, replace, prob))")
 
 
-def sample_int(sess, call, args):
-    a = dict(args)
-    if a.get("useHash", MISSING) is not MISSING:
+def _forced(sess, call, a, n):
+    """Force size, replace and prob in the order R's sample.int does: its default useHash is
+    n > 1e7 && !replace && is.null(prob) && !is.null(size) && size <= n/2, so a population over 1e7 (or NA) forces
+    replace first, then prob unless replace is TRUE, then size; otherwise size, replace and prob, in the call's
+    .Internal (R 4.5.3)."""
+    out = {}
+
+    def force(name):
+        if name in a and name not in out:
+            out[name] = yield a[name]
+        return out.get(name, MISSING)
+
+    if n is None or n != n or n > 10000000:
+        rep = yield from force("replace")
+        order = ("size", "prob") if isinstance(rep, RVector) and rep.type == "logical" and rep.data == [True] \
+            else ("prob", "size")
+    else:
+        order = ("size", "replace", "prob")
+    for name in order + ("replace",):
+        yield from force(name)
+    return out.get("size", MISSING), out.get("replace", MISSING), out.get("prob", MISSING)
+
+
+def _sample_int_steps(sess, call, a):
+    if "useHash" in a:
         raise NotSupported("sample.int(useHash =)")
-    v = a["n"]
+    v = yield a["n"]
     if v is NULL or (isinstance(v, (RVector, RList)) and len(v.data) != 1):
         err = RError("length(n) == 1L is not TRUE", call)
         err.frames = ("sample.int", "stopifnot")
@@ -485,31 +508,42 @@ def sample_int(sess, call, args):
     n = _whole(v)
     if n is None:
         raise NotSupported("sample.int() of this kind of n")
+    size, replace, prob = yield from _forced(sess, call, a, n)
     # (size defaults to n itself: a logical n is then an invalid size, R 4.5.3)
-    size = a.get("size", MISSING)
-    return _sample_int(sess, call, n, v if size is MISSING else size, a.get("replace", MISSING), a.get("prob", MISSING))
+    return _sample_int(sess, call, n, v if size is MISSING else size, replace, prob)
 
 
-def sample(sess, call, args):
-    a = dict(args)
-    x = a["x"]
-    size, replace, prob = a.get("size", MISSING), a.get("replace", MISSING), a.get("prob", MISSING)
+def sample_int(sess, call, args):
+    from .eval import Callback
+    return Callback(_sample_int_steps(sess, call, dict(args)))
+
+
+def _sample_steps(sess, call, a):
+    x = yield a["x"]
     n = _whole(x) if isinstance(x, RVector) and x.type in ("integer", "double") and len(x.data) == 1 else None
-    if n is not None and math.isfinite(n) and n >= 1:
+    whole = n is not None and math.isfinite(n) and n >= 1
+    if not whole:
+        if x is NULL:
+            n = 0.0
+        elif isinstance(x, (RVector, RList)):
+            n = float(len(x.data))
+        else:
+            raise NotSupported("sample() of this kind of value")
+    size, replace, prob = yield from _forced(sess, call, a, n)
+    if whole:
         # (a single number of at least 1: a sample of 1:x)
         return _sample_int(sess, call, n, x if size is MISSING else size, replace, prob, via="x")
-    if x is NULL:
-        length = 0
-    elif isinstance(x, (RVector, RList)):
-        length = len(x.data)
-    else:
-        raise NotSupported("sample() of this kind of value")
-    idx = _sample_int(sess, call, float(length), size, replace, prob, via="length(x)")
+    idx = _sample_int(sess, call, n, size, replace, prob, via="length(x)")
     from .access import index
     if isinstance(x, RVector) and x.attrs and "dim" in x.attrs:
         # (x[i] with one index drops a matrix's dim and dimnames)
         x = RVector(x.type, x.data, {k: v for k, v in x.attrs.items() if k not in ("dim", "dimnames")} or None)
     return index(sess, call, [(None, x), (None, idx)])
+
+
+def sample(sess, call, args):
+    from .eval import Callback
+    return Callback(_sample_steps(sess, call, dict(args)))
 
 
 ENTRIES = {"set.seed": set_seed, "runif": runif, "rnorm": rnorm, "sample": sample, "sample.int": sample_int,

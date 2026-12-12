@@ -230,3 +230,39 @@ set.seed(1)
 sample.int(100000, 0)
 sample.int(100000, 1)
 .Random.seed[2]
+#-- fractional-populations-truncated
+set.seed(1)
+sample.int(1.5, 4, TRUE)
+.Random.seed[2]
+set.seed(1)
+sample.int(4.5, 5, TRUE)
+.Random.seed[2]
+set.seed(1)
+sample.int(2.9, 3, TRUE)
+set.seed(1)
+x <- sample.int(1000.9, 300, TRUE)
+max(x)
+.Random.seed[2]
+#-- argument-order-witness
+set.seed(1)
+x <- sample.int(2e7, size = sample(5, 1), replace = {sample(3, 1) > 1})
+length(x)
+.Random.seed[2]
+set.seed(1)
+x <- sample.int(2e7, size = sample(5, 1), replace = {sample(3, 1) > 5})
+length(x)
+.Random.seed[2]
+set.seed(1)
+x <- sample.int(100, size = sample(5, 1), replace = {sample(3, 1) > 1})
+x
+.Random.seed[2]
+set.seed(1)
+x <- sample(2e7, size = sample(5, 1), replace = {sample(3, 1) > 5})
+x
+set.seed(1)
+f <- function(n) { cat("n "); n }
+s <- function(k) { cat("size "); k }
+r <- function(v) { cat("replace\n"); v }
+x <- sample.int(f(2e7), size = s(2), replace = r(FALSE))
+x <- sample.int(f(2e7), size = s(2), replace = r(TRUE))
+x <- sample.int(f(100), size = s(2), replace = r(FALSE))

@@ -40,7 +40,7 @@ UNCALLED_JUMP_CALLS = frozenset(("round", "signif", "rep"))
 _T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
 # (array() and matrix() force data first, then their other formals in order, whatever order the call names them:
 # x <- 1; array(dim = {x <- 2; 2}, data = x) is 1 1)
-FORMAL_ORDER = {"outer", "%o%", "array", "matrix", "sample", "sample.int"} | _T_F_DISTRIBUTIONS
+FORMAL_ORDER = {"outer", "%o%", "array", "matrix"} | _T_F_DISTRIBUTIONS
 # (help, ?, example, demo, help.start, help.search: soft refusals, helpstub.py; each reads its arguments unevaluated and
 # takes an empty one, help(, package = "stats") or help(mean, ), as R 4.5.3 does, and the session goes on. `??` is
 # not one: R has no function of that name, ??x is ? of ?x)
@@ -49,7 +49,8 @@ EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require"} | _T_F_DISTRIBU
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)
-CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply"}
+# (sample and sample.int force their arguments in R's order, which depends on the population: rng.py)
+CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "sample", "sample.int"}
 LAZY_DOTS = {"outer", "rm", "with", "det", "aggregate"} | CALLBACK_DOTS
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
