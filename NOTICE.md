@@ -365,7 +365,8 @@ handling of `comb`, `perm` and `factorial` and the formula of `polygamma`
 (`_basic.py`), `logsumexp`, `softmax` and `log_softmax` (`_logsumexp.py`),
 and the formulas of `log_ndtr` (`_faddeeva.cxx`); its ufuncs' type
 resolution, poles and domains follow SciPy's behaviour. Two of its
-functions are ported from xsf, SciPy's special-function library (below).
+functions, and the gamma-function kernels of `lib/scipy/_xsf_gamma.py`, are
+ported from xsf, SciPy's special-function library (below).
 
 `lib/scipy/optimize.py` is SciPy 1.18's `scipy/optimize` code, docstrings
 removed and adapted to Sagebrush's NumPy (no array-API layer, dense finite
@@ -756,7 +757,12 @@ DAMAGE.
 `lib/scipy/special.py` ports two functions of xsf
 (github.com/scipy/xsf, commit b6cb4259): `binom`'s algorithm
 (`include/xsf/binom.h`) and the integer-degree Legendre polynomial,
-`eval_legendre_l` (`include/xsf/orthogonal_eval.h`).
+`eval_legendre_l` (`include/xsf/orthogonal_eval.h`). `lib/scipy/_xsf_gamma.py`
+ports xsf's gamma-function kernels as SciPy 1.18.1 ships them: Cephes's
+`lgam_sgn`, `lgam_large_x` and `gammasgn` (`include/xsf/cephes/gamma.h`),
+`sinpi` and `cospi` (`cephes/trig.h`), the complex `sinpi` (`trig.h`), and
+the complex `loggamma` and `rgamma` (`loggamma.h`, Josh Wilson's) with their
+helpers `zlog1` and `cevalpoly`.
 
 `lib/_special_ibeta.py` (the incomplete beta function, its inverse and the
 incomplete gamma function's inverse): its power series and its two continued

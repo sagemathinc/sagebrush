@@ -241,7 +241,9 @@
       "id": "special-functions",
       "title": "Special functions (scipy.special)",
       "catalog": {
-        "files": [],
+        "files": [
+          "scipy-special.json"
+        ],
         "tags": []
       },
       "suites": [

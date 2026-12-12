@@ -357,7 +357,8 @@ handling of `comb`, `perm` and `factorial` and the formula of `polygamma`
 (`_basic.py`), `logsumexp`, `softmax` and `log_softmax` (`_logsumexp.py`),
 and the formulas of `log_ndtr` (`_faddeeva.cxx`); its ufuncs' type
 resolution, poles and domains follow SciPy's behaviour. Two of its
-functions are ported from xsf, SciPy's special-function library (below).
+functions, and the gamma-function kernels of `lib/scipy/_xsf_gamma.py`, are
+ported from xsf, SciPy's special-function library (below).
 
 `lib/scipy/optimize.py` is SciPy 1.18's `scipy/optimize` code, docstrings
 removed and adapted to Sagebrush's NumPy (no array-API layer, dense finite
