@@ -968,6 +968,9 @@ export class Reactive {
     }
     await forgetFirst();
     const blockedBy = new Map<string, { by: string; why: "exception" | "error" | "interrupted" }>();
+    // (cells run in this action on input from a stale opaque cell above: a requested cell runs, as asked, but what it
+    // invalidates must not rerun automatically on that partial input, so the staleness carries on through it)
+    const tainted = new Set<string>();
     // the budget: in graph order, each automatic cell runs if its last time
     // still fits in what is left (a cell never run counts as 0); one that does
     // not waits, stale, with the cells below it (budget 0, lazy: none run)
@@ -986,8 +989,11 @@ export class Reactive {
         continue;
       }
       // (an opaque cell above it, left stale in this action: it waits, stale, as for a parent; a failure doesn't hold it)
-      // (only an automatic rerun waits so: a cell the person asked to run (a runCells target, the edited cell) runs)
-      const staleInvalidator = isAuto && [...this.graph.invalidatedBy(id)].some((p) => stale.has(p));
+      // (only an automatic rerun waits so: a cell the person asked to run (a runCells target, the edited cell) runs, and
+      // the staleness carries on through it to the cells it invalidates)
+      const upstreamStale = [...this.graph.invalidatedBy(id)].some((p) => stale.has(p) || tainted.has(p));
+      const staleInvalidator = isAuto && upstreamStale;
+      if (!isAuto && upstreamStale) tainted.add(id);
       if (isAuto && !all && (budget <= 0 || autoMs + (this.times.get(id) ?? 0) > budget) && !staleInvalidator && ![...this.graph.parents(id)].some((p) => stale.has(p))) {
         stale.add(id);
         this.markStale(id, "budget");

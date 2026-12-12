@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Reactive, SCOPE_SEP, setTestHooks, type CellInfo, type CellState, type ExecResult, type WavePlan } from "../src/notebook-reactive";
+import { Reactive, SCOPE_SEP, setTestHooks, type CellInfo, type CellState, type ExecResult, type RunReport, type WavePlan } from "../src/notebook-reactive";
 import type { CellError } from "../src/notebook-graph";
 import type { WaveDecision } from "../src/wave-policy";
 import { Budget, BUDGET } from "../src/remote-approval";
@@ -1355,6 +1355,31 @@ test("R: an agent's edits run at budget 0 (applyEdits) run the edited cells, eve
   const rep = await edits.r.run(["c0", "c2"], { budget: 0 });
   assert.deepEqual(rep.ran, ["c0", "c2"]);
   assert.equal(edits.shown.get("c2"), "[1] 7");
+});
+
+// (x <- 1; a slow y <- x (3 s, over a 2 s budget); z <- 1; y.  x and z changed, and c0 and c2 run as asked: c1 is
+// left stale by the budget, and c3, below it, must stay stale too, not rerun through c2 on c1's old value)
+async function staleThroughRequested(run: (nb: ReturnType<typeof rNotebook>) => Promise<RunReport>) {
+  const nb = rNotebook(["x <- 1", "y <- x", "z <- 1", "y"], [], { ms: { 1: 3000 } });
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  assert.deepEqual((await nb.r.run(["c0", "c1", "c2", "c3"])).ran, ["c0", "c1", "c2", "c3"]);
+  nb.set(0, "x <- 2");
+  nb.set(2, "z <- 2");
+  nb.log.length = 0;
+  const rep = await run(nb);
+  assert.deepEqual(rep.ran, ["c0", "c2"]);
+  assert.deepEqual([...rep.stale].sort(), ["c1", "c3"]);
+  assert.deepEqual(nb.log, ["c0", "c2"]);
+  assert.equal(nb.states.get("c3")?.state, "stale");
+}
+
+test("R: a cell below a stale one stays stale through a requested cell between them (runCells, Auto 2 s)", async () => {
+  await staleThroughRequested(async (nb) => { nb.r.budget = 2000; return nb.r.run(["c0", "c2"]); });
+});
+
+test("R: a cell below a stale one stays stale through a requested cell between them (applyEdits, budget 2000)", async () => {
+  await staleThroughRequested((nb) => nb.r.run(["c0", "c2"], { budget: 2000 }));
 });
 
 test("R's opaque cells leave Python notebooks as they were: a cell no other reads reruns nothing", async () => {
