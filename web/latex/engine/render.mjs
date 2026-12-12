@@ -60,34 +60,40 @@ const OV_STEPS_MAX = 100;   // (a frame's steps, at most)
 const BEAMER_CMDS = new Set(["only", "uncover", "visible", "invisible", "pause", "onslide", "alt"]);
 let beamer = false;
 export function installBeamer(m) { m.install(Renderer.prototype, CMDS, { esc, OV_STEPS_MAX }); beamer = true; }
-// (a preamble's *{n}{cols} repeated, its braces balanced, n at most 50; nested ones too)
+// (a preamble as LaTeX reads it: the spaces between its entries dropped (inside braces they are the entries' own),
+//  then each *{n}{cols} at brace depth 0 repeated, nested ones too, n at most 50, in at most 4,000 characters)
 function expandStars(s) {
-  for (let guard = 0; guard < 8 && s.includes("*{"); guard++) {
-    const i = s.indexOf("*{"), e1 = braceEnd(s, i + 1);
-    if (e1 < 0 || s[e1 + 1] !== "{") break;
-    const e2 = braceEnd(s, e1 + 1);
+  let t = "";
+  for (let d = 0, k = 0; k < s.length; k++) { const c = s[k]; if (c === "{") d++; else if (c === "}") d--; if (d > 0 || !/\s/.test(c)) t += c; }
+  for (let guard = 0; guard < 400; guard++) {
+    let i = -1;
+    for (let d = 0, k = 0; k < t.length - 1; k++) { if (t[k] === "{") d++; else if (t[k] === "}") d--; else if (d === 0 && t[k] === "*" && t[k + 1] === "{") { i = k; break; } }
+    if (i < 0) break;
+    const e1 = braceEnd(t, i + 1);
+    if (e1 < 0 || t[e1 + 1] !== "{") break;
+    const e2 = braceEnd(t, e1 + 1);
     if (e2 < 0) break;
-    s = s.slice(0, i) + s.slice(e1 + 2, e2).repeat(Math.max(0, Math.min(50, texCount(s.slice(i + 2, e1)) || 0))) + s.slice(e2 + 1);
+    const rep = t.slice(e1 + 2, e2).repeat(Math.max(0, Math.min(50, texCount(t.slice(i + 2, e1)) || 0)));
+    if (t.length - (e2 + 1 - i) + rep.length > 4000) break;
+    t = t.slice(0, i) + rep + t.slice(e2 + 1);
   }
-  return s;
+  return t;
 }
 // (the index of the brace closing the one at i, or -1)
 function braceEnd(s, i) { for (let d = 0, q = i; q < s.length; q++) { if (s[q] === "{") d++; else if (s[q] === "}" && --d === 0) return q; } return -1; }
-// (a TeX <number> as written: decimal, 'octal, "hex, or \numexpr of integers with + - * / and parentheses (TeX
-//  rounds its divisions); else NaN)
+// (a TeX <number> as written: decimal, 'octal, "hex, or a \numexpr (nested ones too: each opens a parenthesis, its
+//  \relax closes it) of such numbers with + - * / and parentheses; TeX rounds a division half away from zero); else NaN
 function texCount(t) {
   t = String(t).trim();
-  let m;
-  if ((m = /^'([0-7]+)/.exec(t))) return parseInt(m[1], 8);
-  if ((m = /^"([0-9A-F]+)/.exec(t))) return parseInt(m[1], 16);
-  if ((m = /^\\numexpr\s*([-+*/()0-9\s]+?)\s*(?:\\relax)?$/.exec(t))) {
-    const tok = m[1].match(/\d+|[-+*/()]/g) ?? []; let k = 0;
-    const atom = () => { const x = tok[k++]; if (x === "(") { const v = sum(); k++; return v; } if (x === "-") return -atom(); if (x === "+") return atom(); return +x; };
-    const prod = () => { let v = atom(); while (tok[k] === "*" || tok[k] === "/") { const o = tok[k++], r = atom(); v = o === "*" ? v * r : Math.round(v / r); } return v; };
-    const sum = () => { let v = prod(); while (tok[k] === "+" || tok[k] === "-") { const o = tok[k++], r = prod(); v = o === "+" ? v + r : v - r; } return v; };
-    const v = sum(); return Number.isFinite(v) ? v : NaN;
-  }
-  return parseInt(t, 10);
+  const num = (x) => (x[0] === "'" ? parseInt(x.slice(1), 8) : x[0] === '"' ? parseInt(x.slice(1), 16) : parseInt(x, 10));
+  if (!/^\\numexpr/.test(t)) { const m = /^('[0-7]+|"[0-9A-F]+|\d+)/.exec(t); return m ? num(m[1]) : NaN; }
+  const src = t.replace(/\\numexpr/g, "(").replace(/\\relax/g, ")");
+  if (/[^-+*/()0-9A-F'"\s]/.test(src)) return NaN;
+  const tok = src.match(/'[0-7]+|"[0-9A-F]+|\d+|[-+*/()]/g) ?? []; let k = 0;
+  const atom = () => { const x = tok[k++]; if (x === undefined) return NaN; if (x === "(") { const v = sum(); if (tok[k] === ")") k++; return v; } if (x === "-") return -atom(); if (x === "+") return atom(); return num(x); };
+  const prod = () => { let v = atom(); while (tok[k] === "*" || tok[k] === "/") { const o = tok[k++], r = atom(); if (o === "*") v *= r; else { const q = v / r; v = Math.sign(q) * Math.round(Math.abs(q)); } } return v; };
+  const sum = () => { let v = prod(); while (tok[k] === "+" || tok[k] === "-") { const o = tok[k++], r = prod(); v = o === "+" ? v + r : v - r; } return v; };
+  const v = sum(); return Number.isFinite(v) ? v : NaN;
 }
 function cssDim(s) {
   const m = /^\s*(-?(?:\d+\.?\d*|\.\d+))\s*(pt|mm|cm|in|em|ex|bp|pc|px|sp|\\textwidth|\\linewidth|\\columnwidth|\\hsize|\\textheight)?/.exec(String(s));
@@ -1133,20 +1139,32 @@ class Renderer {
     const [specN, j2] = this.arg(kids, j);
     kids = kids.slice(j2 + 1);
     // column spec
-    // (the preamble as LaTeX reads it: *{n}{...} repeated (its braces balanced), | rules counted (|| a double rule), a
-    //  p/m/b width with its sign, @{text} the material between two columns in place of their padding)
-    const spec = this.str(specN), cols = [];
-    let borderL = 0, leadAt = null, atL = false;
+    // (the preamble as LaTeX reads it (expandStars): its columns and, between them, @{...} material, each a slot of
+    //  its own (a cell of its own in every row, so it lines up down the table, as LaTeX's does), | rules counted on the
+    //  slot before them (|| a double rule), a p/m/b width with its sign; a column next to @ material has no padding on
+    //  that side)
+    const spec = this.str(specN), slots = [], cols = [];
+    let borderL = 0;
     for (let s = expandStars(spec), p = 0; p < s.length; p++) {
       const ch = s[p], q = s[p + 1] === "{" ? braceEnd(s, p + 1) : -1;
-      if (ch === "|") { if (cols.length) cols[cols.length - 1].br = (cols[cols.length - 1].br || 0) + 1; else borderL++; continue; }
-      if ("lcrX".includes(ch)) { cols.push({ al: ch === "X" ? "l" : ch, x: ch === "X", atL }); atL = false; continue; }
-      if ("pmb".includes(ch) && q > 0) { cols.push({ al: "l", w: cssDim(s.slice(p + 2, q).trim().replace(/^\+\s*/, "")), atL }); atL = false; p = q; continue; }
-      if (ch === "@" && q > 0) { const t = s.slice(p + 2, q); if (cols.length) cols[cols.length - 1].atR = t; else leadAt = t; atL = true; p = q; continue; }
+      if (ch === "|") { if (slots.length) slots[slots.length - 1].br = (slots[slots.length - 1].br || 0) + 1; else borderL++; continue; }
+      if ("lcrX".includes(ch)) { const c = { col: true, al: ch === "X" ? "l" : ch, x: ch === "X" }; slots.push(c); cols.push(c); continue; }
+      if ("pmb".includes(ch) && q > 0) { const c = { col: true, al: "l", w: cssDim(s.slice(p + 2, q).trim().replace(/^\+\s*/, "")) }; slots.push(c); cols.push(c); p = q; continue; }
+      if (ch === "@" && q > 0) { slots.push({ sep: s.slice(p + 2, q) }); p = q; continue; }
       if ((ch === ">" || ch === "<" || ch === "!") && q > 0) { p = q; continue; }
     }
-    // (@{}'s text: shown as written when it is plain text; a command in it, its padding removed only)
-    const atText = (t) => (t && !/[\\{}$]/.test(t) ? esc(t) : "");
+    slots.forEach((sl, k) => { if (!sl.col) return; if (slots[k - 1]?.sep !== undefined) sl.padL = true; if (slots[k + 1]?.sep !== undefined) sl.padR = true; });
+    // (@ material's text: plain text, a braced group's, $math$, \textbf / \textit / \emph of text; anything else, its
+    //  room only)
+    const atText = (t) => {
+      if (/^\s+$/.test(t)) return "&nbsp;";   // (@{ }: a space between the columns)
+      t = String(t).trim();
+      let m;
+      if ((m = /^\{([^{}]*)\}$/.exec(t))) t = m[1];
+      if ((m = /^\$([^$]*)\$$/.exec(t))) return this.math(m[1], false);
+      if ((m = /^\\(textbf|textit|emph)\s*\{([^{}\\$]*)\}$/.exec(t))) return "<span class=\"" + (m[1] === "textbf" ? "b" : "it") + "\">" + esc(m[2]) + "</span>";
+      return /[\\{}$]/.test(t) ? "" : esc(t);
+    };
     if (n.env === "array") return this.arrayEnv(n, ctx, flow);
     const rows = [{ cells: [[]], top: false }];
     for (let k = 0; k < kids.length; k++) {
@@ -1170,35 +1188,45 @@ class Renderer {
     const spread = tw && (nX || (/\\extracolsep\s*\{\s*\\fill/.test(spec) && !cols.some((c) => c.w)));
     let h = '<table class="tabular' + (borderL === 1 ? " bl" : "") + '"' + (spread ? ' style="width:' + tw + '"' : "") + "><tbody>";
     const rule = (k) => (k > 1 ? "3px double currentColor" : "1px solid currentColor");
+    const sepTd = (sl) => '<td class="tsep" style="padding:0;' + (sl.br ? "border-right:" + rule(sl.br) + ";" : "") + '">' + atText(sl.sep) + "</td>";
+    const colAt = cols.map((c) => slots.indexOf(c));
     for (const r of rows) {
       h += "<tr" + (r.top ? ' class="ht"' : "") + (r.bottom ? ' style="border-bottom:1px solid currentColor"' : "") + ">";
-      let ci = 0;
+      let ci = 0, at = 0;   // (the next column, and the next slot to draw)
       for (const cell of r.cells) {
         let span = 1, al = (cols[ci] || {}).al || "l", content = cell, mc = null;
-        // \multicolumn{n}{spec}{text}, then what follows it in the cell; n a TeX number (\numexpr, 'octal, "hex); a blank
-        // line before it skipped, as TeX skips it there; its spec's rules and width in place of the columns'
+        // \multicolumn{n}{spec}{text}, then what follows it in the cell (its text a group: the span's \bfseries not the
+        // rest's); n a TeX number (texCount); a blank line before it skipped, as TeX skips it there; its spec's rules
+        // (its @ material dropped first) and width in place of the columns'
         const first = cell.findIndex((y) => !this.isSp(y) && this.csName(y) !== "par");
         if (first >= 0 && this.csName(cell[first]) === "multicolumn") {
           const [a1, q1] = this.arg(cell, first); const [a2, q2] = this.arg(cell, q1); const [a3, q3] = this.arg(cell, q2);
-          span = Math.max(1, Math.min(50, texCount(this.str(a1)) || 1)); const sp = this.str(a2).trim(); al = /c/.test(sp) ? "c" : /r/.test(sp) ? "r" : "l";
-          content = a3.concat(cell.slice(q3 + 1));
+          span = Math.max(1, Math.min(50, texCount(this.str(a1)) || 1));
+          const sp = expandStars(this.str(a2)).replace(/[@><!]\{[^{}]*\}/g, "");
+          al = /c/.test(sp) ? "c" : /r/.test(sp) ? "r" : "l";
+          content = [{ t: "g", kids: a3 }].concat(cell.slice(q3 + 1));
           const pm = /[pmb]\{([^{}]*)\}/.exec(sp);
           mc = { l: (/^\|+/.exec(sp) ?? [""])[0].length, r: (/\|+$/.exec(sp) ?? [""])[0].length, w: pm ? cssDim(pm[1].trim().replace(/^\+\s*/, "")) : null };
         }
-        const col = mc ? {} : cols[ci] || {}, last = cols[ci + span - 1] || {};
-        // (in a tabularx: an X column its share, its content not widening it (max-width 0: the browser's auto layout then
-        //  gives each X column the same width); a p column its width, kept (min-width); l, c and r their text's width)
+        // (the @ material before this column, each its own cell)
+        const s0 = ci < cols.length ? colAt[ci] : slots.length;
+        for (; at < s0; at++) if (slots[at].sep !== undefined) h += sepTd(slots[at]);
+        const lastCol = Math.min(cols.length, ci + span) - 1, s1 = lastCol >= ci ? colAt[lastCol] : s0;
+        const col = mc ? {} : cols[ci] || {}, last = slots[s1] || {};
         const w = mc ? mc.w : col.w, br = mc ? mc.r : last.br, bl = mc ? mc.l : ci === 0 && borderL > 1 ? borderL : 0;
         // (an X column: its share of the width; never narrower than what it holds can't break into (a word, an \mbox, a
         //  spanning heading), so no entry is drawn over the next one: when the shares can't all be kept, the browser
         //  widens the column that needs it, as TeX widens an overfull one)
         const style = (tw && nX && span === 1 && !mc ? (col.x ? "width:" + (100 / nX).toFixed(2) + "%;" : w ? "width:" + w + ";min-width:" + w + ";" : "width:0;white-space:nowrap;") : w ? "width:" + w + ";" : "")
-          + (bl ? "border-left:" + rule(bl) + ";" : "") + (br ? "border-right:" + rule(br) + ";" : "")
-          + (!mc && (col.atL || (ci === 0 && leadAt !== null)) ? "padding-left:0;" : "") + (!mc && last.atR !== undefined ? "padding-right:0;" : "");
-        const lead = !mc && ci === 0 && leadAt !== null ? atText(leadAt) : "", tail = !mc && last.atR !== undefined ? atText(last.atR) : "";
-        h += "<td" + (span > 1 ? ' colspan="' + span + '"' : "") + ' class="al-' + al + '"' + (style ? ' style="' + style + '"' : "") + ">" + lead + this.inline(content, cctx) + tail + "</td>";
-        ci += span;
+          + (bl ? "border-left:" + rule(bl) + ";" : mc && ci === 0 && borderL === 1 ? "border-left:none;" : "") + (br ? "border-right:" + rule(br) + ";" : "")
+          + (!mc && col.padL ? "padding-left:0;" : "") + (!mc && (span === 1 ? col.padR : last.padR) ? "padding-right:0;" : "");
+        // (a span takes every slot it covers: its columns and the material between them)
+        const cs = Math.max(1, s1 - s0 + 1);
+        h += "<td" + (cs > 1 ? ' colspan="' + cs + '"' : "") + ' class="al-' + al + '"' + (style ? ' style="' + style + '"' : "") + ">" + this.inline(content, cctx) + "</td>";
+        ci += span; at = s1 + 1;
       }
+      // (the material after the row's last column, when the row reaches it)
+      if (ci >= cols.length) for (; at < slots.length; at++) if (slots[at].sep !== undefined) h += sepTd(slots[at]);
       h += "</tr>";
     }
     h += "</tbody></table>";
@@ -1753,13 +1781,15 @@ Renderer.prototype.lengthAssign = function (nodes, i) {
   // (one amount from k: [index after it, or -1]; \dimexpr and \glueexpr read by their grammar, as the machine drops the
   //  \relax that ends one)
   const cs = (k, re) => { const n = nodes[k]; return !!n && n.t === "x" && isCs(n.v) && re.test(this.I.name(n.v)); };
-  let deep = false, expr0 = false;
+  let deep = false, expr0 = false, open = false, glue0 = false;
   const amount = (k, d = 0) => {
     k = sp(k); while (ch(k) === "-" || ch(k) === "+") k = sp(k + 1);
     let digits = 0; while (/[0-9.,]/.test(ch(k) || "")) { k++; digits++; }
     k = sp(k);
     if (reg(k)) return k + 1;
-    if (cs(k, /^(dimexpr|glueexpr)$/)) { expr0 = true; return expr(k + 1, d + 1); }
+    // (an expression's own \relax, which the expander now passes on, is its end: read with it, so the assignment goes
+    //  on after it (\parskip=\dimexpr 2pt\relax plus 1pt), and an inner one's ends only that one)
+    if (cs(k, /^(dimexpr|glueexpr)$/)) { expr0 = true; if (d === 0 && cs(k, /^glueexpr$/)) glue0 = true; const e = expr(k + 1, d + 1); if (e < 0) return e; const r = sp(e); if (cs(r, /^relax$/)) return r + 1; open = true; return e; }
     if (!digits) return -1;
     for (const u of ["filll", "fill", "fil", "true", "pt", "mm", "cm", "in", "em", "ex", "bp", "pc", "sp", "px", "dd", "cc", "mu"]) {
       const e = word(k, u); if (e < 0) continue;
@@ -1785,11 +1815,11 @@ Renderer.prototype.lengthAssign = function (nodes, i) {
   let j = sp(i + 1);
   const eq = ch(j) === "="; if (eq) j++;
   let e = amount(j);
-  if (e >= 0 && SKIPS.has(this.I.name(nodes[i].v))) for (const kw of ["plus", "minus"]) { const k = word(sp(e), kw); if (k < 0) continue; const e2 = amount(k); if (e2 < 0) break; e = e2; }
-  // (the machine drops the \relax that ends an expression, so where it ended isn't known: \dimexpr 10pt\relax + 2pt B
-  //  and \dimexpr 10pt + 2pt\relax B read the same here; read by the grammar, and said. Said once every amount is read,
-  //  the plus and minus parts too)
-  if (expr0 && !deep) this.problem("lengthexpr", this.I.name(nodes[i].v));
+  // (plus and minus parts after a dimen; a \glueexpr is a whole glue, its stretch its own, so none after it)
+  if (e >= 0 && !glue0 && SKIPS.has(this.I.name(nodes[i].v))) for (const kw of ["plus", "minus"]) { const k = word(sp(e), kw); if (k < 0) continue; const e2 = amount(k); if (e2 < 0) break; e = e2; }
+  // (an expression ended by its \relax is read exactly (the expander passes it on); one with no \relax after it, read
+  //  by the grammar to where it stops, is said, as where TeX ends it may differ. Said once every amount is read)
+  if (expr0 && open && !deep) this.problem("lengthexpr", this.I.name(nodes[i].v));
   if (deep) this.problem("expansion", "\\" + this.I.name(nodes[i].v) + ": a \\dimexpr or \\glueexpr nested more than " + EXPR_DEPTH + " deep, not read");
   if (e < 0) return eq ? j - 1 : i;
   return e - 1;

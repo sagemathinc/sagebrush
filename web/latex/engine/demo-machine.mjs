@@ -367,7 +367,8 @@ export class Machine extends CoreMachine {
     });
     // \relax goes on to the renderer (which shows nothing for it), so a length assignment ends where TeX ends it:
     // "\parskip=2pt\relax plus 1pt" keeps "plus 1pt" as text, which TeX prints
-    P.prim("relax", function (t) { this.emit(t); });
+    // (as \relax itself, whatever name it was reached by: \let\nothing\relax is \relax, not an unknown \nothing)
+    P.prim("relax", function () { this.emit(this.csTok("relax")); });
     // beamer's short form \column (beamer's class only: defined at \documentclass{beamer}) in a columns environment: each
     // column a group of its own, as the column environment is (a \renewcommand in one not the next one's), to the next
     // \column or \end{columns}; the command goes on to the renderer. (\begin{column} runs it too, as LaTeX runs an

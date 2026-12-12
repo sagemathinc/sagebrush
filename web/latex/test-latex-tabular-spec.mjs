@@ -24,14 +24,16 @@ const table = (h) => (/<table[\s\S]*?<\/table>/.exec(h) ?? [h.slice(0, 400)])[0]
 // ---- P1: @{.} between two columns, in place of their padding
 {
   const t = table(doc("\\begin{tabular}{r@{.}l}12&34\\\\9&05\\end{tabular}"));
-  check(/<td class="al-r" style="padding-right:0;">12\.<\/td><td class="al-l" style="padding-left:0;">34<\/td>/.test(t) && />9\.<\/td>/.test(t), "r@{.}l: 12.34 and 9.05, no padding at the point", t);
+  check(/<td class="al-r" style="padding-right:0;">12<\/td><td class="tsep" style="padding:0;">\.<\/td><td class="al-l" style="padding-left:0;">34<\/td>/.test(t) && />9<\/td><td class="tsep" style="padding:0;">\.<\/td>/.test(t), "r@{.}l: the point a cell of its own between 12 and 34, no padding beside it (lined up down the table)", t);
   const e = table(doc("\\begin{tabular}{@{}c@{}c@{}}a&b\\end{tabular}"));
-  check(/style="padding-left:0;padding-right:0;">a<\/td><td class="al-c" style="padding-left:0;padding-right:0;">b/.test(e), "@{}c@{}c@{}: no padding at all", e);
+  check(/style="padding-left:0;padding-right:0;">a<\/td><td class="tsep" style="padding:0;"><\/td><td class="al-c" style="padding-left:0;padding-right:0;">b/.test(e), "@{}c@{}c@{}: no padding at all", e);
 }
 // ---- P1: \multicolumn: the text after it kept; a computed count
 {
   const t = table(doc("\\begin{tabular}{c}\\multicolumn{1}{c}{A}B\\end{tabular}"));
   check(/<td class="al-c">AB<\/td>/.test(t), "\\multicolumn{1}{c}{A}B: A and B both in the cell", t);
+  const bf = table(doc("\\begin{tabular}{l}\\multicolumn{1}{l}{\\bfseries A}B\\end{tabular}"));
+  check(/<span class="b">A<\/span>B<\/td>/.test(bf), "\\multicolumn's text a group: its \\bfseries not the text after it", bf);
   for (const n of ["\\numexpr1+1\\relax", "'2", "\"2", "\\numexpr (3*2)/3\\relax"]) {
     const c = table(doc("\\begin{tabular}{ccr}\\multicolumn{" + n + "}{c}{A}&B\\\\X&Y&Z\\end{tabular}"));
     check(/<td colspan="2" class="al-c">A<\/td><td class="al-r">B<\/td>/.test(c), "\\multicolumn{" + n + "}: two columns, B in the third", c);
@@ -48,6 +50,31 @@ const table = (h) => (/<table[\s\S]*?<\/table>/.exec(h) ?? [h.slice(0, 400)])[0]
   check(/<td colspan="2" class="al-c" style="border-left:1px solid currentColor;border-right:1px solid currentColor;">A/.test(m), "\\multicolumn{2}{|c|}: its own rules", m);
   const w = table(doc("\\begin{tabular}{p{+60pt}r}ONE TWO THREE FOUR&RIGHT\\end{tabular}"));
   check(/style="width:60\.00pt;">ONE/.test(w), "p{+60pt}: 60pt", w);
+}
+
+// ---- #13122 round 1 (Codex): \relax by another name; an inner \dimexpr's \relax; a star inside a group; many
+// repetitions; TeX's rounding; counts in hex, octal, nested; @ material lined up, styled, kept, beside a rule;
+// a span's own rules; spaces in the preamble
+{
+  const P = (b) => (/<div class="p">(.*?)<\/div>/.exec(doc(b)) ?? [])[1];
+  check(P("\\let\\nothing\\relax A\\nothing B") === "AB" && P("\\let\\textbf\\relax A\\textbf{B}C") === "ABC", "\\relax by another name: nothing shown, nothing bold", [P("\\let\\nothing\\relax A\\nothing B"), P("\\let\\textbf\\relax A\\textbf{B}C")]);
+  check(P("\\parindent=\\dimexpr 10pt+\\dimexpr 1pt\\relax+2pt\\relax B") === "B" && P("\\parskip=\\dimexpr 2pt\\relax plus 1pt B") === "B", "an expression's own \\relax: the assignment goes on after it", [P("\\parindent=\\dimexpr 10pt+\\dimexpr 1pt\\relax+2pt\\relax B"), P("\\parskip=\\dimexpr 2pt\\relax plus 1pt B")]);
+  const rules = (h) => (h.match(/border-right:1px solid currentColor/g) ?? []).length;
+  check(rules(table(doc("\\begin{tabular}{@{\\hspace*{1em}}*{2}{r|}}A&B\\end{tabular}"))) === 2, "a * inside @{...}: the *{2}{r|} after it still repeated", table(doc("\\begin{tabular}{@{\\hspace*{1em}}*{2}{r|}}A&B\\end{tabular}")));
+  check(rules(table(doc("\\begin{tabular}{" + "*{1}{c}".repeat(8) + "*{2}{r|}}1&2&3&4&5&6&7&8&9&X\\end{tabular}"))) === 2, "nine *{..}{..}: every one repeated", null);
+  check(rules(table(doc("\\begin{tabular}{*{8}{*{2}{r|}}}" + Array.from({ length: 16 }, (_, k) => k).join("&") + "\\end{tabular}"))) === 16, "*{8}{*{2}{r|}}: 16 rules", null);
+  for (const n of ["\\numexpr4+(-3)/2\\relax", "\\numexpr\"1+1\\relax", "\\numexpr'1+1\\relax", "\\numexpr1+\\numexpr1\\relax\\relax"]) {
+    const c = table(doc("\\begin{tabular}{llrl}\\multicolumn{" + n + "}{c}{A}&B\\\\W&X&Y&Z\\end{tabular}"));
+    check(/<td colspan="2" class="al-c">A<\/td><td class="al-r">B<\/td>/.test(c), "\\multicolumn{" + n + "}: two columns, B over Y", c.slice(0, 200));
+  }
+  const at = table(doc("\\begin{tabular}{l@{:}l}A&B\\\\LONG&Z\\end{tabular}"));
+  check((at.match(/<td class="tsep" style="padding:0;">:<\/td>/g) ?? []).length === 2, "l@{:}l: the colon a cell of its own in each row (lined up)", at);
+  check(/<td class="tsep" style="padding:0;">&nbsp;<\/td>/.test(table(doc("\\begin{tabular}{l@{ }l}A&B\\end{tabular}"))), "@{ }: a space", null);
+  check(/<td class="tsep" style="padding:0;"><span class="b">to<\/span><\/td>/.test(table(doc("\\begin{tabular}{l@{\\textbf{to}}l}A&B\\end{tabular}"))) && /<td class="tsep" style="padding:0;">to<\/td>/.test(table(doc("\\begin{tabular}{l@{{to}}l}A&B\\end{tabular}"))) && /<td class="tsep" style="padding:0;"><span class="katex"/.test(table(doc("\\begin{tabular}{r@{$+$}l}A&B\\end{tabular}"))), "@{\\textbf{to}}, @{{to}}, @{$+$}: shown", null);
+  check(/>X<\/td><td class="tsep" style="padding:0;">Y<\/td>/.test(table(doc("\\begin{tabular}{l@{X}|@{Y}l}A&B\\end{tabular}"))) && /tsep" style="padding:0;border-right:1px solid currentColor;">X/.test(table(doc("\\begin{tabular}{l@{X}|@{Y}l}A&B\\end{tabular}"))), "l@{X}|@{Y}l: X, a rule, Y", null);
+  const sr = table(doc("\\begin{tabular}{|c|c|}\\multicolumn{2}{c}{A}\\\\B&C\\end{tabular}")), sr2 = table(doc("\\begin{tabular}{cc}\\multicolumn{2}{@{}|c|@{}}{A}\\\\B&C\\end{tabular}"));
+  check(/colspan="2" class="al-c" style="border-left:none;">A/.test(sr) && /colspan="2" class="al-c" style="border-left:1px solid currentColor;border-right:1px solid currentColor;">A/.test(sr2), "a span's own rules: none for {c}, both for {@{}|c|@{}}", [sr.slice(0, 160), sr2.slice(0, 160)]);
+  check(/tsep" style="padding:0;">\.<\/td>/.test(table(doc("\\begin{tabular}{r@ {.}l}12&34\\end{tabular}"))) && rules(table(doc("\\begin{tabular}{*{2} {r|}}A&B\\end{tabular}"))) === 2 && /style="width:60\.00pt;">A<\/td><td class="al-r">B/.test(table(doc("\\begin{tabular}{p {+60pt}r}A&B\\end{tabular}"))), "spaces between the preamble's entries: read as LaTeX reads them", null);
 }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: a tabular's preamble and \\multicolumn, ${checks} checks`);
