@@ -1296,17 +1296,17 @@ test("shadow plan: mapped paths give their jobs plus the gates; an unmapped path
   assert.equal(u.would_run, "all");
   assert.deepEqual(u.unmapped, ["README.md"]);
   assert.equal(plan(["lib/_matlab.py"], { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).mapped, false, "only a pull request gets a plan");
-  // (tests4 on #10082: rules are anchored at the start and at their own directory; no changed path is no plan)
+  // (review on #10082: rules are anchored at the start and at their own directory; no changed path is no plan)
   assert.equal(plan(["lib/_sympy/x.py"]).mapped, false);
   assert.equal(plan(["x/lib/_matlab.py"]).mapped, false);
   assert.equal(plan(["lib/_sympy/x.py"]).would_run, "all");
-  // (an unmapped name, written to the step summary in a code span, keeps only path characters (sec2 on #10082))
+  // (an unmapped name, written to the step summary in a code span, keeps only path characters (review on #10082))
   assert.deepEqual(plan(["lib/_matlab.py", "docs/a`b c.md"]).unmapped, ["docs/a?b?c.md"]);
   // (records and size-gate: GitHub-run required checks, always kept)
   assert.ok(m.would_run.includes("records") && m.would_run.includes("size-gate"));
 });
 
-test("shadow plan: no changed paths is no plan (tests4 on #10082)", () => {
+test("shadow plan: no changed paths is no plan (review on #10082)", () => {
   assert.deepEqual(JSON.parse(classify([]).shadow_plan), { mapped: false, why: "no changed paths" });
   assert.equal(classify([], "", { CI_PATH_AWARE: "true" }).plan_skip, "");
 });

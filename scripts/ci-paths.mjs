@@ -668,7 +668,7 @@ export function shadowPlan(ev, list) {
     rules.add(r.name);
     for (const j of r.jobs) run.add(j);
   }
-  // (an unmapped name is written to the step summary in a code span: anything but a path character becomes "?" (sec2 on #10082))
+  // (an unmapped name is written to the step summary in a code span: anything but a path character becomes "?" (review on #10082))
   if (unmapped.length) return { mapped: false, why: "unmapped paths keep today's selection", unmapped: unmapped.slice(0, 5).map((f) => f.replace(/[^A-Za-z0-9._/@+-]/g, "?")), unmapped_count: unmapped.length, would_run: "all" };
   return { mapped: true, rules: [...rules].sort(), would_run: [...run].sort(), would_skip: SHADOW_JOBS.filter((j) => !run.has(j)) };
 }
