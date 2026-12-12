@@ -16,6 +16,7 @@ import { join } from "node:path";
 const lib = join(fileURLToPath(new URL(".", import.meta.url)), "..", "lib");
 const driver = String.raw`
 import builtins, json, sys
+sys.tracebacklimit = 0
 sys.path.insert(0, sys.argv[1])
 SHOWN = {"progress", "html", "text"}
 class Page:
@@ -117,7 +118,32 @@ d26.options = ["a", "b"]; R["none_option"] = r26 + [(d26.value, d26.label, d26.i
 d27 = w.Dropdown(options=[("A", 1), ("B", 1.0)]); a27 = show(d27); d27.index = 1; R["equal_values"] = [d27.index, d27.label, page.vals[a27]["_w0"]]
 d28 = w.Dropdown(options=["a", "b"]); seen28 = []; d28.observe(lambda c: seen28.append(c["name"]), names=["index", "label", "value", "options"])
 d28.index = 1; r28 = list(seen28); seen28.clear(); d28.options = ["c", "d"]; R["observers"] = [r28, list(seen28)]
-# (ipywidgets 8.1.8's own traces of 500 generated selection programs (test/ipywidgets_selection_oracle.py): options as
+def trait_error(f):
+    try:
+        f()
+    except w.TraitError as e:
+        return str(e)
+R["multiple_errors"] = [trait_error(f) for f in (
+    lambda: w.SelectionRangeSlider(), lambda: w.SelectionRangeSlider(options=["a"], index=[0]),
+    lambda: w.SelectionRangeSlider(options=["a"], index=(1, 0)), lambda: w.SelectionRangeSlider(options=["a"], value=()),
+    lambda: setattr(w.SelectionRangeSlider(options=["a"]), "value", ()),
+    lambda: setattr(w.SelectionRangeSlider(options=["a"]), "options", []),
+    lambda: w.SelectMultiple(value=None), lambda: w.SelectMultiple(index=["a"]), lambda: w.SelectMultiple(label=[1]),
+    lambda: w.SelectMultiple(index=[0]), lambda: w.SelectMultiple(value=["z"]), lambda: w.SelectMultiple(label=["z"]))]
+def selection_state(x):
+    return [x.index, x.value, x.label]
+class IgnoreCase:
+    def __bool__(self):
+        return False
+    def __call__(self, a, b):
+        return a.lower() == b.lower()
+m29 = w.SelectMultiple(options=(("A", "red"), ("B", "blue")), equals=IgnoreCase(), value=["BLUE", "Red"])
+r29 = [selection_state(m29)]; m29.index = [1.0, 1.0]; r29.append(selection_state(m29)); m29.label = [b"A"]
+R["multiple_equals"] = r29 + [selection_state(m29), w.SelectMultiple(equals=None).equals is None]
+s30 = w.SelectionRangeSlider(options=["a", "b"]); r30 = [selection_state(s30)]; s30.value = ()
+s30 = w.SelectionRangeSlider(options=["a", "b"], index=(0, 0)); r30.append(selection_state(s30)); s30.options = ["c", "d"]
+R["range_default"] = r30 + [selection_state(s30)]
+# (ipywidgets 8.1.8's own traces of 800 generated selection programs (test/ipywidgets_selection_oracle.py): options as
 # lists (some holding None), (label, value) tuples or lists (an "All" of None; values that compare equal, 1, 1.0 and
 # True), dicts; the same object changed and given again or a new one; value, index and label set, valid, None or
 # invalid; a choice on the page; each trace the state after each line (value, index, label, the options' labels, every
@@ -125,8 +151,6 @@ d28.index = 1; r28 = list(seen28); seen28.clear(); d28.options = ["c", "d"]; R["
 oracle = json.load(open(sys.argv[2]))
 mism, ran = [], 0
 for case in oracle["cases"]:
-    if not hasattr(w, case["code"][1].split("w.")[1].split("(")[0]):
-        continue
     ran += 1
     env = {"w": w, "ev": []}
     def oshow(x, env=env):
@@ -136,8 +160,8 @@ for case in oracle["cases"]:
         sp = page.specs[env["iid"]]["_w0"]
         return tuple(sp.get("options") or sp.get("labels") or ())
     def ochoose(k, env=env):
-        if k < len(olabels()):
-            page.move(env["iid"], "_w0", k)
+        if all(i < len(olabels()) for i in (k if isinstance(k, tuple) else (k,))):
+            page.move(env["iid"], "_w0", list(k) if isinstance(k, tuple) else k)
     env.update(show=oshow, choose=ochoose)
     trace = []
     for line in case["code"]:
@@ -147,7 +171,11 @@ for case in oracle["cases"]:
             if x is None:
                 trace.append("ok")
                 continue
-            view = (page.vals[env["iid"]]["_w0"], olabels()) if "iid" in env else (x.index, tuple(x._options_labels))
+            if "iid" in env:
+                index = page.vals[env["iid"]]["_w0"]
+                view = (tuple(index) if isinstance(index, list) else index, olabels())
+            else:
+                view = (x.index, tuple(x._options_labels))
             trace.append(repr((x.value, x.index, x.label, tuple(x._options_labels), list(env["ev"]), view)))
         except Exception as e:
             trace.append("!" + type(e).__name__)
@@ -200,6 +228,18 @@ check(J(r.empty_filled) === J([null, null, null, [null], "f", [null, "f"]]), "an
 check(J(r.none_option) === J([[null, "All", 0], 0, 0, ["a", "a", 0]]), "choosing a None-valued option on the page selects it (index 0, label All), in both views; new options then select the first", r.none_option);
 check(J(r.equal_values) === J([1, "B", 1]), "index set from Python among values that compare equal (1, 1.0): the page shows that index", r.equal_values);
 check(J(r.observers) === J([["label", "value", "index"], ["label", "value", "index", "options"]]), "index, label, value and options observers called in ipywidgets 8.1.8's order", r.observers);
-check(r.oracle[0] >= 390 && r.oracle[1] === 0, `selection widgets as ipywidgets 8.1.8's own traces, over ${r.oracle[0]} generated programs (options mutated in place or new, None and equal values, value, index, label, a choice on the page; every observer; the page's view)`, r.oracle);
+check(J(r.multiple_errors) === J(["options must be nonempty", "Invalid selection: index must have two values, but is (0,)",
+  "Invalid selection: index out of bounds: (1, 0)", "Invalid selection: index must have two values, but is ()",
+  "Invalid selection: index must have two values, but is ()", "Option list must be nonempty",
+  "The 'value' trait of a SelectMultiple instance expected a tuple, not the NoneType None.",
+  "The 'index' trait of a SelectMultiple instance contains an Int of a TypedTuple which expected an int, not the str 'a'.",
+  "The 'label' trait of a SelectMultiple instance contains an Unicode of a TypedTuple which expected a unicode string, not the int 1.",
+  "Invalid selection: index out of bounds", "Invalid selection: value not found", "Invalid selection: label not found"]),
+  "multiple selections give ipywidgets 8.1.8's TraitErrors, including an empty range value before its first read", r.multiple_errors);
+check(J(r.multiple_equals) === J([[[1, 0], ["blue", "red"], ["B", "A"]], [[1, 1], ["blue", "blue"], ["B", "B"]], [[0], ["red"], ["A"]], true]),
+  "SelectMultiple keeps even a falsey equals, finds the actual options and accepts lists for typed tuples", r.multiple_equals);
+check(J(r.range_default) === J([[[0, 0], [], []], [[0, 0], ["a", "a"], ["a", "a"]], [[0, 0], ["a", "a"], ["a", "a"]]]),
+  "a range's default index propagates only when explicitly given to the constructor, unchanged on replacing options", r.range_default);
+check(r.oracle[0] === 800 && r.oracle[1] === 0, `selection widgets as ipywidgets 8.1.8's own traces, over ${r.oracle[0]} generated programs (options mutated in place or new, None and equal values, value, index, label, a choice on the page; every observer; the page's view)`, r.oracle);
 console.log(fails ? `FAIL: ${fails} checks` : "ok: ipywidgets state, against a stand-in page");
 process.exit(fails ? 1 : 0);
