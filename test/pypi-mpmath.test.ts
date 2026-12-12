@@ -429,3 +429,32 @@ test("in-place refusals of primitives, and NumPy scalars with iterable objects",
     "int64 + dict TypeError: unsupported operand type(s) for +: 'int' and 'dict'",
   ]);
 });
+
+// Codex round 2 of PR #12708 (finding 4), mpmath 1.3.0's output: a precision that is not a plain int (a NumPy
+// integer scalar, a bool, a float) takes the reference's own _normalize steps with Python's operators too, so the
+// rounded mantissa, exponent and bit count it reaches are promoted as NumPy's arithmetic promotes them
+// (from_man_exp(4, np.int8(127), np.int64(2)) is (0, np.int64(1), np.int64(129), 1)), a falsy one is no precision,
+// and a rounding mode is looked up only where the reference rounds (KeyError 'x').
+test("from_man_exp with a NumPy precision promotes as the reference's own arithmetic", () => {
+  const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", "import numpy as np, warnings\nfrom mpmath.libmp import from_man_exp\ndef show(label, f):\n    with warnings.catch_warnings():\n        warnings.simplefilter(\"ignore\")\n        try:\n            r = f()\n        except Exception as e:\n            r = \"%s: %s\" % (type(e).__name__, e)\n    print(label, r if isinstance(r, str) else repr(r), \"\" if isinstance(r, str) else [type(v).__name__ for v in r])\nshow(\"int64 prec\", lambda: from_man_exp(4, np.int8(127), np.int64(2)))\nshow(\"int64 prec plain exp\", lambda: from_man_exp(4, 3, np.int64(2)))\nshow(\"int64 prec no rounding\", lambda: from_man_exp(12, 3, np.int64(10)))\nshow(\"int64 prec zero\", lambda: from_man_exp(12, 3, np.int64(0)))\nshow(\"int64 prec nearest\", lambda: from_man_exp(0b1011011, 3, np.int64(3), 'n'))\nshow(\"int64 prec nearest tie\", lambda: from_man_exp(0b1011000, 3, np.int64(3), 'n'))\nshow(\"int64 prec ceiling neg\", lambda: from_man_exp(-0b1011011, 3, np.int64(3), 'c'))\nshow(\"int64 prec up\", lambda: from_man_exp(0b1011011, 3, np.int64(3), 'u'))\nshow(\"int64 prec floor\", lambda: from_man_exp(0b1011011, 3, np.int64(3), 'f'))\nshow(\"bad rnd\", lambda: from_man_exp(0b1011011, 3, np.int64(3), 'x'))\nshow(\"bad rnd no rounding\", lambda: from_man_exp(3, 3, np.int64(3), 'x'))\nshow(\"int8 exp int prec\", lambda: from_man_exp(7, np.int8(127), 2))\nshow(\"int32 prec big man\", lambda: from_man_exp(2**70+2**40+1, 1, np.int32(30), 'n'))\nshow(\"uint8 prec\", lambda: from_man_exp(255, 0, np.uint8(4)))\nshow(\"float prec\", lambda: from_man_exp(255, 0, 4.0))\nshow(\"bool prec\", lambda: from_man_exp(6, 0, True))\nshow(\"prec man zero\", lambda: from_man_exp(0, np.int8(3), np.int64(4)))\nshow(\"int8 exp none prec\", lambda: from_man_exp(2, np.int8(127)))\n"], { encoding: "utf8" });
+  assert.deepEqual(out.trimEnd().split("\n"), [
+    "int64 prec (0, np.int64(1), np.int64(129), 1) ['int', 'int64', 'int64', 'int']",
+    "int64 prec plain exp (0, np.int64(1), np.int64(5), 1) ['int', 'int64', 'int64', 'int']",
+    "int64 prec no rounding (0, 3, 5, 2) ['int', 'int', 'int', 'int']",
+    "int64 prec zero (0, 3, 5, 2) ['int', 'int', 'int', 'int']",
+    "int64 prec nearest (0, np.int64(3), np.int64(8), np.int64(2)) ['int', 'int64', 'int64', 'int64']",
+    "int64 prec nearest tie (0, np.int64(3), np.int64(8), np.int64(2)) ['int', 'int64', 'int64', 'int64']",
+    "int64 prec ceiling neg (1, np.int64(5), np.int64(7), np.int64(3)) ['int', 'int64', 'int64', 'int64']",
+    "int64 prec up (0, np.int64(3), np.int64(8), np.int64(2)) ['int', 'int64', 'int64', 'int64']",
+    "int64 prec floor (0, np.int64(5), np.int64(7), np.int64(3)) ['int', 'int64', 'int64', 'int64']",
+    "bad rnd KeyError: 'x' ",
+    "bad rnd no rounding (0, 3, 3, 2) ['int', 'int', 'int', 'int']",
+    "int8 exp int prec (0, 3, np.int8(-128), 2) ['int', 'int', 'int8', 'int']",
+    "int32 prec big man OverflowError: Python int too large to convert to C long ",
+    "uint8 prec (0, np.uint8(15), np.uint8(4), np.uint8(4)) ['int', 'uint8', 'uint8', 'uint8']",
+    "float prec TypeError: unsupported operand type(s) for >>=: 'int' and 'float' ",
+    "bool prec (0, 1, 2, 1) ['int', 'int', 'int', 'int']",
+    "prec man zero (0, 0, 0, 0) ['int', 'int', 'int', 'int']",
+    "int8 exp none prec (0, 1, np.int8(-128), 1) ['int', 'int', 'int8', 'int']",
+  ]);
+});
