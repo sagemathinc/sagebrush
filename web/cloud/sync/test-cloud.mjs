@@ -161,6 +161,24 @@ try {
   ok(st[0] === 200 && st[1] === 409, "two commits on one base at once: one 200, one 409: " + st);
   head = await (await A1("GET", `volumes/${vid}/head`)).json();
   ok(head.generation === 2 && [sha(s1b), sha(s2b)].includes(head.snapshot), "HEAD at generation 2, the winner's snapshot: " + JSON.stringify(head));
+  // ---- two tabs committing large packs at once (~60 MiB each, from one base): both finish, one 200, one 409; the
+  // volume's object still answers after (commits run one at a time, each pack streamed, never held whole)
+  {
+    const g = (await (await A1("GET", `volumes/${vid}/head`)).json()).generation;
+    const big = (fill) => Buffer.alloc(60 << 20, fill);
+    const tabs = [];
+    for (const [who, fill] of [[A1, 0x61], [A1, 0x62]]) {
+      const p = (await (await who("POST", `volumes/${vid}/pushes`, { json: { base_generation: g } })).json()).push_id;
+      const pack = big(fill), sn = Buffer.from("snapshot over a big pack " + String.fromCharCode(fill));
+      ok((await put(who, pack, undefined, p)).status === 200 && (await put(who, sn, undefined, p)).status === 200, "(a 60 MiB pack staged)");
+      tabs.push({ who, p, sn });
+    }
+    const rs = await Promise.all(tabs.map((t) => commit(t.who, { push_id: t.p, base_generation: g, snapshot: sha(t.sn), index: [] })));
+    const sts = rs.map((r) => r.status).sort();
+    ok(sts[0] === 200 && sts[1] === 409, "two concurrent commits with 60 MiB packs: one 200, one 409: " + sts);
+    const after = await A1("GET", `volumes/${vid}/head`);
+    ok(after.status === 200 && (await after.json()).generation === g + 1, "…and the volume still answers, HEAD one generation on");
+  }
 } finally {
   await h.stop();
 }

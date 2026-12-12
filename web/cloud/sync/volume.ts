@@ -51,6 +51,7 @@ export interface VolumeEnv extends SyncEnv {
   CLOUD_VOLUMES?: string;
 }
 
+type CommitArgs = { owner: string; device: string; push_id: string; base_generation: number; snapshot: string; index: string[]; locator: unknown; declared_bytes: number; on_conflict?: string };
 /** HEAD's JSON (§3); generation 0 has no snapshot yet */
 export type Head = { v: 1; snapshot: string | null; generation: number; device: string; time_ms: number; declared_bytes: number; index: string[]; locator: unknown; sealed_meta: string };
 export type VolErr = { error: { status: 400 | 403 | 404 | 409 | 410; code: string; message: string; head?: { snapshot: string | null; generation: number } } };
@@ -194,7 +195,15 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
    * then HEAD moved by compare-and-swap to generation base + 1.  A stale base, or a race lost at the swap, is 409 with
    * HEAD as it is; a push whose lease ended, or whose staging is missing what the commit names, fails with HEAD unchanged.
    */
-  async commit(a: { owner: string; device: string; push_id: string; base_generation: number; snapshot: string; index: string[]; locator: unknown; declared_bytes: number; on_conflict?: string }): Promise<VolResult<{ generation: number }>> {
+  async commit(a: CommitArgs): Promise<VolResult<{ generation: number }>> {
+    // (one commit at a time per volume: the object's R2 awaits don't hold its input gate, so two would otherwise
+    // interleave, each copying packs of up to 64 MiB; one at a time also bounds the R2 calls in flight)
+    const run = this.commitTail.then(() => this.commitNow(a));
+    this.commitTail = run.then(() => {}, () => {});
+    return run;
+  }
+  private commitTail: Promise<void> = Promise.resolve();
+  private async commitNow(a: CommitArgs): Promise<VolResult<{ generation: number }>> {
     const o = this.own(a.owner);
     if ("error" in o) return o;
     const vid = o.ok;
@@ -233,7 +242,8 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     if (!(await where(a.snapshot, keys.snapshot(vid, a.snapshot)))) return err(410, "gone", "the snapshot isn't staged or stored: its staging may have expired; nothing was committed");
     for (const id of a.index) if (!(await where(id, keys.index(vid, id)))) return err(410, "gone", "an index file isn't staged or stored: its staging may have expired; nothing was committed");
 
-    // (every staged object to its canonical key, where none is yet: the same name is the same bytes)
+    // (every staged object to its canonical key, where none is yet: the same name is the same bytes; one at a time, each
+    // streamed)
     const index = new Set(a.index);
     for (const [name] of staged) {
       const to = name === a.snapshot ? keys.snapshot(vid, name) : index.has(name) ? keys.index(vid, name) : keys.data(vid, name);
@@ -268,7 +278,12 @@ export async function copyStaged(b: CloudBucket, from: string, to: string, sha25
   if (await b.head(to)) return true;
   const body = await b.get(from);
   if (!body) return false;
-  await b.put(to, await body.arrayBuffer(), { sha256 });
+  // (streamed, never held whole: a pack is up to 64 MiB and the object's memory is shared by everything it does; the
+  // stream's known length is the staged object's size, and R2 checks the bytes against the name again)
+  const { readable, writable } = new FixedLengthStream(body.size);
+  const piping = body.body.pipeTo(writable);
+  await b.put(to, readable, { sha256 });
+  await piping;
   return true;
 }
 
