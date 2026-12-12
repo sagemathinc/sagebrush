@@ -14,3 +14,19 @@ for v in ("BAD", "None", np.array([1, 2]), [1], "T", "Y", "No", "OFF", 1.0, 2, 1
     except Exception as e:
         print("bool", repr(v), "!!", type(e).__name__, e)
     mpl.rcdefaults()
+# (round 2: the seconds' point alone, up to 18 fraction digits, offsets that are times, ASCII digits and whitespace,
+# whitespace only before a date; numpy's warnings passed on: time zones (anything after a time), the generic unit)
+import warnings
+for v in ("1970-01-01T00:00:00.", "1970-01-01T00:00:00.+01:30", "1970-01-01T00:00:00.Z", "1970-01-01T00:00.", "1970-01-01T00.",
+          "1970-01-01.", "2000-01-01T00:00+24:00", "2000-01-01T00:00-00:60", "2000-01-01T00:00+23:59",
+          "2000-01-01T00:00:00.123456789012345678", "2000-01-01T00:00:00.1234567890123456789", " NaT", " now", " ",
+          " 2000", "٢٠٠٠-01-01", "2000-01-01T00:00:00 ", "2000-01-01 00:00x", "2000-01-01T0",
+          "2000-01-01Tx", "nat", "", None, "2000-01-01T00:00:00Z"):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            mpl.rcParams["date.epoch"] = v; r = "ok"
+        except Exception as e:
+            r = "!! %s" % type(e).__name__
+    print("epoch2", repr(v), r, [x.category.__name__ for x in w])
+    mpl.rcdefaults()

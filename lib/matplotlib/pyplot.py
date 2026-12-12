@@ -358,6 +358,10 @@ def _step_vertex(v):
     """a step line's vertex as plot draws it: a float, None for a missing or non-finite value, else as given"""
     if v is None:
         return None
+    import datetime as _dt
+    if isinstance(v, _dt.date):
+        # (a date kept as given, as a plain date is (no float()): a subclass is never placed at its own float())
+        return v
     try:
         f = float(v)
     except (TypeError, ValueError):
@@ -554,7 +558,7 @@ class Line2D:
         if getattr(p, "_proc", None) is None:
             try:
                 p._proc = self._processed()
-            except (ValueError, TypeError):
+            except (ValueError, TypeError, NotImplementedError):
                 # (none yet: data that can't be processed (shapes that don't broadcast, dates) is processed when read)
                 p._proc = None
         p._stale = getattr(p, "_stale", set()) | {axis}
@@ -562,8 +566,9 @@ class Line2D:
     def _processed(self):
         # (matplotlib's recache: x and y as floats, broadcast against each other (one value repeated), or NumPy's
         # broadcast error)
-        x = [math.nan if v is None else float(v) for v in self.get_xdata(True)]
-        y = [math.nan if v is None else float(v) for v in self.get_ydata(True)]
+        # (a date refused, as _coord refuses one: never processed as its own float())
+        x = [math.nan if v is None else _coord(v) for v in self.get_xdata(True)]
+        y = [math.nan if v is None else _coord(v) for v in self.get_ydata(True)]
         if len(x) != len(y):
             if len(x) == 1:
                 x = x * len(y)

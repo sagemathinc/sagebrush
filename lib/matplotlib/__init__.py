@@ -395,15 +395,27 @@ def _v_date_converter(key, v):
 
 # (numpy.datetime64's ISO 8601 strings: a year of any number of digits, signed or not; then -MM, -DD, a T or a space
 # and HH, :MM, :SS, a fraction, and a time zone Z or +-HH[[:]MM], each part optional in turn)
-_DATETIME64 = _re.compile(r"([+-]?\d+)(?:-(\d\d)(?:-(\d\d)(?:[T ](\d\d)(?::(\d\d)(?::(\d\d)(?:\.\d+)?)?)?"
-                          r"(?:Z|[+-]\d\d(?::?\d\d)?)?)?)?)?")
+_DATETIME64 = _re.compile(r"([+-]?[0-9]+)(?:-([0-9][0-9])(?:-([0-9][0-9])(?:[T ]([0-9][0-9])(?::([0-9][0-9])"
+                          r"(?::([0-9][0-9])(?:\.[0-9]{0,18})?)?)?)?)?)?")
+_DATETIME64_TZ = _re.compile(r"(?:Z|[+-]([0-9][0-9])(?::?([0-9][0-9]))?)?[ \t\n\r\f\v]*")
+_ASCII_SPACE = " \t\n\r\f\v"
 
 
 def _datetime64_ok(v):
-    """whether numpy.datetime64(v) parses v: None, a date or a datetime, or a string (bytes as ASCII) after leading
-    whitespace: empty, NaT, today or now (any case), or an ISO 8601 date and time with a real day and time"""
+    """whether numpy.datetime64(v) parses v, with its warnings: None, a date or a datetime, or a string (bytes as
+    ASCII): empty, NaT, today or now (any case), or, after leading ASCII whitespace, an ISO 8601 date (ASCII digits)
+    and time with a real day and time, seconds with up to 18 fraction digits (the point alone too), then a time-zone
+    offset that is a time and trailing whitespace. Like numpy: NaT (and None, and empty) warn that the generic
+    timedelta unit is deprecated; anything after a time (a time zone, or what fails) warns that time zones have no
+    representation"""
     import datetime
-    if v is None or isinstance(v, (datetime.date, datetime.datetime)):
+    if v is None or (isinstance(v, str) and v.lower() in ("", "nat")):
+        import warnings
+        warnings.warn("The 'generic' unit for NumPy timedelta is deprecated, and will raise an error in the future. "
+                      "This includes implicit conversion of bare integers (e.g. `+ 1`).Please use a specific unit "
+                      "instead.", DeprecationWarning, stacklevel=4)
+        return True
+    if isinstance(v, (datetime.date, datetime.datetime)):
         return True
     if isinstance(v, bytes):
         try:
@@ -412,18 +424,31 @@ def _datetime64_ok(v):
             return False
     if not isinstance(v, str):
         return False
-    s = v.lstrip()
-    if s.lower() in ("", "nat", "today", "now"):
+    if v.lower() in ("today", "now"):
         return True
-    m = _DATETIME64.fullmatch(s)
+    s = v.lstrip(_ASCII_SPACE)
+    m = _DATETIME64.match(s)
     if m is None:
         return False
+    rest = s[m.end():]
     y = int(m.group(1))
     mo, d, h, mi, sec = (int(g) if g else None for g in m.groups()[1:])
+    oh = om = None
+    if rest:
+        if h is None:
+            return False
+        import warnings
+        warnings.warn("no explicit representation of timezones available for np.datetime64", UserWarning,
+                      stacklevel=4)
+        t = _DATETIME64_TZ.fullmatch(rest)
+        if t is None:
+            return False
+        oh, om = (int(g) if g else None for g in t.groups())
     leap = y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)
     days = [31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
     return ((mo is None or 1 <= mo <= 12) and (d is None or 1 <= d <= days[mo - 1])
-            and (h is None or h <= 23) and (mi is None or mi <= 59) and (sec is None or sec <= 59))
+            and (h is None or h <= 23) and (mi is None or mi <= 59) and (sec is None or sec <= 59)
+            and (oh is None or oh <= 23) and (om is None or om <= 59))
 
 
 def _v_date_epoch(key, v):
