@@ -480,6 +480,13 @@ class complex128(complex, complexfloating):
     def __str__(self):
         return complex.__repr__(self)
 
+    def __int__(self):
+        # (NumPy's: the real part's int(), with its ComplexWarning)
+        import warnings
+
+        warnings.warn("Casting complex values to real discards the imaginary part", exceptions.ComplexWarning, stacklevel=2)
+        return int(self.real)
+
 
 @_arith
 class complex64(complex, complexfloating):
@@ -492,6 +499,13 @@ class complex64(complex, complexfloating):
 
     def __str__(self):
         return complex.__repr__(self)
+
+    def __int__(self):
+        # (NumPy's: the real part's int(), with its ComplexWarning)
+        import warnings
+
+        warnings.warn("Casting complex values to real discards the imaginary part", exceptions.ComplexWarning, stacklevel=2)
+        return int(self.real)
 
 
 True_ = bool_(True)

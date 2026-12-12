@@ -3834,7 +3834,7 @@ const bigRangeMethods: Record<string, (r: PyBigRange, ...a: any[]) => any> = {
   },
   index: (r, x) => {
     if (!rangeExactInt(x)) return rangeSearch(r, x, "index");
-    if (!bigRangeMethods.__contains__(r, x)) raise(T.ValueError, `${repr(x)} is not in range`);
+    if (!bigRangeMethods.__contains__(r, x)) raise(T.ValueError, "range.index(x): x not in range");
     return O.normBig((BigInt(x) - r.start) / r.step);
   },
   count: (r, x) => (rangeExactInt(x) ? (bigRangeMethods.__contains__(r, x) ? 1 : 0) : rangeSearch(r, x, "count")),
@@ -3867,7 +3867,7 @@ method(range, "__getitem__", (r: PyRange, k: any) => {
 });
 method(range, "index", (r: PyRange, x: any) => {
   if (!rangeExactInt(x)) return rangeSearch(r, x, "index");
-  if (!O.truth(range.$dict.get("__contains__")(r, x))) raise(T.ValueError, `${repr(x)} is not in range`);
+  if (!O.truth(range.$dict.get("__contains__")(r, x))) raise(T.ValueError, "range.index(x): x not in range");
   return (Number(x) - r.start) / r.step;
 });
 method(range, "count", (r: PyRange, x: any) => (rangeExactInt(x) ? (O.truth(range.$dict.get("__contains__")(r, x)) ? 1 : 0) : rangeSearch(r, x, "count")));

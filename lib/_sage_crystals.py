@@ -8,6 +8,7 @@ spanning forest in which the parent of b is e_i(b) for the smallest such
 i)."""
 
 from fractions import Fraction as _F
+import numbers as _numbers
 
 import _sage_lie as _lie
 from _sage_lie import CartanType, RootSystem_, _q, _out, _fs, _dot, _addv, _subv, _neg, _smul, _e, _data
@@ -183,21 +184,28 @@ class _FiniteWords:
         if self._letters is None:
             return True
         if self._ranks is None:
+            # (a complex letter, among the first 40, the ones Sage checks (a
+            # later one as before), never ranked as the integer it equals: in
+            # Sage 10.10's alphabet of at most 255 integers (words of bytes)
+            # one with no __int__ (any Python complex) is a TypeError; one
+            # with an __int__ equal to an integer is taken by it (a NumPy
+            # complex, a user's), or is its int()'s TypeError (CC(1)); a
+            # larger alphabet refuses it, complex(1) in {1..1000} too)
+            if checked and _complex_letter(letter):
+                if self._letters.stop - self._letters.start > 255:
+                    return False
+                if getattr(type(letter), "__int__", None) is None:
+                    raise TypeError("an integer is required")
+                if not _equal_member(letter, self._letters):
+                    return False
+                int(letter)
+                return True
             # (an integer alphabet 1..n: a letter equal to one of its integers,
             # as Sage's alphabet 10^18 takes 1.0, by its integer value: never a
             # scan of the range)
             i = _integer_value(letter)
             if i is not None:
                 return i in self._letters
-            if checked and _python_complex(letter):
-                # (a Python complex letter, never ranked as the integer it
-                # equals: in an alphabet of fewer than 256 integers any one
-                # is a TypeError, in a larger one not in the alphabet, as in
-                # Sage 10.10; only among the first 40 letters, the ones Sage
-                # checks, a later one compared by equality as before)
-                if self._letters.stop - self._letters.start < 256:
-                    raise TypeError("an integer is required")
-                return False
             # (no integer value found: compared with each integer, as Sage's
             # alphabet does, only for an alphabet small enough to compare)
             # (the range's size by its ends: len() overflows past 2^63)
@@ -212,11 +220,17 @@ class _FiniteWords:
         return self._letters.index(letter if i is None else i)
 
 
-def _python_complex(letter):
-    # (a complex, not a NumPy complex scalar: Sage takes one of those by its
-    # integer value)
-    return isinstance(letter, complex) and \
-        not any(c.__module__ == "numpy" and c.__name__ == "generic" for c in type(letter).__mro__)
+def _complex_letter(letter):
+    """Whether a letter is a complex number, whatever its imaginary part: a
+    numbers.Complex that isn't a numbers.Real (Python's complex, CC, NumPy's
+    complex types), or a CDF or ComplexField(p) element, by its own class
+    (a user's class of the same name is not one)."""
+    if isinstance(letter, _numbers.Complex) and not isinstance(letter, _numbers.Real):
+        return True
+    return any((c.__module__.rpartition(".")[2], c.__name__) in _COMPLEX_CLASSES for c in type(letter).__mro__)
+
+
+_COMPLEX_CLASSES = (("_sage_rdf", "ComplexDoubleElement"), ("_sage_real", "ComplexNumberMP"))
 
 
 def _equal_member(letter, letters):
