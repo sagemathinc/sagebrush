@@ -124,9 +124,10 @@ def binary(f, other, op, reflected=False, fill_value=None, axis="columns", level
     if level is not None:
         raise _unsupported("%s(level=) (a MultiIndex)" % owner)
     ax = _axis(axis)
-    if method and isinstance(other, np.ndarray) and other.ndim == 0:
+    if method and isinstance(other, np.ndarray) and other.ndim == 0 and other.dtype.kind in "biuf":
         # (a named method leaves a 0-d array to the array op, a numpy scalar of its own dtype there: strong, where
-        # an operator's (and a numpy number's) is its Python value)
+        # an operator's (and a numpy number's) is its Python value; a complex one, which no column holds, is its
+        # Python value as with the operators)
         other = A.Strong(other[()])
     # (a range or a tuple warns with the operators' wording, the named methods' too; a 0-d array is its value)
     other = A.operand(other, owner, False)
@@ -135,17 +136,19 @@ def binary(f, other, op, reflected=False, fill_value=None, axis="columns", level
         return _with_frame(f, other, op, reflected, fill_value, owner)
     if isinstance(other, Series):
         if ax == 0:
-            rows = None
-            if not f._pd_index.equals(other._pd_index) and not f._pd_index.is_unique:
-                # (pandas reindexes the frame to the rows' join: refused where its rows repeat, unless the join
-                # is the frame's own rows)
-                rows = _rows_join(f._pd_index, other._pd_index, owner)
-                if rows.tolist() != f._pd_index.tolist():
+            rows = f._pd_index.copy()
+            if not f._pd_index.equals(other._pd_index):
+                # (pandas reindexes the frame to the rows' join by its indexer: refused where its rows repeat, unless
+                # the join is the frame's own rows, each once in order)
+                joined, lidx, _ = CB.join_outer(f._pd_index, other._pd_index)
+                if lidx is not None and not f._pd_index.is_unique:
                     raise ValueError("cannot reindex on an axis with duplicate labels")
+                if lidx is not None:
+                    # (where the join takes the frame's rows whole, pandas leaves the frame, its own index too)
+                    rows = joined
             if not k:
                 # (no columns to carry the alignment: the rows are still the rows' outer join, as in pandas)
-                return _frame([], f._pd_columns.copy(),
-                              _rows_join(f._pd_index, other._pd_index, owner) if rows is None else f._pd_index.copy())
+                return _frame([], f._pd_columns.copy(), rows)
             return _apply(f, op, reflected, fill_value, [other] * k)
         _unique_columns(f, owner)
         if not other._pd_index.equals(f._pd_columns):
@@ -210,12 +213,10 @@ def _columns_at(f, labels):
 
 
 def _rows_join(a, b, owner):
-    # (the rows' outer join where no column carries them: a kept when equal; pandas' join of repeated labels)
+    # (the rows' outer join where no column carries them: a kept when equal, else pandas' join)
     if a.equals(b):
         return a.copy()
-    if a.is_unique and b.is_unique:
-        return CB.outer_join(a, b)
-    return CB.outer_join_repeated(a, b, owner)
+    return CB.join_outer(a, b)[0]
 
 
 def _with_frame(f, g, op, reflected, fill_value, owner):
@@ -242,8 +243,8 @@ def _with_frame(f, g, op, reflected, fill_value, owner):
         s = left._pd_arith(right, op, reflected, fill_value, method=fill_value is not None)
         cols.append(s._pd_col)
         index = s._pd_index
-    if index is None:
-        index = _rows_join(f._pd_index, g._pd_index, owner)
+    # (pandas' _align_frame gives the frame the rows' join, never the left one's own index in its place)
+    index = _rows_join(f._pd_index, g._pd_index, owner)
     return _frame(cols, labels, index)
 
 

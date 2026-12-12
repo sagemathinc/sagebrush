@@ -58,6 +58,14 @@ def _array_op_values(col, values, n):
     return column_from(values) if values else Column("object", [])
 
 
+def _array_fill(col, value):
+    # (pandas' fill_binop sets fill_value into the aligned arrays: a float one takes a bool or a string as numpy's
+    # setitem converts it, float('0') for '0', numpy's ValueError for one that isn't a number)
+    if col.dtype in FLOATS and isinstance(value, (bool, np.bool_, str)):
+        return float(value)
+    return value
+
+
 def _flex_args(name, level, axis):
     # (a named arithmetic method's level and axis: level= needs a MultiIndex; axis as pandas' _get_axis_number
     # takes it, None too)
@@ -423,8 +431,10 @@ class Series(object):
             right = column_from(right.copy() if isinstance(right, np.ndarray) else list(right))
         if fill_value is not None:
             lm, rm = left.isna().tolist(), right.isna().tolist()
-            left = RS.fill_positions(left, dict((p, fill_value) for p, (a, b) in enumerate(zip(lm, rm)) if a and not b))
-            right = RS.fill_positions(right, dict((p, fill_value) for p, (a, b) in enumerate(zip(lm, rm)) if b and not a))
+            lf = dict((p, _array_fill(left, fill_value)) for p, (a, b) in enumerate(zip(lm, rm)) if a and not b)
+            rf = dict((p, _array_fill(right, fill_value)) for p, (a, b) in enumerate(zip(lm, rm)) if b and not a)
+            left = RS.fill_positions(left, lf)
+            right = RS.fill_positions(right, rf)
         return Series._pd_new(R.compare(left, right, op, None), index, name)
 
     def __eq__(self, other):
@@ -514,30 +524,22 @@ class Series(object):
         name = self._pd_name if self._pd_name == other._pd_name else None
         if self._pd_index.equals(other._pd_index):
             return self._pd_col, other._pd_col, self._pd_index.copy(), name
-        if not self._pd_index.is_unique or not other._pd_index.is_unique:
-            raise _unsupported("%s of Series with other, repeated labels" % owner)
         from . import _pd_combine as CB
-        labels = CB.outer_join(self._pd_index, other._pd_index)
-        return self._pd_aligned(labels), other._pd_aligned(labels), labels, name
+        # (pandas' join with its indexers: each side's rows taken, missing where it has none; repeated labels too)
+        labels, lidx, ridx = CB.join_outer(self._pd_index, other._pd_index)
+        if lidx is None:
+            # (pandas' _reindex_indexer leaves this Series as it is, its own index too, where the join takes its rows
+            # whole: a bool index joined with an int one stays bool)
+            labels = self._pd_index.copy()
+        return self._pd_taken(lidx), other._pd_taken(ridx), labels, name
 
-    def _pd_aligned(self, labels):
-        """The column at labels (pandas' reindex for arithmetic): a float
-        column keeps its dtype (float32 too) with NaN at labels it hasn't;
-        others as _pd_reindex gives them."""
-        if self._pd_col.dtype not in FLOATS:
-            return self._pd_reindex(labels)._pd_col
-        positions = []
-        for lab in labels.tolist():
-            try:
-                positions.append(self._pd_index._pd_positions(lab))
-            except KeyError:
-                positions.append(None)
-        v = self._pd_col._pd_values
-        out = np.full(len(positions), np.nan, dtype=self._pd_col.dtype)
-        for k, p in enumerate(positions):
-            if p is not None:
-                out[k] = v[p]
-        return Column(self._pd_col.dtype, out)
+    def _pd_taken(self, positions):
+        """The column at positions (-1 for a missing value; None for all of
+        it, as it is), as pandas' _reindex_indexer takes it: a float column
+        keeps its dtype (float32 too), others as _pd_reindex gives them."""
+        if positions is None:
+            return self._pd_col
+        return self._pd_column_at(positions)
 
     def _pd_arith(self, other, op, reflected=False, fill_value=None, method=False):
         from . import _pd_arith as A
@@ -579,8 +581,10 @@ class Series(object):
         if fill_value is not None and isinstance(right, Column):
             # (fill_value where one side is missing and the other isn't, each column keeping its dtype)
             lm, rm = left.isna().tolist(), right.isna().tolist()
-            left = RS.fill_positions(left, dict((p, fill_value) for p, (a, b) in enumerate(zip(lm, rm)) if a and not b))
-            right = RS.fill_positions(right, dict((p, fill_value) for p, (a, b) in enumerate(zip(lm, rm)) if b and not a))
+            lf = dict((p, _array_fill(left, fill_value)) for p, (a, b) in enumerate(zip(lm, rm)) if a and not b)
+            rf = dict((p, _array_fill(right, fill_value)) for p, (a, b) in enumerate(zip(lm, rm)) if b and not a)
+            left = RS.fill_positions(left, lf)
+            right = RS.fill_positions(right, rf)
         elif fill_value is not None:
             if not isinstance(right, (list, tuple, range, np.ndarray)) and is_missing(right):
                 # (pandas: a missing scalar is replaced by fill_value, and this Series' own missing values stay)
@@ -765,7 +769,6 @@ class Series(object):
         return self._pd_take(positions)
 
     def _pd_reindex(self, index):
-        from . import _pd_category as CT
         positions = []
         for lab in index.tolist():
             try:
@@ -776,20 +779,24 @@ class Series(object):
             if isinstance(p, list):
                 raise ValueError("cannot reindex on an axis with duplicate labels")
             positions.append(p)
+        return Series._pd_new(self._pd_column_at(positions), index, self._pd_name)
+
+    def _pd_column_at(self, positions):
+        # (the column's values at positions, -1 a missing value)
+        from . import _pd_category as CT
         col = self._pd_col
         if isinstance(col, CT.CatColumn):
             # (a category stays one: its codes taken, -1 for a missing label)
             pos = np.asarray(positions, dtype=np.int64)
             codes = np.full(len(pos), -1, dtype=col._pd_codes.dtype)
             codes[pos >= 0] = col._pd_codes[pos[pos >= 0]]
-            return Series._pd_new(CT.CatColumn(col.dtype, codes), index, self._pd_name)
+            return CT.CatColumn(col.dtype, codes)
         if all(p >= 0 for p in positions):
             # (every label found: the values taken, the dtype kept (int8 stays int8), as pandas' reindex)
-            return Series._pd_new(col.take(positions), index, self._pd_name)
+            return col.take(positions)
         vals = [float("nan") if p < 0 else col.value(p) for p in positions]
         # (a float column keeps its dtype, NaN being one of its values: float32 stays float32, as pandas's)
-        return Series._pd_new(column_from(vals, col.dtype if col.dtype in FLOATS else None) if vals else col.take([]),
-                              index, self._pd_name)
+        return column_from(vals, col.dtype if col.dtype in FLOATS else None) if vals else col.take([])
 
     def _pd_select(self, positions, scalar):
         if scalar:

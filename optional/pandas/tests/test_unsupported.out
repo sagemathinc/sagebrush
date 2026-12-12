@@ -276,8 +276,6 @@
 !! NotImplementedError: pandas.Series.all(axis=, bool_only=, **kwargs) is not in Sagebrush's pandas 0.x subset
 == reach.take-kwargs
 !! NotImplementedError: pandas.Series.take(**kwargs) is not in Sagebrush's pandas 0.x subset
-== arith.repeated-labels
-!! NotImplementedError: pandas.Series.add of Series with other, repeated labels is not in Sagebrush's pandas 0.x subset
 == arith.with-frame
 !! NotImplementedError: pandas.DataFrame.radd with a Series whose labels aren't the frame's columns (pandas' added all-missing columns) is not in Sagebrush's pandas 0.x subset
 == arith.datetime
@@ -298,6 +296,8 @@
 !! NotImplementedError: pandas.Series.add of an object column is not in Sagebrush's pandas 0.x subset
 == arith.object-neg
 !! NotImplementedError: pandas.Series.__neg__ of an object column is not in Sagebrush's pandas 0.x subset
+== arith.empty-repeated-unsorted
+!! NotImplementedError: pandas: aligning with an empty index labels that repeat out of order (numpy's unstable argsort orders their rows) is not in Sagebrush's pandas 0.x subset
 == compare.repeated-columns
 !! NotImplementedError: pandas.DataFrame.eq of a frame with repeated column labels is not in Sagebrush's pandas 0.x subset
 == category.sort_values

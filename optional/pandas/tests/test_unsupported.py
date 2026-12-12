@@ -158,7 +158,6 @@ case("reach.series-all-bool-only", lambda: s.all(bool_only=True))
 case("reach.take-kwargs", lambda: s.take([0], is_copy=False))
 
 # Series arithmetic outside the subset
-case("arith.repeated-labels", lambda: pd.Series([1, 2], index=["a", "a"]) + pd.Series([10], index=["a"]))
 case("arith.with-frame", lambda: s + df)
 case("arith.datetime", lambda: sdt - sdt)
 case("arith.level", lambda: s.add(s, level=0))
@@ -169,6 +168,7 @@ case("arith.object-str", lambda: pd.Series(["a", "b"], dtype=object) + "x")
 case("arith.object-nan", lambda: pd.Series([1, np.nan], dtype=object) + 1)
 case("arith.with-object-series", lambda: s + pd.Series([1, None], dtype=object))
 case("arith.object-neg", lambda: -pd.Series([1, None], dtype=object))
+case("arith.empty-repeated-unsorted", lambda: pd.Series([], dtype="float64") + pd.Series([1, 2, 3], index=[1, 0, 1]))
 
 # the frame arithmetic whose added all-missing columns take pandas' block-dependent dtype, and comparisons outside
 # the subset

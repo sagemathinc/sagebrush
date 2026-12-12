@@ -3,7 +3,7 @@
 # alignment, a 0-d array in a frame's named method (a strong numpy scalar), zero-column frames with repeated rows,
 # the outer join's order of mixed and missing labels, a Series lined up with differently ordered columns, a frame's
 # divmod (pandas' self - (self // other) * other), a bool divisor of % and an Index operand (its dtype; fill_value
-# with a one-label Index). Each case prints the result and its dtypes.
+# with a one-label Index), and round 1 of its review (see that section). Each case prints the result and its dtypes.
 import operator
 import numpy as np
 import pandas as pd
@@ -232,3 +232,63 @@ for ax in (None, 0, "index", "rows", 1, "columns", [], 0.0):
 for m in ("add", "radd", "subtract", "rsub", "div", "rdiv", "multiply", "floordiv", "rpow", "mod"):
     case("series-frame-%s" % m, lambda m=m: getattr(S([1], index=["a"]), m)(D({"a": [2]})))
 case("series-frame-axis", lambda: S([1]).add(D({"a": [2]}), axis=1))
+
+# --- review round 1: a 0-d uint64 or complex array in a frame's named method; joins of repeated, mixed or missing
+# labels (zero-column frames, Series, a frame's rows against a Series or a frame); a bool index joined with an int
+# one; an empty left side's name; an object None label; fill_value False or '0' set into float arrays ---------------
+for v in (2, 2 ** 63):
+    for c in ([1.5, -2.0], [1, -3]):
+        for m in ("add", "rsub", "mul", "truediv", "floordiv", "mod", "pow"):
+            t("zerodim-uint64-%d-%s-%s" % (v, type(c[0]).__name__, m),
+              lambda v=v, c=c, m=m: getattr(D({"a": c}), m)(np.array(v, dtype="uint64")))
+t("zerodim-uint64-bool-truediv", lambda: D({"a": [True, False]}).truediv(np.array(2, dtype="uint64")))
+for m in ("add", "sub", "mul", "truediv", "pow"):
+    case("zerodim-complex-%s" % m, lambda m=m: getattr(D({"a": [1.5]}), m)(np.array(1j))["a"].tolist())
+idx("zero-col-mixed-repeated", lambda: D(index=["b", "b", 0]) + D(index=["a", 1]))
+idx("zero-col-nan-repeated", lambda: D(index=[np.nan, np.nan]) + D(index=[np.nan, 1.0]))
+idx("zero-col-none-str", lambda: D(index=I([1], dtype=object)) + D(index=I(["x", None, "x"], dtype=object)))
+idx("zero-col-none-int", lambda: D(index=I([2], dtype=object)) + D(index=I([None, None, 2], dtype=object)))
+idx("zero-col-bool-int", lambda: D(index=[False, True]) + D(index=[0, 0, 1]))
+idx("zero-col-bool-int-unique", lambda: D(index=[False, True]) + D(index=[0, 1, 2]))
+idx("zero-col-int-bool", lambda: D(index=[0, 0, 1]) + D(index=[False, True]))
+idx("zero-col-empty-unsorted", lambda: D(index=I([], dtype="int64")) + D(index=["b", 0, "a"]))
+idx("zero-col-empty-repeated-mixed", lambda: D(index=I([], dtype=object)) + D(index=["b", 0, "b"]))
+t("series-bool-int", lambda: S([1, 2], index=[False, True]) + S([10, 20, 30], index=[0, 1, 2]))
+t("series-int-object", lambda: S([1, 2], index=[3, 4]) + S([10], index=I([0], dtype=object)))
+t("series-repeated", lambda: S([1, 2], index=["a", "a"]) + S([10], index=["a"]))
+t("series-repeated-fill", lambda: S([1, 2, 3], index=[1, 1, 2]).add(S([10, 20], index=[1, 1]), fill_value=0))
+t("series-repeated-mixed", lambda: S([1.0, 2.0, 3.0], index=["x", 0, "x"]).sub(S([10], index=[0]), fill_value=1))
+t("series-repeated-missing", lambda: S([1, 2], index=[np.nan, np.nan]) + S([10, 20], index=[1.0, np.nan]))
+t("series-empty-repeated-sorted", lambda: S([], dtype="float64") + S([1, 2, 3], index=[0, 0, 1]))
+case("series-empty-repeated-unsortable", lambda: S([], dtype="float64", index=I([], dtype=object))
+     + S([1, 2, 3], index=["a", 0, 0]))
+for fill in (None, 0):
+    t("frame-repeated-rows-series-fill%s" % fill,
+      lambda fill=fill: D({"a": [1, 2]}, index=[1, 1]).add(S([10], index=[1]), axis=0, fill_value=fill))
+    case("frame-repeated-rows-str-fill%s" % fill,
+         lambda fill=fill: D({"a": [1, 2]}, index=["x", "x"]).add(S([10], index=[1]), axis=0, fill_value=fill))
+    case("frame-repeated-rows-other-fill%s" % fill,
+         lambda fill=fill: D({"a": [1, 2]}, index=[1, 1]).add(S([10], index=[2]), axis=0, fill_value=fill))
+    t("frame-series-repeated-fill%s" % fill,
+      lambda fill=fill: D({"a": [1, 2]}, index=[1, 2]).add(S([10, 20], index=[1, 1]), axis=0, fill_value=fill))
+    t("frame-frame-repeated-fill%s" % fill,
+      lambda fill=fill: D({"a": [1, 2]}, index=[1, 1]).add(D({"a": [10]}, index=[1]), fill_value=fill))
+t("frame-frame-bool-int", lambda: D({"a": [1, 2]}, index=[False, True]) + D({"a": [10, 20, 30]}, index=[0, 1, 2]))
+t("frame-bool-int-series", lambda: D({"a": [1, 2]}, index=[False, True]).add(S([10, 20, 30], index=[0, 1, 2]),
+                                                                              axis=0))
+empty_left = S([], dtype="int64", index=I([], dtype="int64", name="left"))
+case("empty-left-name", lambda: empty_left.add(S([1], index=I([2], name="right")), fill_value=0).index.name)
+idx("empty-left-unsorted", lambda: empty_left.add(S([1, 2], index=I([3, 2], name="right")), fill_value=0))
+idx("empty-right-name", lambda: S([1], index=I([2], name="left")).add(S([], dtype="int64", index=I([], dtype="int64",
+                                                                                                  name="right"))))
+t("object-none-label", lambda: S([1, 2], index=I([None, 1], dtype=object)).add(S([3], index=I([2], dtype=object)),
+                                                                              fill_value=0))
+idx("object-labels-kept", lambda: S([1], index=I(["a"], dtype=object)) + S([2], index=I(["b"], dtype=object)))
+fa, fb = D({"a": [1.0, np.nan]}), D({"a": [np.nan, 1.0]})
+for fill in (False, True, "0", "1.5", "x"):
+    for m in ("add", "floordiv", "mod", "rpow"):
+        t("fill-%r-frame-%s" % (fill, m), lambda fill=fill, m=m: getattr(fa, m)(fb, fill_value=fill))
+        t("fill-%r-array-%s" % (fill, m),
+          lambda fill=fill, m=m: getattr(fa, m)(np.array([[np.nan], [1.0]]), fill_value=fill))
+        t("fill-%r-series-%s" % (fill, m),
+          lambda fill=fill, m=m: getattr(fa["a"], m)(fb["a"], fill_value=fill))

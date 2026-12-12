@@ -272,12 +272,17 @@ def binary(col, right, op, reflected, owner, mask_zero=True):
             res_d = rd
         else:
             other_d = str(rv.dtype) if kind == "scalar" else rv.dtype
-            if kind == "scalar" and other_d not in ("bool",) + INTS + FLOATS:
+            if kind == "scalar" and other_d not in ("bool", "uint64") + INTS + FLOATS:
                 raise _unsupported("%s with a numpy %s" % (owner, other_d))
-            rcol = Column(other_d, np.full(n, rv, dtype=other_d)) if kind == "scalar" else rv
             res_d = "bool" if d == "bool" and other_d == "bool" else str(np.result_type(d, other_d))
+            if res_d == "uint64" and op == "truediv":
+                # (numpy's true division of unsigned integers runs in float64)
+                res_d = "float64"
             if res_d not in ("bool",) + INTS + FLOATS:
                 raise _unsupported("%s giving %s" % (owner, res_d))
+            # (a uint64 scalar, which no column holds, is cast to the result's dtype as numpy casts it)
+            rcol = (Column(res_d, np.full(n, rv, dtype=other_d).astype(res_d)) if other_d == "uint64"
+                    else Column(other_d, np.full(n, rv, dtype=other_d)) if kind == "scalar" else rv)
         x = col._pd_values.astype(res_d)
         y = rcol._pd_values.astype(res_d)
         # (the divisor's own dtype: pandas' % masks an integer zero divisor, not a bool one)
