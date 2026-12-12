@@ -700,7 +700,7 @@ export function createNotebook(root, opts = {}) {
     return {
       out: (text, isErr, kind) => appendText(box, text, isErr, kind),
       display: (b, md, result) => appendDisplay(box, b, md, result, !!k?.remote),
-      interact: (spec) => renderInteract(box, spec),
+      interact: (spec) => renderInteract(box, spec, !!k?.remote),
       clear: () => box.replaceChildren(),
       input: (prompt, reply) => askInput(box, prompt, reply, waiting),
     };
@@ -964,8 +964,8 @@ export function createNotebook(root, opts = {}) {
     clearInterval(it.timer);
     cell.interactRun = null;
   }
-  function renderInteract(box, spec) {
-    const it = { iid: spec.id, gen: generation(), name: spec.name, values: {}, setters: {}, ctls: {}, busy: false, dirty: false, buffer: null, waiters: [] };
+  function renderInteract(box, spec, remote = false) {
+    const it = { iid: spec.id, gen: generation(), name: spec.name, values: {}, setters: {}, ctls: {}, remote: !!remote, busy: false, dirty: false, buffer: null, waiters: [] };
     const el = h("div", "interact");
     el.setAttribute("role", "group");
     el.setAttribute("aria-label", `Controls of ${spec.name}`);
@@ -987,7 +987,8 @@ export function createNotebook(root, opts = {}) {
     if (!it) return;
     for (const [name, spec] of Object.entries(u.controls)) {
       const old = it.ctls[name];
-      if (!old?.isConnected || !spec || typeof spec !== "object") continue;
+      // (the control where it is, shown or not yet (a rerun's output held in its buffer until it is swapped in))
+      if (!old?.parentNode || !spec || typeof spec !== "object") continue;
       const w = h("div", "ctl");
       control(w, { ...spec, name }, it);
       old.replaceWith(w);
@@ -1005,8 +1006,10 @@ export function createNotebook(root, opts = {}) {
       form.appendChild(h("label", "", { textContent: c.label ?? "" }));
       const v = form.appendChild(h("div", "v"));
       if (c.kind === "html") {
+        // (a local kernel's HTML, sanitized, as its other HTML output is; a remote kernel's as text, never markup)
         const d = v.appendChild(h("div", "html"));
-        d.innerHTML = safeHtml(String(c.value ?? ""), { remote: false, pixels: null });
+        if (it.remote) d.textContent = String(c.value ?? "");
+        else d.innerHTML = safeHtml(String(c.value ?? ""), { remote: false, pixels: null });
         return;
       }
       const lo = Number(c.min) || 0, hi = Number(c.max), x = Number(c.value) || 0;
@@ -1019,7 +1022,7 @@ export function createNotebook(root, opts = {}) {
       if (c.label) bar.setAttribute("aria-label", String(c.label));
       const fill = bar.appendChild(h("div", "fill"));
       fill.style[c.vertical ? "height" : "width"] = (frac * 100).toFixed(2) + "%";
-      if (c.color && /^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,20})$/.test(String(c.color))) fill.style.background = String(c.color);
+      if (c.color && /^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,20}|(rgb|rgba|hsl|hsla)\([0-9.,%\s]+\))$/.test(String(c.color))) fill.style.background = String(c.color);
       return;
     }
     form.appendChild(h("label", "", { htmlFor: id, textContent: c.label }));
@@ -1166,7 +1169,7 @@ export function createNotebook(root, opts = {}) {
       },
       out: (text, isErr) => appendText(box(), text, isErr),
       display: (b, md) => appendDisplay(box(), b, md, false, !!ik?.remote),
-      interact: (spec) => renderInteract(box(), spec),
+      interact: (spec) => renderInteract(box(), spec, !!ik?.remote),
       clear: () => box().replaceChildren(),
       input: (prompt, reply) => askInput(box(), prompt, reply),
       done(ms, info) {

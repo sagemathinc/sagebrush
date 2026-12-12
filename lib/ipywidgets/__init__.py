@@ -55,7 +55,75 @@ def _abbrev(name, default, initial=None):
 
 
 def interact(f=None, **controls):
-    return _interact.interact(f, _abbrev=_abbrev, **controls)
+    if f is None:
+        return lambda g: interact(g, **controls)
+    # (widgets given for parameters (interact(f, x=slider) or def f(x=slider)): the same widget as the control, both
+    # ways: moving the control sets the widget's value; setting it from Python moves the control and runs f again)
+    import functools
+    import inspect
+    given = {}
+    try:
+        for n, prm in inspect.signature(f).parameters.items():
+            if isinstance(prm.default, _Widget):
+                given[n] = prm.default
+    except (TypeError, ValueError):
+        pass
+    for n, d in controls.items():
+        if isinstance(d, _Widget):
+            given[n] = d
+    if not given:
+        return _interact.interact(f, _abbrev=_abbrev, **controls)
+    iid = _interact._next[0] + 1
+    last, current, busy = {}, {}, [False]
+
+    @functools.wraps(f)
+    def g(*args, **kw):
+        busy[0] = True
+        try:
+            for n, w in given.items():
+                if n not in kw:
+                    continue
+                if not (n in last and kw[n] == last[n]):
+                    last[n] = kw[n]
+                    object.__setattr__(w, "_from_page", True)
+                    try:
+                        w.value = kw[n]
+                    finally:
+                        object.__setattr__(w, "_from_page", False)
+                kw[n] = w.value
+        finally:
+            busy[0] = False
+        current.clear()
+        current.update(kw)
+        return f(*args, **kw)
+
+    def rerun(change):
+        if busy[0] or not current:
+            return
+        import builtins
+        host = getattr(builtins, "__pyjs_host__", None)
+        kw = dict(current)
+        for n, w in given.items():
+            kw[n] = w.value
+        current.update(kw)
+        if host is not None:
+            host("target", iid)
+        try:
+            result = f(**kw)
+            if result is not None:
+                print(result)
+        except Exception as err:
+            import traceback
+            traceback.print_exception(err)
+        finally:
+            if host is not None:
+                host("target", None)
+
+    for n, w in given.items():
+        w._view(iid, n, last)
+        w.observe(rerun, names="value")
+    _interact.interact(g, _abbrev=_abbrev, **controls)
+    return f
 
 
 interact_manual = interact
@@ -76,8 +144,27 @@ class interactive:
 
 
 # (the attributes whose change, from Python, redraws a widget's control where it is shown)
-_LIVE = {"description", "min", "max", "step", "options", "labels", "values", "disabled", "bar_style", "style",
+_LIVE = {"description", "min", "max", "step", "disabled", "bar_style", "style",
          "orientation", "readout", "placeholder", "icon", "button_style", "tooltip", "layout"}
+
+
+class TraitError(ValueError):
+    """A widget's attribute given a value it can't take (as ipywidgets' traitlets.TraitError)."""
+
+
+def _finite(x):
+    # (JSON has no inf or nan: such a number is sent as null, the page's control keeping its own bounds)
+    import math
+    if isinstance(x, float) and not math.isfinite(x):
+        return None
+    if isinstance(x, dict):
+        return {k: _finite(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_finite(v) for v in x]
+    return x
+
+
+_MAX_VIEWS = 16  # (the latest places a widget is shown; older ones, if still there, aren't redrawn)
 
 
 class _Widget:
@@ -85,31 +172,54 @@ class _Widget:
     _display_only = False
 
     def __init__(self, value=None, description="", **kw):
-        self._views = []  # where it is shown: (the interact's id, its control's name)
-        self._value, self.description, self.kw = value, description, kw
+        object.__setattr__(self, "_views", [])  # where it is shown: [iid, control name, the interact's page values]
+        self._value = self._coerce(value)
+        self.description, self.kw = description, kw
         self._observers = []
         self._linked = []  # interactive_output()s using this widget
 
+    def _coerce(self, v):
+        """The value as this widget keeps it (types, bounds): each kind's own."""
+        return v
+
     def __setattr__(self, name, v):
         object.__setattr__(self, name, v)
+        if name in ("min", "max") and "_value" in self.__dict__:
+            # (new bounds: the value clipped into them, as ipywidgets does; a change seen as one)
+            self.value = self._value
         if name in _LIVE and self.__dict__.get("_views"):
             self._push()
 
-    def _push(self):
-        """Redraw this widget's control wherever it is shown, as it is now."""
+    def _view(self, iid, name, last):
+        self._views.append((iid, name, last))
+        del self._views[:-_MAX_VIEWS]
+
+    def _push(self, exclude=None):
+        """Redraw this widget's control wherever it is shown (but `exclude`, a view), as it is now."""
         import builtins
         import json
         host = getattr(builtins, "__pyjs_host__", None)
         if host is None:
             return
-        for iid, name in list(self._views):
+        for iid, name, last in list(self._views):
+            if (iid, name) == exclude:
+                continue
             c = self._control()
             if c.label is None:
                 c.label = self.description or ""
             spec = c.spec()
             spec["name"] = name
             spec["label"] = c.label
-            host("update", json.dumps({"id": iid, "controls": {name: spec}}))
+            # (the interact converts the page's values with this control from now on: new options, new bounds)
+            it = _interact._interacts.get(iid)
+            if it is not None and name in it.controls:
+                it.controls[name] = c
+            # (what the page will now hold for it, so that a later event of its group with the same value is no change)
+            try:
+                last[name] = c.convert(spec.get("value")) if hasattr(c, "convert") else spec.get("value")
+            except Exception:
+                last.pop(name, None)
+            host("update", json.dumps(_finite({"id": iid, "controls": {name: spec}})))
 
     @property
     def value(self):
@@ -118,8 +228,9 @@ class _Widget:
     @value.setter
     def value(self, v):
         old = self._value
+        v = self._coerce(v)
         self._value = v
-        if old != v:
+        if old != v or (v != v and old == old):
             # (set from Python, not by its own control on the page: its control redrawn where it is shown)
             if not self.__dict__.get("_from_page"):
                 self._push()
@@ -181,12 +292,28 @@ def _show(widgets):
             if o not in linked:
                 linked.append(o)
     first = [True]
+    # (the controls' values the page holds, as the function gets them: an event carries every control's, and only the
+    # ones that differ from these were changed on the page; the others may be stale, Python having set them since)
+    last = {}
+    # (where these are shown: registered before the first run, which may already change them (interactive_output))
+    iid = _interact._next[0] + 1
+    for name, w, c in names:
+        w._view(iid, name, last)
 
     def widgets_changed(**values):
         changed = []
+        # (what the page held when it sent this event: a handler run below may set another control, which isn't a
+        # change of the page's)
+        before = dict(last)
         for name, w, c in names:
             if name not in values or w._display_only:
                 continue
+            if first[0]:
+                last[name] = values[name]
+                continue
+            if name in before and values[name] == before[name]:
+                continue
+            last[name] = values[name]
             changed.append(w)
             if isinstance(w, Button):
                 if values[name] > w._value:
@@ -194,12 +321,17 @@ def _show(widgets):
                     for handler in list(w._clicks):
                         handler(w)
             else:
-                # (moved on the page: its own control already shows it)
+                # (moved on the page: its own control already shows it; its other views redrawn; and if a handler
+                # corrected the value, the correction drawn here too)
                 object.__setattr__(w, "_from_page", True)
                 try:
                     w.value = values[name]
                 finally:
                     object.__setattr__(w, "_from_page", False)
+                if w.value != values[name]:
+                    w._push()
+                else:
+                    w._push(exclude=(iid, name))
         if first[0]:
             first[0] = False
             for o in linked:
@@ -208,10 +340,6 @@ def _show(widgets):
             _report(changed)
 
     _interact.interact(widgets_changed, **controls)
-    # (where each is now shown: the interact just drawn, under its control's name)
-    iid = _interact._next[0]
-    for name, w, c in names:
-        w._views.append((iid, name))
 
 
 def _report(widgets):
@@ -233,29 +361,48 @@ def _report(widgets):
         host("changed_names", json.dumps(found))
 
 
+def _clip(x, lo, hi):
+    # (into [lo, hi]; nan kept, as ipywidgets keeps it)
+    if x != x:
+        return x
+    return lo if x < lo else hi if x > hi else x
+
+
 class IntSlider(_Widget):
+    _num = int
+
     def __init__(self, value=0, min=0, max=100, step=1, description="", **kw):
         # (as ipywidgets: max is at least min, and the value is clipped to them)
         max = max if max >= min else min
-        super().__init__(value if min <= value <= max else min if value < min else max, description)
         self.min, self.max, self.step = min, max, step
+        super().__init__(value, description, **kw)
+
+    def _coerce(self, v):
+        if self._num is int:
+            v = int(v)
+        else:
+            v = float(v)
+        return _clip(v, self._num(self.min), self._num(self.max))
 
     def _control(self):
-        return _interact._Slider(int(self.min), int(self.max), int(self.step), int(self.value), label=self.description or None)
+        return _interact._Slider(self._num(self.min), self._num(self.max), self._num(self.step), self._num(self.value), label=self.description or None)
 
 
 class FloatSlider(IntSlider):
-    def __init__(self, value=0.0, min=0.0, max=10.0, step=0.1, description="", **kw):
-        super().__init__(value, min, max, step, description)
+    _num = float
 
-    def _control(self):
-        return _interact._Slider(float(self.min), float(self.max), float(self.step), float(self.value), label=self.description or None)
+    def __init__(self, value=0.0, min=0.0, max=100.0, step=0.1, description="", **kw):
+        super().__init__(value, min, max, step, description, **kw)
 
 
 class IntRangeSlider(IntSlider):
     def __init__(self, value=(25, 75), min=0, max=100, step=1, description="", **kw):
-        _Widget.__init__(self, tuple(value), description)
         self.min, self.max, self.step = min, max, step
+        _Widget.__init__(self, tuple(value), description, **kw)
+
+    def _coerce(self, v):
+        lo, hi = (_clip(self._num(x), self._num(self.min), self._num(self.max)) for x in v)
+        return (lo, hi) if lo <= hi else (hi, lo)
 
     def _control(self):
         return _interact._RangeSlider(self.min, self.max, self.step, self.value, label=self.description or None)
@@ -268,10 +415,34 @@ class Dropdown(_Widget):
     _buttons = False
 
     def __init__(self, options=(), value=None, description="", **kw):
+        self._set_options(options)
+        super().__init__(value if value is not None else (self.values[0] if self.values else None), description, **kw)
+
+    def _set_options(self, options):
         opts = list(options.items()) if isinstance(options, dict) else list(options)
-        self.labels = [o[0] if isinstance(o, tuple) else str(o) for o in opts]
-        self.values = [o[1] if isinstance(o, tuple) else o for o in opts]
-        super().__init__(value if value is not None else (self.values[0] if self.values else None), description)
+        object.__setattr__(self, "_options", options)
+        object.__setattr__(self, "labels", [o[0] if isinstance(o, tuple) else str(o) for o in opts])
+        object.__setattr__(self, "values", [o[1] if isinstance(o, tuple) else o for o in opts])
+
+    @property
+    def options(self):
+        return self._options
+
+    @options.setter
+    def options(self, options):
+        # (new options: the value the first of them, as ipywidgets selects it; the control redrawn)
+        self._set_options(options)
+        self.value = self.values[0] if self.values else None
+        if self.__dict__.get("_views"):
+            self._push()
+
+    @property
+    def label(self):
+        return self.labels[self.values.index(self.value)] if self.value in self.values else None
+
+    @property
+    def index(self):
+        return self.values.index(self.value) if self.value in self.values else None
 
     def _control(self):
         c = _interact._Selector(self.values, label=self.description or None, default=self.value, buttons=self._buttons)
@@ -354,24 +525,86 @@ class HTML(Label):
 HTMLMath = HTML
 
 
+class _Style:
+    """A widget's style (style.bar_color, style.description_width, ...): attributes, or a dict given whole; a change
+    redraws the widget's control."""
+
+    def __init__(self, owner, values=None):
+        object.__setattr__(self, "_owner", owner)
+        object.__setattr__(self, "_values", dict(values or {}))
+
+    def __getattr__(self, name):
+        try:
+            return self.__dict__["_values"][name]
+        except KeyError:
+            raise AttributeError(name) from None
+
+    def __setattr__(self, name, v):
+        self._values[name] = v
+        if self._owner.__dict__.get("_views"):
+            self._owner._push()
+
+    def get(self, name, default=None):
+        return self._values.get(name, default)
+
+    def keys(self):
+        return self._values.keys()
+
+    def __repr__(self):
+        return "%s(%s)" % (type(self).__name__, ", ".join("%s=%r" % kv for kv in self._values.items()))
+
+
+ProgressStyle = SliderStyle = DescriptionStyle = ButtonStyle = _Style
+
+
+_BAR_STYLES = ("success", "info", "warning", "danger", "")
+
+
 class IntProgress(_Widget):
     """A progress bar: setting .value from Python (in a loop, as the cell runs) moves it."""
     _display_only = True
+    _num = int
 
     def __init__(self, value=0, min=0, max=100, description="", bar_style="", orientation="horizontal", style=None, **kw):
+        if min > max:
+            raise TraitError("setting min > max")
+        self.min, self.max = min, max
+        self.bar_style, self.orientation = bar_style, orientation
+        self.style = style
         super().__init__(value, description, **kw)
-        self.min, self.max, self.bar_style, self.orientation = min, max, bar_style, orientation
-        self.style = dict(style or {})
+
+    def __setattr__(self, name, v):
+        # (as ipywidgets: bar_style and orientation are their own words, any case; style a dict or a style object)
+        if name == "bar_style":
+            v = "" if v is None else str(v).lower()
+            if v not in _BAR_STYLES:
+                raise TraitError("bar_style must be one of %r, not %r" % (_BAR_STYLES, v))
+        elif name == "orientation":
+            v = str(v).lower()
+            if v not in ("horizontal", "vertical"):
+                raise TraitError("orientation must be 'horizontal' or 'vertical', not %r" % v)
+        elif name == "style" and not isinstance(v, _Style):
+            v = _Style(self, v if isinstance(v, dict) else getattr(v, "_values", {}))
+        elif name in ("min", "max") and "min" in self.__dict__ and "max" in self.__dict__:
+            lo, hi = (v, self.max) if name == "min" else (self.min, v)
+            if lo > hi:
+                raise TraitError("setting min > max")
+        _Widget.__setattr__(self, name, v)
+
+    def _coerce(self, v):
+        return _clip(self._num(v), self._num(self.min), self._num(self.max))
 
     def _control(self):
-        color = self.style.get("bar_color") if isinstance(self.style, dict) else getattr(self.style, "bar_color", None)
+        color = self.style.get("bar_color")
         return _Shown({"kind": "progress", "value": float(self.value), "min": float(self.min), "max": float(self.max),
-                       "bar_style": str(self.bar_style or ""), "color": str(color) if color else "",
+                       "bar_style": self.bar_style, "color": str(color) if color else "",
                        "vertical": self.orientation == "vertical"}, label=self.description or None)
 
 
 class FloatProgress(IntProgress):
-    def __init__(self, value=0.0, min=0.0, max=10.0, description="", **kw):
+    _num = float
+
+    def __init__(self, value=0.0, min=0.0, max=100.0, description="", **kw):
         super().__init__(value, min, max, description, **kw)
 Textarea = Text
 BoundedIntText = IntText
@@ -392,7 +625,10 @@ class Button(_Widget):
             self._clicks.append(f)
 
     def _control(self):
-        return _interact.button(self.description or "Button")
+        # (the clicks so far: a redraw keeps counting from them, so no click is lost)
+        c = _interact.button(self.description or "Button")
+        c.default = self._value
+        return c
 
     def __repr__(self):
         return "Button(description=%r)" % self.description

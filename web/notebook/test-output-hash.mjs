@@ -15,6 +15,7 @@
 //   9. A display's metadata counts: the same PNG shown at two sizes, two hashes.
 //  10. Each part of the encoding keeps a pair apart: escaped text, the stream in a run's key, the target, a run's end.
 //  11. An empty chunk is nothing written; metadata {} is none.
+//  12. A widget's redraws: each control's last one in a run counts (5 and 7 apart), not how many came before.
 //   bun web/notebook/test-output-hash.mjs
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -116,6 +117,14 @@ try {
   sends = null;
   check(J(drawn) === J([["x", false]]), "11. empty stdout and stderr chunks: not given to the sink", drawn);
   check((await as([{ display: png, metadata: {} }])).out === (await as([{ display: png }])).out, "11. a display with metadata {}: as one with none");
+  // 12. widgets' redraws (lib/ipywidgets update): a run whose progress bar ends at 5 and one ending at 7 hash apart; a
+  //     run with no redraw apart from both; the redraws' count and order (coalescing's timing) don't count, only each
+  //     control's last
+  const bar = (v) => ({ update: { id: 3, controls: { _w0: { kind: "progress", value: v, min: 0, max: 10 } } } });
+  const at5 = (await as([bar(5)])).out, at7 = (await as([bar(7)])).out, none = (await as([])).out;
+  const via = (await as([bar(1), bar(3), bar(5)])).out;
+  check(at5 !== at7 && at5 !== none && at7 !== none, "12. runs ending on different widget states hash apart, and apart from a run with none", [at5, at7, none]);
+  check(via === at5, "12. only each control's last redraw counts, not how many came before it", [via, at5]);
   k.close();
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
