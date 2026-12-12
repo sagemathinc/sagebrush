@@ -9,6 +9,7 @@ import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, QUITTERS, matlabQui
 import { magmaToPython, magmaIsIncomplete, MagmaSyntaxError, magmaSyntaxMessage } from "./magma";
 import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage, matlabIsIncomplete } from "./matlab";
 import { getattr } from "./runtime/object";
+import { clearPress } from "./prompt-press";
 import { rillCellSource, rillIsIncomplete, rillQuit } from "./rill";
 import type { ReplMode } from "./modes";
 
@@ -97,9 +98,15 @@ export class PromptSession {
           throw e;
         }
       });
+      // (a Ctrl-C the input never saw, pressed during a call that doesn't poll, ends with it: not raised in the
+      // session's own code after it, these hooks and the flush below, which would leave its files' buffers to be
+      // written later, over what the next input writes)
+      clearPress(R.INTR);
       this.io.guarded(() => R.loader.exec("import sys as _s\n" + MAGIC_POST, this.host, "exec", "<autoreload>"));
     }
-    // (Python's file flushes are Python code too, and may not return: still busy)
+    // (Python's file flushes are Python code too, and may not return: still busy; a press the input never saw isn't
+    // theirs, above)
+    clearPress(R.INTR);
     this.io.flushFiles();
     R.stdout.flush();
     R.stderr.flush();

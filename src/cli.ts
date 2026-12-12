@@ -36,7 +36,7 @@ import { isRFile, rillBanner, rillRefusal, rillShowsFigures, rillSource } from "
 import { sprigRefusal, sprigSource } from "./sprig";
 import type { ReplMode } from "./modes";
 import { PromptSession, type StepResult } from "./repl-step";
-import { PressGate, PRESS_GRACE } from "./prompt-press";
+import { clearPress, PressGate, PRESS_GRACE } from "./prompt-press";
 import { hostLiveData } from "./live-data-node";
 
 // __pyjs_compile_magma__: Magma for one Python driver, `sagebrush latex run` (src/magma-builtin.ts)
@@ -1265,6 +1265,11 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
     const source = readStdin();
     code = source === null ? 1 : guarded(() => R.loader.exec(source, main, "exec", "<stdin>", opts()));
   }
+  // (at the prompt's worker, a Ctrl-C the program before the prompt never saw, pressed during its last call that
+  // doesn't poll (-i), ends with it, as an input's does (PressGate.inputEnded): not raised in the flush below, which
+  // would leave its files' buffers to be written later, over what the prompt's inputs write, nor in the session's
+  // own start, which would lose exit())
+  if (promptHost) clearPress(R.INTR);
   flushFiles();
   R.stdout.flush();
   R.stderr.flush();
