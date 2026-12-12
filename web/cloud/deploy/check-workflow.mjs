@@ -225,6 +225,30 @@ export const d1StepLines = (mode) => [
 // no action (no uses:), no checkout, no secret, no environment; and its one step reads cloud-dev.yml's runs and makes
 // exactly one dispatch: cloud-dev.yml on master, mode deploy, tick true, nothing else.
 export const TICK_DISPATCH = 'gh workflow run cloud-dev.yml --repo "$GITHUB_REPOSITORY" --ref master -f mode=deploy -f tick=true';
+// (the tick's one step script, verbatim (#5784): its yield to every active status, read twice, is the fix of #5685's
+// Codex finding, so no edit to it passes the lint unreviewed; a change here is a change of this constant too)
+export const TICK_SCRIPT = `set -euo pipefail
+# (cloud-dev.yml's runs in every active status, by total_count: a page of all runs can hide an active one)
+active() {
+  n=0
+  for s in queued in_progress waiting requested pending; do
+    c=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cloud-dev.yml/runs?status=$s&per_page=1" --jq .total_count)
+    [[ "$c" =~ ^[0-9]+$ ]] || { echo "::error::cloud-dev.yml's $s runs read as '$c'"; exit 1; }
+    n=$((n + c))
+  done
+}
+active
+if [ "$n" != 0 ]; then echo "::notice::$n run(s) of cloud-dev.yml queued or running: this tick yields"; exit 0; fi
+# (again, right before the dispatch: the window left is these seconds)
+active
+if [ "$n" != 0 ]; then echo "::notice::$n run(s) of cloud-dev.yml queued or running: this tick yields"; exit 0; fi
+gh workflow run cloud-dev.yml --repo "$GITHUB_REPOSITORY" --ref master -f mode=deploy -f tick=true
+`;
+export const TICK_CONCURRENCY = "\nconcurrency:\n  group: cloud-dev-tick\n  cancel-in-progress: true\n";
+// (the whole jobs: section, verbatim: what runs the script is pinned too (no shell:, env, container, defaults or other
+// step), the security review of #5826)
+export const TICK_JOBS = "jobs:\n  tick:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    permissions:\n      actions: write\n    steps:\n      - name: a cycle, unless one is queued or running\n        env:\n          GH_TOKEN: ${{ github.token }}\n        run: |\n" + TICK_SCRIPT.split("\n").map((l) => (l ? `          ${l}` : l)).join("\n");
+export const TICK_TOP_KEYS = ["name", "on", "permissions", "concurrency", "jobs"];
 export function checkTick(text, { enabled = false } = {}) {
   const problems = [];
   const fail = (m) => problems.push(m);
@@ -237,6 +261,8 @@ export function checkTick(text, { enabled = false } = {}) {
   if (!scheduled && enabled === true) fail("the switch is on (web/cloud/deploy/auto-dev.config.json), but the schedule is off");
   if (triggers.some((t) => t !== "schedule")) fail(`a trigger besides the schedule: ${triggers.join(", ")}`);
   if (!/\npermissions: \{\}\n/.test(code)) fail("the workflow's permissions aren't {}");
+  // (its own group, never the deploy's lock cloud-dev: it reads the queue from outside it, Codex #5685 narrow item 3)
+  if (!code.includes(TICK_CONCURRENCY) || (code.match(/^concurrency:/gm) ?? []).length !== 1 || /^[ \t]+concurrency:/m.test(code)) fail("its concurrency isn't exactly group cloud-dev-tick, cancel-in-progress: true (never the deploy's lock cloud-dev)");
   const jobs = code.split("\njobs:\n")[1] ?? "";
   const names = [...jobs.matchAll(/^ {2}([a-z][a-z0-9-]*):\n/gm)].map((m) => m[1]);
   if (names.join() !== "tick") fail(`its jobs aren't exactly tick: ${names.join(", ") || "none"}`);
@@ -252,6 +278,22 @@ export function checkTick(text, { enabled = false } = {}) {
   if (dispatches.length !== 1 || dispatches[0].trim() !== TICK_DISPATCH) fail(`the dispatch isn't exactly once, as the whole line: ${TICK_DISPATCH} (${JSON.stringify(dispatches.map((l) => l.trim()))})`);
   if ((code.match(/gh workflow run/g) ?? []).length !== 1 || /gh api [^\n]*(?:-X|--method)\b/.test(code) || /\bgh (?:run|pr|issue|release|secret|variable|repo)\b/.test(code)) fail("a gh call besides reading cloud-dev.yml's runs and the one dispatch");
   if (!code.includes('gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cloud-dev.yml/runs?status=$s&per_page=1" --jq .total_count') || !/for s in queued in_progress waiting requested pending; do/.test(code)) fail("tick doesn't read cloud-dev.yml's runs in every active status (queued in_progress waiting requested pending) before it dispatches");
+  // (top-level keys: only these; no env:, defaults: or anything else around the job)
+  // (every line at column 0 that isn't blank or a comment, not only the ones a key pattern finds: a quoted or spaced
+  // key, "? ", "<<:", "---" or a flow mapping is refused, the security review's round 2)
+  const col0 = text.split("\n").filter((l) => l !== "" && !/^\s/.test(l) && !l.startsWith("#"));
+  const top = col0.map((l) => /^(name|on|permissions|concurrency|jobs):(?: |$)/.exec(l)?.[1] ?? null);
+  if (top.includes(null) || new Set(top).size !== top.length) fail(`its top-level keys aren't only ${TICK_TOP_KEYS.join(", ")}, each once, each a plain key: ${JSON.stringify(col0)}`);
+  // (the jobs: section, whole and verbatim, comments included)
+  const jobsText = text.includes("\njobs:\n") ? "jobs:\n" + text.split("\njobs:\n")[1] : null;
+  if (jobsText === null || jobsText.replace(/\n*$/, "\n") !== TICK_JOBS.replace(/\n*$/, "\n")) fail("its jobs: section isn't exactly TICK_JOBS (check-workflow.mjs), verbatim");
+  // (the step script, whole and verbatim: one step, its run block exactly TICK_SCRIPT)
+  // (from the text itself, comments included: the script's own comments are part of it)
+  const rawJobs = text.split("\njobs:\n")[1] ?? "";
+  const steps = (rawJobs.match(/^ {6}- /gm) ?? []).length;
+  const run = /\n {8}run: \|\n((?: {10}.*\n|\n)+)/.exec("\n" + rawJobs)?.[1];
+  const script = run === undefined ? null : run.replace(/\n+$/, "\n").split("\n").map((l) => l.slice(10)).join("\n");
+  if (steps !== 1 || script !== TICK_SCRIPT) fail(`tick isn't exactly one step whose script is TICK_SCRIPT (check-workflow.mjs), verbatim (${steps} steps)`);
   return problems;
 }
 
