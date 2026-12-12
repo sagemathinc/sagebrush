@@ -406,6 +406,8 @@ export class WorkerKernel {
         if (m.clear) { hashEvent(r, `${at}clear`); hashAdd(r.hOld, `${at}clear`); }
       }
       if (m.start) p.start?.();
+      // (a widget changed from Python: its drawn controls redrawn, wherever they are: the page's interactUpdate)
+      if (m.update) this.interactUpdate?.(m.update);
       // output of an @interact's function goes to that interact's area
       const dest = m.target != null ? this.targetSink(m.target) : p;
       // input(): the worker waits on m.buffer for a line (web/worker.ts's stdin);

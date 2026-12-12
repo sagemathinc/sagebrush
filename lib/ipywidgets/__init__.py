@@ -21,8 +21,9 @@ appears under the controls.
     out = interactive_output(f, {"n": n})
     VBox([n])
 
-This is not the full widget protocol: setting .value from Python does not
-move a control already drawn, and there is no jslink or Layout.
+Setting a widget's value (or its description, bounds or options) from Python
+redraws its control wherever it is shown, as the cell runs: a progress bar
+filled in a loop moves as it runs.
 """
 
 import _interact
@@ -74,11 +75,41 @@ class interactive:
         return "interactive(%s)" % getattr(self.f, "__name__", "f")
 
 
+# (the attributes whose change, from Python, redraws a widget's control where it is shown)
+_LIVE = {"description", "min", "max", "step", "options", "labels", "values", "disabled", "bar_style", "style",
+         "orientation", "readout", "placeholder", "icon", "button_style", "tooltip", "layout"}
+
+
 class _Widget:
+    # (a widget the page only shows (a progress bar, a label): its control's value is never taken from the page)
+    _display_only = False
+
     def __init__(self, value=None, description="", **kw):
+        self._views = []  # where it is shown: (the interact's id, its control's name)
         self._value, self.description, self.kw = value, description, kw
         self._observers = []
         self._linked = []  # interactive_output()s using this widget
+
+    def __setattr__(self, name, v):
+        object.__setattr__(self, name, v)
+        if name in _LIVE and self.__dict__.get("_views"):
+            self._push()
+
+    def _push(self):
+        """Redraw this widget's control wherever it is shown, as it is now."""
+        import builtins
+        import json
+        host = getattr(builtins, "__pyjs_host__", None)
+        if host is None:
+            return
+        for iid, name in list(self._views):
+            c = self._control()
+            if c.label is None:
+                c.label = self.description or ""
+            spec = c.spec()
+            spec["name"] = name
+            spec["label"] = c.label
+            host("update", json.dumps({"id": iid, "controls": {name: spec}}))
 
     @property
     def value(self):
@@ -89,6 +120,9 @@ class _Widget:
         old = self._value
         self._value = v
         if old != v:
+            # (set from Python, not by its own control on the page: its control redrawn where it is shown)
+            if not self.__dict__.get("_from_page"):
+                self._push()
             change = {"name": "value", "old": old, "new": v, "owner": self, "type": "change"}
             for handler, names in list(self._observers):
                 if names is None or "value" in names:
@@ -151,7 +185,7 @@ def _show(widgets):
     def widgets_changed(**values):
         changed = []
         for name, w, c in names:
-            if name not in values:
+            if name not in values or w._display_only:
                 continue
             changed.append(w)
             if isinstance(w, Button):
@@ -160,7 +194,12 @@ def _show(widgets):
                     for handler in list(w._clicks):
                         handler(w)
             else:
-                w.value = values[name]
+                # (moved on the page: its own control already shows it)
+                object.__setattr__(w, "_from_page", True)
+                try:
+                    w.value = values[name]
+                finally:
+                    object.__setattr__(w, "_from_page", False)
         if first[0]:
             first[0] = False
             for o in linked:
@@ -169,6 +208,10 @@ def _show(widgets):
             _report(changed)
 
     _interact.interact(widgets_changed, **controls)
+    # (where each is now shown: the interact just drawn, under its control's name)
+    iid = _interact._next[0]
+    for name, w, c in names:
+        w._views.append((iid, name))
 
 
 def _report(widgets):
@@ -280,12 +323,56 @@ class ColorPicker(_Widget):
         return _interact._ColorSelector(self.value, label=self.description or None)
 
 
+class _Shown(_interact.Control):
+    """A control the page only shows: its spec, as given."""
+
+    def __init__(self, spec, label=None):
+        super().__init__(spec.get("value"), label)
+        self._spec = spec
+
+    def spec(self):
+        return dict(self._spec)
+
+
 class Label(_Widget):
+    _display_only = True
+
+    def __init__(self, value="", description="", **kw):
+        super().__init__(value, description, **kw)
+
     def _control(self):
         return _interact._TextControl(self.value)
 
 
-HTML = HTMLMath = Label
+class HTML(Label):
+    """HTML, drawn as the page draws a cell's HTML output (sanitized)."""
+
+    def _control(self):
+        return _Shown({"kind": "html", "value": str(self.value)}, label=self.description or None)
+
+
+HTMLMath = HTML
+
+
+class IntProgress(_Widget):
+    """A progress bar: setting .value from Python (in a loop, as the cell runs) moves it."""
+    _display_only = True
+
+    def __init__(self, value=0, min=0, max=100, description="", bar_style="", orientation="horizontal", style=None, **kw):
+        super().__init__(value, description, **kw)
+        self.min, self.max, self.bar_style, self.orientation = min, max, bar_style, orientation
+        self.style = dict(style or {})
+
+    def _control(self):
+        color = self.style.get("bar_color") if isinstance(self.style, dict) else getattr(self.style, "bar_color", None)
+        return _Shown({"kind": "progress", "value": float(self.value), "min": float(self.min), "max": float(self.max),
+                       "bar_style": str(self.bar_style or ""), "color": str(color) if color else "",
+                       "vertical": self.orientation == "vertical"}, label=self.description or None)
+
+
+class FloatProgress(IntProgress):
+    def __init__(self, value=0.0, min=0.0, max=10.0, description="", **kw):
+        super().__init__(value, min, max, description, **kw)
 Textarea = Text
 BoundedIntText = IntText
 BoundedFloatText = FloatText

@@ -924,6 +924,7 @@ export function createNotebook(root, opts = {}) {
     // (a remote kernel runs only what this page approved: web/notebook/remote-gate.js, given by the page that made the kernel)
     if (k.remote && opts.remoteGate && !k.remoteGate) k.remoteGate = opts.remoteGate(k, gatePage(k));
     k.targetSink = (target) => areaSink(interactBox(target), undefined, k);
+    k.interactUpdate = (u) => { if (k === kernel) updateInteract(u); };
     k.execCount ??= 0;
     k.ran ??= new Set(); // the cells whose output this interpreter computed
     k.ended ??= new Map(); // and how each one's last run in it ended (graph()'s state outside the reactive notebook)
@@ -964,23 +965,63 @@ export function createNotebook(root, opts = {}) {
     cell.interactRun = null;
   }
   function renderInteract(box, spec) {
-    const it = { iid: spec.id, gen: generation(), name: spec.name, values: {}, setters: {}, busy: false, dirty: false, buffer: null, waiters: [] };
+    const it = { iid: spec.id, gen: generation(), name: spec.name, values: {}, setters: {}, ctls: {}, busy: false, dirty: false, buffer: null, waiters: [] };
     const el = h("div", "interact");
     el.setAttribute("role", "group");
     el.setAttribute("aria-label", `Controls of ${spec.name}`);
     const form = el.appendChild(h("div", "controls"));
-    for (const c of spec.controls) control(form, c, it);
+    // (each control in its own wrapper (display: contents, the grid's cells its own), so that Python's change to the
+    //  widget redraws just it: updateInteract)
+    for (const c of spec.controls) { const w = form.appendChild(h("div", "ctl")); control(w, c, it); it.ctls[c.name] = w; }
     it.out = el.appendChild(h("div", "iout"));
     it.out.setAttribute("aria-live", "polite");
     box.appendChild(el);
     el.dataset.key = it.gen + ":" + it.iid;
     interacts.set(el.dataset.key, it);
   }
+  // A widget changed from Python (lib/ipywidgets: its value, bounds, options, while the cell runs): its controls redrawn
+  // where they are shown, as given ({id, controls: {name: spec}}); the function isn't run again.
+  function updateInteract(u) {
+    if (!u || typeof u !== "object" || u.controls == null || typeof u.controls !== "object") return;
+    const it = interacts.get(generation() + ":" + u.id);
+    if (!it) return;
+    for (const [name, spec] of Object.entries(u.controls)) {
+      const old = it.ctls[name];
+      if (!old?.isConnected || !spec || typeof spec !== "object") continue;
+      const w = h("div", "ctl");
+      control(w, { ...spec, name }, it);
+      old.replaceWith(w);
+      it.ctls[name] = w;
+    }
+  }
   function control(form, c, it) {
     const id = `sbnb-ctl${++controlCount}`;
     const set = (v) => { it.values[c.name] = v; changed(it); };
     it.values[c.name] = c.value;
     if (c.kind === "text") return form.appendChild(h("div", "note", { textContent: c.value }));
+    // (shown only, never a value of the page's: a progress bar, HTML)
+    if (c.kind === "progress" || c.kind === "html") {
+      delete it.values[c.name];
+      form.appendChild(h("label", "", { textContent: c.label ?? "" }));
+      const v = form.appendChild(h("div", "v"));
+      if (c.kind === "html") {
+        const d = v.appendChild(h("div", "html"));
+        d.innerHTML = safeHtml(String(c.value ?? ""), { remote: false, pixels: null });
+        return;
+      }
+      const lo = Number(c.min) || 0, hi = Number(c.max), x = Number(c.value) || 0;
+      const frac = hi > lo ? Math.min(1, Math.max(0, (x - lo) / (hi - lo))) : 0;
+      const bar = v.appendChild(h("div", "progress" + (c.vertical ? " vertical" : "") + (c.bar_style ? " " + String(c.bar_style).replace(/[^a-z]/g, "") : "")));
+      bar.setAttribute("role", "progressbar");
+      bar.setAttribute("aria-valuemin", String(lo));
+      bar.setAttribute("aria-valuemax", String(hi));
+      bar.setAttribute("aria-valuenow", String(x));
+      if (c.label) bar.setAttribute("aria-label", String(c.label));
+      const fill = bar.appendChild(h("div", "fill"));
+      fill.style[c.vertical ? "height" : "width"] = (frac * 100).toFixed(2) + "%";
+      if (c.color && /^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,20})$/.test(String(c.color))) fill.style.background = String(c.color);
+      return;
+    }
     form.appendChild(h("label", "", { htmlFor: id, textContent: c.label }));
     const v = form.appendChild(h("div", "v"));
     if (c.kind === "slider" || c.kind === "range") {
