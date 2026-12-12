@@ -2418,6 +2418,88 @@ newBuiltinModule("_fs", (m) => {
       return oserr(e, path);
     }
   });
+  // (open()'s reader for what has no end yet, a FIFO or a character device (a pipe, a terminal, /dev/stdin,
+  // /dev/urandom), or such a descriptor (a socket's too): a host descriptor read as the bytes come, as CPython's
+  // FileIO, never read whole at open, which waited for the writer to close or never ended (#6547). null for a
+  // regular file, a directory, a block device or a path that isn't there, which open() reads whole, and raises for, as
+  // before, and always in the browser, whose file system has none of these: no stat added to its open (#10952).
+  // Else (fd, seekable, isatty, path): a FIFO's descriptor is opened here, waiting for a writer as CPython's open
+  // does, and kept to the close, so a writer connects at the open and a later writer after an end (#10952, round 2);
+  // a terminal's here too; another device's (/dev/null, /dev/zero) by stream_open at its first read, from its real
+  // path as found here (path), so that an open() never read to its end or closed holds none, with no reference
+  // counting to close it; a descriptor given is the caller's, counted while a file reads it)
+  const ownFds = new Set<number>();
+  const lentFds = new Map<number, number>();
+  const isatty = (fd: number): boolean => { try { return require("tty").isatty(fd); } catch { return false; } };
+  fn(m, "open_stream", (path: any) => {
+    if (typeof fs.seekFd === "function") return null;
+    if (typeof path !== "string" && typeof path !== "number") return null;
+    let st: any;
+    try {
+      st = typeof path === "number" ? fs.fstatSync(at(path)) : fs.statSync(at(path));
+    } catch {
+      return null;
+    }
+    const chr = !!st.isCharacterDevice?.();
+    if (typeof path === "number") {
+      if (!(chr || st.isFIFO?.() || st.isSocket?.())) return null;
+      lentFds.set(path, (lentFds.get(path) ?? 0) + 1);
+      const tty = chr && isatty(path);
+      return tuple([path, chr && !tty, tty, null]);
+    }
+    // (a socket's path is not opened, as before: ENXIO)
+    if (!(chr || st.isFIFO?.())) return null;
+    try {
+      fs.accessSync(at(path), fs.constants.R_OK);
+      const fd = fs.openSync(at(path), "r");
+      if (!chr || isatty(fd)) return (ownFds.add(fd), tuple([fd, false, chr, null]));
+      const real = fs.realpathSync(at(path));
+      fs.closeSync(fd);
+      return tuple([null, true, false, real]);
+    } catch (e: any) {
+      return oserr(e, path);
+    }
+  });
+  fn(m, "stream_open", (path: string) => {
+    try {
+      const fd = fs.openSync(at(path), "r");
+      ownFds.add(fd);
+      return fd;
+    } catch (e: any) {
+      return oserr(e, path);
+    }
+  });
+  const streamFd = (fd: any): number => {
+    if (typeof fd !== "number" || !(ownFds.has(fd) || lentFds.has(fd))) throw markRaised(callObj(T.OSError, [9, "Bad file descriptor"]));
+    return fd;
+  };
+  // (at most n bytes, as they come: b"" only at the end, None when a non-blocking descriptor has none yet)
+  fn(m, "read_fd", (fd: any, n: any) => {
+    const f = streamFd(fd);
+    const buf = new Uint8Array(Math.max(0, Math.min(Number(n), 1 << 26)));
+    try {
+      return new PyBytes(buf.slice(0, fs.readSync(f, buf, 0, buf.length, null)));
+    } catch (e: any) {
+      if (e?.$cls !== undefined) throw e;
+      if (e?.code === "EAGAIN" || e?.code === "EWOULDBLOCK") return null;
+      throw markRaised(callObj(T.OSError, [e?.errno ? -e.errno : 0, STRERROR[e?.code] ?? String(e?.message)]));
+    }
+  });
+  // (done with a descriptor: an own one (lent false) closed; a lent one's count down, and closed if close
+  // (closefd=True); a file of a descriptor another file owns never closes it for that one (#10952, round 2))
+  fn(m, "close_fd", (fd: any, lent: any, close: any) => {
+    const f = streamFd(fd);
+    if (!O.truth(lent)) {
+      ownFds.delete(f);
+      close = true;
+    } else {
+      const k = lentFds.get(f)! - 1;
+      if (k > 0 && !O.truth(close)) lentFds.set(f, k);
+      else lentFds.delete(f);
+    }
+    if (O.truth(close)) try { fs.closeSync(f); } catch {}
+    return null;
+  });
   fn(m, "write", (path: string, data: any, append: any) => {
     try {
       const b = O.bufferOf(data)!;
