@@ -14,6 +14,7 @@ import { preparse } from "./sagepre";
 import { magmaToPython } from "./magma";
 import { matlabToPython } from "./matlab";
 import { ipythonSyntax } from "./help-syntax";
+import { analyzeR } from "./r-names";
 import { expandMagics, codeParser } from "./magic-syntax";
 import { isTranslated, type DocumentMode } from "./modes";
 
@@ -126,10 +127,18 @@ export interface CellAnalysis {
   injects?: Set<string>;
   /**
    * that what it defines and reads can't be known (ours): every cell below it on the page is its descendant, so it
-   * never leaves one showing a result from before it ran (src/notebook-graph.ts).  An R cell is opaque until R has a
-   * def/use analysis.
+   * never leaves one showing a result from before it ran (src/notebook-graph.ts).  An R cell is opaque when its effect
+   * can't be read from its text (src/r-names.ts: library(), eval(), ...).
    */
   opaque?: boolean;
+  /**
+   * an R cell's names (ours; src/r-names.ts), page-ordered: R binds them in one environment in the order cells run, so
+   * a name may be defined by several cells.  Not the dataflow's defs and refs (those stay empty for R): the graph
+   * gives them invalidation edges, each to the cells below that use the name, down to the next that defines it
+   * (src/notebook-graph.ts).  fnRefs: the names read inside its function bodies (read when one is called, by the
+   * calling cell).  Absent when the cell is opaque.
+   */
+  ordered?: { defs: Set<string>; refs: Set<string>; deleted: Set<string>; fnRefs: Set<string> };
 }
 
 const clone = (x: any): any =>
@@ -510,10 +519,13 @@ class Visitor {
  * `var('x y')` (or `function('f')`) defines its names, as running it does.
  */
 export function analyzeCell(source: string, cellId = "c", opts: { mode?: DocumentMode; strict?: boolean } = {}): CellAnalysis {
-  // (R, lib/_rill: no def/use analysis yet, and R is never parsed as Python. The cell is opaque: every cell below it
-  // is its descendant, so running it reruns those below it, or marks them stale, and none silently keeps a result
-  // from before it)
-  if (opts.mode === "r") return { defs: new Set(), refs: new Set(), deleted: new Set(), mutations: new Set(), imports: new Map(), unbinds: new Set(), outputs: new Set(), opaque: true };
+  // (R, lib/_rill: never parsed as Python.  Its names are page-ordered (src/r-names.ts), or, when they can't be read
+  // from its text, the cell is opaque: every cell below it reruns, or is marked stale, when it runs)
+  if (opts.mode === "r") {
+    const r = analyzeR(source);
+    const none = { defs: new Set<string>(), refs: new Set<string>(), deleted: new Set<string>(), mutations: new Set<string>(), imports: new Map<string, string>(), unbinds: new Set<string>(), outputs: new Set<string>() };
+    return r.opaque ? { ...none, opaque: true } : { ...none, ordered: r.names };
+  }
   // (marimo: some frontends send non-breaking spaces)
   source = source.replaceAll(" ", " ");
   // (IPython's obj? help lines and magics, as the notebook runs them: the

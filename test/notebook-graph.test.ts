@@ -233,12 +233,22 @@ test("output names: holds that close a circle with the edges: order() still give
 
 // (the reference: the plain all-pairs rule: an opaque cell reaches every cell below it, and from each its dependents)
 function referenceClosures(cells: { id: string; code: string; analysis: any }[]): Map<string, string[]> {
-  const plain = new NotebookGraph(cells.map((c) => ({ ...c, analysis: { ...c.analysis, opaque: undefined } })));
+  const plain = new NotebookGraph(cells.map((c) => ({ ...c, analysis: { ...c.analysis, opaque: undefined, ordered: undefined } })));
   const ids = cells.map((c) => c.id);
   const children = new Map(ids.map((id) => [id, new Set(plain.children(id))]));
+  // (every pair: an opaque cell, every cell below it; an R cell with names, every opaque cell below it and every R cell
+  // below that uses a name it defines or removes)
   ids.forEach((id, i) => {
-    if (!cells[i].analysis.opaque) return;
-    for (let j = i + 1; j < ids.length; j++) children.get(id)!.add(ids[j]);
+    const a = cells[i].analysis;
+    for (let j = i + 1; j < ids.length; j++) {
+      const b = cells[j].analysis;
+      if (a.opaque) children.get(id)!.add(ids[j]);
+      else if (a.ordered && b.opaque) children.get(id)!.add(ids[j]);
+      else if (a.ordered && b.ordered) {
+        const uses = new Set([...b.ordered.refs, ...b.ordered.defs, ...b.ordered.deleted]);
+        if ([...a.ordered.defs, ...a.ordered.deleted].some((n: string) => uses.has(n))) children.get(id)!.add(ids[j]);
+      }
+    }
   });
   const out = new Map<string, string[]>();
   for (const id of ids) {
@@ -259,7 +269,12 @@ test("opaque cells: each cell's descendants are the all-pairs rule's, on mixed R
     const n = 2 + rnd(9);
     const cells = Array.from({ length: n }, (_, i) => {
       const id = `c${i}`;
-      if (rnd(2)) return { id, code: "x <- 1", analysis: R("x <- 1") };
+      if (rnd(2)) {
+        // (R: assignments, reads, removals, replacement targets, and an opaque cell now and then)
+        const [p, q] = [names[rnd(4)], names[rnd(4)]];
+        const src = [`${p} <- ${q} + 1`, `${p}`, `rm(${p})`, `${p}[1] <- 0`, `${p} <- 1`, "library(m)"][rnd(6)];
+        return { id, code: src, analysis: R(src) };
+      }
       // (Python: defines one name and reads another, so some edges point up the page)
       const src = `${names[rnd(4)]} = 1\nprint(${names[rnd(4)]})`;
       return { id, code: src, analysis: analyzeCell(src) };
@@ -271,7 +286,7 @@ test("opaque cells: each cell's descendants are the all-pairs rule's, on mixed R
 });
 
 test("opaque cells, no edge up the page: a Python cell between R cells keeps its own descendants, and the R cells reach every cell below", () => {
-  const R = analyzeCell("x <- 1", "c", { mode: "r" });
+  const R = analyzeCell("library(m)", "c", { mode: "r" });
   const codes = ["x <- 1", "a = 1", "x <- 2", "print(a)", "b = 2"];
   const cells = codes.map((code, i) => ({ id: `c${i}`, code, analysis: code.includes("<-") ? R : analyzeCell(code) }));
   const g = new NotebookGraph(cells);
@@ -283,7 +298,7 @@ test("opaque cells, no edge up the page: a Python cell between R cells keeps its
 });
 
 test("opaque cells: the build stays cheap on long all-R pages (times are reported, not asserted)", (t) => {
-  const R = analyzeCell("v <- 1", "c", { mode: "r" });
+  const R = analyzeCell("library(m)", "c", { mode: "r" });
   const time = (f: () => void) => { const t0 = performance.now(); f(); return performance.now() - t0; };
   for (const n of [300, 1000]) {
     const cells = Array.from({ length: n }, (_, i) => ({ id: `c${i}`, code: `v${i} <- ${i}`, analysis: R }));
@@ -303,7 +318,44 @@ test("opaque cells: the build stays cheap on long all-R pages (times are reporte
     assert.equal(g.parents("c1").size, 0);
     t.diagnostic(`${n} R cells: build ${build.toFixed(1)} ms, rerun from the first ${run.toFixed(1)} ms`);
   }
+  // (R cells with names: v <- v + 1 in each cell, a chain through every cell; and cells that each define their own
+  // name and read the first's: one cell's edges reach all of them, the others none)
+  for (const n of [1000, 4000]) {
+    const chain = Array.from({ length: n }, (_, i) => ({ id: `c${i}`, code: "v <- v + 1", analysis: analyzeCell("v <- v + 1", "c", { mode: "r" }) }));
+    let g!: NotebookGraph;
+    const build = time(() => { g = new NotebookGraph(chain); });
+    let rerun: string[] = [];
+    const run = time(() => { rerun = g.order(g.closure(["c0"])); });
+    assert.equal(rerun.length, n);
+    assert.equal(g.invalidates("c0").size, 1);
+    const fan = Array.from({ length: n }, (_, i) => {
+      const code = i ? `w${i} <- w0 + ${i}` : "w0 <- 1";
+      return { id: `c${i}`, code, analysis: analyzeCell(code, "c", { mode: "r" }) };
+    });
+    const gf = new NotebookGraph(fan);
+    assert.equal(gf.closure(["c0"]).size, n);
+    assert.equal(gf.closure(["c1"]).size, 1);
+    t.diagnostic(`${n} R cells, v <- v + 1: build ${build.toFixed(1)} ms, rerun from the first ${run.toFixed(1)} ms`);
+  }
   // (for comparison: 4,000 Python cells no cell reads)
   const py = Array.from({ length: 4000 }, (_, i) => ({ id: `p${i}`, code: `x${i} = 1`, analysis: analyzeCell(`x${i} = 1`) }));
   t.diagnostic(`4000 Python cells, no reader: build ${time(() => new NotebookGraph(py)).toFixed(1)} ms`);
+});
+
+test("R names: a call reads what the function's body reads, through an alias too, from the cell that calls it", () => {
+  // (found by the soundness probe against R: f's body reads a, so a cell calling f, or g <- f, uses a; changing a
+  // below f's definition reruns the call)
+  const page = (codes: string[]) => {
+    const cells = codes.map((code, i) => ({ id: `c${i}`, code, analysis: analyzeCell(code, "c", { mode: "r" }) }));
+    return new NotebookGraph(cells);
+  };
+  const g = page(["a <- 1", "f <- function(x) x + a", "a <- 2", "g <- f; g(7)", "h <- list(f)", "h[[1]](1)", "b <- 3"]);
+  // (h <- list(f) mentions f, so it is counted as using a too: an extra rerun, as the design allows)
+  assert.deepEqual([...g.closure(["c2"])].sort(), ["c2", "c3", "c4", "c5"]);
+  // (a name rebound to a plain value no longer reads a)
+  const r = page(["f <- function() a", "f <- 5", "a <- 1", "f"]);
+  assert.deepEqual([...r.closure(["c2"])].sort(), ["c2"]);
+  // (nor after rm())
+  const d = page(["f <- function() a", "rm(f)", "a <- 1", "f()"]);
+  assert.deepEqual([...d.closure(["c2"])].sort(), ["c2"]);
 });

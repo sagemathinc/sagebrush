@@ -151,6 +151,7 @@ export interface AnalysisView {
   readonly mayShow?: boolean;
   readonly injects?: SetView<string>;
   readonly opaque?: boolean;
+  readonly ordered?: { readonly defs: SetView<string>; readonly refs: SetView<string>; readonly deleted: SetView<string>; readonly fnRefs: SetView<string> };
 }
 const analysisViews = new WeakSet<object>();
 /** A private, read-only copy of an analysis (one already made is itself). */
@@ -167,6 +168,7 @@ export function analysisView(a: CellAnalysis | AnalysisView): AnalysisView {
     ...(a.mayShow !== undefined ? { mayShow: a.mayShow } : {}),
     ...(a.injects ? { injects: new SetView(a.injects) } : {}),
     ...(a.opaque ? { opaque: true } : {}),
+    ...(a.ordered ? { ordered: Object.freeze({ defs: new SetView(a.ordered.defs), refs: new SetView(a.ordered.refs), deleted: new SetView(a.ordered.deleted), fnRefs: new SetView(a.ordered.fnRefs) }) } : {}),
   });
   analysisViews.add(v);
   return v;
@@ -392,6 +394,61 @@ export class NotebookGraph {
       const below = new Set<string>();
       for (let j = page.get(opaque[k])! + 1; j <= end; j++) below.add(ids[j]);
       invalidates.set(opaque[k], below);
+    }
+    // R cells' page-ordered names (ours; src/r-names.ts): R binds them in one environment, in the order cells run, so a
+    // cell that defines (or removes) a name invalidates the cells below that use it, down to and including the next
+    // that defines or removes it (which, rerun, invalidates those below it in turn), and the next opaque cell below
+    // (which reads, and may bind, anything).  Edges per name between its definers: about as many as its uses.
+    const ordered = ids.filter((id) => !this.nodes.get(id)!.analysis?.opaque && this.nodes.get(id)!.analysis?.ordered);
+    if (ordered.length) {
+      // (a function reads the names in its body when it is called: a cell that mentions a name bound, above it, to a
+      // function, or to anything made from one (g <- f, a list of them), uses what that reads too.  In page order:
+      // reads.get(m), the names m's value may read when called; every name a cell defines inherits its function
+      // bodies' names and those of every name it mentions; one it removes, none)
+      const reads = new Map<string, Set<string>>();
+      const usesOf = new Map<string, Set<string>>();
+      for (const id of ids) {
+        const a = this.nodes.get(id)!.analysis;
+        if (a?.opaque) { reads.clear(); continue; } // (it may rebind anything: what is known before it is not after)
+        const o = a?.ordered;
+        if (!o) continue;
+        const via = new Set<string>(o.fnRefs);
+        for (const m of o.refs) for (const r of reads.get(m) ?? []) via.add(r);
+        usesOf.set(id, new Set([...o.refs, ...o.defs, ...o.deleted, ...via]));
+        for (const d of o.deleted) reads.delete(d);
+        for (const d of o.defs) if (via.size) reads.set(d, via); else reads.delete(d);
+      }
+      const users = new Map<string, number[]>();
+      for (const id of ordered) {
+        const o = this.nodes.get(id)!.analysis!.ordered!;
+        const at = page.get(id)!;
+        for (const set of [usesOf.get(id)!]) for (const name of set) {
+          const l = users.get(name) ?? [];
+          if (l[l.length - 1] !== at) l.push(at);
+          users.set(name, l);
+        }
+      }
+      // (the next opaque cell below each position)
+      const nextOpaque = new Array<number>(ids.length + 1).fill(-1);
+      for (let j = ids.length - 1; j >= 0; j--) nextOpaque[j] = this.nodes.get(ids[j + 1] ?? "")?.analysis?.opaque ? j + 1 : nextOpaque[j + 1];
+      for (const id of ordered) {
+        const o = this.nodes.get(id)!.analysis!.ordered!;
+        const at = page.get(id)!;
+        const stop = nextOpaque[at] < 0 ? ids.length : nextOpaque[at];
+        const below = invalidates.get(id) ?? new Set<string>();
+        for (const name of new Set([...o.defs, ...o.deleted])) {
+          const l = users.get(name)!;
+          let lo = 0, hi = l.length;
+          while (lo < hi) { const m = (lo + hi) >> 1; if (l[m] <= at) lo = m + 1; else hi = m; }
+          for (let k = lo; k < l.length && l[k] < stop; k++) {
+            below.add(ids[l[k]]);
+            const u = this.nodes.get(ids[l[k]])!.analysis!.ordered!;
+            if (u.defs.has(name) || u.deleted.has(name)) break;
+          }
+        }
+        if (stop < ids.length) below.add(ids[stop]);
+        if (below.size) invalidates.set(id, below);
+      }
     }
     for (const scc of this.components((v) => childrenOf.get(v)!)) {
       if (scc.length > 1) for (const id of scc) addError(id, { kind: "cycle", cells: scc });

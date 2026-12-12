@@ -16,6 +16,7 @@ export interface AnalysisWire {
   mayShow?: boolean;
   injects?: string[];
   opaque?: boolean;
+  ordered?: { defs: string[]; refs: string[]; deleted: string[]; fnRefs: string[] };
 }
 
 export function analysisToWire(a: CellAnalysis): AnalysisWire {
@@ -30,6 +31,7 @@ export function analysisToWire(a: CellAnalysis): AnalysisWire {
     ...(a.mayShow !== undefined ? { mayShow: a.mayShow } : {}),
     ...(a.injects ? { injects: [...a.injects] } : {}),
     ...(a.opaque ? { opaque: true } : {}),
+    ...(a.ordered ? { ordered: { defs: [...a.ordered.defs], refs: [...a.ordered.refs], deleted: [...a.ordered.deleted], fnRefs: [...a.ordered.fnRefs] } } : {}),
   };
 }
 
@@ -45,5 +47,6 @@ export function analysisFromWire(w: AnalysisWire): CellAnalysis {
     ...(w.mayShow !== undefined ? { mayShow: w.mayShow } : {}),
     ...(w.injects ? { injects: new Set(w.injects) } : {}),
     ...(w.opaque ? { opaque: true } : {}),
+    ...(w.ordered ? { ordered: { defs: new Set(w.ordered.defs), refs: new Set(w.ordered.refs), deleted: new Set(w.ordered.deleted), fnRefs: new Set(w.ordered.fnRefs) } } : {}),
   };
 }
