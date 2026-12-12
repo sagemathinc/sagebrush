@@ -165,8 +165,8 @@ test("table gap errors precede right/max/width errors without claiming wrapper d
 // (§9: R calls shaped like escapes, foreign calls, introspection, and the file, network and process routes; A1.1
 // has none of these functions, so each must be an R error before any effect)
 const ESCAPES = [
-  '.Call("x")', '.External("x")', '.C("x")', ".Internal(f())", '.Primitive("sum")', 'get("__import__")', 'mget("x")',
-  "as.environment(1)", "sys.function()", 'eval(parse(text = "1"))', "environment(sum)", 'as.name("x")', '`__import__`("os")', '`getattr`(1, "x")', '`exec`("1")',
+  '.Call("x")', '.External("x")', '.C("x")', ".Internal(f())", '.Primitive("sum")',
+  "sys.function()", 'eval(parse(text = "1"))', "environment(sum)", 'as.name("x")', '`__import__`("os")', '`getattr`(1, "x")', '`exec`("1")',
   '`open`("x")', 'source("x.R")', 'system("touch made-by-rill")', 'system2("touch", "made-by-rill")', 'shell("x")',
   'download.file("https://example.com", "made-by-rill")', 'url("https://example.com")', 'read.csv("x.csv")',
   'readLines("x")', 'file("made-by-rill", "w")', 'file.remove("x")', 'writeLines("a", "made-by-rill")',
@@ -277,6 +277,41 @@ test("§9: exists() and ls() see only the R session's names, never the host's", 
   const src = names.map((n) => `exists("${n}"); exists("${n}", inherits = FALSE)`).join("; ");
   assert.deepEqual(rill(src, ROOT), { stdout: "[1] FALSE\n".repeat(2 * names.length), stderr: "", status: 0 });
   assert.deepEqual(rill("x <- 1; .y <- 2; ls(all.names = TRUE)", ROOT), { stdout: '[1] ".y" "x" \n', stderr: "", status: 0 });
+});
+
+// (design §9's pins: the environment functions are supported introspection, R-80 item 1) get(), get0(), mget(),
+// assign(), as.environment() and $ and [[ on an environment reach only the R session's variables and Rill's builtins:
+// a host's name is R's "not found", NULL or FALSE, as R 4.5.3 gives them, and assign() binds an R variable only
+test("§9: the environment functions see only the R session's names, never the host's", () => {
+  const names = ["__import__", "__builtins__", "__class__", "__dict__", "getattr", "exec", "eval_", "os", "sys", "sess", "globals", "_rill", "Session"];
+  for (const n of names) {
+    const r = rill(`get("${n}")`, ROOT);
+    assert.deepEqual([r.stdout, r.stderr, r.status], ["", `Error in get("${n}") : object '${n}' not found\n`, 1], n);
+  }
+  const probes = names.map((n) => `is.null(get0("${n}")); exists("${n}", envir = e); is.null(e$${"`"}${n}${"`"}); is.null(e[["${n}"]]); is.null(mget("${n}", ifnotfound = list(NULL))[[1]])`).join("; ");
+  assert.deepEqual(rill(`e <- new.env(); ${probes}`, ROOT), { stdout: "[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n".repeat(names.length), stderr: "", status: 0 });
+  assert.deepEqual(rill('mget("os")', ROOT), { stdout: "", stderr: "Error: value for \u2018os\u2019 not found\n", status: 1 });
+  assert.deepEqual(rill('assign("__import__", 1); ls(all.names = TRUE); get("__import__"); as.environment(1)', ROOT),
+    { stdout: '[1] "__import__"\n[1] 1\n<environment: R_GlobalEnv>\n', stderr: "", status: 0 });
+  for (const src of ['as.environment("__main__")', 'as.environment("package:os")', 'get("x", envir = "sys")']) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.doesNotMatch(r.stderr, /Traceback|File "|\.py"|module/, src);
+  }
+});
+
+// (the SEC HOLD on #10208) a non-finite size or n never reaches a host conversion: through the CLI, each is an R
+// error or a refusal, with no traceback, host path or Python frame
+test("§9: new.env(size =) and parent.frame(n =) of Inf, -Inf and NaN are handled through the CLI", () => {
+  for (const src of ["new.env(size = Inf)", "new.env(size = -Inf)", "new.env(size = NaN)",
+    "f <- function() parent.frame(Inf); f()", "f <- function() parent.frame(-Inf); f()", "f <- function() parent.frame(NaN); f()"]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /^Error/, src);
+    assert.doesNotMatch(r.stderr, /Traceback|File "|\.py|Error:.*(Overflow|Value)Error|\/home\/|\/scratch\//, src);
+  }
 });
 
 // (cx4's review of #3337) R errors from inside all.equal.numeric for a NaN or NA tolerance or scale; Rill refuses
@@ -1192,12 +1227,12 @@ cases = {
   # words, then 10 values of 24 characters and a space each), and each tag
   "str(z)": 136 + 2 * (64 + 10 * 25),
   "str(d)": 3 * 136 + 2 * (64 + 2 * 1 + 2 * (3 + 4 + 1) + 2 * (64 + 10 * 25)),
-  # (a top-level string too long for the budget is left out unescaped: the line is bounded by the budget and the
-  # first value, here 1 character, escaped)
-  "str(lo)": 136 + 2 * (64 + 64 + (2 + 10 * 1) + 4),
+  # (a top-level string too long for the budget is left out unescaped: the line is bounded by the budget, here
+  # 80 - 5 - len("chr [1:2] ") = 65, and the first value, here 1 character, escaped)
+  "str(lo)": 136 + 2 * (64 + 65 + (2 + 10 * 1) + 4),
   # (a string of 200 combining marks has no width, so the budget admits it: its escaped length is counted, not
-  # its width)
-  "str(cm)": 136 + 2 * (64 + 64 + 4 + (2 + 10 * 1) + (2 + 10 * 200)),
+  # its width, and the 15 characters of "| __truncated__" a string that long might get)
+  "str(cm)": 136 + 2 * (64 + 65 + 4 + (2 + 10 * 1) + (2 + 10 * 200 + 15)),
   # (table of one factor: each element's level string and index, and the counts, bounded by one per element and
   # NA's; two factors reserve their counts once their levels are known, a peak in two steps this pin doesn't
   # describe.  print of a one-way table: base._print_need of its counts under the levels as names (50 counts at
@@ -2212,6 +2247,225 @@ print(json.dumps(r))
     "print(digits = 2, x = 1/3)": ["value", "[1] 0.33\n", [1 / 3]],
     assigned: [],
   });
+});
+
+// packed.py: a packed vector's data reads exactly as the list it replaces (None for NA, bools for a logical, NaN
+// and -0.0 kept apart from NA), has no list operators, and indexing, a data frame's rows and arithmetic keep a packed
+// operand's result packed and printed as the list's would be (the corpus parity run forces every numeric vector
+// packed: none of its outcomes changes)
+test("packed: reads as its list; no list operators; indexing, rows and arithmetic stay packed", () => {
+  const got = py(`
+import json, math
+from _rill.eval import Session
+from _rill.parse import parse
+from _rill.values import RVector
+from _rill import packed
+lists = {"integer": [3, None, -2147483647, 0], "logical": [True, None, False, True],
+         "double": [1.5, None, math.nan, -0.0, math.inf, -math.inf], "character": ["a", None, "b", "a", ""]}
+r = {}
+def norm(e):
+    return "NaN" if isinstance(e, float) and e != e else ("-0" if e == 0 and math.copysign(1, e) < 0 else e)
+for t, data in lists.items():
+    p = packed.from_list(t, data)
+    r[t] = {
+        "iter": [norm(e) for e in p] == [norm(e) for e in data],
+        "items": [norm(p[i]) for i in range(-len(data), len(data))] == [norm(data[i]) for i in range(-len(data), len(data))],
+        "slice": type(p[1:3]).__name__ + ":" + str([norm(e) for e in p[1:3]] == [norm(e) for e in data[1:3]]),
+        "reversed": [norm(e) for e in reversed(p)] == [norm(e) for e in reversed(data)],
+        "count-none": p.count(None), "has-none": None in p, "index-none": p.index(None), "len": len(p),
+        "bools": [type(e).__name__ for e in p] if t == "logical" else None,
+        "eq-list": p == list(data), "ops": [],
+    }
+    for op in (lambda: p + [1], lambda: p * 2):
+        try:
+            op(); r[t]["ops"].append("ok")
+        except TypeError:
+            r[t]["ops"].append("TypeError")
+tk = packed.from_list("double", [1.0, None, 3.0]).take([2, None, 0, 7, 1])
+r["take"] = [type(tk).__name__, list(tk)]
+ps = packed.from_list("character", ["x", "y", None, "x"])
+tks = ps.take([3, 2, None, 1])
+r["take-s"] = [type(tks).__name__, list(tks), tks.pool is ps.pool, ps.pool]
+try:
+    tks.pool[1] = "z"; r["pool-write"] = "ok"
+except TypeError:
+    r["pool-write"] = "TypeError"
+pi, li = packed.from_list("integer", [1, 2, 1]), [1, 2, 1]
+r["index-bounds"] = [[pi.index(1, *b) for b in ((1,), (1, 3), (-1,))], [li.index(1, *b) for b in ((1,), (1, 3), (-1,))]]
+out = []
+s = Session(out.append, out.append)
+def run(src):
+    out.clear()
+    v = None
+    for e in parse(src):
+        v = s.evaluate(e)
+    return v
+s.globals["px"] = packed.pack(RVector("double", [1.5, None, 3.0, 4.0]))
+s.globals["lx"] = RVector("double", [1.5, None, 3.0, 4.0])
+# (ld stays a plain-list frame: the packed rows are compared with ld's own selected rows, not with themselves)
+s.globals["ld"] = run("data.frame(a = c(1L, 2L, NA, 4L), b = c(0.5, NA, 2.5, 3.5), c = c('u', NA, 'w', 'u'))")
+ld = s.globals["ld"]
+s.globals["pd"] = type(ld)([packed.pack(c) for c in ld.data], ld.attrs)
+cases = {"index": "px[c(3, 1, 9)]", "arith": "px * 2 - 1", "compare": "px > 2", "rows": "pd[c(TRUE, FALSE, TRUE, TRUE), ]"}
+for name, src in cases.items():
+    v = run(src)
+    printed = (run("print(" + src + ")"), "".join(out))[1]
+    plain = (run("print(" + src.replace("px", "lx").replace("pd", "ld") + ")"), "".join(out))[1]
+    kinds = [type(c.data).__name__ for c in v.data] if name == "rows" else type(v.data).__name__
+    r[name] = [kinds, printed == plain, printed]
+# (a factor column: its codes packed, its levels and class kept; shared when no row subscript, packed rows otherwise)
+fd = run("data.frame(f = factor(c('a', 'b', 'a')), g = 3:1)")
+s.globals["fd"] = type(fd)([packed.pack(c) for c in fd.data], fd.attrs)
+fs = run("fd[, c('f', 'g')]")
+r["factor-shared"] = [fs.data[0] is s.globals["fd"].data[0], fs.data[1] is s.globals["fd"].data[1]]
+fr = run("fd[c(3, 1), ]")
+r["factor-rows"] = [type(fr.data[0].data).__name__, (run("print(fd[c(3, 1), ])"), "".join(out))[1]]
+s.globals["pd2"] = run("pd[, c('a', 'b')]")
+r["shared"] = s.globals["pd2"].data[0].data is s.globals["pd"].data[0].data
+r["bytes-1e6"] = packed.from_list("double", [None] + [0.5] * 999999).nbytes
+bv, bm = packed.from_list("double", [1.5, None, 2.0]).buffers()
+iv, im = packed.from_list("integer", [7, None]).buffers()
+r["buffers"] = [bv.format, bv.readonly, list(bm), bv[0], bv[2], iv.format, iv.tolist(), im]
+print(json.dumps(r))
+`);
+  const common = { iter: true, items: true, slice: "Packed:True", reversed: true, "count-none": 1, "has-none": true,
+                   "index-none": 1, "eq-list": false, ops: ["TypeError", "TypeError"] };
+  assert.deepEqual(got.integer, { ...common, len: 4, bools: null });
+  assert.deepEqual(got.logical, { ...common, len: 4, bools: ["bool", "NoneType", "bool", "bool"] });
+  assert.deepEqual(got.double, { ...common, len: 6, bools: null });
+  assert.deepEqual(got.character, { ...common, len: 5, bools: null });
+  assert.deepEqual(got["take-s"], ["Packed", ["x", null, null, "y"], true, ["x", "y"]]);
+  assert.deepEqual(got.take, ["Packed", [3, null, 1, null, null]]);
+  assert.deepEqual(got.index, ["Packed", true, "[1] 3.0 1.5  NA\n"]);
+  assert.deepEqual(got.arith, ["Packed", true, "[1]  2 NA  5  7\n"]);
+  assert.deepEqual(got.compare, ["Packed", true, "[1] FALSE    NA  TRUE  TRUE\n"]);
+  assert.deepEqual(got.rows[0], ["Packed", "Packed", "Packed"]);
+  assert.equal(got.rows[1], true);
+  // (and the rows themselves, so a wrong row order in both backends fails too)
+  assert.equal(got.rows[2], "   a   b c\n1  1 0.5 u\n3 NA 2.5 w\n4  4 3.5 u\n");
+  assert.equal(got.shared, true);
+  assert.deepEqual(got["factor-shared"], [true, true]);
+  assert.deepEqual(got["factor-rows"], ["Packed", "  f g\n3 a 1\n1 a 3\n"]);
+  // (the string pool is shared by every take and slice: immutable; index() takes list.index's bounds)
+  assert.equal(got["pool-write"], "TypeError");
+  assert.deepEqual(got["index-bounds"][0], got["index-bounds"][1]);
+  // (8 bytes a double and 1 a mask byte: a million NA-bearing doubles hold 9 MB, not ~64 MB of list and objects)
+  assert.equal(got["bytes-1e6"], 9000000);
+  // (kernels read packed data through read-only views: the NA mask for doubles, INT_NA in an integer's values)
+  assert.deepEqual(got.buffers, ["d", true, [0, 1, 0], 1.5, 2, "i", [7, -2147483648], null]);
+});
+
+// In the CLI's runtime an array's iterator copies every element into a list first (CPython's is lazy): Packed reads its
+// array by index, so a whole-vector operation on a packed vector makes no unreserved copy of it.  A preloaded observer
+// records the longest array the runtime copies; the control iterates the array itself and must be seen.
+test("packed: whole-vector operations in the CLI copy no packed array", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-packed-spy-"));
+  try {
+    const spy = join(dir, "spy.cjs");
+    writeFileSync(spy, `const Module = require("module"); const orig = Module._load; let max = 0;
+Module._load = function () {
+  const out = orig.apply(this, arguments);
+  if (out && out.PyArray && !out.PyArray.prototype.__spy) {
+    const proto = out.PyArray.prototype; proto.__spy = true; const items = proto.items;
+    proto.items = function () { if (this.n > max) max = this.n; return items.apply(this, arguments); };
+  }
+  return out;
+};
+process.on("exit", () => process.stderr.write("MAX_ITEMS " + max + "\\n"));
+`);
+    const run = (body: string) => {
+      const src = `
+from _rill import packed
+from _rill.eval import Session
+from _rill.parse import parse
+from _rill.values import RVector
+s = Session(lambda t: None, lambda t: None)
+s.globals["x"] = packed.pack(RVector("logical", [True] + [False] * 160000))
+s.globals["d"] = packed.pack(RVector("double", [1.5, None] * 80000 + [2.0]))
+s.globals["s"] = packed.pack(RVector("character", ["a", "b"] * 80000 + ["c"]))
+${body}
+`;
+      const r = spawnSync(process.execPath, ["-r", spy, CLI, "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+      assert.equal(r.status, 0, r.stderr);
+      return Number(/MAX_ITEMS (\d+)/.exec(r.stderr)![1]);
+    };
+    const ops = ["any(x)", "all(x)", "which(x)", "sum(d)", "mean(d)", "range(d)", "sum(is.na(d))", "sum(d > 0)",
+                 "table(s)", "unique(s)"];
+    assert.ok(run(ops.map((op) => `s.evaluate(parse("invisible(${op})")[0])`).join("\n")) < 160001);
+    assert.ok(run("for _ in s.globals['x'].data.values:\n    break") >= 160001);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// x[-i] of a packed vector reserves the set of positions the negative subscripts exclude (an entry and an int
+// each), which a packed result's own small size doesn't cover: refused under an allowance the set would pass
+// (the list-backed vector is refused there too), run under one that covers it, no reservation left open
+test("packed: negative subscripts reserve their exclusion set", () => {
+  const got = py(`
+import json
+import _memguard
+from _rill.eval import Session
+from _rill.parse import parse
+from _rill.values import RVector
+from _rill import mem, packed
+s = Session(lambda t: None, lambda t: None)
+n = 131073
+s.globals["x"] = packed.pack(RVector("integer", ([None, 2] * n)[:n]))
+s.globals["neg"] = RVector("integer", [-(k + 1) for k in range(n)])
+r = []
+saved = mem._allowance
+for allowance in (7000000, 40000000):
+    mem._allowance = lambda: (allowance, None)
+    try:
+        r.append(["ok", len(s.evaluate(parse("x[neg]")[0]).data)])
+    except _memguard.SagebrushMemoryError:
+        r.append(["refused", None])
+    r[-1].append(mem.open_bytes())
+mem._allowance = saved
+from _rill.packed import from_list
+p, l = from_list("integer", [1, 2, 1]), [1, 2, 1]
+class Bound:
+    def __index__(self):
+        return 1
+class Sub(int):
+    def __index__(self):
+        return 2
+class NoneIndex:
+    def __index__(self):
+        return None
+class Chained:
+    def __index__(self):
+        return Bound()
+def call(seq, *bounds):
+    try:
+        return seq.index(1, *bounds)
+    except TypeError:
+        return "TypeError"
+# (list.index's bounds: None is a TypeError, an object with __index__ a bound)
+r.append([[call(seq, *b) for b in ((None,), (0, None), (Bound(),), (0, Bound()), ("1",), (Sub(0),), (NoneIndex(),),
+                                    (Chained(),), (True,), (0, NoneIndex()), (0, Chained()), (0, Sub(1)))] for seq in (p, l)])
+print(json.dumps(r))
+`);
+  assert.deepEqual(got.slice(0, 2), [["refused", null, 0], ["ok", 0, 0]]);
+  assert.deepEqual(got[2][0], ["TypeError", "TypeError", 2, 0, "TypeError", 0, "TypeError", "TypeError", 2, "TypeError", "TypeError", 0]);
+  assert.deepEqual(got[2][0], got[2][1]);
+});
+
+// packed.py is rill-more, imported on a packed vector's first use only: sorting a plain vector long enough for the
+// kernels (256 elements and more) leaves it unimported
+test("packed: a plain vector's kernel call doesn't import packed.py", () => {
+  const got = py(`
+import json, sys
+from _rill.eval import Session
+from _rill.parse import parse
+out = []
+s = Session(out.append, out.append)
+for e in parse("x <- sort(c(300:1, 0.5)); y <- order(rev(seq(0, 1, length.out = 600))); z <- exp(seq(0, 1, length.out = 600))"):
+    s.evaluate(e)
+print(json.dumps(["_rill.packed" in sys.modules, "_rill.kernels" in sys.modules]))
+`);
+  assert.deepEqual(got, [false, true]);
 });
 
 // packages.py's registry (design/rill.md §5.8), on two synthetic packages: library() imports a package's module only
@@ -3961,6 +4215,155 @@ print(json.dumps([cold, "_rill.dplyr.attach" in warm, "_rill.tibble" in warm]))
 // before building anything, as `[` does: with the frame already built and a 64 KiB allowance, each is refused where
 // d[TRUE, , drop = FALSE] is, filter() even when no row is kept (its mask and positions are n long), and nothing
 // stays reserved; columns recycled by one mutate(), tibble() or as_tibble() are admitted together
+// (design §8.5, R-80 item 1) every environment result with one element per binding is reserved before it is built:
+// with 70,000 bindings under a 64 KiB allowance, ls(), names(), as.list(), mget(), eapply() and list2env() are
+// refused and leave nothing reserved; the same calls on 5 bindings are admitted
+test("environments: ls(), names(), as.list(), mget(), eapply() and list2env() reserve their results", () => {
+  const got = py(`
+import json, io
+import _rill
+from _rill import mem
+from _rill.eval import Session, EnvFrame
+from _rill.parse import parse
+from _rill.values import REnv, RVector
+out = io.StringIO()
+s = Session(out.write, out.write)
+for name, n in (("big", 70000), ("small", 5)):
+    f = EnvFrame(None, None)
+    for i in range(n):
+        f.bindings["v%d" % i] = RVector("integer", [i])
+    s.globals[name] = REnv(f)
+for src in ("bn <- ls(big)", "sn <- ls(small)", "bl <- as.list(big, sorted = TRUE)", "sl <- as.list(small)"):
+    s.evaluate(parse(src)[0])
+real = mem._allowance
+r = {}
+mem._allowance = lambda: (64 * 1024 - mem.open_bytes(), None)
+for which in ("big", "small"):
+    w = which[0]
+    for src in ("length(ls(%s))", "length(names(%s))", "length(as.list(%s))", "length(mget(%sn, envir = %s))",
+                "length(eapply(%s, length))", "length(list2env(%sl))"):
+        src = src.replace("%sn", w + "n").replace("%sl", w + "l").replace("%s", which)
+        try:
+            r[src] = s.evaluate(parse(src)[0]).data[0]
+        except Exception as e:
+            r[src] = "refused" if type(e).__name__ == "SagebrushMemoryError" else type(e).__name__ + ": " + str(e)
+        r[src + " open"] = mem.open_bytes()
+mem._allowance = real
+print(json.dumps(r))
+`);
+  for (const [k, v] of Object.entries(got)) {
+    if (k.endsWith(" open")) assert.equal(v, 0, k);
+    else assert.equal(v, k.includes("big") || k.includes("(b") ? "refused" : 5, k);
+  }
+});
+
+// (the TESTS HOLD on #10208) the order of an environment's names is built inside the reservation, never before
+// it: envs.order() runs with the result reserved, ls(pattern =) hands the names to the regex translator without
+// copying them, and new.env(size = Inf) is a refusal, not a host error
+test("environments: R's name order is built only after its reservation", () => {
+  const got = py(`
+import json, io
+import _rill
+from _rill import mem, envs, rregex
+from _rill.eval import Session
+from _rill.parse import parse
+out = io.StringIO()
+s = Session(out.write, out.write)
+for src in ("e <- new.env()", "e$b <- 2", "e$a <- 1", "u <- new.env(hash = FALSE)", "u$x <- 1", "u$y <- 2"):
+    s.evaluate(parse(src)[0])
+seen = []
+real_order, real_translate = envs.order, rregex.translate
+def order(*a):
+    seen.append(["order", mem.open_bytes() > 0])
+    return real_order(*a)
+def translate(p, names, what):
+    seen.append(["translate", not isinstance(names, list)])
+    return real_translate(p, names, what)
+envs.order, rregex.translate = order, translate
+r = {}
+for src in ("names(e)", "names(as.list(e))", "names(eapply(e, length))", "ls(e, sorted = FALSE)", "names(u)",
+            "ls(e, pattern = 'a')"):
+    del seen[:]
+    r[src] = [s.evaluate(parse(src)[0]).data, list(seen)]
+envs.order, rregex.translate = real_order, real_translate
+try:
+    s.evaluate(parse("new.env(size = Inf)")[0])
+    r["inf"] = "ran"
+except Exception as e:
+    r["inf"] = type(e).__name__
+print(json.dumps(r))
+`);
+  for (const src of ["names(e)", "names(as.list(e))", "names(eapply(e, length))", "ls(e, sorted = FALSE)"]) {
+    assert.deepEqual(got[src], [["a", "b"], [["order", true]]], src);
+  }
+  assert.deepEqual(got["names(u)"], [["y", "x"], [["order", true]]]);
+  assert.deepEqual(got["ls(e, pattern = 'a')"], [["a"], [["translate", true]]]);
+  assert.equal(got.inf, "NotSupported");
+});
+
+// (the Codex review of #10208, round 1) hidden bindings count toward the reservation of R's name order; mget()'s atomic
+// fallback is never copied before admission; a promise that removes a later binding, nargs() after Recall(), and
+// on.exit() or nargs() in local() are refusals, never a host exception or a wrong value
+test("environments: hidden bindings and fallbacks are admitted first; what Rill can't follow is refused", () => {
+  const got = py(`
+import json, io
+import _rill
+from _rill import mem
+from _rill.eval import Session, EnvFrame
+from _rill.parse import parse
+from _rill.values import REnv, RVector
+out = io.StringIO()
+s = Session(out.write, out.write)
+f = EnvFrame(None, None)
+for i in range(70000):
+    f.bindings[".h%d" % i] = RVector("integer", [i])
+s.globals["hidden"] = REnv(f)
+s.evaluate(parse("fallback <- integer(70000)")[0])
+real = mem._allowance
+r = {}
+mem._allowance = lambda: (64 * 1024 - mem.open_bytes(), None)
+for src in ("length(ls(hidden, sorted = FALSE))", "length(as.list(hidden))", "length(eapply(hidden, length))",
+            "names(hidden)"):
+    try:
+        r[src] = repr(s.evaluate(parse(src)[0]).data)
+    except Exception as e:
+        r[src] = "refused" if type(e).__name__ == "SagebrushMemoryError" else type(e).__name__ + ": " + str(e)
+    r[src + " open"] = mem.open_bytes()
+mem._allowance = real
+# (mget()'s atomic fallback of the wrong length: R's error, with no copy of its 70,000 elements first)
+from _rill.values import RVector as V
+made, init = [0], V.__init__
+def counted(self, *a, **k):
+    made[0] += 1
+    init(self, *a, **k)
+V.__init__ = counted
+try:
+    s.evaluate(parse('mget("aa", ifnotfound = fallback)')[0])
+except Exception as e:
+    r["mget made"] = [type(e).__name__, str(e), made[0] < 10]
+V.__init__ = init
+for src in ('e <- new.env(hash = FALSE); e$a <- 1; delayedAssign("b", {rm(a, envir = e); 2}, assign.env = e); as.list(e)',
+            'e <- new.env(hash = FALSE); e$a <- 1; delayedAssign("b", {rm(a, envir = e); 2}, assign.env = e); eapply(e, function(x) x)',
+            'f <- function(n, ...) if (n == 0) nargs() else Recall(n - 1, "foo", "bar"); f(1)',
+            'local({on.exit(cat("bye")); 1})', "local(nargs())"):
+    s2 = Session(out.write, out.write)
+    try:
+        for e in parse(src):
+            s2.evaluate(e)
+        r[src] = "ran"
+    except Exception as e:
+        r[src] = type(e).__name__
+print(json.dumps(r))
+`);
+  assert.deepEqual(got["mget made"], ["RError", "wrong length for 'ifnotfound' argument", true]);
+  delete got["mget made"];
+  for (const [k, v] of Object.entries(got)) {
+    if (k.endsWith(" open")) assert.equal(v, 0, k);
+    else if (k.includes("hidden")) assert.equal(v, "refused", k);
+    else assert.equal(v, "NotSupported", k);
+  }
+});
+
 test("dplyr: filter(), arrange() and mutate() results are admitted as [ admits them", () => {
   const got = py(`
 import json, io
@@ -4110,9 +4513,10 @@ print(json.dumps([cold, warm, s.evaluate(parse("y")[0]).data, refused, bound]))
   assert.deepEqual(got, [[], ["_rill.data", "_rill.data.swiss"], [80.2], Array(8).fill("refused"), true]);
 });
 
-// cor() and cov() of a matrix or data frame alone are R's correlation (covariance) matrix of its columns, which
-// Rill doesn't compute yet: refused, never R's "supply both" error, which is a vector's alone (stats/test_3).
-test("cor() and cov() of a matrix or data frame alone are refused, not R's error for a vector, after R's errors for missing observations", () => {
+// cor() and cov() of a data frame alone are R's correlation (covariance) matrix of its columns, which Rill doesn't
+// compute yet: refused, never R's "supply both" error, which is a vector's alone (stats/test_3). A numeric matrix
+// with no NA is computed (_matrix); one with NA is refused, after R's errors for missing observations.
+test("cor() and cov() of a data frame alone are refused, not R's error for a vector, after R's errors for missing observations", () => {
   const got = py(`
 import json
 from _rill.eval import Session, NotSupported, RError
@@ -4135,7 +4539,7 @@ for src in ("cor(longley)", "cov(swiss)", "cor(matrix(c(1, 2, 3, 4, 2, 4, 6, 9),
         out.append(str(e.message) if hasattr(e, "message") else "error")
 print(json.dumps(out))
 `);
-  assert.deepEqual(got, ["refused", "refused", "refused", "supply both 'x' and 'y' or a matrix-like 'x'", "supply both 'x' and 'y' or a matrix-like 'x'",
+  assert.deepEqual(got, ["refused", "refused", "ran", "supply both 'x' and 'y' or a matrix-like 'x'", "supply both 'x' and 'y' or a matrix-like 'x'",
     "refused", "refused", "refused", "missing observations in cov/cor", "no complete element pairs", "'x' is empty", "refused"]);
 });
 
@@ -4152,7 +4556,8 @@ from _rill.eval import Session, NotSupported, RError
 from _rill.parse import parse
 s = Session(lambda t: None, lambda t: None)
 N = 70000
-for e in parse("m <- matrix(NA_real_, %d, 1); m2 <- matrix(1, %d, 2); d <- data.frame(a = rep(NA_real_, %d)); d2 <- data.frame(a = rep(1, %d), b = rep(2L, %d))" % ((N,) * 5)):
+# (a complete numeric matrix is computed by _matrix, under its own reservation: only the error cases are matrices here)
+for e in parse("m <- matrix(NA_real_, %d, 1); d <- data.frame(a = rep(NA_real_, %d)); d2 <- data.frame(a = rep(1, %d), b = rep(2L, %d))" % ((N,) * 4)):
     s.evaluate(e)
 # (and the wide shapes: one row of N columns, as a matrix and as a data frame, all NA or all complete; and no rows)
 from _rill.values import RList, RVector
@@ -4160,25 +4565,32 @@ def wide(v):
     attrs = {"names": RVector("character", ["V%d" % k for k in range(N)]), "class": RVector("character", ["data.frame"]),
              "row.names": RVector("integer", [1])}
     return RList([RVector("double", [v]) for _ in range(N)], attrs)
-for e in parse("w <- matrix(NA_real_, 1, %d); w2 <- matrix(1, 1, %d); z <- matrix(numeric(0), 0, %d)" % (N, N, N)):
+for e in parse("w <- matrix(NA_real_, 1, %d); z <- matrix(numeric(0), 0, %d)" % (N, N)):
     s.evaluate(e)
 s.globals["wd"], s.globals["wd2"] = wide(None), wide(1.0)
 mem.SMALL_BYTES = 0
-real = S._two
-peak = [0]
-def measured(*a):
-    tracemalloc.start()
-    try:
-        return real(*a)
-    finally:
-        peak[0] = tracemalloc.get_traced_memory()[1]
-        tracemalloc.stop()
-S._two = measured
+# (measured around the outermost of _matrix and _two, whichever cor and cov call: a matrix goes to _matrix, a data
+# frame to _two)
+peak, depth = [0], [0]
+def measuring(real):
+    def measured(*a):
+        depth[0] += 1
+        if depth[0] == 1:
+            tracemalloc.start()
+        try:
+            return real(*a)
+        finally:
+            depth[0] -= 1
+            if depth[0] == 0:
+                peak[0] = tracemalloc.get_traced_memory()[1]
+                tracemalloc.stop()
+    return measured
+S._two, S._matrix = measuring(S._two), measuring(S._matrix)
 out = []
 for code in ('cor(m, use = "all.obs")', 'cov(m, use = "complete.obs")', 'cor(d, use = "all.obs")', 'cov(d, use = "complete.obs")',
-             'cor(m2, use = "all.obs")', 'cor(m2, use = "complete.obs")', 'cov(d2, use = "all.obs")', 'cor(d2, use = "complete.obs")',
+             'cov(d2, use = "all.obs")', 'cor(d2, use = "complete.obs")',
              'cor(w, use = "all.obs")', 'cov(w, use = "complete.obs")', 'cor(wd, use = "all.obs")', 'cov(wd, use = "complete.obs")',
-             'cor(w2, use = "all.obs")', 'cov(w2, use = "complete.obs")', 'cor(wd2, use = "all.obs")', 'cov(wd2, use = "complete.obs")',
+             'cor(wd2, use = "all.obs")', 'cov(wd2, use = "complete.obs")',
              'cor(z, use = "all.obs")', 'cov(z, use = "complete.obs")'):
     tree = parse(code)[0]
     peak[0] = 0
@@ -4196,10 +4608,10 @@ print(json.dumps(out))
   assert.equal(r.status, 0, r.stderr);
   const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
   assert.deepEqual(got.map((g: any) => g[1]), ["missing observations in cov/cor", "no complete element pairs",
-    "missing observations in cov/cor", "no complete element pairs", "refused", "refused", "refused", "refused",
+    "missing observations in cov/cor", "no complete element pairs", "refused", "refused",
     "missing observations in cov/cor", "no complete element pairs", "missing observations in cov/cor", "no complete element pairs",
-    "refused", "refused", "refused", "refused", "'x' is empty", "no complete element pairs"]);
+    "refused", "refused", "'x' is empty", "no complete element pairs"]);
   for (const [code, , peak] of got) {
-    assert.ok(peak < 64 * 1024, `${code}: allocated ${peak} bytes while checking 70,000 rows or columns`);
+    assert.ok(peak > 0 && peak < 64 * 1024, `${code}: allocated ${peak} bytes while checking 70,000 rows or columns`);
   }
 });

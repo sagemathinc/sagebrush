@@ -157,7 +157,7 @@ def _iterate(sess, call, args, name):
 
 def _simplify_flag(vals, key, call):
     value = vals.get(key)
-    return (value is None or isinstance(value, RVector) and value.type == "character" and value.data == ["array"]
+    return (value is None or isinstance(value, RVector) and value.type == "character" and (len(value.data) == 1 and list(value.data) == ["array"])
             or _condition(value, call))
 
 
@@ -215,11 +215,21 @@ def _multi(sess, call, args, map_only):
     if not isinstance(more, RList):
         raise RError("argument 'MoreArgs' of 'mapply' is not a list or pairlist", call)
     if not sizes or not min(sizes):
-        if "USE.NAMES" in vals:
-            _condition((yield from _force(vals["USE.NAMES"], call)), call)
+        use_names = map_only or "USE.NAMES" not in vals or _condition((yield from _force(vals["USE.NAMES"], call)), call)
+        named = False
+        if use_names and vectors:
+            # (an empty result is named as R 4.5.3 names it: after a character first argument without names, named
+            # list() whatever its length; after one with names, R's own names<- fails before SIMPLIFY is forced,
+            # which isn't fitted)
+            first = vectors[0][1]
+            given = names_of(first)
+            if given is not None and len(given):
+                raise NotSupported("%s() of an empty result whose first argument has names" % name)
+            named = given is not None or (isinstance(first, RVector) and first.type == "character" and not
+                                          (first.attrs and "class" in first.attrs))
         if "SIMPLIFY" in vals:
             yield from _force(vals["SIMPLIFY"], call)
-        return RList([])
+        return RList([], _names(chr_([]))) if named else RList([])
     n = max(sizes)
     if any(n % k for k in sizes):
         sess.warn("longer argument not a multiple of length of shorter", call)
@@ -240,7 +250,7 @@ def _multi(sess, call, args, map_only):
             vals["SIMPLIFY"] = yield from _force(vals["SIMPLIFY"], call)
         if names is not None and len(names) != n:
             with mem.reserve(n, "character"):
-                names = chr_(names.data + [None] * (n - len(names)))
+                names = chr_(list(names.data) + [None] * (n - len(names)))
         result = RList(data, _names(names))
         return _simplify(result) if not map_only and _simplify_flag(vals, "SIMPLIFY", call) else result
 
@@ -404,7 +414,7 @@ def _apply(sess, call, vals, extra):
                 part = RVector(x.type, [x.data[j] for j in indices], _names(slice_names))
             out.append((yield _invoke(target, [(None, part)], extra)))
         setting = vals.get("simplify")
-        simplified = setting is None or isinstance(setting, RVector) and setting.type == "logical" and setting.data == [True]
+        simplified = setting is None or isinstance(setting, RVector) and setting.type == "logical" and (len(setting.data) == 1 and list(setting.data) == [True])
         result = _simplify(RList(out, _names(names)), scalar_names=False) if simplified else RList(out, _names(names))
         if len(margin) == 2:
             if len(result) != n or dims(result):

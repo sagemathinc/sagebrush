@@ -29,7 +29,7 @@ from .summary import max_, mean, min_, prod, sum_
 from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, rank,
                      sort, unique, which, which_max, which_min)
 from .eval import NotSupported, RError, condition_message, stop
-from .values import NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym
+from .values import GLOBAL_ENV, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -202,8 +202,9 @@ def coerce_elt(e, frm, to):
 
 
 def coerce(v, to):
+    # (a list as it is; packed data as a list, since a caller may extend the result: packed.py)
     if v.type == to:
-        return v.data
+        return v.data if type(v.data) is list else list(v.data)
     return [coerce_elt(e, v.type, to) for e in v.data]
 
 
@@ -416,7 +417,7 @@ def _factor_ops(sess, call, op, vs):
         sess.warn('Incompatible methods (%s, %s) for "%s"' % (methods[0], methods[1], op))
         a, b = vs
         la, lb = len(a.data), len(b.data)
-        if "dim" in a.attrs and "dim" in b.attrs and a.attrs["dim"].data != b.attrs["dim"].data:
+        if "dim" in a.attrs and "dim" in b.attrs and list(a.attrs["dim"].data) != list(b.attrs["dim"].data):
             raise RError("non-conformable arrays", call)
         r = arith(sess, call, [(None, RVector(v.type, v.data)) for v in vs])
         if la == 0 or lb == 0:
@@ -1055,9 +1056,13 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         print_formula(sess, v)
         return
     if isinstance(v, REnv):
+        from .values import SpecialFrame
+        if isinstance(v.frame, SpecialFrame):
+            # (base's environment and the empty one, R 4.5.3: <environment: base>)
+            sess.write_out("<environment: %s>\n" % v.frame.name)
+            return
         if v.frame is not None:
             raise NotSupported("printing a local environment")
-        from .values import GLOBAL_ENV
         if v is not GLOBAL_ENV:
             # (with()'s environment: R prints its address, which differs from run to run)
             raise NotSupported("printing an environment made by with()")
@@ -1135,7 +1140,7 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
                 raise NotSupported("printing this value")
         return
     if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "dim" in v.attrs \
-            and list(v.attrs["class"].data) == ["AsIs"]:
+            and (len(v.attrs["class"].data) == 1 and list(v.attrs["class"].data) == ["AsIs"]):
         # (an AsIs matrix prints as the matrix, R 4.5.3)
         print_value(sess, RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k != "class"}), digits)
         return
@@ -1542,7 +1547,16 @@ def _preflight_coefmat(call, plan):
     preflight(call, plan)
 
 
+def _preflight_plot(call, plan):
+    # (R's generic is plot(x, y, ...): its own matching comes before x is forced, so a duplicated y is that error and
+    # x never runs: R 4.5.3, plot(x = stop("forced x"), y = 4:6, y = 7:9) is 'formal argument "y" matched by
+    # multiple actual arguments'. Only x and y: a duplicate in ... is plot.default's to report, after x)
+    from .args import match
+    match(call, PLOT_GENERIC, "plot")
+
+
 PREFLIGHT = {"cat": _preflight_cat, "print": _preflight_print}
+PREFLIGHT["plot"] = _preflight_plot
 PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw
 PREFLIGHT["options"] = _preflight_options
@@ -1625,6 +1639,10 @@ def _lazy(module, name):
             from .lm import ENTRIES
         elif module == "library":
             from .library import ENTRIES
+        elif module == "envs":
+            from .envs import ENTRIES
+        elif module == "helpstub":
+            from .helpstub import ENTRIES
         elif module == "datasets":
             from .datasets import ENTRIES
         else:
@@ -1684,6 +1702,12 @@ difftime_ = _lazy("dates", "difftime")
 units_ = _lazy("dates", "units")
 sys_date_ = _lazy("dates", "Sys.Date")
 sys_time_ = _lazy("dates", "Sys.time")
+help_help = _lazy("helpstub", "help")
+help_q = _lazy("helpstub", "?")
+help_example = _lazy("helpstub", "example")
+help_demo = _lazy("helpstub", "demo")
+help_help_start = _lazy("helpstub", "help.start")
+help_help_search = _lazy("helpstub", "help.search")
 model_frame_ = _lazy("models", "model.frame")
 model_matrix_ = _lazy("models", "model.matrix")
 I_ = _lazy("models", "I")
@@ -1760,14 +1784,41 @@ all_equal_ = _lazy("equal", "all.equal")
 ls_ = _lazy("workspace", "ls")
 rm_ = _lazy("workspace", "rm")
 exists_ = _lazy("workspace", "exists")
+# (environments, R-80 item 1: envs.py, loaded at the first call)
+new_env_ = _lazy("envs", "new.env")
+list2env_ = _lazy("envs", "list2env")
+as_environment_ = _lazy("envs", "as.environment")
+local_ = _lazy("envs", "local")
+assign_ = _lazy("envs", "assign")
+get_ = _lazy("envs", "get")
+get0_ = _lazy("envs", "get0")
+mget_ = _lazy("envs", "mget")
+delayedAssign_ = _lazy("envs", "delayedAssign")
+is_environment_ = _lazy("envs", "is.environment")
+globalenv_ = _lazy("envs", "globalenv")
+emptyenv_ = _lazy("envs", "emptyenv")
+baseenv_ = _lazy("envs", "baseenv")
+environmentName_ = _lazy("envs", "environmentName")
+parent_env_ = _lazy("envs", "parent.env")
+topenv_ = _lazy("envs", "topenv")
+parent_frame_ = _lazy("envs", "parent.frame")
+nargs_ = _lazy("envs", "nargs")
+as_list_ = _lazy("envs", "as.list")
+eapply_ = _lazy("envs", "eapply")
 
 
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
+# plot.default's formals, ?plot.default (graphics.plot matches them after the generic's)
+PLOT_GENERIC = Closure("x", "y", DOTS, required=("x",))
+PLOT_DEFAULT = Closure("x", "y", "type", "xlim", "ylim", "log", "main", "sub", "xlab", "ylab", "ann", "axes",
+                       "frame.plot", "panel.first", "panel.last", "asp", "xgap.axis", "ygap.axis", DOTS, required=("x",))
+
 # arity (the operators and c() take any arguments and aren't listed)
 FORMALS = {
-    # (plot.default's, points.default's and lines.default's formals, ?plot.default: the generics dispatch to them)
-    "plot": Closure("x", "y", "type", "xlim", "ylim", "log", "main", "sub", "xlab", "ylab", "ann", "axes",
-                    "frame.plot", "panel.first", "panel.last", "asp", "xgap.axis", "ygap.axis", DOTS, required=("x",)),
+    # (plot is R's generic: only x is evaluated before dispatch (eval.LAZY_DOTS), the rest reaching graphics.plot
+    # unevaluated; plot.default's formals (PLOT_DEFAULT) are matched once x is known not to be an object another
+    # method takes, before any other argument is forced; points.default's and lines.default's formals, ?plot.default)
+    "plot": Closure("x", DOTS, required=("x",)),
     "points": Closure("x", "y", "type", DOTS, required=("x",)),
     "lines": Closure("x", "y", "type", DOTS, required=("x",)),
     "abline": Closure("a", "b", "h", "v", "reg", "coef", "untf", DOTS),
@@ -1960,18 +2011,55 @@ FORMALS["all.equal"] = Closure("target", "current", DOTS, required=("target",))
 FORMALS["ls"] = Closure("name", "pos", "envir", "all.names", "pattern", "sorted")
 FORMALS["rm"] = Closure(DOTS, "list", "pos", "envir", "inherits")
 FORMALS["exists"] = Closure("x", "where", "envir", "frame", "mode", "inherits", required=("x",))
+FORMALS["new.env"] = Closure("hash", "parent", "size")
+FORMALS["list2env"] = Closure("x", "envir", "parent", "hash", "size", required=("x",))
+FORMALS["as.environment"] = Primitive("x")
+FORMALS["local"] = Closure("expr", "envir")
+FORMALS["assign"] = Closure("x", "value", "pos", "envir", "inherits", "immediate", required=("x",))
+FORMALS["get"] = Closure("x", "pos", "envir", "mode", "inherits", required=("x",))
+FORMALS["get0"] = Closure("x", "envir", "mode", "inherits", "ifnotfound", required=("x",))
+FORMALS["mget"] = Closure("x", "envir", "mode", "ifnotfound", "inherits", required=("x",))
+FORMALS["delayedAssign"] = Closure("x", "value", "eval.env", "assign.env")
+FORMALS["is.environment"] = Primitive("x")
+for _f in ("globalenv", "emptyenv", "baseenv", "nargs"):
+    FORMALS[_f] = Primitive()
+FORMALS["environmentName"] = Closure("env", required=("env",))
+FORMALS["parent.env"] = Closure("env", required=("env",))
+FORMALS["topenv"] = Closure("envir", "matchThisEnv")
+FORMALS["parent.frame"] = Closure("n")
+FORMALS["as.list"] = Closure("x", DOTS, required=("x",))
+FORMALS["eapply"] = Closure("env", "FUN", DOTS, "all.names", "USE.NAMES", required=("env", "FUN"))
 FORMALS["Im"] = Primitive("z")
 for _f in ("is.numeric", "is.character", "is.logical", "is.integer", "is.double", "is.complex", "is.null", "is.na",
            "is.nan", "is.finite", "is.infinite"):
     FORMALS[_f] = Primitive("x")
 
+def _packed_kept(f):
+    """f, whose numeric result is packed when an operand's data is (packed.py): x[i] - y[i] on a packed column
+    stays compact."""
+    def run(sess, call, args):
+        result = f(sess, call, args)
+        if any(hasattr(getattr(v, "data", None), "take") for _, v in args):
+            from .packed import pack_like, packable
+            if not (isinstance(result, RVector) and packable(result.type)):
+                return result
+            # (the packed copy is made while the list result is still alive: reserved on top of it)
+            with mem.reserve(len(result.data), "packed " + result.type):
+                return pack_like(result, *(v for _, v in args))
+        return result
+    return run
+
+
+arith_ = _packed_kept(arith)
+compare_ = _packed_kept(compare)
+logic_ = _packed_kept(logic)
 BUILTINS = {}
 for _op in ("+", "-", "*", "/", "^", "%%", "%/%"):
-    BUILTINS[_op] = arith
+    BUILTINS[_op] = arith_
 for _op in ("==", "!=", "<", ">", "<=", ">="):
-    BUILTINS[_op] = compare
+    BUILTINS[_op] = compare_
 for _op in ("!", "&", "|"):
-    BUILTINS[_op] = logic
+    BUILTINS[_op] = logic_
 BUILTINS[":"] = colon
 BUILTINS["c"] = combine
 BUILTINS["print"] = print_
@@ -2007,6 +2095,26 @@ BUILTINS["all.equal"] = all_equal_
 BUILTINS["ls"] = ls_
 BUILTINS["rm"] = rm_
 BUILTINS["exists"] = exists_
+BUILTINS["new.env"] = new_env_
+BUILTINS["list2env"] = list2env_
+BUILTINS["as.environment"] = as_environment_
+BUILTINS["local"] = local_
+BUILTINS["assign"] = assign_
+BUILTINS["get"] = get_
+BUILTINS["get0"] = get0_
+BUILTINS["mget"] = mget_
+BUILTINS["delayedAssign"] = delayedAssign_
+BUILTINS["is.environment"] = is_environment_
+BUILTINS["globalenv"] = globalenv_
+BUILTINS["emptyenv"] = emptyenv_
+BUILTINS["baseenv"] = baseenv_
+BUILTINS["environmentName"] = environmentName_
+BUILTINS["parent.env"] = parent_env_
+BUILTINS["topenv"] = topenv_
+BUILTINS["parent.frame"] = parent_frame_
+BUILTINS["nargs"] = nargs_
+BUILTINS["as.list"] = as_list_
+BUILTINS["eapply"] = eapply_
 # (R's packages: one registry, packages.py; library() and require() read their package unevaluated)
 library_ = _lazy("library", "library")
 require_ = _lazy("library", "require")
@@ -2163,6 +2271,13 @@ BUILTINS["julian"] = julian_
 BUILTINS["difftime"] = difftime_
 BUILTINS["units"] = units_
 BUILTINS["Sys.Date"] = sys_date_
+# (help, ?, example, demo, help.start, help.search: soft refusals, helpstub.py; their topics unevaluated, eval.UNEVALUATED)
+BUILTINS["help"] = help_help
+BUILTINS["?"] = help_q
+BUILTINS["example"] = help_example
+BUILTINS["demo"] = help_demo
+BUILTINS["help.start"] = help_help_start
+BUILTINS["help.search"] = help_help_search
 BUILTINS["Sys.time"] = sys_time_
 # A3: sequences and repetition (seqrep.py), summaries (summary.py)
 BUILTINS["seq"] = seq
@@ -2323,3 +2438,4 @@ _MACHINE = (("double.eps", 2.220446049250313e-16), ("double.neg.eps", 1.11022302
 MACHINE_ = RList([RVector("double" if isinstance(v, float) else "integer", [v]) for _, v in _MACHINE],
                  {"names": RVector("character", [n for n, _ in _MACHINE])})
 VALUES[".Machine"] = MACHINE_
+VALUES[".GlobalEnv"] = GLOBAL_ENV

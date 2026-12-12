@@ -595,11 +595,46 @@ def _pair_values(v, which, call):
     return _numeric_elements(v)
 
 
+def _missing_observations(x, frame, cols, empty_frame, use, call):
+    """R's errors for missing observations in cor(x) or cov(x) of a matrix or data frame, which come before any result
+    and so stay catchable (R 4.5.3): use = "all.obs" with no elements is "'x' is empty" and with an NA or NaN is
+    "missing observations in cov/cor"; use = "complete.obs" with no complete row is "no complete element pairs".
+    Read in place: no container per row or per column (a frame's columns are its own list, a matrix's elements are
+    indexed in its column-major storage)."""
+    dim = x.attrs.get("dim")
+    if use not in ("all.obs", "complete.obs") or not (frame or len(dim.data) == 2):
+        return
+    if frame:
+        nc = len(cols)
+        nr = 0 if empty_frame or not nc else len(cols[0].data)
+
+        def at(i, j):
+            return cols[j].data[i]
+        elements = (e for c in cols for e in c.data)
+    else:
+        nr, nc = dim.data
+        data = x.data
+
+        def at(i, j):
+            return data[i + j * nr]
+        elements = iter(data)
+
+    def missing(e):
+        return e is None or isinstance(e, float) and e != e
+    if use == "all.obs":
+        if not nr or not nc:
+            raise RError("'x' is empty", call)
+        if any(missing(e) for e in elements):
+            raise RError("missing observations in cov/cor", call)
+    elif not nc or not any(all(not missing(at(i, j)) for j in range(nc)) for i in range(nr)):
+        raise RError("no complete element pairs", call)
+
+
 def _two(sess, call, x, y, use, method, cor):
     """cov(x, y) or cor(x, y) of two vectors (None for NA)."""
     if y is NULL:
-        # (a matrix or data frame alone is R's correlation matrix of its columns, which Rill doesn't compute yet;
-        # only a vector alone is R's error)
+        # (a data frame alone is R's correlation matrix of its columns, which Rill doesn't compute yet (a numeric
+        # matrix is _matrix's); only a vector alone is R's error)
         if (isinstance(x, (RVector, RList)) and x.attrs and ("dim" in x.attrs or "class" in x.attrs
                                                              and "data.frame" in x.attrs["class"].data)):
             # (a matrix or data frame that isn't all numbers or logicals is R's own error, caught as any is; a
@@ -610,36 +645,7 @@ def _two(sess, call, x, y, use, method, cor):
             if not empty_frame and not all(isinstance(c, RVector) and c.type in ("logical", "integer", "double") and not _is_factor(c)
                        for c in cols):
                 raise RError("'x' must be numeric" if cor else "is.numeric(x) || is.logical(x) is not TRUE", call)
-            # (R's errors for missing observations come before any result, so they stay catchable: all.obs with no
-            # elements or with an NA or NaN, complete.obs with no complete row; read in place, nothing is copied)
-            dim = x.attrs.get("dim")
-            if use in ("all.obs", "complete.obs") and (frame or len(dim.data) == 2):
-                # (no container per row or per column: a frame's columns are its own list, a matrix's elements are
-                # indexed in its column-major storage)
-                if frame:
-                    nc = len(cols)
-                    nr = 0 if empty_frame or not nc else len(cols[0].data)
-
-                    def at(i, j):
-                        return cols[j].data[i]
-                    elements = (e for c in cols for e in c.data)
-                else:
-                    nr, nc = dim.data
-                    data = x.data
-
-                    def at(i, j):
-                        return data[i + j * nr]
-                    elements = iter(data)
-
-                def missing(e):
-                    return e is None or isinstance(e, float) and e != e
-                if use == "all.obs":
-                    if not nr or not nc:
-                        raise RError("'x' is empty", call)
-                    if any(missing(e) for e in elements):
-                        raise RError("missing observations in cov/cor", call)
-                elif not nc or not any(all(not missing(at(i, j)) for j in range(nc)) for i in range(nr)):
-                    raise RError("no complete element pairs", call)
+            _missing_observations(x, frame, cols, empty_frame, use, call)
             raise NotSupported("cor() and cov() of a matrix or data frame")
         raise RError("supply both 'x' and 'y' or a matrix-like 'x'", call)
     xs, ys = _pair_values(x, "x", call), _pair_values(y, "y", call)
@@ -711,8 +717,79 @@ def _cor_cov(cor):
         method = _cor_method(_arg(args, "method"), fn)
         if not cor and method != "pearson" and use == "pairwise.complete.obs":
             raise RError("cannot handle 'pairwise.complete.obs'", call)
-        return _two(sess, call, _arg(args, "x"), _arg(args, "y", NULL), use, method, cor)
+        x, y = _arg(args, "x"), _arg(args, "y", NULL)
+        if y is NULL and isinstance(x, RVector) and x.attrs and "dim" in x.attrs:
+            return _matrix(sess, call, x, use, method, cor)
+        return _two(sess, call, x, y, use, method, cor)
     return f
+
+
+def _matrix(sess, call, x, use, method, cor):
+    """cor(m) or cov(m) of a numeric matrix, R 4.5.3, a p x p matrix with the columns' names on both sides.  Its
+    covariances are cov(x, y) of each pair of columns (_two), bit for bit R's; its correlations come from them:
+    c[i, j] / (sqrt(c[i, i]) * sqrt(c[j, j])), each root a double's, clamped to [-1, 1], the diagonal exactly 1 (R's
+    values, checked bit for bit on 920 entries).  A column with zero standard deviation is NA against the others, with
+    R's one warning; fewer than 2 rows is NA throughout.  Pearson's, with no NA, only."""
+    from .mat import dims
+    from .values import RList
+    d = dims(x)
+    # (R's own errors come before any refusal, so they stay catchable, R 4.5.3: a character matrix is "'x' must be
+    # numeric" in cor() and cov()'s check "is.numeric(x) || is.logical(x) is not TRUE"; then R's errors for missing
+    # observations, whatever the method: _missing_observations)
+    plain = d is not None and not set(x.attrs) - {"dim", "dimnames"}
+    if plain and x.type == "character":
+        raise RError("'x' must be numeric" if cor else "is.numeric(x) || is.logical(x) is not TRUE", call)
+    if plain and x.type in ("logical", "integer", "double"):
+        # (and R's errors for missing observations: no elements, an NA or NaN with use = "all.obs", no complete row
+        # with use = "complete.obs")
+        _missing_observations(x, False, [x], False, use, call)
+    if d is None or x.type not in ("logical", "integer", "double") or set(x.attrs) - {"dim", "dimnames"}:
+        raise NotSupported("cor() and cov() of this kind of matrix")
+    if method != "pearson":
+        raise NotSupported("cor() and cov() of a matrix with method = \"%s\"" % method)
+    nr, nc = d
+    if any(e is None or e != e for e in x.data):
+        raise NotSupported("cor() and cov() of a matrix with NA or NaN")
+    if use == "pairwise.complete.obs":
+        # (R 4.5.3 gives a constant column's own correlation NA there, not 1: not fitted)
+        raise NotSupported("cor() and cov() of a matrix with use = \"pairwise.complete.obs\"")
+    if nc == 0 or (nr == 0 and use != "everything"):
+        # (no columns is a 0 x 0 matrix, or R's "'x' is empty" with use = "all.obs": not fitted)
+        raise NotSupported("cor() and cov() of a matrix with no rows or no columns")
+    names = None
+    dn = x.attrs.get("dimnames")
+    if dn is not None and isinstance(dn, RList) and len(dn.data) == 2 and dn.data[1] is not NULL:
+        names = dn.data[1]
+    with mem.reserve(nc * nc, "double", (nr * nc, "double")):
+        cols = [RVector("double", [float(e) for e in x.data[j * nr:(j + 1) * nr]]) for j in range(nc)]
+        c = [None] * (nc * nc)
+        for i in range(nc):
+            for j in range(i, nc):
+                c[i + j * nc] = c[j + i * nc] = _two(sess, call, cols[i], cols[j], use, method, False).data[0]
+        out = c
+        if cor:
+            sd = [None if c[i + i * nc] is None else math.sqrt(c[i + i * nc]) for i in range(nc)]
+            out = [None] * (nc * nc)
+            zero = False
+            for i in range(nc):
+                for j in range(nc):
+                    if sd[i] is None or sd[j] is None:
+                        continue
+                    if i == j:
+                        out[i + j * nc] = 1.0
+                    elif sd[i] == 0 or sd[j] == 0:
+                        zero = True
+                    else:
+                        # (clamped to [-1, 1], a NaN kept: R 4.5.3, columns overflowing to Inf, or holding one, give
+                        # NaN against the others, the diagonal still 1)
+                        q = c[i + j * nc] / (sd[i] * sd[j])
+                        out[i + j * nc] = q if q != q else max(-1.0, min(1.0, q))
+            if zero:
+                sess.warn("the standard deviation is zero", call)
+        attrs = {"dim": RVector("integer", [nc, nc])}
+        if names is not None:
+            attrs["dimnames"] = RList([names, names])
+        return RVector("double", out, attrs)
 
 
 cor = _cor_cov(True)
