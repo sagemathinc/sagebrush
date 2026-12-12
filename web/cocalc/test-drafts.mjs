@@ -2,7 +2,7 @@
 // web/cocalc/drafts.js against an in-memory store and a fake clock: the annex's draft and recovery-copy rows (S-45,
 // S-52, S-54, and Codex's final-round F3 interleaving), so a copy dropped before it's confirmed fails here.
 //   bun web/cocalc/test-drafts.mjs
-import { Drafts, RECOVERY_KEEP_MS, DRAFT_EXPIRY_MS, SESSION_MARKER, draftKey, legacyDraftKey } from "./drafts.js";
+import { Drafts, RECOVERY_KEEP_MS, DRAFT_EXPIRY_MS, SESSION_MARKER, OUT_BY_MAX, draftKey, legacyDraftKey } from "./drafts.js";
 
 let checks = 0;
 const fails = [];
@@ -304,6 +304,156 @@ const doc = (s) => ({ name: "lab1", cells: [{ id: "c1", type: "code", code: s }]
   await kv.put(lk, { kind: "draft", doc: doc("old"), baseSha: "s", editGen: 1, time: 3 });
   ok(await me.markHandled(lk, { time: 3, editGen: 1 }, "copy"), "an earlier version's draft saved as a copy");
   ok(!(await me.offers()).some((x) => x.key === lk) && (await me.kept()).find((x) => x.key === lk)?.legacy === true, "…not offered again; kept() lists it as an earlier version's");
+}
+
+
+// ---- the SEC review's pre-flip items (#12690)
+// a malformed session marker refuses every write (it fails closed), and a well-formed one still lets drafts be kept
+{
+  const code = (p) => p.then(() => "kept", (e) => e.code);
+  const bad = ["signed-in", ["at", 1], Object.assign([], { at: 1 }), { at: null }, { at: "1" }, { at: 1, outBy: "A" }, { at: 1, outBy: 7 }, { at: 1, outBy: null }, { at: 1, outBy: [] }];
+  const results = [];
+  for (const m of bad) {
+    const kv = memKv(); kv.m.set(SESSION_MARKER, m);
+    const d = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "t", account: "a", now: () => 5 });
+    results.push(await code(d.writeDraft(doc("x"), "s", 1)));
+  }
+  ok(results.every((r) => r === "SIGNED_OUT"), `malformed markers (a string, arrays (one with a numeric at), {at: null}, a string at, and outBy "A", 7, null, []) all refuse the write: ${results.join(",")}`);
+  const kv = memKv(); kv.m.set(SESSION_MARKER, { at: 1, outBy: { b: 2 } });
+  const d = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "t", account: "a", now: () => 5 });
+  ok((await code(d.writeDraft(doc("x"), "s", 1))) === "kept", "…while a well-formed marker (another account signed out) still lets account a keep its draft");
+}
+// outBy stays bounded: records older than DRAFT_EXPIRY_MS, and the oldest past OUT_BY_MAX, leave it for the outBefore
+// watermark; a session begun before it keeps nothing, whatever its account, and a session begun after it is unaffected
+{
+  const clock = { now: 10 * DRAFT_EXPIRY_MS };
+  const kv = memKv();
+  const outBy = { old: clock.now - DRAFT_EXPIRY_MS - 1 };
+  for (let i = 0; i < OUT_BY_MAX + 5; i++) outBy["acct" + i] = clock.now - 1000 + i;
+  kv.m.set(SESSION_MARKER, { at: 1, outBy });
+  const signer = new Drafts({ kv, project: "p1", path: "", tab: "", account: "z", now: () => clock.now });
+  await signer.endSession();
+  const m = kv.m.get(SESSION_MARKER);
+  const names = Object.keys(m.outBy);
+  ok(names.length === OUT_BY_MAX && names.includes("z") && !names.includes("old") && !names.includes("acct0") && names.includes("acct" + (OUT_BY_MAX + 4)), `endSession keeps at most ${OUT_BY_MAX} named sign-outs: the newest, this account's included; the aged-out and the oldest go (${names.length})`);
+  ok(m.outBefore === outBy["acct5"], "…and the latest of those dropped becomes the outBefore watermark");
+  const code = (p) => p.then(() => "kept", (e) => e.code);
+  // (account acct0's tab from before its sign-out: its name is gone from outBy, but the watermark still refuses it)
+  const oldTab = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "o", account: "acct0", now: () => clock.now });
+  oldTab.since = clock.now - 2000;
+  ok((await code(oldTab.writeDraft(doc("x"), "s", 1))) === "SIGNED_OUT", "an old tab of an account pruned from outBy (its session began before the watermark): still refused");
+  // (a session begun after the watermark, of any account not signed out by name: kept as usual; startSession keeps the watermark)
+  clock.now += 10;
+  const fresh = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "f", account: "acct0", now: () => clock.now });
+  ok((await fresh.startSession(clock.now)) === true && kv.m.get(SESSION_MARKER).outBefore === m.outBefore && (await code(fresh.writeDraft(doc("y"), "s", 1))) === "kept", "a session begun after the watermark opens and keeps drafts; opening it keeps the watermark");
+  ok((await new Drafts({ kv, project: "p1", path: "", tab: "", account: "q", now: () => clock.now }).startSession(m.outBefore)) === false, "…while a session begun at or before the watermark doesn't open");
+}
+
+// (age alone: with only a few accounts, a sign-out older than DRAFT_EXPIRY_MS leaves outBy for the watermark)
+{
+  const clock = { now: 10 * DRAFT_EXPIRY_MS };
+  const kv = memKv();
+  kv.m.set(SESSION_MARKER, { at: 1, outBy: { stale: clock.now - DRAFT_EXPIRY_MS - 5, recent: clock.now - 5 } });
+  await new Drafts({ kv, project: "p1", path: "", tab: "", account: "z", now: () => clock.now }).endSession();
+  const m = kv.m.get(SESSION_MARKER);
+  ok(!("stale" in m.outBy) && "recent" in m.outBy && "z" in m.outBy && m.outBefore === clock.now - DRAFT_EXPIRY_MS - 5, "a sign-out older than DRAFT_EXPIRY_MS leaves outBy (few accounts), its time becomes the watermark; recent ones stay");
+  // (a page whose Drafts was made before the watermark but whose session began after it: startSession records that
+  //  start, so its drafts are kept)
+  const early = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "e", account: "w", now: () => m.outBefore - 100 });
+  early.now = () => clock.now;
+  const code = (p) => p.then(() => "kept", (e) => e.code);
+  ok((await early.startSession(m.outBefore + 1)) === true && (await code(early.writeDraft(doc("e"), "s", 1))) === "kept", "a Drafts made before the watermark, its session begun after it: startSession records the start, and its drafts are kept");
+}
+
+// (a malformed outBy entry for account B (it refuses B today) is kept as a sign-out at the next sign-out's time, never
+//  dropped silently, so B's old tab still keeps nothing)
+{
+  const kv = memKv();
+  kv.m.set(SESSION_MARKER, { at: 1, outBy: { b: "garbage" } });
+  await new Drafts({ kv, project: "p1", path: "", tab: "", account: "z", now: () => 500 }).endSession();
+  const bTab = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "b", account: "b", now: () => 600 });
+  bTab.since = 100;
+  ok(kv.m.get(SESSION_MARKER).outBy.b === 500 && (await bTab.writeDraft(doc("b"), "s", 1).then(() => "kept", (e) => e.code)) === "SIGNED_OUT", "a malformed outBy entry is kept as a sign-out at the next sign-out's time: B's old tab still refused");
+}
+
+// (#13162: an outBy that isn't a plain object, or entries that can't be read, never let an old tab keep drafts after
+//  another account's sign-out: the watermark is raised to that sign-out's time, or the entry kept as a sign-out then)
+{
+  const code = (p) => p.then(() => "kept", (e) => e.code);
+  const outcomes = [];
+  for (const outBy of [[1], "bad", 7, { x: "bad" }, { x: null }, { x: [1] }, { x: { y: 1 } }, { x: -1 }, { x: NaN }, { x: Infinity }]) {
+    const kv = memKv();
+    kv.m.set(SESSION_MARKER, { at: 1, outBy });
+    // (at a realistic time, well past DRAFT_EXPIRY_MS, so an entry read as an old time would age out)
+    const T = 10 * DRAFT_EXPIRY_MS;
+    await new Drafts({ kv, project: "p1", path: "", tab: "", account: "z", now: () => T }).endSession();
+    const xTab = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "x", account: "x", now: () => T + 100 });
+    xTab.since = T - 100;
+    outcomes.push(await code(xTab.writeDraft(doc("x"), "s", 1)));
+  }
+  ok(outcomes.every((r) => r === "SIGNED_OUT"), `an unreadable outBy or outBy entry, then another account signs out: X's old tab is still refused (${outcomes.join(",")})`);
+  // (the watermark's own millisecond: a session that began exactly then keeps nothing)
+  const kv = memKv(); kv.m.set(SESSION_MARKER, { at: 1, outBy: {}, outBefore: 300 });
+  const same = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "s", account: "s", now: () => 600 });
+  same.since = 300;
+  const after = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "t", account: "t", now: () => 600 });
+  after.since = 301;
+  ok((await code(same.writeDraft(doc("s"), "s", 1))) === "SIGNED_OUT" && (await code(after.writeDraft(doc("t"), "s", 1))) === "kept", "a session begun at the watermark's own millisecond keeps nothing; one a millisecond after keeps drafts");
+}
+
+// ---- Codex final round at 80ff2499: no malformed marker is reopened by a session opening, and every malformed form
+// refuses draft and recovery writes
+{
+  const code = (p) => p.then(() => "kept", (e) => e.code);
+  const tab = (kv, account, since, now = 600) => { const d = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: account, account, now: () => now }); d.since = since; return d; };
+  // 1. outBy an array with A's record, then B opens a session: A's record isn't dropped, and A's old tab stays refused
+  {
+    const kv = memKv(); kv.m.set(SESSION_MARKER, { at: 1, outBy: Object.assign([], { a: 6 }) });
+    const b = new Drafts({ kv, project: "p1", path: "", tab: "", account: "b", now: () => 9 });
+    await b.startSession(9);
+    const a = tab(kv, "a", 5);
+    ok((await code(a.writeDraft(doc("a"), "s", 1))) === "SIGNED_OUT" && (await code(a.saved(doc("a"), "s", "r"))) === "SIGNED_OUT", "an array outBy naming A, then B opens a session: A's draft and recovery writes are still refused");
+  }
+  // 2. a malformed watermark refuses writes, and an opening doesn't remove it
+  {
+    const kv = memKv(); kv.m.set(SESSION_MARKER, { at: 1, outBefore: "200" });
+    const a = tab(kv, "a", 100);
+    const before = await code(a.writeDraft(doc("a"), "s", 1));
+    const opened = await new Drafts({ kv, project: "p1", path: "", tab: "", account: "a", now: () => 150 }).startSession(100);
+    ok(before === "SIGNED_OUT" && (await code(a.saved(doc("a"), "s", "r"))) === "SIGNED_OUT" && opened === false && kv.m.get(SESSION_MARKER).outBefore === "200", `a malformed outBefore ("200") refuses draft and recovery writes, and startSession(100) doesn't open nor remove it`);
+  }
+  // 3. outBy a Map, or naming A with undefined: A refused
+  {
+    const results = [];
+    for (const outBy of [new Map([["a", 6]]), { a: undefined }]) {
+      const kv = memKv(); kv.m.set(SESSION_MARKER, { at: 1, outBy });
+      const a = tab(kv, "a", 5);
+      results.push(await code(a.writeDraft(doc("a"), "s", 1)), await code(a.saved(doc("a"), "s", "r")));
+    }
+    ok(results.every((r) => r === "SIGNED_OUT"), `outBy a Map, or {a: undefined}: A's draft and recovery writes refused (${results.join(",")})`);
+  }
+  // (a marker that isn't a plain object at all: an opening doesn't turn it into a live one for an older session)
+  {
+    const kv = memKv(); kv.m.set(SESSION_MARKER, "signed-in");
+    const opened = await new Drafts({ kv, project: "p1", path: "", tab: "", account: "a", now: () => 150 }).startSession(100);
+    ok(opened === false && kv.m.get(SESSION_MARKER) === "signed-in", "a marker that isn't an object: startSession for a session begun before now doesn't reopen it");
+  }
+  // (backlog) a malformed own record: startSession refuses and leaves the marker as it was
+  {
+    const kv = memKv(); const m0 = { at: 1, outBefore: 200, outBy: { a: "bad" } }; kv.m.set(SESSION_MARKER, m0);
+    const opened = await new Drafts({ kv, project: "p1", path: "", tab: "", account: "a", now: () => 300 }).startSession(250);
+    ok(opened === false && kv.m.get(SESSION_MARKER).outBy.a === "bad", "a malformed record of this account (\"bad\"): startSession refuses, the marker unchanged");
+  }
+  // (backlog) a time of exactly 0 is a valid (very old) sign-out: it ages out to the watermark, and a later session of that
+  //  account keeps drafts
+  {
+    const T = 10 * DRAFT_EXPIRY_MS;
+    const kv = memKv(); kv.m.set(SESSION_MARKER, { at: 1, outBy: { a: 0 } });
+    await new Drafts({ kv, project: "p1", path: "", tab: "", account: "b", now: () => T }).endSession();
+    const m = kv.m.get(SESSION_MARKER);
+    const later = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "l", account: "a", now: () => T + 10 });
+    ok(!("a" in m.outBy) && m.outBefore === 0 && (await later.startSession(T + 5)) === true && (await code(later.writeDraft(doc("l"), "s", 1))) === "kept", "a sign-out at time 0 ages out to the watermark 0; a later session of that account keeps drafts");
+  }
 }
 
 console.log(`${checks - fails.length}/${checks} passed`);
