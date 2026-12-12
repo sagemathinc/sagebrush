@@ -384,12 +384,23 @@ ok(r.status === 400 && !seen.some(([u]) => u.includes("elsewhere")), "a discover
   const man = (client, te, owner = "ownerZ") => admin("manual", { owner_ref: owner, owner_kind: "license", staff_ref: "staff1", client_id: client, deployments: ["m-dep"], policy: { ...Z5.policy, issuer: `https://iss${++isn}.vmtest`, token_endpoint: te } });
   const m1 = await man("client-1", `${LMS}/token`);
   ok(m1.status === 409 && (await j(m1)).error === "client_id_taken", `F1: a manual registration with a client_id taken at that audience is refused (${m1.status})`);
-  // only the parser's own form of a token endpoint or audience is stored (kept as given, never rewritten): any other
-  // spelling, which another parser might read as another host, is refused
-  const odd = ["https://LMS.vmtest:443/other", "https://lms.vmtest:0443/t", "https:\\\\lms.vmtest\\t", "https:lms.vmtest/t", "https:///lms.vmtest/t", "https://own.vmtest\\@lms.vmtest/t", "https://lms.vm%74est/t", "https://lms.vmtest/t\n", "https://lms.vm\ttest/t", " https://lms.vmtest/t", "https://lms.vmtest/t "];
+  // a token endpoint or audience is kept as given and keyed by the URL parser's origin: a spelling of a held origin
+  // (letter case, ":443", ":0443", a %-escaped host letter) is that origin, so client-1 is taken there
+  const same = [];
+  for (const te of ["https://LMS.vmtest:443/other", "https://lms.vmtest:0443/t", "https://lms.vm%74est/t", "HTTPS://Lms.Vmtest"]) {
+    const r = await man("client-1", te);
+    same.push(`${r.status} ${(await j(r)).error}`);
+  }
+  ok(same.every((x) => x === "409 client_id_taken"), `F1: another spelling of a held origin is that origin (${same.join(", ")})`);
+  // the spellings another parser may read as another host are refused, as a token endpoint and as an audience
+  const odd = ["https:\\\\lms.vmtest\\t", "https:lms.vmtest/t", "https:///lms.vmtest/t", "https://own.vmtest\\@lms.vmtest/t", "https://lms.vmtest/t\n", "https://lms.vm\ttest/t", " https://lms.vmtest/t", "https://lms.vmtest/t "];
   const oddR = [];
   for (const te of odd) oddR.push((await man("odd-1", te)).status, (await admin("manual", { owner_ref: "ownerZ", owner_kind: "license", staff_ref: "staff1", client_id: "odd-1", deployments: ["m-dep"], policy: { ...Z5.policy, issuer: `https://iss${++isn}.vmtest`, token_endpoint: "https://odd.vmtest/token", token_aud: te } })).status);
-  ok(oddR.every((x) => x === 400) && (await live("odd-1")) === 0, `F1: a token endpoint or audience not in the parser's form is refused (${oddR.join(",")})`);
+  ok(oddR.every((x) => x === 400) && (await live("odd-1")) === 0, `F1: a token endpoint or audience another parser may read as another host is refused (${oddR.join(",")})`);
+  // an upper-case ":443" token endpoint with no audience is kept exactly as advertised (it is the assertion's audience)
+  const upper = await man("upper-1", "https://UPPER.vmtest:443/token");
+  const upRow = await db.prepare("SELECT json_extract(policy, '$.token_endpoint') AS te, te_origin, aud_origin FROM registrations WHERE client_id = 'upper-1'").first();
+  ok(upper.status === 200 && upRow?.te === "https://UPPER.vmtest:443/token" && upRow.te_origin === "https://upper.vmtest" && upRow.aud_origin === "https://upper.vmtest", `F1: an upper-case :443 token endpoint is stored as advertised, keyed by its origin (${upper.status} ${JSON.stringify(upRow)})`);
   // (its control) a bare origin as the audience is the parser's form too, and is kept without a trailing slash
   const bare = await admin("manual", { owner_ref: "ownerZ", owner_kind: "license", staff_ref: "staff1", client_id: "odd-2", deployments: ["m-dep"], policy: { ...Z5.policy, issuer: `https://iss${++isn}.vmtest`, token_endpoint: "https://odd.vmtest/token", token_aud: "https://bare.vmtest" } });
   const bareRow = await db.prepare("SELECT json_extract(policy, '$.token_aud') AS a, aud_origin FROM registrations WHERE client_id = 'odd-2'").first();
@@ -2471,9 +2482,12 @@ ok((await at("https://off.vmtest", "/lti/jwks")).status === 404, "without LTI_PR
   const d1 = await fresh("LTI_DB_M7A");
   await row(d1, "a".repeat(32), "legacy-1", { token_endpoint: "https://t1.vmtest/token", token_aud: "https://a1.vmtest" });
   await row(d1, "b".repeat(32), "legacy-1", { token_endpoint: "https://t2.vmtest/token", token_aud: "https://a2.vmtest" });
+  // (and a 301-byte token endpoint, its origin 18 bytes: only the origin is ever written, so it fits the 300-byte column)
+  const long = "https://lms.vmtest/" + "p".repeat(301 - 19);
+  await row(d1, "e".repeat(32), "legacy-long", { token_endpoint: long });
   const r1 = await m7(d1);
   const o1 = (await d1.prepare("SELECT aud_origin, te_origin FROM registrations ORDER BY rid").all()).results;
-  ok(r1 === "ok" && o1[0].aud_origin === "https://a1.vmtest" && o1[1].aud_origin === "https://a2.vmtest" && o1[0].te_origin === "https://t1.vmtest", `0007: bare audiences on two origins are two clients, and their origins are filled (${r1}, ${JSON.stringify(o1)})`);
+  ok(Buffer.byteLength(long) === 301 && r1 === "ok" && o1[0].aud_origin === "https://a1.vmtest" && o1[1].aud_origin === "https://a2.vmtest" && o1[0].te_origin === "https://t1.vmtest" && o1[2].te_origin === "https://lms.vmtest", `0007: bare audiences on two origins are two clients, a 301-byte URL upgrades, and their origins are filled (${r1}, ${JSON.stringify(o1)})`);
   const d2 = await fresh("LTI_DB_M7B");
   await row(d2, "c".repeat(32), "legacy-2", { token_endpoint: "https://LMS.vmtest:443/token" });
   await row(d2, "d".repeat(32), "legacy-2", { token_endpoint: "https://lms.vmtest/token" });

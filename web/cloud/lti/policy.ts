@@ -241,14 +241,15 @@ export function matchesPreset(p: Policy, preset: Preset, bootstrapHosts: string[
 }
 
 /**
- * The token endpoint or an audience: an https URL that passes §2.2's checks and is already in the form the URL parser
- * writes it (its href, or a bare origin with no path), so every parser reads one host from it: no backslashes, no
- * missing or extra slashes, no whitespace or control characters, no %-encoded or upper-case host, no ":443" or ":0443".
- * Kept exactly as given, never rewritten: the assertion names the advertised identifier verbatim.
+ * The token endpoint or an audience: an https URL that passes §2.2's checks, kept exactly as given (never rewritten: the
+ * assertion names the advertised identifier verbatim), its origin always the URL parser's (originsOf), so any spelling the
+ * parser reads as one origin (letter case, ":443", a %-escaped host letter) is that origin everywhere. Refused: the
+ * spellings other parsers may read as ANOTHER host: a backslash, whitespace or a control character anywhere, and
+ * anything but exactly "https://" before the host (so no "https:host" or "https:///host").
  */
 export function canonicalUrl(a: string, env: EnvName): string {
   const u = checkedUrl(a, env);
-  if (a !== u.href && !(a === u.origin && u.pathname === "/" && u.search === "")) throw new LtiError(400, "bad_policy");
+  if (/[\\\x00-\x20\x7f]/.test(a) || !/^https:\/\/[^/]/i.test(a)) throw new LtiError(400, "bad_policy");
   // (the origin column holds at most 300 bytes)
   if (byteLength(u.origin) > 300) throw new LtiError(400, "bad_policy");
   return a;
