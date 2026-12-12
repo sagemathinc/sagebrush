@@ -1235,6 +1235,21 @@ def _snapshot(p):
     if p.kind == "quiver":
         # (a quiver's swatch: its color as of now, the first arrow's once drawn, as matplotlib's legend copies it)
         q.options["color"] = p.swatch
+    if getattr(p, "_proxy_colors", None) is not None:
+        # (a Line2D made directly: the legend's handle is its own artist, a copy of the line's properties as they
+        # are now; the swatch is drawn from the handle's own color specs (its set_color recolors it, the line's
+        # doesn't), 'C<n>' resolved when drawn, as matplotlib's)
+        q._style_spec = dict(p._style_spec)
+        q._proxy_colors = tuple(p._proxy_colors)
+
+        def resolve(q=q):
+            c, mfc, mec = q._proxy_colors
+            c = q._style_spec.get("color", c)
+            given = _resolved_color(c)
+            return {"color_given": given, "color": _opaque(given) if q.options.get("alpha") is not None else given,
+                    "marker_face": None if mfc is None else _resolved_color(mfc),
+                    "marker_edge": None if mec is None else _resolved_color(mec)}
+        q.options["color_resolver"] = resolve
     return q
 
 
@@ -1394,21 +1409,6 @@ def _handle_prim(h):
     if isinstance(h, ErrorbarContainer):
         h = h[0] if h[0] is not None else (h[2][0] if h[2] else None)
     p = getattr(h, "_prim", None)
-    if p is not None and getattr(p, "_proxy_colors", None) is not None:
-        # (a Line2D made directly: its colors as given read when the legend is drawn, 'C<n>' from the color cycle
-        # then, as matplotlib resolves them at draw time)
-        # (the handle's colors as given snapshotted as the legend is made, as matplotlib's legend copies its
-        # handles: a set_color after it doesn't recolor the legend; only 'C<n>' is resolved when drawn)
-        c, mfc, mec = p._proxy_colors
-        c = p._style_spec.get("color", c)
-        alpha = p.options.get("alpha")
-
-        def resolve(c=c, mfc=mfc, mec=mec, alpha=alpha):
-            given = _resolved_color(c)
-            return {"color_given": given, "color": _opaque(given) if alpha is not None else given,
-                    "marker_face": None if mfc is None else _resolved_color(mfc),
-                    "marker_edge": None if mec is None else _resolved_color(mec)}
-        p.options["color_resolver"] = resolve
     if p is None and hasattr(h, "get_verts") and hasattr(h, "_face"):
         # (a plain Patch, a legend proxy with no shape of its own: its swatch alone, as matplotlib's legend draws it)
         proxy = type(h).get_verts is _patches_mod().Patch.get_verts
