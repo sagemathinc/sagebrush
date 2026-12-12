@@ -112,8 +112,9 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
   const lanes = Number.isInteger(a.lanes) && a.lanes >= 1 ? a.lanes : 1;
   const active = new Set();
   let ran = 0, failed = null;
-  // (no new train either once a lane failed: Codex #1)
-  const stop = () => failed != null || deployWaiting(dirname(a.out), now);
+  // (no new train either once a lane failed: Codex #1); the answer is the reason, so the train's skip names the one that
+  //  applied (#6542: a lane's failure was logged as if a deploy might be waiting)
+  const stop = () => [failed != null && "a run failed", deployWaiting(dirname(a.out), now) && "a deploy is waiting"].filter(Boolean).join(", and ") || null;
   // (a failure looking at the trains is logged, never the end of the PRs' pass)
   const trainsLook = async (d) => { try { await passTrains(d, { trains, guard, measureTrain, log, waiting: stop, beforeTrain: async () => { if (!active.size) return false; await Promise.allSettled([...active]); return true; } }); } catch (e) { if (RIGHTS.test(String(e?.message ?? e))) throw e; log(`service: the trains' look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); } };
   const room = async () => {
@@ -229,7 +230,9 @@ const asks = [];
 export function resetRulesState() { unguarded.clear(); firstSeen.clear(); asks.length = 0; }
 // (a branch never asked about is a moment ahead of one asked when it was first seen)
 const turn = (id) => unguarded.get(id) ?? (firstSeen.get(id) ?? 0) - 1;
+// (waiting answers why no train may start now, a reason such as "a deploy is waiting", or nothing: the skip is logged with it)
 export async function passTrains(done, { trains, guard, measureTrain, log, now = Date.now, waiting = () => false, beforeTrain = null }) {
+  const held = () => { const w = waiting(); if (w) log(`service: no new train now: ${typeof w === "string" ? w : "a deploy is waiting, or a run failed"}`); return !!w; };
   const listed = await trains();
   // (branches gone since are forgotten)
   for (const id of firstSeen.keys()) if (!listed.some((t) => t.id === id)) firstSeen.delete(id);
@@ -254,13 +257,13 @@ export async function passTrains(done, { trains, guard, measureTrain, log, now =
     }
     unguarded.delete(t.id);
     // (a deploy waiting: no train starts, as no PR does)
-    if (waiting()) { log("service: no new train now (a deploy is waiting, or a run failed)"); break; }
+    if (held()) break;
     // (with lanes, a train runs alone: the PR runs in flight end first, and none starts while it runs, so it never holds
     //  a lane's shared steps while that lane's budget runs (Codex on #6431))
     // (beforeTrain answers true only when it waited for runs in flight: with none, the first answer is fresh and the
     //  rules API isn't asked twice (Codex's final round on #6537))
     if (beforeTrain && (await beforeTrain()) === true) {
-      if (waiting()) { log("service: no new train now (a deploy is waiting, or a run failed)"); break; }
+      if (held()) break;
       // (the guard asked again after the wait: a rule removed meanwhile means the train isn't run (Codex on #6537)); the
       //  second ask counts against the same hourly budget, and over it the train waits for a later look, unmarked
       while (asks.length && now() - asks[0] >= 60 * 60_000) asks.shift();
@@ -277,7 +280,7 @@ export async function passTrains(done, { trains, guard, measureTrain, log, now =
         continue;
       }
     }
-    if (waiting()) { log("service: no new train now (a deploy is waiting, or a run failed)"); break; }
+    if (held()) break;
     await measureTrain(t);
   }
 }
@@ -400,7 +403,7 @@ export async function gapWithTrains(a, deps, { sleep, gap, log }) {
     await sleep(Math.min(left, TRAIN_POLL_MS));
     if (deployWaiting(dirname(a.out))) continue;
     try {
-      await passTrains(readDone(a), { ...deps, log, waiting: () => deployWaiting(dirname(a.out)) });
+      await passTrains(readDone(a), { ...deps, log, waiting: () => deployWaiting(dirname(a.out)) && "a deploy is waiting" });
     } catch (e) {
       log(`service: the trains' look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`);
       if (/refused a right/.test(String(e?.message ?? e))) return sleep(RIGHTS_GAP_MS);
