@@ -2326,6 +2326,13 @@ class FiniteField_ext:
             return self._make([int(x)])
         if isinstance(x, _F):
             return self._make([int(self._prime_field(x))])
+        if type(x).__name__ in ("Vector", "FFVector") and hasattr(x, "base_ring"):
+            # (a vector is its coordinates over the prime field: Sage's
+            # conversion takes one of GF(p)^n only, not a vector over ZZ or
+            # of another length; audit B1903 #10)
+            if x.base_ring() is not self._prime_field or len(x) != self._n:
+                raise TypeError("unable to convert %r to %r" % (x, self))
+            return self._reduce([int(c) for c in x])
         if isinstance(x, (list, tuple)):
             return self._reduce([int(GF(self._p)(c)) for c in x])
         if type(x).__name__ == "Expression" and _is_symbolic(x):
@@ -2451,12 +2458,21 @@ class FiniteField_ext:
         return self._small_gen
 
     def __iter__(self):
-        """0, then the powers of the generator (Sage's order), or all
-        polynomials when the modulus is not primitive."""
+        """0, then the powers of the generator (Sage's order below 2^16
+        elements, its givaro fields), or all polynomials in the order of
+        to_integer (Sage's generic order, its fields of 2^16 elements or more,
+        and here a modulus that is not primitive).
+
+        EXAMPLES::
+
+            sage: from itertools import islice
+            sage: [x.to_integer() for x in islice(GF(2^16, 'b'), 4)]
+            [0, 1, 2, 3]
+        """
         yield self.zero()
-        if self._primitive is None:
+        if self._primitive is None and self._q < 2 ** 16:
             self.multiplicative_generator()
-        if self._primitive:
+        if self._primitive and self._q < 2 ** 16:
             g = self.gen()
             x = g
             for _ in range(self._q - 1):
@@ -2782,8 +2798,6 @@ class FiniteFieldElement:
         p = self._parent._p
         return _Integer(sum(c * p ** i for i, c in enumerate(self._c)))
 
-    integer_representation = to_integer
-
     def frobenius(self, k=1):
         """self^(p^k).
 
@@ -3041,6 +3055,14 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
         sage: F.<z> = GF(3^4); z^80
         1
 
+    A list of integers is the coefficients, each reduced mod p. Known
+    difference from Sage, by ruling (audit B1903): Sage's NTL fields
+    GF(2^n), n >= 16, pack the entries as bits, so there GF(2^16)([2]) is
+    the generator; here it is 0, as in Sage's smaller fields::
+
+        sage: N = GF(2^16, 'b'); N([2]), N([2, 1]), GF(4, 'a')([2])  # sagebrush only
+        (0, b, 0)
+
     A given modulus must be irreducible of the right degree (it is made
     monic)::
 
@@ -3228,12 +3250,38 @@ def _ff_over(self, base=None, names=None, **kwds):
         (z2 + 2) + (3*z2 + 1)*z4
         sage: z.trace(), z.norm(), (z^10).minpoly()
         (z2 + 2, z2, x^2 + 3*z2*x + 4*z2 + 4)
+
+    A generator other than the field's own is refused (its coordinates were
+    silently those over the field's generator)::
+
+        sage: A.<z> = GF(4); A.over(GF(2), gen=z + 1, names='v')  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: a generator of Finite Field in z of size 2^2 over Finite Field of size 2 other than z is not supported yet
+        sage: A.over(GF(2), gen=z, names='v')(z + 1).vector()
+        (1, 1)
     """
     S = _ffsub()
     p = S.pnq(self)[0]
     F = GF(p) if base is None else base
     if not (F is self or (_is_finite_field(F) and _ff_embeds(F, self))):
         raise ValueError("No coercion map from %r to %r" % (F, self))
+    # (the extension is computed in the basis of the powers of self.gen():
+    # another generator, Sage's gen= or gens=, is refused, not ignored;
+    # audit B1903 #2)
+    for key, given in (("gen", kwds.get("gen")), ("gens", kwds.get("gens"))):
+        if given is None:
+            continue
+        if key == "gens":
+            given = list(given) if isinstance(given, (list, tuple)) else [given]
+            ok = len(given) == 1
+            given = given[0] if ok else None
+        try:
+            ok = given is not None and self(given) == self.gen()
+        except (TypeError, ValueError, ZeroDivisionError):
+            ok = False
+        if not ok:
+            raise NotImplementedError("a generator of %r over %r other than %r is not supported yet" % (self, F, self.gen()))
     name = _gf_name(0, names) or _gf_name(0, kwds.get("name"))
     if name is not None:
         name = _ff_var_name(name)
