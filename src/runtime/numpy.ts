@@ -765,6 +765,9 @@ function arrayPriority(o: any): number {
   // (an int past the largest double: PyFloat_AsDouble's OverflowError, cleared)
   if (typeof v === "bigint") return Number.isFinite(Number(v)) ? Number(v) : DEFAULT;
   if (v instanceof Obj.FloatBox) return v.v;
+  // (an array of one or more dimensions, of any size: NumPy 2's float() refuses it, only a 0-d array converts; the
+  // TypeError cleared)
+  if ((v instanceof NDArray || v instanceof StrArray || v instanceof ObjArray) && v.shape.length !== 0) return DEFAULT;
   const t = Obj.typeOf(v);
   if (Obj.lookupType(t, "__float__") === undefined && Obj.lookupType(t, "__index__") === undefined) return DEFAULT;
   try {
@@ -1309,12 +1312,33 @@ function arrayMethod(x: any): any {
   const m = Obj.getattr(x, "__array__", NO_ATTR);
   return m === NO_ATTR ? undefined : m;
 }
-// (the method the last hasArrayProtocol found, and its object: discovery's check, then viaArrayProtocol's call, read
-// __array__ once, as NumPy's conversion does; an attribute that is a property runs once. fromPy clears it as it
-// starts, viaArrayProtocol as it takes it)
+// (a @ b and a @= b read b's __array__ once, as NumPy's matmul does: within memoProtocol's conversion of b only,
+// discovery's check keeps the method it found for viaArrayProtocol's call, so a property runs once. Every other
+// conversion, and any made while the property runs or the method is called, reads it as before. protoMemoFor: the
+// object whose method is kept (null: none); protoMemo: the method kept)
+let protoMemoFor: any = null;
 let protoMemo: { x: any; m: any } | null = null;
+function memoProtocol<R>(x: any, convert: () => R): R {
+  protoMemoFor = x;
+  protoMemo = null;
+  try {
+    return convert();
+  } finally {
+    protoMemoFor = null;
+    protoMemo = null;
+  }
+}
 function hasArrayProtocol(x: any): boolean {
-  const m = arrayMethod(x);
+  const on = protoMemoFor !== null && protoMemoFor === x;
+  if (!on) return arrayMethod(x) !== undefined;
+  // (off while the attribute is read: a conversion the property makes is one of its own)
+  protoMemoFor = null;
+  let m: any;
+  try {
+    m = arrayMethod(x);
+  } finally {
+    protoMemoFor = x;
+  }
   if (m !== undefined) protoMemo = { x, m };
   return m !== undefined;
 }
@@ -1342,8 +1366,9 @@ function viaArrayProtocol(x: any, dt: DType | null, copyKw: any, objOK = false, 
     });
     return changed ? out : x;
   }
-  const memo = protoMemo !== null && protoMemo.x === x ? protoMemo.m : undefined;
-  protoMemo = null;
+  // (the method memoProtocol's check kept for x, taken once: the method's own conversions read theirs)
+  const memo = protoMemoFor !== null && protoMemoFor === x && protoMemo !== null && protoMemo.x === x ? protoMemo.m : undefined;
+  if (memo !== undefined) protoMemoFor = protoMemo = null;
   const m = method !== undefined ? method : memo !== undefined ? memo : arrayMethod(x);
   if (m === undefined) return x;
   const pos = dt === null ? [] : [dt];
@@ -1435,7 +1460,6 @@ function flatDtype(x: any): DType | null | undefined {
 // (strOK: the caller takes a string array, which is returned for data with
 // strings in it or a string dtype; any other caller gets none: refused)
 export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK = false): NDArray {
-  protoMemo = null;
   const shape: number[] & { leaf?: number } = [];
   const kinds = { dt: null as DType | null };
   const given = dtype !== null && dtype !== undefined;
@@ -7037,7 +7061,7 @@ newBuiltinModule("_numpy", (m) => {
   }
   // (NumPy's binary deferral: to an operand whose __array_ufunc__ is None, or, with none, an __array_priority__
   // above the array's)
-  M("__matmul__", (a: NDArray, o: any) => (matmulDefers(o, false) !== "no" ? NotImplemented : matmul(a, o)));
+  M("__matmul__", (a: NDArray, o: any) => (matmulDefers(o, false) !== "no" ? NotImplemented : memoProtocol(o, () => matmul(a, o))));
   M("__rmatmul__", (a: NDArray, o: any) => matmul(o, a));
   // a @= b: NumPy's matmul(a, b, out=a), a itself the result (its identity, dtype and memory, so every alias sees
   // it), the product cast into a under same_kind casting. NumPy's checks in its order and words: a writable, the cast,
@@ -7054,7 +7078,7 @@ newBuiltinModule("_numpy", (m) => {
     if (d === "none") raise(T.TypeError, `operand '${Obj.typeName(o)}' does not support ufuncs (__array_ufunc__=None)`);
     // (b converted as np.asarray converts it, whatever it is: a range, a list, a generator, a memoryview, an
     // __array__ object, a scalar; first, so a ragged b's error comes before a read-only a's)
-    const bc: any = o instanceof NDArray || pyScalar(o) !== null ? operand(o).arr : mvArray(o) ?? fromPy(o, null, undefined, true);
+    const bc: any = o instanceof NDArray || pyScalar(o) !== null ? operand(o).arr : mvArray(o) ?? memoProtocol(o, () => fromPy(o, null, undefined, true));
     outWritable(a);
     // (an object b (None, a generator, any other object): NumPy's object loop, whose result an array of numbers
     // refuses under same_kind; a string b: no loop)

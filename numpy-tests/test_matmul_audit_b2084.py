@@ -369,3 +369,53 @@ for cls, a0 in ((CountedArray, [[2]]), (CountedPriority, [[2]]), (CountedRows, [
             a @= cls()
             r = a
         print(cls.__name__, op, a is alias, show(r), show(alias), sorted(reads), len(reads))
+
+
+# ---- (Codex final check) the once-read of b's __array__ is matmul's alone: np.dot reads it as it did, twice, the
+# second read's method called
+class CountedR:
+    n = 0
+
+    @property
+    def __array__(self):
+        self.n += 1
+        return self.convert
+
+    def convert(self, dtype=None, copy=None):
+        return np.array([[self.n]], dtype=dtype)
+
+
+r = CountedR()
+print("dot reads", np.dot(np.array([[2]]), r).tolist(), r.n)
+for op in ("@", "@="):
+    r = CountedR()
+    a = np.array([[2]])
+    if op == "@":
+        a = a @ r
+    else:
+        a @= r
+    print(op, "reads", a.tolist(), r.n)
+
+
+# ---- (Codex final check) an __array_priority__ that is an array of one or more dimensions, a list or a tuple: no
+# float (NumPy 2's float() takes only a 0-d array), the TypeError cleared, the default priority: no deferral. A 0-d
+# array or a NumPy scalar is its number
+class ArrayLikePriority:
+    def __array__(self, dtype=None, copy=None):
+        return np.array([[3]], dtype=dtype)
+
+    def __rmatmul__(self, other):
+        return "reflected"
+
+
+for name, pr in (("0-d", np.array(3)), ("0-d negative", np.array(-3)), ("1-D", np.array([3])),
+                 ("1-D size 2", np.array([3, 4])), ("1-D float", np.array([3.5])), ("1-D empty", np.array([], float)),
+                 ("2-D", np.array([[3]])), ("list", [3]), ("tuple", (3,)), ("float64", np.float64(3)),
+                 ("int64", np.int64(3))):
+    cls = type("P", (ArrayLikePriority,), {"__array_priority__": pr})
+    a = np.array([[2]])
+    alias = a
+    a @= cls()
+    r = np.array([[2]]) @ cls()
+    print("priority", name, a is alias, a if isinstance(a, str) else a.tolist(), alias.tolist(),
+          r if isinstance(r, str) else r.tolist())
