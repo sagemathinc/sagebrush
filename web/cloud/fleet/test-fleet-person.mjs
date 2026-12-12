@@ -69,7 +69,7 @@ const LINEAGE_PAGE_BYTES = (() => {
   if (!caps || Number(caps[1].replaceAll("_", "")) !== LINEAGE_PAGE_BYTES) throw new Error("client.ts CAPS.grants isn't LINEAGE_PAGE_BYTES");
 }
 
-async function as(account, path, { method = "GET", body, session, reauth, expect, publicPath = false } = {}) {
+async function as(account, path, { method = "GET", body, session, reauth, fresh, expect, publicPath = false } = {}) {
   const headers = {};
   // (an append goes with the signer's deps unless a row is the public path's: the write gate, d1 §3)
   const signedWrite = method === "POST" && (path === "/api/fleet/v1/chain" || /^\/api\/fleet\/v1\/hosts\/[^/]+\/grants$/.test(path));
@@ -77,6 +77,8 @@ async function as(account, path, { method = "GET", body, session, reauth, expect
   if (account) headers["x-test-account"] = account;
   if (session) headers["x-test-session"] = session;
   if (reauth !== undefined) headers["x-test-reauth-ms"] = String(reauth);
+  // (the session's grant end, sessions.fresh_until; absent, the default 15 minutes from reauth_ms)
+  if (fresh !== undefined) headers["x-test-fresh-until"] = String(fresh);
   // (a chain POST names the session the page signed for, as the page does: by default this request's own account and
   //  reauth_ms; `expect` overrides them, and expect: null sends neither)
   if (signedWrite && expect !== null) {
@@ -204,7 +206,7 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
   const s0 = await real(live2, live.token, "/api/fleet/v1/session");
   ok(s0.status === 200 && s0.json?.account === live.account && s0.json?.reauth_ms === null, "P-1r: /session for a session never re-authenticated: reauth_ms null", s0);
   const reMs = Date.now() - 1234;
-  await shareDb.prepare("UPDATE sessions SET reauth_ms = ?2 WHERE token_hash = ?1").bind(sha(live.token), reMs).run();
+  await shareDb.prepare("UPDATE sessions SET reauth_ms = ?2, fresh_until = ?2 + 900000 WHERE token_hash = ?1").bind(sha(live.token), reMs).run();
   const s1 = await real(live2, live.token, "/api/fleet/v1/session");
   ok(s1.status === 200 && s1.json?.reauth_ms === reMs, "P-1r: /session gives the row's reauth_ms", s1);
   const other = await sessionRow({ account: live.account });
@@ -590,7 +592,7 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
   const r = await as(a, "/api/fleet/v1/session", { reauth: t0 - 5000 });
   const t1 = Date.now();
   ok(r.status === 200 && r.cache === "no-store", "P-11: 200, no-store", r);
-  ok(JSON.stringify(Object.keys(r.json ?? {}).sort()) === JSON.stringify(["account", "fresh_ms", "now_ms", "reauth_ms"]), "P-11: exactly account, reauth_ms, now_ms, fresh_ms", r.json);
+  ok(JSON.stringify(Object.keys(r.json ?? {}).sort()) === JSON.stringify(["account", "fresh_ms", "fresh_until", "now_ms", "reauth_ms"]), "P-11: exactly account, reauth_ms, now_ms, fresh_ms, fresh_until", r.json);
   ok(r.json?.account === a && r.json?.reauth_ms === t0 - 5000, "P-11: the session's account and its reauth_ms", r.json);
   ok(Number.isSafeInteger(r.json?.now_ms) && r.json.now_ms >= t0 && r.json.now_ms <= t1, "P-11: now_ms is the Worker's clock, an integer", { t0, t1, now: r.json?.now_ms });
   for (const v of [undefined, "null"]) {
@@ -657,6 +659,31 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
   const g = await fleetOf().init();
   const atBoundary = await as(g.account, "/api/fleet/v1/chain", { method: "POST", body: await core.seal("sb.device-chain.v1", g.sN, { ...g.body("genesis", { device: { id: g.nId, alg: "ed25519", key: core.b64(g.N.raw), name: "mac", tier: "native" }, recovery_key: { alg: "ed25519", key: core.b64(g.R.raw) } }), auth_time_ms: now - 500 }, g.N), reauth: now - 500 });
   ok(atBoundary.status === 200, "R3: auth_time_ms exactly the session's reauth_ms (the boundary): appended", atBoundary.json);
+  // ---- fresh auth 1a (the security review's rulings): the session's own grant, as stored, is the window. A long grant
+  // (a passkey's 8 hours) lets an entry signed at a sign-in 2 hours old in, past the core's fixed 15 minutes, because
+  // the service checks it against this session's own grant (reauthCovers) and turns the core's age check off on this
+  // path only; the grant's end, End now (NULL), more than 72 hours, or another sign-in time refuse it
+  {
+    const genesisOf = async (x, at) => core.seal("sb.device-chain.v1", x.sN, { ...x.body("genesis", { device: { id: x.nId, alg: "ed25519", key: core.b64(x.N.raw), name: "mac", tier: "native" }, recovery_key: { alg: "ed25519", key: core.b64(x.R.raw) } }), auth_time_ms: at }, x.N);
+    const H = 3600_000, re = now - 2 * H;
+    const cases = [
+      ["an 8-hour grant, the sign-in 2 hours old", re, re + 8 * H, 200, null],
+      ["the grant ended a second ago", re, now - 1000, 401, "stale_auth"],
+      ["the grant ended by End now (fresh_until NULL)", re, "null", 401, "stale_auth"],
+      ["a grant past 72 hours", re, re + 72 * H + 1, 401, "stale_auth"],
+      ["an 8-hour grant, the entry signed for another sign-in time", re + 1, re + 8 * H, 401, "stale_auth"],
+    ];
+    for (const [why, at, fresh, status, err] of cases) {
+      const x = await fleetOf().init();
+      const before = await snapshot();
+      const r = await as(x.account, "/api/fleet/v1/chain", { method: "POST", body: await genesisOf(x, at), reauth: re, fresh });
+      ok(r.status === status && errorOf(r) === err && (status === 200 || (await snapshot()) === before), `FA: ${why}: ${status === 200 ? "appended" : "stale_auth, nothing written"}`, r.json);
+    }
+    const sess = await as(core.newId(), "/api/fleet/v1/session", { reauth: re, fresh: re + 8 * H });
+    ok(sess.json?.fresh_ms === 8 * H && sess.json?.fresh_until === re + 8 * H, "FA: /session serves the session's own grant: fresh_ms 8 hours, its fresh_until", sess.json);
+    const noGrant = await as(core.newId(), "/api/fleet/v1/session", { reauth: now - 60_000, fresh: "null" });
+    ok(noGrant.json?.fresh_ms === 0 && noGrant.json?.fresh_until === null, "FA: a re-authentication without a grant (from before 0022, or End now): fresh_ms 0, so the page asks for a sign-in", noGrant.json);
+  }
   const h = await fleetOf().init();
   const before = await snapshot();
   const plusOne = await as(h.account, "/api/fleet/v1/chain", { method: "POST", body: await core.seal("sb.device-chain.v1", h.sN, { ...h.body("genesis", { device: { id: h.nId, alg: "ed25519", key: core.b64(h.N.raw), name: "mac", tier: "native" }, recovery_key: { alg: "ed25519", key: core.b64(h.R.raw) } }), auth_time_ms: now - 499 }, h.N), reauth: now - 500 });
