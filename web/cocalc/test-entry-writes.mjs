@@ -526,6 +526,40 @@ for (const order of ["second first", "first first", "both at once"]) {
   ok(names.length === 2 && held && reloaded && own, `two copies both succeeding (${order}): each holds its own snapshot (x = 2, x = 99), only the one matching the editor reloads (once, to x = 3), and each says its own outcome`, { names, reloaded: t.nb.adopted.map((d) => d.cells[0].code), own });
   t.store.close();
 }
+// (#13237) both creates done, their replies held and released together, in both orders: each copy is decided by its own
+// mark (a shared mark would decide each by the other's: statuses reversed, or no reload at all)
+for (const order of ["x = 2 reply first", "x = 99 reply first"]) {
+  const t = await openEntry({});
+  t.nb.emit("change");
+  t.w.project.touch(PATH, nbText("x = 3"));
+  t.nb.doc = docOf("x = 2");
+  await t.store.save(t.nb.doc); await settle();
+  const gates = [gated(), gated()], saveAsCopy = t.store.saveAsCopy.bind(t.store);
+  let n = 0;
+  // (the file is made at once (the store's saveAsCopy done); only its reply to the page waits)
+  t.store.saveAsCopy = async (...a) => { const p = await saveAsCopy(...a); const k = n++; await gates[k].gate; return p; };
+  const first = buttons(t.dialogRoot).find((x) => x.textContent.startsWith("Save as copy")).onclick();   // (x = 2)
+  await settle();
+  t.nb.store = { other: true }; t.nb.emit("active", "b1");
+  t.nb.store = t.store; t.nb.emit("active", "c1");
+  t.nb.emit("change"); t.nb.doc = docOf("x = 99");
+  await t.store.save(t.nb.doc).catch(() => {}); await settle();
+  const second = buttons(t.dialogRoot).find((x) => x.textContent.startsWith("Save as copy")).onclick();  // (x = 99)
+  await settle();
+  // (both replies held: each create done and parked at its gate, before either is released)
+  for (let i = 0; i < 50 && n < 2; i++) await tick(5);
+  const made = (await t.w.project.files.list("hw")).filter((x) => x.name.includes("my copy")).length;
+  if (order === "x = 2 reply first") { gates[0].release(); gates[1].release(); } else { gates[1].release(); gates[0].release(); }
+  await Promise.all([first, second]); await settle();
+  const names = (await t.w.project.files.list("hw")).map((x) => x.name).filter((x) => x.includes("my copy"));
+  const texts = await Promise.all(names.map(async (x) => new TextDecoder().decode((await t.w.project.files.read(`hw/${x}`)).bytes)));
+  const pathOf = (v) => names.find((x, i) => texts[i].includes(v));
+  const said = (v) => t.statuses.filter((x) => x.includes(pathOf(v) ?? "\u0000"));
+  const own = said("x = 2").some((x) => /newer edits/.test(x)) && said("x = 99").length > 0 && !said("x = 99").some((x) => /newer edits/.test(x));
+  const reloaded = t.nb.adopted.length === 1 && t.nb.doc.cells[0].code === "x = 3";
+  ok(n === 2 && made === 2 && own && reloaded, `both copies made, replies released together (${order}): each decided by its own mark, the x = 2 copy says newer edits were kept, the x = 99 copy reloads once`, { made, own, reloaded: t.nb.adopted.map((d) => d.cells[0].code) });
+  t.store.close();
+}
 // Codex final re-review: runs are counted against their own document (the event names the store)
 {
   const t = await openEntry();
