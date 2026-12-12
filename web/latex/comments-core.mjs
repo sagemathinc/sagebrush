@@ -234,7 +234,11 @@ export function resolver(text, budget = LIMITS.workBudget, { textSha: known, onC
     const e = i + a.length;
     if (!can(a.tail.length)) return OUT;
     work += a.tail.length;
-    if (!(e <= text.length && copy(e - a.tail.length, e) === a.tail)) return null;
+    // (its head and tail both where the span says: a place found by the tail alone must have the head too, as the
+    //  span's sha alone can't tell a clipped surrogate from U+FFFD, which encode the same)
+    if (!can(a.quote.length)) return OUT;
+    work += a.quote.length;
+    if (!(e <= text.length && copy(e - a.tail.length, e) === a.tail && copy(i, i + a.quote.length) === a.quote)) return null;
     const h = yield* sha(i, e);
     return h === OUT ? OUT : h === a.sha ? { start: i, end: e } : null;
   }
@@ -424,9 +428,9 @@ export function resolver(text, budget = LIMITS.workBudget, { textSha: known, onC
         for (const e of ends) if (add(s, e)) return TOO_MANY;
       }
     } else {
-      if (!a.suffix) return TOO_MANY;
-      const ends = yield* find(a.suffix);
-      if (ends === OUT) return UNRESOLVED;
+      // (an empty suffix: the file's end only, as the format says)
+      let ends = [text.length];
+      if (a.suffix) { ends = yield* find(a.suffix); if (ends === OUT) return UNRESOLVED; }
       if (ends.length > LIMITS.candidates) return TOO_MANY;
       for (const e of ends) {
         const lo = Math.max(0, e - W + 1 - a.prefix.length), f = yield* find(a.prefix, lo, e - a.prefix.length + 1);
@@ -483,8 +487,9 @@ export function reply(doc, id, { text, author, time = now() }) {
   if (t.messages.length >= LIMITS.messages) fail("full", "this thread is full: start a new one", { limit: "messages", max: LIMITS.messages });
   // (after the thread's last message in time: a reply written within the same millisecond as it is stamped a
   //  millisecond later, so the order by time, which every merge keeps, is the order they were written in)
-  const lastT = t.messages.reduce((x, m) => (m.time > x ? m.time : x), "");
-  if (time <= lastT) { const ms = Date.parse(lastT); if (Number.isFinite(ms)) time = new Date(ms + 1).toISOString(); }
+  const lastT = t.messages.reduce((x, m) => (x === "" || tcmp(m.time, x) > 0 ? m.time : x), "");
+  // (at the latest instant a Date holds, a reply can't be later: it keeps that time, and the id breaks the tie)
+  if (lastT && tcmp(time, lastT) <= 0) { const ms = Date.parse(lastT); if (Number.isFinite(ms) && ms + 1 <= 8.64e15) time = new Date(ms + 1).toISOString(); }
   t.messages.push(message(author, text, time)); threadFits(t); return { doc: d, id };
 }
 export function setResolved(doc, id, value, { author, time = now() }) { const d = clone(doc), t = threadOf(d, id); t.resolved = bump(t.resolved, !!value, author, time); return { doc: d, id }; }
@@ -510,17 +515,31 @@ export function deleteMessage(doc, id, mid, { author, time = now() }) {
 // by the greatest (rev, time, by, op); the same on every replica, in any order
 // (fields the format doesn't know, kept (COMMENTS-FORMAT.md): the union of both copies', one only in either kept, one in
 //  both with different values the greater by its JSON, so the result is the same in either order)
-const keepUnknown = (into, from, known) => { for (const k of Object.keys(from)) if (!known.has(k) && (!(k in into) || JSON.stringify(from[k]) > JSON.stringify(into[k]))) into[k] = clone(from[k]); };
+const keepUnknown = (into, from, known) => {
+  for (const k of Object.keys(from)) {
+    if (known.has(k) || (Object.hasOwn(into, k) && !(JSON.stringify(from[k]) > JSON.stringify(into[k])))) continue;
+    // (an own field whatever its name: __proto__ and constructor are names here, never the object's prototype)
+    Object.defineProperty(into, k, { value: clone(from[k]), enumerable: true, writable: true, configurable: true });
+  }
+};
 const THREAD_KEYS = new Set(["id", "created", "anchor", "resolved", "deleted", "messages"]), MESSAGE_KEYS = new Set(["id", "author", "time", "text", "deleted"]);
 // (a thread's messages, one record per id (a file holding one twice: merged into the first), in the one order every
 //  copy agrees on: by time, then id. Every merge sorts them, so merging a copy again never reorders them; a reply is
 //  written later than the message before it (reply), so a thread's own order is its time order)
-const byTime = (p, q) => (p.time < q.time ? -1 : p.time > q.time ? 1 : p.id < q.id ? -1 : p.id > q.id ? 1 : 0);
+// (two times by the instants they name (an ISO string's own spelling varies: "...00Z" and "...00.001Z"), else as
+//  strings; then ids)
+const tcmp = (a, b) => { const x = Date.parse(a), y = Date.parse(b); return Number.isFinite(x) && Number.isFinite(y) && x !== y ? x - y : a < b ? -1 : a > b ? 1 : 0; };
+const byTime = (p, q) => tcmp(p.time, q.time) || (p.id < q.id ? -1 : p.id > q.id ? 1 : 0);
 function mergeMessages(mine, theirs) {
   const ms = new Map(), list = [];
   for (const m of [...mine, ...theirs]) {
     const x = ms.get(m.id);
-    if (x) { x.text = clone(pick(x.text, m.text)); x.deleted = clone(pick(x.deleted, m.deleted)); keepUnknown(x, m, MESSAGE_KEYS); continue; }
+    if (x) {
+      x.text = clone(pick(x.text, m.text)); x.deleted = clone(pick(x.deleted, m.deleted)); keepUnknown(x, m, MESSAGE_KEYS);
+      // (one record's author and time, whichever order the duplicates come in: the greater pair)
+      if (JSON.stringify([m.time, m.author]) > JSON.stringify([x.time, x.author])) { x.time = m.time; x.author = m.author; }
+      continue;
+    }
     const c = clone(m); ms.set(c.id, c); list.push(c);
   }
   return list.sort(byTime);
@@ -580,24 +599,30 @@ export async function update(io, op, { file, draft, deadlineMs = LIMITS.deadline
   } finally { clearTimeout(timer); }
 }
 
-// every register's op in a document (each write's registers carry a fresh one)
-function opsOf(doc) {
-  const out = new Set();
-  for (const t of doc.threads) { for (const k of ["anchor", "resolved", "deleted"]) out.add(t[k].op); for (const m of t.messages) { out.add(m.text.op); out.add(m.deleted.op); } }
+// every register in a document, by where it is: "t<id>.<key>" or "t<id>.m<id>.<key>" -> the register
+function regsOf(doc) {
+  const out = new Map();
+  for (const t of doc.threads) {
+    for (const k of ["anchor", "resolved", "deleted"]) out.set("t" + t.id + "." + k, t[k]);
+    for (const m of t.messages) for (const k of ["text", "deleted"]) out.set("t" + t.id + ".m" + m.id + "." + k, m[k]);
+  }
   return out;
 }
-// the file now, if this write landed in it: every register the write made (its ops, not in the copy it read) is there
-// itself, and merging mine into the file changes nothing; else null. (Merging alone isn't enough: a register the
-// write set and that a later write outranked merges to no change, though the write never landed: a reopen lost to a
-// competing resolve reported as saved.) Read without the operation's deadline (it may be what ended the write),
-// bounded on its own.
+// the file now, if this write landed in it, else null. Each register the write made (an op not in the copy it read)
+// must be in the file, or outranked there by a later revision (a write that read it: a resolve after a new thread
+// was saved); one outranked at its own revision (a competing write that never saw it: a reopen lost to a resolve)
+// didn't land. Read without the operation's deadline (it may be what ended the write), bounded on its own.
 async function reconcile(io, mine, file, read) {
   const ac = typeof AbortController !== "undefined" ? new AbortController() : null, timer = setTimeout(() => ac?.abort(), 2000);
   try {
     const { content } = await io.read({ signal: ac?.signal });
-    const cur = parse(content, file), had = opsOf(read), there = opsOf(cur);
-    for (const o of opsOf(mine)) if (!had.has(o) && !there.has(o)) return null;
-    return JSON.stringify(merge(cur, mine)) === JSON.stringify(merge(cur, cur)) ? cur : null;
+    const cur = parse(content, file), had = new Set([...regsOf(read).values()].map((r) => r.op)), there = regsOf(cur);
+    for (const [path, r] of regsOf(mine)) {
+      if (had.has(r.op)) continue;
+      const c = there.get(path);
+      if (!c || (c.op !== r.op && !(c.rev > r.rev))) return null;
+    }
+    return cur;
   } catch { return null; } finally { clearTimeout(timer); }
 }
 
@@ -624,7 +649,7 @@ export function list(doc, text, { all = false, cursor = null, budget } = {}) {
   for (const _ of R.prepare(ts.slice(0, LIMITS.listThreads).map((t) => t.anchor.value)));
   const out = []; let bytes = 0, i = 0;
   for (; i < ts.length && out.length < LIMITS.listThreads; i++) {
-    const t = ts[i], ms = t.messages.filter((m) => !m.deleted.value), a = t.anchor.value;
+    const t = ts[i], ms = t.messages.filter((m) => !m.deleted.value).sort(byTime), a = t.anchor.value;
     const v = { id: t.id, resolved: !!t.resolved.value, ...placed(R, t), quote: cut(a.tail === undefined ? a.quote : a.quote + "…" + a.tail, LIMITS.quoteHead),
       messages: ms.length, authors: [...new Set(ms.map((m) => m.author))],
       first: ms[0] ? { ...msgView(ms[0]), text: cut(ms[0].text.value, LIMITS.summaryUnits) } : null,
@@ -638,7 +663,7 @@ export function list(doc, text, { all = false, cursor = null, budget } = {}) {
 /** One whole thread (it fits one answer: a thread is at most 256 KiB). */
 export function show(doc, text, id, { budget } = {}) {
   const t = threadOf(doc, id), a = t.anchor.value, R = resolver(text, budget);
-  return { id: t.id, resolved: !!t.resolved.value, ...placed(R, t), quote: a.tail === undefined ? a.quote : a.quote + "…" + a.tail, messages: t.messages.filter((m) => !m.deleted.value).map(msgView) };
+  return { id: t.id, resolved: !!t.resolved.value, ...placed(R, t), quote: a.tail === undefined ? a.quote : a.quote + "…" + a.tail, messages: t.messages.filter((m) => !m.deleted.value).sort(byTime).map(msgView) };
 }
 
 /** A span named by a quote (exactly one occurrence, or the n-th, 1-based) or by a line/column range. */

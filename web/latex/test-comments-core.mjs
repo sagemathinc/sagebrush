@@ -547,8 +547,60 @@ await (async () => {
       if (canon(pq) !== canon(qp)) bad = { why: "commutes", pq: pq.threads[0].messages.map((m) => m.id), qp: qp.threads[0].messages.map((m) => m.id) };
       else if (canon(C.merge(pq, p)) !== canon(pq) || canon(C.merge(pq, q)) !== canon(pq)) bad = { why: "idempotent" };
       else if (canon(C.merge(pq, r)) !== canon(C.merge(r, pq))) bad = { why: "three" };
+      else if (canon(C.merge(pq, r)) !== canon(C.merge(p, C.merge(q, r)))) bad = { why: "associative" };
     }
     check("B1312-merge-laws-with-ties", !bad, bad);
+  }
+})();
+
+// ---- #10803 round 1 (Codex): a saved new thread later resolved by another writer is reconciled as saved; a tail-found
+// span needs its head too; an EOF suffix with too many prefixes; __proto__ and constructor fields kept; views in the
+// merge's order; duplicate records' metadata; times by instant; the latest Date
+await (async () => {
+  const T0 = "2026-12-01T00:00:00.000Z", T1 = "2026-12-01T00:00:01.000Z";
+  {
+    let content = C.serialize(C.emptyDoc());
+    const io = { read: async () => ({ content, base: 0 }), write: async (text) => { const d = C.parse(text); content = C.serialize(C.setResolved(d, d.threads[0].id, true, { author: "agent:other", time: T1 }).doc); const e = new Error("lost"); e.code = "storage"; throw e; } };
+    const r = await C.update(io, (doc) => C.addThread(doc, { anchor: C.makeAnchor(TEX, ...at("Let $n$")), text: "hello", ...H, time: T0 })).then((x) => x, (e) => e);
+    check("R1-1-saved-then-resolved-reconciled", r?.reconciled === true && C.parse(content).threads.length === 1, r?.code ?? r);
+  }
+  {
+    const t = "😀" + "x".repeat(300) + "m" + "y".repeat(300) + "S", a = C.makeAnchor(t, 1, t.length - 1);
+    const u = ("😀" + "x".repeat(299) + "!").repeat(65) + "!".repeat(2000) + "�" + "x".repeat(300) + "m" + "y".repeat(300) + "S";
+    const r = C.resolver(u).resolve(a);
+    check("R1-2-tail-place-needs-the-head", r.status !== "moved", r);
+  }
+  {
+    const r = C.resolver("P".repeat(65) + "x".repeat(2000) + "PX").resolve(C.makeAnchor("PQ", 1, 2));
+    check("R1-3-eof-suffix-with-many-prefixes", r.status === "changed" && r.start === 2066 && r.end === 2067, r);
+  }
+  {
+    let d = C.emptyDoc(); ({ doc: d } = C.addThread(d, { anchor: C.makeAnchor(TEX, ...at("Let $n$")), text: "x", ...H, time: T0 }));
+    const B = JSON.parse(JSON.stringify(d));
+    Object.defineProperty(B.threads[0], "__proto__", { value: { note: 1 }, enumerable: true, writable: true, configurable: true });
+    B.threads[0].messages[0].constructor = "imported";
+    const ok = (m) => Object.hasOwn(m.threads[0], "__proto__") && JSON.stringify(m.threads[0].__proto__) === '{"note":1}' && m.threads[0].messages[0].constructor === "imported" && Object.hasOwn(m.threads[0].messages[0], "constructor");
+    check("R1-4-proto-and-constructor-fields-kept", ok(C.merge(d, B)) && ok(C.merge(B, d)), null);
+  }
+  {
+    let d = C.emptyDoc(); ({ doc: d } = C.addThread(d, { anchor: C.makeAnchor(TEX, ...at("Let $n$")), text: "first", ...H, time: T0 }));
+    d.threads[0].messages.push({ ...JSON.parse(JSON.stringify(d.threads[0].messages[0])), id: "m_a", text: C.reg("reply", "x", T0) }); d.threads[0].messages[0].id = "m_z";
+    const shown = C.show(d, TEX, d.threads[0].id).messages.map((m) => m.text), merged = C.merge(d, C.emptyDoc()).threads[0].messages.map((m) => m.text.value);
+    check("R1-5-views-in-the-merge-order", shown.join() === merged.join(), [shown, merged]);
+    const dup = JSON.parse(JSON.stringify(d)), m2 = { ...JSON.parse(JSON.stringify(dup.threads[0].messages[1])), author: "person:other", time: T1 };
+    m2.text = { ...m2.text, rev: m2.text.rev + 1 };
+    const one = JSON.parse(JSON.stringify(dup)); one.threads[0].messages.push(m2);
+    const two = JSON.parse(JSON.stringify(dup)); two.threads[0].messages.splice(1, 0, m2);
+    const meta = (x) => x.threads[0].messages.filter((m) => m.id === "m_a").map((m) => m.author + "@" + m.time).join();
+    check("R1-6-duplicate-records-one-metadata", meta(C.merge(one, C.emptyDoc())) === meta(C.merge(two, C.emptyDoc())), [meta(C.merge(one, C.emptyDoc())), meta(C.merge(two, C.emptyDoc()))]);
+  }
+  {
+    let d = C.emptyDoc(); ({ doc: d } = C.addThread(d, { anchor: C.makeAnchor(TEX, ...at("Let $n$")), text: "first", ...H, time: "2099-01-01T00:00:00Z" }));
+    d = C.reply(d, d.threads[0].id, { text: "reply", ...A, time: T0 }).doc;
+    check("R1-7-times-by-instant", C.merge(d, C.emptyDoc()).threads[0].messages.map((m) => m.text.value).join() === "first,reply", C.merge(d, C.emptyDoc()).threads[0].messages.map((m) => m.time));
+    let e = C.emptyDoc(); ({ doc: e } = C.addThread(e, { anchor: C.makeAnchor(TEX, ...at("Let $n$")), text: "first", ...H, time: "+275760-09-13T00:00:00.000Z" }));
+    const r = throws(() => C.reply(e, e.threads[0].id, { text: "reply", ...A, time: "+275760-09-13T00:00:00.000Z" }));
+    check("R1-8-latest-date-no-throw", r === null, r?.message);
   }
 })();
 
