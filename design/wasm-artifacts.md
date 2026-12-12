@@ -509,6 +509,10 @@ the modules are built from (`SOURCE_PATHS` in `scripts/wasm-modules.mjs`: `engin
 the five builders with the installer they import, and what cargo reads above `engine/`: the root `.cargo/` (its
 `config.toml` or legacy `config`; cargo merges every parent's) and a root `Cargo.toml` and `Cargo.lock`, absent today
 and counted as absent. `scripts/engine-cache.mjs` keys its builds by the same paths).
+Less what no module is built from (`SOURCE_EXCLUDED`, Dec 12 2026): `engine/py`, the native Python module and
+the pure-Python package beside it, but not its `Cargo.toml`, so a `_sagelib` edit no longer makes the pins pending.
+`scripts/test-wasm-source-excluded.mjs`, in the checks job of every ci run, fails, naming the crate and file, if a
+module's crate ever depends on, includes or reads an excluded path.
 `wasm/pins.json` isn't one of them, so committing it keeps the source. Any checkout can tell, with no network and no
 build, which state its pins are in (`pinsState`, `node scripts/wasm-pins.mjs --state`):
 - **current:** they record this commit's own source, so they are its build;

@@ -1,0 +1,277 @@
+#!/usr/bin/env node
+// ci: inline (ci.yml)
+// The wasm source leaves out SOURCE_EXCLUDED (scripts/wasm-modules.mjs): engine/py, less its Cargo.toml.  That's only
+// right while no module is built from it, so this holds it to the truth, in the checks job of every ci run:
+//   1. the module crates: each scripts/build-*.mjs in SOURCE_PATHS names the crate it builds (cargo -p NAME);
+//   2. their dependency closure, from engine/Cargo.lock (every edge, any target or feature: a superset of the build),
+//      has no crate whose directory is an excluded path or under one;
+//   3. no file of a crate in that closure includes or names an excluded path: include_str!/include_bytes!/include!
+//      and #[path] in its .rs files, and any string literal in a build.rs, resolved from where they're read.
+// A failure names the module crate, the crate and the file, and says to remove the exclusion or the new edge.
+// Then the key itself, in a scratch repository: an edit under engine/py leaves the source (and engine-cache.mjs's
+// key) unchanged, and an edit to engine/py/Cargo.toml, or to any other engine path, changes it.
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, normalize, posix } from "node:path";
+import { ROOT, SOURCE_EXCLUDED, SOURCE_PATHS, sourceOf } from "./wasm-modules.mjs";
+import { sourceKey } from "./engine-cache.mjs";
+
+let failed = 0;
+const ok = (cond, msg) => {
+  console.log(`${cond ? "ok  " : "FAIL"} ${msg}`);
+  if (!cond) failed++;
+};
+const git = (root, ...args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", maxBuffer: 1 << 30 }).trim();
+
+// --- pure parts (exported for the planted cases below) ---
+
+// The crate a build script builds: its `"-p", "NAME"` (the cargo package), or null.
+export const builtCrate = (text) => /"-p",\s*"([a-z0-9_-]+)"/.exec(text)?.[1] ?? null;
+
+// Cargo.lock's packages: name -> { source, deps: [names] } (a name in the lock is unique among path crates here).
+export function parseLock(text) {
+  const out = new Map();
+  for (const block of text.split(/^\[\[package\]\]$/m).slice(1)) {
+    const name = /^name = "([^"]+)"$/m.exec(block)?.[1];
+    if (!name) continue;
+    const source = /^source = "([^"]+)"$/m.exec(block)?.[1] ?? null;
+    const list = /^dependencies = \[([\s\S]*?)^\]$/m.exec(block)?.[1] ?? "";
+    const deps = [...list.matchAll(/"([^" ]+)[^"]*"/g)].map((m) => m[1]);
+    const prev = out.get(name);
+    out.set(name, { source: prev && !prev.source ? prev.source : source, deps: [...new Set([...(prev?.deps ?? []), ...deps])] });
+  }
+  return out;
+}
+// Every crate reachable from `roots`, each with the path of names that reaches it.
+export function closure(lock, roots) {
+  const via = new Map(roots.map((r) => [r, [r]]));
+  const todo = [...roots];
+  while (todo.length) {
+    const n = todo.shift();
+    for (const d of lock.get(n)?.deps ?? []) if (!via.has(d)) { via.set(d, [...via.get(n), d]); todo.push(d); }
+  }
+  return via;
+}
+// A path (repository-relative, posix) under an exclusion and not one of its kept files: that exclusion, else null.
+export function excludedBy(path, excluded = SOURCE_EXCLUDED) {
+  const p = posix.normalize(path).replace(/\/$/, "");
+  for (const x of excluded) {
+    if (p === x.path) return x;
+    if (p.startsWith(x.path + "/") && !x.keep.includes(p.slice(x.path.length + 1))) return x;
+  }
+  return null;
+}
+// The paths a source file may read, repository-relative, from its string literals ("...", r"...", r#"..."#), each
+// resolved from the file's directory and from the crate's (include!/#[path] read from the first, a build.rs and
+// CARGO_MANIFEST_DIR from the second). Every literal counts, not only an include!'s own argument: a macro or a
+// format!/concat! can carry the path in pieces (Codex #13115 r1), so a literal that only names a piece of an excluded
+// path is reported by `piecesOf` below, which fails closed.
+export function readsOf(file, text, crateDir) {
+  const out = [];
+  const rel = (base, lit) => posix.normalize(posix.join(base, lit));
+  for (const lit of literals(text)) {
+    if (!/[./]/.test(lit)) continue;
+    for (const part of [lit, ...(lit.includes("=") ? [lit.slice(lit.lastIndexOf("=") + 1)] : [])]) {
+      const p = part.replace(/^\{\}/, "");
+      out.push(rel(posix.dirname(file), p), rel(crateDir, p.replace(/^\//, "")));
+    }
+  }
+  return out;
+}
+export function literals(text) {
+  return [...text.matchAll(/r(#*)"([\s\S]*?)"\1|"((?:[^"\\]|\\.)*)"/g)].map((m) => m[2] ?? m[3]);
+}
+// A literal that names a piece of an excluded path without resolving into it whole: a parent step (..) and, later, the
+// excluded directory's own name as a path segment ("../../py/fixtures/" in a macro, "{}/../py/x.json" in a format!);
+// in a build.rs, the name as a segment at all (format!("{}/{}", dir, "py")). The crate path makes these reads.
+export function piecesOf(file, text, excluded = SOURCE_EXCLUDED) {
+  const hits = [];
+  const build = posix.basename(file) === "build.rs";
+  for (const lit of literals(text)) {
+    const segs = lit.split(/[\/\\]/);
+    for (const x of excluded) {
+      const base = posix.basename(x.path);
+      const at = segs.indexOf(base);
+      if (at < 0) continue;
+      if (segs.slice(0, at).includes("..") || (build && (segs.length === 1 || segs.includes("..") || /\{\}/.test(lit)))) hits.push({ lit, x });
+    }
+  }
+  return hits;
+}
+
+// A Cargo.toml's [package] name, with either TOML string quote (name = "x" or name = 'x'); null when there is none.
+export function packageName(text) {
+  const m = /^\[package\][^[]*?^name\s*=\s*(?:"([^"]+)"|'([^']+)')/ms.exec(text);
+  return m ? (m[1] ?? m[2]) : null;
+}
+
+// --- the planted cases: each rule fails on the edge it's there for ---
+{
+  const lock = parseLock(`
+[[package]]
+name = "web"
+version = "0.1.0"
+dependencies = [
+ "arith",
+ "serde 1.0.0 (registry+https://github.com/rust-lang/crates.io-index)",
+]
+
+[[package]]
+name = "arith"
+version = "0.1.0"
+dependencies = [
+ "py",
+]
+
+[[package]]
+name = "py"
+version = "0.1.0"
+
+[[package]]
+name = "serde"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+`);
+  const c = closure(lock, ["web"]);
+  ok(c.has("py") && c.get("py").join(" -> ") === "web -> arith -> py", "planted: a transitive edge to an excluded crate is found, with its path");
+  ok(lock.get("serde").source && !lock.get("arith").source, "planted: registry crates keep their source, path crates have none");
+  const ex = [{ path: "engine/py", keep: ["Cargo.toml"] }];
+  ok(excludedBy("engine/py", ex) && excludedBy("engine/py/python/sagebrush/_sagelib/x.py", ex) && !excludedBy("engine/py/Cargo.toml", ex) && !excludedBy("engine/pyx/a.rs", ex) && !excludedBy("engine/py-mcp/a.rs", ex),
+    "planted: excludedBy takes engine/py and below, but not its Cargo.toml, engine/pyx or engine/py-mcp");
+  const r1 = readsOf("engine/arith/src/lib.rs", 'const S: &str = include_str!("../../py/python/x.py");', "engine/arith");
+  ok(r1.some((p) => excludedBy(p, ex)), "planted: include_str! into engine/py from a sibling crate is caught");
+  const r2 = readsOf("engine/arith/src/lib.rs", 'static B: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../py/src/a.bin"));', "engine/arith");
+  ok(r2.some((p) => excludedBy(p, ex)), "planted: include_bytes! via CARGO_MANIFEST_DIR is caught");
+  const r3 = readsOf("engine/arith/build.rs", 'fn main() { println!("cargo:rerun-if-changed=../py/python"); }', "engine/arith");
+  ok(r3.some((p) => excludedBy(p, ex)), "planted: a build.rs naming ../py is caught");
+  const r4 = readsOf("engine/arith/src/lib.rs", '#[path = "../../py/src/shared.rs"] mod shared;', "engine/arith");
+  ok(r4.some((p) => excludedBy(p, ex)), "planted: #[path] into engine/py is caught");
+  const r6 = readsOf("engine/arith/src/lib.rs", 'const S: &str = include_str!(r"../../py/python/x.py"); const T: &[u8] = include_bytes!(r#"../../py/a.bin"#);', "engine/arith");
+  ok(r6.filter((p) => excludedBy(p, ex)).length === 2, "planted: raw-string include_str!/include_bytes! into engine/py are caught (#13116)");
+  const r7 = readsOf("engine/arith/build.rs", 'fn main() { let p = r"../py/python"; }', "engine/arith");
+  ok(r7.some((p) => excludedBy(p, ex)), "planted: a raw string in a build.rs naming ../py is caught");
+  const r8 = readsOf("engine/arith/src/lib.rs", '#[path = r"../../py/src/shared.rs"] mod shared;', "engine/arith");
+  ok(r8.some((p) => excludedBy(p, ex)), "planted: #[path] with a raw string is caught");
+  const r5 = readsOf("engine/arith/src/lib.rs", 'const T: &str = include_str!("tables/a.txt");', "engine/arith");
+  ok(!r5.some((p) => excludedBy(p, ex)), "planted: an include inside its own crate is fine");
+  const r9 = readsOf("engine/arith/src/lib.rs", 'static B: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), r"/../py/a.bin"));', "engine/arith");
+  ok(r9.some((p) => excludedBy(p, ex)), "planted: a raw string inside concat!(env!(\"CARGO_MANIFEST_DIR\"), r\"...\") is caught (#13117)");
+  const mac = 'macro_rules! fixture { ($name:literal) => { include_str!(concat!("../../py/fixtures/", $name, ".json")) }; }';
+  ok(piecesOf("engine/nd/src/lib.rs", mac, ex).length > 0, "planted: an include_str! through a fixture macro, its path in pieces, is caught (Codex #13115 r1)");
+  const fmt = 'let p = format!("{}/../py/fixtures/matrix_checks_sage.json", env!("CARGO_MANIFEST_DIR"));';
+  ok(piecesOf("engine/nd/build.rs", fmt, ex).length > 0, "planted: a format!-built path in a build.rs is caught");
+  ok(piecesOf("engine/nd/build.rs", 'let p = Path::new(&dir).join("..").join("py");', ex).length > 0, "planted: a build.rs joining \"..\" and \"py\" is caught");
+  ok(piecesOf("engine/nd/src/lib.rs", 'let s = "copy"; let t = "python"; let u = "../pyx/a";', ex).length === 0, "planted: other words and paths aren't caught");
+  ok(packageName("[package]\nname = 'matrix-shared'\n") === "matrix-shared" && packageName('[package]\nname = "a"\n') === "a" && packageName("[workspace]\n") === null, "planted: a manifest's name is read with either quote");
+  ok(builtCrate('execFileSync("cargo", ["build", "--release", "-p", "sagebrush-web", "--target"])') === "sagebrush-web" && builtCrate("no cargo here") === null, "planted: builtCrate reads -p NAME");
+}
+
+// --- the real check, on this checkout ---
+const buildScripts = SOURCE_PATHS.filter((p) => /^scripts\/build-[a-z0-9-]+\.mjs$/.test(p));
+const roots = [];
+for (const s of buildScripts) {
+  const crate = builtCrate(readFileSync(join(ROOT, s), "utf8"));
+  if (s === "scripts/build-engine.mjs" || crate) ok(crate !== null, `${s} names the crate it builds (${crate})`);
+  if (crate) roots.push(crate);
+}
+ok(roots.length >= 5, `the module crates: ${roots.join(", ")}`);
+
+// path crates: package name -> directory, from every Cargo.toml under engine/
+const dirOf = new Map();
+for (const f of git(ROOT, "ls-files", "--", "engine/**/Cargo.toml", "engine/*/Cargo.toml").split("\n").filter(Boolean)) {
+  const pkg = packageName(readFileSync(join(ROOT, f), "utf8"));
+  if (pkg && !dirOf.has(pkg)) dirOf.set(pkg, posix.dirname(f));
+}
+for (const r of roots) ok(dirOf.has(r), `${r} is a crate under engine/ (${dirOf.get(r)})`);
+
+const lock = parseLock(readFileSync(join(ROOT, "engine", "Cargo.lock"), "utf8"));
+const reach = closure(lock, roots);
+const pathCrates = [...reach.keys()].filter((n) => lock.get(n) && !lock.get(n).source);
+// (fail closed: a path crate in the closure whose directory isn't known can't be checked, Codex #13115 r1)
+const unknown = pathCrates.filter((n) => !dirOf.has(n));
+ok(unknown.length === 0, `every path crate in the modules' closure has a Cargo.toml found under engine/${unknown.length ? `: not found for ${unknown.join(", ")} (via ${unknown.map((n) => reach.get(n).join(" -> ")).join("; ")})` : ""}`);
+ok(pathCrates.length >= roots.length, `the modules' path crates: ${pathCrates.length} (of ${reach.size} crates in the closure)`);
+
+let edges = 0;
+for (const n of pathCrates) {
+  const x = excludedBy(dirOf.get(n));
+  if (x) {
+    edges++;
+    ok(false, `module crate ${reach.get(n)[0]} depends on ${n} (${dirOf.get(n)}) via ${reach.get(n).join(" -> ")}, but SOURCE_EXCLUDED in scripts/wasm-modules.mjs takes ${x.path} out of the wasm source: remove that exclusion, or the dependency`);
+  }
+}
+ok(edges === 0, "no module crate depends on an excluded crate");
+
+let reads = 0, files = 0;
+for (const n of pathCrates) {
+  const dir = dirOf.get(n);
+  for (const f of git(ROOT, "ls-files", "--", `${dir}/*.rs`, `${dir}/**/*.rs`).split("\n").filter(Boolean)) {
+    // (a nested crate's files belong to it: it's checked when it's in the closure)
+    const owner = [...dirOf.values()].filter((d) => f.startsWith(d + "/")).sort((a, b) => b.length - a.length)[0];
+    if (owner !== dir) continue;
+    files++;
+    const text = readFileSync(join(ROOT, f), "utf8");
+    for (const { lit, x } of piecesOf(f, text)) {
+      reads++;
+      ok(false, `${f} (crate ${n}, built into a module via ${reach.get(n).join(" -> ")}) names a piece of ${x.path} in the literal ${JSON.stringify(lit)}, but SOURCE_EXCLUDED in scripts/wasm-modules.mjs takes ${x.path} out of the wasm source: remove that exclusion, or the read`);
+    }
+    for (const p of readsOf(f, text, dir)) {
+      const x = excludedBy(p);
+      if (x) {
+        reads++;
+        ok(false, `${f} (crate ${n}, built into a module via ${reach.get(n).join(" -> ")}) reads ${p}, but SOURCE_EXCLUDED in scripts/wasm-modules.mjs takes ${x.path} out of the wasm source: remove that exclusion, or the read`);
+      }
+    }
+  }
+}
+ok(reads === 0, `no file of the modules' crates reads an excluded path (${files} files)`);
+
+// --- the key, in a scratch repository ---
+{
+  const repo = mkdtempSync(join(tmpdir(), "wasm-source-"));
+  try {
+    const put = (p, text) => { mkdirSync(dirname(join(repo, p)), { recursive: true }); writeFileSync(join(repo, p), text); };
+    git(repo, "init", "-q");
+    git(repo, "config", "user.email", "t@example.invalid");
+    git(repo, "config", "user.name", "t");
+    put("engine/Cargo.toml", "[workspace]\n");
+    put("engine/arith/src/lib.rs", "pub fn a() {}\n");
+    put("engine/py/Cargo.toml", '[package]\nname = "py"\n');
+    put("engine/py/python/sagebrush/_sagelib/x.py", "x = 1\n");
+    put("engine/py/test_x.py", "def test(): pass\n");
+    put("scripts/build-engine.mjs", "//\n");
+    git(repo, "add", "-A");
+    git(repo, "commit", "-qm", "a");
+    const base = sourceOf(repo);
+    const keyBase = sourceKey(repo, {}).key;
+    const commit = (p, text, msg) => { put(p, text); git(repo, "commit", "-qam", msg); return sourceOf(repo); };
+
+    put("engine/py/python/sagebrush/_sagelib/x.py", "x = 2\n");
+    const k = sourceKey(repo, {});
+    ok(!k.dirty && k.key === keyBase, "engine-cache: an uncommitted _sagelib edit leaves the key and the clean state alone");
+    ok(commit("engine/py/python/sagebrush/_sagelib/x.py", "x = 2\n", "py") === base, "a committed _sagelib edit leaves the wasm source unchanged");
+    ok(commit("engine/py/test_x.py", "def test(): assert 1\n", "t") === base, "an engine/py test edit leaves it unchanged");
+    put("engine/py/Cargo.toml", '[package]\nname = "py"\nversion = "1"\n');
+    ok(sourceKey(repo, {}).dirty, "engine-cache: an uncommitted edit to engine/py/Cargo.toml counts");
+    const manifest = commit("engine/py/Cargo.toml", '[package]\nname = "py"\nversion = "1"\n', "m");
+    ok(manifest !== base, "an edit to engine/py/Cargo.toml changes the source (it can change Cargo.lock's resolution)");
+    ok(commit("engine/arith/src/lib.rs", "pub fn a() { }\n", "r") !== manifest, "an edit to any other engine crate changes it");
+    // (the same commit reads the same source whatever core.quotePath says: a non-ASCII name under engine/)
+    put("engine/café.txt", "x\n");
+    git(repo, "add", "-A");
+    git(repo, "commit", "-qm", "c");
+    git(repo, "config", "core.quotePath", "true");
+    const quoted = sourceOf(repo);
+    git(repo, "config", "core.quotePath", "false");
+    ok(sourceOf(repo) === quoted, "core.quotePath doesn't change the source (Codex #13115 r1)");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+}
+
+if (failed) {
+  console.error(`${failed} check(s) failed`);
+  process.exit(1);
+}
+console.log("wasm source exclusions: all checks passed");
