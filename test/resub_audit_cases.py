@@ -126,3 +126,16 @@ def sliced_release():
     try: v[0]
     except ValueError as e: return (v == b'x', str(e), re.sub(b'a', lambda m: BSlice(b'zq'), b'a'))
 show("3 sliced own export released", sliced_release)
+# (re-check: a join, or a comparison, never ends a memoryview the exporter's __buffer__ handed out, one it keeps too;
+# only a class's own __release_buffer__ is called, bytearray's built-in one being for a direct call)
+class BKept(bytearray):
+    def __buffer__(self, flags):
+        if hasattr(self, 'v'):
+            return self.v
+        return super().__buffer__(flags)
+def kept_view():
+    b = BKept(b'x')
+    b.v = memoryview(b)[:1]
+    r = re.sub(b'a', lambda m: b, b'a')
+    return (r, b.v == b'x', b.v[0], bytearray(b'x') == b, b.v[0])
+show("3 exporter's kept view not ended", kept_view)

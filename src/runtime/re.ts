@@ -1182,7 +1182,10 @@ newBuiltinModule("re", (mod) => {
 // exception from it is CPython's unraisable one, reported there and the result kept; a KeyboardInterrupt, a Stop, a
 // runtime fault or limit goes on)
 function releaseExport(exporter: any, view: any): void {
-  if (lookupType(typeOf(exporter), "__release_buffer__") === undefined) return;
+  // (a class statement's own __release_buffer__ only: bytearray's built-in one, which ends a view, is for a direct
+  // call; the join never ends a memoryview its exporter's __buffer__ handed out, one it keeps too)
+  const rel = lookupType(typeOf(exporter), "__release_buffer__");
+  if (rel === undefined || rel === lookupType(T.bytearray, "__release_buffer__")) return;
   try {
     O.lookupSpecial(exporter, "__release_buffer__")(exporter, view);
   } catch (e) {

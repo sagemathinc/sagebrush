@@ -4027,7 +4027,9 @@ function simpleBuffer(s: any): [Uint8Array, () => void] | undefined {
   const buf = typeOf(view) === T.memoryview ? O.bufferViewOf(view) : undefined;
   if (buf === undefined) return undefined;
   const release = () => {
-    if (lookupType(typeOf(s), "__release_buffer__") === undefined) return;
+    // (a class statement's own __release_buffer__ only, as the join's: bytearray's built-in one is for a direct call)
+    const rel = lookupType(typeOf(s), "__release_buffer__");
+    if (rel === undefined || rel === lookupType(bytearray, "__release_buffer__")) return;
     try {
       O.lookupSpecial(s, "__release_buffer__")(s, view);
     } catch (e) {
