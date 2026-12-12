@@ -223,6 +223,41 @@ fn progress_is_published_during_the_call() {
     assert!(matches!(seen[..], [t] if 0 < t && t < total), "progress was seen mid-call, below the end's {total}: {seen:?}");
 }
 
+/// The Euclid gcd above publishes at each of its loop's Stop polls, not
+/// only once near its end, nor at some polls only (which the watcher's
+/// single value above cannot tell apart).  The values are recorded on the
+/// computing thread, so the same on any machine.  The loop polls when its
+/// weighted count reaches 2^16 (a multiply-add weighs 1, a leading
+/// coefficient's inverse, one ModArith unit, 128), each count overshooting
+/// 2^16 by less than its largest single add, a remainder row's 2 deg b <
+/// 2^11: so it makes at least W / (2^16 + 2^11) polls, W the weighted
+/// units charged (monic's inverse, after the loop, left out), and as many
+/// publishes must precede the end's.  Between two of them the values rise
+/// by at most one poll's 2^16, that overshoot and the copies counted but
+/// not polled (1700 here): under 2^16 + 2^12.  The last value is the
+/// end's, equal to the charge.
+#[cfg(feature = "test-hooks")]
+#[test]
+fn the_euclid_loop_publishes_at_each_poll() {
+    let m = Modulus::new(65537);
+    let f = poly(2000, 11, &m);
+    let mut meter = acct();
+    let ((), seen) = with_publishes_recorded(|| metered_with(&mut meter, Some(Progress::new()), || drop(np::gcd(&f[..900], &f[1000..1800], &m))));
+    let total = meter.used();
+    let totals: Vec<u64> = seen.iter().map(|u| u.total().unwrap()).collect();
+    assert_eq!(totals.last(), Some(&total), "the end's publish equals the charge: {totals:?}");
+    let u = meter.units();
+    let weighted = u.get(MulSchool) + 128 * (u.get(ModArith) - 1);
+    let polls = weighted / ((1 << 16) + (1 << 11));
+    assert!(polls >= 8, "a long gcd, many polls: {u:?}");
+    assert!(totals.len() > polls as usize, "{} publishes before the end's, for at least {polls} polls: {totals:?}", totals.len() - 1);
+    let mut prev = 0;
+    for &t in &totals {
+        assert!(prev <= t && t - prev < (1 << 16) + (1 << 12), "a step from {prev} to {t} (of {total}): progress lost between polls: {totals:?}");
+        prev = t;
+    }
+}
+
 /// metered needs an accounting meter (it charges after the work).
 #[test]
 #[should_panic(expected = "accounting meter")]
