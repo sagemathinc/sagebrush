@@ -4,6 +4,11 @@
   "owner": "python (@sagebrush-python)",
   "reason": "not a cap: object.__format__ accepts only an empty format spec and raises TypeError for any other, as CPython's object___format___impl"
  },
+ "src/runtime/types.ts :: dictCleared :: if (why !== null) raise(T.NotImplementedError, `assigning this dict to ${typeName(o)}.__dict__ is not supported in Sagebrush: ${why}, so the instance's attributes cannot share it`); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "an object.__dict__ assignment Sagebrush's attribute storage cannot share (a dict subclass, non-str keys, another object's dict, an iterated dict) refused in words instead of copied, per the Dec 11 2026 ruling; documented in design/python-deviations.md"
+ },
  "src/runtime/types.ts :: dist :: const dist = (a: string, b: string, maxCost: number): number => { #0": {
   "class": "none",
   "owner": "Python runtime",

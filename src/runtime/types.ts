@@ -9,7 +9,7 @@ import {
   builtinType, markRaised, objectType, typeOf, typeName, lookupType, isOwnSlot, isType, raise, pyfn, builtin, sig, tuple,
   isinstance, getattr, getattrOpt, NO_ATTR, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
   bindMethod, bindArgs, genericDelattr, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, storeSlot, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
-  hooks, unbox, toPyExc, instanceDict, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords,
+  hooks, unbox, toPyExc, instanceDict, detachInstanceDict, adoptInstanceDict, dictDeleteEntry, strBucket, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords,
   dunderFn, dunderOf, setSlotMemberProto, setDescrMissProbe,
   callDescrHook, callDescrGet,
   rebase,
@@ -3448,6 +3448,21 @@ method(dict, "pop", (d: PyDict, k: any, dflt: any = undefined) => {
   // (but a class namespace's dict refuses a key other than a str even
   // when empty, daybreak2's HARD-E4A-1)
   const empty = d.$m.size === 0 && (d as any).$strOnly !== true;
+  // (a str key not stored as itself: the entry an equal str-subclass key holds found in one comparison pass and that
+  // entry removed, or none: one lookup, as CPython's dict_pop)
+  // (an entry the key's __eq__ removed meanwhile, the dict cleared or the key re-inserted: the lookup restarted, as
+  // CPython's does when the table changes)
+  let e: any;
+  while (!empty && typeof k === "string" && d.$buckets !== null && !d.$m.has(k) && (e = strBucket(d, k)) !== undefined && !d.$m.has(e));
+  if (!empty && typeof k === "string" && d.$buckets !== null && !d.$m.has(k)) {
+    if (e !== undefined) {
+      const v = d.$m.get(e);
+      dictDeleteEntry(d, e);
+      return v;
+    }
+    if (dflt !== undefined) return dflt;
+    throw markRaised(T.KeyError(k));
+  }
   const kh = empty ? undefined : dictKeyHash(d, k);
   const v = empty ? undefined : dictGet(d, k, kh);
   if (v === undefined) {
@@ -3462,7 +3477,8 @@ method(dict, "popitem", (d: PyDict) => {
   const mk = [...d.$m.keys()].pop();
   const k = dictKeyOf(d, mk);
   const v = d.$m.get(mk);
-  dictDelete(d, k);
+  // (the entry itself removed, its key not hashed again, as CPython's popitem)
+  dictDeleteEntry(d, mk);
   return tuple([k, v]);
 });
 method(dict, "update", (d: PyDict, other: any = undefined) => {
@@ -4557,12 +4573,10 @@ getset(object, "__dict__", (o) => {
 }, (o, v) => {
   if (!hasInstanceDict(o) || dictCleared(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
   if (!(v instanceof PyDict)) raise(T.TypeError, `__dict__ must be set to a dictionary, not a '${typeName(v)}'`);
-  const items = [...v.$m].map(([k, x]) => [dictKeyOf(v, k), x]);
-  // (the dict it had keeps what it had, as CPython's: whoever holds it, and
-  // an iterator over it, go on there; the instance has a new one)
-  detachInstanceDict(o);
-  instanceDict(o).$m.clear();
-  for (const [k, x] of items) instanceDict(o).$m.set(k, x);
+  // (the dict becomes the instance's own, as CPython's, never a copy: one that cannot be shared is refused in words,
+  // nothing changed; design/python-deviations.md, "Assigning __dict__ shares the dict or refuses")
+  const why = adoptInstanceDict(o, v);
+  if (why !== null) raise(T.NotImplementedError, `assigning this dict to ${typeName(o)}.__dict__ is not supported in Sagebrush: ${why}, so the instance's attributes cannot share it`);
 }, (o) => {
   if (!hasInstanceDict(o) || dictCleared(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
   if (!typeOf(o).$mro.includes(T.BaseException)) raise(T.TypeError, "cannot delete __dict__");
