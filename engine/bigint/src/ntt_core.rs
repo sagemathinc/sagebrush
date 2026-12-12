@@ -67,7 +67,7 @@ pub(crate) fn count(n: u64) {
 pub(crate) fn count(_: u64) {}
 
 /// A bound on [`Table::new`]'s word operations at `1 << log` points, N =
-/// max(2^log, 2): two zero-filled N-word vectors (2N), the upper-half fill
+/// max(2^log, 2): two zero-filled N-pair vectors (4N), the upper-half fill
 /// (N / 2 steps of two products and two writes: 2N), the lower levels'
 /// copies (fewer than N), two Shoup maps of N divisions counted 4 each (8N),
 /// and the root and its inverse (two powers, at most 4 * 64 products).
@@ -109,15 +109,15 @@ const CACHE_BYTES: usize = 1 << 28;
 pub(crate) static CACHE_BUILDS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 pub(crate) trait NttWord:
-    Copy + Default + Ord + Add<Output = Self> + Sub<Output = Self> + Send + Sync + 'static
+    num_traits::WrappingSub + Copy + Default + Ord + Add<Output = Self> + Sub<Output = Self> + Send + Sync + 'static
 {
     type Modulus: Copy + Send + Sync;
     fn from_usize(x: usize) -> Self;
     fn modulus(p: Self) -> Self::Modulus;
     fn reduce(x: Self, m: Self::Modulus) -> Self;
     fn mul_mod(a: Self, b: Self, m: Self::Modulus) -> Self;
-    fn inv_mod(a: Self, m: Self::Modulus) -> Self;
-    fn pointwise(a: Self, b: Self, ninv: Self, ninvp: Self, p: Self, m: Self::Modulus) -> Self;
+    // Return (x,y) -> x y / n mod p, accepting and returning values in [0,2p).
+    fn pointwise(n: usize, p: Self) -> impl Fn(Self, Self) -> Self;
     fn root(m: Self::Modulus, primitive_root: Self, log: u32) -> (Self, Self);
     fn shoup(w: Self, p: Self) -> Self;
     fn mul_shoup_lazy(a: Self, w: Self, wp: Self, p: Self) -> Self;
@@ -127,10 +127,9 @@ pub(crate) struct Table<W: NttWord> {
     pub(crate) p: W,
     pub(crate) log: u32,
     modulus: W::Modulus,
-    tw: Vec<W>,
-    twp: Vec<W>,
-    itw: Vec<W>,
-    itwp: Vec<W>,
+    // At each level m, stream the m (twiddle, Shoup quotient) pairs together.
+    tw: Vec<[W; 2]>,
+    itw: Vec<[W; 2]>,
 }
 
 impl<W: NttWord> Table<W> {
@@ -139,17 +138,17 @@ impl<W: NttWord> Table<W> {
         let n = 1usize << log;
         let modulus = W::modulus(p);
         let (root, iroot) = W::root(modulus, primitive_root, log);
-        let mut tw = vec![W::default(); n.max(2)];
-        let mut itw = vec![W::default(); n.max(2)];
-        count(256 + 2 * n.max(2) as u64);
+        let mut tw = vec![[W::default(); 2]; n.max(2)];
+        let mut itw = vec![[W::default(); 2]; n.max(2)];
+        count(256 + 4 * n.max(2) as u64);
         let half = n / 2;
         let (mut w, mut iw) = (W::from_usize(1), W::from_usize(1));
         for j in 0..half {
             if j & (BLOCK - 1) == 0 {
                 sagebrush_interrupt::check_coarse();
             }
-            tw[half + j] = w;
-            itw[half + j] = iw;
+            tw[half + j][0] = w;
+            itw[half + j][0] = iw;
             count(4);
             w = W::mul_mod(w, root, modulus);
             iw = W::mul_mod(iw, iroot, modulus);
@@ -160,35 +159,29 @@ impl<W: NttWord> Table<W> {
                 if j & (BLOCK - 1) == 0 {
                     sagebrush_interrupt::check_coarse();
                 }
-                tw[k + j] = tw[2 * k + 2 * j];
-                itw[k + j] = itw[2 * k + 2 * j];
+                tw[k + j][0] = tw[2 * k + 2 * j][0];
+                itw[k + j][0] = itw[2 * k + 2 * j][0];
                 count(2);
             }
             k /= 2;
         }
         // (polled like the loops above: at the largest tables each map is
         // millions of divisions)
-        let shoup_all = |v: &[W]| -> Vec<W> {
-            let mut out = Vec::with_capacity(v.len());
-            for (j, &x) in v.iter().enumerate() {
+        for v in [&mut tw, &mut itw] {
+            for (j, pair) in v.iter_mut().enumerate() {
                 if j & (BLOCK - 1) == 0 {
                     sagebrush_interrupt::check_coarse();
                 }
-                out.push(W::shoup(x, p));
+                pair[1] = W::shoup(pair[0], p);
                 count(4);
             }
-            out
-        };
-        let twp = shoup_all(&tw);
-        let itwp = shoup_all(&itw);
+        }
         Table {
             p,
             log,
             modulus,
             tw,
-            twp,
             itw,
-            itwp,
         }
     }
 
@@ -197,95 +190,103 @@ impl<W: NttWord> Table<W> {
     }
 }
 
+// D. Harvey, "Faster arithmetic for number-theoretic transforms",
+// sections 3-4 (modified butterflies). Forward DIF stays below 2p, inverse
+// DIT below 4p. In each direction the Shoup input can use the full word.
+// For the other arm min(x, x - 2p mod 2^word_bits) subtracts 2p exactly
+// when it fits. All additions fit because 4p < 2^word_bits.
 #[inline(always)]
-fn dif_layer<W: NttWord>(lo: &mut [W], hi: &mut [W], w: &[W], wp: &[W], p: W) {
-    count(lo.len() as u64);
-    count_butterflies(lo.len() as u64);
+fn layer<W: NttWord, const INV: bool>(lo: &mut [W], hi: &mut [W], w: &[[W; 2]], p: W) {
+    let m = lo.len();
+    debug_assert!(m.is_power_of_two());
+    assert!(hi.len() == m && w.len() == m);
+    count(m as u64);
+    count_butterflies(m as u64);
     let p2 = p + p;
-    for j in 0..lo.len() {
-        let (x, y) = (lo[j], hi[j]);
-        let s = x + y;
-        lo[j] = if s >= p2 { s - p2 } else { s };
-        hi[j] = W::mul_shoup_lazy(x + p2 - y, w[j], wp[j], p);
+    let sub = |x: W| x.min(x.wrapping_sub(&p2));
+    let butterfly = |x: W, y: W, [r, rp]: [W; 2]| {
+        // At m = 1 the only twiddle is 1.
+        let mul = |a| if m == 1 { sub(a) } else { W::mul_shoup_lazy(a, r, rp, p) };
+        if INV {
+            let (u, z) = (sub(x), mul(y));
+            (u + z, u + p2 - z)
+        } else {
+            (sub(x + y), mul(x + p2 - y))
+        }
+    };
+    if m < 4 {
+        for j in 0..m {
+            (lo[j], hi[j]) = butterfly(lo[j], hi[j], w[j]);
+        }
+        return;
+    }
+    // Four independent products per iteration. On one Genoa core at 2^23
+    // bits, groups of four took 34.5 ms vs 35.6 for two and 41.1 for one.
+    for ((l, h), roots) in lo
+        .chunks_exact_mut(4)
+        .zip(hi.chunks_exact_mut(4))
+        .zip(w.chunks_exact(4))
+    {
+        for j in 0..4 {
+            (l[j], h[j]) = butterfly(l[j], h[j], roots[j]);
+        }
     }
 }
 
 #[inline(always)]
-fn dit_layer<W: NttWord>(lo: &mut [W], hi: &mut [W], w: &[W], wp: &[W], p: W) {
-    count(lo.len() as u64);
-    count_butterflies(lo.len() as u64);
-    let p2 = p + p;
-    for j in 0..lo.len() {
-        let mut x = lo[j];
-        if x >= p2 {
-            x = x - p2;
-        }
-        let t = W::mul_shoup_lazy(hi[j], w[j], wp[j], p);
-        lo[j] = x + t;
-        hi[j] = x + p2 - t;
+fn stage<W: NttWord, const INV: bool>(a: &mut [W], tw: &[[W; 2]], p: W, m: usize) {
+    let w = &tw[m..2 * m];
+    for chunk in a.chunks_exact_mut(2 * m) {
+        let (lo, hi) = chunk.split_at_mut(m);
+        layer::<_, INV>(lo, hi, w, p);
     }
+}
+
+fn transform<W: NttWord, const INV: bool>(a: &mut [W], tw: &[[W; 2]], p: W) {
+    let n = a.len();
+    if n <= 1 {
+        return;
+    }
+    if n > BLOCK {
+        let (lo, hi) = a.split_at_mut(n / 2);
+        if INV {
+            transform::<_, INV>(lo, tw, p);
+            transform::<_, INV>(hi, tw, p);
+        }
+        // At most BLOCK butterflies per outer chunk. Charge only completed chunks.
+        for j in (0..n / 2).step_by(BLOCK) {
+            sagebrush_interrupt::check_coarse();
+            let k = j + BLOCK;
+            layer::<_, INV>(&mut lo[j..k], &mut hi[j..k], &tw[n / 2 + j..n / 2 + k], p);
+            tally(BLOCK as u64, 0, 0);
+        }
+        if !INV {
+            transform::<_, INV>(lo, tw, p);
+            transform::<_, INV>(hi, tw, p);
+        }
+        return;
+    }
+    let mut m = if INV { 1 } else { n / 2 };
+    while m > 0 && m < n {
+        // Give the compiler constant strides for the innermost stages.
+        match m {
+            1 => stage::<_, INV>(a, tw, p, 1),
+            2 => stage::<_, INV>(a, tw, p, 2),
+            4 => stage::<_, INV>(a, tw, p, 4),
+            8 => stage::<_, INV>(a, tw, p, 8),
+            _ => stage::<_, INV>(a, tw, p, m),
+        }
+        m = if INV { m * 2 } else { m / 2 };
+    }
+    tally((n / 2) as u64 * n.trailing_zeros() as u64, 0, 0);
 }
 
 fn dif<W: NttWord>(a: &mut [W], t: &Table<W>) {
-    let n = a.len();
-    if n <= 1 {
-        return;
-    }
-    if n > BLOCK {
-        // (a layer of n / 2 butterflies, in BLOCK-sized chunks with a poll
-        // between them: at most BLOCK butterflies between two polls, with no
-        // branch in the butterfly loop)
-        let (lo, hi) = a.split_at_mut(n / 2);
-        let (w, wp) = (&t.tw[n / 2..n], &t.twp[n / 2..n]);
-        for (((l, h), w), wp) in lo.chunks_mut(BLOCK).zip(hi.chunks_mut(BLOCK)).zip(w.chunks(BLOCK)).zip(wp.chunks(BLOCK)) {
-            sagebrush_interrupt::check_coarse();
-            dif_layer(l, h, w, wp, t.p);
-            // (counted as done, chunk by chunk between the polls)
-            tally(l.len() as u64, 0, 0);
-        }
-        dif(lo, t);
-        dif(hi, t);
-        return;
-    }
-    let mut m = n / 2;
-    while m >= 1 {
-        for chunk in a.chunks_exact_mut(2 * m) {
-            let (lo, hi) = chunk.split_at_mut(m);
-            dif_layer(lo, hi, &t.tw[m..2 * m], &t.twp[m..2 * m], t.p);
-        }
-        m /= 2;
-    }
-    // (no poll inside a block: its (n/2) log n butterflies, once done)
-    tally((n / 2) as u64 * u64::from(n.trailing_zeros()), 0, 0);
+    transform::<_, false>(a, &t.tw, t.p);
 }
 
 fn dit<W: NttWord>(a: &mut [W], t: &Table<W>) {
-    let n = a.len();
-    if n <= 1 {
-        return;
-    }
-    if n > BLOCK {
-        let (lo, hi) = a.split_at_mut(n / 2);
-        dit(lo, t);
-        dit(hi, t);
-        // (the layer in BLOCK-sized chunks with a poll between them, as in dif)
-        let (w, wp) = (&t.itw[n / 2..n], &t.itwp[n / 2..n]);
-        for (((l, h), w), wp) in lo.chunks_mut(BLOCK).zip(hi.chunks_mut(BLOCK)).zip(w.chunks(BLOCK)).zip(wp.chunks(BLOCK)) {
-            sagebrush_interrupt::check_coarse();
-            dit_layer(l, h, w, wp, t.p);
-            tally(l.len() as u64, 0, 0);
-        }
-        return;
-    }
-    let mut m = 1;
-    while m < n {
-        for chunk in a.chunks_exact_mut(2 * m) {
-            let (lo, hi) = chunk.split_at_mut(m);
-            dit_layer(lo, hi, &t.itw[m..2 * m], &t.itwp[m..2 * m], t.p);
-        }
-        m *= 2;
-    }
-    tally((n / 2) as u64 * u64::from(n.trailing_zeros()), 0, 0);
+    transform::<_, true>(a, &t.itw, t.p);
 }
 
 pub(crate) fn conv_table<W: NttWord>(a: &[W], b: &[W], t: &Table<W>) -> Vec<W> {
@@ -302,8 +303,11 @@ pub(crate) fn conv_table<W: NttWord>(a: &[W], b: &[W], t: &Table<W>) -> Vec<W> {
     let load = |x: &[W]| {
         count((n + x.len()) as u64);
         let mut f = vec![W::default(); n];
+        // Shoup multiplication by one reduces any input word into [0, 2p).
+        let one = W::from_usize(1);
+        let wp = W::shoup(one, p);
         for (d, &s) in f.iter_mut().zip(x) {
-            *d = W::reduce(s, t.modulus);
+            *d = W::mul_shoup_lazy(s, one, wp, p);
         }
         tally(0, x.len() as u64, n as u64);
         f
@@ -312,23 +316,20 @@ pub(crate) fn conv_table<W: NttWord>(a: &[W], b: &[W], t: &Table<W>) -> Vec<W> {
     let mut fa = load(a);
     sagebrush_interrupt::check_coarse();
     dif(&mut fa, t);
-    let fb = if square {
-        None
+    let product = W::pointwise(n, p);
+    if square {
+        for x in &mut fa {
+            *x = product(*x, *x);
+        }
     } else {
         let mut fb = load(b);
         sagebrush_interrupt::check_coarse();
         dif(&mut fb, t);
-        Some(fb)
-    };
-    let ninv = W::inv_mod(W::from_usize(n), t.modulus);
-    let ninvp = W::shoup(ninv, p);
-    count(n as u64);
-    for i in 0..n {
-        let x = if fa[i] >= p { fa[i] - p } else { fa[i] };
-        let y0 = fb.as_ref().map_or(x, |v| v[i]);
-        let y = if y0 >= p { y0 - p } else { y0 };
-        fa[i] = W::pointwise(x, y, ninv, ninvp, p, t.modulus);
+        for (x, &y) in fa.iter_mut().zip(&fb) {
+            *x = product(*x, y);
+        }
     }
+    count(n as u64);
     tally(n as u64, 0, 0);
     sagebrush_interrupt::check_coarse();
     dit(&mut fa, t);
@@ -337,12 +338,8 @@ pub(crate) fn conv_table<W: NttWord>(a: &[W], b: &[W], t: &Table<W>) -> Vec<W> {
     count(len as u64);
     let p2 = p + p;
     for x in &mut fa {
-        if *x >= p2 {
-            *x = *x - p2;
-        }
-        if *x >= p {
-            *x = *x - p;
-        }
+        *x = (*x).min(x.wrapping_sub(&p2));
+        *x = (*x).min(x.wrapping_sub(&p));
     }
     tally(0, len as u64, 0);
     fa
@@ -384,12 +381,10 @@ pub(crate) fn conv_with_forward<W: NttWord>(a: &[W], fb: &[W], t: &Table<W>, out
     let n = fb.len();
     assert!(n.is_power_of_two() && n.trailing_zeros() <= t.log && a.len() <= n && out <= n);
     let mut fa = forward(a, t, n.trailing_zeros());
-    let p = t.p;
-    let ninv = W::inv_mod(W::from_usize(n), t.modulus);
-    let ninvp = W::shoup(ninv, p);
+    let product = W::pointwise(n, t.p);
     count(n as u64);
     for (x, &y) in fa.iter_mut().zip(fb) {
-        *x = W::pointwise(*x, y, ninv, ninvp, p, t.modulus);
+        *x = product(*x, y);
     }
     tally(n as u64, 0, 0);
     sagebrush_interrupt::check_coarse();
@@ -414,11 +409,10 @@ pub(crate) fn accumulate<W: NttWord>(acc: &mut [W], a: &[W], b: &[W], neg: bool,
     let n = acc.len();
     assert!(n.is_power_of_two() && n.trailing_zeros() <= t.log && a.len() == n && b.len() == n);
     let p = t.p;
-    let ninv = W::inv_mod(W::from_usize(n), t.modulus);
-    let ninvp = W::shoup(ninv, p);
+    let product = W::pointwise(n, p);
     count(n as u64);
     for i in 0..n {
-        let mut y = W::pointwise(a[i], b[i], ninv, ninvp, p, t.modulus);
+        let mut y = product(a[i], b[i]);
         if y >= p {
             y = y - p;
         }
@@ -494,14 +488,13 @@ pub(crate) fn conv_table_cyclic<W: NttWord>(a: &[W], b: &[W], t: &Table<W>) -> V
         dif(&mut fb, t);
         Some(fb)
     };
-    let ninv = W::inv_mod(W::from_usize(n), t.modulus);
-    let ninvp = W::shoup(ninv, p);
+    let product = W::pointwise(n, p);
     count(n as u64);
     for i in 0..n {
         let x = if fa[i] >= p { fa[i] - p } else { fa[i] };
         let y0 = fb.as_ref().map_or(x, |v| v[i]);
         let y = if y0 >= p { y0 - p } else { y0 };
-        fa[i] = W::pointwise(x, y, ninv, ninvp, p, t.modulus);
+        fa[i] = product(x, y);
     }
     tally(n as u64, 0, 0);
     drop(fb);
@@ -591,6 +584,7 @@ mod table_work_tests {
             let t = Table::<u64>::new(p, g, (p - 1).trailing_zeros(), log);
             let counted = WORK.with(|c| c.get());
             let bound = table_work(log).unwrap();
+            assert_eq!(t.bytes(), 32 * (1usize << log).max(2));
             assert!(counted <= bound, "log {}: counted {} > bound {}", log, counted, bound);
             drop(t);
         }
