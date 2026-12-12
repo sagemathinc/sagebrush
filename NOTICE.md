@@ -405,6 +405,13 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
+`lib/scipy/signal.py` follows SciPy 1.18's peak finding
+(`scipy/signal/_peak_finding.py` and `_peak_finding_utils.pyx`):
+`find_peaks`' conditions and their order, the local maxima and plateau
+midpoints, the distance rule, `peak_prominences`' bases within `wlen` and
+`peak_widths`' interpolated crossings, as Python loops, so that indices and
+properties are SciPy's.
+
 `lib/scipy/interpolate.py` is SciPy 1.18's `scipy/interpolate` code,
 docstrings removed and adapted to Sagebrush's NumPy: `interp1d` and `PPoly`
 (`_interpolate.py`), `_Interpolator1D` (`_polyint.py`) and
