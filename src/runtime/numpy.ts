@@ -1372,8 +1372,10 @@ function viaArrayProtocol(x: any, dt: DType | null, copyKw: any, objOK = false, 
 // order, each __array__ provider in it (b itself, or an occurrence in its lists and tuples, to any depth) read and
 // called once where it is met, its array in its place; fromPy then reads no __array__ again (an ndarray's is not
 // looked up). The pass checks the shape as it goes, as discover does: a ragged b is refused where its raggedness is
-// met, before the rest is walked (a list shared many times over expands no further than NumPy's own pass would), a
-// shape whose elements no array could hold is refused as an array that size would be, and Stop is polled. (objOK:
+// met, before the rest is walked (a list shared many times over expands no further than NumPy's own pass would); every
+// array met, whatever its dtype, a string array a provider gave included, adds its dimensions before more is walked;
+// once the shape is complete (its first element), an array of that shape no array could hold is refused as its
+// allocation would be (zero dimensions included: an empty one passes), and Stop is polled. (objOK:
 // an object array from b's own method kept, as fromPy's caller that takes one gets it; a string array from a
 // provider kept as it is, for the caller to refuse, never asked for again)
 function matmulOperand(x: any, objOK: boolean): any {
@@ -1382,35 +1384,27 @@ function matmulOperand(x: any, objOK: boolean): any {
 }
 function protocolOnce(x: any, depth: number, shape: number[] & { leaf?: number }, walked: { n: number }, objOK: boolean): any {
   if ((++walked.n & 1023) === 0) O.pollInterrupt();
-  // (a dimension found: the shape so far admitted as an array of it would be, before more of b is walked)
-  const dim = (d: number, n: number) => {
-    const grew = shape.length === d;
-    setDim(shape, d, n);
-    if (grew) admitArray(shape, D.float64);
-  };
-  // (an array's dimensions, as discover takes them; a string or object array's are left to fromPy)
-  const arr = (r: NDArray): NDArray => {
+  // (an array's dimensions, as discover takes an ndarray's, whatever its dtype)
+  const arr = <A extends NDArray | StrArray | ObjArray>(r: A): A => {
     if (depth + r.shape.length > MAX_DIMS) nestedTooDeep();
-    for (let i = 0; i < r.shape.length; i++) dim(depth + i, r.shape[i]);
+    for (let i = 0; i < r.shape.length; i++) setDim(shape, depth + i, r.shape[i]);
     return r;
   };
-  if (x instanceof NDArray) return arr(x);
-  if (x instanceof StrArray || x instanceof ObjArray) return x;
+  if (x instanceof NDArray || x instanceof StrArray || x instanceof ObjArray) return arr(x);
   if (x !== null && typeof x === "object" && pyScalar(x) === null) {
     const t = Obj.typeOf(x);
     if (!Array.isArray(x) || (t !== T.list && t !== T.tuple)) {
       const m = arrayMethod(x);
       if (m !== undefined) {
         const r = Obj.callObj(m, []);
-        if (r instanceof NDArray) return arr(r);
-        if (r instanceof StrArray || (objOK && r instanceof ObjArray)) return r;
+        if (r instanceof NDArray || r instanceof StrArray || (objOK && r instanceof ObjArray)) return arr(r);
         raise(T.ValueError, "object __array__ method not producing an array");
       }
     }
     if (isSeq(x)) {
       if (depth >= MAX_DIMS) nestedTooDeep();
       const items = seqItems(x);
-      dim(depth, items.length);
+      setDim(shape, depth, items.length);
       let changed = false;
       const out = items.map((it) => {
         const v = protocolOnce(it, depth + 1, shape, walked, false);
@@ -1422,7 +1416,13 @@ function protocolOnce(x: any, depth: number, shape: number[] & { leaf?: number }
   }
   // (an element: discover's checks of where it lies)
   if (shape.length > depth) inhomogeneous(depth, shape);
-  shape.leaf ??= depth;
+  if (shape.leaf === undefined) {
+    // (the first element: the shape is complete, no deeper dimension can follow. More elements than any array holds:
+    // refused as an array of it, of the dtype discovery defaults to, would be; its bytes are fromPy's to admit, in the
+    // dtype it finds)
+    shape.leaf = depth;
+    if (prod(shape) > ARRAY_LIMITS.elements) admitArray(shape, D.float64);
+  }
   if (shape.leaf !== depth) inhomogeneous(Math.min(depth, shape.leaf), shape);
   return x;
 }

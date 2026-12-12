@@ -536,3 +536,41 @@ for name, make in (("S()", lambda: StrThenInt()), ("[S()]", lambda: [StrThenInt(
         except Exception as e:
             out = "%s: %s" % (type(e).__name__, e) if op == "@=" else "raised"
         print("string provider", name, op, out, a is alias, alias.tolist(), len(str_calls))
+
+
+# ---- (Codex final check) every array met in b's one pass adds its dimensions before more is walked, a string array a
+# provider gave included: [S(), x] is ragged after 1 dimension, refused before x (a list shared 2**30 times over) is
+# walked. And the size refused is the complete shape's: an empty b, any dimension 0, passes however large the others
+class StrProvider:
+    def __array__(self, dtype=None, copy=None):
+        return np.array([["x"]])
+
+
+class EmptyProvider:
+    def __array__(self, dtype=None, copy=None):
+        return big_empty
+
+
+shared30 = [1]
+for _ in range(30):
+    shared30 = [shared30, shared30]
+big_empty = np.empty((65537, 65536, 0, 1, 1), dtype=np.int8)
+for name, make in (("[S(), x]", lambda: [StrProvider(), shared30]), ("(S(), x)", lambda: (StrProvider(), shared30)),
+                   ("[[S()], [x]]", lambda: [[StrProvider()], [shared30]]), ("empty", lambda: big_empty),
+                   ("[empty]", lambda: [big_empty]), ("(empty,)", lambda: (big_empty,)),
+                   ("E()", lambda: EmptyProvider()), ("[E()]", lambda: [EmptyProvider()])):
+    for op in ("@", "@=", "b @ a"):
+        a = np.array([[2]])
+        alias = a
+        try:
+            if op == "@":
+                r = a @ make()
+            elif op == "@=":
+                a @= make()
+                r = a
+            else:
+                r = make() @ a
+            out = (r.dtype.name, r.shape)
+        except Exception as e:
+            out = "%s: %s" % (type(e).__name__, e)
+        print("shape first", name, op, out, a is alias, alias.tolist())
