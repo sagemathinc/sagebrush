@@ -2,6 +2,7 @@
 # StringArray): a '<U' numpy array (Sagebrush's numpy has no object dtype yet), and the
 # forms it refuses until it has one (missing values; a frame mixing str with other columns). Sagebrush's own output
 # (sagebrush-only.txt): the oracle's types differ by design, as test_apply_unique.py says.
+from decimal import Decimal
 import numpy as np
 import pandas as pd
 from _cases import case
@@ -49,3 +50,13 @@ for na in (3, 3.5, 0):
     case("object-none-int64.str-%r" % na, lambda: vals(pd.DataFrame({"a": [None], "c": [5]}).to_numpy(dtype=str, na_value=na)))
     case("object-none-bool.str-%r" % na, lambda: vals(pd.DataFrame({"a": [None], "c": [True]}).to_numpy(dtype=str, na_value=na)))
     case("object-nan-int64.str-%r" % na, lambda: vals(pd.DataFrame({"a": pd.Series([np.nan], dtype=object), "c": [5]}).to_numpy(dtype=str, na_value=na)))
+
+# value_counts of unhashable object values (lists, dicts, sets): Sagebrush raises the TypeError it raised before
+# (a dict key's), where pandas counts them, comparing them with Python's == of lists and dicts; that == can differ
+# in Sagebrush from CPython's (a Decimal against a NumPy integer, a NaN against another), so they are not counted
+# rather than counted wrong. Backlog: pandas gives counts [1, 1] for the first two and [2, 1] for the third.
+case("value_counts.list", lambda: pd.Series([[Decimal(1)], [np.int32(1)]], dtype=object).value_counts(sort=False))
+case("value_counts.dict", lambda: pd.Series([{1: Decimal(1)}, {1: np.int32(1)}], dtype=object).value_counts(sort=False))
+case("value_counts.lists", lambda: pd.Series([[1], [1], [2]], dtype=object).value_counts())
+case("value_counts.set", lambda: pd.Series([{1}, {1}], dtype=object).value_counts())
+case("value_counts.list-in-tuple", lambda: pd.Series([([1],), ([1],)], dtype=object).value_counts())

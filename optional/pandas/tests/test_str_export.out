@@ -62,3 +62,13 @@ array([1, 'a'], dtype=object)
 ('<U4', [['0', 'True']])
 == object-nan-int64.str-0
 ('<U21', [['0', '5']])
+== value_counts.list
+!! TypeError: cannot use 'list' as a dict key (unhashable type: 'list')
+== value_counts.dict
+!! TypeError: cannot use 'dict' as a dict key (unhashable type: 'dict')
+== value_counts.lists
+!! TypeError: cannot use 'list' as a dict key (unhashable type: 'list')
+== value_counts.set
+!! TypeError: cannot use 'set' as a dict key (unhashable type: 'set')
+== value_counts.list-in-tuple
+!! TypeError: cannot use 'tuple' as a dict key (unhashable type: 'list')

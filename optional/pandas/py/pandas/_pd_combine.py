@@ -215,7 +215,12 @@ def count_values(col, dropna):
             counts[na_slot] += 1
             continue
         if objects:
-            h = _khash(v)
+            try:
+                h = _khash(v)
+            except TypeError:
+                # (an unhashable value, or one inside a tuple: master's TypeError for the whole value, as a dict key)
+                {}.get(v)
+                raise
             same = slot.get(h)
             k = next((j for j in same if _same_object(raw[first[j]], v, Decimal)), None) if same is not None else None
             if k is None:
@@ -252,18 +257,18 @@ def _khash(v):
     (khash_python.h): a float or complex NaN is 0, a tuple's (a subclass's,
     a namedtuple's too) is made of its items' (so equal tuples of NaNs
     meet), and a value whose hash raises is 0, compared with == then. An
-    unhashable value (a list, a dict, a set: its type's __hash__ is None) is
-    refused by name: pandas compares those with Python's own == of lists and
-    dicts, which in Sagebrush can differ from CPython's (a Decimal against a
-    NumPy integer, a NaN against another), so no wrong count is given."""
+    unhashable value (a list, a dict, a set: its type's __hash__ is None)
+    raises master's TypeError, as a dict key: pandas compares those with
+    Python's own == of lists and dicts, which in Sagebrush can differ from
+    CPython's (a Decimal against a NumPy integer, a NaN against another), so
+    no wrong count is given (backlog: pandas counts them)."""
     t = type(v)
     if t is float or t is complex:
         return 0 if v != v else hash(v)
     if isinstance(v, tuple):
         return hash(tuple(_khash(x) for x in _items(v)))
     if t.__hash__ is None:
-        raise NotImplementedError("pandas.Series.value_counts of unhashable object values (%s) is not in Sagebrush's "
-                                  "pandas 0.x subset" % t.__name__)
+        {}.get(v)  # (the dict's own TypeError, as master's count gave it)
     try:
         return hash(v)
     except BaseException as e:
