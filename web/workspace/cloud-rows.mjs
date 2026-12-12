@@ -9,7 +9,8 @@
 //   4. offline with edits, then reconnect: they push, and the other device pulls them;
 //   5. a stale HEAD: a device that missed several generations pulls the right final tree;
 //   6. a corrupt or a missing object on read: an error is shown, nothing applied, no partial state left behind;
-//   7. the volume a mount names is gone (404/410): every local file kept, an error shown, nothing destructive pushed
+//   7. the volume a mount names is gone (404/410): no automatic recreation; pull and push fail ("volume-missing"), every
+//      local file kept, no HEAD made, nothing deleted
 //      (a missing or unreadable HEAD is never an empty tree; sec2's condition 4, §1b).
 // Every wait is on an event or a condition (P.until), never a sleep.
 //
@@ -194,34 +195,30 @@ export async function runRows({ h, cookies, serve, ok }) {
     }
 
     // ---- 7. the volume the device's mount names is gone (404/410: its config and HEAD deleted; sec2's condition 4,
-    // §1b): every local file kept, an error shown, nothing destructive pushed. A missing or unreadable HEAD is never an
-    // empty tree. (Last: it takes the volume away.) PENDING gpu3 and sync-client agreeing: gpu3 pins "the push fails, no
-    // HEAD" (no recreation this week); sync-client's VolumeSync recreates (a new vid holding every local file, the old vid
-    // never written again). Until they agree the row accepts either, never an empty or partial tree, never a deletion.
+    // §1b; pinned by gpu3's interface draft 3 and sync-client, Dec 12): no automatic recreation. The pull and the push
+    // fail with state "volume-missing", no HEAD appears (a missing HEAD is never an empty tree), nothing of the volume is
+    // deleted, no new volume is made, and every local file is kept. (Recreating is a separate, person-confirmed action,
+    // not this row.) Last: it takes the volume away.
     {
       const before = await b.ev(`files()`);
       const keys = async () => (await bucket.list({ prefix: `v/${vid}/` })).objects.map((o) => o.key).sort();
-      const objectsBefore = await keys();
+      const vols = async () => J([...new Set((await bucket.list({ prefix: "v/", delimiter: "/" })).delimitedPrefixes)].sort());
+      const objectsBefore = await keys(), volsBefore = await vols();
       await bucket.delete(`v/${vid}/HEAD`);
       await bucket.delete(`v/${vid}/config`);
+      const missing = () => b.ev(`states.filter((s) => s.state === "volume-missing").length`);
       const p = await b.ev(`pull()`);
       ok(!p.ok && J(await b.ev(`files()`)) === J(before), "row 7: the volume gone (no HEAD, no config): the pull fails and every local file is kept", { p, before });
-      ok((await b.ev(`states.some((s) => s.state === "error")`)) === true, "row 7: …and the error is shown (state \"error\")");
+      const seen = await missing();
+      ok(seen > 0, "row 7: …and the device shows it (state \"volume-missing\")");
       await b.ev(`put("/after-gone.txt", "edited after the volume went")`);
       const r = await b.ev(`push()`);
       const objectsAfter = await keys();
       const lost = objectsBefore.filter((k) => !k.endsWith("/HEAD") && !k.endsWith("/config") && !objectsAfter.includes(k));
-      const all = J([...before, "/after-gone.txt"].sort());
-      ok(lost.length === 0, "row 7: …nothing of the volume deleted by the device", { lost });
-      // Either outcome is safe (gpu3 to pin one): the push fails and no HEAD appears; or the adapter recreates the
-      // volume and the new HEAD's tree holds EVERY local file (read back by device a, which kept its own copies).
-      // Never a HEAD with an empty or partial tree.
-      if (!r.ok) ok((await bucket.get(`v/${vid}/HEAD`)) === null, "row 7: …the push fails, and no HEAD is made (never an empty tree)", r);
-      else {
-        const pa = await a.ev(`pull()`);
-        ok(pa.ok && J(await a.ev(`files()`)) === all, "row 7: …or the volume is recreated: the new HEAD holds every local file, none lost (another device reads it whole)", { r, pa });
-      }
-      ok(J(await b.ev(`files()`)) === all, "row 7: …and the device still has every file, the new edit included");
+      ok(!r.ok && (await missing()) > seen, "row 7: …a push fails too, again \"volume-missing\"", r);
+      ok((await bucket.get(`v/${vid}/HEAD`)) === null && lost.length === 0 && (await vols()) === volsBefore,
+        "row 7: …no HEAD made (never an empty tree), nothing of the volume deleted, no new volume made", { lost });
+      ok(J(await b.ev(`files()`)) === J([...before, "/after-gone.txt"].sort()), "row 7: …and the device still has every file, the new edit included");
     }
   } finally {
     for (const d of devices) await d.close().catch(() => {});
