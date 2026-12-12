@@ -66,12 +66,17 @@ function fakeClock() {
   return c;
 }
 const clocked = (c, o = {}) => ({ now: c.now, timers: c.timers, ...o });
+// The service in memory, with the same SHA-256 computed at once: no hashing left running off the event loop while a
+// test drains what is queued or moves its clock (crypto.subtle's digest isn't bounded by any number of drains)
+const fakeFs = () => {
+  const fs = new FakeFileSync();
+  fs.hash = async (b) => createHash("sha256").update(b).digest("hex");
+  return fs;
+};
 
 // A session: the service, the port (Python's "/" is the project's home; the notebook in /course/hw1), the handler
 function session(opts = {}) {
-  const fs = new FakeFileSync();
-  // (the same SHA-256, computed at once: no hashing left running off the event loop when a test moves its clock)
-  fs.hash = async (b) => createHash("sha256").update(b).digest("hex");
+  const fs = fakeFs();
   const wrote = [], failed = [];
   const port = projectPort(fs, { writable: "/course/hw1", pushMs: 60_000, wrote: (p) => wrote.push(p), failed: (p, why) => failed.push([p, why]), ...opts });
   const h = fileHandler(port);
@@ -856,7 +861,7 @@ function session(opts = {}) {
 
 // A Stop: a request that came before it changes nothing in the project (the worker gave it up with KeyboardInterrupt)
 {
-  const fs = new FakeFileSync();
+  const fs = fakeFs();
   fs.put("/course/hw1/item", "x");
   let release;
   const held = new Promise((r) => (release = r));
@@ -879,7 +884,7 @@ function session(opts = {}) {
 
 // A truncating open stopped while it looked the file up: the file keeps its content
 {
-  const fs = new FakeFileSync();
+  const fs = fakeFs();
   fs.put("/course/hw1/item.txt", "keep this");
   let release;
   const held = new Promise((r) => (release = r));
@@ -900,7 +905,7 @@ function session(opts = {}) {
 // A notebook's channel passes on what is pending and what is still saving past a cell's end (the page asks before it is
 // left, and says so)
 {
-  const fs = new FakeFileSync();
+  const fs = fakeFs();
   fs.addFolder("/course/hw1");
   fs.create = async () => { throw { code: "RATE_LIMITED", retryMs: 50 }; };
   const counts = [], waits = [];
@@ -932,7 +937,7 @@ function session(opts = {}) {
   const ROOM = 4 << 20;
   // (Python's save of f.txt refused for good: the project's version became "theirs" (6 bytes) meanwhile)
   const conflicted = async () => {
-    const fs = new FakeFileSync();
+    const fs = fakeFs();
     fs.put("/course/hw1/f.txt", "orig!!");
     const failed = [];
     const a = attachProjectFiles({ postMessage: () => {} }, { files: fs, gen: 1, folder: "/course/hw1", failed: (p) => failed.push(p) });
@@ -1008,7 +1013,7 @@ function session(opts = {}) {
   {
     // (the runner frame's path: the answer posted back by fileId; the frame's own size check is the same, so the
     // worker's {fileTaken} is the only word that counts)
-    const fs = new FakeFileSync();
+    const fs = fakeFs();
     fs.put("/course/hw1/g.txt", "gg");
     const posted = [];
     let got;
@@ -1022,7 +1027,7 @@ function session(opts = {}) {
   {
     // (the runner frame's path, after a failed save: the bytes posted back don't clear it; the worker's {fileTaken} for
     // that read does)
-    const fs = new FakeFileSync();
+    const fs = fakeFs();
     fs.put("/course/hw1/f.txt", "orig!!");
     const posted = [];
     let got, fileId = 0;
@@ -1083,7 +1088,7 @@ function session(opts = {}) {
 // published, then the push's CONFLICT lands, then the worker's {fileTaken}: the newer failure survives, rm ECONFLICT
 {
   const f = "/course/hw1/f.txt";
-  const fs = new FakeFileSync();
+  const fs = fakeFs();
   fs.put(f, "orig");
   const failed = [];
   const a = attachProjectFiles({ postMessage: () => {} }, { files: fs, gen: 1, folder: "/course/hw1", failed: (p) => failed.push(p) });
