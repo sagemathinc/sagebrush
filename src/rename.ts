@@ -100,6 +100,8 @@ function walrusBinds(n: any, name: string): "no" | "yes" | "maybe" {
 /** The occurrences of global `name` in a module's AST. */
 function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
   const out: Occurrence[] = [];
+  // (the defs and annotated assignments of a class body whose annotations walkClass walks after the body: walk skips them)
+  const lateAnnotations = new Set<any>();
   // the names a function (or lambda, comprehension) body binds, minus its
   // `global`s (with `walrus` false: not counting `:=`; with `annotations`, a
   // function's: counting `x: int`, which makes x local there)
@@ -185,9 +187,9 @@ function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
     if (declaresGlobal(n.body)) return walk(n.body, false, stmt, p("body"), outer);
     // (a name the body binds anywhere, `x: int` included, is the class's: read before it is bound, it is the module's,
     // never an enclosing function's, as CPython's class scope; only a name it does not bind is the function's, B1303-3)
-    // (not for a class with keywords or bases: its namespace may come from a metaclass, its own or a base's, which may
-    // hold the name, as before, Codex round 1 item 1)
-    const own = !n.keywords?.length && !n.bases?.length && localsOf(n.body, [], true, true).has(name);
+    // (with keywords or bases too: its namespace may come from a metaclass, its own or a base's, which may or may not
+    // hold the name, but the read is never the function's; such a read is refused below, #5580)
+    const own = localsOf(n.body, [], true, true).has(name);
     // (a class with keywords, as `metaclass=M`, may get its namespace from M.__prepare__, which can hold the name: a
     // read of it evaluated in the body (its statements, the defaults, decorators and bases of what it defines) that
     // would be renamed cannot be, B1303-4; stores are the class's attributes, never renamed)
@@ -195,13 +197,21 @@ function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
     type State = boolean | "maybe";
     const join = (a: State, b: State): State => (a === b ? a : "maybe");
     let bound: State = false;
+    // (the annotations of what the body defines are read when asked for, Python 3.14, from the class's namespace as it
+    // is then, normally made: walked after the body, in its final state, #5580 review; a def's, where the body may ask
+    // for them before that state (by its name, locals() or vars(), or a decorator), maybe either; unless the body
+    // first reads `g.__annotations__` in a statement of its own, which evaluates and keeps them then, review 2)
+    const late: [any, [any, string][], State][] = [];
     // (the states anywhere in try bodies being walked, for their handlers)
     const tries: { s: State }[] = [];
     const note = () => { for (const t of tries) t.s = join(t.s, bound); };
     // (inside a function: the class's own name, surely unbound so far, is the module's; maybe bound, it keeps its
     // name, as before)
     // (and maybe bound: the module's or the class's, depending on the run: not renamable, B1303 review 5)
-    const now = (): Shadow => (bound === true ? true : outer ? (own && bound === false ? "store" : own && bound === "maybe" ? "maybe" : true) : bound ? "maybe" : "store");
+    const shadowOf = (b: State): Shadow => (b === true ? true : outer ? (own && b === false ? "store" : own && b === "maybe" ? "maybe" : true) : b ? "maybe" : "store");
+    const now = (): Shadow => shadowOf(bound);
+    // (the state before each statement of the body, for the annotations asked for there)
+    const stateAt = new Map<any, State>();
     // (an expression's loads see the state before it; with a `:=` binding the
     // name, loads on both sides of it, which may read either; after it, bound
     // if the `:=` surely ran)
@@ -237,7 +247,9 @@ function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
     // (unless bound before and never deleted).
     const one = (st: any, at: [any, string][]): void => {
       note();
+      stateAt.set(st, bound);
       const u = (key: string, ...more: [any, string][]): [any, string][] => [...at, [st, key], ...more];
+      if (st._type === "FunctionDef" || st._type === "AsyncFunctionDef" || st._type === "AnnAssign") { lateAnnotations.add(st); late.push([st, at, bound]); }
       switch (st._type) {
         case "If": {
           expr(st.test, u("test"));
@@ -339,10 +351,36 @@ function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
       note();
     };
     block(n.body, p("body"));
+    for (const [st, at, then] of late) {
+      const a = st.args;
+      if (st._type === "AnnAssign") { if (st.simple && st.target?._type === "Name") walk(st.annotation, now(), stmt, [...at, [st, "annotation"]], outer); continue; }
+      const uses = n.body.filter((b: any) => b !== st && mentions(b, [st.name, "locals", "vars"]));
+      // (`g.__annotations__` read, and g not otherwise mentioned)
+      const asks = (b: any): boolean => {
+        let ok = true;
+        const scan = (q: any): void => {
+          if (!ok || !q || typeof q !== "object") return;
+          if (Array.isArray(q)) return q.forEach(scan);
+          if (q._type === "Attribute" && q.attr === "__annotations__" && q.ctx?._type === "Load" && q.value?._type === "Name" && q.value.id === st.name) return;
+          if ((q._type === "Name" && [st.name, "locals", "vars"].includes(q.id)) || (q._type === "Attribute" && q.attr === st.name)) { ok = false; return; }
+          for (const k of Object.keys(q)) if (k !== "_type") scan(q[k]);
+        };
+        scan(b);
+        return ok;
+      };
+      const first = uses[0];
+      const s: Shadow = then === bound || (!st.decorator_list.length && !uses.length) ? now()
+        : !st.decorator_list.length && first && n.body.indexOf(first) > n.body.indexOf(st) && asks(first) && stateAt.has(first) ? shadowOf(stateAt.get(first)!) : "maybe";
+      walk(st.returns, s, stmt, [...at, [st, "returns"]], outer);
+      walk([...a.posonlyargs, ...a.args, ...a.kwonlyargs, a.vararg, a.kwarg].filter(Boolean).map((x: any) => x.annotation), s, stmt, [...at, [st, "annotations"]], outer);
+    }
     // (a class with keywords, as `metaclass=M`, may get its namespace from M.__prepare__, which can hold the name: a
     // read the class body itself evaluates (its statements, the defaults, decorators and bases of what it defines; not
     // the bodies of its functions, classes and comprehensions) that is renamed cannot be, B1303-4, Codex round 1 item 6)
-    if (n.keywords?.length) {
+    // (in a function with its own x, a class with bases only may inherit such a metaclass: a read of a name its body
+    // binds, before it does, the module's or the prepared namespace's, is refused too, #5580; elsewhere it is the
+    // module's, as before, review 3)
+    if (n.keywords?.length || (outer && own && n.bases?.length)) {
       for (const o of out.slice(before)) {
         if (o.store || o.global) continue;
         const inner = o.path.slice(path.length + 1).some(([q, k]) => ((q._type === "FunctionDef" || q._type === "AsyncFunctionDef" || q._type === "Lambda" || q._type === "ClassDef") && k === "body") || k === "elt" || k === "generators");
@@ -380,10 +418,10 @@ function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
         walk(n.decorator_list, shadowed, stmt, under("decorator_list"), fn);
         walk(n.args?.defaults, shadowed, stmt, under("args"), fn);
         walk(n.args?.kw_defaults, shadowed, stmt, under("args"), fn);
-        walk(n.returns, shadowed, stmt, under("returns"), fn);
-        // (annotations: evaluated when asked for, Python 3.14)
+        // (annotations: evaluated when asked for, Python 3.14; a class body's, by walkClass)
+        if (!lateAnnotations.has(n)) walk(n.returns, shadowed, stmt, under("returns"), fn);
         const a = n.args;
-        if (a) walk([...a.posonlyargs, ...a.args, ...a.kwonlyargs, a.vararg, a.kwarg].filter(Boolean).map((x: any) => x.annotation), shadowed, stmt, under("annotations"), fn);
+        if (a && !lateAnnotations.has(n)) walk([...a.posonlyargs, ...a.args, ...a.kwonlyargs, a.vararg, a.kwarg].filter(Boolean).map((x: any) => x.annotation), shadowed, stmt, under("annotations"), fn);
         if (n._type !== "Lambda" && n.name === name && !shadowed) {
           const p = defName(n);
           if (p) out.push({ line: n.lineno, col: p[0], end: p[1], store: true, stmt, path, def: n });
@@ -483,7 +521,7 @@ function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
         const inFunction = !!scope && scope[0]._type !== "ClassDef";
         walk(n.target, shadowed, stmt, under("target"), fn);
         walk(n.value, shadowed, stmt, under("value"), fn);
-        if (n.simple && n.target?._type === "Name" && !inFunction) walk(n.annotation, shadowed, stmt, under("annotation"), fn);
+        if (n.simple && n.target?._type === "Name" && !inFunction && !lateAnnotations.has(n)) walk(n.annotation, shadowed, stmt, under("annotation"), fn);
         return;
       }
     }
