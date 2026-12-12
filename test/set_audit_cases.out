@@ -17,3 +17,4 @@ inplace same size iter [1, 2]
 5 symmetric difference direction (2, 2, 'frozenset', 0, 0)
 6 equal-set intersection keeps the iterator [[2, 3], [2, 3]]
 6 str and str subclass (set(), set(), set(), set(), True)
+7 __eq__ clears during a str lookup ((2, [2], 1), (False, 0))

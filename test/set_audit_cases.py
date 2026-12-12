@@ -115,3 +115,19 @@ class Text(str):
     def __hash__(self): return super().__hash__()
     def __eq__(self, other): return super().__eq__(other)
 show("6 str and str subclass", lambda: ({'a'} ^ {Text('a')}, {'a'}.symmetric_difference({Text('a')}), {'a'}.difference(set(), {Text('a'), *range(1, 16)}), {'a'}.difference(set(), {Text('a'), *range(1, 15)}), 'a' in {Text('a')}))
+# (final check: a key whose __eq__ clears the container during a str lookup: no stale entry kept)
+class TextClear(str):
+    def __hash__(self): return super().__hash__()
+    def __eq__(self, other):
+        box[0].clear()
+        return super().__eq__(other)
+box = [None]
+def clear_assign():
+    c = {TextClear('a'): 1}; box[0] = c
+    c['a'] = 2
+    return (c.get('a'), list(c.values()), len(c))
+def clear_discard():
+    c = {TextClear('a')}; box[0] = c
+    c.discard('a')
+    return ('a' in c, len(c))
+show("7 __eq__ clears during a str lookup", lambda: (clear_assign(), clear_discard()))
