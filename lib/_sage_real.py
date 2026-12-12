@@ -4655,6 +4655,11 @@ class ComplexNumberMP:
         return complex(float(self._re), float(self._im))
 
     def __hash__(self):
+        # (a complex number with no imaginary part hashes as its real part, which equals it, so hash follows ==:
+        # a set of ComplexField(54)(1/2) is the set of 1/2. Sage's sets keep them apart only because its hashes
+        # differ across parents; a known difference, B1320)
+        if self._im == 0:
+            return hash(self._re)
         return hash((self._re, self._im))
 
     def _c(self, o):
@@ -4846,6 +4851,10 @@ class ComplexNumberMP:
     def __eq__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: c == A as A == c)
+        if isinstance(o, (str, bytes)):
+            # (a string is never a number in a comparison: ComplexField(54)(1) == "1" is False, as Sage's, though
+            # ComplexField(54)("1") reads it, B1931)
+            return False
         o = self._c(o)
         return o is not None and self._re == o._re and self._im == o._im
 
