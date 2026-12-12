@@ -37,6 +37,8 @@ function fakeDoc() {
 const all = (el) => [el, ...el.children.flatMap(all)];
 const textOf = (el) => all(el).map((x) => x.textContent).join(" ");
 const buttons = (el) => all(el).filter((x) => x.tag === "button");
+// (the "changed on disk" dialog's own buttons, not the offers bar's beside it)
+const dialogButtons = (el) => all(el).filter((x) => x.className === "sb-disk-changed").flatMap((d) => buttons(d));
 const click = async (el, label) => { const b = buttons(el).find((x) => x.textContent.startsWith(label)); await b.onclick(); await settle(); };
 const offerWith = async (kv, f) => { const w = new Drafts({ kv, project: PROJECT, path: PATH, tab: "gone-tab", account: "a1" }); await w.startSession(); await f(w); return w; };
 
@@ -143,7 +145,7 @@ async function openEntry({ writes = true, kv = memKv(), Bus, confirm = () => tru
   t.w.project.touch(PATH, nbText("theirs"));
   await t.store.check(); await settle();
   ok(t.nb.applied.length === 0 && t.store.state === "diskChanged", "a run under way: the outside change isn't reloaded over it; the store asks", t.store.state);
-  ok(/changed on disk/.test(textOf(t.dialogRoot)) && buttons(t.dialogRoot).map((b) => b.textContent).join("|") === "Overwrite|Reload (discard my changes)|Cancel|Save as copy…", "the \"changed on disk\" dialog shown, with its four choices");
+  ok(/changed on disk/.test(textOf(t.dialogRoot)) && dialogButtons(t.dialogRoot).map((b) => b.textContent).join("|") === "Overwrite|Reload (discard my changes)|Cancel|Save as copy…", "the \"changed on disk\" dialog shown, with its four choices");
   await click(t.dialogRoot, "Reload");
   ok(t.nb.applied.length === 1 && t.nb.applied[0].keep === false && t.nb.applied[0].d.cells[0].code === "theirs", "Reload replaces the notebook with the disk's version");
   t.nb.emit("running", false);
@@ -317,10 +319,10 @@ async function openEntry({ writes = true, kv = memKv(), Bus, confirm = () => tru
   t.nb.emit("change");
   t.w.project.touch(PATH, nbText("theirs"));
   await t.store.save(docOf("mine")); await settle();
-  ok(t.store.state === "diskChanged" && buttons(t.dialogRoot).length === 4, "a conflict: the dialog is shown");
+  ok(t.store.state === "diskChanged" && dialogButtons(t.dialogRoot).length === 4, "a conflict: the dialog is shown");
   t.nb.store = { other: true }; t.nb.doc = docOf("# separate notebook");
   await click(t.dialogRoot, "Overwrite");
-  ok(/theirs/.test(await t.disk()) && !/separate notebook/.test(await t.disk()) && buttons(t.dialogRoot).length === 0, "another notebook shown: Overwrite writes nothing, and the old dialog goes away");
+  ok(/theirs/.test(await t.disk()) && !/separate notebook/.test(await t.disk()) && dialogButtons(t.dialogRoot).length === 0, "another notebook shown: Overwrite writes nothing, and the old dialog goes away");
   const gen = t.store.editGen;
   t.nb.emit("change"); t.nb.emit("running", true);
   ok(t.store.editGen === gen && t.store.running === 0, "…and while it's shown, the other notebook's edits and runs don't reach this store");
@@ -334,7 +336,7 @@ async function openEntry({ writes = true, kv = memKv(), Bus, confirm = () => tru
   await t.store.save(docOf("mine")); await settle();
   t.nb.store = { other: true };
   t.nb.emit("active", null);
-  ok(buttons(t.dialogRoot).length === 0 && /theirs/.test(await t.disk()), "another document shown: A's dialog is dismissed, A's file untouched");
+  ok(dialogButtons(t.dialogRoot).length === 0 && /theirs/.test(await t.disk()), "another document shown: A's dialog is dismissed, A's file untouched");
   t.store.close();
 }
 // 2: Reload makes the disk's document the notebook's synced base (adopt), not a revert
@@ -400,7 +402,7 @@ async function openEntry({ writes = true, kv = memKv(), Bus, confirm = () => tru
   g.release(); await clicking; await settle();
   const copies = (await t.w.project.files.list("hw")).map((x) => x.name).filter((n) => n.includes("my copy"));
   ok(copies.length === 1 && t.nb.doc.cells[0].code === "x = 2 and more" && t.nb.adopted.length === 0, "edits typed while the copy is made stay in the editor; nothing reloaded over them", t.nb.doc);
-  ok(t.store.state === "diskChanged" && buttons(t.dialogRoot).length === 4 && t.statuses.some((x) => /still has your newer edits/.test(x)), "…the question stands (the dialog again), and the page says why", t.store.state);
+  ok(t.store.state === "diskChanged" && dialogButtons(t.dialogRoot).length === 4 && t.statuses.some((x) => /still has your newer edits/.test(x)), "…the question stands (the dialog again), and the page says why", t.store.state);
   t.store.close();
 }
 
@@ -417,10 +419,13 @@ async function openEntry({ writes = true, kv = memKv(), Bus, confirm = () => tru
   t.w.project.touch(PATH, nbText("theirs"));
   t.nb.emit("change");
   await t.store.save(docOf("mine")); await settle();
+  // (an offer of a recovery copy shown beside the dialog meanwhile, as a read may bring: never counted as the dialog's)
+  for (const cb of [...t.store.offerListeners]) cb({ recovery: [{ key: "k-extra", entry: { kind: "recovery", doc: docOf("r"), savedAt: 1, savedSha: "q" } }] });
+  await settle();
   t.nb.store = { other: true }; t.nb.emit("active", "c9");
-  ok(buttons(t.dialogRoot).length === 0 && t.store.state === "diskChanged", "a conflict, then another document shown: the dialog is put away, the question stays");
+  ok(dialogButtons(t.dialogRoot).length === 0 && t.store.state === "diskChanged", "a conflict, then another document shown: the dialog is put away, the question stays");
   t.nb.store = t.store; t.nb.emit("active", "c1");
-  ok(buttons(t.dialogRoot).length === 4, "this file shown again: the dialog is back with its four choices");
+  ok(dialogButtons(t.dialogRoot).length === 4, "this file shown again: the dialog is back with its four choices");
   t.store.close();
 }
 
@@ -430,7 +435,7 @@ async function openEntry({ writes = true, kv = memKv(), Bus, confirm = () => tru
   t.nb.emit("dirty");                                  // (x = 2 typed; its save comes 500 ms later)
   t.w.project.touch(PATH, nbText("x = 3"));
   await t.store.check(); await settle();
-  ok(t.store.state === "diskChanged" && t.nb.applied.length === 0 && buttons(t.dialogRoot).length === 4 && /x = 3/.test(await t.disk()), "a change on disk seen while typing: asked, nothing applied over the typing, the disk untouched");
+  ok(t.store.state === "diskChanged" && t.nb.applied.length === 0 && dialogButtons(t.dialogRoot).length === 4 && /x = 3/.test(await t.disk()), "a change on disk seen while typing: asked, nothing applied over the typing, the disk untouched");
   t.nb.emit("change"); t.nb.doc = docOf("x = 2");
   const r = await t.store.save(t.nb.doc); await settle();
   ok(r?.policy === "ask" && /x = 3/.test(await t.disk()), "…and the save that follows is answered with the question, not written");
