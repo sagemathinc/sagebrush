@@ -8,13 +8,22 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 // (notes: the site's own Markdown, web/markdown.ts: raw HTML limited to formatting, no pictures from other sites, and
 //  math marked for KaTeX; a space is the agent's or anyone's text, shown on the site's origin)
 import { render as markdown } from "../../markdown.ts";
+import { decorateSky } from "./scenery.ts";
 import { layout } from "./layout.ts";
 import { texToText } from "./tex.ts";
 import { drawCode, editor, codeRuns } from "./code.ts";
-import { run, interrupt, sceneObject, SCENE } from "./run.ts";
+import { run, sceneObject, SCENE } from "./run.ts";
+import { focusLights, linkInk, standShadows } from "./effects.ts";
+import { qualityControl, soundControl } from "./preferences.ts";
+import { waypoint } from "./waypoint.ts";
+import { navigation } from "./navigation.ts";
 import { sizeOf } from "./sizes.ts";
 import { treeRoom, resolveImport } from "./treeroom.ts";
 import { checkSpace, readText, readable, sameSite, utf8Bytes, ROOM_TEXT, LIMITS } from "./read.ts";
+import { editSpace } from "./edit.ts";
+import { hostWriter, readOwn, type WriteSpace } from "./files.ts";
+import { textures } from "./textures.ts";
+import { preset, defaults } from "./patterns.ts";
 import { EDIT, keepEdit } from "./keep.ts";
 import { supported as xrSupported } from "../../xr-input.js";
 import { groundPlan, placedOnGround, moundFor, supportAt as blockAt, EYE, SIGN, STEP } from "./ground.ts";
@@ -42,8 +51,10 @@ const part = <T extends HTMLElement = HTMLElement>(name: string): T => {
 const ui = {
   view: part("view"), panel: part("panel"), title: part("title"), back: part<HTMLButtonElement>("back"), fwd: part<HTMLButtonElement>("fwd"),
   home: part<HTMLButtonElement>("home"), move: part<HTMLButtonElement>("move"), dims: part<HTMLButtonElement>("dims"), fs: part<HTMLButtonElement>("fs"), vr: part<HTMLButtonElement>("vr"), ar: part<HTMLButtonElement>("ar"),
-  runall: part<HTMLButtonElement>("runall"), theme: part<HTMLButtonElement>("theme"), fold: part<HTMLButtonElement>("fold"), helpbtn: part<HTMLButtonElement>("helpbtn"),
+  runall: part<HTMLButtonElement>("runall"), theme: part<HTMLButtonElement>("theme"), quality: part<HTMLSelectElement>("quality"), fold: part<HTMLButtonElement>("fold"), helpbtn: part<HTMLButtonElement>("helpbtn"),
   space: part<HTMLSelectElement>("space"), tour: part<HTMLSelectElement>("tour"), q: part<HTMLInputElement>("q"), results: part<HTMLUListElement>("results"),
+  aim: part("aim"), target: part("target"), openkey: part("openkey"), keys: part("keys"),
+  settings: part<HTMLDetailsElement>("settings"), walkhint: part("walkhint"), invert: part<HTMLInputElement>("invert"),
   hover: part("hover"), status: part("status"), overlay: part("overlay"), tourpill: part("tourpill"), fade: part("fade"), helpcard: part("helpcard"),
 };
 
@@ -52,33 +63,41 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 // ---------------------------------------------------------------- the scene
 // (alpha: in AR the room shows where the space has no background)
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const quality = qualityControl(ui.quality, renderer);
+const chime = soundControl(part<HTMLButtonElement>("sound"));
 renderer.setSize(innerWidth, innerHeight);
-ui.view.appendChild(renderer.domElement);
+const canvas = renderer.domElement;
+canvas.tabIndex = 0;
+canvas.setAttribute("aria-label", "3D view. Press Enter for mouse look, Escape to release.");
+ui.view.appendChild(canvas);
 const scene = new THREE.Scene();
 // the theme: light (a white space), or dark; Auto follows the system (prefers-color-scheme)
 const THEMES = {
-  light: { bg: 0xf5f6f8, edge: 0x51657f, edgeOpacity: 0.3, label: "rgba(255, 255, 255, 0.85)", labelFg: "#1f2328", code: "#f6f8fa", plot: "#eef1f5",
-    fg: "#1f2328", fileL: 0.86, sideL: 0.72, out: "#dff3e6", outFg: "#116329", glow: [0.05, 0.16, 0.45] },
-  dark: { bg: 0x0e1116, edge: 0x7f9cc0, edgeOpacity: 0.22, label: "rgba(14, 17, 22, 0.55)", labelFg: "#f0f4fa", code: "#1d2330", plot: "#20262f",
-    fg: "#e8eef7", fileL: 0.25, sideL: 0.3, out: "#0b3d2a", outFg: "#9ff0c1", glow: [0.55, 0.6, 0.7] },
+  light: { bg: 0xffefe4, edge: 0x2762bc, edgeOpacity: 0.75, label: "rgba(255, 255, 255, 0.85)", labelFg: "#1f2328", code: "#f6f8fa", plot: "#eef1f5",
+    fg: "#1f2328", fileL: 0.86, sideL: 0.72, out: "#dff3e6", outFg: "#116329" },
+  dark: { bg: 0x393456, edge: 0x59e1ff, edgeOpacity: 0.75, label: "rgba(14, 17, 22, 0.55)", labelFg: "#f0f4fa", code: "#1d2330", plot: "#20262f",
+    fg: "#e8eef7", fileL: 0.25, sideL: 0.3, out: "#0b3d2a", outFg: "#9ff0c1" },
 };
 const darkQuery = matchMedia("(prefers-color-scheme: dark)");
 let themeSetting = (() => { try { const v = localStorage.getItem("space3d:theme"); return ["light", "dark"].includes(v) ? v : "auto"; } catch { return "auto"; } })();
 const themeName = () => (themeSetting === "auto" ? (darkQuery.matches ? "dark" : "light") : themeSetting);
 let T = THEMES[themeName()];
 root.dataset.theme = themeName();
-scene.background = new THREE.Color(T.bg);
-scene.fog = new THREE.Fog(T.bg, 60, 400);
-const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 5000);
+const background = new THREE.Color(T.bg), fog = new THREE.Fog(T.bg, 60, 400);
+scene.background = background;
+scene.fog = fog;
+const WALK_FOV = 55;
+const camera = new THREE.PerspectiveCamera(WALK_FOV, innerWidth / innerHeight, 0.1, 5000);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.screenSpacePanning = true;
 scene.add(new THREE.AmbientLight(0xffffff, 0.75));
 const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-sun.position.set(30, 60, 40);
+sun.position.set(26, 60, 22);
 scene.add(sun);
+const shadows = standShadows(scene, sun), focus = focusLights(), ink = linkInk();
 addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -88,23 +107,24 @@ addEventListener("resize", () => {
 // ---------------------------------------------------------------- the ground
 // A floor below everything, a little under the lowest object, reaching to the horizon (the fog fades it): something to
 // stand on, which a person needs in a headset (src/xr.js walks on it and teleports along it), and a horizon on the screen.
-const groundTex = (() => {
-  const c = document.createElement("canvas");
-  c.width = c.height = 256;
-  return texture(c);
-})();
-groundTex.wrapS = groundTex.wrapT = THREE.RepeatWrapping;
-groundTex.repeat.set(400, 400);
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: groundTex, fog: true }));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial());
 ground.name = "ground";
 ground.renderOrder = -1;
 scene.add(ground);
+// Inside a distant sphere, so looking around moves the sky but walking never gets you closer to it.
+const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24),
+  new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false }));
+sky.visible = false;
+sky.name = "sky";
+sky.renderOrder = 2;
+scene.add(sky);
+let layers: ReturnType<typeof textures>;
+const patternsPanel = part<HTMLDetailsElement>("patterns");
+const skyStyle = decorateSky(sky.material);
 function paintGround() {
-  // (a tile of 10 units with a line at its edge: light on the light theme, dark on the dark)
-  const c = groundTex.image, g = c.getContext("2d"), dark = T.fg !== "#1f2328";
-  g.fillStyle = dark ? "#171d26" : "#e2e7ee"; g.fillRect(0, 0, 256, 256);
-  g.strokeStyle = dark ? "#2a3442" : "#c6cfdb"; g.lineWidth = 5; g.strokeRect(0, 0, 256, 256);
-  groundTex.needsUpdate = true;
+  const dark = themeName() === "dark";
+  ground.material.color.set(ground.material.map ? (dark ? 0xbac9ef : 0xffffff) : (dark ? 0x171d26 : 0xe2e7ee));
+  skyStyle(dark, T.bg);
 }
 let floorY = -10;
 // (the floor: on the ground (ground.js), at 0; floating, under the lowest object of the space, by 1.5 units at least;
@@ -120,7 +140,7 @@ function placeGround() {
 // On the ground (the default) or floating, as before: the Float / Ground button; a space can ask to float
 // (`layout: "floating"`), a space of 3D plots, say, which are seen from all sides.
 let groundPref = (() => { try { return localStorage.getItem("space3d:layout") !== "float"; } catch { return true; } })();
-const onGround = () => groundPref && space?.layout !== "floating";
+const onGround = () => editing.active || (groundPref && space?.layout !== "floating");
 // (the ground's shape: a room's terraces and stairs, the mounds under objects placed high, and their slopes; blocks of
 //  floor and ramps, a mesh of each)
 let blocks = [], terraces = null;
@@ -340,6 +360,18 @@ let space = null, objects = [], pickables = [], edgeLines = null, positions = nu
 // (the post each object stands on, on the ground, and its foot: shared shapes, stretched to the height)
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const POST = new THREE.BoxGeometry(0.22, 1, 0.22).translate(0, -0.5, 0), FOOT = new THREE.BoxGeometry(1.3, 0.12, 0.8).translate(0, 0.06, 0);
+// Repeat across the thin edges and back, leaving the front's text coordinates alone.
+function repeatSides(box, w, h, d) {
+  const { uv, normal } = box.attributes;
+  for (let i = 0; i < uv.count; i++) {
+    if (normal.getZ(i) > 0) continue;
+    const unit = normal.getZ(i) < 0 ? 1.4 : Math.max(d, 0.4);
+    const x = normal.getX(i) ? d : w, y = normal.getY(i) ? d : h;
+    uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(x / unit)), uv.getY(i) * Math.max(1, Math.round(y / unit)));
+  }
+}
+const postUV = POST.attributes.uv;
+for (let i = 0; i < postUV.count; i++) postUV.setY(i, postUV.getY(i) * 10);
 const postMat = new THREE.MeshStandardMaterial({ color: 0x8b96a5, roughness: 0.6, metalness: 0.2 });
 postMat.userData.shared = true;
 let landmarks = [];
@@ -348,9 +380,16 @@ function makeObject(nd) {
   const [w, h, d] = sizeOf(nd);
   const group = new THREE.Group();
   // (the face starts plain: its textures are made only when the object is near enough to need them)
-  const face = new THREE.MeshStandardMaterial({ color: groupColor(nd), roughness: 0.9 });
+  const face = new THREE.MeshBasicMaterial({ color: groupColor(nd) });
   const side = new THREE.MeshStandardMaterial({ color: sideColor(nd), roughness: 0.8 });
-  const slab = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [side, side, side, side, face, side]);
+  const box = new THREE.BoxGeometry(w, h, d);
+  repeatSides(box, w, h, d);
+  // The four edges use the same material. Submit their consecutive triangles in one draw.
+  box.clearGroups();
+  box.addGroup(0, 24, 0);
+  box.addGroup(24, 6, 1);
+  box.addGroup(30, 6, 0);
+  const slab = new THREE.Mesh(box, [side, face]);
   slab.userData.node = nd;
   group.add(slab);
   pickables.push(slab);
@@ -422,6 +461,10 @@ const eye = () => camera.getWorldPosition(eyeV);
 function stepZoom() {
   const cam = eye().clone(), pending = [];
   for (const o of objects) {
+    if (o.userData.pattern) {
+      if (o.userData.level !== 3) setLevel(o, 3);
+      continue;
+    }
     const nd = o.userData.node, [nearD, midD] = nd.figure ? [120, 240] : LEVEL_DIST[nd.kind] ?? LEVEL_DIST.file;
     const d = cam.distanceTo(o.position);
     const want = d < nearD ? 2 : d < midD ? 1 : 0;
@@ -438,7 +481,8 @@ function stepZoom() {
 }
 function setLevel(o, want) {
   const f = o.userData.face;
-  f.map = want ? o.userData.tex[want] : null;
+  f.map = want === 3 ? o.userData.pattern : want ? o.userData.tex[want] : null;
+  f.transparent = want === 3;
   f.color.set(want ? 0xffffff : groupColor(o.userData.node));
   f.needsUpdate = true;
   o.userData.level = want;
@@ -530,12 +574,17 @@ function dispose(obj) {
   const shared = new Set(glyphGeo.values()).add(HEAD).add(POST).add(FOOT).add(UNIT_BOX).add(WEDGE);
   obj.traverse((m) => {
     if (m.geometry && !shared.has(m.geometry) && !m.isSprite) m.geometry.dispose(); // (sprites share three's one quad)
-    for (const mat of [].concat(m.material ?? [])) { if (mat.userData.shared) continue; if (mat.map) { mat.map.userData.gone = true; mat.map.dispose(); } mat.dispose(); }
+    for (const mat of [].concat(m.material ?? [])) { if (mat.userData.shared) continue; if (mat.map && mat.map !== ink) { mat.map.userData.gone = true; mat.map.dispose(); } mat.dispose(); }
   });
   for (const t of obj.userData?.tex ?? []) if (t) { t.userData.gone = true; t.dispose(); }
 }
 function clear() {
-  for (const o of objects) { scene.remove(o); dispose(o); }
+  focus.clear();
+  hovered = null; ui.hover.textContent = ""; renderer.domElement.style.cursor = "";
+  for (const o of objects) {
+    o.userData.side.map = null; // (the palette belongs to the viewer, shared across rooms)
+    scene.remove(o); dispose(o);
+  }
   for (const l of landmarks) { scene.remove(l.sprite); dispose(l.sprite); }
   if (edgeLines) { scene.remove(edgeLines); dispose(edgeLines); }
   if (floorEdges) { scene.remove(floorEdges); dispose(floorEdges); }
@@ -570,14 +619,15 @@ function edgeColors() {
     c.copy(i === sel ? EDGE_COLOR.out : j === sel ? EDGE_COLOR.in : base);
     // (a use, not a call: fainter, when nothing selected marks it)
     if (i !== sel && j !== sel && kinds[e] === "uses") c.lerp(bg, 0.45);
+    if (editing.edge >= 0 && edgeLines.userData.indices[e] === editing.edge) c.setHex(0xff5429);
     col.setXYZ(2 * e, c.r, c.g, c.b); col.setXYZ(2 * e + 1, c.r, c.g, c.b);
     if (fcol) for (let k = e * RIBBON_V; k < (e + 1) * RIBBON_V; k++) fcol.setXYZ(k, c.r, c.g, c.b);
     if (arrowHeads) arrowHeads.setColorAt(e, c);
   });
   col.needsUpdate = true;
-  if (fcol) { fcol.needsUpdate = true; floorEdges.material.opacity = sel >= 0 ? 0.95 : 0.75; }
+  if (fcol) { fcol.needsUpdate = true; floorEdges.material.opacity = sel >= 0 ? 1 : 0.9; }
   if (arrowHeads?.instanceColor) arrowHeads.instanceColor.needsUpdate = true;
-  edgeLines.material.opacity = sel >= 0 || space.directed ? Math.max(T.edgeOpacity, 0.55) : T.edgeOpacity;
+  edgeLines.material.opacity = sel >= 0 || space.directed ? 1 : T.edgeOpacity;
 }
 
 function place(P) {
@@ -606,10 +656,12 @@ function place(P) {
         q.setFromUnitVectors(up, d.lengthSq() ? d : up);
         arrowHeads.setMatrixAt(e, m.compose(B, q, one));
       }
+      edgeLines.geometry.attributes.uv.setX(2 * e + 1, Math.max(1, A.distanceTo(B) / 6));
       a.setXYZ(2 * e, A.x, A.y, A.z);
       a.setXYZ(2 * e + 1, B.x, B.y, B.z);
     });
     a.needsUpdate = true;
+    edgeLines.geometry.attributes.uv.needsUpdate = true;
     edgeLines.geometry.computeBoundingSphere();
     if (arrowHeads) arrowHeads.instanceMatrix.needsUpdate = true;
   }
@@ -618,13 +670,14 @@ function place(P) {
 }
 // Links on the floor: a flat ribbon from the foot of one object's post to the foot of the other's, draped over the
 // terraces and slopes between them (a few samples along the way), with its arrowhead on the floor, pointing in.
-const RIBBON_SEGS = 24, RIBBON_V = RIBBON_SEGS * 6, RIBBON_W = 0.09;
+const RIBBON_SEGS = 24, RIBBON_V = RIBBON_SEGS * 6, RIBBON_W = 0.13;
 let floorEdges = null;
 function buildFloorEdges(pairs) {
   const geo = new THREE.BufferGeometry(), n = Math.max(1, pairs.length) * RIBBON_V;
   geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
   geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-  floorEdges = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+  floorEdges = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: ink, vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   floorEdges.frustumCulled = false;
   floorEdges.renderOrder = 1;
   floorEdges.visible = false;
@@ -647,10 +700,16 @@ function routeFloorEdges(P) {
       pts.push([x, Math.max(groundAt(x, z), groundAt(x - hx, z - hz), groundAt(x + hx, z + hz)) + lift, z]);
     }
     const px = -uz * RIBBON_W, pz = ux * RIBBON_W;
+    const repeats = Math.max(1, len / 6), uv = floorEdges.geometry.attributes.uv;
     let v = e * RIBBON_V;
     for (let k = 0; k < RIBBON_SEGS; k++) {
       const [x0, y0, z0] = pts[k], [x1, y1, z1] = pts[k + 1];
-      for (const [x, y, z] of [[x0 - px, y0, z0 - pz], [x0 + px, y0, z0 + pz], [x1 + px, y1, z1 + pz], [x0 - px, y0, z0 - pz], [x1 + px, y1, z1 + pz], [x1 - px, y1, z1 - pz]]) a.setXYZ(v++, x, y, z);
+      const u0 = k * repeats / RIBBON_SEGS, u1 = (k + 1) * repeats / RIBBON_SEGS;
+      for (const [x, y, z, u] of [[x0 - px, y0, z0 - pz, u0], [x0 + px, y0, z0 + pz, u0], [x1 + px, y1, z1 + pz, u1],
+        [x0 - px, y0, z0 - pz, u0], [x1 + px, y1, z1 + pz, u1], [x1 - px, y1, z1 - pz, u1]]) {
+        uv.setX(v, u);
+        a.setXYZ(v++, x, y, z);
+      }
     }
     if (arrowHeads) {
       const [x9, y9, z9] = pts[RIBBON_SEGS], [x8, y8, z8] = pts[RIBBON_SEGS - 1];
@@ -664,6 +723,7 @@ function routeFloorEdges(P) {
     }
   });
   a.needsUpdate = true;
+  floorEdges.geometry.attributes.uv.needsUpdate = true;
   if (arrowHeads) arrowHeads.instanceMatrix.needsUpdate = true;
 }
 // (on the ground, each object on its post, down to what is under it; none while it moves between layouts)
@@ -677,6 +737,7 @@ function placePosts() {
     post.position.y = -h / 2; post.scale.y = len;
     foot.position.y = -h / 2 - len;
   });
+  shadows(objects, show && ground.visible);
 }
 
 // the positions written in the file (position, or position2d for the plane); the layout only for those without
@@ -695,16 +756,17 @@ function positionsOf(nodes, edges, d) {
 //  an agent), so the camera, the selection and Back stay as they are)
 // (`opts.room`: a room being entered or left (rooms.js below): Back's history is kept, and `opts.P` gives the places
 //  the space had, so a room left is as it was)
-async function load(name, data = null, again = false, opts: { room?: boolean; P?: Float64Array | null } = {}) {
+async function load(name, data = null, again = false, opts: { room?: boolean; edit?: boolean; write?: WriteSpace; P?: Float64Array | null } = {}) {
   ui.status.textContent = "loading " + name + "…";
   let next = checkSpace(data ?? JSON.parse(await readText(sameSite(name, { space: true }))));
   // (a space carrying a whole tree instead of objects: its top directory's room)
   // (and the room made from it, checked the same way: treeroom.js refuses a folder over the limits before laying it out)
   if (next?.format === "sagebrush-space" && next.tree && !next.nodes?.length) next = checkSpace({ ...treeRoom(next.tree, ""), title: next.title ?? next.tree.name, summary: next.summary });
   if (!Array.isArray(next.nodes)) throw new Error(name + " has no objects");
+  if (!opts.edit && !opts.room) editing.reset(next, name, opts.write);
   // (the file written again while you are inside one of its rooms: it is what you'll come back out to)
   if (again && scopes.length && !opts.room) {
-    if (tour && tour.space === scopes[0].space) { const t = toursOf(next).find((x) => x.title === tour.t.title); if (t) { tour.space = next; tour.t = t; } else tour = null; }
+    if (tour && tour.space === scopes[0].space) { refreshTour(next); renderTours(); }
     scopes[0].space = next; scopes[0].P = null;
     ui.status.textContent = "the space was written again: Back out of the rooms to see it";
     return;
@@ -712,27 +774,58 @@ async function load(name, data = null, again = false, opts: { room?: boolean; P?
   const view = again && space ? { pos: camera.position.clone(), target: controls.target.clone(), sel: selected } : null;
   if (!opts.room) { scopes.length = 0; spaceName = name; }
   // (the same space written again, on a tour of it: the tour goes on in the new copy, if it is still there)
-  if (view && tour && tour.space === space) {
-    const t = toursOf(next).find((x) => x.title === tour.t.title);
-    if (t) { tour.space = next; tour.t = t; } else tour = null;
-  }
-  space = next;
+  if (view && tour && tour.space === space) refreshTour(next);
+  if (runAll) runAll.stop = true;
+  runAbort?.abort();
+  layers?.close();
+  hover(null);
+  // Keep an unmodified file model. Rendering adds cyclic links and replaces previews with
+  // downloaded text. Only shallow copies of the nodes enter that path.
+  const outer = !opts.room || !scopes.length;
+  editing.available(outer && next.tree?.base !== "workspace:");
+  space = { ...next, nodes: next.nodes.map((n) => ({ ...n })) };
+  if (tour?.space === next) tour.space = space;
   clear();
   const nodes = space.nodes, index = new Map(nodes.map((n, i) => [n.id, i]));
-  restore(nodes);
+  for (const nd of nodes) {
+    const p = preset(nd);
+    if (p) { nd.text ??= p.text; nd.lang ??= p.lang; }
+  }
+  if (!opts.edit && !(opts.room && outer)) {
+    restore(nodes);
+    if (outer) nodes.forEach((n, i) => {
+      if (runnable(n)) {
+        for (const k of ["text", ...KEEP]) if (n[k] !== undefined) next.nodes[i][k] = n[k];
+      }
+    });
+  }
   objects = nodes.map(makeObject);
   objects.forEach((o) => scene.add(o));
-  const pairs = [], kinds = [];
-  for (const e of space.edges ?? []) {
+  const extra = space.textures == null ? defaults(space.nodes) : [];
+  restore(extra);
+  layers = textures({ extra, postMat, flat: () => ui.quality.value === "low",
+    space, name: JSON.stringify([spaceName, scopes.length ? roomPath() : ""]), objects, ground, sky, panel: patternsPanel,
+    horizon() { paintGround(); if (hovered) showHover(); },
+    open: (nd) => showOverlay(nd), runnable, sideColor, maxSize: renderer.capabilities.maxTextureSize,
+    refresh(nd, message) {
+      const box = shownRunner(nd);
+      if (box) box.querySelector<HTMLElement>(".output").innerHTML = outputHtml(nd);
+      runState(nd, message, false);
+    },
+  });
+  const pairs = [], kinds = [], indices = [];
+  for (const [k, e] of (space.edges ?? []).entries()) {
     const i = index.get(e.from), j = index.get(e.to);
-    if (i !== undefined && j !== undefined) { pairs.push([i, j]); kinds.push(e.kind ?? ""); }
+    if (i !== undefined && j !== undefined) { indices.push(k); pairs.push([i, j]); kinds.push(e.kind ?? ""); }
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pairs.length * 6), 3));
   geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(pairs.length * 6), 3));
-  edgeLines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: T.edgeOpacity }));
+  geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(pairs.length * 4), 2));
+  edgeLines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ map: ink, vertexColors: true, transparent: true, opacity: T.edgeOpacity }));
   edgeLines.userData.pairs = pairs;
   edgeLines.userData.kinds = kinds;
+  edgeLines.userData.indices = indices;
   scene.add(edgeLines);
   if (space.directed) buildArrows(pairs);
   buildFloorEdges(pairs);
@@ -764,10 +857,12 @@ async function load(name, data = null, again = false, opts: { room?: boolean; P?
     if (!opts.room) { history.length = 0; future.length = 0; }
     frame(positions, false, opts.room ? 900 : 1);
   }
+  arriving = view || reduced.matches ? null : performance.now();
+  popping = null;
   navButtons();
   buildIndex();
   // (a tour belongs to its space: entering a room and leaving it keep it; another space ends it)
-  if (!view && !opts.room) tour = null;
+  if (!view && !opts.room) clearTour();
   renderTours();
   document.title = (space.title ?? name) + " · 3D view";
   crumbs();
@@ -824,6 +919,7 @@ function groundView(P) {
     return { to: to.clone().add(from.clone().sub(to).multiplyScalar(fit)), toT: to, r: Math.max(12, from.distanceTo(to) / 2) };
   }
   // (a few outliers don't push the rest far off: the middle 80% framed)
+  if (!n) return { to: new THREE.Vector3(0, EYE + 3, 16), toT: new THREE.Vector3(0, EYE, 0), r: 12 };
   const pct = (k, q) => { const xs = []; for (let i = 0; i < n; i++) xs.push(P[3 * i + k]); xs.sort((a, b) => a - b); return xs[Math.min(n - 1, Math.max(0, Math.round((n - 1) * q)))]; };
   const trim = n > 12 ? 0.1 : 0, qx0 = pct(0, trim) - 3, qx1 = pct(0, 1 - trim) + 3, qz0 = pct(2, trim), qz1 = pct(2, 1 - trim);
   const Wq = qx1 - qx0, Dq = qz1 - qz0 + 6, qx = (qx0 + qx1) / 2, qz = (qz0 + qz1) / 2;
@@ -833,11 +929,12 @@ function groundView(P) {
 function frame(P, remember = false, ms = remember ? 900 : 1) {
   if (remember) pushView();
   const { to, toT: c, r } = homeView(P);
+  chart.layout(space.nodes, P, to);
   camera.far = Math.max(r * 20, 400);
   // (no fog: AR clears it; and a headset's view is far less deep than a room is wide)
   if (scene.fog) { scene.fog.near = r * 1.2; scene.fog.far = r * 6; }
   camera.updateProjectionMatrix();
-  flight = { from: camera.position.clone(), fromT: controls.target.clone(), to, toT: c, t0: performance.now(), ms };
+  flyToView(to, c, ms);
 }
 
 // ---------------------------------------------------------------- flying, Back and Forward
@@ -855,9 +952,11 @@ function pushView() {
 function navButtons() {
   ui.back.disabled = !history.length;
   ui.fwd.disabled = !future.length;
+  droneButton.querySelector("kbd").textContent = future.length ? "⇧F" : "F";
 }
-function flyToView(to, toT, ms = 900) {
-  flight = { from: camera.position.clone(), fromT: controls.target.clone(), to, toT, t0: performance.now(), ms };
+function flyToView(to, toT, ms = 900, cruise = false) {
+  brake();
+  flight = { from: camera.position.clone(), fromT: controls.target.clone(), to, toT, t0: performance.now(), ms: reduced.matches ? 1 : ms, cruise };
 }
 // (where to see object i from: in front of its face (the slabs face +z), or a plot from in front and below its middle,
 //  far enough to have it whole)
@@ -883,7 +982,7 @@ function viewOf(i, dist) {
 function flyTo(i, dist, remember = true) {
   if (remember) pushView();
   const { to, toT } = viewOf(i, dist);
-  flyToView(to, toT);
+  flyToView(to, toT, 900);
 }
 function go(from, to) {
   // (Back past the place a room was entered from: out of the room, to that place)
@@ -909,18 +1008,27 @@ function stepFlight(now) {
   if (!flight) return;
   // (clamped below too: a frame's time can be a little before the flight's start, which flung the camera far out for
   //  that frame)
-  const u = Math.max(0, Math.min(1, (now - flight.t0) / flight.ms)), e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+  const u = reduced.matches ? 1 : Math.max(0, Math.min(1, (now - flight.t0) / flight.ms)), e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
   // (walking: a blink: dark, there, light again; then standing where it left you)
-  if (deskWalk && flight.ms > 1) {
+  if (deskWalk && !flight.cruise && flight.ms > 1) {
     ui.fade.style.opacity = String(u < 0.5 ? u * 2 : (1 - u) * 2);
     if (u >= 0.5 && !flight.jumped) { camera.position.copy(flight.to); controls.target.copy(flight.toT); flight.jumped = true; land(); }
     if (u >= 1) { ui.fade.style.opacity = "0"; flight = null; }
     return;
   }
   // (an arc: up and over, so a long flight passes above the space instead of through it)
-  const lift = Math.sin(Math.PI * u) * flight.from.distanceTo(flight.to) * 0.25;
+  const lift = Math.sin(Math.PI * (flight.cruise ? e : u)) * flight.from.distanceTo(flight.to) * 0.25;
   camera.position.lerpVectors(flight.from, flight.to, e).add(new THREE.Vector3(0, lift, 0));
-  controls.target.lerpVectors(flight.fromT, flight.toT, e);
+  if (flight.cruise && u < 1) {
+    // Interpolate heading separately so a flight starting facing away never flips through vertical.
+    const a = new THREE.Spherical().setFromVector3(flight.fromT.clone().sub(flight.from));
+    const b = new THREE.Spherical().setFromVector3(flight.toT.clone().sub(flight.to));
+    const yaw = b.theta - a.theta;
+    a.theta += Math.atan2(Math.sin(yaw), Math.cos(yaw)) * e;
+    a.phi += (b.phi - a.phi) * e;
+    a.radius += (b.radius - a.radius) * e;
+    controls.target.setFromSpherical(a).add(camera.position);
+  } else controls.target.lerpVectors(flight.fromT, flight.toT, e);
   if (u >= 1) { flight = null; if (deskWalk) land(); }
 }
 ui.back.onclick = back;
@@ -936,7 +1044,7 @@ function layoutButton() {
   ui.dims.title = onGround() ? "Float the space in the air, as laid out in 3D" : "Stand the space on the ground: a room as a grandstand, anything else on the floor";
 }
 function setGround(on) {
-  if (!space || on === onGround() || space.layout === "floating") return;
+  if (!space || editing.active || on === onGround() || space.layout === "floating") return;
   groundPref = on;
   try { localStorage.setItem("space3d:layout", on ? "ground" : "float"); } catch {}
   if (morph) place(morph.to);
@@ -949,7 +1057,7 @@ function setGround(on) {
 ui.dims.onclick = () => setGround(!onGround());
 function stepMorph(now) {
   if (!morph) return;
-  const u = Math.max(0, Math.min(1, (now - morph.t0) / morph.ms)), e = u * u * (3 - 2 * u);
+  const u = reduced.matches ? 1 : Math.max(0, Math.min(1, (now - morph.t0) / morph.ms)), e = u * u * (3 - 2 * u);
   const P = new Float64Array(morph.from.length);
   for (let i = 0; i < P.length; i++) P[i] = morph.from[i] + (morph.to[i] - morph.from[i]) * e;
   place(P);
@@ -964,46 +1072,80 @@ function stepMorph(now) {
 
 // ---------------------------------------------------------------- picking: hover, click for the sharp text
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
-let hovered = null, down = null;
-function pick(ev) {
-  mouse.set((ev.clientX / innerWidth) * 2 - 1, -(ev.clientY / innerHeight) * 2 + 1);
+function showHover() {
+  ui.hover.textContent = hovered && !aiming ? hovered.title : "";
+  if (aiming || !hovered || ui.quality.value === "low") return;
+  const tile = objects[space.nodes.indexOf(hovered)]?.userData.side.map;
+  if (!tile) return;
+  const line = document.createElement("div"), swatch = document.createElement("canvas");
+  swatch.width = swatch.height = 32;
+  swatch.getContext("2d").drawImage(tile.image, 0, 0, 32, 32);
+  line.append(swatch, "About this pattern · " + tile.name);
+  ui.hover.append(line);
+}
+// Outline just the slab, leaving its text and any live plot readable.
+const outline = new THREE.Box3Helper(new THREE.Box3(), 0x70ffe0);
+outline.visible = false;
+scene.add(outline);
+let hovered = null, down = null, aiming = false;
+function pick(x, y) {
+  mouse.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
   ray.setFromCamera(mouse, camera);
+  if (destination && beacon.hit(ray)) return destination.nd;
   const hit = ray.intersectObjects(pickables, false)[0];
   return hit ? hit.object.userData.node : null;
 }
-renderer.domElement.addEventListener("pointermove", (ev) => {
-  const nd = pick(ev);
+function hover(nd) {
+  if (nd === hovered) return;
+  if (hovered) setGlow(hovered, 0);
+  hovered = nd;
+  outline.visible = aiming && !!nd;
+  if (outline.visible) {
+    const slab = objects[space.nodes.indexOf(nd)].children[0];
+    outline.box.setFromObject(slab).expandByScalar(0.06);
+    outline.material.color.set(themeName() === "dark" ? 0x70ffe0 : 0x00685e);
+  }
+  if (nd) setGlow(nd, aiming ? 0.08 : 0.25);
+  canvas.style.cursor = nd && !aiming ? "pointer" : "";
+  showHover();
+  ui.aim.classList.toggle("hit", !!nd);
+  ui.target.textContent = nd ? nd.title : "";
+}
+canvas.addEventListener("pointermove", (ev) => {
+  if (locked()) return;
+  if (aiming) aim(false);
+  const nd = pick(ev.clientX, ev.clientY);
   // (over the floor, with no button held: where a click would take you)
-  const fp = !nd && !ev.buttons && deskWalk ? floorAt(ev) : null;
+  const fp = !editing.active && !nd && !ev.buttons && deskWalk ? floorAt(ev) : null;
   floorMark.visible = !!fp;
   if (fp) floorMark.position.copy(fp).setY(fp.y + 0.05);
-  if (nd !== hovered) {
-    if (hovered) setGlow(hovered, 0);
-    hovered = nd;
-    if (hovered) setGlow(hovered, 0.25);
-    renderer.domElement.style.cursor = nd ? "pointer" : "";
-    ui.hover.textContent = nd ? nd.title : "";
-  }
+  hover(nd);
 });
-renderer.domElement.addEventListener("pointerdown", (ev) => (down = [ev.clientX, ev.clientY]));
-renderer.domElement.addEventListener("pointerup", (ev) => {
+canvas.addEventListener("pointerleave", () => { if (!aiming) hover(null); floorMark.visible = false; });
+canvas.addEventListener("pointerdown", (ev) => { down = [ev.clientX, ev.clientY]; });
+canvas.addEventListener("pointerup", (ev) => {
+  if (editing.active) return;
+  const start = down;
+  down = null;
+  if (locked()) { if (ev.button === 0) openTarget(); return; }
   // (a click, not the end of a drag)
-  if (!down || Math.hypot(ev.clientX - down[0], ev.clientY - down[1]) > 4) return;
-  const nd = pick(ev);
+  if (!start || Math.hypot(ev.clientX - start[0], ev.clientY - start[1]) > 4) return;
+  const nd = pick(ev.clientX, ev.clientY);
+  if (nd && nd === destination?.nd) { tourStep(1); return; }
   if (nd) { openOverlay(nd); return; }
   // (a click beside the open drawer closes it, and only that; walking, a click on the floor goes there)
   if (!ui.overlay.hidden) { closeOverlay(); return; }
   closeOverlay();
-  const p = deskWalk && !xr.presenting && floorAt(ev);
-  if (p) goToFloor(p);
+  if (xr.presenting) return;
+  const p = floorAt(ev);
+  if (p && deskWalk) goToFloor(p);
+  else if (!p && ev.pointerType === "mouse" && ev.button === 0) mouseLook();
 });
 function setGlow(nd, v) {
   const o = objects[space.nodes.indexOf(nd)];
   // (the selected object keeps its own glow)
   if (nd.id === selected && v < 0.4) v = 0.4;
-  // (a white glow on a dark space; on a light one, a faint blue, which keeps the face's text readable)
-  const glow = T.glow;
-  o?.traverse((m) => { for (const mat of [].concat(m.material ?? [])) if (mat.emissive) mat.emissive.setRGB(glow[0] * v, glow[1] * v, glow[2] * v); });
+  if (o) focus.mark(o, editing.active ? 0 : v);
 }
 
 // ---------------------------------------------------------------- selection: what the person is looking at, for agents
@@ -1016,14 +1158,19 @@ function setSelected(id) {
   selected = id;
   for (const x of [old, id]) {
     const nd = x === null ? null : space.nodes.find((n) => n.id === x);
-    if (nd) setGlow(nd, x === id ? 0.4 : 0);
+    if (nd) setGlow(nd, x === id ? 0.4 : nd === hovered ? 0.25 : 0);
+    if (nd && x === id) {
+      chime(880);
+      if (popping) popping.slab.scale.setScalar(1);
+      if (!reduced.matches) popping = { slab: objects[space.nodes.indexOf(nd)].children[0], start: performance.now() };
+    }
   }
   edgeColors();
   tourPill();
   window.history.replaceState(null, "", location.pathname + location.search + (id === null ? "" : "#sel=" + encodeURIComponent(id)));
   const detail = selectionOf(id);
   dispatchEvent(new CustomEvent("space3d:select", { detail }));
-  if (embedded) window.parent.postMessage({ sagebrush: "space-select", version: 1, selection: detail }, location.origin);
+  if (embedded && !detached && !editing.active) window.parent.postMessage({ sagebrush: "space-select", version: 1, selection: detail }, location.origin);
 }
 function selectionOf(id) {
   const nd = id === null ? null : space?.nodes.find((n) => n.id === id);
@@ -1041,13 +1188,14 @@ const linkLabels = (nd) => (space.room?.kind === "notebook" ? (nd.kind === "note
 const RUNS = ["python", "sage", "matlab", "magma"];
 // (a notebook's cell in its room is read, not run here: it ran in its notebook, with the cells before it)
 const runnable = (nd) => (nd.kind === "code" || nd.kind === "plot3d") && !nd.cell;
+let drawerNode = null;
 function showOverlay(nd) {
+  drawerNode = nd;
+  if (aiming) releaseLook();
   let body = "";
   // (a guided tour's stop: its narration first, with Back, Next and End)
   const stop = tourStop(nd);
-  if (stop) body += `<div class="tourcard"><div class="tourhead">${esc(stop.title)} · stop ${stop.i + 1} of ${stop.n}</div>` +
-    `<div class="md">${markdown(String(stop.text ?? ""), { remote: false })}</div>` +
-    `<div class="tourbar"><button data-tour="-1"${stop.i === 0 ? " disabled" : ""}>◀ Back</button><button data-tour="1" class="next">${stop.i + 1 < stop.n ? "Next ▶" : "Finish"}</button><button data-tour="end">End tour</button></div></div>`;
+  if (stop) body += narration(stop);
   // (a room to enter: a directory, a Python or Sage file, a class, a space)
   const ek = enterKind(nd);
   if (ek) body += `<div class="enterbar"><button class="enter" title="Enter it (Enter)">${ek === "import" ? "Go there ▶" : "Enter ▶"}</button><span class="hint">${esc(ek === "import" ? ENTER_HINT.import + ": " + importTarget(nd).path : ENTER_HINT[ek] ?? "")}</span></div>`;
@@ -1073,7 +1221,8 @@ function showOverlay(nd) {
     const mode = RUNS.includes(nd.lang) ? nd.lang : nd.kind === "plot3d" ? "sage" : "python";
     body += `<div class="runbar"><select class="mode" title="The language">${RUNS.map((m) => `<option${m === mode ? " selected" : ""}>${m}</option>`).join("")}</select>` +
       `<button class="run" title="Run (Shift+Enter)">▶ Run</button><button class="stop" title="Stop" hidden>■ Stop</button><span class="runstate"></span></div>` +
-      `<div class="code-edit"></div><p class="hint kept">Your edits and runs here are kept in this browser, on this site.</p><div class="label">Output</div><div class="output">${outputHtml(nd)}</div>` +
+      `<div class="code-edit"></div><div class="bind"><select class="surface" aria-label="Surface"></select><button class="use">Use as texture</button></div>` +
+      `<p class="hint kept">Your edits and runs here are kept in this browser, on this site.</p><div class="label">Output</div><div class="output">${outputHtml(nd)}</div>` +
       (nd.kind === "plot3d" || nd.scene ? `<p class="hint">A 3D plot is a real object in the space: drag to turn around it. Edit its code and run it to change it.</p>` : "");
   } else {
     // (a file whose text is elsewhere (`src`): fetched now, and the drawer drawn again when it comes; not a notebook's
@@ -1109,25 +1258,96 @@ function showOverlay(nd) {
   viewOffset();
   ui.overlay.querySelector<HTMLElement>(".close").onclick = closeOverlay;
   for (const a of ui.overlay.querySelectorAll<HTMLElement>("a[data-i]")) a.onclick = (e) => { e.preventDefault(); openOverlay(space.nodes[+a.dataset.i]); };
-  for (const b of ui.overlay.querySelectorAll<HTMLElement>("button[data-tour]")) b.onclick = () => (b.dataset.tour === "end" ? endTour() : tourStep(+b.dataset.tour));
-  setSelected(nd.id);
+  for (const b of ui.overlay.querySelectorAll<HTMLElement>("button[data-tour]")) b.onclick = () => tourAction(b.dataset.tour);
+  // A default program has no board to select or report to an embedding page.
+  setSelected(space.nodes.includes(nd) ? nd.id : null);
   if (runningNode === nd) runState(nd, "running…", true);
 }
-// ---------------------------------------------------------------- guided tours (the space's `tours`): a path through
-// objects, each stop with its narration; the drawer shows the stop, Next flies on (N and P too)
-let tour = null; // ({ t: the tour, i: the stop shown, space: the space it is a tour of })
-const toursOf = (s = space) => (Array.isArray(s?.tours) ? s.tours.filter((t) => t && Array.isArray(t.steps) && t.steps.length) : []);
+// ---------------------------------------------------------------- guided tours (the space's `tours`)
+// i is the stop last shown (-1 at launch). Back revisits a stop without losing earned progress.
+let tour = null, destination = null;
+const pin = part<HTMLButtonElement>("pin");
+const beacon = waypoint(scene, camera, pin, part("compass"));
+function toursOf(s = space) {
+  if (!Array.isArray(s?.tours)) return [];
+  const ids = new Set(s.nodes.map((n) => n.id));
+  return s.tours.filter((t) => Array.isArray(t?.steps)).map((t) => ({
+    ...t, steps: t.steps.filter((st) => st && ids.has(st.node)),
+  })).filter((t) => t.steps.length);
+}
+const tourKey = (t) => "space3d:quest:" + JSON.stringify([spaceName, t.id ?? t.title, t.steps.map((st) => st.node)]);
+function refreshTour(next) {
+  const t = toursOf(next).find((x) => tourKey(x) === tourKey(tour.t));
+  if (t) { tour.space = next; tour.t = t; } else clearTour();
+}
+function progress(t) {
+  try {
+    const v = JSON.parse(localStorage.getItem(tourKey(t)));
+    if (Number.isInteger(v?.done) && v.done > 0 && v.done <= t.steps.length && Number.isFinite(v.ms) && v.ms >= 0) return v;
+  } catch {}
+  return { done: 0, ms: 0 };
+}
+function saveTour() {
+  if (!tour?.key) return;
+  try {
+    if (tour.done) localStorage.setItem(tour.key, JSON.stringify({ done: tour.done, ms: tour.ms }));
+    else localStorage.removeItem(tour.key);
+  } catch {}
+}
 function tourStop(nd) {
   if (!tour || space !== tour.space) return null;
   const st = tour.t.steps[tour.i];
   return st && st.node === nd.id ? { title: tour.t.title ?? "Tour", i: tour.i, n: tour.t.steps.length, text: st.text ?? "" } : null;
 }
-function startTour(t) {
-  tour = { t, i: -1, space };
-  tourStep(1);
+function meter(completed = false) {
+  const n = tour.t.steps.length, done = tour.done;
+  return `<div class="questline"><span class="badge" aria-hidden="true">${completed ? "✓" : "◆"}</span>` +
+    `<span>${completed ? "Reached · " : ""}${esc(tour.t.title ?? "Quest")}</span><b>${done} of ${n}</b></div>` +
+    `<progress value="${done}" max="${n}" aria-label="Quest progress"></progress>`;
+}
+function narration(stop) {
+  const last = stop.i + 1 === stop.n, seconds = Math.floor(tour.ms / 1000);
+  const summary = last ? `<strong class="finish">You explored ${esc(space.title ?? stop.title)}</strong>` +
+    `Quest complete · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")} elapsed` : "";
+  return `<div class="tourcard" role="status">${meter(true)}${summary}<div class="md">${markdown(String(stop.text), { remote: false })}</div>` +
+    `<div class="tourbar"><button data-tour="${last ? "replay" : "seek"}" class="next">${last ? "↻ Replay" : "Find next ◆"}</button>` +
+    `<button data-tour="-1"${stop.i === 0 ? " disabled" : ""}>◀︎ Back</button>` +
+    `<button data-tour="1" title="Skip ahead (N)">${last ? "Finish" : "Next ▶︎"}</button><button data-tour="end">End tour</button></div></div>`;
+}
+function startTour(t, replay = false) {
+  const home = tour?.space ?? space;
+  const k = scopes.findIndex((s) => s.space === home);
+  if (k >= 0) leaveTo(k);
+  if (home !== space) return;
+  const saved = progress(t);
+  if (replay || saved.done === t.steps.length) {
+    saved.done = saved.ms = 0;
+    frame(positions, true);
+  }
+  const unfold = tour?.unfold || !root.classList.contains("folded");
+  tour = { t, i: saved.done - 1, space, key: tourKey(t), done: saved.done, ms: saved.ms, since: performance.now(), unfold };
+  saveTour();
+  ui.tour.blur();
+  setFold(true);
+  closeOverlay();
+  renderTours();
+}
+function tourAction(action) {
+  if (!tour) return;
+  if (action === "end") endTour();
+  else if (action === "replay") startTour(tour.t, true);
+  else if (action === "seek") {
+    closeOverlay();
+    // Face the beacon without moving. W now takes you towards it, including in flight.
+    if (destination) {
+      flight = null;
+      controls.target.copy(destination.object.position);
+      controls.update();
+    }
+  } else tourStep(+action);
 }
 // (delta 0: back to the stop shown, from wherever you went meanwhile)
-function tourStep(delta) {
+function tourStep(delta, arrived = false) {
   if (!tour) return null;
   // (in a room entered during the tour: out to the tour's space first)
   if (space !== tour.space) {
@@ -1136,47 +1356,97 @@ function tourStep(delta) {
     leaveTo(k);
     if (space !== tour.space) return null; // (still entering a room: try again then)
   }
-  const steps = tour.t.steps;
-  let i = tour.i + delta;
-  // (stops whose object isn't in the space are passed over)
-  while (i >= 0 && i < steps.length && !space.nodes.some((n) => n.id === steps[i].node)) i += Math.sign(delta) || 1;
+  const steps = tour.t.steps, i = tour.i + delta;
   if (i >= steps.length) { endTour(); return null; }
   if (i < 0) return null;
   tour.i = i;
+  const earned = i >= tour.done;
+  if (earned) {
+    tour.done = i + 1;
+    const now = performance.now();
+    tour.ms += now - tour.since;
+    tour.since = now;
+    saveTour();
+  }
   const nd = space.nodes.find((n) => n.id === steps[i].node);
-  if (!xr.presenting) openOverlay(nd);
+  if (!xr.presenting) {
+    // A player can arrive behind a sign or inside a plot. Frame it just as a click does.
+    if (arrived) held.clear();
+    openOverlay(nd);
+    if (earned && !reduced.matches) {
+      const burst = part("burst");
+      const r = ui.overlay.getBoundingClientRect();
+      burst.style.left = (phone.matches ? innerWidth : r.left) / 2 + "px";
+      burst.style.top = (phone.matches ? r.top : innerHeight) / 2 + "px";
+      burst.animate([
+        { transform: "scale(.25)", opacity: 0 },
+        { transform: "scale(1)", opacity: 1, offset: .35 },
+        { transform: "scale(1.55) rotate(15deg)", opacity: 0 },
+      ], { duration: 850, easing: "ease-out" });
+    }
+  }
   renderTours();
   return { nd, ...tourStop(nd) };
 }
-function endTour() {
+function clearTour() {
+  if (tour?.unfold) setFold(false);
   tour = null;
+}
+function endTour() {
+  clearTour();
   renderTours();
-  tourPill();
   if (selected !== null && !ui.overlay.hidden) showOverlay(space.nodes.find((n) => n.id === selected));
 }
 function renderTours() {
   tourPill();
   const sel = ui.tour, ts = toursOf(tour ? tour.space : space);
   sel.hidden = !ts.length;
-  sel.innerHTML = `<option value="">${tour ? "On a tour: " + esc(tour.t.title ?? "") : "Guided tours…"}</option>` +
-    ts.map((t, k) => `<option value="${k}">${esc(t.title ?? "Tour " + (k + 1))} (${t.steps.length} stops)</option>`).join("") +
-    (tour ? `<option value="end">End the tour</option>` : "");
+  sel.innerHTML = `<option value="">${tour ? "Quest · " + esc(tour.t.title ?? "") : "◆  Guided tours · Choose a quest…"}</option>` +
+    ts.map((t, k) => {
+      const { done } = progress(t), n = t.steps.length;
+      const hint = done === n ? "✓ Replay" : done ? `Resume · ${done} of ${n}` : `${n} stops`;
+      return `<option value="${k}">${esc(t.title ?? "Tour " + (k + 1))} (${hint})</option>`;
+    }).join("") + (tour ? `<option value="end">End the tour</option>` : "");
 }
-// (while on a tour, away from its stop (another object, a room): a pill says where the tour is, and goes back to it)
+// Away from a stop, the panel offers a return to it or a skip to the next one.
 function tourPill() {
   const el = ui.tourpill;
-  if (!el) return;
+  beacon.hide();
+  destination = null;
   const st = tour && tour.t.steps[tour.i];
   const atStop = !!st && space === tour.space && selected === st.node && !ui.overlay.hidden;
-  el.hidden = !tour || atStop || tour.i < 0;
+  el.hidden = !tour || atStop;
   if (el.hidden) return;
-  el.innerHTML = `<span>On a tour: ${esc(tour.t.title ?? "Tour")} · stop ${tour.i + 1} of ${tour.t.steps.length}</span>` +
-    `<button data-t="0" title="Back to the tour's stop">Back to the tour</button><button data-t="1" title="The next stop (N)">Next ▶</button><button data-t="end" title="End the tour">✕</button>`;
-  for (const b of el.querySelectorAll<HTMLElement>("button")) b.onclick = () => (b.dataset.t === "end" ? endTour() : tourStep(+b.dataset.t));
+  const next = tour.t.steps[tour.i + 1];
+  if (next && tour.space === space && ui.overlay.hidden) {
+    const index = space.nodes.findIndex((n) => n.id === next.node);
+    const nd = space.nodes[index];
+    destination = { nd, object: objects[index], height: sizeOf(nd)[1] };
+    pin.textContent = String(tour.i + 2);
+    pin.title = `Reach ${nd.title ?? nd.id}`;
+  }
+  el.innerHTML = meter() + (destination ? `<div class="destination">${esc(destination.nd.title ?? destination.nd.id)}</div>` : "") +
+    `<div class="tourbar">${destination && !st ? "<small>Walk, fly or tap the beacon</small>" : ""}` +
+    (st ? `<button data-t="0" title="Back to the tour's stop">Back to the tour</button>` : "") +
+    `<button data-t="1" class="next" title="Skip ahead (N)">${next ? "Next ▶︎" : "Finish"}</button><button data-t="end" title="End the tour">End tour</button></div>`;
+  for (const b of el.querySelectorAll<HTMLElement>("button")) b.onclick = () => tourAction(b.dataset.t);
+}
+pin.onclick = () => { if (destination) tourStep(1); };
+// Fast flight can cross the whole arrival radius in one frame. Check that segment too,
+// but never collect a stop in passing on an automatic flight or during a layout change.
+const path = new THREE.Line3(), nearest = new THREE.Vector3();
+function stepQuest() {
+  const p = destination.object.position;
+  beacon.draw(p, destination.height);
+  if (flight || morph || helpShown) return;
+  path.end.copy(camera.position);
+  if (path.distanceSq()) path.closestPointToPoint(p, true, nearest);
+  else nearest.copy(path.end);
+  if (p.distanceTo(nearest) <= 5.5) tourStep(1, true);
 }
 ui.tour.onchange = () => {
   const v = ui.tour.value;
-  if (v === "end") endTour();
+  if (v === "end") { ui.tour.blur(); endTour(); }
   else if (v !== "") startTour(toursOf(tour ? tour.space : space)[+v]);
   else renderTours();
 };
@@ -1192,7 +1462,7 @@ function typeset(el) {
 }
 const shownLines = (nd) => String(nd.text ?? "").split("\n").length;
 const isBase64 = (s) => typeof s === "string" && /^[A-Za-z0-9+/]*={0,2}$/.test(s);
-function closeOverlay() { ui.overlay.hidden = true; root.classList.remove("reading"); viewOffset(); if (space) setSelected(null); tourPill(); }
+function closeOverlay() { drawerNode = null; ui.overlay.hidden = true; root.classList.remove("reading"); viewOffset(); if (space) setSelected(null); tourPill(); }
 // (while the overlay covers the right of the screen, the view is shifted so what it is about stays in the free part)
 // (on a phone the overlay is a sheet along the bottom: the view is shifted up instead)
 const phone = matchMedia("(max-width: 700px)");
@@ -1330,7 +1600,7 @@ async function roomFor(nd, k) {
 }
 async function enterRoom(nd) {
   const k = enterKind(nd);
-  if (!k || entering) return false;
+  if (!k || entering || editing.active) return false;
   entering = true;
   ui.status.textContent = "entering " + shortTitle(nd) + "…";
   const from = space, P = P3 ? Float64Array.from(P3) : null;
@@ -1456,40 +1726,74 @@ function outputHtml(nd) {
 function mountRunner(nd) {
   const box = ui.overlay, out = box.querySelector<HTMLElement>(".output"), state = box.querySelector<HTMLElement>(".runstate");
   const mode = box.querySelector<HTMLSelectElement>(".mode"), runB = box.querySelector<HTMLElement>(".run"), stopB = box.querySelector<HTMLElement>(".stop");
+  const use = box.querySelector<HTMLButtonElement>(".use");
+  use.textContent = (nd.svg || nd.png) && !nd.outputError ? "Use as texture" : "Run & use as texture";
   const ed = editor(box.querySelector<HTMLElement>(".code-edit"), {
     value: nd.text ?? "", lang: mode.value,
     onRun: () => go(),
-    onChange: (v) => { nd.text = v; save(nd); },
+    onChange: (v) => {
+      const before = nd.text;
+      nd.text = v;
+      if (!edited()) ed.value = nd.text = before ?? "";
+    },
   });
-  mode.onchange = () => { nd.lang = mode.value; ed.lang = mode.value; save(nd); };
+  mode.onchange = () => {
+    const before = nd.lang;
+    nd.lang = mode.value;
+    if (!edited()) { nd.lang = before; mode.value = before ?? "python"; }
+    ed.lang = mode.value;
+  };
+  function edited() {
+    if (!scopes.length && editing.code(space.nodes.indexOf(nd), nd) === false) return false;
+    layers.cancel(nd, "Edited");
+    nd.png = nd.svg = null;
+    use.textContent = "Run & use as texture";
+    out.innerHTML = '<p class="hint">Run to update the output.</p>';
+    keep(nd);
+    return true;
+  }
+  layers.mount(box, nd, go);
   async function go() {
+    if (runningNode === nd) return;
     nd.text = ed.value; nd.lang = mode.value;
     await runNode(nd);
   }
   runB.onclick = go;
-  stopB.onclick = () => interrupt();
+  stopB.onclick = () => runAbort?.abort();
 }
 // Running an object's code: its output, figure and 3D plot kept on it, its face drawn again, and the overlay (when it
 // shows this object) following along. The overlay's Run and Run all both come here.
-let runningNode = null;
-const shownRunner = (nd) => (!ui.overlay.hidden && selected === nd.id && ui.overlay.querySelector<HTMLElement>(".runbar") ? ui.overlay : null);
+let runningNode = null, runAbort: AbortController | null = null;
+const shownRunner = (nd) => (!ui.overlay.hidden && drawerNode === nd && ui.overlay.querySelector<HTMLElement>(".runbar") ? ui.overlay : null);
 function runState(nd, text, busy) {
   const box = shownRunner(nd);
   if (!box) return;
   box.querySelector<HTMLElement>(".runstate").textContent = text;
   box.querySelector<HTMLButtonElement>(".run").disabled = busy;
   box.querySelector<HTMLElement>(".stop").hidden = !busy;
+  const use = box.querySelector<HTMLButtonElement>(".use");
+  use.disabled = busy;
+  use.textContent = (nd.svg || nd.png) && !nd.outputError ? "Use as texture" : "Run & use as texture";
 }
 async function runNode(nd) {
   const mode = RUNS.includes(nd.lang) ? nd.lang : nd.kind === "plot3d" ? "sage" : "python";
   const t0 = performance.now();
+  const current = layers, text = String(nd.text ?? "");
+  current.cancel(nd, "Running");
   runningNode = nd;
+  const abort = runAbort = new AbortController();
   runState(nd, "starting the engine…", true);
   try {
-    const r = await run(String(nd.text ?? ""), mode, {
+    const r = await run(text, mode, {
+      signal: abort.signal, texture: current.active(nd), preview: current.preview(nd),
       start: () => runState(nd, "running…", true),
       update: (r) => { const box = shownRunner(nd); if (box) box.querySelector<HTMLElement>(".output").innerHTML = liveHtml(r); },
     });
+    if (current !== layers) return { ok: false, stopped: true };
+    if (text !== String(nd.text ?? "") || (RUNS.includes(nd.lang) && mode !== nd.lang)) {
+      runState(nd, "Changed during run", false);
+      return { ok: false, stopped: true };
+    }
     nd.output = r.out.replace(/\s+$/, "") + (r.stopped ? (r.out ? "\n" : "") + r.stopped : "");
     nd.outputError = r.error;
     const last = (mime) => [...r.displays].reverse().find((b) => b[mime])?.[mime];
@@ -1502,20 +1806,24 @@ async function runNode(nd) {
     if (o) {
       if (scene) setPlot(o, sceneObject(nd.scene));
       // (its face drawn again, with the new output)
+      for (const t of o.userData.tex) t?.dispose();
       o.userData.tex = []; o.userData.level = -1;
     }
     const box = shownRunner(nd);
     if (box) box.querySelector<HTMLElement>(".output").innerHTML = outputHtml(nd);
     runState(nd, (r.error ? "failed" : "done") + ` in ${Math.round(performance.now() - t0)} ms`, false);
-    save(nd);
+    if (!r.error && !r.stopped) await current.update(nd, Math.round(performance.now() - t0));
+    else current.cancel(nd, r.stopped ? "Stopped" : "Failed");
+    if (current === layers) keep(nd);
     return { ok: !r.error && !r.stopped, stopped: !!r.stopped };
   } catch (e) {
     const box = shownRunner(nd);
     if (box) box.querySelector<HTMLElement>(".output").innerHTML = `<pre class="out err">${esc("couldn't start Sagebrush's engine: " + (e?.message ?? e))}</pre>`;
+    current.cancel(nd, "Failed");
     runState(nd, "", false);
     return { ok: false, stopped: false, failed: true };
   } finally {
-    runningNode = null;
+    if (runAbort === abort) { runningNode = null; runAbort = null; }
   }
 }
 
@@ -1523,7 +1831,7 @@ async function runNode(nd) {
 // the button stops it
 let runAll = null;
 ui.runall.onclick = async () => {
-  if (runAll) { runAll.stop = true; interrupt(); return; }
+  if (runAll) { runAll.stop = true; runAbort?.abort(); return; }
   if (!space) return;
   const todo = space.nodes.filter(runnable);
   if (!todo.length) { ui.status.textContent = "nothing here has code to run"; return; }
@@ -1561,12 +1869,12 @@ function liveHtml(r) {
 // the file wins and the copy is dropped. The code itself is kept only if it was really edited here.
 const KEEP = ["lang", "output", "outputError", "svg", "png", "scene"];
 // (kept by keep.js: in this browser, on this site, within its byte limits)
-const keyOf = (nd) => `${EDIT}${ui.space.value}:${nd.id}`;
+const keyOf = (nd) => `${EDIT}${spaceName}:${nd.id}`;
 const fileText = (nd) => (nd._file ? nd._file.text : String(nd.text ?? ""));
-function save(nd) {
+function keep(nd) {
   const edited = String(nd.text ?? "") !== fileText(nd);
   const v = { base: fileText(nd), text: edited ? nd.text : null, ...Object.fromEntries(KEEP.map((k) => [k, nd[k] ?? null])) };
-  keepEdit(localStorage, keyOf(nd), { at: Date.now(), ...v });
+  try { keepEdit(localStorage, keyOf(nd), { at: Date.now(), ...v }); } catch {}
 }
 function restore(nodes) {
   for (const nd of nodes) {
@@ -1606,16 +1914,17 @@ function applyTheme() {
   paintTerraces();
   root.dataset.theme = name;
   ui.theme.textContent = "Theme: " + themeSetting[0].toUpperCase() + themeSetting.slice(1);
-  scene.background.set(T.bg);
-  scene.fog.color.set(T.bg);
+  background.set(T.bg);
+  fog.color.set(T.bg);
+  focus.theme(name === "dark");
   edgeColors();
   for (const o of objects) {
     for (const t of o.userData.tex) t?.dispose();
     o.userData.tex = [];
     o.userData.level = -1; // (made again, in these colors, as the zoom asks for them)
-    o.userData.side.color.copy(sideColor(o.userData.node));
+    if (!o.userData.side.map) o.userData.side.color.copy(sideColor(o.userData.node));
   }
-  if (space) for (const nd of space.nodes) setGlow(nd, 0);
+  if (aiming) hover(null);
   if (space) buildLandmarks();
 }
 ui.theme.onclick = () => {
@@ -1627,6 +1936,11 @@ ui.theme.onclick = () => {
 };
 darkQuery.addEventListener("change", () => themeSetting === "auto" && applyTheme());
 applyTheme();
+
+ui.quality.addEventListener("change", () => {
+  paintGround();
+  layers?.quality();
+});
 
 // the controls folded away to the title and Back (a phone starts so; kept for the next visit)
 function setFold(on) {
@@ -1641,6 +1955,7 @@ function setFold(on) {
   setFold(pref === null ? phone.matches : pref === "1");
 }
 ui.fold.onclick = () => {
+  if (tour) tour.unfold = false;
   const on = !root.classList.contains("folded");
   setFold(on);
   try { localStorage.setItem("space3d:folded", on ? "1" : "0"); } catch {}
@@ -1653,13 +1968,29 @@ document.addEventListener("fullscreenchange", () => { ui.fs.textContent = docume
 const held = new Set<string>();
 const FLY: Record<string, number[]> = { w: [0, 0, 1], arrowup: [0, 0, 1], s: [0, 0, -1], arrowdown: [0, 0, -1], a: [-1, 0, 0], arrowleft: [-1, 0, 0],
   d: [1, 0, 0], arrowright: [1, 0, 0], e: [0, 1, 0], q: [0, -1, 0] };
+const chart = navigation(root, (target, extent) => {
+  if (!space || xr.presenting || morph) return;
+  pushView();
+  closeOverlay();
+  const to = target.clone();
+  if (extent) {
+    // Frame the whole group from its front, with enough elevation to see past the first row.
+    const back = Math.max(8, extent.x / camera.aspect, extent.y) * 1.15 + extent.z / 2;
+    to.z += back;
+    to.y += back * 0.38;
+  } else {
+    // A point on the chart is an exact horizontal destination, facing as before.
+    to.y = Math.max(camera.position.y, groundAt(to.x, to.z) + EYE);
+    target.subVectors(controls.target, camera.position).normalize().multiplyScalar(12).add(to);
+  }
+  to.y = Math.max(to.y, groundAt(to.x, to.z) + EYE);
+  flyToView(to, target, 1100, true);
+});
 const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "");
+ui.settings.addEventListener("change", (e) => { if (e.target === ui.quality && !ui.quality.matches(":focus-visible")) canvas.focus(); });
 addEventListener("keyup", (e) => held.delete(e.key.toLowerCase()));
-addEventListener("blur", () => held.clear());
-let lastFly = performance.now();
-function stepFly(now) {
-  const dt = Math.max(0, Math.min(0.1, (now - lastFly) / 1000));
-  lastFly = now;
+addEventListener("blur", () => { releaseLook(); brake(); });
+function stepFly(dt) {
   if (!held.size || typing()) return;
   const fwd = new THREE.Vector3().subVectors(controls.target, camera.position);
   const dist = Math.max(fwd.length(), 1e-6);
@@ -1679,21 +2010,51 @@ function stepFly(now) {
   flight = null;
 }
 addEventListener("keydown", (e) => {
+  if (helpShown && (e.key === "Escape" || e.key === "?")) { showHelp(false); return; }
+  if (e.key === "Escape" && patternsPanel.open && ui.overlay.hidden) {
+    patternsPanel.open = false;
+    canvas.focus();
+    return;
+  }
+  if (e.key === "Escape" && ui.settings.open && ui.settings.contains(document.activeElement)) {
+    ui.settings.open = false;
+    canvas.focus();
+    return;
+  }
   if (typing()) { if (e.key === "Escape") (document.activeElement as HTMLElement | null)?.blur(); return; }
   const k = e.key.toLowerCase();
+  if (e.key === " " && (document.activeElement?.matches("button:focus-visible, summary") || document.activeElement?.closest('[data-c="places"]'))) return;
+  if (e.key === "Escape" && aiming) { releaseLook(); return; }
+  if (e.key === "Tab" && locked()) releaseLook();
+  if (!xr.presenting && !e.altKey && !e.ctrlKey && !e.metaKey) {
+    if (!editing.active && !drone && e.key === "Enter" && (document.activeElement === canvas || document.activeElement === document.body) && ui.overlay.hidden && !helpShown) {
+      if (!e.repeat) mouseLook();
+      return;
+    }
+    if (k === "e" && aiming) { if (!e.repeat) openTarget(); return; }
+    if (!editing.active) {
+      if (k === "f") {
+        // Preserve F after Back. The button and Shift+F always toggle the drone.
+        if (!e.repeat) { if (future.length && !e.shiftKey) forward(); else toggleDrone(); }
+        return;
+      }
+      if (aiming && (k === "m" || k === "t")) releaseLook();
+      if (!e.repeat && chart.shortcut(k)) { e.preventDefault(); return; }
+      if (drone && k === " ") { held.add(k); e.preventDefault(); return; }
+    }
+  }
   if (!e.altKey && !e.ctrlKey && !e.metaKey && (FLY[k] || k === "shift")) { held.add(k); if (FLY[k]) e.preventDefault(); return; }
   // (Esc with nothing open, in a frame the page opened over itself (Open in 3D): the page closes it)
-  if (e.key === "Escape" && helpShown) showHelp(false);
-  else if (e.key === "Escape" && ui.overlay.hidden && embedded) window.parent.postMessage({ sagebrush: "space-close", version: 1 }, location.origin);
+  if (e.key === "Escape" && ui.overlay.hidden && embedded) window.parent.postMessage({ sagebrush: "space-close", version: 1 }, location.origin);
   else if (e.key === "Escape") closeOverlay();
-  else if (e.key === "Enter" && selected !== null && !ui.overlay.hidden && !/^(A|BUTTON)$/.test(document.activeElement?.tagName ?? "")) { const nd = space.nodes.find((n) => n.id === selected); if (enterKind(nd)) enterRoom(nd); }
-  else if (e.key === "/") { e.preventDefault(); ui.q.focus(); }
+  else if (e.key === "Enter" && selected !== null && !ui.overlay.hidden && !/^(A|BUTTON)$/.test(document.activeElement?.tagName ?? "")) { const nd = space.nodes.find((n) => n.id === selected); if (nd && enterKind(nd)) enterRoom(nd); }
+  else if (e.key === "/") { e.preventDefault(); releaseLook(); ui.q.focus(); }
   else if (e.key === "b" || e.key === "B" || e.key === "Backspace" || (e.altKey && e.key === "ArrowLeft")) back();
-  else if (e.key === "f" || e.key === "F" || (e.altKey && e.key === "ArrowRight")) forward();
+  else if (e.altKey && e.key === "ArrowRight") forward();
   else if (e.key === "h" || e.key === "H") space && frame(positions, true);
   else if (e.key === "g" || e.key === "G") setDeskWalk(!deskWalk);
-  else if (e.key === " " && deskWalk && !xr.presenting) { e.preventDefault(); if (vy === 0 && Math.abs(feetY() - supportAt()) < 0.05) vy = 26; }
-  else if (e.key === "?") showHelp(!helpShown);
+  else if (e.key === " " && deskWalk && !xr.presenting) { e.preventDefault(); if (!e.repeat) jump(); }
+  else if (e.key === "?") showHelp(true);
   else if ((e.key === "n" || e.key === "N") && tour) tourStep(1);
   else if ((e.key === "p" || e.key === "P") && tour) tourStep(-1);
 });
@@ -1721,29 +2082,223 @@ function land() {
   else { platform = null; camera.position.y += g - f; controls.target.y += g - f; }
   vy = 0;
 }
-function setDeskWalk(on) {
+const droneButton = part<HTMLButtonElement>("drone"), instruments = part("instruments"), gauge = part("gauge");
+let drone = false, returnWalk = false;
+function toggleDrone() {
+  if (xr.presenting) return;
+  if (!drone) returnWalk = deskWalk;
+  setDeskWalk(drone && returnWalk, !drone);
+}
+droneButton.onclick = toggleDrone;
+function setDeskWalk(on, piloting = false) {
+  if (piloting !== drone) {
+    brake();
+    held.clear();
+    flight = null;
+    drone = piloting;
+    root.classList.toggle("drone", drone);
+    droneButton.setAttribute("aria-pressed", String(drone));
+    droneButton.title = drone ? "Return to " + (returnWalk ? "walking" : "orbit") : "Pilot the drone (F)";
+  }
+  if (!on && aiming) releaseLook();
+  else if (!on) stopWalk();
   deskWalk = !!on;
-  try { localStorage.setItem("space3d:move", deskWalk ? "walk" : "fly"); } catch {}
-  controls.enabled = !deskWalk && !xr.presenting;
-  controls.enableDamping = !deskWalk; // (no orbit left drifting while you look around)
+  if (!drone) try { localStorage.setItem("space3d:move", deskWalk ? "walk" : "fly"); } catch {}
+  controls.enabled = !deskWalk && !drone && !xr.presenting;
+  controls.enableDamping = !deskWalk && !drone; // (no orbit left drifting while you look around)
   floorMark.visible = false;
   ui.move.textContent = deskWalk ? "Walking (G)" : "Flying (G)";
   ui.move.title = deskWalk ? "Walking on the floor: drag to look, W A S D to walk, Space to jump, click the floor to go there. G: fly instead" : "Flying: drag to turn around, scroll to zoom, W A S D and E Q to fly. G: walk instead";
+  if (drone) { ui.move.textContent = "Walk (G)"; ui.move.title = "Leave the drone and walk"; }
   if (deskWalk) land();
 }
+// Mouse look uses relative motion only after the browser grants the lock. Trackpad drags,
+// clicks on objects and the floor, and touch never have to go through it.
+const locked = () => document.pointerLockElement === canvas;
+let hintTimer = 0;
+function dismissHint() {
+  ui.walkhint.hidden = true;
+  try { localStorage.setItem("space3d:hint", "1"); } catch {}
+}
+ui.walkhint.hidden = !canvas.requestPointerLock || window.parent !== window;
+try {
+  if (localStorage.getItem("space3d:hint")) ui.walkhint.hidden = true;
+  ui.invert.checked = localStorage.getItem("space3d:invert") === "1";
+} catch {}
+ui.invert.onchange = () => { try { localStorage.setItem("space3d:invert", ui.invert.checked ? "1" : "0"); } catch {} };
+ui.walkhint.querySelector<HTMLElement>(".close").onclick = () => { dismissHint(); canvas.focus(); };
+part("lock").onclick = mouseLook;
+function lockFailed() {
+  ui.hover.textContent = "Mouse look unavailable. Drag to look around, or try Enter again.";
+}
+async function mouseLook() {
+  if (!space || drone || editing.active || xr.presenting || helpShown || !ui.overlay.hidden || locked()) return;
+  canvas.focus();
+  try { await canvas.requestPointerLock(); } catch { lockFailed(); }
+}
+function aim(on) {
+  hover(null);
+  floorMark.visible = false;
+  aiming = on;
+  root.classList.toggle("aiming", on);
+  root.classList.toggle("locked", on && locked());
+  ui.aim.hidden = !on;
+  clearTimeout(hintTimer);
+  if (!on) return;
+  ui.keys.hidden = false;
+  hintTimer = window.setTimeout(() => { ui.keys.hidden = true; }, 8000);
+  ui.openkey.textContent = locked() ? "E" : "X";
+  ui.keys.innerHTML = locked()
+    ? "<span><kbd>W A S D</kbd> Move</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>Space</kbd> Jump</span><span><kbd>E</kbd> Open</span><span><kbd>Esc</kbd> Release</span>"
+    : "<span><kbd>A</kbd> Jump</span><span><kbd>RT</kbd> Sprint</span><span><kbd>X</kbd> Open</span><span><kbd>B</kbd> Back</span>";
+}
+function openTarget() {
+  if (!aiming || !hovered) return;
+  if (hovered === destination?.nd) tourStep(1); else openOverlay(hovered);
+}
+function releaseLook() {
+  if (locked()) document.exitPointerLock();
+  if (aiming) aim(false);
+  down = null;
+  held.clear();
+  stopWalk();
+}
+document.addEventListener("pointerlockerror", lockFailed);
+document.addEventListener("pointerlockchange", () => {
+  if (!locked()) { releaseLook(); return; }
+  if (drone || editing.active || helpShown || !ui.overlay.hidden || xr.presenting) { releaseLook(); return; }
+  if (!deskWalk) setDeskWalk(true);
+  dismissHint();
+  ui.hover.textContent = "";
+  aim(true);
+});
+const pitchSign = () => ui.invert.checked ? -1 : 1;
+canvas.addEventListener("mousemove", (ev) => {
+  if (aiming && locked()) look(ev.movementX * 0.00225, ev.movementY * 0.00225 * pitchSign());
+});
+
+// Standard Gamepad mapping. A radial dead zone keeps a resting stick from taking
+// over mouse hover. Square the look response for fine pointing near the centre.
+function stick(pad, i) {
+  const x = pad.axes[i] || 0, y = pad.axes[i + 1] || 0, r = Math.hypot(x, y);
+  const amount = Math.max(0, (Math.min(r, 1) - 0.16) / 0.84);
+  const scale = amount * (i === 2 ? amount : 1) / (r || 1);
+  return [x * scale, y * scale];
+}
+let buttons = 0, gamepadAvailable = !!navigator.getGamepads;
+function gamepad(dt) {
+  let pad;
+  if (gamepadAvailable && !drone && !editing.active && space && document.hasFocus() && !typing() && !helpShown) {
+    try { pad = navigator.getGamepads().find((p) => p?.mapping === "standard"); } catch { gamepadAvailable = false; }
+  }
+  if (!pad) {
+    buttons = 0;
+    if (aiming && !locked()) aim(false);
+    return null;
+  }
+  const pressed = (i) => pad.buttons[i]?.pressed || pad.buttons[i]?.value > 0.5;
+  const now = (pressed(0) ? 1 : 0) | (pressed(1) ? 2 : 0) | (pressed(2) ? 4 : 0);
+  const edge = now & ~buttons;
+  buttons = now;
+  if (edge & 2) {
+    if (!ui.overlay.hidden) closeOverlay(); else releaseLook();
+    return null;
+  }
+  if (!ui.overlay.hidden) return null;
+  const [x, y] = stick(pad, 0), [yaw, pitch] = stick(pad, 2);
+  if (x || y || yaw || pitch || edge) {
+    if (!deskWalk) setDeskWalk(true);
+    if (!aiming) aim(true);
+  }
+  if (yaw || pitch) look(yaw * dt * 2.65, pitch * dt * 1.85 * pitchSign());
+  if (edge & 1) jump();
+  return { x, y, sprint: pressed(6) || pressed(7), open: edge & 4 };
+}
+
 // (looking around: a drag turns your head, about where you stand)
 function look(dx, dy) {
   const dir = new THREE.Vector3().subVectors(controls.target, camera.position);
   const sph = new THREE.Spherical().setFromVector3(dir);
   sph.radius = Math.max(4, Math.min(30, sph.radius));
-  sph.theta -= dx * 0.005;
-  sph.phi = Math.max(0.12, Math.min(Math.PI - 0.12, sph.phi + dy * 0.005));
+  if (drone) turn += dx;
+  sph.theta -= dx;
+  sph.phi = Math.max(0.12, Math.min(Math.PI - 0.12, sph.phi + dy));
   controls.target.copy(camera.position).add(new THREE.Vector3().setFromSpherical(sph));
   flight = null;
 }
 renderer.domElement.addEventListener("pointermove", (ev) => {
-  if (deskWalk && !xr.presenting && (ev.buttons & 1) && ev.pointerType === "mouse") look(ev.movementX, ev.movementY);
+  if (locked() || xr.presenting || !(ev.buttons & 1)) return;
+  if (drone && drag?.id === ev.pointerId) {
+    look((ev.clientX - drag.x) * 0.005, (ev.clientY - drag.y) * 0.005 * pitchSign());
+    drag.x = ev.clientX; drag.y = ev.clientY;
+  } else if (deskWalk && ev.pointerType === "mouse") look(ev.movementX * 0.005, ev.movementY * 0.005);
 });
+let drag = null;
+renderer.domElement.addEventListener("pointerdown", (ev) => {
+  if (drone && !xr.presenting) {
+    drag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
+    renderer.domElement.setPointerCapture(ev.pointerId);
+  }
+});
+renderer.domElement.addEventListener("lostpointercapture", () => { drag = null; });
+
+// World-space velocity keeps its direction through a turn. Ease thrust and drag in seconds,
+// with a lower cruise speed near the surfaces of objects. Roll is visual only, never camera.up.
+const BOOST = 66, velocity = new THREE.Vector3();
+let roll = 0, turn = 0;
+const touches = new Map<number, string>();
+function brake() {
+  velocity.setScalar(0);
+  roll = turn = 0;
+  touches.clear();
+  drag = null;
+}
+for (const button of root.querySelectorAll<HTMLButtonElement>("[data-thrust]")) {
+  button.onpointerdown = (e) => {
+    e.preventDefault();
+    button.setPointerCapture(e.pointerId);
+    touches.set(e.pointerId, button.dataset.thrust!);
+  };
+  button.onlostpointercapture = button.onpointercancel = button.onpointerup = (e) => touches.delete(e.pointerId);
+}
+function stepDrone(dt) {
+  const keys = !typing(), pad = Array.from(touches.values());
+  const pressed = (k: string) => Number((keys && held.has(k)) || pad.includes(k));
+  const yaw = pressed("arrowright") - pressed("arrowleft"), pitch = pressed("arrowdown") - pressed("arrowup");
+  if (yaw || pitch) look(yaw * dt * 1.7, pitch * dt * 1.3);
+  const side = pressed("d") - pressed("a"), ahead = pressed("w") - pressed("s"), up = pressed("e") + pressed(" ") - pressed("q");
+  if (ahead || side || up) flight = null;
+  if (flight) return;
+  const p = camera.position, fwd = new THREE.Vector3().subVectors(controls.target, p).normalize();
+  const wish = new THREE.Vector3().crossVectors(fwd, camera.up).normalize().multiplyScalar(side);
+  wish.addScaledVector(fwd, ahead);
+  wish.y += up;
+  if (wish.lengthSq()) {
+    const near = chart.clearance(p);
+    const speed = 5 + ((pressed("shift") ? BOOST : 34) - 5) * (1 - Math.exp(-near / 16));
+    wish.normalize().multiplyScalar(speed);
+  }
+  velocity.lerp(wish, reduced.matches ? 1 : 1 - Math.exp(-dt * (wish.lengthSq() ? 5 : 4)));
+  if (velocity.lengthSq() < 0.0001) velocity.setScalar(0);
+  const delta = velocity.clone().multiplyScalar(dt);
+  const floor = groundAt(p.x + delta.x, p.z + delta.z) + 1;
+  if (p.y + delta.y < floor) { delta.y = floor - p.y; velocity.y = Math.max(velocity.y, 0); }
+  p.add(delta);
+  controls.target.add(delta);
+  const bank = THREE.MathUtils.clamp(-turn * 0.095 / Math.max(dt, 0.001) - side * 0.08, -0.24, 0.24);
+  roll = reduced.matches ? 0 : THREE.MathUtils.lerp(roll, bank, 1 - Math.exp(-dt * 8));
+  turn = 0;
+}
+function telemetry() {
+  const p = camera.position, t = controls.target;
+  const heading = (360 + Math.round(Math.atan2(t.x - p.x, p.z - t.z) * 180 / Math.PI)) % 360;
+  const speed = Math.round(velocity.length());
+  const text = `${String(heading).padStart(3, "0")}°  ALT ${Math.round(p.y - floorY)}  SPD ${speed}`;
+  if (instruments.textContent !== text) {
+    instruments.textContent = text;
+    gauge.style.transform = "scaleX(" + speed / BOOST + ")";
+  }
+}
 // (a touch while walking: flying, which is how touch moves (drag to turn, pinch to zoom))
 renderer.domElement.addEventListener("pointerdown", (ev) => { if (deskWalk && ev.pointerType === "touch") setDeskWalk(false); });
 // (the wheel walks you forward or back by how far it turned: a mouse's notch, about 100 pixels, is a step of 3; a
@@ -1776,20 +2331,42 @@ function walkBy(forward, sideways) {
   controls.target.add(m);
   flight = null;
 }
-function stepWalk(dt) {
+let forwardSpeed = 0, sideSpeed = 0;
+function jump() {
+  if (vy === 0 && Math.abs(feetY() - supportAt()) < 0.05) vy = 26;
+}
+function sprintFov(sprint, dt = 0) {
+  const target = WALK_FOV + (sprint && !reduced.matches ? 4 : 0);
+  if (camera.fov === target) return;
+  const delta = dt ? (camera.fov - target) * Math.exp(-10 * dt) : 0;
+  camera.fov = reduced.matches || Math.abs(delta) < 0.01 ? target : target + delta;
+  camera.updateProjectionMatrix();
+}
+function stopWalk() {
+  forwardSpeed = sideSpeed = 0;
+  sprintFov(false);
+}
+function stepWalk(dt, pad) {
+  let f = -(pad?.y ?? 0), r = pad?.x ?? 0;
   if (!typing()) {
-    let f = 0, r = 0;
     for (const k of held) { const v = FLY[k]; if (v) { f += v[2]; r += v[0]; } }
-    if (f || r) {
-      const n = Math.hypot(f, r), speed = 18 * (held.has("shift") ? 3 : 1) * dt;
-      walkBy((f / n) * speed, (r / n) * speed);
-    }
   }
+  const sprint = !!(f || r) && (held.has("shift") || pad?.sprint);
+  const speed = (sprint ? 40 : 18) / Math.max(1, Math.hypot(f, r));
+  // Exponential response in seconds, braking a little harder than we accelerate.
+  const blend = 1 - Math.exp(-(f || r ? 13 : 21) * dt);
+  forwardSpeed += (f * speed - forwardSpeed) * blend;
+  sideSpeed += (r * speed - sideSpeed) * blend;
+  if (Math.hypot(forwardSpeed, sideSpeed) < 0.01) forwardSpeed = sideSpeed = 0;
+  else walkBy(forwardSpeed * dt, sideSpeed * dt);
+  sprintFov(sprint, dt);
   // (gravity: down to what is under you; up onto the floor if it came up)
   const sup = supportAt(), f0 = feetY();
-  if (f0 > sup + 1e-3 || vy > 0) {
-    vy -= 70 * dt;
-    let f1 = f0 + vy * dt;
+  if (f0 > sup + 1e-3 || vy !== 0) {
+    // Integrate constant gravity exactly so the arc stays the same at low frame rates.
+    const gravity = 70;
+    let f1 = f0 + vy * dt - gravity * dt * dt / 2;
+    vy -= gravity * dt;
     if (f1 <= sup) { f1 = sup; vy = 0; }
     camera.position.y += f1 - f0; controls.target.y += f1 - f0;
   } else if (f0 < sup - 1e-3) {
@@ -1843,6 +2420,93 @@ ui.q.addEventListener("input", search);
 //  again each time its file is written: {sagebrush: "space-load", version: 1, name, space}; the selection goes back
 //  to it as "space-select")
 const embedded = new URLSearchParams(location.search).has("embed") && window.parent !== window;
+let detached = false;
+const editing = editSpace(root, {
+  scene, camera, canvas, pick: (ev) => pick(ev.clientX, ev.clientY), groundAt, typeset, languages: RUNS, embedded,
+  get objects() { return objects; },
+  get nodes() { return space.nodes; },
+  get presenting() { return xr.presenting; },
+  refused(error) {
+    const hint = ui.overlay.querySelector<HTMLElement>(".kept");
+    if (hint) hint.textContent = "Change refused: " + error;
+  },
+  pointer: (distance) => ray.ray.at(distance, new THREE.Vector3()),
+  highlight(id) {
+    setSelected(id);
+    edgeColors();
+  },
+  edgeAt(ev) {
+    const p = floorAt(ev);
+    if (!p) return -1;
+    // A little wider than the ribbon for a fingertip. Resolve crossings by nearest centreline.
+    let best = Math.max(RIBBON_W, p.distanceTo(camera.position) * 10 / innerHeight), found = -1;
+    edgeLines.userData.pairs.forEach(([i, j], k) => {
+      const a = objects[i].position, b = objects[j].position;
+      const x = b.x - a.x, z = b.z - a.z;
+      const t = ((p.x - a.x) * x + (p.z - a.z) * z) / (x * x + z * z);
+      if (!(t > 0 && t < 1)) return;
+      const d = Math.hypot(p.x - a.x - t * x, p.z - a.z - t * z);
+      if (d < best) { best = d; found = edgeLines.userData.indices[k]; }
+    });
+    return found;
+  },
+  mode(on) {
+    if (!space) return;
+    flight = morph = down = null;
+    floorMark.visible = false;
+    held.clear();
+    if (on) {
+      if (drone) toggleDrone();
+      releaseLook();
+      chart.shortcut("escape");
+      endTour();
+      closeOverlay();
+      showHelp(false);
+    }
+    if (terraces) terraces.visible = onGround();
+    const layout = onGround() ? PG : P3;
+    place(layout);
+    // Dragging and nudging can change the positions in place.
+    if (!on) chart.layout(space.nodes, layout, homeView(layout).to, true);
+    layoutButton();
+    if (deskWalk) land();
+  },
+  preview(i, x, y, z) {
+    if (i === null) return place(PG);
+    const p = PG.slice();
+    p.set([x, y, z], 3 * i);
+    place(p);
+  },
+  render(doc, prev) {
+    // A nudge or drag on a flat floor changes only one transform and the links.
+    // Leave the textures and the computed layouts alone, even in a large space.
+    if (doc.edges === prev.edges && !blocks.length && doc.nodes.length === prev.nodes.length) {
+      const i = doc.nodes.findIndex((n, j) => n !== prev.nodes[j]);
+      const p = doc.nodes[i]?.groundPosition;
+      if (p && p !== prev.nodes[i].groundPosition) {
+        space.nodes[i].groundPosition = p;
+        PG[3 * i] = p[0]; PG[3 * i + 2] = p[1];
+        place(PG);
+        return;
+      }
+    }
+    const before = new Map<string, any>(space.nodes.map((n) => [n.id, n]));
+    void load(spaceName, doc, true, { edit: true }).catch(fail);
+    for (const n of space.nodes) {
+      if (!runnable(n)) continue;
+      const old = before.get(n.id);
+      n._file = old?._file ?? { text: String(n.text ?? "") };
+      if (old && (old.text !== n.text || old.lang !== n.lang)) keep(n);
+    }
+  },
+  copied(path) {
+    spaceName = path;
+    if (embedded) detached = true;
+    else window.history.replaceState(null, "", "?file=" + encodeURIComponent(path));
+    ui.space.add(new Option(path, path, true, true));
+    ui.space.value = path;
+  },
+});
 function embed() {
   root.classList.add("embed");
   let current = null;
@@ -1850,12 +2514,13 @@ function embed() {
     const m = e.data;
     if (e.source !== window.parent || e.origin !== location.origin || m?.version !== 1) return;
     if (m.sagebrush === "space-file" && Number.isSafeInteger(m.id)) return answered(m);
-    if (m.sagebrush !== "space-load") return;
+    if (m.sagebrush !== "space-load" || detached) return;
+    if (editing.dirty) { editing.external(); return; }
     const name = String(m.name ?? "space");
     const again = name === current;
     if (!again) ui.space.innerHTML = `<option selected>${esc(name)}</option>`;
     current = name;
-    load(name, m.space, again).then(() => {
+    load(name, m.space, again, { write: Number.isSafeInteger(m.revision) ? hostWriter(m.revision) : undefined }).then(() => {
       if (!again && typeof m.selected === "string") setTimeout(() => window.space3d.select(m.selected), 300);
     }, fail);
   });
@@ -1867,10 +2532,22 @@ async function start() {
   const want = new URLSearchParams(location.search).get("space") ?? (list.includes("intro.space.json") ? "intro.space.json" : list[0]);
   const sel = ui.space;
   sel.innerHTML = list.map((f) => `<option${f === want ? " selected" : ""}>${esc(f)}</option>`).join("");
-  sel.onchange = () => { window.history.replaceState(null, "", "?space=" + encodeURIComponent(sel.value)); load(sel.value).catch(fail); };
+  const own = new URLSearchParams(location.search).get("file");
+  if (own) sel.add(new Option(own, own, true, true));
+  const open = async (path, local) => {
+    if (!local) return load(path);
+    const { data, write } = await readOwn(path);
+    await load(path, data, false, { write });
+  };
+  sel.onchange = () => {
+    if (editing.saving || (editing.dirty && !confirm("Discard unsaved space edits?"))) { sel.value = spaceName; return; }
+    const path = sel.value, local = !list.includes(path);
+    window.history.replaceState(null, "", (local ? "?file=" : "?space=") + encodeURIComponent(path));
+    open(path, local).catch(fail);
+  };
   // (#sel=ID: that object selected, as an agent or a link left it)
   const wantSel = /#sel=([^&]+)/.exec(location.hash)?.[1];
-  await load(want);
+  await open(own ?? want, !!own);
   if (wantSel) setTimeout(() => window.space3d.select(decodeURIComponent(wantSel)), 300);
 }
 function fail(e) { ui.status.textContent = "couldn't load: " + (e?.message ?? e); }
@@ -1893,7 +2570,7 @@ const xrApi = {
   // (tours in a headset: the stop to show, and its narration)
   tours: () => toursOf(),
   tourNow: () => (tour ? { title: tour.t.title ?? "Tour", i: tour.i, n: tour.t.steps.length } : null),
-  startTour: (k) => { const t = toursOf()[k]; if (!t) return null; tour = { t, i: -1, space }; return tourStep(1); },
+  startTour: (k) => { const t = toursOf()[k]; if (!t) return null; tour = { t, i: -1, space, done: 0, ms: 0, since: performance.now() }; return tourStep(1); },
   tourStep: (d) => tourStep(d),
   endTour: () => endTour(),
   run: (nd) => runNode(nd),
@@ -1915,9 +2592,10 @@ const xrApi = {
   glow: (nd, v) => setGlow(nd, v),
   theme: () => T,
   changed(on, mode) {
+    if (space) shadows(objects, onGround() && !morph && ground.visible);
     ui.vr.textContent = on && mode === "immersive-vr" ? "Exit VR" : "Enter VR";
     ui.ar.textContent = on && mode === "immersive-ar" ? "Exit AR" : "Enter AR";
-    if (!on) setDeskWalk(deskWalk); else floorMark.visible = false;
+    if (!on) setDeskWalk(deskWalk, drone); else { releaseLook(); brake(); floorMark.visible = false; beacon.hide(); }
   },
 };
 const xrFail = (e) => (ui.status.textContent = "couldn't start: " + (e?.message ?? e));
@@ -1936,24 +2614,105 @@ setDeskWalk(deskWalk);
 ui.move.onclick = () => setDeskWalk(!deskWalk);
 // (the help card: how to move, and the keys)
 let helpShown = false;
-function showHelp(on) { helpShown = !!on; ui.helpcard.hidden = !helpShown; }
+function showHelp(on: boolean) {
+  if (on) {
+    if (aiming) releaseLook();
+    chart.shortcut("escape");
+  }
+  helpShown = on;
+  ui.helpcard.hidden = !on;
+}
 ui.helpbtn.onclick = () => showHelp(!helpShown);
+part("allkeys").onclick = () => showHelp(true);
 ui.helpcard.querySelector<HTMLElement>(".close").onclick = () => showHelp(false);
-let lastTick = performance.now(), frames = 0;
+// Animate the signs alone. The posts, layout, supports and camera targets stay put.
+let arriving: number | null = null, popping = null;
+function stepSigns(now: number) {
+  if (arriving !== null) {
+    const t = reduced.matches ? 700 : now - arriving;
+    objects.forEach((o, i) => {
+      const u = THREE.MathUtils.clamp((t - 240 * i / objects.length) / 460, 0, 1);
+      o.children[0].scale.setScalar(1 - 0.24 * (1 - u) ** 3);
+    });
+    if (t >= 700) arriving = null;
+  }
+  if (popping) {
+    const t = reduced.matches ? 1 : THREE.MathUtils.clamp((now - popping.start) / 420, 0, 1);
+    popping.slab.scale.setScalar(1 + 0.12 * Math.sin(t * Math.PI * 2) * (1 - t) ** 2);
+    if (t === 1) popping = null;
+  }
+}
+part("showpatterns").onclick = () => {
+  ui.settings.open = false;
+  patternsPanel.open = true;
+  patternsPanel.querySelector("summary").focus();
+};
+part("about").onclick = () => {
+  if (editing.active) part("edit").click();
+  ui.settings.open = false;
+  showHelp(false);
+  setFold(false);
+  patternsPanel.open = true;
+  if (layers?.first) showOverlay(layers.first);
+};
+part("export").onclick = () => {
+  if (!space) return;
+  try {
+    const nodes = [...space.nodes, ...layers.sources()].map(({ _out, _in, _file, _full, ...node }) => node);
+    const data = JSON.stringify(checkSpace({ ...space, nodes, textures: layers.snapshot() }));
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([data], { type: "application/json" }));
+    a.download = "patterns.space.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  } catch (e) { ui.status.textContent = "Cannot export: " + e.message; }
+};
+const fpsMeter = part("fps");
+let lastTick = performance.now(), frames = 0, fpsStart = lastTick, fpsFrame = 0;
 function tick(now) {
   frames++;
   const dt = Math.max(0, Math.min(0.1, (now - lastTick) / 1000));
+  if (!renderer.xr.isPresenting && space) quality(now - lastTick);
   lastTick = now;
   if (xr.presenting) xr.step(dt);
   else {
     stepFlight(now);
-    if (deskWalk) { if (!flight && !morph) stepWalk(dt); lastFly = now; } else stepFly(now);
+    if (destination) path.start.copy(camera.position);
+    const pad = gamepad(dt);
+    if (drone) stepDrone(dt);
+    else if (deskWalk) {
+      if (!flight && !morph) stepWalk(dt, pad); else stopWalk();
+    } else stepFly(dt);
     // (no blink under way (cancelled by a look, a step, a switch): no darkness either)
-    if (!(deskWalk && flight?.ms > 1)) ui.fade.style.opacity = "0";
-    controls.update();
+    if (!(deskWalk && !flight?.cruise && flight?.ms > 1)) ui.fade.style.opacity = "0";
+    // While walking the eye belongs to the walker. Reconstructing it from orbit angles on every frame
+    // can move it by a few ulps even on a pure look, and the result depends on the number of frames.
+    if (deskWalk) camera.lookAt(controls.target);
+    else controls.update();
+    if (aiming && !flight && !morph) {
+      camera.updateMatrixWorld();
+      hover(pick(innerWidth / 2, innerHeight / 2));
+      if (pad?.open) openTarget();
+    } else if (aiming) hover(null);
+    if (drone) { camera.rotateZ(roll); telemetry(); }
+    if (space) chart.draw(camera, controls.target);
   }
   stepMorph(now);
-  if (space) { stepZoom(); stepLandmarks(); stepGlyphs(dt); }
+  const motion = reduced.matches ? 0 : dt;
+  sky.visible = !!sky.material.map && !!scene.background;
+  if (sky.visible) {
+    sky.position.copy(eye());
+    sky.scale.setScalar(camera.far * 0.9);
+  }
+  if (!xr.presenting) sky.rotation.y += motion * 0.006;
+  ink.offset.x = (ink.offset.x - motion * 0.62) % 1;
+  if (space) { stepSigns(now); stepZoom(); stepLandmarks(); if (motion) stepGlyphs(dt); }
+  if (destination && !xr.presenting) stepQuest();
+  if (now - fpsStart >= 500) {
+    fpsMeter.textContent = (layers?.busy || (runningNode && layers?.active(runningNode)) ? "● " : "") +
+      Math.round((frames - fpsFrame) * 1000 / (now - fpsStart)) + " fps";
+    fpsFrame = frames; fpsStart = now;
+  }
   renderer.render(scene, camera);
 }
 // (the renderer's loop: the browser's frames, or the headset's while in VR)
@@ -1962,9 +2721,10 @@ renderer.setAnimationLoop(tick);
 // (the API for an agent driving the page, and for tests: what is selected, select an object (and fly to it), the
 // space, Back and Forward)
 window.space3d = {
+  get unsaved() { return editing.dirty; },
   get space() { return space; }, get objects() { return objects; }, camera, controls,
   // (a space given directly: checked as one read from a file)
-  load: (s, name = "space") => load(String(name), s),
+  load: (s, name = "space") => editing.saving || (editing.dirty && !confirm("Discard unsaved space edits?")) ? Promise.resolve() : load(String(name), s),
   get selection() { return selectionOf(selected); },
   select(id) { const nd = space?.nodes.find((n) => n.id === id); if (!nd) return false; openOverlay(nd); return true; },
   back, forward, frame: () => frame(positions, true), flyTo,

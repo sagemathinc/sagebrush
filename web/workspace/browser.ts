@@ -818,6 +818,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     if (e.kind !== "folder" && writable) items.push(["Duplicate", () => w.duplicate(e.path, undefined, { pictures: { keep: keepHere } }).then((x) => say(`Copied as ${nameOf(x.path)}` + (x.picturesLeft ? `, without ${x.picturesLeft === 1 ? "one of its pictures" : `${x.picturesLeft} of its pictures`}: they couldn't be copied, so the copy shows them as missing` : ""))).catch(fail).then(refresh)]);
     if (e.kind === "file") items.push(["Download", () => download(e)]);
     if (e.kind === "folder" && host.shareFolder) items.push(["Share folder…", () => host.shareFolder!(e)]);
+    if (typeof __SB_SPACE__ !== "undefined" && __SB_SPACE__ && ws && !trashView && e.kind === "file" && /\.space\.json$/i.test(e.path) && __SB_SPACE_HOSTS__.includes(location.hostname))
+      items.push(["Open in 3D", () => void window.open("/space/?file=" + encodeURIComponent(e.path), "_blank", "noopener")]);
     if (typeof __SB_SPACE__ !== "undefined" && __SB_SPACE__ && ws && e.kind === "folder" && __SB_SPACE_HOSTS__.includes(location.hostname)) items.push(["Open in 3D", () => void openIn3D(ws, e.path).catch(fail)]);
     items.push(["Copy path name", () => navigator.clipboard?.writeText(e.path).then(() => say(`Copied path '${e.path}'`), () => say(e.path))]);
     if (host.reveal) items.push(["Show in folder", () => reveal(e.path)]);

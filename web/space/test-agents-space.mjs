@@ -206,6 +206,25 @@ await sleep(2000);
 const after4 = JSON.parse(textOf(await call("workspace.read", { path })));
 ok(after4.nodes.some((x) => x.id === "newer") && after4.selected === held, "a selection written on an old revision is refused, and made again on the agent's newer text, which is kept", { selected: after4.selected, newer: after4.nodes.some((x) => x.id === "newer") });
 
+// ---- edits go to this file even after selection-only writes. Never replace a dirty view.
+const press = (id) => ev(`${DOC}.querySelector('[data-c="${id}"]').click()`);
+await press("edit");
+await press("add");
+await press("note");
+await press("save");
+await until(`!${W}.unsaved`, 10000);
+const edited = await call("workspace.read", { path });
+const written = JSON.parse(textOf(edited));
+ok(written.nodes.length === after4.nodes.length + 1 && written.nodes.at(-1).groundPosition?.length === 2 && written.selected === held,
+  "an edit is saved on the selected file's revision");
+await press("delete");
+await call("workspace.write", { path, content: { text: JSON.stringify({ ...written, title: "Another version" }) }, base: edited.rev });
+await until(`!${DOC}.querySelector('[data-c="copy"]').hidden`, 10000);
+ok(await ev(`(${W}).unsaved && (${W}).space.nodes.length === ${after4.nodes.length} && ${DOC}.querySelector('[data-c="save"]').disabled`),
+  "an external change leaves the draft intact and offers Save a copy");
+await press("undo");
+await press("edit");
+
 // ---- a .space.json larger than a space may be isn't read whole: the pane says so
 //      (written by the person, in another tab: an agent's write is at most 8 MiB a call)
 const bigPath = "/huge.space.json";
