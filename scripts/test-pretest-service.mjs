@@ -640,7 +640,30 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
       const logs9 = [], recs9 = [];
       const n9 = await S.reapOrphans(v9, { started: T0, log: (l) => logs9.push(l), record: (o) => recs9.push(o), sleep: async () => {} });
       ok(n9.length === 0 && recs9.length === 0 && lists === 2 + S.REAP_CONFIRM_TRIES && logs9.some((l) => /couldn't be read to confirm/.test(l)), `a listing with the worker's zone UNREACHABLE confirms no reap: none counted, no record (${n9.length}, ${recs9.length})`);
+      // (#6309, #6358: nor does it end the worker's spend: the ledger has the delete asked for, never done)
+      const ops9 = readFileSync(join(d9, "l.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l).op);
+      ok(JSON.stringify(ops9) === JSON.stringify(["deleting"]), `... and the spend ledger has the delete only asked for, the run still open (${ops9})`);
     } finally { rmSync(d9, { recursive: true, force: true }); }
+  }
+  // (Codex on #11098: a reap whose PENDING delete a complete listing then confirms closes the run in the spend ledger
+  //  before the reap returns. Through the real live())
+  {
+    const d10 = mkdtempSync(join(tmpdir(), "pretest-reap-ledger-"));
+    try {
+      let lists = 0;
+      const inst = { name: "pretest-w-5161-mxckl5g0-0", status: "RUNNING", labels: { purpose: "pretest-worker", run: "5161-mxckl5g0" }, creationTimestamp: new Date(T0 - 3_600_000).toISOString() };
+      const api = async (method, path) => {
+        if (method === "GET" && path.startsWith("/aggregated/instances")) return { status: 200, json: lists++ < 3 ? { items: { "zones/us-central1-b": { instances: [inst] } } } : { items: {} } };
+        if (method === "DELETE") return { status: 200, json: { status: "PENDING" } };
+        return { status: 404, json: {} };
+      };
+      const L10 = join(d10, "l.jsonl");
+      writeFileSync(L10, JSON.stringify({ op: "create", name: inst.name, zone: "us-central1-b", type: "n2d-standard-4", at: T0 - 3_600_000 }) + "\n");
+      const v10 = pretestVm({ api, spawn: () => { throw new Error("no spawn"); }, sleep: async () => {}, tmp: join(d10, "k"), ledger: L10 });
+      const n10 = await S.reapOrphans(v10, { started: T0, log: () => {}, record: () => {}, sleep: async () => {} });
+      const ops10 = readFileSync(L10, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l).op);
+      ok(n10.length === 1 && JSON.stringify(ops10) === JSON.stringify(["create", "deleting", "delete"]), `a reap confirmed by a complete listing closes the run in the spend ledger (${n10.length}; ${ops10})`);
+    } finally { rmSync(d10, { recursive: true, force: true }); }
   }
 }
 

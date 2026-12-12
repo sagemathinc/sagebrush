@@ -6,7 +6,7 @@
 // tested without GCP or SSH.
 //   node scripts/test-pretest.mjs
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import fs, { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1610,6 +1610,172 @@ try {
       && l[0].created === Date.parse("2026-12-07T09:07:18.889Z"), "live() gives each pretest-w-* instance's zone, labels and creation time (ms, UTC)");
     ok(Object.keys(l[1].labels).length === 0 && Number.isNaN(l[1].created), "... with no labels, an empty object, and no creation time, NaN");
   } finally { rmSync(d6, { recursive: true, force: true }); }
+}
+
+// ---- the spend ledger: a delete GCP accepted but hadn't done (PENDING) doesn't end the run's spend; a whole listing
+// begun after it that no longer shows the VM does (#6309)
+{
+  const d8 = mkdtempSync(join(tmpdir(), "pretest-ledger-"));
+  try {
+    const T0 = Date.parse("2026-12-10T01:00:00Z"), name = "pretest-w-6309-a-0";
+    const ops = (L) => readFileSync(L, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).map((l) => `${l.op}@${(l.at - T0) / 60_000}`).join(" ");
+    const mk = (del, tag) => {
+      const L = join(d8, `${tag}.jsonl`), s = { t: T0, listed: true, broken: false, zones: ["us-central1-a"], warning: null, onList: null };
+      writeFileSync(L, JSON.stringify({ op: "create", name, zone: "us-central1-a", type: "n2d-standard-4", at: T0 }) + "\n");
+      const api = async (method, path) => {
+        if (method === "GET" && path.startsWith("/aggregated/instances")) {
+          s.onList?.();
+          if (s.broken) return { status: 200, json: null };
+          const json = { items: s.listed ? Object.fromEntries(s.zones.map((z) => [`zones/${z}`, { instances: [{ name, status: "STOPPING" }] }])) : {} };
+          if (s.warning) json.warning = { code: s.warning, message: "results may be missing" };
+          return { status: 200, json };
+        }
+        if (method === "DELETE") return del;
+        return { status: 404, json: {} };
+      };
+      s.vm = pretestVm({ api, now: () => s.t, sleep: async () => {}, spawn: () => { throw new Error("no spawn"); }, tmp: join(d8, "k"), ledger: L, dayUsd: 40, dayUsdByDay: {} });
+      s.L = L;
+      return s;
+    };
+    const left = async (s) => Math.round((await s.vm.capacity()).dayUsdLeft * 1e6) / 1e6;
+    const p = mk({ status: 200, json: { status: "PENDING" } }, "pending");
+    p.t = T0 + 60_000; await p.vm.destroy(name);
+    p.t = T0 + 3_600_000;
+    const l1 = await left(p);
+    ok(l1 === 39.955 && ops(p.L) === "create@0 deleting@1", `a PENDING delete, the VM still listed an hour on: billed the whole hour, $0.045 of $40 (${l1}; ${ops(p.L)})`);
+    p.listed = false; p.broken = true; p.t = T0 + 5_400_000;
+    let threw = false;
+    try { await p.vm.live(); } catch { threw = true; }
+    ok(threw && ops(p.L) === "create@0 deleting@1", "... a listing that can't be read proves nothing: the run stays open");
+    p.broken = false; p.t = T0 + 7_200_000;
+    const l2 = await left(p);
+    p.t = T0 + 9_000_000;
+    const l3 = await left(p);
+    ok(l2 === 39.91 && l3 === 39.91 && ops(p.L) === "create@0 deleting@1 delete@120", `... a listing that answered without it ends the run then, once (${l2}, ${l3}; ${ops(p.L)})`);
+    // (gone at once: a 404, or an operation already DONE without an error)
+    for (const [what, del] of [["a 404", { status: 404, json: {} }], ["a DONE operation", { status: 200, json: { status: "DONE" } }]]) {
+      const g = mk(del, what.replace(/\W/g, ""));
+      g.t = T0 + 60_000; await g.vm.destroy(name);
+      g.t = T0 + 3_600_000;
+      const lg = await left(g);
+      ok(lg === 39.99925 && ops(g.L) === "create@0 delete@1", `${what} to the DELETE ends the run at once (${lg}; ${ops(g.L)})`);
+    }
+    // (Codex on #11098: an httpErrorStatusCode without a structured error is a failed operation too)
+    for (const [what, json] of [["an error", { status: "DONE", error: { errors: [{ code: "RESOURCE_IN_USE" }] } }], ["an httpErrorStatusCode", { status: "DONE", httpErrorStatusCode: 503 }]]) {
+      const e = mk({ status: 200, json }, `done${what.replace(/\W/g, "")}`);
+      e.t = T0 + 60_000; await e.vm.destroy(name);
+      e.t = T0 + 3_600_000;
+      const le = await left(e);
+      ok(le === 39.955 && ops(e.L) === "create@0 deleting@1", `a DONE operation with ${what}, the VM still listed: the run stays open (${le}; ${ops(e.L)})`);
+    }
+    // (a listing that began before the delete was recorded proves nothing about it, whatever the clock says: the ask
+    //  recorded while the listing is in flight, in the same clock tick or with the clock stepped back (Codex on #11098))
+    for (const [what, at] of [["the same clock tick", 60_000], ["a clock stepped back", 30_000]]) {
+      const b = mk(null, `before${at}`);
+      b.listed = false; b.t = T0 + 60_000;
+      b.onList = () => { b.onList = null; writeFileSync(b.L, JSON.stringify({ op: "deleting", name, zone: "us-central1-a", at: T0 + at }) + "\n", { flag: "a" }); };
+      await b.vm.live();
+      b.listed = true; b.t = T0 + 3_600_000;
+      const lb = await left(b);
+      ok(lb === 39.955 && ops(b.L) === `create@0 deleting@${at / 60_000}`, `a listing begun before the delete was recorded (${what}) closes nothing (${lb}; ${ops(b.L)})`);
+    }
+    // (Codex on #11098: a listing whose warning says results may be missing, at the top, proves nothing)
+    for (const code of ["PARTIAL_SUCCESS", "UNREACHABLE", "LIST_OVERHEAD_QUOTA_EXCEED"]) {
+      const w = mk({ status: 200, json: { status: "PENDING" } }, `warn${code}`);
+      w.t = T0 + 60_000; await w.vm.destroy(name);
+      w.listed = false; w.warning = code; w.t = T0 + 3_600_000;
+      let wt = "";
+      try { await w.vm.live(); } catch (e) { wt = e.message; }
+      w.listed = true; w.warning = null; w.t = T0 + 7_200_000;
+      const lw = await left(w);
+      ok(wt.includes(code) && lw === 39.91 && ops(w.L) === "create@0 deleting@1", `a listing with a top-level ${code} warning throws and closes nothing (${wt}; ${lw}; ${ops(w.L)})`);
+    }
+    // (Codex on #11098: a VM of the same name in another zone doesn't keep the deleted one's run open)
+    {
+      const z = mk({ status: 200, json: { status: "PENDING" } }, "zones");
+      z.zones = ["us-central1-a", "us-central1-b"];
+      z.t = T0 + 60_000; await z.vm.destroy(name);
+      z.zones = ["us-central1-b"]; z.t = T0 + 3_600_000;
+      await z.vm.live();
+      z.t = T0 + 7_200_000;
+      const lz = await left(z);
+      ok(lz === 39.955 && ops(z.L) === "create@0 deleting@1 delete@60", `the same name listed in another zone only: the deleted zone's run ends (${lz}; ${ops(z.L)})`);
+    }
+    // (Codex on #11098: a confirmation the ledger refuses to take: live() still lists, capacity() is no budget)
+    {
+      const r = mk({ status: 200, json: { status: "PENDING" } }, "readonly");
+      r.t = T0 + 60_000; await r.vm.destroy(name);
+      chmodSync(r.L, 0o400);
+      r.listed = false; r.t = T0 + 3_600_000;
+      const lr = await r.vm.live();
+      let rc = "";
+      try { await r.vm.capacity(); } catch (e) { rc = e.message; }
+      chmodSync(r.L, 0o600);
+      ok(lr.length === 0 && /^capacity: the ledger can't be written/.test(rc) && ops(r.L) === "create@0 deleting@1", `a confirmation the ledger can't take: live() lists, capacity() refuses (${rc})`);
+    }
+    // (Codex on #11098: a listing or a budget read parses only the ledger's new lines, never its whole history)
+    {
+      const h = mk({ status: 200, json: { status: "PENDING" } }, "history");
+      const hist = [];
+      for (let i = 0; i < 20_000; i++) hist.push(JSON.stringify({ op: "create", name: `pretest-w-old-${i}-0`, zone: "us-central1-a", type: "n2d-standard-4", at: T0 - 86_400_000 }), JSON.stringify({ op: "delete", name: `pretest-w-old-${i}-0`, zone: "us-central1-a", at: T0 - 86_000_000 }));
+      writeFileSync(h.L, hist.join("\n") + "\n", { flag: "a" });
+      h.listed = false;
+      // (counted: the ledger lines parsed, through JSON.parse; the stub API hands objects, never text)
+      const parse = JSON.parse;
+      let parsed = 0;
+      JSON.parse = (...a) => { parsed++; return parse(...a); };
+      try {
+        const l0 = await left(h);
+        const first = parsed;
+        parsed = 0;
+        for (let i = 0; i < 5; i++) { await h.vm.live(); await h.vm.capacity(); }
+        const again = parsed;
+        h.listed = true; h.t = T0 + 60_000; await h.vm.destroy(name);
+        h.listed = false;
+        h.t = T0 + 120_000; await h.vm.capacity();
+        ok(l0 === 40 && first === 40_001 && again === 0 && ops(h.L).endsWith("deleting@1 delete@2"), `a ledger of 20000 closed runs is parsed once while it's unchanged, again after a write (${first}, then ${again} lines parsed)`);
+      } finally { JSON.parse = parse; }
+    }
+    // (Codex on #11098, final round: a ledger whose last line has no newline is read whole; a last line that doesn't
+    //  parse is no budget, never a usable balance)
+    {
+      const n = mk(null, "nonl");
+      writeFileSync(n.L, JSON.stringify({ op: "create", name, zone: "us-central1-a", type: "n2d-standard-4", at: T0 }));
+      n.t = T0 + 3_600_000;
+      const ln = await left(n);
+      writeFileSync(n.L, JSON.stringify({ op: "create", name, zone: "us-central1-a", type: "n2d-standard-4", at: T0 }) + "\n{\"op\":\"cre");
+      let nt = "";
+      try { await n.vm.capacity(); } catch (e) { nt = e.message; }
+      ok(ln === 39.955 && /^capacity: the ledger doesn't parse/.test(nt), `a last line without a newline is counted ($${ln} left), and one that doesn't parse is no budget (${nt})`);
+    }
+    // (Codex on #11098, final round: a ledger rewritten in place, same length, is read again)
+    {
+      const w = mk(null, "rewrite");
+      writeFileSync(w.L, JSON.stringify({ op: "create", name, zone: "us-central1-a", type: "n2d-standard-4", at: T0 - 86_400_000 }) + "\n");
+      w.t = T0 + 3_600_000;
+      const before = await left(w);
+      writeFileSync(w.L, JSON.stringify({ op: "create", name, zone: "us-central1-a", type: "n2d-standard-4", at: T0 }) + "\n");
+      const after = await left(w);
+      ok(before === 40 && after === 39.955, `a ledger rewritten in place with a record of the same length is read again ($${before}, then $${after} left)`);
+    }
+    // (Codex on #11098, final round: a listing begun before the ledger was replaced proves nothing about the new one's
+    //  deletes, though their offsets fall inside the old one's bytes)
+    {
+      const r = mk(null, "replaced");
+      writeFileSync(r.L, JSON.stringify({ op: "create", name: "pretest-w-old-1-0", zone: "us-central1-a", type: "n2d-standard-4", at: T0 - 86_400_000 }).padEnd(400, " ") + "\n");
+      r.listed = false; r.t = T0;
+      r.onList = () => {
+        r.onList = null;
+        const tmp = r.L + ".new";
+        writeFileSync(tmp, JSON.stringify({ op: "create", name, zone: "us-central1-a", type: "n2d-standard-4", at: T0 + 60_000 }) + "\n" + JSON.stringify({ op: "deleting", name, zone: "us-central1-a", at: T0 + 120_000 }) + "\n");
+        renameSync(tmp, r.L);
+      };
+      await r.vm.live();
+      r.listed = true; r.t = T0 + 3_660_000;
+      const lr = await left(r);
+      ok(lr === 39.955 && ops(r.L) === "create@1 deleting@2", `a listing begun before the ledger was replaced closes none of the new one's runs ($${lr}; ${ops(r.L)})`);
+    }
+  } finally { rmSync(d8, { recursive: true, force: true }); }
 }
 
 // ---- a worker's detail reaches runs.jsonl (recorded) only: never the line a train's check posts, nor the log's details
