@@ -27,6 +27,14 @@ const enum Scope {
   Annotation,
 }
 
+// (ours) the statements a class's body surely runs to the end once begun: what they bind is bound
+const SIMPLE = new Set(["Assign", "AugAssign", "AnnAssign", "Import", "ImportFrom", "FunctionDef", "AsyncFunctionDef", "ClassDef", "TypeAlias", "Expr", "Pass", "Delete", "Global", "Nonlocal"]);
+
+interface Arm {
+  hide?: Set<string>;
+  run: () => void;
+}
+
 class Block {
   defs = new Set<string>();
   globalNames = new Set<string>();
@@ -42,6 +50,12 @@ class Block {
   // (ours) names defined here only by a `:=` in a generator's body, which may
   // never run: a later read is still a read of the previous value
   lazyDefs = new Set<string>();
+  // (ours, a class's) names it may not have bound: bound in a compound
+  // statement or by a `:=` (`cond` > 0 while visiting those), not by a simple
+  // statement of its body; and the names its `del`s unbind while `dels` is set
+  maybe = new Set<string>();
+  cond = 0;
+  dels: Set<string> | null = null;
   constructor(public scope: Scope = Scope.Module) {}
 }
 
@@ -199,6 +213,8 @@ class Visitor {
     // (a lazy definition marks the name lazy unless a sure one came before;
     // a sure one clears it)
     const sure = block.defs.has(name) && !block.lazyDefs.has(name);
+    if (!block.cond) block.maybe.delete(name);
+    else if (!block.defs.has(name)) block.maybe.add(name);
     block.defs.add(name);
     if (lazy && !sure) block.lazyDefs.add(name);
     else if (!lazy) block.lazyDefs.delete(name);
@@ -242,8 +258,14 @@ class Visitor {
       b.typeParams = new Set(b.defs);
       for (const key of Object.keys(node)) {
         if (key === "_type" || key === "type_params") continue;
-        if (key === "body") for (const x of Array.isArray(node.body) ? node.body : [node.body]) this.visit(x);
-        else this.outside([node[key]]);
+        if (key === "body") {
+          for (const x of Array.isArray(node.body) ? node.body : [node.body]) {
+            const simple = t === "Lambda" || SIMPLE.has(x._type);
+            if (!simple) b.cond++;
+            this.visit(x);
+            if (!simple) b.cond--;
+          }
+        } else this.outside([node[key]]);
       }
       this.blocks.pop();
     } else if (t === "AsyncFunctionDef" || t === "FunctionDef") {
@@ -269,14 +291,25 @@ class Visitor {
       this.visit(node.key);
       this.blocks.pop();
     } else if (t === "Try" || t === "TryStar") {
-      for (const s of node.body) this.visit(s);
-      for (const h of node.handlers) {
+      // (a handler may run after any part of the body: what the body deletes
+      // anywhere is unbound there; `except*`'s handlers may all run, in turn)
+      const deleted = this.logDels(() => {
+        for (const s of node.body) this.visit(s);
+      });
+      const handler = (h: Node) => {
         this.obscured.push(h.name ?? null);
         this.visit(h);
         this.obscured.pop();
-      }
-      for (const s of node.orelse) this.visit(s);
+      };
+      const handlers: Arm[] = t === "Try" ? node.handlers.map((h: Node) => ({ hide: deleted, run: () => handler(h) })) : [{ hide: deleted, run: () => node.handlers.forEach(handler) }];
+      this.arms(node.handlers.length ? [...handlers, { run: () => node.orelse.forEach((s: Node) => this.visit(s)) }] : [{ run: () => node.orelse.forEach((s: Node) => this.visit(s)) }]);
       for (const s of node.finalbody) this.visit(s);
+    } else if (t === "If") {
+      this.visit(node.test);
+      this.arms([node.body, node.orelse].map((arm: Node[]) => ({ run: () => arm.forEach((s) => this.visit(s)) })));
+    } else if (t === "Match") {
+      this.visit(node.subject);
+      this.arms(node.cases.map((c: Node) => ({ run: () => this.visit(c) })));
     } else if (t === "TypeAlias") {
       this.visit(node.name);
       this.blocks.push(new Block(Scope.Annotation));
@@ -284,6 +317,50 @@ class Visitor {
       this.visit(node.value);
       this.blocks.pop();
     } else this.children(node);
+  }
+
+  // (ours) the class whose body is being visited, if any (not strict)
+  classBody(): Block | null {
+    const b = this.blocks[this.blocks.length - 1];
+    return !this.strict && b.scope === Scope.Class && !b.outside ? b : null;
+  }
+  // (ours) in a class's body, the names `run`'s `del`s unbind
+  logDels(run: () => void): Set<string> {
+    const b = this.classBody();
+    if (!b) {
+      run();
+      return new Set();
+    }
+    const outer = b.dels;
+    const mine = (b.dels = new Set());
+    run();
+    b.dels = outer;
+    for (const n of mine) outer?.add(n);
+    return mine;
+  }
+  // (ours) the arms of an if, a match, or a try's handlers and else, of which
+  // at most one runs: a class body's `del x` of a name it surely bound leaves
+  // x the class's in the others, and after them all x may be the global's
+  // (issue #5482); an arm's `hide` are unbound in it only
+  arms(arms: Arm[]): void {
+    const b = this.classBody();
+    const gone = new Set<string>();
+    for (const arm of arms) {
+      if (!b) {
+        arm.run();
+        continue;
+      }
+      const hidden = [...(arm.hide ?? [])].filter((n) => b.defs.delete(n));
+      const deleted = this.logDels(arm.run);
+      // (as before this statement after it: the body that completes binds them, PR #10110's review)
+      for (const n of hidden) b.defs.add(n);
+      for (const n of deleted) {
+        if (b.defs.has(n)) continue;
+        gone.add(n);
+        if (!b.maybe.has(n)) b.defs.add(n);
+      }
+    }
+    if (b) for (const n of gone) b.defs.delete(n);
   }
 
   // A function's or class's signature, then all of it (marimo's
@@ -391,7 +468,13 @@ class Visitor {
           break;
         }
       }
-    } else this.visit(node.target);
+    } else {
+      // (ours: a `:=` may not run, in a class's body only maybe binding; in a
+      // method's default, the class's)
+      for (const b of this.blocks) b.cond++;
+      this.visit(node.target);
+      for (const b of this.blocks) b.cond--;
+    }
   }
   visit_Name(node: Node): void {
     if (this.obscured.includes(node.id)) return;
@@ -414,11 +497,15 @@ class Visitor {
       if (node.id === "___") this.outputReads.add(node.id);
       else this.addRef(node.id, false);
     } else if (ctx === "Del" && !this.isDefined(node.id) && !isLocal(node.id)) {
-      this.addRef(node.id, true);
+      // (ours: a class body's `del x` unbinds only the class's x, or raises
+      // NameError: never the module's)
+      const c = this.classBody();
+      if (!c || c.globalNames.has(node.id)) this.addRef(node.id, true);
     } else if (!this.strict && ctx === "Del" && this.blocks[this.blocks.length - 1].scope === Scope.Class && !this.blocks[this.blocks.length - 1].outside) {
       // (ours: in a class body, `del x` of the class's x: later reads of x
       // are the global's again)
-      this.blocks[this.blocks.length - 1].defs.delete(node.id);
+      const b = this.blocks[this.blocks.length - 1];
+      if (b.defs.delete(node.id)) b.dels?.add(node.id);
     } else if (isLocal(node.id)) {
       // a local resolves against the top-level block (marimo's mangling)
       const mangled = this.mangle(node.id, true);

@@ -85,6 +85,49 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
   assert.deepEqual(refs("class D:\n    x = 1\n    def m(self, p=x):\n        return x"), ["x"]);
   assert.deepEqual(refs("class D:\n    def m(self, p=y):\n        return p\n    y = 5"), ["y"]);
   assert.deepEqual(refs("class D:\n    z = 1\n    del z\n    a = z"), ["z"]);
+  // (only after the arm that deletes it: the other arms of an if, a match, or a try's handlers and else still read
+  // the class's, issue #5482)
+  assert.deepEqual(refs("class C:\n    x = 1\n    if flag: del x\n    else: result = x"), ["flag"]);
+  assert.deepEqual(refs("class C:\n    x = 1\n    if flag: result = x\n    elif g: del x"), ["flag", "g"]);
+  assert.deepEqual(refs("class C:\n    x = 1\n    if flag: del x\n    result = x"), ["flag", "x"]);
+  assert.deepEqual(refs("class C:\n    x = 1\n    if flag:\n        del x\n        x = 2\n    result = x"), ["flag"]);
+  assert.deepEqual(refs("class C:\n    x = 1\n    if a:\n        if b: del x\n        else: r = x\n    else: s = x"), ["a", "b"]);
+  assert.deepEqual(refs("class C:\n    x = 1\n    if a:\n        if b: del x\n        else: r = x\n    else: s = x\n    t = x"), ["a", "b", "x"]);
+  // (but only of a name the class surely bound: one bound in a compound statement or by a `:=` may be the global's
+  // in the other arms too; PR #10110's review)
+  assert.deepEqual(refs("class C:\n    if flag: x = 1\n    if flag: del x\n    else: result = x"), ["flag", "x"]);
+  assert.deepEqual(refs("class C:\n    for i in r: x = 1\n    if flag: del x\n    else: result = x"), ["flag", "r", "x"]);
+  assert.deepEqual(refs("class C:\n    y = a or (x := 1)\n    if flag: del x\n    else: result = x"), ["a", "flag", "x"]);
+  assert.deepEqual(refs("class C:\n    x = 1\n    if a:\n        y = 1\n        del y\n    else: r = y"), ["a", "y"]);
+  // (a handler may run after any part of the try's body: what the body deletes is unbound there, rebound or not)
+  assert.deepEqual(refs("class C:\n    x = 1\n    try:\n        del x\n        f()\n        x = 2\n    except ValueError: del x\n    except TypeError: result = x"), ["TypeError", "ValueError", "f", "x"]);
+  assert.deepEqual(refs("class C:\n    x = 1\n    try:\n        del x\n        x = 2\n    except E: pass\n    else: result = x"), ["E"]);
+  // (after the try, a body that completes has bound them again: a `_` name stays the class's, PR #10110's review)
+  const tt = parse("_x = 10\nclass C:\n    _x = 1\n    try:\n        del _x\n        _x = 2\n    except ValueError:\n        pass\n    result = _x", "exec");
+  mangleLocals(tt, "c");
+  assert.equal(tt.body[1].body[2].value.id, "_x");
+  // (a `:=` in a method's default maybe binds the class's name)
+  assert.deepEqual(refs("class C:\n    def method(self, p=True or (x := 1)): pass\n    if flag: del x\n    else: result = x"), ["flag", "x"]);
+  // (`except*`'s handlers may all run, in turn; the else still excludes them)
+  assert.deepEqual(refs("class C:\n    x = 1\n    try: f()\n    except* ValueError: del x\n    except* TypeError: result = x"), ["TypeError", "ValueError", "f", "x"]);
+  assert.deepEqual(refs("class C:\n    x = 1\n    try: f()\n    except* ValueError: del x\n    else: result = x"), ["ValueError", "f"]);
+  // (a class body's `del x` never deletes the module's x: it unbinds the class's, or raises NameError)
+  assert.deepEqual([...analyzeCell("class C:\n    x = 1\n    try:\n        del x\n        f()\n        x = 2\n    except ValueError: del x").deleted], []);
+  assert.deepEqual([...analyzeCell("class C:\n    try: del x\n    except NameError: result = x").deleted], []);
+  assert.deepEqual([...analyzeCell("class C:\n    global x\n    del x").deleted], ["x"]);
+  // (a `_` name the class may not have bound is the cell's, renamed)
+  const t = parse("_x = 10\nclass C:\n    if flag: _x = 1\n    if flag: del _x\n    else: result = _x", "exec");
+  mangleLocals(t, "c");
+  assert.equal(t.body[1].body[1].orelse[0].value.id, "_cell_c_x");
+  // (the arms are followed only in a class's body: a cell of many ifs stays linear)
+  const many = Array.from({ length: 30000 }, (_, i) => `v${i} = 1\nif flag: pass\n`).join("");
+  const t0 = Date.now();
+  assert.deepEqual(sorted(analyzeCell(many).refs), ["flag"]);
+  assert.ok(Date.now() - t0 < 8000, `${Date.now() - t0} ms`);
+  assert.deepEqual(refs("class C:\n    x = 1\n    match v:\n        case 1: del x\n        case _: result = x"), ["v"]);
+  assert.deepEqual(refs("class C:\n    x = 1\n    try: f()\n    except E: del x\n    except F: r = x\n    else: s = x"), ["E", "F", "f"]);
+  assert.deepEqual(refs("class C:\n    x = 1\n    try: f()\n    except E: del x\n    finally: result = x"), ["E", "f", "x"]);
+  assert.deepEqual(refs("class C:\n    x = 1\n    try:\n        del x\n    except E: result = x"), ["E", "x"]);
   assert.deepEqual(refs("class A[T]:\n    def hello(self, x: T) -> T:\n        T"), []);
   assert.deepEqual(refs("y += 4"), ["y"]);
   // (a function at the top level may be called before the definition below it)
