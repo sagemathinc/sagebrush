@@ -102,3 +102,18 @@ def released():
     try: v[0]
     except ValueError as e: return (v == b'x', str(e))
 show("3 bytearray release", released)
+# (re-check: bytearray's own release ends only a view it gave out itself; an export released meanwhile is read from the
+# memory acquired)
+owned = memoryview(b'x')
+class BOwned(bytearray):
+    def __buffer__(self, flags): return owned
+show("3 caller-owned view kept", lambda: (re.sub(b'a', lambda m: BOwned(b'x'), b'a'), owned == b'x'))
+views_rel = []
+class BRel(bytearray):
+    def __buffer__(self, flags):
+        if views_rel:
+            try: views_rel[0].release()
+            except BufferError: pass
+        views_rel.append(memoryview(b'x'))
+        return views_rel[-1]
+show("3 export released during acquisition", lambda: re.sub(b'a', lambda m: BRel(b'x'), b'aa'))

@@ -840,15 +840,17 @@ const ownBuffer = (repl: any): boolean => {
 // (one export through __buffer__(flags), its bytes copied, as PyObject_GetBuffer: flags 0 a contiguous buffer only
 // (else BufferError, the view refused and never released, as slot_bf_getbuffer), 284 (PyBUF_FULL_RO) a strided one
 // too; the view given back by its release, PyBuffer_Release, when the caller is done with it)
-// (the bytes read through the view when asked, read(): a join acquires every export first and reads them after, so
+// (the bytes read from the export's memory when asked, read(): a join acquires every export first and reads them after, so
 // an export whose memory a later one changes is read as it is then, as CPython's join reads its buffers)
 function acquireExport(repl: any, flags: number): { read: () => Uint8Array; release: () => void } {
   const view = O.lookupSpecial(repl, "__buffer__")(repl, flags);
   if (typeOf(view) !== T.memoryview) raise(T.TypeError, "__buffer__ returned non-memoryview object");
   const b = flags === 0 ? O.bufferViewOf(view) : O.bufferOf(view);
   if (b === undefined) raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
+  // (the export's memory kept as acquired, as a Py_buffer holds it: read when asked, its contents then, even if the
+  // memoryview object itself was released meanwhile)
   return {
-    read: () => (flags === 0 ? O.bufferViewOf(view) : O.bufferOf(view))!.slice(),
+    read: () => b.slice(),
     release: () => releaseExport(repl, view),
   };
 }

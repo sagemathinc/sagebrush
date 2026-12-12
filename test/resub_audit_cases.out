@@ -20,3 +20,5 @@ ok ('ba', ('aaaa', 2))
 3 refused simple export not released (b'aceace', [0, 284, 'release'])
 3 shared mutable exports b'22'
 3 bytearray release (False, 'operation forbidden on released memoryview object')
+3 caller-owned view kept (b'x', True)
+3 export released during acquisition b'xx'
