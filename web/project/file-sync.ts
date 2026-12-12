@@ -86,6 +86,8 @@ export class FakeFileSync implements FileSync {
   private ino = 0;
   readonly calls: Record<string, number> = {};
   readonly trashed: string[] = [];
+  /** (tests) the SHA-256 it reports: a test on a clock of its own gives one that settles with the promises it drains */
+  hash: (b: Uint8Array) => Promise<string> = sha256Of;
 
   private count(op: string) {
     this.calls[op] = (this.calls[op] ?? 0) + 1;
@@ -153,15 +155,15 @@ export class FakeFileSync implements FileSync {
     const p = norm(path);
     const f = this.files.get(p);
     if (!f) throw new FileSyncError("NOT_FOUND", `${p}: ${this.isDir(p) ? "a folder, not a file" : "no such file"}`);
-    return { bytes: f.bytes.slice(), version: `v${f.n}`, sha256: await sha256Of(f.bytes) };
+    return { bytes: f.bytes.slice(), version: `v${f.n}`, sha256: await this.hash(f.bytes) };
   }
   async writeIfUnchanged(path: string, bytes: Uint8Array, baseSha: string): Promise<Written> {
     this.count("writeIfUnchanged");
     const p = norm(path);
     const f = this.files.get(p);
-    if (!f || (await sha256Of(f.bytes)) !== baseSha) throw new FileSyncError("CONFLICT", `${p}: changed elsewhere`, f ? `v${f.n}` : undefined);
+    if (!f || (await this.hash(f.bytes)) !== baseSha) throw new FileSyncError("CONFLICT", `${p}: changed elsewhere`, f ? `v${f.n}` : undefined);
     this.files.set(p, { bytes: bytes.slice(), n: ++this.n, ino: f.ino });
-    return { version: `v${this.n}`, sha256: await sha256Of(bytes) };
+    return { version: `v${this.n}`, sha256: await this.hash(bytes) };
   }
   async create(path: string, bytes: Uint8Array): Promise<Written> {
     this.count("create");
@@ -169,7 +171,7 @@ export class FakeFileSync implements FileSync {
     if (this.files.has(p) || this.isDir(p)) throw new FileSyncError("EEXIST", `${p}: already exists`);
     if (!this.isDir(parentOf(p))) throw new FileSyncError("NOT_FOUND", `${parentOf(p)}: no such folder (no parent folders are made)`);
     this.files.set(p, { bytes: bytes.slice(), n: ++this.n, ino: ++this.ino });
-    return { version: `v${this.n}`, sha256: await sha256Of(bytes) };
+    return { version: `v${this.n}`, sha256: await this.hash(bytes) };
   }
   // (ifVersion: the source a regular file of that version, else CONFLICT with its version or null)
   private ifVersion(p: string, opts?: { ifVersion?: string }) {
