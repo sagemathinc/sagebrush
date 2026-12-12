@@ -209,3 +209,12 @@ test("B1370 train #5, #6: a setext title may open with inline HTML; an underline
     assert.match(one(`- (sec)=\n  Some text\n${under}\n\n{ref}\`sec\`\n`).html, /<span class="myst-ref-other">sec<\/span>/, under);
   assert.deepEqual(refs(one("- (sec)=\n  Some text\n  ---\n\n{ref}`sec`\n").html), ["Some text"]);
 });
+
+const plain = (html: string) => refs(html).map((r) => r.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"));
+test("B1370 train: inline tags leave math and code spans alone in titles", () => {
+  assert.deepEqual(plain(one("(m)=\n## Why $x<y \\implies -x>-y$\n\n{ref}`m`\n").html), ["Why $x<y \\implies -x>-y$"]);
+  assert.deepEqual(plain(one("(m)=\n## Type `List<T>` and $$a<b>c$$\n\n{ref}`m`\n").html), ["Type List<T> and $$a<b>c$$"]);
+  assert.deepEqual(plain(one("(m)=\nWhy $a<b>c$ and <em>this</em>\n---\n\n{ref}`m`\n").html), ["Why $a<b>c$ and this"]);
+  assert.deepEqual(plain(one("(m)=\n## Use ``List<T>`` or `a`, <span title=\"x > y\">example</span>\n\n{ref}`m`\n").html), ["Use List<T> or a, example"]);
+  assert.deepEqual(plain(one("(m)=\n## Costs $5, or $10 <b>now</b>\n\n{ref}`m`\n").html), ["Costs $5, or $10 now"]);
+});

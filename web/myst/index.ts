@@ -108,17 +108,41 @@ export function yamlText(v: string): string {
 const unquote = yamlText;
 /** A caption or a title as a reader sees it: its Markdown (links, code, emphasis) read as text, its lines one.
  * Linear: no regex that backtracks. */
+// code spans as CommonMark reads them: a run of n backticks opens one, closed by the next run of exactly n (``List<T>``);
+// each set aside as a placeholder, one space trimmed from both ends; a run with no match stays. Linear: per length, a
+// pointer into its runs only moves forward.
+function codeSpans(s: string, code: string[]): string {
+  const runs = [...s.matchAll(/`+/g)].map((m) => ({ at: m.index!, n: m[0].length }));
+  const byLen = new Map<number, number[]>(), ptr = new Map<number, number>();
+  runs.forEach((r, i) => { if (!byLen.has(r.n)) byLen.set(r.n, []); byLen.get(r.n)!.push(i); });
+  let out = "", from = 0;
+  for (let i = 0; i < runs.length; i++) {
+    const r = runs[i], list = byLen.get(r.n)!;
+    let p = ptr.get(r.n) ?? 0;
+    while (p < list.length && list[p] <= i) p++;
+    ptr.set(r.n, p);
+    if (p === list.length) continue;
+    const j = list[p], c = s.slice(r.at + r.n, runs[j].at);
+    out += s.slice(from, r.at) + `\u0000${code.push(/^ .*[^ ].* $/s.test(c) ? c.slice(1, -1) : c) - 1}\u0000`;
+    from = runs[j].at + r.n;
+    i = j;
+  }
+  return out + s.slice(from);
+}
 export function inlineText(s: string): string {
   // (code spans, `...`, kept as written: set aside as placeholders (\u0000 n \u0000) while the Markdown around them,
   // emphasis around a code span included, is read, then put back, their backticks dropped)
   const code: string[] = [];
-  const t = s.replace(/\u0000/g, "").replace(/\s+/g, " ").trim().replace(/`([^`]*)`/g, (_, c: string) => `\u0000${code.push(c) - 1}\u0000`)
+  const t = codeSpans(s.replace(/\u0000/g, "").replace(/\s+/g, " ").trim(), code)
+    // (math, $...$ or $$...$$, likewise kept as written, dollars included: "$x<y$" is no tag, "$a*b*c$" no emphasis)
+    .replace(/\$\$[^$]+\$\$|\$(?![\s$])[^$]*?[^\s\\$]\$|\$[^\s$]\$/g, (m) => `\u0000${code.push(m) - 1}\u0000`)
     // (a link or picture: its text; brackets inside it end the try at once; its address may hold one level of
     // parentheses)
     .replace(/!?\[([^[\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, "$1")
     .replace(/`+/g, "")
     // (an inline HTML tag, "<em>", "</span>", "<br/>": dropped, its text kept)
-    .replace(/<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>/g, "")
+    // (a quoted attribute may hold ">", not "<", so each try ends at the next "<")
+    .replace(/<\/?[A-Za-z][A-Za-z0-9-]*(?:\s(?:[^<>"']|"[^"<]*"|'[^'<]*')*)?\/?>/g, "")
     // (emphasis: a run of * or _ opening a word, closed by the same run ending one; a lone * ("C* overview",
     // "*nix"), an _ inside a word (snake_case) stay; its text holds no * or _, so each try ends at the next one)
     .replace(/(^|[\s\p{P}])(\*{1,3}|_{1,3})(?=\S)([^*_]*?\S)\2(?=$|[\s\p{P}])/gu, "$1$3");
