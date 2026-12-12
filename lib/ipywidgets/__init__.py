@@ -210,15 +210,29 @@ class FloatSlider(IntSlider):
 
 
 class IntRangeSlider(IntSlider):
+    _cast = int
+
     def __init__(self, value=(25, 75), min=0, max=100, step=1, description="", **kw):
-        _Widget.__init__(self, tuple(value), description)
+        # (as ipywidgets: the numbers made the slider's type first, as its CInt and CFloat ("2" is 2), max at least
+        # min, and each end clipped to them)
+        cast = type(self)._cast
+        value, min, max = tuple(cast(v) for v in value), cast(min), cast(max)
+        max = max if max >= min else min
+        _Widget.__init__(self, tuple(min if v < min else max if v > max else v for v in value), description)
         self.min, self.max, self.step = min, max, step
 
     def _control(self):
-        return _interact._RangeSlider(self.min, self.max, self.step, self.value, label=self.description or None)
+        # (an IntRangeSlider's numbers are ints, as ipywidgets' CInt: step=1.5 is 1, Decimal ends exact)
+        return _interact._RangeSlider(int(self.min), int(self.max), int(self.step), tuple(int(v) for v in self.value),
+                                      label=self.description or None)
 
 
-FloatRangeSlider = IntRangeSlider
+class FloatRangeSlider(IntRangeSlider):
+    _cast = float
+
+    def _control(self):
+        return _interact._RangeSlider(float(self.min), float(self.max), float(self.step), tuple(float(v) for v in self.value),
+                                      label=self.description or None)
 
 
 class Dropdown(_Widget):
