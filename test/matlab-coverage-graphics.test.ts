@@ -94,6 +94,12 @@ test("graphics, train review: new lines take LineStyleOrder, an empty order is r
     "figure; a = subplot(1,2,1); plot(10:20,1:11); b = subplot(1,2,2); plot(30:40,1:11); linkaxes([a b],'x'); xlim(a,[0 100]); xlim(a,'auto'); disp([a.XLim b.XLim])",
     // (a 3-D surface linked with a 2-D line: the same limits whichever axes is asked, TESTS on #8833)
     "figure; a = subplot(1,2,1); surf([1.1 1.9;1.1 1.9],[0 0;1 1],[1 2;3 4]); b = subplot(1,2,2); plot([0.23 0.77],[1 2]); linkaxes([a b],'x'); xlim(a,'auto'); disp(isequal(a.XLim, b.XLim, xlim(b)))",
+    // (cla restarts the line styles and cla reset the order itself; linear and log scales mixed in a link group get
+    // the same automatic limits either way round, Codex check on #8833)
+    "figure; ax = axes; hold on; ax.LineStyleOrder = {'--o'}; plot(1:3); cla reset; h = plot(4:6); disp({h.LineStyle, h.Marker})",
+    "figure; ax = axes; hold on; ax.ColorOrder = [1 0 0]; ax.LineStyleOrder = {'-',':'}; plot(1:3); cla; h = plot(4:6); disp(h.LineStyle)",
+    "figure; a = subplot(1,2,1); plot(10:40,10:40); b = subplot(1,2,2); semilogx(10:40,10:40); linkaxes([a b],'x'); xlim(a,[10 40]); xlim(a,'auto'); disp([isequal(xlim(a), xlim(b)) isequal(b.XLim, a.XLim)])",
+    "figure; a = subplot(1,2,1); semilogx(10:40,10:40); b = subplot(1,2,2); plot(10:40,10:40); linkaxes([a b],'x'); xlim(b,'auto'); disp(isequal(xlim(a), xlim(b)))",
     "for v = {[2 4; 5 8], 1, 2.5, 0}, try, peaks(v{1}); disp('accepted'), catch e, disp(e.message), end, end",
     "disp([size(peaks(2)) size(peaks([1;2;3]))])",
   ].join("\n"))).map((l) => l.trim()).filter((l) => !l.startsWith("Figure with"));
@@ -104,6 +110,7 @@ test("graphics, train review: new lines take LineStyleOrder, an empty order is r
     "0   0",
     "10    40    10    40",
     "1",
+    "{'-'}    {'none'}", "-", "1   1", "1",
     bad, bad, bad, bad,
     "2     2     3     3",
   ], out.join("\n"));
