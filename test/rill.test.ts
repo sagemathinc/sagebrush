@@ -541,6 +541,51 @@ test("print(max =) of a named matrix it doesn't shorten prints the matrix and it
   assert.match(short.stderr, /print\(max =\) of this kind of value/);
 });
 
+test("matrix() and array() keep dimnames of only NULL or empty parts, so they take precedence in arithmetic (#5039)", () => {
+  // (R 4.5.3: a dimnames list of one or more parts is kept even when every part is NULL or empty, and the first
+  // operand's dimnames win; only an empty list() gives none, so the second operand's names show)
+  const named = 'matrix(1:4, 2, dimnames = list(NULL, c("x", "y")))';
+  const unnamed = "     [,1] [,2]\n[1,]    2    6\n[2,]    4    8\n";
+  for (const first of [
+    "matrix(1:4, 2, dimnames = list(NULL, NULL))",
+    "matrix(1:4, 2, dimnames = list(NULL))",
+    "matrix(1:4, 2, dimnames = list(character(0), NULL))",
+    "array(1:4, c(2, 2), dimnames = list(NULL, NULL))",
+    "array(1:4, c(2, 2), dimnames = list(NULL))",
+    "array(1:4, c(2, 2), dimnames = list(character(0), character(0)))",
+  ]) {
+    assert.deepEqual(rill(first + " + " + named, ROOT), { stdout: unnamed, stderr: "", status: 0 }, first);
+  }
+  for (const first of ["matrix(1:4, 2)", "matrix(1:4, 2, dimnames = list())", "array(1:4, c(2, 2), dimnames = list())"]) {
+    assert.deepEqual(rill(first + " + " + named, ROOT), { stdout: "     x y\n[1,] 2 6\n[2,] 4 8\n", stderr: "", status: 0 }, first);
+  }
+  // (the named operand first keeps its names; a comparison and three extents follow the same rule)
+  assert.deepEqual(rill('matrix(1:4, 2, dimnames = list(c("r", "s"), c("x", "y"))) - matrix(1:4, 2, dimnames = list(NULL, NULL))', ROOT),
+    { stdout: "  x y\nr 0 0\ns 0 0\n", stderr: "", status: 0 });
+  assert.deepEqual(rill('matrix(1:4, 2, dimnames = list(NULL, NULL)) == ' + named, ROOT),
+    { stdout: "     [,1] [,2]\n[1,] TRUE TRUE\n[2,] TRUE TRUE\n", stderr: "", status: 0 });
+  assert.deepEqual(rill("array(1:8, c(2, 2, 2), dimnames = list(NULL)) * array(1:8, c(2, 2, 2), dimnames = list(c('a', 'b'), NULL, NULL))", ROOT),
+    { stdout: ", , 1\n\n     [,1] [,2]\n[1,]    1    9\n[2,]    4   16\n\n, , 2\n\n     [,1] [,2]\n[1,]   25   49\n[2,]   36   64\n\n", stderr: "", status: 0 });
+  // (the attribute itself; t() and apply() across both margins keep it, and an empty list() part is NULL, R 4.5.3)
+  const nulls = "[[1]]\nNULL\n\n[[2]]\nNULL\n\n";
+  const x = "x <- matrix(1:4, 2, dimnames = list(NULL)); ";
+  for (const expr of [
+    "matrix(1:4, 2, dimnames = list(NULL, NULL))", "array(1:4, c(2, 2), dimnames = list(NULL))", "t(x)", "t(t(x))",
+    "t(matrix(integer(0), 0, 2, dimnames = list(NULL)))", "apply(x, c(1, 2), function(v) v)", "apply(x, c(2, 1), function(v) v * 1.5)",
+    "apply(x, c(1, 2), function(v) v, simplify = FALSE)", "matrix(1:4, 2, dimnames = list(list()))",
+    "matrix(1:4, 2, dimnames = list(list(), list()))", "array(1:4, c(2, 2), dimnames = list(list()))",
+  ]) {
+    assert.deepEqual(rill(x + 'attr(' + expr + ', "dimnames")', ROOT), { stdout: nulls, stderr: "", status: 0 }, expr);
+  }
+  for (const expr of ["matrix(1:4, 2, dimnames = list())", "t(matrix(1:4, 2))", "t(1:3)", "apply(matrix(1:4, 2), c(1, 2), function(v) v)", "crossprod(x)", "x %*% x"]) {
+    assert.deepEqual(rill(x + 'attr(' + expr + ', "dimnames")', ROOT), { stdout: "NULL\n", stderr: "", status: 0 }, expr);
+  }
+  assert.deepEqual(rill(x + "t(x) + " + named, ROOT), { stdout: "     [,1] [,2]\n[1,]    2    5\n[2,]    5    8\n", stderr: "", status: 0 });
+  assert.deepEqual(rill(x + "apply(x, c(1, 2), function(v) v) + " + named, ROOT), { stdout: unnamed, stderr: "", status: 0 });
+  assert.deepEqual(rill('attr(matrix(1:4, 2, dimnames = list(list(), c("x", "y"))), "dimnames")', ROOT),
+    { stdout: '[[1]]\nNULL\n\n[[2]]\n[1] "x" "y"\n\n', stderr: "", status: 0 });
+});
+
 // A two-way table's gap padding is reserved for the rows and columns max lets through, not every cell
 // (default SMALL_BYTES, no memory figure): print.gap = 57 over 20000 x 2 cells, with and without max = 1000.
 test("§8.5: a table print's gap padding is reserved for the cells max shows", () => {

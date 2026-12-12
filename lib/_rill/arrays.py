@@ -102,8 +102,8 @@ def _dimnames(dn, dims, call):
         raise NotSupported("array(dimnames =) longer than dim")
     entries = []
     for k, d in enumerate(list(dn.data) + [NULL] * (len(dims) - len(dn.data))):
-        if d is NULL or isinstance(d, RVector) and not d.data:
-            # (an empty entry is NULL: array(1:4, c(2, 2), dimnames = list(character(0), NULL)))
+        if d is NULL or isinstance(d, (RVector, RList)) and not d.data:
+            # (an empty entry is NULL: array(1:4, c(2, 2), dimnames = list(character(0), NULL)), list() too)
             entries.append(NULL)
             continue
         if not isinstance(d, RVector) or d.attrs or d.type not in ("character", "integer", "double", "logical"):
@@ -115,7 +115,9 @@ def _dimnames(dn, dims, call):
         else:
             from .base import coerce
             entries.append(RVector("character", coerce(d, "character")))
-    if all(e is NULL for e in entries):
+    # (a list of NULL or empty parts is kept, R 4.5.3: array(1:4, c(2, 2), dimnames = list(NULL)) has dimnames
+    # list(NULL, NULL); only an empty list() gives none)
+    if not entries or not dn.data:
         return None
     return RList(entries)
 
