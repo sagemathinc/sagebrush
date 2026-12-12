@@ -562,5 +562,52 @@ function attachWith(fs, store, o = {}) {
   ok(dec(fs.get("/course/hw1/target.txt") ?? enc("")) === "draft" && dec(fs.get("/course/hw1/source.txt") ?? enc("")) === "source" && store.all().length === 0, "…the replay saves the draft first, and the rename finds the path taken: both files kept");
 }
 
+// 11. A stored draft is never dropped unless replayed or offered, whatever the order of the page's scan and a write:
+//     scan first, the append keeps the draft's bytes; write first (the scan held past the gate), the draft is offered
+for (const order of ["scan first", "write first"]) {
+  const fs = new FakeFileSync();
+  fs.put("/course/hw1/log.txt", "0");
+  const base = (await fs.read("course/hw1/log.txt")).sha256;
+  const inner = memoryDrafts();
+  await inner.put({ projectId: "P1", accountId: "A1", path: "/course/hw1/log.txt", p: "/course/hw1/log.txt", bytes: enc("0A"), base, at: Date.now(), id: "older-page" });
+  let listGo;
+  const listHeld = new Promise((r) => (listGo = r));
+  const store = { ...inner, list: async (...x) => { await listHeld; return inner.list(...x); }, all: inner.all };
+  const t = attachWith(fs, store);
+  if (order === "scan first") listGo();
+  const seen = await t.readText("/course/hw1/log.txt");
+  await t.writeText("/course/hw1/log.txt", seen + "B");
+  listGo();
+  await t.a.replayed;
+  await t.a.settle();
+  await sleep(20);
+  const saved = dec(fs.get("/course/hw1/log.txt"));
+  const offered = t.events.lost.map(([, b]) => b);
+  ok(saved === "0AB" || offered.includes("0A"), `${order}: the stored draft is kept in what's saved or offered, never dropped unseen (saved ${saved}, offered ${JSON.stringify(offered)})`);
+  if (order === "scan first") ok(saved === "0AB" && offered.length === 0, "…scan first: the append keeps the draft's bytes, nothing offered");
+}
+
+// 12. A replay the project couldn't take (a lapsed sign-in), then a write to that path after reconnecting in place:
+//     the kept draft is offered, not erased under the new write
+{
+  const fs = new FakeFileSync();
+  fs.put("/course/hw1/log.txt", "0");
+  const base = (await fs.read("course/hw1/log.txt")).sha256;
+  const wiu = fs.writeIfUnchanged.bind(fs);
+  let lapsed = true;
+  fs.writeIfUnchanged = async (...x) => { if (lapsed) throw { code: "AUTH_LAPSED", reason: "SID_DEAD" }; return wiu(...x); };
+  const store = memoryDrafts();
+  await store.put({ projectId: "P1", accountId: "A1", path: "/course/hw1/log.txt", p: "/course/hw1/log.txt", bytes: enc("0A"), base, at: Date.now(), id: "older-page" });
+  const t = attachWith(fs, store);
+  await t.a.replayed;
+  ok(store.all().length === 1 && t.events.lost.length === 0, "(a replay refused as lapsed: the draft kept, nothing offered yet)");
+  lapsed = false;
+  const seen = await t.readText("/course/hw1/log.txt");
+  await t.writeText("/course/hw1/log.txt", seen + "B");
+  await t.a.settle();
+  await sleep(20);
+  ok(JSON.stringify(t.events.lost.map(([, b]) => b)) === JSON.stringify(["0A"]), `…a write over its path after reconnecting offers the kept draft's bytes (offered ${JSON.stringify(t.events.lost.map(([, b]) => b))}, saved ${dec(fs.get("/course/hw1/log.txt"))})`);
+}
+
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);

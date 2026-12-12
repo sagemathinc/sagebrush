@@ -16,7 +16,9 @@ import { fileHandler } from "../shell/file-channel";
 import { writeAnswer, RELAY_STATUS } from "../file-relay";
 import { projectPort } from "./project-port";
 import { FileSyncError, type FileSync } from "./file-sync";
-import { MAX_AGE_MS, withDraftLock, holdDraftLock, isSigningOut, type DraftStore, type DraftKey } from "./drafts";
+import { MAX_AGE_MS, withDraftLock, holdDraftLock, isSigningOut, type Draft, type DraftStore, type DraftKey } from "./drafts";
+
+const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 // (how long a write waits for this browser to keep it before it is answered anyway (project-port.ts): then said)
 const KEEP_MS = 2000;
@@ -137,7 +139,13 @@ export function attachProjectFiles(
       // (not kept within KEEP_MS while still pending: said now, as Python's write is answered then)
       const slow = setTimeout(() => { if (!settled && port.isPending(pp)) o.unkept?.(p); }, KEEP_MS);
       return inOrder(pp, async () => {
-        const kept = await dr.store.put({ projectId: dr.projectId, accountId: dr.accountId, path: pp, p, bytes, base, at: (dr.now ?? Date.now)(), id });
+        // (the record this write displaces, seen in the put's own transaction: one this page didn't store (another
+        // page's, an earlier page's not yet replayed, or one this page let go of) is offered, never dropped unseen)
+        const own = keptId.get(pp);
+        let prev: Draft | null = null;
+        const kept = await dr.store.put({ projectId: dr.projectId, accountId: dr.accountId, path: pp, p, bytes, base, at: (dr.now ?? Date.now)(), id }, undefined, (x) => { prev = x; });
+        const shown = prev as Draft | null;
+        if (shown && (own === undefined || (own !== ANY && shown.id !== own)) && !sameBytes(shown.bytes, bytes) && !isSigningOut()) o.lost?.(shown.p, shown.bytes);
         settled = true;
         clearTimeout(slow);
         if (mine.get(pp) !== id) {

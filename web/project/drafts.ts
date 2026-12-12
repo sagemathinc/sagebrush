@@ -34,8 +34,9 @@ export type DraftKey = [projectId: string, accountId: string, path: string];
 
 export interface DraftStore {
   /** kept (true), or not (false: quota, private mode, blocked): the caller says so; with `ifId`, written only if the
-   * record at its path is still the one with that id (false otherwise: another tab kept one there since) */
-  put(d: Draft, ifId?: string): Promise<boolean>;
+   * record at its path is still the one with that id (false otherwise: another tab kept one there since);
+   * `displaced` is told, in the same transaction, the record the put replaced (null: none) */
+  put(d: Draft, ifId?: string, displaced?: (prev: Draft | null) => void): Promise<boolean>;
   /** the record at `k`, only if it is still the one with this id (none given: whatever is there) */
   del(k: DraftKey, id?: string): Promise<void>;
   list(projectId: string, accountId: string): Promise<Draft[]>;
@@ -84,16 +85,21 @@ export function browserDrafts(): DraftStore {
     };
   });
   return {
-    async put(d, ifId) {
+    async put(d, ifId, displaced) {
       if (signingOut) return true;
       try {
-        let wrote = true;
+        let wrote = true, prev: Draft | null = null;
         await tx("readwrite", (s) => {
-          if (ifId === undefined) return s.put(d);
+          if (ifId === undefined && !displaced) return s.put(d);
           // (read and written in one transaction: another tab's put at this path can't come between)
           const g = s.get([d.projectId, d.accountId, d.path]);
-          g.onsuccess = () => { if (draftOf(g.result)?.id === ifId) s.put(d); else wrote = false; };
+          g.onsuccess = () => {
+            prev = draftOf(g.result);
+            if (ifId === undefined || prev?.id === ifId) s.put(d);
+            else wrote = false;
+          };
         });
+        if (wrote) displaced?.(prev);
         return wrote;
       } catch {
         return false;
@@ -130,12 +136,14 @@ export function memoryDrafts(o: { durable?: boolean } = {}): DraftStore & { all(
   const self = {
     failPut: o.durable === false,
     all: () => [...m.values()],
-    async put(d: Draft, ifId?: string) {
+    async put(d: Draft, ifId?: string, displaced?: (prev: Draft | null) => void) {
       if (signingOut) return true;
       if (self.failPut) return false;
       const k = key([d.projectId, d.accountId, d.path]);
       if (ifId !== undefined && m.get(k)?.id !== ifId) return false;
+      const prev = m.get(k) ?? null;
       m.set(k, { ...d, bytes: d.bytes.slice() });
+      displaced?.(prev);
       return true;
     },
     async del(k: DraftKey, id?: string) {
