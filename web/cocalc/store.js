@@ -189,7 +189,8 @@ export class CocalcProjectStore {
       const recovery = await this.drafts.observedRead(sha ?? null, at, current);
       const drafts = opening ? await this.drafts.offers(this.isLive) : [];
       if (this.stale(epoch)) return;
-      if (recovery.length || drafts.length) for (const cb of [...this.offerListeners]) cb({ drafts, recovery });
+      // (every read, offers or none: what it confirmed leaves the page's kept list, web/cocalc/entry-writes.js)
+      for (const cb of [...this.offerListeners]) cb({ drafts, recovery });
     } catch {}
   }
 

@@ -1197,6 +1197,9 @@ export function noKeywords(f: any): any {
 export const objectSetattr = noKeywords(pyfn(function __setattr__(o: any, name: string, v: any) {
   slotArgs("__setattr__", "object", arguments, 2);
   notForType(o, "__setattr__");
+  // (a str subclass keeping str's __hash__ and __eq__ names the attribute its value spells, as CPython's lookup by it
+  // finds; a str subclass with its own is still refused, as before)
+  if (typeof name !== "string" && (name as any) instanceof StrLayout && typeof primitiveKey(name) === "string") name = primitiveKey(name);
   if (typeof name !== "string") raise(T.TypeError, `attribute name must be string, not '${typeName(name)}'`);
   genericSetattr(o, name, v, typeOf(o));
   return null;
@@ -1409,7 +1412,9 @@ export function builtinKind(o: any): number {
     case "bigint":
       return BK_INT;
     case "object":
-      if (Array.isArray(o)) return (o as any).$t === true ? BK_TUPLE : BK_LIST;
+      // (an exact list or tuple only: a Python subclass's instance, its class in $cls, has its own methods, so a call
+      // site that cached list's never takes it for one)
+      if (Array.isArray(o) && (o as any).$cls === undefined) return (o as any).$t === true ? BK_TUPLE : BK_LIST;
   }
   return 0;
 }

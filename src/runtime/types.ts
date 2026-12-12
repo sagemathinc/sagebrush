@@ -1422,9 +1422,37 @@ exc("SystemExit", BaseException, (c) => {
 exc("KeyboardInterrupt", BaseException);
 exc("GeneratorExit", BaseException);
 exc("StopIteration", Exception, (c) => {
+  // (its value a field of the exception, as CPython's member descriptor: never an entry of the instance's __dict__,
+  // so `yield from` reads the stored value whatever the instance dict says)
   method(c, "__init__", (self: any, ...args: any[]) => {
     self.args = tuple(args);
-    self.value = args.length ? args[0] : null;
+    self.$value = args.length ? args[0] : null;
+    return null;
+  });
+  // (deleting it sets it to None, as CPython's T_OBJECT member does)
+  getset(c, "value", (o: any) => o.$value ?? null, (o: any, v: any) => void (o.$value = v), (o: any) => void (o.$value = null));
+  // (reduced as BaseException.__reduce__ reduces it: its type and args, then its instance dict when it has entries
+  // other than args; a copy or an unpickled one rebuilt by __init__, which sets its value from args, as CPython's)
+  method(c, "__reduce__", (self: any) => {
+    const state = new PyDict();
+    for (const [k, v] of instanceDict(self).$m) if (dictKeyOf(instanceDict(self), k) !== "args") dictSet(state, dictKeyOf(instanceDict(self), k), v);
+    return state.$m.size === 0 ? tuple([typeOf(self), self.args]) : tuple([typeOf(self), self.args, state]);
+  });
+  // (the state restored as BaseException.__setstate__ restores it: each entry set as an attribute, so a "value" entry
+  // reaches the value field through its descriptor, as CPython's; None nothing; anything else refused)
+  method(c, "__setstate__", (self: any, state: any) => {
+    if (state === null) return null;
+    if (!(state instanceof PyDict)) raise(T.TypeError, "state is not a dictionary");
+    for (const [k, v] of [...state.$m]) {
+      // (the key as an exact str, as PyObject_SetAttr takes a str subclass's value; any other is its TypeError)
+      const key = dictKeyOf(state, k);
+      const name = typeof key === "string" ? key : key instanceof StrLayout ? (key.$v as string) : raise(T.TypeError, `attribute name must be string, not '${typeName(key)}'`);
+      // (a class's own __setattr__ given the key itself, a str subclass's instance too, as PyObject_SetAttr passes it;
+      // the built-in store by its exact str)
+      const own = lookupType(typeOf(self), "__setattr__");
+      if (own !== undefined && own !== lookupType(T.BaseException, "__setattr__") && own !== lookupType(object, "__setattr__")) O.lookupSpecial(self, "__setattr__")(self, key, v);
+      else setattr(self, name, v);
+    }
     return null;
   });
 });
@@ -2910,6 +2938,21 @@ method(S, "__repr__", (s: string) => repr(s));
 method(S, "__format__", (s: string, spec: string) => formatNative(s, spec));
 method(S, "__iter__", (s: string) => O.iter(s));
 
+// A decimal field index is an exact Py_ssize_t, including Unicode decimal digits. A nondecimal field is a
+// string key instead. Keep the accumulator bounded even for a long run of digits (or leading zeros).
+function decimalFieldIndex(field: string): number | bigint | null {
+  if (!field) return null;
+  let value = 0n, seen = 0;
+  for (const ch of field) {
+    const digit = ndValue(ch);
+    if (digit < 0) return null;
+    if ((++seen & 1023) === 0) O.pollInterrupt();
+    value = value * 10n + BigInt(digit);
+    if (value > 0x7fffffffffffffffn) raise(T.ValueError, "Too many decimal digits in format string");
+  }
+  return O.normBig(value);
+}
+
 // str.format: "{0.attr[key]!r:>{width}}"
 export function strFormat(s: string, args: any[], kw: any): string | StrLayout {
   let out = "";
@@ -2925,12 +2968,15 @@ export function strFormat(s: string, args: any[], kw: any): string | StrLayout {
     if (first === "") {
       if (auto < 0) raise(T.ValueError, "cannot switch from manual field specification to automatic field numbering");
       first = auto++;
-    } else if (/^\d+$/.test(first)) {
-      if (auto > 0) raise(T.ValueError, "cannot switch from automatic field numbering to manual field specification");
-      auto = -1;
-      first = parseInt(first);
+    } else {
+      const index = decimalFieldIndex(first);
+      if (index !== null) {
+        if (auto > 0) raise(T.ValueError, "cannot switch from automatic field numbering to manual field specification");
+        auto = -1;
+        first = index;
+      }
     }
-    if (typeof first === "number") {
+    if (typeof first !== "string") {
       if (first >= args.length) raise(T.IndexError, `Replacement index ${first} out of range for positional args tuple`);
       v = args[first];
     } else if (kw instanceof Map) {
@@ -2947,7 +2993,7 @@ export function strFormat(s: string, args: any[], kw: any): string | StrLayout {
       }
       const b = /^\[([^\]]+)\]/.exec(rest);
       if (!b) raise(T.ValueError, "Only '.' or '[' may follow ']' in format field specifier");
-      v = O.getitem(v, /^\d+$/.test(b[1]) ? parseInt(b[1]) : b[1]);
+      v = O.getitem(v, decimalFieldIndex(b[1]) ?? b[1]);
       rest = rest.slice(b[0].length);
     }
     return v;
@@ -3207,7 +3253,7 @@ const seqOps = (cls: PyType, isTuple: boolean) => {
   method(cls, "__len__", (a: any[]) => a.length);
   method(cls, "__getitem__", (a: any[], k: any) => O.arrGet(a, k));
   method(cls, "__contains__", (a: any[], x: any) => O.arrContains(a, x));
-  method(cls, "__iter__", (a: any[]) => new O.ListIter(a));
+  method(cls, "__iter__", (a: any[]) => ((a as any).$t === true ? new O.TupleIter(a) : new O.ListIter(a)));
   method(cls, "__repr__", (a: any[]) => seqRepr(a));
   method(cls, "__mul__", (a: any[], n: any) => O.repeatArray(a, O.ssizeCount(n)));
   method(cls, "__rmul__", (a: any[], n: any) => O.repeatArray(a, O.ssizeCount(n)));
@@ -3890,6 +3936,11 @@ method(sliceType, "indices", (s: O.PySlice, n: any) => {
   return tuple(O.sliceLongIndices(s, len).map(O.normBig));
 });
 method(sliceType, "__repr__", (s: O.PySlice) => `slice(${repr(s.start)}, ${repr(s.stop)}, ${repr(s.step)})`);
+// (hashable and ordered as CPython 3.12+'s: by (start, stop, step), compared as tuples; the hash is slice_hash's)
+method(sliceType, "__hash__", (s: O.PySlice) => O.hashSliceOf([s.start, s.stop, s.step]));
+for (const [name, cmp] of [["__eq__", O.eq], ["__ne__", O.ne], ["__lt__", O.lt], ["__le__", O.le], ["__gt__", O.gt], ["__ge__", O.ge]] as const) {
+  method(sliceType, name, (s: O.PySlice, o: any) => (o instanceof O.PySlice ? cmp(tuple([s.start, s.stop, s.step]), tuple([o.start, o.stop, o.step])) : NotImplemented));
+}
 
 // ------------------------------------------------------------------ bytes, bytearray
 
@@ -4260,6 +4311,7 @@ function iteratorType(name: string, jsClass: any, call?: (...a: any[]) => any): 
   return iteratorClass;
 }
 iteratorType("list_iterator", O.ListIter);
+iteratorType("tuple_iterator", O.TupleIter);
 // (a range too long for doubles iterates as a range_iterator while it fits in a C long, as CPython's)
 bindClass(BigRangeIter, iteratorType("range_iterator", O.RangeIter));
 iteratorType("longrange_iterator", LongRangeIter);

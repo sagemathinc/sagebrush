@@ -15,6 +15,8 @@ import { prepare, MAX_OBJECTS, MAX_BYTES, MAX_FILE_BYTES, MAX_HTML_BYTES, DEFAUL
 import { R2, MAX_PREVIOUS_OBJECTS, MAX_PREVIOUS_RELEASES, ATTEMPTS } from '../../scripts/preview/r2.mjs';
 import { upload, UPLOAD_CONCURRENCY, RELEASE_TARBALL } from '../../scripts/preview/upload.mjs';
 import { readReleases, agentsReleases, RETIRED_RELEASES } from '../../scripts/preview/releases.mjs';
+import { readCredentials, parseCredentials, SECRET_PATH } from '../../scripts/preview/credentials.mjs';
+import { chmodSync } from 'node:fs';
 
 function bucket(entries) {
   const calls = [];
@@ -756,7 +758,7 @@ test('on any other preview a release tarball is an ordinary object: listed under
     assert.equal((await new R2(credentials, 'agents', undefined, undefined, { keepsReleases: true }).list()).length, MAX_PREVIOUS_OBJECTS + 1);
   } finally { globalThis.fetch = original; }
   const src = readFileSync(new URL('../../scripts/preview/publish.mjs', import.meta.url), 'utf8');
-  assert.match(src, /new R2\(credentials\(\), name, remoteSignal, undefined, \{ keepsReleases: releases !== undefined \}\)/, 'the publisher gives the room only to the publish that keeps releases (the agents host)');
+  assert.match(src, /new R2\(readCredentials\(\), name, remoteSignal, undefined, \{ keepsReleases: releases !== undefined \}\)/, 'the publisher gives the room only to the publish that keeps releases (the agents host)');
 });
 
 test('the publisher checks the agents host\'s releases, and only that host\'s', async () => {
@@ -981,5 +983,52 @@ test("the examples gallery is in a preview: built into the output with the site'
     assert.match(JSON.parse(out.files.get('.preview/headers/examples/index.html.json').bytes).csp, /frame-ancestors 'self'/);
     // (twice is refused: one rule for the gallery)
     assert.throws(() => execFileSync('bun', [join(import.meta.dirname, '..', '..', 'scripts', 'preview', 'examples.ts'), dir], { stdio: 'pipe' }));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("the publisher's R2 credential: the CoCalc project secret sagebrush-preview, a private regular file of this user's, three wanted KEY=value lines", () => {
+  assert.equal(SECRET_PATH, '/var/run/secrets/cocalc/sagebrush-preview');
+  const dir = mkdtempSync(join(tmpdir(), 'preview-cred-'));
+  try {
+    const acct = 'a'.repeat(32), key = 'B'.repeat(32), sec = 'c'.repeat(64), token = 'TOKENSECRET' + 'd'.repeat(29);
+    const good = { accountId: acct, accessKeyId: key, secretAccessKey: sec };
+    const text = (o = {}) => Object.entries({ token, access_key_id: key, secret_access_key: sec, s3_endpoint: `https://${acct}.r2.cloudflarestorage.com`, ...o })
+      .filter(([, v]) => v !== undefined).map(([k, v]) => `${k}=${v}`).join('\n') + '\n';
+    const put = (name, body, mode) => { const p = join(dir, name); writeFileSync(p, body); chmodSync(p, mode); return p; };
+    // (the secret's own shape: four lines, the token among them; a project secret's mode, 0400, and 0600)
+    assert.deepEqual(readCredentials(put('ro', text(), 0o400)), good);
+    assert.deepEqual(readCredentials(put('rw', text(), 0o600)), good);
+    // (the token is dropped at parse time: not in the result, whatever else is there)
+    assert.ok(!JSON.stringify(readCredentials(put('tok', text(), 0o400))).includes('TOKENSECRET'));
+    // (quoted values, comments, blank lines, a trailing slash on the endpoint, no token at all: still the three)
+    assert.deepEqual(parseCredentials(`# r2\n\naccess_key_id="${key}"\nsecret_access_key='${sec}'\ns3_endpoint=https://${acct}.r2.cloudflarestorage.com/\n`), good);
+    // (readable by others, or by the group: refused, and no value in the message)
+    for (const mode of [0o644, 0o440, 0o604]) {
+      assert.throws(() => readCredentials(put(`m${mode.toString(8)}`, text(), mode)), (e) => /mode 0400 or 0600/.test(e.message) && !e.message.includes(sec));
+    }
+    // (a link, even to a good file; missing; a folder; too big)
+    symlinkSync(put('target', text(), 0o400), join(dir, 'link'));
+    assert.throws(() => readCredentials(join(dir, 'link')), /can't be opened \(ELOOP\)/);
+    assert.throws(() => readCredentials(join(dir, 'none')), /can't be opened \(ENOENT\)/);
+    mkdirSync(join(dir, 'folder'));
+    assert.throws(() => readCredentials(join(dir, 'folder')), /regular file/);
+    assert.throws(() => readCredentials(put('big', 'x'.repeat(16385), 0o400)), /at most 16 KiB/);
+    // (each refusal names its rule, and never carries a value: not the secret, not the token, not the line)
+    const clean = (re) => (e) => re.test(e.message) && !e.message.includes(sec) && !e.message.includes('TOKENSECRET') && !e.message.includes(key);
+    for (const [name, body, re] of [
+      ['json', JSON.stringify(good), /line 1 is not KEY=value/],
+      ['junk', `token=${token}\n${sec}\n`, /line 2 is not KEY=value/],
+      ['dup', text() + `access_key_id=${key}\n`, /gives access_key_id twice/],
+      ['duptoken', text() + `token=${token}\n`, /gives token twice/],
+      ['noid', text({ access_key_id: undefined }), /has no access_key_id/],
+      ['nosecret', text({ secret_access_key: undefined }), /has no secret_access_key/],
+      ['noendpoint', text({ s3_endpoint: undefined }), /has no s3_endpoint/],
+      ['shortid', text({ access_key_id: 'B'.repeat(31) }), /access_key_id must be 32 hex/],
+      ['shortsec', text({ secret_access_key: 'c'.repeat(63) }), /secret_access_key must be 64 hex/],
+      ['http', text({ s3_endpoint: `http://${acct}.r2.cloudflarestorage.com` }), /s3_endpoint must be/],
+      ['otherhost', text({ s3_endpoint: `https://${acct}.r2.cloudflarestorage.com.evil.test` }), /s3_endpoint must be/],
+      ['upperacct', text({ s3_endpoint: `https://${'A'.repeat(32)}.r2.cloudflarestorage.com` }), /s3_endpoint must be/],
+      ['path', text({ s3_endpoint: `https://${acct}.r2.cloudflarestorage.com/x` }), /s3_endpoint must be/],
+    ]) assert.throws(() => readCredentials(put(name, body, 0o400)), clean(re), name);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

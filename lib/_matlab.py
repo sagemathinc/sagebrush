@@ -3040,6 +3040,9 @@ def field_cs(obj, name, ctx=None):
         if name in ("identifier", "message", "stack", "cause"):
             v = getattr(obj, name)
             return [Char(v) if type(v) is str else v]
+        if name == "Correction":
+            # (listed by properties; no error here suggests a fix, so it is empty)
+            return [np.zeros((0, 0))]
         raise _err("Unrecognized property \"%s\" for class \"MException\"." % name)
     if isinstance(obj, Undef):
         raise _undefined(obj.name)
@@ -4151,12 +4154,25 @@ def _numeric_blocks(v):
     return head, body
 
 
-def _hex_double(x, single=False):
-    """a value's bits in hex (MATLAB's NaN, as its own constant, has the sign bit set)"""
+def _nan_payload(x, single=False):
+    """whether a NaN carries a payload (fraction bits beyond the quiet bit): one read from a file or made by typecast,
+    whose bits are kept and shown as they are; a NaN without one is the NaN constant, whatever its sign bit here"""
     import struct as _struct
-    if x != x:
+    if single:
+        return bool(_struct.unpack(">I", _struct.pack(">f", x))[0] & 0x003FFFFF)
+    return bool(_struct.unpack(">Q", _struct.pack(">d", x))[0] & 0x0007FFFFFFFFFFFF)
+
+
+def _hex_double(x, single=False):
+    """a value's bits in hex (MATLAB's NaN, as its own constant, has the sign bit set); x may be the stored element
+    itself (a numpy float32 or float64), whose bits are read as they are: a single's signaling NaN read from a file
+    keeps its quiet bit clear, which a Python float would set (Codex train review on #12160)"""
+    import struct as _struct
+    if x != x and not _nan_payload(float(x), single):
         return "fff80000"[:8] if single else "fff8000000000000"
     if single:
+        if isinstance(x, np.float32):
+            return "%08x" % int.from_bytes(x.tobytes(), "little")
         return _struct.pack(">f", x).hex()
     return _struct.pack(">d", x).hex()
 
@@ -4231,7 +4247,9 @@ def _alt_blocks(M, a, cls, scalar, rows, cols):
         if cplx:
             texts = [["   %s   %si" % (_hex_double(float(R[i, j]), single), _hex_double(float(I[i, j]), single)) for i in range(rows)] for j in range(cols)]
             return _matrix_rows(texts, len(texts[0][0]) if rows and cols else 0, rows, cols)
-        texts = [[_hex_double(float(R[i, j]), single) for i in range(rows)] for j in range(cols)]
+        # (a single's elements as stored, float32, not R's doubles, which quiet a signaling NaN)
+        S = M if single and M.dtype == np.float32 else R
+        texts = [[_hex_double(S[i, j] if S is M else float(R[i, j]), single) for i in range(rows)] for j in range(cols)]
         return _matrix_rows(texts, (8 if single else 16) + 3, rows, cols)
     if mode == "bank":
         # (two decimals, a complex number's real part alone; 0 itself as 0)
@@ -7821,6 +7839,18 @@ def flip_(x, dim=None):
 @_bs("rot90")
 def rot90_(x, k=1.0):
     k = _int_arg(k) % 4
+    if len(_dims(x)) > 2 and type(x) in (Cell, Struct, StrArr, ObjArr):
+        # (an N-D container: its elements in the order its indices take, rotated as numbers)
+        idx = _box(np.arange(len(x.a), dtype=float).reshape(_stored(x.shape)))
+        f = rot90_(idx, float(k))
+        return x._like([cp(x.a[int(v)]) for v in _arr(f).reshape(-1)], tuple(_dims(f)))
+    if len(_dims(x)) > 2:
+        # (an N-D array: each page rotated, as rot90's page gives, rot90(A) is permute(A, [2 1 3:n]) flipped up-down)
+        n = len(_dims(x))
+        r = cp(x)
+        for _ in range(k):
+            r = flipud_(permute_(r, _box(np.array([2.0, 1.0] + [float(d) for d in range(3, n + 1)]).reshape(-1, 1))))
+        return r
     r = cp(x)
     for _ in range(k):
         r = flipud_(transpose(r))
@@ -9097,7 +9127,7 @@ def _escapes(s):
     return "".join(out)
 
 
-_SPEC = _re.compile(r"%(?:(?P<pos>[1-9]\d*)\$)?(?P<flags>[-+ 0#]*)(?P<width>\*|\d+)?(?:\.(?P<prec>\*|\d+))?(?P<conv>[diouxXfFeEgGcsbt]|l[diouxX]|h[diouxX])")
+_SPEC = _re.compile(r"%(?:(?P<pos>[1-9]\d*)\$)?(?P<flags>[-+ 0#]*)(?P<width>\*(?:(?P<wpos>[1-9]\d*)\$)?|\d+)?(?:\.(?P<prec>\*(?:(?P<ppos>[1-9]\d*)\$)?|\d+))?(?P<conv>[diouxXfFeEgGcsbt]|l[diouxX]|h[diouxX])")
 
 
 def _parse_format(f):
@@ -9113,6 +9143,8 @@ def _parse_format(f):
                 i += 2
                 continue
             m = _SPEC.match(f, i)
+            if m and (m.group("wpos") or m.group("ppos")) and not m.group("pos"):
+                raise _err("Invalid format: a width or precision with an identifier (*m$) needs an identifier on its operator (n$).")
             if m:
                 if lit:
                     segs.append("".join(lit))
@@ -9176,8 +9208,9 @@ def _pyspec(m, conv, width=None, prec=None):
 def _nonfinite(x, m, width):
     s = "NaN" if x != x else ("Inf" if x > 0 else "-Inf")
     flags = m.group("flags") or ""
-    if "+" in flags and x == _math.inf:
-        s = "+Inf"
+    if "+" in flags and x != -_math.inf:
+        # (the + flag signs every numeric value: '+Inf' and '+NaN')
+        s = "+" + s
     w = width if width is not None else (m.group("width") or "")
     if w:
         s = s.ljust(int(w)) if "-" in flags else s.rjust(int(w))
@@ -9264,27 +9297,60 @@ def _sprintf(fmt, args):
         return "".join(segs)
     out = []
     k = 0
-    if any(s.group("pos") for s in specs):
+    if any(s.group("pos") for s in specs) and not all(s.group("pos") for s in specs):
+        # (identifiers mixed with operators without one: the output stops at the first operator unlike the first,
+        # as the formatting page's sprintf('%d %3$d %d %d',1,2,3,4) gives '1 ')
+        first = bool(specs[0].group("pos"))
+        cut = next(i for i, x in enumerate(segs) if type(x) is not str and bool(x.group("pos")) != first)
+        return _sprintf_segs(segs[:cut], args, items, owner, once=True)
+    return _sprintf_segs(segs, args, items, owner)
+
+
+def _star_int(v, what):
+    """a * width or precision's value: an integer (sprintf('%*d',2.5,7) is refused, audit B1852)"""
+    x = float(v) if type(v) is not str else _math.nan
+    if not (_math.isfinite(x) and x == _math.floor(x)):
+        raise _err("Invalid format: a * %s must be an integer." % what)
+    return int(x)
+
+
+def _pos_number(args, n, what):
+    """the value of input argument n (an identifier's n$) used as a width or precision"""
+    if n > len(args) or _numel(args[n - 1]) != 1 or _istext(args[n - 1]):
+        return None
+    return _star_int(_fmt_items([args[n - 1]])[0], what)
+
+
+def _sprintf_segs(segs, args, items, owner, once=False):
+    specs = [s for s in segs if type(s) is not str]
+    out = []
+    k = 0
+    if specs and specs[0].group("pos"):
         # (identifiers, n$: each operator formats input argument n, a scalar or a text, once through
         # the format, as the formatting operators' description gives: ('%3$s %2$s %1$s %2$s','A','B','C')
-        # is 'C B A B')
+        # is 'C B A B'; *m$ takes a width or precision from argument m; an array argument gives nothing)
+        used = [int(x.group(g)) for x in specs for g in ("pos", "wpos", "ppos") if x.group(g)]
+        if any(j <= len(args) and _numel(args[j - 1]) > 1 and not _istext(args[j - 1]) for j in used):
+            return ""
         for s in segs:
             if type(s) is str:
                 out.append(s)
                 continue
-            if not s.group("pos"):
-                raise _err("Invalid format: an operator with an identifier (n$) cannot be mixed with one without.")
+            if s.group("width") == "*" or s.group("prec") == "*":
+                raise _err("Invalid format: with an identifier (n$), a * width or precision needs its own identifier (*m$).")
             j = int(s.group("pos")) - 1
             if j >= len(args):
                 continue
-            if _numel(args[j]) > 1 and not _istext(args[j]):
-                raise _err("Invalid format: with an identifier (n$), the input argument must be a scalar or a text, not an array.")
+            width = _pos_number(args, int(s.group("wpos")), "width") if s.group("wpos") else None
+            prec = _pos_number(args, int(s.group("ppos")), "precision") if s.group("ppos") else None
+            if (s.group("wpos") and width is None) or (s.group("ppos") and prec is None):
+                continue
             item = _fmt_items([args[j]])
             if not item:
                 continue
-            r = _conv(s, item[0], None, None)
+            r = _conv(s, item[0], width, prec)
             if r is None:
-                r = "".join(_conv(s, float(ord(c)), None, None) for c in item[0])
+                r = "".join(_conv(s, float(ord(c)), width, prec) for c in item[0])
             out.append(r)
         return "".join(out)
     if not items:
@@ -9305,12 +9371,12 @@ def _sprintf(fmt, args):
             if s.group("width") == "*":
                 if k >= len(items):
                     return "".join(out)
-                width = int(items[k])
+                width = _star_int(items[k], "width")
                 k += 1
             if s.group("prec") == "*":
                 if k >= len(items):
                     return "".join(out)
-                prec = int(items[k])
+                prec = _star_int(items[k], "precision")
                 k += 1
             if k >= len(items):
                 return "".join(out)
@@ -9337,7 +9403,7 @@ def _sprintf(fmt, args):
             out.append(r)
             k += 1
             consumed = True
-        if k >= len(items) or not consumed:
+        if once or k >= len(items) or not consumed:
             break
     return "".join(out)
 
@@ -10149,10 +10215,60 @@ def _group_names(p, freespacing=False):
     return out
 
 
-def _regex(p):
-    """MATLAB's regular expression syntax as Python's"""
-    p = p.replace("(?<", "(?P<").replace("(?P<=", "(?<=").replace("(?P<!", "(?<!")
-    return p
+def _regex(p, freespacing=False):
+    """MATLAB's regular expression syntax as Python's: a named group (?<name>...) as (?P<name>...), outside a
+    character class, a comment (?#...) and an escape only ([(?<] is the class of the three characters, audit B1852;
+    [a[] is the class of a and [, and (?# [) a comment, Codex round 1 on #9253)"""
+    if "(?<" not in p:
+        return p
+    out, i, n = [], 0, len(p)
+    # (free-spacing mode, from a (?x) or (?x:...) flag group outside a character class on: # starts a comment to the
+    # end of the line, Codex final round on #9253; a [(?x] class is three characters, TESTS on #9253; or from the start
+    # with regexp's 'freespacing' option, Codex train review on #12160)
+    xmode = freespacing
+    while i < n:
+        c = p[i]
+        if c == "\\" and i + 1 < n:
+            out.append(p[i:i + 2])
+            i += 2
+            continue
+        if xmode and c == "#":
+            j = p.find("\n", i)
+            j = n if j < 0 else j
+            out.append(p[i:j])
+            i = j
+            continue
+        if c == "(" and p.startswith("(?", i):
+            fm = _re.match(r"\(\?([a-zA-Z]*)(?:-[a-zA-Z]*)?[):]", p[i:])
+            if fm and "x" in fm.group(1):
+                xmode = True
+        if p.startswith("(?#", i):
+            # (a comment: to its closing parenthesis, as it is)
+            j = p.find(")", i)
+            j = n if j < 0 else j + 1
+            out.append(p[i:j])
+            i = j
+            continue
+        if c == "[":
+            # (a class: to its closing ], which a ] first in it (after a ^) does not close; a [ in it is a character)
+            j = i + 1
+            if j < n and p[j] == "^":
+                j += 1
+            if j < n and p[j] == "]":
+                j += 1
+            while j < n and p[j] != "]":
+                j += 2 if p[j] == "\\" else 1
+            j = min(n, j + 1)
+            out.append(p[i:j])
+            i = j
+            continue
+        if p.startswith("(?<", i) and not p.startswith("(?<=", i) and not p.startswith("(?<!", i):
+            out.append("(?P<")
+            i += 3
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
 
 
 def _regex_words(p):
@@ -10191,7 +10307,23 @@ def _regex_rep(r):
             continue
         if c == "\\" and i + 1 < len(r):
             d = r[i + 1]
-            out.append({"n": "\n", "t": "\t", "\\": "\\\\", "$": "$"}.get(d, "\\" + d))
+            # (an escape the page lists is its character; any other escaped character is that character itself,
+            # '\.' a dot (audit B1852))
+            if d in "xo":
+                # (\xN and \oN: the character of that hexadecimal or octal code; \x or \o alone, the letter)
+                digits = "0123456789abcdefABCDEF" if d == "x" else "01234567"
+                j = i + 2
+                while j < len(r) and r[j] in digits:
+                    j += 1
+                if j > i + 2:
+                    ch = chr(int(r[i + 2:j], 16 if d == "x" else 8))
+                    out.append("\\\\" if ch == "\\" else ch)
+                    i = j
+                    continue
+                out.append(d)
+                i += 2
+                continue
+            out.append({"n": "\n", "t": "\t", "a": "\a", "b": "\b", "f": "\f", "r": "\r", "v": "\v", "\\": "\\\\", "$": "$"}.get(d, d))
             i += 2
             continue
         out.append(c)
@@ -10213,7 +10345,7 @@ def regexprep_(s, pat, rep, *opts):
             # ('preservecase', 'emptymatch', a match number and the rest change the result:
             # refused rather than ignored)
             raise _err("regexprep: the option '%s' is not supported in Sagebrush." % _text(o))
-    if "${" in _text(rep) or "(??@" in _text(pat) or "(?@" in _text(pat):
+    if _re.search(r"(?<!\\)(?:\\\\)*\$\{", _text(rep)) or "(??@" in _text(pat) or "(?@" in _text(pat):
         # (dynamic expressions run MATLAB code on each match: not supported, and not left as text)
         raise _err("regexprep: dynamic expressions ($" + "{...}, (??@...), (?@...)) are not supported in Sagebrush.")
     if type(s) is Cell:
@@ -10326,7 +10458,7 @@ def _regexp(nargout, s, pat, opts, flags):
             raise _err("regexp: the option '%s' is not supported in Sagebrush." % _text(o))
     if not wanted:
         wanted = ["start", "end", "tokenextents", "match", "tokens", "names", "split"]
-    rx = _re.compile(_regex(_text(pat)), flags)
+    rx = _re.compile(_regex(_text(pat), bool(flags & _re.VERBOSE)), flags)
     # (the matches kept, and per match the outputs asked for, admitted as they are found:
     # each match holds its groups, start and end a number each, match and split a char
     # array, tokens, tokenExtents and names one entry per group; past _MATCH_SLOTS the call
