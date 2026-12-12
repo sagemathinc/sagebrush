@@ -268,6 +268,18 @@ test("--confine: the host's own path hooks (pinned zone data, the package folder
   rmSync(root, { recursive: true, force: true });
 });
 
+// (an empty TZ, confined: UTC, as CPython's (glibc's Universal, the system's), no zone file read to refuse)
+test("--confine: an empty TZ is UTC, nothing read", () => {
+  const root = folder(), work = join(root, "work");
+  mkdirSync(work);
+  writeFileSync(join(work, "t.ipynb"), nb([{ id: "a", src: "import time\nprint(time.localtime(0).tm_zone, time.localtime(0).tm_gmtoff, time.tzname)" }]));
+  const env: Record<string, string | undefined> = { ...process.env, TZ: "" };
+  delete env.TZDIR;
+  const r = spawnSync(process.execPath, [CLI, "notebook", "run", "t.ipynb", "--json", "--confine", work], { cwd: work, encoding: "utf8", timeout: 120_000, env });
+  assert.deepEqual(lines(json(r)), ["UTC 0 ('UTC', 'UTC')"]);
+  rmSync(root, { recursive: true, force: true });
+});
+
 test("--confine: a notebook outside the folders named, or reached through a link, is refused before anything runs", () => {
   const p = planted();
   const r = run(p.work, ["p.ipynb", "--confine", p.outside]);

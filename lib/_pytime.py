@@ -29,7 +29,11 @@ CPython 3.14 on glibc 2.39 zone by zone, no glibc source read):
   imported and checked against its SHA-256, then read as above; refused,
   naming the zone, where the pinned data has no such zone or its UTC offset
   now is not JavaScript Date's (the browser's own idea of the zone).
-- tzset() is refused: the host's zone is read once, at import.
+- tzset() reads the zone again, as above, from os.environ's TZ and TZDIR
+  (where CPython's os.environ puts them for glibc's tzset), refused the same
+  way; in a browser, a TZ set there is read as glibc reads it (TZDIR too)
+  with the pinned zone data as its only zone files, in /usr/share/zoneinfo,
+  and TZ unset is the zone Intl names.
 - strptime() is refused, naming what it lacks, until CPython's _strptime
   (which needs calendar, enum, locale and encodings) can run here.
 """
@@ -54,9 +58,57 @@ def _read(path):
         raise _tzrules.ZoneUnsupported("%s cannot be read here (%s)" % (path, e)) from None
 
 
-def _host_zone():
-    """(the host's zone, None) or (None, why it is refused)."""
+def _read_pinned(path):
+    """A zone file's bytes from the pinned zone data, as if it were in
+    /usr/share/zoneinfo (a browser's, for tzset()), or None where it is not
+    there (the only files a browser has)."""
+    if not path.startswith("/"):
+        return None  # (a path relative to a folder a browser does not have)
+    # (the path walked as a file system walks it: //, . and .. in directories
+    # that exist, a file's name ending it, with no / after; a directory is no
+    # zone file)
+    prefix = _tzrules.DEFAULT_TZDIR[1:] + "/"
+    try:
+        files = set(prefix + z for z in _time._pinned_zones())
+    except OSError as e:
+        raise _tzrules.ZoneUnsupported("the pinned zone data cannot be had here (%s)" % e) from None
+    dirs = {""}
+    for f in files:
+        parts = f.split("/")
+        for i in range(1, len(parts)):
+            dirs.add("/".join(parts[:i]))
+    at = []
+    for w in path.split("/")[1:]:
+        if "/".join(at) not in dirs:
+            return None  # (a component that is not a directory)
+        if w == "..":
+            if at:
+                at.pop()
+        elif w not in ("", "."):
+            at.append(w)
+    name = "/".join(at)
+    if name not in files:
+        return None
+    try:
+        return _time._pinned(name[len(prefix):])
+    except OSError as e:
+        raise _tzrules.ZoneUnsupported("the pinned zone data cannot be had here (%s)" % e) from None
+
+
+def _host_zone(environ=None):
+    """(the host's zone, None) or (None, why it is refused); with environ
+    (os.environ, for tzset()), its TZ and TZDIR in place of the host's."""
     tz, tzdir, node, intl = _time._zone()
+    if environ is not None:
+        tz, tzdir = [v if isinstance(v, str) else None for v in (environ.get("TZ"), environ.get("TZDIR"))]
+        if not node and tz is not None:
+            # (in a browser, a TZ set in os.environ: read as glibc reads it,
+            # TZDIR too, the pinned zone data its only zone files, in
+            # /usr/share/zoneinfo; TZ unset: the zone Intl names, as at import)
+            try:
+                return _tzrules.resolve(tz, tzdir, _read_pinned), None
+            except _tzrules.ZoneUnsupported as e:
+                return None, "time: the time zone TZ=%r is not available in Sagebrush: %s" % (tz, e)
     if node:
         what = "TZ unset" if tz is None else "TZ=%r" % tz
         if tzdir is not None:
@@ -89,7 +141,19 @@ def _host_zone():
     return zone, None
 
 
+def _tz_key(tz):
+    """The TZ value as glibc's tzset compares it with the one it last read,
+    reading the zone again only where they differ (as seen): an empty TZ is
+    "Universal", a leading ":" is dropped; None (TZ unset) is read always."""
+    if tz is None:
+        return None
+    tz = tz or "Universal"
+    return tz[1:] if tz.startswith(":") else tz
+
+
 _zone, _bad = _host_zone()
+# (the TZ glibc last read, as _tz_key has it: the host's under Node)
+_tz_last = (lambda z: _tz_key(z[0]) if z[2] else None)(_time._zone())
 _mk_last = 0  # (the offset glibc's mktime keeps from its last call)
 _names = ["UTC", "UTC"]  # (glibc's tzname: what %Z gives a time tuple with no zone, by isdst; None: not known)
 
@@ -790,8 +854,40 @@ def tzset():
     """tzset()
 
 Initialize, or reinitialize, the local timezone to the value stored in
-os.environ['TZ']: not supported here, where the host's zone is read once."""
-    raise NotImplementedError("time.tzset(): the host's time zone is read once, at import, here")
+os.environ['TZ']. The TZ environment variable should be specified in
+standard Unix timezone format as documented in the tzset man page
+(eg. 'US/Eastern', 'Europe/Amsterdam'). Unknown timezones will silently
+fall back to UTC. If the TZ environment variable is not set, the local
+timezone is set to the systems best guess of wallclock time.
+Changing the TZ environment variable without calling tzset *may* change
+the local timezone used by methods such as localtime, but this behaviour
+should not be relied on."""
+    # (the zone read again, as at import, from os.environ's TZ and TZDIR (the
+    # environment glibc's tzset reads, as CPython's os.environ sets it), where
+    # TZ is not the one last read; a zone refused at import is refused the
+    # same way. Then timezone, altzone, daylight and tzname again, as
+    # CPython's tzset does, in time's dict too)
+    global _zone, _bad, _names, _tz_last
+    import os
+    import sys
+    tz = os.environ.get("TZ")
+    key = _tz_key(tz if isinstance(tz, str) else None)
+    if key is None or key != _tz_last:
+        _zone, _bad = _host_zone(os.environ)
+        _tz_last = key
+    _names = ["UTC", "UTC"]
+    _set_timezone()
+    t = sys.modules.get("time")
+    if t is not None:
+        g = globals()
+        for k in _ZONE_NAMES:
+            if k in g:
+                setattr(t, k, g[k])
+            else:
+                try:
+                    delattr(t, k)
+                except AttributeError:
+                    pass
 
 
 def strptime(string, format="%a %b %d %H:%M:%S %Y", /):
@@ -841,14 +937,34 @@ def _init_timezone(now):
     return jan, jul, int(jan != jul), (janname, julname)
 
 
-if _bad is None:
-    timezone, altzone, daylight, tzname = _init_timezone(int(time()))
+_ZONE_NAMES = ("timezone", "altzone", "daylight", "tzname")
+
+
+def _set_timezone():
+    # (a zone whose local time now is refused (a TZ rule not matched here
+    # past its reading) is refused whole, as one refused when read)
+    global _bad
+    g = globals()
+    if _bad is None:
+        try:
+            values = _init_timezone(int(time()))
+        except NotImplementedError as e:
+            _bad = str(e)
+    if _bad is None:
+        for k, v in zip(_ZONE_NAMES, values):
+            g[k] = v
+    else:
+        for k in _ZONE_NAMES:
+            g.pop(k, None)
+
+
+_set_timezone()
 
 
 def __getattr__(name):
     # (where the host's zone is refused: timezone, altzone, daylight and
     # tzname are not in the module's dict, and refuse, naming it)
-    if _bad is not None and name in ("timezone", "altzone", "daylight", "tzname"):
+    if _bad is not None and name in _ZONE_NAMES:
         _refuse()
     raise AttributeError("module 'time' has no attribute '%s'" % name)
 

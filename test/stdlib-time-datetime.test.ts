@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { assertNodeSees } from "./node-env";
 
@@ -47,13 +47,66 @@ const ZONES = ["UTC", "Etc/GMT", "America/New_York", "Europe/Berlin", "Europe/Du
 for (const tz of ZONES)
   test(`time_zone_cases.py: CPython's output under TZ=${tz}`, () => same("time_zone_cases.py", tz));
 for (const tz of ["UTC", "Europe/Berlin", "America/New_York", "Europe/Dublin", "Australia/Lord_Howe"])
-  test(`time_local_cases.py under TZ=${tz}: CPython's output, but tzset and strptime refuse`, () => {
+  test(`time_local_cases.py under TZ=${tz}: CPython's output, but strptime refuses`, () => {
     const want = cpython("time_local_cases.py", tz), got = sagebrush("time_local_cases.py", tz);
-    const refused = /^(tzset|strptime|datetime strptime) /;
+    const refused = /^(strptime|datetime strptime) /;
     assert.deepEqual(got.filter((l) => !refused.test(l)), want.filter((l) => !refused.test(l)));
     const lines = got.filter((l) => refused.test(l));
-    assert.deepEqual(lines.map((l) => l.replace(/ raises NotImplementedError .*/, "")), ["tzset", "strptime", "datetime strptime"]);
+    assert.deepEqual(lines.map((l) => l.replace(/ raises NotImplementedError .*/, "")), ["strptime", "datetime strptime"]);
   });
+
+// (tzset(): the zone read again from os.environ's TZ and TZDIR, as glibc's
+// tzset reads them, not again where TZ is the one last read; then timezone,
+// altzone, daylight and tzname, in time's dict too (#3991))
+for (const tz of ["UTC", "", "America/New_York", "Australia/Lord_Howe", "EST5EDT,M3.2.0,M11.1.0", ":Europe/Dublin"])
+  test(`time_tzset_cases.py: CPython's output under TZ=${JSON.stringify(tz)}`, () => same("time_tzset_cases.py", tz));
+// (a TZ refused here, after tzset(): refused as at import, naming it, until
+// a tzset() of one that is not)
+test("tzset() to a TZ refused here: local times and timezone refuse, naming it; a later tzset() undoes it; nothing of the zone before is left", () => {
+  const dir = mkdtempSync(tmpdir() + "/sagebrush-tzset-");
+  try {
+    const file = dir + "/case.py";
+    writeFileSync(file, [
+      "import os, time",
+      "def show(label, f):",
+      "    try:",
+      "        print(label, '->', f())",
+      "    except Exception as e:",
+      "        print(label, 'raises', type(e).__name__, e)",
+      "os.environ['TZ'] = 'ABC5DEF'",
+      "time.tzset()",
+      "show('localtime', lambda: time.localtime(0))",
+      "show('timezone', lambda: time.timezone)",
+      "show('in dir', lambda: 'tzname' in dir(time))",
+      "os.environ['TZ'] = 'GMT+5'",
+      "time.tzset()",
+      "show('again', lambda: (time.localtime(0).tm_hour, time.timezone, time.tzname))",
+      // (a rule read, but its local time now refused: refused whole, nothing left of the zone before)
+      "os.environ['TZ'] = 'AAA0BBB,M3.2.0/2,M3.2.0/3'",
+      "show('same instant tzset', time.tzset)",
+      "show('same instant localtime', lambda: time.localtime(0))",
+      "show('same instant timezone', lambda: time.timezone)",
+      "show('same instant tzname', lambda: time.tzname)",
+      "show('same instant in dir', lambda: 'tzname' in dir(time))",
+    ].join("\n") + "\n");
+    const same = "time: a TZ rule whose daylight saving starts and ends at the same instant";
+    const why = "time: the host's time zone (TZ='ABC5DEF') is not available in Sagebrush: a TZ rule with daylight saving but without both of its rules";
+    assert.deepEqual(run(process.execPath, [__dirname + "/../src/cli.js", file], "UTC"), [
+      "localtime raises NotImplementedError " + why,
+      "timezone raises NotImplementedError " + why,
+      "in dir -> False",
+      "again -> (19, 18000, ('GMT', 'GMT'))",
+      "same instant tzset -> None",
+      "same instant localtime raises NotImplementedError " + same,
+      "same instant timezone raises NotImplementedError " + same,
+      "same instant tzname raises NotImplementedError " + same,
+      "same instant in dir -> False",
+      "",
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 for (const tz of ["America/New_York", "Europe/Dublin", "Australia/Lord_Howe", "Antarctica/Troll", "Pacific/Apia", "Africa/Casablanca", "Asia/Kolkata",
   "EST5EDT,M3.2.0,M11.1.0", "IST-1GMT0,M10.5.0,M3.5.0/1", "<+1030>-10:30<+11>-11,M10.1.0,M4.1.0", "CEX0<-0330>-2,48/+25,M1.1.2/-1", "MCN-5JRKA,M11.3.1,M11.3.2"])
   test(`time_zone_sweep_cases.py: CPython's output under TZ=${tz}`, () => same("time_zone_sweep_cases.py", tz));
@@ -76,6 +129,16 @@ for (const tz of ["America/New_York", "Europe/Dublin", "Australia/Lord_Howe", "A
 test("as a browser, in UTC: CPython's output, no zone data fetched", () => {
   assert.deepEqual(sagebrush("time_zone_cases.py", "UTC", { SAGEBRUSH_TIME_NO_ZONE_FILES: "1" }), cpython("time_zone_cases.py", "UTC"));
 });
+// (tzset() as a browser: a TZ set in os.environ read with the pinned zone
+// data as glibc's zone files, as CPython reads them with TZDIR; TZ unset
+// again, the zone Intl names, as at import)
+for (const tz of ["America/New_York", "Australia/Lord_Howe"])
+  test(`as a browser, time_tzset_browser_cases.py under ${tz}: CPython's output with the pinned zone data, TZ unset Intl's zone`, () => {
+    const unset = /^TZ unset: /;
+    const got = sagebrush("time_tzset_browser_cases.py", tz, BROWSER), want = cpython("time_tzset_browser_cases.py", tz, { TZDIR: PINNED });
+    assert.deepEqual(got.filter((l) => !unset.test(l)), want.filter((l) => !unset.test(l)));
+    assert.deepEqual(got.filter((l) => unset.test(l)), ["TZ unset: the zone at import: True"]);
+  });
 // (refused, naming the zone: no pinned data to be had, and pinned data whose
 // offset now is not the browser's Date's (New York's name with UTC's file))
 test("as a browser, with no pinned data or pinned data Date disagrees with: local times refuse, naming the zone", () => {
