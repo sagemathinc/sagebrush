@@ -3428,7 +3428,8 @@ method(dict, "pop", (d: PyDict, k: any, dflt: any = undefined) => {
   // entry removed, or none: one lookup, as CPython's dict_pop)
   if (!empty && typeof k === "string" && d.$buckets !== null && !d.$m.has(k)) {
     const e = strBucket(d, k);
-    if (e !== undefined) {
+    // (an entry the key's __eq__ removed meanwhile, the dict cleared, is gone: the default or KeyError)
+    if (e !== undefined && d.$m.has(e)) {
       const v = d.$m.get(e);
       dictDeleteEntry(d, e);
       return v;

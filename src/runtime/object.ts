@@ -2126,7 +2126,8 @@ export function dictSet(d: PyDict, k: any, v: any, kh?: number): void {
   if (typeof k === "string") {
     if (d.$buckets !== null && !d.$m.has(k)) {
       const e = strBucket(d, k);
-      if (e !== undefined) {
+      // (an entry its key's __eq__ removed meanwhile, the dict cleared, is no longer there: the str inserted)
+      if (e !== undefined && d.$m.has(e)) {
         const x = d.$it;
         if (x === null) d.$m.set(e, v);
         else put(d, x, e, v);
@@ -2224,7 +2225,9 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
     }
     return false;
   }
-  const list = d.$buckets!.get(e.h)!;
+  // (an entry the key's __eq__ removed meanwhile, the dict cleared during the lookup, is gone: nothing deleted)
+  const list = d.$buckets?.get(e.h);
+  if (list === undefined || !d.$m.has(e)) return false;
   list.splice(list.indexOf(e), 1);
   return d.$m.delete(e);
 }

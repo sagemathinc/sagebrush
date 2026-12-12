@@ -306,3 +306,18 @@ def once_nonstr():
     o.y = 2
     return (o.x, o.__dict__ is d, sorted(d))
 show("8 deleted non-str key", once_nonstr)
+# (a str lookup whose key's __eq__ clears the dict: no stale entry kept, the same lines as the set audit's)
+class TextClear(str):
+    def __hash__(self): return super().__hash__()
+    def __eq__(self, other):
+        box[0].clear()
+        return super().__eq__(other)
+box = [None]
+def clear_assign():
+    c = {TextClear('a'): 1}; box[0] = c
+    c['a'] = 2
+    return (c.get('a'), list(c.values()), len(c))
+def clear_pop():
+    c = {TextClear('a'): 1}; box[0] = c
+    return (c.pop('a', 'missing'), len(c))
+show("9 __eq__ clears during a str lookup", lambda: (clear_assign(), clear_pop()))
