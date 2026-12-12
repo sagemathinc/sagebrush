@@ -12,8 +12,16 @@
 // HEAD, a corrupt or missing object on read) drive VolumeSync's push()/pull() once it lands, with these same controls.
 //
 //   CHROME=chromium node web/workspace/test-cloud-two-tabs.mjs
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { startCloud } from "../cloud/sync/test-harness.mjs";
 import { device, deviceOrigin, open } from "./cloud-devices.mjs";
+import { PAGE as ROWS_PAGE, pageEntry, runRows } from "./cloud-rows.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
 
 const A = "c1c1c1c1-0003-4c1c-8c1c-c1c1c1c1c103";
 let failures = 0, count = 0;
@@ -94,6 +102,19 @@ try {
     "two devices commit from one base at once: one 200 (generation 2), the other 409 with HEAD at 2", { ra, rb });
   const head2 = await b.ev(`api("GET", "volumes/${vid}/head")`);
   ok(head2.body.generation === 2 && head2.body.snapshot === winner.snapshot, "HEAD is the winner's snapshot", head2);
+
+  // ---- the six fault rows, on VolumeSync (cloud-rows.mjs), once its modules exist
+  const mods = { workspace: join(here, "api.ts"), client: join(here, "cloud-client.ts"), volume: join(here, "cloud-volume.ts"), core: process.env.CLOUD_CORE ?? join(here, "cloud-core-mock.ts") };
+  const missing = Object.entries(mods).filter(([, p]) => !existsSync(p)).map(([k]) => k);
+  if (missing.length > 0) console.log(`skip the six fault rows: not yet written: ${missing.join(", ")}`);
+  else {
+    const dir = mkdtempSync(join(tmpdir(), "sb-cloud-rows-"));
+    writeFileSync(join(dir, "entry.ts"), pageEntry(mods));
+    const js = execFileSync("bun", ["build", join(dir, "entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 });
+    rmSync(dir, { recursive: true, force: true });
+    const pages = { "/": { type: "text/html", body: ROWS_PAGE("/rows.js") }, "/rows.js": { type: "text/javascript", body: js } };
+    await runRows({ h, cookies: [await h.signIn(A), await h.signIn(A)], serve: (cookie) => deviceOrigin({ target: h.url, cookie, pages }), ok });
+  }
 } finally {
   for (const d of devices) await d.close().catch(() => {});
   for (const o of origins) await o.close().catch(() => {});
