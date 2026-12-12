@@ -5092,12 +5092,17 @@ export function subclassable(P: PyType, jsClass: any, fields: string[] = [], cop
 subclassable(bytesType, PyBytes, ["a", "n"]);
 subclassable(bytearray, PyByteArray, ["a", "n"]);
 // (bytes' and bytearray's own buffer methods, as CPython 3.12+'s: a view of the object's own storage, so a subclass's
-// __buffer__ may call super().__buffer__(flags); bytearray's release a no-op here, its views not counted as exports
+// __buffer__ may call super().__buffer__(flags); bytearray's release releases the view (its views not counted as exports
 // (design/python-deviations.md). The runtime reads a builtin's storage directly: only a class statement's own
 // __buffer__ is a Python-level exporter, pyExporter)
 method(bytesType, "__buffer__", (b: any, _flags: any) => callObj(T.memoryview, [b]));
 method(bytearray, "__buffer__", (b: any, _flags: any) => callObj(T.memoryview, [b]));
-method(bytearray, "__release_buffer__", (_b: any, _view: any) => null);
+// (a view released, as bytearray_releasebuffer ends the export: the memoryview its __buffer__ gave is released, so it
+// compares unequal and refuses use after, as CPython's)
+method(bytearray, "__release_buffer__", (_b: any, view: any) => {
+  if (typeOf(view) === T.memoryview) callObj(getattr(view, "release"), []);
+  return null;
+});
 // bytearray.__new__ makes an empty one, and __init__ fills it, as CPython's
 // (its __new__ gave the filled bytearray, so __new__(bytearray, b"xy") had 2)
 {

@@ -83,3 +83,22 @@ class BL(bytearray):
     def __buffer__(self, flags): log2.append(flags); return memoryview(b'abcdef')[::2]
     def __release_buffer__(self, v): log2.append('release')
 show("3 refused simple export not released", lambda: (re.sub(b'a', BL(b'x'), b'aa'), log2[:]))
+# (final check: a join reads every export after acquiring them all, so a shared memory a later export changes is read
+# as it is then; bytearray.__release_buffer__ releases the view it is given)
+shared = bytearray(b'0')
+class BShared(bytearray):
+    def __buffer__(self, flags):
+        shared[0] = self[0]
+        return memoryview(shared)
+first_shared = BShared(b'2')
+def replace_shared(m):
+    if m.start() == 0:
+        return first_shared
+    first_shared[0] = 49
+    return BShared(b'2')
+show("3 shared mutable exports", lambda: re.sub(b'a', replace_shared, b'aa'))
+def released():
+    b = bytearray(b'x'); v = b.__buffer__(0); b.__release_buffer__(v)
+    try: v[0]
+    except ValueError as e: return (v == b'x', str(e))
+show("3 bytearray release", released)

@@ -840,17 +840,23 @@ const ownBuffer = (repl: any): boolean => {
 // (one export through __buffer__(flags), its bytes copied, as PyObject_GetBuffer: flags 0 a contiguous buffer only
 // (else BufferError, the view refused and never released, as slot_bf_getbuffer), 284 (PyBUF_FULL_RO) a strided one
 // too; the view given back by its release, PyBuffer_Release, when the caller is done with it)
-function acquireExport(repl: any, flags: number): { bytes: Uint8Array; release: () => void } {
+// (the bytes read through the view when asked, read(): a join acquires every export first and reads them after, so
+// an export whose memory a later one changes is read as it is then, as CPython's join reads its buffers)
+function acquireExport(repl: any, flags: number): { read: () => Uint8Array; release: () => void } {
   const view = O.lookupSpecial(repl, "__buffer__")(repl, flags);
   if (typeOf(view) !== T.memoryview) raise(T.TypeError, "__buffer__ returned non-memoryview object");
   const b = flags === 0 ? O.bufferViewOf(view) : O.bufferOf(view);
   if (b === undefined) raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
-  return { bytes: b.slice(), release: () => releaseExport(repl, view) };
+  return {
+    read: () => (flags === 0 ? O.bufferViewOf(view) : O.bufferOf(view))!.slice(),
+    release: () => releaseExport(repl, view),
+  };
 }
 function exportBytes(repl: any, flags: number): Uint8Array {
   const x = acquireExport(repl, flags);
+  const bytes = x.read();
   x.release();
-  return x.bytes;
+  return bytes;
 }
 // (a bytes-like template's bytes: a bytearray subclass's through its own __buffer__ as _sre's pattern_subx takes
 // them: a simple export (flags 0, any failure cleared) to find a backslash; with none the template is literal, read
@@ -1186,12 +1192,12 @@ function releaseExport(exporter: any, view: any): void {
 // (the deferred exports joined as bytes.join joins them: each acquired in order and kept, then all read, then all
 // released in order; any error releases those acquired so far)
 function joinExports(out: string, deferred: { at: number; v: any }[]): string {
-  const held: { bytes: Uint8Array; release: () => void }[] = [];
+  const held: { read: () => Uint8Array; release: () => void }[] = [];
   try {
     for (const d of deferred) held.push(acquireExport(d.v, 0));
     let r = "", from = 0;
     for (let i = 0; i < deferred.length; i++) {
-      const b = held[i].bytes;
+      const b = held[i].read();
       r += out.slice(from, deferred[i].at) + Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1");
       from = deferred[i].at;
     }

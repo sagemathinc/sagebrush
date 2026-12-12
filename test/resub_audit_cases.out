@@ -18,3 +18,5 @@ ok ('ba', ('aaaa', 2))
 3 super().__buffer__ (b'<a>', b'<a>')
 3 join exports held together (b'12', 0)
 3 refused simple export not released (b'aceace', [0, 284, 'release'])
+3 shared mutable exports b'22'
+3 bytearray release (False, 'operation forbidden on released memoryview object')
