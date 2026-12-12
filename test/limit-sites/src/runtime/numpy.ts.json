@@ -209,6 +209,21 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: U64MAX and I64MIN, the uint64 and int64 ranges, past which NumPy discovers a Python int as an object; NumPy's semantics, not a Sagebrush limit"
  },
+ "src/runtime/numpy.ts :: ends :: if (depth + r.shape.length > MAX_DIMS) nestedTooDeep(); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), past which matmul's one pass over b refuses nested data with NumPy's own message, as discover does (a list that contains itself among them); NumPy's semantics, not a Sagebrush limit"
+ },
+ "src/runtime/numpy.ts :: ends :: if (depth >= MAX_DIMS) nestedTooDeep(); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), past which matmul's one pass over b refuses nested data with NumPy's own message, as discover does (a list that contains itself among them); NumPy's semantics, not a Sagebrush limit"
+ },
+ "src/runtime/numpy.ts :: ends :: if (prod(shape) > ARRAY_LIMITS.elements) admitArray(shape, dt); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing itself: matmul's pass over b hands b's complete shape (at its first element, scalar or array) past the element limit to admitArray, whose registered refusal (class 2) fromPy's allocation would make; an empty shape is never refused"
+ },
  "src/runtime/numpy.ts :: exStrides :: if (a.strides.some((v) => Math.abs(v) > Number.MAX_SAFE_INTEGER) && ROUNDED_STRIDES.has(a.data)) return null; #0": {
   "class": "none",
   "owner": "NumPy shim",

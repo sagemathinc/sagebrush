@@ -26,6 +26,8 @@ import * as FD from "./fdlibm";
 import { admitHeap, nativeHost } from "./heap";
 import * as CR from "./crmath";
 import * as RK from "./rk";
+import { PyMemoryView } from "./memoryview";
+import { ctrlCTakenCount, takeCtrlC } from "./interrupt";
 
 const { T, raise, tuple, typeName, NotImplemented } = Obj;
 
@@ -725,6 +727,64 @@ function fromBytes(a: NDArray, buffer: any): NDArray {
 function writable(a: NDArray) {
   if (a.ro) raise(T.ValueError, "assignment destination is read-only");
 }
+// Whether a matmul with an ndarray on the left gives way to the other operand, as NumPy's binop_should_defer: an
+// operand with __array_ufunc__ on its type decides by it (None: a binary operator defers, an in-place one calls the
+// ufunc, whose TypeError it is: "none"); else one whose __array_priority__ (arrayPriority) is above an array's 0
+// ("defer")
+function matmulDefers(o: any, inplace: boolean): "no" | "defer" | "none" {
+  if (o instanceof NDArray || o instanceof StrArray || o instanceof ObjArray || pyScalar(o) !== null || Array.isArray(o)) return "no";
+  const t = Obj.typeOf(o);
+  if (t === undefined || t === null) return "no";
+  const uf = Obj.lookupType(t, "__array_ufunc__");
+  if (uf !== undefined) return uf === null ? (inplace ? "none" : "defer") : "no";
+  return arrayPriority(o) > 0 ? "defer" : "no";
+}
+// An object's __array_priority__ as NumPy's PyArray_GetPriority reads it: an attribute of the object (its own dict,
+// its class, a property), as a float (PyFloat_AsDouble: a number, or an object with __float__ or __index__, an int
+// past the doubles an OverflowError); where reading or converting raises anything (NumPy's PyErr_Clear: SystemExit
+// and KeyboardInterrupt the code raised included), or it is no number, the default priority (NPY_SCALAR_PRIORITY),
+// below an array's. Sagebrush's one difference: a real Stop (a Ctrl-C taken while the attribute was read, or one
+// pending after it) still propagates, as the KeyboardInterrupt it is
+function arrayPriority(o: any): number {
+  const DEFAULT = -1000000;
+  const taken0 = ctrlCTakenCount();
+  const cleared = (e: any): number => {
+    if (!Obj.isinstance(e, T.BaseException) || ctrlCTakenCount() !== taken0) throw e;
+    if (takeCtrlC()) raise(T.KeyboardInterrupt);
+    return DEFAULT;
+  };
+  let v: any;
+  try {
+    v = Obj.getattr(o, "__array_priority__");
+  } catch (e) {
+    return cleared(e);
+  }
+  v = Obj.unbox(v);
+  if (typeof v === "number") return v;
+  if (typeof v === "boolean") return v ? 1 : 0;
+  // (an int past the largest double: PyFloat_AsDouble's OverflowError, cleared)
+  if (typeof v === "bigint") return Number.isFinite(Number(v)) ? Number(v) : DEFAULT;
+  if (v instanceof Obj.FloatBox) return v.v;
+  // (an array of one or more dimensions, of any size: NumPy 2's float() refuses it, only a 0-d array converts; the
+  // TypeError cleared)
+  if ((v instanceof NDArray || v instanceof StrArray || v instanceof ObjArray) && v.shape.length !== 0) return DEFAULT;
+  const t = Obj.typeOf(v);
+  if (Obj.lookupType(t, "__float__") === undefined && Obj.lookupType(t, "__index__") === undefined) return DEFAULT;
+  try {
+    const f = Obj.unbox(Obj.callObj(T.float, [v]));
+    return f instanceof Obj.FloatBox ? f.v : Number(f);
+  } catch (e) {
+    return cleared(e);
+  }
+}
+// A one-dimensional memoryview of numbers as np.asarray reads it: its items, in its format's dtype (null: not one)
+const MV_DTYPES: Record<string, string> = { B: "uint8", b: "int8", H: "uint16", h: "int16", I: "uint32", i: "int32", L: "uint64", l: "int64", Q: "uint64", q: "int64", f: "float32", d: "float64", "?": "bool" };
+function mvArray(o: any): NDArray | null {
+  if (!(o instanceof PyMemoryView) || MV_DTYPES[o.fmt] === undefined) return null;
+  const items: any[] = [];
+  for (let i = 0; i < o.n; i++) items.push(o.get(i));
+  return fromPy(items, MV_DTYPES[o.fmt]);
+}
 // (a ufunc's out=, and an in-place operator's target, in NumPy's words)
 function outWritable(a: NDArray) {
   if (a.ro) raise(T.ValueError, "output array is read-only");
@@ -1308,6 +1368,71 @@ function viaArrayProtocol(x: any, dt: DType | null, copyKw: any, objOK = false, 
   if (legacy && O.truth(copyKw)) r = copy(r);
   return r;
 }
+// b of a @ b, a @= b and b @ a, converted once, as NumPy's matmul converts it: one pass of NumPy's discovery over b, in
+// order, each __array__ provider in it (b itself, or an occurrence in its lists and tuples, to any depth) read and
+// called once where it is met, its array in its place; fromPy then reads no __array__ again (an ndarray's is not
+// looked up). The pass checks the shape as it goes, as discover does: a ragged b is refused where its raggedness is
+// met, before the rest is walked (a list shared many times over expands no further than NumPy's own pass would); every
+// array met, whatever its dtype, a string array a provider gave included, adds its dimensions before more is walked;
+// once the shape is complete (its first element, a scalar or an array), a shape no array could hold is refused as
+// its allocation would be (zero dimensions included: an empty one passes), and Stop is polled. (objOK:
+// an object array from b's own method kept, as fromPy's caller that takes one gets it; a string array from a
+// provider kept as it is, for the caller to refuse, never asked for again)
+function matmulOperand(x: any, objOK: boolean): any {
+  const shape: number[] & { leaf?: number } = [];
+  return protocolOnce(x, 0, shape, { n: 0 }, objOK);
+}
+function protocolOnce(x: any, depth: number, shape: number[] & { leaf?: number }, walked: { n: number }, objOK: boolean): any {
+  if ((++walked.n & 1023) === 0) O.pollInterrupt();
+  // (an element of b ends its shape at depth L: a scalar at its own depth, an array of any dtype, a 0-d one
+  // included, past its own dimensions (NumPy's discovery ends a shape at an array). Every element is checked where it
+  // lies, as discover checks a scalar; the first one completes b's shape, which is sized there, before any other
+  // element is walked or provider called: more elements than any array holds refused as an array of it would be, in
+  // the element's dtype (an ndarray's) or the one discovery defaults to; its bytes are fromPy's to admit, in the dtype
+  // it finds. A zero dimension makes it empty: never refused)
+  const ends = (L: number, dt: DType) => {
+    if (shape.length > L) inhomogeneous(L, shape);
+    if (shape.leaf === undefined) {
+      shape.leaf = L;
+      if (prod(shape) > ARRAY_LIMITS.elements) admitArray(shape, dt);
+    }
+    if (shape.leaf !== L) inhomogeneous(Math.min(L, shape.leaf), shape);
+  };
+  // (an array's dimensions, as discover takes an ndarray's, whatever its dtype; then where it ends)
+  const arr = <A extends NDArray | StrArray | ObjArray>(r: A): A => {
+    if (depth + r.shape.length > MAX_DIMS) nestedTooDeep();
+    for (let i = 0; i < r.shape.length; i++) setDim(shape, depth + i, r.shape[i]);
+    ends(depth + r.shape.length, r instanceof NDArray ? r.dt : D.float64);
+    return r;
+  };
+  if (x instanceof NDArray || x instanceof StrArray || x instanceof ObjArray) return arr(x);
+  if (x !== null && typeof x === "object" && pyScalar(x) === null) {
+    const t = Obj.typeOf(x);
+    if (!Array.isArray(x) || (t !== T.list && t !== T.tuple)) {
+      const m = arrayMethod(x);
+      if (m !== undefined) {
+        const r = Obj.callObj(m, []);
+        if (r instanceof NDArray || r instanceof StrArray || (objOK && r instanceof ObjArray)) return arr(r);
+        raise(T.ValueError, "object __array__ method not producing an array");
+      }
+    }
+    if (isSeq(x)) {
+      if (depth >= MAX_DIMS) nestedTooDeep();
+      const items = seqItems(x);
+      setDim(shape, depth, items.length);
+      let changed = false;
+      const out = items.map((it) => {
+        const v = protocolOnce(it, depth + 1, shape, walked, false);
+        if (v !== it) changed = true;
+        return v;
+      });
+      return changed && Array.isArray(x) ? out : x;
+    }
+  }
+  // (an element: discover's checks of where it lies)
+  ends(depth, D.float64);
+  return x;
+}
 const COPY_KW_ERROR = "__array__() got an unexpected keyword argument 'copy'";
 const LEGACY_COPY_WARNING =
   "__array__ implementation doesn't accept a copy keyword, so passing copy=False failed. __array__ must implement 'dtype' and 'copy' keyword arguments. To learn more, see the migration guide https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword";
@@ -1558,6 +1683,13 @@ export function tolist(a: NDArray): any {
 // NumPy's AxisError (numpy.exceptions, a ValueError and an IndexError), which the numpy
 // package hands over as it loads (set_axis_error); before that, an IndexError
 let axisError: any = null;
+// NumPy's UFuncTypeError (numpy._core._exceptions, a TypeError), handed over the same way (set_ufunc_type_error):
+// an in-place operator's refused cast; before that, a TypeError
+let ufuncTypeErrorCls: any = null;
+function ufuncTypeError(msg: string): never {
+  if (ufuncTypeErrorCls) throw Obj.markRaised(Obj.callObj(ufuncTypeErrorCls, [msg]));
+  return raise(T.TypeError, msg);
+}
 function normAxis(ax: number, nd: number, prefix: string | null = null): number {
   const a = ax < 0 ? ax + nd : ax;
   if (a < 0 || a >= nd || !Number.isInteger(a)) {
@@ -6948,7 +7080,7 @@ newBuiltinModule("_numpy", (m) => {
       const f = py === "pow" ? fastScalarPower(a, o) : null;
       if (f !== null) {
         const r = unary(f, a);
-        if (r.dt !== a.dt && !sameKind(r.dt, a.dt)) raise(T.UFuncTypeError ?? T.TypeError, `Cannot cast ufunc '${f}' output from dtype('${r.dt.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
+        if (r.dt !== a.dt && !sameKind(r.dt, a.dt)) ufuncTypeError(`Cannot cast ufunc '${f}' output from dtype('${r.dt.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
         assign(a, r);
         return a;
       }
@@ -6957,13 +7089,76 @@ newBuiltinModule("_numpy", (m) => {
       if ((o === a || !(o instanceof NDArray && o.data.buffer === a.data.buffer)) && binary(pick(a, o), a, o, a, true) !== undefined) return a;
       const r = binary(pick(a, o), a, o);
       const rt = r.dt;
-      if (rt !== a.dt && !sameKind(rt, a.dt)) raise(T.UFuncTypeError ?? T.TypeError, `Cannot cast ufunc '${op}' output from dtype('${rt.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
+      if (rt !== a.dt && !sameKind(rt, a.dt)) ufuncTypeError(`Cannot cast ufunc '${op}' output from dtype('${rt.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
       assign(a, r);
       return a;
     });
   }
-  M("__matmul__", (a: NDArray, o: any) => matmul(a, o));
-  M("__rmatmul__", (a: NDArray, o: any) => matmul(o, a));
+  // (NumPy's binary deferral: to an operand whose __array_ufunc__ is None, or, with none, an __array_priority__
+  // above the array's)
+  M("__matmul__", (a: NDArray, o: any) => (matmulDefers(o, false) !== "no" ? NotImplemented : matmul(a, matmulOperand(o, false))));
+  M("__rmatmul__", (a: NDArray, o: any) => matmul(matmulOperand(o, false), a));
+  // a @= b: NumPy's matmul(a, b, out=a), a itself the result (its identity, dtype and memory, so every alias sees
+  // it), the product cast into a under same_kind casting. NumPy's checks in its order and words: a writable, the cast,
+  // each operand's dimensions (b at least 2-D: NumPy's in-place message), the core dimensions of the inputs, then of
+  // the output, then the batch dimensions broadcast (the inputs together, then a against them: a missing dimension
+  // NumPy's iterator calls a reduction, a 1 a non-broadcastable output)
+  // (string and object arrays: their product, as before, a new array)
+  M("__imatmul__", (a: NDArray, o: any) => {
+    if (isO(a) || isS(a)) return matmul(a, o);
+    // (NumPy's in-place deferral: only to an operand with no __array_ufunc__ and an __array_priority__ above the
+    // array's; then Python's a @ b, which defers too. __array_ufunc__ = None is the ufunc's TypeError)
+    const d = matmulDefers(o, true);
+    if (d === "defer") return NotImplemented;
+    if (d === "none") raise(T.TypeError, `operand '${Obj.typeName(o)}' does not support ufuncs (__array_ufunc__=None)`);
+    // (b converted as np.asarray converts it, whatever it is: a range, a list, a generator, a memoryview, an
+    // __array__ object, a scalar; first, so a ragged b's error comes before a read-only a's)
+    // (b converted once: matmulOperand, then fromPy for the rest; an array b's own method gave, as it is)
+    const matmulB = (o: any): any => {
+      const y = matmulOperand(o, true);
+      return y !== o && (y instanceof NDArray || y instanceof ObjArray || y instanceof StrArray) ? y : fromPy(y, null, undefined, true);
+    };
+    const bc: any = o instanceof NDArray || pyScalar(o) !== null ? operand(o).arr : mvArray(o) ?? matmulB(o);
+    outWritable(a);
+    // (an object b (None, a generator, any other object): NumPy's object loop, whose result an array of numbers
+    // refuses under same_kind; a string b: no loop)
+    if (isO(bc)) ufuncTypeError(`Cannot cast ufunc 'matmul' output from dtype('O') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
+    if (isS(bc)) ufuncTypeError(`ufunc 'matmul' did not contain a loop with signature matching types (dtype('${a.dt.name}'), dtype('<U${bc.dt.n}')) -> None`);
+    const b: NDArray = bc;
+    const rt = promote(a.dt, b.dt), ct = rt.kind === "b" ? D.bool : rt;
+    if (ct !== a.dt && !sameKind(ct, a.dt)) ufuncTypeError(`Cannot cast ufunc 'matmul' output from dtype('${ct.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
+    const sig = "with gufunc signature (n?,k),(k,m?)->(n?,m?)";
+    for (const [i, x] of [[0, a], [1, b]] as [number, NDArray][])
+      if (x.ndim === 0) raise(T.ValueError, `matmul: Input operand ${i} does not have enough dimensions (has 0, gufunc core with signature (n?,k),(k,m?)->(n?,m?) requires 1)`);
+    if (b.ndim < 2) raise(T.ValueError, "inplace matrix multiplication requires the first operand to have at least one and the second at least two dimensions.");
+    const m = a.shape[a.ndim - 1], m2 = b.shape[b.ndim - 2], p = b.shape[b.ndim - 1];
+    if (m !== m2) raise(T.ValueError, `matmul: Input operand 1 has a mismatch in its core dimension 0, ${sig} (size ${m2} is different from ${m})`);
+    if (p !== m) raise(T.ValueError, `matmul: Output operand 0 has a mismatch in its core dimension ${a.ndim === 1 ? 0 : 1}, ${sig} (size ${m} is different from ${p})`);
+    const aB = a.ndim === 1 ? [] : a.shape.slice(0, -2), bB = b.shape.slice(0, -2), core = a.shape.slice(aB.length);
+    const nd = Math.max(aB.length, bB.length), at = (s: number[], d: number) => (d < nd - s.length ? -1 : s[d - nd + s.length]);
+    // (the batch: -1 where an operand lacks the dimension; a 1 broadcasts, a 0 is a length like any other)
+    const S: number[] = [];
+    for (let d = 0; d < nd; d++) {
+      const x = at(aB, d), y = at(bB, d);
+      if (x !== -1 && y !== -1 && x !== 1 && y !== 1 && x !== y) {
+        const remap = (s: number[], bt: number[]) => `${shapeStr(s)}->(${[...bt.map(String), "newaxis", "newaxis"].join(",")})`;
+        raise(T.ValueError, `operands could not be broadcast together with remapped shapes [original->remapped]: ${remap(a.shape, aB)} ${remap(b.shape, bB)} ${shapeStr(a.shape)}->${shapeStr(a.shape)}  and requested shape ${shapeStr([a.shape[a.ndim - 2], p])}`);
+      }
+      S.push(x === -1 || x === 1 ? (y === -1 ? 1 : y) : x);
+    }
+    // (a's 1 against a longer batch first, NumPy's iterator's non-broadcastable output (its remapped shape a's axes
+    // reversed, newaxis for the batch axes it lacks); then a lacking an axis the batch has at other than 1)
+    for (let d = 0; d < nd; d++)
+      if (at(aB, d) === 1 && S[d] !== 1) {
+        const remapped = [...Array(nd - aB.length).fill("newaxis"), ...a.shape.map(String)].reverse();
+        raise(T.ValueError, `non-broadcastable output operand with shape ${shapeStr(a.shape)} [remapped to (${remapped.join(",")})] doesn't match the broadcast shape ${shapeStr([...S, ...core])}`);
+      }
+    for (let d = 0; d < nd; d++)
+      if (at(aB, d) === -1 && S[d] !== 1) raise(T.ValueError, "output operand requires a reduction along dimension -1, but the reduction is not enabled. The dimension size of 1 does not match the expected output shape.");
+    const r = matmul(a, b);
+    assign(a, reshape(r as NDArray, a.shape));
+    return a;
+  });
   M("__divmod__", (a: NDArray, o: any) => tuple([binary("floor_divide", a, o), binary("remainder", a, o)]));
   const CMPS: [string, string][] = [["eq", "equal"], ["ne", "not_equal"], ["lt", "less"], ["le", "less_equal"], ["gt", "greater"], ["ge", "greater_equal"]];
   for (const [py, op] of CMPS) M(`__${py}__`, (a: NDArray, o: any) => (isO(a) ? objCompareOut(op, a, o) : isO(o) ? objCompareOut(op, o, a, true) : isS(a) ? strCompareOut(op, a, o) : isOperand(o) ? binary(op, a, o) : py === "eq" ? false : py === "ne" ? true : NotImplemented));
@@ -7972,6 +8167,7 @@ newBuiltinModule("_numpy", (m) => {
   });
   // (lib/numpy's set_printoptions validates and passes every option)
   fn("set_axis_error", (cls: any) => ((axisError = cls), null));
+  fn("set_ufunc_type_error", (cls: any) => ((ufuncTypeErrorCls = cls), null));
   fn("set_printoptions", (precision: any, threshold: any, edgeitems: any, linewidth: any, suppress: any, sign: any, floatmode: any, nanstr: any, infstr: any, fb: any, fi: any, ff: any, fc: any, fU: any, overrideRepr: any) => {
     printopts.precision = Number(precision);
     printopts.threshold = Number(threshold);

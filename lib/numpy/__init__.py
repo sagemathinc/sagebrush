@@ -990,6 +990,8 @@ class _UFuncTypeError(TypeError):
 
 
 _UFuncTypeError.__name__ = _UFuncTypeError.__qualname__ = "UFuncTypeError"
+# (the runtime's in-place operators raise it too: a += 1.5 into an int array)
+_np.set_ufunc_type_error(_UFuncTypeError)
 
 
 def _out_cast(name, dt, out, casting):
