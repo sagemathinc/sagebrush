@@ -2006,7 +2006,8 @@ export function adoptInstanceDict(o: any, d: PyDict): string | null {
   // (by the keys it holds now: bucket or original-key records left by keys since deleted don't count)
   for (const k of d.$m.keys()) {
     if (typeof k !== "string" || d.$orig?.get(k) !== undefined) return "it has a key that is not a plain str";
-    if (!isAttrKey(o, k) || reservedName(k)) return `its key ${JSON.stringify(k)} cannot be an attribute here`;
+    // (a key naming the runtime's own field of o's layout, or a "$" name: refused as setattr refuses it)
+    if (!isAttrKey(o, k) || reservedName(k)) reservedAttr(o, k);
   }
   const items = [...d.$m];
   detachInstanceDict(o);
