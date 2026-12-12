@@ -19,6 +19,26 @@
   "owner": "bigint",
   "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
  },
+ "engine/bigint/src/ntt.rs :: carry_rows_from_dashu :: let a = [u64::MAX, PRIMES[0].0, PRIMES[1].0, PRIMES[2].0, 1 << 63]; #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "Test data and transform parameters for exactness and work accounting checks"
+ },
+ "engine/bigint/src/ntt.rs :: carry_rows_from_dashu :: mul_words(&a, &[u64::MAX; 4]), #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "Test data and transform parameters for exactness and work accounting checks"
+ },
+ "engine/bigint/src/ntt.rs :: convolution_work_bounds_the_counted_stages :: let a = vec![u64::MAX; (n / 2).max(1)]; #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "Test data and transform parameters for exactness and work accounting checks"
+ },
+ "engine/bigint/src/ntt.rs :: convolution_work_bounds_the_counted_stages :: let t = Table::new(p, g, MAX_LOG, 18); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "Test data and transform parameters for exactness and work accounting checks"
+ },
  "engine/bigint/src/ntt.rs :: mul_mod_matches_naive :: u64::MAX - 58, #0": {
   "class": "none",
   "owner": "bigint",
@@ -88,5 +108,10 @@
   "class": "none",
   "owner": "series ops",
   "reason": "the series ops' derived bounds, counters, saturating overflow (refused by a cap's own site), a metered gcd's limit, an internal shape assert or a test assertion: refuses nothing itself"
+ },
+ "engine/bigint/src/ntt.rs :: word_grid_against_dashu :: let ones = vec![u64::MAX; n]; #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "Test data and transform parameters for exactness and work accounting checks"
  }
 }
