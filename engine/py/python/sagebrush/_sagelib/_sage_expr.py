@@ -5056,7 +5056,7 @@ def _zero_base(b):
 ln = log
 
 
-def function(name, nargs=None, latex_name=None, **kwds):
+def function(name, *, nargs=None, latex_name=None, **kwds):
     """function('f'): an undefined symbolic function f(x), also defined in __main__, as var() defines its
     variables; function('f g') gives a tuple of them.
 
@@ -5068,6 +5068,13 @@ def function(name, nargs=None, latex_name=None, **kwds):
         diff(f(x), x)
         sage: a, b = function('foo bar'); foo(2), bar(1)
         (foo(2), bar(1))
+
+    Its options (nargs, latex_name, ...) are keywords only, as in Sage::
+
+        sage: function('foo', 1, 'bar')
+        Traceback (most recent call last):
+        ...
+        TypeError: ...
     """
     names = name.replace(",", " ").split() if isinstance(name, str) else [name]
     out = []
