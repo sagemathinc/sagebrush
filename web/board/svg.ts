@@ -466,25 +466,30 @@ const notePad = (it: Item) => (it.kind === "note" && it.pad ? it.pad : sidePad(i
 const noteContent = (it: Item, preview?: Preview) => content({ title: it.title, text: it.text, code: it.code, hideCode: it.hideCode, detail: it.detail, ref: it.ref, img: it.image, preview }, it.w - 2 * notePad(it) - 2);
 // (whether a note's content is cut by its box: too tall or too wide for it, or, a stadium or circle, out past its round
 //  ends (not a picture alone: drawn as the picture, square, board.css's .board-picture); a shape's lines are drawn
-//  centered, without their indent)
+//  centered, without their indent; a stadium or circle too tall for its box not cut when its lines are all ASCII code
+//  whose glyphs are inside its outline, the rest cut as in a box)
 function noteCut(it: Item, c: { ls: Line[]; pic?: number }): boolean {
-  const sp = notePad(it), t = heightOf(c.ls) + (c.pic ? c.pic + 8 : 0);
-  return t + 2 * PAD_Y + 2 + (it.shape === "cylinder" ? 10 : 0) > it.h + 0.5 || c.ls.some((l) => lineWidth(l) - (it.shape ? l.indent : 0) > it.w - 2 * sp - 2 + 0.5) || (it.kind === "note" && isRound(it.shape) && !onlyImage(it) && roundCut(it, c, sp));
+  const sp = notePad(it), t = heightOf(c.ls) + (c.pic ? c.pic + 8 : 0), round = it.kind === "note" && isRound(it.shape) && !onlyImage(it);
+  const tall = t + 2 * PAD_Y + 2 + (it.shape === "cylinder" ? 10 : 0) > it.h + 0.5;
+  return (!round && tall) || c.ls.some((l) => lineWidth(l) - (it.shape ? l.indent : 0) > it.w - 2 * sp - 2 + 0.5) || (round && roundCut(it, c, sp, tall));
 }
 // (a code line of ASCII only: drawn in the monospace font its measure counts, so its glyphs are where it's measured,
 //  centered; a line with any other character is drawn partly in a fallback font of widths not known here)
 const asciiCode = (l: Line) => l.box === "code" && !l.pic && l.runs.every((r) => r.m && !r.math && /^[\x20-\x7e]*$/.test(r.t));
 // (whether a stadium's or circle's content, centered as drawn, has a corner out past its corners of radius half its
-//  shorter side (board.css's 999px): each text line its own width, an ASCII code line its glyphs', a picture or another code line the whole text width)
-function roundCut(it: Item, c: { ls: Line[]; pic?: number }, sp: number): boolean {
+//  shorter side (board.css's 999px): each text line its own width, an ASCII code line its glyphs', a picture or another code line the whole text width;
+//  and, its content too tall for its box (`tall`), whether it is more than ASCII code lines whose glyphs are inside the
+//  outline, to the pixel (a picture's, a text line's or a fallback font's extent not known here so well, an underscore's
+//  ink down to the descender's depth)
+function roundCut(it: Item, c: { ls: Line[]; pic?: number }, sp: number, tall: boolean): boolean {
   const w = it.w - 2 * sp - 2, r = Math.min(it.w, it.h) / 2, t = heightOf(c.ls) + (c.pic ? c.pic + 8 : 0);
-  const out = (half: number, y0: number, y1: number) => {
+  const out = (half: number, y0: number, y1: number, tol = 0.5) => {
     const dx = Math.max(0, half - (it.w / 2 - r)), dy = Math.max(0, Math.max(Math.abs(y0), Math.abs(y1)) - (it.h / 2 - r));
-    return dx * dx + dy * dy > (r + 0.5) ** 2;
+    return dx * dx + dy * dy > (r + tol) ** 2;
   };
   // (from the content's top, as the note's center sees it)
   let at = Math.max(PAD_Y + 1, (it.h - t) / 2) - it.h / 2;
-  if (c.pic) { if (out(w / 2, at, at + c.pic)) return true; at += c.pic + 8; }
+  if (c.pic) { if (tall || out(w / 2, at, at + c.pic)) return true; at += c.pic + 8; }
   for (const l of c.ls) {
     at += l.gap;
     // (an ASCII code line counts its glyphs, not its box's shading: the clip cutting only the shading cuts nothing of
@@ -492,8 +497,8 @@ function roundCut(it: Item, c: { ls: Line[]; pic?: number }, sp: number): boolea
     //  any other code line its box, the whole text width and its line's height)
     if (asciiCode(l)) {
       const b = at + (l.base ?? l.lh * 0.74);
-      if (out((lineWidth(l) - l.indent) / 2, b - 0.88 * l.size, b + 0.24 * l.size)) return true;
-    } else if (out(l.pic || l.box === "code" ? w / 2 : (lineWidth(l) - l.indent) / 2, at, at + l.lh)) return true;
+      if (out((lineWidth(l) - l.indent) / 2, b - 0.88 * l.size, b + 0.24 * l.size, tall ? 0 : 0.5)) return true;
+    } else if (tall || out(l.pic || l.box === "code" ? w / 2 : (lineWidth(l) - l.indent) / 2, at, at + l.lh)) return true;
     at += l.lh;
   }
   return false;
