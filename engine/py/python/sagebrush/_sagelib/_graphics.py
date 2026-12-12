@@ -797,8 +797,11 @@ class Line(Primitive):
         if o.get("marker"):
             # (a step line's markers at its data points, not its steps' corners)
             mx, my = getattr(self, "marker_xs", None), getattr(self, "marker_ys", None)
+            # (the markers' face and edge as plot was given them, mfc= and mec=: matplotlib's)
+            face, edge = _marker_colors(o, color)
             out += _markers(P, self.xs if mx is None else mx, self.ys if my is None else my, o.get("marker"),
-                            o.get("markersize", 3.5), color, o.get("alpha"))
+                            o.get("markersize", 3.5), face, o.get("alpha"),
+                            None, edge, o.get("marker_edge_width"), _line_stroke(o, edge))
         return out
 
     def describe(self):
@@ -834,16 +837,18 @@ class Points(Primitive):
         o = self.options
         # (a step line's markers at its data points, not its steps' corners)
         mx, my = getattr(self, "marker_xs", None), getattr(self, "marker_ys", None)
+        face, edge = _marker_colors(o, to_color(o.get("color"), "#1f77b4"))
         return _markers(P, self.xs if mx is None else mx, self.ys if my is None else my, o.get("marker", "o"), o.get("size", 3.5),
-                        o.get("colors") or to_color(o.get("color"), "#1f77b4"), o.get("alpha"),
-                        o.get("sizes"), to_color(o.get("edgecolor")), o.get("linewidth"))
+                        o.get("colors") or face, o.get("alpha"),
+                        o.get("sizes"), edge or to_color(o.get("edgecolor")),
+                        o.get("marker_edge_width", o.get("linewidth")), _line_stroke(o, edge))
 
     def describe(self):
         n = len(self.xs)
         return "%d point%s%s" % (n, "" if n == 1 else "s", _label(self))
 
 
-def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None):
+def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None, line_stroke=None):
     # (ew: the edge's width, matplotlib's linewidths; 0.8 unless given)
     ew = 0.8 if ew is None else abs(ew)
     out = []
@@ -904,7 +909,7 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None)
             c = color[i % len(color)] if many else color
             if c is None:  # (a point whose color is masked: not drawn, edge and all, as matplotlib's)
                 continue
-            out.append(_marker(marker, p[0], p[1], rr, c, edge, ew))
+            out.append(_marker(marker, p[0], p[1], rr, c, edge, ew, line_stroke))
     if not out:
         return ""
     return "<g%s>%s</g>" % (_alpha_each(alpha), "".join(out))
@@ -981,8 +986,48 @@ def pixel_size(u):
     return old
 
 
-def _marker(m, x, y, r, color, edge=None, ew=0.8):
+def _marker_colors(o, color):
+    """a line's or markers' marker face and edge, as plot or a Line2D was given them (mfc, mec): 'auto', a None
+    marker_face/marker_edge with its _auto flag, is the line's color as it is now; none given, the color and no
+    edge"""
+    face = o.get("marker_face") or color
+    edge = o.get("marker_edge")
+    if edge is None and o.get("marker_edge_auto"):
+        edge = color
+    return face, edge
+
+
+def _line_stroke(o, edge):
+    """a marker of lines alone stroked in the edge color and width given (plot's or a Line2D's mec and mew), or
+    None (the default stroke)"""
+    if edge is None and o.get("marker_edge_width") is None:
+        return None
+    return (edge, o.get("marker_edge_width", 1.0))
+
+
+def _swatch_marker(p, m, x, y, r):
+    """a legend swatch's marker for p: its face the marker face color a Line2D was given (else the line's color),
+    its edge the marker edge color given, of its width; the artist's alpha replaces the colors' own, as
+    matplotlib's"""
+    o = p.options
+    if not r:
+        return ""  # (a marker of size 0: none drawn, as matplotlib's)
+    face, edge = _marker_colors(o, to_color(o.get("color"), "#1f77b4"))
+    al = o.get("alpha")
+    if al is not None:
+        face, edge = _without_alpha(face), _without_alpha(edge) if edge else edge
+    s = _marker(m, x, y, r, face, edge, o.get("marker_edge_width", 0.8), _line_stroke(o, edge))
+    return s if al is None else '<g opacity="%s">%s</g>' % (_fmt(al), s)
+
+
+def _marker(m, x, y, r, color, edge=None, ew=0.8, line_stroke=None):
+    """one marker; line_stroke, (color, width): a marker of lines alone ('+', 'x', '_', '|') stroked in it, as
+    matplotlib strokes those in the marker's edge color and width (a width of 0 draws nothing)"""
     c = _esc(color)
+    if line_stroke is not None and m in ("+", "x", "_", "|"):
+        if not line_stroke[1] or not line_stroke[0]:
+            return ""
+        c = _esc(line_stroke[0])
     if m == ",":
         # matplotlib's pixel marker: the one pixel of the picture that the point
         # is in, whatever the marker's size, and filled whole: its edges are on
@@ -1004,14 +1049,14 @@ def _marker(m, x, y, r, color, edge=None, ew=0.8):
             _fmt(x - r), _fmt(y - r), _fmt(2 * r), _fmt(2 * r), c, st)
     if m in ("_", "|"):
         d = "M%s %sH%s" % (_fmt(x - r), Y, _fmt(x + r)) if m == "_" else "M%s %sV%s" % (X, _fmt(y - r), _fmt(y + r))
-        return '<path d="%s" stroke="%s" stroke-width="1.2" fill="none"/>' % (d, c)
+        return '<path d="%s" stroke="%s" stroke-width="%s" fill="none"/>' % (d, c, "%g" % line_stroke[1] if line_stroke else "1.2")
     if m in ("+", "x"):
         if m == "+":
             d = "M%s %sH%sM%s %sV%s" % (_fmt(x - r), Y, _fmt(x + r), X, _fmt(y - r), _fmt(y + r))
         else:
             d = "M%s %sL%s %sM%s %sL%s %s" % (_fmt(x - r), _fmt(y - r), _fmt(x + r), _fmt(y + r),
                                             _fmt(x - r), _fmt(y + r), _fmt(x + r), _fmt(y - r))
-        return '<path d="%s" stroke="%s" stroke-width="1.5" fill="none"/>' % (d, c)
+        return '<path d="%s" stroke="%s" stroke-width="%s" fill="none"/>' % (d, c, "%g" % line_stroke[1] if line_stroke else "1.5")
     shapes = {"^": [(0, -1.2), (1.05, 0.6), (-1.05, 0.6)], "v": [(0, 1.2), (1.05, -0.6), (-1.05, -0.6)],
               "D": [(0, -1.2), (1.2, 0), (0, 1.2), (-1.2, 0)], "d": [(0, -1.2), (0.8, 0), (0, 1.2), (-0.8, 0)],
               "<": [(-1.2, 0), (0.6, -1.05), (0.6, 1.05)], ">": [(1.2, 0), (-0.6, -1.05), (-0.6, 1.05)]}
@@ -3326,6 +3371,8 @@ class Panel:
                 _fmt(lx + w / 2), _fmt(ly + 13 * kt), _fmt(11 * kt), mk.svg(str(title), 11 * kt) if mk else _rich(str(title))))
         for i, (p, s) in enumerate(items):
             cy = ly + 13 * k + th + i * 18 * k
+            if p.options.get("color_resolver") is not None:
+                p.options.update(p.options["color_resolver"]())  # (colors resolved as the legend is drawn)
             c = _esc(to_color(p.options.get("color"), "#1f77b4"))
             if p.options.get("hidden"):
                 pass  # (an artist not drawn: its text, no swatch)
@@ -3337,9 +3384,9 @@ class Panel:
                                                         if p.options.get("dash_offset") else "")) if dash else "",
                     ' stroke-opacity="%s"' % _fmt(p.options["alpha"]) if p.options.get("alpha") is not None else ""))
                 if p.kind == "line" and p.options.get("marker"):  # (a line with markers: one, in the middle, as matplotlib's)
-                    out.append(_marker(p.options["marker"], lx + 18 * k, cy, p.options.get("markersize", 3.5), to_color(p.options.get("color"), "#1f77b4")))
+                    out.append(_swatch_marker(p, p.options["marker"], lx + 18 * k, cy, p.options.get("markersize", 3.5)))
             elif p.kind == "points":
-                out.append(_marker(p.options.get("marker", "o"), lx + 18 * k, cy, 3.5, to_color(p.options.get("color"), "#1f77b4")))
+                out.append(_swatch_marker(p, p.options.get("marker", "o"), lx + 18 * k, cy, p.options.get("swatch_size", 3.5)))
             else:
                 # (a swatch's outline, if its entry asks for one or the patch has an edge; a patch not filled, none)
                 ec = to_color(p.options.get("legend_edge") or (p.options.get("edgecolor") if p.kind == "polygon" else None))
