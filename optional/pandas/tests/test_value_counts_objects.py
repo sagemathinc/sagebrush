@@ -370,8 +370,9 @@ for tag, make in tuples:
     case("tuples-%s" % tag, lambda: counts(pd.Series(make(), dtype=object).value_counts(sort=False, dropna=False)))
 
 
-# Whatever a comparison raises, KeyboardInterrupt and SystemExit too, or the truth test of its result, or a hash,
-# pandas' hash table takes the two values as unequal.
+# Whatever a comparison raises, SystemExit too, or the truth test of its result, or a hash, pandas' hash table takes
+# the two values as unequal. KeyboardInterrupt is the ruled exception: Sagebrush lets it propagate (a user's Stop), so
+# its cases are in test_value_counts_divergences.py, pinned (known.json's value_divergences).
 class Raises(object):
     def __init__(self, tag, exc):
         self.tag, self.exc = tag, exc
@@ -388,7 +389,7 @@ class Raises(object):
 
 class BadTruth(object):
     def __bool__(self):
-        raise KeyboardInterrupt
+        raise SystemExit
 
 
 class TruthRaises(object):
@@ -419,7 +420,7 @@ class HashRaises(object):
         return "HashRaises(%s)" % self.tag
 
 
-for exc in (KeyboardInterrupt, SystemExit, GeneratorExit, ValueError, RecursionError):
+for exc in (SystemExit, GeneratorExit, ValueError, RecursionError):
     case("raises-%s" % exc.__name__,
          lambda: counts(pd.Series([Raises("a", exc), Raises("b", exc)], dtype=object).value_counts()))
     case("hash-raises-%s" % exc.__name__,

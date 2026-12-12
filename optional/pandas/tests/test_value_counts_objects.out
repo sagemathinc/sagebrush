@@ -1012,10 +1012,6 @@ Name: sample, dtype: float64
 ('count', 'int64', None, [('list', '[1]'), ('tuple', '(1,)')], [2, 1])
 == tuples-zero-list
 ('count', 'int64', None, [('int', '0'), ('list', '[0]')], [3, 1])
-== raises-KeyboardInterrupt
-('count', 'int64', None, [('Raises', 'Raises(a)'), ('Raises', 'Raises(b)')], [1, 1])
-== hash-raises-KeyboardInterrupt
-('count', 'int64', None, [('HashRaises', 'HashRaises(a)'), ('HashRaises', 'HashRaises(b)')], [2, 1])
 == raises-SystemExit
 ('count', 'int64', None, [('Raises', 'Raises(a)'), ('Raises', 'Raises(b)')], [1, 1])
 == hash-raises-SystemExit

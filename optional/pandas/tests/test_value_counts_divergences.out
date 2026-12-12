@@ -1,0 +1,8 @@
+== value-counts.keyboard-interrupt
+!! KeyboardInterrupt propagated
+== keyboard-interrupt.truth
+!! KeyboardInterrupt propagated
+== keyboard-interrupt.hash
+!! KeyboardInterrupt propagated
+== keyboard-interrupt.same-object
+([Raises(same)], [2])

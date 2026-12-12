@@ -1522,6 +1522,11 @@
       "case": "blocks.derived-corr-callable",
       "where": "DataFrame.corr with a callable on a frame of float columns of one dtype that a method consolidated from several blocks (pd.concat(..., axis=1).head(), the frames of other methods pandas consolidates, and a shallow copy written to after its source is gone): the arrays passed are writable in Sagebrush, read-only in pandas (tests/test_corr_divergences.py pins it)",
       "reason": "pandas passes rows of a view of the frame's one float block (read-only) or of a new array when the columns are in several blocks (writable). Sagebrush knows the blocks of a frame as its constructor made them (one per dtype, unless copy=False), of a deep copy (one), and of what astype, a selection of rows or of columns derives from those (the same, cast block by block); any other frame, one whose columns were added or replaced since, or one with cells of a single column written (even by a write that fails) while it may share pandas' blocks with another frame (a shallow copy and its source, a frame passed to the constructor and the result, what is derived from either: pandas then copies the written column into a block of its own, unless the other frame is gone), is taken as several blocks, so the arrays are never read-only where pandas' are writable. Only a callable that writes to its inputs can tell"
+    },
+    {
+      "case": "value-counts.keyboard-interrupt",
+      "where": "value_counts (and anything counting an object column's values) where a value's ==, the truth test of its result, or its hash raises KeyboardInterrupt: pandas' hash table clears it and takes the values as unequal (pd.Series([a, b], dtype=object).value_counts() gives counts [1, 1] there); Sagebrush lets the KeyboardInterrupt propagate. tests/test_value_counts_divergences.py pins Sagebrush's behaviour",
+      "reason": "in Sagebrush a user's Stop (Ctrl-C) can surface as a KeyboardInterrupt inside that == or hash call, and there is no Python-level way to tell it from one the value raised itself; swallowing it would silently drop the user's interrupt. Every other exception (SystemExit and GeneratorExit included) is cleared as pandas clears it; MemoryError (Sagebrush's memory guards) propagates too (ruled a documented divergence)"
     }
   ]
 }

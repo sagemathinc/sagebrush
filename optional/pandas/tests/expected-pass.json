@@ -69,6 +69,7 @@
   "test_to_numpy_dtype.py",
   "test_unsupported.py",
   "test_value_counts.py",
+  "test_value_counts_divergences.py",
   "test_value_counts_objects.py",
   "test_zz_grader_probe.py"
 ]

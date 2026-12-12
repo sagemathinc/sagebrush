@@ -234,9 +234,11 @@ def count_values(col, dropna):
 
 
 def _swallowed(e):
-    # (pandas' hash table clears whatever error a hash or a comparison raises, KeyboardInterrupt and SystemExit
-    # too; Sagebrush's memory guards' refusals (MemoryError) still propagate)
-    return not isinstance(e, MemoryError)
+    # (pandas' hash table clears whatever error a hash or a comparison raises, SystemExit and GeneratorExit too.
+    # Two still propagate here: KeyboardInterrupt, as which a user's Stop (Ctrl-C) can surface inside the == or
+    # the hash, and which must never be dropped silently (pandas drops it; known.json's value_divergences); and
+    # Sagebrush's memory guards' refusals (MemoryError))
+    return not isinstance(e, (KeyboardInterrupt, MemoryError))
 
 
 def _khash(v):
