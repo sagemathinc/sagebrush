@@ -6378,12 +6378,16 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     await D7.hold({ name: "snapshot:2" });
     const pend = so.ask({ t: "snapshot", doc: d, at_seq: 2, ...H7, cut_patch: i7[1] }).catch(() => null);
     ok(await until(async () => (await holdsOf(d)).some((h) => h.state === "pinned")), "BH-0a-2 (P7): (forwarded, held in the document)");
-    // (past the session's end, on the document's checkpoint clock)
+    // (past the session's end, on the document's checkpoint clock; the real clock again however this goes)
+    let settled7;
     await D7.testCkSessionSkew({ ms: expMs - Date.now() + 1000 });
-    await D7.open({ name: "snapshot:2" });
-    await pend;
-    const settled7 = await until(async () => !(await holdsOf(d)).some((h) => h.state === "pinned"));
-    await D7.testCkSessionSkew({ ms: 0 });
+    try {
+      await D7.open({ name: "snapshot:2" });
+      await pend;
+      settled7 = await until(async () => !(await holdsOf(d)).some((h) => h.state === "pinned"));
+    } finally {
+      await D7.testCkSessionSkew({ ms: 0 });
+    }
     const k7 = await D7.testCk();
     ok(settled7 && k7.kept.length === 0 && !k7.marker, "BH-0a-2 (P7): its session expired while the forward was held in the document: refused at the commit, nothing committed (the forward carried the attested expiry): " + JSON.stringify({ settled7, kept: k7.kept.length }));
     await acct.testPinMs({ ms: 0 });
@@ -6400,11 +6404,19 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     ok(await until(async () => (await acct.testCkWaiting({ name: `forward:${d}` })) && (await holdsOf(d)).some((h) => h.state === "pinned")), "BH-0a-2 (N18): (held at the account's forward)");
     // (past the session's end, on the account's checkpoint clock; the account settles the hold before it answers, so
     // its answer, with the document's gate still held, is when the hold is looked at)
+    // (the account is shared by later rows: its real clock again however this goes; an answer later than the harness's
+    // ask timeout is read off the socket)
+    let h18;
     await acct.testCkSessionSkew({ ms: expMs - Date.now() + 1000 });
-    await acct.testCkOpen({ name: `forward:${d}` });
-    await pend;
-    const h18 = (await holdsOf(d)).map((h) => h.state), settled18 = !h18.includes("pinned");
-    await acct.testCkSessionSkew({ ms: 0 });
+    try {
+      await acct.testCkOpen({ name: `forward:${d}` });
+      let a18 = await pend;
+      for (let j = 0; a18 === null && j < 10; j++) a18 = await so.next((m) => m.t === "error" || m.t === "ack");
+      h18 = (await holdsOf(d)).map((h) => h.state);
+    } finally {
+      await acct.testCkSessionSkew({ ms: 0 });
+    }
+    const settled18 = !h18.includes("pinned");
     await D18.open({ name: "snapshot:2" });
     const k18 = await D18.testCk();
     ok(settled18 && k18.kept.length === 0, "BH-0a-2 (N18): its session expired while held at the account's forward: refused there, its hold settled while the document's gate was still held (never forwarded), nothing committed: " + JSON.stringify({ holds: h18, kept: k18.kept.length }));
