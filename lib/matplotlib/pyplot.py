@@ -3752,6 +3752,8 @@ class Axes:
         return _Artist(self._add(Text(s, x, y, fontsize=size * PT, color=to_color(color),
                        horizontal_alignment=kw.get("horizontalalignment", ha),
                        vertical_alignment=kw.get("verticalalignment", va), rotation=rotation, no_bbox=True,
+                       multialignment=kw.get("multialignment", kw.get("ma")),
+                       rotation_mode=kw.get("rotation_mode") or "default",
                        coords=coords, clip=bool(kw.get("clip_on", False)), box=box, later=later,
                        zorder=None if kw.get("zorder") is None else float(kw["zorder"]),
                        no_layout=not kw.get("in_layout", True))), "text.Text")
@@ -3769,7 +3771,9 @@ class Axes:
             text, xy, xytext, xycoords, textcoords, arrowprops, annotation_clip, kw, size_pt, fontsize=size_pt * PT,
             color=to_color(kw.get("color")), rotation=kw.get("rotation", 0),
             horizontal_alignment=kw.get("horizontalalignment", kw.get("ha", "left")),
-            vertical_alignment=kw.get("verticalalignment", kw.get("va", "baseline")))), "text.Text")
+            vertical_alignment=kw.get("verticalalignment", kw.get("va", "baseline")),
+            multialignment=kw.get("multialignment", kw.get("ma")),
+            rotation_mode=kw.get("rotation_mode") or "default")), "text.Text")
 
     def pie(self, x, labels=None, colors=None, autopct=None, startangle=0, **kw):
         vals = [float(v) for v in _list(x)]

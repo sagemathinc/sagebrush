@@ -337,23 +337,29 @@ def _box_clip(rect, rot, p):
     return (rect, rot, p)
 
 
+def line_widths(t):
+    """each line's width in pixels, as matplotlib's SVG output measures it (DejaVu Sans's unhinted advances and
+    kerning): where multialignment places each line within the block"""
+    from matplotlib._svg_advances import ADVANCES, UPM
+    from matplotlib._text_metrics import KERN
+
+    def units(line):
+        n = line.count("$") - line.count("\\$")
+        if n > 0 and n % 2 == 0:  # (mathtext: near enough as its letters)
+            line = re.sub(r"\\mathdefault|\\mathrm|[{}^_$\\]", "", line)
+        else:  # (escaped dollars plain dollars, as matplotlib draws them)
+            line = line.replace("\\$", "$")
+        u = sum(ADVANCES.get(c, ADVANCES["0"]) for c in line)
+        return u + sum(KERN.get(a + b, 0) for a, b in zip(line, line[1:]))
+    return [units(line) * t._px() / UPM for line in t.string.split("\n")]
+
+
 def _measured_extent(t, p, upright=False):
     """The text's box at the anchor p, its width as matplotlib's SVG output measures it (DejaVu Sans's unhinted
     advances and kerning), not the 0.6 em a character estimate: where the arrow leaves the text, and its box."""
     x0, y0, x1, y1 = t._extent(p)
     if t.string:
-        from matplotlib._svg_advances import ADVANCES, UPM
-        from matplotlib._text_metrics import KERN
-
-        def units(line):
-            n = line.count("$") - line.count("\\$")
-            if n > 0 and n % 2 == 0:  # (mathtext: near enough as its letters)
-                line = re.sub(r"\\mathdefault|\\mathrm|[{}^_$\\]", "", line)
-            else:  # (escaped dollars plain dollars, as matplotlib draws them)
-                line = line.replace("\\$", "$")
-            u = sum(ADVANCES.get(c, ADVANCES["0"]) for c in line)
-            return u + sum(KERN.get(a + b, 0) for a, b in zip(line, line[1:]))
-        w = max(units(line) for line in t.string.split("\n")) * t._px() / UPM
+        w = max(line_widths(t))
         o = t.options
         rot = float(o.get("rotation", 0) or 0)
         if rot % 360 and not upright:
