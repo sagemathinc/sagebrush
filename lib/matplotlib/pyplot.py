@@ -3352,7 +3352,8 @@ class Axes:
         return _Artist(self._add(Text(s, x, y, fontsize=size * PT, color=to_color(color),
                        horizontal_alignment=kw.get("horizontalalignment", ha),
                        vertical_alignment=kw.get("verticalalignment", va), rotation=rotation, no_bbox=True,
-                       coords=coords, clip=bool(kw.get("clip_on", False)), box=box, later=later)), "text.Text")
+                       coords=coords, clip=bool(kw.get("clip_on", False)), box=box, later=later,
+                       no_layout=not kw.get("in_layout", True))), "text.Text")
 
     @property
     def transAxes(self):
@@ -4075,7 +4076,9 @@ class Axes:
         from matplotlib._axes_geometry import TickText
         pos, labs = self._minor_ticks(a)
         rot = float(self._opts.get("_" + a + "minor_rotation") or 0)
-        return [TickText(v, t, rot, a) for v, t in zip(pos, labs)]
+        # (labeltop alone: the labels matplotlib lists are those above, at y=1)
+        far = a == "x" and self._opts.get("xminor_labels") is False and bool(self._opts.get("_xminor_labels_other"))
+        return [TickText(v, t, rot, a, far) for v, t in zip(pos, labs)]
 
     def grid(self, visible=True, **kw):
         self._opts["grid"] = bool(visible)
@@ -4444,6 +4447,13 @@ class Axes:
             o.setdefault(k, v)
         o.setdefault("title_weight", "normal")
         o.setdefault("tick_format", "matplotlib")
+        # (labeltop: the x tick labels drawn above the panel too, as matplotlib's label2)
+        if self._opts.get("_xtick_labels_other"):
+            o["xtick_labels_top"] = True
+        if self._opts.get("_xminor_labels_other"):
+            o["xminor_labels_top"] = True
+        # (labeltop as set (None if not): a top x axis's labels are matplotlib's label2, shown by it)
+        o["xtick_label2"] = self._opts.get("_xtick_labels_other")
         o.setdefault("frame", True)
         o.setdefault("margins", 0.05)
         o.setdefault("autoscale", "matplotlib")
@@ -4971,10 +4981,12 @@ class Figure:
         head, rest = svg.split(">", 1)
         vx, vy, vw, vh = (float(v) for v in _re.search(r'viewBox="([^"]*)"', head).group(1).split())
         dpi = float(dpi)
-        boxes = _ink_outside(svg, vx - vw, vy - vh, 3 * vw, 3 * vh, dpi)
-        box = _ink_box(svg, vx - vw, vy - vh, 3 * vw, 3 * vh, dpi)
+        # (what is measured: the drawing without the artists made with in_layout=False, as matplotlib's tight box)
+        measured = _re.sub(r'<g data-nolayout="1">.*?<!--/nolayout--></g>', "", svg, flags=_re.S)
+        boxes = _ink_outside(measured, vx - vw, vy - vh, 3 * vw, 3 * vh, dpi)
+        box = _ink_box(measured, vx - vw, vy - vh, 3 * vw, 3 * vh, dpi)
         if box is not None and box[4] > 100.0 / dpi:
-            fine = _ink_box(svg, box[0] - 2 * box[4], box[1] - 2 * box[4], box[2] - box[0] + 4 * box[4],
+            fine = _ink_box(measured, box[0] - 2 * box[4], box[1] - 2 * box[4], box[2] - box[0] + 4 * box[4],
                             box[3] - box[1] + 4 * box[4], dpi)
             box = fine or box
         if box is not None:
@@ -6119,11 +6131,34 @@ class Colorbar:
             # (256 rows of the colormap, the highest value at the top; across, 256 columns, the lowest at the left)
             cmap = mappable.get_cmap() if hasattr(mappable, "get_cmap") else getattr(mappable, "cmap", None)
             px = np.zeros((1, 256, 4) if across else (256, 1, 4), dtype=np.uint8)
-            for i in builtin_range(256):
-                if across:
-                    px[0, i] = tuple(_rgb(colormap(i / 255, cmap or _default_cmap()))) + (255,)
+            # (each color's alpha, the colormap's (a ListedColormap's '#ff00ff40'), or the mappable's alpha in its place,
+            # as matplotlib's colorbar draws its solids)
+            artist_alpha = getattr(mappable, "_alpha", None)
+            if artist_alpha is None and hasattr(mappable, "get_alpha"):
+                try:
+                    artist_alpha = mappable.get_alpha()
+                except Exception:
+                    artist_alpha = None
+            cobj = _cmap_object(cmap or _default_cmap())
+            # (one cell per colormap entry, as matplotlib's colorbar of a continuous norm: none skipped, a 512-color
+            # map's too; 256 at least, as before)
+            n = max(256, int(getattr(cobj, "N", 256) or 256))
+            px = np.zeros((1, n, 4) if across else (n, 1, 4), dtype=np.uint8)
+            for i in builtin_range(n):
+                k = i if across else n - 1 - i
+                if n == 256:
+                    t = k / 255
+                    rgb = tuple(_rgb(colormap(t, cmap or _default_cmap())))
+                    a = cobj(t)[3]
                 else:
-                    px[i, 0] = tuple(_rgb(colormap((255 - i) / 255, cmap or _default_cmap()))) + (255,)
+                    r, g_, b, a = cobj(k * int(getattr(cobj, "N", n)) // n)
+                    rgb = (int(round(r * 255)), int(round(g_ * 255)), int(round(b * 255)))
+                a = float(artist_alpha) if isinstance(artist_alpha, (int, float)) else float(a)
+                c = rgb + (int(round(a * 255)),)
+                if across:
+                    px[0, i] = c
+                else:
+                    px[i, 0] = c
             what = "colorbar from %s to %s" % (_short(lo), _short(hi))
             cax._prims = [Image(_png_url(px), lo, hi, 0.0, 1.0, first_col_x=lo, what=what) if across else
                           Image(_png_url(px), 0.0, 1.0, lo, hi, first_row_y=hi, what=what)]
