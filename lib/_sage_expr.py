@@ -311,6 +311,23 @@ def _expr(v):
     return Expression(s)
 
 
+def _algebraic(v):
+    """Whether v is an element of QQbar or AA (none exists before
+    _sage_qqbar is loaded)."""
+    m = _sys.modules.get("_sage_qqbar")
+    return m is not None and isinstance(v, m.AlgebraicNumber)
+
+
+def _nonreal_algebraic(e):
+    """Whether the expression e is a constant algebraic number that is not
+    real (I, 3 + I/2), as QQbar reads it."""
+    import _sage_qqbar
+    try:
+        return not _sage_qqbar._convert(e)._is_real()
+    except (TypeError, ValueError, NotImplementedError, ArithmeticError):
+        return False
+
+
 SR = _expr
 
 
@@ -570,6 +587,11 @@ class Expression:
 
     # --- relations: x == 2 is an equation; bool() decides it
     def _rel(self, op, other):
+        if op not in ("==", "!=") and _algebraic(other) and (not other._is_real() or _nonreal_algebraic(self)):
+            # (an order with a non-real element of QQbar, on either side, is
+            # QQbar's own, as before it converted: SR(2) > QQbar(I) and
+            # SR(I) < QQbar(2) are True, as in Sage)
+            return NotImplemented
         if op in ("==", "!=") and isinstance(other, complex) and type(other).__name__ == "ComplexNumber":
             # (I == CC(0, 1) is True, as CC(0, 1) == I: _cc_of_nonreal_number)
             from _sage_matrix import _cc_of_nonreal_number
@@ -2321,7 +2343,16 @@ class _SymbolicRing:
             sage: SR(3/4), SR(pi)
             (3/4, pi)
         """
-        return _expr(v)
+        try:
+            return _expr(v)
+        except TypeError:
+            # (only rational and Gaussian rational ones convert:
+            # AlgebraicNumber._symbolic_; _expr itself keeps the TypeError,
+            # so floor(AA(2).sqrt()) still falls to the number's own floor)
+            if not _algebraic(v):
+                raise
+        raise NotImplementedError("%r, an algebraic number that is not rational or a Gaussian rational, "
+                                  "has no symbolic form in sagebrush yet" % (v,))
 
     def var(self, *names, **kw):
         """Symbolic variables: SR.var('t') (not injected into the globals).
@@ -4649,7 +4680,9 @@ def _integer_if_constant(r, which):
     for bits in (64, 256, 1024, 4096, 16384):
         try:
             iv = RealIntervalField(bits)(c)
-        except (TypeError, ValueError, ArithmeticError):
+        except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+            # (a non-real constant has no real enclosure: floor(4*I + 3)
+            # stays symbolic, as in Sage)
             return r
         lo, hi = iv.lower(), iv.upper()
         a, b = (lo.floor(), hi.floor()) if which == "floor" else (lo.ceil(), hi.ceil())
