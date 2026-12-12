@@ -66,6 +66,38 @@
    "new": "(self, label, *, loc=, labelpad=, **kw=)",
    "reason": "Matplotlib's own Colorbar.set_label signature (3.11.1, inspect.signature: (self, label, *, loc=None, **kwargs)): the label is required, so cb.set_label() is Matplotlib's TypeError instead of silently clearing the label (#5031); loc is keyword-only and checked along the long axis (#5032); labelpad is one of Matplotlib's **kwargs (the axis label's), so a positional labelpad, cb.set_label('v', 10), is refused as Matplotlib refuses it.",
    "pr": 5064
+  },
+  {
+   "name": "decimal.Decimal.as_integer_ratio",
+   "old": "(self)",
+   "new": "(self, /)",
+   "upstream": "CPython 3.14.10",
+   "reason": "CPython 3.14.10's C _decimal: Decimal.as_integer_ratio takes self positionally only (inspect.signature gives (self, /)), as the module Sagebrush follows, the C one. A call by keyword, as_integer_ratio(self=d), is a TypeError there as here.",
+   "pr": 10375
+  },
+  {
+   "name": "decimal.Decimal.from_number",
+   "old": "(cls, number)",
+   "new": "(cls, *args=, **kwargs=)",
+   "upstream": "CPython 3.14.10",
+   "reason": "CPython 3.14.10's C _decimal: Decimal.from_number takes one positional argument only (inspect.signature gives (number, /)), and a keyword call is a TypeError, 'Decimal.from_number() takes no keyword arguments', as dec_from_number says it. The *args, **kwargs here give those C messages. Positional calls are unchanged.",
+   "pr": 10375
+  },
+  {
+   "name": "statistics.Decimal.as_integer_ratio",
+   "old": "(self)",
+   "new": "(self, /)",
+   "upstream": "CPython 3.14.10",
+   "reason": "CPython 3.14.10's C _decimal: Decimal.as_integer_ratio takes self positionally only (inspect.signature gives (self, /)), as the module Sagebrush follows, the C one. A call by keyword, as_integer_ratio(self=d), is a TypeError there as here.",
+   "pr": 10375
+  },
+  {
+   "name": "statistics.Decimal.from_number",
+   "old": "(cls, number)",
+   "new": "(cls, *args=, **kwargs=)",
+   "upstream": "CPython 3.14.10",
+   "reason": "CPython 3.14.10's C _decimal: Decimal.from_number takes one positional argument only (inspect.signature gives (number, /)), and a keyword call is a TypeError, 'Decimal.from_number() takes no keyword arguments', as dec_from_number says it. The *args, **kwargs here give those C messages. Positional calls are unchanged.",
+   "pr": 10375
   }
  ]
 }
