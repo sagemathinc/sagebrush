@@ -12,7 +12,7 @@ NotImplementedError when called.
 import _sage_expr as _E
 
 _COVERED = ("symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, "
-            "subs and Matrix (jacobian, subs, NumPy arrays)")
+            "subs, nsolve of one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)")
 
 
 def _not_covered(name):
@@ -1997,6 +1997,138 @@ def diff(f, *symbols):
                 return Integer(0)
             e = _E.diff(e, v._e)
     return _wrap(e)
+
+
+def nsolve(*args, **kwargs):
+    """A root of one equation in one variable near a starting point, as SymPy's nsolve(f, x0) and
+    nsolve(f, x, x0): a Float (#4152, classroom's course A lab 6).
+
+    The secant method from x0 and x0 + 1/4, as SymPy's default, the points doubles and f at 100
+    bits; the root must make f vanish to the tolerance, as SymPy verifies it, else a ValueError.
+    Systems, complex starting points or intermediate values, points beyond the double range and
+    the solver= options are not part of Sagebrush's sympy (NotImplementedError).  Where f loses
+    digits to cancellation at 53 bits, SymPy's root has that error and this one hasn't:
+    nsolve((x + 1.0)**2 - 1.0000000000000002, 0) is 1.11022302462515e-16 (SymPy:
+    1.11022328932806e-16); and 10**22*(x - Rational(1, 3)) is about 1.8e5 at the double nearest
+    its root, a ValueError, where SymPy's 53-bit value of f there is 0.
+
+    EXAMPLES::
+
+        >>> from sympy import nsolve, symbols
+        >>> x = symbols('x')
+        >>> nsolve(x**2 - 2, 1), nsolve(x**3 - x - 1, 1.5), nsolve(x, 1)
+        (1.41421356237310, 1.32471795724475, 0)
+    """
+    if kwargs:
+        raise NotImplementedError("nsolve's options (%s) are not part of Sagebrush's sympy, which covers %s"
+                                  % (", ".join(sorted(kwargs)), _COVERED))
+    if len(args) == 2:
+        f, x0 = args
+        x = None
+    elif len(args) == 3:
+        f, x, x0 = args
+    else:
+        raise TypeError("nsolve takes (f, x0) or (f, x, x0)")
+    if isinstance(f, (list, tuple)) or isinstance(x0, (list, tuple)) or "Matrix" in type(f).__name__ or "Matrix" in type(x0).__name__:
+        raise NotImplementedError("nsolve of a system is not part of Sagebrush's sympy, which covers %s" % _COVERED)
+    f = f if isinstance(f, Expr) else sympify(f)
+    if not isinstance(f, Expr):
+        raise ValueError("nsolve needs an expression in one variable")
+    if x is None:
+        fs = f.free_symbols
+        if len(fs) != 1:
+            raise ValueError("nsolve: expected a one-dimensional and numerical function")
+        x = next(iter(fs))
+    if isinstance(x0, complex) or getattr(x0, "is_real", True) is False:
+        raise NotImplementedError("nsolve from a complex starting point is not part of Sagebrush's sympy, which covers %s"
+                                  % _COVERED)
+    try:
+        t0 = float(x0)
+    except OverflowError:
+        raise NotImplementedError("nsolve from a starting point beyond the double range is not part of "
+                                  "Sagebrush's sympy") from None
+    # (at 100 bits, each point substituted exactly and the function evaluated by the engine's MP
+    # evaluator, then the root rounded to a double, as SymPy's mpmath works past the double's
+    # precision: in doubles x**2 - 2 is +-4.4e-16 on both neighbours of sqrt(2), and the secant
+    # stopped at 1.41421356237309 where SymPy's is 1.41421356237310)
+    import math
+    from fractions import Fraction
+    import _sage_real
+    W = _sage_real.RealField(100)
+
+    # (the point as a 100-bit constant put in place of the variable in the expression's form, then
+    # evaluated at 100 bits: substituting an exact Rational made x**10000 an exact power, over 120 s, and
+    # a double was folded in doubles at substitution, x - 1e17 at 1/4 was -1e17 (ENGINE review of #12095))
+    name = str(x)
+    tok = "s%d:%s" % (len(name), name)
+    form = f._e._s
+
+    def g(t):
+        c = _E._expr(W(Fraction(float(t))))._s
+        s2 = c if form == tok else form.replace("{" + tok + "}", "{" + c + "}")
+        try:
+            r = _sage_real._ev(s2, W, 100)
+        except ZeroDivisionError:
+            raise ZeroDivisionError("nsolve: the function has a pole at %s" % float(t)) from None
+        if isinstance(r, _sage_real.RealNumberMP) and (r.is_infinity() or r.is_NaN()):
+            # (a pole at the point, as SymPy's ZeroDivisionError for nsolve(1/x, 0) (Codex review))
+            raise ZeroDivisionError("nsolve: the function is not finite at %s" % float(t))
+        if not isinstance(r, _sage_real.RealNumberMP):
+            raise NotImplementedError("nsolve: the function is not real at %s (complex roots are not part of "
+                                      "Sagebrush's sympy)" % float(t))
+        return W(r)
+
+    # (SymPy's secant, black box: from x0 and x0 + 1/4, the points doubles; at most 30 steps, stopping
+    # when a step is below 2^10 eps (relative). At a multiple root SymPy returns its 30th step,
+    # nsolve(x**3, 1) is 0.000224835521515931; iterated further, it was 3.9e-25 (TESTS review). The
+    # values of f are kept at 100 bits: rounded to doubles, x - 1e17 had f(0) == f(1/4), no step at all
+    # (ENGINE review))
+    tol = 2.0 ** -42
+    a, b = t0, t0 + 0.25
+    fa = g(a)
+    if fa == 0:
+        # (a start that is a root is the root, as SymPy's: the second point is not evaluated,
+        # nsolve((1 - x)**0.5, 1) is 1.0 (Codex review of #12095))
+        return Float(a) if a != 0 else Integer(0)
+    if b == a:
+        # (x0 + 1/4 rounds to x0: no secant from one point, where SymPy's finer points find
+        # nsolve((x - 2)/10**30, 10**16) at 2.0; the residual check accepted the start (Codex final round))
+        raise NotImplementedError("nsolve: from %r, the second starting point x0 + 1/4 is x0 as a double; "
+                                  "a start this large is not part of Sagebrush's sympy" % a)
+    fb = g(b)
+    if fb == fa and fb != 0:
+        # (equal values at both starting points: no secant step, SymPy's ValueError, not the start
+        # accepted on its residual (Codex final round))
+        raise ValueError("Could not find root using the given solver.\n"
+                         "Try another starting point or tweak arguments.")
+    for _ in range(30):
+        if fb == 0 or fb == fa:
+            break
+        # (the stop is on the step before this one, as SymPy's: one more step than the new step's
+        # stop, nsolve(x**2 - Rational(1, 10**10), 0.001) is 1.00000000000000e-5 (TESTS review))
+        step = abs(b - a)
+        cw = W(b) - fb * (W(b) - W(a)) / (fb - fa)
+        c = float(cw)
+        if c == 0 and cw != 0 or c != 0 and abs(c) < 2.0 ** -1022:
+            # (the double would lose the point: 1e-330 was 0.0 (Codex review))
+            raise NotImplementedError("nsolve: a point below the double range (%s) is not part of "
+                                      "Sagebrush's sympy" % cw)
+        a, fa = b, fb
+        b = c
+        if not math.isfinite(b):
+            break
+        fb = g(b)
+        if step < tol * max(1.0, abs(b)):
+            break
+    # (accepted when f(x)^2 is within SymPy's tolerance, 2^-62; else its ValueError: x**2 + 1 has no
+    # real root, and 1/x only tends to 0 as the secant runs off)
+    fv = float(fb) if math.isfinite(b) else float("inf")
+    fv = fv if math.isfinite(fv) else float("inf")
+    if fv * fv > 2.16840434497100886801e-19:
+        raise ValueError("Could not find root within given tolerance. (%r > 2.16840434497100886801e-19)\n"
+                         "Try another starting point or tweak arguments." % (fv * fv,))
+    # (an exact zero root is SymPy's Zero: nsolve(x, 1) is 0, not 0.0 (Codex review))
+    return Float(b) if b != 0 else Integer(0)
 
 
 def solve(*args, **kwds):

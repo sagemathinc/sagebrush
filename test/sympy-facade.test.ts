@@ -775,3 +775,86 @@ for f in (lambda: Symbol("X") < 0, lambda: sympify("sin(x)"), lambda: sympify("I
     "sympify of 'pi' (a SymPy constant, function or class)", "sympify of 'gamma' (a SymPy constant, function or class)",
     "sympify of 0 to a negative power (SymPy's zoo)", "sympify of 'True' (a SymPy constant, function or class)", ""].join("\n"));
 });
+
+test("sympy: nsolve, one equation in one variable from a starting point, as SymPy 1.14 (#4152)", () => {
+  const out = py(`
+from sympy import diff, nsolve, symbols, Rational
+from sympy.abc import X
+fx = 14*107**4.5/(107**4.5 + X**4.5)
+d_fx = diff(fx, X)
+r = nsolve(40*d_fx - (fx.subs(X, X + 40) - fx), 80)
+print(r, type(r).__name__)
+x = symbols('x')
+print(nsolve(x**2 - 2, 1))
+print(nsolve(x**2 - 2, -1))
+print(nsolve(x**3 - x - 1, 1.5))
+print(nsolve(x - Rational(1, 3), 0))
+print(nsolve(x**0.5 - 2, 3))
+print(nsolve(x**2 - 2, x, 1))
+print(nsolve(2.5*x**3.2/(1.5 + x**3.2) - 1, 1))
+for f, x0 in [(x**2 + 1, 1), (x**2 + 1, 0.5), (1/x, 1)]:
+    try:
+        print(nsolve(f, x0))
+    except ValueError as e:
+        m = str(e)
+        print("ValueError", m.split(" (")[0], "|", m.split("\\n")[-1])
+print(nsolve(x**3, 1))
+print(nsolve(x**2 - Rational(1, 10**20), 1))
+print(nsolve(x**4, 1))
+print(nsolve(x**2, 0.5))
+print(nsolve(x - 1e17, 0))
+print(nsolve(x - 1e20, 0))
+for n in (1000, 10000):
+    try:
+        print(nsolve(x**n - 2, 1.01))
+    except ValueError as e:
+        m = str(e)
+        print("ValueError", m.split(" (")[0], "|", m.split("\\n")[-1])
+print(nsolve(x**2 + x - Rational(1, 10**14), 1))
+print(nsolve(x**2 - Rational(1, 10**10), 0.001))
+print(nsolve((x - 1)*(4*x - 5), 1.0))
+print(nsolve((1 - x)**0.5, 1))
+print(nsolve(x, 1))
+print(nsolve((x + 1.0)**2 - 1.0000000000000002, 0))
+for f, x0 in [(1/x, 0), (x - Rational(1, 10**330), 1), (x - 2, 10**309), (x*x + 1, 1j), (x**0.5 - 1, 10), ((x - 2)/10**30, 10**16)]:
+    try:
+        print(nsolve(f, x0))
+    except (ZeroDivisionError, NotImplementedError) as e:
+        print(type(e).__name__)
+`);
+  assert.equal(out, [
+    "84.5805206973553 Float",
+    "1.41421356237310",
+    "-1.41421356237310",
+    "1.32471795724475",
+    "0.333333333333333",
+    "4.00000000000000",
+    "1.41421356237310",
+    "1.00000000000000",
+    "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
+    "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
+    "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
+    "0.000224835521515931",
+    "5.23819328088735e-7",
+    "0.00267117593442144",
+    "2.89092092791624e-7",
+    "1.00000000000000e+17",
+    "1.00000000000000e+20",
+    "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
+    "ValueError Could not find root within given tolerance. | Try another starting point or tweak arguments.",
+    "9.99999999999990e-15",
+    "1.00000000000000e-5",
+    "1.00000000000000",
+    "1.00000000000000",
+    "0",
+    // (the root to 100 bits; SymPy's, 1.11022328932806e-16, has f's cancellation at 53 bits)
+    "1.11022302462515e-16",
+    "ZeroDivisionError",
+    "NotImplementedError",
+    "NotImplementedError",
+    "NotImplementedError",
+    "NotImplementedError",
+    // (x0 + 1/4 is x0 as a double: SymPy's 2.0 needs finer points (Codex final round))
+    "NotImplementedError",
+  ].join("\n") + "\n");
+});

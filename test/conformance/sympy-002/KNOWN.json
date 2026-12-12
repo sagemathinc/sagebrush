@@ -359,10 +359,10 @@
     "SP114B-solve-000": {
       "area": "symbolic algebra",
       "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
-      "reason": "Implement repeated polynomial factor distinct-root list; currently blocked during execution by NotImplementedError: sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+      "reason": "Implement repeated polynomial factor distinct-root list; currently blocked during execution by NotImplementedError: sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs, nsolve of one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)",
       "observed": {
         "exception": {
-          "message": "sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+          "message": "sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs, nsolve of one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)",
           "phase": "execute",
           "type": "NotImplementedError"
         },
@@ -372,10 +372,10 @@
     "SP114B-solve-001": {
       "area": "symbolic algebra",
       "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
-      "reason": "Implement nonzero constant empty solution list; currently blocked during execution by NotImplementedError: sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+      "reason": "Implement nonzero constant empty solution list; currently blocked during execution by NotImplementedError: sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs, nsolve of one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)",
       "observed": {
         "exception": {
-          "message": "sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+          "message": "sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs, nsolve of one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)",
           "phase": "execute",
           "type": "NotImplementedError"
         },
@@ -398,10 +398,10 @@
     "SP114B-solve-003": {
       "area": "symbolic algebra",
       "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
-      "reason": "Implement complex quadratic roots; currently blocked during execution by NotImplementedError: sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+      "reason": "Implement complex quadratic roots; currently blocked during execution by NotImplementedError: sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs, nsolve of one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)",
       "observed": {
         "exception": {
-          "message": "sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+          "message": "sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs, nsolve of one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)",
           "phase": "execute",
           "type": "NotImplementedError"
         },
@@ -411,10 +411,10 @@
     "SP114B-solve-004": {
       "area": "symbolic algebra",
       "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
-      "reason": "Implement cubic with zero and three distinct roots; currently blocked during execution by NotImplementedError: sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+      "reason": "Implement cubic with zero and three distinct roots; currently blocked during execution by NotImplementedError: sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs, nsolve of one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)",
       "observed": {
         "exception": {
-          "message": "sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+          "message": "sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs, nsolve of one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)",
           "phase": "execute",
           "type": "NotImplementedError"
         },
@@ -424,10 +424,10 @@
     "SP114B-solve-005": {
       "area": "symbolic algebra",
       "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
-      "reason": "Implement rational quadratic roots; currently blocked during execution by NotImplementedError: sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+      "reason": "Implement rational quadratic roots; currently blocked during execution by NotImplementedError: sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs, nsolve of one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)",
       "observed": {
         "exception": {
-          "message": "sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+          "message": "sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs, nsolve of one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)",
           "phase": "execute",
           "type": "NotImplementedError"
         },
@@ -437,10 +437,10 @@
     "SP114B-solve-006": {
       "area": "symbolic algebra",
       "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
-      "reason": "Implement dict keyword single-variable bindings; currently blocked during execution by NotImplementedError: sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+      "reason": "Implement dict keyword single-variable bindings; currently blocked during execution by NotImplementedError: sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs, nsolve of one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)",
       "observed": {
         "exception": {
-          "message": "sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+          "message": "sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs, nsolve of one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)",
           "phase": "execute",
           "type": "NotImplementedError"
         },
@@ -450,10 +450,10 @@
     "SP114B-solve-007": {
       "area": "symbolic algebra",
       "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
-      "reason": "Implement equation and variable list input with dict keyword; currently blocked during execution by NotImplementedError: sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+      "reason": "Implement equation and variable list input with dict keyword; currently blocked during execution by NotImplementedError: sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs, nsolve of one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)",
       "observed": {
         "exception": {
-          "message": "sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+          "message": "sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs, nsolve of one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)",
           "phase": "execute",
           "type": "NotImplementedError"
         },
@@ -463,10 +463,10 @@
     "SP114B-solve-008": {
       "area": "symbolic algebra",
       "work_item": "https://github.com/sagemathinc/sagebrush/issues/4152",
-      "reason": "Implement set keyword preserves variable list and solution tuple set; currently blocked during execution by NotImplementedError: sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+      "reason": "Implement set keyword preserves variable list and solution tuple set; currently blocked during execution by NotImplementedError: sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs, nsolve of one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)",
       "observed": {
         "exception": {
-          "message": "sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs and Matrix (jacobian, subs, NumPy arrays)",
+          "message": "sympy.solve is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols()), Rational, sympify of a string, numeric comparisons, arithmetic, diff, subs, nsolve of one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)",
           "phase": "execute",
           "type": "NotImplementedError"
         },
