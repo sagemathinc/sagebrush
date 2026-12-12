@@ -11,7 +11,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { cleanDoc, pageCount } from "./doc.ts";
-import { boardSvg } from "./svg.ts";
+import { boardSvg, cutNotes } from "./svg.ts";
 import { texSvg } from "../../src/board-math.ts";
 // (the example boards are the corpus's, examples/board/<slug>/: file name -> path)
 import { boardFiles } from "../examples/boards.ts";
@@ -162,6 +162,30 @@ if (process.env.UPDATE) console.log(JSON.stringify(got));
     { id: "c106", shape: "circle", w: 106, h: 106, text: "```\n日日日日日\n```" }, { id: "s150", shape: "stadium", w: 150, h: 90, text: "```\n日日日日日日日\n```" }, { id: "emoji", shape: "circle", w: 120, h: 120, text: fenced(4, "👍🏽👍🏽👍🏽") },
   ] });
   check(JSON.stringify(other.overflow) === JSON.stringify(["t300", "d250", "flags", "arabic"]), "code lines of other characters past a circle's round ends said to be cut (CJK, flags, Arabic); ones that fit not (CJK, emoji): " + other.overflow.join(", "));
+  // (#6233: monospace CJK drawn a full em each from where the layout's narrower measure starts it: one line of seven in
+  //  a 110 circle, centered, past its right end; a square's wrapped line of ten past its side; inline code of seven
+  //  in a circle's text; said to be cut, by the export and by board check; seven in a square, four inline in a circle
+  //  and joined emoji (a zero-width joiner's) that fit, not)
+  const ink = [
+    { id: "j7", shape: "circle", w: 110, h: 110, text: "```text\n日日日日日日日\n```" }, { id: "sq12", w: 110, h: 110, text: "```text\n" + "日".repeat(12) + "\n```" },
+    { id: "span7", shape: "circle", w: 110, h: 110, text: "`日日日日日日日`" }, { id: "sq7", w: 110, h: 110, text: "```text\n日日日日日日日\n```" },
+    { id: "span4", shape: "circle", w: 110, h: 110, text: "`日日日日`" }, { id: "zwj", shape: "circle", w: 120, h: 120, text: "```\n" + "👩‍💻".repeat(3) + "\n```" },
+  ];
+  const wideInk = boardSvg({ nodes: ink }), wideCut = cutNotes(cleanDoc({ nodes: ink }), 0).map((n) => n.id);
+  check(JSON.stringify(wideInk.overflow) === JSON.stringify(["j7", "sq12", "span7"]) && JSON.stringify(wideCut) === JSON.stringify(["j7", "sq12", "span7"]), "monospace CJK past a circle's end or a square's side said to be cut (#6233): " + JSON.stringify({ overflow: wideInk.overflow, check: wideCut }));
+  // (the PR's review: inline code of seven in a circle's table cell, and nine fullwidth yen signs (U+FFE5) in a
+  //  square's code, cut and said to be; text after a formula drawn from where the measure puts it, a dakuten (a
+  //  combining mark), trailing blanks, and six CJK whose glyphs' ink stays inside a 100 circle's round ends, not)
+  const review = [
+    { id: "table", shape: "circle", w: 110, h: 110, text: "| `" + "日".repeat(7) + "` |\n|---|\n| a |" }, { id: "yen", w: 110, h: 110, text: "```\n" + "￥".repeat(9) + "\n```" },
+    { id: "math", shape: "circle", w: 168, h: 168, text: "`" + "日".repeat(8) + "` $x$ WWW" }, { id: "kana", shape: "circle", w: 140, h: 140, text: "```\n" + "か\u3099".repeat(6) + "\n```" },
+    { id: "blank", shape: "circle", w: 145, h: 145, text: "```\n" + "日".repeat(6) + "       \n```" }, { id: "six", shape: "circle", w: 100, h: 100, text: "```\n" + "日".repeat(6) + "\n```" },
+  ];
+  // (round 2: eight fullwidth W or low lines in a 112 square, glyphs to their em's side, cut and said; five CJK of inline
+  //  code in a 108 circle's table header, its glyphs inside the round end though the row's top corner isn't, not)
+  review.push({ id: "W8", w: 112, h: 110, text: "```\n" + "Ｗ".repeat(8) + "\n```" }, { id: "low8", w: 112, h: 110, text: "```\n" + "＿".repeat(8) + "\n```" }, { id: "table5", shape: "circle", w: 108, h: 108, text: "| `" + "日".repeat(5) + "` |\n|---|\n| a |" });
+  const reviewInk = boardSvg({ nodes: review }, { math: texSvg }), reviewCut = cutNotes(cleanDoc({ nodes: review }), 0, { math: texSvg }).map((n) => n.id);
+  check(JSON.stringify(reviewInk.overflow) === JSON.stringify(["table", "yen", "W8", "low8"]) && JSON.stringify(reviewCut) === JSON.stringify(["table", "yen", "W8", "low8"]), "wide inline code in a table cell, fullwidth signs and letters said to be cut; text after a formula, a dakuten, trailing blanks and glyphs inside a round end (in a table's cell too) not (#6233): " + JSON.stringify({ overflow: reviewInk.overflow, check: reviewCut }));
 }
 
 // ---- test-xss's hostile boards ------------------------------------------------
