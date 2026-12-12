@@ -5,8 +5,9 @@
 // as a room (its files, the subfolder, the import as an arrow); a Python file is entered (its text read from the
 // workspace through the page), a JavaScript file and its import, and the notebook (its cells, linked by the names that
 // flow between them, with their outputs). What the page reads for the view: only the folder's files, by their paths
-// exactly as listed, and within an opening's totals (files and bytes). Close. Then where it is offered: exactly the
-// listed hosts (dev.sagebrush.space and sagebrush.space; not loopback, nor a name that merely ends or begins like one).
+// exactly as listed, and within an opening's totals (files and bytes). Close. A notebook's own ⋯ Open in 3D: its room
+// entered at once, Back out to its folder. Then where it is offered: every host of the site (web/build.ts SPACE_HOSTS
+// is "*"), and never in the desktop app.
 //   (after a site build: bun web/build.ts)   node web/space/test-own-files.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
@@ -304,8 +305,31 @@ await ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.inc
 ok(await until(`!document.querySelector('iframe[src*="/space/"]')`, 3000), "Close takes the 3D view away");
 ok(errors.length === 0, "no page errors", errors.slice(0, 3));
 
-// ---- where it is offered: the listed hosts, matched exactly
-for (const [host, want] of [["dev.sagebrush.space", true], ["127.0.0.1", false], ["localhost", false], ["sagebrush.space", true], ["xdev.sagebrush.space", false], ["dev.sagebrush.space.example.test", false], ["xsagebrush.space", false], ["sagebrush.space.example.test", false], ["www.sagebrush.space", false], ["SageBrush.Space", true]]) {
+// ---- a notebook's own ⋯: Open in 3D enters its room at once, and Back leads out to its folder
+await ev(`(() => { const r = document.querySelector('#wssidebar .frow[data-path="/proj/demo.ipynb"]'); if (!r) document.querySelector('#wssidebar .frow[data-path="/proj"] .chev')?.click(); return true; })()`);
+ok(await until(`!!document.querySelector('#wssidebar .frow[data-path="/proj/demo.ipynb"]')`, 10000), "the notebook's row is shown");
+const NB_MORE = `[...(document.querySelector('#wssidebar .frow[data-path="/proj/demo.ipynb"]')?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === "⋯")`;
+ok((await menuOf(NB_MORE))?.includes("Open in 3D"), "a notebook's ⋯ has Open in 3D");
+const nbOpened = await ev(`(async () => {
+  ${NB_MORE}.click();
+  await new Promise((r) => setTimeout(r, 300));
+  const item = [...document.querySelectorAll(".sbfmenu button")].find((b) => b.textContent.trim() === "Open in 3D");
+  if (!item) return "no item";
+  item.click();
+  return "clicked";
+})()`);
+ok(nbOpened === "clicked", "it is chosen", nbOpened);
+ok(await until(`(${F})?.space3d?.room === "proj › demo.ipynb"`, 30000), "the notebook's room is entered at once", await ev(`[${F}?.space3d?.room, ${F}?.document.querySelector('[data-c="status"]')?.textContent]`));
+const nb2 = await ev(`(() => { const W = ${F}.space3d; return { nodes: W.space.nodes.map((n) => [n.id, n.output ?? null]), edges: W.space.edges.map((e) => e.from + ">" + e.to + ":" + (e.vars ?? [e.kind]).join(",")) }; })()`);
+ok(nb2.nodes.some(([i, o]) => i === "cell:c2" && o === "6") && nb2.edges.includes("cell:c1>cell:c2:x,y"), "its cells, laid out by what flows between them", nb2);
+ok(await ev(`(document.querySelector("[role=dialog]")?.getAttribute("aria-label") ?? "").startsWith("demo.ipynb")`), "the overlay is named for the notebook");
+ok(await leaveAll() && (await ev(`${F}.space3d.space.nodes.some((n) => n.id === "p:demo.ipynb") && ${F}.space3d.space.nodes.some((n) => n.id === "p:a.py")`)), "Back leads out to its folder");
+await ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.includes("Close") && b.closest("[role=dialog]"))?.click(), true`);
+ok(await until(`!document.querySelector('iframe[src*="/space/"]')`, 3000), "and Close takes it away");
+ok(errors.length === 0, "no page errors", errors.slice(0, 3));
+
+// ---- where it is offered: every host of the site (SPACE_HOSTS "*")
+for (const [host, want] of [["dev.sagebrush.space", true], ["127.0.0.1", true], ["localhost", true], ["sagebrush.space", true], ["xdev.sagebrush.space", true], ["www.sagebrush.space", true]]) {
   // (a URL in mixed case reaches the page as its lowercase hostname, which is what is compared)
   await send("Page.navigate", { url: `http://${host}:${port}/` });
   await sleep(500);
@@ -328,5 +352,15 @@ for (const [host, want] of [["dev.sagebrush.space", true], ["127.0.0.1", false],
     ok(JSON.stringify(args) === JSON.stringify([["/space/", "_blank", "noopener"]]), `on ${host}: 3D view examples opens /space/ in a new tab, no opener`, args);
   }
 }
+// ---- never in the desktop app (it ships no /space/): the page told it is the app, before its scripts run
+const { identifier: appScript } = await send("Page.addScriptToEvaluateOnNewDocument", { source: "window.__SB_DESKTOP_APP__ = true;" });
+await send("Page.navigate", { url: `http://dev.sagebrush.space:${port}/` });
+await sleep(500);
+if (await until(`location.hostname === "dev.sagebrush.space" && !!window.sagebrush?.workspace`, 30000)) {
+  await showFiles();
+  const items = await menuOf(ALL_MORE);
+  ok(Array.isArray(items) && !items.includes("Open all files in 3D") && !items.includes("3D view examples"), "in the desktop app: not offered", items);
+} else ok(false, "in the desktop app: the page loads");
+await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: appScript });
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);

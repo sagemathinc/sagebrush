@@ -1840,7 +1840,7 @@ ui.q.addEventListener("input", search);
 
 // ---------------------------------------------------------------- which space
 // (?embed=1: shown in a frame by a page of this site (the agents chat's artifact pane), which sends the space, and
-//  again each time its file is written: {sagebrush: "space-load", version: 1, name, space}; the selection goes back
+//  again each time its file is written: {sagebrush: "space-load", version: 1, name, space, enter?}; the selection goes back
 //  to it as "space-select")
 const embedded = new URLSearchParams(location.search).has("embed") && window.parent !== window;
 function embed() {
@@ -1857,6 +1857,13 @@ function embed() {
     current = name;
     load(name, m.space, again).then(() => {
       if (!again && typeof m.selected === "string") setTimeout(() => window.space3d.select(m.selected), 300);
+      // (enter: a file of the tree whose room is entered at once, the first time the space is sent (a notebook's
+      //  Open in 3D); Back then leads out to its folder)
+      if (!again && typeof m.enter === "string") {
+        const nd = space?.nodes?.find((n) => n.kind === "file" && n.path === m.enter);
+        if (nd) void enterRoom(nd);
+        else ui.status.textContent = "couldn't find " + m.enter + " in this folder";
+      }
     }, fail);
   });
   window.parent.postMessage({ sagebrush: "space-ready", version: 1 }, location.origin);
