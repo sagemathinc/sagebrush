@@ -4605,3 +4605,106 @@ print(json.dumps([cold, warm, s.evaluate(parse("y")[0]).data, refused, bound]))
 `);
   assert.deepEqual(got, [[], ["_rill.data", "_rill.data.swiss"], [80.2], Array(8).fill("refused"), true]);
 });
+
+// cor() and cov() of a data frame alone are R's correlation (covariance) matrix of its columns, which Rill doesn't
+// compute yet: refused, never R's "supply both" error, which is a vector's alone (stats/test_3). A numeric matrix
+// with no NA is computed (_matrix); one with NA is refused, after R's errors for missing observations.
+test("cor() and cov() of a data frame alone are refused, not R's error for a vector, after R's errors for missing observations", () => {
+  const got = py(`
+import json
+from _rill.eval import Session, NotSupported, RError
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+out = []
+# (a data frame with no rows is R's matrix of NAs, whatever its columns' types: refused too)
+for src in ("cor(longley)", "cov(swiss)", "cor(matrix(c(1, 2, 3, 4, 2, 4, 6, 9), 4))", "cor(1:3)", "cov(c(1, 2, 3))",
+            "cor(data.frame(x = character(0)))", "cov(data.frame(x = factor(character(0))))",
+            "cor(data.frame(x = numeric(0), y = character(0)))",
+            # (R's errors for missing observations come first and stay catchable; some complete rows are refused)
+            "cor(matrix(c(NA, 2, 3, 4), 2), use = 'all.obs')", "cov(matrix(c(NA, NA, 1, 2), 2), use = 'complete.obs')",
+            "cor(data.frame(x = character(0)), use = 'all.obs')", "cor(matrix(c(NA, 2, 3, 4), 2), use = 'complete.obs')"):
+    try:
+        s.evaluate(parse(src)[0])
+        out.append("ran")
+    except NotSupported:
+        out.append("refused")
+    except RError as e:
+        out.append(str(e.message) if hasattr(e, "message") else "error")
+print(json.dumps(out))
+`);
+  assert.deepEqual(got, ["refused", "refused", "ran", "supply both 'x' and 'y' or a matrix-like 'x'", "supply both 'x' and 'y' or a matrix-like 'x'",
+    "refused", "refused", "refused", "missing observations in cov/cor", "no complete element pairs", "'x' is empty", "refused"]);
+});
+
+// (the checks for missing observations read a matrix's or data frame's storage in place: a 70,000-row or a
+// 70,000-column input, all NA or all complete, allocates nothing per row or per column; measured with tracemalloc
+// around cor's and cov's check alone)
+test("cor() and cov() of a large matrix or data frame check for missing observations without copying rows or columns", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+import _rill.stats as S
+from _rill.eval import Session, NotSupported, RError
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+N = 70000
+# (a complete numeric matrix is computed by _matrix, under its own reservation: only the error cases are matrices here)
+for e in parse("m <- matrix(NA_real_, %d, 1); d <- data.frame(a = rep(NA_real_, %d)); d2 <- data.frame(a = rep(1, %d), b = rep(2L, %d))" % ((N,) * 4)):
+    s.evaluate(e)
+# (and the wide shapes: one row of N columns, as a matrix and as a data frame, all NA or all complete; and no rows)
+from _rill.values import RList, RVector
+def wide(v):
+    attrs = {"names": RVector("character", ["V%d" % k for k in range(N)]), "class": RVector("character", ["data.frame"]),
+             "row.names": RVector("integer", [1])}
+    return RList([RVector("double", [v]) for _ in range(N)], attrs)
+for e in parse("w <- matrix(NA_real_, 1, %d); z <- matrix(numeric(0), 0, %d)" % (N, N)):
+    s.evaluate(e)
+s.globals["wd"], s.globals["wd2"] = wide(None), wide(1.0)
+mem.SMALL_BYTES = 0
+# (measured around the outermost of _matrix and _two, whichever cor and cov call: a matrix goes to _matrix, a data
+# frame to _two)
+peak, depth = [0], [0]
+def measuring(real):
+    def measured(*a):
+        depth[0] += 1
+        if depth[0] == 1:
+            tracemalloc.start()
+        try:
+            return real(*a)
+        finally:
+            depth[0] -= 1
+            if depth[0] == 0:
+                peak[0] = tracemalloc.get_traced_memory()[1]
+                tracemalloc.stop()
+    return measured
+S._two, S._matrix = measuring(S._two), measuring(S._matrix)
+out = []
+for code in ('cor(m, use = "all.obs")', 'cov(m, use = "complete.obs")', 'cor(d, use = "all.obs")', 'cov(d, use = "complete.obs")',
+             'cov(d2, use = "all.obs")', 'cor(d2, use = "complete.obs")',
+             'cor(w, use = "all.obs")', 'cov(w, use = "complete.obs")', 'cor(wd, use = "all.obs")', 'cov(wd, use = "complete.obs")',
+             'cor(wd2, use = "all.obs")', 'cov(wd2, use = "complete.obs")',
+             'cor(z, use = "all.obs")', 'cov(z, use = "complete.obs")'):
+    tree = parse(code)[0]
+    peak[0] = 0
+    try:
+        s.evaluate(tree)
+        got = "ran"
+    except NotSupported:
+        got = "refused"
+    except RError as e:
+        got = e.message
+    out.append([code, got, peak[0]])
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.deepEqual(got.map((g: any) => g[1]), ["missing observations in cov/cor", "no complete element pairs",
+    "missing observations in cov/cor", "no complete element pairs", "refused", "refused",
+    "missing observations in cov/cor", "no complete element pairs", "missing observations in cov/cor", "no complete element pairs",
+    "refused", "refused", "'x' is empty", "no complete element pairs"]);
+  for (const [code, , peak] of got) {
+    assert.ok(peak > 0 && peak < 64 * 1024, `${code}: allocated ${peak} bytes while checking 70,000 rows or columns`);
+  }
+});
