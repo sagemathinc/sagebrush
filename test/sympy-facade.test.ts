@@ -614,6 +614,25 @@ print(Rational(Fraction(2, 3)), Rational(Rational(1, 2), Rational(3, 5)), Ration
 t = symbols("t")
 print((t + Rational(1, 2))**2, Rational(1, 3)*t)
 print(Rational(2, None), Rational("1/3", None), Rational(0.5, q=None), type(Rational(2, None)).__name__)
+print(Rational("3/-4"), Rational("0.1/0.2"), Rational(2, "0.1/0.2"), Rational("-3/-4"), Rational("1 / 3"), Rational("0.5/-0.25"), Rational("1.5e-1/3"), Rational("1/2", "1/3"))
+try:
+    Rational("1/2/3")
+except TypeError:
+    print("TypeError")
+class Text(str):
+    def split(self, *args):
+        return ["2", "3"]
+    def __contains__(self, x):
+        raise RuntimeError
+print(Rational(Text("3/4")), Rational(Text("0.5")), Rational("1 / - 2"), Rational("0. 1/0.2"), Rational(2, "2 / + 4"), Rational("- 0.5"), Rational("1 2"))
+class RoundedDecimal(str):
+    def as_integer_ratio(self):
+        return (1, 3)
+    def replace(self, old, new):
+        text = super().replace(old, new)
+        return self if text == self else text
+x = RoundedDecimal("0.333")
+print(Rational(x), Rational(x, 2), Rational(2, x))
 `);
   assert.equal(out, [
     "x (x,) (x, y) (x, y, z) [x, y]",
@@ -633,6 +652,10 @@ print(Rational(2, None), Rational("1/3", None), Rational(0.5, q=None), type(Rati
     "2/3 5/6 5/6 5/6 5/6",
     "(t + 1/2)**2 t/3",
     "2 1/3 1/2 Integer",
+    "-3/4 1/2 4 3/4 1/3 -2 1/20 3/2",
+    "TypeError",
+    "3/4 1/2 -1/2 1/2 4 -1/2 12",
+    "1/3 1/6 6",
     "",
   ].join("\n"));
 });
