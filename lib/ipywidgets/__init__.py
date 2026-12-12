@@ -410,8 +410,10 @@ class IntRangeSlider(IntSlider):
         _Widget.__init__(self, tuple(value), description, **kw)
 
     def _coerce(self, v):
-        lo, hi = (_clip(self._num(x), self._num(self.min), self._num(self.max)) for x in v)
-        return (lo, hi) if lo <= hi else (hi, lo)
+        a, b = (self._num(x) for x in v)
+        if a > b:
+            raise TraitError("setting lower > upper")
+        return (_clip(a, self._num(self.min), self._num(self.max)), _clip(b, self._num(self.min), self._num(self.max)))
 
     def _control(self):
         return _interact._RangeSlider(self.min, self.max, self.step, self.value, label=self.description or None)
@@ -492,6 +494,9 @@ class Dropdown(_Widget):
 
     @options.setter
     def options(self, options):
+        # (an iterator, a generator or a map: taken once, as a tuple, as ipywidgets does)
+        if not isinstance(options, (dict, list, tuple)):
+            options = tuple(options)
         # (as ipywidgets 8.1: options equal to the ones it has are no change; other options select the first of them,
         # or nothing if they are empty, unless nothing was selected, which stays so; the control redrawn)
         try:
@@ -567,8 +572,6 @@ class SelectionRangeSlider(Dropdown):
         if v is None:
             return None
         a, b = v
-        if a in self.values and b in self.values and self.values.index(a) > self.values.index(b):
-            a, b = b, a
         return (a, b)
 
     @property

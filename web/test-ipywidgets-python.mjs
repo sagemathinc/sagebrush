@@ -79,6 +79,8 @@ y15 = w.IntSlider(4); w.interact(lambda x, scale=3: None, x=y15); i15 = y15._vie
 n16 = w.IntSlider(1); n16.observe(lambda c: setattr(n16, "value", 5) if c["new"] > 5 else None, names="value"); a16 = show(n16)
 w.interact(lambda x: None, x=n16); b16 = n16._views[-1][0]; page.move(b16, "x", 9); r16 = [n16.value, page.vals[a16]["_w0"], page.vals[b16]["x"]]
 page.move(b16, "x", 3); R["interact_views"] = r16 + [n16.value, page.vals[a16]["_w0"]]
+d17 = w.Dropdown(options=["a", "b"]); d17.options = (x for x in "xyz"); R["options_iter"] = [d17.value, list(d17.options)]
+r18 = w.FloatRangeSlider(value=(2, 5), min=0, max=10); R["reversed_range"] = [err(lambda: setattr(r18, "value", (6, 3))), list(r18.value), err(lambda: w.IntRangeSlider(value=(6, 3)))]
 print(json.dumps(R))
 `;
 let r;
@@ -110,5 +112,7 @@ check(J(r.float_range) === J([[0.25, 0.75], [0.35, 0.9]]), "FloatRangeSlider kee
 check(J(r.same_options) === J(["b", null]), "options equal to the current ones keep the selection; options filled in from empty select nothing (ipywidgets 8.1.8)", r.same_options);
 check(J(r.widget_default) === J([[2, 6], ["scale", "x"]]), "a widget as a parameter's default is its control, the function getting its value; other defaults keep their controls", r.widget_default);
 check(J(r.interact_views) === J([5, 5, 5, 3, 3]), "a move of interact's control is drawn on the widget's other views, an observer's correction on all of them", r.interact_views);
+check(J(r.options_iter) === J(["x", ["x", "y", "z"]]), "options given as a generator are taken once, as a tuple (ipywidgets 8.1.8)", r.options_iter);
+check(J(r.reversed_range) === J(["TraitError", [2, 5], "TraitError"]), "a range slider's value with lower > upper is a TraitError, the value kept (ipywidgets 8.1.8)", r.reversed_range);
 console.log(fails ? `FAIL: ${fails} checks` : "ok: ipywidgets state, against a stand-in page");
 process.exit(fails ? 1 : 0);
