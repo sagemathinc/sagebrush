@@ -438,7 +438,13 @@ class Figure:
 
     def _repr_mimebundle_(self, include=None, exclude=None):
         import json
-        out = {"application/vnd.plotly.v1+json": json.dumps(self._figure(), allow_nan=False), "text/plain": repr(self)}
+        figure = self._figure()
+        text = json.dumps(figure, allow_nan=False)
+        if len(text) > _JSON_LIMIT:
+            # Over the notebook's Plotly JSON limit, integer arrays take the smallest code their
+            # values fit (the same values, fewer bytes) rather than the input's wider dtype.
+            text = json.dumps(_narrowed(figure), allow_nan=False)
+        out = {"application/vnd.plotly.v1+json": text, "text/plain": repr(self)}
         return {k: v for k, v in out.items()
                 if (include is None or k in include) and (exclude is None or k not in exclude)}
 
@@ -551,6 +557,24 @@ def _values(v):
     return out
 
 
+_JSON_LIMIT = 8_000_000  # characters: web/plotly/figure.mjs refuses a longer figure
+
+
+def _narrowed(v):
+    """v with each integer typed array re-encoded in the smallest code its values fit"""
+    import base64
+    import struct
+    if isinstance(v, list):
+        return [_narrowed(a) for a in v]
+    if not isinstance(v, dict):
+        return v
+    fmt = {"i1": "b", "i2": "h", "i4": "i", "u1": "B", "u2": "H", "u4": "I"}.get(v.get("dtype"))
+    if fmt is not None and set(v) == {"dtype", "bdata"}:
+        raw = base64.b64decode(v["bdata"])
+        return _json_column(list(struct.unpack("<%d%s" % (len(raw) // struct.calcsize(fmt), fmt), raw)), "")
+    return {k: _narrowed(a) for k, a in v.items()}
+
+
 _TYPED_INT = {"int8": "i1", "int16": "i2", "int32": "i4", "uint8": "u1", "uint16": "u2", "uint32": "u4"}
 
 
@@ -571,16 +595,19 @@ def _json_column(values, dtype=None):
     values = [None if isinstance(v, float) and not math.isfinite(v) else v for v in values]
     if not values or any(v is None or isinstance(v, bool) for v in values):
         return values
-    if dtype in ("float32", "float64"):
+    if dtype in ("float32", "float64") and all(isinstance(v, (int, float)) for v in values):
         code = "f4" if dtype == "float32" else "f8"
     elif dtype in _TYPED_INT and all(isinstance(v, int) for v in values):
         # Plotly keeps an integer array's own width when plotly.js has a typed
         # array for it; only int64/uint64 and plain lists are narrowed by range.
         code = _TYPED_INT[dtype]
     elif all(isinstance(v, int) for v in values):
+        # int64 (and plain lists) are narrowed to the smallest code the values fit;
+        # uint64 to the smallest unsigned one.
         lo, hi = min(values), max(values)
-        code = next((c for c, low, high in (("i1", -128, 127), ("i2", -32768, 32767),
-                    ("i4", -2147483648, 2147483647), ("u4", 0, 4294967295)) if low <= lo and hi <= high), None)
+        codes = (("u1", 0, 255), ("u2", 0, 65535), ("u4", 0, 4294967295)) if dtype == "uint64" else (
+            ("i1", -128, 127), ("i2", -32768, 32767), ("i4", -2147483648, 2147483647), ("u4", 0, 4294967295))
+        code = next((c for c, low, high in codes if low <= lo and hi <= high), None)
         if code is None:
             return values
     elif all(isinstance(v, (int, float)) for v in values):
