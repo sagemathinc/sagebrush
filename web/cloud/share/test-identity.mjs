@@ -1436,7 +1436,7 @@ const counts = async () => (await db.prepare("SELECT (SELECT COUNT(*) FROM accou
     const c = cookieOf(r, "__Host-sb_session");
     return { status: r.status, st: stateOf(b), row: c ? await grantOf(c) : null };
   };
-  // the pin (@sagebrush, Dec 12): no fresh= asked, today's 15 minutes exactly, whatever the sign-in
+  // the pin (the coordinator, Dec 12): no fresh= asked, today's 15 minutes exactly, whatever the sign-in
   for (const method of ["Passkey", "GoogleOAuth", "Password", "MagicAuth", "SSO", undefined]) {
     const g = await granted("&reauth=1", method, "session_01FA" + (method ?? "none"));
     ok(g.status === 302 && !("fresh" in g.st) && g.row?.fresh_ms === M15 && g.row.fresh_until === g.row.reauth_ms + M15, `FA1 no fresh= asked, ${method ?? "no method"}: the grant is 15 minutes exactly (${g.row?.fresh_ms}, ${g.row && g.row.fresh_until - g.row.reauth_ms})`);
