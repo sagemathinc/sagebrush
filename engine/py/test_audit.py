@@ -1030,3 +1030,56 @@ assert (_n < _a, _n <= _a, _n > _a, _n >= _a) == (False, False, True, True)
 assert (_a > _n, _a >= _n, _a < _n, _a <= _n) == (True, True, False, False)
 assert (26 < _a, 26 > _a, _ZZ(27) < _a, _ZZ(2) == _a) == (True, False, False, True)
 print("p-adic integer-left order: ok")
+
+# binomial with a bool n: an int with a Python k (int, float or text), an
+# Integer with a Sage k (Integer, RR, RDF), as Sage's binomial(True, '2') is
+# int 0 and binomial(True, RR(2)) Integer 0 (#4674)
+from sagebrush.sage import binomial as _binom, Integer as _Int, RR as _RR, RDF as _RDF, RealField as _RF
+
+for _b in (True, False):
+    for _k, _t in ((2, int), (-1, int), (2.0, int), ("2", int), ("0", int),
+                   (_Int(2), _Int), (_Int(-1), _Int), (_RR(2), _Int), (_RR(0), _Int),
+                   (_RR(-1), _Int), (_RDF(2), _Int), (_RF(80)(1), _Int)):
+        _r = _binom(_b, _k)
+        assert type(_r) is _t, (_b, _k, _r, type(_r))
+        assert _r == {2: 0, -1: 0, 0: 1, 1: int(_b)}[int(_k)], (_b, _k, _r)
+# (a Python float subclass named RealNumber is still a Python k; a
+# fractional RR or RDF k whose complement n - k rounds to an integer gives
+# n's own type, as Sage's binomial(True, RR(2^-54)) is True and
+# binomial(True, RR(-1 - 2^-52)) False; review of #10775)
+
+
+class RealNumber(float):
+    pass
+
+
+class _IntSub(int):
+    pass
+
+
+_r = _binom(True, RealNumber(1))
+assert type(_r) is int and _r == 1, (_r, type(_r))
+for _n, _k, _v in ((True, _RR(2**-54), True), (True, _RDF(2**-54), True),
+                   (True, _RR(-1 - 2**-52), False), (True, _RDF(-1 - 2**-52), False),
+                   (_IntSub(5), _RR(2**-54), _IntSub(1))):
+    _r = _binom(_n, _k)
+    assert type(_r) is type(_n) and _r == _v, (_n, _k, _r, type(_r))
+for _n, _k in ((True, _RR(0.5)), (False, _RR(2**-54))):
+    # (a complement that is not an integer: still refused)
+    raises(TypeError, _binom, _n, _k)
+
+
+class _Scalar(float):
+    # (a Python float subclass with a parent(): still a Python k)
+    def parent(self):
+        return float
+
+
+_r = _binom(True, _Scalar(1))
+assert type(_r) is int and _r == 1, (_r, type(_r))
+for _k in (_RR(2)**-2097152, _RF(80)(2)**-2097152):
+    # (a fractional k past exact_rational's exponent limit, review of #10775)
+    _r = _binom(True, _k)
+    assert type(_r) is bool and _r is True, (_k, _r, type(_r))
+del RealNumber
+print("binomial of a bool, the result's type by k's: ok")
