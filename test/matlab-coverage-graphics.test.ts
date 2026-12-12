@@ -100,6 +100,9 @@ test("graphics, train review: new lines take LineStyleOrder, an empty order is r
     "figure; ax = axes; hold on; ax.ColorOrder = [1 0 0]; ax.LineStyleOrder = {'-',':'}; plot(1:3); cla; h = plot(4:6); disp(h.LineStyle)",
     "figure; a = subplot(1,2,1); plot(10:40,10:40); b = subplot(1,2,2); semilogx(10:40,10:40); linkaxes([a b],'x'); xlim(a,[10 40]); xlim(a,'auto'); disp([isequal(xlim(a), xlim(b)) isequal(b.XLim, a.XLim)])",
     "figure; a = subplot(1,2,1); semilogx(10:40,10:40); b = subplot(1,2,2); plot(10:40,10:40); linkaxes([a b],'x'); xlim(b,'auto'); disp(isequal(xlim(a), xlim(b)))",
+    // (the shared range is valid on the log axes too, so it draws: linear axes listed first and log first)
+    "figure; a = subplot(1,2,1); plot(1:40,1:40); b = subplot(1,2,2); semilogx(1:40,1:40); linkaxes([a b],'x'); xlim(a,[1 40]); xlim(a,'auto'); drawnow; disp([isequal(xlim(a), xlim(b)) xlim(b)])",
+    "figure; a = subplot(1,2,1); semilogx(1:40,1:40); b = subplot(1,2,2); plot(1:40,1:40); linkaxes([a b],'x'); xlim(b,[1 40]); xlim(b,'auto'); drawnow; disp([isequal(xlim(a), xlim(b)) xlim(a)])",
     "for v = {[2 4; 5 8], 1, 2.5, 0}, try, peaks(v{1}); disp('accepted'), catch e, disp(e.message), end, end",
     "disp([size(peaks(2)) size(peaks([1;2;3]))])",
   ].join("\n"))).map((l) => l.trim()).filter((l) => !l.startsWith("Figure with"));
@@ -110,7 +113,7 @@ test("graphics, train review: new lines take LineStyleOrder, an empty order is r
     "0   0",
     "10    40    10    40",
     "1",
-    "{'-'}    {'none'}", "-", "1   1", "1",
+    "{'-'}    {'none'}", "-", "1   1", "1", "1     1   100", "1     1   100",
     bad, bad, bad, bad,
     "2     2     3     3",
   ], out.join("\n"));

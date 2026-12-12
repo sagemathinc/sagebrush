@@ -487,10 +487,6 @@ class Axes(GObj):
         (images, contours and surfaces: exactly their extent)"""
         # (axes linked by linkaxes: the limits of all their data, the same on each, Codex train review on #12733)
         group = [self] + _linked(self, axis.upper() + "Lim")
-        # (the group's limits are computed once, by one axes of it, the first linkaxes listed, whose scale rounds them,
-        # so every linked axes gets the same limits whichever is asked, linear and log scales mixed too, Codex check
-        # on #8833)
-        ref = _link_ref(self, axis.upper() + "Lim")
         rs = [r for r in (a.data_range(axis) for a in group) if r is not None]
         if not rs:
             return np.array([[0.0], [1.0]])
@@ -502,7 +498,9 @@ class Axes(GObj):
         if lo == hi:
             lo, hi = lo - 1, hi + 1
         elif not tight:
-            lo, hi = _nice_limits(lo, hi, _m._text(ref.props.get(axis.upper() + "Scale", _m.Char("linear"))) == "log",
+            # (log rounding when any linked axes is log, so the shared range is valid for every one of them: a log
+            # axes can't take 0, Codex check on #8833)
+            lo, hi = _nice_limits(lo, hi, any(_m._text(a.props.get(axis.upper() + "Scale", _m.Char("linear"))) == "log" for a in group),
                                   3 if axis.upper() == "Z" and any(a.is3d() for a in group) else 5)
         return np.array([[float(lo)], [float(hi)]])
 
@@ -3166,18 +3164,6 @@ def _linked(ax, k):
     """the other axes whose limit k (XLim, YLim, ZLim) is linked to ax's"""
     d = k[0].lower()
     return [b for ln in _links if ln[1] == d and any(a is ax for a in ln[0]) for b in ln[0] if b is not ax and b.valid]
-
-
-def _link_ref(ax, k):
-    """the axes whose scale rounds the automatic limit k of ax's link group: the first valid axes linkaxes listed in
-    the link holding ax (ax itself when it isn't linked)"""
-    d = k[0].lower()
-    for ln in _links:
-        if ln[1] == d and any(a is ax for a in ln[0]):
-            for b in ln[0]:
-                if b.valid:
-                    return b
-    return ax
 
 
 def _sync_links(ax, k):
