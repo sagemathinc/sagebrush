@@ -798,6 +798,15 @@ class Rational(_Fraction):
 
         sage: Rational('1/ff', 16), Rational('-0x1f'), Rational((6, -4)), Rational(1, 3)
         (1/255, -31, -3/2, 1)
+
+    A rational hashes as the equal float or int does, as Python requires of
+    equal numbers, so one finds the other in a dict.  A known difference by
+    ruling (audit B1590): in Sage 10.10 QQ('1/2') == 0.5 but their hashes
+    differ, and {QQ('1/2'): 7}.get(0.5) is None::
+
+        sage: x = QQ('1/2')
+        sage: x == 0.5, hash(x) == hash(0.5), {x: 7}.get(0.5)  # sagebrush only
+        (True, True, 7)
     """
 
     __slots__ = ()
