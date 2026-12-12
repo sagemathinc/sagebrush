@@ -6,9 +6,10 @@
 // the same save with the history's own merge then goes through. In headless Chromium (IndexedDB).
 //   CHROME=google-chrome bun web/journal/test-merge-guard.mjs
 import { spawn } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { devtoolsPort, devtoolsTargets } from "../test-port.mjs";
 
 const here = new URL(".", import.meta.url).pathname, web = join(here, "..");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -33,10 +34,8 @@ try {
     return f ? new Response(Bun.file(join(site, f)), { headers: { "content-type": f.endsWith(".html") ? "text/html" : "text/javascript" } }) : new Response(null, { status: 404 });
   } });
   chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore", detached: true });
-  let port;
-  for (let i = 0; i < 200 && !port; i++) { try { port = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]; } catch { await sleep(50); } }
-  if (!port) throw new Error("no DevTools port");
-  const targets = await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(5000) })).json();
+  const port = await devtoolsPort(profile, 10_000, { child: chrome });
+  const targets = await devtoolsTargets(port);
   ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
   await Promise.race([new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; }), sleep(5000).then(() => { throw new Error("DevTools socket timeout"); })]);
   let n = 0;

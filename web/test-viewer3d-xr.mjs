@@ -7,9 +7,10 @@
 //   bun web/build.ts && python3 web/serve.py 8765 &
 //   bun web/test-viewer3d-xr.mjs             (SB_URL=..., CHROME=...)
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { devtoolsPort, devtoolsTargets } from "./test-port.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
 const url = process.env.SB_URL ?? "http://127.0.0.1:8765/";
@@ -40,9 +41,8 @@ async function browser(withXR) {
   // (Chromium and its profile go away however this ends)
   const close = () => { chrome.kill("SIGKILL"); rmSync(profile, { recursive: true, force: true }); };
   process.on("exit", close);
-  let port;
-  for (let i = 0; i < 300 && !port; i++) { try { port = Number(readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]); } catch {} await sleep(100); }
-  const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+  const port = await devtoolsPort(profile, 30_000, { child: chrome });
+  const targets = await devtoolsTargets(port);
   const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
   await new Promise((r) => ws.addEventListener("open", r, { once: true }));
   let id = 0;
