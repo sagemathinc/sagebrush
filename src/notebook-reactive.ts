@@ -277,6 +277,7 @@ export class Reactive {
    * they are not cached (design/outputs.md) until the interpreter restarts */
   widgetDriven = new Set<string>();
   private queue: Promise<unknown> = Promise.resolve();
+  private inFlight = 0;
   /** the running action's consent (remote approval), while it still holds */
   private consent: unknown = undefined;
   // each cell's run output, with the epoch it was derived in (its registration, the graph's version,
@@ -603,6 +604,11 @@ export class Reactive {
 
   // ---------------------------------------------------------------------
 
+  /** an action is queued or running (a new one waits behind it) */
+  get busy(): boolean {
+    return this.inFlight > 0;
+  }
+
   private serial<T>(f: () => Promise<T>): Promise<T> {
     // (each serial step is one action: remote approval's budget is per action)
     const g = async () => {
@@ -616,8 +622,10 @@ export class Reactive {
         this.host.endAction?.();
       }
     };
+    this.inFlight++;
     const p = this.queue.then(g, g);
     this.queue = p.catch(() => {});
+    void this.queue.then(() => this.inFlight--);
     return p;
   }
 
@@ -788,6 +796,8 @@ export class Reactive {
       this.outcome.delete(id);
       this.files.delete(id);
       this.shown.delete(id);
+      // (and its run record: put back with the same ID, whether it shows a value is unknown until it runs again, #5603)
+      this.graph.forgetRan(id);
     }
     this.graph.setShown(this.shown);
     for (const id of ids) if (!this.registered.has(id)) changed.add(id);
@@ -958,6 +968,9 @@ export class Reactive {
     }
     await forgetFirst();
     const blockedBy = new Map<string, { by: string; why: "exception" | "error" | "interrupted" }>();
+    // (cells run in this action on input from a stale opaque cell above: a requested cell runs, as asked, but what it
+    // invalidates must not rerun automatically on that partial input, so the staleness carries on through it)
+    const tainted = new Set<string>();
     // the budget: in graph order, each automatic cell runs if its last time
     // still fits in what is left (a cell never run counts as 0); one that does
     // not waits, stale, with the cells below it (budget 0, lazy: none run)
@@ -975,7 +988,13 @@ export class Reactive {
         this.markStale(id, "interrupted");
         continue;
       }
-      if (isAuto && !all && (budget <= 0 || autoMs + (this.times.get(id) ?? 0) > budget) && ![...this.graph.parents(id)].some((p) => stale.has(p))) {
+      // (an opaque cell above it, left stale in this action: it waits, stale, as for a parent; a failure doesn't hold it)
+      // (only an automatic rerun waits so: a cell the person asked to run (a runCells target, the edited cell) runs, and
+      // the staleness carries on through it to the cells it invalidates)
+      const upstreamStale = [...this.graph.invalidatedBy(id)].some((p) => stale.has(p) || tainted.has(p));
+      const staleInvalidator = isAuto && upstreamStale;
+      if (!isAuto && upstreamStale) tainted.add(id);
+      if (isAuto && !all && (budget <= 0 || autoMs + (this.times.get(id) ?? 0) > budget) && !staleInvalidator && ![...this.graph.parents(id)].some((p) => stale.has(p))) {
         stale.add(id);
         this.markStale(id, "budget");
         continue;
@@ -996,6 +1015,10 @@ export class Reactive {
             break;
           }
           if (block) break;
+        }
+        if (!block && !stale.has(id) && staleInvalidator) {
+          stale.add(id);
+          this.markStale(id, "ancestor");
         }
         if (stale.has(id)) continue;
       }
@@ -1083,6 +1106,9 @@ export class Reactive {
   // wave (or a placeholder before it), so that only cells that may run are checked and sent.
   private async wave(order: string[], required: Set<string>, held: Set<string>, notSent: Map<string, string>, budget: number, all: boolean,
     forget: { names: string[]; cells: string[] } | null): Promise<WaveResult | null> {
+    // (opaque cells' invalidation edges, which a wave's parents can't say (wait if stale, but never cancelled by a
+    // failure): cell by cell)
+    if (order.some((id) => this.graph.invalidatedBy(id).size)) return null;
     const index = new Map(order.map((id, k) => [id, k]));
     const certain = new Set<number>();
     const entries: WaveEntry[] = [];
@@ -1244,7 +1270,8 @@ export class Reactive {
   }
 
   private cancelDescendants(id: string, block: { by: string; why: "exception" | "error" | "interrupted" }, blockedBy: Map<string, typeof block>, order: string[]): void {
-    for (const d of this.graph.closure([id], { inclusive: false })) if (order.includes(d) && !blockedBy.has(d)) blockedBy.set(d, block);
+    // (only the cells depending on it: an opaque cell's invalidation edges make the cells below it rerun, not wait on it)
+    for (const d of this.graph.closure([id], { inclusive: false, invalidation: false })) if (order.includes(d) && !blockedBy.has(d)) blockedBy.set(d, block);
   }
 
   // The cells a run's follow-up round runs: in the action's first follow-up, every reader of a file it wrote and of an

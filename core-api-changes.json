@@ -98,6 +98,20 @@
    "upstream": "CPython 3.14.10",
    "reason": "CPython 3.14.10's C _decimal: Decimal.from_number takes one positional argument only (inspect.signature gives (number, /)), and a keyword call is a TypeError, 'Decimal.from_number() takes no keyword arguments', as dec_from_number says it. The *args, **kwargs here give those C messages. Positional calls are unchanged.",
    "pr": 10375
+  },
+  {
+   "name": "numpy.inner",
+   "old": "(a, b)",
+   "new": "(a, b, /)",
+   "reason": "NumPy's own inner signature (NumPy 2.5.1): inner(a, b, /), both positional-only, so inner(a=x, b=y) is a TypeError there as here. Every positional call keeps its meaning.",
+   "pr": 9311
+  },
+  {
+   "name": "numpy.matmul",
+   "old": "(a, b, out=)",
+   "new": "(*args=, out=, **kw=)",
+   "reason": "NumPy's matmul is a ufunc (NumPy 2.5.1): matmul(x1, x2, /, out=None, *, casting, order, dtype, subok, signature, axes, axis), its operands positional-only, so matmul(a=x, b=y) is a TypeError there. The operands are taken from *args to give NumPy's argument-count and keyword errors; every positional call and out= keep their meaning.",
+   "pr": 9311
   }
  ]
 }
