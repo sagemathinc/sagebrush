@@ -413,13 +413,13 @@ def forget(names):
   function pyWorker(PIN, PY_HELPER) {
     const say = (text) => postMessage({ t: "loading", text: String(text) });
     // (the runs: in order, behind the start, which init begins)
-    let begin, intr = null, through = null, id = null;
+    let begin, pyIntr = null, pyThrough = null, id = null;
     let chain = new Promise((r) => (begin = r));
     async function start(t0, entry) {
       const { loadPyodide } = await import(URL.createObjectURL(new Blob([entry], { type: "text/javascript" })));
       say("starting Python (CPython)");
       const py = await loadPyodide({ indexURL: PIN.base, env: { MPLBACKEND: "Agg" } });
-      if (intr) py.setInterruptBuffer(intr);
+      if (pyIntr) py.setInterruptBuffer(pyIntr);
       // (each write as it is written, a partial line too: a run's output is that run's, never the next one's)
       const stream = (err) => {
         const dec = new TextDecoder();
@@ -466,8 +466,8 @@ def forget(names):
     onmessage = (e) => {
       const msg = e.data;
       if (msg.op === "init") {
-        intr = msg.intr ?? null;
-        through = msg.through ?? null;
+        pyIntr = msg.intr ?? null;
+        pyThrough = msg.through ?? null;
         const started = start(msg.t0, msg.entry);
         started.catch((err) => postMessage({ t: "failed", text: String(err?.message ?? err) }));
         begin(started);
@@ -481,8 +481,8 @@ def forget(names):
           return rt;
         }
         // (a run queued behind a Stop: skipped, as stopped)
-        if (through && msg.id <= Atomics.load(through, 0)) { postMessage({ t: "done", id: msg.id, ms: 0, interrupted: true }); return rt; }
-        if (intr) Atomics.store(intr, 0, 0);
+        if (pyThrough && msg.id <= Atomics.load(pyThrough, 0)) { postMessage({ t: "done", id: msg.id, ms: 0, interrupted: true }); return rt; }
+        if (pyIntr) Atomics.store(pyIntr, 0, 0);
         const s = performance.now();
         let end = { error: true };
         try { end = await run(rt, msg); } catch (err) { postMessage({ t: "out", id: msg.id, text: `${err?.message ?? err}\n`, err: true }); }
@@ -495,8 +495,8 @@ def forget(names):
 
   function pyodide(port, say, t0) {
     const shared = self.crossOriginIsolated && typeof SharedArrayBuffer === "function";
-    const intr = shared ? new Int32Array(new SharedArrayBuffer(4)) : null;
-    const through = shared ? new Int32Array(new SharedArrayBuffer(4)) : null;
+    const pyIntr = shared ? new Int32Array(new SharedArrayBuffer(4)) : null;
+    const pyThrough = shared ? new Int32Array(new SharedArrayBuffer(4)) : null;
     const src = `(${pyWorker.toString()})(${JSON.stringify(PIN.pyodide)}, ${JSON.stringify(PY_HELPER)});`;
     const w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
     w.onmessage = (e) => port.postMessage(e.data);
@@ -504,14 +504,14 @@ def forget(names):
     // (the runs asked for while the entry is checked wait in the worker's queue, behind its start)
     say(`downloading ${PIN.pyodide.base}`);
     Promise.all([checked(PIN.pyodide.base + PIN.pyodide.entry[0], PIN.pyodide.entry[1]), ...PIN.pyodide.check.map(([f, h]) => checked(PIN.pyodide.base + f, h))])
-      .then(([entry]) => w.postMessage({ op: "init", intr, through, t0, entry }, [entry]), (err) => port.postMessage({ t: "failed", text: String(err?.message ?? err) }));
+      .then(([entry]) => w.postMessage({ op: "init", intr: pyIntr, through: pyThrough, t0, entry }, [entry]), (err) => port.postMessage({ t: "failed", text: String(err?.message ?? err) }));
     say(shared ? "Stop interrupts (KeyboardInterrupt)" : "Stop restarts Python (this page isn't cross-origin isolated)");
     return {
       send: (msg) => w.postMessage(msg),
       interrupt(upTo) {
         if (!shared) return;
-        Atomics.store(through, 0, Math.max(Atomics.load(through, 0), upTo));
-        Atomics.store(intr, 0, 2); // (SIGINT)
+        Atomics.store(pyThrough, 0, Math.max(Atomics.load(pyThrough, 0), upTo));
+        Atomics.store(pyIntr, 0, 2); // (SIGINT)
       },
       close: () => w.terminate(),
     };
