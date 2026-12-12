@@ -172,8 +172,60 @@ class Compress:
         self._last = _rank(mode)
         return bytes(out)
 
-    def copy(self):
-        raise NotImplementedError("zlib: Compress.copy() is not in Sagebrush's zlib")
+    # (positional only, with C's messages and signatures: self taken from args, so that self= is an argument too)
+    def copy(*args, **kwargs):
+        """Return a copy of the compression object."""
+        if len(args) != 1 or kwargs:
+            raise TypeError("copy() takes no arguments")
+        return args[0]._copy()
+
+    copy.__text_signature__ = "($self, /)"
+
+    def __copy__(*args, **kwargs):
+        if len(args) != 1 or kwargs:
+            raise TypeError("__copy__() takes no arguments")
+        return args[0]._copy()
+
+    __copy__.__text_signature__ = "($self, /)"
+
+    def __deepcopy__(*args, **kwargs):
+        given = len(args) - 1 + len(kwargs)
+        if given > 1:
+            raise TypeError("__deepcopy__() takes at most 1 argument (%d given)" % given)
+        if len(args) != 2:
+            raise TypeError("__deepcopy__() takes exactly 1 positional argument (%d given)" % (len(args) - 1))
+        return args[0]._copy(args[1])
+
+    __deepcopy__.__text_signature__ = "($self, memo, /)"
+
+    def _copy(self, memo=None):
+        # (an independent compressor in the same state, made as the generic copies make it (copy.copy's or
+        # copy.deepcopy's reconstruction from __reduce_ex__(4), so a subclass keeps its class, slots and __getnewargs__,
+        # and a deep copy deep-copies its attributes), with pending bytes of its own; a finished stream has none, as
+        # zlib's deflateEnd frees it)
+        if self._finished:
+            raise ValueError("Inconsistent stream state")
+        import copy
+        if memo is None:
+            new = copy._reconstruct(self, None, *self.__reduce_ex__(4))
+        else:
+            # (the memo maps self to the copy only while it is made (a reference cycle back to self); a direct
+            # __deepcopy__ call leaves no entry for self, as CPython's, so a later copy.deepcopy with that memo makes
+            # the then-current state, and copy.deepcopy records its own)
+            key = id(self)
+            before = memo.get(key, _NONE)
+            try:
+                new = copy._reconstruct(self, memo, *self.__reduce_ex__(4))
+            finally:
+                if before is _NONE:
+                    memo.pop(key, None)
+                else:
+                    memo[key] = before
+        new._pending = bytearray(self._pending)
+        return new
+
+
+_NONE = object()
 
 
 Compress.__module__ = "zlib"
