@@ -1,0 +1,37 @@
+Number Field in a with defining polynomial t^2 - 2 | None | ok
+Number Field in a with defining polynomial t^2 - 2 | generic | ok
+Number Field in a with defining polynomial t^2 - 2 | FLINT | ERR ValueError
+Number Field in a with defining polynomial t^2 - 2 | NTL | ERR ValueError
+Number Field in a with defining polynomial t^2 - 2 | GF2X | ERR ValueError
+Number Field in a with defining polynomial t^2 - 2 | singular | ok
+Number Field in a with defining polynomial t^2 - 2 | invalid | ERR ValueError
+Rational Field | None | ok
+Rational Field | generic | ok
+Rational Field | FLINT | ERR ValueError
+Rational Field | NTL | ERR ValueError
+Rational Field | GF2X | ERR ValueError
+Rational Field | singular | ok
+Rational Field | invalid | ERR ValueError
+Integer Ring | None | ok
+Integer Ring | generic | ok
+Integer Ring | FLINT | ok
+Integer Ring | NTL | ok
+Integer Ring | GF2X | ERR ValueError
+Integer Ring | singular | ok
+Integer Ring | invalid | ERR ValueError
+Number Field in i with defining polynomial x^2 + 1 with i = 1*I | None | ok
+Number Field in i with defining polynomial x^2 + 1 with i = 1*I | generic | ok
+Number Field in i with defining polynomial x^2 + 1 with i = 1*I | FLINT | ERR ValueError
+Number Field in i with defining polynomial x^2 + 1 with i = 1*I | NTL | ERR ValueError
+Number Field in i with defining polynomial x^2 + 1 with i = 1*I | GF2X | ERR ValueError
+Number Field in i with defining polynomial x^2 + 1 with i = 1*I | singular | ok
+Number Field in i with defining polynomial x^2 + 1 with i = 1*I | invalid | ERR ValueError
+Cyclotomic Field of order 5 and degree 4 | None | ok
+Cyclotomic Field of order 5 and degree 4 | generic | ok
+Cyclotomic Field of order 5 and degree 4 | FLINT | ERR ValueError
+Cyclotomic Field of order 5 and degree 4 | NTL | ERR ValueError
+Cyclotomic Field of order 5 and degree 4 | GF2X | ERR ValueError
+Cyclotomic Field of order 5 and degree 4 | singular | ok
+Cyclotomic Field of order 5 and degree 4 | invalid | ERR ValueError
+ERR ValueError
+u^2 + 1

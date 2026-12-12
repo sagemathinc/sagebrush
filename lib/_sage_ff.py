@@ -1646,12 +1646,18 @@ def primitive_root(n, check=True):
 
 # ------------------------------------------------------------------ polynomials over F_p (ints)
 
-def _eval_str(x, name, gen, const):
+# The largest decimal exponent a polynomial string's literal may carry (1e-1000000: a
+# denominator of about 3.3 million bits, 415 KB).
+_DEC_EXP_MAX = 10**6
+
+
+def _eval_str(x, name, gen, const, names=None, decimals=False):
     """Evaluate a string in the generator `name`, with its integer literals
     made constants of the target ring by `const` (exponents excepted): plain
     eval returned Python ints and floats for '5' and '1/2' (the second
     review's R2-POL-F4).  A small tokenizer of its own: the browser runtime
-    has no tokenize module (Astra's review)."""
+    has no tokenize module (Astra's review).  `names` adds other names (the
+    base field's generator); `name` wins over them when they share one."""
     src = x.replace("^", "**")
     toks = []  # (kind, text): "num", "name", "op", "sp"
     k = 0
@@ -1662,7 +1668,9 @@ def _eval_str(x, name, gen, const):
             k += 1
         elif ch.isdigit() or (ch == "." and k + 1 < len(src) and src[k + 1].isdigit()):
             m = k
-            while m < len(src) and (src[m].isalnum() or src[m] in "._"):
+            while m < len(src) and (src[m].isalnum() or src[m] in "._" or
+                                    (src[m] in "+-" and src[m - 1] in "eE" and not src[k:m].lower().startswith("0x"))):
+                # (a decimal exponent's sign is the literal's: 1e-3)
                 m += 1
             toks.append(("num", src[k:m]))
             k = m
@@ -1678,35 +1686,184 @@ def _eval_str(x, name, gen, const):
         else:
             toks.append(("op", ch))
             k += 1
-    out = []
-    # an exponent (the operand after **: a number, a parenthesized group, with
-    # unary signs) keeps its integers: a^(3), a^-1, a^(2+1) (Astra's review)
-    expo = False
-    depth = 0
-    for kind, t in toks:
-        in_exponent = expo or depth > 0
-        if kind == "num" and not in_exponent:
-            if not t.isdigit():
-                raise TypeError("unable to convert %r: %r is not an integer" % (x, t))
-            out.append("__c(%s)" % t)
-        else:
-            out.append(t)
-        if kind == "sp":
-            continue
-        if t == "**":
-            if depth == 0:
-                expo = True
-        elif expo and depth == 0:
-            if t == "(":
-                depth, expo = 1, False
-            elif t not in ("-", "+"):
-                expo = False
-        elif depth > 0:
-            if t == "(":
+    def dec(t):
+        # (a decimal literal, '0.1' or '1e23', as Sage reads one in a
+        # polynomial string: its 53-bit value, then the simplest rational
+        # rounding to it, so 1e23 is 99999999999999991611392 and 0.1 is 1/10
+        # (Codex's final round on #11295). A decimal exponent past
+        # _DEC_EXP_MAX is refused before any number is made: 1e-999999999
+        # built a 3.3-Gbit power (ENGINE review))
+        import re
+        m = re.fullmatch(r"(\d*\.?\d*)(?:[eE]([+-]?\d+))?", t)
+        if m is None or not any(ch.isdigit() for ch in m.group(1)):
+            raise TypeError("unable to convert %r: %r is not a number" % (x, t))
+        if m.group(2) is not None and len(m.group(2).lstrip("+-")) > 12 or (
+                m.group(2) is not None and abs(int(m.group(2))) > _DEC_EXP_MAX):
+            import _memguard
+            raise _memguard.memory_guard("Reading the decimal %s exactly" % t[:40], 1 << 40,
+                                         _DEC_EXP_MAX // 2, "a decimal in a polynomial string", fixed=True)
+        S = _sa()
+        return S.QQ(S.RR(t))
+
+    def lit(t):
+        # (a literal's value, as Sage reads it: '001' is 1 (Codex's review of
+        # #11295); an integer is a Python int, which every constant maker
+        # takes; a decimal where the caller reads decimals (over a number
+        # field, as Sage), else Sage's TypeError (QQ['x']('x+0.25'))
+        if t.isdigit():
+            return int(t)
+        if decimals:
+            return dec(t)
+        raise TypeError("unable to convert %r: %r is not an integer" % (x, t))
+
+    def rat(t):
+        # (an exponent's literal: a rational, so that 4/2 is exact; a decimal
+        # one as above, so that x^2.0 is x^2 and x^1e1 is x^10, as Sage)
+        if t.isdigit():
+            return _sa().Rational(int(t))
+        return dec(t)
+
+    def conv(kind, t, exponent):
+        if kind != "num":
+            return t
+        return "__r(%r)" % t if exponent else "__c(__q(%r))" % t
+
+    n = len(toks)
+
+    def group_end(j):
+        depth, k = 0, j
+        while k < n:
+            if toks[k][1] == "(":
                 depth += 1
-            elif t == ")":
+            elif toks[k][1] == ")":
                 depth -= 1
-    return eval("".join(out), {name: gen, "__c": const, "__builtins__": {}})
+                if depth == 0:
+                    return k
+            k += 1
+        return n - 1
+
+    def exponent(j):
+        # (the operand of **: unary signs, a number, a name or a parenthesized
+        # group, then any further ** to its right, as Python and Sage bind
+        # them: 2^-2^2 is 2^(-(2^2)), 1/16 (Codex's final round on #11295))
+        pre = []
+        while j < n and (toks[j][0] == "sp" or toks[j][1] in ("+", "-")):
+            pre.append(toks[j][1])
+            j += 1
+        if j >= n:
+            raise SyntaxError("unable to convert %r: an exponent is missing" % (x,))
+        k = group_end(j) if toks[j][1] == "(" else j
+        text = "".join(pre) + "".join(conv(kd, tt, True) for kd, tt in toks[j:k + 1])
+        j = k + 1
+        k = j
+        while k < n and toks[k][0] == "sp":
+            k += 1
+        if k < n and toks[k][1] == "**":
+            t2, j = exponent(k + 1)
+            text = "%s**(%s)" % (text, t2)
+        return text, j
+
+    def pop_atom(out):
+        # (the left operand of **: a number, a name or an earlier power, or a
+        # parenthesized group, with a function name before it)
+        while out and out[-1].isspace():
+            out.pop()
+        if not out:
+            raise SyntaxError("unable to convert %r: a power has no base" % (x,))
+        if out[-1] != ")":
+            return out.pop()
+        depth, parts = 0, []
+        while out:
+            u = out.pop()
+            parts.append(u)
+            if u == ")":
+                depth += 1
+            elif u == "(":
+                depth -= 1
+                if depth == 0:
+                    break
+        if out and (out[-1][:1].isalpha() or out[-1][:1] == "_"):
+            parts.append(out.pop())
+        return "".join(reversed(parts))
+
+    # a power x^e is __p(x, e), its exponent computed exactly with its literals
+    # as rationals: x^(4/2) is x^2 and 2^(1/10+2/10-3/10) is 1, as Sage; a
+    # fractional exponent is an exact root of a constant (4^(1/2) is 2 and
+    # GF(7)'s 1^(1/2) is 1) or Sage's refusal (Astra's review; Codex's reviews
+    # of #11295)
+    out = []
+    i = 0
+    while i < n:
+        kind, t = toks[i]
+        if kind == "op" and t == "**":
+            base = pop_atom(out)
+            e, i = exponent(i + 1)
+            out.append("__p(%s, %s)" % (base, e))
+            continue
+        out.append(conv(kind, t, False))
+        i += 1
+
+    def degree(b):
+        if isinstance(b, int) or getattr(b, "degree", None) is None:
+            return None
+        try:
+            return b.degree()
+        except Exception:
+            return None
+
+    def power(b, v):
+        if isinstance(v, _F) and v.denominator == 1:
+            v = int(v.numerator)
+        d = degree(b)
+        if isinstance(v, int):
+            if v < 0 and d is not None and d > 0:
+                # (Sage's TypeError: x^-1 is not in the polynomial ring)
+                raise TypeError("unable to convert %r: a negative power of a polynomial" % (x,))
+            return b ** int(v)
+        if not isinstance(v, _F):
+            raise TypeError("unable to convert %r: the exponent %r is not a number" % (x, v))
+        if d is not None and d > 0:
+            # (no such power in the ring: Sage's ValueError for QQ['x'] and
+            # ZZ['x']'s x^(3/2), its TypeError over a number field)
+            raise (TypeError if decimals else ValueError)("unable to convert %r: the exponent %s is not an integer" % (x, v))
+        if d is not None and d <= 0 and hasattr(b, "__getitem__"):
+            # (a constant polynomial: its coefficient's root, GF(7)'s 4^(1/2) is 2)
+            b = b[0]
+        if b == 1:
+            return b
+        root = getattr(b, "nth_root", None)
+        if root is not None:
+            try:
+                r = root(int(v.denominator))
+            except NotImplementedError:
+                # (a square root with two roots: the one sqrt() gives, as Sage's
+                # GF(7) 4^(1/2) is 2)
+                r = None
+                if v.denominator == 2 and hasattr(b, "sqrt"):
+                    try:
+                        r = b.sqrt()
+                    except (ValueError, ArithmeticError, TypeError, NotImplementedError):
+                        r = None
+                    if r is not None and getattr(r, "parent", None) is not None and getattr(b, "parent", None) is not None and r.parent() is not b.parent():
+                        r = None
+            except (ValueError, ArithmeticError, TypeError):
+                r = None
+            if r is not None:
+                return r ** int(v.numerator)
+        raise TypeError("unable to convert %r: %s has no exact power %s" % (x, b, v))
+
+    env = dict(names or {})
+    env.update({name: gen, "__c": const, "__q": lit, "__r": rat, "__p": power, "__builtins__": {}})
+    r = eval("".join(out), env)
+    if type(r).__name__ == "FractionFieldElement":
+        # (an exact quotient is the polynomial, as Sage reads it:
+        # '(x^2-1)/(x-1)' is x + 1; another quotient is refused (Codex's
+        # review of #11295))
+        den = r._den
+        if getattr(den, "degree", lambda: 1)() != 0:
+            raise TypeError("unable to convert %r: not a polynomial" % (x,))
+        return r._num if den == 1 else r._num * (1 / den[0])
+    return r
 
 
 def _derivative_count(args, gen, name):
@@ -4000,6 +4157,10 @@ class PolynomialRing_ff_:
             if x._ring is self:
                 return x
             return Polynomial_ff(self, [B(c) for c in x._c])
+        if isinstance(x, dict):
+            # ({exponent: coefficient}, as Sage)
+            import _sage_poly
+            x = _sage_poly.dict_coeffs(x, "integral", False, False)
         if isinstance(x, (list, tuple)):
             return Polynomial_ff(self, [B(c) for c in x])
         if isinstance(x, str):
@@ -4539,6 +4700,9 @@ class Polynomial_ff:
             sage: R.<x> = GF(7)[]; (x^2 + 1)(3), (x^2 + 1)(x + 1)
             (3, x^2 + 2*x + 2)
         """
+        if x is None:
+            # (Sage: f(None) is f, a constant or not)
+            return self
         refuse_inexact(self, x, "call")
         if _inexact_polynomial(x):
             _sys.modules["_sage_rpoly"].refuse_value(self, x)

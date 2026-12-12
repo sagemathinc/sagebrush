@@ -86,5 +86,32 @@
   },
   "owner": "univariate polynomials/runtime memory",
   "reason": "the resultant's admission: about three times Hadamard's bound on its bits, against the memory share of one polynomial computation (_capacity.poly_share, else the engine's 512 MiB default), refused through _memguard before the engine builds the output"
+ },
+ "lib/_sage_poly.py :: dict_coeffs :: (n + 1) * 8, _MAX_DENSE_COEFFS * 8, \"this conversion\", fixed=True) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "univariate polynomials/runtime memory",
+  "row": "inv-13",
+  "reason": "a coefficient dict's dense list admitted against the dense limit, the same limit as the list conversion (audit B1406)"
+ },
+ "lib/_sage_poly.py :: dict_coeffs :: a negative one); the list is admitted against the dense limit first. #0": {
+  "class": "none",
+  "owner": "univariate polynomials/runtime memory",
+  "reason": "the docstring's mention of the dense limit (audit B1406)"
+ },
+ "lib/_sage_poly.py :: dict_coeffs :: if n >= _MAX_DENSE_COEFFS: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "univariate polynomials/runtime memory",
+  "row": "inv-13",
+  "reason": "a coefficient dict's dense list admitted against the dense limit, the same limit as the list conversion (audit B1406)"
  }
 }

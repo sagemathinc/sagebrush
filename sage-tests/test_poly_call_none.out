@@ -1,0 +1,28 @@
+Number Field in a with defining polynomial t^2 - 2 R(0)(None) | 0 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+Number Field in a with defining polynomial t^2 - 2 R(3)(None) | 3 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+Number Field in a with defining polynomial t^2 - 2 x(None) | x | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+Number Field in a with defining polynomial t^2 - 2 (x^2+1)(None) | x^2 + 1 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+Rational Field R(0)(None) | 0 | Univariate Polynomial Ring in x over Rational Field
+Rational Field R(3)(None) | 3 | Univariate Polynomial Ring in x over Rational Field
+Rational Field x(None) | x | Univariate Polynomial Ring in x over Rational Field
+Rational Field (x^2+1)(None) | x^2 + 1 | Univariate Polynomial Ring in x over Rational Field
+Integer Ring R(0)(None) | 0 | Univariate Polynomial Ring in x over Integer Ring
+Integer Ring R(3)(None) | 3 | Univariate Polynomial Ring in x over Integer Ring
+Integer Ring x(None) | x | Univariate Polynomial Ring in x over Integer Ring
+Integer Ring (x^2+1)(None) | x^2 + 1 | Univariate Polynomial Ring in x over Integer Ring
+Finite Field of size 7 R(0)(None) | 0 | Univariate Polynomial Ring in x over Finite Field of size 7
+Finite Field of size 7 R(3)(None) | 3 | Univariate Polynomial Ring in x over Finite Field of size 7
+Finite Field of size 7 x(None) | x | Univariate Polynomial Ring in x over Finite Field of size 7
+Finite Field of size 7 (x^2+1)(None) | x^2 + 1 | Univariate Polynomial Ring in x over Finite Field of size 7
+Finite Field in b of size 3^2 R(0)(None) | 0 | Univariate Polynomial Ring in x over Finite Field in b of size 3^2
+Finite Field in b of size 3^2 R(3)(None) | 0 | Univariate Polynomial Ring in x over Finite Field in b of size 3^2
+Finite Field in b of size 3^2 x(None) | x | Univariate Polynomial Ring in x over Finite Field in b of size 3^2
+Finite Field in b of size 3^2 (x^2+1)(None) | x^2 + 1 | Univariate Polynomial Ring in x over Finite Field in b of size 3^2
+Real Field with 53 bits of precision R(0)(None) | 0 | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Real Field with 53 bits of precision R(3)(None) | 3.00000000000000 | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Real Field with 53 bits of precision x(None) | x | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Real Field with 53 bits of precision (x^2+1)(None) | x^2 + 1.00000000000000 | Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+Complex Field with 53 bits of precision R(0)(None) | 0 | Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+Complex Field with 53 bits of precision R(3)(None) | 3.00000000000000 | Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+Complex Field with 53 bits of precision x(None) | x | Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+Complex Field with 53 bits of precision (x^2+1)(None) | x^2 + 1.00000000000000 | Univariate Polynomial Ring in x over Complex Field with 53 bits of precision

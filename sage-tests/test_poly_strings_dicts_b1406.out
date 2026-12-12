@@ -1,0 +1,36 @@
+1 R('0.5') 1/2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+1 R('x+0.1') x + 1/10 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+1 QQx('x+0.25') TypeError
+1 ZZx('x+1.0') TypeError
+1 ZZx('x+0.5') TypeError
+1 R('1e-3*x') 1/1000*x | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+2 Rational Field quotient x + 1 | Univariate Polynomial Ring in x over Rational Field
+2 Rational Field non-exact quotient TypeError
+2 Integer Ring quotient x + 1 | Univariate Polynomial Ring in x over Integer Ring
+2 Integer Ring non-exact quotient TypeError
+2 R quotient x + 1 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+3 ZZ dict 1/2 TypeError
+3 ZZ dict 2/2 x^2 + 1 | Univariate Polynomial Ring in x over Integer Ring
+4 R 2^(0) 1 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+4 QQx x^(4/2) x^2 | Univariate Polynomial Ring in x over Rational Field
+4 ZZx x^(4/2) x^2 | Univariate Polynomial Ring in x over Integer Ring
+4 QQx x^(3/2) ValueError
+5 f(2, x=None) 3 | Number Field in a with defining polynomial t^2 - 2
+5 QQ f(2, x=None) 3 | Rational Field
+5 ZZ f(2, x=None) 3 | Integer Ring
+5 f(x=None) x + 1 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+6 R {True: 1} x | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+6 R {(2,): 1} x^2 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+6 QQx {QQ(2): 1} x^2 | Univariate Polynomial Ring in x over Rational Field
+6 QQx {QQ(1/2): 1} 1 | Univariate Polynomial Ring in x over Rational Field
+6 QQx {(1,2): 1} TypeError
+7 Number Field in a with defining polynomial t^2 - 2 impl [] TypeError
+8 Number Field in a with defining polynomial t^2 - 2 sparse invalid ValueError
+7 Rational Field impl [] TypeError
+8 Rational Field sparse invalid ValueError
+7 Integer Ring impl [] TypeError
+8 Integer Ring sparse invalid ValueError
+9 x+001 x + 1 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial t^2 - 2
+9 x+001 x + 1 | Univariate Polynomial Ring in x over Rational Field
+9 x+001 x + 1 | Univariate Polynomial Ring in x over Integer Ring
+9 x^002 x^2 | Univariate Polynomial Ring in x over Rational Field
