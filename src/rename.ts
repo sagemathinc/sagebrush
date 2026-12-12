@@ -15,7 +15,7 @@
 import { parse } from "../pyparse/src/index";
 import { preparse } from "./sagepre";
 import { isTranslated, type ModeName } from "./modes";
-import { matlabReachesWorkspace, renameMatlabCell } from "./rename-matlab";
+import { matlabNamesInWorkspace, matlabReachesWorkspace, renameMatlabCell } from "./rename-matlab";
 
 type Mode = ModeName;
 
@@ -1510,7 +1510,7 @@ export function renameRedefinitions(
   if (cells.some((c, i) => renameUnsafe(c.code, name, mode, i >= renamedFrom, taken))) return null;
   // (MATLAB: a cell after the second definition that lists the workspace or reaches it by a computed name sees the
   // renamed spellings, even one that never names it: refused, Codex round 1 on #9253)
-  if (mode === "matlab" && cells.some((c, i) => i >= renamedFrom && matlabReachesWorkspace(c.code))) return null;
+  if (mode === "matlab" && cells.some((c, i) => i >= renamedFrom && (matlabReachesWorkspace(c.code) || matlabNamesInWorkspace(c.code, name)))) return null;
   // (Sage: a notebook that binds its own var (a def, an assignment, an import, read in its tree): its calls are not
   // Sage's, and cannot be told apart, B1303-12; a cell that only reads the name but calls var('x') rebinds it, B1303
   // review 6)

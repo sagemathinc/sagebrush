@@ -120,6 +120,22 @@ function reachesWorkspace(toks: Tok[]): boolean {
  * a name refuses when any cell after its second definition does, even one that never names it (Codex round 1 on
  * #9253). A cell that does not lex is not this function's to refuse.
  */
+export function matlabNamesInWorkspace(source: string, name: string): boolean {
+  // (a cell that names the variable to save, load, clear, exist, ... in a string or a command's word reaches it by
+  // that spelling, which a rename does not change: save('out.mat','x') after x's second definition would write the
+  // first one. The notebook's analysis finds no read of x there, so this is checked for every cell after the second
+  // definition, Codex train review on #12855)
+  try {
+    const toks = lex(source);
+    const named = word(name);
+    if (toks.some((t) => t.t === "cmd" && (t.v === name || (DYNAMIC.has(t.v) && t.args?.some((a) => named.test(a)))))) return true;
+    const dynamic = toks.some((t) => (t.t === "id" || t.t === "cmd") && DYNAMIC.has(t.v));
+    return dynamic && toks.some((t) => (t.t === "str" || t.t === "dqstr") && named.test(t.v));
+  } catch {
+    return false;
+  }
+}
+
 export function matlabReachesWorkspace(source: string): boolean {
   try {
     return reachesWorkspace(lex(source));

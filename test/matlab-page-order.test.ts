@@ -192,3 +192,17 @@ test("MATLAB page-order scoping: an anonymous parameter named who is its own; wh
     assert.deepEqual([out.get("c2"), out.get("c3")], ["    23\n", "    22\n"]);
   } finally { await interp.close(); }
 });
+
+test("MATLAB page-order scoping: a later cell naming the variable to save, load, whos or clear refuses the rename, even when the analysis finds no read there (Codex train review on #12855)", () => {
+  const cells = (...codes: string[]) => codes.map((code, i) => ({ id: "c" + i, code, defines: /^x\s*=/.test(code), reads: false }));
+  const rr = (...codes: string[]) => renameRedefinitions(cells(...codes), "x", new Set(["x"]), "matlab", S);
+  // (save('out.mat','x') after x's second definition would write the first one: refused, with or without an anonymous
+  // function's parameter x in between)
+  for (const last of ["save('out.mat','x'); s=load('out.mat'); disp(s.x)", "whos x", "save out.mat x", "clear('x'); disp(1)", "v = exist('x','var');"]) {
+    assert.equal(rr("x=1;", "x=[2 3];", "f=@(x)x; disp(x);", last), null, last);
+    assert.equal(rr("x=1;", "x=[2 3];", "disp(x);", last), null, last);
+  }
+  // (a cell naming another variable, or naming x before the second definition, still lets it rename)
+  assert.notEqual(rr("x=1;", "x=[2 3];", "save('out.mat','y');"), null);
+  assert.notEqual(rr("x=1;", "save('out.mat','x');", "x=[2 3];"), null);
+});
