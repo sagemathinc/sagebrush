@@ -10,8 +10,98 @@ import { sealBlobToken } from "./blob-token.ts";
 import { testPlansTable } from "../share/test-plans.ts";
 // (tests only: per-account plans from the test's own test_plans table, share/test-plans.ts)
 setPlanSeam(testPlansTable);
-export { SyncAccount } from "./account.ts";
-export { SyncDoc } from "./doc.ts";
+import { SyncAccount as BaseAccount } from "./account.ts";
+import { SyncDoc as BaseDoc } from "./doc.ts";
+
+// ---- tests only: the slowed mode (SYNC_TEST_SLOW "seed:maxMs", test-sync.mjs).  Each call one object makes to another,
+// and each socket message, alarm and fetch an object takes, first waits a seeded random 0..maxMs, as on a slow, loaded
+// box, so a row that depends on how fast its box answers fails here before it fails on a runner.  Off when unset.
+type Slow = { max: number; next: () => number };
+let slowState: { key: string; slow: Slow } | null = null;
+function slowOf(env: unknown): Slow | null {
+  const v = String((env as { SYNC_TEST_SLOW?: string })?.SYNC_TEST_SLOW ?? "");
+  const m = /^(\d+):(\d+)$/.exec(v);
+  if (!m) return null;
+  if (slowState?.key !== v) {
+    // (mulberry32: one stream per isolate, from the seed)
+    let a = Number(m[1]) >>> 0;
+    const next = () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    slowState = { key: v, slow: { max: Number(m[2]), next } };
+  }
+  return slowState.slow;
+}
+const pause = (s: Slow | null): Promise<void> | void => (s && s.max > 0 ? new Promise((r) => setTimeout(r, Math.floor(s.next() * (s.max + 1)))) : undefined);
+const PASS = new Set<PropertyKey>(["then", "fetch", "connect", "dup", "id", "name"]);
+// (a stub's members are RPC proxies themselves: `.apply` or `.bind` on one would be read as a method of the remote
+// object, so each is called as t[k](...a), and the members passed through are returned as they are)
+function slowStub<T extends object>(stub: T, s: Slow): T {
+  return new Proxy(stub, {
+    get(t, k) {
+      const r = t as Record<PropertyKey, (...a: unknown[]) => unknown>;
+      const v = r[k];
+      if (typeof v !== "function" || typeof k === "symbol" || PASS.has(k)) return v;
+      return async (...a: unknown[]) => {
+        await pause(s);
+        return r[k](...a);
+      };
+    },
+  });
+}
+function slowNs<T extends object>(ns: T, s: Slow): T {
+  return new Proxy(ns, {
+    get(t, k) {
+      const v = (t as Record<PropertyKey, unknown>)[k];
+      if (k === "get") return (...a: unknown[]) => slowStub((v as Function).apply(t, a), s);
+      return typeof v === "function" ? (v as Function).bind(t) : v;
+    },
+  });
+}
+function slowEnv<E extends object>(env: E): E {
+  const s = slowOf(env);
+  if (!s) return env;
+  const e = env as E & { SYNC_DOC?: object; SYNC_ACCOUNT?: object };
+  return { ...e, ...(e.SYNC_DOC ? { SYNC_DOC: slowNs(e.SYNC_DOC, s) } : {}), ...(e.SYNC_ACCOUNT ? { SYNC_ACCOUNT: slowNs(e.SYNC_ACCOUNT, s) } : {}) };
+}
+export class SyncAccount extends BaseAccount {
+  constructor(ctx: ConstructorParameters<typeof BaseAccount>[0], env: ConstructorParameters<typeof BaseAccount>[1]) {
+    super(ctx, slowEnv(env));
+  }
+  async fetch(req: Request): Promise<Response> {
+    await pause(slowOf(this.env));
+    return super.fetch(req);
+  }
+  async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+    await pause(slowOf(this.env));
+    return super.webSocketMessage(ws, raw);
+  }
+  async alarm(): Promise<void> {
+    await pause(slowOf(this.env));
+    return super.alarm();
+  }
+}
+export class SyncDoc extends BaseDoc {
+  constructor(ctx: ConstructorParameters<typeof BaseDoc>[0], env: ConstructorParameters<typeof BaseDoc>[1]) {
+    super(ctx, slowEnv(env));
+  }
+  async fetch(req: Request): Promise<Response> {
+    await pause(slowOf(this.env));
+    return super.fetch(req);
+  }
+  async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+    await pause(slowOf(this.env));
+    return super.webSocketMessage(ws, raw);
+  }
+  async alarm(): Promise<void> {
+    await pause(slowOf(this.env));
+    return super.alarm();
+  }
+}
 import { SyncDocProbe as Probe, handleSizeProbe, PROBE_PATH, type ProbeEnv } from "./dev-probe.ts";
 import { DEVICE, OWNER } from "./size-fixture.mts";
 import { FINALIZE_SQL, RAISE_SQL, floorStats, setTestRegistry, setTestServed, testAdvance, testLateNext, testSlowNext, testStaleChecks } from "./floors.ts";
