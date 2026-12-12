@@ -182,11 +182,19 @@ class DataFrame(object):
         if isinstance(data, dict) and copy is False and any(isinstance(v, np.ndarray) for v in data.values()):
             raise _unsupported("DataFrame(..., copy=False) with an ndarray")
         want = resolve_dtype(dtype)
-        if data is None:
-            # (the columns as given: an object Index of numbers stays object; the cells missing, object unless dtype=)
-            labels = _empty_columns() if columns is None else ensure_index(columns)
-            idx = default_index(0) if index is None else ensure_index(index)
-            cols = [column_from([float("nan")] * len(idx) if len(idx) else [], want if want else "object") for _ in range(len(labels))]
+        if data is None or (type(data) is dict and not data):
+            # (the columns as given: an object Index of numbers stays object, a range a RangeIndex; the cells
+            # missing, object unless dtype= says otherwise, an integer dtype float64 where there are rows; an
+            # empty dict is no data)
+            labels = _empty_columns() if columns is None else _given_index(columns)
+            idx = default_index(0) if index is None else _given_index(index)
+            cell = want if want else "object"
+            if len(idx) and cell in INTS:
+                cell = "float64"
+            if not len(idx) and (cell in INTS or cell in FLOATS):
+                cols = [Column(cell, np.empty(0, dtype=cell)) for _ in range(len(labels))]
+            else:
+                cols = [column_from([float("nan")] * len(idx) if len(idx) else [], cell) for _ in range(len(labels))]
             self._pd_init(cols, labels, idx)
             return
         if isinstance(data, DataFrame):
@@ -464,6 +472,19 @@ class DataFrame(object):
             return np.array(rows, dtype=str) if rows else np.empty((0, len(self._pd_cols)), dtype="<U1")
         if any(c.dtype is STR for c in self._pd_cols) and not all(c.is_list for c in self._pd_cols):
             raise _unsupported("%s of a frame mixing str and other columns (pandas gives an object array; Sagebrush's numpy has no object dtype yet)" % what)
+        if any(c.dtype == "object" for c in self._pd_cols) and \
+                all(c.dtype == "object" or c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool" for c in self._pd_cols):
+            # (object columns, with numeric or bool ones or not: an object array of the values, Python's numbers for
+            # the numeric columns' as NumPy's astype(object) gives them; read-only where pandas' is a view of its
+            # one object block)
+            n, m = self.shape
+            a = np.empty((n, m), dtype=object)
+            for j, c in enumerate(self._pd_cols):
+                for i, v in enumerate(c.tolist()):
+                    a[i, j] = v
+            if not copy and all(c.dtype == "object" for c in self._pd_cols):
+                a.flags.writeable = False
+            return a
         d = _common_dtype(self._pd_cols)
         if (d not in INTS and d not in FLOATS and d != "bool") or any(c.is_list for c in self._pd_cols):
             raise _unsupported("%s of a frame with %s columns" % (what, "str/object" if any(c.is_list for c in self._pd_cols) else "mixed bool"))
@@ -549,6 +570,9 @@ class DataFrame(object):
             col = Column("int64", np.array([int(v) for v in vals], dtype=np.int64))
         elif numeric_only and any(self._pd_cols[j].dtype == "float64" for j in keep) and op in ("sum", "mean"):
             col = Column("float64", np.array([float(v) for v in vals], dtype=np.float64))
+        elif op != "count" and any(self._pd_cols[j].dtype == "object" for j in keep):
+            # (with an object column, pandas' result is object, its values as they come, a mean a Python float)
+            col = Column("object", [float(v) for v in vals] if op == "mean" else list(vals))
         elif vals and all(isinstance(v, np.float32) for v in vals):
             # (float32 results alone stay float32, as pandas' frame of float32 sums)
             col = Column("float32", np.array([float(v) for v in vals], dtype=np.float32))
@@ -883,7 +907,7 @@ class DataFrame(object):
                 raise ValueError("The column label '%s' is not unique." % (lab,))
             cols.append(self._pd_cols[p])
         # (one flag applies to every key; a list has one flag per key)
-        if not isinstance(ascending, (list, tuple)):
+        if not S.is_sequence(ascending):
             flags = flags * len(labels)
         elif len(flags) != len(labels):
             raise ValueError("Length of ascending (%d) != length of by (%d)" % (len(flags), len(labels)))
@@ -1456,6 +1480,13 @@ class DataFrame(object):
 
 def _empty_columns():
     return RangeIndex(0, 0)
+
+
+def _given_index(labels):
+    # (a range as a RangeIndex, as pandas' Index(range) makes it)
+    if type(labels) is range:
+        return RangeIndex(labels.start, labels.stop, labels.step)
+    return ensure_index(labels)
 
 
 def _is_all(k):

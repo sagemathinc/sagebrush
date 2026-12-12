@@ -57,9 +57,9 @@
 == c3.series-str-to_numpy-object
 !! NotImplementedError: pandas.Series.to_numpy(dtype=) with dtype=object (Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset
 == c3.series-object-to_numpy
-!! NotImplementedError: pandas.Series.to_numpy() of an object column is not in Sagebrush's pandas 0.x subset
+array(['a', 1], dtype=object)
 == c3.series-object-values
-!! NotImplementedError: pandas.Series.values of an object column is not in Sagebrush's pandas 0.x subset
+array(['a', 1], dtype=object)
 == c3.frame-str-to_numpy
 !! NotImplementedError: pandas.DataFrame.to_numpy() of a frame mixing str and other columns (pandas gives an object array; Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset
 == c3.frame-str-values
@@ -291,15 +291,27 @@
 == arith.matmul
 !! NotImplementedError: pandas.Series.__matmul__ (a dot product) is not in Sagebrush's pandas 0.x subset
 == arith.object-add
-!! NotImplementedError: pandas.Series.add of an object column is not in Sagebrush's pandas 0.x subset
+
+0      2
+1    NaN
+dtype: object
 == arith.object-radd
-!! NotImplementedError: pandas.Series.radd of an object column is not in Sagebrush's pandas 0.x subset
+
+0      2
+1    NaN
+dtype: object
 == arith.object-str
 !! NotImplementedError: pandas.Series.add of an object column is not in Sagebrush's pandas 0.x subset
 == arith.object-nan
-!! NotImplementedError: pandas.Series.add of an object column is not in Sagebrush's pandas 0.x subset
+
+0      2
+1    NaN
+dtype: object
 == arith.with-object-series
-!! NotImplementedError: pandas.Series.add of an object column is not in Sagebrush's pandas 0.x subset
+
+0      2
+1    NaN
+dtype: object
 == arith.object-neg
 !! NotImplementedError: pandas.Series.__neg__ of an object column is not in Sagebrush's pandas 0.x subset
 == compare.repeated-columns

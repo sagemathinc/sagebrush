@@ -977,9 +977,7 @@ class Series(object):
         inplace = inplace_given(inplace, "Series.sort_values")
         if axis not in (0, "index", "rows") or key is not None:
             raise _unsupported("Series.sort_values(axis=, key=)")
-        flags = S.check_ascending(ascending)
-        if len(flags) != 1:
-            raise ValueError("Length of ascending (%d) must be 1 for Series" % len(flags))
+        flags = [S.series_ascending(ascending)]
         S.check_na_position(na_position)
         S.check_kind(kind)
         out = self._pd_take(S.sort_positions([self._pd_col], flags, na_position))
@@ -995,20 +993,30 @@ class Series(object):
         most frequent first, ties in order of first appearance (pandas'
         stable sort); the values become the index, named after the Series
         (its public name). Each flag is tested as often, and in the order,
-        as pandas' value_counts_internal tests it: normalize for the name,
-        then dropna, sort twice and normalize again for the division."""
+        as pandas 3.1 tests it: normalize for the name, then dropna (twice
+        for str and datetime64 values), sort (twice, but once for str) and
+        normalize again for the division."""
         index_name = self.name
         name = "proportion" if normalize else "count"
         if bins is not None:
             raise _unsupported("Series.value_counts(bins=) (an IntervalIndex)")
-        first, counts = CB.count_values(self._pd_col, dropna)
+        d = self._pd_col.dtype
+        if d is STR:
+            # (str: the missing values dropped first, then dropna given to the hash table again; either drops them)
+            drop = bool(dropna)
+            drop = bool(dropna) or drop
+        elif d is DT:
+            # (datetime64: tested twice, the second test decides)
+            bool(dropna)
+            drop = bool(dropna)
+        else:
+            drop = bool(dropna)
+        first, counts = CB.count_values(self._pd_col, drop)
         order = list(range(len(counts)))
-        not sort  # (pandas' DatetimeIndex freq check tests it first)
+        if d is not STR:
+            not sort  # (tested once more first, the second test decides)
         if sort:
-            flags = S.check_ascending(ascending)
-            if len(flags) != 1:
-                raise ValueError("Length of ascending (%d) must be 1 for Series" % len(flags))
-            asc = flags[0]
+            asc = S.series_ascending(ascending)
             order.sort(key=lambda k: counts[k] if asc else -counts[k])
         index = Index(self._pd_col.take([first[k] for k in order]), name=index_name)
         n = np.array([counts[k] for k in order], dtype=np.int64)
@@ -1155,19 +1163,25 @@ def _export(col, what, readonly=True):
     """to_numpy()/.values of one column: a read-only copy of a numeric
     column (r7 §C3's table). A str column without missing values gives a
     '<U' array of its strings, where pandas gives an object array
-    (Sagebrush's numpy has no object dtype yet); object
-    columns and str with missing values are rejected, and so is a datetime
-    column: pandas gives a numpy datetime64 array, which Sagebrush's numpy
-    doesn't have yet (never the microsecond ints in its place)."""
+    (Sagebrush's numpy has no object dtype yet); an object column gives an
+    object array of its values; str with missing values are rejected, and so
+    is a datetime column: pandas gives a numpy datetime64 array, which
+    Sagebrush's numpy doesn't have yet (never the microsecond ints in its
+    place)."""
     if col.dtype is DT:
         raise _unsupported("%s of a datetime64[us] column (Sagebrush's numpy has no datetime64 yet)" % what)
     if col.dtype is STR:
         if any(is_missing(v) for v in col._pd_values):
             raise _unsupported("%s of a str column with missing values (pandas gives an object array; Sagebrush's numpy has no object dtype yet)" % what)
         return np.array(list(col._pd_values), dtype=str) if len(col) else np.array([], dtype="<U1")
-    if col.is_list:
-        raise _unsupported("%s of a%s %s column" % (what, "n" if col.dtype == "object" else "", col.dtype))
-    a = col._pd_values.copy()
+    if col.dtype == "object":
+        a = np.empty(len(col), dtype=object)
+        for i, v in enumerate(col._pd_values):
+            a[i] = v
+    elif col.is_list:
+        raise _unsupported("%s of a %s column" % (what, col.dtype))
+    else:
+        a = col._pd_values.copy()
     if readonly:
         a.flags.writeable = False
     return a
@@ -1210,12 +1224,12 @@ def _intp(v):
 def with_na_value(col, na_value):
     """col with its missing values replaced by na_value (to_numpy's), the
     dtype kept where it holds the value (a float column filled with an int
-    stays float64), else inferred."""
+    stays float64; an object column stays object), else inferred."""
     missing = col.isna().tolist()
     if not any(missing):
         return col
     vals = [na_value if m else v for v, m in zip(col.tolist(), missing)]
-    d = infer(vals)
+    d = "object" if col.dtype == "object" else infer(vals)
     if d in ("int64", "float64") and col.dtype in FLOATS:
         d = col.dtype
     return column_from(vals, d)

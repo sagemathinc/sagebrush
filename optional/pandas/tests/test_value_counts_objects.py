@@ -3,6 +3,7 @@
 # that raises counting as unequal, so Decimal(1) then np.int32(1) are two values and the reverse order one); each flag
 # tested as often and in the order pandas' value_counts_internal tests it; the index named after the Series' public
 # name, a name taken from an Index or Series given as data, and an unhashable name refused.
+from collections import namedtuple
 from decimal import Decimal
 from fractions import Fraction
 import numpy as np
@@ -252,3 +253,177 @@ for cls in (DecStatic, DecClass, DecStaticNotImplemented, DecLeaf, DecSetBack):
         t = type(v).__name__
         case("%s-then-%s" % (cls.__name__, t), lambda: counts(pd.Series([cls("1"), v], dtype=object).value_counts(sort=False)))
         case("%s-then-%s" % (t, cls.__name__), lambda: counts(pd.Series([v, cls("1")], dtype=object).value_counts(sort=False)))
+
+
+# ascending as pandas 3.1 takes it for a Series (value_counts, sort_values): a list-like (an array, an Index, a
+# Series, a range) of length 1, then its item [0]; a bool, NumPy's bool, any Python int or bytes, but not a NumPy
+# integer, a float or a str; not looked at with sort=False. A DataFrame's ascending: a sequence item by item.
+y = pd.Series([3, 1, 1])
+flags = [
+    ("np-array-true", lambda: np.array([True])), ("np-array-false", lambda: np.array([False])),
+    ("np-array-0d", lambda: np.array(True)), ("np-array-two", lambda: np.array([True, False])),
+    ("np-array-int", lambda: np.array([1])), ("np-array-empty", lambda: np.array([], dtype=bool)),
+    ("np-array-str", lambda: np.array(["x"])), ("np-array-float", lambda: np.array([1.5])),
+    ("np-array-object", lambda: np.array([True], dtype=object)), ("np-array-2d", lambda: np.array([[True]])),
+    ("np-int64", lambda: np.int64(1)), ("np-uint8", lambda: np.uint8(1)), ("np-float64", lambda: np.float64(1)),
+    ("np-str", lambda: np.str_("x")), ("np-false", lambda: np.False_),
+    ("list-false-x", lambda: [False, "x"]), ("list-x-false", lambda: ["x", False]), ("list-x", lambda: ["x"]),
+    ("list-two", lambda: [True, True]), ("list-empty", lambda: []), ("list-int64", lambda: [np.int64(1)]),
+    ("list-float", lambda: [1.0]), ("list-two-int", lambda: [2]), ("list-none", lambda: [None]),
+    ("list-np-bool", lambda: [np.True_]), ("tuple-false", lambda: (False,)), ("range-one", lambda: range(1)),
+    ("int-two", lambda: 2), ("int-minus-one", lambda: -1), ("int-zero", lambda: 0), ("float", lambda: 1.0),
+    ("bytes", lambda: b"x"), ("bytes-empty", lambda: b""), ("list-bytes-empty", lambda: [b""]),
+    ("series-true", lambda: pd.Series([True])), ("series-false", lambda: pd.Series([False])),
+    ("index-true", lambda: pd.Index([True])), ("none", lambda: None), ("str", lambda: "x"),
+    ("set", lambda: {True}), ("dict", lambda: {True: 1}),
+]
+for tag, make in flags:
+    case("ascending-%s" % tag, lambda: counts(y.value_counts(ascending=make())))
+    case("ascending-%s-no-sort" % tag, lambda: counts(y.value_counts(ascending=make(), sort=False)))
+    case("ascending-%s-empty" % tag, lambda: counts(pd.Series([], dtype="int64").value_counts(ascending=make())))
+    case("ascending-%s-sort-values" % tag, lambda: y.sort_values(ascending=make()).index.tolist())
+for tag, make in (("int-two", lambda: 2), ("int-minus-one", lambda: -1), ("np-int64", lambda: np.int64(1)),
+                  ("range-one", lambda: range(1)), ("np-array-true", lambda: np.array([True])),
+                  ("list-false-x", lambda: [False, "x"]), ("np-bool", lambda: np.True_), ("str", lambda: "x")):
+    case("frame-ascending-%s" % tag,
+         lambda: pd.DataFrame({"a": [3, 1, 1], "b": [1, 2, 3]}).sort_values("a", ascending=make()).index.tolist())
+case("frame-ascending-two-keys",
+     lambda: pd.DataFrame({"a": [3, 1, 1], "b": [1, 2, 3]}).sort_values(["a", "b"], ascending=[True, False]).index.tolist())
+case("frame-ascending-two-keys-range",
+     lambda: pd.DataFrame({"a": [3, 1, 1], "b": [1, 2, 3]}).sort_values(["a", "b"], ascending=range(2)).index.tolist())
+
+
+# The order, and number, of the flags' truth tests by dtype: normalize, dropna (twice for str and datetime64: str
+# drops when either test is true, datetime64 by the second), sort (once for str, else twice, the second deciding),
+# normalize again.
+log = []
+
+
+class Recorder(object):
+    def __init__(self, name, truths):
+        self.name, self.truths = name, list(truths)
+
+    def __bool__(self):
+        v = self.truths.pop(0) if self.truths else False
+        log.append("%s=%s" % (self.name, v))
+        return v
+
+
+data = [
+    ("str", lambda: pd.Series(["b", "a", None, "a"])),
+    ("str-empty", lambda: pd.Series([], dtype="str")),
+    ("str-all-missing", lambda: pd.Series([None, None], dtype="str")),
+    ("datetime", lambda: pd.Series([pd.Timestamp("2020-01-02"), pd.NaT, pd.Timestamp("2020-01-01"), pd.Timestamp("2020-01-01")])),
+    ("datetime-empty", lambda: pd.Series([], dtype="datetime64[us]")),
+    ("int", lambda: pd.Series([3, 1, 1])),
+    ("int8", lambda: pd.Series([3, 1, 1]).astype("int8")),
+    ("float", lambda: pd.Series([3.0, np.nan, 1.0, 1.0])),
+    ("object", lambda: pd.Series([3, None, 1, 1], dtype=object)),
+    ("bool", lambda: pd.Series([True, False, False])),
+]
+for tag, make in data:
+    for truths in (("TT", "TT", "TT"), ("FF", "FF", "FF"), ("TF", "TF", "TF"), ("FT", "FT", "FT"),
+                   ("TF", "FT", "TF"), ("FT", "TF", "FT")):
+        def run(make=make, truths=truths):
+            del log[:]
+            b = lambda t: [c == "T" for c in t]
+            r = make().value_counts(normalize=Recorder("n", b(truths[0])), sort=Recorder("s", b(truths[1])),
+                                    dropna=Recorder("d", b(truths[2])))
+            return counts(r), " ".join(log)
+        case("tests-%s-%s" % (tag, "-".join(truths)), run)
+
+
+# Tuples matched item by item as pandas' hash table matches them (NaN meets NaN of the same type; Decimal(1) and
+# np.int32(1) apart when the Decimal is on the left; namedtuples too); unhashable values (lists, dicts) compared by ==.
+P = namedtuple("P", "a")
+nan = float("nan")
+tuples = [
+    ("decimal-int32", lambda: [(Decimal(1),), (np.int32(1),)]),
+    ("int32-decimal", lambda: [(np.int32(1),), (Decimal(1),)]),
+    ("int-int32", lambda: [(1,), (np.int32(1),)]),
+    ("decimal-int32-pair", lambda: [(Decimal(1), 2), (np.int32(1), 2)]),
+    ("decimal-int32-nested", lambda: [((Decimal(1),),), ((np.int32(1),),)]),
+    ("frozenset-decimal-int32", lambda: [frozenset([Decimal(1)]), frozenset([np.int32(1)])]),
+    ("decimal-int", lambda: [(Decimal(1),), (1,)]),
+    ("float-int32", lambda: [(1.0,), (np.int32(1),)]),
+    ("nan-nan", lambda: [(nan,), (float("nan"),)]),
+    ("nan-np-nan", lambda: [(nan,), (np.float64("nan"),)]),
+    ("nested-nan", lambda: [((nan,),), ((float("nan"),),)]),
+    ("complex-nan", lambda: [(complex(nan, 1),), (complex(nan, 1),)]),
+    ("complex-nan-alone", lambda: [complex(nan, 1), complex(nan, 1)]),
+    ("crossed", lambda: [(Decimal(1), np.int32(1)), (np.int32(1), Decimal(1))]),
+    ("namedtuple-decimal-int32", lambda: [P(Decimal(1)), P(np.int32(1))]),
+    ("lengths", lambda: [(1, 2), (1, 2, 3)]),
+    ("decimal-int32-nan", lambda: [(Decimal(1), nan), (np.int32(1), nan)]),
+    ("int32-decimal-nan", lambda: [(np.int32(1), nan), (Decimal(1), float("nan"))]),
+    ("int32-decimal-decimal", lambda: [(np.int32(1),), (Decimal(1),), (Decimal(1),)]),
+    ("decimal-and-tuple", lambda: [Decimal(1), (Decimal(1),)]),
+    ("tuple-and-list", lambda: [(1,), [1]]),
+    ("nan-int-float", lambda: [(nan, 1), (nan, 1.0)]),
+    ("lists", lambda: [[1], [1], [2]]),
+    ("list-in-tuple", lambda: [([1],), ([1],)]),
+    ("dicts", lambda: [{1: 2}, {1: 2}]),
+    ("list-tuple-list", lambda: [[1], (1,), [1]]),
+    ("zero-list", lambda: [0, [0], 0.0, False]),
+]
+for tag, make in tuples:
+    case("tuples-%s" % tag, lambda: counts(pd.Series(make(), dtype=object).value_counts(sort=False, dropna=False)))
+
+
+# Whatever a comparison raises, KeyboardInterrupt and SystemExit too, or the truth test of its result, or a hash,
+# pandas' hash table takes the two values as unequal.
+class Raises(object):
+    def __init__(self, tag, exc):
+        self.tag, self.exc = tag, exc
+
+    def __hash__(self):
+        return 7
+
+    def __eq__(self, other):
+        raise self.exc
+
+    def __repr__(self):
+        return "Raises(%s)" % self.tag
+
+
+class BadTruth(object):
+    def __bool__(self):
+        raise KeyboardInterrupt
+
+
+class TruthRaises(object):
+    def __init__(self, tag):
+        self.tag = tag
+
+    def __hash__(self):
+        return 7
+
+    def __eq__(self, other):
+        return BadTruth()
+
+    def __repr__(self):
+        return "TruthRaises(%s)" % self.tag
+
+
+class HashRaises(object):
+    def __init__(self, tag, exc):
+        self.tag, self.exc = tag, exc
+
+    def __hash__(self):
+        raise self.exc
+
+    def __eq__(self, other):
+        return isinstance(other, HashRaises) and other.tag == self.tag
+
+    def __repr__(self):
+        return "HashRaises(%s)" % self.tag
+
+
+for exc in (KeyboardInterrupt, SystemExit, GeneratorExit, ValueError, RecursionError):
+    case("raises-%s" % exc.__name__,
+         lambda: counts(pd.Series([Raises("a", exc), Raises("b", exc)], dtype=object).value_counts()))
+    case("hash-raises-%s" % exc.__name__,
+         lambda: counts(pd.Series([HashRaises("a", exc), HashRaises("b", exc), HashRaises("a", exc)], dtype=object).value_counts(sort=False)))
+same = Raises("same", KeyboardInterrupt)
+case("raises-same-object", lambda: counts(pd.Series([same, same], dtype=object).value_counts()))
+case("truth-raises", lambda: counts(pd.Series([TruthRaises("a"), TruthRaises("b")], dtype=object).value_counts()))

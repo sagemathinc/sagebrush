@@ -32,16 +32,6 @@
       "reason": "to_numpy(dtype=object): pandas gives an object array, and Sagebrush's numpy has no object dtype yet; it raises before any work"
     },
     {
-      "case": "c3.series-object-to_numpy",
-      "message": "pandas.Series.to_numpy() of an object column is not in Sagebrush's pandas 0.x subset",
-      "reason": "C3: pandas exports object data as an object ndarray; Sagebrush's numpy has no object arrays (a str column exports as a '<U' array instead), so the export is refused (no list wrapper: it would hide assignment differences, r7 C2)"
-    },
-    {
-      "case": "c3.series-object-values",
-      "message": "pandas.Series.values of an object column is not in Sagebrush's pandas 0.x subset",
-      "reason": "C3: pandas exports object data as an object ndarray; Sagebrush's numpy has no object arrays (a str column exports as a '<U' array instead), so the export is refused (no list wrapper: it would hide assignment differences, r7 C2)"
-    },
-    {
       "case": "c3.frame-str-to_numpy",
       "message": "pandas.DataFrame.to_numpy() of a frame mixing str and other columns (pandas gives an object array; Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset",
       "reason": "a frame mixing str with other columns: pandas returns an object array, and Sagebrush's numpy has no object dtype yet; a frame of only str columns gives a '<U' array"
@@ -277,27 +267,7 @@
       "reason": "@ is a dot product, outside the subset's elementwise arithmetic; it raises before any work"
     },
     {
-      "case": "arith.object-add",
-      "message": "pandas.Series.add of an object column is not in Sagebrush's pandas 0.x subset",
-      "reason": "arithmetic on an object column masks its missing values out in pandas (Series([1, None], dtype=object) + 1 gives [2, nan] as object); the subset refuses object columns here rather than give another dtype or an error, as it does for object columns elsewhere; it raises before any work"
-    },
-    {
-      "case": "arith.object-radd",
-      "message": "pandas.Series.radd of an object column is not in Sagebrush's pandas 0.x subset",
-      "reason": "arithmetic on an object column masks its missing values out in pandas (Series([1, None], dtype=object) + 1 gives [2, nan] as object); the subset refuses object columns here rather than give another dtype or an error, as it does for object columns elsewhere; it raises before any work"
-    },
-    {
       "case": "arith.object-str",
-      "message": "pandas.Series.add of an object column is not in Sagebrush's pandas 0.x subset",
-      "reason": "arithmetic on an object column masks its missing values out in pandas (Series([1, None], dtype=object) + 1 gives [2, nan] as object); the subset refuses object columns here rather than give another dtype or an error, as it does for object columns elsewhere; it raises before any work"
-    },
-    {
-      "case": "arith.object-nan",
-      "message": "pandas.Series.add of an object column is not in Sagebrush's pandas 0.x subset",
-      "reason": "arithmetic on an object column masks its missing values out in pandas (Series([1, None], dtype=object) + 1 gives [2, nan] as object); the subset refuses object columns here rather than give another dtype or an error, as it does for object columns elsewhere; it raises before any work"
-    },
-    {
-      "case": "arith.with-object-series",
       "message": "pandas.Series.add of an object column is not in Sagebrush's pandas 0.x subset",
       "reason": "arithmetic on an object column masks its missing values out in pandas (Series([1, None], dtype=object) + 1 gives [2, nan] as object); the subset refuses object columns here rather than give another dtype or an error, as it does for object columns elsewhere; it raises before any work"
     },

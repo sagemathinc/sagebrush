@@ -195,7 +195,7 @@ def count_values(col, dropna):
     """Each distinct value's first position and count, in order of first
     appearance; the missing values counted as one (where dropna is False).
     An object column's values are matched as pandas' hash table of Python
-    objects matches them (see _same_object)."""
+    objects matches them (see _khash and _same_object)."""
     raw = col._pd_values if col.is_list else col._pd_values.tolist()
     missing = col.isna().tolist()
     dropna = bool(dropna)  # (pandas' value_count takes it as a C bint: one truth test)
@@ -215,7 +215,7 @@ def count_values(col, dropna):
             counts[na_slot] += 1
             continue
         if objects:
-            h = hash(v)
+            h = _khash(v)
             same = slot.get(h)
             k = next((j for j in same if _same_object(raw[first[j]], v, Decimal)), None) if same is not None else None
             if k is None:
@@ -233,23 +233,61 @@ def count_values(col, dropna):
     return first, counts
 
 
+def _swallowed(e):
+    # (pandas' hash table clears whatever error a hash or a comparison raises, KeyboardInterrupt and SystemExit
+    # too; Sagebrush's memory guards' refusals (MemoryError) still propagate)
+    return not isinstance(e, MemoryError)
+
+
+def _khash(v):
+    """A hash consistent with _same_object, as pandas' kh_python_hash_func
+    (khash_python.h): a float or complex NaN is 0, a tuple's (a namedtuple's
+    too) is made of its items' (so equal tuples of NaNs meet), and a value whose hash raises
+    (a list) is 0, compared with == then."""
+    t = type(v)
+    if t is float or t is complex:
+        return 0 if v != v else hash(v)
+    if isinstance(v, tuple):
+        return hash(tuple(_khash(x) for x in v))
+    try:
+        return hash(v)
+    except BaseException as e:
+        if not _swallowed(e):
+            raise
+        return 0
+
+
 def _same_object(stored, v, Decimal):
     """Whether v joins the stored key, as pandas' pyobject_cmp decides
-    (khash_python.h): the stored key on the left of ==, and a comparison
-    that raises counts as unequal. CPython's decimal raises TypeError when
-    Decimal.__eq__ compares a Decimal with a NumPy integer (which isn't an
-    int there; in Sagebrush's numpy it is, and the comparison succeeds), so
-    that pair is unequal too: pd.Series([Decimal(1), np.int32(1)],
-    dtype=object) has two values, and the reverse order (NumPy's == passes
-    a Python int to the Decimal) one. A subclass's own __eq__ is called as
-    it is (_decimal_eq)."""
+    (khash_python.h): the same object; two floats or two complex numbers
+    equal or both NaN; two tuples of one type (namedtuples too) and length
+    whose items match so, item by item; otherwise the stored key on the left of ==, and a comparison
+    that raises (any exception, its truth test included) counts as unequal.
+    CPython's decimal raises TypeError when Decimal.__eq__ compares a
+    Decimal with a NumPy integer (which isn't an int there; in Sagebrush's
+    numpy it is, and the comparison succeeds), so that pair is unequal too:
+    pd.Series([Decimal(1), np.int32(1)], dtype=object) has two values, and
+    the reverse order (NumPy's == passes a Python int to the Decimal) one;
+    so do the tuples (Decimal(1),) and (np.int32(1),). A subclass's own
+    __eq__ is called as it is (_decimal_eq)."""
     if stored is v:
         return True
-    if isinstance(v, np.integer) and isinstance(stored, Decimal) and _decimal_eq(type(stored), Decimal):
+    t = type(stored)
+    if t is type(v):
+        if t is float:
+            return stored == v or (stored != stored and v != v)
+        if t is complex:
+            return (stored.real == v.real or (stored.real != stored.real and v.real != v.real)) and \
+                (stored.imag == v.imag or (stored.imag != stored.imag and v.imag != v.imag))
+        if isinstance(stored, tuple):
+            return len(stored) == len(v) and all(_same_object(a, b, Decimal) for a, b in zip(stored, v))
+    if isinstance(v, np.integer) and isinstance(stored, Decimal) and _decimal_eq(t, Decimal):
         return False
     try:
         return bool(stored == v)
-    except Exception:
+    except BaseException as e:
+        if not _swallowed(e):
+            raise
         return False
 
 

@@ -490,3 +490,549 @@ Name: sample, dtype: float64
 ('count', 'int64', None, [('DecSetBack', '1'), ('int64', '1')], [1, 1])
 == int64-then-DecSetBack
 ('count', 'int64', None, [('int64', '1')], [2])
+== ascending-np-array-true
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-np-array-true-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-np-array-true-empty
+('count', 'int64', None, [], [])
+== ascending-np-array-true-sort-values
+[1, 2, 0]
+== ascending-np-array-false
+('count', 'int64', None, [('int', '1'), ('int', '3')], [2, 1])
+== ascending-np-array-false-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-np-array-false-empty
+('count', 'int64', None, [], [])
+== ascending-np-array-false-sort-values
+[0, 1, 2]
+== ascending-np-array-0d
+!! ValueError: For argument "ascending" expected type bool, received type ndarray.
+== ascending-np-array-0d-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-np-array-0d-empty
+!! ValueError: For argument "ascending" expected type bool, received type ndarray.
+== ascending-np-array-0d-sort-values
+!! ValueError: For argument "ascending" expected type bool, received type ndarray.
+== ascending-np-array-two
+!! ValueError: Length of ascending (2) must be 1 for Series
+== ascending-np-array-two-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-np-array-two-empty
+!! ValueError: Length of ascending (2) must be 1 for Series
+== ascending-np-array-two-sort-values
+!! ValueError: Length of ascending (2) must be 1 for Series
+== ascending-np-array-int
+!! ValueError: For argument "ascending" expected type bool, received type int64.
+== ascending-np-array-int-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-np-array-int-empty
+!! ValueError: For argument "ascending" expected type bool, received type int64.
+== ascending-np-array-int-sort-values
+!! ValueError: For argument "ascending" expected type bool, received type int64.
+== ascending-np-array-empty
+!! ValueError: Length of ascending (0) must be 1 for Series
+== ascending-np-array-empty-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-np-array-empty-empty
+!! ValueError: Length of ascending (0) must be 1 for Series
+== ascending-np-array-empty-sort-values
+!! ValueError: Length of ascending (0) must be 1 for Series
+== ascending-np-array-str
+!! ValueError: For argument "ascending" expected type bool, received type str.
+== ascending-np-array-str-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-np-array-str-empty
+!! ValueError: For argument "ascending" expected type bool, received type str.
+== ascending-np-array-str-sort-values
+!! ValueError: For argument "ascending" expected type bool, received type str.
+== ascending-np-array-float
+!! ValueError: For argument "ascending" expected type bool, received type float64.
+== ascending-np-array-float-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-np-array-float-empty
+!! ValueError: For argument "ascending" expected type bool, received type float64.
+== ascending-np-array-float-sort-values
+!! ValueError: For argument "ascending" expected type bool, received type float64.
+== ascending-np-array-object
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-np-array-object-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-np-array-object-empty
+('count', 'int64', None, [], [])
+== ascending-np-array-object-sort-values
+[1, 2, 0]
+== ascending-np-array-2d
+!! ValueError: For argument "ascending" expected type bool, received type ndarray.
+== ascending-np-array-2d-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-np-array-2d-empty
+!! ValueError: For argument "ascending" expected type bool, received type ndarray.
+== ascending-np-array-2d-sort-values
+!! ValueError: For argument "ascending" expected type bool, received type ndarray.
+== ascending-np-int64
+!! ValueError: For argument "ascending" expected type bool, received type int64.
+== ascending-np-int64-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-np-int64-empty
+!! ValueError: For argument "ascending" expected type bool, received type int64.
+== ascending-np-int64-sort-values
+!! ValueError: For argument "ascending" expected type bool, received type int64.
+== ascending-np-uint8
+!! ValueError: For argument "ascending" expected type bool, received type uint8.
+== ascending-np-uint8-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-np-uint8-empty
+!! ValueError: For argument "ascending" expected type bool, received type uint8.
+== ascending-np-uint8-sort-values
+!! ValueError: For argument "ascending" expected type bool, received type uint8.
+== ascending-np-float64
+!! ValueError: For argument "ascending" expected type bool, received type float64.
+== ascending-np-float64-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-np-float64-empty
+!! ValueError: For argument "ascending" expected type bool, received type float64.
+== ascending-np-float64-sort-values
+!! ValueError: For argument "ascending" expected type bool, received type float64.
+== ascending-np-str
+!! ValueError: For argument "ascending" expected type bool, received type str.
+== ascending-np-str-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-np-str-empty
+!! ValueError: For argument "ascending" expected type bool, received type str.
+== ascending-np-str-sort-values
+!! ValueError: For argument "ascending" expected type bool, received type str.
+== ascending-np-false
+('count', 'int64', None, [('int', '1'), ('int', '3')], [2, 1])
+== ascending-np-false-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-np-false-empty
+('count', 'int64', None, [], [])
+== ascending-np-false-sort-values
+[0, 1, 2]
+== ascending-list-false-x
+!! ValueError: Length of ascending (2) must be 1 for Series
+== ascending-list-false-x-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-list-false-x-empty
+!! ValueError: Length of ascending (2) must be 1 for Series
+== ascending-list-false-x-sort-values
+!! ValueError: Length of ascending (2) must be 1 for Series
+== ascending-list-x-false
+!! ValueError: Length of ascending (2) must be 1 for Series
+== ascending-list-x-false-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-list-x-false-empty
+!! ValueError: Length of ascending (2) must be 1 for Series
+== ascending-list-x-false-sort-values
+!! ValueError: Length of ascending (2) must be 1 for Series
+== ascending-list-x
+!! ValueError: For argument "ascending" expected type bool, received type str.
+== ascending-list-x-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-list-x-empty
+!! ValueError: For argument "ascending" expected type bool, received type str.
+== ascending-list-x-sort-values
+!! ValueError: For argument "ascending" expected type bool, received type str.
+== ascending-list-two
+!! ValueError: Length of ascending (2) must be 1 for Series
+== ascending-list-two-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-list-two-empty
+!! ValueError: Length of ascending (2) must be 1 for Series
+== ascending-list-two-sort-values
+!! ValueError: Length of ascending (2) must be 1 for Series
+== ascending-list-empty
+!! ValueError: Length of ascending (0) must be 1 for Series
+== ascending-list-empty-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-list-empty-empty
+!! ValueError: Length of ascending (0) must be 1 for Series
+== ascending-list-empty-sort-values
+!! ValueError: Length of ascending (0) must be 1 for Series
+== ascending-list-int64
+!! ValueError: For argument "ascending" expected type bool, received type int64.
+== ascending-list-int64-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-list-int64-empty
+!! ValueError: For argument "ascending" expected type bool, received type int64.
+== ascending-list-int64-sort-values
+!! ValueError: For argument "ascending" expected type bool, received type int64.
+== ascending-list-float
+!! ValueError: For argument "ascending" expected type bool, received type float.
+== ascending-list-float-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-list-float-empty
+!! ValueError: For argument "ascending" expected type bool, received type float.
+== ascending-list-float-sort-values
+!! ValueError: For argument "ascending" expected type bool, received type float.
+== ascending-list-two-int
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-list-two-int-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-list-two-int-empty
+('count', 'int64', None, [], [])
+== ascending-list-two-int-sort-values
+[1, 2, 0]
+== ascending-list-none
+!! ValueError: For argument "ascending" expected type bool, received type NoneType.
+== ascending-list-none-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-list-none-empty
+!! ValueError: For argument "ascending" expected type bool, received type NoneType.
+== ascending-list-none-sort-values
+!! ValueError: For argument "ascending" expected type bool, received type NoneType.
+== ascending-list-np-bool
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-list-np-bool-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-list-np-bool-empty
+('count', 'int64', None, [], [])
+== ascending-list-np-bool-sort-values
+[1, 2, 0]
+== ascending-tuple-false
+('count', 'int64', None, [('int', '1'), ('int', '3')], [2, 1])
+== ascending-tuple-false-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-tuple-false-empty
+('count', 'int64', None, [], [])
+== ascending-tuple-false-sort-values
+[0, 1, 2]
+== ascending-range-one
+('count', 'int64', None, [('int', '1'), ('int', '3')], [2, 1])
+== ascending-range-one-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-range-one-empty
+('count', 'int64', None, [], [])
+== ascending-range-one-sort-values
+[0, 1, 2]
+== ascending-int-two
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-int-two-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-int-two-empty
+('count', 'int64', None, [], [])
+== ascending-int-two-sort-values
+[1, 2, 0]
+== ascending-int-minus-one
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-int-minus-one-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-int-minus-one-empty
+('count', 'int64', None, [], [])
+== ascending-int-minus-one-sort-values
+[1, 2, 0]
+== ascending-int-zero
+('count', 'int64', None, [('int', '1'), ('int', '3')], [2, 1])
+== ascending-int-zero-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-int-zero-empty
+('count', 'int64', None, [], [])
+== ascending-int-zero-sort-values
+[0, 1, 2]
+== ascending-float
+!! ValueError: For argument "ascending" expected type bool, received type float.
+== ascending-float-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-float-empty
+!! ValueError: For argument "ascending" expected type bool, received type float.
+== ascending-float-sort-values
+!! ValueError: For argument "ascending" expected type bool, received type float.
+== ascending-bytes
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-bytes-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-bytes-empty
+('count', 'int64', None, [], [])
+== ascending-bytes-sort-values
+[1, 2, 0]
+== ascending-bytes-empty
+('count', 'int64', None, [('int', '1'), ('int', '3')], [2, 1])
+== ascending-bytes-empty-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-bytes-empty-empty
+('count', 'int64', None, [], [])
+== ascending-bytes-empty-sort-values
+[0, 1, 2]
+== ascending-list-bytes-empty
+('count', 'int64', None, [('int', '1'), ('int', '3')], [2, 1])
+== ascending-list-bytes-empty-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-list-bytes-empty-empty
+('count', 'int64', None, [], [])
+== ascending-list-bytes-empty-sort-values
+[0, 1, 2]
+== ascending-series-true
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-series-true-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-series-true-empty
+('count', 'int64', None, [], [])
+== ascending-series-true-sort-values
+[1, 2, 0]
+== ascending-series-false
+('count', 'int64', None, [('int', '1'), ('int', '3')], [2, 1])
+== ascending-series-false-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-series-false-empty
+('count', 'int64', None, [], [])
+== ascending-series-false-sort-values
+[0, 1, 2]
+== ascending-index-true
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-index-true-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-index-true-empty
+('count', 'int64', None, [], [])
+== ascending-index-true-sort-values
+[1, 2, 0]
+== ascending-none
+!! ValueError: For argument "ascending" expected type bool, received type NoneType.
+== ascending-none-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-none-empty
+!! ValueError: For argument "ascending" expected type bool, received type NoneType.
+== ascending-none-sort-values
+!! ValueError: For argument "ascending" expected type bool, received type NoneType.
+== ascending-str
+!! ValueError: For argument "ascending" expected type bool, received type str.
+== ascending-str-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-str-empty
+!! ValueError: For argument "ascending" expected type bool, received type str.
+== ascending-str-sort-values
+!! ValueError: For argument "ascending" expected type bool, received type str.
+== ascending-set
+!! TypeError: 'set' object is not subscriptable
+== ascending-set-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-set-empty
+!! TypeError: 'set' object is not subscriptable
+== ascending-set-sort-values
+!! TypeError: 'set' object is not subscriptable
+== ascending-dict
+!! KeyError: 0
+== ascending-dict-no-sort
+('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2])
+== ascending-dict-empty
+!! KeyError: 0
+== ascending-dict-sort-values
+!! KeyError: 0
+== frame-ascending-int-two
+[1, 2, 0]
+== frame-ascending-int-minus-one
+[1, 2, 0]
+== frame-ascending-np-int64
+!! ValueError: For argument "ascending" expected type bool, received type int64.
+== frame-ascending-range-one
+[0, 1, 2]
+== frame-ascending-np-array-true
+!! ValueError: For argument "ascending" expected type bool, received type ndarray.
+== frame-ascending-list-false-x
+!! ValueError: For argument "ascending" expected type bool, received type str.
+== frame-ascending-np-bool
+[1, 2, 0]
+== frame-ascending-str
+!! ValueError: For argument "ascending" expected type bool, received type str.
+== frame-ascending-two-keys
+[2, 1, 0]
+== frame-ascending-two-keys-range
+[0, 1, 2]
+== tests-str-TT-TT-TT
+(('proportion', 'float64', None, [('str', 'a'), ('str', 'b')], [0.6666666666666666, 0.3333333333333333]), 'n=True d=True d=True s=True n=True')
+== tests-str-FF-FF-FF
+(('count', 'int64', None, [('str', 'b'), ('str', 'a'), ('float', 'nan')], [1, 2, 1]), 'n=False d=False d=False s=False n=False')
+== tests-str-TF-TF-TF
+(('proportion', 'int64', None, [('str', 'a'), ('str', 'b')], [2, 1]), 'n=True d=True d=False s=True n=False')
+== tests-str-FT-FT-FT
+(('count', 'float64', None, [('str', 'b'), ('str', 'a')], [0.3333333333333333, 0.6666666666666666]), 'n=False d=False d=True s=False n=True')
+== tests-str-TF-FT-TF
+(('proportion', 'int64', None, [('str', 'b'), ('str', 'a')], [1, 2]), 'n=True d=True d=False s=False n=False')
+== tests-str-FT-TF-FT
+(('count', 'float64', None, [('str', 'a'), ('str', 'b')], [0.6666666666666666, 0.3333333333333333]), 'n=False d=False d=True s=True n=True')
+== tests-str-empty-TT-TT-TT
+(('proportion', 'float64', None, [], []), 'n=True d=True d=True s=True n=True')
+== tests-str-empty-FF-FF-FF
+(('count', 'int64', None, [], []), 'n=False d=False d=False s=False n=False')
+== tests-str-empty-TF-TF-TF
+(('proportion', 'int64', None, [], []), 'n=True d=True d=False s=True n=False')
+== tests-str-empty-FT-FT-FT
+(('count', 'float64', None, [], []), 'n=False d=False d=True s=False n=True')
+== tests-str-empty-TF-FT-TF
+(('proportion', 'int64', None, [], []), 'n=True d=True d=False s=False n=False')
+== tests-str-empty-FT-TF-FT
+(('count', 'float64', None, [], []), 'n=False d=False d=True s=True n=True')
+== tests-str-all-missing-TT-TT-TT
+(('proportion', 'float64', None, [], []), 'n=True d=True d=True s=True n=True')
+== tests-str-all-missing-FF-FF-FF
+(('count', 'int64', None, [('float', 'nan')], [2]), 'n=False d=False d=False s=False n=False')
+== tests-str-all-missing-TF-TF-TF
+(('proportion', 'int64', None, [], []), 'n=True d=True d=False s=True n=False')
+== tests-str-all-missing-FT-FT-FT
+(('count', 'float64', None, [], []), 'n=False d=False d=True s=False n=True')
+== tests-str-all-missing-TF-FT-TF
+(('proportion', 'int64', None, [], []), 'n=True d=True d=False s=False n=False')
+== tests-str-all-missing-FT-TF-FT
+(('count', 'float64', None, [], []), 'n=False d=False d=True s=True n=True')
+== tests-datetime-TT-TT-TT
+(('proportion', 'float64', None, [('Timestamp', '2020-01-01 00:00:00'), ('Timestamp', '2020-01-02 00:00:00')], [0.6666666666666666, 0.3333333333333333]), 'n=True d=True d=True s=True s=True n=True')
+== tests-datetime-FF-FF-FF
+(('count', 'int64', None, [('Timestamp', '2020-01-02 00:00:00'), ('NaTType', 'NaT'), ('Timestamp', '2020-01-01 00:00:00')], [1, 1, 2]), 'n=False d=False d=False s=False s=False n=False')
+== tests-datetime-TF-TF-TF
+(('proportion', 'int64', None, [('Timestamp', '2020-01-02 00:00:00'), ('NaTType', 'NaT'), ('Timestamp', '2020-01-01 00:00:00')], [1, 1, 2]), 'n=True d=True d=False s=True s=False n=False')
+== tests-datetime-FT-FT-FT
+(('count', 'float64', None, [('Timestamp', '2020-01-01 00:00:00'), ('Timestamp', '2020-01-02 00:00:00')], [0.6666666666666666, 0.3333333333333333]), 'n=False d=False d=True s=False s=True n=True')
+== tests-datetime-TF-FT-TF
+(('proportion', 'int64', None, [('Timestamp', '2020-01-01 00:00:00'), ('Timestamp', '2020-01-02 00:00:00'), ('NaTType', 'NaT')], [2, 1, 1]), 'n=True d=True d=False s=False s=True n=False')
+== tests-datetime-FT-TF-FT
+(('count', 'float64', None, [('Timestamp', '2020-01-02 00:00:00'), ('Timestamp', '2020-01-01 00:00:00')], [0.3333333333333333, 0.6666666666666666]), 'n=False d=False d=True s=True s=False n=True')
+== tests-datetime-empty-TT-TT-TT
+(('proportion', 'float64', None, [], []), 'n=True d=True d=True s=True s=True n=True')
+== tests-datetime-empty-FF-FF-FF
+(('count', 'int64', None, [], []), 'n=False d=False d=False s=False s=False n=False')
+== tests-datetime-empty-TF-TF-TF
+(('proportion', 'int64', None, [], []), 'n=True d=True d=False s=True s=False n=False')
+== tests-datetime-empty-FT-FT-FT
+(('count', 'float64', None, [], []), 'n=False d=False d=True s=False s=True n=True')
+== tests-datetime-empty-TF-FT-TF
+(('proportion', 'int64', None, [], []), 'n=True d=True d=False s=False s=True n=False')
+== tests-datetime-empty-FT-TF-FT
+(('count', 'float64', None, [], []), 'n=False d=False d=True s=True s=False n=True')
+== tests-int-TT-TT-TT
+(('proportion', 'float64', None, [('int', '1'), ('int', '3')], [0.6666666666666666, 0.3333333333333333]), 'n=True d=True s=True s=True n=True')
+== tests-int-FF-FF-FF
+(('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2]), 'n=False d=False s=False s=False n=False')
+== tests-int-TF-TF-TF
+(('proportion', 'int64', None, [('int', '3'), ('int', '1')], [1, 2]), 'n=True d=True s=True s=False n=False')
+== tests-int-FT-FT-FT
+(('count', 'float64', None, [('int', '1'), ('int', '3')], [0.6666666666666666, 0.3333333333333333]), 'n=False d=False s=False s=True n=True')
+== tests-int-TF-FT-TF
+(('proportion', 'int64', None, [('int', '1'), ('int', '3')], [2, 1]), 'n=True d=True s=False s=True n=False')
+== tests-int-FT-TF-FT
+(('count', 'float64', None, [('int', '3'), ('int', '1')], [0.3333333333333333, 0.6666666666666666]), 'n=False d=False s=True s=False n=True')
+== tests-int8-TT-TT-TT
+(('proportion', 'float64', None, [('int', '1'), ('int', '3')], [0.6666666666666666, 0.3333333333333333]), 'n=True d=True s=True s=True n=True')
+== tests-int8-FF-FF-FF
+(('count', 'int64', None, [('int', '3'), ('int', '1')], [1, 2]), 'n=False d=False s=False s=False n=False')
+== tests-int8-TF-TF-TF
+(('proportion', 'int64', None, [('int', '3'), ('int', '1')], [1, 2]), 'n=True d=True s=True s=False n=False')
+== tests-int8-FT-FT-FT
+(('count', 'float64', None, [('int', '1'), ('int', '3')], [0.6666666666666666, 0.3333333333333333]), 'n=False d=False s=False s=True n=True')
+== tests-int8-TF-FT-TF
+(('proportion', 'int64', None, [('int', '1'), ('int', '3')], [2, 1]), 'n=True d=True s=False s=True n=False')
+== tests-int8-FT-TF-FT
+(('count', 'float64', None, [('int', '3'), ('int', '1')], [0.3333333333333333, 0.6666666666666666]), 'n=False d=False s=True s=False n=True')
+== tests-float-TT-TT-TT
+(('proportion', 'float64', None, [('float', '1.0'), ('float', '3.0')], [0.6666666666666666, 0.3333333333333333]), 'n=True d=True s=True s=True n=True')
+== tests-float-FF-FF-FF
+(('count', 'int64', None, [('float', '3.0'), ('float', 'nan'), ('float', '1.0')], [1, 1, 2]), 'n=False d=False s=False s=False n=False')
+== tests-float-TF-TF-TF
+(('proportion', 'int64', None, [('float', '3.0'), ('float', '1.0')], [1, 2]), 'n=True d=True s=True s=False n=False')
+== tests-float-FT-FT-FT
+(('count', 'float64', None, [('float', '1.0'), ('float', '3.0'), ('float', 'nan')], [0.5, 0.25, 0.25]), 'n=False d=False s=False s=True n=True')
+== tests-float-TF-FT-TF
+(('proportion', 'int64', None, [('float', '1.0'), ('float', '3.0')], [2, 1]), 'n=True d=True s=False s=True n=False')
+== tests-float-FT-TF-FT
+(('count', 'float64', None, [('float', '3.0'), ('float', 'nan'), ('float', '1.0')], [0.25, 0.25, 0.5]), 'n=False d=False s=True s=False n=True')
+== tests-object-TT-TT-TT
+(('proportion', 'float64', None, [('int', '1'), ('int', '3')], [0.6666666666666666, 0.3333333333333333]), 'n=True d=True s=True s=True n=True')
+== tests-object-FF-FF-FF
+(('count', 'int64', None, [('int', '3'), ('NoneType', 'None'), ('int', '1')], [1, 1, 2]), 'n=False d=False s=False s=False n=False')
+== tests-object-TF-TF-TF
+(('proportion', 'int64', None, [('int', '3'), ('int', '1')], [1, 2]), 'n=True d=True s=True s=False n=False')
+== tests-object-FT-FT-FT
+(('count', 'float64', None, [('int', '1'), ('int', '3'), ('NoneType', 'None')], [0.5, 0.25, 0.25]), 'n=False d=False s=False s=True n=True')
+== tests-object-TF-FT-TF
+(('proportion', 'int64', None, [('int', '1'), ('int', '3')], [2, 1]), 'n=True d=True s=False s=True n=False')
+== tests-object-FT-TF-FT
+(('count', 'float64', None, [('int', '3'), ('NoneType', 'None'), ('int', '1')], [0.25, 0.25, 0.5]), 'n=False d=False s=True s=False n=True')
+== tests-bool-TT-TT-TT
+(('proportion', 'float64', None, [('bool', 'False'), ('bool', 'True')], [0.6666666666666666, 0.3333333333333333]), 'n=True d=True s=True s=True n=True')
+== tests-bool-FF-FF-FF
+(('count', 'int64', None, [('bool', 'True'), ('bool', 'False')], [1, 2]), 'n=False d=False s=False s=False n=False')
+== tests-bool-TF-TF-TF
+(('proportion', 'int64', None, [('bool', 'True'), ('bool', 'False')], [1, 2]), 'n=True d=True s=True s=False n=False')
+== tests-bool-FT-FT-FT
+(('count', 'float64', None, [('bool', 'False'), ('bool', 'True')], [0.6666666666666666, 0.3333333333333333]), 'n=False d=False s=False s=True n=True')
+== tests-bool-TF-FT-TF
+(('proportion', 'int64', None, [('bool', 'False'), ('bool', 'True')], [2, 1]), 'n=True d=True s=False s=True n=False')
+== tests-bool-FT-TF-FT
+(('count', 'float64', None, [('bool', 'True'), ('bool', 'False')], [0.3333333333333333, 0.6666666666666666]), 'n=False d=False s=True s=False n=True')
+== tuples-decimal-int32
+('count', 'int64', None, [('tuple', "(Decimal('1'),)"), ('tuple', '(np.int32(1),)')], [1, 1])
+== tuples-int32-decimal
+('count', 'int64', None, [('tuple', '(np.int32(1),)')], [2])
+== tuples-int-int32
+('count', 'int64', None, [('tuple', '(1,)')], [2])
+== tuples-decimal-int32-pair
+('count', 'int64', None, [('tuple', "(Decimal('1'), 2)"), ('tuple', '(np.int32(1), 2)')], [1, 1])
+== tuples-decimal-int32-nested
+('count', 'int64', None, [('tuple', "((Decimal('1'),),)"), ('tuple', '((np.int32(1),),)')], [1, 1])
+== tuples-frozenset-decimal-int32
+('count', 'int64', None, [('frozenset', "frozenset({Decimal('1')})")], [2])
+== tuples-decimal-int
+('count', 'int64', None, [('tuple', "(Decimal('1'),)")], [2])
+== tuples-float-int32
+('count', 'int64', None, [('tuple', '(1.0,)')], [2])
+== tuples-nan-nan
+('count', 'int64', None, [('tuple', '(nan,)')], [2])
+== tuples-nan-np-nan
+('count', 'int64', None, [('tuple', '(nan,)'), ('tuple', '(np.float64(nan),)')], [1, 1])
+== tuples-nested-nan
+('count', 'int64', None, [('tuple', '((nan,),)')], [2])
+== tuples-complex-nan
+('count', 'int64', None, [('tuple', '((nan+1j),)')], [2])
+== tuples-complex-nan-alone
+('count', 'int64', None, [('complex', '(nan+1j)')], [2])
+== tuples-crossed
+('count', 'int64', None, [('tuple', "(Decimal('1'), np.int32(1))"), ('tuple', "(np.int32(1), Decimal('1'))")], [1, 1])
+== tuples-namedtuple-decimal-int32
+('count', 'int64', None, [('P', "P(a=Decimal('1'))"), ('P', 'P(a=np.int32(1))')], [1, 1])
+== tuples-lengths
+('count', 'int64', None, [('tuple', '(1, 2)'), ('tuple', '(1, 2, 3)')], [1, 1])
+== tuples-decimal-int32-nan
+('count', 'int64', None, [('tuple', "(Decimal('1'), nan)"), ('tuple', '(np.int32(1), nan)')], [1, 1])
+== tuples-int32-decimal-nan
+('count', 'int64', None, [('tuple', '(np.int32(1), nan)')], [2])
+== tuples-int32-decimal-decimal
+('count', 'int64', None, [('tuple', '(np.int32(1),)')], [3])
+== tuples-decimal-and-tuple
+('count', 'int64', None, [('Decimal', '1'), ('tuple', "(Decimal('1'),)")], [1, 1])
+== tuples-tuple-and-list
+('count', 'int64', None, [('tuple', '(1,)'), ('list', '[1]')], [1, 1])
+== tuples-nan-int-float
+('count', 'int64', None, [('tuple', '(nan, 1)')], [2])
+== tuples-lists
+('count', 'int64', None, [('list', '[1]'), ('list', '[2]')], [2, 1])
+== tuples-list-in-tuple
+('count', 'int64', None, [('tuple', '([1],)')], [2])
+== tuples-dicts
+('count', 'int64', None, [('dict', '{1: 2}')], [2])
+== tuples-list-tuple-list
+('count', 'int64', None, [('list', '[1]'), ('tuple', '(1,)')], [2, 1])
+== tuples-zero-list
+('count', 'int64', None, [('int', '0'), ('list', '[0]')], [3, 1])
+== raises-KeyboardInterrupt
+('count', 'int64', None, [('Raises', 'Raises(a)'), ('Raises', 'Raises(b)')], [1, 1])
+== hash-raises-KeyboardInterrupt
+('count', 'int64', None, [('HashRaises', 'HashRaises(a)'), ('HashRaises', 'HashRaises(b)')], [2, 1])
+== raises-SystemExit
+('count', 'int64', None, [('Raises', 'Raises(a)'), ('Raises', 'Raises(b)')], [1, 1])
+== hash-raises-SystemExit
+('count', 'int64', None, [('HashRaises', 'HashRaises(a)'), ('HashRaises', 'HashRaises(b)')], [2, 1])
+== raises-GeneratorExit
+('count', 'int64', None, [('Raises', 'Raises(a)'), ('Raises', 'Raises(b)')], [1, 1])
+== hash-raises-GeneratorExit
+('count', 'int64', None, [('HashRaises', 'HashRaises(a)'), ('HashRaises', 'HashRaises(b)')], [2, 1])
+== raises-ValueError
+('count', 'int64', None, [('Raises', 'Raises(a)'), ('Raises', 'Raises(b)')], [1, 1])
+== hash-raises-ValueError
+('count', 'int64', None, [('HashRaises', 'HashRaises(a)'), ('HashRaises', 'HashRaises(b)')], [2, 1])
+== raises-RecursionError
+('count', 'int64', None, [('Raises', 'Raises(a)'), ('Raises', 'Raises(b)')], [1, 1])
+== hash-raises-RecursionError
+('count', 'int64', None, [('HashRaises', 'HashRaises(a)'), ('HashRaises', 'HashRaises(b)')], [2, 1])
+== raises-same-object
+('count', 'int64', None, [('Raises', 'Raises(same)')], [2])
+== truth-raises
+('count', 'int64', None, [('TruthRaises', 'TruthRaises(a)'), ('TruthRaises', 'TruthRaises(b)')], [1, 1])

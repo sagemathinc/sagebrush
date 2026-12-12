@@ -9,7 +9,7 @@
 == unique
 True
 == count
-(306, 306)
+(300, 300)
 == missing
 []
 == extra

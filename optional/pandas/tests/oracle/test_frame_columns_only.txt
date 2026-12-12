@@ -60,3 +60,165 @@ Index: []
 '<div>\n<style scoped>\n    .dataframe tbody tr th:only-of-type {\n        vertical-align: middle;\n    }\n\n    .dataframe tbody tr th {\n        vertical-align: top;\n    }\n\n    .dataframe thead th {\n        text-align: right;\n    }\n</style>\n<table border="1" class="dataframe">\n  <thead>\n    <tr style="text-align: right;">\n      <th></th>\n      <th>0.0</th>\n    </tr>\n  </thead>\n  <tbody>\n  </tbody>\n</table>\n</div>'
 == precision-2.list-float.html
 '<div>\n<style scoped>\n    .dataframe tbody tr th:only-of-type {\n        vertical-align: middle;\n    }\n\n    .dataframe tbody tr th {\n        vertical-align: top;\n    }\n\n    .dataframe thead th {\n        text-align: right;\n    }\n</style>\n<table border="1" class="dataframe">\n  <thead>\n    <tr style="text-align: right;">\n      <th></th>\n      <th>1.00e-03</th>\n    </tr>\n  </thead>\n  <tbody>\n  </tbody>\n</table>\n</div>'
+== blank.mean
+('object', ['x'], [nan])
+== blank.mean-skipna-false
+('object', ['x'], [nan])
+== blank.mean-two
+('object', ['x', 'y'], [nan, nan])
+== blank.sum
+('object', ['x'], [0])
+== blank.count
+('int64', ['x'], [0])
+== blank.series-mean
+nan
+== blank.series-mean-skipna-false
+np.float64(nan)
+== empty-object.mean
+nan
+== none.mean
+nan
+== blank.mean.repr
+
+x    NaN
+dtype: object
+== blank.add
+([('x', 'object')], [[nan]])
+== blank.plus
+([('x', 'object')], [[nan]])
+== blank.rsub
+([('x', 'object')], [[nan]])
+== blank.radd
+([('x', 'object')], [[nan]])
+== blank.times-str
+([('x', 'object')], [[nan]])
+== blank.plus-blank
+([('x', 'object')], [[nan]])
+== blank.plus-true
+([('x', 'object')], [[nan]])
+== blank.pow
+([('x', 'object')], [[nan]])
+== blank.pow-zero
+([('x', 'object')], [[1.0]])
+== blank.rpow-one
+([('x', 'object')], [[1.0]])
+== blank.floordiv
+([('x', 'object')], [[nan]])
+== blank.mod
+([('x', 'object')], [[nan]])
+== blank.truediv-zero
+!! ZeroDivisionError: division by zero
+== blank.floordiv-zero
+!! ZeroDivisionError: division by zero
+== blank.rtruediv-zero
+([('x', 'object')], [[nan]])
+== blank.neg
+([('x', 'object')], [[nan]])
+== blank.abs
+([('x', 'object')], [[nan]])
+== blank.sub-fill
+([('x', 'object')], [[-1]])
+== blank.add-two
+([('x', 'object'), ('y', 'object')], [[nan, nan], [nan, nan]])
+== blank.series-plus
+('object', ['r'], [nan])
+== blank.series-plus-np-int8
+('object', ['r'], [nan])
+== blank.series-plus-float-series
+('object', ['r'], [nan])
+== blank.float-series-plus
+('object', ['r'], [nan])
+== blank.series-plus-list
+('object', ['r'], [nan])
+== blank.series-plus-array
+('object', ['r'], [nan])
+== blank.series-eq
+('bool', ['r'], [False])
+== blank.add.repr
+
+     x
+r  NaN
+== none.plus
+('object', [0, 1], [nan, nan])
+== empty-object.plus
+('object', [], [])
+== filled.plus
+('object', ['r'], [1])
+== filled.truediv
+('object', ['r'], [1.5])
+== numbers-none.plus
+('object', [0, 1, 2], [2, nan, 3.5])
+== numbers-none.times-str
+('object', [0, 1], ['abab', nan])
+== numbers-none.neg
+('object', [0, 1, 2], [-1, -2.5, -1])
+== numbers.int-floordiv-zero
+!! ZeroDivisionError: division by zero
+== blank.to_numpy
+('object', (1, 1), [[nan]], ['float'], False)
+== blank.values
+('object', (1, 1), [[nan]], ['float'], False)
+== blank.to_numpy-copy
+('object', (1, 1), [[nan]], ['float'], True)
+== blank.to_numpy-two
+('object', (2, 2), [[nan, nan], [nan, nan]], ['float', 'float', 'float', 'float'], False)
+== blank.to_numpy-na-value
+('object', (1, 1), [[0]], ['int'], True)
+== blank.to_numpy-float
+('float64', (1, 1), [[nan]], ['float'])
+== blank.asarray
+('object', (1, 1), [[nan]], ['float'], False)
+== blank.no-rows.to_numpy
+('object', (0, 1), [], [], False)
+== blank.fillna.to_numpy
+('object', (1, 1), [[0]], ['int'], False)
+== blank.transpose.to_numpy
+('object', (1, 1), [[nan]], ['float'], False)
+== blank.series.to_numpy
+('object', (1,), [nan], ['float'], False)
+== blank.series.values
+('object', (1,), [nan], ['float'], False)
+== object-values.to_numpy
+('object', (3, 1), [[1], ['a'], [None]], ['int', 'str', 'NoneType'], False)
+== object-series.to_numpy
+('object', (3,), [1, 'a', None], ['int', 'str', 'NoneType'], False)
+== blank-with-float.to_numpy
+('object', (1, 1), [[nan]], ['float'], False)
+== dtype-int64.rows
+([('x', 'float64')], [[nan]])
+== dtype-int64.no-rows
+[('x', 'int64')]
+== dtype-int8.rows
+([('x', 'float64')], [[nan]])
+== dtype-int8.no-rows
+[('x', 'int8')]
+== dtype-uint8.rows
+([('x', 'float64')], [[nan]])
+== dtype-uint8.no-rows
+[('x', 'uint8')]
+== dtype-float32.rows
+([('x', 'float32')], [[nan]])
+== dtype-float32.no-rows
+[('x', 'float32')]
+== dtype-float64.rows
+([('x', 'float64')], [[nan]])
+== dtype-float64.no-rows
+[('x', 'float64')]
+== dtype-object.rows
+([('x', 'object')], [[nan]])
+== dtype-object.no-rows
+[('x', 'object')]
+== empty-dict.columns
+('object', 'Index', 'c', [0.001], [('0.001', 'object')], (0, 1))
+== empty-dict.index-columns
+('str', 'Index', None, ['x'], [('x', 'object')], (1, 1))
+== empty-dict.int-dtype
+[('x', 'float64')]
+== empty-dict.alone
+('RangeIndex(start=0, stop=0, step=1)', 'RangeIndex(start=0, stop=0, step=1)')
+== range-columns
+('int64', 'RangeIndex', None, [2, 4, 6], [('2', 'object'), ('4', 'object'), ('6', 'object')], (0, 3))
+== range-index
+'RangeIndex(start=0, stop=2, step=1)'
+== range-index-alone
+'RangeIndex(start=1, stop=3, step=1)'
