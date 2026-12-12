@@ -89,8 +89,10 @@ export const E2E_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS e2e_checkpoint (id INTEGER PRIMARY KEY CHECK (id = 1), seq INTEGER NOT NULL, hash TEXT NOT NULL, generation TEXT NOT NULL, state_hash TEXT NOT NULL)",
   "CREATE TABLE IF NOT EXISTS e2e_mailbox (session TEXT NOT NULL, phase INTEGER NOT NULL, msg TEXT NOT NULL, expires INTEGER NOT NULL, PRIMARY KEY (session, phase))",
   // (a storage volume's wrapped master keys (volume-key.mjs): the latest wrap per volume and key id, with the epoch and
-  // chain generation it is under, the device that signed its PUT, and the chain position it was stored at)
-  "CREATE TABLE IF NOT EXISTS e2e_volume_keys (volume TEXT NOT NULL, key_id TEXT NOT NULL, epoch INTEGER NOT NULL, generation TEXT NOT NULL, wrapped BLOB NOT NULL, signer TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (volume, key_id))",
+  // chain generation it is under, the device that signed its PUT, and the chain position it was stored at; and the wrap
+  // it replaced, kept (prev_*): a rewrap the server can't open, from a buggy client or a compromised device, never loses
+  // the only copy)
+  "CREATE TABLE IF NOT EXISTS e2e_volume_keys (volume TEXT NOT NULL, key_id TEXT NOT NULL, epoch INTEGER NOT NULL, generation TEXT NOT NULL, wrapped BLOB NOT NULL, signer TEXT NOT NULL, seq INTEGER NOT NULL, prev_epoch INTEGER, prev_generation TEXT, prev_wrapped BLOB, prev_signer TEXT, prev_seq INTEGER, PRIMARY KEY (volume, key_id))",
 ];
 
 /** The tables a sync-data purge keeps (the account's identity); the mailbox isn't one of them. */
@@ -132,7 +134,13 @@ const b64 = (b: Uint8Array) => {
 };
 const unb64 = (s: string): Uint8Array => {
   if (!/^[A-Za-z0-9_-]*$/.test(s)) throw new SyncError("invalid", "not base64url");
-  const t = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
+  let t: string;
+  try {
+    t = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
+  } catch {
+    // (a length of 1 mod 4 isn't base64 at all: a refusal, not an internal error)
+    throw new SyncError("invalid", "not base64url");
+  }
   return Uint8Array.from(t, (c) => c.charCodeAt(0));
 };
 const utf8 = (s: string) => new TextEncoder().encode(s);
@@ -445,7 +453,8 @@ export class E2EStore {
         const same = Number(r.epoch) === epoch && r.generation === st.generation && b64(new Uint8Array(r.wrapped as ArrayBuffer)) === b.wrapped;
         if (same) return { ...out, stored: "same" as const };
         if ((epoch as number) <= Number(r.epoch)) throw new SyncError("conflict", "this volume's key is already stored; only a newer epoch replaces it", { reason: "key_exists", epoch: Number(r.epoch) });
-        this.sql.exec("UPDATE e2e_volume_keys SET epoch = ?, generation = ?, wrapped = ?, signer = ?, seq = ? WHERE volume = ? AND key_id = ?", epoch, st.generation, wrapped, signer, st.seq, volume, keyId);
+        // (the replaced wrap is kept as the previous one, and only the one before it goes: two copies, the newest two)
+        this.sql.exec("UPDATE e2e_volume_keys SET prev_epoch = epoch, prev_generation = generation, prev_wrapped = wrapped, prev_signer = signer, prev_seq = seq, epoch = ?, generation = ?, wrapped = ?, signer = ?, seq = ? WHERE volume = ? AND key_id = ?", epoch, st.generation, wrapped, signer, st.seq, volume, keyId);
         return { ...out, stored: "rewrap" as const };
       }
       const n = (this.sql.exec("SELECT COUNT(*) AS n FROM e2e_volume_keys").toArray()[0] as Row).n;
@@ -458,11 +467,14 @@ export class E2EStore {
   }
 
   /** A volume's wrapped keys, by key id (none: an empty list). */
-  volumeKeys(volume: unknown): { volume: string; keys: { key_id: string; epoch: number; generation: string; wrapped: string; signer: string; seq: number }[] } {
+  volumeKeys(volume: unknown): { volume: string; keys: { key_id: string; epoch: number; generation: string; wrapped: string; signer: string; seq: number; previous: { epoch: number; generation: string; wrapped: string; signer: string; seq: number } | null }[] } {
     if (typeof volume !== "string" || !VOLUME_RE.test(volume)) throw new SyncError("invalid", "a volume name is 1 to 128 of A-Z a-z 0-9 _ . -");
     if (this.sql.exec("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'e2e_volume_keys'").toArray().length === 0) return { volume, keys: [] };
-    const rows = this.sql.exec("SELECT key_id, epoch, generation, wrapped, signer, seq FROM e2e_volume_keys WHERE volume = ? ORDER BY key_id", volume).toArray() as Row[];
-    return { volume, keys: rows.map((r) => ({ key_id: r.key_id as string, epoch: Number(r.epoch), generation: r.generation as string, wrapped: b64(new Uint8Array(r.wrapped as ArrayBuffer)), signer: r.signer as string, seq: Number(r.seq) })) };
+    const rows = this.sql.exec("SELECT key_id, epoch, generation, wrapped, signer, seq, prev_epoch, prev_generation, prev_wrapped, prev_signer, prev_seq FROM e2e_volume_keys WHERE volume = ? ORDER BY key_id", volume).toArray() as Row[];
+    return { volume, keys: rows.map((r) => ({
+      key_id: r.key_id as string, epoch: Number(r.epoch), generation: r.generation as string, wrapped: b64(new Uint8Array(r.wrapped as ArrayBuffer)), signer: r.signer as string, seq: Number(r.seq),
+      previous: r.prev_wrapped === null ? null : { epoch: Number(r.prev_epoch), generation: r.prev_generation as string, wrapped: b64(new Uint8Array(r.prev_wrapped as ArrayBuffer)), signer: r.prev_signer as string, seq: Number(r.prev_seq) },
+    })) };
   }
 
   /** The E2E account id these are made for. */

@@ -183,6 +183,8 @@ try {
     ["a volume of only dots", await put(lap, "...", "k1", 0, WRAP(1)), 400],
     ["a volume of 129 characters", await put(lap, "v".repeat(129), "k1", 0, WRAP(1)), 404],
     ["an unknown field", await put(lap, "vol-f", "k1", 0, WRAP(1), { body: { extra: 1 } }), 400],
+    ["a wrap whose base64url has a length of 1 mod 4", await put(lap, "vol-f", "k1", 0, WRAP(1), { body: { wrapped: "A".repeat(121) } }), 400],
+    ["a signature whose base64url has a length of 1 mod 4", await put(lap, "vol-f", "k1", 0, WRAP(1), { body: { sig: "A".repeat(85) } }), 400],
   ];
   for (const [what, r, want] of forms) ok(r.status === want, `${what} is refused (${r.status})`);
   ok((await keys("vol-f")).keys.length === 0, "and none of them stored anything");
@@ -211,6 +213,7 @@ try {
   const rw = await put(lap, V0.volume, V0.keyId, 1, WRAP(5));
   const g2 = await keys(V0.volume);
   ok(rw.status === 200 && rw.stored === "rewrap" && g2.keys.length === 1 && g2.keys[0].epoch === 1 && g2.keys[0].wrapped === b64(WRAP(5)), `a rewrap under the newer epoch replaces the stored one (${rw.status} ${rw.stored})`);
+  ok(g2.keys[0].previous?.epoch === 0 && g2.keys[0].previous.wrapped === b64(vecWrap) && g2.keys[0].previous.signer === lap.id && g1.keys[0].previous === null, "the replaced wrap is kept as the previous one (a rewrap never loses the only copy)");
   const back = await put(lap, V0.volume, V0.keyId, 0, vecWrap);
   ok(back.status === 409 && back.reason === "key_exists", `an older epoch's wrap can't come back (${back.status})`);
 
@@ -232,6 +235,7 @@ try {
     ok(old.status === 403, `after a reset, a device of the old generation can't store (${old.status})`);
     const rg = await put(nd, V0.volume, V0.keyId, state.epoch.n, WRAP(8));
     const g3 = await keys(V0.volume);
+    ok(g3.keys[0].previous?.epoch === 1 && g3.keys[0].previous.wrapped === b64(WRAP(5)), `after a second rewrap, the previous one is the epoch-1 wrap, and only the two newest are kept (${JSON.stringify(g3.keys[0].previous?.epoch)})`);
     ok(rg.status === 200 && rg.stored === "rewrap" && g3.keys[0].generation === generation && g3.keys[0].wrapped === b64(WRAP(8)), `after a reset, the new generation's wrap replaces the old one (${rg.status} ${rg.stored})`);
     // a chain change between a PUT's checks and its transaction (held there) makes the PUT stale: refused, nothing stored
     const hold = (ms) => at("/__test/e2e?account=" + A, { method: "POST", body: JSON.stringify({ hold: ms }) });
