@@ -38,7 +38,7 @@ export type BookChapter = {
   // (an unnumbered chapter's: each kind's count before it, as the book numbers those on through its chapters)
   counts?: [string, number][];
 };
-export type BookLabel = { chapter: number; kind: string; display: string; number?: string };
+export type BookLabel = { chapter: number; kind: string; display: string; number?: string; untitled?: true };
 export type Book = { parts: { caption: string; numbered: boolean }[]; chapters: BookChapter[]; labels: Map<string, BookLabel>; dups: Set<string>; own: number };
 export type BookResult = { book: Book } | { refused: "unsupported" | "large"; why: string } | null;
 
@@ -178,7 +178,7 @@ export function titleOf(body: string): string {
 // (a test's hold on a step (the stale-work rows: hold one, switch documents, release); unset in use)
 export const hold = (phase: string): unknown => (globalThis as any).__sbBookHold?.(phase);
 
-let cache: { book: string; files: Map<string, { key: string; title: string; labels: [string, string, string, string?][]; markdown: boolean; counts: [string, number][] }> } | null = null;
+let cache: { book: string; files: Map<string, { key: string; title: string; labels: [string, string, string | null, string?][]; markdown: boolean; counts: [string, number][] }> } | null = null;
 const sha = async (b: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", b as BufferSource))].map((x) => x.toString(16).padStart(2, "0")).join("");
 
 /** The book `cap`'s folder is, built one chapter at a time; null if stopped (another document opened: `signal`, or
@@ -242,7 +242,8 @@ export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<Book
         const t2 = lf(text), body = t2.slice(frontMatter(t2)?.end ?? 0);
         const idx = buildIndex([{ id: "b", text: body }], n, n ? [] : flat);
         got.markdown = true;
-        got.labels = [...idx.labels].map(([l, x]) => (x.number ? [l, x.kind, x.display, x.number] : [l, x.kind, x.display]));
+        // (an untitled label's display: null)
+        got.labels = [...idx.labels].map(([l, x]) => (x.number ? [l, x.kind, x.display, x.number] : [l, x.kind, x.untitled ? null : x.display]));
         if (!n) got.counts = [...idx.counts];
         got.title = titleOf(body);
       }
@@ -255,7 +256,7 @@ export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<Book
       if (++labels > BOUNDS.labels) return { refused: "large", why: `over ${BOUNDS.labels} labels` };
       // (a label two chapters define: the first in the TOC's order, the reference saying so)
       if (book.labels.has(l)) book.dups.add(l);
-      else book.labels.set(l, { chapter: book.chapters.length - 1, kind, display, ...(num ? { number: num } : {}) });
+      else book.labels.set(l, { chapter: book.chapters.length - 1, kind, display: display ?? "", ...(num ? { number: num } : {}), ...(display === null ? { untitled: true as const } : {}) });
     }
   }
   return live() ? { book } : null;

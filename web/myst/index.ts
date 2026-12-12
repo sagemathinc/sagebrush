@@ -172,7 +172,9 @@ export function matchDirective(src: string): Directive | null {
 
 // ---------------------------------------------------------------- the index
 
-export type Entry = { kind: string; display: string; cell: string; anchor: number; number?: string };
+// (untitled: a label Sphinx gives no title (not a heading's, nor a captioned table's or figure's): linked only from a
+// reference with its own)
+export type Entry = { kind: string; display: string; cell: string; anchor: number; number?: string; untitled?: true };
 export type Occurrence = { name: string; number?: string; anchor?: number; dup?: string };
 export type MystIndex = {
   chapter: number;
@@ -201,6 +203,43 @@ const HTML_RAW = /^ {0,3}<(?:script|pre|style|textarea)(?:\s|>|$)/i, HTML_COMMEN
 const HTML_BLOCK = /^ {0,3}<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:\s|\/?>|$)/i;
 const HTML_ALONE = /^ {0,3}(?:<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?>|<\/[A-Za-z][A-Za-z0-9-]*\s*>)\s*$/;
 
+// a figure's caption: its body's first paragraph, none when that is a comment (a % line: docutils's empty comment, a
+// legend without a caption)
+const figureCaption = (body: string) => {
+  const p = body.trim().split(/\n[ \t]*\n/)[0] ?? "";
+  return /^ {0,3}%/.test(p) ? "" : p;
+};
+// what a run of (label)= targets names, read as Sphinx titles it, from the text after the run: a heading (ATX or
+// Setext) its title; a table or figure (obj: labelled when it is read); a directive with a caption (a code block's
+// :caption:, a list or CSV table's title) that; a paragraph or an admonition no title (null); anything else not read
+// (undefined: the label shown, as before)
+const named = (rest: string, depth: number): { obj?: true; title?: string | null } => {
+  const h = /^ {0,3}#{1,6}[ \t]+([^\n]*)/.exec(rest);
+  if (h) return { title: headingText(h[1]) };
+  if (/^ {0,3}(?:`{3,}|~{3,}|:{3,})\{/.test(rest)) {
+    const d = matchDirective(rest);
+    if (!d) return {};
+    if (d.name === "table" || d.name === "figure") return depth < MAX_DEPTH ? { obj: true } : {};
+    if (has(ADMON, d.name)) return { title: null };
+    const cap = d.opts.get("caption") ?? (d.name === "list-table" || d.name === "csv-table" ? d.arg : "");
+    return cap ? { title: inlineText(cap) } : {};
+  }
+  // (a paragraph: its lines to a blank one; a line of = or - under them makes them a Setext heading)
+  if (!/^ {0,3}[^\s#>|<`~:$(%[!*+\-_=\d{\\]/.test(rest)) return {};
+  const lines: string[] = [];
+  for (let at = 0; at < rest.length; ) {
+    const nl = rest.indexOf("\n", at), l = rest.slice(at, nl < 0 ? rest.length : nl);
+    if (!l.trim() || /^ {0,3}(?:`{3}|~{3}|:{3}|#{1,6}(?:[ \t]|$)|>|\([^()\s]+\)=[ \t]*$)/.test(l)) break;
+    if (/^ {0,3}(?:=+|-+)[ \t]*$/.test(l)) return { title: inlineText(lines.join("\n")) };
+    // (what ends a paragraph as CommonMark has it: a list item (an ordered one from 1), a thematic break, an HTML
+    // block; an underline after them is a rule, not a heading's)
+    if (/^ {0,3}(?:[-+*]|1[.)])[ \t]+\S|^ {0,3}(?:(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(l) || HTML_RAW.test(l) || HTML_COMMENT.test(l) || HTML_BLOCK.test(l)) break;
+    lines.push(l);
+    at = nl < 0 ? rest.length : nl + 1;
+  }
+  return { title: null };
+};
+
 /** The index of a notebook's Markdown cells, in order: labels (a Map: no inherited names), each
  * directive's number and anchor, each (label)= target's anchor.  `start`: each kind's count before this notebook
  * (an unnumbered chapter's: the book numbers those on through the chapters, as jupyter-book does). */
@@ -208,18 +247,22 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
   const counts = new Map<string, number>(start ?? []);
   const idx: MystIndex = { chapter, labels: new Map(), directives: new Map(), targets: new Map(), texts: new Map(), counts };
   let anchors = 0;
-  const label = (lab: string | undefined, kind: string, display: string, cell: string, o: Occurrence, number = o.number) => {
+  // (display null: no title; "" is a title with no text, as an image-only heading's)
+  const label = (lab: string | undefined, kind: string, display: string | null, cell: string, o: Occurrence, number = o.number) => {
     if (!lab) return;
     if (idx.labels.has(lab)) { o.dup = lab; return; }
     o.anchor = ++anchors;
     // (the number apart from the display only for what {numref} reads it from: a table, a figure)
-    idx.labels.set(lab, { kind, display, cell, anchor: o.anchor, ...(number && has(NUMREF, kind) ? { number } : {}) });
+    idx.labels.set(lab, { kind, display: display ?? "", cell, anchor: o.anchor, ...(number && has(NUMREF, kind) ? { number } : {}), ...(display === null ? { untitled: true as const } : {}) });
   };
   const bump = (kind: string) => { const c = (counts.get(kind) ?? 0) + 1; counts.set(kind, c); return num(chapter, c); };
-  // (a (label)= target right above a table or figure: that object's label, numbered, once it is read)
-  let pending: { lab: string; o: Occurrence } | null = null;
+  // (the (label)= targets right above a table or figure: that object's labels, numbered, once it is read)
+  let pending: { lab: string; o: Occurrence }[] = [];
   const scan = (text: string, cell: string, depth: number, quote = 0) => {
     const ds = idx.directives.get(cell)!, ts = idx.targets.get(cell)!;
+    // (a run of (label)= targets, blank lines between them or not: all name what follows the run, read once for the run
+    // (its end, what it names: a table or figure, else its title: null none, undefined not read, the label shown))
+    let run: { end: number; obj?: true; title?: string | null } | null = null;
     let pos = 0, fence: [string, number] | null = null, html: RegExp | null = null, blank = true;
     while (pos < text.length) {
       const nl = text.indexOf("\n", pos), line = text.slice(pos, nl < 0 ? text.length : nl);
@@ -256,7 +299,7 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
           const name = d.opts.get("name");
           const lab = d.opts.get("label") ?? (name === undefined ? undefined : fold(name));
           const before = pending;
-          pending = null;
+          pending = [];
           const nonumber = d.opts.has("nonumber");
           if (has(PRF, d.name)) {
             if (!nonumber) o.number = bump(d.name);
@@ -267,11 +310,12 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
           } else if (d.name === "table" || d.name === "figure") {
             // (numbered as Sphinx's numfig numbers them: a table with its title, a figure with its caption, its first
             // paragraph, read as text)
-            const caption = inlineText(d.name === "table" ? d.arg : d.body.trim().split(/\n[ \t]*\n/)[0] ?? "");
+            const caption = inlineText(d.name === "table" ? d.arg : figureCaption(d.body));
             if (caption) o.number = bump(d.name);
-            label(lab, d.name, caption || lab || "", cell, o);
-            if (before) label(before.lab, d.name, caption || before.lab, cell, before.o, o.number);
-          } else if (has(ADMON, d.name)) label(lab, "admonition", d.name === "admonition" ? d.arg || "Note" : ADMON[d.name][1], cell, o);
+            // (one without a caption has no title: a bare {ref} to it stays unlinked, as Sphinx leaves it)
+            label(lab, d.name, caption || null, cell, o);
+            for (const b of before) label(b.lab, d.name, caption || null, cell, b.o, o.number);
+          } else if (has(ADMON, d.name)) label(lab, "admonition", null, cell, o);
           if (d.name !== "math") scan(d.body, cell, depth + 1);
         }
         pos += d.raw.length || next - pos;
@@ -299,14 +343,13 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
       if (t) {
         const o: Occurrence = { name: "target" };
         ts.push(o);
-        // (what it names: the heading after it, a table or figure right after it (labelled when it is read), else the
-        // label)
-        const rest = text.slice(next).replace(/^\s*\n/, "");
-        const h = /^ {0,3}#{1,6}[ \t]+([^\n]*)/.exec(rest);
-        const obj = !h && /^ {0,3}(?:`{3,}|~{3,}|:{3,})\{(?:table|figure)\}/.test(rest) ? matchDirective(rest) : null;
+        if (!run || next > run.end) {
+          const end = next + /^(?:[ \t]*\n| {0,3}\([^()\s]+\)=[ \t]*(?:\n|$))*/.exec(text.slice(next))![0].length;
+          run = { end, ...named(text.slice(end), depth) };
+        }
         // (Sphinx's labels are case-folded: (MixedCase)= is mixedcase's)
-        if (obj && (obj.name === "table" || obj.name === "figure") && depth < MAX_DEPTH) pending = { lab: fold(t[1]), o };
-        else label(fold(t[1]), "target", h ? headingText(h[1]) : t[1], cell, o);
+        if (run.obj) pending.push({ lab: fold(t[1]), o });
+        else label(fold(t[1]), "target", run.title === undefined ? t[1] : run.title, cell, o);
       }
       pos = next;
     }
@@ -316,7 +359,7 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
     idx.directives.set(c.id, []);
     idx.targets.set(c.id, []);
     scan(c.text, c.id, 0);
-    pending = null;
+    pending = [];
   }
   return idx;
 }
@@ -404,15 +447,20 @@ export function hook(idx: MystIndex | null, cell: string, evals?: Map<string, st
         // (one pass, each placeholder replaced by a function: a caption's own "$&" or "{number}" stays as it is; %% is %)
         return w.replace(/%%|%s|\{number\}|\{name\}/g, (p) => (p === "%%" ? "%" : p === "{name}" ? x.display : x.number!));
       };
+      // (a label with no title (not before a heading, an admonition's, a table's or figure's without a caption): Sphinx
+      // links it only from a reference with its own title, so a bare one is its label, said so, no link)
+      const untitled = `<span class="myst-ref-missing">${esc(lab)} (no title: the reference needs its own)</span>`;
       // (not in this notebook: another chapter's, P2 links it; its own text as text, else its label said so, no dead link)
       if (!e) {
         // (another chapter's, in this notebook's book (P2): a link that reads as that chapter numbers it, followed by
         // the page's book capability; a label two chapters define: the first's, said)
         const be = book?.labels.get(lab) ?? book?.labels.get(fold(lab));
+        if (be?.untitled && !(numbered(be) || shown)) return untitled;
         if (be) return `<a href="#" class="myst-ref myst-ref-book" data-myst-ref="${esc(lab)}">${esc(numbered(be) || shown || be.display)}</a>` + (book!.dups.has(book!.labels.has(lab) ? lab : fold(lab)) ? `<span class="myst-note"> (label in two chapters)</span>` : "");
         return shown ? `<span class="myst-ref-other">${esc(shown)}</span>` : `<span class="myst-ref-missing">${esc(lab)} (in another chapter)</span>`;
       }
-      return `<a href="#" class="myst-ref" data-myst-ref="${esc(lab)}">${esc(numbered(e) || shown || e!.display)}</a>`;
+      if (e.untitled && !(numbered(e) || shown)) return untitled;
+      return `<a href="#" class="myst-ref" data-myst-ref="${esc(lab)}">${esc(numbered(e) || shown || e.display)}</a>`;
     }
     return `<code>${esc(text)}</code>`;
   }
@@ -431,12 +479,14 @@ export function hook(idx: MystIndex | null, cell: string, evals?: Map<string, st
     if (x.name === "tableofcontents") return book ? tocNav(book) : `<p class="myst-note">The book's table of contents: open _toc.yml's chapters from the file browser.</p>\n`;
     if (x.name === "table") return dup + `<figure class="myst-table"${anchor}>${x.arg ? `<figcaption>${r.inline(x.arg)}</figcaption>` : ""}${r.render(x.body)}</figure>\n`;
     if (x.name === "figure") {
+      // (a first paragraph that is a comment: no caption, the rest a legend (docutils's empty comment))
+      const legend = figureCaption(x.body) ? x.body : x.body.replace(/^(?:[ \t]*\n)*(?: {0,3}%[^\n]*(?:\n|$))+/, "");
       const path = x.arg, alt = x.opts.get("alt") ?? "";
       const w = WIDTH.get(x.opts.get("width") ?? ""), a = ALIGN.get(x.opts.get("align") ?? "");
       const style = [w ? `max-width: ${w}` : "", a ? `text-align: ${a}` : ""].filter(Boolean).join("; ");
       // (the picture through render(): safeImage decides what it may be; an address it can't take is its text)
       const pic = /^[^<>\n\\]+$/.test(path) ? r.render(`![${alt.replace(/[[\]\\]/g, "")}](<${path}>)`) : `<p>${esc(alt || path)}</p>`;
-      return dup + `<figure class="myst-figure"${anchor}${style ? ` style="${style}"` : ""}>${pic}${x.body.trim() ? `<figcaption>${r.render(x.body)}</figcaption>` : ""}</figure>\n`;
+      return dup + `<figure class="myst-figure"${anchor}${style ? ` style="${style}"` : ""}>${pic}${legend.trim() ? `<figcaption>${r.render(legend)}</figcaption>` : ""}</figure>\n`;
     }
     const prf = has(PRF, x.name) ? PRF[x.name] : "";
     let family: string, word: string, title = "";
