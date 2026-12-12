@@ -213,9 +213,10 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   // (listGen: invalidate()'s count: a listing asked before it is answered but not kept, as it may predate what the
   // project has now)
   let listGen = 0;
-  async function listing(pp: string): Promise<ListEntry[]> {
+  // (fresh: listed now, the cached listing kept if that fails)
+  async function listing(pp: string, fresh = false): Promise<ListEntry[]> {
     const c = listings.get(pp);
-    if (c && now() - c.at < listMs) return c.entries;
+    if (!fresh && c && now() - c.at < listMs) return c.entries;
     const gen = listGen;
     const entries = await client.list(pp);
     if (entries.length > bounds.entries) throw refuse("E2BIG", pp, `a folder of more than ${bounds.entries} entries isn't listed here`);
@@ -233,11 +234,10 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     const w = pending.get(pp);
     if (w) return { kind: "file", fid: fidOf(pp, "file"), rev: w.rev, size: w.bytes.length, updated: seen.get(`${pp}\0${w.rev}`) ?? 0 };
     // (fresh: the parent listed now, not from the cache: what a change is decided on)
-    if (fresh) listings.delete(parentOf(pp));
     const name = pp.slice(pp.lastIndexOf("/") + 1);
     let entries: ListEntry[];
     try {
-      entries = await listing(parentOf(pp));
+      entries = await listing(parentOf(pp), fresh);
     } catch (e) {
       // (its folder gone: nothing in it is what was there, whatever is made there later)
       if (failureCode(e) === "NOT_FOUND") {
@@ -433,7 +433,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     canon: canonPath,
     check: () => {},
     mutating,
-    ws: () => ({ stat: (p: string) => stat(p) }),
+    ws: () => ({ stat: (p: string, o?: { fresh?: boolean }) => stat(p, !!o?.fresh) }),
     async readCapped(p: string): Promise<{ entry: Entry; content: Uint8Array }> {
       const pp = proj(p);
       const w = pending.get(pp);
