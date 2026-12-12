@@ -195,17 +195,17 @@ export function analyzeR(src: string): RAnalysis {
   const nextTok = (k: number) => { let j = k + 1; while (j < N && t[j].kind === "nl") j++; return j; };
   // the root name of a target expression starting at s (a name, `name[...]`, `name$a`, `f(name, ...)` for a
   // replacement function, `pkg::f(name)`); null if there is none
-  const rootAt = (s: number, limit: number): string | null => {
+  const rootAt = (s: number, stop: number): string | null => {
     for (let guard = 0; guard < 64; guard++) {
-      if (s >= limit) return null;
+      if (s >= stop) return null;
       const x = t[s];
       if (x.kind !== "id" && x.kind !== "str") return null;
-      if (x.kind === "id" && s + 2 < limit && t[s + 1].kind === "op" && (t[s + 1].text === "::" || t[s + 1].text === ":::")) { s += 2; continue; }
-      if (x.kind === "id" && s + 1 < limit && t[s + 1].kind === "op" && t[s + 1].text === "(") {
+      if (x.kind === "id" && s + 2 < stop && t[s + 1].kind === "op" && (t[s + 1].text === "::" || t[s + 1].text === ":::")) { s += 2; continue; }
+      if (x.kind === "id" && s + 1 < stop && t[s + 1].kind === "op" && t[s + 1].text === "(") {
         // a replacement function: its first argument's root
         s = s + 2;
-        while (s < limit && t[s].kind === "nl") s++;
-        limit = match[s - 1] >= 0 ? Math.min(limit, match[s - 1]) : limit;
+        while (s < stop && t[s].kind === "nl") s++;
+        stop = match[s - 1] >= 0 ? Math.min(stop, match[s - 1]) : stop;
         continue;
       }
       return x.text;
