@@ -35,7 +35,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "sagebrush-remote-compute",
+  "owner": "remote compute",
   "reason": "sagebrush --gateway-fd checks the run's --limits before serving, as every server mode does: invalid limits end it with status 2 before anything starts."
  },
  "src/cli.ts :: promptFront :: const worker = new Worker(entry, { stdout: true, stderr: true, workerData: { sagebrushPrompt: { argv, limits } } }); #0": {

@@ -21,12 +21,12 @@
  },
  "src/runtime/re.ts :: split :: const n = ssize(maxsplit); #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "refuses nothing beyond CPython: the census matches 'max' in maxsplit, re.split's argument, taken by __index__ as CPython's Py_ssize_t converter takes it"
  },
  "src/runtime/re.ts :: ssize :: if (v > 9223372036854775807n || v < -9223372036854775808n) raise(T.OverflowError, \"Python int too large to convert to C ssize_t\"); #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "CPython's own contract, not a Sagebrush cap: re's count, maxsplit, pos and endpos are Py_ssize_t arguments, and an int outside that range is CPython's OverflowError 'Python int too large to convert to C ssize_t'"
  }
 }

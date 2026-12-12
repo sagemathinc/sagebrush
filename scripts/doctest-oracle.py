@@ -173,6 +173,7 @@ def main(paths):
     # the PATH)
     env = dict(os.environ)
     env.setdefault("NPY_DISABLE_CPU_FEATURES", "X86_V4 AVX512_ICL AVX512_SPR")  # (NumPy on its X86_V3 loops, as in CI)
+    env.setdefault("OPENBLAS_CORETYPE", "Haswell")  # (OpenBLAS on its AVX2 kernels on every x86-64 host, as on the AVX2 runners)
     local = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(sage))), "local", "bin")
     if os.path.isdir(local):
         env["PATH"] = local + os.pathsep + env.get("PATH", "")
