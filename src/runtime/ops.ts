@@ -2346,11 +2346,8 @@ export function stopIteration(value: any): any {
 
 // (Stop is polled every 1024 items: a builtin consuming a long iterable,
 // math.fsum(range(10**12)) say, can be interrupted)
-// (a list or tuple read by index only when its class iterates as the built-in does: a subclass's own
-// __iter__ is called, as CPython's PyObject_GetIter)
-const plainArray = (x: any): boolean => Array.isArray(x) && ((x as any).$cls === undefined || layoutPlain((x as any).$cls));
 export function forEach(x: any, f: (v: any) => void) {
-  if (plainArray(x)) {
+  if (Array.isArray(x)) {
     for (let i = 0; i < x.length; i++) {
       if ((i & 1023) === 1023) pollInterrupt();
       f(x[i]);
@@ -2368,12 +2365,29 @@ export function forEach(x: any, f: (v: any) => void) {
   }
 }
 
+// forEach as CPython's PyObject_GetIter loops: a list or tuple subclass's own __iter__ is called (math.fsum,
+// statistics.fmean). forEach and toArray read a list or tuple's stored items, as CPython's PySequence_Fast
+// callers do (math.dist, class bases, __all__, set and list methods, bytearray slices)
+export function forEachIterated(x: any, f: (v: any) => void) {
+  if (Array.isArray(x) && (x as any).$cls !== undefined && !layoutPlain((x as any).$cls)) {
+    const it = iter(x);
+    for (let i = 1; ; i++) {
+      if ((i & 1023) === 0) pollInterrupt();
+      const v = next(it, ITER_DONE);
+      if (v === ITER_DONE) return;
+      f(v);
+    }
+  }
+  forEach(x, f);
+}
+const ITER_DONE = {};
+
 export function pollInterrupt() {
   if (takeCtrlC()) raise(T.KeyboardInterrupt);
 }
 
 export function toArray(x: any): any[] {
-  if (plainArray(x)) return x.slice();
+  if (Array.isArray(x)) return x.slice();
   const it = iter(x);
   if (it instanceof DictIter) return it.rest();
   const out: any[] = [];

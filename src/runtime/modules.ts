@@ -1563,7 +1563,7 @@ newBuiltinModule("math", (m) => {
   fn(m, "fsum", (it: any) => {
     const p: number[] = [];
     let n = 0, specialSum = 0.0, infSum = 0.0;
-    O.forEach(it, (v) => {
+    O.forEachIterated(it, (v) => {
       let x = F(v);
       const xsave = x;
       let i = 0;

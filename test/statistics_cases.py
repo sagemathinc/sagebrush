@@ -131,3 +131,66 @@ for name, f in [("isnan", lambda: math.isnan(Shifty())), ("geometric_mean", lamb
     Shifty.calls = 0
     show("Shifty " + name, f)
     print("Shifty", name, "conversions", Shifty.calls)
+
+# Only real iteration (math.fsum, statistics.fmean) calls a list or tuple subclass's own __iter__; CPython's
+# PySequence_Fast callers read the stored items (math.dist, class bases, __all__, set and list methods, bytearray)
+class T0(tuple):
+    def __iter__(self):
+        return iter((0, 0))
+print("dist", math.dist(T0((3, 4)), (0, 0)))
+class A: pass
+class B: pass
+class Bases(tuple):
+    def __iter__(self):
+        return iter((B,))
+print("type bases", type("C", Bases((A,)), {}).__bases__ == (A,), type.__new__(type, "C2", Bases((A,)), {}).__bases__ == (A,))
+import sys, types
+mod = types.ModuleType("_star_mod")
+class All(list):
+    def __iter__(self):
+        return iter(["overridden"])
+mod.stored, mod.overridden, mod.__all__ = 1, 2, All(["stored"])
+sys.modules["_star_mod"] = mod
+ns = {}
+exec("from _star_mod import *", ns)
+print("star import", sorted(k for k in ns if not k.startswith("__")))
+class Boom(tuple):
+    def __iter__(self):
+        yield 3
+        raise ValueError("advanced")
+for name, f in [("isdisjoint", lambda: {3}.isdisjoint(Boom((3,)))), ("issubset", lambda: {3}.issubset(Boom((3,)))),
+                ("issuperset", lambda: {4}.issuperset(Boom((3,)))), ("intersection", lambda: {3}.intersection(Boom((3,)))),
+                ("frozenset.isdisjoint", lambda: frozenset({3}).isdisjoint(Boom((3,))))]:
+    try:
+        print("set", name, f())
+    except Exception as e:
+        print("set", name, type(e).__name__)
+s = {3, 4}
+class Dyn(list):
+    def __iter__(self):
+        yield 3
+        yield 4 if len(s) == 1 else 9
+s.difference_update(Dyn([3, 4]))
+print("difference_update", s)
+a = [0, 0]
+class LenIt(list):
+    def __iter__(self):
+        yield len(a)
+a.__init__(LenIt([0]))
+print("list __init__", a)
+a = []
+class Add(list):
+    def __iter__(self):
+        yield 3
+        yield len(a)
+a.__iadd__(Add([3, 1]))
+print("list __iadd__", a)
+class BadBytes(list):
+    def __iter__(self):
+        yield "bad"
+        raise LookupError("advanced")
+b = bytearray(b"a")
+try:
+    b[:] = BadBytes(["bad"])
+except Exception as e:
+    print("bytearray slice", type(e).__name__)
