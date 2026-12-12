@@ -1459,8 +1459,16 @@ class Parser {
     // the captures: a name not assigned when the function is made raises
     // here (Magma's compile-time error for the definition)
     const caps = free.map((n) => this.capture(n, u0, u1));
-    const sig = [...p.py, ...(p.opts.length || caps.length ? ["*", ...p.opts, ...caps] : [])];
+    // (the signature binds by keyword only the parameters it declares, as Magma's: its arguments positional only,
+    // its captured names in one tuple of a name no Magma name becomes (_mcaps, unpacked first in the body), any
+    // other keyword gathered in _mkw and refused before the body runs (_m._kw_refuse), #7438)
+    const capNames = free;
+    const kwonly = [...p.opts, ...(caps.length ? [`_mcaps=(${caps.map((c) => c.slice(c.indexOf("=") + 1)).join(", ")},)`] : [])];
+    const sig = [...p.py, ...(p.py.length ? ["/"] : []), ...(kwonly.length ? ["*", ...kwonly] : []), "**_mkw"];
     lines[0] = `def ${name}(${sig.join(", ")}):`;
+    const pro = [`    if _mkw: _m._kw_refuse(${name}, _mkw)`];
+    if (capNames.length) pro.push(`    ${capNames.join(", ")}, = _mcaps`);
+    lines.splice(1, 0, ...pro);
     lines = lines.map((l) => this.resolveUses(l, u0, u1));
     // (its handlers dropped where it would nest past the bound where it is (a function's own check sees only the
     // depth inside the one around it): its own first, then, if that isn't enough, all those of the functions defined
@@ -1784,13 +1792,12 @@ class Parser {
     // (Magma evaluates a call's parameters before its arguments, and of a parameter given twice keeps the first:
     // where the order could show (a literal can't do anything, a name's read can fail) or a name is repeated, the
     // callee is bound to them first, _m._kwc(f, "P", v, ...), and called with the arguments: no deeper, no new scope)
-    // (a call with parameters always goes through _m._kwc, which checks a user program's arguments and parameters
-    // before it starts, in Magma's words: a parameter it doesn't declare is never bound to one of its arguments or
-    // captured names, #7438)
-    if (kw.length) {
+    const literal = (x: string) => /^(?:-?\d+|True|False|None|"[^"\\]*")$/.test(x);
+    const repeated = new Set(kw.map(([k]) => k)).size < kw.length;
+    if (repeated || (kw.some(([, v]) => !literal(v)) && pos.some((x) => !literal(x)))) {
       return { code: pos.join(", "), refs, refPos, kwc: kw.map(([k, v]) => `${JSON.stringify(k)}, ${v}`).join(", ") };
     }
-    return { code: pos.join(", "), refs, refPos };
+    return { code: [...pos, ...opts].join(", "), refs, refPos };
   }
 
   postfix(card = false): string {

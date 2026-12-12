@@ -2992,6 +2992,17 @@ test("a tuple holding a maximal order is refused past the printing depth as any 
   assert.doesNotMatch(r.stdout, /Traceback|RecursionError/);
 });
 
+test("a parameter a user program doesn't declare is refused before it runs, never bound to an argument or a captured name; recursion and call chains with parameters as deep as before (review of #7438)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  // (Magma 2.18-5's output, its echo and carets left out: a direct call's error is said at the statement here)
+  const src = "procedure P2(~n, f) n +:= f; end procedure;\nn := 1; P2(~n : f := 10); print n;\nf := 10; procedure R2(~n) n +:= f; end procedure;\nn := 1; R2(~n : f := 2); print n;\nn := 1; R2(~n : refs := 2); print n;\nr2 := R2; n := 1; r2(~n : f := 2); print n;\nfunction G2(x) return x + f; end function;\nG2(1 : f := 2);\ng2 := G2; g2(1 : f := 2);\nfunction H2(x : q := 1) return x + q; end function;\nH2(1 : f := 2);\nh2 := H2; h2(1 : r := 2);\nfu := func< x : k := 1 | x + k >;\nfu(1 : z := 2);\nforward Later;\nprocedure Caller(~n) Later(~n : f := 2); end procedure;\nprocedure Later(~n) n +:= f; end procedure;\nn := 1; Caller(~n); print n;\nfunction Again(: Done := false) if Done then return 42; end if; return Again; end function;\nprint Again(: Done := false)(: Done := false)(: Done := false)(: Done := false)(: Done := false)(: Done := false)(: Done := false)(: Done := false)(: Done := false)(: Done := false)(: Done := false)(: Done := false)(: Done := false)(: Done := false)(: Done := false)(: Done := false)(: Done := true);\nfunction Depth(n : k := 1) if n eq 0 then return k; end if; return Depth(n - 1 : k := 1); end function;\nprint Depth(900);\nprint \"end\";\n";
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.signal, null, r.stderr);
+  const out = r.stdout.split("\n").filter((l: string) => !/^>>|^ *\^|^$/.test(l)).join("\n") + "\n";
+  assert.equal(out, "Runtime error in procedure call: Number of arguments (1) does not equal expected\nnumber of arguments (2)\n1\nRuntime error in procedure call: No parameters are possible\n1\nRuntime error in procedure call: No parameters are possible\n1\nRuntime error in procedure call: No parameters are possible\n1\nRuntime error in procedure call: No parameters are possible\nRuntime error in procedure call: No parameters are possible\nRuntime error in procedure call: Parameter 'f' is not defined for this function\nRuntime error in procedure call: Parameter 'r' is not defined for this function\nRuntime error in procedure call: Parameter 'z' is not defined for this function\nCaller(\n    n: 1\n)\nRuntime error in procedure call: No parameters are possible\n1\n42\n1\nend\n");
+});
+
 test("every row file under test/magma/ is loaded, and every Magma test name is unique (the shards select by name)", () => {
   const { readFileSync, readdirSync } = require("node:fs");
   const { join } = require("node:path");

@@ -123,6 +123,17 @@ def _fninfo(f, label, line, names, procedure, opts=None):
     return f
 
 
+def _kw_refuse(f, kw):
+    """A user program called with parameters it doesn't declare (its signature gathered them, so none was bound to
+    an argument or a captured name): Magma 2.18-5's refusal before the program runs (#7438)."""
+    opts = getattr(f, "_mopts", None) or frozenset()
+    k = next(iter(kw))
+    if not opts:
+        raise MagmaError("No parameters are possible", "procedure call", False)
+    name = k[:-1] if k.endswith("_") and (k[:-1] in _PYKW or k.startswith("_m") or k.startswith("__")) else k
+    raise MagmaError("Parameter '%s' is not defined for this function" % name, "procedure call", False)
+
+
 def _kw_check(f, nargs, kw, pos=None):
     """A call of a user program with parameters, checked as Magma 2.18-5 checks it before the program starts: its
     arguments' count first, then each parameter one it declares ("No parameters are possible" when it declares
@@ -177,6 +188,10 @@ def _func(f, label, line, names, body_line, body_col, opts):
     n, keys = len(params), frozenset(opts.split(",")) if opts else frozenset()
 
     def call(*args, **kw):
+        if kw and not keys.issuperset(kw):
+            # (a parameter it doesn't declare: refused before the lambda binds it to an argument or a captured
+            # name, its arguments' count first, as Magma's, #7438)
+            _kw_check(call, len(args), kw)
         if len(args) != n or not keys.issuperset(kw):
             return f(*args, **kw)
         try:
@@ -7713,8 +7728,10 @@ def _refcall(*args, **kw):
     that no name of this function's meets a parameter of the call's
     (P(~y : f := 10), #6793)."""
     f, refs, args = args[0], args[1], args[2:]
+    at = None
     if isinstance(f, _KwBound):
         f, kw, at = f.f, {**f.kw, **kw}, f.pos
+    if kw:
         _kw_check(f, len(args), kw, at)
     old = _REFCALL[0]
     _REFCALL[0] = (f, tuple(refs))
@@ -9297,6 +9314,7 @@ def _call(*args, **kw):
     pos, f, args = (args[0], args[1]), args[2], args[3:]
     if isinstance(f, _KwBound):
         f, kw = f.f, {**f.kw, **kw}
+    if kw:
         _kw_check(f, len(args), kw, pos)
     if isinstance(f, _IsoNotModelled):
         f._refuse()  # (a value Sagebrush doesn't model, as TorsionSubgroup's map: refused in words where it is called)
