@@ -1337,6 +1337,32 @@ test("R: a cell left stale by the budget keeps the cells below it stale too (the
   assert.equal(nb.waveCalls() + failing.waveCalls(), 0);
 });
 
+test("R: with Auto Never, a non-adjacent runCells selection runs every cell asked for; only automatic reruns wait on a stale R cell", async () => {
+  // (Auto Never: runCells([c0, c2]) runs both; c1, between them and not asked for, is left stale)
+  const never = rNotebook(["v <- 1", "w <- 2", "v"]);
+  never.r.budget = Infinity;
+  await never.r.load();
+  await never.r.run(["c0", "c1", "c2"]);
+  never.r.budget = 0;
+  never.set(0, "v <- 5");
+  const rep = await never.r.run(["c0", "c2"]);
+  assert.deepEqual(rep.ran, ["c0", "c2"]);
+  assert.deepEqual(rep.stale, ["c1"]);
+  assert.equal(never.shown.get("c2"), "[1] 5");
+});
+
+test("R: an agent's edits run at budget 0 (applyEdits) run the edited cells, even with a stale R cell between them", async () => {
+  // (the notebook's own budget unlimited; the action's 0)
+  const edits = rNotebook(["v <- 1", "w <- 2", "v"]);
+  edits.r.budget = Infinity;
+  await edits.r.load();
+  await edits.r.run(["c0", "c1", "c2"]);
+  edits.set(0, "v <- 7");
+  const rep = await edits.r.run(["c0", "c2"], { budget: 0 });
+  assert.deepEqual(rep.ran, ["c0", "c2"]);
+  assert.equal(edits.shown.get("c2"), "[1] 7");
+});
+
 test("R's opaque cells leave Python notebooks as they were: a cell no other reads reruns nothing", async () => {
   const nb = notebook(["a = 1", "b = 2", "print(a)"]);
   nb.r.budget = Infinity;

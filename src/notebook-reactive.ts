@@ -986,7 +986,8 @@ export class Reactive {
         continue;
       }
       // (an opaque cell above it, left stale in this action: it waits, stale, as for a parent; a failure doesn't hold it)
-      const staleInvalidator = [...this.graph.invalidatedBy(id)].some((p) => stale.has(p));
+      // (only an automatic rerun waits so: a cell the person asked to run (a runCells target, the edited cell) runs)
+      const staleInvalidator = isAuto && [...this.graph.invalidatedBy(id)].some((p) => stale.has(p));
       if (isAuto && !all && (budget <= 0 || autoMs + (this.times.get(id) ?? 0) > budget) && !staleInvalidator && ![...this.graph.parents(id)].some((p) => stale.has(p))) {
         stale.add(id);
         this.markStale(id, "budget");
