@@ -2037,6 +2037,8 @@ export function dictGet(d: PyDict, k: any, kh?: number): any {
     const v = d.$m.get(k);
     if (v !== undefined || d.$buckets === null) return v;
     const e = strBucket(d, k);
+    // (an entry the key's __eq__ removed meanwhile: the lookup restarted, as CPython's does when the table changes)
+    if (e !== undefined && !d.$m.has(e)) return dictGet(d, k, kh);
     return e === undefined ? undefined : d.$m.get(e);
   }
   strOnly(d, k);
@@ -2058,8 +2060,10 @@ export function dictSet(d: PyDict, k: any, v: any, kh?: number): void {
   if (typeof k === "string") {
     if (d.$buckets !== null && !d.$m.has(k)) {
       const e = strBucket(d, k);
-      // (an entry its key's __eq__ removed meanwhile, the dict cleared, is no longer there: the str inserted)
-      if (e !== undefined && d.$m.has(e)) {
+      // (an entry its key's __eq__ removed meanwhile, the dict cleared or the key re-inserted: the lookup restarted, as
+      // CPython's does when the table changes)
+      if (e !== undefined && !d.$m.has(e)) return dictSet(d, k, v, kh);
+      if (e !== undefined) {
         const x = d.$it;
         if (x === null) d.$m.set(e, v);
         else put(d, x, e, v);
@@ -2148,9 +2152,10 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
     }
     return false;
   }
-  // (an entry the key's __eq__ removed meanwhile, the dict cleared during the lookup, is gone: nothing deleted)
+  // (an entry the key's __eq__ removed meanwhile, the dict cleared or the key re-inserted during the lookup: the lookup
+  // restarted, as CPython's does when the table changes)
   const list = d.$buckets?.get(e.h);
-  if (list === undefined || !d.$m.has(e)) return false;
+  if (list === undefined || !d.$m.has(e)) return dictDelete(d, k, kh);
   list.splice(list.indexOf(e), 1);
   return d.$m.delete(e);
 }

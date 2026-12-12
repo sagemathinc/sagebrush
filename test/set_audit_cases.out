@@ -18,3 +18,4 @@ inplace same size iter [1, 2]
 6 equal-set intersection keeps the iterator [[2, 3], [2, 3]]
 6 str and str subclass (set(), set(), set(), set(), True)
 7 __eq__ clears during a str lookup ((2, [2], 1), (False, 0))
+re-inserted during a str lookup ((None, 0), (False, 0), (3, 3, 0))
