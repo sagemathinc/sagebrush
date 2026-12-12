@@ -190,9 +190,10 @@ const freeLease = () => fenced([{ sql: "UPDATE sweep_lease SET until = 0 WHERE o
 const age = (token, ms) => fenced([{ sql: "UPDATE bundles SET deadline = deadline - ?, held_at = held_at - ?, due = due - ? WHERE token = ?", params: [ms, ms, ms, token] }]);
 
 await seam({ checkpoints: "manual" });
-// the first issue probes; every later probe-dependent test starts from a good one
-const probe = await cgate("probe");
-ok(probe.ok, `(the probe: ${JSON.stringify(probe)})`);
+// (issue's rate, R, pinned (test-lti.mjs R_PIN): a measured probe depends on the host's load, and a slow host would
+//  answer 429 to tests that aren't about rates; the probe's own measurement is test-lti.mjs's)
+const probe = { ok: true, R: 29 };
+await seam({ probe, bucket: "reset" });
 
 // ================= checkpoints (r9–r15)
 if (part("1")) {

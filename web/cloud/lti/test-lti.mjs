@@ -216,6 +216,11 @@ async function heldBundle(owner, label = randomUUID()) {
 const cgate = async (m, ...args) => j(await tool("/__test/cgate", { method: "POST", body: JSON.stringify({ m, args }) }));
 // (checkpoints only when a test asks for one: an automatic one would pause issue for ≈ 4 s under some other test)
 await cgate("testSeam", { checkpoints: "manual" });
+// (issue's rate, R, pinned at the fastest chain's (min(30, S / 2) − 1 at S ≥ 60 calls/s): the probe measures the real
+//  chain, so on a loaded host it measures less and issue answers 429 far from any test about rates. Every test runs on
+//  this one R; the tests of the probe itself measure it, and put this one back after)
+const R_PIN = 29;
+await cgate("testSeam", { probe: { ok: true, R: R_PIN }, bucket: "reset" });
 
 // ================= §17.1: admin calls and owner binding
 let r = await admin("codes", { owner_ref: "ownerA", owner_kind: "license", actor_ref: "adminA", preset: "moodle", bootstrap_hosts: ["lms.vmtest"] });
@@ -1772,7 +1777,7 @@ async function sessionFor(sub, context) {
   const g4 = await iss("assignment", "cw4");
   ok(!g4.ok && g4.status === 429, "above the environment's bucket, issue answers 429");
   for (const t of held) if (t.ok) await cgate("giveBack", t.id);
-  await cgate("testSeam", { probe: { ok: true, R: pr.R }, bucket: "reset" });
+  await cgate("testSeam", { probe: { ok: true, R: R_PIN }, bucket: "reset" });
   // the live guard: the oldest queued call waiting > 5 s refuses issue (the gate's clock moved, not waited)
   const lg1 = await iss("assignment", "lg1"), lg2 = await iss("assignment", "lg2");
   await cgate("testSeam", { seam: { op: "delay", ms: 1500, count: 1 } });
@@ -1818,7 +1823,7 @@ async function sessionFor(sub, context) {
   const rows302 = await qa("SELECT seq, kind FROM gate_calls WHERE seq >= ? ORDER BY seq", seq302);
   ok(many.every((t) => t.ok) && outs.every((o) => o.ok) && rows302.length === 302 && rows302.every((r, i) => r.seq === seq302 + i && r.kind === "write"), `302 live tickets writing at once: every one admitted and committed, one at a time, in seq order, none expired (${ms302} ms)`);
   for (const t of many) await cgate("giveBack", t.id);
-  await cgate("testSeam", { probe: { ok: true, R: pr.R }, bucket: "reset" });
+  await cgate("testSeam", { probe: { ok: true, R: R_PIN }, bucket: "reset" });
   ok((await cgate("live")) === 0, "(every ticket returned)");
   // ---- #15 review: regressions (daybreak3's LIMIT-PRIVATE15-A3-1-1, -2; auth's SELF-A3-1-1, -3)
   {
@@ -1856,7 +1861,7 @@ async function sessionFor(sub, context) {
       if (got.ok) await cgate("giveBack", got.id);
       ok(!got.ok && got.code === "paused" && live1 === live0, `CORR-LTI15-1: ${mode} while issue awaits the startup probe: refused, live unchanged (${JSON.stringify(got)}, ${live0} → ${live1})`);
     }
-    await cgate("testSeam", { probe: { ok: true, R: pr.R }, bucket: "reset" });
+    await cgate("testSeam", { probe: { ok: true, R: R_PIN }, bucket: "reset" });
     // CORR-LTI15-2 (astra3): a persisted unknown call of an upload ticket (calls_used 1, spent 0, the instance dead
     // before its answer); the next write on that ticket resolves it first, is then refused as spent, and writes nothing
     await reset();
@@ -1898,7 +1903,7 @@ async function sessionFor(sub, context) {
       }
       const probeTombs = (await gstate()).tombstones - tb0, probeMs = Date.now() - t0p;
       ok(probeTombs === 5 && probeMs >= 3800, `option A: 5 failing probes' tombstones wait on the internal bucket, ≤ 1/s (${probeTombs} in ${probeMs} ms)`);
-      await cgate("testSeam", { probe: { ok: true, R: pr.R }, bucket: "reset" });
+      await cgate("testSeam", { probe: { ok: true, R: R_PIN }, bucket: "reset" });
       const tb1 = (await gstate()).tombstones, t0w = Date.now();
       for (let i = 0; i < 5; i++) {
         await reset();
