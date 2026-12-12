@@ -8792,37 +8792,112 @@ def PreviousPrime(n, *, Proof=None):
     return _sa.previous_prime(n, proof=Proof)
 
 
-# Prime enumeration is admitted before any sieve is made, by the heap the
-# shared sieve may take (sage_all.prime_range, segmented: a narrow window
-# near 10^12 is cheap; HARD-3BE-1)
+# Prime enumeration is the engine's sieve (engine/primes sieve.rs, the
+# "primes" op) in windows of _PRIMES_WINDOW integers, with stops below
+# _PRIMES_ENGINE_STOP; NthPrime counts with its prime_pi (prime_pi.rs,
+# up to 10^16; NthPrime stays far below) and sieves one window.  An enumeration is admitted
+# before it starts by its result, at most _PRIME_BYTES bytes a prime (an int
+# and its list slot) for a bound on how many there are, within the heap's
+# share _PRIME_RESULT_SHARE.  Past the engine's stop, sage_all.prime_range
+# and its own admission by the sieve (HARD-3BE-1).
+_PRIMES_WINDOW = 1 << 20
+_PRIMES_ENGINE_STOP = 1 << 53
+_PRIME_BYTES = 48
+_PRIME_RESULT_SHARE = 8
+# Magma 2.18's own limits: NthPrime(n) for n at most pi(10^10), and
+# PrimesInInterval's upper limit below 2^49 ("Integer is too large",
+# "Limits are too large")
+_NTHPRIME_MAX = 455052511
+_PRIMES_INTERVAL_STOP = 1 << 49
+
+
+def _prime_count_bound(start, stop):
+    """At least the number of primes in [start, stop): pi(x) < 1.25506 x /
+    log x for x > 1 (Rosser and Schoenfeld), and at most 2 h / log h primes
+    in any h > 1 consecutive integers (Montgomery and Vaughan); in integers,
+    each logarithm rounded down (a larger bound), so a stop of any size has
+    one (10^400 too)."""
+    import math
+    h = stop - start
+    if h <= 16:
+        return max(h, 0)
+    return min(stop * 125507 // (100000 * int(math.log(stop))), 2 * h // int(math.log(h)))
+
+
 def _admit_primes(name, start, stop, what=None):
-    if not _sa._prime_sieve_admits(start, stop):
+    """An enumeration admitted by its result (at most _PRIME_BYTES a prime, a bound on their number, within the
+    heap's share _PRIME_RESULT_SHARE), or by the shared sieve's own admission (sage_all, HARD-3BE-1), as before
+    the engine's sieve took it: neither refuses what the other admits."""
+    import _capacity
+    if _sa._prime_sieve_admits(start, stop):
+        return
+    need = _PRIME_BYTES * _prime_count_bound(start, stop)
+    if stop > _PRIMES_ENGINE_STOP or need > _capacity.heap_figure() // _PRIME_RESULT_SHARE:
         raise MagmaError("%s needs more memory than Sagebrush has: not supported yet" % (what or "%s up to %d" % (name, stop - 1)), "'%s'" % name)
 
 
+def _primes_in(start, stop):
+    """The primes p with start <= p < stop, in increasing order (admitted)."""
+    start = max(start, 2)
+    if stop > _PRIMES_ENGINE_STOP:
+        return _sa.prime_range(start, stop)
+    from _sagebrush_lib._engine import call
+    out = []
+    while start < stop:
+        end = min(stop, start + _PRIMES_WINDOW)
+        out.extend(call("primes", start=start, stop=end))
+        start = end
+    return out
+
+
 def PrimesUpTo(n):
+    if not isinstance(n, int) or isinstance(n, bool):
+        raise _bad_types("PrimesUpTo", (n,))
     if n < 1:
         raise _arg_error("PrimesUpTo", "Limit must be positive")
     _admit_primes("PrimesUpTo", 2, n + 1)
-    return MSeq(_sa.prime_range(n + 1))
+    return MSeq(_primes_in(2, n + 1))
 
 
 def PrimesInInterval(a, b):
+    if any(not isinstance(v, int) or isinstance(v, bool) for v in (a, b)):
+        raise _bad_types("PrimesInInterval", (a, b))
     if a < 1:
         raise _arg_error("PrimesInInterval", "Lower limit must be positive")
     if b < a:
         raise _arg_error("PrimesInInterval", "Upper limit < Lower Limit !")
+    if b >= _PRIMES_INTERVAL_STOP:
+        raise _arg_error("PrimesInInterval", "Limits are too large")
     _admit_primes("PrimesInInterval", a, b + 1)
-    return MSeq(_sa.prime_range(a, b + 1))
+    return MSeq(_primes_in(a, b + 1))
 
 
 def NthPrime(n):
+    if not isinstance(n, int) or isinstance(n, bool):
+        raise _bad_types("NthPrime", (n,))
     if n < 0:
         raise _arg_error("NthPrime", "Argument 1 (%d) should be >= 0" % n)
     if n == 0:
         return 1  # (Magma's NthPrime(0) is 1)
-    _admit_primes("NthPrime", 2, _sa._nth_prime_bound(n) + 1, "NthPrime(%d)" % n)
-    return _sa.nth_prime(n)
+    if n > _NTHPRIME_MAX:
+        raise _arg_error("NthPrime", "Integer is too large")
+    from _sagebrush_lib._engine import call
+    import math
+    # pi(lo) < n <= pi(hi): lo below n (log n + log log n - 1), hi above
+    # n (log n + log log n) (Rosser; Dusart), narrowed by bisection on the
+    # engine's pi to one window
+    lo, hi = 1, _sa._nth_prime_bound(n)
+    if n >= 6:
+        lo = max(int(n * (math.log(n) + math.log(math.log(n)) - 1)) - 1, 1)
+    c = int(call("prime_pi", x=str(lo))) if lo > 1 else 0
+    while hi - lo > _PRIMES_WINDOW:
+        mid = (lo + hi) // 2
+        m = int(call("prime_pi", x=str(mid)))
+        if m >= n:
+            hi = mid
+        else:
+            lo, c = mid, m
+    return _primes_in(lo + 1, hi + 1)[n - c - 1]
 
 
 def _int_arg(name, n):
@@ -9310,6 +9385,7 @@ def Sqrt(x):
 _CALL_POS_NAMES = frozenset((
     "Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial DerivedSubgroup Embed "
     "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm "
+    "NthPrime PrimesInInterval PrimesUpTo "
     "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
     "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
     "ModularSymbols Newforms PolynomialRing RSpace DihedralGroup Evaluate").split())
