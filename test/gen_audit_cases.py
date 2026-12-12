@@ -82,3 +82,9 @@ def shadowed():
     vars(e)["value"] = "metadata"
     return (e.value, copy.copy(e).value, copy.deepcopy(e).value, pickle.loads(pickle.dumps(e)).value)
 show("7 shadowing metadata through copy and pickle", shadowed)
+class KeyStr(str): pass
+def subclass_key():
+    e = StopIteration("payload")
+    vars(e)[KeyStr("value")] = "metadata"
+    return (copy.copy(e).value, copy.deepcopy(e).value, pickle.loads(pickle.dumps(e)).value)
+show("7 str-subclass state key", subclass_key)

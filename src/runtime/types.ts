@@ -1443,7 +1443,12 @@ exc("StopIteration", Exception, (c) => {
   method(c, "__setstate__", (self: any, state: any) => {
     if (state === null) return null;
     if (!(state instanceof PyDict)) raise(T.TypeError, "state is not a dictionary");
-    for (const [k, v] of [...state.$m]) setattr(self, dictKeyOf(state, k), v);
+    for (const [k, v] of [...state.$m]) {
+      // (the key as an exact str, as PyObject_SetAttr takes a str subclass's value; any other is its TypeError)
+      const key = dictKeyOf(state, k);
+      const name = typeof key === "string" ? key : key instanceof StrLayout ? (key.$v as string) : raise(T.TypeError, `attribute name must be string, not '${typeName(key)}'`);
+      setattr(self, name, v);
+    }
     return null;
   });
 });
