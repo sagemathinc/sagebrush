@@ -166,6 +166,116 @@ blake2s last_node ! RuntimeError bool!
 blake2b key view ! BufferError memoryview: underlying buffer is not C-contiguous
 blake2s person view ! BufferError memoryview: underlying buffer is not C-contiguous
 blake2b conversion first ! TypeError 'float' object cannot be interpreted as an integer
+blake2b subclass ! TypeError type '_blake2.blake2b' is not an acceptable base type
+blake2b subclass kw ! TypeError type '_blake2.blake2b' is not an acceptable base type
+blake2b unknown ! TypeError blake2b() got an unexpected keyword argument 'unknown'
+blake2b unknown first ! TypeError blake2b() got an unexpected keyword argument 'digest_sise'. Did you mean 'digest_size'?
+blake2b unknown first 2 ! TypeError blake2b() got an unexpected keyword argument 'zz'
+blake2b suggest dat ! TypeError blake2b() got an unexpected keyword argument 'dat'. Did you mean 'data'?
+blake2b suggest strin ! TypeError blake2b() got an unexpected keyword argument 'strin'. Did you mean 'string'?
+blake2b suggest DATA ! TypeError blake2b() got an unexpected keyword argument 'DATA'
+blake2b suggest Digest_Size ! TypeError blake2b() got an unexpected keyword argument 'Digest_Size'. Did you mean 'digest_size'?
+blake2b suggest lastnode ! TypeError blake2b() got an unexpected keyword argument 'lastnode'. Did you mean 'last_node'?
+blake2b suggest ke ! TypeError blake2b() got an unexpected keyword argument 'ke'. Did you mean 'key'?
+blake2b suggest a ! TypeError blake2b() got an unexpected keyword argument 'a'
+blake2b suggest usedforsecurityy ! TypeError blake2b() got an unexpected keyword argument 'usedforsecurityy'. Did you mean 'usedforsecurity'?
+blake2b suggest xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ! TypeError blake2b() got an unexpected keyword argument 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+blake2b positional ! TypeError blake2b() takes at most 1 positional argument (2 given)
+blake2b positional unknown ! TypeError blake2b() takes at most 1 positional argument (2 given)
+blake2b name and position ! TypeError argument for blake2b() given by name ('data') and position (1)
+blake2b too many ! TypeError blake2b() takes at most 14 arguments (15 given)
+blake2b too many keyword ! TypeError blake2b() takes at most 14 keyword arguments (15 given)
+blake2b new unknown ! TypeError blake2b() got an unexpected keyword argument 'unknown'
+blake2b __new__() ! TypeError _blake2.blake2b.__new__(): not enough arguments
+blake2b __new__(5) ! TypeError _blake2.blake2b.__new__(X): X is not a type object (int)
+blake2b __new__(object) ! TypeError _blake2.blake2b.__new__(object): object is not a subtype of _blake2.blake2b
+blake2b __new__(alg) -> 'd8bb14d833d59559'
+blake2b data keyword -> 'd8bb14d833d59559'
+blake2b mixin subclass ! TypeError type '_blake2.blake2b' is not an acceptable base type
+blake2b both bases ! TypeError type '_blake2.blake2b' is not an acceptable base type
+blake2b __init_subclass__() -> None
+blake2b own __init_subclass__ -> False
+blake2b signature -> "(data=b'', *, digest_size=64, key=b'', salt=b'', person=b'', fanout=1, depth=1, leaf_size=0, node_offset=0, node_depth=0, inner_size=0, last_node=False, usedforsecurity=True, string=None)"
+blake2b signature bind -> ['data', 'digest_size']
+blake2b signature bind unknown ! TypeError got an unexpected keyword argument 'unknown'
+blake2b suggest "blake2b() got an unexpected keyword argument 'k\xe9y'"
+blake2b suggest "blake2b() got an unexpected keyword argument 'd\xc4ta'. Did you mean 'data'?"
+blake2b suggest "blake2b() got an unexpected keyword argument 'dat\xe4'. Did you mean 'data'?"
+blake2b suggest "blake2b() got an unexpected keyword argument 'ke\xe9'"
+blake2b suggest "blake2b() got an unexpected keyword argument '\ud800'"
+blake2b suggest "blake2b() got an unexpected keyword argument 'dat\ud800'"
+blake2b suggest "blake2b() got an unexpected keyword argument '\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9'"
+blake2b suggest "blake2b() got an unexpected keyword argument 'xxxxxxxxxxxxxxxxxxxx\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9'"
+blake2b __new__(other) ! TypeError _blake2.blake2b.__new__(_blake2.blake2s): _blake2.blake2s is not a subtype of _blake2.blake2b
+blake2b __new__(namespace) ! TypeError _blake2.blake2b.__new__(X): X is not a type object (types.SimpleNamespace)
+blake2b __new__(SimpleNamespace) ! TypeError _blake2.blake2b.__new__(types.SimpleNamespace): types.SimpleNamespace is not a subtype of _blake2.blake2b
+blake2b __new__(proxy) ! TypeError _blake2.blake2b.__new__(X): X is not a type object (Proxy)
+blake2b instance attribute ! AttributeError '_blake2.blake2b' object has no attribute 'nope'
+blake2b signature nofollow -> "(data=b'', *, digest_size=64, key=b'', salt=b'', person=b'', fanout=1, depth=1, leaf_size=0, node_offset=0, node_depth=0, inner_size=0, last_node=False, usedforsecurity=True, string=None)"
+blake2b signature nofollow bind -> ['data', 'digest_size']
+blake2b signature nofollow bind unknown ! TypeError got an unexpected keyword argument 'unknown'
+blake2b getfullargspec -> FullArgSpec(args=['data'], varargs=None, varkw=None, defaults=(b'',), kwonlyargs=['digest_size', 'key', 'salt', 'person', 'fanout', 'depth', 'leaf_size', 'node_offset', 'node_depth', 'inner_size', 'last_node', 'usedforsecurity', 'string'], kwonlydefaults={'digest_size': 64, 'key': b'', 'salt': b'', 'person': b'', 'fanout': 1, 'depth': 1, 'leaf_size': 0, 'node_offset': 0, 'node_depth': 0, 'inner_size': 0, 'last_node': False, 'usedforsecurity': True, 'string': None}, annotations={})
+blake2b unwrap __new__ -> 'd8bb14d833d59559'
+blake2b __new__ signature -> '(*args, **kwargs)'
+blake2b __new__ type -> 'builtin_function_or_method'
+blake2s subclass ! TypeError type '_blake2.blake2s' is not an acceptable base type
+blake2s subclass kw ! TypeError type '_blake2.blake2s' is not an acceptable base type
+blake2s unknown ! TypeError blake2s() got an unexpected keyword argument 'unknown'
+blake2s unknown first ! TypeError blake2s() got an unexpected keyword argument 'digest_sise'. Did you mean 'digest_size'?
+blake2s unknown first 2 ! TypeError blake2s() got an unexpected keyword argument 'zz'
+blake2s suggest dat ! TypeError blake2s() got an unexpected keyword argument 'dat'. Did you mean 'data'?
+blake2s suggest strin ! TypeError blake2s() got an unexpected keyword argument 'strin'. Did you mean 'string'?
+blake2s suggest DATA ! TypeError blake2s() got an unexpected keyword argument 'DATA'
+blake2s suggest Digest_Size ! TypeError blake2s() got an unexpected keyword argument 'Digest_Size'. Did you mean 'digest_size'?
+blake2s suggest lastnode ! TypeError blake2s() got an unexpected keyword argument 'lastnode'. Did you mean 'last_node'?
+blake2s suggest ke ! TypeError blake2s() got an unexpected keyword argument 'ke'. Did you mean 'key'?
+blake2s suggest a ! TypeError blake2s() got an unexpected keyword argument 'a'
+blake2s suggest usedforsecurityy ! TypeError blake2s() got an unexpected keyword argument 'usedforsecurityy'. Did you mean 'usedforsecurity'?
+blake2s suggest xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ! TypeError blake2s() got an unexpected keyword argument 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+blake2s positional ! TypeError blake2s() takes at most 1 positional argument (2 given)
+blake2s positional unknown ! TypeError blake2s() takes at most 1 positional argument (2 given)
+blake2s name and position ! TypeError argument for blake2s() given by name ('data') and position (1)
+blake2s too many ! TypeError blake2s() takes at most 14 arguments (15 given)
+blake2s too many keyword ! TypeError blake2s() takes at most 14 keyword arguments (15 given)
+blake2s new unknown ! TypeError blake2s() got an unexpected keyword argument 'unknown'
+blake2s __new__() ! TypeError _blake2.blake2s.__new__(): not enough arguments
+blake2s __new__(5) ! TypeError _blake2.blake2s.__new__(X): X is not a type object (int)
+blake2s __new__(object) ! TypeError _blake2.blake2s.__new__(object): object is not a subtype of _blake2.blake2s
+blake2s __new__(alg) -> '972e9d2cd6de6402'
+blake2s data keyword -> '972e9d2cd6de6402'
+blake2s mixin subclass ! TypeError type '_blake2.blake2s' is not an acceptable base type
+blake2s both bases ! TypeError type '_blake2.blake2s' is not an acceptable base type
+blake2s __init_subclass__() -> None
+blake2s own __init_subclass__ -> False
+blake2s signature -> "(data=b'', *, digest_size=32, key=b'', salt=b'', person=b'', fanout=1, depth=1, leaf_size=0, node_offset=0, node_depth=0, inner_size=0, last_node=False, usedforsecurity=True, string=None)"
+blake2s signature bind -> ['data', 'digest_size']
+blake2s signature bind unknown ! TypeError got an unexpected keyword argument 'unknown'
+blake2s suggest "blake2s() got an unexpected keyword argument 'k\xe9y'"
+blake2s suggest "blake2s() got an unexpected keyword argument 'd\xc4ta'. Did you mean 'data'?"
+blake2s suggest "blake2s() got an unexpected keyword argument 'dat\xe4'. Did you mean 'data'?"
+blake2s suggest "blake2s() got an unexpected keyword argument 'ke\xe9'"
+blake2s suggest "blake2s() got an unexpected keyword argument '\ud800'"
+blake2s suggest "blake2s() got an unexpected keyword argument 'dat\ud800'"
+blake2s suggest "blake2s() got an unexpected keyword argument '\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9'"
+blake2s suggest "blake2s() got an unexpected keyword argument 'xxxxxxxxxxxxxxxxxxxx\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9\xe9'"
+blake2s __new__(other) ! TypeError _blake2.blake2s.__new__(_blake2.blake2b): _blake2.blake2b is not a subtype of _blake2.blake2s
+blake2s __new__(namespace) ! TypeError _blake2.blake2s.__new__(X): X is not a type object (types.SimpleNamespace)
+blake2s __new__(SimpleNamespace) ! TypeError _blake2.blake2s.__new__(types.SimpleNamespace): types.SimpleNamespace is not a subtype of _blake2.blake2s
+blake2s __new__(proxy) ! TypeError _blake2.blake2s.__new__(X): X is not a type object (Proxy)
+blake2s instance attribute ! AttributeError '_blake2.blake2s' object has no attribute 'nope'
+blake2s signature nofollow -> "(data=b'', *, digest_size=32, key=b'', salt=b'', person=b'', fanout=1, depth=1, leaf_size=0, node_offset=0, node_depth=0, inner_size=0, last_node=False, usedforsecurity=True, string=None)"
+blake2s signature nofollow bind -> ['data', 'digest_size']
+blake2s signature nofollow bind unknown ! TypeError got an unexpected keyword argument 'unknown'
+blake2s getfullargspec -> FullArgSpec(args=['data'], varargs=None, varkw=None, defaults=(b'',), kwonlyargs=['digest_size', 'key', 'salt', 'person', 'fanout', 'depth', 'leaf_size', 'node_offset', 'node_depth', 'inner_size', 'last_node', 'usedforsecurity', 'string'], kwonlydefaults={'digest_size': 32, 'key': b'', 'salt': b'', 'person': b'', 'fanout': 1, 'depth': 1, 'leaf_size': 0, 'node_offset': 0, 'node_depth': 0, 'inner_size': 0, 'last_node': False, 'usedforsecurity': True, 'string': None}, annotations={})
+blake2s unwrap __new__ -> '972e9d2cd6de6402'
+blake2s __new__ signature -> '(*args, **kwargs)'
+blake2s __new__ type -> 'builtin_function_or_method'
+bases list, dict, Union ! TypeError multiple bases have instance lay-out conflict
+bases list, tuple, Union ! TypeError multiple bases have instance lay-out conflict
+bases list, Union, dict ! TypeError type 'typing.Union' is not an acceptable base type
+bases list, dict, blake2b ! TypeError multiple bases have instance lay-out conflict
+bases list, blake2b, dict ! TypeError type '_blake2.blake2b' is not an acceptable base type
+bases dict, set, blake2s ! TypeError multiple bases have instance lay-out conflict
 ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923
 List -> []
 Tuple -> ()

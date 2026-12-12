@@ -16,6 +16,8 @@ import {
   mroHooks,
   mroImplementation,
   raiseNameError,
+  notBaseType,
+  jsLayoutWith,
 } from "./object";
 import * as O from "./ops";
 import { timsort } from "./listsort";
@@ -1316,8 +1318,13 @@ function bestBase(bases: any[]): any {
   if (!bases.length) return object;
   const solids = bases.map(solidBase);
   const slotted = solids.some((c: any) => c.$slotLayout === true);
-  let best = bases[0], winner = solids[0];
+  // (each base in turn, as CPython's best_base: one that is no base type is refused, and a layout conflict with the
+  // bases before it found, before a later base is looked at)
+  if (bases[0].$final === true) notBaseType(bases[0]);
+  let best = bases[0], winner = solids[0], layout = jsLayoutWith(null, bases[0]);
   for (let i = 1; i < bases.length; i++) {
+    if (bases[i].$final === true) notBaseType(bases[i]);
+    layout = jsLayoutWith(layout, bases[i]);
     const c = solids[i];
     if (winner.$mro.includes(c)) continue;
     if (c.$mro.includes(winner)) {
