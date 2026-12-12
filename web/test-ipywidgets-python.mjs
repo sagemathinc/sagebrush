@@ -4,7 +4,8 @@
 // and moves a control or clicks a button the way the page sends it (every control's value). The semantics are
 // ipywidgets 8.1's: a button's clicks kept across a redraw; nested displays never redraw the wrong control; values
 // clipped into bounds (a non-finite one too), progress bars' defaults, validation and style; new options select the
-// first; a widget given to interact stays the control's, both ways; an observer's correction drawn; a callback's change
+// first (unless they are the same, or nothing was selected); FloatRangeSlider's fractions kept; a widget given to interact
+// (or as a parameter's default) stays the control's, both ways, its other views kept in step; an observer's correction drawn; a callback's change
 // to another control of the same group not undone by that group's stale value; one widget shown twice kept in step.
 //   node web/test-ipywidgets-python.mjs
 import { execFileSync } from "node:child_process";
@@ -71,6 +72,13 @@ n11 = w.IntSlider(1); n11.observe(lambda c: setattr(n11, "value", 5) if c["new"]
 n12 = w.IntSlider(1); p12 = w.IntProgress(); w.interactive_output(lambda x: setattr(p12, "value", x), {"x": n12}); i12 = show(w.VBox([n12, p12]), n12); R["initial_linked"] = [p12.value, page.specs[i12]["_w1"]["value"]]
 b13 = w.Button(description="B"); n13 = w.IntSlider(1); b13.on_click(lambda x: setattr(n13, "value", 8)); i13 = show(w.VBox([b13, n13]), b13); page.click(i13, "_w0"); R["stale_group"] = [n13.value, page.vals[i13]["_w1"]]
 s2 = w.IntSlider(1); a = show(s2); bb = show(s2); page.move(a, "_w0", 4); R["two_views"] = [s2.value, page.vals[bb]["_w0"]]
+fr = w.FloatRangeSlider(value=(.25, .75), min=0, max=1, step=.05); fr1 = fr.value; fr.value = (.35, .9); R["float_range"] = [list(fr1), list(fr.value)]
+d14 = w.Dropdown(options=["a", "b"], value="b"); d14.options = ["a", "b"]; e14 = w.Dropdown(options=[]); e14.options = ["e", "f"]; R["same_options"] = [d14.value, e14.value]
+z15 = w.IntSlider(2); seen15 = []; w.interact(lambda x=z15: seen15.append(x)); z15.value = 6
+y15 = w.IntSlider(4); w.interact(lambda x, scale=3: None, x=y15); i15 = y15._views[-1][0]; R["widget_default"] = [seen15, sorted(page.specs[i15])]
+n16 = w.IntSlider(1); n16.observe(lambda c: setattr(n16, "value", 5) if c["new"] > 5 else None, names="value"); a16 = show(n16)
+w.interact(lambda x: None, x=n16); b16 = n16._views[-1][0]; page.move(b16, "x", 9); r16 = [n16.value, page.vals[a16]["_w0"], page.vals[b16]["x"]]
+page.move(b16, "x", 3); R["interact_views"] = r16 + [n16.value, page.vals[a16]["_w0"]]
 print(json.dumps(R))
 `;
 let r;
@@ -98,5 +106,9 @@ check(J(r.correction) === J([5, 5]), "an observer's correction of a page move is
 check(J(r.initial_linked) === J([1, 1]), "a change made by the first run of interactive_output is drawn", r.initial_linked);
 check(J(r.stale_group) === J([8, 8]), "a click whose handler sets another control of its group isn't undone by that group's stale value", r.stale_group);
 check(J(r.two_views) === J([4, 4]), "one widget shown twice: moving one view moves the other", r.two_views);
+check(J(r.float_range) === J([[0.25, 0.75], [0.35, 0.9]]), "FloatRangeSlider keeps fractional values (ipywidgets 8.1.8)", r.float_range);
+check(J(r.same_options) === J(["b", null]), "options equal to the current ones keep the selection; options filled in from empty select nothing (ipywidgets 8.1.8)", r.same_options);
+check(J(r.widget_default) === J([[2, 6], ["scale", "x"]]), "a widget as a parameter's default is its control, the function getting its value; other defaults keep their controls", r.widget_default);
+check(J(r.interact_views) === J([5, 5, 5, 3, 3]), "a move of interact's control is drawn on the widget's other views, an observer's correction on all of them", r.interact_views);
 console.log(fails ? `FAIL: ${fails} checks` : "ok: ipywidgets state, against a stand-in page");
 process.exit(fails ? 1 : 0);

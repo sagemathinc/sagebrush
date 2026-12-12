@@ -85,11 +85,19 @@ def interact(f=None, **controls):
                     continue
                 if not (n in last and kw[n] == last[n]):
                     last[n] = kw[n]
+                    old = w.value
                     object.__setattr__(w, "_from_page", True)
                     try:
                         w.value = kw[n]
                     finally:
                         object.__setattr__(w, "_from_page", False)
+                    # (moved here: the widget's other views redrawn; and if a handler corrected the value, this
+                    # control too, as ipywidgets keeps every view of a widget in step)
+                    if w.value != kw[n]:
+                        last.pop(n, None)
+                        w._push()
+                    elif w.value != old:
+                        w._push(exclude=(iid, n))
                 kw[n] = w.value
         finally:
             busy[0] = False
@@ -122,7 +130,8 @@ def interact(f=None, **controls):
     for n, w in given.items():
         w._view(iid, n, last)
         w.observe(rerun, names="value")
-    _interact.interact(g, _abbrev=_abbrev, **controls)
+    # (f's own parameters and defaults, which g, taking any arguments, doesn't show)
+    _interact.interact(g, _abbrev=_abbrev, _sig=f, **controls)
     return f
 
 
@@ -483,9 +492,19 @@ class Dropdown(_Widget):
 
     @options.setter
     def options(self, options):
-        # (new options: the value the first of them, as ipywidgets selects it; the control redrawn)
+        # (as ipywidgets 8.1: options equal to the ones it has are no change; other options select the first of them,
+        # or nothing if they are empty, unless nothing was selected, which stays so; the control redrawn)
+        try:
+            same = list(options.items()) if isinstance(options, dict) else list(options)
+            same = same == (list(self._options.items()) if isinstance(self._options, dict) else list(self._options))
+        except Exception:
+            same = False
+        if same:
+            object.__setattr__(self, "_options", options)
+            return
+        selected = self.index is not None
         self._set_options(options)
-        self.value = self._first()
+        self.value = self._first() if selected else None
         if self.__dict__.get("_views"):
             self._push()
 

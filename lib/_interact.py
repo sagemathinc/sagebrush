@@ -656,7 +656,7 @@ class fixed:
         return self.value
 
 
-def interact(f=None, layout=None, _abbrev=None, **controls):
+def interact(f=None, layout=None, _abbrev=None, _sig=None, **controls):
     """Decorator: @interact or @interact(n=(0, 10)) or interact(f, n=(0, 10)).
 
     EXAMPLES::
@@ -667,16 +667,17 @@ def interact(f=None, layout=None, _abbrev=None, **controls):
         2 True
     """
     if f is None:
-        return lambda g: interact(g, layout=layout, _abbrev=_abbrev, **controls)
+        return lambda g: interact(g, layout=layout, _abbrev=_abbrev, _sig=_sig, **controls)
     make = _abbrev or _sage_control
-    names, defaults = _signature_defaults(f)
-    positional, required = _binding(f)
+    # (_sig: the function whose parameters these are, when f wraps it (lib/ipywidgets' interact of a widget))
+    names, defaults = _signature_defaults(_sig or f)
+    positional, required = _binding(_sig or f)
     if _abbrev is not None and positional:
         # (as ipywidgets: a positional-only parameter gets no control and is not passed, so the function runs with
         # its own default; a control given for one is passed by keyword only to a function taking **kwargs)
         import inspect
         try:
-            varkw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in inspect.signature(f).parameters.values())
+            varkw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in inspect.signature(_sig or f).parameters.values())
         except (TypeError, ValueError):
             varkw = False
         names = [n for n in names if n not in positional]
