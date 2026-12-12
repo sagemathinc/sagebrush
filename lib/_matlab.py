@@ -30,8 +30,15 @@ import sys as _sys
 _sys.set_int_max_str_digits(0)
 
 import numpy as np
+import _numpy as _rt
 
 __all__ = []
+
+
+def _matmul(a, b):
+    """a @ b with mtimes's arithmetic: each element's sum in order. Not NumPy's matmul, whose matrix-vector
+    products follow OpenBLAS's gemv kernels' lanes"""
+    return _rt.matmul(a, b, False, "plain")
 
 # ------------------------------------------------------------------ sentinels
 
@@ -927,7 +934,7 @@ def mtimes(a, b):
         raise _err("Incorrect dimensions for matrix multiplication. Check that the number of columns in the first matrix matches the number of rows in the second matrix. To operate on each element of the matrix individually, use TIMES (.*) for elementwise multiplication.", "MATLAB:innerdim")
     _matprod_finite(A, B)
     # (stored transposed: (A B)^T = B^T A^T)
-    return _finish(np.matmul(B, A), cls)
+    return _finish(_matmul(B, A), cls)
 
 
 def _lu_factors(A):
@@ -6529,6 +6536,22 @@ def _nanfull(A, ax):
     return np.full(shp, _math.nan)
 
 
+def _cdiv(s, n):
+    """s / n for a real count n: a complex s's parts divided each, so a finite part stays finite (Inf + 1i over 1
+    is Inf + 1i; NumPy's complex division by n + 0i gives Inf + NaNi)"""
+    if np.iscomplexobj(s):
+        a = np.asarray(s)
+        # (the parts set each: re + 1j * im would make 1j * Inf a NaN real part)
+        re, im = np.asarray(a.real / n), np.asarray(a.imag / n)
+        if re.ndim == 0:
+            return complex(float(re), float(im))
+        out = np.empty(re.shape, dtype=a.dtype)
+        out.real = re
+        out.imag = im
+        return out if out.ndim else out[()]
+    return s / n
+
+
 @_bs("mean")
 def mean_(x, *args):
     if _dims(x) == (0, 0) and not args:
@@ -6541,8 +6564,8 @@ def mean_(x, *args):
             return _nanfull(A, ax)
         if omit:
             ok = ~np.isnan(A)
-            return np.sum(np.where(ok, A, 0), axis=ax) / np.sum(ok, axis=ax)
-        return np.sum(A, axis=ax) / A.shape[ax]
+            return _cdiv(np.sum(np.where(ok, A, 0), axis=ax), np.sum(ok, axis=ax))
+        return _cdiv(np.sum(A, axis=ax), A.shape[ax])
     return _reduce(x, args, m, "mean", empty_value=_math.nan, out_cls="single" if cls == "single" else "double")
 
 
@@ -6740,14 +6763,28 @@ def _var_impl(x, args, sq):
     return _reduce(x, rest, v, "var", empty_value=_math.nan, out_cls="double")
 
 
-@_bs("var")
-def var_(x, *args):
-    return _var_impl(x, args, False)
+def _var_mean(x, args):
+    """[S, M] = std(A, ...) and [V, M] = var(A, ...): M is the mean over the same dimension, with the same missing-value
+    flag (std's and var's pages); the weight w (0 or 1, the only ones computed here) does not change it"""
+    rest = list(args)
+    if rest and not _istext(rest[0]):
+        rest = rest[1:]
+    if _dims(x) == (0, 0) and not rest:
+        return _math.nan
+    if class_(x) == "logical":
+        x = _box(_farr(x).astype(np.float64)) if type(x) is not bool else float(x)
+    return mean_(x, *rest)
 
 
-@_bs("std")
-def std_(x, *args):
-    return _var_impl(x, args, True)
+def _var_bi(sq):
+    def f(nargout, x, *args):
+        r = _var_impl(x, args, sq)
+        return r if nargout < 2 else [r, _var_mean(x, args)]
+    return f
+
+
+var_ = _bi("var")(_var_bi(False))
+std_ = _bi("std")(_var_bi(True))
 
 
 def _logical_val(x):
@@ -9878,8 +9915,8 @@ def strfind_(s, pat):
     return _box(np.array(idx).reshape((len(idx), 1))) if idx else np.zeros((0, 0))
 
 
-@_bs("strsplit")
-def strsplit_(s, *args):
+@_bi("strsplit")
+def strsplit_(nargout, s, *args):
     t = _text(s)
     delims = None
     collapse = True
@@ -9910,11 +9947,24 @@ def strsplit_(s, *args):
         delims = [_escapes(e) for e in delims]
         if any(d == "" for d in delims):
             raise _err("strsplit: an empty delimiter is not supported.")
-    pat = "|".join(_re.escape(d) for d in sorted(delims, key=len, reverse=True))
+    # (the delimiters tried in the order given: where two match at one place, the first listed wins, as the page's
+    # overlapping-delimiters example shows: {', ', ', and '} leaves 'and tomato')
+    pat = "|".join(_re.escape(d) for d in delims)
     if collapse:
         pat = "(?:%s)+" % pat
     parts = _re.split(pat, t)
-    return Cell([Char(p) for p in parts], (1, len(parts)))
+    # (the matches only when asked for: a second list as long as the parts doubles the memory of a long split, which
+    # the 128 MiB heap of a 70000-piece split does not have room for (Codex round 2 on #8400))
+    found = [m.group(0) for m in _re.finditer(pat, t)] if nargout >= 2 else []
+    if type(s) is Str:
+        # (a string scalar's parts and matches are string arrays, as the page says for string input)
+        C = _strarr(parts, (1, len(parts)))
+        M = _strarr(found, (1, len(found))) if found else StrArr([], (1, 0))
+    else:
+        C = Cell([Char(p) for p in parts], (1, len(parts)))
+        # ([C, matches] = strsplit(...): the delimiters as they appear, one fewer than C, collapsed runs as one)
+        M = Cell([Char(m) for m in found], (1, len(found)))
+    return C if nargout < 2 else [C, M]
 
 
 @_bs("strjoin")
@@ -12067,8 +12117,17 @@ def setfield_n(s, *args):
     return assign(cp(s), steps, cp(v))
 
 
-@_bs("orderfields")
-def orderfields_n(s, order=None):
+@_bi("orderfields")
+def orderfields_n(nargout, s, order=None):
+    r = _orderfields(s, order)
+    if nargout < 2:
+        return r
+    # ([S, P] = orderfields(...): P, a column, gives each new field's position in S, orderfields's page)
+    P = [float(s.fields.index(f) + 1) for f in r.fields]
+    return [r, _box(np.array(P).reshape((1, len(P))))]
+
+
+def _orderfields(s, order):
     r = cp(s)
     if order is None:
         r.fields = sorted(r.fields)
@@ -12406,10 +12465,7 @@ def clock_n():
     return _box(np.array([float(v) for v in _civil(time.time())]).reshape((6, 1)))
 
 
-_rng_states = {}
 _rng_seed = [0.0]
-# (the generator states rng's outputs name, the most recent ones: an older one is forgotten)
-_RNG_STATES_MAX = 1000
 
 
 def _rng_generator(g):
@@ -12430,12 +12486,13 @@ def _rng_seed_arg(a):
 def rng_n(nargout, *args):
     prev = None
     if nargout >= 1:
-        st = _rng[0].get_state()
-        key = float(max(_rng_states, default=0.0) + 1)
-        _rng_states[key] = st
-        while len(_rng_states) > _RNG_STATES_MAX:
-            del _rng_states[min(_rng_states)]
-        prev = _struct1({"Type": Char("twister"), "Seed": _rng_seed[0], "State": key})
+        # (State: the generator's state as a 625-by-1 uint32 column, as rng's page shows it: Mersenne Twister's
+        # 624 words, then its position; MATLAB doesn't document the words' layout, only that rng(s) restores it)
+        _n, key, pos = _rng[0].get_state()[:3]
+        state = np.empty((1, 625), dtype=np.uint32)
+        state[0, :624] = key
+        state[0, 624] = pos
+        prev = _struct1({"Type": Char("twister"), "Seed": _rng_seed[0], "State": state})
     if len(args) > 2:
         raise _err("rng: too many input arguments.")
     if args:
@@ -12445,9 +12502,18 @@ def rng_n(nargout, *args):
                 raise _err("rng: a settings structure takes no other argument.")
             d = a.a[0] if len(a.a) == 1 else {}
             key = d.get("State")
-            if key is None or _numel(key) != 1 or _scalar(key) not in _rng_states:
-                raise _err("rng: these generator settings are not ones this session's rng returned, or are too old to restore.")
-            _rng[0].set_state(_rng_states[_scalar(key)])
+            bad = "rng: the settings' State must be a generator state as rng returns it, a 625-by-1 uint32 vector."
+            typ = d.get("Type")
+            if typ is not None and (not _istext(typ) or _text(typ).lower() != "twister"):
+                raise _err("rng: only the 'twister' generator is supported in Sagebrush; these settings are for another.")
+            st = None if key is None or _numel(key) != 625 or not _isnumlike(key) or np.iscomplexobj(_arr(key)) else np.asarray(_arr(key)).reshape(-1)
+            if st is None or not (0 <= float(st[624]) <= 624) or np.any(st != np.floor(st)) or np.any(st < 0) or np.any(st > 4294967295):
+                raise _err(bad)
+            if (int(st[0]) & 0x80000000) == 0 and not np.any(st[1:624]):
+                # (the Mersenne Twister's one degenerate state: every bit that matters zero; it would give zeros forever
+                # (randn would never return))
+                raise _err("rng: the settings' State is the degenerate all-zero state, which no generator can be in.")
+            _rng[0].set_state(("MT19937", st[:624].astype(np.uint32), int(st[624]), 0, 0.0))
             _rng_seed[0] = float(_scalar(d.get("Seed", 0.0)))
             return prev if prev is not None else NOVAL
         if len(args) > 1:
@@ -14174,7 +14240,6 @@ def latex_run():
     error framed with its name and line (report_cell), and each figure an item would show replaced by
     LATEX_FIGURE."""
     fresh_session()
-    _rng_states.clear()
     _rng_seed[0] = 0.0
     _warn_modes.update({"backtrace": "on", "verbose": "off"})
     for f in list(_files.values()):

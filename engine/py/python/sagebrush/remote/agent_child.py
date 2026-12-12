@@ -70,11 +70,13 @@ _PROXIES = ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY
 _REDACT = re.compile(rb"(sk-[A-Za-z0-9_-]{16,}|[Bb]earer\s+[A-Za-z0-9._~+/=-]{16,}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)")
 
 
-def child_env(env=None):
-    """The child's environment: the runner's, minus its own settings and with proxy credentials stripped."""
+def child_env(env=None, allow_endpoint=False):
+    """The child's environment: the runner's, minus its own settings and (unless the runner's --allow-agent-endpoint)
+    every provider endpoint variable, and with proxy credentials stripped."""
+    from sagebrush.remote.agent_runtime import ENDPOINT_VARS
     out = {}
     for k, v in (os.environ if env is None else env).items():
-        if k in _DENY or k.startswith(_DENY_PREFIXES):
+        if k in _DENY or k.startswith(_DENY_PREFIXES) or (k in ENDPOINT_VARS and not allow_endpoint):
             continue
         if k in _PROXIES:
             v = re.sub(r"^([A-Za-z][A-Za-z0-9+.-]*://)[^/@]*@", r"\1", v)
@@ -129,9 +131,9 @@ class AgentChild:
     """One child: its process, its pipes and its pages.  `send_page(text)` is set by whoever attaches a page:
     it delivers one message to that page and returns False if there's no room yet (the pump waits and retries)."""
 
-    def __init__(self, argv, cwd=None, env=None, log=None, grace_ms=AGENT_GRACE_MS, on_exit=None, loop=None):
+    def __init__(self, argv, cwd=None, env=None, log=None, grace_ms=AGENT_GRACE_MS, on_exit=None, loop=None, allow_endpoint=False):
         self.argv, self.cwd = list(argv), cwd
-        self.env = child_env(env)
+        self.env = child_env(env, allow_endpoint)
         self.log = log or AgentLog()
         self.grace_ms = grace_ms
         self.on_exit = on_exit

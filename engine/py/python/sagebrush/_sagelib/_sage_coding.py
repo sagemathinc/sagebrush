@@ -825,7 +825,9 @@ class AbstractLinearCode(AbstractCode):
             [0 0 0 1 1 1 1]
         """
         M = self.encoder(encoder_name, **kwds).generator_matrix()
-        return M if isinstance(self, GolayCode) else _frozen(M)  # (Sage's Golay matrices are mutable)
+        # (Sage's GolayCode.generator_matrix() is a fresh mutable matrix; the code's own, which its
+        # encoder returns, is immutable: audit B1337 #3, a mutated encoder matrix corrupted encoding)
+        return M.__copy__() if isinstance(self, GolayCode) else _frozen(M)
 
     def systematic_generator_matrix(self, systematic_positions=None):
         """The generator matrix in reduced echelon (systematic) form.
@@ -1514,6 +1516,7 @@ class GolayCode(AbstractLinearCode):
         if extended not in (True, False):
             raise ValueError("extension must be either True or False")
         G = _golay(F, extended)
+        G.set_immutable()
         AbstractLinearCode.__init__(self, F, G.ncols(), "GeneratorMatrix", "Syndrome")
         self._generator_matrix = G
         self._dimension = G.nrows()
