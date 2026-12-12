@@ -770,6 +770,11 @@ class Line(Primitive):
         return (min(xs), max(xs), min(ys), max(ys))
 
     def bbox(self):
+        # (data_box: the data limits it adds, not its points' (a collection's corners, as matplotlib's hlines adds
+        # them); "none" for none)
+        d = self.options.get("data_box")
+        if d is not None:
+            return None if d == "none" else d
         return _bbox(self.xs, self.ys)
 
     def svg(self, P):
