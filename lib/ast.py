@@ -409,4 +409,5 @@ def __getattr__(name):
     if name in _NOT_YET:
         raise NotImplementedError(f"ast.{name} is not supported yet: Sagebrush's ast has literal_eval and the node "
                                   "classes so far")
-    raise AttributeError(f"module 'ast' has no attribute {name!r}")
+    import sys
+    raise AttributeError(f"module 'ast' has no attribute '{name}'", name=name, obj=sys.modules[__name__])

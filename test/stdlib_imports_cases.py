@@ -206,3 +206,21 @@ for mode in ("rb", "r"):
     print(mode, f.readable(), f.writable())
     show("write " + mode, lambda: f.write(b"x" if mode == "rb" else "x"))
     f.close()
+print("== _ast")
+# (CPython's C module: the node classes are ast's own; the classes Lib/ast.py adds for old code are not _ast's)
+import _ast
+from _ast import AST, Name, expr
+print(_ast.AST is ast.AST, Name is ast.Name, expr is ast.expr, _ast.Constant.__module__, _ast.Load.__mro__)
+names = sorted(n for n in dir(_ast) if not n.startswith("_") and isinstance(getattr(_ast, n), type))
+print(len(names), all(getattr(_ast, n) is getattr(ast, n) for n in names), names[:4], names[-4:])
+print([n for n in ("slice", "Index", "ExtSlice", "Suite", "AugLoad", "AugStore", "Param") if hasattr(_ast, n)],
+      ast.Index.__module__, hasattr(ast, "Param"))
+print(isinstance(ast.Constant(1), _ast.expr), _ast.Name("x").ctx, _ast.__name__)
+show("_ast nothing", lambda: _ast.nothing)
+# (a missing name: CPython's message, quoted as is, with the error's name and obj; ast's the same)
+for m, n in ((_ast, "can't"), (_ast, "not_a_node"), (ast, "can't"), (ast, "nothing")):
+    try:
+        getattr(m, n)
+    except AttributeError as e:
+        print(type(e).__name__, e, e.name, e.obj is m)
+print(hasattr(_ast, "not_a_node"), getattr(_ast, "not_a_node", "default"))
