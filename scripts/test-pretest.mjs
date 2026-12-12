@@ -526,6 +526,83 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
       ok((acc4["node-tests.1+"] ?? []).includes("THE-EARLY-ERROR"), `an error 101 lines before the end of a node-tests run survives the worker's capture and bounds (${(acc4["node-tests.1+"] ?? []).length} lines)`);
     } finally { rmSync(dK, { recursive: true, force: true }); }
   }
+  // (the engine-rust flake: a test runner's result line from anywhere in the run (MARK_RE) is kept first, within the
+  //  unit's same bounds, so a FAIL line hundreds of lines before the end survives the always() steps' output)
+  {
+    const dM = mkdtempSync(join(tmpdir(), "pretest-marks-"));
+    try {
+      const script = join(dM, "fake.py");
+      writeFileSync(script, ["print('::ci-local-job:: start engine-rust 0')", "print('        FAIL [   1.234s] sagebrush-poly some::path::mul_big_works')",
+        "print('     SIGSEGV [  12.500s] sagebrush-nd gemm::tests::seg api_key=sk-SECRETSECRETSECRET')", "print('  PASS [ 0.1s] x y::z')",
+        "[print('always-step', i, 'x' * 60) for i in range(300)]", "print('::ci-local-job:: end engine-rust 0 fail')", ""].join("\n"));
+      const outF = join(dM, "t.json");
+      spawnSync("python3", ["-I", "-c", W.TAILER, outF, String(W.TAILER_KEEP), String(W.TAIL_JOBS), "python3", script], { encoding: "utf8" });
+      const kept = JSON.parse(readFileSync(outF, "utf8"));
+      ok(kept.length === 1 && kept[0].marks.length === 2 && kept[0].lines.every((l) => !l.includes("FAIL [")), `TAILER keeps the run's result lines from anywhere as marks (${kept[0]?.marks?.length}), outside its 200-line window`);
+      const acc = W.addTails({}, kept, ["engine-rust"]);
+      const t = acc["engine-rust"] ?? [];
+      ok(t[0] === "FAIL [   1.234s] sagebrush-poly some::path::mul_big_works" && /^SIGSEGV \[/.test(t[1]) && !t.join("\n").includes("sk-SECRET") && !t.some((l) => l.startsWith("PASS")),
+        `the marks go first in the unit's tail, redacted; a PASS line isn't one (${JSON.stringify(t.slice(0, 2))})`);
+      ok(t.length <= 40 && Buffer.byteLength(t.join("\n")) <= W.TAIL_JOB_MAX && /always-step 299/.test(t[t.length - 1]), `within the unit's own 40-line/2 KB bound, the tail's newest lines kept (${t.length} lines, ${Buffer.byteLength(t.join("\n"))} B)`);
+      // (the controller takes them as any tail: its readTails, unchanged, keeps the marks)
+      const C = await import(join(root, "ci", "pretest", "controller.mjs"));
+      const read = C.readTails(acc, { runs: { "engine-rust": {} } }, new Set(["engine-rust"]));
+      ok(read && read["engine-rust"][0] === t[0], "the controller's unchanged readTails accepts the marked tail and keeps the marks first");
+      // (at most MARK_KEEP marks and MARK_MAX bytes of them; never more than the unit's bounds)
+      const many = Array.from({ length: 30 }, (_, i) => `FAIL [ ${i}.0s] crate t::case_${i} ` + "y".repeat(200));
+      const bt = W.boundTail(Array.from({ length: 60 }, (_, i) => "line " + i), "engine-rust", Infinity, many);
+      const nm = bt.filter((l) => l.startsWith("FAIL [")).length;
+      ok(nm >= 1 && nm <= W.MARK_KEEP && Buffer.byteLength(bt.filter((l) => l.startsWith("FAIL [")).join("\n")) <= W.MARK_MAX && bt.length <= 40 && Buffer.byteLength(bt.join("\n")) <= W.TAIL_JOB_MAX, `marks bounded: ${nm} of 30, within MARK_MAX, the unit's bounds kept`);
+      // (a line that only mentions FAIL isn't a mark; marks that aren't strings or don't match are ignored)
+      ok(W.boundTail(["a"], "engine-rust", Infinity, ["test result: FAILED. 1 failed", 7, "FAILED [x]", "FAIL[1s] x"]).join() === "a", "only a line starting with a result word and ' [' is a mark");
+      // (Codex on #12752: a mark already in the tail still goes first and is never trimmed; a long one isn't doubled;
+      //  every SIG* status; a long line's continuation is no mark; a result right before the end marker is; the controller's
+      //  re-redaction keeps it; nextest's --color always)
+      const F = "FAIL [   0.123s] fixture tests::fails";
+      ok(W.boundTail(["setup", F, "cleanup"], "engine-rust", Infinity, [F]).join("|") === `${F}|setup|cleanup`, "a mark inside the tail goes first, once");
+      const c39 = Array.from({ length: 39 }, (_, i) => `cleanup ${String(i).padStart(2, "0")} ` + "z ".repeat(29));
+      const bt39 = W.boundTail([F, ...c39], "engine-rust", Infinity, [F]);
+      ok(bt39[0] === F && bt39.filter((l) => l === F).length === 1 && Buffer.byteLength(bt39.join("\n")) <= W.TAIL_JOB_MAX, `with 39 long cleanup lines the mark stays first (${bt39.length} lines)`);
+      const long = "FAIL [   0.123s] fixture tests::" + "x_".repeat(300);
+      const btl = W.boundTail([long, "cleanup"], "engine-rust", Infinity, [long]);
+      ok(btl.filter((l) => l.startsWith("FAIL [")).length === 1 && Buffer.byteLength(btl[0]) <= W.MARK_LINE_MAX, `a long result line isn't doubled (${btl.map((l) => Buffer.byteLength(l)).join(",")})`);
+      for (const sig of ["SIGFPE", "SIGTERM", "SIGSEGV", "SIGABRT", "SIGKILL"]) ok(W.MARK_RE.test(`  ${sig} [   1.000s] c t::x`), `${sig} is a mark`);
+      // (Codex's exact input: a 514-B FAIL line ending ::key::fails, 205 cleanup lines and a 1,535-B last line, worker ->
+      //  controller: the mark first, byte-identical after the controller's own redaction)
+      const sk = ("FAIL [   0.123s] fixture tests::" + "ab::".repeat(200)).slice(0, 514 - "::key::fails".length) + "::key::fails";
+      ok(Buffer.byteLength(sk) === 514, "the 514-byte input");
+      const cl = [...Array.from({ length: 205 }, (_, i) => "cleanup " + i), "L".repeat(10) + " " + "w ".repeat(762)];
+      ok(Buffer.byteLength(cl[cl.length - 1]) === 1535, "the 1,535-byte last line");
+      const accK = W.addTails({}, [{ name: "engine-rust", index: 0, lines: [sk, ...cl], marks: [sk] }], ["engine-rust"]);
+      const readK = C.readTails(accK, { runs: { "engine-rust": {} } }, new Set(["engine-rust"]));
+      ok(Buffer.byteLength(accK["engine-rust"][0]) > 400, `the mark reaches the 512-byte cut (${Buffer.byteLength(accK["engine-rust"][0])} B)`);
+      ok(readK && /^FAIL \[/.test(readK["engine-rust"][0]) && readK["engine-rust"][0] === accK["engine-rust"][0], `through the controller the mark stays first, byte-identical (${JSON.stringify(readK?.["engine-rust"]?.[0]?.slice(-30))})`);
+      for (const l of accK["engine-rust"]) ok(W.redactLine(l) === l, `every kept line is a fixpoint of redaction (${Buffer.byteLength(l)} B)`);
+      // (two failures sharing a 550-byte prefix stay distinct, each with its test name (Codex's final round, TESTS))
+      const pre = "FAIL [   0.200s] fixture " + "md::".repeat(132);
+      const two = [pre + "::first_case", pre + "::second_case"];
+      const bt2 = W.boundTail([...two, "cleanup"], "engine-rust", Infinity, two);
+      ok(bt2.filter((l) => l.startsWith("FAIL [")).length === 2 && /first_case$/.test(bt2[0]) && /second_case$/.test(bt2[1]), `two long failures with a shared prefix: both kept, names intact (${bt2.map((l) => l.slice(-14)).join(", ")})`);
+      // (a cut that would land inside a redaction (the head's 160-byte cut through "password=[redacted]"): the kept mark is
+      //  still a fixpoint, so the controller's redaction can't grow it, at every offset around the cut)
+      for (let k = 120; k <= 170; k++) {
+        const raw = "FAIL [   0.300s] fx " + "q ".repeat(k / 2 | 0) + "password=hunter2 " + "z ".repeat(250) + "tests::the_name";
+        const mk = W.markOf(raw);
+        if (!(W.redactLine(mk) === mk && !mk.includes("hunter2") && /the_name$/.test(mk))) { ok(false, `offset ${k}: ${JSON.stringify(mk.slice(140, 200))}`); break; }
+        if (k === 170) ok(true, "a mark cut near a redaction is a fixpoint at every offset 120-170, with its name and no secret");
+      }
+      ok(W.markOf(pre + "::first_case").startsWith("FAIL [   0.200s]") && Buffer.byteLength(W.markOf(pre + "::first_case")) <= W.MARK_LINE_MAX, "a long mark keeps its head and its name, within 512 B");
+      writeFileSync(script, ["import sys", "print('::ci-local-job:: start engine-rust 0')", "print('setup')",
+        "sys.stdout.write('Z' * 65536 + '" + F + "\\n')", "print('\\x1b[1;31m    FAIL\\x1b[0m [   2.000s] crate tests::colored')",
+        "[print('cleanup', i) for i in range(300)]", "sys.stdout.write('" + F.replace("fails", "last") + "')", "print('::ci-local-job:: end engine-rust 0 fail')", ""].join("\n"));
+      spawnSync("python3", ["-I", "-c", W.TAILER, outF, String(W.TAILER_KEEP), String(W.TAIL_JOBS), "python3", script], { encoding: "utf8" });
+      const k2 = JSON.parse(readFileSync(outF, "utf8"));
+      const mk = k2[0]?.marks ?? [];
+      ok(mk.length === 2 && /colored/.test(mk[0]) && /tests::last/.test(mk[1]) && !mk.some((l) => l.startsWith("Z")), `TAILER: no mark from a long line's continuation; a colored result and one right before the end marker are marks (${JSON.stringify(mk.map((l) => l.slice(0, 40)))})`);
+      const t2 = W.addTails({}, k2, ["engine-rust"])["engine-rust"];
+      ok(/^FAIL \[\s+2\.000s\] crate tests::colored$/.test(t2[0]), `the colored mark is kept, escapes stripped, first (${t2[0]})`);
+    } finally { rmSync(dM, { recursive: true, force: true }); }
+  }
   // (Codex on #6514 round 2: a blank first run doesn't take its unit; a later run of the same unit keeps its diagnostic)
   const blank = W.addTails({}, [{ name: "node-tests", index: 0, lines: Array.from({ length: 205 }, () => "") }, { name: "node-tests", index: 1, lines: ["USEFUL-FAILURE"] }, { name: "node-tests", index: 2, lines: ["third"] }], ["node-tests.0+"]);
   ok(JSON.stringify(blank["node-tests.0+"]) === '["USEFUL-FAILURE"]', `a blank first run under node-tests.0+ doesn't hide the next one's failure (${JSON.stringify(blank)})`);

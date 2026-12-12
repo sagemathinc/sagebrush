@@ -1069,11 +1069,28 @@ class Polygon(Primitive):
         return self._ydata
 
     def bbox(self):
+        # (a fill_between's data limits are its data's, not its polygons' crossing points: given with it)
+        if "data_bbox" in self.options:
+            return self.options["data_bbox"]
         return _bbox(self.xs, self.ys)
 
+    def rings(self):
+        """Each closed outline's (xs, ys): one, unless the polygon was made of several (options["rings"], each
+        outline's first index in xs and ys, as a fill_between's regions)"""
+        starts = self.options.get("rings")
+        if starts is None:
+            return [(self.xs, self.ys)]
+        ends = list(starts[1:]) + [len(self.xs)]
+        return [(self.xs[a:b], self.ys[a:b]) for a, b in zip(starts, ends)]
+
     def svg(self, P):
+        # (each outline its own path, painted in turn as matplotlib paints a collection's polygons: an overlap
+        # painted twice, never cancelled by the other's winding)
+        return "".join(self._svg_ring(P, xs, ys) for xs, ys in self.rings())
+
+    def _svg_ring(self, P, xs, ys):
         o = self.options
-        pts = [P.map(x, y) for x, y in zip(self.xs, self.ys)]
+        pts = [P.map(x, y) for x, y in zip(xs, ys)]
         pts = [p for p in pts if p is not None]
         if len(pts) < 2:
             return ""
@@ -3267,11 +3284,13 @@ class Panel:
                     if a is not None and c is not None:
                         boxes.append((min(a[0], c[0]), min(a[1], c[1]), max(a[0], c[0]), max(a[1], c[1])))
             elif isinstance(p, Polygon):
-                # (another patch: its outline, vertices and edges, as matplotlib's path of it)
-                pts = [P.map(x, y, clamp=False) for x, y in zip(p.xs, p.ys)]
-                pts = [q for q in pts if q is not None]
-                verts += pts
-                segs += list(zip(pts, pts[1:] + pts[:1]))
+                # (another patch: its outline, vertices and edges, as matplotlib's path of it; each outline of one
+                # made of several)
+                for rxs, rys in p.rings():
+                    pts = [P.map(x, y, clamp=False) for x, y in zip(rxs, rys)]
+                    pts = [q for q in pts if q is not None]
+                    verts += pts
+                    segs += list(zip(pts, pts[1:] + pts[:1]))
             elif isinstance(p, Patches):
                 b = p.bbox()
                 if b is not None:
