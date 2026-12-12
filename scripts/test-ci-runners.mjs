@@ -11,6 +11,8 @@
 // - a train's pull request (this repository's, its head branch batch/*) always takes the PR pool's literal label,
 //   sagebrush-spot-pr, whatever SB_CI_RUNNER_PR holds (the coordinator, Dec 12 2026), so that variable can send ordinary
 //   pull requests to GitHub's runners; a fork's batch/* branch, pull_request_target and a push never do;
+// - a pull request (or pull_request_target) whose head is another repository's, a fork's or a deleted fork's, always
+//   takes GitHub's literal label, never a variable's, CI_RUNNER included (the coordinator, Dec 12 2026, issue 13154);
 // - no named job holds a secret, an environment, an OIDC token or a write permission; the jobs not named (wasm-publish,
 //   wasm-pins, macOS, Windows) don't move; no other workflow names the variable;
 // - with SB_CI_RUNNER unset, every job runs where it ran before (vars.CI_RUNNER, else GitHub's).
@@ -49,7 +51,12 @@ const P = "github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR 
 // (a train's pull request, this repository's from a batch/* branch: the PR pool's own label, whatever SB_CI_RUNNER_PR
 //  holds, the coordinator, Dec 12 2026)
 const TR = "github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && 'sagebrush-spot-pr'";
-const RULE = { default: `\${{ ${T} && vars.SB_CI_RUNNER || ${TR} || ${P} || vars.CI_RUNNER || 'ubuntu-24.04' }}`, "wasm-modules": `\${{ ${MW} || ${TW} && vars.SB_CI_RUNNER || ${TR} || ${P} || vars.CI_RUNNER || 'ubuntu-24.04' }}` };
+// (a pull request whose head is another repository's, a fork's or a deleted fork's (null): GitHub's literal label before
+//  CI_RUNNER is read, so no variable can put fork code on a self-hosted runner: the coordinator, Dec 12 2026, issue 13154)
+const F = "(github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04'";
+// (a job off the runner lists: vars.CI_RUNNER, else GitHub's, but a fork's pull request GitHub's whatever CI_RUNNER says)
+const UNROUTED = `\${{ ${F} || vars.CI_RUNNER || 'ubuntu-24.04' }}`;
+const RULE = { default: `\${{ ${T} && vars.SB_CI_RUNNER || ${TR} || ${P} || ${F} || vars.CI_RUNNER || 'ubuntu-24.04' }}`, "wasm-modules": `\${{ ${MW} || ${TW} && vars.SB_CI_RUNNER || ${TR} || ${P} || ${F} || vars.CI_RUNNER || 'ubuntu-24.04' }}` };
 
 // ---- an evaluator of exactly these expressions (GitHub's && and || yield an operand, as JavaScript's do)
 function runner(expr, ctx) {
@@ -63,8 +70,9 @@ function runner(expr, ctx) {
   if (/\b(?!v\b|c\b|sw\b)[A-Za-z_]\w*\s*[.(]/.test(e.replace(/\bc\.(event_name|ref|repository|head_repo|head_ref)\b/g, ""))) throw new Error(`an expression this evaluator doesn't model: ${expr}`);
   e = e.replace(/__S(\d+)__/g, (_, i) => JSON.stringify(strings[Number(i)]));
   const sw = (a, b) => String(a ?? "").toLowerCase().startsWith(String(b).toLowerCase());
-  // (GitHub's == compares strings case-insensitively: a head repository differing only in case is the same one)
-  e = e.replace(/(c\.head_repo) == (c\.repository)/g, "String($1 ?? '').toLowerCase() == String($2).toLowerCase()");
+  // (GitHub's == and != compare strings case-insensitively: a head repository differing only in case is the same one;
+  //  a deleted fork's null head is != this repository)
+  e = e.replace(/(c\.head_repo) (==|!=) (c\.repository)/g, "String($1 ?? '').toLowerCase() $2 String($3).toLowerCase()");
   return Function("c", "v", "sw", `return (${e});`)({ repository: "sagemathinc/sagebrush", head_repo: null, head_ref: "", ...ctx }, { SB_CI_RUNNER: "", SB_CI_RUNNER_PR: "", SB_CI_RUNNER_APP: "", CI_RUNNER: "", ...ctx.vars }, sw);
 }
 const EVENTS = {
@@ -89,6 +97,9 @@ const EVENTS = {
   "pull_request from a deleted fork, a batch/ branch": [{ event_name: "pull_request", ref: "refs/pull/14/merge", head_repo: null, head_ref: "batch/x" }, "hosted"],
   "pull_request_target (this repository)": [{ event_name: "pull_request_target", ref: "refs/heads/master", head_repo: "sagemathinc/sagebrush", head_ref: "lane/x" }, "hosted"],
   "pull_request_target (this repository, a batch/ branch)": [{ event_name: "pull_request_target", ref: "refs/heads/master", head_repo: "sagemathinc/sagebrush", head_ref: "batch/x" }, "hosted"],
+  "pull_request_target from a fork": [{ event_name: "pull_request_target", ref: "refs/heads/master", head_repo: "someone/sagebrush", head_ref: "feature" }, "hosted"],
+  "pull_request_target from a lookalike fork": [{ event_name: "pull_request_target", ref: "refs/heads/master", head_repo: "sagemathinc/sagebrush-x", head_ref: "feature" }, "hosted"],
+  "pull_request_target from a deleted fork": [{ event_name: "pull_request_target", ref: "refs/heads/master", head_repo: null, head_ref: "feature" }, "hosted"],
   "schedule": [{ event_name: "schedule", ref: "refs/heads/master" }, "hosted"],
   "workflow_dispatch on master": [{ event_name: "workflow_dispatch", ref: "refs/heads/master" }, "hosted"],
   "workflow_run": [{ event_name: "workflow_run", ref: "refs/heads/master" }, "hosted"],
@@ -210,8 +221,14 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
       // (a fork running this workflow: every event, either switch set, its own CI_RUNNER or GitHub's, never a spot route)
       const fork = repository !== "sagemathinc/sagebrush";
       const moves = !fork && (kind === "trusted" || (kind === "master" && !notFor.includes("push refs/heads/master")));
+      // (a pull request, or pull_request_target, whose head repository isn't the one running the workflow (case aside;
+      //  a deleted fork's null head never is): GitHub's literal label, whatever CI_RUNNER says. Where the workflow runs in
+      //  a fork, that fork's own pull requests (head someone/sagebrush) aren't such, so they keep its CI_RUNNER as
+      //  before, while one from this repository, a lookalike or a deleted fork is, and stays on GitHub's runner)
+      const cross = (ev.event_name === "pull_request" || ev.event_name === "pull_request_target") && String(ev.head_repo ?? "").toLowerCase() !== repository.toLowerCase();
       // (a job not for master's push stays on GitHub's runner there, whatever CI_RUNNER says)
-      const hosted = !fork && kind === "master" && notFor.includes("push refs/heads/master");
+      const hosted = cross || (!fork && kind === "master" && notFor.includes("push refs/heads/master"));
+      assert.ok(!(cross && (kind === "own" || kind === "train") && !fork), `${label}: an own pull request isn't another repository's`);
       const own = !fork && kind === "own";
       // (a train's pull request, this repository's from a batch/* branch: the PR pool's label whatever the variables say;
       //  in a fork, the same pull request is no train)
@@ -239,15 +256,15 @@ assert.equal(ci.jobs["wasm-pins"]["runs-on"], "ubuntu-24.04");
 assert.equal(ci.jobs["engine-nd-neon"]["runs-on"], "macos-15");
 assert.equal(ci.jobs["windows-smoke"]["runs-on"], "windows-latest");
 // (webkit installs its system packages with sudo apt-get, which the runners don't allow: GitHub's runners only)
-assert.equal(ci.jobs.webkit["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}");
+assert.equal(ci.jobs.webkit["runs-on"], UNROUTED);
 // (engine-cpython, for now: under a job container's memory limit the engine's memory guard counts reclaimable page
 // cache as live use; back on the list once the guard's ledger fix merges)
-assert.equal(ci.jobs["engine-cpython"]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}");
+assert.equal(ci.jobs["engine-cpython"]["runs-on"], UNROUTED);
 // (records reads the pull request's comments for its acceptance, and runs on every pull request: GitHub's runners)
-assert.equal(ci.jobs.records["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}");
+assert.equal(ci.jobs.records["runs-on"], UNROUTED);
 // (engine-native, the native addon's CI (scripts/native-ci.sh: two addon builds and the corpora on the native engine):
 // GitHub's runners until it has passed a canary on the one-job spot VMs and is on the runner list)
-assert.equal(ci.jobs["engine-native"]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}");
+assert.equal(ci.jobs["engine-native"]["runs-on"], UNROUTED);
 // (the jobs that failed the Q7 canary on the r18.9 image, run 46456216150, or were skipped there: GitHub's runners until
 // they pass on the one-job spot VMs; the partial return of the pool, @sagebrush's approval, Dec 1 2026. Batch 1, the
 // plain node jobs, moved once the one-job VMs gave node GitHub's default heap (@sagebrush, Dec 1 2026); web-browser stays
@@ -257,7 +274,7 @@ assert.equal(ci.jobs["engine-native"]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu
 const Q7_HOSTED = ["checks", "export-controls", "lookalike-controls", "web-browser"];
 const NEWEST = ["newest-publish", "newest-pins", "newest-stamp"];
 for (const name of Q7_HOSTED) {
-  assert.equal(ci.jobs[name]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}", `${name}: GitHub's runners until it passes Q7`);
+  assert.equal(ci.jobs[name]["runs-on"], UNROUTED, `${name}: GitHub's runners until it passes Q7`);
   assert.ok(!spec.jobs.includes(name), `${name}: not on the runner list until it passes Q7`);
 }
 assert.ok(!spec.jobs.includes("wasm-publish") && !spec.jobs.includes("wasm-pins") && !spec.jobs.includes("webkit") && !spec.jobs.includes("engine-cpython") && !spec.jobs.includes("records") && !spec.jobs.includes("engine-native") && !spec.jobs.includes("core-api-surface") && !spec.jobs.includes("core-api-stamp") && !spec.jobs.includes("nightly-red") && NEWEST.every((j) => !spec.jobs.includes(j)) && spec.jobs.length === Object.keys(ci.jobs).length - 11 - NEWEST.length - Q7_HOSTED.length);
@@ -411,6 +428,83 @@ n++;
       const got = runner(on, { ...ev, vars });
       assert.ok(!/^(ubuntu|windows|macos)-/.test(got), `${what}, ${ev.head_ref} (${ev.head_repo}), ${JSON.stringify(vars)}: a train on GitHub's ${got}`);
       assert.equal(got, "sagebrush-spot-pr", `${what}, ${ev.head_ref}: the PR pool`);
+    }
+    n++;
+  }
+}
+// (the coordinator's invariant, Dec 12 2026, issue 13154: no fork's pull request reaches a self-hosted runner.  For
+//  every routed job of ci.yml and app.yml, and every job of any workflow whose runs-on names vars.CI_RUNNER (routed or
+//  not), every pull_request and pull_request_target whose head repository isn't this one (another owner's, a
+//  lookalike, a deleted fork's null), and every combination of the four runner variables, each empty, a self-hosted
+//  label or GitHub's: exactly GitHub's label, ubuntu-latest for app.yml's routed jobs, ubuntu-24.04 for every other)
+// (Codex on #13157, round 1: runs-on read as structure, not String(): a mapping (labels:, group:) or a list stringifies
+//  to "[object Object]" or a bare join and hid its expression; and the variable named by index too, vars['CI_RUNNER']
+//  or vars["CI_RUNNER"] (escaped inside JSON, as a matrix's strategy is read), any case and spacing)
+const runsOnText = (r) => (typeof r === "string" ? r : r == null ? "" : JSON.stringify(r));
+const NAMES_CI_RUNNER = /\bvars\s*(?:\.\s*CI_RUNNER\b|\[\s*\\?['"]\s*CI_RUNNER\s*\\?['"]\s*\])/i;
+for (const [text, want] of [
+  ["${{ vars.CI_RUNNER || 'ubuntu-24.04' }}", true], ["${{ vars['CI_RUNNER'] || 'ubuntu-24.04' }}", true],
+  ["${{ vars[\"ci_runner\"] || 'ubuntu-24.04' }}", true], ["${{ vars [ 'CI_RUNNER' ] }}", true],
+  [runsOnText({ labels: "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}" }), true], [runsOnText({ group: "x", labels: ["${{ vars['CI_RUNNER'] }}"] }), true],
+  [JSON.stringify({ matrix: { os: ["${{ vars[\"CI_RUNNER\"] }}"] } }), true],
+  ["${{ vars.CI_RUNNER_X || 'ubuntu-24.04' }}", false], ["${{ vars.SB_CI_RUNNER }}", false], ["${{ vars['SB_CI_RUNNER_PR'] }}", false], ["ubuntu-24.04", false],
+]) assert.equal(NAMES_CI_RUNNER.test(text), want, `NAMES_CI_RUNNER on ${text}`);
+{
+  const appWf = parse(join(dir, "app.yml"));
+  const routedJobs = [
+    ...spec.jobs.map((name) => [`ci.yml ${name}`, String(ci.jobs[name]["runs-on"]), "ubuntu-24.04"]),
+    ...spec.workflows[".github/workflows/app.yml"].jobs.map((name) => [`app.yml ${name}`, String(appWf.jobs[name]["runs-on"]), "ubuntu-latest"]),
+  ];
+  assert.ok(spec.jobs.every((name) => String(ci.jobs[name]["runs-on"]).includes("github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER")), "every routed ci.yml job has the fork clause before CI_RUNNER");
+  // (every job of every workflow whose runs-on names vars.CI_RUNNER, in any case: GitHub's variable names aren't
+  //  case-sensitive; none may pick its runner from a matrix that names it, where the evaluation below wouldn't see it)
+  const seen = new Set(routedJobs.map(([what]) => what));
+  let unrouted = 0;
+  // (a workflow only a person or the clock starts, workflow_dispatch and schedule, never runs for a fork's event, so its
+  //  CI_RUNNER jobs stay as they were: cloud-dev.yml and install-timing.yml.  Pinned here: a further trigger, a pull
+  //  request or a workflow_call that would inherit one, puts them back under the clause)
+  const PERSON_OR_CLOCK = { "cloud-dev.yml": ["workflow_dispatch"], "install-timing.yml": ["schedule", "workflow_dispatch"] };
+  let left = 0, excepted = 0;
+  for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
+    const parsed = parse(join(dir, file));
+    const wfJobs = parsed.jobs ?? {};
+    const triggers = Object.keys(parsed.on ?? parsed.true ?? {}).sort();
+    for (const [name, job] of Object.entries(wfJobs)) {
+      const on = runsOnText(job["runs-on"]);
+      if (/\bmatrix\b/.test(on)) assert.ok(!NAMES_CI_RUNNER.test(JSON.stringify(job.strategy ?? {})), `${file} ${name}: a matrix runner that names CI_RUNNER`);
+      if (!NAMES_CI_RUNNER.test(on) || seen.has(`${file} ${name}`)) continue;
+      if (PERSON_OR_CLOCK[file]) {
+        assert.deepEqual(triggers, PERSON_OR_CLOCK[file], `${file}: started only by a person or the clock, so ${name} needs no fork clause`);
+        assert.equal(on, "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}", `${file} ${name}`);
+        left++;
+        continue;
+      }
+      // (the one exception, for now: cloud-selfhost.yml's compare runs for pull requests, but its workflow is under code
+      //  owner review, so its fork clause lands in a separate code-owner pull request (issue 13154); until then its
+      //  runs-on is pinned exactly as it is, and that pull request removes this exception)
+      if (file === "cloud-selfhost.yml" && name === "compare") {
+        assert.equal(on, "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}", `${file} ${name}: as it is, until its code-owner pull request`);
+        excepted++;
+        continue;
+      }
+      assert.equal(on, UNROUTED, `${file} ${name}: names CI_RUNNER, so it carries the fork clause, exactly`);
+      routedJobs.push([`${file} ${name}`, on, "ubuntu-24.04"]);
+      unrouted++;
+    }
+  }
+  // (ci.yml's 8 off the lists and optional.yml's packages, cloud-selfhost.yml's compare excepted; and still off the lists)
+  assert.ok(unrouted >= 9 && excepted === 1 && left === 4, `the unrouted CI_RUNNER jobs: ${unrouted}, and ${left} started only by a person or the clock`);
+  for (const name of ["webkit", "engine-cpython", "records", "engine-native", ...Q7_HOSTED]) assert.ok(!spec.jobs.includes(name), `${name}: off the runner list`);
+  const forks = ["pull_request", "pull_request_target"].flatMap((event_name) =>
+    ["someone/sagebrush", "sagemathinc/sagebrush-x", "sagemathinc/sagebrus", "sagemathinc-x/sagebrush", null].flatMap((head_repo) =>
+      ["feature", "batch/auto-1212-0744", "lane/x"].map((head_ref) => ({ event_name, ref: event_name === "pull_request" ? "refs/pull/1/merge" : "refs/heads/master", head_repo, head_ref }))));
+  const VALUES = ["", "sagebrush-spot", "sagebrush-spot-pr", "ubuntu-24.04"];
+  for (const [what, on, hostedLabel] of routedJobs) for (const ev of forks) {
+    for (const a of VALUES) for (const b of VALUES) for (const c of VALUES) for (const d of VALUES) {
+      const vars = { SB_CI_RUNNER: a, SB_CI_RUNNER_PR: b, SB_CI_RUNNER_APP: c, CI_RUNNER: d };
+      const got = runner(on, { ...ev, vars });
+      assert.ok(!/^sagebrush-/.test(got) && /^(ubuntu|windows|macos)-/.test(got), `${what}, ${ev.event_name} from ${ev.head_repo} (${ev.head_ref}), ${JSON.stringify(vars)}: a fork on the non-hosted ${got}`);
+      assert.equal(got, hostedLabel, `${what}, ${ev.event_name} from ${ev.head_repo}, ${JSON.stringify(vars)}: GitHub's label`);
     }
     n++;
   }
