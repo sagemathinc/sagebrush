@@ -709,6 +709,34 @@ for (const choice of ["Save as copy", "Overwrite"]) {
   t.store.close();
 }
 
+// (a SEC review) a queued edit, then "discard what isn't saved" (store.discardUnsaved, the trust bar's sign-out and
+// discard), then a re-attach: the disk's version comes back, never the discarded edit
+{
+  const t = await openEntry({});
+  t.nb.doc = docOf("x = 2"); t.nb.emit("change");
+  await t.store.save(t.nb.doc); await settle();
+  void t.store.save(docOf("x = 6")).catch(() => {}); await settle();   // (pending: the 5 s spacing)
+  t.store.noteQueued(docOf("x = 7"));                                     // (queued behind it)
+  t.store.discardUnsaved();
+  const d = await t.store.load();
+  ok(d?.cells?.[0]?.code === "x = 2", `queued and pending edits discarded, then re-attached: the disk's version (x = 2) comes back, not a discarded edit (${d?.cells?.[0]?.code})`);
+  t.store.close();
+}
+
+// (the same with the question open: the edit asked about, then discarded; a re-attach reads the disk's version, never
+//  the discarded edit kept as the last asked to save)
+{
+  const t = await openEntry({});
+  t.w.project.touch(PATH, nbText("x = 333"));
+  t.nb.doc = docOf("x = 2"); t.nb.emit("change");
+  await t.store.save(t.nb.doc); await settle();
+  const asked = t.store.state === "diskChanged";
+  t.store.discardUnsaved();
+  const d = await t.store.load();
+  ok(asked && d?.cells?.[0]?.code === "x = 333", `the question open, the edit discarded, then re-attached: the disk's x = 333 comes back, not the discarded x = 2 (${d?.cells?.[0]?.code})`);
+  t.store.close();
+}
+
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);
 process.exit(0);

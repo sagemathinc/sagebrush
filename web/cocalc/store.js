@@ -497,7 +497,9 @@ export class CocalcProjectStore {
   }
   hasUnsaved() { return this.editGen > this.savedGen || this.running > 0 || !!this.typing || this.pending !== null || this.inflight !== null || this.refusedDoc != null; }
   /** The edits chosen to be discarded (sign-out and discard): none counts as unsaved any more. */
-  discardUnsaved() { this.refusedDoc = null; this.pending = null; this.savedGen = this.editGen; this.running = 0; }
+  //  (the queued and last-asked documents too: a later re-attach never brings back what was chosen to be discarded: a SEC
+  //  review)
+  discardUnsaved() { this.refusedDoc = null; this.pending = null; this.queuedDoc = null; this.lastDoc = null; this.savedGen = this.editGen; this.running = 0; }
 
   close() {
     if (this.closed) return;
