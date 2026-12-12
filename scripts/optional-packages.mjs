@@ -238,6 +238,11 @@ export async function buildJsModule(p, rootDir = root) {
 
 const BANNED_NAMES = new Set(["eval", "exec", "compile", "getattr", "setattr", "delattr", "hasattr", "vars", "globals", "locals", "dir", "__import__", "__builtins__", "breakpoint"]);
 const BANNED_MODULES = new Set(["importlib", "builtins", "inspect", "ctypes", "gc"]);
+// (a banned module's read-only submodules: a package's files and a distribution's version, never a module object or
+// a namespace; they take the core-module check as any other module, and the rest of their parent stays banned)
+const READONLY_SUBMODULES = ["importlib.resources", "importlib.metadata"];
+const readonlyModule = (name) => READONLY_SUBMODULES.some((m) => name === m || name.startsWith(m + "."));
+const bannedModule = (name) => BANNED_MODULES.has(name.split(".")[0]) && !readonlyModule(name);
 const BANNED_ATTRS = new Set(["__dict__", "__getattribute__", "__setattr__", "__delattr__", "__globals__", "__code__", "__closure__", "__builtins__", "__subclasses__", "__mro__", "__bases__", "_getframe"]);
 
 function nodes(tree, visit) {
@@ -312,11 +317,13 @@ export function lintPackage(pkg, api, others = []) {
     const coreAlias = new Map(); // local name -> "module" or "module.attr"
     const requiredAlias = new Set(); // local names bound to a required package's modules or names
     const requiredModules = new Map(); // local name -> the required module it is bound to
+    const ownModules = new Set(); // local names bound to the package's own modules
     nodes(tree, (n) => {
       if (n.k === "Import") {
         for (const a of n.names) {
           const parts = a.name.split(".");
-          if (!ownTop.has(parts[0])) {
+          if (ownTop.has(parts[0])) ownModules.add(a.asname ?? parts[0]);
+          else {
             if (requiredModule(a.name)) {
               if (parts.some((p) => p.startsWith("_"))) hard(file, n.line, "import", a.name, `imports the private module ${a.name} of a required package`);
               else {
@@ -330,13 +337,19 @@ export function lintPackage(pkg, api, others = []) {
               continue;
             }
             if (parts.some((p) => p.startsWith("_"))) flag(file, n.line, "import", a.name, `imports the private module ${a.name}`);
-            if (BANNED_MODULES.has(parts[0])) flag(file, n.line, "import", a.name, `imports ${a.name}, a reflection or dynamic-import module`);
+            if (bannedModule(a.name)) flag(file, n.line, "import", a.name, `imports ${a.name}, a reflection or dynamic-import module`);
+            // (import importlib.resources binds importlib itself, in whatever scope it runs: only the as form binds
+            // just the read-only submodule)
+            else if (!a.asname && bannedModule(parts[0])) flag(file, n.line, "import", a.name, `import ${a.name} binds ${parts[0]}, a reflection or dynamic-import module: import ${a.name} as a name, or from ${a.name} import its names`);
             else if (!coreModule(a.name)) flag(file, n.line, "import", a.name, `${a.name} is not a public core module (core-api-surface.json)`);
+            // (the module itself is a use, at its level, whether or not a name of it is)
+            else uses.push({ file, line: n.line, target: a.name, bound: null });
             coreAlias.set(a.asname ?? parts[0], a.asname ? a.name : parts[0]);
           }
         }
       } else if (n.k === "ImportFrom") {
         const mod = n.module ?? "";
+        if (n.level === 0 && ownTop.has(mod.split(".")[0])) for (const a of n.names) if (own.has(`${mod}.${a.name}`)) ownModules.add(a.asname ?? a.name);
         if (n.level > 0 || ownTop.has(mod.split(".")[0])) return;
         if (requiredModule(mod)) {
           if (mod.split(".").some((p) => p.startsWith("_"))) {
@@ -358,7 +371,8 @@ export function lintPackage(pkg, api, others = []) {
           return;
         }
         if (mod.split(".").some((p) => p.startsWith("_"))) flag(file, n.line, "import", mod, `imports from the private module ${mod}`);
-        if (BANNED_MODULES.has(mod.split(".")[0])) flag(file, n.line, "import", mod, `imports from ${mod}, a reflection or dynamic-import module`);
+        // (from importlib import resources: only read-only submodules from a banned module)
+        if (bannedModule(mod) && !n.names.every((a) => readonlyModule(`${mod}.${a.name}`))) flag(file, n.line, "import", mod, `imports from ${mod}, a reflection or dynamic-import module`);
         else if (!coreModule(mod)) flag(file, n.line, "import", mod, `${mod} is not a public core module (core-api-surface.json)`);
         for (const a of n.names) {
           if (a.name === "*") flag(file, n.line, "import", mod + ".*", "from ... import * hides which core names are used");
@@ -442,6 +456,71 @@ export function lintPackage(pkg, api, others = []) {
       return null;
     };
     const rootName = (e) => (e?.k === "Attribute" ? rootName(e.value) : e?.k === "Name" ? e.id : null);
+    // (importlib.resources.files(anchor) imports the module a string anchor names: a literal one is checked as an
+    // import of it, and a computed one is a dynamic import; a module object, __name__, __package__ or no anchor
+    // imports nothing the package hasn't)
+    const RESOURCE_FILES = "importlib.resources.files";
+    // (the lint's aliases are per file, not per scope: every import binding of each name, by what it imports, and the
+    // names bound some other way anywhere in the file, as a parameter, an assignment target and so on)
+    const importKeys = new Map(), otherBound = new Set();
+    const bindTargets = (t) => {
+      if (typeof t === "string") otherBound.add(t);
+      else if (t?.k === "Name") otherBound.add(t.id);
+      else if (t?.k === "Tuple" || t?.k === "List") for (const y of t.elts ?? []) bindTargets(y);
+      else if (t?.k === "Starred") bindTargets(t.value);
+    };
+    const bindArgs = (a) => {
+      for (const x of [...(a?.args ?? []), ...(a?.kwonly ?? [])]) otherBound.add(x.name);
+      for (const x of [a?.vararg, a?.kwarg]) if (typeof x === "string") otherBound.add(x);
+    };
+    nodes(tree, (n) => {
+      const key = (name, k) => (importKeys.get(name) ?? importKeys.set(name, new Set()).get(name)).add(k);
+      if (n.k === "Import") for (const a of n.names) key(a.asname ?? a.name.split(".")[0], a.asname ? a.name : a.name.split(".")[0]);
+      else if (n.k === "ImportFrom") for (const a of n.names) key(a.asname ?? a.name, `${".".repeat(n.level ?? 0)}${n.module ?? ""}.${a.name}`);
+      else if (n.k === "Assign" || n.k === "Delete") for (const t of n.targets ?? []) bindTargets(t);
+      else if (n.k === "AugAssign" || n.k === "AnnAssign" || n.k === "NamedExpr" || n.k === "For" || n.k === "AsyncFor" || n.k === "comprehension") bindTargets(n.target);
+      else if (n.k === "Comp") for (const g of n.generators ?? []) bindTargets(g.target);
+      else if (n.k === "With" || n.k === "AsyncWith") for (const i of n.items ?? []) bindTargets(i.target);
+      else if (n.k === "withitem") bindTargets(n.optional_vars);
+      else if (n.k === "Try") for (const h of n.handlers ?? []) bindTargets(h.name);
+      else if (n.k === "FunctionDef" || n.k === "AsyncFunctionDef" || n.k === "Lambda" || n.k === "ClassDef") {
+        if (n.name) otherBound.add(n.name);
+        bindArgs(n.args);
+      }
+    });
+    // (every core name an expression may be, through any import binding of its root name)
+    const mayResolve = (e) => {
+      if (e?.k === "Name") return [...(importKeys.get(e.id) ?? [])];
+      if (e?.k === "Attribute") return mayResolve(e.value).map((b) => `${b}.${e.attr}`);
+      return [];
+    };
+    const mayBeFiles = (e) => resolve(e) === RESOURCE_FILES || mayResolve(e).includes(RESOURCE_FILES);
+    // (a name the anchor's value comes from only through one import: elsewhere it may be bound to anything)
+    const importedOnly = (a) => {
+      const r = rootName(a);
+      return r !== null && !otherBound.has(r) && importKeys.get(r)?.size === 1;
+    };
+    const checkAnchor = (line, a) => {
+      if (a === undefined || (a.k === "Name" && (a.id === "__name__" || a.id === "__package__") && !otherBound.has(a.id))) return;
+      if (a.k === "Const" && a.value?.t === "str") {
+        const name = a.value.v, parts = name.split(".");
+        if (ownTop.has(parts[0])) return;
+        if (requiredModule(name)) {
+          if (parts.some((p) => p.startsWith("_"))) hard(file, line, "import", name, `files(${JSON.stringify(name)}) imports the private module ${name} of a required package`);
+        } else if (foreignModule(name)) hard(file, line, "import", name, `files(${JSON.stringify(name)}) imports ${name}, a module of a package it doesn't require`);
+        else {
+          if (parts.some((p) => p.startsWith("_"))) flag(file, line, "import", name, `files(${JSON.stringify(name)}) imports the private module ${name}`);
+          if (bannedModule(name)) flag(file, line, "import", name, `files(${JSON.stringify(name)}) imports ${name}, a reflection or dynamic-import module`);
+          else if (!coreModule(name)) flag(file, line, "import", name, `files(${JSON.stringify(name)}) imports ${name}, not a public core module (core-api-surface.json)`);
+          // (the module it imports is a use, at its level)
+          else uses.push({ file, line, target: name, bound: null });
+        }
+        return;
+      }
+      const r = resolve(a);
+      if (importedOnly(a) && ((r !== null && coreModule(r)) || (a.k === "Name" && ownModules.has(a.id)) || requiredModuleOf(a) !== null)) return;
+      flag(file, line, "import", RESOURCE_FILES, "files() with a computed anchor imports a module named at run time: pass a module, or its name as a literal");
+    };
     // (the name an attribute or item of a required package's binding starts from: xs[0].attr is xs's)
     const requiredRoot = (e) => (e?.k === "Attribute" || e?.k === "Subscript" ? requiredRoot(e.value) : e?.k === "Name" ? e.id : null);
     // the names and attributes stored to, and those only read as the start of
@@ -494,6 +573,10 @@ export function lintPackage(pkg, api, others = []) {
       if (n.k === "Call") {
         const t = resolve(n.func);
         const unpack = (n.args ?? []).some((a) => a.k === "Starred") || (n.keywords ?? []).some((k) => k.arg === null);
+        if (mayBeFiles(n.func)) {
+          if (unpack) flag(file, n.line, "import", RESOURCE_FILES, "files() with unpacked arguments imports a module named at run time");
+          else checkAnchor(n.line, (n.args ?? [])[0] ?? (n.keywords ?? []).find((k) => k.arg === "anchor" || k.arg === "package")?.value);
+        }
         const bound = { npos: (n.args ?? []).filter((a) => a.k !== "Starred").length, kw: (n.keywords ?? []).filter((k) => k.arg !== null).map((k) => k.arg), unpack };
         if (t !== null) uses.push({ file, line: n.line, target: t, bound });
         // (a method call on a receiver the lint can't type: every core member of that name counts, §6.2)
@@ -504,6 +587,8 @@ export function lintPackage(pkg, api, others = []) {
       if ((n.k === "Name" || n.k === "Attribute") && !notEscaping.has(n) && !declaredArgs.has(n)) {
         const t = resolve(n);
         if (t !== null) uses.push({ file, line: n.line, target: t, bound: "any" });
+        // (files, or its module, passed or stored is called where its anchor can't be checked)
+        if (mayBeFiles(n) || t === "importlib.resources" || mayResolve(n).includes("importlib.resources")) flag(file, n.line, "import", t, `${t} passed, returned or stored: the module files() imports can't be checked`);
       } else if (n.k === "Attribute") {
         const t = resolve(n);
         if (t !== null) uses.push({ file, line: n.line, target: t, bound: null });
