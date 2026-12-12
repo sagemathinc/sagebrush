@@ -3371,6 +3371,8 @@ class Panel:
                 _fmt(lx + w / 2), _fmt(ly + 13 * kt), _fmt(11 * kt), mk.svg(str(title), 11 * kt) if mk else _rich(str(title))))
         for i, (p, s) in enumerate(items):
             cy = ly + 13 * k + th + i * 18 * k
+            if p.options.get("color_resolver") is not None:
+                p.options.update(p.options["color_resolver"]())  # (colors resolved as the legend is drawn)
             c = _esc(to_color(p.options.get("color"), "#1f77b4"))
             if p.options.get("hidden"):
                 pass  # (an artist not drawn: its text, no swatch)
