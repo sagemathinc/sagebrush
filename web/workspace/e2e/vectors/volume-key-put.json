@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "description": "The bytes a device signs to PUT a wrapped volume key: utf8(domain) || canonText({account, chain_generation, volume, key_id, epoch, wrapped: base64url(SHA-256(wrapped)), signer}); Ed25519 by the signer's chain key. Inputs from sagebrush-agent cloud/vectors (5210ed6b29f3).",
+  "domain": "sagebrush.e2e.volume-key.put.v1\n",
+  "input": {
+    "account": "lfwf2owrnworletd6okvdi7awi",
+    "chainGeneration": "jJc5jabfIYhKUoJ4sw84Sean1Dsfps6FC9P4WYWh1HU",
+    "volume": "vol_0123456789abcdefghjk",
+    "keyId": "k1",
+    "epoch": 0,
+    "wrapped": "a0a1a2a3a4a5a6a7a8a9aaabd98bc94c07a025b303ab1f6ceac211a00273bb1d520c17a768ef4556e8b6c0aa5f0e2a609e39e362f3ced47c9d7598817459a9b2ad156f821ad895091df012acebb8aa8769c5b1f1e7f0803cc24315a3",
+    "signer": "w6e5vqp5frs44f7cckeozce46q"
+  },
+  "signSeed": "06500f28c90861a618b698fe13558d2064a6f287576808a903b04925bb6a8ffe",
+  "signPublic": "amAXRnMkM_MA0yUV65HYqpVXejoFLN7oRPJ9OJ-n2jE",
+  "message": "7361676562727573682e6532652e766f6c756d652d6b65792e7075742e76310a7b226163636f756e74223a226c667766326f77726e776f726c657464366f6b76646937617769222c22636861696e5f67656e65726174696f6e223a226a4a63356a6162664959684b556f4a34737738345365616e31447366707336464339503457595768314855222c2265706f6368223a302c226b65795f6964223a226b31222c227369676e6572223a2277366535767170356672733434663763636b656f7a6365343671222c22766f6c756d65223a22766f6c5f3031323334353637383961626364656667686a6b222c2277726170706564223a226d6e7747544573364676474d5633452d675a7a6443483544664173454b6f5376716c4c376d755753727551227d",
+  "messageText": "sagebrush.e2e.volume-key.put.v1\n{\"account\":\"lfwf2owrnworletd6okvdi7awi\",\"chain_generation\":\"jJc5jabfIYhKUoJ4sw84Sean1Dsfps6FC9P4WYWh1HU\",\"epoch\":0,\"key_id\":\"k1\",\"signer\":\"w6e5vqp5frs44f7cckeozce46q\",\"volume\":\"vol_0123456789abcdefghjk\",\"wrapped\":\"mnwGTEs6FvGMV3E-gZzdCH5DfAsEKoSvqlL7muWSruQ\"}",
+  "sig": "68WhtUWSiYkZVrsYvu2WiDeC7m3jxunh-Ngrx3boZTp8mCKJvq-qSWv96ywQrQHRf1M_-NqkHJxSO4wAHENuBA"
+}
