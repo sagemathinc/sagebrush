@@ -4,10 +4,11 @@
 // process, one that exits fails at once with its code and the tail of its stderr, one that can't be started fails at
 // once in words, a chatty one's stderr is drained and cut to its last CHROME_STDERR_TAIL bytes, and one that says its
 // port still gives it.  Each check against its own fake.
-import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { CHROME_START_MS, CHROME_STDERR_TAIL, PROFILE_LIST_MAX, devtoolsPort, startChrome } from "./test-port.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "sb-devtools-port-"));
@@ -216,6 +217,35 @@ try {
     const r = await failure(devtoolsPort(profile, 30_000, { child }));
     check(r.port === 43210, "a Chrome that says its port gives it", r);
     child.kill("SIGKILL");
+  }
+  // (#13262: Chrome makes DevToolsActivePort before it writes it, so the file can be there and empty: devtoolsPort waits
+  //  through that as through a missing file, never takes it as an answer or spins out its wait)
+  {
+    const profile = join(dir, "empty-first"); mkdirSync(profile);
+    writeFileSync(join(profile, "DevToolsActivePort"), "");
+    setTimeout(() => writeFileSync(join(profile, "DevToolsActivePort"), "43219\n/devtools/browser/x\n"), 300);
+    const t0 = Date.now(), r = await failure(devtoolsPort(profile, 10_000));
+    check(r.port === 43219 && Date.now() - t0 >= 250, "a DevToolsActivePort file that exists but is still empty is waited through (#13262)", { ...r, ms: Date.now() - t0 });
+  }
+  // (#13262: every browser test reads Chrome's port through devtoolsPort, never a loop of its own: ten such loops slept
+  //  only on a read that threw, so an empty file spun their 200 tries out in milliseconds. A script that reads or tests
+  //  for DevToolsActivePort itself, outside web/test-port.mjs, fails here; writing it (the fakes) is fine)
+  {
+    const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+    const files = execFileSync("git", ["-C", root, "ls-files", "-z", "--", "*.mjs", "*.js", "*.ts", "*.cjs"], { encoding: "utf8" }).split("\0").filter(Boolean);
+    const own = [];
+    for (const f of files) {
+      // (the helper itself; this check; and the portable package, sagebrush-portable, which ships apart and imports
+      //  nothing of web/'s tests: its three loops already sleep on every try without a port)
+      if (f === "web/test-port.mjs" || f === "web/test-port-devtools.mjs" || f.includes("/portable/")) continue;
+      let text;
+      try { text = readFileSync(join(root, f), "utf8"); } catch { continue; }
+      if (!text.includes("DevToolsActivePort")) continue;
+      text.split("\n").forEach((line, i) => {
+        if (line.includes("DevToolsActivePort") && /readFileSync|existsSync|statSync|readFile\(/.test(line)) own.push(`${f}:${i + 1}`);
+      });
+    }
+    check(own.length === 0, "no script polls DevToolsActivePort itself: every one uses devtoolsPort (#13262)", own);
   }
 } finally {
   rmSync(dir, { recursive: true, force: true });
