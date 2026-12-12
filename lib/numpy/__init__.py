@@ -1467,8 +1467,9 @@ class ufunc:
         else:
             if out is not None:
                 _out_cast(self.__name__, self._result_dtype(args), out, casting)
-                # (out's layout, which complex64 multiply's kernel follows as NumPy's loop does)
-                _np.out_hint(out[0] if isinstance(out, tuple) else out)
+            if out is not None or where is not True:
+                # (out's and the where= mask's layouts, which complex64 multiply's kernel follows as NumPy's loop does)
+                _np.out_hint(out[0] if isinstance(out, tuple) else out, None if where is True else asarray(where))
                 try:
                     r = self._apply(args)
                 finally:

@@ -2262,8 +2262,13 @@ const cmulFused32 = (ar: number, ai: number, br: number, bi: number): [number, n
 // 2^64+2^62 j is 3.1901472e38+1.7014118e38j (fused; rounded per operation, 2^128 would overflow). More dimensions:
 // fused where no stride is negative, inputs and output; else, a layout NumPy computes one way or the other, the
 // double formula rounded once, as before. The output is out= (or an in-place operator's array) where there is one,
-// its layout given by mulOutHint when the result is stored into it afterwards.
-let mulOutHint: NDArray | null = null;
+// its layout given by mulOutHint when the result is stored into it afterwards. A where= mask (mulMaskHint) is one
+// more 1-d operand of the loop, as NumPy's was observed (lengths 1 to 16, five input layouts, four masks, out=
+// fresh, forward and reversed): its stride (0 for a scalar mask) must also not be positive for the flip, and a
+// masked length-1 product is rounded per operation; so np.multiply(a[::-1], a[::-1], out=o[::-1], where=[True,
+// False, True]) for a of 1e19+1e19j gives 1.9999999e38j (the list mask is forward: no flip). With more dimensions the
+// mask changed nothing observed.
+let mulOutHint: NDArray | null = null, mulMaskHint: NDArray | null = null;
 function c64MultiplyKernel(a: NDArray, b: NDArray, res: NDArray, shape: number[]): CBin {
   const hint = mulOutHint;
   const out = hint !== null && hint.ndim === shape.length && hint.shape.every((v, i) => v === shape[i]) ? hint : res;
@@ -2272,9 +2277,11 @@ function c64MultiplyKernel(a: NDArray, b: NDArray, res: NDArray, shape: number[]
     const n = shape[0];
     // (n = 1: the strides as they are, NumPy's for a length-1 view too; else broadcast, 0 for a length-1 input)
     const st = (x: NDArray) => (x.ndim === 0 ? 0 : n === 1 ? x.strides[0] : bstrides(x, shape)[0]);
+    const m = mulMaskHint;
     let sa = st(a), sb = st(b), so = out.strides[0];
-    if (n >= 2 && sa <= 0 && sb <= 0 && so <= 0) [sa, sb, so] = [-sa, -sb, -so];
-    k = sa >= 0 && sb >= 0 && (n >= 2 || so >= 0) ? cmulFused32 : cmul32;
+    const sm = m === null ? 0 : st(m);
+    if (n >= 2 && sa <= 0 && sb <= 0 && so <= 0 && sm <= 0) [sa, sb, so] = [-sa, -sb, -so];
+    k = sa >= 0 && sb >= 0 && (n >= 2 || (so >= 0 && m === null)) ? cmulFused32 : cmul32;
   } else {
     const neg = (x: NDArray) => x.strides.some((s) => s < 0);
     k = !neg(a) && !neg(b) && !neg(out) ? cmulFused32 : null;
@@ -7781,9 +7788,11 @@ newBuiltinModule("_numpy", (m) => {
     const r = binary(op, x, y);
     return isArrayLike(x) || isArrayLike(y) ? r : pyScalarOf(r.dt, r.data, 0);
   });
-  // (the out= array a ufunc's result is stored into afterwards, or None: its layout chooses complex64 multiply's kernel)
-  fn("out_hint", (o: any) => {
+  // (the out= array a ufunc's result is stored into afterwards and its where= mask, or None: their layouts choose
+  // complex64 multiply's kernel)
+  fn("out_hint", (o: any, mask: any = null) => {
     mulOutHint = o instanceof NDArray ? o : null;
+    mulMaskHint = mask instanceof NDArray ? mask : null;
     return null;
   });
   fn("sum", (a: any, axis: any = null, keepdims: any = false, dtype: any = null, first: any = false, mask: any = null, start: any = null) => {

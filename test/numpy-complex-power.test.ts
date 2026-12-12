@@ -58,7 +58,8 @@ test("complex128 powers of a base near the largest double: finite and subnormal 
 // and nan+inf j for 1e20+1e20j); np.complex64(x, 2) keeps x's __complex__ value; a 0-d real array as the real part
 // gives the imaginary part +0 whatever imag's zero sign, so the phase of np.complex64(np.array(-1.), -0.) is +pi;
 // reversed inputs into a reversed out= (or in place) are read forward, fused: at length 3 each part differs from the
-// per-operation rounding, and 2^64+2^62 j squared stays finite; a 0-d object array's complex element is kept
+// per-operation rounding, and 2^64+2^62 j squared stays finite; a 0-d object array's complex element is kept; with a
+// forward where= mask they are not flipped (per operation: no real part 2.8e30)
 test("complex64 reversed products, a __complex__ real part and a 0-d array's zero sign, as NumPy 2.5.1", () => {
   const code =
     "import cmath, warnings\nimport numpy as np\nwarnings.simplefilter(\"ignore\")\nclass X:\n    def __complex__(self): return 3+4j\n    def __float__(self): return 3.0\n" +
@@ -69,7 +70,9 @@ test("complex64 reversed products, a __complex__ real part and a 0-d array's zer
     "o = np.empty(3, np.complex64)\nnp.multiply(a[::-1], b[::-1], out=o[::-1])\nprint([repr(complex(v)) for v in o])\n" +
     "x = np.full(3, complex(2**64, 2**62), dtype=np.complex64)\nprint(repr(np.multiply(x[::-1], x[::-1], out=np.empty_like(x)[::-1])[0]))\n" +
     "y = x.copy()\nyv = y[::-1]\nyv *= x[::-1]\nprint(repr(y[0]))\n" +
-    "print(repr(np.complex64(np.array(np.complex64(3+4j), dtype=object), 2)))\n";
+    "print(repr(np.complex64(np.array(np.complex64(3+4j), dtype=object), 2)))\n" +
+    "w = np.full(3, 1e19+1e19j, dtype=np.complex64)\nwo = np.zeros_like(w)\nnp.multiply(w[::-1], w[::-1], out=wo[::-1], where=[True, False, True])\n" +
+    "print(repr(wo[0]), repr(float(wo[0].real)), repr(float(wo[0].imag)))\n";
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
   assert.deepEqual(out.trimEnd().split("\n"), [
     "np.complex64(2e+38j) 0.0 1.9999999360571385e+38",
@@ -80,5 +83,6 @@ test("complex64 reversed products, a __complex__ real part and a 0-d array's zer
     "np.complex64(3.1901472e+38+1.7014118e+38j)",
     "np.complex64(3.1901472e+38+1.7014118e+38j)",
     "np.complex64(3+6j)",
+    "np.complex64(2e+38j) 0.0 1.9999999360571385e+38",
   ]);
 });

@@ -236,3 +236,26 @@ for e in (0.0, -0.0, -1.0, np.complex64(complex(0.0, -0.0)), np.complex64(comple
             except Exception as err:
                 row.append(type(err).__name__)
     print("object signs", type(e).__name__, " ".join(row))
+
+# complex64 multiply with a where= mask, 1-d: the mask's stride counts with the operands' (a list mask is forward, so
+# reversed inputs into a reversed out= are not flipped), and a masked length-1 product is rounded per operation
+wa = np.full(3, 1e19 + 1e19j, dtype=np.complex64)
+wo = np.zeros_like(wa)
+np.multiply(wa[::-1], wa[::-1], out=wo[::-1], where=[True, False, True])
+print("where witness", repr(wo[0]), repr(float(wo[0].real)), repr(wo))
+for n in (1, 2, 3, 6, 16):
+    A = (rng.standard_normal(3 * n) * 10 ** rng.uniform(-20, 20, 3 * n) + 1j * rng.standard_normal(3 * n) * 10 ** rng.uniform(-20, 20, 3 * n)).astype(np.complex64)
+    B = (rng.standard_normal(3 * n) * 10 ** rng.uniform(-20, 20, 3 * n) + 1j * rng.standard_normal(3 * n) * 10 ** rng.uniform(-20, 20, 3 * n)).astype(np.complex64)
+    row = []
+    for p, q in ((A[:n], B[:n]), (A[::-1][:n], B[::-1][:n]), (A[::-1][:n], B[:n]), (A[::-1][:n], np.array(B[0]))):
+        for m in (np.arange(n) % 2 == 0, (np.arange(2 * n) % 2 == 0)[::-1][:n], np.True_):
+            for k in ("none", "f", "r"):
+                O = np.zeros(2 * n, np.complex64)
+                if k == "none":
+                    r = np.multiply(p, q, where=m)
+                    r = np.where(np.broadcast_to(m, (n,)), r, 0)
+                else:
+                    r = {"f": O[:n], "r": O[::-1][:n]}[k]
+                    np.multiply(p, q, out=r, where=m)
+                row.append(nd(r))
+    print("where layout", n, row)
