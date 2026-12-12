@@ -53,3 +53,9 @@ f(FALSE,stop("unused"),3L)
 #-- tryCatch-reordered-handler
 tryCatch(error=function(e)conditionMessage(e),expr=stop("boom"))
 tryCatch(expr=stop("boom"),error=function(e)conditionMessage(e))
+#-- mapply-empty-result-names
+f <- function(x, y) x
+print(mapply(f, "A", integer())); print(mapply(f, c("A", "B"), integer())); print(mapply(f, character(), integer()))
+print(mapply(f, integer(), "A")); print(mapply(f, 1, integer())); print(mapply(f, "A", integer(), USE.NAMES = FALSE))
+print(Map(f, "A", integer())); print(mapply(f, "A", integer(), SIMPLIFY = FALSE)); print(Map(f, character(), integer()))
+print(names(mapply(f, c("A", "B"), integer()))); print(mapply(f, c(a = 1)[0], integer()))

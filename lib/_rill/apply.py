@@ -215,11 +215,21 @@ def _multi(sess, call, args, map_only):
     if not isinstance(more, RList):
         raise RError("argument 'MoreArgs' of 'mapply' is not a list or pairlist", call)
     if not sizes or not min(sizes):
-        if "USE.NAMES" in vals:
-            _condition((yield from _force(vals["USE.NAMES"], call)), call)
+        use_names = map_only or "USE.NAMES" not in vals or _condition((yield from _force(vals["USE.NAMES"], call)), call)
+        named = False
+        if use_names and vectors:
+            # (an empty result is named as R 4.5.3 names it: after a character first argument without names, named
+            # list() whatever its length; after one with names, R's own names<- fails before SIMPLIFY is forced,
+            # which isn't fitted)
+            first = vectors[0][1]
+            given = names_of(first)
+            if given is not None and len(given):
+                raise NotSupported("%s() of an empty result whose first argument has names" % name)
+            named = given is not None or (isinstance(first, RVector) and first.type == "character" and not
+                                          (first.attrs and "class" in first.attrs))
         if "SIMPLIFY" in vals:
             yield from _force(vals["SIMPLIFY"], call)
-        return RList([])
+        return RList([], _names(chr_([]))) if named else RList([])
     n = max(sizes)
     if any(n % k for k in sizes):
         sess.warn("longer argument not a multiple of length of shorter", call)
