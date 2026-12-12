@@ -267,7 +267,7 @@ function session(opts = {}) {
   }
 }
 // A change is decided on the project as it is now, not a cached listing: a file made at a name just found missing is
-// removed, and a create there is refused as existing (fleet2's review of #12231)
+// removed, and a create there is refused as existing (a semantics review of #12231)
 {
   const s = session();
   s.fs.put("/course/hw1/g.txt", "g");
