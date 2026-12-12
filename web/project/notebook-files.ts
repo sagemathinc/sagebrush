@@ -21,7 +21,7 @@ export function projectFiles(): FileSync | null {
 }
 
 export interface ProjectAttach {
-  /** a message from the worker: true if it was a file request (then served) */
+  /** a message from the worker: true if it was a file request (then served) or a read's bytes taken */
   take(m: any): boolean;
   /** every pending write pushed (a cell's end) */
   settle(): Promise<void>;
@@ -60,6 +60,9 @@ export function attachProjectFiles(
   let stops = 0;
   const inFlight = new Map<number, number>();
   let reqN = 0;
+  // (the last read whose bytes went to the worker: counted as read by Python when the worker says it has them, under
+  // the request's own id, with no Stop since the request came (audit B2035).  The worker asks one at a time)
+  let taking: { rid: number; at: number; taken: () => void } | null = null;
   const stopped = () => [...inFlight.values()].some((at) => at < stops);
   const guard = <A extends unknown[], R>(f: (...a: A) => Promise<R>) => (...a: A): Promise<R> =>
     stopped() ? Promise.reject(new FileSyncError("CANCELLED", "stopped")) : f(...a);
@@ -83,8 +86,9 @@ export function attachProjectFiles(
   // request's buffer (a plain worker's), or posted back by its id to the runner's frame, which holds the buffer
   async function serve(m: any) {
     let status: number, bytes: Uint8Array;
-    const id = ++reqN;
+    const id = ++reqN, at = stops;
     inFlight.set(id, stops);
+    taking = null;
     try {
       const q = m.fileReq;
       let r: any = await h.handler({ op: q?.op, args: q?.args, ...(typeof q?.length === "number" ? { length: q.length } : {}) });
@@ -95,7 +99,10 @@ export function attachProjectFiles(
         r = await r.admit(m.body);
       }
       if ("error" in r) [status, bytes] = [RELAY_STATUS.ERROR, enc(r.error)];
-      else if ("bytes" in r) [status, bytes] = [RELAY_STATUS.BYTES, r.bytes];
+      else if ("bytes" in r) {
+        [status, bytes] = [RELAY_STATUS.BYTES, r.bytes];
+        if (r.taken && Number.isSafeInteger(m.rid)) taking = { rid: m.rid, at, taken: r.taken };
+      }
       else [status, bytes] = [RELAY_STATUS.JSON, enc(r.json)];
     } catch {
       // (a request not in its exact shape: refused, never served)
@@ -103,11 +110,21 @@ export function attachProjectFiles(
     } finally {
       inFlight.delete(id);
     }
-    if (m.buffer instanceof SharedArrayBuffer) writeAnswer(m.buffer, status, bytes);
-    else if (Number.isSafeInteger(m.fileId)) w.postMessage({ fileAns: m.fileId, status, bytes });
+    if (m.buffer instanceof SharedArrayBuffer) {
+      // (an answer not written as given (too large for its room, or the request already over): nothing to be taken)
+      if (!writeAnswer(m.buffer, status, bytes)) taking = null;
+    } else if (Number.isSafeInteger(m.fileId)) w.postMessage({ fileAns: m.fileId, status, bytes });
   }
   return {
     take(m: any) {
+      if (m && m.fileTaken !== undefined) {
+        const t = taking;
+        if (t && t.rid === m.fileTaken && t.at === stops) {
+          taking = null;
+          t.taken();
+        }
+        return true;
+      }
       if (!m || m.fileReq === undefined) return false;
       void serve(m);
       return true;

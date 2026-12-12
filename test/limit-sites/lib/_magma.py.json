@@ -365,7 +365,7 @@
  },
  "lib/_magma.py :: _collect_max :: limit = _capacity.heap_figure() #0": {
   "class": "2",
-  "owner": "python (@sagebrush-python)"
+  "owner": "python"
  },
  "lib/_magma.py :: _collect_max :: return min(10 ** 6, limit // 2048, max(0, limit - used) // _COLLECT_COST), (None if raw is None else int(raw)) #0": {
   "class": "1+2",

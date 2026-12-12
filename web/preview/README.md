@@ -82,14 +82,18 @@ requires an explicit allowlist change here. The script sets
 `SAGEBRUSH_PREVIEW_HOST=<name>.sagebrush.cloud` itself. Names match
 `^[a-z0-9][a-z0-9-]{0,40}$`.
 
-The manager creates `~/.local/share/sagebrush/preview-secrets.json` later with mode
-600, owned by the user, containing exactly these JSON field names:
-`accountId`, `accessKeyId`, `secretAccessKey`. Values are the Cloudflare account's
-32-hex ID and an R2 S3 API key pair (32-hex access ID, 64-hex secret). Grant this key
-object read/write access to **only** `sagebrush-preview`; do not use an account API
-or production storage key. It is intentionally absent from the repo and packet.
-The publisher opens only that credential path, refuses symlinks/special files,
-checks ownership and permissions, and reads it only after the build has finished.
+The credential is a CoCalc project secret named `sagebrush-preview`, which CoCalc
+mounts at `/var/run/secrets/cocalc/sagebrush-preview` (owned by the user, mode
+400). Its value is `KEY=value` lines; the publisher reads exactly three:
+`access_key_id` (32 hex), `secret_access_key` (64 hex) and `s3_endpoint`
+(`https://<32-hex account id>.r2.cloudflarestorage.com`, which gives the account id).
+Any other line (a Cloudflare API token, say) is skipped and its value never kept; it
+isn't needed here, so it's best left out of the secret. A key given twice is refused.
+Grant this key object read/write access to **only** `sagebrush-preview`; do not use an
+account API or production storage key. It is intentionally absent from the repo and packet.
+The publisher (`scripts/preview/credentials.mjs`) opens only that path, refuses
+symlinks/special files, checks ownership and permissions (400 or 600, nobody else),
+and reads it only after the build has finished.
 No AWS/Cloudflare CLI profiles, broader account login or environment credential
 fallback is used. It never logs the file, request authorization, S3 response
 bodies or raw fetch/JSON errors.

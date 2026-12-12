@@ -151,6 +151,24 @@ test("every census-vocabulary refusal site is registered with a class and owner;
   assert.ok(Number.isInteger(got.active_baseline) && got.active_baseline >= 0, String(got.active_baseline));
 });
 
+// (an entry's owner names the lane or area, "python", "Sage kernel": never an agent's handle, with its @ or without,
+// since the train builder refuses public lines that name agents; the census counts one invalid, and --register refuses
+// it before writing anything)
+test("the limit-sites registry's owners name a lane, never an agent's handle; --register refuses a handle", () => {
+  const r = spawnSync("python3", ["-c", "import json, sys; sys.path.insert(0, sys.argv[1]); import limit_sites; print(json.dumps(sorted({v['owner'] for v in limit_sites.load().values()})))", TEST], { encoding: "utf8", maxBuffer: 64 << 20 });
+  assert.equal(r.status, 0, r.stderr);
+  const owners: string[] = JSON.parse(r.stdout);
+  assert.ok(owners.length > 10, String(owners.length));
+  assert.deepEqual(owners.filter((o) => o.includes("@") || /^sagebrush-[a-z0-9-]+$/.test(o.trim())), []);
+  // (a handle built here, so that this file's own lines name no agent)
+  const handle = ["sagebrush", "python"].join("-");
+  for (const owner of [`python (@${handle})`, handle]) {
+    const reg = spawnSync("python3", [TEST + "limit_sites.py", "--register", "none", owner, "--key", "not a site"], { encoding: "utf8" });
+    assert.equal(reg.status, 2, owner);
+    assert.match(reg.stdout, /never an agent's handle/, owner);
+  }
+});
+
 // The baseline sweep (plan-limit-sites-sweep-r3): its manifest is the one
 // rebuilt from the commit it names (that commit's files, registry and
 // baseline, whatever the working tree holds), and its tooling's fixture

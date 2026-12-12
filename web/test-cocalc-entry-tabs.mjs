@@ -56,7 +56,7 @@ const SEAM = `(() => {
   //  receiver, that it was heard)
   const post = BroadcastChannel.prototype.postMessage;
   BroadcastChannel.prototype.postMessage = function (m) {
-    if (m?.kind === "signed-out") sessionStorage.setItem("test-record-at-post", String(localStorage.getItem("sb-cocalc-signed-out:" + project)));
+    if (m?.kind === "signed-out") sessionStorage.setItem("test-record-at-post", String(localStorage.getItem("sb-cocalc-signed-out:" + project + ":11111111-1111-4111-8111-111111111111")));
     return post.call(this, m);
   };
   new BroadcastChannel("sb-cocalc:" + project).onmessage = (e) => { if (e.data?.kind === "signed-out") sessionStorage.setItem("test-heard", "1"); };
@@ -102,7 +102,7 @@ async function openTab(project) {
   return { ev, send, until, events, click, status, reloaded, empty, id: t.id, close: async () => { try { ws.close(); await fetch(`http://127.0.0.1:${cdp}/json/close/${t.id}`); } catch {} } };
 }
 const STATUS = "document.querySelector('.sb-trust-status')?.textContent ?? ''";
-const RECORD = (p) => `localStorage.getItem("sb-cocalc-signed-out:${p}")`;
+const RECORD = (p) => `localStorage.getItem("sb-cocalc-signed-out:${p}:11111111-1111-4111-8111-111111111111")`;
 
 try {
   at = "starting Chrome";
