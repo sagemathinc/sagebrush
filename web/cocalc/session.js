@@ -86,11 +86,13 @@ export function makeVerifier(c = globalThis.crypto) {
 /**
  * Lands the page and opens its session. o: { hub (cocalc.ai's origin), location, history, storage (sessionStorage),
  * fetch, channel (name -> a BroadcastChannel), connect ({host, token: () => string, projectId}) -> the service's
- * methods and close(), openWindow (url -> a window or null), now (ms), setTimer/clearTimer, crypto, shared (this
+ * methods and close(), openWindow (url -> a window or null), now (ms), elapsed (a monotonic clock in ms, for the calls'
+ * deadlines: the wall clock can be stepped; default performance.now), setTimer/clearTimer, crypto, shared (this
  * origin's storage shared by its tabs, localStorage: where a sign-out is recorded for tabs that missed it; optional) }.
  */
 export async function openSession(o) {
   const now = o.now ?? (() => Date.now());
+  const elapsed = o.elapsed ?? (() => globalThis.performance?.now?.() ?? Date.now());
   const setTimer = o.setTimer ?? ((f, ms) => setTimeout(f, ms));
   const clearTimer = o.clearTimer ?? ((t) => clearTimeout(t));
   const hub = o.hub ?? "https://cocalc.ai";
@@ -225,6 +227,10 @@ export async function openSession(o) {
       let r;
       try { r = await post("/api/sagebrush/renew", {}, cur.token); } catch (e) {
         if (e.reason === "SAGEBRUSH_OFF") pausedUntil = now() + KILL_SWITCH_RETRY_MS;
+        // (a refusal for a renew begun before a sign-out or a re-auth is dropped too: an old sid's SID_DEAD must not
+        //  lapse the session the re-auth began, #6017)
+        // (its retry delay, a 429's retry_after_ms say, still holds: kept as retryMs, the refusal itself as `refusal`)
+        if (!live(g)) throw fault("AUTH_LAPSED", "superseded", { superseded: true, retryMs: e.retryMs, refusal: e });
         throw e;
       }
       if (!live(g)) throw fault("AUTH_LAPSED", "superseded", { superseded: true });
@@ -239,6 +245,9 @@ export async function openSession(o) {
     if (signedOut || lapsed || outElsewhere()) return;
     const g = gen;
     try { await refresh(); } catch (e) {
+      // (the renew joined was begun before a re-auth and dropped when it landed: renew again for the current session,
+      //  so the schedule doesn't stop, #6134)
+      if (e.superseded && live(g) && !lapsed) { if (timer) clearTimer(timer); timer = setTimer(renewNow, e.retryMs ?? 0); return; }
       if (e.superseded || !live(g) || lapsed) return;
       if (needsPerson(e)) return lapse(lapseReasonOf(e));
       // (no answer, rate-limited, moving or switched off: try again later)
@@ -260,6 +269,9 @@ export async function openSession(o) {
   const call = (name, args) => {
     // (past the deadline nothing more is sent: a retry after it could still act, an unlink after the caller saw OFFLINE)
     let over = false;
+    // (by a monotonic clock too, not the wall clock, which can be stepped: a timer that fires late mustn't let a renew
+    //  or retry out after the deadline)
+    const deadline = elapsed() + CALL_TIMEOUT_MS, past = () => over || elapsed() >= deadline;
     return bounded((async () => {
     const g = gen;
     try {
@@ -267,9 +279,18 @@ export async function openSession(o) {
       try { return await attempt(name, args); } catch (e) {
         if (!RETRIED.has(e.reason)) throw e;
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out"); // (no renew after a sign-out)
-        await refresh();
+        try { await refresh(); } catch (e2) {
+          // (the renew this call joined was begun before a re-auth and dropped when it landed: one renew for the current
+          //  session, within the deadline, #6134)
+          if (!e2.superseded || !live(g) || past()) throw e2;
+          // (the old renew was refused with a retry delay (rate-limited): that refusal, not another renew at once)
+          if (e2.retryMs != null) throw e2.refusal;
+          // (not for a session lapsed or signed out meanwhile, here or in another tab: refused as attempt() refuses)
+          if (signedOut || lapsed || outElsewhere()) throw fault("AUTH_LAPSED", undefined, { reason: lapseReason });
+          await refresh();
+        }
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out");
-        if (over) throw fault("OFFLINE", "past the call's deadline");
+        if (past()) throw fault("OFFLINE", "past the call's deadline");
         if (connN === n) connectNow(); // (the renew kept the host: a fresh connection all the same)
         try { return await attempt(name, args); } catch (e2) {
           if (!RETRIED.has(e2.reason)) throw e2;
@@ -278,8 +299,8 @@ export async function openSession(o) {
       }
     } catch (e) {
       if (live(g) && needsPerson(e) && !e.superseded) lapse(lapseReasonOf(e));
-      // (a renew dropped because a re-auth or sign-out came first: signed out, AUTH_LAPSED; re-authenticated, the caller
-      //  may simply call again)
+      // (a renew dropped because a re-auth or sign-out came first, for a call begun before it: signed out, AUTH_LAPSED;
+      //  re-authenticated, the caller may simply call again)
       if (e.superseded) throw signedOut ? fault("AUTH_LAPSED", "signed out") : fault("OFFLINE", "the session was renewed meanwhile: call again");
       throw e;
     }
