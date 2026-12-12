@@ -10,10 +10,13 @@ function save(key: string, value: string) {
 // Drop a step quickly, but require sustained headroom before trying a step up.
 // Auto also goes flat (Low's flat colours and no glow) when even the lowest resolution stays under 30 fps for 3 s,
 // and leaves flat only after 6 s at 55 fps or more, so it never flips back and forth. `changed` hears each switch.
+// (mean frame times, in ms, at 55 and 30 fps; 55's with a hair to spare, as frame times are differences of
+//  rounded clock readings, so a steady 55 fps can average a few ulps over 1000/55)
+const FPS55 = 1000 / 55 + 1e-6, FPS30 = 1000 / 30;
 export function qualityControl(select: HTMLSelectElement, renderer, changed: () => void = () => {}) {
   const saved = read("quality");
   select.value = saved === "high" || saved === "low" ? saved : "auto";
-  let level = 2, elapsed = 0, frames = 0, stable = 0, slow = 0, flat = false;
+  let level = 2, elapsed = 0, frames = 0, stable = 0, headroom = 0, slow = 0, flat = false;
   const autoOption = select.querySelector<HTMLOptionElement>('option[value="auto"]');
   function setFlat(on: boolean) {
     if (flat === on) return;
@@ -22,7 +25,7 @@ export function qualityControl(select: HTMLSelectElement, renderer, changed: () 
     changed();
   }
   function apply() {
-    elapsed = frames = stable = 0;
+    elapsed = frames = stable = headroom = 0;
     const ratio = Math.min(devicePixelRatio, [0.7, 1, 1.4, 2][level]);
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
   }
@@ -40,10 +43,13 @@ export function qualityControl(select: HTMLSelectElement, renderer, changed: () 
     elapsed += ms;
     if (elapsed < 750) return;
     const mean = elapsed / frames;
+    // (stable: room to raise the resolution (above ~58 fps); headroom: 55 fps or better, enough to bring patterns
+    //  back; slow: under 30 fps at the lowest resolution, which goes flat after 3 s)
     stable = mean < 17.1 ? stable + elapsed : 0;
-    slow = level === 0 && mean > 33.4 ? slow + elapsed : 0;
-    if (!flat && slow >= 3000) { setFlat(true); stable = 0; }
-    else if (flat && stable > 6000) { setFlat(false); stable = 0; }
+    headroom = mean <= FPS55 ? headroom + elapsed : 0;
+    slow = level === 0 && mean > FPS30 ? slow + elapsed : 0;
+    if (!flat && slow >= 3000) { setFlat(true); stable = headroom = 0; }
+    else if (flat && headroom > 6000) { setFlat(false); stable = headroom = 0; }
     else if (mean > 18 && level > 0) { level--; apply(); }
     else if (!flat && stable > 6000 && level < 2 && renderer.getPixelRatio() < devicePixelRatio) { level++; apply(); }
     elapsed = frames = 0;

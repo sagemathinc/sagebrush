@@ -31,12 +31,12 @@ ws.addEventListener("message", (e) => {
   if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description?.slice(0, 300) ?? m.params.exceptionDetails.text);
 });
 const send = (method, params = {}, ms = 30000) => Promise.race([new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); }), sleep(ms).then(() => ({ timeout: method }))]);
-const ev = async (expr) => { const r = await send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails).slice(0, 400)); return r.result?.result?.value; };
+const ev = async (expr, ms) => { const r = await send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true }, ms); if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails).slice(0, 400)); return r.result?.result?.value; };
 const until = async (expr, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; ) { if (await ev(expr).catch(() => false)) return true; await sleep(150); } return false; };
 const key = async (k, down = true, extra = {}) => send("Input.dispatchKeyEvent", { type: down ? "keyDown" : "keyUp", key: k, ...extra });
 await send("Runtime.enable");
 await send("Page.enable");
-setTimeout(() => { console.log("FAIL timed out"); process.exit(1); }, 120_000).unref();
+setTimeout(() => { console.log("FAIL timed out"); process.exit(1); }, 240_000).unref();
 await send("Emulation.setDeviceMetricsOverride", { width: 1000, height: 640, deviceScaleFactor: 1, mobile: false });
 await send("Page.addScriptToEvaluateOnNewDocument", { source: `
   // Count voices without substituting for sound generation or playback.
@@ -47,9 +47,15 @@ await send("Page.addScriptToEvaluateOnNewDocument", { source: `
     voices.push(voice);
     return voice;
   };
-  // Give the renderer reproducible intervals for the quality and easing checks.
+  // Give the renderer reproducible intervals for the quality and easing checks: while window.clockStep is set, the
+  // clock advances by exactly that once per browser frame, before any callback of that frame sees it (every callback
+  // of one frame gets the same timestamp t), so each frame's gap is exactly the step, whichever callback runs first.
   const raf = requestAnimationFrame.bind(window);
-  window.requestAnimationFrame = f => raf(t => f(window.clock ?? t));
+  let lastT = null;
+  window.requestAnimationFrame = f => raf(t => {
+    if (window.clockStep && t !== lastT) { lastT = t; window.clock = (window.clock ?? t) + window.clockStep; window.clockFrames--; }
+    f(window.clock ?? t);
+  });
 ` });
 const sound = 'document.querySelector(\'[data-c="sound"]\')', quality = 'document.querySelector(\'[data-c="quality"]\')';
 const width = 'document.querySelector("canvas").width';
@@ -59,14 +65,14 @@ async function open() {
   await ev(`window.sign = () => space3d.objects[0].children[0], window.scene = () => space3d.objects[0].parent, true`);
 }
 const frames = (count, ms) => ev(`new Promise(resolve => {
-  let n = ${count};
-  function step() {
-    if (!n--) return resolve(true);
-    window.clock = (window.clock ?? performance.now()) + ${ms};
-    requestAnimationFrame(step);
-  }
-  step();
-})`);
+  window.clockFrames = ${count};
+  window.clockStep = ${ms};
+  (function wait() {
+    if (window.clockFrames > 0) return requestAnimationFrame(wait);
+    window.clockStep = 0;
+    resolve(true);
+  })();
+})`, Math.max(30000, count * 250)); // (each step waits for a real frame, which is slow in headless Chromium)
 const choose = (mode) => ev(`${quality}.value = "${mode}", ${quality}.dispatchEvent(new Event("change"))`);
 await open();
 ok(await ev(`${quality}.value === "auto" && ${sound}.getAttribute("aria-pressed") === "false" && !voices.length`), "Auto, silent by default");
@@ -84,6 +90,16 @@ ok(await ev(`${quality}.value === "auto" && ${autoLabel} === "Auto (low)" && !${
 ok(await ev(`document.querySelector('[data-c="fps"]').textContent.includes("Auto (low)")`), "the frame meter names the mode");
 await frames(520, 16);
 ok(await ev(`${autoLabel} === "Auto" && ${autoLow}.hidden`), "6 s at 55+ fps restores the patterns");
+// (the thresholds themselves, at their edges: 10 s at 10 fps goes flat and 7 s at 55 fps brings the patterns back;
+//  just over 30 fps (30.1) stays, and 29.9 fps at the lowest resolution goes flat)
+await frames(100, 100);
+ok(await ev(`${autoLabel} === "Auto (low)"`), "10 s at 10 fps goes flat");
+await frames(385, 1000 / 55);
+ok(await ev(`${autoLabel} === "Auto" && ${autoLow}.hidden`), "7 s at 55 fps restores the patterns", await ev(autoLabel));
+await frames(150, 1000 / 30.1);
+ok(await ev(`${autoLabel} === "Auto"`), "5 s at 30.1 fps stays with patterns", await ev(autoLabel));
+await frames(150, 1000 / 29.9);
+ok(await ev(`${autoLabel} === "Auto (low)"`), "5 s at 29.9 fps at the lowest resolution goes flat", await ev(autoLabel));
 await choose("high");
 ok(await ev(`${width} === 1000`), "High restores native resolution");
 await choose("low");
