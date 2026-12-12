@@ -70,6 +70,16 @@
    "reason": "raw vectors, refused before any argument runs; deferred by A1.2's scope (A1.6)",
    "sha256": "b8379960d0c5edf057ff9128fc00ef2d906363154f85b7e4cdf81d15752407bf"
   },
+  "rill-tests/access/test_5.R#drop-factor-duplicate-unforced-effect": {
+   "class": "not-implemented",
+   "reason": "x[...] with a repeated drop = that is not a constant (a factor's [ forces neither, a vector's both; x's class is known only once x runs), refused first (C)",
+   "sha256": "8deeb9a1a2572086a1144a95f7e37fbdcf3032e128e61c8c63bb780b57b5e6dd"
+  },
+  "rill-tests/access/test_5.R#drop-factor-duplicate-unforced-error": {
+   "class": "not-implemented",
+   "reason": "x[...] with a repeated drop = that is not a constant (a factor's [ forces neither, a vector's both; x's class is known only once x runs), refused first (C)",
+   "sha256": "8deeb9a1a2572086a1144a95f7e37fbdcf3032e128e61c8c63bb780b57b5e6dd"
+  },
   "rill-tests/args/test_1.R#options-old-visible": {
    "class": "not-implemented",
    "reason": "lists: options()'s value printed (A1.6)",
