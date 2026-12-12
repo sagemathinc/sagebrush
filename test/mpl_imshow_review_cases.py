@@ -225,3 +225,21 @@ case("r4 three populated joining, x", r4_three("x"))
 case("r4 three populated joining, y", r4_three("y"))
 case("r4 three populated joining, a read between", r4_three("x", "a"))
 case("r4 three populated joining, c read before", r4_three("x", "a and c"))
+# ---- round 5: an empty Axes joining after an image on a sharer keeps the image's view (a view set since a join settled
+# one is not dropped as settled)
+def r5_image_then_empty(axis, ext):
+    def f():
+        fig = plt.figure(); a = fig.add_subplot(3, 1, 1); a.plot([0, 1, 2, 3], [0, 1, 2, 3])
+        kw = {"share" + axis: a}
+        b = fig.add_subplot(3, 1, 2, **kw)
+        if ext:
+            b.imshow([[0, 1], [1, 0]], extent=ext)
+        else:
+            b.imshow([[0, 1], [1, 0]])
+        c = fig.add_subplot(3, 1, 3, **kw)
+        g = (lambda ax: ax.get_xlim()) if axis == "x" else (lambda ax: ax.get_ylim())
+        return r(g(a)), r(g(b)), r(g(c))
+    return f
+for axis in ("x", "y"):
+    for ext in (None, (0, 2, 0, 2)):
+        case("r5 image then an empty sharer, %s %s" % (axis, ext), r5_image_then_empty(axis, ext))

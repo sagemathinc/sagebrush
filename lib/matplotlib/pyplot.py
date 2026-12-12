@@ -2006,7 +2006,9 @@ class Axes:
         # over them all, as matplotlib's get_xlim of a stale shared view; the views earlier joins settled go)
         if other._pending(a):
             for g in other._group(a):
-                if g._opts.pop("_" + a + "view_settled", None):
+                # (only a view still the one a join settled: one set since (an image's, a limit's) stays)
+                settled_view = g._opts.pop("_" + a + "view_settled", None)
+                if settled_view is not None and g._opts.get("_" + a + "view") == settled_view:
                     g._opts.pop("_" + a + "view", None)
         settled = other._xlim() if a == "x" else other._ylim()
         if other._opts.get(a + "min") is None and other._opts.get(a + "max") is None:
@@ -2016,7 +2018,7 @@ class Axes:
                 if g is self or (g._opts.get("_" + a + "view") is None and g._opts.get(a + "min") is None
                                  and g._opts.get(a + "max") is None):
                     g._opts["_" + a + "view"] = (min(settled), max(settled))
-                    g._opts["_" + a + "view_settled"] = True
+                    g._opts["_" + a + "view_settled"] = (min(settled), max(settled))
                     g._opts.pop("_" + a + "view_auto", None)
 
     def _shared_from_lims(self, a, other):
