@@ -414,23 +414,32 @@ def _no_linpack(a, call, method=True):
         raise _method_error(msg, call) if method else RError(msg, call)
 
 
-def _first_zero_pivot(data, n):
-    """LAPACK's partial-pivoting LU (each column's pivot the first of largest magnitude): the first column whose
-    pivot is exactly 0 (1-based), or 0 when none is (the case for which a solver refused)."""
-    a = [[float(data[j * n + i]) for j in range(n)] for i in range(n)]
-    first = 0
-    for j in range(n):
-        p = max(range(j, n), key=lambda i: (abs(a[i][j]), -i))
-        if a[p][j] == 0:
-            first = first or j + 1
-            continue
-        a[j], a[p] = a[p], a[j]
-        for i in range(j + 1, n):
-            f = a[i][j] / a[j][j]
-            if f:
-                for k in range(j + 1, n):
-                    a[i][k] -= f * a[j][k]
-    return first
+def _first_zero_pivot(data, n, a=None):
+    """LAPACK's partial-pivoting LU (each column's pivot the first of largest magnitude, the column below it scaled
+    by the pivot's reciprocal, as dgetrf2 and _lapack_lu: R's solve(matrix(c(5, 3, 1, 0.6000000000000001), 2)) is
+    exactly singular at U[2,2], 3 * (1 / 5) cancelling where 3 / 5 doesn't, #6716): the first column whose pivot
+    is exactly 0 (1-based), or 0 when none is.  The engine's unblocked elimination (lu_factors, stopping at the
+    first zero pivot): the same pivots, scaling and row updates, natively.  From LU_ND_MIN rows engine/nd's blocked
+    LU, several times faster, comes first (#11119's review: the unblocked one on every system cost about 1 s at
+    1024 rows): it rounds within about n eps times the growth of the unblocked one, so where that has an exact
+    zero, this has a pivot of about n eps times U's largest entry; only one within 1e-8 of it (or a NaN or Inf in
+    U) is looked at exactly.  Below LU_ND_MIN the blocked call is the unblocked elimination itself.  (a: the data
+    as an array, when the caller has it already.)"""
+    import math
+    import _nplinalg
+    import _numpy
+    a = _array(data, n, n) if a is None else a
+    big = float(_numpy.amax(abs(a)))
+    # (the screen on a scaled by a power of 2 to a largest entry in [1, 2): U's largest entry is then the largest of
+    # the factors, L's multipliers being at most 1)
+    s = a * 2.0 ** (1 - math.frexp(big)[1]) if 0 < big < float("inf") else a
+    lu, _, _, info, blocked = _nplinalg.lu_factors(s, False, True, True, False)
+    if blocked:
+        big = float(_numpy.amax(abs(lu)))
+        if all(abs(lu.item(i, i)) > 1e-8 * big for i in range(n)):
+            return 0
+        info = _nplinalg.lu_factors(a, False, False, True, True)[3]
+    return max(0, int(info))
 
 
 def _norm1(data, n):
@@ -470,33 +479,63 @@ def solve(sess, call, args):
         if any(e is None or e != e or e in (float("inf"), float("-inf")) for e in b.data):
             raise NotSupported("solve() with NA, NaN or Inf in b")
     m = n if b is None else (dims(b) or (len(b.data), 1))[1]
+    exact = "Lapack routine dgesv: system is exactly singular: U[%d,%d] = 0"
+
+    arrays = []
+
+    def a_array():
+        # (a as an array, made once: the zero-pivot check, the inverse and the solve share it)
+        if not arrays:
+            arrays.append(_array(data, n, n))
+        return arrays[0]
+
+    def lapack_lu():
+        # (R's dgesv refuses an exactly singular system before tol or b is looked at: a zero on the diagonal of
+        # LAPACK's LU, the first one named, where the engine's LU may not meet it, #6716; past _DGECON_MAX, R's
+        # blocked LU, whose updates round as the unblocked one's, by _first_zero_pivot at every size)
+        lu = _lapack_lu(data, n) if n <= _DGECON_MAX else None
+        k = next((j + 1 for j in range(n) if lu[j][j] == 0), 0) if lu is not None else _first_zero_pivot(data, n, a_array())
+        if k:
+            raise _method_error(exact % (k, k), call)
+        return lu
+
+    def engine_singular(lu, estimate, anorm):
+        # (the engine's LU, dividing by its pivots, met a zero that LAPACK's, scaling by their reciprocals,
+        # doesn't: R 4.3.3 on LAPACK 3.12 refuses solve(matrix(c(5, 7, 3, 4.2), 2)) with its estimate, and
+        # solves it with tol = 0, which is refused here)
+        if tol > 0 and estimate:
+            rcond = _dgecon(lu, n, anorm)
+            if rcond < tol:
+                raise _method_error("system is computationally singular: reciprocal condition number = %g" % rcond,
+                                    call)
+        raise NotSupported("solve() of a nearly singular matrix whose zero pivot LAPACK's LU doesn't meet")
+
     if tol <= 0 and b is not None:
         # (no reciprocal condition number is below a tol of 0 or less, so R checks only for an exactly singular
         # system: engine/nd's solve alone, with no inverse; the result, a and b as arrays)
         with mem.reserve(n * m, "double", (n * n, "double"), (n * m, "double")):
+            lu = lapack_lu()
             try:
-                out = _nplinalg.solve(_array(data, n, n), _array(b.data, n, m)).T.ravel().tolist()
+                out = _nplinalg.solve(a_array(), _array(b.data, n, m)).T.ravel().tolist()
             except ValueError:
-                k = _first_zero_pivot(data, n)
-                raise _method_error("Lapack routine dgesv: system is exactly singular: U[%d,%d] = 0" % (k, k), call)
+                engine_singular(lu, False, 0.0)
             if dims(b) is None:
                 return RVector("double", out, {"names": cn} if cn is not None else None)
             return _make("double", out, n, m, cn, dimnames(b)[1])
     # (the result; a as an array, its inverse, which the condition check needs even with b, and b as an array)
     with mem.reserve(n * m, "double", (n * n, "double"), (n * n, "double"), (n * m, "double")):
+        lu = lapack_lu()
+        anorm = _norm1(data, n)
+        # (R's estimate needs LAPACK's LU finite, or a whose 1-norm overflows)
+        estimate = lu is not None and (anorm > _DBL_MAX or all(math.isfinite(e) for row in lu for e in row[:n]))
         try:
-            inv = _nplinalg.inv(_array(data, n, n)).T.ravel().tolist()
+            inv = _nplinalg.inv(a_array()).T.ravel().tolist()
         except ValueError:
-            k = _first_zero_pivot(data, n)
-            raise _method_error("Lapack routine dgesv: system is exactly singular: U[%d,%d] = 0" % (k, k), call)
-        if tol <= 0:
-            return _make("double", inv, n, n, cn, rn)
+            engine_singular(lu, estimate, anorm)
         # (R refuses a system whose reciprocal condition number, in the 1-norm, is below tol: rill-tests/mat/)
         # (a matrix whose 1-norm is below the smallest normal double has reciprocal condition number 0, as
         # R 4.5.3's estimate gives it: solve(matrix(2.2e-308)) is singular, solve(matrix(2.3e-308)) is not)
-        anorm = _norm1(data, n)
-        lu = _lapack_lu(data, n) if tol > 0 and n <= _DGECON_MAX else None
-        if lu is not None and (anorm > _DBL_MAX or all(math.isfinite(e) for row in lu for e in row[:n])):
+        if tol > 0 and estimate:
             # (R's number: LAPACK's estimate on the LU, rill-tests/mat/: solve(diag(2.3e-308, 2)) is singular with 0,
             # solve(diag(4.5e-308, 2)) solves; an inverse that overflows is singular unless tol is below the estimate)
             rcond = _dgecon(lu, n, anorm)
@@ -505,12 +544,14 @@ def solve(sess, call, args):
             # finite where it doesn't, and the estimate on an infinite U would be NaN, which passes any tol)
             # (past _DGECON_MAX, the exact 1-norm product, as before: LAPACK's estimate there is tech-debt, #3540)
             rcond = 0.0 if anorm < 2.2250738585072014e-308 else 1.0 / (anorm * _norm1(inv, n))
+        if tol <= 0:
+            return _make("double", inv, n, n, cn, rn)
         if rcond < tol:
             raise _method_error("system is computationally singular: reciprocal condition number = %g" % rcond, call)
         if b is None:
             out = inv
         else:
-            out = _nplinalg.solve(_array(data, n, n), _array(b.data, n, m)).T.ravel().tolist()
+            out = _nplinalg.solve(a_array(), _array(b.data, n, m)).T.ravel().tolist()
         if b is None:
             return _make("double", out, n, n, cn, rn)
         if dims(b) is None:
