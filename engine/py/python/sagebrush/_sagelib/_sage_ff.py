@@ -151,6 +151,26 @@ def _is_symbolic(x):
         return False
     return issubclass(type(x), Expression)
 
+
+# Sagebrush's own polynomials, vectors and series, which GF(p^n) reads by their coefficients (module, class); a
+# class's module is loaded once it has an instance, so none is imported here
+_COEFFICIENT_TYPES = (("_sage_poly", "Polynomial"), ("_sage_rpoly", "PolynomialInexact"), ("_sage_nfpoly", "Polynomial_nf"),
+                      ("_sage_padic_ext", "Polynomial_padic"), ("_sage_modular", "Polynomial"), ("_sage_ffmat", "FFVector"),
+                      ("_sage_series", "Series"))
+
+
+def _has_coefficients(x):
+    """Whether x is one of Sagebrush's polynomials, vectors or series, never any other object that merely has list()
+    and degree(), which Sage refuses (a parent such as Integers(9) too).  By isinstance(), as Sage's conversion
+    checks it: a proxy whose __class__ is a polynomial's converts as that polynomial (Codex, #10592)."""
+    if isinstance(x, Polynomial_ff):
+        return True
+    for mod, name in _COEFFICIENT_TYPES:
+        cls = getattr(_sys.modules.get(mod), name, None)
+        if cls is not None and isinstance(x, cls):
+            return True
+    return False
+
 class IntegerModRing_:
     """The ring Z/nZ: Integers(n), IntegerModRing(n), Zmod(n); GF(p) is the
     prime field (printed as a finite field).
@@ -2308,6 +2328,34 @@ class FiniteField_ext:
 
             sage: k('1/2')  # sagebrush only
             2
+
+        A polynomial converts by its coefficients, but no other object with
+        list() and degree(), nor a parent::
+
+            sage: k(ZZ['x']([1, 2]))
+            2*a + 1
+            sage: class Coefficients:
+            ....:     def degree(self): return 1
+            ....:     def list(self): return [1, 2]
+            sage: for v in (Coefficients(), Integers(9), GF(27, 'b')):
+            ....:     try:
+            ....:         k(v)
+            ....:     except TypeError:
+            ....:         print("TypeError")
+            TypeError
+            TypeError
+            TypeError
+
+        A proxy whose ``__class__`` is a polynomial's converts as that
+        polynomial::
+
+            sage: class Proxy:
+            ....:     def __init__(self, f): self.f = f
+            ....:     @property
+            ....:     def __class__(self): return type(self.f)
+            ....:     def __getattr__(self, name): return getattr(self.f, name)
+            sage: k(Proxy(ZZ['x']([1, 2]))), k(Proxy(GF(3)['x']([1, 2])))
+            (2*a + 1, 2*a + 1)
         """
         if isinstance(x, FiniteFieldElement):
             if x._parent is self:
@@ -2332,7 +2380,7 @@ class FiniteField_ext:
             # (Sage refuses every symbolic value here, SR(2) too; an Expression's list() and degree() made it
             # look like a polynomial, and SR(1/2) became 2)
             raise TypeError("unable to convert %r to %r" % (x, self))
-        if isinstance(x, Polynomial_ff) or (hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, str)):
+        if _has_coefficients(x):
             return self._reduce([int(GF(self._p)(c)) for c in x.list()])
         if isinstance(x, str):
             r = _eval_str(x, self._name, self.gen(), lambda n: self._make([n]))
@@ -3994,6 +4042,56 @@ class PolynomialRing_ff_:
 
             sage: R.<x> = GF(7)[]; R([1, 2, 3]), R(9)
             (3*x^2 + 2*x + 1, 2)
+
+        Another object with list() and degree() is not a polynomial::
+
+            sage: class Coefficients:
+            ....:     def degree(self): return 1
+            ....:     def list(self): return [1, 2]
+            sage: for v in (Coefficients(), Integers(9)):
+            ....:     try:
+            ....:         R(v)
+            ....:     except TypeError:
+            ....:         print("TypeError")
+            TypeError
+            TypeError
+
+        ... unless it converts as an integer by its ``_integer_``; never by
+        ``int()`` or ``lift()``::
+
+            sage: class Four:
+            ....:     def degree(self): return 0
+            ....:     def list(self): return [4]
+            ....:     def _integer_(self, ring): return ring(4)
+            sage: R(Four())
+            4
+            sage: class Int(Coefficients):
+            ....:     def __int__(self): return 4
+            sage: class Lift(Coefficients):
+            ....:     def lift(self): return self
+            sage: for v in (Int(), Lift()):
+            ....:     try:
+            ....:         R(v)
+            ....:     except TypeError:
+            ....:         print("TypeError")
+            TypeError
+            TypeError
+
+        An integer by ``__index__``, or an int or float subclass, is its
+        number::
+
+            sage: class Indexed:
+            ....:     def degree(self): return 0
+            ....:     def list(self): return [4]
+            ....:     def __index__(self): return 4
+            sage: class TaggedInt(int):
+            ....:     def degree(self): return 0
+            ....:     def list(self): return [int(self)]
+            sage: class TaggedFloat(float):
+            ....:     def degree(self): return 0
+            ....:     def list(self): return [float(self)]
+            sage: R(Indexed()), R(TaggedInt(4)), R(TaggedFloat(4.0))
+            (4, 4, 4)
         """
         B = self._base
         if isinstance(x, Polynomial_ff):
@@ -4005,8 +4103,17 @@ class PolynomialRing_ff_:
         if isinstance(x, str):
             r = _eval_str(x, self._name, self.gen(), lambda n: Polynomial_ff(self, [B(n)]))
             return r if isinstance(r, Polynomial_ff) and r._ring is self else self(r)
-        if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, (FiniteFieldElement, IntegerMod)):
+        if _has_coefficients(x) or _is_symbolic(x):
             return Polynomial_ff(self, [B(c) for c in x.list()])
+        if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, (FiniteFieldElement, IntegerMod, int, float)):
+            # (another object that only looks like a polynomial converts as an integer by its __index__ or _integer_,
+            # as in Sage, and is refused otherwise: never by its list(), int() or lift(); an int or float subclass is
+            # its number (Codex, #10592))
+            if hasattr(x, "__index__"):
+                return Polynomial_ff(self, [B(x.__index__())])
+            if not hasattr(x, "_integer_"):
+                raise TypeError("unable to convert %r to %r" % (x, self))
+            return Polynomial_ff(self, [B(x._integer_(_sa().ZZ))])
         return Polynomial_ff(self, [B(x)])
 
     def __eq__(self, other):
