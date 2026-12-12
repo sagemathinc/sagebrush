@@ -1463,6 +1463,13 @@ def _fill_between_rings(x, y1, y2, where, interpolate, step):
             i = j
         else:
             i += 1
+    if interpolate and regions:
+        # (a complex curve or x: matplotlib's np.interp of a region's end refuses it, the curves' difference first)
+        dd = np.result_type(f1n.dtype, f2n.dtype)
+        cd = dd if dd.kind == "c" else tn.dtype if tn.dtype.kind == "c" else None
+        if cd is not None:
+            raise TypeError("Cannot cast array data from dtype('%s') to dtype('float64') according to the rule "
+                            "'safe'" % cd)
 
     def root(x0, xp, fp, masked):
         # (np.interp over xp sorted, as matplotlib's _get_diff_root: a masked value (not finite) sorted last, as a
@@ -1498,9 +1505,12 @@ def _fill_between_rings(x, y1, y2, where, interpolate, step):
             ya = [v for k in range(m) for v in ((a[k],) if k == 0 else (a[k - 1], a[k]))]
             yb = [v for k in range(m) for v in ((b[k],) if k == 0 else (b[k - 1], b[k]))]
         elif step == "mid":
-            # (the midpoints in x's own type, as NumPy adds them: an unsigned one wraps around, booleans or'ed)
+            # (the midpoints in x's own type, as NumPy adds them: an unsigned one wraps around, booleans or'ed; a
+            # complex sum halved as NumPy multiplies it by 0.5, 0.5 * re - 0 * im, an infinite imaginary part NaN)
             items = tn_r.tolist()
-            mids = [float(_fill_between_add(items[k], items[k + 1], tn_r.dtype).real) / 2 for k in range(m - 1)]
+            sums = [_fill_between_add(items[k], items[k + 1], tn_r.dtype) for k in range(m - 1)]
+            mids = [0.5 * complex(v).real - 0.0 * complex(v).imag if tn_r.dtype.kind == "c" else float(v) / 2
+                    for v in sums]
             xs = [ts[0]] + [v for k in range(m - 1) for v in (mids[k],) * 2] + [ts[-1]]
             ya = [v for k in range(m) for v in (a[k], a[k])]
             yb = [v for k in range(m) for v in (b[k], b[k])]
@@ -1557,6 +1567,18 @@ class _FillBetween(_Artist):
         from matplotlib.path import Path
         return [Path(list(r) + [r[0]], [Path.MOVETO] + [Path.LINETO] * (len(r) - 1) + [Path.CLOSEPOLY])
                 for r in self._rings]
+
+
+class _EbDefault:
+    """errorbar's default for a parameter after fmt: its value, shown as the value, told apart from the value given"""
+    def __init__(self, value):
+        self.value = value
+
+    def __repr__(self):
+        return repr(self.value)
+
+
+_EB_NONE, _EB_FALSE, _EB_ONE = _EbDefault(None), _EbDefault(False), _EbDefault(1)
 
 
 def _eb_item(v):
@@ -3368,9 +3390,9 @@ class Axes:
             out.append(self.add_patch(p))
         return out
 
-    def errorbar(self, x, y, yerr=None, xerr=None, fmt="", *args, ecolor=None, elinewidth=None, capsize=None,
-                 barsabove=False, lolims=False, uplims=False, xlolims=False, xuplims=False, errorevery=1,
-                 capthick=None, elinestyle=None, **kw):
+    def errorbar(self, x, y, yerr=None, xerr=None, fmt="", *args, ecolor=_EB_NONE, elinewidth=_EB_NONE,
+                 capsize=_EB_NONE, barsabove=_EB_FALSE, lolims=_EB_FALSE, uplims=_EB_FALSE, xlolims=_EB_FALSE,
+                 xuplims=_EB_FALSE, errorevery=_EB_ONE, capthick=_EB_NONE, elinestyle=_EB_NONE, **kw):
         """Error bars as matplotlib's: each of yerr and xerr a scalar, N values (both
         ways) or a (2, N) array of the lower and upper errors, broadcast as NumPy does; fmt '' draws the data
         as a line, 'o' (a marker alone) as markers, 'none' (any case) not at all; caps only with
@@ -3390,26 +3412,32 @@ class Axes:
         """
         import datetime as _dt
         import numpy as np
+        # (matplotlib 3.11.1's signature: the parameters after fmt in this order, keyword-only in 3.12, positional
+        # still taken with its deprecation warning naming the first, before a count or a repeat is refused; color
+        # and label are keywords only. The defaults are markers, so that a keyword given as well is seen even when
+        # its value is the default)
+        who = "errorbar()" if kw.pop("_eb_pyplot", False) else "Axes.errorbar()"
+        names = ("ecolor", "elinewidth", "capsize", "barsabove", "lolims", "uplims", "xlolims", "xuplims",
+                 "errorevery", "capthick", "elinestyle")
+        given = dict(ecolor=ecolor, elinewidth=elinewidth, capsize=capsize, barsabove=barsabove, lolims=lolims,
+                     uplims=uplims, xlolims=xlolims, xuplims=xuplims, errorevery=errorevery, capthick=capthick,
+                     elinestyle=elinestyle)
         if args:
-            # (matplotlib 3.11.1's signature: the parameters after fmt in this order, keyword-only in 3.12, positional
-            # still taken with its deprecation warning naming the first; color and label are keywords only)
-            names = ("ecolor", "elinewidth", "capsize", "barsabove", "lolims", "uplims", "xlolims", "xuplims",
-                     "errorevery", "capthick", "elinestyle")
-            if len(args) > len(names):
-                raise TypeError("Axes.errorbar() takes from 3 to %d positional arguments but %d were given"
-                                % (6 + len(names), 3 + 3 + len(args)))
-            given = dict(ecolor=ecolor, elinewidth=elinewidth, capsize=capsize, barsabove=barsabove, lolims=lolims,
-                         uplims=uplims, xlolims=xlolims, xuplims=xuplims, errorevery=errorevery, capthick=capthick,
-                         elinestyle=elinestyle)
             import warnings
             from matplotlib import MatplotlibDeprecationWarning
             warnings.warn("Passing the %s parameter of errorbar() positionally is deprecated since Matplotlib 3.10; "
                           "the parameter will become keyword-only in 3.12." % names[0], MatplotlibDeprecationWarning,
-                          stacklevel=2)
+                          stacklevel=3 if who == "errorbar()" else 2)
+            if len(args) > len(names):
+                lead = 3 if who == "Axes.errorbar()" else 2
+                raise TypeError("%s takes from %d to %d positional arguments but %d were given"
+                                % (who, lead, lead + 3 + len(names), lead + 3 + len(args)))
             for name, v in zip(names, args):
+                if not isinstance(given[name], _EbDefault):
+                    raise TypeError("%s got multiple values for argument '%s'" % (who, name))
                 given[name] = v
-            (ecolor, elinewidth, capsize, barsabove, lolims, uplims, xlolims, xuplims, errorevery, capthick,
-             elinestyle) = (given[k] for k in names)
+        (ecolor, elinewidth, capsize, barsabove, lolims, uplims, xlolims, xuplims, errorevery, capthick,
+         elinestyle) = (given[k].value if isinstance(given[k], _EbDefault) else given[k] for k in names)
         color, label = kw.pop("color", None), kw.pop("label", None)
         # (the arithmetic of matplotlib 3.11.1's Axes.errorbar, ported (matplotlib License, NOTICE.md): x, y and the
         # errors as given (a list's items as Python numbers), the bars' ends dep - err and dep + err, a limit's side
@@ -3418,6 +3446,10 @@ class Axes:
         yobj, yv = _eb_values(y)
         if len(xv) != len(yv):
             raise ValueError("'x' and 'y' must have the same size")
+        # (matplotlib's plot checks the dimensions, made even with fmt 'none', before the errors are read)
+        sx, sy = _plot_shape(x), _plot_shape(y)
+        if len(sx) > 2 or len(sy) > 2:
+            raise ValueError("x and y can be no greater than 2D, but have shapes %s and %s" % (sx, sy))
         n = len(xv)
         every = _errorevery_mask(n, errorevery)
         xs, ys = [float(v) for v in xv], [float(v) for v in yv]
@@ -6338,6 +6370,11 @@ for _name in ("plot", "bar", "barh", "hist", "fill_between", "fill", "errorbar",
               "semilogx", "semilogy", "loglog"):
     globals()[_name] = _forward(_name)
 
+
+
+def errorbar(*args, **kw):
+    # (pyplot's errorbar names itself and counts without the Axes in its errors, as matplotlib's does)
+    return gca().errorbar(*args, _eb_pyplot=True, **kw)
 
 def twinx(ax=None):
     return (ax if ax is not None else gca()).twinx()
