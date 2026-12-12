@@ -177,6 +177,9 @@ export class Drafts {
     for (const key of await this.kv.keys(PREFIX)) await update(this.kv, key, (e) => (e === undefined || e === null ? undefined : (n++, null)));
     return n;
   }
+  /** How many entries this origin holds now (a refused discard says the drafts were discarded only if none is left:
+   *  another tab may have kept one while the scan ran, #11116's review). */
+  async remaining() { return (await this.kv.keys(PREFIX)).length; }
 }
 
 // (f applied to the entry at `key` in one transaction when the storage can, as idbKv; else read then write)

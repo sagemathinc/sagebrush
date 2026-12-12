@@ -91,8 +91,9 @@ export function deleteLocalHistory(idb = globalThis.indexedDB, names = LOCAL_HIS
 
 const fault = (code, message) => Object.assign(new Error(message), { code });
 // (a refusal for history still held open: what happens next, as far as it can be known, #6698)
-const HISTORY_PENDING = "This computer's drafts were cleared. Its history will finish deleting once no other tab has it open (keep this tab open, or try again to finish).";
-const HISTORY_FAILED_LATE = "Not signed out: this computer's Sagebrush history couldn't be deleted. This computer's drafts were cleared; try again to finish.";
+// (`done`: what happened to this computer's drafts, "cleared" by a sign-out or "discarded" by a confirmed discard, #6711)
+const historyPending = (done) => `This computer's drafts were ${done}. Its history will finish deleting once no other tab has it open (keep this tab open, or try again to finish).`;
+const historyFailedLate = (done) => `Not signed out: this computer's Sagebrush history couldn't be deleted. This computer's drafts were ${done}; try again to finish.`;
 const EDITS_WAIT_MS = 3000;
 const DISCARD_LABEL = "Sign out and discard what isn't saved";
 const DISCARD_CONFIRM = "Click again to discard: changes not saved to CoCalc are lost";
@@ -136,6 +137,8 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
 
   // (each button its own flag: a sign-out waiting on a save never keeps Reconnect from working)
   let signingOut = false, reconnecting = false, gone = false, lapsed = false, signedOut = false;
+  // (signed out by another tab of the project: set at once on its event, before signedOutElsewhere's own wait)
+  let outElsewhere = false;
   // (a lapse during a sign-out ends that attempt at once: a save the lapse stopped never settles otherwise)
   let lapseDuringSignOut = null;
   // (each lapse shown has its own number: a Reconnect that started before a newer lapse never hides that one)
@@ -191,7 +194,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     // (signed out by another of the project's tabs, #6318: this tab is signed out too. Its notebook goes, as its own
     //  sign-out's does, unless it has edits not saved, which are kept, the editor locked, with Download and the
     //  confirmed discard offered: never lost to another tab's sign-out)
-    session.on("signedOut", (e) => { if (e?.elsewhere) void signedOutElsewhere(); }),
+    session.on("signedOut", (e) => { if (e?.elsewhere) { outElsewhere = true; void signedOutElsewhere(); } }),
   ];
   async function signedOutElsewhere() {
     if (gone || signedOut) return;
@@ -214,22 +217,30 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
   }
 
   download.onclick = () => { if (!gone && onDownload) onDownload(); };
+  // (each sign-out attempt's number, a discard's included: a late outcome of an earlier attempt never speaks over a
+  //  later one's status)
+  let attempts = 0;
   discard.onclick = async () => {
     if (signingOut || gone || signedOut || discard.hidden) return;
     if (!armed) { armed = true; discard.textContent = DISCARD_CONFIRM; return; }
     signingOut = true;
     discard.disabled = true;
     lock(true);
+    const attempt = ++attempts, outBefore = outElsewhere;
     status.textContent = "Discarding what isn't saved and signing out…";
     const d = store?.drafts ?? drafts ?? new Drafts({ kv: idbKv(), project: session.projectId, path: "", tab: "" });
-    let ended = false;
+    // (how far it got, for what the refusal says, #6711: "start" discarded nothing; "discard" may have discarded some;
+    //  "discarded" discarded every stored draft)
+    let ended = false, stage = "start";
     try {
       // (the session marker first (web/cocalc/drafts.js): from then on no tab of this project keeps a draft, not even
       //  an autosave already queued, so the one scan after it finds every draft there is; nothing after the session
       //  goes touches this computer's storage, so a done sign-out is never reported as not done)
       await d.endSession();
       ended = true;
+      stage = "discard";
       await d.discardAll();
+      stage = "discarded";
       await clearLocal();
       // (the open notebook's unsaved edits, as chosen: dropped, so its store no longer counts them)
       store?.discardUnsaved?.();
@@ -237,11 +248,29 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
       // (the notebook's store closed with the session: a read still out is discarded, never shown)
       try { store?.close?.(); } catch {}
     } catch (e) {
+      // (the drafts said discarded only if none is left before they may be kept again: another tab's refused discard
+      //  may have put the marker back and kept a draft while this one's scan ran, #11116's review)
+      if (stage === "discarded" && !gone) {
+        try { if ((await d.remaining()) > 0) stage = "discard"; } catch { stage = "discard"; }
+      }
+      // (signed out by another tab meanwhile: that sign-out stands, as signedOutElsewhere says it; the marker, its
+      //  record, is not put back, the editor stays locked and the status is its, #11116's round-2 review. Only the
+      //  discard is enabled again, for when this tab keeps edits not saved)
+      if (outElsewhere && !outBefore) { discard.disabled = false; return; }
       // (not signed out: drafts may be kept again, and the editor edited again, as before)
       if (ended) d.startSession().catch(() => {});
       lock(false);
       if (!gone) {
-        status.textContent = `Not signed out: ${String(e?.message ?? e).slice(0, 300)}. Some of this computer's drafts may have been discarded; try again.`;
+        const left = stage === "start" ? " Nothing was discarded; try again."
+          : stage === "discard" ? " Some of this computer's drafts may have been discarded; try again."
+          : e?.code === "LOCAL_HISTORY_BUSY" ? ` ${historyPending("discarded")}`
+          : " This computer's drafts were discarded; try again to finish.";
+        status.textContent = `Not signed out: ${String(e?.message ?? e).slice(0, 300)}.${left}`;
+        // (the history's deletion still asked for: a late failure corrects what was said, as for a sign-out, #6737)
+        if (stage === "discarded" && e?.code === "LOCAL_HISTORY_BUSY" && e.late?.then) {
+          const said = status.textContent;
+          e.late.then((r) => { if (r === "failed" && attempt === attempts && status.textContent === said) status.textContent = historyFailedLate("discarded"); }, () => {});
+        }
         discard.disabled = false;
         disarm();
       }
@@ -271,7 +300,6 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     ).finally(() => { reconnecting = false; });
   };
 
-  let attempts = 0;
   signOut.onclick = async () => {
     if (signingOut || gone) return;
     // (nothing can be saved while the sign-in is lapsed: refused, so the user reconnects first, or, with edits not
@@ -289,7 +317,6 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     signingOut = true;
     signOut.disabled = true;
     lock(true);
-    // (this attempt's number: a late outcome of an earlier attempt never speaks over a later one's status)
     const attempt = ++attempts;
     status.textContent = "Saving to CoCalc before signing out…";
     // (how far it got, for what the refusal says: "save" and "check" cleared nothing; "clear" may have cleared some)
@@ -344,14 +371,14 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
         const kept = e?.code === "UNCONFIRMED_RECOVERY" ? " Copies not yet confirmed in CoCalc were kept: open that notebook (or download it) and try again." : "";
         const left = stage === "save" || stage === "check" || (stage === "clear" && e?.code === "UNSYNCED") ? " Nothing was cleared."
           : stage === "clear" ? (kept ? "" : " Some of this computer's drafts may have been cleared; the rest were kept.")
-          : e?.code === "LOCAL_HISTORY_BUSY" ? ` ${HISTORY_PENDING}`
+          : e?.code === "LOCAL_HISTORY_BUSY" ? ` ${historyPending("cleared")}`
           : " This computer's drafts were cleared; try again to finish.";
         status.textContent = `Not signed out: ${why}.${kept}${left}`;
         // (the deletion still asked for: if it fails after all, what was said is corrected, unless the status has
         //  moved on since, a new attempt's)
         if (e?.code === "LOCAL_HISTORY_BUSY" && e.late?.then) {
           const said = status.textContent;
-          e.late.then((r) => { if (r === "failed" && attempt === attempts && status.textContent === said) status.textContent = HISTORY_FAILED_LATE; }, () => {});
+          e.late.then((r) => { if (r === "failed" && attempt === attempts && status.textContent === said) status.textContent = historyFailedLate("cleared"); }, () => {});
         }
         signOut.disabled = false;
         // (the open notebook has edits that aren't saved (read-only here, they can't be): the way out is to download
