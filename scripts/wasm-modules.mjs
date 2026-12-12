@@ -73,7 +73,8 @@ export function sourceIds(root, rev) {
     const tree = objectId(root, rev, p);
     if (tree === "-") return "-";
     const drop = new Set(excluded.map((x) => x.path));
-    const lines = gitOut(root, ["ls-tree", "--full-name", rev, `${p}/`]).split("\n").filter((l) => l && !drop.has(l.split("\t")[1]));
+    // (NUL-delimited: the listing's bytes, and so the source, don't depend on core.quotePath, Codex #13115 r1)
+    const lines = gitOut(root, ["ls-tree", "-z", "--full-name", rev, `${p}/`]).split("\0").filter((l) => l && !drop.has(l.slice(l.indexOf("\t") + 1)));
     for (const x of excluded) for (const k of x.keep) lines.push(`kept ${x.path}/${k} ${objectId(root, rev, `${x.path}/${k}`)}`);
     return "less-excluded:" + createHash("sha256").update(lines.join("\n")).digest("hex");
   });
@@ -85,7 +86,7 @@ export function sourcePathspecs(root = ROOT) {
   for (const x of SOURCE_EXCLUDED) {
     let names = [];
     try {
-      names = gitOut(root, ["ls-tree", "--name-only", "--full-name", "HEAD", `${x.path}/`]).split("\n").filter(Boolean);
+      names = gitOut(root, ["ls-tree", "-z", "--name-only", "--full-name", "HEAD", `${x.path}/`]).split("\0").filter(Boolean);
     } catch {}
     for (const n of names) if (!x.keep.includes(n.slice(x.path.length + 1))) out.push(`:(exclude,literal)${n}`);
   }

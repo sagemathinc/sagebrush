@@ -62,29 +62,48 @@ export function excludedBy(path, excluded = SOURCE_EXCLUDED) {
   }
   return null;
 }
-// The paths a source file reads, repository-relative: include_str!/include_bytes!/include! and #[path] from a .rs
-// file's directory; in a build.rs also every string literal, from the crate's directory (cargo runs it there).
+// The paths a source file may read, repository-relative, from its string literals ("...", r"...", r#"..."#), each
+// resolved from the file's directory and from the crate's (include!/#[path] read from the first, a build.rs and
+// CARGO_MANIFEST_DIR from the second). Every literal counts, not only an include!'s own argument: a macro or a
+// format!/concat! can carry the path in pieces (Codex #13115 r1), so a literal that only names a piece of an excluded
+// path is reported by `piecesOf` below, which fails closed.
 export function readsOf(file, text, crateDir) {
   const out = [];
   const rel = (base, lit) => posix.normalize(posix.join(base, lit));
-  // (a string literal: "...", or raw r"..." / r#"..."#, #13116)
-  const LIT = String.raw`(?:r(#*)"([^"]*)"\1|"([^"]+)")`;
-  const litOf = (m, i) => m[i + 1] ?? m[i + 2];
-  for (const m of text.matchAll(new RegExp(String.raw`include(?:_str|_bytes)?!\s*\(\s*(concat!\s*\(\s*env!\s*\(\s*"CARGO_MANIFEST_DIR"\s*\)\s*,\s*)?` + LIT, "g"))) {
-    const lit = litOf(m, 2);
-    out.push(m[1] ? rel(crateDir, lit.replace(/^\//, "")) : rel(posix.dirname(file), lit));
-  }
-  for (const m of text.matchAll(new RegExp(String.raw`#\[path\s*=\s*` + LIT + String.raw`\s*\]`, "g"))) out.push(rel(posix.dirname(file), litOf(m, 1)));
-  // (a build.rs literal as a whole, and its part after a "cargo:...=" directive's "=")
-  if (posix.basename(file) === "build.rs") {
-    for (const m of text.matchAll(/(?:r(#*)"([^"\n]*)"\1|"([^"\\\n]*)")/g)) {
-      const lit = m[2] ?? m[3];
-      if (!/\.\.|\//.test(lit)) continue;
-      out.push(rel(crateDir, lit));
-      if (lit.includes("=")) out.push(rel(crateDir, lit.slice(lit.lastIndexOf("=") + 1)));
+  for (const lit of literals(text)) {
+    if (!/[./]/.test(lit)) continue;
+    for (const part of [lit, ...(lit.includes("=") ? [lit.slice(lit.lastIndexOf("=") + 1)] : [])]) {
+      const p = part.replace(/^\{\}/, "");
+      out.push(rel(posix.dirname(file), p), rel(crateDir, p.replace(/^\//, "")));
     }
   }
   return out;
+}
+export function literals(text) {
+  return [...text.matchAll(/r(#*)"([\s\S]*?)"\1|"((?:[^"\\]|\\.)*)"/g)].map((m) => m[2] ?? m[3]);
+}
+// A literal that names a piece of an excluded path without resolving into it whole: a parent step (..) and, later, the
+// excluded directory's own name as a path segment ("../../py/fixtures/" in a macro, "{}/../py/x.json" in a format!);
+// in a build.rs, the name as a segment at all (format!("{}/{}", dir, "py")). The crate path makes these reads.
+export function piecesOf(file, text, excluded = SOURCE_EXCLUDED) {
+  const hits = [];
+  const build = posix.basename(file) === "build.rs";
+  for (const lit of literals(text)) {
+    const segs = lit.split(/[\/\\]/);
+    for (const x of excluded) {
+      const base = posix.basename(x.path);
+      const at = segs.indexOf(base);
+      if (at < 0) continue;
+      if (segs.slice(0, at).includes("..") || (build && (segs.length === 1 || segs.includes("..") || /\{\}/.test(lit)))) hits.push({ lit, x });
+    }
+  }
+  return hits;
+}
+
+// A Cargo.toml's [package] name, with either TOML string quote (name = "x" or name = 'x'); null when there is none.
+export function packageName(text) {
+  const m = /^\[package\][^[]*?^name\s*=\s*(?:"([^"]+)"|'([^']+)')/ms.exec(text);
+  return m ? (m[1] ?? m[2]) : null;
 }
 
 // --- the planted cases: each rule fails on the edge it's there for ---
@@ -136,6 +155,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
   ok(r8.some((p) => excludedBy(p, ex)), "planted: #[path] with a raw string is caught");
   const r5 = readsOf("engine/arith/src/lib.rs", 'const T: &str = include_str!("tables/a.txt");', "engine/arith");
   ok(!r5.some((p) => excludedBy(p, ex)), "planted: an include inside its own crate is fine");
+  const r9 = readsOf("engine/arith/src/lib.rs", 'static B: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), r"/../py/a.bin"));', "engine/arith");
+  ok(r9.some((p) => excludedBy(p, ex)), "planted: a raw string inside concat!(env!(\"CARGO_MANIFEST_DIR\"), r\"...\") is caught (#13117)");
+  const mac = 'macro_rules! fixture { ($name:literal) => { include_str!(concat!("../../py/fixtures/", $name, ".json")) }; }';
+  ok(piecesOf("engine/nd/src/lib.rs", mac, ex).length > 0, "planted: an include_str! through a fixture macro, its path in pieces, is caught (Codex #13115 r1)");
+  const fmt = 'let p = format!("{}/../py/fixtures/matrix_checks_sage.json", env!("CARGO_MANIFEST_DIR"));';
+  ok(piecesOf("engine/nd/build.rs", fmt, ex).length > 0, "planted: a format!-built path in a build.rs is caught");
+  ok(piecesOf("engine/nd/build.rs", 'let p = Path::new(&dir).join("..").join("py");', ex).length > 0, "planted: a build.rs joining \"..\" and \"py\" is caught");
+  ok(piecesOf("engine/nd/src/lib.rs", 'let s = "copy"; let t = "python"; let u = "../pyx/a";', ex).length === 0, "planted: other words and paths aren't caught");
+  ok(packageName("[package]\nname = 'matrix-shared'\n") === "matrix-shared" && packageName('[package]\nname = "a"\n') === "a" && packageName("[workspace]\n") === null, "planted: a manifest's name is read with either quote");
   ok(builtCrate('execFileSync("cargo", ["build", "--release", "-p", "sagebrush-web", "--target"])') === "sagebrush-web" && builtCrate("no cargo here") === null, "planted: builtCrate reads -p NAME");
 }
 
@@ -152,14 +180,17 @@ ok(roots.length >= 5, `the module crates: ${roots.join(", ")}`);
 // path crates: package name -> directory, from every Cargo.toml under engine/
 const dirOf = new Map();
 for (const f of git(ROOT, "ls-files", "--", "engine/**/Cargo.toml", "engine/*/Cargo.toml").split("\n").filter(Boolean)) {
-  const pkg = /^\[package\][^[]*?^name\s*=\s*"([^"]+)"/ms.exec(readFileSync(join(ROOT, f), "utf8"))?.[1];
+  const pkg = packageName(readFileSync(join(ROOT, f), "utf8"));
   if (pkg && !dirOf.has(pkg)) dirOf.set(pkg, posix.dirname(f));
 }
 for (const r of roots) ok(dirOf.has(r), `${r} is a crate under engine/ (${dirOf.get(r)})`);
 
 const lock = parseLock(readFileSync(join(ROOT, "engine", "Cargo.lock"), "utf8"));
 const reach = closure(lock, roots);
-const pathCrates = [...reach.keys()].filter((n) => lock.get(n) && !lock.get(n).source && dirOf.has(n));
+const pathCrates = [...reach.keys()].filter((n) => lock.get(n) && !lock.get(n).source);
+// (fail closed: a path crate in the closure whose directory isn't known can't be checked, Codex #13115 r1)
+const unknown = pathCrates.filter((n) => !dirOf.has(n));
+ok(unknown.length === 0, `every path crate in the modules' closure has a Cargo.toml found under engine/${unknown.length ? `: not found for ${unknown.join(", ")} (via ${unknown.map((n) => reach.get(n).join(" -> ")).join("; ")})` : ""}`);
 ok(pathCrates.length >= roots.length, `the modules' path crates: ${pathCrates.length} (of ${reach.size} crates in the closure)`);
 
 let edges = 0;
@@ -180,7 +211,12 @@ for (const n of pathCrates) {
     const owner = [...dirOf.values()].filter((d) => f.startsWith(d + "/")).sort((a, b) => b.length - a.length)[0];
     if (owner !== dir) continue;
     files++;
-    for (const p of readsOf(f, readFileSync(join(ROOT, f), "utf8"), dir)) {
+    const text = readFileSync(join(ROOT, f), "utf8");
+    for (const { lit, x } of piecesOf(f, text)) {
+      reads++;
+      ok(false, `${f} (crate ${n}, built into a module via ${reach.get(n).join(" -> ")}) names a piece of ${x.path} in the literal ${JSON.stringify(lit)}, but SOURCE_EXCLUDED in scripts/wasm-modules.mjs takes ${x.path} out of the wasm source: remove that exclusion, or the read`);
+    }
+    for (const p of readsOf(f, text, dir)) {
       const x = excludedBy(p);
       if (x) {
         reads++;
@@ -221,6 +257,14 @@ ok(reads === 0, `no file of the modules' crates reads an excluded path (${files}
     const manifest = commit("engine/py/Cargo.toml", '[package]\nname = "py"\nversion = "1"\n', "m");
     ok(manifest !== base, "an edit to engine/py/Cargo.toml changes the source (it can change Cargo.lock's resolution)");
     ok(commit("engine/arith/src/lib.rs", "pub fn a() { }\n", "r") !== manifest, "an edit to any other engine crate changes it");
+    // (the same commit reads the same source whatever core.quotePath says: a non-ASCII name under engine/)
+    put("engine/café.txt", "x\n");
+    git(repo, "add", "-A");
+    git(repo, "commit", "-qm", "c");
+    git(repo, "config", "core.quotePath", "true");
+    const quoted = sourceOf(repo);
+    git(repo, "config", "core.quotePath", "false");
+    ok(sourceOf(repo) === quoted, "core.quotePath doesn't change the source (Codex #13115 r1)");
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
