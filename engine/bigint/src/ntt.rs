@@ -66,13 +66,25 @@ impl NttWord for u64 {
     fn mul_mod(a: Self, b: Self, m: Self::Modulus) -> Self {
         m.mul(a, b)
     }
-    #[inline(always)]
-    fn inv_mod(a: Self, m: Self::Modulus) -> Self {
-        m.inv(a).unwrap()
-    }
-    #[inline(always)]
-    fn pointwise(a: Self, b: Self, ninv: Self, ninvp: Self, p: Self, m: Self::Modulus) -> Self {
-        crate::nmod::mul_shoup(m.mul(a, b), ninv, ninvp, p)
+    fn pointwise(n: usize, p: u64) -> impl Fn(u64, u64) -> u64 {
+        // Montgomery reduction with R = 2^64. Newton doubles the number
+        // of correct bits of 1/p each step, starting with p^2 = 1 mod 8.
+        let mut inv = p;
+        for _ in 0..5 {
+            inv = inv.wrapping_mul(2u64.wrapping_sub(p.wrapping_mul(inv)));
+        }
+        // R/n is integral. Combine the undoing of Montgomery scaling
+        // with the inverse transform's normalization in one Shoup product.
+        let scale = ((1u128 << 64) / n as u128 % p as u128) as u64;
+        let quotient = crate::nmod::shoup(scale, p);
+        move |x: u64, y: u64| {
+            // x,y < 2p, so z < 4p^2 < R p. The low words of z and qp
+            // agree, hence p + (z - qp)/R is in [0,2p).
+            let z = x as u128 * y as u128;
+            let q = (z as u64).wrapping_mul(inv);
+            let r = (z >> 64) as u64 + p - ((q as u128 * p as u128) >> 64) as u64;
+            crate::nmod::mul_shoup_lazy(r, scale, quotient, p)
+        }
     }
     fn root(m: Self::Modulus, primitive_root: Self, log: u32) -> (Self, Self) {
         let root = m.pow(primitive_root, (m.n - 1) >> log);
@@ -293,8 +305,12 @@ pub fn mul_mod(a: &[u64], b: &[u64], m: &Modulus) -> Vec<u64> {
 
 /// The products modulo the primes needed, combined modulo m.n (CRT).
 fn combine(a: &[u64], b: &[u64], m: &Modulus, conv: impl Fn(usize) -> Vec<u64>) -> Vec<u64> {
-    let len = a.len() + b.len() - 1;
-    let k = primes_needed(m.n, a.len().min(b.len()));
+    combine_k(a.len() + b.len() - 1, primes_needed(m.n, a.len().min(b.len())), m, conv)
+}
+
+/// [`combine`] of `len` coefficients from the products modulo the first
+/// k (1 to 3) primes.
+fn combine_k(len: usize, k: usize, m: &Modulus, conv: impl Fn(usize) -> Vec<u64>) -> Vec<u64> {
     // (the CRT pass, counted once done: one reduction per prime per
     // coefficient)
     let crt_done = || crate::ntt_core::tally_reductions(k as u64 * len as u64);
@@ -337,6 +353,70 @@ fn combine(a: &[u64], b: &[u64], m: &Modulus, conv: impl Fn(usize) -> Vec<u64>) 
             r
         }
     }
+}
+
+/// A fixed factor b kept as its forward transforms at N = 2^log points
+/// modulo m (through the shared tables, as [`mul_mod`]): for many cyclic
+/// products by it ([`mul_fixed`]), each then two transforms per prime
+/// instead of three.  Either m's own transform (m an NTT prime at N:
+/// [`is_ntt_prime`]) or one per prime that products with a factor of at
+/// most b.len() coefficients need, then combined modulo m; N words per
+/// transform.
+pub struct Fixed {
+    own: bool,
+    k: usize,
+    log: u32,
+    parts: Vec<Vec<u64>>,
+}
+
+impl Fixed {
+    /// b (coefficients reduced mod m.n, at most 2^log of them) kept at 2^log
+    /// points.
+    pub fn new(b: &[u64], m: &Modulus, log: u32) -> Fixed {
+        let n = 1usize << log;
+        assert!(log <= MAX_LOG && b.len() <= n, "Fixed: a factor longer than its transform");
+        let _phase = sagebrush_interrupt::enter("ntt");
+        if is_ntt_prime(m, n) {
+            let t = table_for(m.n, log);
+            return Fixed { own: true, k: 1, log, parts: vec![ntt_core::forward(b, &t, log)] };
+        }
+        let k = primes_needed(m.n, b.len().max(1));
+        let parts = (0..k).map(|i| ntt_core::forward(b, &table(i, log), log)).collect();
+        Fixed { own: false, k, log, parts }
+    }
+
+    /// log2 of the transform length N.
+    pub fn log(&self) -> u32 {
+        self.log
+    }
+
+    /// The bytes the transforms hold.
+    pub fn bytes(&self) -> usize {
+        self.parts.iter().map(|v| v.len() * 8).sum()
+    }
+}
+
+/// The cyclic product a b mod (X^N - 1, m.n) for b kept in `fb` (N =
+/// 2^fb.log(); a at most N coefficients, reduced mod m.n; m the modulus fb
+/// was made for): its first `out` (<= N) coefficients.  When a.len() +
+/// b.len() - 1 <= N it is the ordinary product (zero past its length).
+/// Exact: each coefficient is a sum of at most min(a.len(), b.len())
+/// products, the bound [`Fixed::new`] chose its primes for.
+pub fn mul_fixed(a: &[u64], fb: &Fixed, m: &Modulus, out: usize) -> Vec<u64> {
+    let n = 1usize << fb.log;
+    assert!(a.len() <= n && out <= n, "mul_fixed: a factor or result longer than the transform");
+    if a.is_empty() || out == 0 {
+        return vec![0; out];
+    }
+    if fb.own {
+        return conv_with_forward(a, &fb.parts[0], &table_for(m.n, fb.log), out);
+    }
+    combine_k(out, fb.k, m, |i| conv_with_forward(a, &fb.parts[i], &table(i, fb.log), out))
+}
+
+fn conv_with_forward(a: &[u64], fb: &[u64], t: &Table<u64>, out: usize) -> Vec<u64> {
+    let _phase = sagebrush_interrupt::enter("ntt");
+    ntt_core::conv_with_forward(a, fb, t, out)
 }
 
 /// The transform tables of one computation modulo m with products of
@@ -433,7 +513,10 @@ pub fn mul_mod_in(a: &[u64], b: &[u64], m: &Modulus, lt: &LocalTables) -> Vec<u6
 }
 
 /// The product of two nonnegative integers given as little-endian 64-bit
-/// words; the result has a.len() + b.len() words.
+/// words; the result has a.len() + b.len() words. For N transform points,
+/// the three residue buffers and one scratch buffer take at most 4N
+/// words. Scratch drops before allocating the output (at most N+1 words).
+/// Cached tables still use four words per point per prime.
 pub fn mul_words(a: &[u64], b: &[u64]) -> Vec<u64> {
     if a.is_empty() || b.is_empty() {
         return vec![0u64; a.len() + b.len()];
@@ -543,8 +626,8 @@ pub const fn mul_words_local_work(la: usize, lb: usize) -> Option<u64> {
 /// Live bytes of [`mul_words_local`] beyond its inputs, on every target: 64N
 /// + 8m, with m = la + lb and N = m - 1 padded to a power of two.  The 64-bit
 /// path's worst point (the third prime: the first two residue vectors at
-/// their capacity N, the third's two transform buffers and its table of four
-/// N-word vectors), or its Garner pass (three residue vectors and the
+/// their capacity N, the third's two transform buffers and its table of two
+/// N-pair vectors), or its Garner pass (three residue vectors and the
 /// output), is within 64N; the 32-bit path has the same bytes at 2N points of
 /// 4 bytes, plus its digit copies of the inputs, 8m, live through the third
 /// convolution (then dropped: its Garner pass holds the residues and m words
@@ -709,15 +792,24 @@ fn garner_signed(r0: &[u64], r1: &[u64], r2: &[u64], len: usize) -> (bool, Vec<u
 }
 
 fn garner_words(r0: &[u64], r1: &[u64], r2: &[u64], words: usize) -> Vec<u64> {
+    use crate::nmod::{mul_shoup, shoup};
     let mut out = vec![0u64; words];
     let c = crt();
     let (plo, phi) = (c.p01 as u64, (c.p01 >> 64) as u64);
+    let (p0, p1, p2) = (PRIMES[0].0, PRIMES[1].0, PRIMES[2].0);
+    // Garner with fixed multipliers. Reduce p0*t1 directly modulo p2
+    // to avoid dividing the double word v. Add 2p1 and 3p2 before
+    // subtracting: p0 < 2p2 < 2p1 and each input fits below 4p.
+    let (q01, q012, q02) = (shoup(c.c01, p1), shoup(c.c012, p2), shoup(p0 - p2, p2));
     let mut carry: u128 = 0;
     for i in 0..r0.len() {
         if i & 0xfff == 0 {
             sagebrush_interrupt::check_coarse();
         }
-        let (v, t2) = c.garner(r0[i], r1[i], r2[i]);
+        let t1 = mul_shoup(r1[i] + 2 * p1 - r0[i], c.c01, q01, p1);
+        let d = mul_shoup(t1, p0 - p2, q02, p2);
+        let t2 = mul_shoup(r2[i] + 3 * p2 - r0[i] - d, c.c012, q012, p2);
+        let v = r0[i] as u128 + p0 as u128 * t1 as u128;
         // x = v + p0 p1 t2 = lo + hi 2^64
         let (s, o) = v.overflowing_add(plo as u128 * t2 as u128);
         let hi = (s >> 64) + phi as u128 * t2 as u128 + ((o as u128) << 64);
@@ -1034,6 +1126,138 @@ mod tests {
             // (other tests may use the cache meanwhile: only this thread's
             // calls are certain, so the count cannot have gone down)
             assert!(cache_stats().0 >= calls);
+        }
+    }
+
+    #[test]
+    fn carry_rows_from_dashu() {
+        let a = [u64::MAX, PRIMES[0].0, PRIMES[1].0, PRIMES[2].0, 1 << 63];
+        assert_eq!(
+            mul_words(&a, &[u64::MAX; 4]),
+            [
+                1,
+                13845191154443747326,
+                13900360249879035902,
+                13924004147922731006,
+                9223372036854775806,
+                4601552919265804289,
+                4546383823830515713,
+                4522739925786820609,
+                9223372036854775808
+            ]
+        );
+        assert_eq!(
+            mul_words(&a, &a),
+            [
+                1,
+                9243638235177943036,
+                9313444029402185729,
+                1044277729874149378,
+                1761542147388997638,
+                3068406137561808899,
+                15876381381719228420,
+                5655261160371388417,
+                4522739925786820609,
+                4611686018427387904
+            ]
+        );
+    }
+
+    #[test]
+    fn pointwise_accepts_lazy_endpoints() {
+        for p in PRIMES.map(|(p, _)| p).into_iter().chain([4294967311]) {
+            for n in [1, 2, 4096, 1 << 18] {
+                let product = u64::pointwise(n, p);
+                let values = [0, 1, p - 1, p, p + 1, 2 * p - 1];
+                for x in values {
+                    for y in values {
+                        let z = product(x, y);
+                        assert!(z < 2 * p);
+                        let rem = |a: u64, b: u64| (a as u128 * b as u128) % p as u128;
+                        assert_eq!(rem(z, n as u64), rem(x, y), "{x} * {y} / {n} mod {p}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn convolution_work_bounds_the_counted_stages() {
+        let (p, g) = PRIMES[0];
+        let t = Table::new(p, g, MAX_LOG, 18);
+        for log in [0, 1, 2, 3, 4, 7, 11, 12, 13, 14, 18] {
+            let n = 1usize << log;
+            let a = vec![u64::MAX; (n / 2).max(1)];
+            let b = vec![1; n + 1 - a.len()];
+            for rhs in [&a, &b] {
+                ntt_core::WORK.with(|c| c.set(0));
+                let before = units();
+                let z = conv_table(&a, rhs, &t);
+                let after = units();
+                let counted = ntt_core::WORK.with(|c| c.get());
+                let measured: u64 = (0..3).map(|i| after[i].wrapping_sub(before[i])).sum();
+                assert_eq!(z.len(), a.len() + rhs.len() - 1);
+                assert_eq!(measured, counted);
+                assert!(measured <= conv_work(log).unwrap(), "log={log}, measured={measured}");
+                // each counter on its own, from the stages' sizes: (n/2) lg n
+                // butterflies per transform plus n pointwise products; the
+                // loaded words and the len final reductions; n words filled
+                // per load (a square loads and forward-transforms once)
+                let len = a.len() + rhs.len() - 1;
+                let lg = len.next_power_of_two().trailing_zeros() as u64;
+                let m = 1u64 << lg;
+                let square = std::ptr::eq(a.as_ptr(), rhs.as_ptr());
+                let (loads, loaded) = if square { (1, a.len()) } else { (2, a.len() + rhs.len()) };
+                let want = [(loads + 1) * (m / 2) * lg + m, (loaded + len) as u64, loads * m];
+                let got: [u64; 3] = std::array::from_fn(|i| after[i].wrapping_sub(before[i]));
+                assert_eq!(got, want, "log={log}, square={square}");
+            }
+        }
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    #[ignore = "large exactness grid through 2^23 bits"]
+    fn word_grid_against_dashu() {
+        use dashu_int::UBig;
+        let mut seed = 0x9e37_79b9_7f4a_7c15;
+        let mut random = |n: usize| {
+            let mut a: Vec<_> = (0..n).map(|_| rng(&mut seed)).collect();
+            a[n - 1] |= 1 << 63;
+            a
+        };
+        let check = |a: &[u64], b: &[u64]| {
+            let x = UBig::from_words(a);
+            let y = UBig::from_words(b);
+            let want = if std::ptr::eq(a, b) { x.sqr() } else { x * y };
+            let got = UBig::from_words(&mul_words(a, b));
+            assert!(got == want, "{} x {}, square={}", a.len(), b.len(), std::ptr::eq(a, b));
+        };
+        for n in [3999, 4000, 4001] {
+            let a = random(n);
+            check(&a, &random(n));
+            check(&a, &a);
+        }
+        for k in 10..=17 {
+            let m = 1 << k;
+            for n in [m - 1, m, m + 1, 5 * m / 4, 3 * m / 2, 7 * m / 4] {
+                if n > (1 << 17) + 1 {
+                    continue;
+                }
+                let a = random(n);
+                check(&a, &random(n));
+                check(&a, &a);
+                check(&a, &random(n / 3 + 1));
+                check(&random(4001), &a);
+                let mut top = vec![0; n];
+                top[n - 1] = 1 << 63;
+                let ones = vec![u64::MAX; n];
+                for v in [&top, &ones] {
+                    check(v, v);
+                    check(v, &v.clone());
+                }
+                check(&ones, &top);
+            }
         }
     }
 

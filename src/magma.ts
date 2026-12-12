@@ -247,6 +247,7 @@ export const pyName = (s: string) => (PYKW.has(s) || PY_BUILTINS.has(s) || s.sta
  * nested call's brackets are those of a plain one, against MAX_PY_NEST). */
 export const CALL_POS = new Set(("Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial DerivedSubgroup Embed " +
   "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm " +
+  "NthPrime PrimesInInterval PrimesUpTo " +
   "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization " +
   "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors " +
   "ModularSymbols Newforms PolynomialRing RSpace DihedralGroup Evaluate").split(" "));
@@ -1017,7 +1018,7 @@ class Parser {
       this.i = start; this.witnessDepths.length = startW;
     } else { this.i = start; this.witnessDepths.length = startW; }
     // a call with reference arguments: f(~x, y)
-    const e = this.exprStatement();
+    const e = this.exprStatement(true);
     if (this.at(",") && !e.refs.length) {
       // a, b; prints the values on one line, as print a, b; does
       const vals = [this.all(e.code)];
@@ -1625,10 +1626,18 @@ class Parser {
     // here (Magma's compile-time error for the definition)
     const caps = free.map((n) => this.capture(n, u0, u1));
     const checks = this.readCheck(bad);
+    // (the signature binds by keyword only the parameters it declares, as Magma's: its arguments positional only,
+    // its captured names in one tuple of a name no Magma name becomes (_mcaps, unpacked first in the body), any
+    // other keyword gathered in _mkw and refused before the body runs (_m._kw_refuse), #7438; a procedure with
+    // references also takes _mal, which of them the call passed one variable at)
+    const capNames = free;
     const mal = fn.procedure && fn.refs.length >= 2 ? ["_mal=None"] : [];
-    const kwo = [...p.opts, ...caps, ...mal];
-    const sig = [...p.py, ...(kwo.length ? ["*", ...kwo] : [])];
+    const kwonly = [...p.opts, ...(caps.length ? [`_mcaps=(${caps.map((c) => c.slice(c.indexOf("=") + 1)).join(", ")},)`] : []), ...mal];
+    const sig = [...p.py, ...(p.py.length ? ["/"] : []), ...(kwonly.length ? ["*", ...kwonly] : []), "**_mkw"];
     lines[0] = `def ${name}(${sig.join(", ")}):`;
+    const pro = [`    if _mkw: _m._kw_refuse(${name}, _mkw)`];
+    if (capNames.length) pro.push(`    ${capNames.join(", ")}, = _mcaps`);
+    lines.splice(1, 0, ...pro);
     lines = lines.map((l) => this.resolveUses(l, u0, u1));
     // (its handlers dropped where it would nest past the bound where it is (a function's own check sees only the
     // depth inside the one around it): its own first, then, if that isn't enough, all those of the functions defined
@@ -1700,9 +1709,11 @@ class Parser {
     return this.calls.get(code) ?? code;
   }
 
-  exprStatement(): { code: string; refs: Target[] } {
+  exprStatement(stmt = false): { code: string; refs: Target[] } {
     const refs: Target[] = [];
     this.refSink = refs;
+    // (a call statement's own expression starts here: a call that is all of it is a "procedure call")
+    this.stmtStart = stmt ? this.i : -1;
     try {
       return { code: this.expr(), refs };
     } finally {
@@ -1710,6 +1721,7 @@ class Parser {
     }
   }
   private refSink: Target[] | null = null;
+  private stmtStart = -1;
 
   expr(): string {
     return this.deeper(() => this.selectExpr());
@@ -1930,7 +1942,7 @@ class Parser {
     return b;
   }
 
-  args(close: string): { code: string; refs: Target[]; refPos: number[]; kwc?: string; kwNames: string[] } {
+  args(close: string): { code: string; refs: Target[]; refPos: number[]; kwc?: string; kwNames: string[]; nPos: number } {
     const pos: string[] = [], opts: string[] = [], refs: Target[] = [], refPos: number[] = [];
     const kw: [string, string][] = [];
     if (!this.at(close) && !this.at(":")) {
@@ -1958,9 +1970,9 @@ class Parser {
     const literal = (x: string) => /^(?:-?\d+|True|False|None|"[^"\\]*")$/.test(x);
     const repeated = new Set(kw.map(([k]) => k)).size < kw.length;
     if (repeated || (kw.some(([, v]) => !literal(v)) && pos.some((x) => !literal(x)))) {
-      return { code: pos.join(", "), refs, refPos, kwc: kw.map(([k, v]) => `${JSON.stringify(k)}, ${v}`).join(", "), kwNames: kw.map(([k]) => k) };
+      return { code: pos.join(", "), refs, refPos, kwc: kw.map(([k, v]) => `${JSON.stringify(k)}, ${v}`).join(", "), kwNames: kw.map(([k]) => k), nPos: pos.length };
     }
-    return { code: [...pos, ...opts].join(", "), refs, refPos, kwNames: kw.map(([k]) => k) };
+    return { code: [...pos, ...opts].join(", "), refs, refPos, kwNames: kw.map(([k]) => k), nPos: pos.length };
   }
 
   postfix(card = false): string {
@@ -1995,8 +2007,12 @@ class Parser {
         // are references (_m._refcall), as AssignNames checks them
         // (a program's function given a parameter it doesn't declare: Magma's error at the "(", before the call;
         // its captures are keyword arguments too, never parameters)
-        if (a.kwNames.length) e = `_m._opts_ok(${e}, ${JSON.stringify([...new Set(a.kwNames)])}, (${lp.line}, ${lp.col}))`;
-        if (a.kwc) e = `_m._kwc(${e}, ${a.kwc})`;
+        if (a.kwNames.length) {
+          // (all of a call statement: Magma says "in procedure call")
+          const stmt = h0 === this.stmtStart && this.at(";");
+          e = `_m._opts_ok(${e}, ${JSON.stringify([...new Set(a.kwNames)])}, (${lp.line}, ${lp.col}), ${a.nPos}${stmt ? ", True" : ""})`;
+        }
+        if (a.kwc) e = `_m._kwc(${e}, ${lp.line}, ${lp.col}, ${a.kwc})`;
         if (a.refs.length) {
           // (the same variable at two or more of them, P(~x, ~x): the procedure told which are one variable,
           // _mal, so that a write to one is seen through the others, as Magma's references are)
