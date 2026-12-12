@@ -504,6 +504,8 @@ pub(crate) fn conv_table<W: NttWord>(a: &[W], b: &[W], t: &Table<W>) -> Vec<W> {
     let p = t.p;
     // The truncated recursion requires two positive prefix lengths.
     if a.is_empty() || b.is_empty() {
+        // (a pending Stop is seen before the zeros are allocated and charged, as on every other path)
+        sagebrush_interrupt::check_coarse();
         let zero = vec![W::default(); len];
         count(len as u64);
         tally(0, 0, len as u64);
