@@ -175,9 +175,29 @@ export async function runRows({ h, cookies, serve, ok }) {
       ok(p2.ok && (await b.ev(`get("/f-${fault}.txt")`)) === `content that will be ${fault}`, `row 6: …once the object is whole again, the pull applies it`, p2);
     }
 
+    // ---- 7a. HEAD there but unreadable (the server can't parse it: a 5xx or a throw, not the volume gone): nothing
+    // applied, nothing deleted, the error shown, and no new volume made. An unreadable HEAD is never an empty tree.
+    {
+      const before = await b.ev(`files()`);
+      const saved = await (await bucket.get(`v/${vid}/HEAD`)).text();
+      const vols = async () => new Set((await bucket.list({ prefix: "v/", delimiter: "/" })).delimitedPrefixes);
+      const volsBefore = await vols();
+      await bucket.put(`v/${vid}/HEAD`, "not json {");
+      const errorsBefore = await b.ev(`states.filter((s) => s.state === "error").length`);
+      const p = await b.ev(`pull()`);
+      ok(!p.ok && J(await b.ev(`files()`)) === J(before), "row 7a: an unreadable HEAD: the pull fails, nothing applied, every local file kept", { p });
+      ok((await b.ev(`states.filter((s) => s.state === "error").length`)) > errorsBefore, "row 7a: …the error is shown (state \"error\")");
+      const r = await b.ev(`push()`);
+      ok(!r.ok && (await (await bucket.get(`v/${vid}/HEAD`)).text()) === "not json {" && J([...(await vols())].sort()) === J([...volsBefore].sort()),
+        "row 7a: …a push fails too: HEAD isn't overwritten, and no new volume is made", { r });
+      await bucket.put(`v/${vid}/HEAD`, saved);
+    }
+
     // ---- 7. the volume the device's mount names is gone (404/410: its config and HEAD deleted; sec2's condition 4,
     // §1b): every local file kept, an error shown, nothing destructive pushed. A missing or unreadable HEAD is never an
-    // empty tree. (Last: it takes the volume away.)
+    // empty tree. (Last: it takes the volume away.) PENDING gpu3 and sync-client agreeing: gpu3 pins "the push fails, no
+    // HEAD" (no recreation this week); sync-client's VolumeSync recreates (a new vid holding every local file, the old vid
+    // never written again). Until they agree the row accepts either, never an empty or partial tree, never a deletion.
     {
       const before = await b.ev(`files()`);
       const keys = async () => (await bucket.list({ prefix: `v/${vid}/` })).objects.map((o) => o.key).sort();
