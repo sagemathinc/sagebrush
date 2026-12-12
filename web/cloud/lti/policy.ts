@@ -58,6 +58,16 @@ export function checkedUrl(raw: string, env: EnvName, maxLength = 400): URL {
   return u;
 }
 
+/** True iff a token assertion's audience is on the token endpoint's own origin (or is the endpoint itself). An
+ * assertion is only ever sent to the token endpoint, so its audience must name that server, never another one. */
+export function audOnTokenOrigin(aud: string, tokenEndpoint: string): boolean {
+  try {
+    return aud === tokenEndpoint || new URL(aud).origin === new URL(tokenEndpoint).origin;
+  } catch {
+    return false;
+  }
+}
+
 export function hostOf(urlOrOrigin: string): string {
   return new URL(urlOrOrigin).hostname.toLowerCase();
 }
@@ -224,8 +234,34 @@ export function matchesPreset(p: Policy, preset: Preset, bootstrapHosts: string[
     eq([hostOf(p.token_endpoint)], want.token) &&
     eq(p.service_origins.map(hostOf), want.service) &&
     eq(p.framing_origins.map(hostOf), want.framing) &&
-    (p.storage_origin === undefined || eq([hostOf(p.storage_origin)], want.auth))
+    (p.storage_origin === undefined || eq([hostOf(p.storage_origin)], want.auth)) &&
+    // (an audience other than the token endpoint itself never matches a preset: staff approve that exact policy)
+    (p.token_aud === undefined || p.token_aud === p.token_endpoint)
   );
+}
+
+/**
+ * The token endpoint or an audience: an https URL that passes §2.2's checks, kept exactly as given (never rewritten: the
+ * assertion names the advertised identifier verbatim), its origin always the URL parser's (originsOf), so any spelling the
+ * parser reads as one origin (letter case, ":443", a %-escaped host letter) is that origin everywhere. Refused: the
+ * spellings other parsers may read as ANOTHER host: a backslash, whitespace or a control character anywhere, and
+ * anything but exactly "https://" before the host (so no "https:host" or "https:///host").
+ */
+export function canonicalUrl(a: string, env: EnvName): string {
+  const u = checkedUrl(a, env);
+  if (/[\\\x00-\x20\x7f]/.test(a) || !/^https:\/\/[^/]/i.test(a)) throw new LtiError(400, "bad_policy");
+  // (the origin column holds at most 300 bytes)
+  if (byteLength(u.origin) > 300) throw new LtiError(400, "bad_policy");
+  return a;
+}
+
+/**
+ * A policy's two origins, as the URL parser reads them (host case, default port and every spelling resolved): the
+ * audience's (token_aud, or the token endpoint when there is none) and the token endpoint's. Stored beside the policy
+ * on every write; migration 0007's two unique indexes keep one client to one registration per origin.
+ */
+export function originsOf(p: Pick<Policy, "token_endpoint" | "token_aud">): { aud_origin: string; te_origin: string } {
+  return { aud_origin: new URL(p.token_aud ?? p.token_endpoint).origin, te_origin: new URL(p.token_endpoint).origin };
 }
 
 /** Validate a policy's shape and every URL in it (§2.2).  Throws on anything wrong. */
@@ -255,8 +291,10 @@ export function validatePolicy(v: unknown, env: EnvName): Policy {
     issuer: o.issuer,
     auth_endpoint: o.auth_endpoint,
     jwks_uri: o.jwks_uri,
-    token_endpoint: o.token_endpoint,
-    ...(o.token_aud !== undefined ? { token_aud: o.token_aud } : {}),
+    // (both exactly as given, and only in the parser's own form: an assertion names the advertised identifier; origins
+    //  are compared through originsOf)
+    token_endpoint: canonicalUrl(o.token_endpoint, env),
+    ...(o.token_aud !== undefined ? { token_aud: canonicalUrl(o.token_aud, env) } : {}),
     service_origins: o.service_origins,
     framing_origins: o.framing_origins,
     ...(o.storage_origin !== undefined ? { storage_origin: o.storage_origin } : {}),

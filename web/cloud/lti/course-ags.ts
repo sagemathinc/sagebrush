@@ -65,9 +65,9 @@ type Call = { status: number; body: string; link: string | null };
 export interface AgsDeps {
   charge(rid: string, qid: string, inc: number, course: string): Promise<"ok" | "full" | "stale">;
   release(rid: string, qid: string, inc: number): Promise<"done">;
-  call(rid: string, p: { policy: Policy; clientId: string; deployment: string; scopes: string[]; grant: string[]; method: "GET" | "POST"; url: string; body?: string; contentType?: string; accept: string; maxBytes: number }): Promise<R<Call>>;
+  call(rid: string, p: { policy: Policy; clientId: string; deployment: string; audStaff?: boolean; scopes: string[]; grant: string[]; method: "GET" | "POST"; url: string; body?: string; contentType?: string; accept: string; maxBytes: number }): Promise<R<Call>>;
   placement(placement: string): Promise<Placement | null>;
-  registration(rid: string): Promise<{ policy: Policy; client_id: string; state: string } | null>;
+  registration(rid: string): Promise<{ policy: Policy; client_id: string; state: string; aud_staff?: boolean } | null>;
   assignment(aid: string): Promise<{ title: string; max_points: number } | null>;
   armAt(ms: number): Promise<void>;
   /** Synchronous, inside the final transaction: is `member` this course's live member with exactly `memberRef`, and not erased? */
@@ -336,7 +336,7 @@ export class CourseAgs {
       timestamp: new Date(cur.ts).toISOString(),
     });
     const seq = cur.seq;
-    const r = await this.deps.call(rid, { policy: reg.policy, clientId: reg.client_id, deployment: p.deployment, scopes: ["score"], grant: p.ags_scope ?? [], method: "POST", url: scoreUrl(li), body, contentType: SCORE_TYPE, accept: "application/json", maxBytes: 16 * 1024 });
+    const r = await this.deps.call(rid, { policy: reg.policy, clientId: reg.client_id, audStaff: reg.aud_staff, deployment: p.deployment, scopes: ["score"], grant: p.ags_scope ?? [], method: "POST", url: scoreUrl(li), body, contentType: SCORE_TYPE, accept: "application/json", maxBytes: 16 * 1024 });
     if (!r.ok) {
       // rate, a token failure or a transport failure: uncertain, so the same update is resent later
       if (r.code === "scope_not_granted") return void this.markMissing(p, row);
@@ -373,7 +373,7 @@ export class CourseAgs {
    * Answers its URL, "wait" (uncertain, or another creation in flight), "missing" (the grant), or null
    * (no column can be made).
    */
-  private async lineItem(rid: string, p: Placement, reg: { policy: Policy; client_id: string }, max: number): Promise<string | null | "wait" | "missing"> {
+  private async lineItem(rid: string, p: Placement, reg: { policy: Policy; client_id: string; aud_staff?: boolean }, max: number): Promise<string | null | "wait" | "missing"> {
     if (p.lineitem) return p.lineitem;
     const mode = passback(p);
     if (mode !== "create") return null;
@@ -387,7 +387,7 @@ export class CourseAgs {
       const attempt = randomHex(8);
       this.sql.exec("INSERT INTO lineitems (placement, creating, started) VALUES (?, ?, ?) ON CONFLICT (placement) DO UPDATE SET creating = excluded.creating, started = excluded.started", p.placement, attempt, Date.now());
       const tag = p.placement.slice(0, 16);
-      const base = { policy: reg.policy, clientId: reg.client_id, deployment: p.deployment, grant: p.ags_scope ?? [] };
+      const base = { policy: reg.policy, clientId: reg.client_id, audStaff: reg.aud_staff, deployment: p.deployment, grant: p.ags_scope ?? [] };
       // 2. query first: an earlier, uncertain POST may have made it
       const q = new URL(p.lineitems!);
       q.searchParams.set("resource_link_id", p.resource_link);
