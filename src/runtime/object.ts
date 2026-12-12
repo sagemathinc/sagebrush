@@ -764,8 +764,10 @@ export function putAttr(o: any, name: string, v: any): void {
 // Instances with an attribute dict: objects created from a Python class or a
 // module, never runtime-internal objects.
 // (a class whose __slots__ give its instances none: $noDict, types.ts)
+// (nor a bare object(): object's instances have no __dict__, as CPython's, so setting an attribute on one is an
+// AttributeError)
 export function hasInstanceDict(o: any): boolean {
-  return o !== null && typeof o === "object" && o.$cls !== undefined && o.$cls.$ctor !== null && o.$cls.$noDict !== true;
+  return o !== null && typeof o === "object" && o.$cls !== undefined && o.$cls.$ctor !== null && o.$cls.$noDict !== true && o.$cls !== T.object;
 }
 
 // d, found on t for the instance o.  (None is JS null, which a
@@ -1045,6 +1047,9 @@ const STR_VALUE_ARGS: Record<string, number[]> = {
 };
 const STR_VALUE_KEYWORDS: Record<string, string[]> = { split: ["sep"], rsplit: ["sep"], encode: ["encoding", "errors"] };
 const strBox = (a: any) => a instanceof PrimBox && typeof a.$v === "string";
+// (whether a type's lookup found a builtin's own slot method: the raw function, or the receiver-checking wrapper
+// Python code gets from it (a class body's __iter__ = dict.__iter__ stores that), as CPython sees one slot)
+export const isOwnSlot = (found: any, raw: any): boolean => found === raw || (raw !== undefined && raw !== null && found !== undefined && found === raw.$selfChecked);
 export function selfChecked(f: any): any {
   if (f.$selfChecked !== undefined) return f.$selfChecked;
   // (a subclass's unboxing copy of int's, float's or str's method is that
@@ -1270,7 +1275,10 @@ export function genericDelattr(o: any, name: string, t: PyType): void {
     return;
   }
   if (unloaded) return;
-  raise(T.AttributeError, `'${(t as any).$tpName ?? t.$name}' object has no attribute '${name}'`);
+  // (an object without a __dict__ (a bare object(), None, a slotted instance) says so, as CPython's generic delete)
+  // (a builtin function has none either; a Python function has one)
+  const noDict = !hasInstanceDict(o) && (typeof o !== "function" || t.$name === "builtin_function_or_method");
+  raise(T.AttributeError, `'${(t as any).$tpName ?? t.$name}' object has no attribute '${name}'${noDict ? " and no __dict__ for setting new attributes" : ""}`);
 }
 
 // ------------------------------------------------------------------ inline caches
