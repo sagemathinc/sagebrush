@@ -2565,6 +2565,13 @@ export class SyncAccount extends DurableObject<SyncEnv> {
     if (testMode(this.env)) this.sql.exec("UPDATE holdings SET size = ? WHERE sha256 = ?", a.size, a.sha256);
   }
   private ckOpened = new Map<string, { wait: Promise<void>; open: () => void }>();
+  /** Tests only (SYNC_TEST_PIN_MS bound): the clock a checkpoint's session is judged live by (ckLive) runs `ms` ahead of
+   * the real one, so a test can end a session at the step it chooses instead of waiting the real time out.  Nothing
+   * else this object times is affected; 0 restores the real clock. */
+  private ckSessionSkew = 0;
+  async testCkSessionSkew(a: { ms: number }): Promise<void> {
+    if (testMode(this.env)) this.ckSessionSkew = Number.isSafeInteger(a.ms) ? a.ms : 0;
+  }
   private async ckGate(name: string): Promise<void> {
     const g = this.ckGates.get(name);
     if (g) {
@@ -2584,7 +2591,7 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   }
   /** The session a checkpoint came from is live (CK-4): not expired, not revoked; checked after every wait */
   private ckLive(att: Attachment): void {
-    if (Date.now() >= att.expires || this.one("SELECT 1 AS x FROM revoked_sessions WHERE session_hash = ?", att.session)) throw new SyncError("forbidden", "this session was ended");
+    if (Date.now() + this.ckSessionSkew >= att.expires || this.one("SELECT 1 AS x FROM revoked_sessions WHERE session_hash = ?", att.session)) throw new SyncError("forbidden", "this session was ended");
   }
   /** The owner sessions revoked so far (r9 §5.3): sent with each pull and commit, so a document that hasn't seen the
    * count yet ends its coverage and tokens (doc.ts noteRev) */
