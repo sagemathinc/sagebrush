@@ -82,6 +82,22 @@ try {
   const sd = r?.staleAsk?.deleted, sc = r?.staleAsk?.changed;
   check(sd?.reloadDisabled === true && sd?.overwriteDisabled === true && sd?.editor === "x = 2" && sd?.unsaved === true, "asked, then the file deleted while away: back on A, Reload and Overwrite are off and the edit x = 2 is kept", sd);
   check(sc?.editor === "x = 2" && sc?.afterReload === "x = 4" && sc?.file === "x = 4", "asked, then the file changed again to x = 4 while away: back on A, Reload shows x = 4", sc);
+  for (const choice of ["copy", "overwrite"]) {
+    const q = r?.twoVisits?.[choice];
+    check(q?.landed === true && q?.asked === true && q?.editor === "x = 5", `queued edits across two visits (${choice}): back on A, x = 5 shown and the question asked (I1)`, q);
+    if (choice === "copy") check(q?.copy === "x = 5" && q?.file === "x = 333", "queued edits across two visits: Save as copy writes x = 5, the file keeps x = 333", q);
+    else check(q?.file === "x = 5", "queued edits across two visits: Overwrite writes x = 5", q);
+  }
+  const la = r?.lateAttach;
+  check(la?.before === "b = 1" && la?.shownB === true && la?.editor === "b = 2" && la?.fileB === "b = 2", "A's attach overtaken by B's: B stays shown, and an edit to B is saved to B (I3)", la);
+  const fd = r?.failedRecheck?.deleted, fc = r?.failedRecheck?.changed;
+  check(fd?.reloadOff === true && fd?.overwriteOff === true && fd?.afterClick === "x = 2" && fd?.after?.reloadOff === true && fd?.after?.overwriteOff === true && fd?.unsaved === true, "asked, A deleted while away, the return's check fails: Reload and Overwrite off, then a check that succeeds finds it gone: still off, x = 2 kept (I2)", fd);
+  check(fc?.reloadOff === true && fc?.overwriteOff === true && fc?.afterClick === "x = 2" && fc?.after?.reloadOff === false && fc?.reloaded === "x = 4", "asked, A changed again while away, the return's check fails: Reload off (no stale x = 3); a check that succeeds brings it back, and it shows x = 4 (I2)", fc);
+  const np = r?.noPlaceholder;
+  check(np?.placeholder === false && np?.file !== null && !/Can't open/.test(String(np?.editor)), "a failed read on return: the editor isn't the placeholder, and no click writes it to the file", np);
+  const hc = r?.heldPoll?.changed, hd = r?.heldPoll?.deleted;
+  check(hc?.reloaded === "x = 5", "a poll's read held from before the return, A changed again: the question is about x = 5, never the held x = 4 (I2)", hc);
+  check(hd?.reloadOff === true && hd?.overwriteOff === true && hd?.unsaved === true, "a poll's read held from before the return, A deleted: Reload and Overwrite off, the edit kept (I2)", hd);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
