@@ -68,6 +68,8 @@ try {
   check(r?.reactive?.queued === 2 && r.reactive.queuedEnd === 0, "reactive Run all: a cell the scheduler queued counts while the first runs; none after", r?.reactive);
   check(r?.reactive?.deleted?.beforeDelete === 2 && r.reactive.deleted.end === 0, "a queued cell deleted while it waits: its count goes; none once the run ends", r?.reactive?.deleted);
   check(r?.reactive?.button?.beforeButton === 2 && r.reactive.button.end === 0, "a queued cell deleted with its Delete button: its count goes; none once the run ends", r?.reactive?.button);
+  const so = r?.switchOwner, ends = so?.events?.filter((e) => !e.on) ?? [];
+  check(so?.shownB === true && ends.length === 1 && ends[0].a === true && ends[0].b === false && ends[0].shownB === true && so.afterAttach === 1 && so.end === 0, "a run started in notebook A that ends after B is attached: still counted once B is shown, and its running false comes after, while B is shown, naming A's store, never B's (#12690)", so);
   check(r?.owned === true, "each running event names the store whose document the cell is in", r?.owned);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {

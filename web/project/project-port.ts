@@ -60,7 +60,16 @@ export interface ProjectPortOptions {
   lost?: (path: string, bytes: Uint8Array) => void;
   /** (tests) the clock */
   now?: () => number;
+  /** (tests) the timers: a push's delay (pushMs), a pause's retry, a bounded wait (waitMs); default the real ones */
+  timers?: PortTimers;
 }
+
+/** The timers a port schedules with (tests drive them with a clock of their own, not real time). */
+export interface PortTimers {
+  set(f: () => void, ms: number): unknown;
+  clear(h: unknown): void;
+}
+const REAL_TIMERS: PortTimers = { set: (f, ms) => setTimeout(f, ms), clear: (h) => clearTimeout(h as ReturnType<typeof setTimeout>) };
 
 /** A refusal: an errno and the words Python's error carries. */
 export class ProjectRefusal extends Error {
@@ -142,6 +151,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   const bounds: ProjectBounds = { ...PROJECT_BOUNDS, ...o.bounds };
   const listMs = o.listMs ?? 2000;
   const now = o.now ?? Date.now;
+  const timers = o.timers ?? REAL_TIMERS;
   const limits = { write_bytes: bounds.fileBytes, written_bytes: bounds.sessionBytes, ops: 1_000_000 };
   const used = { ops: 0, written_bytes: 0, read_bytes: 0 };
   let open = true;
@@ -180,7 +190,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   // (the writes not pushed yet, by project path: the content, the SHA-256 it replaces (null: a file to create), its
   // revision, and the push's timer)
   // (replayed: brought back by a reload from this browser's drafts: if the project refuses it, its bytes are offered)
-  type Pending = { p: string; bytes: Uint8Array; base: string | null; rev: number; timer: ReturnType<typeof setTimeout> | null; replayed?: boolean };
+  type Pending = { p: string; bytes: Uint8Array; base: string | null; rev: number; timer: unknown; replayed?: boolean };
   const pending = new Map<string, Pending>();
   const pushMs = o.pushMs ?? 1000;
   // (a push the service asks to pause (RATE_LIMITED) is tried again after each pause until it is taken, the write
@@ -212,11 +222,11 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   };
   // (`p` settled, or past `ms`: whether it settled; the timer cleared either way, so it doesn't hold the event loop open)
   const within_ = async <T>(p: Promise<T>, ms: number) => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timer: unknown;
     try {
-      return await Promise.race([p.then(() => true), new Promise<boolean>((res) => (timer = setTimeout(() => res(false), ms)))]);
+      return await Promise.race([p.then(() => true), new Promise<boolean>((res) => (timer = timers.set(() => res(false), ms)))]);
     } finally {
-      clearTimeout(timer);
+      if (timer !== undefined) timers.clear(timer);
     }
   };
   let localN = 0;
@@ -365,7 +375,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       for (;;) {
         const w = pending.get(pp);
         if (!w || (idle !== undefined && w.rev !== idle)) return null;
-        if (w.timer) clearTimeout(w.timer);
+        if (w.timer) timers.clear(w.timer);
         w.timer = null;
         let err: unknown;
         const slotted = await takeSlot(pp);
@@ -393,7 +403,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
           o.waiting?.([w.p]);
         }
         const ms = Math.min(5000, Math.max(50, Number((err as { retryMs?: unknown })?.retryMs) || 500));
-        await new Promise((res) => setTimeout(res, ms));
+        await new Promise<void>((res) => void timers.set(res, ms));
       }
     });
     const tail = run.catch(() => {});
@@ -587,9 +597,9 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       used.ops++;
       used.written_bytes += Math.max(0, grow);
       const rev = revOf(pp, `local:${++localN}`);
-      if (w?.timer) clearTimeout(w.timer);
+      if (w?.timer) timers.clear(w.timer);
       const next: Pending = { p, bytes: b, base: baseSha, rev, timer: null };
-      next.timer = setTimeout(() => void push(pp, rev), pushMs);
+      next.timer = timers.set(() => void push(pp, rev), pushMs);
       pending.set(pp, next);
       o.pending?.(pending.size);
       // (answered once kept in this browser: a page that goes right after Python's write loses none of it)
