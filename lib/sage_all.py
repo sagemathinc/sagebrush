@@ -2090,7 +2090,8 @@ def n(x, prec=None, digits=None, algorithm=None):
         import _sage_real
         # (the precision as given goes to N, which names it in a refusal:
         # 54.2 bits, not 54)
-        q = _sage_real.digits_to_prec(digits) if digits is not None else prec
+        # (an explicit prec wins over digits, as Sage's: audit B1855)
+        q = prec if prec is not None else _sage_real.digits_to_prec(digits)
         # (converted once: an __int__ is called once, as in Sage)
         p = _sage_real._prec_int(q)
         q = _sage_real._Bits(p, q)
@@ -2103,6 +2104,9 @@ def n(x, prec=None, digits=None, algorithm=None):
             return _sage_real.N(x, q)
     if hasattr(x, "n") and not isinstance(x, (int, float)):
         return x.n()
+    if isinstance(x, complex):
+        # (a Python complex: CC's, as Sage's N(complex(1, 2)); RR refused it, TESTS review of #9186)
+        return CC(x)
     return RR(x)
 
 

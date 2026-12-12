@@ -28,7 +28,7 @@ def _sage_expr_type():
 
 
 def digits_to_prec(d):
-    """The precision Sage uses for d decimal digits: ceil((d + 1) log2 10).
+    """The precision Sage uses for d decimal digits: floor((d + 1) log2 10) + 1.
 
     EXAMPLES::
 
@@ -38,8 +38,10 @@ def digits_to_prec(d):
     """
     # (a fractional d is not truncated, as Sage: 15.9 digits are 57 bits;
     # d is read as a real number, an int subclass by its value)
+    # (floor + 1, as Sage's: where (d + 1) log2 10 is a whole number in doubles, 4.0 for d =
+    # 0.204119982656, it is one bit more than the ceiling, audit B1855)
     x = (_real_double(d) + 1) * _LOG2_10
-    return int(math.ceil(x - 1e-12))
+    return int(math.floor(x)) + 1
 
 
 # ------------------------------------------------------------------ rounding
@@ -4398,6 +4400,11 @@ class ComplexField_:
             return ComplexNumberMP(self, R(z.real), R(z.imag))
         s = getattr(x, "_s", None)
         if s is not None:
+            # (a lone double, by its own bits: evaluation loses -0.0's sign, and with it the argument's
+            # branch, ComplexField(2)(SR(RR(-0.0))).arg() was 0 for Sage's 3.0, audit B1855)
+            f = _sr_double_atom(s)
+            if f is not None:
+                return ComplexNumberMP(self, R(f), R(0))
             v = evaluate(x, self._prec + 20)
             if isinstance(v, ComplexNumberMP):
                 return ComplexNumberMP(self, R(v._re), R(v._im))
@@ -5517,6 +5524,21 @@ def _simplify(v):
     return v
 
 
+def _sr_double_atom(s):
+    """The double a symbolic expression is when it is one double and nothing else (its text
+    "f<16 hex digits>;"), else None."""
+    import re as _rx
+    import struct as _struct
+    m = _rx.fullmatch(r"f([0-9a-f]{16});", s)
+    return _struct.unpack(">d", bytes.fromhex(m.group(1)))[0] if m else None
+
+
+def _sr_complex_atom(s):
+    """Whether a symbolic expression is one complex number and nothing else (a CC or
+    ComplexField(p) value: its text "g...;" or "w...;", with no operator)."""
+    return len(s) > 1 and s[0] in "gw" and s.endswith(";") and s.count(";") == 1
+
+
 def N(x, prec=None, digits=None):
     """A numerical approximation to prec bits or digits decimal digits.
 
@@ -5543,11 +5565,22 @@ def N(x, prec=None, digits=None):
     s = getattr(x, "_s", None)
     if s is not None:
         v = evaluate(x, prec + 20)
+        # (a symbolic complex number whose imaginary part is zero approximates as a real, as Sage's:
+        # SR(ComplexField(20)(1)).n(digits=1) is in RealField(7), audit B1855)
+        if isinstance(v, ComplexNumberMP) and _sr_complex_atom(s) and not v._im._special and not v._im._m:
+            v = v._re
         if isinstance(v, ComplexNumberMP):
             return ComplexField(prec)(v) if prec != 53 else _sa().CC(complex(v))
         return RealField(prec)(v) if prec != 53 else _sa().RR(v)
     if isinstance(x, (RealNumberMP, ComplexNumberMP)):
         return x.n(prec)
+    # (an element of CC or a Python complex: in ComplexField(prec), as Sage's; it was converted to
+    # a real, audit B1855)
+    if isinstance(x, complex):
+        # (a double's two parts: at most 53 bits, as Sage refuses more: TESTS review of #9186)
+        if prec > 53:
+            raise TypeError("cannot approximate to a precision of %d bits, use at most 53 bits" % prec)
+        return ComplexField(prec)(complex(x)) if prec != 53 else _sa().CC(complex(x))
     # (an element of RR or RDF: its own n(), which refuses a precision past
     # its 53 bits, as Sage's N does)
     if isinstance(x, float):

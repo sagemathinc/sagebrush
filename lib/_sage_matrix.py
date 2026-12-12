@@ -5276,6 +5276,24 @@ class ComplexNumber(complex):
     def __neg__(self):
         return ComplexNumber(-complex(self))
 
+    def __pos__(self):
+        # (an element of CC, not Python's complex: audit B1855, +CC(0, 1) was 1j)
+        return ComplexNumber(complex(self))
+
+    def n(self, prec=None, digits=None):
+        """The approximation in ComplexField(prec) (prec bits, or digits decimal digits).
+
+        EXAMPLES::
+
+            sage: CC(0, 1).n(digits=1), CC(1, 2).n(prec=10).parent()
+            (1.0*I, Complex Field with 10 bits of precision)
+        """
+        import _sage_real
+        p = prec if prec is not None else _sage_real.digits_to_prec(digits) if digits is not None else 53
+        return _sage_real.N(self, p)
+
+    numerical_approx = n
+
     def __pow__(self, e, mod=None):
         # (pow(z, e, m): Sage's CC ignores the modulus)
         if type(e).__name__ == "Expression":
