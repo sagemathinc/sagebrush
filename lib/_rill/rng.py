@@ -450,8 +450,10 @@ def _sample_int(sess, call, n, size, replace, prob, via=None):
                 if j not in seen:
                     seen.add(j)
                     out.append(j + 1)
-        elif k == 1:
-            out.append(st.index(n) + 1)
+        elif k <= 1:
+            # (no pool for zero or one draw: the one index is the element itself)
+            if k == 1:
+                out.append(st.index(n) + 1)
         else:
             # (each draw from the population left, the last element moved into the drawn one's place)
             pool = list(range(n))
