@@ -2,8 +2,9 @@
 // (CONTRACTS.md). No DOM, no network, no keys. The shell and the chat pane read it through subscribe() and act().
 //   const fleet = createMockFleet();            // a live clock (real time x speed)
 //   const fleet = createMockFleet({ manual: true }); fleet.clock.advance(1000);   // tests
-import type { Agent, ActError, Approval, AuditEntry, Clock, FleetEvent, Harness, Host, LogLine, Message, MockFleet, Pairing, Pool, TurnEvent } from "./types.ts";
+import type { Agent, ActError, Approval, AuditEntry, Clock, FleetEvent, Harness, Host, LogLine, Message, MockFleet, NeedsYou, Pairing, Pool, QuestionSet, TurnEvent } from "./types.ts";
 import { scriptFor, stallingScript, type Step } from "./scripts.ts";
+import { QuestionError, QuestionStore, answerText, declineText } from "./questions.ts";
 
 export type * from "./types.ts";
 
@@ -62,7 +63,7 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
   const fp = () => Array.from({ length: 4 }, () => Math.floor(Math.random() * 0xffff).toString(16).padStart(4, "0")).join(":");
 
   const hosts: Host[] = [], agents: Agent[] = [], pools: Pool[] = [], audit: AuditEntry[] = [], messages: Message[] = [];
-  const pairings: Pairing[] = [], approvals: Approval[] = [];
+  const pairings: Pairing[] = [], approvals: Approval[] = [], records: NeedsYou[] = [];
   const events = new Map<string, TurnEvent[]>(), logsBy = new Map<string, LogLine[]>();
   const live = new Map<string, { steps: Step[]; i: number; turn: string; waiting?: string; msg: string; cancelled?: boolean; stallTimer?: number }>();
   const team = new Map<string, { role: "coordinator" | "worker"; peers: string[] }>();
@@ -82,6 +83,22 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
     audit.push(entry); emit({ type: "audit", entry });
   };
   const person = { kind: "person" as const, name: "you (this browser)" };
+
+  // ---- Needs you: one record per thing the person is asked, newest first; closed when it no longer needs them
+  const openRecord = (r: Omit<NeedsYou, "id" | "created" | "updated" | "state">) => {
+    const t = now(), rec: NeedsYou = { id: id("r"), ...r, created: t, updated: t, state: "open" };
+    records.unshift(rec); emit({ type: "record", record: { ...rec } }); return rec;
+  };
+  const closeRecords = (match: (r: NeedsYou) => boolean, state: NeedsYou["state"] = "resolved") => {
+    for (const r of records) if (r.state === "open" && match(r)) { r.state = state; r.updated = now(); emit({ type: "record", record: { ...r } }); }
+  };
+  // (a question set's record follows the set: open while it is, then answered, declined or withdrawn)
+  const questions = new QuestionStore(now, (set: QuestionSet) => {
+    emit({ type: "question", set: structuredClone(set) });
+    const r = records.find((x) => x.ref === set.id && (x.kind === "question" || x.kind === "approval"));
+    if (!r) { openRecord({ kind: set.approval ? "approval" : "question", agent: set.agent, title: set.title, blocking: set.blocking, ref: set.id }); return; }
+    if (r.state !== set.state || r.title !== set.title) { r.state = set.state; r.title = set.title; r.detail = set.note; r.updated = now(); emit({ type: "record", record: { ...r } }); }
+  });
 
   /** A person-signed op: shown as "confirm on your device", signed after a moment (the real one is a device key). When
    * the page signed it itself (act's { signedBy: "page" }), nothing is shown: the page records it (ops.record-signed). */
@@ -118,6 +135,7 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
     const l = live.get(a), ag = agent(a);
     if (!l) return;
     l.cancelled = true; live.delete(a);
+    if (l.waiting) { const att = l.waiting; closeRecords((r) => r.kind === "permission" && r.ref === att); }
     ev(a, { turn_id: l.turn, type: "turn_usage", usage: { input_tokens: 1200 + l.i * 900, output_tokens: 300 + l.i * 250 } } as never);
     ev(a, { turn_id: l.turn, type: "turn_finished", outcome, ...(code ? { code } : {}) } as never);
     ag.usage.turns++; ag.usage.inputTokens += 1200 + l.i * 900; ag.usage.outputTokens += 300 + l.i * 250;
@@ -160,6 +178,7 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
           const att = id("p");
           l.waiting = att;
           ev(a, { turn_id: T, type: "attention", id: att, kind: "permission", state: "open", title: s.title, summary: s.summary, detail: s.detail } as never);
+          openRecord({ kind: "permission", agent: a, title: s.title, detail: s.summary, blocking: true, ref: att });
           log(a, "info", `waiting for your answer: ${s.title}`);
           ag.state = "running"; changed.agent(ag);
           l.i++;
@@ -325,6 +344,7 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
       if (!l || l.waiting !== att) fail("not_found", "no such open request");
       const tool = l!.steps[l!.i - 1]?.kind === "permission" ? (l!.steps[l!.i - 1] as { tool: string }).tool : "";
       ev(a, { turn_id: l!.turn, type: "attention", id: att, kind: "permission", state: decision === "deny" ? "denied" : "approved", title: "", summary: decision } as never);
+      closeRecords((r) => r.kind === "permission" && r.ref === att, decision === "deny" ? "declined" : "answered");
       if (decision === "always" && tool && !ag.permissions.allowed.includes(tool)) { ag.permissions.allowed.push(tool); changed.agent(ag); record(person, "permissions", ag.name, `always allow ${tool}`, true); }
       l!.waiting = undefined;
       if (decision === "deny") {
@@ -385,17 +405,74 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
         if (online && ag.reason === "host_offline") { delete ag.reason; changed.agent(ag); const m = nextFor(a); if (m) at(1000, () => { try { start(a, m); } catch { /* still waits */ } }); }
       }
       record({ kind: "service", name: "fleet service" }, online ? "host.online" : "host.offline", hh.name, online ? "lease renewals resumed" : "no lease renewal for 10 minutes", false);
+      if (online) closeRecords((r) => r.kind === "host" && r.host === hh.id);
+      else if (!records.some((r) => r.state === "open" && r.kind === "host" && r.host === hh.id)) openRecord({ kind: "host", host: hh.id, title: `${hh.name} is offline`, detail: "No lease renewal for 10 minutes: its agents can't run turns until it's back.", blocking: false, ref: hh.id });
       return null;
     },
     "host.revoke": async ({ host: h }) => {
       const hh = host(h);
       await signed("revoke", hh.name, `revoke ${hh.name}: its certificate stops working; its agents stop`);
       for (const a of hh.agents) { if (live.has(a)) finish(a, "interrupted", "stopped"); const ag = agent(a); if (ag.state !== "archived") { ag.state = "stopped"; ag.reason = "host_revoked"; changed.agent(ag); } }
-      hh.state = "revoked"; changed.host(hh); return null;
+      hh.state = "revoked"; changed.host(hh); closeRecords((r) => r.kind === "host" && r.host === hh.id); return null;
     },
-    "pool.set-state": ({ sub, state }) => { const p = pool(sub); p.state = state; for (const x of p.profiles) if (x.state !== "retired") x.state = state === "login-expired" ? "login-expired" : "bound"; changed.pool(p); return null; },
-    "pool.renew-login": ({ sub }) => { const p = pool(sub); p.state = "ok"; for (const x of p.profiles) if (x.state === "login-expired") x.state = "bound"; changed.pool(p); record({ kind: "host", name: "host" }, "login", p.label, "signed in again on the host", false); return null; },
+    "pool.set-state": ({ sub, state }) => { const p = pool(sub); p.state = state; for (const x of p.profiles) if (x.state !== "retired") x.state = state === "login-expired" ? "login-expired" : "bound"; changed.pool(p); poolRecord(p); return null; },
+    "pool.renew-login": ({ sub }) => { const p = pool(sub); p.state = "ok"; for (const x of p.profiles) if (x.state === "login-expired") x.state = "bound"; changed.pool(p); poolRecord(p); record({ kind: "host", name: "host" }, "login", p.label, "signed in again on the host", false); return null; },
+    // ---- questions (F1): the agent asks, revises or withdraws; the person answers (signed) or declines. The answer
+    //  or the refusal reaches the agent as a message from the person, naming the revision it answers.
+    "question.ask": ({ agent: a, title, questions: qs, blocking = false, approval = false, text }) => {
+      const ag = agent(a);
+      if (ag.state === "archived") fail("archived", `${ag.name} is archived`);
+      const set = approval ? questions.askApproval(ag.id, String(title ?? ""), String(text ?? title ?? "")) : questions.ask(ag.id, String(title ?? ""), qs, !!blocking);
+      return structuredClone(set);
+    },
+    "question.revise": ({ set, questions: qs, note = "" }) => structuredClone(questions.revise(String(set), qs, String(note))),
+    "question.withdraw": ({ set, note = "" }) => structuredClone(questions.withdraw(String(set), String(note))),
+    "question.answer": async ({ set, revision, values }) => {
+      const s = questions.find(String(set)), ag = agent(s.agent);
+      if (s.state !== "open") fail("set_closed", `the set is ${s.state}`);
+      if (ag.state === "archived") fail("archived", `${ag.name} is archived: it can't take answers`);
+      // (what is signed is what is stored: the answers are checked and copied first, and the statement binds the set,
+      //  its revision and those answers; the caller's object is never read again)
+      const rev = Number(revision), v = questions.canonical(s.id, rev, values);
+      await signed("answer", ag.name, `answer set ${s.id} "${s.title}" revision ${rev}: ${JSON.stringify(v)}`);
+      // (the agent may have been archived while the person signed: checked again at commit)
+      if (agent(s.agent).state === "archived") fail("archived", `${ag.name} is archived: it can't take answers`);
+      const done = questions.answer(s.id, rev, v);
+      post({ kind: "human", id: "you", name: "you" }, ag.id, answerText(done), undefined, "queue");
+      return structuredClone(done);
+    },
+    "question.decline": ({ set }) => {
+      const s = questions.find(String(set)), ag = agent(s.agent);
+      const done = questions.decline(s.id);
+      if (ag.state !== "archived") post({ kind: "human", id: "you", name: "you" }, ag.id, declineText(done), undefined, "queue");
+      return structuredClone(done);
+    },
+    // ---- records the host opens itself (a supervised service died, a policy blocked an agent), and the person's
+    //  answer to them: "dismiss", or "restart" (signed) for a service
+    "record.open": ({ kind, agent: a, host: h, title, detail = "", ref }) => {
+      if (kind !== "service" && kind !== "policy") fail("bad_form", "the host opens service and policy records; the fleet opens the rest");
+      if (typeof title !== "string" || !title) fail("bad_form", "a title is required");
+      return { ...openRecord({ kind, ...(a ? { agent: agent(a).id } : {}), ...(h ? { host: host(h).id } : {}), title, detail: String(detail), blocking: false, ...(ref ? { ref: String(ref) } : {}) }) };
+    },
+    "record.resolve": async ({ id: rid, action = "dismiss" }) => {
+      const r = records.find((x) => x.id === rid) ?? fail("not_found", `no record ${rid}`);
+      if (r.state !== "open") fail("bad_state", `the record is ${r.state}`);
+      if (action === "restart") {
+        if (r.kind !== "service") fail("bad_form", "only a service restarts");
+        await signed("approve", r.title, `restart: ${r.title}`);
+      } else if (action !== "dismiss" || (r.kind !== "service" && r.kind !== "policy")) fail("bad_form", "questions, permissions, hosts and pools are resolved by answering them");
+      closeRecords((x) => x === r);
+      return { ...r };
+    },
     "clock.speed": ({ x }) => clock.speed(Number(x)),
+  };
+
+  // (a pool every login of which needs signing in again, or is at its limit, needs the person until it's fixed)
+  const poolRecord = (p: Pool) => {
+    if (p.state === "ok") return closeRecords((r) => r.kind === "pool" && r.ref === p.sub);
+    const title = p.state === "login-expired" ? `${p.label}: sign in again on the host` : `${p.label} is at its usage limit`;
+    closeRecords((r) => r.kind === "pool" && r.ref === p.sub && r.title !== title);
+    if (!records.some((r) => r.state === "open" && r.kind === "pool" && r.ref === p.sub)) openRecord({ kind: "pool", title, blocking: false, ref: p.sub });
   };
 
   const scenario = (name: string) => {
@@ -406,10 +483,11 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
         for (const h of hosts) if (h.state === "offline") ops["host.set-online"]({ host: h.id, online: true });
         for (const p of pools) if (p.state !== "ok") ops["pool.renew-login"]({ sub: p.sub });
         for (const a of agents) if (a.reason === "budget") { a.spendToday = 0; delete a.reason; changed.agent(a); }
+        closeRecords((r) => r.kind === "service" || r.kind === "policy");
         break;
       case "host-offline": ops["host.set-online"]({ host: vm.id, online: false }); break;
       case "login-expired": ops["pool.set-state"]({ sub: claude.sub, state: "login-expired" }); break;
-      case "pool-exhausted": codex.state = "exhausted"; for (const x of codex.profiles) x.util5h = 1; changed.pool(codex); break;
+      case "pool-exhausted": codex.state = "exhausted"; for (const x of codex.profiles) x.util5h = 1; changed.pool(codex); poolRecord(codex); break;
       // (the first rate-limit report of its next turn crosses it)
       case "turn-limit": { const a = agents.find((x) => x.state === "idle"); if (a) { a.budgetPerDay = a.spendToday + 0.002; changed.agent(a); } break; }
       case "stalled": { errors.stallNext = true; const a = agents.find((x) => x.state === "idle"); if (a) { a.stallWindowMs = 60_000; changed.agent(a); } break; }
@@ -444,8 +522,25 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
     get messages() { return structuredClone(messages); },
     get pairings() { return structuredClone(pairings); },
     get approvals() { return structuredClone(approvals); },
+    get questions() { return structuredClone(questions.sets); },
+    get records() { return structuredClone(records); },
     turnEvents: (a) => structuredClone(events.get(a) ?? []),
     logs: (a) => structuredClone(logsBy.get(a) ?? []),
+    load: async (a) => { try { agent(a); } catch (e) { throw toErr(e); } },
+    async query(name, args = {}) {
+      const limit = Math.max(1, Math.min(500, Number(args.limit ?? 50)));
+      if (name === "audit") {
+        const before = args.before === undefined ? Infinity : Number(args.before);
+        return structuredClone(audit.filter((e) => e.seq < before).reverse().slice(0, limit));
+      }
+      if (name === "records") {
+        // (the cursor is the last record of the previous page: records made in the same instant are never skipped)
+        const from = args.after === undefined ? 0 : records.findIndex((r) => r.id === args.after) + 1;
+        if (from === 0 && args.after !== undefined) return Promise.reject({ code: "not_found", message: `no record ${args.after}` } satisfies ActError);
+        return structuredClone(records.slice(from).filter((r) => !args.state || r.state === args.state).slice(0, limit));
+      }
+      return Promise.reject({ code: "bad_op", message: `no query ${name}` } satisfies ActError);
+    },
     subscribe(fn) { subs.add(fn); return () => { subs.delete(fn); }; },
     act(op, args = {}) {
       const f = ops[op];
@@ -462,6 +557,6 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
 }
 
 function toErr(e: unknown): ActError {
-  if (e instanceof Fail) return { code: e.code, message: e.message };
+  if (e instanceof Fail || e instanceof QuestionError) return { code: e.code, message: e.message };
   return { code: "internal", message: String((e as Error)?.message ?? e) };
 }

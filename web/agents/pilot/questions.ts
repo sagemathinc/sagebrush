@@ -2,83 +2,55 @@
 // question it asked, saying why, or withdraw it, and the person sees exactly what changed). A set of questions is
 // asked together and answered together; each revision keeps the earlier ones; a draft survives a revision, and an
 // answer given to a question that then changed is marked, never silently applied to words the person didn't see.
-//   page-side until the mock has question.ask / question.revise / question.withdraw / question.answer (same names)
-export type QOption = { label: string; description?: string; recommended?: boolean };
-export type Question = { id: string; header: string; text: string; kind: "single" | "multi" | "text"; options: QOption[]; other: boolean };
-export type QAnswer = { choice: string[]; text: string };
-export type QRevision = { revision: number; at: number; note: string; questions: Question[] };
-export type QuestionSet = {
-  id: string; agent: string; title: string; blocking: boolean; created: number; updated: number;
-  state: "open" | "answered" | "declined" | "withdrawn"; revision: number; questions: Question[]; history: QRevision[];
-  note?: string; // the latest revision's or withdrawal's note
-  answer?: { revision: number; at: number; values: Record<string, QAnswer> };
-};
+// The sets are the fleet's (mock/questions.ts: question.ask / revise / withdraw / answer / decline); the page keeps the
+// person's drafts and what they have seen.
+import type { QAnswer, QOption, QuestionSet } from "./mock/types";
+import { unchangedSince } from "./mock/questions";
+export type { QAnswer, QOption, QRevision, Question, QuestionSet } from "./mock/types";
 
 import { makeEditor, type Editor } from "./editor";
 const esc = (s: string) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-// (the backend's rule, so both mean the same: a question changed if its text, kind or option labels did; a new
-//  header, description or recommendation alone doesn't make an answer stale)
-const same = (a?: Question, b?: Question) => !!a && !!b && JSON.stringify([a.text, a.kind, a.options.map((o) => o.label)]) === JSON.stringify([b.text, b.kind, b.options.map((o) => o.label)]);
+const same = (a: QuestionSet, qid: string, rev: number) => unchangedSince(a, qid, rev);
 
 /** what changed for each question between the revision the person last saw (or answered) and now */
 export function changes(set: QuestionSet, since: number) {
   const old = set.history.find((h) => h.revision === since)?.questions ?? [];
   const out = new Map<string, "new" | "changed" | "same">();
-  for (const q of set.questions) { const o = old.find((x) => x.id === q.id); out.set(q.id, !o ? "new" : same(o, q) ? "same" : "changed"); }
+  for (const q of set.questions) { const o = old.find((x) => x.id === q.id); out.set(q.id, !o ? "new" : same(set, q.id, since) ? "same" : "changed"); }
   const removed = old.filter((o) => !set.questions.some((q) => q.id === o.id));
   return { per: out, removed, old };
 }
 
 export class Questions {
-  sets: QuestionSet[] = [];
   /** the person's drafts, per set and question, with the revision each was written against */
   drafts = new Map<string, Record<string, QAnswer & { revision: number }>>();
   /** the revision the person last looked at, per set (to mark what changed since) */
   seen = new Map<string, number>();
-  constructor(private now: () => number, private changed: () => void) {}
+  constructor(private source: { readonly questions: QuestionSet[] }) {}
+  get sets() { return this.source.questions; }
   open(agent?: string) { return this.sets.filter((s) => s.state === "open" && (!agent || s.agent === agent)); }
-  ask(agent: string, title: string, questions: Question[], blocking = false) {
-    const t = this.now(), set: QuestionSet = { id: `q${t.toString(36)}${Math.random().toString(36).slice(2, 5)}`, agent, title, blocking, created: t, updated: t, state: "open", revision: 1, questions, history: [{ revision: 1, at: t, note: "", questions }] };
-    this.sets.push(set); this.changed(); return set;
+  /** the drafts of a set; a set a revision opened again offers its earlier answer as drafts (unchanged questions stay
+   *  answered, changed ones are marked for the person to check) */
+  draftsOf(s: QuestionSet) {
+    let d = this.drafts.get(s.id);
+    if (!d && s.state === "open" && s.answer) { d = {}; for (const [k, v] of Object.entries(s.answer.values)) d[k] = { ...v, revision: s.answer.revision }; this.drafts.set(s.id, d); }
+    return d ?? {};
   }
-  /** the agent changes its questions (all of them, as they now are), saying why; an answered set opens again */
-  revise(id: string, questions: Question[], note: string) {
-    const s = this.sets.find((x) => x.id === id); if (!s || s.state === "withdrawn") return;
-    s.revision++; s.questions = questions; s.note = note; s.updated = this.now();
-    s.history.push({ revision: s.revision, at: s.updated, note, questions });
-    // (an answered set opens again; the answers carry over as drafts of the revision they answered: unchanged questions
-    //  stay answered, changed ones are marked for the person to check)
-    // (a revision that only drops questions from an answered set leaves it answered: the answers that remain still stand)
-    if (s.state === "answered" && s.answer && questions.every((q) => this.unchangedSince(s, q.id, s.answer!.revision))) { this.changed(); return; }
-    if (s.state === "answered" && s.answer) { const d: Record<string, QAnswer & { revision: number }> = {}; for (const [k, v] of Object.entries(s.answer.values)) d[k] = { ...v, revision: s.answer.revision }; this.drafts.set(s.id, d); }
-    if (s.state !== "open") s.state = "open";
-    this.changed();
-  }
-  withdraw(id: string, note: string) { const s = this.sets.find((x) => x.id === id); if (!s) return; s.state = "withdrawn"; s.note = note; s.updated = this.now(); this.changed(); }
-  draft(id: string, qid: string, v: QAnswer) { const s = this.sets.find((x) => x.id === id); if (!s) return; const d = this.drafts.get(id) ?? {}; d[qid] = { ...v, revision: s.revision }; this.drafts.set(id, d); }
+  draft(id: string, qid: string, v: QAnswer) { const s = this.sets.find((x) => x.id === id); if (!s) return; const d = { ...this.draftsOf(s) }; d[qid] = { ...v, revision: s.revision }; this.drafts.set(id, d); }
   /** the answer to every question of the current revision (a draft written against an older revision of a question
    *  that has since changed doesn't count until the person touches it again) */
   ready(s: QuestionSet) {
-    const d = this.drafts.get(s.id) ?? {};
+    const d = this.draftsOf(s);
     return s.questions.every((q) => { const a = d[q.id]; return !!a && (a.choice.length > 0 || !!a.text.trim()) && (a.revision === s.revision || this.unchangedSince(s, q.id, a.revision)); });
   }
-  unchangedSince(s: QuestionSet, qid: string, rev: number) { const o = s.history.find((h) => h.revision === rev)?.questions.find((q) => q.id === qid); return same(o, s.questions.find((q) => q.id === qid)); }
-  answer(id: string) {
-    const s = this.sets.find((x) => x.id === id); if (!s || !this.ready(s)) return null;
-    const d = this.drafts.get(id) ?? {}, values: Record<string, QAnswer> = {};
-    for (const q of s.questions) values[q.id] = { choice: d[q.id].choice, text: d[q.id].text };
-    s.answer = { revision: s.revision, at: this.now(), values }; s.state = "answered"; s.updated = this.now();
-    this.changed();
-    return `Answers to "${s.title}" (revision ${s.revision}):\n` + s.questions.map((q) => `- ${q.header}: ${[...values[q.id].choice, values[q.id].text.trim()].filter(Boolean).join("; ")}`).join("\n");
-  }
-  /** the answer couldn't be delivered (the agent refused the message): the set is open again, drafts kept */
-  unanswer(id: string) { const s = this.sets.find((x) => x.id === id); if (!s || s.state !== "answered") return; s.state = "open"; s.answer = undefined; s.updated = this.now(); this.changed(); }
-  decline(id: string) { const s = this.sets.find((x) => x.id === id); if (!s) return null; s.state = "declined"; s.updated = this.now(); this.changed(); return `I declined to answer "${s.title}".`; }
+  unchangedSince(s: QuestionSet, qid: string, rev: number) { return unchangedSince(s, qid, rev); }
+  /** what question.answer sends: the drafts of the current revision */
+  values(s: QuestionSet) { const d = this.draftsOf(s), v: Record<string, QAnswer> = {}; for (const q of s.questions) v[q.id] = { choice: d[q.id]?.choice ?? [], text: d[q.id]?.text ?? "" }; return v; }
 }
 
 /** a set as a card: its questions with what changed since the person last saw it, the drafts, and Send / Decline */
 export function questionCard(Q: Questions, s: QuestionSet, opts: { compact?: boolean; agentName: string; timeago: (t: number) => string; md: (s: string) => string; onSend: (id: string) => void; onDecline: (id: string) => void; onOpen?: () => void }): HTMLElement {
-  const d = Q.drafts.get(s.id) ?? {}, seen = Q.seen.get(s.id) ?? (s.answer?.revision ?? 1);
+  const d = Q.draftsOf(s), seen = Q.seen.get(s.id) ?? (s.answer?.revision ?? 1);
   const ch = changes(s, s.state === "open" && s.answer ? s.answer.revision : seen);
   const div = document.createElement("div");
   div.className = `qcard ${s.state}`;
