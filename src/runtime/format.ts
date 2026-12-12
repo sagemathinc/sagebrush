@@ -712,7 +712,7 @@ function formatInt(v: bigint, s: Spec, original: any): string {
   }
   const sign = signOf(neg, s) + (s.alt ? prefix : "");
   const gn = s.type === "" || s.type === "d" || s.type === "n" ? 3 : 4;
-  digits = s.grouping && s.zero && s.fill === "0" && s.align === "=" ? zeroGroup(digits, s.grouping, gn, s.width - sign.length) : group(digits, s.grouping, gn);
+  digits = s.grouping && s.fill === "0" && s.align === "=" ? zeroGroup(digits, s.grouping, gn, s.width - sign.length) : group(digits, s.grouping, gn);
   return pad(digits, sign, s, ">");
 }
 
@@ -776,7 +776,7 @@ function formatFloat(x: number, s: Spec): string {
     const [ip] = body.split(/(?=[.eE%])/, 2);
     const signLen = signOf(neg, s).length;
     const rest = body.slice(ip.length);
-    body = (s.zero && s.fill === "0" && s.align === "=" && /^\d+$/.test(ip) ? zeroGroup(ip, s.grouping, 3, s.width - signLen - rest.length) : group(ip, s.grouping, 3)) + rest;
+    body = (s.fill === "0" && s.align === "=" && /^\d+$/.test(ip) ? zeroGroup(ip, s.grouping, 3, s.width - signLen - rest.length) : group(ip, s.grouping, 3)) + rest;
   }
   return pad(body, signOf(neg, s), s, ">");
 }
