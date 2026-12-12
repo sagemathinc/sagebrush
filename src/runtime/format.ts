@@ -402,6 +402,16 @@ function grown(chars: number): void {
 }
 
 export function repr(x: any): string {
+  return unbox(reprValue(x));
+}
+
+function checkedRepr(v: any): string | StrLayout {
+  if (typeof v !== "string" && !(v instanceof StrLayout)) raise(T.TypeError, `__repr__ returned non-string (type ${typeName(v)})`);
+  return v;
+}
+
+// Python keeps a str subclass returned by __repr__; internal text consumers use repr().
+export function reprValue(x: any): string | StrLayout {
   switch (typeof x) {
     case "string":
       return strRepr(x);
@@ -416,7 +426,7 @@ export function repr(x: any): string {
         const m = (x as any).$meta;
         if (m !== undefined) {
           const f = lookupType(m, "__repr__");
-          if (f !== T.type.$dict.get("__repr__")) return lookupSpecial(x, "__repr__")(x);
+          if (f !== T.type.$dict.get("__repr__")) return checkedRepr(lookupSpecial(x, "__repr__")(x));
         }
         // __module__ as CPython reads it: the class dict's (assigned or set
         // in the body), else where the class was made
@@ -431,6 +441,8 @@ export function repr(x: any): string {
   if (x === null) return "None";
   if (x instanceof FloatBox) return floatRepr(x.v);
   if (x instanceof PyBytes) {
+    const base = x instanceof PyByteArray ? T.bytearray : T.bytes;
+    if (lookupType(typeOf(x), "__repr__") !== base.$dict.get("__repr__")) return checkedRepr(lookupSpecial(x, "__repr__")(x));
     const r = bytesRepr(x.a.subarray(0, x.n), x instanceof PyByteArray);
     // (a bytearray subclass's repr has its own name, as CPython's: B(b'xy'))
     return x instanceof PyByteArray ? `${typeOf(x).$name}(${r})` : r;
@@ -440,11 +452,7 @@ export function repr(x: any): string {
   if (Array.isArray(x) && (x as any).$cls === undefined) return seqRepr(x);
   const f = lookupSpecial(x, "__repr__");
   if (f !== undefined) {
-    const r = f(x);
-    // a str subclass is a string (CPython accepts it)
-    if (r instanceof StrLayout) return r.$v;
-    if (typeof r !== "string") raise(T.TypeError, `__repr__ returned non-string (type ${typeOf(r).$name})`);
-    return r;
+    return checkedRepr(f(x));
   }
   return defaultRepr(x);
 }
@@ -861,13 +869,19 @@ export function fcat(...parts: (string | StrLayout)[]): string {
 
 // Conversion precedes evaluation of a nested format specification.
 export function formatConvert(v: any, conv: string | null): any {
-  if (conv === "r") return repr(v);
+  if (conv === "r") return reprValue(v);
   if (conv === "s") return str(v);
-  if (conv === "a") return repr(v).replace(/[^\x00-\x7f]/gu, (c) => {
+  if (conv === "a") return asciiValue(v);
+  return v;
+}
+
+export function asciiValue(v: any): string | StrLayout {
+  const r = reprValue(v), text: string = unbox(r);
+  if (!/[^\x00-\x7f]/u.test(text)) return r;
+  return text.replace(/[^\x00-\x7f]/gu, (c) => {
     const n = c.codePointAt(0)!;
     return n <= 0xff ? "\\x" + n.toString(16).padStart(2, "0") : n <= 0xffff ? "\\u" + n.toString(16).padStart(4, "0") : "\\U" + n.toString(16).padStart(8, "0");
   });
-  return v;
 }
 
 export function fmt(v: any, conv: string | null, spec: string): string | StrLayout {
@@ -1032,7 +1046,7 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
             body = Buffer.from(r.a.subarray(0, r.n)).toString("latin1");
           }
         } else if (type === "b") raise(T.ValueError, `unsupported format character 'b' (0x62) at index ${i - 1}`);
-        else body = type === "s" ? str(v) : type === "r" && !bytesMode ? repr(v) : unbox(fmt(v, "a", ""));
+        else body = type === "s" ? str(v) : type === "r" && !bytesMode ? repr(v) : unbox(asciiValue(v));
         if (precision >= 0) body = [...body].slice(0, precision).join("");
         body = padW(body, false);
         break;
