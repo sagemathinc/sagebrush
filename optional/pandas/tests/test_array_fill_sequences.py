@@ -84,3 +84,46 @@ for tag,value in [('zero-d',np.array(1)),('one-d',np.array([1,2])),('list',[1,2]
             print('object-scalar',tag,copy,str(a.dtype),a.shape,before,a[0,0])
         except Exception as e:
             print('object-scalar',tag,copy,type(e).__name__)
+
+for copy in (False,True):
+    f=pd.DataFrame({'x':pd.Series([np.nan,np.nan],dtype='float32'),'y':[np.nan,np.nan]})
+    a=f.to_numpy(dtype=str,na_value=[np.array(i) for i in range(1,5)],copy=copy)
+    print('scalar-array-order',copy,str(a.dtype),a.shape,a.tolist())
+
+# Complex64 element text uses float32 precision, including signed zero and non-finite components.
+real_values=[0.,-0.,.1,-.1,1.,1e-9,1e10,1e20,3.4028235e38,np.inf,-np.inf,np.nan]
+imag_values=[0.,-0.,.1,1.5,-1.5,1e-9,np.inf,-np.inf,np.nan]
+for ri,real in enumerate(real_values):
+    for ii,imag in enumerate(imag_values):
+        for copy in (False,True):
+            f=pd.DataFrame({'x':pd.Series([np.nan],dtype='float32'),'y':[np.nan]})
+            fill=np.array(complex(real,imag),dtype='complex64')
+            a=f.to_numpy(dtype=str,na_value=[fill,fill],copy=copy)
+            before=a.tolist();a[0,0]='ABCDEFGHIJKLMNOPQRSTUVWX'
+            print('complex64-elements',ri,ii,copy,str(a.dtype),a.shape,before,a[0,0])
+for copy in (False,True):
+    f=pd.DataFrame({'x':pd.Series([np.nan],dtype='float32'),'y':[np.nan]})
+    a=f.to_numpy(dtype=str,na_value=np.array(.1+1.5j,dtype='complex64'),copy=copy)
+    print('complex64-scalar',copy,str(a.dtype),a.shape,a.tolist())
+
+# Scalar object wrappers preserve the underlying scalar type; wrapped vectors remain invalid.
+for tag,value in [('scalar',np.array(.1+1.5j,dtype='complex64')),('vector',np.array([1,2]))]:
+    for depth in (1,2):
+        for sequence in (False,True):
+            for copy in (False,True):
+                fill=value
+                for i in range(depth):
+                    out=np.empty((),dtype=object);out[()]=fill;fill=out
+                f=pd.DataFrame({'x':pd.Series([np.nan],dtype='float32'),'y':[np.nan]})
+                try:
+                    a=f.to_numpy(dtype=str,na_value=[fill,fill] if sequence else fill,copy=copy)
+                    before=a.tolist();a[0,0]='ABCDEFGHIJKLMNOPQRSTUVWX'
+                    print('nested-object',tag,depth,sequence,copy,str(a.dtype),a.shape,before,a[0,0])
+                except Exception as e:
+                    print('nested-object',tag,depth,sequence,copy,type(e).__name__)
+
+for copy in (False,True):
+    fill=np.empty((),dtype=object);fill[()]=np.complex64(.1+1.5j)
+    f=pd.DataFrame({'x':pd.Series([np.nan],dtype='float32'),'y':[np.nan]})
+    a=f.to_numpy(dtype=str,na_value=[fill,fill],copy=copy)
+    print('complex64-object-elements',copy,str(a.dtype),a.shape,a.tolist())

@@ -182,3 +182,241 @@ object-scalar one-d False ValueError
 object-scalar one-d True ValueError
 object-scalar list False ValueError
 object-scalar list True ValueError
+scalar-array-order False <U1 (2, 2) [['1', '3'], ['2', '4']]
+scalar-array-order True <U1 (2, 2) [['1', '3'], ['2', '4']]
+complex64-elements 0 0 False <U2 (1, 2) [['0j', '0j']] AB
+complex64-elements 0 0 True <U2 (1, 2) [['0j', '0j']] AB
+complex64-elements 0 1 False <U3 (1, 2) [['-0j', '-0j']] ABC
+complex64-elements 0 1 True <U3 (1, 2) [['-0j', '-0j']] ABC
+complex64-elements 0 2 False <U4 (1, 2) [['0.1j', '0.1j']] ABCD
+complex64-elements 0 2 True <U4 (1, 2) [['0.1j', '0.1j']] ABCD
+complex64-elements 0 3 False <U4 (1, 2) [['1.5j', '1.5j']] ABCD
+complex64-elements 0 3 True <U4 (1, 2) [['1.5j', '1.5j']] ABCD
+complex64-elements 0 4 False <U5 (1, 2) [['-1.5j', '-1.5j']] ABCDE
+complex64-elements 0 4 True <U5 (1, 2) [['-1.5j', '-1.5j']] ABCDE
+complex64-elements 0 5 False <U6 (1, 2) [['1e-09j', '1e-09j']] ABCDEF
+complex64-elements 0 5 True <U6 (1, 2) [['1e-09j', '1e-09j']] ABCDEF
+complex64-elements 0 6 False <U4 (1, 2) [['infj', 'infj']] ABCD
+complex64-elements 0 6 True <U4 (1, 2) [['infj', 'infj']] ABCD
+complex64-elements 0 7 False <U5 (1, 2) [['-infj', '-infj']] ABCDE
+complex64-elements 0 7 True <U5 (1, 2) [['-infj', '-infj']] ABCDE
+complex64-elements 0 8 False <U4 (1, 2) [['nanj', 'nanj']] ABCD
+complex64-elements 0 8 True <U4 (1, 2) [['nanj', 'nanj']] ABCD
+complex64-elements 1 0 False <U7 (1, 2) [['(-0+0j)', '(-0+0j)']] ABCDEFG
+complex64-elements 1 0 True <U7 (1, 2) [['(-0+0j)', '(-0+0j)']] ABCDEFG
+complex64-elements 1 1 False <U7 (1, 2) [['(-0-0j)', '(-0-0j)']] ABCDEFG
+complex64-elements 1 1 True <U7 (1, 2) [['(-0-0j)', '(-0-0j)']] ABCDEFG
+complex64-elements 1 2 False <U9 (1, 2) [['(-0+0.1j)', '(-0+0.1j)']] ABCDEFGHI
+complex64-elements 1 2 True <U9 (1, 2) [['(-0+0.1j)', '(-0+0.1j)']] ABCDEFGHI
+complex64-elements 1 3 False <U9 (1, 2) [['(-0+1.5j)', '(-0+1.5j)']] ABCDEFGHI
+complex64-elements 1 3 True <U9 (1, 2) [['(-0+1.5j)', '(-0+1.5j)']] ABCDEFGHI
+complex64-elements 1 4 False <U9 (1, 2) [['(-0-1.5j)', '(-0-1.5j)']] ABCDEFGHI
+complex64-elements 1 4 True <U9 (1, 2) [['(-0-1.5j)', '(-0-1.5j)']] ABCDEFGHI
+complex64-elements 1 5 False <U11 (1, 2) [['(-0+1e-09j)', '(-0+1e-09j)']] ABCDEFGHIJK
+complex64-elements 1 5 True <U11 (1, 2) [['(-0+1e-09j)', '(-0+1e-09j)']] ABCDEFGHIJK
+complex64-elements 1 6 False <U9 (1, 2) [['(-0+infj)', '(-0+infj)']] ABCDEFGHI
+complex64-elements 1 6 True <U9 (1, 2) [['(-0+infj)', '(-0+infj)']] ABCDEFGHI
+complex64-elements 1 7 False <U9 (1, 2) [['(-0-infj)', '(-0-infj)']] ABCDEFGHI
+complex64-elements 1 7 True <U9 (1, 2) [['(-0-infj)', '(-0-infj)']] ABCDEFGHI
+complex64-elements 1 8 False <U9 (1, 2) [['(-0+nanj)', '(-0+nanj)']] ABCDEFGHI
+complex64-elements 1 8 True <U9 (1, 2) [['(-0+nanj)', '(-0+nanj)']] ABCDEFGHI
+complex64-elements 2 0 False <U8 (1, 2) [['(0.1+0j)', '(0.1+0j)']] ABCDEFGH
+complex64-elements 2 0 True <U8 (1, 2) [['(0.1+0j)', '(0.1+0j)']] ABCDEFGH
+complex64-elements 2 1 False <U8 (1, 2) [['(0.1-0j)', '(0.1-0j)']] ABCDEFGH
+complex64-elements 2 1 True <U8 (1, 2) [['(0.1-0j)', '(0.1-0j)']] ABCDEFGH
+complex64-elements 2 2 False <U10 (1, 2) [['(0.1+0.1j)', '(0.1+0.1j)']] ABCDEFGHIJ
+complex64-elements 2 2 True <U10 (1, 2) [['(0.1+0.1j)', '(0.1+0.1j)']] ABCDEFGHIJ
+complex64-elements 2 3 False <U10 (1, 2) [['(0.1+1.5j)', '(0.1+1.5j)']] ABCDEFGHIJ
+complex64-elements 2 3 True <U10 (1, 2) [['(0.1+1.5j)', '(0.1+1.5j)']] ABCDEFGHIJ
+complex64-elements 2 4 False <U10 (1, 2) [['(0.1-1.5j)', '(0.1-1.5j)']] ABCDEFGHIJ
+complex64-elements 2 4 True <U10 (1, 2) [['(0.1-1.5j)', '(0.1-1.5j)']] ABCDEFGHIJ
+complex64-elements 2 5 False <U12 (1, 2) [['(0.1+1e-09j)', '(0.1+1e-09j)']] ABCDEFGHIJKL
+complex64-elements 2 5 True <U12 (1, 2) [['(0.1+1e-09j)', '(0.1+1e-09j)']] ABCDEFGHIJKL
+complex64-elements 2 6 False <U10 (1, 2) [['(0.1+infj)', '(0.1+infj)']] ABCDEFGHIJ
+complex64-elements 2 6 True <U10 (1, 2) [['(0.1+infj)', '(0.1+infj)']] ABCDEFGHIJ
+complex64-elements 2 7 False <U10 (1, 2) [['(0.1-infj)', '(0.1-infj)']] ABCDEFGHIJ
+complex64-elements 2 7 True <U10 (1, 2) [['(0.1-infj)', '(0.1-infj)']] ABCDEFGHIJ
+complex64-elements 2 8 False <U10 (1, 2) [['(0.1+nanj)', '(0.1+nanj)']] ABCDEFGHIJ
+complex64-elements 2 8 True <U10 (1, 2) [['(0.1+nanj)', '(0.1+nanj)']] ABCDEFGHIJ
+complex64-elements 3 0 False <U9 (1, 2) [['(-0.1+0j)', '(-0.1+0j)']] ABCDEFGHI
+complex64-elements 3 0 True <U9 (1, 2) [['(-0.1+0j)', '(-0.1+0j)']] ABCDEFGHI
+complex64-elements 3 1 False <U9 (1, 2) [['(-0.1-0j)', '(-0.1-0j)']] ABCDEFGHI
+complex64-elements 3 1 True <U9 (1, 2) [['(-0.1-0j)', '(-0.1-0j)']] ABCDEFGHI
+complex64-elements 3 2 False <U11 (1, 2) [['(-0.1+0.1j)', '(-0.1+0.1j)']] ABCDEFGHIJK
+complex64-elements 3 2 True <U11 (1, 2) [['(-0.1+0.1j)', '(-0.1+0.1j)']] ABCDEFGHIJK
+complex64-elements 3 3 False <U11 (1, 2) [['(-0.1+1.5j)', '(-0.1+1.5j)']] ABCDEFGHIJK
+complex64-elements 3 3 True <U11 (1, 2) [['(-0.1+1.5j)', '(-0.1+1.5j)']] ABCDEFGHIJK
+complex64-elements 3 4 False <U11 (1, 2) [['(-0.1-1.5j)', '(-0.1-1.5j)']] ABCDEFGHIJK
+complex64-elements 3 4 True <U11 (1, 2) [['(-0.1-1.5j)', '(-0.1-1.5j)']] ABCDEFGHIJK
+complex64-elements 3 5 False <U13 (1, 2) [['(-0.1+1e-09j)', '(-0.1+1e-09j)']] ABCDEFGHIJKLM
+complex64-elements 3 5 True <U13 (1, 2) [['(-0.1+1e-09j)', '(-0.1+1e-09j)']] ABCDEFGHIJKLM
+complex64-elements 3 6 False <U11 (1, 2) [['(-0.1+infj)', '(-0.1+infj)']] ABCDEFGHIJK
+complex64-elements 3 6 True <U11 (1, 2) [['(-0.1+infj)', '(-0.1+infj)']] ABCDEFGHIJK
+complex64-elements 3 7 False <U11 (1, 2) [['(-0.1-infj)', '(-0.1-infj)']] ABCDEFGHIJK
+complex64-elements 3 7 True <U11 (1, 2) [['(-0.1-infj)', '(-0.1-infj)']] ABCDEFGHIJK
+complex64-elements 3 8 False <U11 (1, 2) [['(-0.1+nanj)', '(-0.1+nanj)']] ABCDEFGHIJK
+complex64-elements 3 8 True <U11 (1, 2) [['(-0.1+nanj)', '(-0.1+nanj)']] ABCDEFGHIJK
+complex64-elements 4 0 False <U6 (1, 2) [['(1+0j)', '(1+0j)']] ABCDEF
+complex64-elements 4 0 True <U6 (1, 2) [['(1+0j)', '(1+0j)']] ABCDEF
+complex64-elements 4 1 False <U6 (1, 2) [['(1-0j)', '(1-0j)']] ABCDEF
+complex64-elements 4 1 True <U6 (1, 2) [['(1-0j)', '(1-0j)']] ABCDEF
+complex64-elements 4 2 False <U8 (1, 2) [['(1+0.1j)', '(1+0.1j)']] ABCDEFGH
+complex64-elements 4 2 True <U8 (1, 2) [['(1+0.1j)', '(1+0.1j)']] ABCDEFGH
+complex64-elements 4 3 False <U8 (1, 2) [['(1+1.5j)', '(1+1.5j)']] ABCDEFGH
+complex64-elements 4 3 True <U8 (1, 2) [['(1+1.5j)', '(1+1.5j)']] ABCDEFGH
+complex64-elements 4 4 False <U8 (1, 2) [['(1-1.5j)', '(1-1.5j)']] ABCDEFGH
+complex64-elements 4 4 True <U8 (1, 2) [['(1-1.5j)', '(1-1.5j)']] ABCDEFGH
+complex64-elements 4 5 False <U10 (1, 2) [['(1+1e-09j)', '(1+1e-09j)']] ABCDEFGHIJ
+complex64-elements 4 5 True <U10 (1, 2) [['(1+1e-09j)', '(1+1e-09j)']] ABCDEFGHIJ
+complex64-elements 4 6 False <U8 (1, 2) [['(1+infj)', '(1+infj)']] ABCDEFGH
+complex64-elements 4 6 True <U8 (1, 2) [['(1+infj)', '(1+infj)']] ABCDEFGH
+complex64-elements 4 7 False <U8 (1, 2) [['(1-infj)', '(1-infj)']] ABCDEFGH
+complex64-elements 4 7 True <U8 (1, 2) [['(1-infj)', '(1-infj)']] ABCDEFGH
+complex64-elements 4 8 False <U8 (1, 2) [['(1+nanj)', '(1+nanj)']] ABCDEFGH
+complex64-elements 4 8 True <U8 (1, 2) [['(1+nanj)', '(1+nanj)']] ABCDEFGH
+complex64-elements 5 0 False <U10 (1, 2) [['(1e-09+0j)', '(1e-09+0j)']] ABCDEFGHIJ
+complex64-elements 5 0 True <U10 (1, 2) [['(1e-09+0j)', '(1e-09+0j)']] ABCDEFGHIJ
+complex64-elements 5 1 False <U10 (1, 2) [['(1e-09-0j)', '(1e-09-0j)']] ABCDEFGHIJ
+complex64-elements 5 1 True <U10 (1, 2) [['(1e-09-0j)', '(1e-09-0j)']] ABCDEFGHIJ
+complex64-elements 5 2 False <U12 (1, 2) [['(1e-09+0.1j)', '(1e-09+0.1j)']] ABCDEFGHIJKL
+complex64-elements 5 2 True <U12 (1, 2) [['(1e-09+0.1j)', '(1e-09+0.1j)']] ABCDEFGHIJKL
+complex64-elements 5 3 False <U12 (1, 2) [['(1e-09+1.5j)', '(1e-09+1.5j)']] ABCDEFGHIJKL
+complex64-elements 5 3 True <U12 (1, 2) [['(1e-09+1.5j)', '(1e-09+1.5j)']] ABCDEFGHIJKL
+complex64-elements 5 4 False <U12 (1, 2) [['(1e-09-1.5j)', '(1e-09-1.5j)']] ABCDEFGHIJKL
+complex64-elements 5 4 True <U12 (1, 2) [['(1e-09-1.5j)', '(1e-09-1.5j)']] ABCDEFGHIJKL
+complex64-elements 5 5 False <U14 (1, 2) [['(1e-09+1e-09j)', '(1e-09+1e-09j)']] ABCDEFGHIJKLMN
+complex64-elements 5 5 True <U14 (1, 2) [['(1e-09+1e-09j)', '(1e-09+1e-09j)']] ABCDEFGHIJKLMN
+complex64-elements 5 6 False <U12 (1, 2) [['(1e-09+infj)', '(1e-09+infj)']] ABCDEFGHIJKL
+complex64-elements 5 6 True <U12 (1, 2) [['(1e-09+infj)', '(1e-09+infj)']] ABCDEFGHIJKL
+complex64-elements 5 7 False <U12 (1, 2) [['(1e-09-infj)', '(1e-09-infj)']] ABCDEFGHIJKL
+complex64-elements 5 7 True <U12 (1, 2) [['(1e-09-infj)', '(1e-09-infj)']] ABCDEFGHIJKL
+complex64-elements 5 8 False <U12 (1, 2) [['(1e-09+nanj)', '(1e-09+nanj)']] ABCDEFGHIJKL
+complex64-elements 5 8 True <U12 (1, 2) [['(1e-09+nanj)', '(1e-09+nanj)']] ABCDEFGHIJKL
+complex64-elements 6 0 False <U10 (1, 2) [['(1e+10+0j)', '(1e+10+0j)']] ABCDEFGHIJ
+complex64-elements 6 0 True <U10 (1, 2) [['(1e+10+0j)', '(1e+10+0j)']] ABCDEFGHIJ
+complex64-elements 6 1 False <U10 (1, 2) [['(1e+10-0j)', '(1e+10-0j)']] ABCDEFGHIJ
+complex64-elements 6 1 True <U10 (1, 2) [['(1e+10-0j)', '(1e+10-0j)']] ABCDEFGHIJ
+complex64-elements 6 2 False <U12 (1, 2) [['(1e+10+0.1j)', '(1e+10+0.1j)']] ABCDEFGHIJKL
+complex64-elements 6 2 True <U12 (1, 2) [['(1e+10+0.1j)', '(1e+10+0.1j)']] ABCDEFGHIJKL
+complex64-elements 6 3 False <U12 (1, 2) [['(1e+10+1.5j)', '(1e+10+1.5j)']] ABCDEFGHIJKL
+complex64-elements 6 3 True <U12 (1, 2) [['(1e+10+1.5j)', '(1e+10+1.5j)']] ABCDEFGHIJKL
+complex64-elements 6 4 False <U12 (1, 2) [['(1e+10-1.5j)', '(1e+10-1.5j)']] ABCDEFGHIJKL
+complex64-elements 6 4 True <U12 (1, 2) [['(1e+10-1.5j)', '(1e+10-1.5j)']] ABCDEFGHIJKL
+complex64-elements 6 5 False <U14 (1, 2) [['(1e+10+1e-09j)', '(1e+10+1e-09j)']] ABCDEFGHIJKLMN
+complex64-elements 6 5 True <U14 (1, 2) [['(1e+10+1e-09j)', '(1e+10+1e-09j)']] ABCDEFGHIJKLMN
+complex64-elements 6 6 False <U12 (1, 2) [['(1e+10+infj)', '(1e+10+infj)']] ABCDEFGHIJKL
+complex64-elements 6 6 True <U12 (1, 2) [['(1e+10+infj)', '(1e+10+infj)']] ABCDEFGHIJKL
+complex64-elements 6 7 False <U12 (1, 2) [['(1e+10-infj)', '(1e+10-infj)']] ABCDEFGHIJKL
+complex64-elements 6 7 True <U12 (1, 2) [['(1e+10-infj)', '(1e+10-infj)']] ABCDEFGHIJKL
+complex64-elements 6 8 False <U12 (1, 2) [['(1e+10+nanj)', '(1e+10+nanj)']] ABCDEFGHIJKL
+complex64-elements 6 8 True <U12 (1, 2) [['(1e+10+nanj)', '(1e+10+nanj)']] ABCDEFGHIJKL
+complex64-elements 7 0 False <U10 (1, 2) [['(1e+20+0j)', '(1e+20+0j)']] ABCDEFGHIJ
+complex64-elements 7 0 True <U10 (1, 2) [['(1e+20+0j)', '(1e+20+0j)']] ABCDEFGHIJ
+complex64-elements 7 1 False <U10 (1, 2) [['(1e+20-0j)', '(1e+20-0j)']] ABCDEFGHIJ
+complex64-elements 7 1 True <U10 (1, 2) [['(1e+20-0j)', '(1e+20-0j)']] ABCDEFGHIJ
+complex64-elements 7 2 False <U12 (1, 2) [['(1e+20+0.1j)', '(1e+20+0.1j)']] ABCDEFGHIJKL
+complex64-elements 7 2 True <U12 (1, 2) [['(1e+20+0.1j)', '(1e+20+0.1j)']] ABCDEFGHIJKL
+complex64-elements 7 3 False <U12 (1, 2) [['(1e+20+1.5j)', '(1e+20+1.5j)']] ABCDEFGHIJKL
+complex64-elements 7 3 True <U12 (1, 2) [['(1e+20+1.5j)', '(1e+20+1.5j)']] ABCDEFGHIJKL
+complex64-elements 7 4 False <U12 (1, 2) [['(1e+20-1.5j)', '(1e+20-1.5j)']] ABCDEFGHIJKL
+complex64-elements 7 4 True <U12 (1, 2) [['(1e+20-1.5j)', '(1e+20-1.5j)']] ABCDEFGHIJKL
+complex64-elements 7 5 False <U14 (1, 2) [['(1e+20+1e-09j)', '(1e+20+1e-09j)']] ABCDEFGHIJKLMN
+complex64-elements 7 5 True <U14 (1, 2) [['(1e+20+1e-09j)', '(1e+20+1e-09j)']] ABCDEFGHIJKLMN
+complex64-elements 7 6 False <U12 (1, 2) [['(1e+20+infj)', '(1e+20+infj)']] ABCDEFGHIJKL
+complex64-elements 7 6 True <U12 (1, 2) [['(1e+20+infj)', '(1e+20+infj)']] ABCDEFGHIJKL
+complex64-elements 7 7 False <U12 (1, 2) [['(1e+20-infj)', '(1e+20-infj)']] ABCDEFGHIJKL
+complex64-elements 7 7 True <U12 (1, 2) [['(1e+20-infj)', '(1e+20-infj)']] ABCDEFGHIJKL
+complex64-elements 7 8 False <U12 (1, 2) [['(1e+20+nanj)', '(1e+20+nanj)']] ABCDEFGHIJKL
+complex64-elements 7 8 True <U12 (1, 2) [['(1e+20+nanj)', '(1e+20+nanj)']] ABCDEFGHIJKL
+complex64-elements 8 0 False <U18 (1, 2) [['(3.4028235e+38+0j)', '(3.4028235e+38+0j)']] ABCDEFGHIJKLMNOPQR
+complex64-elements 8 0 True <U18 (1, 2) [['(3.4028235e+38+0j)', '(3.4028235e+38+0j)']] ABCDEFGHIJKLMNOPQR
+complex64-elements 8 1 False <U18 (1, 2) [['(3.4028235e+38-0j)', '(3.4028235e+38-0j)']] ABCDEFGHIJKLMNOPQR
+complex64-elements 8 1 True <U18 (1, 2) [['(3.4028235e+38-0j)', '(3.4028235e+38-0j)']] ABCDEFGHIJKLMNOPQR
+complex64-elements 8 2 False <U20 (1, 2) [['(3.4028235e+38+0.1j)', '(3.4028235e+38+0.1j)']] ABCDEFGHIJKLMNOPQRST
+complex64-elements 8 2 True <U20 (1, 2) [['(3.4028235e+38+0.1j)', '(3.4028235e+38+0.1j)']] ABCDEFGHIJKLMNOPQRST
+complex64-elements 8 3 False <U20 (1, 2) [['(3.4028235e+38+1.5j)', '(3.4028235e+38+1.5j)']] ABCDEFGHIJKLMNOPQRST
+complex64-elements 8 3 True <U20 (1, 2) [['(3.4028235e+38+1.5j)', '(3.4028235e+38+1.5j)']] ABCDEFGHIJKLMNOPQRST
+complex64-elements 8 4 False <U20 (1, 2) [['(3.4028235e+38-1.5j)', '(3.4028235e+38-1.5j)']] ABCDEFGHIJKLMNOPQRST
+complex64-elements 8 4 True <U20 (1, 2) [['(3.4028235e+38-1.5j)', '(3.4028235e+38-1.5j)']] ABCDEFGHIJKLMNOPQRST
+complex64-elements 8 5 False <U22 (1, 2) [['(3.4028235e+38+1e-09j)', '(3.4028235e+38+1e-09j)']] ABCDEFGHIJKLMNOPQRSTUV
+complex64-elements 8 5 True <U22 (1, 2) [['(3.4028235e+38+1e-09j)', '(3.4028235e+38+1e-09j)']] ABCDEFGHIJKLMNOPQRSTUV
+complex64-elements 8 6 False <U20 (1, 2) [['(3.4028235e+38+infj)', '(3.4028235e+38+infj)']] ABCDEFGHIJKLMNOPQRST
+complex64-elements 8 6 True <U20 (1, 2) [['(3.4028235e+38+infj)', '(3.4028235e+38+infj)']] ABCDEFGHIJKLMNOPQRST
+complex64-elements 8 7 False <U20 (1, 2) [['(3.4028235e+38-infj)', '(3.4028235e+38-infj)']] ABCDEFGHIJKLMNOPQRST
+complex64-elements 8 7 True <U20 (1, 2) [['(3.4028235e+38-infj)', '(3.4028235e+38-infj)']] ABCDEFGHIJKLMNOPQRST
+complex64-elements 8 8 False <U20 (1, 2) [['(3.4028235e+38+nanj)', '(3.4028235e+38+nanj)']] ABCDEFGHIJKLMNOPQRST
+complex64-elements 8 8 True <U20 (1, 2) [['(3.4028235e+38+nanj)', '(3.4028235e+38+nanj)']] ABCDEFGHIJKLMNOPQRST
+complex64-elements 9 0 False <U8 (1, 2) [['(inf+0j)', '(inf+0j)']] ABCDEFGH
+complex64-elements 9 0 True <U8 (1, 2) [['(inf+0j)', '(inf+0j)']] ABCDEFGH
+complex64-elements 9 1 False <U8 (1, 2) [['(inf-0j)', '(inf-0j)']] ABCDEFGH
+complex64-elements 9 1 True <U8 (1, 2) [['(inf-0j)', '(inf-0j)']] ABCDEFGH
+complex64-elements 9 2 False <U10 (1, 2) [['(inf+0.1j)', '(inf+0.1j)']] ABCDEFGHIJ
+complex64-elements 9 2 True <U10 (1, 2) [['(inf+0.1j)', '(inf+0.1j)']] ABCDEFGHIJ
+complex64-elements 9 3 False <U10 (1, 2) [['(inf+1.5j)', '(inf+1.5j)']] ABCDEFGHIJ
+complex64-elements 9 3 True <U10 (1, 2) [['(inf+1.5j)', '(inf+1.5j)']] ABCDEFGHIJ
+complex64-elements 9 4 False <U10 (1, 2) [['(inf-1.5j)', '(inf-1.5j)']] ABCDEFGHIJ
+complex64-elements 9 4 True <U10 (1, 2) [['(inf-1.5j)', '(inf-1.5j)']] ABCDEFGHIJ
+complex64-elements 9 5 False <U12 (1, 2) [['(inf+1e-09j)', '(inf+1e-09j)']] ABCDEFGHIJKL
+complex64-elements 9 5 True <U12 (1, 2) [['(inf+1e-09j)', '(inf+1e-09j)']] ABCDEFGHIJKL
+complex64-elements 9 6 False <U10 (1, 2) [['(inf+infj)', '(inf+infj)']] ABCDEFGHIJ
+complex64-elements 9 6 True <U10 (1, 2) [['(inf+infj)', '(inf+infj)']] ABCDEFGHIJ
+complex64-elements 9 7 False <U10 (1, 2) [['(inf-infj)', '(inf-infj)']] ABCDEFGHIJ
+complex64-elements 9 7 True <U10 (1, 2) [['(inf-infj)', '(inf-infj)']] ABCDEFGHIJ
+complex64-elements 9 8 False <U10 (1, 2) [['(inf+nanj)', '(inf+nanj)']] ABCDEFGHIJ
+complex64-elements 9 8 True <U10 (1, 2) [['(inf+nanj)', '(inf+nanj)']] ABCDEFGHIJ
+complex64-elements 10 0 False <U9 (1, 2) [['(-inf+0j)', '(-inf+0j)']] ABCDEFGHI
+complex64-elements 10 0 True <U9 (1, 2) [['(-inf+0j)', '(-inf+0j)']] ABCDEFGHI
+complex64-elements 10 1 False <U9 (1, 2) [['(-inf-0j)', '(-inf-0j)']] ABCDEFGHI
+complex64-elements 10 1 True <U9 (1, 2) [['(-inf-0j)', '(-inf-0j)']] ABCDEFGHI
+complex64-elements 10 2 False <U11 (1, 2) [['(-inf+0.1j)', '(-inf+0.1j)']] ABCDEFGHIJK
+complex64-elements 10 2 True <U11 (1, 2) [['(-inf+0.1j)', '(-inf+0.1j)']] ABCDEFGHIJK
+complex64-elements 10 3 False <U11 (1, 2) [['(-inf+1.5j)', '(-inf+1.5j)']] ABCDEFGHIJK
+complex64-elements 10 3 True <U11 (1, 2) [['(-inf+1.5j)', '(-inf+1.5j)']] ABCDEFGHIJK
+complex64-elements 10 4 False <U11 (1, 2) [['(-inf-1.5j)', '(-inf-1.5j)']] ABCDEFGHIJK
+complex64-elements 10 4 True <U11 (1, 2) [['(-inf-1.5j)', '(-inf-1.5j)']] ABCDEFGHIJK
+complex64-elements 10 5 False <U13 (1, 2) [['(-inf+1e-09j)', '(-inf+1e-09j)']] ABCDEFGHIJKLM
+complex64-elements 10 5 True <U13 (1, 2) [['(-inf+1e-09j)', '(-inf+1e-09j)']] ABCDEFGHIJKLM
+complex64-elements 10 6 False <U11 (1, 2) [['(-inf+infj)', '(-inf+infj)']] ABCDEFGHIJK
+complex64-elements 10 6 True <U11 (1, 2) [['(-inf+infj)', '(-inf+infj)']] ABCDEFGHIJK
+complex64-elements 10 7 False <U11 (1, 2) [['(-inf-infj)', '(-inf-infj)']] ABCDEFGHIJK
+complex64-elements 10 7 True <U11 (1, 2) [['(-inf-infj)', '(-inf-infj)']] ABCDEFGHIJK
+complex64-elements 10 8 False <U11 (1, 2) [['(-inf+nanj)', '(-inf+nanj)']] ABCDEFGHIJK
+complex64-elements 10 8 True <U11 (1, 2) [['(-inf+nanj)', '(-inf+nanj)']] ABCDEFGHIJK
+complex64-elements 11 0 False <U8 (1, 2) [['(nan+0j)', '(nan+0j)']] ABCDEFGH
+complex64-elements 11 0 True <U8 (1, 2) [['(nan+0j)', '(nan+0j)']] ABCDEFGH
+complex64-elements 11 1 False <U8 (1, 2) [['(nan-0j)', '(nan-0j)']] ABCDEFGH
+complex64-elements 11 1 True <U8 (1, 2) [['(nan-0j)', '(nan-0j)']] ABCDEFGH
+complex64-elements 11 2 False <U10 (1, 2) [['(nan+0.1j)', '(nan+0.1j)']] ABCDEFGHIJ
+complex64-elements 11 2 True <U10 (1, 2) [['(nan+0.1j)', '(nan+0.1j)']] ABCDEFGHIJ
+complex64-elements 11 3 False <U10 (1, 2) [['(nan+1.5j)', '(nan+1.5j)']] ABCDEFGHIJ
+complex64-elements 11 3 True <U10 (1, 2) [['(nan+1.5j)', '(nan+1.5j)']] ABCDEFGHIJ
+complex64-elements 11 4 False <U10 (1, 2) [['(nan-1.5j)', '(nan-1.5j)']] ABCDEFGHIJ
+complex64-elements 11 4 True <U10 (1, 2) [['(nan-1.5j)', '(nan-1.5j)']] ABCDEFGHIJ
+complex64-elements 11 5 False <U12 (1, 2) [['(nan+1e-09j)', '(nan+1e-09j)']] ABCDEFGHIJKL
+complex64-elements 11 5 True <U12 (1, 2) [['(nan+1e-09j)', '(nan+1e-09j)']] ABCDEFGHIJKL
+complex64-elements 11 6 False <U10 (1, 2) [['(nan+infj)', '(nan+infj)']] ABCDEFGHIJ
+complex64-elements 11 6 True <U10 (1, 2) [['(nan+infj)', '(nan+infj)']] ABCDEFGHIJ
+complex64-elements 11 7 False <U10 (1, 2) [['(nan-infj)', '(nan-infj)']] ABCDEFGHIJ
+complex64-elements 11 7 True <U10 (1, 2) [['(nan-infj)', '(nan-infj)']] ABCDEFGHIJ
+complex64-elements 11 8 False <U10 (1, 2) [['(nan+nanj)', '(nan+nanj)']] ABCDEFGHIJ
+complex64-elements 11 8 True <U10 (1, 2) [['(nan+nanj)', '(nan+nanj)']] ABCDEFGHIJ
+complex64-scalar False <U26 (1, 2) [['(0.10000000149011612+1.5j)', '(0.10000000149011612+1.5j)']]
+complex64-scalar True <U26 (1, 2) [['(0.10000000149011612+1.5j)', '(0.10000000149011612+1.5j)']]
+nested-object scalar 1 False False <U10 (1, 2) [['(0.1+1.5j)', '(0.1+1.5j)']] ABCDEFGHIJ
+nested-object scalar 1 False True <U10 (1, 2) [['(0.1+1.5j)', '(0.1+1.5j)']] ABCDEFGHIJ
+nested-object scalar 1 True False <U10 (1, 2) [['(0.1+1.5j)', '(0.1+1.5j)']] ABCDEFGHIJ
+nested-object scalar 1 True True <U10 (1, 2) [['(0.1+1.5j)', '(0.1+1.5j)']] ABCDEFGHIJ
+nested-object scalar 2 False False <U10 (1, 2) [['(0.1+1.5j)', '(0.1+1.5j)']] ABCDEFGHIJ
+nested-object scalar 2 False True <U10 (1, 2) [['(0.1+1.5j)', '(0.1+1.5j)']] ABCDEFGHIJ
+nested-object scalar 2 True False <U10 (1, 2) [['(0.1+1.5j)', '(0.1+1.5j)']] ABCDEFGHIJ
+nested-object scalar 2 True True <U10 (1, 2) [['(0.1+1.5j)', '(0.1+1.5j)']] ABCDEFGHIJ
+nested-object vector 1 False False ValueError
+nested-object vector 1 False True ValueError
+nested-object vector 1 True False ValueError
+nested-object vector 1 True True ValueError
+nested-object vector 2 False False ValueError
+nested-object vector 2 False True ValueError
+nested-object vector 2 True False ValueError
+nested-object vector 2 True True ValueError
+complex64-object-elements False <U10 (1, 2) [['(0.1+1.5j)', '(0.1+1.5j)']]
+complex64-object-elements True <U10 (1, 2) [['(0.1+1.5j)', '(0.1+1.5j)']]

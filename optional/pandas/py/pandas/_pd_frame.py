@@ -189,6 +189,27 @@ def _fill_shape(value):
     return (len(value),) + tuple(common), ragged
 
 
+def _scalar_array_text(value):
+    scalar = value.tolist()
+    if isinstance(scalar, np.ndarray):
+        if scalar.ndim != 0:
+            raise ValueError("setting an array element with a sequence")
+        return _scalar_array_text(scalar)
+    if isinstance(scalar, (list, tuple, range)):
+        raise ValueError("setting an array element with a sequence")
+    if isinstance(scalar, bytes):
+        # NumPy byte and object scalar arrays share this runtime representation, but export widths differ.
+        raise _unsupported("DataFrame.to_numpy(dtype=str) with a bytes scalar-array element")
+    if value.dtype == np.dtype("complex64") or isinstance(scalar, np.complex64):
+        # Reuse the float32 scalar formatter for each component instead of widening its textual precision.
+        real = str(np.float32(scalar.real))
+        imag = str(np.float32(scalar.imag))
+        real = real[:-2] if real.endswith(".0") else real
+        imag = imag[:-2] if imag.endswith(".0") else imag
+        return imag + "j" if real == "0" else "(" + real + ("" if imag.startswith("-") else "+") + imag + "j)"
+    return str(value)
+
+
 def _interleaved_unicode(cols, na_value, n):
     """Fill separate numeric blocks in column order before transposing and casting to Unicode."""
     parts = [[str(v) for v in c._pd_values.tolist()] for c in cols]
@@ -208,10 +229,7 @@ def _interleaved_unicode(cols, na_value, n):
             if isinstance(v, (list, tuple, range)) or (isinstance(v, np.ndarray) and v.ndim != 0):
                 raise ValueError("setting an array element with a sequence")
             if isinstance(v, np.ndarray):
-                if isinstance(v.tolist(), bytes):
-                    # NumPy byte and object scalar arrays share this runtime representation, but export widths differ.
-                    raise _unsupported("DataFrame.to_numpy(dtype=str) with a bytes scalar-array element")
-                v = str(v)
+                v = _scalar_array_text(v)
             normalized.append(v)
         fills = normalized
         if len(fills) not in (1, count):
