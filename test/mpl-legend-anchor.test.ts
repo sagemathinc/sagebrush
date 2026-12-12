@@ -82,7 +82,7 @@ for bad in ((1, 2, 3),):
     except TypeError as e:
         print("TypeError", e)
 try:
-    plt.legend(ncols=2)
+    plt.legend(markerfirst=False)  # (an option not modelled, refused by name; ncols is modelled since #13136)
 except NotImplementedError as e:
     print("NotImplementedError", e)
 `);
@@ -92,7 +92,7 @@ except NotImplementedError as e:
     "inside 0 0 640 480",
     "title True",
     "TypeError Bbox.from_bounds() missing 1 required positional argument: 'height'",
-    "NotImplementedError legend(): ncols not supported by sagebrush's matplotlib",
+    "NotImplementedError legend(): markerfirst not supported by sagebrush's matplotlib",
     "",
   ].join("\n"));
 });

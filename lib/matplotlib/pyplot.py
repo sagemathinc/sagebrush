@@ -4167,6 +4167,14 @@ class Axes:
             entries = [(p, str(s)) for p, s in self._legend_handles() if s is not None and not str(s).startswith("_")]
         anchor, pad, title = kw.pop("bbox_to_anchor", None), kw.pop("borderaxespad", None), kw.pop("title", None)
         fontsize, prop = kw.pop("fontsize", None), kw.pop("prop", None)
+        # (the columns: ncols, or its old name ncol when ncols is left at 1, as matplotlib's; at least 1)
+        ncols, ncol = kw.pop("ncols", 1), kw.pop("ncol", 1)
+        ncols = ncol if ncols == 1 else ncols
+        from numbers import Integral as _Integral
+        if not isinstance(ncols, _Integral) or isinstance(ncols, bool):
+            raise NotImplementedError("legend(ncols=%r): a whole number of columns only, in sagebrush's matplotlib" % (ncols,))
+        if ncols < 1:
+            raise ValueError("number sections must be larger than 0.")
         title_fontsize, title_prop = kw.pop("title_fontsize", None), kw.pop("title_fontproperties", None)
         if title_fontsize is not None and title_prop is not None:
             raise ValueError("title_fontsize and title_fontproperties can't be specified at the same time. "
@@ -4228,6 +4236,7 @@ class Axes:
         from matplotlib.legend import Legend
         leg = Legend(self, [(_snapshot(p), s) for p, s in entries], title, loc,
                      None if anchor is None else tuple(anchor), pad, size, tsize)
+        leg._ncols = int(ncols)
         self.__dict__["_legend_obj"] = leg
         return leg
 
@@ -4836,6 +4845,12 @@ class Figure:
         from matplotlib._axes_geometry import FigureCanvas
         return FigureCanvas(self)
 
+    @property
+    def patch(self):
+        """The figure's background rectangle, as matplotlib's Figure.patch: its face is the figure's facecolor
+        (set_facecolor, set_alpha), set_visible(False) a transparent background."""
+        return _FigurePatch(self)
+
     def set_size_inches(self, w, h=None, forward=True):
         # (as matplotlib's: the pair made an array, which must be finite and not negative; a zero size is allowed)
         import numpy as np
@@ -5003,7 +5018,7 @@ class Figure:
             self._panels(), self._size[0] * 100, self._size[1] * 100, self._suptitle, getattr(self, "_markup", None), grow))
         # (a facecolor the program gave, or set in rcParams, colors the
         # figure as matplotlib's; otherwise it is the page's background)
-        if background and self._facecolor_given:
+        if background and self._facecolor_given and getattr(self, "_patch_visible", True):
             css = _css_color(self._facecolor)
             if css != "none":
                 svg = _svg_background(svg, css, self._size[0] * 100, self._size[1] * 100)
@@ -5202,6 +5217,73 @@ builtin_range = range
 # NotImplementedError)
 _SAVE_FORMATS = ("avif", "eps", "gif", "jpeg", "jpg", "pdf", "pgf", "png", "ps", "raw", "rgba", "svg", "svgz", "tif",
                  "tiff", "webp")
+
+
+class _FigurePatch:
+    """Figure.patch: the figure's background rectangle (matplotlib.patches.Rectangle), its facecolor the figure's;
+    its edge (linewidth 0, as matplotlib's figure.edgecolor is drawn by none) kept, not drawn."""
+
+    def __init__(self, fig):
+        self._fig = fig
+
+    def __repr__(self):
+        return "Rectangle(xy=(0, 0), width=1, height=1, angle=0)"
+
+    def set_color(self, color):
+        self.set_facecolor(color)
+        self.set_edgecolor(color)
+
+    def set_facecolor(self, color):
+        _css_color(color)  # (an invalid one is matplotlib's ValueError)
+        from matplotlib.colors import to_rgba
+        a = getattr(self._fig, "_patch_alpha", None)
+        self._fig._facecolor = color if a is None else to_rgba(color, a)
+        self._fig._facecolor_given = True
+
+    set_fc = set_facecolor
+
+    def get_facecolor(self):
+        from matplotlib.colors import to_rgba
+        return to_rgba(self._fig._facecolor, getattr(self._fig, "_patch_alpha", None))
+
+    get_fc = get_facecolor
+
+    def set_alpha(self, alpha):
+        from matplotlib.colors import to_rgba
+        self._fig._patch_alpha = None if alpha is None else float(alpha)
+        self._fig._facecolor = to_rgba(self._fig._facecolor, self._fig._patch_alpha)
+        self._fig._facecolor_given = True
+
+    def get_alpha(self):
+        return getattr(self._fig, "_patch_alpha", None)
+
+    def set_edgecolor(self, color):
+        _css_color(color)
+        self._fig._patch_edge = color
+
+    set_ec = set_edgecolor
+
+    def get_edgecolor(self):
+        from matplotlib.colors import to_rgba
+        return to_rgba(getattr(self._fig, "_patch_edge", rcParams.get("figure.edgecolor", "white")))
+
+    get_ec = get_edgecolor
+
+    def get_linewidth(self):
+        return 0.0
+
+    def set_linewidth(self, w):
+        if w:
+            raise NotImplementedError("Figure.patch.set_linewidth: a figure edge is not drawn by sagebrush's matplotlib")
+
+    def set_visible(self, b):
+        self._fig._patch_visible = bool(b)
+
+    def get_visible(self):
+        return getattr(self._fig, "_patch_visible", True)
+
+
+_FigurePatch.__name__ = _FigurePatch.__qualname__ = "Rectangle"  # (matplotlib's class name, as type(p).__name__ shows)
 
 
 def _css_color(color):
