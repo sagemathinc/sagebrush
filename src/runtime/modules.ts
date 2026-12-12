@@ -449,6 +449,20 @@ export function importFrom(m: any, name: string): any {
     // sys.modules entries may be any object.
     const v = getattr(m, name, null);
     if (v !== null || hasattr(m, name)) return v;
+    // (one with __path__, a package that replaced itself: its submodule, as CPython's _handle_fromlist imports a
+    // name it lacks for any object with __path__)
+    if (hasAttr(m, "__path__")) {
+      const sub = `${childBase(m)}.${name}`;
+      try {
+        importModule(sub);
+      } catch (e: any) {
+        if (!(e?.$cls !== undefined && isinstance(e, T.ModuleNotFoundError) && e.name === sub && dictGet(sysModules, sub) !== null)) throw e;
+      }
+      const w = getattr(m, name, null);
+      if (w !== null || hasattr(m, name)) return w;
+      const s = dictGet(sysModules, sub);
+      if (s !== undefined && s !== null) return s;
+    }
     raise(T.ImportError, `cannot import name '${name}' from '${typeName(m)}' object`);
   }
   const v = m[name];

@@ -420,7 +420,8 @@ export function execModule(source: string, filename: string, name: string, isPac
   libraryModuleRan(m, libRelPath(filename));
   // (the module the import gives is what sys.modules holds once the code has run, as CPython's _load_unlocked: a
   // module that replaced its own entry, the lazy-module idiom, is imported as its replacement)
-  const now = R.sysModules.$m.get(name);
+  // (under the key it was registered as: the library's own modules are registered under their private name first)
+  const now = R.sysModules.$m.get(keys[0]);
   return now !== undefined && now !== null ? now : m;
 }
 

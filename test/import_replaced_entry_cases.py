@@ -44,7 +44,7 @@ class Loader:
 
 class Finder:
     def find_spec(self, name, path=None, target=None):
-        if name != "meta_replaced":
+        if name not in ("meta_replaced", getattr(Finder, "child", None)):
             return None
         try:
             from importlib.machinery import ModuleSpec
@@ -54,5 +54,21 @@ class Finder:
 
 
 sys.meta_path.insert(0, Finder())
-import meta_replaced
-print("meta_path import:", meta_replaced is sys.modules["meta_replaced"], getattr(meta_replaced, "value", None))
+meta_replaced = importlib.import_module("meta_replaced")
+print("meta_path import_module:", meta_replaced is sys.modules["meta_replaced"], getattr(meta_replaced, "value", None))
+os.makedirs(os.path.join(d, "mp"))
+with open(os.path.join(d, "mp", "__init__.py"), "w") as f:
+    f.write("")
+Finder.child = "mp.meta"
+r = importlib.import_module("mp.meta")
+import mp
+print("meta_path dotted:", r is sys.modules["mp.meta"], r is mp.meta, getattr(r, "value", None))
+
+# (a package that replaced itself with an object that has __path__: from-import still loads its submodule)
+os.makedirs(os.path.join(d, "rq"))
+with open(os.path.join(d, "rq", "__init__.py"), "w") as f:
+    f.write("import sys, types\nsys.modules[__name__] = types.SimpleNamespace(__name__=__name__, __path__=__path__, __spec__=None)\n")
+with open(os.path.join(d, "rq", "c.py"), "w") as f:
+    f.write("value = 42\n")
+from rq import c as rqc
+print("replaced package from-import:", rqc.value)
