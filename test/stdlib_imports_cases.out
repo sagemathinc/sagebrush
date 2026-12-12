@@ -154,6 +154,61 @@ SimpleQueue item index -> 1
 SimpleQueue copy ! TypeError cannot pickle '_queue.SimpleQueue' object
 SimpleQueue kept 1
 SimpleQueue nonblocking nan -> 1
+SimpleQueue(3) ! TypeError SimpleQueue() takes no positional arguments
+SimpleQueue(a=1) ! TypeError SimpleQueue() takes no keyword arguments
+SimpleQueue(3, a=1) ! TypeError SimpleQueue() takes no positional arguments
+SimpleQueue.__new__ 3 ! TypeError SimpleQueue() takes no positional arguments
+SimpleQueue(**{}) -> 0
+SimpleQueue setattr ! AttributeError '_queue.SimpleQueue' object has no attribute 'foo' and no __dict__ for setting new attributes
+SimpleQueue delattr ! AttributeError '_queue.SimpleQueue' object has no attribute 'foo' and no __dict__ for setting new attributes
+SimpleQueue set _queue ! AttributeError '_queue.SimpleQueue' object has no attribute '_queue' and no __dict__ for setting new attributes
+SimpleQueue set __slots__ ! AttributeError '_queue.SimpleQueue' object has no attribute '__slots__' and no __dict__ for setting new attributes
+SimpleQueue set put ! AttributeError '_queue.SimpleQueue' object attribute 'put' is read-only
+SimpleQueue del get ! AttributeError '_queue.SimpleQueue' object attribute 'get' is read-only
+SimpleQueue set __doc__ ! AttributeError '_queue.SimpleQueue' object attribute '__doc__' is read-only
+SimpleQueue set 1 ! TypeError attribute name must be string, not 'int'
+SimpleQueue set __class__ ! TypeError __class__ assignment only supported for mutable types or ModuleType subclasses
+SimpleQueue still 1 5 SimpleQueue
+SubQueue(3) ! TypeError SimpleQueue() takes no positional arguments
+SubQueue 2 {'foo': 2} 7
+SubQueueInit 3 0
+SubQueueField 7 None
+SubQueueProperty 7 mine
+SubQueueCls 4 1 2
+SimpleQueue(cls=4) ! TypeError SimpleQueue() takes no keyword arguments
+SimpleQueue(3, cls=4) ! TypeError SimpleQueue() takes no positional arguments
+SimpleQueue.__new__() ! TypeError _queue.SimpleQueue.__new__(): not enough arguments
+SimpleQueue.__new__(3) ! TypeError _queue.SimpleQueue.__new__(X): X is not a type object (int)
+SimpleQueue.__new__(OtherQueue) ! TypeError _queue.SimpleQueue.__new__(OtherQueue): OtherQueue is not a subtype of _queue.SimpleQueue
+OtherQueue setter calls []
+SimpleQueue.__new__ init descriptor -> 'SubQueueInitDescriptor'
+SubQueueMixin(5) -> 5
+SimpleQueue __setattr__ keywords ! TypeError wrapper __setattr__() takes no keyword arguments
+SimpleQueue __setattr__ () ! TypeError __setattr__ expected 2 arguments, got 0
+SimpleQueue __setattr__ 3 ! TypeError __setattr__ expected 2 arguments, got 3
+SimpleQueue __delattr__ keywords ! TypeError wrapper __delattr__() takes no keyword arguments
+SimpleQueue __delattr__ 2 ! TypeError expected 1 argument, got 2
+SimpleQueue __delattr__ invalid name ! TypeError attribute name must be string, not 'InvalidName'
+SimpleQueue set __dict__ ! AttributeError '_queue.SimpleQueue' object has no attribute '__dict__' and no __dict__ for setting new attributes
+SimpleQueue del __dict__ ! AttributeError '_queue.SimpleQueue' object has no attribute '__dict__' and no __dict__ for setting new attributes
+SimpleQueue set __name__ ! AttributeError '_queue.SimpleQueue' object has no attribute '__name__' and no __dict__ for setting new attributes
+SimpleQueue del __name__ ! AttributeError '_queue.SimpleQueue' object has no attribute '__name__' and no __dict__ for setting new attributes
+SimpleQueue set __mro__ ! AttributeError '_queue.SimpleQueue' object has no attribute '__mro__' and no __dict__ for setting new attributes
+SimpleQueue del __mro__ ! AttributeError '_queue.SimpleQueue' object has no attribute '__mro__' and no __dict__ for setting new attributes
+SimpleQueue set __qualname__ ! AttributeError '_queue.SimpleQueue' object has no attribute '__qualname__' and no __dict__ for setting new attributes
+SimpleQueue del __qualname__ ! AttributeError '_queue.SimpleQueue' object has no attribute '__qualname__' and no __dict__ for setting new attributes
+SimpleQueue set __weakref__ ! AttributeError '_queue.SimpleQueue' object has no attribute '__weakref__' and no __dict__ for setting new attributes
+SimpleQueue del __weakref__ ! AttributeError '_queue.SimpleQueue' object has no attribute '__weakref__' and no __dict__ for setting new attributes
+SimpleQueue set __module__ ! AttributeError '_queue.SimpleQueue' object attribute '__module__' is read-only
+SimpleQueue del __module__ ! AttributeError '_queue.SimpleQueue' object attribute '__module__' is read-only
+SimpleQueue set __init__ ! AttributeError '_queue.SimpleQueue' object attribute '__init__' is read-only
+SimpleQueue del __init__ ! AttributeError '_queue.SimpleQueue' object attribute '__init__' is read-only
+SimpleQueue error fields x True
+SimpleQueue error fields x True
+SimpleQueue __slots__ False
+PrivateQueue 7
+PrivateQueue(3) ! TypeError SimpleQueue() takes no positional arguments
+PrivateQueueInit(4) -> 4
 blake2b index -> 'cec7ea'
 blake2s fanout index -> 'ee51b100ab96f08d'
 blake2b 2**40 ! OverflowError Python int too large to convert to C int
