@@ -58,6 +58,7 @@
   "test_quantile_out.py",
   "test_quantile_shapes.py",
   "test_random.py",
+  "test_random_audit_b1833.py",
   "test_random_gamma.py",
   "test_random_mtrand.py",
   "test_random_size.py",
