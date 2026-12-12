@@ -498,6 +498,9 @@ class _Selection(_Widget):
         _Widget.__init__(self, None, description, **kw)
         # (the first selected unless an index, a value or a label is given: all three set at once)
         if index is _NONE and value is _NONE and label is _NONE:
+            if self._nonempty and full[0][1] is None:
+                # (as ipywidgets: a selection that can't be empty takes no None value, its first option's included)
+                raise TraitError("The 'value' trait of a %s instance expected any value, not None" % type(self).__name__)
             object.__setattr__(self, "_index", 0 if full else None)
             object.__setattr__(self, "_label", full[0][0] if full else None)
             self._value = full[0][1] if full else None
