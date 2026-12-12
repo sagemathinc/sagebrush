@@ -144,6 +144,38 @@
    "upstream": "matplotlib 3.11.1",
    "reason": "Matplotlib 3.11.1's own errorbar parameters (Axes.errorbar: lolims, uplims, xlolims, xuplims, errorevery): a call that passed them before had them swallowed by **kw and ignored, drawing symmetric bars at every point (the Codex audit B1574, P1 items 6 and 7, silently wrong); they now mean what they mean in matplotlib. Every other call keeps its meaning.",
    "pr": 12266
+  },
+  {
+   "name": "matplotlib.pyplot.Axes.fill_between",
+   "old": "(self, x, y1, y2=, alpha=, color=, label=, where=, **kw=)",
+   "new": "(self, x, y1, y2=, alpha=, color=, label=, where=, interpolate=, step=, **kw=)",
+   "upstream": "matplotlib 3.11.1",
+   "reason": "Matplotlib 3.11.1's own fill_between parameters (Axes.fill_between: interpolate, step): a call that passed them before had them swallowed by **kw and ignored, drawing the plain polygon (the Codex audit B1574, P1 items 2 and 3, silently wrong); they now mean what they mean in matplotlib. Every other call keeps its meaning.",
+   "pr": 12261
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.Axes3D.fill_between",
+   "old": "(self, x, y1, y2=, alpha=, color=, label=, where=, **kw=)",
+   "new": "(self, x, y1, y2=, alpha=, color=, label=, where=, interpolate=, step=, **kw=)",
+   "upstream": "matplotlib 3.11.1",
+   "reason": "Matplotlib 3.11.1's own fill_between parameters (Axes.fill_between: interpolate, step): a call that passed them before had them swallowed by **kw and ignored, drawing the plain polygon (the Codex audit B1574, P1 items 2 and 3, silently wrong); they now mean what they mean in matplotlib. Every other call keeps its meaning.",
+   "pr": 12261
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.fill_between",
+   "old": "(self, x, y1, y2=, alpha=, color=, label=, where=, **kw=)",
+   "new": "(self, x, y1, y2=, alpha=, color=, label=, where=, interpolate=, step=, **kw=)",
+   "upstream": "matplotlib 3.11.1",
+   "reason": "Matplotlib 3.11.1's own fill_between parameters (Axes.fill_between: interpolate, step): a call that passed them before had them swallowed by **kw and ignored, drawing the plain polygon (the Codex audit B1574, P1 items 2 and 3, silently wrong); they now mean what they mean in matplotlib. Every other call keeps its meaning.",
+   "pr": 12261
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes3D.fill_between",
+   "old": "(self, x, y1, y2=, alpha=, color=, label=, where=, **kw=)",
+   "new": "(self, x, y1, y2=, alpha=, color=, label=, where=, interpolate=, step=, **kw=)",
+   "upstream": "matplotlib 3.11.1",
+   "reason": "Matplotlib 3.11.1's own fill_between parameters (Axes.fill_between: interpolate, step): a call that passed them before had them swallowed by **kw and ignored, drawing the plain polygon (the Codex audit B1574, P1 items 2 and 3, silently wrong); they now mean what they mean in matplotlib. Every other call keeps its meaning.",
+   "pr": 12261
   }
  ]
 }
