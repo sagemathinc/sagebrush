@@ -11,7 +11,8 @@
 //   6. a corrupt or a missing object on read: an error is shown, nothing applied, no partial state left behind;
 //   7. the volume a mount names is gone (404/410): no automatic recreation; pull and push fail ("volume-missing"), every
 //      local file kept, no HEAD made, nothing deleted
-//      (a missing or unreadable HEAD is never an empty tree; sec2's condition 4, §1b).
+//      (a missing or unreadable HEAD is never an empty tree; sec2's condition 4, §1b);
+//   7a. HEAD there but unreadable (a 5xx or a throw): nothing applied or deleted, state error, no new volume.
 // Every wait is on an event or a condition (P.until), never a sleep.
 //
 // The page (PAGE below) is a bundle of Workspace, CloudClient, VolumeSync and the core, exposing per tab:
