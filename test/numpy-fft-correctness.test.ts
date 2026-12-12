@@ -17,16 +17,15 @@ for (const noWasm of ["", "1"]) {
   });
 }
 
-test("real FFT kernels that cannot propagate non-finite data refuse before writing out", () => {
+test("real FFTs carry non-finite data through as NumPy's pocketfft does, into out", () => {
+  // (NumPy 2.5.1's values: the infinity's sign follows each sample's cosine; once refused here)
   const program = `
 import numpy as np
 out = np.full(17, 123.)
-try:
-    np.fft.irfft([0., float("inf")], n=17, out=out)
-except NotImplementedError:
-    print(bool(np.all(out == 123.)))
+print(np.fft.irfft([0., float("inf")], n=17, out=out) is out, out.tolist())
 `;
-  assert.equal(execFileSync(process.execPath, [cli, "-c", program], { encoding: "utf8" }), "True\n");
+  assert.equal(execFileSync(process.execPath, [cli, "-c", program], { encoding: "utf8" }),
+    "True [inf, inf, inf, inf, inf, -inf, -inf, -inf, -inf, -inf, -inf, -inf, -inf, inf, inf, inf, inf]\n");
 });
 
 test("an oversized length is refused with MemoryError, promptly, before any plan is chosen", () => {

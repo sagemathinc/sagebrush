@@ -68,6 +68,20 @@
    "pr": 5064
   },
   {
+   "name": "numpy.inner",
+   "old": "(a, b)",
+   "new": "(a, b, /)",
+   "reason": "NumPy's own inner signature (NumPy 2.5.1): inner(a, b, /), both positional-only, so inner(a=x, b=y) is a TypeError there as here. Every positional call keeps its meaning.",
+   "pr": 9311
+  },
+  {
+   "name": "numpy.matmul",
+   "old": "(a, b, out=)",
+   "new": "(*args=, out=, **kw=)",
+   "reason": "NumPy's matmul is a ufunc (NumPy 2.5.1): matmul(x1, x2, /, out=None, *, casting, order, dtype, subok, signature, axes, axis), its operands positional-only, so matmul(a=x, b=y) is a TypeError there. The operands are taken from *args to give NumPy's argument-count and keyword errors; every positional call and out= keep their meaning.",
+   "pr": 9311
+  },
+  {
    "name": "matplotlib.pyplot.Axes.errorbar",
    "old": "(self, x, y, yerr=, xerr=, fmt=, ecolor=, elinewidth=, capsize=, color=, label=, **kw=)",
    "new": "(self, x, y, yerr=, xerr=, fmt=, ecolor=, elinewidth=, capsize=, color=, label=, lolims=, uplims=, xlolims=, xuplims=, errorevery=, **kw=)",
