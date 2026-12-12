@@ -806,14 +806,15 @@ export class Emitter {
           const m = new Set<string>();
           for (const x of c.bound) if (!c.globals.has(x)) m.add(x);
           const kids = [...c.children.values()].filter((k) => k.kind === "comp" && k.inlined);
-          for (const k of kids) {
+          kids.forEach((k, ki) => {
             for (const x of merged(k)) {
-              // (read by the parent itself, or by another inlined comprehension of it: the reader keeps the value)
-              if (reads(c, x) || kids.some((k2) => k2 !== k && freeReads(k2).has(x))) {
+              // (read by the parent itself, or by an earlier inlined comprehension of it, as CPython inlines them in
+              // order: that reader keeps the value; a later one's read comes after the binding is merged)
+              if (reads(c, x) || kids.some((k2, i) => i < ki && freeReads(k2).has(x))) {
                 if (onChain.has(k)) hidden.add(x);
               } else m.add(x);
             }
-          }
+          });
           return m;
         };
         for (const x of merged(chain[0])) hidden.add(x);

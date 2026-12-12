@@ -190,6 +190,18 @@ def f_sibling_noread():
     x = 42
     return [([locals().get('x') for j in (0,)], [x for x in (1,)]) for i in (0,)]
 print("sibling comprehensions", f_sibling(), f_sibling_noread())
+# (only an earlier sibling's read keeps the value: a later sibling's read, a short-circuited one too, comes after the
+# binding merged into the parent, which hides it; list, set and dict)
+def f_later_read():
+    x = 42
+    return [([x for x in (1,)], [j or x for j in (2,)], locals().get('x')) for i in (0,)]
+def f_later_read_set():
+    x = 42
+    return [({x for x in (1,)}, {j or x for j in (2,)}, locals().get('x')) for i in (0,)]
+def f_later_read_dict():
+    x = 42
+    return [({x: x for x in (1,)}, {j: j or x for j in (2,)}, locals().get('x')) for i in (0,)]
+print("later sibling read", f_later_read(), f_later_read_set(), f_later_read_dict())
 def outer():
     x = 2
     def f():
