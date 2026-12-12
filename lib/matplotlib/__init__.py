@@ -321,39 +321,141 @@ _LEGEND_LOC_NAMES = ("best", "upper right", "upper left", "lower left", "lower r
 
 
 # (ast.literal_eval of what a legend.loc string can be, which Sagebrush has no ast module for: a number (any base,
-# underscores, a sign), True, False or None, or a tuple of them, parenthesized or not; anything else _NOT_LITERAL)
+# underscores, a sign), True, False or None, or a tuple of them, parenthesized or not, each in any number of
+# parentheses; anything else _NOT_LITERAL)
 _NOT_LITERAL = object()
 
 
 def _literal(text):
     import re
-    num_int = r"[-+]?\s*(?:0[xX](?:_?[0-9a-fA-F])+|0[oO](?:_?[0-7])+|0[bB](?:_?[01])+|[1-9](?:_?\d)*|0+(?:_?0)*)"
-    num_float = r"[-+]?\s*(?:(?:\d(?:_?\d)*)?\.\d(?:_?\d)*(?:[eE][-+]?\d(?:_?\d)*)?|\d(?:_?\d)*\.(?:[eE][-+]?\d(?:_?\d)*)?|\d(?:_?\d)*[eE][-+]?\d(?:_?\d)*)"
+    num_int = r"0[xX](?:_?[0-9a-fA-F])+|0[oO](?:_?[0-7])+|0[bB](?:_?[01])+|[1-9](?:_?[0-9])*|0+(?:_?0)*"
+    exp = r"(?:[eE][-+]?[0-9](?:_?[0-9])*)"
+    num_float = (r"(?:[0-9](?:_?[0-9])*)?\.[0-9](?:_?[0-9])*%s?|[0-9](?:_?[0-9])*\.%s?|[0-9](?:_?[0-9])*%s"
+                 % (exp, exp, exp))
 
-    def atom(t):
-        t = t.strip()
-        if t in ("True", "False", "None"):
-            return {"True": True, "False": False, "None": None}[t]
-        if re.fullmatch(num_int, t):
-            return int(t.replace(" ", ""), 0)
-        if re.fullmatch(num_float, t):
-            return float(t.replace(" ", "").replace("_", ""))
+    # the tokens, as Python's tokenizer reads them (literal_eval first strips leading spaces and tabs): whitespace is
+    # space, tab and form feed; a newline (\n, \r\n or \r) ends the expression outside parentheses (blank lines and
+    # comments may follow) and is skipped inside them; '#' starts a comment to the line's end; a backslash before a
+    # newline joins the lines (not as the text's end); a line starting a logical line may not be indented (a form feed
+    # resets the column) unless it is blank (only a comment or a newline follows, after joined lines too); at most 200
+    # parentheses open (Python's SyntaxError past that); a NUL or a lone surrogate anywhere, a comment too, is refused
+    # (CPython's "source code string cannot contain null bytes" and its UTF-8 encoding error)
+    if any(c == "\x00" or "\ud800" <= c <= "\udfff" for c in text):
+        return _NOT_LITERAL
+    text = text.lstrip(" \t")
+    word = re.compile(r"(?:[0-9A-Za-z_.]|(?<=[eE])[-+])+")
+    toks, depth, i, n, ended, bol, indent = [], 0, 0, len(text), False, True, False
+    while i < n:
+        c = text[i]
+        if bol:
+            bol, col = False, 0
+            while i < n and text[i] in " \t\f":
+                col = 0 if text[i] == "\f" else col + 1
+                i += 1
+            indent = indent or col > 0
+        elif c in " \t\f":
+            i += 1
+        elif c == "#":
+            indent = False
+            while i < n and text[i] not in "\r\n":
+                i += 1
+        elif c == "\\":
+            if text.startswith("\r\n", i + 1):
+                i += 3
+            elif text[i + 1:i + 2] in ("\r", "\n"):
+                i += 2
+            else:
+                return _NOT_LITERAL
+            if i == n:
+                return _NOT_LITERAL
+            bol = ended or not toks
+        elif c in "\r\n":
+            i += 2 if text.startswith("\r\n", i) else 1
+            indent = False
+            if not depth:
+                ended, bol = bool(toks), True
+        else:
+            if ended or indent:
+                return _NOT_LITERAL
+            if c in "(),+-":
+                depth += {"(": 1, ")": -1}.get(c, 0)
+                if depth < 0 or depth > 200:
+                    return _NOT_LITERAL
+                toks.append(c)
+                i += 1
+            else:
+                # (a name or a number, ASCII only: the exponent's sign stays in the number)
+                m = word.match(text, i)
+                if not m:
+                    return _NOT_LITERAL
+                toks.append(("w", m.group()))
+                i = m.end()
+    if depth or indent:
         return _NOT_LITERAL
 
-    t = text.strip()
-    paren = t.startswith("(") and t.endswith(")")
-    inner = t[1:-1] if paren else t
-    if paren and not inner.strip():
-        return ()
-    parts = inner.split(",")
-    if len(parts) == 1:
-        return atom(inner)
-    if not parts[-1].strip():
-        parts = parts[:-1]
-    items = [atom(x) for x in parts]
-    if any(x is _NOT_LITERAL for x in items) or not parts:
+    class Bad(Exception):
+        pass
+
+    pos = [0]
+
+    def peek():
+        return toks[pos[0]] if pos[0] < len(toks) else None
+
+    def take(t):
+        if peek() != t:
+            raise Bad
+        pos[0] += 1
+
+    def elem():
+        # a value and whether it is a number constant (which alone may take a sign: "-(1)" but not "-(-1)",
+        # "-(True)" or "-(1,)", as literal_eval); parentheses around one value add nothing
+        t = peek()
+        if t in ("+", "-"):
+            pos[0] += 1
+            if peek() in ("+", "-"):
+                raise Bad
+            v, num = elem()
+            if not num:
+                raise Bad
+            return (-v if t == "-" else v), False
+        if t == "(":
+            pos[0] += 1
+            if peek() == ")":
+                pos[0] += 1
+                return (), False
+            v = items(")")
+            take(")")
+            return v
+        if not isinstance(t, tuple):
+            raise Bad
+        pos[0] += 1
+        w = t[1]
+        if w in ("True", "False", "None"):
+            return {"True": True, "False": False, "None": None}[w], False
+        if re.fullmatch(num_int, w):
+            return int(w, 0), True
+        if re.fullmatch(num_float, w):
+            return float(w.replace("_", "")), True
+        raise Bad
+
+    def items(close):
+        # one value, or a tuple of values separated by commas (a trailing comma too) up to close
+        first = elem()
+        if peek() != ",":
+            return first
+        vals = [first[0]]
+        while peek() == ",":
+            pos[0] += 1
+            if peek() == close:
+                break
+            vals.append(elem()[0])
+        return tuple(vals), False
+
+    try:
+        v = items(None)[0]
+    except Bad:
         return _NOT_LITERAL
-    return tuple(items)
+    return v if pos[0] == len(toks) else _NOT_LITERAL
 
 
 def _v_legend_loc(key, v):
