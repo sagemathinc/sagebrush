@@ -11,6 +11,10 @@ Your code runs in this browser, in the same page as the controls. Moving a slide
 
 A notebook connected to a kernel on another computer (**Connect**) works the same way, but each run makes a round trip over the network to that computer, so it is as smooth as the connection allows.
 
+## Where they come from {#history}
+
+Mathematica's Manipulate showed how good this can feel: its kernel runs in the same program as the controls, so a slider and the picture it drives move together. William Stein wrote the Sage notebook's `@interact` after Manipulate, at Jason Grout's prompting, and Jason Grout's Jupyter widgets grew from Sage's `@interact`. A Jupyter notebook runs its kernel on a server, so each move of a control waits on a round trip. Sagebrush brings the code back next to the controls, as Manipulate has it, and keeps the ipywidgets you already know.
+
 ## Which widgets there are {#list}
 
 - **Numbers:** IntSlider, FloatSlider, FloatLogSlider, IntRangeSlider, FloatRangeSlider, IntProgress, FloatProgress, IntText, FloatText, BoundedIntText, BoundedFloatText, Play.
