@@ -326,7 +326,10 @@ export const STATE = "/var/lib/pretest-ctl";
 export const PASS_GAP_MS = 10 * 60_000;
 export const RIGHTS_GAP_MS = 60 * 60_000;
 export const APP_FILE = new URL("./app.json", import.meta.url);
-export const MAX_LANES = 4;
+// (the most PRs app.json may run at once: with path-aware CI (#11957) a typical PR needs 1 or 2 shards, not 8, so
+//  MAX_WORKERS' 128 VMs hold 64 two-shard PRs; a lane only waits for free workers, never adds VMs, so the ceiling
+//  is no spend: app.json's lanes and workers, and the day's budget, still decide)
+export const MAX_LANES = 64;
 // (the most workers app.json may name: a 512 spot-vCPU quota / 4)
 export const MAX_WORKERS = 128;
 export function readApp(path = APP_FILE) {
@@ -351,7 +354,7 @@ export function readApp(path = APP_FILE) {
   if (j.installation_id !== undefined && !num("installation_id", 999_999_999_999)) throw new Error("ci/pretest/app.json: installation_id isn't the installation's number");
   if (j.kms_key_version !== undefined && !num("kms_key_version", 9999)) throw new Error("ci/pretest/app.json: kms_key_version isn't 1 to 9999");
   if (j.shadow !== undefined && typeof j.shadow !== "boolean") throw new Error("ci/pretest/app.json: shadow isn't true or false");
-  // (lanes: how many PRs at once, 1 to MAX_LANES; absent: 1. Each takes up to 8 of the workers)
+  // (lanes: how many PRs at once, 1 to MAX_LANES; absent: 1. Each takes up to 8 of the workers, its shards waiting for free ones)
   if (j.lanes !== undefined && !(num("lanes", MAX_LANES))) throw new Error(`ci/pretest/app.json: lanes isn't 1 to ${MAX_LANES}`);
   // (workers: the VMs at once, 1 to MAX_WORKERS (the project's spot-vCPU quota / 4 must hold them); absent: vm.mjs's 32)
   if (j.workers !== undefined && !(num("workers", MAX_WORKERS))) throw new Error(`ci/pretest/app.json: workers isn't 1 to ${MAX_WORKERS}`);
