@@ -29,6 +29,7 @@ import "./ld80";
 import * as Cx from "./complex";
 import * as FO from "./file-once";
 import { cIntArg } from "./argconv";
+import { decodeSource, sourceCoding } from "./source-coding";
 O.complexHooks.pow = Cx.complexPow;
 
 O.arrayHooks.cls = Arr.PyArray;
@@ -705,12 +706,17 @@ const codeType = Ty.builtinTypeFor("code", CodeObject, "builtins", () => raise(T
 Ty.getset(codeType, "co_filename", (c) => c.filename);
 Ty.getset(codeType, "co_name", (c) => c.name);
 
+function bytesSource(b: Uint8Array, utf8: () => string): string {
+  const codec = sourceCoding(b);
+  return codec === null ? utf8() : decodeSource(b, codec);
+}
 function sourceOf(src: any, fn: string): [string, string] {
   if (src instanceof CodeObject && src.mode === "frame") raise(T.NotImplementedError, `${fn}() of a frame's code object: sys._getframe's frames have no code to run`);
   if (src instanceof CodeObject) return [src.src, src.filename];
-  if (src instanceof Obj.PyBytes) return [Ty.decode(src), "<string>"];
+  // (bytes: in the codec a coding declaration names, PEP 263, else UTF-8)
+  if (src instanceof Obj.PyBytes) return [bytesSource(src.a.subarray(0, src.n), () => Ty.decode(src)), "<string>"];
   const buf = O.bufferOf(src);
-  if (buf !== undefined) return [Ty.decode(new Obj.PyBytes(buf.slice())), "<string>"];
+  if (buf !== undefined) return [bytesSource(buf, () => Ty.decode(new Obj.PyBytes(buf.slice()))), "<string>"];
   if (typeof src !== "string") raise(T.TypeError, `${fn}() arg 1 must be a string, bytes or code object`);
   return [src, "<string>"];
 }
