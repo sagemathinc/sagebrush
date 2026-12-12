@@ -581,7 +581,8 @@ def _sample(f, a, b, plot_points, tolerance, recursion, randomize, extra=()):
     """Sage's samples of f over [a, b]: a list of [t, y] (y None where f
     fails or is not finite).
 
-    The points are a + i*delta, delta = (b - a)/(plot_points - 1), the
+    The points are a, a + delta, a + delta + delta, ... (delta added in
+    turn, as Sage's) and b last, delta = (b - a)/(plot_points - 1), the
     interior ones each moved by (random() - 1/2)*delta when randomize is
     true (random() is Sagebrush's, seeded by set_random_seed, whose stream
     differs from Sage's), with the points extra.  Where f raises at an end point, it is tried again
@@ -592,16 +593,36 @@ def _sample(f, a, b, plot_points, tolerance, recursion, randomize, extra=()):
     Fewer than 2 points are the two ends, as in Sage.  The samples are
     admitted as they grow (_admit_samples), every 2^16 midpoints.
     """
+    # (as Sage: plot_points - 1 first, so '3' and None are TypeErrors (audit B1328), then int(), so
+    # -inf is an OverflowError and a float whose int() is 0 is 2 points; Codex review of #9647)
+    plot_points - 1
     n = max(2, int(plot_points))
     _admit_samples(n + len(extra))
     delta = (b - a) / (n - 1)
-    ts = [[a + i * delta, 0] for i in range(n)]
+    # (as Sage: round((b - a)/delta) steps of delta added point by point, then b itself, unsorted: a
+    # symmetric range of 1e25 has its middle sample at -1073741824.0, not 0 (audit B1328), (0, 2e-323)
+    # in 4 points has 5 samples, a step of 0 or an overflowing range is a ValueError; Codex review of #9647)
+    if delta == 0:
+        raise ValueError("plot step underflows to 0 between %r and %r" % (a, b))
+    steps = (b - a) / delta
+    if steps != steps:
+        raise ValueError("cannot convert float NaN to integer")
+    steps = round(steps)
+    if steps != n - 1:
+        _admit_samples(steps + 1 + len(extra))
+    ts, t = [], a
+    for i in range(steps):
+        ts.append([t, 0])
+        t += delta
+    ts.append([b, 0])
     ts[0][1], ts[-1][1] = -1, 1
     if randomize:
         for i in range(1, n - 1):
             ts[i][0] += (_plot_jitter() - 0.5) * delta
-    ts += [[e, 0] for e in extra]
-    ts.sort(key=lambda q: q[0])
+    if extra:
+        # (the excluded points' neighbours, in order with the grid; the grid alone stays unsorted, as Sage)
+        ts += [[e, 0] for e in extra]
+        ts.sort(key=lambda q: q[0])
 
     def ev(t):
         try:
@@ -625,7 +646,10 @@ def _sample(f, a, b, plot_points, tolerance, recursion, randomize, extra=()):
                 break
         data.append([t, None if y is False else y])
 
-    count = [n + len(extra)]
+    # (the options are read once the grid is sampled, as Sage: an error of f comes first)
+    recursion = int(recursion)
+    tolerance = float(tolerance)
+    count = [len(ts)]
 
     def refine(p, q, level):
         if level >= recursion:
@@ -708,6 +732,8 @@ def _sampled(f, a, b, p, log=False, y_of=None):
     'semilogx' and 'loglog' scales); y_of: the parametric plot's second
     function, at each such t (its errors propagate, as in Sage)."""
     n = p.pop("plot_points", 200)
+    # (int() of the recursion and float() of the tolerance, in _sample once the grid is sampled, as Sage:
+    # audit B1328 and the Codex review of #9647)
     tolerance = p.pop("adaptive_tolerance", 0.01)
     recursion = p.pop("adaptive_recursion", 5)
     randomize = p.pop("randomize", True)
