@@ -1018,7 +1018,7 @@ class Parser {
       this.i = start; this.witnessDepths.length = startW;
     } else { this.i = start; this.witnessDepths.length = startW; }
     // a call with reference arguments: f(~x, y)
-    const e = this.exprStatement(true);
+    const e = this.exprStatement();
     if (this.at(",") && !e.refs.length) {
       // a, b; prints the values on one line, as print a, b; does
       const vals = [this.all(e.code)];
@@ -1039,7 +1039,9 @@ class Parser {
       // (a call that is the whole statement, f(3);, names its bad argument types after the application, '@', as
       // Magma 2.18-5 does: _m._call_bare)
       const whole = this.calls.get(e.code);
-      const code = whole?.startsWith("_m._call(") ? "_m._call_bare(" + whole.slice("_m._call(".length) : this.all(e.code);
+      // (a direct call's parameters checked as a statement's: _m._opts_ok_stmt)
+      const code = whole?.startsWith("_m._call(") ? "_m._call_bare(" + whole.slice("_m._call(".length)
+        : whole && /^(?:_m\._kwc\()?_m\._opts_ok\(/.test(whole) ? whole.replace("_m._opts_ok(", "_m._opts_ok_stmt(") : this.all(e.code);
       this.emit(`_m._show_values(${code})`);
     }
   }
@@ -1709,11 +1711,10 @@ class Parser {
     return this.calls.get(code) ?? code;
   }
 
-  exprStatement(stmt = false): { code: string; refs: Target[] } {
+  exprStatement(): { code: string; refs: Target[] } {
     const refs: Target[] = [];
     this.refSink = refs;
-    // (a call statement's own expression starts here: a call that is all of it is a "procedure call")
-    this.stmtStart = stmt ? this.i : -1;
+
     try {
       return { code: this.expr(), refs };
     } finally {
@@ -1721,7 +1722,6 @@ class Parser {
     }
   }
   private refSink: Target[] | null = null;
-  private stmtStart = -1;
 
   expr(): string {
     return this.deeper(() => this.selectExpr());
@@ -2007,11 +2007,15 @@ class Parser {
         // are references (_m._refcall), as AssignNames checks them
         // (a program's function given a parameter it doesn't declare: Magma's error at the "(", before the call;
         // its captures are keyword arguments too, never parameters)
-        if (a.kwNames.length) {
-          // (all of a call statement: Magma says "in procedure call")
-          const stmt = h0 === this.stmtStart && this.at(";");
-          e = `_m._opts_ok(${e}, ${JSON.stringify([...new Set(a.kwNames)])}, (${lp.line}, ${lp.col}), ${a.nPos}${stmt ? ", True" : ""})`;
-        }
+        // (a procedure call statement given parameters: checked against what its program declares, at the "(",
+        // before the call (its captures are never parameters); any other call's through _m._call, below)
+        const named = oneName && links === 1;
+        const viaCall = (located && links === 1) || !named;
+        // (a program's function or procedure given parameters, called directly: checked against what it declares, at
+        // the "(", before the call (its captures are never parameters); a call through _m._call is checked there)
+        const optsAt = `${JSON.stringify([...new Set(a.kwNames)])}, (${lp.line}, ${lp.col}), ${a.nPos}`;
+        if (a.kwNames.length && a.refs.length) e = `_m._opts_ok_stmt(${e}, ${optsAt})`;
+        else if (a.kwNames.length && !viaCall) e = `_m._opts_ok(${e}, ${optsAt})`;
         if (a.kwc) e = `_m._kwc(${e}, ${lp.line}, ${lp.col}, ${a.kwc})`;
         if (a.refs.length) {
           // (the same variable at two or more of them, P(~x, ~x): the procedure told which are one variable,
@@ -2029,8 +2033,7 @@ class Parser {
         else {
           // (a callee that isn't a name, 2(3), (f)(x), g()(3), goes through _m._call too, which refuses a value
           // that isn't a function at its "(", as Magma does)
-          const named = oneName && links === 1;
-          const call = (located && links === 1) || !named ? `_m._call(${lp.line}, ${lp.col}, ${e}${a.code ? ", " + a.code : ""})` : `${e}(${a.code})`;
+          const call = viaCall ? `_m._call(${lp.line}, ${lp.col}, ${e}${a.code ? ", " + a.code : ""})` : `${e}(${a.code})`;
           e = `_m._first(${call})`;
           this.calls.set(e, call);
         }

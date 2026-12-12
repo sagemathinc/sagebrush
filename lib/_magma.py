@@ -134,25 +134,17 @@ def _program_of(f):
     return f
 
 
-def _opts_ok(f, names, pos, nargs, stmt=False):
-    """f, about to be called with `nargs` arguments and the parameters `names` (Python's): if f is one of the
-    program's functions or procedures, Magma 2.18-5's checks before it starts, at the call's "(": its arguments'
-    count first, then each parameter one it declares ("No parameters are possible" when it declares none; its
-    captured names are never parameters).  A call that is a whole statement (stmt) says "in procedure call" and no
-    empty line follows; one inside an expression says neither."""
-    target = _program_of(f)
-    params, keys = getattr(target, "_mparams", None), getattr(target, "_mopts", None)
-    if params is None or keys is None:
-        return f
-    where = "procedure call" if stmt else None
-    if nargs != len(params):
-        raise MagmaError("Number of arguments (%d) does not equal expected number of arguments (%d)" % (nargs, len(params)),
-                         where, False, pos)
-    for n in names:
-        if n not in keys:
-            if not keys:
-                raise MagmaError("No parameters are possible", where, not stmt, pos)
-            raise MagmaError("Parameter '%s' is not defined for this function" % _spelled(n), where, not stmt, pos)
+def _opts_ok(f, names, pos, nargs):
+    """f, about to be called directly (a program's function by its name) with `nargs` arguments and the parameters
+    `names` (Python's), inside an expression: _kw_check's checks, at the call's "(", before anything of the call is
+    evaluated.  (A direct call, not through _call: a recursion takes no more stack than before.)"""
+    _kw_check(f, nargs, dict.fromkeys(names), pos, False)
+    return f
+
+
+def _opts_ok_stmt(f, names, pos, nargs):
+    """_opts_ok, the call being a whole statement (a procedure call): Magma says "in procedure call"."""
+    _kw_check(f, nargs, dict.fromkeys(names), pos)
     return f
 
 
@@ -167,23 +159,26 @@ def _kw_refuse(f, kw):
     raise MagmaError("Parameter '%s' is not defined for this function" % name, "procedure call", False)
 
 
-def _kw_check(f, nargs, kw, pos=None):
+def _kw_check(f, nargs, kw, pos=None, stmt=True):
     """A call of a user program with parameters, checked as Magma 2.18-5 checks it before the program starts: its
     arguments' count first, then each parameter one it declares ("No parameters are possible" when it declares
-    none).  A parameter it doesn't declare is never bound to an argument or a name it captured (#7438)."""
-    params = getattr(f, "_mparams", None)
-    opts = getattr(f, "_mopts", None)
+    none).  A parameter it doesn't declare is never bound to an argument or a name it captured (#7438).  A call
+    that is a whole statement (stmt) says "in procedure call", and no empty line follows a parameter's error; one
+    inside an expression (_call; _call_bare makes its own a statement's) says neither."""
+    target = _program_of(f)
+    params = getattr(target, "_mparams", None)
+    opts = getattr(target, "_mopts", None)
     if params is None or opts is None or not kw:
         return
+    where = "procedure call" if stmt else None
     if nargs != len(params):
         raise MagmaError("Number of arguments (%d) does not equal expected number of arguments (%d)" % (nargs, len(params)),
-                         "procedure call", False, pos)
+                         where, False, pos)
     for k in kw:
         if k not in opts:
             if not opts:
-                raise MagmaError("No parameters are possible", "procedure call", False, pos)
-            name = _spelled(k)
-            raise MagmaError("Parameter '%s' is not defined for this function" % name, "procedure call", False, pos)
+                raise MagmaError("No parameters are possible", where, not stmt, pos)
+            raise MagmaError("Parameter '%s' is not defined for this function" % _spelled(k), where, not stmt, pos)
 
 
 _UNASSIGNED = object()  # (a parameter deleted in the body: <unassigned>, as Magma's frame shows it)
@@ -9908,7 +9903,7 @@ def _call(*args, **kw):
     if isinstance(f, _KwBound):
         f, kw = f.f, {**f.kw, **kw}
     if kw:
-        _kw_check(f, len(args), kw, pos)
+        _kw_check(f, len(args), kw, pos, False)
     if isinstance(f, _IsoNotModelled):
         f._refuse()  # (a value Sagebrush doesn't model, as TorsionSubgroup's map: refused in words where it is called)
     if not _magma_callable(f):
@@ -9958,10 +9953,13 @@ def _call_bare(*args, **kw):
         if e.pos == pos and e.where is None:
             if str(e).startswith("Bad argument types"):
                 e.where = "'@'"
-            elif str(e) == "Attempting to call something that is not callable":
-                # (with no empty line after it, as Magma's)
+            elif str(e) == "Attempting to call something that is not callable" or str(e).startswith(_PARAM_ERRORS):
+                # (with no empty line after it, as Magma's; a parameter's or the arguments' count, _kw_check, too)
                 e.where, e.blank = "procedure call", False
         raise
+
+
+_PARAM_ERRORS = ("Parameter '", "No parameters are possible", "Number of arguments (")
 
 
 def _located(name):
