@@ -1058,9 +1058,18 @@ newBuiltinModule("math", (m) => {
   // overflow) an infinity from a finite input, is a domain error, in the
   // function's own words when it has them (msg, with the input's repr)
   const OVERFLOWS = new Set(["exp", "exp2", "expm1", "sinh", "cosh"]);
+  // (a NaN argument quieted with its sign and payload, glibc's x + x under CPython; here, not in the shared
+  // kernels, whose NumPy callers keep NumPy's NaN rules)
+  const QUIET_NAN = new Set(["acos", "asin", "atan", "acosh", "asinh", "atanh", "log1p"]);
+  // (a float argument's own bits, a signaling NaN unchanged, as CPython's frexp and modf return it)
+  const asGiven = (x: any, v: number) => {
+    const xb = Ty.asDoubleBits(x);
+    return xb === undefined ? O.mkfloat(v) : O.floatFromBits(O.floatBits(xb, O.fv(xb)!));
+  };
   const unary = (name: string, f: (x: number) => number, ok: (x: number) => boolean = () => true, msg: string | null = null) =>
     fn(m, name, (x: any) => {
       const v = F(x);
+      if (v !== v && QUIET_NAN.has(name)) return O.mkfloat(v + v);
       const bad = () => (msg === null ? domain() : raise(T.ValueError, msg.replace("%s", floatRepr(v))));
       if (!ok(v)) bad();
       const r = f(v);
@@ -1131,6 +1140,8 @@ newBuiltinModule("math", (m) => {
       return f(x) + e * ln2;
     }
     const x = F(v);
+    // (a NaN: returned as given, a signaling one too, as CPython's m_log and m_log10)
+    if (x !== x) return x;
     if (x <= 0) raise(T.ValueError, `expected a positive input, got ${floatRepr(x)}`);
     return f(x);
   };
@@ -1146,6 +1157,9 @@ newBuiltinModule("math", (m) => {
   fn(m, "log10", (x: any) => O.mkfloat(logOf(x, FD.log10, Math.log10(2))));
   fn(m, "pow", (x: any, y: any) => {
     const a = F(x), b = F(y);
+    // (a NaN as CPython's math.pow: x's when y is not 0, y's when x is not 1, unchanged)
+    if (a !== a) return O.mkfloat(b === 0 ? 1 : a);
+    if (b !== b) return O.mkfloat(a === 1 ? 1 : b);
     // (errors only for finite arguments, as CPython's: 0 to a negative finite power is a pole,
     // pow(0, -inf) is inf (CORR-447-5), pow(-inf, 0.5) inf)
     if (Number.isFinite(a) && Number.isFinite(b)) {
@@ -1156,7 +1170,13 @@ newBuiltinModule("math", (m) => {
     if (!Number.isFinite(r) && Number.isFinite(a) && Number.isFinite(b)) range();
     return O.mkfloat(r);
   });
-  fn(m, "atan2", (y: any, x: any) => O.mkfloat(CR.atan2(F(y), F(x))));
+  fn(m, "atan2", (y: any, x: any) => {
+    const a = F(y), b = F(x);
+    // (a NaN operand, as glibc's y + x under CPython: x's NaN when both are, quieted; chosen here, since the order a
+    // JavaScript engine adds two NaNs in is its own, and not in CR.atan2, which NumPy's arctan2 shares)
+    if (a !== a || b !== b) return O.mkfloat(b !== b ? b + 0 : a + 0);
+    return O.mkfloat(CR.atan2(a, b));
+  });
   // (also as an array of its arguments, for hypot(*xs) of any length:
   // BIG_CALL; the call's own temporary array, converted in place with Stop
   // polled, no second array, HARD-592-1)
@@ -1180,6 +1200,8 @@ newBuiltinModule("math", (m) => {
   // that are not is outside the domain)
   fn(m, "fmod", (x: any, y: any) => {
     const a = F(x), b = F(y);
+    // (a NaN operand: x's when both are, quieted, as glibc's fmod under CPython)
+    if (a !== a || b !== b) return O.mkfloat(a !== a ? a + 0 : b + 0);
     const r = a % b;
     if (Number.isNaN(r) && !Number.isNaN(a) && !Number.isNaN(b)) domain();
     return O.mkfloat(r);
@@ -1223,6 +1245,7 @@ newBuiltinModule("math", (m) => {
   // fractional part is a signed zero)
   fn(m, "modf", (x: any) => {
     const v = F(x);
+    if (v !== v) return tuple([asGiven(x, v), asGiven(x, v)]);
     if (v === Infinity || v === -Infinity) return tuple([O.mkfloat(Math.sign(v) * 0), O.mkfloat(v)]);
     const i = Math.trunc(v);
     const f = v - i;
@@ -1250,6 +1273,7 @@ newBuiltinModule("math", (m) => {
   });
   fn(m, "frexp", (x: any) => {
     let v = F(x);
+    if (v !== v) return tuple([asGiven(x, v), 0]);
     if (v === 0 || !Number.isFinite(v)) return tuple([O.mkfloat(v), 0]);
     let e = 0;
     while (Math.abs(v) >= 1) { v /= 2; e++; }
