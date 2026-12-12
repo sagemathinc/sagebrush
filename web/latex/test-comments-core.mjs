@@ -604,6 +604,18 @@ await (async () => {
   }
 })();
 
+// ---- #10803 final round: a failed reattach is not reported saved because another writer's later saves raised the rev
+await (async () => {
+  const T0 = "2026-12-01T00:00:00.000Z", T1 = "2026-12-01T00:00:01.000Z", text = "alpha beta";
+  let d = C.emptyDoc(); ({ doc: d } = C.addThread(d, { anchor: C.makeAnchor(text, 0, 5), text: "q", ...H, time: T0 }));
+  const id = d.threads[0].id; let content = C.serialize(d);
+  const io = { read: async () => ({ content, base: 0 }), write: async () => {
+    let o = C.parse(content); o = C.reattach(o, id, C.makeAnchor("a " + text, 2, 7), { author: "agent:other", time: T1 }).doc; o = C.reattach(o, id, C.makeAnchor("ab " + text, 3, 8), { author: "agent:other", time: T1 }).doc;
+    content = C.serialize(o); const e = new Error("storage"); e.code = "storage"; throw e; } };
+  const r = await C.update(io, (doc) => C.reattach(doc, id, C.makeAnchor(text, 6, 10), { ...H, time: T0 })).then((x) => x, (e) => e);
+  check("FINAL-failed-reattach-not-reconciled", r?.code === "storage", r?.reconciled ?? r?.code);
+})();
+
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);
 console.log(failed.length ? `FAIL: ${failed.length} of ${results.length}: ${failed.join(", ")}` : `ok: the comments core, ${results.length} checks`);
 process.exit(failed.length ? 1 : 0);

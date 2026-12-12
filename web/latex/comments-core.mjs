@@ -608,19 +608,21 @@ function regsOf(doc) {
   }
   return out;
 }
-// the file now, if this write landed in it, else null. Each register the write made (an op not in the copy it read)
-// must be in the file, or outranked there by a later revision (a write that read it: a resolve after a new thread
-// was saved); one outranked at its own revision (a competing write that never saw it: a reopen lost to a resolve)
-// didn't land. Read without the operation's deadline (it may be what ended the write), bounded on its own.
+// the file now, if this write landed in it, else null. A register of a record the write created must be there, or
+// outranked by a later revision (a resolve after a new thread was saved); an update to a register the read copy had
+// must be there itself (a failed reattach, edit or reopen isn't proven by another writer's later revisions). Read without the operation's deadline (it may be what ended the write), bounded on its own.
 async function reconcile(io, mine, file, read) {
   const ac = typeof AbortController !== "undefined" ? new AbortController() : null, timer = setTimeout(() => ac?.abort(), 2000);
   try {
     const { content } = await io.read({ signal: ac?.signal });
-    const cur = parse(content, file), had = new Set([...regsOf(read).values()].map((r) => r.op)), there = regsOf(cur);
+    const before = regsOf(read), had = new Set([...before.values()].map((r) => r.op)), cur = parse(content, file), there = regsOf(cur);
     for (const [path, r] of regsOf(mine)) {
       if (had.has(r.op)) continue;
       const c = there.get(path);
-      if (!c || (c.op !== r.op && !(c.rev > r.rev))) return null;
+      // (a register of a record the write made (a new thread or message): its record there, at this op or a later
+      //  revision, means it landed; a register the copy read already had (an update): only its own op there says so, as
+      //  a later revision may be another writer's, built on what it read, not on this write)
+      if (!c || (c.op !== r.op && (before.has(path) || !(c.rev > r.rev)))) return null;
     }
     return cur;
   } catch { return null; } finally { clearTimeout(timer); }
