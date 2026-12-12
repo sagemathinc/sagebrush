@@ -1339,7 +1339,8 @@ test("R: a cell left stale by the budget keeps the cells below it stale too (the
 
 test("R: with Auto Never, a non-adjacent runCells selection runs every cell asked for; only automatic reruns wait on a stale R cell", async () => {
   // (Auto Never: runCells([c0, c2]) runs both; c1, between them and not asked for, is left stale)
-  const never = rNotebook(["v <- 1", "w <- 2", "v"]);
+  // (c1 reads v, so it is invalidated: left stale, as it isn't asked for)
+  const never = rNotebook(["v <- 1", "w <- v", "v"]);
   never.r.budget = Infinity;
   await never.r.load();
   await never.r.run(["c0", "c1", "c2"]);
@@ -1353,7 +1354,7 @@ test("R: with Auto Never, a non-adjacent runCells selection runs every cell aske
 
 test("R: an agent's edits run at budget 0 (applyEdits) run the edited cells, even with a stale R cell between them", async () => {
   // (the notebook's own budget unlimited; the action's 0)
-  const edits = rNotebook(["v <- 1", "w <- 2", "v"]);
+  const edits = rNotebook(["v <- 1", "w <- v", "v"]);
   edits.r.budget = Infinity;
   await edits.r.load();
   await edits.r.run(["c0", "c1", "c2"]);
