@@ -4,7 +4,7 @@ The P0 harness of [design/mpfloat.md](../../design/mpfloat.md): Sage's correctly
 
 | file | what it does |
 |---|---|
-| `corpus.py` | Runs in Sagebrush's Python package and in `sage -python` alike. Covers 11 operations × 6 precisions × 5 rounding modes × 35 operand cases: hard-to-round ones, signed zeros, NaN, infinities, signed powers and the ends of the exponent range. Every result is written exactly (sign, odd mantissa, exponent), one JSON line each, and a final line counts them. |
+| `corpus.py` | Runs in Sagebrush's Python package and in `sage -python` alike. Covers 6 precisions × 5 rounding modes over 32 operand cases: hard-to-round ones, signed zeros, NaN, infinities, signed powers and the ends of the exponent range. 30 cases run all 11 operations; the 2 at the ends of the exponent range run only add, sub, mul, div and sqrt, for 10,200 results. Every result is written exactly (sign, odd mantissa, exponent), one JSON line each, and a final line counts them. |
 | `compare.py A.jsonl B.jsonl` | Diffs two corpus runs. Exits 1 on any difference, or if either run is incomplete: each must cover exactly `corpus.py`'s cases (`corpus.keys()`, which needs no field). |
 | `test_compare.py` | Tests `compare.py` on the runs in `results/` and on runs cut from them: `python3 -I bench/mpfloat/test_compare.py`. |
 | `profile_sage_real.py` | Times today's `lib/_sage_real.py` at 53–10,000 bits, then profiles where it spends its time (cProfile). |

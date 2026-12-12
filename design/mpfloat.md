@@ -82,7 +82,7 @@ At 256 bits:
 
 [bench/mpfloat/corpus.py](../bench/mpfloat/corpus.py) runs, unchanged, in Sagebrush's package and in native Sage. [compare.py](../bench/mpfloat/compare.py) diffs the outputs.
 
-- **Coverage:** 11 operations (add, sub, mul, div, pow, sqrt, exp, log, sin, cos, atan) × 6 precisions (53, 64, 113, 128, 256, 1,000) × 5 modes × 35 operand cases = 10,200 results. (Two cases at the ends of the exponent range run the arithmetic only.)
+- **Coverage:** 11 operations (add, sub, mul, div, pow, sqrt, exp, log, sin, cos, atan) × 6 precisions (53, 64, 113, 128, 256, 1,000) × 5 modes over 32 operand cases: 30 run all 11 operations and 2, at the ends of the exponent range, run only add, sub, mul, div and sqrt. That is (30 × 11 + 2 × 5) × 6 × 5 = 10,200 results.
 - **Operands:** every one is a dyadic rational the field holds exactly, or a special value built in the field, so both sides start from the same number. A result is written as its exact sign, odd mantissa and exponent. A run ends with a line counting its results, and `compare.py` rejects a run without it.
 - **The hard-to-round cases:**
   - exact ties at $p+1$ bits at every precision, one rounding to nearest down and one up: $(2^k+1)(2^{p-k}+1)$ and $(2^k+1)(2^{p-k}+3)$ with $k = \lfloor p/2 \rfloor$;
