@@ -347,3 +347,27 @@ def swap_get_pop():
     c2 = {TextSwap('a'): 1}; box[0] = c2
     return (g, c2.pop('a', 'missing'), len(c2))
 show("re-inserted during a str lookup", lambda: (swap_dict(), swap_set(), swap_get_pop()))
+# (Codex check at 719b3a14: an attribute deleted by delattr or del takes its str-subclass key object with it, so the
+# name set again is a plain str key; deleting __dict__ forgets them all)
+import enum
+class Field(enum.StrEnum):
+    NAME = "name"
+class Holder:
+    pass
+def strenum_key_after_delattr():
+    o = Holder()
+    vars(o)[Field.NAME] = "old"
+    before = [type(k).__name__ for k in vars(o)]
+    delattr(o, "name")
+    o.name = "new"
+    after = [type(k).__name__ for k in vars(o)]
+    p = Holder()
+    vars(p)[Field.NAME] = 1
+    del p.name
+    p.name = 2
+    q = Holder()
+    vars(q)[Field.NAME] = 1
+    del q.__dict__
+    q.name = 3
+    return before, after, [type(k).__name__ for k in vars(p)], [type(k).__name__ for k in vars(q)]
+show("str-subclass key object dropped with its attribute", strenum_key_after_delattr)

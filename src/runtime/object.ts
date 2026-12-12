@@ -1250,6 +1250,7 @@ export function genericDelattr(o: any, name: string, t: PyType): void {
   if (reservedName(name)) reservedAttr(o, name);
   if (name === "__dict__" && hasInstanceDict(o) && lookupType(t, "__dict__") === lookupType(T.object, "__dict__") && !t.$mro.some((c: any) => c.$dictDescrCleared === true)) {
     for (const k of attrNames(o)) delete o[k];
+    forgetKeyObject(o, undefined);
     return;
   }
   const d = lookupType(t, name);
@@ -1267,6 +1268,7 @@ export function genericDelattr(o: any, name: string, t: PyType): void {
   const unloaded = lazy !== undefined && callObj(getattr(lazy, "_delete"), [name]) === true;
   if (hasInstanceDict(o) && ownAttr(o, name)) {
     delete o[name];
+    forgetKeyObject(o, name);
     return;
   }
   if (unloaded) return;
@@ -1979,6 +1981,14 @@ export class AttrMap {
   }
 }
 const instanceDicts = new WeakMap<object, PyDict>();
+// (an attribute deleted outside its dict, by delattr or __dict__'s deletion: the str-subclass key object kept for its
+// name goes with it, as the entry does in CPython's dict, so a later plain-str store is a plain str key)
+function forgetKeyObject(o: any, name: string | undefined): void {
+  const d = instanceDicts.get(o);
+  if (d === undefined || d.$orig === null) return;
+  if (name === undefined) d.$orig = null;
+  else d.$orig.delete(name);
+}
 export function instanceDict(o: any): PyDict {
   let d = instanceDicts.get(o);
   if (d === undefined) {
