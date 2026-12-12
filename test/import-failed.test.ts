@@ -32,7 +32,7 @@ test("import failed: a sys.meta_path loader that raises (KeyboardInterrupt, an e
   ].join("\n"));
 });
 
-test("import failed: a Python file that raises (KeyboardInterrupt, an error), as CPython 3.14.4", () => {
+test("import failed: a Python file that raises (KeyboardInterrupt, an error) or does not compile, as CPython 3.14.10", () => {
   assert.equal(run([CASES + "import_failed_file_cases.py"]), [
     "KeyboardInterrupt raised KeyboardInterrupt",
     "KeyboardInterrupt left in sys.modules: False",
@@ -40,6 +40,9 @@ test("import failed: a Python file that raises (KeyboardInterrupt, an error), as
     "ValueError raised ValueError",
     "ValueError left in sys.modules: False",
     "ValueError then imported again, complete: 1 2",
+    "SyntaxError raised SyntaxError",
+    "SyntaxError left in sys.modules: False",
+    "SyntaxError then imported again, complete: 1 2",
     "",
   ].join("\n"));
 });
