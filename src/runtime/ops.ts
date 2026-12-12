@@ -2378,10 +2378,17 @@ export function toArray(x: any): any[] {
 // (a.extend(b), a += b and list.__iadd__, as CPython's list_extend: an exact list or tuple, or a subclass keeping the
 // base __iter__, by its items; anything else item by item, so the items before an error stay appended)
 export function listExtend(a: any[], b: any): void {
+  // (the list extended by itself: list_extend's fast path by its items, whatever its class, its own __iter__ and
+  // length hint never asked)
+  if (b === a) {
+    const n = a.length;
+    for (let i = 0; i < n; i++) a.push(a[i]);
+    return;
+  }
   if (arrayByItems(b)) {
     // (a subclass keeping the base __iter__ is asked its length hint too: only an exact list or tuple is list_extend's
     // fast path)
-    if ((b as any).$cls !== undefined && b !== a) lengthHint(b);
+    if ((b as any).$cls !== undefined) lengthHint(b);
     const n = b.length;
     for (let i = 0; i < n; i++) a.push(b[i]);
     return;

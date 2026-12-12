@@ -340,3 +340,15 @@ def xor_hashes():
     r = d.items() ^ d.items()
     return (r, hashes[0])
 show("6 items xor hashes", xor_hashes)
+# (final check: a list extended by itself takes list_extend's fast path, its own iterator and length hint never asked)
+class LSelf(list):
+    def __iter__(self): return iter(self[:])
+    def __len__(self): raise TypeError('no len')
+    def __length_hint__(self):
+        self.append(9)
+        return 1
+def self_extend():
+    a = LSelf([7]); a.extend(a)
+    b = LSelf([7]); b += b
+    return ([x for x in list.__iter__(a)], [x for x in list.__iter__(b)])
+show("7 self-extension", self_extend)

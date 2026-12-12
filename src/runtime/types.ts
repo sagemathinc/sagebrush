@@ -3358,7 +3358,10 @@ const viewTypes = ["dict_keys", "dict_values", "dict_items"].map((name, kind) =>
       })();
       const result = O.newSet();
       // (the second's entries with their stored hashes, as _PyDict_Next gives them: never hashed again)
+      let polled = 0;
       for (const [mk, val2] of [...b.d.$m]) {
+        // (Stop, every 1024 entries: a large view's XOR is long)
+        if ((++polled & 1023) === 0) O.pollInterrupt();
         const stored = mk !== null && typeof mk === "object";
         const key = stored ? mk.k : dictKeyOf(b.d, mk), h = stored ? mk.h : undefined;
         const val1 = dictGet(temp, key, h);
