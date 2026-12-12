@@ -291,9 +291,9 @@ test("runner policy through the lint CLI itself: a protected cloud-selfhost.yml 
     cpSync(fileURLToPath(new URL("../auto-dev/", import.meta.url)), join(root, "web/cloud/auto-dev"), { recursive: true });
     mkdirSync(join(root, ".github/workflows"), { recursive: true });
     writeFileSync(join(root, ".github/workflows/cloud-dev.yml"), real);
-    // (what the CLI's ownership check reads besides: CODEOWNERS, the PROD workflow and the probe scripts)
+    // (what the CLI's ownership check reads besides: CODEOWNERS, .node-version, the PROD workflow and the probe scripts)
     const repo = fileURLToPath(new URL("../../../", import.meta.url));
-    for (const f of [".github/CODEOWNERS", ".github/workflows/cloud-prod.yml", ".github/workflows/cloud-dev-tick.yml", ".github/workflows/cloud-dev-d1-inspect.yml", ".github/workflows/cloud-prod-d1.yml", ".github/workflows/cloud-dev-rollback.yml", ".github/workflows/cloud-entry.yml", "web/cloud/sync/dev-dbsize-probe.mjs", "web/cloud/sync/dev-purge-canary.mjs", "web/cloud/sync/size-fixture.mts"]) {
+    for (const f of [".github/CODEOWNERS", ".node-version", ".github/workflows/cloud-prod.yml", ".github/workflows/cloud-dev-tick.yml", ".github/workflows/cloud-dev-d1-inspect.yml", ".github/workflows/cloud-prod-d1.yml", ".github/workflows/cloud-dev-rollback.yml", ".github/workflows/cloud-entry.yml", "web/cloud/sync/dev-dbsize-probe.mjs", "web/cloud/sync/dev-purge-canary.mjs", "web/cloud/sync/size-fixture.mts"]) {
       mkdirSync(join(root, f, ".."), { recursive: true });
       cpSync(join(repo, f), join(root, f));
     }
@@ -565,6 +565,36 @@ const PROD_D1_HEAD = "      - name: PROD's D1 migrations, exactly the files name
 const PROD_CF_HEAD = "      - name: deploy the PROD site and files Workers (cf deploy --prebuilt; their secrets as they are)\n";
 const PROD_D1 = prod.slice(prod.indexOf(PROD_D1_HEAD), prod.indexOf(PROD_CF_HEAD));
 const PROD_NPM = "      - name: the cf CLI, from the lockfiles, without install scripts\n";
+// ---- PROD's deploy job's Node (issue 13213): inputs.commit may predate .node-version, so the Node version step reads
+// it, else the fallback, .node-version's own content; then setup-node takes its output.  Exactly that, one of each.
+import { PROD_NODE_STEP, PROD_NODE_WITH, PROD_NODE_REF } from "./check-workflow.mjs";
+{
+  const NODE_RE = new RegExp(PROD_NODE_REF.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const nv = readFileSync(new URL("../../../.node-version", import.meta.url), "utf8");
+  const STEP = PROD_NODE_STEP(nv.trim()).join("\n") + "\n";
+  const SETUP = "      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0\n" + PROD_NODE_WITH.join("\n") + "\n";
+  test("PROD's deploy Node: the real workflow has the step, its fallback .node-version's content, then setup-node", () => {
+    assert.ok(prod.includes(STEP + SETUP), "the step, then setup-node");
+    assert.ok(prod.slice(0, prod.indexOf(STEP)).endsWith("          ref: ${{ inputs.commit }}\n          persist-credentials: false\n"), "right after the checkout of inputs.commit");
+    assert.deepEqual(checkProd(prod, nv), []);
+  });
+  test("PROD's deploy Node: a fallback that differs from .node-version is refused (the two can't drift)", () => {
+    refusesProd(pOnce("else v=" + nv.trim() + ";", "else v=24.23.0;"), NODE_RE);
+    // (and the same workflow against a .node-version that moved without it)
+    assert.ok(checkProd(prod, "24.23.0\n").some((x) => NODE_RE.test(x)));
+    assert.ok(checkProd(prod, "24\n").some((x) => /is not one exact X.Y.Z line/.test(x)));
+    assert.ok(checkProd(prod, null).some((x) => /\.node-version isn't there/.test(x)));
+  });
+  test("PROD's deploy Node: no step, an edited step, a file instead of the output, a version of its own, or a second setup-node is refused", () => {
+    refusesProd(pOnce(STEP, ""), NODE_RE);
+    refusesProd(pOnce(STEP, STEP.replace("        shell: bash\n", "")), NODE_RE);
+    refusesProd(pOnce(STEP, STEP.replace('echo "node=$v"', 'echo "node=24.22.3"')), NODE_RE);
+    refusesProd(pOnce(SETUP, SETUP.replace("node-version: ${{ steps.node.outputs.node }}", "node-version-file: .node-version")), NODE_RE);
+    refusesProd(pOnce(SETUP, SETUP.replace("node-version: ${{ steps.node.outputs.node }}", 'node-version: "24.22.3"')), NODE_RE);
+    refusesProd(pOnce(SETUP, SETUP + SETUP), NODE_RE);
+    refusesProd(pOnce(STEP + SETUP, SETUP + STEP), NODE_RE);
+  });
+}
 test("PROD's D1 step: the real workflow is clean; the reviewed script in mode prod, in deploy (Environment prod), after npm ci, before cf deploy", () => {
   assert.deepEqual(checkProd(prod), []);
   assert.ok(PROD_D1.startsWith(PROD_D1_HEAD) && PROD_D1.length > PROD_D1_HEAD.length);
@@ -1005,7 +1035,11 @@ for (const name of ["deploy-dev", "deploy-prod"]) {
     refusesBoth(inDeploy(name, "          path: web/dist-cocalc", ["          path: ."]), WITH_RE);
     refusesBoth(inDeploy(name, "          name: cocalc-entry-${{ github.run_id }}", ["          name: cocalc-entry-other"]), WITH_RE);
     refusesBoth(inDeploy(name, "          path: web/dist-cocalc", ["          path: web/dist-cocalc", "          merge-multiple: true"]), WITH_RE);
-    refusesBoth(inDeploy(name, '          node-version: "24.21.0"', ['          node-version: "22.0.0"']), WITH_RE);
+    // (setup-node: exactly node-version-file: .node-version; another file, a version of its own, or both, refused)
+    refusesBoth(inDeploy(name, "          node-version-file: .node-version", ['          node-version: "22.0.0"']), WITH_RE);
+    refusesBoth(inDeploy(name, "          node-version-file: .node-version", ['          node-version: "24.22.3"']), WITH_RE);
+    refusesBoth(inDeploy(name, "          node-version-file: .node-version", ["          node-version-file: package.json"]), WITH_RE);
+    refusesBoth(inDeploy(name, "          node-version-file: .node-version", ["          node-version-file: .node-version", '          node-version: "24.22.3"']), WITH_RE);
     refusesBoth(inDeploy(name, "          persist-credentials: false", ["          persist-credentials: false", "          repository: other/repo"]), WITH_RE);
     // (the action named on a later line of the step, under a name)
     const dl = enLines.find((l) => /^ {6}- uses: actions\/download-artifact@/.test(l));

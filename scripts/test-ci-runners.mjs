@@ -535,30 +535,19 @@ n += 2;
 //  - node-version-file: .node-version, read from this repository's checkout (a checkout into a directory names it
 //    there), for a job whose checkout is the run's own commit or master's head, which always have the file;
 //  - node-version: ${{ steps.node.outputs.node }}, right after the Node version step (scripts/node-version-step.mjs),
-//    for a job that checks out another commit, which may predate .node-version (an old ref by hand, a CI run's commit
-//    from before it): the step reads the checkout's .node-version, else its fallback, .node-version's own content.
+//    for a job that checks out another commit, which may predate .node-version (a rollback or break-glass deploy, an
+//    old ref by hand, a CI run's commit from before it): the step reads the checkout's .node-version, else its fallback, .node-version's own content.
 //  And every job that runs Node itself (node, npm, npx, pnpm, corepack or yarn as a command, in its run steps or a
 //  local composite action's) sets it up first: no job runs the runner image's own Node, but the named exception)
 {
   const nodeVersion = readFileSync(join(root, ".node-version"), "utf8");
   assert.match(nodeVersion, /^\d+\.\d+\.\d+\n$/, ".node-version: one exact X.Y.Z line");
   const { NODE_STEP_ID, NODE_STEP_NAME, NODE_STEP_OUTPUT, nodeStepRun } = await import("./node-version-step.mjs");
-  // (the one exception, for now: the cloud-*.yml workflows are under code owner review, so their setup-node steps move
-  //  to .node-version in a separate code-owner pull request (issue 13213); until then each is pinned exactly as it is,
-  //  and that pull request removes this exception)
-  const CLOUD_NODE = {
-    "cloud-dev-d1-inspect.yml": { d1: "24.21.0" },
-    "cloud-dev-rollback.yml": { rollback: "24.21.0", record: "24.21.0" },
-    "cloud-dev.yml": { plan: "24.21.0", build: "24.21.0", rehearse: "24.21.0", deploy: "24.21.0", "keys-dev": "24.21.0", "token-check": "24.21.0", "record-stop": "24.21.0" },
-    "cloud-entry.yml": { build: "24.21.0", "deploy-dev": "24.21.0", "deploy-prod": "24.21.0" },
-    "cloud-guard.yml": { environments: "24.21.0" },
-    "cloud-prod-d1.yml": { d1: "24.21.0" },
-    "cloud-prod.yml": { evidence: "24.21.0", deploy: "24.21.0" },
-    "cloud-selfhost.yml": { gate: "24.21.0", build: "24.21.0" },
-  };
   // (a checkout of these always has .node-version: the run's own commit, master's head, cloud-dev's plan's master head)
   const CURRENT = new Set([undefined, "${{ github.sha }}", "master", "${{ needs.plan.outputs.main }}"]);
   const RESOLVED = {
+    "cloud-prod.yml": ["deploy"],
+    "cloud-selfhost.yml": ["build", "gate"],
     "delegate-confine.yml": ["confine"],
     "engine-publish.yml": ["build", "publish"],
   };
@@ -590,7 +579,7 @@ n += 2;
       ],
     },
   };
-  const cloudSeen = {}, resolved = {}, runnerSeen = {};
+  const resolved = {}, runnerSeen = {};
   let steps = 0, nodeJobs = 0, resolverRun;
   for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
     const text = readFileSync(join(dir, file), "utf8");
@@ -608,12 +597,6 @@ n += 2;
         steps++;
         setUp = true;
         const w = step.with ?? {};
-        if (CLOUD_NODE[file]) {
-          assert.deepEqual(Object.keys(w), ["node-version"], `${file} ${name}: as it is, until its code-owner pull request`);
-          assert.equal(w["node-version"], CLOUD_NODE[file][name], `${file} ${name}: as it is, until its code-owner pull request`);
-          (cloudSeen[file] ??= {})[name] = w["node-version"];
-          return;
-        }
         assert.ok(checkout !== undefined, `${file} ${name}: setup-node after this repository's checkout`);
         if (w["node-version"] === NODE_STEP_OUTPUT) {
           const r = job.steps[k - 1] ?? {};
@@ -644,11 +627,10 @@ n += 2;
       if (used.length || setUp) nodeJobs++;
     }
     // (nor anywhere else in the file: a node-version in a matrix or a composite's input would be another Node)
-    if (!CLOUD_NODE[file]) for (const m of text.matchAll(/^\s*node-version\s*:(.*)$/gm)) assert.equal(m[1].trim(), NODE_STEP_OUTPUT, `${file}: no node-version but the Node version step's output`);
+    for (const m of text.matchAll(/^\s*node-version\s*:(.*)$/gm)) assert.equal(m[1].trim(), NODE_STEP_OUTPUT, `${file}: no node-version but the Node version step's output`);
     n++;
   }
   for (const v of Object.values(resolved)) v.sort();
-  assert.deepEqual(cloudSeen, CLOUD_NODE, "the cloud-*.yml exception: exactly these setup-node steps");
   assert.deepEqual(resolved, RESOLVED, "the jobs that check out another commit: exactly these take the Node version step's output");
   assert.deepEqual(runnerSeen, RUNNER_NODE, "the runner's Node: exactly the named exception");
   assert.ok(steps >= 82 && nodeJobs >= 82, `setup-node steps: ${steps}; jobs with Node: ${nodeJobs}`);

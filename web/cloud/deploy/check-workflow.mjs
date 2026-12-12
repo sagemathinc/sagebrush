@@ -313,9 +313,26 @@ export function checkD1Step(lines, { mode, token, input, after }) {
 //   - the input migrations (a string, default "") reaches only the D1 migrations step, as MIGRATIONS;
 //   - the D1 migrations step (checkD1Step, mode prod): after the artifact's check and the cf CLI's npm ci, before cf
 //     deploy, never skipped, SCAN_NAMES beside the token, exactly the reviewed script (nothing named: no cf call, no
-//     token use, PROD's D1 unchecked; files named: the pending check runs and fails closed).
+//     token use, PROD's D1 unchecked; files named: the pending check runs and fails closed);
+//   - the deploy job's Node (issue 13213): it checks out inputs.commit, which may predate .node-version (a rollback, a
+//     break-glass deploy), so right after its checkout comes exactly the Node version step (PROD_NODE_STEP: the
+//     checkout's .node-version, else the fallback, which is .node-version's own content, so they can't drift), and
+//     then setup-node with exactly node-version: ${{ steps.node.outputs.node }}; one of each.
+// (the Node version step, as scripts/node-version-step.mjs has it, kept here too: this file's rules are reviewed here)
+export const PROD_NODE_STEP = (fallback) => [
+  "      - name: the Node version, this checkout's .node-version, else (a commit from before it) the fallback",
+  "        id: node",
+  "        shell: bash",
+  "        run: |",
+  `          if [ -f .node-version ]; then v=$(cat .node-version); else v=${fallback}; fi`,
+  '          [[ "$v" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]] || { echo "::error::not one exact Node version: $v"; exit 1; }',
+  '          echo "node=$v" >> "$GITHUB_OUTPUT"',
+];
+export const PROD_NODE_WITH = ["        with:", "          node-version: ${{ steps.node.outputs.node }}"];
+export const PROD_NODE_REF = "the deploy job's Node isn't exactly as reviewed (after its checkout, the Node version step with .node-version's content as its fallback, then setup-node with node-version: ${{ steps.node.outputs.node }}, one of each)";
+const repoNodeVersion = () => (existsSync(new URL("../../../.node-version", import.meta.url)) ? readFileSync(new URL("../../../.node-version", import.meta.url), "utf8") : null);
 export const PROD_SECRETS = { CF_PROD_WORKER_TOKEN: "npx cf deploy --prebuilt", CF_PROD_D1_TOKEN: "d1-migrate.mjs plan --mode prod" };
-export function checkProd(text) {
+export function checkProd(text, nodeVersion = repoNodeVersion()) {
   const problems = [];
   const fail = (m) => problems.push(m);
   const lines = text.split("\n");
@@ -352,6 +369,15 @@ export function checkProd(text) {
   }
   if (lines.filter((l) => /inputs\.migrations\b/.test(l)).length !== 1) fail("the input migrations doesn't reach exactly the D1 migrations step, as MIGRATIONS");
   for (const x of checkD1Step(dj, { mode: "prod", token: "CF_PROD_D1_TOKEN", input: "migrations", after: ["check-artifact.mjs", "npm ci --ignore-scripts"] })) fail(x);
+  {
+    const body = (st) => { const b = [...st]; while (b.length && b.at(-1).trim() === "") b.pop(); return b.join("\n"); };
+    const exact = typeof nodeVersion === "string" && /^\d+\.\d+\.\d+\n?$/.test(nodeVersion);
+    const setups = steps.flatMap((st, i) => (/^ {6}- uses: actions\/setup-node@/.test(st[0]) ? [i] : []));
+    const ids = steps.filter((st) => st.some((l) => /^ {8}id: node\s*$/.test(l)) || /^ {6}- id: node\s*$/.test(st[0])).length;
+    const si = setups[0];
+    if (!exact) fail(`.node-version ${nodeVersion === null ? "isn't there" : `${JSON.stringify(nodeVersion)} is not one exact X.Y.Z line`}`);
+    if (!exact || setups.length !== 1 || ids !== 1 || si < 2 || body(steps[si].slice(1)) !== PROD_NODE_WITH.join("\n") || body(steps[si - 1]) !== PROD_NODE_STEP(nodeVersion.trim()).join("\n") || !/^ {6}- uses: actions\/checkout@/.test(steps[si - 2][0])) fail(PROD_NODE_REF);
+  }
   return problems;
 }
 
@@ -593,7 +619,8 @@ const EVIDENCE_REFUSAL = `          [ "$n" -ge 1 ] || { echo "::error::no succes
 //     and exactly once in the whole text (any line naming github.token, GITHUB_TOKEN or GH_TOKEN, comments included);
 //     the evidence job's steps are exactly that one step;
 //   - each deploy job's action inputs exactly as reviewed (ENTRY_DEPLOY_WITH): checkout persist-credentials: false,
-//     setup-node's version, download-artifact this run's entry into web/dist-cocalc; nothing else in those steps;
+//     setup-node's version from the repository's .node-version (node-version-file: .node-version, the one Node of
+//     every workflow, issue 13213), download-artifact this run's entry into web/dist-cocalc; nothing else in those steps;
 //   - no YAML document marker (---, ...) and no directive (%) at a line's start: the checks read one document as written;
 //   - no YAML escape (\x, \u, \U) and no escaped line break: the checks read the text as written; no line break but
 //     \n anywhere (no \r, U+0085, U+2028 or U+2029: the checks split lines at \n only), and no backslash directly
@@ -629,10 +656,11 @@ export const ENTRY_EVIDENCE_STEP = [
   "          echo \"dev evidence: $n successful dev run(s) of $SHA\"",
 ];
 // (each deploy job's action steps: exactly these with: lines, nothing else in the step)
-export const ENTRY_NODE_VERSION = "24.21.0";
+// (setup-node's Node: the repository's .node-version, read from this checkout, as every workflow's is: issue 13213)
+export const ENTRY_NODE_VERSION_FILE = ".node-version";
 export const ENTRY_DEPLOY_WITH = {
   "actions/checkout": ["persist-credentials: false"],
-  "actions/setup-node": [`node-version: "${ENTRY_NODE_VERSION}"`],
+  "actions/setup-node": [`node-version-file: ${ENTRY_NODE_VERSION_FILE}`],
   "actions/download-artifact": ["name: cocalc-entry-${{ github.run_id }}", "path: web/dist-cocalc"],
 };
 export const entryTokenStep = (env, verb) => [
@@ -659,7 +687,7 @@ export const SECRETS_REF = "a reference to the secrets context (only each deploy
 export const GITHUB_TOKEN_REF = "the workflow's token (github.token, the github context whole or by a computed property, GITHUB_TOKEN): only the evidence job's GH_TOKEN, in its one reviewed step";
 export const GITHUB_TOKEN_ONCE = "the workflow's token isn't named exactly once (one GH_TOKEN line, in the reviewed evidence step)";
 export const EVIDENCE_STEPS_REF = "job evidence's steps aren't exactly the one reviewed evidence step";
-export const DEPLOY_WITH_REF = "an action step of a deploy job isn't exactly as reviewed (checkout persist-credentials: false; setup-node's version; download-artifact this run's entry into web/dist-cocalc)";
+export const DEPLOY_WITH_REF = "an action step of a deploy job isn't exactly as reviewed (checkout persist-credentials: false; setup-node's node-version-file: .node-version; download-artifact this run's entry into web/dist-cocalc)";
 export const DOC_MARKER_REF = "a YAML document marker (---, ...) or directive (%) at a line's start: the checks read one document as written";
 export function entryCredentialProblems(text) {
   const problems = [];
@@ -959,7 +987,7 @@ export function cliProblems(read, dev = read(".github/workflows/cloud-dev.yml"))
   const p = [...check(dev, { enabled }), ...checkTokenScript(need("web/cloud/deploy/token-check.mjs")), ...checkKeysScript(need("web/cloud/deploy/keys-dev.mjs"))];
   p.push(...checkTick(read(".github/workflows/cloud-dev-tick.yml"), { enabled }).map((x) => `cloud-dev-tick.yml: ${x}`));
   p.push(...runnerPolicy(wf("cloud-selfhost.yml"), RUNNER_ALLOWED["cloud-selfhost.yml"]).map((x) => `cloud-selfhost.yml: ${x}`));
-  p.push(...checkProd(wf("cloud-prod.yml")).map((x) => `cloud-prod.yml: ${x}`));
+  p.push(...checkProd(wf("cloud-prod.yml"), need(".node-version")).map((x) => `cloud-prod.yml: ${x}`));
   p.push(...checkRollback(wf("cloud-dev-rollback.yml")).map((x) => `cloud-dev-rollback.yml: ${x}`));
   // (the credential checks run here on their own as well, not only through checkEntry: one list, each problem once)
   const entry = wf("cloud-entry.yml");
