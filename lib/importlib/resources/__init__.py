@@ -5,20 +5,21 @@ package or module loaded from a file has its directory, which is what CPython's 
 is that directory (a module's, its folder), a pathlib.Path for a file of the user's. The library and the packages
 Sagebrush carries are at virtual paths no open() reaches: their directory is a Traversable of their files (CPython's
 importlib.resources.abc protocol: iterdir, is_dir, is_file, joinpath and /, name, open, read_bytes, read_text), and
-as_file() makes a temporary copy, as CPython's as_file does for a resource that isn't a file. The rest (the
-functional API read_text, open_binary, ..., and resources of namespace packages and builtin modules) is refused with
-NotImplementedError naming it.
+as_file() makes a temporary copy, as CPython's as_file does for a resource that isn't a file. A namespace package's
+directories are merged into one, CPython's MultiplexedPath. The rest (the functional API read_text, open_binary, ...,
+and resources of builtin modules) is refused with NotImplementedError naming it.
 """
 import contextlib
 import importlib
 import io
+import itertools
 import os
 import pathlib
 import posixpath
 import sys
 import types
 
-from _pyjs_import import resource as _resource, resource_names as _resource_names
+from _pyjs_import import namespace_path as _namespace_path, resource as _resource, resource_names as _resource_names
 
 __all__ = ["files", "as_file"]
 
@@ -90,6 +91,76 @@ def _directory(path):
     return _CarriedPath(path) if path.startswith("/$pyjs/") else pathlib.Path(path)
 
 
+class MultiplexedPath:
+    """
+    Given a series of Traversable objects, implement a merged
+    version of the interface across all objects. Useful for
+    namespace packages which may be multihomed at a single
+    name.
+    """
+
+    def __init__(self, *paths):
+        self._paths = list(dict.fromkeys(paths))
+        if not self._paths:
+            raise FileNotFoundError("MultiplexedPath must contain at least one path")
+        if not all(path.is_dir() for path in self._paths):
+            raise NotADirectoryError("MultiplexedPath only supports directories")
+
+    def iterdir(self):
+        # (the children of every directory by name, in sorted order: one name's in several is merged, or its first;
+        # the directories are read at the call, as CPython's)
+        children = sorted((child for path in self._paths for child in path.iterdir()), key=lambda child: child.name)
+        groups = itertools.groupby(children, key=lambda child: child.name)
+        return map(self._follow, (list(group) for _, group in groups))
+
+    @classmethod
+    def _follow(cls, children):
+        if len(children) == 1:
+            return children[0]
+        try:
+            return cls(*children)
+        except NotADirectoryError:
+            return children[0]
+
+    def read_bytes(self):
+        raise FileNotFoundError(f"{self} is not a file")
+
+    def read_text(self, *args, **kwargs):
+        raise FileNotFoundError(f"{self} is not a file")
+
+    def open(self, *args, **kwargs):
+        raise FileNotFoundError(f"{self} is not a file")
+
+    def is_dir(self):
+        return True
+
+    def is_file(self):
+        return False
+
+    def joinpath(self, *descendants):
+        # (CPython's Traversable.joinpath: the first segment among the children, the rest from it; a segment none
+        # has gives the first directory's path, which doesn't exist)
+        if not descendants:
+            return self
+        names = itertools.chain.from_iterable(pathlib.PurePosixPath(d).parts for d in descendants)
+        target = next(names)
+        for child in self.iterdir():
+            if child.name == target:
+                return child.joinpath(*names)
+        return self._paths[0].joinpath(*descendants)
+
+    def __truediv__(self, child):
+        return self.joinpath(child)
+
+    @property
+    def name(self):
+        return self._paths[0].name
+
+    def __repr__(self):
+        paths = ", ".join(f"'{path}'" for path in self._paths)
+        return f"MultiplexedPath({paths})"
+
+
 def files(anchor=None, package=None):
     """
     Get a Traversable resource for an anchor.
@@ -113,7 +184,9 @@ def files(anchor=None, package=None):
     file = getattr(module, "__file__", None)
     if path is not None:
         if not file:
-            _not_yet(f"the resources of namespace package {module.__name__!r}")
+            # (a namespace package: its directories, those that are, merged; its portions as they are now, as
+            # CPython's _NamespacePath gives them)
+            return MultiplexedPath(*(_directory(p) for p in _namespace_path(module) if _directory(p).is_dir()))
         return _directory(posixpath.dirname(file) if file.startswith("/$pyjs/") else os.path.dirname(file))
     if not file:
         _not_yet(f"the resources of module {module.__name__!r}, which has no file")
@@ -150,7 +223,7 @@ def as_file(path):
     """
     if isinstance(path, pathlib.Path):
         return _as_path(path)
-    if isinstance(path, _CarriedPath):
+    if isinstance(path, (_CarriedPath, MultiplexedPath)):
         return _temp_copy(path)
     _not_yet(f"as_file() of a {type(path).__name__}")
 
