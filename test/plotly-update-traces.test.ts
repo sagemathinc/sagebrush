@@ -161,3 +161,114 @@ for kw in [dict(name=Reading(3.5)), dict(legendgroup=Reading(3.5)), dict(hoverte
     "",
   ].join("\n"));
 });
+
+test("update_traces: a tuple or bracket property path is plotly's dotted one (#5134)", () => {
+  // (each row's result checked against plotly 7.1.0)
+  const out = py(`
+import plotly.express as px
+for p in [{("line", "width"): 8}, {"line[width]": 8}, {("line",): {"width": 8}}, {"[line].": {"width": 8}},
+          {"line..width": 8}, {("marker", "size"): 4}, {"marker[color]": "red"}, {"line[foo]": 1}, {("line", "foo"): 1},
+          {("foo", "width"): 1}, {"marker[line][width]": 3}, {("error_x", "width"): 2}]:
+    f = px.line_3d(x=[0, 1, 2], y=[0, 1, 4], z=[1, 2, 3])
+    try:
+        f.update_traces(p)
+        print(f.data[0].line.width, f.data[0].marker.size, f.data[0].marker.color)
+    except (ValueError, NotImplementedError) as e:
+        print(str(e).strip().splitlines()[0])
+f = px.line_3d(x=[0, 1, 2], y=[0, 1, 4], z=[1, 2, 3])
+f.update_traces({("line", "width"): 3, ("line",): {"color": "red"}}, overwrite=True)
+t = f.data[0]
+print(t.line.to_plotly_json(), t["line[width]"], t[("line", "width")], ("line", "width") in t, "line[foo]" in t)
+`);
+  assert.equal(out, [
+    "8 None None",
+    "8 None None",
+    "8 None None",
+    "8 None None",
+    "8 None None",
+    "None 4 None",
+    "None None red",
+    "Invalid property specified for object of type plotly.graph_objs.scatter3d.Line: 'foo'",
+    "Invalid property specified for object of type plotly.graph_objs.scatter3d.Line: 'foo'",
+    "Invalid property specified for object of type plotly.graph_objs.Scatter3d: 'foo'",
+    "update_traces: scatter3d.marker.line.width is not in Sagebrush's plotly",
+    "update_traces: scatter3d.error_x.width is not in Sagebrush's plotly",
+    "{'color': 'red', 'width': 3} 3 3 True False",
+    "",
+  ].join("\n"));
+});
+
+test("update_traces: odd paths, aliases and a refused value in overwrite, as plotly's (#5134 review)", () => {
+  // (each row's result checked against plotly 7.1.0; where plotly fails with its own TypeError on a path
+  // ('int' / 'NoneType' object is not subscriptable), Sagebrush's is the ValueError naming the property)
+  const out = py(`
+import plotly.express as px
+def run(kw, overwrite=True, selector=None):
+    f = px.line_3d(x=[0, 1], y=[0, 1], z=[0, 1]); t = f.data[0]; f.update_traces(line_width=4)
+    try:
+        f.update_traces(kw, overwrite=overwrite, selector=selector); r = "ok"
+    except (ValueError, TypeError) as e:
+        r = type(e).__name__ + ": " + str(e).strip().splitlines()[0]
+    print(r, "|", t.line.to_plotly_json(), t.marker.to_plotly_json(), t.opacity)
+t = px.line_3d(x=[0, 1], y=[0, 1], z=[0, 1]).data[0]
+print("line]width" in t, "line]" in t, ("line", 0) in t, "line.width]" in t, "line[[width]]" in t)
+run({"line]width": 8})
+run(dict(opacity=0.5), selector={"line]width": 4})
+run(dict(opacity=0.5), selector={("line", 0): 4})
+run(dict(opacity=0.5), selector={"line[width]": 4})
+run({("line", 0): 8})
+for first in [("line",), "line.", "[line]"]:
+    f = px.line_3d(x=[0, 1], y=[0, 1], z=[0, 1]); f.update_traces(line={"width": 4}, overwrite=True)
+    f.update_traces({first: {"width": 8}, "line": {"width": 4}}, overwrite=True); print(f.data[0].line.to_plotly_json())
+run({("line",): {"width": 8}, "line": {"width": 4}})
+run({"line[width]": "bad", "line": {"width": 2}})
+run({("line", "width"): "bad", "line": {"width": 2}})
+run({"line_color": "red", "line": {"width": 2}, "marker_size": "bad"})
+run({"line": {("width",): 8}})
+run({"line": {("width",): 8}}, overwrite=False)
+run({"opacity": 0.3, "marker": {"size": 3, ("color",): "red"}})
+`);
+  assert.equal(out, [
+    "False False False True True",
+    "ValueError: Invalid property specified for object of type plotly.graph_objs.Scatter3d: 'line]width' | {'color': '#636efa', 'dash': 'solid', 'width': 4} {'symbol': 'circle'} None",
+    "ok | {'color': '#636efa', 'dash': 'solid', 'width': 4} {'symbol': 'circle'} None",
+    "ok | {'color': '#636efa', 'dash': 'solid', 'width': 4} {'symbol': 'circle'} None",
+    "ok | {'color': '#636efa', 'dash': 'solid', 'width': 4} {'symbol': 'circle'} 0.5",
+    "ValueError: Invalid property specified for object of type plotly.graph_objs.scatter3d.Line: 0 | {'color': '#636efa', 'dash': 'solid', 'width': 4} {'symbol': 'circle'} None",
+    "{'width': 8}",
+    "{'width': 8}",
+    "{'width': 8}",
+    "ok | {'width': 4} {'symbol': 'circle'} None",
+    "ValueError: Invalid value of type 'builtins.str' received for the 'width' property of scatter3d.line | {'color': '#636efa', 'dash': 'solid', 'width': 4} {'symbol': 'circle'} None",
+    "ValueError: Invalid value of type 'builtins.str' received for the 'width' property of scatter3d.line | {'color': '#636efa', 'dash': 'solid', 'width': 4} {'symbol': 'circle'} None",
+    "ValueError: Invalid value of type 'builtins.str' received for the 'size' property of scatter3d.marker | {'width': 2, 'color': 'red'} {'symbol': 'circle'} None",
+    "TypeError: keywords must be strings | {'color': '#636efa', 'dash': 'solid', 'width': 4} {'symbol': 'circle'} None",
+    "ok | {'color': '#636efa', 'dash': 'solid', 'width': 8} {'symbol': 'circle'} None",
+    "TypeError: keywords must be strings | {'color': '#636efa', 'dash': 'solid', 'width': 4} {'symbol': 'circle'} 0.3",
+    "",
+  ].join("\n"));
+});
+
+test("update_traces: overwrite compares a whole line or marker as plotly does: arrays, and None as no properties (#5134)", () => {
+  // (each row checked against plotly 7.1.0)
+  const out = py(`
+import numpy as np, plotly.express as px
+for c in ([3, 4], [1, 2]):
+    for name in ("line", "marker"):
+        f = px.line_3d(x=[0, 1], y=[0, 1], z=[0, 1])
+        f.update_traces({name: {"color": np.array([1, 2])}}, overwrite=True)
+        f.update_traces({name: {"color": np.array(c)}}, opacity=0.5, overwrite=True)
+        print(getattr(f.data[0], name).color.tolist(), f.data[0].opacity)
+for init in ({}, {"width": 4}):
+    for v in (None, {}):
+        f = px.line_3d(x=[0, 1], y=[0, 1], z=[0, 1])
+        f.update_traces(line=init, overwrite=True)
+        f.update_traces({("line",): {"width": 8}, "line": v}, overwrite=True)
+        print(f.data[0].line.to_plotly_json())
+`);
+  assert.equal(out, [
+    "[3, 4] 0.5", "[3, 4] 0.5", "[1, 2] 0.5", "[1, 2] 0.5",
+    "{'width': 8}", "{'width': 8}", "{}", "{}",
+    "",
+  ].join("\n"));
+});
