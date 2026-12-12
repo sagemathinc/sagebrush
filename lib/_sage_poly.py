@@ -779,7 +779,9 @@ class PolynomialRing_:
             # ring: ZZ['x']({0: 1/2}) is Sage's TypeError, not a polynomial
             # over QQ (Codex's review of #11295))
             opts = ("truncate", False, True) if self._base is QQ else ("integral", True, False)
-            return Polynomial(self, [self._base(c) for c in dict_coeffs(x, *opts)])
+            # (the dict's values converted, not the zero fill: {10^6: 1} took 28 s (ENGINE review))
+            B = self._base
+            return Polynomial(self, dict_coeffs({k: B(v) for k, v in x.items()}, *opts))
         if isinstance(x, (list, tuple)):
             return Polynomial(self, list(x))
         if isinstance(x, str):
@@ -836,6 +838,10 @@ def dict_coeffs(d, rationals="refuse", tuples=True, floats=False):
         sage: _sage_poly.dict_coeffs({2: 5, 0: -1}), _sage_poly.dict_coeffs({})  # sagebrush only
         ([-1, 0, 5], [])
     """
+    if tuples and any(isinstance(k, tuple) for k in d) and not all(isinstance(k, tuple) for k in d):
+        # (keys all tuples or none, as Sage: {(1,): 2, 1: 3} is a TypeError,
+        # not one coefficient overwriting the other (Codex's final round on #11295))
+        raise TypeError("the exponents must all be tuples or all integers")
     e = {}
     for k, v in d.items():
         k0 = k
@@ -932,8 +938,9 @@ def _check_implementation(base, implementation, sparse):
     # (an unhashable value is Sage's TypeError (Codex's review of #11295))
     hash(implementation)
     if sparse:
-        # (a sparse ring has the generic implementation only, as Sage)
-        if implementation != "generic":
+        # (a sparse ring takes 'generic' and 'singular', as Sage: 'FLINT' and
+        # unknown names are refused (Codex's final round on #11295))
+        if implementation not in ("generic", "singular"):
             raise ValueError("unknown implementation %r for sparse polynomial rings over %s" % (implementation, base))
         return
     if base is ZZ:
