@@ -88,3 +88,13 @@ def subclass_key():
     vars(e)[KeyStr("value")] = "metadata"
     return (copy.copy(e).value, copy.deepcopy(e).value, pickle.loads(pickle.dumps(e)).value)
 show("7 str-subclass state key", subclass_key)
+class EndUpper(StopIteration):
+    def __setattr__(self, name, value):
+        if type(name) is str and name == "value":
+            value = value.upper()
+        super().__setattr__(name, value)
+def subclass_key_setter():
+    e = EndUpper("payload")
+    vars(e)[KeyStr("value")] = "metadata"
+    return (copy.copy(e).value, copy.deepcopy(e).value, pickle.loads(pickle.dumps(e)).value)
+show("7 str-subclass key reaches a custom __setattr__", subclass_key_setter)

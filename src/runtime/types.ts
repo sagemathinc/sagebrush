@@ -1447,7 +1447,11 @@ exc("StopIteration", Exception, (c) => {
       // (the key as an exact str, as PyObject_SetAttr takes a str subclass's value; any other is its TypeError)
       const key = dictKeyOf(state, k);
       const name = typeof key === "string" ? key : key instanceof StrLayout ? (key.$v as string) : raise(T.TypeError, `attribute name must be string, not '${typeName(key)}'`);
-      setattr(self, name, v);
+      // (a class's own __setattr__ given the key itself, a str subclass's instance too, as PyObject_SetAttr passes it;
+      // the built-in store by its exact str)
+      const own = lookupType(typeOf(self), "__setattr__");
+      if (own !== undefined && own !== lookupType(T.BaseException, "__setattr__") && own !== lookupType(object, "__setattr__")) O.lookupSpecial(self, "__setattr__")(self, key, v);
+      else setattr(self, name, v);
     }
     return null;
   });
