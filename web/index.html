@@ -1254,7 +1254,7 @@ function makeKernel(owner) {
     onMessage: (m, sender) => {
       // (a worker's file request onto a cocalc.ai project's files: served by its channel; from a worker without one,
       // dropped)
-      if (m.fileReq !== undefined) {
+      if (m.fileReq !== undefined || m.fileTaken !== undefined) {
         projectAt.get(sender)?.take(m);
         return true;
       }
@@ -1684,6 +1684,8 @@ async function useRemote() {
       }
       if (gen !== remoteGen || current.id !== id || pickedKind() !== kind) return;
       hostName = info.name || "your machine";
+      // (the machine's files pane, if open already, named for it now: its heading and its label)
+      if (hostFilesEl) { hostFilesEl.setAttribute("aria-label", `Files on ${hostName}`); hostFilesView?.retitle?.(); }
       const opt = kernelPick.selectedOptions[0];
       if (opt) { opt.textContent = hostName; opt.dataset.name = hostName; }
       syncRunsIn();
@@ -5899,14 +5901,14 @@ async function toggleHostFiles() {
   if (hostFilesEl && !hostFilesEl.hidden) { hostFilesEl.hidden = true; return; }
   if (!hostFilesEl) {
     hostFilesEl = Object.assign(document.createElement("aside"), { id: "hostfiles" });
-    hostFilesEl.setAttribute("aria-label", "Files on your machine");
+    hostFilesEl.setAttribute("aria-label", `Files on ${hostName}`);
     document.body.append(hostFilesEl);
   }
   hostFilesEl.hidden = false;
   if (!hostFilesView) {
     hostLoad ??= loadModule("/agents/fleet/host.js");
     const hostMod = await hostLoad;
-    hostFilesView = hostMod.mountFilesFor(hostFilesEl, kernelPick.value.slice(5));
+    hostFilesView = hostMod.mountFilesFor(hostFilesEl, kernelPick.value.slice(5), () => hostName);
     // (leaving with unsaved edits in the host files pane: the page asks, as for its own files. Added only once the pane
     //  exists: a page with no beforeunload listener reloads and leaves as before)
     addEventListener("beforeunload", (e) => { if (hostFilesView?.dirty()) { e.preventDefault(); e.returnValue = ""; } });

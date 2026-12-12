@@ -137,9 +137,11 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
 // #6318: the origin's shared storage, where a sign-out is recorded for the project's other tabs
 {
   const m = new Map();
-  const sh = sharedStorage({ localStorage: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { if (k === "full") throw new Error("QuotaExceededError"); m.set(k, v); } } });
-  sh.setItem("sb-cocalc-signed-out:p", "5"); sh.setItem("full", "x");
-  ok(sh.getItem("sb-cocalc-signed-out:p") === "5" && !m.has("full"), "sharedStorage: localStorage, a write it refuses ignored, never thrown");
+  const sh = sharedStorage({ localStorage: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { if (k === "full") throw new Error("QuotaExceededError"); m.set(k, v); }, removeItem: (k) => m.delete(k) } });
+  const wrote = sh.setItem("sb-cocalc-signed-out:p", "5"), refused = sh.setItem("full", "x");
+  ok(sh.getItem("sb-cocalc-signed-out:p") === "5" && !m.has("full") && wrote === true && refused === false, "sharedStorage: localStorage, a write it refuses never thrown, and said (false), so a sign-out that can't be recorded signs every tab out");
+  sh.removeItem("sb-cocalc-signed-out:p");
+  ok(!m.has("sb-cocalc-signed-out:p"), "…and a record removed (room freed for the project-wide record)");
   ok(sharedStorage({ get localStorage() { throw Object.assign(new Error("denied"), { name: "SecurityError" }); } }) === null, "…null where the browser refuses it (the broadcast alone then reaches the open tabs)");
 }
 // the coordinator's narrow check at 899e9f23

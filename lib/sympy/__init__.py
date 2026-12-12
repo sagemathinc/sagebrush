@@ -1228,13 +1228,13 @@ def _symbol_names(names):
 def symbols(names, seq=None, **args):
     """Symbols from a string of names, as SymPy's symbols: one name gives a
     Symbol, several (or a trailing comma, a range, or seq=True) a tuple; a
-    list or tuple of strings gives a list or tuple of the results."""
+    list, tuple, set or frozenset of strings gives one of the results."""
     if args:
         raise NotImplementedError("symbols(..., %s) is not part of Sagebrush's sympy, which takes the names and seq"
                                   % ", ".join(sorted(args)))
     if not isinstance(names, str):
         out = [symbols(n, seq=seq) for n in names]
-        return type(names)(out) if isinstance(names, (list, tuple)) else out
+        return type(names)(out) if isinstance(names, (list, tuple, set, frozenset)) else out
     found, as_seq, ranged = _symbol_names(names)
     result = tuple(Symbol(n) for n in found)
     # (a single result is itself unless seq, a trailing comma or a range asks for a tuple, as SymPy's: seq=False

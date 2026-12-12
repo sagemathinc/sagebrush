@@ -1,7 +1,7 @@
 {
  "src/runtime/types.ts :: descrReceiver :: if (formatSpecText(spec, \"__format__\") !== \"\") raise(T.TypeError, `unsupported format string passed to ${typeName(self)}.__format__`); #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "not a cap: object.__format__ accepts only an empty format spec and raises TypeError for any other, as CPython's object___format___impl"
  },
  "src/runtime/types.ts :: dist :: const dist = (a: string, b: string, maxCost: number): number => { #0": {
@@ -36,16 +36,16 @@
  },
  "src/runtime/types.ts :: intDoubleOverflow :: raise(T.OverflowError, \"int too large to convert to float\"); #0": {
   "class": "none",
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "CPython's own semantics, not a Sagebrush cap: from_number of an int past the largest double (int's own conversion) raises this same OverflowError as CPython 3.14's PyLong_AsDouble; no size, memory or work bound (Codex audit P01)"
  },
  "src/runtime/types.ts :: intOfScan :: const m = intDigits.max; #0": {
   "class": "2",
-  "owner": "python (@sagebrush-python)"
+  "owner": "python"
  },
  "src/runtime/types.ts :: intOfScan :: raise(T.ValueError, `Exceeds the limit (${m} digits) for integer string conversion: value has ${r.digits} digits; use sys.set_int_max_str_digits() to increase the limit`); #0": {
   "class": "2",
-  "owner": "python (@sagebrush-python)"
+  "owner": "python"
  },
  "src/runtime/types.ts :: intOrStr :: const MAX_STR = 2 ** 29 - 24; #0": {
   "class": "2",
@@ -69,7 +69,7 @@
     "route": "bytes-count-bound"
    }
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "a memory guard on bytes(n)'s count, on the bytes-count-bound route with every refusal in toBytes: past PY_SSIZE_T_MAX (2**63 - 1) less a bytes object's 33-byte header, an OverflowError, the same limit, exception and message as 64-bit CPython's own; not a cap of ours"
  },
  "src/runtime/types.ts :: toBytes :: if (n > 9007199254740991n) raise(T.MemoryError, `${what}: past JavaScript's limit of 2**53 - 1 bytes`); #0": {
@@ -79,7 +79,7 @@
     "route": "bytes-count-bound"
    }
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "2**53 - 1, JavaScript's limit on a typed array's length (ECMAScript ToIndex), checked before allocating: past it a MemoryError, a physical limit of the host (an engine may stop lower, its RangeError then a MemoryError too); not a cap of ours"
  },
  "src/runtime/types.ts :: typeModule :: NotADirectoryError: [112, 0, 16, 0, \"G\"], NotImplementedError: [72, 0, 16, 0, \"G\"], OSError: [112, 0, 16, 0, \"G\"], #0": {

@@ -1,17 +1,17 @@
 {
  "lib/_sage_ec_ff.py :: EllipticCurvePoint_finite_field._other :: raise TypeError(\"unsupported operand parent(s) for +: '%s' and '%s'\" % (self.parent(), _sa().parent(Q))) #0": {
   "class": "none",
-  "owner": "sage kernel (@sagebrush-sage2)",
+  "owner": "sage kernel",
   "reason": "a TypeError for coefficients or points from different parents, Sage's coercion message; refuses nothing for size"
  },
  "lib/_sage_ec_ff.py :: EllipticCurvePoint_finite_field.tate_pairing :: raise NotImplementedError(\"the Tate pairing when every point of the curve over GF(%d) is a \" #0": {
   "class": "coverage",
-  "owner": "sage kernel (@sagebrush-sage2)",
+  "owner": "sage kernel",
   "reason": "the Tate pairing of P with a multiple of P when every GF(p)-point of the curve is a multiple of P (needs a point over an extension field): unsupported, not a cap"
  },
  "lib/_sage_ec_ff.py :: EllipticCurve_finite_field.change_ring :: raise NotImplementedError(\"change_ring of an elliptic curve over %s to %s is not available in Sagebrush yet\" #0": {
   "class": "coverage",
-  "owner": "sage kernel (@sagebrush-sage2)",
+  "owner": "sage kernel",
   "reason": "change_ring/base_extend of a curve over GF(p) to a ring other than a prime field or Zmod(p) of the same p (e.g. GF(p^k), QQ): unsupported, not a cap"
  },
  "lib/_sage_ec_ff.py :: EllipticCurve_finite_field.count_points :: if need > limit: #0": {
@@ -46,32 +46,32 @@
  },
  "lib/_sage_ec_ff.py :: EllipticCurve_finite_field.lift_x :: raise NotImplementedError(\"lift_x(extend=True) over a finite field is not available in Sagebrush yet\") #0": {
   "class": "coverage",
-  "owner": "sage kernel (@sagebrush-sage2)",
+  "owner": "sage kernel",
   "reason": "lift_x(extend=True) (points over a quadratic extension): unsupported, not a cap"
  },
  "lib/_sage_ec_ff.py :: _count :: raise NotImplementedError(\"the number of points of an elliptic curve over GF(p) with p >= 2^64 \" #0": {
   "class": "coverage",
-  "owner": "sage kernel (@sagebrush-sage2)",
+  "owner": "sage kernel",
   "reason": "the number of points over GF(p) for p >= 2^64 with j-invariant not 0 or 1728: Sage uses PARI's SEA, which Sagebrush lacks (an unsupported algorithm, not a cap)"
  },
  "lib/_sage_ec_ff.py :: elliptic_curve :: raise NotImplementedError(\"elliptic curves over %s (not a field) are not available in Sagebrush yet\" % (R,)) #0": {
   "class": "coverage",
-  "owner": "sage kernel (@sagebrush-sage2)",
+  "owner": "sage kernel",
   "reason": "elliptic curves over a ring other than GF(p)/Zmod(p) with p prime (Zmod(n) composite, GF(p^k)): unsupported, not a cap"
  },
  "lib/_sage_ec_ff.py :: elliptic_curve :: raise NotImplementedError(\"elliptic curves over %s are not available in Sagebrush yet\" % (R,)) #0": {
   "class": "coverage",
-  "owner": "sage kernel (@sagebrush-sage2)",
+  "owner": "sage kernel",
   "reason": "elliptic curves over a ring other than GF(p)/Zmod(p) with p prime (Zmod(n) composite, GF(p^k)): unsupported, not a cap"
  },
  "lib/_sage_ec_ff.py :: elliptic_curve :: raise TypeError(\"unsupported operand parent(s) for -: '%s' and '%s'\" % (_sa().parent(c), R)) #0": {
   "class": "none",
-  "owner": "sage kernel (@sagebrush-sage2)",
+  "owner": "sage kernel",
   "reason": "a TypeError for coefficients or points from different parents, Sage's coercion message; refuses nothing for size"
  },
  "lib/_sage_ec_ff.py :: elliptic_curve :: raise TypeError(\"unsupported operand parent(s) for -: '%s' and '%s'\" % (c._parent, R)) #0": {
   "class": "none",
-  "owner": "sage kernel (@sagebrush-sage2)",
+  "owner": "sage kernel",
   "reason": "a TypeError for coefficients or points from different parents, Sage's coercion message; refuses nothing for size"
  }
 }
