@@ -289,7 +289,9 @@ export async function recover({ priorState, afterState, cf, fetchImpl, smoke }) 
   // (ownership is positive only: the version after.json recorded from this run's own message, before any recovery)
   const ours = afterState?.ours && UUID.test(afterState.ours) && afterState.ours !== priorState.version ? afterState.ours : null;
   // (the prior version still live after an attempt: a request that timed out may yet land; never "nothing deployed")
-  if (now === priorState.version) return { outcome: "unknown", deployed: ours ? "true" : "unknown", halt: true, reason: `the prior version is live${ours ? `, but this run's ${ours} exists` : ""}: a request may yet land` };
+  // (with this run's own version identified, the record carries it, deployed_version: if that request lands later, a
+  //  person can adopt the run once its version is live; gates.mjs adoptionOf.  Run 48350159035, Dec 9, had no way out)
+  if (now === priorState.version) return { outcome: "unknown", deployed: ours ? "true" : "unknown", halt: true, ...(ours ? { version: ours } : {}), reason: `the prior version is live${ours ? `, but this run's ${ours} exists` : ""}: a request may yet land` };
   if (!ours) return { outcome: "unknown", deployed: "unknown", halt: true, reason: `${now} is live and this run has no positive proof it deployed it: left alone` };
   // (a version this run didn't deploy is never touched: a person or another deploy acted since)
   if (now !== ours) return { outcome: "not ours", deployed: "true", halt: true, version: ours, reason: `${now} is live, not this run's ${ours}: left alone` };
