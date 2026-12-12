@@ -1,0 +1,82 @@
+1 singular square True
+1 singular roots [3, 726, 732, 1455, 1461, 2184]
+1 odd valuation False
+2 rational argument -1
+2 nonunit denominator ZeroDivisionError: inverse of Mod(0, 3) does not exist
+2 incompatible residue ArithmeticError: reduction modulo 3 not defined
+3 inverse value -1
+3 zero parent Cyclotomic Field of order 2 and degree 1
+3 one parent Cyclotomic Field of order 4 and degree 2
+3 zero truth value False
+18 dyadic zero True
+18 dyadic singular roots [2, 262142, 262146, 524286, 524290, 786430, 786434, 1048574]
+18 dyadic nonsquare False
+4 incompatible character parents TypeError: unsupported operand parent(s) for *: 'Group of Dirichlet characters modulo 3 with values in Cyclotomic Field of order 2 and degree 1' and 'Group of Dirichlet characters modulo 4 with values in Cyclotomic Field of order 2 and degree 1'
+4 compatible character parents -zeta4
+5 zero modulus ValueError: modulus should be positive
+5 negative modulus ValueError: modulus should be positive
+6 fractional exponent TypeError: unsupported operand parent(s) for *: 'Rational Field' and 'Vector space of dimension 1 over Ring of integers modulo 2'
+6 integral rational exponent TypeError: unsupported operand parent(s) for *: 'Rational Field' and 'Ambient free module of rank 1 over Ring of integers modulo 4'
+6 modular exponent -zeta4
+7 negative generator index IndexError: n(=-1) must be between 0 and 0
+7 empty generator list IndexError: n(=0) must be between 0 and -1
+8 rational base ring (2, Rational Field)
+8 finite base field (4, 2)
+8 cyclotomic root zeta8^2
+8 integer base ring Integer Ring
+8 explicit root 1
+8 explicit order 1
+8 unspecified base ring ValueError: zeta and zeta_order must be None if base_ring not specified
+9 identity character 1
+9 generator values [0, 1, -1, -1, 1]
+9 invalid generator values ValueError: values (= (2,)) must have multiplicative orders dividing (4,), respectively
+9 character conversion [0, 1, 0, 0, 0, -1]
+10 primitive character Dirichlet character modulo 3 of conductor 3 mapping 2 |--> -1
+10 extension [0, 1, -1, 0, 1, -1, 0, 1, -1]
+10 restriction [0, 1, 0, -1]
+10 invalid restriction ValueError: conductor(=3) must divide M(=2)
+10 exact Gauss sum -2*zeta6 + 1
+10 numerical Gauss sum True
+10 Gauss sum precision Complex Field with 80 bits of precision
+11 unit discriminant 1
+11 signed square class [0, 1, -1]
+11 reversed symbol [0, 1, 0, 0, 0, -1, 0, 1, 0, 0, 0, -1]
+11 zero discriminant ValueError: d must be nonzero
+12 inverse cyclotomic value -zeta4
+12 inverse cyclotomic sum -1/2*zeta4 + 1/2
+13 hash zero 0
+14 rational symbols (1, 0, 1, 1)
+15 incompatible denominator parent ArithmeticError: reduction modulo 2 not defined
+15 compatible denominator parent 1
+16 sorted quadratic residues [[0], [0, 1, 4], [0, 1, 4, 6, 9, 10]]
+16 zero modulus ZeroDivisionError: integer modulo by zero
+17 prime square root extension (sqrt2, Finite Field in sqrt2 of size 3^2, 2)
+17 composite square root extension (sqrt2, Univariate Quotient Polynomial Ring in sqrt2 over Ring of integers modulo 4 with modulus x^2 + 2, 2)
+17 refuse extension ValueError: self must be a square
+17 all roots in the base ring []
+19 signed primitive root [0, 1, 3, 11]
+20 unchecked primitive root PariError: domain error in znprimroot: n = 8
+20 checked primitive root ValueError: no primitive root
+21 nonintegral primitive root modulus TypeError: no conversion of this rational to integer
+21 nonintegral modular parent TypeError: no conversion of this rational to integer
+22 signed modular parent (True, 2)
+22 zero modular parent (True, 3)
+23 zero ring generator ArithmeticError:
+24 nonunit log base ValueError: logarithm with base 0 is not defined since it is not a unit modulo 2
+24 nonunit log target ValueError: logarithm of 2 is not defined since it is not a unit modulo 6
+25 zero ring logarithm 0
+26 supplied logarithm order 1
+26 wrong logarithm order ValueError: base does not have the provided order
+26 unchecked logarithm order 1
+27 zero generic order ArithmeticError: factorization of 0 is not defined
+27 negative generic order ValueError: no discrete log of 1 found to base 2
+28 rho digit bounds 1
+28 lambda digit bounds ZeroDivisionError: integer modulo by zero
+28 rho prime-order subgroup 123
+28 lambda prime-order subgroup 123
+29 mixed modular logarithm 7
+29 reversed modular logarithm ValueError: no discrete log of 1 found to base 1
+29 incompatible modular logarithm TypeError: unsupported operand parent(s) for +: 'Ring of integers modulo 4' and 'Ring of integers modulo 7'
+30 rational log target TypeError: unsupported operand parent(s) for *: 'Rational Field' and 'Ring of integers modulo 3'
+30 rational log base 1
+30 rational additive logarithm 5
