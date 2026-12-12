@@ -27,6 +27,8 @@ DENO_VERSION=2.9.8            # setup-deno v2.0.5's default (v2.x): its newest, 
 PYTHON_VERSION=3.14.10        # ci.yml python-version
 UV_VERSION=0.13.12            # installs that CPython (uv checks each download against its built-in sha256)
 RUST_TOOLCHAIN=1.99.1         # engine/rust-toolchain.toml
+NEXTEST_VERSION=0.9.152       # ci.yml's "install cargo-nextest" v (test-pretest.mjs checks the two agree)
+NEXTEST_SHA256=d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a  # its Linux/x86_64 sum there
 PLAYWRIGHT_VERSION=1.57.0     # ci.yml PLAYWRIGHT_VERSION
 # (CI's runner image has Google Chrome stable as google-chrome, and a Chromium as chromium: the web tests start
 #  CHROME, or chromium when it isn't set, and ci.yml sets CHROME=google-chrome for some jobs. The deb is pinned by
@@ -136,6 +138,18 @@ fetch "https://dl.deno.land/release/v$DENO_VERSION/deno-x86_64-unknown-linux-gnu
 unzip -q -o deno.zip && install -m 0755 deno /usr/local/bin/deno && rm -f deno.zip deno
 fetch "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-x86_64-unknown-linux-gnu.tar.gz" "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-x86_64-unknown-linux-gnu.tar.gz.sha256" uv.tgz
 tar -xzf uv.tgz && install -m 0755 uv-x86_64-unknown-linux-gnu/uv /usr/local/bin/uv && rm -rf uv.tgz uv-x86_64-unknown-linux-gnu
+# (cargo-nextest's release tarball, kept as is: ci.yml's "install cargo-nextest" step copies it from here when it exists
+#  instead of downloading it, and checks it against the same pinned sha256 either way, so a worker's engine-rust doesn't
+#  depend on reaching github.com's release assets mid-run (#9191's image-9 reds: the step's curl failed, nextest never ran))
+NX=cargo-nextest-$NEXTEST_VERSION-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSL --retry 3 -o "$NX" "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-$NEXTEST_VERSION/$NX"
+echo "$NEXTEST_SHA256  $NX" | sha256sum -c -
+# (one command per line: set -e doesn't stop on a failure inside an && chain except its last (review on #12981),
+#  and the installed copy is checked again, so a short or failed copy stops the bake instead of reaching every worker)
+install -d -m 0755 /opt/pretest/tools/nextest
+install -m 0644 "$NX" "/opt/pretest/tools/nextest/$NX"
+echo "$NEXTEST_SHA256  /opt/pretest/tools/nextest/$NX" | sha256sum -c -
+rm -f "$NX"
 fetch "https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-gnu/rustup-init" "https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-gnu/rustup-init.sha256" rustup-init
 chmod 0755 rustup-init
 

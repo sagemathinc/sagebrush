@@ -41,6 +41,13 @@ def canonical_eig(a):
     # Read the actual named fields: a plain tuple must not satisfy this API.
     w = result.eigenvalues
     v = result.eigenvectors
+    # EigResult is a namedtuple: `w, v = eig(a)` and indexing must give the
+    # same objects as the named fields, so a non-tuple class with only these
+    # attributes must not satisfy this API either.
+    w2, v2 = result
+    tuple_api = {'is_tuple': isinstance(result, tuple), 'length': len(result),
+                 'unpacks_to_fields': w2 is w and v2 is v,
+                 'indexes_to_fields': result[0] is w and result[1] is v}
     values = w.tolist()
     vectors = v.tolist()
     order = sorted(range(len(values)), key=lambda j: (float(complex(values[j]).real), float(complex(values[j]).imag)))
@@ -54,7 +61,8 @@ def canonical_eig(a):
         pivot = next(x for x in column if abs(x) > 1e-12)
         phase = pivot.conjugate() / abs(pivot)
         columns.append([x * phase / norm for x in column])
-    return {'kind': 'eigensystem', 'result_type': result_type, 'raw_column_norms': raw_column_norms,
+    return {'kind': 'eigensystem', 'result_type': result_type, 'tuple_api': tuple_api,
+            'raw_column_norms': raw_column_norms,
             'values_dtype': str(w.dtype), 'vectors_dtype': str(v.dtype),
             'values_shape': list(w.shape), 'vectors_shape': list(v.shape),
             'eigenvalues': [complex(values[j]) for j in order], 'eigenvectors': columns}

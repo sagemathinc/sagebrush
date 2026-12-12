@@ -221,7 +221,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     discard.disabled = true;
     lock(true);
     status.textContent = "Discarding what isn't saved and signing out…";
-    const d = store?.drafts ?? drafts ?? new Drafts({ kv: idbKv(), project: session.projectId, path: "", tab: "" });
+    const d = store?.drafts ?? drafts ?? new Drafts({ kv: idbKv(), project: session.projectId, path: "", tab: "", account: session.account?.account_id });
     let ended = false;
     try {
       // (the session marker first (web/cocalc/drafts.js): from then on no tab of this project keeps a draft, not even
@@ -260,8 +260,10 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     if (reconnecting || gone || signedOut) return undefined;
     reconnecting = true;
     const gen = lapseGen;
-    // (at once, inside the click: reauth opens a popup, which a later call would have blocked)
-    const p = session.reauth();
+    // (at once, inside the click: reauth opens a popup, which a later call would have blocked; one that throws at
+    //  once (a popup blocked) is refused as one that rejects, so the bar says so and Reconnect works again, #5957)
+    let p;
+    try { p = session.reauth(); } catch (e) { p = Promise.reject(e); }
     status.textContent = "Reconnecting in a CoCalc window…";
     return Promise.resolve(p).then(
       () => { if (!gone && !signedOut && gen === lapseGen) { hideLapse(); status.textContent = ""; } },
@@ -312,7 +314,7 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
         await step(store.clearOrigin());
       } else {
         // (nothing open: the same clearing as store.clearOrigin, over the whole origin's drafts)
-        d = drafts ?? new Drafts({ kv: idbKv(), project: session.projectId, path: "", tab: "" });
+        d = drafts ?? new Drafts({ kv: idbKv(), project: session.projectId, path: "", tab: "", account: session.account?.account_id });
         stage = "check";
         if (await step(d.unconfirmed(placement()))) throw unconfirmed();
         stage = "clear";
