@@ -92,7 +92,7 @@ export const REVIEWED = {
   "cdn/build.mjs": "bundles with the lockfile's tools",
   "cdn/smoke.mjs": "loads the bundle just built",
   "packages/sagebrush-board/build.mjs": "bundles with the lockfile's tsc",
-  "scripts/flake-quarantine.mjs": "flake-quarantine.yml: reads retry records, job logs and issues through gh api, and writes issues and test/quarantine.json's branch and pull request; runs nothing it reads (records and logs are parsed as text)",
+  "scripts/flake-quarantine.mjs": "flake-quarantine.yml: reads retry records, re-run pull request and train runs, compares, job logs and issues through gh api, and writes issues and test/quarantine.json's branch and pull request; runs nothing it reads (records and logs are parsed as text)",
   "scripts/native-packages.mjs": "stages the native platform packages from addons this run built (native-addons' artifact), writes the pins and optional dependencies, and with --publish runs npm view and npm publish --provenance on them",
 };
 // steps and repo shell scripts outside the grammar, reviewed, by reviewKey (the shell line, the working directory and
@@ -244,7 +244,7 @@ export const ENV_REVIEWED = {
   CORE_SHA: "the DEV size probe: the core commit deployed, in its record",
   KEYS_NPM: "the cloud-dev.yml keys-dev: the cf CLI install step's outcome, read by keys-dev.mjs report",
   APP_SLUG: "flake-quarantine.yml: the pins App's slug, the list commit's author (scripts/flake-quarantine.mjs)",
-  HOURS: "flake-quarantine.yml: how far back the detector reads merge-group runs, checked to be 1 to 72 by scripts/flake-quarantine.mjs",
+  HOURS: "flake-quarantine.yml: how far back the detector reads merge-group, pull request and train runs, checked to be 1 to 72 by scripts/flake-quarantine.mjs",
   KEYS_DEPLOY: "the cloud-dev.yml keys-dev: the keys Worker's cf deploy step's outcome, read by keys-dev.mjs report",
   // (cloud-dev-rollback.yml: the dispatch's inputs and the rollback job's result, read only by dev-rollback.mjs, which
   // checks the inputs itself and prints them only as plain text)
