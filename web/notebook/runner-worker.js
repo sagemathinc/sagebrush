@@ -31,8 +31,9 @@ import { fetchMoving, fetchMovingRetried } from "../stall-fetch.js";
 
 // A package set's index or chunk (pkgset/<sha256>.json, pkg/<sha256>.json). While a service worker controls the page,
 // web/sw.js fetches these itself and answers any failure with 504, a redirect too, so the page can't tell a redirect
-// from a dropped connection: those get the one try they had before the retry (#5437 review); every other URL, and these
-// without a service worker, are tried again for a passing failure (web/stall-fetch.js fetchMovingRetried).
+// from a dropped connection: those get the one try they had before the retry (#5437 review), and web/sw.js tries a 5xx
+// or 429 for them again itself (pkgFetchRetried, #5847); every other URL, and these without a service worker, are tried
+// again for a passing failure (web/stall-fetch.js fetchMovingRetried).
 const SW_PACKAGE = /\/(?:pkg|pkgset)\/[0-9a-f]{64}\.json$/;
 /** Whether the page's fetch of `raw` for the runner is tried again; `controlled`: a service worker controls the page. */
 export const retriedFetch = (raw, controlled) => !(controlled && SW_PACKAGE.test(new URL(raw).pathname));
@@ -263,7 +264,20 @@ export class RunnerWorker {
         // unless the service worker answers it: retriedFetch, web/stall-fetch.js; a redirect is refused and never asked
         // again)
         const get = retriedFetch(raw, swControlled()) ? fetchMovingRetried : fetchMoving;
-        const u = await get(raw, { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: this.fetches.signal });
+        // (the service worker's own tries again end when this runner's fetches do, or when this fetch failed (its stall
+        // bound, say): nobody waits for its answer then.  It is told, as Chromium doesn't pass the abort on to it;
+        // web/sw.js pkgGiveUps)
+        const giveUp = () => { try { navigator.serviceWorker.controller?.postMessage({ pkgGiveUp: raw }); } catch {} };
+        if (get === fetchMoving) this.fetches.signal.addEventListener("abort", giveUp, { once: true });
+        let u;
+        try {
+          u = await get(raw, { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: this.fetches.signal });
+        } catch (e) {
+          if (get === fetchMoving) giveUp();
+          throw e;
+        } finally {
+          this.fetches.signal.removeEventListener("abort", giveUp);
+        }
         // (its own buffer when the bytes fill it, as one piece does: no copy of a 13.6 MB chunk)
         bytes = u.byteOffset === 0 && u.byteLength === u.buffer.byteLength ? u.buffer : u.slice().buffer;
         if (bytes && ix) {
