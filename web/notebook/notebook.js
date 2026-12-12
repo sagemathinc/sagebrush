@@ -1072,8 +1072,10 @@ export function createNotebook(root, opts = {}) {
         const halt = () => { playing = false; playBtn.textContent = "▶"; playBtn.setAttribute("aria-label", `Play ${c.label}`); };
         const step = () => {
           if (!playing || !inp.isConnected || it.gen !== generation()) return halt();
-          let x = +inp.value + +c.step;
-          if (x > +c.max + 1e-9 * Math.abs(+c.step)) x = +c.min;
+          // (a step of "any": a hundredth of the range per frame)
+          const by = c.step === "any" ? (+c.max - +c.min) / 100 : +c.step;
+          let x = +inp.value + by;
+          if (x > +c.max + 1e-9 * Math.abs(by)) x = +c.min;
           update(x);
           const t0 = performance.now();
           it.waiters.push(() => setTimeout(step, Math.max(0, 33 - (performance.now() - t0))));
@@ -1115,14 +1117,14 @@ export function createNotebook(root, opts = {}) {
       });
       it.setters[c.name] = (i) => { radios.forEach((r, j) => { r.checked = j === +i; }); it.values[c.name] = +i; };
     } else if (c.kind === "multi") {
-      const sel = v.appendChild(h("select", "", { id, multiple: true, size: Math.max(1, Math.min(20, +c.rows || 5)) }));
+      const sel = v.appendChild(h("select", "", { id, multiple: true, size: Math.max(1, Math.min(100, Math.floor(+c.rows) || 5)) }));
       const chosen = new Set((c.value ?? []).map(Number));
       c.options.forEach((o, i) => sel.add(new Option(o, i, false, chosen.has(i))));
       sel.onchange = () => set([...sel.selectedOptions].map((o) => +o.value));
       it.setters[c.name] = (x) => { const on = new Set((x ?? []).map(Number)); for (const o of sel.options) o.selected = on.has(+o.value); it.values[c.name] = [...on]; };
     } else if (c.kind === "selector") {
       const sel = v.appendChild(h("select", "", { id }));
-      if (c.rows) sel.size = Math.max(2, Math.min(20, +c.rows));
+      if (c.rows) sel.size = Math.max(1, Math.min(100, Math.floor(+c.rows) || 1));
       c.options.forEach((o, i) => sel.add(new Option(o, i, false, i === c.value)));
       sel.onchange = () => set(+sel.value);
       it.setters[c.name] = (i) => { sel.value = i; it.values[c.name] = +i; };
@@ -1148,26 +1150,31 @@ export function createNotebook(root, opts = {}) {
       stopBtn.setAttribute("aria-label", `Stop ${c.label}`);
       repBtn.setAttribute("aria-label", `Repeat ${c.label}`);
       const show = v.appendChild(document.createElement("output"));
-      let x = +c.value, playing = false, repeat = !!c.repeat;
+      let x = +c.value, playing = false, repeat = !!c.repeat, run = 0;
       const draw = () => { show.textContent = String(x); repBtn.setAttribute("aria-pressed", String(repeat)); };
+      if (c.show_repeat === false) repBtn.hidden = true;
       const label = () => { playBtn.textContent = playing ? "❚❚" : "▶"; playBtn.setAttribute("aria-label", `${playing ? "Pause" : "Play"} ${c.label}`); };
-      const halt = () => { playing = false; label(); };
-      const step = () => {
+      const halt = () => { playing = false; run++; label(); };
+      // (each start a run of its own: a pause and a resume within one interval leave one timer, not two)
+      const later = (r, t0) => it.waiters.push(() => setTimeout(() => step(r), Math.max(0, every - (performance.now() - t0))));
+      const step = (r) => {
+        if (r !== run) return;
         if (!playing || !playBtn.isConnected || it.gen !== generation()) return halt();
         let n = x + by;
         if (n > hi) { if (!repeat) return halt(); n = lo; }
         x = n;
         draw();
-        const t0 = performance.now();
-        it.waiters.push(() => setTimeout(step, Math.max(0, every - (performance.now() - t0))));
+        later(r, performance.now());
         set(x);
       };
       playBtn.onclick = () => {
         if (playing) return halt();
         playing = true;
+        const r = ++run;
         label();
-        if (x >= hi) { x = lo; draw(); const t0 = performance.now(); it.waiters.push(() => setTimeout(step, Math.max(0, every - (performance.now() - t0)))); return set(x); }
-        step();
+        // (from its end: back to the start, shown for an interval first)
+        if (x >= hi) { x = lo; draw(); later(r, performance.now()); return set(x); }
+        step(r);
       };
       stopBtn.onclick = () => { halt(); x = lo; draw(); set(x); };
       repBtn.onclick = () => { repeat = !repeat; draw(); };
@@ -1179,14 +1186,16 @@ export function createNotebook(root, opts = {}) {
       const type = ["date", "time", "datetime-local"].includes(c.type) ? c.type : "date";
       const pad = (n) => String(n).padStart(2, "0");
       const local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-      const shown = (x) => { if (!x || !c.tz) return String(x ?? "").replace(/\.\d+$/, ""); const d = new Date(String(x)); return isNaN(d) ? "" : local(d); };
+      const shown = (x) => { if (!x || !c.tz) return String(x ?? "").replace(/(\.\d{3})\d+$/, "$1"); const d = new Date(String(x)); return isNaN(d) ? "" : local(d) + (d.getMilliseconds() ? "." + String(d.getMilliseconds()).padStart(3, "0") : ""); };
       const sent = (x) => {
         if (!x || !c.tz) return x;
         const d = new Date(x), off = -d.getTimezoneOffset(), a = Math.abs(off);
         return isNaN(d) ? "" : `${local(d)}${off < 0 ? "-" : "+"}${pad(Math.floor(a / 60))}:${pad(a % 60)}`;
       };
       const inp = v.appendChild(h("input", "", { type, id, value: shown(c.value) }));
-      if (type !== "date") inp.step = "1";
+      // (the widget's step: days for a date, seconds for a time, to the millisecond; a date and time to the second)
+      if (c.step !== undefined && c.step !== "" && Number(c.step) > 0) inp.step = String(Number(c.step));
+      else if (type !== "date") inp.step = "1";
       if (c.min) inp.min = shown(c.min);
       if (c.max) inp.max = shown(c.max);
       it.values[c.name] = c.value ?? "";
@@ -1220,8 +1229,10 @@ export function createNotebook(root, opts = {}) {
       box.setAttribute("aria-label", c.label);
       const allowed = Array.isArray(c.allowed) ? c.allowed.map(String) : [];
       let tags = Array.isArray(c.value) ? [...c.value] : [];
-      const inp = h("input", "", { type: c.type === "color" ? "color" : "text", id, placeholder: c.type === "color" ? "" : "add…", spellcheck: false });
-      const addBtn = c.type === "color" ? h("button", "play", { textContent: "+" }) : null;
+      // (colors chosen with the picker, unless only some are allowed: then typed, those suggested)
+      const picker = c.type === "color" && !allowed.length;
+      const inp = h("input", "", { type: picker ? "color" : "text", id, placeholder: picker ? "" : "add…", spellcheck: false });
+      const addBtn = picker ? h("button", "play", { textContent: "+" }) : null;
       if (addBtn) addBtn.setAttribute("aria-label", `Add to ${c.label}`);
       if (allowed.length) {
         const list = h("datalist", "", { id: id + "l" });
@@ -1246,16 +1257,21 @@ export function createNotebook(root, opts = {}) {
         const raw = inp.value.trim();
         if (!raw) return;
         let t = raw;
-        if (c.type === "int" || c.type === "float") { t = Number(raw); if (!Number.isFinite(t) || (c.type === "int" && !Number.isInteger(t))) return; }
-        if (allowed.length && !allowed.includes(String(raw))) return;
+        const num = c.type === "int" || c.type === "float";
+        if (num) {
+          t = Number(raw);
+          if (!Number.isFinite(t) || (c.type === "int" && !Number.isInteger(t))) return;
+          if ((c.min != null && t < +c.min) || (c.max != null && t > +c.max)) return;
+        }
+        if (allowed.length && !(num ? allowed.some((a) => Number(a) === t) : allowed.includes(String(raw)))) return;
         if (!c.dups && tags.some((u) => String(u) === String(t))) return;
         tags.push(t);
-        if (c.type !== "color") inp.value = "";
+        if (!picker) inp.value = "";
         draw();
         inp.focus();
         set([...tags]);
       };
-      inp.onkeydown = (e) => { if (e.key === "Enter" || (e.key === "," && c.type !== "color")) { e.preventDefault(); add(); } else if (e.key === "Backspace" && !inp.value && tags.length) { tags.pop(); draw(); inp.focus(); set([...tags]); } };
+      inp.onkeydown = (e) => { if (e.key === "Enter" || (e.key === "," && !picker)) { e.preventDefault(); add(); } else if (e.key === "Backspace" && !inp.value && tags.length) { tags.pop(); draw(); inp.focus(); set([...tags]); } };
       if (addBtn) addBtn.onclick = add;
       draw();
       it.setters[c.name] = (x) => { tags = Array.isArray(x) ? [...x] : []; draw(); it.values[c.name] = [...tags]; };
@@ -1278,8 +1294,14 @@ export function createNotebook(root, opts = {}) {
         inp.setAttribute("list", id + "l");
       }
       if (c.password) inp.autocomplete = "off";
-      inp.onchange = () => set(inp.value);
-      it.setters[c.name] = (x) => { inp.value = x; it.values[c.name] = String(x); };
+      // (Combobox's ensure_option: text that isn't one of the options is not taken; the box shows the value again)
+      let kept = String(c.value ?? "");
+      inp.onchange = () => {
+        if (c.ensure && Array.isArray(c.options) && !c.options.map(String).includes(inp.value)) { inp.value = kept; return; }
+        kept = inp.value;
+        set(inp.value);
+      };
+      it.setters[c.name] = (x) => { inp.value = x; kept = String(x); it.values[c.name] = String(x); };
     }
   }
   function changed(it) {

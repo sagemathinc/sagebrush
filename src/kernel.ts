@@ -462,7 +462,8 @@ export function interactNote(spec: any): string {
     if (c.kind === "range" && Array.isArray(c.exact) && c.exact.length === 2 && c.exact.every(digits)) return `(${cut(c.exact[0])}, ${cut(c.exact[1])})`;
     if (c.kind === "range" && Array.isArray(v)) return `(${cut(num(v[0], !!c.ints))}, ${cut(num(v[1], !!c.ints))})`;
     if (c.kind === "multi" && Array.isArray(c.options) && Array.isArray(v)) return "(" + v.map((i: any) => q(String(c.options[i] ?? i))).join(", ") + (v.length === 1 ? ",)" : ")");
-    if (c.kind === "button" || c.kind === "text" || c.kind === "media" || c.kind === "upload") return null;
+    // (a Password's text is never written out)
+    if (c.kind === "button" || c.kind === "text" || c.kind === "media" || c.kind === "upload" || c.password) return null;
     if (typeof v === "boolean") return v ? "True" : "False";
     if (typeof v === "number") return num(v, Number.isInteger(v));
     return q(String(v ?? ""));
@@ -473,7 +474,8 @@ export function interactNote(spec: any): string {
   const values: string[] = [];
   let more = 0;
   for (const c of controls) {
-    if (values.length >= 12) { if (c?.kind !== "button" && c?.kind !== "text") more++; continue; }
+    // (counted only if it would have been shown)
+    if (values.length >= 12) { if (c && typeof c === "object" && text(c) !== null) more++; continue; }
     const t = text(c);
     if (t === null) continue;
     const v = c.kind === "range" && t.startsWith("(") ? t : cut(t);
