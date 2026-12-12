@@ -165,6 +165,58 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   ok(r3.session.lapsed && r3.session.lapseReason === "ARCHIVED", "reload of an archived project: lapsed, its reason ARCHIVED", r3.session.lapseReason);
 }
 
+// ---- the exchange's capabilities (#6244): kept through a renew, a reload and a re-auth
+{
+  const w = world();
+  w.answers["/api/sagebrush/exchange"] = [{ status: 200, body: { token: "tok-x", exp: w.now() + 900_000, sid: "sid-1", project: { id: PROJECT, title: "Lab" },
+    account: { account_id: ACCOUNT, name: "Student" }, host: w.host, path: "hw/lab1.ipynb", caps: { write: false } } }];
+  const { session } = await w.open();
+  ok(session.caps.write === false, "exchange answering caps {write: false}: session.caps.write false", session.caps);
+  ok(JSON.parse(w.storage.get("sb-cocalc-session")).caps?.write === false, "…and stored with the session", w.storage.get("sb-cocalc-session"));
+  await w.advance(900_000 - RENEW_LEAD_MS);
+  ok(w.requests.at(-1).url.endsWith("/renew") && session.caps.write === false && JSON.parse(w.storage.get("sb-cocalc-session")).caps?.write === false, "a renew (no caps in its answer): still read-only");
+  // (a reload of the tab: the stored caps, its renew answering none)
+  const w2 = world({ hash: "", saved: w.storage.get("sb-cocalc-session") });
+  const r2 = await w2.open();
+  ok(w2.requests[0].url.endsWith("/renew") && !r2.session.lapsed && r2.session.caps.write === false, "reload: the stored caps {write: false} kept", r2.session.caps);
+  // (a re-auth whose exchange answers write: true: the session is writable from then on)
+  w2.answers["/api/sagebrush/renew"] = [{ status: 401, body: { code: "SID_DEAD" } }];
+  await w2.advance(900_000);
+  w2.answers["/api/sagebrush/exchange"] = [{ status: 200, body: { token: "tok-y", exp: w2.now() + 900_000, sid: "sid-2", project: { id: PROJECT, title: "Lab" },
+    account: { account_id: ACCOUNT, name: "Student" }, host: w2.host, caps: { write: true } } }];
+  const p = r2.session.reauth();
+  w2.channel(`sb-cocalc:${PROJECT}`).postMessage({ kind: "reauth-code", code: "R1", project: PROJECT });
+  await p;
+  ok(!r2.session.lapsed && r2.session.caps.write === true, "re-auth answering caps {write: true}: writable", r2.session.caps);
+  // (an exchange naming no caps, and a session stored before caps were kept: writable, as in the fake)
+  ok((await world().open()).session.caps.write === true, "an exchange with no caps: writable");
+  const old = JSON.stringify({ token: "old", exp_ms: 1, sid: "sid-1", project: { id: PROJECT, title: "Lab" }, account: { account_id: ACCOUNT, name: "Student" }, host: { id: "host-a" }, path: "x.ipynb" });
+  ok((await world({ hash: "", saved: old }).open()).session.caps.write === true, "a reload of a session stored without caps: writable");
+}
+
+// ---- a re-auth whose exchange names no caps: a new session, writable, not the old one's read-only (#6244)
+{
+  const w = world();
+  w.answers["/api/sagebrush/exchange"] = [{ status: 200, body: { token: "tok-x", exp: w.now() + 900_000, sid: "sid-1", project: { id: PROJECT, title: "Lab" },
+    account: { account_id: ACCOUNT, name: "Student" }, host: w.host, path: "hw/lab1.ipynb", caps: { write: false } } }];
+  const { session } = await w.open();
+  ok(session.caps.write === false, "read-only before the re-auth");
+  w.answers["/api/sagebrush/renew"] = [{ status: 401, body: { code: "SID_DEAD" } }];
+  await w.advance(900_000);
+  w.answers["/api/sagebrush/exchange"] = [{ status: 200, body: { token: "tok-y", exp: w.now() + 900_000, sid: "sid-2", project: { id: PROJECT, title: "Lab" },
+    account: { account_id: ACCOUNT, name: "Student" }, host: w.host } }];
+  let inCallback = null; session.on("reconnected", () => { inCallback = session.caps.write; });
+  const p = session.reauth();
+  w.channel(`sb-cocalc:${PROJECT}`).postMessage({ kind: "reauth-code", code: "R1", project: PROJECT });
+  await p;
+  const stored = JSON.parse(w.storage.get("sb-cocalc-session"));
+  ok(!session.lapsed && inCallback === true && session.caps.write === true, "re-auth exchange without caps: writable, in the reconnected callback and after", { inCallback, caps: session.caps });
+  ok(stored.sid === "sid-2" && stored.caps?.write !== false, "…and the old read-only caps not stored under the new sid", stored);
+  // (a reload of that tab: still writable)
+  const w2 = world({ hash: "", saved: w.storage.get("sb-cocalc-session") });
+  ok((await w2.open()).session.caps.write === true, "…and after a reload of the tab");
+}
+
 // ---- calls: one timeout, refusals as the contract's codes
 {
   const w = world();
