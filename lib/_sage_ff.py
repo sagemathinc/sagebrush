@@ -4060,7 +4060,7 @@ class PolynomialRing_ff_:
         if isinstance(x, dict):
             # ({exponent: coefficient}, as Sage)
             import _sage_poly
-            x = _sage_poly.dict_coeffs(x)
+            x = _sage_poly.dict_coeffs(x, "integral", False, False)
         if isinstance(x, (list, tuple)):
             return Polynomial_ff(self, [B(c) for c in x])
         if isinstance(x, str):

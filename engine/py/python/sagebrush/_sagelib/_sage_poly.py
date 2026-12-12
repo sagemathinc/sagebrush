@@ -778,7 +778,8 @@ class PolynomialRing_:
             # ({exponent: coefficient}, as Sage; each coefficient in the base
             # ring: ZZ['x']({0: 1/2}) is Sage's TypeError, not a polynomial
             # over QQ (Codex's review of #11295))
-            return Polynomial(self, [self._base(c) for c in dict_coeffs(x)])
+            opts = ("truncate", False, True) if self._base is QQ else ("integral", True, False)
+            return Polynomial(self, [self._base(c) for c in dict_coeffs(x, *opts)])
         if isinstance(x, (list, tuple)):
             return Polynomial(self, list(x))
         if isinstance(x, str):
@@ -817,11 +818,17 @@ _RINGS = {}
 _MAX_DENSE_COEFFS = 1 << 20
 
 
-def dict_coeffs(d):
+def dict_coeffs(d, rationals="refuse", tuples=True, floats=False):
     """The dense coefficient list (constant first) of a univariate
     polynomial given as {exponent: coefficient}, as Sage's R(d): an
     exponent is a nonnegative integer (Sage's TypeError, and IndexError for
     a negative one); the list is admitted against the dense limit first.
+    True is the exponent 1 everywhere; the other keys depend on the ring,
+    as in Sage 10.10 (Codex's review of #11295): a rational key is refused
+    over a number field and RR (rationals='refuse'), taken when integral
+    over ZZ and GF(q) ('integral') and truncated over QQ ('truncate', so
+    {1/2: 1} is 1 there); a one-element tuple is its element over ZZ, RR
+    and a number field (tuples); a float is truncated over QQ only (floats).
 
     EXAMPLES::
 
@@ -829,19 +836,22 @@ def dict_coeffs(d):
         sage: _sage_poly.dict_coeffs({2: 5, 0: -1}), _sage_poly.dict_coeffs({})  # sagebrush only
         ([-1, 0, 5], [])
     """
-    # (an exponent as Sage reads one (Codex's review of #11295): True is 1, a
-    # one-element tuple its element, a rational its integer part, QQ(2) is 2;
-    # another tuple, a float or a string is refused)
     e = {}
     for k, v in d.items():
         k0 = k
-        if isinstance(k, tuple) and len(k) == 1:
+        if tuples and isinstance(k, tuple) and len(k) == 1:
             k = k[0]
         if isinstance(k, bool):
             k = int(k)
-        elif isinstance(k, _F) and not isinstance(k, int):
+        elif isinstance(k, int):
+            pass
+        elif isinstance(k, _F) and rationals != "refuse":
+            if rationals == "integral" and k.denominator != 1:
+                raise TypeError("an exponent must be an integer, not %r" % (k0,))
             k = int(k)
-        elif not isinstance(k, int):
+        elif isinstance(k, float) and floats and k == k and abs(k) != float("inf"):
+            k = int(k)
+        else:
             raise TypeError("an exponent must be an integer, not %r" % (k0,))
         if k < 0:
             raise IndexError("negative exponent %d" % (k,))
