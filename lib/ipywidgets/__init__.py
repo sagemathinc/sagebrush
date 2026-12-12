@@ -143,7 +143,8 @@ def interact(f=None, **controls):
         w._view(iid, n, last)
         w.observe(rerun, names="value")
     # (f's own parameters and defaults, which g, taking any arguments, doesn't show)
-    _interact.interact(g, _abbrev=_abbrev, _sig=f, **controls)
+    g.__sb_params__ = f
+    _interact.interact(g, _abbrev=_abbrev, **controls)
     return f
 
 
