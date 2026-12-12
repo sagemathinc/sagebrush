@@ -257,8 +257,8 @@ export function tikzLabel(text, font = {}, macros = {}, macroSig = "", stats = {
   }
   flushText();
   if (!src) return { html: "", w: 0, h: 0, d: 0 };
-  const html = texMath(src, false, macros, macroSig, stats);
-  if (html.includes("katex-error")) throw new TikzError("a node's text KaTeX can't typeset: " + text.slice(0, 60));
+  const { html, undef } = texMath(src, false, macros, macroSig, stats);
+  if (undef.length || html.includes("katex-error")) throw new TikzError("a node's text KaTeX can't typeset: " + text.slice(0, 60));
   if (!renderToHTMLTree) {
     // (no layout tree: an estimate that errs large, half an em a character, a full line's height and depth)
     return { html, w: 5.5 * [...text.replace(/[$\\{}]/g, "")].length, h: 7.5, d: 2.5 };
@@ -357,20 +357,37 @@ export function braceAccentFonts(src, depth = 0) {
   }
   return at ? out + src.slice(at) : src;
 }
+// (-> { html, undef }: undef, the control sequences KaTeX doesn't know (at most UNDEF_MAX), which with throwOnError: false it shows as
+//  its name in errorColor without a katex-error (pdfLaTeX: "! Undefined control sequence."); named from the ParseError
+//  of a render with throwOnError: true, the formula then rendered as before. A katex-error: KaTeX can't typeset it)
+export const UNDEF_MAX = 8;
 function texMath(src, display, macros, macroSig, stats) {
   src = braceAccentFonts(src);
   const key = (display ? "D" : "I") + macroSig + "\u0000" + src;
-  const hit = KCACHE.get(key);
-  if (hit !== undefined) { if (hit.includes("katex-error")) { stats.katexErrors++; if (stats.katexErrorSamples.length < 5) stats.katexErrorSamples.push(src.slice(0, 120)); } return hit; }
-  let html;
-  try {
-    html = renderToString(src, { displayMode: display, throwOnError: false, trust: false, maxSize: 20, maxExpand: 1000,
-      strict: () => { stats.katexWarnings++; return "ignore"; }, macros: Object.assign({}, macros), output: "htmlAndMathml" });
-  } catch (e) { html = '<span class="katex-error">' + esc(String(e && e.message || e).slice(0, 200)) + "</span>"; }
-  if (html.includes("katex-error")) { stats.katexErrors++; if (stats.katexErrorSamples.length < 5) stats.katexErrorSamples.push(src.slice(0, 120)); }
-  if (KCACHE.size > 20000) KCACHE.clear();
-  KCACHE.set(key, html);
-  return html;
+  let hit = KCACHE.get(key);
+  if (hit === undefined) {
+    let warnings = 0, html, undef = [];
+    const opts = (throwOnError) => ({ displayMode: display, throwOnError, trust: false, maxSize: 20, maxExpand: 1000,
+      strict: () => { warnings++; return "ignore"; }, macros: Object.assign({}, macros), output: "htmlAndMathml" });
+    try { html = renderToString(src, opts(true)); }
+    catch (e0) {
+      // (the others after the first: each named in turn, made known as KaTeX shows it, text, at most UNDEF_MAX)
+      const found = [], more = Object.assign({}, macros), U = "Undefined control sequence: ";
+      for (let e = e0; e && String(e.rawMessage).startsWith(U) && found.length < UNDEF_MAX; ) {
+        const u = String(e.rawMessage).slice(U.length); found.push(u); more[u] = "\\text{}"; e = null;
+        try { renderToString(src, { ...opts(true), macros: Object.assign({}, more) }); } catch (e1) { e = e1; }
+      }
+      warnings = 0;
+      try { html = renderToString(src, opts(false)); } catch (e) { html = '<span class="katex-error">' + esc(String(e && e.message || e).slice(0, 200)) + "</span>"; }
+      if (!html.includes("katex-error")) undef = found;
+    }
+    stats.katexWarnings += warnings;
+    hit = { html, undef };
+    if (KCACHE.size > 20000) KCACHE.clear();
+    KCACHE.set(key, hit);
+  }
+  if (hit.html.includes("katex-error")) { stats.katexErrors++; if (stats.katexErrorSamples.length < 5) stats.katexErrorSamples.push(src.slice(0, 120)); }
+  return hit;
 }
 
 // ------------------------------------------------------------------ the renderer
@@ -473,7 +490,14 @@ class Renderer {
 
   // (where a problem is: the main file's offset, and, inside an \input file, that file and its line)
   where() { return this.lastFile ? { at: this.lastPos, file: this.lastFile.file, fline: this.lastFile.line } : { at: this.lastPos }; }
-  problem(kind, name) { if (!this.inPreamble && this.problems.length < 500) this.problems.push({ kind, name: String(name), ...this.where() }); }
+  // (at most 500 problems, and apart from them at most 500 mathcommand warnings, so those never crowd out an error)
+  problem(kind, name, w = this.where()) {
+    if (this.inPreamble) return;
+    const mc = kind === "mathcommand", n = this.nMathCmd || 0;
+    if (mc ? n >= 500 : this.problems.length - n >= 500) return;
+    if (mc) this.nMathCmd = n + 1;
+    this.problems.push({ kind, name: String(name), ...w });
+  }
 
   // ---- argument readers over a sibling list
   isSp(n) { return n && n.t === "x" && !isCs(n.v) && catOf(n.v) === CAT.SPACE; }
@@ -532,10 +556,19 @@ class Renderer {
     let s = "";
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i];
+      // (the line a token is on: its line's marker, or the formula's start; each control sequence's first, so a
+      //  mathcommand warning is at the line of the command itself (mCur, mCs: read and cleared by math, cleared by walk))
+      if (n.p !== undefined || n.fp !== undefined) {
+        const c = (this.mCur ??= { at: this.lastPos, file: this.lastFile });
+        if (n.p !== undefined) c.at = n.p;
+        if (n.fp !== undefined) c.file = n.fp;
+      }
       switch (n.t) {
         case "x":
           if (isCs(n.v)) {
             const nm = this.I.name(n.v);
+            const cs = (this.mCs ??= new Map()), c = this.mCur;
+            if (!cs.has(nm)) cs.set(nm, c ? (c.file ? { at: c.at, file: c.file.file, fline: c.file.line } : { at: c.at }) : null);
             if (nm.startsWith("\u0001")) { s += nm.slice(1); break; }
             if (nm === "nonumber" || nm === "notag") { if (row) row.nonum = true; break; }
             if (nm === "tag" && row) row.tag = true;
@@ -587,8 +620,13 @@ class Renderer {
       else { let first = true; src = src.replace(re, () => (first ? ((first = false), "\\tag*{$\\blacksquare$}") : "")); this.qed.here = true; }
     }
     if (after) return this.math(src, display) + after;
-    const h = texMath(src, display, this.macros, this.macroSig, this.stats);
+    const { html: h, undef } = texMath(src, display, this.macros, this.macroSig, this.stats);
+    const cs = this.mCs; this.mCur = this.mCs = null;
     if (h.includes("katex-error")) this.problem("math", String(src).slice(0, 120));
+    // (each control sequence KaTeX doesn't know: shown in red, and said as text mode says one, at its own line; a typo
+    //  to pdfLaTeX, or a command the preview doesn't have, so a warning; a character that doesn't show, as U+hex)
+    else for (const u of undef) this.problem("mathcommand", u.slice(1).replace(/[^\p{L}\p{N}\p{P}\p{S}]/gu, (c) => "U+" + c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")),
+      cs?.get(u.slice(1)) ?? undefined);
     // (a region holding a stale \sage value: the whole of it marked stale, as one value can't be marked inside KaTeX)
     const marked = this.mathStale ? '<span class="sagestale" title="' + esc(this.mathStale) + '">' + h + "</span>" : h;
     this.mathStale = false;
@@ -601,6 +639,7 @@ class Renderer {
   walk(nodes, ctx, flow) {
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i];
+      this.mCur = this.mCs = null;
       if (n.p !== undefined) { this.lastPos = n.p; if (!flow.inline) flow.pos = n.p; }
       if (n.fp !== undefined) this.lastFile = n.fp;
       switch (n.t) {
