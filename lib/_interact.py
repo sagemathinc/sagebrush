@@ -367,7 +367,8 @@ class button(Control):
             sage: __import__('_interact').button('Go').spec()['text']  # sagebrush only
             'Go'
         """
-        return {"kind": "button", "value": 0, "text": self.text}
+        # (its clicks so far: 0 when drawn, the widget's count when lib/ipywidgets redraws it, so none is lost)
+        return {"kind": "button", "value": self.default if isinstance(self.default, int) else 0, "text": self.text}
 
     def convert(self, v):
         """The number of clicks.

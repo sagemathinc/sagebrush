@@ -39,6 +39,8 @@ const CELLS = [
   "for i in range(1, 6):\n    p.value = i",
   "n.value = 3\nn.max = 20",
   "HTML('<b>bold</b><script>window.__pwned = 1</script>')",
+  // (a button's callback drawing a progress bar and setting it, its output still held before it is shown)
+  "from ipywidgets import Button\ncb = Button(description='Make')\ndef mk(_):\n    a = IntProgress()\n    display(a)\n    a.value = 25\n    print(a.value)\ncb.on_click(mk)\ncb",
 ];
 try {
   await send("Page.navigate", { url: base });
@@ -74,6 +76,13 @@ try {
   await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[7]); return true; })()");
   const html = await ev("(() => { const d = sagebrush.notebook.cells()[7].out.querySelector('.interact .html'); return d ? { b: d.querySelector('b')?.textContent ?? null, script: !!d.querySelector('script'), pwned: window.__pwned === 1 } : null; })()");
   ok(html?.b === "bold" && html.script === false && html.pwned === false, "an HTML widget is drawn as HTML, sanitized (no script): " + JSON.stringify(html));
+  // (an update reaches a control not yet shown: a callback's output is held until it is swapped in)
+  await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[8]); return true; })()");
+  await ev("(() => { sagebrush.notebook.cells()[8].out.querySelector('.interact button:not(.play)').click(); return true; })()");
+  await until("!!sagebrush.notebook.cells()[8].out.querySelector('.iout .progress')", 15000);
+  await sleep(300);
+  const made = await ev("(() => { const o = sagebrush.notebook.cells()[8].out.querySelector('.iout'); const b = o.querySelector('.progress'); return { now: b?.getAttribute('aria-valuenow'), text: o.textContent }; })()");
+  ok(made.now === "25" && /25/.test(made.text), "a callback's own progress bar, set while its output is held, shows its value: " + JSON.stringify(made));
   // (a progress bar is shown only: a move of another control in its group never takes its value from the page)
   const pv = await ev("(async () => { const nb = sagebrush.notebook; const o = nb.cells()[4].out; return o.querySelector('.interact').dataset.key; })()");
   ok(typeof pv === "string", "the progress bar's interact is registered");

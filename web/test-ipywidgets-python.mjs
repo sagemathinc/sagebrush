@@ -1,0 +1,102 @@
+// ci: web-runner order=414
+// Sagebrush's ipywidgets (lib/ipywidgets, lib/_interact.py), their state against the page's, under the host's CPython
+// with a stand-in page (no browser): it holds each interact's controls as the page does, applies the "update" redraws,
+// and moves a control or clicks a button the way the page sends it (every control's value). The semantics are
+// ipywidgets 8.1's: a button's clicks kept across a redraw; nested displays never redraw the wrong control; values
+// clipped into bounds (a non-finite one too), progress bars' defaults, validation and style; new options select the
+// first; a widget given to interact stays the control's, both ways; an observer's correction drawn; a callback's change
+// to another control of the same group not undone by that group's stale value; one widget shown twice kept in step.
+//   node web/test-ipywidgets-python.mjs
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+
+const lib = join(fileURLToPath(new URL(".", import.meta.url)), "..", "lib");
+const driver = String.raw`
+import builtins, json, sys
+sys.path.insert(0, sys.argv[1])
+SHOWN = {"progress", "html", "text"}
+class Page:
+    def __init__(self):
+        self.specs, self.vals = {}, {}
+    def host(self, op, *a):
+        if op == "interact":
+            sp = json.loads(a[0]); self.specs[sp["id"]] = {c["name"]: c for c in sp["controls"]}
+            self.vals[sp["id"]] = {c["name"]: c.get("value") for c in sp["controls"] if c["kind"] not in SHOWN}
+        elif op == "update":
+            u = json.loads(a[0])
+            for name, c in u["controls"].items():
+                self.specs[u["id"]][name] = c
+                if c["kind"] not in SHOWN: self.vals[u["id"]][name] = c.get("value")
+        return True
+    def move(self, iid, name, v):
+        import _interact
+        self.vals[iid][name] = v
+        _interact._update(iid, json.dumps(self.vals[iid]))
+    def click(self, iid, name):
+        self.move(iid, name, (self.vals[iid][name] or 0) + 1)
+page = Page()
+builtins.__pyjs_host__ = page.host
+import ipywidgets as w
+def show(x, of=None):
+    x._ipython_display_()
+    return (of or x)._views[-1][0]
+R = {}
+b = w.Button(description="Go"); rec = []; b.on_click(lambda x: rec.append(b.description)); i = show(b)
+page.click(i, "_w0"); b.description = "Next"; page.click(i, "_w0"); R["button"] = rec
+s = w.IntSlider(1); w.interactive_output(lambda x: w.Label("inside")._ipython_display_(), {"x": s}); i2 = show(s)
+labels = [k for k in page.specs if k != i2 and page.specs[k].get("_w0", {}).get("kind") == "text"]
+s.value = 8; R["nested"] = [page.vals[i2]["_w0"], sorted({page.specs[k]["_w0"]["kind"] for k in labels})]
+x = w.FloatSlider(1, max=10); show(x)
+try:
+    x.value = float("inf"); R["inf"] = x.value
+except Exception as e:
+    R["inf"] = repr(e)
+R["floatprogress_max"] = w.FloatProgress(5).max
+q = w.IntProgress(value=20, max=10); r = [q.value]; q.value = -1; r.append(q.value); q.value = 4.9; r.append(q.value); q.max = 3; r.append(q.value); R["progress_clip"] = r
+def err(f):
+    try:
+        f(); return "no error"
+    except w.TraitError:
+        return "TraitError"
+R["progress_min_max"] = err(lambda: w.IntProgress(min=10, max=3))
+p = w.IntProgress(); p.style.bar_color = "red"; R["style_attr"] = p.style.bar_color
+p2 = w.IntProgress(bar_style="INFO", orientation="VERTICAL"); R["normalized"] = [p2.bar_style, p2.orientation]
+R["bad_style"] = [err(lambda: w.IntProgress(bar_style="other")), err(lambda: w.IntProgress(orientation="diagonal"))]
+p3 = w.IntProgress(style={"bar_color": "rgb(12, 34, 56)"}); i3 = show(p3); R["style_dict"] = page.specs[i3]["_w0"]["color"]
+d = w.Dropdown(options=["a", "b"]); i8 = show(d); d.options = ["c", "d"]; v1 = d.value; page.move(i8, "_w0", 1); R["options"] = [v1, d.value]
+n = w.IntSlider(8); i9 = show(n); n.max = 3; R["max_shrink"] = [n.value, page.vals[i9]["_w0"]]
+n10 = w.IntSlider(2); seen = []; w.interact(lambda x: seen.append(x), x=n10); i10 = n10._views[-1][0]; n10.value = 7; R["interact_widget"] = [seen, page.vals[i10]["x"]]
+n11 = w.IntSlider(1); n11.observe(lambda c: setattr(n11, "value", 5) if c["new"] > 5 else None, names="value"); i11 = show(n11); page.move(i11, "_w0", 9); R["correction"] = [n11.value, page.vals[i11]["_w0"]]
+n12 = w.IntSlider(1); p12 = w.IntProgress(); w.interactive_output(lambda x: setattr(p12, "value", x), {"x": n12}); i12 = show(w.VBox([n12, p12]), n12); R["initial_linked"] = [p12.value, page.specs[i12]["_w1"]["value"]]
+b13 = w.Button(description="B"); n13 = w.IntSlider(1); b13.on_click(lambda x: setattr(n13, "value", 8)); i13 = show(w.VBox([b13, n13]), b13); page.click(i13, "_w0"); R["stale_group"] = [n13.value, page.vals[i13]["_w1"]]
+s2 = w.IntSlider(1); a = show(s2); bb = show(s2); page.move(a, "_w0", 4); R["two_views"] = [s2.value, page.vals[bb]["_w0"]]
+print(json.dumps(R))
+`;
+let r;
+try {
+  r = JSON.parse(execFileSync("python3", ["-I", "-c", driver, lib], { encoding: "utf8", timeout: 60000 }).trim().split("\n").pop());
+} catch (e) {
+  console.log("FAIL: the widgets didn't run under python3: " + String(e?.stderr ?? e).slice(0, 800));
+  process.exit(1);
+}
+const J = JSON.stringify;
+let fails = 0;
+const check = (ok, what, got) => { console.log((ok ? "ok   " : "FAIL ") + what); if (!ok) { fails++; console.log("     " + J(got)); } };
+check(J(r.button) === J(["Go", "Next"]), "a button's clicks are kept across a redraw (its description changed between them)", r.button);
+check(J(r.nested) === J([8, ["text"]]), "a nested display (interactive_output's Label) is never redrawn as the slider: the slider's own control moves", r.nested);
+check(r.inf === 10, "a non-finite value is clipped into the slider's bounds, never an error", r.inf);
+check(r.floatprogress_max === 100, "FloatProgress's default max is 100", r.floatprogress_max);
+check(J(r.progress_clip) === J([10, 0, 4, 3]), "a progress bar's value is an integer clipped into its bounds, also when they change", r.progress_clip);
+check(r.progress_min_max === "TraitError", "a progress bar with min > max is a TraitError", r.progress_min_max);
+check(r.style_attr === "red" && r.style_dict === "rgb(12, 34, 56)", "style takes attributes (style.bar_color) and a dict, an rgb() color kept", [r.style_attr, r.style_dict]);
+check(J(r.normalized) === J(["info", "vertical"]) && J(r.bad_style) === J(["TraitError", "TraitError"]), "bar_style and orientation are normalized; other words are a TraitError", [r.normalized, r.bad_style]);
+check(J(r.options) === J(["c", "d"]), "new options select the first; the page's next choice is among the new ones", r.options);
+check(J(r.max_shrink) === J([3, 3]), "lowering max clips the value, in Python and on the page", r.max_shrink);
+check(J(r.interact_widget) === J([[2, 7], 7]), "a widget given to interact: setting it runs the function again and moves the control", r.interact_widget);
+check(J(r.correction) === J([5, 5]), "an observer's correction of a page move is drawn on the page", r.correction);
+check(J(r.initial_linked) === J([1, 1]), "a change made by the first run of interactive_output is drawn", r.initial_linked);
+check(J(r.stale_group) === J([8, 8]), "a click whose handler sets another control of its group isn't undone by that group's stale value", r.stale_group);
+check(J(r.two_views) === J([4, 4]), "one widget shown twice: moving one view moves the other", r.two_views);
+console.log(fails ? `FAIL: ${fails} checks` : "ok: ipywidgets state, against a stand-in page");
+process.exit(fails ? 1 : 0);
