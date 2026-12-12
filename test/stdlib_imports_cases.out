@@ -199,6 +199,13 @@ json [('DeprecationWarning', "First parameter to files is renamed to 'anchor'")]
 files both ! TypeError files() takes from 0 to 1 positional arguments but 2 were given
 files int ! AttributeError 'int' object has no attribute '__spec__'
 files main ! AttributeError 'NoneType' object has no attribute 'name'
+files both None ! TypeError files() takes from 0 to 1 positional arguments but 2 were given
+files package None ! TypeError files() takes from 0 to 1 positional arguments but 2 were given
+files keywords None ! TypeError files() takes from 0 to 1 positional arguments but 2 were given
+files anchor json package None ! TypeError files() takes from 0 to 1 positional arguments but 2 were given
+files only package None ! AttributeError 'NoneType' object has no attribute 'name'
+[('DeprecationWarning', "First parameter to files is renamed to 'anchor'")]
+files anchor None ! AttributeError 'NoneType' object has no attribute 'name'
 == review round 2
 digits cr ! SyntaxError Exceeds the limit (640 digits) for integer string conversion: value has 641 digits; use sys.set_int_max_str_digits() to increase the limit - Consider hexadecimal for huge integer literals to avoid decimal conversion limits. (<unknown>, line 2)
 hex cr -> 2000
