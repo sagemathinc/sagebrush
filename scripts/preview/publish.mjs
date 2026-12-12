@@ -93,7 +93,7 @@ main().catch(error => {
   // Child stderr is build output only; S3 response bodies, fetch errors and JSON
   // parse failures may contain credentials and must never reach the terminal.
   const message = error instanceof Error && /^(Usage:|Refusing |Unknown |Only |Hosted |This branch |Preview |Invalid preview |R2 )/.test(error.message)
-    ? error.message : 'Preview publish failed; inspect build output or the SAGEBRUSH_PREVIEW_R2 project secret (credentials are never printed)';
+    ? error.message : 'Preview publish failed; inspect build output or the sagebrush-preview project secret (credentials are never printed)';
   console.error(message);
   process.exitCode = 1;
 });
