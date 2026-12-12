@@ -185,6 +185,80 @@ def _refuse_complex_columns(cols, want):
             refuse_complex_column(c)
 
 
+def _fill_shape(value):
+    """The rectangular prefix of a fill's shape, and whether deeper dimensions are ragged."""
+    if isinstance(value, np.ndarray):
+        return tuple(value.shape), False
+    if not isinstance(value, (list, tuple, range)):
+        return (), False
+    shapes = [_fill_shape(v) for v in value]
+    if not shapes:
+        return (0,), False
+    common = []
+    for i in range(min(len(shape) for shape, ragged in shapes)):
+        if any(shape[i] != shapes[0][0][i] for shape, ragged in shapes):
+            break
+        common.append(shapes[0][0][i])
+    ragged = any(ragged or shape != shapes[0][0] for shape, ragged in shapes)
+    return (len(value),) + tuple(common), ragged
+
+
+def _scalar_array_text(value):
+    scalar = value.tolist()
+    if isinstance(scalar, np.ndarray):
+        if scalar.ndim != 0:
+            raise ValueError("setting an array element with a sequence")
+        return _scalar_array_text(scalar)
+    if isinstance(scalar, (list, tuple, range)):
+        raise ValueError("setting an array element with a sequence")
+    if isinstance(scalar, bytes):
+        # NumPy byte and object scalar arrays share this runtime representation, but export widths differ.
+        raise _unsupported("DataFrame.to_numpy(dtype=str) with a bytes scalar-array element")
+    if value.dtype == np.dtype("complex64") or isinstance(scalar, np.complex64):
+        # Reuse the float32 scalar formatter for each component instead of widening its textual precision.
+        real = str(np.float32(scalar.real))
+        imag = str(np.float32(scalar.imag))
+        real = real[:-2] if real.endswith(".0") else real
+        imag = imag[:-2] if imag.endswith(".0") else imag
+        return imag + "j" if real == "0" else "(" + real + ("" if imag.startswith("-") else "+") + imag + "j)"
+    return str(value)
+
+
+def _interleaved_unicode(cols, na_value, n):
+    """Fill separate numeric blocks in column order before transposing and casting to Unicode."""
+    parts = [[str(v) for v in c._pd_values.tolist()] for c in cols]
+    missing = [c.isna().tolist() for c in cols]
+    count = sum(sum(mask) for mask in missing)
+    fills = []
+    if count:
+        shape, ragged = _fill_shape(na_value)
+        if ragged and len(shape) < 2:
+            raise ValueError("setting an array element with a sequence: inhomogeneous shape")
+        if len(shape) > 1:
+            raise TypeError("NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has %d dimensions" % len(shape))
+        fill = na_value.tolist() if isinstance(na_value, np.ndarray) else na_value
+        fills = list(fill) if shape else [fill]
+        normalized = []
+        for v in fills:
+            if isinstance(v, (list, tuple, range)) or (isinstance(v, np.ndarray) and v.ndim != 0):
+                raise ValueError("setting an array element with a sequence")
+            if isinstance(v, np.ndarray):
+                v = _scalar_array_text(v)
+            normalized.append(v)
+        fills = normalized
+        if len(fills) not in (1, count):
+            raise ValueError("NumPy boolean array indexing assignment cannot assign %d input values to the %d output values where the mask is true" % (len(fills), count))
+        fills = ["None" if v is None else bytes.decode(v, "ascii") if isinstance(v, bytes) else v for v in fills]
+        if len(fills) == 1:
+            fills = fills * count
+    values = iter(fills)
+    filled = [[next(values) if mask[i] else part[i] for i in range(n)] for part, mask in zip(parts, missing)]
+    rows = [[part[i] for part in filled] for i in range(n)]
+    if rows and all(all(isinstance(v, str) and v == "" for v in row) for row in rows):
+        return np.array(rows, dtype="<U2")
+    return np.array(rows, dtype=str) if n else np.empty((0, len(cols)), dtype="<U1")
+
+
 class DataFrame(object):
     """A two-dimensional table of labelled columns."""
 
@@ -465,14 +539,7 @@ class DataFrame(object):
                 a = export_as([with_na_value(c, na_value) for c in cols] if filling else cols, dtype, what, len(self))
             elif string_target and filling and interleaved:
                 # Interleaved numeric blocks fill with the original scalar before converting to strings.
-                parts = [[str(v) for v in c._pd_values.tolist()] for c in cols]
-                missing = [c.isna().tolist() for c in cols]
-                fill = na_value
-                if any(any(mask) for mask in missing):
-                    # Read bytes storage directly, and only when a missing cell needs the fill.
-                    fill = "None" if na_value is None else bytes.decode(na_value, "ascii") if isinstance(na_value, bytes) else na_value
-                rows = [[fill if mask[i] else part[i] for part, mask in zip(parts, missing)] for i in range(len(self))]
-                a = np.array(rows, dtype=str) if len(self) else np.empty((0, len(cols)), dtype="<U1")
+                a = _interleaved_unicode(cols, na_value, len(self))
             else:
                 # A homogeneous numeric block casts first: Unicode "nan" is no longer missing.
                 filled = [c if string_target and (c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool") else with_na_value(c, na_value) for c in cols] if filling else cols

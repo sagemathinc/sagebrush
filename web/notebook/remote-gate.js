@@ -294,8 +294,12 @@ export class RemoteGate {
       beginAction: () => {
         gate.action++;
         a.beginAction();
+        base.beginAction?.();
       },
-      endAction: () => a.endAction(),
+      endAction: () => {
+        a.endAction();
+        base.endAction?.();
+      },
       rekey: (units) => a.rekey(units),
       consent(stage, cap) {
         try {
