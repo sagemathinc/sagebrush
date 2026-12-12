@@ -47,6 +47,22 @@
   "owner": "the E2E key chain and enrollment mailbox on the sync server (@sagebrush-auth)",
   "reason": "E2E key chain and enrollment mailbox host bounds on the account's sync object: entries since the last reset (a reserve for removal and recovery; a reset at any length), current devices, live sessions, a page or lookup. Never membership."
  },
+ "web/sync/e2e-chain.ts :: stale :: if (Number(k) >= E2E.volumeKeyIds) throw new SyncError(\"limit\", \"too many key ids for this volume\", { limit: \"volume_key_ids\", max: E2E.volumeKeyIds }); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the E2E key chain and its volume-key store on the sync server (the auth lane)",
+  "reason": "E2E volume-key store host bounds on the account's sync object: wrapped volume keys an account keeps, and key ids per volume. Never membership."
+ },
+ "web/sync/e2e-chain.ts :: stale :: if (Number(n) >= E2E.volumeKeys) throw new SyncError(\"limit\", \"too many volume keys\", { limit: \"volume_keys\", max: E2E.volumeKeys }); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "the E2E key chain and its volume-key store on the sync server (the auth lane)",
+  "reason": "E2E volume-key store host bounds on the account's sync object: wrapped volume keys an account keeps, and key ids per volume. Never membership."
+ },
  "web/sync/e2e-chain.ts :: stale :: if (live >= E2E.sessions) throw new SyncError(\"limit\", \"too many enrollments at once\", { max: E2E.sessions }); #0": {
   "class": "1",
   "disposition": {
