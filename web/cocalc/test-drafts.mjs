@@ -381,12 +381,14 @@ const doc = (s) => ({ name: "lab1", cells: [{ id: "c1", type: "code", code: s }]
 {
   const code = (p) => p.then(() => "kept", (e) => e.code);
   const outcomes = [];
-  for (const outBy of [[1], "bad", 7, { x: "bad" }, { x: null }, { x: [1] }, { x: { y: 1 } }]) {
+  for (const outBy of [[1], "bad", 7, { x: "bad" }, { x: null }, { x: [1] }, { x: { y: 1 } }, { x: -1 }, { x: NaN }, { x: Infinity }]) {
     const kv = memKv();
     kv.m.set(SESSION_MARKER, { at: 1, outBy });
-    await new Drafts({ kv, project: "p1", path: "", tab: "", account: "z", now: () => 500 }).endSession();
-    const xTab = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "x", account: "x", now: () => 600 });
-    xTab.since = 100;
+    // (at a realistic time, well past DRAFT_EXPIRY_MS, so an entry read as an old time would age out)
+    const T = 10 * DRAFT_EXPIRY_MS;
+    await new Drafts({ kv, project: "p1", path: "", tab: "", account: "z", now: () => T }).endSession();
+    const xTab = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "x", account: "x", now: () => T + 100 });
+    xTab.since = T - 100;
     outcomes.push(await code(xTab.writeDraft(doc("x"), "s", 1)));
   }
   ok(outcomes.every((r) => r === "SIGNED_OUT"), `an unreadable outBy or outBy entry, then another account signs out: X's old tab is still refused (${outcomes.join(",")})`);
