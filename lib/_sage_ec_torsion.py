@@ -118,6 +118,18 @@ class _TorsionElement(EllipticCurvePoint):
         super().__init__(parent.curve(), point, parent)
         self._coordinates = coordinates
 
+    def order(self):
+        """The element's order (Sage's torsion elements take no algorithm).
+
+        EXAMPLES::
+
+            sage: EllipticCurve('11a1').torsion_subgroup().gens()[0].order()
+            5
+        """
+        return EllipticCurvePoint.order(self)
+
+    additive_order = order
+
     def vector(self):
         from sage_all import ZZ, vector
         return vector(ZZ, self._coordinates)

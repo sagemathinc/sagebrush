@@ -4872,8 +4872,9 @@ class EllipticCurvePoint:
         x, y = self._affine()
         return "(%s : %s : 1)" % (x, y)
 
-    def order(self):
+    def order(self, algorithm=None):
         """The order of the point (+Infinity for a point of infinite order).
+        ``algorithm`` is one of Sage's names (see the points over GF(p)).
 
         EXAMPLES::
 
@@ -4883,7 +4884,9 @@ class EllipticCurvePoint:
             +Infinity
         """
         import _sage_ec as _ec
+        from _sage_ec_ff import _check_order_algorithm
         from sage_all import Integer
+        _check_order_algorithm(algorithm)
         if self._P is None:
             return Integer(1)
         n = _ec.point_order(self._E._a, self._P)
