@@ -875,7 +875,7 @@ import { Workspace, migrate, freePath, safeName, splitExt, nameOf, parentOf, LIM
 import { mountBrowser } from "./workspace/browser.ts";
 import { mountAccount } from "./workspace/account.ts";
 // (the LaTeX editor's entry; a build without it takes this line out before bundling: web/build.ts)
-import { latexBoot, latexHereFor, mountTex, texNew } from "./latex/boot.ts";
+import { latexBoot, latexHereFor, mountTex, texNew, texSandboxFor } from "./latex/boot.ts";
 // (whether this is the desktop app: in every build, the editor's or not)
 import { desktopApp } from "./desktop-app.ts";
 import { phoneOpenFilters } from "./open-filters.ts";
@@ -4080,7 +4080,7 @@ class AppTexWorker {
     return new NativeWorker(TAURI.core, { name, fallback: () => new Worker("sagebrush-worker.js", { type: "module", name }) });
   }
 }
-const texSandbox = () => (RUNNER ? { WorkerKernel, RunnerWorker } : desktopApp() ? { WorkerKernel, RunnerWorker: AppTexWorker } : null);
+const texSandbox = () => texSandboxFor({ runner: !!RUNNER, desktop: desktopApp() }, { WorkerKernel, RunnerWorker, AppTexWorker });
 const texShare = LOCAL || TAURI ? null : (doc) => void openTalkShare(doc);
 // (the app has no share server at its own origin, so a share couldn't be checked or made there: File ▸ Share… is
 //  disabled, saying where to share instead, the header's Share follows it, and Share folder… and Your shares… aren't
@@ -6408,6 +6408,8 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
       void Promise.race([dropEntryNotebook(), new Promise((r) => setTimeout(r, 5000))]).finally(() => { historyQueue = []; location.reload(); });
     };
     e = await finishCocalcEntry(ENTRY, { open: (store, path) => open(store, "cocalc:" + path, "cocalc"), root: barRoot, status: (t) => { statusEl.textContent = t; }, onSignedOut: signedOut,
+      // (with ENTRY_WRITES on: the notebook whose edits and runs reach the store; the dialog and offers go by the bar)
+      notebook: nb,
       // (before sign-out decides: the editor's edits flushed (an autosave still to run, run now) and waited for; a
       //  rejection is something not saved, and sign-out offers Download and discard)
       flushEdits: () => nb.saved(),

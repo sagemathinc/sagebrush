@@ -41,3 +41,31 @@ for (P, k) in [(R, 8), (R, 32), (R, 200), (S, 32), (F, 64)]:
     "mul Finite Field of size 7 64 0", "pow Finite Field of size 7 64 0 0",
   ]);
 });
+
+test("a product's coefficients past its precision are not sent to the engine (#6745)", () => {
+  // h's last coefficient, 1/2^4096, is past the product's precision 32: only the first 32 coefficients of each
+  // side go to series_mul (and have their denominators cleared). Sending it too makes the engine refuse the
+  // 4096-bit denominator with a ValueError, and the Python fallback then gives the same value, so the value
+  // alone can't tell; here the engine call must succeed, on either side.
+  const out = sage(`
+from _sagebrush_lib import poly
+calls = []
+_call = poly.call
+def counting(fn, **kw):
+    calls.append(fn)
+    try:
+        return _call(fn, **kw)
+    except BaseException as e:
+        calls.append("raised " + type(e).__name__)
+        raise
+poly.call = counting
+Q.<t> = PowerSeriesRing(QQ)
+q = Q([1] + [0]*30 + [1])
+h = Q(q.list() + [QQ(1)/2^4096])
+for f in [lambda: q.add_bigoh(32) * h, lambda: h * q.add_bigoh(32)]:
+    del calls[:]
+    r = f()
+    print(r[31], r.prec(), calls)
+`);
+  assert.deepEqual(out.trim().split("\n"), ["2 32 ['series_mul']", "2 32 ['series_mul']"]);
+});
