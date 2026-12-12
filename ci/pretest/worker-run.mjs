@@ -128,7 +128,7 @@ const WIDE_UNIT = /^node-tests(?:\.\d{1,4}\+?)?$/;
 // (every kept line at most TAIL_LINE_MAX bytes, by bytes not characters: a line of wide characters too (Codex on #6514))
 export const TAIL_LINE_MAX = 4096;
 export const tailBounds = (unit) => (typeof unit === "string" && WIDE_UNIT.test(unit) ? { lines: TAIL_WIDE_LINES, max: TAIL_WIDE_MAX } : { lines: TAIL_LINES, max: TAIL_JOB_MAX });
-// ---- a failing job's result lines from anywhere in it (sage2's engine-rust flake, the coordinator's OK, Dec 11): a test
+// ---- a failing job's result lines from anywhere in it (the engine-rust flake, Dec 11): a test
 // runner's own per-test result line (nextest's FAIL [ 1.234s] crate path::test, SIGSEGV [...], TIMEOUT [...]) can come
 // long before the job's end, and the if: always() steps after it push it out of the tail. TAILER keeps, per failing job
 // run, up to MARK_KEEP such lines from the whole run; they go first in that unit's tail, redacted as every line is, within

@@ -526,7 +526,7 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
       ok((acc4["node-tests.1+"] ?? []).includes("THE-EARLY-ERROR"), `an error 101 lines before the end of a node-tests run survives the worker's capture and bounds (${(acc4["node-tests.1+"] ?? []).length} lines)`);
     } finally { rmSync(dK, { recursive: true, force: true }); }
   }
-  // (sage2's engine-rust flake: a test runner's result line from anywhere in the run (MARK_RE) is kept first, within the
+  // (the engine-rust flake: a test runner's result line from anywhere in the run (MARK_RE) is kept first, within the
   //  unit's same bounds, so a FAIL line hundreds of lines before the end survives the always() steps' output)
   {
     const dM = mkdtempSync(join(tmpdir(), "pretest-marks-"));
