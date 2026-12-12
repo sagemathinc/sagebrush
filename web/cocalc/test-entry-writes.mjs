@@ -428,6 +428,21 @@ async function openEntry({ writes = true, kv = memKv(), Bus, confirm = () => tru
   ok(dialogButtons(t.dialogRoot).length === 4, "this file shown again: the dialog is back with its four choices");
   t.store.close();
 }
+// (#12690) the same switch with no cell active: the notebook says "attached" (no "active" event), and the dialog goes,
+//  then comes back when this file is attached again
+{
+  const t = await openEntry({});
+  t.w.project.touch(PATH, nbText("theirs"));
+  t.nb.emit("change");
+  await t.store.save(docOf("mine")); await settle();
+  ok(dialogButtons(t.dialogRoot).length === 4 && t.store.state === "diskChanged", "a conflict: the dialog is shown");
+  const other = { other: true };
+  t.nb.store = other; t.nb.emit("attached", other);
+  ok(dialogButtons(t.dialogRoot).length === 0 && t.store.state === "diskChanged", "another document attached with no cell active (only \"attached\"): the dialog is put away, the question stays");
+  t.nb.store = t.store; t.nb.emit("attached", t.store);
+  ok(dialogButtons(t.dialogRoot).length === 4, "this file attached again: the dialog is back with its four choices");
+  t.store.close();
+}
 
 // Codex round 2: a poll while typing (before the notebook's save): the dialog asks; nothing is merged or written
 {

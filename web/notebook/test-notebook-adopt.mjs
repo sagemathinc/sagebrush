@@ -66,6 +66,7 @@ try {
   check(r?.edit?.changes === 1, "an edit kept: one \"change\"", r?.edit);
   check(r?.replace?.changes === 1 && r.replace.text === "x = 0", "replace (a revert): one \"change\", with the replaced document", r?.replace);
   check(r?.adopt?.total === 0, "the Reload itself (adopt, over an edit not yet saved) fires no \"change\": nothing counted, nothing saved", r?.adopt);
+  check(r?.attached?.seen?.length === 1 && r.attached.seen[0] === true && r.attached.actives === 0 && r.attached.text === "y = 2", "another document attached with no cell active: one \"attached\" event naming its store, and no \"active\" event", r?.attached);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
