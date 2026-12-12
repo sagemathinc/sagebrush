@@ -1,12 +1,12 @@
 {
  "engine/nd/src/scale.rs :: exponents_and_exact_scaling :: assert_eq!(ilogb(f64::MAX), Some(1023)); #0": {
   "class": "none",
-  "owner": "sagebrush-matlab",
+  "owner": "matlab",
   "reason": "engine/nd tests: edge values (f64::MAX) of the power-of-two scaling helpers; refuses no user work"
  },
  "engine/nd/src/scale.rs :: exponents_and_exact_scaling :: assert_eq!(ldexp(f64::MAX, -2000), f64::MAX / 2f64.powi(1000) / 2f64.powi(1000)); #0": {
   "class": "none",
-  "owner": "sagebrush-matlab",
+  "owner": "matlab",
   "reason": "engine/nd tests: edge values (f64::MAX) of the power-of-two scaling helpers; refuses no user work"
  }
 }

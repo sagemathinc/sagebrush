@@ -1035,8 +1035,9 @@ export function typeGetattr(cls: PyType, name: string, dflt?: any): any {
 // iterable is iterated, translate's table indexed, splitlines' keepends
 // tested for truth, an index or a width read through __index__, format's
 // and %'s arguments formatted with their own __repr__, __str__, __format__.
+// (partition and rpartition take their separator as it is: it is in their result, a str subclass's instance too)
 const STR_VALUE_ARGS: Record<string, number[]> = {
-  split: [1], rsplit: [1], partition: [1], rpartition: [1], replace: [1, 2],
+  split: [1], rsplit: [1], replace: [1, 2],
   count: [1], find: [1], rfind: [1], index: [1], rindex: [1], startswith: [1], endswith: [1],
   strip: [1], lstrip: [1], rstrip: [1], removeprefix: [1], removesuffix: [1],
   center: [2], ljust: [2], rjust: [2], encode: [1, 2], __format__: [1],
@@ -1062,7 +1063,7 @@ export function selfChecked(f: any): any {
   // class body's __hash__ = str.__hash__; of the other arguments only the
   // str values STR_VALUE_ARGS names, any other passed as it is; __format__
   // takes the instance itself, an empty spec being str(self), as CPython's)
-  const prim = (cls === T.str || cls === T.int || cls === T.float) && f.__name__ !== "__format__";
+  const prim = (cls === T.str || cls === T.int || cls === T.float) && f.__name__ !== "__format__" && f.$keepArgs !== true;
   const valueArgs = cls === T.str ? STR_VALUE_ARGS[f.__name__] : undefined;
   const valueKeywords = cls === T.str ? STR_VALUE_KEYWORDS[f.__name__] : undefined;
   // (argument i, self being 0, as passed on)
@@ -1882,7 +1883,9 @@ function numAlias(d: PyDict, k: any, h: number): any {
     }
   }
   const l = idx.get(h);
-  if (l !== undefined) for (const pk of l) if (hooks.eq(pk, k)) return pk;
+  // (compared as the key the dict holds, 1.0 as the float it is, not the canonical number standing for it, as
+  // CPython's lookup compares the stored key: a probe whose __eq__ tells a float from an int finds it)
+  if (l !== undefined) for (const pk of l) if (hooks.eq(dictKeyOf(d, pk), k)) return pk;
   return undefined;
 }
 
@@ -2033,13 +2036,24 @@ export function dictKeyHash(d: PyDict, k: any): number | undefined {
   return primitiveKey(k) !== undefined ? undefined : keyHash(d, k);
 }
 
+export function strBucket(d: PyDict, k: string): any {
+  return d.$buckets === null ? undefined : bucketEntry(d, k, false, hooks.hash(k));
+}
+
 export function dictGet(d: PyDict, k: any, kh?: number): any {
-  if (typeof k === "string") return d.$m.get(k);
+  if (typeof k === "string") {
+    const v = d.$m.get(k);
+    if (v !== undefined || d.$buckets === null) return v;
+    const e = strBucket(d, k);
+    // (an entry the key's __eq__ removed meanwhile: the lookup restarted, as CPython's does when the table changes)
+    if (e !== undefined && !d.$m.has(e)) return dictGet(d, k, kh);
+    return e === undefined ? undefined : d.$m.get(e);
+  }
   strOnly(d, k);
   const p = primitiveKey(k);
   if (p !== undefined) {
     const v = d.$m.get(p);
-    if (v !== undefined || d.$buckets === null || typeof p === "string" || p === null) return v;
+    if (v !== undefined || d.$buckets === null || p === null) return v;
     const e = bucketEntry(d, k, false);
     return e === undefined ? undefined : d.$m.get(e);
   }
@@ -2052,6 +2066,18 @@ export function dictGet(d: PyDict, k: any, kh?: number): any {
 
 export function dictSet(d: PyDict, k: any, v: any, kh?: number): void {
   if (typeof k === "string") {
+    if (d.$buckets !== null && !d.$m.has(k)) {
+      const e = strBucket(d, k);
+      // (an entry its key's __eq__ removed meanwhile, the dict cleared or the key re-inserted: the lookup restarted, as
+      // CPython's does when the table changes)
+      if (e !== undefined && !d.$m.has(e)) return dictSet(d, k, v, kh);
+      if (e !== undefined) {
+        const x = d.$it;
+        if (x === null) d.$m.set(e, v);
+        else put(d, x, e, v);
+        return;
+      }
+    }
     const x = d.$it;
     if (x === null) d.$m.set(k, v);
     else put(d, x, k, v);
@@ -2060,7 +2086,7 @@ export function dictSet(d: PyDict, k: any, v: any, kh?: number): void {
   strOnly(d, k);
   const p = primitiveKey(k);
   if (p !== undefined) {
-    if (typeof p !== "string" && p !== null && d.$buckets !== null && !d.$m.has(p)) {
+    if (p !== null && d.$buckets !== null && !d.$m.has(p)) {
       const e = bucketEntry(d, k, false);
       if (e !== undefined) {
         const x = d.$it;
@@ -2121,7 +2147,7 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
       d.$nidx = null;
       return true;
     }
-    if (typeof p === "string" || p === null || d.$buckets === null) return false;
+    if (p === null || d.$buckets === null) return false;
   }
   const h = kh ?? keyHash(d, k);
   const e = d.$buckets === null ? undefined : bucketEntry(d, k, false, h);
@@ -2134,7 +2160,10 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
     }
     return false;
   }
-  const list = d.$buckets!.get(e.h)!;
+  // (an entry the key's __eq__ removed meanwhile, the dict cleared or the key re-inserted during the lookup: the lookup
+  // restarted, as CPython's does when the table changes)
+  const list = d.$buckets?.get(e.h);
+  if (list === undefined || !d.$m.has(e)) return dictDelete(d, k, kh);
   list.splice(list.indexOf(e), 1);
   return d.$m.delete(e);
 }

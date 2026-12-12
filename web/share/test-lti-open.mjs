@@ -210,10 +210,14 @@ try {
   ok(false, "the test stopped: " + String(e?.message ?? e).slice(0, 400));
 } finally {
   ws.close();
+  // (the profile removed only once Chrome has exited: a Chrome still writing into it made rmSync fail with ENOTEMPTY
+  // after every row had passed (CI job 150547732557); its exit waited for, bounded, and the removal retried)
+  const exited = chrome.exitCode !== null || chrome.signalCode !== null ? Promise.resolve() : new Promise((r) => chrome.once("exit", r));
   chrome.kill();
   tls.close();
   await dev.close();
-  rmSync(tmp, { recursive: true, force: true });
+  await Promise.race([exited, sleep(15_000)]);
+  rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);

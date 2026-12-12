@@ -826,7 +826,10 @@ if (!pairLink() && !location.search && !location.hash) { const h = takeHandoff(l
 import { listComputers, pageLegUrl } from "./workspace/remote-runners.ts";
 import { mockEnabled } from "./preview/mock.js";
 import { termKeep } from "./shell/term-keep.ts";
-import { projectFiles, attachProjectFiles } from "./project/notebook-files.ts";
+import { projectFiles, attachProjectFiles, projectIdentity } from "./project/notebook-files.ts";
+import { pageDrafts, clearDrafts, downloadButton, MAX_AGE_MS } from "./project/drafts.ts";
+// (kept project writes older than MAX_AGE_MS removed at every load, whatever project the page opens: drafts.ts)
+setTimeout(() => { if (typeof indexedDB !== "undefined") void pageDrafts().expire(Date.now() - MAX_AGE_MS).catch(() => {}); }, 5000);
 import { createNotebook, esc } from "./notebook/notebook.js";
 import { anchorOf, restoreAnchor } from "./notebook/anchor.js";
 import { keepView, viewToRestore } from "./workspace/view-state.ts";
@@ -1212,7 +1215,9 @@ function makeKernel(owner) {
       // files, where the link's files are put, as a notebook saved there does)
       let folder = "/";
       if (!LOCAL && owner !== null) {
-        const at = ws ? await ws.pathOf("notebook", owner).catch(() => undefined) : undefined;
+        // (a project's notebook opened from cocalc.ai ("cocalc:" and its project path): its folder in the project)
+        const at = typeof owner === "string" && owner.startsWith("cocalc:") ? "/" + owner.slice("cocalc:".length).replace(/^\/+/, "")
+          : ws ? await ws.pathOf("notebook", owner).catch(() => undefined) : undefined;
         folder = at ? at.slice(0, at.lastIndexOf("/")) || "/" : "/";
         w.postMessage({ startDir: folder });
       }
@@ -1242,6 +1247,24 @@ function makeKernel(owner) {
           // asked to wait for past a cell's end is said, and its push goes on)
           pending: (n) => projectPending(w, n),
           waiting: (ps) => { if (owner === current.id) savedEl.textContent = `still saving ${ps.map(name).join(", ")} to the project: it asked to wait`; },
+          // (with the session's project and account, each write not in the project yet is kept in this browser too, and
+          // pushed again by the next page: web/project/drafts.ts; one that couldn't be kept stays pending here, and is said)
+          ...(projectIdentity() ? { drafts: { store: pageDrafts(), ...projectIdentity(), signedOutAt: (pid) => Number(globalThis.__sagebrushProject?.signedOutAt?.(pid)) || 0 } } : {}),
+          unkept: (p) => { if (owner === current.id) savedEl.textContent = `${name(p)} couldn't be kept in this browser: don't leave this page until it is saved to the project`; },
+          // (a kept write the project refused when this page pushed it again: the person's bytes offered as a download,
+          // never opened here)
+          // (offered, not downloaded: only the person's click on the button downloads it, as bytes notebook code wrote)
+          // (each offer stays beside the status line, its bytes held, until it is clicked or dismissed, or the page goes)
+          lost: (p, bytes) => {
+            let box = document.getElementById("projlost");
+            if (!box) { box = document.createElement("span"); box.id = "projlost"; savedEl.after(box); }
+            const item = document.createElement("span");
+            const dismiss = () => item.remove();
+            const x = document.createElement("button");
+            x.type = "button"; x.textContent = "×"; x.title = "dismiss"; x.addEventListener("click", dismiss);
+            item.append(document.createTextNode(` ${name(p)} wasn't saved to the project: `), downloadButton(p, bytes, document, dismiss), x);
+            box.append(item);
+          },
         }));
         return;
       }
@@ -1254,7 +1277,7 @@ function makeKernel(owner) {
     onMessage: (m, sender) => {
       // (a worker's file request onto a cocalc.ai project's files: served by its channel; from a worker without one,
       // dropped)
-      if (m.fileReq !== undefined) {
+      if (m.fileReq !== undefined || m.fileTaken !== undefined) {
         projectAt.get(sender)?.take(m);
         return true;
       }
@@ -1684,6 +1707,8 @@ async function useRemote() {
       }
       if (gen !== remoteGen || current.id !== id || pickedKind() !== kind) return;
       hostName = info.name || "your machine";
+      // (the machine's files pane, if open already, named for it now: its heading and its label)
+      if (hostFilesEl) { hostFilesEl.setAttribute("aria-label", `Files on ${hostName}`); hostFilesView?.retitle?.(); }
       const opt = kernelPick.selectedOptions[0];
       if (opt) { opt.textContent = hostName; opt.dataset.name = hostName; }
       syncRunsIn();
@@ -5899,14 +5924,14 @@ async function toggleHostFiles() {
   if (hostFilesEl && !hostFilesEl.hidden) { hostFilesEl.hidden = true; return; }
   if (!hostFilesEl) {
     hostFilesEl = Object.assign(document.createElement("aside"), { id: "hostfiles" });
-    hostFilesEl.setAttribute("aria-label", "Files on your machine");
+    hostFilesEl.setAttribute("aria-label", `Files on ${hostName}`);
     document.body.append(hostFilesEl);
   }
   hostFilesEl.hidden = false;
   if (!hostFilesView) {
     hostLoad ??= loadModule("/agents/fleet/host.js");
     const hostMod = await hostLoad;
-    hostFilesView = hostMod.mountFilesFor(hostFilesEl, kernelPick.value.slice(5));
+    hostFilesView = hostMod.mountFilesFor(hostFilesEl, kernelPick.value.slice(5), () => hostName);
     // (leaving with unsaved edits in the host files pane: the page asks, as for its own files. Added only once the pane
     //  exists: a page with no beforeunload listener reloads and leaves as before)
     addEventListener("beforeunload", (e) => { if (hostFilesView?.dirty()) { e.preventDefault(); e.returnValue = ""; } });
@@ -6385,6 +6410,9 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
     let e = null, editsWereReadOnly = false;
     const signedOut = () => {
       entryGone = true;
+      // (the account's project writes kept in this browser, of every project, removed: web/project/drafts.ts)
+      const who = projectIdentity();
+      const draftsGone = who ? clearDrafts(null, who.accountId).catch(() => {}) : Promise.resolve();
       // (the project's notebook gone from this page for good, the reload let go on or not: its store closed (the trust
       //  bar closed it too, a read still out discarded), its unsaved edits (chosen to be discarded, or none) forgotten,
       //  the model emptied, its history closed, then its view)
@@ -6403,9 +6431,11 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
       try { nb.discardUnsaved(); } catch {}
       for (const el of document.querySelectorAll("main, #nbname, #saved")) el.style.display = "none";
       $("#cells").replaceChildren();
+      // (and any offer of a refused draft's bytes: nothing of the account's is left on a signed-out page)
+      document.getElementById("projlost")?.remove();
       // (the model emptied holding the navigation lease (a read still attaching finishes first, discarded), then reload)
       // (the reload waits for that, 5 s at most: a lease holder that never settles never keeps the page from reloading)
-      void Promise.race([dropEntryNotebook(), new Promise((r) => setTimeout(r, 5000))]).finally(() => { historyQueue = []; location.reload(); });
+      void Promise.race([Promise.all([dropEntryNotebook(), draftsGone]), new Promise((r) => setTimeout(r, 5000))]).finally(() => { historyQueue = []; location.reload(); });
     };
     e = await finishCocalcEntry(ENTRY, { open: (store, path) => open(store, "cocalc:" + path, "cocalc"), root: barRoot, status: (t) => { statusEl.textContent = t; }, onSignedOut: signedOut,
       // (with ENTRY_WRITES on: the notebook whose edits and runs reach the store; the dialog and offers go by the bar)
