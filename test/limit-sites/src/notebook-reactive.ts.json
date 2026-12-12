@@ -34,10 +34,10 @@
   "owner": "sagebrush-remote-compute",
   "reason": "The scheduler's existing automatic-run time budget, passed through the wave plan's signatures and policy (the waves design r3); it refuses nothing."
  },
- "src/notebook-reactive.ts :: forgetFirst :: if (isAuto && !all && (budget <= 0 || autoMs + (this.times.get(id) ?? 0) > budget) && ![...this.graph.parents(id)].some((p) => stale.has(p))) { #0": {
+ "src/notebook-reactive.ts :: forgetFirst :: if (isAuto && !all && (budget <= 0 || autoMs + (this.times.get(id) ?? 0) > budget) && !staleInvalidator && ![...this.graph.parents(id)].some((p) => stale.has(p))) { #0": {
   "class": "none",
   "owner": "sagebrush-remote-compute",
-  "reason": "The reactive scheduler's existing automatic-rerun time budget, and the wave policy's replay of it (src/wave-policy.ts, the waves design r3): an automatic rerun over it is marked stale (\"not rerun automatically\"), never refused; a person's Run runs the cell regardless. It limits no computation."
+  "reason": "The reactive scheduler's automatic-rerun time budget (and the wave policy's replay of it, src/wave-policy.ts): a rerun over it is marked stale, never refused; a person's Run runs it regardless. A stale opaque cell above (staleInvalidator) only changes the stale reason. Limits no computation."
  },
  "src/notebook-reactive.ts :: forgetFirst :: if (w) return this.afterWave(w, order, required, stale, budget, all, followAgain); #0": {
   "class": "none",
