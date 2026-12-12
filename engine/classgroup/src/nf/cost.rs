@@ -19,7 +19,7 @@
 //! own cost is a few thousand floating-point operations.
 
 use super::ecm::{fixed_b2, DOUBLING_B1, DOUBLING_B2_MAX, DOUBLING_CURVES, DOUBLING_TABLE_MAX, MAXL, SCHEDULE, STAGE2_D};
-use super::factor::{ecm_levels_before_siqs, RHO_ITERS, SPLIT_BITS_MAX, TRIAL_BOUND};
+use super::factor::{ecm_before_siqs, ECM_BEFORE_SIQS, RHO_ITERS, SPLIT_BITS_MAX, TRIAL_BOUND};
 use super::siqs;
 use std::sync::OnceLock;
 
@@ -133,11 +133,12 @@ pub fn sieve_cost(x: u64) -> u128 {
     (x as f64 * (lnln + 2.0)).ceil() as u128
 }
 
-/// The peak bytes of arith::primes_up_to(x): its byte array of x + 1 flags,
-/// and the primes found (u64 each, in a vector that may double once while
-/// growing, so twice its final size at most).
+/// An upper bound on the peak bytes of arith::primes_up_to(x): its byte
+/// array of x + 1 flags, and the primes found (u64 each).  Their vector
+/// grows by doubling, and while it moves the old and new blocks are both
+/// live: together they hold fewer than three times the primes found.
 pub fn table_peak(x: u64) -> u128 {
-    (x as u128 + 1) + 16 * pi_plus(x) as u128 + 64
+    (x as u128 + 1) + 24 * pi_plus(x) as u128 + 64
 }
 
 /// Stage 2's buffers: the 240 baby-step points (x and z, MAXL limbs each).
@@ -452,42 +453,74 @@ pub fn factor_estimate(bits: u64) -> FactorEstimate {
             let t = RHO_ITERS as f64;
             rho_chances.push((d, 1.0 - (-(t * t) / (2.0 * p)).exp()));
         }
-        // factor::split sieves a cofactor of siqs::MIN_BITS to MAX_BITS bits
-        // after ECM's first levels; the later levels then run only if the
-        // sieve finds no factor
+        // factor::split runs a cofactor of siqs::MIN_BITS to MAX_BITS bits
+        // through the first curves of ECM's schedule (ECM_BEFORE_SIQS), then
+        // the sieve; the schedule from its start runs only if the sieve
+        // finds no factor
         let sieved = bits >= siqs::MIN_BITS;
-        let before = ecm_levels_before_siqs(bits.min(siqs::MAX_BITS));
         let ecm_condition = if sieved {
             "if rho found no factor, no earlier level did, and the quadratic sieve has not split the cofactor"
         } else {
             "if rho found no factor, and no earlier level did"
         };
         if sieved {
+            let range = format!("the cofactor has {} to {} bits", siqs::MIN_BITS, siqs::MAX_BITS);
+            // the curves and their modulus grow with the cofactor's size:
+            // the largest sieved cofactor of n bounds both
+            let top = bits.min(siqs::MAX_BITS);
+            let before = ecm_before_siqs(top);
+            let mut earlier = "rho";
+            for (i, (&(b1, _), &curves)) in SCHEDULE.iter().zip(&before).enumerate() {
+                if curves == 0 {
+                    break;
+                }
+                let b2 = fixed_b2(b1);
+                // (the level's curves run from the first row that has any)
+                let from = ECM_BEFORE_SIQS.iter().find(|&&(_, row)| row[i] > 0).map_or(siqs::MIN_BITS, |&(b, _)| b);
+                stages.push(Stage {
+                    name: format!(
+                        "ECM before the quadratic sieve, B1 = {}, B2 = {}: at most {} curve{}",
+                        b1,
+                        b2,
+                        curves,
+                        if curves == 1 { "" } else { "s" }
+                    ),
+                    phase: "ecm",
+                    limbs: limbs(top),
+                    // the level's prime table, then the curves
+                    units: curve_cost(limbs(top), b1, b2)
+                        .and_then(|c| c.checked_mul(curves as u128))
+                        .and_then(|c| c.checked_add(sieve_cost(b2 + STAGE2_D))),
+                    label: Label::Bound,
+                    memory: Some(table_peak(b2 + STAGE2_D) + buffers),
+                    memory_label: Label::Bound,
+                    condition: Some(format!("if {} found no factor and the cofactor has {} to {} bits", earlier, from, siqs::MAX_BITS)),
+                });
+                earlier = "rho and the earlier curves";
+            }
             stages.push(Stage {
                 name: format!("quadratic sieve (SIQS) on a cofactor of {} to {} bits", siqs::MIN_BITS, siqs::MAX_BITS),
                 phase: "siqs",
                 limbs: k,
                 units: None,
                 label: Label::Unknown,
-                memory: Some(siqs::memory_bound(bits.min(siqs::MAX_BITS))),
+                memory: Some(siqs::memory_bound(top)),
                 memory_label: Label::Bound,
-                condition: Some(format!(
-                    "if rho found no factor and the cofactor has {} to {} bits{}",
-                    siqs::MIN_BITS,
-                    siqs::MAX_BITS,
-                    match before {
-                        0 => String::new(),
-                        1 => ", and ECM's first level found none".into(),
-                        n => format!(", and ECM's first {} levels found none", n),
-                    }
-                )),
+                condition: Some(if before[0] > 0 {
+                    format!("if rho and any ECM curves before the sieve found no factor, and {}", range)
+                } else {
+                    format!("if rho found no factor and {}", range)
+                }),
             });
             notes.push(format!(
-                "a composite cofactor of {} to {} bits is split by the quadratic sieve, after ECM's first levels (none below 180 \
-                 bits, one below 230, then two); the sieve's work is not modelled: unknown here. ECM's later levels run on \
+                "a composite cofactor of {} to {} bits is split by the quadratic sieve, after the first curves of ECM's \
+                 schedule. The cofactor's size fixes how many: none below {} bits, and more for a larger cofactor, chosen \
+                 to take about a quarter of the sieve's time on the machine they were timed on; the share differs on \
+                 another. The sieve's work is not modelled: unknown here. ECM's schedule then runs from its first level on \
                  such a cofactor only if the sieve finds no factor",
                 siqs::MIN_BITS,
-                siqs::MAX_BITS
+                siqs::MAX_BITS,
+                ECM_BEFORE_SIQS[0].0
             ));
         }
         let lv = levels(MODEL_LAST_B1);
@@ -657,24 +690,70 @@ mod tests {
     }
 
     // A cofactor of siqs::MIN_BITS to MAX_BITS bits goes to the quadratic
-    // sieve: its stage has unknown work and a memory bound, and an n in
-    // that range has no ECM milestones.
+    // sieve after the first curves of ECM's schedule.  The stages are in the
+    // pipeline's order: rho, those curves (a bound: the row of the largest
+    // such cofactor, and a smaller one gets fewer), the sieve (unknown work,
+    // a memory bound), then ECM's schedule.  A level's stage counts its
+    // prime table and its curves, and its condition gives the cofactors
+    // that get any of its curves.  An n in that range has no ECM milestones.
     #[test]
-    fn the_sieve_is_a_stage_of_unknown_work() {
-        for bits in [siqs::MIN_BITS, 160, siqs::MAX_BITS, 300, 1024] {
-            let e = factor_estimate(bits);
-            let phases: Vec<&str> = e.stages.iter().map(|s| s.phase).collect();
-            assert_eq!(&phases[..5], &["trial", "prp", "roots", "rho", "siqs"], "{}", bits);
-            assert!(phases[5..].iter().all(|&p| p == "ecm"));
-            let s = &e.stages[4];
-            assert!(s.units.is_none() && s.label == Label::Unknown, "{}", bits);
-            assert_eq!(s.memory, Some(siqs::memory_bound(bits.min(siqs::MAX_BITS))));
-            assert_eq!(e.ecm.is_empty(), bits <= siqs::MAX_BITS, "{}", bits);
-            assert!(e.stages[5].condition.as_ref().unwrap().contains("quadratic sieve"));
-            assert_eq!(s.condition.as_ref().unwrap().contains("ECM's first"), bits >= 180, "{}", bits);
-            assert!(e.notes.iter().any(|n| n.contains("not modelled")));
+    fn the_sieve_follows_the_first_ecm_curves() {
+        let sizes = [siqs::MIN_BITS, 130, 160, 180, 200, 229, 240, siqs::MAX_BITS, 300, 1024];
+        // the smallest cofactor that gets curves of each level
+        let from = [130u64, 180, 230];
+        for (i, &f) in from.iter().enumerate() {
+            assert!(ecm_before_siqs(f)[i] > 0 && ecm_before_siqs(f - 1)[i] == 0, "{}", f);
         }
-        assert!(factor_estimate(siqs::MIN_BITS - 1).stages.iter().all(|s| s.phase != "siqs"));
+        for bits in sizes {
+            let e = factor_estimate(bits);
+            let top = bits.min(siqs::MAX_BITS);
+            let before = ecm_before_siqs(top);
+            let n = before.iter().filter(|&&c| c > 0).count();
+            let phases: Vec<&str> = e.stages.iter().map(|s| s.phase).collect();
+            assert_eq!(&phases[..4], &["trial", "prp", "roots", "rho"], "{}", bits);
+            for (i, (s, (&(b1, _), &curves))) in e.stages[4..4 + n].iter().zip(SCHEDULE.iter().zip(&before)).enumerate() {
+                let b2 = fixed_b2(b1);
+                assert_eq!((s.phase, s.limbs), ("ecm", limbs(top)), "{}", bits);
+                let plural = if curves == 1 { "" } else { "s" };
+                assert_eq!(s.name, format!("ECM before the quadratic sieve, B1 = {}, B2 = {}: at most {} curve{}", b1, b2, curves, plural));
+                let curve = curve_cost(limbs(top), b1, b2).unwrap();
+                assert_eq!(s.units, Some(sieve_cost(b2 + STAGE2_D) + curve * curves as u128));
+                assert_eq!(s.label, Label::Bound);
+                let who = if i == 0 { "rho" } else { "rho and the earlier curves" };
+                assert_eq!(s.condition, Some(format!("if {} found no factor and the cofactor has {} to {} bits", who, from[i], siqs::MAX_BITS)));
+            }
+            let s = &e.stages[4 + n];
+            assert_eq!(s.phase, "siqs", "{}", bits);
+            assert!(s.units.is_none() && s.label == Label::Unknown, "{}", bits);
+            assert_eq!(s.memory, Some(siqs::memory_bound(top)));
+            let who = if n > 0 { "rho and any ECM curves before the sieve found no factor, and" } else { "rho found no factor and" };
+            assert_eq!(s.condition, Some(format!("if {} the cofactor has {} to {} bits", who, siqs::MIN_BITS, siqs::MAX_BITS)), "{}", bits);
+            assert!(phases[5 + n..].iter().all(|&p| p == "ecm"));
+            let after = &e.stages[5 + n];
+            assert!(after.name.starts_with("ECM level B1 = 2000") && after.condition.as_ref().unwrap().contains("the quadratic sieve has not split"));
+            assert_eq!(e.ecm.is_empty(), bits <= siqs::MAX_BITS, "{}", bits);
+            let note = format!("none below {} bits", ECM_BEFORE_SIQS[0].0);
+            assert!(e.notes.iter().any(|n| n.contains("not modelled") && n.contains(&note) && n.contains("about a quarter") && !n.contains("at most")));
+        }
+        // (the sizes above take rows with no curves, and with one, two and
+        // three levels)
+        let levels_of = |bits: u64| ecm_before_siqs(bits).iter().filter(|&&c| c > 0).count();
+        assert_eq!([sizes[0], sizes[1], sizes[3], sizes[6]].map(levels_of), [0, 1, 2, 3]);
+        // one curve of the first level, as a 130-bit n gets: the table is
+        // about a sixth of the stage
+        let one = &factor_estimate(130).stages[4];
+        assert!(one.name.ends_with("at most 1 curve"), "{}", one.name);
+        assert_eq!(sieve_cost(fixed_b2(SCHEDULE[0].0) + STAGE2_D), 454_815);
+        assert_eq!(one.units, Some(2_642_926));
+        // the curves' work never falls as the cofactor grows, level by
+        // level: the largest cofactor's stages bound a smaller one's
+        let work = |bits: u64| -> Vec<u128> {
+            SCHEDULE.iter().zip(ecm_before_siqs(bits)).map(|(&(b1, _), c)| curve_cost(limbs(bits), b1, fixed_b2(b1)).unwrap() * c as u128).collect()
+        };
+        for bits in siqs::MIN_BITS..siqs::MAX_BITS {
+            assert!(work(bits).iter().zip(work(bits + 1)).all(|(a, b)| *a <= b), "{}", bits);
+        }
+        assert!(factor_estimate(siqs::MIN_BITS - 1).stages.iter().all(|s| s.phase != "siqs" && !s.name.contains("sieve")));
         assert!(siqs::memory_bound(160) < siqs::memory_bound(250) && siqs::memory_bound(250) < 1 << 30);
     }
 
