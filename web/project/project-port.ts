@@ -624,10 +624,13 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       }
       used.ops++;
     },
-    async rm(p: string, _recursive: boolean, _empty = false) {
+    async rm(p: string, _recursive: boolean, empty = false) {
       mutating(p);
       await barrier(p, "removed");
       const e = await noFolder(p, "removed");
+      // (rmdir: a folder is never removed from Python (noFolder's EACCES), and a file at p now, one that replaced the
+      // folder since the caller looked, is not a folder to remove: ENOTDIR, the file kept, never trashed)
+      if (empty) throw refuse("ENOTDIR", p);
       if (o.cancelled?.()) throw refuse("EIO", p, "stopped");
       await ifStill(p, "removed", e, (v) => client.trash(proj(p), v));
       used.ops++;
