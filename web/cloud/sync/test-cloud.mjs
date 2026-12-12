@@ -84,9 +84,13 @@ try {
   const put = (who, bytes, name = sha(bytes), pid = push_id, extra = {}) => who("PUT", `volumes/${vid}/pushes/${pid}/objects/${name}`, { body: bytes, ...extra });
   ok((await put(A1, pack, sha(Buffer.from("other")))).status === 400, "a PUT whose bytes aren't its name: 400");
   // (a body longer or shorter than its declared length can't be sent by this client at all; the Worker's own count is
-  // FixedLengthStream's.  Over 64 MiB is refused from the header, before the body is read)
-  const big = await put(A1, pack, undefined, undefined, { headers: { "content-length": String(65 << 20) } }).catch(() => ({ status: "refused before the body went" }));
-  ok(big.status === 413 || big.status === "refused before the body went", "a PUT declaring over 64 MiB: 413: " + big.status);
+  // FixedLengthStream's.  The bound itself, with real bodies: 64 MiB is taken, one byte more is 413)
+  {
+    const at = Buffer.alloc(64 << 20, 0x41), over = Buffer.alloc((64 << 20) + 1, 0x41);
+    ok((await put(A1, at)).status === 200, "a PUT of exactly 64 MiB: 200");
+    const r413 = await put(A1, over);
+    ok(r413.status === 413, "a PUT of 64 MiB and one byte: 413: " + r413.status);
+  }
   const chunked = await h.fetchAt(h.url, `/api/cloud/v1/volumes/${vid}/pushes/${push_id}/objects/${sha(pack)}`, {
     method: "PUT", headers: { cookie: cA1, origin: h.url, authorization: "Bearer " + tA1 }, body: new ReadableStream({ start(c) { c.enqueue(pack); c.close(); } }), duplex: "half" });
   ok(chunked.status === 411, "a PUT with no length (chunked): 411: " + chunked.status);
@@ -96,7 +100,7 @@ try {
   ok((await A1("DELETE", `volumes/${vid}/pushes/${push_id}/objects/${sha(pack)}`)).status === 404, "no delete route");
 
   // ---- the commit: a stale base is 409 with HEAD; a commit naming what isn't staged fails, HEAD unchanged
-  const commit = (who, o) => who("POST", `volumes/${vid}/commit`, { json: { push_id, base_generation: 0, snapshot: sha(snap), index: [sha(idx)], locator: null, declared_bytes: 100, on_conflict: "reject", ...o } });
+  const commit = (who, o) => who("POST", `volumes/${vid}/commit`, { json: { push_id, base_generation: 0, snapshot: sha(snap), index: [sha(idx)], packs: [sha(pack)], locator: null, declared_bytes: 100, on_conflict: "reject", ...o } });
   r = await commit(A1, { base_generation: 3 });
   let j = await r.json();
   ok(r.status === 409 && j.head?.generation === 0, "a stale base: 409, HEAD as it is: " + JSON.stringify(j));
@@ -104,6 +108,20 @@ try {
   ok(r.status === 410, "a snapshot not staged (its staging expired): 410: " + r.status);
   ok((await (await A1("GET", `volumes/${vid}/head`)).json()).generation === 0, "…HEAD unchanged");
   ok((await commit(A2, {})).status === 410, "another device committing this device's push: 410");
+  r = await commit(A1, { packs: [sha(Buffer.from("a pack never staged"))] });
+  ok(r.status === 410, "a pack the commit names that isn't staged or stored (its staging lost): 410: " + r.status);
+  for (const [what, o] of [
+    ["the snapshot also an index file", { index: [sha(snap)] }],
+    ["the snapshot also a pack", { packs: [sha(snap)] }],
+    ["an index file also a pack", { packs: [sha(idx)] }],
+    ["a snapshot that isn't a string", { snapshot: [sha(snap)] }],
+    ["packs missing", { packs: undefined }],
+    ["a pack that isn't 64 hex", { packs: ["x"] }],
+  ]) {
+    r = await commit(A1, o);
+    ok(r.status === 400, `${what}: 400: ` + r.status);
+  }
+  ok((await (await A1("GET", `volumes/${vid}/head`)).json()).generation === 0, "…HEAD unchanged by all of them");
 
   // ---- another device's socket hears the commit
   ok((await h.enable(cA1)).status === 200, "(sync on for the account, so its sockets open)");
@@ -125,6 +143,16 @@ try {
   r = await A1("GET", `volumes/${vid}/objects/data/${sha(pack)}`, { headers: { range: "bytes=2-5" } });
   ok(r.status === 206 && (await r.text()) === pack.subarray(2, 6).toString() && r.headers.get("content-range") === `bytes 2-5/${pack.length}`, "a range read: 206, those bytes");
   ok((await A1("GET", `volumes/${vid}/objects/data/${sha(pack)}`, { headers: { range: "bytes=0-1,4-5" } })).status === 416, "two ranges: 416");
+  for (const range of [`bytes=${pack.length}-`, `bytes=${pack.length + 2}-${pack.length + 3}`, "bytes=-0"]) {
+    r = await A1("GET", `volumes/${vid}/objects/data/${sha(pack)}`, { headers: { range } });
+    ok(r.status === 416 && r.headers.get("content-range") === `bytes */${pack.length}`, `${range}, outside the object: 416, bytes */size: ` + r.status);
+  }
+  r = await A1("GET", `volumes/${vid}/objects/data/${sha(pack)}`, { headers: { range: "Bytes=0-1" } });
+  ok(r.status === 206 && (await r.text()) === pack.subarray(0, 2).toString(), "the unit's name in any case (Bytes=0-1): 206: " + r.status);
+  r = await A1("GET", `volumes/${vid}/objects/data/${sha(pack)}`, { headers: { range: `bytes=${pack.length - 1}-${pack.length + 50}` } });
+  ok(r.status === 206 && r.headers.get("content-range") === `bytes ${pack.length - 1}-${pack.length - 1}/${pack.length}`, "an end past the object: clamped to its last byte: 206");
+  r = await A1("GET", `volumes/${vid}/objects/data/${sha(pack)}`, { headers: { range: "bytes=-3" } });
+  ok(r.status === 206 && (await r.text()) === pack.subarray(-3).toString(), "a suffix range: its last bytes");
   ok((await put(A1, pack)).status === 410, "a PUT under a committed push: 410 (its lease ended with the commit)");
 
   // ---- the swap itself: a commit held just before it, HEAD moved under it (as a second writer would): 409, HEAD kept
@@ -146,6 +174,31 @@ try {
     ok(waiting && rh.status === 409 && jh.head?.generation === 7, "HEAD moved between the read and the swap: 409, HEAD as it now is: " + rh.status + " " + JSON.stringify(jh));
     // (put back as it was, for the rows after)
     await bucket.put(`v/${vid}/HEAD`, JSON.stringify(cur));
+  }
+
+  // ---- a lease that ends while its commit is held at the swap: 410, HEAD unchanged; a staged object lost between the
+  // listing and its check: 410, HEAD unchanged
+  {
+    const vol = await h.mf.getDurableObjectNamespace("SYNC_VOLUME", "sync");
+    const V = vol.get(vol.idFromName("vol:" + vid));
+    const bucket = await h.mf.getR2Bucket("CLOUD_BUCKET", "sync");
+    const held = async (gate, during) => {
+      const p = (await (await A1("POST", `volumes/${vid}/pushes`, { json: { base_generation: 1 } })).json()).push_id;
+      const sb = Buffer.from("snapshot held at " + gate);
+      ok((await put(A1, sb, undefined, p)).status === 200, "(staged)");
+      await V.testHold({ name: gate });
+      const c = commit(A1, { push_id: p, base_generation: 1, snapshot: sha(sb), index: [], packs: [] });
+      let waiting = false;
+      for (let i = 0; i < 200 && !waiting; i++) waiting = await V.testWaiting({ name: gate });
+      await during(p, sb);
+      await V.testOpen({ name: gate });
+      const r = await c;
+      return { waiting, status: r.status, generation: (await (await A1("GET", `volumes/${vid}/head`)).json()).generation };
+    };
+    let x = await held("swap", (p) => V.testEndLease({ push_id: p }));
+    ok(x.waiting && x.status === 410 && x.generation === 1, "the lease ended during the commit: 410, HEAD unchanged: " + JSON.stringify(x));
+    x = await held("listed", (p, sb) => bucket.delete(`up/${vid}/${p}/${sha(sb)}`));
+    ok(x.waiting && x.status === 410 && x.generation === 1, "a staged object gone after the listing: 410, HEAD unchanged: " + JSON.stringify(x));
   }
 
   // ---- the race: two pushes on generation 1, committed at once: one moves HEAD, the other is 409

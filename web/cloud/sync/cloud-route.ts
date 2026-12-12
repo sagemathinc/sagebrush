@@ -34,9 +34,10 @@ export const CLOUD = {
   tokenMs: 15 * 60_000,
 };
 const PREFIX = "/api/cloud/v1/";
-export interface CloudEnv extends VolumeEnv, ShareEnv {
+// (an intersection, as server.ts's Env: SyncEnv and ShareEnv each type SYNC_ACCOUNT by the calls they make)
+export type CloudEnv = VolumeEnv & ShareEnv & {
   SYNC_VOLUME?: Namespace<SyncVolume>;
-}
+};
 
 const HEADERS = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
 const json = (status: number, v: unknown) => new Response(JSON.stringify(v), { status, headers: { ...HEADERS, "content-type": "application/json" } });
@@ -104,25 +105,35 @@ export async function putStaged(bucket: CloudBucket, vid: string, push: string, 
 /** One canonical object's bytes (single Range at most), as an attachment, never as anything a browser renders. */
 async function getObject(bucket: CloudBucket, key: string, req: Request): Promise<Response> {
   const range = req.headers.get("range");
-  let r: { offset: number; length?: number } | { suffix: number } | undefined;
-  if (range !== null) {
-    const m = /^bytes=(\d{0,15})-(\d{0,15})$/.exec(range);
-    if (!m || (m[1] === "" && m[2] === "")) return no(416, "invalid", "one byte range, as bytes=a-b");
-    if (m[1] === "") r = { suffix: Number(m[2]) };
-    else {
-      const a = Number(m[1]);
-      if (m[2] !== "" && Number(m[2]) < a) return no(416, "invalid", "one byte range, as bytes=a-b");
-      r = m[2] === "" ? { offset: a } : { offset: a, length: Number(m[2]) - a + 1 };
-    }
-  }
-  const o = await bucket.get(key, r ? { range: r } : undefined);
-  if (!o) return no(404, "missing", "no such object");
   const headers: Record<string, string> = { ...HEADERS, "content-type": "application/octet-stream", "content-disposition": "attachment" };
-  if (!r) return new Response(o.body, { status: 200, headers: { ...headers, "content-length": String(o.size) } });
-  const off = "suffix" in r ? Math.max(0, o.size - r.suffix) : r.offset;
-  const end = "suffix" in r ? o.size - 1 : Math.min(o.size - 1, r.length === undefined ? o.size - 1 : r.offset + r.length - 1);
-  return new Response(o.body, { status: 206, headers: { ...headers, "content-range": `bytes ${off}-${end}/${o.size}`, "content-length": String(end - off + 1) } });
+  if (range === null) {
+    const o = await bucket.get(key);
+    if (!o) return no(404, "missing", "no such object");
+    return new Response(o.body, { status: 200, headers: { ...headers, "content-length": String(o.size) } });
+  }
+  // (one range, checked against the object's size before R2 reads it: R2 throws on a range it can't satisfy)
+  const m = /^bytes=(\d{0,15})-(\d{0,15})$/i.exec(range.trim());
+  if (!m || (m[1] === "" && m[2] === "")) return no(416, "invalid", "one byte range, as bytes=a-b");
+  const h = await bucket.head(key);
+  if (!h) return no(404, "missing", "no such object");
+  const size = h.size;
+  let off: number, end: number;
+  if (m[1] === "") {
+    const n = Number(m[2]);
+    if (n === 0 || size === 0) return unsatisfiable(size);
+    [off, end] = [Math.max(0, size - n), size - 1];
+  } else {
+    off = Number(m[1]);
+    end = m[2] === "" ? size - 1 : Math.min(size - 1, Number(m[2]));
+    if (m[2] !== "" && Number(m[2]) < off) return no(416, "invalid", "one byte range, as bytes=a-b");
+    if (off >= size) return unsatisfiable(size);
+  }
+  const o = await bucket.get(key, { range: { offset: off, length: end - off + 1 } });
+  if (!o) return no(404, "missing", "no such object");
+  return new Response(o.body, { status: 206, headers: { ...headers, "content-range": `bytes ${off}-${end}/${size}`, "content-length": String(end - off + 1) } });
 }
+const unsatisfiable = (size: number) =>
+  new Response(JSON.stringify({ error: { code: "invalid", message: "the range is outside the object" } }), { status: 416, headers: { ...HEADERS, "content-type": "application/json", "content-range": `bytes */${size}` } });
 
 async function body(req: Request): Promise<Record<string, unknown> | null> {
   const cl = Number(req.headers.get("content-length") ?? "0");
@@ -214,7 +225,7 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
     const b = await body(req);
     if (!b) return no(400, "invalid", "a JSON body");
     return fromVol(
-      await vol(vid).commit({ owner, device: member.device, push_id: b.push_id as string, base_generation: b.base_generation as number, snapshot: b.snapshot as string, index: b.index as string[], locator: b.locator, declared_bytes: b.declared_bytes as number, on_conflict: b.on_conflict as string | undefined }),
+      await vol(vid).commit({ owner, device: member.device, push_id: b.push_id as string, base_generation: b.base_generation as number, snapshot: b.snapshot as string, index: b.index as string[], packs: b.packs as string[], locator: b.locator, declared_bytes: b.declared_bytes as number, on_conflict: b.on_conflict as string | undefined }),
       (v) => json(200, v),
     );
   }
