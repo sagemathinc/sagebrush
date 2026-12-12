@@ -1,17 +1,17 @@
 {
  "engine/mp/src/linalg.rs :: mpf_sum :: if delta.add_i64(-x.bc).gt_i64(max_extra) { #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound, an algorithm choice or mpmath's own summation bound: refuses nothing"
  },
  "engine/mp/src/linalg.rs :: mpf_sum :: if delta.gt_i64(max_extra) && (man.is_zero() || delta.add_i64(-(man.bits() as i64)).gt_i64(max_extra)) { #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound, an algorithm choice or mpmath's own summation bound: refuses nothing"
  },
  "engine/mp/src/linalg.rs :: mpf_sum :: let max_extra = if prec == 0 { 1_000_000 } else { 2 * prec as i64 }; #0": {
   "class": "none",
-  "owner": "mpmath core (@sagebrush-sage2)",
+  "owner": "mpmath core",
   "reason": "a test, a cache's size bound, an algorithm choice or mpmath's own summation bound: refuses nothing"
  }
 }
