@@ -102,8 +102,10 @@ export async function devtoolsPort(profile, ms = CHROME_START_MS, { child } = {}
   const t = Date.now();
   for (;;) {
     try {
-      const port = Number(readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]);
-      if (port > 0) return port;
+      // (only a complete first line: Chrome may be writing the file, and "12" of "12345" is a port too)
+      const line = /^(\d{1,5})\r?\n/.exec(readFileSync(join(profile, "DevToolsActivePort"), "utf8"));
+      const port = line ? Number(line[1]) : 0;
+      if (port > 0 && port < 65536) return port;
     } catch {}
     if (watch?.error) throw new Error(`Chrome couldn't start (${watch.error.code ?? watch.error.message}) (${profile}: ${listProfile(profile)})${stderrText(watch)}`);
     if (child && (child.exitCode !== null || child.signalCode !== null)) {
@@ -113,6 +115,30 @@ export async function devtoolsPort(profile, ms = CHROME_START_MS, { child } = {}
     }
     if (Date.now() - t > ms) throw new Error(`devtoolsPort(Chrome DevTools port) timed out after ${(Date.now() - t) / 1000} s; Chrome did not say its DevTools port within ${ms / 1000} s (${profile}: ${listProfile(profile)})${stderrText(watch)}`);
     await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
+/** Chrome's DevTools targets (/json) on `port`, asked again until it answers with a page target or `ms` passes: the
+ * port file can be there before the listener takes connections, so a first refusal isn't Chrome's answer.
+ * @param {number} port
+ * @param {number} [ms]
+ * @returns {Promise<any[]>} */
+export async function devtoolsTargets(port, ms = 30_000) {
+  const t = Date.now();
+  let last = null;
+  for (;;) {
+    try {
+      const r = await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(Math.max(500, Math.min(5000, ms - (Date.now() - t)))) });
+      if (r.ok) {
+        const targets = await r.json();
+        if (Array.isArray(targets) && targets.some((x) => x?.type === "page" && x.webSocketDebuggerUrl)) return targets;
+        last = new Error(`no page target yet (${Array.isArray(targets) ? targets.length : "?"} targets)`);
+      } else last = new Error(`HTTP ${r.status}`);
+    } catch (e) {
+      last = e;
+    }
+    if (Date.now() - t > ms) throw new Error(`devtoolsTargets: Chrome's DevTools on port ${port} didn't list a page within ${ms / 1000} s: ${last?.message ?? last}`);
+    await new Promise((r) => setTimeout(r, 100));
   }
 }
 

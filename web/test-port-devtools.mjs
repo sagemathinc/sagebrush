@@ -8,7 +8,8 @@ import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CHROME_START_MS, CHROME_STDERR_TAIL, PROFILE_LIST_MAX, devtoolsPort, startChrome } from "./test-port.mjs";
+import { createServer } from "node:http";
+import { CHROME_START_MS, CHROME_STDERR_TAIL, PROFILE_LIST_MAX, devtoolsPort, devtoolsTargets, freePort, startChrome } from "./test-port.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "sb-devtools-port-"));
 let failed = 0, passed = 0;
@@ -216,6 +217,29 @@ try {
     const r = await failure(devtoolsPort(profile, 30_000, { child }));
     check(r.port === 43210, "a Chrome that says its port gives it", r);
     child.kill("SIGKILL");
+  }
+  // (8) a port file still being written (#13411): its first line read only once complete, "43" of "43213" never taken
+  {
+    const { child, profile } = fake("half", `import { mkdirSync, writeFileSync } from "node:fs"; mkdirSync(process.argv[2]); const f = process.argv[2] + "/DevToolsActivePort"; writeFileSync(f, "43"); setTimeout(() => writeFileSync(f, "43213\\n/devtools/browser/x\\n"), 400); setTimeout(() => {}, 60_000);`);
+    const r = await failure(devtoolsPort(profile, 30_000, { child }));
+    check(r.port === 43213, "a port file still being written gives the whole port, never the part written so far", r);
+    child.kill("SIGKILL");
+  }
+  // (9) a DevTools listener not up yet (#13411): devtoolsTargets asks again until it answers, and says why it gave up
+  {
+    const port = await freePort();
+    let server = null;
+    const late = setTimeout(() => {
+      server = createServer((req, res) => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify([{ type: "page", webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/page/x` }])); }).listen(port, "127.0.0.1");
+    }, 600);
+    const t = Date.now();
+    const targets = await devtoolsTargets(port, 20_000).catch((e) => e);
+    check(Array.isArray(targets) && targets[0]?.type === "page" && Date.now() - t >= 500, "a listener that comes up late is asked again until it lists a page", Array.isArray(targets) ? targets : String(targets));
+    clearTimeout(late);
+    server?.close();
+    const none = await freePort();
+    const r = await devtoolsTargets(none, 800).then(() => null, (e) => String(e?.message ?? e));
+    check(/didn't list a page within 0\.8 s/.test(r ?? ""), "a listener that never comes up fails within the bound, in words", r);
   }
 } finally {
   rmSync(dir, { recursive: true, force: true });
