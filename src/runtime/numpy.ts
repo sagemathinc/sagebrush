@@ -2171,14 +2171,14 @@ function cmaxmin(isMax: boolean, skip: boolean): CBin {
     return bBetter ? [br, bi] : [ar, ai];
   };
 }
-const BIN: Record<string, { f: Bin; c?: CBin; c32?: CBin; out?: "bool" | "float"; int?: Bin; noBool?: boolean }> = Obj.table({
+const BIN: Record<string, { f: Bin; c?: CBin; c32?: CBin; c32s?: CBin; out?: "bool" | "float"; int?: Bin; noBool?: boolean }> = Obj.table({
   add: { f: (x, y) => x + y, c: (a, b, c, d) => [a + c, b + d] },
   subtract: { f: (x, y) => x - y, c: (a, b, c, d) => [a - c, b - d], noBool: true },
-  multiply: { f: (x, y) => x * y, c: (a, b, c, d) => [a * c - b * d, a * d + b * c], c32: (a, b, c, d) => cmul32(a, b, c, d) },
+  multiply: { f: (x, y) => x * y, c: (a, b, c, d) => [a * c - b * d, a * d + b * c], c32: cmul32fma, c32s: cmul32 },
   true_divide: { f: (x, y) => x / y, out: "float", c: cdiv, c32: cdiv32 },
   floor_divide: { f: (x, y) => fdivmod(x, y)[0], int: (x, y) => (y === 0 ? 0 : Math.floor(x / y)) },
   remainder: { f: (x, y) => fdivmod(x, y)[1], int: (x, y) => (y === 0 ? 0 : x - Math.floor(x / y) * y) },
-  power: { f: glibcPow, c: cpow, c32: cpow32, int: ipow },
+  power: { f: glibcPow, c: cpow, c32: cpow32, c32s: cpow32s, int: ipow },
   maximum: { f: (x, y) => (x !== x || y !== y ? NaN : Math.max(x, y)), c: cmaxmin(true, false) },
   minimum: { f: (x, y) => (x !== x || y !== y ? NaN : Math.min(x, y)), c: cmaxmin(false, false) },
   fmax: { f: (x, y) => (x !== x ? y : y !== y ? x : Math.max(x, y)), c: cmaxmin(true, true) },
@@ -2233,11 +2233,20 @@ function cdiv32(a: number, b: number, c: number, d: number): [number, number] {
 }
 // NumPy's cmul: the product as written, no fused multiply-add
 const cmul = (ar: number, ai: number, br: number, bi: number): [number, number] => [ar * br - ai * bi, ar * bi + ai * br];
-// cmul for complex64: each product, sum and difference rounded to float32, as NumPy's single-precision loop
+// cmul for complex64: each product, sum and difference rounded to float32, as NumPy's scalar single-precision
+// code (npy_cpowf's products)
 function cmul32(ar: number, ai: number, br: number, bi: number): [number, number] {
   const f = Math.fround;
   ar = f(ar), ai = f(ai), br = f(br), bi = f(bi);
   return [f(f(ar * br) - f(ai * bi)), f(f(ar * bi) + f(ai * br))];
+}
+// cmul for complex64 arrays: NumPy's single-precision multiply loop (and square, and power 2) on hosts with fused
+// multiply-add (its reference build, x86-64 v3): re = fma(ar, br, -round(ai bi)), im = fma(ar, bi, round(ai br)),
+// each rounded once (fma32, below)
+function cmul32fma(ar: number, ai: number, br: number, bi: number): [number, number] {
+  const f = Math.fround;
+  ar = f(ar), ai = f(ai), br = f(br), bi = f(bi);
+  return [fma32(ar, br, -f(ai * bi)), fma32(ar, bi, f(ai * br))];
 }
 // a ** b as NumPy's npy_cpow (npymath/npy_math_complex.c.src): 0 ** b is 0
 // for b with a positive real part, else NaN; an integer exponent below 100
@@ -2249,10 +2258,14 @@ function cpow(a: number, b: number, c: number, d: number): [number, number] {
 }
 // cpow for complex64: the products and the quotient each step rounded to float32, as NumPy's single-precision
 // npy_cpowf; other exponents (the C library's cpowf, not ported) as cpow's, rounded once
-function cpow32(a: number, b: number, c: number, d: number): [number, number] {
+function cpow32s(a: number, b: number, c: number, d: number): [number, number] {
   const f = Math.fround;
   const [r, i] = cpowWith(f(a), f(b), f(c), f(d), cmul32, cdiv32);
   return [f(r), f(i)];
+}
+// (an array's power 2 is NumPy's square: its multiply loop, fused)
+function cpow32(a: number, b: number, c: number, d: number): [number, number] {
+  return c === 2 && d === 0 ? cmul32fma(a, b, a, b) : cpow32s(a, b, c, d);
 }
 function cpowWith(a: number, b: number, c: number, d: number, cmul: CBin, cdiv: CBin): [number, number] {
   if (c === 0 && d === 0) return [1, 0];
@@ -2553,8 +2566,9 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   const ad = a.data, bd = b.data, od = res.data, ost = res.strides, oo = res.offset;
   const contigOut = res.isC() && oo === 0;
   if (ct.cplx) {
-    // (complex64's own kernel where it has one: each step rounded to float32, as NumPy's single-precision loop)
-    const fc = (ct === D.complex64 && spec.c32) || spec.c;
+    // (complex64's own kernel where it has one, as NumPy's single-precision loop; two scalars, NumPy's scalar
+    // arithmetic: each step rounded to float32, no fused multiply-add)
+    const fc = (ct === D.complex64 && ((shape.length === 0 && spec.c32s) || spec.c32)) || spec.c;
     if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
     const ac = a.dt.cplx, bc = b.dt.cplx;
     loop2(shape, sa, a.offset, sb, b.offset, (p, q, k) => {
@@ -2621,7 +2635,7 @@ const UN: Record<string, { f: Un; c?: CUn; c32?: CUn; float?: boolean; keepInt?:
   sign: { f: (x) => (x !== x ? NaN : x > 0 ? 1 : x < 0 ? -1 : 0), keepInt: true },
   // (complex: NumPy's loop as written, a a - b b and a b + b a; on hardware
   // with fused multiply-add NumPy's SIMD loop fuses them, in the last bit)
-  square: { f: (x) => x * x, c: (a, b) => [a * a - b * b, a * b + b * a], keepInt: true },
+  square: { f: (x) => x * x, c: (a, b) => [a * a - b * b, a * b + b * a], c32: (a, b) => cmul32fma(a, b, a, b), keepInt: true },
   sqrt: { f: Math.sqrt, c: csqrt, float: true },
   cbrt: { f: FD.cbrt, float: true },
   // (a real argument keeps its zero imaginary part: exp(inf+0j) = inf+0j)

@@ -3,8 +3,9 @@
 # the reciprocal loop, each step rounded to float32, not computed in float64 and rounded once; the parts of
 # np.complex64(z) rounded to float32; and repr and str in float32's shortest digits (np.complex64(21) / 7 is
 # 3.0000002+0j). The bytes of each result, compared with CPython's NumPy (test/numpy-complex64-ops.test.ts).
-# Not here: z ** 2 and the array product z * w (NumPy's square and complex64 multiply loops fuse multiply-adds on
-# hardware that has them; the scalar product, here, does not).
+# The array product z * w, z ** 2 and np.square are NumPy's multiply loop on its reference build (x86-64 v3, the
+# oracle's): re = fma(ar, br, -round(ai bi)), im = fma(ar, bi, round(ai br)), each rounded once; the scalar
+# product, and the products inside z ** 3 and higher powers, are rounded at each step.
 import hashlib
 import numpy as np
 
@@ -27,10 +28,20 @@ digest("z ** 3", z ** 3)
 digest("z ** -3", z ** -3)
 digest("z ** 5", z ** 5)
 digest("reciprocal", np.reciprocal(z))
+digest("z * w", z * w)
+digest("z * z", z * z)
+digest("z ** 2", z ** 2)
+digest("np.square", np.square(z))
+# a product whose real part float32 products would cancel to 0 (4097^2 is not a float32), and one past float32's
+# range in a product but not in the result
+digest("fused", np.array([4097 + 4096j, 2.0 ** 64 + 2.0 ** 63 * 1j, 3e19 + 1e19j], np.complex64) * np.array([4097 + 4098j, 2.0 ** 64 + 2.0 ** 63 * 1j, 1e19 - 3e19j], np.complex64))
+print([repr(x) for x in np.array([4097 + 4096j], np.complex64) * np.array([4097 + 4098j], np.complex64)])
 # the scalars, one at a time
 digest("scalar z / w", [z[i] / w[i] for i in range(200)])
 digest("scalar z / 7.0", [z[i] / 7.0 for i in range(200)])
 digest("scalar z * w", [z[i] * w[i] for i in range(200)])
+digest("scalar z * z", [z[i] * z[i] for i in range(200)])
+digest("scalar z ** 2", [z[i] ** 2 for i in range(200)])
 print(repr(np.complex64(21) / 7), str(np.complex64(21) / 7), repr(np.complex64(3) / np.complex64(7)))
 # construction rounds each part to float32; repr and str in float32's shortest digits
 for v in [1.1 + 2.2j, 3, 0, -0.0, 2j, -2j, complex(-0.0, 1), 1e20 + 1e-20j, 1e-5 + 3.5j, -1.5 - 2.5j, 0.1 + 0.2j,
