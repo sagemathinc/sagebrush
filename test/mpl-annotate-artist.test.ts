@@ -259,3 +259,39 @@ for xy, ha, va, rot, want in cases:
     print(rot, ha, va, all(abs(g - w) <= 2 for g, w in zip(got, want)))`]);
   assert.equal(out, "45 right center True\n270 left baseline True\n60 center bottom True\n");
 });
+
+test("a turned, boxed MULTILINE label keeps its lines' alignment (each line placed by ha), the block about its box's center (PNG)", () => {
+  // (Matplotlib 3.11.1, 4 x 4 in at 100 dpi, edge off: the lettering's rows and columns, then each line's span along
+  // the text: 90 default and ha=left both lines from row 203 up ("Q1" rows 186-203), 90 ha=right both from row 115 down
+  // ("Q1" rows 115-133), 10 ha=left "Q1" columns 204-223 under "Sales growth" 201-289, 10 ha=right rows 158-188,
+  // columns 106-197; a block drawn centered put "Q1" at the middle of the first line, about 35 px off)
+  const out = run(["-c", fig + `import io
+import numpy as np
+cases = [({}, 90, (115, 203, 201, 230), [(115, 203), (186, 203)]), ({"ha": "left"}, 90, (115, 203, 201, 230), [(115, 203), (186, 203)]),
+         ({"ha": "right"}, 90, (115, 203, 167, 197), [(115, 203), (115, 133)]), ({"ha": "left"}, 10, (158, 200, 201, 289), [(201, 289), (204, 223)]),
+         ({"ha": "right"}, 10, (158, 188, 106, 197), None)]
+for kw, rot, want, lines in cases:
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    ax = f.add_axes([.125, .125, .75, .75])
+    ax.annotate("Sales growth\\nQ1", (.5, .5), xycoords="axes fraction", rotation=rot, bbox=dict(facecolor="red", edgecolor="none"), **kw)
+    b = io.BytesIO()
+    f.savefig(b, format="png", dpi=100)
+    b.seek(0)
+    im = plt.imread(b)[..., :3]
+    dark = im.sum(axis=2) < 0.9
+    dark[:, :55] = False
+    dark[:, 345:] = False
+    dark[:55, :] = False
+    dark[345:, :] = False
+    r, c = np.nonzero(dark)
+    got = (int(r.min()), int(r.max()), int(c.min()), int(c.max()))
+    ok = all(abs(g - w) <= 2 for g, w in zip(got, want))
+    if lines:
+        along, other = (c, r) if rot == 90 else (r, c)
+        vals = np.unique(along)
+        cut = vals[np.nonzero(np.diff(vals) > 2)[0][0]]
+        spans = [(other[along <= cut].min(), other[along <= cut].max()), (other[along > cut].min(), other[along > cut].max())]
+        ok = ok and all(abs(int(g) - w) <= 2 for s, t in zip(spans, lines) for g, w in zip(s, t))
+    print(kw.get("ha", "default"), rot, ok)`]);
+  assert.equal(out, "default 90 True\nleft 90 True\nright 90 True\nleft 10 True\nright 10 True\n");
+});

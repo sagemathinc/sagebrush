@@ -267,19 +267,26 @@ def annotation_svg(t, P, p):
             ' rx="%s"' % _fmt(b["rounding"]) if b["style"] == "round" else "", _paint_svg(b, True),
             ' transform="rotate(%s %s %s)"' % (_fmt(-rot), _fmt(centre[0]), _fmt(centre[1])) if rot else ""))
     if rot % 360:
-        # (a turned label drawn about the turned text's center, centered there, as its box: matplotlib turns the text,
-        # then aligns the turned box by ha and va, so the text and its box share that center)
-        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-        keep = {k: o.get(k) for k in ("horizontal_alignment", "vertical_alignment")}
-        o["horizontal_alignment"] = o["vertical_alignment"] = "center"
+        # (a turned label drawn with its own alignment (each line placed by ha, as matplotlib's multialignment), the
+        # whole block moved so that its center is the turned text's center, where its box is: matplotlib turns the
+        # text, then aligns the turned box by ha and va. Drawn at q and turned about q, the block's center is q plus
+        # the upright center's offset from the anchor, turned; so q is the anchor moved by the difference)
+        # (vertically the block is drawn centered: a single line's bottom would be drawn at its baseline)
+        keep = o.get("vertical_alignment")
+        o["vertical_alignment"] = "center"
         try:
-            out.append(t._svg_at(P, (cx, cy)))
+            u0, v0, u1, v1 = _measured_extent(t, p, upright=True)
+            ox, oy = (u0 + u1) / 2 - p[0], (v0 + v1) / 2 - p[1]
+            th = math.radians(-rot)
+            c, sn = math.cos(th), math.sin(th)
+            drawn = (p[0] + c * ox - sn * oy, p[1] + sn * ox + c * oy)
+            cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+            out.append(t._svg_at(P, (p[0] + cx - drawn[0], p[1] + cy - drawn[1])))
         finally:
-            for k, v in keep.items():
-                if v is None:
-                    o.pop(k, None)
-                else:
-                    o[k] = v
+            if keep is None:
+                o.pop("vertical_alignment", None)
+            else:
+                o["vertical_alignment"] = keep
     else:
         out.append(t._svg_at(P, p))
     if o.get("clip_axes"):
