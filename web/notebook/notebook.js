@@ -1000,8 +1000,8 @@ export function createNotebook(root, opts = {}) {
     const set = (v) => { it.values[c.name] = v; changed(it); };
     it.values[c.name] = c.value;
     if (c.kind === "text") return form.appendChild(h("div", "note", { textContent: c.value }));
-    // (shown only, never a value of the page's: a progress bar, HTML)
-    if (c.kind === "progress" || c.kind === "html") {
+    // (shown only, never a value of the page's: a progress bar, HTML, an image, a check mark)
+    if (c.kind === "progress" || c.kind === "html" || c.kind === "media" || c.kind === "valid") {
       delete it.values[c.name];
       form.appendChild(h("label", "", { textContent: c.label ?? "" }));
       const v = form.appendChild(h("div", "v"));
@@ -1010,6 +1010,30 @@ export function createNotebook(root, opts = {}) {
         const d = v.appendChild(h("div", "html"));
         if (it.remote) d.textContent = String(c.value ?? "");
         else d.innerHTML = safeHtml(String(c.value ?? ""), { remote: false, pixels: null });
+        return;
+      }
+      if (c.kind === "valid") {
+        const ok = !!c.value, m = v.appendChild(h("span", "valid" + (ok ? " ok" : " bad"), { textContent: ok ? "✓" : "✗ " + String(c.readout ?? "") }));
+        m.setAttribute("role", "status");
+        if (ok) m.setAttribute("aria-label", "Valid");
+        return;
+      }
+      if (c.kind === "media") {
+        // (an image, a video or a sound, given as base64 in one of the formats a browser shows; any other is not drawn)
+        const kinds = { img: ["image", /^(png|jpeg|gif|webp|svg\+xml|bmp)$/], video: ["video", /^(mp4|webm|ogg)$/], audio: ["audio", /^(mpeg|wav|ogg|webm)$/] };
+        const k = kinds[c.tag], data = String(c.value ?? "");
+        if (!k || !k[1].test(String(c.format)) || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) return void v.appendChild(h("span", "note", { textContent: "(media in a format not shown)" }));
+        const m = v.appendChild(h(c.tag, "media", { src: `data:${k[0]}/${c.format};base64,${data}` }));
+        const size = (x) => (/^\d{1,5}(px|%)?$/.test(String(x)) ? (/^\d+$/.test(String(x)) ? x + "px" : String(x)) : "");
+        if (size(c.width)) m.style.width = size(c.width);
+        if (size(c.height)) m.style.height = size(c.height);
+        if (c.tag === "img") m.alt = String(c.label || "image");
+        else {
+          m.controls = c.controls !== false;
+          m.loop = !!c.loop;
+          // (a browser starts a video by itself only muted)
+          if (c.autoplay) { m.muted = c.tag === "video"; m.autoplay = true; }
+        }
         return;
       }
       const lo = Number(c.min) || 0, hi = Number(c.max), x = Number(c.value) || 0;
@@ -1028,7 +1052,8 @@ export function createNotebook(root, opts = {}) {
     form.appendChild(h("label", "", { htmlFor: id, textContent: c.label }));
     const v = form.appendChild(h("div", "v"));
     if (c.kind === "slider" || c.kind === "range") {
-      const fmt = (x) => (c.labels ? c.labels[x] : c.ints ? String(Math.round(x)) : String(+(+x).toPrecision(6)));
+      // (a log slider moves its exponent, and shows base to it)
+      const fmt = (x) => (c.labels ? c.labels[x] : c.base ? String(+(Number(c.base) ** +x).toPrecision(4)) : c.ints ? String(Math.round(x)) : String(+(+x).toPrecision(6)));
       const one = (val, suffix) => {
         const inp = h("input", "", { type: "range", id: id + suffix, min: c.min, max: c.max, step: c.step, value: val });
         inp.setAttribute("aria-valuetext", fmt(val));
@@ -1077,8 +1102,27 @@ export function createNotebook(root, opts = {}) {
       });
       const press = (i) => buttons.forEach((b, j) => b.setAttribute("aria-pressed", String(i === j)));
       it.setters[c.name] = (i) => { press(+i); it.values[c.name] = +i; };
+    } else if (c.kind === "selector" && c.radio) {
+      const group = v.appendChild(h("div", "radios", { id }));
+      group.setAttribute("role", "radiogroup");
+      group.setAttribute("aria-label", c.label);
+      const radios = c.options.map((o, i) => {
+        const l = group.appendChild(h("label", ""));
+        const r = l.appendChild(h("input", "", { type: "radio", name: id, value: i, checked: i === c.value }));
+        l.append(String(o));
+        r.onchange = () => { if (r.checked) set(i); };
+        return r;
+      });
+      it.setters[c.name] = (i) => { radios.forEach((r, j) => { r.checked = j === +i; }); it.values[c.name] = +i; };
+    } else if (c.kind === "multi") {
+      const sel = v.appendChild(h("select", "", { id, multiple: true, size: Math.max(1, Math.min(20, +c.rows || 5)) }));
+      const chosen = new Set((c.value ?? []).map(Number));
+      c.options.forEach((o, i) => sel.add(new Option(o, i, false, chosen.has(i))));
+      sel.onchange = () => set([...sel.selectedOptions].map((o) => +o.value));
+      it.setters[c.name] = (x) => { const on = new Set((x ?? []).map(Number)); for (const o of sel.options) o.selected = on.has(+o.value); it.values[c.name] = [...on]; };
     } else if (c.kind === "selector") {
       const sel = v.appendChild(h("select", "", { id }));
+      if (c.rows) sel.size = Math.max(2, Math.min(20, +c.rows));
       c.options.forEach((o, i) => sel.add(new Option(o, i, false, i === c.value)));
       sel.onchange = () => set(+sel.value);
       it.setters[c.name] = (i) => { sel.value = i; it.values[c.name] = +i; };
@@ -1087,6 +1131,134 @@ export function createNotebook(root, opts = {}) {
       const b = v.appendChild(h("button", "", { id, textContent: c.text }));
       b.onclick = () => set((it.values[c.name] ?? 0) + 1);
       it.setters[c.name] = (x) => { it.values[c.name] = +x; };
+    } else if (c.kind === "toggle") {
+      const b = v.appendChild(h("button", "toggle" + (/^(primary|success|info|warning|danger)$/.test(c.button_style) ? " " + c.button_style : ""), { id, textContent: c.text || c.label || "" }));
+      if (c.tooltip) b.title = String(c.tooltip);
+      let on = !!c.value;
+      const draw = () => b.setAttribute("aria-pressed", String(on));
+      draw();
+      b.onclick = () => { on = !on; draw(); set(on); };
+      it.setters[c.name] = (x) => { on = !!x; draw(); it.values[c.name] = on; };
+    } else if (c.kind === "play") {
+      // (ipywidgets' Play: counts from min to max by step every interval ms, each value run before the next is taken)
+      const lo = +c.min, hi = +c.max, by = Math.max(1, Math.abs(+c.step) || 1), every = Math.max(10, +c.interval || 100);
+      const playBtn = v.appendChild(h("button", "play", { id, textContent: "▶" }));
+      const stopBtn = v.appendChild(h("button", "play", { textContent: "■" }));
+      const repBtn = v.appendChild(h("button", "play", { textContent: "↻" }));
+      stopBtn.setAttribute("aria-label", `Stop ${c.label}`);
+      repBtn.setAttribute("aria-label", `Repeat ${c.label}`);
+      const show = v.appendChild(document.createElement("output"));
+      let x = +c.value, playing = false, repeat = !!c.repeat;
+      const draw = () => { show.textContent = String(x); repBtn.setAttribute("aria-pressed", String(repeat)); };
+      const label = () => { playBtn.textContent = playing ? "❚❚" : "▶"; playBtn.setAttribute("aria-label", `${playing ? "Pause" : "Play"} ${c.label}`); };
+      const halt = () => { playing = false; label(); };
+      const step = () => {
+        if (!playing || !playBtn.isConnected || it.gen !== generation()) return halt();
+        let n = x + by;
+        if (n > hi) { if (!repeat) return halt(); n = lo; }
+        x = n;
+        draw();
+        const t0 = performance.now();
+        it.waiters.push(() => setTimeout(step, Math.max(0, every - (performance.now() - t0))));
+        set(x);
+      };
+      playBtn.onclick = () => {
+        if (playing) return halt();
+        playing = true;
+        label();
+        if (x >= hi) { x = lo; draw(); const t0 = performance.now(); it.waiters.push(() => setTimeout(step, Math.max(0, every - (performance.now() - t0)))); return set(x); }
+        step();
+      };
+      stopBtn.onclick = () => { halt(); x = lo; draw(); set(x); };
+      repBtn.onclick = () => { repeat = !repeat; draw(); };
+      draw();
+      label();
+      it.setters[c.name] = (y) => { x = +y; draw(); it.values[c.name] = x; };
+    } else if (c.kind === "date") {
+      // (a date, a time or both: ISO text; with tz, the page's own offset added, as ipywidgets' DatetimePicker is aware)
+      const type = ["date", "time", "datetime-local"].includes(c.type) ? c.type : "date";
+      const pad = (n) => String(n).padStart(2, "0");
+      const local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+      const shown = (x) => { if (!x || !c.tz) return String(x ?? "").replace(/\.\d+$/, ""); const d = new Date(String(x)); return isNaN(d) ? "" : local(d); };
+      const sent = (x) => {
+        if (!x || !c.tz) return x;
+        const d = new Date(x), off = -d.getTimezoneOffset(), a = Math.abs(off);
+        return isNaN(d) ? "" : `${local(d)}${off < 0 ? "-" : "+"}${pad(Math.floor(a / 60))}:${pad(a % 60)}`;
+      };
+      const inp = v.appendChild(h("input", "", { type, id, value: shown(c.value) }));
+      if (type !== "date") inp.step = "1";
+      if (c.min) inp.min = shown(c.min);
+      if (c.max) inp.max = shown(c.max);
+      it.values[c.name] = c.value ?? "";
+      inp.onchange = () => set(sent(inp.value));
+      it.setters[c.name] = (x) => { inp.value = shown(x); it.values[c.name] = x ?? ""; };
+    } else if (c.kind === "upload") {
+      // (files chosen here are read and sent to the kernel, at most 10 MB together; none is sent to any server)
+      const inp = h("input", "", { type: "file", id, multiple: !!c.multiple, accept: String(c.accept ?? "") });
+      inp.hidden = true;
+      const b = v.appendChild(h("button", "upload", { textContent: `${c.text || "Upload"} (${+c.count || 0})` }));
+      v.appendChild(inp);
+      const note = v.appendChild(h("span", "note"));
+      b.onclick = () => inp.click();
+      const b64 = (buf) => { const u = new Uint8Array(buf); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+      inp.onchange = async () => {
+        const files = [...inp.files];
+        const total = files.reduce((n, f) => n + f.size, 0);
+        if (total > 10 * 1024 * 1024) { note.textContent = "At most 10 MB of files together"; inp.value = ""; return; }
+        note.textContent = "";
+        const value = [];
+        for (const f of files) value.push({ name: f.name, type: f.type, size: f.size, last_modified: f.lastModified, content: b64(await f.arrayBuffer()) });
+        b.textContent = `${c.text || "Upload"} (${value.length})`;
+        inp.value = "";
+        set(value);
+      };
+      it.setters[c.name] = (x) => { it.values[c.name] = x; };
+    } else if (c.kind === "tags") {
+      // (TagsInput and its kinds: the tags, each removed with its ×, added by typing one and Enter)
+      const box = v.appendChild(h("div", "tags"));
+      box.setAttribute("role", "group");
+      box.setAttribute("aria-label", c.label);
+      const allowed = Array.isArray(c.allowed) ? c.allowed.map(String) : [];
+      let tags = Array.isArray(c.value) ? [...c.value] : [];
+      const inp = h("input", "", { type: c.type === "color" ? "color" : "text", id, placeholder: c.type === "color" ? "" : "add…", spellcheck: false });
+      const addBtn = c.type === "color" ? h("button", "play", { textContent: "+" }) : null;
+      if (addBtn) addBtn.setAttribute("aria-label", `Add to ${c.label}`);
+      if (allowed.length) {
+        const list = h("datalist", "", { id: id + "l" });
+        for (const t of allowed) list.appendChild(h("option", "", { value: t }));
+        v.appendChild(list);
+        inp.setAttribute("list", id + "l");
+      }
+      const draw = () => {
+        box.replaceChildren();
+        tags.forEach((t, i) => {
+          const chip = box.appendChild(h("span", "tag"));
+          if (c.type === "color" && /^#[0-9a-fA-F]{3,8}$|^[a-zA-Z]{3,20}$/.test(String(t))) chip.appendChild(h("span", "swatch")).style.background = String(t);
+          chip.append(String(t));
+          const x = chip.appendChild(h("button", "", { textContent: "×" }));
+          x.setAttribute("aria-label", `Remove ${t}`);
+          x.onclick = () => { tags.splice(i, 1); draw(); set([...tags]); };
+        });
+        box.appendChild(inp);
+        if (addBtn) box.appendChild(addBtn);
+      };
+      const add = () => {
+        const raw = inp.value.trim();
+        if (!raw) return;
+        let t = raw;
+        if (c.type === "int" || c.type === "float") { t = Number(raw); if (!Number.isFinite(t) || (c.type === "int" && !Number.isInteger(t))) return; }
+        if (allowed.length && !allowed.includes(String(raw))) return;
+        if (!c.dups && tags.some((u) => String(u) === String(t))) return;
+        tags.push(t);
+        if (c.type !== "color") inp.value = "";
+        draw();
+        inp.focus();
+        set([...tags]);
+      };
+      inp.onkeydown = (e) => { if (e.key === "Enter" || (e.key === "," && c.type !== "color")) { e.preventDefault(); add(); } else if (e.key === "Backspace" && !inp.value && tags.length) { tags.pop(); draw(); inp.focus(); set([...tags]); } };
+      if (addBtn) addBtn.onclick = add;
+      draw();
+      it.setters[c.name] = (x) => { tags = Array.isArray(x) ? [...x] : []; draw(); it.values[c.name] = [...tags]; };
     } else if (c.kind === "checkbox") {
       const box = v.appendChild(h("input", "", { type: "checkbox", id, checked: !!c.value }));
       box.onchange = () => set(box.checked);
@@ -1096,7 +1268,16 @@ export function createNotebook(root, opts = {}) {
       inp.oninput = () => set(inp.value);
       it.setters[c.name] = (x) => { inp.value = x; it.values[c.name] = x; };
     } else {
-      const inp = v.appendChild(h("input", "", { type: "text", id, value: c.value, spellcheck: false }));
+      // (a text box: Text, a Textarea (rows), a Password, a Combobox (options suggested))
+      const inp = v.appendChild(c.rows ? h("textarea", "", { id, value: c.value, rows: Math.max(1, Math.min(40, +c.rows)), spellcheck: false })
+        : h("input", "", { type: c.password ? "password" : "text", id, value: c.value, spellcheck: false }));
+      if (c.placeholder) inp.placeholder = String(c.placeholder);
+      if (Array.isArray(c.options) && c.options.length) {
+        const list = v.appendChild(h("datalist", "", { id: id + "l" }));
+        for (const o of c.options) list.appendChild(h("option", "", { value: String(o) }));
+        inp.setAttribute("list", id + "l");
+      }
+      if (c.password) inp.autocomplete = "off";
       inp.onchange = () => set(inp.value);
       it.setters[c.name] = (x) => { inp.value = x; it.values[c.name] = String(x); };
     }

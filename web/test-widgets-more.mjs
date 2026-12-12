@@ -1,0 +1,116 @@
+// ci: web-browser/notebook order=32
+// ipywidgets' other controls, on the full page in headless Chromium: FloatLogSlider, FloatRangeSlider, the selection
+// sliders, BoundedIntText, SelectMultiple, Combobox, Password, Textarea, ToggleButton, RadioButtons, Select, the date
+// and time pickers, TagsInput, IntsInput, FileUpload and Play are drawn, and the page's own events on them (a person's
+// typing, choosing, clicking) set their values in Python, a value Python corrects being redrawn; Image and Valid are
+// drawn.  Serve web/dist first:
+//   bun web/build.ts && (cd web/dist && python3 ../serve.py 8765) &
+//   node web/test-widgets-more.mjs
+// SB_MODE=cpython runs the same on Pyodide (?fallback-runtimes; it downloads Pyodide, so not in CI).
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { devtoolsPort } from "./test-port.mjs";
+const base = process.env.SB_URL ?? "http://127.0.0.1:8765/";
+let port = Number(process.env.CDP_PORT) || 0;
+const profile = mkdtempSync(join(tmpdir(), "sb-widgets-"));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=${port}`, "--window-size=1000,700", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+if (!port) port = await devtoolsPort(profile);
+let targets;
+for (let i = 0; i < 300; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); break; } catch { await sleep(100); } }
+const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) process.exitCode = 1; };
+const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+await new Promise((r) => (ws.onopen = r));
+let n = 0; const waiting = new Map();
+ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); } };
+const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 500)); return r.result?.value; };
+const until = async (expr, ms = 120000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr)) return true; await sleep(100); } throw new Error("timeout: " + expr); };
+const outs = "sagebrush.notebook.cells().map((c) => c.out.textContent)";
+
+const MODE = process.env.SB_MODE === "cpython" ? "cpython" : "python";
+const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+const CELLS = [
+  `import ipywidgets as w, datetime
+log = w.FloatLogSlider(value=100, min=0, max=4, description='log')
+fr = w.FloatRangeSlider(value=(1.5, 3.5), min=0, max=5, description='fr')
+ss = w.SelectionSlider(options=['lo', 'mid', 'hi'], value='mid', description='ss')
+sr = w.SelectionRangeSlider(options=['a', 'b', 'c', 'd'], index=(1, 2), description='sr')
+bi = w.BoundedIntText(value=5, min=0, max=10, description='bi')
+sm = w.SelectMultiple(options=['p', 'q', 'r'], value=['q'], description='sm')
+cb = w.Combobox(options=['red', 'green'], description='cb')
+pw = w.Password(description='pw')
+ta = w.Textarea('x', rows=3, description='ta')
+tb = w.ToggleButton(description='tb')
+rb = w.RadioButtons(options=['one', 'two'], description='rb')
+se = w.Select(options=['s1', 's2', 's3'], rows=3, description='se')
+dp = w.DatePicker(description='dp')
+tp = w.TimePicker(description='tp')
+dtp = w.DatetimePicker(description='dtp')
+tg = w.TagsInput(value=['a'], allowed_tags=['a', 'b'], allow_duplicates=False, description='tg')
+ints = w.IntsInput(value=[1], max=50, description='ints')
+up = w.FileUpload(description='up')
+pl = w.Play(max=3, interval=20, description='pl')
+w.VBox([log, fr, ss, sr, bi, sm, cb, pw, ta, tb, rb, se, dp, tp, dtp, tg, ints, up, pl])`,
+  `import base64\nw.VBox([w.Image(value=base64.b64decode('${PNG}'), format='png', width=20), w.Valid(False, readout='nope'), w.Valid(True)])`,
+  `for x in (log.value, fr.value, ss.value, sr.value, bi.value, sm.value, cb.value, ta.value, tb.value, rb.value, se.value, dp, tp, (dtp.value.hour, dtp.value.tzinfo is not None) if dtp.value else None, tg.value, ints.value, up.value[0]['content'].tobytes() if up.value else None, up.value[0]['name'] if up.value else None, pl.value):\n    print(repr(x.value if isinstance(x, w._Widget) else x))`,
+];
+try {
+  await send("Page.navigate", { url: MODE === "cpython" ? base + "?fallback-runtimes" : base });
+  await until("window.sagebrush && document.querySelector('#status').textContent.startsWith('ready')");
+  await ev(`(() => { sagebrush.notebook.replace({ mode: "${MODE}", cells: ${JSON.stringify(CELLS.map((code, i) => ({ id: "m" + i, code })))} }); return true; })()`);
+  await sleep(500);
+  await ev("(async () => { const nb = sagebrush.notebook; for (const c of nb.cells().slice(0, 2)) await nb.run(c); return true; })()");
+  const ctl = (i) => `sagebrush.notebook.cells()[0].out.querySelectorAll('.interact .controls .ctl')[${i}]`;
+  const drawn = await ev(`(() => { const q = (i, s) => ${ctl("i")}.querySelector(s); return {
+    log: q(0, 'output')?.textContent, fr: [...${ctl(1)}.querySelectorAll('input[type=range]')].map((i) => i.step + ':' + i.value).join(' '),
+    ss: q(2, 'output')?.textContent, sr: q(3, 'output')?.textContent, bi: q(4, 'input')?.value,
+    sm: [...(q(5, 'select[multiple]')?.selectedOptions ?? [])].map((o) => o.text).join(','), cb: !!q(6, 'datalist') && q(6, 'input').getAttribute('list') === q(6, 'datalist').id,
+    pw: q(7, 'input')?.type, ta: q(8, 'textarea')?.rows, tb: q(9, 'button.toggle')?.getAttribute('aria-pressed'), rb: ${ctl(10)}.querySelectorAll('input[type=radio]').length,
+    se: q(11, 'select')?.size, dp: q(12, 'input')?.type, tp: q(13, 'input')?.type, dtp: q(14, 'input')?.type,
+    tg: [...${ctl(15)}.querySelectorAll('.tag')].map((t) => t.firstChild.textContent).join(','), up: q(17, 'button.upload')?.textContent, pl: q(18, 'output')?.textContent }; })()`);
+  const want = { log: "100", fr: "0.1:1.5 0.1:3.5", ss: "mid", sr: "b – c", bi: "5", sm: "q", cb: true, pw: "password", ta: 3, tb: "false", rb: 2, se: 3, dp: "date", tp: "time", dtp: "datetime-local", tg: "a", up: "up (0)", pl: "0" };
+  for (const [k, v] of Object.entries(want)) ok(drawn[k] === v, `${k} drawn: ${JSON.stringify(drawn[k])}`);
+  const shown = await ev(`(() => { const o = sagebrush.notebook.cells()[1].out; const img = o.querySelector('.interact img.media'); const v = [...o.querySelectorAll('.interact .valid')].map((x) => x.textContent); return { img: img ? img.src.startsWith('data:image/png;base64,') && img.style.width === '20px' : false, v }; })()`);
+  ok(shown.img && JSON.stringify(shown.v) === JSON.stringify(["✗ nope", "✓"]), "an Image as a data: picture, Valid as its mark: " + JSON.stringify(shown));
+  // (the page's own events, as a person's: each sets the widget in Python)
+  const idle = "(() => { const c = sagebrush.notebook.cells()[0].el.classList; return !c.contains('running') && !c.contains('queued'); })()";
+  const act = async (js) => { await ev(`(async () => { ${js}; return true; })()`); await sleep(150); await until(idle); };
+  const fire = (el, v, type = "change") => `{ const e = ${el}; e.value = ${JSON.stringify(v)}; e.dispatchEvent(new Event(${JSON.stringify(type)})); }`;
+  await act(fire(`${ctl(0)}.querySelector('input')`, "3", "input"));
+  await act(fire(`${ctl(2)}.querySelector('input')`, "2", "input"));
+  await act(fire(`${ctl(3)}.querySelectorAll('input')[1]`, "3", "input"));
+  await act(fire(`${ctl(4)}.querySelector('input')`, "50"));
+  await act(`{ const s = ${ctl(5)}.querySelector('select'); for (const o of s.options) o.selected = o.text !== 'q'; s.dispatchEvent(new Event('change')); }`);
+  await act(fire(`${ctl(6)}.querySelector('input')`, "green"));
+  await act(fire(`${ctl(8)}.querySelector('textarea')`, "hello\nthere"));
+  await act(`${ctl(9)}.querySelector('button').click()`);
+  await act(`{ const r = ${ctl(10)}.querySelectorAll('input')[1]; r.checked = true; r.dispatchEvent(new Event('change')); }`);
+  await act(fire(`${ctl(11)}.querySelector('select')`, "2"));
+  await act(fire(`${ctl(12)}.querySelector('input')`, "2026-12-12"));
+  await act(fire(`${ctl(13)}.querySelector('input')`, "10:30:15"));
+  await act(fire(`${ctl(14)}.querySelector('input')`, "2026-12-12T10:30:00"));
+  const key = (sel, k) => `{ const i = ${sel}; i.value = ${JSON.stringify(k[0])}; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); }`;
+  await act(key(`${ctl(15)}.querySelector('input')`, ["b"]));
+  await act(key(`${ctl(15)}.querySelector('input')`, ["z"]));
+  await act(key(`${ctl(16)}.querySelector('input')`, ["60"]));
+  await act(`{ const i = ${ctl(17)}.querySelector('input[type=file]'); const dt = new DataTransfer(); dt.items.add(new File(['abc'], 'a.txt', { type: 'text/plain' })); i.files = dt.files; i.dispatchEvent(new Event('change')); }`);
+  await sleep(300);
+  await until(idle);
+  await ev(`${ctl(18)}.querySelector('button.play').click()`);
+  await until(`${ctl(18)}.querySelector('output').textContent === '3' && ${ctl(18)}.querySelector('button.play').textContent === '▶'`, 15000);
+  await until(idle);
+  await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[2]); return true; })()");
+  const got = (await ev(outs))[2].trim().split("\n");
+  const expect = ["1000.0", "(1.5, 3.5)", "'hi'", "('b', 'd')", "10", "('p', 'r')", "'green'", "'hello\\nthere'", "True", "'two'", "'s3'",
+    "datetime.date(2026, 12, 12)", "datetime.time(10, 30, 15)", "(10, True)", "['a', 'b']", "[1, 50]", "b'abc'", "'a.txt'", "3"];
+  const names = ["log", "fr", "ss", "sr", "bi (clipped)", "sm", "cb", "ta", "tb", "rb", "se", "dp", "tp", "dtp (aware)", "tg (z not allowed)", "ints (clipped)", "up content", "up name", "pl"];
+  names.forEach((nm, i) => ok(got[i] === expect[i], `${nm} set from the page: ${got[i]}`));
+  const fixed = await ev(`(() => ({ bi: ${ctl(4)}.querySelector('input').value, ints: [...${ctl(16)}.querySelectorAll('.tag')].map((t) => t.firstChild.textContent).join(','), up: ${ctl(17)}.querySelector('button.upload').textContent }))()`);
+  ok(fixed.bi === "10" && fixed.ints === "1,50" && fixed.up === "up (1)", "a value Python corrected is redrawn on the page: " + JSON.stringify(fixed));
+} finally {
+  chrome.kill();
+  try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {}
+}

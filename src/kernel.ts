@@ -453,13 +453,16 @@ export function interactNote(spec: any): string {
   const text = (c: any): string | null => {
     const v = c.value;
     if (c.kind === "slider" && Array.isArray(c.labels)) return String(c.labels[v] ?? v);
+    if (c.kind === "slider" && typeof c.base === "number") return num(c.base ** +v, false);
+    if (c.kind === "range" && Array.isArray(c.labels) && Array.isArray(v)) return `(${cut(String(c.labels[v[0]] ?? v[0]))}, ${cut(String(c.labels[v[1]] ?? v[1]))})`;
     if (c.kind === "selector" && Array.isArray(c.options)) return q(String(c.options[v] ?? v));
     const digits = (x: any) => typeof x === "string" && /^-?\d{1,4300}$/.test(x);
     if (c.kind === "slider" && digits(c.exact)) return c.exact;
     if (c.kind === "slider") return num(v, !!c.ints);
     if (c.kind === "range" && Array.isArray(c.exact) && c.exact.length === 2 && c.exact.every(digits)) return `(${cut(c.exact[0])}, ${cut(c.exact[1])})`;
     if (c.kind === "range" && Array.isArray(v)) return `(${cut(num(v[0], !!c.ints))}, ${cut(num(v[1], !!c.ints))})`;
-    if (c.kind === "button" || c.kind === "text") return null;
+    if (c.kind === "multi" && Array.isArray(c.options) && Array.isArray(v)) return "(" + v.map((i: any) => q(String(c.options[i] ?? i))).join(", ") + (v.length === 1 ? ",)" : ")");
+    if (c.kind === "button" || c.kind === "text" || c.kind === "media" || c.kind === "upload") return null;
     if (typeof v === "boolean") return v ? "True" : "False";
     if (typeof v === "number") return num(v, Number.isInteger(v));
     return q(String(v ?? ""));

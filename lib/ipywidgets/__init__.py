@@ -408,15 +408,68 @@ class IntRangeSlider(IntSlider):
         return _interact._RangeSlider(self.min, self.max, self.step, self.value, label=self.description or None)
 
 
-FloatRangeSlider = IntRangeSlider
+class FloatRangeSlider(IntRangeSlider):
+    _num = float
+
+    def __init__(self, value=(25.0, 75.0), min=0.0, max=100.0, step=0.1, description="", **kw):
+        super().__init__(value, min, max, step, description, **kw)
+
+    def _control(self):
+        return _interact._RangeSlider(float(self.min), float(self.max), float(self.step), self.value, label=self.description or None)
+
+
+class FloatLogSlider(_Widget):
+    """A slider over powers of base: its value base**x, x stepping from min to max."""
+
+    def __init__(self, value=10.0, base=10.0, min=0.0, max=4.0, step=0.1, description="", **kw):
+        self.base = base
+        self.min, self.max, self.step = min, max if max >= min else min, step
+        super().__init__(value, description, **kw)
+
+    def _coerce(self, v):
+        b = float(self.base)
+        return _clip(float(v), b ** float(self.min), b ** float(self.max))
+
+    def _control(self):
+        import math
+        b = float(self.base)
+        x = self.value
+        e = math.log(x) / math.log(b) if x == x and x > 0 and b > 0 and b != 1 else float(self.min)
+        return _Spec({"kind": "slider", "min": float(self.min), "max": float(self.max), "step": float(self.step),
+                      "value": e, "base": b}, lambda t: b ** float(t), self.description or None)
+
+
+class _Spec(_interact.Control):
+    """A control described by its spec, its page value converted by `convert`."""
+
+    def __init__(self, spec, convert=None, label=None):
+        super().__init__(spec.get("value"), label)
+        self._spec, self._convert = spec, convert
+
+    def spec(self):
+        return dict(self._spec)
+
+    def convert(self, v):
+        return self._convert(v) if self._convert is not None else v
+
+
+def _respec(c, **extra):
+    """A control of _interact's with more for the page (rows, radio, ...)."""
+    return _Spec(dict(c.spec(), **extra), c.convert, c.label)
 
 
 class Dropdown(_Widget):
     _buttons = False
+    _extra = {}
 
     def __init__(self, options=(), value=None, description="", **kw):
         self._set_options(options)
-        super().__init__(value if value is not None else (self.values[0] if self.values else None), description, **kw)
+        if "index" in kw and value is None and kw["index"] is not None:
+            value = self.values[kw.pop("index")]
+        super().__init__(value if value is not None else self._first(), description, **kw)
+
+    def _first(self):
+        return self.values[0] if self.values else None
 
     def _set_options(self, options):
         opts = list(options.items()) if isinstance(options, dict) else list(options)
@@ -432,7 +485,7 @@ class Dropdown(_Widget):
     def options(self, options):
         # (new options: the value the first of them, as ipywidgets selects it; the control redrawn)
         self._set_options(options)
-        self.value = self.values[0] if self.values else None
+        self.value = self._first()
         if self.__dict__.get("_views"):
             self._push()
 
@@ -447,14 +500,104 @@ class Dropdown(_Widget):
     def _control(self):
         c = _interact._Selector(self.values, label=self.description or None, default=self.value, buttons=self._buttons)
         c.spec_labels = self.labels
-        return c
+        return _respec(c, **self._extra) if self._extra else c
 
 
 class RadioButtons(Dropdown):
+    _extra = {"radio": True}
+
+
+class ToggleButtons(Dropdown):
     _buttons = True
 
 
-ToggleButtons = Select = RadioButtons
+class Select(Dropdown):
+    """A list box showing `rows` options."""
+
+    def __init__(self, options=(), value=None, description="", rows=5, **kw):
+        self.rows = rows
+        super().__init__(options, value, description, **kw)
+
+    @property
+    def _extra(self):
+        return {"rows": max(1, int(self.rows))}
+
+
+class SelectionSlider(Dropdown):
+    """A slider over the options."""
+
+    def _control(self):
+        c = _interact._Slider(self.values, default=self.value, label=self.description or None)
+        c.spec_labels = self.labels
+        return c
+
+
+class SelectionRangeSlider(Dropdown):
+    """Two of the options (a tuple, the first not after the second), on one slider."""
+
+    def __init__(self, options=(), value=None, index=(0, 0), description="", **kw):
+        self._set_options(options)
+        if value is None and self.values:
+            value = tuple(self.values[i] for i in index)
+        _Widget.__init__(self, value, description, **kw)
+
+    def _first(self):
+        return (self.values[0], self.values[0]) if self.values else None
+
+    def _coerce(self, v):
+        if v is None:
+            return None
+        a, b = v
+        if a in self.values and b in self.values and self.values.index(a) > self.values.index(b):
+            a, b = b, a
+        return (a, b)
+
+    @property
+    def index(self):
+        try:
+            return tuple(self.values.index(x) for x in self.value)
+        except (TypeError, ValueError):
+            return None
+
+    @property
+    def label(self):
+        i = self.index
+        return None if i is None else tuple(self.labels[j] for j in i)
+
+    def _control(self):
+        values = list(self.values)
+        i = self.index or (0, 0)
+        return _Spec({"kind": "range", "min": 0, "max": max(0, len(values) - 1), "step": 1, "value": list(i),
+                      "labels": list(self.labels), "ints": True},
+                     lambda v: (values[int(v[0])], values[int(v[1])]), self.description or None)
+
+
+class SelectMultiple(Dropdown):
+    """Any number of the options (a tuple of them), from a list box showing `rows`."""
+
+    def __init__(self, options=(), value=(), description="", rows=5, **kw):
+        self.rows = rows
+        self._set_options(options)
+        _Widget.__init__(self, value, description, **kw)
+
+    def _first(self):
+        return ()
+
+    def _coerce(self, v):
+        return tuple(v) if v is not None else ()
+
+    @property
+    def index(self):
+        return tuple(self.values.index(x) for x in self.value if x in self.values)
+
+    @property
+    def label(self):
+        return tuple(self.labels[i] for i in self.index)
+
+    def _control(self):
+        values = list(self.values)
+        return _Spec({"kind": "multi", "options": list(self.labels), "value": list(self.index), "rows": max(1, int(self.rows))},
+                     lambda v: tuple(values[int(i)] for i in v), self.description or None)
 
 
 class Checkbox(_Widget):
@@ -465,25 +608,134 @@ class Checkbox(_Widget):
         return _interact.checkbox(self.value, label=self.description or None)
 
 
-ToggleButton = Checkbox
+class ToggleButton(Checkbox):
+    """A button that stays pressed: its value True while it is."""
+
+    def __init__(self, value=False, description="", button_style="", tooltip="", icon="", **kw):
+        self.button_style, self.tooltip, self.icon = button_style, tooltip, icon
+        super().__init__(value, description, **kw)
+
+    def _coerce(self, v):
+        return bool(v)
+
+    def _control(self):
+        return _Spec({"kind": "toggle", "value": bool(self.value), "text": self.description or "",
+                      "button_style": str(self.button_style or ""), "tooltip": str(self.tooltip or "")}, bool, "")
+
+
+class Valid(_Widget):
+    """A check mark when its value is True, else a cross and its readout."""
+    _display_only = True
+
+    def __init__(self, value=False, description="", readout="Invalid", **kw):
+        self.readout = readout
+        super().__init__(bool(value), description, **kw)
+
+    def _control(self):
+        return _Shown({"kind": "valid", "value": bool(self.value), "readout": str(self.readout)}, label=self.description or None)
 
 
 class Text(_Widget):
     _type = str
 
-    def __init__(self, value="", description="", **kw):
-        super().__init__(value, description)
+    def __init__(self, value="", description="", placeholder="", **kw):
+        self.placeholder = placeholder
+        super().__init__(value if value is not None else "", description)
+
+    def _parse(self, v):
+        """The page's text as this widget's value, or the text itself if it isn't one (so the value is kept)."""
+        if self._type is str or not isinstance(v, str):
+            return v
+        try:
+            if self._type is int:
+                t = v.strip()
+                return int(t) if t.lstrip("+-").isdigit() else int(float(t))
+            return float(v)
+        except (ValueError, OverflowError):
+            return v
+
+    def _coerce(self, v):
+        if self._type is str:
+            return "" if v is None else str(v)
+        try:
+            return self._type(self._parse(v))
+        except (TypeError, ValueError, OverflowError):
+            # (not a number: the value it had, its control redrawn with it)
+            return self.__dict__.get("_value", self._type())
+
+    def _page(self):
+        return {"placeholder": str(self.placeholder or "")}
 
     def _control(self):
-        return _interact._InputBox(self.value, label=self.description or None, type=self._type)
+        v = self.value
+        return _Spec(dict({"kind": "input", "value": "" if v is None else str(v)}, **self._page()), self._parse,
+                     self.description or None)
 
 
 class IntText(Text):
     _type = int
 
+    def __init__(self, value=0, description="", **kw):
+        super().__init__(value, description, **kw)
+
 
 class FloatText(Text):
     _type = float
+
+    def __init__(self, value=0.0, description="", **kw):
+        super().__init__(value, description, **kw)
+
+
+class BoundedIntText(IntText):
+    """IntText held within [min, max]."""
+
+    def __init__(self, value=0, min=0, max=100, step=1, description="", **kw):
+        max = max if max >= min else min
+        self.min, self.max, self.step = min, max, step
+        super().__init__(value, description, **kw)
+
+    def _coerce(self, v):
+        return _clip(super()._coerce(v), self._type(self.min), self._type(self.max))
+
+
+class BoundedFloatText(BoundedIntText):
+    _type = float
+
+    def __init__(self, value=0.0, min=0.0, max=100.0, step=0.1, description="", **kw):
+        super().__init__(value, min, max, step, description, **kw)
+
+
+class Textarea(Text):
+    def __init__(self, value="", description="", rows=None, **kw):
+        self.rows = rows
+        super().__init__(value, description, **kw)
+
+    def _page(self):
+        return {"placeholder": str(self.placeholder or ""), "rows": int(self.rows or 3)}
+
+
+class Password(Text):
+    """Text typed hidden (its value is still plain text in Python and in the notebook's state)."""
+
+    def _page(self):
+        return {"placeholder": str(self.placeholder or ""), "password": True}
+
+
+class Combobox(Text):
+    """Text with suggestions; with ensure_option, only one of the options is taken."""
+
+    def __init__(self, value="", options=(), description="", ensure_option=False, **kw):
+        self.options, self.ensure_option = list(options), ensure_option
+        super().__init__(value, description, **kw)
+
+    def _coerce(self, v):
+        v = super()._coerce(v)
+        if self.ensure_option and v not in self.options:
+            return self.__dict__.get("_value", "") if self.__dict__.get("_value", "") in self.options else ""
+        return v
+
+    def _page(self):
+        return {"placeholder": str(self.placeholder or ""), "options": [str(o) for o in self.options]}
 
 
 class ColorPicker(_Widget):
@@ -606,9 +858,250 @@ class FloatProgress(IntProgress):
 
     def __init__(self, value=0.0, min=0.0, max=100.0, description="", **kw):
         super().__init__(value, min, max, description, **kw)
-Textarea = Text
-BoundedIntText = IntText
-BoundedFloatText = FloatText
+
+
+class _Media(_Widget):
+    """Image, Video, Audio: bytes shown in their format (png, jpeg, gif, webp, svg+xml; mp4, webm, ogg; mp3, wav)."""
+    _display_only = True
+    _tag = "img"
+    _formats = ()
+    _default = "png"
+
+    def __init__(self, value=b"", format=None, width="", height="", **kw):
+        self.format = format or self._default
+        self.width, self.height = width, height
+        self.autoplay, self.loop, self.controls = kw.pop("autoplay", True), kw.pop("loop", True), kw.pop("controls", True)
+        super().__init__(value, "", **kw)
+
+    def _coerce(self, v):
+        if isinstance(v, str):
+            v = v.encode()
+        return bytes(v or b"")
+
+    @classmethod
+    def from_file(cls, filename, **kw):
+        with open(filename, "rb") as f:
+            data = f.read()
+        if "format" not in kw and "." in str(filename):
+            kw["format"] = str(filename).rsplit(".", 1)[1].lower()
+        return cls(data, **kw)
+
+    @classmethod
+    def from_url(cls, url, **kw):
+        raise NotImplementedError("%s.from_url: a page in Sagebrush loads no other site's media; "
+                                  "use %s(value=bytes) or %s.from_file(path)" % (cls.__name__, cls.__name__, cls.__name__))
+
+    def _control(self):
+        import base64
+        fmt = {"jpg": "jpeg", "svg": "svg+xml", "mp3": "mpeg", "wave": "wav"}.get(str(self.format).lower(), str(self.format).lower())
+        if fmt not in self._formats:
+            raise TraitError("%s: format %r is not one of %s" % (type(self).__name__, self.format, ", ".join(self._formats)))
+        return _Shown({"kind": "media", "tag": self._tag, "format": fmt, "value": base64.b64encode(self.value).decode(),
+                       "width": str(self.width or ""), "height": str(self.height or ""), "autoplay": bool(self.autoplay),
+                       "loop": bool(self.loop), "controls": bool(self.controls)}, label=self.description or None)
+
+    def __repr__(self):
+        return "%s(value=<%d bytes>, format=%r)" % (type(self).__name__, len(self.value), self.format)
+
+
+class Image(_Media):
+    _formats = ("png", "jpeg", "gif", "webp", "svg+xml", "bmp")
+
+
+class Video(_Media):
+    _tag, _default = "video", "mp4"
+    _formats = ("mp4", "webm", "ogg")
+
+
+class Audio(_Media):
+    _tag, _default = "audio", "mp3"
+    _formats = ("mpeg", "wav", "ogg", "webm")
+
+
+class Play(IntSlider):
+    """Counts from min to max (by step, every interval ms) while playing: link it to a slider, or use its value."""
+
+    def __init__(self, value=0, min=0, max=100, step=1, interval=100, repeat=False, description="", **kw):
+        self.interval, self.repeat = interval, repeat
+        super().__init__(value, min, max, step, description, **kw)
+
+    def _control(self):
+        return _Spec({"kind": "play", "value": int(self.value), "min": int(self.min), "max": int(self.max),
+                      "step": int(self.step), "interval": max(10, int(self.interval)), "repeat": bool(self.repeat)},
+                     lambda v: int(round(float(v))), self.description or None)
+
+
+class _Picker(_Widget):
+    _type = "date"
+
+    def __init__(self, value=None, description="", min=None, max=None, **kw):
+        self.min, self.max = min, max
+        super().__init__(value, description, **kw)
+
+    def _coerce(self, v):
+        if v is None or v == "":
+            return None
+        if isinstance(v, str):
+            v = self._parse(v)
+        self._check(v)
+        if self.__dict__.get("min") is not None and v < self.min:
+            return self.min
+        if self.__dict__.get("max") is not None and v > self.max:
+            return self.max
+        return v
+
+    def _check(self, v):
+        pass
+
+    def _iso(self, v):
+        return "" if v is None else v.isoformat()
+
+    def _control(self):
+        return _Spec({"kind": "date", "type": self._type, "value": self._iso(self.value), "min": self._iso(self.min),
+                      "max": self._iso(self.max), "tz": self._type == "datetime-local" and isinstance(self, DatetimePicker)},
+                     lambda s: self._parse(s) if s else None, self.description or None)
+
+
+class DatePicker(_Picker):
+    @staticmethod
+    def _parse(s):
+        import datetime
+        return datetime.date.fromisoformat(s)
+
+    def _check(self, v):
+        import datetime
+        if not isinstance(v, datetime.date) or isinstance(v, datetime.datetime):
+            raise TraitError("DatePicker's value must be a datetime.date or None, not %r" % (v,))
+
+
+class TimePicker(_Picker):
+    _type = "time"
+
+    @staticmethod
+    def _parse(s):
+        import datetime
+        return datetime.time.fromisoformat(s)
+
+    def _check(self, v):
+        import datetime
+        if not isinstance(v, datetime.time):
+            raise TraitError("TimePicker's value must be a datetime.time or None, not %r" % (v,))
+
+
+class NaiveDatetimePicker(_Picker):
+    _type = "datetime-local"
+
+    @staticmethod
+    def _parse(s):
+        import datetime
+        return datetime.datetime.fromisoformat(s)
+
+    def _check(self, v):
+        import datetime
+        if not isinstance(v, datetime.datetime) or v.tzinfo is not None:
+            raise TraitError("NaiveDatetimePicker's value must be a naive datetime.datetime or None, not %r" % (v,))
+
+
+class DatetimePicker(NaiveDatetimePicker):
+    """A date and time in the page's time zone: the value a timezone-aware datetime, as ipywidgets'."""
+
+    def _check(self, v):
+        import datetime
+        if not isinstance(v, datetime.datetime) or v.tzinfo is None:
+            raise TraitError("DatetimePicker's value must be a timezone-aware datetime.datetime or None, not %r" % (v,))
+
+
+class FileUpload(_Widget):
+    """Files chosen on the page: value a tuple of dicts (name, type, size, last_modified, content: a memoryview)."""
+
+    def __init__(self, accept="", multiple=False, description="Upload", **kw):
+        self.accept, self.multiple = accept, multiple
+        super().__init__((), description, **kw)
+
+    def _coerce(self, v):
+        return tuple(v or ())
+
+    @staticmethod
+    def _files(v):
+        import base64
+        import datetime
+        out = []
+        for f in v or ():
+            if not isinstance(f, dict):
+                continue
+            ms = f.get("last_modified")
+            out.append({"name": str(f.get("name", "")), "type": str(f.get("type", "")), "size": int(f.get("size", 0)),
+                        "last_modified": datetime.datetime.fromtimestamp(ms / 1000, datetime.timezone.utc) if isinstance(ms, (int, float)) else None,
+                        "content": memoryview(base64.b64decode(f.get("content", "")))})
+        return tuple(out)
+
+    def clear(self):
+        self.value = ()
+
+    def _control(self):
+        return _Spec({"kind": "upload", "value": [], "accept": str(self.accept or ""), "multiple": bool(self.multiple),
+                      "text": self.description or "Upload", "count": len(self.value)}, self._files, "")
+
+
+class TagsInput(_Widget):
+    """A list of tags, added by typing (Enter) and removed with their ×; allowed_tags, if given, the only ones."""
+    _type = "text"
+
+    def __init__(self, value=None, allowed_tags=None, allow_duplicates=True, description="", **kw):
+        self.allowed_tags, self.allow_duplicates = list(allowed_tags or ()), allow_duplicates
+        self.min, self.max = kw.pop("min", None), kw.pop("max", None)
+        super().__init__(list(value or ()), description, **kw)
+
+    def _one(self, t):
+        return str(t)
+
+    def _coerce(self, v):
+        out = []
+        for t in v or ():
+            try:
+                t = self._one(t)
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if self.__dict__.get("allowed_tags") and t not in self.allowed_tags:
+                continue
+            if not self.__dict__.get("allow_duplicates", True) and t in out:
+                continue
+            out.append(t)
+        return out
+
+    def _control(self):
+        return _Spec({"kind": "tags", "type": self._type, "value": list(self.value),
+                      "allowed": [self._one(t) for t in self.allowed_tags], "dups": bool(self.allow_duplicates)},
+                     # (the page's tags as given: a value Python then changes (clipped, not allowed) is redrawn)
+                     lambda v: list(v) if isinstance(v, list) else [], self.description or None)
+
+
+class ColorsInput(TagsInput):
+    _type = "color"
+
+
+class IntsInput(TagsInput):
+    _type = "int"
+
+    def _one(self, t):
+        x = int(t) if not isinstance(t, str) else int(float(t)) if not t.strip().lstrip("+-").isdigit() else int(t)
+        if self.__dict__.get("min") is not None:
+            x = x if x >= self.min else self.min
+        if self.__dict__.get("max") is not None:
+            x = x if x <= self.max else self.max
+        return x
+
+
+class FloatsInput(IntsInput):
+    _type = "float"
+
+    def _one(self, t):
+        x = float(t)
+        if self.__dict__.get("min") is not None:
+            x = x if x >= self.min else float(self.min)
+        if self.__dict__.get("max") is not None:
+            x = x if x <= self.max else float(self.max)
+        return x
 
 
 class Button(_Widget):
