@@ -396,15 +396,18 @@ class Parser {
    * depth, never from the code's text (a ":=" in a string literal binds nothing).  One exception keeps the form
    * the code's text gave before (a ":=" in it, a string's too): a chain with a call among its operands, whose
    * flat form would cost the call two Python frames (_chain's and the operand's lambda), so a recursion through
-   * it goes no less deep than before (callsParsed).  At most MAX_OPS operators. */
+   * it goes no less deep than before (callsParsed), unless that nested form alone passes the Python's bound
+   * (MAX_PY_NEST at this indentation, which tooDeep would refuse): then flat.  At most MAX_OPS operators. */
   chain(first: string, steps: { nest: (l: string) => string; op: string; r: string; pos: string }[], mark: ChainMark, depth = 0): string {
     if (steps.length > MAX_OPS) this.refuse(TOO_LONG);
     // (depth: the operands' own bracket depth, which a nested chain adds to: setExpr; one step stays nested, as
     // flat it is no shallower and its lambda costs a recursive function's stack)
     const binds = this.witnessDepths.slice(mark.w).some((d) => d === this.capturing);
     const callsText = this.callsParsed > mark.c && (first.includes(":=") || steps.some((s) => s.r.includes(":=")));
-    if (steps.length <= 1 || steps.length + depth <= CHAIN_FLAT || binds || callsText) {
-      return steps.reduce((l, s) => s.nest(l), first);
+    if (steps.length <= 1 || steps.length + depth <= CHAIN_FLAT || binds) return steps.reduce((l, s) => s.nest(l), first);
+    if (callsText) {
+      const nested = steps.reduce((l, s) => s.nest(l), first);
+      if (bracketDepth(nested) <= MAX_PY_NEST - Math.ceil(this.ind.length / 4 / 5)) return nested;
     }
     return `_m._chain(${first}, ${steps.map((s) => `${s.op}, lambda: ${s.r}, ${s.pos}`).join(", ")})`;
   }
