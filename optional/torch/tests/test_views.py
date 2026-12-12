@@ -80,3 +80,64 @@ s(lambda: torch.Tensor(q).dtype)
 y = torch.tensor([[1, 2], [3, 4]])
 y[0, True] = 9
 print(y.tolist())
+
+
+def partial(t, k, value):
+    # (PyTorch writes the elements before the first out-of-bounds index, in its iteration order, then raises)
+    try:
+        t[k] = value
+    except IndexError as e:
+        print(type(e).__name__, e)
+    print(t.tolist())
+
+
+partial(torch.tensor([1, 2, 3]), [0, 8], 5)
+partial(torch.tensor([1, 2, 3]), [8, 0], 5)
+partial(torch.tensor([1, 2, 3]), [0, 1, -4, 2], 5)
+partial(torch.tensor([1, 2, 3]), [0, 0, 9], torch.tensor([7, 8, 9]))
+partial(torch.tensor([1.0, 2.0, 3.0]), torch.tensor([1, 0, 9]), torch.tensor([7.0, 8.0, 9.0]))
+partial(torch.tensor(np.arange(12).reshape(3, 4)), [0, 8], -1)
+partial(torch.tensor(np.arange(12).reshape(3, 4)), [0, 8], torch.tensor([7, 8, 9, 10]))
+partial(torch.tensor(np.arange(12).reshape(3, 4)), (slice(None), [1, 8]), -1)
+partial(torch.tensor(np.arange(12).reshape(3, 4)), ([[0], [1]], [1, 2, 8]), -1)
+partial(torch.tensor(np.arange(12).reshape(3, 4)), (torch.tensor([True, False, True]), [0, 8]), -1)
+partial(torch.tensor(np.arange(12).reshape(3, 4)), (8, [0, 1]), -1)
+partial(torch.from_numpy(np.arange(12).reshape(4, 3).T), [0, 8], -1)
+partial(torch.from_numpy(np.arange(24).reshape(4, 3, 2).transpose(2, 1, 0)), (slice(None), [0, 9]), -1)
+partial(torch.tensor(np.arange(12).reshape(3, 4)), [0, 8], torch.from_numpy(np.array([[7, 1], [8, 2], [9, 3], [10, 4]]).T))
+
+
+def state(t, k, value):
+    # (the tensor left behind, whatever is raised: where PyTorch refuses before it writes, nothing is written)
+    try:
+        t[k] = value
+    except Exception:
+        pass
+    print(t.tolist())
+
+
+x = torch.tensor([1, 2, 3])
+state(x, [0, 8], torch.tensor([5.5, 6.5]))
+state(x, [0, 8], x[1:])
+state(x, [0, 8], x[0])
+x = torch.tensor([0, 8, 3])
+state(x, x[:2], 5)
+state(torch.tensor(np.arange(18).reshape(2, 3, 3)), (0, slice(None), [0, 8]), torch.tensor([[20, 21, 22], [23, 24, 25]]))
+state(torch.tensor([1, 2, 3]), (None,) * 33 + ([0, 8],), 5)
+state(torch.tensor([1, 2, 3]), np.array([8, 0])[::-1], 5)
+state(torch.tensor([1, 2, 3]), [0, 8], torch.tensor([[5, 6]]))
+state(torch.from_numpy(np.arange(8).reshape(2, 2, 2).transpose(1, 2, 0)), (slice(1, None, 2), [0, 8], slice(None)), -1)
+state(torch.tensor(np.arange(24).reshape(2, 3, 4)), (slice(None), 1, [0, 8]), -1)
+state(torch.tensor([[1, 2], [3, 4]]), ([0, 8], True), 5)
+state(torch.tensor([[1, 2], [3, 4]]), ([0, 8], torch.tensor(True)), 5)
+state(torch.tensor([[1, 2], [3, 4]]), (True, [0, 8], slice(None)), 5)
+state(torch.tensor([[1, 2], [3, 4]]), ([0, 8], False), 5)
+state(torch.tensor([[1, 2], [3, 4]]), ([True, True], [0, 8]), 5)
+state(torch.tensor([1, 2, 3]), [[0, 8]], 5)
+state(torch.tensor([1, 2, 3]), ([[0, 8]],), 5)
+state(torch.tensor([[1, 2], [3, 4]]), [[0, 1], [1, 9]], 5)
+state(torch.tensor([[1, 2], [3, 4]]), ([[0, 1], [1, 9]],), 5)
+y = torch.tensor([[1, 2, 3], [4, 5, 6]])
+s(lambda: y[[[0, 1], [1, 2]]])
+s(lambda: y[[0, slice(None)]])
+s(lambda: y[True, 0, 1])
