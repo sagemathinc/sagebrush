@@ -322,6 +322,162 @@ show("WithLiarMeta in type", lambda: isinstance(WithLiarMeta, type))
 show("super(B, b) in A", lambda: isinstance(super(B, b), A))
 show("super(B, b) in super", lambda: isinstance(super(B, b), super))
 
+print("== class-like objects: a tuple __bases__, not a type (the abstract protocol)")
+
+
+class Target:
+    pass
+
+
+class Spec:
+    __bases__ = (Target,)
+
+
+class ClassLike:
+    def __init__(self, *bases):
+        self.__bases__ = bases
+
+
+class ClassOf:
+    def __init__(self, cls):
+        self.cls = cls
+
+    @property
+    def __class__(self):
+        return self.cls
+
+
+class NoClassAttr:
+    @property
+    def __class__(self):
+        raise AttributeError("no __class__")
+
+
+class BadClassAttr:
+    @property
+    def __class__(self):
+        raise ValueError("bad __class__")
+
+
+class ListBases:
+    __bases__ = [Target]
+
+
+class NoBases:
+    @property
+    def __bases__(self):
+        raise AttributeError("no __bases__")
+
+
+class BadBases:
+    @property
+    def __bases__(self):
+        raise ValueError("bad __bases__")
+
+
+class AnyMeta(type):
+    def __subclasscheck__(cls, c):
+        return True
+
+
+class AnyClass(metaclass=AnyMeta):
+    pass
+
+
+cl_base = ClassLike()
+cl_mid = ClassLike(cl_base)
+cl_leaf = ClassLike(cl_mid, ClassLike())
+show("Target() in Spec()", lambda: isinstance(Target(), Spec()))
+show("1 in Spec()", lambda: isinstance(1, Spec()))
+show("issubclass Target Spec()", lambda: issubclass(Target, Spec()))
+show("leaf obj in base", lambda: isinstance(ClassOf(cl_leaf), cl_base))
+show("leaf obj in mid", lambda: isinstance(ClassOf(cl_leaf), cl_mid))
+show("leaf obj in leaf", lambda: isinstance(ClassOf(cl_leaf), cl_leaf))
+show("mid obj in leaf", lambda: isinstance(ClassOf(cl_mid), cl_leaf))
+show("leaf obj in (A, base)", lambda: isinstance(ClassOf(cl_leaf), (A, cl_base)))
+show("A obj in ClassLike(A)", lambda: isinstance(ClassOf(A), ClassLike(A)))
+show("ClassLike(A) obj in A", lambda: isinstance(ClassOf(ClassLike(A)), A))
+show("b in ClassLike(A)", lambda: isinstance(b, ClassLike(A)))
+show("int obj in base", lambda: isinstance(ClassOf(3), cl_base))
+show("NoClassAttr() in base", lambda: isinstance(NoClassAttr(), cl_base))
+show("BadClassAttr() in base", lambda: isinstance(BadClassAttr(), cl_base))
+show("1 in ListBases()", lambda: isinstance(1, ListBases()))
+show("1 in NoBases()", lambda: isinstance(1, NoBases()))
+show("1 in BadBases()", lambda: isinstance(1, BadBases()))
+show("issubclass leaf base", lambda: issubclass(cl_leaf, cl_base))
+show("issubclass leaf leaf", lambda: issubclass(cl_leaf, cl_leaf))
+show("issubclass base leaf", lambda: issubclass(cl_base, cl_leaf))
+show("issubclass leaf (C, base)", lambda: issubclass(cl_leaf, (C, cl_base)))
+show("issubclass ClassLike(B) A", lambda: issubclass(ClassLike(B), A))
+show("issubclass ClassLike(B) (C, A)", lambda: issubclass(ClassLike(B), (C, A)))
+show("issubclass ClassLike(C) A", lambda: issubclass(ClassLike(C), A))
+show("issubclass ClassLike() object", lambda: issubclass(ClassLike(), object))
+show("issubclass ClassLike(B) C | A", lambda: issubclass(ClassLike(B), C | A))
+show("issubclass ClassLike(B) Abc", lambda: issubclass(ClassLike(B), Abc))
+show("issubclass ClassLike(1, base) base", lambda: issubclass(ClassLike(1, cl_base), cl_base))
+show("issubclass ClassLike(ListBases()) Spec()", lambda: issubclass(ClassLike(ListBases()), Spec()))
+show("issubclass ClassLike(BadBases()) Spec()", lambda: issubclass(ClassLike(BadBases()), Spec()))
+show("issubclass 1 Spec()", lambda: issubclass(1, Spec()))
+show("issubclass ListBases() A", lambda: issubclass(ListBases(), A))
+show("issubclass NoBases() A", lambda: issubclass(NoBases(), A))
+show("issubclass BadBases() A", lambda: issubclass(BadBases(), A))
+show("issubclass A ListBases()", lambda: issubclass(A, ListBases()))
+show("issubclass A BadBases()", lambda: issubclass(A, BadBases()))
+show("issubclass 1 AnyClass", lambda: issubclass(1, AnyClass))
+show("issubclass ClassLike() AnyClass", lambda: issubclass(ClassLike(), AnyClass))
+show("A.__subclasscheck__(ClassLike(B))", lambda: A.__subclasscheck__(ClassLike(B)))
+show("type.__subclasscheck__(A, ClassLike(C))", lambda: type.__subclasscheck__(A, ClassLike(C)))
+show("A.__subclasscheck__(1)", lambda: A.__subclasscheck__(1))
+show("A.__instancecheck__(ClassLike(B) obj)", lambda: A.__instancecheck__(ClassOf(ClassLike(B))))
+
+
+class NoneCheckMeta(type):
+    __subclasscheck__ = None
+
+
+class NoneCheck(metaclass=NoneCheckMeta):
+    pass
+
+
+class StaticCheckMeta(type):
+    __subclasscheck__ = staticmethod(lambda x: x == 42)
+
+
+class StaticCheck(metaclass=StaticCheckMeta):
+    pass
+
+
+class ListBasesMeta(type):
+    @property
+    def __bases__(cls):
+        return []
+
+
+class WithListBasesMeta(metaclass=ListBasesMeta):
+    pass
+
+
+class StaticHooks:
+    __bases__ = ()
+    __instancecheck__ = staticmethod(lambda x: x == 42)
+    __subclasscheck__ = staticmethod(lambda x: x == 42)
+
+
+cl_goal = ClassLike()
+cl_miss = ClassLike()
+cl_deep = cl_goal
+for i in range(16000):
+    cl_deep = ClassLike(cl_deep, cl_miss)
+show("issubclass 42 NoneCheck", lambda: issubclass(42, NoneCheck))
+show("issubclass 42 StaticCheck", lambda: issubclass(42, StaticCheck))
+show("issubclass 3 StaticCheck", lambda: issubclass(3, StaticCheck))
+show("issubclass WithListBasesMeta base", lambda: issubclass(WithListBasesMeta, cl_base))
+show("42 in StaticHooks()", lambda: isinstance(42, StaticHooks()))
+show("issubclass 42 StaticHooks()", lambda: issubclass(42, StaticHooks()))
+show("issubclass deep goal", lambda: issubclass(cl_deep, cl_goal))
+show("deep obj in goal", lambda: isinstance(ClassOf(cl_deep), cl_goal))
+show("issubclass deep ClassLike()", lambda: issubclass(cl_deep, ClassLike()))
+
 print("== invalidation: __class__ assignment, a __class__ added after first use")
 e = C()
 show("e in A", lambda: isinstance(e, A))
