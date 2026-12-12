@@ -1131,6 +1131,8 @@ newBuiltinModule("math", (m) => {
       return f(x) + e * ln2;
     }
     const x = F(v);
+    // (a NaN: returned as given, a signaling one too, as CPython's m_log and m_log10)
+    if (x !== x) return x;
     if (x <= 0) raise(T.ValueError, `expected a positive input, got ${floatRepr(x)}`);
     return f(x);
   };
@@ -1146,6 +1148,9 @@ newBuiltinModule("math", (m) => {
   fn(m, "log10", (x: any) => O.mkfloat(logOf(x, FD.log10, Math.log10(2))));
   fn(m, "pow", (x: any, y: any) => {
     const a = F(x), b = F(y);
+    // (a NaN as CPython's math.pow: x's when y is not 0, y's when x is not 1, unchanged)
+    if (a !== a) return O.mkfloat(b === 0 ? 1 : a);
+    if (b !== b) return O.mkfloat(a === 1 ? 1 : b);
     // (errors only for finite arguments, as CPython's: 0 to a negative finite power is a pole,
     // pow(0, -inf) is inf (CORR-447-5), pow(-inf, 0.5) inf)
     if (Number.isFinite(a) && Number.isFinite(b)) {
@@ -1180,6 +1185,8 @@ newBuiltinModule("math", (m) => {
   // that are not is outside the domain)
   fn(m, "fmod", (x: any, y: any) => {
     const a = F(x), b = F(y);
+    // (a NaN operand: x's when both are, quieted, as glibc's fmod under CPython)
+    if (a !== a || b !== b) return O.mkfloat(a !== a ? a + 0 : b + 0);
     const r = a % b;
     if (Number.isNaN(r) && !Number.isNaN(a) && !Number.isNaN(b)) domain();
     return O.mkfloat(r);

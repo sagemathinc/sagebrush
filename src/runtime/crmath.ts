@@ -491,7 +491,7 @@ function atan2Pos(w: Way, y: DD, x: DD): DD {
 }
 
 export function atan(x: number): number {
-  if (x !== x) return x;
+  if (x !== x) return x + x; // (glibc's: quieted, its sign and payload kept, as CPython's)
   const a = Math.abs(x);
   if (a < 7.450580596923828e-9) return x;
   if (a > 1.8014398509481984e16) return x > 0 ? PIO2[0] : -PIO2[0]; // |x| > 2^54: pi/2 - 1/|x| rounds to pi/2
@@ -511,6 +511,9 @@ export function atan(x: number): number {
 }
 
 export function atan2(y: number, x: number): number {
+  // (a NaN operand, as glibc's x + y under CPython: x's NaN when both are, quieted; chosen here, since the
+  // order a JavaScript engine adds two NaNs in is its own)
+  if (y !== y || x !== x) return x !== x ? x + 0 : y + 0;
   if (y !== y || x !== x || y === 0 || x === 0 || !Number.isFinite(y) || !Number.isFinite(x)) return FD.atan2(y, x);
   // (the quotient only matters: scale both so the larger is near 1)
   const ay = Math.abs(y), ax = Math.abs(x);
@@ -536,7 +539,7 @@ export function atan2(y: number, x: number): number {
 }
 
 export function asin(x: number): number {
-  if (x !== x) return x;
+  if (x !== x) return x + x; // (glibc's: quieted, its sign and payload kept, as CPython's)
   const a = Math.abs(x);
   if (a > 1) return NaN;
   if (a < 1.4901161193847656e-8) return x; // |x| < 2^-26
@@ -550,7 +553,7 @@ export function asin(x: number): number {
 }
 
 export function acos(x: number): number {
-  if (x !== x) return x;
+  if (x !== x) return x + x; // (glibc's: quieted, its sign and payload kept, as CPython's)
   const a = Math.abs(x);
   if (a > 1) return NaN;
   if (x === 1) return 0;
@@ -568,6 +571,7 @@ export function acos(x: number): number {
 }
 
 export function asinh(x: number): number {
+  if (x !== x) return x + x; // (glibc's: quieted, as CPython's)
   if (!Number.isFinite(x) || x === 0) return x;
   const a = Math.abs(x);
   if (a < 7.450580596923828e-9) return x; // |x| < 2^-27
@@ -596,7 +600,7 @@ export function asinh(x: number): number {
 }
 
 export function acosh(x: number): number {
-  if (x !== x) return x;
+  if (x !== x) return x + x; // (glibc's: quieted, its sign and payload kept, as CPython's)
   if (x < 1) return NaN;
   if (x === 1) return 0;
   if (x === Infinity) return x;
@@ -623,7 +627,7 @@ export function acosh(x: number): number {
 }
 
 export function atanh(x: number): number {
-  if (x !== x) return x;
+  if (x !== x) return x + x; // (glibc's: quieted, its sign and payload kept, as CPython's)
   const a = Math.abs(x);
   if (a > 1) return NaN;
   if (a === 1) return x > 0 ? Infinity : -Infinity;
