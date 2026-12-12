@@ -174,9 +174,32 @@ def _same_name(a, b):
 class DataFrame(object):
     """A two-dimensional table of labelled columns."""
 
-    __slots__ = ("_pd_cols", "_pd_columns", "_pd_index")
+    __slots__ = ("_pd_cols", "_pd_columns", "_pd_index", "_pd_block", "_pd_shared")
 
     def __init__(self, data=None, index=None, columns=None, dtype=None, copy=None):
+        self._pd_build(data, index, columns, dtype, copy)
+        # (pandas' constructor consolidates the columns into one block per dtype, except a dict's with copy=False and a
+        # frame's without copy=True, which keep their arrays or blocks)
+        if isinstance(data, DataFrame):
+            # (a dtype casts block by block, as astype: one block stays one only where all the columns had one dtype)
+            one = (copy is True or data._pd_one_block()) and \
+                (dtype is None or all(c.dtype == data._pd_cols[0].dtype for c in data._pd_cols))
+            if copy is not True:
+                data._pd_shared = self._pd_shared = True
+        else:
+            one = not (isinstance(data, dict) and copy is False)
+        if one:
+            self._pd_block = tuple(self._pd_cols)
+
+    def _pd_one_block(self):
+        """Whether the columns are those the constructor consolidated, none
+        replaced or added since (so pandas holds the frame's columns of one
+        dtype in one block, whose values it passes as views). Frames other
+        methods derive answer False: pandas' are often one block too."""
+        b = self._pd_block
+        return b is not None and len(b) == len(self._pd_cols) and all(x is y for x, y in zip(b, self._pd_cols))
+
+    def _pd_build(self, data, index, columns, dtype, copy):
         if isinstance(data, np.ndarray) and copy is False:
             raise _unsupported("DataFrame(..., copy=False) with an ndarray")
         if isinstance(data, dict) and copy is False and any(isinstance(v, np.ndarray) for v in data.values()):
@@ -225,6 +248,10 @@ class DataFrame(object):
         self._pd_cols = cols
         self._pd_columns = columns
         self._pd_index = index
+        self._pd_block = None
+        # (whether pandas' blocks may be shared with another frame (a shallow copy, a frame passed to the
+        # constructor, one derived block by block): a cell written there splits its column into a block of its own)
+        self._pd_shared = False
 
     def _pd_init_checked(self, cols, columns, index, n):
         m = len(cols)
@@ -520,7 +547,9 @@ class DataFrame(object):
         raise ValueError("The truth value of a DataFrame is ambiguous. Use a.empty, a.item(), a.any() or a.all().")
 
     def copy(self, deep=True):
-        return DataFrame._pd_new([c.copy() for c in self._pd_cols], self._pd_columns.copy(), self._pd_index.copy())
+        # (a deep copy is consolidated, a shallow one keeps the blocks)
+        out = DataFrame._pd_new([c.copy() for c in self._pd_cols], self._pd_columns.copy(), self._pd_index.copy())
+        return self._pd_same_blocks(out, bool(deep))
 
     def assign(self, **kwargs):
         """A new frame with each keyword set as a column, in order, a callable
@@ -627,10 +656,20 @@ class DataFrame(object):
         return Series._pd_new(self._pd_cols[j].copy(), self._pd_index.copy(), self._pd_columns[j] if not isinstance(self._pd_columns, RangeIndex) else int(self._pd_columns[j]))
 
     def _pd_take_rows(self, positions):
-        return DataFrame._pd_new([c.take(positions) for c in self._pd_cols], self._pd_columns.copy(), self._pd_index._pd_take(positions))
+        out = DataFrame._pd_new([c.take(positions) for c in self._pd_cols], self._pd_columns.copy(), self._pd_index._pd_take(positions))
+        return self._pd_same_blocks(out)
 
     def _pd_take_cols(self, positions):
-        return DataFrame._pd_new([self._pd_cols[j].copy() for j in positions], self._pd_columns._pd_take(positions), self._pd_index.copy())
+        out = DataFrame._pd_new([self._pd_cols[j].copy() for j in positions], self._pd_columns._pd_take(positions), self._pd_index.copy())
+        return self._pd_same_blocks(out)
+
+    def _pd_same_blocks(self, out, consolidated=False):
+        # (out, derived block by block from self: one block where self is (or where pandas consolidates it))
+        if consolidated or self._pd_one_block():
+            out._pd_block = tuple(out._pd_cols)
+        if not consolidated:
+            self._pd_shared = out._pd_shared = True
+        return out
 
     def _pd_row_series(self, i, cols=None):
         js = list(range(len(self._pd_cols))) if cols is None else cols
@@ -889,7 +928,10 @@ class DataFrame(object):
             cols = [_astype(c, dtype[lab]) if lab in dtype else c.copy() for c, lab in zip(self._pd_cols, labels)]
         else:
             cols = [_astype(c, dtype) for c in self._pd_cols]
-        return DataFrame._pd_new(cols, self._pd_columns.copy(), self._pd_index.copy())
+        out = DataFrame._pd_new(cols, self._pd_columns.copy(), self._pd_index.copy())
+        # (pandas casts block by block: one block stays one where all the columns had one dtype)
+        one = not isinstance(dtype, dict) and all(c.dtype == self._pd_cols[0].dtype for c in self._pd_cols)
+        return self._pd_same_blocks(out) if one else out
 
     def sort_values(self, by, *, axis=0, ascending=True, inplace=_INPLACE, kind="quicksort", na_position="last",
                     ignore_index=False, key=None):
@@ -1035,18 +1077,20 @@ class DataFrame(object):
         return DataFrame._pd_new(cols, self._pd_columns._pd_take(keep), Index(names))
 
     def corr(self, method="pearson", min_periods=1, numeric_only=False):
-        """Pearson's correlation of each pair of columns over the rows where
-        both are finite (pandas' nancorr, see _pd_stats): NaN for a constant
-        column or fewer than min_periods rows. Columns convert as
-        to_numpy(dtype=float) does; numeric_only keeps the numbers and bools."""
-        ST.check_method(method, "DataFrame.corr")
-        js = [j for j, c in enumerate(self._pd_cols) if not numeric_only or c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"]
-        mat = ST.float_columns([self._pd_cols[j] for j in js], "DataFrame.corr")
-        minp = 1 if min_periods is None else int(min_periods)
-        out = ST.callable_corr(mat, method, minp) if callable(method) else ST.nancorr(mat, minp)
-        labels = self._pd_columns._pd_take(js)
-        cols = [Column("float64", np.array([out[i][j] for i in range(len(js))], dtype=np.float64)) for j in range(len(js))]
-        return DataFrame._pd_new(cols, labels, labels.copy())
+        """The correlation of each pair of columns over the rows where both
+        are finite: Pearson's, Spearman's, Kendall's tau-b or a function of
+        two arrays (see _pd_corr, which follows pandas' steps). Columns
+        convert as to_numpy(dtype=float) does, before the method is checked;
+        numeric_only keeps the numbers and bools."""
+        from . import _pd_corr as CR
+        return CR.frame_corr(self, method, min_periods, numeric_only)
+
+    def cov(self, min_periods=None, ddof=1, numeric_only=False):
+        """The covariance of each pair of columns: numpy's cov when no value
+        is missing, else pandas' nancorr over the rows where both are finite
+        (ddof then unused, as in pandas); see _pd_corr."""
+        from . import _pd_corr as CR
+        return CR.frame_cov(self, min_periods, ddof, numeric_only)
 
     def groupby(self, by=None, level=None, *, as_index=True, sort=True, group_keys=True, observed=True, dropna=True):
         """The frame grouped by one key (a column label, a Series of the same
@@ -1417,6 +1461,12 @@ class DataFrame(object):
         nr, nc = len(rows), len(cols)
         if isinstance(value, DataFrame):
             raise _unsupported("setting cells from a DataFrame")
+        if nc == 1 and self._pd_shared:
+            # (pandas sets the cells of one column through its column_setitem: the column copied out of a block
+            # another frame may still hold, into a block of its own, before the value is checked, so a write that
+            # fails or changes nothing splits it too; held or not, Sagebrush can't tell, so writable
+            # (blocks.derived-corr-callable). Cells of several columns copy the whole block: still one)
+            self._pd_block = None
         if _is_scalar(value):
             for j in cols:
                 self._pd_cols[j] = set_values(self._pd_cols[j], rows, [value] * nr)
