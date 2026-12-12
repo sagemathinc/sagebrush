@@ -28,5 +28,25 @@
   "class": "none",
   "owner": "bigint",
   "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt_core.rs :: truncated_frequencies_and_mixed_inverse :: a[5..].fill(u64::MAX); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "The test fills omitted inputs with a sentinel to detect stray reads."
+ },
+ "engine/bigint/src/ntt_core.rs :: truncated_frequencies_and_mixed_inverse :: got[i] = if n >= z { u64::MAX } else { t.modulus.mul(input[i], size as u64) }; #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "The test fills omitted inputs with a sentinel to detect stray reads."
+ },
+ "engine/bigint/src/ntt_core.rs :: truncated_frequencies_and_mixed_inverse :: got[z..].fill(u64::MAX); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "The test fills omitted inputs with a sentinel to detect stray reads."
+ },
+ "engine/bigint/src/ntt_core.rs :: truncated_frequencies_and_mixed_inverse :: let mut a = [p - 1, 2, 0, 5, 3, u64::MAX, u64::MAX, u64::MAX]; #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "The test fills omitted inputs with a sentinel to detect stray reads."
  }
 }

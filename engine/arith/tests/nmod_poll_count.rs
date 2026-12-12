@@ -112,7 +112,8 @@ fn metering_polls_stop_at_least_as_often() {
     // the NTT: each stage is charged once done, never ahead.  A product of
     // 300 by 200 (one prime, 512 points): a Stop at the first check
     // charges nothing; one at the third, after a's load and transform and
-    // b's load, charges exactly those
+    // b's load, charges exactly those. For 499 frequencies, a's forward
+    // skips 16 of the 256 * 9 butterflies.
     let (x, y) = (poly(300, 5, &m), poly(200, 6, &m));
     drop(np::mul(&x, &y, &m)); // (the table, built outside the regions)
     let mut whole = Meter::accounting(u64::MAX);
@@ -121,7 +122,7 @@ fn metering_polls_stop_at_least_as_often() {
     assert_eq!(first.units().get(Family::MulNtt), 0, "{:?}", first.units());
     assert_eq!(first.units().get(Family::Move), 0);
     let u = stopped(3, &|| drop(np::mul(&x, &y, &m))).units();
-    assert_eq!((u.get(Family::MulNtt), u.get(Family::Move), u.get(Family::ModArith)), (256 * 9, 2 * 512, 300 + 200), "{:?}", u);
+    assert_eq!((u.get(Family::MulNtt), u.get(Family::Move), u.get(Family::ModArith)), (256 * 9 - 16, 2 * 512, 300 + 200), "{:?}", u);
     // and at every check, the charge is part of the whole call's
     let mut k = 1;
     loop {
