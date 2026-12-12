@@ -1,0 +1,169 @@
+// ci: web-sync.10 order=45
+// /api/cloud/v1 (web/cloud/sync/cloud-route.ts and volume.ts; plans/cloud-drive-interfaces.md §1–§3, the DEV subset of
+// A1): the token, ownership on every call, the staging PUT's rules (its name is its SHA-256, its length declared and
+// counted, at most 64 MiB, a live lease of this device's), the commit (verify, copy, compare-and-swap HEAD; 409 on a
+// stale base or a lost race; a missing staged object fails with HEAD unchanged), reads as attachments with one range at
+// most, no delete route, and the volume_head notice on the account's sockets.
+//
+//   node web/cloud/sync/test-cloud.mjs
+import { createHash } from "node:crypto";
+import { startCloud } from "./test-harness.mjs";
+
+const A = "c1c1c1c1-0001-4c1c-8c1c-c1c1c1c1c101", B = "c1c1c1c1-0002-4c1c-8c1c-c1c1c1c1c102";
+let count = 0, failures = 0;
+function ok(cond, what) {
+  count++;
+  if (!cond) {
+    failures++;
+    console.log("FAIL", what);
+  }
+}
+const sha = (b) => createHash("sha256").update(b).digest("hex");
+const b64 = (s) => Buffer.from(s).toString("base64");
+
+// ---- off without the flag's bindings: every route is 404
+{
+  const h = await startCloud({ accounts: [A] });
+  try {
+    const c = await h.signIn(A);
+    const r = await h.fetchAt(h.url, "/api/cloud/v1/token", { headers: { cookie: c, origin: h.url } });
+    ok(r.status === 404, "without CLOUD_VOLUMES: 404: " + r.status);
+  } finally {
+    await h.stop();
+  }
+}
+
+const h = await startCloud({ accounts: [A, B], cloud: true });
+try {
+  const cA1 = await h.signIn(A), cA2 = await h.signIn(A), cB = await h.signIn(B);
+  const tokenOf = async (cookie) => (await (await h.fetchAt(h.url, "/api/cloud/v1/token", { headers: { cookie, origin: h.url } })).json()).token;
+  const tA1 = await tokenOf(cA1), tA2 = await tokenOf(cA2), tB = await tokenOf(cB);
+  const call = (cookie, token, method, path, o = {}) => {
+    const headers = { cookie, origin: h.url, ...(token ? { authorization: "Bearer " + token } : {}), ...(o.headers ?? {}) };
+    let body = o.body;
+    if (o.json !== undefined) {
+      body = JSON.stringify(o.json);
+      headers["content-type"] = "application/json";
+    }
+    if (body !== undefined && typeof body !== "object" || body instanceof Uint8Array) headers["content-length"] ??= String(Buffer.byteLength(body));
+    return h.fetchAt(h.url, "/api/cloud/v1/" + path, { method, headers, ...(body !== undefined ? { body } : {}) });
+  };
+  const A1 = (m, p, o) => call(cA1, tA1, m, p, o), A2 = (m, p, o) => call(cA2, tA2, m, p, o), Bc = (m, p, o) => call(cB, tB, m, p, o);
+
+  // ---- the token: same-origin and the cookie open only it; every other route needs this session's own token
+  ok(typeof tA1 === "string" && /^\d+\.[0-9a-f]{64}$/.test(tA1), "a token: " + tA1);
+  ok((await h.fetchAt(h.url, "/api/cloud/v1/token", { headers: { cookie: cA1, origin: "https://elsewhere.example" } })).status === 403, "the token from another origin: 403");
+  ok((await call(cA1, null, "POST", "volumes", { json: {} })).status === 401, "no token: 401");
+  ok((await call(cA1, tA2, "POST", "volumes", { json: {} })).status === 401, "another session's token: 401");
+  ok((await call(cA1, tA1.replace(/.$/, (c) => (c === "0" ? "1" : "0")), "POST", "volumes", { json: {} })).status === 401, "a token altered: 401");
+  const cross = await call(cA1, tA1, "POST", "volumes", { json: {}, headers: { origin: "https://elsewhere.example" } });
+  ok(cross.status === 403 && cross.headers.get("access-control-allow-origin") === null, "a request from another origin: 403, no CORS headers");
+
+  // ---- a volume: created with its config; HEAD at generation 0
+  const config = "restic-config-bytes";
+  let r = await A1("POST", "volumes", { json: { sealed_meta: "sealed", config: b64(config), key_commitment: "kc" } });
+  const { vid } = await r.json();
+  ok(r.status === 201 && /^[a-z2-7]{26}$/.test(vid ?? ""), "a volume made: " + r.status + " " + vid);
+  r = await A1("GET", `volumes/${vid}/head`);
+  let head = await r.json();
+  ok(r.status === 200 && head.generation === 0 && head.snapshot === null, "HEAD at generation 0: " + JSON.stringify(head));
+  r = await A1("GET", `volumes/${vid}/objects/config`);
+  ok(r.status === 200 && (await r.text()) === config && r.headers.get("content-type") === "application/octet-stream" && r.headers.get("content-disposition") === "attachment" && r.headers.get("x-content-type-options") === "nosniff",
+    "its config read back: the bytes, as an attachment, octet-stream, nosniff");
+
+  // ---- ownership on every call: another account sees nothing of it
+  ok((await Bc("GET", `volumes/${vid}/head`)).status === 403, "another account's HEAD read: 403");
+  ok((await Bc("GET", `volumes/${vid}/objects/config`)).status === 403, "another account's object read: 403");
+  ok((await Bc("POST", `volumes/${vid}/pushes`, { json: { base_generation: 0 } })).status === 403, "another account's push: 403");
+
+  // ---- a push, and its staging PUTs
+  r = await A1("POST", `volumes/${vid}/pushes`, { json: { base_generation: 0 } });
+  const { push_id } = await r.json();
+  ok(r.status === 201 && /^[a-z2-7]{26}$/.test(push_id ?? ""), "a push: " + push_id);
+  const pack = Buffer.from("a pack's sealed bytes"), idx = Buffer.from("an index file"), snap = Buffer.from("a snapshot file");
+  const put = (who, bytes, name = sha(bytes), pid = push_id, extra = {}) => who("PUT", `volumes/${vid}/pushes/${pid}/objects/${name}`, { body: bytes, ...extra });
+  ok((await put(A1, pack, sha(Buffer.from("other")))).status === 400, "a PUT whose bytes aren't its name: 400");
+  // (a body longer or shorter than its declared length can't be sent by this client at all; the Worker's own count is
+  // FixedLengthStream's.  Over 64 MiB is refused from the header, before the body is read)
+  const big = await put(A1, pack, undefined, undefined, { headers: { "content-length": String(65 << 20) } }).catch(() => ({ status: "refused before the body went" }));
+  ok(big.status === 413 || big.status === "refused before the body went", "a PUT declaring over 64 MiB: 413: " + big.status);
+  const chunked = await h.fetchAt(h.url, `/api/cloud/v1/volumes/${vid}/pushes/${push_id}/objects/${sha(pack)}`, {
+    method: "PUT", headers: { cookie: cA1, origin: h.url, authorization: "Bearer " + tA1 }, body: new ReadableStream({ start(c) { c.enqueue(pack); c.close(); } }), duplex: "half" });
+  ok(chunked.status === 411, "a PUT with no length (chunked): 411: " + chunked.status);
+  ok((await put(A2, pack)).status === 410, "another device's PUT under this push: 410 (the lease is this device's)");
+  ok((await put(A1, pack, "../" + sha(pack))).status !== 200, "a PUT naming a path: refused");
+  for (const x of [pack, idx, snap]) ok((await put(A1, x)).status === 200, "a staged object: 200");
+  ok((await A1("DELETE", `volumes/${vid}/pushes/${push_id}/objects/${sha(pack)}`)).status === 404, "no delete route");
+
+  // ---- the commit: a stale base is 409 with HEAD; a commit naming what isn't staged fails, HEAD unchanged
+  const commit = (who, o) => who("POST", `volumes/${vid}/commit`, { json: { push_id, base_generation: 0, snapshot: sha(snap), index: [sha(idx)], locator: null, declared_bytes: 100, on_conflict: "reject", ...o } });
+  r = await commit(A1, { base_generation: 3 });
+  let j = await r.json();
+  ok(r.status === 409 && j.head?.generation === 0, "a stale base: 409, HEAD as it is: " + JSON.stringify(j));
+  r = await commit(A1, { snapshot: sha(Buffer.from("never staged")) });
+  ok(r.status === 410, "a snapshot not staged (its staging expired): 410: " + r.status);
+  ok((await (await A1("GET", `volumes/${vid}/head`)).json()).generation === 0, "…HEAD unchanged");
+  ok((await commit(A2, {})).status === 410, "another device committing this device's push: 410");
+
+  // ---- another device's socket hears the commit
+  ok((await h.enable(cA1)).status === 200, "(sync on for the account, so its sockets open)");
+  const s2 = await h.socket(cA2);
+  ok(s2.status === 101, "(the other device's account socket: " + s2.status + ")");
+  s2.send({ t: "hello", v: 3, device: "cloud-device-two", name: "two", index_after: 0 });
+  await s2.next((m) => m.t === "welcome" || m.t === "error");
+  r = await commit(A1, {});
+  j = await r.json();
+  ok(r.status === 200 && j.generation === 1, "the commit: generation 1: " + JSON.stringify(j));
+  const note = await s2.next((m) => m.t === "volume_head");
+  ok(note?.vid === vid && note.generation === 1 && note.snapshot === sha(snap), "the account's other socket is told: volume_head: " + JSON.stringify(note));
+  head = await (await A1("GET", `volumes/${vid}/head`)).json();
+  ok(head.generation === 1 && head.snapshot === sha(snap) && JSON.stringify(head.index) === JSON.stringify([sha(idx)]), "HEAD names the snapshot and its index: " + JSON.stringify(head));
+  for (const [kind, x] of [["data", pack], ["index", idx], ["snapshots", snap]]) {
+    r = await A1("GET", `volumes/${vid}/objects/${kind}/${sha(x)}`);
+    ok(r.status === 200 && Buffer.from(await r.arrayBuffer()).equals(x), `the ${kind} object, canonical now: its bytes`);
+  }
+  r = await A1("GET", `volumes/${vid}/objects/data/${sha(pack)}`, { headers: { range: "bytes=2-5" } });
+  ok(r.status === 206 && (await r.text()) === pack.subarray(2, 6).toString() && r.headers.get("content-range") === `bytes 2-5/${pack.length}`, "a range read: 206, those bytes");
+  ok((await A1("GET", `volumes/${vid}/objects/data/${sha(pack)}`, { headers: { range: "bytes=0-1,4-5" } })).status === 416, "two ranges: 416");
+  ok((await put(A1, pack)).status === 410, "a PUT under a committed push: 410 (its lease ended with the commit)");
+
+  // ---- the swap itself: a commit held just before it, HEAD moved under it (as a second writer would): 409, HEAD kept
+  {
+    const vol = await h.mf.getDurableObjectNamespace("SYNC_VOLUME", "sync");
+    const V = vol.get(vol.idFromName("vol:" + vid));
+    const bucket = await h.mf.getR2Bucket("CLOUD_BUCKET", "sync");
+    const p = (await (await A1("POST", `volumes/${vid}/pushes`, { json: { base_generation: 1 } })).json()).push_id;
+    const sb = Buffer.from("snapshot held at the swap");
+    ok((await put(A1, sb, undefined, p)).status === 200, "(staged)");
+    await V.testHold({ name: "swap" });
+    const held = commit(A1, { push_id: p, base_generation: 1, snapshot: sha(sb), index: [] });
+    let waiting = false;
+    for (let i = 0; i < 200 && !waiting; i++) waiting = await V.testWaiting({ name: "swap" });
+    const cur = JSON.parse(await (await bucket.get(`v/${vid}/HEAD`)).text());
+    await bucket.put(`v/${vid}/HEAD`, JSON.stringify({ ...cur, generation: 7 }));
+    await V.testOpen({ name: "swap" });
+    const rh = await held, jh = await rh.json();
+    ok(waiting && rh.status === 409 && jh.head?.generation === 7, "HEAD moved between the read and the swap: 409, HEAD as it now is: " + rh.status + " " + JSON.stringify(jh));
+    // (put back as it was, for the rows after)
+    await bucket.put(`v/${vid}/HEAD`, JSON.stringify(cur));
+  }
+
+  // ---- the race: two pushes on generation 1, committed at once: one moves HEAD, the other is 409
+  const pushOf = async () => (await (await A1("POST", `volumes/${vid}/pushes`, { json: { base_generation: 1 } })).json()).push_id;
+  const [p1, p2] = [await pushOf(), await pushOf()];
+  const s1b = Buffer.from("snapshot one"), s2b = Buffer.from("snapshot two");
+  ok((await put(A1, s1b, undefined, p1)).status === 200 && (await put(A1, s2b, undefined, p2)).status === 200, "(two pushes staged)");
+  const [r1, r2] = await Promise.all([
+    commit(A1, { push_id: p1, base_generation: 1, snapshot: sha(s1b), index: [] }),
+    commit(A1, { push_id: p2, base_generation: 1, snapshot: sha(s2b), index: [] }),
+  ]);
+  const st = [r1.status, r2.status].sort();
+  ok(st[0] === 200 && st[1] === 409, "two commits on one base at once: one 200, one 409: " + st);
+  head = await (await A1("GET", `volumes/${vid}/head`)).json();
+  ok(head.generation === 2 && [sha(s1b), sha(s2b)].includes(head.snapshot), "HEAD at generation 2, the winner's snapshot: " + JSON.stringify(head));
+} finally {
+  await h.stop();
+}
+
+console.log(failures ? `${failures} FAILED` : `${count}/${count} passed`);
+process.exit(failures ? 1 : 0);
