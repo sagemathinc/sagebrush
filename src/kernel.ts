@@ -453,6 +453,7 @@ export function interactNote(spec: any): string {
   const text = (c: any): string | null => {
     const v = c.value;
     if (c.kind === "slider" && Array.isArray(c.labels)) return String(c.labels[v] ?? v);
+    if (c.kind === "selector" && v == null) return "None";
     if (c.kind === "slider" && typeof c.base === "number") return num(c.base ** +v, false);
     if (c.kind === "range" && Array.isArray(c.labels) && Array.isArray(v)) return `(${cut(String(c.labels[v[0]] ?? v[0]))}, ${cut(String(c.labels[v[1]] ?? v[1]))})`;
     if (c.kind === "selector" && Array.isArray(c.options)) return q(String(c.options[v] ?? v));

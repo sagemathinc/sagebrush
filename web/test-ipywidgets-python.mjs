@@ -105,6 +105,11 @@ R["reference"] = [ref(lambda: w.FloatLogSlider().value), ref(lambda: w.FloatLogS
     ref(lambda: w.BoundedIntText(min=5, max=3)), ref(lambda: w.Valid(value="False")), ref(lambda: w.ColorsInput(value=["not-a-color"])),
     ref(lambda: w.IntText().step), ref(lambda: w.FloatRangeSlider(value=(1, 3)).lower), ref(lambda: w.TimePicker().step),
     ref(lambda: (lambda x: (x.value, x.index))(w.SelectionRangeSlider(options=["a", "b", "c"], label=("b", "c"))))]
+o24 = ["a", "b"]; d24 = w.Dropdown(options=o24, value="b"); a24 = show(d24); o24.append("c"); d24.options = o24
+R["appended_options"] = [d24.value, page.specs[a24]["_w0"]["options"], page.specs[a24]["_w0"]["value"]]
+e25 = w.Dropdown(options=[]); e25.options = ["e", "f"]; a25 = show(e25); seen25 = []; w.interact(lambda x: seen25.append(x), x=e25)
+b25 = e25._views[-1][0]; R["empty_filled"] = [e25.value, page.specs[a25]["_w0"]["value"], page.specs[b25]["x"]["value"], list(seen25)]
+page.move(a25, "_w0", 1); R["empty_filled"] += [e25.value, seen25]
 print(json.dumps(R))
 `;
 let r;
@@ -146,5 +151,7 @@ check(J(r.nan_tags) === J(["nan", 1.5]), "a FloatsInput holding nan is drawn (na
 check(J(r.password) === J(["Password()", false]), "a Password's value is never in its repr", r.password);
 check(J(r.reference) === J(["1.0", "0.0625", "(12.5, 17.5)", "(12, 17)", "('b', 'c')", "TraitError", "TraitError", "'b'", "TraitError", "TraitError",
   "'blue'", "b'ab'", "b'ab'", "()", "TraitError", "TraitError", "TraitError", "1", "1.0", "60.0", "(('b', 'c'), (1, 2))"]), "values and errors as ipywidgets 8.1.8's, case by case", r.reference);
+check(J(r.appended_options) === J(["a", ["a", "b", "c"], 0]), "the same options list appended to and given again: new options, the first selected and drawn (ipywidgets 8.1.8)", r.appended_options);
+check(J(r.empty_filled) === J([null, null, null, [null], "f", [null, "f"]]), "an empty Dropdown filled: nothing selected in Python, on the page and for interact (None), until one is chosen", r.empty_filled);
 console.log(fails ? `FAIL: ${fails} checks` : "ok: ipywidgets state, against a stand-in page");
 process.exit(fails ? 1 : 0);
