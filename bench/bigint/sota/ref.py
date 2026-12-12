@@ -19,6 +19,7 @@ for bits in sizes:
     x = rnd.getrandbits(bits) | (1 << (bits - 1)); y = rnd.getrandbits(bits) | (1 << (bits - 1))
     gx, gy = gmpy2.mpz(x), gmpy2.mpz(y)
     fx, fy = flint.fmpz(x), flint.fmpz(y)
-    assert int(gx * gy) == int(fx * fy)
+    assert int(gx * gy) == int(fx * fy) == x * y
+    assert int(gmpy2.square(gx)) == int(fx * fx) == x * x
     print("%d\tmul\t%.4f\t%.4f" % (bits, per_op(lambda: gx * gy) * 1e3, per_op(lambda: fx * fy) * 1e3))
     print("%d\tsqr\t%.4f\t%.4f" % (bits, per_op(lambda: gmpy2.square(gx)) * 1e3, per_op(lambda: fx * fx) * 1e3))

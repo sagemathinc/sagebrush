@@ -22,6 +22,12 @@ python3 -m venv "$work/venv" && "$work/venv/bin/pip" -q install gmpy2 python-fli
 taskset -c 1 engine/target/release/examples/sota_mul > "$work/rust.tsv" 2> "$work/rust.err"
 taskset -c 1 "$work/venv/bin/python" -I "$here/ref.py" > "$work/ref.tsv" 2> "$work/ref.err"
 taskset -c 1 "$work/flint_mul" > "$work/flint.tsv"
+# (the three harnesses' rows must agree on size and operation, in order, before they are merged side by side)
+key() { grep -v '^#' "$1" | tail -n +2 | cut -f1,2; }
+if ! cmp -s <(key "$work/rust.tsv") <(key "$work/ref.tsv") || ! cmp -s <(key "$work/rust.tsv") <(key "$work/flint.tsv"); then
+  echo "the harnesses' rows disagree (bits, op): not merged; see $work" >&2
+  exit 1
+fi
 {
   echo "# $(lscpu | sed -n 's/^Model name: *//p'), one pinned core; $(git rev-parse --short=8 HEAD), $(rustc --version | cut -d' ' -f1-2); $(cat "$work/ref.err"); $(head -1 "$work/flint.tsv" | sed 's/^# //')"
   echo -e "bits\top\tengine_ms\tntt_ms\tdashu_ms\tgmpy2_ms\tflint_wheel_ms\tflint36_ms\tgmp_c_ms"
