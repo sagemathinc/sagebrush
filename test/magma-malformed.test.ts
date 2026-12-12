@@ -397,9 +397,15 @@ test("chains: up to 32 operators keep their nested Python exactly, 33 are one fl
   assert.match(py("x := " + terms(34, "1", "-") + " + " + terms(9, "2", "*") + ";"), /_m\._chain\(1, _m\._sub, lambda: 1, \(1, 8\)[^]*_m\._add, lambda: _m\._mul\(/);
   assert.match(py("x := " + terms(35, "true", "or") + ";"), /_m\._chain\(True, "or", lambda: True, None, "or"/);
   assert.match(py("x := " + terms(35, "[1]", "cat") + ";"), /_m\._chain\(_m\._seq\(\[1\], universe=None\), _m\._cat, lambda: _m\._seq\(\[1\], universe=None\), \(1, 10\)/);
-  // (an operand that binds names, a quantifier's witness: the nested form, so the witness stays the statement's)
-  const w = py("S := [1, 2];\nx := " + terms(34) + " + (exists(t){t : t in S | t gt 1} select 1 else 0);");
-  assert.doesNotMatch(w, /_m\._chain/);
+  // (an operand that binds names, a quantifier's witness: its step nested, so the witness stays the statement's, and
+  // the runs of steps before and after it flat, #5194)
+  const w = py("S := [1, 2];\nx := " + terms(34) + " + (exists(t){t : t in S | t gt 1} select 1 else 0) + 1 + 1;");
+  assert.ok(w.includes("x = _m._own(_m._first(_m._chain(_m._add(_m._chain(1, " + Array.from({ length: 33 }, (_, k) => `_m._add, lambda: 1, (2, ${8 + 4 * k})`).join(", ") + "), ((1 if"), w);
+  assert.match(w, /\(t := _mt\d+\[0\]\)/);
+  assert.doesNotMatch(w, /lambda: \(\(1 if/);
+  assert.match(w, /, \(2, 140\)\), _m\._add, lambda: 1, \(2, 191\), _m\._add, lambda: 1, \(2, 195\)\)\), "x"\)/);
+  // (a binding first operand is no lambda's: the chain all flat)
+  assert.match(py("S := [1, 2];\nx := (exists(t){t : t in S | t gt 1} select 1 else 0) + " + terms(34) + ";"), /_m\._chain\(\(\(1 if [^]*\(t := /);
   // (decided from the parse, not the code's text: a ":=" in a string literal binds nothing, first or later operand,
   // nor does a witness inside a function the operand makes, which binds there: the flat form)
   assert.match(py('x := "a:=b"' + ' cat "c"'.repeat(34) + ";"), /_m\._chain\("a:=b", _m\._cat, lambda: "c"/);
