@@ -1801,6 +1801,18 @@ function hashTupleExact(a: any[]): bigint {
   if (acc === M64) return 1546275796n;
   return BigInt.asIntN(64, acc);
 }
+// CPython's slice_hash (3.12+): tuplehash's lanes over (start, stop, step), without its length term
+export function hashSliceOf(a: any[]): any {
+  const P1 = 11400714785074694791n, P2 = 14029467366897019727n, P5 = 2870177450012600261n;
+  let acc = P5;
+  for (const v of a) {
+    acc = (acc + hashLane(v) * P2) & M64;
+    acc = ((acc << 31n) | (acc >> 33n)) & M64;
+    acc = (acc * P1) & M64;
+  }
+  if (acc === M64) return 1546275796;
+  return normBig(BigInt.asIntN(64, acc));
+}
 // CPython's frozenset_hash on 64-bit lanes: each element's hash shuffled and xored (order-free), then the size
 // factored in and the bits dispersed
 function hashFrozensetExact(x: PySet): bigint {
@@ -1996,17 +2008,38 @@ export function dictIter(d: PyDict, kind: number): DictIter {
 export class SetIter {
   it: Iterator<any>;
   size: number;
+  m: any;
+  done = false;
+  pos = 0;
   constructor(public d: PyDict) {
+    this.m = d.$m;
     this.it = d.$m.keys();
     this.size = d.$m.size;
   }
   $next(): any {
+    // (an exhausted iterator stays so, whatever the set does after, as CPython's; the set's table replaced (an
+    // in-place intersection) counts as its size having changed unless the size is the same)
+    if (this.done) return DONE;
+    if (this.d.$m !== this.m) {
+      // (the same position in the new table, as CPython's si_pos after set_swap_bodies: the entries before it, as many
+      // as were yielded, skipped)
+      this.m = this.d.$m;
+      if (this.m.size === this.size) {
+        this.it = this.m.keys();
+        for (let j = 0; j < this.pos; j++) this.it.next();
+      }
+    }
     if (this.d.$m.size !== this.size) {
       this.size = -1;
       raise(T.RuntimeError, "Set changed size during iteration");
     }
     const r = this.it.next();
-    return r.done ? DONE : dictKeyOf(this.d, r.value);
+    if (r.done) {
+      this.done = true;
+      return DONE;
+    }
+    this.pos++;
+    return dictKeyOf(this.d, r.value);
   }
 }
 // reversed() of a dict or its views: from the last entry back, as CPython's;
@@ -2496,6 +2529,55 @@ export function newSet(items?: any, frozen = false): PySet {
 export function setAdd(s: PySet, v: any) {
   dictSet(s.$d, v, true);
 }
+// (each stored member of `from` added to `into` with its stored hash, never hashed again, an equal member already in
+// `into` kept, as CPython's set_merge)
+export function setMergeInto(into: PySet, from: PySet): void {
+  const fd = from.$d, td = into.$d;
+  if (fd.$buckets === null && td.$buckets === null) {
+    const tm = td.$m, fo = fd.$orig;
+    for (const k of fd.$m.keys()) {
+      if (tm.has(k)) continue;
+      tm.set(k, true);
+      const o = fo?.get(k);
+      if (o !== undefined) (td.$orig ??= new Map()).set(k, o);
+      if (typeof k === "number" || typeof k === "bigint") {
+        td.$hasNum = true;
+        td.$nidx = null;
+      }
+    }
+    return;
+  }
+  for (const mk of [...fd.$m.keys()]) {
+    if (mk !== null && typeof mk === "object") dictSet(td, mk.k, true, mk.h);
+    else dictSet(td, dictKeyOf(fd, mk), true);
+  }
+}
+export function setCopy(s: PySet, frozen = s.$frozen): PySet {
+  const r = new PySet();
+  r.$frozen = frozen;
+  setMergeInto(r, s);
+  return r;
+}
+// (the stored members of s, each with its stored hash where it has one: [key, hash | undefined])
+export function setEntries(s: PySet): [any, number | undefined][] {
+  const out: [any, number | undefined][] = [];
+  for (const mk of s.$d.$m.keys()) out.push(mk !== null && typeof mk === "object" ? [mk.k, mk.h] : [dictKeyOf(s.$d, mk), undefined]);
+  return out;
+}
+// (a's contents replaced by r's, a's own table object swapped in place, as CPython's set_swap_bodies: an iterator over
+// a sees the change)
+export function setReplace(a: PySet, r: PySet): void {
+  // (the same members, the very same objects: the table kept, so an iterator over a goes on where it was, as over
+  // CPython's swapped table of the same layout (an intersection with an equal set, |= set()); here a table's order
+  // is its insertion order, which a rebuilt one would not keep)
+  if (sameMembers(a, r)) return;
+  const d = a.$d, n = r.$d;
+  d.$m = n.$m;
+  d.$orig = n.$orig;
+  d.$buckets = n.$buckets;
+  d.$nidx = n.$nidx;
+  d.$hasNum = n.$hasNum;
+}
 export function setItems(s: PySet): any[] {
   const out: any[] = [];
   for (const k of s.$d.$m.keys()) out.push(dictKeyOf(s.$d, k));
@@ -2512,7 +2594,8 @@ export function setSubset(a: PySet, b: PySet): boolean {
     for (const k of a.$d.$m.keys()) if (!bm.has(k)) return false;
     return true;
   }
-  return setItems(a).every((v) => dictGet(b.$d, v) !== undefined);
+  // (a's stored members with their stored hashes, never hashed again, as CPython's set_issubset)
+  return setEntries(a).every(([k, h]) => dictGet(b.$d, k, h) !== undefined);
 }
 
 export function setOp(a: PySet, b: PySet, op: string): PySet {
@@ -2536,8 +2619,9 @@ export function setOp(a: PySet, b: PySet, op: string): PySet {
       for (const k of am.keys()) add(k, ao);
       for (const k of bm.keys()) if (!am.has(k)) add(k, bo);
     } else if (op === "and") {
-      const aSmall = am.size <= bm.size;
-      const [x, y, xo] = aSmall ? [am, bm, ao] : [bm, am, bo];
+      // (the second set iterated unless it is the larger, its member kept, as CPython's set_intersection)
+      const bIter = bm.size <= am.size;
+      const [x, y, xo] = bIter ? [bm, am, bo] : [am, bm, ao];
       for (const k of x.keys()) if (y.has(k)) add(k, xo);
     } else if (op === "sub") {
       for (const k of am.keys()) if (!bm.has(k)) add(k, ao);
@@ -2548,21 +2632,33 @@ export function setOp(a: PySet, b: PySet, op: string): PySet {
     r.$d.$orig = ro;
     return r;
   }
+  // (stored members with their stored hashes, never hashed again; which set is iterated, and so whose equal member is
+  // kept and whose __eq__ is asked, as CPython's set_intersection, set_difference and set_symmetric_difference)
+  const sizeA = a.$d.$m.size, sizeB = b.$d.$m.size;
   if (op === "or") {
-    for (const v of setItems(a)) setAdd(r, v);
-    for (const v of setItems(b)) setAdd(r, v);
+    setMergeInto(r, a);
+    setMergeInto(r, b);
   } else if (op === "and") {
-    for (const v of setItems(a)) if (dictGet(b.$d, v) !== undefined) setAdd(r, v);
+    const [x, y] = sizeB <= sizeA ? [b, a] : [a, b];
+    for (const [k, h] of setEntries(x)) if (dictGet(y.$d, k, h) !== undefined) dictSet(r.$d, k, true, h);
   } else if (op === "sub") {
-    for (const v of setItems(a)) if (dictGet(b.$d, v) === undefined) setAdd(r, v);
+    if (sizeA >> 2 > sizeB) {
+      setMergeInto(r, a);
+      for (const [k, h] of setEntries(b)) dictDelete(r.$d, k, h);
+    } else for (const [k, h] of setEntries(a)) if (dictGet(b.$d, k, h) === undefined) dictSet(r.$d, k, true, h);
+  } else if (op === "ixor") {
+    // (set_symmetric_difference_update: b's members looked up among a's, a's stored member asked)
+    setMergeInto(r, a);
+    for (const [k, h] of setEntries(b)) if (!dictDelete(r.$d, k, h)) dictSet(r.$d, k, true, h);
   } else {
-    for (const v of setItems(a)) if (dictGet(b.$d, v) === undefined) setAdd(r, v);
-    for (const v of setItems(b)) if (dictGet(a.$d, v) === undefined) setAdd(r, v);
+    // (set_symmetric_difference: a copy of b, then a's members looked up among b's, b's stored member asked)
+    setMergeInto(r, b);
+    for (const [k, h] of setEntries(a)) if (!dictDelete(r.$d, k, h)) dictSet(r.$d, k, true, h);
   }
   return r;
 }
 export function setInplace(a: PySet, b: PySet, op: string): PySet {
-  a.$d = setOp(a, b, op).$d;
+  setReplace(a, setOp(a, b, op === "xor" ? "ixor" : op));
   return a;
 }
 
@@ -2686,17 +2782,21 @@ export function sliceIndex(v: any, dflt: number): number {
 
 // (a concrete container's slice: start, stop and step clamped, as
 // PySlice_Unpack and PySlice_AdjustIndices do)
-export function sliceAdjust(s: PySlice, len: number): [number, number, number] {
+// (len: the sequence's length, or a function giving it, read after the slice's start, stop and step are converted,
+// as CPython's PySlice_Unpack then PySlice_AdjustIndices: an __index__ that changes the sequence is seen)
+export function sliceAdjust(s: PySlice, len: number | (() => number)): [number, number, number] {
   const step = s.step === null ? 1 : sliceIndex(s.step, 1);
   if (step === 0) raise(T.ValueError, "slice step cannot be zero");
-  const lo = step < 0 ? -1 : 0, hi = step < 0 ? len - 1 : len;
-  const fix = (v: any, dflt: number) => {
-    if (v === null) return dflt;
-    const n = sliceIndex(v, dflt);
-    if (n < 0) return Math.max(n + len, lo);
+  const rs = s.start === null ? null : sliceIndex(s.start, 0);
+  const re = s.stop === null ? null : sliceIndex(s.stop, 0);
+  const n0 = typeof len === "function" ? len() : len;
+  const lo = step < 0 ? -1 : 0, hi = step < 0 ? n0 - 1 : n0;
+  const fix = (n: number | null, dflt: number) => {
+    if (n === null) return dflt;
+    if (n < 0) return Math.max(n + n0, lo);
     return Math.min(n, hi);
   };
-  return [fix(s.start, step < 0 ? hi : lo), fix(s.stop, step < 0 ? lo : hi), step];
+  return [fix(rs, step < 0 ? hi : lo), fix(re, step < 0 ? lo : hi), step];
 }
 
 // The exact (start, stop, step) of slice.indices(len) and of a range's
@@ -2720,7 +2820,7 @@ export function sliceLongIndices(s: PySlice, len: bigint): [bigint, bigint, bigi
   return [fix(s.start, step < 0n ? hi : lo), fix(s.stop, step < 0n ? lo : hi), step];
 }
 
-export function sliceIndices(s: PySlice, len: number): [number, number, number] {
+export function sliceIndices(s: PySlice, len: number | (() => number)): [number, number, number] {
   const [start, stop, step] = sliceAdjust(s, len);
   let n = 0;
   if (step > 0 ? start < stop : start > stop) n = Math.floor((stop - start - (step > 0 ? 1 : -1)) / step) + 1;
@@ -2781,7 +2881,7 @@ export function arrGet(o: any[], k: any): any {
   {
     if (typeof k === "number" && k >= 0 && k < o.length && isInt(k)) return o[k];
     if (k instanceof PySlice) {
-      const [start, step, n] = sliceIndices(k, o.length);
+      const [start, step, n] = sliceIndices(k, () => o.length);
       const r = new Array(n);
       for (let i = 0, j = start; i < n; i++, j += step) r[i] = o[j];
       return (o as any).$t === true ? tuple(r) : r;
@@ -2857,7 +2957,7 @@ function getitemSlow(o: any, k: any): any {
     const p = SP.pairs(o);
     if (p !== null) return strGetitemPairs(o, p, k);
     if (k instanceof PySlice) {
-      const [start, step, n] = sliceIndices(k, o.length);
+      const [start, step, n] = sliceIndices(k, () => o.length);
       if (step === 1) return o.slice(start, start + n);
       let r = "";
       for (let i = 0, j = start; i < n; i++, j += step) r += o[j];
@@ -2965,7 +3065,7 @@ export function setitem(o: any, k: any, v: any): void {
 
 function setSlice(o: any[], k: PySlice, v: any) {
   const items = toArray(v);
-  const [start, step, n] = sliceIndices(k, o.length);
+  const [start, step, n] = sliceIndices(k, () => o.length);
   if (step === 1) {
     o.splice(start, n, ...items);
     return;
@@ -2986,7 +3086,7 @@ export function delitem(o: any, k: any): void {
     f(o, k);
     return;
   }
-  raise(T.TypeError, `'${typeName(o)}' object doesn't support item deletion`);
+  raise(T.TypeError, `'${typeName(o)}' object does not support item deletion`);
 }
 // del b[k] of a bytearray, an index or a slice (CPython's bytearray_ass_subscript with no value): a deletion
 // re-sizes, so an export of the buffer refuses it (BufferError); deleting nothing doesn't
@@ -3038,7 +3138,7 @@ export function bytearrayDel(o: PyByteArray, k: any): void {
 export function arrDel(o: any[], k: any): void {
   {
     if (k instanceof PySlice) {
-      const [start, step, n] = sliceIndices(k, o.length);
+      const [start, step, n] = sliceIndices(k, () => o.length);
       if (step === 1) o.splice(start, n);
       else {
         const drop = new Set<number>();
@@ -3056,3 +3156,13 @@ export function arrDel(o: any[], k: any): void {
 
 // `str % args`, filled in by format.ts.
 export const strFormatOpHook: { f: (s: string, args: any) => string } = { f: () => "" };
+
+// (r's members the very objects of a's, as many: a set op that changed nothing)
+function sameMembers(a: PySet, r: PySet): boolean {
+  const am = a.$d.$m, rm = r.$d.$m;
+  if (am.size !== rm.size) return false;
+  const mine = new Set<any>();
+  for (const mk of am.keys()) mine.add(dictKeyOf(a.$d, mk));
+  for (const mk of rm.keys()) if (!mine.has(dictKeyOf(r.$d, mk))) return false;
+  return true;
+}

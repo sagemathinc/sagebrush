@@ -243,7 +243,7 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
   const doc = fakeDoc(), root = doc.createElement("div");
   trustBar({ session: f.session, drafts: d, clearLocal: async () => {}, root, doc });
   await byText(root, "Sign out of Sagebrush").onclick();
-  ok(!f.signedOut && kv.entries() === 1 && [...kv.m.keys()].some((k) => k.includes("hw/new.ipynb")), "a second tab's draft written after the keys were read: kept, and sign-out refused");
+  ok(!f.signedOut && kv.entries() === 1 && [...kv.m.keys()].some((k) => k.includes(encodeURIComponent("hw/new.ipynb"))), "a second tab's draft written after the keys were read: kept, and sign-out refused");
 }
 {
   // (4) the local history is deleted before the session goes; a tab holding it open refuses sign-out
@@ -351,7 +351,7 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
     await byText(root, "Sign out of Sagebrush").onclick();
     ok(!f.signedOut && kv.entries() === 1 && /Copies not yet confirmed in CoCalc were kept/.test(all(root).find((e) => e.className === "sb-trust-status").textContent), `a draft another tab kept during the history's deletion (${withStore ? "a notebook open" : "none open"}): refused, the draft and session kept`);
     await settle();
-    ok(kv.m.has(SESSION_MARKER) && kv.m.get(SESSION_MARKER).out === undefined, `…and refused, the session marker is back, so drafts are kept again (${withStore ? "a notebook open" : "none open"})`);
+    ok(kv.m.has(SESSION_MARKER) && kv.m.get(SESSION_MARKER).out === undefined && kv.m.get(SESSION_MARKER).outBy?.unknown === undefined, `…and refused, the session marker is back, so drafts are kept again (${withStore ? "a notebook open" : "none open"})`);
   }
 }
 {
@@ -466,7 +466,7 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
   const discard = byText(bar.el, "Sign out and discard what isn't saved");
   await discard.onclick(); await discard.onclick();
   const st = all(bar.el).find((e) => e.className === "sb-trust-status").textContent;
-  ok(tries.join() === "kept,SIGNED_OUT,SIGNED_OUT" && kv.entries() === 0 && kv.m.get(SESSION_MARKER)?.out !== undefined && /^Signed out of Sagebrush on this computer/.test(st), `two tabs: a draft kept before the marker went is discarded by the one scan, every later one refused; signed out, no draft left (${tries})`);
+  ok(tries.join() === "kept,SIGNED_OUT,SIGNED_OUT" && kv.entries() === 0 && kv.m.get(SESSION_MARKER)?.outBy?.unknown !== undefined && /^Signed out of Sagebrush on this computer/.test(st), `two tabs: a draft kept before the marker went is discarded by the one scan, every later one refused; signed out, no draft left (${tries})`);
 }
 {
   // (an autosave the other tab queued before sign-out, run after the bar says done: refused, nothing left)
@@ -505,7 +505,7 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
   const discard2 = byText(bar2.el, "Sign out and discard what isn't saved");
   await discard2.onclick(); await discard2.onclick(); await settle();
   kv2.keys = keys;
-  ok(!h2.calls.includes("signOut") && /^Not signed out/.test(all(bar2.el).find((e) => e.className === "sb-trust-status").textContent) && kv2.m.get(SESSION_MARKER)?.out === undefined && kv2.m.has(SESSION_MARKER), "storage failing before the session went: not signed out, the session kept, the marker back");
+  ok(!h2.calls.includes("signOut") && /^Not signed out/.test(all(bar2.el).find((e) => e.className === "sb-trust-status").textContent) && kv2.m.get(SESSION_MARKER)?.out === undefined && kv2.m.get(SESSION_MARKER)?.outBy?.unknown === undefined && kv2.m.has(SESSION_MARKER), "storage failing before the session went: not signed out, the session kept, the marker back");
 }
 
 // (coordinator ruling at 68d91787) the editor's own edits, autosave still to run, flushed before sign-out decides

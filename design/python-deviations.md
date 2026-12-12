@@ -83,6 +83,20 @@ size, Stop interrupting it.  A limit set with `sys.set_int_max_str_digits(n)` is
 
 Pinned by `test/python-deviations.test.ts`.
 
+## A variable named `__classdict__` inside an inlined comprehension
+
+`__classdict__` is the name of a class body's implicit class-dictionary cell, and Sagebrush's compiler uses the same
+spelling, so a user variable of that name read from inside an inlined (list, set or dict) comprehension in a class
+body resolves to the user's binding.  Fixing it needs a compiler-level rename; user code essentially never names the
+variable.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `__classdict__ = {'x': 2}` then `class C:` with `x = 1` and `print([(lambda: __classdict__['x'])() for i in (0,)])` | `[1]` | `[2]` |
+| `__classdict__ = 1`, then in `f()`: `__classdict__ = 2` and `class C:` with `print([__classdict__ for i in (0,)])` | `[1]` | `[2]` |
+
+Ruling: December 10, 2026 (audit B1396 P1 #4 and #5; backlog issue #10760).  Pinned by `test/python-deviations.test.ts`.
+
 ## Time is POSIX time, also under a leap-second zone
 
 `time` and `datetime` count POSIX seconds, which have no leap seconds, as the Python documentation assumes.  When a
@@ -116,3 +130,24 @@ the value.
 
 Ruling: December 11, 2026 (refuse with a clear error and a documented difference, never a silent one; audit B2037).
 Pinned by `test/python-deviations.test.ts`.
+
+## A memoryview never pins a bytearray's size
+
+CPython counts each memoryview of a bytearray (or array) as an export of its buffer until the view is released or
+freed, and refuses to re-size the buffer meanwhile (`BufferError`).  Sagebrush has no reference counting, so a view
+that is merely dropped is never freed; counting it would lock the bytearray for good after a temporary
+`bytes(memoryview(b)[...])`.  Not even a `with memoryview(b) as m:` block counts: a generator suspended inside one and
+then dropped is closed by CPython's reference counting, which Sagebrush can't do deterministically, so its block would
+never end.  A re-size while a view exists is accepted.  The view then reads the bytearray's current contents
+while all of its items still lie in it; once the bytearray has shrunk below the view's last item, every use of the
+view (its length, an item, a slice, an assignment, `tobytes()`) raises `BufferError`, so nothing past the end is read
+or written.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `b = bytearray(b'ab'); v = memoryview(b); del b[::2]` | `BufferError` | accepted (`b == b'b'`) |
+| `b = bytearray(b'ab')`, then inside `with memoryview(b):`, `del b[::2]` | `BufferError` | accepted (`b == b'b'`) |
+| `b = bytearray(b'abcdef'); m = memoryview(b); del b[2:]; m[5]` | `BufferError` at the `del` | `BufferError` at `m[5]` (and at `len(m)`, `m[3] = 65`) |
+| `b = bytearray(b'ab'); m = memoryview(b); b[0] = 120; m[0]` | `BufferError` at a re-size only; here `120` | `120` |
+
+Ruling: December 11, 2026 (audit B1532 P1 #6).  Pinned by `test/python-deviations.test.ts`.

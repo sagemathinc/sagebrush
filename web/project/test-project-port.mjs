@@ -7,6 +7,7 @@ import { FakeFileSync } from "./file-sync.ts";
 import { projectPort, PROJECT_BOUNDS } from "./project-port.ts";
 import { fileHandler } from "../shell/file-channel.ts";
 import { attachProjectFiles } from "./notebook-files.ts";
+import { relayChannel, writeAnswer, RELAY_HEADER, RELAY_STATUS } from "../file-relay.ts";
 
 let failures = 0;
 const ok = (c, msg) => {
@@ -22,9 +23,11 @@ function session(opts = {}) {
   const wrote = [], failed = [];
   const port = projectPort(fs, { writable: "/course/hw1", pushMs: 60_000, wrote: (p) => wrote.push(p), failed: (p, why) => failed.push([p, why]), ...opts });
   const h = fileHandler(port);
-  // one request, as the worker sends it: the answer's json, bytes, or {error}
+  // one request, as the worker sends it: the answer's json, bytes, or {error} (a read's bytes taken by the worker, as
+  // the relay says once Python has them)
   const req = async (op, args, body) => {
     const r = await h.handler(body === undefined ? { op, args } : { op, args, length: body.length });
+    r.taken?.();
     if ("admit" in r) return unwrap(await r.admit(body));
     return unwrap(r);
   };
@@ -56,7 +59,7 @@ function session(opts = {}) {
     }
     return { rev };
   };
-  return { fs, port, req, readAll, writeAll, wrote, failed };
+  return { fs, port, h, req, readAll, writeAll, wrote, failed };
 }
 
 // ---- the T10 helper-code example: a module and a data file in subfolders, read lazily
@@ -171,6 +174,24 @@ function session(opts = {}) {
   ok((await s.req("remove", { path: "/course/hw1/sub", folder: null, recursive: true })).error === "EACCES", "a folder's recursive removal: EACCES");
   ok((await s.req("remove", { path: "/course/hw1/sub", folder: true, recursive: false })).error !== undefined, "a folder's rmdir: refused");
   ok(s.fs.get("/course/hw1/sub/inner.ipynb") && s.fs.get("/course/hw1/sub/.git/config") && !s.fs.trashed.includes("/course/hw1/sub"), "…nothing in it moved or trashed");
+  // (#13152) an rmdir of an empty folder that another writer replaces with a file after the folder was found empty:
+  // ENOTDIR, the file kept, never trashed
+  {
+    const t = session();
+    t.fs.addFolder("/course/hw1/empty");
+    const list = t.fs.list.bind(t.fs);
+    t.fs.list = async (d) => {
+      const r = await list(d);
+      if (/course\/hw1\/empty$/.test(d)) {
+        t.fs.dirs.delete("/course/hw1/empty");
+        t.fs.put("/course/hw1/empty", "a file made there since");
+      }
+      return r;
+    };
+    const r = await t.req("remove", { path: "/course/hw1/empty", folder: true, recursive: false });
+    ok(r.error === "ENOTDIR" && dec(t.fs.get("/course/hw1/empty")) === "a file made there since" && !t.fs.trashed.includes("/course/hw1/empty"),
+      `an rmdir whose empty folder became a file meanwhile: ENOTDIR, the file kept, not trashed (${r.error ?? JSON.stringify(r)}; trashed ${JSON.stringify(t.fs.trashed)})`);
+  }
   // a notebook's suffix in any case
   ok((await s.writeAll("/course/hw1/X.IPYNB", "{}")).error === "EACCES", "X.IPYNB isn't written from Python (the suffix in any case)");
   ok((await s.writeAll("/course/hw1/ipynb.txt", "ok")).error === undefined, "…while a name merely containing ipynb is");
@@ -209,7 +230,8 @@ function session(opts = {}) {
   ok((await a.req("stat", { path: "/course/hw1/item" })).kind === "file", "a file seen (listed, cached)");
   await a.fs.trash("course/hw1/item");
   a.fs.put("/course/hw1/item/main.ipynb", "{}");
-  ok((await a.req("remove", { path: "/course/hw1/item", folder: false, recursive: false })).error === "EACCES", "removing it once a folder replaced it elsewhere: refused (EACCES)");
+  const ra = await a.req("remove", { path: "/course/hw1/item", folder: false, recursive: false });
+  ok(ra.error === "EISDIR", `removing it once a folder replaced it elsewhere: refused as a folder, looked up now (EISDIR, as os.remove on a folder) (${ra.error})`);
   ok(a.fs.get("/course/hw1/item/main.ipynb") !== undefined, "…the folder and its notebook stay");
   // (a pending create whose name became a folder elsewhere: its push fails, nothing is trashed)
   const b = session({ listMs: 0 });
@@ -263,6 +285,175 @@ function session(opts = {}) {
     const r = op === "rename" ? await s3.req("rename", { from: "/course/hw1/f.txt", to: "/course/hw1/g.txt" }) : await s3.req("remove", { path: "/course/hw1/f.txt", folder: false, recursive: false });
     ok(r.error === "ECONFLICT" && dec(s3.fs.get("/course/hw1/f.txt")) === "theirs" && s3.fs.get("/course/hw1/g.txt") === undefined && !s3.fs.trashed.includes("/course/hw1/f.txt"),
       `${op} after a failed save: ECONFLICT, the project's file kept in place (${r.error})`);
+  }
+}
+// A change is decided on the project as it is now, not a cached listing: a file made at a name just found missing is
+// removed, and a create there is refused as existing (a semantics review of #12231)
+{
+  const s = session();
+  s.fs.put("/course/hw1/g.txt", "g");
+  s.fs.put("/course/hw1/f.txt", "x");
+  await s.fs.trash("course/hw1/f.txt");
+  ok((await s.req("remove", { path: "/course/hw1/f.txt", folder: false, recursive: false })).error === "ENOENT", "(a removal of a file gone elsewhere: ENOENT, the folder listed now)");
+  s.fs.put("/course/hw1/f.txt", "made since");
+  const r = await s.req("remove", { path: "/course/hw1/f.txt", folder: false, recursive: false });
+  ok(r === true && s.fs.trashed.filter((x) => x === "/course/hw1/f.txt").length === 2, `…a file made there since is removed, not an ENOENT from the cached listing (${JSON.stringify(r)})`);
+  ok((await s.req("remove", { path: "/course/hw1/h.txt", folder: false, recursive: false })).error === "ENOENT", "(another missing name, the folder listed now)");
+  s.fs.put("/course/hw1/h.txt", "theirs");
+  const o = await s.req("openw", { path: "/course/hw1/h.txt", create: true, trunc: false, excl: true });
+  ok(o.error === "EEXIST" && dec(s.fs.get("/course/hw1/h.txt")) === "theirs", `…an exclusive create of a name made there since: EEXIST at open (${o.error})`);
+}
+// Audit B2035: a save that failed and FINISHED before the removal or move began still stands in its way, until Python reads
+// the file again or the file is gone; never a removal or move of the other writer's version, which Python never saw
+{
+  // (Python's write to f.txt refused for good: the project's version changed meanwhile, and the push has finished)
+  const conflicted = async (extra, opts) => {
+    const s = session(opts);
+    s.fs.put("/course/hw1/f.txt", "orig");
+    if (extra) extra(s);
+    await s.readAll("/course/hw1/f.txt");
+    const o = await s.req("openw", { path: "/course/hw1/f.txt", create: false, trunc: false, excl: false });
+    await s.req("write", { path: "/course/hw1/f.txt", fid: o.fid, mode: "at", rev: o.rev, pos: 0 }, enc("mine"));
+    s.fs.put("/course/hw1/f.txt", "theirs");
+    await s.port.settle();
+    return s;
+  };
+  const kept = (s) => dec(s.fs.get("/course/hw1/f.txt")) === "theirs" && !s.fs.trashed.includes("/course/hw1/f.txt");
+  {
+    const s = await conflicted();
+    ok(s.failed.some(([p]) => p === "/course/hw1/f.txt"), "(the failed save is reported, and finished)");
+    const r = await s.req("remove", { path: "/course/hw1/f.txt", folder: false, recursive: false });
+    ok(r.error === "ECONFLICT" && kept(s) && /read it again in Python/.test(r.message ?? ""), `remove after a FINISHED failed save: ECONFLICT, theirs kept, and what to do said (${r.error}: ${r.message})`);
+    ok((await s.req("remove", { path: "/course/hw1/f.txt", folder: false, recursive: false })).error === "ECONFLICT" && kept(s), "…and again: it stands, not forgotten after one refusal");
+    ok((await s.req("stat", { path: "/course/hw1/f.txt" })).kind === "file" && (await s.req("remove", { path: "/course/hw1/f.txt", folder: false, recursive: false })).error === "ECONFLICT", "…a stat isn't a read: still refused");
+    ok((await s.readAll("/course/hw1/f.txt")) === "theirs", "(Python reads the file again: the project's version)");
+    ok((await s.req("remove", { path: "/course/hw1/f.txt", folder: false, recursive: false })) === true && s.fs.trashed.includes("/course/hw1/f.txt"), "…then the removal goes ahead, on the version Python has seen");
+  }
+  {
+    const s = await conflicted();
+    const r = await s.req("rename", { from: "/course/hw1/f.txt", to: "/course/hw1/g.txt" });
+    ok(r.error === "ECONFLICT" && kept(s) && s.fs.get("/course/hw1/g.txt") === undefined, `rename FROM a file whose save failed and finished: ECONFLICT, nothing moved (${r.error})`);
+  }
+  {
+    const s = await conflicted((s) => s.fs.put("/course/hw1/h.txt", "h"));
+    const r = await s.req("rename", { from: "/course/hw1/h.txt", to: "/course/hw1/f.txt" });
+    ok(r.error === "ECONFLICT" && kept(s) && dec(s.fs.get("/course/hw1/h.txt")) === "h", `rename ONTO it: ECONFLICT, theirs not replaced (${r.error})`);
+  }
+  {
+    const s = await conflicted();
+    await s.fs.trash("course/hw1/f.txt");
+    const r = await s.req("remove", { path: "/course/hw1/f.txt", folder: false, recursive: false });
+    ok(r.error === "ENOENT", `the file gone from the project since: nothing to lose, the removal is the plain ENOENT (${r.error})`);
+    s.fs.put("/course/hw1/g.txt", "g");
+    const r2 = await s.req("rename", { from: "/course/hw1/g.txt", to: "/course/hw1/f.txt" });
+    ok(r2 === true && dec(s.fs.get("/course/hw1/f.txt")) === "g", `…and a move onto its name now is a plain move (the old failure is gone) (${JSON.stringify(r2)})`);
+  }
+  {
+    // (the security review's round 1: a merge read under a write isn't Python reading the file. An r+ write of one byte after the
+    // conflict, stopped during its merge read (EIO, nothing written), then rm: still ECONFLICT, theirs kept)
+    let stop = false;
+    const s = await conflicted(undefined, { cancelled: () => stop });
+    const o = await s.req("openw", { path: "/course/hw1/f.txt", create: false, trunc: false, excl: false });
+    const read = s.fs.read.bind(s.fs);
+    s.fs.read = async (...args) => { const r = await read(...args); stop = true; return r; };
+    const w = await s.req("write", { path: "/course/hw1/f.txt", fid: o.fid, mode: "at", rev: o.rev, pos: 0 }, enc("X"));
+    s.fs.read = read;
+    stop = false;
+    const r = await s.req("remove", { path: "/course/hw1/f.txt", folder: false, recursive: false });
+    ok(w.error === "EIO" && r.error === "ECONFLICT" && kept(s), `an r+ write stopped in its merge read after the conflict: EIO, and the merge read doesn't count as Python reading it: rm still ECONFLICT, theirs kept (${w.error}; ${r.error})`);
+  }
+  // (Codex round 1: only content given to Python counts as Python having read it)
+  const rm = (s) => s.req("remove", { path: "/course/hw1/f.txt", folder: false, recursive: false });
+  {
+    const s = await conflicted();
+    const o = await s.req("open", { path: "/course/hw1/f.txt" });
+    const past = await s.req("read", { path: "/course/hw1/f.txt", fid: o.fid, pos: 99, max: 1 });
+    const zero = await s.req("read", { path: "/course/hw1/f.txt", fid: o.fid, pos: 0, max: 0 });
+    const r = await rm(s);
+    ok(past.length === 0 && zero.length === 0 && r.error === "ECONFLICT" && kept(s), `a read past the end and a zero-byte read give Python nothing: rm still ECONFLICT, theirs kept (${r.error})`);
+    const mv = await s.req("rename", { from: "/course/hw1/f.txt", to: "/course/hw1/g.txt" });
+    ok(mv.error === "ECONFLICT" && kept(s), `…and rename too (${mv.error})`);
+  }
+  {
+    let stop = false;
+    const s = await conflicted(undefined, { cancelled: () => stop });
+    const o = await s.req("open", { path: "/course/hw1/f.txt" });
+    const read = s.fs.read.bind(s.fs);
+    s.fs.read = async (...args) => { const r = await read(...args); stop = true; return r; };
+    await s.req("read", { path: "/course/hw1/f.txt", fid: o.fid, pos: 0, max: 100 });
+    s.fs.read = read;
+    stop = false;
+    ok((await rm(s)).error === "ECONFLICT" && kept(s), "a read stopped while it was fetched: not counted as read, rm still ECONFLICT");
+  }
+  {
+    const s = await conflicted();
+    const o = await s.req("open", { path: "/course/hw1/f.txt" });
+    s.fs.read = async () => { throw { code: "IO", message: "fetch failed" }; };
+    const rd = await s.req("read", { path: "/course/hw1/f.txt", fid: o.fid, pos: 0, max: 100 });
+    ok(rd.error !== undefined && (await rm(s)).error === "ECONFLICT" && kept(s), `a read that fails: not counted, rm still ECONFLICT (${rd.error})`);
+  }
+  {
+    // (the slot a stopped r+ merge read filled: Python's read from it is Python reading theirs, so rm goes ahead)
+    let stop = false;
+    const s = await conflicted(undefined, { cancelled: () => stop });
+    const ow = await s.req("openw", { path: "/course/hw1/f.txt", create: false, trunc: false, excl: false });
+    const read = s.fs.read.bind(s.fs);
+    s.fs.read = async (...args) => { const r = await read(...args); stop = true; return r; };
+    await s.req("write", { path: "/course/hw1/f.txt", fid: ow.fid, mode: "at", rev: ow.rev, pos: 0 }, enc("X"));
+    s.fs.read = read;
+    stop = false;
+    const reads = s.fs.calls.read ?? 0;
+    const got = await s.readAll("/course/hw1/f.txt");
+    ok(got === "theirs" && (await rm(s)) === true && s.fs.trashed.includes("/course/hw1/f.txt"), `Python reads theirs (from the cache: ${(s.fs.calls.read ?? 0) - reads} fetches): rm then goes ahead`);
+  }
+  {
+    // (gone, seen gone by a fresh listing, then made again elsewhere: the new file starts clean)
+    const s = await conflicted();
+    await s.fs.trash("course/hw1/f.txt");
+    await s.port.invalidate?.();
+    await s.req("list", { path: "/course/hw1" });
+    ok((await rm(s)).error === "ENOENT", "(gone: ENOENT)");
+    s.fs.put("/course/hw1/f.txt", "recreated");
+    await s.port.invalidate?.();
+    await s.req("list", { path: "/course/hw1" });
+    const r = await rm(s);
+    ok(r === true && s.fs.trashed.includes("/course/hw1/f.txt"), `recreated elsewhere after a fresh listing saw it gone: removed as any file, not ECONFLICT (${JSON.stringify(r)})`);
+  }
+  {
+    // (the security review's round 2: a listing asked before the failure, answered after it, doesn't clear it: it may predate the file
+    // that made the push fail. Python creates n.txt; a listing is taken, its answer held; another writer creates n.txt;
+    // Python's push hits EEXIST; then the stale listing (no n.txt) arrives; rm must still be ECONFLICT, theirs kept)
+    const s = session({ listMs: 0 });
+    s.fs.addFolder("/course/hw1");
+    await s.writeAll("/course/hw1/n.txt", "mine");
+    let open, asked;
+    const gate = new Promise((res) => (open = res));
+    const taken = new Promise((res) => (asked = res));
+    const list = s.fs.list.bind(s.fs);
+    // (the folder's own listing: its answer taken now, before theirs exists, and held)
+    s.fs.list = async (d) => { const r = await list(d); if (String(d).replace(/^\//, "") !== "course/hw1") return r; asked(r); await gate; return r; };
+    const listed = s.port.list("/course/hw1");
+    const snapshot = await taken;
+    ok(!snapshot.some((x) => x.name === "n.txt"), "(the held listing has no n.txt)");
+    s.fs.put("/course/hw1/n.txt", "theirs");
+    await s.port.settle();
+    open();
+    await listed;
+    s.fs.list = list;
+    const r = await s.req("remove", { path: "/course/hw1/n.txt", folder: false, recursive: false });
+    ok(s.failed.some(([p]) => p === "/course/hw1/n.txt") && r.error === "ECONFLICT" && dec(s.fs.get("/course/hw1/n.txt")) === "theirs" && !s.fs.trashed.includes("/course/hw1/n.txt"),
+      `a listing asked before the failure, answered after: doesn't clear it; rm ECONFLICT, theirs kept (${r.error})`);
+  }
+  {
+    // (an exclusive create that lost to a file made elsewhere meanwhile)
+    const s = session();
+    s.fs.addFolder("/course/hw1");
+    const o = await s.req("openw", { path: "/course/hw1/new.txt", create: true, trunc: true, excl: true });
+    await s.req("write", { path: "/course/hw1/new.txt", fid: o.fid, mode: "at", rev: o.rev, pos: 0 }, enc("mine"));
+    s.fs.put("/course/hw1/new.txt", "theirs");
+    await s.port.settle();
+    const r = await s.req("remove", { path: "/course/hw1/new.txt", folder: false, recursive: false });
+    ok(r.error === "ECONFLICT" && dec(s.fs.get("/course/hw1/new.txt")) === "theirs" && !s.fs.trashed.includes("/course/hw1/new.txt"), `remove after a FINISHED failed exclusive create: ECONFLICT, theirs kept (${r.error})`);
   }
 }
 // A new file under a folder that isn't there: refused at open, not lost at its push
@@ -656,6 +847,214 @@ function session(opts = {}) {
   a.take({ fileReq: { op: "openw", args: { path: "/course/hw1/x.txt", create: true, trunc: true, excl: false } }, body: null, fileId: 1 });
   for (let i = 0; i < 50 && !counts.length; i++) await new Promise((r) => setTimeout(r, 10));
   ok(counts.at(-1) === 1, `a write pending: the page told (${counts})`);
+}
+
+// Audit B2035, Codex round 2 item 3: a read counts as Python reading the file only once the worker has its bytes.  The
+// file grows between open (6 bytes) and read: the read's room is 6, the page's 18 bytes don't fit (E2BIG, EIO in
+// Python), so the conflict stands and a later rm keeps the replacement.  Through notebook-files' serve and the relay's
+// own buffers; the worker's {fileTaken} sent only where the relay would send it
+{
+  const ask = async (a, op, args, room, rid, body = null) => {
+    const buffer = new SharedArrayBuffer(RELAY_HEADER + room);
+    const ctl = new Int32Array(buffer, 0, 4);
+    a.take({ fileReq: { op, args, ...(body ? { length: body.length } : {}) }, body, buffer, rid });
+    await Atomics.waitAsync(ctl, 0, 0).value;
+    const n = Atomics.load(ctl, 2), status = Atomics.load(ctl, 1), b = new Uint8Array(buffer, RELAY_HEADER, n).slice();
+    if (status === RELAY_STATUS.BYTES) return { bytes: b };
+    // (as the relay reads it: an answer it can't read is EIO; an E2BIG too large for a small room is written empty)
+    try {
+      return { status, v: JSON.parse(dec(b)) };
+    } catch {
+      return { status, v: { code: "EIO" } };
+    }
+  };
+  const ROOM = 4 << 20;
+  // (Python's save of f.txt refused for good: the project's version became "theirs" (6 bytes) meanwhile)
+  const conflicted = async () => {
+    const fs = new FakeFileSync();
+    fs.put("/course/hw1/f.txt", "orig!!");
+    const failed = [];
+    const a = attachProjectFiles({ postMessage: () => {} }, { files: fs, gen: 1, folder: "/course/hw1", failed: (p) => failed.push(p) });
+    let rid = 0;
+    const o = (await ask(a, "open", { path: "/course/hw1/f.txt" }, ROOM, ++rid)).v;
+    const r0 = ++rid;
+    ok((await ask(a, "read", { path: "/course/hw1/f.txt", fid: o.fid, pos: 0, max: 6 }, 6, r0)).bytes?.length === 6, "(Python reads f.txt)");
+    a.take({ fileTaken: r0 });
+    const w = (await ask(a, "openw", { path: "/course/hw1/f.txt", create: false, trunc: false, excl: false }, ROOM, ++rid)).v;
+    await ask(a, "write", { path: "/course/hw1/f.txt", fid: w.fid, mode: "at", rev: w.rev, pos: 0 }, ROOM, ++rid, enc("mine"));
+    fs.put("/course/hw1/f.txt", "theirs");
+    await a.settle();
+    ok(failed.includes("/course/hw1/f.txt"), "(the save failed, and finished)");
+    return { fs, a, next: () => ++rid };
+  };
+  const rm = async (s) => (await ask(s.a, "remove", { path: "/course/hw1/f.txt", folder: false, recursive: false }, ROOM, s.next())).v;
+  const REPLACEMENT = "a replacement, 18b";
+  // (opened at 6 bytes, then replaced with 18 before the read)
+  const grown = async (s, room) => {
+    const o = (await ask(s.a, "open", { path: "/course/hw1/f.txt" }, ROOM, s.next())).v;
+    s.fs.put("/course/hw1/f.txt", REPLACEMENT);
+    const rid = s.next();
+    return { o, rid, r: await ask(s.a, "read", { path: "/course/hw1/f.txt", fid: o.fid, pos: 0, max: 128 }, room ?? Math.min(128, o.size), rid) };
+  };
+  {
+    const s = await conflicted();
+    const { o, r } = await grown(s);
+    const x = await rm(s);
+    const preserved = dec(s.fs.get("/course/hw1/f.txt") ?? new Uint8Array()) === REPLACEMENT && !s.fs.trashed.includes("/course/hw1/f.txt");
+    ok(o.size === 6 && r.status === RELAY_STATUS.ERROR && r.v?.code === "EIO" && x?.code === "ECONFLICT" && preserved,
+      `the round-2 witness: opened at ${o.size} bytes, grown to ${REPLACEMENT.length}, the read's answer too large for its room (EIO in Python: ${r.v?.code}): not counted as read, rm ${x?.code ?? JSON.stringify(x)}, filePreserved ${preserved}`);
+    await s.a.close();
+  }
+  {
+    // (the worker sends no {fileTaken} for an answer too large for its room; one sent anyway, under that request's id,
+    // finds nothing waiting: the page knows its answer wasn't written as given)
+    const s = await conflicted();
+    const { rid } = await grown(s);
+    s.a.take({ fileTaken: rid });
+    ok((await rm(s)).code === "ECONFLICT" && s.fs.get("/course/hw1/f.txt") !== undefined, "…a {fileTaken} for the refused read changes nothing: rm still ECONFLICT");
+    await s.a.close();
+  }
+  {
+    // (the bytes fit and were written, but the worker never took them (a Stop that landed with the answer): not read)
+    const s = await conflicted();
+    const { r } = await grown(s, 128);
+    ok(r.bytes?.length === 18 && (await rm(s)).code === "ECONFLICT" && dec(s.fs.get("/course/hw1/f.txt")) === REPLACEMENT, "bytes written into the buffer but not taken by the worker: not counted as read, rm still ECONFLICT");
+    await s.a.close();
+  }
+  {
+    // (…taken: Python has the replacement, so the removal goes ahead on it)
+    const s = await conflicted();
+    const { r, rid } = await grown(s, 128);
+    s.a.take({ fileTaken: rid });
+    const x = await rm(s);
+    ok(r.bytes?.length === 18 && x === true && s.fs.trashed.includes("/course/hw1/f.txt"), `bytes taken by the worker: counted as read, rm goes ahead (${JSON.stringify(x)})`);
+    await s.a.close();
+  }
+  {
+    // (taken under another request's id, or after a Stop: not counted)
+    const s = await conflicted();
+    const { rid } = await grown(s, 128);
+    s.a.take({ fileTaken: rid + 7 });
+    ok((await rm(s)).code === "ECONFLICT", "a {fileTaken} naming another request: not counted, rm still ECONFLICT");
+    await s.a.close();
+    const t = await conflicted();
+    const g = await grown(t, 128);
+    t.a.stop();
+    t.a.take({ fileTaken: g.rid });
+    ok((await rm(t)).code === "ECONFLICT", "a {fileTaken} after a Stop: not counted, rm still ECONFLICT");
+    await t.a.close();
+  }
+  {
+    // (the runner frame's path: the answer posted back by fileId; the frame's own size check is the same, so the
+    // worker's {fileTaken} is the only word that counts)
+    const fs = new FakeFileSync();
+    fs.put("/course/hw1/g.txt", "gg");
+    const posted = [];
+    let got;
+    const a = attachProjectFiles({ postMessage: (m) => { posted.push(m); got?.(); } }, { files: fs, gen: 1, folder: "/course/hw1" });
+    const via = (op, args, fileId, rid) => new Promise((r) => { got = r; a.take({ fileReq: { op, args }, body: null, fileId, rid }); });
+    await via("open", { path: "/course/hw1/g.txt" }, 1, 1);
+    await via("read", { path: "/course/hw1/g.txt", fid: JSON.parse(dec(posted.at(-1).bytes)).fid, pos: 0, max: 2 }, 2, 2);
+    ok(posted.at(-1).status === RELAY_STATUS.BYTES && posted.at(-1).rid === undefined, "(the frame's path: bytes posted back by fileId)");
+    await a.close();
+  }
+}
+
+// Probe 5 (the security review's round 4): a push failure recorded AFTER a read began isn't cleared by that read's `taken`.  Python
+// writes "mine" (pending), the project changes to "theirs", the push waits; Python reads "mine" from the pending write;
+// the push's CONFLICT lands; then the worker takes the read's bytes: rm still ECONFLICT, theirs kept
+{
+  const f = "/course/hw1/f.txt";
+  const s = session();
+  s.fs.put(f, "orig");
+  await s.readAll(f);
+  let release, started;
+  const held = new Promise((r) => (release = r)), pushing = new Promise((r) => (started = r));
+  const wiu = s.fs.writeIfUnchanged.bind(s.fs);
+  s.fs.writeIfUnchanged = async (...a) => { started(); await held; return wiu(...a); };
+  const o = await s.req("openw", { path: f, create: false, trunc: false, excl: false });
+  await s.req("write", { path: f, fid: o.fid, mode: "at", rev: o.rev, pos: 0 }, enc("mine"));
+  s.fs.put(f, "theirs");
+  const settled = s.port.settle();
+  await pushing;
+  const r = await s.h.handler({ op: "read", args: { path: f, fid: o.fid, pos: 0, max: 64 } });
+  release();
+  await settled;
+  ok(dec(r.bytes ?? new Uint8Array()) === "mine" && s.failed.some(([p]) => p === f), `(probe5: the read served "mine" from the pending write, then the push failed: ${JSON.stringify(dec(r.bytes ?? new Uint8Array()))})`);
+  r.taken?.();
+  const x = await s.req("remove", { path: f, folder: false, recursive: false });
+  ok(x.error === "ECONFLICT" && dec(s.fs.get(f)) === "theirs" && !s.fs.trashed.includes(f), `probe5: a read begun before the push failed, taken after: not counted, rm ECONFLICT, theirs kept (${x.error ?? JSON.stringify(x)})`);
+  ok((await s.readAll(f)) === "theirs" && (await s.req("remove", { path: f, folder: false, recursive: false })) === true, "…a read begun after the failure (theirs): counted, rm goes ahead");
+}
+
+// Codex narrow round at 387517e1: the same order through serve() and the relay's buffer.  The read's answer is
+// published, then the push's CONFLICT lands, then the worker's {fileTaken}: the newer failure survives, rm ECONFLICT
+{
+  const f = "/course/hw1/f.txt";
+  const fs = new FakeFileSync();
+  fs.put(f, "orig");
+  const failed = [];
+  const a = attachProjectFiles({ postMessage: () => {} }, { files: fs, gen: 1, folder: "/course/hw1", failed: (p) => failed.push(p) });
+  let rid = 0;
+  const ask = async (op, args, body = null) => {
+    const buffer = new SharedArrayBuffer(RELAY_HEADER + (4 << 20)), ctl = new Int32Array(buffer, 0, 4), id = ++rid;
+    a.take({ fileReq: { op, args, ...(body ? { length: body.length } : {}) }, body, buffer, rid: id });
+    await Atomics.waitAsync(ctl, 0, 0).value;
+    const b = new Uint8Array(buffer, RELAY_HEADER, Atomics.load(ctl, 2)).slice();
+    return { id, v: Atomics.load(ctl, 1) === RELAY_STATUS.BYTES ? b : JSON.parse(dec(b)) };
+  };
+  const o = (await ask("open", { path: f })).v;
+  const r0 = await ask("read", { path: f, fid: o.fid, pos: 0, max: 64 });
+  a.take({ fileTaken: r0.id });
+  let release, started;
+  const held = new Promise((r) => (release = r)), pushing = new Promise((r) => (started = r));
+  const wiu = fs.writeIfUnchanged.bind(fs);
+  fs.writeIfUnchanged = async (...x) => { started(); await held; return wiu(...x); };
+  const w = (await ask("openw", { path: f, create: false, trunc: false, excl: false })).v;
+  await ask("write", { path: f, fid: w.fid, mode: "at", rev: w.rev, pos: 0 }, enc("mine"));
+  fs.put(f, "theirs");
+  const settled = a.settle();
+  await pushing;
+  const r = await ask("read", { path: f, fid: w.fid, pos: 0, max: 64 });
+  release();
+  await settled;
+  a.take({ fileTaken: r.id });
+  const x = (await ask("remove", { path: f, folder: false, recursive: false })).v;
+  ok(dec(r.v) === "mine" && failed.includes(f) && x.code === "ECONFLICT" && dec(fs.get(f)) === "theirs" && !fs.trashed.includes(f),
+    `the read's answer published, then the conflict, then its {fileTaken}: the newer failure survives, rm ECONFLICT, theirs kept (${JSON.stringify(dec(r.v))}; ${x.code ?? JSON.stringify(x)})`);
+  await a.close();
+}
+
+// The relay's worker side: {fileTaken} posted after a read's bytes are returned, under the request's rid; never for an
+// error (E2BIG included) or a Stop that lands with the answer
+{
+  const intr = new Int32Array(new SharedArrayBuffer(8));
+  const run = (status, bytes, stop = false) => {
+    const posted = [];
+    const ch = relayChannel((m) => {
+      posted.push(m);
+      if (m.buffer) {
+        if (stop) Atomics.or(intr, 0, 1);
+        writeAnswer(m.buffer, status, bytes);
+      }
+    }, intr);
+    let out;
+    try {
+      out = ch.request({ op: "read", args: { path: "/p", fid: "f", pos: 0, max: 6 } });
+    } catch (e) {
+      out = e;
+    }
+    Atomics.store(intr, 0, 0);
+    return { out, posted };
+  };
+  const a = run(RELAY_STATUS.BYTES, enc("abc"));
+  ok(a.out.bytes?.length === 3 && a.posted.length === 2 && a.posted[1].fileTaken === a.posted[0].rid && Number.isSafeInteger(a.posted[0].rid), "the relay: bytes returned, then {fileTaken} under the request's rid");
+  const b = run(RELAY_STATUS.BYTES, enc("eighteen bytes 18b"));
+  ok(b.out.code === "EIO" && b.posted.length === 1, `the relay: an answer larger than its room (an E2BIG that doesn't fit either: EIO): no {fileTaken} (${b.out.code}, ${b.posted.length} posts)`);
+  const c = run(RELAY_STATUS.BYTES, enc("abc"), true);
+  ok(c.out.cancelled === true && c.posted.length === 1, "the relay: a Stop that lands with the answer: KeyboardInterrupt, no {fileTaken}");
+  const d = run(RELAY_STATUS.ERROR, enc(JSON.stringify({ code: "EIO", message: "x" })));
+  ok(d.out.code === "EIO" && d.posted.length === 1, "the relay: an error: no {fileTaken}");
 }
 
 // Nothing left pending once a settle, a rename, a removal and the session's end are done: the process exits right away,

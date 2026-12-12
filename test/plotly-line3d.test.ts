@@ -267,6 +267,19 @@ print(hasattr(px, "scatter"), hasattr(plotly, "graph_objects"))
 });
 
 
+test("plotly.colors is there right after a fresh `import plotly`, as plotly's lazy submodule; plotly.express is not (#4407)", () => {
+  // (plotly's __init__ loads colors, io, graph_objects, ... on first access; express isn't one of them)
+  const out = py(`
+import sys, plotly
+print("plotly.colors" in sys.modules, hasattr(plotly, "colors"), "plotly.colors" in sys.modules)
+print(plotly.colors is sys.modules["plotly.colors"], plotly.colors.qualitative.Plotly[0])
+from plotly import colors
+print(colors is plotly.colors, hasattr(plotly, "express"), "plotly.express" in sys.modules)
+`);
+  assert.equal(out, "False True True\nTrue #636EFA\nTrue False False\n");
+});
+
+
 test("line_3d figure JSON matches pinned public to_dict observations, with only named defaults omitted", () => {
   const fixture = JSON.parse(readFileSync(join(__dirname, "../../test/fixtures/plotly/line3d-7.1.0.json"), "utf8"));
   assert.equal(fixture.schema_version, 1);
