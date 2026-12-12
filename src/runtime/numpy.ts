@@ -7754,18 +7754,7 @@ newBuiltinModule("_numpy", (m) => {
       }
     }
     const r = binary(op, x, y);
-    if (isArrayLike(x) || isArrayLike(y)) return r;
-    // (two integer scalars whose result type is narrower than 64 bits: NumPy's scalar math flags the operator's
-    // wrap as wideScalarBinary does for int64, 'overflow encountered in scalar add' (np.int8(127) + 1, np.uint8(3)
-    // - 4); an np.bool_ on the left not. The exact value in a double: past 2^53 it is out of any such type anyway)
-    if (operator && FAST_WIDE.has(op) && (r.dt.kind === "i" || r.dt.kind === "u") && !isWide(r.dt)) {
-      const wa = pyScalar(x, true), wb = pyScalar(y, true);
-      if (wa && wb && integralScalar(wa) && integralScalar(wb) && !(wa.dt !== null && wa.dt.kind === "b")) {
-        const exact = op === "add" ? wa.v + wb.v : op === "subtract" ? wa.v - wb.v : wa.v * wb.v;
-        if (exact !== Number(r.data[0])) scalarStatus("over", `scalar ${op}`);
-      }
-    }
-    return pyScalarOf(r.dt, r.data, 0);
+    return isArrayLike(x) || isArrayLike(y) ? r : pyScalarOf(r.dt, r.data, 0);
   });
   fn("sum", (a: any, axis: any = null, keepdims: any = false, dtype: any = null, first: any = false, mask: any = null, start: any = null) => {
     [maskedStart, maskedStartIm] = opt(start) === null ? [0, 0] : toC(start);

@@ -160,8 +160,9 @@ function fromManExpPy(man: any, exp: any, prec: any, rnd: any): any {
     if (!t) {
       while (!T(O.and(man, 255))) {
         // (a mantissa rounded to 0, which a NumPy precision's wrap makes (4 >> np.uint8(3 - 4), 255): the
-        // reference's loop never ends there, shifting 0 for good (its warnings as errors stop it at the wrap,
-        // as here, before this); refused, at its first step, rather than hung. Every other mantissa reaching
+        // reference's loop never ends there, shifting 0 for good (its warnings as errors stop it at the wrap's
+        // NumPy RuntimeWarning, which Sagebrush's narrow integer scalars don't give, backlog #12782); refused, at
+        // its first step, rather than hung. Every other mantissa reaching
         // here is nonzero, and >> 8 brings its low byte to nonzero in finitely many steps)
         if (!T(man) || ++steps > stepBound) {
           return Obj.raise(Obj.T.RuntimeError, "from_man_exp: the mantissa was rounded to 0, where mpmath 1.3.0's _normalize strips its trailing zeros forever");
