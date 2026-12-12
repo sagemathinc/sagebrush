@@ -1,0 +1,20 @@
+[package]
+name = "sbwasm"
+version = "0.0.1"
+edition = "2021"
+publish = false
+description = "sb cloud in the browser (prototype): restic's blob crypto and zstd, synchronous, for a lazy file system in a worker"
+license = "Apache-2.0 OR MIT"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+aes = "0.8"
+ctr = "0.9"
+poly1305 = "0.8"
+ruzstd = "0.8"
+
+[profile.release]
+opt-level = "s"
+lto = true
