@@ -452,7 +452,7 @@ n++;
   //  CI_RUNNER jobs stay as they were: cloud-dev.yml and install-timing.yml.  Pinned here: a further trigger, a pull
   //  request or a workflow_call that would inherit one, puts them back under the clause)
   const PERSON_OR_CLOCK = { "cloud-dev.yml": ["workflow_dispatch"], "install-timing.yml": ["schedule", "workflow_dispatch"] };
-  let left = 0, excepted = 0;
+  let left = 0;
   for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
     const parsed = parse(join(dir, file));
     const wfJobs = parsed.jobs ?? {};
@@ -467,21 +467,13 @@ n++;
         left++;
         continue;
       }
-      // (the one exception, for now: cloud-selfhost.yml's compare runs for pull requests, but its workflow is under code
-      //  owner review, so its fork clause lands in a separate code-owner pull request (issue 13154); until then its
-      //  runs-on is pinned exactly as it is, and that pull request removes this exception)
-      if (file === "cloud-selfhost.yml" && name === "compare") {
-        assert.equal(on, "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}", `${file} ${name}: as it is, until its code-owner pull request`);
-        excepted++;
-        continue;
-      }
       assert.equal(on, UNROUTED, `${file} ${name}: names CI_RUNNER, so it carries the fork clause, exactly`);
       routedJobs.push([`${file} ${name}`, on, "ubuntu-24.04"]);
       unrouted++;
     }
   }
-  // (ci.yml's 8 off the lists and optional.yml's packages, cloud-selfhost.yml's compare excepted; and still off the lists)
-  assert.ok(unrouted >= 9 && excepted === 1 && left === 4, `the unrouted CI_RUNNER jobs: ${unrouted}, and ${left} started only by a person or the clock`);
+  // (ci.yml's 8 off the lists, optional.yml's packages and cloud-selfhost.yml's compare; and still off the lists)
+  assert.ok(unrouted >= 10 && left === 4, `the unrouted CI_RUNNER jobs: ${unrouted}, and ${left} started only by a person or the clock`);
   for (const name of ["webkit", "engine-cpython", "records", "engine-native", ...Q7_HOSTED]) assert.ok(!spec.jobs.includes(name), `${name}: off the runner list`);
   const forks = ["pull_request", "pull_request_target"].flatMap((event_name) =>
     ["someone/sagebrush", "sagemathinc/sagebrush-x", "sagemathinc/sagebrus", "sagemathinc-x/sagebrush", null].flatMap((head_repo) =>

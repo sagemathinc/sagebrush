@@ -228,6 +228,10 @@ test("the compat gate's step: removed, skippable by if: or continue-on-error, or
 const selfhost = readFileSync(new URL("../../../.github/workflows/cloud-selfhost.yml", import.meta.url), "utf8");
 const VAR = "    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}";
 const SELF = "    runs-on: [self-hosted, sagebrush-cloud-private]";
+// (cloud-selfhost.yml runs for pull requests: its allowed job takes GitHub's label for a fork's, never CI_RUNNER's, the
+//  coordinator, Dec 12 2026, issue 13154; cloud-dev.yml, started only by a person, keeps the plain variable)
+const VAR_FORK = "    runs-on: ${{ (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}";
+const RUNS_ALLOWED = { "cloud-dev.yml": VAR, "cloud-selfhost.yml": VAR_FORK };
 // (a job's block: from its two-space name to the next one)
 // (searched below jobs: only, so a trigger of the same name (on: push:) is never taken for the job)
 const jobOf = (text, j) => { const at = text.indexOf("\njobs:\n"); assert.ok(at >= 0); const m = new RegExp(`\\n  ${j}:\\n(?:(?:    .*|      .*|)\\n)*?(?=  [A-Za-z0-9_-]+:\\n|$)`).exec(text.slice(at)); assert.ok(m, j); return m[0]; };
@@ -237,12 +241,12 @@ test("runner policy: the real workflows are clean; the allowed jobs use the vari
   assert.deepEqual(runnerPolicy(real, RUNNER_ALLOWED["cloud-dev.yml"]), []);
   assert.deepEqual(runnerPolicy(selfhost, RUNNER_ALLOWED["cloud-selfhost.yml"]), []);
   for (const [text, file] of [[real, "cloud-dev.yml"], [selfhost, "cloud-selfhost.yml"]]) {
-    for (const j of RUNNER_ALLOWED[file]) assert.ok(jobOf(text, j).includes(`\n${VAR}\n`), `${file} ${j}`);
+    for (const j of RUNNER_ALLOWED[file]) assert.ok(jobOf(text, j).includes(`\n${RUNS_ALLOWED[file]}\n`), `${file} ${j}`);
   }
 });
 test("runner policy: a protected job moved to the variable or the self-hosted label is refused (auto-dev and selfhost-artifact)", () => {
   for (const [text, file, jobs] of [[real, "cloud-dev.yml", ["deploy", "token-check", "record-stop"]], [selfhost, "cloud-selfhost.yml", ["build", "docker", "push"]]]) {
-    for (const j of jobs) for (const to of [VAR, SELF]) {
+    for (const j of jobs) for (const to of [VAR, VAR_FORK, SELF]) {
       const p = runnerPolicy(inJob(text, j, runsTo(to)), RUNNER_ALLOWED[file]);
       assert.ok(p.some((x) => x.startsWith(`job ${j} runs on `)), `${file} ${j} -> ${to.trim()}: ${JSON.stringify(p)}`);
     }
