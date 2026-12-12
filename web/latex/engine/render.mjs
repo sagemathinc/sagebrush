@@ -639,6 +639,8 @@ class Renderer {
             else flow.html('<span class="unk errchip" title="\\input or \\include: the file is not in the preview">[input: ' + esc(n.name) + ": " + esc(n.text || "not found") + "]</span>", ctx.st);
             break;
           }
+          // (a \documentclass whose class is neither TeX Live's nor a file beside the .tex: said, in the preamble too)
+          if (n.code === "class") { if (this.problems.length < 500) this.problems.push({ kind: "class", name: String(n.name), ...this.where(), why: String(n.text || "") }); break; }
           // (a half-typed argument: what was read, then a note; LaTeX would say "Paragraph ended before \x was complete")
           this.problem(n.code === "runaway" ? "runaway" : "redefined", n.name);
           if (n.code === "runaway") { const tx = String(n.text || "").replace(/\s+$/, ""); flow.html('<span class="unk errchip" title="LaTeX: Paragraph ended before \\' + esc(n.name) + ' was complete">\\' + esc(n.name) + esc(tx.length > 40 ? tx.slice(0, 40) + "…" : tx) + " not finished</span>", ctx.st); break; }
