@@ -171,6 +171,24 @@ def _same_name(a, b):
         return False
 
 
+def _fill_shape(value):
+    """The rectangular prefix of a fill's shape, and whether deeper dimensions are ragged."""
+    if isinstance(value, np.ndarray):
+        return tuple(value.shape), False
+    if not isinstance(value, (list, tuple, range)):
+        return (), False
+    shapes = [_fill_shape(v) for v in value]
+    if not shapes:
+        return (0,), False
+    common = []
+    for i in range(min(len(shape) for shape, ragged in shapes)):
+        if any(shape[i] != shapes[0][0][i] for shape, ragged in shapes):
+            break
+        common.append(shapes[0][0][i])
+    ragged = any(ragged or shape != shapes[0][0] for shape, ragged in shapes)
+    return (len(value),) + tuple(common), ragged
+
+
 def _interleaved_unicode(cols, na_value, n):
     """Fill missing cells in row order before converting separate numeric blocks to Unicode."""
     parts = [[str(v) for v in c._pd_values.tolist()] for c in cols]
@@ -178,17 +196,14 @@ def _interleaved_unicode(cols, na_value, n):
     count = sum(sum(mask) for mask in missing)
     fills = []
     if count:
-        fill = na_value
-        if isinstance(fill, np.ndarray):
-            if fill.ndim > 1:
-                raise TypeError("NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has %d dimensions" % fill.ndim)
-            fill = fill.tolist()
-        if isinstance(fill, (list, tuple, range)):
-            fills = list(fill)
-            if any(isinstance(v, (list, tuple, np.ndarray)) for v in fills):
-                raise TypeError("NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions")
-        else:
-            fills = [fill]
+        shape, ragged = _fill_shape(na_value)
+        if ragged and len(shape) < 2:
+            raise ValueError("setting an array element with a sequence: inhomogeneous shape")
+        if len(shape) > 1:
+            raise TypeError("NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has %d dimensions" % len(shape))
+        fill = na_value.tolist() if isinstance(na_value, np.ndarray) else na_value
+        fills = list(fill) if shape else [fill]
+        fills = [str(v) if isinstance(v, np.ndarray) else v for v in fills]
         if len(fills) not in (1, count):
             raise ValueError("NumPy boolean array indexing assignment cannot assign %d input values to the %d output values where the mask is true" % (len(fills), count))
         fills = ["None" if v is None else bytes.decode(v, "ascii") if isinstance(v, bytes) else v for v in fills]

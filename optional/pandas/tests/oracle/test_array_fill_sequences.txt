@@ -128,3 +128,25 @@ staggered arraynested False TypeError NumPy boolean array indexing assignment re
 staggered arraynested True TypeError NumPy boolean array indexing assignment requires a 0 or 1-dimensional input, input has 2 dimensions
 staggered empty-list False ValueError NumPy boolean array indexing assignment cannot assign 0 input values to the 2 output values where the mask is true
 staggered empty-list True ValueError NumPy boolean array indexing assignment cannot assign 0 input values to the 2 output values where the mask is true
+ragged-list False ValueError
+ragged-list True ValueError
+ragged-reversed False ValueError
+ragged-reversed True ValueError
+ragged-tuple False ValueError
+ragged-tuple True ValueError
+ragged-deep False TypeError
+ragged-deep True TypeError
+zero-d-list False <U3 (1, 2) [['3.5', '2.5']] ABC
+zero-d-list True <U3 (1, 2) [['3.5', '2.5']] ABC
+zero-d-tuple False <U3 (1, 2) [['3.5', '2.5']] ABC
+zero-d-tuple True <U3 (1, 2) [['3.5', '2.5']] ABC
+zero-d-32 False <U3 (1, 2) [['0.1', '2.5']] ABC
+zero-d-32 True <U3 (1, 2) [['0.1', '2.5']] ABC
+zero-d-mixed False <U3 (1, 2) [['3.5', '2.5']] ABC
+zero-d-mixed True <U3 (1, 2) [['3.5', '2.5']] ABC
+array-elements False TypeError
+array-elements True TypeError
+cube False TypeError
+cube True TypeError
+empty-nested False TypeError
+empty-nested True TypeError
