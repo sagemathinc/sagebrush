@@ -70,20 +70,32 @@ fn poly(len: usize, bits: u32, den: u64, seed: u64) -> String {
     out.join(",")
 }
 
-/// (reserved bytes for the composition, observed peak bytes)
-fn measure(a: &str, b: &str) -> (u64, u64) {
+/// (reserved bytes for the composition, observed peak bytes). Every
+/// reservation is requested before the heap outgrows the earlier ones, and
+/// a request past `cap` bytes in all is refused, as the ledger would.
+fn measure_capped(a: &str, b: &str, cap: u64) -> (Result<String, String>, u64, u64) {
     let (fa, fb) = (scan(a).unwrap(), scan(b).unwrap());
-    let mut reserved = Vec::new();
+    let mut reserved = 0u64;
     let base = LIVE.load(Relaxed);
     PEAK.store(base, Relaxed);
     let reply = compose_reply(&fa, &fb, (a.len() + b.len()) as u64, |bytes| {
-        reserved.push(bytes);
+        let peak = (PEAK.load(Relaxed) - base) as u64;
+        assert!(peak <= reserved, "the heap reached {peak} bytes before reserving past {reserved}");
+        if reserved + bytes > cap {
+            return Err("ledger cap".to_string());
+        }
+        reserved += bytes;
         Ok::<(), String>(())
     });
     let peak = (PEAK.load(Relaxed) - base) as u64;
+    (reply, reserved, peak)
+}
+
+fn measure(a: &str, b: &str) -> (u64, u64) {
+    let (reply, reserved, peak) = measure_capped(a, b, u64::MAX);
     assert!(reply.is_ok(), "{:?}", reply.err());
     drop(reply);
-    (reserved.iter().sum(), peak)
+    (reserved, peak)
 }
 
 #[test]
@@ -112,4 +124,31 @@ fn composition_reserves_its_peak_within_a_small_factor() {
         assert!(reserved >= peak, "{na}x{nb}: reserved {reserved} < peak {peak}");
         assert!(reserved <= 5 * peak, "{na}x{nb}: reserved {reserved} > 5 x peak {peak}");
     }
+    // A very sparse outer polynomial, an affine inner one (x + c) and a
+    // constant one: (outer, inner) as tokens.
+    let sparse = format!("{}1", "0,".repeat(4000));
+    let dense = poly(4097, 20, 1, 4098);
+    let affine = poly(257, 20, 1, 258);
+    let cases = [
+        ("x^4000 o 1+x+x^2", sparse.clone(), "1,1,1".to_string()),
+        ("x^4000 o 3-x", sparse, "3,-1".to_string()),
+        ("4097 terms o x+1", dense.clone(), "1,1".to_string()),
+        ("4097 terms o x+3", dense.clone(), "3,1".to_string()),
+        ("4097 terms o 3", dense, "3".to_string()),
+        ("257 terms o x+1", affine.clone(), "1,1".to_string()),
+        ("257 terms o 5-x", affine.clone(), "5,-1".to_string()),
+        ("257 terms o x/3+1/2", affine, "1/2,1/3".to_string()),
+    ];
+    for (name, a, b) in &cases {
+        let (reserved, peak) = measure(a, b);
+        println!("{name}: reserved {reserved} peak {peak} ratio {:.2}", reserved as f64 / peak as f64);
+        assert!(reserved >= peak, "{name}: reserved {reserved} < peak {peak}");
+        assert!(reserved <= 5 * peak, "{name}: reserved {reserved} > 5 x peak {peak}");
+    }
+    // A long inner polynomial under a small cap is refused before it is
+    // cleared: 1 + x^2 composed with 1 + x + ... + x^131071, 1 MB.
+    let long = vec!["1"; 131072].join(",");
+    let (reply, reserved, peak) = measure_capped("1,0,1", &long, 1_000_000);
+    assert_eq!(reply, Err("ledger cap".to_string()));
+    assert!(peak <= reserved, "refused at {peak} bytes with {reserved} reserved");
 }
