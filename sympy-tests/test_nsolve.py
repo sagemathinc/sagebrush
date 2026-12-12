@@ -47,3 +47,9 @@ try:
     nsolve(1/x, 0)
 except ZeroDivisionError:
     print("ZeroDivisionError")
+# equal values of f at the two starting points: no secant step, SymPy's ValueError (Codex final round)
+try:
+    print(nsolve(((x - Rational(1, 8))**2 - 1)/10**12, 0))
+except ValueError as e:
+    m = str(e)
+    print("ValueError", m.split(" (")[0], "|", m.split("\n")[-1])

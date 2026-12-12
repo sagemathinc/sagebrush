@@ -813,7 +813,7 @@ print(nsolve((x - 1)*(4*x - 5), 1.0))
 print(nsolve((1 - x)**0.5, 1))
 print(nsolve(x, 1))
 print(nsolve((x + 1.0)**2 - 1.0000000000000002, 0))
-for f, x0 in [(1/x, 0), (x - Rational(1, 10**330), 1), (x - 2, 10**309), (x*x + 1, 1j), (x**0.5 - 1, 10)]:
+for f, x0 in [(1/x, 0), (x - Rational(1, 10**330), 1), (x - 2, 10**309), (x*x + 1, 1j), (x**0.5 - 1, 10), ((x - 2)/10**30, 10**16)]:
     try:
         print(nsolve(f, x0))
     except (ZeroDivisionError, NotImplementedError) as e:
@@ -850,6 +850,8 @@ for f, x0 in [(1/x, 0), (x - Rational(1, 10**330), 1), (x - 2, 10**309), (x*x + 
     "NotImplementedError",
     "NotImplementedError",
     "NotImplementedError",
+    "NotImplementedError",
+    // (x0 + 1/4 is x0 as a double: SymPy's 2.0 needs finer points (Codex final round))
     "NotImplementedError",
   ].join("\n") + "\n");
 });
