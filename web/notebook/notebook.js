@@ -1383,7 +1383,12 @@ export function createNotebook(root, opts = {}) {
     const counted = cell;
     counted.execs = (counted.execs || 0) + 1;
     const ended = () => { counted.execs = Math.max(0, (counted.execs || 0) - 1); };
-    return cellSeed(cell).then((seed) => new Promise((resolve) => send(code, { mode, cell: cell.id, forget, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}), figures: figures(), ...(seed ? { seed } : {}), ...(scoped ? { scoped } : {}), ...(extra ?? {}) }, {
+    // (the number its run will show, [N], for a syntax error of the cell said as IPython says it, Cell In[N]: the
+    // kernel's count after the runs sent to it before this one, which end first; taken as it is sent)
+    let sent = false;
+    const countNow = () => { sent = true; k.cellsSent = (k.cellsSent || 0) + 1; return (k.execCount || 0) + k.cellsSent; };
+    const unsent = () => { if (sent) { sent = false; k.cellsSent = Math.max(0, (k.cellsSent || 0) - 1); } };
+    return cellSeed(cell).then((seed) => new Promise((resolve) => send(code, { mode, cell: cell.id, count: countNow(), forget, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}), figures: figures(), ...(seed ? { seed } : {}), ...(scoped ? { scoped } : {}), ...(extra ?? {}) }, {
       start() {
         clear();
         cell.el.classList.replace("queued", "running");
@@ -1405,6 +1410,7 @@ export function createNotebook(root, opts = {}) {
       }, k),
       out(text, isErr, kind) { failed ||= isErr; appendText(cell.out, text, isErr, kind); },
       done(ms, info) {
+        unsent();
         if (waitFrom !== null) waited += performance.now() - waitFrom;
         ms = Math.max(0, ms - waited);
         settle(cell);
@@ -1424,7 +1430,12 @@ export function createNotebook(root, opts = {}) {
             (k.parked ??= new Map()).set(cell.id, { nodes: [...cell.out.childNodes], n, ms, interrupted: !!info?.interrupted, host: !!k?.remote });
             return resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
           }
-          if (!live) return resolve({ ok: false, ms, stopped: true });
+          // (a cell deleted while it ran: its run still counts, as a Jupyter kernel's does and as TimeTravel's replay of
+          // it does, so the runs sent after it show the numbers they were sent with, a syntax error's Cell In[N])
+          if (!live) {
+            k.execCount = (k.execCount || 0) + 1;
+            return resolve({ ok: false, ms, stopped: true });
+          }
           forgetInteracts(live.out);
           live.out.replaceChildren(...cell.out.childNodes);
           setHostOutputs(live, !!k?.remote); // (the outputs moved here are the run's: its kernel's mark with them)
@@ -1443,6 +1454,7 @@ export function createNotebook(root, opts = {}) {
         resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
       },
       stopped(message) {
+        unsent();
         // (a running cell whose interpreter was ended, Stop's last resort:
         // how long it ran, and why it stopped, rather than no time at all)
         // (less any wait for a person at input(), as for a finished run)
@@ -1459,6 +1471,7 @@ export function createNotebook(root, opts = {}) {
         resolve({ ok: false, ms: 0, stopped: true });
       },
       skipped(info) {
+        unsent();
         settle(cell);
         cell.n.textContent = "[ ]";
         // (not sent at all: a remote run that wasn't approved, or changed; the scheduler marks it stale)
