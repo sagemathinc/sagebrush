@@ -226,7 +226,7 @@
    "id": "argument-order-replace-forms",
    "status": 0,
    "stderr": "",
-   "stdout": "replace size prob \nreplace size prob \nreplace size prob \nreplace size prob \nreplace prob size \nreplace prob size \nreplace prob size E: missing value where TRUE/FALSE needed\nreplace prob size E: missing value where TRUE/FALSE needed\n[1] \"invalid 'replace' argument\"\n[1] \"invalid 'replace' argument\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"invalid 'replace' argument\"\nx replace size "
+   "stdout": "replace size prob \nreplace size prob \nreplace size prob \nreplace size prob \nreplace size prob \nreplace prob size \nreplace prob size \nreplace prob size E: missing value where TRUE/FALSE needed\nreplace prob size E: missing value where TRUE/FALSE needed\n[1] \"invalid 'replace' argument\"\n[1] \"invalid 'replace' argument\"\n[1] \"missing value where TRUE/FALSE needed\"\n[1] \"invalid 'replace' argument\"\nx replace size "
   }
  ],
  "file": "rill-tests/rng/test_3.R",
