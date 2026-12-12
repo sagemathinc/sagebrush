@@ -27,3 +27,6 @@ u div (y^1100+7) eq y^1100+y+5;
 P<x> := PolynomialRing(F);
 f := x^10923 + x + 1; g := f^3; Degree(g), Coefficient(g, 10925), Coefficient(g, 0);
 h := (x^8000 + 2)^4; Degree(h), Coefficient(h, 16000);
+// (a power 0 is 1, whatever the polynomial, over a prime field and GF(9))
+(x+1)^0; e := 0; (x^3 + x + 1)^e;
+K<w> := GF(9); Q<y> := PolynomialRing(K); (y + w)^0;

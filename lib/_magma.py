@@ -8534,7 +8534,7 @@ def _ffpoly_op(o, a, b, pos):
         # deg f 2^k + 1 coefficients (the partial products are shorter): the
         # engine's when that is within its length, so f^3 of degree 32769 is
         # too, its operands f and f^2)
-        top = f.degree() * (1 << (e.bit_length() - 1)) + 1
+        top = f.degree() * (1 << max(e.bit_length() - 1, 0)) + 1  # (e = 0: f^0 is 1, no product at all)
         if not _ffp_engine(f, _sff._ENGINE_POLY_MUL_MAX, top):
             _ffp_admit(d * d // 2, R, "a power", "^")
         return _MFFPoly(R, f ** e)
