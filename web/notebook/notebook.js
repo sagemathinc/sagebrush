@@ -1328,7 +1328,7 @@ export function createNotebook(root, opts = {}) {
       cleared = true;
       forgetInteracts(cell.out);
       cell.out.textContent = "";
-      setHostOutputs(cell, !!runK?.remote && !isFallback());
+      setHostOutputs(cell, !!runK?.remote);
       cell.time.textContent = "";
       cell.stoppedAfter = null;
       freshen(cell);
@@ -1413,7 +1413,7 @@ export function createNotebook(root, opts = {}) {
           if (!live) return resolve({ ok: false, ms, stopped: true });
           forgetInteracts(live.out);
           live.out.replaceChildren(...cell.out.childNodes);
-          setHostOutputs(live, !!k?.remote && !isFallback()); // (the outputs moved here are the run's: its kernel's mark with them)
+          setHostOutputs(live, !!k?.remote); // (the outputs moved here are the run's: its kernel's mark with them)
           settle(live);
           freshen(live);
           live.el.classList.remove("cancelled", "error");

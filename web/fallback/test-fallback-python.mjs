@@ -95,6 +95,13 @@ SAME = {
     "type parameters (PEP 695): a def's own, in its annotations": "_T = int\ndef identity[_T](x: _T) -> _T:\n    return x\nidentity.__annotations__['x'] is identity.__type_params__[0]",
     "type parameters: a class's own, in its body's annotations": "_T = int\nclass Box[_T]:\n    item: _T\nBox.__annotations__['item'] is Box.__type_params__[0]",
     "type parameters: a bound and a base are the module's": "_T = int\n_B = list\ndef h[_U: _T](x: _U) -> _U:\n    return x\nclass D[_X](_B):\n    pass\n(h.__type_params__[0].__bound__ is int, D.__mro__[1] is list)",
+    "Codex 751b, 1: a class-body annotation reads the class's binding (deferred, PEP 649)": "_kind = str\nclass C:\n    _kind = int\n    x: _kind\nC.__annotations__['x'] is int",
+    "Codex 751b, 2: a generic method's annotation reads the enclosing class's binding": "_kind = str\nclass C:\n    _kind = int\n    def f[T](self, x: _kind): pass\nC.f.__annotations__['x'] is int",
+    "a method's argument and return annotations read the class's binding": "_kind = str\nclass C:\n    _kind = int\n    def f(self, x: _kind) -> _kind: pass\n(C.f.__annotations__['x'] is int, C.f.__annotations__['return'] is int)",
+    "a type alias in a class reads the class's binding": "_kind = str\nclass C:\n    _kind = int\n    type Item = _kind\nC.Item.__value__ is int",
+    "a class-body annotation of a name the class doesn't bind is the module's": "_kind = str\nclass C:\n    x: _kind\nC.__annotations__['x'] is str",
+    "a method's type parameter shadows the class's binding in its annotations": "_kind = str\nclass C:\n    _kind = int\n    def f[_kind](self, x: _kind): pass\nC.f.__annotations__['x'] is C.f.__type_params__[0]",
+    "a class's annotation with no value binds nothing in its namespace (_x: _x)": "_x = 6\nclass C:\n    _x: _x\nC.__annotations__['_x'] is _x if '_x' in C.__annotations__ else 'renamed'",
     "a function's global statement, seen by a function inside it": "_z = 1\ndef f():\n    global _z\n    def g():\n        return _z\n    _z = 9\n    return g()\n(f(), _z)",
 }
 out["same"] = {k: [either(plain, v), either(value, v)] for k, v in SAME.items()}
@@ -218,7 +225,7 @@ check(r.disp?._c1_tmp === "_tmp", "…each renamed name shown as written", r.dis
 check(r.two_cells === 1, "two cells: each one's private _tmp its own", r.two_cells);
 check(r.unseen === "NameError: name '_tmp' is not defined\n", "…another cell's private name: a NameError, as written, with no other cell's spelling suggested", r.unseen);
 for (const [k, [cpy, pg]] of Object.entries(r.same ?? {})) check(JSON.stringify(cpy) === JSON.stringify(pg), `as CPython: ${k}`, { cpython: cpy, page: pg });
-check(Object.keys(r.same ?? {}).length === 17, "…every case run");
+check(Object.keys(r.same ?? {}).length === 24, "…every case run");
 check(r.fuzz?.programs >= 3000 && r.fuzz.differ.length === 0, `the reactive scheduler's fuzz corpus: ${r.fuzz?.programs} programs (as written and made private) print and raise as plain CPython`, r.fuzz?.differ?.slice(0, 3));
 console.log(fails ? `FAIL: ${fails} checks` : "ok: fallback Python helper");
 process.exit(fails ? 1 : 0);

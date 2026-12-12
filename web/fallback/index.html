@@ -201,10 +201,11 @@ def scope_info(node):
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
         local.update(params(node.args))
     walrus = walrus_targets(node) if isinstance(node, COMPS) else set()
-    # ((x): int, a parenthesized annotation with no value, binds nothing; x: int does)
+    # ((x): int, a parenthesized annotation with no value, binds nothing; x: int makes x a function's local, but puts
+    #  nothing in a class's namespace)
     unbound = set()
     for n in own(body_of(node)):
-        if isinstance(n, ast.AnnAssign) and n.value is None and not n.simple:
+        if isinstance(n, ast.AnnAssign) and n.value is None and (not n.simple or kind == "class"):
             unbound.add(id(n.target))
         # (a comprehension's walrus binds through it, in the nearest scope that isn't one)
         if isinstance(n, COMPS) and n is not node and not isinstance(node, COMPS):
@@ -258,21 +259,57 @@ class Rename:
             if isinstance(n, SCOPES):
                 self.scope(n, st)
     def run(self, tree):
+        # (every name inside an annotation, a type alias's value or a type parameter's bound or default: evaluated
+        #  later, in an annotation scope)
+        self.ann = set()
+        self.annonly = {id(n.target) for n in ast.walk(tree) if isinstance(n, ast.AnnAssign) and n.value is None}
+        roots = []
+        for n in ast.walk(tree):
+            if isinstance(n, ast.AnnAssign):
+                roots.append(n.annotation)
+            elif isinstance(n, ast.arg) and n.annotation is not None:
+                roots.append(n.annotation)
+            elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.returns is not None:
+                roots.append(n.returns)
+            elif isinstance(n, ast.TypeAlias):
+                roots.append(n.value)
+            for p in getattr(n, "type_params", None) or []:
+                roots += [x for x in (getattr(p, "bound", None), getattr(p, "default_value", None)) if x is not None]
+        for r in roots:
+            for m in ast.walk(r):
+                if isinstance(m, ast.Name):
+                    self.ann.add(id(m))
         self.scope(tree, [])
         ClassFallback().visit(tree)
     def scope(self, node, stack):
         tp = typed(node)
         if tp:
-            stack = stack + [("function", set(tp), set())]
+            stack = stack + [("typeparams", set(tp), set())]
             self.walk(typed_headers(node), stack)
         st = stack + [scope_info(node)]
         for n in own(body_of(node)):
             self.fix(n, st)
             if isinstance(n, SCOPES):
                 self.scope(n, st)
+    def class_sees(self, name, st):
+        # (an annotation's scope (PEP 649: deferred), inside a class, through any type parameters' scopes, reads the
+        #  class's namespace first: a name the class binds is the class's)
+        i = len(st) - 1
+        while i >= 0 and st[i][0] == "typeparams":
+            if name in st[i][1]:
+                return False
+            i -= 1
+        return i >= 0 and st[i][0] == "class" and name in st[i][1] and name not in st[i][2]
     def fix(self, n, st):
         if isinstance(n, ast.Name):
+            # (in an annotation (deferred), a name the enclosing class binds: as written, read from the class's
+            #  namespace by CPython itself, never through locals(), which is the annotation scope's by then)
+            if id(n) in self.ann and isinstance(n.ctx, ast.Load) and self.class_sees(n.id, st):
+                return
             kind, local, glob = st[-1]
+            # (a class's annotation with no value binds nothing: its key in __annotations__ as written)
+            if kind == "class" and id(n) in self.annonly:
+                return
             # (a class body reading a name it also binds: its namespace's if bound by then, else the module's (as
             #  CPython's LOAD_NAME), so the module's private name, renamed, is the fallback: ClassFallback)
             if kind == "class" and isinstance(n.ctx, ast.Load) and n.id in local and n.id in self.ren:
