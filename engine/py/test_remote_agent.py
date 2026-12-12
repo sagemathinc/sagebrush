@@ -1324,8 +1324,8 @@ async def test_cycles_ending_in_a_detach_leave_no_attached_line_behind():
 
 # ================= the reviewed sagebrush-agent, vendored: its version, and its clamp against the runner's frame
 
-VENDORED = os.path.join(HERE, "fixtures", "sagebrush-agent-0.8.18.tgz")
-VENDORED_SHA256 = "4a4b055092df1c3cafb1907473872595dc7d1c324923b0494a19c9afeace3237"
+VENDORED = os.path.join(HERE, "fixtures", "sagebrush-agent-0.8.19.tgz")
+VENDORED_SHA256 = "b02136f31bfda002c755a53ca617f653ffbb7f87feabcd30904e49f54b553169"
 STUB_DEPS = os.path.join(HERE, "remote_agent_stub_deps.mjs")
 
 
