@@ -64,7 +64,7 @@ async function replay(actions, initial = "A") {
     const stores = { A: t.store, B: b };
     const disk = (d) => code(project.disk.get(paths[d])?.bytes);
     const latest = {}, outside = {}, faults = {}, typedAt = {}, visits = { A: 0, B: 0 };
-    const checked = { A: "read", B: "new" }, failures = new Map();
+    const checked = { A: "read", B: "new" }, failures = new Map(), readText = { A: null, B: null };
     const count = { A: 0, B: 0 }, attached = {}, input = [];
     let wanted = "A", visible = "A", loading = false, edits = 0, changes = 0;
     const fail = (key, expected, actual) => {
@@ -95,7 +95,8 @@ async function replay(actions, initial = "A") {
             if (op === "write") checkFile(args[0], args[1]);
             if (fault && op !== "write") await delay();
             if (op === "read") {
-              if (visit === visits[d]) checked[d] = "read";
+              // (what a read of this visit returned: a Reload must show that version, or a newer one)
+              if (visit === visits[d]) { checked[d] = "read"; readText[d] = code(r.bytes); }
               else if (checked[d] === "unchecked") checked[d] = "old-reply";
             }
             return r;
@@ -120,6 +121,7 @@ async function replay(actions, initial = "A") {
       loading = true;
       visits[d]++;
       checked[d] = "unchecked";
+      readText[d] = null;
       // A delayed attach must not serialize the next switch behind it.
       nb.attach(stores[d]).then(() => {
         // (only an attach that shows its document: one overtaken by a later attach may resolve without showing it)
@@ -130,6 +132,14 @@ async function replay(actions, initial = "A") {
     async function inspect() {
       if (thrown) throw thrown;
       await preserved(false, { A: disk("A"), B: disk("B") });
+      // (every dialog, the one shown or not, and while a switch is under way: no Reload or Overwrite on a version not
+      //  read on this visit)
+      for (const d of docs) {
+        if (!loading && d === visible) continue;
+        const shownButtons = ["Reload", "Overwrite"].filter((label) => enabled(d, label));
+        if (shownButtons.length && checked[d] !== "read")
+          fail("unsafe-" + checked[d], "disabled until a fresh read", { doc: d, buttons: shownButtons, loading, disk: disk(d) });
+      }
       if (loading) return;
       const value = t.editor();
       if (nb.store !== stores[wanted] || (wanted === "B" ? /^(x = 1|A)/ : /^B/).test(value))
@@ -160,13 +170,17 @@ async function replay(actions, initial = "A") {
         if (action === "delete") project.disk.delete(PATH);
         else project.touch(PATH, nbText("A-ext" + ++changes));
       } else if (Object.hasOwn(labels, action)) {
-        if (loading || !enabled(visible, labels[action])) continue;
+        // (a choice the page offers can be clicked, a switch under way or not)
+        if (!enabled(visible, labels[action])) continue;
         const before = t.editor();
         button(visible, labels[action]).click();
         if (action === "Reload" && t.editor() !== before) {
           delete latest[visible];
           if (checked[visible] !== "read" && t.editor() !== disk(visible))
             fail("stale-reload-" + checked[visible], disk(visible), t.editor());
+          // (read on this visit: what Reload shows is that version, or the disk's now, never an older reply's)
+          else if (readText[visible] != null && t.editor() !== readText[visible] && t.editor() !== disk(visible))
+            fail("stale-reload-read", readText[visible], { editor: t.editor(), disk: disk(visible) });
         }
       } else {
         const m = /^(read|version|write)!(\d+)$/.exec(action);
