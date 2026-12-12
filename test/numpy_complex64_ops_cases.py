@@ -56,6 +56,20 @@ y = z.copy(); y **= 2
 digest("y **= 2", y)
 yr = z.copy()[::-1]; yr **= 2
 digest("y[::-1] **= 2", yr)
+# one or two outer rows: the inner loop's strides decide (reversed columns unfused); three or more: fused
+for shape in [(2, 2), (2, 5), (2, 64), (3, 7), (1, 2, 7), (2, 2, 7)]:
+    x = z[:int(np.prod(shape))].reshape(shape)[..., ::-1]
+    digest("x * x, np.multiply, reversed columns %s" % (shape,), np.concatenate([(x * x).ravel(), np.multiply(x, x).ravel()]))
+# (length-1 axes drop out first: a reversed column of a reversed column is the 1-D case)
+digest("z[::-1, None] * w[::-1, None] and z[None, ::-1] * w[None]", np.concatenate([(z[::-1, None] * w[::-1, None]).ravel(), (z[None, ::-1] * w[None]).ravel()]))
+x = np.full((2, 2), 0.1 + 0.1j, np.complex64)[:, ::-1]
+digest("x * x of a reversed-column 2x2 of 0.1+0.1j", x * x)
+# out=: forward inputs are fused whatever the output; reversed inputs into a forward output are not. (Inputs and
+# an out= or in-place target all reversed, which NumPy flips and fuses, are not yet matched.)
+for name, a, b, o in [("fwd, fwd -> rev", z, w, np.empty(n, np.complex64)[::-1]), ("rev, rev -> fwd2", z[::-1], w[::-1], np.empty(2 * n, np.complex64)[::2])]:
+    digest("out= " + name, np.multiply(a, b, out=o))
+y = z.copy()[::-2]; y **= 2
+digest("y[::-2] **= 2", y)
 # 0-d arrays are the fused loop; scalars by an operator are not, but an explicit ufunc call on scalars is
 digest("0-d arrays", [np.array(z[i]) * np.array(w[i]) for i in range(200)])
 digest("0-d ** 2 and np.square", [np.array(z[i]) ** 2 for i in range(100)] + [np.square(np.array(z[i])) for i in range(100)])
