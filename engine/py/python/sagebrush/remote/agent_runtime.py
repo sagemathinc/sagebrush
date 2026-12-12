@@ -41,8 +41,8 @@ AGENT = {
     "sha256": "4a4b055092df1c3cafb1907473872595dc7d1c324923b0494a19c9afeace3237",
 }
 NODE_VERSION = "24.22.3"
-# (nodejs.org/dist/v24.22.3/SHASUMS256.txt, its release-key signature checked; 24.22.x fixes CVE-2026-123864 in the
-#  HTTP/1.1 parser of the agent's loopback WebSocket server, and CVE-2026-111497 in undici's brotli)
+# (nodejs.org/dist/v24.22.3/SHASUMS256.txt, its release-key signature checked; picks up the Node 24.22.1 and 24.22.3
+#  security releases)
 NODE = {
     "linux-x64-gnu": ("node-v24.22.3-linux-x64", "4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb"),
     "linux-arm64-gnu": ("node-v24.22.3-linux-arm64", "6e51a2ada00f0011cc266f65d98922b403d7ad88f809ca2aa615a5fe1ce6e86c"),
