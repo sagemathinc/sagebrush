@@ -78,8 +78,12 @@ passes. Remove the marker before adding code with side effects.
 
 Spaces without `textures` get a Julia sky, a wave floor and a shared NumPy sheet for the sides and posts.
 The sheet has four square tiles in a row. The group selects Rule 30, a sine wave, Truchet tiles or a
-Lissajous curve. These defaults add no objects to the layout. **Save .space.json** in Patterns includes
-the bound default programs as code objects. Use `"textures": {}` for a space with no initial bindings.
+Lissajous curve. These defaults add no objects to the layout. Editing a default program or changing
+a binding is an undoable document edit. **Save** and **Save a copy** then include the bindings and
+their default programs as code objects. A customized program is kept even if unbound. Its latest
+rendered image follows the program into the copy until the program changes.
+**Save .space.json** in Patterns includes the bound default programs as code objects.
+Use `"textures": {}` for a space with no initial bindings.
 
 Open **Patterns** from the main panel or **Settings**, or use **About this pattern** in Help.
 Low quality keeps flat colours and skips automatic runs. Switch to Auto or High to see the textures.
@@ -92,8 +96,8 @@ runs the program if necessary. A PNG or SVG works, as does a numeric array as th
 - RGB and RGBA have three or four channels last. Use floats in [0, 1] or integers in [0, 255].
   Row zero is the top. In MATLAB leave the final array expression without a semicolon.
 
-**×** removes a binding. **Reset layers** restores the file's bindings. Edits, bindings and cached images
-share the browser keep limits. The cache key includes the build, language and full program with its parameters.
+**×** removes a binding. **Reset layers** restores the file's bindings for sources and targets that still exist.
+Edits, bindings and cached images share the browser keep limits. The cache key includes the build, language and full program with its parameters.
 An explicit Run always recomputes. A cache miss for custom code needs saved output or a Run.
 The usual worker limits apply. Decoded textures together must fit the space byte budget and each image must
 fit the device's texture dimensions. **Save .space.json** downloads the current space, including edits and

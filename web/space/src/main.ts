@@ -762,7 +762,7 @@ function positionsOf(nodes, edges, d) {
 
 // Only the authored objects and links belong to the file. Append the directory for display
 // so the indices of editable objects stay the same in the file and on screen.
-let directory = null, implicit = false;
+let directory = null;
 function display(doc, room = directory) {
   return room ? { ...room, ...doc, tree: room.tree, nodes: [...(doc.nodes ?? []), ...room.nodes],
     edges: [...(doc.edges ?? []), ...room.edges] } : doc;
@@ -785,7 +785,6 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
     forgetDrafts();
     if (editing.loading) editing.busy(false);
     directory = room;
-    implicit = doc.textures == null;
     editing.reset(doc, name, opts.write);
   } else if (opts.edit) next = display(next);
   else if (next.tree && !next.room) next = checkSpace(display(next, treeRoom(structuredClone(next.tree))));
@@ -817,16 +816,21 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
     const p = preset(nd);
     if (p) { nd.text ??= p.text; nd.lang ??= p.lang; }
   }
-  const stored = !opts.edit && !(opts.room && outer);
+  const stored = opening || (opts.room && (!outer || part("edit").hidden));
   if (stored) restore(nodes, outer);
   objects = nodes.map(makeObject);
   objects.forEach((o) => scene.add(o));
-  const extra = (outer ? implicit : space.textures == null) ? defaults(space.nodes) : [];
-  restore(extra);
+  // The room stack holds a rendered space. The editor owns the current outer
+  // bindings and programs, even when the saved snapshot differs after Undo.
+  const programs = outer ? editing.programs : space.textures == null ? defaults(nodes) : [];
+  const extra = programs.map(n => ({ ...n, _out: [], _in: [] }));
+  if (stored) restore(extra, outer, true);
+  if (outer && !part("edit").hidden) space.textures = editing.document.textures;
   layers = textures({ extra, postMat, flat: lowLook, stored, original: outer ? editing.original : space.textures,
     change(bindings, key) {
       if (!outer || part("edit").hidden) return true;
       if (!editing.bindings(bindings)) return false;
+      space.textures = bindings;
       draftKeys.add(key);
       return true;
     },
@@ -834,6 +838,7 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
     horizon() { paintGround(); if (hovered) showHover(); },
     open: (nd) => showOverlay(nd), runnable, sideColor, maxSize: renderer.capabilities.maxTextureSize,
     refresh(nd, message) {
+      if (outer && extra.includes(nd) && (nd.png || nd.svg) && !nd.outputError) editing.picture(nd);
       const box = shownRunner(nd);
       if (box) box.querySelector<HTMLElement>(".output").innerHTML = outputHtml(nd);
       runState(nd, message, false);
@@ -1782,6 +1787,7 @@ function mountRunner(nd) {
     const i = space.nodes.indexOf(nd);
     if (editing.loading) return false;
     if (!scopes.length && editing.code(i, nd, modeChanged) === false) return false;
+    if (!scopes.length && i < 0) space.textures = editing.document.textures;
     if (runningNode === nd) runAbort?.abort();
     layers.cancel(nd, "Earlier output · Run to update");
     if (nd.scene && objects[i]) setPlot(objects[i], null);
@@ -1920,15 +1926,15 @@ function forgetDrafts() {
   draftKeys.clear();
 }
 // (kept by keep.js: in this browser, on this site, within its byte limits)
-const keyOf = (nd) => `${EDIT}${spaceName}:${nd.id}`;
+const keyOf = (nd) => `${EDIT}${scopes.length ? JSON.stringify([spaceName, roomPath()]) : spaceName}:${nd.id}`;
 const fileText = (nd) => (nd._file ? nd._file.text : String(nd.text ?? ""));
 function keep(nd) {
   const edited = String(nd.text ?? "") !== fileText(nd);
   const v = { base: fileText(nd), baseLang: nd._file?.lang ?? null, text: edited ? nd.text : null, ...Object.fromEntries(KEEP.map((k) => [k, nd[k] ?? null])) };
-  if (!scopes.length && space.nodes.includes(nd) && (edited || nd.lang !== nd._file?.lang)) draftKeys.add(keyOf(nd));
+  if (!scopes.length && (edited || nd.lang !== nd._file?.lang)) draftKeys.add(keyOf(nd));
   try { keepEdit(localStorage, keyOf(nd), { at: Date.now(), ...v }); } catch {}
 }
-function restore(nodes, outer = false) {
+function restore(nodes, outer = false, extra = false) {
   for (const [i, nd] of nodes.entries()) {
     nd._file = { text: String(nd.text ?? ""), lang: nd.lang };
     try {
@@ -1947,8 +1953,8 @@ function restore(nodes, outer = false) {
         if (code) nd.text = v.text;
         if (mode) nd.lang = v.lang;
         if (outer && runnable(nd)) {
-          if (code) editing.code(i, nd);
-          if (mode) editing.code(i, nd, true);
+          if (code) editing.code(extra ? -1 : i, nd);
+          if (mode) editing.code(extra ? -1 : i, nd, true);
         }
       }
       for (const k of KEEP) if (v[k] !== null && v[k] !== undefined) nd[k] = v[k];
@@ -2489,12 +2495,6 @@ const embedded = new URLSearchParams(location.search).has("embed") && window.par
 let detached = false;
 const editing = editSpace(root, {
   display, runnable, language,
-  file(doc) {
-    if (!implicit || !doc.textures) return doc;
-    // A customized default layer needs its source when opened in another browser.
-    const extra = layers.sources().map(({ _out, _in, _file, _full, ...n }) => n);
-    return extra.length ? { ...doc, nodes: [...doc.nodes, ...extra] } : doc;
-  },
   scene, camera, canvas, pick: (ev) => pick(ev.clientX, ev.clientY), groundAt, typeset, languages: RUNS, embedded,
   get objects() { return objects; },
   get nodes() { return space.nodes; },
@@ -2563,9 +2563,10 @@ const editing = editSpace(root, {
         return;
       }
     }
-    const before = new Map<string, any>(space.nodes.map((n) => [n.id, n]));
+    const before = new Map<string, any>([...space.nodes, ...layers.extra].map((n) => [n.id, n]));
     void load(spaceName, doc, true, { edit: true }).catch(fail);
-    for (const n of space.nodes) {
+    if (doc.textures !== prev.textures) draftKeys.add(layers.keepBindings());
+    for (const n of [...space.nodes, ...layers.extra]) {
       if (!runnable(n)) continue;
       const old = before.get(n.id);
       n._file = old?._file ?? { text: String(n.text ?? ""), lang: n.lang };
@@ -2574,7 +2575,7 @@ const editing = editSpace(root, {
   },
   saved() {
     forgetDrafts();
-    for (const n of space.nodes) if (runnable(n)) n._file = { text: String(n.text ?? ""), lang: n.lang };
+    for (const n of [...space.nodes, ...layers.extra]) if (runnable(n)) n._file = { text: String(n.text ?? ""), lang: n.lang };
     layers.saved(JSON.stringify([spaceName, ""]));
   },
   copied(path) {
@@ -2585,6 +2586,9 @@ const editing = editSpace(root, {
     ui.space.value = path;
   },
 });
+// Exercise the editor boundary independently of disabled UI controls.
+export const editorForTests = { code: editing.code, bindings: editing.bindings };
+
 function embed() {
   root.classList.add("embed");
   let current = null;

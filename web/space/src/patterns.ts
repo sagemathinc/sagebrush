@@ -89,6 +89,10 @@ export function defaults(nodes) {
     let id = "@" + pattern;
     while (ids.has(id)) id += "_";
     const { text, lang } = patterns[pattern];
-    return { id, title, pattern, lang, text, kind: "code", group: "Patterns", _out: [], _in: [] };
+    return { id, title, pattern, lang, text, kind: "code", group: "Patterns" };
   });
+}
+
+export function defaultBindings(extra) {
+  return { sky: extra[0].id, ground: extra[1].id, sides: extra[2].id };
 }

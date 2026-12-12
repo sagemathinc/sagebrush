@@ -5,6 +5,7 @@ import { render as markdown } from "../../markdown.ts";
 import { editor } from "./code.ts";
 import { copyOwn, type WriteSpace } from "./files.ts";
 import { checkSpace, jsonSize, LIMITS } from "./read.ts";
+import { defaults, defaultBindings, preset } from "./patterns.ts";
 import { sizeOf } from "./sizes.ts";
 import { SIGN, standY } from "./ground.ts";
 
@@ -13,6 +14,18 @@ const snap = (x: number) => Math.abs(x - Math.round(x)) < 0.23 ? Math.round(x) :
 
 export function clearOutput(n) {
   for (const k of ["output", "outputError", "displays", "png", "svg", "scene"]) delete n[k];
+}
+
+// Keep the implicit programs in history without adding boards to the layout or
+// taking a field name from the file. Once edited, write ordinary code objects.
+const programs = Symbol("default programs");
+function fileData(doc, withOutput = n => n) {
+  if (!doc[programs]) return doc;
+  const { [programs]: extra, ...data } = doc;
+  if (!data.textures) return data;
+  const bound = new Set(Object.values(data.textures));
+  const sources = extra.filter(n => bound.has(n.id) || n.text !== preset(n).text || n.lang !== preset(n).lang);
+  return { ...data, nodes: [...data.nodes, ...sources.map(withOutput)] };
 }
 
 export function editSpace(root: HTMLElement, view) {
@@ -25,6 +38,13 @@ export function editSpace(root: HTMLElement, view) {
   let active = false, linking = false, saving = false, conflict = false, changed = false;
   let doc, clean, write: WriteSpace | undefined, file = "", index = -1, edge = -1;
   let loading = false, pending: (() => void) | undefined;
+  // A copy gets a new image cache key. Carry the latest result of each default
+  // across that change, only for the exact program revision that produced it.
+  const pictures = new Map();
+  function withPicture(n) {
+    const last = pictures.get(n.id);
+    return last?.program === n ? { ...n, ...last.image } : n;
+  }
   const dirty = () => doc !== clean || changed || !!pending;
   const node = () => doc?.nodes[index];
   const edges = () => doc.edges ?? [];
@@ -40,6 +60,8 @@ export function editSpace(root: HTMLElement, view) {
     toggle.classList.toggle("dirty", dirty());
     toggle.textContent = loading ? "loading…" : active ? "Done" : dirty() ? "Edit · Unsaved" : "Edit";
     toggle.setAttribute("aria-pressed", String(active));
+    part("undo").disabled = !past.length;
+    part("redo").disabled = !future.length;
     part("save").textContent = write ? "Save" : "Save a copy";
     part("save").disabled = loading || saving || (!!write && !dirty());
     part("copy").hidden = !write || !conflict;
@@ -92,8 +114,6 @@ export function editSpace(root: HTMLElement, view) {
     part("link").textContent = linking ? "Cancel link" : "Link";
     part("delete").disabled = !n && !e;
     part("delete").textContent = e ? "Unlink" : "Delete";
-    part("undo").disabled = !past.length;
-    part("redo").disabled = !future.length;
     pick.value = e ? "e" + edge : n ? "n" + index : "";
     if (n) { view.scene.add(outline, ring); mark(); }
     view.highlight(n?.id ?? null);
@@ -138,7 +158,7 @@ export function editSpace(root: HTMLElement, view) {
   }
   function commit(next, i, message, draw = true) {
     if (loading) return false;
-    try { checkSpace(view.display(next)); }
+    try { checkSpace(view.display(fileData(next))); }
     catch (e) {
       const error = (e as Error).message;
       if (dialog.open) problem.textContent = error;
@@ -151,7 +171,8 @@ export function editSpace(root: HTMLElement, view) {
     const kept = new Set([...next.nodes, ...(next.edges ?? [])]);
     const cost = [...doc.nodes, ...edges()].reduce((sum, x) => sum + 8 + (kept.has(x) ? 0 : jsonSize(x)), 0)
       + (doc.tours !== next.tours ? jsonSize(doc.tours) : 0)
-      + (doc.textures !== next.textures ? jsonSize(doc.textures) : 0);
+      + (doc.textures !== next.textures ? jsonSize(doc.textures) : 0)
+      + (doc[programs] !== next[programs] ? jsonSize(doc[programs]) : 0);
     past.push({ before: doc, after: next, from: index, to: i, cost });
     bytes += cost;
     while (past.length > 1 && bytes > LIMITS.bytes) bytes -= past.shift().cost;
@@ -370,7 +391,8 @@ export function editSpace(root: HTMLElement, view) {
     apply.disabled = part("cancel").disabled = true;
     status();
     try {
-      const data = view.file(savingDoc);
+      const data = fileData(savingDoc, withPicture);
+      if (pictures.size) checkSpace(view.display(data));
       if (copy !== undefined) {
         const made = await copyOwn(copy, data);
         file = made.path;
@@ -469,12 +491,22 @@ export function editSpace(root: HTMLElement, view) {
     },
     get edge() { return active ? edge : -1; },
     get document() { return doc; },
-    get original() { return clean?.textures; },
+    get programs() {
+      return (doc[programs] ?? []).map((n, i) => ({ ...withPicture(n), _file: clean[programs][i] }));
+    },
+    picture(n) {
+      const program = doc[programs]?.find(p => p.id === n.id);
+      if (!program || program.text !== n.text || program.lang !== n.lang) return;
+      if (n.text === preset(n).text && n.lang === preset(n).lang) return;
+      pictures.set(n.id, { program, image: n.png ? { png: n.png } : { svg: n.svg } });
+    },
+    get original() { return clean.textures ?? defaultBindings(clean[programs]); },
     reset(data, path, writer?: WriteSpace) {
       pending = undefined;
       if (active) mode(false);
       if (dialog.open) dismiss();
-      doc = clean = data;
+      pictures.clear();
+      doc = clean = data.textures == null ? { ...data, [programs]: defaults(view.display(data).nodes) } : data;
       file = path; write = writer;
       index = edge = -1;
       past.length = future.length = bytes = 0;
@@ -504,9 +536,16 @@ export function editSpace(root: HTMLElement, view) {
     // Changes from the existing Run drawer. A run alone is kept in the browser as before.
     code(i, n, modeChanged = false) {
       if (loading) return false;
-      if (i < 0 || !doc || toggle.hidden) return;
-      const old = doc.nodes[i];
-      if (old) return replace(i, modeChanged ? { lang: n.lang } : { text: n.text }, "", false);
+      if (!doc || toggle.hidden) return;
+      const patch = modeChanged ? { lang: n.lang } : { text: n.text };
+      if (i < 0) {
+        const j = doc[programs]?.findIndex(p => p.id === n.id) ?? -1;
+        if (j < 0) return;
+        const extra = doc[programs].slice();
+        extra[j] = { ...extra[j], ...patch };
+        return commit({ ...doc, [programs]: extra, textures: doc.textures ?? defaultBindings(extra) }, index, "", false);
+      }
+      if (doc.nodes[i]) return replace(i, patch, "", false);
       return true;
     },
   };

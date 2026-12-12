@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { EDIT, KEPT, keepEdit } from "./keep.ts";
 import { BUILD_COMMIT, LIMITS } from "./read.ts";
-import { preset, previewCode } from "./patterns.ts";
+import { defaultBindings, preset, previewCode } from "./patterns.ts";
 import { motif } from "./scenery.ts";
 import { run, newKernel } from "./run.ts";
 
@@ -61,22 +61,25 @@ export function textures({ extra, postMat, flat, stored, original, change, space
   const nodes = new Map<string, any>(space.nodes.map((n) => [n.id, n]));
   let key = prefix + "bindings:" + name;
   const saved = stored && read(key);
-  let base = JSON.stringify(original ?? Object.fromEntries(surfaces.map((t, i) => [t, extra[i].id])));
+  let base = JSON.stringify(original ?? defaultBindings(extra));
   const sources = new Map(nodes);
   for (const n of extra) sources.set(n.id, n);
-  const bindings = new Map<string, any>();
-  function loadBindings(data) {
-    if (!data || typeof data !== "object" || Array.isArray(data)) return;
+  function resolve(data) {
+    const bindings = new Map<string, any>();
+    if (!data || typeof data !== "object" || Array.isArray(data)) return bindings;
     for (const [target, id] of Object.entries(data)) {
       const nd = sources.get(id as string);
       if (nd && runnable(nd) && (surfaces.includes(target) || (target.startsWith("face:") && nodes.has(target.slice(5))))) bindings.set(target, nd);
     }
+    return bindings;
   }
-  const snapshot = () => Object.fromEntries([...bindings].map(([t, n]) => [t, n.id]));
+  // The saved bindings are the reset target, not the current history entry.
+  let bindings = resolve(space.textures ?? defaultBindings(extra));
+  const snapshot = (map = bindings) => Object.fromEntries([...map].map(([t, n]) => [t, n.id]));
   if (saved?.base === base) {
-    loadBindings(saved.bindings);
-    if (!change(snapshot(), key)) { bindings.clear(); loadBindings(JSON.parse(base)); }
-  } else loadBindings(space.textures ?? JSON.parse(base));
+    const recovered = resolve(saved.bindings);
+    if (change(snapshot(recovered), key)) bindings = recovered;
+  }
   if (space.textures != null) space.textures = snapshot();
   const maps = new Map<string, any>(), jobs = new Map<any, AbortController>(), stats = new Map();
   let gone = false, batch = 0, muted = flat();
@@ -242,13 +245,20 @@ export function textures({ extra, postMat, flat, stored, original, change, space
     if (old && !active(old)) cancel(old);
     saveBindings();
   }
-  function saveBindings() {
-    // An unconfigured room must keep its implicit sources when it is re-entered.
+  function keepBindings() {
     const bindings = snapshot();
-    if (space.textures != null) space.textures = bindings;
-    const kept = keep(key, { base, bindings });
+    // Undo to the saved bindings must also retire the draft a reload would read.
+    if (JSON.stringify(bindings) === base) {
+      try { localStorage.removeItem(key); } catch {}
+    } else if (!keep(key, { base, bindings })) {
+      panel.querySelector(".notice").textContent = "Storage full · export to keep changes";
+    }
+    return key;
+  }
+  function saveBindings() {
+    if (space.textures != null) space.textures = snapshot();
     redraw();
-    if (!kept) panel.querySelector(".notice").textContent = "Storage full · export to keep changes";
+    keepBindings();
   }
   const label = (t) => t.startsWith("face:") ? "Face · " + nodes.get(t.slice(5)).title : t[0].toUpperCase() + t.slice(1);
   const list = panel.querySelector(".layers");
@@ -286,12 +296,12 @@ export function textures({ extra, postMat, flat, stored, original, change, space
   }
   panel.querySelector(".halt").onclick = halt;
   panel.querySelector(".reset").onclick = () => {
-    if (!change(JSON.parse(base), key)) return;
+    const reset = resolve(JSON.parse(base));
+    if (!change(snapshot(reset), key)) return;
     halt();
     for (const t of maps.keys()) drop(t);
-    bindings.clear();
+    bindings = reset;
     stats.clear();
-    loadBindings(JSON.parse(base));
     saveBindings();
     start();
   };
@@ -309,7 +319,7 @@ export function textures({ extra, postMat, flat, stored, original, change, space
   }
   start();
   return {
-    snapshot, sources: () => extra.filter(active),
+    snapshot, keepBindings, extra, sources: () => extra.filter(active),
     saved(scope) {
       name = scope;
       key = prefix + "bindings:" + name;

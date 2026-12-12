@@ -231,6 +231,12 @@ if (await ev(`!${el("tools")}.hidden`)) {
   await fill(`${el("draft")}.querySelector("textarea")`, "pending");
   await click("apply");
 }
+// Bypass inert controls. The code entry point must refuse even a source outside
+// the document, before any lookup. A binding change goes straight to commit.
+const refused = await ev(`import("./space.js").then(({ editorForTests: api }) =>
+  api && [api.code(-1, { id: "missing", text: "pending" }), api.code(0, { text: "pending" }), api.bindings({ ground: "array" })])`);
+ok(refused?.[0] === false && refused[1] === false, "pending load refuses code at the editor boundary");
+ok(refused?.[2] === false, "pending load refuses a binding commit");
 const accepted = await ev("space3d.unsaved");
 await ev("releaseLoad()");
 ok(await until(`space3d.space.title !== "Programs" && !${el("edit")}.disabled`) && locked && !accepted,

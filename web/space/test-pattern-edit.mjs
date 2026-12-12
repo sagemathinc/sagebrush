@@ -111,6 +111,139 @@ await ev('space3d.load(' + JSON.stringify(deleted) + ', "Reopened")');
 await ev('click("edit","add","code")');
 ok(await ev('space3d.space.nodes.at(-1).id !== "code1" && !document.querySelector(".layers strong")'), "saved deletion reserves the id after reopening");
 
+// Check the layers and the workspace bytes separately, including after a real page reload.
+const layers = () => ev('[...document.querySelectorAll(".layers strong")].map(n => n.textContent).join(",")');
+const removeLayer = name => ev(`document.querySelector('[title="Remove ${name}"]')?.click()`);
+const saved = () => until("!space3d.unsaved && !part('compose').open");
+const setup = `window.confirm = () => true;
+  window.part = n => document.querySelector('[data-c="'+n+'"]');
+  window.click = (...ids) => ids.forEach(id => part(id).click());
+  window.readFile = async name => {
+    const ws = await (await import("/sagebrush-share-copy.js")).openWorkspace();
+    const r = await ws.readUpTo("/" + name + ".space.json", 8<<20);
+    return JSON.parse(new TextDecoder().decode(r.content));
+  }; true`;
+const reload = async () => {
+  await ev("window.oldPage = true");
+  await send("Page.reload");
+  ok(await until("!window.oldPage && window.space3d?.space && space3d.frames > 2", 30000), "reloaded workspace file");
+  await ev(setup);
+};
+const saveCopy = async name => {
+  await ev(`click("edit","save"); part("name").value = "${name}"; click("apply")`);
+  ok(await saved(), "saved copy of " + name);
+};
+const skyText = replacement => ev(`(() => {
+  document.querySelector('[title="Remove Sky"]').previousElementSibling.click();
+  const field = document.querySelector(".code-edit textarea");
+  if (${replacement !== undefined}) {
+    field.value = ${JSON.stringify(replacement ?? "")};
+    field.dispatchEvent(new Event("input"));
+  }
+  const text = field.value;
+  part("overlay").querySelector(".close").click();
+  return text;
+})()`);
+const project = name => ev(`fetch("project.space.json").then(r => r.json()).then(s => space3d.load(s, "${name}"))`);
+await ev(setup);
+await project("Project");
+await removeLayer("Ground");
+const program = (await skyText()).replace("n = 384", "n = 192");
+await skyText(program);
+const paintedSky = 'space3d.objects[0].parent.getObjectByName("sky").material.map?.image.width === 192';
+await ev(`document.querySelector('[title="Remove Sky"]').previousElementSibling.click();
+  document.querySelector(".run").click()`);
+ok(await until(paintedSky + ' && !document.querySelector(".run").disabled && document.querySelector(".halt").hidden', 45000), "custom sky paints at 192 pixels");
+await ev('part("overlay").querySelector(".close").click()');
+await saveCopy("Project");
+const first = await ev('readFile("Project")');
+await ev('click("add","note","save")');
+const again = await saved() && await ev('readFile("Project")');
+const sky = s => s?.nodes?.find(n => n.id === s.textures?.sky)?.text;
+const skyImage = s => s?.nodes?.find(n => n.id === s.textures?.sky)?.png;
+ok(skyImage(first) && skyImage(again) === skyImage(first) && await until(paintedSky, 5000),
+  "copy and note save keep the rendered sky after the cache scope changes");
+ok(program.includes("n = 192") && [first, again].every(s => sky(s) === program && !s.textures.ground) &&
+  again.nodes.some(n => n.kind === "note") && await skyText() === program,
+  "custom sky survives copy and note save", [sky(first)?.slice(0, 45), sky(again)?.slice(0, 45)]);
+await ev('click("edit")');
+await skyText("[[99]]");
+ok(await ev('space3d.unsaved && !part("save").disabled'), "editing a remaining default enables Save");
+await ev('click("edit","undo")');
+const undone = await skyText();
+await ev('click("redo","save")');
+const replaced = await saved() && await ev('readFile("Project")');
+ok(undone === program && sky(replaced) === "[[99]]" && !skyImage(replaced), "undo and redo default code, then save without stale pixels");
+await reload();
+ok(await skyText() === "[[99]]" && !await ev("space3d.unsaved"), "reopened sky has the entire replacement program");
+
+// The clean snapshot now has fewer layers than the history entry preceding the save.
+await project("Folders");
+await saveCopy("Folders");
+await ev('click("edit")');
+await removeLayer("Ground");
+await ev('click("edit","save")');
+const removed = await saved() && await ev('readFile("Folders")');
+await ev('click("undo")');
+const restored = await layers();
+await ev('click("redo")');
+ok(removed && !removed.textures.ground && restored === "Sky,Ground,Sides" && await layers() === "Sky,Sides" &&
+  !await ev("space3d.unsaved"), "undo after saving a default removal restores Ground, redo removes it", restored);
+await ev('click("undo","save")');
+ok(await saved() && await layers() === "Sky,Ground,Sides" && await ev('readFile("Folders").then(s => s.textures == null || s.textures.ground === "@waves")'),
+  "saving the restored defaults matches all three layers");
+
+await project("Tree");
+await saveCopy("Tree");
+await ev('click("edit")');
+await removeLayer("Ground");
+const entered = await ev('space3d.enter("d:geometry")');
+const left = await ev("space3d.leave()");
+const returned = await layers();
+await removeLayer("Sky");
+await ev('click("edit","save")');
+const folder = await saved() && await ev('readFile("Tree")');
+ok(entered && left && returned === "Sky,Sides" && JSON.stringify(folder.textures) === '{"sides":"@motifs"}' &&
+  folder.nodes.some(n => n.id === "@motifs"), "folder return and second removal leave only Sides in the file", [returned, folder.textures]);
+await reload();
+ok(await layers() === "Sides", "only Sides after reopening the tree");
+
+// Customizing an otherwise untouched default must also materialize its source.
+await project("Code");
+await skyText("[[17]]");
+const inside = await ev('space3d.enter("d:geometry")');
+await skyText("[[42]]");
+ok(inside && await ev("space3d.leave()") && await skyText() === "[[17]]", "room code cannot replace the outer sky");
+await saveCopy("Code");
+const codeOnly = await ev('readFile("Code")');
+ok(sky(codeOnly) === "[[17]]" && codeOnly.textures.ground === "@waves", "code alone saves its source and all bindings");
+await removeLayer("Sky");
+ok(await ev('!part("undo").disabled'), "a layer change with Edit open enables Undo");
+await ev('click("save")');
+const unbound = await saved() && await ev('readFile("Code")');
+ok(unbound && !unbound.textures?.sky && unbound.nodes.some(n => n.text === "[[17]]"), "unbinding keeps authored code");
+
+await ev(`space3d.load(${JSON.stringify(sample)}, "Undo")`);
+await saveCopy("Undo");
+await ev('click("edit")');
+await removeLayer("Ground");
+await ev('click("edit","undo")');
+const clean = await layers() === "Ground" && await ev('!space3d.unsaved && part("saved").textContent.includes("Saved")');
+await reload();
+const reopened = await layers();
+const dirty = await ev("space3d.unsaved");
+await ev('click("edit","add","note","save")');
+const note = await saved() && await ev('readFile("Undo")');
+ok(clean && !dirty && reopened === "Ground" && note.textures.ground === "code1" && note.nodes.at(-1).kind === "note",
+  "undo of SVG removal stays clean and bound through reload and save", [reopened, dirty, note.textures]);
+await ev(`space3d.load(${JSON.stringify(sample)}, "Reset")`);
+await saveCopy("Reset");
+await ev(`part("pick").value = "n1"; part("pick").dispatchEvent(new Event("change"));
+  click("delete"); document.querySelector(".reset").click(); click("save")`);
+const reset = await saved() && await ev('readFile("Reset")');
+ok(reset && !reset.nodes.some(n => n.id === "code1") && !Object.keys(reset.textures).length && !await layers(),
+  "Reset layers cannot save a deleted source", reset.textures);
+
 // A busy program must neither hold the UI nor keep its worker after the deadline.
 // Watch the real kernel and worker, including the interrupt on leaving the space.
 await ev(`(async () => {
