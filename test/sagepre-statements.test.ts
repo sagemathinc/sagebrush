@@ -36,9 +36,18 @@ const IMAGINARY: [string, string, string][] = [
   ["x = 1__2j", "x = 1__2j", "x = 1__2j"],
   ["x = 1_j", "x = 1_j", "x = 1_j"],
   ["x = 1_0j", "x = ComplexNumber(0, '1_0')", "x = ComplexNumber(0, '1_0')"],
+  // (a real keeps its underscores too, as Sage 10.10 writes RealNumber('1_000.5'), so a debug field shows them)
+  ['print(f"{1_000.5=}")', `print(f"{RealNumber('1_000.5')=}")`, `print(f"{RealNumber('1_000.5')=}")`],
+  ["x = 1_0e3 + .5_0", "x = RealNumber('1_0e3') + RealNumber('.5_0')", "x = RealNumber('1_0e3') + RealNumber('.5_0')"],
+  ["x = 1_000.5r", "x = 1_000.5", "x = 1_000.5"],
+  ["x = 1__0.5", "x = 1__0.5", "x = 1__0.5"],
+  ["x = 1_.5", "x = 1_.5", "x = 1_.5"],
+  ["x = 1.5_", "x = 1.5_", "x = 1.5_"],
+  ["x = 1_e5", "x = 1_e5", "x = 1_e5"],
+  ["x = 1e_5", "x = 1e_5", "x = 1e_5"],
 ];
 
-test("preparse: imaginary literals in f-string fields, and misplaced underscores, as Sage", () => {
+test("preparse: imaginary and real literals in f-string fields, and misplaced underscores, as Sage", () => {
   for (const [src, want] of IMAGINARY) assert.equal(preparse(src), want, src);
 });
 
@@ -57,4 +66,32 @@ test("the CPython package's preparser agrees on those literals, and before Pytho
   };
   assert.deepEqual(run(""), IMAGINARY.map(([, now]) => now));
   assert.deepEqual(run("sys.version_info = (3, 11, 0)\n"), IMAGINARY.map(([, , old]) => old));
+});
+
+test("a real literal with underscores, run: the debug field shows them, and they count as digits for the precision, as Sage 10.10", () => {
+  const { spawnSync } = require("node:child_process") as typeof import("node:child_process");
+  const { join } = require("node:path") as typeof import("node:path");
+  const CLI = join(__dirname, "..", "src", "cli.js");
+  const sage = (code: string) => spawnSync(process.execPath, [CLI, "--sage", "-c", code], { encoding: "utf8", timeout: 120_000 });
+  const r = sage([
+    'print(f"{1_000.5=}", f"{1_0e3=}")',
+    // (an underscore counts as a digit, as Sage 10.10 counts it: 26 characters are 87 bits, 16 are 54; the value is
+    // the digits', and RealField(100)(0.000_1) is exact)
+    "x = 1_234_567.890_123_456_789_1",
+    "print(x.prec(), x == RealField(87)('1234567.8901234567891'), (1.234_56789012345).prec(), (1.23456789012345).prec())",
+    "print(RealField(100)(0.000_1) == RealField(100)('0.0001'), (1_000.5).prec())",
+    // (RealNumber of a string drops its underscores wherever they are, as Sage 10.10; a string it can't read is still
+    // a TypeError past 15 digits)
+    "print(RealNumber('1.000_000_000_000_000_000_1_').prec(), RealNumber('1__0.5'))",
+    // (underscores among a zero's leading zeros are not digits: it stays the double -0.0, its sign kept)
+    "print(1 / (-0.000_000_000_000_000), (-0.000_000_000_000_000).prec())",
+    "try: RealNumber('1_2345678901234567x')",
+    "except TypeError: print('TypeError')",
+  ].join("\n"));
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "RealNumber('1_000.5')=1000.50000000000 RealNumber('1_0e3')=10000.0000000000\n87 True 54 53\nTrue 53\n90 10.5000000000000\n-infinity 53\nTypeError\n");
+  // (a literal whose underscores Python refuses is its SyntaxError)
+  const bad = sage("x = 1__0.5");
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.stderr, /SyntaxError/);
 });
