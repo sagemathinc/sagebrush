@@ -5,7 +5,8 @@
 // `write`, or neither states any (the token's default is then the repository's setting, not this file).  Such a job,
 // and what it delegates to, is held to a small, checkable form, and anything else fails:
 //   - each setup action (SETUP below) names its version input, an exact X.Y.Z string; an action whose name looks
-//     like a toolchain setup and isn't in SETUP fails, so a new one is decided here;
+//     like a toolchain setup and isn't in SETUP fails, so a new one is decided here; actions/setup-node may instead
+//     name the repository's .node-version (node-version-file: .node-version), which then holds one exact X.Y.Z line;
 //   - no Actions cache is restored (actions/cache, actions/cache/restore, a setup action's cache): any job of the
 //     repository can write one, a read-only job running unpinned code included;
 //   - a container or service image is pinned by digest (@sha256:...);
@@ -77,6 +78,8 @@ const NO_CACHE = {
   "oven-sh/setup-bun": (w) => w["no-cache"] === true || w["no-cache"] === "true" || 'no-cache: "true" (it caches its download by default)',
   "pnpm/action-setup": () => true,
 };
+// (a setup action's version read from a file instead: only this file, which must hold one exact X.Y.Z line)
+export const VERSION_FILE = { "actions/setup-node": ["node-version-file", ".node-version"] };
 const CACHE_ACTIONS = new Set(["actions/cache", "actions/cache/restore"]);
 const LOOKS_SETUP = /(^|\/)(setup-|action-setup|.*-toolchain)/;
 // repo files (not shell scripts) a job that can write runs, reviewed: they fetch nothing at run time.  Their text is
@@ -565,7 +568,16 @@ class Checker {
     const input = SETUP[repo];
     if (input !== undefined) {
       const v = step.with?.[input];
-      if (v === undefined) this.err(at, `${repo} without ${input}: its default is whatever is current`);
+      const [fileInput, fileName] = VERSION_FILE[repo] ?? [];
+      const f = fileInput === undefined ? undefined : step.with?.[fileInput];
+      if (v === undefined && f !== undefined) {
+        if (f !== fileName) this.err(at, `${repo} ${fileInput} ${JSON.stringify(f)} isn't ${fileName}`);
+        else {
+          const text = existsSync(join(this.root, fileName)) ? readFileSync(join(this.root, fileName), "utf8") : null;
+          if (text === null || !/^\d+\.\d+\.\d+\n?$/.test(text)) this.err(at, `${repo} ${fileInput} ${fileName}: ${text === null ? "no such file" : `${JSON.stringify(text)} is not one exact X.Y.Z line`}`);
+        }
+      } else if (v !== undefined && f !== undefined) this.err(at, `${repo} names both ${input} and ${fileInput}`);
+      else if (v === undefined) this.err(at, `${repo} without ${input}: its default is whatever is current`);
       else if (typeof v !== "string" || !EXACT.test(v)) this.err(at, `${repo} ${input} ${JSON.stringify(v)} is not an exact X.Y.Z (a string)`);
     } else if (LOOKS_SETUP.test(repo)) {
       this.err(at, `${repo} looks like a toolchain setup the guard doesn't know: add its version input to SETUP`);

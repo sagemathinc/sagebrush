@@ -323,7 +323,7 @@ for (const [guard, jobs] of [["newest-publish", ["wasm-publish", "core-api-surfa
   assert.equal(g.steps[0].uses, "actions/checkout@11d5960a326750d5838078e36cf38b85af677262", "newest-pins: the pinned checkout");
   assert.deepEqual(g.steps[0].with, { ref: "${{ github.sha }}", "fetch-depth": 1, "persist-credentials": false }, "newest-pins: this run's commit, no credential kept");
   assert.equal(g.steps[1].uses, "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020", "newest-pins: the pinned setup-node");
-  assert.deepEqual(g.steps[1].with, { "node-version": 24 });
+  assert.deepEqual(g.steps[1].with, { "node-version-file": ".node-version" });
   assert.deepEqual(Object.keys(g.steps[2].env).sort(), ["EVENT", "GH_TOKEN"]);
   assert.equal(g.steps[2].env.GH_TOKEN, "${{ github.token }}", "newest-pins: the workflow's own token");
   assert.equal(g.steps[2].id, "head");
@@ -529,4 +529,50 @@ const produced = ci.jobs["wasm-modules"].steps.find((s) => String(s.uses ?? "").
 assert.equal(produced.with.name, "wasm-modules-${{ github.sha }}");
 assert.ok(produced.with["retention-days"] >= 30, "wasm-modules: kept for its readers' re-runs");
 n += 2;
+// (one exact Node for every job, issue 13213: the repository's .node-version holds one X.Y.Z line, and every
+//  actions/setup-node step of every workflow reads it (node-version-file: .node-version), naming no node-version of its
+//  own; ci/toolchain.env's NODE_VERSION agrees, scripts/test-make-test.mjs)
+{
+  const nodeVersion = readFileSync(join(root, ".node-version"), "utf8");
+  assert.match(nodeVersion, /^\d+\.\d+\.\d+\n$/, ".node-version: one exact X.Y.Z line");
+  // (the one exception, for now: the cloud-*.yml workflows are under code owner review, so their setup-node steps move
+  //  to .node-version in a separate code-owner pull request (issue 13213); until then each is pinned exactly as it is,
+  //  and that pull request removes this exception)
+  const CLOUD_NODE = {
+    "cloud-dev-d1-inspect.yml": { d1: "24.21.0" },
+    "cloud-dev-rollback.yml": { rollback: "24.21.0", record: "24.21.0" },
+    "cloud-dev.yml": { plan: "24.21.0", build: "24.21.0", rehearse: "24.21.0", deploy: "24.21.0", "keys-dev": "24.21.0", "token-check": "24.21.0", "record-stop": "24.21.0" },
+    "cloud-entry.yml": { build: "24.21.0", "deploy-dev": "24.21.0", "deploy-prod": "24.21.0" },
+    "cloud-guard.yml": { environments: "24.21.0" },
+    "cloud-prod-d1.yml": { d1: "24.21.0" },
+    "cloud-prod.yml": { evidence: "24.21.0", deploy: "24.21.0" },
+    "cloud-selfhost.yml": { gate: "24.21.0", build: "24.21.0" },
+  };
+  const cloudSeen = {};
+  let steps = 0;
+  for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
+    const text = readFileSync(join(dir, file), "utf8");
+    const jobs = parse(join(dir, file)).jobs ?? {};
+    for (const [name, job] of Object.entries(jobs)) {
+      for (const step of job.steps ?? []) {
+        if (!/^actions\/setup-node@/.test(String(step.uses ?? ""))) continue;
+        steps++;
+        if (CLOUD_NODE[file]) {
+          assert.deepEqual(Object.keys(step.with ?? {}), ["node-version"], `${file} ${name}: as it is, until its code-owner pull request`);
+          assert.equal(step.with["node-version"], CLOUD_NODE[file][name], `${file} ${name}: as it is, until its code-owner pull request`);
+          (cloudSeen[file] ??= {})[name] = step.with["node-version"];
+          continue;
+        }
+        assert.equal(step.with?.["node-version-file"], ".node-version", `${file} ${name}: setup-node reads .node-version`);
+        assert.ok(!("node-version" in (step.with ?? {})), `${file} ${name}: setup-node names no node-version of its own`);
+      }
+    }
+    // (nor anywhere else in the file: a node-version in a matrix or a composite's input would be another Node)
+    if (!CLOUD_NODE[file]) assert.ok(!/^\s*node-version\s*:/m.test(text), `${file}: no node-version key`);
+    n++;
+  }
+  assert.deepEqual(cloudSeen, CLOUD_NODE, "the cloud-*.yml exception: exactly these setup-node steps");
+  assert.ok(steps >= 77, `setup-node steps: ${steps}`);
+  n += steps;
+}
 console.log(`ci runners: ${n} checks pass`);

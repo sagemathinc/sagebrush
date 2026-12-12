@@ -25,6 +25,7 @@ jobs:
 ${Object.entries(jobs).map(([n, j]) => `  ${n}:\n    ${j}`).join("\n")}
 `;
 const node = (v) => `- uses: ${NODE}\n  with:\n    node-version: ${v}`;
+const nodeFile = (f) => `- uses: ${NODE}\n  with:\n    node-version-file: ${f}`;
 const run = (s, shell) => `- ${shell ? `shell: ${shell}\n  ` : ""}run: |\n${s.split("\n").map((l) => "    " + l).join("\n")}`;
 const W = "permissions:\n  contents: write";
 const R = "permissions:\n  contents: read";
@@ -58,6 +59,14 @@ const GATED = composite([
 // [what, workflow, the errors' fragments, other files of the scratch repository]
 const cases = [
   ["exact versions in a job that can write: nothing", wf(W, { a: job("", [node('"24.22.3"'), `- uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0\n  with:\n    version: "11.29.0"`, run("npm install -g npm@12.2.3\nnpx cowsay@1.6.0 hi\npip install jupyter_client==8.10.0\npip install ./dist/x.whl\npip install --require-hashes --no-deps -r req.txt\nyarn global add z@1.2.3\ndeno run npm:cowsay@1.6.0\necho \"$V ${GITHUB_SHA}\" > /dev/null 2>&1 && echo x >> \"$GITHUB_OUTPUT\" && cat < in.txt | grep -q 1 || exit 1\n# a comment: npm install -g npm@latest\npnpm install --frozen-lockfile\nnpm ci")]) }), []],
+  // (node-version-file: only .node-version, holding one exact X.Y.Z line; not both inputs)
+  ["node-version-file: .node-version, one exact line: nothing", wf(W, { a: job("", [nodeFile(".node-version")]) }), [], { ".node-version": "24.21.0\n" }],
+  ["node-version-file: .node-version without its newline: nothing", wf(W, { a: job("", [nodeFile(".node-version")]) }), [], { ".node-version": "24.21.0" }],
+  ["node-version-file: .node-version holding a major only", wf(W, { a: job("", [nodeFile(".node-version")]) }), ['.node-version: "24\\n" is not one exact X.Y.Z line'], { ".node-version": "24\n" }],
+  ["node-version-file: .node-version holding two lines", wf(W, { a: job("", [nodeFile(".node-version")]) }), ["is not one exact X.Y.Z line"], { ".node-version": "24.21.0\n24.22.3\n" }],
+  ["node-version-file: no .node-version", wf(W, { a: job("", [nodeFile(".node-version")]) }), [".node-version: no such file"]],
+  ["node-version-file: another file", wf(W, { a: job("", [nodeFile("package.json")]) }), ['node-version-file "package.json" isn\'t .node-version'], { "package.json": "{}\n" }],
+  ["node-version and node-version-file both", wf(W, { a: job("", [`- uses: ${NODE}\n  with:\n    node-version: "24.21.0"\n    node-version-file: .node-version`]) }), ["names both node-version and node-version-file"], { ".node-version": "24.21.0\n" }],
   ["a read-only workflow: not checked", wf(R, { a: job("", [node("24"), run("npm install -g npm@latest")]) }), []],
   ["a job's own read-only permissions win over the workflow's write", wf(W, { a: job("permissions:\n      contents: read", [node("24")]) }), []],
   ["a job's own write wins over the workflow's read", wf(R, { a: job("permissions:\n      id-token: write", [node("24")]) }), ["node-version 24 is not an exact"]],
