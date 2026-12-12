@@ -1318,6 +1318,7 @@ mod tests {
             let b = vec![1; n + 1 - a.len()];
             for rhs in [&a, &b] {
                 ntt_core::WORK.with(|c| c.set(0));
+                ntt_core::BUTTERFLIES.with(|c| c.set(0));
                 let before = units();
                 let z = conv_table(&a, rhs, &t);
                 let after = units();
@@ -1326,16 +1327,20 @@ mod tests {
                 assert_eq!(z.len(), a.len() + rhs.len() - 1);
                 assert_eq!(measured, counted);
                 assert!(measured <= conv_work(log).unwrap(), "log={log}, measured={measured}");
-                // each counter on its own, from the stages' sizes: (n/2) lg n
-                // butterflies per transform plus n pointwise products; the
-                // loaded words and the len final reductions; n words filled
-                // per load (a square loads and forward-transforms once)
+                // each counter on its own, from the stages' sizes: the
+                // butterflies the truncated transforms performed (counted at
+                // their loops) plus the len pointwise products; the loaded
+                // words and the len final reductions; n words filled per load
+                // (a square loads and forward-transforms once).  Truncation
+                // never does more than the full transforms' (n/2) lg n each.
                 let len = a.len() + rhs.len() - 1;
                 let lg = len.next_power_of_two().trailing_zeros() as u64;
                 let m = 1u64 << lg;
                 let square = std::ptr::eq(a.as_ptr(), rhs.as_ptr());
                 let (loads, loaded) = if square { (1, a.len()) } else { (2, a.len() + rhs.len()) };
-                let want = [(loads + 1) * (m / 2) * lg + m, (loaded + len) as u64, loads * m];
+                let fly = ntt_core::BUTTERFLIES.with(|c| c.get());
+                assert!(fly <= (loads + 1) * (m / 2) * lg, "log={log}, square={square}: {fly} butterflies");
+                let want = [fly + len as u64, (loaded + len) as u64, loads * m];
                 let got: [u64; 3] = std::array::from_fn(|i| after[i].wrapping_sub(before[i]));
                 assert_eq!(got, want, "log={log}, square={square}");
             }
