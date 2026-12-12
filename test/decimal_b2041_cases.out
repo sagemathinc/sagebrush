@@ -1,0 +1,778 @@
+1 divide_int clamp=0 traps=[] Decimal('Infinity') Inexact,Overflow,Rounded
+1 divide_int clamp=0 traps=['Overflow'] Overflow Inexact,Overflow,Rounded
+1 divide_int clamp=1 traps=[] Decimal('Infinity') Inexact,Overflow,Rounded
+1 divide_int clamp=1 traps=['Overflow'] Overflow Inexact,Overflow,Rounded
+1 divmod clamp=0 traps=[] (Decimal('Infinity'), Decimal('0')) Inexact,Overflow,Rounded
+1 divmod clamp=0 traps=['Overflow'] Overflow Inexact,Overflow,Rounded
+1 divmod clamp=1 traps=[] (Decimal('Infinity'), Decimal('0.0')) Clamped,Inexact,Overflow,Rounded
+1 divmod clamp=1 traps=['Overflow'] Overflow Clamped,Inexact,Overflow,Rounded
+1 floordiv clamp=0 traps=[] Decimal('Infinity') 
+1 floordiv clamp=0 traps=['Overflow'] Overflow 
+1 floordiv clamp=1 traps=[] Decimal('Infinity') 
+1 floordiv clamp=1 traps=['Overflow'] Overflow 
+1 divide_int clamp clamp=0 traps=[] Decimal('10') 
+1 divide_int clamp clamp=0 traps=['Overflow'] Decimal('10') 
+1 divide_int clamp clamp=1 traps=[] Decimal('10.0') Clamped
+1 divide_int clamp clamp=1 traps=['Overflow'] Decimal('10.0') Clamped
+1 divide_int small clamp=0 traps=[] Decimal('2') 
+1 divide_int small clamp=0 traps=['Overflow'] Decimal('2') 
+1 divide_int small clamp=1 traps=[] Decimal('2.0') Clamped
+1 divide_int small clamp=1 traps=['Overflow'] Decimal('2.0') Clamped
+2 ROUND_UP 0.1**4 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_UP 0.1**6 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_UP 0.1**7 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_UP 0.1**10 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_UP 0.1**-7 Decimal('Infinity') Inexact,Overflow,Rounded
+2 ROUND_UP -0.1**4 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_UP -0.1**6 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_UP -0.1**7 Decimal('-0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_UP -0.1**10 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_UP -0.1**-7 Decimal('-Infinity') Inexact,Overflow,Rounded
+2 ROUND_UP 0.01**4 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_UP 0.01**6 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_UP 0.01**7 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_UP 0.01**10 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_UP 0.01**-7 Decimal('Infinity') Inexact,Overflow,Rounded
+2 ROUND_UP 0.2**4 Decimal('0.002') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_UP 0.2**6 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_UP 0.2**7 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_UP 0.2**10 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_UP 0.2**-7 Decimal('Infinity') Inexact,Overflow,Rounded
+2 ROUND_UP 10**4 Decimal('Infinity') Inexact,Overflow,Rounded
+2 ROUND_UP 10**6 Decimal('Infinity') Inexact,Overflow,Rounded
+2 ROUND_UP 10**7 Decimal('Infinity') Inexact,Overflow,Rounded
+2 ROUND_UP 10**10 Decimal('Infinity') Inexact,Overflow,Rounded
+2 ROUND_UP 10**-7 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_DOWN 0.1**4 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_DOWN 0.1**6 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_DOWN 0.1**7 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_DOWN 0.1**10 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_DOWN 0.1**-7 Decimal('9.9E+2') Inexact,Overflow,Rounded
+2 ROUND_DOWN -0.1**4 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_DOWN -0.1**6 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_DOWN -0.1**7 Decimal('-0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_DOWN -0.1**10 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_DOWN -0.1**-7 Decimal('-9.9E+2') Inexact,Overflow,Rounded
+2 ROUND_DOWN 0.01**4 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_DOWN 0.01**6 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_DOWN 0.01**7 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_DOWN 0.01**10 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_DOWN 0.01**-7 Decimal('9.9E+2') Inexact,Overflow,Rounded
+2 ROUND_DOWN 0.2**4 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_DOWN 0.2**6 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_DOWN 0.2**7 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_DOWN 0.2**10 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_DOWN 0.2**-7 Decimal('9.9E+2') Inexact,Overflow,Rounded
+2 ROUND_DOWN 10**4 Decimal('9.9E+2') Inexact,Overflow,Rounded
+2 ROUND_DOWN 10**6 Decimal('9.9E+2') Inexact,Overflow,Rounded
+2 ROUND_DOWN 10**7 Decimal('9.9E+2') Inexact,Overflow,Rounded
+2 ROUND_DOWN 10**10 Decimal('9.9E+2') Inexact,Overflow,Rounded
+2 ROUND_DOWN 10**-7 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_CEILING 0.1**4 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_CEILING 0.1**6 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_CEILING 0.1**7 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_CEILING 0.1**10 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_CEILING 0.1**-7 Decimal('Infinity') Inexact,Overflow,Rounded
+2 ROUND_CEILING -0.1**4 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_CEILING -0.1**6 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_CEILING -0.1**7 Decimal('-0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_CEILING -0.1**10 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_CEILING -0.1**-7 Decimal('-9.9E+2') Inexact,Overflow,Rounded
+2 ROUND_CEILING 0.01**4 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_CEILING 0.01**6 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_CEILING 0.01**7 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_CEILING 0.01**10 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_CEILING 0.01**-7 Decimal('Infinity') Inexact,Overflow,Rounded
+2 ROUND_CEILING 0.2**4 Decimal('0.002') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_CEILING 0.2**6 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_CEILING 0.2**7 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_CEILING 0.2**10 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_CEILING 0.2**-7 Decimal('Infinity') Inexact,Overflow,Rounded
+2 ROUND_CEILING 10**4 Decimal('Infinity') Inexact,Overflow,Rounded
+2 ROUND_CEILING 10**6 Decimal('Infinity') Inexact,Overflow,Rounded
+2 ROUND_CEILING 10**7 Decimal('Infinity') Inexact,Overflow,Rounded
+2 ROUND_CEILING 10**10 Decimal('Infinity') Inexact,Overflow,Rounded
+2 ROUND_CEILING 10**-7 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_FLOOR 0.1**4 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_FLOOR 0.1**6 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_FLOOR 0.1**7 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_FLOOR 0.1**10 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_FLOOR 0.1**-7 Decimal('9.9E+2') Inexact,Overflow,Rounded
+2 ROUND_FLOOR -0.1**4 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_FLOOR -0.1**6 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_FLOOR -0.1**7 Decimal('-0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_FLOOR -0.1**10 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_FLOOR -0.1**-7 Decimal('-Infinity') Inexact,Overflow,Rounded
+2 ROUND_FLOOR 0.01**4 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_FLOOR 0.01**6 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_FLOOR 0.01**7 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_FLOOR 0.01**10 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_FLOOR 0.01**-7 Decimal('9.9E+2') Inexact,Overflow,Rounded
+2 ROUND_FLOOR 0.2**4 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_FLOOR 0.2**6 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_FLOOR 0.2**7 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_FLOOR 0.2**10 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_FLOOR 0.2**-7 Decimal('9.9E+2') Inexact,Overflow,Rounded
+2 ROUND_FLOOR 10**4 Decimal('9.9E+2') Inexact,Overflow,Rounded
+2 ROUND_FLOOR 10**6 Decimal('9.9E+2') Inexact,Overflow,Rounded
+2 ROUND_FLOOR 10**7 Decimal('9.9E+2') Inexact,Overflow,Rounded
+2 ROUND_FLOOR 10**10 Decimal('9.9E+2') Inexact,Overflow,Rounded
+2 ROUND_FLOOR 10**-7 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_HALF_EVEN 0.1**4 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_HALF_EVEN 0.1**6 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_HALF_EVEN 0.1**7 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_HALF_EVEN 0.1**10 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_HALF_EVEN 0.1**-7 Decimal('Infinity') Inexact,Overflow,Rounded
+2 ROUND_HALF_EVEN -0.1**4 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_HALF_EVEN -0.1**6 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_HALF_EVEN -0.1**7 Decimal('-0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_HALF_EVEN -0.1**10 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_HALF_EVEN -0.1**-7 Decimal('-Infinity') Inexact,Overflow,Rounded
+2 ROUND_HALF_EVEN 0.01**4 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_HALF_EVEN 0.01**6 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_HALF_EVEN 0.01**7 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_HALF_EVEN 0.01**10 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_HALF_EVEN 0.01**-7 Decimal('Infinity') Inexact,Overflow,Rounded
+2 ROUND_HALF_EVEN 0.2**4 Decimal('0.002') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_HALF_EVEN 0.2**6 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_HALF_EVEN 0.2**7 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_HALF_EVEN 0.2**10 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_HALF_EVEN 0.2**-7 Decimal('Infinity') Inexact,Overflow,Rounded
+2 ROUND_HALF_EVEN 10**4 Decimal('Infinity') Inexact,Overflow,Rounded
+2 ROUND_HALF_EVEN 10**6 Decimal('Infinity') Inexact,Overflow,Rounded
+2 ROUND_HALF_EVEN 10**7 Decimal('Infinity') Inexact,Overflow,Rounded
+2 ROUND_HALF_EVEN 10**10 Decimal('Infinity') Inexact,Overflow,Rounded
+2 ROUND_HALF_EVEN 10**-7 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_05UP 0.1**4 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_05UP 0.1**6 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_05UP 0.1**7 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_05UP 0.1**10 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_05UP 0.1**-7 Decimal('9.9E+2') Inexact,Overflow,Rounded
+2 ROUND_05UP -0.1**4 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_05UP -0.1**6 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_05UP -0.1**7 Decimal('-0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_05UP -0.1**10 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_05UP -0.1**-7 Decimal('-9.9E+2') Inexact,Overflow,Rounded
+2 ROUND_05UP 0.01**4 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_05UP 0.01**6 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_05UP 0.01**7 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_05UP 0.01**10 Decimal('0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2 ROUND_05UP 0.01**-7 Decimal('9.9E+2') Inexact,Overflow,Rounded
+2 ROUND_05UP 0.2**4 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_05UP 0.2**6 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_05UP 0.2**7 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_05UP 0.2**10 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2 ROUND_05UP 0.2**-7 Decimal('9.9E+2') Inexact,Overflow,Rounded
+2 ROUND_05UP 10**4 Decimal('9.9E+2') Inexact,Overflow,Rounded
+2 ROUND_05UP 10**6 Decimal('9.9E+2') Inexact,Overflow,Rounded
+2 ROUND_05UP 10**7 Decimal('9.9E+2') Inexact,Overflow,Rounded
+2 ROUND_05UP 10**10 Decimal('9.9E+2') Inexact,Overflow,Rounded
+2 ROUND_05UP 10**-7 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2r 0.00000572**64 Decimal('2E-336') Inexact,Rounded
+2r -701410189104375.415**236 Decimal('9.99E+30') Inexact,Overflow,Rounded
+2r 0.369582**-8 Decimal('2.9E+3') Inexact,Rounded
+2r 0.005191755**64 Decimal('0.000000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 741.35806254**64 Decimal('9.99E+30') Inexact,Overflow,Rounded
+2r 3.51E+7**127 Decimal('2E+958') Inexact,Rounded
+2r 22932.2515763**261 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -70817931908.89619**64 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -3156940624.22101540**127 Decimal('-Infinity') Inexact,Overflow,Rounded
+2r -0.0007**296 Decimal('2E-934') Inexact,Rounded
+2r -838.5215625**112 Decimal('9.99E+30') Inexact,Overflow,Rounded
+2r 1.91280415712819E+16**-82 Decimal('0.00001') Inexact,Rounded,Subnormal,Underflow
+2r -0.000055**64 Decimal('2.416640934960093999565211821E-273') Inexact,Rounded
+2r -5.609175611E+13**64 Decimal('9E+879') Inexact,Rounded
+2r -111420659**24 Decimal('999.9999999999999999999999999') Inexact,Overflow,Rounded
+2r -0.30902401679**40 Decimal('4.0E-21') Inexact,Rounded
+2r 3.356E-8**127 Decimal('6E-950') Inexact,Rounded
+2r -0.071181521**34 Decimal('0E-29') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 0.00000546**64 Decimal('1.51E-337') Inexact,Rounded
+2r -90.2468363**-46 Decimal('1E-90') Inexact,Rounded
+2r 86**65 Decimal('Infinity') Inexact,Overflow,Rounded
+2r 0.00125**65 Decimal('0.000000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -8.8E-7**30 Decimal('0.000000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -0.000007340421**28 Decimal('0E-10') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -34811.32209177039**64 Decimal('Infinity') Inexact,Overflow,Rounded
+2r 0.00074854**127 Decimal('0E-10') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -5248.58795**3 Decimal('-999') Inexact,Overflow,Rounded
+2r 7860390730711.85**64 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -841**127 Decimal('-Infinity') Inexact,Overflow,Rounded
+2r 18.218600**127 Decimal('Infinity') Inexact,Overflow,Rounded
+2r 578222319979256.0**127 Decimal('6.110070031661935197260909330E+1874') Inexact,Rounded
+2r -5.22796435730277E+19**-32 Decimal('0E-29') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 29893947.49124**64 Decimal('9.9E+5') Inexact,Overflow,Rounded
+2r 7E-7**127 Decimal('0E-32') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -232953786005611**64 Decimal('9.999999999999999999999999999E+30') Inexact,Overflow,Rounded
+2r -0.000003**65 Decimal('-0E-10') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 6.226521548**-24 Decimal('8.67E-20') Inexact,Rounded
+2r 3.16978265513E+16**-24 Decimal('9.44696635E-397') Inexact,Rounded
+2r 1.22211645E+11**64 Decimal('3.8E+709') Inexact,Rounded
+2r 0.00059250**127 Decimal('0E-10') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -7.503159E+9**65 Decimal('-999') Inexact,Overflow,Rounded
+2r -2.5500336E+11**65 Decimal('-2.6E+741') Inexact,Rounded
+2r -1086810982.803684**64 Decimal('Infinity') Inexact,Overflow,Rounded
+2r 4.126445951905342E+20**64 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -7E+5**-151 Decimal('-0E-32') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -7.58545142601**-212 Decimal('0E-31') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 875506884887.5510**65 Decimal('1.76E+776') Inexact,Rounded
+2r 4.8**127 Decimal('999.9999999999999999999999999') Inexact,Overflow,Rounded
+2r 0.042031949**-284 Decimal('9.99999999E+30') Inexact,Overflow,Rounded
+2r -4.81E-8**127 Decimal('-5E-930') Inexact,Rounded
+2r 661.6783990**0 Decimal('1') 
+2r 771205**25 Decimal('9E+30') Inexact,Overflow,Rounded
+2r -1.482555432443475E+18**-3 Decimal('-0E-32') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -0.0000316312**127 Decimal('-0.0000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 79167161307907.6**50 Decimal('8.46E+694') Inexact,Rounded
+2r 9.86610197E+11**35 Decimal('Infinity') Inexact,Overflow,Rounded
+2r 7.6412799525171E+14**299 Decimal('1.17E+4450') Inexact,Rounded
+2r -9E+5**-5 Decimal('-0E-29') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -900.18019**-157 Decimal('-0.000000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -1.08E+5**-10 Decimal('4.631935E-51') Inexact,Rounded,Subnormal,Underflow
+2r -0.89620109876**65 Decimal('-0.00080603830671812345326533799') Inexact,Rounded,Subnormal,Underflow
+2r 96326028.1350**64 Decimal('9.11E+510') Inexact,Rounded
+2r 856840864.40715457**33 Decimal('Infinity') Inexact,Overflow,Rounded
+2r 84336341.1**65 Decimal('9.9E+2') Inexact,Overflow,Rounded
+2r -5.3083**127 Decimal('-1.17312237E+92') Inexact,Rounded
+2r 66625269.274052**-35 Decimal('1.488112602999216191132456510E-274') Inexact,Rounded
+2r -625841012586.62**64 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -151213.01143118**11 Decimal('-9.45E+56') Inexact,Rounded
+2r 33616591880648.49**127 Decimal('999999.999') Inexact,Overflow,Rounded
+2r 0.002339**65 Decimal('9E-172') Inexact,Rounded
+2r -7E+5**-30 Decimal('0E-7') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -5.6814046E+10**5 Decimal('-Infinity') Inexact,Overflow,Rounded
+2r 0.712606429**127 Decimal('0.00') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 5.9289176E+12**-42 Decimal('0E-32') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -0.05523906256**64 Decimal('0E-7') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 0.0162283252**65 Decimal('0.000000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -0.008**64 Decimal('6.27E-135') Inexact,Rounded
+2r 82718.30709**65 Decimal('Infinity') Inexact,Overflow,Rounded
+2r 6.06852E+6**65 Decimal('9.9E+2') Inexact,Overflow,Rounded
+2r 33340.6115**65 Decimal('999.9999999999999999999999999') Inexact,Overflow,Rounded
+2r -54.47**127 Decimal('-Infinity') Inexact,Overflow,Rounded
+2r -788961423867.2294334**17 Decimal('-Infinity') Inexact,Overflow,Rounded
+2r 5036.896465418**64 Decimal('8.7E+236') Inexact,Rounded
+2r -4.838E-8**65 Decimal('-0E-38') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 2397332048568.187**127 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -4700124.69722**64 Decimal('1.03514295E+427') Inexact,Rounded
+2r 3.648419449859E+17**127 Decimal('9E+2') Inexact,Overflow,Rounded
+2r -0.974**45 Decimal('-0.3055997956782564701277685641') Inexact,Rounded
+2r -8.81942134405196275E+18**64 Decimal('9E+5') Inexact,Overflow,Rounded
+2r -9.1225508**64 Decimal('2.80183522E+61') Inexact,Rounded
+2r -380277288.568**233 Decimal('-Infinity') Inexact,Overflow,Rounded
+2r 980085**127 Decimal('999999.999') Inexact,Overflow,Rounded
+2r -2E-11**65 Decimal('-0.0000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 16.209727**65 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -5.5972032533E+11**-25 Decimal('-0E-38') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 0.00068439**64 Decimal('0E-32') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -3.06697E+9**-35 Decimal('-0E-32') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -0.47643809535**127 Decimal('-0.00') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -1.7E-11**127 Decimal('-0E-32') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 0.00060867804**-9 Decimal('8.7E+28') Inexact,Rounded
+2r 637699142.8614089**127 Decimal('Infinity') Inexact,Overflow,Rounded
+2r 8.1863262528E+11**7 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -30.305**127 Decimal('-9.99E+30') Inexact,Overflow,Rounded
+2r 0.0012**65 Decimal('0.00') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 89748880.90863755093**64 Decimal('9.85958620E+508') Inexact,Rounded
+2r -3852027258.3075067**-39 Decimal('-1.439180560766425015874129324E-374') Inexact,Rounded
+2r 76479081.251435988**64 Decimal('3.5E+504') Inexact,Rounded
+2r -42425432922.1318**127 Decimal('-999999.999') Inexact,Overflow,Rounded
+2r -74639797.68**64 Decimal('7.41E+503') Inexact,Rounded
+2r -3E-9**65 Decimal('-0.00') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -90823285671.1617**65 Decimal('-1.92E+712') Inexact,Rounded
+2r 298338317.242344591**65 Decimal('999999.999') Inexact,Overflow,Rounded
+2r -67674055294.855860**64 Decimal('1.40288128E+693') Inexact,Rounded
+2r -26.444254980**127 Decimal('-9.99E+5') Inexact,Overflow,Rounded
+2r 6922802.465**171 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -6987.18**65 Decimal('-7.6E+249') Inexact,Rounded
+2r -1.43818E-7**64 Decimal('0E-38') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -65496060426.927**14 Decimal('999') Inexact,Overflow,Rounded
+2r -4.65E+5**64 Decimal('9.999999999999999999999999999E+30') Inexact,Overflow,Rounded
+2r 3.708836E+9**127 Decimal('1.96E+1215') Inexact,Rounded
+2r -42780460.40476954018**127 Decimal('-9E+30') Inexact,Overflow,Rounded
+2r 4.88E-9**127 Decimal('2.7E-1056') Inexact,Rounded
+2r -9.00E+5**64 Decimal('1.1E+381') Inexact,Rounded
+2r -664129.42**79 Decimal('-9E+5') Inexact,Overflow,Rounded
+2r 3748860457.34813761**127 Decimal('Infinity') Inexact,Overflow,Rounded
+2r 886982.6**65 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -0.078666**28 Decimal('0.0000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 0.002140492**64 Decimal('0.00') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 3379564943763.0572**65 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -3810.19574**-124 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2r 1.3410E-7**37 Decimal('0E-32') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -6.36436283E+13**64 Decimal('2.75E+883') Inexact,Rounded
+2r 5.84126815135E+13**15 Decimal('9.99999999E+30') Inexact,Overflow,Rounded
+2r 1.03574361734267951E+21**130 Decimal('9.611574558715597400923286912E+2731') Inexact,Rounded
+2r 7033.6406195964**65 Decimal('Infinity') Inexact,Overflow,Rounded
+2r 10.95895**-201 Decimal('1.01E-209') Inexact,Rounded
+2r 2252.096803**237 Decimal('Infinity') Inexact,Overflow,Rounded
+2r 19327.90**127 Decimal('9.99999999E+30') Inexact,Overflow,Rounded
+2r 331500.6777878**65 Decimal('Infinity') Inexact,Overflow,Rounded
+2r 8.8410E+5**24 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -4829377711239.13029**64 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -4.43832**65 Decimal('-9.99E+30') Inexact,Overflow,Rounded
+2r -4.996**127 Decimal('-5.31E+88') Inexact,Rounded
+2r -0.000079360586**64 Decimal('0E-7') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -7.8E-10**-26 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -94532751910595**-203 Decimal('-0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -9783883637.724**73 Decimal('-9.999999999999999999999999999E+30') Inexact,Overflow,Rounded
+2r -7.8237350952833386E+21**127 Decimal('-2.9E+2780') Inexact,Rounded
+2r -1.9460255758851E+16**64 Decimal('999.9999999999999999999999999') Inexact,Overflow,Rounded
+2r 0.00000123**129 Decimal('0E-32') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -5137971370.3591**-29 Decimal('-0E-29') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -2733854755.134**127 Decimal('-Infinity') Inexact,Overflow,Rounded
+2r 1.9177694676E+14**64 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -4.45705E+10**65 Decimal('-9.99E+5') Inexact,Overflow,Rounded
+2r -3614373230805372.4**31 Decimal('-Infinity') Inexact,Overflow,Rounded
+2r 9.256E-8**39 Decimal('0.0000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -91159920.522636218**127 Decimal('-9E+5') Inexact,Overflow,Rounded
+2r 3.61073211969E+14**-11 Decimal('0E-10') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 57.4111**23 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -0.00029896849**127 Decimal('-0.00000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -919053.72447**-6 Decimal('1.659413442066707394570456765E-36') Inexact,Rounded
+2r -6.94580502E+11**127 Decimal('-Infinity') Inexact,Overflow,Rounded
+2r -5.415566344594001E+20**127 Decimal('-Infinity') Inexact,Overflow,Rounded
+2r 2783312158610.00**65 Decimal('Infinity') Inexact,Overflow,Rounded
+2r 0.421678777**65 Decimal('4.2E-25') Inexact,Rounded
+2r -9.90692830E+9**64 Decimal('5.50E+639') Inexact,Rounded
+2r -35361546232.1003555**65 Decimal('-999.9999999999999999999999999') Inexact,Overflow,Rounded
+2r 44089.707524938695**-1 Decimal('0.00') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -305.492**127 Decimal('-3.9E+315') Inexact,Rounded
+2r -0.00676**17 Decimal('-0.000000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -6.89205641840114E+16**-35 Decimal('-0.0000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 6.380E+5**64 Decimal('Infinity') Inexact,Overflow,Rounded
+2r 9.175032762018979E+18**65 Decimal('999') Inexact,Overflow,Rounded
+2r -26235.8462**-124 Decimal('0E-32') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -0.000274**64 Decimal('0E-29') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -8916**29 Decimal('-4E+114') Inexact,Rounded
+2r 2.4E-8**-34 Decimal('1.2E+259') Inexact,Rounded
+2r -3.688273234306E+16**127 Decimal('-Infinity') Inexact,Overflow,Rounded
+2r -36.41993118192**67 Decimal('-Infinity') Inexact,Overflow,Rounded
+2r 331540.917934475885**102 Decimal('9.9E+30') Inexact,Overflow,Rounded
+2r 11**127 Decimal('1.8E+132') Inexact,Rounded
+2r -5.3322E-8**64 Decimal('0E-38') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -425051743671396**127 Decimal('-Infinity') Inexact,Overflow,Rounded
+2r 75.530049**64 Decimal('Infinity') Inexact,Overflow,Rounded
+2r 635331.383**127 Decimal('999999.999') Inexact,Overflow,Rounded
+2r 443239868420.89**-232 Decimal('0.000000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -451.482**65 Decimal('-Infinity') Inexact,Overflow,Rounded
+2r -1.6477370E+12**65 Decimal('-9.9E+30') Inexact,Overflow,Rounded
+2r -2.591808306**-235 Decimal('-6.4E-98') Inexact,Rounded
+2r 2.3939249614995856E+19**127 Decimal('1.402935519405322092090091435E+2461') Inexact,Rounded
+2r 885795853265.7309366**-13 Decimal('0E-7') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 6.574695E+11**127 Decimal('Infinity') Inexact,Overflow,Rounded
+2r 0.190148864**127 Decimal('0E-57') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -1553575.555204**65 Decimal('-999999.9999999999999999999999') Inexact,Overflow,Rounded
+2r -8193.0247494209**-13 Decimal('-1.3E-51') Inexact,Rounded
+2r 907317004858.57**65 Decimal('9.99E+30') Inexact,Overflow,Rounded
+2r -5.5E-10**64 Decimal('0E-31') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -6E+3**64 Decimal('Infinity') Inexact,Overflow,Rounded
+2r 0.0006106731**3 Decimal('2.2773321094136341589E-10') Inexact,Rounded,Subnormal,Underflow
+2r -697339127.209**64 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -3.260643532E+11**127 Decimal('-Infinity') Inexact,Overflow,Rounded
+2r 7.030E+7**-79 Decimal('0E-57') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 5.50E+6**65 Decimal('9.9E+30') Inexact,Overflow,Rounded
+2r 0.0000017**127 Decimal('0.001') Inexact,Rounded,Subnormal,Underflow
+2r 6567473412.36**64 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -8.42778868955868E+15**283 Decimal('-999.9999999999999999999999999') Inexact,Overflow,Rounded
+2r 223499317133**-195 Decimal('7.8E-2214') Inexact,Rounded
+2r -0.04104196597**109 Decimal('-0.00000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 6069443279.18**29 Decimal('5.14418830E+283') Inexact,Rounded
+2r -9E+3**65 Decimal('-9E+30') Inexact,Overflow,Rounded
+2r -0.00002352637**-123 Decimal('-Infinity') Inexact,Overflow,Rounded
+2r -27511.03783589**64 Decimal('9E+5') Inexact,Overflow,Rounded
+2r 3.47760E+7**-7 Decimal('0E-32') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 93203463.1989931**127 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -9.68148658443E+13**65 Decimal('-Infinity') Inexact,Overflow,Rounded
+2r -0.04811**65 Decimal('-0.00') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -9131522**65 Decimal('-2.72462059E+452') Inexact,Rounded
+2r -904246.4044013**-177 Decimal('-0E-13') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 80739091376.02**127 Decimal('9.999999999999999999999999999E+30') Inexact,Overflow,Rounded
+2r 6007.6402**64 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -0.2805**64 Decimal('0E-29') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -4.769319E+10**-20 Decimal('0.00000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -0.00000378**65 Decimal('-0E-38') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -708.5651911**65 Decimal('-Infinity') Inexact,Overflow,Rounded
+2r 49.2**64 Decimal('Infinity') Inexact,Overflow,Rounded
+2r 0.000269403680**64 Decimal('0E-32') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -19.427913**200 Decimal('Infinity') Inexact,Overflow,Rounded
+2r 227590.548428749268**127 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -0.000787**127 Decimal('-0E-13') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -6628343.33**65 Decimal('-2.5E+443') Inexact,Rounded
+2r -478064325.693755318**127 Decimal('-Infinity') Inexact,Overflow,Rounded
+2r 861594520.80530170**64 Decimal('Infinity') Inexact,Overflow,Rounded
+2r 1.608708E+8**82 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -8E+3**271 Decimal('-5E+1057') Inexact,Rounded
+2r 0.00076757**39 Decimal('0E-31') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 4523749359.00118**-5 Decimal('0E-7') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 135580806.8547811**127 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -5893794998.48872**-23 Decimal('-0.000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 7714097.4**64 Decimal('9.9E+30') Inexact,Overflow,Rounded
+2r 952.708014858256**65 Decimal('999999.999') Inexact,Overflow,Rounded
+2r 80099475896.898996**127 Decimal('Infinity') Inexact,Overflow,Rounded
+2r 74131598.561693257**64 Decimal('4.7E+503') Inexact,Rounded
+2r 62971290891078.51**-107 Decimal('0E-7') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 0.00085948923**64 Decimal('6.2E-197') Inexact,Rounded
+2r 4492968291812.3**-293 Decimal('6.422844051153312438859980375E-3708') Inexact,Rounded
+2r 385926658.4220**127 Decimal('9E+2') Inexact,Overflow,Rounded
+2r 2.92793653**-36 Decimal('1.598749080290696060621879429E-17') Inexact,Rounded
+2r -981268138642.84**65 Decimal('-2.9E+779') Inexact,Rounded
+2r -6161649182.20964527**65 Decimal('-9.999999999999999999999999999E+30') Inexact,Overflow,Rounded
+2r 4.3048494**-11 Decimal('1.06E-7') Inexact,Rounded
+2r 97447.43888784202**-76 Decimal('0E-32') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -2970926.17194138**127 Decimal('-1.140948848390469734708029942E+822') Inexact,Rounded
+2r -0.00000618**127 Decimal('-2.85E-662') Inexact,Rounded
+2r 984879333.674049192**127 Decimal('9.9E+2') Inexact,Overflow,Rounded
+2r -7.296907432652965155E+20**-48 Decimal('0E-30') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 8.5342053E+10**64 Decimal('Infinity') Inexact,Overflow,Rounded
+2r 64633.3333**-16 Decimal('1.078189588687583966183888204E-77') Inexact,Rounded
+2r -5580418.206554**127 Decimal('-6.70929465E+856') Inexact,Rounded
+2r 1.6E+5**65 Decimal('Infinity') Inexact,Overflow,Rounded
+2r 4E-12**23 Decimal('0E-57') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -7.48E+6**127 Decimal('-9.67E+872') Inexact,Rounded
+2r 7823166.7857053**127 Decimal('2E+875') Inexact,Rounded
+2r -9.321E+8**22 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -5.707556224563E+16**64 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -3654.8743791**-5 Decimal('-2E-18') Inexact,Rounded
+2r -994679.304333788806**64 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -0.00002308**64 Decimal('0.000000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -94272.127884**127 Decimal('-5.58059321E+631') Inexact,Rounded
+2r -0.0000711689**127 Decimal('-0E-10') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 3.49275579528**-17 Decimal('5.83633521E-10') Inexact,Rounded
+2r 0.0000058197**65 Decimal('0.00000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -3.682888**127 Decimal('-Infinity') Inexact,Overflow,Rounded
+2r -50.6924**127 Decimal('-Infinity') Inexact,Overflow,Rounded
+2r 3.27E-7**-33 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -0.00369**9 Decimal('-1.26834469112674289266929E-22') 
+2r 84287410005.79**65 Decimal('Infinity') Inexact,Overflow,Rounded
+2r 51500038244367.0**64 Decimal('9.999999999999999999999999999E+30') Inexact,Overflow,Rounded
+2r -0.000006**33 Decimal('-0.0000') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 6.835461551261215505E+19**227 Decimal('3.106710363857189818154208279E+4502') Inexact,Rounded
+2r 0.00062361**64 Decimal('0E-10') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 219373429415.1**64 Decimal('6.851372335844779474222785814E+725') Inexact,Rounded
+2r -3960007594.51**65 Decimal('-Infinity') Inexact,Overflow,Rounded
+2r 231949.989**65 Decimal('9.99999999E+30') Inexact,Overflow,Rounded
+2r -0.56579356**127 Decimal('-3.8687083226203898140200306E-32') Inexact,Rounded,Subnormal,Underflow
+2r -4068.0**65 Decimal('-9.9E+30') Inexact,Overflow,Rounded
+2r 812178394004.33876**64 Decimal('1.7E+762') Inexact,Rounded
+2r 58205271484634.3**65 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -0.00038472**272 Decimal('0.000001') Inexact,Rounded,Subnormal,Underflow
+2r -8.3527E+5**82 Decimal('Infinity') Inexact,Overflow,Rounded
+2r 9.0E+2**64 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -5.247330E+9**127 Decimal('-2E+1234') Inexact,Rounded
+2r -5.944985901E+11**-25 Decimal('-4.42822088E-295') Inexact,Rounded
+2r -6454.6677**243 Decimal('-9.9E+30') Inexact,Overflow,Rounded
+2r 5.8722034211E+13**65 Decimal('9.4E+894') Inexact,Rounded
+2r -73550384.42937078**-187 Decimal('-0E-13') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -876.219391239225**65 Decimal('-Infinity') Inexact,Overflow,Rounded
+2r 197443789043.114161**127 Decimal('Infinity') Inexact,Overflow,Rounded
+2r -5.69396603747E+12**-118 Decimal('0E-57') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r -4.6E-9**64 Decimal('0E-29') Clamped,Inexact,Rounded,Subnormal,Underflow
+2r 1.17E+3**65 Decimal('999.9999999999999999999999999') Inexact,Overflow,Rounded
+3 add Decimal('3') 
+3 multiply Decimal('2') 
+3 exp Decimal('54.59815003314423907811026120') 
+3 sqrt Decimal('2') 
+3 copy_abs Decimal('4') 
+4 truediv Decimal('3') 
+4 floordiv Decimal('3') 
+4 multiply Decimal('6') 
+4 power Decimal('8') 
+5 int == True 
+5 int != False 
+5 int < False 
+5 float == True 
+5 float != False 
+5 float < False 
+5 complex == True 
+5 complex != False 
+5 complex < TypeError 
+6 traps (True, 1) 
+6 flags (True, 1) 
+7 IEEEContext(32) 'Context(prec=7, rounding=ROUND_HALF_EVEN, Emin=-95, Emax=96, capitals=1, clamp=1, flags=[], traps=[])' 
+7 IEEEContext(64) 'Context(prec=16, rounding=ROUND_HALF_EVEN, Emin=-383, Emax=384, capitals=1, clamp=1, flags=[], traps=[])' 
+7 IEEEContext(128) 'Context(prec=34, rounding=ROUND_HALF_EVEN, Emin=-6143, Emax=6144, capitals=1, clamp=1, flags=[], traps=[])' 
+7 IEEEContext(0.5) TypeError 
+7 IEEEContext(1180591620717411303424) OverflowError 
+7 IEEEContext(48) ValueError 
+3b abs/1 Decimal('12.5') 
+3b add/2 Decimal('15.5') 
+3b canonical/1 Decimal('12.5') 
+3b compare/2 Decimal('1') 
+3b compare_signal/2 Decimal('1') 
+3b compare_total/2 Decimal('1') 
+3b compare_total_mag/2 Decimal('1') 
+3b copy_abs/1 Decimal('12.5') 
+3b copy_decimal/1 Decimal('12.5') 
+3b copy_negate/1 Decimal('-12.5') 
+3b copy_sign/2 Decimal('12.5') 
+3b divide/2 Decimal('4.16666667') 
+3b divide_int/2 Decimal('4') 
+3b divmod/2 (Decimal('4'), Decimal('0.5')) 
+3b exp/1 Decimal('268337.287') 
+3b fma/3 Decimal('41') 
+3b is_canonical/1 True 
+3b is_finite/1 True 
+3b is_infinite/1 False 
+3b is_nan/1 False 
+3b is_normal/1 True 
+3b is_qnan/1 False 
+3b is_signed/1 False 
+3b is_snan/1 False 
+3b is_subnormal/1 False 
+3b is_zero/1 False 
+3b ln/1 Decimal('2.52572864') 
+3b log10/1 Decimal('1.09691001') 
+3b logb/1 Decimal('1') 
+3b logical_and/2 Decimal('NaN') 
+3b logical_invert/1 Decimal('NaN') 
+3b logical_or/2 Decimal('NaN') 
+3b logical_xor/2 Decimal('NaN') 
+3b max/2 Decimal('12.5') 
+3b max_mag/2 Decimal('12.5') 
+3b min/2 Decimal('3') 
+3b min_mag/2 Decimal('3') 
+3b minus/1 Decimal('-12.5') 
+3b multiply/2 Decimal('37.5') 
+3b next_minus/1 Decimal('12.4999999') 
+3b next_plus/1 Decimal('12.5000001') 
+3b next_toward/2 Decimal('12.4999999') 
+3b normalize/1 Decimal('12.5') 
+3b number_class/1 '+Normal' 
+3b plus/1 Decimal('12.5') 
+3b power/2 Decimal('1953.125') 
+3b quantize/2 Decimal('12') 
+3b remainder/2 Decimal('0.5') 
+3b remainder_near/2 Decimal('0.5') 
+3b rotate/2 Decimal('12500.0') 
+3b same_quantum/2 False 
+3b scaleb/2 Decimal('1.25E+4') 
+3b shift/2 Decimal('12500.0') 
+3b sqrt/1 Decimal('3.53553391') 
+3b subtract/2 Decimal('9.5') 
+3b to_eng_string/1 '12.5' 
+3b to_integral/1 Decimal('12') 
+3b to_integral_exact/1 Decimal('12') 
+3b to_integral_value/1 Decimal('12') 
+3b to_sci_string/1 '12.5' 
+3c __add__ subtract ('12.5', '3') Decimal('9.5') 
+3c __add__ subtract ('-4', '3') Decimal('-7') 
+3c __add__ subtract ('2', '3') Decimal('-1') 
+3c __add__ subtract ('0.75', '1E+2') Decimal('-99.25') 
+3c __add__ next_plus ('12.5',) Decimal('12.5000001') 
+3c __add__ next_plus ('-4',) Decimal('-3.99999999') 
+3c __add__ next_plus ('2',) Decimal('2.00000001') 
+3c __add__ next_plus ('0.75',) Decimal('0.750000001') 
+3c __add__ next_minus ('12.5',) Decimal('12.4999999') 
+3c __add__ next_minus ('-4',) Decimal('-4.00000001') 
+3c __add__ next_minus ('2',) Decimal('1.99999999') 
+3c __add__ next_minus ('0.75',) Decimal('0.749999999') 
+3c __add__ next_toward ('12.5', '3') Decimal('12.4999999') 
+3c __add__ next_toward ('-4', '3') Decimal('-3.99999999') 
+3c __add__ next_toward ('2', '3') Decimal('2.00000001') 
+3c __add__ next_toward ('0.75', '1E+2') Decimal('0.750000001') 
+3c __sub__ next_minus ('12.5',) Decimal('12.4999999') 
+3c __sub__ next_minus ('-4',) Decimal('-4.00000001') 
+3c __sub__ next_minus ('2',) Decimal('1.99999999') 
+3c __sub__ next_minus ('0.75',) Decimal('0.749999999') 
+3c __sub__ next_toward ('12.5', '3') Decimal('12.4999999') 
+3c __sub__ next_toward ('-4', '3') Decimal('-3.99999999') 
+3c __sub__ next_toward ('2', '3') Decimal('2.00000001') 
+3c __sub__ next_toward ('0.75', '1E+2') Decimal('0.750000001') 
+3c copy_negate minus ('12.5',) Decimal('-12.5') 
+3c copy_negate minus ('-4',) Decimal('4') 
+3c copy_negate minus ('2',) Decimal('-2') 
+3c copy_negate minus ('0.75',) Decimal('-0.75') 
+3c copy_negate abs ('12.5',) Decimal('12.5') 
+3c copy_negate abs ('-4',) Decimal('4') 
+3c copy_negate abs ('2',) Decimal('2') 
+3c copy_negate abs ('0.75',) Decimal('0.75') 
+3c copy_negate subtract ('12.5', '3') Decimal('9.5') 
+3c copy_negate subtract ('-4', '3') Decimal('-7') 
+3c copy_negate subtract ('2', '3') Decimal('-1') 
+3c copy_negate subtract ('0.75', '1E+2') Decimal('-99.25') 
+3c copy_negate power ('12.5', '3') Decimal('1953.125') 
+3c copy_negate power ('-4', '3') Decimal('-64') 
+3c copy_negate power ('2', '3') Decimal('8') 
+3c copy_negate power ('0.75', '1E+2') Decimal('3.20720219E-13') Inexact,Rounded
+3c __neg__ abs ('12.5',) Decimal('12.5') 
+3c __neg__ abs ('-4',) Decimal('4') 
+3c __neg__ abs ('2',) Decimal('2') 
+3c __neg__ abs ('0.75',) Decimal('0.75') 
+3c __pos__ abs ('12.5',) Decimal('12.5') 
+3c __pos__ abs ('-4',) Decimal('4') 
+3c __pos__ abs ('2',) Decimal('2') 
+3c __pos__ abs ('0.75',) Decimal('0.75') 
+3c adjusted compare ('12.5', '3') Decimal('1') 
+3c adjusted compare ('-4', '3') Decimal('-1') 
+3c adjusted compare ('2', '3') Decimal('-1') 
+3c adjusted compare ('0.75', '1E+2') Decimal('-1') 
+3c adjusted compare_signal ('12.5', '3') Decimal('1') 
+3c adjusted compare_signal ('-4', '3') Decimal('-1') 
+3c adjusted compare_signal ('2', '3') Decimal('-1') 
+3c adjusted compare_signal ('0.75', '1E+2') Decimal('-1') 
+3c adjusted compare_total ('12.5', '3') Decimal('1') 
+3c adjusted compare_total ('-4', '3') Decimal('-1') 
+3c adjusted compare_total ('2', '3') Decimal('-1') 
+3c adjusted compare_total ('0.75', '1E+2') Decimal('-1') 
+3c adjusted max ('12.5', '3') Decimal('12.5') 
+3c adjusted max ('-4', '3') Decimal('3') 
+3c adjusted max ('2', '3') Decimal('3') 
+3c adjusted max ('0.75', '1E+2') Decimal('1E+2') 
+3c adjusted min ('12.5', '3') Decimal('3') 
+3c adjusted min ('-4', '3') Decimal('-4') 
+3c adjusted min ('2', '3') Decimal('2') 
+3c adjusted min ('0.75', '1E+2') Decimal('0.75') 
+3c adjusted logb ('12.5',) Decimal('1') 
+3c adjusted logb ('-4',) Decimal('0') 
+3c adjusted logb ('2',) Decimal('0') 
+3c adjusted logb ('0.75',) Decimal('-1') 
+3c adjusted next_plus ('12.5',) Decimal('12.5000001') 
+3c adjusted next_plus ('-4',) Decimal('-3.99999999') 
+3c adjusted next_plus ('2',) Decimal('2.00000001') 
+3c adjusted next_plus ('0.75',) Decimal('0.750000001') 
+3c adjusted next_minus ('12.5',) Decimal('12.4999999') 
+3c adjusted next_minus ('-4',) Decimal('-4.00000001') 
+3c adjusted next_minus ('2',) Decimal('1.99999999') 
+3c adjusted next_minus ('0.75',) Decimal('0.749999999') 
+3c adjusted next_toward ('12.5', '3') Decimal('12.4999999') 
+3c adjusted next_toward ('-4', '3') Decimal('-3.99999999') 
+3c adjusted next_toward ('2', '3') Decimal('2.00000001') 
+3c adjusted next_toward ('0.75', '1E+2') Decimal('0.750000001') 
+3c adjusted power ('12.5', '3') Decimal('1953.125') 
+3c adjusted power ('-4', '3') Decimal('-64') 
+3c adjusted power ('2', '3') Decimal('8') 
+3c adjusted power ('0.75', '1E+2') Decimal('3.20720219E-13') Inexact,Rounded
+3c compare compare_signal ('12.5', '3') Decimal('1') 
+3c compare compare_signal ('-4', '3') Decimal('-1') 
+3c compare compare_signal ('2', '3') Decimal('-1') 
+3c compare compare_signal ('0.75', '1E+2') Decimal('-1') 
+3c copy_abs max_mag ('12.5', '3') Decimal('12.5') 
+3c copy_abs max_mag ('-4', '3') Decimal('-4') 
+3c copy_abs max_mag ('2', '3') Decimal('3') 
+3c copy_abs max_mag ('0.75', '1E+2') Decimal('1E+2') 
+3c copy_abs min_mag ('12.5', '3') Decimal('3') 
+3c copy_abs min_mag ('-4', '3') Decimal('3') 
+3c copy_abs min_mag ('2', '3') Decimal('2') 
+3c copy_abs min_mag ('0.75', '1E+2') Decimal('0.75') 
+3c copy_abs compare_total_mag ('12.5', '3') Decimal('1') 
+3c copy_abs compare_total_mag ('-4', '3') Decimal('1') 
+3c copy_abs compare_total_mag ('2', '3') Decimal('-1') 
+3c copy_abs compare_total_mag ('0.75', '1E+2') Decimal('-1') 
+3c compare_total max_mag ('12.5', '3') Decimal('12.5') 
+3c compare_total max_mag ('-4', '3') Decimal('-4') 
+3c compare_total max_mag ('2', '3') Decimal('3') 
+3c compare_total max_mag ('0.75', '1E+2') Decimal('1E+2') 
+3c compare_total min_mag ('12.5', '3') Decimal('3') 
+3c compare_total min_mag ('-4', '3') Decimal('3') 
+3c compare_total min_mag ('2', '3') Decimal('2') 
+3c compare_total min_mag ('0.75', '1E+2') Decimal('0.75') 
+3c next_plus next_toward ('12.5', '3') Decimal('12.4999999') 
+3c next_plus next_toward ('-4', '3') Decimal('-3.99999999') 
+3c next_plus next_toward ('2', '3') Decimal('2.00000001') 
+3c next_plus next_toward ('0.75', '1E+2') Decimal('0.750000001') 
+3c next_minus next_toward ('12.5', '3') Decimal('12.4999999') 
+3c next_minus next_toward ('-4', '3') Decimal('-3.99999999') 
+3c next_minus next_toward ('2', '3') Decimal('2.00000001') 
+3c next_minus next_toward ('0.75', '1E+2') Decimal('0.750000001') 
+3c is_snan number_class ('12.5',) '+Normal' 
+3c is_snan number_class ('-4',) '-Normal' 
+3c is_snan number_class ('2',) '+Normal' 
+3c is_snan number_class ('0.75',) '+Normal' 
+3c is_qnan number_class ('12.5',) '+Normal' 
+3c is_qnan number_class ('-4',) '-Normal' 
+3c is_qnan number_class ('2',) '+Normal' 
+3c is_qnan number_class ('0.75',) '+Normal' 
+3c is_zero number_class ('12.5',) '+Normal' 
+3c is_zero number_class ('-4',) '-Normal' 
+3c is_zero number_class ('2',) '+Normal' 
+3c is_zero number_class ('0.75',) '+Normal' 
+3c is_subnormal number_class ('12.5',) '+Normal' 
+3c is_subnormal number_class ('-4',) '-Normal' 
+3c is_subnormal number_class ('2',) '+Normal' 
+3c is_subnormal number_class ('0.75',) '+Normal' 
+3c __str__ to_eng_string ('12.5',) '12.5' 
+3c __str__ to_eng_string ('-4',) '-4' 
+3c __str__ to_eng_string ('2',) '2' 
+3c __str__ to_eng_string ('0.75',) '0.75' 
+3c __str__ to_sci_string ('12.5',) '12.5' 
+3c __str__ to_sci_string ('-4',) '-4' 
+3c __str__ to_sci_string ('2',) '2' 
+3c __str__ to_sci_string ('0.75',) '0.75' 
+3c logical_xor logical_invert ('12.5',) Decimal('NaN') InvalidOperation
+3c logical_xor logical_invert ('-4',) Decimal('NaN') InvalidOperation
+3c logical_xor logical_invert ('2',) Decimal('NaN') InvalidOperation
+3c logical_xor logical_invert ('0.75',) Decimal('NaN') InvalidOperation
+3c __int__ rotate ('12.5', '3') Decimal('12500.0') 
+3c __int__ rotate ('-4', '3') Decimal('-4000') 
+3c __int__ rotate ('2', '3') Decimal('2000') 
+3c __int__ rotate ('0.75', '1E+2') Decimal('NaN') InvalidOperation
+3c __int__ shift ('12.5', '3') Decimal('12500.0') 
+3c __int__ shift ('-4', '3') Decimal('-4000') 
+3c __int__ shift ('2', '3') Decimal('2000') 
+3c __int__ shift ('0.75', '1E+2') Decimal('NaN') InvalidOperation
+3c __int__ scaleb ('12.5', '3') Decimal('1.25E+4') 
+3c __int__ scaleb ('-4', '3') Decimal('-4E+3') 
+3c __int__ scaleb ('2', '3') Decimal('2E+3') 
+3c __int__ scaleb ('0.75', '1E+2') Decimal('NaN') InvalidOperation
+3c __int__ power ('12.5', '3') Decimal('1953.125') 
+3c __int__ power ('-4', '3') Decimal('-64') 
+3c __int__ power ('2', '3') Decimal('8') 
+3c __int__ power ('0.75', '1E+2') Decimal('3.20720219E-13') Inexact,Rounded
+3c __lt__ compare_total ('12.5', '3') Decimal('1') 
+3c __lt__ compare_total ('-4', '3') Decimal('-1') 
+3c __lt__ compare_total ('2', '3') Decimal('-1') 
+3c __lt__ compare_total ('0.75', '1E+2') Decimal('-1') 
+3c __lt__ power ('12.5', '3') Decimal('1953.125') 
+3c __lt__ power ('-4', '3') Decimal('-64') 
+3c __lt__ power ('2', '3') Decimal('8') 
+3c __lt__ power ('0.75', '1E+2') Decimal('3.20720219E-13') Inexact,Rounded
+3c __gt__ compare_total ('12.5', '3') Decimal('1') 
+3c __gt__ compare_total ('-4', '3') Decimal('-1') 
+3c __gt__ compare_total ('2', '3') Decimal('-1') 
+3c __gt__ compare_total ('0.75', '1E+2') Decimal('-1') 
+3c __ne__ next_plus ('12.5',) Decimal('12.5000001') 
+3c __ne__ next_plus ('-4',) Decimal('-3.99999999') 
+3c __ne__ next_plus ('2',) Decimal('2.00000001') 
+3c __ne__ next_plus ('0.75',) Decimal('0.750000001') 
+3c __ne__ next_minus ('12.5',) Decimal('12.4999999') 
+3c __ne__ next_minus ('-4',) Decimal('-4.00000001') 
+3c __ne__ next_minus ('2',) Decimal('1.99999999') 
+3c __ne__ next_minus ('0.75',) Decimal('0.749999999') 
+3c __ne__ next_toward ('12.5', '3') Decimal('12.4999999') 
+3c __ne__ next_toward ('-4', '3') Decimal('-3.99999999') 
+3c __ne__ next_toward ('2', '3') Decimal('2.00000001') 
+3c __ne__ next_toward ('0.75', '1E+2') Decimal('0.750000001') 
+3c __eq__ quantize ('12.5', '3') Decimal('12') Inexact,Rounded
+3c __eq__ quantize ('-4', '3') Decimal('-4') 
+3c __eq__ quantize ('2', '3') Decimal('2') 
+3c __eq__ quantize ('0.75', '1E+2') Decimal('0E+2') Inexact,Rounded
+3c __eq__ to_integral_exact ('12.5',) Decimal('12') Inexact,Rounded
+3c __eq__ to_integral_exact ('-4',) Decimal('-4') 
+3c __eq__ to_integral_exact ('2',) Decimal('2') 
+3c __eq__ to_integral_exact ('0.75',) Decimal('1') Inexact,Rounded
+3c __bool__ power ('12.5', '3') Decimal('1953.125') 
+3c __bool__ power ('-4', '3') Decimal('-64') 
+3c __bool__ power ('2', '3') Decimal('8') 
+3c __bool__ power ('0.75', '1E+2') Decimal('3.20720219E-13') Inexact,Rounded
+3c __bool__ divide ('12.5', '3') Decimal('4.16666667') Inexact,Rounded
+3c __bool__ divide ('-4', '3') Decimal('-1.33333333') Inexact,Rounded
+3c __bool__ divide ('2', '3') Decimal('0.666666667') Inexact,Rounded
+3c __bool__ divide ('0.75', '1E+2') Decimal('0.0075') 
+3c __bool__ multiply ('12.5', '3') Decimal('37.5') 
+3c __bool__ multiply ('-4', '3') Decimal('-12') 
+3c __bool__ multiply ('2', '3') Decimal('6') 
+3c __bool__ multiply ('0.75', '1E+2') Decimal('75') 
+3c to_integral_value power ('12.5', '3') Decimal('1953.125') 
+3c to_integral_value power ('-4', '3') Decimal('-64') 
+3c to_integral_value power ('2', '3') Decimal('8') 
+3c to_integral_value power ('0.75', '1E+2') Decimal('3.20720219E-13') Inexact,Rounded
+3d fma ('NaN', 3, 3) Decimal('NaN') 
+3d fma (3, 'NaN', 3) Decimal('NaN') 
+3d fma ('Inf', 2, 3) Decimal('Infinity') 
+3d fma (2, 3, 'NaN') Decimal('NaN') 
+3d quantize Inf Decimal('NaN') InvalidOperation
+3d to_integral_exact Inf Decimal('Infinity') 
+3d quantize NaN Decimal('NaN') 
+3d to_integral_exact NaN Decimal('NaN') 
+3d quantize 1.5 Decimal('2.2') Inexact,Rounded
+3d to_integral_exact 1.5 Decimal('2') Inexact,Rounded
