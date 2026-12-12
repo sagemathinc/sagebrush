@@ -2889,7 +2889,8 @@ class FFMatrix:
             [1 0 1]
         """
         if isinstance(other, FFVector):
-            other = FFMatrix(self._base, [[x] for x in other])
+            # (one column, also of no rows: a vector of length 0 adds one)
+            other = FFMatrix(self._base, [[x] for x in other], 1)
         if other.nrows() != self.nrows():
             raise TypeError("number of rows must be the same, %d != %d" % (self.nrows(), other.nrows()))
         if isinstance(other, FFMatrix):

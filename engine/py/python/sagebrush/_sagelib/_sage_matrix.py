@@ -1517,7 +1517,8 @@ class Matrix:
         """
         if not isinstance(right, Matrix):
             try:
-                right = Matrix(self._base, [[x] for x in _bounded_list(right, self.nrows())])
+                # (one column, also of no rows: a vector of length 0 adds one)
+                right = Matrix(self._base, [[x] for x in _bounded_list(right, self.nrows())], 1)
             except ValueError:
                 raise TypeError("the vector has more entries than the matrix has rows (%d)" % self.nrows())
         if right.nrows() != self.nrows():
@@ -4247,6 +4248,16 @@ def block_matrix(*args, **kwds):
     for j, w in enumerate(widths):
         if w is None:
             widths[j] = heights[j] if j < len(heights) else 1
+    # (Sage's checks, before anything is read: every matrix in a block row
+    # has the row's height; with subdivisions, every matrix in a block column
+    # the column's width, and without them each row's blocks fill the same
+    # width, checked as the rows are made)
+    if subdivide and any(len(r) != len(grid[0]) for r in grid):
+        raise ValueError("list of rows is not valid (rows are wrong types or lengths)")
+    if any(is_m(b) and b.nrows() != heights[i] for i, r in enumerate(grid) for b in r):
+        raise ValueError("incompatible submatrix heights")
+    if subdivide and any(is_m(b) and b.ncols() != widths[j] for r in grid for j, b in enumerate(r) if j < len(widths)):
+        raise ValueError("incompatible submatrix widths")
     _shape(sum(heights), sum(widths))
     if base is None:
         base = sa.QQ if any(is_m(b) and b._base is sa.QQ for r in grid for b in r) or any(
@@ -4256,6 +4267,8 @@ def block_matrix(*args, **kwds):
         bs = [_block(b, heights[i], widths[j], base) for j, b in enumerate(r)]
         for t in range(heights[i]):
             rows.append([x for b in bs for x in b._rows[t]])
+    if any(len(r) != len(rows[0]) for r in rows):
+        raise ValueError("incompatible submatrix widths")
     m = Matrix(base, rows, sum(widths))
     if subdivide:
         rc, cc, acc = [], [], 0
