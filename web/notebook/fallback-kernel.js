@@ -104,6 +104,11 @@ export class FallbackKernel {
       return;
     }
     if (d.t === "clear") { dest?.clear?.(); return; }
+    // (a widget changed from Python: its drawn controls redrawn (the notebook's interactUpdate), by the fallback's id)
+    if (d.t === "update" && d.update && typeof d.update === "object" && Number.isSafeInteger(d.update.id)) {
+      this.interactUpdate?.({ id: IID + d.update.id, controls: d.update.controls });
+      return;
+    }
     // (how the run ended, as Sagebrush's own kernel says it: an error fails the cell and cancels what depends on it;
     //  the globals widgets changed, for the cells reading them)
     if (d.t === "done") {
@@ -237,6 +242,7 @@ export function routeFallback(inner, makeFallback) {
       fb = makeFallback();
       fallbacks.set(r, fb);
       fb.targetSink = (target) => (typeof inner.targetSink === "function" ? inner.targetSink(target) : null);
+      fb.interactUpdate = (u) => (typeof inner.interactUpdate === "function" ? inner.interactUpdate(u) : null);
       for (const e of subs) e.off = fb.on(e.ev, e.f);
     }
     return fb;

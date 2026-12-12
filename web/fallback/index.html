@@ -600,6 +600,7 @@ def moved(iid, values_json):
           if (op === "target") { target = arg ?? null; return null; }
           if (op === "changed_names") { for (const n of JSON.parse(String(arg))) if (typeof n === "string") names.push(n); return null; }
           if (op === "clear_output") { postMessage({ t: "clear", id, target }); return null; }
+          if (op === "update") { let u; try { u = JSON.parse(String(arg)); } catch { return null; } postMessage({ t: "update", id, update: u }); return true; }
           if (op === "display") { let b; try { b = JSON.parse(String(arg)); } catch { return null; } postMessage({ t: "display", id, bundle: b, target }); return null; }
           return null;
         },
