@@ -80,7 +80,14 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   w.open = () => openSession({ hub: "https://cocalc.test", location: w.location, history: w.history,
     storage: { getItem: (k) => w.storage.get(k) ?? null, setItem: (k, v) => w.storage.set(k, v), removeItem: (k) => w.storage.delete(k) },
     fetch: (...a) => w.fetch(...a), channel: w.channel, connect: (...a) => w.connect(...a), openWindow: w.openWindow, now: w.now, setTimer: w.setTimer, clearTimer: w.clearTimer,
-    shared: { getItem: (k) => w.shared.get(k) ?? null, setItem: (k, v) => w.shared.set(k, v) } });
+    // (localStorage as the page sees it (web/cocalc/entry-boot.js sharedStorage): a write over w.quota characters in all
+    //  is refused, as a full quota's QuotaExceededError is, and said (false))
+    shared: { getItem: (k) => w.shared.get(k) ?? null,
+      setItem: (k, v) => {
+        if (w.quota != null) { let n = 0; for (const [x, y] of w.shared) if (x !== k) n += x.length + y.length; if (n + k.length + String(v).length > w.quota) return false; }
+        w.shared.set(k, v); return true;
+      },
+      removeItem: (k) => w.shared.delete(k) } });
   return w;
 }
 
@@ -707,6 +714,54 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   a.shared.set(`sb-cocalc-signed-out:${PROJECT}`, String(b.now() + 1));
   await b.advance(1);
   ok((await B.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code)) === "AUTH_LAPSED", "…and an earlier version's later sign-out (a project-wide record of its own) ends it");
+}
+{
+  // (a coordinator check: storage nearly full. A sign-out is never lost: the project-wide record (the one an earlier
+  //  version reads) goes first, and a record refused makes it a sign-out of every tab of the project)
+  const size = (m) => [...m].reduce((n, [k, v]) => n + k.length + v.length, 0);
+  // 1. room for one small record only: an earlier version's tab (it reads only the project-wide record) and a
+  //    same-account tab of this version that missed the broadcast both end
+  {
+    const a = world(), c = world({ hash: `#code=C2&project=${PROJECT}&path=hw%2Flab1.ipynb` }); c.shared = a.shared;
+    const A = await a.open(), C = await c.open();
+    c.chans = new Map(); // (C missed the broadcast: its channel isn't A's)
+    a.quota = size(a.shared) + `sb-cocalc-signed-out:${PROJECT}`.length + 20;
+    const posted = [];
+    a.channel(`sb-cocalc:${PROJECT}`).onmessage = (m) => posted.push(m.data);
+    const before = a.now();
+    await A.session.signOut(); await settle();
+    ok(Number(a.shared.get(`sb-cocalc-signed-out:${PROJECT}`)) >= before && !a.shared.has(`sb-cocalc-signed-out-any:${PROJECT}`), "storage nearly full: the project-wide record is written (an earlier version's tab ends), the any-account record cleared");
+    await c.advance(1);
+    ok((await C.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code)) === "AUTH_LAPSED", "…and a same-account tab of this version that missed the broadcast ends at its next call");
+    ok(posted.length === 1 && !("account" in posted[0]), "…and the broadcast names no account (every tab, of either version, ends)");
+  }
+  // 2. storage full after B's earlier sign-out (project-wide and any-account records equal): A's new per-account record
+  //    is refused, and A's other tab that missed the broadcast still ends
+  {
+    const OTHER = "77777777-7777-4777-8777-777777777777";
+    const b = world({ account: OTHER }), a = world({ hash: `#code=C2&project=${PROJECT}&path=hw%2Flab1.ipynb` }), a2 = world({ hash: `#code=C3&project=${PROJECT}&path=hw%2Flab1.ipynb` });
+    a.shared = b.shared; a2.shared = b.shared; a.chans = b.chans; a.channel = b.channel;
+    const B = await b.open();
+    await B.session.signOut(); await settle();
+    const A = await a.open(), A2 = await a2.open();
+    await a.advance(1);
+    a.quota = size(a.shared) + 4; // (full: the existing records can be rewritten (same length), no new key fits)
+    await A.session.signOut(); await settle();
+    await a2.advance(1);
+    ok(!a.shared.has(`sb-cocalc-signed-out:${PROJECT}:${encodeURIComponent(ACCOUNT)}`) && (await A2.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code)) === "AUTH_LAPSED", "storage full: A's per-account record refused, so A's sign-out signs out every tab; A's other tab that missed the broadcast ends at its next call");
+  }
+  // 3. storage full with no project-wide record yet, but an earlier any-account or per-account record: the project-wide
+  //    record fits only once those are cleared, and it's written then (a sign-out of every tab)
+  for (const leftover of ["any", "account"]) {
+    const a = world(), a2 = world({ hash: `#code=C2&project=${PROJECT}&path=hw%2Flab1.ipynb` }); a2.shared = a.shared;
+    const A = await a.open(), A2 = await a2.open();
+    const key = leftover === "any" ? `sb-cocalc-signed-out-any:${PROJECT}` : `sb-cocalc-signed-out:${PROJECT}:${encodeURIComponent(ACCOUNT)}`;
+    a.shared.set(key, String(a.now() - 5)); // (an earlier record, a time as every record holds)
+    a.quota = size(a.shared) + 4;
+    await A.session.signOut(); await settle();
+    await a2.advance(1);
+    ok(Number(a.shared.get(`sb-cocalc-signed-out:${PROJECT}`)) === a.now() && (await A2.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code)) === "AUTH_LAPSED", `storage full, a leftover ${leftover} record: cleared to make room, the project-wide record written, A's other tab ends`);
+  }
 }
 // #6318: a sign-out in one tab signs every tab of the project out: broadcast, and recorded for tabs that missed it
 {

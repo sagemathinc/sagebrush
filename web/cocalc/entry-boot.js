@@ -60,7 +60,10 @@ export function sharedStorage(win) {
   if (!s) return null;
   return {
     getItem: (k) => { try { return s.getItem(k); } catch { return null; } },
-    setItem: (k, v) => { try { s.setItem(k, v); } catch {} },
+    // (whether it was written: false when the browser refuses it (a full quota), so a sign-out that can't be recorded
+    //  is made one that signs every tab out, web/cocalc/session.js)
+    setItem: (k, v) => { try { s.setItem(k, v); return true; } catch { return false; } },
+    removeItem: (k) => { try { s.removeItem(k); } catch {} },
   };
 }
 // (the session as the store sees it in M1: the same object, its caps.write false)

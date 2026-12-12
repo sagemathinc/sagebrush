@@ -402,11 +402,20 @@ export async function openSession(o) {
       //  project's other tabs, then gone here: every tab of the project is signed out, #6318)
       if (!signedOut) {
         const t = String(now());
-        try { o.shared?.setItem(OUT_KEY(projectId, accountId), t); } catch {}
-        try { o.shared?.setItem(ANY_OUT_KEY(projectId), t); } catch {}
-        // (and the record an earlier version reads, so its tabs of the project end too (a coordinator check))
-        try { o.shared?.setItem(LEGACY_OUT_KEY(projectId), t); } catch {}
-        try { peers.postMessage({ kind: "signed-out", project: projectId, account: accountId ?? "unknown" }); } catch {}
+        // (a record written: false when storage refuses it (a full quota) or throws)
+        const put = (k) => { try { return o.shared?.setItem(k, t) !== false; } catch { return false; } };
+        const drop = (k) => { try { o.shared?.removeItem?.(k); } catch {} };
+        // (first the project-wide record an earlier version reads (an overwrite of a small key, so the likeliest to fit),
+        //  then this account's and the any-account record; a sign-out is never lost to a full storage (a coordinator
+        //  check): if any of them is refused, it's a sign-out of every tab of the project: the per-account and
+        //  any-account records go (room freed, and every tab then honors the project-wide record, its time no longer
+        //  the any-account one's), the project-wide record is written again, and the broadcast names no account)
+        const everywhere = !(put(LEGACY_OUT_KEY(projectId)) && put(OUT_KEY(projectId, accountId)) && put(ANY_OUT_KEY(projectId)));
+        if (everywhere) {
+          drop(ANY_OUT_KEY(projectId)); drop(OUT_KEY(projectId, accountId));
+          put(LEGACY_OUT_KEY(projectId));
+        }
+        try { peers.postMessage(everywhere ? { kind: "signed-out", project: projectId } : { kind: "signed-out", project: projectId, account: accountId ?? "unknown" }); } catch {}
       }
       endHere(false);
     },
