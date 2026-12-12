@@ -1061,9 +1061,10 @@ newBuiltinModule("math", (m) => {
   // (a NaN argument quieted with its sign and payload, glibc's x + x under CPython; here, not in the shared
   // kernels, whose NumPy callers keep NumPy's NaN rules)
   const QUIET_NAN = new Set(["acos", "asin", "atan", "acosh", "asinh", "atanh", "log1p"]);
-  // (a float argument's own bits, a signaling NaN unchanged, as CPython's frexp and modf return it)
+  // (a float argument's own bits, a signaling NaN unchanged, as CPython's frexp and modf return it; any other
+  // argument's value is v, its one conversion: __float__ is never called again)
   const asGiven = (x: any, v: number) => {
-    const xb = Ty.asDoubleBits(x);
+    const xb = Ty.ownDoubleBits(x);
     return xb === undefined ? O.mkfloat(v) : O.floatFromBits(O.floatBits(xb, O.fv(xb)!));
   };
   const unary = (name: string, f: (x: number) => number, ok: (x: number) => boolean = () => true, msg: string | null = null) =>

@@ -4671,8 +4671,15 @@ function floatHook(x: any): any {
 // PyFloat_AsDouble as a Python float, for the callers that read a NaN's bits (math.copysign): a float subclass's
 // value, else as asDouble below, a __float__ result's NaN bits kept; else undefined
 export function asDoubleBits(x: any): any {
+  return ownDoubleBits(x) ?? hookedDoubleBits(x);
+}
+// a float's own value (a subclass's stored one too), its bits as they are, never a conversion hook; else undefined
+export function ownDoubleBits(x: any): any {
   if (typeof x === "number" || x instanceof FloatBox) return x;
   if (typeOf(x).$mro.includes(float)) return unbox(x);
+  return undefined;
+}
+function hookedDoubleBits(x: any): any {
   if (typeof x !== "bigint" && typeof x !== "boolean" && lookupType(typeOf(x), "__float__") !== undefined) return floatHook(x);
   const v = asDouble(x);
   return v === undefined ? undefined : O.mkfloat(v);
