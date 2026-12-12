@@ -419,10 +419,50 @@
   "class": "3",
   "owner": "finite fields + configuration"
  },
+ "lib/_magma.py :: _ffm_elim :: if _sff._engine_prime(base) and 0 < n <= _sffmat._ENGINE_CHARPOLY_MAX_N: #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
+ },
+ "lib/_magma.py :: _ffp_engine :: def _ffp_engine(f, cap, *lens): #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
+ },
+ "lib/_magma.py :: _ffp_engine :: length at most cap), so that _FFPOLY_WORK, which bounds the Python #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
+ },
+ "lib/_magma.py :: _ffp_engine :: loops, does not apply: the engine's own limits and memory ledger do.\"\"\" #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
+ },
+ "lib/_magma.py :: _ffp_engine :: return isinstance(B, _sff.IntegerModRing_) and bool(_sff._engine_prime(B)) and max(lens) <= cap #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
+ },
  "lib/_magma.py :: _ffp_resultant.lift :: raise # (a bound's refusal, ff.embed_max or the work: said as it is) #0": {
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "re-raises an existing bound's refusal instead of masking it; the word is in a comment"
+ },
+ "lib/_magma.py :: _ffpoly_op :: if not _ffp_engine(f, _sff._ENGINE_POLY_DIV_MAX, f.degree() + 1): #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
+ },
+ "lib/_magma.py :: _ffpoly_op :: if not _ffp_engine(f, _sff._ENGINE_POLY_MUL_MAX, f.degree() + 1, g.degree() + 1): #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
+ },
+ "lib/_magma.py :: _ffpoly_op :: if not _ffp_engine(f, _sff._ENGINE_POLY_MUL_MAX, top): #0": {
+  "class": "none",
+  "owner": "Magma compatibility/finite fields",
+  "reason": "the engine-route eligibility that lifts the Python loops' work bound (lib/_sage_ff.py / _sage_ffmat.py routes, with their own memory admission): it refuses nothing"
  },
  "lib/_magma.py :: _ffvec_coerce :: budget = [_ffsub.WORK] #0": {
   "class": "none",
