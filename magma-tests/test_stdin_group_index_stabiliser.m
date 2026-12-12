@@ -28,3 +28,4 @@ A := PermutationGroup<5 | (1,2,3,4,5)>;
 B := PermutationGroup<5 | (1,2)>;
 i := Index(B, A);
 A; B;
+print Index(CyclicGroup(12000), CyclicGroup(12000));
