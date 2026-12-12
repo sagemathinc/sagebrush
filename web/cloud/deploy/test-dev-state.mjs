@@ -396,6 +396,20 @@ test("recover (H2): the prior version still live after an attempt is unknown and
   }
   assert.equal(w.state.posts.length, 0);
 });
+test("recover (adopt_run of an unknown): the prior version still live but this run's version exists: unknown, deployed true, and the record names that version", async () => {
+  // (run 48350159035, Dec 9: after said ours e7afbf5d, live the prior one, deployed unknown; the request landed later,
+  // and with no version in its record, adopt_run had no way to take the run once e7afbf5d was live)
+  const w = fakeCf();
+  const r = await recover({ priorState: P, afterState: { deployed: "unknown", ours: V1 }, cf: w.cf, fetchImpl: fakeSite(SITES, w.state), smoke: ok });
+  assert.deepEqual([r.outcome, r.deployed, r.halt, r.version], ["unknown", "true", true, V1]);
+  assert.match(r.reason, new RegExp(`the prior version is live, but this run's ${V1} exists`));
+  assert.equal(w.state.posts.length, 0, "nothing is rolled back: the prior version is live");
+  // (no version of its own: no version in the record, so it is never adoptable)
+  for (const a of [{ deployed: "unknown", ours: null }, null, { ours: V0 }, { ours: "not-a-uuid" }]) {
+    const u = await recover({ priorState: P, afterState: a, cf: w.cf, fetchImpl: fakeSite(SITES, w.state), smoke: ok });
+    assert.deepEqual([u.outcome, u.deployed, "version" in u], ["unknown", "unknown", false], JSON.stringify(a));
+  }
+});
 test("recover: this run's own version live: rolled back to the prior one, the restore verified (version, complete old stamp, smoke); halts", async () => {
   const w = fakeCf();
   w.deploy(V1, MSG);
