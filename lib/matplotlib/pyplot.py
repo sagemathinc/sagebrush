@@ -1336,6 +1336,56 @@ def _handle_prim(h):
     return p
 
 
+def _rc_font(key):
+    """a font size rcParam as matplotlib's validator keeps it: a name lowercased ('Large' is 'large')"""
+    v = rcParams[key]
+    return v.lower() if isinstance(v, str) else v
+
+
+def _label_font_now():
+    """rcParams['axes.labelsize'] in points now (a relative name of rcParams['font.size'] now, as matplotlib's label
+    takes it when the Axes is made or cleared); an invalid one as it is, refused when it is used"""
+    fs = _rc_font("axes.labelsize")
+    try:
+        return _text_font_size(fs)
+    except ValueError:
+        return fs
+
+
+def _text_font_size(size):
+    from matplotlib.text import _font_size
+    return _font_size(size)
+
+
+def _text_size_arg(fontdict, kw):
+    """(given, size): the font size a title or label setter was given, as matplotlib's Text takes it: fontdict's
+    then fontsize= or size=; None given is rcParams['font.size'], as matplotlib's. (A number passed second, where
+    matplotlib takes fontdict, is the size, as before.)"""
+    given, size = False, None
+    if isinstance(fontdict, dict):
+        for k in ("fontsize", "size"):
+            if k in fontdict:
+                given, size = True, fontdict[k]
+    elif fontdict is not None:
+        given, size = True, fontdict
+    for k in ("fontsize", "size"):
+        if k in kw:
+            given, size = True, kw[k]
+    return given, size
+
+
+def _text_props(t, kw):
+    """a title's or label's Text given x=, y= and its alignments, as matplotlib's Text.update"""
+    from matplotlib.text import _check, _HA, _VA
+    for k in ("x", "y"):
+        if kw.get(k) is not None:
+            setattr(t, "_" + k, kw[k])
+    for keys, attr, ok in ((("horizontalalignment", "ha"), "_ha", _HA), (("verticalalignment", "va"), "_va", _VA)):
+        for k in keys:
+            if k in kw:
+                setattr(t, attr, _check(kw[k], ok, "align"))
+
+
 class _Artist:
     def __init__(self, prim, kind):
         self._prim, self._kind = prim, kind
@@ -1918,6 +1968,8 @@ class Axes:
         self._opts = {}
         self._ci = self._pi = self._lcx = 0
         self._style = _axes_style()
+        # (the labels' font size, rcParams['axes.labelsize'] when the Axes is made, as matplotlib's Axis label)
+        self._label_fs = _label_font_now()
         # (the Axes this one shares its x or y axis with, itself included,
         # one list for all of them; and the one it joined, as matplotlib's
         # _sharex/_sharey)
@@ -3719,30 +3771,125 @@ class Axes:
         return art
 
     # ---------------------------------------------------------------- settings
-    def set_title(self, s, fontsize=None, **kw):
+    def set_title(self, s, fontdict=None, **kw):
         # (the title at loc, rcParams['axes.titlelocation'] by default, kept for get_title; None is '', as
         # matplotlib's Text)
         loc = kw.pop("loc", None)
         loc = rcParams["axes.titlelocation"] if loc is None else loc
         loc = _check_title_loc(loc)
+        # (a dict given as fontsize= its fontdict, as base Sagebrush took it)
+        if fontdict is None and isinstance(kw.get("fontsize"), dict):
+            fontdict = kw.pop("fontsize")
+        given, size = _text_size_arg(fontdict, kw)
+        # (its size the rcParams default again when none is given, as matplotlib's set_title; checked before anything
+        # changes)
+        pt = _text_font_size(size) if given else _text_font_size(_rc_font("axes.titlesize"))
         s = "" if s is None else str(s)
-        # (in the options, so clearing the Axes clears them)
-        self._opts.setdefault("_titles", {})[loc] = s
-        self._opts["title"] = s
-        size = kw.get("size", (fontsize or {}).get("fontsize") if isinstance(fontsize, dict) else fontsize)
-        self._opts["title_size"] = _size_px(size, 12) if size is not None else _rc_size("axes.titlesize", "large")
+        # (in the options, so clearing the Axes clears them; the location drawn the one set last)
+        opts = self._opts
+        opts.setdefault("_titles", {})[loc] = s
+        opts["title"], opts["_title_drawn"] = s, loc
+        self._opts["title_size"] = pt * PT if given else _rc_size("axes.titlesize", "large")
         # (the title's distance from the Axes, in points, as matplotlib's pad=; tight_layout measures it)
         if kw.get("pad") is not None:
             self._opts["_title_pad"] = float(kw["pad"])
+        # (the title's Text, as matplotlib's, one per location: get_text/set_text read and change the title at loc.
+        # It belongs to these options: once the Axes is cleared it keeps its text, and changing it doesn't change the
+        # Axes, whose next set_title makes a new one, as matplotlib's cla makes new titles)
+        from matplotlib.text import Text as Text_
+        texts = opts.setdefault("_title_texts", {})
+        if loc not in texts:
+            def put(t):
+                opts["_titles"][loc] = t
+                if opts.get("_title_drawn") == loc:
+                    opts["title"] = t
+            texts[loc] = Text_._bound(lambda: opts["_titles"][loc], put)
+            texts[loc]._x = {"left": 0.0, "center": 0.5, "right": 1.0}[loc]
+        t = texts[loc]
+        # (y: rcParams['axes.titley'] by default, 1.0 when that is None; the alignments loc and 'baseline', each
+        # call, unless given)
+        y = kw.get("y")
+        y = rcParams.get("axes.titley") if y is None else y
+        t._y = 1.0 if y is None else y
+        t._ha, t._va, t._size = loc, "baseline", pt
+        if isinstance(fontdict, dict):
+            _text_props(t, fontdict)
+        _text_props(t, kw)
+        return t
+
+    def _label_text(self, a, s, fontdict, labelpad, kw):
+        """set_xlabel/set_ylabel (a 'x' or 'y'): the label kept for get_xlabel/get_ylabel, and its Text, as
+        matplotlib's: the same one each time (the Axis' label, kept when the Axes is cleared), its text the Axes',
+        its font size the one given, else kept (rcParams['axes.labelsize'] when the Axes was made or cleared), loc
+        (rcParams['xaxis.labellocation'] / ['yaxis.labellocation']) its place and alignment"""
+        given, size = _text_size_arg(fontdict, kw)
+        pt = _text_font_size(size) if given else None
+        pos = ("x", "horizontalalignment", "ha") if a == "x" else ("y", "horizontalalignment", "ha")
+        places = ({"left": (0, "left"), "center": (0.5, "center"), "right": (1, "right")} if a == "x" else
+                  {"bottom": (0, "left"), "center": (0.5, "center"), "top": (1, "right")})
+        loc = kw.get("loc")
+        if loc is not None and any(k in kw for k in pos):
+            raise TypeError("Specifying 'loc' is disallowed when any of its corresponding low level keyword arguments "
+                            "(%r) are also supplied" % list(pos))
+        if loc is None and not any(k in kw for k in pos):
+            loc = rcParams[a + "axis.labellocation"]
+        if loc is not None and loc not in places:
+            raise ValueError("%r is not a valid value for loc; supported values are %s"
+                             % (loc, ", ".join(map(repr, places))))
+        self._opts[a + "label"] = "" if s is None else str(s)
+        if given:
+            # (the size both labels are drawn at only for a size base Sagebrush drew (not None or 0): the drawing
+            # has one size for the two labels, so another one's mustn't change; tight_layout measures each its own)
+            self._opts["_%slabel_size" % a] = pt * PT
+            if size:
+                self._opts["label_size"] = pt * PT
+        if labelpad is not None and a == "y":
+            self._opts["ylabel_pad"] = float(labelpad) * PT
+        t = self._label_texts()[a]
+        if pt is not None:
+            t._size = pt
+        # (fontdict's properties, then loc's place and alignment, then the keywords, as matplotlib's)
+        if isinstance(fontdict, dict):
+            _text_props(t, fontdict)
+        if loc is not None:
+            xy = places[loc][0]
+            if a == "x":
+                t._x = xy
+            else:
+                t._y = xy
+            t._ha = places[loc][1]
+        _text_props(t, kw)
+        return t
+
+    def _label_texts(self):
+        """the x and y labels' Texts, as made with the Axes (their font size rcParams['axes.labelsize'] then)"""
+        from matplotlib.text import Text as Text_
+        texts = self.__dict__.get("_texts")
+        if texts is None:
+            texts = self._texts = {}
+            for a in ("x", "y"):
+                texts[a] = Text_._bound((lambda a: lambda: self._opts.get(a + "label", ""))(a),
+                                        (lambda a: lambda t: self._opts.update({a + "label": t}))(a))
+            self._reset_label_texts()
+        return texts
+
+    def _reset_label_texts(self):
+        # (as matplotlib's Axis.clear: the labels' size rcParams['axes.labelsize'] when the Axes was made or last
+        # cleared, their place and alignment the defaults)
+        texts = self.__dict__.get("_texts")
+        if texts is None:
+            return
+        size = _text_font_size(self.__dict__.get("_label_fs", _label_font_now()))
+        for a, xy, va in (("x", (0.5, 0), "top"), ("y", (0, 0.5), "bottom")):
+            t = texts[a]
+            (t._x, t._y), t._ha, t._va, t._size = xy, "center", va, size
 
     def get_title(self, loc="center"):
         """the title at loc ('left', 'center' or 'right'), '' when none was set there, as matplotlib's"""
         return self._opts.get("_titles", {}).get(_check_title_loc(loc), "")
 
-    def set_xlabel(self, s, fontsize=None, **kw):
-        self._opts["xlabel"] = "" if s is None else str(s)
-        if (fontsize or kw.get("size")) is not None:
-            self._opts["label_size"] = self._opts["_xlabel_size"] = _size_px(fontsize or kw.get("size"), 10)
+    def set_xlabel(self, s, fontdict=None, labelpad=None, **kw):
+        return self._label_text("x", s, fontdict, labelpad, kw)
 
     def get_xlabel(self):
         return self._opts.get("xlabel", "")
@@ -3750,12 +3897,8 @@ class Axes:
     def get_ylabel(self):
         return self._opts.get("ylabel", "")
 
-    def set_ylabel(self, s, fontsize=None, labelpad=None, **kw):
-        self._opts["ylabel"] = "" if s is None else str(s)
-        if (fontsize or kw.get("size")) is not None:
-            self._opts["label_size"] = self._opts["_ylabel_size"] = _size_px(fontsize or kw.get("size"), 10)
-        if labelpad is not None:
-            self._opts["ylabel_pad"] = float(labelpad) * PT
+    def set_ylabel(self, s, fontdict=None, labelpad=None, **kw):
+        return self._label_text("y", s, fontdict, labelpad, kw)
 
     def tick_params(self, axis="both", labelsize=None, **kw):
         if axis not in ("x", "y", "both"):
@@ -4513,6 +4656,8 @@ class Axes:
         # (the adjustable kept, as matplotlib's)
         self._prims, self._ci, self._pi, self._lcx = [], 0, 0, 0
         self._opts = {k: v for k, v in self._opts.items() if k == "_adjustable"}
+        self._label_fs = _label_font_now()
+        self._reset_label_texts()
         self.__dict__.pop("_legend_obj", None)
         # (a shared axis keeps its sharing, as matplotlib's: an Axes that
         # joined another takes that one's view again; the one the others
