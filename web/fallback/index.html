@@ -574,6 +574,7 @@ def moved(iid, values_json):
     // (the runs: in order, behind the start, which init begins; `target`: an interact's output area its function's
     //  output goes to (__pyjs_host__("target", iid)); `names`: the globals widgets changed in this run)
     let begin, pyIntr = null, pyThrough = null, id = null, target = null, names = [];
+    const sentAt = new Map(), held = new Map(); // (widgets' redraws: when each was last sent, the latest held since)
     let chain = new Promise((r) => (begin = r));
     async function start(t0, entry) {
       const { loadPyodide } = await import(URL.createObjectURL(new Blob([entry], { type: "text/javascript" })));
@@ -600,7 +601,20 @@ def moved(iid, values_json):
           if (op === "target") { target = arg ?? null; return null; }
           if (op === "changed_names") { for (const n of JSON.parse(String(arg))) if (typeof n === "string") names.push(n); return null; }
           if (op === "clear_output") { postMessage({ t: "clear", id, target }); return null; }
-          if (op === "update") { let u; try { u = JSON.parse(String(arg)); } catch { return null; } postMessage({ t: "update", id, update: u }); return true; }
+          // (a widget's redraw: each control's sent at most every 30 ms, its latest at the run's end, as Sagebrush's own
+          //  session does: a loop setting a progress bar a million times animates it without flooding the page)
+          if (op === "update") {
+            let u;
+            try { u = JSON.parse(String(arg)); } catch { return null; }
+            if (!u || typeof u !== "object" || !u.controls || typeof u.controls !== "object") return null;
+            const now = performance.now();
+            for (const [name, control] of Object.entries(u.controls)) {
+              const key = u.id + "\u0000" + name, one = { id: u.id, controls: { [name]: control } };
+              if (now - (sentAt.get(key) ?? -Infinity) >= 30) { sentAt.set(key, now); held.delete(key); postMessage({ t: "update", id, update: one }); }
+              else held.set(key, one);
+            }
+            return true;
+          }
           if (op === "display") { let b; try { b = JSON.parse(String(arg)); } catch { return null; } postMessage({ t: "display", id, bundle: b, target }); return null; }
           return null;
         },
@@ -689,6 +703,9 @@ def moved(iid, values_json):
         let end = { error: true };
         try { end = await run(rt, msg); } catch (err) { postMessage({ t: "out", id: msg.id, text: `${err?.message ?? err}\n`, err: true }); }
         target = null;
+        for (const one of held.values()) postMessage({ t: "update", id: msg.id, update: one });
+        held.clear();
+        sentAt.clear();
         postMessage({ t: "done", id: msg.id, ms: Math.round(performance.now() - s), error: !!end.error, shown: !!end.shown, interrupted: !!end.interrupted, names: [...new Set(names)] });
         return rt;
       });
