@@ -1131,11 +1131,18 @@ export class SyncDoc extends DurableObject<SyncEnv> {
     return this.frozenExpiry ?? now;
   }
   /** Tests only (SYNC_TEST_PIN_MS bound): this object's expiry decisions use the time this was called, held, until
-   * it is called with on: false.  Calls and forwards made after the freeze can't expire meanwhile; nothing else
-   * this object times (fences, alarms, sessions) is affected. */
+   * it is called with on: false.  Calls and forwards made after the freeze can't expire here meanwhile; nothing else
+   * this object times (fences, alarms, sessions) is affected, and the account object's own pins still lapse on its
+   * real clock. */
   async testFreezeExpiry(a: { on: boolean }): Promise<void> {
     if (!testMode(this.env)) return;
     this.frozenExpiry = a.on ? Date.now() : null;
+  }
+  /** Tests only (SYNC_TEST_PIN_MS bound): the clock a checkpoint's commit judges its session's end by runs `ms` ahead
+   * of the real one (as the account's testCkSessionSkew); 0 restores the real clock. */
+  private ckSessionSkew = 0;
+  async testCkSessionSkew(a: { ms: number }): Promise<void> {
+    if (testMode(this.env)) this.ckSessionSkew = Number.isSafeInteger(a.ms) ? a.ms : 0;
   }
 
   // ---- test seams (SYNC_TEST_PIN_MS bound, in web/cloud/sync/test-sync.mjs only): gates that hold one
@@ -1521,7 +1528,7 @@ export class SyncDoc extends DurableObject<SyncEnv> {
     // table's overflow stands (fence_all_before: a revoked session past the rows' cap has no row of its own), so is any
     // forward the account sent at or before it, plus the skew margin, as an attach's ticket is (fail closed).  The
     // overflow is kept longer than a forward's pin window (PIN_MS), so a forward sent before it can't outlive it)
-    if (!(typeof a.session_expires === "number" && now < a.session_expires)) return refuse(new SyncError("forbidden", "this session has expired"));
+    if (!(typeof a.session_expires === "number" && now + this.ckSessionSkew < a.session_expires)) return refuse(new SyncError("forbidden", "this session has expired"));
     const fa = Number(this.get("fence_all_before") ?? 0);
     if (fa && !(typeof a.sent === "number" && a.sent > fa + this.skewMs())) return refuse(new SyncError("forbidden", "this session may have been ended; send again"));
     // (and a forward the account says it sent later than this document's clock, past the margin, is refused: a wrong
