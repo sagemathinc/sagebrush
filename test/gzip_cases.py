@@ -356,3 +356,81 @@ def round2_zlib():
 
 
 round2_zlib()
+
+
+# ---- compressobj(zdict=): a preset dictionary marks a zlib header (FDICT, the dictionary's Adler-32 after it; FCHECK 31
+# for a 15-bit window), none when it is empty, nothing in a raw stream; refused for gzip, even empty, and not None; the
+# argument checks in CPython's order (level 0 only where bytes are printed)
+def round3_zdict():
+    for w in (15, 9, 8, -15, -9):
+        for zd in (b"abc", b"", bytearray(b"x" * 40000), memoryview(b"dict")):
+            show("zd1 %d %d" % (w, len(zd)), lambda: zlib.compressobj(0, 8, w, zdict=zd).flush().hex())
+    c = zlib.compressobj(0, zdict=b"d"); print("zd2", (c.compress(b"ab") + c.flush(2) + c.compress(b"c") + c.flush()).hex())
+    c = zlib.compressobj(0, 8, 15, 8, 0, b"abc"); print("zd2", c.compress(b"hello").hex(), c.flush().hex())
+    for zd in (b"abc", b""):
+        show("zd3 %d" % len(zd), lambda: zlib.compressobj(0, 8, 31, zdict=zd))
+    for zd in (None, "abc", 5, memoryview(b"abcd")[::2]):
+        show("zd4 %r" % type(zd).__name__, lambda: zlib.compressobj(zdict=zd))
+    show("zd5", lambda: zlib.compressobj(level=99, zdict="abc"))
+    show("zd5", lambda: zlib.compressobj(level=99, wbits=31, zdict=b"a"))
+    show("zd5", lambda: zlib.compressobj(level="x", zdict="abc"))
+    show("zd6", lambda: zlib.compressobj(6, zdict=b"abc").flush()[2:6].hex())
+
+
+round3_zdict()
+
+
+# ---- round 1 of review: a Python-level buffer exporter (PEP 688; a bytes subclass's own __buffer__ wins over its
+# bytes) for zdict and data, released after; integer arguments past a C int an OverflowError before zdict's check
+def round4_zlib():
+    class D(bytes):
+        def __buffer__(self, flags): print("zb buffer", flags); return memoryview(b"abc")
+        def __release_buffer__(self, view): print("zb release")
+    class P:
+        def __buffer__(self, flags): return memoryview(b"abc")
+    class N:
+        def __buffer__(self, flags): return b"abc"
+    class S:
+        def __buffer__(self, flags): return memoryview(b"abcd")[::2]
+    show("zb1", lambda: zlib.compressobj(0, zdict=D(b"xyz")).flush().hex())
+    show("zb1", lambda: zlib.compressobj(0, zdict=P()).flush().hex())
+    show("zb2", lambda: zlib.compressobj(zdict=N()))
+    show("zb2", lambda: zlib.compressobj(zdict=S()))
+    c = zlib.compressobj(0); show("zb3", lambda: (c.compress(D(b"xyz")) + c.compress(P()) + c.flush()).hex())
+    show("zb4", lambda: zlib.compress(D(b"xyz"), 0).hex()); show("zb4", lambda: zlib.compress(P(), 0, -15).hex())
+    show("zb4", lambda: zlib.decompress(zlib.compress(D(b"xyz"))))
+    for k in ("level", "method", "wbits", "memLevel", "strategy"):
+        for v in (2**31, -2**31 - 1, 2**31 - 1, -2**31, 2**64):
+            show("zi1 %s %d" % (k, v), lambda: zlib.compressobj(**{k: v, "zdict": "abc"}))
+    show("zi2", lambda: zlib.compressobj(level=2**31))
+    show("zi2", lambda: zlib.compress(b"x", 2**31)); show("zi2", lambda: zlib.compress(b"x", 1, -2**31 - 1))
+    show("zi2", lambda: zlib.compress(b"x", 2**31 - 1))
+    show("zi3", lambda: zlib.compressobj(0).flush(2**31)); show("zi3", lambda: zlib.compressobj(0).flush(2**31 - 1))
+
+
+round4_zlib()
+
+
+# ---- round 2 of review: a subclass's __buffer__ delegating to bytes' own (super()), a staticmethod __buffer__ and
+# __release_buffer__ (not given the object), and an exception from __release_buffer__ (CPython's unraisable one, on
+# stderr: the result kept)
+def round5_zlib():
+    class D1(bytes):
+        def __buffer__(self, flags): return super().__buffer__(flags)
+    class D2(bytes):
+        __buffer__ = staticmethod(lambda flags: memoryview(b"abc"))
+    class D3(bytes):
+        def __buffer__(self, flags): return memoryview(b"abc")
+        __release_buffer__ = staticmethod(lambda view: print("zr release", type(view).__name__))
+    class D4(bytes):
+        def __buffer__(self, flags): return memoryview(b"abc")
+        def __release_buffer__(self, view): raise RuntimeError("release failed")
+    for D in (D1, D2, D3, D4):
+        n = D.__name__
+        show("zr1 " + n, lambda: zlib.decompress(zlib.compress(D(b"abc"))))
+        show("zr2 " + n, lambda: zlib.compress(D(b"xyz"), 0).hex())
+        c = zlib.compressobj(0); show("zr3 " + n, lambda: (c.compress(D(b"xyz")) + c.flush()).hex())
+        show("zr4 " + n, lambda: zlib.compressobj(0, zdict=D(b"xyz")).flush().hex())
+
+
+round5_zlib()

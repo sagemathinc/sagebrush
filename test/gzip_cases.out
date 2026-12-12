@@ -271,3 +271,102 @@ f9 EOFError Compressed file ended before the end-of-stream marker was reached
 (b'', True, False, b'x')
 (b'', True, False, b'rest')
 (b'', False, True, b'') (b'', True, False, b'')
+zd1 15 3 783f024d0127010000ffff00000001
+zd1 15 0 7801010000ffff00000001
+zd1 15 40000 783f57c04248010000ffff00000001
+zd1 15 4 783f040901a5010000ffff00000001
+zd1 9 3 1838024d0127010000ffff00000001
+zd1 9 0 1819010000ffff00000001
+zd1 9 40000 183857c04248010000ffff00000001
+zd1 9 4 1838040901a5010000ffff00000001
+zd1 8 3 1838024d0127010000ffff00000001
+zd1 8 0 1819010000ffff00000001
+zd1 8 40000 183857c04248010000ffff00000001
+zd1 8 4 1838040901a5010000ffff00000001
+zd1 -15 3 010000ffff
+zd1 -15 0 010000ffff
+zd1 -15 40000 010000ffff
+zd1 -15 4 010000ffff
+zd1 -9 3 010000ffff
+zd1 -9 0 010000ffff
+zd1 -9 40000 010000ffff
+zd1 -9 4 010000ffff
+zd2 783f00650065000200fdff6162000000ffff010100feff63024d0127
+zd2 783f024d0127 010500faff68656c6c6f062c0215
+zd3 3 ValueError Invalid dictionary
+zd3 0 ValueError Invalid dictionary
+zd4 'NoneType' TypeError a bytes-like object is required, not 'NoneType'
+zd4 'str' TypeError a bytes-like object is required, not 'str'
+zd4 'int' TypeError a bytes-like object is required, not 'int'
+zd4 'memoryview' BufferError memoryview: underlying buffer is not C-contiguous
+zd5 TypeError a bytes-like object is required, not 'str'
+zd5 ValueError Invalid initialization option
+zd5 TypeError 'str' object cannot be interpreted as an integer
+zd6 024d0127
+zb buffer 0
+zb release
+zb1 783f024d0127010000ffff00000001
+zb1 783f024d0127010000ffff00000001
+zb2 TypeError __buffer__ returned non-memoryview object
+zb2 BufferError memoryview: underlying buffer is not C-contiguous
+zb buffer 0
+zb release
+zb3 7801010600f9ff616263616263080c024d
+zb buffer 0
+zb release
+zb4 7801010300fcff616263024d0127
+zb4 010300fcff616263
+zb buffer 0
+zb release
+zb4 b'abc'
+zi1 level 2147483648 OverflowError Python int too large to convert to C int
+zi1 level -2147483649 OverflowError Python int too large to convert to C int
+zi1 level 2147483647 TypeError a bytes-like object is required, not 'str'
+zi1 level -2147483648 TypeError a bytes-like object is required, not 'str'
+zi1 level 18446744073709551616 OverflowError Python int too large to convert to C int
+zi1 method 2147483648 OverflowError Python int too large to convert to C int
+zi1 method -2147483649 OverflowError Python int too large to convert to C int
+zi1 method 2147483647 TypeError a bytes-like object is required, not 'str'
+zi1 method -2147483648 TypeError a bytes-like object is required, not 'str'
+zi1 method 18446744073709551616 OverflowError Python int too large to convert to C int
+zi1 wbits 2147483648 OverflowError Python int too large to convert to C int
+zi1 wbits -2147483649 OverflowError Python int too large to convert to C int
+zi1 wbits 2147483647 TypeError a bytes-like object is required, not 'str'
+zi1 wbits -2147483648 TypeError a bytes-like object is required, not 'str'
+zi1 wbits 18446744073709551616 OverflowError Python int too large to convert to C int
+zi1 memLevel 2147483648 OverflowError Python int too large to convert to C int
+zi1 memLevel -2147483649 OverflowError Python int too large to convert to C int
+zi1 memLevel 2147483647 TypeError a bytes-like object is required, not 'str'
+zi1 memLevel -2147483648 TypeError a bytes-like object is required, not 'str'
+zi1 memLevel 18446744073709551616 OverflowError Python int too large to convert to C int
+zi1 strategy 2147483648 OverflowError Python int too large to convert to C int
+zi1 strategy -2147483649 OverflowError Python int too large to convert to C int
+zi1 strategy 2147483647 TypeError a bytes-like object is required, not 'str'
+zi1 strategy -2147483648 TypeError a bytes-like object is required, not 'str'
+zi1 strategy 18446744073709551616 OverflowError Python int too large to convert to C int
+zi2 OverflowError Python int too large to convert to C int
+zi2 OverflowError Python int too large to convert to C int
+zi2 OverflowError Python int too large to convert to C int
+zi2 error Bad compression level
+zi3 OverflowError Python int too large to convert to C int
+zi3 error Error -2 while flushing: inconsistent stream state
+zr1 D1 b'abc'
+zr2 D1 7801010300fcff78797a02d7016c
+zr3 D1 7801010300fcff78797a02d7016c
+zr4 D1 783f02d7016c010000ffff00000001
+zr1 D2 b'abc'
+zr2 D2 7801010300fcff616263024d0127
+zr3 D2 7801010300fcff616263024d0127
+zr4 D2 783f024d0127010000ffff00000001
+zr release memoryview
+zr1 D3 b'abc'
+zr release memoryview
+zr2 D3 7801010300fcff616263024d0127
+zr release memoryview
+zr3 D3 7801010300fcff616263024d0127
+zr release memoryview
+zr4 D3 783f024d0127010000ffff00000001
+zr1 D4 b'abc'
+zr2 D4 7801010300fcff616263024d0127
+zr3 D4 7801010300fcff616263024d0127
+zr4 D4 783f024d0127010000ffff00000001
