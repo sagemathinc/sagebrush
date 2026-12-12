@@ -40,7 +40,8 @@ jobs:
     if: >-
       !startsWith(github.base_ref, 'track/') &&
       (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '')
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (a fork's pull request always runs on GitHub's runners, never CI_RUNNER's: the coordinator, Dec 12 2026, issue 13154)
+    runs-on: ${{ (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
