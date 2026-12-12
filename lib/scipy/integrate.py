@@ -982,7 +982,8 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
         if args is not None:
             events = [(lambda t, x, ev=ev: ev(t, x, *args)) for ev in events]
         event_count = [0] * len(events)
-        g = [float(ev(t0, solver.y)) for ev in events]
+        # (size-1 array: its element; ndarray.__float__ is 0-d only as NumPy 2.5.1's, this code relied on size-1)
+        g = [float(v.item() if isinstance(v, np.ndarray) and v.size == 1 else v) for v in (ev(t0, solver.y) for ev in events)]
         t_events = [[] for _ in events]
         y_events = [[] for _ in events]
     else:
@@ -1003,7 +1004,8 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
             interpolants.append(sol)
         if events is not None:
             ya = solver.y
-            g_new = [float(ev(t, ya)) for ev in events]
+            # (size-1 array: its element; ndarray.__float__ is 0-d only as NumPy 2.5.1's, this code relied on size-1)
+            g_new = [float(v.item() if isinstance(v, np.ndarray) and v.size == 1 else v) for v in (ev(t, ya) for ev in events)]
             active = []
             for i in range(len(events)):
                 up = g[i] <= 0 <= g_new[i]
