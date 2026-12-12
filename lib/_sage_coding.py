@@ -1811,6 +1811,10 @@ class GeneralizedReedSolomonCode(AbstractLinearCode):
 
     def __init__(self, evaluation_points, dimension, column_multipliers=None):
         pts = list(evaluation_points)
+        if column_multipliers is not None and not hasattr(column_multipliers, "__len__"):
+            # (a generator or another one-shot iterable is Sage's TypeError; it was consumed by the field
+            # search and the multipliers silently became 1s (Codex narrow check of #9918))
+            raise TypeError("the column multipliers must be a list, a tuple or a vector")
         # (the field of the points: the finite field any of them lies in, as Sage's; it was the first one's,
         # so [0, GF(5)(1)] was over GF(2); none, or integers only, is refused)
         # (the common field of the points and the column multipliers, as Sage's: GF(5) points with a GF(25)
@@ -2592,15 +2596,22 @@ class LinearRankMetricCode(AbstractLinearCode):
             True
         """
         F = self._base_field
-        # (as Sage's: a matrix over GF(q^m) is one row, the vector itself; one over the subfield has m rows;
-        # any other number of rows is a TypeError, it read the first rows or raised IndexError; audit B1407)
+        # (as Sage's: the matrix has as many rows as F's degree over the matrix's own field, so GF(q^m) is
+        # one row, the vector itself, the subfield m rows, and GF(4) under GF(16) two; any other number of
+        # rows is a TypeError (audit B1407; Codex narrow check of #9918: GF(4) rows were read as four))
         R = M.base_ring()
-        rows = 1 if (R is F or int(R.order()) == int(F.order())) else self._m
+        q, Q = int(R.order()), int(F.order())
+        rows = 0
+        while q ** rows < Q:
+            rows += 1
+        if q ** rows != Q:
+            raise TypeError("%s is not a subfield of %s" % (R, F))
         if M.nrows() != rows:
             raise TypeError("the matrix must have %d rows over %s" % (rows, R))
-        if rows == 1 and self._m != 1 and (R is F or int(R.order()) == int(F.order())):
+        if rows == 1:
             return _vector(F, [F(M[0, j]) for j in range(M.ncols())])
-        return _vector(F, [sum((F(M[i, j]) * self._basis[i] for i in range(self._m)), F(0)) for j in range(M.ncols())])
+        basis = self._basis if rows == self._m else [F.gen() ** i for i in range(rows)]
+        return _vector(F, [sum((F(M[i, j]) * basis[i] for i in range(rows)), F(0)) for j in range(M.ncols())])
 
     def rank_weight_of_vector(self, word):
         """The rank of the matrix form.

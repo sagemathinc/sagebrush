@@ -3587,6 +3587,10 @@ class FFVectorSpace:
             K = self._base
             if K.has_coerce_map_from(R):
                 return True
+            if type(R).__name__ == "IntegerModRing_" and int(R.order()) % int(K.characteristic()) == 0:
+                # (a Zmod(n) vector with p dividing n converts by value, as Sage's: vector(Zmod(2), [0, 1])
+                # and Zmod(4)'s are in GF(4)^2, Zmod(3)'s is not (Codex narrow check of #9918))
+                return True
             # (down the coercion, by value, as Sage's: a GF(4) vector whose entries lie in GF(2) is in
             # GF(2)^n, one with a generator entry is not; TESTS review of #9918)
             if R.has_coerce_map_from(K):
