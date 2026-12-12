@@ -637,6 +637,122 @@ print(Rational(2, None), Rational("1/3", None), Rational(0.5, q=None), type(Rati
   ].join("\n"));
 });
 
+test("sympy: Rational is a class with p, q, numerator and denominator, and an Integer or an exact quotient is an instance of it, as SymPy 1.14 (#5172)", () => {
+  const out = py(`
+from sympy import Rational, Integer, Float, Expr, sympify, diff
+from sympy.abc import X
+for r in (Rational(2), Rational(2, 3), Rational(-4, 6), Rational(6, -4), Rational(0), Rational("1/3"), Rational(0.5), Integer(-7),
+          Rational(1, 2) + 1, Integer(1) / 3, sympify("3/4"), Rational(1, 2)*2, (X/2).subs(X, 3), diff(X**2/3, X).subs(X, 1)):
+    print(r, isinstance(r, Rational), isinstance(r, Integer), isinstance(r, Expr) or isinstance(r, Integer), r.p, r.q, r.numerator, r.denominator, type(r.p) is int and type(r.q) is int)
+print(isinstance(X, Rational), isinstance(X + 1, Rational), isinstance(X**-1, Rational), isinstance(Float(1.5), Rational), isinstance(1.5, Rational), isinstance(2, Rational), isinstance(True, Rational))
+print(issubclass(Integer, Rational), issubclass(Rational, Expr), issubclass(int, Rational), Rational.__name__, type(Rational(2, 3)).__name__)
+print(Rational(3, 4) == Rational(6, 8), hash(Rational(3, 4)) == hash(Rational(6, 8)), Rational(5, 2).p * 2, Rational(2, 3) * 3, -Rational(1, 2), Rational(1, 2)**2, float(Rational(1, 4)))
+`);
+  assert.equal(out, [
+    "2 True True True 2 1 2 1 True",
+    "2/3 True False True 2 3 2 3 True",
+    "-2/3 True False True -2 3 -2 3 True",
+    "-3/2 True False True -3 2 -3 2 True",
+    "0 True True True 0 1 0 1 True",
+    "1/3 True False True 1 3 1 3 True",
+    "1/2 True False True 1 2 1 2 True",
+    "-7 True True True -7 1 -7 1 True",
+    "3/2 True False True 3 2 3 2 True",
+    "1/3 True False True 1 3 1 3 True",
+    "3/4 True False True 3 4 3 4 True",
+    "1 True True True 1 1 1 1 True",
+    "3/2 True False True 3 2 3 2 True",
+    "2/3 True False True 2 3 2 3 True",
+    "False False False False False False False",
+    "True True False Rational Rational",
+    "True True 10 2 -1/2 1/4 0.25",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: a Rational copies and pickles, a subclass of Rational (with abc.ABC too) makes its own instances, as SymPy 1.14 (#5172)", () => {
+  const out = py(`
+import copy, pickle
+from abc import ABC
+from sympy import Rational, Integer
+for r in (Rational(2, 3), Integer(2) / 3, Rational(-5, 7)):
+    print(copy.copy(r), copy.deepcopy(r), [pickle.loads(pickle.dumps(r, protocol=k)) for k in range(2, 6)], type(copy.copy(r)).__name__, copy.deepcopy(r) == r, pickle.loads(pickle.dumps(r)).p)
+class R(Rational):
+    pass
+x = R(2, 3)
+print(isinstance(x, R), type(x).__name__, isinstance(x, Rational), x, x.p, x.q, type(R(4, 2)).__name__, R(4, 2), isinstance(Integer(2), R), issubclass(Integer, R), issubclass(R, Rational))
+y = copy.deepcopy(x); z = pickle.loads(pickle.dumps(x))
+print(type(y).__name__, y, type(z).__name__, z, type(x + 1).__name__)
+class S(Rational, ABC):
+    pass
+s = S(2, 3)
+print(isinstance(s, S), type(s).__name__, s, isinstance(s, Rational), isinstance(Integer(2), Rational), issubclass(Integer, Rational), issubclass(int, Rational), isinstance(2, Rational), isinstance(True, Rational))
+`);
+  assert.equal(out, [
+    "2/3 2/3 [2/3, 2/3, 2/3, 2/3] Rational True 2",
+    "2/3 2/3 [2/3, 2/3, 2/3, 2/3] Rational True 2",
+    "-5/7 -5/7 [-5/7, -5/7, -5/7, -5/7] Rational True -5",
+    "True R True 2/3 2 3 Integer 2 False False True",
+    "R 2/3 R 2/3 Rational",
+    "True S 2/3 True True True False False False",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: copying or pickling a Rational subclass keeps its state and __getnewargs__, and pickle protocols 0 and 1 are refused, as SymPy 1.14 (#5172)", () => {
+  const out = py(`
+import copy, pickle
+from sympy import Rational
+
+def trip(x):
+    return [copy.copy(x), copy.deepcopy(x)] + [pickle.loads(pickle.dumps(x, protocol=k)) for k in (2, 3, 4, 5)]
+
+class Labeled(Rational):
+    def __getstate__(self):
+        return {"label": self.label}
+    def __setstate__(self, state):
+        self.label = state["label"]
+x = Labeled(2, 3); x.label = "units"
+print([(type(y).__name__, y, getattr(y, "label", None)) for y in trip(x)])
+class Plain(Rational):
+    pass
+y = Plain(2, 3); y.tag = 7
+print([(type(z).__name__, z, getattr(z, "tag", None)) for z in trip(y)])
+class NewArgs(Rational):
+    def __new__(cls, p, q, unit="m"):
+        o = Rational.__new__(cls, p, q)
+        o.unit = unit
+        return o
+    def __getnewargs__(self):
+        return (self.p, self.q, self.unit)
+print([(type(z).__name__, z, getattr(z, "unit", None)) for z in trip(NewArgs(2, 3, "kg"))])
+class Red(Rational):
+    def __reduce__(self):
+        return (Rational, (1, 7))
+class Sl(Rational):
+    __slots__ = ("u",)
+print([(type(z).__name__, z) for z in trip(Red(2, 3)) + trip(Sl(-2, 3))])
+r = Rational(4, 9)
+l = pickle.loads(pickle.dumps([r, r, {"k": r}], 5))
+print(l, l[0] is l[1], l[0] is l[2]["k"], Rational(2, 3).__getstate__())
+for k in (0, 1):
+    try:
+        print(k, pickle.loads(pickle.dumps(Rational(2, 3), protocol=k)))
+    except Exception as e:
+        print(k, type(e).__name__)
+`);
+  assert.equal(out, [
+    "[('Labeled', 2/3, 'units'), ('Labeled', 2/3, 'units'), ('Labeled', 2/3, 'units'), ('Labeled', 2/3, 'units'), ('Labeled', 2/3, 'units'), ('Labeled', 2/3, 'units')]",
+    "[('Plain', 2/3, 7), ('Plain', 2/3, 7), ('Plain', 2/3, 7), ('Plain', 2/3, 7), ('Plain', 2/3, 7), ('Plain', 2/3, 7)]",
+    "[('NewArgs', 2/3, 'kg'), ('NewArgs', 2/3, 'kg'), ('NewArgs', 2/3, 'kg'), ('NewArgs', 2/3, 'kg'), ('NewArgs', 2/3, 'kg'), ('NewArgs', 2/3, 'kg')]",
+    "[('Rational', 1/7), ('Rational', 1/7), ('Rational', 1/7), ('Rational', 1/7), ('Rational', 1/7), ('Rational', 1/7), ('Sl', -2/3), ('Sl', -2/3), ('Sl', -2/3), ('Sl', -2/3), ('Sl', -2/3), ('Sl', -2/3)]",
+    "[4/9, 4/9, {'k': 4/9}] True True None",
+    "0 NotImplementedError",
+    "1 NotImplementedError",
+    "",
+  ].join("\n"));
+});
+
 test("sympy: sympify of a string (numbers, symbols, + - * / ** ^, parentheses; rational=True) and comparisons of numbers, as SymPy 1.14", () => {
   const out = py(`
 from sympy import sympify, Rational, Float, Integer, Symbol, diff

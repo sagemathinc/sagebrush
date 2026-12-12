@@ -233,7 +233,7 @@
           "text": "-2/5",
           "type": {
             "module": "sympy",
-            "name": "Expr"
+            "name": "Rational"
           }
         }
       }
@@ -248,7 +248,7 @@
           "text": "1/8",
           "type": {
             "module": "sympy",
-            "name": "Expr"
+            "name": "Rational"
           }
         }
       }
@@ -263,7 +263,7 @@
           "text": "5/12",
           "type": {
             "module": "sympy",
-            "name": "Expr"
+            "name": "Rational"
           }
         }
       }
@@ -278,7 +278,7 @@
           "text": "1/8",
           "type": {
             "module": "sympy",
-            "name": "Expr"
+            "name": "Rational"
           }
         }
       }
@@ -293,7 +293,7 @@
           "text": "1/10",
           "type": {
             "module": "sympy",
-            "name": "Expr"
+            "name": "Rational"
           }
         }
       }
@@ -351,7 +351,7 @@
           "text": "1/1000",
           "type": {
             "module": "sympy",
-            "name": "Expr"
+            "name": "Rational"
           }
         }
       }
@@ -563,7 +563,7 @@
               "text": "7/6",
               "type": {
                 "module": "sympy",
-                "name": "Expr"
+                "name": "Rational"
               }
             },
             {
@@ -674,7 +674,7 @@
               "text": "-5/7",
               "type": {
                 "module": "sympy",
-                "name": "Expr"
+                "name": "Rational"
               }
             },
             {
@@ -704,7 +704,7 @@
               "text": "9/4",
               "type": {
                 "module": "sympy",
-                "name": "Expr"
+                "name": "Rational"
               }
             },
             {
