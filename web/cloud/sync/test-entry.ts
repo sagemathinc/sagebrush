@@ -37,27 +37,39 @@ function slowOf(env: unknown): Slow | null {
   return slowState.slow;
 }
 const pause = (s: Slow | null): Promise<void> | void => (s && s.max > 0 ? new Promise((r) => setTimeout(r, Math.floor(s.next() * (s.max + 1)))) : undefined);
+// (in order: each pause on a chain starts after the one before it ends, so what one socket sends, or one caller asks of
+// one object, still starts in the order it was sent, as in production; only the waits between are longer)
+type Chain = { tail: Promise<void> };
+const inTurn = (c: Chain, s: Slow | null): Promise<void> | void => (s && s.max > 0 ? (c.tail = c.tail.then(() => pause(s))) : undefined);
 const PASS = new Set<PropertyKey>(["then", "fetch", "connect", "dup", "id", "name"]);
 // (a stub's members are RPC proxies themselves: `.apply` or `.bind` on one would be read as a method of the remote
 // object, so each is called as t[k](...a), and the members passed through are returned as they are)
-function slowStub<T extends object>(stub: T, s: Slow): T {
+function slowStub<T extends object>(stub: T, s: Slow, c: Chain): T {
   return new Proxy(stub, {
     get(t, k) {
       const r = t as Record<PropertyKey, (...a: unknown[]) => unknown>;
       const v = r[k];
       if (typeof v !== "function" || typeof k === "symbol" || PASS.has(k)) return v;
       return async (...a: unknown[]) => {
-        await pause(s);
+        await inTurn(c, s);
         return r[k](...a);
       };
     },
   });
 }
+// (one chain per object called, by its id: the account makes a new stub for each call to a document)
 function slowNs<T extends object>(ns: T, s: Slow): T {
+  const chains = new Map<string, Chain>();
   return new Proxy(ns, {
     get(t, k) {
       const v = (t as Record<PropertyKey, unknown>)[k];
-      if (k === "get") return (...a: unknown[]) => slowStub((v as Function).apply(t, a), s);
+      if (k === "get")
+        return (...a: unknown[]) => {
+          const key = String(a[0]);
+          let c = chains.get(key);
+          if (!c) chains.set(key, (c = { tail: Promise.resolve() }));
+          return slowStub((v as Function).apply(t, a), s, c);
+        };
       return typeof v === "function" ? (v as Function).bind(t) : v;
     },
   });
@@ -69,36 +81,38 @@ function slowEnv<E extends object>(env: E): E {
   return { ...e, ...(e.SYNC_DOC ? { SYNC_DOC: slowNs(e.SYNC_DOC, s) } : {}), ...(e.SYNC_ACCOUNT ? { SYNC_ACCOUNT: slowNs(e.SYNC_ACCOUNT, s) } : {}) };
 }
 export class SyncAccount extends BaseAccount {
+  private slowChain: Chain = { tail: Promise.resolve() };
   constructor(ctx: ConstructorParameters<typeof BaseAccount>[0], env: ConstructorParameters<typeof BaseAccount>[1]) {
     super(ctx, slowEnv(env));
   }
   async fetch(req: Request): Promise<Response> {
-    await pause(slowOf(this.env));
+    await inTurn(this.slowChain, slowOf(this.env));
     return super.fetch(req);
   }
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
-    await pause(slowOf(this.env));
+    await inTurn(this.slowChain, slowOf(this.env));
     return super.webSocketMessage(ws, raw);
   }
   async alarm(): Promise<void> {
-    await pause(slowOf(this.env));
+    await inTurn(this.slowChain, slowOf(this.env));
     return super.alarm();
   }
 }
 export class SyncDoc extends BaseDoc {
+  private slowChain: Chain = { tail: Promise.resolve() };
   constructor(ctx: ConstructorParameters<typeof BaseDoc>[0], env: ConstructorParameters<typeof BaseDoc>[1]) {
     super(ctx, slowEnv(env));
   }
   async fetch(req: Request): Promise<Response> {
-    await pause(slowOf(this.env));
+    await inTurn(this.slowChain, slowOf(this.env));
     return super.fetch(req);
   }
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
-    await pause(slowOf(this.env));
+    await inTurn(this.slowChain, slowOf(this.env));
     return super.webSocketMessage(ws, raw);
   }
   async alarm(): Promise<void> {
-    await pause(slowOf(this.env));
+    await inTurn(this.slowChain, slowOf(this.env));
     return super.alarm();
   }
 }
