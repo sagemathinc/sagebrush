@@ -298,6 +298,14 @@ export function createNotebook(root, opts = {}) {
   let execCount = 0;
   const listeners = {};
   const emit = (event, ...args) => { for (const f of listeners[event] ?? []) f(...args); };
+  // (cells queued or running: "running" true as the first of them starts, per cell, and false as each settles; a
+  //  run's outputs are about to change the document, so a store that reloads changes from elsewhere waits on them;
+  //  counted once per cell, as an interact's rerun shown on a cell can be followed by the cell's own run before it settles)
+  //  Each event names the store whose document the cell is in (the one attached when its run began), so a page that
+  //  switches documents counts each run against its own document, even when it ends while another one is shown.
+  const runsUnderWay = new Map();
+  const runBegan = (cell) => { if (!runsUnderWay.has(cell)) { runsUnderWay.set(cell, store); emit("running", true, store); } };
+  const runOver = (cell) => { if (runsUnderWay.has(cell)) { const owner = runsUnderWay.get(cell); runsUnderWay.delete(cell); emit("running", false, owner); } };
   const isSage = () => mode === "sage";
   const isMagma = () => mode === "magma";
   const isMatlab = () => mode === "matlab";
@@ -1076,6 +1084,7 @@ export function createNotebook(root, opts = {}) {
       it.cell = own;
       own.interactRun = it;
       own.el.classList.add("queued");
+      runBegan(own);
       armStop(own);
     }
     let swap = 0;
@@ -1147,6 +1156,7 @@ export function createNotebook(root, opts = {}) {
     clearInterval(cell.timer);
     disarmStop(cell);
     cell.el.classList.remove("queued", "running");
+    runOver(cell);
     // (an input() field still waiting: its run ended, by a Stop or a restart)
     for (const row of cell.out.querySelectorAll(".stdin")) row.remove();
   }
@@ -1351,6 +1361,7 @@ export function createNotebook(root, opts = {}) {
       cell.el.classList.remove("running");
     }
     cell.el.classList.add("queued");
+    runBegan(cell);
     cell.n.textContent = "[*]";
     armStop(cell);
     let failed = false;
@@ -1597,6 +1608,7 @@ export function createNotebook(root, opts = {}) {
     if (st.state === "queued") {
       cls.remove("stale", "cancelled", "error");
       cls.add("queued");
+      runBegan(cell); // (queued by the reactive scheduler: its run's outputs are coming too)
       if (cell.n.textContent !== "[*]") cell.nBefore = cell.n.textContent;
       cell.n.textContent = "[*]";
       armStop(cell);
@@ -2106,6 +2118,7 @@ export function createNotebook(root, opts = {}) {
     if (trash.length > 50) trash.shift();
     if (comp?.cell === cell) closeCompleter();
     cell.el.remove();
+    runOver(cell); // (a deleted cell's run, queued or under way, no longer counts)
     if (active === cell) activate(null);
     if (!cells().length) addCell("", null, true);
     else if (command) select(next);
@@ -3175,6 +3188,7 @@ export function createNotebook(root, opts = {}) {
       if (keep) { dirty = true; continue; }
       if (active === c) activate(null);
       c.el.remove();
+      runOver(c); // (a cell gone with its run queued or under way: that run no longer counts)
     }
     // kept cells go back after the cell they followed here
     for (const c of mine.values()) {
@@ -3206,6 +3220,13 @@ export function createNotebook(root, opts = {}) {
     applyRemote(doc, false); // a revert replaces the local text too
     lastJson = null;
     Promise.resolve().then(flush); // after applyRemote's own microtask
+  }
+  // The store's own document, replacing what's here ("Reload (discard my changes)" after a change on disk): applied as
+  // a revert, and taken as the synced base, so a later change from elsewhere merges against it, never against what
+  // was discarded. Nothing to save: it is the store's document.
+  function adopt(doc) {
+    applyRemote(doc, false);
+    setSynced(doc.rev, doc.cells, doc.mode ?? mode);
   }
   // Set a cell's text, keeping the caret where it was if it is being edited.
   function setInput(cell, text) {
@@ -3267,6 +3288,7 @@ export function createNotebook(root, opts = {}) {
       if (!cell) continue;
       if (active === cell) activate(null);
       cell.el.remove();
+      runOver(cell);
       if (cell.type === "code") removed.push(id);
     }
     if (!cells().length) addCell("");
@@ -3492,7 +3514,7 @@ export function createNotebook(root, opts = {}) {
     warm,
     /** Measure every editor again now (after the notebook was hidden). */
     resize() { cellsEl.querySelectorAll(".ed textarea").forEach(autosize); },
-    load, snapshot, applyRemote, replace, flush, saved,
+    load, snapshot, applyRemote, replace, adopt, flush, saved,
     setMeta(patch) { meta = { ...meta, ...patch }; gateCfg = null; schedule(); },
     /** Count this document's pictures in `budget` (a board's: shared by its
      * pictures, notes and code, afresh for each document shown, image-size.ts). */
