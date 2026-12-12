@@ -30,6 +30,9 @@ const STORE_KEY = "sb-cocalc-session";
 //  (a Codex review).  The project-wide key an earlier version wrote is still read, for every account.)
 const OUT_KEY = (projectId, accountId) => `sb-cocalc-signed-out:${projectId}:${encodeURIComponent(accountId ?? "unknown")}`;
 const LEGACY_OUT_KEY = (projectId) => `sb-cocalc-signed-out:${projectId}`;
+// (any account's last sign-out of the project: read only by a session with no account id, which no account's sign-out
+//  may leave signed in (it can't be told apart from the account that signed out): a SEC review)
+const ANY_OUT_KEY = (projectId) => `sb-cocalc-signed-out-any:${projectId}`;
 
 // (the reason a lapse is shown with: the wire's reason, or ARCHIVED for an archived project, whose refusal is the code
 //  ARCHIVED with no reason of its own, so the trust bar offers its own way out, not Reconnect)
@@ -100,7 +103,7 @@ export async function openSession(o) {
   // (when the project was last signed out of in this origin, ms; 0: never, or no shared storage)
   const outAt = (projectId, accountId) => {
     const at = (k) => { try { return Number(o.shared?.getItem(k)) || 0; } catch { return 0; } };
-    return Math.max(at(LEGACY_OUT_KEY(projectId)), at(OUT_KEY(projectId, accountId)));
+    return Math.max(at(LEGACY_OUT_KEY(projectId)), at(OUT_KEY(projectId, accountId)), accountId == null ? at(ANY_OUT_KEY(projectId)) : 0);
   };
   // (the token goes to whatever host the hub names, so only an https host under the hub's own domain is accepted)
   const hubHost = new URL(hub).hostname;
@@ -204,12 +207,12 @@ export async function openSession(o) {
   // (a sign-out recorded by another tab since this session began, found on the way to the hub or the host)
   const outElsewhere = () => { const out = outAt(projectId, accountId); return !signedOut && out >= (cur?.since ?? 0) && out > 0 && (endHere(true), true); };
   // (the project's other tabs of the same account: a sign-out in one signs every one out, #6318; another account's
-  //  sign-out leaves this session as it is; a message naming no account (an earlier version's) signs out every tab;
-  //  nothing else is taken from the channel)
+  //  sign-out leaves this session as it is; a message naming no account (an earlier version's) signs out every tab, and a
+  //  session with no account id ends on any sign-out (a SEC review); nothing else is taken from the channel)
   const peers = o.channel(`sb-cocalc:${projectId}`);
   peers.onmessage = (m) => {
     const d = m?.data;
-    if (d?.kind === "signed-out" && d.project === projectId && (!("account" in d) || d.account === (accountId ?? "unknown"))) endHere(true);
+    if (d?.kind === "signed-out" && d.project === projectId && (accountId == null || !("account" in d) || d.account === accountId)) endHere(true);
   };
 
   // (the person must act: a dead sid, no longer a collaborator, exam mode, archived; `reason` says which)
@@ -395,6 +398,7 @@ export async function openSession(o) {
       //  project's other tabs, then gone here: every tab of the project is signed out, #6318)
       if (!signedOut) {
         try { o.shared?.setItem(OUT_KEY(projectId, accountId), String(now())); } catch {}
+        try { o.shared?.setItem(ANY_OUT_KEY(projectId), String(now())); } catch {}
         try { peers.postMessage({ kind: "signed-out", project: projectId, account: accountId ?? "unknown" }); } catch {}
       }
       endHere(false);

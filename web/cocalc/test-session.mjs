@@ -670,6 +670,24 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   const code = await B.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code);
   ok(code === "AUTH_LAPSED" && B.session.lapsed, "an earlier version's project-wide sign-out record still signs out a session begun before it");
 }
+{
+  // (a SEC review: a session with no account id ends on any account's sign-out, by the broadcast and by the record)
+  const a = world(), b = world({ hash: `#code=C2&project=${PROJECT}&path=hw%2Flab1.ipynb`, account: null });
+  b.chans = a.chans; b.channel = a.channel; b.shared = a.shared;
+  const A = await a.open(), B = await b.open();
+  await A.session.signOut(); await settle();
+  ok(B.session.lapsed && Number(a.shared.get(`sb-cocalc-signed-out-any:${PROJECT}`)) === a.now(), "account A signs out: a tab whose session has no account id is signed out too (the broadcast), and the project-level record is written");
+  const c = world({ account: null }); c.shared = a.shared;
+  const C = await c.open();
+  a.shared.set(`sb-cocalc-signed-out-any:${PROJECT}`, String(c.now() + 1));
+  await c.advance(1);
+  ok((await C.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code)) === "AUTH_LAPSED", "…and one that missed the broadcast, at its next call (the project-level record)");
+  const OTHER = "55555555-5555-4555-8555-555555555555";
+  const d = world({ account: OTHER }); d.shared = a.shared;
+  const D = await d.open();
+  await d.advance(1);
+  ok((await D.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code)) === "read", "…while a named account's tab ignores that project-level record");
+}
 // #6318: a sign-out in one tab signs every tab of the project out: broadcast, and recorded for tabs that missed it
 {
   const a = world(), b = world({ hash: `#code=C2&project=${PROJECT}&path=hw%2Flab1.ipynb` });
