@@ -1891,7 +1891,10 @@ jobs:
           [ -n "$td" ] || { echo "::error::cargo metadata gave no target_directory"; exit 1; }
           d="$td/cargo-nextest-$v"
           mkdir -p "$d"
-          curl -fsSL --retry 3 -o "$d/$f" "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-$v/$f"
+          # (the pretest worker image keeps this same tarball (ci/pretest/image/bake.sh): copied from there when present,
+          # so its engine-rust doesn't need github.com mid-run; the sha256 check below applies to either copy)
+          if [ -f "/opt/pretest/tools/nextest/$f" ]; then cp "/opt/pretest/tools/nextest/$f" "$d/$f"
+          else curl -fsSL --retry 3 -o "$d/$f" "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-$v/$f"; fi
           # (sha256sum is GNU coreutils; macOS has shasum, which reads the same lines)
           if command -v sha256sum > /dev/null; then echo "$sum  $d/$f" | sha256sum -c -; else echo "$sum  $d/$f" | shasum -a 256 -c -; fi
           tar xzf "$d/$f" -C "$d" cargo-nextest
