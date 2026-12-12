@@ -222,6 +222,17 @@ test("Python tests invoked by checks select node, derived from this checkout's w
   assert.equal(classify(["engine/py/test_matrix_checks.py"], "", env).node, "false");
 });
 
+test("an engine crate's manifest selects checks, where scripts/test-bench-lockfiles.mjs resolves the benchmark locks (#6496)", () => {
+  // (the benchmark crates depend on engine crates by path: a new dependency in engine/arith/Cargo.toml makes
+  // bench/core/native/Cargo.lock stale, and checks runs on node, web or size_inputs; light keeps it where node is on)
+  for (const f of ["engine/arith/Cargo.toml", "engine/py/Cargo.toml", "engine/Cargo.toml", "bench/core/native/Cargo.toml", "bench/bigint/Cargo.lock", "bench/Cargo.lock"]) {
+    assert.equal(classify([f]).node, "true", f);
+    assert.equal(classify([f], "", { CI_PR_LIGHT: "true" }).size_inputs, "true", `${f} (light)`);
+  }
+  // (an engine source or the engine's own lock changes no benchmark lock: as before)
+  for (const f of ["engine/arith/src/lib.rs", "engine/Cargo.lock", "engine/arith/Cargo.toml.orig"]) assert.equal(classify([f]).node, "false", f);
+});
+
 test("engine-cpython runs on pull requests that touch the CPython package's inputs (#113 -> #132)", () => {
   const cp = (files: string[]) => classify(files).engine_cpython;
   for (const f of ["lib/_sage_nf.py", "engine/py/test_audit.py", "engine/classgroup/src/proof.rs", "engine/py/python/sagebrush/nf.py", "sage-tests/test_numberfield.sage", "test/limit-sites/lib/_sage_nf.py.json", "test/limit-sites.json", "scripts/sync-python-package.sh", "scripts/docs-index-lines.mjs", "engine/Cargo.lock", ".github/workflows/ci.yml", "somewhere/new.txt"])
@@ -486,7 +497,9 @@ test("the limits census runs on engine-only, lib and src changes even when the n
   // #155's files: an engine-only change, whose node suites (which hold
   // test/limits.test.ts) were path-skipped; it merged and turned master red
   const pr155 = ["engine/hmf/Cargo.toml", "engine/hmf/src/eigen.rs", "engine/hmf/tests/eigen_stop.rs"];
-  const o = classify(pr155);
+  assert.equal(classify(pr155).census, "true");
+  // (its manifest now selects node for the benchmark locks' check (#6496); its sources alone still skip node)
+  const o = classify(pr155.slice(1));
   assert.equal(o.node, "false");
   assert.equal(o.census, "true");
   for (const f of ["lib/_magma.py", "src/runtime/ops.ts", "web/workspace/sync-ledger.ts", "test/limit-sites/lib/_magma.py.json", "test/limit-sites.json", "test/limit-registry.ts", "test/limit-sites-baseline.txt", "test/limit_sites.py", "test/limits.test.ts",
@@ -580,6 +593,8 @@ test("the full tier on a pull request: the full-ci label, or a sync, sharing, se
     "web/build.ts", "web/build-articles.ts", "web/build-package-dir.mjs", "package.json", "pnpm-lock.yaml",
     // (the Miniflare dispatch helper: its consumers run only in web-sync.1 and web-sync.2)
     "web/miniflare-dispatch.mjs",
+    // (the runner's fetch broker, the page's side: its G4 and G10 rows run only in web-sync.2, #5928)
+    "web/stall-fetch.js", "web/notebook/runner-worker.js", "web/runner/index.html",
     // (a document's checkpoints, the client's side: its suite runs only in web-sync.1)
     "web/workspace/checkpoint.ts", "web/workspace/checkpoint-types.ts",
   ]) {
@@ -932,7 +947,7 @@ test("a master push the merge queue already tested (CI_QUEUE_TESTED): every test
     assert.equal(o.queue_tested, "true");
     // (the matrices' contents, read only by jobs now off, and the counts aren't selections; app_build is app.yml's,
     // which a queue-tested push doesn't change; deploy_gate, below)
-    const kept = new Set(["wasm_build", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "app_build", "pin_commit", "deploy_gate"]);
+    const kept = new Set(["shadow_plan", "wasm_build", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "app_build", "pin_commit", "deploy_gate"]);
     for (const [k, v] of Object.entries(o)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${files.join()}: ${k}=${v}`);
     assert.equal(o.wasm_build, "true");
     // (the DEV deploy's gate: web-sync's seven hosted and LTI shards, and only those)
@@ -974,7 +989,7 @@ test("master's pin commit (a push to master changing only wasm/pins.json): no te
   const push = { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" };
   const o = classify(["wasm/pins.json"], "", push);
   assert.equal(o.pin_commit, "true");
-  const kept = new Set(["wasm_build", "pin_commit", "mpmath_backends", "web_sync_shards", "files", "app_build", "queue_tested", "deploy_gate"]);
+  const kept = new Set(["shadow_plan", "wasm_build", "pin_commit", "mpmath_backends", "web_sync_shards", "files", "app_build", "queue_tested", "deploy_gate"]);
   for (const [k, v] of Object.entries(o)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([o.wasm_build, o.queue_tested], ["true", "false"]);
   // (a master commit too: the DEV deploy's gate runs)
@@ -992,7 +1007,7 @@ test("the pin's own merge queue group (its whole diff is wasm/pins.json): no tes
   const group = { GITHUB_EVENT_NAME: "merge_group" };
   const o = classify(["wasm/pins.json"], "", group);
   assert.equal(o.pin_group, "true");
-  const kept = new Set(["wasm_build", "pin_commit", "pin_group", "mpmath_backends", "web_sync_shards", "files", "app_build", "queue_tested"]);
+  const kept = new Set(["shadow_plan", "wasm_build", "pin_commit", "pin_group", "mpmath_backends", "web_sync_shards", "files", "app_build", "queue_tested"]);
   for (const [k, v] of Object.entries(o)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([o.wasm_build, o.pin_commit], ["true", "false"]);
   // (the pins and one other file, a group that deletes or renames them, a pull request or push of the pins: the usual
@@ -1151,7 +1166,7 @@ test("latex_budget: a pull request changing the LaTeX group's inputs keeps web-a
   assert.equal(classify(["web/latex/split.ts"], "", { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).latex_budget, "false");
 });
 
-test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' and the size gate's inputs, the modules' build, its examples, web-browser groups and engine-cpython", () => {
+test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' and the size gate's inputs, the modules' build, its examples, web-browser groups, web-runner, web-export, web-lookalike and engine-cpython", () => {
   const files = ["src/compile.ts", "web/notebook/x.ts", "engine/poly/src/lib.rs", "magma-tests/x.m"];
   const off = classify(files);
   const on = classify(files, "", { CI_PR_LIGHT: "true" });
@@ -1161,8 +1176,9 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   // (node_tests: every pull request, light or not; William, Dec 2 2026)
   // (since batch merging, Dec 7 2026: no merge_group run follows, so the affected-only examples, web-browser groups and
   // engine-cpython stay, exactly as an ordinary pull request selects them)
-  const affected = ["examples_ids", "examples_matrix", "web_groups", "web_matrix", "engine_cpython"];
-  const kept = new Set(["size_inputs", "wasm_build", "pr_light", "node_tests", "census", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long", ...affected]);
+  // (and web-runner, web-export and web-lookalike, each the only job of its `ci:` suites, #6039)
+  const affected = ["examples_ids", "examples_matrix", "web_groups", "web_matrix", "web_runner", "web_export", "web_lookalike", "engine_cpython"];
+  const kept = new Set(["shadow_plan", "size_inputs", "wasm_build", "pr_light", "node_tests", "census", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long", ...affected]);
   for (const [k, v] of Object.entries(on)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([on.size_inputs, on.wasm_build], ["true", off.wasm_build]);
   for (const k of affected) assert.equal(on[k], off[k], k);
@@ -1176,6 +1192,23 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   assert.equal(classify(["engine/py/test_remote_fd.py"]).engine_clippy, "true");
   assert.notEqual(classify(["src/rename.ts"], "", { CI_PR_LIGHT: "true" }).examples_ids, "[]");
   assert.equal(classify(["design/x.md"], "", { CI_PR_LIGHT: "true" }).engine_cpython, "false");
+  // (#6039's case: the Gradescope print test, a web-runner suite, its sources or the build, each alone or together, keep
+  // web-runner under light, as without; a change selecting no web-runner suite still doesn't)
+  const gradescope = ["web/build.ts", "web/notebook/gradescope/test-gradescope-print.mjs", "web/notebook/gradescope/ui.ts"];
+  for (const f of [gradescope, ...gradescope.map((g) => [g])]) {
+    const o = classify(f, "", { CI_PR_LIGHT: "true" });
+    assert.deepEqual([o.pr_light, o.full, o.web_runner], ["true", "false", "true"], f.join());
+    assert.equal(classify(f).web_runner, "true", f.join());
+  }
+  for (const f of ["design/x.md", "engine/py/test_remote_fd.py", "examples/x.md"])
+    assert.equal(classify([f], "", { CI_PR_LIGHT: "true" }).web_runner, classify([f]).web_runner, f);
+  assert.equal(classify(["engine/py/test_remote_fd.py"], "", { CI_PR_LIGHT: "true" }).web_runner, "false");
+  // (the same for the workspace's export and lookalike jobs: the lookalike report's suite, or a workspace source, alone)
+  for (const f of ["web/workspace/test-workspace-lookalike.mjs", "web/workspace/agent-tags.ts"]) {
+    const o = classify([f], "", { CI_PR_LIGHT: "true" });
+    assert.deepEqual([o.pr_light, o.full, o.web_runner, o.web_export, o.web_lookalike], ["true", "false", "true", "true", "true"], f);
+  }
+  assert.deepEqual(["web_export", "web_lookalike"].map((k) => classify(["web/board/x.ts"], "", { CI_PR_LIGHT: "true" })[k]), ["false", "false"]);
   // (off: unset, "false", "1" or "TRUE" are no switch)
   for (const v of ["false", "1", "TRUE", ""]) assert.deepEqual(classify(files, "", { CI_PR_LIGHT: v }), off, String(v));
   // (a full-ci label, a queue group or a push ignores it)
@@ -1183,7 +1216,8 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   // (a full-tier path keeps the full tier under light, as the label does: one row per path family, Dec 7 2026, #5838)
   for (const f of ["web/sync/sync-client.ts", "web/journal/journal.ts", "web/notebook/merge3.ts", "web/share/dialog.ts", "web/csp.ts", "web/safe-html.ts",
     "web/cloud/share/worker.ts", "web/cloud/lti/tool.ts", "web/cloud/sync/server.ts", "web/cloud/keys/worker.ts", "web/cloud/fleet/attest-keys.ts", "web/cocalc/drafts.js", "web/cocalc-entry-worker/wrangler.jsonc",
-    "web/workspace/trash.ts", "web/workspace/export/zip.ts", "web/workspace/db.ts", "web/workspace/api.ts", "web/latex/save.ts"]) {
+    "web/workspace/trash.ts", "web/workspace/export/zip.ts", "web/workspace/db.ts", "web/workspace/api.ts", "web/latex/save.ts",
+    "web/stall-fetch.js", "web/notebook/runner-worker.js", "web/runner/index.html"]) {
     const o = classify([f], "", { CI_PR_LIGHT: "true" });
     assert.deepEqual([o.pr_light, o.full], ["false", "true"], f);
     assert.deepEqual(o, classify([f]), `${f}: as without light`);
@@ -1191,6 +1225,14 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   // (and beside other files too; a path outside every family stays light)
   assert.equal(classify(["src/compile.ts", "web/cloud/fleet/attest-keys.ts"], "", { CI_PR_LIGHT: "true" }).full, "true");
   assert.equal(classify(["web/cloud/fleetwood.ts"], "", { CI_PR_LIGHT: "true" }).pr_light, "true");
+  // (#5928's pull request: the fetch broker's sources and their two retry tests select web-sync, light or not)
+  for (const env of [{ CI_PR_LIGHT: "true" }, { CI_PR_LIGHT: "false" }]) {
+    const o = classify(["web/notebook/runner-worker.js", "web/stall-fetch.js", "web/test-stall-fetch-retry.mjs", "web/test-runner-chunk-retry.mjs"], "", env);
+    assert.deepEqual([o.full, o.web], ["true", "true"], JSON.stringify(env));
+  }
+  // (the broker's other files stay light: the interpreter's side has suites of its own outside the full tier)
+  for (const f of ["web/broker-fetch.ts", "web/stall-fetch.md", "web/notebook/runner-worker.test.js"])
+    assert.equal(classify([f], "", { CI_PR_LIGHT: "true" }).pr_light, "true", f);
   for (const f of ["web/cocalc-notes.ts", "web/cocalc-entry.ts", "web/cocalc-entry-workers/a.mjs", "web/test-cocalc.mjs"])
     assert.equal(classify([f], "", { CI_PR_LIGHT: "true" }).pr_light, "true", f);
   // (the LaTeX group's inputs are full-tier paths for its size caps only: light keeps web-artifacts for them, #1702)
@@ -1256,4 +1298,61 @@ test("node-tests passes the full-tier selection to the scipy long ratchet", () =
   assert.ok(job, "node-tests job exists");
   const step = job.split("- name: Node tests,")[1]?.split(/\n      - /)[0];
   assert.match(step ?? "", /^          SAGEBRUSH_FULL_TIER: \$\{\{ needs\.changes\.outputs\.full \}\}$/m);
+});
+
+// The path-aware plan, shadow only (Dec 10 2026): a pull request whose every path is mapped gets its exact jobs; one
+// unmapped path keeps today's selection; nothing else in the outputs changes with it.
+test("shadow plan: mapped paths give their jobs plus the gates; an unmapped path keeps today's selection", () => {
+  const plan = (files: string[], env: Record<string, string> = {}) => JSON.parse(classify(files, "", env).shadow_plan);
+  const m = plan(["lib/_matlab_numeric.py", "lib/numpy/core.py"]);
+  assert.equal(m.mapped, true);
+  assert.deepEqual(m.rules, ["matlab", "numpy"]);
+  assert.deepEqual(m.would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "size-base", "size-gate"]);
+  // (each rule alone, exactly, so a rule that loses a job fails here (Codex on #10082))
+  assert.deepEqual(plan(["lib/numpy/core.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "node-tests", "size-base", "size-gate"]);
+  assert.deepEqual(plan(["lib/_matlab_numeric.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "size-base", "size-gate"]);
+  assert.deepEqual(plan(["web/latex/x.ts"]).would_run, ["census", "changes", "checks", "ci", "size-base", "size-gate", "web-artifacts", "web-browser"]);
+  // (a changed WebKit suite keeps webkit (Codex on #10082))
+  assert.ok(plan(["web/latex/test-latex-webkit-wrap.mjs"]).would_run.includes("webkit"));
+  assert.ok(!plan(["web/latex/x.ts"]).would_run.includes("webkit"));
+  assert.ok(m.would_skip.includes("web-browser") && m.would_skip.includes("engine-rust") && !m.would_skip.includes("node-tests"));
+  const l = plan(["web/latex/x.ts", "articles/latex/a.md", "bench/latex/run.mjs"]);
+  assert.deepEqual(l.rules, ["latex"]);
+  assert.ok(l.would_run.includes("web-browser") && l.would_run.includes("web-artifacts") && !l.would_run.includes("node-tests"));
+  assert.deepEqual(plan(["lib/_sage_matrix.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "node-tests", "size-base", "size-gate"]);
+  const u = plan(["lib/_matlab.py", "README.md"]);
+  assert.equal(u.mapped, false);
+  assert.equal(u.would_run, "all");
+  assert.deepEqual(u.unmapped, ["README.md"]);
+  assert.equal(plan(["lib/_matlab.py"], { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).mapped, false, "only a pull request gets a plan");
+});
+
+test("shadow plan: shadow only, today's selection is still output beside it", () => {
+  const files = ["lib/_matlab_numeric.py"];
+  const withPlan = classify(files);
+  const { shadow_plan, ...rest } = withPlan;
+  assert.ok(shadow_plan);
+  // (the same selection as the classification without the plan key: its suites are today's)
+  assert.equal(rest.node_tests, "true");
+  assert.equal(rest.census, "true");
+});
+
+test("shadow plan: ci.yml logs it in the changes job, for pull requests, through env (no expression in the script)", () => {
+  const yml = readFileSync(join(__dirname, "..", "..", ".github", "workflows", "ci.yml"), "utf8");
+  assert.match(yml, /- name: the path-aware plan, shadow only[^\n]*\n\s+if: github\.event_name == 'pull_request'\n\s+env:\n\s+SHADOW_PLAN: \$\{\{ steps\.paths\.outputs\.shadow_plan \}\}\n(?:\s+#[^\n]*\n)*\s+continue-on-error: true\n\s+run: echo "shadow_plan \$SHADOW_PLAN" \| tee -a "\$GITHUB_STEP_SUMMARY" \|\| true$/m);
+  // (every job the plan names, run or skip, is a ci.yml job: a renamed job can't silently drop out of the plan)
+  const jobs = new Set([...yml.split("\njobs:\n")[1].matchAll(/^ {2}([a-z0-9-]+):$/gm)].map((m) => m[1]));
+  const src = readFileSync(join(__dirname, "..", "..", "scripts", "ci-paths.mjs"), "utf8");
+  const named = [...src.slice(src.indexOf("export const SHADOW_ALWAYS"), src.indexOf("export function shadowPlan")).matchAll(/"([a-z0-9-]+)"/g)].map((m) => m[1]);
+  const ruleNames = new Set(["matlab", "numpy", "sage", "latex", "latex-webkit"]);
+  const jobNames = named.filter((n) => !ruleNames.has(n));
+  assert.ok(jobNames.length > 30);
+  for (const j of jobNames) assert.ok(jobs.has(j), `${j} is not a ci.yml job`);
+  // (and the other way: every ci.yml job a pull request can run is in the plan, run or skip, so none is silently
+  //  omitted, as "ci" was (Codex on #10082); the rest run only on master, a dispatch, the schedule or the long tier)
+  const notOnPr = new Set(["newest-publish", "wasm-publish", "newest-pins", "wasm-pins", "newest-stamp", "core-api-stamp", "core-api-surface",
+    "nightly-red", "export-controls", "lookalike-controls"]);
+  const plan = JSON.parse(classify(["lib/numpy/core.py"]).shadow_plan);
+  const covered = new Set([...plan.would_run, ...plan.would_skip]);
+  for (const j of jobs) if (!notOnPr.has(j)) assert.ok(covered.has(j), `${j} is in neither would_run nor would_skip`);
 });

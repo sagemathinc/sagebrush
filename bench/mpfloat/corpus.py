@@ -23,8 +23,12 @@ try:
     from sagebrush.sage import QQ, Integer, RealField
     SIDE = "sagebrush"
 except ImportError:
-    from sage.all import QQ, Integer, RealField
-    SIDE = "sage"
+    try:
+        from sage.all import QQ, Integer, RealField
+        SIDE = "sage"
+    except ImportError:  # (no field: enough for keys(), which compare.py imports this file for)
+        from fractions import Fraction as QQ
+        Integer = RealField = SIDE = None
 
 PRECS = [53, 64, 113, 128, 256, 1000]
 MODES = ["RNDN", "RNDZ", "RNDU", "RNDD", "RNDA"]
@@ -91,7 +95,10 @@ def operands(p, rng):
 def fit(q, p):
     """q cut to its leading p bits (truncated toward zero), so the field holds
     it exactly: a dyadic rational num / 2^k."""
-    num, den = q.numerator(), q.denominator()
+    if callable(q.numerator):
+        num, den = q.numerator(), q.denominator()
+    else:  # (a Python Fraction, without a field: see keys())
+        num, den = q.numerator, q.denominator
     sign = -1 if num < 0 else 1
     num = abs(num)
     extra = int(num).bit_length() - p
@@ -169,8 +176,22 @@ def run(op, R, x, y):
         return "error:" + type(e).__name__
 
 
+SEED = 20261208
+
+
+def keys():
+    """Every (prec, rnd, case, op) of a complete run, in the order main() writes
+    them. The cases' names don't depend on the field, so this runs without one:
+    compare.py checks that each run covers exactly these."""
+    rng = random.Random(SEED)
+    return [(p, mode, name, op) for p in PRECS for cases in [operands(p, rng)]
+            for mode in MODES for name, _, _, ops in cases for op in ops]
+
+
 def main():
-    rng = random.Random(20261208)
+    if RealField is None:
+        sys.exit("corpus.py runs in Sagebrush's Python package or in sage -python")
+    rng = random.Random(SEED)
     n = 0
     for p in PRECS:
         cases = operands(p, rng)

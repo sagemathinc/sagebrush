@@ -298,6 +298,14 @@ export function createNotebook(root, opts = {}) {
   let execCount = 0;
   const listeners = {};
   const emit = (event, ...args) => { for (const f of listeners[event] ?? []) f(...args); };
+  // (cells queued or running: "running" true as the first of them starts, per cell, and false as each settles; a
+  //  run's outputs are about to change the document, so a store that reloads changes from elsewhere waits on them;
+  //  counted once per cell, as an interact's rerun shown on a cell can be followed by the cell's own run before it settles)
+  //  Each event names the store whose document the cell is in (the one attached when its run began), so a page that
+  //  switches documents counts each run against its own document, even when it ends while another one is shown.
+  const runsUnderWay = new Map();
+  const runBegan = (cell) => { if (!runsUnderWay.has(cell)) { runsUnderWay.set(cell, store); emit("running", true, store); } };
+  const runOver = (cell) => { if (runsUnderWay.has(cell)) { const owner = runsUnderWay.get(cell); runsUnderWay.delete(cell); emit("running", false, owner); } };
   const isSage = () => mode === "sage";
   const isMagma = () => mode === "magma";
   const isMatlab = () => mode === "matlab";
@@ -468,12 +476,12 @@ export function createNotebook(root, opts = {}) {
   // HTML output (IPython.display.HTML, tables): the restricted HTML of
   // web/safe-html.ts (formatting only, nothing that runs), no images from
   // other sites
-  function appendHtml(box, b) {
+  function appendHtml(box, b, safe = null) {
     // (sanitized here as a string, never put in this DOM, with this document's pixels; the shell sanitizes it again)
-    if (drawingHost) return appendHostOutput(box, b, "html", safeHtml(b["text/html"], { remote: false, pixels }));
+    if (drawingHost) return appendHostOutput(box, b, "html", safe ?? safeHtml(b["text/html"], { remote: false, pixels }));
     const el = h("div", "html-out");
     el.sbBundle = { ...b };
-    el.innerHTML = safeHtml(b["text/html"], { remote: false, pixels });
+    el.innerHTML = safe ?? safeHtml(b["text/html"], { remote: false, pixels });
     box.appendChild(el);
   }
   // A picture past the document's pixels: says why, and shows it when asked.
@@ -565,9 +573,22 @@ export function createNotebook(root, opts = {}) {
       if (result) el.sbResult = true;
     }
   }
+  function showsSomething(html) {
+    const t = document.createElement("template");
+    t.innerHTML = html;
+    return !!t.content.textContent.trim() || !!t.content.querySelector("img, svg, video, audio, canvas, picture");
+  }
   function drawDisplay(box, b, md) {
     if (b["text/latex"] && b["application/vnd.sagebrush.typeset"]) return appendLatex(box, b);
-    if (typeof b["text/markdown"] === "string" && !b["image/svg+xml"] && !b["image/png"] && !b["image/jpeg"] && !b["image/webp"]) return appendMarkdown(box, b);
+    // (HTML before Markdown, as Jupyter orders them: a table whose Markdown can't hold a cell's text, a | in it say,
+    //  shows from its HTML; an empty one, R's 0 x 0 frame's say, isn't drawn: its text is)
+    if (b["text/markdown"] && typeof b["text/markdown"] === "string" && !b["image/svg+xml"] && !b["image/png"] && !b["image/jpeg"] && !b["image/webp"]) {
+      // (the HTML only when, made safe, it still shows something: MathML, say, which the safe subset drops, leaves
+      //  the Markdown to be shown)
+      const safe = typeof b["text/html"] === "string" && b["text/html"] ? safeHtml(b["text/html"], { remote: false, pixels }) : "";
+      if (safe && showsSomething(safe)) return appendHtml(box, b, safe);
+      return appendMarkdown(box, b);
+    }
     const fig = h("figure", "plot");
     if (b[PLOTLY] !== undefined) {
       const figure = figureJSON(b[PLOTLY]);
@@ -649,7 +670,7 @@ export function createNotebook(root, opts = {}) {
         fig.appendChild(bigPicture(why, show, `data:${raster[0]};base64,${raster[1]}`));
       }
     }
-    else if (typeof b["text/html"] === "string" && !b["application/json"]) return appendHtml(box, b);
+    else if (b["text/html"] && typeof b["text/html"] === "string" && !b["application/json"]) return appendHtml(box, b);
     else {
       // nothing to draw: shown as text (JSON pretty-printed), and the whole
       // bundle kept for saving (an application/json result was saved as its
@@ -894,6 +915,9 @@ export function createNotebook(root, opts = {}) {
   }
   // (a remote kernel runs only in the reactive notebook: there is nothing to check a run against otherwise)
   const REMOTE_NEEDS_REACTIVE = "(a remote kernel runs cells only in the reactive notebook)\n";
+  // (how a run ended, as the reactive notebook's scheduler says it (its outcome): kept with the interpreter, not the
+  // cell shown, so the notebook switched away from and back, or a run that ended meanwhile, still says so)
+  const ending = (info) => (info?.interrupted ? "stopped" : info?.error ? "exception" : "ok");
   function bindKernel(k) {
     kernel = k;
     if (!k) return;
@@ -902,11 +926,13 @@ export function createNotebook(root, opts = {}) {
     k.targetSink = (target) => areaSink(interactBox(target), undefined, k);
     k.execCount ??= 0;
     k.ran ??= new Set(); // the cells whose output this interpreter computed
+    k.ended ??= new Map(); // and how each one's last run in it ended (graph()'s state outside the reactive notebook)
     if (!k.__sbnbBound) {
       k.__sbnbBound = true;
       k.on("restart", () => {
         k.execCount = 0;
         k.ran = new Set();
+        k.ended = new Map();
         // (what a run kept while its notebook wasn't shown is that interpreter's: gone with it, never shown as fresh)
         k.parked?.clear();
         k.reactive?.restarted();
@@ -1058,6 +1084,7 @@ export function createNotebook(root, opts = {}) {
       it.cell = own;
       own.interactRun = it;
       own.el.classList.add("queued");
+      runBegan(own);
       armStop(own);
     }
     let swap = 0;
@@ -1129,6 +1156,7 @@ export function createNotebook(root, opts = {}) {
     clearInterval(cell.timer);
     disarmStop(cell);
     cell.el.classList.remove("queued", "running");
+    runOver(cell);
     // (an input() field still waiting: its run ended, by a Stop or a restart)
     for (const row of cell.out.querySelectorAll(".stdin")) row.remove();
   }
@@ -1317,6 +1345,9 @@ export function createNotebook(root, opts = {}) {
     if (!code.trim() && !reactive() && !viaWave) {
       clear();
       cell.n.textContent = "[ ]";
+      // (its output now none this interpreter computed: graph()'s "not run", as its prompt says)
+      kernel?.ran?.delete(cell.id);
+      kernel?.ended?.delete(cell.id);
       return Promise.resolve({ ok: true, ms: 0 });
     }
     if (!kernel) {
@@ -1330,6 +1361,7 @@ export function createNotebook(root, opts = {}) {
       cell.el.classList.remove("running");
     }
     cell.el.classList.add("queued");
+    runBegan(cell);
     cell.n.textContent = "[*]";
     armStop(cell);
     let failed = false;
@@ -1378,6 +1410,7 @@ export function createNotebook(root, opts = {}) {
             settle(cell);
             const n = ++k.execCount;
             k.ran?.add(cell.id);
+            k.ended?.set(cell.id, ending(info));
             (k.parked ??= new Map()).set(cell.id, { nodes: [...cell.out.childNodes], n, ms, interrupted: !!info?.interrupted, host: !!k?.remote });
             return resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
           }
@@ -1392,6 +1425,7 @@ export function createNotebook(root, opts = {}) {
         }
         cell.n.textContent = `[${kernel ? ++kernel.execCount : ++execCount}]`;
         kernel?.ran?.add(cell.id);
+        kernel?.ended?.set(cell.id, ending(info));
         if (reactive()) refreshSkipped();
         if (!info?.interrupted) rememberTime(cell, ms);
         cell.time.textContent = `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`;
@@ -1574,6 +1608,7 @@ export function createNotebook(root, opts = {}) {
     if (st.state === "queued") {
       cls.remove("stale", "cancelled", "error");
       cls.add("queued");
+      runBegan(cell); // (queued by the reactive scheduler: its run's outputs are coming too)
       if (cell.n.textContent !== "[*]") cell.nBefore = cell.n.textContent;
       cell.n.textContent = "[*]";
       armStop(cell);
@@ -2083,6 +2118,7 @@ export function createNotebook(root, opts = {}) {
     if (trash.length > 50) trash.shift();
     if (comp?.cell === cell) closeCompleter();
     cell.el.remove();
+    runOver(cell); // (a deleted cell's run, queued or under way, no longer counts)
     if (active === cell) activate(null);
     if (!cells().length) addCell("", null, true);
     else if (command) select(next);
@@ -3152,6 +3188,7 @@ export function createNotebook(root, opts = {}) {
       if (keep) { dirty = true; continue; }
       if (active === c) activate(null);
       c.el.remove();
+      runOver(c); // (a cell gone with its run queued or under way: that run no longer counts)
     }
     // kept cells go back after the cell they followed here
     for (const c of mine.values()) {
@@ -3183,6 +3220,13 @@ export function createNotebook(root, opts = {}) {
     applyRemote(doc, false); // a revert replaces the local text too
     lastJson = null;
     Promise.resolve().then(flush); // after applyRemote's own microtask
+  }
+  // The store's own document, replacing what's here ("Reload (discard my changes)" after a change on disk): applied as
+  // a revert, and taken as the synced base, so a later change from elsewhere merges against it, never against what
+  // was discarded. Nothing to save: it is the store's document.
+  function adopt(doc) {
+    applyRemote(doc, false);
+    setSynced(doc.rev, doc.cells, doc.mode ?? mode);
   }
   // Set a cell's text, keeping the caret where it was if it is being edited.
   function setInput(cell, text) {
@@ -3244,6 +3288,7 @@ export function createNotebook(root, opts = {}) {
       if (!cell) continue;
       if (active === cell) activate(null);
       cell.el.remove();
+      runOver(cell);
       if (cell.type === "code") removed.push(id);
     }
     if (!cells().length) addCell("");
@@ -3262,8 +3307,12 @@ export function createNotebook(root, opts = {}) {
       const a = r?.graph.analysis(c.id);
       const cls = c.el.classList;
       // (how its last run ended, from the scheduler: raised, interrupted, waiting)
-      const end = r?.outcome.get(c.id);
-      const state = cls.contains("running") ? "running" : cls.contains("queued") ? "queued" : cls.contains("error") ? "error" : end === "cancelled" || cls.contains("cancelled") ? "cancelled" : cls.contains("stale") ? "stale" : end === "exception" ? "failed" : end === "stopped" ? "interrupted" : r && r.submitted(c.id) === undefined ? "not run" : "ok";
+      // (without a scheduler (R, the reactive notebook off, no kernel): the interpreter's record, the cells whose output
+      // it computed, and how the cell's last run in it ended; not the prompt, which a loaded output's count also fills)
+      const ran = !r && !!kernel?.ran?.has(c.id);
+      const end = r ? r.outcome.get(c.id) : ran ? kernel.ended?.get(c.id) : undefined;
+      const unrun = r ? r.submitted(c.id) === undefined : !ran;
+      const state = cls.contains("running") ? "running" : cls.contains("queued") ? "queued" : cls.contains("error") ? "error" : end === "cancelled" || cls.contains("cancelled") ? "cancelled" : cls.contains("stale") ? "stale" : end === "exception" ? "failed" : end === "stopped" ? "interrupted" : unrun ? "not run" : "ok";
       const written = (n) => (r ? r.written(n) : n);
       return {
         id: c.id, index: index(c), state, edited: cls.contains("edited"),
@@ -3465,7 +3514,7 @@ export function createNotebook(root, opts = {}) {
     warm,
     /** Measure every editor again now (after the notebook was hidden). */
     resize() { cellsEl.querySelectorAll(".ed textarea").forEach(autosize); },
-    load, snapshot, applyRemote, replace, flush, saved,
+    load, snapshot, applyRemote, replace, adopt, flush, saved,
     setMeta(patch) { meta = { ...meta, ...patch }; gateCfg = null; schedule(); },
     /** Count this document's pictures in `budget` (a board's: shared by its
      * pictures, notes and code, afresh for each document shown, image-size.ts). */

@@ -21,7 +21,7 @@ def index(a):
     if type(a) is int:
         return a  # (the common case first: no attribute lookups, which cost an exception each when missing)
     not_index = getattr(type(a), "_pyjs_not_an_index", None)
-    if isinstance(a, int) and not not_index:
+    if issubclass(type(a), int) and not not_index:  # (the real type, as CPython: never a.__class__)
         return int.__pos__(a)
     # (the special method as CPython's _PyObject_LookupSpecial: the raw
     # attribute of the type's MRO, bound by its own type's raw __get__, so
