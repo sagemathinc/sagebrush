@@ -113,6 +113,27 @@ export function shellWorkerPolicy(): string {
 // in WebKit, which refuses a blob: one there, a data:) inherits this policy.  It may run compiled Python (eval) and WebAssembly;
 // it has no network at all (the page fetches what it needs and hands it over),
 // no frames, no forms.
+// The fallback runtimes' page (web/fallback/index.html; prototype, Dec 11 2026): standard CPython (Pyodide) and GNU R
+// (webR) in a frame sandboxed with allow-scripts only (an opaque origin, by this policy's sandbox too). Its scripts only from the two pinned version
+// directories (and blob: URLs of bytes it has checked against pinned hashes), its own inline script by hash; it
+// connects only to those directories, and nothing else of the site is reachable from it.
+export const FALLBACK_SOURCES = Object.freeze(["https://cdn.jsdelivr.net/pyodide/v314.0.8/full/", "https://webr.r-wasm.org/v0.6.1/"]);
+export function fallbackPolicy(scriptHashes: string[] = []): string {
+  return [
+    "default-src 'none'",
+    ["script-src 'unsafe-eval' 'wasm-unsafe-eval' blob:", ...FALLBACK_SOURCES, ...scriptHashes].join(" "),
+    ["worker-src blob:", ...FALLBACK_SOURCES].join(" "),
+    ["connect-src", ...FALLBACK_SOURCES].join(" "),
+    "img-src blob: data:",
+    "base-uri 'none'",
+    "form-action 'none'",
+    // (the opaque origin by the policy itself, not only by the frame's attribute: opened by itself, or framed without
+    //  the attribute, it still never runs at the site's origin)
+    "sandbox allow-scripts",
+    "frame-ancestors 'self'",
+  ].join("; ");
+}
+
 export function runnerPolicy(scriptHashes: string[] = []): string {
   return [
     "default-src 'none'",
