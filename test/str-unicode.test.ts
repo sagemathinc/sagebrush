@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { slowSkip } from "./slow-tests";
+import { caseStats, mapCase } from "../src/runtime/str-unicode";
 
 test("str casing, predicates and repr match CPython's Unicode 16 behavior", () => {
   const name = "str_unicode_cases.py";
@@ -31,17 +32,32 @@ test("lowercasing, uppercasing and capitalizing a large string the host maps who
 });
 
 // (the third review: a string with a capital sigma was cased character by character, and with a large string held
-// alongside, the heap ran out; now the host maps it at once and only its sigmas are checked, in place. Its input four
-// times over, at 368 MiB: on Node 24 the host's way passes at 336 MiB and the character by character way needs 400.
-// Node 22's heap limit is not monotonic at these sizes, the base itself passing at 336 MiB, aborting at 352 and 368
-// and passing at 384, so no limit there tells the two apart)
-const node24 = Number(process.versions.node.split(".")[0]) >= 24;
-test("lowercasing and capitalizing a large string with a final sigma while another large string is held, under a small heap: CPython's result", { skip: !node24 && "Node 22's heap limit is not monotonic at these sizes" }, () => {
+// alongside, the heap ran out; now the host maps it at once and only its sigmas are checked, in place. The way it is
+// cased is asserted directly, by caseStats (#13212): a heap cap that tells the two ways apart sat 32 MiB above the
+// host's need on one Node 24.x and was crossed by the next one, so the cap below only guards against a crash)
+test("a string with a final sigma is lowercased and capitalized by the host at once, never character by character (the third review, #13212)", () => {
+  const before = caseStats.charLoopUnits;
+  for (const n of [1, 100, 70_000]) {
+    const s = "A\u03a3" + "\u4e00".repeat(n);
+    assert.equal(mapCase(s, "lower"), "a\u03c2" + "\u4e00".repeat(n), `lower, ${n}`);
+    assert.equal(mapCase(s, "capitalize"), "A\u03c2" + "\u4e00".repeat(n), `capitalize, ${n}`);
+    // (a sigma inside a word, then a final one: each mended in place by the host's way too)
+    assert.equal(mapCase("\u03a3\u03a3A" + "\u4e00".repeat(n), "lower"), "\u03c3\u03c3a" + "\u4e00".repeat(n), `lower, a leading sigma, ${n}`);
+  }
+  // (capitalize's first character is title-cased on its own, one unit each of the three times; nothing else)
+  assert.equal(caseStats.charLoopUnits - before, 3, "only capitalize's first characters were cased character by character");
+  // (the control: swapcase has no host way, so its whole string counts)
+  mapCase("A\u03a3\u4e00", "swapcase");
+  assert.equal(caseStats.charLoopUnits - before, 6, "the control counts its 3 units");
+});
+
+test("lowercasing and capitalizing a large string with a final sigma while another large string is held: CPython's result", () => {
   const held = 'retained = "y" * 180_000_000\ncheck = hash(retained)\n', text = '"A\\u03a3" + "\\u4e00" * 48_000_000';
   const show = "print(len(out), ord(out[0]), ord(out[1]), ord(out[-1]), len(retained), check == hash(retained))\nprint(\"continued\")";
   for (const [call, want] of [[`(${text}).lower()`, "48000002 97 962"], [`getattr(${text}, "capitalize")()`, "48000002 65 962"]]) {
     const code = `${held}out = ${call}\n${show}`;
-    const got = execFileSync(process.execPath, ["--max-old-space-size=368", join(__dirname, "..", "src", "cli.js"), "-c", code], { encoding: "utf8", timeout: 120000 });
+    // (a crash guard, not the test: far above either way's need on any Node 24.x)
+    const got = execFileSync(process.execPath, ["--max-old-space-size=1024", join(__dirname, "..", "src", "cli.js"), "-c", code], { encoding: "utf8", timeout: 120000 });
     assert.equal(got, `${want} 19968 180000000 True\ncontinued\n`, call);
   }
 });
