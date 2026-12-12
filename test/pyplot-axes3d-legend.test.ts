@@ -108,3 +108,59 @@ test("a wireframe's legend handle reads back '--' whatever its style, solid too,
   ].join("\n"));
   assert.equal(out, "Line2D -- --\n".repeat(7) + "False\n['--', '--']\n['--', '--']\n['--', '--']\n['--', '-'] -\n");
 });
+
+test("a 3-D legend of a wireframe with no color or no width raises matplotlib's IndexError; color='none' is no colors; an unlabelled one left out of the legend raises none (#5653)", () => {
+  // (matplotlib 3.11.1's LineCollection handler reads the first width and the first color: colors=[], linewidths=[]
+  // and color='none' (to_rgba_array('none') is empty, in any case) leave none, and ax.legend() raises IndexError)
+  const out = run([
+    "import numpy as np, matplotlib.pyplot as plt",
+    "X, Y = np.meshgrid([0, 1], [0, 1])",
+    "for style in ({'colors': []}, {'linewidths': []}, {'color': 'none'}, {'color': 'None'}, {'colors': np.zeros((0, 4))}):",
+    "    plt.close('all'); ax = plt.figure().add_subplot(projection='3d'); w = ax.plot_wireframe(X, Y, X + Y, label='w', **style)",
+    "    try: ax.legend(); print('no error')",
+    "    except IndexError: print('IndexError', w.get_color().shape, len(w.get_linewidth()))",
+    // (set_color('none') and set_linewidth([]) the same; a legend of explicit handles and a figure's legend too)
+    "plt.close('all'); ax = plt.figure().add_subplot(projection='3d'); w = ax.plot_wireframe(X, Y, X + Y, label='w')",
+    "w.set_color('none'); print(w.get_color().shape)",
+    "for f in (lambda: ax.legend(handles=[w]), lambda: ax.figure.legend()):",
+    "    try: f(); print('no error')",
+    "    except IndexError: print('IndexError')",
+    "w.set_color('red'); w.set_linewidth([])",
+    "try: ax.legend(); print('no error')",
+    "except IndexError: print('IndexError')",
+    // (unlabelled, it isn't in the legend: no error, the surface's entry alone; legend(labels) takes it first, and raises)
+    "plt.close('all'); ax = plt.figure().add_subplot(projection='3d'); ax.plot_wireframe(X, Y, X + Y, colors=[]); ax.plot_surface(X, Y, X + Y, label='s')",
+    "print([t.get_text() for t in ax.legend().get_texts()])",
+    "try: ax.legend(['a', 'b']); print('no error')",
+    "except IndexError: print('IndexError')",
+  ].join("\n"));
+  assert.equal(out, "IndexError (0, 4) 1\nIndexError (1, 4) 0\nIndexError (0, 4) 1\nIndexError (0, 4) 1\nIndexError (0, 4) 1\n(0, 4)\nIndexError\nIndexError\nIndexError\n['s']\nIndexError\n");
+});
+
+test("a 3-D wireframe's width reset, its style keywords in matplotlib's order, '_nolegend_' left out of a legend of labels, legend()'s own argument errors first, an explicit None label shown (Codex on #8570)", () => {
+  // (matplotlib 3.11.1: set_linewidth(None) resets the width (lines.linewidth, 1.5); linewidths= is set first and
+  // linewidth= over it, colors= and color= the last given; legend(['a']) skips a '_nolegend_' artist and labels the
+  // surface; a bad bbox_to_anchor or fontsize raises its TypeError or ValueError before the handler's IndexError;
+  // handles=[w], labels=[None] draws an entry 'None', and so raises)
+  const out = run([
+    "import numpy as np, matplotlib.pyplot as plt",
+    "X, Y = np.meshgrid([0, 1], [0, 1]); Z = X + Y",
+    "def new():",
+    "    plt.close('all'); return plt.figure().add_subplot(projection='3d')",
+    "def tryit(f):",
+    "    try: return f()",
+    "    except Exception as e: return type(e).__name__",
+    "ax = new(); w = ax.plot_wireframe(X, Y, Z, label='w'); w.set_linewidth(None); ax.plot_surface(X, Y, Z, label='s')",
+    "print(w.get_linewidth(), [t.get_text() for t in ax.legend().get_texts()], ax.legend().legend_handles[0].get_linewidth())",
+    "for kw in (dict(colors=[], color='red'), dict(linewidths=[], linewidth=2), dict(linewidth=2, linewidths=[])):",
+    "    ax = new(); ax.plot_wireframe(X, Y, Z, label='w', **kw)",
+    "    print(tryit(lambda: (lambda h: (h.get_color().tolist(), h.get_linewidth()))(ax.legend().legend_handles[0])))",
+    "ax = new(); ax.plot_wireframe(X, Y, Z, colors=[], label='_nolegend_'); ax.plot_surface(X, Y, Z, label='s')",
+    "print(tryit(lambda: [(type(h).__name__, t.get_text()) for h, t in zip(*(lambda L: (L.legend_handles, L.get_texts()))(ax.legend(['a'])))]))",
+    "print(tryit(lambda: [t.get_text() for t in ax.figure.legend(['a']).get_texts()]))",
+    "ax = new(); w = ax.plot_wireframe(X, Y, Z, colors=[], label='w')",
+    "print(tryit(lambda: ax.legend(bbox_to_anchor=(0,))), tryit(lambda: ax.legend(fontsize='invalid')), tryit(lambda: ax.legend()))",
+    "w.set_label(None); print(tryit(lambda: ax.legend(handles=[w], labels=[None])))",
+  ].join("\n"));
+  assert.equal(out, "[1.5] ['w', 's'] 1.5\n([1.0, 0.0, 0.0, 1.0], 1.5)\n([0.12156862745098039, 0.4666666666666667, 0.7058823529411765, 1.0], 2.0)\n([0.12156862745098039, 0.4666666666666667, 0.7058823529411765, 1.0], 2.0)\n[('Rectangle', 'a')]\n['a']\nTypeError ValueError IndexError\nIndexError\n");
+});

@@ -529,8 +529,9 @@ class Axes3D(Axes):
     # plotting
     def _legend_handles(self):
         """The artists a legend can show, as Matplotlib's 3-D Axes: each surface (a patch of its first face color)
-        and wireframe (a line), in the order they were added; [(primitive, label)], the label None for none."""
-        return [(art._prim, art.get_label() or None) for art in self._art3d]
+        and wireframe (a line), in the order they were added, but those labelled '_nolegend_' (which a legend of
+        labels alone skips too, as Matplotlib's); [(primitive, label)], the label None for none."""
+        return [(art._prim, art.get_label() or None) for art in self._art3d if art.get_label() != "_nolegend_"]
 
     def _add3d(self, art):
         art.axes = self
