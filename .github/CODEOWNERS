@@ -8,6 +8,8 @@
 # migrations need no per-file review; the deploy's drift gate still stops on both for a person.)
 /.github/CODEOWNERS                    @williamstein
 /.github/workflows/cloud-*.yml         @williamstein
+# (.node-version: the Node every workflow's setup-node takes, the release and deploy jobs' included; issue 13213)
+/.node-version                         @williamstein
 /web/cloud/deploy/                     @williamstein
 /web/cloud/auto-dev/                   @williamstein
 /web/cloud/keys/**                     @williamstein
