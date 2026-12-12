@@ -1798,6 +1798,18 @@ function hashTupleExact(a: any[]): bigint {
   if (acc === M64) return 1546275796n;
   return BigInt.asIntN(64, acc);
 }
+// CPython's slice_hash (3.12+): tuplehash's lanes over (start, stop, step), without its length term
+export function hashSliceOf(a: any[]): any {
+  const P1 = 11400714785074694791n, P2 = 14029467366897019727n, P5 = 2870177450012600261n;
+  let acc = P5;
+  for (const v of a) {
+    acc = (acc + hashLane(v) * P2) & M64;
+    acc = ((acc << 31n) | (acc >> 33n)) & M64;
+    acc = (acc * P1) & M64;
+  }
+  if (acc === M64) return 1546275796;
+  return normBig(BigInt.asIntN(64, acc));
+}
 // CPython's frozenset_hash on 64-bit lanes: each element's hash shuffled and xored (order-free), then the size
 // factored in and the bits dispersed
 function hashFrozensetExact(x: PySet): bigint {
@@ -2689,17 +2701,21 @@ export function sliceIndex(v: any, dflt: number): number {
 
 // (a concrete container's slice: start, stop and step clamped, as
 // PySlice_Unpack and PySlice_AdjustIndices do)
-export function sliceAdjust(s: PySlice, len: number): [number, number, number] {
+// (len: the sequence's length, or a function giving it, read after the slice's start, stop and step are converted,
+// as CPython's PySlice_Unpack then PySlice_AdjustIndices: an __index__ that changes the sequence is seen)
+export function sliceAdjust(s: PySlice, len: number | (() => number)): [number, number, number] {
   const step = s.step === null ? 1 : sliceIndex(s.step, 1);
   if (step === 0) raise(T.ValueError, "slice step cannot be zero");
-  const lo = step < 0 ? -1 : 0, hi = step < 0 ? len - 1 : len;
-  const fix = (v: any, dflt: number) => {
-    if (v === null) return dflt;
-    const n = sliceIndex(v, dflt);
-    if (n < 0) return Math.max(n + len, lo);
+  const rs = s.start === null ? null : sliceIndex(s.start, 0);
+  const re = s.stop === null ? null : sliceIndex(s.stop, 0);
+  const n0 = typeof len === "function" ? len() : len;
+  const lo = step < 0 ? -1 : 0, hi = step < 0 ? n0 - 1 : n0;
+  const fix = (n: number | null, dflt: number) => {
+    if (n === null) return dflt;
+    if (n < 0) return Math.max(n + n0, lo);
     return Math.min(n, hi);
   };
-  return [fix(s.start, step < 0 ? hi : lo), fix(s.stop, step < 0 ? lo : hi), step];
+  return [fix(rs, step < 0 ? hi : lo), fix(re, step < 0 ? lo : hi), step];
 }
 
 // The exact (start, stop, step) of slice.indices(len) and of a range's
@@ -2723,7 +2739,7 @@ export function sliceLongIndices(s: PySlice, len: bigint): [bigint, bigint, bigi
   return [fix(s.start, step < 0n ? hi : lo), fix(s.stop, step < 0n ? lo : hi), step];
 }
 
-export function sliceIndices(s: PySlice, len: number): [number, number, number] {
+export function sliceIndices(s: PySlice, len: number | (() => number)): [number, number, number] {
   const [start, stop, step] = sliceAdjust(s, len);
   let n = 0;
   if (step > 0 ? start < stop : start > stop) n = Math.floor((stop - start - (step > 0 ? 1 : -1)) / step) + 1;
@@ -2784,7 +2800,7 @@ export function arrGet(o: any[], k: any): any {
   {
     if (typeof k === "number" && k >= 0 && k < o.length && isInt(k)) return o[k];
     if (k instanceof PySlice) {
-      const [start, step, n] = sliceIndices(k, o.length);
+      const [start, step, n] = sliceIndices(k, () => o.length);
       const r = new Array(n);
       for (let i = 0, j = start; i < n; i++, j += step) r[i] = o[j];
       return (o as any).$t === true ? tuple(r) : r;
@@ -2860,7 +2876,7 @@ function getitemSlow(o: any, k: any): any {
     const p = SP.pairs(o);
     if (p !== null) return strGetitemPairs(o, p, k);
     if (k instanceof PySlice) {
-      const [start, step, n] = sliceIndices(k, o.length);
+      const [start, step, n] = sliceIndices(k, () => o.length);
       if (step === 1) return o.slice(start, start + n);
       let r = "";
       for (let i = 0, j = start; i < n; i++, j += step) r += o[j];
@@ -2968,7 +2984,7 @@ export function setitem(o: any, k: any, v: any): void {
 
 function setSlice(o: any[], k: PySlice, v: any) {
   const items = toArray(v);
-  const [start, step, n] = sliceIndices(k, o.length);
+  const [start, step, n] = sliceIndices(k, () => o.length);
   if (step === 1) {
     o.splice(start, n, ...items);
     return;
@@ -2989,7 +3005,7 @@ export function delitem(o: any, k: any): void {
     f(o, k);
     return;
   }
-  raise(T.TypeError, `'${typeName(o)}' object doesn't support item deletion`);
+  raise(T.TypeError, `'${typeName(o)}' object does not support item deletion`);
 }
 // del b[k] of a bytearray, an index or a slice (CPython's bytearray_ass_subscript with no value): a deletion
 // re-sizes, so an export of the buffer refuses it (BufferError); deleting nothing doesn't
@@ -3041,7 +3057,7 @@ export function bytearrayDel(o: PyByteArray, k: any): void {
 export function arrDel(o: any[], k: any): void {
   {
     if (k instanceof PySlice) {
-      const [start, step, n] = sliceIndices(k, o.length);
+      const [start, step, n] = sliceIndices(k, () => o.length);
       if (step === 1) o.splice(start, n);
       else {
         const drop = new Set<number>();
