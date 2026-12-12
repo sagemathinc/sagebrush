@@ -1129,8 +1129,9 @@ const newLatexHere = ws && !file && latexOn(location.hostname) ? (folder = "/") 
   return url;
 }) : undefined;
 // (a code or text file: its own page on the notebook page, /?code=<fid> (1a, web/code/page.ts), left for as a .tex is)
-function openCode(e: Entry, tab: boolean): boolean {
-  if (langOf(e.path) === null || !e.fid) return false;
+// (anyText: any file, as plain text when its extension isn't a language the code page knows: the file panel's New ▸ File…)
+function openCode(e: Entry, tab: boolean, anyText = false): boolean {
+  if ((anyText ? e.kind !== "file" : langOf(e.path) === null) || !e.fid) return false;
   const url = codeUrl(e.fid);
   if (tab) window.open(url, "_blank", "noopener");
   else void leaveFor(url, nameOf(e.path));
@@ -1835,7 +1836,7 @@ if (ws) {
       ws,
       current: () => (local ? { kind: "board", ref: source.slice(6) } : undefined),
       open: openEntry,
-      openFile: (e: Entry, tab: boolean) => openTex(e, tab) || openCode(e, tab),
+      openFile: (e: Entry, tab: boolean, anyText?: boolean) => openTex(e, tab) || openCode(e, tab, anyText),
       ...(newLatexHere ? { newLatex: (folder: string) => void newLatexHere(folder) } : {}),
       // (From an example…: the board's own, as its File menu has it)
       fromExample: () => document.querySelector<HTMLElement>('[data-sbb="filemenu"] [data-sbb="examples"]:not([disabled])')?.click(),
