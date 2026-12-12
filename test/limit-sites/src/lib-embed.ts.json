@@ -4,7 +4,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "The CLI's embedded package blobs (src/lib-embed.ts): a blob's inflate is bounded (PACKAGE_BLOB_BYTES, 64 MiB), so a corrupt or oversized blob in the build fails closed (a RangeError at its first import) instead of exhausting memory. It bounds the build's own data, never a user's computation."
  },
  "src/lib-embed.ts :: decode :: const decode = (payload: string, maxBytes?: number): Record<string, string> => #0": {
@@ -12,7 +12,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "The CLI's embedded package blobs (src/lib-embed.ts): a blob's inflate is bounded (PACKAGE_BLOB_BYTES, 64 MiB), so a corrupt or oversized blob in the build fails closed (a RangeError at its first import) instead of exhausting memory. It bounds the build's own data, never a user's computation."
  },
  "src/lib-embed.ts :: installLazy :: function installLazy(lib: Record<string, string>, payload: string, names: string[], family?: string, counts = libEmbedStats.families, maxBytes?: number) { #0": {
@@ -20,7 +20,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "The CLI's embedded package blobs (src/lib-embed.ts): a blob's inflate is bounded (PACKAGE_BLOB_BYTES, 64 MiB), so a corrupt or oversized blob in the build fails closed (a RangeError at its first import) instead of exhausting memory. It bounds the build's own data, never a user's computation."
  },
  "src/lib-embed.ts :: load :: const files = decode(payload, maxBytes); #0": {
@@ -28,7 +28,7 @@
   "disposition": {
    "1": "shared"
   },
-  "owner": "python (@sagebrush-python)",
+  "owner": "python",
   "reason": "The CLI's embedded package blobs (src/lib-embed.ts): a blob's inflate is bounded (PACKAGE_BLOB_BYTES, 64 MiB), so a corrupt or oversized blob in the build fails closed (a RangeError at its first import) instead of exhausting memory. It bounds the build's own data, never a user's computation."
  }
 }
