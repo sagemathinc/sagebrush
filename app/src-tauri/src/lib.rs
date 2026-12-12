@@ -223,6 +223,33 @@ fn selftest_report(app: tauri::AppHandle, report: String, ok: bool) {
     app.exit(if ok { 0 } else { 1 });
 }
 
+/// The type a file of the app's is served with: the one Tauri's resolver gave it (tauri-utils MimeType::parse), except
+/// an XML document's.  That resolver knows XML only by a leading `<?xml`, and its table of extensions has no `xml` (nor
+/// `xhtml`, `rss`, ..., and is case-sensitive: `.SVG`), so anything else it can't place is "text/html": `<item/>` in
+/// bare.xml was served as a page, with the page's policy (#4117).  Such a file gets its XML type by its extension, and
+/// with it PageCsp::for_response's policy that runs nothing.  Only that fallback is corrected: a file whose `content`
+/// the resolver recognized as HTML (a doctype, `<html`, ...) stays "text/html", whatever its name (an HTML page named
+/// legacy.xhtml isn't well-formed XML, and as XML it wouldn't show at all).
+fn served_type(path: &str, guessed: &str, content: &[u8]) -> String {
+    use tauri::utils::mime_type::MimeType;
+    if !guessed.split(';').next().unwrap_or("").trim().eq_ignore_ascii_case("text/html") || MimeType::parse_with_fallback(content, path, MimeType::OctetStream) == "text/html" {
+        return guessed.to_string();
+    }
+    let ext = path.rsplit('/').next().unwrap_or("").rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    match ext.as_str() {
+        "xml" | "xsd" => "application/xml",
+        "xsl" | "xslt" => "application/xslt+xml",
+        "xhtml" | "xht" => "application/xhtml+xml",
+        "svg" => "image/svg+xml",
+        "rss" => "application/rss+xml",
+        "atom" => "application/atom+xml",
+        "rdf" => "application/rdf+xml",
+        "mml" | "mathml" => "application/mathml+xml",
+        _ => guessed,
+    }
+    .to_string()
+}
+
 /// The page's listener can't be had: no window, and the app says why and stops (a self-test, which has no one to
 /// read a dialog, prints it and exits 3 at once: no window was made, nothing is left to save).
 fn fail_closed(app: &tauri::AppHandle, why: String) {
@@ -325,10 +352,11 @@ fn serve_page(app: &tauri::AppHandle, listener: std::net::TcpListener, files: st
                 let _ = req.respond(resp);
                 continue;
             };
-            let mut headers = vec![("Content-Type", asset.mime_type.clone())];
+            let mime = served_type(&path, &asset.mime_type, &asset.bytes);
+            let mut headers = vec![("Content-Type", mime.clone())];
             // (every page its policy: the site's, with Tauri's IPC and the page's own inline scripts by hash, so a
             // script a sanitizer let slip into the page never runs; a worker's script has its own response, and policy)
-            if let Some(policy) = csp.for_response(&path, &asset.mime_type) {
+            if let Some(policy) = csp.for_response(&path, &mime) {
                 headers.push(("Content-Security-Policy", policy.to_string()));
             }
             headers.push(("Cache-Control", "no-cache".into()));
@@ -848,6 +876,51 @@ mod tests {
         for m in ["text/javascript", "application/wasm", "image/png", "text/css", "application/json", "font/woff2"] {
             assert_eq!(csp.for_response("/x", m), None, "{m}");
         }
+    }
+
+    #[test]
+    fn an_xml_document_tauri_took_for_html_is_served_as_xml_with_the_policy_that_runs_nothing() {
+        let csp = super::PageCsp::from_json(br#"{"*": "base", "index.html": "notebook"}"#);
+        // (#4117: Tauri's resolver gives "text/html" to XML without `<?xml`, and to any extension it doesn't know)
+        for (path, want) in [
+            ("/bare.xml", "application/xml"),
+            ("/a/B.XML", "application/xml"),
+            ("/s.xsd", "application/xml"),
+            ("/t.xsl", "application/xslt+xml"),
+            ("/t.xslt", "application/xslt+xml"),
+            ("/p.xhtml", "application/xhtml+xml"),
+            ("/p.xht", "application/xhtml+xml"),
+            ("/i.SVG", "image/svg+xml"),
+            ("/feed.rss", "application/rss+xml"),
+            ("/feed.atom", "application/atom+xml"),
+            ("/d.rdf", "application/rdf+xml"),
+            ("/m.mml", "application/mathml+xml"),
+            ("/m.mathml", "application/mathml+xml"),
+        ] {
+            for guessed in ["text/html", "text/html; charset=utf-8", "TEXT/HTML"] {
+                let mime = super::served_type(path, guessed, b"<item/>");
+                assert_eq!(mime, want, "{path} {guessed}");
+                assert_eq!(csp.for_response(path, &mime), Some(super::FALLBACK_PAGE_CSP), "{path} {guessed}");
+            }
+        }
+        // (a type Tauri did find is kept: a declared XML file's, an SVG's, a page's, anything else's)
+        for (path, guessed) in [("/decl.xml", "text/xml"), ("/i.svg", "image/svg+xml"), ("/x.xml", "application/octet-stream"), ("/f.xhtml", "application/xhtml+xml")] {
+            assert_eq!(super::served_type(path, guessed, b"<item/>"), guessed, "{path}");
+        }
+        // (a page, and a file with no XML extension, keep "text/html" and the page's policy)
+        for path in ["/", "/index.html", "/board/", "/x.xml/", "/notes.md", "/xml", "/a.xml.d/page"] {
+            assert_eq!(super::served_type(path, "text/html", b"<item/>"), "text/html", "{path}");
+        }
+        assert_eq!(csp.for_response("/", &super::served_type("/", "text/html", b"<!doctype html>")), Some("notebook"));
+        // (content Tauri recognized as HTML stays a page with the page's policy, whatever its extension: an HTML page
+        // named .xhtml isn't well-formed XML (`<br>`), and as XML it wouldn't show at all)
+        let page = b"<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"/><title>Example</title></head><body><p>One<br>Two</p></body></html>";
+        for path in ["/legacy.xhtml", "/legacy.XHT", "/legacy.xml"] {
+            let mime = super::served_type(path, "text/html", page);
+            assert_eq!(mime, "text/html", "{path}");
+            assert_eq!(csp.for_response(path, &mime), Some("base"), "{path}");
+        }
+        assert_eq!(super::served_type("/b.xml", "text/html", b"  <html>x</html>"), "text/html");
     }
 
     #[test]
