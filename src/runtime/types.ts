@@ -4887,6 +4887,18 @@ getset(object, "__dict__", (o) => {
             if (b === undefined) raise(T.TypeError, `argument should be integer or bytes-like object, not '${typeName(a)}'`);
             sub = latinOf(b);
           }
+          // (one byte looked for forward: searched in the receiver's bytes between start and end, not in a latin-1
+          // copy of all of it, so a scan of a large buffer a line at a time, as BufferedReader.readline's, is linear)
+          if (sub.length === 1 && (name === "find" || name === "index")) {
+            const n = self.n;
+            let a = O.sliceIndex(idx[0], 0), e = O.sliceIndex(idx[1], n);
+            if (a < 0) a = Math.max(0, a + n);
+            if (e < 0) e = Math.max(0, e + n);
+            e = Math.min(e, n);
+            const j = a < e ? self.a.subarray(a, e).indexOf(sub.charCodeAt(0)) : -1;
+            if (j < 0 && name === "index") raise(T.ValueError, "subsection not found");
+            return j < 0 ? -1 : j + a;
+          }
           if (name === "index" || name === "rindex") {
             const j = S.$dict.get(name === "index" ? "find" : "rfind")(latin(self), sub, ...idx);
             if (j < 0) raise(T.ValueError, "subsection not found");
