@@ -27,8 +27,12 @@ export function diskChangedDialog({ store, notebook, root, doc = globalThis.docu
   box.setAttribute?.("role", "alertdialog");
   const text = doc.createElement("p");
   const detail = doc.createElement("p");
+  // (a draft this browser couldn't keep, said on its own line until one is kept: a choice's failure in `detail` never
+  //  hides it, and it follows the store in every state, paused by a lapse too: #5475 and its Codex review)
+  const warn = doc.createElement("p");
   const buttons = doc.createElement("div");
-  box.append(text, detail, buttons);
+  box.append(text, detail, warn, buttons);
+  const sayDraft = () => { warn.textContent = store.draftProblem ?? ""; };
   let busy = false;
 
   const say = () => {
@@ -36,6 +40,7 @@ export function diskChangedDialog({ store, notebook, root, doc = globalThis.docu
     const p = store.problem ?? "";
     text.textContent = d?.missing ? MESSAGES.missing : /moved or restored/.test(p) ? MESSAGES.host : d && d.doc === null ? MESSAGES.unreadable : /again/.test(p) ? `${MESSAGES.changed} It changed again.` : MESSAGES.changed;
     detail.textContent = store.state === "held" ? "Saving is paused for this file until you choose." : "Your changes since then are kept until you choose.";
+    sayDraft();
     reload.disabled = !d || d.doc === null; // (never "reload" a file that isn't a notebook, or one that's gone)
     overwrite.disabled = !d || !!d.missing;
   };
@@ -51,7 +56,7 @@ export function diskChangedDialog({ store, notebook, root, doc = globalThis.docu
     return b;
   };
   let closed = false;
-  const close = () => { if (closed) return; closed = true; off(); box.remove(); onClose(); };
+  const close = () => { if (closed) return; closed = true; off(); offDraft(); box.remove(); onClose(); };
   const overwrite = button("Overwrite", async () => {
     // (a failed write leaves the question, and the dialog, with every choice: the button's catch says why)
     const r = await store.overwrite(notebook.snapshot());
@@ -77,6 +82,7 @@ export function diskChangedDialog({ store, notebook, root, doc = globalThis.docu
     if (state === "diskChanged" || state === "held") say();
     else if (!busy && (state === "clean" || state === "dirty" || state === "saving")) close();
   });
+  const offDraft = store.onDraftProblem?.(sayDraft) ?? (() => {});
   say();
   root.append(box);
   return { close, element: box };
