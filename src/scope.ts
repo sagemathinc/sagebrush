@@ -424,8 +424,10 @@ class Collector {
           for (const n of targetNames(g.target)) cs.iterVars.add(n);
           g.ifs.forEach((c) => this.expr(c));
         });
+        // (a dict comprehension's value before its key, as CPython's symtable visits them: a comprehension inside the
+        // value is met first, so its reads come before a binding inside the key)
+        if (e.value != null) this.expr(e.value);
         this.expr(e.elt);
-        this.expr(e.value);
         this.s = saved;
         return;
       }

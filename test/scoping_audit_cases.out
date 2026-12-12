@@ -27,5 +27,6 @@ nested reader [(42, 42, [0])]
 middle comprehension [(42, [(None, [0])])] [(42, [(42, [0])])]
 sibling comprehensions [([(42, 42)], [1])] [([None], [1])]
 later sibling read [([1], [2], None)] [({1}, {2}, None)] [({1: 1}, {2: 2}, None)]
+dict comprehension value before key {1: [(42, 42)]} [{1: (42, 42)}] [{0: ([(42, 42)], [1])}] {1: None}
 capture order ([['i', 'x']], {('i', 'x')}, {0: ['k', 'x']})
 shadowed [['i']]

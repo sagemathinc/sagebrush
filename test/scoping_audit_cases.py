@@ -202,6 +202,21 @@ def f_later_read_dict():
     x = 42
     return [({x: x for x in (1,)}, {j: j or x for j in (2,)}, locals().get('x')) for i in (0,)]
 print("later sibling read", f_later_read(), f_later_read_set(), f_later_read_dict())
+# (a dict comprehension's value is visited before its key, as CPython's symtable: a read inside the value keeps the
+# value a binding inside the key would isolate)
+def f_dict_value_reads():
+    x = 42
+    return {sum([x for x in (1,)]): [(x, locals().get('x')) for j in (2,)] for i in (0,)}
+def f_dict_key_binds():
+    x = 42
+    return [{[x for x in (1,)][0]: (x, locals().get('x')) for j in (0,)} for i in (0,)]
+def f_dict_both_in_value():
+    x = 42
+    return [{j: ([(x, locals().get('x')) for k in (0,)], [x for x in (1,)]) for j in (0,)} for i in (0,)]
+def f_dict_no_read():
+    x = 42
+    return {[x for x in (1,)][0]: locals().get('x') for j in (0,)}
+print("dict comprehension value before key", f_dict_value_reads(), f_dict_key_binds(), f_dict_both_in_value(), f_dict_no_read())
 def outer():
     x = 2
     def f():
