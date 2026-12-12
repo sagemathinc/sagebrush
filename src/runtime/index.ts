@@ -291,7 +291,7 @@ export function yieldFrom(x: any): any {
   if (Array.isArray(x) && (x as any).$cls === undefined) return x;
   const it = O.iter(x);
   if (it instanceof O.GenIter) return O.delegateTo(it.g);
-  const target = it instanceof O.ProtoIter ? it.o : it;
+  const target = it instanceof O.ProtoIter ? it.o : it instanceof O.SlotIter ? it.it : it;
   const stop = (e: any) => ({ done: true, value: e.args?.length ? e.args[0] : null });
   const step = (f: () => any) => {
     try {

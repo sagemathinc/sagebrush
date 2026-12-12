@@ -89,10 +89,20 @@
   "owner": "matlab (@sagebrush-matlab)",
   "reason": "refuses nothing beyond MATLAB: the census matches 'exceeds' and 'maximum' in MATLAB's own message; the line raises MATLAB:pmaxsize, as MATLAB R2026b does, for an array of 2^48 bytes or more, before anything is allocated"
  },
+ "lib/_matlab.py :: _ws_call :: raise _err(\"Too many output arguments.\", \"MATLAB:TooManyOutputs\" if name == \"clearvars\" else \"MATLAB:maxlhs\") #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "refuses nothing beyond MATLAB: the census matches 'max' in the identifier MATLAB:maxlhs. The line raises MATLAB's own error for asking save, clear or clearvars for an output (MathWorks documents none), before the call runs; it is not a limit on a computation"
+ },
  "lib/_matlab.py :: brace :: raise _err(\"Index exceeds the number of array elements. Index must not exceed %d.\" % _numel(obj), \"MATLAB:badsubscript\") #0": {
   "class": "none",
   "owner": "matlab (@sagebrush-matlab)",
   "reason": "refuses nothing beyond MATLAB: the census matches 'exceeds' in MATLAB's own out-of-range index message; the line raises MATLAB's error (identifier MATLAB:badsubscript, as MATLAB Online printed it) for an index past the end, not a limit on a computation"
+ },
+ "lib/_matlab.py :: clock_n :: raise _err(\"Too many input arguments.\", \"MATLAB:maxrhs\") #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "an arity error (clock takes no inputs), MATLAB's own message; no resource limit"
  },
  "lib/_matlab.py :: cummax_ :: def cummax_(nargout, x, *args): #0": {
   "class": "none",
@@ -158,10 +168,5 @@
   "class": "none",
   "owner": "matlab",
   "reason": "matched text that refuses nothing of a cap: the cummax name (max) and MATLAB's own output-arity error (MATLAB:maxlhs)"
- },
- "lib/_matlab.py :: ws_call :: raise _err(\"Too many output arguments.\", \"MATLAB:TooManyOutputs\" if name == \"clearvars\" else \"MATLAB:maxlhs\") #0": {
-  "class": "none",
-  "owner": "matlab (@sagebrush-matlab)",
-  "reason": "refuses nothing beyond MATLAB: the census matches 'max' in the identifier MATLAB:maxlhs. The line raises MATLAB's own error for asking save, clear or clearvars for an output (MathWorks documents none), before the call runs; it is not a limit on a computation"
  }
 }
