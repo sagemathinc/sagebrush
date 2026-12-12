@@ -8,7 +8,9 @@
 //   3. both edit the same file: both versions kept (a conflict copy), nothing lost;
 //   4. offline with edits, then reconnect: they push, and the other device pulls them;
 //   5. a stale HEAD: a device that missed several generations pulls the right final tree;
-//   6. a corrupt or a missing object on read: an error is shown, nothing applied, no partial state left behind.
+//   6. a corrupt or a missing object on read: an error is shown, nothing applied, no partial state left behind;
+//   7. the volume a mount names is gone (404/410): every local file kept, an error shown, nothing destructive pushed
+//      (a missing or unreadable HEAD is never an empty tree; sec2's condition 4, §1b).
 // Every wait is on an event or a condition (P.until), never a sleep.
 //
 // The page (PAGE below) is a bundle of Workspace, CloudClient, VolumeSync and the core, exposing per tab:
@@ -171,6 +173,27 @@ export async function runRows({ h, cookies, serve, ok }) {
       for (const [k, x] of saved) await bucket.put(k, x);
       const p2 = await b.ev(`pull()`);
       ok(p2.ok && (await b.ev(`get("/f-${fault}.txt")`)) === `content that will be ${fault}`, `row 6: …once the object is whole again, the pull applies it`, p2);
+    }
+
+    // ---- 7. the volume the device's mount names is gone (404/410: its config and HEAD deleted; sec2's condition 4,
+    // §1b): every local file kept, an error shown, nothing destructive pushed. A missing or unreadable HEAD is never an
+    // empty tree. (Last: it takes the volume away.)
+    {
+      const before = await b.ev(`files()`);
+      const keys = async () => (await bucket.list({ prefix: `v/${vid}/` })).objects.map((o) => o.key).sort();
+      const objectsBefore = await keys();
+      await bucket.delete(`v/${vid}/HEAD`);
+      await bucket.delete(`v/${vid}/config`);
+      const p = await b.ev(`pull()`);
+      ok(!p.ok && J(await b.ev(`files()`)) === J(before), "row 7: the volume gone (no HEAD, no config): the pull fails and every local file is kept", { p, before });
+      ok((await b.ev(`states.some((s) => s.state === "error")`)) === true, "row 7: …and the error is shown (state \"error\")");
+      await b.ev(`put("/after-gone.txt", "edited after the volume went")`);
+      const r = await b.ev(`push()`);
+      const objectsAfter = await keys();
+      const lost = objectsBefore.filter((k) => !k.endsWith("/HEAD") && !k.endsWith("/config") && !objectsAfter.includes(k));
+      ok(!r.ok && (await bucket.get(`v/${vid}/HEAD`)) === null && lost.length === 0,
+        "row 7: …a push fails too: no HEAD made (never an empty tree), nothing of the volume deleted", { r, lost });
+      ok(J(await b.ev(`files()`)) === J([...before, "/after-gone.txt"].sort()), "row 7: …and the device still has every file, the new edit included");
     }
   } finally {
     for (const d of devices) await d.close().catch(() => {});
