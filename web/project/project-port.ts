@@ -134,6 +134,8 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
 
   // Python's path -> the project's
   const proj = (p: string) => (root === "/" ? p : p === "/" ? root : root + p);
+  // (a project path's path as Python sees it: proj's inverse, for a path at or under the root)
+  const unproj = (pp: string) => (root === "/" ? pp : pp === root ? "/" : pp.slice(root.length));
   // (per project path: its versions as small revisions, in the order seen; the SHA-256 of each revision read or
   // written; when each version was first seen, as its mtime)
   const revs = new Map<string, Map<string, number>>();
@@ -205,8 +207,9 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   let localN = 0;
   // (each path's pushes, one at a time, in order; another path's never waits on them)
   const pushing = new Map<string, Promise<unknown>>();
-  // (each push that failed, by project path: its errno and when, in pushes finished, so a barrier sees one that was in
-  // flight when it began)
+  // (each push that failed, by project path: its errno. It stands until Python's version of that path is pushed, Python
+  // reads the path's content again, or the path is gone from the project: until then a change at or above it (a
+  // removal, a move) would act on another writer's version that Python never saw, so it is refused, audit B2035)
   let pushesDone = 0;
   const pushFailed = new Map<string, { at: number; code: string }>();
 
@@ -217,9 +220,15 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     const c = listings.get(pp);
     if (c && now() - c.at < listMs) return c.entries;
     const gen = listGen;
+    // (pushes finished when the listing was asked: only a failure from before then can be cleared by its answer)
+    const mark = pushesDone;
     const entries = await client.list(pp);
     if (entries.length > bounds.entries) throw refuse("E2BIG", pp, `a folder of more than ${bounds.entries} entries isn't listed here`);
     if (gen === listGen) listings.set(pp, { at: now(), entries });
+    // (a failed push, from before this listing was asked, of a file the listing doesn't have: gone from the project,
+    // nothing of another writer's left there to lose; one made there later starts clean.  A failure while the listing
+    // was on its way isn't cleared by it: the listing may predate the file that made the push fail)
+    for (const [k, f] of [...pushFailed]) if (f.at <= mark && parentOf(k) === pp && !entries.some((x) => x.name === k.slice(k.lastIndexOf("/") + 1))) pushFailed.delete(k);
     return entries;
   }
   const forget = (pp: string) => {
@@ -314,18 +323,27 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
 
   // One pending write pushed (one at a time, in order): the content as it is when its push starts, by compare-and-swap
   // or exclusive create.  Later writes to the same file stay pending, on the pushed SHA-256.
-  function push(pp: string): Promise<string | null> {
+  // (`idle`: the idle timer's push of the write of that revision: none once a later write replaced it, while it waited
+  // for its turn, a slot or a pause: the later write's own timer pushes it, pushMs after it, not as soon as a slot
+  // frees.  By its revision, not the write itself: a push queued behind a held one keeps no replaced write's bytes)
+  function push(pp: string, idle?: number): Promise<string | null> {
     const run = (pushing.get(pp) ?? Promise.resolve()).then(async (): Promise<string | null> => {
       // (the service asking for a pause (RATE_LIMITED): the same push again after it, the write kept pending meanwhile;
       // the first pause said, so the page can say the file is still being saved)
       let told = false;
       for (;;) {
         const w = pending.get(pp);
-        if (!w) return null;
+        if (!w || (idle !== undefined && w.rev !== idle)) return null;
         if (w.timer) clearTimeout(w.timer);
         w.timer = null;
         let err: unknown;
         const slotted = await takeSlot(pp);
+        // (written again while this waited for a slot: an idle push leaves it to the new write's timer; a settle's or a
+        // barrier's pushes the latest)
+        if (pending.get(pp) !== w) {
+          if (slotted) giveSlot();
+          continue;
+        }
         try {
           return await pushOnce(pp, w);
         } catch (e) {
@@ -400,8 +418,9 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     if (still.length) o.waiting?.(still);
     return "EBUSY";
   }
-  // (a change that needs p's pending writes in the project first: none saved, nothing changed)
-  // (`mark`: pushes finished when the change began, so a push of p in flight then, which fails at any point after, counts)
+  // (a change that needs p's pending writes in the project first: none saved, nothing changed; and none refused earlier
+  // and still standing, whether it failed before this began or while it waited. `mark`: pushes finished when the change
+  // began, so one in flight then that fails while it waits always counts, even if the file it would have made is absent)
   async function barrier(p: string, what: string, mark = pushesDone) {
     const pp = proj(p);
     // (p's own pushes go first, not after other files' in the slots; a push of p in flight as this began (a pending
@@ -414,8 +433,19 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       for (const k of [...hurried]) if (within(k, pp)) hurried.delete(k);
     }
     if (failed === "EBUSY") throw refuse("EBUSY", p, `the project asked to wait while Python's version is saved, so nothing was ${what} yet: try again`);
-    for (const [k, f] of pushFailed) if (within(k, pp) && f.at > mark) failed ??= f.code;
     if (failed) throw refuse(failed, p, `Python's version wasn't saved to the project, so nothing was ${what}`);
+    for (const [k, f] of [...pushFailed]) {
+      if (!within(k, pp)) continue;
+      // (failed before this began, and gone from the project since: no other writer's version left there to lose)
+      if (f.at <= mark && !(await stat(unproj(k), true))) {
+        pushFailed.delete(k);
+        continue;
+      }
+      const shown = unproj(k);
+      throw refuse(f.code, p, f.code === "ECONFLICT"
+        ? `${shown} changed in the project and Python's version wasn't saved, so nothing was ${what}: read it again in Python (or reopen it) first`
+        : `Python's version of ${shown} wasn't saved to the project, so nothing was ${what}: read it again in Python (or reopen it) first`);
+    }
   }
 
   const port = {
@@ -425,6 +455,19 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     check: () => {},
     mutating,
     ws: () => ({ stat: (p: string) => stat(p) }),
+    // A read of p begins: what to call once Python has its content (a read that returned bytes, or the whole of an
+    // empty file) and the run wasn't stopped.  Python has then seen the project's version, so a failed push of p
+    // recorded before the read began no longer stands in the way of a change; one recorded after (the read was served
+    // from the pending write it failed to push) still does.  Not a merge read under a write, a read past the end, a
+    // zero-byte read, or a read that failed (audit B2035)
+    seen(p: string) {
+      const pp = proj(p), mark = pushesDone;
+      return () => {
+        if (o.cancelled?.()) return;
+        const f = pushFailed.get(pp);
+        if (f && f.at <= mark) pushFailed.delete(pp);
+      };
+    },
     async readCapped(p: string): Promise<{ entry: Entry; content: Uint8Array }> {
       const pp = proj(p);
       const w = pending.get(pp);
@@ -483,7 +526,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       const rev = revOf(pp, `local:${++localN}`);
       if (w?.timer) clearTimeout(w.timer);
       const next: Pending = { p, bytes: b, base: baseSha, rev, timer: null };
-      next.timer = setTimeout(() => void push(pp), pushMs);
+      next.timer = setTimeout(() => void push(pp, rev), pushMs);
       pending.set(pp, next);
       o.pending?.(pending.size);
       if (!w) listings.delete(parentOf(pp));

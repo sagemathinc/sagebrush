@@ -1,0 +1,16 @@
+default b'' False NotImplementedError True True True
+default b'' True NotImplementedError True True True
+default b'xy' False NotImplementedError True True True
+default b'xy' True NotImplementedError True True True
+default b'xy\x00' False NotImplementedError True True True
+default b'xy\x00' True NotImplementedError True True True
+default b'\xff' False NotImplementedError True True True
+default b'\xff' True NotImplementedError True True True
+object b'' False NotImplementedError True True True
+object b'' True NotImplementedError True True True
+object b'xy' False NotImplementedError True True True
+object b'xy' True NotImplementedError True True True
+object b'xy\x00' False NotImplementedError True True True
+object b'xy\x00' True NotImplementedError True True True
+object b'\xff' False NotImplementedError True True True
+object b'\xff' True NotImplementedError True True True
