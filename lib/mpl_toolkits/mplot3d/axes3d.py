@@ -111,6 +111,9 @@ class Axes3D(Axes):
         self._labelcolor = {a: None for a in _AXES}
         self._fixed, self._fixed_labels, self._minor = {}, {}, {}
         self._grid3 = bool(rcParams.get("axes3d.grid", True))
+        # (the panes, grid, axes and their labels drawn: set_axis_off, axis('off') hide them until cla, as
+        # Matplotlib's)
+        self._axis3don = True
         # (each axis's view limits and autoscaling; the Axes sharing that axis, one list for all of them
         # (sharex, sharey, sharez), which a change with emit reaches, as Matplotlib's)
         self._lim = {a: [0.0, 1.0] for a in _AXES}
@@ -126,6 +129,15 @@ class Axes3D(Axes):
         self._init3d()
 
     clear = cla
+
+    def set_axis_off(self):
+        """The panes, grid, axis lines, ticks and labels hidden (the surfaces and title still drawn), as
+        Matplotlib's Axes3D.set_axis_off; axis('off') too."""
+        self._axis3don = False
+
+    def set_axis_on(self):
+        """What set_axis_off hid drawn again, as Matplotlib's; axis('on') too."""
+        self._axis3don = True
 
     def __repr__(self):
         return "<Axes3D: >"
@@ -498,7 +510,9 @@ class Axes3D(Axes):
         cstride = kwargs.pop("cstride", 10)
         rcount = kwargs.pop("rcount", 50)
         ccount = kwargs.pop("ccount", 50)
-        if not has_stride:
+        # (classic mode: the strides unless counts are given, as Matplotlib's; otherwise the counts unless strides
+        # are)
+        if (has_count if rcParams.get("_internal.classic_mode") else not has_stride):
             rstride = int(max(math.ceil(rows / rcount), 1))
             cstride = int(max(math.ceil(cols / ccount), 1))
         fcolors = kwargs.pop("facecolors", None)
@@ -529,7 +543,10 @@ class Axes3D(Axes):
                                      lightsource=lightsource, axlim_clip=axlim_clip, **kwargs)
         elif cmap:
             polyc = Poly3DCollection(polys, axlim_clip=axlim_clip, **kwargs)
-            polyc.set_array(np.array([sum(p[2] for p in ps) / len(ps) for ps in polys], dtype=float))
+            # (each face's mean height by NumPy's mean, its pairwise sum, as Matplotlib's: a plain sum can differ
+            # by an ulp, and move the face's color)
+            polyc.set_array(np.array([np.mean(np.array([p[2] for p in ps], dtype=float)) for ps in polys],
+                                     dtype=float))
             if vmin is not None or vmax is not None:
                 polyc.set_clim(vmin, vmax)
             if norm is not None:
@@ -571,7 +588,8 @@ class Axes3D(Axes):
         cstride = kwargs.pop("cstride", 1)
         rcount = kwargs.pop("rcount", 50)
         ccount = kwargs.pop("ccount", 50)
-        if not has_stride:
+        # (classic mode: the strides unless counts are given, as Matplotlib's)
+        if (has_count if rcParams.get("_internal.classic_mode") else not has_stride):
             rstride = int(max(math.ceil(rows / rcount), 1)) if rcount else 0
             cstride = int(max(math.ceil(cols / ccount), 1)) if ccount else 0
         if rstride == 0 and cstride == 0:
@@ -761,6 +779,9 @@ class Axes3D(Axes):
             texts.append(Text(label, lp[0], lp[1], fontsize=ls, horizontal_alignment="center",
                               vertical_alignment="center", rotation=angle,
                               color=self._labelcolor[a] or st.get("label_color")))
+        # (set_axis_off: none of these drawn, as Matplotlib's)
+        if not self._axis3don:
+            out, texts = [], []
         out += [t.svg(P) for t in texts]
         # the surfaces and wireframes, far to near (each by its nearest point, as Matplotlib's computed_zorder)
         keyed = [(art._key(), k, art) for k, art in enumerate(self._art3d)]

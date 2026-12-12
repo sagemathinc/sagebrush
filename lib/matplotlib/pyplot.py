@@ -4275,6 +4275,18 @@ class Axes:
         from matplotlib._axes_geometry import autoscale
         autoscale(self, enable, axis, tight)
 
+    def set_axis_off(self):
+        """matplotlib's Axes.set_axis_off (axis('off')): the axis lines, ticks, tick and axis labels and the frame
+        hidden; what is plotted and the title still drawn."""
+        if self._opts.get("axes", True) is not False:
+            self._opts["axes"], self._opts["_axis_off"] = False, True
+
+    def set_axis_on(self):
+        """matplotlib's Axes.set_axis_on (axis('on')): what set_axis_off hid shown again; a pie's own hidden ticks
+        and frame stay hidden, as matplotlib's."""
+        if self._opts.pop("_axis_off", False):
+            self._opts.pop("axes", None)
+
     def axis(self, arg=None, **kw):
         """matplotlib's Axes.axis: the limits (xmin, xmax, ymin, ymax), returned after any change: a list of four,
         xmin= xmax= ymin= ymax=, a bool or 'on'/'off' (the decorations shown or hidden), or 'equal', 'tight',
@@ -4285,12 +4297,9 @@ class Axes:
         if isinstance(arg, (str, bool)):
             arg = {True: "on", False: "off"}.get(arg, arg) if isinstance(arg, bool) else arg.lower()
             if arg == "on":
-                # (what 'off' hid shown again; a pie's own hidden ticks and frame stay hidden, as matplotlib's)
-                if self._opts.pop("_axis_off", False):
-                    self._opts.pop("axes", None)
+                self.set_axis_on()
             elif arg == "off":
-                if self._opts.get("axes", True) is not False:
-                    self._opts["axes"], self._opts["_axis_off"] = False, True
+                self.set_axis_off()
             elif arg in ("equal", "tight", "scaled", "auto", "image", "square"):
                 from matplotlib._axes_geometry import set_aspect
                 self.autoscale(True)
@@ -4561,6 +4570,10 @@ class Axes:
             # (none when the Axes' use_sticky_edges is off, as matplotlib's autoscale_view)
             if self._opts.get("_" + a + "sticky") and getattr(self, "use_sticky_edges", True):
                 o[a + "sticky"] = list(self._opts["_" + a + "sticky"])
+        # (set_axis_off, axis('off'): no grid or background patch either, as matplotlib's)
+        if self._opts.get("_axis_off"):
+            o["grid"] = False
+            o.pop("facecolor", None)
         # (a twin (twinx): drawn in its host's plot area (Figure._panels), its y axis on the right, its label read
         # upwards, its x axis and patch not shown, as matplotlib's)
         if "_twin_host" in self.__dict__:
@@ -4704,7 +4717,7 @@ class Figure:
         # (projection='3d': mpl_toolkits.mplot3d's Axes3D, a new one each time, as matplotlib's add_subplot; from
         # plt.subplot (_reuse) the one already there when it is a 3-D one)
         reuse = kw.pop("_reuse", False)
-        given = kw.get("projection") not in (None, False) or bool(kw.get("polar"))
+        given = kw.get("projection") is not None or bool(kw.get("polar"))
         cls = _projection_class(kw, "add_subplot")
         ax = self._add_subplot(nrows, ncols, index, cls if given else None, reuse)
         # (sharex=/sharey=: the new Axes joins that one's axis)
@@ -5727,13 +5740,19 @@ def _options3d(ax, kw):
 def _projection_class(kw, where):
     """The Axes class projection= (or polar=True) asks for, taken out of kw: the rectilinear Axes, or
     mpl_toolkits.mplot3d's Axes3D for '3d'; another of matplotlib's projections raises NotImplementedError, a name
-    matplotlib doesn't have its ValueError."""
+    matplotlib doesn't have its ValueError, and one that isn't a string (False, a number) its TypeError."""
     proj, polar = kw.pop("projection", None), kw.pop("polar", False)
     if polar:
         if proj not in (None, "polar"):
             raise ValueError("polar=%s, yet projection=%r. Only one of these arguments should be supplied." % (polar, proj))
         proj = "polar"
-    if proj in (None, False, "rectilinear"):
+    if proj is not None and not isinstance(proj, str):
+        # (False, a number, ...: matplotlib's TypeError; an object with _as_mpl_axes is a projection Sagebrush
+        # doesn't draw)
+        if hasattr(proj, "_as_mpl_axes"):
+            raise NotImplementedError("%s(projection=%r): Sagebrush draws rectilinear and 3-D Axes only" % (where, proj))
+        raise TypeError("projection must be a string, None or implement a _as_mpl_axes method, not %r" % (proj,))
+    if proj in (None, "rectilinear"):
         return Axes
     if proj == "3d":
         from mpl_toolkits.mplot3d.axes3d import Axes3D
