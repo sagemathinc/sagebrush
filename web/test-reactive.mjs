@@ -772,6 +772,30 @@ try {
   await set(["stop('oops')", "print(42L)"]);
   r = await run(0);
   ok(JSON.stringify(r?.ran) === "[0,1]" && (await out(1)) === "[1] 42", `R: a cell below a failing one still runs (${JSON.stringify(await out(1))}; ${JSON.stringify(r)})`);
+
+  // A Run issued while another action is in flight waits, marked queued, and then ends as its own action says: a
+  // syntax error is shown (it never queues the cell), and a run right after a language switch (whose reset is in
+  // flight) runs in the new language.  (Each once hung, unmarked: web/test-notebook.mjs after Magma.)
+  await fileNew();
+  await ev("sagebrush.notebook.setMode('python'); sagebrush.notebook.setBudget(Infinity); true");
+  await until("sagebrush.kernel?.ready", 30000);
+  await set(["import time\ntime.sleep(2)\nslow = 1", "1 +"]);
+  void ev("sagebrush.notebook.run(sagebrush.notebook.cells()[0]).then(() => 1)").catch(() => {});
+  await sleep(300);
+  const busy = await ev("!!sagebrush.notebook.reactive?.busy");
+  const syn = await Promise.race([run(1), sleep(30000).then(() => "hung")]);
+  const said = (i, re) => until(`${re}.test(sagebrush.notebook.cells()[${i}].out.textContent) && !sagebrush.notebook.cells()[${i}].el.classList.contains("queued")`, 30000).catch(() => false);
+  ok(busy && syn !== "hung" && (await said(1, /SyntaxError/)) && (await has(1, "error")),
+    `a syntax error run while another cell runs shows its error, not a queued mark (${JSON.stringify(await out(1))}; ${JSON.stringify(syn)})`);
+  // (Magma: switched to and run at once, a syntax error; then R, switched to and run at once)
+  await ev("sagebrush.notebook.setMode('magma'); true");
+  await set(["x := ;", null]);
+  const mag = await Promise.race([run(0), sleep(60000).then(() => "hung")]);
+  ok(mag !== "hung" && (await said(0, /bad syntax/)), `Magma, run right after the switch: its syntax error is shown (${JSON.stringify((await out(0)).slice(0, 80))})`);
+  await ev("sagebrush.notebook.setMode('r'); true");
+  await set(["1L + 2L", null]);
+  const rr = await Promise.race([run(0), sleep(60000).then(() => "hung")]);
+  ok(rr !== "hung" && (await said(0, /^\[1\] 3\s*$/)), `R, run right after the switch from Magma: it runs as R (${JSON.stringify(await out(0))})`);
 } catch (e) {
   ok(false, String(e?.stack ?? e));
 } finally {
