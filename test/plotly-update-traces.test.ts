@@ -20,7 +20,7 @@ test("update_traces: what plotly takes but Sagebrush's plotly doesn't draw is re
   const out = py(`
 import plotly.express as px
 for kw in [dict(text="a"), dict(marker_line_width=1), {"error_x.width": 2}, dict(error_x_width=2), dict(line_colorscale="Viridis"),
-           dict(marker_size=[1, 2, 3]), dict(marker_symbol=("x", "x", "x")), dict(hovertemplate=["a"]), dict(x=None)]:
+           dict(marker_size=[1, 2, 3]), dict(marker_symbol=("x", "x", "x")), dict(hovertemplate=["a"])]:
     f = px.line_3d(x=[0, 1, 2], y=[0, 1, 4], z=[1, 2, 3])
     try:
         f.update_traces(**kw)
@@ -39,8 +39,50 @@ print("text" in t, t["text"], "marker_line_width" in t, t["marker_line_width"], 
     "update_traces: a per-point scatter3d.marker.size (a list or array) is not in Sagebrush's plotly",
     "update_traces: a per-point scatter3d.marker.symbol (a list or array) is not in Sagebrush's plotly",
     "update_traces: a per-point scatter3d.hovertemplate (a list or array) is not in Sagebrush's plotly",
-    "update_traces: removing a trace's x is not in Sagebrush's plotly",
     "True None True None False",
+    "",
+  ].join("\n"));
+});
+
+test("update_traces: x, y or z set to None removes that coordinate, as plotly 7.1.0 (#5131)", () => {
+  // (plotly's to_json() leaves the removed coordinate out and the trace reads it as None; Plotly.js draws a
+  // scatter3d trace only with all three, so the SVG fallback draws and labels nothing for it)
+  const out = py(`
+import json, numpy as np, plotly.express as px
+for k in "xyz":
+    f = px.line_3d(x=[0, 1, 2], y=[0, 1, 4], z=[1, 2, 3])
+    assert f.update_traces(**{k: None}) is f
+    t = f.data[0]
+    d = json.loads(json.dumps(f._figure(), allow_nan=False))["data"][0]
+    print(k, t[k], getattr(t, k), sorted(c for c in "xyz" if c in d), f, f._scene()._primitives)
+    f.update_traces(**{k: [5, 6, 7]})
+    print(f._figure()["data"][0][k], f)
+f = px.line_3d(x=np.array([0, 1, 2], dtype="int8"), y=[0, 1, 4], z=[1, 2, 3])
+f.update_traces(x=None, overwrite=True)
+print("x" in f._figure()["data"][0], f._figure()["data"][0]["y"])
+f.update_traces(x=np.array([1, 2, 3], dtype="int8"))
+print(f._figure()["data"][0]["x"])
+f.update_traces(selector=dict(x=None), name="unmatched")
+f.update_traces(x=None, y=None, z=None)
+f.update_traces(selector=dict(x=None), name="matched")
+print(f, [k for k in "xyz" if k in f._figure()["data"][0]], f._scene()._primitives)
+g = px.line_3d(dict(x=[0, 1, 2, 3], y=[0, 1, 2, 3], z=[0, 1, 2, 3], c=list("aabb")), x="x", y="y", z="z", color="c")
+g.update_traces(selector=0, z=None)
+print(g, [p.options.get("legend_label") or type(p).__name__ for p in g._scene()._primitives])
+`);
+  assert.equal(out, [
+    "x None None ['y', 'z'] Figure(1 trace: Scatter3d(name='', 0 points)) []",
+    "[5, 6, 7] Figure(1 trace: Scatter3d(name='', 3 points))",
+    "y None None ['x', 'z'] Figure(1 trace: Scatter3d(name='', 0 points)) []",
+    "[5, 6, 7] Figure(1 trace: Scatter3d(name='', 3 points))",
+    "z None None ['x', 'y'] Figure(1 trace: Scatter3d(name='', 0 points)) []",
+    "[5, 6, 7] Figure(1 trace: Scatter3d(name='', 3 points))",
+    // (the untouched y keeps its typed-array encoding)
+    "False {'dtype': 'i1', 'bdata': 'AAEE'}",
+    "{'dtype': 'i1', 'bdata': 'AQID'}",
+    "Figure(1 trace: Scatter3d(name='matched', 0 points)) [] []",
+    // (only b is drawn and labelled)
+    "Figure(2 traces: Scatter3d(name='a', 0 points), Scatter3d(name='b', 2 points)) ['b', 'Text3']",
     "",
   ].join("\n"));
 });
