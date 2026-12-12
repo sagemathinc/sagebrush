@@ -52,6 +52,7 @@
   "test_print.py",
   "test_printoptions.py",
   "test_printoptions_limits.py",
+  "test_products_audit.py",
   "test_quantile_dtype.py",
   "test_quantile_out.py",
   "test_quantile_shapes.py",

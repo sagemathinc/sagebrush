@@ -4,6 +4,7 @@
 test_budget.py
 test_budget_map.py
 test_budget_order.py
+test_corr_divergences.py
 test_groupby_blocks.py
 test_interval_empty.py
 test_known.py

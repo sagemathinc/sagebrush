@@ -136,8 +136,6 @@
 !! NotImplementedError: pandas.DataFrame.pivot is not in Sagebrush's pandas 0.x subset
 == name.DataFrame.merge
 !! NotImplementedError: pandas.DataFrame.merge is not in Sagebrush's pandas 0.x subset
-== name.DataFrame.cov
-!! NotImplementedError: pandas.DataFrame.cov is not in Sagebrush's pandas 0.x subset
 == name.DataFrame.rank
 !! NotImplementedError: pandas.DataFrame.rank is not in Sagebrush's pandas 0.x subset
 == name.DataFrame.query
@@ -256,18 +254,16 @@
 !! NotImplementedError: pandas.Series.describe of a datetime64[us] column is not in Sagebrush's pandas 0.x subset
 == stats.describe-include-unknown
 !! NotImplementedError: pandas.DataFrame.describe(include=, exclude=) with 'timedelta' is not in Sagebrush's pandas 0.x subset
-== stats.corr-spearman
-!! NotImplementedError: pandas.DataFrame.corr(method='spearman') (a rank correlation) is not in Sagebrush's pandas 0.x subset
-== stats.corr-kendall
-!! NotImplementedError: pandas.DataFrame.corr(method='kendall') (a rank correlation) is not in Sagebrush's pandas 0.x subset
 == stats.series-corr-spearman
 !! NotImplementedError: pandas.Series.corr(method='spearman') (a rank correlation) is not in Sagebrush's pandas 0.x subset
+== stats.series-corr-kendall
+!! NotImplementedError: pandas.Series.corr(method='kendall') (a rank correlation) is not in Sagebrush's pandas 0.x subset
 == stats.corr-datetime
 !! NotImplementedError: pandas.DataFrame.corr of a datetime64[us] column is not in Sagebrush's pandas 0.x subset
 == stats.series-corr-frame
 !! NotImplementedError: pandas.Series.corr of a DataFrame is not in Sagebrush's pandas 0.x subset
-== stats.series-corr-repeated-labels
-!! NotImplementedError: pandas.Series.corr of Series with repeated labels is not in Sagebrush's pandas 0.x subset
+== stats.series-cov-missing-labels
+!! NotImplementedError: pandas.Series.cov aligning labels None, NaN and NaT of different kinds is not in Sagebrush's pandas 0.x subset
 == groupby.several-keys
 !! NotImplementedError: pandas.DataFrame.groupby by several keys (a MultiIndex) is not in Sagebrush's pandas 0.x subset
 == groupby.frame-agg-list
