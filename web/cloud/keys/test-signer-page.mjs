@@ -41,6 +41,8 @@ const S = {
   // (the Codex review's round 1 cases: an identical genesis answered 409 as the running worker does; chain reads, the
   //  session or an approval's answer failing; pairings the server already approved)
   dup409: false, chainReadFail: 0, sessionFail: false, approveLost: false, paired: new Set(),
+  // (the hosts the approve route paired, as GET /hosts lists them, and the grants POST /hosts/<id>/grants took)
+  hostRows: new Map(), grants: [],
   // (the service's own rule, before it compares a genesis: an entry's auth_time_ms is exactly the session's reauth_ms)
   strictAuth: false, signedInAt: Date.now() - 1000, reauthAt: undefined,
   // (the cookie switched to another account (account), whose own fleet's chain (otherChain) the chain read then serves)
@@ -115,6 +117,7 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
         return json(200, { seq: S.state.seq });
       } catch (e) { return json(400, { error: e?.code ?? "bad_form" }); }
     }
+    case "/api/fleet/v1/hosts": return json(200, { hosts: [...S.hostRows.values()] });
     case "/api/fleet/v1/pairings/lookup": {
       const code = String(JSON.parse(td.decode(body)).code ?? "").toLowerCase().replace(/[\s-]/g, "");
       if (code !== S.code || !S.host) return json(404, { error: "not_found" });
@@ -131,11 +134,26 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
         const c = await core.verifyHostCert(core.enc(b.cert), { aud: AUD, fleet: S.fleet, chain: S.state, now });
         if (b.pairing !== h.pairing || c.body.host !== h.host) return json(403, { error: "approval_mismatch" });
         S.approvals.push(a); S.paired.add(b.pairing);
+        S.hostRows.set(h.host, { host: h.host, cert: b.cert, revocation: null, grant_gen: 0, ack: null, revoked: false, self_revocation: null, expired_ms: null });
         // (approved, but the answer lost on the way back)
         if (S.approveLost) return json(503, {});
         return json(200, { host: h.host });
       } catch (e) { return json(403, { error: e?.code ?? "bad_signature" }); }
     }
+  }
+  // (a host's grant, verified on THIS clock as the Worker's applyGrant verifies it: the browser's clock never counts)
+  const gm = /^\/api\/fleet\/v1\/hosts\/([a-z2-7]{26})\/grants$/.exec(url.pathname);
+  if (gm && req.method === "POST") {
+    if (!expectOk()) return json(409, { error: "session_changed" });
+    const row = S.hostRows.get(gm[1]);
+    if (!row) return json(404, { error: "not_found" });
+    const cenv = core.parseCanonical(core.enc(row.cert));
+    const hash = await core.sha256b64(core.signedBytes("sb.host-cert.v1", cenv.signer, cenv.body));
+    try {
+      const v = await core.verifyGrant(body, { aud: AUD, fleet: S.fleet, chain: S.state, cert: { body: { host: row.host }, hash }, current: null, now: Date.now(), checkAuthTime: true });
+      row.grant_gen = v.body?.gen ?? core.parseCanonical(body).body.gen; S.grants.push(core.parseCanonical(body).body);
+      return json(200, { gen: row.grant_gen, reapply: false });
+    } catch (e) { return json(400, { error: e?.code ?? "bad_form" }); }
   }
   return new Response("", { status: 404 });
 } });
@@ -290,7 +308,25 @@ try {
     S.approveLost = false;
     await P.click("Approve this machine");
     await P.until(`/no longer waiting/.test(document.getElementById("status").textContent)`, 15000);
+    // (Codex #7863 round 1, #4: the machine's "Turn on notebooks and terminals" is offered at once, and works)
+    await P.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Turn on notebooks and terminals")`, 15000);
+    const g0 = S.grants.length;
+    await P.click("Turn on notebooks and terminals");
+    await P.until(`/Notebooks and terminals are on/.test(document.getElementById("status").textContent)`, 15000);
+    ok(S.grants.length === g0 + 1 && S.grants.at(-1).host_engine === true, "P-21/#4: the lost approval's machine is offered 'Turn on notebooks and terminals' without a reload, and it grants the engine", await P.status());
     ok(/Look at the machine/.test(first) && !/^Not approved/.test(await P.status()), "P-21/#7: an approval whose answer was lost: Not confirmed, look at the machine; the retry's not found says it most likely went through", { first, then: await P.status() });
+  }
+  // ---- Codex #7863 round 1, #3: the browser's clock 120 s ahead of the service: Approve still gives the machine its
+  // grant (signed on the service's clock, the session's now_ms), never one dated in the service's future
+  {
+    await showNew();
+    await P.ev(`(() => { if (!window.__realNow) window.__realNow = Date.now; Date.now = () => window.__realNow() + 120_000; return true; })()`);
+    const g0 = S.grants.length;
+    await P.click("Approve this machine");
+    await P.until(`/^Approved/.test(document.getElementById("status").textContent)`, 15000);
+    const st = await P.status();
+    await P.ev(`(Date.now = window.__realNow, true)`);
+    ok(/with notebooks and terminals on/.test(st) && S.grants.length === g0 + 1 && S.grants.at(-1).at_ms <= Date.now(), "P-30 (Codex #3): a browser clock 120 s ahead: the machine is approved AND gets its grant (dated on the service's clock)", { st, at: S.grants.at(-1)?.at_ms });
   }
   // ---- the server's chain isn't this device's (another genesis under the fleet id): nothing approved
   const fleet = S.fleet;
@@ -561,7 +597,26 @@ try {
     const st = await Q.status(), k = await kept(Q);
     ok(/^Not reset/.test(st) && k.keys === 1 && k.pins === 1, "P-26/#1: a reset confirmed after the fleet moved on in another tab: Not reset, the key and pin kept", { st, k });
     Object.assign(S, keep);
+  }  // ---- #6804: the pin moves on in another tab after the first click while this account still has no fleet (GET /fleet
+  // stays 404): only the check inside the deleting transaction can see it; the key and pin are kept, the page says so
+  {
+    fresh("ok");
+    const Q = await page();
+    await Q.go(`${site}/fleet/`); await Q.wipe();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
+    await Q.click("Create my fleet");
+    await Q.until(`!!document.querySelector(".recovery")`);
+    S.fleet = null;
+    await Q.reload();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Reset this browser's unfinished fleet")`);
+    await Q.click("Reset this browser's unfinished fleet");
+    await setPin(Q, 1, "Q".repeat(42) + "A");
+    await Q.click("Click again to reset");
+    await Q.until(`/^Not reset/.test(document.getElementById("status").textContent) || /^Reset/.test(document.getElementById("status").textContent)`);
+    const st = await Q.status(), k = await kept(Q);
+    ok(/^Not reset/.test(st) && /moved on/.test(st) && k.keys === 1 && k.pins === 1, "P-26b/#6804: a pin moved on after the first click, the account still without a fleet: Not reset (the deleting transaction's own check), the key and pin kept", { st, k });
   }
+
   // ---- only the signer's own hosts create a fleet (the exact audience map): 127.0.0.1 isn't one
   {
     fresh();

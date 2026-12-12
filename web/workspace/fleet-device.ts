@@ -338,6 +338,63 @@ export async function approveHostPair(fleet: string, lookup: PairLookup, opts: {
   return { approval, cert, fingerprint: c.showFingerprint(full), host: L.host as string, name };
 }
 
+/** How long a host-engine grant from this page lives; the person renews it from the keys page. */
+export const HOST_GRANT_LIFE_MS = 30 * 24 * 60 * 60_000;
+
+/**
+ * Turn on one host's engine (notebooks and terminals: the host opens a kernel or a terminal only for the owner's session
+ * under a grant with host_engine true, agent dispatch.mjs). This device signs ONE sb.host-grant.v1, built HERE from the
+ * host's certificate as the server stored it, and nothing else, so no grant signer is handed out (G1, as approveHostPair):
+ *   - the certificate is parsed here: an sb.host-cert.v1 of this fleet and audience, its host an id; the grant names its
+ *     hash (the hash of its signed bytes), which the server checks against the host's current certificate;
+ *   - the grant gives host_engine only: no agents, tags or subscriptions (the route refuses anything more);
+ *   - gen is the caller's next generation (the host's grant_gen + 1); the server refuses one not strictly higher;
+ *   - chain_seq is this device's own pin, read here; a forked or missing pin signs nothing;
+ *   - it lives HOST_GRANT_LIFE_MS from now (not_before 60 s earlier, for clock skew), offline bounds as dev-init's;
+ *   - auth_time_ms is the session's fresh sign-in (the route checks it is exactly that session's, reauthCovers);
+ *   - the body passes the schema before signing; the fork, chain-move and key-reset checks run before and after.
+ */
+export async function grantHostEngine(fleet: string, certBytes: Uint8Array, opts: { aud: string; authTimeMs: number; gen: number; now?: number }): Promise<{ grant: Uint8Array; host: string; name: string }> {
+  fleetOk(fleet);
+  const c = fleetCore();
+  if (!c.AUDIENCES.includes(opts.aud)) throw new Error("not a Sagebrush audience");
+  if (!Number.isSafeInteger(opts.authTimeMs) || opts.authTimeMs < 0) throw new Error("not a sign-in time");
+  if (!Number.isSafeInteger(opts.gen) || opts.gen < 1) throw new Error("not a grant generation");
+  let env: { type?: unknown; signer?: unknown; body?: Record<string, unknown> };
+  try { env = c.parseCanonical(certBytes); } catch { throw new Error("the machine's certificate isn't valid"); }
+  const cb = env?.body;
+  if (env?.type !== "sb.host-cert.v1" || !cb || cb.fleet !== fleet || cb.aud !== opts.aud || !c.isId(cb.host)) throw new Error("that isn't one of this fleet's machines");
+  const certHash: string = await c.sha256b64(c.signedBytes("sb.host-cert.v1", env.signer, cb));
+  const p = await pin(fleet);
+  if (!p) throw new Error("this device doesn't follow that fleet");
+  if (p.forked) throw new Error("this device's view of the fleet is forked: it signs nothing until it is reset");
+  const at = opts.now ?? Date.now();
+  const body = {
+    fleet, aud: opts.aud, chain_seq: p.seq, host: cb.host as string, gen: opts.gen, cert: certHash, at_ms: at,
+    not_before_ms: at - 60_000, not_after_ms: at + HOST_GRANT_LIFE_MS, auth_time_ms: opts.authTimeMs,
+    agents: [], tags: [], subscriptions: [], offline: { revocation_check_s: 900, horizon_s: 3600 }, host_engine: true,
+  };
+  c.bodyValidator("host-grant")(body);
+  const tx = (await open()).transaction("keys", "readonly");
+  const k = (await req(tx.objectStore("keys").get(fleet))) as KeyRecord | undefined;
+  if (!k) throw new Error("this install has no device key for the fleet");
+  if (!k.device || !c.isId(k.device)) throw new Error("this install's key wasn't enrolled here (createFleet): it can't grant");
+  const publicRaw = new Uint8Array(k.publicRaw), priv = k.keys.privateKey;
+  const check = async () => {
+    const now = await pin(fleet);
+    if (!now || now.forked) throw new Error("this device's view of the fleet is forked: it signs nothing until it is reset");
+    if (now.seq !== p.seq || now.hash !== p.hash) throw new Error("the fleet's chain moved while granting: try again");
+    const key = await deviceKey(fleet);
+    if (!key || key.publicRaw.length !== 32 || key.publicRaw.some((b, i) => b !== publicRaw[i])) throw new Error("this install's device key for the fleet changed");
+  };
+  await check();
+  const signer = { kind: "device", id: k.device, alg: "ed25519", key: await c.keyId("ed25519", publicRaw) };
+  const key = await c.asKey(publicRaw, async (m: Uint8Array) => new Uint8Array(await crypto.subtle.sign("Ed25519", priv, new Uint8Array(m))));
+  const grant: Uint8Array = await c.seal("sb.host-grant.v1", signer, body, key);
+  await check();
+  return { grant, host: cb.host as string, name: typeof cb.name === "string" ? cb.name : "" };
+}
+
 /** How long a browser-key binding lives (the security review's ruling: at most 7 days; rebinding is one click). */
 export const BIND_LIFE_MS = 7 * 24 * 60 * 60_000;
 /** What bindBrowserKey gives back: the chain entry to POST to /api/fleet/v1/chain, the new binding's id (for the site
@@ -411,21 +468,30 @@ export async function fleetsHere(): Promise<string[]> {
 }
 
 /** "Reset this device" (§2): this install's key and pin for `fleet` deleted, the fork mark with them. The install is
- * then a new device, enrolled again from another device or with the recovery code.
- *   - unfinishedOnly (the signer page's "unfinished fleet" reset): the pin is read in the same transaction that deletes,
- *     and a pin past genesis or marked forked (the server took that fleet, under some account) refuses the reset, with
- *     nothing deleted: another tab that moves the pin between the page's check and this call can't lose its key (#6804). */
-export async function resetDevice(fleet: string, opts: { unfinishedOnly?: boolean } = {}): Promise<void> {
+ * then a new device, enrolled again from another device or with the recovery code. */
+export async function resetDevice(fleet: string): Promise<void> {
   fleetOk(fleet);
   const tx = (await open()).transaction(["keys", "pins"], "readwrite");
-  if (opts.unfinishedOnly) {
-    const p = (await req(tx.objectStore("pins").get(fleet))) as PinRecord | undefined;
+  tx.objectStore("keys").delete(fleet);
+  tx.objectStore("pins").delete(fleet);
+  await done(tx);
+}
+
+/** The signer page's "unfinished fleet" reset (#6804): every listed fleet's key and pin deleted in ONE transaction, all
+ * or none. Each pin is read inside it, and any one past genesis or marked forked (the server took that fleet, under
+ * some account) refuses the whole reset with nothing deleted: another tab that moves a pin between the page's check
+ * and the delete can't lose that fleet's key, and no reset is ever partial. */
+export async function resetUnfinished(fleets: readonly string[]): Promise<void> {
+  for (const f of fleets) fleetOk(f);
+  const tx = (await open()).transaction(["keys", "pins"], "readwrite");
+  const ks = tx.objectStore("keys"), ps = tx.objectStore("pins");
+  for (const f of fleets) {
+    const p = (await req(ps.get(f))) as PinRecord | undefined;
     if (p && (p.seq > 0 || p.forked)) {
       tx.abort();
       throw new Error("this browser's fleet moved on since it was checked: nothing was reset");
     }
   }
-  tx.objectStore("keys").delete(fleet);
-  tx.objectStore("pins").delete(fleet);
+  for (const f of fleets) { ks.delete(f); ps.delete(f); }
   await done(tx);
 }

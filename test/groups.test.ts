@@ -33,6 +33,20 @@ print(PSL(2, 7).order(), SymmetricGroup(30).order() == factorial(30), SymmetricG
   ]);
 });
 
+test("is_primitive(domain) takes the points is_transitive(domain) takes: p-adic and mixed orbits (#4613)", () => {
+  const out = cli("--sage", "-c", `
+G = PermutationGroup(['(2,3)'])
+print([(G.is_transitive(d), G.is_primitive(d)) for d in [[Zp(5)(2), Zp(5)(3)], [Qp(5)(2), Qp(5)(3)], [Zp(7)(2), 3], [2.0, 3.0], [2, 3]]])
+# (p-adic units only: Sage hashes a non-unit such as Zp(3)(6) apart from the 6 it equals)
+H = PermutationGroup(['(1,2)(3,4)', '(1,3)(2,4)', '(5,6)'])
+print(H.is_primitive([Zp(5)(1), 2, 3, 4]), H.is_primitive([5, Zp(7)(6)]), H.is_primitive([Zp(5)(1), 2]))
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "[(True, True), (True, True), (True, True), (True, True), (True, True)]",
+    "False True False",
+  ]);
+});
+
 test("Galois groups (engine/galois): f.galois_group(), NumberField, TransitiveGroup", () => {
   const out = cli("--sage", "-c", `
 R.<x> = QQ[]

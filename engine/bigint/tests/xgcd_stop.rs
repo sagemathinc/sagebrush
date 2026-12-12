@@ -1,6 +1,8 @@
 //! A stop pending during an extended gcd answered from the operands' tops (a
 //! large common factor) ends the call, as the half-gcd's rounds do.  Its own
-//! test binary: Stop is process-wide, and no other test runs beside it.
+//! test binary: Stop is process-wide, and no other test runs beside it.  The
+//! half-gcd is the dashu backend's (none with the feature `num-backend`).
+#![cfg(not(feature = "num-backend"))]
 
 use dashu_int::{IBig, UBig};
 use sagebrush_bigint::hgcd::xgcd;

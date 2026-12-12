@@ -99,7 +99,8 @@ def test_a_line_still_being_written_is_not_read():
 class Run:
     """A runner serving agent pages, against a fake relay, in this process."""
 
-    async def start(self, fake_args=("echo",), agents=True, grace_ms=60_000, cmd=None, env=None, kinds=None, agent_cmds=None):
+    async def start(self, fake_args=("echo",), agents=True, grace_ms=60_000, cmd=None, env=None, kinds=None, agent_cmds=None,
+                    allow_endpoint=False):
         """kinds: [(name, fake args)], each kind's fake recording to its own log (kind_lines(name)), instead of one;
         agent_cmds: [(name, argv)], kinds with any command."""
         self.relay = await FakeRelay(None).start()
@@ -118,7 +119,7 @@ class Run:
         cmds += list(agent_cmds or ())
         self.runner = R.RelayRunner(self.key, err=self.said.append, rnd=lambda: 0.5, agents=agents,
                                     agent_cmd=cmd or [sys.executable, FAKE, *fake_args], agent_grace_ms=grace_ms,
-                                    agent_log=self.log, now_ms=self.clock, agent_cmds=cmds or None)
+                                    agent_log=self.log, now_ms=self.clock, agent_cmds=cmds or None, allow_endpoint=allow_endpoint)
         self.stop = asyncio.Event()
         self.task = asyncio.ensure_future(self.runner.run(self.stop))
         self.leg = await self.relay.leg()
@@ -663,6 +664,26 @@ async def test_environment_deny_list():
             os.environ.pop(k, None)
         sg.close()
         await run.end()
+
+
+@aio
+async def test_environment_endpoint_vars_only_with_the_flag():
+    # (a provider endpoint variable never reaches the real child, unless the runner was given --allow-agent-endpoint:
+    #  the runner -> child forwarding, end to end (Codex on #12677))
+    for allow in (False, True):
+        run = await Run().start(fake_args=("env",), env={"OPENAI_BASE_URL": "http://elsewhere", "ANTHROPIC_BASE_URL": "http://e2"},
+                                allow_endpoint=allow)
+        sg = await signer()
+        try:
+            await AgentPage(run, sg).open()
+            m = await run.leg.json()
+            have = [k for k in ("OPENAI_BASE_URL", "ANTHROPIC_BASE_URL") if k in m["env"]]
+            assert have == (["OPENAI_BASE_URL", "ANTHROPIC_BASE_URL"] if allow else []), (allow, m["env"])
+        finally:
+            for k in ("OPENAI_BASE_URL", "ANTHROPIC_BASE_URL"):
+                os.environ.pop(k, None)
+            sg.close()
+            await run.end()
 
 
 @aio
