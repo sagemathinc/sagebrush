@@ -1908,6 +1908,8 @@ const isAttrKey = (o: any, k: string) => k[0] !== "$" && !arraySlot(o, k) && !im
 /** The names in an instance's attribute dict (its `__dict__`, `vars()`, `dir()`). */
 export const attrNames = (o: any): string[] => Object.keys(o).filter((k) => isAttrKey(o, k));
 export class AttrMap {
+  // (what it held when the instance got another dict: its iterators go on in that, as CPython's on the old dict)
+  frozen: Map<string, any> | null = null;
   constructor(public o: any) {}
   private names(): string[] {
     return attrNames(this.o);
@@ -1935,14 +1937,47 @@ export class AttrMap {
   get size(): number {
     return this.names().length;
   }
+  // (the names taken when the iteration begins; each reached is passed over if it is gone by then, its value
+  // read then; names added since follow, once, in their order: so an iteration ends, never yields a name twice
+  // and never a deleted one, as CPython's over its table; a dict replaced since goes on in what it held)
+  private *walk(names: string[]): Generator<string> {
+    const seen = new Set(names);
+    const has = (k: string) => (this.frozen !== null ? this.frozen.has(k) : this.has(k));
+    for (const k of names) if (has(k)) yield k;
+    // (names added since, each once, in their order, each checked when reached: a later edit's additions follow and
+    // its deletions are passed over; the current names read once per pass, again only when a pass is done, so an
+    // iteration stays linear)
+    for (;;) {
+      const cur = (this.frozen !== null ? [...this.frozen.keys()] : this.names()).filter((k) => !seen.has(k));
+      if (cur.length === 0) return;
+      for (const k of cur) {
+        if (seen.has(k)) continue;
+        seen.add(k);
+        if (has(k)) yield k;
+      }
+    }
+  }
+  // (the names taken at the call, not at the first next(): a generator's body starts lazily)
+  private started(): Generator<string> {
+    return this.walk(this.names());
+  }
+  at(k: string): any {
+    return this.frozen !== null ? this.frozen.get(k) : this.o[k];
+  }
   keys(): IterableIterator<string> {
-    return this.names()[Symbol.iterator]();
+    return this.started();
   }
   values(): IterableIterator<any> {
-    return this.names().map((k) => this.o[k])[Symbol.iterator]();
+    const g = this.started();
+    return (function* (m: AttrMap) {
+      for (const k of g) yield m.at(k);
+    })(this);
   }
   entries(): IterableIterator<[string, any]> {
-    return this.names().map((k) => [k, this.o[k]] as [string, any])[Symbol.iterator]();
+    const g = this.started();
+    return (function* (m: AttrMap) {
+      for (const k of g) yield [k, m.at(k)] as [string, any];
+    })(this);
   }
   [Symbol.iterator](): IterableIterator<[string, any]> {
     return this.entries();
@@ -1967,8 +2002,40 @@ export function instanceDict(o: any): PyDict {
 export function detachInstanceDict(o: any): void {
   const d = instanceDicts.get(o);
   if (d === undefined) return;
-  (d as any).$m = new Map(d.$m.entries());
+  const old = d.$m as any;
+  const m = new Map(d.$m.entries());
+  if (old instanceof AttrMap) old.frozen = m;
+  (d as any).$m = m;
   instanceDicts.delete(o);
+}
+
+// (o.__dict__ = d, as CPython's: d becomes the instance's attribute dict, d's items its attributes, so the two stay one
+// (no copy). null when done; else why d cannot be shared, for the setter's refusal: the attribute storage takes str
+// keys only, and one dict cannot be two objects' attributes)
+export function adoptInstanceDict(o: any, d: PyDict): string | null {
+  if (instanceDicts.get(o) === d) return null;
+  if (typeOf(d) !== T.dict) return "it is a dict subclass";
+  if (d.$m instanceof AttrMap) return "it is already another object's attribute dict";
+  if (d.$m.constructor !== Map) return "it is a namespace's dict";
+  if (d.$it !== null && d.$it.shared) return "it is already another object's attribute dict";
+  if (d.$it !== null) return "it has been iterated (an iterator over it would not follow the attributes)";
+  // (by the keys it holds now: bucket or original-key records left by keys since deleted don't count)
+  for (const k of d.$m.keys()) {
+    if (typeof k !== "string" || d.$orig?.get(k) !== undefined) return "it has a key that is not a plain str";
+    // (a key naming the runtime's own field of o's layout, or a "$" name: refused as setattr refuses it)
+    if (!isAttrKey(o, k) || reservedName(k)) reservedAttr(o, k);
+  }
+  const items = [...d.$m];
+  detachInstanceDict(o);
+  for (const k of attrNames(o)) delete o[k];
+  for (const [k, v] of items) putAttr(o, k, v);
+  (d as any).$m = new AttrMap(o);
+  d.$buckets = null;
+  d.$orig = null;
+  d.$hasNum = false;
+  d.$nidx = null;
+  instanceDicts.set(o, d);
+  return null;
 }
 
 export function newDict(): PyDict {
@@ -2049,6 +2116,8 @@ export function dictKeyHash(d: PyDict, k: any): number | undefined {
   return primitiveKey(k) !== undefined ? undefined : keyHash(d, k);
 }
 
+// (a str key not stored as such may be stored as a str subclass key with its own __hash__ and __eq__ that hashes
+// and compares as it: S('x') is found by 'x', as CPython's lookup compares them)
 export function strBucket(d: PyDict, k: string): any {
   return d.$buckets === null ? undefined : bucketEntry(d, k, false, hooks.hash(k));
 }
@@ -2097,6 +2166,15 @@ export function dictSet(d: PyDict, k: any, v: any, kh?: number): void {
     return;
   }
   strOnly(d, k);
+  // (an instance's attribute dict takes str keys only: any other refused by it before a bucket entry is made, so a
+  // refused key leaves nothing behind)
+  if (d.$m instanceof AttrMap) {
+    // (a str subclass keeping str's __hash__ and __eq__ is the attribute name it spells, as CPython's; any other key
+    // refused by the attribute storage)
+    const p = primitiveKey(k);
+    d.$m.set(typeof p === "string" ? p : k, v);
+    return;
+  }
   const p = primitiveKey(k);
   if (p !== undefined) {
     if (p !== null && d.$buckets !== null && !d.$m.has(p)) {
@@ -2179,6 +2257,23 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
   if (list === undefined || !d.$m.has(e)) return dictDelete(d, k, kh);
   list.splice(list.indexOf(e), 1);
   return d.$m.delete(e);
+}
+
+// (the entry stored under the Map key mk removed, its key not hashed or compared again: popitem's)
+export function dictDeleteEntry(d: PyDict, mk: any): void {
+  const x = d.$it;
+  if (x !== null) beforeDelete(x);
+  if (mk !== null && typeof mk === "object" && d.$buckets !== null) {
+    const list = d.$buckets.get(mk.h);
+    if (list !== undefined) {
+      const i = list.indexOf(mk);
+      if (i >= 0) list.splice(i, 1);
+    }
+  } else {
+    d.$orig?.delete(mk);
+    d.$nidx = null;
+  }
+  d.$m.delete(mk);
 }
 
 // Convert a Map key back to the Python key object.
