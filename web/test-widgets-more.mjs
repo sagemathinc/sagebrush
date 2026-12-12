@@ -56,6 +56,11 @@ pl = w.Play(max=3, interval=20, description='pl')
 w.VBox([log, fr, ss, sr, bi, sm, cb, pw, ta, tb, rb, se, dp, tp, dtp, tg, ints, up, pl])`,
   `import base64\nw.VBox([w.Image(value=base64.b64decode('${PNG}'), format='png', width=20), w.Valid(False, readout='nope'), w.Valid(True)])`,
   `for x in (log.value, fr.value, ss.value, sr.value, bi.value, sm.value, cb.value, ta.value, tb.value, rb.value, se.value, dp, tp, (dtp.value.hour, dtp.value.tzinfo is not None) if dtp.value else None, tg.value, ints.value, up.value[0]['content'].tobytes() if up.value else None, up.value[0]['name'] if up.value else None, pl.value):\n    print(repr(x.value if isinstance(x, w._Widget) else x))`,
+  `cb2 = w.Combobox(options=['red', 'green'], ensure_option=True, description='cb2')
+fl2 = w.FloatsInput(allowed_tags=[1.0, 2.0], description='fl2')
+co2 = w.ColorsInput(allowed_tags=['red', 'green'], description='co2')
+w.VBox([cb2, fl2, co2, w.Select(options=['a', 'b'], rows=1), w.SelectMultiple(options=['a'], rows=25)])`,
+  `print(repr(cb2.value), fl2.value, co2.value)`,
 ];
 try {
   await send("Page.navigate", { url: MODE === "cpython" ? base + "?fallback-runtimes" : base });
@@ -105,11 +110,26 @@ try {
   await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[2]); return true; })()");
   const got = (await ev(outs))[2].trim().split("\n");
   const expect = ["1000.0", "(1.5, 3.5)", "'hi'", "('b', 'd')", "10", "('p', 'r')", "'green'", "'hello\\nthere'", "True", "'two'", "'s3'",
-    "datetime.date(2026, 12, 12)", "datetime.time(10, 30, 15)", "(10, True)", "['a', 'b']", "[1, 50]", "b'abc'", "'a.txt'", "3"];
-  const names = ["log", "fr", "ss", "sr", "bi (clipped)", "sm", "cb", "ta", "tb", "rb", "se", "dp", "tp", "dtp (aware)", "tg (z not allowed)", "ints (clipped)", "up content", "up name", "pl"];
+    "datetime.date(2026, 12, 12)", "datetime.time(10, 30, 15)", "(10, True)", "['a', 'b']", "[1]", "b'abc'", "'a.txt'", "3"];
+  const names = ["log", "fr", "ss", "sr", "bi (clipped)", "sm", "cb", "ta", "tb", "rb", "se", "dp", "tp", "dtp (aware)", "tg (z not allowed)", "ints (60 past max refused)", "up content", "up name", "pl"];
   names.forEach((nm, i) => ok(got[i] === expect[i], `${nm} set from the page: ${got[i]}`));
   const fixed = await ev(`(() => ({ bi: ${ctl(4)}.querySelector('input').value, ints: [...${ctl(16)}.querySelectorAll('.tag')].map((t) => t.firstChild.textContent).join(','), up: ${ctl(17)}.querySelector('button.upload').textContent }))()`);
-  ok(fixed.bi === "10" && fixed.ints === "1,50" && fixed.up === "up (1)", "a value Python corrected is redrawn on the page: " + JSON.stringify(fixed));
+  ok(fixed.bi === "10" && fixed.ints === "1" && fixed.up === "up (1)", "a value Python corrected is redrawn on the page: " + JSON.stringify(fixed));
+  // ---- review round 1: Combobox's ensure_option, allowed float and color tags, list-box rows as given
+  await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[3]); return true; })()");
+  const c3 = (i) => `sagebrush.notebook.cells()[3].out.querySelectorAll('.interact .controls .ctl')[${i}]`;
+  const idle3 = "(() => { const c = sagebrush.notebook.cells()[3].el.classList; return !c.contains('running') && !c.contains('queued'); })()";
+  const act3 = async (js) => { await ev(`(async () => { ${js}; return true; })()`); await sleep(150); await until(idle3); };
+  await act3(fire(`${c3(0)}.querySelector('input')`, "blue"));
+  const refused = await ev(`${c3(0)}.querySelector('input').value`);
+  await act3(fire(`${c3(0)}.querySelector('input')`, "green"));
+  await act3(key(`${c3(1)}.querySelector('input')`, ["1"]));
+  await act3(key(`${c3(2)}.querySelector('input')`, ["red"]));
+  const sizes = await ev(`[${c3(3)}.querySelector('select').size, ${c3(4)}.querySelector('select').size]`);
+  await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[4]); return true; })()");
+  const got3 = (await ev(outs))[4].trim();
+  ok(refused === "" && got3 === "'green' [1.0] ['red']", "Combobox with ensure_option refuses text not an option (the box shows its value again); an allowed float typed 1 and an allowed color typed are taken: " + JSON.stringify([refused, got3]));
+  ok(JSON.stringify(sizes) === "[1,25]", "Select(rows=1) and SelectMultiple(rows=25) show those rows: " + JSON.stringify(sizes));
 } finally {
   chrome.kill();
   try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {}
