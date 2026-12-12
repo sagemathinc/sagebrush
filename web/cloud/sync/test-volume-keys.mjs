@@ -218,6 +218,11 @@ try {
     const ep = await epoch(state);
     state = await append(await pack(state, await E.sealEntry(lap.signer, E.nextBody(state, ctx, "remove", { remove: phone.id, epoch: ep.epoch }), lap.sign), lap, [{ kind: "device", id: lap.id }, { kind: "recovery", id: ctx.account }], ep.S, ep.n, ep.ring));
   }
+  // the same PUT again after the chain moved on (the removal above): answered as stored, with the stored record's own
+  // chain position, as GET gives it, not the head's now
+  const retry = await put(lap, V0.volume, V0.keyId, 0, vecWrap, { generation: g1.keys[0].generation });
+  const g1b = await keys(V0.volume);
+  ok(retry.status === 200 && retry.stored === "same" && retry.seq === g1.keys[0].seq && g1b.keys[0].seq === g1.keys[0].seq && retry.seq < state.seq, `the same PUT after the chain moved: "same", with the stored seq ${g1.keys[0].seq}, not the head's ${state.seq} (${retry.seq})`);
   const gone = await put(phone, "vol-r", "k1", 1, WRAP(4));
   ok(gone.status === 403, `a removed device's PUT is refused (${gone.status})`);
   const rw = await put(lap, V0.volume, V0.keyId, 1, WRAP(5));

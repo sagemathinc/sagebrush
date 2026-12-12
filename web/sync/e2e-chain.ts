@@ -451,12 +451,13 @@ export class E2EStore {
       // makes this PUT stale)
       if (this.storedSeq() !== st.seq) this.stale();
       const out = { volume, key_id: keyId, epoch: epoch as number, generation: st.generation, seq: st.seq };
-      const r = this.sql.exec("SELECT commit_hash, epoch, generation, wrapped FROM e2e_volume_keys WHERE volume = ? AND key_id = ?", volume, keyId).toArray()[0] as Row | undefined;
+      const r = this.sql.exec("SELECT commit_hash, epoch, generation, wrapped, seq FROM e2e_volume_keys WHERE volume = ? AND key_id = ?", volume, keyId).toArray()[0] as Row | undefined;
       if (r) {
         // (a volume's key is one key: a wrap committing to another is refused, whatever its epoch)
         if (r.commit_hash !== commit) throw new SyncError("conflict", "this volume's key was stored with another commitment", { reason: "commit_mismatch" });
         const same = Number(r.epoch) === epoch && r.generation === st.generation && b64(new Uint8Array(r.wrapped as ArrayBuffer)) === b.wrapped;
-        if (same) return { ...out, stored: "same" as const };
+        // (the stored record, as GET gives it: its own chain position, not the head's now)
+        if (same) return { ...out, seq: Number(r.seq), stored: "same" as const };
         if ((epoch as number) <= Number(r.epoch)) throw new SyncError("conflict", "this volume's key is already stored; only a newer epoch replaces it", { reason: "key_exists", epoch: Number(r.epoch) });
         // (the replaced wrap is kept as the previous one, and only the one before it goes: two copies, the newest two)
         this.sql.exec("UPDATE e2e_volume_keys SET prev_epoch = epoch, prev_generation = generation, prev_wrapped = wrapped, prev_signer = signer, prev_seq = seq, epoch = ?, generation = ?, wrapped = ?, signer = ?, seq = ? WHERE volume = ? AND key_id = ?", epoch, st.generation, wrapped, signer, st.seq, volume, keyId);
