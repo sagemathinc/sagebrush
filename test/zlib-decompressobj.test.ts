@@ -12,7 +12,10 @@ import assert from "node:assert/strict";
 //   - unconsumed_tail at a stop holds the whole unread bytes, which leave the
 //     object (resubmitting them never duplicates one); it may be one byte
 //     longer than CPython's, whose zlib holds the byte in progress;
-//   - zdict and copy() are refused.
+//   - copy() is refused;
+//   - _ZlibDecompressor reads a zlib stream with a preset dictionary (zdict),
+//     which CPython 3.14's fails as a SystemError, and with none it is
+//     decompressobj()'s Error 2.
 const counter = { bytes: 0, largest: 0 };
 // (CPython's zlib.compress(b"\\0" * 3_000_000, 9): 2,929 bytes; Sagebrush's compress writes stored blocks only)
 // (the same, as gzip and as raw deflate)
@@ -100,10 +103,21 @@ test("zlib.decompressobj: max_length stops, the array limit refuses, the tail is
     "True\n",
   );
 
-  // refused: zdict, copy()
+  // refused: copy()
   assert.equal(
-    await run(`for f in (lambda: zlib.decompressobj(zdict=b"ab"), lambda: zlib.decompressobj().copy()):\n    try:\n        f()\n    except NotImplementedError as e:\n        print(e)`),
-    "zlib: decompressobj(zdict=) is not in Sagebrush's zlib\nzlib: Decompress.copy() is not in Sagebrush's zlib\n",
+    await run(`try:\n    zlib.decompressobj().copy()\nexcept NotImplementedError as e:\n    print(e)`),
+    "zlib: Decompress.copy() is not in Sagebrush's zlib\n",
+  );
+
+  // zdict (#6374): _ZlibDecompressor with a zlib stream's preset dictionary (CPython's compressobj(9, zdict=D) of X);
+  // with no dictionary (its default, b"") the stream is zlib's Error 2, as decompressobj()'s
+  assert.equal(
+    await run(
+      `D = b"hello world, the quick brown fox"\nZZ = bytes.fromhex("78f9c3430bdcc322a4509c5859ac9081d0482d3500a3ae28ae")\n` +
+        `for zd in (D, b"", b"other"):\n    d = zlib._ZlibDecompressor(15, zd)\n    try:\n        print(d.decompress(ZZ + b"!"), d.eof, d.unused_data)\n    except zlib.error as e:\n        print(e)`,
+    ),
+    "b'the quick brown fox says hello worldthe quick brown fox says hello worldthe quick brown fox says hello world' True b'!'\n" +
+      "Error 2 while decompressing data\nError -3 while setting zdict: invalid input data\n",
   );
 });
 
