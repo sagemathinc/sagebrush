@@ -8,7 +8,9 @@
 //! (natural order in, bit-reversed out) and Cooley-Tukey inverse, with
 //! Shoup multiplications and lazy reduction (values stay in [0, 4p)), so
 //! no bit-reversal permutation is ever done.  Large transforms recurse on
-//! halves, so the inner levels run in cache.
+//! halves, so the inner levels run in cache. Ordinary convolutions use
+//! only the first len bit-reversed frequencies of each operand. Cyclic
+//! products and reusable spectra still use the full transform.
 //!
 //! The three primes multiply to about 2^186 > 2^57 (2^64)^2, so one
 //! transform per prime suffices for 64-bit pieces at any feasible length.
@@ -67,6 +69,7 @@ impl NttWord for u64 {
         m.mul(a, b)
     }
     fn pointwise(n: usize, p: u64) -> impl Fn(u64, u64) -> u64 {
+        // W. Hart, Algorithms (private notes, Dec 2026), ch. 2.8.
         // Montgomery reduction with R = 2^64. Newton doubles the number
         // of correct bits of 1/p each step, starting with p^2 = 1 mod 8.
         let mut inv = p;
@@ -797,18 +800,21 @@ fn garner_words(r0: &[u64], r1: &[u64], r2: &[u64], words: usize) -> Vec<u64> {
     let c = crt();
     let (plo, phi) = (c.p01 as u64, (c.p01 >> 64) as u64);
     let (p0, p1, p2) = (PRIMES[0].0, PRIMES[1].0, PRIMES[2].0);
-    // Garner with fixed multipliers. Reduce p0*t1 directly modulo p2
-    // to avoid dividing the double word v. Add 2p1 and 3p2 before
-    // subtracting: p0 < 2p2 < 2p1 and each input fits below 4p.
-    let (q01, q012, q02) = (shoup(c.c01, p1), shoup(c.c012, p2), shoup(p0 - p2, p2));
+    // W. Hart, Algorithms (private notes, Dec 2026), ch. 2.8.
+    // Expand (r2 - v)/(p0 p1) as (r2 - r0)/(p0 p1) - t1/p1.
+    // The first term is independent of t1. Adding 2p before subtracting
+    // r0 keeps each Shoup input in [0,3p), since p0 < 2p2 < 2p1.
+    let c12 = c.m2.mul(p0 - p2, c.c012);
+    let (q01, q012, q12) = (shoup(c.c01, p1), shoup(c.c012, p2), shoup(c12, p2));
     let mut carry: u128 = 0;
     for i in 0..r0.len() {
         if i & 0xfff == 0 {
             sagebrush_interrupt::check_coarse();
         }
         let t1 = mul_shoup(r1[i] + 2 * p1 - r0[i], c.c01, q01, p1);
-        let d = mul_shoup(t1, p0 - p2, q02, p2);
-        let t2 = mul_shoup(r2[i] + 3 * p2 - r0[i] - d, c.c012, q012, p2);
+        let x = mul_shoup(r2[i] + 2 * p2 - r0[i], c.c012, q012, p2);
+        let y = mul_shoup(t1, c12, q12, p2);
+        let t2 = if x < y { x + p2 - y } else { x - y };
         let v = r0[i] as u128 + p0 as u128 * t1 as u128;
         // x = v + p0 p1 t2 = lo + hi 2^64
         let (s, o) = v.overflowing_add(plo as u128 * t2 as u128);
@@ -933,7 +939,7 @@ mod tests {
                     let n = len.next_power_of_two() as u64;
                     let convs = if is_ntt_prime(m, len) { 1 } else { primes_needed(m.n, la.min(lb)) as u64 };
                     let d = [u1[0].wrapping_sub(u0[0]), u1[1].wrapping_sub(u0[1]), u1[2].wrapping_sub(u0[2])];
-                    assert_eq!(d[0] - convs * n, fly, "p={} {}x{} square={}: butterflies", m.n, la, lb, square);
+                    assert_eq!(d[0] - convs * len as u64, fly, "p={} {}x{} square={}: butterflies", m.n, la, lb, square);
                     let loads = if square { 1 } else { 2 };
                     assert_eq!(d[2], convs * loads * n, "zero fills");
                     let inputs = (la + if square { 0 } else { lb }) as u64;

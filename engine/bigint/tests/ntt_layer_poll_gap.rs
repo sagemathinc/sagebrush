@@ -51,4 +51,19 @@ fn layer_poll_gap_at_two_to_the_19() {
     }
     #[cfg(panic = "unwind")]
     assert_eq!(mul_words_local(&a, &b), z, "the product after the Stops");
+
+    // One prime, warm table, 8193 of 16384 frequencies. In the two
+    // layers above a block the forward polls 2 + (2 + 1) times. The
+    // inverse polls 1 for the full row, 2 for the mixed columns, 2
+    // inside the partial row and 1 for the last column. Four checks
+    // surround the square's load, pointwise pass and inverse.
+    use sagebrush_bigint::ntt::conv_prime;
+    let x = &a[..4097];
+    drop(conv_prime(x, x, 0));
+    hooks::reset();
+    hooks::trace();
+    drop(conv_prime(x, x, 0));
+    let polls = hooks::total();
+    hooks::reset();
+    assert!(polls >= 5 + 6 + 4, "{polls} polls for the truncated square");
 }

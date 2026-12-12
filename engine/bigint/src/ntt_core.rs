@@ -1,7 +1,7 @@
 //! The transform machinery shared by the native and wasm limb widths.
 
 use std::mem::size_of;
-use std::ops::{Add, Sub};
+use std::ops::{Add, BitAnd, Shr, Sub};
 use std::sync::{Arc, Mutex};
 
 const BLOCK: usize = 1 << 12;
@@ -53,6 +53,7 @@ thread_local! {
 }
 #[cfg(test)]
 fn count_butterflies(n: u64) {
+    count(n);
     BUTTERFLIES.with(|c| c.set(c.get() + n));
 }
 #[cfg(not(test))]
@@ -84,8 +85,9 @@ pub const fn table_work(log: u32) -> Option<u64> {
 /// A bound on [`conv_table`]'s word operations for a product of length
 /// `len` (N = len padded to a power of two, `log` = log2 N): two loads (a
 /// zero-filled N-word vector and at most N reductions each: 4N), two
-/// forward transforms and one inverse ((N / 2) log N butterflies each), the
-/// pointwise products (N), and the final reduction (at most N): at most
+/// forward transforms and one inverse (each level visits at most N / 2
+/// columns, counting a partial butterfly as one), at most N pointwise
+/// products and at most N final reductions. The bound is
 /// 3 (N / 2) log N + 6N, here 3 (N / 2) log N + 8N + 64.
 pub const fn conv_work(log: u32) -> Option<u64> {
     if log >= 63 {
@@ -109,7 +111,8 @@ const CACHE_BYTES: usize = 1 << 28;
 pub(crate) static CACHE_BUILDS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 pub(crate) trait NttWord:
-    num_traits::WrappingSub + Copy + Default + Ord + Add<Output = Self> + Sub<Output = Self> + Send + Sync + 'static
+    num_traits::WrappingSub + Copy + Default + Ord + BitAnd<Output = Self> + Shr<u32, Output = Self>
+    + Add<Output = Self> + Sub<Output = Self> + Send + Sync + 'static
 {
     type Modulus: Copy + Send + Sync;
     fn from_usize(x: usize) -> Self;
@@ -190,38 +193,19 @@ impl<W: NttWord> Table<W> {
     }
 }
 
-// D. Harvey, "Faster arithmetic for number-theoretic transforms",
-// sections 3-4 (modified butterflies). Forward DIF stays below 2p, inverse
-// DIT below 4p. In each direction the Shoup input can use the full word.
-// For the other arm min(x, x - 2p mod 2^word_bits) subtracts 2p exactly
-// when it fits. All additions fit because 4p < 2^word_bits.
+// Four independent products per iteration. On one Genoa core at 2^23
+// bits, groups of four took 34.5 ms vs 35.6 for two and 41.1 for one.
+// Truncated rows may end with one to three more columns.
 #[inline(always)]
-fn layer<W: NttWord, const INV: bool>(lo: &mut [W], hi: &mut [W], w: &[[W; 2]], p: W) {
+fn weighted<W: NttWord>(
+    lo: &mut [W],
+    hi: &mut [W],
+    w: &[[W; 2]],
+    butterfly: impl Fn(W, W, [W; 2]) -> (W, W),
+) {
     let m = lo.len();
-    debug_assert!(m.is_power_of_two());
     assert!(hi.len() == m && w.len() == m);
-    count(m as u64);
     count_butterflies(m as u64);
-    let p2 = p + p;
-    let sub = |x: W| x.min(x.wrapping_sub(&p2));
-    let butterfly = |x: W, y: W, [r, rp]: [W; 2]| {
-        // At m = 1 the only twiddle is 1.
-        let mul = |a| if m == 1 { sub(a) } else { W::mul_shoup_lazy(a, r, rp, p) };
-        if INV {
-            let (u, z) = (sub(x), mul(y));
-            (u + z, u + p2 - z)
-        } else {
-            (sub(x + y), mul(x + p2 - y))
-        }
-    };
-    if m < 4 {
-        for j in 0..m {
-            (lo[j], hi[j]) = butterfly(lo[j], hi[j], w[j]);
-        }
-        return;
-    }
-    // Four independent products per iteration. On one Genoa core at 2^23
-    // bits, groups of four took 34.5 ms vs 35.6 for two and 41.1 for one.
     for ((l, h), roots) in lo
         .chunks_exact_mut(4)
         .zip(hi.chunks_exact_mut(4))
@@ -231,6 +215,35 @@ fn layer<W: NttWord, const INV: bool>(lo: &mut [W], hi: &mut [W], w: &[[W; 2]], 
             (l[j], h[j]) = butterfly(l[j], h[j], roots[j]);
         }
     }
+    for j in m / 4 * 4..m {
+        (lo[j], hi[j]) = butterfly(lo[j], hi[j], w[j]);
+    }
+}
+
+#[inline(always)]
+fn fold<W: NttWord>(x: W, p2: W) -> W {
+    x.min(x.wrapping_sub(&p2))
+}
+
+// D. Harvey, "Faster arithmetic for number-theoretic transforms",
+// sections 3-4 (modified butterflies). Forward DIF stays below 2p, inverse
+// DIT below 4p. In each direction the Shoup input can use the full word.
+// For the other arm min(x, x - 2p mod 2^word_bits) subtracts 2p exactly
+// when it fits. All additions fit because 4p < 2^word_bits.
+#[inline(always)]
+fn layer<W: NttWord, const INV: bool>(lo: &mut [W], hi: &mut [W], w: &[[W; 2]], p: W, unit: bool) {
+    let p2 = p + p;
+    let sub = |x| fold(x, p2);
+    weighted(lo, hi, w, |x, y, [r, rp]| {
+        // A single column in a partial layer can have a non-unit weight.
+        let mul = |a| if unit { sub(a) } else { W::mul_shoup_lazy(a, r, rp, p) };
+        if INV {
+            let (u, z) = (sub(x), mul(y));
+            (u + z, u + p2 - z)
+        } else {
+            (sub(x + y), mul(x + p2 - y))
+        }
+    });
 }
 
 #[inline(always)]
@@ -238,7 +251,7 @@ fn stage<W: NttWord, const INV: bool>(a: &mut [W], tw: &[[W; 2]], p: W, m: usize
     let w = &tw[m..2 * m];
     for chunk in a.chunks_exact_mut(2 * m) {
         let (lo, hi) = chunk.split_at_mut(m);
-        layer::<_, INV>(lo, hi, w, p);
+        layer::<_, INV>(lo, hi, w, p, m == 1);
     }
 }
 
@@ -257,7 +270,7 @@ fn transform<W: NttWord, const INV: bool>(a: &mut [W], tw: &[[W; 2]], p: W) {
         for j in (0..n / 2).step_by(BLOCK) {
             sagebrush_interrupt::check_coarse();
             let k = j + BLOCK;
-            layer::<_, INV>(&mut lo[j..k], &mut hi[j..k], &tw[n / 2 + j..n / 2 + k], p);
+            layer::<_, INV>(&mut lo[j..k], &mut hi[j..k], &tw[n / 2 + j..n / 2 + k], p, false);
             tally(BLOCK as u64, 0, 0);
         }
         if !INV {
@@ -289,16 +302,131 @@ fn dit<W: NttWord>(a: &mut [W], t: &Table<W>) {
     transform::<_, true>(a, &t.itw, t.p);
 }
 
+// J. van der Hoeven, "The truncated Fourier transform and applications", §3.
+// D. Harvey, "A cache-friendly truncated FFT", §§3–4.
+// W. Hart, Algorithms (private notes, Dec 2026), ch. 2.4.
+// Use a two-row split. Each column then has just one butterfly, with
+// weight tw[h+j]. No extra Fourier value is needed from a partial row.
+// Complete rows use the ordinary kernels. As in dif/dit, the table may
+// be larger than this transform. No scratch beyond O(log N) stack frames.
+#[inline(always)]
+fn columns<W: NttWord>(
+    lo: &mut [W],
+    hi: &mut [W],
+    range: std::ops::Range<usize>,
+    mut run: impl FnMut(&mut [W], &mut [W], std::ops::Range<usize>),
+) {
+    for i in (range.start..range.end).step_by(BLOCK) {
+        // Match dif/dit: a transform fitting in a block runs between
+        // polls. Larger layers poll before each chunk, even a partial one.
+        if lo.len() >= BLOCK {
+            sagebrush_interrupt::check_coarse();
+        }
+        let end = range.end.min(i + BLOCK);
+        run(&mut lo[i..end], &mut hi[i..end], i..end);
+        tally((end - i) as u64, 0, 0);
+    }
+}
+
+// First n bit-reversed frequencies, with only a[..z] supplied. Values
+// entering and leaving the forward transform are below 2p.
+fn tft<W: NttWord>(a: &mut [W], z: usize, n: usize, t: &Table<W>) {
+    debug_assert!(z > 0 && n > 0 && z.max(n) <= a.len());
+    if z == a.len() && n == a.len() {
+        dif(a, t);
+        return;
+    }
+    let h = a.len() / 2;
+    let (lo, hi) = a.split_at_mut(h);
+    let p = t.p;
+    let p2 = p + p;
+    let both = z.saturating_sub(h);
+    let live = z.min(h);
+    if n <= h {
+        columns(lo, hi, 0..both, |l, r, _| {
+            for j in 0..l.len() {
+                l[j] = fold(l[j] + r[j], p2);
+            }
+            count_butterflies(l.len() as u64);
+        });
+        tft(lo, live, n, t);
+    } else {
+        let w = &t.tw[h..];
+        columns(lo, hi, 0..both, |l, r, k| layer::<_, false>(l, r, &w[k], p, false));
+        // The lower input alone contributes to both rows.
+        columns(lo, hi, both..live, |l, r, k| {
+            weighted(l, r, &w[k], |x, _, [w, wp]| (x, W::mul_shoup_lazy(x, w, wp, p)));
+        });
+        tft(lo, live, h, t);
+        tft(hi, live, n - h, t);
+    }
+}
+
+// Input is n frequencies followed by either implicit zeros or the
+// remaining N-scaled coefficients (below 2p). Return N times the first n
+// coefficients, below 4p. Here N = 2h. Each column is visited at most
+// once per level, including the mixed and one-sided butterflies.
+fn itft<W: NttWord>(a: &mut [W], n: usize, zeros: bool, t: &Table<W>) {
+    debug_assert!(n > 0 && n <= a.len());
+    if n == a.len() {
+        dit(a, t);
+        return;
+    }
+    let h = a.len() / 2;
+    let (lo, hi) = a.split_at_mut(h);
+    let p = t.p;
+    let p2 = p + p;
+    let right = n.saturating_sub(h);
+    if n <= h {
+        // Supply h*(x+y) for the missing part of the first row.
+        if !zeros {
+            columns(lo, hi, n..h, |l, r, _| {
+                for j in 0..l.len() {
+                    let s = fold(l[j] + r[j], p2);
+                    let one = W::from_usize(1);
+                    l[j] = (if s & one == one { s + p } else { s }) >> 1;
+                }
+                count_butterflies(l.len() as u64);
+            });
+        }
+        itft(lo, n, zeros, t);
+    } else {
+        dit(lo, t);
+    }
+    // With u = h*(x+y) and v = N*y known, recover N*x = 2u-v and,
+    // for a partial second row, its known tail w*(u-v).
+    columns(lo, hi, right..n.min(h), |l, r, k| {
+        weighted(l, r, &t.tw[h + k.start..h + k.end], |x, y, [w, wp]| {
+            let u = fold(x, p2);
+            let d = if zeros { u } else { fold(u + p2 - y, p2) };
+            (u + d, if right == 0 { y } else { W::mul_shoup_lazy(d, w, wp, p) })
+        });
+    });
+    if right != 0 {
+        itft(hi, right, false, t);
+        columns(lo, hi, 0..right, |l, r, k| {
+            layer::<_, true>(l, r, &t.itw[h + k.start..h + k.end], p, false);
+        });
+    }
+}
+
 pub(crate) fn conv_table<W: NttWord>(a: &[W], b: &[W], t: &Table<W>) -> Vec<W> {
-    let len = a.len() + b.len() - 1;
+    let len = (a.len() + b.len()).saturating_sub(1);
     let log = len.next_power_of_two().trailing_zeros();
     assert!(log <= t.log);
     let n = 1usize << log;
     let p = t.p;
+    // The truncated recursion requires two positive prefix lengths.
+    if a.is_empty() || b.is_empty() {
+        let zero = vec![W::default(); len];
+        count(len as u64);
+        tally(0, 0, len as u64);
+        return zero;
+    }
     let square = std::ptr::eq(a, b);
     // (the units are counted as each stage is done, never ahead of it: a
     // load's n zero-filled words and its inputs reduced; each transform's
-    // (n/2) log n butterflies, in dif and dit; the n pointwise products;
+    // butterflies, including partial ones; the prefix of pointwise products;
     // the len final reductions)
     let load = |x: &[W]| {
         count((n + x.len()) as u64);
@@ -315,24 +443,25 @@ pub(crate) fn conv_table<W: NttWord>(a: &[W], b: &[W], t: &Table<W>) -> Vec<W> {
     sagebrush_interrupt::check_coarse();
     let mut fa = load(a);
     sagebrush_interrupt::check_coarse();
-    dif(&mut fa, t);
+    tft(&mut fa, a.len(), len, t);
     let product = W::pointwise(n, p);
     if square {
-        for x in &mut fa {
+        for x in &mut fa[..len] {
             *x = product(*x, *x);
         }
     } else {
         let mut fb = load(b);
         sagebrush_interrupt::check_coarse();
-        dif(&mut fb, t);
-        for (x, &y) in fa.iter_mut().zip(&fb) {
+        tft(&mut fb, b.len(), len, t);
+        for (x, &y) in fa[..len].iter_mut().zip(&fb) {
             *x = product(*x, y);
         }
     }
-    count(n as u64);
-    tally(n as u64, 0, 0);
+    count(len as u64);
+    tally(len as u64, 0, 0);
     sagebrush_interrupt::check_coarse();
-    dit(&mut fa, t);
+    // The scale is 1/N. All coefficients from len through N-1 are zero.
+    itft(&mut fa, len, true, t);
     sagebrush_interrupt::check_coarse();
     fa.truncate(len);
     count(len as u64);
@@ -590,5 +719,83 @@ mod table_work_tests {
         }
         // (16 * 2^59 + 512 fits a u64; 16 * 2^60 does not: None, never a wrapped bound)
         assert!(table_work(59).is_some() && table_work(60).is_none() && table_work(63).is_none());
+    }
+
+    #[test]
+    fn truncated_frequencies_and_mixed_inverse() {
+        let (p, g) = crate::ntt::PRIMES[0];
+        let t = Table::<u64>::new(p, g, 50, 8);
+        // Direct evaluation at powers 0,4,2,6,1 of 3^((p-1)/8) mod p.
+        // Poison both omitted regions, including the ones used as scratch.
+        let mut a = [p - 1, 2, 0, 5, 3, u64::MAX, u64::MAX, u64::MAX];
+        tft(&mut a, 5, 5, &t);
+        assert_eq!(
+            a[..5].iter().map(|x| x % p).collect::<Vec<_>>(),
+            [9, p - 5, 3521641613112368082, 1079911306153436211, 1412883441069978144]
+        );
+        a[5..].fill(u64::MAX);
+        itft(&mut a, 5, true, &t);
+        assert_eq!(a[..5].iter().map(|x| x % p).collect::<Vec<_>>(), [p - 8, 16, 0, 40, 24]);
+
+        // Every input/output split, including a supplied nonzero tail
+        // scaled by N. Use a larger cached table and compare to full DIF.
+        for log in 0..=6 {
+            let size = 1 << log;
+            for z in 1..=size {
+                let mut full = vec![0; size];
+                for (i, x) in full[..z].iter_mut().enumerate() {
+                    *x = p - 1 - (i * i + i) as u64;
+                }
+                let input = full.clone();
+                dif(&mut full, &t);
+                for n in 1..=size {
+                    let mut got = input.clone();
+                    got[z..].fill(u64::MAX);
+                    tft(&mut got, z, n, &t);
+                    for i in 0..n {
+                        assert!(got[i] < 2 * p);
+                        assert_eq!(got[i] % p, full[i] % p);
+                    }
+                    for i in n..size {
+                        got[i] = if n >= z { u64::MAX } else { t.modulus.mul(input[i], size as u64) };
+                    }
+                    itft(&mut got, n, n >= z, &t);
+                    for i in 0..n {
+                        assert!(got[i] < 4 * p);
+                        assert_eq!(got[i] % p, t.modulus.mul(input[i], size as u64), "{size} {z} {n} {i}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn truncated_work_is_metered_and_bounded() {
+        let (p, g) = crate::ntt::PRIMES[0];
+        for log in [0, 1, 3, 8, 12, 13, 16, 18] {
+            let size = 1usize << log;
+            let t = Table::<u64>::new(p, g, 50, log);
+            let a = vec![p - 1; size / 2 + 1];
+            let b = a.clone();
+            for len in [size / 2 + 1, size * 5 / 8, size * 3 / 4, size * 7 / 8, size - 1, size] {
+                if len == 0 {
+                    continue;
+                }
+                let x = &a[..len.div_ceil(2)];
+                for y in [&b[..len + 1 - x.len()], x] {
+                    WORK.with(|w| w.set(0));
+                    let start = units();
+                    let _ = conv_table(x, y, &t);
+                    let end = units();
+                    let measured: u64 = (0..3).map(|i| end[i].wrapping_sub(start[i])).sum();
+                    assert_eq!(measured, WORK.with(|w| w.get()));
+                    assert!(measured <= conv_work(log).unwrap());
+                    // A full padded product would take 3N log(N)/2 + N.
+                    if log >= 12 && len == size / 2 + 1 && !std::ptr::eq(x, y) {
+                        assert!(end[0] - start[0] < (size * log as usize) as u64);
+                    }
+                }
+            }
+        }
     }
 }
