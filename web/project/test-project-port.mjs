@@ -234,6 +234,24 @@ function session(opts = {}) {
   ok((await s.req("remove", { path: "/course/hw1/sub", folder: null, recursive: true })).error === "EACCES", "a folder's recursive removal: EACCES");
   ok((await s.req("remove", { path: "/course/hw1/sub", folder: true, recursive: false })).error !== undefined, "a folder's rmdir: refused");
   ok(s.fs.get("/course/hw1/sub/inner.ipynb") && s.fs.get("/course/hw1/sub/.git/config") && !s.fs.trashed.includes("/course/hw1/sub"), "…nothing in it moved or trashed");
+  // (#13152) an rmdir of an empty folder that another writer replaces with a file after the folder was found empty:
+  // ENOTDIR, the file kept, never trashed
+  {
+    const t = session();
+    t.fs.addFolder("/course/hw1/empty");
+    const list = t.fs.list.bind(t.fs);
+    t.fs.list = async (d) => {
+      const r = await list(d);
+      if (/course\/hw1\/empty$/.test(d)) {
+        t.fs.dirs.delete("/course/hw1/empty");
+        t.fs.put("/course/hw1/empty", "a file made there since");
+      }
+      return r;
+    };
+    const r = await t.req("remove", { path: "/course/hw1/empty", folder: true, recursive: false });
+    ok(r.error === "ENOTDIR" && dec(t.fs.get("/course/hw1/empty")) === "a file made there since" && !t.fs.trashed.includes("/course/hw1/empty"),
+      `an rmdir whose empty folder became a file meanwhile: ENOTDIR, the file kept, not trashed (${r.error ?? JSON.stringify(r)}; trashed ${JSON.stringify(t.fs.trashed)})`);
+  }
   // a notebook's suffix in any case
   ok((await s.writeAll("/course/hw1/X.IPYNB", "{}")).error === "EACCES", "X.IPYNB isn't written from Python (the suffix in any case)");
   ok((await s.writeAll("/course/hw1/ipynb.txt", "ok")).error === undefined, "…while a name merely containing ipynb is");
