@@ -31,6 +31,18 @@ const CASES: { name: string; cells: string[]; forgetAfter?: [number, string[]]; 
     want: "9 2\ntrue 9\n",
   },
   { name: "a witness found is the session's", cells: ["Sqrt := 9;", "print exists(Sqrt){v : v in [17]};", "print Sqrt;"], want: "true\n17\n" },
+  {
+    // (each translation's own names for what a func< > makes its functions with: another input's never replace them)
+    name: "functions made in func< >s of separate cells",
+    cells: [
+      "add := func<x | function(y) return x + y; end function>;",
+      "mul := func<x | function(y) return x * y; end function>;",
+      "pick := func<x : g := function(y) return y - x; end function | g(10)>;",
+      "sq := func<x : g := function(y) return y * y; end function | g(x)>;",
+      "print add(3)(4); print mul(3)(4); print pick(1), sq(5);",
+    ],
+    want: "7\n12\n9 25\n",
+  },
 ];
 
 /** Each cell its own translation, all run in one Python session (the compile builtin's way). */

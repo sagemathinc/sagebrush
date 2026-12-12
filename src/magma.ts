@@ -333,6 +333,8 @@ class Parser {
   // unbound when it ends, so that later cells, compiled on their own, don't
   // read the no-value marker (CORR-39D-1)
   private topWitnesses: string[] = [];
+  /** the factories (lambdaSafe) made in each func< > being parsed, innermost last */
+  private facs: string[][] = [];
 
   // -------- tokens
   peek(k = 0) { return this.toks[this.i + k]; }
@@ -1477,6 +1479,9 @@ class Parser {
     // (the functions, and the factories of func< >s in it, defined at its level)
     const defs = h.flatMap((l) => /^def (_mf(?:ac)?\d+)\(/.exec(l)?.[1] ?? []);
     const fac = this.fresh("_mfac");
+    // (taken by the func< > around it when it is made, as a keyword default: the factory's name is only this
+    // translation's, and another input's may reuse it)
+    this.facs[this.facs.length - 1]?.push(fac);
     this.hoisted[this.hoisted.length - 1].push(`def ${fac}(${names.join(", ")}):`, ...body.map((l) => "    " + l), `    return (${defs.map((d) => d + ", ").join("")})`);
     const reads = names.map((n) => this.useVar(n, "r"));
     return `(lambda ${defs.join(", ")}: ${v})(*${fac}(${reads.join(", ")}))`;
@@ -2157,6 +2162,7 @@ class Parser {
         const self = { name: this.fresh("_msf"), fns: this.fns.length, used: false };
         this.shortSelf.push(self);
         const bad = new Map<string, { read: Tok; decl: Tok }>();
+        this.facs.push([]);
         let body: string;
         try {
           // (an optional parameter not given: its default read at the call, its parameters bound, as a function's)
@@ -2174,6 +2180,7 @@ class Parser {
           this.bindings.pop();
           this.shortSelf.pop();
         }
+        const facs = this.facs.pop()!;
         const b1 = this.uses.length;
         const free = this.classify(b0, b1, [...p.py, ...p.optNames], "fn").filter((n) => !bad.has(n));
         // (all of a call's values first: its text as the call was emitted; the lambda bare in _m._func's
@@ -2183,7 +2190,8 @@ class Parser {
         const checks = this.readCheck(bad);
         if (!this.capturing && !this.compRead) this.uses.length = 0;
         this.expect(">");
-        const sig = [...p.py, ...(p.opts.length || caps.length ? ["*", ...p.opts, ...caps] : [])];
+        const kwo = [...p.opts, ...caps, ...facs.map((f) => `${f}=${f}`)];
+        const sig = [...p.py, ...(kwo.length ? ["*", ...kwo] : [])];
         const lam = `_m._func(lambda ${sig.join(", ")}: ${body}, ${frameLabel(frame)}, ${frame.line}, ${paramNames(p.names)}, ${bodyAt.line}, ${bodyAt.col}, ${JSON.stringify(p.optNames.join(","))})`;
         // ($$ in it: the function made given a cell, which then holds the function itself, _m._short_self; a call
         // through $$ is a call of the function, with its frame)
