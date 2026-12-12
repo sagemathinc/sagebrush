@@ -242,12 +242,9 @@ POSIX defaults.
   from other sites, and counting use do send data or make requests: see
   [What leaves this browser](https://sagebrush.space/docs/storage#leaves) and
   [web/README.md](web/README.md).
-- **Command line:** one self-contained executable, no Node or Python needed
-  (Linux and macOS: `curl -fsSL https://get.sagebrush.space/install.sh | sh`,
-  which checks it against the release's SHA256SUMS and installs it in
-  `~/.local/bin`; Windows: the .zip on the [releases
-  page](https://github.com/sagemathinc/sagebrush/releases)), or `npx sagebrush`
-  (Node 22 or newer). On a GPU pod, the installer first; with Python,
+- **Command line:** `npx sagebrush` (Node 22 or newer), or one self-contained
+  executable for Linux, macOS or Windows from the [releases
+  page](https://github.com/sagemathinc/sagebrush/releases); with Python,
   `pip install sagebrush`.
 - **Sage mode** (`--sage`): Sage's preparser (`src/sagepre.ts`): `2^3 == 8`,
   `2/3` is an exact rational, `[1..10]`, `[1,3..99]`, `(1..)`, `1.5` prints

@@ -552,7 +552,8 @@ function iterImpl(x: any, sentinel: any = undefined): any {
   // CPython's: iter(it) is it, type(iter(d)) its type, not a wrapper)
   const it = O.iter(x);
   if (it instanceof O.GenIter && it !== x) return it.g; // (a generator __iter__ returned)
-  return it instanceof O.ProtoIter ? it.o : it;
+  // (a builtin iterator's subclass instance itself, not the SlotIter that steps it: iter(z) is z)
+  return it instanceof O.ProtoIter ? it.o : it instanceof O.SlotIter ? it.it : it;
 }
 
 class CallableIter {
@@ -582,13 +583,26 @@ const chr = (i: any) => {
   return String.fromCodePoint(n);
 };
 const ord = (c: any) => {
-  if (typeof c === "string") {
-    const cs = [...c];
+  const s = unbox(c);
+  if (typeof s === "string") {
+    const cs = [...s];
     if (cs.length !== 1) raise(T.TypeError, `ord() expected a character, but string of length ${cs.length} found`);
     return cs[0].codePointAt(0);
   }
-  if (c instanceof PyBytes && c.n === 1) return c.a[0];
-  raise(T.TypeError, `ord() expected string of length 1, but ${typeName(c)} found`);
+  if (c instanceof PyBytes) {
+    if (c.n === 1) return c.a[0];
+    raise(T.TypeError, `ord() expected a character, but string of length ${c.n} found`);
+  }
+  // CPython's diagnostic keeps at most 200 UTF-8 bytes of the type name,
+  // dropping a code point that would cross that boundary.
+  let name = "", bytes = 0;
+  for (const ch of typeName(c)) {
+    const cp = ch.codePointAt(0)!;
+    bytes += cp <= 0x7f ? 1 : cp <= 0x7ff ? 2 : cp <= 0xffff ? 3 : 4;
+    if (bytes > 200) break;
+    name += ch;
+  }
+  raise(T.TypeError, `ord() expected string of length 1, but ${name} found`);
 };
 const radix = (prefix: string, base: number) => (x: any) => {
   const v = BigInt(O.index(x));

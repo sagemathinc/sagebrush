@@ -981,6 +981,10 @@ def pixel_size(u):
     return old
 
 
+_CARETS = {"caretleftbase": [(0, 0.5), (-0.75, 0), (0, -0.5)], "caretrightbase": [(0, -0.5), (0.75, 0), (0, 0.5)],
+           "caretupbase": [(0.5, 0), (0, 0.75), (-0.5, 0)], "caretdownbase": [(-0.5, 0), (0, -0.75), (0.5, 0)]}
+
+
 def _marker(m, x, y, r, color, edge=None, ew=0.8):
     c = _esc(color)
     if m == ",":
@@ -1002,6 +1006,11 @@ def _marker(m, x, y, r, color, edge=None, ew=0.8):
     if m in ("s", "square"):
         return '<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s/>' % (
             _fmt(x - r), _fmt(y - r), _fmt(2 * r), _fmt(2 * r), c, st)
+    if m in _CARETS:
+        # (matplotlib's caret markers at their base (CARETLEFTBASE and the others): an open caret, stroked, its
+        # vertices in units of the marker's size, y up)
+        d = "M" + "L".join("%s %s" % (_fmt(x + 2 * r * a), _fmt(y - 2 * r * b)) for a, b in _CARETS[m])
+        return '<path d="%s" stroke="%s" stroke-width="%s" fill="none"/>' % (d, c, "%g" % ew)
     if m in ("_", "|"):
         d = "M%s %sH%s" % (_fmt(x - r), Y, _fmt(x + r)) if m == "_" else "M%s %sV%s" % (X, _fmt(y - r), _fmt(y + r))
         return '<path d="%s" stroke="%s" stroke-width="1.2" fill="none"/>' % (d, c)

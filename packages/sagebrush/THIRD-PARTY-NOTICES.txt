@@ -580,6 +580,11 @@ stacked; rewritten in plain Python.
 `_get_interpolating_points` and `cbook`'s `contiguous_regions` and `pts_to_prestep`, `pts_to_poststep` and
 `pts_to_midstep`), so that its polygons are matplotlib's. The changes made: rewritten for Python lists, a point's
 values not finite left out where matplotlib masks them, and strings and dates refused (no unit conversion).
+`lib/matplotlib/pyplot.py`'s `errorbar` (with `_errorbar_bars`, `_eb_errors` and `_errorevery_mask`) follows
+matplotlib 3.11.1's `Axes.errorbar` and `Axes._errorevery_to_mask` (ported): the errors broadcast to (2, N),
+their checks, each bar's ends as the data plus or minus its errors with a limit's side at the data, the caps
+and carets, and the order of the container's members. The changes made: rewritten for Python lists (NumPy's
+object-array arithmetic done item by item), and strings and dates refused (no unit conversion).
 `lib/matplotlib/_names.py` lists the public names of matplotlib 3.11's
 `Axes`, `Figure` and `pyplot` (written by `test/mpl_names_gen.py`), so that
 an AttributeError can say which of them Sagebrush does not have yet.

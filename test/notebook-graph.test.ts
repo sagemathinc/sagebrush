@@ -228,3 +228,82 @@ test("output names: holds that close a circle with the edges: order() still give
   assert.deepEqual([...order].sort(), ["c0", "c1", "c2", "c3"]);
   assert.ok(order.indexOf("c1") < order.indexOf("c2") && order.indexOf("c3") < order.indexOf("c0"), JSON.stringify(order));
 });
+
+// ---- opaque cells (R, until R has a def/use analysis): every cell below one is its descendant
+
+// (the reference: the plain all-pairs rule: an opaque cell reaches every cell below it, and from each its dependents)
+function referenceClosures(cells: { id: string; code: string; analysis: any }[]): Map<string, string[]> {
+  const plain = new NotebookGraph(cells.map((c) => ({ ...c, analysis: { ...c.analysis, opaque: undefined } })));
+  const ids = cells.map((c) => c.id);
+  const children = new Map(ids.map((id) => [id, new Set(plain.children(id))]));
+  ids.forEach((id, i) => {
+    if (!cells[i].analysis.opaque) return;
+    for (let j = i + 1; j < ids.length; j++) children.get(id)!.add(ids[j]);
+  });
+  const out = new Map<string, string[]>();
+  for (const id of ids) {
+    const seen = new Set([id]), q = [id];
+    while (q.length) for (const c of children.get(q.pop()!)!) if (!seen.has(c)) (seen.add(c), q.push(c));
+    out.set(id, [...seen].sort());
+  }
+  return out;
+}
+
+test("opaque cells: each cell's descendants are the all-pairs rule's, on mixed R and Python pages, with edges up the page", () => {
+  const R = (code: string) => analyzeCell(code, "c", { mode: "r" });
+  // (a seeded generator: the same pages every run)
+  let seed = 12345;
+  const rnd = (n: number) => ((seed = (seed * 1103515245 + 12345) % 2147483648), seed % n);
+  const names = ["a", "b", "c", "d"];
+  for (let trial = 0; trial < 300; trial++) {
+    const n = 2 + rnd(9);
+    const cells = Array.from({ length: n }, (_, i) => {
+      const id = `c${i}`;
+      if (rnd(2)) return { id, code: "x <- 1", analysis: R("x <- 1") };
+      // (Python: defines one name and reads another, so some edges point up the page)
+      const src = `${names[rnd(4)]} = 1\nprint(${names[rnd(4)]})`;
+      return { id, code: src, analysis: analyzeCell(src) };
+    });
+    const g = new NotebookGraph(cells);
+    const want = referenceClosures(cells);
+    for (const c of cells) assert.deepEqual([...g.closure([c.id])].sort(), want.get(c.id), `trial ${trial}, ${c.id}: ${cells.map((x) => x.code.replace("\n", "; ")).join(" | ")}`);
+  }
+});
+
+test("opaque cells, no edge up the page: a Python cell between R cells keeps its own descendants, and the R cells reach every cell below", () => {
+  const R = analyzeCell("x <- 1", "c", { mode: "r" });
+  const codes = ["x <- 1", "a = 1", "x <- 2", "print(a)", "b = 2"];
+  const cells = codes.map((code, i) => ({ id: `c${i}`, code, analysis: code.includes("<-") ? R : analyzeCell(code) }));
+  const g = new NotebookGraph(cells);
+  const want = referenceClosures(cells);
+  for (const c of cells) assert.deepEqual([...g.closure([c.id])].sort(), want.get(c.id), c.id);
+  assert.deepEqual([...g.closure(["c0"])].sort(), ["c0", "c1", "c2", "c3", "c4"]);
+  assert.deepEqual([...g.closure(["c1"])].sort(), ["c1", "c3"]);
+  assert.deepEqual([...g.closure(["c2"])].sort(), ["c2", "c3", "c4"]);
+});
+
+test("opaque cells: the build stays cheap on long all-R pages (times are reported, not asserted)", (t) => {
+  const R = analyzeCell("v <- 1", "c", { mode: "r" });
+  const time = (f: () => void) => { const t0 = performance.now(); f(); return performance.now() - t0; };
+  for (const n of [300, 1000]) {
+    const cells = Array.from({ length: n }, (_, i) => ({ id: `c${i}`, code: `v${i} <- ${i}`, analysis: R }));
+    let g!: NotebookGraph;
+    const build = time(() => { g = new NotebookGraph(cells); });
+    let rerun: string[] = [];
+    const run = time(() => { rerun = g.order(g.closure(["c0"])); });
+    // (every cell below c0 reruns, in page order)
+    assert.equal(rerun.length, n);
+    assert.deepEqual(rerun.slice(0, 3), ["c0", "c1", "c2"]);
+    // (each cell below one is its descendant; the edges are a chain, not every pair)
+    assert.equal(g.closure(["c0"]).size, n);
+    assert.equal(g.closure([`c${n - 2}`]).size, 2);
+    // (invalidation edges, a chain: not dependency edges)
+    assert.equal(g.children("c0").size, 0);
+    assert.equal(g.invalidates("c0").size, 1);
+    assert.equal(g.parents("c1").size, 0);
+    t.diagnostic(`${n} R cells: build ${build.toFixed(1)} ms, rerun from the first ${run.toFixed(1)} ms`);
+  }
+  // (for comparison: 4,000 Python cells no cell reads)
+  const py = Array.from({ length: 4000 }, (_, i) => ({ id: `p${i}`, code: `x${i} = 1`, analysis: analyzeCell(`x${i} = 1`) }));
+  t.diagnostic(`4000 Python cells, no reader: build ${time(() => new NotebookGraph(py)).toFixed(1)} ms`);
+});

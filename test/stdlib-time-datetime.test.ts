@@ -187,3 +187,22 @@ for (const tz of ["ABC5DEF", "ABC5DEF,M3.2.0", "EST5EDT,M13.1.0,M11.1.0", "ABC5 
     assert.equal(local.length, 19);
     for (const l of local) assert.ok(l.includes(" raises NotImplementedError time: the host's time zone (TZ=" + JSON.stringify(tz).replace(/"/g, "'") + ")"), l);
   });
+
+// (the B2013 audit: %s with a 0 flag, struct_time's dict, mktime's C-int
+// month, %z's C-int offset and the ISO year past 2**31 - 1 under UTC; a TZ
+// rule whose 1970 start falls before 1970; a TZif file's time before its
+// first transition and a file with no transitions but a footer)
+test("time_b2013_cases.py: CPython's output under TZ=UTC", () => same("time_b2013_cases.py", "UTC"));
+for (const tz of ["XST0XDT,0/-1,1/0", "XST0XDT,0/-25,1/0", "XST0XDT,0/-100,0/100", "XST0XDT,M1.1.4/-5,M1.1.4/5",
+                  "XST0XDT,M1.1.3/-145,1/0", "XST3XDT,M12.5.0/30,M1.1.0", "XST-2XDT,M1.2.1/-40,J3/-10"])
+  test(`time_b2013_zone_cases.py: CPython's output under TZ=${tz}`, () => same("time_b2013_zone_cases.py", tz));
+test("time_b2013_zone_cases.py under TZif files it writes: CPython's output", () => {
+  const dir = mkdtempSync(tmpdir() + "/sb-b2013-");
+  try {
+    run("python3", [TEST + "time_b2013_zone_cases.py", "--write", dir], "UTC");
+    for (const name of ["before-first", "before-first-order", "all-dst", "footer-only", "footer-only-order", "footer-only-name"])
+      same("time_b2013_zone_cases.py", dir + "/" + name);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
