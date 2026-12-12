@@ -44,8 +44,8 @@ import { filesIcon, modeSwitch, answerAgentsLive, agentsTabLive, agentsTabRememb
 import { icon as panelIcon } from "../workspace/files-toggle";
 import { entryUrl } from "../workspace/entry-url";
 import { threadMarkdown, turnMarkdown, userMarkdown } from "../workspace/agent-chat/transcript";
-import { DelegateTasks } from "./delegate";
-import { mountDelegate } from "./delegate-ui";
+import { DelegateTasks, chooseDelegate, delegateWanted } from "./delegate";
+import { grantField, mountDelegate } from "./delegate-ui";
 import { ownClaudeCommand } from "./own-claude";
 import { workspaceIO } from "./delegate-merge";
 import { toIpynb } from "../notebook/ipynb.js";
@@ -1554,7 +1554,9 @@ mountAttach({
   toast: (t) => toast(t, 6000),
 });
 // (Delegate, for an agent on this computer that offers it: delegate.ts's tasks, drawn by delegate-ui.ts)
-const delegateTasks = new DelegateTasks({ changed: () => delegateUi?.render() });
+// (this browser's last choice of Delegate for an agent: the next pairing's Allow dialog starts ticked as chosen)
+const wantedStore = (() => { try { return localStorage; } catch { return null; } })();
+const delegateTasks = new DelegateTasks({ changed: () => delegateUi?.render(), chosen: (agent, on) => chooseDelegate(wantedStore, agent, on) });
 const delegateUi = mountDelegate({
   tasks: delegateTasks,
   agent: agentName,
@@ -1920,6 +1922,8 @@ function mountPairing(ws: Workspace) {
   delegateTasks.keepIn(kept, `sb-delegate-tasks-v1:${ws.identity.workspace}`);
   agentUi = mountAgentPairing(ws, {
     program: "sagebrush-agent",
+    // (Delegate tasks asked in the Allow dialog, ticked as this browser last chose for the agent)
+    grantExtra: (p) => grantField(p, (agent) => delegateWanted(wantedStore, agent), (agent, on) => chooseDelegate(wantedStore, agent, on)),
     // (the Connect dialog says so while another tab of this browser has the agent, #1550)
     otherTab: () => (otherTabLive ? OTHER_TAB : null),
     runVerbs: runVerbsFor(agentRuns(ws)),

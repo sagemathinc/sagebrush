@@ -6,7 +6,7 @@
 // files checked against their blob ids.
 //   bun web/agents/test-delegate.mjs
 import { AgentPairing } from "../workspace/agent-pair.ts";
-import { DelegateTasks, chipOf, currentOf, DELEGATE_TEXT, DELEGATE_LIMITS } from "./delegate.ts";
+import { DelegateTasks, chipOf, currentOf, chooseDelegate, delegateWanted, DELEGATE_MISSING_TEXT, DELEGATE_TEXT, DELEGATE_LIMITS } from "./delegate.ts";
 import { TASK_RESULTS } from "../workspace/tasks-schema.ts";
 import { delegateHost } from "./test-delegate-host.mjs";
 import { isDone, mergedParams, newRecord, prepare, run } from "./delegate-merge.ts";
@@ -491,6 +491,53 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
   ok(H5.got.filter((m) => m.method === "tasks.list").length === listed + 1 && chipOf(D5.task(T5.task).entry, undefined) === "Interrupted", "an agent that gives no code (or a page it wasn't told): Interrupted, as before");
   P5.revoke();
   H5.stop();
+}
+
+// ---- why Delegate isn't offered (said instead of hiding it, Dec 10 2026: the first person to try it found no switch),
+//      and the person's last choice, kept per agent for the next pairing's Allow dialog
+{
+  const H7 = delegateHost({ features: ["chat.resume"] });
+  const D7 = new DelegateTasks({ changed: () => {} });
+  const P7 = pairWith(H7);
+  D7.attach(P7);
+  await P7.paired();
+  ok(D7.missing() === null, "an agent that doesn't offer Delegate, not granted yet: nothing said");
+  await P7.allow({ folders: ["/"], write: true, expires: null }, false);
+  ok(D7.state() === "unoffered" && D7.missing() === "agent", "granted, an agent that doesn't offer delegate.1: unoffered, and why: the agent", D7.missing());
+  ok(/doesn't offer Delegate: start the latest sagebrush-agent/.test(DELEGATE_MISSING_TEXT.agent("Claude Code")) && /^Delegate works with Claude for now: Codex can chat here/.test(DELEGATE_MISSING_TEXT.agent("Codex")), "the agent's reason: an older Claude agent told to update; another agent told Delegate is Claude's for now");
+  P7.revoke();
+  ok(D7.missing() === null, "revoked: nothing said");
+  H7.stop();
+  // (over a relay: the pairing's link, as Chat here's leg sets it)
+  const fakeLink = { state: "granted", link: {}, hello: { agent: { name: "Claude", client: "claude-code" }, features: ["delegate.1"] }, grant: { delegate: undefined }, onChange: () => () => {}, onNotification: () => () => {} };
+  const D8 = new DelegateTasks({ changed: () => {} });
+  D8.attach(fakeLink);
+  ok(D8.state() === "unoffered" && D8.missing() === "relay", "granted over a relay, even an agent that offers delegate.1: unoffered, and why: the relay", D8.missing());
+
+  const mem = new Map(), store = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
+  const claude = { name: "Claude", client: "claude-code" }, codex = { name: "Codex", client: "codex" };
+  ok(!delegateWanted(store, claude), "no choice yet: not wanted");
+  chooseDelegate(store, claude, true);
+  ok(delegateWanted(store, claude) && !delegateWanted(store, codex), "chosen on for one agent: wanted for it only");
+  chooseDelegate(store, claude, false);
+  ok(!delegateWanted(store, claude) && mem.size === 0, "chosen off: forgotten");
+  const broken = { getItem: () => { throw new Error("denied"); }, setItem: () => { throw new Error("denied"); }, removeItem: () => { throw new Error("denied"); } };
+  chooseDelegate(broken, claude, true);
+  ok(!delegateWanted(broken, claude) && !delegateWanted(null, claude), "storage that can't be used, or none: no choice, nothing thrown");
+
+  // (the switch keeps the choice: on, then off)
+  const H9 = delegateHost();
+  const seen9 = [];
+  const D9 = new DelegateTasks({ changed: () => {}, chosen: (agent, on) => seen9.push(`${agent.client}:${on}`) });
+  const P9 = pairWith(H9);
+  D9.attach(P9);
+  await P9.paired();
+  await P9.allow({ folders: ["/"], write: true, expires: null }, false);
+  ok(D9.turnOn() && seen9.join() === "claude-code:true", "Turn on: the choice kept (on) for this agent", seen9);
+  await D9.turnOff([]);
+  ok(seen9.join() === "claude-code:true,claude-code:false", "Turn off: the choice kept (off)", seen9);
+  P9.revoke();
+  H9.stop();
 }
 
 console.log(failures ? `${failures} failed` : "all passed");
