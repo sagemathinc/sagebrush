@@ -29,6 +29,7 @@ import "./ld80";
 import * as Cx from "./complex";
 import * as FO from "./file-once";
 import { cIntArg } from "./argconv";
+import { decodeSource, sourceCoding } from "./source-coding";
 O.complexHooks.pow = Cx.complexPow;
 
 O.arrayHooks.cls = Arr.PyArray;
@@ -705,12 +706,17 @@ const codeType = Ty.builtinTypeFor("code", CodeObject, "builtins", () => raise(T
 Ty.getset(codeType, "co_filename", (c) => c.filename);
 Ty.getset(codeType, "co_name", (c) => c.name);
 
+function bytesSource(b: Uint8Array, utf8: () => string): string {
+  const codec = sourceCoding(b);
+  return codec === null ? utf8() : decodeSource(b, codec);
+}
 function sourceOf(src: any, fn: string): [string, string] {
   if (src instanceof CodeObject && src.mode === "frame") raise(T.NotImplementedError, `${fn}() of a frame's code object: sys._getframe's frames have no code to run`);
   if (src instanceof CodeObject) return [src.src, src.filename];
-  if (src instanceof Obj.PyBytes) return [Ty.decode(src), "<string>"];
+  // (bytes: in the codec a coding declaration names, PEP 263, else UTF-8)
+  if (src instanceof Obj.PyBytes) return [bytesSource(src.a.subarray(0, src.n), () => Ty.decode(src)), "<string>"];
   const buf = O.bufferOf(src);
-  if (buf !== undefined) return [Ty.decode(new Obj.PyBytes(buf.slice())), "<string>"];
+  if (buf !== undefined) return [bytesSource(buf, () => Ty.decode(new Obj.PyBytes(buf.slice()))), "<string>"];
   if (typeof src !== "string") raise(T.TypeError, `${fn}() arg 1 must be a string, bytes or code object`);
   return [src, "<string>"];
 }
@@ -735,10 +741,11 @@ export function evalIn(src: any, globals: any, locals: any, g: any, callerLocals
   return M.loader.exec(text.replace(/^[ \t]+/, ""), ns, "eval", filename, { sage });
 }
 function compileSource(src: any, filename: any, mode: any, sage: boolean): CodeObject {
-  const [text] = sourceOf(src, "compile");
   // ("cell", Sage code only: a notebook cell's rule, its final expression shown through the display hook (compile.ts
   //  displayLast), for a LaTeX sageblock's last-line value; compile() itself keeps CPython's three modes)
+  // (the mode checked before the source is read, as CPython's: a coding declaration's error comes after it)
   if (mode !== "exec" && mode !== "eval" && mode !== "single" && !(sage && mode === "cell")) raise(T.ValueError, "compile() mode must be 'exec', 'eval' or 'single'");
+  const [text] = sourceOf(src, "compile");
   M.loader.exec(text, null, mode === "eval" ? "check-eval" : mode === "single" ? "check-single" : "check", String(filename), { sage });
   return new CodeObject(text, String(filename), mode, sage);
 }
