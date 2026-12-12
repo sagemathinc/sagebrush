@@ -1438,6 +1438,14 @@ exc("StopIteration", Exception, (c) => {
     for (const [k, v] of instanceDict(self).$m) if (dictKeyOf(instanceDict(self), k) !== "args") dictSet(state, dictKeyOf(instanceDict(self), k), v);
     return state.$m.size === 0 ? tuple([typeOf(self), self.args]) : tuple([typeOf(self), self.args, state]);
   });
+  // (the state restored as BaseException.__setstate__ restores it: each entry set as an attribute, so a "value" entry
+  // reaches the value field through its descriptor, as CPython's; None nothing; anything else refused)
+  method(c, "__setstate__", (self: any, state: any) => {
+    if (state === null) return null;
+    if (!(state instanceof PyDict)) raise(T.TypeError, "state is not a dictionary");
+    for (const [k, v] of [...state.$m]) setattr(self, dictKeyOf(state, k), v);
+    return null;
+  });
 });
 exc("StopAsyncIteration", Exception);
 const ArithmeticError = exc("ArithmeticError", Exception);

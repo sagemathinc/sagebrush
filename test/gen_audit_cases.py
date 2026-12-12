@@ -77,3 +77,8 @@ def copies():
     return (copy.copy(StopIteration(4)).value, copy.deepcopy(StopIteration(4)).value, pickle.loads(pickle.dumps(StopIteration(4))).value,
             StopIteration(4).__reduce__(), copy.copy(e).value, copy.copy(e).note, e.__reduce__()[1:], d.value, type(copy.deepcopy(S(5))).__name__, copy.deepcopy(S(5)).value)
 show("6 value through copy and pickle", copies)
+def shadowed():
+    e = StopIteration("payload")
+    vars(e)["value"] = "metadata"
+    return (e.value, copy.copy(e).value, copy.deepcopy(e).value, pickle.loads(pickle.dumps(e)).value)
+show("7 shadowing metadata through copy and pickle", shadowed)
