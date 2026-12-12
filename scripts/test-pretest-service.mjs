@@ -666,7 +666,7 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     ok(logs.some((l) => l === "reap: the look failed: list 503"), "... a reap that failed is logged and the passes still start");
     ok(startedSeen === 5678, "... and its dependencies get the time it started, for the reap");
     // (the reap's clean reaches the replay: an unended head isn't started again after an unclean reap, and is, once,
-    //  after a clean one (tests4 on #12059))
+    //  after a clean one (review on #12059))
     for (const clean of [false, true]) {
       const stU = join(d7, `state-clean-${clean}`), dirU = join(d7, `replay-clean-${clean}`);
       mkdirSync(stU, { recursive: true }); mkdirSync(dirU, { recursive: true });
