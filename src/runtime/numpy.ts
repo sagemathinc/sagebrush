@@ -1312,35 +1312,8 @@ function arrayMethod(x: any): any {
   const m = Obj.getattr(x, "__array__", NO_ATTR);
   return m === NO_ATTR ? undefined : m;
 }
-// (a @ b and a @= b read b's __array__ once, as NumPy's matmul does: within memoProtocol's conversion of b only,
-// discovery's check keeps the method it found for viaArrayProtocol's call, so a property runs once. Every other
-// conversion, and any made while the property runs or the method is called, reads it as before. protoMemoFor: the
-// object whose method is kept (null: none); protoMemo: the method kept)
-let protoMemoFor: any = null;
-let protoMemo: { x: any; m: any } | null = null;
-function memoProtocol<R>(x: any, convert: () => R): R {
-  protoMemoFor = x;
-  protoMemo = null;
-  try {
-    return convert();
-  } finally {
-    protoMemoFor = null;
-    protoMemo = null;
-  }
-}
 function hasArrayProtocol(x: any): boolean {
-  const on = protoMemoFor !== null && protoMemoFor === x;
-  if (!on) return arrayMethod(x) !== undefined;
-  // (off while the attribute is read: a conversion the property makes is one of its own)
-  protoMemoFor = null;
-  let m: any;
-  try {
-    m = arrayMethod(x);
-  } finally {
-    protoMemoFor = x;
-  }
-  if (m !== undefined) protoMemo = { x, m };
-  return m !== undefined;
+  return arrayMethod(x) !== undefined;
 }
 // (a list or tuple whose type isn't exactly list or tuple, with __array__)
 function protocolSeq(x: any): boolean {
@@ -1366,10 +1339,7 @@ function viaArrayProtocol(x: any, dt: DType | null, copyKw: any, objOK = false, 
     });
     return changed ? out : x;
   }
-  // (the method memoProtocol's check kept for x, taken once: the method's own conversions read theirs)
-  const memo = protoMemoFor !== null && protoMemoFor === x && protoMemo !== null && protoMemo.x === x ? protoMemo.m : undefined;
-  if (memo !== undefined) protoMemoFor = protoMemo = null;
-  const m = method !== undefined ? method : memo !== undefined ? memo : arrayMethod(x);
+  const m = method !== undefined ? method : arrayMethod(x);
   if (m === undefined) return x;
   const pos = dt === null ? [] : [dt];
   let r: any;
@@ -1397,6 +1367,35 @@ function viaArrayProtocol(x: any, dt: DType | null, copyKw: any, objOK = false, 
   // (a method that can't promise a copy: np.array's copy=True copies its result)
   if (legacy && O.truth(copyKw)) r = copy(r);
   return r;
+}
+// b of a @ b, a @= b and b @ a, converted once, as NumPy's matmul converts it: each __array__ provider in it (b itself,
+// or an element of its lists and tuples, to any depth) read and called once, in order, its array in its place; fromPy
+// then reads no __array__ again (an ndarray's is not looked up). (objOK: an object array from b's own method kept, as
+// fromPy's caller that takes one gets it. A string or object array from a nested provider: b as it was, for fromPy's
+// own handling of it)
+function matmulOperand(x: any, objOK: boolean): any {
+  try {
+    return protocolOnce(x, 0, objOK);
+  } catch (e) {
+    if (e === STRS || e === OBJS) return x;
+    throw e;
+  }
+}
+function protocolOnce(x: any, depth: number, objOK: boolean): any {
+  if (x === null || typeof x !== "object" || x instanceof NDArray || x instanceof StrArray || x instanceof ObjArray || pyScalar(x) !== null) return x;
+  const t = Obj.typeOf(x);
+  if (!Array.isArray(x) || (t !== T.list && t !== T.tuple)) {
+    const m = arrayMethod(x);
+    if (m !== undefined) return viaArrayProtocol(x, null, undefined, objOK, m);
+  }
+  if (!Array.isArray(x) || depth >= MAX_DIMS) return x;
+  let changed = false;
+  const out = x.map((it) => {
+    const v = protocolOnce(it, depth + 1, false);
+    if (v !== it) changed = true;
+    return v;
+  });
+  return changed ? out : x;
 }
 const COPY_KW_ERROR = "__array__() got an unexpected keyword argument 'copy'";
 const LEGACY_COPY_WARNING =
@@ -7061,8 +7060,8 @@ newBuiltinModule("_numpy", (m) => {
   }
   // (NumPy's binary deferral: to an operand whose __array_ufunc__ is None, or, with none, an __array_priority__
   // above the array's)
-  M("__matmul__", (a: NDArray, o: any) => (matmulDefers(o, false) !== "no" ? NotImplemented : memoProtocol(o, () => matmul(a, o))));
-  M("__rmatmul__", (a: NDArray, o: any) => matmul(o, a));
+  M("__matmul__", (a: NDArray, o: any) => (matmulDefers(o, false) !== "no" ? NotImplemented : matmul(a, matmulOperand(o, false))));
+  M("__rmatmul__", (a: NDArray, o: any) => matmul(matmulOperand(o, false), a));
   // a @= b: NumPy's matmul(a, b, out=a), a itself the result (its identity, dtype and memory, so every alias sees
   // it), the product cast into a under same_kind casting. NumPy's checks in its order and words: a writable, the cast,
   // each operand's dimensions (b at least 2-D: NumPy's in-place message), the core dimensions of the inputs, then of
@@ -7078,7 +7077,12 @@ newBuiltinModule("_numpy", (m) => {
     if (d === "none") raise(T.TypeError, `operand '${Obj.typeName(o)}' does not support ufuncs (__array_ufunc__=None)`);
     // (b converted as np.asarray converts it, whatever it is: a range, a list, a generator, a memoryview, an
     // __array__ object, a scalar; first, so a ragged b's error comes before a read-only a's)
-    const bc: any = o instanceof NDArray || pyScalar(o) !== null ? operand(o).arr : mvArray(o) ?? memoProtocol(o, () => fromPy(o, null, undefined, true));
+    // (b converted once: matmulOperand, then fromPy for the rest; an array its own method gave, as it is)
+    const matmulB = (o: any): any => {
+      const y = matmulOperand(o, true);
+      return y !== o && (y instanceof NDArray || y instanceof ObjArray) ? y : fromPy(y, null, undefined, true);
+    };
+    const bc: any = o instanceof NDArray || pyScalar(o) !== null ? operand(o).arr : mvArray(o) ?? matmulB(o);
     outWritable(a);
     // (an object b (None, a generator, any other object): NumPy's object loop, whose result an array of numbers
     // refuses under same_kind; a string b: no loop)

@@ -419,3 +419,63 @@ for name, pr in (("0-d", np.array(3)), ("0-d negative", np.array(-3)), ("1-D", n
     r = np.array([[2]]) @ cls()
     print("priority", name, a is alias, a if isinstance(a, str) else a.tolist(), alias.tolist(),
           r if isinstance(r, str) else r.tolist())
+
+
+# ---- (Codex final check) b converted once, as NumPy's matmul converts it: an __array__ provider nested in b's lists
+# and tuples, at any depth, read and called once, for @, @= and the reflected b @ a. The witness: the caller's array
+# gets the product of the one read
+nested_reads = []
+
+
+class NestedR:
+    @property
+    def __array__(self):
+        nested_reads.append("__array__")
+        return self.convert
+
+    def convert(self, dtype=None, copy=None):
+        nested_reads.append("call")
+        return np.array([nested_reads.count("__array__")], dtype=dtype)
+
+
+class NestedList(list):
+    @property
+    def __array__(self):
+        nested_reads.append("__array__")
+        return self.convert
+
+    def convert(self, dtype=None, copy=None):
+        nested_reads.append("call")
+        return np.array([[5]])
+
+
+def update(a):
+    a @= [NestedR()]
+
+
+del nested_reads[:]
+a = np.array([[2]])
+update(a)
+print("nested witness", a.tolist(), nested_reads)
+
+for name, make in (("R()", lambda: NestedR()), ("[R()]", lambda: [NestedR()]), ("(R(),)", lambda: (NestedR(),)),
+                   ("[[R()]]", lambda: [[NestedR()]]), ("[R(), R()]", lambda: [NestedR(), NestedR()]),
+                   ("[(R(),)]", lambda: [(NestedR(),)]), ("L()", lambda: NestedList([[1]])),
+                   ("[L()]", lambda: [NestedList([1])])):
+    for op in ("@", "@=", "b @ a"):
+        b = make()
+        del nested_reads[:]
+        a = np.array([[2]])
+        alias = a
+        try:
+            if op == "@":
+                r = a @ b
+            elif op == "@=":
+                a @= b
+                r = a
+            else:
+                r = b @ a
+            out = r.tolist()
+        except Exception as e:
+            out = "%s: %s" % (type(e).__name__, e)
+        print("nested", name, op, out, a is alias, alias.tolist(), nested_reads)
