@@ -1883,7 +1883,9 @@ function numAlias(d: PyDict, k: any, h: number): any {
     }
   }
   const l = idx.get(h);
-  if (l !== undefined) for (const pk of l) if (hooks.eq(pk, k)) return pk;
+  // (compared as the key the dict holds, 1.0 as the float it is, not the canonical number standing for it, as
+  // CPython's lookup compares the stored key: a probe whose __eq__ tells a float from an int finds it)
+  if (l !== undefined) for (const pk of l) if (hooks.eq(dictKeyOf(d, pk), k)) return pk;
   return undefined;
 }
 
