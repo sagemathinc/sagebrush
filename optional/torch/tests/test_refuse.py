@@ -1,3 +1,4 @@
+import numpy as np
 import torch
 
 # What this package refuses by name (Sagebrush's own messages: PyTorch has these): autograd, torch.nn and the other
@@ -24,3 +25,15 @@ for f in (lambda: torch.nn.Linear, lambda: torch.optim.SGD):
 t = torch.tensor([1.0, 2.0], device="cpu", requires_grad=False)
 with torch.no_grad():
     print(t.requires_grad, t.grad, t.detach(), t.requires_grad_(False), torch.cuda.is_available())
+# (a factory's out= that is a view or a NumPy array's tensor the result doesn't fit: PyTorch grows the storage under it)
+x = torch.zeros(3)
+try:
+    torch.ones(2, out=x[2])
+except NotImplementedError as e:
+    print(type(e).__name__, e)
+n = np.zeros(2)
+try:
+    torch.full((3,), 4.0, out=torch.from_numpy(n))
+except NotImplementedError as e:
+    print(type(e).__name__, e)
+print(x, n)
