@@ -8,7 +8,7 @@
 import { ENTRY_WRITES, finishCocalcEntry, startCocalcEntry } from "./entry-boot.js";
 import { fakeSession } from "./fake-session.js";
 import { Drafts, draftKey, legacyDraftKey } from "./drafts.js";
-import { entryDrafts, TYPING_MS } from "./entry-writes.js";
+import { entryDrafts, offersBar, TYPING_MS } from "./entry-writes.js";
 
 let checks = 0;
 const fails = [];
@@ -27,6 +27,7 @@ function fakeDoc() {
     const el = { tag, children: [], textContent: "", parent: null, hidden: false, disabled: false, attrs: {}, className: "",
       append(...cs) { for (const c of cs) { c.parent = el; el.children.push(c); } },
       remove() { if (el.parent) el.parent.children = el.parent.children.filter((c) => c !== el); el.parent = null; },
+      replaceWith(n) { const p = el.parent; if (!p) return; n.parent = p; p.children = p.children.map((c) => (c === el ? n : c)); el.parent = null; },
       setAttribute(k, v) { el.attrs[k] = v; } };
     Object.defineProperty(el, "innerHTML", { set() { throw new Error("innerHTML used"); }, get() { return ""; } });
     return el;
@@ -497,6 +498,92 @@ async function openEntry({ writes = true, kv = memKv(), Bus, confirm = () => tru
   ok(t.store.running === 0, "this file's run ending while another notebook is shown still counts here");
   t.nb.store = t.store;
   t.store.close();
+}
+
+// ---- the Codex review's round 1 (#12264): the offers bar against a stand-in store over the real drafts
+function barWith(kv, { confirm = () => true, isLive = async () => false } = {}) {
+  const listeners = new Set(), copies = [];
+  const drafts = new Drafts({ kv, project: PROJECT, path: PATH, tab: "me", account: "a1" });
+  const store = { drafts, isLive, onOffer: (cb) => (listeners.add(cb), () => listeners.delete(cb)), saveAsCopy: async (d) => (copies.push(d.cells[0].code), `copy-${copies.length}.ipynb`) };
+  const doc = fakeDoc(), root = doc.createElement("div");
+  const off = offersBar({ store, root, doc, confirm });
+  return { store, drafts, root, off, copies, emit: (o) => { for (const cb of [...listeners]) cb(o); } };
+}
+const offerRows = (root) => all(root).filter((x) => x.className === "sb-offer");
+// 3: an earlier version's draft whose tab answers at the click: Discard refused (asked first), the draft kept
+{
+  const kv = memKv();
+  await offerWith(kv, async () => {});
+  const key = legacyDraftKey(PROJECT, PATH, "old-tab");
+  await kv.put(key, { kind: "draft", doc: docOf("old"), baseSha: "x", editGen: 1, time: 1 });
+  const asked = [];
+  const b = barWith(kv, { confirm: () => true, isLive: async (t) => (asked.push(t), t === "old-tab") });
+  b.emit({ drafts: await b.drafts.offers(async () => false) }); await settle();
+  await click(b.root, "Discard");
+  ok(asked.includes("old-tab") && (await kv.get(key))?.kind === "draft" && /open now/.test(textOf(b.root)), "an earlier version's draft: its tab asked at the click; it answers, so Discard is refused and the draft kept");
+  b.off();
+}
+// 4: an earlier version's recovery copy: Hide asks first; declined, nothing marked and it's still offered
+{
+  const kv = memKv();
+  await offerWith(kv, async () => {});
+  const key = legacyDraftKey(PROJECT, PATH, "old-tab") + "~recovery";
+  await kv.put(key, { kind: "recovery", doc: docOf("old save"), savedSha: "s", savedAt: 1, confirmations: [] });
+  let n = 0;
+  const b = barWith(kv, { confirm: () => (n++, false) });
+  const [item] = await b.drafts.offers();
+  b.emit({ recovery: [item] }); await settle();
+  await click(b.root, "Hide");
+  ok(n === 1 && !(await kv.get(key)).handled && buttons(b.root).some((x) => x.textContent === "Hide"), "Hide on an earlier version's copy asks first; declined, it isn't marked and stays offered");
+  b.off();
+}
+// 6: a recovery copy replaced after its offer: the fresh offer takes the old row's place, and Save as copy copies it
+{
+  const kv = memKv();
+  const w = await offerWith(kv, (w) => w.saved(docOf("first"), "s1", "rev1"));
+  const b = barWith(kv);
+  b.emit({ recovery: await b.drafts.observedRead("other", "rev1") }); await settle();
+  await w.saved(docOf("second"), "s2", "rev1");
+  b.emit({ recovery: await b.drafts.observedRead("other", "rev1") }); await settle();
+  ok(offerRows(b.root).length === 1, "the fresh offer for the same key replaces the old row (one row)");
+  await click(b.root, "Save as copy");
+  ok(b.copies.join() === "second" && (await kv.get(w.recoveryKey)).handled?.how === "copy", "…and Save as copy copies the replacement, marked saved as a copy");
+  b.off();
+}
+// 7: a kept copy confirmed and dropped by a later read: the next read's offers leave it off the list; a Discard on a
+//    list opened before it says it's gone, and its row goes
+{
+  const kv = memKv();
+  const w = await offerWith(kv, (w) => w.saved(docOf("s"), "s1", "rev1"));
+  const b = barWith(kv);
+  const [o] = await b.drafts.observedRead("other", "rev1");
+  await b.drafts.markHandled(o.key, { savedAt: o.entry.savedAt, savedSha: o.entry.savedSha }, "hide");
+  b.emit({}); await settle();
+  ok(/Kept copies \(1\)/.test(textOf(b.root)), "a hidden copy: listed under Kept copies");
+  await click(b.root, "Kept copies");
+  await kv.del(w.recoveryKey);
+  await click(b.root, "Discard");
+  ok(!buttons(b.root).some((x) => x.textContent === "Discard") && !/Kept copies|changed since/.test(textOf(b.root)), "its Discard after it was dropped: the row goes, the list read again (empty), no \"changed\" said");
+  const w2 = await offerWith(kv, (w) => w.saved(docOf("t"), "s2", "rev1"));
+  const [o2] = await b.drafts.observedRead("other", "rev1");
+  await b.drafts.markHandled(o2.key, { savedAt: o2.entry.savedAt, savedSha: o2.entry.savedSha }, "hide");
+  b.emit({}); await settle();
+  ok(/Kept copies \(1\)/.test(textOf(b.root)), "another hidden copy listed");
+  await kv.del(w2.recoveryKey);
+  b.emit({}); await settle();
+  ok(!/Kept copies/.test(textOf(b.root)), "dropped (confirmed in the project), the next read's offers retire it from the list");
+  b.off();
+}
+// 8: the bar closed while its kept-copy read is out: it stays closed when the read comes back with an entry
+{
+  const kv = memKv();
+  const { gate, release } = gated();
+  const b0 = { drafts: { kept: async () => { await gate; return [{ key: "k", entry: { kind: "recovery", doc: docOf("k"), savedAt: 1 } }]; } }, onOffer: () => () => {} };
+  const doc = fakeDoc(), root = doc.createElement("div");
+  const off = offersBar({ store: b0, root, doc });
+  off();
+  release(); await settle(); await tick(10);
+  ok(root.children.length === 0, "closed while its kept-copy read was out: nothing attached after");
 }
 
 console.log(`${checks - fails.length}/${checks} passed`);

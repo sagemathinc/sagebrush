@@ -132,7 +132,7 @@ const doc = (s) => ({ name: "lab1", cells: [{ id: "c1", type: "code", code: s }]
   // (with a store that checks and writes in one transaction, putIf, as idbKv: the guard read there, never apart)
   const { d, kv } = setup();
   let guarded = 0;
-  kv.putIf = async (g, k, v) => { guarded++; const m = kv.m.get(g); if (!m || m.out !== undefined) return false; kv.m.set(k, structuredClone(v)); return true; };
+  kv.putIf = async (g, k, v, okFor) => { guarded++; if (!okFor(kv.m.get(g))) return false; kv.m.set(k, structuredClone(v)); return true; };
   await d.writeDraft({ cells: [] }, "s", 1);
   await d.endSession();
   const after = await d.writeDraft({ cells: [] }, "s", 2).then(() => "kept", (e) => e.code);
@@ -146,9 +146,9 @@ const doc = (s) => ({ name: "lab1", cells: [{ id: "c1", type: "code", code: s }]
   const code = (p) => p.then(() => "kept", (e) => e.code);
   const other = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "t2", now: () => 50 });
   await other.endSession(); // (signed out at 50, by another tab)
-  ok(kv.m.get(SESSION_MARKER)?.out === 50, "sign-out leaves its record in the marker ({out})");
+  ok(kv.m.get(SESSION_MARKER)?.outBy?.unknown === 50, "sign-out leaves its record in the marker (outBy, by account)");
   const began = await d.startSession(40); // (a session begun at 40, before the sign-out: opening as it happens)
-  ok(began === false && kv.m.get(SESSION_MARKER).out === 50 && (await code(d.writeDraft({ cells: [] }, "s", 1))) === "SIGNED_OUT", "a notebook opening whose session began before the sign-out: the marker not written back, its draft refused");
+  ok(began === false && kv.m.get(SESSION_MARKER).outBy?.unknown === 50 && (await code(d.writeDraft({ cells: [] }, "s", 1))) === "SIGNED_OUT", "a notebook opening whose session began before the sign-out: the marker not written back, its draft refused");
   ok((await d.startSession(50)) === false, "…one begun at the sign-out's own moment too");
   ok((await d.startSession(60)) === true && (await code(d.writeDraft({ cells: [] }, "s", 2))) === "kept", "a session begun after it (signed in again): drafts kept");
   await other.endSession();
@@ -183,11 +183,11 @@ const doc = (s) => ({ name: "lab1", cells: [{ id: "c1", type: "code", code: s }]
   const [offer] = await me.observedRead("other", "rev1");
   ok(offer && (await me.unconfirmed("rev1")), "an unhandled recovery copy is offered and blocks sign-out");
   ok(!(await me.markHandled(offer.key, { savedAt: 999 }, "hide")), "an action on an entry that changed since the offer does nothing");
-  ok(await me.markHandled(offer.key, { savedAt: offer.entry.savedAt }, "hide"), "Hide marks it");
+  ok(await me.markHandled(offer.key, { savedAt: offer.entry.savedAt, savedSha: offer.entry.savedSha }, "hide"), "Hide marks it");
   ok((await me.observedRead("other", "rev1")).length === 0 && (await me.unconfirmed("rev1")) && (await me.kept()).length === 1, "hidden: not offered again, still blocks sign-out (its work is only here), listed by kept()");
-  ok(await me.markHandled(offer.key, { savedAt: offer.entry.savedAt }, "copy"), "Save as copy marks it");
+  ok(await me.markHandled(offer.key, { savedAt: offer.entry.savedAt, savedSha: offer.entry.savedSha }, "copy"), "Save as copy marks it");
   ok(!(await me.unconfirmed("rev1")) && (await kv.get(offer.key))?.kind === "recovery", "saved as a copy in the project: no longer blocks sign-out; still kept until confirmed or discarded");
-  ok(!(await me.discardIf(offer.key, { savedAt: 1 })) && (await me.discardIf(offer.key, { savedAt: offer.entry.savedAt })) && !(await kv.get(offer.key)), "discardIf deletes only the entry that was offered");
+  ok(!(await me.discardIf(offer.key, { savedAt: 1 })) && (await me.discardIf(offer.key, { savedAt: offer.entry.savedAt, savedSha: offer.entry.savedSha })) && !(await kv.get(offer.key)), "discardIf deletes only the entry that was offered");
 }
 // a closed tab's draft saved as a copy: not offered again, listed by kept(), still kept
 {
@@ -240,6 +240,70 @@ const doc = (s) => ({ name: "lab1", cells: [{ id: "c1", type: "code", code: s }]
   const [o] = await me.offers();
   await me.markHandled(o.key, { time: o.entry.time, editGen: o.entry.editGen }, "copy");
   ok(!(await me.unconfirmed("r")), "saved as a copy in the project: it no longer blocks");
+}
+
+// ---- the Codex review's round 1 (#12264)
+// 1: account B's sign-out, on a browser where account A has a tab open: A's drafts are still kept, B's refused
+{
+  const kv = memKv();
+  const code = (p) => p.then(() => "kept", (e) => e.code);
+  const a = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "x", account: "a", now: () => 10 });
+  const b = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "y", account: "b", now: () => 20 });
+  await a.writeDraft(doc("a1"), "s", 1);
+  await b.endSession();
+  ok((await code(a.writeDraft(doc("a2"), "s", 2))) === "kept" && (await kv.get(a.key)).editGen === 2, "B signs out: A's next draft is still kept");
+  ok((await code(b.writeDraft(doc("b"), "s", 1))) === "SIGNED_OUT" && (await b.startSession(15)) === false, "…B's own is refused, and a B session begun before it doesn't put B back");
+  ok((await a.startSession(15)) === true && kv.m.get(SESSION_MARKER).outBy?.b === 20, "an A session opening then: A's drafts kept, B's sign-out record left as it was");
+  // (a putIf store (one transaction, as idbKv) checks by account too)
+  kv.putIf = async (g, k, v, okFor) => { if (!okFor(kv.m.get(g))) return false; kv.m.set(k, structuredClone(v)); return true; };
+  ok((await code(a.writeDraft(doc("a3"), "s", 3))) === "kept" && (await code(b.writeDraft(doc("b"), "s", 2))) === "SIGNED_OUT", "…the same through putIf");
+}
+// (a session with no account: its sign-out clears its own and an earlier version's entries, never an account's)
+{
+  const kv = memKv();
+  const a = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "x", account: "a" });
+  await a.writeDraft(doc("a's"), "s", 1);
+  await kv.put(legacyDraftKey("p1", "hw/lab1.ipynb", "old"), { kind: "draft", doc: doc("old"), baseSha: "s", editGen: 1, time: Date.now() });
+  const none = new Drafts({ kv, project: "p1", path: "", tab: "", account: "" });
+  ok((await none.discardAll()) === 1 && (await kv.get(a.key))?.kind === "draft" && !(await kv.get(legacyDraftKey("p1", "hw/lab1.ipynb", "old"))), "an accountless sign-out and discard: the earlier version's draft goes, account A's stays");
+}
+// 2: a recovery copy replaced by a save of other content at the same millisecond: the old offer's Discard leaves it
+{
+  const kv = memKv();
+  const w = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "w", account: "a", now: () => 5 });
+  await w.saved(doc("first"), "s1", "rev1");
+  const me = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "m", account: "a", now: () => 5 });
+  const [o] = await me.observedRead("other", "rev1");
+  await w.saved(doc("second"), "s2", "rev1");
+  ok(!(await me.discardIf(o.key, { savedAt: o.entry.savedAt, savedSha: o.entry.savedSha })) && (await kv.get(o.key))?.doc.cells[0].code === "second", "the stale Discard (same savedAt, other savedSha): the replacement is kept");
+  ok(!(await me.markHandled(o.key, { savedAt: o.entry.savedAt, savedSha: o.entry.savedSha }, "hide")) && !(await kv.get(o.key)).handled, "…and the stale Hide doesn't mark it");
+}
+// 5: saved as a copy in one tab, then a stale Hide in another: still "copy", still not blocking sign-out
+{
+  const kv = memKv();
+  const w = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "w", account: "a", now: () => 0 });
+  await w.saved(doc("s"), "sS", "rev1");
+  const t1 = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "t1", account: "a", now: () => 0 });
+  const [o] = await t1.observedRead("other", "rev1");
+  const stamp = { savedAt: o.entry.savedAt, savedSha: o.entry.savedSha };
+  await t1.markHandled(o.key, stamp, "copy");
+  ok((await t1.markHandled(o.key, stamp, "hide")) && (await kv.get(o.key)).handled.how === "copy" && !(await t1.unconfirmed("rev1")), "a stale Hide after Save as copy elsewhere: it stays saved as a copy, sign-out not blocked");
+}
+
+// (the review's backlog: pinned) a draft written again within the same millisecond: the old stamp's Discard leaves it;
+// an earlier version's handled entry isn't offered again, and kept() says it's an earlier version's
+{
+  const kv = memKv();
+  const w = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "w", account: "a", now: () => 7 });
+  await w.writeDraft(doc("v1"), "s", 1);
+  const me = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "m", account: "a", now: () => 7 });
+  const [o] = await me.offers();
+  await w.writeDraft(doc("v2"), "s", 2);
+  ok(!(await me.discardIf(o.key, { time: o.entry.time, editGen: o.entry.editGen })) && (await kv.get(o.key)).doc.cells[0].code === "v2", "same time, newer editGen: the stale Discard leaves the newer draft");
+  const lk = legacyDraftKey("p1", "hw/lab1.ipynb", "old");
+  await kv.put(lk, { kind: "draft", doc: doc("old"), baseSha: "s", editGen: 1, time: 3 });
+  ok(await me.markHandled(lk, { time: 3, editGen: 1 }, "copy"), "an earlier version's draft saved as a copy");
+  ok(!(await me.offers()).some((x) => x.key === lk) && (await me.kept()).find((x) => x.key === lk)?.legacy === true, "…not offered again; kept() lists it as an earlier version's");
 }
 
 console.log(`${checks - fails.length}/${checks} passed`);
