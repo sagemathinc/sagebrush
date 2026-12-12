@@ -91,7 +91,11 @@ export class CocalcProjectStore {
     // (closed (signed out) while the read was out: what it read is discarded, never shown, and no check is scheduled)
     const gone = () => Object.assign(new Error("signed out of Sagebrush: not opened"), { code: "CLOSED" });
     if (this.closed) throw gone();
-    // (a signed-in notebook opening: its drafts may be kept, web/cocalc/drafts.js startSession; never once signed out)
+    // (attached again (the page showed another document, then this one) while this file's own edits aren't saved: a
+    //  question open, or a write pending or on the wire. Its document is the user's, as last asked to be saved, never the
+    //  disk's read over it; the state and the question stay as they were (a Codex review: A, then B, then A again, then
+    //  Save as copy or Overwrite wrote the disk's version and dropped the draft))
+    if (this.opened && this.lastDoc && (this.asking || this.unsynced())) return structuredClone(this.lastDoc);
     if (this.drafts && !this.session?.lapsed) await this.drafts.startSession(this.session?.since ?? 0).catch(() => {});
     try {
       const [v] = await this.files.versions([this.path]);
@@ -109,6 +113,7 @@ export class CocalcProjectStore {
       this.hostChanged = false;
       this.setState(this.session?.caps?.write === false ? "readOnly" : "clean");
       this.start();
+      this.opened = true;
       return doc;
     } catch (e) {
       if (this.closed) throw gone();

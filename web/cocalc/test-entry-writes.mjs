@@ -670,6 +670,45 @@ const offerRows = (root) => all(root).filter((x) => x.className === "sb-offer");
   b.off();
 }
 
+// (a Codex review of #13225, data loss) edit A to x = 2, the file changed outside to x = 333 (the question asked), then
+// A -> B -> A: re-attaching A (the notebook calls store.load()) gives back the user's x = 2, the question stays, and
+// Save as copy / Overwrite write x = 2: nothing of the user's is lost
+for (const choice of ["Save as copy", "Overwrite"]) {
+  const t = await openEntry({});
+  t.w.project.touch(PATH, nbText("x = 333"));
+  t.nb.doc = docOf("x = 2"); t.nb.emit("change");
+  await t.store.save(t.nb.doc); await settle();
+  const asked = t.store.state === "diskChanged" && dialogButtons(t.dialogRoot).length === 4;
+  const other = { other: true };
+  t.nb.store = other; t.nb.doc = docOf("notebook B"); t.nb.emit("attached", other);
+  // (back to A: the notebook's attach() loads A's store, then says "attached")
+  t.nb.doc = await t.store.load(); t.nb.store = t.store; t.nb.emit("attached", t.store); await settle();
+  const back = t.nb.doc?.cells?.[0]?.code === "x = 2" && t.store.state === "diskChanged" && dialogButtons(t.dialogRoot).length === 4;
+  await click(t.dialogRoot, choice); await tick(20); await settle();
+  let files;
+  if (choice === "Save as copy") {
+    const copies = (await t.w.project.files.list("hw")).map((x) => x.name).filter((n) => n.includes("my copy"));
+    const copy = copies.length === 1 ? new TextDecoder().decode((await t.w.project.files.read(`hw/${copies[0]}`)).bytes) : "";
+    files = /x = 2/.test(copy) && /x = 333/.test(await t.disk());
+  } else files = /x = 2/.test(await t.disk()) && !/x = 333/.test(await t.disk());
+  ok(asked && back && files, `A -> B -> A with the question open: A comes back with the user's x = 2, the question stays, and ${choice} writes x = 2 (${choice === "Save as copy" ? "the copy has x = 2, the file keeps x = 333" : "the file has x = 2"})`, { asked, back, files });
+  t.store.close();
+}
+
+// (the same with no question, a write still pending (the 5 s spacing): re-attaching gives back the newest edit, not the
+//  disk's older version)
+{
+  const t = await openEntry({});
+  t.nb.doc = docOf("x = 2"); t.nb.emit("change");
+  await t.store.save(t.nb.doc); await settle();
+  t.nb.doc = docOf("x = 3"); t.nb.emit("change");
+  void t.store.save(t.nb.doc); await settle();
+  const pending = t.store.unsynced() && /x = 2/.test(await t.disk());
+  const d = await t.store.load();
+  ok(pending && d?.cells?.[0]?.code === "x = 3", "re-attached with a write still pending: the newest edit (x = 3) comes back, not the disk's x = 2", { pending, got: d?.cells?.[0]?.code });
+  t.store.close();
+}
+
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);
 process.exit(0);
