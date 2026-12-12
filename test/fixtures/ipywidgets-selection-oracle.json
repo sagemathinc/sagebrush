@@ -1,0 +1,7242 @@
+{
+"reference": "ipywidgets 8.1.8",
+"seed": 20261212,
+"cases": [
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.ToggleButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"x.index = None",
+"o.append(['K4', 4])\nx.options = o",
+"o.pop(0) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"!TraitError",
+"(None, None, None, ('A', 'B'), [(0, None)])",
+"(None, None, None, ('A', 'B', 'K4'), [(0, None)])",
+"(None, None, None, ('B', 'K4'), [(0, None)])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.Select(options=o, index=1)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, ('K8', 8))\nx.options = o",
+"x.value = None",
+"x.value = 'zz'",
+"x.index = 7",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(8, 0, 'K8', ('K8', 'A', 'B', 'C'), [(1, 8)])",
+"(None, None, None, ('K8', 'A', 'B', 'C'), [(1, 8), (8, None)])",
+"!TraitError",
+"!TraitError",
+"(0, 1, 'A', ('K8', 'A', 'B', 'C'), [(1, 8), (8, None), (None, 0)])"
+]
+},
+{
+"code": [
+"o = ['a']",
+"x = w.SelectionSlider(options=o, label='a')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(None, 0, 'a', ('a',), [])",
+"(None, 0, 'a', ('a',), [])",
+"('a', 0, 'a', ('a',), [(None, 'a')])"
+]
+},
+{
+"code": [
+"o = [('A', 0)]",
+"x = w.RadioButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, ('K6', 6))\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(6, 0, 'K6', ('K6', 'A'), [(0, 6)])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.Dropdown(options=o, index=2)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'zz'",
+"x.index = 7",
+"o.append(('K6', 6))\nx.options = o"
+],
+"trace": [
+"ok",
+"(2, 2, 'C', ('A', 'B', 'C'), [])",
+"(2, 2, 'C', ('A', 'B', 'C'), [])",
+"!TraitError",
+"!TraitError",
+"(0, 0, 'A', ('A', 'B', 'C', 'K6'), [(2, 0)])"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.RadioButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = 'zz'",
+"o = [['A', 0], ['B', 1]]\nx.options = o",
+"x.label = 'a'",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"!TraitError",
+"(None, None, None, ('A', 'B'), [])",
+"!TraitError",
+"(0, 0, 'A', ('A', 'B'), [(None, 0)])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.ToggleButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = [['A', 0]]\nx.options = o",
+"o.pop(0) if o else None\nx.options = o",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A',), [])",
+"(None, None, None, (), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.SelectionSlider(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = None",
+"o = [['A', 0]]\nx.options = o",
+"x.index = 0"
+],
+"trace": [
+"ok",
+"!TraitError",
+"!NameError",
+"!NameError",
+"!NameError",
+"!NameError"
+]
+},
+{
+"code": [
+"o = [('A', 0)]",
+"x = w.RadioButtons(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"o = type(o)(o)\nx.options = o",
+"x.label = 'a'"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1}",
+"x = w.ToggleButtons(options=o, value=1)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"o = type(o)(o)\nx.options = o",
+"o = type(o)(o)\nx.options = o",
+"x.index = None",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(1, 1, 'B', ('A', 'B'), [])",
+"!TraitError",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [(1, None)])",
+"(None, None, None, ('A', 'B'), [(1, None)])"
+]
+},
+{
+"code": [
+"o = [('A', 0)]",
+"x = w.SelectionSlider(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 0",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.SelectionSlider(options=o, index=1)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = [['A', 0], ['B', 1], ['C', 2]]\nx.options = o",
+"o = [['A', 0], ['B', 1], ['C', 2]]\nx.options = o"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1, 'C': 2}",
+"x = w.RadioButtons(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"x.index = None",
+"x.value = 'zz'",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"!TraitError",
+"(None, None, None, ('A', 'B', 'C'), [])"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.Select(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = None",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.Dropdown(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o.pop(0) if o else None\nx.options = o",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(None, None, None, ('a', 'b', 'c'), [])",
+"(None, None, None, ('a', 'b', 'c'), [])",
+"('a', 0, 'a', ('a', 'b', 'c'), [(None, 'a')])",
+"('b', 0, 'b', ('b', 'c'), [(None, 'a'), ('a', 'b')])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Select(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"o.append('v4')\nx.options = o",
+"x.index = None",
+"x.index = 7",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, ('v4',), [])",
+"(None, None, None, ('v4',), [])",
+"!TraitError",
+"(None, None, None, ('v4',), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = [['A', 0], ['B', 1]]\nx.options = o",
+"x.index = None",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [(0, None)])",
+"(None, None, None, ('A', 'B'), [(0, None)])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Select(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = []\nx.options = o",
+"o.append(('K7', 7))\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, ('K7',), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.SelectionSlider(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'K6'",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"!TraitError",
+"!NameError",
+"!NameError",
+"!NameError"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.SelectionSlider(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"!TraitError",
+"!NameError",
+"!NameError"
+]
+},
+{
+"code": [
+"o = ['a']",
+"x = w.Dropdown(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o",
+"x.label = 'a'"
+],
+"trace": [
+"ok",
+"(None, None, None, ('a',), [])",
+"(None, None, None, ('a',), [])",
+"(None, None, None, (), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.ToggleButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, 'v4')\nx.options = o",
+"x.index = None",
+"x.index = None",
+"x.value = 'zz'",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(None, None, None, ('a', 'b', 'c'), [])",
+"(None, None, None, ('a', 'b', 'c'), [])",
+"(None, None, None, ('v4', 'a', 'b', 'c'), [])",
+"(None, None, None, ('v4', 'a', 'b', 'c'), [])",
+"(None, None, None, ('v4', 'a', 'b', 'c'), [])",
+"!TraitError",
+"(None, None, None, ('v4', 'a', 'b', 'c'), [])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1, 'C': 2}",
+"x = w.Dropdown(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.SelectionSlider(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"x.index = 1",
+"o['K9'] = 9\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"!TraitError",
+"(0, 0, 'A', ('A',), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.Select(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append(['K4', 4])\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C', 'K4'), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.ToggleButtons(options=o, label='B')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'zz'",
+"x.label = 'B'",
+"x.index = None",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(1, 1, 'B', ('A', 'B'), [])",
+"!TraitError",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [(1, None)])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = ['a']",
+"x = w.Dropdown(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(None, None, None, ('a',), [])",
+"(None, None, None, ('a',), [])",
+"(None, None, None, ('a',), [])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1, 'C': 2}",
+"x = w.RadioButtons(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])"
+]
+},
+{
+"code": [
+"o = ['a', 'b']",
+"x = w.Select(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"x.value = None",
+"o.pop(0) if o else None\nx.options = o",
+"x.label = 'zz'",
+"o.insert(0, 'v8')\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, ('a', 'b'), [])",
+"(None, None, None, ('a', 'b'), [])",
+"(None, None, None, ('a', 'b'), [])",
+"(None, None, None, ('a', 'b'), [])",
+"(None, None, None, ('b',), [])",
+"!TraitError",
+"(None, None, None, ('v8', 'b'), [])"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.SelectionSlider(options=o, index=2)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.value = None",
+"o = type(o)(o)\nx.options = o",
+"o.pop(0) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"('c', 2, 'c', ('a', 'b', 'c'), [])",
+"('c', 2, 'c', ('a', 'b', 'c'), [])",
+"('a', 0, 'a', ('a', 'b', 'c'), [('c', 'a')])",
+"!TraitError",
+"(None, 0, 'a', ('a', 'b', 'c'), [('c', 'a')])",
+"('b', 0, 'b', ('b', 'c'), [('c', 'a'), (None, 'b')])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.ToggleButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append(('K4', 4))\nx.options = o",
+"o.append(('K8', 8))\nx.options = o",
+"o.pop(0) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, ('K4',), [])",
+"(None, None, None, ('K4', 'K8'), [])",
+"(None, None, None, ('K8',), [])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1)]",
+"x = w.SelectionSlider(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 2",
+"x.index = None",
+"x.label = 'a'"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"!TraitError",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = ['a', 'b']",
+"x = w.RadioButtons(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o",
+"x.index = None",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(None, None, None, ('a', 'b'), [])",
+"(None, None, None, ('a', 'b'), [])",
+"(None, None, None, ('b',), [])",
+"(None, None, None, ('b',), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = ['a']",
+"x = w.Select(options=o, label='a')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o",
+"x.index = 7",
+"x.index = 1",
+"o.append('v7')\nx.options = o"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a',), [])",
+"('a', 0, 'a', ('a',), [])",
+"(None, None, None, (), [('a', None)])",
+"!TraitError",
+"!TraitError",
+"(None, None, None, ('v7',), [('a', None)])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Select(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.index = 1",
+"x.value = None",
+"o = ['a']\nx.options = o",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"!TraitError",
+"(None, None, None, (), [])",
+"(None, None, None, ('a',), [])",
+"(None, None, None, ('a',), [])"
+]
+},
+{
+"code": [
+"o = [('A', 0)]",
+"x = w.Select(options=o, label='A')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'B'"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1)]",
+"x = w.Select(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 1"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(1, 1, 'B', ('A', 'B'), [(0, 1)])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.ToggleButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'B'",
+"o.append(('K7', 7))\nx.options = o",
+"x.value = None",
+"o.pop(0) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"(None, None, None, ('K7',), [])",
+"(None, None, None, ('K7',), [])",
+"(None, None, None, (), [])"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.SelectionSlider(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"o['K4'] = 4\nx.options = o",
+"x.value = 'zz'",
+"x.value = 'zz'",
+"x.index = 2"
+],
+"trace": [
+"ok",
+"!TraitError",
+"!NameError",
+"!NameError",
+"!NameError",
+"!NameError",
+"!NameError",
+"!NameError"
+]
+},
+{
+"code": [
+"o = ['a', 'b']",
+"x = w.ToggleButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append('v8')\nx.options = o",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o.insert(0, 'v4')\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, ('a', 'b'), [])",
+"(None, None, None, ('a', 'b'), [])",
+"(None, None, None, ('a', 'b', 'v8'), [])",
+"('a', 0, 'a', ('a', 'b', 'v8'), [(None, 'a')])",
+"('v4', 0, 'v4', ('v4', 'a', 'b', 'v8'), [(None, 'a'), ('a', 'v4')])"
+]
+},
+{
+"code": [
+"o = [('A', 0)]",
+"x = w.SelectionSlider(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append(('K9', 9))\nx.options = o",
+"x.label = 'B'",
+"x.value = None",
+"x.label = 'v5'",
+"x.label = 'zz'"
+],
+"trace": [
+"ok",
+"!TraitError",
+"!NameError",
+"!NameError",
+"!NameError",
+"!NameError",
+"!NameError",
+"!NameError"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Select(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'K6'"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.Select(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'K6'",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.RadioButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = 'zz'",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o.append('v5')\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"!TraitError",
+"(None, None, None, ('v5',), [])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1}",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 0",
+"x.index = 7",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"o.append(('K5', 5))\nx.options = o",
+"x.value = None",
+"x.label = 'B'"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, ('K5',), [])",
+"(None, None, None, ('K5',), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.ToggleButtons(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o",
+"x.value = None",
+"o.append(('K6', 6))\nx.options = o",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('B', 'C'), [])",
+"(None, None, None, ('B', 'C'), [])",
+"(None, None, None, ('B', 'C', 'K6'), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.RadioButtons(options=o, index=1)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [(1, 0)])"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.Select(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'v5'",
+"x.label = 'a'",
+"x.index = 0",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(None, None, None, ('a', 'b', 'c'), [])",
+"(None, None, None, ('a', 'b', 'c'), [])",
+"!TraitError",
+"('a', 0, 'a', ('a', 'b', 'c'), [(None, 'a')])",
+"('a', 0, 'a', ('a', 'b', 'c'), [(None, 'a')])",
+"('a', 0, 'a', ('a', 'b', 'c'), [(None, 'a')])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.RadioButtons(options=o, index=1)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"x.label = 'B'",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [(1, None)])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.RadioButtons(options=o, label='A')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append(['K7', 7])\nx.options = o",
+"x.index = 0",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B', 'K7'), [])",
+"(0, 0, 'A', ('A', 'B', 'K7'), [])",
+"(0, 0, 'A', ('A', 'B', 'K7'), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.Select(options=o, index=1)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append(['K4', 4])\nx.options = o",
+"x.index = 1",
+"o.pop(0) if o else None\nx.options = o",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C', 'K4'), [(1, 0)])",
+"(1, 1, 'B', ('A', 'B', 'C', 'K4'), [(1, 0), (0, 1)])",
+"(1, 0, 'B', ('B', 'C', 'K4'), [(1, 0), (0, 1)])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.RadioButtons(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"x.label = 'a'",
+"x.value = 'zz'",
+"o.append(['K9', 9])\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [(0, None)])",
+"!TraitError",
+"!TraitError",
+"(None, None, None, ('A', 'B', 'K9'), [(0, None)])"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.RadioButtons(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 0"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.ToggleButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"o.insert(0, 'v7')\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, ('v7',), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.SelectionSlider(options=o, label='C')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(2, 2, 'C', ('A', 'B', 'C'), [])",
+"(2, 2, 'C', ('A', 'B', 'C'), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.Dropdown(options=o, index=1)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [(1, None)])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.SelectionSlider(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"x.index = None",
+"o.append(('K7', 7))\nx.options = o",
+"x.index = 7",
+"x.label = 'zz'"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"!TraitError",
+"!TraitError",
+"(0, 0, 'A', ('A', 'B', 'C', 'K7'), [])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1}",
+"x = w.Dropdown(options=o, label='B')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o['K6'] = 6\nx.options = o",
+"x.value = 'zz'",
+"o = {'A': 0}\nx.options = o",
+"x.index = 7",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(1, 1, 'B', ('A', 'B'), [])",
+"!TraitError",
+"(0, 0, 'A', ('A',), [(1, 0)])",
+"!TraitError",
+"(0, 0, 'A', ('A',), [(1, 0)])"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.Select(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o['K9'] = 9\nx.options = o",
+"o.pop(next(iter(o)), None) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])"
+]
+},
+{
+"code": [
+"o = ['a']",
+"x = w.Dropdown(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"x.index = 7",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a',), [])",
+"('a', 0, 'a', ('a',), [])",
+"('a', 0, 'a', ('a',), [])",
+"!TraitError",
+"('a', 0, 'a', ('a',), [])"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.SelectionSlider(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o['K7'] = 7\nx.options = o",
+"o = type(o)(o)\nx.options = o",
+"x.value = None"
+],
+"trace": [
+"ok",
+"!TraitError",
+"!NameError",
+"!NameError",
+"!NameError",
+"!NameError"
+]
+},
+{
+"code": [
+"o = ['a', 'b']",
+"x = w.ToggleButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o.pop(0) if o else None\nx.options = o",
+"x.label = 'K6'",
+"o.pop(0) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a', 'b'), [])",
+"('a', 0, 'a', ('a', 'b'), [])",
+"('a', 0, 'a', ('a', 'b'), [])",
+"('b', 0, 'b', ('b',), [('a', 'b')])",
+"!TraitError",
+"(None, None, None, (), [('a', 'b'), ('b', None)])"
+]
+},
+{
+"code": [
+"o = ['a', 'b']",
+"x = w.ToggleButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = None",
+"x.index = 0",
+"x.value = None",
+"o.pop(0) if o else None\nx.options = o",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(None, None, None, ('a', 'b'), [])",
+"(None, None, None, ('a', 'b'), [])",
+"(None, None, None, ('a', 'b'), [])",
+"('a', 0, 'a', ('a', 'b'), [(None, 'a')])",
+"(None, None, None, ('a', 'b'), [(None, 'a'), ('a', None)])",
+"(None, None, None, ('b',), [(None, 'a'), ('a', None)])",
+"('b', 0, 'b', ('b',), [(None, 'a'), ('a', None), (None, 'b')])"
+]
+},
+{
+"code": [
+"o = {}",
+"x = w.RadioButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o['K7'] = 7\nx.options = o",
+"x.value = 'zz'",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"x.index = 2",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"!TraitError",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.Select(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = [['A', 0]]\nx.options = o",
+"x.index = 7",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"!TraitError",
+"(None, None, None, ('A',), [(0, None)])"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a', 'b', 'c'), [])",
+"('a', 0, 'a', ('a', 'b', 'c'), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.RadioButtons(options=o, label='c')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None"
+],
+"trace": [
+"ok",
+"('c', 2, 'c', ('a', 'b', 'c'), [])",
+"('c', 2, 'c', ('a', 'b', 'c'), [])",
+"(None, None, None, ('a', 'b', 'c'), [('c', None)])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"x.value = 'zz'",
+"o = type(o)(o)\nx.options = o",
+"o = type(o)(o)\nx.options = o",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1}",
+"x = w.Select(options=o, label='A')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o['K7'] = 7\nx.options = o",
+"x.index = 2",
+"x.index = 7",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"!TraitError",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"x.label = 'v5'",
+"x.index = None",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [(0, None)])",
+"!TraitError",
+"(None, None, None, ('A', 'B', 'C'), [(0, None)])",
+"(None, None, None, ('A', 'B', 'C'), [(0, None)])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1)]",
+"x = w.RadioButtons(options=o, label='B')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'a'"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(1, 1, 'B', ('A', 'B'), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Dropdown(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"x.value = None",
+"x.value = 'zz'",
+"o.insert(0, ('K7', 7))\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"(None, None, None, (), [])",
+"!TraitError",
+"(None, None, None, ('K7',), [])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1, 'C': 2}",
+"x = w.SelectionSlider(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(0, 0, '', ('A', 'B', 'C'), [])",
+"(0, 0, '', ('A', 'B', 'C'), [])",
+"(0, 0, '', ('A', 'B', 'C'), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.Dropdown(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, ['K5', 5])\nx.options = o",
+"x.index = 1",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('K5', 'A', 'B', 'C'), [])",
+"(0, 1, 'A', ('K5', 'A', 'B', 'C'), [(None, 0)])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Dropdown(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"x.value = None",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.index = None",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])"
+]
+},
+{
+"code": [
+"o = [('A', 0)]",
+"x = w.SelectionSlider(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 2"
+],
+"trace": [
+"ok",
+"!TraitError",
+"!NameError",
+"!NameError"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.SelectionSlider(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"o = type(o)(o)\nx.options = o",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"!TraitError",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.SelectionSlider(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, 'v5')\nx.options = o",
+"x.value = 'zz'",
+"o = ['a', 'b', 'c', 'd']\nx.options = o",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a', 'b', 'c'), [])",
+"('a', 0, 'a', ('a', 'b', 'c'), [])",
+"('v5', 0, 'v5', ('v5', 'a', 'b', 'c'), [('a', 'v5')])",
+"!TraitError",
+"('a', 0, 'a', ('a', 'b', 'c', 'd'), [('a', 'v5'), ('v5', 'a')])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.ToggleButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o['K6'] = 6\nx.options = o",
+"x.index = 0",
+"x.index = 7",
+"x.label = 'K6'"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"(0, 0, 'A', ('A',), [(None, 0)])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = ['a', 'b']",
+"x = w.RadioButtons(options=o, value='b')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"o.pop(0) if o else None\nx.options = o",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"('b', 1, 'b', ('a', 'b'), [])",
+"('b', 1, 'b', ('a', 'b'), [])",
+"('b', 1, 'b', ('a', 'b'), [])",
+"('b', 0, 'b', ('b',), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1}",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o['K8'] = 8\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.Select(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.index = 7",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [(None, 0)])",
+"!TraitError",
+"(None, None, None, ('A', 'B'), [(None, 0), (0, None)])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1}",
+"x = w.SelectionSlider(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'a'",
+"x.label = 'v5'"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.RadioButtons(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(None, None, None, ('A',), [(0, None)])",
+"(0, 0, 'A', ('A',), [(0, None), (None, 0)])",
+"(0, 0, 'A', ('A',), [(0, None), (None, 0)])",
+"(None, None, None, ('A',), [(0, None), (None, 0), (0, None)])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.ToggleButtons(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append(['K8', 8])\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B', 'K8'), [])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.ToggleButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'zz'",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = ['a']",
+"x = w.Dropdown(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o = type(o)(o)\nx.options = o",
+"o = ['a', 'b', 'c']\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, ('a',), [])",
+"(None, None, None, ('a',), [])",
+"!TraitError",
+"('a', 0, 'a', ('a',), [(None, 'a')])",
+"('a', 0, 'a', ('a',), [(None, 'a')])",
+"('a', 0, 'a', ('a', 'b', 'c'), [(None, 'a')])"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.RadioButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o.insert(0, ['K9', 9])\nx.options = o",
+"x.index = None",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(9, 0, 'K9', ('K9', 'A'), [(0, 9)])",
+"(None, None, None, ('K9', 'A'), [(0, 9), (9, None)])",
+"(None, None, None, ('K9', 'A'), [(0, 9), (9, None)])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.SelectionSlider(options=o, value=1)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = 'zz'",
+"o.pop(0) if o else None\nx.options = o",
+"x.index = 1",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"!TraitError",
+"(1, 0, 'B', ('B', 'C'), [])",
+"(2, 1, 'C', ('B', 'C'), [(1, 2)])",
+"(2, 1, 'C', ('B', 'C'), [(1, 2)])"
+]
+},
+{
+"code": [
+"o = ['a']",
+"x = w.Select(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append('v4')\nx.options = o",
+"o.insert(0, 'v6')\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, ('a',), [])",
+"(None, None, None, ('a',), [])",
+"(None, None, None, ('a', 'v4'), [])",
+"(None, None, None, ('v6', 'a', 'v4'), [])"
+]
+},
+{
+"code": [
+"o = ['a', 'b']",
+"x = w.SelectionSlider(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = None",
+"o = type(o)(o)\nx.options = o",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a', 'b'), [])",
+"('a', 0, 'a', ('a', 'b'), [])",
+"!TraitError",
+"(None, 0, 'a', ('a', 'b'), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1)]",
+"x = w.SelectionSlider(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 0",
+"o.append(('K5', 5))\nx.options = o",
+"x.value = None",
+"x.label = 'zz'"
+],
+"trace": [
+"ok",
+"!TraitError",
+"!NameError",
+"!NameError",
+"!NameError",
+"!NameError",
+"!NameError"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.Select(options=o, label='a')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, 'v5')\nx.options = o",
+"x.label = 'B'",
+"x.index = None",
+"x.index = 7",
+"o.append('v7')\nx.options = o"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a', 'b', 'c'), [])",
+"('a', 0, 'a', ('a', 'b', 'c'), [])",
+"('v5', 0, 'v5', ('v5', 'a', 'b', 'c'), [('a', 'v5')])",
+"!TraitError",
+"(None, None, None, ('v5', 'a', 'b', 'c'), [('a', 'v5'), ('v5', None)])",
+"!TraitError",
+"(None, None, None, ('v5', 'a', 'b', 'c', 'v7'), [('a', 'v5'), ('v5', None)])"
+]
+},
+{
+"code": [
+"o = ['a', 'b']",
+"x = w.Select(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a', 'b'), [])",
+"('a', 0, 'a', ('a', 'b'), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.Dropdown(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.value = None",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(None, None, None, ('A',), [(0, None)])",
+"(0, 0, 'A', ('A',), [(0, None), (None, 0)])",
+"(None, None, None, ('A',), [(0, None), (None, 0), (0, None)])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Select(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 2",
+"x.value = None",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])"
+]
+},
+{
+"code": [
+"o = ['a']",
+"x = w.RadioButtons(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, 'v5')\nx.options = o"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a',), [])",
+"('a', 0, 'a', ('a',), [])",
+"('v5', 0, 'v5', ('v5', 'a'), [('a', 'v5')])"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.SelectionSlider(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(next(iter(o)), None) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.RadioButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = 'zz'",
+"x.index = None",
+"o.append(('K8', 8))\nx.options = o",
+"o.insert(0, ('K5', 5))\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"(None, None, None, (), [])",
+"(None, None, None, ('K8',), [])",
+"(None, None, None, ('K5', 'K8'), [])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1)]",
+"x = w.SelectionSlider(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"!TraitError",
+"!NameError",
+"!NameError"
+]
+},
+{
+"code": [
+"o = [('A', 0)]",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 0",
+"x.value = None",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(None, None, None, ('A',), [(0, None)])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [('A', 0)]",
+"x = w.SelectionSlider(options=o, label='A')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 0",
+"x.value = None",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.index = None",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(None, 0, 'A', ('A',), [])",
+"(None, 0, 'A', ('A',), [])",
+"(None, 0, 'A', ('A',), [])",
+"(None, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [(None, 0)])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1}",
+"x = w.Dropdown(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"o['K4'] = 4\nx.options = o",
+"x.index = 1",
+"x.index = 7",
+"x.label = 'v5'"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(1, 1, 'B', ('A', 'B'), [(0, 1)])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = ['a']",
+"x = w.Select(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, ('a',), [])",
+"(None, None, None, ('a',), [])",
+"(None, None, None, ('a',), [])"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.Dropdown(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'zz'",
+"x.index = None",
+"o.insert(0, 'v9')\nx.options = o",
+"x.label = 'a'"
+],
+"trace": [
+"ok",
+"(None, None, None, ('a', 'b', 'c'), [])",
+"(None, None, None, ('a', 'b', 'c'), [])",
+"!TraitError",
+"(None, None, None, ('a', 'b', 'c'), [])",
+"(None, None, None, ('v9', 'a', 'b', 'c'), [])",
+"('a', 1, 'a', ('v9', 'a', 'b', 'c'), [(None, 'a')])"
+]
+},
+{
+"code": [
+"o = ['a', 'b']",
+"x = w.ToggleButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o",
+"o = ['a', 'b', 'c', 'd']\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, ('a', 'b'), [])",
+"(None, None, None, ('a', 'b'), [])",
+"(None, None, None, ('b',), [])",
+"(None, None, None, ('a', 'b', 'c', 'd'), [])"
+]
+},
+{
+"code": [
+"o = ['a', 'b']",
+"x = w.Select(options=o, value='b')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, 'v8')\nx.options = o"
+],
+"trace": [
+"ok",
+"('b', 1, 'b', ('a', 'b'), [])",
+"('b', 1, 'b', ('a', 'b'), [])",
+"('v8', 0, 'v8', ('v8', 'a', 'b'), [('b', 'v8')])"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.RadioButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(None, None, None, ('A',), [(0, None)])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1, 'C': 2}",
+"x = w.RadioButtons(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 2",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(2, 2, 'C', ('A', 'B', 'C'), [(None, 2)])",
+"(0, 0, 'A', ('A', 'B', 'C'), [(None, 2), (2, 0)])"
+]
+},
+{
+"code": [
+"o = ['a', 'b']",
+"x = w.ToggleButtons(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'a'",
+"o = type(o)(o)\nx.options = o",
+"x.index = 7",
+"x.value = None",
+"o.pop(0) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, ('a', 'b'), [])",
+"(None, None, None, ('a', 'b'), [])",
+"('a', 0, 'a', ('a', 'b'), [(None, 'a')])",
+"('a', 0, 'a', ('a', 'b'), [(None, 'a')])",
+"!TraitError",
+"(None, None, None, ('a', 'b'), [(None, 'a'), ('a', None)])",
+"(None, None, None, ('b',), [(None, 'a'), ('a', None)])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.ToggleButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, ('K5', 5))\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, ('K5',), [])"
+]
+},
+{
+"code": [
+"o = ['a', 'b']",
+"x = w.Select(options=o, label='b')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"o.pop(0) if o else None\nx.options = o",
+"x.index = 1"
+],
+"trace": [
+"ok",
+"('b', 1, 'b', ('a', 'b'), [])",
+"('b', 1, 'b', ('a', 'b'), [])",
+"('b', 1, 'b', ('a', 'b'), [])",
+"('b', 0, 'b', ('b',), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Select(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.RadioButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'B'",
+"x.index = None",
+"o.append('v8')\nx.options = o",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"(None, None, None, (), [])",
+"(None, None, None, ('v8',), [])",
+"(None, None, None, ('v8',), [])"
+]
+},
+{
+"code": [
+"o = ['a', 'b']",
+"x = w.RadioButtons(options=o, value='b')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"('b', 1, 'b', ('a', 'b'), [])",
+"('b', 1, 'b', ('a', 'b'), [])",
+"('b', 1, 'b', ('a', 'b'), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [('A', 0)]",
+"x = w.Dropdown(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"x.index = 2",
+"o.pop(0) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(None, None, None, ('A',), [(0, None)])",
+"!TraitError",
+"(None, None, None, (), [(0, None)])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.SelectionSlider(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, ['K4', 4])\nx.options = o",
+"o.insert(0, ['K5', 5])\nx.options = o",
+"x.index = 7",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(4, 0, 'K4', ('K4', 'A', 'B', 'C'), [(0, 4)])",
+"(5, 0, 'K5', ('K5', 'K4', 'A', 'B', 'C'), [(0, 4), (4, 5)])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.Select(options=o, index=1)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = None",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"('b', 1, 'b', ('a', 'b', 'c'), [])",
+"('b', 1, 'b', ('a', 'b', 'c'), [])",
+"(None, None, None, ('a', 'b', 'c'), [('b', None)])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.Select(options=o, index=2)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append(('K9', 9))\nx.options = o",
+"x.value = 'zz'",
+"o.append(('K8', 8))\nx.options = o",
+"x.index = 0"
+],
+"trace": [
+"ok",
+"(2, 2, 'C', ('A', 'B', 'C'), [])",
+"(2, 2, 'C', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C', 'K9'), [(2, 0)])",
+"!TraitError",
+"(0, 0, 'A', ('A', 'B', 'C', 'K9', 'K8'), [(2, 0)])",
+"(0, 0, 'A', ('A', 'B', 'C', 'K9', 'K8'), [(2, 0)])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1)]",
+"x = w.ToggleButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o",
+"o.insert(0, ('K6', 6))\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(1, 0, 'B', ('B',), [(0, 1)])",
+"(6, 0, 'K6', ('K6', 'B'), [(0, 1), (1, 6)])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1)]",
+"x = w.Dropdown(options=o, label='A')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = [('A', 0), ('B', 1), ('C', 2)]\nx.options = o",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = ['a', 'b']",
+"x = w.Dropdown(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(None, None, None, ('a', 'b'), [])",
+"(None, None, None, ('a', 'b'), [])",
+"(None, None, None, ('a', 'b'), [])"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = 'zz'",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.index = None"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a', 'b', 'c'), [])",
+"('a', 0, 'a', ('a', 'b', 'c'), [])",
+"!TraitError",
+"('a', 0, 'a', ('a', 'b', 'c'), [])",
+"(None, None, None, ('a', 'b', 'c'), [('a', None)])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1)]",
+"x = w.SelectionSlider(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = [('A', 0), ('B', 1), ('C', 2)]\nx.options = o",
+"o.append(('K8', 8))\nx.options = o",
+"x.value = None"
+],
+"trace": [
+"ok",
+"!TraitError",
+"!NameError",
+"!NameError",
+"!NameError",
+"!NameError"
+]
+},
+{
+"code": [
+"o = ['a']",
+"x = w.ToggleButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'zz'"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a',), [])",
+"('a', 0, 'a', ('a',), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = ['a', 'b']",
+"x = w.SelectionSlider(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = ['a', 'b', 'c']\nx.options = o",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a', 'b'), [])",
+"('a', 0, 'a', ('a', 'b'), [])",
+"('a', 0, 'a', ('a', 'b', 'c'), [])",
+"('a', 0, 'a', ('a', 'b', 'c'), [])"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.ToggleButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"o.pop(next(iter(o)), None) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"!TraitError",
+"(None, None, None, ('A',), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.ToggleButtons(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = None",
+"o = [['A', 0]]\nx.options = o",
+"x.value = None",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"(0, 0, 'A', ('A',), [(None, 0)])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.RadioButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'zz'",
+"o = [['A', 0], ['B', 1], ['C', 2], ['D', 3]]\nx.options = o",
+"o.append(['K4', 4])\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"!TraitError",
+"(0, 0, 'A', ('A', 'B', 'C', 'D'), [])",
+"(0, 0, 'A', ('A', 'B', 'C', 'D', 'K4'), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.Dropdown(options=o, label='B')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o",
+"x.value = 'zz'",
+"x.value = 'zz'",
+"o.insert(0, ['K8', 8])\nx.options = o",
+"o.append(['K7', 7])\nx.options = o"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(1, 0, 'B', ('B', 'C'), [])",
+"!TraitError",
+"!TraitError",
+"(8, 0, 'K8', ('K8', 'B', 'C'), [(1, 8)])",
+"(8, 0, 'K8', ('K8', 'B', 'C', 'K7'), [(1, 8)])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.SelectionSlider(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"x.index = 2",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"!TraitError",
+"!NameError",
+"!NameError",
+"!NameError",
+"!NameError"
+]
+},
+{
+"code": [
+"o = [('A', 0)]",
+"x = w.RadioButtons(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = None",
+"x.value = 'zz'",
+"o.append(('K8', 8))\nx.options = o",
+"x.label = 'B'",
+"o.append(('K9', 9))\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(None, None, None, ('A',), [(0, None)])",
+"!TraitError",
+"(None, None, None, ('A', 'K8'), [(0, None)])",
+"!TraitError",
+"(None, None, None, ('A', 'K8', 'K9'), [(0, None)])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.ToggleButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.label = 'K6'",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.value = 'zz'",
+"o.pop(0) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"!TraitError",
+"!TraitError",
+"!TraitError",
+"(None, None, None, (), [])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.ToggleButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.SelectionSlider(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = [['A', 0], ['B', 1], ['C', 2]]\nx.options = o",
+"o = [['A', 0], ['B', 1], ['C', 2], ['D', 3]]\nx.options = o",
+"x.value = None",
+"o.append(['K9', 9])\nx.options = o",
+"x.index = None"
+],
+"trace": [
+"ok",
+"!TraitError",
+"!NameError",
+"!NameError",
+"!NameError",
+"!NameError",
+"!NameError",
+"!NameError"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.RadioButtons(options=o, index=1)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.label = 'a'",
+"x.label = 'B'"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [(1, 0)])",
+"!TraitError",
+"(1, 1, 'B', ('A', 'B', 'C'), [(1, 0), (0, 1)])"
+]
+},
+{
+"code": [
+"o = [('A', 0)]",
+"x = w.ToggleButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"o.append(('K4', 4))\nx.options = o",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A', 'K4'), [])",
+"(0, 0, 'A', ('A', 'K4'), [])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.ToggleButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = None",
+"o = [('A', 0), ('B', 1), ('C', 2)]\nx.options = o",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = ['a']",
+"x = w.Dropdown(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = None",
+"x.value = None",
+"x.value = None"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a',), [])",
+"('a', 0, 'a', ('a',), [])",
+"(None, None, None, ('a',), [('a', None)])",
+"(None, None, None, ('a',), [('a', None)])",
+"(None, None, None, ('a',), [('a', None)])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1)]",
+"x = w.ToggleButtons(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o.append(('K4', 4))\nx.options = o",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B', 'K4'), [])",
+"(None, None, None, ('A', 'B', 'K4'), [(0, None)])"
+]
+},
+{
+"code": [
+"o = [('A', 0)]",
+"x = w.Dropdown(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"x.value = 'zz'",
+"x.label = 'K6'",
+"x.label = 'K6'",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"!TraitError",
+"!TraitError",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1, 'C': 2}",
+"x = w.Select(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"x.value = 'zz'",
+"o['K7'] = 7\nx.options = o",
+"x.index = 7",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"!TraitError",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"!TraitError",
+"(0, 0, 'A', ('A', 'B', 'C'), [])"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.Dropdown(options=o, label='a')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = ['a', 'b', 'c', 'd']\nx.options = o"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a', 'b', 'c'), [])",
+"('a', 0, 'a', ('a', 'b', 'c'), [])",
+"('a', 0, 'a', ('a', 'b', 'c', 'd'), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.Select(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = None",
+"x.value = 'zz'",
+"x.index = 7",
+"o = []\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"!TraitError",
+"!TraitError",
+"(None, None, None, (), [])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.ToggleButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = None",
+"x.index = None",
+"x.index = 2",
+"x.index = 1",
+"o.append('v8')\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"!TraitError",
+"(None, None, None, ('v8',), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.RadioButtons(options=o, label='B')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append(['K4', 4])\nx.options = o",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.index = None",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B', 'K4'), [(1, 0)])",
+"(0, 0, 'A', ('A', 'B', 'K4'), [(1, 0)])",
+"(None, None, None, ('A', 'B', 'K4'), [(1, 0), (0, None)])",
+"(0, 0, 'A', ('A', 'B', 'K4'), [(1, 0), (0, None), (None, 0)])",
+"(None, None, None, ('A', 'B', 'K4'), [(1, 0), (0, None), (None, 0), (0, None)])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.SelectionSlider(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, ['K7', 7])\nx.options = o",
+"x.value = None",
+"o.pop(0) if o else None\nx.options = o",
+"x.index = None",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(7, 0, 'K7', ('K7', 'A', 'B'), [(0, 7)])",
+"!TraitError",
+"(0, 0, 'A', ('A', 'B'), [(0, 7), (None, 0)])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Dropdown(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, ('K5', 5))\nx.options = o",
+"o = [('A', 0)]\nx.options = o",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, ('K5',), [])",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.SelectionSlider(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"o.insert(0, ('K6', 6))\nx.options = o",
+"o.append(('K9', 9))\nx.options = o",
+"o = type(o)(o)\nx.options = o",
+"x.index = None"
+],
+"trace": [
+"ok",
+"!TraitError",
+"!NameError",
+"!NameError",
+"!NameError",
+"!NameError",
+"!NameError",
+"!NameError"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1, 'C': 2}",
+"x = w.ToggleButtons(options=o, value=1)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"x.value = 'zz'",
+"o = {'A': 0, 'B': 1}\nx.options = o",
+"o['K6'] = 6\nx.options = o",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"!TraitError",
+"!TraitError",
+"(0, 0, 'A', ('A', 'B'), [(1, 0)])",
+"(0, 0, 'A', ('A', 'B'), [(1, 0)])",
+"(None, None, None, ('A', 'B'), [(1, 0), (0, None)])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.RadioButtons(options=o, value=1)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"x.label = 'a'",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [(1, None)])",
+"!TraitError",
+"(0, 0, 'A', ('A', 'B', 'C'), [(1, None), (None, 0)])",
+"(0, 0, 'A', ('A', 'B', 'C'), [(1, None), (None, 0)])"
+]
+},
+{
+"code": [
+"o = [('A', 0)]",
+"x = w.RadioButtons(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = []\nx.options = o",
+"x.index = 0",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(None, None, None, (), [(0, None)])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {}",
+"x = w.Dropdown(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"(None, None, None, (), [])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1)]",
+"x = w.RadioButtons(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o",
+"o.append(('K7', 7))\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(1, 0, 'B', ('B',), [(0, 1)])",
+"(1, 0, 'B', ('B', 'K7'), [(0, 1)])"
+]
+},
+{
+"code": [
+"o = [('A', 0)]",
+"x = w.Select(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = None",
+"o.append(('K5', 5))\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(None, None, None, ('A',), [(0, None)])",
+"(None, None, None, ('A', 'K5'), [(0, None)])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.ToggleButtons(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"o.insert(0, ['K5', 5])\nx.options = o",
+"o = type(o)(o)\nx.options = o",
+"x.value = None",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [])",
+"(None, None, None, ('K5', 'A', 'B'), [])",
+"(None, None, None, ('K5', 'A', 'B'), [])",
+"(None, None, None, ('K5', 'A', 'B'), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.RadioButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"o.pop(0) if o else None\nx.options = o",
+"x.label = 'v5'"
+],
+"trace": [
+"ok",
+"(None, None, None, ('a', 'b', 'c'), [])",
+"(None, None, None, ('a', 'b', 'c'), [])",
+"(None, None, None, ('a', 'b', 'c'), [])",
+"(None, None, None, ('b', 'c'), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1}",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(next(iter(o)), None) if o else None\nx.options = o",
+"o['K8'] = 8\nx.options = o",
+"o['K4'] = 4\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1}",
+"x = w.RadioButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"x.index = 7",
+"o = {'A': 0, 'B': 1, 'C': 2, 'D': 3}\nx.options = o",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"!TraitError",
+"(0, 0, 'A', ('A', 'B', 'C', 'D'), [])",
+"(None, None, None, ('A', 'B', 'C', 'D'), [(0, None)])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.ToggleButtons(options=o, label='A')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = [('A', 0), ('B', 1), ('C', 2)]\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.Select(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"o = [['A', 0], ['B', 1], ['C', 2]]\nx.options = o",
+"o.insert(0, ['K4', 4])\nx.options = o",
+"o.append(['K4', 4])\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('K4', 'A', 'B', 'C'), [])",
+"(None, None, None, ('K4', 'A', 'B', 'C', 'K4'), [])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1}",
+"x = w.Select(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o['K9'] = 9\nx.options = o",
+"x.index = 2",
+"x.value = None",
+"o.pop(next(iter(o)), None) if o else None\nx.options = o",
+"x.index = 0"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"!TraitError",
+"(None, None, None, ('A', 'B'), [(0, None)])",
+"(None, None, None, ('A', 'B'), [(0, None)])",
+"(0, 0, 'A', ('A', 'B'), [(0, None), (None, 0)])"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.RadioButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 2",
+"o.pop(0) if o else None\nx.options = o",
+"o = [['A', 0]]\nx.options = o",
+"x.index = 7",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"!TraitError",
+"(None, None, None, (), [(0, None)])",
+"(None, None, None, ('A',), [(0, None)])",
+"!TraitError",
+"(0, 0, 'A', ('A',), [(0, None), (None, 0)])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.RadioButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = ['a']\nx.options = o",
+"x.index = None",
+"o.insert(0, 'v9')\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, ('a',), [])",
+"(None, None, None, ('a',), [])",
+"(None, None, None, ('v9', 'a'), [])"
+]
+},
+{
+"code": [
+"o = {}",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.value = 'zz'",
+"o.pop(next(iter(o)), None) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"!TraitError",
+"(None, None, None, (), [])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.ToggleButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"o = ['a']\nx.options = o",
+"x.index = 1",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"(None, None, None, ('a',), [])",
+"!TraitError",
+"(None, None, None, ('a',), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.ToggleButtons(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"x.label = 'a'"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.RadioButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"x.value = 'zz'",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"!TraitError",
+"(None, None, None, (), [])"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.SelectionSlider(options=o, index=1)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'B'",
+"x.label = 'v5'"
+],
+"trace": [
+"ok",
+"('b', 1, 'b', ('a', 'b', 'c'), [])",
+"('b', 1, 'b', ('a', 'b', 'c'), [])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [('A', 0)]",
+"x = w.SelectionSlider(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"x.index = 0",
+"x.index = None",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"!TraitError",
+"!NameError",
+"!NameError",
+"!NameError",
+"!NameError",
+"!NameError"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1, 'C': 2}",
+"x = w.Dropdown(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = 'zz'",
+"x.value = 'zz'",
+"x.index = None",
+"x.label = 'K6'"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"!TraitError",
+"!TraitError",
+"(None, None, None, ('A', 'B', 'C'), [(0, None)])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.ToggleButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = 'zz'",
+"o = [('A', 0), ('B', 1), ('C', 2), ('D', 3)]\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"!TraitError",
+"(None, None, None, ('A', 'B', 'C', 'D'), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.SelectionSlider(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, ['K9', 9])\nx.options = o",
+"o = [['A', 0], ['B', 1], ['C', 2], ['D', 3]]\nx.options = o",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(0, 0, '', ('A',), [])",
+"(0, 0, '', ('A',), [])",
+"(9, 0, 'K9', ('K9', 'A'), [(0, 9)])",
+"(0, 0, 'A', ('A', 'B', 'C', 'D'), [(0, 9), (9, 0)])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.Dropdown(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'zz'",
+"o.insert(0, ['K8', 8])\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"!TraitError",
+"(8, 0, 'K8', ('K8', 'A', 'B', 'C'), [(0, 8)])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"x.value = None",
+"o = type(o)(o)\nx.options = o",
+"x.value = 'zz'",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"(None, None, None, (), [])"
+]
+},
+{
+"code": [
+"o = {}",
+"x = w.RadioButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"o.pop(next(iter(o)), None) if o else None\nx.options = o",
+"o = type(o)(o)\nx.options = o",
+"x.label = 'zz'"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Select(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o",
+"o = ['a', 'b', 'c', 'd']\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, ('a', 'b', 'c', 'd'), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.RadioButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'B'",
+"o.insert(0, ['K7', 7])\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [(None, 1)])",
+"(7, 0, 'K7', ('K7', 'A', 'B', 'C'), [(None, 1), (1, 7)])"
+]
+},
+{
+"code": [
+"o = [('A', 0)]",
+"x = w.SelectionSlider(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o = [('A', 0), ('B', 1), ('C', 2), ('D', 3)]\nx.options = o",
+"o = [('A', 0), ('B', 1)]\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, '', ('A',), [])",
+"(0, 0, '', ('A',), [])",
+"(0, 0, '', ('A',), [])",
+"(0, 0, '', ('A',), [])",
+"(0, 0, 'A', ('A', 'B', 'C', 'D'), [])",
+"(0, 0, 'A', ('A', 'B'), [])"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.SelectionSlider(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o['K8'] = 8\nx.options = o",
+"o['K4'] = 4\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1}",
+"x = w.Select(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'zz'",
+"x.index = 7",
+"x.value = 'zz'",
+"x.value = None",
+"o['K8'] = 8\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"!TraitError",
+"!TraitError",
+"!TraitError",
+"(None, None, None, ('A', 'B'), [(0, None)])",
+"(None, None, None, ('A', 'B'), [(0, None)])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.Select(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append(['K8', 8])\nx.options = o",
+"o.pop(0) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [])",
+"(None, None, None, ('A', 'B', 'K8'), [])",
+"(None, None, None, ('B', 'K8'), [])"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.ToggleButtons(options=o, value='a')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = 'zz'",
+"o.pop(0) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a', 'b', 'c'), [])",
+"('a', 0, 'a', ('a', 'b', 'c'), [])",
+"!TraitError",
+"('b', 0, 'b', ('b', 'c'), [('a', 'b')])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.RadioButtons(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = [('A', 0)]\nx.options = o",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A',), [])",
+"(None, None, None, ('A',), [(0, None)])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.RadioButtons(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append(('K8', 8))\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C', 'K8'), [])"
+]
+},
+{
+"code": [
+"o = {}",
+"x = w.Dropdown(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"x.index = 0",
+"x.index = 7",
+"x.value = None",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"!TraitError",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.ToggleButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"x.index = 2",
+"o = [['A', 0], ['B', 1], ['C', 2]]\nx.options = o",
+"o.insert(0, ['K7', 7])\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"!TraitError",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('K7', 'A', 'B', 'C'), [])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1)]",
+"x = w.SelectionSlider(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o.pop(0) if o else None\nx.options = o",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(1, 0, 'B', ('B',), [(0, 1)])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [('A', 0)]",
+"x = w.Dropdown(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 1"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = ['a']",
+"x = w.ToggleButtons(options=o, label='a')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'K6'",
+"x.index = 1",
+"o = type(o)(o)\nx.options = o",
+"x.value = None"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a',), [])",
+"('a', 0, 'a', ('a',), [])",
+"!TraitError",
+"!TraitError",
+"('a', 0, 'a', ('a',), [])",
+"(None, None, None, ('a',), [('a', None)])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.SelectionSlider(options=o, label='C')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"x.index = 0",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(2, 2, 'C', ('A', 'B', 'C'), [])",
+"(2, 2, 'C', ('A', 'B', 'C'), [])",
+"(2, 2, 'C', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [(2, 0)])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = ['a']",
+"x = w.ToggleButtons(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, 'v8')\nx.options = o"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a',), [])",
+"('a', 0, 'a', ('a',), [])",
+"('v8', 0, 'v8', ('v8', 'a'), [('a', 'v8')])"
+]
+},
+{
+"code": [
+"o = ['a']",
+"x = w.ToggleButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, 'v5')\nx.options = o",
+"o = ['a', 'b', 'c']\nx.options = o"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a',), [])",
+"('a', 0, 'a', ('a',), [])",
+"('v5', 0, 'v5', ('v5', 'a'), [('a', 'v5')])",
+"('a', 0, 'a', ('a', 'b', 'c'), [('a', 'v5'), ('v5', 'a')])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1}",
+"x = w.RadioButtons(options=o, label='B')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"o = {'A': 0, 'B': 1, 'C': 2, 'D': 3}\nx.options = o"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B', 'C', 'D'), [(1, 0)])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Select(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = [('A', 0)]\nx.options = o",
+"x.label = 'K6'",
+"x.label = 'zz'",
+"x.value = None",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, ('A',), [])",
+"!TraitError",
+"!TraitError",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1, 'C': 2}",
+"x = w.RadioButtons(options=o, label='B')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.label = 'v5'",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [(1, 0)])",
+"(0, 0, 'A', ('A', 'B', 'C'), [(1, 0)])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.Dropdown(options=o, label='A')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"x.index = None",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"!TraitError",
+"(None, None, None, ('A', 'B'), [(0, None)])",
+"(None, None, None, ('A', 'B'), [(0, None)])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1, 'C': 2}",
+"x = w.Select(options=o, index=1)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o['K7'] = 7\nx.options = o",
+"o = {'A': 0}\nx.options = o",
+"x.index = 2",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A',), [(1, 0)])",
+"!TraitError",
+"(0, 0, 'A', ('A',), [(1, 0)])"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.SelectionSlider(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = 'zz'",
+"x.index = 7",
+"x.value = None",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a', 'b', 'c'), [])",
+"('a', 0, 'a', ('a', 'b', 'c'), [])",
+"!TraitError",
+"!TraitError",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1}",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = {'A': 0, 'B': 1, 'C': 2}\nx.options = o",
+"o = type(o)(o)\nx.options = o",
+"o['K7'] = 7\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.SelectionSlider(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, ('K6', 6))\nx.options = o",
+"x.index = None",
+"o.insert(0, ('K9', 9))\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, '', ('A', 'B', 'C'), [])",
+"(0, 0, '', ('A', 'B', 'C'), [])",
+"(6, 0, 'K6', ('K6', 'A', 'B', 'C'), [(0, 6)])",
+"!TraitError",
+"(9, 0, 'K9', ('K9', 'K6', 'A', 'B', 'C'), [(0, 6), (6, 9)])"
+]
+},
+{
+"code": [
+"o = ['a', 'b']",
+"x = w.Dropdown(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = 'zz'",
+"x.label = 'v5'",
+"x.label = 'K6'"
+],
+"trace": [
+"ok",
+"(None, None, None, ('a', 'b'), [])",
+"(None, None, None, ('a', 'b'), [])",
+"!TraitError",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [('A', 0)]",
+"x = w.Select(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.value = None",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"(0, 0, 'A', ('A',), [(None, 0)])",
+"(None, None, None, ('A',), [(None, 0), (0, None)])",
+"(None, None, None, ('A',), [(None, 0), (0, None)])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1)]",
+"x = w.Select(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, ('K6', 6))\nx.options = o",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o = []\nx.options = o",
+"x.index = 7",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(6, 0, 'K6', ('K6', 'A', 'B'), [(0, 6)])",
+"(0, 1, 'A', ('K6', 'A', 'B'), [(0, 6), (6, 0)])",
+"(None, None, None, (), [(0, 6), (6, 0), (0, None)])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.Select(options=o, label='A')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"o.append(['K4', 4])\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"!TraitError",
+"(0, 0, 'A', ('A', 'K4'), [])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.ToggleButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 0",
+"x.index = 1"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.RadioButtons(options=o, label='A')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append(['K7', 7])\nx.options = o",
+"o.insert(0, ['K7', 7])\nx.options = o",
+"o = []\nx.options = o",
+"x.value = None",
+"x.index = 2"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C', 'K7'), [])",
+"(7, 0, 'K7', ('K7', 'A', 'B', 'C', 'K7'), [(0, 7)])",
+"(None, None, None, (), [(0, 7), (7, None)])",
+"(None, None, None, (), [(0, 7), (7, None)])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1, 'C': 2}",
+"x = w.Dropdown(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o['K7'] = 7\nx.options = o",
+"o['K7'] = 7\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.Dropdown(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o.insert(0, ('K8', 8))\nx.options = o",
+"x.value = 'zz'",
+"o.pop(0) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [(None, 0)])",
+"(8, 0, 'K8', ('K8', 'A', 'B', 'C'), [(None, 0), (0, 8)])",
+"!TraitError",
+"(0, 0, 'A', ('A', 'B', 'C'), [(None, 0), (0, 8), (8, 0)])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.ToggleButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = None",
+"o = [('A', 0), ('B', 1)]\nx.options = o",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1)]",
+"x = w.RadioButtons(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append(('K6', 6))\nx.options = o",
+"o.append(('K7', 7))\nx.options = o",
+"x.label = 'zz'",
+"o.append(('K5', 5))\nx.options = o",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [])",
+"(None, None, None, ('A', 'B', 'K6'), [])",
+"(None, None, None, ('A', 'B', 'K6', 'K7'), [])",
+"!TraitError",
+"(None, None, None, ('A', 'B', 'K6', 'K7', 'K5'), [])",
+"(None, None, None, ('A', 'B', 'K6', 'K7', 'K5'), [])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1}",
+"x = w.Select(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = {'A': 0, 'B': 1}\nx.options = o",
+"o = {'A': 0, 'B': 1, 'C': 2}\nx.options = o",
+"o.pop(next(iter(o)), None) if o else None\nx.options = o",
+"o['K6'] = 6\nx.options = o",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [(0, None)])"
+]
+},
+{
+"code": [
+"o = ['a']",
+"x = w.SelectionSlider(options=o, label='a')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o",
+"x.value = None",
+"x.value = None",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, 0, 'a', ('a',), [])",
+"(None, 0, 'a', ('a',), [])",
+"!TraitError",
+"(None, 0, 'a', ('a',), [])",
+"(None, 0, 'a', ('a',), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Select(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o",
+"o = type(o)(o)\nx.options = o",
+"o.insert(0, 'v7')\nx.options = o",
+"o.pop(0) if o else None\nx.options = o",
+"x.label = 'K6'"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, ('v7',), [])",
+"(None, None, None, (), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = ['a', 'b']",
+"x = w.RadioButtons(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.value = 'zz'",
+"o = type(o)(o)\nx.options = o",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o.insert(0, 'v8')\nx.options = o"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a', 'b'), [])",
+"('a', 0, 'a', ('a', 'b'), [])",
+"('a', 0, 'a', ('a', 'b'), [])",
+"!TraitError",
+"('a', 0, 'a', ('a', 'b'), [])",
+"('a', 0, 'a', ('a', 'b'), [])",
+"('v8', 0, 'v8', ('v8', 'a', 'b'), [('a', 'v8')])"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.ToggleButtons(options=o, label='a')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a', 'b', 'c'), [])",
+"('a', 0, 'a', ('a', 'b', 'c'), [])",
+"('a', 0, 'a', ('a', 'b', 'c'), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.ToggleButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o.pop(0) if o else None\nx.options = o",
+"x.index = 2"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(1, 0, 'B', ('B', 'C'), [(0, 1)])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [('A', 0)]",
+"x = w.SelectionSlider(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = None",
+"o.pop(0) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, '', ('A',), [])",
+"(0, 0, '', ('A',), [])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {}",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 1",
+"x.value = 'zz'",
+"o['K9'] = 9\nx.options = o",
+"o.pop(next(iter(o)), None) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"!TraitError",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.SelectionSlider(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"o['K9'] = 9\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"!TraitError",
+"(0, 0, 'A', ('A',), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.RadioButtons(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append(['K6', 6])\nx.options = o",
+"o.insert(0, ['K5', 5])\nx.options = o",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C', 'K6'), [])",
+"(5, 0, 'K5', ('K5', 'A', 'B', 'C', 'K6'), [(0, 5)])",
+"(0, 1, 'A', ('K5', 'A', 'B', 'C', 'K6'), [(0, 5), (5, 0)])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1)]",
+"x = w.Select(options=o, value=1)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = 'zz'",
+"x.index = None",
+"o = type(o)(o)\nx.options = o",
+"x.index = 1"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(1, 1, 'B', ('A', 'B'), [])",
+"!TraitError",
+"(None, None, None, ('A', 'B'), [(1, None)])",
+"(None, None, None, ('A', 'B'), [(1, None)])",
+"(1, 1, 'B', ('A', 'B'), [(1, None), (None, 1)])"
+]
+},
+{
+"code": [
+"o = ['a']",
+"x = w.Dropdown(options=o, label='a')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a',), [])",
+"('a', 0, 'a', ('a',), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.Select(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = None",
+"o.pop(0) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [(0, None)])",
+"(None, None, None, ('B', 'C'), [(0, None)])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.RadioButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o",
+"x.label = 'a'",
+"x.value = 'zz'",
+"o.pop(0) if o else None\nx.options = o",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('B', 'C'), [])",
+"!TraitError",
+"!TraitError",
+"(None, None, None, ('C',), [])",
+"(None, None, None, ('C',), [])"
+]
+},
+{
+"code": [
+"o = ['a', 'b']",
+"x = w.RadioButtons(options=o, value='b')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"o = type(o)(o)\nx.options = o",
+"x.value = None"
+],
+"trace": [
+"ok",
+"('b', 1, 'b', ('a', 'b'), [])",
+"('b', 1, 'b', ('a', 'b'), [])",
+"(None, None, None, ('a', 'b'), [('b', None)])",
+"(None, None, None, ('a', 'b'), [('b', None)])",
+"(None, None, None, ('a', 'b'), [('b', None)])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1, 'C': 2}",
+"x = w.ToggleButtons(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.Select(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = {'A': 0, 'B': 1, 'C': 2, 'D': 3}\nx.options = o",
+"o = {'A': 0, 'B': 1, 'C': 2}\nx.options = o",
+"o = type(o)(o)\nx.options = o",
+"x.index = 0",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A', 'B', 'C', 'D'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [(0, None)])"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.Dropdown(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, ['K5', 5])\nx.options = o",
+"x.label = 'K6'",
+"o.pop(0) if o else None\nx.options = o",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(5, 0, 'K5', ('K5', 'A'), [(0, 5)])",
+"!TraitError",
+"(0, 0, 'A', ('A',), [(0, 5), (5, 0)])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.ToggleButtons(options=o, label='A')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o",
+"o.insert(0, ['K5', 5])\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(1, 0, 'B', ('B',), [(0, 1)])",
+"(5, 0, 'K5', ('K5', 'B'), [(0, 1), (1, 5)])"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.SelectionSlider(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.RadioButtons(options=o, label='B')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, ['K6', 6])\nx.options = o",
+"x.index = 1",
+"o = [['A', 0], ['B', 1], ['C', 2]]\nx.options = o"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(6, 0, 'K6', ('K6', 'A', 'B'), [(1, 6)])",
+"(0, 1, 'A', ('K6', 'A', 'B'), [(1, 6), (6, 0)])",
+"(0, 0, 'A', ('A', 'B', 'C'), [(1, 6), (6, 0)])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1}",
+"x = w.Select(options=o, label='B')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(1, 1, 'B', ('A', 'B'), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.ToggleButtons(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(next(iter(o)), None) if o else None\nx.options = o",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.index = None",
+"o = type(o)(o)\nx.options = o",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"(0, 0, 'A', ('A',), [(None, 0)])",
+"(None, None, None, ('A',), [(None, 0), (0, None)])",
+"(None, None, None, ('A',), [(None, 0), (0, None)])",
+"(None, None, None, ('A',), [(None, 0), (0, None)])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1}",
+"x = w.ToggleButtons(options=o, label='A')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o['K7'] = 7\nx.options = o",
+"x.index = 7",
+"o['K6'] = 6\nx.options = o",
+"o = {'A': 0, 'B': 1}\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"!TraitError",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.Dropdown(options=o, label='A')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 0",
+"o.append(('K5', 5))\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C', 'K5'), [])"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.Dropdown(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o['K6'] = 6\nx.options = o",
+"x.label = 'K6'",
+"o['K6'] = 6\nx.options = o",
+"x.label = 'zz'"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"!TraitError",
+"(None, None, None, ('A',), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.ToggleButtons(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"x.index = 0",
+"o = [['A', 0], ['B', 1]]\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A', 'B'), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.ToggleButtons(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.label = 'zz'",
+"x.index = 1",
+"o.append(['K4', 4])\nx.options = o",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"!TraitError",
+"!TraitError",
+"(0, 0, 'A', ('A', 'K4'), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.Select(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"x.label = 'B'"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [(None, 1)])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.Select(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, ('K5', 5))\nx.options = o",
+"x.index = 2",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(5, 0, 'K5', ('K5', 'A', 'B', 'C'), [(0, 5)])",
+"(1, 2, 'B', ('K5', 'A', 'B', 'C'), [(0, 5), (5, 1)])",
+"(0, 1, 'A', ('K5', 'A', 'B', 'C'), [(0, 5), (5, 1), (1, 0)])"
+]
+},
+{
+"code": [
+"o = ['a']",
+"x = w.ToggleButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(None, None, None, ('a',), [])",
+"(None, None, None, ('a',), [])",
+"('a', 0, 'a', ('a',), [(None, 'a')])"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.Select(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'a'",
+"o.append('v4')\nx.options = o",
+"o = type(o)(o)\nx.options = o",
+"x.label = 'K6'",
+"x.index = None"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a', 'b', 'c'), [])",
+"('a', 0, 'a', ('a', 'b', 'c'), [])",
+"('a', 0, 'a', ('a', 'b', 'c'), [])",
+"('a', 0, 'a', ('a', 'b', 'c', 'v4'), [])",
+"('a', 0, 'a', ('a', 'b', 'c', 'v4'), [])",
+"!TraitError",
+"(None, None, None, ('a', 'b', 'c', 'v4'), [('a', None)])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1, 'C': 2}",
+"x = w.Dropdown(options=o, value=2)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(next(iter(o)), None) if o else None\nx.options = o",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(2, 2, 'C', ('A', 'B', 'C'), [])",
+"(2, 2, 'C', ('A', 'B', 'C'), [])",
+"(2, 2, 'C', ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [(2, None)])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.ToggleButtons(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'v5'",
+"o.append(['K6', 6])\nx.options = o",
+"o.append(['K9', 9])\nx.options = o",
+"x.index = None",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [])",
+"!TraitError",
+"(None, None, None, ('A', 'B', 'K6'), [])",
+"(None, None, None, ('A', 'B', 'K6', 'K9'), [])",
+"(None, None, None, ('A', 'B', 'K6', 'K9'), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1)]",
+"x = w.Dropdown(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 2",
+"x.index = None",
+"o.insert(0, ('K8', 8))\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"!TraitError",
+"(None, None, None, ('A', 'B'), [(0, None)])",
+"(None, None, None, ('K8', 'A', 'B'), [(0, None)])"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"o['K7'] = 7\nx.options = o",
+"x.label = 'K6'"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Select(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'zz'",
+"x.label = 'zz'"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Select(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = 'zz'",
+"x.value = None",
+"x.label = 'v5'"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"(None, None, None, (), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.SelectionSlider(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o",
+"x.index = 0",
+"x.label = 'K6'"
+],
+"trace": [
+"ok",
+"(0, 0, '', ('A', 'B'), [])",
+"(0, 0, '', ('A', 'B'), [])",
+"(1, 0, 'B', ('B',), [(0, 1)])",
+"(1, 0, 'B', ('B',), [(0, 1)])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.SelectionSlider(options=o, index=1)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o = type(o)(o)\nx.options = o",
+"x.index = None",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [(1, 0)])",
+"(0, 0, 'A', ('A', 'B', 'C'), [(1, 0)])",
+"!TraitError",
+"(0, 0, 'A', ('A', 'B', 'C'), [(1, 0)])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1, 'C': 2}",
+"x = w.ToggleButtons(options=o, value=1)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(next(iter(o)), None) if o else None\nx.options = o",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.index = None",
+"o.pop(next(iter(o)), None) if o else None\nx.options = o",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [(1, 0)])",
+"(None, None, None, ('A', 'B', 'C'), [(1, 0), (0, None)])",
+"(None, None, None, ('A', 'B', 'C'), [(1, 0), (0, None)])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.ToggleButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append('v9')\nx.options = o",
+"o.insert(0, 'v5')\nx.options = o",
+"x.value = 'zz'",
+"o = ['a']\nx.options = o",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, ('v9',), [])",
+"(None, None, None, ('v5', 'v9'), [])",
+"!TraitError",
+"(None, None, None, ('a',), [])",
+"(None, None, None, ('a',), [])"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.ToggleButtons(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = None",
+"o['K8'] = 8\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.ToggleButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = 'zz'",
+"x.label = 'K6'",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"!TraitError",
+"!TraitError",
+"(None, None, None, ('A',), [])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1, 'C': 2}",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"o['K4'] = 4\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [(0, None)])",
+"(None, None, None, ('A', 'B', 'C'), [(0, None)])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Select(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = [['A', 0], ['B', 1]]\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, ('A', 'B'), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.RadioButtons(options=o, label='C')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"o.append(['K4', 4])\nx.options = o",
+"o.pop(0) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"(2, 2, 'C', ('A', 'B', 'C'), [])",
+"(2, 2, 'C', ('A', 'B', 'C'), [])",
+"(2, 2, 'C', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C', 'K4'), [(2, 0)])",
+"(1, 0, 'B', ('B', 'C', 'K4'), [(2, 0), (0, 1)])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Select(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o = type(o)(o)\nx.options = o",
+"x.index = 7",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.index = 1"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"(None, None, None, (), [])",
+"!TraitError",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.Select(options=o, index=1)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [(1, None)])"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.SelectionSlider(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o = [['A', 0], ['B', 1], ['C', 2]]\nx.options = o",
+"x.value = 'zz'",
+"x.value = 'zz'",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(0, 0, '', ('A',), [])",
+"(0, 0, '', ('A',), [])",
+"(0, 0, '', ('A',), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"!TraitError",
+"!TraitError",
+"(0, 0, 'A', ('A', 'B', 'C'), [])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1)]",
+"x = w.Dropdown(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = 'zz'",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.index = 1"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [])",
+"!TraitError",
+"(0, 0, 'A', ('A', 'B'), [(None, 0)])",
+"(1, 1, 'B', ('A', 'B'), [(None, 0), (0, 1)])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Select(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, ['K8', 8])\nx.options = o",
+"o.append(['K9', 9])\nx.options = o",
+"o = [['A', 0]]\nx.options = o",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, ('K8',), [])",
+"(None, None, None, ('K8', 'K9'), [])",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"x.index = 7",
+"x.label = 'K6'",
+"x.value = 'zz'",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"!TraitError",
+"!TraitError",
+"(None, None, None, (), [])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1)]",
+"x = w.RadioButtons(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = None",
+"x.value = 'zz'",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [])",
+"!TraitError",
+"(0, 0, 'A', ('A', 'B'), [(None, 0)])",
+"(None, None, None, ('A', 'B'), [(None, 0), (0, None)])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1}",
+"x = w.SelectionSlider(options=o, label='A')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"x.index = 7",
+"o = type(o)(o)\nx.options = o",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(None, 0, 'A', ('A', 'B'), [])",
+"(None, 0, 'A', ('A', 'B'), [])",
+"!TraitError",
+"!TraitError",
+"(None, 0, 'A', ('A', 'B'), [])",
+"(None, 0, 'A', ('A', 'B'), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.SelectionSlider(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append(['K7', 7])\nx.options = o"
+],
+"trace": [
+"ok",
+"!TraitError",
+"!NameError",
+"!NameError"
+]
+},
+{
+"code": [
+"o = ['a']",
+"x = w.ToggleButtons(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append('v8')\nx.options = o",
+"x.index = 7",
+"o = type(o)(o)\nx.options = o",
+"o = ['a', 'b']\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, ('a',), [])",
+"(None, None, None, ('a',), [])",
+"(None, None, None, ('a', 'v8'), [])",
+"!TraitError",
+"(None, None, None, ('a', 'v8'), [])",
+"(None, None, None, ('a', 'b'), [])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1)]",
+"x = w.ToggleButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"x.index = 7",
+"o.append(('K8', 8))\nx.options = o",
+"o.append(('K6', 6))\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"!TraitError",
+"(0, 0, 'A', ('A', 'B', 'K8'), [])",
+"(0, 0, 'A', ('A', 'B', 'K8', 'K6'), [])"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.Dropdown(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"o = {'A': 0, 'B': 1, 'C': 2, 'D': 3}\nx.options = o",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(None, None, None, ('A',), [(0, None)])",
+"(None, None, None, ('A', 'B', 'C', 'D'), [(0, None)])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.Dropdown(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"o = [('A', 0)]\nx.options = o",
+"x.label = 'a'"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A',), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.Select(options=o, label='A')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.label = 'B'",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1}",
+"x = w.Dropdown(options=o, label='A')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = {'A': 0, 'B': 1, 'C': 2, 'D': 3}\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B', 'C', 'D'), [])"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.Select(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = {}\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(None, None, None, (), [(0, None)])"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.Dropdown(options=o, value='c')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, 'v6')\nx.options = o",
+"x.index = 0",
+"x.index = 0",
+"o = type(o)(o)\nx.options = o",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"('c', 2, 'c', ('a', 'b', 'c'), [])",
+"('c', 2, 'c', ('a', 'b', 'c'), [])",
+"('v6', 0, 'v6', ('v6', 'a', 'b', 'c'), [('c', 'v6')])",
+"('v6', 0, 'v6', ('v6', 'a', 'b', 'c'), [('c', 'v6')])",
+"('v6', 0, 'v6', ('v6', 'a', 'b', 'c'), [('c', 'v6')])",
+"('v6', 0, 'v6', ('v6', 'a', 'b', 'c'), [('c', 'v6')])",
+"('v6', 0, 'v6', ('v6', 'a', 'b', 'c'), [('c', 'v6')])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.ToggleButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.SelectionSlider(options=o, value=2)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = 'zz'",
+"x.index = 7",
+"x.value = None",
+"x.index = 2"
+],
+"trace": [
+"ok",
+"(2, 2, 'C', ('A', 'B', 'C'), [])",
+"(2, 2, 'C', ('A', 'B', 'C'), [])",
+"!TraitError",
+"!TraitError",
+"!TraitError",
+"(None, 2, 'C', ('A', 'B', 'C'), [])"
+]
+},
+{
+"code": [
+"o = ['a']",
+"x = w.Select(options=o, value='a')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a',), [])",
+"('a', 0, 'a', ('a',), [])",
+"(None, None, None, ('a',), [('a', None)])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o",
+"x.value = None",
+"x.value = 'zz'",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(1, 0, 'B', ('B', 'C'), [(0, 1)])",
+"(None, None, None, ('B', 'C'), [(0, 1), (1, None)])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = ['a']",
+"x = w.SelectionSlider(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a',), [])",
+"('a', 0, 'a', ('a',), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1, 'C': 2}",
+"x = w.RadioButtons(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 0",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [(None, 0)])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.ToggleButtons(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"x.index = 1",
+"x.index = None",
+"o['K4'] = 4\nx.options = o",
+"x.index = 0"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"!TraitError",
+"!TraitError",
+"(None, None, None, ('A',), [(0, None)])",
+"(None, None, None, ('A',), [(0, None)])",
+"(0, 0, 'A', ('A',), [(0, None), (None, 0)])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1}",
+"x = w.Dropdown(options=o, label='B')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o['K8'] = 8\nx.options = o",
+"x.value = None",
+"o.pop(next(iter(o)), None) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [(1, None)])",
+"(None, None, None, ('A', 'B'), [(1, None)])"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.SelectionSlider(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o['K5'] = 5\nx.options = o"
+],
+"trace": [
+"ok",
+"!TraitError",
+"!NameError",
+"!NameError"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.Dropdown(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o['K4'] = 4\nx.options = o",
+"x.value = None",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(None, None, None, ('A',), [(0, None)])",
+"(0, 0, 'A', ('A',), [(0, None), (None, 0)])",
+"(0, 0, 'A', ('A',), [(0, None), (None, 0)])"
+]
+},
+{
+"code": [
+"o = {}",
+"x = w.RadioButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"x.index = 7",
+"x.index = 7",
+"x.value = 'zz'",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"!TraitError",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1, 'C': 2}",
+"x = w.SelectionSlider(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(0, 0, '', ('A', 'B', 'C'), [])",
+"(0, 0, '', ('A', 'B', 'C'), [])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {}",
+"x = w.ToggleButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = 'zz'",
+"o = {'A': 0, 'B': 1}\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"(None, None, None, ('A', 'B'), [])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.RadioButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append('v7')\nx.options = o",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o.pop(0) if o else None\nx.options = o",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, ('v7',), [])",
+"('v7', 0, 'v7', ('v7',), [(None, 'v7')])",
+"(None, None, None, (), [(None, 'v7'), ('v7', None)])",
+"(None, None, None, (), [(None, 'v7'), ('v7', None)])"
+]
+},
+{
+"code": [
+"o = [('A', 0)]",
+"x = w.SelectionSlider(options=o, label='A')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append(('K4', 4))\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, 0, 'A', ('A',), [])",
+"(None, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A', 'K4'), [(None, 0)])"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.ToggleButtons(options=o, index=1)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"x.index = 7",
+"x.index = 0"
+],
+"trace": [
+"ok",
+"('b', 1, 'b', ('a', 'b', 'c'), [])",
+"('b', 1, 'b', ('a', 'b', 'c'), [])",
+"('b', 1, 'b', ('a', 'b', 'c'), [])",
+"!TraitError",
+"('a', 0, 'a', ('a', 'b', 'c'), [('b', 'a')])"
+]
+},
+{
+"code": [
+"o = ['a', 'b']",
+"x = w.SelectionSlider(options=o, label='a')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = ['a', 'b']\nx.options = o",
+"x.label = 'a'",
+"x.index = None",
+"o.append('v7')\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, 0, 'a', ('a', 'b'), [])",
+"(None, 0, 'a', ('a', 'b'), [])",
+"(None, 0, 'a', ('a', 'b'), [])",
+"(None, 0, 'a', ('a', 'b'), [])",
+"!TraitError",
+"('a', 0, 'a', ('a', 'b', 'v7'), [(None, 'a')])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1}",
+"x = w.RadioButtons(options=o, label='A')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o['K6'] = 6\nx.options = o",
+"o['K6'] = 6\nx.options = o",
+"x.label = 'v5'",
+"x.label = 'v5'",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"!TraitError",
+"!TraitError",
+"(None, None, None, ('A', 'B'), [(0, None)])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.RadioButtons(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 1",
+"x.index = 2",
+"x.value = 'zz'",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [(None, 1)])",
+"(2, 2, 'C', ('A', 'B', 'C'), [(None, 1), (1, 2)])",
+"!TraitError",
+"(0, 0, 'A', ('A', 'B', 'C'), [(None, 1), (1, 2), (2, 0)])"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.SelectionSlider(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, ['K9', 9])\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(9, 0, 'K9', ('K9', 'A'), [(0, 9)])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.RadioButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'a'",
+"x.value = None",
+"o = type(o)(o)\nx.options = o",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1)]",
+"x = w.ToggleButtons(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 1"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(1, 1, 'B', ('A', 'B'), [(0, 1)])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1, 'C': 2}",
+"x = w.Dropdown(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [(0, None)])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.ToggleButtons(options=o, index=2)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append(['K4', 4])\nx.options = o",
+"x.index = 0"
+],
+"trace": [
+"ok",
+"(2, 2, 'C', ('A', 'B', 'C'), [])",
+"(2, 2, 'C', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C', 'K4'), [(2, 0)])",
+"(0, 0, 'A', ('A', 'B', 'C', 'K4'), [(2, 0)])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.Dropdown(options=o, index=2)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append(('K6', 6))\nx.options = o",
+"o.append(('K8', 8))\nx.options = o",
+"x.value = 'zz'",
+"o.append(('K7', 7))\nx.options = o"
+],
+"trace": [
+"ok",
+"(2, 2, 'C', ('A', 'B', 'C'), [])",
+"(2, 2, 'C', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C', 'K6'), [(2, 0)])",
+"(0, 0, 'A', ('A', 'B', 'C', 'K6', 'K8'), [(2, 0)])",
+"!TraitError",
+"(0, 0, 'A', ('A', 'B', 'C', 'K6', 'K8', 'K7'), [(2, 0)])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1)]",
+"x = w.RadioButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 2",
+"o = type(o)(o)\nx.options = o",
+"x.index = 7",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [])",
+"!TraitError",
+"(None, None, None, ('A', 'B'), [])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.RadioButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 2",
+"o = type(o)(o)\nx.options = o",
+"x.index = 1"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"(None, None, None, (), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.RadioButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"(None, None, None, (), [])"
+]
+},
+{
+"code": [
+"o = ['a', 'b']",
+"x = w.ToggleButtons(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'K6'"
+],
+"trace": [
+"ok",
+"(None, None, None, ('a', 'b'), [])",
+"(None, None, None, ('a', 'b'), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.Dropdown(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o",
+"x.index = 0",
+"x.label = 'B'",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(1, 0, 'B', ('B',), [(0, 1)])",
+"(1, 0, 'B', ('B',), [(0, 1)])",
+"(1, 0, 'B', ('B',), [(0, 1)])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.SelectionSlider(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append(('K9', 9))\nx.options = o",
+"o.append(('K5', 5))\nx.options = o",
+"x.value = 'zz'",
+"o.append(('K6', 6))\nx.options = o",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C', 'K9'), [])",
+"(0, 0, 'A', ('A', 'B', 'C', 'K9', 'K5'), [])",
+"!TraitError",
+"(0, 0, 'A', ('A', 'B', 'C', 'K9', 'K5', 'K6'), [])",
+"(0, 0, 'A', ('A', 'B', 'C', 'K9', 'K5', 'K6'), [])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.ToggleButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append(['K9', 9])\nx.options = o",
+"x.index = None",
+"o = []\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, ('K9',), [])",
+"(None, None, None, ('K9',), [])",
+"(None, None, None, (), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.ToggleButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"x.label = 'a'",
+"o.pop(0) if o else None\nx.options = o",
+"o = []\nx.options = o",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [(0, None)])",
+"!TraitError",
+"(None, None, None, ('B', 'C'), [(0, None)])",
+"(None, None, None, (), [(0, None)])",
+"(None, None, None, (), [(0, None)])"
+]
+},
+{
+"code": [
+"o = ['a', 'b']",
+"x = w.ToggleButtons(options=o, value='a')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o",
+"o = type(o)(o)\nx.options = o",
+"o.pop(0) if o else None\nx.options = o",
+"o = ['a', 'b', 'c', 'd']\nx.options = o",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a', 'b'), [])",
+"('a', 0, 'a', ('a', 'b'), [])",
+"('b', 0, 'b', ('b',), [('a', 'b')])",
+"('b', 0, 'b', ('b',), [('a', 'b')])",
+"(None, None, None, (), [('a', 'b'), ('b', None)])",
+"(None, None, None, ('a', 'b', 'c', 'd'), [('a', 'b'), ('b', None)])",
+"('a', 0, 'a', ('a', 'b', 'c', 'd'), [('a', 'b'), ('b', None), (None, 'a')])"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.SelectionSlider(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = None",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o.append('v9')\nx.options = o",
+"x.value = 'zz'",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a', 'b', 'c'), [])",
+"('a', 0, 'a', ('a', 'b', 'c'), [])",
+"!TraitError",
+"('a', 0, 'a', ('a', 'b', 'c'), [(None, 'a')])",
+"('a', 0, 'a', ('a', 'b', 'c', 'v9'), [(None, 'a')])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.SelectionSlider(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 0",
+"x.index = 2",
+"x.index = 1",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(2, 2, 'C', ('A', 'B', 'C'), [(0, 2)])",
+"(1, 1, 'B', ('A', 'B', 'C'), [(0, 2), (2, 1)])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.Dropdown(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = None",
+"x.label = 'a'"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Select(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o",
+"x.label = 'B'"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.RadioButtons(options=o, label='B')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = 'zz'",
+"x.index = 0",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"!TraitError",
+"(0, 0, 'A', ('A', 'B', 'C'), [(1, 0)])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [('A', 0)]",
+"x = w.SelectionSlider(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"!TraitError",
+"!NameError",
+"!NameError",
+"!NameError"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1}",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = {'A': 0, 'B': 1, 'C': 2}\nx.options = o",
+"x.label = 'v5'",
+"x.label = 'a'",
+"x.index = 7",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"!TraitError",
+"!TraitError",
+"!TraitError",
+"(0, 0, 'A', ('A', 'B', 'C'), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.Select(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, ['K5', 5])\nx.options = o",
+"o = type(o)(o)\nx.options = o",
+"x.label = 'B'",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(5, 0, 'K5', ('K5', 'A', 'B'), [(0, 5)])",
+"(5, 0, 'K5', ('K5', 'A', 'B'), [(0, 5)])",
+"(1, 2, 'B', ('K5', 'A', 'B'), [(0, 5), (5, 1)])",
+"(1, 2, 'B', ('K5', 'A', 'B'), [(0, 5), (5, 1)])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1)]",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = 'zz'",
+"o.insert(0, ('K9', 9))\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"!TraitError",
+"(9, 0, 'K9', ('K9', 'A', 'B'), [(0, 9)])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.ToggleButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o",
+"x.value = None",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o.append(['K8', 8])\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(1, 0, 'B', ('B',), [(0, 1)])",
+"(None, None, None, ('B',), [(0, 1), (1, None)])",
+"!TraitError",
+"(None, None, None, ('B', 'K8'), [(0, 1), (1, None)])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.Dropdown(options=o, label='A')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(None, None, None, (), [(0, None)])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.RadioButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"x.value = 'zz'",
+"x.index = 2"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.ToggleButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(None, None, None, ('a', 'b', 'c'), [])",
+"(None, None, None, ('a', 'b', 'c'), [])",
+"(None, None, None, ('a', 'b', 'c'), [])"
+]
+},
+{
+"code": [
+"o = {}",
+"x = w.Select(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Select(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"x.value = 'zz'",
+"o.insert(0, 'v6')\nx.options = o",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"!TraitError",
+"(None, None, None, ('v6',), [])",
+"('v6', 0, 'v6', ('v6',), [(None, 'v6')])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.ToggleButtons(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, ['K4', 4])\nx.options = o",
+"o.insert(0, ['K5', 5])\nx.options = o",
+"o.insert(0, ['K6', 6])\nx.options = o",
+"x.value = 'zz'",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(4, 0, 'K4', ('K4', 'A', 'B'), [(0, 4)])",
+"(5, 0, 'K5', ('K5', 'K4', 'A', 'B'), [(0, 4), (4, 5)])",
+"(6, 0, 'K6', ('K6', 'K5', 'K4', 'A', 'B'), [(0, 4), (4, 5), (5, 6)])",
+"!TraitError",
+"(0, 3, 'A', ('K6', 'K5', 'K4', 'A', 'B'), [(0, 4), (4, 5), (5, 6), (6, 0)])"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.Dropdown(options=o, label='c')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = ['a', 'b', 'c', 'd']\nx.options = o",
+"o.append('v8')\nx.options = o",
+"o = ['a', 'b']\nx.options = o"
+],
+"trace": [
+"ok",
+"('c', 2, 'c', ('a', 'b', 'c'), [])",
+"('c', 2, 'c', ('a', 'b', 'c'), [])",
+"('a', 0, 'a', ('a', 'b', 'c', 'd'), [('c', 'a')])",
+"('a', 0, 'a', ('a', 'b', 'c', 'd', 'v8'), [('c', 'a')])",
+"('a', 0, 'a', ('a', 'b'), [('c', 'a')])"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.RadioButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, ['K4', 4])\nx.options = o",
+"o.insert(0, ['K4', 4])\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"(4, 0, 'K4', ('K4', 'A'), [(0, 4)])",
+"(4, 0, 'K4', ('K4', 'K4', 'A'), [(0, 4)])"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.ToggleButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 1"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1}",
+"x = w.RadioButtons(options=o, label='A')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = {'A': 0, 'B': 1}\nx.options = o",
+"x.value = None",
+"o['K5'] = 5\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [(0, None)])",
+"(None, None, None, ('A', 'B'), [(0, None)])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1}",
+"x = w.ToggleButtons(options=o, label='A')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(next(iter(o)), None) if o else None\nx.options = o",
+"x.index = None",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [(0, None)])",
+"(0, 0, 'A', ('A', 'B'), [(0, None), (None, 0)])"
+]
+},
+{
+"code": [
+"o = {}",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1, 'C': 2}",
+"x = w.SelectionSlider(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"o = {'A': 0, 'B': 1, 'C': 2, 'D': 3}\nx.options = o",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"!TraitError",
+"!NameError",
+"!NameError",
+"!NameError",
+"!NameError"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1, 'C': 2}",
+"x = w.ToggleButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 0",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [(0, None)])"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.Select(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"x.label = 'zz'",
+"o.insert(0, ['K9', 9])\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"!TraitError",
+"(None, None, None, ('K9', 'A'), [])"
+]
+},
+{
+"code": [
+"o = ['a']",
+"x = w.SelectionSlider(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'zz'",
+"o = ['a', 'b', 'c', 'd']\nx.options = o",
+"x.value = None",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a',), [])",
+"('a', 0, 'a', ('a',), [])",
+"!TraitError",
+"('a', 0, 'a', ('a', 'b', 'c', 'd'), [])",
+"!TraitError",
+"(None, 0, 'a', ('a', 'b', 'c', 'd'), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.Select(options=o, index=1)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, ['K8', 8])\nx.options = o"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(8, 0, 'K8', ('K8', 'A', 'B'), [(1, 8)])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.ToggleButtons(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 0",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [(None, 0)])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.SelectionSlider(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o",
+"x.value = None",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"!TraitError",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.SelectionSlider(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = [['A', 0], ['B', 1], ['C', 2], ['D', 3]]\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, '', ('A', 'B', 'C'), [])",
+"(0, 0, '', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C', 'D'), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.SelectionSlider(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = None"
+],
+"trace": [
+"ok",
+"!TraitError",
+"!NameError",
+"!NameError"
+]
+},
+{
+"code": [
+"o = [('A', 0)]",
+"x = w.RadioButtons(options=o, label='A')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'a'",
+"x.index = 7",
+"o = type(o)(o)\nx.options = o",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"!TraitError",
+"!TraitError",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.ToggleButtons(options=o, label='A')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(1, 0, 'B', ('B',), [(0, 1)])"
+]
+},
+{
+"code": [
+"o = ['a', 'b']",
+"x = w.SelectionSlider(options=o, value='a')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = ['a', 'b']\nx.options = o",
+"x.index = None",
+"o.pop(0) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"('a', 0, '', ('a', 'b'), [])",
+"('a', 0, '', ('a', 'b'), [])",
+"('a', 0, '', ('a', 'b'), [])",
+"!TraitError",
+"('b', 0, 'b', ('b',), [('a', 'b')])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1}",
+"x = w.Select(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"o['K7'] = 7\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1}",
+"x = w.ToggleButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = 'zz'",
+"o['K4'] = 4\nx.options = o",
+"o.pop(next(iter(o)), None) if o else None\nx.options = o",
+"o = {'A': 0, 'B': 1, 'C': 2, 'D': 3}\nx.options = o",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"!TraitError",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B', 'C', 'D'), [])",
+"(None, None, None, ('A', 'B', 'C', 'D'), [(0, None)])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1, 'C': 2}",
+"x = w.Select(options=o, value=2)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = None",
+"o = {'A': 0, 'B': 1, 'C': 2, 'D': 3}\nx.options = o",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(2, 2, 'C', ('A', 'B', 'C'), [])",
+"(2, 2, 'C', ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [(2, None)])",
+"(None, None, None, ('A', 'B', 'C', 'D'), [(2, None)])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.ToggleButtons(options=o, index=2)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"x.index = 0",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o.append('v5')\nx.options = o",
+"x.index = None"
+],
+"trace": [
+"ok",
+"('c', 2, 'c', ('a', 'b', 'c'), [])",
+"('c', 2, 'c', ('a', 'b', 'c'), [])",
+"!TraitError",
+"('a', 0, 'a', ('a', 'b', 'c'), [('c', 'a')])",
+"('a', 0, 'a', ('a', 'b', 'c'), [('c', 'a')])",
+"('a', 0, 'a', ('a', 'b', 'c', 'v5'), [('c', 'a')])",
+"(None, None, None, ('a', 'b', 'c', 'v5'), [('c', 'a'), ('a', None)])"
+]
+},
+{
+"code": [
+"o = ['a', 'b']",
+"x = w.Select(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(None, None, None, ('a', 'b'), [])",
+"(None, None, None, ('a', 'b'), [])",
+"!TraitError",
+"('a', 0, 'a', ('a', 'b'), [(None, 'a')])"
+]
+},
+{
+"code": [
+"o = {}",
+"x = w.RadioButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o['K9'] = 9\nx.options = o",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append(('K6', 6))\nx.options = o",
+"o = [('A', 0), ('B', 1)]\nx.options = o",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, ('K6',), [])",
+"(None, None, None, ('A', 'B'), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.ToggleButtons(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o",
+"x.index = 7",
+"o.insert(0, ('K5', 5))\nx.options = o",
+"o.insert(0, ('K6', 6))\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(1, 0, 'B', ('B', 'C'), [(0, 1)])",
+"!TraitError",
+"(5, 0, 'K5', ('K5', 'B', 'C'), [(0, 1), (1, 5)])",
+"(6, 0, 'K6', ('K6', 'K5', 'B', 'C'), [(0, 1), (1, 5), (5, 6)])"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.SelectionSlider(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o",
+"x.label = 'zz'",
+"x.label = 'K6'",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"!TraitError",
+"!NameError",
+"!NameError",
+"!NameError",
+"!NameError",
+"!NameError"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1)]",
+"x = w.SelectionSlider(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, '', ('A', 'B'), [])",
+"(0, 0, '', ('A', 'B'), [])",
+"(1, 0, 'B', ('B',), [(0, 1)])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.RadioButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"x.index = 0"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1)]",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.value = 'zz'",
+"o = type(o)(o)\nx.options = o",
+"x.index = 1",
+"o.pop(0) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"!TraitError",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(1, 1, 'B', ('A', 'B'), [(0, 1)])",
+"(1, 0, 'B', ('B',), [(0, 1)])"
+]
+},
+{
+"code": [
+"o = {}",
+"x = w.ToggleButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o['K9'] = 9\nx.options = o",
+"x.label = 'K6'",
+"o = {'A': 0}\nx.options = o",
+"x.index = None",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1, 'C': 2}",
+"x = w.ToggleButtons(options=o, value=1)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'v5'"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.SelectionSlider(options=o, value='a')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'v5'",
+"o.append('v5')\nx.options = o",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o.append('v8')\nx.options = o",
+"x.label = 'a'"
+],
+"trace": [
+"ok",
+"('a', 0, '', ('a', 'b', 'c'), [])",
+"('a', 0, '', ('a', 'b', 'c'), [])",
+"!TraitError",
+"('a', 0, 'a', ('a', 'b', 'c', 'v5'), [])",
+"('a', 0, 'a', ('a', 'b', 'c', 'v5'), [])",
+"('a', 0, 'a', ('a', 'b', 'c', 'v5', 'v8'), [])",
+"('a', 0, 'a', ('a', 'b', 'c', 'v5', 'v8'), [])"
+]
+},
+{
+"code": [
+"o = ['a']",
+"x = w.Select(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = ['a', 'b', 'c', 'd']\nx.options = o",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a',), [])",
+"('a', 0, 'a', ('a',), [])",
+"('a', 0, 'a', ('a', 'b', 'c', 'd'), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Select(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1}",
+"x = w.ToggleButtons(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o['K8'] = 8\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [])"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.Select(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 2",
+"o['K9'] = 9\nx.options = o",
+"x.index = 7",
+"x.label = 'K6'"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A',), [])",
+"(None, None, None, ('A',), [])",
+"!TraitError",
+"(None, None, None, ('A',), [])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1, 'C': 2}",
+"x = w.ToggleButtons(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o['K9'] = 9\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [(None, 0)])",
+"(0, 0, 'A', ('A', 'B', 'C'), [(None, 0)])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = 'zz'",
+"o = []\nx.options = o",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o.pop(0) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"!TraitError",
+"(None, None, None, (), [(0, None)])",
+"!TraitError",
+"(None, None, None, (), [(0, None)])"
+]
+},
+{
+"code": [
+"o = [('A', 0)]",
+"x = w.SelectionSlider(options=o, index=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 2",
+"x.index = 7",
+"x.value = 'zz'",
+"o.pop(0) if o else None\nx.options = o",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"!TraitError",
+"!TraitError",
+"!TraitError",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.Select(options=o, index=1)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"('b', 1, 'b', ('a', 'b', 'c'), [])",
+"('b', 1, 'b', ('a', 'b', 'c'), [])",
+"('b', 1, 'b', ('a', 'b', 'c'), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.RadioButtons(options=o, index=1)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, ['K6', 6])\nx.options = o"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(6, 0, 'K6', ('K6', 'A', 'B'), [(1, 6)])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.ToggleButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append('v9')\nx.options = o",
+"o = type(o)(o)\nx.options = o",
+"x.value = 'zz'",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, ('v9',), [])",
+"(None, None, None, ('v9',), [])",
+"!TraitError",
+"(None, None, None, ('v9',), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.Select(options=o, value=1)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"o = type(o)(o)\nx.options = o",
+"o = type(o)(o)\nx.options = o",
+"x.label = 'v5'",
+"x.index = 1"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"!TraitError",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"!TraitError",
+"(1, 1, 'B', ('A', 'B', 'C'), [])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1)]",
+"x = w.Select(options=o, label='B')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None",
+"o = [('A', 0)]\nx.options = o",
+"o.append(('K8', 8))\nx.options = o",
+"x.value = 'zz'",
+"o.append(('K6', 6))\nx.options = o"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [(1, None)])",
+"(None, None, None, ('A',), [(1, None)])",
+"(None, None, None, ('A', 'K8'), [(1, None)])",
+"!TraitError",
+"(None, None, None, ('A', 'K8', 'K6'), [(1, None)])"
+]
+},
+{
+"code": [
+"o = [('A', 0)]",
+"x = w.SelectionSlider(options=o, label='A')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(None, 0, 'A', ('A',), [])",
+"(None, 0, 'A', ('A',), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.RadioButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append(['K8', 8])\nx.options = o",
+"x.index = 0",
+"x.value = 'zz'",
+"o.pop(0) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [])",
+"(None, None, None, ('A', 'B', 'K8'), [])",
+"(0, 0, 'A', ('A', 'B', 'K8'), [(None, 0)])",
+"!TraitError",
+"(1, 0, 'B', ('B', 'K8'), [(None, 0), (0, 1)])"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.RadioButtons(options=o, label='A')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"x.value = 'zz'",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"!TraitError",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.SelectionSlider(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, 'v6')\nx.options = o",
+"o.append('v5')\nx.options = o",
+"o.append('v5')\nx.options = o",
+"o.pop(0) if o else None\nx.options = o",
+"o = type(o)(o)\nx.options = o"
+],
+"trace": [
+"ok",
+"('a', 0, 'a', ('a', 'b', 'c'), [])",
+"('a', 0, 'a', ('a', 'b', 'c'), [])",
+"('v6', 0, 'v6', ('v6', 'a', 'b', 'c'), [('a', 'v6')])",
+"('v6', 0, 'v6', ('v6', 'a', 'b', 'c', 'v5'), [('a', 'v6')])",
+"('v6', 0, 'v6', ('v6', 'a', 'b', 'c', 'v5', 'v5'), [('a', 'v6')])",
+"('a', 0, 'a', ('a', 'b', 'c', 'v5', 'v5'), [('a', 'v6'), ('v6', 'a')])",
+"('a', 0, 'a', ('a', 'b', 'c', 'v5', 'v5'), [('a', 'v6'), ('v6', 'a')])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.ToggleButtons(options=o, value=2)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = [('A', 0)]\nx.options = o",
+"o = [('A', 0), ('B', 1), ('C', 2), ('D', 3)]\nx.options = o",
+"o.insert(0, ('K8', 8))\nx.options = o",
+"o.insert(0, ('K4', 4))\nx.options = o"
+],
+"trace": [
+"ok",
+"(2, 2, 'C', ('A', 'B', 'C'), [])",
+"(2, 2, 'C', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A',), [(2, 0)])",
+"(0, 0, 'A', ('A', 'B', 'C', 'D'), [(2, 0)])",
+"(8, 0, 'K8', ('K8', 'A', 'B', 'C', 'D'), [(2, 0), (0, 8)])",
+"(4, 0, 'K4', ('K4', 'K8', 'A', 'B', 'C', 'D'), [(2, 0), (0, 8), (8, 4)])"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.SelectionSlider(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 1",
+"x.value = None",
+"x.index = 2"
+],
+"trace": [
+"ok",
+"!TraitError",
+"!NameError",
+"!NameError",
+"!NameError",
+"!NameError"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.SelectionSlider(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.pop(0) if o else None\nx.options = o",
+"x.index = 7",
+"x.label = 'v5'",
+"x.index = 2"
+],
+"trace": [
+"ok",
+"!TraitError",
+"!NameError",
+"!NameError",
+"!NameError",
+"!NameError",
+"!NameError"
+]
+},
+{
+"code": [
+"o = [['A', 0]]",
+"x = w.Select(options=o, label='A')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"x.value = None",
+"o.pop(0) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A',), [])",
+"(0, 0, 'A', ('A',), [])",
+"!TraitError",
+"(None, None, None, ('A',), [(0, None)])",
+"(None, None, None, (), [(0, None)])"
+]
+},
+{
+"code": [
+"o = ['a', 'b', 'c']",
+"x = w.ToggleButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o.append('v9')\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, ('a', 'b', 'c'), [])",
+"(None, None, None, ('a', 'b', 'c'), [])",
+"('a', 0, 'a', ('a', 'b', 'c'), [(None, 'a')])",
+"('a', 0, 'a', ('a', 'b', 'c'), [(None, 'a')])",
+"('a', 0, 'a', ('a', 'b', 'c', 'v9'), [(None, 'a')])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Select(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"o.insert(0, ('K9', 9))\nx.options = o",
+"o.append(('K5', 5))\nx.options = o",
+"o = type(o)(o)\nx.options = o",
+"o.pop(0) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"(None, None, None, ('K9',), [])",
+"(None, None, None, ('K9', 'K5'), [])",
+"(None, None, None, ('K9', 'K5'), [])",
+"(None, None, None, ('K5',), [])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.RadioButtons(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.append(('K7', 7))\nx.options = o",
+"o = type(o)(o)\nx.options = o",
+"o.insert(0, ('K6', 6))\nx.options = o",
+"o.pop(0) if o else None\nx.options = o",
+"o.pop(0) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C', 'K7'), [])",
+"(0, 0, 'A', ('A', 'B', 'C', 'K7'), [])",
+"(6, 0, 'K6', ('K6', 'A', 'B', 'C', 'K7'), [(0, 6)])",
+"(0, 0, 'A', ('A', 'B', 'C', 'K7'), [(0, 6), (6, 0)])",
+"(1, 0, 'B', ('B', 'C', 'K7'), [(0, 6), (6, 0), (0, 1)])"
+]
+},
+{
+"code": [
+"o = {'A': 0}",
+"x = w.SelectionSlider(options=o, label='A')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.label = 'v5'",
+"o = type(o)(o)\nx.options = o",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"(None, 0, 'A', ('A',), [])",
+"(None, 0, 'A', ('A',), [])",
+"!TraitError",
+"(None, 0, 'A', ('A',), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o.pop(0) if o else None\nx.options = o",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"(None, None, None, (), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1)]",
+"x = w.SelectionSlider(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = [('A', 0)]\nx.options = o",
+"o.pop(0) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A',), [])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1, 'C': 2}",
+"x = w.RadioButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o['K7'] = 7\nx.options = o",
+"x.label = 'B'"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [(0, 1)])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Select(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o = type(o)(o)\nx.options = o",
+"x.index = 0",
+"x.label = 'B'"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"(None, None, None, (), [])",
+"!TraitError",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1)]",
+"x = w.SelectionSlider(options=o, index=1)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o.pop(0) if o else None\nx.options = o",
+"o.pop(0) if o else None\nx.options = o"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(1, 1, 'B', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [(1, 0)])",
+"(1, 0, 'B', ('B',), [(1, 0), (0, 1)])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.ToggleButtons(options=o, value=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 2",
+"x.index = 7",
+"o = [('A', 0), ('B', 1), ('C', 2), ('D', 3)]\nx.options = o"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"!TraitError",
+"!TraitError",
+"(None, None, None, ('A', 'B', 'C', 'D'), [])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.Dropdown(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1]]",
+"x = w.ToggleButtons(options=o, value=0)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0",
+"o = [['A', 0], ['B', 1], ['C', 2], ['D', 3]]\nx.options = o",
+"x.index = None",
+"x.index = 7"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B', 'C', 'D'), [])",
+"(None, None, None, ('A', 'B', 'C', 'D'), [(0, None)])",
+"!TraitError"
+]
+},
+{
+"code": [
+"o = {'A': 0, 'B': 1}",
+"x = w.Dropdown(options=o, index=None)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.index = 7",
+"o = {'A': 0, 'B': 1, 'C': 2, 'D': 3}\nx.options = o",
+"o = type(o)(o)\nx.options = o",
+"x.value = x.options[0] if isinstance(x.options, (list, tuple)) and x.options and not isinstance(x.options[0], (list, tuple)) else 0"
+],
+"trace": [
+"ok",
+"(None, None, None, ('A', 'B'), [])",
+"(None, None, None, ('A', 'B'), [])",
+"!TraitError",
+"(None, None, None, ('A', 'B', 'C', 'D'), [])",
+"(None, None, None, ('A', 'B', 'C', 'D'), [])",
+"(0, 0, 'A', ('A', 'B', 'C', 'D'), [(None, 0)])"
+]
+},
+{
+"code": [
+"o = [['A', 0], ['B', 1], ['C', 2]]",
+"x = w.Select(options=o, label='B')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"x.value = None"
+],
+"trace": [
+"ok",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(1, 1, 'B', ('A', 'B', 'C'), [])",
+"(None, None, None, ('A', 'B', 'C'), [(1, None)])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1), ('C', 2)]",
+"x = w.SelectionSlider(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o.insert(0, ('K9', 9))\nx.options = o"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(0, 0, 'A', ('A', 'B', 'C'), [])",
+"(9, 0, 'K9', ('K9', 'A', 'B', 'C'), [(0, 9)])"
+]
+},
+{
+"code": [
+"o = []",
+"x = w.ToggleButtons(options=o)",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = type(o)(o)\nx.options = o",
+"o.insert(0, ['K7', 7])\nx.options = o",
+"x.index = None"
+],
+"trace": [
+"ok",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, (), [])",
+"(None, None, None, ('K7',), [])",
+"(None, None, None, ('K7',), [])"
+]
+},
+{
+"code": [
+"o = [('A', 0), ('B', 1)]",
+"x = w.Select(options=o, label='A')",
+"x.observe(lambda ch: ev.append((ch['old'], ch['new'])), names='value')",
+"o = [('A', 0)]\nx.options = o",
+"x.label = 'a'",
+"x.value = 'zz'"
+],
+"trace": [
+"ok",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A', 'B'), [])",
+"(0, 0, 'A', ('A',), [])",
+"!TraitError",
+"!TraitError"
+]
+}
+]
+}

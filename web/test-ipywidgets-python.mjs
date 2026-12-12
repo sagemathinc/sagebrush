@@ -2,7 +2,8 @@
 // Sagebrush's ipywidgets (lib/ipywidgets, lib/_interact.py), their state against the page's, under the host's CPython
 // with a stand-in page (no browser): it holds each interact's controls as the page does, applies the "update" redraws,
 // and moves a control or clicks a button the way the page sends it (every control's value). The semantics are
-// ipywidgets 8.1's: a button's clicks kept across a redraw; nested displays never redraw the wrong control; values
+// ipywidgets 8.1's (the selection widgets also against ipywidgets 8.1.8's own traces of generated programs,
+// test/fixtures/ipywidgets-selection-oracle.json): a button's clicks kept across a redraw; nested displays never redraw the wrong control; values
 // clipped into bounds (a non-finite one too), progress bars' defaults, validation and style; new options select the
 // first (unless they are the same, or nothing was selected); FloatRangeSlider's fractions kept; a widget given to interact
 // (or as a parameter's default) stays the control's, both ways, its other views kept in step; an observer's correction drawn; a callback's change
@@ -110,11 +111,32 @@ R["appended_options"] = [d24.value, page.specs[a24]["_w0"]["options"], page.spec
 e25 = w.Dropdown(options=[]); e25.options = ["e", "f"]; a25 = show(e25); seen25 = []; w.interact(lambda x: seen25.append(x), x=e25)
 b25 = e25._views[-1][0]; R["empty_filled"] = [e25.value, page.specs[a25]["_w0"]["value"], page.specs[b25]["x"]["value"], list(seen25)]
 page.move(a25, "_w0", 1); R["empty_filled"] += [e25.value, seen25]
+# (ipywidgets 8.1.8's own traces of 400 generated selection programs (test/ipywidgets_selection_oracle.py): options as
+# lists, (label, value) tuples or lists, dicts; the same object changed and given again or a new one; value, index and
+# label set, valid, None or invalid; each trace the state after each line, or the error's name)
+oracle = json.load(open(sys.argv[2]))
+mism, ran = [], 0
+for case in oracle["cases"]:
+    if not hasattr(w, case["code"][1].split("w.")[1].split("(")[0]):
+        continue
+    ran += 1
+    env = {"w": w, "ev": []}
+    trace = []
+    for line in case["code"]:
+        try:
+            exec(line, env)
+            x = env.get("x")
+            trace.append(repr((x.value, x.index, x.label, tuple(x._options_labels), list(env["ev"]))) if x is not None else "ok")
+        except Exception as e:
+            trace.append("!" + type(e).__name__)
+    if trace != case["trace"]:
+        mism.append(case["code"])
+R["oracle"] = [ran, len(mism), mism[:2]]
 print(json.dumps(R))
 `;
 let r;
 try {
-  r = JSON.parse(execFileSync("python3", ["-I", "-c", driver, lib], { encoding: "utf8", timeout: 60000 }).trim().split("\n").pop());
+  r = JSON.parse(execFileSync("python3", ["-I", "-c", driver, lib, join(lib, "..", "test", "fixtures", "ipywidgets-selection-oracle.json")], { encoding: "utf8", timeout: 60000 }).trim().split("\n").pop());
 } catch (e) {
   console.log("FAIL: the widgets didn't run under python3: " + String(e?.stderr ?? e).slice(0, 800));
   process.exit(1);
@@ -153,5 +175,6 @@ check(J(r.reference) === J(["1.0", "0.0625", "(12.5, 17.5)", "(12, 17)", "('b', 
   "'blue'", "b'ab'", "b'ab'", "()", "TraitError", "TraitError", "TraitError", "1", "1.0", "60.0", "(('b', 'c'), (1, 2))"]), "values and errors as ipywidgets 8.1.8's, case by case", r.reference);
 check(J(r.appended_options) === J(["a", ["a", "b", "c"], 0]), "the same options list appended to and given again: new options, the first selected and drawn (ipywidgets 8.1.8)", r.appended_options);
 check(J(r.empty_filled) === J([null, null, null, [null], "f", [null, "f"]]), "an empty Dropdown filled: nothing selected in Python, on the page and for interact (None), until one is chosen", r.empty_filled);
+check(r.oracle[0] >= 300 && r.oracle[1] === 0, `selection widgets as ipywidgets 8.1.8's own traces, over ${r.oracle[0]} generated programs (options mutated in place or new, value, index, label)`, r.oracle);
 console.log(fails ? `FAIL: ${fails} checks` : "ok: ipywidgets state, against a stand-in page");
 process.exit(fails ? 1 : 0);
