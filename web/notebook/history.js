@@ -33,7 +33,7 @@
 // console's).  Only hashes of files are kept; their bytes are elsewhere.
 import { NO_VERSIONS, PatchHistory, createImmerDbCodec, decodePatchId } from "./patch-history.js";
 import { dbMerge3, mergeDbStrings } from "./db-merge3.ts";
-import { diffMain, mergeStrings3, MemoryPatchStore } from "patchflow";
+import { diffMain, encodePatchId, mergeStrings3, MemoryPatchStore } from "patchflow";
 import { BUNDLE } from "./bundle.js";
 export { NO_VERSIONS, decodePatchId };
 // (this module is the sagebrush-history.js bundle: boards load the shared history from it)
@@ -290,8 +290,9 @@ class PublishedHistory extends NotebookHistory {
   sessionOptions() { return { ...super.sessionOptions(), clientId: PUBLISHED_CLIENT, clock: () => this.at }; }
 }
 /** The history `h` as it is published ("Include edit history"): its versions as TimeTravel shows them, recorded
- * again one after another, each at its own time, by one anonymous writer.  So nothing of any device's or tab's id is
- * in it, nor the execution journal (whose runs name versions by id); each version's notebook is exactly docAt's.
+ * again one after another, each at its own time, by anonymous writers (more than one only for versions in the same
+ * millisecond).  So nothing of any device's or tab's id is in it, nor the execution journal (whose runs name versions
+ * by id); each version's notebook is exactly docAt's.
  * -> {envs (the history's patches), versions (how many)} */
 export async function publishedHistory(h, { empties = true } = {}) {
   const store = new MemoryPatchStore();
@@ -305,17 +306,28 @@ export async function publishedHistory(h, { empties = true } = {}) {
   // TimeTravel shows it, only where that costs nothing: the history stays within what the share page reads, and its
   // millisecond is free (after the last version recorded, before the next), so no other version moves for it)
   const keepEmpty = empties && vs.length <= PUBLISHED_HISTORY_LIMITS.history;
-  let prev = NO_VERSIONS, lastMs = -Infinity, kept = 0;
+  // (the session moves a version past the last one recorded, so of versions in one millisecond (two writers' edits)
+  // all but the first would move: each is given back its own millisecond, the tied ones under the next anonymous ids,
+  // S000…0, S000…1, ..., in TimeTravel's order)
+  const ids = new Map();
+  let prev = NO_VERSIONS, lastMs = -Infinity, ties = 0, kept = 0;
   vs.forEach((v, i) => {
     out.at = v.ms;
     const doc = h.docAt(v.time);
     let env = out.record(doc, prev);
     if (env === null && keepEmpty && v.ms > lastMs && v.ms < (vs[i + 1]?.ms ?? Infinity)) { env = out.session.commit(out.committed()); kept++; }
-    if (env?.time) lastMs = decodePatchId(env.time).timeMs;
+    if (env?.time) {
+      ties = v.ms === lastMs ? ties + 1 : 0;
+      ids.set(env.time, encodePatchId(v.ms, PUBLISHED_CLIENT.slice(0, -String(ties).length) + ties));
+      lastMs = v.ms;
+    }
     prev = doc;
   });
+  const id = (t) => ids.get(t) ?? t;
   // (no provenance: the session's own user field and source, whatever they hold, left out)
-  const envs = (await store.loadInitial()).patches.map(({ userId: _u, source: _s, ...e }) => e);
+  const envs = (await store.loadInitial()).patches.map(({ userId: _u, source: _s, ...e }) => ({
+    ...e, time: id(e.time), ...(e.parents ? { parents: e.parents.map(id) } : {}), ...(e.mergeParent ? { mergeParent: id(e.mergeParent) } : {}),
+  }));
   out.close();
   return { envs, versions: envs.length, empties: kept };
 }

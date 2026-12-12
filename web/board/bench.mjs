@@ -11,6 +11,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { devtoolsPort } from "../test-port.mjs";
+import { budgetMisses, paintMedian } from "./bench-budget.mjs";
 
 const items = Number(process.argv[2] ?? 2000), strokes = Number(process.argv[3] ?? 20000);
 const runs = Math.max(1, Math.floor(Number(process.env.BOARD_RUNS ?? 5)) || 1);
@@ -44,9 +45,9 @@ try {
     await until("location.href === 'about:blank'");
     await send("Page.navigate", { url });
     await until("typeof window.firstPaint === 'number'");
-    out.firstPaints.push(Math.round(await ev("window.firstPaint")));
+    out.firstPaints.push(await ev("window.firstPaint"));
   }
-  out.firstPaint = [...out.firstPaints].sort((a, b) => a - b)[Math.floor(runs / 2)];
+  out.firstPaint = paintMedian(out.firstPaints);
   // the paths: camera positions, one per frame
   const paths = {
     // panning at 100%: notes as DOM, ink on the canvas
@@ -73,12 +74,8 @@ try {
 // (first paint is wall-clock time on the whole machine: a loaded shared runner missed it at 752 ms (#4611), so in a
 // pull request's, a push's or the merge queue's CI (BOARD_PAINT_GATE=0) it is reported, not gated; the nightly run,
 // scripts/ci-local.py and a run outside CI gate it)
-const misses = [];
-const ci = /^(1|true)$/i.test(process.env.CI ?? "");
-out.paintBudget = ci ? 400 : 300;
-out.paintGated = !ci || /^(1|true)$/i.test(process.env.BOARD_PAINT_GATE ?? "");
-if (out.firstPaint > out.paintBudget) (out.paintGated ? misses : (out.paintNotes ??= [])).push(`first paint ${out.firstPaint} ms > ${out.paintBudget}`);
-for (const k of ["pan100", "pan200", "zoom", "panFar"]) if (out[k] && out[k].work.p95 > 8) misses.push(`${k}: render p95 ${out[k].work.p95.toFixed(1)} ms > 8`);
+// (the samples unrounded, so 400.4 ms misses a 400 ms budget: bench-budget.mjs)
+const misses = budgetMisses(out, process.env);
 out.misses = misses;
 console.log(JSON.stringify(out, (k, v) => (typeof v === "number" ? Math.round(v * 100) / 100 : v), 2));
 if (failed || (misses.length && process.env.BOARD_BUDGET !== "0")) process.exitCode = 1;

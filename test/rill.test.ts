@@ -269,6 +269,12 @@ test("§9: read.csv(text =) never opens a file", () => {
   }
 });
 
+// (#3527) a missing element of text = is read as the line NA, as R 4.5.3 reads it, not refused
+test("§9: read.csv(text =) reads an NA element as the line NA", () => {
+  assert.deepEqual(rill('str(read.csv(text = c("x", NA_character_, "2")))', ROOT),
+    { stdout: "'data.frame':\t2 obs. of  1 variable:\n $ x: int  NA 2\n", stderr: "", status: 0 });
+});
+
 // (design §9's pins: exists() and ls() are supported introspection) they answer with R's own values from the R
 // session's names only: the host's names are R's FALSE, as R 4.5.3 gives them (rill-tests/env/test_1.R
 // #env-exists-host-names), and ls() lists only the person's variables
@@ -368,6 +374,22 @@ test("aggregate() with FUN = \"array\" shadowed globally is refused, not the glo
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);
     assert.match(r.stderr, /doesn't support aggregate\(\) whose FUN returns other than one value yet/, src);
+  }
+});
+
+// (#4219) a name R has in its own packages but Sagebrush has no builtin for (eigen, kronecker) is refused by
+// aggregate()'s default and formula methods, never the global function of that name: with eigen <- sum, R 4.5.3 finds
+// its own eigen() and errors (a non-square matrix), where the global sum would print the groups' totals 7 and 17
+test("aggregate() with FUN = a name of R's own packages shadowed globally is refused, not the global function's value", () => {
+  for (const name of ["eigen", "kronecker"]) {
+    for (const call of ['aggregate(7:9, list(g = c(1, 2, 2)), FUN = "NAME")',
+                        'aggregate(x ~ g, data.frame(x = 7:9, g = c(1, 2, 2)), FUN = "NAME")']) {
+      const src = name + " <- sum; " + call.replace("NAME", name);
+      const r = rill(src, ROOT);
+      assert.equal(r.status, 1, src);
+      assert.equal(r.stdout, "", src);
+      assert.equal(r.stderr, `Error: Sagebrush's R doesn't support aggregate(FUN = "${name}") through the default or formula method yet\n`, src);
+    }
   }
 });
 
@@ -882,9 +904,13 @@ def spy(self):
     return r
 mem.Reservation.__enter__ = spy
 out = {}
+loaded = []
 for code in ['r <- d[, rep(1L, 8192), drop = TRUE]', 'r <- d[, rep(1L, 8192)]', 'r <- d[rep(1L, 8192)]',
              'r <- d[, rep(1L, 3), drop = TRUE]', 'r <- d[, rep(1L, 3)]', 'r <- d[1, rep(1L, 3), drop = TRUE]']:
     reserved[0] = 0
+    # (no module may be first imported inside the measured window: its import is memory no reservation counts,
+    # and whether it happens there depends on what ran before, #4231's track/r report)
+    before = set(sys.modules)
     tracemalloc.start()
     try:
         s.evaluate(parse(code)[0])
@@ -895,6 +921,8 @@ for code in ['r <- d[, rep(1L, 8192), drop = TRUE]', 'r <- d[, rep(1L, 8192)]', 
     peak = tracemalloc.get_traced_memory()[1]
     tracemalloc.stop()
     out[code].append(peak <= max(reserved[0], 1 << 16))
+    loaded += sorted(set(sys.modules) - before)
+out["loaded"] = loaded
 print(json.dumps(out))
 `;
   const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
@@ -906,6 +934,7 @@ print(json.dumps(out))
   assert.deepEqual(got["r <- d[, rep(1L, 3), drop = TRUE]"], ["admitted", [2500, 2502, 2502], false, true]);
   assert.deepEqual(got["r <- d[, rep(1L, 3)]"], ["admitted", [2500, 2502, 2502], false, true]);
   assert.deepEqual(got["r <- d[1, rep(1L, 3), drop = TRUE]"], ["admitted", [2500, 2500, 2500], true, true]);
+  assert.deepEqual(got.loaded, [], "modules first imported inside a measured window");
 });
 
 // (review of rank: inputs well below the fixed cap are admitted, #3223's ruling) one long string among 882,999 NAs,
@@ -1424,7 +1453,8 @@ print(json.dumps({"peaks": out, "rankGuard": guard}))
 
 // (the SEC and Codex reviews of #3354) read.csv's measured peak stays within its reservation, taken before the text is
 // joined or split: one long quoted field of "" fragments, wide characters, text vectors of many short elements, and
-// short records under a wide header (their NA cells reserved before the columns are built); one byte
+// short records under a wide header (their NA cells reserved before the columns are built), and missing elements
+// (read as the line NA); one byte
 // short, it is refused before it builds anything, with nothing left reserved
 test("§8.5: read.csv's measured peak stays within its reservation, and a refusal comes before the join", () => {
   const src = `
@@ -1444,6 +1474,9 @@ s.globals["many"] = RVector("character", ["x"] + ["1.5"] * (L // 2))
 s.globals["pairs"] = RVector("character", ["a,b"] + ["xy,zw"] * (L // 4))
 # (the Codex review: short records filled with NA cells the separators don't count)
 s.globals["ragged"] = RVector("character", [",".join("c%d" % k for k in range(500))] + ["1"] * 500)
+# (the Codex review of #8031: missing elements, read as the line NA, are not copied before the reservation)
+s.globals["missing"] = RVector("character", ["x"] + [None] * (L // 2))
+s.globals["mixed"] = RVector("character", ["a,b"] + [None, "xy,zw"] * (L // 8))
 mem.SMALL_BYTES = 0
 reserved = [0]
 real_enter = mem.Reservation.__enter__
@@ -1463,7 +1496,7 @@ def measured(sess, call, args):
         tracemalloc.stop()
 C.ENTRIES["read.csv"] = measured
 out = {}
-for v in ["quoted", "wide", "many", "pairs", "ragged"]:
+for v in ["quoted", "wide", "many", "pairs", "ragged", "missing", "mixed"]:
     code = "d <- read.csv(text = %s)" % v
     reserved[0] = peak[0] = 0
     s.evaluate(parse(code)[0])
@@ -3929,4 +3962,143 @@ for src in ('seq(x, length.out = 1000000, by = "month")', 'format(x, "%999999999
 print(json.dumps([cold, warm, built, list(out.values())]))
 `);
   assert.deepEqual(got, [true, true, [], [0, 0]]);
+});
+
+test("the dplyr family loads at the first library() of one of its packages, never at Rill's start", () => {
+  const got = py(`
+import json, sys, io
+import _rill
+from _rill.eval import Session
+from _rill.parse import parse
+fam = lambda: sorted(m for m in sys.modules if m.startswith("_rill.dplyr") or m == "_rill.tibble")
+out = io.StringIO()
+s = Session(out.write, out.write)
+s.evaluate(parse("x <- data.frame(a = 1:2); print(x)")[0])
+s.evaluate(parse("print(x)")[0])
+cold = fam()
+s.evaluate(parse("library(tibble)")[0])
+warm = fam()
+print(json.dumps([cold, "_rill.dplyr.attach" in warm, "_rill.tibble" in warm]))
+`);
+  assert.deepEqual(got, [[], true, true]);
+});
+
+// (#7763's final-round review, item 1, and #7842's round 1) filter(), arrange() and mutate() admit their whole peak
+// before building anything, as `[` does: with the frame already built and a 64 KiB allowance, each is refused where
+// d[TRUE, , drop = FALSE] is, filter() even when no row is kept (its mask and positions are n long), and nothing
+// stays reserved; columns recycled by one mutate(), tibble() or as_tibble() are admitted together
+test("dplyr: filter(), arrange() and mutate() results are admitted as [ admits them", () => {
+  const got = py(`
+import json, io
+import _rill
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+out = io.StringIO()
+s = Session(out.write, out.write)
+for src in ("library(dplyr, warn.conflicts = FALSE)", "d <- data.frame(x = 1:50000)", "e <- data.frame(x = 1:10)",
+            "flags <- rep(TRUE, 50000)", "none <- rep(FALSE, 50000)", "w <- data.frame(x = 1:150000)", "wx <- w$x"):
+    s.evaluate(parse(src)[0])
+real = mem._allowance
+def run(srcs, allowance):
+    mem._allowance = lambda: (allowance - mem.open_bytes(), None)
+    r = {}
+    for src in srcs:
+        try:
+            v = s.evaluate(parse(src)[0])
+            r[src] = v.data[0]
+        except Exception as e:
+            r[src] = "refused" if "allocate" in str(e) or type(e).__name__ == "SagebrushMemoryError" else type(e).__name__ + ": " + str(e)
+        r[src + " open"] = mem.open_bytes()
+    mem._allowance = real
+    return r
+r = run(("nrow(d[TRUE, , drop = FALSE])", "nrow(filter(d, TRUE))", "nrow(filter(d, flags))", "nrow(filter(d, none))",
+         "nrow(arrange(d, x))", "nrow(mutate(d, y = 1L))", "nrow(filter(e, x > 5))", "nrow(arrange(e, x))",
+         "nrow(mutate(e, y = 1L))", "nrow(arrange(d))"), 64 * 1024)
+r.update(run(("ncol(mutate(w, y = TRUE))", "ncol(mutate(w, y = TRUE, z = FALSE))", "ncol(tibble(x = wx, y = TRUE))",
+              "ncol(tibble(x = wx, y = TRUE, z = FALSE))", "ncol(as_tibble(list(x = wx, y = TRUE, z = FALSE)))",
+              "ncol(mutate(w, y = TRUE, y = NULL, z = FALSE))", "ncol(mutate(w, y = TRUE, y = FALSE))",
+              "ncol(mutate(w, y = TRUE, z = y, y = NULL, t = FALSE))",
+              "ncol(mutate(w, y = TRUE, z = y, y = NULL, z = NULL, t = FALSE))",
+              "ncol(mutate(w, y = TRUE, z = \`names<-\`(y, NULL), y = NULL, t = FALSE))"),
+             3 * 1024 * 1024 // 2))
+# (every way Rill shares a column's data list inside mutate(): the alias stays reserved while live, and once both
+# references are gone nothing is left reserved)
+shares = ["y", "(y)", "invisible(y)", "y[]", "\`names<-\`(y, NULL)",
+          "{v <- y; names(v) <- NULL; v}", "{v <- y; v}"]
+r.update(run(tuple("ncol(mutate(w, y = TRUE, z = %s, y = NULL, t = FALSE))" % e for e in shares)
+             + tuple("ncol(mutate(w, y = TRUE, z = %s, y = NULL, z = NULL, t = FALSE))" % e for e in shares),
+             3 * 1024 * 1024 // 2))
+# (with room for both buffers, the replacement is admitted and every reservation is given back)
+ok = run(("ncol(mutate(w, y = TRUE, y = FALSE))",), 4 * 1024 * 1024)
+r.update({"roomy " + k: v for k, v in ok.items()})
+print(json.dumps(r))
+`);
+  const want: Record<string, unknown> = {
+    "nrow(d[TRUE, , drop = FALSE])": "refused", "nrow(filter(d, TRUE))": "refused",
+    "nrow(filter(d, flags))": "refused", "nrow(filter(d, none))": "refused", "nrow(arrange(d, x))": "refused",
+    "nrow(mutate(d, y = 1L))": "refused",
+    // (small results are admitted under the same allowance)
+    "nrow(filter(e, x > 5))": 5, "nrow(arrange(e, x))": 10, "nrow(mutate(e, y = 1L))": 10,
+    // (#7842's round 2: arrange() with no keys sorts nothing and reserves nothing)
+    "nrow(arrange(d))": 50000,
+    // (one recycled column of 150000 fits 1.5 MiB; two, held together, don't)
+    "ncol(mutate(w, y = TRUE))": 2, "ncol(mutate(w, y = TRUE, z = FALSE))": "refused",
+    "ncol(tibble(x = wx, y = TRUE))": 2, "ncol(tibble(x = wx, y = TRUE, z = FALSE))": "refused",
+    "ncol(as_tibble(list(x = wx, y = TRUE, z = FALSE)))": "refused",
+    // (#7842's round 2: a removed column gives its reservation back)
+    "ncol(mutate(w, y = TRUE, y = NULL, z = FALSE))": 2,
+    // (a replaced column stays reserved until its replacement is installed: old and new y are live together)
+    "ncol(mutate(w, y = TRUE, y = FALSE))": "refused",
+    // (#7842's final-round delta: a buffer stays reserved while any live column aliases it; once the last one
+    // goes, it is given back)
+    "ncol(mutate(w, y = TRUE, z = y, y = NULL, t = FALSE))": "refused",
+    "ncol(mutate(w, y = TRUE, z = y, y = NULL, z = NULL, t = FALSE))": 2,
+    // (an alias through a wrapper on the same data counts too)
+    "ncol(mutate(w, y = TRUE, z = \`names<-\`(y, NULL), y = NULL, t = FALSE))": "refused",
+    "roomy ncol(mutate(w, y = TRUE, y = FALSE))": 2,
+  };
+  for (const e of ["y", "(y)", "invisible(y)", "y[]", "`names<-`(y, NULL)",
+                   "{v <- y; names(v) <- NULL; v}", "{v <- y; v}"]) {
+    want[`ncol(mutate(w, y = TRUE, z = ${e}, y = NULL, t = FALSE))`] = "refused";
+    want[`ncol(mutate(w, y = TRUE, z = ${e}, y = NULL, z = NULL, t = FALSE))`] = 2;
+  }
+  for (const k of Object.keys(want)) want[k + " open"] = 0;
+  assert.deepEqual(got, want);
+});
+
+// dplyr's grouping and n_distinct() reserve their peak before building it (design/rill.md §8.5): at a 1 MiB
+// allowance, 10,000 groups are refused, and with room each possible group is reserved (CPython's tracemalloc
+// measured 4.2 MB for this split against the 5.6 MB reserved).
+test("dplyr: group_by(), count() and n_distinct() reserve their peak before building", () => {
+  const got = py(`
+import json
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+for src in ("library(dplyr, warn.conflicts = FALSE)", "df <- data.frame(g = seq_len(10000L))"):
+    s.evaluate(parse(src)[0])
+mem._allowance = lambda: ((1 << 20) - mem.open_bytes(), None)
+out = []
+for src in ("group_by(df, g)", "count(df, g)", "n_distinct(df$g)"):
+    try:
+        s.evaluate(parse(src)[0])
+        out.append("admitted")
+    except _memguard.SagebrushMemoryError:
+        out.append(mem.open_bytes())
+from _rill.dplyr import groups
+mem._allowance = lambda: (1 << 40, None)
+reserved = []
+real = mem.Reservation.__enter__
+def spy(self):
+    reserved.append(self.nbytes)
+    return real(self)
+mem.Reservation.__enter__ = spy
+df = s.evaluate(parse("df")[0])
+split = groups.split_rows(df, ["g"])
+print(json.dumps([out, len(split), max(reserved) >= 10000 * groups.GROUP_BYTES]))
+`);
+  assert.deepEqual(got, [[0, 0, 0], 10000, true]);
 });

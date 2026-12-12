@@ -5,7 +5,7 @@
 // anything is unsynced; a lapsed sign-in by reason, read at start and on the event; Reconnect calling reauth() at once
 // in its click.
 //   bun web/cocalc/test-trust-bar.mjs
-import { deleteLocalHistory, isCocalcEntry, lapseFor, LOCAL_HISTORY_DBS, trustBar, trustText } from "./trust-bar.js";
+import { deleteLocalHistory, isCocalcEntry, lapseFor, LOCAL_HISTORY_DBS, LOCAL_HISTORY_WAIT_MS, trustBar, trustText } from "./trust-bar.js";
 import { fakeSession } from "./fake-session.js";
 import { Drafts, DRAFT_EXPIRY_MS, draftKey, SESSION_MARKER } from "./drafts.js";
 import { readdirSync, readFileSync } from "node:fs";
@@ -63,7 +63,7 @@ const store = (calls, { unsynced = false, pushFails = null, dirtyAfterClear = fa
   const bar = trustBar({ session: s, root, doc, path: "hw/lab1.ipynb" });
   const [text, open] = bar.el.children;
   ok(text.textContent.includes("project Lab <b>1</b> · signed in as Ada & Co."), "the project's title and the account's name are text (set with textContent; innerHTML would have thrown)");
-  ok(open.tag === "a" && open.href === "https://cocalc.ai/projects/p/files/hw/lab1.ipynb" && open.rel === "noopener noreferrer" && open.textContent === "Open in CoCalc", "Open in CoCalc: the open file in CoCalc, no opener, no referrer");
+  ok(open.tag === "a" && open.href === "https://cocalc.ai/projects/p/files/hw/lab1.ipynb" && open.target === "_blank" && open.rel === "noopener noreferrer" && open.textContent === "Open in CoCalc", "Open in CoCalc: the open file in CoCalc, in a new tab (never navigating this one away), no opener, no referrer");
   ok(bar.el.attrs.role === "region" && root.children[0] === bar.el, "the bar is a labelled region in its root");
   ok(byText(bar.el, "Reconnect").hidden && all(bar.el).find((e) => e.className === "sb-trust-lapse").hidden, "no lapse: no lapse text, no Reconnect");
 }
@@ -151,6 +151,27 @@ const originDrafts = (kv) => new Drafts({ kv, project: "p", path: "", tab: "", n
   ok(!lapse.hidden && /Not reconnected/.test(all(bar.el).find((e) => e.className === "sb-trust-status").textContent), "reauth refused: the bar stays as it was, and says it didn't reconnect");
 }
 {
+  // (#5957: a reauth() that throws at once, not a rejected promise: refused the same way, and Reconnect works again)
+  const doc = fakeDoc(), root = doc.createElement("div"), h = session();
+  let throws = true;
+  h.s.reauth = () => { h.calls.push("reauth"); if (throws) throw new Error("popup blocked"); return Promise.resolve(); };
+  const bar = trustBar({ session: h.s, root, doc });
+  h.emit("authLapse", { reason: "SID_DEAD" });
+  const lapse = all(bar.el).find((e) => e.className === "sb-trust-lapse"), rc = byText(bar.el, "Reconnect");
+  let threw = null, p;
+  try { p = rc.onclick(); } catch (e) { threw = e; }
+  ok(threw === null && h.calls.join(",") === "reauth", "reauth() throwing at once: the click doesn't throw, reauth() was called once");
+  await p;
+  ok(!lapse.hidden && !rc.hidden && /Not reconnected/.test(all(bar.el).find((e) => e.className === "sb-trust-status").textContent), "reauth() throwing at once: the bar stays as it was, and says it didn't reconnect");
+  const p2 = rc.onclick();
+  ok(h.calls.join(",") === "reauth,reauth", "after a reauth() that threw, a second Reconnect calls reauth() again");
+  await p2;
+  ok(!lapse.hidden && h.calls.length === 2 && /Not reconnected/.test(all(bar.el).find((e) => e.className === "sb-trust-status").textContent), "…and refused again, the same way");
+  throws = false;
+  await rc.onclick();
+  ok(lapse.hidden && rc.hidden && h.calls.length === 3, "…and once reauth() works, Reconnect reconnects");
+}
+{
   const doc = fakeDoc(), root = doc.createElement("div"), h = session();
   const bar = trustBar({ session: h.s, root, doc });
   h.emit("authLapse", { reason: "SID_DEAD" });
@@ -231,15 +252,64 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
   await byText(root, "Sign out of Sagebrush").onclick();
   ok(calls.join(",") === "push,clearOrigin,clearLocal,signOut", `the local history deleted after the drafts, before the session (${calls.join(",")})`);
   const doc2 = fakeDoc(), root2 = doc2.createElement("div"), h2 = session();
-  trustBar({ session: h2.s, store: store(h2.calls), clearLocal: async () => { throw Object.assign(new Error("another Sagebrush tab of this project still has its history open"), { code: "LOCAL_HISTORY_BUSY" }); }, root: root2, doc: doc2 });
+  trustBar({ session: h2.s, store: store(h2.calls), clearLocal: async () => { throw Object.assign(new Error("this computer's history isn't deleted yet (another Sagebrush tab of this project may still have it open)"), { code: "LOCAL_HISTORY_BUSY" }); }, root: root2, doc: doc2 });
   await byText(root2, "Sign out of Sagebrush").onclick();
-  ok(!h2.calls.includes("signOut") && /still has its history open\. This computer's drafts were cleared; try again to finish\./.test(all(root2).find((e) => e.className === "sb-trust-status").textContent), "the history held open by another tab: not signed out, said why");
+  ok(!h2.calls.includes("signOut") && /history isn't deleted yet \(another Sagebrush tab of this project may still have it open\)\. This computer's drafts were cleared\. Its history will finish deleting once no other tab has it open \(keep this tab open, or try again to finish\)\./.test(all(root2).find((e) => e.className === "sb-trust-status").textContent), "the history held open by another tab: not signed out, said why");
   // (deleteLocalHistory: each database deleted; one blocked past the wait rejects LOCAL_HISTORY_BUSY)
   const asked = [];
   const idb = (block) => ({ deleteDatabase(name) { asked.push(name); const r = {}; setTimeout(() => (block && name === "sagebrush-history" ? r.onblocked?.() : r.onsuccess?.()), 1); return r; } });
   await deleteLocalHistory(idb(false), LOCAL_HISTORY_DBS, 50);
   ok(asked.join(",") === "sagebrush-history,sagebrush-board-history", "deleteLocalHistory deletes the history databases, and only them");
   ok(await deleteLocalHistory(idb(true), LOCAL_HISTORY_DBS, 30).then(() => "ok", (e) => e.code) === "LOCAL_HISTORY_BUSY", "…and a database still held open past the wait is LOCAL_HISTORY_BUSY");
+  // (#6698: a refusal carries how the deletion still asked for ends; the trust bar corrects its words if it fails late)
+  {
+    const lateIdb = (outcome) => ({ deleteDatabase() { const r = {}; setTimeout(() => (outcome === "fail" ? r.onerror?.() : r.onsuccess?.()), 60); return r; } });
+    const ef = await deleteLocalHistory(lateIdb("fail"), LOCAL_HISTORY_DBS, 20).then(() => null, (e) => e);
+    ok(ef?.code === "LOCAL_HISTORY_BUSY" && (await ef.late) === "failed", "…a deletion that fails after the wait: refused BUSY, and its late end says failed");
+    const eo = await deleteLocalHistory(lateIdb("ok"), LOCAL_HISTORY_DBS, 20).then(() => null, (e) => e);
+    ok(eo?.code === "LOCAL_HISTORY_BUSY" && (await eo.late) === "deleted", "…and one that finishes after the wait: its late end says deleted");
+    const quick = { deleteDatabase(name) { const r = {}; setTimeout(() => (name === "sagebrush-history" ? r.onerror?.() : undefined), 1); return r; } };
+    ok(await deleteLocalHistory(quick, LOCAL_HISTORY_DBS, 500).then(() => "ok", (e) => e.code) === "LOCAL_HISTORY_FAILED", "…an error within the wait is FAILED at once, whatever the other deletion is doing");
+    // (#6698 r2: one deletion failing late while another still waits: "failed" at once, not when the other ends)
+    {
+      const reqs = {};
+      const held = { deleteDatabase(name) { const r = {}; reqs[name] = r; return r; } };
+      const e = await deleteLocalHistory(held, LOCAL_HISTORY_DBS, 20).then(() => null, (x) => x);
+      let end = null; e?.late?.then((r) => (end = r));
+      reqs["sagebrush-history"].onerror();
+      await new Promise((r) => setTimeout(r, 0));
+      ok(e?.code === "LOCAL_HISTORY_BUSY" && end === "failed", "…one deletion failing after the wait while another is still held: its late end is failed at once", end);
+    }
+    const throws = { deleteDatabase() { throw new DOMException("denied", "SecurityError"); } };
+    const t0 = Date.now();
+    ok(await deleteLocalHistory(throws, LOCAL_HISTORY_DBS, 500).then(() => "ok", (e) => e.code) === "LOCAL_HISTORY_FAILED" && Date.now() - t0 < 400, "…a request the browser refuses outright (it throws): FAILED at once, not BUSY after the wait");
+    for (const [outcome, expect] of [["failed", /^Not signed out: this computer's Sagebrush history couldn't be deleted\. This computer's drafts were cleared; try again to finish\.$/], ["deleted", /Its history will finish deleting/]]) {
+      const d3 = fakeDoc(), r3 = d3.createElement("div"), h3 = session();
+      let end; const late = new Promise((res) => (end = res));
+      trustBar({ session: h3.s, store: store(h3.calls), clearLocal: async () => { throw Object.assign(new Error("this computer's history isn't deleted yet (another Sagebrush tab of this project may still have it open)"), { code: "LOCAL_HISTORY_BUSY", late }); }, root: r3, doc: d3 });
+      await byText(r3, "Sign out of Sagebrush").onclick();
+      end(outcome); await new Promise((res) => setTimeout(res, 0));
+      ok(expect.test(all(r3).find((e) => e.className === "sb-trust-status").textContent), `…the status after a late "${outcome}": ${outcome === "failed" ? "corrected to say the history couldn't be deleted" : "left as it was"}`);
+    }
+  }
+  // (#6698 r2: an earlier attempt's late failure never overwrites a retry's status, even with the same words)
+  {
+    const d4 = fakeDoc(), r4 = d4.createElement("div"), h4 = session();
+    const lates = [];
+    trustBar({ session: h4.s, store: store(h4.calls), clearLocal: async () => { let end; const late = new Promise((res) => (end = res)); lates.push(end); throw Object.assign(new Error("this computer's history isn't deleted yet (another Sagebrush tab of this project may still have it open)"), { code: "LOCAL_HISTORY_BUSY", late }); }, root: r4, doc: d4 });
+    await byText(r4, "Sign out of Sagebrush").onclick();
+    await byText(r4, "Sign out of Sagebrush").onclick();
+    lates[0]("failed"); lates[1]("deleted");
+    await new Promise((res) => setTimeout(res, 0));
+    ok(lates.length === 2 && /Its history will finish deleting/.test(all(r4).find((e) => e.className === "sb-trust-status").textContent), "…an earlier attempt's late failure leaves a retry's status as it was");
+  }
+  // (#6461: a tab the browser froze holds its connection and the browser never says "blocked": the wait still ends)
+  const silent = { deleteDatabase() { return {}; } };
+  const t0 = Date.now();
+  ok(await deleteLocalHistory(silent, LOCAL_HISTORY_DBS, 40).then(() => "ok", (e) => e.code) === "LOCAL_HISTORY_BUSY" && Date.now() - t0 < 1000, "…and a deletion the browser never answers (a frozen tab holding it, no \"blocked\"): LOCAL_HISTORY_BUSY after the wait, never a hang");
+  // (…and the wait itself, as shipped, not too short: a tab that lets go 1.5 s in, inside it, is not refused)
+  const late = { deleteDatabase() { const r = {}; setTimeout(() => r.onsuccess?.(), 1500); return r; } };
+  ok(LOCAL_HISTORY_WAIT_MS >= 5000 && await deleteLocalHistory(late).then(() => "ok", (e) => e.code) === "ok", `…and with the shipped wait (${LOCAL_HISTORY_WAIT_MS} ms), a deletion answered 1.5 s in is done, not refused early`);
 }
 {
   // (5) an archived project as the service names it; an unknown or inherited name is an ended sign-in

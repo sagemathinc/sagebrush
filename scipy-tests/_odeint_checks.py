@@ -136,6 +136,36 @@ def wrapper_checks():
     for t,kw in (([2.,1.,0.],{'h0':-0.001}),([0.,0.,1.,1.,2.],{}),([2.],{})):
         sol,info=odeint(lambda y,t:[-y[0]],[1.],t,full_output=True,**kw)
         print('time controls',[[float(v).hex() for v in row] for row in sol],info['message'])
+    # A tcrit between outputs (#4324): SciPy clips the first output's steps
+    # at tcrit=1.5 although 1.5 is not an output, then continues with itask=1.
+    calls=[]
+    def ramp(y,t):
+        calls.append(t)
+        return [1.]
+    sol,info=odeint(ramp,[0.],[0.,1.2,1.6],tcrit=[1.5],full_output=True)
+    print('tcrit between outputs',[[float(v).hex() for v in row] for row in sol],
+          [float(v).hex() for v in info['tcur']],info['nst'].tolist(),info['nfe'].tolist(),
+          info['nje'].tolist(),float(max(calls)).hex(),len(calls),info['message'])
+    # A grid whose every time is t0 returns y0 rows before any callback runs
+    # (LSODA's istate=1, tout == t return), also past its five-repeat count
+    # and with Dfun, tcrit, tfirst or h0. 1/t raises if func or Dfun is ever
+    # evaluated at t0=0. SciPy leaves the info counters uninitialized here.
+    calls=[0,0]
+    def pole(y,t):
+        calls[0] += 1
+        return [1/t]
+    def pole_jac(y,t):
+        calls[1] += 1
+        return [[1/t]]
+    for t,kw in (([0.,0.,0.],{}),([0.]*7,{}),([0.,0.,0.],{'Dfun':pole_jac}),
+                 ([0.,0.,0.],{'tcrit':[0.]}),([0.,0.,0.],{'tfirst':True}),
+                 ([0.,0.,0.],{'h0':-1.})):
+        calls[:]=[0,0]
+        fun = (lambda t,y:pole(y,t)) if kw.get('tfirst') else pole
+        with warnings.catch_warnings(record=True) as ws:
+            warnings.simplefilter('always');sol,info=odeint(fun,[1.],t,full_output=True,**kw)
+        print('repeated-only grid',len(t),sorted(kw),[[float(v).hex() for v in row] for row in sol],
+              info['message'],[(w.category.__name__,str(w.message)) for w in ws],calls)
     def f(y,t):
         return [-1000*y[0]+2*y[1],-y[1]]
     for col in (0,1):

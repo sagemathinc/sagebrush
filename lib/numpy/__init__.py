@@ -687,6 +687,10 @@ asfarray = _removed_alias(_asfarray, "asfarray", "np.asarray(a, dtype=float)")
 def _contiguous(a, forward):
     # (each axis's stride is the item size times the sizes of the axes after
     # it, C order, or before it, Fortran order; axes of size 1 don't matter)
+    # (an array with no elements is both C and F contiguous, whatever its
+    # strides, as NumPy's flags)
+    if a.size == 0:
+        return True
     step = a.itemsize
     axes = list(zip(a.shape, a.strides))
     for n, st in (axes if forward else reversed(axes)):
@@ -878,6 +882,21 @@ def triu_indices_from(arr, k=0):
     if arr.ndim != 2:
         raise ValueError("input array must be 2-d")
     return triu_indices(arr.shape[-2], k, arr.shape[-1])
+
+
+def diag_indices(n, ndim=2):
+    # (as NumPy's: the same index array once per axis)
+    idx = arange(n)
+    return (idx,) * ndim
+
+
+def diag_indices_from(arr):
+    # (arr as given, as NumPy's: a list has no ndim)
+    if not arr.ndim >= 2:
+        raise ValueError("input array must be at least 2-d")
+    if not _builtins.all(d == arr.shape[0] for d in arr.shape):
+        raise ValueError("All dimensions of input must be of equal length")
+    return diag_indices(arr.shape[0], arr.ndim)
 
 
 def meshgrid(*xi, indexing="xy", sparse=False, copy=True):
@@ -1930,6 +1949,19 @@ def angle(z, deg=False):
     z = asarray(z)
     a = arctan2(z.imag, z.real)
     return rad2deg(a) if deg else a
+
+
+def real_if_close(a, tol=100):
+    """a's real part when every imaginary part is below tol (in machine epsilons of a's dtype when tol > 1), as
+    NumPy's; a itself otherwise, and for a real a."""
+    a = asanyarray(a)
+    if a.dtype.kind != "c":
+        return a
+    if tol > 1:
+        tol = finfo(a.dtype).eps * tol
+    if all(absolute(a.imag) < tol):
+        a = a.real
+    return a
 
 
 def iscomplexobj(x):
@@ -4223,10 +4255,44 @@ def argsort(a, axis=-1, kind=None, order=None, *, stable=None):
 
 
 def lexsort(keys, axis=-1):
-    keys = [asarray(k).tolist() for k in keys]
-    n = len(keys[0])
-    return array(sorted(range(n), key=lambda i: tuple(k[i] for k in reversed(keys))), dtype=int64)
-
+    # (as NumPy's: the last key primary; a stable argsort by each key in turn, the first key first, so each key's
+    # order is argsort's (NaN last, -0 equal to 0, complex and strings as argsort orders them) and ties keep the
+    # earlier keys' order; along axis, each 1-d slice on its own. keys: a sequence of arrays, or an array whose
+    # first axis holds them (an object array's items made arrays); a mapping, an iterator or a scalar refused)
+    import collections.abc as _abc
+    if isinstance(keys, ndarray):
+        if keys.ndim == 0:
+            raise TypeError("need sequence of keys with len > 0 in lexsort")
+        ks = [asarray(keys[i]) for i in range(keys.shape[0])]
+    elif isinstance(keys, (list, tuple)):
+        ks = [asarray(k) for k in keys]
+    elif not isinstance(keys, _abc.Mapping) and hasattr(type(keys), "__getitem__") and hasattr(type(keys), "__len__"):
+        # (any sequence, as NumPy's PySequence_Check: range, str, a class with __len__ and __getitem__)
+        ks = [asarray(keys[i]) for i in range(len(keys))]
+    else:
+        raise TypeError("need sequence of keys with len > 0 in lexsort")
+    if not ks:
+        raise TypeError("need sequence of keys with len > 0 in lexsort")
+    shape = ks[0].shape
+    for k in ks[1:]:
+        if k.shape != shape:
+            raise ValueError("all keys need to be the same shape")
+    axis = _operator.index(axis)
+    if len(shape) == 0:
+        # (0-d keys: NumPy's own case, axis 0 or -1 only)
+        if axis not in (0, -1):
+            raise _AxisError(axis, 0)
+        return int64(0)
+    axis = _normalize_axis_index(axis, len(shape))
+    if ks[0].size == 0:
+        # (no elements: an empty index array of the keys' shape, nothing allocated along the sorted axis)
+        return empty(shape, dtype=int64)
+    ks = [moveaxis(k, axis, -1) for k in ks]
+    order = broadcast_to(arange(shape[axis], dtype=int64), ks[0].shape)
+    for k in ks:
+        order = take_along_axis(order, argsort(take_along_axis(k, order, -1), axis=-1, kind="stable"), -1)
+    # (a new array owning its data, as NumPy's)
+    return array(moveaxis(order, -1, axis), dtype=int64, order="C")
 
 def searchsorted(a, v, side="left", sorter=None):
     import bisect
@@ -4694,32 +4760,91 @@ def digitize(x, bins, right=False):
 
 # ------------------------------------------------------------------ products
 
+def _blas_scalar(x):
+    # (NumPy's _select_matrix_shape: a 1-D array of at most one element, or a 2-D one of one row of at most one)
+    return x.ndim == 1 and x.shape[0] <= 1 or x.ndim == 2 and x.shape[0] <= 1 and x.shape[1] == 1
+
+
+def _dot2(a, b):
+    # (a 1-D or 2-D product as NumPy's dot computes it, cblas_matrixproduct: matmul's, but where one operand is a
+    # lone element (a (1,), or a (1, 1)) it scales the other. One output element is that product, each operation
+    # rounded in the dtype, a -0.0 kept; more are an axpy into zeros, and OpenBLAS's axpy does nothing for a zero
+    # scale: zeros, though the other holds inf or nan. matmul does not do this.  For float and complex only, the
+    # types BLAS is called for. A matrix times a vector is OpenBLAS's gemv as dot calls it, not as matmul does)
+    r = _np.matmul(a, b, False, "dot")
+    if r.dtype.kind not in "fc" or not r.size or not (_blas_scalar(a) or _blas_scalar(b)):
+        return r
+    s, x = (b, a) if _blas_scalar(b) else (a, b)
+    if s.size != 1:
+        return r
+    s, x = s.reshape(()).astype(r.dtype), x.astype(r.dtype).reshape(r.shape)
+    if r.size == 1:
+        if r.dtype.kind == "f":
+            return multiply(x, s)
+        xr, xi, sr, si = x.real, x.imag, s.real, s.imag
+        p = empty(r.shape, r.dtype)
+        p.real = xr * sr - xi * si
+        p.imag = xr * si + xi * sr
+        return p
+    if s == 0:
+        return zeros(r.shape, r.dtype)
+    return r
+
+
 def dot(a, b, out=None):
     a, b = asarray(a), asarray(b)
     if a.ndim == 0 or b.ndim == 0:
         r = multiply(a, b)
         return _out(r if r.ndim else r[()], out)
     if b.ndim > 2:
-        return _out(tensordot(a, b, axes=([a.ndim - 1], [b.ndim - 2])), out)
-    return _out(_np.matmul(a, b), out)
+        return _out(_tensordot(a, b, [a.ndim - 1], [b.ndim - 2], False), out)
+    if a.ndim > 2:
+        # (matmul's sums, but C-contiguous, as NumPy's dot allocates its result: not matmul's batched layout)
+        return _out(_np.matmul(a, b, True), out)
+    r = asarray(_dot2(a, b))
+    return _out(r if r.ndim else r[()], out)
 
 
-def matmul(a, b, out=None):
-    a, b = asarray(a), asarray(b)
+def matmul(*args, out=_NoValue, **kw):
+    # (a ufunc's call, as NumPy's: the operands positional only, counted first, out= the third positional too)
+    if len(args) not in (2, 3):
+        raise TypeError("matmul() takes from 2 to 3 positional arguments but %d %s given"
+                        % (len(args), "was" if len(args) == 1 else "were"))
+    if kw:
+        raise TypeError("matmul() got an unexpected keyword argument '%s'" % next(iter(kw)))
+    if len(args) == 3:
+        if out is not _NoValue:
+            raise TypeError("cannot specify 'out' as both a positional and keyword argument")
+        out = args[2]
+    elif out is _NoValue:
+        out = None
+    a, b = asarray(args[0]), asarray(args[1])
     # (matmul is a ufunc in NumPy: its out= takes the loop's dtype only under same_kind casting, checked before computing)
     _out_cast("matmul", result_type(a.dtype, b.dtype), out, "same_kind")
     return _out(_np.matmul(a, b), out, "matmul")
 
 
 def vdot(a, b):
-    return dot(asarray(a).ravel().conj(), asarray(b).ravel())
+    # (NumPy's vdot is a dot of the flattened operands, a BLAS dot: not dot's scaling of a lone element)
+    r = asarray(_np.matmul(asarray(a).ravel().conj(), asarray(b).ravel()))
+    return r[()]
 
 
-def inner(a, b):
+def inner(a, b, /):
     a, b = asarray(a), asarray(b)
     if a.ndim == 0 or b.ndim == 0:
         return a * b
-    return tensordot(a, b, axes=([a.ndim - 1], [b.ndim - 1]))
+    # (NumPy's inner is its dot of a with b's last axis made its second last: of 1-D and 2-D operands, dot's
+    # product; its error names that transposed shape)
+    if a.shape[-1] != b.shape[-1]:
+        bt = b.shape[:-2] + (b.shape[-1],) + b.shape[-2:-1] if b.ndim > 1 else b.shape
+        shape = lambda t: "(" + ",".join(str(n) for n in t) + ("," if len(t) == 1 else "") + ")"
+        raise ValueError("shapes %s and %s not aligned: %d (dim %d) != %d (dim %d)"
+                         % (shape(a.shape), shape(bt), a.shape[-1], a.ndim - 1, b.shape[-1], _builtins.max(b.ndim - 2, 0)))
+    if a.ndim <= 2 and b.ndim <= 2:
+        r = asarray(_dot2(a, b.T))
+        return r if r.ndim else r[()]
+    return _tensordot(a, b, [a.ndim - 1], [b.ndim - 1], False)
 
 
 def outer(a, b, out=None):
@@ -4737,16 +4862,29 @@ def tensordot(a, b, axes=2):
         axa, axb = axes
         axa = [axa] if isinstance(axa, int) else list(axa)
         axb = [axb] if isinstance(axb, int) else list(axb)
+    # (each pair of summed axes of one length, as NumPy's, its error before any is normalized)
+    if len(axa) != len(axb) or _builtins.any(a.shape[x] != b.shape[y] for x, y in zip(axa, axb)):
+        raise ValueError("shape-mismatch for sum")
+    return _tensordot(a, b, axa, axb, True)
+
+
+def _tensordot(a, b, axa, axb, blas):
+    # (blas: the 2-D product as NumPy's tensordot has it, its dot of the reshaped operands; else matmul's, the sums
+    # of NumPy's dot of more than two dimensions)
     axa = [x % a.ndim for x in axa]
     axb = [x % b.ndim for x in axb]
     fa = [i for i in range(a.ndim) if i not in axa]
     fb = [i for i in range(b.ndim) if i not in axb]
-    k = 1
+    k = m = n = 1
     for x in axa:
         k *= a.shape[x]
-    A = transpose(a, fa + axa).reshape(-1, k)
-    B = transpose(b, axb + fb).reshape(k, -1)
-    r = asarray(A @ B).reshape(tuple(a.shape[i] for i in fa) + tuple(b.shape[i] for i in fb))
+    for x in fa:
+        m *= a.shape[x]
+    for x in fb:
+        n *= b.shape[x]
+    A = transpose(a, fa + axa).reshape(m, k)
+    B = transpose(b, axb + fb).reshape(k, n)
+    r = asarray(_dot2(A, B) if blas else A @ B).reshape(tuple(a.shape[i] for i in fa) + tuple(b.shape[i] for i in fb))
     return r if r.ndim else r[()]
 
 
@@ -4759,26 +4897,332 @@ def einsum(subscripts, *operands, optimize=False):
         ins = subscripts
         letters = "".join(ins.split(","))
         out = "".join(sorted(c for c in set(letters) if letters.count(c) == 1))
+    if optimize:
+        # (the optimizing path's checks, einsum_path's, in its order and words: the output's letters, the operand
+        # count, each operand's subscripts against its dimensions (naming the subscripts string's character at the
+        # operand's number, as NumPy's does), then each letter's length across the operands, a length 1 broadcasting)
+        for c in out:
+            if out.count(c) != 1:
+                raise ValueError("Output character %s appeared more than once in the output." % c)
+            if c not in ins:
+                raise ValueError("Output character %s did not appear in the input" % c)
+        if len(ins.split(",")) != len(ops):
+            raise ValueError("Number of einsum subscripts must be equal to the number of operands.")
+        sizes = {}
+        for k, (spec, op) in enumerate(zip(ins.split(","), ops)):
+            if len(spec) != op.ndim:
+                raise ValueError("Einstein sum subscript %s does not contain the correct number of indices for "
+                                 "operand %d." % (ins[k], k))
+            for c, n in zip(spec, op.shape):
+                if sizes.get(c, 1) == 1:
+                    sizes[c] = n
+                elif n not in (1, sizes[c]):
+                    raise ValueError("Size of label '%s' for operand %d (%d) does not match previous terms (%d)."
+                                     % (c, k, sizes[c], n))
+        # (two operands: one contraction, NumPy's bmm_einsum, of the second operand with the first, as its path
+        # takes them; one, or every letter kept: its plain einsum. Not complex operands: NumPy's matmul runs
+        # OpenBLAS's zgemv/cgemv for them, which Sagebrush's complex matmul does not follow; they keep the products
+        # and sums below, as before)
+        if len(ops) == 2 and _builtins.all(op.dtype.kind in "biuf" for op in ops):
+            a_term, b_term = ins.split(",")
+            return _bmm_einsum(b_term + "," + a_term + "->" + out, ops[1], ops[0])
+        # (three or more operands, a letter summed: NumPy's path of contractions (einsum_path's greedy or optimal,
+        # its memory limit the largest operand or output), each pair by bmm_einsum and any other step by its plain
+        # einsum, so each intermediate, and the result, are laid out as NumPy's. Not complex operands, as above)
+        path = _einsum_opt_path(ins, out, sizes, ops, optimize)
+        if path is not None and _builtins.all(op.dtype.kind in "biuf" for op in ops):
+            terms, pending = ins.split(","), list(ops)
+            for num, inds in enumerate(path):
+                inds = tuple(sorted(inds, reverse=True))
+                tmp = [pending.pop(x) for x in inds]
+                tmp_terms = [terms.pop(x) for x in inds]
+                if num == len(path) - 1:
+                    res = out
+                else:
+                    keep = set(out).union(*[set(t) for t in terms])
+                    res = "".join(sorted(set("".join(tmp_terms)) & keep, key=lambda c: (sizes[c], c)))
+                eq = ",".join(tmp_terms) + "->" + res
+                pending.append(_bmm_einsum(eq, tmp[0], tmp[1]) if len(tmp) == 2 else einsum(eq, *tmp))
+                terms.append(res)
+            # (as NumPy's: the last step's result as it is, a 0-d matmul product left a 0-d array)
+            return pending[0]
     ins = ins.split(",")
+    # (NumPy's checks, in its order and words: the operand count (its two messages as NumPy has them), then each
+    # operand's subscripts against its dimensions, then the output's letters)
+    if len(ops) < len(ins):
+        raise ValueError("more operands provided to einstein sum function than specified in the subscripts string")
+    if len(ops) > len(ins):
+        raise ValueError("fewer operands provided to einstein sum function than specified in the subscripts string")
+    for k, (spec, op) in enumerate(zip(ins, ops)):
+        if len(spec) > op.ndim:
+            raise ValueError("einstein sum subscripts string contains too many subscripts for operand %d" % k)
+        if len(spec) < op.ndim:
+            raise ValueError("operand has more dimensions than subscripts given in einstein sum, but no '...' "
+                             "ellipsis provided to broadcast the extra dimensions.")
+    for i, c in enumerate(out):
+        if c in out[i + 1:]:
+            raise ValueError("einstein sum subscripts string includes output subscript '%s' multiple times" % c)
+        if not _builtins.any(c in spec for spec in ins):
+            raise ValueError("einstein sum subscripts string included output subscript '%s' which never appeared in "
+                             "an input" % c)
+    # (a repeated index in one operand, 'ii->i' or 'iij->j': that operand's diagonal over it, its axis last, as
+    # NumPy's.  The lengths are checked first, axis by axis, each repeat against the index's first axis, with NumPy's
+    # message: the optimizing path's wording, or the plain one's, which names a lone operand that is only viewed)
+    lone_view = len(ops) == 1 and set(out) == set(ins[0])
+    for k, spec in enumerate(ins):
+        op = ops[k]
+        for j, c in enumerate(spec):
+            i = spec.index(c)
+            if i < j and op.shape[i] != op.shape[j]:
+                if optimize:
+                    raise ValueError("Size of label '%s' for operand %d (%d) does not match previous terms (%d)."
+                                     % (c, k, op.shape[i], op.shape[j]))
+                raise ValueError("dimensions in %s for collapsing index '%s' don't match (%d != %d)"
+                                 % ("single operand" if lone_view else "operand %d" % k, c, op.shape[i], op.shape[j]))
+        while len(set(spec)) != len(spec):
+            c = next(c for c in spec if spec.count(c) > 1)
+            i = spec.index(c)
+            j = spec.index(c, i + 1)
+            # (a view of the diagonal, as NumPy's, for every dtype: a lone operand's result left a view of it, writes
+            # going through, read-only where it is; where letters are summed or operands multiplied, the sums run
+            # over the view's strides, as NumPy's)
+            op = _np.diagonal_view(op, i, j)
+            spec = spec[:i] + spec[i + 1:j] + spec[j + 1:] + c
+        ins[k], ops[k] = spec, op
+    # (each index's length across the operands, a length 1 broadcasting, as NumPy's; else its error)
     dims = {}
     for spec, op in zip(ins, ops):
-        if len(set(spec)) != len(spec):
-            # a repeated index in one operand: take the diagonal
-            raise NotImplementedError("einsum with a repeated index in one operand")
         for c, n in zip(spec, op.shape):
-            dims[c] = n
+            if dims.get(c, 1) == 1:
+                dims[c] = n
+            elif n != 1 and n != dims[c]:
+                shapes = " ".join("%s->%s" % (t, t) for t in (
+                    "(" + ",".join(str(m) for m in o.shape) + ("," if o.ndim == 1 else "") + ")" for o in ops))
+                raise ValueError("operands could not be broadcast together with remapped shapes "
+                                 "[original->remapped]: %s " % shapes)
     letters = sorted(dims)
+    # (the products and sums in the operands' common dtype, as NumPy's: a bool or narrow integer is not widened; an
+    # operand already of it is used as it is, so a lone operand's result stays a view of it; strings are not numbers)
+    numeric = _builtins.all(op.dtype.kind in "biufc" for op in ops)
+    common = result_type(*ops) if numeric else None
+    # (an operand with no elements: the result is empty, or zeros where the empty letters are summed, made at its
+    # size; nothing is cast or multiplied)
+    # (not for a lone operand only viewed, no letter summed: that stays a view, read-only where it is, as NumPy's)
+    viewed = len(ops) == 1 and set(out) == set(ins[0]) and (common is None or ops[0].dtype == common)
+    if numeric and not viewed and _builtins.any(op.size == 0 for op in ops):
+        # (laid out as NumPy's einsum allocates its output: its axes in the iterator's order)
+        return _np.einsum_zeros(ops, ",".join(ins) + "->" + out, common)
+    # (float and complex: NumPy's sums of products, in its iterator's order and its kernels' (einsum_sop); the result
+    # laid out as NumPy allocates it. Not an optimized einsum of three or more operands, whose path of pairwise
+    # contractions is not followed here, nor an optimized complex one of two, whose matmul is zgemv's or cgemv's:
+    # those are summed as before)
+    # (summed as before: an optimized complex contraction, its products and sums left as they come out, transposed to
+    # the output, as before; NumPy's matmul of its path's last step leaves its result much the same way)
+    summed_before = optimize and ((len(ops) > 2 and set(out) != set(letters)) or (len(ops) == 2 and common is not None
+                                                                                   and common.kind == "c"))
+    if numeric and not viewed and common.kind in "fc" and not summed_before:
+        return _np.einsum_sop(ops, ",".join(ins) + "->" + out, common)
     acc = None
     for spec, op in zip(ins, ops):
+        if numeric and op.dtype != common:
+            op = op.astype(common)
         o = transpose(op, [spec.index(c) for c in letters if c in spec])
-        o = o.reshape([dims[c] if c in spec else 1 for c in letters])
+        o = o.reshape([o.shape[[c for c in letters if c in spec].index(c)] if c in spec else 1 for c in letters])
         acc = o if acc is None else acc * o
     summed = tuple(i for i, c in enumerate(letters) if c not in out)
-    r = asarray(sum(acc, axis=summed) if summed else acc)
+    if summed:
+        acc = broadcast_to(acc, tuple(dims[c] for c in letters))
+    r = asarray((sum(acc, axis=summed, dtype=common) if common is not None else sum(acc, axis=summed)) if summed else acc)
     remaining = [c for c in letters if c in out]
     if remaining:
         r = transpose(r, [remaining.index(c) for c in out])
+    # (a result computed, not a lone operand's view: a fresh array owning its data, laid out as NumPy's einsum
+    # allocates it)
+    if not viewed and numeric and not summed_before:
+        r = _np.einsum_laid(r, ops, ",".join(ins) + "->" + out)
+    if not viewed and r.base is not None and not summed_before:
+        r = _np.copy_k(r)
     return r if r.ndim else r[()]
+
+
+def _einsum_opt_path(ins, out, sizes, ops, optimize):
+    # (einsum_path's path, numpy/_core/einsumfunc.py (NumPy 2.5.1, BSD-3-Clause): None for one or two operands, where
+    # every letter is kept, or where the optimize argument is not one followed here; else a list of tuples of operand
+    # positions)
+    import itertools as _it
+    terms = ins.split(",")
+    if len(terms) < 3:
+        return None
+    kind, limit = optimize, None
+    if kind is True:
+        kind = "greedy"
+    if isinstance(kind, (list, tuple)) and len(kind) and kind[0] == "einsum_path":
+        return [tuple(p) for p in kind[1:]]
+    if isinstance(kind, (list, tuple)) and len(kind) == 2 and isinstance(kind[0], str) \
+            and isinstance(kind[1], (int, float)) and not isinstance(kind[1], bool):
+        kind, limit = kind[0], int(kind[1])
+    if kind not in ("greedy", "optimal"):
+        return None
+    sets, oset = [set(t) for t in terms], set(out)
+    if set("".join(terms)) == oset:
+        return None
+    def size(ix):
+        n = 1
+        for c in ix:
+            n *= sizes[c]
+        return n
+    if limit is None:
+        limit = _builtins.max(size(t) for t in terms + [out])
+    def flops(contract, inner, nterms):
+        f = _builtins.max(1, nterms - 1)
+        return size(contract) * (f + 1 if inner else f)
+    def find(pos, isets):
+        contract, remain, rest = set(), set(oset), []
+        for i, s in enumerate(isets):
+            if i in pos:
+                contract |= s
+            else:
+                rest.append(s)
+                remain |= s
+        new = remain & contract
+        rest.append(new)
+        return new, rest, contract - new, contract
+    n = len(sets)
+    if kind == "optimal":
+        full = [(0, [], sets)]
+        for it in range(n - 1):
+            results = []
+            for cost, positions, remaining in full:
+                for con in _it.combinations(range(n - it), 2):
+                    new, nsets, removed, contract = find(con, remaining)
+                    if size(new) > limit:
+                        continue
+                    results.append((cost + flops(contract, removed, len(con)), positions + [con], nsets))
+            if results:
+                full = results
+            else:
+                return _builtins.min(full, key=lambda x: x[0])[1] + [tuple(range(n - it))]
+        return _builtins.min(full, key=lambda x: x[0])[1]
+    _, _, removed, contract = find(range(n), sets)
+    naive = flops(contract, removed, n)
+    def parse(pos, isets, path_cost):
+        new, nsets, removed, contract = find(pos, isets)
+        nsize = size(new)
+        if nsize > limit:
+            return None
+        cost = flops(contract, removed, len(pos))
+        if path_cost + cost > naive:
+            return None
+        return [(-(_builtins.sum(size(isets[p]) for p in pos) - nsize), cost), pos, nsets]
+    combos = _it.combinations(range(n), 2)
+    known, path, path_cost = [], [], 0
+    for it in range(n - 1):
+        for pos in combos:
+            if sets[pos[0]].isdisjoint(sets[pos[1]]):
+                continue
+            r = parse(pos, sets, path_cost)
+            if r is not None:
+                known.append(r)
+        if not known:
+            for pos in _it.combinations(range(len(sets)), 2):
+                r = parse(pos, sets, path_cost)
+                if r is not None:
+                    known.append(r)
+            if not known:
+                path.append(tuple(range(len(sets))))
+                break
+        best = _builtins.min(known, key=lambda x: x[0])
+        bx, by = best[1]
+        moved = []
+        for cost, (x, y), csets in known:
+            if x in best[1] or y in best[1]:
+                continue
+            del csets[by - int(by > x) - int(by > y)]
+            del csets[bx - int(bx > x) - int(bx > y)]
+            csets.insert(-1, best[2][-1])
+            moved.append((cost, (x - int(x > bx) - int(x > by), y - int(y > bx) - int(y > by)), csets))
+        known = moved
+        sets = best[2]
+        last = len(sets) - 1
+        combos = ((i, last) for i in range(last))
+        path.append(best[1])
+        path_cost += best[0][1]
+    return path
+
+
+def _bmm_einsum(eq, a, b):
+    # (NumPy's bmm_einsum and _parse_eq_to_batch_matmul, numpy/_core/einsumfunc.py (NumPy 2.5.1, BSD-3-Clause, after
+    # jcmgray/einsum_bmm): a two-operand contraction as a matmul of the operands each made 3-D or 2-D (each first
+    # given its diagonals, sums and transpose by a one-operand einsum), the product reshaped and transposed to the
+    # output; with no letter contracted, a broadcast multiply)
+    lhs, out = eq.split("->")
+    a_term, b_term = lhs.split(",")
+    sizes, singletons, left, right = {}, set(), {}, {}
+    for ix, d in zip(a_term, a.shape):
+        if d == 1:
+            singletons.add(ix)
+            continue
+        sizes.setdefault(ix, d)
+        left[ix] = True
+    for ix, d in zip(b_term, b.shape):
+        if d == 1:
+            if ix not in left:
+                singletons.add(ix)
+            continue
+        singletons.discard(ix)
+        sizes.setdefault(ix, d)
+        right[ix] = True
+    bat, con, a_keep, b_keep = [], [], [], []
+    for ix in left:
+        if right.pop(ix, False):
+            (bat if ix in out else con).append(ix)
+        elif ix in out:
+            a_keep.append(ix)
+    for ix in right:
+        if ix in out:
+            b_keep.append(ix)
+    def size(group):
+        n = 1
+        for ix in group:
+            n *= sizes[ix]
+        return n
+    if not con:
+        desired_a = "".join(ix for ix in out if ix in a_term)
+        desired_b = "".join(ix for ix in out if ix in b_term)
+        shape_a = [a.shape[a_term.index(ix)] if ix in a_term else 1 for ix in out]
+        shape_b = [b.shape[b_term.index(ix)] if ix in b_term else 1 for ix in out]
+        if desired_a != a_term:
+            a = einsum(a_term + "->" + desired_a, a)
+        a = reshape(a, shape_a)
+        if desired_b != b_term:
+            b = einsum(b_term + "->" + desired_b, b)
+        b = reshape(b, shape_b)
+        # (a ufunc's 0-d result is a scalar; the product laid out as NumPy's multiply allocates it, order 'K': its axes
+        # in the iterator's order over the two operands' strides)
+        r = multiply(a, b)
+        if r.ndim < 2:
+            return r if r.ndim else r[()]
+        return _np.einsum_laid(r, [a, b], out + "," + out + "->" + out)
+    singletons = [ix for ix in out if ix in singletons]
+    desired_a = "".join(bat + a_keep + con)
+    desired_b = "".join(bat + con + b_keep)
+    if a_term != desired_a:
+        a = einsum(a_term + "->" + desired_a, a)
+    if b_term != desired_b:
+        b = einsum(b_term + "->" + desired_b, b)
+    lgroups, rgroups, ogroups = ((bat, a_keep, con), (bat, con, b_keep), (bat, a_keep, b_keep)) if bat else \
+        ((a_keep, con), (con, b_keep), (a_keep, b_keep))
+    if _builtins.any(len(g) != 1 for g in lgroups):
+        a = reshape(a, tuple(size(g) for g in lgroups))
+    if _builtins.any(len(g) != 1 for g in rgroups):
+        b = reshape(b, tuple(size(g) for g in rgroups))
+    ab = _np.matmul(a, b)
+    if _builtins.any(len(g) != 1 for g in ogroups) or singletons:
+        ab = reshape(ab, (1,) * len(singletons) + tuple(sizes[ix] for g in ogroups for ix in g))
+    produced = "".join(singletons + bat + a_keep + b_keep)
+    if produced != out:
+        ab = asarray(ab).transpose(tuple(produced.index(ix) for ix in out))
+    return ab
 
 
 def kron(a, b):

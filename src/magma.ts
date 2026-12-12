@@ -240,14 +240,15 @@ export const PY_BUILTINS = new Set(("ArithmeticError AssertionError AttributeErr
 export const pyName = (s: string) => (PYKW.has(s) || PY_BUILTINS.has(s) || s.startsWith("_m") || /^__/.test(s) ? s + "_" : s);
 /** The intrinsics whose errors Magma points at the "(" of the failing call
  * (lib/_magma.py's _CALL_POS_NAMES, which a test keeps equal): their calls
- * are emitted as _m._call((line, col), f, args), so that a repeated or
- * nested call is told apart. */
+ * are emitted as _m._call(line, col, f, args), so that a repeated or
+ * nested call is told apart (the position two arguments, not a tuple: a
+ * nested call's brackets are those of a plain one, against MAX_PY_NEST). */
 export const CALL_POS = new Set(("Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial DerivedSubgroup Embed " +
   "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm " +
   "NthPrime PrimesInInterval PrimesUpTo " +
   "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization " +
   "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors " +
-  "ModularSymbols Newforms PolynomialRing RSpace DihedralGroup").split(" "));
+  "ModularSymbols Newforms PolynomialRing RSpace DihedralGroup Evaluate").split(" "));
 /** The Magma name of a Python name made by pyName. */
 const magmaName = (py: string) => (py.endsWith("_") && pyName(py.slice(0, -1)) === py ? py.slice(0, -1) : py);
 
@@ -1828,7 +1829,7 @@ class Parser {
           // (a callee that isn't a name, 2(3), (f)(x), g()(3), goes through _m._call too, which refuses a value
           // that isn't a function at its "(", as Magma does)
           const named = oneName && links === 1;
-          const call = (located && links === 1) || !named ? `_m._call((${lp.line}, ${lp.col}), ${e}${a.code ? ", " + a.code : ""})` : `${e}(${a.code})`;
+          const call = (located && links === 1) || !named ? `_m._call(${lp.line}, ${lp.col}, ${e}${a.code ? ", " + a.code : ""})` : `${e}(${a.code})`;
           e = `_m._first(${call})`;
           this.calls.set(e, call);
         }

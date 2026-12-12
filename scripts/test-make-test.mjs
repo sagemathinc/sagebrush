@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import * as T from "./test.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname;
@@ -132,6 +132,13 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
     "this repository's full plan has the long tier's own jobs; the fast one doesn't");
   const runs = (r, n) => JSON.parse(r.stdout).jobs.find((j) => j.name === n)?.runs;
   ok(runs(longPlan, "web-sync") > runs(shortPlan, "web-sync") || runs(longPlan, "mpmath-suite") > runs(shortPlan, "mpmath-suite"), "and the long tier's matrix values (more web-sync or mpmath-suite runs)");
+  // (--only a job this repository's ci-local skips: refused with ci-local's reason, in either tier)
+  const realTiers = JSON.parse(readFileSync(join(ROOT, "ci", "test-tiers.json"), "utf8"));
+  for (const [tier, r] of [["fast", shortPlan], ["full", longPlan]]) {
+    let m = null;
+    try { T.tierPlan(JSON.parse(r.stdout), realTiers, { tier, only: ["examples-census"], engine: "rebuilt" }); } catch (e) { m = e.message; }
+    ok(/^--only: examples-census: ci-local skips it: .*only CI passes between jobs/.test(m ?? ""), `--only examples-census, ${tier} tier: ci-local's reason (${m})`);
+  }
 }
 {
   // (per-combination units: a matrix job split, spread across lanes, and folded back into the job's status)
@@ -223,12 +230,17 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
     ok(r32.alone === "28,29,30,31" && r32.packed === T.cpuList("0-27").join() && T.reserveCores(T.cpuList("0-6")) === null && T.reserveCores(T.cpuList("0-7")).alone === "4,5,6,7" && T.reserveCores(null) === null,
       "reserveCores: the last 4 for the alone jobs, the rest the lanes'; none under 8 cores");
     // (whole cores: on 32 vCPUs where CPU i and i+16 share a core, the last 4 CPUs' cores are 12-15 and 28-31, all 8
-    //  theirs; a core this process can't use whole gives no reservation)
+    //  theirs; a core this process can't use whole is skipped, and too few whole cores give no reservation)
     const ht = (c) => [c % 16, (c % 16) + 16];
     const r = T.reserveCores(T.cpuList("0-31"), 4, ht);
     ok(r.alone === "14,15,30,31" && r.packed.split(",").length === 28 && !r.packed.split(",").some((c) => ["14", "15", "30", "31"].includes(c)),
       `reserveCores takes whole cores, no lane on a reserved CPU's sibling (${r.alone})`);
-    ok(T.reserveCores(T.cpuList("0-15"), 4, ht) === null && T.reserveCores(T.cpuList("0-7"), 4, (c) => [c, c + 8]) === null, "a core not wholly this process's gives no reservation (then after the lanes)");
+    ok(T.reserveCores(T.cpuList("0-15"), 4, ht) === null && T.reserveCores(T.cpuList("0-7"), 4, (c) => [c, c + 8]) === null, "no core wholly this process's gives no reservation (then after the lanes)");
+    // (#4107: taskset -c 0-3,16-19,31 -> 31's sibling 15 isn't this process's: skip that core, take 3+19 and 2+18)
+    const part = T.reserveCores(T.cpuList("0-3,16-19,31"), 4, ht);
+    ok(part?.alone === "2,3,18,19" && part?.packed === "0,1,16,17,31", `a core not wholly this process's is skipped, the next whole ones reserved (${JSON.stringify(part)})`);
+    ok(T.reserveCores(T.cpuList("0,16,26-31"), 4, ht) === null && T.reserveCores(T.cpuList("0-7"), 4, (c) => (c === 7 ? null : c === 6 ? [5] : [c])).alone === "2,3,4,5",
+      "too few whole cores after the skipped ones give no reservation; a malformed core is skipped too");
     ok(/if \(alone\.length && a\.lanes >= 2 && process\.platform === "linux"\)/.test(src) && /const width = cores \? a\.lanes - 1 : a\.lanes;/.test(src) && /planUnits\(packed, width\)/.test(src) && /const slot = limiter\(width\);/.test(src),
       "the alone job takes one of the --lanes slots: the packed lanes and their retries share the other --lanes - 1, and --lanes 1 never reserves (then after the lanes)");
     ok(/reserveCores\(cpuList\([^\n]*\), 4, siblingsOf\)/.test(src) && /thread_siblings_list/.test(src), "the run reserves by /sys's thread siblings");
@@ -311,6 +323,41 @@ ok(T.tierPlan(plan, tiers, { tier: "full", only: null, engine: "pinned", elsewhe
 const labels = { "engine-nd-neon": "macos-15", "windows-smoke": "windows-latest" };
 ok(T.otherPlatform(labels, "linux").join() === "engine-nd-neon,windows-smoke" && T.otherPlatform(labels, "darwin").join() === "windows-smoke", "macos-* jobs run only on macOS, windows-* never");
 ok(T.tierPlan(plan, tiers, { tier: "fast", only: ["web-browser"], engine: "pinned" }).jobs.map((j) => j.name).join() === "web-browser", "--only picks a job of any tier");
+{
+  // (an --only name that won't run is refused, naming it and why: never a run of no job, which crashed on its lanes'
+  //  results, or of fewer jobs than named)
+  const refusal = (opts) => { try { T.tierPlan(plan, tiers, opts); return null; } catch (e) { return e.message; } };
+  const none = refusal({ tier: "fast", only: ["nonexistent"], engine: "pinned" });
+  ok(none === "--only: nonexistent: no such job in ci.yml's fast plan", `an unknown job: refused (${none})`);
+  ok(refusal({ tier: "full", only: ["nonexistent"], engine: "rebuilt" }) === "--only: nonexistent: no such job in ci.yml's full plan", "an unknown job of the full tier: refused");
+  const some = refusal({ tier: "fast", only: ["checks", "nonexistent", "nonexistent"], engine: "pinned" });
+  ok(some === "--only: nonexistent: no such job in ci.yml's fast plan", `a known job beside an unknown one: refused, the unknown one named once (${some})`);
+  {
+    // (a job ci-local's plan skips, as --list-json gives it (in skipped, never in jobs): refused with ci-local's own
+    //  reason, in either tier; a long-tier job in the fast tier points at --tier full)
+    const skipping = { ...plan, skipped: [
+      { name: "examples-census", why: "the census of the examples jobs' runs: their artifacts, which only CI passes between jobs" },
+      { name: "export-controls", why: "the long tier's: the export's controls, scale test and campaign check (run with --long)" },
+    ] };
+    skipping.jobs = plan.jobs.filter((j) => j.name !== "examples-census");
+    const skip = (opts) => { try { T.tierPlan(skipping, tiers, opts); return null; } catch (e) { return e.message; } };
+    for (const [tier, engine] of [["fast", "pinned"], ["full", "rebuilt"]]) {
+      const m = skip({ tier, only: ["examples-census"], engine });
+      ok(m === "--only: examples-census: ci-local skips it: the census of the examples jobs' runs: their artifacts, which only CI passes between jobs", `a job ci-local skips, ${tier} tier: refused with its reason (${m})`);
+    }
+    const long = skip({ tier: "fast", only: ["export-controls"], engine: "pinned" });
+    ok(/^--only: export-controls: ci-local skips it: the long tier's: .*\(run with --tier full\)$/.test(long ?? ""), `a long-tier job in the fast tier: refused, pointing at --tier full (${long})`);
+  }
+  ok(/examples-census: it reads another job's artifacts/.test(refusal({ tier: "full", only: ["examples-census"], engine: "rebuilt" }) ?? ""), "a job that can't run alone: refused, saying why");
+  ok(/checks: it runs only on another platform's runner/.test(refusal({ tier: "full", only: ["checks"], engine: "rebuilt", elsewhere: ["checks"] }) ?? ""), "a job of another platform: refused, saying why");
+  const pinned = refusal({ tier: "fast", only: ["engine-wasm", "checks"], engine: "pinned" });
+  ok(/^--only: engine-wasm: the engine is the pinned one/.test(pinned ?? ""), `engine-wasm with the pinned engine: refused, saying why (${pinned})`);
+  ok(T.tierPlan(plan, tiers, { tier: "full", only: ["engine-wasm"], engine: "rebuilt" }).jobs.map((j) => j.name).join() === "engine-wasm", "engine-wasm with the engine rebuilt: planned");
+  ok(refusal({ tier: "fast", only: null, engine: "pinned" }) === null, "the fast tier with jobs: no refusal");
+  ok(throws(() => T.tierPlan({ jobs: [] }, tiers, { tier: "fast", only: null, engine: "pinned" })), "a plan of no job at all: refused");
+  ok(throws(() => T.tierPlan({ jobs: [{ name: "web-browser", runs: 1, timeout_minutes: 60 }] }, tiers, { tier: "fast", only: null, engine: "pinned" })), "a tier whose every job is left out: refused");
+  ok(/results\.length && results\.every\(/.test(readFileSync(join(ROOT, "scripts/test.mjs"), "utf8")), "no lane at all is never read as every lane's setup error");
+}
 
 // ---- per-job statuses: a failed run fails its job, a job with no run is missing
 const st = T.statuses([{ jobs: [{ name: "a", ok: true, seconds: 5 }, { name: "b", ok: true, seconds: 1 }, { name: "b", ok: false, seconds: 2 }] }, { jobs: [] }], ["a", "b", "c"]);
@@ -443,6 +490,16 @@ try {
   ok(c.status === 1 && /to install into .*: node bun deno uv python rust pnpm pydeps chrome/.test(c.stdout), `--check on an empty tools dir: everything to install, nothing installed (${c.stdout.trim()})`);
   ok(bs(["--check"], { SAGEBRUSH_TOOLS: empty, SAGEBRUSH_NEED_GB: "999999" }).stderr.includes("GB free"), "too little disk is said before anything is installed");
   ok(bs(["--frob"]).status === 2, "a bad argument is refused");
+  // (`make`'s bootstrap: only what a build of the CLI needs, and rustup's check of another Rust on PATH skipped)
+  const b2 = bs(["--build", "--check"], { SAGEBRUSH_TOOLS: empty, SAGEBRUSH_NEED_GB: "0" });
+  ok(/to install into .*: node bun rust pnpm$/m.test(b2.stdout), `--build installs only node, bun, rust and pnpm (${b2.stdout.trim()} ${b2.stderr.trim().split("\n").pop()})`);
+  const bsSrc = readFileSync(join(ROOT, "scripts/bootstrap.sh"), "utf8");
+  ok(/&& \(\(BUILD == 0\)\); then/.test(bsSrc) && /env\.sh\.tmp\.\$\$/.test(bsSrc), "a build's bootstrap skips the browser's library check; env.sh is written through a temporary file of its own (make -j)");
+  ok(bsSrc.includes('RUSTUP_INIT_SKIP_PATH_CHECK=yes RUSTUP_HOME="$T/rustup"') && bsSrc.includes("> rustup-init.log 2>&1; then"), "rustup-init runs with its PATH check skipped and its output in a log (no warning wall over a system Rust, no cc-rs echo)");
+  // (`make` is the build: its launcher's native engine is loaded only with the sha256 of the addon just built)
+  const mk = readFileSync(join(ROOT, "Makefile"), "utf8"), bld = readFileSync(join(ROOT, "scripts/build.sh"), "utf8");
+  ok(/^\.DEFAULT_GOAL := build$/m.test(mk) && /^build: bootstrap-build$/m.test(mk) && /^all: bootstrap\n\t@\$\(ENV\) && scripts\/build-all\.sh && scripts\/build\.sh$/m.test(mk) && /^help:$/m.test(mk), "make's default target is the build; make all and make help exist");
+  ok(/SAGEBRUSH_ADDON=%q SAGEBRUSH_ADDON_SHA256=%s/.test(bld) && /createHash\("sha256"\)/.test(bld) && /running on WebAssembly/.test(bld), "the launcher sets the addon's path and sha256, or says it runs on WebAssembly");
   // (CI's CPython build by the host's glibc: Debian 12's 2.36 takes 22.04's, which needs 2.35; 2.39 and newer 24.04's)
   const pick = (g) => bs(["--python-build", g]).stdout.trim();
   ok(pick("2.36") === "22.04" && pick("2.35") === "22.04" && pick("2.39") === "24.04" && pick("2.43") === "24.04" && pick("2.34") === "" && pick("x") === "", "CI's CPython build is chosen by the host's glibc; too old a glibc falls back to uv's");
@@ -492,6 +549,36 @@ try {
 } finally {
   rmSync(empty, { recursive: true, force: true });
 }
+
+// ---- make's build (scripts/build.sh), run for real on a stubbed tree: with the native addon it builds a launcher on the
+// native engine; when the addon fails to build, it still builds a launcher, on WebAssembly with its notice, and passes
+// its own check run (the build's tools are stubs: pnpm, the engine and the CLI builds, the addon, the CLI bundle)
+const buildRun = (addonOk) => {
+  // (a checkout path with a non-ASCII letter, built in the C locale: the launcher must still find its files)
+  const t = mkdtempSync(join(tmpdir(), "make-build-café-"));
+  try {
+    for (const d of ["scripts", "packages/sagebrush/bin", "engine/node", "stub"]) mkdirSync(join(t, d), { recursive: true });
+    writeFileSync(join(t, "scripts/build.sh"), readFileSync(join(ROOT, "scripts/build.sh")), { mode: 0o755 });
+    for (const f of ["scripts/build-engine.mjs", "packages/sagebrush/bin/native-choice.cjs"]) writeFileSync(join(t, f), "");
+    writeFileSync(join(t, "scripts/build-cli.mjs"), 'import { mkdirSync } from "node:fs"; mkdirSync("build/cli", { recursive: true });\n');
+    writeFileSync(join(t, "packages/sagebrush/bin/sagebrush.cjs"), `const a = process.argv.slice(2).join(" ");
+if (a.includes("print(2**100)")) console.log("1267650600228229401496703205376");
+else if (a.includes("engine_info")) console.log(process.env.SAGEBRUSH_ADDON ? "native" : "WebAssembly: none");\n`);
+    writeFileSync(join(t, "engine/node/build.sh"), addonOk ? "#!/bin/sh\nprintf addon > \"$(dirname \"$0\")/sagebrush.node\"\n" : "#!/bin/sh\necho 'cc: error: the compiler failed' >&2\nexit 7\n", { mode: 0o755 });
+    writeFileSync(join(t, "stub/pnpm"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    const r = spawnSync("bash", [join(t, "scripts/build.sh")], { encoding: "utf8", env: { ...process.env, LC_ALL: "C", PATH: `${join(t, "stub")}:${dirname(process.execPath)}:/usr/bin:/bin` } });
+    const run = spawnSync(join(t, "build/bin/sagebrush"), ["-c", "print(2**100)"], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+    return { status: r.status, out: r.stdout, err: r.stderr, launcher: existsSync(join(t, "build/bin/sagebrush")) ? readFileSync(join(t, "build/bin/sagebrush"), "utf8") : "", run };
+  } finally {
+    rmSync(t, { recursive: true, force: true });
+  }
+};
+const nat = buildRun(true), wasm = buildRun(false);
+ok(nat.status === 0 && /SAGEBRUSH_ADDON_SHA256=[0-9a-f]{64}/.test(nat.launcher) && /engine: native/.test(nat.out) && /Run it: build\/bin\/sagebrush/.test(nat.out) && nat.run.stdout.trim() === "1267650600228229401496703205376",
+  `make's build with the native addon: a launcher on it, with its sha256, and how to run it (${nat.status} ${nat.err.trim().split("\n").pop()})`);
+ok(wasm.status === 0 && !/SAGEBRUSH_ADDON/.test(wasm.launcher.replace(/SAGEBRUSH_NATIVE_WHY/, "")) && /native engine.*failed/.test(wasm.out) && /the CLI will run on WebAssembly/.test(wasm.out) && /compiler failed/.test(wasm.err)
+  && /Run it: build\/bin\/sagebrush/.test(wasm.out) && wasm.run.stdout.trim() === "1267650600228229401496703205376" && /running on WebAssembly/.test(wasm.run.stderr),
+  `make's build when the addon fails: still a launcher, on WebAssembly with its notice, its failure's log shown, the build passing (${wasm.status} ${wasm.err.trim().split("\n").pop()})`);
 
 console.log(failed ? `${failed} failed` : "all passed");
 process.exit(failed ? 1 : 0);

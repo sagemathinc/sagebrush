@@ -5,12 +5,12 @@
    "dashu-base": {
     "version": "0.6.1",
     "git": "https://github.com/sagemathinc/dashu",
-    "rev": "36ff7ad5b9225198bf6a322a70f0947e9376cece"
+    "rev": "64e453aad193604d80e16cd20a812c31ba982735"
    },
    "dashu-int": {
     "version": "0.6.2",
     "git": "https://github.com/sagemathinc/dashu",
-    "rev": "36ff7ad5b9225198bf6a322a70f0947e9376cece"
+    "rev": "64e453aad193604d80e16cd20a812c31ba982735"
    }
   },
   "no_ledger_dep": [
@@ -540,8 +540,8 @@
   {
    "file": "engine/nd/src/wasm.rs",
    "item": "fn nd_info",
-   "hash": "0f1ddd20a27b276accdd40b0cdd47887e46f6c705dea001b5cbea216f14a0fe3",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-nd (deps: par, optional and native only) does not depend on sagebrush-ledger, so it cannot name those types; this item is compiled only for wasm32 (where `parallel` is off) and touches f64/u32 memory only. Its only unsafe part is no_mangle: an exported symbol (the nd_ prefix keeps it unique in this module). It writes nothing and reads no memory: it returns a constant (the scratch length), the address of the linker symbol __heap_base (taken, never read), or the address and length of the selected kernel's static name (Kernel::selected().name(), a &'static str constant per module) (the host reads those bytes itself). It replaces r2's nd_microkernel, which wrote the name into a host buffer and could be aimed at the module's own statics (astra ND-M1). (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "hash": "4cf0e73ca31d62a87729ff906b4b4552a957b72a764cb29c64e3ccef98149f82",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-nd (deps: par, optional and native only) does not depend on sagebrush-ledger, so it cannot name those types; this item is compiled only for wasm32 (where `parallel` is off) and touches f64/u32 memory only. Its only unsafe part is no_mangle: an exported symbol (the nd_ prefix keeps it unique in this module). It writes nothing and reads no memory: it returns a constant (the scratch length), the address of the linker symbol __heap_base (taken, never read), or the address and length of the selected kernel's static name (Kernel::selected().name(), a &'static str constant per module) (the host reads those bytes itself). 4: constant bitmask of optional nd_solve modes (1, the upper inverse, mode 3). It replaces r2's nd_microkernel, which wrote the name into a host buffer and could be aimed at the module's own statics (astra ND-M1). (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
    "file": "engine/nd/src/wasm.rs",
@@ -950,6 +950,12 @@
    "item": "fn abi_frees_the_old_reply_first",
    "hash": "428a1edf65f9836ecbf57c3634e8e41e704038aab2f5771f8e377053e127283e",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: it calls the C-ABI exports with pointers to live test-owned bytes; any reservation goes through sb_reserve's safe ledger calls."
+  },
+  {
+   "file": "engine/web/tests/partitions_pi.rs",
+   "item": "impl GlobalAlloc for Counting",
+   "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: token for token engine/web/tests/series_alloc.rs's audited item (the same hash): a System-forwarding counting allocator. alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out. Here it measures partitions_p's kept pi (the bytes a call leaves allocated against its resident's charge) and a warm call's peak against its reservation."
   },
   {
    "file": "engine/web/tests/qpoly_alloc.rs",
