@@ -1898,7 +1898,8 @@ class Emitter {
     if (this.fnNames.has(name)) return pyName(name);
     const imp = scope.imports ? `, ${scope.fn ? "False" : "True"}, (${scope.imports.map((i) => JSON.stringify(i)).join(", ")},)` : "";
     // (mfilename: the file this code is in, known here, never the caller's)
-    const found = name === "mfilename" ? `_m.mfilename_in(${this.mfile})` : null;
+    // (in a function, top=False: a script mfilename.m on the path is refused there, as any script named in a function)
+    const found = name === "mfilename" ? `_m.mfilename_in(${this.mfile}${scope.fn ? ", top=False" : ""})` : null;
     // (in a class's methods, resolution knows the class: a private method dispatches there, and only there)
     if (scope.fn && this.classCtx && !found) {
       const imps = scope.imports ? `(${scope.imports.map((i) => JSON.stringify(i)).join(", ")},)` : "None";
@@ -2077,43 +2078,49 @@ class Emitter {
         // locals() cannot delete, so the names chosen become undefined again here: the
         // names given literally at compile time, the rest at run time)
         if (scope.fn && (f.name === "clear" || f.name === "clearvars")) {
-          const lit = e.args.every((a) => a.k === "str" && /^[A-Za-z]\w*$/.test(a.v));
-          const words = e.args.map((a) => (a as Extract<Expr, { k: "str" }>).v);
-          const own = (ns: string[]) => ns.filter((n) => scope.vars.has(n) && !scope.globals.has(n) && !scope.persistents.has(n));
-          const undef = (ns: string[]) => `[${ns.map((n) => `(${pyName(n)} := _m.Undef(${JSON.stringify(n)}))`).join(", ")}]`;
-          // (clear's ItemType words, which clearvars doesn't have: its arguments are names)
-          const kw = f.name === "clear" && lit ? words.filter((w) => CLEAR_ITEMTYPES.has(w)) : [];
-          // (the function's globals and persistents, which these lowerings can't unlink)
-          const prot = [...new Set([...scope.globals, ...scope.persistents])];
-          const touchesProt = prot.length > 0 && (!words.length || kw.length > 0 || words.some((w) => prot.includes(w)));
-          if (lit && !touchesProt && !(kw.length && (words.length > 1 || kw[0] === "global"))) {
-            const everything = own([...scope.vars]);
-            e.frame.code = "_m.UNDEF";
-            if (!words.length) return everything.length ? `(${undef(everything)} and _m.NOVAL)` : "_m.NOVAL";
-            if (kw.length) {
-              // (clear WORD alone: the keyword, unless a variable of that name exists,
-              // which is then the one cleared, as MATLAB's clear page says; whether it
-              // exists is known only at run time)
-              const w = kw[0];
-              const asKeyword = CLEAR_VARIABLE_ITEMTYPES.has(w) && everything.length ? `(${undef(everything)} and _m.NOVAL)` : "_m.NOVAL";
-              if (!own([w]).length) return asKeyword;
-              return `(${undef([w])} and _m.NOVAL if not isinstance(${pyName(w)}, _m.Undef) else ${asKeyword})`;
+          // (a program's own clear.m or clearvars.m on the path comes before the built-in: called, at run time, with
+          // the variables left alone, Codex train review on #12160)
+          const lowered = ((): string => {
+            const lit = e.args.every((a) => a.k === "str" && /^[A-Za-z]\w*$/.test(a.v));
+            const words = e.args.map((a) => (a as Extract<Expr, { k: "str" }>).v);
+            const own = (ns: string[]) => ns.filter((n) => scope.vars.has(n) && !scope.globals.has(n) && !scope.persistents.has(n));
+            const undef = (ns: string[]) => `[${ns.map((n) => `(${pyName(n)} := _m.Undef(${JSON.stringify(n)}))`).join(", ")}]`;
+            // (clear's ItemType words, which clearvars doesn't have: its arguments are names)
+            const kw = f.name === "clear" && lit ? words.filter((w) => CLEAR_ITEMTYPES.has(w)) : [];
+            // (the function's globals and persistents, which these lowerings can't unlink)
+            const prot = [...new Set([...scope.globals, ...scope.persistents])];
+            const touchesProt = prot.length > 0 && (!words.length || kw.length > 0 || words.some((w) => prot.includes(w)));
+            if (lit && !touchesProt && !(kw.length && (words.length > 1 || kw[0] === "global"))) {
+              const everything = own([...scope.vars]);
+              e.frame.code = "_m.UNDEF";
+              if (!words.length) return everything.length ? `(${undef(everything)} and _m.NOVAL)` : "_m.NOVAL";
+              if (kw.length) {
+                // (clear WORD alone: the keyword, unless a variable of that name exists,
+                // which is then the one cleared, as MATLAB's clear page says; whether it
+                // exists is known only at run time)
+                const w = kw[0];
+                const asKeyword = CLEAR_VARIABLE_ITEMTYPES.has(w) && everything.length ? `(${undef(everything)} and _m.NOVAL)` : "_m.NOVAL";
+                if (!own([w]).length) return asKeyword;
+                return `(${undef([w])} and _m.NOVAL if not isinstance(${pyName(w)}, _m.Undef) else ${asKeyword})`;
+              }
+              const named = own(words);
+              return named.length ? `(${undef(named)} and _m.NOVAL)` : "_m.NOVAL";
             }
-            const named = own(words);
-            return named.length ? `(${undef(named)} and _m.NOVAL)` : "_m.NOVAL";
-          }
-          // (anything else, patterns, computed names, -except, -regexp: chosen at run
-          // time from the function's variables that hold a value, by the same rules as at
-          // the top level (_m.clear_select), and those made undefined; a global or
-          // persistent chosen is refused there)
-          const cands = own([...scope.vars]);
-          const cs = this.fresh("_cs");
-          const pairs = cands.map((n) => `(${JSON.stringify(n)}, ${pyName(n)})`).join(", ");
-          const defd = cands.length ? `[_n for _n, _v in (${pairs}${cands.length === 1 ? "," : ""}) if not isinstance(_v, _m.Undef)]` : "[]";
-          const sel = `_m.clear_select(${JSON.stringify(f.name)}, ${this.argList(e.args, scope)}, ${defd}, ${JSON.stringify(prot)})`;
-          e.frame.code = "_m.UNDEF";
-          const each = cands.map((n) => `((${pyName(n)} := _m.Undef(${JSON.stringify(n)})) if ${JSON.stringify(n)} in ${cs} else None)`);
-          return `(${cs} := ${sel}, ${each.length ? each.join(", ") + ", " : ""}_m.NOVAL)[-1]`;
+            // (anything else, patterns, computed names, -except, -regexp: chosen at run
+            // time from the function's variables that hold a value, by the same rules as at
+            // the top level (_m.clear_select), and those made undefined; a global or
+            // persistent chosen is refused there)
+            const cands = own([...scope.vars]);
+            const cs = this.fresh("_cs");
+            const pairs = cands.map((n) => `(${JSON.stringify(n)}, ${pyName(n)})`).join(", ");
+            const defd = cands.length ? `[_n for _n, _v in (${pairs}${cands.length === 1 ? "," : ""}) if not isinstance(_v, _m.Undef)]` : "[]";
+            const sel = `_m.clear_select(${JSON.stringify(f.name)}, ${this.argList(e.args, scope)}, ${defd}, ${JSON.stringify(prot)})`;
+            e.frame.code = "_m.UNDEF";
+            const each = cands.map((n) => `((${pyName(n)} := _m.Undef(${JSON.stringify(n)})) if ${JSON.stringify(n)} in ${cs} else None)`);
+            return `(${cs} := ${sel}, ${each.length ? each.join(", ") + ", " : ""}_m.NOVAL)[-1]`;
+          })();
+          const own = `_m.ws_call(${JSON.stringify(f.name)}, locals(), ${this.argList(e.args, scope)}, ${nargout})`;
+          return `(${own} if _m.ws_own(${JSON.stringify(f.name)}) is not None else ${lowered})`;
         }
         const ns = scope.fn ? "locals()" : "globals()";
         e.frame.code = "_m.UNDEF";

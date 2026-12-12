@@ -74,6 +74,11 @@ def _compare_values(values, n, broadcast):
 _HINT = hint("pandas.Series")
 
 
+def _missing_kinds(labels):
+    # (the kinds of missing label among labels: None, NaN (any float) and NaT)
+    return {"None" if v is None else "NaT" if v is NaT else "NaN" for v in labels if is_missing(v)}
+
+
 class Series(object):
     """A one-dimensional labelled array."""
 
@@ -1045,22 +1050,55 @@ class Series(object):
 
     def corr(self, other, method="pearson", min_periods=None):
         """Pearson's correlation with other over the labels both have and the
-        rows where both are present (see _pd_stats.series_corr); NaN with
+        rows where both are present (see _pd_corr.series_corr); NaN with
         fewer than min_periods of them."""
+        from . import _pd_corr as CR
+        x, y, readonly = self._pd_pair(other, "Series.corr")
+        if x is None:
+            return float("nan")
+        CR.check_method(method, "Series.corr")
+        return CR.series_corr(x, y, method, min_periods, readonly)
+
+    def cov(self, other, min_periods=None, ddof=1):
+        """The covariance with other over the labels both have and the rows
+        where both are present: numpy's cov (see _pd_corr.series_cov); NaN
+        with fewer than min_periods of them."""
+        from . import _pd_corr as CR
+        x, y, _ = self._pd_pair(other, "Series.cov")
+        if x is None:
+            return float("nan")
+        return CR.series_cov(x, y, min_periods, ddof)
+
+    def _pd_pair(self, other, what):
+        # (the two Series aligned on the labels both have (an inner join), as float64 arrays; None, None when
+        # there are none; and which of pandas' arrays are read-only views: a float64 Series')
+        from . import _pd_corr as CR
         if not isinstance(other, Series):
-            raise _unsupported("Series.corr of a %s" % type(other).__name__)
+            raise _unsupported("%s of a %s" % (what, type(other).__name__))
         a, b = self._pd_col, other._pd_col
         if not self._pd_index.equals(other._pd_index):
-            if not self._pd_index.is_unique or not other._pd_index.is_unique:
-                raise _unsupported("Series.corr of Series with repeated labels")
-            labels = [lab for lab in self._pd_index.tolist() if lab in other._pd_index]
-            a = a.take([self._pd_index._pd_positions(lab) for lab in labels])
-            b = b.take([other._pd_index._pd_positions(lab) for lab in labels])
+            # (pandas' inner join: self's labels in order, each with every position of it in other, in order;
+            # labels compared by value, so 1.0 finds a RangeIndex's 1, as pandas' common dtype finds it)
+            mine, theirs = self._pd_index.tolist(), other._pd_index
+            kinds = [_missing_kinds(mine), _missing_kinds(theirs.tolist())]
+            if any(len(k) > 1 for k in kinds) or ("NaT" in kinds[0] | kinds[1] and len(kinds[0] | kinds[1]) > 1):
+                # (pandas tells None, NaN and NaT apart in some joins and not in others)
+                raise _unsupported("%s aligning labels None, NaN and NaT of different kinds" % what)
+            look = theirs._pd_positions if not isinstance(theirs, RangeIndex) else (lambda lab: Index._pd_positions(theirs, lab))
+            pa, pb = [], []
+            for i, lab in enumerate(mine):
+                try:
+                    q = look(lab)
+                except KeyError:
+                    continue
+                for j in (q if isinstance(q, list) else [q]):
+                    pa.append(i)
+                    pb.append(j)
+            a, b = a.take(pa), b.take(pb)
         if not len(a):
-            return float("nan")
-        x, y = ST.float_columns([a, b], "Series.corr")
-        ST.check_method(method, "Series.corr")
-        return ST.series_corr(x, y, method, min_periods)
+            return None, None, None
+        x, y = CR.float_arrays([a, b], what)
+        return x, y, (a.dtype == "float64", b.dtype == "float64")
 
     def groupby(self, by=None, level=None, *, as_index=True, sort=True, group_keys=True, observed=True, dropna=True):
         """The Series grouped by one key (a Series of the same labels, a list
@@ -1217,7 +1255,15 @@ def export_as(cols, dtype, what, n=None):
             return np.array([[p[i] for p in parts] for i in range(n)], dtype=str) if n else np.empty((0, m), dtype="<U1")
         if any(c.is_list or c.dtype is DT for c in cols):
             raise _unsupported("%s of str mixed with other columns, or of object or datetime columns" % what)
-        return _stacked(cols, np.result_type(*[c._pd_values.dtype for c in cols])).astype(str)
+        if cols and all(is_numpy_numeric(c) for c in cols):
+            if all(c.dtype == cols[0].dtype for c in cols):
+                # Preserve NumPy's Unicode capacity, including room for later assignment.
+                return _stacked(cols, cols[0]._pd_values.dtype, n).astype(str)
+            # Different numeric blocks pass through Python scalars, preserving float32's full value.
+            parts = [[str(v) for v in c._pd_values.tolist()] for c in cols]
+        else:
+            parts = [c._pd_values.astype(str) for c in cols]
+        return np.array([[p[i] for p in parts] for i in range(n)], dtype=str) if n and m else np.empty((n, m), dtype="<U1")
     target = np.dtype(dtype)
     if target.kind not in "biuf":
         raise _unsupported("%s with dtype=%s" % (what, target))
@@ -1465,6 +1511,13 @@ def _stacked(cols, dtype, n=0):
     a = np.empty((len(cols[0]) if cols else n, len(cols)), dtype=dtype)
     for j, c in enumerate(cols):
         nums = category_numbers(c) if isinstance(c.dtype, CategoricalDtype) else None
+        if isinstance(c.dtype, CategoricalDtype) and c.dtype.categories._pd_column().dtype is DT:
+            # Datetime categories cast stored ticks, including NaT's integer sentinel.
+            codes = c._pd_codes
+            cats = c.dtype.categories._pd_column()._pd_values
+            nums = np.full(len(codes), -(2 ** 63), dtype=np.int64)
+            valid = codes >= 0
+            nums[valid] = cats[codes[valid]]
         if nums is not None:
             a[:, j] = nums.astype(dtype)
         elif c.is_list or not (c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"):

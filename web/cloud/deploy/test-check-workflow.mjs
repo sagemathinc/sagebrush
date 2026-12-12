@@ -293,7 +293,7 @@ test("runner policy through the lint CLI itself: a protected cloud-selfhost.yml 
     writeFileSync(join(root, ".github/workflows/cloud-dev.yml"), real);
     // (what the CLI's ownership check reads besides: CODEOWNERS, the PROD workflow and the probe scripts)
     const repo = fileURLToPath(new URL("../../../", import.meta.url));
-    for (const f of [".github/CODEOWNERS", ".github/workflows/cloud-prod.yml", ".github/workflows/cloud-dev-tick.yml", ".github/workflows/cloud-dev-d1-inspect.yml", ".github/workflows/cloud-prod-d1.yml", ".github/workflows/cloud-dev-rollback.yml", "web/cloud/sync/dev-dbsize-probe.mjs", "web/cloud/sync/dev-purge-canary.mjs", "web/cloud/sync/size-fixture.mts"]) {
+    for (const f of [".github/CODEOWNERS", ".github/workflows/cloud-prod.yml", ".github/workflows/cloud-dev-tick.yml", ".github/workflows/cloud-dev-d1-inspect.yml", ".github/workflows/cloud-prod-d1.yml", ".github/workflows/cloud-dev-rollback.yml", ".github/workflows/cloud-entry.yml", "web/cloud/sync/dev-dbsize-probe.mjs", "web/cloud/sync/dev-purge-canary.mjs", "web/cloud/sync/size-fixture.mts"]) {
       mkdirSync(join(root, f, ".."), { recursive: true });
       cpSync(join(repo, f), join(root, f));
     }
@@ -673,4 +673,350 @@ test("the DEV rollback workflow: master only, hosted image, the environment and 
   // (the first checkout, rollback's)
   refusesRb(rbReal.replace("        with:\n          persist-credentials: false\n", "        with:\n          fetch-depth: 1\n"), /job rollback: 1 checkouts, 0 with persist-credentials: false/);
   refusesRb(rbOnce("    needs: rollback\n", ""), /job record doesn't need rollback/);
+});
+
+// ---- the per-project entry Worker's deploy (cloud-entry.yml, Dec 11 2026): checkEntry on the real file and its mutations
+import { checkEntry } from "./check-workflow.mjs";
+const enReal = readRepo(".github/workflows/cloud-entry.yml");
+const enOnce = (a, b) => {
+  assert.equal(enReal.split(a).length, 2, `once: ${a}`);
+  return enReal.replace(a, b);
+};
+// (the same text in the dev and the prod deploy job: the mutation in the prod one, the second)
+const enProd = (a, b) => {
+  assert.equal(enReal.split(a).length, 3, `twice: ${a}`);
+  const i = enReal.lastIndexOf(a);
+  return enReal.slice(0, i) + b + enReal.slice(i + a.length);
+};
+const refusesEn = (text, re) => {
+  const p = checkEntry(text);
+  assert.ok(p.some((x) => re.test(x)), `${re}: ${JSON.stringify(p)}`);
+};
+test("the entry Worker's deploy passes checkEntry, the CLI's list includes it, and every script its tokens reach is owned", () => {
+  assert.deepEqual(checkEntry(enReal), []);
+  const reader = (over) => (f) => (f in over ? over[f] : readRepo(f));
+  const p = cliProblems(reader({ ".github/workflows/cloud-entry.yml": enOnce("\npermissions: {}\n", "\n") }));
+  assert.ok(p.some((x) => /^cloud-entry\.yml: the workflow's permissions aren't \{\}/.test(x)), JSON.stringify(p));
+  assert.throws(() => cliProblems(reader({ ".github/workflows/cloud-entry.yml": null })), /cloud-entry\.yml isn't in the repository/);
+  assert.deepEqual(secretClosure(enReal, readRepo, ownedBy(readRepo(".github/CODEOWNERS"))), []);
+  assert.match(secretClosure(enReal, readRepo, () => false).join(), /job deploy-dev runs web\/cloud\/deploy\/cocalc-entry\.sh with its secrets/);
+  // (the Worker's own directory, its code, routes and wrangler lockfile, is owned too)
+  for (const f of ["web/cocalc-entry-worker/worker.mjs", "web/cocalc-entry-worker/wrangler.jsonc", "web/cocalc-entry-worker/package-lock.json"]) assert.ok(ownedBy(readRepo(".github/CODEOWNERS"))(f), f);
+});
+test("the entry Worker's deploy: triggers, the input, permissions, the lock: refused when loosened", () => {
+  refusesEn(enOnce("on:\n  workflow_dispatch:\n", "on:\n  push:\n  workflow_dispatch:\n"), /triggers aren't exactly workflow_dispatch/);
+  refusesEn(enOnce("        options: [dev, prod]\n", "        options: [dev, prod, both]\n"), /isn't a choice of exactly dev, prod/);
+  refusesEn(enOnce("        default: dev\n", "        default: prod\n"), /isn't a choice of exactly dev, prod, default dev/);
+  refusesEn(enOnce("\npermissions: {}\n", "\npermissions:\n  contents: write\n"), /permissions aren't \{\}/);
+  refusesEn(enOnce("cancel-in-progress: false", "cancel-in-progress: true"), /concurrency isn't group cloud-entry/);
+  refusesEn(enOnce("    permissions:\n      actions: read\n", "    permissions:\n      actions: write\n"), /job evidence's permissions aren't exactly actions: read/);
+  refusesEn(enOnce("    environment: prod\n    permissions:\n      contents: read\n", "    environment: prod\n    permissions:\n      contents: write\n"), /job deploy-prod's permissions/);
+  refusesEn(enOnce('          bun-version: "1.4.4"\n', '          bun-version: "1.4.4"\n          cache: true\n'), /a cache/);
+});
+test("the entry Worker's deploy: prod only after the dev evidence, master only, each token only in its own job's preflight and deploy", () => {
+  refusesEn(enOnce("    needs: [build, evidence]\n", "    needs: build\n"), /job deploy-prod needs build, not \[build, evidence\]/);
+  refusesEn(enOnce("    if: github.ref == 'refs/heads/master' && inputs.target == 'prod'\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n", "    if: inputs.target == 'prod'\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n"), /job evidence's if:/);
+  refusesEn(enOnce("    environment: prod\n", "    environment: dev\n"), /job deploy-prod's environment is dev, not prod/);
+  refusesEn(enOnce("    environment: dev\n", ""), /job deploy-dev's environment is none/);
+  refusesEn(enOnce("          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_WORKER_TOKEN }}\n          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n        run: bash web/cloud/deploy/cocalc-entry.sh preflight prod\n", "          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}\n          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n        run: bash web/cloud/deploy/cocalc-entry.sh preflight prod\n"), /job deploy-prod names the secret CF_DEV_WORKER_TOKEN/);
+  refusesEn(enOnce("        run: node web/cloud/deploy/core-wasm.mjs . --release\n", "        env:\n          T: ${{ secrets.CF_DEV_WORKER_TOKEN }}\n        run: node web/cloud/deploy/core-wasm.mjs . --release\n"), /job build names the secret CF_DEV_WORKER_TOKEN: it holds none/);
+  refusesEn(enOnce("        run: bash web/cloud/deploy/cocalc-entry.sh smoke dev\n", "        env:\n          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}\n        run: bash web/cloud/deploy/cocalc-entry.sh smoke dev\n"), /CF_DEV_WORKER_TOKEN isn't in exactly the preflight's and the deploy's env/);
+  // (no preflight: the deploy would be the first thing to meet a scope gap)
+  refusesEn(enOnce("        run: bash web/cloud/deploy/cocalc-entry.sh preflight prod\n", "        run: echo skipped\n"), /doesn't run cocalc-entry\.sh preflight, deploy and smoke prod, in that order/);
+  refusesEn(enOnce("        run: bash web/cloud/deploy/cocalc-entry.sh smoke prod\n", "        run: echo none\n"), /doesn't run cocalc-entry\.sh preflight, deploy and smoke prod/);
+  refusesEn(enOnce("        run: node web/cloud/deploy/entry-config.mjs --check\n", "        run: echo skipped\n"), /job build doesn't check wrangler\.jsonc's targets/);
+  // (the evidence script's zero-match refusal removed or softened, or its set -e dropped)
+  const refusal = `          [ "$n" -ge 1 ] || { echo "::error::no successful dev run of cloud-entry for $SHA: dispatch target dev at this commit first, and prod once it passes"; exit 1; }\n`;
+  refusesEn(enOnce(refusal, ""), /job evidence doesn't refuse zero successful dev runs/);
+  refusesEn(enOnce(refusal, refusal.replace("exit 1;", "exit 0;")), /job evidence doesn't refuse zero successful dev runs/);
+  refusesEn(enOnce("          set -eo pipefail\n          # (every page", "          # (every page"), /job evidence doesn't refuse zero successful dev runs/);
+});
+test("the entry Worker's deploy: unpinned actions, kept credentials, install scripts, an input in a script: refused", () => {
+  refusesEn(enReal.replace("actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0", "actions/download-artifact@v4"), /isn't pinned by a full commit sha/);
+  refusesEn(enReal.replace("      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n        with:\n          fetch-depth: 0\n          persist-credentials: false\n", "      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n        with:\n          fetch-depth: 0\n"), /job build: 1 checkouts, 0 with persist-credentials: false/);
+  refusesEn(enProd("(cd web/cocalc-entry-worker && npm ci --ignore-scripts)", "(cd web/cocalc-entry-worker && npm ci)"), /npm other than npm ci --ignore-scripts/);
+  refusesEn(enOnce("        run: bash web/cloud/deploy/cocalc-entry.sh smoke dev\n", "        run: bash web/cloud/deploy/cocalc-entry.sh smoke ${{ inputs.target }}\n"), /an event or input expression in a run: script/);
+});
+test("the entry Worker's deploy: no optional gate (continue-on-error, a step's if:), a queue that keeps pending runs, no tool cache, the build's commit checked", () => {
+  // (continue-on-error on the evidence step, the dev smoke step, a job: each refused, whatever its value)
+  refusesEn(enOnce("      - name: this commit's own dev run of this workflow succeeded\n", "      - name: this commit's own dev run of this workflow succeeded\n        continue-on-error: true\n"), /continue-on-error/);
+  refusesEn(enOnce("      - name: smoke (a project origin, another name, a POST)\n        run: bash web/cloud/deploy/cocalc-entry.sh smoke dev\n", "      - name: smoke (a project origin, another name, a POST)\n        continue-on-error: true\n        run: bash web/cloud/deploy/cocalc-entry.sh smoke dev\n"), /continue-on-error/);
+  refusesEn(enOnce("    timeout-minutes: 5\n", "    timeout-minutes: 5\n    continue-on-error: ${{ true }}\n"), /continue-on-error/);
+  refusesEn(enOnce("        run: bash web/cloud/deploy/cocalc-entry.sh smoke dev\n", "        if: false\n        run: bash web/cloud/deploy/cocalc-entry.sh smoke dev\n"), /a step's if:/);
+  refusesEn(enOnce("  queue: max\n", ""), /concurrency isn't group cloud-entry/);
+  refusesEn(enOnce("          no-cache: true\n", ""), /setup-bun without no-cache: true/);
+  refusesEn(enOnce('          jq -e --arg s "$GITHUB_SHA" \'.core == $s\' web/dist-cocalc/version.json\n', ""), /job build doesn't check the entry's version\.json/);
+});
+
+// ---- workflow-checker hardening (secrets-context references): checkEntry and cliProblems both refuse each fixture
+import { entryCredentialProblems, checkEntryScript, SECRETS_REF, GITHUB_TOKEN_REF } from "./check-workflow.mjs";
+const enReader = (over) => (f) => (f in over ? over[f] : readRepo(f));
+// (both checkers, each with its own reason: checkEntry's list, and the CLI's under cloud-entry.yml:)
+const refusesBoth = (text, re, file = ".github/workflows/cloud-entry.yml", prefix = "cloud-entry.yml") => {
+  if (file === ".github/workflows/cloud-entry.yml") refusesEn(text, re);
+  const p = cliProblems(enReader({ [file]: text }));
+  assert.ok(p.some((x) => x.startsWith(`${prefix}: `) && re.test(x)), `cliProblems ${re}: ${JSON.stringify(p)}`);
+};
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const SECRETS_RE = new RegExp(esc(SECRETS_REF));
+const TOKEN_RE = new RegExp(esc(GITHUB_TOKEN_REF));
+// (the fixtures, made from the real text: a line inserted in job `name`, at a place found in that job's own lines)
+const enLines = enReal.split("\n");
+const jobRange = (name) => {
+  const a = enLines.indexOf(`  ${name}:`);
+  let b = a + 1;
+  while (b < enLines.length && !/^ {2}\S/.test(enLines[b])) b++;
+  return [a, b];
+};
+const insertAt = (i, add) => [...enLines.slice(0, i), ...add, ...enLines.slice(i)].join("\n");
+const SETUP_NODE = enLines.find((l) => /^ {6}- uses: actions\/setup-node@/.test(l));
+const placeIn = (name, where, value) => {
+  const [a, b] = jobRange(name);
+  const find = (re) => { for (let i = a; i < b; i++) if (re.test(enLines[i])) return i; return -1; };
+  if (where === "job env") return insertAt(find(/^ {4}timeout-minutes:/) + 1, ["    env:", `      X: ${value}`]);
+  if (where === "step env") {
+    const e = find(/^ {8}env:$/);
+    if (e >= 0) return insertAt(e + 1, [`          X: ${value}`]);
+    return insertAt(find(/^ {8}run:/), ["        env:", `          X: ${value}`]);
+  }
+  const w = find(/^ {8}with:$/);
+  if (w >= 0) return insertAt(w + 1, [`          x: ${value}`]);
+  // (a job with no action step: one added, its with: holding the value)
+  return insertAt(find(/^ {4}steps:$/) + 1, [SETUP_NODE, "        with:", `          node-version: ${value}`]);
+};
+test("workflow-checker hardening (secrets-context references): the real workflow and script are clean in both checkers", () => {
+  assert.deepEqual(entryCredentialProblems(enReal), []);
+  assert.deepEqual(checkEntryScript(readRepo("web/cloud/deploy/cocalc-entry.sh")), []);
+  assert.deepEqual(cliProblems(enReader({})), []);
+});
+for (const name of ["deploy-dev", "deploy-prod", "build", "evidence"]) {
+  for (const where of ["step env", "with: of a uses: step", "job env"]) {
+    test(`workflow-checker hardening (secrets-context references): a whole-context secrets reference in a ${where} of job ${name} is refused by checkEntry and cliProblems`, () => {
+      const t = placeIn(name, where, "${{ toJSON(secrets) }}");
+      assert.ok(t.includes("toJSON(secrets)") && t !== enReal);
+      refusesBoth(t, SECRETS_RE);
+    });
+  }
+}
+test("workflow-checker hardening (secrets-context references): other forms of a secrets reference are refused by both checkers", () => {
+  const forms = [
+    "${{ secrets[format('CF_{0}_WORKER_TOKEN', 'DEV')] }}",
+    "${{ format('{0}', secrets) }}",
+    "${{ SECRETS.CF_DEV_WORKER_TOKEN }}",
+    "${{ secrets.CF_PROD_WORKER_TOKEN }}",
+    "${{ secrets.GITHUB_TOKEN }}",
+    "${{ fromJSON(toJSON(secrets)).CF_DEV_WORKER_TOKEN }}",
+  ];
+  for (const f of forms) for (const name of ["deploy-dev", "build"]) refusesBoth(placeIn(name, "step env", f), SECRETS_RE);
+  // (an expression over two lines, and one in a run: script's comment line)
+  refusesBoth(placeIn("build", "step env", "\"${{ toJSON(\n            secrets) }}\""), SECRETS_RE);
+  refusesBoth(enOnce("          set -eo pipefail\n", "          set -eo pipefail\n          # ${{ toJSON(secrets) }}\n"), SECRETS_RE);
+  // (outside an expression: secrets: inherit)
+  refusesBoth(placeIn("evidence", "job env", "x\n    secrets: inherit"), SECRETS_RE);
+  // (a reviewed token line in a step other than the reviewed preflight and deploy)
+  refusesBoth(enOnce("        run: bash web/cloud/deploy/cocalc-entry.sh smoke dev\n", "        env:\n          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}\n        run: bash web/cloud/deploy/cocalc-entry.sh smoke dev\n"), SECRETS_RE);
+  // (the reviewed deploy step with one more env entry)
+  refusesBoth(enOnce("          NO_COLOR: \"1\"\n        run: bash web/cloud/deploy/cocalc-entry.sh deploy dev\n", "          NO_COLOR: \"1\"\n          EXTRA: \"1\"\n        run: bash web/cloud/deploy/cocalc-entry.sh deploy dev\n"), SECRETS_RE);
+  // (an expression left open, and a YAML escape)
+  refusesBoth(placeIn("build", "step env", "\"${{ vars.X\""), /an expression with no closing \}\} on its own line/);
+  refusesBoth(placeIn("build", "step env", "\"\\x41\""), /a YAML escape or an escaped line break/);
+});
+test("workflow-checker hardening (secrets-context references): the workflow's token anywhere but the evidence job's GH_TOKEN is refused by both checkers", () => {
+  for (const f of ["${{ github.token }}", "${{ github['token'] }}", "${{ toJSON(github) }}", "${{ GITHUB.TOKEN }}"]) for (const name of ["deploy-dev", "deploy-prod", "build", "evidence"]) refusesBoth(placeIn(name, "step env", f), TOKEN_RE);
+  refusesBoth(enOnce("          GH_TOKEN: ${{ github.token }}\n", "          GITHUB_TOKEN: ${{ github.token }}\n"), TOKEN_RE);
+  refusesBoth(enOnce("          GH_TOKEN: ${{ github.token }}\n", "          GH_TOKEN: ${{ github.token }}\n          GH2: ${{ github.token }}\n"), TOKEN_RE);
+});
+test("workflow-checker hardening (secrets-context references): a credential toward a runner file, or an artifact upload outside build, is refused by both checkers", () => {
+  const runs = [
+    'echo "T=$CLOUDFLARE_API_TOKEN" >> "$GITHUB_ENV"',
+    'echo "t=$GH_TOKEN" >> "$GITHUB_OUTPUT"',
+    'echo ok >> "$GITHUB_STEP_SUMMARY"',
+  ];
+  for (const r of runs) for (const name of ["deploy-dev", "deploy-prod", "evidence"]) {
+    const [a] = jobRange(name);
+    const s = enLines.indexOf("    steps:", a);
+    refusesBoth(insertAt(s + 1, ["      - name: x", `        run: ${r}`]), /runner file/);
+  }
+  // (an upload in a deploy job, and the build's upload widened)
+  const [a] = jobRange("deploy-dev");
+  const up = enLines.find((l) => /actions\/upload-artifact@/.test(l));
+  refusesBoth(insertAt(enLines.indexOf("    steps:", a) + 1, [up, "        with:", "          name: x", "          path: ."]), /an artifact upload outside job build/);
+  refusesBoth(enOnce("          path: web/dist-cocalc\n          retention-days", "          path: .\n          retention-days"), /isn't uploaded exactly once, by job build, from exactly web\/dist-cocalc/);
+  // (a deploy job's extra step, job outputs, a custom shell; a workflow env:)
+  refusesBoth(enProd("        run: (cd web/cocalc-entry-worker && npm ci --ignore-scripts)\n", "        run: (cd web/cocalc-entry-worker && npm ci --ignore-scripts)\n      - run: env | sort\n"), /run: steps aren't exactly/);
+  refusesBoth(enOnce("    environment: dev\n", "    environment: dev\n    outputs:\n      x: y\n"), /job deploy-dev, which holds a credential, has outputs:/);
+  refusesBoth(enOnce("        run: bash web/cloud/deploy/cocalc-entry.sh smoke prod\n", "        shell: bash\n        run: bash web/cloud/deploy/cocalc-entry.sh smoke prod\n"), /job deploy-prod, which holds a credential, has shell:/);
+  refusesBoth(enOnce("\npermissions: {}\n", "\nenv:\n  X: y\npermissions: {}\n"), /top-level keys aren't exactly/);
+  // (the script: a runner file, or tracing)
+  const sh = readRepo("web/cloud/deploy/cocalc-entry.sh");
+  refusesBoth(sh.replace("set -uo pipefail\n", "set -uo pipefail\nset -x\n"), /traces its commands/, "web/cloud/deploy/cocalc-entry.sh", "cocalc-entry.sh");
+  refusesBoth(sh.replace("set -uo pipefail\n", 'set -uo pipefail\necho "t=1" >> "$GITHUB_OUTPUT"\n'), /names a runner file/, "web/cloud/deploy/cocalc-entry.sh", "cocalc-entry.sh");
+});
+
+// ---- workflow-checker hardening (line breaks, quoted and flow keys, tracing): checkEntry and cliProblems both refuse
+// each fixture, made from the real text
+const LINE_BREAK_RE = /a line break other than \\n/;
+const BACKSLASH_BREAK_RE = /a backslash directly before a line break/;
+const PLAIN_RE = /which holds a credential, has a line that isn't a plain key: value/;
+const SCRIPT = "web/cloud/deploy/cocalc-entry.sh";
+const enSh = readRepo(SCRIPT);
+const refusesSh = (src, re) => {
+  assert.ok(checkEntryScript(src).some((x) => re.test(x)), `${re}: ${JSON.stringify(checkEntryScript(src))}`);
+  refusesBoth(src, re, SCRIPT, "cocalc-entry.sh");
+};
+// (a reviewed line of the real text, its value continued onto the next line across `br`)
+const SMOKE_DEV = "        run: bash web/cloud/deploy/cocalc-entry.sh smoke dev\n";
+const continued = (br, backslash = true) => enOnce(SMOKE_DEV, `        run: "bash web/cloud/deploy/cocalc-entry.sh smoke dev${backslash ? "\\" : ""}${br}          "\n`);
+test("workflow-checker hardening (line breaks): the real workflow and script pass the new rules", () => {
+  assert.deepEqual(entryCredentialProblems(enReal), []);
+  assert.deepEqual(checkEntry(enReal), []);
+  assert.deepEqual(checkEntryScript(enSh), []);
+});
+test("workflow-checker hardening (line breaks): a scalar continued across a carriage return is refused", () => {
+  for (const br of ["\r\n", "\r"]) {
+    refusesBoth(continued(br), LINE_BREAK_RE);
+    refusesBoth(continued(br), BACKSLASH_BREAK_RE);
+  }
+});
+test("workflow-checker hardening (line breaks): a scalar continued across U+0085, U+2028 or U+2029 is refused", () => {
+  for (const br of ["\u0085", "\u2028", "\u2029"]) {
+    refusesBoth(continued(br), LINE_BREAK_RE);
+    refusesBoth(continued(br), BACKSLASH_BREAK_RE);
+    refusesBoth(continued(br, false), LINE_BREAK_RE);
+  }
+});
+test("workflow-checker hardening (line breaks): the whole workflow with CRLF line ends is refused", () => {
+  refusesBoth(enReal.replace(/\n/g, "\r\n"), LINE_BREAK_RE);
+});
+test("workflow-checker hardening (line breaks): a backslash directly before a line break is refused", () => {
+  refusesBoth(continued("\n"), BACKSLASH_BREAK_RE);
+});
+test("workflow-checker hardening (quoted and flow keys): a quoted key in a credential job is refused", () => {
+  refusesBoth(enOnce(SMOKE_DEV, SMOKE_DEV.replace("run:", '"run":')), PLAIN_RE);
+  refusesBoth(enOnce("        env:\n          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_WORKER_TOKEN }}\n          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n          DEPLOY", "        'env':\n          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_WORKER_TOKEN }}\n          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n          DEPLOY"), PLAIN_RE);
+  refusesBoth(enOnce("          SHA: ${{ github.sha }}\n", '          SHA: ${{ github.sha }}\n          "X": y\n'), PLAIN_RE);
+  // (a job's own key quoted under jobs:)
+  refusesBoth(enOnce("\n  deploy-dev:\n", '\n  "deploy-dev":\n'), /a key under jobs: that isn't a bare job name/);
+});
+test("workflow-checker hardening (quoted and flow keys): a flow mapping or sequence in a credential job is refused", () => {
+  refusesBoth(enOnce("      - name: smoke (a project origin, another name, a POST)\n" + SMOKE_DEV, "      - {name: smoke, run: bash web/cloud/deploy/cocalc-entry.sh smoke dev}\n"), PLAIN_RE);
+  refusesBoth(enOnce("          SHA: ${{ github.sha }}\n", "          SHA: ${{ github.sha }}\n          X: [a, b]\n"), PLAIN_RE);
+  refusesBoth(enOnce("    needs: build\n", "    needs: [build]\n"), PLAIN_RE);
+  refusesBoth(enProd("        with:\n          persist-credentials: false\n", "        with: {persist-credentials: false}\n"), PLAIN_RE);
+});
+test("workflow-checker hardening (quoted and flow keys): anchors, aliases, tags, explicit keys and multi-line scalars in a credential job are refused", () => {
+  refusesBoth(enOnce("    environment: dev\n", "    environment: &e dev\n"), PLAIN_RE);
+  refusesBoth(enOnce("    environment: dev\n", "    environment: dev\n    x: *e\n"), PLAIN_RE);
+  refusesBoth(enOnce("    environment: dev\n", "    environment: !!str dev\n"), PLAIN_RE);
+  refusesBoth(enOnce("    environment: dev\n", "    environment: dev\n    ? x\n    : y\n"), PLAIN_RE);
+  refusesBoth(enOnce(SMOKE_DEV, "        run: >\n          bash web/cloud/deploy/cocalc-entry.sh smoke dev\n"), PLAIN_RE);
+  refusesBoth(enOnce(SMOKE_DEV, "        run: bash web/cloud/deploy/cocalc-entry.sh\n          smoke dev\n"), PLAIN_RE);
+  refusesBoth(enOnce(SMOKE_DEV, '        run: "bash web/cloud/deploy/cocalc-entry.sh\n          smoke dev"\n'), PLAIN_RE);
+  refusesBoth(enOnce(SMOKE_DEV, SMOKE_DEV.replace("run:", "run :")), PLAIN_RE);
+});
+test("workflow-checker hardening (tracing): a deploy job naming RUNNER_TEMP is refused", () => {
+  refusesBoth(enProd("        run: (cd web/cocalc-entry-worker && npm ci --ignore-scripts)\n", '        run: (cd web/cocalc-entry-worker && npm ci --ignore-scripts) > "$RUNNER_TEMP/npm.log"\n'), /names a runner file \(RUNNER_TEMP\)/);
+});
+// (RUNNER_TEMP in each credential job, the evidence job included: a line of its own run: | script, or its first one-line
+// run: writing a log there; made from the real text, the job's own lines)
+for (const name of ["deploy-dev", "deploy-prod", "evidence"]) {
+  test(`workflow-checker hardening (tracing): RUNNER_TEMP in job ${name} is refused by checkEntry and cliProblems`, () => {
+    const [a, b] = jobRange(name);
+    let t;
+    const one = enLines.findIndex((l, i) => i > a && i < b && /^ {8}run: [^|]/.test(l));
+    if (one >= 0) t = enLines.map((l, i) => (i === one ? `${l} > "$RUNNER_TEMP/x.log"` : l)).join("\n");
+    else {
+      const block = enLines.findIndex((l, i) => i > a && i < b && l === "        run: |");
+      assert.ok(block > a);
+      t = insertAt(block + 2, ['          ls "$RUNNER_TEMP"']);
+    }
+    // (the job named it nowhere before, and does now: one line changed or added, inside the job)
+    assert.ok(!/RUNNER_TEMP/.test(enLines.slice(a, b).join("\n")) && /RUNNER_TEMP/.test(t.split("\n").slice(a, b + 1).join("\n")));
+    refusesBoth(t, new RegExp(`job ${name}, which holds a credential, names a runner file \\(RUNNER_TEMP\\)`));
+  });
+}
+test("workflow-checker hardening (tracing): the script tracing in any spelling, or naming RUNNER_TEMP, is refused", () => {
+  const at = "set -uo pipefail\n";
+  assert.equal(enSh.split(at).length, 2);
+  const traced = [
+    "set -e -x", "set -ex", "set -xe", "set -uxo pipefail", "set -o xtrace", "set -o x'trace'", "set -$'x'", "set -${T:-x}", "set $T",
+    "builtin set -x", 'eval "set -x"', "'set' -x", "set -e \\\n  -x", "shopt -so xtrace",
+    "bash -x \"$0\" \"$@\"", "sh -x \"$0\"", "/bin/bash -ex \"$0\"", "bash -$'x' \"$0\"",
+    "export SHELLOPTS", "BASH_XTRACEFD=2", "exec {BASH_XTRACEFD}>&2",
+  ];
+  for (const t of traced) refusesSh(enSh.replace(at, () => `${at}${t}\n`), /traces its commands/);
+  refusesSh(enSh.replace("#!/bin/bash\n", "#!/bin/bash -x\n"), /traces its commands/);
+  refusesSh(enSh.replace(at, () => `${at}cd "$RUNNER_TEMP"\n`), /names a runner file/);
+});
+
+// ---- workflow-checker hardening (evidence step pinned, deploy inputs pinned, document markers): checkEntry and
+// cliProblems both refuse each fixture, made from the real text
+import { GITHUB_TOKEN_ONCE, EVIDENCE_STEPS_REF, DEPLOY_WITH_REF, DOC_MARKER_REF } from "./check-workflow.mjs";
+const ONCE_RE = new RegExp(esc(GITHUB_TOKEN_ONCE));
+const EV_STEPS_RE = new RegExp(esc(EVIDENCE_STEPS_REF));
+const WITH_RE = new RegExp(esc(DEPLOY_WITH_REF));
+const MARKER_RE = new RegExp(esc(DOC_MARKER_REF));
+const GH_LINE = "          GH_TOKEN: ${{ github.token }}";
+// (the evidence job's one step in the real text: its "- " line to the job's last non-blank line)
+const evStep = (() => {
+  const [a, b] = jobRange("evidence");
+  const s = enLines.findIndex((l, i) => i > a && i < b && /^ {6}- /.test(l));
+  let e = b;
+  while (!enLines[e - 1].trim()) e--;
+  assert.ok(s > a && enLines.slice(s, e).includes(GH_LINE));
+  return [s, e];
+})();
+const refusesAll = (t, res) => { for (const re of res) refusesBoth(t, re); };
+test("workflow-checker hardening (evidence step pinned): the real workflow names the token once, in its one evidence step", () => {
+  assert.equal(enLines.filter((l) => /GH_TOKEN|github\s*\.\s*token|GITHUB_TOKEN/i.test(l)).length, 1);
+  assert.deepEqual(entryCredentialProblems(enReal), []);
+  assert.deepEqual(cliProblems(enReader({})), []);
+});
+test("workflow-checker hardening (evidence step pinned): an extra evidence step holding the token is refused by both checkers", () => {
+  const [, e] = evStep;
+  for (const at of [evStep[0], e]) {
+    const t = insertAt(at, ["      - name: the runs", "        env:", GH_LINE, "        run: gh api user"]);
+    refusesAll(t, [TOKEN_RE, ONCE_RE, EV_STEPS_RE]);
+  }
+  // (the token moved out of the reviewed step into another: still once, but not in the reviewed step)
+  const moved = [...enLines.slice(0, e).filter((l) => l !== GH_LINE), "      - name: the runs", "        env:", GH_LINE, "        run: gh api user", ...enLines.slice(e)].join("\n");
+  refusesAll(moved, [TOKEN_RE, EV_STEPS_RE]);
+  // (an extra step without the token, before or after the reviewed one)
+  for (const at of [evStep[0], e]) refusesBoth(insertAt(at, ["      - run: echo x"]), EV_STEPS_RE);
+});
+test("workflow-checker hardening (evidence step pinned): a duplicate GH_TOKEN line is refused by both checkers", () => {
+  refusesAll(enOnce(`${GH_LINE}\n`, `${GH_LINE}\n${GH_LINE}\n`), [TOKEN_RE, ONCE_RE, EV_STEPS_RE]);
+  // (one more line naming it, a comment included)
+  refusesBoth(enOnce("\npermissions: {}\n", "\n# GH_TOKEN\npermissions: {}\n"), ONCE_RE);
+});
+test("workflow-checker hardening (evidence step pinned): a duplicated evidence step is refused by both checkers", () => {
+  const [s, e] = evStep;
+  refusesAll(insertAt(e, enLines.slice(s, e)), [ONCE_RE, EV_STEPS_RE]);
+});
+// (a line of a deploy job, replaced exactly once in that job)
+const inDeploy = (name, from, to) => {
+  const [a, b] = jobRange(name);
+  const at = enLines.findIndex((l, i) => i > a && i < b && l === from);
+  assert.ok(at > a && enLines.slice(a, b).filter((l) => l === from).length === 1, `${name}: ${from}`);
+  return [...enLines.slice(0, at), ...to, ...enLines.slice(at + 1)].join("\n");
+};
+for (const name of ["deploy-dev", "deploy-prod"]) {
+  test(`workflow-checker hardening (deploy inputs pinned): job ${name}'s action inputs changed are refused by both checkers`, () => {
+    refusesBoth(inDeploy(name, "          path: web/dist-cocalc", ["          path: ."]), WITH_RE);
+    refusesBoth(inDeploy(name, "          name: cocalc-entry-${{ github.run_id }}", ["          name: cocalc-entry-other"]), WITH_RE);
+    refusesBoth(inDeploy(name, "          path: web/dist-cocalc", ["          path: web/dist-cocalc", "          merge-multiple: true"]), WITH_RE);
+    refusesBoth(inDeploy(name, '          node-version: "24.21.0"', ['          node-version: "22.0.0"']), WITH_RE);
+    refusesBoth(inDeploy(name, "          persist-credentials: false", ["          persist-credentials: false", "          repository: other/repo"]), WITH_RE);
+    // (the action named on a later line of the step, under a name)
+    const dl = enLines.find((l) => /^ {6}- uses: actions\/download-artifact@/.test(l));
+    refusesBoth(inDeploy(name, dl, ["      - name: the entry", dl.replace("      - ", "        ")]), WITH_RE);
+  });
+}
+test("workflow-checker hardening (document markers): YAML document markers and directives are refused by both checkers", () => {
+  refusesBoth(`%YAML 1.2\n---\n${enReal}`, MARKER_RE);
+  refusesBoth(`---\n${enReal}`, MARKER_RE);
+  refusesBoth(`${enReal}...\n`, MARKER_RE);
+  refusesBoth(`${enReal}---\nname: other\n`, MARKER_RE);
+  refusesBoth(`%TAG !e! tag:example.com,2026:\n---\n${enReal}`, MARKER_RE);
+  refusesBoth(enOnce("\npermissions: {}\n", "\n--- # x\npermissions: {}\n"), MARKER_RE);
 });

@@ -1090,6 +1090,10 @@ def _reshape_b(nargout, S, *args):
 def _sum_b(nargout, x, *args):
     if type(x) is Sparse:
         d = _dim_arg(x, args)
+        if not args and x.m == 0 and x.n == 0:
+            # (sum of a 0-by-0 matrix is the 1-by-1 0, as dense sum([]) is; down the first
+            # dimension it would be 1-by-0)
+            d = "all"
         if d is not None:
             return x if d not in (1, 2, "all") else sum_(x, d)
     return _SPARSE_OUT_FN["sum"](nargout, x, *args)

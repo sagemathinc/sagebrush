@@ -5,3 +5,10 @@ version = 4
 [[package]]
 name = "sagebrush-kernels"
 version = "0.1.0"
+dependencies = [
+ "sagebrush-kernels-pocketfft",
+]
+
+[[package]]
+name = "sagebrush-kernels-pocketfft"
+version = "0.1.0"
