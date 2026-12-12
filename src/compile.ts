@@ -421,7 +421,11 @@ export function execModule(source: string, filename: string, name: string, isPac
     throw e;
   }
   libraryModuleRan(m, libRelPath(filename));
-  return m;
+  // (the module the import gives is what sys.modules holds once the code has run, as CPython's _load_unlocked: a
+  // module that replaced its own entry, the lazy-module idiom, is imported as its replacement)
+  // (under the key it was registered as: the library's own modules are registered under their private name first)
+  const now = R.sysModules.$m.get(keys[0]);
+  return now !== undefined && now !== null ? now : m;
 }
 
 // %autoreload's check of a module's classes (lib/_pyjs_magic.py): JSON of
