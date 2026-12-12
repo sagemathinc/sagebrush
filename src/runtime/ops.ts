@@ -1747,7 +1747,8 @@ export function hashAny(x: any): number {
     case "boolean":
       return x ? 1 : 0;
   }
-  if (x === null) return 0x5f5e1;
+  // (None's hash: CPython 3.12+'s constant 0xFCA86420, as tuples and sets of None mix it)
+  if (x === null) return 0xfca86420;
   if (x instanceof FloatBox) return hashFloat(x.v);
   if (Array.isArray(x) && (x as any).$cls === undefined) {
     if ((x as any).$t !== true) raise(T.TypeError, "unhashable type: 'list'");
@@ -1995,17 +1996,38 @@ export function dictIter(d: PyDict, kind: number): DictIter {
 export class SetIter {
   it: Iterator<any>;
   size: number;
+  m: any;
+  done = false;
+  pos = 0;
   constructor(public d: PyDict) {
+    this.m = d.$m;
     this.it = d.$m.keys();
     this.size = d.$m.size;
   }
   $next(): any {
+    // (an exhausted iterator stays so, whatever the set does after, as CPython's; the set's table replaced (an
+    // in-place intersection) counts as its size having changed unless the size is the same)
+    if (this.done) return DONE;
+    if (this.d.$m !== this.m) {
+      // (the same position in the new table, as CPython's si_pos after set_swap_bodies: the entries before it, as many
+      // as were yielded, skipped)
+      this.m = this.d.$m;
+      if (this.m.size === this.size) {
+        this.it = this.m.keys();
+        for (let j = 0; j < this.pos; j++) this.it.next();
+      }
+    }
     if (this.d.$m.size !== this.size) {
       this.size = -1;
       raise(T.RuntimeError, "Set changed size during iteration");
     }
     const r = this.it.next();
-    return r.done ? DONE : dictKeyOf(this.d, r.value);
+    if (r.done) {
+      this.done = true;
+      return DONE;
+    }
+    this.pos++;
+    return dictKeyOf(this.d, r.value);
   }
 }
 // reversed() of a dict or its views: from the last entry back, as CPython's;
@@ -2122,7 +2144,11 @@ export class GenIter {
   constructor(public g: Generator) {}
   $next(): any {
     const r = genStep(this.g, false, null);
-    return r.done ? DONE : r.value;
+    if (!r.done) return r.value;
+    // (a return value kept as the StopIteration a wrapper (enumerate, zip, map) passes on, as CPython's: yield from
+    // enumerate(g()) gets g's return value; none, a fall-through's, clears what a loop inside the generator left)
+    lastStop.e = r.value !== undefined && r.value !== null ? stopIteration(r.value) : null;
+    return DONE;
   }
 }
 
@@ -2264,16 +2290,55 @@ export class ProtoIter {
     }
   }
 }
+// (CPython's seqiter: the index advanced only past an item it got, so an error is raised again at the same index;
+// an IndexError or StopIteration ends it for good)
 export class GetitemIter {
   i = 0;
+  done = false;
   constructor(public o: any, public gi: any) {}
   $next(): any {
+    if (this.done) return DONE;
+    let v: any;
     try {
-      return this.gi(this.o, this.i++);
+      v = this.gi(this.o, this.i);
     } catch (e: any) {
-      if (isExc(e, T.IndexError) || isExc(e, T.StopIteration)) return DONE;
+      if (isExc(e, T.IndexError) || isExc(e, T.StopIteration)) {
+        this.done = true;
+        return DONE;
+      }
       throw e;
     }
+    this.i++;
+    return v;
+  }
+}
+// (an object of a builtin iterator type (zip, map, enumerate...) as a Python subclass's instance: its own __next__
+// used when the subclass overrides it, as CPython's slot does; the native iterator itself otherwise)
+function builtinBase(t: any): any {
+  for (const c of t.$mro) if (c.$heap !== true) return c;
+  return t;
+}
+const sameSlot = (a: any, b: any) => a === b || (b != null && a !== undefined && a === b.$selfChecked);
+function nativeNext(it: any): any {
+  const t = typeOf(it);
+  if (t === undefined || (t as any).$heap !== true || it instanceof SlotIter) return it;
+  return new SlotIter(it);
+}
+// (a builtin iterator's subclass instance, its class's __next__ looked up again whenever a class on its MRO changes, as
+// CPython's tp_iternext slot follows an assignment: the native step while it is the base's, else the override)
+export class SlotIter {
+  t: any = undefined;
+  ver = -1;
+  over: ProtoIter | null = null;
+  constructor(public it: any) {}
+  $next(): any {
+    const t: any = typeOf(this.it);
+    if (t !== this.t || t.$ver !== this.ver) {
+      this.t = t;
+      this.ver = t.$ver;
+      this.over = sameSlot(lookupType(t, "__next__"), lookupType(builtinBase(t), "__next__")) ? null : new ProtoIter(this.it);
+    }
+    return this.over === null ? this.it.$next() : this.over.$next();
   }
 }
 function isExc(e: any, cls: PyType): boolean {
@@ -2291,7 +2356,11 @@ export function iterOrNull(x: any): any {
   if (typeof x === "string") return new StrIter(x);
   const isObj = x !== null && typeof x === "object";
   if (isObj) {
-    if (typeof x.$next === "function") return x;
+    // (a subclass's own __iter__ called below, as CPython's; its own __next__ through ProtoIter)
+    if (typeof x.$next === "function") {
+      const t = typeOf(x);
+      if (t === undefined || (t as any).$heap !== true || sameSlot(lookupType(t, "__iter__"), lookupType(builtinBase(t), "__iter__"))) return nativeNext(x);
+    }
     if (x instanceof PyDict && x.$cls === T.dict) return new DictIter(x);
     if (x instanceof PySet && (x.$cls === T.set || x.$cls === T.frozenset)) return new SetIter(x.$d);
     if (x instanceof PyBytes) return new BytesIter(x);
@@ -2303,7 +2372,7 @@ export function iterOrNull(x: any): any {
     const f = special(x, "__iter__");
     if (f !== undefined) {
       const it = f(x);
-      if (it !== null && typeof it === "object" && typeof it.$next === "function") return it;
+      if (it !== null && typeof it === "object" && typeof it.$next === "function") return nativeNext(it);
       if (isGen(it)) return new GenIter(it);
       return new ProtoIter(it);
     }
@@ -2316,6 +2385,7 @@ const unpackIter = (x: any) => iterOrNull(x) ?? raise(T.TypeError, `cannot unpac
 
 export function next(it: any, dflt?: any): any {
   if (it !== null && typeof it === "object" && typeof it.$next === "function") {
+    it = nativeNext(it);
     lastStop.e = null;
     const v = it.$next();
     if (v !== DONE) return v;
@@ -2447,6 +2517,55 @@ export function newSet(items?: any, frozen = false): PySet {
 export function setAdd(s: PySet, v: any) {
   dictSet(s.$d, v, true);
 }
+// (each stored member of `from` added to `into` with its stored hash, never hashed again, an equal member already in
+// `into` kept, as CPython's set_merge)
+export function setMergeInto(into: PySet, from: PySet): void {
+  const fd = from.$d, td = into.$d;
+  if (fd.$buckets === null && td.$buckets === null) {
+    const tm = td.$m, fo = fd.$orig;
+    for (const k of fd.$m.keys()) {
+      if (tm.has(k)) continue;
+      tm.set(k, true);
+      const o = fo?.get(k);
+      if (o !== undefined) (td.$orig ??= new Map()).set(k, o);
+      if (typeof k === "number" || typeof k === "bigint") {
+        td.$hasNum = true;
+        td.$nidx = null;
+      }
+    }
+    return;
+  }
+  for (const mk of [...fd.$m.keys()]) {
+    if (mk !== null && typeof mk === "object") dictSet(td, mk.k, true, mk.h);
+    else dictSet(td, dictKeyOf(fd, mk), true);
+  }
+}
+export function setCopy(s: PySet, frozen = s.$frozen): PySet {
+  const r = new PySet();
+  r.$frozen = frozen;
+  setMergeInto(r, s);
+  return r;
+}
+// (the stored members of s, each with its stored hash where it has one: [key, hash | undefined])
+export function setEntries(s: PySet): [any, number | undefined][] {
+  const out: [any, number | undefined][] = [];
+  for (const mk of s.$d.$m.keys()) out.push(mk !== null && typeof mk === "object" ? [mk.k, mk.h] : [dictKeyOf(s.$d, mk), undefined]);
+  return out;
+}
+// (a's contents replaced by r's, a's own table object swapped in place, as CPython's set_swap_bodies: an iterator over
+// a sees the change)
+export function setReplace(a: PySet, r: PySet): void {
+  // (the same members, the very same objects: the table kept, so an iterator over a goes on where it was, as over
+  // CPython's swapped table of the same layout (an intersection with an equal set, |= set()); here a table's order
+  // is its insertion order, which a rebuilt one would not keep)
+  if (sameMembers(a, r)) return;
+  const d = a.$d, n = r.$d;
+  d.$m = n.$m;
+  d.$orig = n.$orig;
+  d.$buckets = n.$buckets;
+  d.$nidx = n.$nidx;
+  d.$hasNum = n.$hasNum;
+}
 export function setItems(s: PySet): any[] {
   const out: any[] = [];
   for (const k of s.$d.$m.keys()) out.push(dictKeyOf(s.$d, k));
@@ -2463,7 +2582,8 @@ export function setSubset(a: PySet, b: PySet): boolean {
     for (const k of a.$d.$m.keys()) if (!bm.has(k)) return false;
     return true;
   }
-  return setItems(a).every((v) => dictGet(b.$d, v) !== undefined);
+  // (a's stored members with their stored hashes, never hashed again, as CPython's set_issubset)
+  return setEntries(a).every(([k, h]) => dictGet(b.$d, k, h) !== undefined);
 }
 
 export function setOp(a: PySet, b: PySet, op: string): PySet {
@@ -2487,8 +2607,9 @@ export function setOp(a: PySet, b: PySet, op: string): PySet {
       for (const k of am.keys()) add(k, ao);
       for (const k of bm.keys()) if (!am.has(k)) add(k, bo);
     } else if (op === "and") {
-      const aSmall = am.size <= bm.size;
-      const [x, y, xo] = aSmall ? [am, bm, ao] : [bm, am, bo];
+      // (the second set iterated unless it is the larger, its member kept, as CPython's set_intersection)
+      const bIter = bm.size <= am.size;
+      const [x, y, xo] = bIter ? [bm, am, bo] : [am, bm, ao];
       for (const k of x.keys()) if (y.has(k)) add(k, xo);
     } else if (op === "sub") {
       for (const k of am.keys()) if (!bm.has(k)) add(k, ao);
@@ -2499,21 +2620,33 @@ export function setOp(a: PySet, b: PySet, op: string): PySet {
     r.$d.$orig = ro;
     return r;
   }
+  // (stored members with their stored hashes, never hashed again; which set is iterated, and so whose equal member is
+  // kept and whose __eq__ is asked, as CPython's set_intersection, set_difference and set_symmetric_difference)
+  const sizeA = a.$d.$m.size, sizeB = b.$d.$m.size;
   if (op === "or") {
-    for (const v of setItems(a)) setAdd(r, v);
-    for (const v of setItems(b)) setAdd(r, v);
+    setMergeInto(r, a);
+    setMergeInto(r, b);
   } else if (op === "and") {
-    for (const v of setItems(a)) if (dictGet(b.$d, v) !== undefined) setAdd(r, v);
+    const [x, y] = sizeB <= sizeA ? [b, a] : [a, b];
+    for (const [k, h] of setEntries(x)) if (dictGet(y.$d, k, h) !== undefined) dictSet(r.$d, k, true, h);
   } else if (op === "sub") {
-    for (const v of setItems(a)) if (dictGet(b.$d, v) === undefined) setAdd(r, v);
+    if (sizeA >> 2 > sizeB) {
+      setMergeInto(r, a);
+      for (const [k, h] of setEntries(b)) dictDelete(r.$d, k, h);
+    } else for (const [k, h] of setEntries(a)) if (dictGet(b.$d, k, h) === undefined) dictSet(r.$d, k, true, h);
+  } else if (op === "ixor") {
+    // (set_symmetric_difference_update: b's members looked up among a's, a's stored member asked)
+    setMergeInto(r, a);
+    for (const [k, h] of setEntries(b)) if (!dictDelete(r.$d, k, h)) dictSet(r.$d, k, true, h);
   } else {
-    for (const v of setItems(a)) if (dictGet(b.$d, v) === undefined) setAdd(r, v);
-    for (const v of setItems(b)) if (dictGet(a.$d, v) === undefined) setAdd(r, v);
+    // (set_symmetric_difference: a copy of b, then a's members looked up among b's, b's stored member asked)
+    setMergeInto(r, b);
+    for (const [k, h] of setEntries(a)) if (!dictDelete(r.$d, k, h)) dictSet(r.$d, k, true, h);
   }
   return r;
 }
 export function setInplace(a: PySet, b: PySet, op: string): PySet {
-  a.$d = setOp(a, b, op).$d;
+  setReplace(a, setOp(a, b, op === "xor" ? "ixor" : op));
   return a;
 }
 
@@ -3007,3 +3140,13 @@ export function arrDel(o: any[], k: any): void {
 
 // `str % args`, filled in by format.ts.
 export const strFormatOpHook: { f: (s: string, args: any) => string } = { f: () => "" };
+
+// (r's members the very objects of a's, as many: a set op that changed nothing)
+function sameMembers(a: PySet, r: PySet): boolean {
+  const am = a.$d.$m, rm = r.$d.$m;
+  if (am.size !== rm.size) return false;
+  const mine = new Set<any>();
+  for (const mk of am.keys()) mine.add(dictKeyOf(a.$d, mk));
+  for (const mk of rm.keys()) if (!mine.has(dictKeyOf(r.$d, mk))) return false;
+  return true;
+}

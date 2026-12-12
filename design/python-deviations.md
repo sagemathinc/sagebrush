@@ -81,3 +81,32 @@ size, Stop interrupting it.  A limit set with `sys.set_int_max_str_digits(n)` is
 | `int('1' * 4301)` | `ValueError` | the int |
 
 Pinned by `test/python-deviations.test.ts`.
+
+## A variable named `__classdict__` inside an inlined comprehension
+
+`__classdict__` is the name of a class body's implicit class-dictionary cell, and Sagebrush's compiler uses the same
+spelling, so a user variable of that name read from inside an inlined (list, set or dict) comprehension in a class
+body resolves to the user's binding.  Fixing it needs a compiler-level rename; user code essentially never names the
+variable.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `__classdict__ = {'x': 2}` then `class C:` with `x = 1` and `print([(lambda: __classdict__['x'])() for i in (0,)])` | `[1]` | `[2]` |
+| `__classdict__ = 1`, then in `f()`: `__classdict__ = 2` and `class C:` with `print([__classdict__ for i in (0,)])` | `[1]` | `[2]` |
+
+Ruling: December 10, 2026 (audit B1396 P1 #4 and #5; backlog issue #10760).  Pinned by `test/python-deviations.test.ts`.
+
+## Time is POSIX time, also under a leap-second zone
+
+`time` and `datetime` count POSIX seconds, which have no leap seconds, as the Python documentation assumes.  When a
+process starts with `TZ` naming a leap-second-aware zone (a `right/` zone, such as `TZ=right/UTC`), glibc's
+`gmtime` and `localtime` count the leap seconds in that zone's data, so CPython's own conversions there are shifted by
+the leap seconds since 1972 (27 by 2024).  Sagebrush's stay POSIX.
+
+| Input, with `TZ=right/UTC` | CPython | Sagebrush |
+|---|---|---|
+| `datetime.fromtimestamp(1730615400.25, timezone.utc)` | `2024-11-03 06:29:33.250000+00:00` | `2024-11-03 06:30:00.250000+00:00` |
+| `datetime.fromtimestamp(1730613600, ZoneInfo('America/New_York'))` | `01:59:33-04:00`, fold 0 | `01:00:00-05:00`, fold 1 |
+
+Ruling: December 10, 2026 (a property of the host's libc set-up, not of datetime's semantics).  Pinned by
+`test/python-deviations.test.ts`.

@@ -22,7 +22,7 @@ import { timsort } from "./listsort";
 import * as UC from "./unicodecs";
 import { admitHeap } from "./heap";
 import * as AC from "./argconv";
-import { repr, str, defaultRepr, dictRepr, setRepr, format, formatNative, formatSpecText, floatRepr, seqRepr, percentFormat, intDigits, admitDigits, parseDigits, strReprPrefix, bytesReprPrefix } from "./format";
+import { repr, str, defaultRepr, dictRepr, setRepr, format, formatConvert, formatNative, formatSpecText, floatRepr, seqRepr, percentFormat, intDigits, admitDigits, parseDigits, strReprPrefix, bytesReprPrefix } from "./format";
 
 // Store a builtin method (a JS function taking self first) in a type's dict.
 // (range: its positional counts, self included, when f's own parameter list doesn't say them)
@@ -2835,18 +2835,22 @@ S.$dict.set("maketrans", new PyStaticMethod(pyfn((...a: any[]) => {
   return d;
 }, "maketrans")));
 // (searched by the separator's payload; the separator itself, a str subclass's instance too, in the result, as CPython's)
-method(S, "partition", (s: string, sepArg: any) => {
-  const sep = needStr(sepArg);
+// (and, where the separator is not found, the receiver itself, a str subclass's instance too: self and the separator
+// reach these methods as they were passed, $keepArgs)
+method(S, "partition", (self: any, sepArg: any) => {
+  const s = needStr(self), sep = needStr(sepArg);
   if (sep === "") raise(T.ValueError, "empty separator");
   const i = SP.indexOf(s, sep, 0);
-  return i < 0 ? tuple([s, "", ""]) : tuple([s.slice(0, i), sepArg, s.slice(i + sep.length)]);
+  return i < 0 ? tuple([self, "", ""]) : tuple([s.slice(0, i), sepArg, s.slice(i + sep.length)]);
 });
-method(S, "rpartition", (s: string, sepArg: any) => {
-  const sep = needStr(sepArg);
+method(S, "rpartition", (self: any, sepArg: any) => {
+  const s = needStr(self), sep = needStr(sepArg);
   if (sep === "") raise(T.ValueError, "empty separator");
   const i = SP.lastIndexOf(s, sep, s.length);
-  return i < 0 ? tuple(["", "", s]) : tuple([s.slice(0, i), sepArg, s.slice(i + sep.length)]);
+  return i < 0 ? tuple(["", "", self]) : tuple([s.slice(0, i), sepArg, s.slice(i + sep.length)]);
 });
+// (the separator kept as it was passed, a str subclass's instance too, for a subclass's receiver as well)
+for (const name of ["partition", "rpartition"]) (S.$dict.get(name) as any).$keepArgs = true;
 // (a str argument only: astra3 A09)
 method(S, "removeprefix", (s: string, p: any) => ((p = AC.strArg("removeprefix", "argument", p)), s.startsWith(p) && SP.onBoundaries(s, 0, p.length) ? s.slice(p.length) : s));
 method(S, "removesuffix", (s: string, p: any) => ((p = AC.strArg("removesuffix", "argument", p)), p && s.endsWith(p) && SP.onBoundaries(s, s.length - p.length, p.length) ? s.slice(0, -p.length) : s));
@@ -2969,14 +2973,12 @@ export function strFormat(s: string, args: any[], kw: any): string | StrLayout {
         if (level > 0) raise(T.ValueError, "expected '}' before end of string");
         const m = /^([^!:]*)(?:!([rsa]))?(?::(.*))?$/s.exec(t.slice(i + 1, j - 1));
         if (m === null) raise(T.ValueError, "invalid format string");
-        let v = lookup(m[1]);
+        const v = formatConvert(lookup(m[1]), m[2] ?? null);
         let spec = m[3] ?? "";
         if (spec.includes("{")) {
           if (depth > 1) raise(T.ValueError, "Max string recursion exceeded");
           spec = expand(spec, depth + 1);
         }
-        if (m[2] === "r" || m[2] === "a") v = repr(v);
-        else if (m[2] === "s") v = str(v);
         // (a field's ends are seams: no lone surrogates joined)
         seams.push(r.length);
         const f = format(v, spec);
@@ -3371,7 +3373,7 @@ const viewTypes = ["dict_keys", "dict_values", "dict_items"].map((name, kind) =>
     };
     for (const [op, f] of [["__and__", "and"], ["__or__", "or"], ["__sub__", "sub"], ["__xor__", "xor"]] as const) {
       method(vt, op, (v: DictView, other: any) =>
-        f === "and" ? intersect(v, other) : f === "xor" && v.kind === 2 && other instanceof DictView && other.kind === 2 ? itemsXor(v, other) : O.setOp(O.newSet(O.dictIter(v.d, v.kind)), O.newSet(other), f));
+        f === "and" ? intersect(v, other) : f === "xor" && v.kind === 2 && other instanceof DictView && other.kind === 2 ? itemsXor(v, other) : O.setOp(O.newSet(O.dictIter(v.d, v.kind)), O.newSet(other), f === "xor" ? "ixor" : f));
       method(vt, "__r" + op.slice(2), (v: DictView, other: any) => reflected(v, other, f));
     }
     // (set-like comparisons, as CPython's dictview_richcompare: against a set, a frozenset or another keys or items
@@ -3517,28 +3519,124 @@ Object.defineProperty(O.PySet.prototype, "$cls", {
   },
 });
 const asSet = (x: any) => (x instanceof O.PySet ? x : O.newSet(x));
+// (CPython's setobject algorithms for the methods taking several operands: a set operand by its stored members (a
+// subclass's __iter__ unused) with their stored hashes; any other iterable item by item, each key hashed once, an
+// intersection or subset test stopping as soon as it knows, as CPython 3.14's)
+const isSetArg = (x: any) => x instanceof O.PySet;
+function setIntersect1(so: O.PySet, other: any): O.PySet {
+  const r = O.newSet(undefined, so.$frozen);
+  if (isSetArg(other)) return O.setOp(so, other, "and");
+  const n = so.$d.$m.size;
+  const it = O.iter(other);
+  for (let v = it.$next(), i = 1; v !== DONE; v = it.$next(), i++) {
+    if ((i & 1023) === 0) O.pollInterrupt();
+    const kh = dictKeyHash(so.$d, v);
+    if (dictGet(so.$d, v, kh) !== undefined) {
+      dictSet(r.$d, v, true, kh);
+      if (r.$d.$m.size === n) break;
+    }
+  }
+  return r;
+}
+// (so less other's members, in place, each removed as it is reached: CPython's set_difference_update_internal)
+function setDiscardAll(so: O.PySet, other: any): void {
+  if (other === so) return void dictClear(so.$d);
+  if (isSetArg(other)) {
+    // (an operand more than 8 times larger replaced by its intersection with so, as CPython's: so's members kept)
+    if (other.$d.$m.size >> 3 > so.$d.$m.size) other = O.setOp(so, other, "and");
+    for (const [k, h] of O.setEntries(other)) dictDelete(so.$d, k, h);
+    return;
+  }
+  const it = O.iter(other);
+  for (let v = it.$next(), i = 1; v !== DONE; v = it.$next(), i++) {
+    if ((i & 1023) === 0) O.pollInterrupt();
+    dictDelete(so.$d, v);
+  }
+}
+function setUnionInto(r: O.PySet, other: any): void {
+  if (isSetArg(other)) return O.setMergeInto(r, other);
+  O.forEach(other, (v) => O.setAdd(r, v));
+}
 const setMethods = (cls: PyType, mutable: boolean) => {
-  method(cls, "copy", (s: O.PySet) => O.setOp(s, O.newSet(), "or"));
+  method(cls, "copy", (s: O.PySet) => O.setCopy(s));
   // (each also as an array of its arguments, for s.union(*xs) of any length: BIG_CALL)
-  // (union and difference work on one copy: a copy per argument was quadratic)
-  const fold = (op: "or" | "and" | "sub") => (a: any[]) => {
-    let r = O.setOp(a[0], O.newSet(), "or");
+  const union = (a: any[]) => {
+    const r = O.setCopy(a[0]);
     for (let i = 1; i < a.length; i++) {
       if ((i & 1023) === 0) O.pollInterrupt(); // (Stop reaches a long argument list)
-      if (op === "or") O.forEach(a[i], (v) => O.setAdd(r, v));
-      else if (op === "sub") O.forEach(a[i], (v) => void dictDelete(r.$d, v));
-      else r = O.setOp(r, asSet(a[i]), "and");
+      setUnionInto(r, a[i]);
     }
     return r;
   };
-  for (const [name, op] of [["union", "or"], ["intersection", "and"], ["difference", "sub"]] as const) {
-    const f = fold(op);
+  const intersection = (a: any[]) => {
+    if (a.length === 1) return O.setCopy(a[0]);
+    let r: O.PySet = a[0];
+    for (let i = 1; i < a.length; i++) {
+      if ((i & 1023) === 0) O.pollInterrupt();
+      r = setIntersect1(r, a[i]);
+    }
+    return r;
+  };
+  const difference = (a: any[]) => {
+    const so: O.PySet = a[0];
+    if (a.length === 1) return O.setCopy(so);
+    // (the first operand a set: set_difference, which of the two it iterates by their sizes; then each further one
+    // removed from the result)
+    let r: O.PySet;
+    if (isSetArg(a[1])) r = O.setOp(so, a[1], "sub");
+    else {
+      r = O.setCopy(so);
+      setDiscardAll(r, a[1]);
+    }
+    for (let i = 2; i < a.length; i++) {
+      if ((i & 1023) === 0) O.pollInterrupt();
+      setDiscardAll(r, a[i]);
+    }
+    return r;
+  };
+  for (const [name, f] of [["union", union], ["intersection", intersection], ["difference", difference]] as const) {
     positionalArray(method(cls, name, (s: O.PySet, ...others: any[]) => f([s, ...others])), f);
   }
   method(cls, "symmetric_difference", (s: O.PySet, o: any) => O.setOp(s, asSet(o), "xor"));
-  method(cls, "issubset", (s: O.PySet, o: any) => O.setSubset(s, asSet(o)));
-  method(cls, "issuperset", (s: O.PySet, o: any) => O.setSubset(asSet(o), s));
-  method(cls, "isdisjoint", (s: O.PySet, o: any) => O.toArray(o).every((v) => dictGet(s.$d, v) === undefined));
+  // (a set by its members; another iterable until it is known: a subset once every member is found, not a superset
+  // at the first item missing, not disjoint at the first item shared)
+  method(cls, "issubset", (s: O.PySet, o: any) => {
+    if (isSetArg(o)) return O.setSubset(s, o);
+    const n = s.$d.$m.size, found = O.newSet();
+    const it = O.iter(o);
+    for (let v = it.$next(), i = 1; v !== DONE; v = it.$next(), i++) {
+      if ((i & 1023) === 0) O.pollInterrupt();
+      const kh = dictKeyHash(s.$d, v);
+      if (dictGet(s.$d, v, kh) !== undefined) {
+        dictSet(found.$d, v, true, kh);
+        if (found.$d.$m.size === n) return true;
+      }
+    }
+    return found.$d.$m.size === n;
+  });
+  method(cls, "issuperset", (s: O.PySet, o: any) => {
+    if (isSetArg(o)) return O.setSubset(o, s);
+    const it = O.iter(o);
+    for (let v = it.$next(), i = 1; v !== DONE; v = it.$next(), i++) {
+      if ((i & 1023) === 0) O.pollInterrupt();
+      if (dictGet(s.$d, v) === undefined) return false;
+    }
+    return true;
+  });
+  method(cls, "isdisjoint", (s: O.PySet, o: any) => {
+    // (an exact set or frozenset by its members; a subclass, as CPython's set_isdisjoint, through its iterator)
+    if (isSetArg(o) && (typeOf(o) === set || typeOf(o) === frozenset)) {
+      const [x, y] = o.$d.$m.size <= s.$d.$m.size ? [o, s] : [s, o];
+      for (const [k, h] of O.setEntries(x)) if (dictGet(y.$d, k, h) !== undefined) return false;
+      return true;
+    }
+    const it = O.iter(o);
+    for (let v = it.$next(), i = 1; v !== DONE; v = it.$next(), i++) {
+      if ((i & 1023) === 0) O.pollInterrupt();
+      if (dictGet(s.$d, v) !== undefined) return false;
+    }
+    return true;
+  });
   method(cls, "__len__", (s: O.PySet) => s.$d.$m.size);
   method(cls, "__contains__", (s: O.PySet, x: any) => dictGet(s.$d, x) !== undefined);
   method(cls, "__iter__", (s: O.PySet) => new O.SetIter(s.$d));
@@ -3578,23 +3676,24 @@ const setMethods = (cls: PyType, mutable: boolean) => {
     const s: O.PySet = a[0];
     for (let i = 1; i < a.length; i++) {
       if ((i & 1023) === 0) O.pollInterrupt();
-      O.forEach(a[i], (v) => O.setAdd(s, v));
+      setUnionInto(s, a[i]);
     }
     return null;
   };
   positionalArray(method(cls, "update", (s: O.PySet, ...others: any[]) => update([s, ...others])), update);
-  method(cls, "symmetric_difference_update", (s: O.PySet, o: any) => ((s.$d = O.setOp(s, asSet(o), "xor").$d), null));
-  for (const [name, f] of [["intersection_update", "and"], ["difference_update", "sub"]] as const) {
-    const g = (a: any[]) => {
-      const s: O.PySet = a[0];
-      for (let i = 1; i < a.length; i++) {
-        if ((i & 1023) === 0) O.pollInterrupt();
-        s.$d = O.setOp(s, asSet(a[i]), f).$d;
-      }
-      return null;
-    };
-    positionalArray(method(cls, name, (s: O.PySet, ...os: any[]) => g([s, ...os])), g);
-  }
+  method(cls, "symmetric_difference_update", (s: O.PySet, o: any) => (O.setReplace(s, O.setOp(s, asSet(o), "ixor")), null));
+  // (the receiver's contents replaced only once every operand is done, as CPython's: an error leaves it as it was)
+  const intersectionUpdate = (a: any[]) => (O.setReplace(a[0], intersection(a)), null);
+  positionalArray(method(cls, "intersection_update", (s: O.PySet, ...os: any[]) => intersectionUpdate([s, ...os])), intersectionUpdate);
+  // (each operand's members removed as they are reached, as CPython's set_difference_update)
+  const differenceUpdate = (a: any[]) => {
+    for (let i = 1; i < a.length; i++) {
+      if ((i & 1023) === 0) O.pollInterrupt();
+      setDiscardAll(a[0], a[i]);
+    }
+    return null;
+  };
+  positionalArray(method(cls, "difference_update", (s: O.PySet, ...os: any[]) => differenceUpdate([s, ...os])), differenceUpdate);
 };
 setMethods(set, true);
 setMethods(frozenset, false);
@@ -3622,14 +3721,30 @@ export class PyBigRange {
   }
 }
 class BigRangeIter {
+  n = 0;
   constructor(public cur: bigint, public left: bigint, public step: bigint) {}
   $next(): any {
     if (this.left <= 0n) return DONE;
+    if ((++this.n & 65535) === 0) O.pollInterrupt();
     const v = this.cur;
     this.cur += this.step;
     this.left--;
     return O.normBig(v);
   }
+}
+// (CPython's iterator over a range past a C long: longrange_iterator)
+class LongRangeIter extends BigRangeIter {}
+const LONG_HI = 9223372036854775807n, LONG_LO = -9223372036854775808n;
+const fitsLong = (v: bigint) => v >= LONG_LO && v <= LONG_HI;
+// (CPython's range_iter and range_reverse: a range_iterator when start, stop, step, the length and the last
+// step taken all fit in a C long, else a longrange_iterator)
+function bigRangeIter(r: PyBigRange, reverse: boolean): BigRangeIter {
+  const { start, stop, step } = r, n = r.length;
+  let small = fitsLong(start) && fitsLong(stop) && fitsLong(step) && n <= LONG_HI;
+  if (small && !reverse && n > 0n) small = step > 0n ? stop <= LONG_HI - (step - 1n) : stop >= LONG_LO + (-1n - step);
+  if (small && reverse) small = step !== LONG_LO && (step > 0n ? start >= LONG_LO + step : start <= LONG_HI + step);
+  const Cls = small ? BigRangeIter : LongRangeIter;
+  return reverse ? new Cls(start + (n - 1n) * step, n, -step) : new Cls(start, n, step);
 }
 const rangeArg = (v: any) => O.index(v);
 // (a range's slice, as CPython's compute_slice: exact, from the slice's
@@ -3638,22 +3753,55 @@ function rangeSlice(start: bigint, step: bigint, n: bigint, k: O.PySlice): any {
   const [a, b, st] = O.sliceLongIndices(k, n);
   return makeRange(O.normBig(start + a * step), O.normBig(start + b * step), O.normBig(st * step));
 }
+// (CPython's range_contains/index/count: an exact int or a bool by arithmetic; anything else, an int subclass too,
+// by searching the range's items for one equal to it, _PySequence_IterSearch)
+const rangeExactInt = (x: any) => typeof x === "boolean" || (typeof x === "number" && isInt(x)) || typeof x === "bigint";
+const rangeSearch = (r: any, x: any, mode: "contains" | "index" | "count"): any => {
+  const it = O.iter(r);
+  let i = 0, n = 0;
+  for (let v = it.$next(); v !== DONE; v = it.$next(), i++) {
+    if ((i & 65535) === 65535) O.pollInterrupt();
+    if (v === x || O.truth(O.eq(v, x))) {
+      if (mode === "contains") return true;
+      if (mode === "index") return i;
+      n++;
+    }
+  }
+  if (mode === "contains") return false;
+  // (the search's own message, as CPython's _PySequence_IterSearch)
+  if (mode === "index") raise(T.ValueError, "sequence.index(x): x not in sequence");
+  return n;
+};
+// (CPython's range_hash: hash((len, None, None)) when empty, hash((len, start, None)) for one item, else
+// hash((len, start, step)): equal ranges hash alike)
+const rangeHash = (n: any, start: any, step: any) =>
+  O.hashTupleOf(Number(n) === 0 ? [n, null, null] : Number(n) === 1 ? [n, start, null] : [n, start, step]);
+// (whether a range's span, stop - start, is past the doubles' exact integers)
+function rangeSpanWide(a: any, b: any): boolean {
+  if (typeof a === "bigint" || typeof b === "bigint") {
+    const v = BigInt(b) - BigInt(a);
+    return v > 9007199254740991n || v < -9007199254740991n;
+  }
+  return Math.abs(b - a) > 9007199254740991;
+}
 export function makeRange(a: any, b: any = undefined, c: any = undefined): any {
   const args = b === undefined ? [0, rangeArg(a), 1] : [rangeArg(a), rangeArg(b), c === undefined ? 1 : rangeArg(c)];
   if (Number(args[2]) === 0) raise(T.ValueError, "range() arg 3 must not be zero");
-  if (args.some((x) => typeof x === "bigint")) return new PyBigRange(BigInt(args[0]), BigInt(args[1]), BigInt(args[2]));
+  // (the BigInt form when an argument, or the span from start to stop, is past the doubles' exact integers: a
+  // length or an index computed in doubles there would round)
+  if (args.some((x) => typeof x === "bigint") || rangeSpanWide(args[0], args[1])) return new PyBigRange(BigInt(args[0]), BigInt(args[1]), BigInt(args[2]));
   return new PyRange(args[0] as number, args[1] as number, args[2] as number);
 }
 const bigRangeMethods: Record<string, (r: PyBigRange, ...a: any[]) => any> = {
-  __iter__: (r) => new BigRangeIter(r.start, r.length, r.step),
-  __reversed__: (r) => new BigRangeIter(r.start + (r.length - 1n) * r.step, r.length, -r.step),
+  __iter__: (r) => bigRangeIter(r, false),
+  __reversed__: (r) => bigRangeIter(r, true),
   __len__: (r) => {
     const n = r.length;
     if (n > 9223372036854775807n) raise(T.OverflowError, "Python int too large to convert to C ssize_t");
     return O.normBig(n);
   },
   __contains__: (r, x) => {
-    if (!O.isPyInt(x)) return O.truth(O.eq(x, x)) && false;
+    if (!rangeExactInt(x)) return rangeSearch(r, x, "contains");
     const v = BigInt(x);
     const inside = r.step > 0n ? v >= r.start && v < r.stop : v <= r.start && v > r.stop;
     return inside && (v - r.start) % r.step === 0n;
@@ -3667,12 +3815,14 @@ const bigRangeMethods: Record<string, (r: PyBigRange, ...a: any[]) => any> = {
     return r.at(i);
   },
   index: (r, x) => {
+    if (!rangeExactInt(x)) return rangeSearch(r, x, "index");
     if (!bigRangeMethods.__contains__(r, x)) raise(T.ValueError, `${repr(x)} is not in range`);
     return O.normBig((BigInt(x) - r.start) / r.step);
   },
-  count: (r, x) => (bigRangeMethods.__contains__(r, x) ? 1 : 0),
+  count: (r, x) => (rangeExactInt(x) ? (bigRangeMethods.__contains__(r, x) ? 1 : 0) : rangeSearch(r, x, "count")),
+  __bool__: (r) => r.length !== 0n,
   __repr__: (r) => (r.step === 1n ? `range(${r.start}, ${r.stop})` : `range(${r.start}, ${r.stop}, ${r.step})`),
-  __hash__: (r) => O.hashAny(tuple([O.normBig(r.length), O.normBig(r.start), O.normBig(r.step)])),
+  __hash__: (r) => rangeHash(O.normBig(r.length), O.normBig(r.start), O.normBig(r.step)),
 };
 const range = builtinType("range", [object], makeRange);
 bindClass(PyRange, range);
@@ -3686,8 +3836,10 @@ method(range, "__reversed__", (r: PyRange) => {
   return new O.RangeIter(r.start + (n - 1) * r.step, r.start - r.step, -r.step);
 });
 method(range, "__len__", (r: PyRange) => r.length);
+method(range, "__bool__", (r: PyRange) => r.length !== 0);
 method(range, "__contains__", (r: PyRange, x: any) => {
-  if (!(typeof x === "number" && isInt(x))) return O.contains(O.toArray(new O.RangeIter(r.start, r.stop, r.step)), x);
+  if (!rangeExactInt(x)) return rangeSearch(r, x, "contains");
+  x = Number(x);
   const inside = r.step > 0 ? x >= r.start && x < r.stop : x <= r.start && x > r.stop;
   return inside && (x - r.start) % r.step === 0;
 });
@@ -3696,10 +3848,11 @@ method(range, "__getitem__", (r: PyRange, k: any) => {
   return r.start + O.seqIndex(k, r.length, "range object") * r.step;
 });
 method(range, "index", (r: PyRange, x: any) => {
+  if (!rangeExactInt(x)) return rangeSearch(r, x, "index");
   if (!O.truth(range.$dict.get("__contains__")(r, x))) raise(T.ValueError, `${repr(x)} is not in range`);
-  return (x - r.start) / r.step;
+  return (Number(x) - r.start) / r.step;
 });
-method(range, "count", (r: PyRange, x: any) => (O.truth(range.$dict.get("__contains__")(r, x)) ? 1 : 0));
+method(range, "count", (r: PyRange, x: any) => (rangeExactInt(x) ? (O.truth(range.$dict.get("__contains__")(r, x)) ? 1 : 0) : rangeSearch(r, x, "count")));
 method(range, "__repr__", (r: PyRange) => (r.step === 1 ? `range(${r.start}, ${r.stop})` : `range(${r.start}, ${r.stop}, ${r.step})`));
 method(range, "__eq__", (r: PyRange, o: any) => {
   if (!(o instanceof PyRange)) return NotImplemented;
@@ -3707,7 +3860,7 @@ method(range, "__eq__", (r: PyRange, o: any) => {
   if (n !== o.length) return false;
   return n === 0 || (r.start === o.start && (n === 1 || r.step === o.step));
 });
-method(range, "__hash__", (r: PyRange) => O.hashAny(tuple([r.length, r.start, r.step])));
+method(range, "__hash__", (r: PyRange) => rangeHash(r.length, r.start, r.step));
 
 const sliceType = builtinType("slice", [object], (a: any, b: any = undefined, c: any = undefined) => (b === undefined ? new O.PySlice(null, a, null) : new O.PySlice(a, b, c ?? null)));
 bindClass(O.PySlice, sliceType);
@@ -4091,9 +4244,9 @@ function iteratorType(name: string, jsClass: any, call?: (...a: any[]) => any): 
   return iteratorClass;
 }
 iteratorType("list_iterator", O.ListIter);
-iteratorType("range_iterator", O.RangeIter);
-// A range too long for doubles has its own Python iterator type.
-iteratorType("longrange_iterator", BigRangeIter);
+// (a range too long for doubles iterates as a range_iterator while it fits in a C long, as CPython's)
+bindClass(BigRangeIter, iteratorType("range_iterator", O.RangeIter));
+iteratorType("longrange_iterator", LongRangeIter);
 iteratorType("str_ascii_iterator", O.StrIter);
 iteratorType("dict_keyiterator", O.DictIter);
 iteratorType("dict_valueiterator", O.DictValueIter);
@@ -4113,6 +4266,8 @@ const ENUMERATE_NATIVE_INCREMENT_LIMIT = 9007199254740990;
 export class Enumerate {
   constructor(public it: any, public i: any) {}
   $next(): any {
+    // (each source step's StopIteration its own: a stale one, left by a loop the step ran, cleared first)
+    O.lastStop.e = null;
     const value = this.it.$next();
     if (value === DONE) return DONE;
     const result = tuple([this.i, value]);
@@ -4165,6 +4320,7 @@ export class Zip {
     if (iterators.length === 0) return DONE;
     const values = new Array(iterators.length);
     for (let index = 0; index < iterators.length; index++) {
+      O.lastStop.e = null;
       const value = iterators[index].$next();
       // Earlier values stay consumed; later sources are untouched unless
       // strictEnd must check them after the first source ends.
@@ -4186,6 +4342,7 @@ export class MapIter {
   $next(): any {
     const args = new Array(this.its.length);
     for (let index = 0; index < this.its.length; index++) {
+      O.lastStop.e = null;
       const value = this.its[index].$next();
       if (value === DONE) return this.strict ? strictEnd("map", this.its, index) : DONE;
       args[index] = value;
@@ -4210,6 +4367,8 @@ export class FilterIter {
   constructor(public f: any, public it: any) {}
   $next(): any {
     for (;;) {
+      // (each source step's StopIteration its own: one a predicate's loop left, cleared first)
+      O.lastStop.e = null;
       const value = this.it.$next();
       if (value === DONE) return DONE;
       if (this.f === null ? O.truth(value) : O.truth(callObj(this.f, [value]))) return value;
@@ -4227,6 +4386,7 @@ export class ReversedIter {
   // $i the next index, $get the item getter, $size the sequence's current
   // length for __length_hint__, a list's storage, as list's own reverse
   // iterator, else len())
+  $fresh = false;
   constructor(public $a: any, public $i: number, public $get: (i: number) => any, public $size: () => number) {}
   // As CPython's reversed_next: the item at the index taken before the read,
   // and then that index less one (a getter that calls next on the same
@@ -4265,21 +4425,27 @@ export class ReversedIter {
 }
 iteratorType("reversed", ReversedIter, (sequence: any) => {
   // Retain the live array, with its initial length fixing the starting index.
-  if (Array.isArray(sequence)) return new ReversedIter(sequence, sequence.length - 1, (index) => (index < sequence.length ? sequence[index] : PAST_END), () => sequence.length);
+  // (a list's own reverse iterator (ListRevIter), a tuple's the generic one, as CPython's: a tuple has no __reversed__)
+  if (Array.isArray(sequence)) return fresh(new ((sequence as any).$t ? ReversedIter : ListRevIter)(sequence, sequence.length - 1, (index) => (index < sequence.length ? sequence[index] : PAST_END), () => sequence.length));
   // r is the reverse hook; gi below is the item getter. These local names
   // also occur in existing native errors for non-callable hooks.
   const r = lookupType(typeOf(sequence), "__reversed__");
   if (r === null) raise(T.TypeError, `'${typeName(sequence)}' object is not reversible`);
-  if (r !== undefined) return O.lookupSpecial(sequence, "__reversed__")(sequence);
+  // (a hook's result as it is: never a subclass's instance, even an iterator reversed() made inside the hook)
+  if (r !== undefined) {
+    const hooked = O.lookupSpecial(sequence, "__reversed__")(sequence);
+    if (hooked instanceof ReversedIter) hooked.$fresh = false;
+    return hooked;
+  }
   const gi = lookupType(typeOf(sequence), "__getitem__");
   if (gi === undefined) raise(T.TypeError, `'${typeName(sequence)}' object is not reversible`);
   if (typeof sequence === "string") {
     // Copy Unicode code points, rather than indexing UTF-16 code units.
     const codePoints = [...sequence];
-    return new ReversedIter(codePoints, codePoints.length - 1, (index) => codePoints[index], () => codePoints.length);
+    return fresh(new ReversedIter(codePoints, codePoints.length - 1, (index) => codePoints[index], () => codePoints.length));
   }
   const getitem = O.specialOf(sequence, gi, "__getitem__");
-  return new ReversedIter(sequence, O.len(sequence) - 1, (index) => getitem(sequence, index), () => O.len(sequence));
+  return fresh(new ReversedIter(sequence, O.len(sequence) - 1, (index) => getitem(sequence, index), () => O.len(sequence)));
 });
 // (CPython's reversed_len and listreviter_len: the index taken first; 0
 // once ended, without asking the sequence; else the items left, the
@@ -4969,8 +5135,10 @@ getset(object, "__dict__", (o) => {
 // int, float, str: the subclass instance boxes the value.
 const proxies = new Map<PyType, PyType>();
 function unboxing(f: any): any {
+  // (a method that returns an argument itself, partition's separator, takes its arguments as they are: $keepArgs)
+  const keep = f.$keepArgs === true;
   const w = function (self: any, ...args: any[]) {
-    return f(unbox(self), ...args.map(unbox));
+    return keep ? f(self, ...args) : f(unbox(self), ...args.map(unbox));
   };
   pyfn(w, f.__name__, f.$sig ?? null);
   (w as any).$builtinMethod = true;
@@ -5017,7 +5185,7 @@ method(type, "mro", (c: any) => mroImplementation(c).filter((x: any) => !x.$hidd
 // Types whose instances are runtime JS objects: a subclass instance is the
 // base type's object re-prototyped onto the subclass.
 // `fields`: the layout's own implementation property names (not Python attributes).
-export function subclassable(P: PyType, jsClass: any, fields: string[] = [], copyReturnedArg = false) {
+export function subclassable(P: PyType, jsClass: any, fields: string[] = [], copyReturnedArg = false, adoptable?: (o: any) => boolean) {
   P.$jsBase = jsClass;
   if (fields.length) P.$impl = new Set(fields);
   // (a subclass's instance is the base type's object, re-prototyped; for a value type (copyReturnedArg: complex),
@@ -5025,7 +5193,7 @@ export function subclassable(P: PyType, jsClass: any, fields: string[] = [], cop
   // caller's object keeps its type and value. An iterator type's argument handed back is kept as it is: a reversed
   // subclass whose __reversed__ returns itself stays that one iterator, as CPython's)
   const adopt = (cls: any, o: any, args: any[]) => {
-    if (cls === P) return o;
+    if (cls === P || (adoptable !== undefined && !adoptable(o))) return o;
     // (every own property, non-enumerable and Symbol-keyed ones too, so no hidden slot or cache is dropped; the copy
     // is a plain object, right for these bases: an Array-backed base, if one ever joins, needs Array.from plus its $
     // fields instead)
@@ -5068,7 +5236,9 @@ subclassable(T.map, MapIter, ["f", "its", "strict"]);
 subclassable(T.filter, FilterIter, ["f", "it"]);
 subclassable(T.zip, Zip, ["its", "strict"]);
 subclassable(T.enumerate, Enumerate, ["it", "i"]);
-subclassable(T.reversed, ReversedIter);
+// (a reversed subclass's instance only from the generic sequence path, as CPython's reversed_new_impl: a list's own
+// reverse iterator, or what a __reversed__ hook returns, is returned as it is, whatever the class called)
+subclassable(T.reversed, ReversedIter, [], false, (o: any) => o instanceof ReversedIter && o.$fresh && !(o instanceof ListRevIter) && !(o.$fresh = false));
 subclassable(staticmethod, PyStaticMethod, ["f"]);
 subclassable(classmethod, PyClassMethod, ["f"]);
 // property subclasses commonly override __init__ and call super().__init__.
@@ -5208,7 +5378,17 @@ for (const [bt, Cls] of [[T.bytes, PyBytes], [T.bytearray, PyByteArray]] as cons
 // Big ranges share the range type: each method dispatches on the class.
 for (const [name, bf] of Object.entries(bigRangeMethods)) {
   const f = T.range.$dict.get(name);
-  method(T.range, name, (r: any, ...a: any[]) => (r instanceof PyBigRange ? bf(r, ...a) : f(r, ...a)));
+  // (an argument count checked first, for both forms, with CPython's messages: its methods' and its slot
+  // wrappers')
+  const k = bf.length - 1;
+  const arity = (n: number) =>
+    name === "index" || name === "count" ? `range.${name}() takes exactly one argument (${n} given)`
+      : name === "__reversed__" ? `range.__reversed__() takes no arguments (${n} given)`
+      : `expected ${k} argument${k === 1 ? "" : "s"}, got ${n}`;
+  method(T.range, name, (r: any, ...a: any[]) => {
+    if (a.length !== k) raise(T.TypeError, arity(a.length));
+    return r instanceof PyBigRange ? bf(r, ...a) : f(r, ...a);
+  });
 }
 {
   const eq = T.range.$dict.get("__eq__");
@@ -5652,4 +5832,13 @@ T.GenericAlias = genericAliasType;
 for (const [t, name] of [[dict, "__getitem__"], [dict, "__contains__"], [list, "__getitem__"], [set, "__contains__"], [frozenset, "__contains__"]] as const) {
   const f = t.$dict.get(name);
   if (f !== undefined) f.$methodDescr = true;
+}
+
+// (a list's reverse iterator, as reversed(list) gives one: reversed's steps, never adopted by a reversed subclass)
+class ListRevIter extends ReversedIter {}
+// (an iterator reversed() itself just made, by the sequence path, $fresh: only such a one becomes a subclass's
+// instance, never an existing one a __reversed__ hook hands back)
+function fresh(it: ReversedIter): ReversedIter {
+  it.$fresh = true;
+  return it;
 }
