@@ -96,18 +96,18 @@ def interact(f=None, **controls):
                 # (the first run: the widgets' own values, nothing from the page)
                 if not first[0] and not (n in last and kw[n] == last[n]):
                     last[n] = kw[n]
-                    old = w.value
+                    old = w._page_get()
                     object.__setattr__(w, "_from_page", True)
                     try:
-                        w.value = kw[n]
+                        w._page_set(kw[n])
                     finally:
                         object.__setattr__(w, "_from_page", False)
                     # (moved here: the widget's other views redrawn; and if a handler corrected the value, this
                     # control too, as ipywidgets keeps every view of a widget in step)
-                    if w.value != kw[n]:
+                    if w._page_get() != kw[n]:
                         last.pop(n, None)
                         w._push()
-                    elif w.value != old:
+                    elif w._page_get() != old:
                         w._push(exclude=(iid, n))
                 kw[n] = w.value
         finally:
@@ -219,6 +219,13 @@ class _Widget:
         v = self.value
         c._initial = lambda: v
         return c
+
+    def _page_get(self):
+        """The value as the page holds it (a selection's: its index)."""
+        return self.value
+
+    def _page_set(self, v):
+        self.value = v
 
     def _view(self, iid, name, last):
         self._views.append((iid, name, last))
@@ -359,10 +366,10 @@ def _show(widgets):
                 # corrected the value, the correction drawn here too)
                 object.__setattr__(w, "_from_page", True)
                 try:
-                    w.value = values[name]
+                    w._page_set(values[name])
                 finally:
                     object.__setattr__(w, "_from_page", False)
-                if w.value != values[name]:
+                if w._page_get() != values[name]:
                     w._push()
                 else:
                     w._push(exclude=(iid, name))
@@ -668,11 +675,12 @@ def _make_options(x):
 
 class _Selection(_Widget):
     """One of the options: ipywidgets 8.1.8's _Selection (widget_selection.py, BSD-3-Clause, Copyright (c) 2015
-    Project Jupyter Contributors), its options, value, index and label kept as its traits keep them: options a list of
-    values, of (label, value) pairs or a mapping; options equal to the ones it has are no change (a list is kept as a
-    tuple, so the same list appended to and given again is new options; a mapping is kept as given, so the same dict
-    changed and given again is not); new options select the first, or keep nothing selected; value, index and label
-    each select it."""
+    Project Jupyter Contributors), its options, value, index and label kept as its traits keep them, and their
+    observers called as traitlets calls them: options a list of values, of (label, value) pairs or a mapping; options
+    equal to the ones it has are no change (a list is kept as a tuple, so the same list appended to and given again is
+    new options; a mapping is kept as given, so the same dict changed and given again is not); new options select the
+    first, or keep nothing selected; value, index and label each select it. The page holds the index, as ipywidgets'
+    front end syncs it: a choice on the page sets index."""
     _buttons = False
     _extra = {}
     _nonempty = False
@@ -681,6 +689,8 @@ class _Selection(_Widget):
         equals = kw.pop("equals", None)
         index, label = kw.pop("index", _NONE), kw.pop("label", _NONE)
         object.__setattr__(self, "equals", equals or (lambda x, y: x == y))
+        object.__setattr__(self, "_depth", 0)
+        object.__setattr__(self, "_dirty", False)
         options = _exhaust_iterable(options)
         full = _make_options(options)
         if self._nonempty and not full:
@@ -695,6 +705,9 @@ class _Selection(_Widget):
         _Widget.__init__(self, None, description, **kw)
         # (the first selected unless an index, a value or a label is given: all three set at once)
         if index is _NONE and value is _NONE and label is _NONE:
+            if self._nonempty and full[0][1] is None:
+                # (as ipywidgets: a selection that can't be empty takes no None value, its first option's included)
+                raise TraitError("The 'value' trait of a %s instance expected any value, not None" % type(self).__name__)
             object.__setattr__(self, "_index", 0 if full else None)
             object.__setattr__(self, "_label", full[0][0] if full else None)
             self._value = full[0][1] if full else None
@@ -711,6 +724,36 @@ class _Selection(_Widget):
         else:
             object.__setattr__(self, "_label", object())
             self.label = label
+        object.__setattr__(self, "_dirty", False)
+
+    # ---- as traitlets sets a trait: validated, stored, and if it changed, the widget's own propagation first, then
+    # the observers of that name; the control redrawn once, when the outermost change is done
+    def _set(self, name, new, propagate):
+        old = self.__dict__.get("_" + name)
+        object.__setattr__(self, "_depth", self._depth + 1)
+        try:
+            object.__setattr__(self, "_" + name, new)
+            if _same(old, new):
+                return
+            object.__setattr__(self, "_dirty", True)
+            if propagate is not None:
+                propagate(new)
+            change = {"name": name, "old": old, "new": new, "owner": self, "type": "change"}
+            for handler, names in list(self._observers):
+                if names is None or name in names:
+                    handler(change)
+        finally:
+            object.__setattr__(self, "_depth", self._depth - 1)
+            if self._depth == 0 and self._dirty:
+                object.__setattr__(self, "_dirty", False)
+                if not self.__dict__.get("_from_page") and self.__dict__.get("_views"):
+                    self._push()
+
+    def _page_get(self):
+        return self._index
+
+    def _page_set(self, i):
+        self.index = i
 
     # ---- options
     @property
@@ -724,23 +767,26 @@ class _Selection(_Widget):
         if self._nonempty and not full:
             raise TraitError("Option list must be nonempty")
         object.__setattr__(self, "_options_full", full)
-        old = self._options
-        object.__setattr__(self, "_options", options)
-        if _same(old, options):
-            return
+        self._set("options", options, self._propagate_options)
+
+    def _propagate_options(self, options):
+        full = self._options_full
         object.__setattr__(self, "_options_labels", tuple(i[0] for i in full))
         object.__setattr__(self, "_options_values", tuple(i[1] for i in full))
-        if self._index is not None:
-            if full:
-                if self._index == 0:
-                    # (index 0 still: its label and value are the new first option's)
-                    self._propagate_index(0)
-                else:
-                    self.index = 0
+        if self._index is None:
+            return
+        if full:
+            if self._index == 0:
+                # (index 0 still: its observers called again, its label and value now the new first option's)
+                self._propagate_index(0)
+                change = {"name": "index", "old": 0, "new": 0, "owner": self, "type": "change"}
+                for handler, names in list(self._observers):
+                    if names is None or "index" in names:
+                        handler(change)
             else:
-                self.index = None
-        if self.__dict__.get("_views"):
-            self._push()
+                self.index = 0
+        else:
+            self.index = None
 
     @property
     def labels(self):
@@ -761,10 +807,7 @@ class _Selection(_Widget):
             raise TraitError("Invalid selection: index out of bounds")
         if i is not None and not (isinstance(i, int) and 0 <= i < len(self._options_labels)):
             raise TraitError("Invalid selection: index out of bounds")
-        old = self._index
-        object.__setattr__(self, "_index", i)
-        if not _same(old, i):
-            self._propagate_index(i)
+        self._set("index", i, self._propagate_index)
 
     def _propagate_index(self, i):
         label = self._options_labels[i] if i is not None else None
@@ -786,10 +829,9 @@ class _Selection(_Widget):
                 v = next(x for x in self._options_values if self.equals(x, v))
             except StopIteration:
                 raise TraitError("Invalid selection: value not found") from None
-        old = self._value
-        self._value = v
-        if _same(old, v):
-            return
+        self._set("value", v, self._propagate_value)
+
+    def _propagate_value(self, v):
         if v is None:
             index = None
         elif self._index is not None and self.equals(self._options_values[self._index], v):
@@ -798,12 +840,6 @@ class _Selection(_Widget):
             index = self._options_values.index(v)
         if self._index != index:
             self.index = index
-        if not self.__dict__.get("_from_page"):
-            self._push()
-        change = {"name": "value", "old": old, "new": v, "owner": self, "type": "change"}
-        for handler, names in list(self._observers):
-            if names is None or "value" in names:
-                handler(change)
 
     # ---- label
     @property
@@ -814,10 +850,9 @@ class _Selection(_Widget):
     def label(self, label):
         if label is not None and label not in self._options_labels:
             raise TraitError("Invalid selection: label not found")
-        old = self._label
-        object.__setattr__(self, "_label", label)
-        if _same(old, label):
-            return
+        self._set("label", label, self._propagate_label)
+
+    def _propagate_label(self, label):
         if label is None:
             index = None
         elif self._index is not None and self._options_labels[self._index] == label:
@@ -828,13 +863,11 @@ class _Selection(_Widget):
             self.index = index
 
     def _control(self):
-        values = list(self._options_values)
-        c = _interact._Selector(values, label=self.description or None, buttons=self._buttons)
+        c = _interact._Selector(list(self._options_values), label=self.description or None, buttons=self._buttons)
         c.default = self._index
         c.spec_labels = list(self._options_labels)
-        if self._index is None:
-            # (nothing selected, as Python has it: none on the page either, and the function gets None)
-            c.convert = lambda v: None if v is None else values[int(v)]
+        # (the page's value is the index, None for nothing selected)
+        c.convert = lambda v: None if v is None else int(v)
         return _respec(c, **self._extra) if self._extra else c
 
     def __repr__(self):
@@ -873,6 +906,8 @@ class SelectionSlider(_Selection):
         c = _interact._Slider(list(self._options_values), default=self.value, label=self.description or None)
         c.default = self._index if self._index is not None else 0
         c.spec_labels = list(self._options_labels)
+        # (the page's value is the index)
+        c.convert = lambda v: int(v)
         return c
 
 
