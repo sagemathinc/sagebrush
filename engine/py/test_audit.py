@@ -1030,3 +1030,17 @@ assert (_n < _a, _n <= _a, _n > _a, _n >= _a) == (False, False, True, True)
 assert (_a > _n, _a >= _n, _a < _n, _a <= _n) == (True, True, False, False)
 assert (26 < _a, 26 > _a, _ZZ(27) < _a, _ZZ(2) == _a) == (True, False, False, True)
 print("p-adic integer-left order: ok")
+
+# binomial with a Python int and an Integer: an Integer, whichever argument
+# is the Integer, as Sage's binomial(int(5), Integer(2)) is Integer(10), on
+# every integer path (k > n, k < 0, n < 0); Python ints alone stay an int
+# (#4673)
+from sagebrush.sage import binomial as _bn, Integer as _Int
+
+for _a, _b, _v in [(5, 2, 10), (-3, 2, 6), (5, 7, 0), (5, -1, 0), (0, 0, 1), (2**70, 1, 2**70)]:
+    for _na, _kb, _kind in [(_a, _Int(_b), _Int), (_Int(_a), _b, _Int), (_Int(_a), _Int(_b), _Int), (_a, _b, int)]:
+        _r = _bn(_na, _kb)
+        assert _r == _v and type(_r) is _kind, (_na, _kb, _r, type(_r))
+assert type(_bn(True, _Int(-1))) is _Int and type(_bn(True, 1)) is int
+assert type(_bn(3, "2")) is int and type(_bn(_Int(3), "2")) is _Int
+print("binomial of a Python int and an Integer is an Integer: ok")
