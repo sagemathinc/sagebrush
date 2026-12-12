@@ -78,6 +78,7 @@ function api(u) {
     return jsonRes(svc.chainPage ? svc.chainPage(entries, head) : JSON.stringify({ entries, head }));
   }
   if (p === "/api/fleet/v1/hosts") return jsonRes(svc.hostsBody ?? { hosts: [hostRow({ ack: null })] });
+  if (p === `/api/fleet/v1/hosts/${HOST}/grants` && svc.grantsStatus) return jsonRes({ error: "rate_limited" }, svc.grantsStatus);
   if (p === `/api/fleet/v1/hosts/${HOST}/grants`) return jsonRes(svc.grantsBody ?? { grants: [grant], head: 1 });
   return jsonRes({ error: "not_found" }, 404);
 }
@@ -129,17 +130,66 @@ try {
     P = await fresh();
     await open(P, site, notLoading);
     ok(/This device list didn't verify \(bad_form\)/.test(await text(P)), "G-5: a chain page not exactly {entries, head}: the core's reader refuses it (bad_form), nothing trusted", await text(P));
-    // (the caps, reads r4: /hosts at most 64 hosts and 1,048,576 bytes, a grants page 2,000,066 bytes (CAPS.grants: the
+    // (the caps, reads r4: /hosts at most 256 host rows and 1,048,576 bytes, a grants page 2,000,066 bytes (CAPS.grants: the
     //  Worker's 16-grant page of up to 2 x SIGNED_MAX bytes, #2517); /fleet 4,096)
     const padTo = (v, n) => { const t = JSON.stringify(v); return t + " ".repeat(n - new TextEncoder().encode(t).length); };
     const other = (i) => (i.toString(32) + "a".repeat(26)).replace(/[^a-z2-7]/g, "b").slice(0, 25) + "a";
-    const rows = (n) => ({ hosts: [hostRow({ ack: null }), ...Array.from({ length: n - 1 }, (_, i) => hostRow({ host: other(i + 1), ack: null, grant_gen: null }))] });
-    const hostsText = async () => { const P = await fresh(); await open(P, site + "#hosts", notLoading); return P.ev(`({ t: document.querySelector("#fleet").innerText, n: document.querySelectorAll("li.host").length })`); };
-    service = { hostsBody: rows(64) };
-    const c64 = await hostsText();
-    service = { hostsBody: rows(65) };
+    // (each row its own host, with its own certificate signed by the fixtures' native device, so every live row is a
+    //  verified host, not a refused one: a host refused by its certificate is drawn as li.host.refused)
+    const core0 = fleetCore(), C0 = JSON.parse(F.objects.host_cert);
+    const natKey = await core0.keyFromSeed(Uint8Array.from(Buffer.from(Object.values(F.keys).find((k) => k.key_id === C0.signer.key).seed, "hex")));
+    const certs = [F.objects.host_cert];
+    const raw = (k) => Uint8Array.from(Buffer.from(k, "base64url"));
+    const certOf = async (i) => (certs[i] ??= new TextDecoder().decode(await core0.seal(C0.type, C0.signer, { ...C0.body, host: other(i), name: `box-${i}`,
+      fingerprint: core0.b64(await core0.hostFingerprint(other(i), raw(C0.body.sign_key), raw(C0.body.enc_key))) }, natKey)));
+    const rowsOf = async (n, over = () => ({})) => ({ hosts: await Promise.all(Array.from({ length: n }, async (_, i) => hostRow({ ack: null, grant_gen: i ? null : 1, ...(i ? { host: other(i), cert: await certOf(i) } : {}), ...over(i) }))) });
+    const hostsText = async () => { const P = await fresh(); await open(P, site + "#hosts", notLoading); return P.ev(`({ t: document.querySelector("#fleet").innerText, n: document.querySelectorAll("li.host").length, verified: document.querySelectorAll("li.host:not(.refused)").length, gone: [...document.querySelectorAll("li.host .gone")].map((g) => g.textContent) })`); };
+    service = { hostsBody: await rowsOf(256) };
+    const c256 = await hostsText();
+    service = { hostsBody: await rowsOf(257) };
+    const c257 = await hostsText();
+    ok(c256.n === 256 && c256.verified === 256 && /^The fleet service sent more than this page reads\. Nothing here was trusted\.$/.test(c257.t.trim()) && c257.n === 0, "C-1: 256 host rows (the service's HOST_ROWS_MAX), each with its own certificate, are listed and verified; 257 are refused, never cut to 256", { n256: c256.n, verified: c256.verified, t257: c257.t });
+    // (#5732: the service caps LIVE hosts at 64 but lists every row, so 64 live hosts and the expired one a replacement
+    //  took the place of are 65 rows: listed whole, every one verified, the expired one marked so, not refused as too large)
+    service = { hostsBody: await rowsOf(65, (i) => (i === 64 ? { revoked: true, expired_ms: NOW - 60_000 } : {})) };
     const c65 = await hostsText();
-    ok(c64.n === 64 && /^The fleet service sent more than this page reads\. Nothing here was trusted\.$/.test(c65.t.trim()) && c65.n === 0, "C-1: 64 hosts are listed; 65 are refused, never cut to 64", { n64: c64.n, t65: c65.t });
+    ok(c65.n === 65 && c65.verified === 65 && c65.gone.join() === "expired" && !/sent more than this page reads/.test(c65.t), "C-1b: 64 live hosts and 1 expired (a replacement paired at the live-host cap): all 65 listed and verified, one marked expired (#5732)", c65);
+    // (C-1c: the list reads the grants of its live hosts only: 192 expired rows each naming a grant cost no reads, so
+    //  the service's 120 reads a minute go to the 64 live hosts; an expired host's grant is read when it is opened)
+    {
+      service = { hostsBody: await rowsOf(256, (i) => ({ grant_gen: 1, ...(i < 192 ? { revoked: true, expired_ms: NOW - 60_000 } : {}) })) };
+      const from = served.length;
+      const c = await hostsText();
+      const reads = served.slice(from).filter((x) => /\/grants/.test(x));
+      ok(c.verified === 256 && c.gone.length === 192 && reads.length === 64 && !reads.some((x) => x.includes(`/hosts/${HOST}/`)), "C-1c: 64 live hosts and 192 expired ones, each naming a grant: only the 64 live hosts' grants are read", { verified: c.verified, gone: c.gone.length, reads: reads.length });
+      const P = last;
+      const t = await P.ev(`document.querySelector("li.host[data-host='${HOST}'] .grant").textContent`);
+      const at = served.length;
+      await P.ev(`(location.hash = "#host/${HOST}", true)`);
+      await P.until(`/grant 1/.test(document.querySelector(".card .grant")?.textContent ?? "")`, 20000);
+      const opened = served.slice(at).filter((x) => /\/grants/.test(x));
+      ok(t === "its grants are read when you open this host" && opened.join() === `/api/fleet/v1/hosts/${HOST}/grants`, "C-1d: an expired host's grant, unread in the list, is read and verified when the host is opened", { t, opened });
+    }
+    // (C-1e: an expired host opened while the service refuses its grant read (429, its rate limit) says so, and that
+    //  failure isn't kept: opened again once the service answers, its grant is read and shown, with no reload)
+    {
+      service = { hostsBody: await rowsOf(2, (i) => (i === 0 ? { revoked: true, expired_ms: NOW - 60_000 } : {})), grantsStatus: 429 };
+      await hostsText();
+      const P = last;
+      await P.ev(`(location.hash = "#host/${HOST}", true)`);
+      await P.until(`/couldn't be read/.test(document.querySelector(".card .grant")?.textContent ?? "")`, 20000);
+      const limited = await P.ev(`document.querySelector(".card .grant").textContent`);
+      await P.ev(`(location.hash = "#hosts", true)`);
+      await P.until(`!!document.querySelector("li.host")`, 20000);
+      service = { ...service, grantsStatus: null };
+      const at = served.length;
+      await P.ev(`(location.hash = "#host/${HOST}", true)`);
+      let again = null;
+      try { await P.until(`/grant 1/.test(document.querySelector(".card .grant")?.textContent ?? "")`, 20000); } catch {}
+      again = await P.ev(`document.querySelector(".card .grant")?.textContent ?? null`);
+      const reads = served.slice(at).filter((x) => /\/grants/.test(x));
+      ok(limited === "its newest grants couldn't be read: not checked" && /grant 1/.test(again ?? "") && reads.join() === `/api/fleet/v1/hosts/${HOST}/grants`, "C-1e: an expired host's grant read refused (429) on opening isn't kept: opened again after, it is read and shown", { limited, again, reads });
+    }
     for (const stream of [false, true]) {
       service = { stream, hostsBody: padTo({ hosts: [hostRow({ ack: null })] }, 1_048_576) };
       const exact = await hostsText();
