@@ -201,11 +201,11 @@ def scope_info(node):
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
         local.update(params(node.args))
     walrus = walrus_targets(node) if isinstance(node, COMPS) else set()
-    # ((x): int, a parenthesized annotation with no value, binds nothing; x: int makes x a function's local, but puts
-    #  nothing in a class's namespace)
+    # ((x): int, a parenthesized annotation with no value, binds nothing; x: int makes x the scope's own name: a
+    #  function's local, a class's symbol (read through its namespace, then the module, as CPython does))
     unbound = set()
     for n in own(body_of(node)):
-        if isinstance(n, ast.AnnAssign) and n.value is None and (not n.simple or kind == "class"):
+        if isinstance(n, ast.AnnAssign) and n.value is None and not n.simple:
             unbound.add(id(n.target))
         # (a comprehension's walrus binds through it, in the nearest scope that isn't one)
         if isinstance(n, COMPS) and n is not node and not isinstance(node, COMPS):
@@ -291,28 +291,25 @@ class Rename:
             self.fix(n, st)
             if isinstance(n, SCOPES):
                 self.scope(n, st)
-    def class_sees(self, name, st):
-        # (an annotation's scope (PEP 649: deferred), inside a class, through any type parameters' scopes, reads the
-        #  class's namespace first: a name the class binds is the class's)
+    def class_symbol(self, name, st, through_typeparams):
+        # (the class whose own symbol name is, read from: its body, or (through any type parameters' scopes) an
+        #  annotation's scope inside it (PEP 649: deferred))
         i = len(st) - 1
-        while i >= 0 and st[i][0] == "typeparams":
+        while through_typeparams and i >= 0 and st[i][0] == "typeparams":
             if name in st[i][1]:
                 return False
             i -= 1
         return i >= 0 and st[i][0] == "class" and name in st[i][1] and name not in st[i][2]
     def fix(self, n, st):
         if isinstance(n, ast.Name):
-            # (in an annotation (deferred), a name the enclosing class binds: as written, read from the class's
-            #  namespace by CPython itself, never through locals(), which is the annotation scope's by then)
-            if id(n) in self.ann and isinstance(n.ctx, ast.Load) and self.class_sees(n.id, st):
-                return
             kind, local, glob = st[-1]
             # (a class's annotation with no value binds nothing: its key in __annotations__ as written)
             if kind == "class" and id(n) in self.annonly:
                 return
-            # (a class body reading a name it also binds: its namespace's if bound by then, else the module's (as
-            #  CPython's LOAD_NAME), so the module's private name, renamed, is the fallback: ClassFallback)
-            if kind == "class" and isinstance(n.ctx, ast.Load) and n.id in local and n.id in self.ren:
+            # (one of the cell's private names that is a class's own symbol, read in its body or in an annotation's
+            #  scope inside it: as CPython reads it, when it is read: the class's namespace if the name is bound there
+            #  then (a binding under an if may never be), else the module's, renamed: ClassFallback)
+            if isinstance(n.ctx, ast.Load) and n.id in self.ren and self.class_symbol(n.id, st, id(n) in self.ann):
                 n._sb_fallback = self.ren[n.id]
                 return
             n.id = self.r(n.id, st)
@@ -330,13 +327,23 @@ class Rename:
         elif isinstance(n, ast.Global):
             n.names = [self.ren.get(x, x) for x in n.names]
 
+def __sb_classdict__():
+    # (the class namespace the caller reads first: an annotation scope's __classdict__ (PEP 649), or a class body's
+    #  own namespace; on builtins, so the cell can't rebind it)
+    loc = sys._getframe(1).f_locals
+    try:
+        return loc["__classdict__"]
+    except KeyError:
+        return loc
+builtins.__sb_classdict__ = __sb_classdict__
+
 class ClassFallback(ast.NodeTransformer):
-    # (locals()["x"] if "x" in locals() else _<key>x: in a class body, locals() is its namespace)
+    # (__sb_classdict__()["x"] if "x" in __sb_classdict__() else _<key>x)
     def visit_Name(self, n):
         fb = getattr(n, "_sb_fallback", None)
         if fb is None:
             return n
-        local = lambda: ast.Call(func=ast.Name(id="locals", ctx=ast.Load()), args=[], keywords=[])
+        local = lambda: ast.Call(func=ast.Name(id="__sb_classdict__", ctx=ast.Load()), args=[], keywords=[])
         return ast.copy_location(ast.IfExp(
             test=ast.Compare(left=ast.Constant(n.id), ops=[ast.In()], comparators=[local()]),
             body=ast.Subscript(value=local(), slice=ast.Constant(n.id), ctx=ast.Load()),

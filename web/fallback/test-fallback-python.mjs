@@ -14,6 +14,16 @@ const page = readFileSync(new URL("./index.html", import.meta.url), "utf8");
 const start = page.indexOf("const PY_HELPER = String.raw`") + "const PY_HELPER = String.raw`".length;
 const helper = page.slice(start, page.indexOf("`;", start));
 if (start < 40 || !helper.includes("class Rename")) { console.log("FAIL: PY_HELPER not found in web/fallback/index.html"); process.exit(1); }
+// (the helper is a String.raw template in the page's script: a backtick or ${ in it (a Python comment's) would end it
+//  early or interpolate, and the page's whole script would fail to parse; the frame would never answer)
+{
+  const bad = [];
+  if (/[`]|\$\{/.test(helper)) bad.push("PY_HELPER has a backtick or ${");
+  const script = page.slice(page.indexOf("<script>") + "<script>".length, page.lastIndexOf("</script>"));
+  try { new Function(script); } catch (e) { bad.push("the page's script doesn't parse: " + e.message); }
+  console.log((bad.length ? "FAIL " : "ok   ") + "the page's script parses, and its Python helper is a plain template (no backtick, no ${)" + (bad.length ? ": " + bad.join("; ") : ""));
+  if (bad.length) process.exit(1);
+}
 
 const driver = String.raw`
 import ast, json, sys, types
@@ -100,8 +110,12 @@ SAME = {
     "a method's argument and return annotations read the class's binding": "_kind = str\nclass C:\n    _kind = int\n    def f(self, x: _kind) -> _kind: pass\n(C.f.__annotations__['x'] is int, C.f.__annotations__['return'] is int)",
     "a type alias in a class reads the class's binding": "_kind = str\nclass C:\n    _kind = int\n    type Item = _kind\nC.Item.__value__ is int",
     "a class-body annotation of a name the class doesn't bind is the module's": "_kind = str\nclass C:\n    x: _kind\nC.__annotations__['x'] is str",
-    "a method's type parameter shadows the class's binding in its annotations": "_kind = str\nclass C:\n    _kind = int\n    def f[_kind](self, x: _kind): pass\nC.f.__annotations__['x'] is C.f.__type_params__[0]",
+    "a method's annotation with a type parameter of the class's name: the class's binding wins (as CPython)": "_kind = str\nclass C:\n    _kind = int\n    def f[_kind](self, x: _kind): pass\nC.f.__annotations__['x'] is C.f.__type_params__[0]",
     "a class's annotation with no value binds nothing in its namespace (_x: _x)": "_x = 6\nclass C:\n    _x: _x\nC.__annotations__['_x'] is _x if '_x' in C.__annotations__ else 'renamed'",
+    "Codex 85d6, 1: a class binding under if TYPE_CHECKING: falls back to the module's (dataclass field)": "from dataclasses import dataclass, fields\nfrom typing import TYPE_CHECKING\n_kind = str\n@dataclass\nclass C:\n    if TYPE_CHECKING: _kind = int\n    x: _kind\nfields(C)[0].type is str",
+    "Codex 85d6, 2: a class's valueless annotation in a function: the module's, never the function's": "from dataclasses import dataclass, fields\n_kind = str\ndef outer():\n    _kind = int\n    @dataclass\n    class C:\n        _kind: str\n        x: _kind\n    return fields(C)[1].type is str\nouter()",
+    "a class annotation of a function's name the class doesn't hold: the function's": "_kind = str\ndef outer():\n    _kind = int\n    class C:\n        x: _kind\n    return C.__annotations__['x']\nouter() is int",
+    "a cell that rebinds locals: a class body's self-read still works": "locals = None\n_d = 42\nclass C:\n    _d = _d\nC._d",
     "a function's global statement, seen by a function inside it": "_z = 1\ndef f():\n    global _z\n    def g():\n        return _z\n    _z = 9\n    return g()\n(f(), _z)",
 }
 out["same"] = {k: [either(plain, v), either(value, v)] for k, v in SAME.items()}
@@ -225,7 +239,7 @@ check(r.disp?._c1_tmp === "_tmp", "…each renamed name shown as written", r.dis
 check(r.two_cells === 1, "two cells: each one's private _tmp its own", r.two_cells);
 check(r.unseen === "NameError: name '_tmp' is not defined\n", "…another cell's private name: a NameError, as written, with no other cell's spelling suggested", r.unseen);
 for (const [k, [cpy, pg]] of Object.entries(r.same ?? {})) check(JSON.stringify(cpy) === JSON.stringify(pg), `as CPython: ${k}`, { cpython: cpy, page: pg });
-check(Object.keys(r.same ?? {}).length === 24, "…every case run");
+check(Object.keys(r.same ?? {}).length === 28, "…every case run");
 check(r.fuzz?.programs >= 3000 && r.fuzz.differ.length === 0, `the reactive scheduler's fuzz corpus: ${r.fuzz?.programs} programs (as written and made private) print and raise as plain CPython`, r.fuzz?.differ?.slice(0, 3));
 console.log(fails ? `FAIL: ${fails} checks` : "ok: fallback Python helper");
 process.exit(fails ? 1 : 0);
