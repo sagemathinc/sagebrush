@@ -2263,9 +2263,10 @@ function cpow32s(a: number, b: number, c: number, d: number): [number, number] {
   const [r, i] = cpowWith(f(a), f(b), f(c), f(d), cmul32, cdiv32);
   return [f(r), f(i)];
 }
-// (an array's power 2 is NumPy's square: its multiply loop, fused)
+// (z ** 2 with an integer 2 is NumPy's square, fused, and reaches the square kernel before this; a float or
+// complex exponent of 2 is NumPy's power loop, each step rounded)
 function cpow32(a: number, b: number, c: number, d: number): [number, number] {
-  return c === 2 && d === 0 ? cmul32fma(a, b, a, b) : cpow32s(a, b, c, d);
+  return cpow32s(a, b, c, d);
 }
 function cpowWith(a: number, b: number, c: number, d: number, cmul: CBin, cdiv: CBin): [number, number] {
   if (c === 0 && d === 0) return [1, 0];
@@ -2566,9 +2567,11 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   const ad = a.data, bd = b.data, od = res.data, ost = res.strides, oo = res.offset;
   const contigOut = res.isC() && oo === 0;
   if (ct.cplx) {
-    // (complex64's own kernel where it has one, as NumPy's single-precision loop; two scalars, NumPy's scalar
-    // arithmetic: each step rounded to float32, no fused multiply-add)
-    const fc = (ct === D.complex64 && ((shape.length === 0 && spec.c32s) || spec.c32)) || spec.c;
+    // (complex64's own kernel where it has one, as NumPy's single-precision loop: fused for arrays read forwards;
+    // two scalars (NumPy's scalar arithmetic) or an operand read backwards (a negative stride: NumPy's unfused
+    // loop) each step rounded to float32)
+    const step = shape.length === 0 || sa.some((v) => v < 0) || sb.some((v) => v < 0);
+    const fc = (ct === D.complex64 && ((step && spec.c32s) || spec.c32)) || spec.c;
     if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
     const ac = a.dt.cplx, bc = b.dt.cplx;
     loop2(shape, sa, a.offset, sb, b.offset, (p, q, k) => {
@@ -2628,14 +2631,14 @@ function withSign(x: number, negative: number): number {
 
 type Un = (x: number) => number;
 type CUn = (re: number, im: number) => [number, number];
-const UN: Record<string, { f: Un; c?: CUn; c32?: CUn; float?: boolean; keepInt?: boolean; out?: "bool" }> = Obj.table({
+const UN: Record<string, { f: Un; c?: CUn; c32?: CUn; c32s?: CUn; float?: boolean; keepInt?: boolean; out?: "bool" }> = Obj.table({
   negative: { f: (x) => -x, c: (a, b) => [-a, -b], keepInt: true },
   positive: { f: (x) => x, c: (a, b) => [a, b], keepInt: true },
   absolute: { f: Math.abs, keepInt: true },
   sign: { f: (x) => (x !== x ? NaN : x > 0 ? 1 : x < 0 ? -1 : 0), keepInt: true },
   // (complex: NumPy's loop as written, a a - b b and a b + b a; on hardware
   // with fused multiply-add NumPy's SIMD loop fuses them, in the last bit)
-  square: { f: (x) => x * x, c: (a, b) => [a * a - b * b, a * b + b * a], c32: (a, b) => cmul32fma(a, b, a, b), keepInt: true },
+  square: { f: (x) => x * x, c: (a, b) => [a * a - b * b, a * b + b * a], c32: (a, b) => cmul32fma(a, b, a, b), c32s: (a, b) => cmul32(a, b, a, b), keepInt: true },
   sqrt: { f: Math.sqrt, c: csqrt, float: true },
   cbrt: { f: FD.cbrt, float: true },
   // (a real argument keeps its zero imaginary part: exp(inf+0j) = inf+0j)
@@ -2914,8 +2917,9 @@ function unaryRaw(op: string, x: any): any {
   const out = empty(a.shape, rt);
   const od = out.data, ad = a.data;
   if (a.dt.cplx) {
-    // (complex64's own kernel where it has one, as in binary)
-    const fc = (a.dt === D.complex64 && spec.c32) || spec.c;
+    // (complex64's own kernel where it has one, as in binary: a scalar or a negative stride, NumPy's unfused loop)
+    const step = a.ndim === 0 || a.strides.some((v: number) => v < 0);
+    const fc = (a.dt === D.complex64 && ((step && spec.c32s) || spec.c32)) || spec.c;
     if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
     loop1(a.shape, a.strides, a.offset, (p, k) => {
       const r = fc(ad[2 * p], ad[2 * p + 1]);

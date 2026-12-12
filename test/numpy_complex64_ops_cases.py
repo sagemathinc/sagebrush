@@ -32,6 +32,20 @@ digest("z * w", z * w)
 digest("z * z", z * z)
 digest("z ** 2", z ** 2)
 digest("np.square", np.square(z))
+# read backwards (a negative stride), NumPy's loop is not fused; every other layout is
+digest("z[::-1] * w[::-1]", z[::-1] * w[::-1])
+digest("z[::-2] * w", z[::-2] * w[:n // 2])
+digest("z[::2] * w[::2]", z[::2] * w[::2])
+digest("np.square(z[::-1])", np.square(z[::-1]))
+digest("z.reshape(40, 50).T * w.reshape(40, 50).T", z.reshape(40, 50).T * w.reshape(40, 50).T)
+digest("z ** 2.0", z ** 2.0)
+digest("z ** (2+0j)", z ** (2 + 0j))
+digest("np.power(z, twos)", np.power(z, np.full(n, 2, np.complex64)))
+digest("np.power(z, 2)", np.power(z, 2))
+digest("np.power(z, 2.0)", np.power(z, 2.0))
+digest("z ** exponents with 2", z ** np.tile(np.array([2, 3, 2, 1], np.complex64), n // 4))
+digest("np.power(0.1+0.1j, 2)", np.power(np.array([0.1 + 0.1j] * 8, np.complex64), 2))
+digest("np.square((1.2+3.4j)[::-1])", np.square(np.array([1.2 + 3.4j] * 8, np.complex64)[::-1]))
 # a product whose real part float32 products would cancel to 0 (4097^2 is not a float32), and one past float32's
 # range in a product but not in the result
 digest("fused", np.array([4097 + 4096j, 2.0 ** 64 + 2.0 ** 63 * 1j, 3e19 + 1e19j], np.complex64) * np.array([4097 + 4098j, 2.0 ** 64 + 2.0 ** 63 * 1j, 1e19 - 3e19j], np.complex64))
@@ -42,6 +56,7 @@ digest("scalar z / 7.0", [z[i] / 7.0 for i in range(200)])
 digest("scalar z * w", [z[i] * w[i] for i in range(200)])
 digest("scalar z * z", [z[i] * z[i] for i in range(200)])
 digest("scalar z ** 2", [z[i] ** 2 for i in range(200)])
+digest("np.square of a scalar", [np.square(z[i]) for i in range(200)])
 print(repr(np.complex64(21) / 7), str(np.complex64(21) / 7), repr(np.complex64(3) / np.complex64(7)))
 # construction rounds each part to float32; repr and str in float32's shortest digits
 for v in [1.1 + 2.2j, 3, 0, -0.0, 2j, -2j, complex(-0.0, 1), 1e20 + 1e-20j, 1e-5 + 3.5j, -1.5 - 2.5j, 0.1 + 0.2j,
