@@ -212,7 +212,8 @@ function session(opts = {}) {
   ok((await a.req("stat", { path: "/course/hw1/item" })).kind === "file", "a file seen (listed, cached)");
   await a.fs.trash("course/hw1/item");
   a.fs.put("/course/hw1/item/main.ipynb", "{}");
-  ok((await a.req("remove", { path: "/course/hw1/item", folder: false, recursive: false })).error === "EACCES", "removing it once a folder replaced it elsewhere: refused (EACCES)");
+  const ra = await a.req("remove", { path: "/course/hw1/item", folder: false, recursive: false });
+  ok(ra.error === "EISDIR", `removing it once a folder replaced it elsewhere: refused as a folder, looked up now (EISDIR, as os.remove on a folder) (${ra.error})`);
   ok(a.fs.get("/course/hw1/item/main.ipynb") !== undefined, "…the folder and its notebook stay");
   // (a pending create whose name became a folder elsewhere: its push fails, nothing is trashed)
   const b = session({ listMs: 0 });
@@ -267,6 +268,22 @@ function session(opts = {}) {
     ok(r.error === "ECONFLICT" && dec(s3.fs.get("/course/hw1/f.txt")) === "theirs" && s3.fs.get("/course/hw1/g.txt") === undefined && !s3.fs.trashed.includes("/course/hw1/f.txt"),
       `${op} after a failed save: ECONFLICT, the project's file kept in place (${r.error})`);
   }
+}
+// A change is decided on the project as it is now, not a cached listing: a file made at a name just found missing is
+// removed, and a create there is refused as existing (a semantics review of #12231)
+{
+  const s = session();
+  s.fs.put("/course/hw1/g.txt", "g");
+  s.fs.put("/course/hw1/f.txt", "x");
+  await s.fs.trash("course/hw1/f.txt");
+  ok((await s.req("remove", { path: "/course/hw1/f.txt", folder: false, recursive: false })).error === "ENOENT", "(a removal of a file gone elsewhere: ENOENT, the folder listed now)");
+  s.fs.put("/course/hw1/f.txt", "made since");
+  const r = await s.req("remove", { path: "/course/hw1/f.txt", folder: false, recursive: false });
+  ok(r === true && s.fs.trashed.filter((x) => x === "/course/hw1/f.txt").length === 2, `…a file made there since is removed, not an ENOENT from the cached listing (${JSON.stringify(r)})`);
+  ok((await s.req("remove", { path: "/course/hw1/h.txt", folder: false, recursive: false })).error === "ENOENT", "(another missing name, the folder listed now)");
+  s.fs.put("/course/hw1/h.txt", "theirs");
+  const o = await s.req("openw", { path: "/course/hw1/h.txt", create: true, trunc: false, excl: true });
+  ok(o.error === "EEXIST" && dec(s.fs.get("/course/hw1/h.txt")) === "theirs", `…an exclusive create of a name made there since: EEXIST at open (${o.error})`);
 }
 // Audit B2035: a save that failed and FINISHED before the removal or move began still stands in its way, until Python reads
 // the file again or the file is gone; never a removal or move of the other writer's version, which Python never saw
