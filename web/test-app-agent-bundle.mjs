@@ -86,13 +86,19 @@ ok(reviewed === AGENT.sha256, `the pinned agent ${AGENT.version} is a reviewed r
 //  whose copies expired on Dec 7 2026)
 const fixture = agentFixture(AGENT.version);
 ok(existsSync(fixture) && createHash("sha256").update(readFileSync(fixture)).digest("hex") === AGENT.sha256, `the pinned agent's tarball is committed with its reviewed bytes (${fixture})`);
-const bundler = readFileSync(join(here, "..", "app", "engine", "agent-bundle.mjs"), "utf8");
+// (the sources' text is read with LF line endings: a checkout with core.autocrlf=true has them with CRLF, #5670)
+const lf = (path) => readFileSync(path, "utf8").replace(/\r\n/g, "\n");
+const bundler = lf(join(here, "..", "app", "engine", "agent-bundle.mjs"));
 // (a download, when the committed tarball is missing, comes from sagebrush-releases, kept with no expiry by
 //  scripts/agent-releases.mjs, at the key that script publishes)
 ok(agentUrl("0.8.18") === "https://get.sagebrush.space/agent/sagebrush-agent-0.8.18.tgz", `the download is from sagebrush-releases: ${agentUrl("0.8.18")}`);
-const publisher = readFileSync(join(here, "..", "scripts", "agent-releases.mjs"), "utf8");
+const publisher = lf(join(here, "..", "scripts", "agent-releases.mjs"));
 ok(publisher.includes('export const key = (v) => `agent/${file(v)}`;') && publisher.includes('export const file = (v) => `sagebrush-agent-${v}.tgz`;'), "…the key scripts/agent-releases.mjs publishes");
-ok(/const fixture = agentFixture\(AGENT\.version\);\n    if \(existsSync\(fixture\)\) cpSync\(fixture, part\);\n    \/\/ [^\n]*\n    else execFileSync\("curl"/.test(bundler), "the bundler takes the committed tarball before any download");
+const fixtureFirst = (src) => /const fixture = agentFixture\(AGENT\.version\);\n    if \(existsSync\(fixture\)\) cpSync\(fixture, part\);\n    \/\/ [^\n]*\n    else execFileSync\("curl"/.test(src);
+ok(fixtureFirst(bundler), "the bundler takes the committed tarball before any download");
+const crlf = join(temp, "agent-bundle-crlf.mjs");
+writeFileSync(crlf, bundler.replace(/\n/g, "\r\n"));
+ok(fixtureFirst(lf(crlf)), "…and its check holds for a CRLF checkout of the bundler too");
 ok(bundler.includes('execFileSync("curl", ["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--retry", "3", "-o", part, agentUrl(AGENT.version)]'), "the download stays on https, redirects too");
 
 rmSync(temp, { recursive: true, force: true });

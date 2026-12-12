@@ -124,6 +124,12 @@ export interface CellAnalysis {
    * another cell and never conflict with each other (src/notebook-graph.ts)
    */
   injects?: Set<string>;
+  /**
+   * that what it defines and reads can't be known (ours): every cell below it on the page is its descendant, so it
+   * never leaves one showing a result from before it ran (src/notebook-graph.ts).  An R cell is opaque until R has a
+   * def/use analysis.
+   */
+  opaque?: boolean;
 }
 
 const clone = (x: any): any =>
@@ -504,9 +510,10 @@ class Visitor {
  * `var('x y')` (or `function('f')`) defines its names, as running it does.
  */
 export function analyzeCell(source: string, cellId = "c", opts: { mode?: DocumentMode; strict?: boolean } = {}): CellAnalysis {
-  // (R, lib/_rill: no def/use analysis yet, and R is never parsed as Python: the cell defines and reads nothing the
-  // graph sees, so cells run in page order and nothing reruns on its account; an R notebook is not reactive)
-  if (opts.mode === "r") return { defs: new Set(), refs: new Set(), deleted: new Set(), mutations: new Set(), imports: new Map(), unbinds: new Set(), outputs: new Set() };
+  // (R, lib/_rill: no def/use analysis yet, and R is never parsed as Python. The cell is opaque: every cell below it
+  // is its descendant, so running it reruns those below it, or marks them stale, and none silently keeps a result
+  // from before it)
+  if (opts.mode === "r") return { defs: new Set(), refs: new Set(), deleted: new Set(), mutations: new Set(), imports: new Map(), unbinds: new Set(), outputs: new Set(), opaque: true };
   // (marimo: some frontends send non-breaking spaces; a Python or Sage cell's: src/help-syntax.ts analysisSource)
   const ipython = !isTranslated(opts.mode);
   source = ipython ? analysisSource(source) : source.replaceAll(" ", " ");
