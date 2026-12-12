@@ -407,10 +407,10 @@ class IntegerModRing_:
                 raise ZeroDivisionError("inverse of Mod(%d, %d) does not exist" % (d, n))
             return _elt(self, x.numerator * pow(d, -1, n) % n)
         if isinstance(x, str):
-            s = x.strip()
-            if "/" in s:
-                return self(_F(s))
-            return self(int(s))
+            # (read as an integer, as Sage's ZZ reads a string: a fraction
+            # or a decimal is its TypeError, never a quotient in the ring,
+            # so GF(3)("1/2") and matrix(GF(3), [["1/2"]]) are refused)
+            return self(int(_sa().ZZ(_mod_int_str(x))))
         if isinstance(x, FiniteFieldElement) and x._parent._p == self._n:
             # (by value, the shared core's prime-field test; else Sage's
             # error, naming the prime field's embedding)
@@ -1644,6 +1644,27 @@ def primitive_root(n, check=True):
     return _Integer(g)
 
 
+_ASCII_SPACE = " \t\n\v\f\r"
+
+
+def _mod_int_str(x):
+    """x, a string for Integers(n) to read as ZZ reads it, refused (Sage's
+    TypeError) where Sage's residue conversion is stricter than ZZ: a
+    non-ASCII space anywhere ('1\\xa02'), a space inside a radix prefix
+    ('0 x10') and a sign after one ('0x-10')."""
+    bad = any(c.isspace() and c not in _ASCII_SPACE for c in x)
+    t = x.strip(_ASCII_SPACE)
+    if t[:1] in ("+", "-"):
+        t = t[1:].lstrip(_ASCII_SPACE)
+    if t[:1] == "0" and len(t) > 1:
+        u = t[1:].lstrip(_ASCII_SPACE)
+        if u[:1] in ("x", "X", "b", "B", "o", "O"):
+            bad = bad or len(u) < len(t) - 1 or u[1:].lstrip(_ASCII_SPACE)[:1] in ("+", "-")
+    if bad:
+        raise TypeError("unable to convert %r to an integer" % (x,))
+    return x
+
+
 # ------------------------------------------------------------------ polynomials over F_p (ints)
 
 def _eval_str(x, name, gen, const):
@@ -2327,7 +2348,16 @@ class FiniteField_ext:
         if isinstance(x, _F):
             return self._make([int(self._prime_field(x))])
         if isinstance(x, (list, tuple)):
-            return self._reduce([int(GF(self._p)(c)) for c in x])
+            # (a field with fewer than 2^16 elements refuses a string
+            # coefficient, '1' too, as Sage's givaro fields do; larger
+            # fields read it as the prime field does; each coefficient in
+            # turn, so an earlier one's error comes first)
+            F, cs = GF(self._p), []
+            for c in x:
+                if isinstance(c, str) and self._q < 2 ** 16:
+                    raise TypeError("unable to convert %r to %r" % (x, self))
+                cs.append(int(F(c)))
+            return self._reduce(cs)
         if type(x).__name__ == "Expression" and _is_symbolic(x):
             # (Sage refuses every symbolic value here, SR(2) too; an Expression's list() and degree() made it
             # look like a polynomial, and SR(1/2) became 2)
