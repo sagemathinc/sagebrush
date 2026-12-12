@@ -39,12 +39,16 @@ export SOURCE_DATE_EPOCH
 # --- the WebAssembly modules, by wasm/pins.json: each exactly its pin, by length and sha256, and the pins this
 # commit's own build (--release), or nothing is built (web/cloud/deploy/core-wasm.mjs)
 node web/cloud/deploy/core-wasm.mjs . --release || die "the wasm modules aren't this commit's own build"
+# (the one tracked file core-wasm.mjs may change: wasm/pins.json, written from master's source manifest of this
+# commit's own source when its committed pins are pending; nothing else, and the builds below change nothing more)
+wasm_status=$(git status --porcelain --untracked-files=no)
+[ -z "$wasm_status" ] || [ "$wasm_status" = " M wasm/pins.json" ] || die "the wasm step changed tracked files other than wasm/pins.json: $(echo "$wasm_status" | head -5)"
 
 # --- the build, on the clean tree
 pnpm install --frozen-lockfile
 [ ! -L node_modules ] || die "node_modules is a symlink"
 pnpm run build
-[ -z "$(git status --porcelain --untracked-files=no)" ] || die "the tree isn't clean before build-cli"
+[ "$(git status --porcelain --untracked-files=no)" = "$wasm_status" ] || die "the tree isn't clean before build-cli"
 node scripts/build-cli.mjs
 grep -q "__SAGEBRUSH_COMMIT__ = \"$SHA\"" build/cli/catalog.gen.js || die "build-cli didn't embed $SHA (source links)"
 status_before=$(git status --porcelain --untracked-files=no)

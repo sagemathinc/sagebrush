@@ -19,7 +19,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MODULES, ROOT, SOURCE_PATHS, checkModules, committedMismatches, formatPins, loadPins, matches, moduleState, modulePath, parsePins, pinsPath, pinsState, readStamp, runMode, sha256, sourceOf, writeSidecar } from "./wasm-modules.mjs";
+import { MODULES, ROOT, SOURCE_PATHS, checkModules, committedMismatches, formatPins, loadPins, matches, moduleState, modulePath, parsePins, parseSourceManifest, pinsPath, pinsState, readStamp, runMode, sha256, SOURCE_MANIFEST_MAX, cleanCommit, sourceKeyOf, sourceOf, writeSidecar } from "./wasm-modules.mjs";
 import { DEFAULT_BASE, LIMITS, fetchModules, requireCurrent } from "./wasm-fetch.mjs";
 import { MANIFEST, install, pack, policy, readArtifact } from "./wasm-artifact.mjs";
 import { BUCKET, awsPut, keyOf, publish } from "./wasm-publish.mjs";
@@ -553,6 +553,41 @@ async function selfTest() {
       sync(102);
       await pass("...and a sync over master's 102 passes", async () => prPinsProblems({ root: h, state: () => "pending", masterRef: "mainline" }).length === 0);
     }
+    // the commit a build's source links name (cleanCommit, scripts/build-cli.mjs): a clean tree's, or one whose only
+    // change is wasm/pins.json recording its own source (a release from master's source manifest, section 14)
+    {
+      const cc = join(dir, "cc-repo");
+      mkdirSync(join(cc, "wasm"), { recursive: true });
+      mkdirSync(join(cc, "engine"), { recursive: true });
+      const gc = (...a) => execFileSync("git", ["-C", cc, ...a], { encoding: "utf8" });
+      gc("init", "-q");
+      gc("config", "user.email", "self-test@example.invalid");
+      gc("config", "user.name", "self-test");
+      writeFileSync(join(cc, "engine", "lib.rs"), "fn main() {}\n");
+      writeFileSync(join(cc, "notes.txt"), "a\n");
+      writeFileSync(pinsPath(cc), formatPins(pinsOf(mods), "0".repeat(64)));
+      gc("add", "-A");
+      gc("commit", "-qm", "base");
+      const head = gc("rev-parse", "HEAD").trim(), own = formatPins(pinsOf(mods), sourceOf(cc)), committed = readFileSync(pinsPath(cc), "utf8");
+      await pass("a clean tree's build names its commit", async () => cleanCommit(cc) === head);
+      writeFileSync(pinsPath(cc), own);
+      await pass("...and so does one whose only change is wasm/pins.json recording its own source", async () => cleanCommit(cc) === head);
+      writeFileSync(pinsPath(cc), formatPins(freshMods, "f".repeat(64)));
+      await pass("wasm/pins.json changed to another source's pins: no commit named", async () => cleanCommit(cc) === null);
+      writeFileSync(pinsPath(cc), own);
+      writeFileSync(join(cc, "notes.txt"), "b\n");
+      await pass("its own source's pins and any other tracked change: no commit named", async () => cleanCommit(cc) === null);
+      writeFileSync(pinsPath(cc), committed);
+      await pass("any other tracked change alone: no commit named", async () => cleanCommit(cc) === null);
+      gc("checkout", "-q", "--", "notes.txt");
+      writeFileSync(pinsPath(cc), own);
+      gc("add", "wasm/pins.json");
+      await pass("its own source's pins, staged: no commit named (the release only writes the file)", async () => cleanCommit(cc) === null);
+      gc("reset", "-q");
+      writeFileSync(pinsPath(cc), "{ not json");
+      await pass("an unreadable wasm/pins.json: no commit named", async () => cleanCommit(cc) === null);
+      await pass("build-cli.mjs takes its commit from cleanCommit", async () => /commit = cleanCommit\(root\);/.test(readFileSync(join(ROOT, "scripts", "build-cli.mjs"), "utf8")));
+    }
     // publishing, against this server as the bucket
     {
       const { ra, d } = artifact("publish");
@@ -587,11 +622,46 @@ async function selfTest() {
       for (const [k, v] of stash) served.set(k, v);
       const fresh = MODULES[2], freshKey = `${sha256(mods[fresh])}.wasm`;
       served.delete(freshKey);
+      const sourceBase = base.replace("/wasm/sha256/", "/wasm/source/"), A = "a".repeat(64), manKey = `${A}.json`;
+      const manText = formatPins(pinsOf(mods), A);
       await pass("on master, the build of a source whose pin is pending is published by its own bytes, each key read back", async () => {
         const n = puts.length;
-        const res = await publish(d, { root: rs, base, put, limits: fast, env: master, log: () => {}, source: "a".repeat(64) });
-        return puts.length === n + 1 && puts.at(-1).endsWith(freshKey) && res.find((r) => r.name === fresh)?.state === "uploaded and read back" && res.filter((r) => r.state === "already published").length === MODULES.length - 1;
+        const res = await publish(d, { root: rs, base, sourceBase, put, limits: fast, env: master, log: () => {}, source: A });
+        return puts.length === n + 2 && puts.at(-2).endsWith(freshKey) && res.find((r) => r.name === fresh)?.state === "uploaded and read back" && res.filter((r) => r.state === "already published").length === MODULES.length - 1;
       });
+      // the source manifest (section 14): written once, after the modules, exactly formatPins(modules, source)
+      await pass("...and then its source manifest, wasm/source/<source>.json, exactly formatPins(modules, source), read back", async () =>
+        puts.at(-1) === sourceKeyOf(A) && served.get(manKey)?.toString() === manText && parseSourceManifest(manText, A) !== null);
+      await pass("published again: the manifest already there with exactly this text is kept, nothing uploaded", async () => {
+        const n = puts.length;
+        const res = await publish(d, { root: rs, base, sourceBase, put, limits: fast, env: master, log: () => {}, source: A });
+        return puts.length === n && res.find((r) => r.name === sourceKeyOf(A))?.state === "already published";
+      });
+      {
+        const keep = served.get(manKey), n = puts.length;
+        served.set(manKey, Buffer.from(formatPins(freshMods, A)));
+        await expect("a source manifest already there with another text fails, and is never overwritten", () => publish(d, { root: rs, base, sourceBase, put, limits: fast, env: master, log: () => {}, source: A }), /never overwritten/);
+        results.push(puts.length === n ? "ok   ...no upload was attempted" : "FAIL ...it was overwritten");
+        served.delete(manKey);
+        const garble = (key, bytes) => (puts.push(key), served.set(key.split("/").pop(), key.endsWith(".json") ? Buffer.from(String(bytes).replace(/"bytes": \d+/, '"bytes": 1')) : bytes), "written");
+        await expect("a source manifest whose read-back isn't the text written fails", () => publish(d, { root: rs, base, sourceBase, put: garble, limits: fast, env: master, log: () => {}, source: A }), /read-back .* failed/);
+        served.delete(manKey);
+        const m = puts.length;
+        await publish(d, { root: ra, base, sourceBase, put, limits: fast, env: run, log: () => {}, source: A });
+        results.push(puts.length === m && !served.has(manKey) ? "ok   outside master, no source manifest is written" : "FAIL outside master, a source manifest was written");
+        const before = requests;
+        await publish(d, { root: rs, base, sourceBase, put, limits: fast, env: master, log: () => {}, source: null });
+        results.push(puts.length === m && requests - before === MODULES.length ? "ok   a build of an unknown source (no git) writes no source manifest" : `FAIL an unknown source: ${puts.length - m} uploads`);
+        if (keep) served.set(manKey, keep);
+      }
+      // parseSourceManifest: exactly that source's, canonical
+      await pass("a source manifest that is exactly formatPins(modules, source) is that source's", async () => JSON.stringify(parseSourceManifest(manText, A)) === JSON.stringify(pinsOf(mods)));
+      await expect("a source manifest recording another source is refused", async () => parseSourceManifest(manText, "b".repeat(64)), /records a{12}, not b{12}/);
+      await expect("a source manifest recording no source is refused", async () => parseSourceManifest(formatPins(pinsOf(mods)), A), /records no source/);
+      await expect("a source manifest not in its canonical form is refused", async () => parseSourceManifest(JSON.stringify(JSON.parse(manText)), A), /canonical/);
+      await expect("a source manifest with a module missing is refused", async () => parseSourceManifest(manText.replace(/\n    "sagebrush-skltree.wasm".*\n/, "\n"), A), /exactly|JSON/);
+      await expect("a source manifest over its size bound is refused", async () => parseSourceManifest(manText + " ".repeat(SOURCE_MANIFEST_MAX), A), /more than/);
+      await expect("a source manifest checked against no source is refused", async () => parseSourceManifest(manText, null), /no source/);
     }
     // the upload itself (awsPut), with a stand-in for the aws CLI
     {
@@ -606,6 +676,11 @@ async function selfTest() {
           at("--if-none-match") === "*" && at("--bucket") === BUCKET && at("--key") === key &&
           at("--content-type") === "application/wasm" && at("--cache-control") === "public, max-age=31536000, immutable" &&
           at("--endpoint-url") === "https://acct.r2.cloudflarestorage.com";
+      });
+      await pass("a source manifest's upload is the same conditional write, as application/json", async () => {
+        const how = awsPut(sourceKeyOf("a".repeat(64)), Buffer.from("{}"), creds, fake({ status: 0, stderr: "" }), "application/json");
+        const a = calls.at(-1).args, at = (flag) => a[a.indexOf(flag) + 1];
+        return how === "written" && at("--if-none-match") === "*" && at("--key") === "wasm/source/" + "a".repeat(64) + ".json" && at("--content-type") === "application/json";
       });
       for (const v of Object.keys(creds)) {
         const before = calls.length;

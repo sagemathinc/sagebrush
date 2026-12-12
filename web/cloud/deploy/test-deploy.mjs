@@ -1352,6 +1352,161 @@ test("core-wasm --release: pending pins are refused before any fetch; pins of th
   }
 });
 
+// ---- the same, when master has published this source's manifest (design/wasm-artifacts.md section 14): the release
+// takes the pins from it, written as wasm/pins.json, and still holds every module to them.  The tiny core gains
+// core's manifest helpers (their shape: sourceOf, parseSourceManifest checking the source, SOURCE_BASE), served by a
+// local stand-in for the bucket; its scripts/wasm-fetch.mjs stands in for the fetch (writes the module it is told to).
+test("core-wasm --release: pending pins, and this source's manifest: taken, re-checked, and every module still held to it", async () => {
+  const { spawn } = await import("node:child_process");
+  const { createServer } = await import("node:http");
+  const here = dirname(new URL(import.meta.url).pathname), script = join(here, "core-wasm.mjs");
+  const core = mkdtempSync(join(tmpdir(), "sb-corewasm-man-"));
+  const git = (...a) => execFileSync("git", ["-C", core, ...a], { encoding: "utf8" });
+  const served = new Map();
+  let requests = 0, endlessClosed = false;
+  const server = createServer((req, res) => {
+    requests++;
+    const body = served.get(req.url);
+    if (!body) return res.writeHead(404).end();
+    if (body.startsWith("REDIRECT ")) return res.writeHead(302, { location: body.slice(9) }).end();
+    // (no length, never ending: a chunk every few ms until the reader goes away)
+    if (body === "ENDLESS") {
+      res.writeHead(200, { "content-type": "application/json" });
+      const t = setInterval(() => res.write(" ".repeat(1024)), 2);
+      res.on("close", () => (clearInterval(t), (endlessClosed = true)));
+      return;
+    }
+    res.writeHead(200, { "content-type": "application/json" }).end(body);
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${server.address().port}/wasm/source/`;
+  // (async: the stand-in bucket answers from this process while the child runs)
+  const run = () => new Promise((resolve) => {
+    const c = spawn(process.execPath, [script, core, "--release"], { cwd: core });
+    let stderr = "";
+    c.stderr.on("data", (d) => (stderr += d));
+    c.on("close", (status) => resolve({ status, stderr }));
+  });
+  const engineBytes = Buffer.from("\0asm engine of this source"), good = { sha256: createHash("sha256").update(engineBytes).digest("hex"), bytes: engineBytes.length };
+  try {
+    git("init", "-q");
+    for (const d of ["scripts", "wasm", "engine"]) mkdirSync(join(core, d), { recursive: true });
+    writeFileSync(join(core, "engine", "lib.rs"), "fn main() {}\n");
+    writeFileSync(join(core, ".gitignore"), "wasm/*.wasm\nfetch-mode\n");
+    writeFileSync(join(core, "scripts", "wasm-modules.mjs"), [
+      'import { createHash } from "node:crypto";',
+      'import { execFileSync } from "node:child_process";',
+      'import { readFileSync } from "node:fs";',
+      'import { join } from "node:path";',
+      'const id = (root, p) => { try { return execFileSync("git", ["-C", root, "rev-parse", "--verify", "--quiet", `HEAD:${p}`], { encoding: "utf8" }).trim(); } catch { return "-"; } };',
+      'export function sourceOf(root) { const h = createHash("sha256").update("wasm-source v1\\n"); for (const p of ["engine"]) h.update(`${p} ${id(root, p)}\\n`); return h.digest("hex"); }',
+      'export function pinsState(root) { return JSON.parse(readFileSync(join(root, "wasm", "pins.json"), "utf8")).source === sourceOf(root) ? "current" : "pending"; }',
+      `export const SOURCE_BASE = ${JSON.stringify(base)};`,
+      // (LENIENT=1 in the checkout: a parse that checks nothing, so the re-check after the write is what refuses)
+      'export function parseSourceManifest(text, source) { const d = JSON.parse(text); if (process.env.LENIENT !== "1" && d.source !== source) throw new Error(`it records ${d.source}, not ${source}`); return d.modules; }',
+      "",
+    ].join("\n"));
+    // (the fetch stand-in writes the engine module as fetch-mode says: right bytes, wrong bytes, or none)
+    writeFileSync(join(core, "scripts", "wasm-fetch.mjs"), [
+      'import { existsSync, readFileSync, writeFileSync } from "node:fs";',
+      'const mode = existsSync("fetch-mode") ? readFileSync("fetch-mode", "utf8").trim() : "good";',
+      `if (mode === "good") writeFileSync("wasm/sagebrush-engine.wasm", ${JSON.stringify(engineBytes.toString())});`,
+      'if (mode === "wrong") writeFileSync("wasm/sagebrush-engine.wasm", "\\0asm other bytes");',
+      "",
+    ].join("\n"));
+    const pinsText = (source, modules = { "sagebrush-engine.wasm": good }) => JSON.stringify({ v: 1, source, modules });
+    writeFileSync(join(core, "wasm", "pins.json"), pinsText("0".repeat(64)));
+    git("add", "-A");
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "core");
+    const own = execFileSync(process.execPath, ["--input-type=module", "-e", `import { sourceOf } from ${JSON.stringify(pathToFileURL(join(core, "scripts", "wasm-modules.mjs")).href)}; process.stdout.write(sourceOf(${JSON.stringify(core)}))`], { encoding: "utf8" });
+    const key = `/wasm/source/${own}.json`, committed = readFileSync(join(core, "wasm", "pins.json"), "utf8");
+    const reset = () => writeFileSync(join(core, "wasm", "pins.json"), committed);
+
+    // no manifest for this source: refused as before, naming why, and nothing written
+    let r = await run();
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /pins are pending: they record another source's build.*hasn't published this source's manifest/s);
+    assert.equal(readFileSync(join(core, "wasm", "pins.json"), "utf8"), committed);
+
+    // this source's manifest: written as wasm/pins.json, said so, and the fetch and the byte check follow
+    served.set(key, pinsText(own));
+    r = await run();
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stderr, /the pins are this core's own build, from master's source manifest http:\/\/127\.0\.0\.1:\d+\/wasm\/source\/[0-9a-f]{64}\.json/);
+    assert.match(r.stderr, /1 modules, each exactly its pin/);
+    assert.equal(readFileSync(join(core, "wasm", "pins.json"), "utf8"), pinsText(own));
+    assert.equal(git("status", "--porcelain", "--untracked-files=no"), " M wasm/pins.json\n", "the one tracked file it changes");
+
+    // a manifest alone never makes a build: a module that isn't what it names fails it, and so does a missing one
+    for (const [mode, why] of [["wrong", /modules that aren't their pins:\n\s+sagebrush-engine\.wasm: \d+ bytes, sha256 [0-9a-f]{64}, not its pin/], ["none", /sagebrush-engine\.wasm: missing/]]) {
+      reset();
+      rmSync(join(core, "wasm", "sagebrush-engine.wasm"), { force: true });
+      writeFileSync(join(core, "fetch-mode"), mode);
+      r = await run();
+      assert.equal(r.status, 1, mode);
+      assert.match(r.stderr, why, mode);
+    }
+    rmSync(join(core, "fetch-mode"), { force: true });
+
+    // a manifest that records another source (served under this one's name): refused by the parse, nothing written
+    reset();
+    served.set(key, pinsText("f".repeat(64)));
+    r = await run();
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /it records f{64}, not [0-9a-f]{64}/);
+    assert.equal(readFileSync(join(core, "wasm", "pins.json"), "utf8"), committed);
+    // ...and with a parse that checks nothing, the re-check after the write still refuses it
+    reset();
+    process.env.LENIENT = "1";
+    try {
+      r = await run();
+    } finally {
+      delete process.env.LENIENT;
+    }
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /the source manifest, written as wasm\/pins\.json, isn't this core's own build \(pending\)/);
+
+    // a redirect, even to exactly this source's manifest, is never followed (fetch's redirect: "error")
+    reset();
+    served.set("/wasm/source/elsewhere.json", pinsText(own));
+    served.set(key, `REDIRECT ${base}elsewhere.json`);
+    r = await run();
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /wasm\/source\/[0-9a-f]{64}\.json: fetch failed/);
+    assert.equal(readFileSync(join(core, "wasm", "pins.json"), "utf8"), committed);
+    served.delete("/wasm/source/elsewhere.json");
+
+    // a body over the bound, and a server error: refused, naming the URL
+    reset();
+    served.set(key, pinsText(own) + " ".repeat(20 << 10));
+    r = await run();
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /more than \d+ bytes/);
+    // a body with no length that never ends: cut off at the bound, the connection dropped, nothing written
+    reset();
+    served.set(key, "ENDLESS");
+    r = await run();
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /wasm\/source\/[0-9a-f]{64}\.json: more than 16384 bytes/);
+    for (let i = 0; i < 100 && !endlessClosed; i++) await new Promise((res) => setTimeout(res, 20));
+    assert.ok(endlessClosed, "the endless response's connection was closed");
+    assert.equal(readFileSync(join(core, "wasm", "pins.json"), "utf8"), committed);
+    served.delete(key);
+    assert.ok(requests >= 6);
+  } finally {
+    server.close();
+    rmSync(core, { recursive: true, force: true });
+  }
+});
+
+test("build: core-wasm.mjs may change exactly one tracked file, wasm/pins.json, and the clean-tree checks allow only that", () => {
+  const sh = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "build-release.sh"), "utf8");
+  const wasm = sh.indexOf("\nnode web/cloud/deploy/core-wasm.mjs . --release || die "), snap = sh.indexOf("\nwasm_status=$(git status --porcelain --untracked-files=no)\n");
+  assert.ok(wasm > 0 && snap > wasm, "the tracked state is read right after core-wasm.mjs");
+  assert.ok(sh.includes('[ -z "$wasm_status" ] || [ "$wasm_status" = " M wasm/pins.json" ] || die '), "only wasm/pins.json, modified");
+  assert.ok(sh.includes('[ "$(git status --porcelain --untracked-files=no)" = "$wasm_status" ] || die "the tree isn\'t clean before build-cli"'));
+});
+
 test("files key (token-check.mjs): the check passes only when the files Worker holds the same SYNC_URL_KEY", async () => {
   const { filesKeyChecks } = await import("./token-check.mjs");
   // (a files Worker as web/cloud/sync/server.ts's handleSyncFiles checks a device URL: exp, then HMAC-SHA256 under its

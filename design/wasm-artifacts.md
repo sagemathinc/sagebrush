@@ -2,7 +2,8 @@
 
 Status: implemented (sections 1 to 11), and since Nov 28 2026 section 13: **a pull request never carries a pin**;
 master's CI commits it after the merge. Where an earlier section says a pull request commits its pin, or a stale pin
-fails a run, section 13 replaces it.
+fails a run, section 13 replaces it. Since Dec 3 2026, section 14: master also publishes each source's **source
+manifest**, so a release build (the DEV deploy) of a commit whose pin is pending uses its own source's published build.
 
 **Since the decision-tree kernel (Nov 2026) there are five modules:** `sagebrush-skltree.wasm`, built by
 `scripts/build-skltree.mjs` (engine/skltree), joined the four below under the same rule. Where this design says
@@ -603,3 +604,39 @@ records the source.
 - unpinned bytes never reach a release;
 - only master's push publishes, and only the App, from master's push, writes a pin.
 
+
+## 14. Source manifests: a commit's own build, without its pin (Dec 3 2026)
+
+A pin commit is current only if nothing in `SOURCE_PATHS` changed between the build it records and its merge. With
+engine work landing every few minutes, that almost never holds: on Dec 3 none of master's 45 newest commits was
+pin-current, a pin was stale before it was queued, and the DEV deploy, which builds only a commit whose modules are
+its own source's build, found nothing to deploy for two and a half days.
+
+Master's push run already publishes the modules of every commit's own source (section 13, step 1). What was missing is
+a record, by source, of which modules those are. So `wasm-publish.mjs` also publishes, after every module is read back
+and on master only, the **source manifest** `wasm/source/<source>.json` (`SOURCE_BASE`, `sourceKeyOf`): exactly the
+`wasm/pins.json` a pin commit for that source would hold, `formatPins(modules, source)`. It is written like a module:
+a conditional write, then read back by its length and sha256; present with exactly this text, it is kept; present with
+another text, the job fails and it is never overwritten.
+
+**Who reads it.** Only a release build of a commit whose pins are pending, and the DEV deploy's plan:
+- `web/cloud/deploy/core-wasm.mjs --release` fetches the manifest under the name `sourceOf` gives the checkout. It
+  must be exactly that source's (`parseSourceManifest`: canonical, recording that source, the five modules, under
+  16 KiB); it is written as the checkout's `wasm/pins.json`, and the pins are checked again to be current. Then the
+  usual fetch and byte checks hold every module to it. A manifest alone never makes a build: a module it names that
+  isn't published as named fails the build. `wasm/pins.json` is the one tracked file this changes, and
+  `build-release.sh` allows exactly it; so does `build-cli.mjs` when it names the commit in the catalog's source
+  links (`cleanCommit`: a clean tree, or one whose only change is `wasm/pins.json` recording HEAD's own source).
+- Both readers read the manifest through `readCapped` (`web/cloud/deploy/read-capped.mjs`): a declared length over
+  16 KiB is refused unread, and a body is cancelled as soon as the bytes read pass it.
+- The plan (`web/cloud/auto-dev/pins.mjs` `sourceManifestAt`, no credential) accepts a green commit whose pins are
+  pending when the manifest of its source is published with the right shape: that source, exactly the module names of
+  its own `wasm/pins.json`. The decision says which (`candidate.wasm`: `"pins"` or the manifest's URL).
+
+The engine a deploy names is the same either way. `engine-publish.yml` builds a pending-pin commit's modules fresh, and
+the build is reproducible (the queue rebuilds and compares), so the engine's id matches the deploy's build from the
+manifest.
+
+Pins keep their other jobs: offline and pull-request builds, the queue's rebuild-and-compare, and releases (a tag
+still needs current pins: `wasm-fetch.mjs --release` doesn't read manifests). The pin commit still lands, but it is
+no longer on the DEV deploy's path, and a pin PR is never jumped ahead in the queue for it.
