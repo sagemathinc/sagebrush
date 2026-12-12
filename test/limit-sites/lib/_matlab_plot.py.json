@@ -83,12 +83,12 @@
  },
  "lib/_matlab_plot.py :: isocaps_ :: \"'ymax', 'zmin' and 'zmax'.\" % t) #0": {
   "class": "none",
-  "owner": "matlab (@sagebrush-matlab)",
+  "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' in MATLAB's names of the volume's boundary planes ('xmax', 'ymax', 'zmax'), which isocaps takes as options; the line names or lists those planes, it is not a limit"
  },
  "lib/_matlab_plot.py :: isocaps_ :: raise _m._err(\"Invalid option '%s': isocaps' options are 'above', 'below', 'all', 'xmin', 'xmax', 'ymin', \" #0": {
   "class": "none",
-  "owner": "matlab (@sagebrush-matlab)",
+  "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' in MATLAB's names of the volume's boundary planes ('xmax', 'ymax', 'zmax'), which isocaps takes as options; the line names or lists those planes, it is not a limit"
  },
  "lib/_matlab_plot.py :: render :: max_._opts[\"log_autoscale\"] = \"domain\" #0": {
