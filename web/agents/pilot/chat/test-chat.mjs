@@ -83,6 +83,10 @@ try {
   check(await until("/docs\\/usage\\.md/.test(document.querySelector('.pc-msg.in .pc-msg-body')?.textContent ?? '') && /relay \\(across hosts\\)/.test(document.querySelector('.pc-msg.in .pc-meta').textContent)"), "a click shows the whole text, its route and ids");
   await ev("(() => { const m = pilot.messages.find(x => x.from === 'test-fixer'); m.state = 'queued'; m.waitReason = 'host_offline'; remount(); document.querySelector('.pc-msg.in .pc-subj').click(); })()");
   check(await until("/waiting: host offline/.test(document.querySelector('.pc-msg.in .pc-meta')?.textContent ?? '') && !!document.querySelector('.pc-msg.in .pc-state.q')"), "a backend's waiting state: a mark on the line, the reason inside");
+  // (a quote token: an unverified chip in the subject line and in the body, its id intact through Markdown, never verified)
+  await ev("(() => { const m = pilot.messages.find(x => x.from === 'test-fixer'); m.text = 'see quote:_abcdefghijklmnopqr_-A please\\nand quote:AbCdEfGhIjKlMnOpQrSt_- too'; remount(); document.querySelector('.pc-msg.in .pc-subj').click(); })()");
+  check(await until("document.querySelector('.pc-msg.in .pc-subj .quote-ref')?.dataset.quote === '_abcdefghijklmnopqr_-A' && [...document.querySelectorAll('.pc-msg.in .pc-msg-body .quote-ref')].map(e => e.dataset.quote).join() === '_abcdefghijklmnopqr_-A,AbCdEfGhIjKlMnOpQrSt_-'"), "quote tokens: a chip in the subject and the body, ids intact");
+  check(await ev("!document.querySelector('.pc-msg.in .pc-msg-body em') && !/verified quote|signed in, browser/.test(document.querySelector('.pc-msg.in').textContent)"), "…no Markdown emphasis out of an id, and never claimed verified");
   await ev("(() => { const m = pilot.messages.find(x => x.from === 'test-fixer'); delete m.state; delete m.waitReason; remount(); })()");
   await ev("window.__opened = null; window.addEventListener('pilot:open-agent', (e) => { window.__opened = e.detail.id; })");
   await ev("document.querySelector('.pc-msg.in .pc-who').click()");
