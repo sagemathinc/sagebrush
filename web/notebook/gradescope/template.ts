@@ -143,9 +143,18 @@ export async function openTemplate(host: Host): Promise<void> {
     list.textContent = o ? ["Name: page 1", ...rows.map((e) => { const first = at; at += e.pages; return `${e.title}: ${e.pages === 1 ? `page ${first}` : `pages ${first}–${at - 1}`}`; })].join("\n") + `\n(${plural(total, "page")})` : "";
     drawNote();
   }
+  // (an outline in the notebook's metadata this code can't read, as the metadata is now: said whatever else the note
+  // says, a write under way or why one failed with it, until one this code can read replaces it; the metadata read only
+  // while the page shows this dialog's document, another one's is not this outline's)
+  let unreadable = found.error ?? null;
+  const unread = () => {
+    if (docOf(nb) === mine) { const r = readOutline(doc().metadata); unreadable = r && "error" in r ? r.error : null; }
+    return unreadable ? `The saved outline couldn't be read (${unreadable}); Save outline replaces it.` : null;
+  };
+  const withUnread = (text: string, keep: boolean) => { const u = unread(); return !u ? text : keep && text ? `${text} ${u}` : u; };
   function drawNote() {
     const o = outline();
-    note.textContent = busy ? "Saving…" : problem ?? (!o ? "" : same(o, saved) ? `Saved in this notebook (layout ${o.v}·${outlineHash(o)}): every copy made from it now has these pages.` : saved ? "Changed since it was saved: Save outline, then hand it out again. Copies made before keep the pages they had." : "Not saved yet: Save outline before you hand the notebook out, so every copy has these pages.");
+    note.textContent = withUnread(busy ? "Saving…" : problem ?? (!o ? "" : same(o, saved) ? `Saved in this notebook (layout ${o.v}·${outlineHash(o)}): every copy made from it now has these pages.` : saved ? "Changed since it was saved: Save outline, then hand it out again. Copies made before keep the pages they had." : "Not saved yet: Save outline before you hand the notebook out, so every copy has these pages."), busy || problem !== null);
   }
   async function redraw() {
     status.textContent = "Measuring the exercises…";
@@ -250,11 +259,14 @@ export async function openTemplate(host: Host): Promise<void> {
   });
 
   if (found.error) status.textContent = `${found.error[0].toUpperCase()}${found.error.slice(1)}: it is shown as found from the headings.`;
+  // (an outline this code can't read: said from the start, and Remove outline shown only for one it can, so an
+  // unreadable one isn't removed before the user has seen why)
   // (while the exercises are first measured: Saving… and the buttons held if a write is under way, and Save outline held
   // until there is an outline to save)
   saveBtn.disabled = true;
+  removeBtn.hidden = !saved;
   removeBtn.disabled = busy;
-  note.textContent = busy ? "Saving…" : "";
+  note.textContent = withUnread(busy ? "Saving…" : "", true);
   // (a write under way as the dialog opens followed as soon as it settles, the exercises measured or not: Saved or
   // why not then, not once they are)
   let measured = false;
@@ -269,5 +281,4 @@ export async function openTemplate(host: Host): Promise<void> {
   }
   await redraw();
   measured = true;
-  if (found.error) note.textContent = `The saved outline couldn't be read (${found.error}); Save outline replaces it.`;
 }
