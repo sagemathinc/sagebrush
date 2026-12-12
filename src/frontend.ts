@@ -4,7 +4,7 @@
 
 import { preparse } from "./sagepre";
 import * as A from "./ast";
-import { parse as pyparse, PegenError } from "../pyparse/src/index";
+import { parse as pyparse, PegenError, type ParseWarning } from "../pyparse/src/index";
 import { PySingleton } from "../pyparse/src/helpers";
 import { PyComplex } from "../pyparse/src/pegen";
 import { unparse, UnparseUnsupported } from "./unparse";
@@ -33,10 +33,11 @@ const CMP: Record<string, string> = {
   Eq: "==", NotEq: "!=", Lt: "<", LtE: "<=", Gt: ">", GtE: ">=", Is: "is", IsNot: "is not", In: "in", NotIn: "not in",
 };
 
-/** CPython's own AST of `source` (pyparse's tree, as ast.parse gives it, no Sage syntax), or its PySyntaxError. */
-export function rawTree(source: string, filename: string, mode: "exec" | "eval"): any {
+/** CPython's own AST of `source` (pyparse's tree, as ast.parse gives it, no Sage syntax), or its PySyntaxError.
+ *  `warn` is told the parser's SyntaxWarnings. */
+export function rawTree(source: string, filename: string, mode: "exec" | "eval", warn?: (w: ParseWarning) => void): any {
   try {
-    return pyparse(source, mode, {});
+    return pyparse(source, mode, { warn });
   } catch (e) {
     if (e instanceof PegenError) {
       const i = e.info;
@@ -53,12 +54,13 @@ export function rawTree(source: string, filename: string, mode: "exec" | "eval")
 /** Parse `source` (mode "exec" or "eval") into the compiler's Module. */
 /** opts.sage: Sage syntax (`^` is `**`, `^^` is xor, int/int is a Rational). */
 /** opts.transform: changes pyparse's tree (CPython's AST) before it is lowered (the reactive notebook's renaming of a cell's `_` names). */
-export function parse(source: string, filename: string, mode: "exec" | "eval" = "exec", opts: { sage?: boolean; transform?: (tree: any) => void } = {}): A.Module {
+/** opts.warn: told the parser's SyntaxWarnings (an invalid escape sequence in a literal), as they are found. */
+export function parse(source: string, filename: string, mode: "exec" | "eval" = "exec", opts: { sage?: boolean; transform?: (tree: any) => void; warn?: (w: ParseWarning) => void; interactive?: boolean } = {}): A.Module {
   if (opts.sage) source = preparse(source);
   const lines = source.split("\n");
   let tree: any;
   try {
-    tree = pyparse(source, mode, { sage: opts.sage });
+    tree = pyparse(source, mode, { sage: opts.sage, warn: opts.warn, interactive: opts.interactive });
   } catch (e) {
     if (e instanceof PegenError) {
       const i = e.info;

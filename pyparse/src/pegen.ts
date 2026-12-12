@@ -4,7 +4,7 @@
 // wins / error_indicator" discipline maps onto exceptions directly.
 
 import * as T from "./tokens.gen";
-import { TokState, RawToken, decodeBytes, E_OK, E_DONE, E_EOF, E_TOKEN, E_DEDENT, E_TABSPACE, E_TOODEEP, E_LINECONT, E_ERROR } from "./lexer";
+import { TokState, RawToken, type ParseWarning, decodeBytes, E_OK, E_DONE, E_EOF, E_TOKEN, E_DEDENT, E_TABSPACE, E_TOODEEP, E_LINECONT, E_ERROR } from "./lexer";
 
 export class Token {
   type: number;
@@ -44,6 +44,8 @@ export interface SyntaxErrorInfo {
   end_offset: number;
 }
 
+export type { ParseWarning };
+
 export class PegenError extends Error {
   constructor(public info: SyntaxErrorInfo) {
     super(`${info.type}: ${info.msg}`);
@@ -77,9 +79,20 @@ export abstract class BaseParser {
   abstract keywords: Record<string, number>;
   abstract soft_keywords: string[];
   filename = "<string>";
+  // (the parser's SyntaxWarnings, each told as it is found, or null: not reported; `warned`, the places told, since
+  // the second pass reads the literals again)
+  warn: ((w: ParseWarning) => void) | null;
+  warned = new Set<string>();
+  // (whether a warning's line keeps the source's own line end, as CPython's eval and single modes: else it always
+  // has one, as its exec mode's)
+  ownLineEnds = false;
+  private interactive: boolean;
+  private lines: string[] | null = null;
 
-  constructor(source: string, opts: { sage?: boolean } = {}) {
+  constructor(source: string, opts: { sage?: boolean; warn?: (w: ParseWarning) => void; interactive?: boolean } = {}) {
     this.tok = new TokState(source, opts);
+    this.warn = opts.warn ?? null;
+    this.interactive = !!opts.interactive;
   }
 
   errorOccurred(): boolean {
@@ -281,6 +294,7 @@ export abstract class BaseParser {
 
   /** _PyPegen_run_parser; mode is "exec" (file input), "eval" or "single". */
   run(mode = "exec"): any {
+    this.ownLineEnds = mode !== "exec" || this.interactive;
     let res: any = null;
     let err: PegenError | null = null;
     try {
@@ -356,6 +370,14 @@ export abstract class BaseParser {
       }
       if (type === T.ENDMARKER) return err;
     }
+  }
+
+  /** The text of line `lineno` (1-based) for a warning, as CPython gives it (ownLineEnds); the source split once. */
+  warningLine(lineno: number): string {
+    const lines = (this.lines ??= this.tok.source.split("\n"));
+    const l = lines[lineno - 1];
+    if (l === undefined) return "";
+    return l + (this.ownLineEnds && lineno === lines.length - 1 && this.tok.addedNewline ? "" : "\n");
   }
 
   /** The text of line `lineno` (1-based) of the source, with its newline. */
