@@ -1368,34 +1368,63 @@ function viaArrayProtocol(x: any, dt: DType | null, copyKw: any, objOK = false, 
   if (legacy && O.truth(copyKw)) r = copy(r);
   return r;
 }
-// b of a @ b, a @= b and b @ a, converted once, as NumPy's matmul converts it: each __array__ provider in it (b itself,
-// or an element of its lists and tuples, to any depth) read and called once, in order, its array in its place; fromPy
-// then reads no __array__ again (an ndarray's is not looked up). (objOK: an object array from b's own method kept, as
-// fromPy's caller that takes one gets it. A string or object array from a nested provider: b as it was, for fromPy's
-// own handling of it)
+// b of a @ b, a @= b and b @ a, converted once, as NumPy's matmul converts it: one pass of NumPy's discovery over b, in
+// order, each __array__ provider in it (b itself, or an occurrence in its lists and tuples, to any depth) read and
+// called once where it is met, its array in its place; fromPy then reads no __array__ again (an ndarray's is not
+// looked up). The pass checks the shape as it goes, as discover does: a ragged b is refused where its raggedness is
+// met, before the rest is walked (a list shared many times over expands no further than NumPy's own pass would), a
+// shape whose elements no array could hold is refused as an array that size would be, and Stop is polled. (objOK:
+// an object array from b's own method kept, as fromPy's caller that takes one gets it; a string array from a
+// provider kept as it is, for the caller to refuse, never asked for again)
 function matmulOperand(x: any, objOK: boolean): any {
-  try {
-    return protocolOnce(x, 0, objOK);
-  } catch (e) {
-    if (e === STRS || e === OBJS) return x;
-    throw e;
-  }
+  const shape: number[] & { leaf?: number } = [];
+  return protocolOnce(x, 0, shape, { n: 0 }, objOK);
 }
-function protocolOnce(x: any, depth: number, objOK: boolean): any {
-  if (x === null || typeof x !== "object" || x instanceof NDArray || x instanceof StrArray || x instanceof ObjArray || pyScalar(x) !== null) return x;
-  const t = Obj.typeOf(x);
-  if (!Array.isArray(x) || (t !== T.list && t !== T.tuple)) {
-    const m = arrayMethod(x);
-    if (m !== undefined) return viaArrayProtocol(x, null, undefined, objOK, m);
+function protocolOnce(x: any, depth: number, shape: number[] & { leaf?: number }, walked: { n: number }, objOK: boolean): any {
+  if ((++walked.n & 1023) === 0) O.pollInterrupt();
+  // (a dimension found: the shape so far admitted as an array of it would be, before more of b is walked)
+  const dim = (d: number, n: number) => {
+    const grew = shape.length === d;
+    setDim(shape, d, n);
+    if (grew) admitArray(shape, D.float64);
+  };
+  // (an array's dimensions, as discover takes them; a string or object array's are left to fromPy)
+  const arr = (r: NDArray): NDArray => {
+    if (depth + r.shape.length > MAX_DIMS) nestedTooDeep();
+    for (let i = 0; i < r.shape.length; i++) dim(depth + i, r.shape[i]);
+    return r;
+  };
+  if (x instanceof NDArray) return arr(x);
+  if (x instanceof StrArray || x instanceof ObjArray) return x;
+  if (x !== null && typeof x === "object" && pyScalar(x) === null) {
+    const t = Obj.typeOf(x);
+    if (!Array.isArray(x) || (t !== T.list && t !== T.tuple)) {
+      const m = arrayMethod(x);
+      if (m !== undefined) {
+        const r = Obj.callObj(m, []);
+        if (r instanceof NDArray) return arr(r);
+        if (r instanceof StrArray || (objOK && r instanceof ObjArray)) return r;
+        raise(T.ValueError, "object __array__ method not producing an array");
+      }
+    }
+    if (isSeq(x)) {
+      if (depth >= MAX_DIMS) nestedTooDeep();
+      const items = seqItems(x);
+      dim(depth, items.length);
+      let changed = false;
+      const out = items.map((it) => {
+        const v = protocolOnce(it, depth + 1, shape, walked, false);
+        if (v !== it) changed = true;
+        return v;
+      });
+      return changed && Array.isArray(x) ? out : x;
+    }
   }
-  if (!Array.isArray(x) || depth >= MAX_DIMS) return x;
-  let changed = false;
-  const out = x.map((it) => {
-    const v = protocolOnce(it, depth + 1, false);
-    if (v !== it) changed = true;
-    return v;
-  });
-  return changed ? out : x;
+  // (an element: discover's checks of where it lies)
+  if (shape.length > depth) inhomogeneous(depth, shape);
+  shape.leaf ??= depth;
+  if (shape.leaf !== depth) inhomogeneous(Math.min(depth, shape.leaf), shape);
+  return x;
 }
 const COPY_KW_ERROR = "__array__() got an unexpected keyword argument 'copy'";
 const LEGACY_COPY_WARNING =
@@ -7077,10 +7106,10 @@ newBuiltinModule("_numpy", (m) => {
     if (d === "none") raise(T.TypeError, `operand '${Obj.typeName(o)}' does not support ufuncs (__array_ufunc__=None)`);
     // (b converted as np.asarray converts it, whatever it is: a range, a list, a generator, a memoryview, an
     // __array__ object, a scalar; first, so a ragged b's error comes before a read-only a's)
-    // (b converted once: matmulOperand, then fromPy for the rest; an array its own method gave, as it is)
+    // (b converted once: matmulOperand, then fromPy for the rest; an array b's own method gave, as it is)
     const matmulB = (o: any): any => {
       const y = matmulOperand(o, true);
-      return y !== o && (y instanceof NDArray || y instanceof ObjArray) ? y : fromPy(y, null, undefined, true);
+      return y !== o && (y instanceof NDArray || y instanceof ObjArray || y instanceof StrArray) ? y : fromPy(y, null, undefined, true);
     };
     const bc: any = o instanceof NDArray || pyScalar(o) !== null ? operand(o).arr : mvArray(o) ?? matmulB(o);
     outWritable(a);

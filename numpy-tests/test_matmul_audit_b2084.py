@@ -479,3 +479,60 @@ for name, make in (("R()", lambda: NestedR()), ("[R()]", lambda: [NestedR()]), (
         except Exception as e:
             out = "%s: %s" % (type(e).__name__, e)
         print("nested", name, op, out, a is alias, alias.tolist(), nested_reads)
+
+
+# ---- (Codex final check) b's one pass checks its shape as it goes, as NumPy's discovery: a ragged b is refused where
+# its raggedness is met, before a list shared 2**45 times over behind it is walked, and no provider in it is read
+shared = [1]
+for _ in range(45):
+    shared = [shared, shared]
+shared_r = [NestedR()]
+for _ in range(45):
+    shared_r = [shared_r, shared_r]
+for name, b in (("ragged shared", [1, [1], shared]), ("ragged shared providers", [1, [1], shared_r])):
+    for op in ("@", "@=", "b @ a"):
+        del nested_reads[:]
+        a = np.array([[2]])
+        alias = a
+        try:
+            if op == "@":
+                r = a @ b
+            elif op == "@=":
+                a @= b
+                r = a
+            else:
+                r = b @ a
+            out = r.tolist()
+        except Exception as e:
+            out = "%s: %s" % (type(e).__name__, e)
+        print(name, op, out, a is alias, alias.tolist(), nested_reads)
+
+
+# ---- (Codex final check) a provider whose array is a string array is called once, its result refused as it is: a
+# @= b raises NumPy's UFuncTypeError before any write (a @ b and b @ a raise too; Sagebrush's error there is its own:
+# matmul of string arrays is not implemented)
+str_calls = []
+
+
+class StrThenInt:
+    def __array__(self, dtype=None, copy=None):
+        str_calls.append(1)
+        return np.array([["x"]] if len(str_calls) == 1 else [[3]])
+
+
+for name, make in (("S()", lambda: StrThenInt()), ("[S()]", lambda: [StrThenInt()])):
+    for op in ("@", "@=", "b @ a"):
+        del str_calls[:]
+        a = np.array([[2]])
+        alias = a
+        try:
+            if op == "@":
+                a @ make()
+            elif op == "@=":
+                a @= make()
+            else:
+                make() @ a
+            out = "no error"
+        except Exception as e:
+            out = "%s: %s" % (type(e).__name__, e) if op == "@=" else "raised"
+        print("string provider", name, op, out, a is alias, alias.tolist(), len(str_calls))
