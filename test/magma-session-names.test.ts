@@ -43,6 +43,11 @@ const CASES: { name: string; cells: string[]; forgetAfter?: [number, string[]]; 
     ],
     want: "7\n12\n9 25\n",
   },
+  {
+    name: "two func< >s' functions, each its own",
+    cells: ["add:=func<x | function(y) return x+y; end function>;", "mul:=func<x | function(y) return x*y; end function>;", "print add(3)(4), mul(3)(4);"],
+    want: "7 12\n",
+  },
 ];
 
 /** Each cell its own translation, all run in one Python session (the compile builtin's way). */
