@@ -376,5 +376,28 @@ const doc = (s) => ({ name: "lab1", cells: [{ id: "c1", type: "code", code: s }]
   ok(kv.m.get(SESSION_MARKER).outBy.b === 500 && (await bTab.writeDraft(doc("b"), "s", 1).then(() => "kept", (e) => e.code)) === "SIGNED_OUT", "a malformed outBy entry is kept as a sign-out at the next sign-out's time: B's old tab still refused");
 }
 
+// (#13162: an outBy that isn't a plain object, or entries that can't be read, never let an old tab keep drafts after
+//  another account's sign-out: the watermark is raised to that sign-out's time, or the entry kept as a sign-out then)
+{
+  const code = (p) => p.then(() => "kept", (e) => e.code);
+  const outcomes = [];
+  for (const outBy of [[1], "bad", 7, { x: "bad" }, { x: null }, { x: [1] }, { x: { y: 1 } }]) {
+    const kv = memKv();
+    kv.m.set(SESSION_MARKER, { at: 1, outBy });
+    await new Drafts({ kv, project: "p1", path: "", tab: "", account: "z", now: () => 500 }).endSession();
+    const xTab = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "x", account: "x", now: () => 600 });
+    xTab.since = 100;
+    outcomes.push(await code(xTab.writeDraft(doc("x"), "s", 1)));
+  }
+  ok(outcomes.every((r) => r === "SIGNED_OUT"), `an unreadable outBy or outBy entry, then another account signs out: X's old tab is still refused (${outcomes.join(",")})`);
+  // (the watermark's own millisecond: a session that began exactly then keeps nothing)
+  const kv = memKv(); kv.m.set(SESSION_MARKER, { at: 1, outBy: {}, outBefore: 300 });
+  const same = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "s", account: "s", now: () => 600 });
+  same.since = 300;
+  const after = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "t", account: "t", now: () => 600 });
+  after.since = 301;
+  ok((await code(same.writeDraft(doc("s"), "s", 1))) === "SIGNED_OUT" && (await code(after.writeDraft(doc("t"), "s", 1))) === "kept", "a session begun at the watermark's own millisecond keeps nothing; one a millisecond after keeps drafts");
+}
+
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);

@@ -130,7 +130,10 @@ export class Drafts {
       const kept = fresh.slice(0, OUT_BY_MAX - 1);
       const dropped = entries.filter((e) => !kept.includes(e));
       const next = { ...base, outBy: { ...Object.fromEntries(kept), [this.account]: now } };
-      if (dropped.length) next.outBefore = Math.max(Number.isFinite(base.outBefore) ? base.outBefore : -Infinity, ...dropped.map(([, t]) => t));
+      // (an `outBy` that isn't a plain object (it refuses every account today) can't be read by name: it raises the
+      //  watermark to now, so no old tab keeps drafts because it was dropped (a tests review, #13162))
+      const unreadable = base.outBy !== undefined && !plain(base.outBy) ? [now] : [];
+      if (dropped.length || unreadable.length) next.outBefore = Math.max(Number.isFinite(base.outBefore) ? base.outBefore : -Infinity, ...dropped.map(([, t]) => t), ...unreadable);
       return next;
     });
   }
