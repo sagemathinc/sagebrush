@@ -304,6 +304,23 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       post({ id: current, target, interact: JSON.parse(spec) });
       return true;
     },
+    // a widget changed from Python (lib/ipywidgets): its controls redrawn where they are shown
+    update(spec: string) {
+      if (current === null) return false;
+      flush();
+      if (opts.limit) {
+        if (used.cut) return true;
+        const n = DISPLAY_ENVELOPE + spec.length;
+        if (n > room()) {
+          cut();
+          return true;
+        }
+        used.item += n;
+        used.run += n;
+      }
+      post({ id: current, update: JSON.parse(spec) });
+      return true;
+    },
     target(t: number | null) {
       flush();
       target = t ?? null;

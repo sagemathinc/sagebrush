@@ -2,7 +2,9 @@
 // ipywidgets' widgets on their own, on the full page in headless Chromium: a
 // widget (or a VBox of them) that is a cell's value is drawn as controls;
 // moving one sets its .value, calls its observers and Button.on_click
-// handlers, and reruns interactive_output's function.  Serve web/dist first:
+// handlers, and reruns interactive_output's function; a widget changed from
+// Python (a progress bar in a loop, a slider's value and bounds) is redrawn
+// where it is shown; an HTML widget is drawn sanitized.  Serve web/dist first:
 //   bun web/build.ts && (cd web/dist && python3 ../serve.py 8765) &
 //   node web/test-widgets.mjs
 import { spawn } from "node:child_process";
@@ -32,6 +34,11 @@ const CELLS = [
   "clicks = []\nb = Button(description='Go')\nb.on_click(lambda w: (clicks.append(1), print('clicked', len(clicks))))\nd = Dropdown(options=['a', 'b'], description='d')\nseen = []\nd.observe(lambda ch: seen.append(ch['new']), names='value')\nout = interactive_output(lambda n, d: print('f', n, d), {'n': n, 'd': d})\nVBox([n, d, b])",
   "print(n.value, d.value, len(clicks), seen)",
   "IntSlider(1, 10)",
+  // (a widget changed from Python: its control redrawn where it is shown, as the cell runs)
+  "from ipywidgets import IntProgress, HTML\np = IntProgress(0, 0, 10, description='P', bar_style='info')\np",
+  "for i in range(1, 6):\n    p.value = i",
+  "n.value = 3\nn.max = 20",
+  "HTML('<b>bold</b><script>window.__pwned = 1</script>')",
 ];
 try {
   await send("Page.navigate", { url: base });
@@ -57,6 +64,19 @@ try {
   await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[3]); return true; })()");
   const c3 = await ev("(() => { const i = sagebrush.notebook.cells()[3].out.querySelector('input[type=range]'); return i ? [i.min, i.max, i.value] : null; })()");
   ok(JSON.stringify(c3) === '["10","100","10"]', "IntSlider(1, 10) is value 1, min 10: clipped to 10, as ipywidgets: " + JSON.stringify(c3));
+  // ---- widgets changed from Python (lib/ipywidgets _push; the page's updateInteract)
+  await ev("(async () => { const nb = sagebrush.notebook; for (const c of nb.cells().slice(4, 6)) await nb.run(c); return true; })()");
+  const bar = await ev("(() => { const b = sagebrush.notebook.cells()[4].out.querySelector('.interact .progress'); return b ? { now: b.getAttribute('aria-valuenow'), width: b.querySelector('.fill').style.width, info: b.classList.contains('info') } : null; })()");
+  ok(bar?.now === "5" && parseFloat(bar?.width) === 50 && bar?.info === true, "a progress bar set from Python in a later cell's loop is redrawn where it is shown: " + JSON.stringify(bar));
+  await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[6]); return true; })()");
+  const moved = await ev("(() => { const i = sagebrush.notebook.cells()[0].out.querySelector('input[type=range]'); return i ? [i.value, i.max] : null; })()");
+  ok(JSON.stringify(moved) === '["3","20"]', "a slider's value and max set from Python move its drawn control: " + JSON.stringify(moved));
+  await ev("(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[7]); return true; })()");
+  const html = await ev("(() => { const d = sagebrush.notebook.cells()[7].out.querySelector('.interact .html'); return d ? { b: d.querySelector('b')?.textContent ?? null, script: !!d.querySelector('script'), pwned: window.__pwned === 1 } : null; })()");
+  ok(html?.b === "bold" && html.script === false && html.pwned === false, "an HTML widget is drawn as HTML, sanitized (no script): " + JSON.stringify(html));
+  // (a progress bar is shown only: a move of another control in its group never takes its value from the page)
+  const pv = await ev("(async () => { const nb = sagebrush.notebook; const o = nb.cells()[4].out; return o.querySelector('.interact').dataset.key; })()");
+  ok(typeof pv === "string", "the progress bar's interact is registered");
 } catch (e) {
   ok(false, String(e?.stack ?? e));
 } finally {

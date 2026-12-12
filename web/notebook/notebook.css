@@ -97,6 +97,16 @@
    William, Oct 27; a 3D plot keeps its own) */
 .sbnb figure.plot:not(.plot3d) > svg { background: #fff; color: #1f2421; --sb-legend-bg: #fff; }
 .sbnb .interact { margin: 8px 12px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.sbnb .interact .controls .ctl { display: contents; }
+.sbnb .interact .v > .progress:not(.vertical), .sbnb .interact .v > .html { flex: 1 1 auto; min-width: 0; }
+.sbnb .interact .progress { position: relative; height: 14px; border-radius: 7px; background: var(--line, #e3e3e3); overflow: hidden; }
+.sbnb .interact .progress.vertical { height: 120px; width: 14px; display: flex; align-items: flex-end; }
+.sbnb .interact .progress .fill { height: 100%; width: 0; background: var(--accent, #4d6b46); transition: width 80ms linear, height 80ms linear; }
+.sbnb .interact .progress.vertical .fill { width: 100%; height: 0; }
+.sbnb .interact .progress.success .fill { background: #3b8a3b; }
+.sbnb .interact .progress.info .fill { background: #2f7bbf; }
+.sbnb .interact .progress.warning .fill { background: #d48a1a; }
+.sbnb .interact .progress.danger .fill { background: #c0392b; }
 .sbnb .interact .controls { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; align-items: center; font-size: 14px; }
 .sbnb .interact .controls label { color: var(--muted); font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
 .sbnb .interact .v { display: flex; gap: 10px; align-items: center; min-width: 0; }
