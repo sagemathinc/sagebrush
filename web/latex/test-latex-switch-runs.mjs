@@ -29,9 +29,9 @@ check(p(doc("Plain \\bfseries bold")) === 'Plain <span class="b">bold</span>', "
 {
   const h = doc("\\begin{tabularx}{\\textwidth}{lXX}\na & b & c \\\\\n\\end{tabularx}");
   check(/<table class="tabular" style="width:100\.00%">/.test(h), "tabularx{\\textwidth}: the table's width", h.slice(0, 400));
-  check(/<td class="al-l" style="width:0;white-space:nowrap;">a<\/td><td class="al-l" style="width:50\.00%;max-width:0;">b<\/td><td class="al-l" style="width:50\.00%;max-width:0;">c<\/td>/.test(h), "tabularx: an l column its text's width, the X columns half each", h.slice(0, 500));
+  check(/<td class="al-l" style="width:0;white-space:nowrap;">a<\/td><td class="al-l" style="width:50\.00%;">b<\/td><td class="al-l" style="width:50\.00%;">c<\/td>/.test(h), "tabularx: an l column its text's width, the X columns half each", h.slice(0, 500));
   const half = doc("\\begin{tabularx}{0.5\\linewidth}{Xr}\na & b \\\\\n\\end{tabularx}");
-  check(/style="width:50\.00%"/.test(half) && /style="width:100\.00%;max-width:0;">a/.test(half), "tabularx{0.5\\linewidth}: half the line, its one X column the rest", half.slice(0, 400));
+  check(/style="width:50\.00%"/.test(half) && /style="width:100\.00%;">a/.test(half), "tabularx{0.5\\linewidth}: half the line, its one X column the rest", half.slice(0, 400));
   const small = doc("\\footnotesize\n\\begin{tabular}{l}\nCell words \\\\\n\\end{tabular}");
   check(/<span class="sz-foot"><table class="tabular"><tbody><tr><td class="al-l">Cell words<\/td>/.test(small), "a table in \\footnotesize: its cells as small as the text around, not .8 of it", small.slice(small.indexOf("<table") - 40, small.indexOf("<table") + 200));
   // (the review's cases, round 1: a p column keeps its width beside X columns; no X column: the width only with
@@ -56,9 +56,9 @@ check(p(doc("Plain \\bfseries bold")) === 'Plain <span class="b">bold</span>', "
   const f = D("\\begin{tabularx}{300pt}{@{\\extracolsep{\\fill}}p{50pt}p{50pt}}one two & three four\\end{tabularx}");
   check(/<table class="tabular">/.test(f) && /style="width:50\.00pt;">one two/.test(f), "\\extracolsep{\\fill} with p columns: no table width, each p its own", f.slice(f.indexOf("<table"), f.indexOf("<table") + 200));
   const b = D("\\begin{tabularx}{300pt}{XX}\\mbox{An indivisible box} & Another entry\\end{tabularx}");
-  check(/<td class="al-l" style="width:50\.00%;"><span class="mbox">/.test(b) && /style="width:50\.00%;max-width:0;">Another/.test(b), "an X column with an \\mbox: as wide as the box (no max-width 0)", b.slice(b.indexOf("<table"), b.indexOf("<table") + 300));
+  check(/<td class="al-l" style="width:50\.00%;"><span class="mbox">/.test(b) && /style="width:50\.00%;">Another/.test(b), "X columns: their shares, no max-width (the layout itself: test-latex-table-layout.mjs)", b.slice(b.indexOf("<table"), b.indexOf("<table") + 300));
   const m = D("\\begin{tabularx}{300pt}{lXX}\\multicolumn{2}{c}{A longer heading} & Third \\\\ a & b & c\\end{tabularx}");
-  check(/<td colspan="2" class="al-c" style="max-width:0;">A longer heading/.test(m), "a \\multicolumn over an X column: max-width 0, the X columns kept equal", m.slice(m.indexOf("<table"), m.indexOf("<table") + 300));
+  check(/<td colspan="2" class="al-c">A longer heading/.test(m), "a \\multicolumn over an X column: no single column's width style (the layout: test-latex-table-layout.mjs)", m.slice(m.indexOf("<table"), m.indexOf("<table") + 300));
   check(p(doc("{\\large \\mbox{Before \\normalsize After} Outside}")) === '<span class="sz-large"><span class="mbox">Before <span style="font-size:0.8333em">After</span></span> Outside</span>', "\\normalsize in a \\large box: normal size (1/1.2 em)", p(doc("{\\large \\mbox{Before \\normalsize After} Outside}")));
   const c = doc("{\\footnotesize Outer \\begin{tabular}{l}Before \\normalsize After\\end{tabular}}");
   check(/<td class="al-l">Before <span style="font-size:1\.2500em">After<\/span><\/td>/.test(c), "\\normalsize in a \\footnotesize table's cell: normal size", c.slice(c.indexOf("<table"), c.indexOf("<table") + 200));

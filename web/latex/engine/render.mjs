@@ -1133,10 +1133,6 @@ class Renderer {
     // (without an X column the width only for l, c and r columns spread by \extracolsep{\fill}: p columns keep their
     //  widths, the extra space between them, which a table can't draw, so not taken)
     const spread = tw && (nX || (/\\extracolsep\s*\{\s*\\fill/.test(spec) && !cols.some((c) => c.w)));
-    // (an X column holding a box that can't break (\mbox, \makebox, \hbox, \fbox, \framebox, \url): as wide as that
-    //  box needs, as TeX's overfull column is, not drawn over the next one)
-    const BOXES = new Set(["mbox", "makebox", "hbox", "fbox", "framebox", "url"]), boxed = new Set();
-    if (tw && nX) for (const r of rows) r.cells.forEach((c, k) => { if (c.some((y) => BOXES.has(this.csName(y)))) boxed.add(k); });
     let h = '<table class="tabular' + (borderL ? " bl" : "") + '"' + (spread ? ' style="width:' + tw + '"' : "") + "><tbody>";
     for (const r of rows) {
       h += "<tr" + (r.top ? ' class="ht"' : "") + (r.bottom ? ' style="border-bottom:1px solid currentColor"' : "") + ">";
@@ -1152,9 +1148,10 @@ class Renderer {
         const col = cols[ci] || {};
         // (in a tabularx: an X column its share, its content not widening it (max-width 0: the browser's auto layout then
         //  gives each X column the same width); a p column its width, kept (min-width); l, c and r their text's width)
-        // (a \multicolumn over an X column: its text not widening the columns under it either)
-        const overX = tw && nX && span > 1 && cols.slice(ci, ci + span).some((c) => c.x);
-        const style = (overX ? "max-width:0;" : "") + (tw && nX && span === 1 ? (col.x ? "width:" + (100 / nX).toFixed(2) + "%;" + (boxed.has(ci) ? "" : "max-width:0;") : col.w ? "width:" + col.w + ";min-width:" + col.w + ";" : "width:0;white-space:nowrap;") : col.w ? "width:" + col.w + ";" : "") + (col.br ? "border-right:1px solid currentColor;" : "");
+        // (an X column: its share of the width; never narrower than what it holds can't break into (a word, an \mbox, a
+        //  spanning heading), so no entry is drawn over the next one: when the shares can't all be kept, the browser
+        //  widens the column that needs it, as TeX widens an overfull one)
+        const style = (tw && nX && span === 1 ? (col.x ? "width:" + (100 / nX).toFixed(2) + "%;" : col.w ? "width:" + col.w + ";min-width:" + col.w + ";" : "width:0;white-space:nowrap;") : col.w ? "width:" + col.w + ";" : "") + (col.br ? "border-right:1px solid currentColor;" : "");
         h += "<td" + (span > 1 ? ' colspan="' + span + '"' : "") + ' class="al-' + al + '"' + (style ? ' style="' + style + '"' : "") + ">" + this.inline(content, cctx) + "</td>";
         ci += span;
       }
