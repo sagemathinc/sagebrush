@@ -19,8 +19,8 @@ import { execFileSync } from "node:child_process";
 
 // a reviewed release: its SHA-256 is the one web/agents/release-sha256.json has for it
 export const AGENT = {
-  version: "0.8.18",
-  sha256: "4a4b055092df1c3cafb1907473872595dc7d1c324923b0494a19c9afeace3237",
+  version: "0.8.19",
+  sha256: "b02136f31bfda002c755a53ca617f653ffbb7f87feabcd30904e49f54b553169",
 };
 // (from sagebrush-releases, a bucket with no expiry, where scripts/agent-releases.mjs keeps every reviewed release: the
 //  agents host's copies sit in the preview bucket, whose 14-day lifecycle expired the pinned 0.8.16 on Dec 7 2026)
