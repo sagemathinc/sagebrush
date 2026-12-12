@@ -356,6 +356,15 @@ def _literal(text):
     return tuple(items)
 
 
+def _np_scalar(v, kind="generic"):
+    """Whether v is a NumPy scalar (an instance of numpy.generic, or of numpy's `kind` class): Sagebrush's NumPy
+    integer and bool scalars subclass int, which NumPy's don't.  (By the class itself, not its module's name: an int
+    subclass that says its module is numpy is still an int; numpy not imported, nothing is one of its scalars.)"""
+    import sys
+    np = sys.modules.get("numpy")
+    return np is not None and isinstance(v, getattr(np, kind))
+
+
 def _v_legend_loc(key, v):
     """rcParams' legend.loc as matplotlib's _validate_legend_loc: a location's name in any case (made lower case), a
     code 0 to 10, a pair of numbers, or a string of a code or a pair; else ValueError, nothing set"""
@@ -367,9 +376,12 @@ def _v_legend_loc(key, v):
         lit = _literal(v)
         if lit is not _NOT_LITERAL:
             v = lit
-    if isinstance(v, int) and 0 <= v <= 10:
+    # (a code is a Python int (a bool too); a NumPy integer or bool scalar isn't one, as in NumPy, where neither is
+    # an int; in a pair NumPy's numbers are Real, but its bool isn't)
+    if isinstance(v, int) and not _np_scalar(v) and 0 <= v <= 10:
         return v
-    if isinstance(v, tuple) and len(v) == 2 and all(isinstance(e, Real) for e in v):
+    if isinstance(v, tuple) and len(v) == 2 and all(
+            isinstance(e, Real) and not _np_scalar(e, "bool_") for e in v):
         return v
     raise ValueError("Key %s: %s is not a valid legend location." % (key, v))
 
