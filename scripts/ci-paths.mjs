@@ -686,12 +686,14 @@ const appSkip = prLight || (prFast && !matches(lightKeepsFull));
 outputs.app_build = !appSkip || matches(appBuildPaths);
 // (the gates every pull request keeps whatever it changes: the plan, the census, checks and the size gate)
 // (always kept: the classifier, the gates every PR runs, and the required aggregate "ci" (Codex on #10082))
-export const SHADOW_ALWAYS = ["changes", "census", "checks", "size-base", "size-gate", "ci"];
+// (records and size-gate too: GitHub-run required checks by design, never skipped by a plan (the coordinator, Dec 11 2026))
+export const SHADOW_ALWAYS = ["changes", "census", "records", "checks", "size-base", "size-gate", "ci"];
 // (path -> the jobs its changes need; the first matching rule of each path counts; a path no rule matches is unmapped)
 export const SHADOW_MAP = [
   { name: "matlab", re: /^lib\/_matlab/, jobs: ["language-node", "node-tests", "conformance"] },
-  { name: "numpy", re: /^lib\/numpy\//, jobs: ["node-tests", "conformance"] },
-  { name: "sage", re: /^lib\/_sage/, jobs: ["node-tests", "conformance"] },
+  // (language-node too: its MATLAB tests run NumPy's and Sage's Python (Codex on #11957))
+  { name: "numpy", re: /^lib\/numpy\//, jobs: ["language-node", "node-tests", "conformance"] },
+  { name: "sage", re: /^lib\/_sage/, jobs: ["language-node", "node-tests", "conformance"] },
   // (a changed WebKit suite keeps the job that runs it (Codex on #10082))
   { name: "latex-webkit", re: /^web\/latex\/test-[^/]*webkit[^/]*$/, jobs: ["web-browser", "web-artifacts", "webkit"] },
   { name: "latex", re: /^(web\/latex|articles\/latex|bench\/latex)\//, jobs: ["web-browser", "web-artifacts"] },
@@ -710,7 +712,8 @@ export function shadowPlan(ev, list) {
     rules.add(r.name);
     for (const j of r.jobs) run.add(j);
   }
-  if (unmapped.length) return { mapped: false, why: "unmapped paths keep today's selection", unmapped: unmapped.slice(0, 5), unmapped_count: unmapped.length, would_run: "all" };
+  // (an unmapped name is written to the step summary in a code span: anything but a path character becomes "?" (review on #10082))
+  if (unmapped.length) return { mapped: false, why: "unmapped paths keep today's selection", unmapped: unmapped.slice(0, 5).map((f) => f.replace(/[^A-Za-z0-9._/@+-]/g, "?")), unmapped_count: unmapped.length, would_run: "all" };
   return { mapped: true, rules: [...rules].sort(), would_run: [...run].sort(), would_skip: SHADOW_JOBS.filter((j) => !run.has(j)) };
 }
 
@@ -718,6 +721,27 @@ export function shadowPlan(ev, list) {
 // coordinator's go): for a pull request whose every changed path is mapped, the exact ci.yml jobs it would run; any
 // unmapped path keeps today's selection (would_run "all"). Nothing above reads it: it is logged, and the changes job
 // writes it next to what really ran, so the cost of each skip (a skipped job that failed) can be counted first.
-outputs.shadow_plan = JSON.stringify(shadowPlan(event, files));
+const plan = shadowPlan(event, files);
+outputs.shadow_plan = JSON.stringify(plan);
+// The plan, live (path-aware CI (b), the coordinator, Dec 10 2026): with the checked-in switch .github/pr-ci-path-aware's
+// first line exactly "true", a pull request whose every changed path is mapped skips the plan's would_skip jobs. Each
+// job in ci.yml is "today's selection and not in plan_skip", so a plan only ever removes jobs, never adds one. Off (an
+// empty plan_skip, today's selection exactly) without the switch, with the full-ci label, for any unmapped path, and
+// for a pull request touching a full-tier path (those never merge untested, as under PR CI light).
+// (",a,b,c,": comma-delimited with a comma at each end, so ci.yml's contains(plan_skip, ',NAME,') matches whole names only)
+// (the builds other jobs consume, wasm-modules and engine-wasm, are never skipped by a plan: they run only on their own
+//  selection, and a kept job may read their output, e.g. bench/latex/ selects the modules' build for web-browser)
+// (nor the jobs ci-paths already selects per file, finer than any area rule: examples and examples-census (the
+//  examples a change selects, examples_ids), web-browser (its groups, web_groups) and webkit (webkitPaths): each runs
+//  exactly when today's selection finds a test that imports a changed file (Codex on #11957: a lib/numpy/ change's
+//  53 examples and browser notebook group, a lib/_sage_padic change's WebKit worker test))
+export const PLAN_NEVER_SKIP = ["wasm-modules", "engine-wasm", "examples", "examples-census", "web-browser", "webkit"];
+// (a full-tier run (full=true: a full-tier path, the full-ci label, ...) gets no plan at all (Codex on #11957))
+export function planSkip(ev, p, env, lbls, fullTier) {
+  if (ev !== "pull_request" || env.CI_PATH_AWARE !== "true" || lbls.includes("full-ci") || fullTier || !p.mapped) return "";
+  const skip = p.would_skip.filter((j) => !PLAN_NEVER_SKIP.includes(j));
+  return skip.length ? `,${skip.join(",")},` : "";
+}
+outputs.plan_skip = planSkip(event, plan, process.env, labels, outputs.full === true || matches(lightKeepsFull));
 for (const [key, value] of Object.entries(outputs)) console.log(`${key}=${value}`);
 console.error(`ci paths (${event}, ${files.length} files): ${JSON.stringify(outputs)}`);
