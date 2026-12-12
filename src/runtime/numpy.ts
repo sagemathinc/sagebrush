@@ -2240,6 +2240,28 @@ function cmul32(ar: number, ai: number, br: number, bi: number): [number, number
   ar = f(ar), ai = f(ai), br = f(br), bi = f(bi);
   return [f(f(ar * br) - f(ai * bi)), f(f(ar * bi) + f(ai * br))];
 }
+// NumPy's complex64 multiply and square loops fuse multiply-adds (cmul32fma) except where its iterator hands the
+// loop one dimension read backwards: the dimensions coalesced (sizes 1 dropped; two adjacent dimensions merge
+// when every operand's outer stride is its inner stride times the inner size), one left with strides of both
+// signs (an axis whose operands, the output too, all run backwards is flipped first) is its unfused loop, each
+// step rounded; no dimension (0-d arrays) or several stay fused. Two scalars by an operator are NumPy's scalar
+// arithmetic, each step rounded (scalarOperator, set by the binary binding).
+let scalarOperator = false;
+// (an in-place unary result's target, a **= 2's a: its strides are the output's for fusedLayout)
+let unaryTarget: NDArray | null = null;
+function fusedLayout(shape: number[], strides: number[][]): boolean {
+  const dims: { n: number; s: number[] }[] = [];
+  shape.forEach((n, i) => { if (n !== 1) dims.push({ n, s: strides.map((st) => st[i]) }); });
+  for (let i = dims.length - 2; i >= 0; i--) {
+    const o = dims[i], inn = dims[i + 1];
+    if (o.s.every((v, k) => v === inn.s[k] * inn.n)) {
+      dims.splice(i, 2, { n: o.n * inn.n, s: inn.s });
+    }
+  }
+  if (dims.length !== 1) return true;
+  const s1 = dims[0].s;
+  return s1.every((v) => v >= 0) || s1.every((v) => v <= 0);
+}
 // cmul for complex64 arrays: NumPy's single-precision multiply loop (and square, and power 2) on hosts with fused
 // multiply-add (its reference build, x86-64 v3): re = fma(ar, br, -round(ai bi)), im = fma(ar, bi, round(ai br)),
 // each rounded once (fma32, below)
@@ -2567,10 +2589,9 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   const ad = a.data, bd = b.data, od = res.data, ost = res.strides, oo = res.offset;
   const contigOut = res.isC() && oo === 0;
   if (ct.cplx) {
-    // (complex64's own kernel where it has one, as NumPy's single-precision loop: fused for arrays read forwards;
-    // two scalars (NumPy's scalar arithmetic) or an operand read backwards (a negative stride: NumPy's unfused
-    // loop) each step rounded to float32)
-    const step = shape.length === 0 || sa.some((v) => v < 0) || sb.some((v) => v < 0);
+    // (complex64's own kernel where it has one, as NumPy's single-precision loop: fused, except for two scalars by
+    // an operator and one coalesced dimension read backwards, each step rounded to float32; see fusedLayout)
+    const step = scalarOperator || !fusedLayout(shape, [sa, sb, ost]);
     const fc = (ct === D.complex64 && ((step && spec.c32s) || spec.c32)) || spec.c;
     if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
     const ac = a.dt.cplx, bc = b.dt.cplx;
@@ -2917,8 +2938,9 @@ function unaryRaw(op: string, x: any): any {
   const out = empty(a.shape, rt);
   const od = out.data, ad = a.data;
   if (a.dt.cplx) {
-    // (complex64's own kernel where it has one, as in binary: a scalar or a negative stride, NumPy's unfused loop)
-    const step = a.ndim === 0 || a.strides.some((v: number) => v < 0);
+    // (complex64's own kernel where it has one, as in binary: a scalar, or one dimension read backwards, NumPy's
+    // unfused loop; see fusedLayout)
+    const step = !(x instanceof NDArray) || !fusedLayout(a.shape, [a.strides, (unaryTarget === x ? a : out).strides]);
     const fc = (a.dt === D.complex64 && ((step && spec.c32s) || spec.c32)) || spec.c;
     if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
     loop1(a.shape, a.strides, a.offset, (p, k) => {
@@ -7009,7 +7031,14 @@ newBuiltinModule("_numpy", (m) => {
       outWritable(a);
       const f = py === "pow" ? fastScalarPower(a, o) : null;
       if (f !== null) {
-        const r = unary(f, a);
+        const prev = unaryTarget;
+        unaryTarget = a;
+        let r: NDArray;
+        try {
+          r = unary(f, a);
+        } finally {
+          unaryTarget = prev;
+        }
         if (r.dt !== a.dt && !sameKind(r.dt, a.dt)) raise(T.UFuncTypeError ?? T.TypeError, `Cannot cast ufunc '${f}' output from dtype('${r.dt.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
         assign(a, r);
         return a;
@@ -7373,7 +7402,15 @@ newBuiltinModule("_numpy", (m) => {
         }
       }
     }
-    const r = binary(op, x, y);
+    // (two scalars by an operator: NumPy's scalar arithmetic, see fusedLayout)
+    const prev = scalarOperator;
+    scalarOperator = !!operator && !(x instanceof NDArray) && !(y instanceof NDArray);
+    let r;
+    try {
+      r = binary(op, x, y);
+    } finally {
+      scalarOperator = prev;
+    }
     return isArrayLike(x) || isArrayLike(y) ? r : pyScalarOf(r.dt, r.data, 0);
   });
   fn("sum", (a: any, axis: any = null, keepdims: any = false, dtype: any = null, first: any = false, mask: any = null, start: any = null) => {
