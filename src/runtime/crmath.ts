@@ -7,11 +7,12 @@
 // it bit for bit, and where it is not they are better.  Each is computed in
 // double-double arithmetic (about 104 bits: Dekker's exact product and Knuth's
 // exact sum, Taylor series, and one Newton step from fdlibm's result), then
-// rounded once.  That is the correctly rounded double unless the exact value
-// lies within about 2^-100 relative of a midpoint between doubles, which no
-// input of the sweeps does.  Like fdlibm.ts they use only +, -, *, / and sqrt,
-// so every JavaScript engine computes the same bits.
+// rounded only if the error interval fits in one rounding cell. For the rare
+// undecided midpoint we enclose the function using BigInt fixed point, refining
+// until both ends round alike. The floating-point operations are still only
+// +, -, *, / and sqrt, so every JavaScript engine computes the same bits.
 
+import { admitHeap } from "./heap";
 import * as FD from "./fdlibm";
 import { glibcLog1p } from "./libm";
 import { pollInterrupt } from "./ops";
@@ -113,10 +114,14 @@ function decided(h: number, l: number): number {
   const r = h + l, e = Math.abs(h) * EPS;
   return h + (l + e) === r && h + (l - e) === r ? r : NaN;
 }
-// the accurate way's value, rounded (when the fast path's was not decided)
-function cr(f: (w: Way) => DD): number {
-  const v = f(ACC);
-  return v[0] + v[1];
+// Allow a margin on the accurate path's ~2^-100 relative error too. In
+// particular, a low part of exactly half an ulp is not evidence of a tie.
+type Elementary = "sin" | "cos" | "tan" | "atan" | "atan2" | "asin" | "acos" | "asinh" | "acosh" | "atanh" | "log2";
+function cr(f: (w: Way) => DD, name: Elementary, x: number, y = 1): number {
+  const [h, l] = f(ACC);
+  const e = Math.abs(h) * 1.262177448353619e-29; // 2^-96
+  const lo = h + (l - e), hi = h + (l + e);
+  return lo === hi ? lo : refine(name, x, y);
 }
 
 // ------------------------------------------------------------ the accurate components
@@ -436,7 +441,7 @@ export function sin(x: number): number {
   const q = RQ;
   gSinCos(H, L);
   const r = q === 0 ? decided(SH, SL) : q === 1 ? decided(CH, CL) : q === 2 ? -decided(SH, SL) : -decided(CH, CL);
-  return r === r ? r : cr((w) => sinWith(w, x));
+  return r === r ? r : cr((w) => sinWith(w, x), "sin", x);
 }
 
 export function cos(x: number): number {
@@ -451,7 +456,7 @@ export function cos(x: number): number {
     const [q, r] = w.reduce(x);
     const [s, c] = w.sincos(r);
     return q === 0 ? c : q === 1 ? neg(s) : q === 2 ? neg(c) : s;
-  });
+  }, "cos", x);
 }
 
 export function tan(x: number): number {
@@ -468,7 +473,7 @@ export function tan(x: number): number {
     const [q, r] = w.reduce(x);
     const [s, c] = w.sincos(r);
     return q & 1 ? neg(div(c, s)) : div(s, c);
-  });
+  }, "tan", x);
 }
 
 // atan of a double-double z: one Newton step y1 = y0 - cos y0 (sin y0 - z cos y0) from
@@ -498,7 +503,7 @@ export function atan(x: number): number {
   if (a <= 1) {
     gAtan(x, 0);
     const f = decided(H, L);
-    return f === f ? f : cr((w) => atanWith(w, dd(x)));
+    return f === f ? f : cr((w) => atanWith(w, dd(x)), "atan", x);
   }
   // (|x| > 1: pi/2 - atan(1/|x|), so the Newton step sees an argument of at most 1: near
   // pi/2 its error, about tan(y) times the square of fdlibm's, would reach an ulp)
@@ -506,7 +511,7 @@ export function atan(x: number): number {
   gAtan(H, L);
   gAdd(PIO2[0], PIO2[1], -H, -L);
   let r = decided(H, L);
-  if (r !== r) r = cr((w) => sub(PIO2, atanWith(w, div(ONE, dd(a)))));
+  if (r !== r) r = cr((w) => sub(PIO2, atanWith(w, div(ONE, dd(a)))), "atan", a);
   return x < 0 ? -r : r;
 }
 
@@ -530,7 +535,7 @@ export function atan2(y: number, x: number): number {
     if (r !== r) r = cr((w) => {
       const v = atan2Pos(w, dd(sy), dd(sx));
       return x < 0 ? sub(PI, v) : v;
-    });
+    }, "atan2", ay, x);
   }
   return y < 0 ? -r : r;
 }
@@ -545,7 +550,7 @@ export function asin(x: number): number {
   const c = sqrt(mul(twoSum(1, -a), twoSum(1, a)));
   gAtan2Pos(a, 0, c[0], c[1]);
   let r = decided(H, L);
-  if (r !== r) r = cr((w) => atan2Pos(w, dd(a), c));
+  if (r !== r) r = cr((w) => atan2Pos(w, dd(a), c), "asin", a);
   return x < 0 ? -r : r;
 }
 
@@ -564,7 +569,7 @@ export function acos(x: number): number {
   return cr((w) => {
     const v = atan2Pos(w, c, dd(a));
     return x < 0 ? sub(PI, v) : v;
-  });
+  }, "acos", x);
 }
 
 export function asinh(x: number): number {
@@ -591,7 +596,7 @@ export function asinh(x: number): number {
     // log1p(|x| + x^2 / (1 + sqrt(1 + x^2))): no cancellation for small |x|
     const a2 = twoProd(a, a);
     return log1pWith(w, add(dd(a), div(a2, add(ONE, sqrt(add(ONE, a2))))));
-  });
+  }, "asinh", a);
   return x < 0 ? -r : r;
 }
 
@@ -619,7 +624,7 @@ export function acosh(x: number): number {
     // log1p(t + sqrt(t (t + 2))) with t = x - 1, exact as a double-double
     const t = twoSum(x, -1);
     return log1pWith(w, add(t, sqrt(mul(t, add(t, dd(2))))));
-  });
+  }, "acosh", x);
 }
 
 export function atanh(x: number): number {
@@ -632,7 +637,7 @@ export function atanh(x: number): number {
   const u = div(dd(2 * a), twoSum(1, -a));
   gLog1p(u[0], u[1]);
   let r = decided(H / 2, L / 2);
-  if (r !== r) r = cr((w) => mulD(log1pWith(w, u), 0.5));
+  if (r !== r) r = cr((w) => mulD(log1pWith(w, u), 0.5), "atanh", a);
   return x < 0 ? -r : r;
 }
 
@@ -646,7 +651,7 @@ export function log2(x: number): number {
   gLog(x, 0);
   gMul(H, L, INVLN2[0], INVLN2[1]);
   const f = decided(H, L);
-  return f === f ? f : cr((w) => div(logWith(w, dd(x)), LN2));
+  return f === f ? f : cr((w) => div(logWith(w, dd(x)), LN2), "log2", x);
 }
 
 // sqrt(x^2 + y^2): the squares exactly, scaled so neither overflows nor underflows; when
@@ -710,6 +715,7 @@ function isqrt(n: bigint): bigint {
   if (n < 2n) return n;
   let x = 1n << BigInt((bitLength(n) + 1) >> 1); // (above the root: Newton's steps descend to it)
   for (;;) {
+    pollInterrupt();
     const y = (x + n / x) >> 1n;
     if (y >= x) return x;
     x = y;
@@ -759,4 +765,149 @@ function atanTinyRatio(ay: number, ax: number, q: number): number {
   if (num % den !== 0n) return q;
   const K = num / den;
   return (K & 1n) === 1n ? Number((K - 1n) >> 1n) * 5e-324 : q;
+}
+
+// ------------------------------------------------------------ undecided midpoints
+// Ziv's strategy: round only when an enclosure gives a unique answer. Start
+// with room for the input's exponent as well as 320 fractional bits. Thus
+// even at DBL_MAX, subtracting n pi/2 loses at most the extra exponent bits
+// (apart from the width of the pi/2 enclosure). No fixed precision cutoff.
+// A nonzero dyadic midpoint is impossible here: the circular and hyperbolic
+// functions at nonzero algebraic arguments have transcendental values
+// by Lindemann's theorem (also ruling out such inverse results), and a
+// rational log2 of a rational must be integral.
+type Interval = [bigint, bigint];
+
+// Internal entry point also exercised directly by the midpoint tests. Only
+// for the finite, non-special inputs reaching cr, in function argument order.
+export function refine(name: Elementary, x: number, y = 1): number {
+  if (name === "atan2") {
+    // As in atan2, the ratio is between 2^-60 and 2^60 here. Common
+    // power-of-two scaling is exact and keeps the squared inputs near 1.
+    const e = ilogb(Math.max(Math.abs(x), Math.abs(y)));
+    x = scale(x, -e);
+    y = scale(y, -e);
+  }
+  for (let p = 320 + Math.abs(ilogb(Math.abs(x))); ; p *= 2) {
+    pollInterrupt();
+    // Reserve 64 bytes per bit for the live intervals, products, bit
+    // strings and division scratch. Only a constant number are live.
+    admitHeap(64 * (p + 1024), "Refining a binary64 midpoint");
+    const bounds = enclose(name, x, y, p);
+    if (!bounds) continue;
+    const lo = roundFixed(bounds[0], p), hi = roundFixed(bounds[1], p);
+    if (Object.is(lo, hi)) return lo;
+  }
+}
+
+// Round n / 2^p once, including at binade boundaries and on the subnormal grid.
+function roundFixed(n: bigint, p: number): number {
+  if (n < 0n) return -roundFixed(-n, p);
+  const shift = Math.max(0, bitLength(n) - 53, p - 1074);
+  const k = BigInt(shift);
+  let m = n >> k;
+  const cmp = 2n * (n - (m << k)) - (1n << k);
+  if (cmp > 0n || (cmp === 0n && (m & 1n))) m++;
+  return Number(m) * pow2(shift - p);
+}
+
+// Closed intervals in units of 2^-p. Products, quotients and roots below
+// have nonnegative operands. Widen each inexact operation outwards.
+function enclose(name: Elementary, x: number, y: number, p: number): Interval | null {
+  const unit = 1n << BigInt(p);
+  const point = (n: bigint): Interval => [n, n];
+  const one = point(unit);
+  function input(v: number): Interval {
+    const [m, e] = split(Math.abs(v));
+    return point(m << BigInt(e + p)); // exact (atan2's other operand is scaled to [2^-60, 2])
+  }
+  const plus = (a: Interval, b: Interval): Interval => [a[0] + b[0], a[1] + b[1]];
+  const minus = (a: Interval, b: Interval): Interval => [a[0] - b[1], a[1] - b[0]];
+  const signed = (a: Interval, negative: boolean): Interval => negative ? [-a[1], -a[0]] : a;
+  const times = (a: Interval, k: bigint): Interval => [a[0] * k, a[1] * k];
+  const ceil = (n: bigint, d: bigint) => (n + d - 1n) / d;
+  const over = (a: Interval, k: bigint): Interval => [a[0] / k, ceil(a[1], k)];
+  const product = (a: Interval, b: Interval): Interval => over([a[0] * b[0], a[1] * b[1]], unit);
+  const ratio = (a: Interval, b: Interval): Interval => [a[0] * unit / b[1], ceil(a[1] * unit, b[0])];
+  const root = (a: Interval): Interval => [isqrt(a[0] * unit), isqrt(a[1] * unit) + 1n];
+
+  // atan and atanh by their odd power series, 0 <= z <= 1/2. From the
+  // first omitted term, even the absolute tail is at most 4/3 of it.
+  function odd(z: Interval, alternating: boolean): Interval {
+    if (z[1] === 0n) return z;
+    const zz = product(z, z);
+    let sum = z, power = z;
+    for (let k = 3n; ; k += 2n) {
+      pollInterrupt();
+      power = product(power, zz);
+      const term = over(power, k);
+      if (term[1] <= 1n) return plus(sum, [-2n, 2n]);
+      sum = alternating && (k & 2n) ? minus(sum, term) : plus(sum, term);
+    }
+  }
+  // Machin's identity. Compute at the working precision, including the
+  // extra bits for reduction, independently of the double-double tables.
+  function halfPi(): Interval {
+    return minus(times(odd(over(one, 5n), true), 8n), times(odd(over(one, 239n), true), 2n));
+  }
+  function angle(a: Interval, b: Interval, reflected: boolean): Interval {
+    // atan2(a, b) = 2 atan(a / (b + hypot(a, b))) for positive a,b.
+    const swap = a[1] > b[1];
+    if (swap) [a, b] = [b, a];
+    const h = root(plus(product(a, a), product(b, b)));
+    let t = times(odd(ratio(a, plus(b, h)), true), 2n);
+    if (swap) t = minus(halfPi(), t);
+    return reflected ? minus(times(halfPi(), 2n), t) : t;
+  }
+  // sin or cos on [0, pi/4] (up to reduction error). Alternating Taylor
+  // series with decreasing terms: bound the tail by the next term.
+  function circular(z: Interval, cosine: boolean): Interval {
+    const zz = product(z, z);
+    let term = cosine ? one : z, sum = term;
+    for (let k = cosine ? 2n : 3n; ; k += 2n) {
+      pollInterrupt();
+      term = over(product(term, zz), k * (k - 1n));
+      if (term[1] <= 1n) return plus(sum, [-1n, 1n]);
+      sum = k & 2n ? minus(sum, term) : plus(sum, term);
+    }
+  }
+  // log(v) = e log(2) + 2 atanh((m-1)/(m+1)), m = v / 2^e in [1,2].
+  function logarithm(v: Interval, baseTwo = false): Interval {
+    const e = bitLength(v[0]) - 1 - p;
+    const m = e < 0 ? times(v, 1n << BigInt(-e)) : over(v, 1n << BigInt(e));
+    const l = times(odd(ratio(minus(m, one), plus(m, one)), false), 2n);
+    const ln2 = times(odd(over(one, 3n), false), 2n);
+    if (baseTwo) return plus(point(BigInt(e) * unit), ratio(l, ln2));
+    return plus(times(ln2, BigInt(e)), l); // all natural log arguments here are >= 1
+  }
+
+  const a = input(x);
+  switch (name) {
+    case "atan": return signed(angle(a, one, false), x < 0);
+    case "atan2": return signed(angle(a, input(y), y < 0), x < 0);
+    case "asin": return signed(angle(a, root(minus(one, product(a, a))), false), x < 0);
+    case "acos": return angle(root(minus(one, product(a, a))), a, x < 0);
+    case "asinh": return signed(logarithm(plus(a, root(plus(product(a, a), one)))), x < 0);
+    case "acosh": return logarithm(plus(a, root(minus(product(a, a), one))));
+    case "atanh": return signed(over(logarithm(ratio(plus(one, a), minus(one, a))), 2n), x < 0);
+    case "log2": return logarithm(a, true);
+    case "sin": case "cos": case "tan": {
+      const pi2 = halfPi();
+      const n = (a[0] + pi2[0] / 2n) / pi2[0];
+      const r = minus(a, times(pi2, n));
+      if (r[0] <= 0n && r[1] >= 0n) return null;
+      const negative = r[1] < 0n;
+      const z = signed(r, negative);
+      const s = circular(z, false), c = circular(z, true);
+      const swap = (n & 1n) !== 0n, flip = (n & 2n) !== 0n;
+      // In odd quadrants use (cos r, -sin r), then negate both for
+      // quadrants 2 and 3. Tan loses the common sign.
+      const sinR = signed(s, negative);
+      if (name === "sin") return signed(swap ? c : sinR, flip !== (x < 0));
+      if (name === "cos") return signed(swap ? sinR : c, swap !== flip);
+      if (swap && s[0] <= 0n) return null;
+      const t = swap ? ratio(c, s) : ratio(s, c);
+      return signed(t, (swap !== negative) !== (x < 0));
+    }
+  }
 }
