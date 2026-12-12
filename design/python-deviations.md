@@ -34,6 +34,7 @@ other half) are CPython's.
 | `chr(0xd800) + chr(0xdc00)` | a str of two code points | `NotImplementedError` |
 | `(chr(0xd800) + chr(0xdc00)) == chr(0x10000)` | `False` | `NotImplementedError` (from the `+`) |
 | `len(chr(0xd800))`, `repr(chr(0xdc00))` | `1`, `'\udc00'` | the same |
+| `re.sub('.', '\\g<0>\udc00', '\ud800')` (a group and a literal in one replacement) | a str of two code points | `NotImplementedError` |
 
 Ruling: November 29, 2026.  Pinned by `test/python-deviations.test.ts`.
 
@@ -110,6 +111,25 @@ the leap seconds since 1972 (27 by 2024).  Sagebrush's stay POSIX.
 
 Ruling: December 10, 2026 (a property of the host's libc set-up, not of datetime's semantics).  Pinned by
 `test/python-deviations.test.ts`.
+
+## A str subclass's `re` template with its own `__getitem__` is refused
+
+CPython's template parser reads a replacement template with a backslash by indexing it, one item at a time and lazily,
+so a str subclass's own `__getitem__` decides what the template says; and it caches compiled templates by equality, so
+an equal plain str compiled first decides it instead.  Sagebrush doesn't emulate either: such a template is refused
+with `NotImplementedError` rather than read from its str value, which would be a silently different result; one
+whose `__getitem__` merely forwards to `str.__getitem__` is refused too, as Sagebrush can't tell the two apart.  The
+class's own `__getitem__` is found along its MRO, as type lookup finds it (a metaclass's attribute access and a
+descriptor's `__get__` unused).  A template without a backslash is a literal, as in CPython, and `str(template)` reads
+the value.
+
+| Input, with `class T(str): def __getitem__(self, i): ...` | CPython | Sagebrush |
+|---|---|---|
+| `re.sub('a', T(r'\g<0>'), 'a')` | what `T.__getitem__` returns, item by item (or a cached template's result) | `NotImplementedError` |
+| `re.sub('a', T('lit'), 'a')` | `'lit'` | the same |
+
+Ruling: December 11, 2026 (refuse with a clear error and a documented difference, never a silent one; audit B2037).
+Pinned by `test/python-deviations.test.ts`.
 
 ## A memoryview never pins a bytearray's size
 

@@ -4129,7 +4129,7 @@ const NO_RELEASE = () => {};
 // KeyboardInterrupt, a Stop, and a runtime fault or limit go on, as bytes.fromhex's)
 const keptThroughRelease = (e: any) => e !== null && typeof e === "object" && isinstance(e, T.BaseException) && !isinstance(e, T.KeyboardInterrupt);
 function simpleBuffer(s: any): [Uint8Array, () => void] | undefined {
-  if (lookupType(typeOf(s), "__buffer__") === undefined) {
+  if (!pyExporter(s)) {
     // (a bytearray's export held until released, as bytearray_getbuffer counts it: not re-sized meanwhile)
     if (s instanceof PyByteArray) {
       s.$exports++;
@@ -4149,7 +4149,9 @@ function simpleBuffer(s: any): [Uint8Array, () => void] | undefined {
   const buf = typeOf(view) === T.memoryview ? O.bufferViewOf(view) : undefined;
   if (buf === undefined) return undefined;
   const release = () => {
-    if (lookupType(typeOf(s), "__release_buffer__") === undefined) return;
+    // (a class statement's own __release_buffer__ only, as the join's: bytearray's built-in one is for a direct call)
+    const rel = lookupType(typeOf(s), "__release_buffer__");
+    if (rel === undefined || rel === lookupType(bytearray, "__release_buffer__")) return;
     try {
       O.lookupSpecial(s, "__release_buffer__")(s, view);
     } catch (e) {
@@ -5228,6 +5230,20 @@ export function subclassable(P: PyType, jsClass: any, fields: string[] = [], cop
 }
 subclassable(bytesType, PyBytes, ["a", "n"]);
 subclassable(bytearray, PyByteArray, ["a", "n"]);
+// (bytes' and bytearray's own buffer methods, as CPython 3.12+'s: a view of the object's own storage, so a subclass's
+// __buffer__ may call super().__buffer__(flags); bytearray's release releases the view (its views not counted as exports
+// (design/python-deviations.md). The runtime reads a builtin's storage directly: only a class statement's own
+// __buffer__ is a Python-level exporter, pyExporter)
+method(bytesType, "__buffer__", (b: any, _flags: any) => callObj(T.memoryview, [b]));
+method(bytearray, "__buffer__", (b: any, _flags: any) => callObj(T.memoryview, [b]));
+// (a view released, as bytearray_releasebuffer ends the export: the memoryview its own __buffer__ gave is released, so it
+// compares unequal and refuses use after, as CPython's)
+method(bytearray, "__release_buffer__", (_b: any, view: any) => {
+  // (a view of this bytearray's own memory, a slice of its export too, as CPython checks the view's exporter; not one
+  // another object owns that a subclass's __buffer__ returned)
+  if (typeOf(view) === T.memoryview && view.obj === _b) callObj(getattr(view, "release"), []);
+  return null;
+});
 // bytearray.__new__ makes an empty one, and __init__ fills it, as CPython's
 // (its __new__ gave the filled bytearray, so __new__(bytearray, b"xy") had 2)
 {
@@ -5855,6 +5871,13 @@ T.GenericAlias = genericAliasType;
 for (const [t, name] of [[dict, "__getitem__"], [dict, "__contains__"], [list, "__getitem__"], [set, "__contains__"], [frozenset, "__contains__"]] as const) {
   const f = t.$dict.get(name);
   if (f !== undefined) f.$methodDescr = true;
+}
+
+// (an object whose class has a Python-level __buffer__, a class statement's own, not bytes' or bytearray's builtin
+// one: PEP 688's exporter)
+export function pyExporter(s: any): boolean {
+  const f = lookupType(typeOf(s), "__buffer__");
+  return f !== undefined && f !== lookupType(bytesType, "__buffer__") && f !== lookupType(bytearray, "__buffer__");
 }
 
 // (a list's reverse iterator, as reversed(list) gives one: reversed's steps, never adopted by a reversed subclass)
