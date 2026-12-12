@@ -1,4 +1,5 @@
 // ci: web-sync.10 order=10
+// ci: sync-slowed order=10
 // Tests for the sync service (web/cloud/sync/, web/cloud/design/sync-server.md), in
 // Miniflare with real Durable Objects (SQLite), D1 and R2.
 //
@@ -186,7 +187,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     {
       ...base,
       name: "sync",
-      bindings: { ...shareBindings, SYNC_ACCOUNTS: `${CV.join(",")},${CW.join(",")},${CP},${CQ},${CT},${CR},${CS},${HC},${CK},${CK2},${CK3},${CK4},${IC},${N13},${N14},${A}, ${AP}, ${B},${D},${E},${F},${G},${H},${I},${K},${L},${M},${T1},${T2},${T3},${T4},${T5},${T6},${T7},${T8},${T9},${U1},${U2},${U3},${V1},${R1},${R2},${R3},${R4},${W1},${W2},${Y1},${Y2},${Y3},${X1},${X2},${Z0},${Z1},${ST1},${ST3},${ST4},${ST5},${ST6},${P1},${P2},${SL1},${SL2},${SL3},${SL4},${SL5},${SL6},${RS1},${FN}`, SYNC_URL_KEY: URL_KEY, FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_FENCE_SKEW_MS: "100", SYNC_TEST_LOSE: LOSE, SYNC_TEST_NO_WORKER_DELETE: "1", SYNC_TEST_FAIL_ENROLL: H, SYNC_TEST_HOLD_ENABLE: `${I},${K}`, SYNC_TEST_FAIL_SHARING_READ: `${SL2},${SL3},${SL4}` },
+      bindings: { ...shareBindings, SYNC_ACCOUNTS: `${CV.join(",")},${CW.join(",")},${CP},${CQ},${CT},${CR},${CS},${HC},${CK},${CK2},${CK3},${CK4},${IC},${N13},${N14},${A}, ${AP}, ${B},${D},${E},${F},${G},${H},${I},${K},${L},${M},${T1},${T2},${T3},${T4},${T5},${T6},${T7},${T8},${T9},${U1},${U2},${U3},${V1},${R1},${R2},${R3},${R4},${W1},${W2},${Y1},${Y2},${Y3},${X1},${X2},${Z0},${Z1},${ST1},${ST3},${ST4},${ST5},${ST6},${P1},${P2},${SL1},${SL2},${SL3},${SL4},${SL5},${SL6},${RS1},${FN}`, SYNC_URL_KEY: URL_KEY, FILES_ORIGIN: "https://files.test", SYNC_SITE_ORIGIN: SITE, SYNC_TEST_PIN_MS: "1000", SYNC_TEST_SLOW: process.env.SYNC_TEST_SLOW ?? "", SYNC_FENCE_SKEW_MS: "100", SYNC_TEST_LOSE: LOSE, SYNC_TEST_NO_WORKER_DELETE: "1", SYNC_TEST_FAIL_ENROLL: H, SYNC_TEST_HOLD_ENABLE: `${I},${K}`, SYNC_TEST_FAIL_SHARING_READ: `${SL2},${SL3},${SL4}` },
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
       routes: ["sagebrush.test/*", "files.test/*"],
       ratelimits: { SYNC_PREAUTH: { namespace_id: "1001", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81001", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91001", simple: { limit: 1000000, period: 60 } }, SYNC_FILES_LIMIT: { namespace_id: "1003", simple: { limit: 100000, period: 60 } } },
@@ -205,7 +206,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
       ...base,
       script: plainScript,
       name: "plain",
-      bindings: { ...shareBindings, SYNC_ACCOUNTS: J, SYNC_TEST_PIN_MS: "1000", SYNC_TEST_HOLD_ENABLE: J, SYNC_TEST_FAIL_ENROLL: "nobody", SYNC_TEST_FAIL_SHARING_READ: J },
+      bindings: { ...shareBindings, SYNC_ACCOUNTS: J, SYNC_TEST_PIN_MS: "1000", SYNC_TEST_SLOW: process.env.SYNC_TEST_SLOW ?? "", SYNC_TEST_HOLD_ENABLE: J, SYNC_TEST_FAIL_ENROLL: "nobody", SYNC_TEST_FAIL_SHARING_READ: J },
       durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
       routes: ["plain.test/*"],
       ratelimits: { SYNC_PREAUTH: { namespace_id: "1007", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81007", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91007", simple: { limit: 1000000, period: 60 } } },
