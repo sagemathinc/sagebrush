@@ -217,8 +217,11 @@ function unpackFrom(L: Layout, a: Uint8Array, base: number): any[] {
 // (as CPython's PyFloat_Pack2: rounded once from the double, to nearest with ties to even, an overflow before or
 // after the rounding an OverflowError; a NaN without its own bits (a FloatBox's, packed above) the quiet one)
 function toHalf(x: number): number {
-  if (Number.isNaN(x)) return 0x7e00;
-  const sign = x < 0 || Object.is(x, -0) ? 0x8000 : 0;
+  // (the sign bit read from the double itself: a NaN's too, an arithmetic one such as inf - inf negative here, as
+  // PyFloat_Pack2 copies it)
+  const signBit = new DataView(new Float64Array([x]).buffer).getUint32(4, true) >>> 31;
+  const sign = signBit ? 0x8000 : 0;
+  if (Number.isNaN(x)) return 0x7e00 | sign;
   const ax = Math.abs(x);
   if (ax === Infinity) return sign | 0x7c00;
   if (ax === 0) return sign;
@@ -297,8 +300,10 @@ function packIntoArgs(fmt: any, b: any, offset: any, args: any[]): any {
   if (!(b instanceof PyByteArray)) raise(T.TypeError, `argument must be read-write bytes-like object, not ${typeName(b)}`);
   if (args.length !== L.nargs) raise(StructError, `pack_into expected ${L.nargs} items for packing (got ${args.length})`);
   let off = offsetArg(offset, true);
+  // (the message's numbers exact, from the index itself: an offset past 2**53 isn't a double's)
+  const exact = BigInt(O.index(offset));
   if (off < 0) off += b.n;
-  if (off < 0 || b.n - off < L.size) raise(StructError, `pack_into requires a buffer of at least ${BigInt(L.size) + BigInt(off)} bytes for packing ${L.size} bytes at offset ${off} (actual buffer size is ${b.n})`);
+  if (off < 0 || b.n - off < L.size) raise(StructError, `pack_into requires a buffer of at least ${BigInt(L.size) + (exact < 0n ? exact + BigInt(b.n) : exact)} bytes for packing ${L.size} bytes at offset ${exact < 0n ? exact + BigInt(b.n) : exact} (actual buffer size is ${b.n})`);
   packInto(L, new DataView(b.a.buffer, b.a.byteOffset, b.a.byteLength), off, args, "pack_into");
   return null;
 }
@@ -357,7 +362,9 @@ function floatArg(v: any): any {
   try {
     value = Ty.asDoubleBits(v);
   } catch (e) {
-    if (e === null || typeof e !== "object" || !isinstance(e, T.Exception)) throw e;
+    // (every Python error replaced, SystemExit and GeneratorExit too, as PyErr_SetString replaces it; a
+    // KeyboardInterrupt, which Stop raises, and a runtime fault or limit go on)
+    if (e === null || typeof e !== "object" || !isinstance(e, T.BaseException) || isinstance(e, T.KeyboardInterrupt)) throw e;
     value = undefined;
   }
   if (value === undefined) raise(StructError, "required argument is not a float");

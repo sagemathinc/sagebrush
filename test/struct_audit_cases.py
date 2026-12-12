@@ -59,3 +59,19 @@ show("8 binary16 big", lambda: struct.pack('>e', 1e300))
 show("f boundary", lambda: struct.pack('>f', 3.4028235677973366e38))
 show("f below boundary", lambda: struct.pack('>f', 3.4028235677973362e38))
 show("arity pack_into", lambda: struct.pack_into('>d', bytearray(8), 0, n, n))
+# (Codex round 1: an arithmetic NaN's sign kept by binary16; a large offset's message exact; SystemExit and
+# GeneratorExit from a float hook replaced too)
+inf = float('inf')
+show("9 binary16 arithmetic NaN", lambda: struct.pack('>2e', inf - inf, -(inf - inf)))
+show("9 large offset message", lambda: struct.pack_into('', bytearray(), 10**18 - 100))
+class HookExit:
+    def __float__(self): raise SystemExit('sentinel')
+class HookGenExit:
+    def __float__(self): raise GeneratorExit
+def hook_exits():
+    out = []
+    for o in (HookExit(), HookGenExit()):
+        try: struct.pack('>d', o)
+        except BaseException as e: out.append((type(e).__name__, str(e)))
+    return out
+show("9 float hook exits", hook_exits)
