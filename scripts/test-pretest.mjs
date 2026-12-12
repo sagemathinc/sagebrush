@@ -312,6 +312,59 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
     "a PR's line: the shards' jobs together, red if any is, with its wall time, VM-minutes and the controller's own shas");
 }
 
+const G0 = await import("../ci/pretest/github.mjs");
+// ---- a shard's measured minutes against its planned weight (#6275): a job grown past durations.json's median, which the
+//  review-time guards can't see, is flagged by the run itself
+{
+  let t = 0;
+  const now = () => t;
+  const took = (min) => fakeVm({ exec: () => { t += min * 60_000; return { code: 0 }; }, fetch: () => greenResult });
+  const at = async (vm, shards) => { t = 0; return C.measurePr(vm, { pr: 7, master: M, head: H, tree: T, shards, repo: C.REPO, long: false, run: "7-r" }, now); };
+  // (weight 30: 30 * 1.25 + 10 = 47.5 minutes is the most a shard may run before it's over its plan)
+  const fine = await at(took(45), [shard]);
+  ok(fine.outcome === "green" && fine.shards[0].weight === 30 && fine.shards[0].minutes === 45 && !("over_weight" in fine),
+    `a shard within its plan: its weight and minutes on the line, nothing flagged (${JSON.stringify(fine.shards[0])})`);
+  const slow = await at(took(60), [shard]);
+  ok(slow.outcome === "green" && JSON.stringify(slow.over_weight) === JSON.stringify([{ shard: 0, weight: 30, minutes: 60 }]),
+    `a green shard that ran 60 min against a weight of 30 is over its plan (${JSON.stringify(slow.over_weight)})`);
+  const said = C.overLines(slow, "PR 7");
+  ok(said.length === 1 && said[0] === "PR 7: shard 0 ran 60 min, over its planned weight of 30 GitHub-min (durations.json may be out of date): x y", `... and the log says so (${said[0]})`);
+  // (the repro: the checks job grown by 75 minutes, its median unchanged)
+  const grown = await at(fakeVm({ exec: () => { t += (30 + 75) * 60_000; return { code: 0 }; }, fetch: () => Buffer.from(JSON.stringify({ v: 1, tree: T, error: null, failed: true, jobs: [{ name: "x", ok: false, seconds: 1 }, { name: "y", ok: true, seconds: 1 }] })) }), [shard]);
+  ok(grown.outcome === "red" && grown.over_weight?.[0]?.minutes === 105, "a red shard that ran its jobs is measured too");
+  // (an attempt that didn't run the shard's jobs (infra) isn't measured; the other shard keeps its own index)
+  const mixed = await at(fakeVm({ create: ({ shard: s }) => { if (String(s).startsWith("0")) throw vmError("boom"); }, exec: () => { t += 90 * 60_000; return { code: 0 }; }, fetch: () => greenResult }), [{ ...shard, weight: 12.5 }, shard]);
+  ok(mixed.outcome === "infra" && !("minutes" in mixed.shards[0]) && mixed.shards[0].weight === 12.5 && JSON.stringify(mixed.over_weight) === JSON.stringify([{ shard: 1, weight: 30, minutes: 90 }]),
+    `an infra shard has no minutes; the over-plan shard is named by its own index (${JSON.stringify(mixed.over_weight)})`);
+  const timedOut = await at(fakeVm({ exec: () => { t += 50 * 60_000; return { code: null, timedOut: true }; } }), [{ ...shard, weight: 5 }]);
+  ok(timedOut.outcome === "red" && timedOut.over_weight?.[0]?.minutes === 50, "a shard that hit its own timeout far past its weight is over its plan");
+  ok(C.overWeight(0, 10) === false && C.overWeight(0, 10.1) === true && C.overWeight(30, 47.5) === false && C.overWeight(30, 47.6) === true && C.overWeight(undefined, 99) === false && C.overWeight(30, null) === false,
+    "the bound: weight * 1.25 + 10 minutes, and nothing without both numbers");
+  // (Codex on #11097 #1: the bound is checked on the unrounded minutes, never on the line's one-decimal rounding)
+  const tookS = (sec) => fakeVm({ exec: () => { t += sec * 1000; return { code: 0 }; }, fetch: () => greenResult });
+  const past = await at(tookS(2851), [shard]);
+  ok(JSON.stringify(past.over_weight) === JSON.stringify([{ shard: 0, weight: 30, minutes: 47.5 }]), `2851 s against weight 30 is one second past 47.5 min: over, though the line rounds it to 47.5 (${JSON.stringify(past.over_weight)})`);
+  const edge = await at(tookS(4845), [{ ...shard, weight: 56.6 }]);
+  ok(edge.shards[0].minutes === 80.8 && !("over_weight" in edge), `4845 s against weight 56.6 is exactly the bound, 80.75 min: not over, though the line rounds it to 80.8 (${JSON.stringify(edge.over_weight)})`);
+  // (Codex on #11097 #2: a red whose jobs are all missing (its setup or engine build failed, no planned job ran) isn't measured)
+  const setup = await at(fakeVm({ exec: () => { t += 40 * 60_000; return { code: 1 }; }, fetch: () => Buffer.from(JSON.stringify({ v: 1, tree: T, error: null, failed: true, jobs: [] })) }), [{ ...shard, weight: 17.1 }]);
+  ok(setup.outcome === "red" && Object.values(setup.jobs).every((x) => x === "missing") && !("minutes" in setup.shards[0]) && !("over_weight" in setup) && !G0.checkText(setup).summary.includes("over plan"),
+    `a red shard with no planned job run (failed setup, 40 min against weight 17.1): no minutes, nothing flagged (${JSON.stringify(setup.shards[0])})`);
+  // (Codex on #11097 round 2: units passed only as beyond M's matrix, or dropped by M (absent), never ran: not measured,
+  //  red or green)
+  const gone = { jobs: ["m.1", "removed"], runs: { "m.1": 1, removed: 1 }, minutes: 10, weight: 2.2 };
+  const notRun = (extra) => fakeVm({ exec: () => { t += 20 * 60_000; return { code: 1 }; }, fetch: () => Buffer.from(JSON.stringify({ v: 1, tree: T, error: null, failed: true, jobs: [], beyond: ["m.1"], ...extra })) });
+  const shrunk = await at(notRun({ absent: ["removed"] }), [gone]);
+  ok(shrunk.outcome === "red" && shrunk.jobs["m.1"] === "pass" && shrunk.jobs.removed === "missing" && !("minutes" in shrunk.shards[0]) && !("over_weight" in shrunk) && !G0.checkText(shrunk).summary.includes("over plan"),
+    `a red shard whose units are beyond M's matrix or dropped by it, none run (20 min against weight 2.2): no minutes, nothing flagged (${JSON.stringify(shrunk.over_weight)})`);
+  const allBeyond = await at(fakeVm({ exec: () => { t += 20 * 60_000; return { code: 0 }; }, fetch: () => Buffer.from(JSON.stringify({ v: 1, tree: T, error: null, failed: false, jobs: [], beyond: ["m.1"] })) }), [{ ...gone, jobs: ["m.1"], runs: { "m.1": 1 } }]);
+  ok(allBeyond.outcome === "green" && !("minutes" in allBeyond.shards[0]) && !("over_weight" in allBeyond), `... and a green shard whose only unit is beyond M's matrix, nothing run, isn't measured either (${JSON.stringify(allBeyond.over_weight)})`);
+  const G = await import("../ci/pretest/github.mjs");
+  const sum = G.checkText(slow).summary;
+  ok(sum.includes("- over plan: shard 0 60 min vs weight 30 GitHub-min (durations.json may be out of date)") && !G.checkText(fine).summary.includes("over plan"), `the check's summary names a shard over its plan, and only then`);
+  ok(!G.checkText({ ...slow, over_weight: [{ shard: "<b>", weight: 1, minutes: 99 }, { shard: 1, weight: "x", minutes: 2 }] }).summary.includes("over plan"), "... from the controller's numbers only");
+}
+
 // ---- the run's budget (RUN_BUDGET_MIN): the service's limit, not the PR's: infra, never red, and the VM destroyed
 {
   ok(C.RUN_BUDGET_MIN === 120, "the run's budget is 120 minutes");
@@ -1010,6 +1063,28 @@ try {
   let preflights = 0;
   await C.main(args, vm, () => {}, Date.now, undefined, () => (preflights++, true));
   ok(preflights === 1, "the preflight runs once, at the start");
+  {
+    // (#6275, Codex on #11097 #3: a green PR whose shards each ran 100 min, far over their planned weights (at most 45),
+    //  logs each shard over its plan, by main() itself)
+    const start = Date.now();
+    let t = start;
+    const byName = new Map();
+    const gv = fakeVm({
+      exec: (name, argv) => { byName.set(name, argv); t = Math.max(t, start + 100 * 60_000); return { code: 0 }; },
+      fetch: (name) => {
+        const argv = byName.get(name);
+        const jobs = argv.flatMap((x, i) => (argv[i - 1] === "--jobs" ? x.split(",") : []));
+        return Buffer.from(JSON.stringify({ v: 1, tree: argv[argv.indexOf("--tree") + 1], error: null, failed: false, jobs: jobs.map((n) => ({ name: n, ok: true, seconds: 5 })) }));
+      },
+    });
+    const said = [];
+    const outG = join(dir, "runs-over.jsonl");
+    await C.main({ ...args, prs: [7], out: outG }, gv, (l) => said.push(l), () => t, undefined, () => true);
+    const lineG = JSON.parse(readFileSync(outG, "utf8").trim());
+    const overSaid = said.filter((l) => /^PR 7: shard \d ran 100 min, over its planned weight of [0-9.]+ GitHub-min/.test(l));
+    ok(lineG.outcome === "green" && lineG.over_weight?.length === lineG.shards.length && overSaid.length === lineG.shards.length,
+      `a green PR's run logs each shard over its plan (${lineG.outcome}, ${JSON.stringify(lineG.over_weight)}, ${overSaid.length} lines)`);
+  }
   {
     const out2 = join(dir, "runs-rights.jsonl");
     const rv = fakeVm({ create: () => { throw vmError("rights"); } });
