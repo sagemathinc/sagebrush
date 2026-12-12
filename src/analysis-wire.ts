@@ -15,6 +15,7 @@ export interface AnalysisWire {
   outputs?: string[];
   mayShow?: boolean;
   injects?: string[];
+  opaque?: boolean;
 }
 
 export function analysisToWire(a: CellAnalysis): AnalysisWire {
@@ -28,6 +29,7 @@ export function analysisToWire(a: CellAnalysis): AnalysisWire {
     ...(a.outputs ? { outputs: [...a.outputs] } : {}),
     ...(a.mayShow !== undefined ? { mayShow: a.mayShow } : {}),
     ...(a.injects ? { injects: [...a.injects] } : {}),
+    ...(a.opaque ? { opaque: true } : {}),
   };
 }
 
@@ -42,5 +44,6 @@ export function analysisFromWire(w: AnalysisWire): CellAnalysis {
     ...(w.outputs ? { outputs: new Set(w.outputs) } : {}),
     ...(w.mayShow !== undefined ? { mayShow: w.mayShow } : {}),
     ...(w.injects ? { injects: new Set(w.injects) } : {}),
+    ...(w.opaque ? { opaque: true } : {}),
   };
 }

@@ -2562,9 +2562,9 @@ try {
     return ev(`(async () => { document.querySelector('.sbfiles .fh button[aria-label="New"]').click(); await new Promise((r) => setTimeout(r, 0)); return [...document.querySelectorAll(".sbfmenu button")].map((b) => b.textContent); })()`);
   };
   const offItems = await newMenu("");
-  check(JSON.stringify(offItems) === JSON.stringify(["Notebook", "Board", "LaTeX document", "Folder", "Examples…"]), "A0: on by default: with no flag, New offers a LaTeX file", offItems);
+  check(JSON.stringify(offItems) === JSON.stringify(["Notebook", "Board", "LaTeX document", "File…", "Folder", "Examples…"]), "A0: on by default: with no flag, New offers a LaTeX file", offItems);
   const onItems = await newMenu("?latex=1");
-  check(JSON.stringify(onItems) === JSON.stringify(["Notebook", "Board", "LaTeX document", "Folder", "Examples…"]), "A0: the editor on: New offers a LaTeX file", onItems);
+  check(JSON.stringify(onItems) === JSON.stringify(["Notebook", "Board", "LaTeX document", "File…", "Folder", "Examples…"]), "A0: the editor on: New offers a LaTeX file", onItems);
   await mark();
   await ev(`([...document.querySelectorAll(".sbfmenu button")].find((b) => b.textContent === "LaTeX document").click(), true)`);
   const made = await fresh(`!!document.querySelector(".tex-page .tex-src") && !!${W}`, 20000);
@@ -4306,6 +4306,12 @@ The end.
         };
         // (L7: each request's output replaces the last's)
         await req(2, (t) => t.out("first")); r.latest = await req(3, (t) => t.out("second"));
+        // (#4626: an update whose only display is one the page doesn't show (text/html, an empty piece) still ends the
+        //  last update's output, as master's redraw for an empty first piece does; so does an empty text/plain, and a
+        //  text/html display followed by a print shows only the print)
+        await req(4, (t) => t.out("previous update")); r.htmlOnly = await req(5, (t) => t.display({ "text/html": "<b>x</b>" }));
+        await req(6, (t) => t.out("previous update")); r.emptyText = await req(7, (t) => t.display({ "text/plain": "" }));
+        await req(8, (t) => t.out("previous update")); r.htmlThen = await req(1, (t) => { t.display({ "text/html": "<b>x</b>" }); t.out("after"); });
         // (L6: two changes while a request runs: one request follows it, with the last values, and its output shown)
         const n6 = calls.length;
         await change(3); await change(4); await change(5); r.busy = calls.slice(n6).join();
@@ -4359,6 +4365,8 @@ The end.
       check(e.png?.text === "png as text" && e.png.tags === "pre" && e.pngOk?.tags === "img" && e.svg?.text === "svg as text" && e.svg.tags === "pre" && e.svgOk?.tags === "img",
         "@interact live: a shown image only if its data is one (a PNG in base64, an SVG that is one); else its text", e);
       check(own?.latest?.text === "second", "@interact live: each request's output replaces the last's", own?.latest);
+      check(own?.htmlOnly?.text === "" && own.htmlOnly.tags === "" && own?.emptyText?.text === "" && own.emptyText.tags === "" && own?.htmlThen?.text === "after",
+        "@interact live: an update showing only what the page doesn't show (text/html, empty text) clears the last update's output", { htmlOnly: own?.htmlOnly, emptyText: own?.emptyText, htmlThen: own?.htmlThen });
       check(own?.busy === "901:3" && own.follow === "901:3,901:5" && own.followOut === "k=5", "@interact live: changes made while a request runs: one request follows it, with the last values, and its output shown", own);
       check(own?.copies?.value === "7" && own.copies.shownV === "7" && own.copies.outs === "seven|seven", "@interact live: drawn twice, a change in one is shown in the other, values and output", own?.copies);
       const v = own?.values ?? {};

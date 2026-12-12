@@ -100,12 +100,12 @@ export async function openHostKernelSocket(id: string): Promise<unknown> {
 
 /** The host's files in `el` (host-files.ts, the notebook page's Files on that machine): each open is a files stream on a
  *  channel verified as for the kernel. */
-export function mountFilesFor(el: HTMLElement, ref: string): HostFilesView {
+export function mountFilesFor(el: HTMLElement, ref: string, machine?: () => string): HostFilesView {
   return mountHostFiles(el, async () => {
     const h = await hostChannelFor(ref);
     const { openHostFiles } = await import("../../workspace/fleet-channel");
     return openHostFiles(h);
-  });
+  }, machine);
 }
 
 /** A terminal on host `ref` in `el` (remote-terminal-view.ts mountHostTerminal): its channel verified as for the kernel. */

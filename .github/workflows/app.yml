@@ -67,6 +67,9 @@ jobs:
         name: classify changed paths
         env:
           CI_PR_LABELS: ${{ github.event_name == 'pull_request' && join(github.event.pull_request.labels.*.name, ',') || '' }}
+          # (PR CI fast, as ci.yml's changes job: an ordinary pull request into master builds the app only when it changes
+          # it; scripts/ci-paths.mjs prFast, which also reads the run's base and head refs)
+          CI_PR_FAST_FILE: .github/pr-ci-fast
         # (PR CI light, the same checked-in switch as ci.yml's: a light pull request builds the app only when it changes
         # it, scripts/ci-paths.mjs app_build)
         run: CI_PR_LIGHT="$(head -n 1 .github/pr-ci-light 2>/dev/null | tr -d ' \t\r')" node scripts/ci-paths.mjs >> "$GITHUB_OUTPUT"

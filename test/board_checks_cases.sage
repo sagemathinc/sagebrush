@@ -121,3 +121,17 @@ show(symbolic_equal("sin(a+b+c+d+f+g+h+j+k+l+m+n+o+p+q+r)", 0))
 for s in ["2e" + "0"*64 + "1x", "2e12٣x"]:
     try: parse_expression(s)
     except ValueError as e: print("ValueError:", e)
+# (B1931: a text item is never a number, though ComplexField(54)("1") reads it; one comma after the last item ends the
+# list, as Python's '(1,)'; an algebraic number and a float or a fixed-precision real compare by exact value)
+C54 = ComplexField(54)
+print(same_sequence(["1"], [C54(1)]).ok, same_set(["1"], [C54(1)]).ok, same_multiset(["1"], [C54(1)]).ok, C54(1) == "1", "1" == C54(1))
+print(same_sequence("(1,)", [1]).ok, parse_list("(1,)"), parse_list("[1,]"), parse_list("1,"), parse_list("(1,2,)"), parse_list("1,,2"))
+print(same_sequence([AA(1)/2], [float(0.5)]).ok, same_set([AA(1)/2], [float(0.5)]).ok, same_multiset([AA(1)/2], [float(0.5)]).ok, AA(1)/3 == float(1/3), AA(2).sqrt() == float(sqrt(2.0)), AA(1)/10 == 0.1, QQbar(I) == complex(0, 1), AA(1)/2 == float("nan"))
+# (equal values hash alike: every pair now equal dedups in a set and finds the other in a dict; the decimal literal 0.1
+# and a nonreal Python complex stay unequal to the algebraic numbers, as their hashes differ)
+pairs = [(AA(1)/2, 0.5), (AA(1)/2, float(0.5)), (QQbar(1)/2, complex(0.5, 0)), (AA(-3), RR(-3)), (AA(1)/4, RealField(100)(0.25)), (AA(1)/2, CDF(0.5, 0))]
+print(all(a == b and b == a and hash(a) == hash(b) and len({a, b}) == 1 and {a: 1}.get(b) == 1 and {b: 1}.get(a) == 1 for a, b in pairs), AA(1)/10 == 0.1, QQbar(1+2*I) == complex(1, 2), complex(1, 2) == QQbar(1+2*I))
+# (a real past the double range hashes as the float's overflow, so it stays unequal; an algebraic number and CDF agree
+# in both orders; text never equals a complex double)
+big, tiny = RR(2)**1024, RR(2)**-1075
+print(AA(big.exact_rational()) == big, big == AA(big.exact_rational()), AA(tiny.exact_rational()) == tiny, (AA(1)/10 == CDF(QQ(1)/10)) == (CDF(QQ(1)/10) == AA(1)/10), (AA(1)/3 == CDF(QQ(1)/3)) == (CDF(QQ(1)/3) == AA(1)/3), "1" == CDF(1), CDF(1) == "1", same_sequence(["1"], [CDF(1)]).ok)
