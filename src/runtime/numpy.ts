@@ -1374,8 +1374,8 @@ function viaArrayProtocol(x: any, dt: DType | null, copyKw: any, objOK = false, 
 // looked up). The pass checks the shape as it goes, as discover does: a ragged b is refused where its raggedness is
 // met, before the rest is walked (a list shared many times over expands no further than NumPy's own pass would); every
 // array met, whatever its dtype, a string array a provider gave included, adds its dimensions before more is walked;
-// once the shape is complete (its first element), an array of that shape no array could hold is refused as its
-// allocation would be (zero dimensions included: an empty one passes), and Stop is polled. (objOK:
+// once the shape is complete (its first element, a scalar or an array), a shape no array could hold is refused as
+// its allocation would be (zero dimensions included: an empty one passes), and Stop is polled. (objOK:
 // an object array from b's own method kept, as fromPy's caller that takes one gets it; a string array from a
 // provider kept as it is, for the caller to refuse, never asked for again)
 function matmulOperand(x: any, objOK: boolean): any {
@@ -1384,10 +1384,25 @@ function matmulOperand(x: any, objOK: boolean): any {
 }
 function protocolOnce(x: any, depth: number, shape: number[] & { leaf?: number }, walked: { n: number }, objOK: boolean): any {
   if ((++walked.n & 1023) === 0) O.pollInterrupt();
-  // (an array's dimensions, as discover takes an ndarray's, whatever its dtype)
+  // (an element of b ends its shape at depth L: a scalar at its own depth, an array of any dtype, a 0-d one
+  // included, past its own dimensions (NumPy's discovery ends a shape at an array). Every element is checked where it
+  // lies, as discover checks a scalar; the first one completes b's shape, which is sized there, before any other
+  // element is walked or provider called: more elements than any array holds refused as an array of it would be, in
+  // the element's dtype (an ndarray's) or the one discovery defaults to; its bytes are fromPy's to admit, in the dtype
+  // it finds. A zero dimension makes it empty: never refused)
+  const ends = (L: number, dt: DType) => {
+    if (shape.length > L) inhomogeneous(L, shape);
+    if (shape.leaf === undefined) {
+      shape.leaf = L;
+      if (prod(shape) > ARRAY_LIMITS.elements) admitArray(shape, dt);
+    }
+    if (shape.leaf !== L) inhomogeneous(Math.min(L, shape.leaf), shape);
+  };
+  // (an array's dimensions, as discover takes an ndarray's, whatever its dtype; then where it ends)
   const arr = <A extends NDArray | StrArray | ObjArray>(r: A): A => {
     if (depth + r.shape.length > MAX_DIMS) nestedTooDeep();
     for (let i = 0; i < r.shape.length; i++) setDim(shape, depth + i, r.shape[i]);
+    ends(depth + r.shape.length, r instanceof NDArray ? r.dt : D.float64);
     return r;
   };
   if (x instanceof NDArray || x instanceof StrArray || x instanceof ObjArray) return arr(x);
@@ -1415,15 +1430,7 @@ function protocolOnce(x: any, depth: number, shape: number[] & { leaf?: number }
     }
   }
   // (an element: discover's checks of where it lies)
-  if (shape.length > depth) inhomogeneous(depth, shape);
-  if (shape.leaf === undefined) {
-    // (the first element: the shape is complete, no deeper dimension can follow. More elements than any array holds:
-    // refused as an array of it, of the dtype discovery defaults to, would be; its bytes are fromPy's to admit, in the
-    // dtype it finds)
-    shape.leaf = depth;
-    if (prod(shape) > ARRAY_LIMITS.elements) admitArray(shape, D.float64);
-  }
-  if (shape.leaf !== depth) inhomogeneous(Math.min(depth, shape.leaf), shape);
+  ends(depth, D.float64);
   return x;
 }
 const COPY_KW_ERROR = "__array__() got an unexpected keyword argument 'copy'";

@@ -574,3 +574,40 @@ for name, make in (("[S(), x]", lambda: [StrProvider(), shared30]), ("(S(), x)",
         except Exception as e:
             out = "%s: %s" % (type(e).__name__, e)
         print("shape first", name, op, out, a is alias, alias.tolist())
+
+
+# ---- (Codex final check) every element of b ends its shape where it lies, a scalar at its depth, an array of any
+# dtype (a 0-d one included) past its dimensions: [np.array("x"), x], x a list of 0-d arrays shared 2**45 times over,
+# is ragged after 1 dimension, refused before x is walked; and arrays beside lists, scalars and other arrays
+leaf0 = np.array(1)
+for _ in range(45):
+    leaf0 = [leaf0, leaf0]
+zeros = np.zeros
+for name, make in (("[array('x'), x 0-d]", lambda: [np.array("x"), leaf0]),
+                   ("[zeros(2), [[1],[2]]]", lambda: [zeros(2), [[1], [2]]]),
+                   ("[[1,2], zeros((2,1))]", lambda: [[1, 2], zeros((2, 1))]),
+                   ("[zeros(2), 5]", lambda: [zeros(2), 5]), ("[5, zeros(2)]", lambda: [5, zeros(2)]),
+                   ("[[[1]], zeros(1)]", lambda: [[[1]], zeros(1)]), ("[zeros(1), [[1]]]", lambda: [zeros(1), [[1]]]),
+                   ("[array(1), [1]]", lambda: [np.array(1), [1]]), ("[[1], array(1)]", lambda: [[1], np.array(1)]),
+                   ("[array(1), 2]", lambda: [np.array(1), 2]), ("[array('x'), [1]]", lambda: [np.array("x"), [1]]),
+                   ("[zeros((2,0)), [[],[]]]", lambda: [zeros((2, 0)), [[], []]]),
+                   ("[zeros(2), zeros(3)]", lambda: [zeros(2), zeros(3)]),
+                   ("[zeros((1,2)), zeros(2)]", lambda: [zeros((1, 2)), zeros(2)]),
+                   ("[zeros(2), zeros((1,2))]", lambda: [zeros(2), zeros((1, 2))]),
+                   ("[[zeros(2)], [[1,2]]]", lambda: [[zeros(2)], [[1, 2]]]),
+                   ("[[array(1.), 2, array(3)]]", lambda: [[np.array(1.), 2, np.array(3)]])):
+    for op in ("@", "@=", "b @ a"):
+        a = np.ones((2, 2))
+        alias = a
+        try:
+            if op == "@":
+                r = a @ make()
+            elif op == "@=":
+                a @= make()
+                r = a
+            else:
+                r = make() @ a
+            out = (r.dtype.name, r.shape)
+        except Exception as e:
+            out = "%s: %s" % (type(e).__name__, e)
+        print("leaf", name, op, out, a is alias, alias.tolist())
