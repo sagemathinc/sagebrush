@@ -453,8 +453,13 @@ export function bindArgs(name: string, s: Signature, pos: any[], names: string[]
       continue;
     }
     if (kwdict !== undefined) dictSet(kwdict, k, values[i]);
-    else if (j >= 0) raise(T.TypeError, `${name}() got some positional-only arguments passed as keyword arguments: '${k}'`);
-    else raise(T.TypeError, `${name}() got an unexpected keyword argument '${k}'`);
+    else {
+      // (a keyword no parameter takes: CPython's error names every positional-only parameter passed as a keyword, in
+      // the parameters' order, whichever keyword it met first; only where there are none, this one)
+      const posonly = s.args.slice(0, s.posonly).filter((x) => names.includes(x));
+      if (posonly.length) raise(T.TypeError, `${name}() got some positional-only arguments passed as keyword arguments: '${posonly.join(", ")}'`);
+      raise(T.TypeError, `${name}() got an unexpected keyword argument '${k}'`);
+    }
   }
   if (fn !== undefined) {
     if (pos.length > n && s.vararg === null) tooManyPositional(name, n, defaultsOf(fn), pos.length, kwonly.filter((v) => v !== undefined).length);
@@ -1030,8 +1035,9 @@ export function typeGetattr(cls: PyType, name: string, dflt?: any): any {
 // iterable is iterated, translate's table indexed, splitlines' keepends
 // tested for truth, an index or a width read through __index__, format's
 // and %'s arguments formatted with their own __repr__, __str__, __format__.
+// (partition and rpartition take their separator as it is: it is in their result, a str subclass's instance too)
 const STR_VALUE_ARGS: Record<string, number[]> = {
-  split: [1], rsplit: [1], partition: [1], rpartition: [1], replace: [1, 2],
+  split: [1], rsplit: [1], replace: [1, 2],
   count: [1], find: [1], rfind: [1], index: [1], rindex: [1], startswith: [1], endswith: [1],
   strip: [1], lstrip: [1], rstrip: [1], removeprefix: [1], removesuffix: [1],
   center: [2], ljust: [2], rjust: [2], encode: [1, 2], __format__: [1],
@@ -1057,7 +1063,7 @@ export function selfChecked(f: any): any {
   // class body's __hash__ = str.__hash__; of the other arguments only the
   // str values STR_VALUE_ARGS names, any other passed as it is; __format__
   // takes the instance itself, an empty spec being str(self), as CPython's)
-  const prim = (cls === T.str || cls === T.int || cls === T.float) && f.__name__ !== "__format__";
+  const prim = (cls === T.str || cls === T.int || cls === T.float) && f.__name__ !== "__format__" && f.$keepArgs !== true;
   const valueArgs = cls === T.str ? STR_VALUE_ARGS[f.__name__] : undefined;
   const valueKeywords = cls === T.str ? STR_VALUE_KEYWORDS[f.__name__] : undefined;
   // (argument i, self being 0, as passed on)

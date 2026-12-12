@@ -42,6 +42,8 @@
     "web/workspace/sync-refs.ts",
     "web/workspace/sync-ready.ts",
     "web/workspace/sync-rows.ts",
-    "web/workspace/e2e/page-keys-interface.ts"
+    "web/workspace/e2e/page-keys-interface.ts",
+    "web/workspace/browser.ts",
+    "web/workspace/project-files.ts"
   ]
 }

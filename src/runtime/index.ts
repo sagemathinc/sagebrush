@@ -290,7 +290,7 @@ export function dictOf(...kv: any[]): Obj.PyDict {
 export function yieldFrom(x: any): any {
   const it = O.iter(x);
   if (it instanceof O.GenIter) return O.delegateTo(it.g);
-  const target = it instanceof O.ProtoIter ? it.o : it;
+  const target = it instanceof O.ProtoIter ? it.o : it instanceof O.SlotIter ? it.it : it;
   const plain = it instanceof O.ListIter && Array.isArray(x) && ((x as any).$cls === undefined);
   if (plain) return new ListDelegate(it);
   // (the StopIteration's stored value, as CPython reads its value field: never a subclass's value property)

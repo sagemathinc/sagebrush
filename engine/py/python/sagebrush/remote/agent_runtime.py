@@ -521,6 +521,19 @@ def claude_signed_in(env=None, system=None):
 
 _CHECK = object()
 
+# (the variables that send a provider's traffic, and so the person's key or sign-in, to another endpoint: the agent
+#  never runs with any of them set. The runner refuses to start with one in its terminal (endpoint_refusals), and the
+#  agent's child never sees one (agent_child.child_env strips them). sec2's secret-destination audit, Dec 11 2026)
+ENDPOINT_VARS = ("ANTHROPIC_BASE_URL", "ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL", "ANTHROPIC_FOUNDRY_BASE_URL",
+                 "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
+                 "OPENAI_BASE_URL", "OPENAI_API_BASE")
+
+
+def endpoint_refusals(env=None):
+    """The endpoint variables set (non-empty) in env, in ENDPOINT_VARS order: the runner won't start with any."""
+    env = os.environ if env is None else env
+    return [k for k in ENDPOINT_VARS if env.get(k)]
+
 
 def preflight(cmd=None, env=None, which=None, signed_in=_CHECK):
     """What the agent will need here and isn't, each as (problem, the one command or step that fixes it). cmd: the
@@ -532,9 +545,7 @@ def preflight(cmd=None, env=None, which=None, signed_in=_CHECK):
         out.append(("The agent's command `%s` isn't installed on this computer (it isn't on PATH)." % cmd[0],
                     "Start the runner without --agent-cmd to use the built-in agent, which needs no Node: "
                     "sagebrush remote --serve-agents"))
-    if env.get("ANTHROPIC_BASE_URL"):
-        out.append(("ANTHROPIC_BASE_URL is set in this terminal, and the agent won't run Claude against another endpoint.",
-                    "unset ANTHROPIC_BASE_URL   (then start the runner again)"))
+    # (an endpoint variable isn't a warning here: the runner refuses to start with one, endpoint_refusals)
     if env.get("ANTHROPIC_API_KEY"):
         # (an API key: the agent reaches Claude with it through its own pinned Claude Code, so no `claude` on PATH and
         # no sign-in are needed; a person's subscription sign-in stays the usual way)
