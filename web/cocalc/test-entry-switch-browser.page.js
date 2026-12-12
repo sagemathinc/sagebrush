@@ -21,7 +21,7 @@ async function setup() {
   const verbHold = {}, verbDelay = {};
   // (a held call is made at once and its answer held back: what it answers is the disk as it was when it was made)
   const gated = (verb) => async (...a) => {
-    const d = verbDelay[verb]; if (d) { delete verbDelay[verb]; await sleep(d); }
+    const d = verbDelay[verb]; if (d) { if (--d.times <= 0) delete verbDelay[verb]; await sleep(d.ms); }
     const h = verbHold[verb];
     if (!h) return project.files[verb](...a);
     delete verbHold[verb];
@@ -33,7 +33,7 @@ async function setup() {
   };
   const files = { ...project.files, read: gated("read"), versions: gated("versions"), writeIfUnchanged: async (...a) => { if (held) await held.p; return project.files.writeIfUnchanged(...a); } };
   const holdVerb = (verb) => { let r; verbHold[verb] = { p: new Promise((ok) => (r = ok)), r }; return () => r(); };
-  const delayVerb = (verb, ms) => { verbDelay[verb] = ms; };
+  const delayVerb = (verb, ms, times = 1) => { verbDelay[verb] = { ms, times }; };
   const hold = () => { let r; held = { p: new Promise((ok) => (r = ok)), r }; };
   const release = () => { held?.r(); held = null; };
   const store = new CocalcProjectStore({ files, session: project.session, path: PATH });
@@ -300,6 +300,75 @@ window.run = async () => {
     if (kind === "changed") { t.button("Reload")?.click(); await waitFor(() => t.editor() === "x = 5", 3000); res.reloaded = t.editor(); }
     else res.unsaved = t.store.ownUnsaved();
     out.heldPoll[kind] = res;
+    t.done();
+  }
+  // ---- round 6 (named regressions)
+  // (R6-1: no placeholder is ever written: x = 10 typed and undone; B; A changed outside to x = 3; the reopen's reads fail;
+  //  a visibility check runs at once; then Overwrite, and Save as copy: the file keeps x = 3, no copy has the placeholder)
+  {
+    const t = await setup();
+    t.type("x = 10"); await sleep(30); t.type("x = 1");
+    await t.nb.attach(otherStore());
+    t.project.touch(PATH, nbText("x = 3"));
+    t.project.fail("OFFLINE", { verbs: ["read", "versions"], times: 2 });
+    await t.nb.attach(t.store);
+    await t.store.check();
+    await sleep(200);
+    const res = { editor: t.editor(), overwriteOn: !!t.button("Overwrite") && !t.button("Overwrite").disabled };
+    t.button("Overwrite")?.click(); await sleep(300);
+    t.button("Save as copy")?.click(); await sleep(300);
+    const texts = [...t.project.disk.entries()].map(([path, f]) => [path, new TextDecoder().decode(f.bytes)]);
+    res.placeholderInFile = texts.some(([, x]) => /Can't open|cocalc-refused/.test(x));
+    res.file = codeOf(new TextDecoder().decode(t.project.disk.get(PATH)?.bytes ?? new Uint8Array()));
+    out.r6placeholder = res;
+    t.done();
+  }
+  // (R6-2: an edit to the shown document while the next one loads: B shown; A asked for, its version check delayed
+  //  500 ms; b = 2 typed into B meanwhile (B is still shown and editable): B's file gets it, and A is shown after)
+  {
+    const t = await setup();
+    await t.nb.attach(t.storeB);
+    t.delayVerb("versions", 500);
+    const toA = t.nb.attach(t.store);
+    await sleep(50);
+    const shownWhileLoading = t.editor();
+    t.type("b = 2");
+    await toA;
+    await waitFor(async () => (await t.file(PATH_B)) === "b = 2", 12000);
+    out.r6typeDuringLoad = { shownWhileLoading, editor: t.editor(), fileB: await t.file(PATH_B), shownA: t.nb.store === t.store };
+    t.done();
+  }
+  // (R6-3: overlapping rechecks: A asked (x = 2 here, x = 3 on disk); B; A changed to x = 4 and a poll's read held; A
+  //  changed to x = 5; A, B, A; the poll let go; the first recheck's read held; A changed to x = 6, or deleted; that
+  //  read let go last: the question is about x = 6, or the deletion, never x = 5)
+  out.r6overlap = {};
+  for (const kind of ["changed", "deleted"]) {
+    const t = await setup();
+    t.project.touch(PATH, nbText("x = 3"));
+    t.type("x = 2");
+    await waitFor(() => !!t.button("Reload"), 12000);
+    await t.nb.attach(otherStore());
+    t.project.touch(PATH, nbText("x = 4"));
+    const letPoll = t.holdVerb("read");
+    const poll = t.store.check();
+    await sleep(50);
+    t.project.touch(PATH, nbText("x = 5"));
+    const a1 = t.nb.attach(t.store);
+    await sleep(20);
+    await t.nb.attach(otherStore());
+    const letRecheck = t.holdVerb("read");
+    const a2 = t.nb.attach(t.store);
+    letPoll(); await poll;
+    await sleep(100);
+    if (kind === "deleted") t.project.disk.delete(PATH); else t.project.touch(PATH, nbText("x = 6"));
+    letRecheck();
+    await a1; await a2;
+    await t.store.check();
+    await sleep(200);
+    const res = { editor: t.editor(), reloadOff: t.button("Reload")?.disabled, overwriteOff: t.button("Overwrite")?.disabled };
+    if (kind === "changed") { t.button("Reload")?.click(); await waitFor(() => t.editor() === "x = 6", 3000); res.reloaded = t.editor(); }
+    else res.unsaved = t.store.ownUnsaved();
+    out.r6overlap[kind] = res;
     t.done();
   }
   return out;

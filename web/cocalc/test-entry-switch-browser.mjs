@@ -98,6 +98,13 @@ try {
   const hc = r?.heldPoll?.changed, hd = r?.heldPoll?.deleted;
   check(hc?.reloaded === "x = 5", "a poll's read held from before the return, A changed again: the question is about x = 5, never the held x = 4 (I2)", hc);
   check(hd?.reloadOff === true && hd?.overwriteOff === true && hd?.unsaved === true, "a poll's read held from before the return, A deleted: Reload and Overwrite off, the edit kept (I2)", hd);
+  const r1 = r?.r6placeholder;
+  check(r1?.placeholderInFile === false && r1?.file === "x = 3" && r1?.overwriteOn === false, "R6-1: a failed reopen (the placeholder shown), then a check at once: no Overwrite, and neither Overwrite nor Save as copy writes the placeholder; the file keeps x = 3", r1);
+  const r2 = r?.r6typeDuringLoad;
+  check(r2?.shownWhileLoading === "b = 1" && r2?.fileB === "b = 2" && r2?.shownA === true && r2?.editor === "x = 1", "R6-2: b = 2 typed into the shown B while A loads: B's file gets it, then A is shown", r2);
+  const o6 = r?.r6overlap?.changed, o6d = r?.r6overlap?.deleted;
+  check(o6?.reloaded === "x = 6", "R6-3: overlapping rechecks, the older read answering last: Reload shows x = 6, never x = 5", o6);
+  check(o6d?.reloadOff === true && o6d?.overwriteOff === true && o6d?.unsaved === true, "R6-3: …and after a deletion: Reload and Overwrite off, the edit kept", o6d);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));

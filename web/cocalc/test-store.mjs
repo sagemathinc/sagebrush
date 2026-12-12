@@ -1499,5 +1499,76 @@ for (const outside of [true, false]) {
   t.store.close();
 }
 
+// R6-1 (#13225, Codex round 6; the harness's seeds 10 and 6): a re-open that can't read the file shows the placeholder.
+// Whatever follows, the placeholder is never written: Overwrite, save and Save as copy of it are refused.
+//  - gone (seed 10): when the file comes back changed, the question may be asked (Reload then shows the file);
+//  - unreadable (seed 6): nothing is asked while it's refused.
+for (const how of ["gone", "unreadable"]) {
+  const t = await open();
+  if (how === "gone") t.p.missing = true; else t.p.fail.versions = [Object.assign(new Error("offline"), { code: "OFFLINE" })];
+  const ph = await t.store.load();
+  const shownPh = /Can't open/.test(ph.cells[0].code) && ["missing", "refused"].includes(t.last().state);
+  t.p.missing = false; t.p.edit(nb("x = 3"));
+  t.store.markEdited();
+  await t.c.advance(CHECK_VISIBLE_MS + 1);
+  const asked = !!t.store.asking;
+  const why = async (p) => p.then(() => "done", (e) => (e?.refused ? "refused" : String(e?.code ?? e?.message)));
+  const ow = await why(t.store.overwrite(ph)), sv = await why(t.store.save(ph)), cp = await why(t.store.saveAsCopy(ph));
+  ok(shownPh && (how === "gone" || !asked) && ow === "refused" && sv === "refused" && cp === "refused" && t.p.writes.length === 0 && t.p.text === nb("x = 3"), `R6-1 (${how}): the placeholder is never written: Overwrite, save and Save as copy of it refused` + (how === "unreadable" ? ", and nothing asked while refused" : "") + ": " + JSON.stringify({ shownPh, asked, ow, sv, cp, writes: t.p.writes.length }));
+  t.store.close();
+}
+// R6-3 (#13225, Codex round 6; the harness's seed 285): a question raised by a read begun before the file was shown
+// again (here a save's conflict re-read) isn't about a version known now: Reload and Overwrite stay off until a read
+// made since succeeds
+{
+  const t = await open();
+  const d2 = structuredClone(t.doc); d2.cells[0].code = "x = 2";
+  let let_ = null;
+  const read0 = t.p.files.read;
+  t.p.files.read = async (...a) => { if (let_) { await let_.p; } return read0(...a); };
+  t.p.edit(nb("x = 3"));
+  t.store.markEdited();
+  let r; let_ = { p: new Promise((ok) => (r = ok)) };
+  const sp = t.store.save(d2);
+  await t.c.settle();
+  const back = await t.store.load(); // (shown again while the conflict's re-read is out)
+  const held = let_; let_ = null; r();
+  await sp; await t.c.settle();
+  const unknownAfter = !!t.store.asking && t.store.lastDisk?.unknown === true && t.store.reload() === null;
+  let ow = "done"; await t.store.overwrite(back).catch((e) => { ow = e?.code; });
+  await t.c.advance(10);
+  const knownAgain = t.store.lastDisk?.unknown !== true && t.store.lastDisk?.text === nb("x = 3");
+  ok(!!held && unknownAfter && ow === "CHECKING" && knownAgain && t.p.writes.length === 0, "R6-3: a question from a re-read begun before the return: no Reload or Overwrite until a read made since succeeds, then the version read now: " + JSON.stringify({ unknownAfter, ow, knownAgain }));
+  t.store.close();
+}
+// (the same for the change check's own read: a poll's read begun before the return, answering after it)
+{
+  const t = await open();
+  let let_ = null, r;
+  const read0 = t.p.files.read;
+  t.p.files.read = async (...a) => { if (let_) { await let_.p; } return read0(...a); };
+  t.store.markEdited(); // (an edit not yet saved: a change seen now asks)
+  t.p.edit(nb("x = 3"));
+  let_ = { p: new Promise((ok) => (r = ok)) };
+  const poll = t.store.check();
+  await t.c.settle();
+  await t.store.load();
+  let_ = null; r();
+  await poll; await t.c.settle();
+  const unknownAfter = !!t.store.asking && t.store.lastDisk?.unknown === true;
+  await t.c.advance(10);
+  ok(unknownAfter && t.store.lastDisk?.unknown !== true && t.store.lastDisk?.text === nb("x = 3"), "R6-3: a question from a poll's read begun before the return: unknown until read again, then the version read now");
+  t.store.close();
+}
+
+// (one load at a time: a second load while one is out shares it (one read), and each gets its own copy)
+{
+  const t = await open();
+  const reads = t.p.count("read");
+  const [a, b] = await Promise.all([t.store.load(), t.store.load()]);
+  ok(t.p.count("read") === reads + 1 && a !== b && a.cells[0].code === b.cells[0].code, "a load while one is out shares it: one read, a copy each");
+  t.store.close();
+}
+
 console.log(`${checks - fails.length}/${checks} passed`);
 if (fails.length) process.exit(1);

@@ -3561,12 +3561,15 @@ export function createNotebook(root, opts = {}) {
     async attach(s) {
       // (I3: an attach that a later one overtakes while it loads shows nothing: the later one decides what's shown)
       const my = ++attachSeq;
-      unsubscribe?.();
-      unsubscribe = null;
       if (timer) flush();
-      store = null;
+      // (while the next document loads, the one shown stays shown, editable, and attached to its own store: an edit typed
+      //  meanwhile is saved to it, never dropped (a Codex review: a keystroke in B lost mid-switch))
       const doc = await s.load();
       if (my !== attachSeq) return doc;
+      if (timer) flush();
+      unsubscribe?.();
+      unsubscribe = null;
+      store = null;
       load(doc);
       store = s;
       // (another document now shown, said even when no cell is active (no "active" event then): what follows a document

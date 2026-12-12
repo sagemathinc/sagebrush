@@ -34,6 +34,9 @@ const GONE = "This file was deleted or renamed in CoCalc. Your changes are kept 
 // (the disk version while asking, once the file is gone: nothing to reload, nothing to overwrite)
 const MISSING = Object.freeze({ text: null, key: null, sha256: null, doc: null, missing: true });
 const notFound = () => Object.assign(new Error("the file was deleted or renamed in CoCalc"), { code: "NOT_FOUND" });
+// (the document refuse() returns: never a document to write anywhere, the file or a copy)
+const isPlaceholder = (doc) => Array.isArray(doc?.cells) && doc.cells.some((c) => c?.id === "cocalc-refused");
+const placeholderRefused = () => Object.assign(new Error("not saved: this file couldn't be opened here"), { refused: true });
 const versionKey = (v) => (v && !v.missing ? `${v.size}:${v.mtime_ns}:${v.ino}` : null);
 const decode = (bytes) => (typeof bytes === "string" ? bytes : new TextDecoder().decode(bytes));
 
@@ -90,7 +93,19 @@ export class CocalcProjectStore {
 
   /** The document, read from the project; a placeholder that says why when it can't be opened (nothing is ever
    *  written over such a file). */
-  async load() {
+  load() {
+    // (one load at a time: the page asking again while a load is out (it showed another document, then this one, before
+    //  the first answered) shares that load, so an older read never lands over a newer one's state: a randomized
+    //  switching test)
+    // (each showing of this file is a visit: a check's read begun on an earlier one never stands for this one, I2)
+    this.visit = (this.visit ?? 0) + 1;
+    if (this.loading) return this.loading.then((d) => structuredClone(d));
+    const p = this.loadOnce();
+    this.loading = p;
+    p.then(() => { if (this.loading === p) this.loading = null; }, () => { if (this.loading === p) this.loading = null; });
+    return p.then((d) => structuredClone(d));
+  }
+  async loadOnce() {
     const base = this.name.replace(/\.ipynb$/i, "");
     // (closed (signed out) while the read was out: what it read is discarded, never shown, and no check is scheduled)
     const gone = () => Object.assign(new Error("signed out of Sagebrush: not opened"), { code: "CLOSED" });
@@ -104,7 +119,7 @@ export class CocalcProjectStore {
     //  else the one on the wire, else the last asked for (a Codex review: queued edits, and a Reload's discarded edits)
     //  While asking, the file is checked again first, so the question is about the disk as it is now (deleted, or
     //  changed again while another document was shown), never the version seen before: a Codex review, a stale Reload
-    if (this.opened && this.ownUnsaved()) {
+    if (this.opened && this.state !== "refused" && this.ownUnsaved()) {
       const d = this.newestOwn();
       if (d) {
         if (this.asking) { await this.recheck(); if (this.closed) throw gone(); }
@@ -147,6 +162,7 @@ export class CocalcProjectStore {
    * is sent unless something was edited since the last save, at most one write per 5 s, one on the wire at a time.
    */
   save(doc, opts = null) {
+    if (isPlaceholder(doc)) return Promise.reject(placeholderRefused());
     // (I1: the document's stamp, from the page (stamp()); one without is the newest now)
     const st = Number.isSafeInteger(opts?.stamp) ? opts.stamp : this.stamp();
     if (st < this.newestStamp) return this.older(st);
@@ -337,7 +353,7 @@ export class CocalcProjectStore {
       //  counts as on the wire until this read is answered, so a newer save waits for it and an older conflict is never
       //  answered after a newer write: a Codex review)
       this.inflight = { text, gen };
-      const at = this.placement(), moves = this.moves;
+      const at = this.placement(), moves = this.moves, visit = this.visit;
       let r;
       try { r = await this.files.read(this.path); } catch (e2) {
         this.inflight = null;
@@ -371,7 +387,10 @@ export class CocalcProjectStore {
       }
       let doc = null;
       try { doc = fromFile(this.name, disk); } catch {}
-      return this.ask("diskChanged", CHANGED, { text: disk, key: versionKey(r.version), sha256: r.sha256, doc });
+      this.ask("diskChanged", CHANGED, { text: disk, key: versionKey(r.version), sha256: r.sha256, doc });
+      // (I2: read before this file was shown again: what it asks about isn't known to be the disk now; read again at once)
+      if (visit !== this.visit) { this.markUnknown(); this.checkSoon(0); }
+      return;
     }
     this.requeue(text, gen);
     if (code === "AUTH_LAPSED") { this.paused = true; this.setState("paused"); return; }
@@ -393,6 +412,7 @@ export class CocalcProjectStore {
   /** Overwrite: write `doc` over the disk version just read (a CAS against it, so a third change asks again).  The
    *  kept document is a new unsaved generation, so it's written even from a clean tab (a plan review finding). */
   overwrite(doc) {
+    if (isPlaceholder(doc)) return Promise.reject(placeholderRefused());
     const d = this.diskSeen();
     if (!d) return Promise.reject(new Error("nothing to overwrite"));
     if (d.missing) return Promise.reject(notFound()); // (the file is gone: nothing to write over; Save as copy remains)
@@ -432,6 +452,7 @@ export class CocalcProjectStore {
    *  exclusive create (an existing file is never replaced; a taken name gets " 2", " 3" ...).  Resolves the new path;
    *  the page then opens it (the original file is left as it is on disk). */
   async saveAsCopy(doc, date = new Date(this.env.now())) {
+    if (isPlaceholder(doc)) throw placeholderRefused();
     const dir = this.path.includes("/") ? this.path.slice(0, this.path.lastIndexOf("/") + 1) : "";
     const base = this.name.replace(/\.ipynb$/i, "");
     const p2 = (n) => String(n).padStart(2, "0");
@@ -611,7 +632,9 @@ export class CocalcProjectStore {
     return p;
   }
   async checkOnce(epoch = this.epoch) {
-    if (this.closed || this.paused || this.diskText === null) return;
+    // (a file that couldn't be opened again asks nothing until it's opened again: nothing to reload into, or overwrite)
+    if (this.closed || this.paused || this.diskText === null || this.state === "refused") return;
+    const visit = this.visit;
     let v;
     try {
       [v] = await this.files.versions([this.path]);
@@ -651,7 +674,9 @@ export class CocalcProjectStore {
     //  again: a Codex review)
     if (this.landedSeq !== seq) return;
     this.observed(r.sha256, false, at, epoch);
-    return this.changed(decode(r.bytes), versionKey(r.version), r.sha256);
+    this.changed(decode(r.bytes), versionKey(r.version), r.sha256);
+    // (I2: read before this file was shown again: what it asks about isn't known to be the disk now; read again at once)
+    if (this.asking && visit !== this.visit) { this.markUnknown(); this.checkSoon(0); }
   }
 
   // (one read of a file left unchanged, once this tab's recovery copy may be confirmed: it records the confirmation, or
