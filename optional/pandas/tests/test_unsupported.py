@@ -62,6 +62,7 @@ case("c3.series-str-to_numpy-copy", lambda: ss.to_numpy(copy=True))
 case("dtype.string", lambda: pd.Series(["a"], dtype="string"))
 case("dtype.Int64", lambda: pd.Series([1], dtype="Int64"))
 case("value.int-beyond-int64", lambda: pd.Series([2 ** 63]))
+case("value.int-beyond-int64-complex", lambda: pd.Series([2 ** 63 + 1, 1 + 2j]))
 case("value.int64-beyond-2-53", lambda: pd.Series([2 ** 53 + 1]))
 case("value.sum-beyond-2-53", lambda: pd.Series([2 ** 52, 2 ** 52, 1]).sum())
 case("frame.ragged-rows", lambda: pd.DataFrame([[1, 2], [3]]))
@@ -69,7 +70,7 @@ case("frame.ragged-rows", lambda: pd.DataFrame([[1, 2], [3]]))
 # names outside the subset
 for name in ["NA", "merge", "crosstab", "Timedelta", "MultiIndex", "read_parquet"]:
     case("name.pd." + name, lambda name=name: getattr(pd, name))
-for name in ["pivot", "merge", "cov", "rank", "query", "pivot_table", "nlargest", "plot", "nsmallest", "value_counts", "to_csv", "where"]:
+for name in ["pivot", "merge", "rank", "query", "pivot_table", "nlargest", "plot", "nsmallest", "value_counts", "to_csv", "where"]:
     case("name.DataFrame." + name, lambda name=name: getattr(df, name))
 for name in ["str", "rolling", "cumsum", "mode", "rank", "map", "nlargest", "plot", "nunique", "quantile"]:
     case("name.Series." + name, lambda name=name: getattr(s, name))
@@ -117,16 +118,16 @@ case("reshape.info-deep-str", lambda: dfs.info(memory_usage="deep"))
 case("reshape.to_numpy-datetime-to-int", lambda: sdt.to_numpy(dtype="int64"))
 case("reshape.to_numpy-kwargs", lambda: s.to_numpy(foo=1))
 
-# describe and corr's refusals: datetime columns, rank correlations, and the forms outside the subset
+# describe and corr's refusals: datetime columns, a Series' rank correlations, and the forms outside the subset
 case("stats.describe-datetime", lambda: pd.DataFrame({"t": sdt, "a": [1, 2]}).describe())
 case("stats.series-describe-datetime", lambda: sdt.describe())
 case("stats.describe-include-unknown", lambda: df.describe(include=["timedelta"]))
-case("stats.corr-spearman", lambda: df.corr(method="spearman"))
-case("stats.corr-kendall", lambda: df.corr(method="kendall"))
 case("stats.series-corr-spearman", lambda: s.corr(s, method="spearman"))
+case("stats.series-corr-kendall", lambda: s.corr(s, method="kendall"))
 case("stats.corr-datetime", lambda: pd.DataFrame({"t": sdt, "a": [1.0, 2.0]}).corr())
 case("stats.series-corr-frame", lambda: s.corr(df))
-case("stats.series-corr-repeated-labels", lambda: pd.Series([1.0, 2.0], index=[0, 0]).corr(pd.Series([1.0, 2.0])))
+case("stats.series-cov-missing-labels", lambda: pd.Series([1., 3., 5.], index=pd.Index([None, np.nan, "x"], dtype="object"))
+     .cov(pd.Series([2., 5.], index=pd.Index([None, "x"], dtype="object"))))
 
 # groupby's refusals: several keys and lists of functions need a MultiIndex; the methods outside the subset
 gdf = pd.DataFrame({"k": ["a", "a", "b"], "j": [1, 2, 1], "n": [1, 2, 3]})

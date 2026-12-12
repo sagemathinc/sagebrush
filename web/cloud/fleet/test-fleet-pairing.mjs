@@ -461,7 +461,7 @@ let happy;
   ok(errorOf(await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, core.newId()), cert })) === "approval_mismatch", "A-4: an approval for another pairing: approval_mismatch");
   const swapped = { ...subjectOf(g.h), name: "evil-box" };
   ok(errorOf(await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing, { subject: swapped }), cert })) === "approval_mismatch", "A-5: an approval naming other than the stored host: approval_mismatch");
-  ok(errorOf(await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing, { auth: NOW - 300_001 }), cert })) === "stale_auth", "A-6: a sign-in older than 5 minutes: stale_auth");
+  ok(errorOf(await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing, { auth: NOW - 900_001 }), cert })) === "stale_auth", "A-6: a sign-in older than 15 minutes: stale_auth");
   const otherH = await hostOf();
   ok(errorOf(await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing), cert: await certOf(f, otherH) })) === "approval_mismatch", "A-7: a cert naming other keys: approval_mismatch");
   // (an approval spent on a claim whose pairHost failed is never accepted again)
@@ -613,14 +613,14 @@ for (const order of ["B-first", "A-first"]) {
   ok(w.r.status === 403 && w.r.json?.error === "approval_stale" && (await certs(w.g.h)) === 0, "T-3: the approval's window ends before the claim: approval_stale", w.r.json);
   const wt = await go({ at: NOW - 300_000, auth: NOW }, 299_999);
   ok(wt.r.status === 200, "T-3: its twin: certified", wt.r.json);
-  const a = await go({ at: NOW, auth: NOW - 299_999 }, 2);
-  ok(a.r.status === 401 && a.r.json?.error === "stale_auth" && (await certs(a.g.h)) === 0, "T-4: the sign-in passes 5 minutes old before the claim: stale_auth", a.r.json);
-  const at = await go({ at: NOW, auth: NOW - 299_999 }, 1);
+  const a = await go({ at: NOW, auth: NOW - 899_999 }, 2);
+  ok(a.r.status === 401 && a.r.json?.error === "stale_auth" && (await certs(a.g.h)) === 0, "T-4: the sign-in passes 15 minutes old before the claim: stale_auth", a.r.json);
+  const at = await go({ at: NOW, auth: NOW - 899_999 }, 1);
   ok(at.r.status === 200, "T-4: its twin: certified", at.r.json);
-  // (the checks' own sample still decides first: a sign-in time more than 5 minutes ahead at the checks is refused there,
-  // though it would be within 5 minutes of the later claim)
+  // (the checks' own sample still decides first: a sign-in time more than the 5-minute skew ahead at the checks is refused
+  // there, though it would be within it at the later claim)
   const ahead = await go({ at: NOW, auth: NOW + 300_001 }, 2);
-  ok(ahead.r.status === 401 && ahead.r.json?.error === "stale_auth" && (await certs(ahead.g.h)) === 0, "T-4: a sign-in time 5 min + 1 ms ahead at the checks: stale_auth, before the claim", ahead.r.json);
+  ok(ahead.r.status === 401 && ahead.r.json?.error === "stale_auth" && (await certs(ahead.g.h)) === 0, "T-4: a sign-in time 5 min + 1 ms ahead at the checks (the skew, not the 15-minute age): stale_auth, before the claim", ahead.r.json);
   const d = await go({}, 1000, "die-after-claim");
   const held = (await all("SELECT claim_until_ms FROM fleet_pairings WHERE pairing = ?1", d.g.pairing))[0];
   ok(held?.claim_until_ms === NOW + 1000 + P.PAIRING_CLAIM_MS, "T-5: the lease runs from the claim's sample", held);
@@ -712,8 +712,8 @@ for (const order of ["B-first", "A-first"]) {
   };
   let t = await tryWith(NOW, "none");
   ok(t.r.status === 401 && t.r.json?.error === "stale_auth" && t.none, "RA-1: a session never re-authenticated (another session of the account, say): stale_auth, and no approval, claim, certificate or host written", t.r.json);
-  t = await tryWith(NOW, NOW - 400_000);
-  ok(t.r.status === 401 && t.r.json?.error === "stale_auth" && t.none, "RA-2: a re-authentication older than 5 minutes under an approval signed now: stale_auth", t.r.json);
+  t = await tryWith(NOW, NOW - 1_000_000);
+  ok(t.r.status === 401 && t.r.json?.error === "stale_auth" && t.none, "RA-2: a re-authentication older than 15 minutes under an approval signed now: stale_auth", t.r.json);
   t = await tryWith(NOW - 1000, NOW - 1001);
   ok(t.r.status === 401 && t.r.json?.error === "stale_auth" && t.none, "RA-3: auth_time_ms = reauth_ms + 1: stale_auth", t.r.json);
   // (another session of the same account: the approving request carries its OWN session's value, here never
@@ -751,6 +751,62 @@ for (const order of ["B-first", "A-first"]) {
   const boundCert = await forged("sb.host-cert.v1", { fleet: f.fleet, aud: AUD, chain_seq: f.seq - 1, host: g.h.host, sign_key: core.b64(g.h.K.raw), enc_key: core.b64(g.h.encRaw), fingerprint: g.h.fingerprint, name: g.h.name, at_ms: NOW });
   const r3 = await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing), cert: boundCert });
   ok(r3.status >= 400 && r3.json?.error !== undefined && (await certs(g.h)) === 0, "CS-3 (B6): a host certificate signed by a bound key: refused, nothing certified", r3.json);
+  // (and a key the chain has really bound: a device's bind entry enrols B for channel-sign under binding `binding`,
+  //  appended through the person's chain route; the approval and the cert name that binding at the new head)
+  const binding = core.newId();
+  const prev = (await one("SELECT hash FROM fleet_chain_hashes WHERE fleet = ?1 AND seq = ?2", f.fleet, f.seq - 1)).hash;
+  const bind = await core.seal("sb.device-chain.v1", f.sN, { ...f.body("bind", { binding, device: f.nId, bound: [{ purpose: "channel-sign", alg: "ed25519", key: core.b64(B.raw) }],
+    request: core.b64(core.random(32)), not_after_ms: NOW + 7 * 24 * 3600_000 }), prev }, f.N);
+  const rb = await call("/api/fleet/v1/chain", { body: bind, headers: { "x-test-account": f.account, "x-test-reauth-ms": String(NOW), "x-fleet-expect-account": f.account, "x-fleet-expect-reauth-ms": String(NOW) } });
+  ok(rb.status === 200, "CS-B: the bind entry enrolling B is appended", rb.json);
+  f.seq++;
+  sBound.id = binding;
+  const enrolledApproval = await forged("sb.approval.v1", { fleet: f.fleet, aud: AUD, chain_seq: f.seq - 1, approval: core.newId(), kind: "host-pair", requester: { pairing: g.pairing }, subject,
+    subject_hash: await core.sha256b64(enc(core.canonText(subject))), at_ms: NOW, not_after_ms: NOW + 600_000, auth_time_ms: NOW });
+  const r4 = await approveAs(f, { pairing: g.pairing, approval: enrolledApproval, cert: await certOf(f, g.h) });
+  ok(r4.status === 401 && r4.json?.error === "bad_signature" && (await certs(g.h)) === 0, "CS-2b (B6): an approval signed by a key the chain has bound: 401 bad_signature, nothing certified", r4.json);
+  const enrolledCert = await forged("sb.host-cert.v1", { fleet: f.fleet, aud: AUD, chain_seq: f.seq - 1, host: g.h.host, sign_key: core.b64(g.h.K.raw), enc_key: core.b64(g.h.encRaw), fingerprint: g.h.fingerprint, name: g.h.name, at_ms: NOW });
+  const r5 = await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing), cert: enrolledCert });
+  ok(r5.status === 401 && r5.json?.error === "bad_signature" && (await certs(g.h)) === 0, "CS-3b (B6): a host certificate signed by a key the chain has bound: 401 bad_signature, nothing certified", r5.json);
+}
+// (CS-G: the route's own chain_seq <= head, the second wall behind the core: the real core refuses an approval past the
+//  head first (CS-1, device_unknown), so these rows run the approve route in this process over the same D1, with a core
+//  whose verifyApproval passes a real approval at the head through and then names another chain_seq)
+{
+  const f = await fleetOf();
+  const certs = async (h) => (await all("SELECT host FROM fleet_host_certs WHERE host = ?1", h.host)).length;
+  const spent = async (g) => (await all("SELECT approval FROM fleet_pairing_approvals WHERE pairing = ?1", g.pairing)).length;
+  const head = f.seq - 1;
+  const direct = async (f, g, seqOf) => {
+    const stub = { ...core, verifyApproval: async (bytes, ctx) => { const a = await core.verifyApproval(bytes, ctx); return { ...a, chain_seq: seqOf(a.chain_seq) }; } };
+    const deps = { signedWrites: true, session: async () => ({ kind: "ok", account: f.account, reauthMs: NOW, identity: async () => null }) };
+    const body = JSON.stringify({ pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing), cert: await certOf(f, g.h) });
+    const req = new Request(SITE + "/api/fleet/v1/pairings/approve", { method: "POST", body, headers: { "cf-connecting-ip": "198.51.100.250" } });
+    const r = await P.handlePairing(req, new URL(req.url), { FLEET_DB: db, FLEET_AUD: AUD, LEASE_KEY_SEED: core.b64(SEED) }, () => stub, deps, { now: () => NOW });
+    const bytes = await r.arrayBuffer();
+    return { status: r.status, json: bytes.byteLength ? JSON.parse(text(new Uint8Array(bytes))) : null };
+  };
+  const g = await asked("cs-guard");
+  for (const [what, seqOf] of [["head + 1", (s) => s + 1], ["head + 1000", (s) => s + 1000], ["head + 0.5", (s) => s + 0.5], ["NaN", () => NaN], ["the head as a string", (s) => String(s)]]) {
+    const r = await direct(f, g, seqOf);
+    ok(r.status === 403 && r.json?.error === "approval_stale" && (await certs(g.h)) === 0 && (await spent(g)) === 0, `CS-G: an approval the core passes with chain_seq ${what}: the route's own 403 approval_stale, nothing certified or spent`, r.json);
+  }
+  const r = await direct(f, g, (s) => s);
+  ok(head === 0 && r.status === 200 && (await certs(g.h)) === 1 && (await spent(g)) === 1, "CS-G: the same seam with chain_seq exactly the head: certified (so the refusals above are the guard's)", r.json);
+  // (below the head: an approval and a certificate signed at seq 0, then a policy entry moves the head to 1 while the
+  //  native signer stays authorized; the real route certifies it, and the seam's 0.5, below the head but no integer, is
+  //  still the guard's approval_stale)
+  const f2 = await fleetOf(), g2 = await asked("cs-below"), g3 = await asked("cs-frac");
+  const early = { pairing: g2.pairing, approval: await approvalOf(f2, g2.h, g2.pairing), cert: await certOf(f2, g2.h) };
+  const prev = (await one("SELECT hash FROM fleet_chain_hashes WHERE fleet = ?1 AND seq = ?2", f2.fleet, f2.seq - 1)).hash;
+  const policy = await core.seal("sb.device-chain.v1", f2.sN, { ...f2.body("policy", { policy: { require_native_for_widening: true } }), prev }, f2.N);
+  const rp = await call("/api/fleet/v1/chain", { body: policy, headers: { "x-test-account": f2.account, "x-test-reauth-ms": String(NOW), "x-fleet-expect-account": f2.account, "x-fleet-expect-reauth-ms": String(NOW) } });
+  ok(rp.status === 200, "CS-G: the policy entry moving the head to 1 is appended", rp.json);
+  f2.seq++;
+  const rf = await direct(f2, g3, () => 0.5);
+  ok(rf.status === 403 && rf.json?.error === "approval_stale" && (await certs(g3.h)) === 0 && (await spent(g3)) === 0, "CS-G: at head 1, an approval the core passes with chain_seq 0.5: approval_stale, nothing certified or spent", rf.json);
+  const re = await approveAs(f2, early);
+  ok(re.status === 200 && (await certs(g2.h)) === 1 && (await spent(g2)) === 1, "CS-G: an approval and certificate signed at seq 0, approved through the real route at head 1: certified, the approval spent", re.json);
 }
 
 console.log(`${count - failures}/${count} passed`);
