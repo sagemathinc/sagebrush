@@ -90,13 +90,36 @@ const intOf = (v: any): bigint | null =>
   : v instanceof Obj.PrimBox && Obj.typeOf(v).$mro.includes(Obj.T.int) ? intOf(v.$v)
   : null;
 const safe = Number.isSafeInteger;
-/** from_man_exp's man as the reference's MPZ(man), int(man), makes it: an int subclass's instance by its own
- * __int__'s result where its class defines one (I(9) with an __int__ of 100 is 100), else v itself; its exp, and
- * the int arithmetic elsewhere, take the instance's value (from_man_exp(I(9), I(1)) is (0, 25, 3, 5)) */
-const mpzOf = (v: any): any => {
-  if (!(v instanceof Obj.PrimBox)) return v;
-  const t = Obj.typeOf(v);
-  return t.$mro.includes(Obj.T.int) && Obj.lookupType(t, "__int__") !== Obj.lookupType(Obj.T.int, "__int__") ? Obj.callObj(Obj.T.int, [v]) : v;
+/** from_man_exp's man as the reference's MPZ(man), int(man), makes it: an int (a bool) as it is, anything else by
+ * int() (an int subclass's own __int__, I(9) with an __int__ of 100 is 100; an __index__ alone, 9; a NumPy integer
+ * scalar a plain int) */
+const mpzOf = (v: any): any =>
+  typeof v === "bigint" || typeof v === "boolean" || (typeof v === "number" && Number.isInteger(v)) ? v : Obj.callObj(Obj.T.int, [v]);
+
+/** from_man_exp's result for an exp the core does not take as it is (a bool, an int subclass's instance, a NumPy
+ * integer scalar, a float, any object): r, the core's result for exp 0, its exponent made from exp by the
+ * reference's own steps, Python's operators, so exp's type and methods decide it (np.int8(127) + 1 wraps to -128;
+ * an __iadd__ of its own answers; an exp no shift touches comes back as it is, True or 1.0): without a precision,
+ * exp + 1 for a mantissa with one trailing zero, else exp += 8 for each 8 trailing zeros and exp += the rest; with
+ * one, normalize's exp += n for the n bits rounded off first, then the trailing zeros so */
+function manExp(r: any, man: any, exp: any, prec: any): any {
+  if (Number(r[1]) === 0) return r;
+  const total = Number(r[2]), withPrec = prec != null && O.truth(prec);
+  const n = withPrec ? Math.max(0, bitLength(man) - precOf(prec)) : 0;
+  const z = total - n;
+  if (n > 0) exp = O.iadd(exp, n);
+  if (z === 1 && !withPrec) return Obj.tuple([r[0], r[1], O.add(exp, 1), r[3]]);
+  if (z > 0) {
+    if (z >= 8) for (let k = Math.floor(z / 8); k > 0; k--) exp = O.iadd(exp, 8);
+    exp = O.iadd(exp, z >= 8 ? z % 8 : z);
+  }
+  return Obj.tuple([r[0], r[1], exp, r[3]]);
+}
+
+const bitLength = (v: any): number => {
+  let x = BigInt(v);
+  if (x < 0n) x = -x;
+  return x === 0n ? 0 : x.toString(2).length;
 };
 
 // (the core's whole memory as 32-bit words, made again only when the memory
@@ -561,7 +584,10 @@ newBuiltinModule("_sagebrush_mpcore", (m) => {
     m: (name) => function (man, exp, prec = null, rnd = "d") {
       arity(name, arguments);
       const mz = mpzOf(man);
-      return call(name, prec, rnd, (c) => (setI(c, 0, mz, "man"), setI(c, 1, exp, "exp")));
+      if (typeof exp === "bigint" || (typeof exp === "number" && Number.isInteger(exp))) {
+        return call(name, prec, rnd, (c) => (setI(c, 0, mz, "man"), setI(c, 1, exp, "exp")));
+      }
+      return manExp(call(name, prec, rnd, (c) => (setI(c, 0, mz, "man"), setI(c, 1, 0, "exp"))), mz, exp, prec);
     },
     // mpc_exp, mpc_sqrt, mpc_abs
     c: (name) => function (z, prec, rnd = "d") {

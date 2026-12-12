@@ -177,13 +177,16 @@ _PYOPS = {"add": _operator.add, "subtract": _operator.sub, "multiply": _operator
           "right_shift": _operator.rshift, "bitwise_and": _operator.and_, "bitwise_or": _operator.or_,
           "bitwise_xor": _operator.xor}
 _NO_COMPLEX_LOOP = ("floor_divide", "remainder")
-_ARRAYISH = ("__array_ufunc__", "__array_priority__", "__array__", "__array_interface__", "__array_struct__",
-             "__len__", "__getitem__", "__iter__")
+_ARRAYISH = ("__array_ufunc__", "__array_priority__", "__array__", "__array_interface__", "__array_struct__")
 
 
 def _object_operand(other):
+    # (a sequence as NumPy's array coercion finds one, PySequence_Check: __len__ and __getitem__ both, a dict not;
+    # an object with __iter__ alone, or only one of the two, a dict, is an object scalar there, whose own reflected
+    # method gets the plain value, 'int')
     t = type(other)
-    return not isinstance(other, (str, bytes, bytearray)) and not _builtins.any(hasattr(t, a) for a in _ARRAYISH)
+    return (not isinstance(other, (str, bytes, bytearray)) and not _builtins.any(hasattr(t, a) for a in _ARRAYISH)
+            and (isinstance(other, dict) or not (hasattr(t, "__len__") and hasattr(t, "__getitem__"))))
 
 
 def _plain(x):

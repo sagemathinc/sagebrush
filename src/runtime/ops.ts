@@ -534,11 +534,14 @@ function numPrim(x: any): boolean {
 // CPython's binary_iop1 does; the first binaryDunder reached takes it, so an operation a dunder runs names its own)
 let inplaceSym: string | null = null, inplaceOp: string | null = null, inplaceA: any = undefined, inplaceB: any = undefined;
 function inplace(a: any, b: any, op: string, iname: string): any {
-  if (numPrim(a) && numPrim(b)) return BIN[op](a, b);
-  const f = special(a, iname);
-  if (f !== undefined) {
-    const r = f(a, b);
-    if (r !== NotImplemented) return r;
+  // (two primitives have no in-place method; their binary operation may still refuse them, 1 @= 2 or 1.5 <<= 1,
+  // which names the in-place symbol too)
+  if (!(numPrim(a) && numPrim(b))) {
+    const f = special(a, iname);
+    if (f !== undefined) {
+      const r = f(a, b);
+      if (r !== NotImplemented) return r;
+    }
   }
   inplaceSym = op === "pow" ? "**=" : OPS[op][2] + "=";
   inplaceOp = op;

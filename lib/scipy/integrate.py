@@ -900,20 +900,25 @@ def _brentq(f, a, b, xtol, rtol, maxiter=100):
     raise RuntimeError("solve_ivp: locating an event did not converge in %d iterations" % maxiter)
 
 
-def _event_value(v):
-    # (an event function's value as the key its sign tests take, _le0 and _ge0: SciPy puts the values in an
-    # array and compares them with 0 there, which orders a complex one lexicographically, its real part and then
-    # its imaginary part, without a warning; a one-element array, an array of one row there, by its element)
-    if isinstance(v, np.ndarray) and v.size == 1:
-        v = v.reshape(-1)[0]
-    if isinstance(v, complex):
-        return (v.real, v.imag)
-    return (float(v), 0.0)
+def _event_signs(vals):
+    # (each event value's v <= 0 and v >= 0, as SciPy's find_active_events takes them from the array np.asarray makes
+    # of the values: a value that is an array or a sequence by NumPy's own comparisons there (a one-element array by
+    # its element; an array beside a scalar NumPy's inhomogeneous-shape ValueError); an object NumPy knows nothing
+    # of, a Decimal, makes an object array, whose comparisons are the object's own, exact (Decimal("1e-1000") is
+    # positive, not 0 as its float); a complex one is ordered as NumPy orders complex numbers, by its real part,
+    # then its imaginary part, False either way where either part is NaN; else Python's comparisons, a float's)
+    if any(isinstance(v, (np.ndarray, list, tuple)) for v in vals):
+        a = np.asarray(vals)
+        return a <= 0, a >= 0
+    if any(isinstance(v, complex) for v in vals) and all(isinstance(v, (int, float, complex)) for v in vals):
+        keys = [(v.real, v.imag) if isinstance(v, complex) else (v, 0.0) for v in vals]
+        return [_le0(k) for k in keys], [_ge0(k) for k in keys]
+    return [bool(v <= 0) for v in vals], [bool(v >= 0) for v in vals]
 
 
 def _le0(k):
-    # (k <= 0 and k >= 0 for an event value's key, as NumPy compares complex numbers: by the real parts, then the
-    # imaginary ones, and False if either part is NaN, as for a real NaN)
+    # (k <= 0 and k >= 0 for a complex value's (real, imag) key, as NumPy compares complex numbers: by the real
+    # parts, then the imaginary ones, and False if either part is NaN, as for a real NaN)
     re, im = k
     return re == re and im == im and (re < 0 or (re == 0 and im <= 0))
 
@@ -923,10 +928,47 @@ def _ge0(k):
     return re == re and im == im and (re > 0 or (re == 0 and im >= 0))
 
 
-def _event_root_value(v):
-    # (an event function's value as SciPy's brentq takes it, float(): a NumPy complex scalar's real part with a
-    # ComplexWarning, a one-element array refused as NumPy 2.5's float() refuses it)
-    return float(v)
+def _active_events(g, g_new, event_dir):
+    """the indices of the events active in a step, from their values' signs before and after it (_event_signs), as
+    SciPy's find_active_events finds them"""
+    le0, ge0 = g
+    le1, ge1 = g_new
+    if isinstance(le0, list) and isinstance(le1, list):
+        active = []
+        for i, d in enumerate(event_dir):
+            up = le0[i] and ge1[i]
+            down = ge0[i] and le1[i]
+            if (up and d > 0) or (down and d < 0) or ((up or down) and d == 0):
+                active.append(i)
+        return active
+    d = np.asarray(event_dir, dtype=float)
+    up = np.asarray(le0) & np.asarray(ge1)
+    down = np.asarray(ge0) & np.asarray(le1)
+    mask = up & (d > 0) | down & (d < 0) | (up | down) & (d == 0)
+    return np.nonzero(mask)[0].tolist()
+
+
+_ISNAN_REFUSED = ("ufunc 'isnan' not supported for the input types, and the inputs could not be safely coerced to any "
+                  "supported types according to the casting rule ''safe''")
+
+
+def _event_root_value(v, x):
+    # (an event function's value as SciPy's brentq takes it: its _wrap_nan_raise's np.isnan(v) first, which refuses
+    # an object NumPy has no isnan for (a Decimal), and a NaN's ValueError; then the C solver's PyFloat_AsDouble,
+    # float() of a value with __float__ (a NumPy complex scalar's real part with a ComplexWarning, a one-element
+    # array refused as NumPy 2.5's float() refuses it), an integer's __index__, else 'must be real number')
+    if not isinstance(v, (int, float, complex, np.ndarray, np.generic, list, tuple)):
+        raise TypeError(_ISNAN_REFUSED)
+    if np.isnan(v):
+        raise ValueError(f"The function value at x={x} is NaN; solver cannot continue.")
+    if type(v) is float:
+        return v
+    t = type(v)
+    if hasattr(t, "__float__"):
+        return float(v)
+    if hasattr(t, "__index__"):
+        return float(_odeint_index(v))
+    raise TypeError("must be real number, not %s" % t.__name__)
 
 
 def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, events=None,
@@ -1011,7 +1053,8 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
         if args is not None:
             events = [(lambda t, x, ev=ev: ev(t, x, *args)) for ev in events]
         event_count = [0] * len(events)
-        g = [_event_value(ev(t0, solver.y)) for ev in events]
+        g = [ev(t0, solver.y) for ev in events]
+        g_signs = None
         t_events = [[] for _ in events]
         y_events = [[] for _ in events]
     else:
@@ -1032,20 +1075,19 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
             interpolants.append(sol)
         if events is not None:
             ya = solver.y
-            g_new = [_event_value(ev(t, ya)) for ev in events]
-            active = []
-            for i in range(len(events)):
-                up = _le0(g[i]) and _ge0(g_new[i])
-                down = _ge0(g[i]) and _le0(g_new[i])
-                d = event_dir[i]
-                if (up and d > 0) or (down and d < 0) or ((up or down) and d == 0):
-                    active.append(i)
+            g_new = [ev(t, ya) for ev in events]
+            if g_signs is None:
+                g_signs = _event_signs(g)
+            g_new_signs = _event_signs(g_new)
+            active = _active_events(g_signs, g_new_signs, event_dir)
             if active:
                 if sol is None:
                     sol = solver.dense_output()
-                for i in active:
+                # (SciPy's event_count[active_events] += 1: an index repeated, an event whose value is a row,
+                # counted once)
+                for i in set(active):
                     event_count[i] += 1
-                roots = [_brentq(lambda tt, ev=events[i]: _event_root_value(ev(tt, sol(tt))), t_old, t, 4 * _EPS, 4 * _EPS)
+                roots = [_brentq(lambda tt, ev=events[i]: _event_root_value(ev(tt, sol(tt)), tt), t_old, t, 4 * _EPS, 4 * _EPS)
                          for i in active]
                 terminate = False
                 if any(event_count[i] >= max_events[i] for i in active):
@@ -1062,7 +1104,7 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
                     status = 1
                     t = roots[-1]
                     y = sol(t).tolist()
-            g = g_new
+            g, g_signs = g_new, g_new_signs
         if te is None:
             if not (len(ts) > 1 and ts[-1] == t and dense_output):
                 ts.append(t)
