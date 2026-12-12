@@ -19,8 +19,8 @@ WORKER_SHA=$(attr pretest-worker-sha)
 REPO=https://github.com/sagemathinc/sagebrush
 
 # ---- pinned versions (ci.yml's own pins where it has them) ----------------------------------------------------------
-NODE_VERSION=24.21.0          # ci.yml node-version
-NODE_SHA256=fd8e59d5a511510f6a298afb548f18c7d2b1be404d8b4a27d94fbe49f56cb2d6  # node-v24.21.0-linux-x64.tar.xz, pinned
+NODE_VERSION=24.22.3          # ci.yml node-version
+NODE_SHA256=4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb  # node-v24.22.3-linux-x64.tar.xz, pinned
 PNPM_VERSION=11.29.0          # pnpm/action-setup version 11: its newest 11.x, Dec 4 2026
 BUN_VERSION=1.4.4             # ci.yml bun-version
 DENO_VERSION=2.9.8            # setup-deno v2.0.5's default (v2.x): its newest, Dec 4 2026

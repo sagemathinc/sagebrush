@@ -64,7 +64,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 24
+          node-version-file: .node-version
       - id: paths
         name: classify changed paths
         env:
@@ -99,7 +99,7 @@ jobs:
           cache-bin: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 24
+          node-version-file: .node-version
       - name: build the four modules, and the pins they need
         run: |
           node scripts/build-engine.mjs
@@ -127,7 +127,7 @@ jobs:
           version: 11
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 24
+          node-version-file: .node-version
           cache: ${{ github.event_name != 'merge_group' && 'pnpm' || '' }}
       - name: the signer page and its judge (node only)
         run: node app/selftest/test-signer-page.mjs && node app/selftest/test-signer-judge.mjs
@@ -179,7 +179,7 @@ jobs:
           path: app/dist
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 24
+          node-version-file: .node-version
       # (Native (Python)'s Rust tests need a CPython the app's rules accept, and the runners' own aren't: macOS's
       # Homebrew and /usr/local/bin folders are group-writable and its /usr/bin python3 is 3.9. So the oldest supported
       # CPython is installed and named to the tests, which also pins the version they run on.)
@@ -423,7 +423,7 @@ jobs:
           path: app/dist
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 24
+          node-version-file: .node-version
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
       # (no rust-cache here: a release build starts clean, from this commit's sources only)
       - run: npm install -g @tauri-apps/cli@2.12.4

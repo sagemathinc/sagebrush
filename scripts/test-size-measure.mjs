@@ -338,8 +338,10 @@ try {
 // and advice must not read the removed budget file.
 const ci = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
 assert(!ci.includes("need_old")); assert(!ci.includes("--legacy")); assert(!ci.includes("size-advice.mjs --core"));
-for (const [name, pin] of [["bun-version", TOOLCHAIN.bun], ["node-version", TOOLCHAIN.node]])
-  assert(ci.includes(name + ': "' + pin + '"'));
+assert(ci.includes('bun-version: "' + TOOLCHAIN.bun + '"'));
+// (ci.yml's Node is the repository's .node-version, which every setup-node step reads)
+assert.equal(readFileSync(new URL("../.node-version", import.meta.url), "utf8"), TOOLCHAIN.node + "\n");
+assert(ci.includes("node-version-file: .node-version") && !ci.includes("node-version:"));
 assert(!readFileSync(new URL("./size-measure.mjs", import.meta.url), "utf8").includes("function epochReset"));
 // (the master side of a master merge into a track: built and recorded by size-base, read by the gate as side-record.json)
 assert.equal(ci.split("if: steps.resolve.outputs.side != ''").length - 1, 4, "size-base's four side steps (worktree, install, build, record) run when there is a side");

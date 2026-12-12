@@ -289,7 +289,7 @@ export function recordProblems(rec, commit) {
 // ---------------------------------------------------------------------------
 // Stateless per-change backstop. The larger allowance avoids percentage noise
 // on small files and scales with large bundles; exact boundaries pass.
-export const TOOLCHAIN = { bun: "1.4.4", node: "24.21.0" };
+export const TOOLCHAIN = { bun: "1.4.4", node: "24.22.3" };
 export const ABSOLUTE_ALLOWANCE = 50_000; // decimal KB, not KiB
 export const growthLimit = (base) => Math.max(Math.floor(base / 50), ABSOLUTE_ALLOWANCE);
 // The examples gallery's content, fetched only when someone opens the gallery (web/examples/open.ts; never in the

@@ -16,7 +16,7 @@
 // - with SB_CI_RUNNER unset, every job runs where it ran before (vars.CI_RUNNER, else GitHub's).
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -323,7 +323,7 @@ for (const [guard, jobs] of [["newest-publish", ["wasm-publish", "core-api-surfa
   assert.equal(g.steps[0].uses, "actions/checkout@11d5960a326750d5838078e36cf38b85af677262", "newest-pins: the pinned checkout");
   assert.deepEqual(g.steps[0].with, { ref: "${{ github.sha }}", "fetch-depth": 1, "persist-credentials": false }, "newest-pins: this run's commit, no credential kept");
   assert.equal(g.steps[1].uses, "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020", "newest-pins: the pinned setup-node");
-  assert.deepEqual(g.steps[1].with, { "node-version": 24 });
+  assert.deepEqual(g.steps[1].with, { "node-version-file": ".node-version" });
   assert.deepEqual(Object.keys(g.steps[2].env).sort(), ["EVENT", "GH_TOKEN"]);
   assert.equal(g.steps[2].env.GH_TOKEN, "${{ github.token }}", "newest-pins: the workflow's own token");
   assert.equal(g.steps[2].id, "head");
@@ -529,4 +529,163 @@ const produced = ci.jobs["wasm-modules"].steps.find((s) => String(s.uses ?? "").
 assert.equal(produced.with.name, "wasm-modules-${{ github.sha }}");
 assert.ok(produced.with["retention-days"] >= 30, "wasm-modules: kept for its readers' re-runs");
 n += 2;
+// (one exact Node for every job, issue 13213: the repository's .node-version holds one X.Y.Z line, and every
+//  actions/setup-node step of every workflow takes it, naming no version of its own; ci/toolchain.env's NODE_VERSION
+//  agrees, scripts/test-make-test.mjs.  Two forms:
+//  - node-version-file: .node-version, read from this repository's checkout (a checkout into a directory names it
+//    there), for a job whose checkout is the run's own commit or master's head, which always have the file;
+//  - node-version: ${{ steps.node.outputs.node }}, right after the Node version step (scripts/node-version-step.mjs),
+//    for a job that checks out another commit, which may predate .node-version (an old ref by hand, a CI run's commit
+//    from before it): the step reads the checkout's .node-version, else its fallback, .node-version's own content.
+//  And every job that runs Node itself (node, npm, npx, pnpm, corepack or yarn as a command, in its run steps or a
+//  local composite action's) sets it up first: no job runs the runner image's own Node, but the named exception)
+{
+  const nodeVersion = readFileSync(join(root, ".node-version"), "utf8");
+  assert.match(nodeVersion, /^\d+\.\d+\.\d+\n$/, ".node-version: one exact X.Y.Z line");
+  const { NODE_STEP_ID, NODE_STEP_NAME, NODE_STEP_OUTPUT, nodeStepRun } = await import("./node-version-step.mjs");
+  // (the one exception, for now: the cloud-*.yml workflows are under code owner review, so their setup-node steps move
+  //  to .node-version in a separate code-owner pull request (issue 13213); until then each is pinned exactly as it is,
+  //  and that pull request removes this exception)
+  const CLOUD_NODE = {
+    "cloud-dev-d1-inspect.yml": { d1: "24.21.0" },
+    "cloud-dev-rollback.yml": { rollback: "24.21.0", record: "24.21.0" },
+    "cloud-dev.yml": { plan: "24.21.0", build: "24.21.0", rehearse: "24.21.0", deploy: "24.21.0", "keys-dev": "24.21.0", "token-check": "24.21.0", "record-stop": "24.21.0" },
+    "cloud-entry.yml": { build: "24.21.0", "deploy-dev": "24.21.0", "deploy-prod": "24.21.0" },
+    "cloud-guard.yml": { environments: "24.21.0" },
+    "cloud-prod-d1.yml": { d1: "24.21.0" },
+    "cloud-prod.yml": { evidence: "24.21.0", deploy: "24.21.0" },
+    "cloud-selfhost.yml": { gate: "24.21.0", build: "24.21.0" },
+  };
+  // (a checkout of these always has .node-version: the run's own commit, master's head, cloud-dev's plan's master head)
+  const CURRENT = new Set([undefined, "${{ github.sha }}", "master", "${{ needs.plan.outputs.main }}"]);
+  const RESOLVED = {
+    "delegate-confine.yml": ["confine"],
+    "engine-publish.yml": ["build", "publish"],
+  };
+  // (Node as a command: a word of its own after a line's start, a blank, ; & | ( ` or $; comment lines aside)
+  const NODE_CMD = /(^|[\s;&|(`$])(node|npm|npx|pnpm|corepack|yarn)(?=\s|$)/;
+  const nodeLines = (run) => String(run ?? "").split("\n").filter((l) => !/^\s*#/.test(l) && NODE_CMD.test(l)).map((l) => l.trim());
+  // (a step's own Node commands, and a local composite action's, through any depth)
+  const stepNode = (step, depth = 0) => {
+    assert.ok(depth < 6, "local actions nested too deep");
+    const out = [...nodeLines(step.run)];
+    if (/^node\b/.test(String(step.shell ?? ""))) out.push(`shell: ${step.shell}`);
+    const u = String(step.uses ?? "");
+    if (u.startsWith("./")) {
+      const d = join(root, u.replace(/^\.\//, "").replace(/\/$/, ""));
+      const file = ["action.yml", "action.yaml"].map((f) => join(d, f)).find((f) => existsSync(f));
+      assert.ok(file, `${u}: an action.yml`);
+      for (const s of parse(file).runs?.steps ?? []) out.push(...stepNode(s, depth + 1));
+    }
+    return out;
+  };
+  // (the job that runs the runner image's Node, named: the iOS sign job keeps its isolation (no checkout, so no
+  //  .node-version, and no action but download-artifact: scripts/test-app-ios-testflight-guard.mjs), and its Node only
+  //  decodes base64 into files, these two lines exactly)
+  const RUNNER_NODE = {
+    "app-ios-testflight.yml": {
+      sign: [
+        `node -e 'const fs = require("fs"); for (const [v, f] of [["P12_BASE64", "dist.p12"], ["PROFILE_BASE64", "app.mobileprovision"]]) fs.writeFileSync(process.argv[1] + "/" + f, Buffer.from(process.env[v], "base64"), { mode: 0o600 })' "$s"`,
+        `node -e 'require("fs").writeFileSync(process.argv[1], Buffer.from(process.env.ASC_KEY, "base64"), { mode: 0o600 })' \\`,
+      ],
+    },
+  };
+  const cloudSeen = {}, resolved = {}, runnerSeen = {};
+  let steps = 0, nodeJobs = 0, resolverRun;
+  for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
+    const text = readFileSync(join(dir, file), "utf8");
+    const jobs = parse(join(dir, file)).jobs ?? {};
+    for (const [name, job] of Object.entries(jobs)) {
+      let checkout, ref, setUp = false;
+      const used = [];
+      (job.steps ?? []).forEach((step, k) => {
+        const uses = String(step.uses ?? "");
+        const cmds = stepNode(step);
+        if (cmds.length && !setUp) used.push(...cmds);
+        if (/^actions\/checkout@/.test(uses) && step.with?.repository === undefined) { checkout = step.with?.path ?? ""; ref = step.with?.ref; }
+        if (step.id === NODE_STEP_ID) assert.equal(String(job.steps[k + 1]?.uses ?? "").split("@")[0], "actions/setup-node", `${file} ${name}: the Node version step comes right before setup-node`);
+        if (!/^actions\/setup-node@/.test(uses)) return;
+        steps++;
+        setUp = true;
+        const w = step.with ?? {};
+        if (CLOUD_NODE[file]) {
+          assert.deepEqual(Object.keys(w), ["node-version"], `${file} ${name}: as it is, until its code-owner pull request`);
+          assert.equal(w["node-version"], CLOUD_NODE[file][name], `${file} ${name}: as it is, until its code-owner pull request`);
+          (cloudSeen[file] ??= {})[name] = w["node-version"];
+          return;
+        }
+        assert.ok(checkout !== undefined, `${file} ${name}: setup-node after this repository's checkout`);
+        if (w["node-version"] === NODE_STEP_OUTPUT) {
+          const r = job.steps[k - 1] ?? {};
+          assert.ok(!("node-version-file" in w), `${file} ${name}: setup-node names no node-version-file beside the step's output`);
+          assert.equal(r.id, NODE_STEP_ID, `${file} ${name}: setup-node right after the Node version step`);
+          assert.equal(r.name, NODE_STEP_NAME, `${file} ${name}: the Node version step's name`);
+          assert.equal(r.shell, "bash", `${file} ${name}: the Node version step in bash`);
+          assert.equal(r["working-directory"], checkout || undefined, `${file} ${name}: the Node version step reads the checkout's .node-version`);
+          // (its fallback is .node-version's own content: they can't drift)
+          assert.equal(r.run, nodeStepRun(nodeVersion.trim()), `${file} ${name}: the Node version step exactly as reviewed, its fallback .node-version's ${nodeVersion.trim()}`);
+          assert.deepEqual(Object.keys(r).sort(), ["id", "name", "run", "shell", ...(checkout ? ["working-directory"] : [])].sort(), `${file} ${name}: nothing else in the Node version step`);
+          (resolved[file] ??= []).push(name);
+          resolverRun = r.run;
+          return;
+        }
+        const want = checkout ? `${checkout.replace(/\/$/, "")}/.node-version` : ".node-version";
+        assert.equal(w["node-version-file"], want, `${file} ${name}: setup-node reads .node-version`);
+        assert.ok(!("node-version" in w), `${file} ${name}: setup-node names no node-version of its own`);
+        // (a checkout of another commit, which may predate .node-version, needs the Node version step)
+        assert.ok(CURRENT.has(ref), `${file} ${name}: checks out ${ref}, which may have no .node-version: the Node version step, then its output`);
+      });
+      // (Node run before any setup-node: the runner image's own, whatever version it is)
+      if (RUNNER_NODE[file]?.[name]) {
+        assert.ok(!setUp && checkout === undefined, `${file} ${name}: the named exception, no setup-node and no checkout`);
+        assert.deepEqual(used, RUNNER_NODE[file][name], `${file} ${name}: the runner's Node, for exactly these lines`);
+        (runnerSeen[file] ??= {})[name] = used;
+      } else assert.deepEqual(used, [], `${file} ${name}: runs Node before setting up .node-version's`);
+      if (used.length || setUp) nodeJobs++;
+    }
+    // (nor anywhere else in the file: a node-version in a matrix or a composite's input would be another Node)
+    if (!CLOUD_NODE[file]) for (const m of text.matchAll(/^\s*node-version\s*:(.*)$/gm)) assert.equal(m[1].trim(), NODE_STEP_OUTPUT, `${file}: no node-version but the Node version step's output`);
+    n++;
+  }
+  for (const v of Object.values(resolved)) v.sort();
+  assert.deepEqual(cloudSeen, CLOUD_NODE, "the cloud-*.yml exception: exactly these setup-node steps");
+  assert.deepEqual(resolved, RESOLVED, "the jobs that check out another commit: exactly these take the Node version step's output");
+  assert.deepEqual(runnerSeen, RUNNER_NODE, "the runner's Node: exactly the named exception");
+  assert.ok(steps >= 82 && nodeJobs >= 82, `setup-node steps: ${steps}; jobs with Node: ${nodeJobs}`);
+  n += steps;
+  // (the step's own script, as the workflows have it, run where it runs: in a commit from before .node-version (master
+  //  206f9dd2, this change's base: no .node-version there) it gives the fallback; in this tree, .node-version's
+  //  content; a file that isn't one exact line fails, never reaching setup-node)
+  const OLD = "206f9dd29d";
+  const resolve = (cwd) => {
+    const out = join(cwd, "..", `out-${Math.random().toString(36).slice(2)}`);
+    writeFileSync(out, "");
+    const r = spawnSync("bash", ["-e", "-c", resolverRun], { cwd, encoding: "utf8", env: { PATH: process.env.PATH, GITHUB_OUTPUT: out } });
+    return { status: r.status, out: readFileSync(out, "utf8") };
+  };
+  const t = mkdtempSync(join(tmpdir(), "node-version-step-"));
+  try {
+    const old = join(t, "old");
+    mkdirSync(old);
+    if (spawnSync("git", ["-C", root, "cat-file", "-e", `${OLD}^{commit}`]).status === 0) {
+      // (the commit's own tree, as a checkout of it has it)
+      execFileSync("bash", ["-c", `git -C "$1" archive "$2" | tar -x -C "$3"`, "-", root, OLD, old]);
+      assert.ok(readdirSync(old).includes("package.json") && !readdirSync(old).includes(".node-version"), `${OLD}: a tree from before .node-version`);
+    } else console.log(`(the Node version step: ${OLD} isn't in this clone, a shallow one; a tree without .node-version stands in)`);
+    assert.deepEqual(resolve(old), { status: 0, out: `node=${nodeVersion.trim()}\n` }, `the Node version step in ${OLD}: the fallback`);
+    assert.deepEqual(resolve(root), { status: 0, out: `node=${nodeVersion.trim()}\n` }, "the Node version step here, the head: .node-version");
+    for (const [what, body, want] of [["a newer one", "24.23.0\n", { status: 0, out: "node=24.23.0\n" }], ["no newline", "24.23.0", { status: 0, out: "node=24.23.0\n" }], ["a major only", "24\n", null], ["two lines", "24.21.0\n24.22.3\n", null], ["a line that injects", "24.21.0\nnode=1.2.3\n", null], ["empty", "", null]]) {
+      const d = join(t, `tree-${what.replace(/\W+/g, "-")}`);
+      mkdirSync(d);
+      writeFileSync(join(d, ".node-version"), body);
+      const got = resolve(d);
+      if (want) assert.deepEqual(got, want, `the Node version step, .node-version ${what}`);
+      else assert.ok(got.status !== 0 && got.out === "", `the Node version step, .node-version ${what}: fails, writing nothing`);
+      n++;
+    }
+    n += 2;
+  } finally {
+    rmSync(t, { recursive: true, force: true });
+  }
+}
 console.log(`ci runners: ${n} checks pass`);

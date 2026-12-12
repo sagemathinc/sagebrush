@@ -53,7 +53,7 @@ checks need exactly:
 | tool | version | why this one | install |
 |---|---|---|---|
 | Rust | via rustup | `engine/rust-toolchain.toml` pins the engine's toolchain (1.99.1, with `wasm32-unknown-unknown`); rustup installs it on first use | `curl https://sh.rustup.rs -sSf \| sh` |
-| Node.js | **24.21.0** | `heap-budget.json` records V8's load heap, which differs between Node versions | [nodejs.org](https://nodejs.org/dist/v24.21.0/), or `fnm install 24.21.0` |
+| Node.js | **24.22.3** | `heap-budget.json` records V8's load heap, which differs between Node versions | [nodejs.org](https://nodejs.org/dist/v24.22.3/), or `fnm install 24.22.3` |
 | pnpm | 11 | the lock file is pnpm's (`npm ci` doesn't apply) | `npm install -g pnpm@11` |
 | bun | **1.4.4** | `size-budget.json` records exact bytes, and bun's output differs between releases; an older bun's `Bun.build` gives `web/build.ts` no metafile (1.2.21's doesn't), so `build-all.sh` refuses one | `curl -fsSL https://bun.sh/install \| bash -s bun-v1.4.4` |
 | Deno | 2.x | a few tests and the conformance suite run under Deno too | `curl -fsSL https://deno.land/install.sh \| sh` |

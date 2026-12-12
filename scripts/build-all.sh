@@ -24,13 +24,13 @@ done
 
 need() { command -v "$1" > /dev/null || { echo "missing: $1 ($2; see DEVELOPMENT.md)"; exit 1; }; }
 pin() { [ "$2" = "$3" ] || echo "warning: $1 is $2; CI pins $3 (DEVELOPMENT.md)"; }
-need node "Node.js 24.21.0"
+need node "Node.js 24.22.3"
 need pnpm "pnpm 11"
 need bun "bun 1.4.4"
 need uv "uv"
 need cargo "Rust via rustup (engine/rust-toolchain.toml pins the engine's toolchain)"
 need rustup "rustup"
-pin node "$(node --version)" v24.21.0
+pin node "$(node --version)" v24.22.3
 # (at least CI's bun: an older one's Bun.build gives web/build.ts no metafile, issue #511; a newer one is a warning)
 if [ "$(printf '%s\n' 1.4.4 "$(bun --version)" | sort -V | head -1)" != 1.4.4 ]; then
   echo "bun $(bun --version) is older than 1.4.4, CI's pin, which the build needs: bun upgrade (or curl -fsSL https://bun.sh/install | bash -s bun-v1.4.4)"
