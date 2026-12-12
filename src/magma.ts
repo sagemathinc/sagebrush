@@ -1460,8 +1460,16 @@ class Parser {
     // the captures: a name not assigned when the function is made raises
     // here (Magma's compile-time error for the definition)
     const caps = free.map((n) => this.capture(n, u0, u1));
-    const sig = [...p.py, ...(p.opts.length || caps.length ? ["*", ...p.opts, ...caps] : [])];
+    // (the signature binds by keyword only the parameters it declares, as Magma's: its arguments positional only,
+    // its captured names in one tuple of a name no Magma name becomes (_mcaps, unpacked first in the body), any
+    // other keyword gathered in _mkw and refused before the body runs (_m._kw_refuse), #7438)
+    const capNames = free;
+    const kwonly = [...p.opts, ...(caps.length ? [`_mcaps=(${caps.map((c) => c.slice(c.indexOf("=") + 1)).join(", ")},)`] : [])];
+    const sig = [...p.py, ...(p.py.length ? ["/"] : []), ...(kwonly.length ? ["*", ...kwonly] : []), "**_mkw"];
     lines[0] = `def ${name}(${sig.join(", ")}):`;
+    const pro = [`    if _mkw: _m._kw_refuse(${name}, _mkw)`];
+    if (capNames.length) pro.push(`    ${capNames.join(", ")}, = _mcaps`);
+    lines.splice(1, 0, ...pro);
     lines = lines.map((l) => this.resolveUses(l, u0, u1));
     // (its handlers dropped where it would nest past the bound where it is (a function's own check sees only the
     // depth inside the one around it): its own first, then, if that isn't enough, all those of the functions defined
@@ -1471,7 +1479,7 @@ class Parser {
       if (tooDeep(lines.map((l) => saveInd + l))) lines = withoutFrames(lines);
     }
     // (what its frame shows, and how it prints: function(x) ... end function)
-    lines.push(`_m._fninfo(${name}, ${frameLabel(frame)}, ${frame.line}, ${paramNames(p.names)}, ${fn.procedure ? "True" : "False"})`);
+    lines.push(`_m._fninfo(${name}, ${frameLabel(frame)}, ${frame.line}, ${paramNames(p.names)}, ${fn.procedure ? "True" : "False"}, ${JSON.stringify(p.optNames.join(","))})`);
     this.assigned.length = a0;
     if (!this.capturing && !this.compRead) this.uses.length = 0;
     return lines;
@@ -1823,7 +1831,7 @@ class Parser {
         }
         // a procedure statement's call: the callee is told which arguments
         // are references (_m._refcall), as AssignNames checks them
-        if (a.kwc) e = `_m._kwc(${e}, ${a.kwc})`;
+        if (a.kwc) e = `_m._kwc(${e}, ${lp.line}, ${lp.col}, ${a.kwc})`;
         if (a.refs.length) e = `_m._refcall(${e}, [${a.refPos.join(", ")}], ${a.code})`;
         else {
           // (a callee that isn't a name, 2(3), (f)(x), g()(3), goes through _m._call too, which refuses a value
