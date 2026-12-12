@@ -47,7 +47,7 @@ jobs:
         id: node
         shell: bash
         run: |
-          if [ -f .node-version ]; then v=$(cat .node-version); else v=24.21.0; fi
+          if [ -f .node-version ]; then v=$(cat .node-version); else v=24.22.3; fi
           [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not one exact Node version: $v"; exit 1; }
           echo "node=$v" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0

@@ -59,7 +59,7 @@ check((wf.match(/persist-credentials: false/g) ?? []).length === 2, "neither che
 check(publish.includes("permissions:\n      contents: read") && build.includes("permissions:\n      contents: read"), "each job reads contents only");
 
 // (the engine's bytes: CI's Bun and Node, the commit ci ran)
-check(build.includes('bun-version: "1.4.4"') && nodeStep(build) && (build.match(/^\s+node-version(-file)?:/gm) ?? []).length === 1 && readFileSync(new URL("../.node-version", import.meta.url), "utf8") === "24.21.0\n", "build pins Bun 1.4.4 and Node 24.21.0 (the repository's .node-version)");
+check(build.includes('bun-version: "1.4.4"') && nodeStep(build) && (build.match(/^\s+node-version(-file)?:/gm) ?? []).length === 1 && readFileSync(new URL("../.node-version", import.meta.url), "utf8") === "24.22.3\n", "build pins Bun 1.4.4 and Node 24.22.3 (the repository's .node-version)");
 check(build.includes("github.event.workflow_run.head_sha") && build.includes("ref: ${{ steps.sha.outputs.sha }}"), "build checks out the commit ci ran");
 check(publish.includes("ref: ${{ needs.build.outputs.sha }}"), "publish's publisher is that commit's");
 

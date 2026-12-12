@@ -674,7 +674,7 @@ n += 2;
     } else console.log(`(the Node version step: ${OLD} isn't in this clone, a shallow one; a tree without .node-version stands in)`);
     assert.deepEqual(resolve(old), { status: 0, out: `node=${nodeVersion.trim()}\n` }, `the Node version step in ${OLD}: the fallback`);
     assert.deepEqual(resolve(root), { status: 0, out: `node=${nodeVersion.trim()}\n` }, "the Node version step here, the head: .node-version");
-    for (const [what, body, want] of [["a newer one", "24.22.3\n", { status: 0, out: "node=24.22.3\n" }], ["no newline", "24.22.3", { status: 0, out: "node=24.22.3\n" }], ["a major only", "24\n", null], ["two lines", "24.21.0\n24.22.3\n", null], ["a line that injects", "24.21.0\nnode=1.2.3\n", null], ["empty", "", null]]) {
+    for (const [what, body, want] of [["a newer one", "24.23.0\n", { status: 0, out: "node=24.23.0\n" }], ["no newline", "24.23.0", { status: 0, out: "node=24.23.0\n" }], ["a major only", "24\n", null], ["two lines", "24.21.0\n24.22.3\n", null], ["a line that injects", "24.21.0\nnode=1.2.3\n", null], ["empty", "", null]]) {
       const d = join(t, `tree-${what.replace(/\W+/g, "-")}`);
       mkdirSync(d);
       writeFileSync(join(d, ".node-version"), body);
