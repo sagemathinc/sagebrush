@@ -5,6 +5,12 @@ A notebook in Python mode can show ipywidgets: sliders, dropdowns, text boxes, b
 
 Most code written for Jupyter runs unchanged. This page lists where it behaves differently, and why.
 
+## Why they're smooth here {#smooth}
+
+Your code runs in this browser, in the same page as the controls. Moving a slider runs your function at once, with no trip to a server and back, so when the function is quick, as it usually is, its output follows the slider while you drag it. A slow function never falls behind: while it runs, Sagebrush keeps only the controls' latest values and runs those next, skipping the ones in between. A slider's ▶ steps through its values this way too, at up to 30 a second.
+
+A notebook connected to a kernel on another computer (**Connect**) works the same way, but each run makes a round trip over the network to that computer, so it is as smooth as the connection allows.
+
 ## Which widgets there are {#list}
 
 - **Numbers:** IntSlider, FloatSlider, FloatLogSlider, IntRangeSlider, FloatRangeSlider, IntProgress, FloatProgress, IntText, FloatText, BoundedIntText, BoundedFloatText, Play.
