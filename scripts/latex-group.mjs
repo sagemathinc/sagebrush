@@ -373,7 +373,13 @@ export const LATEX_LAZY_CAPS = {
   // (12,712 / 4,670: Dec 3 2026, 12,648 / 4,606 measured with \nocite{*} where it comes, + 64)
   // (13,818 / 5,601: Dec 7 2026, 13,754 / 5,537 measured on the merge with master, with the plain style rewritten
   //  clean-room from TeX Live's output (bench/latex/cleanroom) and the review's fixes, + 64)
-  BIB: { label: "the LaTeX .bib chunk", raw: 13818, gzip: 5601 },
+  // (13,930 / 5,664: Dec 10 2026, 13,866 / 5,600 measured on master f056e234 with BibTeX's stop after a .bib's last
+  //  line (#5734), + 64)
+  // (13,996 / 5,704: Dec 10 2026, 13,932 / 5,640 measured on that change's review fixes (a command gone wrong on the
+  //  last line; a .bib whose bytes end with CRLF), + 64)
+  // (14,076 / 5,745: Dec 11 2026, 14,012 / 5,681 measured on that change's merge with master b2ed4b5d (a repeated
+  //  field's first value kept, #5735), + 64)
+  BIB: { label: "the LaTeX .bib chunk", raw: 14076, gzip: 5745 },
   // (Run's code: web/latex/run-core.mjs, fetched on the first Run (first-use code: the editor opens without it). Out of
   //  the group so save-as-you-type (eager by nature) fits under the group's cap without a raise (Nov 7:
   //  a lazy split, not a raise). 12 KiB / 5.25 KiB: Nov 7, on 11,330 / 4,804 measured at master
