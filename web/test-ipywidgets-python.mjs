@@ -85,9 +85,17 @@ R["appended_options"] = [d24.value, page.specs[a24]["_w0"]["options"], page.spec
 e25 = w.Dropdown(options=[]); e25.options = ["e", "f"]; a25 = show(e25); seen25 = []; w.interact(lambda x: seen25.append(x), x=e25)
 b25 = e25._views[-1][0]; R["empty_filled"] = [e25.value, page.specs[a25]["_w0"]["value"], page.specs[b25]["x"]["value"], list(seen25)]
 page.move(a25, "_w0", 1); R["empty_filled"] += [e25.value, seen25]
-# (ipywidgets 8.1.8's own traces of 400 generated selection programs (test/ipywidgets_selection_oracle.py): options as
-# lists, (label, value) tuples or lists, dicts; the same object changed and given again or a new one; value, index and
-# label set, valid, None or invalid; each trace the state after each line, or the error's name)
+d26 = w.Dropdown(options=[("All", None), ("B", "b")], value=None); a26 = show(d26); w.interact(lambda v: None, v=d26); b26 = d26._views[-1][0]
+page.move(a26, "_w0", 0); r26 = [(d26.value, d26.label, d26.index), page.vals[a26]["_w0"], page.vals[b26]["v"]]
+d26.options = ["a", "b"]; R["none_option"] = r26 + [(d26.value, d26.label, d26.index)]
+d27 = w.Dropdown(options=[("A", 1), ("B", 1.0)]); a27 = show(d27); d27.index = 1; R["equal_values"] = [d27.index, d27.label, page.vals[a27]["_w0"]]
+d28 = w.Dropdown(options=["a", "b"]); seen28 = []; d28.observe(lambda c: seen28.append(c["name"]), names=["index", "label", "value", "options"])
+d28.index = 1; r28 = list(seen28); seen28.clear(); d28.options = ["c", "d"]; R["observers"] = [r28, list(seen28)]
+# (ipywidgets 8.1.8's own traces of 500 generated selection programs (test/ipywidgets_selection_oracle.py): options as
+# lists (some holding None), (label, value) tuples or lists (an "All" of None; values that compare equal, 1, 1.0 and
+# True), dicts; the same object changed and given again or a new one; value, index and label set, valid, None or
+# invalid; a choice on the page; each trace the state after each line (value, index, label, the options' labels, every
+# index/label/value/options observer event, and what the page shows: its index and labels), or the error's name)
 oracle = json.load(open(sys.argv[2]))
 mism, ran = [], 0
 for case in oracle["cases"]:
@@ -95,12 +103,26 @@ for case in oracle["cases"]:
         continue
     ran += 1
     env = {"w": w, "ev": []}
+    def oshow(x, env=env):
+        x._ipython_display_()
+        env["iid"] = x._views[-1][0]
+    def olabels(env=env):
+        sp = page.specs[env["iid"]]["_w0"]
+        return tuple(sp.get("options") or sp.get("labels") or ())
+    def ochoose(k, env=env):
+        if k < len(olabels()):
+            page.move(env["iid"], "_w0", k)
+    env.update(show=oshow, choose=ochoose)
     trace = []
     for line in case["code"]:
         try:
             exec(line, env)
             x = env.get("x")
-            trace.append(repr((x.value, x.index, x.label, tuple(x._options_labels), list(env["ev"]))) if x is not None else "ok")
+            if x is None:
+                trace.append("ok")
+                continue
+            view = (page.vals[env["iid"]]["_w0"], olabels()) if "iid" in env else (x.index, tuple(x._options_labels))
+            trace.append(repr((x.value, x.index, x.label, tuple(x._options_labels), list(env["ev"]), view)))
         except Exception as e:
             trace.append("!" + type(e).__name__)
     if trace != case["trace"]:
@@ -139,6 +161,9 @@ check(J(r.widget_default) === J([[2, 6], ["scale", "x"]]), "a widget as a parame
 check(J(r.interact_views) === J([5, 5, 5, 3, 3]), "a move of interact's control is drawn on the widget's other views, an observer's correction on all of them", r.interact_views);
 check(J(r.appended_options) === J(["a", ["a", "b", "c"], 0]), "the same options list appended to and given again: new options, the first selected and drawn (ipywidgets 8.1.8)", r.appended_options);
 check(J(r.empty_filled) === J([null, null, null, [null], "f", [null, "f"]]), "an empty Dropdown filled: nothing selected in Python, on the page and for interact (None), until one is chosen", r.empty_filled);
-check(r.oracle[0] >= 300 && r.oracle[1] === 0, `selection widgets as ipywidgets 8.1.8's own traces, over ${r.oracle[0]} generated programs (options mutated in place or new, value, index, label)`, r.oracle);
+check(J(r.none_option) === J([[null, "All", 0], 0, 0, ["a", "a", 0]]), "choosing a None-valued option on the page selects it (index 0, label All), in both views; new options then select the first", r.none_option);
+check(J(r.equal_values) === J([1, "B", 1]), "index set from Python among values that compare equal (1, 1.0): the page shows that index", r.equal_values);
+check(J(r.observers) === J([["label", "value", "index"], ["label", "value", "index", "options"]]), "index, label, value and options observers called in ipywidgets 8.1.8's order", r.observers);
+check(r.oracle[0] >= 390 && r.oracle[1] === 0, `selection widgets as ipywidgets 8.1.8's own traces, over ${r.oracle[0]} generated programs (options mutated in place or new, None and equal values, value, index, label, a choice on the page; every observer; the page's view)`, r.oracle);
 console.log(fails ? `FAIL: ${fails} checks` : "ok: ipywidgets state, against a stand-in page");
 process.exit(fails ? 1 : 0);
