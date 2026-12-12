@@ -1,0 +1,63 @@
+== frame.uint64-label
+
+   x 9223372036854775808
+0  1                   a
+1  2                   a
+2  3                   b
+3  4                   b
+== frame.uint64-label-columns
+Index(['x', 9223372036854775808], dtype='object')
+== frame.uint64-label-get
+['a', 'a', 'b', 'b']
+== frame.uint64-label-in
+(True, True, 1)
+== frame.uint64-label-groupby
+
+9223372036854775808
+a    3
+b    7
+Name: x, dtype: int64
+== index.str-uint64
+Index(['x', 9223372036854775808], dtype='object')
+== series.str-int-past-int64
+
+0                      a
+1    9223372036854775808
+dtype: object
+== series.str-int-past-uint64
+
+0                       a
+1    18446744073709551616
+dtype: object
+== series.str-int-below-int64
+
+0                       a
+1    -9223372036854775809
+dtype: object
+== series.str-nan-int-past-int64
+['a', nan, 9223372036854775808]
+== series.bool-int-past-int64
+
+0                   True
+1    9223372036854775808
+dtype: object
+== series.tuple-int-past-int64
+[(1,), 9223372036854775808]
+== series.datetime-int-past-int64
+dtype('O')
+== series.int-past-int64-counts
+
+9223372036854775808    2
+a                      1
+Name: count, dtype: int64
+== series.int-past-int64-eq
+
+0    False
+1     True
+dtype: bool
+== series.complex-str-int-past-int64
+[9223372036854775808, 1j, 'a']
+== series.complex-bool-int-past-int64
+[9223372036854775808, True, 1j]
+== series.decimal-int-past-int64
+[9223372036854775808, Decimal('1')]

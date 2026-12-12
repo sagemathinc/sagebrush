@@ -266,7 +266,7 @@ class _Op:
         v = self.v
         if not self.sparse:
             # (mtimes: stored transposed, (A x)' = x' A', one NumPy product)
-            return np.matmul(x.reshape((1, -1)), _m._farr(v)).reshape(-1)
+            return _m._matmul(x.reshape((1, -1)), _m._farr(v)).reshape(-1)
         av = v.pr
         prod = av * x[self.cols]
         if np.iscomplexobj(prod):
@@ -282,7 +282,7 @@ class _Op:
         v = self.v
         uc = np.conj(u)
         if not self.sparse:
-            return np.conj(np.matmul(_m._farr(v), uc.reshape((-1, 1))).reshape(-1))
+            return np.conj(_m._matmul(_m._farr(v), uc.reshape((-1, 1))).reshape(-1))
         prod = uc[v.ir] * v.pr
         if np.iscomplexobj(prod):
             r = _m._cplx(np.bincount(self.cols, weights=prod.real, minlength=v.n),
@@ -913,7 +913,7 @@ def _gmres(op, b, tol, restart, outer, M, x0, n, budget):
             if not _finite(y):
                 flag = 4
                 break
-            step = y @ V[:k]
+            step = _m._matmul(y, V[:k])
             stagnant = _norm(step) < _EPS * _norm(x)
             x = x + step
         else:

@@ -570,6 +570,12 @@ test('a stale release tarball is kept on the agents host only; elsewhere, and an
   const other = fakeHost(listed('latex'));
   await upload(other, 'latex', { files }, new AbortController().signal);
   assert.deepEqual(other.ops.filter((o) => o.startsWith('delete:')).length, 6);
+  // (and the deploy guide says so: the retention and its listing room are the agents preview's only, #6160)
+  const readme = readFileSync(new URL('./README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  assert.match(readme, /On the `agents` preview only, a sagebrush-agent release tarball \(`agents\/sagebrush-agent-X\.Y\.Z\.tgz`\) is never in the stale deletion/);
+  assert.match(readme, /On any other preview such a tarball is an ordinary object: it counts toward the 6,000-object listing limit and is deleted as stale/);
+  assert.match(readme, /\| Previous listing \| At most 6,000 objects \(the `agents` preview: plus 1,000 kept release tarballs\)/);
+  assert.doesNotMatch(readme, /once on a host it stays/);
   assert.ok(RELEASE_TARBALL.test(tgz('10.20.30')) && !RELEASE_TARBALL.test('agents/sagebrush-agent-0.8.tgz') && !RELEASE_TARBALL.test('agents/sagebrush-agent-0.8.16.tgz/x') && !RELEASE_TARBALL.test('/agents/sagebrush-agent-0.8.16.tgz'));
 });
 
@@ -622,6 +628,37 @@ test("the agents publish: every reviewed release in the build or on the host wit
   }
   // (another host's publish has no release check)
   await upload(fakeHost([]), 'latex', { files: new Map([page]) }, new AbortController().signal);
+});
+
+// (#6159: the host's listing refuses more than MAX_PREVIOUS_RELEASES kept tarballs, so a publish that would leave more
+//  there refuses before it writes; the 1,001st tarball written would have stranded every later publish)
+test("the agents publish: refused before any write when the host would keep more release tarballs than its listing allows", async () => {
+  const fresh = releaseFile('new');
+  const old = Array.from({ length: MAX_PREVIOUS_RELEASES }, (_, i) => `agents/${tgz(`0.0.${i}`)}`);
+  const releases = { sha256: new Map([['1.0.0', fresh.sha256]]), retired: new Set() };
+  const page = ['index.html', { bytes: Buffer.from('h'), type: MIME.html, sha256: 'b'.repeat(64) }];
+  const run = (files, host) => upload(host, 'agents', { files: new Map(files) }, new AbortController().signal, releases);
+  // (1,000 kept and one new in the build: refused, nothing read, written or deleted)
+  {
+    const host = fakeHost([...old, 'agents/index.html']);
+    await assert.rejects(run([page, [tgz('1.0.0'), fresh]], host), /^Error: Preview agents: this publish would keep 1001 sagebrush-agent release tarballs on the host, over the 1000 its listing allows; nothing written$/);
+    assert.deepEqual(host.ops, []);
+  }
+  // (exactly 1,000 after it: published; a tarball both kept and in the build counts once)
+  {
+    const host = fakeHost(old.slice(1));
+    await run([page, [tgz('1.0.0'), fresh]], host);
+    assert.ok(host.ops.includes(`put:agents/${tgz('1.0.0')}`) && host.ops.includes('put:agents/index.html'));
+    const again = fakeHost([...old.slice(1), `agents/${tgz('1.0.0')}`]);
+    await run([page, [tgz('1.0.0'), fresh]], again);
+    assert.ok(again.ops.includes('put:agents/index.html'));
+  }
+  // (only release tarballs count: other objects, and a near miss of the name, are not kept, so not counted)
+  await run([page, [tgz('1.0.0'), fresh]], fakeHost([...old.slice(1), 'agents/stale.js', 'agents/agents/sagebrush-agent-0.8.tgz']));
+  // (another host keeps no tarballs, so its publish has no such limit: its stale ones are deleted)
+  const other = fakeHost(old.map((key) => key.replace(/^agents\//, 'latex/')));
+  await upload(other, 'latex', { files: new Map([page, [tgz('1.0.0'), fresh]]) }, new AbortController().signal);
+  assert.equal(other.ops.filter((o) => o.startsWith('delete:')).length, MAX_PREVIOUS_RELEASES);
 });
 
 test("the agents host's releases: web/agents/release-sha256.json read whole, the retired ones named in it", () => {

@@ -28,7 +28,9 @@ const sagebrush = (file: string, env: Record<string, string> = {}) => run(proces
 //  oracle is "CPython without one", above; with one, a missing key's context is IsADirectoryError, not
 //  ModuleNotFoundError). The cases use the standard library only)
 //  and without PYTHONPATH or PYTHONHOME, which -S still honours (a tzdata on PYTHONPATH would be imported: Codex and
-//  tests6 on #6695); not -I, which would also drop PYTHONTZPATH, which the modes set)
+//  tests6 on #6695). -I -S would do as well (not -I alone, which keeps site-packages and so a tzdata installed
+//  there): -I ignores the interpreter's own PYTHON* variables, but zoneinfo reads PYTHONTZPATH from os.environ
+//  itself, which -I leaves alone, so the modes' PYTHONTZPATH still applies under it)
 const PY = ["-S"];
 const PYBASE: NodeJS.ProcessEnv = (() => {
   const e = { ...process.env };
