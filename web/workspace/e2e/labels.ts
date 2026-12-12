@@ -25,6 +25,7 @@ export const LABELS = Object.freeze({
   // a device's PUT of one (spelled in volume-key.mjs, the server's and the client's)
   volumeKeyWrap: "sagebrush.e2e.volume.key-wrap.v1",
   volumeKeyPut: "sagebrush.e2e.volume-key.put.v1",
+  volumeKeyCommit: "sagebrush.e2e.volume.key-commit.v1",
   // ---- the key chain's (keys and devices, §11.1 and §11.2): here so that one table covers every label
   keyring: "sagebrush.keyring.v1",
   kemPop: "sagebrush.kem-pop.v1",

@@ -18,7 +18,7 @@ import { useCrypto, webCrypto } from "../../workspace/fleet/core/index.mjs";
 import { keyFromSeed, verifyStrict } from "../../workspace/fleet/core/ed25519.mjs";
 import { b64, idOfBytes, newId, random } from "../../workspace/fleet/core/bytes.mjs";
 import * as E from "../../workspace/e2e/core/index.mjs";
-import { volumeKeyPutMessage, VOLUME_KEY_PUT_DOMAIN, VOLUME_KEY_WRAP_LABEL, WRAPPED_VOLUME_KEY } from "../../workspace/e2e/volume-key.mjs";
+import { volumeKeyPutMessage, VOLUME_KEY_COMMIT_LABEL, VOLUME_KEY_PUT_DOMAIN, VOLUME_KEY_WRAP_LABEL, WRAPPED_VOLUME_KEY } from "../../workspace/e2e/volume-key.mjs";
 import { hpkeDouble as hpke } from "../../workspace/e2e/hpke-double.mjs";
 
 useCrypto(webCrypto());
@@ -63,6 +63,10 @@ const text = (b) => new TextDecoder().decode(b);
   }
   // the PUT's signed bytes, as the CLI signs them
   const P = JSON.parse(readFileSync(join(here, "../../workspace/e2e/vectors/volume-key-put.json"), "utf8"));
+  // (each commitment from its MK, with Node's SHA-256 as the oracle)
+  const commitOf = (c) => createHash("sha256").update(Buffer.concat([Buffer.from(VOLUME_KEY_COMMIT_LABEL), field(c.account), field(c.volume), field(c.keyId), Buffer.from(c.mk, "hex")])).digest("base64url");
+  ok(P.commitLabel === VOLUME_KEY_COMMIT_LABEL && labels.includes(`volumeKeyCommit: ${JSON.stringify(VOLUME_KEY_COMMIT_LABEL)}`) && P.commits.length === V.cases.length && P.commits.every((c, i) => c.mk === V.cases[i].mk && c.commit === commitOf(c)) && P.input.commit === commitOf({ ...V.cases[0], account: P.input.account }),
+    "vectors: each MK's commitment (volume-key-put.json commits), and the PUT's");
   const msg = await volumeKeyPutMessage({ ...P.input, wrapped: hex(P.input.wrapped) });
   const key = await keyFromSeed(hex(P.signSeed));
   ok(Buffer.from(msg).toString("hex") === P.message && text(msg) === P.messageText && P.domain === VOLUME_KEY_PUT_DOMAIN && b64(key.raw) === P.signPublic && (await verifyStrict(key.raw, msg, Buffer.from(P.sig, "base64url"))),
@@ -143,9 +147,12 @@ try {
 
   // a PUT as a device makes it: the wrap's bytes (opaque to the server) and the signature
   const WRAP = (fill) => new Uint8Array(WRAPPED_VOLUME_KEY).fill(fill);
+  // (a volume key's commitment, as a device computes it from its MK: here any fixed 32 bytes per volume and key id)
+  const COMMIT = (volume, keyId) => createHash("sha256").update(`${volume}\n${keyId}`).digest("base64url");
   const put = async (by, volume, keyId, ep, wrapped, o = {}) => {
-    const msg = await volumeKeyPutMessage({ account: ctx.account, chainGeneration: o.generation ?? state.generation, volume: o.signedVolume ?? volume, keyId, epoch: ep, wrapped: o.signedWrap ?? wrapped, signer: by.id });
-    const body = { key_id: keyId, epoch: ep, wrapped: b64(wrapped), signer: o.signer ?? by.id, sig: b64(await by.sign.sign(msg)), ...(o.body ?? {}) };
+    const commit = o.commit ?? COMMIT(volume, keyId);
+    const msg = await volumeKeyPutMessage({ account: ctx.account, chainGeneration: o.generation ?? state.generation, volume: o.signedVolume ?? volume, keyId, epoch: ep, wrapped: o.signedWrap ?? wrapped, commit: o.signedCommit ?? commit, signer: by.id });
+    const body = { key_id: keyId, epoch: ep, wrapped: b64(wrapped), commit, signer: o.signer ?? by.id, sig: b64(await by.sign.sign(msg)), ...(o.body ?? {}) };
     return call(o.session ?? s, A, "PUT", "/api/sync/v1/e2e/volume-key/" + volume, body);
   };
   const keys = async (volume) => call(s, A, "GET", "/api/sync/v1/e2e/volume-key/" + volume);
@@ -156,7 +163,7 @@ try {
   const p1 = await put(lap, V0.volume, V0.keyId, 0, vecWrap);
   const g1 = await keys(V0.volume);
   ok(p1.status === 201 && p1.stored === "new" && p1.epoch === 0 && p1.generation === state.generation, `a current device's signed wrap is stored (${p1.status} ${p1.error ?? ""} ${p1.message ?? ""})`);
-  ok(g1.status === 200 && g1.keys.length === 1 && g1.keys[0].wrapped === b64(vecWrap) && g1.keys[0].key_id === V0.keyId && g1.keys[0].epoch === 0 && g1.keys[0].signer === lap.id, "it reads back byte for byte, with its epoch, generation and signer");
+  ok(g1.status === 200 && g1.keys.length === 1 && g1.keys[0].commit === COMMIT(V0.volume, V0.keyId) && g1.keys[0].wrapped === b64(vecWrap) && g1.keys[0].key_id === V0.keyId && g1.keys[0].epoch === 0 && g1.keys[0].signer === lap.id, "it reads back byte for byte, with its epoch, generation and signer");
   const p2 = await put(lap, V0.volume, V0.keyId, 0, vecWrap);
   ok(p2.status === 200 && p2.stored === "same", `the same PUT again is answered as stored (${p2.status})`);
   const p3 = await put(phone, V0.volume, V0.keyId, 0, WRAP(7));
@@ -170,6 +177,7 @@ try {
     ["a signature for another wrap", await put(lap, "vol-s", "k1", 0, WRAP(1), { signedWrap: WRAP(2) })],
     ["a signature by one device naming another", await put(lap, "vol-s", "k1", 0, WRAP(1), { signer: phone.id })],
     ["a signature under another chain generation", await put(lap, "vol-s", "k1", 0, WRAP(1), { generation: newId() })],
+    ["a signature for another commitment", await put(lap, "vol-s", "k1", 0, WRAP(1), { signedCommit: COMMIT("x", "y") })],
   ];
   for (const [what, r] of bad) ok(r.status === 403 && r.error === "forbidden", `${what} is refused (${r.status} ${r.error})`);
   ok((await keys("vol-s")).keys.length === 0, "and none of them stored anything");
@@ -183,6 +191,8 @@ try {
     ["a volume of only dots", await put(lap, "...", "k1", 0, WRAP(1)), 400],
     ["a volume of 129 characters", await put(lap, "v".repeat(129), "k1", 0, WRAP(1)), 404],
     ["an unknown field", await put(lap, "vol-f", "k1", 0, WRAP(1), { body: { extra: 1 } }), 400],
+    ["no commitment", await put(lap, "vol-f", "k1", 0, WRAP(1), { body: { commit: undefined } }), 400],
+    ["a commitment of 31 bytes", await put(lap, "vol-f", "k1", 0, WRAP(1), { body: { commit: b64(new Uint8Array(31)) } }), 400],
     ["a wrap whose base64url has a length of 1 mod 4", await put(lap, "vol-f", "k1", 0, WRAP(1), { body: { wrapped: "A".repeat(121) } }), 400],
     ["a signature whose base64url has a length of 1 mod 4", await put(lap, "vol-f", "k1", 0, WRAP(1), { body: { sig: "A".repeat(85) } }), 400],
   ];
@@ -214,6 +224,8 @@ try {
   const g2 = await keys(V0.volume);
   ok(rw.status === 200 && rw.stored === "rewrap" && g2.keys.length === 1 && g2.keys[0].epoch === 1 && g2.keys[0].wrapped === b64(WRAP(5)), `a rewrap under the newer epoch replaces the stored one (${rw.status} ${rw.stored})`);
   ok(g2.keys[0].previous?.epoch === 0 && g2.keys[0].previous.wrapped === b64(vecWrap) && g2.keys[0].previous.signer === lap.id && g1.keys[0].previous === null, "the replaced wrap is kept as the previous one (a rewrap never loses the only copy)");
+  const other = await put(lap, V0.volume, V0.keyId, 1, WRAP(11), { commit: COMMIT("another", "key") });
+  ok(other.status === 409 && other.reason === "commit_mismatch" && (await keys(V0.volume)).keys[0].wrapped === b64(WRAP(5)), `a rewrap committing to another key is refused, whatever its epoch (${other.status} ${other.reason})`);
   const back = await put(lap, V0.volume, V0.keyId, 0, vecWrap);
   ok(back.status === 409 && back.reason === "key_exists", `an older epoch's wrap can't come back (${back.status})`);
 
@@ -260,7 +272,7 @@ try {
 
   // an account without a key chain
   const sn = await enabled(N);
-  const none = await call(sn, N, "PUT", "/api/sync/v1/e2e/volume-key/vol-n", { key_id: "k1", epoch: 0, wrapped: b64(WRAP(1)), signer: lap.id, sig: b64(new Uint8Array(64)) });
+  const none = await call(sn, N, "PUT", "/api/sync/v1/e2e/volume-key/vol-n", { key_id: "k1", epoch: 0, wrapped: b64(WRAP(1)), commit: COMMIT("vol-n", "k1"), signer: lap.id, sig: b64(new Uint8Array(64)) });
   ok(none.status === 404 && none.error === "missing", `an account with no key chain can't store a volume key (${none.status})`);
   ok((await call(sn, N, "GET", "/api/sync/v1/e2e/volume-key/vol-n")).keys?.length === 0, "and reads none");
   // another account reads nothing of A's

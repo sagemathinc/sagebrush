@@ -482,9 +482,9 @@ export async function handleSync(req: Request, env: Env, ctx?: Ctx): Promise<Res
       if (text === null) return err(413, "limit", { limit: "body_bytes", max: 4 << 10 });
       let b: Record<string, unknown>;
       try {
-        b = fields(JSON.parse(text), ["key_id", "epoch", "wrapped", "signer", "sig"], "volume key");
+        b = fields(JSON.parse(text), ["key_id", "epoch", "wrapped", "commit", "signer", "sig"], "volume key");
       } catch {
-        return err(400, "invalid", { message: "send {key_id, epoch, wrapped, signer, sig}" });
+        return err(400, "invalid", { message: "send {key_id, epoch, wrapped, commit, signer, sig}" });
       }
       return answer(await stub.e2eVolumeKeyPut({ account: who.id, bind, volume: vk[1], body: b }), (v) => json(v, v.stored === "new" ? 201 : 200));
     }

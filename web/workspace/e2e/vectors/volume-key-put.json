@@ -1,6 +1,30 @@
 {
   "version": 1,
-  "description": "The bytes a device signs to PUT a wrapped volume key: utf8(domain) || canonText({account, chain_generation, volume, key_id, epoch, wrapped: base64url(SHA-256(wrapped)), signer}); Ed25519 by the signer's chain key. Inputs from sagebrush-agent cloud/vectors (5210ed6b29f3).",
+  "description": "The bytes a device signs to PUT a wrapped volume key: utf8(domain) || canonText({account, chain_generation, volume, key_id, epoch, wrapped: base64url(SHA-256(wrapped)), commit, signer}); Ed25519 by the signer's chain key. commit = base64url(SHA-256(utf8(commitLabel) || field(account) || field(volume) || field(keyId) || MK)). Inputs from sagebrush-agent cloud/vectors (5210ed6b29f3).",
+  "commitLabel": "sagebrush.e2e.volume.key-commit.v1",
+  "commits": [
+    {
+      "account": "acct_0123456789abcdefghjk",
+      "volume": "vol_0123456789abcdefghjk",
+      "keyId": "k1",
+      "mk": "101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f404142434445464748494a4b4c4d4e4f606162636465666768696a6b6c6d6e6f",
+      "commit": "mwhlhadbCBxI-8qVISMw57XRKSbWWpZoh33h9aa0PSU"
+    },
+    {
+      "account": "acct_0123456789abcdefghjk",
+      "volume": "vol_ZZZZZZZZZZZZZZZZZZZZ",
+      "keyId": "key-2026-12",
+      "mk": "00070e151c232a31383f464d545b626970777e858c939aa1a8afb6bdc4cbd2d9000b16212c37424d58636e79848f9aa5000d1a2734414e5b6875828f9ca9b6c3",
+      "commit": "IR-2tgdO9pBEWlJ276CV-MNYE3-UCK6MsPs6gaoJuAs"
+    },
+    {
+      "account": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "volume": "vol_0123456789abcdefghjk",
+      "keyId": "k1",
+      "mk": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f000102030405060708090a0b0c0d0e0f000102030405060708090a0b0c0d0e0f",
+      "commit": "xbsSB0QDqQI8SCpQ3xFQtoe0XeE5TBrl6MyLMTQS8AI"
+    }
+  ],
   "domain": "sagebrush.e2e.volume-key.put.v1\n",
   "input": {
     "account": "lfwf2owrnworletd6okvdi7awi",
@@ -9,11 +33,12 @@
     "keyId": "k1",
     "epoch": 0,
     "wrapped": "a0a1a2a3a4a5a6a7a8a9aaabd98bc94c07a025b303ab1f6ceac211a00273bb1d520c17a768ef4556e8b6c0aa5f0e2a609e39e362f3ced47c9d7598817459a9b2ad156f821ad895091df012acebb8aa8769c5b1f1e7f0803cc24315a3",
+    "commit": "ERfCoG2LdAG4cARQnVtV-p0v8RKpvTTTefJfHA8L6M4",
     "signer": "w6e5vqp5frs44f7cckeozce46q"
   },
   "signSeed": "06500f28c90861a618b698fe13558d2064a6f287576808a903b04925bb6a8ffe",
   "signPublic": "amAXRnMkM_MA0yUV65HYqpVXejoFLN7oRPJ9OJ-n2jE",
-  "message": "7361676562727573682e6532652e766f6c756d652d6b65792e7075742e76310a7b226163636f756e74223a226c667766326f77726e776f726c657464366f6b76646937617769222c22636861696e5f67656e65726174696f6e223a226a4a63356a6162664959684b556f4a34737738345365616e31447366707336464339503457595768314855222c2265706f6368223a302c226b65795f6964223a226b31222c227369676e6572223a2277366535767170356672733434663763636b656f7a6365343671222c22766f6c756d65223a22766f6c5f3031323334353637383961626364656667686a6b222c2277726170706564223a226d6e7747544573364676474d5633452d675a7a6443483544664173454b6f5376716c4c376d755753727551227d",
-  "messageText": "sagebrush.e2e.volume-key.put.v1\n{\"account\":\"lfwf2owrnworletd6okvdi7awi\",\"chain_generation\":\"jJc5jabfIYhKUoJ4sw84Sean1Dsfps6FC9P4WYWh1HU\",\"epoch\":0,\"key_id\":\"k1\",\"signer\":\"w6e5vqp5frs44f7cckeozce46q\",\"volume\":\"vol_0123456789abcdefghjk\",\"wrapped\":\"mnwGTEs6FvGMV3E-gZzdCH5DfAsEKoSvqlL7muWSruQ\"}",
-  "sig": "68WhtUWSiYkZVrsYvu2WiDeC7m3jxunh-Ngrx3boZTp8mCKJvq-qSWv96ywQrQHRf1M_-NqkHJxSO4wAHENuBA"
+  "message": "7361676562727573682e6532652e766f6c756d652d6b65792e7075742e76310a7b226163636f756e74223a226c667766326f77726e776f726c657464366f6b76646937617769222c22636861696e5f67656e65726174696f6e223a226a4a63356a6162664959684b556f4a34737738345365616e31447366707336464339503457595768314855222c22636f6d6d6974223a22455266436f47324c64414734634152516e5674562d70307638524b707654545465664a664841384c364d34222c2265706f6368223a302c226b65795f6964223a226b31222c227369676e6572223a2277366535767170356672733434663763636b656f7a6365343671222c22766f6c756d65223a22766f6c5f3031323334353637383961626364656667686a6b222c2277726170706564223a226d6e7747544573364676474d5633452d675a7a6443483544664173454b6f5376716c4c376d755753727551227d",
+  "messageText": "sagebrush.e2e.volume-key.put.v1\n{\"account\":\"lfwf2owrnworletd6okvdi7awi\",\"chain_generation\":\"jJc5jabfIYhKUoJ4sw84Sean1Dsfps6FC9P4WYWh1HU\",\"commit\":\"ERfCoG2LdAG4cARQnVtV-p0v8RKpvTTTefJfHA8L6M4\",\"epoch\":0,\"key_id\":\"k1\",\"signer\":\"w6e5vqp5frs44f7cckeozce46q\",\"volume\":\"vol_0123456789abcdefghjk\",\"wrapped\":\"mnwGTEs6FvGMV3E-gZzdCH5DfAsEKoSvqlL7muWSruQ\"}",
+  "sig": "gYyiGCx1RHayTPFh01n5WwBrTRaHr_tHbzTpZ-bJY9HmgCbDMk7Jd6t6k19R14h5SEu_NHX7PYhXXzroniVYAA"
 }
