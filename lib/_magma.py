@@ -8529,9 +8529,13 @@ def _ffpoly_op(o, a, b, pos):
             # (a monomial c*x^k: c^e x^(k e), made directly)
             z = R.F.K(0)
             return _MFFPoly(R, R.P([z] * d + [f._c[-1] ** e]))
-        # (by squarings and products whose operands have at most d + 1
-        # coefficients: the engine's when that is within its length)
-        if not _ffp_engine(f, _sff._ENGINE_POLY_MUL_MAX, d + 1):
+        # (by squarings and products, Polynomial_ff.__pow__'s: the longest
+        # operand is the last square, f^(2^k) for 2^k the top bit of e, of
+        # deg f 2^k + 1 coefficients (the partial products are shorter): the
+        # engine's when that is within its length, so f^3 of degree 32769 is
+        # too, its operands f and f^2)
+        top = f.degree() * (1 << (e.bit_length() - 1)) + 1
+        if not _ffp_engine(f, _sff._ENGINE_POLY_MUL_MAX, top):
             _ffp_admit(d * d // 2, R, "a power", "^")
         return _MFFPoly(R, f ** e)
     f, g = R._lift(a), R._lift(b)

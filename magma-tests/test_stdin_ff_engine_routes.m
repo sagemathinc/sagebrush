@@ -23,3 +23,7 @@ K:=Kernel(D); Dimension(K);
 G:=GF(2^61-1); Q<y>:=PolynomialRing(G);
 u:=(y^1100+y+5)*(y^1100+7); Degree(u); Coefficient(u,1100);
 u div (y^1100+7) eq y^1100+y+5;
+// (a power whose longest operand, its last square, is within the engine's length: f^3 of degree 32769)
+P<x> := PolynomialRing(F);
+f := x^10923 + x + 1; g := f^3; Degree(g), Coefficient(g, 10925), Coefficient(g, 0);
+h := (x^8000 + 2)^4; Degree(h), Coefficient(h, 16000);
