@@ -260,8 +260,10 @@ export function trustBar({ session, store = null, drafts = null, clearLocal = ()
     if (reconnecting || gone || signedOut) return undefined;
     reconnecting = true;
     const gen = lapseGen;
-    // (at once, inside the click: reauth opens a popup, which a later call would have blocked)
-    const p = session.reauth();
+    // (at once, inside the click: reauth opens a popup, which a later call would have blocked; one that throws at
+    //  once (a popup blocked) is refused as one that rejects, so the bar says so and Reconnect works again, #5957)
+    let p;
+    try { p = session.reauth(); } catch (e) { p = Promise.reject(e); }
     status.textContent = "Reconnecting in a CoCalc window…";
     return Promise.resolve(p).then(
       () => { if (!gone && !signedOut && gen === lapseGen) { hideLapse(); status.textContent = ""; } },
