@@ -80,6 +80,9 @@ campaign: try {
   check(twoD.pixels.colors > 30 && twoD.pixels.blue > 10, "2D PNG contains actual plotted color pixels", twoD.pixels);
   if (twoD.png) writeFileSync(join(out, "scatter.png"), Buffer.from(twoD.png, "base64"));
   check(twoD.metadata?.example === "retained" && !!twoD.png, "static export keeps custom MIME metadata and adds PNG");
+  // (on screen only the live plot: the static copy, made for print and export, is hidden, including over the figure's
+  //  own img rule)
+  check(await b.eval('(() => { const r = sagebrush.notebook.root; const shown = (e) => !!e && getComputedStyle(e).display !== "none" && e.getBoundingClientRect().height > 0; return shown(r.querySelector(".sb-plotly-live")) && !shown(r.querySelector(".sb-plotly-static")) && !!r.querySelector(".sb-plotly-static")?.src; })()'), "on screen the figure is shown once: its static copy hidden");
   await sleep(5000);
   const first = server.requests.slice(before);
   check(first.filter((r) => PLOTLY_REQUEST.test(r.path) && r.status === 200).length === 1, "first Plotly use fetches exactly one lazy entry");
