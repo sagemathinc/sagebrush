@@ -1428,9 +1428,37 @@ exc("SystemExit", BaseException, (c) => {
 exc("KeyboardInterrupt", BaseException);
 exc("GeneratorExit", BaseException);
 exc("StopIteration", Exception, (c) => {
+  // (its value a field of the exception, as CPython's member descriptor: never an entry of the instance's __dict__,
+  // so `yield from` reads the stored value whatever the instance dict says)
   method(c, "__init__", (self: any, ...args: any[]) => {
     self.args = tuple(args);
-    self.value = args.length ? args[0] : null;
+    self.$value = args.length ? args[0] : null;
+    return null;
+  });
+  // (deleting it sets it to None, as CPython's T_OBJECT member does)
+  getset(c, "value", (o: any) => o.$value ?? null, (o: any, v: any) => void (o.$value = v), (o: any) => void (o.$value = null));
+  // (reduced as BaseException.__reduce__ reduces it: its type and args, then its instance dict when it has entries
+  // other than args; a copy or an unpickled one rebuilt by __init__, which sets its value from args, as CPython's)
+  method(c, "__reduce__", (self: any) => {
+    const state = new PyDict();
+    for (const [k, v] of instanceDict(self).$m) if (dictKeyOf(instanceDict(self), k) !== "args") dictSet(state, dictKeyOf(instanceDict(self), k), v);
+    return state.$m.size === 0 ? tuple([typeOf(self), self.args]) : tuple([typeOf(self), self.args, state]);
+  });
+  // (the state restored as BaseException.__setstate__ restores it: each entry set as an attribute, so a "value" entry
+  // reaches the value field through its descriptor, as CPython's; None nothing; anything else refused)
+  method(c, "__setstate__", (self: any, state: any) => {
+    if (state === null) return null;
+    if (!(state instanceof PyDict)) raise(T.TypeError, "state is not a dictionary");
+    for (const [k, v] of [...state.$m]) {
+      // (the key as an exact str, as PyObject_SetAttr takes a str subclass's value; any other is its TypeError)
+      const key = dictKeyOf(state, k);
+      const name = typeof key === "string" ? key : key instanceof StrLayout ? (key.$v as string) : raise(T.TypeError, `attribute name must be string, not '${typeName(key)}'`);
+      // (a class's own __setattr__ given the key itself, a str subclass's instance too, as PyObject_SetAttr passes it;
+      // the built-in store by its exact str)
+      const own = lookupType(typeOf(self), "__setattr__");
+      if (own !== undefined && own !== lookupType(T.BaseException, "__setattr__") && own !== lookupType(object, "__setattr__")) O.lookupSpecial(self, "__setattr__")(self, key, v);
+      else setattr(self, name, v);
+    }
     return null;
   });
 });
@@ -3229,7 +3257,7 @@ const seqOps = (cls: PyType, isTuple: boolean) => {
   method(cls, "__len__", (a: any[]) => a.length);
   method(cls, "__getitem__", (a: any[], k: any) => O.arrGet(a, k));
   method(cls, "__contains__", (a: any[], x: any) => O.arrContains(a, x));
-  method(cls, "__iter__", (a: any[]) => new O.ListIter(a));
+  method(cls, "__iter__", (a: any[]) => ((a as any).$t === true ? new O.TupleIter(a) : new O.ListIter(a)));
   method(cls, "__repr__", (a: any[]) => seqRepr(a));
   method(cls, "__mul__", (a: any[], n: any) => O.repeatArray(a, O.ssizeCount(n)));
   method(cls, "__rmul__", (a: any[], n: any) => O.repeatArray(a, O.ssizeCount(n)));
@@ -4204,6 +4232,7 @@ function iteratorType(name: string, jsClass: any, call?: (...a: any[]) => any): 
   return iteratorClass;
 }
 iteratorType("list_iterator", O.ListIter);
+iteratorType("tuple_iterator", O.TupleIter);
 // (a range too long for doubles iterates as a range_iterator while it fits in a C long, as CPython's)
 bindClass(BigRangeIter, iteratorType("range_iterator", O.RangeIter));
 iteratorType("longrange_iterator", LongRangeIter);
