@@ -2234,6 +2234,23 @@ function cdiv32(a: number, b: number, c: number, d: number): [number, number] {
 }
 const cmul32 = (ar: number, ai: number, br: number, bi: number): [number, number] =>
   [f32(f32(ar * br) - f32(ai * bi)), f32(f32(ar * bi) + f32(ai * br))];
+// x + y rounded once to float, for x the exact product of two floats (48 bits, exact in double) and y a float: the
+// sum in double (s + e exactly, TwoSum) is rounded to float correctly where s lies exactly halfway between two
+// floats and e, the part a double could not hold, decides the side (elsewhere rounding s is rounding s + e)
+function fusedSum32(x: number, y: number): number {
+  const [s, e] = twoSum(x, y);
+  const fs = f32(s);
+  if (e === 0 || !Number.isFinite(s) || fs === s) return fs;
+  const r = s - fs, g = fs + 2 * r;
+  if (f32(g) !== g) return fs;
+  return (e > 0) === (r > 0) ? g : fs;
+}
+// complex64 products as NumPy 2.5.1's multiply loop computes them on x86-64 with FMA (its ufunc, np.multiply of two
+// scalars included; the operator is cmul32): each part one fused multiply-add of the first product onto the second,
+// rounded to float, re = fma(ar, br, -(ai bi)), im = fma(ar, bi, ai br). Bit for bit NumPy's on 200,000 random
+// products with parts from 1e-25 to 1e25; np.multiply(np.complex64(1e20+1e20j), same) is -inf+inf j (1e40 - inf).
+const cmulFused32 = (ar: number, ai: number, br: number, bi: number): [number, number] =>
+  [fusedSum32(ar * br, -f32(ai * bi)), fusedSum32(ar * bi, f32(ai * br))];
 // a ** b as NumPy's npy_cpow (npymath/npy_math_complex.c.src): 0 ** b is 0
 // for b with a positive real part, else NaN; an integer exponent below 100
 // in magnitude by its unrolled 1, 2 and 3 (which keep infinities and signed
@@ -2303,14 +2320,30 @@ function cpowGeneral(a: number, b: number, c: number, d: number, single: boolean
   const [ph, pl] = twoProd(c, lr), [qh, ql] = twoProd(d, li), [uh, ul] = twoProd(c, li), [vh, vl] = twoProd(d, lr);
   const [xh, xe] = twoSum(ph, -qh), [yh, ye] = twoSum(uh, vh);
   const xl = xe + (pl - ql), yl = ye + (ul + vl);
-  if (!(xh > (single ? -110 : -708) && xh < (single ? 95 : 709) && Math.abs(yh) < 2 ** 40)) return cpowFirst(a, b, c, d, single);
-  const e = glibcExp(xh), co = FD.cos(yh), si = FD.sin(yh);
+  if (!(xh > (single ? -110 : -760) && xh < (single ? 95 : 760) && Math.abs(yh) < 2 ** 40)) return cpowFirst(a, b, c, d, single);
+  // (complex128 past e^+-700: e^x = 2^k e^t, t = x - k log 2 in [-0.35, 0.35], k log 2 subtracted in two pieces
+  // (k LN2_HI exact, its rounding error kept by TwoSum and moved to xl), and the result scaled by 2^k last, in two
+  // exact factors, so that neither e^x's overflow nor its underflow is an intermediate one: |z| near the largest
+  // double has log|z| up to 710.1, and (1.7e308+1.7e308j) ** (1+1j) is about 7.2e307+8.3e307j)
+  let k = 0, t = xh, tl = xl;
+  if (xh > 700 || xh < -700) {
+    k = Math.round(xh / Math.LN2);
+    const [th, te] = twoSum(xh, -k * LN2_HI);
+    t = th;
+    tl = xl + (te - k * LN2_LO);
+  }
+  const e = glibcExp(t), co = FD.cos(yh), si = FD.sin(yh);
   // (complex128: a part whose error bound in ulps, |w| |log z| / |cos y| or / |sin y|, passes 2^14 is recomputed
   // from log z in double-double; 2^14, not lower, keeps the cost within 1.3x the plain formula's on bench/cpow)
   if (!single && (Math.abs(c) + Math.abs(d)) * (Math.abs(lr) + Math.abs(li)) > 2 ** 14 * Math.min(Math.abs(co), Math.abs(si))) {
     return cpowAccurate(a, b, c, d);
   }
-  let re = e * (co + (xl * co - yl * si)), im = e * (si + (xl * si + yl * co));
+  let re = e * (co + (tl * co - yl * si)), im = e * (si + (tl * si + yl * co));
+  if (k !== 0) {
+    const s1 = 2 ** (k - (k >> 1)), s2 = 2 ** (k >> 1);
+    re = re * s1 * s2;
+    im = im * s1 * s2;
+  }
   if (single) {
     re = f32(re);
     im = f32(im);
@@ -2353,7 +2386,10 @@ function cpowFirst(a: number, b: number, c: number, d: number, single: boolean):
   let lr = isInf(a) || isInf(b) ? Infinity : NaN;
   if (Number.isFinite(a) && Number.isFinite(b)) {
     const s = a * a + b * b;
-    lr = single || (s >= 0.5 && s <= 2) ? clogRealPart(a, b, single) : glibcLog(CR.hypot(a, b));
+    const h = single || (s >= 0.5 && s <= 2) ? 0 : CR.hypot(a, b);
+    // (complex128: hypot overflows past the largest double, |z| up to its sqrt(2) times, and is subnormal, so
+    // short of precision, below 2^-1022; clogRealPart scales the parts instead)
+    lr = h === 0 || h === Infinity || h < 2 ** -1022 ? clogRealPart(a, b, single) : glibcLog(h);
   }
   const [pr, pi] = cmulAnnexG(c, d, r(lr), r(CR.atan2(b, a)), r);
   if (!Number.isFinite(pr) || !Number.isFinite(pi)) {
@@ -2876,10 +2912,13 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   const contigOut = res.isC() && oo === 0;
   if (ct.cplx) {
     // (complex64 division as NumPy's CFLOAT divide loop, in float32, each operand cast to complex64 first; its
-    // products are SIMD loops, fused or not by the machine, and keep the double formula rounded once)
-    // (and its powers' exponents classified in float, as cpowf computes them, cpow's single)
+    // products as its multiply loop's, fused (cmulFused32))
+    // (and its powers as its scalar math's, C32's: an integer exponent's products and quotient each operation in
+    // float, the rest cpow's single; NumPy 2.5.1's complex64 power loop and scalar power agreed bit for bit on 20,000
+    // bases with |z| from 1e-41 to 1e30 and eleven integer exponents; 1e-40 to the power -1 is inf+nanj in both)
     const fc = ct === D.complex64 && op === "true_divide" ? (p: number, q: number, u: number, v: number) => cdiv32(f32(p), f32(q), f32(u), f32(v))
-      : ct === D.complex64 && op === "power" ? (p: number, q: number, u: number, v: number) => cpow(f32(p), f32(q), f32(u), f32(v), cmul, cdiv, true)
+      : ct === D.complex64 && op === "multiply" ? (p: number, q: number, u: number, v: number) => cmulFused32(f32(p), f32(q), f32(u), f32(v))
+      : ct === D.complex64 && op === "power" ? (p: number, q: number, u: number, v: number) => C32.power(f32(p), f32(q), f32(u), f32(v))
       : spec.c;
     if (!fc) return raise(T.TypeError, `ufunc '${op}' not supported for complex input`);
     const ac = a.dt.cplx, bc = b.dt.cplx;
@@ -7690,9 +7729,10 @@ newBuiltinModule("_numpy", (m) => {
       }
     }
     // (two scalars whose loop is complex64: NumPy's scalar math, in float32, each operand cast to complex64 first.
-    // Its product is the operator's alone: np.multiply of two scalars runs the array loop, the double formula
-    // rounded once, np.multiply(np.complex64(1e19+1e19j), np.complex64(2-3j)).imag -9.999999980506448e18 where
-    // the operator's is -9.99999888099482e18; its quotient and powers are the same kernel either way)
+    // Its product is the operator's alone: np.multiply of two scalars runs the array loop, its parts fused
+    // multiply-adds (cmulFused32), np.multiply(np.complex64(1e19+1e19j), np.complex64(2-3j)).imag
+    // -9.999999980506448e18 where the operator's is -9.99999888099482e18; its quotient and powers are the same
+    // kernel either way)
     const k32 = op === "multiply" && !operator ? undefined : C32[op];
     if (k32 !== undefined && !isArrayLike(x) && !isArrayLike(y)) {
       const A = operand(x), B = operand(y);

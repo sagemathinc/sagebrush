@@ -543,14 +543,27 @@ class complex64(complex, complexfloating):
     __slots__ = ()
     __hash__ = complex.__hash__
 
-    def __new__(cls, real=0, imag=_NO_IMAG):
+    def __new__(cls, *args, **kw):
         # (each part rounded to float32, as NumPy's complex64 holds it: np.complex64(1.7) is 1.7000000476837158.
-        # An imag given, None too, makes two parts, which NumPy refuses for None: np.complex64(2, None) raises)
-        if imag is _NO_IMAG and (isinstance(real, (list, tuple)) or (isinstance(real, ndarray) and real.ndim)):
-            return asarray(real, complex64)
-        if imag is not _NO_IMAG and (real is None or imag is None):
-            raise TypeError("Could not convert arguments into a complex scalar. '%r' given." % ((real, imag),))
-        z = complex(real) if imag is _NO_IMAG else complex(real, imag)
+        # Positional only, as NumPy 2.5.1's: np.complex64(real=1) raises TypeError. One argument: a list or tuple
+        # (its strings and bytes parsed as complex numbers) or an array of dimension 1 or more is an array; None is nan+nanj; bytes are
+        # parsed as a str is. Two: _c64_parts)
+        if kw:
+            raise TypeError("this function got an unexpected keyword argument '%s'" % next(iter(kw)))
+        if len(args) > 2:
+            raise TypeError("function takes at most 2 arguments (%d given)" % len(args))
+        real = args[0] if args else 0
+        imag = args[1] if len(args) == 2 else _NO_IMAG
+        if imag is _NO_IMAG:
+            if isinstance(real, (list, tuple)):
+                return asarray(_c64_texts(real), complex64)
+            if isinstance(real, ndarray) and real.ndim:
+                return asarray(real, complex64)
+            if real is None:
+                return complex.__new__(cls, _math.nan, _math.nan)
+            z = complex(real.decode("ascii") if isinstance(real, bytes) else real)
+        else:
+            z = _c64_parts(real, imag)
         return complex.__new__(cls, _np.fround(z.real), _np.fround(z.imag))
 
     def __float__(self):
@@ -566,6 +579,49 @@ class complex64(complex, complexfloating):
 
     def __str__(self):
         return _c64_text(self)
+
+
+def _c64_texts(v):
+    # (a nested list or tuple with its str and bytes items as Python complex numbers, as NumPy parses them for a
+    # complex64 array: np.complex64([b"1", b"2j"]) is [1+0j, 2j])
+    if isinstance(v, (list, tuple)):
+        return [_c64_texts(x) for x in v]
+    if isinstance(v, bytes):
+        return complex(v.decode("ascii"))
+    return complex(v) if isinstance(v, str) else v
+
+
+def _c64_parts(real, imag):
+    # np.complex64(real, imag) as NumPy 2.5.1 behaves: real + imag*1j, where real may be a NumPy complex (a
+    # complex64 scalar, a 0-d array) and keeps its imaginary part, and a NumPy complex imag gives its real part with
+    # a ComplexWarning (np.complex64(1, np.complex64(2j)) is 1+0j); None, a str, bytes, a Python complex (a complex128
+    # too) or an object with no __float__ in either place raise TypeError
+    def bad():
+        raise TypeError("Could not convert arguments into a complex scalar. '%r' given." % ((real, imag),))
+
+    def part(v, keep_imag):
+        if isinstance(v, ndarray) and v.ndim == 0:
+            if v.dtype.kind == "c":
+                if not keep_imag:
+                    raise TypeError("float() argument must be a string or a real number, not 'complex'")
+                return complex(v[()])
+            v = v[()]
+        if isinstance(v, complex64):
+            if keep_imag:
+                return complex(v)
+            import warnings
+            warnings.warn("Casting complex values to real discards the imaginary part", exceptions.ComplexWarning, stacklevel=4)
+            return complex(v).real
+        if v is None or isinstance(v, (str, bytes, complex)):
+            bad()
+        try:
+            return float(v)
+        except TypeError:
+            bad()
+
+    re = part(real, True)
+    im = part(imag, False)
+    return complex(re.real, re.imag + im) if isinstance(re, complex) else complex(re, im)
 
 
 def _c64_part(v, sign):
