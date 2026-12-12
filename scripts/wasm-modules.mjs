@@ -36,7 +36,7 @@ const sidecarPath = (name, root) => join(root, "wasm", `${name}.local.json`);
 // build scripts, and what cargo reads above engine/: the repository root's .cargo/ (config.toml, or the legacy
 // config; cargo merges every parent directory's) and a root Cargo.toml and Cargo.lock (cargo looks upward for a
 // workspace).  Paths absent today count as absent ("-"), so adding one changes the source.  scripts/engine-cache.mjs
-// keys its builds by the same paths.
+// keys its builds by the same paths.  SOURCE_EXCLUDED takes out what's under engine/ but no module is built from.
 export const SOURCE_PATHS = [
   "engine", // (with its rust-toolchain.toml)
   ".cargo",
@@ -49,16 +49,47 @@ export const SOURCE_PATHS = [
   "scripts/build-skltree.mjs",
   "scripts/install-engine-wasm.mjs",
 ];
+// What's under SOURCE_PATHS but goes into no module: engine/py is sagebrush-py (a PyO3 cdylib, the native Python
+// module), the pure-Python package beside it and its tests, and no module's crate depends on it, so a change there
+// (a _sagelib edit) doesn't make the pins pending.  Its Cargo.toml stays in the source: a workspace member's manifest
+// can change how Cargo.lock resolves.  scripts/test-wasm-source-excluded.mjs holds this to the truth on every pull
+// request: it fails, naming the crate and file, when any module's crate depends on, includes or reads an excluded path.
+// (each path one level below a SOURCE_PATHS entry; `keep`: the files directly in it that stay in the source)
+export const SOURCE_EXCLUDED = [{ path: "engine/py", keep: ["Cargo.toml"] }];
 const gitOut = (root, args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "pipe"] });
 // The object id of each source path at `rev` ("-" when absent), in SOURCE_PATHS order.
+// A path with an exclusion under it reads as its entries' listing without the excluded one, plus the kept files' ids.
+const objectId = (root, rev, p) => {
+  try {
+    return gitOut(root, ["rev-parse", "--verify", "--quiet", `${rev}:${p}`]).trim();
+  } catch {
+    return "-";
+  }
+};
 export function sourceIds(root, rev) {
   return SOURCE_PATHS.map((p) => {
-    try {
-      return gitOut(root, ["rev-parse", "--verify", "--quiet", `${rev}:${p}`]).trim();
-    } catch {
-      return "-";
-    }
+    const excluded = SOURCE_EXCLUDED.filter((x) => dirname(x.path) === p);
+    if (!excluded.length) return objectId(root, rev, p);
+    const tree = objectId(root, rev, p);
+    if (tree === "-") return "-";
+    const drop = new Set(excluded.map((x) => x.path));
+    const lines = gitOut(root, ["ls-tree", "--full-name", rev, `${p}/`]).split("\n").filter((l) => l && !drop.has(l.split("\t")[1]));
+    for (const x of excluded) for (const k of x.keep) lines.push(`kept ${x.path}/${k} ${objectId(root, rev, `${x.path}/${k}`)}`);
+    return "less-excluded:" + createHash("sha256").update(lines.join("\n")).digest("hex");
   });
+}
+// The pathspecs of the source in the working tree (engine-cache.mjs's uncommitted changes): SOURCE_PATHS, less each
+// excluded path's entries at HEAD other than its kept files.  (An entry new there since HEAD stays in: a spare rebuild.)
+export function sourcePathspecs(root = ROOT) {
+  const out = [...SOURCE_PATHS];
+  for (const x of SOURCE_EXCLUDED) {
+    let names = [];
+    try {
+      names = gitOut(root, ["ls-tree", "--name-only", "--full-name", "HEAD", `${x.path}/`]).split("\n").filter(Boolean);
+    } catch {}
+    for (const n of names) if (!x.keep.includes(n.slice(x.path.length + 1))) out.push(`:(exclude,literal)${n}`);
+  }
+  return out;
 }
 // The committed source at `rev`, as pins.json records it: the sha256 of its paths' object ids.  null when `root` is
 // no git checkout or `rev` no commit there (the source is then unknown, and no pin is its build).
@@ -68,7 +99,7 @@ export function sourceOf(root = ROOT, rev = "HEAD") {
   } catch {
     return null;
   }
-  const h = createHash("sha256").update("wasm-source v1\n");
+  const h = createHash("sha256").update("wasm-source v2\n");
   sourceIds(root, rev).forEach((id, i) => h.update(`${SOURCE_PATHS[i]} ${id}\n`));
   return h.digest("hex");
 }
