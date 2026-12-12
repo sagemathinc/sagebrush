@@ -12,7 +12,7 @@ Nothing here catches Stop (KeyboardInterrupt) or any exception it doesn't
 name (design §8.1).
 """
 
-from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, Sym, RVector, chr_, has_class, lgl, sym
+from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, Sym, RVector, SpecialFrame, chr_, has_class, lgl, sym
 
 NESTED_TOO_DEEPLY = "evaluation nested too deeply: infinite recursion / options(expressions=)?"
 LOOP_FRAMES = ("for_body", "while_body", "while_condition", "repeat_body")
@@ -41,15 +41,19 @@ _T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
 # (array() and matrix() force data first, then their other formals in order, whatever order the call names them:
 # x <- 1; array(dim = {x <- 2; 2}, data = x) is 1 1)
 FORMAL_ORDER = {"outer", "%o%", "array", "matrix"} | _T_F_DISTRIBUTIONS
-EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require"} | _T_F_DISTRIBUTIONS
+# (help, ?, example, demo, help.start, help.search: soft refusals, helpstub.py; each reads its arguments unevaluated and
+# takes an empty one, help(, package = "stats") or help(mean, ), as R 4.5.3 does, and the session goes on. `??` is
+# not one: R has no function of that name, ??x is ? of ?x)
+HELP_FORMS = {"help", "?", "example", "demo", "help.start", "help.search"}
+EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require"} | _T_F_DISTRIBUTIONS | HELP_FORMS
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)
-CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply"}
-LAZY_DOTS = {"outer", "rm", "with", "det", "aggregate"} | CALLBACK_DOTS
+CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply", "assign", "get", "get0", "exists", "ls"}
+LAZY_DOTS = {"outer", "rm", "with", "det", "aggregate", "plot"} | CALLBACK_DOTS
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
-UNEVALUATED = {"library", "require", "suppressPackageStartupMessages"}
+UNEVALUATED = {"library", "require", "suppressPackageStartupMessages", "data", "local", "delayedAssign"} | HELP_FORMS
 UNFORCED = object()
 EMPTY_DOT = object()
 
@@ -67,6 +71,26 @@ class _Frame:
         self.closure = closure
         self.call = call
         self.via_recall = via_recall
+
+
+class EnvFrame:
+    """An environment new.env(), local(), list2env() or as.environment() made (envs.py), in _Frame's shape: its
+    bindings and parent (a frame, None for the global environment, or a SpecialFrame).  size is R's hash table
+    size, None for an environment that isn't hashed; removed, whether rm() has taken a binding out (which the order
+    of a hashed one's names then depends on)."""
+    __slots__ = ("parent", "bindings", "missing", "dots", "exits", "closure", "call", "via_recall", "size", "removed")
+
+    def __init__(self, parent, size):
+        self.parent = parent
+        self.bindings = {}
+        self.missing = set()
+        self.dots = None
+        self.exits = []
+        self.closure = None
+        self.call = None
+        self.via_recall = False
+        self.size = size
+        self.removed = False
 
 
 class _Promise:
@@ -96,11 +120,12 @@ class _Literal:
 
 
 class _InEnvironment:
-    __slots__ = ("expr", "frame")
+    __slots__ = ("expr", "frame", "returns")
 
-    def __init__(self, expr, frame):
+    def __init__(self, expr, frame, returns=False):
         self.expr = expr
         self.frame = frame
+        self.returns = returns
 
 
 class _ErrorCondition:
@@ -129,8 +154,16 @@ class Callback:
                              for tag, value in args])
 
     @staticmethod
-    def in_environment(expr, env):
-        return _InEnvironment(expr, env.frame)
+    def in_environment(expr, env, returns=False):
+        """expr evaluated in env.  With returns, a return() evaluated in env itself ends it with its value, as R's
+        eval() and local() catch one (R 4.5.3: local({return(2); 3}) is 2)."""
+        f = env.frame
+        while f is not None:
+            if isinstance(f, SpecialFrame):
+                # (Rill's lookup ends at the global environment and what is attached to it)
+                raise NotSupported("evaluating in an environment whose parents end at base or the empty environment")
+            f = f.parent
+        return _InEnvironment(expr, env.frame, returns)
 
 
 class LazyArg:
@@ -322,9 +355,11 @@ class Session:
             return RBuiltin(name)
         if name in DATASETS:
             # #2516 registers data.frame when its representation is available.
-            if name in FRAME_DATASETS and "data.frame" in self.builtins:
-                from . import datasets, frames
-                return datasets.make_dataset(name, frames.make_df, frames._auto_rows)
+            if "data.frame" in self.builtins:
+                from . import datasets
+                v = datasets.value(name)
+                if v is not None:
+                    return v
             raise NotSupported("dataset '%s'" % name)
         raise RError("object '%s' not found" % name + _later(name))
 
@@ -384,7 +419,8 @@ class Session:
                         elif isinstance(e, _Literal):
                             val, self.visible, mode = e.value, True, "return"
                         elif isinstance(e, _InEnvironment):
-                            konts.append(("environment", self.frame, self.scopes, self.data_columns))
+                            konts.append(("environment", self.frame, self.scopes, self.data_columns,
+                                          e.frame if e.returns else UNFORCED))
                             self.scopes, self.data_columns = [], None
                             self.frame, expr = e.frame, e.expr
                         elif isinstance(e, Lang):
@@ -405,7 +441,7 @@ class Session:
                         _, promise, self.frame = k
                         promise.value, promise.forcing = val, False
                     elif kind == "environment":
-                        self.frame, self.scopes, self.data_columns = k[1:]
+                        self.frame, self.scopes, self.data_columns = k[1:4]
                     elif kind == "closure":
                         _, frame, caller = k
                         exits, frame.exits = iter(frame.exits), []
@@ -545,7 +581,8 @@ class Session:
                 except _ReturnJump as jump:
                     for i in range(len(konts) - 1, -1, -1):
                         k = konts[i]
-                        if k[0] in ("closure", "closure_exit") and k[1] is jump.frame:
+                        if (k[0] in ("closure", "closure_exit") and k[1] is jump.frame
+                                or k[0] == "environment" and k[4] is jump.frame):
                             mode, expr, val = self._transfer(jump, i, None, konts)
                             break
                     else:
@@ -722,11 +759,22 @@ class Session:
             konts.append(("error_handler", vals["expr"]))
             return "eval", vals["error"], None
         if name == "Recall":
+            if isinstance(self.frame, EnvFrame):
+                # (local()'s environment: R's error at top level, R 4.5.3, under Recall on the "Calls:" line; inside
+                # a function, R's Recall finds that function, which Rill doesn't)
+                if any(k[0] in ("closure", "closure_exit") for konts_ in self.stacks for k in konts_):
+                    raise NotSupported("Recall() in local() inside a function")
+                err = RError("'Recall' called from outside a closure", call)
+                err.frames = ["Recall"]
+                raise err
             if self.frame is None:
                 raise RError("'Recall' called from outside a closure", call)
             frame = self.frame
             return self._enter_closure(frame.closure, frame.call, konts, recall=call)
         if name == "on.exit":
+            if isinstance(self.frame, EnvFrame):
+                # (R runs it when local()'s eval() ends; Rill keeps exit expressions for functions only)
+                raise NotSupported("on.exit() in local()")
             return self._resume(Callback(self._on_exit(call), preserve_visibility=True), None, konts)
         args = call.args
         if len(args) != 1:
@@ -823,7 +871,7 @@ class Session:
             _, promise, self.frame = k
             promise.forcing, promise.interrupted = False, True
         elif k[0] == "environment":
-            self.frame, self.scopes, self.data_columns = k[1:]
+            self.frame, self.scopes, self.data_columns = k[1:4]
         elif k[0] == "callback":
             k[1].steps.close()
         self.depth -= 1

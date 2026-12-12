@@ -105,6 +105,117 @@ LONG_ONLY = {
 LONG = False
 # (what a fresh checkout doesn't have and the jobs build: removed before each job, as on CI)
 GENERATED = ["build/cli", "web/dist", "engine/py/dist"]
+# (CI_LOCAL_CLEAN_IGNORED=1, set by a scheduler that reuses one checkout (ci/pretest's worker): before each job every
+#  git-ignored path is removed as well, except what a runner's setup or the scheduler provides (KEEP_IGNORED: installed
+#  packages, wasm/'s ignored contents (the engine modules the scheduler laid there and what goes with them, which
+#  the engine restore at the end owns), cargo's target cache), so no job sees an earlier job's or the image bake's
+#  build output, which a fresh runner never has (#7922: a census of callers in web/ counted copies in web/dist-cocalc/).
+#  --list-clean prints what would be removed and removes nothing)
+KEEP_IGNORED = re.compile(r"(?:^|/)node_modules(?:/|\Z)|^wasm/.|^engine/target(?:/|\Z)", re.S)
+# (paths are git's own, never pathspecs: a directory named :cache or :(cache) is a name; and every path is matched whole
+#  (\Z, re.S), so a name with a newline in it is judged as itself: Codex on #7931)
+
+
+def _git(*args, data=None):
+    r = subprocess.run(["git", "--literal-pathspecs", *args], cwd=ROOT, input=data, capture_output=True)
+    return r
+
+
+def _ignored(paths):
+    """The subset of paths (relative, a directory with its trailing /) that git ignores. Raises if git can't say."""
+    if not paths:
+        return set()
+    # (check-ignore takes no --literal-pathspecs: each path is asked as ./path, which git never reads as pathspec magic,
+    #  and answered as asked)
+    r = subprocess.run(["git", "check-ignore", "--stdin", "-z"], cwd=ROOT, capture_output=True,
+                       input="\0".join("./" + p for p in paths).encode("utf-8", "surrogateescape") + b"\0")
+    if r.returncode not in (0, 1):
+        raise RuntimeError(f"git check-ignore exited {r.returncode}")
+    return {x[2:] for x in r.stdout.decode("utf-8", "surrogateescape").split("\0") if x.startswith("./")}
+
+
+def _nested_repo(full):
+    """Whether the directory full is another git repository's work tree (its own .git, a directory or a file)."""
+    return os.path.lexists(os.path.join(full, ".git"))
+
+
+def _holds_kept(rel):
+    """Whether anything under the directory rel (trailing /) is a kept path or another repository, which is never
+    removed (git clean -X keeps it too: Codex's final round on #7931) (symlinks not followed)."""
+    for dirpath, dirnames, filenames in os.walk(os.path.join(ROOT, rel.rstrip("/"))):
+        base = os.path.relpath(dirpath, ROOT)
+        if ".git" in dirnames or ".git" in filenames:
+            return True
+        for name in dirnames + filenames:
+            if KEEP_IGNORED.search(name if base == "." else f"{base}/{name}"):
+                return True
+    return False
+
+
+def ignored_to_clean():
+    """The git-ignored paths under ROOT not kept (KEEP_IGNORED), a directory once with its trailing /. git lists an
+    untracked directory whole even when only part of it is ignored, and an ignored directory may hold a kept path
+    (a node_modules inside an ignored cache/): such a directory is walked instead, and only what is ignored and not kept
+    is taken, so nothing that isn't ignored is removed and nothing kept is. Raises if git can't say."""
+    r = _git("ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
+    if r.returncode != 0:
+        raise RuntimeError(f"git ls-files exited {r.returncode}")
+    # (each with whether git already said it's ignored: everything inside an ignored directory is)
+    listed = [p for p in r.stdout.decode("utf-8", "surrogateescape").split("\0") if p]
+    todo = [(p, None) for p in listed]
+    out = []
+    while todo:
+        p, ign = todo.pop()
+        if KEEP_IGNORED.search(p):
+            continue
+        full = os.path.join(ROOT, p.rstrip("/"))
+        isdir = p.endswith("/") and os.path.isdir(full) and not os.path.islink(full)
+        # (another repository inside this one, ignored or not: left whole, its own commits and all)
+        if isdir and _nested_repo(full):
+            continue
+        if ign is None:
+            ign = p in _ignored([p])
+        if isdir and (not ign or _holds_kept(p)):
+            kids = []
+            for e in sorted(os.listdir(full)):
+                q = os.path.join(full, e)
+                kids.append(p + e + ("/" if os.path.isdir(q) and not os.path.islink(q) else ""))
+            hits = set(kids) if ign else _ignored(kids)
+            for q in kids:
+                # (an ignored entry is taken or walked; a directory that isn't is walked for what in it is)
+                if q in hits:
+                    todo.append((q, True))
+                elif q.endswith("/"):
+                    todo.append((q, False))
+        elif ign:
+            out.append(p)
+    # (once each, and nothing inside a directory that is itself removed)
+    out = sorted(set(out))
+    return [p for p in out if not any(d.endswith("/") and d != p and p.startswith(d) for d in out)]
+
+
+def clean_ignored():
+    """Removes ignored_to_clean()'s paths: a file or a symlink is unlinked (never followed), a directory removed whole.
+    Each is checked gone afterwards; one that couldn't be removed raises, so no job runs beside stale output (Codex on
+    #7931: a read-only directory)."""
+    root = os.path.realpath(ROOT)
+    for p in ignored_to_clean():
+        full = os.path.join(root, p.rstrip("/"))
+        if os.path.commonpath([root, os.path.realpath(os.path.dirname(full))]) != root:
+            continue
+        try:
+            if os.path.islink(full) or not os.path.isdir(full):
+                os.unlink(full)
+            else:
+                shutil.rmtree(full)
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            raise RuntimeError(f"ci-local: couldn't remove the ignored {p!r} before the job: {e.strerror}") from None
+        if os.path.lexists(full):
+            raise RuntimeError(f"ci-local: the ignored {p!r} is still there after its removal")
+
+
 # (GitHub-only contexts: empty in an env value here, as on a run with no such event)
 CI_CONTEXT = re.compile(r"^(vars\.|github\.event\.|github\.token$|needs\.)")
 # (engine jobs last: engine-wasm rebuilds the engine, and the jobs after it test that fresh engine)
@@ -816,6 +927,8 @@ def run_job(name, job, combo, args, state, index=0, total=1):
     if not args.dry_run:
         for d in GENERATED:
             shutil.rmtree(os.path.join(ROOT, d), ignore_errors=True)
+        if os.environ.get("CI_LOCAL_CLEAN_IGNORED") == "1":
+            clean_ignored()
     temp = tempfile.mkdtemp(prefix=f"ci-local-{name}-")
     if name == "engine-wasm":
         state["engine_ran"] = True
@@ -826,6 +939,9 @@ def run_job(name, job, combo, args, state, index=0, total=1):
         open(p, "w").close()
     ctx = {"matrix": combo, "temp": temp, "sha": state["sha"], "steps": {}, "job_index": index, "job_total": total}
     env = dict(os.environ)
+    # (the scheduler's request is for this run, not for a ci-local a step runs (checks runs test-ci-local-json.mjs:
+    #  Codex on #7931))
+    env.pop("CI_LOCAL_CLEAN_IGNORED", None)
     # (as a runner gives every job: its env and output files, a step summary file, the workspace, and the event)
     env.update({"RUNNER_TEMP": temp, "GITHUB_ENV": genv, "GITHUB_OUTPUT": gout, "GITHUB_STEP_SUMMARY": gsum, "GITHUB_WORKSPACE": ROOT, "GITHUB_REPOSITORY": "sagemathinc/sagebrush",
                 "GITHUB_SHA": state["sha"], "GITHUB_EVENT_NAME": "local", "CI": "true"})
@@ -1005,7 +1121,13 @@ def main():
     ap.add_argument("--keep-going", action="store_true")
     ap.add_argument("--list-json", action="store_true", help="the plan as JSON on stdout: {jobs: [{name, runs, timeout_minutes}], skipped: [{name, why}], units: true}")
     ap.add_argument("--report-json", metavar="PATH", help="also write the report as JSON to PATH (ci/pretest reads it)")
+    ap.add_argument("--list-clean", action="store_true", help="print the git-ignored paths CI_LOCAL_CLEAN_IGNORED=1 would remove before each job, remove nothing")
     args = ap.parse_args()
+    if args.list_clean:
+        # (one JSON string a line: a name with a newline in it is still one line)
+        for p in ignored_to_clean():
+            print(json.dumps(p))
+        return
     global LONG
     LONG = args.long
     wf = load()
@@ -1117,6 +1239,22 @@ def main():
                     print(f"::ci-local-job:: start {n} {index}", flush=True)
                 ok, secs, notes = run_job(n, jobs[n], combo, args, state, index, len(combos))
                 if markers:
+                    # (a failed run names its failing step inside its own markers, so a scheduler keeping the run's last
+                    #  lines has it even when that step's output ended long before (ci/pretest's tails: web-runner on
+                    #  run 2626-mxgnwlw9 showed only a passing step); the report after the last job is never kept)
+                    # (on a line of its own, even after output with no newline; the label's first line only, so a block
+                    #  label can't push it out of the tail; marker text in a label defused, so the tail's reader doesn't cut
+                    #  the line there; and no "<job>:" before it, which a job named like a key (cache-key) would have
+                    #  redacted: Codex on #7925)
+                    step = next((x for x in reversed(notes) if str(x).startswith("FAILED")), None) if not ok else None
+                    if step:
+                        # (not cut: a cut label could end inside a URL's userinfo, which redaction then misses; the
+                        #  tail's own bound applies to the whole line; a label whose first line is blank gives its first
+                        #  line that isn't: Codex's final round on #7925)
+                        ls = str(step).splitlines() or [""]
+                        first = ls[0] if ls[0].rstrip()[-1:] != ":" else ls[0].rstrip() + " " + next((x.strip() for x in ls[1:] if x.strip()), "")
+                        first = first.replace("::ci-local-job::", "ci-local-job")
+                        print(f"\nci-local: job {n} {first}", flush=True)
                     print(f"::ci-local-job:: end {n} {index} {'ok' if ok else 'fail'}", flush=True)
                 report.append((n, combo, ok, secs, notes, index))
                 if not ok:

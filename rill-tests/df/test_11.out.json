@@ -359,6 +359,30 @@
    "status": 0,
    "stderr": "",
    "stdout": "  if (TRUE) g else function(x) x y\n1                              1 1\n2                              2 2\n[1] \"if (TRUE) g else function(x) x\" \"if (TRUE) g else function(y) y\"\n[3] \"y\"                             \n[1] \"if (TRUE) g else function(x = 1) x\" \"if (TRUE) g else function(x = 2) x\"\n[3] \"y\"                                 \n[1] \"if (TRUE) g else function(x = 1) x\" \"y\"                                 \n[1] \"if (TRUE) g else function(x, y) x\" \"if (TRUE) g else function(x) x\"   \n[3] \"y\"                                \n[1] 1 2\n"
+  },
+  {
+   "id": "aggregate-data-frame-by-formula",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  supp len\n1    a 1.5\n2    b 3.5\n  supp len\n1    a 1.5\n2    b 3.5\n  supp len\n1    a 1.5\n2    b 3.5\n  supp len\n1    a 1.5\n2    b 3.5\n  supp len\n1    a 1.5\n2    b 3.5\n"
+  },
+  {
+   "id": "aggregate-by-formula-fun-matched-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"'1' is not a function, character or symbol\"\n[1] \"'1' is not a function, character or symbol\"\n  g   y\n1 a 1.5\n"
+  },
+  {
+   "id": "aggregate-by-formula-fun-missing-first",
+   "status": 1,
+   "stderr": "Error in aggregate.data.frame(d, { : \n  argument \"FUN\" is missing, with no default\nCalls: aggregate -> aggregate.data.frame -> match.fun\nExecution halted\n",
+   "stdout": "argument \"FUN\" is missing, with no default \n"
+  },
+  {
+   "id": "aggregate-fun-lookup-fails-catchable",
+   "status": 1,
+   "stderr": "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'fun' of mode 'function' was not found\nCalls: aggregate -> aggregate.data.frame -> match.fun -> get\nExecution halted\n",
+   "stdout": "[1] \"object 'fun' of mode 'function' was not found\"\nafter\n[1] \"object 'fun' of mode 'function' was not found\"\n"
   }
  ],
  "file": "rill-tests/df/test_11.R",

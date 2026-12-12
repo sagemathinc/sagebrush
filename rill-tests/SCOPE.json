@@ -41,6 +41,7 @@
   "rill-tests/distributions/test_3.R",
   "rill-tests/env/test_1.R",
   "rill-tests/env/test_2.R",
+  "rill-tests/env/test_3.R",
   "rill-tests/errfmt/test_2.R",
   "rill-tests/fac/test_1.R",
   "rill-tests/fac/test_2.R",
@@ -112,6 +113,7 @@
   "rill-tests/core/test_7.R",
   "rill-tests/datasets/test_1.R",
   "rill-tests/datasets/test_2.R",
+  "rill-tests/datasets/test_3.R",
   "rill-tests/distributions/test_4.R",
   "rill-tests/print/test_4.R",
   "rill-tests/print/test_5.R",
@@ -140,6 +142,7 @@
   "rill-tests/df/test_12.R",
   "rill-tests/str/test_13.R",
   "rill-tests/str/test_14.R",
+  "rill-tests/str/test_15.R",
   "rill-tests/graphics/test_1.R",
   "rill-tests/access/test_2.R",
   "rill-tests/props/test_1.R"

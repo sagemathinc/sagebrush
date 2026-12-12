@@ -26,6 +26,6 @@ test("seq.Date by years past the integer year range is refused, never a date", {
   for (const [i, [out, err, status]] of run(forms.map((f) => "print(as.numeric(" + f + "))\n")).entries()) {
     assert.equal(out, "", forms[i]);
     assert.equal(status, 1, forms[i]);
-    assert.match(err, /doesn't support seq\.Date\(\) by years past the integer year range/, forms[i]);
+    assert.match(err, /doesn't support seq\.Date\(\) with a calendar step past the integer (year )?range/, forms[i]);
   }
 });

@@ -1,0 +1,3 @@
+"""R 4.5.3's Puromycin, recorded by scripts/rill-datasets.py (its source: lib/_rill/DATASETS.md)."""
+
+VALUE = ("list", (("double", (0.02,0.02,0.06,0.06,0.11,0.11,0.22,0.22,0.56,0.56,1.1,1.1,0.02,0.02,0.06,0.06,0.11,0.11,0.22,0.22,0.56,0.56,1.1,), ()),("double", (76,47,97,107,123,139,159,152,191,201,207,200,67,51,84,86,98,115,131,124,144,158,160,), ()),("integer", (1,1,1,1,1,1,1,1,1,1,1,1,2,2,2,2,2,2,2,2,2,2,2,), (("levels", ("character", ("treated","untreated",), ())),("class", ("character", ("factor",), ())),)),), (("names", ("character", ("conc","rate","state",), ())),("row.names", ("integer", (1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,), ())),("class", ("character", ("data.frame",), ())),("reference", ("character", ("A1.3, p. 269",), ())),))

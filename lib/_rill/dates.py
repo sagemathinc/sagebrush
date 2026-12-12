@@ -858,7 +858,7 @@ def seq(sess, call, args):
     months = None
     if isinstance(by, RVector) and by.type == "character":
         s = strings._string1(by, "seq.Date(by =)", call)
-        m = re.fullmatch(r"(?:([+-]?[0-9]+(?:\.[0-9]+)?) +)?(days?|weeks?|months?|years?)", s)
+        m = re.fullmatch(r"(?:([+-]?[0-9]+(?:\.[0-9]+)?) +)?(days?|weeks?|months?|quarters?|years?)", s)
         if m is None:
             raise error("invalid string for 'by'")
         unit = m[2].rstrip("s")
@@ -866,7 +866,7 @@ def seq(sess, call, args):
         if not math.isfinite(count) or abs(math.trunc(count)) > 2147483647:
             # (a count past the integer range is NA, with R's coercion warning: R 4.5.3, by = "3000000000 days" is
             # "'by' is NA" in seq.Date; months and years fail inside seq.POSIXt, not fitted)
-            if unit in ("month", "year"):
+            if unit in ("month", "quarter", "year"):
                 raise NotSupported("seq.Date() with a calendar step past the integer range")
             sess.warn("NAs introduced by coercion to integer range", Lang(sym("seq.Date"), call.args))
             raise error("'by' is NA")
@@ -879,12 +879,13 @@ def seq(sess, call, args):
             raise error("'by' is NA")
         if not math.isfinite(step):
             raise NotSupported("seq.Date() with a non-finite step")
-        if unit in ("month", "year"):
-            months = int(step) * (12 if unit == "year" else 1)
+        if unit in ("month", "quarter", "year"):
+            # (a quarter is 3 months, R 4.5.3: from 2020-01-31 by "quarter" is 2020-05-01 next, as by "3 months")
+            months = int(step) * {"month": 1, "quarter": 3, "year": 12}[unit]
         else:
             by = dbl([step * (7 if unit == "week" else 1)])
     if months is not None:
-        return _calendar_seq(a, b, months, n, unit == "year")
+        return _calendar_seq(a, b, months, n, unit)
     if n == 0:
         return _date(dbl([]))
     if by is None:
@@ -908,22 +909,28 @@ def seq(sess, call, args):
     return _date(seqrep._seq_length(bare(a), bare(b), by, length, n, call))
 
 
-def _calendar_seq(a, b, months, n, by_years=False):
+def _calendar_seq(a, b, months, n, unit="month"):
     anchor = a if a is not None else b
     d, y = _parts(anchor.data[0])
     start = 12 * y + d.month - 1
+    field, step = (y - 1900, months // 12) if unit == "year" else (d.month - 1, months)
 
-    def check_years(n, backward=False):
-        # (by years R steps the year, and its date arithmetic holds year + 1900 as an integer: past that range R 4.5.3
-        # wraps to a wrong negative date (from 2020-01-31 by "2147481628 years" the second is -784353144368, while
-        # 2147481627 years is right). Refused there, never a date R itself would get wrong)
-        if by_years and n:
-            step = months // 12
-            for i in ((1 - n, 0) if backward else (0, n - 1)):
-                if y + i * step > 2147483647 or y + i * step - 1900 < -2147483647:
-                    raise NotSupported("seq.Date() by years past the integer year range")
+    def check(n, backward=False):
+        # (R steps a POSIXlt field held as an integer, the month's (0-11) or, by years, the year's since 1900: an
+        # element whose field passes the integer range is NA with a coercion warning in R 4.5.3, from 2020-01-31 by
+        # "715827883 quarters" the second, with length.out or with a to that makes two. Refused here, never an
+        # overflowed date)
+        if not n:
+            return
+        ends = (1 - n, 0) if backward else (0, n - 1)
+        if max(abs(field + i * step) for i in ends) > 2147483647:
+            raise NotSupported("seq.Date() with a calendar step past the integer range")
+        # (nor past the integer year: R holds the year as an integer too, so a date whose year passes it is NA,
+        # R 4.5.3: from as.Date(784352270706) by "quarter" the second and third are NA)
+        if any(not -2147481747 <= (start + i * months) // 12 <= 2147483647 for i in ends):
+            raise NotSupported("seq.Date() with a calendar step past the integer year range")
 
-    check_years(n, a is None)
+    check(n, a is None)
 
     def at(i):
         year, month = divmod(start + i * months, 12)
@@ -940,14 +947,14 @@ def _calendar_seq(a, b, months, n, by_years=False):
         end, end_y = _parts(stop)
         # (a date per month from from's month to to's, then those past to dropped: month overflow never adds one,
         # R 4.5.3: from 2024-03-31 to 2024-03-01 by -1 month is 2024-03-31 alone)
-        if by_years:
+        if unit == "year":
             # (by years R counts from the years alone, then drops the dates past to: R 4.5.3, from 2020-02-29 to
             # 2014-03-01 by "-3 years" is 2020-02-29, 2017-03-01 and 2014-03-01, though by "-36 months" stops at
             # 2017; from 2020-02-29 to 2019-03-01 by "-1 year" has two dates, by "-12 months" one)
             n = max(0, (end_y - y) // (months // 12) + 1)
         else:
             n = max(0, (12 * end_y + end.month - 1 - start) // months + 1)
-        check_years(n)
+        check(n)
         with mem.reserve(n, "double"):
             return _date(dbl([float(d) for d in (at(i) for i in range(n)) if (d - stop) * months <= 0]))
     with mem.reserve(n, "double"):
