@@ -23,6 +23,66 @@ def _sorted(vs):
 
 
 
+class _EdgesView(list):
+    """The edges of a graph as a list that follows the graph (Sage's EdgesView): a read after the
+    graph changed (its mutation counter, _ver) recomputes them, so a relabelled or deleted edge
+    shows; reads in between use the list as it is (one computation, not one per read: engine
+    review of #9233)."""
+
+    def __init__(self, G, labels, sort):
+        self._G, self._labels, self._sort = G, labels, sort
+        self._ver = getattr(G, "_ver", 0)
+        list.__init__(self, G._edge_list(labels, sort))
+
+    def _sync(self):
+        v = getattr(self._G, "_ver", 0)
+        if v != self._ver:
+            self._ver = v
+            list.__init__(self, self._G._edge_list(self._labels, self._sort))
+
+    def __iter__(self):
+        self._sync()
+        return list.__iter__(self)
+
+    def __len__(self):
+        self._sync()
+        return list.__len__(self)
+
+    def __getitem__(self, i):
+        self._sync()
+        return list.__getitem__(self, i)
+
+    def __contains__(self, x):
+        self._sync()
+        return list.__contains__(self, x)
+
+    def __eq__(self, other):
+        self._sync()
+        return list.__eq__(self, other)
+
+    def __ne__(self, other):
+        return not self == other
+
+    __hash__ = None
+
+    def __repr__(self):
+        self._sync()
+        return list.__repr__(self)
+
+
+def _is_vertex(G, x):
+    """Whether x is a vertex of G (hashable and present)."""
+    try:
+        return x in G._adj
+    except TypeError:
+        return False
+
+
+def _is_complex_ring(R):
+    """Whether R is CC, CDF or a ComplexField."""
+    return type(R).__name__ in ("ComplexField_", "ComplexDoubleField_", "ComplexDoubleField") or str(R).startswith("Complex")
+
+
 def _edge_spec(e, single):
     """(u, v, label) from an edge given as a pair or a triple; other lengths
     are Sage's errors (its messages differ between delete_edge and
@@ -129,6 +189,7 @@ class GenericGraph:
             sage: G = Graph(); G.add_vertex(3); G.vertices(sort=True)
             [3]
         """
+        self._ver = getattr(self, "_ver", 0) + 1  # (edges() views recompute after a change)
         new = v is None
         if new:
             v = 0
@@ -158,6 +219,7 @@ class GenericGraph:
             sage: G = Graph(); G.add_edge(1, 2); G.edges(sort=True)
             [(1, 2, None)]
         """
+        self._ver = getattr(self, "_ver", 0) + 1  # (edges() views recompute after a change)
         if v is None:
             if len(u) == 3:
                 u, v, label = u
@@ -202,8 +264,13 @@ class GenericGraph:
             sage: g.delete_edges([(0, 1, 'red')]); g.size()
             0
         """
+        self._ver = getattr(self, "_ver", 0) + 1  # (edges() views recompute after a change)
         if v is None:
-            u, v, label = _edge_spec(u, True)
+            # (an edge as a pair keeps the label= given: g.delete_edge((0, 1), label='new') leaves
+            # (0, 1, 'old'), audit B1879)
+            u, v, lab = _edge_spec(u, True)
+            if label is None:
+                label = lab
         nbrs = self._adj.get(u, {})
         if v not in nbrs or (label is not None and not (nbrs[v] == label)):
             # a missing edge, or one with another label (a label of None
@@ -270,6 +337,7 @@ class GenericGraph:
             ...
             ValueError: vertex (42) not in the graph
         """
+        self._ver = getattr(self, "_ver", 0) + 1  # (edges() views recompute after a change)
         if not self._has(v):
             raise ValueError("vertex (%s) not in the graph" % (v,))
         for w in list(self._adj[v]):
@@ -361,6 +429,12 @@ class GenericGraph:
             sage: graphs.CycleGraph(4).edges(sort=True, labels=False)
             [(0, 1), (0, 3), (1, 2), (2, 3)]
         """
+        # (a view that follows the graph, as Sage's EdgesView: an edge relabelled after edges() was
+        # called shows its new label, audit B1879)
+        return _EdgesView(self, labels, sort)
+
+    def _edge_list(self, labels=True, sort=True):
+        """The edges (u, v, label) as a list, sorted if sort."""
         out = []
         seen = set()
         for u in self._adj:
@@ -399,7 +473,7 @@ class GenericGraph:
             sage: graphs.PetersenGraph().size()
             15
         """
-        return _sa().Integer(len(self.edges(sort=False)))
+        return _sa().Integer(len(self._edge_list(sort=False)))
 
     num_edges = n_edges = size
 
@@ -438,12 +512,15 @@ class GenericGraph:
         """
         if vertices is None:
             vs = self.vertices(sort=False)
+        elif _is_vertex(self, vertices):
+            # (a vertex first, a frozenset or tuple vertex included: audit B1879, a frozenset vertex's loop)
+            vs = [vertices]
         elif isinstance(vertices, (list, set, frozenset)) or (isinstance(vertices, tuple) and vertices not in self._adj):
             vs = list(vertices)
         else:
             vs = [vertices]
         out, seen = [], set()
-        all_e = self.edges(sort=True)
+        all_e = self._edge_list(sort=True)
         for v in vs:
             for e in all_e:
                 if (e[0] == v or (not self._directed and e[1] == v)) and (e[0], e[1]) not in seen:
@@ -517,8 +594,11 @@ class GenericGraph:
             if labels:
                 return {v: deg(v) for v in vs}
             return [deg(v) for v in vs]
-        if vertices in self._adj:
-            return deg(vertices)
+        if _is_vertex(self, vertices):
+            # (labels=True: a dict, one vertex too, as Sage's {0: 0}: audit B1879)
+            return {vertices: deg(vertices)} if labels else deg(vertices)
+        if labels:
+            return {v: deg(v) for v in vertices}
         return [deg(v) for v in vertices]
 
     def adjacency_matrix(self, sparse=None, vertices=None, **kwds):
@@ -570,6 +650,17 @@ class GenericGraph:
                     used = True
                 rows[idx[u]][idx[v]] = l
         M = _sa().matrix(rows)
+        # (over the labels' common ring: an integral QQ(2) keeps QQ, as Sage's; audit B1879)
+        R = M.base_ring()
+        for u in vs:
+            for l in self._adj[u].values():
+                if l is not None and hasattr(l, "parent") and not isinstance(l, (int, float)):
+                    try:
+                        R = (R(0) + l.parent()(0)).parent()
+                    except Exception:
+                        pass
+        if R is not M.base_ring():
+            M = M.change_ring(R)
         if used and hasattr(default_weight, "parent"):
             # (over the default weight's ring too: QQ(2) keeps QQ, as Sage's)
             R = (M.base_ring()(0) + default_weight).parent()
@@ -620,9 +711,12 @@ class GenericGraph:
         sgn = 1 if signless else -1
         rows = [[(deg[i] if i == j else 0) + sgn * A[i, j] for j in range(n)] for i in range(n)]
         if normalized:
-            # (Sage's D^(-1/2) (D -+ A) D^(-1/2), a degree 0 scaled by 1)
+            # (Sage's D^(-1/2) (D -+ A) D^(-1/2), a degree 0 scaled by 1; a scale of exactly 0, an infinite
+            # degree's, gives 0, not 0 * inf = NaN, as Sage's: audit B1879)
             sq = [_sa().QQ(1) / _sa().sqrt(d) if d else 1 for d in deg]
-            rows = [[sq[i] * rows[i][j] * sq[j] for j in range(n)] for i in range(n)]
+            def zero(x):
+                return x.parent()(0) if hasattr(x, "parent") else 0
+            rows = [[sq[i] * rows[i][j] * sq[j] if sq[i] != 0 and sq[j] != 0 else zero(rows[i][j]) for j in range(n)] for i in range(n)]
         # (over the weights' ring: a weight 1/2 makes it QQ's, even where it cancels: a loop 1/2's [0] is over QQ)
         M = _sa().matrix(rows) if normalized else _sa().matrix(A.base_ring(), rows)
         if normalized and any(deg) and M.base_ring() is _sa().ZZ:
@@ -670,7 +764,9 @@ class GenericGraph:
         else:
             index = vertices.index(root_vertex)
         rows = [[M[i, j] + (1 if i == j == index else 0) for j in range(n)] for i in range(n)]
-        return M.base_ring()(abs(_sa().matrix(M.base_ring(), rows).det()))
+        d = abs(_sa().matrix(M.base_ring(), rows).det())
+        # (the absolute value in its own ring: over CDF a real double, as Sage's, not CDF again: audit B1879)
+        return d if _is_complex_ring(M.base_ring()) else M.base_ring()(d)
 
     def to_dictionary(self, edge_labels=False, multiple_edges=False):
         """{vertex: neighbours} (or {vertex: {neighbour: label}}).
@@ -822,6 +918,8 @@ class GenericGraph:
         """
         H = type(self).__new__(type(self))
         GenericGraph.__init__(H, self)
+        # (a weighted graph's copy is weighted: its tree count uses the weights, audit B1879)
+        H._weighted = getattr(self, "_weighted", False)
         return H
 
     def show(self, **options):
@@ -915,6 +1013,7 @@ class GenericGraph:
             sage: G = Graph([(1, 2)]); G.set_edge_label(1, 2, "a"); G.edges(sort=True)
             [(1, 2, 'a')]
         """
+        self._ver = getattr(self, "_ver", 0) + 1  # (edges() views recompute after a change)
         if v not in self._adj.get(u, {}):
             if not self._directed and u in self._adj.get(v, {}):
                 u, v = v, u
@@ -958,6 +1057,7 @@ class GenericGraph:
             sage: G = graphs.GridGraph([2, 2]); G.relabel(); G.vertices(sort=True)
             [0, 1, 2, 3]
         """
+        self._ver = getattr(self, "_ver", 0) + 1  # (edges() views recompute after a change)
         vs = self.vertices(sort=True)
         if perm is None:
             perm = {v: i for i, v in enumerate(vs)}
@@ -967,7 +1067,7 @@ class GenericGraph:
         H._name = self._name
         for v in vs:
             H.add_vertex(perm[v])
-        for u, v, l in self.edges(sort=False):
+        for u, v, l in self._edge_list(sort=False):
             H.add_edge(perm[u], perm[v], l)
         if inplace:
             self._adj, self._in = H._adj, H._in
@@ -1374,7 +1474,7 @@ class Graph(GenericGraph):
         """
         out = {v: set() for v in self.vertices(sort=False)}
         lab = {}
-        for u, v, l in self.edges(sort=True):
+        for u, v, l in self._edge_list(sort=True):
             out[u].add(v)
             lab[(u, v)] = lab[(v, u)] = l
         while True:
@@ -1422,7 +1522,7 @@ class Graph(GenericGraph):
         D = DiGraph(name=self._name)
         for v in self.vertices(sort=False):
             D.add_vertex(v)
-        for u, v, l in self.edges(sort=False):
+        for u, v, l in self._edge_list(sort=False):
             D.add_edge(u, v, l)
             D.add_edge(v, u, l)
         return D
@@ -1448,7 +1548,7 @@ class Graph(GenericGraph):
             sage: graphs.CycleGraph(3).tutte_polynomial()
             x^2 + x + y
         """
-        return _tutte(self.vertices(sort=True), [(u, v) for u, v, _ in self.edges(sort=True)])
+        return _tutte(self.vertices(sort=True), [(u, v) for u, v, _ in self._edge_list(sort=True)])
 
 
 def _tutte(verts, edges):
@@ -1557,7 +1657,7 @@ class DiGraph(GenericGraph):
         G = Graph(name=self._name)
         for v in self.vertices(sort=False):
             G.add_vertex(v)
-        for u, v, l in self.edges(sort=False):
+        for u, v, l in self._edge_list(sort=False):
             G.add_edge(u, v, l)
         return G
 
@@ -1575,7 +1675,7 @@ class DiGraph(GenericGraph):
         D = DiGraph(name=self._name)
         for v in self.vertices(sort=False):
             D.add_vertex(v)
-        for u, v, l in self.edges(sort=False):
+        for u, v, l in self._edge_list(sort=False):
             D.add_edge(v, u, l)
         return D
 
