@@ -445,7 +445,9 @@ def _factor_ops(sess, call, op, vs):
         return RVector("logical", [None] * n)
 
 
-def _is_table(v):
+def _is_dim_table(v):
+    # (a table with a dim, what _table_arith computes on; a class-"table" vector without one is plain arithmetic
+    # that keeps the class in R 4.5.3: rill-tests/table/)
     return isinstance(v, RVector) and bool(v.attrs) and "dim" in v.attrs and "class" in v.attrs \
         and "table" in v.attrs["class"].data
 
@@ -458,9 +460,9 @@ def _table_arith(sess, call, args):
     "non-conformable arrays", anything else refused."""
     vs = [_vec(v) for _, v in args]
     for v in vs:
-        if _is_table(v) and set(v.attrs) != {"dim", "dimnames", "class"}:
+        if _is_dim_table(v) and set(v.attrs) != {"dim", "dimnames", "class"}:
             raise NotSupported("arithmetic on a table with other attributes")
-    t = vs[0] if _is_table(vs[0]) else vs[1]
+    t = vs[0] if _is_dim_table(vs[0]) else vs[1]
     if not t.data:
         raise NotSupported("arithmetic on an empty table")
     if len(vs) == 1:
@@ -468,7 +470,7 @@ def _table_arith(sess, call, args):
         r.attrs = dict(t.attrs)
         return r
     o = vs[1] if t is vs[0] else vs[0]
-    if _is_table(o):
+    if _is_dim_table(o):
         if list(o.attrs["dim"].data) != list(t.attrs["dim"].data):
             raise RError("non-conformable arrays", call)
     elif (o.attrs and set(o.attrs) != {"names"}) or not o.data or len(o.data) > len(t.data) \
@@ -488,7 +490,7 @@ def arith(sess, call, args):
         raise NotSupported("arithmetic on difftime values")
     if any(_factor_kind(v) for _, v in args):
         return _factor_ops(sess, call, op, [_vec(v) for _, v in args])
-    if any(_is_table(v) for _, v in args):
+    if any(_is_dim_table(v) for _, v in args):
         return _table_arith(sess, call, args)
     if len(args) == 1:
         return unary(sess, call, op, _vec(args[0][1]))
@@ -959,13 +961,13 @@ def print_(sess, call, args):
             from .strings import _trim_value
             if _trim_value(a) is None:
                 raise _print_error("invalid 'right' argument", method)
-        elif name == "print.gap" and a is not NULL and not (_is_table(v) and not v.data):
+        elif name == "print.gap" and a is not NULL and not (_is_table_class(v) and not v.data):
             gap, warning = _digits_integer(a)
             if warning:
                 sess.warn(warning, method)
             if gap is None or gap < 0:
                 raise _print_error("'gap' must be non-negative integer", method)
-    table = _is_table(v)
+    table = _is_table_class(v)
     for name, _ in args:
         if name in ("print.gap", "na.print") and not table:
             raise NotSupported("print(%s =) of this kind of value" % name)
@@ -1046,7 +1048,7 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         if print_method(sess, v):
             return
     atomic = isinstance(v, RVector) and (not v.attrs or set(v.attrs) == {"names"})
-    if max_print is not None and not atomic and v is not NULL and not _is_table(v) and not (
+    if max_print is not None and not atomic and v is not NULL and not _is_table_class(v) and not (
             # (a matrix, with or without element names, that max doesn't shorten prints as without max: R 4.5.3)
             isinstance(v, RVector) and v.attrs and set(v.attrs) <= {"dim", "dimnames", "names"}
             and len(v.data) <= max_print):
@@ -1103,7 +1105,7 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         from .stats import print_table
         print_table(sess, v)
         return
-    if _is_table(v):
+    if _is_table_class(v):
         from .tables import print_table
         print_table(sess, v, opts, sess.options["max.print"] if max_print is None else max_print, gap)
         return
@@ -1171,7 +1173,8 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
             raise NotSupported("printing this value")
 
 
-def _is_table(v):
+def _is_table_class(v):
+    # (any value of class "table", dim or not: print dispatches print.table on the class)
     return (isinstance(v, RVector) and v.attrs and "class" in v.attrs
             and "table" in v.attrs["class"].data)
 
@@ -2333,7 +2336,6 @@ def is_function(sess, call, args):
 FORMALS["is.function"] = Primitive("x")
 BUILTINS["is.function"] = is_function
 FORMALS["sqrt"] = Primitive("x")
-BUILTINS["sqrt"] = sqrt_
 FORMALS["apply"] = Closure("X", "MARGIN", "FUN", DOTS, "simplify", required=("X", "MARGIN", "FUN"))
 FORMALS["lapply"] = Closure("X", "FUN", DOTS, required=("X", "FUN"))
 FORMALS["sapply"] = Closure("X", "FUN", DOTS, "simplify", "USE.NAMES", required=("X", "FUN"))
