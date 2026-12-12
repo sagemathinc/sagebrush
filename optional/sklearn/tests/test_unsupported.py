@@ -59,3 +59,20 @@ case("onehot.infrequent", lambda: OneHotEncoder(min_frequency=2, sparse_output=F
 case("onehot.inverse-transform", lambda: OneHotEncoder(sparse_output=False).fit([["a"], ["b"]]).inverse_transform([[1.0, 0.0]]))
 case("onehot.structured-dtype", lambda: OneHotEncoder(sparse_output=False, dtype=np.dtype([("a", "f8")])).fit([["a"], ["b"]]).transform([["a"]]))
 case("onehot.string-dtype", lambda: OneHotEncoder(sparse_output=False, dtype=str).fit([["a"], ["b"]]).transform([["a"]]))
+
+# (DecisionTreeRegressor: what is outside the subset, and the tree classes not ported yet)
+from sklearn.tree import DecisionTreeRegressor
+Xt, yt = [[0.0, 1.0], [1.0, 0.0], [2.0, 1.0], [3.0, 0.0]], [1.0, 2.0, 3.0, 4.0]
+case("tree.nan-in-X", lambda: DecisionTreeRegressor().fit([[0.0], [np.nan], [2.0]], [1.0, 2.0, 3.0]))
+case("tree.splitter-random", lambda: DecisionTreeRegressor(splitter="random").fit(Xt, yt))
+case("tree.monotonic_cst", lambda: DecisionTreeRegressor(monotonic_cst=[1, 0]).fit(Xt, yt))
+case("tree.ccp_alpha", lambda: DecisionTreeRegressor(ccp_alpha=0.1).fit(Xt, yt))
+case("tree.decision_path", lambda: DecisionTreeRegressor().fit(Xt, yt).decision_path(Xt))
+case("tree.cost_complexity_pruning_path", lambda: DecisionTreeRegressor().cost_complexity_pruning_path(Xt, yt))
+case("tree.classifier", lambda: __import__("sklearn.tree", fromlist=["DecisionTreeClassifier"]).DecisionTreeClassifier)
+# (signed weights under absolute_error whose running total leaves no weighted median: scikit-learn reads past its arrays)
+case("tree.absolute_error-signed-weights", lambda: DecisionTreeRegressor(criterion="absolute_error", random_state=0).fit(
+    [[0.0], [1.0]], [1.0, 2.0], sample_weight=[1.0, -1.0]))
+# (check_input=False with NaN in X: missing values are not in the ported subset yet)
+case("tree.check_input-false-nan", lambda: DecisionTreeRegressor(random_state=0).fit(
+    np.array([[0], [1], [2], [np.nan]], dtype=np.float32), [0.25, 4, 2, 0], check_input=False))

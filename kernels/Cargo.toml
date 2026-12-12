@@ -9,6 +9,9 @@ description = "WebAssembly SIMD kernels (matmul, LU) for sagebrush's numpy"
 crate-type = ["cdylib"]
 path = "src/lib.rs"
 
+[dependencies]
+sagebrush-kernels-pocketfft = { path = "pocketfft" }
+
 [features]
 # set by kernels/relaxed, which includes src/libm.rs
 relaxed = []
@@ -20,5 +23,10 @@ codegen-units = 1
 panic = "abort"
 debug = false
 strip = true
+
+# numpy.fft's transforms: at opt-level 3 LLVM's loop versioning and vectorization of pocketfft's passes triple their
+# bytes, for little speed
+[profile.release.package.sagebrush-kernels-pocketfft]
+opt-level = "s"
 
 [workspace]

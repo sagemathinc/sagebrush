@@ -5,6 +5,17 @@
 import mpmath, random
 from mpmath import iv, mp
 print("backend", mpmath.libmp.BACKEND)
+# The inputs share bit 101. Dropping that bit from the smaller operand
+# moves the rounded difference across a power of two (Sagebrush #2399).
+for prec in (2, 24, 53, 113, 256):
+    boundary = 1 << (prec + 106)
+    shared = 1 << 101
+    iv.prec = prec + 107
+    a, b = iv.mpf(boundary + shared), iv.mpf(shared + 1)
+    exact = iv.mpf(boundary - 1)
+    negative = -exact
+    iv.prec = prec
+    print("subtraction at", prec, "bits:", exact in (a - b), negative in (b - a))
 fails = 0
 for prec in [1, 2, 3, 8, 24, 53, 64, 113]:
     for k in range(1, 301):

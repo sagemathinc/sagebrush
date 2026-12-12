@@ -1,7 +1,7 @@
 // ci: web-runner order=409 runner=bun chrome
 // graph()'s states (the notebook_graph agent tool) without the reactive scheduler, in headless Chromium through the
-// real notebook component and the real WorkerKernel (a stand-in worker): an R notebook (never reactive) and a Python
-// notebook with the reactive notebook off. A cell never run is "not run" (#4169: it was "ok", the prompt [ ]), and
+// real notebook component and the real WorkerKernel (a stand-in worker): an R notebook and a Python notebook, each
+// with the reactive notebook off. A cell never run is "not run" (#4169: it was "ok", the prompt [ ]), and
 // a cell whose output was loaded from a file, not computed by this interpreter, too (on the full page, staleOnLoad, it
 // is "stale", as its cell is marked); one that ran is "ok", one that raised "failed", one stopped "interrupted", as the
 // reactive notebook's scheduler reports them, also after switching to another notebook and back (#8719 review); a
