@@ -1042,6 +1042,8 @@ class ComplexDoubleElement:
             return NotImplemented  # (the matrix compares: c == A as A == c)
         if type(o).__name__ == "Expression":
             return NotImplemented  # (a symbolic relation, CDF(1, 2) == x, not False)
+        if isinstance(o, (str, bytes)):
+            return False  # (a string is never a number: CDF(1) == "1" is False, as Sage's, B1931)
         v = self._c(o)
         return v is not None and v == self._z
 
