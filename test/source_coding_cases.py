@@ -31,3 +31,25 @@ for name in files:
 ns = {}
 exec(compile(b"# coding: latin-1\nt = '\xe9'\n", "<bytes>", "exec"), ns)
 print("compile bytes", hex(ord(ns["t"])))
+
+# (CPython's tokenizer get_normal_name: utf-8 and latin-1 spellings with suffixes; any length of first line; a BOM
+#  with any other spelling than utf-8's; the mode checked before the declaration)
+for label, src in [
+    ("utf-8-unix", b"# -*- coding: utf-8-unix -*-\nx = 42\n"),
+    ("latin-1-unix", b"# coding: latin-1-unix\nx = ord('\xe9')\n"),
+    ("iso-latin-1", b"# coding: iso-latin-1\nx = ord('\xe9')\n"),
+    ("long utf-8", b"#" + b" " * 4085 + b"coding: utf-8\nx = 42\n"),
+    ("long latin-1", b"#" + b" " * 4096 + b"coding: latin-1\nx = ord('\xe9')\n"),
+    ("BOM utf8", b"\xef\xbb\xbf# coding: utf8\nx = 42\n"),
+    ("BOM utf-8", b"\xef\xbb\xbf# coding: utf-8\nx = 42\n"),
+]:
+    ns = {}
+    try:
+        exec(compile(src, "<bytes>", "exec"), ns)
+        print(label, ns["x"])
+    except SyntaxError:
+        print(label, "SyntaxError")
+try:
+    compile(b"# coding: bogus\nx = 1\n", "f.py", "bad")
+except (ValueError, SyntaxError) as e:
+    print("mode first", type(e).__name__)

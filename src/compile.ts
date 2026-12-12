@@ -21,7 +21,7 @@ import { INTR, INTR_GRADING } from "./runtime/interrupt";
 import { listingEpoch } from "./runtime/listing-epoch";
 import { classCellReport, endsWithSemicolon } from "./magic-syntax";
 import { sha256Hex } from "./runtime/sha256";
-import { decodeSource, sourceCoding } from "./runtime/source-coding";
+import { sourceText } from "./runtime/source-coding";
 
 const builtinNames = new Set(Object.keys(R.builtins));
 
@@ -620,15 +620,15 @@ const fileRead = (p: string) => {
   if (embedded === undefined || !p.startsWith(LIB_VIRTUAL + "/")) {
     // (a file there that can't be read, a shared file whose bytes are not the ones shared say: the OSError open()
     // raises on it, as CPython's loader does, not an internal error)
-    let bytes: Buffer;
+    let bytes: Uint8Array;
     try {
       bytes = readFileSync(cwdPath(p));
     } catch (e) {
       return fsOSError(e, p);
     }
-    // (a coding declaration other than UTF-8's: the file read in that codec, PEP 263)
-    const codec = sourceCoding(bytes);
-    return codec === null ? bytes.toString("utf8") : decodeSource(bytes, codec);
+    // (in the codec a coding declaration names, PEP 263, else UTF-8; a Buffer in Node, a plain Uint8Array from the
+    // browser's fs, web/shims/fs.ts, so decoded with TextDecoder, never Buffer's toString)
+    return sourceText(bytes);
   }
   try {
     return embedded[p.slice(LIB_VIRTUAL.length + 1)];

@@ -38,7 +38,7 @@ import type { ReplMode } from "./modes";
 import { PromptSession, type StepResult } from "./repl-step";
 import { PressGate, PRESS_GRACE } from "./prompt-press";
 import { hostLiveData } from "./live-data-node";
-import { decodeSource, sourceCoding } from "./runtime/source-coding";
+import { sourceText } from "./runtime/source-coding";
 
 // __pyjs_compile_magma__: Magma for one Python driver, `sagebrush latex run` (src/magma-builtin.ts)
 installMagmaCompile(R);
@@ -1244,8 +1244,7 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
     code = guarded(() => {
       // (made: the module as soon as it exists, so that -i after a program that raised has what it defined)
       // (in the codec a coding declaration names, PEP 263, else UTF-8: its errors are the program's SyntaxError)
-      const codec = sourceCoding(bytes);
-      const source = codec === null ? bytes.toString("utf8") : decodeSource(bytes, codec);
+      const source = sourceText(bytes);
       main = execModule(source, filename, "__main__", false, sageFile, (m) => (main = m));
     });
   } else if (!interactive && isRill(null)) {
