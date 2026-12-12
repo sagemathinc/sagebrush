@@ -1058,8 +1058,8 @@ class AlgebraicNumber:
             return NotImplemented  # (the matrix compares: a == A as A == a)
         x = _exact_of_inexact(o)
         if x is not None:
-            # (a float or a real or complex number of a fixed precision is compared by its exact value, as Sage
-            # compares AA(1)/2 == 0.5 True and AA(1)/3 == float(1/3) False, B1931)
+            # (a float or a real number of a fixed precision is compared by its exact binary value, which is what
+            # its hash follows: AA(1)/2 == 0.5 True, AA(1)/10 == 0.1 False, B1931)
             if x is False:
                 return False
             o = x
@@ -1712,26 +1712,22 @@ _INEXACT_COMPLEX = ("ComplexNumberMP", "ComplexNumber", "ComplexDoubleElement")
 
 
 def _exact_of_inexact(o):
-    """For a float, a complex, or a Sage real or complex number of a fixed precision: the algebraic number it is
-    exactly, or False when it is not finite; None for anything else (compared as before)."""
+    """For a float, or a Sage real or real-valued complex number of a fixed precision: the algebraic number it is
+    exactly (a decimal literal too: its binary value, which its hash follows), or False when it is not finite; None
+    for anything else, a nonreal complex included (compared as before, so == always agrees with hash)."""
     from math import isfinite
     t = type(o).__name__
     if isinstance(o, bool) or isinstance(o, int):
         return None
-    lit = getattr(o, "_lit", None) if t in ("_RealLiteral", "_RealLiteralMP") else None
-    if isinstance(lit, str):
-        # (a decimal literal is its digits, as Sage reads it: AA(1)/10 == 0.1 is True)
-        try:
-            return AlgebraicNumber(None, [_F(lit)], None)
-        except (ValueError, ZeroDivisionError):
-            return False
     if isinstance(o, float) and t not in _INEXACT_REAL or t == "RealDoubleElement":
         f = float(o)
         return AlgebraicNumber(None, [_F(f)], None) if isfinite(f) else False
     if isinstance(o, complex):
         if not (isfinite(o.real) and isfinite(o.imag)):
             return False
-        return _gaussian(_F(o.real), _F(o.imag)) if o.imag else AlgebraicNumber(None, [_F(o.real)], None)
+        # (a complex with an imaginary part hashes as Python's complex, which no algebraic number's hash matches: kept
+        # unequal, as before, so equal values always hash alike)
+        return None if o.imag else AlgebraicNumber(None, [_F(o.real)], None)
     if t in _INEXACT_REAL:
         try:
             if o.is_infinity() or o.is_NaN():
@@ -1745,9 +1741,11 @@ def _exact_of_inexact(o):
             return False
         if re is None or im is None:
             return None
-        if not im:
-            return re
-        return _gaussian(re._q(), im._q())
+        # (a real-valued complex is its real part only where it hashes as that part, so == agrees with hash)
+        try:
+            return re if not im and hash(o) == hash(re) else None
+        except TypeError:
+            return None
     return None
 
 

@@ -127,3 +127,7 @@ C54 = ComplexField(54)
 print(same_sequence(["1"], [C54(1)]).ok, same_set(["1"], [C54(1)]).ok, same_multiset(["1"], [C54(1)]).ok, C54(1) == "1", "1" == C54(1))
 print(same_sequence("(1,)", [1]).ok, parse_list("(1,)"), parse_list("[1,]"), parse_list("1,"), parse_list("(1,2,)"), parse_list("1,,2"))
 print(same_sequence([AA(1)/2], [float(0.5)]).ok, same_set([AA(1)/2], [float(0.5)]).ok, same_multiset([AA(1)/2], [float(0.5)]).ok, AA(1)/3 == float(1/3), AA(2).sqrt() == float(sqrt(2.0)), AA(1)/10 == 0.1, QQbar(I) == complex(0, 1), AA(1)/2 == float("nan"))
+# (equal values hash alike: every pair now equal dedups in a set and finds the other in a dict; the decimal literal 0.1
+# and a nonreal Python complex stay unequal to the algebraic numbers, as their hashes differ)
+pairs = [(AA(1)/2, 0.5), (AA(1)/2, float(0.5)), (QQbar(1)/2, complex(0.5, 0)), (AA(-3), RR(-3)), (AA(1)/4, RealField(100)(0.25)), (AA(1)/2, CDF(0.5, 0))]
+print(all(a == b and b == a and hash(a) == hash(b) and len({a, b}) == 1 and {a: 1}.get(b) == 1 and {b: 1}.get(a) == 1 for a, b in pairs), AA(1)/10 == 0.1, QQbar(1+2*I) == complex(1, 2), complex(1, 2) == QQbar(1+2*I))
