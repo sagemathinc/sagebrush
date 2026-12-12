@@ -26,7 +26,7 @@ Widgets from other packages (ipyleaflet, bqplot, ipyvolume, anywidget and the li
 
 ## Widgets in a reactive notebook {#reactive}
 
-A Sagebrush notebook is reactive: when a cell changes, the cells that use its names run again, as in marimo. Widgets are part of that.
+A Sagebrush notebook is reactive: what it shows is what **Run all** would show. When a cell changes, the cells that use its names run again; a later cell may define a name again, and the cells below it then see the newer definition, as they would after Run all. Widgets are part of that.
 
 - **A widget is an input.** When you move a slider, the cells that read the variable holding it run again, so `n = IntSlider(5)` in one cell and `print(n.value ** 2)` in the next keeps the square up to date, without an `observe` or an `interact`. (In Jupyter the second cell keeps the value it printed until you run it again.) The cell that shows the widget doesn't run again, so the widget stays as you left it.
 - **A cell that changes a widget made in another cell runs with that cell.** If one cell makes `n = IntSlider(5)` and a later cell sets `n.value = 3`, the reactive notebook treats the later cell as changing the first cell's object: running it runs the first cell again before it, so that the notebook's state is what its code says. That makes a new slider, and whatever you had set on the page is lost. To set a widget from code without that, set it in the cell that makes it (`IntSlider(3)`), or in a callback of that cell (`button.on_click`, `observe`), which runs without running any cell.
