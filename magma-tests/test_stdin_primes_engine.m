@@ -19,3 +19,8 @@ PrimesInInterval(10,5);
 PrimesUpTo(0);
 PrimesInInterval(0,5);
 x:=3; NthPrime(x-4);
+// (integer arguments only: a rational or a boolean is Bad argument types)
+NthPrime(80/2);
+PrimesInInterval(10/2, 20);
+PrimesUpTo(30/1);
+PrimesUpTo(true);

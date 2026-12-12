@@ -65,3 +65,27 @@ Runtime error in 'PrimesInInterval': Lower limit must be positive
                  ^
 Runtime error in 'NthPrime': Argument 1 (-1) should be >= 0
 
+
+>> NthPrime(80/2);
+           ^
+Runtime error in 'NthPrime': Bad argument types
+Argument types given: FldRatElt
+
+
+>> PrimesInInterval(10/2, 20);
+                   ^
+Runtime error in 'PrimesInInterval': Bad argument types
+Argument types given: FldRatElt, RngIntElt
+
+
+>> PrimesUpTo(30/1);
+             ^
+Runtime error in 'PrimesUpTo': Bad argument types
+Argument types given: FldRatElt
+
+
+>> PrimesUpTo(true);
+             ^
+Runtime error in 'PrimesUpTo': Bad argument types
+Argument types given: BoolElt
+

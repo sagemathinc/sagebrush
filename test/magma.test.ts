@@ -1067,16 +1067,21 @@ test("prime enumeration is admitted by the heap before any sieve, and a narrow w
   const cli = join(__dirname, "..", "src", "cli.js");
   const t0 = Date.now();
   const src = "PrimesUpTo(10^12);\nPrimesInInterval(1, 10^13);\nPrimesInInterval(10^12, 10^12 + 10^9);\nNthPrime(10^9);\n" +
-    "PrimesInInterval(10^12, 10^12 + 100);\n\"end\";\n";
+    "PrimesInInterval(10^12, 10^12 + 100);\n#PrimesUpTo(3500000);\n#PrimesInInterval(10^9, 10^9 + 2000000);\nPrimesUpTo(10^400);\n\"end\";\n";
   const r = spawnSync(process.execPath, ["--max-old-space-size=96", cli, "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
   assert.equal(r.signal, null, r.stderr);
   const out = r.stdout.replace(/\s+/g, " ");
   for (const name of ["PrimesUpTo", "PrimesInInterval"])
-    assert.equal(out.split(`Runtime error in '${name}': ${name} up to `).length - 1, name === "PrimesUpTo" ? 1 : 2, out);
-  assert.equal(out.split("needs more memory than Sagebrush has: not supported yet").length - 1, 3, out);
+    assert.equal(out.split(`Runtime error in '${name}': ${name} up to `).length - 1, 2, out);
+  // (the results that fit, admitted as the shared sieve admitted them before: 250150 and 96417 primes, Sage 10.10's
+  // counts; a stop of any size refused in words, never a float overflow: review of #6750)
+  assert.equal(out.split("needs more memory than Sagebrush has: not supported yet").length - 1, 4, out);
+  assert.match(r.stdout, /\n250150\n96417\n/);
+  assert.doesNotMatch(out, /OverflowError|Traceback/);
   // (NthPrime counts with the engine's prime_pi and sieves one window: past pi(10^10) it is Magma 2.18's own refusal)
   assert.ok(out.includes("Runtime error in 'NthPrime': Integer is too large"), out);
-  assert.match(r.stdout, /\[ 1000000000039, 1000000000061, 1000000000063, 1000000000091 \]\nend\n$/);
+  assert.match(r.stdout, /\[ 1000000000039, 1000000000061, 1000000000063, 1000000000091 \]\n/);
+  assert.match(r.stdout, /\nend\n$/);
   // (the shared sieve: Sage mode's prime_range too)
   const sage = spawnSync(process.execPath, ["--max-old-space-size=96", cli, "-c",
     "import sage_all as S\nprint(S.prime_range(10**12, 10**12 + 100))\ntry:\n    S.prime_range(10**12)\nexcept MemoryError as e:\n    print('MemoryError', e)\n" +

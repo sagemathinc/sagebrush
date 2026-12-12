@@ -8814,20 +8814,25 @@ _PRIMES_INTERVAL_STOP = 1 << 49
 def _prime_count_bound(start, stop):
     """At least the number of primes in [start, stop): pi(x) < 1.25506 x /
     log x for x > 1 (Rosser and Schoenfeld), and at most 2 h / log h primes
-    in any h > 1 consecutive integers (Montgomery and Vaughan), each
-    rounded up."""
+    in any h > 1 consecutive integers (Montgomery and Vaughan); in integers,
+    each logarithm rounded down (a larger bound), so a stop of any size has
+    one (10^400 too)."""
     import math
     h = stop - start
     if h <= 16:
         return max(h, 0)
-    return min(int(1.25507 * stop / math.log(stop)) + 1, int(2 * h / math.log(h)) + 1)
+    return min(stop * 125507 // (100000 * int(math.log(stop))), 2 * h // int(math.log(h)))
 
 
 def _admit_primes(name, start, stop, what=None):
+    """An enumeration admitted by its result (at most _PRIME_BYTES a prime, a bound on their number, within the
+    heap's share _PRIME_RESULT_SHARE), or by the shared sieve's own admission (sage_all, HARD-3BE-1), as before
+    the engine's sieve took it: neither refuses what the other admits."""
     import _capacity
+    if _sa._prime_sieve_admits(start, stop):
+        return
     need = _PRIME_BYTES * _prime_count_bound(start, stop)
-    if stop > _PRIMES_ENGINE_STOP and not _sa._prime_sieve_admits(start, stop) \
-            or need > _capacity.heap_figure() // _PRIME_RESULT_SHARE:
+    if stop > _PRIMES_ENGINE_STOP or need > _capacity.heap_figure() // _PRIME_RESULT_SHARE:
         raise MagmaError("%s needs more memory than Sagebrush has: not supported yet" % (what or "%s up to %d" % (name, stop - 1)), "'%s'" % name)
 
 
@@ -8846,6 +8851,8 @@ def _primes_in(start, stop):
 
 
 def PrimesUpTo(n):
+    if not isinstance(n, int) or isinstance(n, bool):
+        raise _bad_types("PrimesUpTo", (n,))
     if n < 1:
         raise _arg_error("PrimesUpTo", "Limit must be positive")
     _admit_primes("PrimesUpTo", 2, n + 1)
@@ -8853,6 +8860,8 @@ def PrimesUpTo(n):
 
 
 def PrimesInInterval(a, b):
+    if any(not isinstance(v, int) or isinstance(v, bool) for v in (a, b)):
+        raise _bad_types("PrimesInInterval", (a, b))
     if a < 1:
         raise _arg_error("PrimesInInterval", "Lower limit must be positive")
     if b < a:
@@ -8864,6 +8873,8 @@ def PrimesInInterval(a, b):
 
 
 def NthPrime(n):
+    if not isinstance(n, int) or isinstance(n, bool):
+        raise _bad_types("NthPrime", (n,))
     if n < 0:
         raise _arg_error("NthPrime", "Argument 1 (%d) should be >= 0" % n)
     if n == 0:
