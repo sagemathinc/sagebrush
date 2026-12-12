@@ -682,8 +682,14 @@ def forget(names):
   // execute_reply into this page's messages (jupyterKernel: one adapter, for any xeus kernel). A run is synchronous in
   // the worker and Octave's memory isn't shared, so Stop can't interrupt it: Stop restarts Octave, as R.
   function xeusWorker(PIN) {
+    // (the reactive notebook's cell-private names, x\u02b92 (src/notebook-reactive.ts SCOPE_SEP), aren't Octave
+    //  identifiers: Octave runs them as x__sb2__, and what it prints shows them as written, x)
+    const toOctave = (s) => String(s).replace(/([A-Za-z]\w*)\u02b9(\d+)/g, "$1__sb$2__");
+    const fromOctave = (s) => String(s).replace(/([A-Za-z]\w*?)__sb\d+__/g, "$1");
+    const unbundle = (b) => Object.fromEntries(Object.entries(b ?? {}).map(([k, v]) => [k, typeof v === "string" ? fromOctave(v) : v && typeof v === "object" ? JSON.parse(fromOctave(JSON.stringify(v))) : v]));
     // (the worker's own postMessage: the global one is the kernel's, below)
-    const post = postMessage.bind(self);
+    const post0 = postMessage.bind(self);
+    const post = (m) => post0(m?.t === "out" ? { ...m, text: fromOctave(m.text) } : m?.t === "display" ? { ...m, bundle: unbundle(m.bundle) } : m);
     const say = (text) => post({ t: "loading", text: String(text) });
     let begin, through = null, sink = null, asked = null;
     let chain = new Promise((r) => (begin = r));
@@ -780,7 +786,7 @@ def forget(names):
       return { Module, xkernel, xserver };
     }
     function run(rt, o) {
-      const msg = message("execute_request", { code: o.code, silent: false, store_history: true, user_expressions: {}, allow_stdin: false, stop_on_error: true });
+      const msg = message("execute_request", { code: toOctave(o.code), silent: false, store_history: true, user_expressions: {}, allow_stdin: false, stop_on_error: true });
       sink = { id: o.id, msgId: msg.header.msg_id, error: false, shown: false, replied: false, held: new Map() };
       try {
         rt.xserver.notify_listener(msg);
@@ -808,7 +814,7 @@ def forget(names):
       chain = chain.then(async (rt) => {
         if (msg.op === "forget") {
           // (Octave's clear, of the names a rerun no longer defines)
-          const names = msg.names.filter((x) => /^[A-Za-z]\w*$/.test(x));
+          const names = msg.names.map(toOctave).filter((x) => /^[A-Za-z]\w*$/.test(x));
           if (names.length) run(rt, { id: msg.id, code: `clear ${names.join(" ")}` });
           post({ t: "done", id: msg.id, ms: 0 });
           return rt;
