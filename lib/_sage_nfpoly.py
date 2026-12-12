@@ -260,7 +260,7 @@ class PolynomialRing_nf_:
             # generator when they share a name, as in Sage)
             import _sage_ff
             K = self._base
-            return self(_sage_ff._eval_str(x, self._name, self.gen(), K, {K._name: K.gen()}))
+            return self(_sage_ff._eval_str(x, self._name, self.gen(), K, {K._name: K.gen()}, decimals=True))
         if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, _nfe()):
             return Polynomial_nf(self, x.list())
         return Polynomial_nf(self, [x])
@@ -812,7 +812,11 @@ class Polynomial_nf:
             sage: R.<y> = K[]; (y^2 + a*y + 1)(a), (y + a)(y^2)
             (11, y^2 + a)
         """
-        if kwds:
+        if args:
+            # (a value given by position wins over a keyword, as Sage: f(2, x=None)
+            # is f(2) (Codex's review of #11295))
+            (x,) = args
+        elif kwds:
             x = kwds.get(self._ring._name, self._ring.gen())
         else:
             (x,) = args

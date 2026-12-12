@@ -775,8 +775,10 @@ class PolynomialRing_:
                 raise TypeError("fraction must have unit denominator")
             raise TypeError("denominator must be a unit")
         if isinstance(x, dict):
-            # ({exponent: coefficient}, as Sage)
-            return self(dict_coeffs(x))
+            # ({exponent: coefficient}, as Sage; each coefficient in the base
+            # ring: ZZ['x']({0: 1/2}) is Sage's TypeError, not a polynomial
+            # over QQ (Codex's review of #11295))
+            return Polynomial(self, [self._base(c) for c in dict_coeffs(x)])
         if isinstance(x, (list, tuple)):
             return Polynomial(self, list(x))
         if isinstance(x, str):
@@ -827,11 +829,24 @@ def dict_coeffs(d):
         sage: _sage_poly.dict_coeffs({2: 5, 0: -1}), _sage_poly.dict_coeffs({})  # sagebrush only
         ([-1, 0, 5], [])
     """
-    for k in d:
-        if isinstance(k, bool) or not isinstance(k, int):
-            raise TypeError("an exponent must be an integer, not %r" % (k,))
+    # (an exponent as Sage reads one (Codex's review of #11295): True is 1, a
+    # one-element tuple its element, a rational its integer part, QQ(2) is 2;
+    # another tuple, a float or a string is refused)
+    e = {}
+    for k, v in d.items():
+        k0 = k
+        if isinstance(k, tuple) and len(k) == 1:
+            k = k[0]
+        if isinstance(k, bool):
+            k = int(k)
+        elif isinstance(k, _F) and not isinstance(k, int):
+            k = int(k)
+        elif not isinstance(k, int):
+            raise TypeError("an exponent must be an integer, not %r" % (k0,))
         if k < 0:
             raise IndexError("negative exponent %d" % (k,))
+        e[int(k)] = v
+    d = e
     if not d:
         return []
     n = max(d)
@@ -902,7 +917,14 @@ def _check_implementation(base, implementation, sparse):
         ...
         ValueError: unknown implementation 'FLINT' for dense polynomial rings over Rational Field
     """
-    if implementation is None or sparse:
+    if implementation is None:
+        return
+    # (an unhashable value is Sage's TypeError (Codex's review of #11295))
+    hash(implementation)
+    if sparse:
+        # (a sparse ring has the generic implementation only, as Sage)
+        if implementation != "generic":
+            raise ValueError("unknown implementation %r for sparse polynomial rings over %s" % (implementation, base))
         return
     if base is ZZ:
         known = ("generic", "FLINT", "NTL", "singular")
@@ -1639,7 +1661,11 @@ class Polynomial:
             sage: f(3), f(1/2), f(x + 1)
             (10, 5/4, x^2 + 2*x + 2)
         """
-        if kwds:
+        if args:
+            # (a value given by position wins over a keyword, as Sage: f(2, x=None)
+            # is f(2) (Codex's review of #11295))
+            (v,) = args
+        elif kwds:
             if set(kwds) != {self._ring._name}:
                 raise TypeError("unknown variable")
             v = kwds[self._ring._name]

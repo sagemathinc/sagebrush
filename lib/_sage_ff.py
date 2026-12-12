@@ -1646,7 +1646,7 @@ def primitive_root(n, check=True):
 
 # ------------------------------------------------------------------ polynomials over F_p (ints)
 
-def _eval_str(x, name, gen, const, names=None):
+def _eval_str(x, name, gen, const, names=None, decimals=False):
     """Evaluate a string in the generator `name`, with its integer literals
     made constants of the target ring by `const` (exponents excepted): plain
     eval returned Python ints and floats for '5' and '1/2' (the second
@@ -1663,7 +1663,9 @@ def _eval_str(x, name, gen, const, names=None):
             k += 1
         elif ch.isdigit() or (ch == "." and k + 1 < len(src) and src[k + 1].isdigit()):
             m = k
-            while m < len(src) and (src[m].isalnum() or src[m] in "._"):
+            while m < len(src) and (src[m].isalnum() or src[m] in "._" or
+                                    (src[m] in "+-" and src[m - 1] in "eE" and not src[k:m].lower().startswith("0x"))):
+                # (a decimal exponent's sign is the literal's: 1e-3)
                 m += 1
             toks.append(("num", src[k:m]))
             k = m
@@ -1679,37 +1681,89 @@ def _eval_str(x, name, gen, const, names=None):
         else:
             toks.append(("op", ch))
             k += 1
+    def lit(t):
+        # (a literal's exact value, as Sage reads it: '001' is 1 (Codex's
+        # review of #11295); an integer is a Python int, which every constant
+        # maker takes; a decimal, '0.1' or '1e-3', is the rational 1/10 or
+        # 1/1000 where the caller reads decimals (over a number field, as
+        # Sage), else Sage's TypeError (QQ['x']('x+0.25'))
+        if t.isdigit():
+            return int(t)
+        if decimals:
+            try:
+                return _sa().Rational(_F(t))
+            except (ValueError, ZeroDivisionError):
+                pass
+        raise TypeError("unable to convert %r: %r is not an integer" % (x, t))
+
+    def rat(t):
+        # (an exponent's literal: a rational, so that 4/2 is exact)
+        if not t.isdigit():
+            raise TypeError("unable to convert %r: the exponent literal %r is not an integer" % (x, t))
+        return _sa().Rational(int(t))
+
+    def conv(kind, t, exponent):
+        if kind != "num":
+            return t
+        return "__r(%r)" % t if exponent else "__c(__q(%r))" % t
+
+    # an exponent (the operand after **: a number or a name, or a parenthesized
+    # group, after unary signs) is computed exactly with its literals as
+    # rationals, then must be an integer: x^(4/2) is x^2 and 2^(1/10+2/10-3/10)
+    # is 1, as Sage; x^(3/2) is a TypeError, where Python's 2**0.5 was a float
+    # (Astra's review; Codex's review of #11295)
     out = []
-    # an exponent (the operand after **: a number, a parenthesized group, with
-    # unary signs) keeps its integers: a^(3), a^-1, a^(2+1) (Astra's review)
-    expo = False
-    depth = 0
-    for kind, t in toks:
-        in_exponent = expo or depth > 0
-        if kind == "num" and not in_exponent:
-            if not t.isdigit():
-                raise TypeError("unable to convert %r: %r is not an integer" % (x, t))
-            out.append("__c(%s)" % t)
-        else:
-            out.append(t)
-        if kind == "sp":
+    n = len(toks)
+    i = 0
+    while i < n:
+        kind, t = toks[i]
+        if not (kind == "op" and t == "**"):
+            out.append(conv(kind, t, False))
+            i += 1
             continue
-        if t == "**":
-            if depth == 0:
-                expo = True
-        elif expo and depth == 0:
-            if t == "(":
-                depth, expo = 1, False
-            elif t not in ("-", "+"):
-                expo = False
-        elif depth > 0:
-            if t == "(":
-                depth += 1
-            elif t == ")":
-                depth -= 1
+        j = i + 1
+        pre = []
+        while j < n and (toks[j][0] == "sp" or toks[j][1] in ("+", "-")):
+            pre.append(toks[j][1])
+            j += 1
+        if j < n and toks[j][1] == "(":
+            depth, k = 0, j
+            while k < n:
+                if toks[k][1] == "(":
+                    depth += 1
+                elif toks[k][1] == ")":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                k += 1
+        else:
+            k = j
+        body = toks[j:k + 1]
+        out.append("**__e(%s%s)" % ("".join(pre), "".join(conv(kd, tt, True) for kd, tt in body)))
+        i = k + 1
+
+    def expo(v):
+        if isinstance(v, _F):
+            if v.denominator != 1:
+                # (Sage's ValueError for x^(3/2): no such power in the ring)
+                raise ValueError("unable to convert %r: the exponent %s is not an integer" % (x, v))
+            return int(v.numerator)
+        if isinstance(v, int):
+            return int(v)
+        raise TypeError("unable to convert %r: the exponent %r is not an integer" % (x, v))
+
     env = dict(names or {})
-    env.update({name: gen, "__c": const, "__builtins__": {}})
-    return eval("".join(out), env)
+    env.update({name: gen, "__c": const, "__q": lit, "__r": rat, "__e": expo, "__builtins__": {}})
+    r = eval("".join(out), env)
+    if type(r).__name__ == "FractionFieldElement":
+        # (an exact quotient is the polynomial, as Sage reads it:
+        # '(x^2-1)/(x-1)' is x + 1; another quotient is refused (Codex's
+        # review of #11295))
+        den = r._den
+        if getattr(den, "degree", lambda: 1)() != 0:
+            raise TypeError("unable to convert %r: not a polynomial" % (x,))
+        return r._num if den == 1 else r._num * (1 / den[0])
+    return r
 
 
 def _derivative_count(args, gen, name):
