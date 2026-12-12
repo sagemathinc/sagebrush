@@ -453,6 +453,7 @@ export function interactNote(spec: any): string {
   const text = (c: any): string | null => {
     const v = c.value;
     if (c.kind === "slider" && Array.isArray(c.labels)) return String(c.labels[v] ?? v);
+    if (c.kind === "selector" && v == null) return "None";
     if (c.kind === "selector" && Array.isArray(c.options)) return q(String(c.options[v] ?? v));
     const digits = (x: any) => typeof x === "string" && /^-?\d{1,4300}$/.test(x);
     if (c.kind === "slider" && digits(c.exact)) return c.exact;

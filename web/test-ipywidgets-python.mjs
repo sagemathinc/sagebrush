@@ -79,6 +79,11 @@ y15 = w.IntSlider(4); w.interact(lambda x, scale=3: None, x=y15); i15 = y15._vie
 n16 = w.IntSlider(1); n16.observe(lambda c: setattr(n16, "value", 5) if c["new"] > 5 else None, names="value"); a16 = show(n16)
 w.interact(lambda x: None, x=n16); b16 = n16._views[-1][0]; page.move(b16, "x", 9); r16 = [n16.value, page.vals[a16]["_w0"], page.vals[b16]["x"]]
 page.move(b16, "x", 3); R["interact_views"] = r16 + [n16.value, page.vals[a16]["_w0"]]
+o24 = ["a", "b"]; d24 = w.Dropdown(options=o24, value="b"); a24 = show(d24); o24.append("c"); d24.options = o24
+R["appended_options"] = [d24.value, page.specs[a24]["_w0"]["options"], page.specs[a24]["_w0"]["value"]]
+e25 = w.Dropdown(options=[]); e25.options = ["e", "f"]; a25 = show(e25); seen25 = []; w.interact(lambda x: seen25.append(x), x=e25)
+b25 = e25._views[-1][0]; R["empty_filled"] = [e25.value, page.specs[a25]["_w0"]["value"], page.specs[b25]["x"]["value"], list(seen25)]
+page.move(a25, "_w0", 1); R["empty_filled"] += [e25.value, seen25]
 print(json.dumps(R))
 `;
 let r;
@@ -110,5 +115,7 @@ check(J(r.float_range) === J([[0.25, 0.75], [0.35, 0.9]]), "FloatRangeSlider kee
 check(J(r.same_options) === J(["b", null]), "options equal to the current ones keep the selection; options filled in from empty select nothing (ipywidgets 8.1.8)", r.same_options);
 check(J(r.widget_default) === J([[2, 6], ["scale", "x"]]), "a widget as a parameter's default is its control, the function getting its value; other defaults keep their controls", r.widget_default);
 check(J(r.interact_views) === J([5, 5, 5, 3, 3]), "a move of interact's control is drawn on the widget's other views, an observer's correction on all of them", r.interact_views);
+check(J(r.appended_options) === J(["a", ["a", "b", "c"], 0]), "the same options list appended to and given again: new options, the first selected and drawn (ipywidgets 8.1.8)", r.appended_options);
+check(J(r.empty_filled) === J([null, null, null, [null], "f", [null, "f"]]), "an empty Dropdown filled: nothing selected in Python, on the page and for interact (None), until one is chosen", r.empty_filled);
 console.log(fails ? `FAIL: ${fails} checks` : "ok: ipywidgets state, against a stand-in page");
 process.exit(fails ? 1 : 0);

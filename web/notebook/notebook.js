@@ -1076,12 +1076,15 @@ export function createNotebook(root, opts = {}) {
         return b;
       });
       const press = (i) => buttons.forEach((b, j) => b.setAttribute("aria-pressed", String(i === j)));
-      it.setters[c.name] = (i) => { press(+i); it.values[c.name] = +i; };
+      // (null: nothing selected)
+      it.setters[c.name] = (i) => { const k = i == null ? null : +i; press(k); it.values[c.name] = k; };
     } else if (c.kind === "selector") {
       const sel = v.appendChild(h("select", "", { id }));
       c.options.forEach((o, i) => sel.add(new Option(o, i, false, i === c.value)));
+      // (a value of null: nothing selected, as Python has it, until one is chosen)
+      if (c.value == null) sel.selectedIndex = -1;
       sel.onchange = () => set(+sel.value);
-      it.setters[c.name] = (i) => { sel.value = i; it.values[c.name] = +i; };
+      it.setters[c.name] = (i) => { if (i == null) sel.selectedIndex = -1; else sel.value = i; it.values[c.name] = i == null ? null : +i; };
     } else if (c.kind === "button") {
       // (ipywidgets' Button: the value counts the clicks)
       const b = v.appendChild(h("button", "", { id, textContent: c.text }));

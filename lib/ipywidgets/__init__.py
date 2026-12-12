@@ -438,6 +438,8 @@ class Dropdown(_Widget):
     def _set_options(self, options):
         opts = list(options.items()) if isinstance(options, dict) else list(options)
         object.__setattr__(self, "_options", options)
+        # (a copy: the same list, appended to and given again, is new options)
+        object.__setattr__(self, "_given", list(opts))
         object.__setattr__(self, "labels", [o[0] if isinstance(o, tuple) else str(o) for o in opts])
         object.__setattr__(self, "values", [o[1] if isinstance(o, tuple) else o for o in opts])
 
@@ -450,8 +452,7 @@ class Dropdown(_Widget):
         # (as ipywidgets 8.1: options equal to the ones it has are no change; other options select the first of them,
         # or nothing if they are empty, unless nothing was selected, which stays so; the control redrawn)
         try:
-            same = list(options.items()) if isinstance(options, dict) else list(options)
-            same = same == (list(self._options.items()) if isinstance(self._options, dict) else list(self._options))
+            same = (list(options.items()) if isinstance(options, dict) else list(options)) == self._given
         except Exception:
             same = False
         if same:
@@ -474,6 +475,11 @@ class Dropdown(_Widget):
     def _control(self):
         c = _interact._Selector(self.values, label=self.description or None, default=self.value, buttons=self._buttons)
         c.spec_labels = self.labels
+        if self.index is None:
+            # (nothing selected, as Python has it: none on the page either, and the function gets None)
+            c.default = None
+            convert = c.convert
+            c.convert = lambda v: None if v is None else convert(v)
         return c
 
 
