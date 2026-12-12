@@ -530,6 +530,10 @@
    "decision": "refused",
    "why": "listing all options, unnamed arguments, an R option (?options, or set by vanilla R) outside the supported print settings, and the Jupyter R kernel's options (jupyter.* and repr.*, except jupyter.pager_classes) are refused before any argument is evaluated; jupyter.pager_classes naming any class is refused before any option is set"
   },
+  "preflight:plot": {
+   "decision": "internal",
+   "why": "matches plot()'s generic formals (x, y, ...) before any argument is evaluated, so R's matching errors come first; no effect"
+  },
   "preflight:print": {
    "decision": "refused",
    "why": "print() without x refused before any argument is evaluated (R reaches print.default's digits first, through dispatch Rill doesn't have yet)"
@@ -1052,11 +1056,11 @@
   },
   "builtin:ls": {
    "decision": "internal",
-   "why": "lists only the names in Rill's own global environment (design §9: never host names)"
+   "why": "lists only the names in Rill's own environments (design §9: never host names)"
   },
   "builtin:exists": {
    "decision": "internal",
-   "why": "looks a name up only in Rill's own global environment, R's base names and datasets (design §9: host names are FALSE)"
+   "why": "looks a name up only in Rill's own environments, R's base names and datasets (design §9: host names are FALSE)"
   },
   "builtin:rm": {
    "decision": "internal",
@@ -1185,6 +1189,90 @@
   "import:random": {
    "decision": "gated",
    "why": "Sagebrush's random module (lib/random.py), used only for 32 bits to seed a stream with no (valid) .Random.seed: true entropy, or a reactive notebook cell's seed (src/notebook-session.ts); the bits are only ever the seed, never shown"
+  },
+  "builtin:new.env": {
+   "decision": "internal",
+   "why": "makes an R environment in Rill's own session: no host effect"
+  },
+  "builtin:list2env": {
+   "decision": "internal",
+   "why": "binds a list's elements in an R environment of Rill's session: no host effect"
+  },
+  "builtin:as.environment": {
+   "decision": "internal",
+   "why": "returns Rill's own environments only (the global one, base's, the empty one, or one made from a list); every other search path entry is refused, never a host module"
+  },
+  "builtin:local": {
+   "decision": "internal",
+   "why": "evaluates R code in an R environment of Rill's session: no host effect"
+  },
+  "builtin:assign": {
+   "decision": "internal",
+   "why": "binds an R variable in an environment of Rill's session only (design §9: a host's name is only an R name)"
+  },
+  "builtin:get": {
+   "decision": "internal",
+   "why": "looks a name up only in Rill's own environments, R's base names, Rill's builtins and datasets (design §9: a host's name is not found)"
+  },
+  "builtin:get0": {
+   "decision": "internal",
+   "why": "looks a name up as get() does (design §9: a host's name is not found)"
+  },
+  "builtin:mget": {
+   "decision": "internal",
+   "why": "looks names up as get() does (design §9: a host's name is not found)"
+  },
+  "builtin:delayedAssign": {
+   "decision": "internal",
+   "why": "binds an R promise in an environment of Rill's session: no host effect"
+  },
+  "builtin:is.environment": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:globalenv": {
+   "decision": "internal",
+   "why": "returns Rill's own global environment: no host effect"
+  },
+  "builtin:emptyenv": {
+   "decision": "internal",
+   "why": "returns R's empty environment, which Rill keeps no bindings in: no host effect"
+  },
+  "builtin:baseenv": {
+   "decision": "internal",
+   "why": "returns a marker for R's base environment: no host effect"
+  },
+  "builtin:environmentName": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:parent.env": {
+   "decision": "internal",
+   "why": "returns an environment of Rill's session: no host effect"
+  },
+  "builtin:topenv": {
+   "decision": "internal",
+   "why": "returns Rill's own global environment: no host effect"
+  },
+  "builtin:parent.frame": {
+   "decision": "internal",
+   "why": "returns the R environment the current R function was called from: no host effect"
+  },
+  "builtin:nargs": {
+   "decision": "internal",
+   "why": "counts the current R call's arguments: no host effect"
+  },
+  "builtin:as.list": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:eapply": {
+   "decision": "internal",
+   "why": "calls an R function on an R environment's values: no host effect"
+  },
+  "value:.GlobalEnv": {
+   "decision": "internal",
+   "why": "Rill's own global environment"
   },
   "builtin:help": {
    "decision": "internal",
