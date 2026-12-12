@@ -2090,7 +2090,17 @@ def nsolve(*args, **kwargs):
         # (a start that is a root is the root, as SymPy's: the second point is not evaluated,
         # nsolve((1 - x)**0.5, 1) is 1.0 (Codex review of #12095))
         return Float(a) if a != 0 else Integer(0)
+    if b == a:
+        # (x0 + 1/4 rounds to x0: no secant from one point, where SymPy's finer points find
+        # nsolve((x - 2)/10**30, 10**16) at 2.0; the residual check accepted the start (Codex final round))
+        raise NotImplementedError("nsolve: from %r, the second starting point x0 + 1/4 is x0 as a double; "
+                                  "a start this large is not part of Sagebrush's sympy" % a)
     fb = g(b)
+    if fb == fa and fb != 0:
+        # (equal values at both starting points: no secant step, SymPy's ValueError, not the start
+        # accepted on its residual (Codex final round))
+        raise ValueError("Could not find root using the given solver.\n"
+                         "Try another starting point or tweak arguments.")
     for _ in range(30):
         if fb == 0 or fb == fa:
             break
