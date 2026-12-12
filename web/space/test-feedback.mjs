@@ -74,6 +74,16 @@ await frames(18, 110);
 ok(await ev(`${width} === 700`), "sustained slow frames lower Auto resolution");
 await frames(65, 16);
 ok(await ev(`${width} === 700`), "a short recovery does not oscillate");
+// (still under 30 fps at the lowest resolution: Auto goes flat by itself and says so; sustained headroom brings it back)
+const autoLow = 'document.querySelector(\'[data-c="autolow"]\')', autoLabel = `${quality}.querySelector('option[value="auto"]').textContent`;
+ok(await ev(`${autoLabel} === "Auto" && ${autoLow}.hidden`), "Auto starts with full patterns");
+await frames(40, 110);
+await frames(2, 110);
+ok(await ev(`${quality}.value === "auto" && ${autoLabel} === "Auto (low)" && !${autoLow}.hidden && /Patterns paused for speed/.test(${autoLow}.textContent)`),
+  "under 30 fps at the lowest resolution, Auto goes flat and says why", await ev(autoLabel));
+ok(await ev(`document.querySelector('[data-c="fps"]').textContent.includes("Auto (low)")`), "the frame meter names the mode");
+await frames(520, 16);
+ok(await ev(`${autoLabel} === "Auto" && ${autoLow}.hidden`), "6 s at 55+ fps restores the patterns");
 await choose("high");
 ok(await ev(`${width} === 1000`), "High restores native resolution");
 await choose("low");

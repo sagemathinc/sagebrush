@@ -35,6 +35,9 @@ const until = async (expr, ms = 15000) => { for (const t = Date.now(); Date.now(
 await send("Runtime.enable");
 await send("Page.enable");
 await send("Emulation.setDeviceMetricsOverride", { width: 960, height: 640, deviceScaleFactor: 1, mobile: false });
+// (headless Chrome renders in software, under 30 fps, where Auto goes flat for speed; these checks are about painted
+// patterns, so the first load starts on High; later reloads keep whatever the test chose)
+await send("Page.addScriptToEvaluateOnNewDocument", { source: `if (!sessionStorage.getItem("high-once")) { sessionStorage.setItem("high-once", "1"); try { localStorage.setItem("space3d:quality", "high"); } catch {} }` });
 await send("Page.navigate", { url: `http://127.0.0.1:${port}/space/?space=intro.space.json` });
 const ready = "window.space3d?.objects.length > 0 && space3d.frames > 4";
 ok(await until(ready, 30000), "the space loads");
@@ -47,8 +50,8 @@ await ev(`window.part = name => document.querySelector('[data-c="'+name+'"]');
     return g.getImageData(0,0,1,1).data[k];
   }; true`);
 const full = 'document.querySelectorAll(".layers img").length === 3 && document.querySelector(".halt").hidden';
-ok(await until(full, 90000) && await ev(`part("quality").value === "auto" && mesh("sky").visible &&
-  ["ground","sky"].every(k => mesh(k).material.map.image instanceof HTMLImageElement)`), "Auto paints the sky and ground from the worker");
+ok(await until(full, 90000) && await ev(`part("quality").value === "high" && mesh("sky").visible &&
+  ["ground","sky"].every(k => mesh(k).material.map.image instanceof HTMLImageElement)`), "the sky and ground are painted from the worker");
 ok(await ev(`(() => {
   const sky = mesh("sky").material.map, floor = mesh("ground").material.map;
   return pixel(floor,64,0,1) > 140 && pixel(floor,16,16,1) < 40 &&

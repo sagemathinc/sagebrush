@@ -8,10 +8,19 @@ function save(key: string, value: string) {
 
 // Budget by the time between displayed frames, including browser and GPU work.
 // Drop a step quickly, but require sustained headroom before trying a step up.
-export function qualityControl(select: HTMLSelectElement, renderer) {
+// Auto also goes flat (Low's flat colours and no glow) when even the lowest resolution stays under 30 fps for 3 s,
+// and leaves flat only after 6 s at 55 fps or more, so it never flips back and forth. `changed` hears each switch.
+export function qualityControl(select: HTMLSelectElement, renderer, changed: () => void = () => {}) {
   const saved = read("quality");
   select.value = saved === "high" || saved === "low" ? saved : "auto";
-  let level = 2, elapsed = 0, frames = 0, stable = 0;
+  let level = 2, elapsed = 0, frames = 0, stable = 0, slow = 0, flat = false;
+  const autoOption = select.querySelector<HTMLOptionElement>('option[value="auto"]');
+  function setFlat(on: boolean) {
+    if (flat === on) return;
+    flat = on;
+    if (autoOption) autoOption.textContent = on ? "Auto (low)" : "Auto";
+    changed();
+  }
   function apply() {
     elapsed = frames = stable = 0;
     const ratio = Math.min(devicePixelRatio, [0.7, 1, 1.4, 2][level]);
@@ -19,21 +28,29 @@ export function qualityControl(select: HTMLSelectElement, renderer) {
   }
   function reset() {
     level = select.value === "low" ? 0 : select.value === "high" ? 3 : 2;
+    slow = 0;
+    setFlat(false);
     apply();
   }
   reset();
   select.onchange = () => { save("quality", select.value); reset(); };
-  return (ms: number) => {
+  const tick = (ms: number) => {
     if (select.value !== "auto" || document.hidden || ms <= 0 || ms > 500) return;
     frames++;
     elapsed += ms;
     if (elapsed < 750) return;
     const mean = elapsed / frames;
     stable = mean < 17.1 ? stable + elapsed : 0;
-    if (mean > 18 && level > 0) { level--; apply(); }
-    else if (stable > 6000 && level < 2 && renderer.getPixelRatio() < devicePixelRatio) { level++; apply(); }
+    slow = level === 0 && mean > 33.4 ? slow + elapsed : 0;
+    if (!flat && slow >= 3000) { setFlat(true); stable = 0; }
+    else if (flat && stable > 6000) { setFlat(false); stable = 0; }
+    else if (mean > 18 && level > 0) { level--; apply(); }
+    else if (!flat && stable > 6000 && level < 2 && renderer.getPixelRatio() < devicePixelRatio) { level++; apply(); }
     elapsed = frames = 0;
   };
+  // (whether Auto has gone flat for speed: Low's look without choosing Low)
+  tick.flat = () => flat;
+  return tick;
 }
 
 // A quiet open fifth with a slow beat between the two upper voices. Even with

@@ -48,6 +48,9 @@ await ev(`window.part = n => document.querySelector('[data-c="'+n+'"]');
     part("quality").value = value;
     part("quality").dispatchEvent(new Event("change"));
   };
+  // (headless Chrome renders in software, under 30 fps, where Auto goes flat for speed; this test is about painted
+  // patterns, so it starts on High)
+  choose("high");
   part("settings").open = true;
   part("showpatterns").click()`);
 ok(await until('part("patterns").open && !part("settings").open && floor()?.image.width === 256 && red() === 43', 90000),

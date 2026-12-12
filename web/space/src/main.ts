@@ -64,7 +64,14 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 // (alpha: in AR the room shows where the space has no background)
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-const quality = qualityControl(ui.quality, renderer);
+// (Auto gone flat for speed: the same redraw as choosing a quality, and a line saying why)
+const quality = qualityControl(ui.quality, renderer, () => {
+  paintGround();
+  layers?.quality();
+  autoLow.hidden = !quality.flat();
+});
+const autoLow = part("autolow");
+const lowLook = () => ui.quality.value === "low" || quality.flat();
 const chime = soundControl(part<HTMLButtonElement>("sound"));
 renderer.setSize(innerWidth, innerHeight);
 const canvas = renderer.domElement;
@@ -803,7 +810,7 @@ async function load(name, data = null, again = false, opts: { room?: boolean; ed
   objects.forEach((o) => scene.add(o));
   const extra = space.textures == null ? defaults(space.nodes) : [];
   restore(extra);
-  layers = textures({ extra, postMat, flat: () => ui.quality.value === "low",
+  layers = textures({ extra, postMat, flat: lowLook,
     space, name: JSON.stringify([spaceName, scopes.length ? roomPath() : ""]), objects, ground, sky, panel: patternsPanel,
     horizon() { paintGround(); if (hovered) showHover(); },
     open: (nd) => showOverlay(nd), runnable, sideColor, maxSize: renderer.capabilities.maxTextureSize,
@@ -1074,7 +1081,7 @@ function stepMorph(now) {
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 function showHover() {
   ui.hover.textContent = hovered && !aiming ? hovered.title : "";
-  if (aiming || !hovered || ui.quality.value === "low") return;
+  if (aiming || !hovered || lowLook()) return;
   const tile = objects[space.nodes.indexOf(hovered)]?.userData.side.map;
   if (!tile) return;
   const line = document.createElement("div"), swatch = document.createElement("canvas");
@@ -2709,7 +2716,7 @@ function tick(now) {
   if (space) { stepSigns(now); stepZoom(); stepLandmarks(); if (motion) stepGlyphs(dt); }
   if (destination && !xr.presenting) stepQuest();
   if (now - fpsStart >= 500) {
-    fpsMeter.textContent = (layers?.busy || (runningNode && layers?.active(runningNode)) ? "● " : "") +
+    fpsMeter.textContent = (layers?.busy || (runningNode && layers?.active(runningNode)) ? "● " : "") + (quality.flat() ? "Auto (low) · " : "") +
       Math.round((frames - fpsFrame) * 1000 / (now - fpsStart)) + " fps";
     fpsFrame = frames; fpsStart = now;
   }

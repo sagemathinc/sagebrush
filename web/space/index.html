@@ -329,6 +329,7 @@
   [data-c="patterns"] { border: 1px solid var(--line); border-radius: 9px; background: var(--ctl); overflow: auto; max-height: 34vh; }
   [data-c="patterns"] summary { padding: 8px 10px; cursor: pointer; font-weight: 600; }
   [data-c="patterns"] .count { padding: 1px 6px; border-radius: 8px; color: #fff; background: #6447b7; }
+  .autolow { margin: 4px 0; font-size: 12px; color: var(--muted); }
   [data-c="fps"] { float: right; font: 12px/20px ui-monospace, monospace; color: var(--muted); }
   .layers > div, .bind { display: flex; gap: 6px; margin: 6px; }
   .layers button:first-child { flex: 1; text-align: left; position: relative; padding-left: 56px; min-height: 54px; }
@@ -390,6 +391,7 @@
     </div>
   </details>
   <select data-c="tour" hidden title="Pick a guided quest. Find the numbered beacons or press N to skip ahead."></select>
+  <p data-c="autolow" class="autolow" role="status" hidden>Patterns paused for speed. Settings › Quality › High to force them.</p>
   <details data-c="patterns">
     <summary><span data-c="fps"></span>Patterns <span class="count"></span></summary>
     <div class="notice"></div>

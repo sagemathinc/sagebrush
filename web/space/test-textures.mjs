@@ -35,6 +35,9 @@ const until = async (expr, ms = 15000) => { for (const t = Date.now(); Date.now(
 await send("Runtime.enable");
 await send("Emulation.setDeviceMetricsOverride", { width: 1024, height: 720, deviceScaleFactor: 1, mobile: false });
 await send("Page.enable");
+// (headless Chrome renders in software, under 30 fps, where Auto goes flat for speed; these checks are about painted
+// patterns, so the first load starts on High; later reloads keep whatever the test chose)
+await send("Page.addScriptToEvaluateOnNewDocument", { source: `if (!sessionStorage.getItem("high-once")) { sessionStorage.setItem("high-once", "1"); try { localStorage.setItem("space3d:quality", "high"); } catch {} }` });
 await send("Page.addScriptToEvaluateOnNewDocument", { source: `
   window.started = 0;
   window.Worker = class extends Worker { constructor(...args) { super(...args); started++; } };
