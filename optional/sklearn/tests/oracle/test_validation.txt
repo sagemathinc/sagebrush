@@ -284,3 +284,55 @@ True
 
 == complex-into object
 ('O', [[(1+2j), 0j]])
+== duplicate-columns check_array ['a', 'a']
+!! DuplicateError: Expected unique column names, got:
+- 'a' 2 times
+== duplicate-columns names ['a', 'a']
+!! DuplicateError: Expected unique column names, got:
+- 'a' 2 times
+== duplicate-columns check_array ['b', 0, 'b', 0]
+!! DuplicateError: Expected unique column names, got:
+- 'b' 2 times
+- '0' 2 times
+== duplicate-columns names ['b', 0, 'b', 0]
+!! DuplicateError: Expected unique column names, got:
+- 'b' 2 times
+- '0' 2 times
+== duplicate-columns check_array ['b', 'b', 'b']
+!! DuplicateError: Expected unique column names, got:
+- 'b' 3 times
+== duplicate-columns names ['b', 'b', 'b']
+!! DuplicateError: Expected unique column names, got:
+- 'b' 3 times
+== duplicate-columns check_array [0, 0]
+!! DuplicateError: Expected unique column names, got:
+- '0' 2 times
+== duplicate-columns names [0, 0]
+!! DuplicateError: Expected unique column names, got:
+- '0' 2 times
+== duplicate-columns check_array [1.5, 1.5, 2.5]
+!! DuplicateError: Expected unique column names, got:
+- '1.5' 2 times
+== duplicate-columns names [1.5, 1.5, 2.5]
+!! DuplicateError: Expected unique column names, got:
+- '1.5' 2 times
+== duplicate-columns fit StandardScaler()
+!! DuplicateError: Expected unique column names, got:
+- 'a' 2 times
+== duplicate-columns transform StandardScaler()
+!! DuplicateError: Expected unique column names, got:
+- 'a' 2 times
+== duplicate-columns fit MinMaxScaler()
+!! DuplicateError: Expected unique column names, got:
+- 'a' 2 times
+== duplicate-columns transform MinMaxScaler()
+!! DuplicateError: Expected unique column names, got:
+- 'a' 2 times
+== duplicate-columns fit OneHotEncoder(sparse_output=False)
+!! DuplicateError: Expected unique column names, got:
+- 'a' 2 times
+== duplicate-columns transform OneHotEncoder(sparse_output=False)
+!! DuplicateError: Expected unique column names, got:
+- 'a' 2 times
+== duplicate-columns ValueError
+'DuplicateError'
