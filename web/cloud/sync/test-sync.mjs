@@ -6406,20 +6406,23 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     // its answer, with the document's gate still held, is when the hold is looked at)
     // (the account is shared by later rows: its real clock again however this goes; an answer later than the harness's
     // ask timeout is read off the socket)
-    let h18;
+    let h18, a18;
     await acct.testCkSessionSkew({ ms: expMs - Date.now() + 1000 });
     try {
       await acct.testCkOpen({ name: `forward:${d}` });
-      let a18 = await pend;
+      a18 = await pend;
       for (let j = 0; a18 === null && j < 10; j++) a18 = await so.next((m) => m.t === "error" || m.t === "ack");
       h18 = (await holdsOf(d)).map((h) => h.state);
     } finally {
       await acct.testCkSessionSkew({ ms: 0 });
     }
     const settled18 = !h18.includes("pinned");
+    // (the account's own refusal, after its forward gate: not any answer, since a forward the account let through would
+    // also end with the hold settled and nothing kept, once its pin lapsed)
+    const refused18 = a18?.t === "error" && a18.code === "forbidden" && /this session was ended/.test(a18.detail?.message ?? "");
     await D18.open({ name: "snapshot:2" });
     const k18 = await D18.testCk();
-    ok(settled18 && k18.kept.length === 0, "BH-0a-2 (N18): its session expired while held at the account's forward: refused there, its hold settled while the document's gate was still held (never forwarded), nothing committed: " + JSON.stringify({ holds: h18, kept: k18.kept.length }));
+    ok(refused18 && settled18 && k18.kept.length === 0, "BH-0a-2 (N18): its session expired while held at the account's forward: refused there, its hold settled while the document's gate was still held (never forwarded), nothing committed: " + JSON.stringify({ answer: a18, holds: h18, kept: k18.kept.length }));
     await acct.testPinMs({ ms: 0 });
     ok(await goneLong(d), "BH-0a-2 (N18): (nothing left)");
   }
