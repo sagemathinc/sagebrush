@@ -900,17 +900,6 @@ def _brentq(f, a, b, xtol, rtol, maxiter=100):
     raise RuntimeError("solve_ivp: locating an event did not converge in %d iterations" % maxiter)
 
 
-def _event_float(v):
-    # (an event function's value as float() took it when this code was written, so the event handling is unchanged
-    # by NumPy's later float() of arrays and complex scalars: a one-element array its element, a NumPy complex
-    # scalar refused, not its real part with a ComplexWarning)
-    if isinstance(v, np.ndarray) and v.size == 1:
-        v = v.reshape(-1)[0]
-    if isinstance(v, complex) and type(v) is not complex:
-        raise TypeError("float() argument must be a string or a real number, not '%s'" % type(v).__name__)
-    return float(v)
-
-
 def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, events=None,
               vectorized=False, args=None, **options):
     """Solve the initial value problem y' = fun(t, y), y(t0) = y0, for t in
@@ -993,7 +982,7 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
         if args is not None:
             events = [(lambda t, x, ev=ev: ev(t, x, *args)) for ev in events]
         event_count = [0] * len(events)
-        g = [_event_float(ev(t0, solver.y)) for ev in events]
+        g = [float(ev(t0, solver.y)) for ev in events]
         t_events = [[] for _ in events]
         y_events = [[] for _ in events]
     else:
@@ -1014,7 +1003,7 @@ def solve_ivp(fun, t_span, y0, method="RK45", t_eval=None, dense_output=False, e
             interpolants.append(sol)
         if events is not None:
             ya = solver.y
-            g_new = [_event_float(ev(t, ya)) for ev in events]
+            g_new = [float(ev(t, ya)) for ev in events]
             active = []
             for i in range(len(events)):
                 up = g[i] <= 0 <= g_new[i]
