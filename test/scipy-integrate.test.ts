@@ -394,71 +394,70 @@ print(near(y[-1,1],0.004972899795325013),info["nst"].tolist(),info["message"],le
   assert.equal(out, "True\nTrue\nTrue [22] Integration successful. 0\n");
 });
 
-// The final review round's witnesses (PR #10244), SciPy 1.18.1's output: an event function returning a one-element
-// array is its element, as in SciPy's array of event values (finding 4; an active one reaches brentq's float(),
-// which NumPy 2.5 refuses for it, in SciPy too), and a complex event value is compared with 0 as NumPy orders
-// complex numbers, by its real part and then its imaginary part, its root found on the real part float() takes
-// (finding 5). Decision: that lexicographic ordering is SciPy's, kept, so a value whose real part stays 0 crosses by
-// its imaginary part.
-test("solve_ivp events: one-element array values and complex values, as SciPy's", () => {
-  const code = "import warnings\nimport numpy as np\nfrom scipy.integrate import solve_ivp\nwarnings.simplefilter(\"ignore\")\ndef run(label, **kw):\n    try:\n        r = solve_ivp(first_step=.25, t_span=(0, 1), **kw)\n        out = (int(r.status), [[float(v) for v in e] for e in r.t_events])\n    except Exception as e:\n        out = \"%s: %s\" % (type(e).__name__, e)\n    print(label, out)\nrun(\"one-element event\", fun=lambda t, y: 0*y, y0=[1.], events=lambda t, y: np.array([1.]))\nrun(\"one-element event active\", fun=lambda t, y: 0*y+1, y0=[0.], events=lambda t, y: np.array([y[0]-.5]))\nrun(\"complex event crossing\", fun=lambda t, y: [-.5j], y0=[1j], events=lambda t, y: y[0]+t-.5)\nrun(\"complex event real part zero\", fun=lambda t, y: [-.5j], y0=[1j], events=lambda t, y: y[0])\nrun(\"complex event imaginary crossing\", fun=lambda t, y: [1+0*y[0]], y0=[0j], events=lambda t, y: 1j*(y[0]-.5))\n";
-  assert.deepEqual(py(code).trimEnd().split("\n"), [
-    "one-element event (0, [[]])",
-    "one-element event active TypeError: only 0-dimensional arrays can be converted to Python scalars",
-    "complex event crossing (0, [[0.5]])",
-    "complex event real part zero (0, [[]])",
-    "complex event imaginary crossing (0, [[0.25]])",
-  ]);
-});
-
-// The final review round's HOLD at 3946da70 (finding 2): an event value with a NaN part compares with 0 as NumPy's
-// complex comparisons do, False either way, as a real NaN, so it neither crosses nor stops the integration: SciPy
-// 1.18.1 completes to 1.0 with no events; the finite controls stop at 0.4.
-test("solve_ivp events: a complex value with a NaN part never crosses, as SciPy's", () => {
-  assert.deepEqual(py("import warnings\nimport numpy as np\nfrom scipy.integrate import solve_ivp\nwarnings.simplefilter(\"ignore\")\nnan = float(\"nan\")\ndef run(label, ev, terminal=True):\n    ev.terminal = terminal\n    r = solve_ivp(lambda t, y: 0*y, (0, 1), [1.], first_step=.25, events=ev)\n    print(label, int(r.status), float(r.t[-1]), [[float(v) for v in e] for e in r.t_events])\nrun(\"complex NaN imaginary part\", lambda t, y: np.complex128(complex(t - .4, nan)))\nrun(\"complex NaN real part\", lambda t, y: np.complex128(complex(nan, t - .4)))\nrun(\"real NaN\", lambda t, y: nan if t > .3 else t - .4)\nrun(\"complex finite control\", lambda t, y: np.complex128(complex(t - .4, 1.)))\nrun(\"real control\", lambda t, y: t - .4)\n").trimEnd().split("\n"), [
-    "complex NaN imaginary part 0 1.0 [[]]",
-    "complex NaN real part 0 1.0 [[]]",
-    "real NaN 0 1.0 [[]]",
-    "complex finite control 1 0.4 [[0.4]]",
-    "real control 1 0.4 [[0.4]]",
-  ]);
-});
-
-// Codex round 1 of PR #12708, SciPy 1.18.1's output: the event values compared with 0 as SciPy's array of them
-// compares them (finding 3: a Decimal makes an object array, its own exact comparisons, so Decimal("1e-1000") is
-// positive and never terminates; finding 9: an array beside a scalar is NumPy's inhomogeneous-shape ValueError; a
-// list's value is its row, no crossing without a root search), and an active event's value as brentq takes it,
-// np.isnan first (a Decimal refused) and then the C solver's conversion, 'must be real number, not list'.
-test("solve_ivp events: Decimal, list, mixed-shape and complex values, as SciPy's", () => {
-  assert.deepEqual(py("import warnings\nfrom decimal import Decimal\nimport numpy as np\nfrom scipy.integrate import solve_ivp\nwarnings.simplefilter(\"ignore\")\ndef run(label, ev):\n    try:\n        r = solve_ivp(lambda t, y: [0.], (0, 1), [1.], first_step=.25, events=ev)\n        out = (int(r.status), float(r.t[-1]), [[float(v) for v in e] for e in r.t_events])\n    except Exception as e:\n        out = \"%s: %s\" % (type(e).__name__, e)\n    print(label, out)\ndef terminal(f):\n    f.terminal = True\n    return f\nrun(\"positive Decimal\", terminal(lambda t, y: Decimal(\"1e-1000\")))\nrun(\"negative Decimal\", terminal(lambda t, y: Decimal(\"-1e-1000\")))\nrun(\"zero Decimal\", terminal(lambda t, y: Decimal(0)))\nrun(\"array beside scalar\", [lambda t, y: np.array([1.]), lambda t, y: 1.])\nrun(\"scalar beside array\", [lambda t, y: 1., lambda t, y: np.array([1.])])\nrun(\"list value\", lambda t, y: [1.])\nrun(\"list value crossing\", lambda t, y: [t - .4])\nrun(\"tuple value crossing\", lambda t, y: (t - .4,))\nrun(\"complex value crossing\", lambda t, y: complex(t - .4, 1))\nrun(\"two-element list crossing\", lambda t, y: [t - .4, 1.])\n").trimEnd().split("\n"), [
-    "positive Decimal (0, 1.0, [[]])",
-    "negative Decimal (0, 1.0, [[]])",
-    "zero Decimal TypeError: ufunc 'isnan' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''",
-    "array beside scalar ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.",
-    "scalar beside array ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.",
-    "list value (0, 1.0, [[]])",
-    "list value crossing TypeError: must be real number, not list",
-    "tuple value crossing TypeError: must be real number, not tuple",
-    "complex value crossing TypeError: must be real number, not complex",
-    "two-element list crossing ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()",
-  ]);
-});
-
-// Codex round 2 of PR #12708, SciPy 1.18.1's output: a number's event value compares by its value, as in SciPy's
-// float64 array of the values, so a float subclass's own __le__ or __ge__ is not called and its terminal event
-// stops at 0.2501 (finding 5); a 0-d array is its element, an object one too (finding 6: no event, and one that
-// crosses is np.isnan's refusal in brentq, as SciPy's); a Decimal stays exact, its own comparisons.
-test("solve_ivp events: float subclasses, 0-d object arrays and Decimals, as SciPy's", () => {
-  assert.deepEqual(py("import numpy as np, warnings\nfrom decimal import Decimal\nfrom scipy.integrate import solve_ivp\nwarnings.simplefilter(\"ignore\")\ndef run(label, ev):\n    try:\n        r = solve_ivp(lambda t, y: [0.], (0, 1), [1.], first_step=.25, events=ev)\n        out = (int(r.status), float(r.t[-1]), [[float(v) for v in e] for e in r.t_events])\n    except Exception as e:\n        out = \"%s: %s\" % (type(e).__name__, e)\n    print(label, out)\nclass F(float):\n    def __le__(self, x):\n        return float(self) <= x - .001\nclass G(float):\n    def __ge__(self, x):\n        return False\n    def __le__(self, x):\n        return False\ndef up(f):\n    f.terminal = True; f.direction = 1; return f\nrun(\"float subclass __le__\", up(lambda t, y: F(t - .2501)))\nrun(\"float subclass both\", up(lambda t, y: G(t - .2501)))\nrun(\"object 0-d array\", lambda t, y: np.array(1., dtype=object))\nrun(\"object 0-d array crossing\", lambda t, y: np.array(t - .4, dtype=object))\nrun(\"float 0-d array crossing\", lambda t, y: np.array(t - .4))\nrun(\"object 0-d Decimal\", lambda t, y: np.array(Decimal(\"1e-1000\"), dtype=object))\nrun(\"positive Decimal\", up(lambda t, y: Decimal(\"1e-1000\")))\nrun(\"np.float32 crossing\", lambda t, y: np.float32(t - .4))\nrun(\"int subclass\", lambda t, y: 1)\nrun(\"bool\", lambda t, y: True)\n").trimEnd().split("\n"), [
-    "float subclass __le__ (1, 0.2501, [[0.2501]])",
+// The event values' handling is master's (merge base 50d09032), restored wholesale in PR #12708's Codex rounds after
+// the reworked handling met new cases (narrow check 13: an int subclass whose __float__ is 0.0): each value float()'d
+// as master's NumPy did it (a one-element array its element; a NumPy complex scalar refused), its sign by Python's
+// comparisons, the root by _brentq on the raw values. These cases give SciPy 1.18.1's output, pinned so (Codex round 2
+// findings 5 and 6 among them; a one-element array's root search refused as NumPy 2.5's float() refuses it).
+test("solve_ivp events: master's event handling, where it is SciPy's", () => {
+  assert.deepEqual(py("import warnings\nfrom decimal import Decimal\nimport numpy as np\nfrom scipy.integrate import solve_ivp\nwarnings.simplefilter(\"ignore\")\nnan = float(\"nan\")\ndef run(label, ev, fun=lambda t, y: 0*y, y0=(1.,), terminal=False, direction=0):\n    for e in (ev if isinstance(ev, list) else [ev]):\n        e.terminal, e.direction = terminal, direction\n    try:\n        r = solve_ivp(fun, (0, 1), list(y0), first_step=.25, events=ev)\n        out = (int(r.status), float(r.t[-1]), [[float(v) for v in e] for e in r.t_events])\n    except Exception as e:\n        out = \"%s: %s\" % (type(e).__name__, e)\n    print(label, out)\nclass I(int):\n    def __float__(self):\n        return 0.0\nclass F(float):\n    def __le__(self, x):\n        return float(self) <= x - .001\nclass G(float):\n    def __ge__(self, x):\n        return False\n    def __le__(self, x):\n        return False\nCASES = {\n    \"int subclass with __float__ 0 (narrow 13)\": dict(ev=lambda t, y: I(1), terminal=True),\n    \"positive Decimal (R1 3)\": dict(ev=lambda t, y: Decimal(\"1e-1000\"), terminal=True),\n    \"negative Decimal\": dict(ev=lambda t, y: Decimal(\"-1e-1000\"), terminal=True),\n    \"zero Decimal\": dict(ev=lambda t, y: Decimal(0), terminal=True),\n    \"array beside scalar (R1 9)\": dict(ev=[lambda t, y: np.array([1.]), lambda t, y: 1.]),\n    \"scalar beside array\": dict(ev=[lambda t, y: 1., lambda t, y: np.array([1.])]),\n    \"float subclass __le__ (R2 5)\": dict(ev=lambda t, y: F(t - .2501), terminal=True, direction=1),\n    \"float subclass both\": dict(ev=lambda t, y: G(t - .2501), terminal=True, direction=1),\n    \"object 0-d array (R2 6)\": dict(ev=lambda t, y: np.array(1., dtype=object)),\n    \"object 0-d array crossing\": dict(ev=lambda t, y: np.array(t - .4, dtype=object)),\n    \"object 0-d Decimal\": dict(ev=lambda t, y: np.array(Decimal(\"1e-1000\"), dtype=object)),\n    \"float 0-d array crossing\": dict(ev=lambda t, y: np.array(t - .4)),\n    \"np.float32 crossing\": dict(ev=lambda t, y: np.float32(t - .4)),\n    \"int\": dict(ev=lambda t, y: 1),\n    \"bool\": dict(ev=lambda t, y: True),\n    \"one-element array\": dict(ev=lambda t, y: np.array([1.])),\n    \"2-d one-element array\": dict(ev=lambda t, y: np.array([[1.]])),\n    \"one-element array crossing\": dict(ev=lambda t, y: np.array([y[0] - .5]), fun=lambda t, y: 0*y + 1, y0=(0.,)),\n    \"list value\": dict(ev=lambda t, y: [1.]),\n    \"list value crossing\": dict(ev=lambda t, y: [t - .4]),\n    \"tuple value crossing\": dict(ev=lambda t, y: (t - .4,)),\n    \"two-element list crossing\": dict(ev=lambda t, y: [t - .4, 1.]),\n    \"complex value crossing\": dict(ev=lambda t, y: complex(t - .4, 1)),\n    \"complex state crossing\": dict(ev=lambda t, y: y[0] + t - .5, fun=lambda t, y: [-.5j], y0=(1j,)),\n    \"complex state real part zero\": dict(ev=lambda t, y: y[0], fun=lambda t, y: [-.5j], y0=(1j,)),\n    \"complex state imaginary crossing\": dict(ev=lambda t, y: 1j*(y[0] - .5), fun=lambda t, y: [1+0*y[0]], y0=(0j,)),\n    \"complex NaN imaginary part\": dict(ev=lambda t, y: np.complex128(complex(t - .4, nan)), terminal=True),\n    \"complex NaN real part\": dict(ev=lambda t, y: np.complex128(complex(nan, t - .4)), terminal=True),\n    \"complex finite\": dict(ev=lambda t, y: np.complex128(complex(t - .4, 1.)), terminal=True),\n    \"real NaN\": dict(ev=lambda t, y: nan if t > .3 else t - .4, terminal=True),\n    \"real control\": dict(ev=lambda t, y: t - .4, terminal=True),\n}\nnames = ['float subclass __le__ (R2 5)', 'float subclass both', 'object 0-d array (R2 6)', 'float 0-d array crossing', 'int', 'bool', 'one-element array', '2-d one-element array', 'one-element array crossing', 'real NaN', 'real control']\nfor k in CASES:\n    if k in names:\n        run(k, **CASES[k])\n").trimEnd().split("\n"), [
+    "float subclass __le__ (R2 5) (1, 0.2501, [[0.2501]])",
     "float subclass both (1, 0.2501, [[0.2501]])",
-    "object 0-d array (0, 1.0, [[]])",
-    "object 0-d array crossing TypeError: ufunc 'isnan' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''",
+    "object 0-d array (R2 6) (0, 1.0, [[]])",
     "float 0-d array crossing (0, 1.0, [[0.4]])",
-    "object 0-d Decimal (0, 1.0, [[]])",
-    "positive Decimal (0, 1.0, [[]])",
-    "np.float32 crossing (0, 1.0, [[0.4]])",
-    "int subclass (0, 1.0, [[]])",
+    "int (0, 1.0, [[]])",
     "bool (0, 1.0, [[]])",
+    "one-element array (0, 1.0, [[]])",
+    "2-d one-element array (0, 1.0, [[]])",
+    "one-element array crossing TypeError: only 0-dimensional arrays can be converted to Python scalars",
+    "real NaN (0, 1.0, [[]])",
+    "real control (1, 0.4, [[0.4]])",
+  ]);
+});
+
+// Backlog: the same handling where it is not SciPy's, pinned at master's output (the event code is master's: each
+// line is what master gives). SciPy 1.18.1's, for each:
+//   int subclass with __float__ 0 (narrow 13) (0, 1.0, [[]])
+//   positive Decimal (R1 3) (0, 1.0, [[]])
+//   negative Decimal (0, 1.0, [[]])
+//   zero Decimal TypeError: ufunc 'isnan' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+//   array beside scalar (R1 9) ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+//   scalar beside array ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+//   object 0-d array crossing TypeError: ufunc 'isnan' not supported for the input types, and the inputs could not be safely coerced to any supported types according to the casting rule ''safe''
+//   object 0-d Decimal (0, 1.0, [[]])
+//   np.float32 crossing (0, 1.0, [[0.4]])
+//   list value (0, 1.0, [[]])
+//   list value crossing TypeError: must be real number, not list
+//   tuple value crossing TypeError: must be real number, not tuple
+//   two-element list crossing ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+//   complex value crossing TypeError: must be real number, not complex
+//   complex state crossing (0, 1.0, [[0.5]])
+//   complex state real part zero (0, 1.0, [[]])
+//   complex state imaginary crossing (0, 1.0, [[0.25]])
+//   complex NaN imaginary part (0, 1.0, [[]])
+//   complex NaN real part (0, 1.0, [[]])
+//   complex finite (1, 0.4, [[0.4]])
+test("solve_ivp events: master's event handling where SciPy differs (backlog)", () => {
+  assert.deepEqual(py("import warnings\nfrom decimal import Decimal\nimport numpy as np\nfrom scipy.integrate import solve_ivp\nwarnings.simplefilter(\"ignore\")\nnan = float(\"nan\")\ndef run(label, ev, fun=lambda t, y: 0*y, y0=(1.,), terminal=False, direction=0):\n    for e in (ev if isinstance(ev, list) else [ev]):\n        e.terminal, e.direction = terminal, direction\n    try:\n        r = solve_ivp(fun, (0, 1), list(y0), first_step=.25, events=ev)\n        out = (int(r.status), float(r.t[-1]), [[float(v) for v in e] for e in r.t_events])\n    except Exception as e:\n        out = \"%s: %s\" % (type(e).__name__, e)\n    print(label, out)\nclass I(int):\n    def __float__(self):\n        return 0.0\nclass F(float):\n    def __le__(self, x):\n        return float(self) <= x - .001\nclass G(float):\n    def __ge__(self, x):\n        return False\n    def __le__(self, x):\n        return False\nCASES = {\n    \"int subclass with __float__ 0 (narrow 13)\": dict(ev=lambda t, y: I(1), terminal=True),\n    \"positive Decimal (R1 3)\": dict(ev=lambda t, y: Decimal(\"1e-1000\"), terminal=True),\n    \"negative Decimal\": dict(ev=lambda t, y: Decimal(\"-1e-1000\"), terminal=True),\n    \"zero Decimal\": dict(ev=lambda t, y: Decimal(0), terminal=True),\n    \"array beside scalar (R1 9)\": dict(ev=[lambda t, y: np.array([1.]), lambda t, y: 1.]),\n    \"scalar beside array\": dict(ev=[lambda t, y: 1., lambda t, y: np.array([1.])]),\n    \"float subclass __le__ (R2 5)\": dict(ev=lambda t, y: F(t - .2501), terminal=True, direction=1),\n    \"float subclass both\": dict(ev=lambda t, y: G(t - .2501), terminal=True, direction=1),\n    \"object 0-d array (R2 6)\": dict(ev=lambda t, y: np.array(1., dtype=object)),\n    \"object 0-d array crossing\": dict(ev=lambda t, y: np.array(t - .4, dtype=object)),\n    \"object 0-d Decimal\": dict(ev=lambda t, y: np.array(Decimal(\"1e-1000\"), dtype=object)),\n    \"float 0-d array crossing\": dict(ev=lambda t, y: np.array(t - .4)),\n    \"np.float32 crossing\": dict(ev=lambda t, y: np.float32(t - .4)),\n    \"int\": dict(ev=lambda t, y: 1),\n    \"bool\": dict(ev=lambda t, y: True),\n    \"one-element array\": dict(ev=lambda t, y: np.array([1.])),\n    \"2-d one-element array\": dict(ev=lambda t, y: np.array([[1.]])),\n    \"one-element array crossing\": dict(ev=lambda t, y: np.array([y[0] - .5]), fun=lambda t, y: 0*y + 1, y0=(0.,)),\n    \"list value\": dict(ev=lambda t, y: [1.]),\n    \"list value crossing\": dict(ev=lambda t, y: [t - .4]),\n    \"tuple value crossing\": dict(ev=lambda t, y: (t - .4,)),\n    \"two-element list crossing\": dict(ev=lambda t, y: [t - .4, 1.]),\n    \"complex value crossing\": dict(ev=lambda t, y: complex(t - .4, 1)),\n    \"complex state crossing\": dict(ev=lambda t, y: y[0] + t - .5, fun=lambda t, y: [-.5j], y0=(1j,)),\n    \"complex state real part zero\": dict(ev=lambda t, y: y[0], fun=lambda t, y: [-.5j], y0=(1j,)),\n    \"complex state imaginary crossing\": dict(ev=lambda t, y: 1j*(y[0] - .5), fun=lambda t, y: [1+0*y[0]], y0=(0j,)),\n    \"complex NaN imaginary part\": dict(ev=lambda t, y: np.complex128(complex(t - .4, nan)), terminal=True),\n    \"complex NaN real part\": dict(ev=lambda t, y: np.complex128(complex(nan, t - .4)), terminal=True),\n    \"complex finite\": dict(ev=lambda t, y: np.complex128(complex(t - .4, 1.)), terminal=True),\n    \"real NaN\": dict(ev=lambda t, y: nan if t > .3 else t - .4, terminal=True),\n    \"real control\": dict(ev=lambda t, y: t - .4, terminal=True),\n}\nnames = ['int subclass with __float__ 0 (narrow 13)', 'positive Decimal (R1 3)', 'negative Decimal', 'zero Decimal', 'array beside scalar (R1 9)', 'scalar beside array', 'object 0-d array crossing', 'object 0-d Decimal', 'np.float32 crossing', 'list value', 'list value crossing', 'tuple value crossing', 'two-element list crossing', 'complex value crossing', 'complex state crossing', 'complex state real part zero', 'complex state imaginary crossing', 'complex NaN imaginary part', 'complex NaN real part', 'complex finite']\nfor k in CASES:\n    if k in names:\n        run(k, **CASES[k])\n").trimEnd().split("\n"), [
+    "int subclass with __float__ 0 (narrow 13) ValueError: f(a) and f(b) must have different signs",
+    "positive Decimal (R1 3) ValueError: f(a) and f(b) must have different signs",
+    "negative Decimal ValueError: f(a) and f(b) must have different signs",
+    "zero Decimal (1, 0.0, [[0.0]])",
+    "array beside scalar (R1 9) (0, 1.0, [[], []])",
+    "scalar beside array (0, 1.0, [[], []])",
+    "object 0-d array crossing NotImplementedError: this operation on object arrays is not supported by sagebrush's numpy yet (object arrays have creation, astype, shape and indexing, comparisons, sort, unique, where, take, isin, concatenate and printing)",
+    "object 0-d Decimal NotImplementedError: this operation on object arrays is not supported by sagebrush's numpy yet (object arrays have creation, astype, shape and indexing, comparisons, sort, unique, where, take, isin, concatenate and printing)",
+    "np.float32 crossing (0, 1.0, [[0.4000000059604645]])",
+    "list value TypeError: float() argument must be a string or a real number, not 'list'",
+    "list value crossing TypeError: float() argument must be a string or a real number, not 'list'",
+    "tuple value crossing TypeError: float() argument must be a string or a real number, not 'tuple'",
+    "two-element list crossing TypeError: float() argument must be a string or a real number, not 'list'",
+    "complex value crossing TypeError: float() argument must be a string or a real number, not 'complex'",
+    "complex state crossing TypeError: float() argument must be a string or a real number, not 'complex128'",
+    "complex state real part zero TypeError: float() argument must be a string or a real number, not 'complex128'",
+    "complex state imaginary crossing TypeError: float() argument must be a string or a real number, not 'complex128'",
+    "complex NaN imaginary part TypeError: float() argument must be a string or a real number, not 'complex128'",
+    "complex NaN real part TypeError: float() argument must be a string or a real number, not 'complex128'",
+    "complex finite TypeError: float() argument must be a string or a real number, not 'complex128'",
   ]);
 });

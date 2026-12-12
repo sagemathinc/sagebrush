@@ -103,6 +103,7 @@ const mpzOf = (v: any): any =>
  * as it is (True, 1.0); a NumPy precision promotes the rounded mantissa, exponent and bit count it reaches
  * (from_man_exp(4, np.int8(127), np.int64(2)) is (0, np.int64(1), np.int64(129), 1)). man is plain, int(man) */
 function fromManExpPy(man: any, exp: any, prec: any, rnd: any): any {
+  const man0 = man;
   const T = O.truth, trail = (m: any): number => {
     const v = Number(Obj.callObj(Obj.T.int, [O.and(m, 255)]));
     return v === 0 ? 0 : 31 - Math.clz32(v & -v);
@@ -152,8 +153,20 @@ function fromManExpPy(man: any, exp: any, prec: any, rnd: any): any {
   }
   if (!T(O.and(man, 1))) {
     let t = trail(man);
+    // (and a bound: a mantissa a precision's own operators made something else never ends the loop either; a plain
+    // or NumPy one, at most 64 bits past the given one's, needs at most bitLength / 8 + 8 steps)
+    let steps = 0;
+    const stepBound = Math.ceil(bitLength(man0) / 8) + 16;
     if (!t) {
       while (!T(O.and(man, 255))) {
+        // (a mantissa rounded to 0, which a NumPy precision's wrap makes (4 >> np.uint8(3 - 4), 255): the
+        // reference's loop never ends there, shifting 0 for good (its warnings as errors stop it at the wrap's
+        // NumPy RuntimeWarning, which Sagebrush's narrow integer scalars don't give, backlog #12782); refused, at
+        // its first step, rather than hung. Every other mantissa reaching
+        // here is nonzero, and >> 8 brings its low byte to nonzero in finitely many steps)
+        if (!T(man) || ++steps > stepBound) {
+          return Obj.raise(Obj.T.RuntimeError, "from_man_exp: the mantissa was rounded to 0, where mpmath 1.3.0's _normalize strips its trailing zeros forever");
+        }
         man = O.irshift(man, 8);
         exp = O.iadd(exp, 8);
         bc = O.isub(bc, 8);

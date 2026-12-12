@@ -393,7 +393,8 @@ test("Core API: a registry package's undeclared submodules aren't recorded; earl
 // own addition does (np.int8(-128), an int8), an int subclass's own __iadd__ (and __add__ for one trailing zero)
 // answers, and an exponent no shift touches comes back as it is (True, None, np.int8(4) after one); the mantissa is
 // int(man), an __index__ alone too. Decision: the RuntimeWarning (overflow encountered in scalar add) NumPy gives
-// for the int8 wrap is not given, as Sagebrush's np.int8(127) + 1 gives none (an int64's does); the value is NumPy's.
+// for the int8 wrap is not given, as Sagebrush's np.int8(127) + 1 gives none (an int64's does; backlog #12782); the
+// value is NumPy's.
 test("from_man_exp's exponent by the reference's own steps, its mantissa by int()", () => {
   const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", "import warnings\nimport numpy as np\nfrom mpmath.libmp import from_man_exp\ndef show(label, f):\n    with warnings.catch_warnings():\n        warnings.simplefilter(\"ignore\")\n        try:\n            r = f()\n        except Exception as e:\n            r = \"%s: %s\" % (type(e).__name__, e)\n    print(label, r if isinstance(r, str) else repr(r))\nclass E(int):\n    def __iadd__(self, o):\n        return 42\n    def __add__(self, o):\n        return 43\nclass C(int):\n    n = 0\n    def __iadd__(self, o):\n        C.n += 1\n        return C(int(self) + o)\nclass I:\n    def __index__(self):\n        return 9\nshow(\"int8 exponent wraps\", lambda: from_man_exp(2, np.int8(127)))\nshow(\"int8 exponent type\", lambda: type(from_man_exp(2, np.int8(127))[2]).__name__)\nshow(\"int8 exponent untouched\", lambda: from_man_exp(6, np.int8(3)))\nshow(\"int8 exponent rounded\", lambda: from_man_exp(7, np.int8(127), 2))\nshow(\"iadd exponent\", lambda: from_man_exp(24, E(9)))\nshow(\"add exponent\", lambda: from_man_exp(6, E(9)))\nshow(\"iadd exponent rounded\", lambda: from_man_exp(255, E(9), 4))\nshow(\"iadd steps\", lambda: (from_man_exp(3*2**17, C(0)), C.n))\nshow(\"bool exponent\", lambda: from_man_exp(3, True))\nshow(\"float exponent\", lambda: from_man_exp(4, 1.0))\nshow(\"None exponent\", lambda: from_man_exp(3, None))\nshow(\"None exponent shifted\", lambda: from_man_exp(4, None))\nshow(\"index mantissa\", lambda: from_man_exp(I(), 0))\nshow(\"int8 mantissa\", lambda: from_man_exp(np.int8(6), 3))\n"], { encoding: "utf8" });
   assert.deepEqual(out.trimEnd().split("\n"), [
@@ -456,5 +457,37 @@ test("from_man_exp with a NumPy precision promotes as the reference's own arithm
     "bool prec (0, 1, 2, 1) ['int', 'int', 'int', 'int']",
     "prec man zero (0, 0, 0, 0) ['int', 'int', 'int', 'int']",
     "int8 exp none prec (0, 1, np.int8(-128), 1) ['int', 'int', 'int8', 'int']",
+  ]);
+});
+
+// The narrow check of PR #12708 (item 14): an unsigned NumPy precision wraps bc - prec (3 - np.uint8(4) is
+// np.uint8(255)), which rounds the mantissa to 0. mpmath 1.3.0 then strips the trailing zeros of 0 forever (a hang;
+// a probe stopped after 5 s), after NumPy's RuntimeWarning (overflow encountered in scalar subtract), and with
+// warnings as errors it stops at that warning instead. Here the strip loop refuses a zero mantissa (RuntimeError),
+// with warnings as errors too, since NumPy's scalar overflow warning for integer types narrower than 64 bits is not
+// given here (only int64's is; backlog #12782); every loop of the operator path is bounded. The other lines are
+// mpmath's. Each run under a timeout.
+test("from_man_exp with an unsigned precision that rounds the mantissa to 0 never hangs", () => {
+  const run = (code: string) => {
+    try {
+      return execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", code], { encoding: "utf8", timeout: 60000, stdio: ["ignore", "pipe", "pipe"] });
+    } catch (e: any) {
+      if (e.signal || e.code === "ETIMEDOUT") throw new Error("timed out: " + code);
+      throw e;
+    }
+  };
+  const pre = "import warnings\nimport numpy as np\nfrom mpmath.libmp import from_man_exp\n";
+  const show = (label: string, mode: string, call: string) =>
+    `with warnings.catch_warnings(record=True) as w:\n    warnings.simplefilter(${JSON.stringify(mode)})\n    try:\n        r = repr(${call})\n    except Exception as e:\n        r = '%s: %s' % (type(e).__name__, e)\nprint(${JSON.stringify(label)}, r, [str(x.message) for x in w])\n`;
+  const out = run(pre +
+    show("uint8 precision, warnings as errors", "error", "from_man_exp(4, 0, np.uint8(4))") +
+    show("uint8 precision", "always", "from_man_exp(4, 0, np.uint8(4))") +
+    show("uint8 precision kept", "ignore", "from_man_exp(255, 0, np.uint8(4))") +
+    show("uint8 precision nearest", "ignore", "from_man_exp(255, 0, np.uint8(4), 'n')"));
+  assert.deepEqual(out.trimEnd().split("\n"), [
+    "uint8 precision, warnings as errors RuntimeError: from_man_exp: the mantissa was rounded to 0, where mpmath 1.3.0's _normalize strips its trailing zeros forever []",
+    "uint8 precision RuntimeError: from_man_exp: the mantissa was rounded to 0, where mpmath 1.3.0's _normalize strips its trailing zeros forever []",
+    "uint8 precision kept (0, np.uint8(15), np.uint8(4), np.uint8(4)) []",
+    "uint8 precision nearest (0, np.uint8(1), np.uint8(8), 1) []",
   ]);
 });
