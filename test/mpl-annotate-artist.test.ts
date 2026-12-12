@@ -232,3 +232,30 @@ for xy, ha, va, rot, want in cases:
     print(rot, ha, va, 0.3 <= gap <= 4.0, abs(centre[0] - want[0]) <= 0.5 and abs(centre[1] - want[1]) <= 0.5)`]);
   assert.equal(out, "45 right center True True\n270 left baseline True True\n60 center bottom True True\n60 left top True True\n");
 });
+
+test("a turned, boxed label aligned off-centre: its lettering drawn inside its box, where matplotlib draws it (PNG)", () => {
+  // (Matplotlib 3.11.1, 4 x 4 in at 100 dpi, the box's edge off so dark pixels are the lettering: rows and columns of
+  // the lettering 45 ha=right (167-233, 68-136), 270 ha=left va=baseline (113-201, 140-154), 60 va=bottom (118-196,
+  // 113-164); drawn about the anchor, the lettering left its box (rows 199-264 at 45))
+  const out = run(["-c", fig + `import io
+import numpy as np
+cases = [((.9, .3), "right", "center", 45, (167, 233, 68, 136)), ((.5, .1), "left", "baseline", 270, (113, 201, 140, 154)),
+         ((.5, .1), "center", "bottom", 60, (118, 196, 113, 164))]
+for xy, ha, va, rot, want in cases:
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    ax = f.add_axes([.125, .125, .75, .75])
+    ax.annotate("Sales growth", xy, xytext=(.3, .5), xycoords="axes fraction", ha=ha, va=va, rotation=rot, bbox=dict(facecolor="red", edgecolor="none"))
+    b = io.BytesIO()
+    f.savefig(b, format="png", dpi=100)
+    b.seek(0)
+    im = plt.imread(b)[..., :3]
+    dark = im.sum(axis=2) < 0.9
+    dark[:, :55] = False
+    dark[:, 345:] = False
+    dark[:55, :] = False
+    dark[345:, :] = False
+    r, c = np.nonzero(dark)
+    got = (int(r.min()), int(r.max()), int(c.min()), int(c.max()))
+    print(rot, ha, va, all(abs(g - w) <= 2 for g, w in zip(got, want)))`]);
+  assert.equal(out, "45 right center True\n270 left baseline True\n60 center bottom True\n");
+});

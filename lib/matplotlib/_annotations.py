@@ -266,7 +266,22 @@ def annotation_svg(t, P, p):
             _fmt(rect[0]), _fmt(rect[1]), _fmt(rect[2] - rect[0]), _fmt(rect[3] - rect[1]),
             ' rx="%s"' % _fmt(b["rounding"]) if b["style"] == "round" else "", _paint_svg(b, True),
             ' transform="rotate(%s %s %s)"' % (_fmt(-rot), _fmt(centre[0]), _fmt(centre[1])) if rot else ""))
-    out.append(t._svg_at(P, p))
+    if rot % 360:
+        # (a turned label drawn about the turned text's center, centered there, as its box: matplotlib turns the text,
+        # then aligns the turned box by ha and va, so the text and its box share that center)
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        keep = {k: o.get(k) for k in ("horizontal_alignment", "vertical_alignment")}
+        o["horizontal_alignment"] = o["vertical_alignment"] = "center"
+        try:
+            out.append(t._svg_at(P, (cx, cy)))
+        finally:
+            for k, v in keep.items():
+                if v is None:
+                    o.pop(k, None)
+                else:
+                    o[k] = v
+    else:
+        out.append(t._svg_at(P, p))
     if o.get("clip_axes"):
         from _graphics import _next_id
         cid = "sbclip%d" % _next_id()
