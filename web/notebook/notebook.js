@@ -2832,6 +2832,10 @@ export function createNotebook(root, opts = {}) {
         const base = mine.synced?.rev;
         try { return Promise.resolve(st.save(base !== undefined ? { ...sent, baseRev: base } : sent, { base: mine.synced?.doc ?? null })); } catch (e) { return Promise.reject(e); }
       };
+      // (waiting behind an earlier save: the store is told of this newer document now, so it is kept (a draft) and is
+      //  what this file shows if attached again before the earlier save is answered (the CoCalc entry's store,
+      //  web/cocalc/store.js noteQueued; a Codex review: queued edits lost across a switch))
+      if (savesPending) { try { st.noteQueued?.(doc); } catch { /* (a store's own error: the save still follows) */ } }
       // (started at once when no earlier save is pending)
       const p = savesPending ? saveChain.then(start) : start();
       savesPending++;

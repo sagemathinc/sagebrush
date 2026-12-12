@@ -95,7 +95,10 @@ export class CocalcProjectStore {
     //  question open, or a write pending or on the wire. Its document is the user's, as last asked to be saved, never the
     //  disk's read over it; the state and the question stay as they were (a Codex review: A, then B, then A again, then
     //  Save as copy or Overwrite wrote the disk's version and dropped the draft))
-    if (this.opened && this.lastDoc && (this.asking || this.unsynced())) return structuredClone(this.lastDoc);
+    //  "Unsaved" is the store's own record (a question open, a write pending or on the wire, edits not yet saved, a save
+    //  refused), never the transient typing flag; and the document is the newest the store holds: the pending write's,
+    //  else the one on the wire, else the last asked for (a Codex review: queued edits, and a Reload's discarded edits)
+    if (this.opened && this.ownUnsaved()) { const d = this.newestOwn(); if (d) return structuredClone(d); }
     if (this.drafts && !this.session?.lapsed) await this.drafts.startSession(this.session?.since ?? 0).catch(() => {});
     try {
       const [v] = await this.files.versions([this.path]);
@@ -134,6 +137,8 @@ export class CocalcProjectStore {
     // (the edit refused is still unsaved: kept here, so sign-out never drops it unasked (discardUnsaved does, when chosen))
     if (this.state === "refused" || readOnly) this.refusedDoc = doc;
     if (this.state === "refused" || readOnly) return Promise.reject(Object.assign(new Error(readOnly ? "not saved: read-only here" : this.problem ?? "not saved"), { refused: true }));
+    // (the queued document's save is here (or a newer one): it isn't held apart any more)
+    this.queuedDoc = null;
     const text = toIpynb(doc);
     // (nothing edited since the last save: nothing is sent, so merely opening a notebook never rewrites it: annex D2.
     //  After a write of ours, a document other than the one written is sent all the same: the notebook asks for its
@@ -392,6 +397,8 @@ export class CocalcProjectStore {
     if (!d || d.doc === null) return null; // (never "reload" a file that isn't a notebook: nothing changes)
     this.adopt(d);
     this.pending = null; this.savedGen = this.editGen; this.refusedDoc = null;
+    // (and never brought back by a later re-attach: a Codex review)
+    this.lastDoc = null; this.queuedDoc = null;
     // (the changes discarded are no draft to offer or to keep sign-out from clearing: a Codex review)
     this.drafts?.dropDraft().catch(() => {});
     this.resolveWaiters("saved");
@@ -472,6 +479,22 @@ export class CocalcProjectStore {
    *  change from elsewhere seen meanwhile asks instead of merging over it.  On until the page says otherwise. */
   markTyping(on) { this.typing = !!on; }
   /** Whether anything here isn't in the project's file. */
+  // (this file's own edits not in the project yet, as the store records them; no typing flag, no run under way)
+  ownUnsaved() { return !!this.asking || this.queuedDoc != null || this.pending !== null || this.inflight !== null || this.editGen > this.savedGen || this.refusedDoc != null; }
+  /** The page's newest document while its save waits behind an earlier one (web/notebook/notebook.js queueSave): kept
+   *  now as the draft and as what a re-attach shows; its save() comes when the earlier one is answered. */
+  noteQueued(doc) { this.queuedDoc = doc; this.keepDraft(doc); }
+  // (the newest document of this file's own the store holds: the pending write's, else the one on the wire, else a refused
+  //  save's, else the last asked to be saved)
+  newestOwn() {
+    if (this.queuedDoc) return this.queuedDoc;
+    if (this.pending?.doc) return this.pending.doc;
+    for (const text of [this.pending?.text, this.inflight?.text]) {
+      if (text == null) continue;
+      try { return fromFile(this.name, text); } catch { /* (not readable back: the next one) */ }
+    }
+    return this.refusedDoc ?? this.lastDoc ?? null;
+  }
   hasUnsaved() { return this.editGen > this.savedGen || this.running > 0 || !!this.typing || this.pending !== null || this.inflight !== null || this.refusedDoc != null; }
   /** The edits chosen to be discarded (sign-out and discard): none counts as unsaved any more. */
   discardUnsaved() { this.refusedDoc = null; this.pending = null; this.savedGen = this.editGen; this.running = 0; }

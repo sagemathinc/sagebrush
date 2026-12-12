@@ -1,0 +1,81 @@
+// ci: web-runner order=598 runner=bun chrome
+// The CoCalc entry's "changed on disk" question across a notebook switch, end to end in headless Chromium: the real
+// notebook component (web/notebook/notebook.js) over the real CoCalc store (web/cocalc/store.js) on the fake project
+// (web/cocalc/fake-session.js), wired as the entry wires it (web/cocalc/entry-writes.js), with real timers (the store's
+// 5 s spacing between writes). What's checked is the project's file contents (Codex reviews of #13225, data loss):
+//   queued edits: x = 2 saved, x = 3 and x = 4 typed in the write interval, A -> B, the file changed outside to
+//     x = 333, back to A before the write lands: the editor shows x = 4, and Save as copy / Overwrite write x = 4;
+//   a Reload's discarded edits: after Reload, x = 3330 typed and undone to x = 333, A -> B -> A at once, " + 1"
+//     appended: the file becomes x = 333 + 1 (never a discarded version).
+//   CHROME=google-chrome bun web/cocalc/test-entry-switch-browser.mjs
+import { spawn } from "node:child_process";
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { CHROME_START_MS, devtoolsPort } from "../test-port.mjs";
+
+const here = new URL(".", import.meta.url).pathname, web = join(here, "..");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const J = JSON.stringify;
+const site = mkdtempSync(join(tmpdir(), "sb-entry-switch-site-")), profile = mkdtempSync(join(tmpdir(), "sb-entry-switch-chrome-"));
+let server, chrome, ws, checks = 0;
+const fails = [];
+const check = (ok, what, detail) => { checks++; if (!ok) fails.push(what + (detail === undefined ? "" : " " + J(detail).slice(0, 400))); };
+try {
+  writeFileSync(join(site, "entry.js"), [
+    `export { createNotebook } from ${J(join(web, "notebook/notebook.js"))};`,
+    `export { WorkerKernel } from ${J(join(web, "notebook/worker-kernel.js"))};`,
+    `export { CocalcProjectStore } from ${J(join(web, "cocalc/store.js"))};`,
+    `export { fakeSession } from ${J(join(web, "cocalc/fake-session.js"))};`,
+    `export { wireEntryWrites } from ${J(join(web, "cocalc/entry-writes.js"))};`,
+  ].join("\n"));
+  const b = await Bun.build({ entrypoints: [join(site, "entry.js")], outdir: site, naming: "all.js", target: "browser", format: "esm" });
+  if (!b.success) throw new Error(b.logs.map(String).join("\n").slice(0, 1500));
+  copyFileSync(join(here, "test-entry-switch-browser.page.js"), join(site, "page.js"));
+  writeFileSync(join(site, "index.html"), '<!doctype html><script type="module" src="/page.js"></script>');
+  const files = { "/": "index.html", "/all.js": "all.js", "/page.js": "page.js" };
+  server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => {
+    const f = files[new URL(req.url).pathname];
+    return f ? new Response(Bun.file(join(site, f)), { headers: { "content-type": f.endsWith(".html") ? "text/html" : f.endsWith(".css") ? "text/css" : "text/javascript" } }) : new Response(null, { status: 404 });
+  } });
+  chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true });
+  // (the shared helper: it waits as long as loaded CI machines need, and says why when Chrome didn't start)
+  const port = await devtoolsPort(profile, CHROME_START_MS, { child: chrome });
+  const targets = await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(5000) })).json();
+  ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  await Promise.race([new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; }), sleep(5000).then(() => { throw new Error("DevTools socket timeout"); })]);
+  let n = 0;
+  const pending = new Map(), errors = [];
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) pending.get(m.id)?.(m); if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails?.exception?.description ?? "exception"); };
+  // (every CDP call with its own deadline)
+  const send = (method, params = {}, ms = 15000) => new Promise((ok, no) => {
+    const id = ++n, t = setTimeout(() => { pending.delete(id); no(new Error("CDP timeout " + method)); }, ms);
+    pending.set(id, (m) => { clearTimeout(t); pending.delete(id); ok(m.result ?? m.error); });
+    ws.send(J({ id, method, params }));
+  });
+  const ev = async (expression, ms = 15000) => { const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, ms); if (r.exceptionDetails) throw new Error(J(r.exceptionDetails).slice(0, 400)); return r.result?.value; };
+  await send("Runtime.enable");
+  await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
+  for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
+  const r = await ev("window.run()", 120000);
+  for (const choice of ["copy", "overwrite"]) {
+    const q = r?.queued?.[choice];
+    check(q?.asked === true, `queued edits (${choice}): back to A, the question is asked`, q);
+    check(q?.editor === "x = 4", `queued edits (${choice}): back to A, the editor shows the newest edit x = 4 (not x = 3)`, q);
+    if (choice === "copy") check(q?.copy === "x = 4" && q?.file === "x = 333", "queued edits: Save as copy writes x = 4 to the copy, and the file keeps x = 333", q);
+    else check(q?.file === "x = 4", "queued edits: Overwrite writes x = 4 to the file", q);
+  }
+  check(r?.reload?.file === "x = 333 + 1" && r.reload.editor === "x = 333 + 1", "after Reload, typed then undone, A -> B -> A at once, \" + 1\" appended: the file becomes x = 333 + 1 (no discarded version comes back)", r?.reload);
+  check(errors.length === 0, "no page errors", errors);
+} catch (e) {
+  check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
+} finally {
+  ws?.close();
+  if (chrome) try { process.kill(-chrome.pid, "SIGKILL"); } catch {}
+  server?.stop(true);
+  await sleep(100);
+  rmSync(site, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true });
+}
+console.log(fails.length ? `FAIL: ${fails.length} of ${checks} checks\n  ` + fails.join("\n  ") : `ok: ${checks} checks`);
+process.exit(fails.length ? 1 : 0);
