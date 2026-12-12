@@ -113,7 +113,7 @@ node web/test-app-engine.mjs        # its tests
 ```
 
 The app ships one on macOS (Apple silicon) and Linux (x64)
-(`app/engine/bundle.mjs`, before the build): Node 24.21.0, pinned by its
+(`app/engine/bundle.mjs`, before the build): Node 24.22.3, pinned by its
 SHA-256 for each, beside the app's executable (`externalBin` in
 `tauri.macos.conf.json` and `tauri.linux.conf.json`; on macOS signed with the
 app, with `entitlements.plist`: the two JIT entitlements Node needs under the
