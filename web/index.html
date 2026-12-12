@@ -1254,7 +1254,7 @@ function makeKernel(owner) {
     onMessage: (m, sender) => {
       // (a worker's file request onto a cocalc.ai project's files: served by its channel; from a worker without one,
       // dropped)
-      if (m.fileReq !== undefined) {
+      if (m.fileReq !== undefined || m.fileTaken !== undefined) {
         projectAt.get(sender)?.take(m);
         return true;
       }

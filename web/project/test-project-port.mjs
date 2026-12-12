@@ -7,6 +7,7 @@ import { FakeFileSync } from "./file-sync.ts";
 import { projectPort, PROJECT_BOUNDS } from "./project-port.ts";
 import { fileHandler } from "../shell/file-channel.ts";
 import { attachProjectFiles } from "./notebook-files.ts";
+import { relayChannel, writeAnswer, RELAY_HEADER, RELAY_STATUS } from "../file-relay.ts";
 
 let failures = 0;
 const ok = (c, msg) => {
@@ -22,9 +23,11 @@ function session(opts = {}) {
   const wrote = [], failed = [];
   const port = projectPort(fs, { writable: "/course/hw1", pushMs: 60_000, wrote: (p) => wrote.push(p), failed: (p, why) => failed.push([p, why]), ...opts });
   const h = fileHandler(port);
-  // one request, as the worker sends it: the answer's json, bytes, or {error}
+  // one request, as the worker sends it: the answer's json, bytes, or {error} (a read's bytes taken by the worker, as
+  // the relay says once Python has them)
   const req = async (op, args, body) => {
     const r = await h.handler(body === undefined ? { op, args } : { op, args, length: body.length });
+    r.taken?.();
     if ("admit" in r) return unwrap(await r.admit(body));
     return unwrap(r);
   };
@@ -739,6 +742,149 @@ function session(opts = {}) {
   a.take({ fileReq: { op: "openw", args: { path: "/course/hw1/x.txt", create: true, trunc: true, excl: false } }, body: null, fileId: 1 });
   for (let i = 0; i < 50 && !counts.length; i++) await new Promise((r) => setTimeout(r, 10));
   ok(counts.at(-1) === 1, `a write pending: the page told (${counts})`);
+}
+
+// Audit B2035, Codex round 2 item 3: a read counts as Python reading the file only once the worker has its bytes.  The
+// file grows between open (6 bytes) and read: the read's room is 6, the page's 18 bytes don't fit (E2BIG, EIO in
+// Python), so the conflict stands and a later rm keeps the replacement.  Through notebook-files' serve and the relay's
+// own buffers; the worker's {fileTaken} sent only where the relay would send it
+{
+  const ask = async (a, op, args, room, rid, body = null) => {
+    const buffer = new SharedArrayBuffer(RELAY_HEADER + room);
+    const ctl = new Int32Array(buffer, 0, 4);
+    a.take({ fileReq: { op, args, ...(body ? { length: body.length } : {}) }, body, buffer, rid });
+    await Atomics.waitAsync(ctl, 0, 0).value;
+    const n = Atomics.load(ctl, 2), status = Atomics.load(ctl, 1), b = new Uint8Array(buffer, RELAY_HEADER, n).slice();
+    if (status === RELAY_STATUS.BYTES) return { bytes: b };
+    // (as the relay reads it: an answer it can't read is EIO; an E2BIG too large for a small room is written empty)
+    try {
+      return { status, v: JSON.parse(dec(b)) };
+    } catch {
+      return { status, v: { code: "EIO" } };
+    }
+  };
+  const ROOM = 4 << 20;
+  // (Python's save of f.txt refused for good: the project's version became "theirs" (6 bytes) meanwhile)
+  const conflicted = async () => {
+    const fs = new FakeFileSync();
+    fs.put("/course/hw1/f.txt", "orig!!");
+    const failed = [];
+    const a = attachProjectFiles({ postMessage: () => {} }, { files: fs, gen: 1, folder: "/course/hw1", failed: (p) => failed.push(p) });
+    let rid = 0;
+    const o = (await ask(a, "open", { path: "/course/hw1/f.txt" }, ROOM, ++rid)).v;
+    const r0 = ++rid;
+    ok((await ask(a, "read", { path: "/course/hw1/f.txt", fid: o.fid, pos: 0, max: 6 }, 6, r0)).bytes?.length === 6, "(Python reads f.txt)");
+    a.take({ fileTaken: r0 });
+    const w = (await ask(a, "openw", { path: "/course/hw1/f.txt", create: false, trunc: false, excl: false }, ROOM, ++rid)).v;
+    await ask(a, "write", { path: "/course/hw1/f.txt", fid: w.fid, mode: "at", rev: w.rev, pos: 0 }, ROOM, ++rid, enc("mine"));
+    fs.put("/course/hw1/f.txt", "theirs");
+    await a.settle();
+    ok(failed.includes("/course/hw1/f.txt"), "(the save failed, and finished)");
+    return { fs, a, next: () => ++rid };
+  };
+  const rm = async (s) => (await ask(s.a, "remove", { path: "/course/hw1/f.txt", folder: false, recursive: false }, ROOM, s.next())).v;
+  const REPLACEMENT = "a replacement, 18b";
+  // (opened at 6 bytes, then replaced with 18 before the read)
+  const grown = async (s, room) => {
+    const o = (await ask(s.a, "open", { path: "/course/hw1/f.txt" }, ROOM, s.next())).v;
+    s.fs.put("/course/hw1/f.txt", REPLACEMENT);
+    const rid = s.next();
+    return { o, rid, r: await ask(s.a, "read", { path: "/course/hw1/f.txt", fid: o.fid, pos: 0, max: 128 }, room ?? Math.min(128, o.size), rid) };
+  };
+  {
+    const s = await conflicted();
+    const { o, r } = await grown(s);
+    const x = await rm(s);
+    const preserved = dec(s.fs.get("/course/hw1/f.txt") ?? new Uint8Array()) === REPLACEMENT && !s.fs.trashed.includes("/course/hw1/f.txt");
+    ok(o.size === 6 && r.status === RELAY_STATUS.ERROR && r.v?.code === "EIO" && x?.code === "ECONFLICT" && preserved,
+      `cx16's witness: opened at ${o.size} bytes, grown to ${REPLACEMENT.length}, the read's answer too large for its room (EIO in Python: ${r.v?.code}): not counted as read, rm ${x?.code ?? JSON.stringify(x)}, filePreserved ${preserved}`);
+    await s.a.close();
+  }
+  {
+    // (the worker sends no {fileTaken} for an answer too large for its room; one sent anyway, under that request's id,
+    // finds nothing waiting: the page knows its answer wasn't written as given)
+    const s = await conflicted();
+    const { rid } = await grown(s);
+    s.a.take({ fileTaken: rid });
+    ok((await rm(s)).code === "ECONFLICT" && s.fs.get("/course/hw1/f.txt") !== undefined, "…a {fileTaken} for the refused read changes nothing: rm still ECONFLICT");
+    await s.a.close();
+  }
+  {
+    // (the bytes fit and were written, but the worker never took them (a Stop that landed with the answer): not read)
+    const s = await conflicted();
+    const { r } = await grown(s, 128);
+    ok(r.bytes?.length === 18 && (await rm(s)).code === "ECONFLICT" && dec(s.fs.get("/course/hw1/f.txt")) === REPLACEMENT, "bytes written into the buffer but not taken by the worker: not counted as read, rm still ECONFLICT");
+    await s.a.close();
+  }
+  {
+    // (…taken: Python has the replacement, so the removal goes ahead on it)
+    const s = await conflicted();
+    const { r, rid } = await grown(s, 128);
+    s.a.take({ fileTaken: rid });
+    const x = await rm(s);
+    ok(r.bytes?.length === 18 && x === true && s.fs.trashed.includes("/course/hw1/f.txt"), `bytes taken by the worker: counted as read, rm goes ahead (${JSON.stringify(x)})`);
+    await s.a.close();
+  }
+  {
+    // (taken under another request's id, or after a Stop: not counted)
+    const s = await conflicted();
+    const { rid } = await grown(s, 128);
+    s.a.take({ fileTaken: rid + 7 });
+    ok((await rm(s)).code === "ECONFLICT", "a {fileTaken} naming another request: not counted, rm still ECONFLICT");
+    await s.a.close();
+    const t = await conflicted();
+    const g = await grown(t, 128);
+    t.a.stop();
+    t.a.take({ fileTaken: g.rid });
+    ok((await rm(t)).code === "ECONFLICT", "a {fileTaken} after a Stop: not counted, rm still ECONFLICT");
+    await t.a.close();
+  }
+  {
+    // (the runner frame's path: the answer posted back by fileId; the frame's own size check is the same, so the
+    // worker's {fileTaken} is the only word that counts)
+    const fs = new FakeFileSync();
+    fs.put("/course/hw1/g.txt", "gg");
+    const posted = [];
+    let got;
+    const a = attachProjectFiles({ postMessage: (m) => { posted.push(m); got?.(); } }, { files: fs, gen: 1, folder: "/course/hw1" });
+    const via = (op, args, fileId, rid) => new Promise((r) => { got = r; a.take({ fileReq: { op, args }, body: null, fileId, rid }); });
+    await via("open", { path: "/course/hw1/g.txt" }, 1, 1);
+    await via("read", { path: "/course/hw1/g.txt", fid: JSON.parse(dec(posted.at(-1).bytes)).fid, pos: 0, max: 2 }, 2, 2);
+    ok(posted.at(-1).status === RELAY_STATUS.BYTES && posted.at(-1).rid === undefined, "(the frame's path: bytes posted back by fileId)");
+    await a.close();
+  }
+}
+
+// The relay's worker side: {fileTaken} posted after a read's bytes are returned, under the request's rid; never for an
+// error (E2BIG included) or a Stop that lands with the answer
+{
+  const intr = new Int32Array(new SharedArrayBuffer(8));
+  const run = (status, bytes, stop = false) => {
+    const posted = [];
+    const ch = relayChannel((m) => {
+      posted.push(m);
+      if (m.buffer) {
+        if (stop) Atomics.or(intr, 0, 1);
+        writeAnswer(m.buffer, status, bytes);
+      }
+    }, intr);
+    let out;
+    try {
+      out = ch.request({ op: "read", args: { path: "/p", fid: "f", pos: 0, max: 6 } });
+    } catch (e) {
+      out = e;
+    }
+    Atomics.store(intr, 0, 0);
+    return { out, posted };
+  };
+  const a = run(RELAY_STATUS.BYTES, enc("abc"));
+  ok(a.out.bytes?.length === 3 && a.posted.length === 2 && a.posted[1].fileTaken === a.posted[0].rid && Number.isSafeInteger(a.posted[0].rid), "the relay: bytes returned, then {fileTaken} under the request's rid");
+  const b = run(RELAY_STATUS.BYTES, enc("eighteen bytes 18b"));
+  ok(b.out.code === "EIO" && b.posted.length === 1, `the relay: an answer larger than its room (an E2BIG that doesn't fit either: EIO): no {fileTaken} (${b.out.code}, ${b.posted.length} posts)`);
+  const c = run(RELAY_STATUS.BYTES, enc("abc"), true);
+  ok(c.out.cancelled === true && c.posted.length === 1, "the relay: a Stop that lands with the answer: KeyboardInterrupt, no {fileTaken}");
+  const d = run(RELAY_STATUS.ERROR, enc(JSON.stringify({ code: "EIO", message: "x" })));
+  ok(d.out.code === "EIO" && d.posted.length === 1, "the relay: an error: no {fileTaken}");
 }
 
 console.log(failures ? `${failures} FAILED` : "all passed");

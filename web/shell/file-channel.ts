@@ -54,7 +54,7 @@ export function headerOk(h: Header): boolean {
  * cocalc.ai project's files (web/project/project-port.ts). */
 export type FilePort = Pick<CommandPort, "live" | "turn" | "canon" | "check" | "mutating" | "readCapped" | "commit" | "mkdir" | "rm" | "mv" | "flush" | "list" | "refuse" | "over" | "limits" | "ledger"> & {
   ws(): { stat(p: string, o: { admit: CommandPort["check"] }): Promise<unknown> };
-  // (a port that tracks refused saves: Python was given p's content)
+  // (a port that tracks refused saves: Python has p's content; called by a read's `taken`, once the worker has it)
   seen?(p: string): void;
 };
 
@@ -152,19 +152,24 @@ export function fileHandler(port: FilePort) {
               return { fid: e.fid, rev: e.rev ?? 0, size: e.size ?? 0 };
             }),
           );
-        case "read":
-          return answered(
+        case "read": {
+          let content = false;
+          const r = answered(
             await port.turn(p, async () => {
               const b = (await bytesOf(p, a.fid)).bytes;
               alive(p);
               const from = Math.min(a.pos, b.length);
               const out = b.subarray(from, Math.min(b.length, from + a.max));
-              // (Python is given content: some bytes, or the whole of an empty file; from the slot or the project)
-              if (out.length > 0 || (b.length === 0 && a.max > 0)) port.seen?.(p);
+              content = out.length > 0 || (b.length === 0 && a.max > 0);
               return out;
             }),
             true,
           );
+          // (content for Python: some bytes, or the whole of an empty file.  Counted as read only once Python has them:
+          // the caller calls `taken` when the worker says so, never for an answer refused on the way (too large for its
+          // request's room) or given up at a Stop (audit B2035))
+          return content && "bytes" in r && port.seen ? { bytes: r.bytes, taken: () => port.seen!(p) } : r;
+        }
         case "access":
           return answered(
             await port.turn(p, async () => {
