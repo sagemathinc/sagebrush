@@ -134,9 +134,20 @@ const within = (s, b) => Object.entries(b).every(([k, v]) => s[k] <= v) && s.pag
 const report = { mode, arg, started: new Date().toISOString(), host: process.env.HOSTNAME ?? null };
 
 await seam({ checkpoints: mode === "barrier" ? "auto" : "manual" });
-const probe = await cgate("probe");
-report.probe = probe;
-ok(probe.ok, `the probe: ${JSON.stringify(probe)}`);
+// (in this repository's tests only, CONTENT_RUN_PROBE_PIN pins issue's rate (R) through the gate's probe seam instead
+//  of measuring it: a measured probe depends on the host's load, and these runs aren't about rates. A real VM run
+//  leaves it unset and measures the chain, as before)
+const PIN = process.env.CONTENT_RUN_PROBE_PIN;
+let probe;
+if (PIN !== undefined) {
+  probe = { ok: true, R: Number(PIN) };
+  await seam({ probe, bucket: "reset" });
+  report.probe = { ...probe, pinned: true };
+} else {
+  probe = await cgate("probe");
+  report.probe = probe;
+}
+ok(probe.ok, `the probe: ${JSON.stringify(report.probe)}`);
 
 if (mode === "mix") {
   // success: every op an upload (3 calls' weight); failing: an assignment write on a bundle nobody holds (refused by

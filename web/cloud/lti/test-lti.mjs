@@ -1849,12 +1849,19 @@ async function sessionFor(sub, context) {
     const attempts = (await gstate()).sends - s0, took = Date.now() - t0;
     ok(left === 0 && attempts <= Math.ceil(took / 1000) + 1, `LIMIT-PRIVATE15-A3-1-1: the resolution's attempts stay within 1 call/s while issues keep asking (${attempts} attempts in ${took} ms; resolved ${left === 0})`);
     // CORR-LTI15-1 (astra3): a pause, or recovering, while issue awaits its startup probe admits nothing
+    // (the startup probe's first call held on a test gate until the mode has changed: no host speed decides the order)
+    const holdProbe = (on) => tool("/__test/gate", { method: "POST", body: JSON.stringify({ name: "probe_first_call", on, once: true }) });
+    const probeParked = async () => {
+      for (let i = 0; i < 500 && !(await j(await tool("/__test/gate?name=probe_first_call"))).parked; i++) await sleep(10);
+    };
     for (const mode of ["paused", "recovering"]) {
-      await cgate("testSeam", { unprobe: true, seam: { op: "delay", ms: 400, count: 1 }, bucket: "reset" });
+      await cgate("testSeam", { unprobe: true, bucket: "reset" });
+      await holdProbe(true);
       const pending = iss("upload", "probe-race");
-      await sleep(150);
+      await probeParked();
       await cgate("setMode", mode);
       const live0 = await cgate("live");
+      await holdProbe(false);
       const got = await pending;
       const live1 = await cgate("live");
       await cgate("setMode", "normal");
