@@ -67,6 +67,8 @@ jobs:
       actions: read
     outputs:
       queue_tested: ${{ steps.paths.outputs.queue_tested }}
+      # (path-aware CI, live: the jobs a mapped pull request skips, ",a,b,"; empty unless .github/pr-ci-path-aware is on)
+      plan_skip: ${{ steps.paths.outputs.plan_skip }}
       full: ${{ steps.paths.outputs.full }}
       docs_only: ${{ steps.paths.outputs.docs_only }}
       app_only: ${{ steps.paths.outputs.app_only }}
@@ -160,16 +162,20 @@ jobs:
         # (PR CI light: the checked-in switch .github/pr-ci-light, its first line without spaces, off unless exactly
         # "true"; a file in the checkout, not a repository variable, so a pull request from a fork reads it too.
         # William, Nov 23 2026; scripts/ci-paths.mjs prLight)
-        run: CI_PR_LIGHT="$(head -n 1 .github/pr-ci-light 2>/dev/null | tr -d ' \t\r')" node scripts/ci-paths.mjs >> "$GITHUB_OUTPUT"
+        # (path-aware CI, live: the checked-in switch .github/pr-ci-path-aware, its first line exactly "true" (only a CR
+        #  dropped, no other whitespace: Codex on #11957); a pull request that
+        #  changes the switch itself changes an unmapped path, so it gets no plan; scripts/ci-paths.mjs planSkip)
+        run: CI_PR_LIGHT="$(head -n 1 .github/pr-ci-light 2>/dev/null | tr -d ' \t\r')" CI_PATH_AWARE="$(head -n 1 .github/pr-ci-path-aware 2>/dev/null | tr -d '\r')" node scripts/ci-paths.mjs >> "$GITHUB_OUTPUT"
       # (the path-aware plan, in shadow only: what a pull request's mapped paths would run and skip, logged next to what
       #  really runs, so a skipped job's failures can be counted before any skip is live; William's merge-rate order, Dec 10)
-      - name: the path-aware plan, shadow only (scripts/ci-paths.mjs shadowPlan)
+      - name: the path-aware plan, logged (scripts/ci-paths.mjs shadowPlan, planSkip)
         if: github.event_name == 'pull_request'
         env:
           SHADOW_PLAN: ${{ steps.paths.outputs.shadow_plan }}
+          PLAN_SKIP: ${{ steps.paths.outputs.plan_skip }}
         # (shadow only: a summary that can't be written (a full disk) never fails changes or anything after it (Codex on #10082))
         continue-on-error: true
-        run: echo "shadow_plan $SHADOW_PLAN" | tee -a "$GITHUB_STEP_SUMMARY" || true
+        run: printf 'shadow_plan `%s`\n\nplan_skip `%s`\n' "$SHADOW_PLAN" "${PLAN_SKIP:-none}" | tee -a "$GITHUB_STEP_SUMMARY" || true
 
   # (the limits census alone, in seconds and with no build: it must run on an
   # engine-only pull request too, whose node suites are path-skipped)
@@ -276,7 +282,7 @@ jobs:
     # (also the engine's full pass, the former engine-node: where engine_full is set it waits for engine-wasm's smoke of
     #  this run's engine and runs on it, with the CLI built; the same files and shards, so one job, not two, Dec 1 2026)
     needs: [changes, wasm-modules, engine-wasm]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && contains(fromJSON('["success", "skipped"]'), needs.engine-wasm.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.node_tests == 'true') }}
+    if: ${{ !contains(needs.changes.outputs.plan_skip, ',node-tests,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && contains(fromJSON('["success", "skipped"]'), needs.engine-wasm.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.node_tests == 'true')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -371,7 +377,7 @@ jobs:
   # its own find line, keep the two in step. Sprig suites are only in dist/test, not target/)
   sprig:
     needs: [changes, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.engine_full == 'true')) }}
+    if: ${{ !contains(needs.changes.outputs.plan_skip, ',sprig,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.engine_full == 'true'))) }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
@@ -414,7 +420,7 @@ jobs:
   language-node:
     # (also the engine's full pass, the former engine-language: as node-tests, Dec 1 2026)
     needs: [changes, wasm-modules, engine-wasm]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && contains(fromJSON('["success", "skipped"]'), needs.engine-wasm.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.engine_full == 'true')) }}
+    if: ${{ !contains(needs.changes.outputs.plan_skip, ',language-node,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && contains(fromJSON('["success", "skipped"]'), needs.engine-wasm.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.engine_full == 'true'))) }}
     strategy:
       fail-fast: false
       matrix:
@@ -914,7 +920,7 @@ jobs:
     # the try-it flow and .4), about 8-14 min each; five before, the CI-time plan, Nov 9. Each shard builds the site itself; the suites are separate
     # processes with their own Miniflare and Chromium, so no shard depends on another's state)
     # (and on every master push, its seven hosted and LTI shards at least: the DEV deploy's gate, ci-paths deploy_gate)
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && ((needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true') || needs.changes.outputs.deploy_gate == 'true')) }}
+    if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-sync,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && ((needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true') || needs.changes.outputs.deploy_gate == 'true'))) }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 40
     strategy:
@@ -1055,7 +1061,7 @@ jobs:
   web-export:
     needs: [changes, wasm-modules]
     # (selected by its area's paths: scripts/ci-paths.mjs webAreas)
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web_export == 'true') }}
+    if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-export,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web_export == 'true')) }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (test-export alone: about 4.5 min)
     timeout-minutes: 20
@@ -1101,7 +1107,7 @@ jobs:
   web-runner:
     needs: [changes, wasm-modules]
     # (selected by its area's paths: scripts/ci-paths.mjs webAreas)
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web_runner == 'true') }}
+    if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-runner,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web_runner == 'true')) }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (one job, the CI capacity ruling, Nov 22 2026: its three shards were about 4-6 min each, mostly setup)
     timeout-minutes: 35
@@ -1158,7 +1164,7 @@ jobs:
   web-lookalike:
     needs: [changes, wasm-modules]
     # (selected by its area's paths: scripts/ci-paths.mjs webAreas)
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web_lookalike == 'true') }}
+    if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-lookalike,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web_lookalike == 'true')) }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (the report alone: 25 s on run 41470481644)
     timeout-minutes: 15
@@ -1204,7 +1210,7 @@ jobs:
   web-sync-ops:
     needs: [changes, wasm-modules]
     # (the full tier only, as web-sync: scripts/ci-paths.mjs fullTierPaths)
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true') }}
+    if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-sync-ops,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true')) }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (about 4 min of tests in the project, 240 s on Nov 2)
     timeout-minutes: 15
@@ -1254,7 +1260,7 @@ jobs:
     needs: [changes, wasm-modules]
     # (the full tier only: master pushes, the nightly schedule, a dispatch, and a pull request with the full-ci label or
     # a sync, sharing, security or data-loss path, scripts/ci-paths.mjs fullTierPaths)
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true') }}
+    if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-runner-sync,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true')) }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
     steps:
@@ -1305,7 +1311,7 @@ jobs:
     # (the full tier only: master pushes, the nightly schedule, a dispatch, and a pull request with the full-ci label or
     # a sync, sharing, security or data-loss path, scripts/ci-paths.mjs fullTierPaths; and a pull request changing the
     # LaTeX group's inputs even under PR CI light, latex_budget: the group's caps are checked only here)
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && ((needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true') || needs.changes.outputs.latex_budget == 'true')) }}
+    if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-artifacts,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && ((needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true') || needs.changes.outputs.latex_budget == 'true'))) }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (the long tier adds two more builds and test sets, about 13 minutes on a spot runner)
     timeout-minutes: ${{ needs.changes.outputs.long == 'true' && 40 || 20 }}
@@ -1359,7 +1365,7 @@ jobs:
   # on top, so the job timeout never cuts the harness's report.
   interrupt-matrix:
     needs: [changes, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.web == 'true' || needs.changes.outputs.engine_smoke == 'true')) }}
+    if: ${{ !contains(needs.changes.outputs.plan_skip, ',interrupt-matrix,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.web == 'true' || needs.changes.outputs.engine_smoke == 'true'))) }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
@@ -1684,7 +1690,7 @@ jobs:
 
   conformance:
     needs: [changes, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.node == 'true') }}
+    if: ${{ !contains(needs.changes.outputs.plan_skip, ',conformance,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.node == 'true')) }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (one job for node, deno and bun, the CI capacity ruling, Nov 22 2026: each runtime's was about a minute)
     timeout-minutes: 25
@@ -1731,7 +1737,7 @@ jobs:
 
   modes:
     needs: [changes, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.modes == 'true') }}
+    if: ${{ !contains(needs.changes.outputs.plan_skip, ',modes,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.modes == 'true')) }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (one job for its four groups, the CI capacity ruling, Nov 22 2026: each was about 1-5 min, mostly setup)
     timeout-minutes: 30
@@ -1792,7 +1798,7 @@ jobs:
 
   mpmath-suite:
     needs: [changes, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.modes == 'true') }}
+    if: ${{ !contains(needs.changes.outputs.plan_skip, ',mpmath-suite,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.modes == 'true')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -1835,7 +1841,7 @@ jobs:
 
   engine-rust:
     needs: changes
-    if: (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_smoke == 'true'
+    if: ${{ !contains(needs.changes.outputs.plan_skip, ',engine-rust,') && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_smoke == 'true') }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 25
     # (line-table debug info only, in CI: the test profile is opt-level 3 with full debuginfo, and the
@@ -1967,7 +1973,7 @@ jobs:
   # silicon. engine/nd/src/micro.rs NEON_ENABLED may be turned on only once this job is green on master.)
   engine-nd-neon:
     needs: changes
-    if: github.repository == 'sagemathinc/sagebrush' && needs.changes.outputs.engine_smoke == 'true'
+    if: ${{ !contains(needs.changes.outputs.plan_skip, ',engine-nd-neon,') && (github.repository == 'sagemathinc/sagebrush' && needs.changes.outputs.engine_smoke == 'true') }}
     runs-on: macos-15
     timeout-minutes: 15
     steps:
@@ -1993,7 +1999,7 @@ jobs:
   # from the library, a namespace package of the user's, and --sage's startup)
   windows-smoke:
     needs: [changes, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && github.repository == 'sagemathinc/sagebrush' && needs.changes.outputs.node == 'true' }}
+    if: ${{ !contains(needs.changes.outputs.plan_skip, ',windows-smoke,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && github.repository == 'sagemathinc/sagebrush' && needs.changes.outputs.node == 'true') }}
     runs-on: windows-latest
     timeout-minutes: 20
     defaults:
@@ -2045,7 +2051,7 @@ jobs:
   # expanded code included, must lie in a pinned allowed item; its own cache, parallel to engine-rust)
   engine-unsafe-sweep:
     needs: changes
-    if: (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.unsafe_sweep == 'true'
+    if: ${{ !contains(needs.changes.outputs.plan_skip, ',engine-unsafe-sweep,') && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.unsafe_sweep == 'true') }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
     env:
@@ -2460,7 +2466,7 @@ jobs:
 
   engine-modes:
     needs: [changes, engine-wasm, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.engine-wasm.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_full == 'true') }}
+    if: ${{ !contains(needs.changes.outputs.plan_skip, ',engine-modes,') && (!cancelled() && needs.changes.result == 'success' && needs.engine-wasm.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_full == 'true')) }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (18 until Dec 7: master's runs took 18.0, 17.3, 14.4, 11.7 and 13.9 min, and #5366's passed every step, then hit
     #  the limit in post-job cleanup)
@@ -2504,7 +2510,7 @@ jobs:
   #  the same oracle goldens; scripts/native-ci.sh forces native, checks the backend once and fails if a golden changed)
   engine-native:
     needs: [changes, engine-wasm, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.engine-wasm.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_full == 'true') }}
+    if: ${{ !contains(needs.changes.outputs.plan_skip, ',engine-native,') && (!cancelled() && needs.changes.result == 'success' && needs.engine-wasm.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_full == 'true')) }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 45
     strategy:
@@ -2556,7 +2562,7 @@ jobs:
   engine-cpython:
     # (wasm-modules: the CLI, which writes the package's documentation indexes, embeds the modules)
     needs: [changes, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_cpython == 'true') }}
+    if: ${{ !contains(needs.changes.outputs.plan_skip, ',engine-cpython,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_cpython == 'true')) }}
     # (on GitHub's runners for now, not SB_CI_RUNNER's: under a job container's memory limit the engine's memory guard
     #  counts the build's reclaimable page cache as live use and refuses requests (test_audit's factor_integer gets a
     #  memory reply). Back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once the guard's ledger fix that leaves
@@ -2668,7 +2674,7 @@ jobs:
   # fixtures first.
   engine-clippy:
     needs: changes
-    if: (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_clippy == 'true'
+    if: ${{ !contains(needs.changes.outputs.plan_skip, ',engine-clippy,') && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_clippy == 'true') }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:

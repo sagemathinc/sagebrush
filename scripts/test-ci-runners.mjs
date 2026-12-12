@@ -461,7 +461,8 @@ n += 2;
 const gate = (job, { outputs, results = {} }) => {
   // (a job name with a hyphen, needs.wasm-modules, read as needs["wasm-modules"])
   const expr = ci.jobs[job].if.replace(/^\$\{\{|\}\}$/g, "").replace(/needs\.([a-z0-9]+(?:-[a-z0-9]+)+)/g, 'needs["$1"]');
-  const needs = { changes: { result: "success", outputs: { ...outputs } } };
+  // (an output the changes job doesn't set is "" on GitHub, as plan_skip is with path-aware CI off)
+  const needs = { changes: { result: "success", outputs: { plan_skip: "", ...outputs } } };
   for (const [k, v] of Object.entries(results)) needs[k] = { result: v };
   // (the expression syntax these gates use: GitHub's ==/!=, &&, ||, !, and three functions; strings compared as strings)
   const f = new Function("needs", "github", "vars", "cancelled", "contains", "fromJSON", `return (${expr});`);
@@ -474,7 +475,10 @@ assert.equal(gate("node-tests", { outputs: docsOnly, results: skipped }), true, 
 assert.equal(gate("node-tests", { outputs: { ...docsOnly, node_tests: "false", node: "true" }, results: skipped }), false, "node-tests: node_tests alone decides");
 assert.equal(gate("node-tests", { outputs: docsOnly, results: { ...skipped, "engine-wasm": "success" } }), true, "node-tests: after engine-wasm where it ran");
 assert.equal(gate("node-tests", { outputs: docsOnly, results: { ...skipped, "engine-wasm": "failure" } }), false, "node-tests: not after a failed engine-wasm");
-n += 4;
+// (path-aware CI, live: a mapped pull request's plan that skips node-tests skips it; another job's name doesn't)
+assert.equal(gate("node-tests", { outputs: { ...docsOnly, plan_skip: ",web-sync,node-tests,sprig," }, results: skipped }), false, "node-tests: skipped by a plan naming it");
+assert.equal(gate("node-tests", { outputs: { ...docsOnly, plan_skip: ",web-sync,node-tests-x,sprig," }, results: skipped }), true, "node-tests: a longer name isn't it");
+n += 6;
 // (the shared producer's upload, which node-tests and every other reader install where it ran: kept as long as GitHub
 // lets a failed job be re-run alone, 30 days)
 const produced = ci.jobs["wasm-modules"].steps.find((s) => String(s.uses ?? "").startsWith("actions/upload-artifact@"));

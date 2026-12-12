@@ -1347,11 +1347,11 @@ test("shadow plan: mapped paths give their jobs plus the gates; an unmapped path
   const m = plan(["lib/_matlab_numeric.py", "lib/numpy/core.py"]);
   assert.equal(m.mapped, true);
   assert.deepEqual(m.rules, ["matlab", "numpy"]);
-  assert.deepEqual(m.would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "size-base", "size-gate"]);
+  assert.deepEqual(m.would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "records", "size-base", "size-gate"]);
   // (each rule alone, exactly, so a rule that loses a job fails here (Codex on #10082))
-  assert.deepEqual(plan(["lib/numpy/core.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "node-tests", "size-base", "size-gate"]);
-  assert.deepEqual(plan(["lib/_matlab_numeric.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "size-base", "size-gate"]);
-  assert.deepEqual(plan(["web/latex/x.ts"]).would_run, ["census", "changes", "checks", "ci", "size-base", "size-gate", "web-artifacts", "web-browser"]);
+  assert.deepEqual(plan(["lib/numpy/core.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "records", "size-base", "size-gate"]);
+  assert.deepEqual(plan(["lib/_matlab_numeric.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "records", "size-base", "size-gate"]);
+  assert.deepEqual(plan(["web/latex/x.ts"]).would_run, ["census", "changes", "checks", "ci", "records", "size-base", "size-gate", "web-artifacts", "web-browser"]);
   // (a changed WebKit suite keeps webkit (Codex on #10082))
   assert.ok(plan(["web/latex/test-latex-webkit-wrap.mjs"]).would_run.includes("webkit"));
   assert.ok(!plan(["web/latex/x.ts"]).would_run.includes("webkit"));
@@ -1359,12 +1359,98 @@ test("shadow plan: mapped paths give their jobs plus the gates; an unmapped path
   const l = plan(["web/latex/x.ts", "articles/latex/a.md", "bench/latex/run.mjs"]);
   assert.deepEqual(l.rules, ["latex"]);
   assert.ok(l.would_run.includes("web-browser") && l.would_run.includes("web-artifacts") && !l.would_run.includes("node-tests"));
-  assert.deepEqual(plan(["lib/_sage_matrix.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "node-tests", "size-base", "size-gate"]);
+  assert.deepEqual(plan(["lib/_sage_matrix.py"]).would_run, ["census", "changes", "checks", "ci", "conformance", "language-node", "node-tests", "records", "size-base", "size-gate"]);
   const u = plan(["lib/_matlab.py", "README.md"]);
   assert.equal(u.mapped, false);
   assert.equal(u.would_run, "all");
   assert.deepEqual(u.unmapped, ["README.md"]);
   assert.equal(plan(["lib/_matlab.py"], { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).mapped, false, "only a pull request gets a plan");
+  // (review on #10082: rules are anchored at the start and at their own directory; no changed path is no plan)
+  assert.equal(plan(["lib/_sympy/x.py"]).mapped, false);
+  assert.equal(plan(["x/lib/_matlab.py"]).mapped, false);
+  assert.equal(plan(["lib/_sympy/x.py"]).would_run, "all");
+  // (an unmapped name, written to the step summary in a code span, keeps only path characters (review on #10082))
+  assert.deepEqual(plan(["lib/_matlab.py", "docs/a`b c.md"]).unmapped, ["docs/a?b?c.md"]);
+  // (records and size-gate: GitHub-run required checks, always kept)
+  assert.ok(m.would_run.includes("records") && m.would_run.includes("size-gate"));
+});
+
+test("shadow plan: no changed paths is no plan (review on #10082)", () => {
+  assert.deepEqual(JSON.parse(classify([]).shadow_plan), { mapped: false, why: "no changed paths" });
+  assert.equal(classify([], "", { CI_PATH_AWARE: "true" }).plan_skip, "");
+});
+
+// The plan, live (path-aware CI (b)): .github/pr-ci-path-aware's first line exactly "true" turns it on; a mapped pull
+// request then skips the plan's would_skip jobs (the builds aside); off, full-ci, an unmapped or full-tier path, or a
+// push: plan_skip is empty, today's selection exactly.
+test("live plan: plan_skip only under the switch, for a mapped pull request; never the builds; never more than would_skip", () => {
+  const files = ["lib/_matlab_numeric.py"];
+  const on = classify(files, "", { CI_PATH_AWARE: "true" });
+  const skip = on.plan_skip;
+  assert.ok(skip.startsWith(",") && skip.endsWith(","), JSON.stringify(skip));
+  const names = skip.slice(1, -1).split(",");
+  const p = JSON.parse(on.shadow_plan);
+  const never = ["wasm-modules", "engine-wasm", "examples", "examples-census", "web-browser", "webkit"];
+  assert.deepEqual(names, p.would_skip.filter((j: string) => !never.includes(j)));
+  assert.ok(names.includes("engine-rust") && names.includes("web-runner"));
+  for (const kept of ["node-tests", "language-node", "conformance", "records", "size-gate", "checks", "census", "ci", ...never]) assert.ok(!names.includes(kept), kept);
+  // (everything else in the outputs is the same as with the switch off)
+  const off = classify(files);
+  assert.equal(off.plan_skip, "");
+  const { plan_skip: a, ...restOn } = on;
+  const { plan_skip: b, ...restOff } = off;
+  assert.deepEqual(restOn, restOff);
+  for (const v of ["false", "1", "TRUE", " true", ""]) assert.equal(classify(files, "", { CI_PATH_AWARE: v }).plan_skip, "", String(v));
+  assert.equal(classify(files, "full-ci", { CI_PATH_AWARE: "true" }).plan_skip, "", "full-ci");
+  assert.equal(classify([...files, "README.md"], "", { CI_PATH_AWARE: "true" }).plan_skip, "", "an unmapped path");
+  assert.equal(classify([...files, ".github/pr-ci-path-aware"], "", { CI_PATH_AWARE: "true" }).plan_skip, "", "the switch itself is unmapped");
+  assert.equal(classify(files, "", { CI_PATH_AWARE: "true", GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).plan_skip, "", "a push");
+  // (bench/latex/ selects the modules' build, which web-browser reads: the build is never skipped)
+  const latex = classify(["bench/latex/run.mjs"], "", { CI_PATH_AWARE: "true" });
+  assert.equal(latex.wasm_build, "true");
+  assert.ok(latex.plan_skip.length > 0 && !latex.plan_skip.includes(",wasm-modules,"));
+  // (Codex on #11957: the per-file selections stay today's, light on or off: a lib/numpy/ change keeps its selected
+  //  examples and browser groups and language-node; a p-adic change keeps the WebKit worker test that imports it)
+  for (const light of ["true", "false"]) {
+    for (const f of ["lib/numpy/linalg.py", "lib/_sage_matrix.py", "lib/_matlab_numeric.py", "lib/_sage_padic_lseries.py"]) {
+      const o = classify([f], "", { CI_PATH_AWARE: "true", CI_PR_LIGHT: light });
+      const skip = o.plan_skip.slice(1, -1).split(",");
+      assert.ok(o.plan_skip.length > 0, `${f} (light ${light}) is mapped`);
+      for (const j of ["examples", "examples-census", "web-browser", "webkit", "language-node", "node-tests", "conformance"]) assert.ok(!skip.includes(j), `${f} (light ${light}) keeps ${j}`);
+    }
+  }
+  // (a full-tier run gets no plan: web/latex/editor.ts with light off is full=true (Codex on #11957))
+  const fullLatex = classify(["web/latex/editor.ts"], "", { CI_PATH_AWARE: "true", CI_PR_LIGHT: "false" });
+  assert.equal(fullLatex.full, "true");
+  assert.equal(fullLatex.plan_skip, "");
+});
+
+test("live plan: ci.yml guards every skippable job by its exact name, and only those; the switch is checked in and off", () => {
+  const yml = readFileSync(join(__dirname, "..", "..", ".github", "workflows", "ci.yml"), "utf8");
+  const src = readFileSync(join(__dirname, "..", "..", "scripts", "ci-paths.mjs"), "utf8");
+  const listed = (from: string, to: string) => [...src.slice(src.indexOf(from), src.indexOf(to)).matchAll(/"([a-z0-9-]+)"/g)].map((m) => m[1]);
+  const always = new Set(listed("export const SHADOW_ALWAYS", "export const SHADOW_MAP"));
+  const all = listed("export const SHADOW_JOBS", "export function shadowPlan");
+  const never = new Set(["wasm-modules", "engine-wasm", "examples", "examples-census", "web-browser", "webkit"]);
+  const body = yml.split("\njobs:\n")[1];
+  const ifOf = (job: string) => body.split(`\n  ${job}:\n`)[1]?.split(/\n  [a-z][a-z0-9-]*:\n/)[0].match(/^ {4}if: (.*)$/m)?.[1] ?? "";
+  for (const j of all) {
+    const guard = `!contains(needs.changes.outputs.plan_skip, ',${j},')`;
+    if (always.has(j) || never.has(j)) assert.ok(!ifOf(j).includes("plan_skip"), `${j} is never skipped by a plan`);
+    else {
+      assert.ok(ifOf(j).startsWith("${{ " + guard + " && ("), `${j}: ${ifOf(j).slice(0, 120)}`);
+      assert.ok(ifOf(j).endsWith(") }}"), j);
+      // (a job named by the guard needs changes directly, or needs.changes isn't in its context)
+      const needs = body.split(`\n  ${j}:\n`)[1].match(/^ {4}needs: (.*)$/m)?.[1] ?? "";
+      assert.match(needs, /(^|[\[ ,])changes([,\] ]|$)/, `${j} needs changes`);
+    }
+  }
+  // (only a CR is dropped from the switch's first line: " true" or "tr ue" stays off (Codex on #11957))
+  assert.match(yml, /CI_PATH_AWARE="\$\(head -n 1 \.github\/pr-ci-path-aware 2>\/dev\/null \| tr -d '\\r'\)" node scripts\/ci-paths\.mjs >> "\$GITHUB_OUTPUT"/);
+  const read = (line: string) => spawnSync("bash", ["-c", `printf '%s\\n' "$1" | head -n 1 | tr -d '\\r'`, "x", line], { encoding: "utf8" }).stdout.replace(/\n$/, "");
+  for (const [line, want] of [["true", "true"], ["true\r", "true"], [" true", " true"], ["tr ue", "tr ue"], ["true ", "true "]]) assert.equal(read(line), want, JSON.stringify(line));
+  for (const v of [" true", "tr ue", "true "]) assert.equal(classify(["lib/_matlab.py"], "", { CI_PATH_AWARE: v }).plan_skip, "", JSON.stringify(v));
+  assert.equal(readFileSync(join(__dirname, "..", "..", ".github", "pr-ci-path-aware"), "utf8"), "false\n");
 });
 
 test("shadow plan: shadow only, today's selection is still output beside it", () => {
@@ -1379,7 +1465,7 @@ test("shadow plan: shadow only, today's selection is still output beside it", ()
 
 test("shadow plan: ci.yml logs it in the changes job, for pull requests, through env (no expression in the script)", () => {
   const yml = readFileSync(join(__dirname, "..", "..", ".github", "workflows", "ci.yml"), "utf8");
-  assert.match(yml, /- name: the path-aware plan, shadow only[^\n]*\n\s+if: github\.event_name == 'pull_request'\n\s+env:\n\s+SHADOW_PLAN: \$\{\{ steps\.paths\.outputs\.shadow_plan \}\}\n(?:\s+#[^\n]*\n)*\s+continue-on-error: true\n\s+run: echo "shadow_plan \$SHADOW_PLAN" \| tee -a "\$GITHUB_STEP_SUMMARY" \|\| true$/m);
+  assert.match(yml, /- name: the path-aware plan, logged[^\n]*\n\s+if: github\.event_name == 'pull_request'\n\s+env:\n\s+SHADOW_PLAN: \$\{\{ steps\.paths\.outputs\.shadow_plan \}\}\n\s+PLAN_SKIP: \$\{\{ steps\.paths\.outputs\.plan_skip \}\}\n(?:\s+#[^\n]*\n)*\s+continue-on-error: true\n\s+run: printf 'shadow_plan `%s`\\n\\nplan_skip `%s`\\n' "\$SHADOW_PLAN" "\$\{PLAN_SKIP:-none\}" \| tee -a "\$GITHUB_STEP_SUMMARY" \|\| true$/m);
   // (every job the plan names, run or skip, is a ci.yml job: a renamed job can't silently drop out of the plan)
   const jobs = new Set([...yml.split("\njobs:\n")[1].matchAll(/^ {2}([a-z0-9-]+):$/gm)].map((m) => m[1]));
   const src = readFileSync(join(__dirname, "..", "..", "scripts", "ci-paths.mjs"), "utf8");
