@@ -561,6 +561,56 @@ function session(opts = {}) {
     const r = await m.req("openw", { path: "/new.txt", create: true, trunc: true, excl: false });
     ok(r.error === want, `the root folder ${how}: a new file in it is ${want} at open (${r.error})`);
   }
+  // (#5597: the root folder's parent, outside what Python sees, holding more entries than a listing is allowed: a new
+  // file in the root is still made, the root gone or a file is ENOENT or ENOTDIR, never E2BIG)
+  const mounted = (setup, opts = { listMs: 0 }) => {
+    const m = session({ root: "/outer/mount", writable: "/", bounds: { entries: 2 }, ...opts });
+    for (const n of ["a", "b", "c"]) m.fs.put(`/outer/${n}.txt`, n);
+    setup(m.fs);
+    const listed = [];
+    const list = m.fs.list.bind(m.fs);
+    m.fs.list = async (d) => (listed.push(d), list(d));
+    return { ...m, listed };
+  };
+  for (const fill of [false, true]) {
+    const m = mounted((fs) => (fs.addFolder("/outer/mount"), fill && fs.put("/outer/mount/x.txt", "x")));
+    const ls = await m.req("list", { path: "/" });
+    const r = await m.req("openw", { path: "/new.txt", create: true, trunc: true, excl: false });
+    const w = r.error ? r : await m.req("write", { path: "/new.txt", fid: r.fid, mode: "append" }, enc("hi"));
+    await m.port.settle();
+    ok(!r.error && !w.error && dec(m.fs.get("/outer/mount/new.txt") ?? new Uint8Array()) === "hi", `#5597 the root's parent past the listing bound, the root ${fill ? "not " : ""}empty (${JSON.stringify(ls)}): a new file in it is made (${r.error ?? w.error ?? "ok"})`);
+  }
+  for (const [how, setup, want] of [["deleted", (fs) => {}, "ENOENT"], ["a file", (fs) => fs.put("/outer/mount", "x"), "ENOTDIR"]]) {
+    const m = mounted(setup);
+    const r = await m.req("openw", { path: "/new.txt", create: true, trunc: true, excl: false });
+    ok(r.error === want, `#5597 the root's parent past the listing bound, the root folder ${how}: ${want} at open (${r.error})`);
+    // (…and the root listed by Python just before, still cached: gone or a file since is seen at the open, not at the
+    // push, nothing pending)
+    const c = mounted((fs) => fs.addFolder("/outer/mount"), { listMs: 60_000 });
+    await c.req("list", { path: "/" });
+    c.fs.dirs.delete("/outer/mount");
+    setup(c.fs);
+    const rc = await c.req("openw", { path: "/new.txt", create: true, trunc: true, excl: false });
+    ok(rc.error === want && c.port.pendingCount() === 0, `#5597 the root listed (cached), then ${how === "deleted" ? "deleted" : "replaced by a file"}: ${want} at open, nothing pending (${rc.error ?? "opened"})`);
+  }
+  // (what a new file in the root costs, as before #5597: the root listed only by the open's own lookups, none at all
+  // just after Python listed it (a new file drops its cached listing); its parent once, fresh)
+  for (const listMs of [60_000, 0]) {
+    const m = mounted((fs) => {
+      fs.addFolder("/outer/mount");
+      fs.put("/outer/mount/f.txt", "x");
+    }, { listMs });
+    await m.req("list", { path: "/" });
+    const lists = [];
+    for (let i = 0; i < 3; i++) {
+      const before = m.listed.length;
+      const r = await m.req("openw", { path: `/new${i}.txt`, create: true, trunc: true, excl: false });
+      const l = m.listed.slice(before);
+      lists.push(r.error ?? `${l.filter((d) => d === "outer/mount").length}+${l.filter((d) => d === "outer").length}`);
+    }
+    const want = listMs ? '["0+1","1+1","1+1"]' : '["2+1","2+1","2+1"]';
+    ok(JSON.stringify(lists) === want, `#5597 a new file in the root, listings cached ${listMs} ms: root+parent listed per open ${JSON.stringify(lists)} (want ${want})`);
+  }
 }
 // A file removed and made again elsewhere, once seen gone: a handle from before reaches neither
 {

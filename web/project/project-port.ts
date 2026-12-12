@@ -558,14 +558,14 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       else if (base === null) {
         if (await stat(p)) throw refuse("EEXIST", p);
         // (a new file's folder must be there, now: else the write would be accepted here and lost at its push; Python's
-        // "/" is the root folder, there too unless it is the project's top)
+        // "/" is the root folder, there too unless it is the project's top: looked up in its parent's listing, fresh,
+        // which isn't held to the bound on listings, as that folder is outside what Python sees (#5597))
         if (parentOf(p) !== "/") {
           const d = await stat(parentOf(p), true);
           if (!d) throw refuse("ENOENT", p);
           if (d.kind !== "folder") throw refuse("ENOTDIR", p);
         } else if (root !== "/") {
-          listings.delete(parentOf(root));
-          const x = (await listing(parentOf(root)).catch((e) => (failureCode(e) === "NOT_FOUND" ? [] : Promise.reject(e)))).find((e) => e.name === root.slice(root.lastIndexOf("/") + 1));
+          const x = (await client.list(parentOf(root)).catch((e) => (failureCode(e) === "NOT_FOUND" ? [] : Promise.reject(e)))).find((e) => e.name === root.slice(root.lastIndexOf("/") + 1));
           if (!x) throw refuse("ENOENT", p);
           if (!x.isDir) throw refuse("ENOTDIR", p);
         }
