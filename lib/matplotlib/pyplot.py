@@ -1780,7 +1780,8 @@ class Axes:
             # set_xlim(other.get_xlim(), emit=False, auto=other.get_autoscalex_on()))
             self._take_view(a, other)
             self._take_fixed(a, other)
-            self._set_lim(a, *self._shared_from_lims(a, other), auto=other._autoscale_on(a), emit=False)
+            auto = other._autos[a][0] if getattr(other, "_lim", None) is not None else other._autoscale_on(a)
+            self._set_lim(a, *self._shared_from_lims(a, other), auto=auto, emit=False)
             return
         group = other._group(a)
         for ax in self._group(a):
@@ -1870,6 +1871,22 @@ class Axes:
         use = all(getattr(ax, "use_sticky_edges", True) for ax in group)
         oo[a + "sticky"] = [v for ax in group for v in ax._opts.get("_" + a + "sticky", ())] if use else []
         r = Panel(prims, **oo).ranges(500, 400)
+        # (the view autoscaled again, in the reading Axes' direction (a decreasing view it held too), is set on all of
+        # the group that autoscale, as matplotlib's autoscale_view sets it with emit: one direction for them again (a
+        # log leader's cla leaves its peers' views decreasing until then))
+        inv = bool(self._opts.get(a + "invert")) != bool(self._opts.get("_" + a + "view_rev"))
+        if inv:
+            o[a + "invert"] = True
+        else:
+            o.pop(a + "invert", None)
+        for g in group:
+            if g._opts.get(a + "min") is None and g._opts.get(a + "max") is None \
+                    and g._opts.get("_" + a + "view") is None:
+                g._opts.pop("_" + a + "view_rev", None)
+                if inv:
+                    g._opts[a + "invert"] = True
+                else:
+                    g._opts.pop(a + "invert", None)
         return (r[0], r[1]) if a == "x" else (r[2], r[3])
 
     # ---------------------------------------------------------------- plots
@@ -4151,8 +4168,10 @@ class Axes:
                             warnings.warn("Attempting to set identical low and high %slims makes transformation "
                                           "singular; automatically expanding." % a, UserWarning, stacklevel=2)
                             v0, v1 = v0 - 0.05 * abs(v0), v1 + 0.05 * abs(v1)
+                    # (its direction as the limits give it, decreasing too: this view's (view_rev), until an Axes of
+                    # the group reads a view autoscaled again, whose direction they all then take, as matplotlib's)
                     if v0 > v1:
-                        ax._opts[a + "invert"] = True
+                        ax._opts["_" + a + "view_rev"] = True
                     ax._opts["_" + a + "view"] = (min(v0, v1), max(v0, v1))
         # (pyplot's current image goes with the axes it was in)
         if getattr(getattr(self.figure, "_gci", None), "_ax", None) is self:
@@ -4323,7 +4342,9 @@ class Axes:
         for a in ("x", "y"):
             view = self._opts.get("_" + a + "view")
             if view is not None and o.get(a + "min") is None and o.get(a + "max") is None:
-                # (in increasing order under an invert flag, which turns it)
+                # (in increasing order under an invert flag, which turns it; a view held decreasing (view_rev) turned)
+                if self._opts.get("_" + a + "view_rev"):
+                    o[a + "invert"] = not o.get(a + "invert")
                 o[a + "min"], o[a + "max"] = sorted(view) if o.get(a + "invert") else view
         for k, v in self._style.items():
             if not k.startswith("_"):

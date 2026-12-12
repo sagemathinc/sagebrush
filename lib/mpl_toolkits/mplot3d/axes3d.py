@@ -130,7 +130,8 @@ class Axes3D(Axes):
         kept2 = {a: [(ax, {k: ax._opts[k] for k in list(ax._opts) if k in (a + "min", a + "max", a + "invert")
                            or k.startswith("_" + a + "view") or k in ("_" + a + "fixed", "_" + a + "auto_kept",
                                                                       "_" + a + "off")})
-                     for ax in self._group(a) if ax is not self and not isinstance(ax, Axes3D)]
+                     for ax in {id(g): g for ax3 in self._shared3[a] for g in ax3._group(a)}.values()
+                     if ax is not self and not isinstance(ax, Axes3D)]
                  for a in ("x", "y") if self.__dict__.get("_lead3", {}).get(a) is not None}
         super().cla()
         self._init3d()

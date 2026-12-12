@@ -102,3 +102,42 @@ for op in ("5, 0.5", "1, 5", "data read", "nothing"):
 def r2_logcla_two():
     fig, (a, b, c) = plt.subplots(1, 3, sharex=True); a.set_xscale("log"); b.get_xlim(); a.cla(); return r(b.get_xlim()), r(c.get_xlim())
 case2("log leader cleared, two log peers", r2_logcla_two)
+# ---- round 3 (TESTS): a log leader's cla leaves the peers' views decreasing until the next autoscale, whose reader's
+# direction they all take; the 2-D peers of the whole 3-D group keep their views through a follower's cla; a 2-D
+# Axes shared again with a 3-D one takes its autoscaling; ticks widen each shared axis's own view
+def r3_logcla(case_):
+    def f():
+        fig, (a, b) = plt.subplots(1, 2, sharex=True); a.set_xscale("log")
+        if case_ == "replot":
+            a.plot([2, 50], [0, 1]); b.get_xlim(); a.cla(); a.plot([2, 50], [0, 1]); return r(b.get_xlim()), bool(b.xaxis_inverted())
+        b.set_xlim(2, 50); a.cla()
+        if case_ == "linear, a read":
+            b.set_xscale("linear"); b.plot([1, 3], [0, 1]); x = r(a.get_xlim()); return x, r(b.get_xlim())
+        if case_ == "linear, b read":
+            b.set_xscale("linear"); b.plot([1, 3], [0, 1]); y = r(b.get_xlim()); return y, r(a.get_xlim())
+        first = (r(b.get_xlim()), bool(b.xaxis_inverted())); b.plot([1, 3], [0, 1]); return first, r(b.get_xlim())
+    return f
+for c_ in ("replot", "linear, a read", "linear, b read", "peer plots"):
+    case2("log leader cleared, " + c_, r3_logcla(c_))
+def r3_cla3(emit):
+    def f():
+        fig = plt.figure(); a = fig.add_subplot(131, projection="3d"); b = fig.add_subplot(132, projection="3d", sharex=a); c = fig.add_subplot(133, sharex=a)
+        a.set_xlim(1, 4)
+        if emit:
+            c.set_xlim(7, 8, emit=False)
+        b.cla(); return r(c.get_xlim())
+    return f
+case2("3-D follower cleared, the leader's 2-D peer, own view", r3_cla3(True))
+case2("3-D follower cleared, the leader's 2-D peer", r3_cla3(False))
+def r3_reshare3():
+    fig = plt.figure(); a = fig.add_subplot(121, projection="3d"); b = fig.add_subplot(122, sharex=a)
+    a.set_xlim(1, 4); b.set_xlim(7, 8, emit=False); b.sharex(a); first = (r(b.get_xlim()), b.get_autoscalex_on())
+    b.plot([10, 20], [0, 1]); return first, r(b.get_xlim())
+case2("2-D shared again with a 3-D one", r3_reshare3)
+for peer3d in (False, True):
+    for ticks in ([2], [9.5], [0.5, 9.5]):
+        def f(peer3d=peer3d, ticks=ticks):
+            fig = plt.figure(); a = fig.add_subplot(121, projection="3d")
+            b = fig.add_subplot(122, projection="3d", sharex=a) if peer3d else fig.add_subplot(122, sharex=a)
+            a.set_xlim(1, 4); b.set_xlim(7, 8, emit=False); a.set_xticks(ticks); return r(a.get_xlim()), r(b.get_xlim())
+        case2("3-D ticks %s, %s peer" % (ticks, "3-D" if peer3d else "2-D"), f)
