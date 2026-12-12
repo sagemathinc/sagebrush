@@ -124,21 +124,29 @@ export async function devtoolsPort(profile, ms = CHROME_START_MS, { child } = {}
  * @param {number} [ms]
  * @returns {Promise<any[]>} */
 export async function devtoolsTargets(port, ms = 30_000) {
-  const t = Date.now();
-  let last = null;
+  // (every request and every pause bounded by what is left of `ms`, and an answer that comes after it refused: the
+  //  bound is the caller's, never overrun by a slow last request)
+  const end = Date.now() + ms;
+  const late = (why) => new Error(`devtoolsTargets: Chrome's DevTools on port ${port} didn't list a page within ${ms / 1000} s: ${why?.message ?? why}`);
+  let last = new Error("not asked yet");
   for (;;) {
+    const left = end - Date.now();
+    if (left <= 0) throw late(last);
     try {
-      const r = await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(Math.max(500, Math.min(5000, ms - (Date.now() - t)))) });
+      const r = await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(Math.min(5000, left)) });
       if (r.ok) {
         const targets = await r.json();
+        if (Date.now() > end) throw late(new Error("its answer came after the bound"));
         if (Array.isArray(targets) && targets.some((x) => x?.type === "page" && x.webSocketDebuggerUrl)) return targets;
         last = new Error(`no page target yet (${Array.isArray(targets) ? targets.length : "?"} targets)`);
       } else last = new Error(`HTTP ${r.status}`);
     } catch (e) {
+      if (/didn't list a page within/.test(e?.message ?? "")) throw e;
       last = e;
     }
-    if (Date.now() - t > ms) throw new Error(`devtoolsTargets: Chrome's DevTools on port ${port} didn't list a page within ${ms / 1000} s: ${last?.message ?? last}`);
-    await new Promise((r) => setTimeout(r, 100));
+    const rest = end - Date.now();
+    if (rest <= 0) throw late(last);
+    await new Promise((r) => setTimeout(r, Math.min(100, rest)));
   }
 }
 

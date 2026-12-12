@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "node:http";
-import { CHROME_START_MS, CHROME_STDERR_TAIL, PROFILE_LIST_MAX, devtoolsPort, devtoolsTargets, freePort, startChrome } from "./test-port.mjs";
+import { CHROME_START_MS, CHROME_STDERR_TAIL, PROFILE_LIST_MAX, devtoolsPort, devtoolsTargets, startChrome } from "./test-port.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "sb-devtools-port-"));
 let failed = 0, passed = 0;
@@ -225,21 +225,57 @@ try {
     check(r.port === 43213, "a port file still being written gives the whole port, never the part written so far", r);
     child.kill("SIGKILL");
   }
-  // (9) a DevTools listener not up yet (#13411): devtoolsTargets asks again until it answers, and says why it gave up
+  // (9) devtoolsTargets (#13411): a listener not up yet is asked again until it lists a page; one that never lists a
+  // page, or answers after the bound, is refused within the bound. Each server listens on a port of its own choosing
+  // from the start (no port reserved and released for another to take): "not up" is a listener that drops connections.
   {
-    const port = await freePort();
-    let server = null;
-    const late = setTimeout(() => {
-      server = createServer((req, res) => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify([{ type: "page", webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/page/x` }])); }).listen(port, "127.0.0.1");
-    }, 600);
-    const t = Date.now();
-    const targets = await devtoolsTargets(port, 20_000).catch((e) => e);
-    check(Array.isArray(targets) && targets[0]?.type === "page" && Date.now() - t >= 500, "a listener that comes up late is asked again until it lists a page", Array.isArray(targets) ? targets : String(targets));
-    clearTimeout(late);
-    server?.close();
-    const none = await freePort();
-    const r = await devtoolsTargets(none, 800).then(() => null, (e) => String(e?.message ?? e));
-    check(/didn't list a page within 0\.8 s/.test(r ?? ""), "a listener that never comes up fails within the bound, in words", r);
+    // (a server on port 0; `answer(ms since start)` gives the reply: "drop", or [body, delay ms])
+    const serve = (answer) => new Promise((ready) => {
+      const t0 = Date.now();
+      const server = createServer((req, res) => {
+        const a = answer(Date.now() - t0);
+        if (a === "drop") return void req.socket.destroy();
+        setTimeout(() => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify(a[0])); }, a[1]);
+      }).listen(0, "127.0.0.1", () => ready({ port: server.address().port, close: () => { server.closeAllConnections?.(); server.close(); } }));
+    });
+    const page = (port) => [{ type: "page", webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/page/x` }];
+    const timed = async (p) => { const t = Date.now(); const r = await p.then((v) => ({ ok: v }), (e) => ({ err: String(e?.message ?? e) })); return { ...r, ms: Date.now() - t }; };
+    {
+      let port = 0;
+      const s = await serve((t) => (t < 600 ? "drop" : [page(port), 0]));
+      port = s.port;
+      const r = await timed(devtoolsTargets(port, 20_000));
+      check(Array.isArray(r.ok) && r.ok[0]?.type === "page" && r.ms >= 500, "a listener that comes up late is asked again until it lists a page", r);
+      s.close();
+    }
+    {
+      const s = await serve(() => "drop");
+      const r = await timed(devtoolsTargets(s.port, 800));
+      check(/didn't list a page within 0\.8 s/.test(r.err ?? "") && r.ms < 1000, "a listener that never answers fails within its bound, in words", r);
+      s.close();
+    }
+    {
+      const s = await serve(() => [[{ type: "service_worker", webSocketDebuggerUrl: "ws://x" }], 0]);
+      const r = await timed(devtoolsTargets(s.port, 800));
+      check(/didn't list a page within 0\.8 s/.test(r.err ?? "") && /no page target yet/.test(r.err ?? "") && r.ms < 1000, "a target list with no page is not taken", r);
+      s.close();
+    }
+    {
+      // (Codex's witness: nothing for 600 ms, then a page that takes 350 ms to come: past the 800 ms bound, refused)
+      let port = 0;
+      const s = await serve((t) => (t < 600 ? [[], 0] : [page(port), 350]));
+      port = s.port;
+      const r = await timed(devtoolsTargets(port, 800));
+      check(!r.ok && /didn't list a page within 0\.8 s/.test(r.err ?? "") && r.ms < 1000, "an answer that would come after the bound is refused, within the bound", r);
+      s.close();
+    }
+  }
+  // (10) a port past 65535 is not a port: never given back
+  {
+    const { child, profile } = fake("wide", `import { mkdirSync, writeFileSync } from "node:fs"; mkdirSync(process.argv[2]); writeFileSync(process.argv[2] + "/DevToolsActivePort", "70000\\n/devtools/browser/x\\n"); setTimeout(() => {}, 60_000);`);
+    const r = await failure(devtoolsPort(profile, 800, { child }));
+    check(r.port === undefined && /timed out/.test(r.message ?? ""), "a port past 65535 is never taken", r);
+    child.kill("SIGKILL");
   }
 } finally {
   rmSync(dir, { recursive: true, force: true });
