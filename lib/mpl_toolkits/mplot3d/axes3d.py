@@ -125,8 +125,22 @@ class Axes3D(Axes):
         An Axes that joined another's axis keeps that shared view (and the others keep theirs), as Matplotlib's."""
         kept = {a: [(ax, list(ax._lim[a]), ax._autos[a][0]) for ax in self._shared3[a] if ax is not self]
                 for a in _AXES if len(self._shared3[a]) > 1 and self.__dict__.get("_lead3", {}).get(a) is not None}
+        # (and a 2-D Axes sharing this follower's axis keeps its view: Matplotlib's cla of a follower shares again
+        # with its leader, emit=False)
+        kept2 = {a: [(ax, {k: ax._opts[k] for k in list(ax._opts) if k in (a + "min", a + "max", a + "invert")
+                           or k.startswith("_" + a + "view") or k in ("_" + a + "fixed", "_" + a + "auto_kept",
+                                                                      "_" + a + "off")})
+                     for ax in self._group(a) if ax is not self and not isinstance(ax, Axes3D)]
+                 for a in ("x", "y") if self.__dict__.get("_lead3", {}).get(a) is not None}
         super().cla()
         self._init3d()
+        for a, axes in kept2.items():
+            for ax, opts in axes:
+                for k in [k for k in list(ax._opts) if k in (a + "min", a + "max", a + "invert")
+                          or k.startswith("_" + a + "view") or k in ("_" + a + "fixed", "_" + a + "auto_kept",
+                                                                     "_" + a + "off")]:
+                    ax._opts.pop(k, None)
+                ax._opts.update(opts)
         for a, others in kept.items():
             for ax, lim, auto in others:
                 ax._lim[a] = lim
@@ -216,10 +230,15 @@ class Axes3D(Axes):
             if auto is not None:
                 ax._autos[a][0] = bool(auto)
         if emit and a in ("x", "y"):
-            # (a 2-D Axes sharing this axis (sharex= a 3-D Axes) takes the limits too, as Matplotlib's shared axis)
-            for ax in list(self._group(a)):
-                if not isinstance(ax, Axes3D):
-                    ax._set_lim(a, lo, hi, auto=None if auto is None else bool(auto), emit=False)
+            # (a 2-D Axes sharing this axis (sharex= a 3-D Axes, of any 3-D Axes of the group) takes the limits too,
+            # as Matplotlib's shared axis: one group)
+            peers = []
+            for ax3 in self._shared3[a]:
+                for ax in ax3._group(a):
+                    if not isinstance(ax, Axes3D) and ax not in peers:
+                        peers.append(ax)
+            for ax in peers:
+                ax._set_lim(a, lo, hi, auto=None if auto is None else bool(auto), emit=False)
 
     def set_xlim(self, left=None, right=None, *, emit=True, auto=False, view_margin=None, xmin=None, xmax=None):
         return self._set_lim3("x", left, right, emit, auto, view_margin, xmin, xmax)
@@ -318,7 +337,14 @@ class Axes3D(Axes):
     def _share3(self, a, other):
         if not isinstance(other, Axes3D):
             raise TypeError("a 3-D Axes shares its %s axis with another 3-D Axes, not %s" % (a, type(other).__name__))
+        lead = self.__dict__.get("_lead3", {}).get(a)
+        if lead is not None and lead is not other:
+            raise ValueError("%s-axis is already shared" % a)
         if self._shared3[a] is other._shared3[a]:
+            # (sharing again: the other's view and autoscaling taken again, as Matplotlib's sharex sets them)
+            if other is not self:
+                self._lim[a] = list(other._lim[a])
+                self._autos[a] = [other._autos[a][0]]
             return
         # (it takes the other's view and autoscaling, as Matplotlib's sharex; the Axes that had joined it come along,
         # one group, as Matplotlib's Grouper joins them)
@@ -400,11 +426,23 @@ class Axes3D(Axes):
             else:
                 self._fixed_labels.pop(a, None)
         if locs:
-            lo, hi = self._lim[a]
-            if lo < hi:
-                self._put_lim(a, min(min(locs), lo), max(max(locs), hi))
-            else:
-                self._put_lim(a, max(max(locs), lo), min(min(locs), hi))
+            # (each Axes sharing the axis, 3-D or 2-D, its own view widened to take the ticks in, as Matplotlib's
+            # set_ticks calls set_view_interval on every shared axis: a view that holds them already is kept)
+            t0, t1 = min(locs), max(locs)
+            peers = [] if a not in ("x", "y") else [
+                ax for ax3 in self._shared3[a] for ax in ax3._group(a) if not isinstance(ax, Axes3D)]
+            for ax in list(self._shared3[a]) + [p for i, p in enumerate(peers) if p not in peers[:i]]:
+                if isinstance(ax, Axes3D):
+                    lo, hi = ax._lim[a]
+                else:
+                    lo, hi = ax._xlim() if a == "x" else ax._ylim()
+                new = (min(t0, lo), max(t1, hi)) if lo < hi else (max(t1, lo), min(t0, hi))
+                if new == (lo, hi):
+                    continue
+                if isinstance(ax, Axes3D):
+                    ax._lim[a] = list(new)
+                else:
+                    ax._set_lim(a, *new, auto=None, emit=False)
 
     def set_xticks(self, ticks, labels=None, *, minor=False, **kw):
         self._set_ticks3("x", ticks, labels, minor)

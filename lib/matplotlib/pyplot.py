@@ -1776,9 +1776,11 @@ class Axes:
         if other is self:
             return
         if self in other._group(a):
-            # (sharing again with the Axes it shares with: its view taken again, as matplotlib's sharex sets it)
+            # (sharing again with the Axes it shares with: its view taken again, as matplotlib's sharex sets it:
+            # set_xlim(other.get_xlim(), emit=False, auto=other.get_autoscalex_on()))
             self._take_view(a, other)
             self._take_fixed(a, other)
+            self._set_lim(a, *self._shared_from_lims(a, other), auto=other._autoscale_on(a), emit=False)
             return
         group = other._group(a)
         for ax in self._group(a):
@@ -1799,12 +1801,21 @@ class Axes:
         other._share_ticks(a)
         # (and whether it autoscales, as matplotlib's sharex: limits set on other stay set here too)
         self._take_fixed(a, other)
+        if getattr(other, "_lim", None) is not None:
+            # (a 3-D Axes joined: its limits and autoscaling, kept in its own form, set here as matplotlib's sharex)
+            self._set_lim(a, *other._lim[a], auto=other._autos[a][0], emit=False)
         # (and other's minor locator and formatter, as matplotlib's sharex shares them: its own set before are gone)
         for k in ("_" + a + "minor", "_" + a + "minorfmt"):
             if k in other._opts:
                 self._opts[k] = other._opts[k]
             else:
                 self._opts.pop(k, None)
+
+    def _shared_from_lims(self, a, other):
+        """other's limits on its a axis, as matplotlib's get_xlim gives them (a 3-D Axes' in its own form)"""
+        if getattr(other, "_lim", None) is not None:
+            return tuple(other._lim[a])
+        return other._xlim() if a == "x" else other._ylim()
 
     def _take_view(self, a, other):
         """other's limits, scale and direction on its a axis, taken by this Axes only"""
@@ -4097,6 +4108,14 @@ class Axes:
             f(v)
 
     def cla(self):
+        # (the views of the log Axes sharing an axis with this one, if it is the one the others joined, as they are
+        # before its data goes: matplotlib's cla sets (0, 1) on them, keeping a log one's left limit)
+        before = {}
+        for a in ("x", "y"):
+            group = self._group(a)
+            if len(group) > 1 and self._share_lead[a] is None:
+                before[a] = {id(ax): (ax._xlim() if a == "x" else ax._ylim()) for ax in group
+                             if ax is not self and ax._opts.get(a + "scale") == "log"}
         # (the adjustable kept, as matplotlib's)
         self._prims, self._ci, self._pi, self._lcx = [], 0, 0, 0
         self._opts = {k: v for k, v in self._opts.items() if k == "_adjustable"}
@@ -4114,19 +4133,27 @@ class Axes:
                 lead._sync(a)
                 self._take_fixed(a, lead)
             else:
-                # (and all of them autoscale again, as matplotlib's cla of the Axes the others joined; its limits
-                # (0, 1) set on them: one still log keeps its lower limit, matplotlib's warning)
-                lows = {id(ax): (ax._xlim() if a == "x" else ax._ylim()) for ax in group
-                        if ax is not self and ax._opts.get(a + "scale") == "log"}
-                if lows:
-                    import warnings
-                    warnings.warn("Attempt to set non-positive %slim on a log-scaled axis will be ignored." % a,
-                                  UserWarning, stacklevel=2)
+                # (and all of them autoscale again, as matplotlib's cla of the Axes the others joined: its limits
+                # (0, 1) set on each, auto=True. One still log ignores the 0, with matplotlib's warning (each), and
+                # keeps its view's left limit; then equal limits warn (each) and are widened by the major locator
+                # they share, the cleared Axes' linear one, 5% each way; the direction as the limits give it)
+                import warnings
+                logs = before.get(a, {})
                 for ax in group:
                     for k in (a + "min", a + "max", a + "invert", "_" + a + "fixed", "_" + a + "off"):
                         ax._opts.pop(k, None)
-                    lo = min(lows[id(ax)]) if id(ax) in lows else 0.0
-                    ax._opts["_" + a + "view"] = (lo, 1.0)
+                    v0, v1 = 0.0, 1.0
+                    if id(ax) in logs:
+                        warnings.warn("Attempt to set non-positive %slim on a log-scaled axis will be ignored." % a,
+                                      UserWarning, stacklevel=2)
+                        v0 = logs[id(ax)][0]
+                        if v0 == v1:
+                            warnings.warn("Attempting to set identical low and high %slims makes transformation "
+                                          "singular; automatically expanding." % a, UserWarning, stacklevel=2)
+                            v0, v1 = v0 - 0.05 * abs(v0), v1 + 0.05 * abs(v1)
+                    if v0 > v1:
+                        ax._opts[a + "invert"] = True
+                    ax._opts["_" + a + "view"] = (min(v0, v1), max(v0, v1))
         # (pyplot's current image goes with the axes it was in)
         if getattr(getattr(self.figure, "_gci", None), "_ax", None) is self:
             self.figure._gci = None
