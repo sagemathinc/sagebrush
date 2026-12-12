@@ -321,3 +321,29 @@ def clear_pop():
     c = {TextClear('a'): 1}; box[0] = c
     return (c.pop('a', 'missing'), len(c))
 show("9 __eq__ clears during a str lookup", lambda: (clear_assign(), clear_pop()))
+# (re-check: __eq__ that clears and re-inserts during a str lookup: the lookup restarted, as CPython's, so no duplicate
+# or stale key is left)
+class TextSwap(str):
+    def __hash__(self): return super().__hash__()
+    def __eq__(self, other):
+        c = box[0]
+        if isinstance(c, set):
+            c.clear(); c.add(other)
+        elif c[self] == 1:
+            c.clear(); c[self] = 3
+        return super().__eq__(other)
+def swap_dict():
+    c = {TextSwap('a'): 1}; box[0] = c
+    c['a'] = 2
+    del c['a']
+    return (c.get('a'), len(c))
+def swap_set():
+    c = {TextSwap('a')}; box[0] = c
+    c.discard('a')
+    return ('a' in c, len(c))
+def swap_get_pop():
+    c = {TextSwap('a'): 1}; box[0] = c
+    g = c.get('a')
+    c2 = {TextSwap('a'): 1}; box[0] = c2
+    return (g, c2.pop('a', 'missing'), len(c2))
+show("re-inserted during a str lookup", lambda: (swap_dict(), swap_set(), swap_get_pop()))

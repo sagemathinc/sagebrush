@@ -3426,10 +3426,12 @@ method(dict, "pop", (d: PyDict, k: any, dflt: any = undefined) => {
   const empty = d.$m.size === 0 && (d as any).$strOnly !== true;
   // (a str key not stored as itself: the entry an equal str-subclass key holds found in one comparison pass and that
   // entry removed, or none: one lookup, as CPython's dict_pop)
+  // (an entry the key's __eq__ removed meanwhile, the dict cleared or the key re-inserted: the lookup restarted, as
+  // CPython's does when the table changes)
+  let e: any;
+  while (!empty && typeof k === "string" && d.$buckets !== null && !d.$m.has(k) && (e = strBucket(d, k)) !== undefined && !d.$m.has(e));
   if (!empty && typeof k === "string" && d.$buckets !== null && !d.$m.has(k)) {
-    const e = strBucket(d, k);
-    // (an entry the key's __eq__ removed meanwhile, the dict cleared, is gone: the default or KeyError)
-    if (e !== undefined && d.$m.has(e)) {
+    if (e !== undefined) {
       const v = d.$m.get(e);
       dictDeleteEntry(d, e);
       return v;
