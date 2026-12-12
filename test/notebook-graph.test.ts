@@ -359,3 +359,23 @@ test("R names: a call reads what the function's body reads, through an alias too
   const d = page(["f <- function() a", "rm(f)", "a <- 1", "f()"]);
   assert.deepEqual([...d.closure(["c2"])].sort(), ["c2"]);
 });
+
+test("R names, explicit pages: opaque cells and named R cells together (the TESTS review's pins)", () => {
+  const page = (codes: string[]) => new NotebookGraph(codes.map((code, i) => ({ id: `c${i}`, code, analysis: analyzeCell(code, "c", { mode: "r" }) })));
+  const desc = (g: NotebookGraph, id: string) => [...g.closure([id])].sort();
+  // (1) a named cell between an opaque cell and a reader below: the reader still reruns with the opaque cell
+  const one = page(["library(m)", "w <- 2", "v"]);
+  assert.deepEqual(desc(one, "c0"), ["c0", "c1", "c2"]);
+  assert.deepEqual(desc(one, "c1"), ["c1"]);
+  // (2) a reader above its definer, an opaque cell between: nothing reaches up the page
+  const two = page(["v", "library(m)", "v <- 1"]);
+  assert.deepEqual(desc(two, "c2"), ["c2"]);
+  assert.deepEqual(desc(two, "c1"), ["c1", "c2"]);
+  // (the reader above reaches the opaque cell below it, and so on down: an opaque cell may read anything a cell above
+  // did, a file it wrote included, which no name shows; an extra rerun, never a missed one)
+  assert.deepEqual(desc(two, "c0"), ["c0", "c1", "c2"]);
+  // (3) a name's chain stops at the next opaque cell, and every cell after it is still reached through it
+  const three = page(["v <- 1", "library(m)", "w <- 3", "v", "u <- 0"]);
+  assert.deepEqual(desc(three, "c0"), ["c0", "c1", "c2", "c3", "c4"]);
+  assert.deepEqual([...three.invalidates("c0")], ["c1"]);
+});
