@@ -47,7 +47,14 @@ const S = {
   strictAuth: false, signedInAt: Date.now() - 1000, reauthAt: undefined,
   // (the cookie switched to another account (account), whose own fleet's chain (otherChain) the chain read then serves)
   account: undefined, otherChain: [], lookupDelay: 0, approveFailBefore: false, dupAnswers: [], switchAfterPost: undefined,
+  // (answers held on a gate the test opens: the next GET /hosts (its list read as the request came), the next grant POST
+  //  (before it's applied))
+  holdHosts: null, holdGrant: null,
 };
+/** A gate for a held answer: `arrived` once the request waits on it, `open()` lets it go. */
+const gate = () => { let open; const p = new Promise((r) => (open = r)); return { p, open, arrived: false }; };
+/** Wait until the request held on `g` has arrived. */
+const held = async (g) => { for (const t0 = Date.now(); !g.arrived; await sleep(20)) if (Date.now() - t0 > 15000) throw new Error("timeout: the held request never came"); };
 async function fakeHost() {
   const k = await core.keyFromSeed(core.random(32));
   const enc = core.random(32); enc[0] |= 1;
@@ -117,7 +124,11 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
         return json(200, { seq: S.state.seq });
       } catch (e) { return json(400, { error: e?.code ?? "bad_form" }); }
     }
-    case "/api/fleet/v1/hosts": return json(200, { hosts: [...S.hostRows.values()] });
+    case "/api/fleet/v1/hosts": {
+      const hosts = structuredClone([...S.hostRows.values()]);
+      if (S.holdHosts) { const g = S.holdHosts; S.holdHosts = null; g.arrived = true; await g.p; }
+      return json(200, { hosts });
+    }
     case "/api/fleet/v1/pairings/lookup": {
       const code = String(JSON.parse(td.decode(body)).code ?? "").toLowerCase().replace(/[\s-]/g, "");
       if (S.lookupDelay) await sleep(S.lookupDelay);
@@ -147,6 +158,7 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   // (a host's grant, verified on THIS clock as the Worker's applyGrant verifies it: the browser's clock never counts)
   const gm = /^\/api\/fleet\/v1\/hosts\/([a-z2-7]{26})\/grants$/.exec(url.pathname);
   if (gm && req.method === "POST") {
+    if (S.holdGrant) { const g = S.holdGrant; S.holdGrant = null; g.arrived = true; await g.p; }
     if (!expectOk()) return json(409, { error: "session_changed" });
     const row = S.hostRows.get(gm[1]);
     if (!row) return json(404, { error: "not_found" });
@@ -413,6 +425,95 @@ try {
       const after = await turnOns();
       S.code = "abcd2345";
       ok(/No machine is waiting/.test(said) && after === before + 1, "P-36: another tab's lost approval of code E: here, E's lookup says no machine is waiting AND the list is read again, offering E's machine 'Turn on notebooks and terminals'", { said, before, after });
+    }
+    // (the Codex review of a15b630a: list reads that overlap, or meet a grant in flight; every ordering held on a gate)
+    {
+      const TURN = "Turn on notebooks and terminals";
+      const hostsReads = () => P.ev(`performance.getEntriesByType("resource").filter((e) => e.name.endsWith("/api/fleet/v1/hosts")).length`);
+      // (the page's tasks for an answer already read run before this: two turns of its event loop)
+      const flush = () => P.ev(`new Promise((r) => setTimeout(() => setTimeout(() => r(true), 0), 0))`);
+      const list = () => P.ev(`({ rows: [...document.querySelectorAll("button")].filter((b) => b.textContent === ${JSON.stringify(TURN)}).length,
+        heads: [...document.querySelectorAll("#app h2")].filter((h) => h.textContent === "Machines with notebooks and terminals off").length,
+        off: [...document.querySelectorAll("#app p")].map((p) => p.textContent).filter((t) => t.endsWith(": notebooks and terminals are off.")) })`);
+      const firstName = () => P.ev(`[...document.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(TURN)}).parentElement.querySelector("p").textContent.split(":")[0]`);
+      const notFound = async () => {
+        await P.ev(`(document.getElementById("status").textContent = "", true)`);
+        await type("zzzz2345"); await P.click("Find the machine");
+        await P.until(`/No machine is waiting/.test(document.getElementById("status").textContent)`, 15000);
+      };
+      const offHosts = () => [...S.hostRows.values()].filter((h) => !h.grant_gen).length;
+      // (#1: the screen's first read held; a "not found" reads and draws the list; then the first read answers: dropped)
+      const k = offHosts();
+      const g1 = S.holdHosts = gate();
+      await P.go(`${site}/fleet/`);
+      await P.until(`[...document.querySelectorAll("#app h2")].some((h) => h.textContent === "Pair a machine")`, 15000);
+      await held(g1);
+      // (a machine paired meanwhile, as by another tab: in the newer read, not in the held older one)
+      const extra = core.newId();
+      S.hostRows.set(extra, { ...[...S.hostRows.values()].find((h) => !h.grant_gen), host: extra });
+      await P.ev(`(performance.setResourceTimingBufferSize(10000), true)`);
+      await notFound();
+      await P.until(`[...document.querySelectorAll("button")].filter((b) => b.textContent === ${JSON.stringify(TURN)}).length === ${k + 1}`, 15000);
+      const r1 = await hostsReads();
+      g1.open();
+      await P.until(`performance.getEntriesByType("resource").filter((e) => e.name.endsWith("/api/fleet/v1/hosts")).length > ${r1}`, 15000);
+      await flush();
+      const v1 = await list();
+      ok(k >= 2 && v1.rows === k + 1 && v1.heads === 1, "P-37/Codex #1: two list reads in flight (the first held past a 'not found''s): each machine drawn once, and the older answer, arriving last, dropped (the newer read's machine stays)", { k, ...v1 });
+      S.hostRows.delete(extra);
+      await notFound();
+      await P.until(`[...document.querySelectorAll("button")].filter((b) => b.textContent === ${JSON.stringify(TURN)}).length === ${k}`, 15000);
+      // (#2: a list row's grant in flight when a "not found"'s read answers: the machine isn't drawn again as off, and
+      //  goes once the grant is on)
+      {
+        const name = await firstName(), gg = S.holdGrant = gate();
+        await P.click(TURN); await held(gg);
+        const r = await hostsReads();
+        await notFound();
+        await P.until(`performance.getEntriesByType("resource").filter((e) => e.name.endsWith("/api/fleet/v1/hosts")).length > ${r}`, 15000);
+        await flush();
+        const mid = await list();
+        gg.open();
+        await P.until(`/Notebooks and terminals are on/.test(document.getElementById("status").textContent)`, 15000);
+        await flush();
+        const v = await list();
+        ok(mid.off.filter((t) => t.startsWith(name + ":")).length === 1 && v.off.every((t) => !t.startsWith(name + ":")) && v.rows === k - 1 && offHosts() === k - 1,
+          "P-38/Codex #2: a 'not found''s list read answered while a machine's grant is in flight: the machine's row is kept as it is (not drawn again as off), and gone once it's on", { name, mid, v });
+      }
+      // (the read taken before the grant landed, answered after it: dropped and read again)
+      {
+        const name = await firstName(), gg = S.holdGrant = gate();
+        await P.click(TURN); await held(gg);
+        const gh = S.holdHosts = gate();
+        await notFound(); await held(gh);
+        gg.open();
+        await P.until(`/Notebooks and terminals are on/.test(document.getElementById("status").textContent)`, 15000);
+        const r = await hostsReads();
+        gh.open();
+        // (the held answer, then the read again)
+        await P.until(`performance.getEntriesByType("resource").filter((e) => e.name.endsWith("/api/fleet/v1/hosts")).length > ${r + 1}`, 15000).catch(() => {});
+        await flush();
+        const v = await list();
+        ok(v.off.every((t) => !t.startsWith(name + ":")) && v.rows === k - 2 && offHosts() === k - 2,
+          "P-38b: a list read taken before a grant landed, answered after it: not drawn (the machine isn't offered again); the list is read again", { name, v });
+      }
+      // (Approve's own grant in flight when a "not found"'s read answers: the new machine never shows as off)
+      {
+        await showNew();
+        const name = S.host.name, gg = S.holdGrant = gate();
+        await P.click("Approve this machine"); await held(gg);
+        const r = await hostsReads();
+        await notFound();
+        await P.until(`performance.getEntriesByType("resource").filter((e) => e.name.endsWith("/api/fleet/v1/hosts")).length > ${r}`, 15000);
+        await flush();
+        const mid = await list();
+        gg.open();
+        await P.until(`/notebooks and terminals on|not turned on/.test(document.getElementById("status").textContent)`, 15000);
+        await flush();
+        const v = await list();
+        ok(/with notebooks and terminals on/.test(await P.status()) && [...mid.off, ...v.off].every((t) => !t.startsWith(name + ":")) && v.rows === k - 2,
+          "P-38c: Approve's grant in flight when a 'not found''s list read answers: the new machine is never drawn as off (no second 'Turn on')", { name, mid, v, st: await P.status() });
+      }
     }
   }
   // ---- Codex #7863 round 1, #3: the browser's clock 120 s ahead of the service: Approve still gives the machine its

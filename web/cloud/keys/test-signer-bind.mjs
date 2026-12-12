@@ -282,7 +282,7 @@ try {
     await Q.click("Allow");
     await W.until(`heard.some((m) => m.type === "sagebrush.bind.refused")`);
     const r = (await W.ev(`heard`)).find((m) => m.type === "sagebrush.bind.refused");
-    ok(chainPosts() === before && (await Q.ev(`window.__signs`)) === 0 && r?.reason === "failed" && /no longer signed in/.test(await Q.ev(`document.getElementById("status").textContent`)), "B-17/#6802: another account at the Allow click: nothing signed (no signing call) or sent; the site hears refused", { r });
+    ok(chainPosts() === before && (await Q.ev(`window.__signs`)) === 0 && r?.reason === "failed" && /no longer signed in/.test(await Q.ev(`document.getElementById("status").textContent`)), "B-18/#6802: another account at the Allow click: nothing signed (no signing call) or sent; the site hears refused", { r });
     S.account = undefined;
   }
   // ---- "Don't allow": refused, nothing sent

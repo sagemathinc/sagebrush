@@ -331,13 +331,34 @@ async function turnOn(s: Session, f: Fleet, certText: string, gen: number): Prom
   return { ok: false, text: `Notebooks and terminals not turned on for ${name}: the server refused (${r.error ?? r.status}).` };
 }
 
+/**
+ * The machine lists' reads and the machines being turned on (the Codex review of a15b630a):
+ * - each list's newest read: only it draws, so two reads in flight never draw a machine twice, and an older read's
+ *   answer arriving last never overwrites a newer one (#1);
+ * - `turning`: the hosts whose approval or grant is in flight, by host id (a list row being turned on, or null: Approve's
+ *   own). A read never draws them again as "off": a list row in flight is kept as it is (#2);
+ * - `settled`: counts approvals and grants finished. A read that started before one finished may predate it (a machine
+ *   granted meanwhile still "off" in it), so its answer is dropped and the list read again.
+ */
+const listReads = new WeakMap<HTMLElement, number>();
+const turning = new Map<string, HTMLElement | null>();
+let settled = 0;
+const settle = (host: string, mark: HTMLElement | null) => { if (turning.get(host) === mark) turning.delete(host); settled++; };
+
 /** The fleet's machines that have no grant yet (paired before grants were given here): each with its button. */
-async function machinesWithoutGrant(s: Session, f: Fleet, into: HTMLElement) {
+async function machinesWithoutGrant(s: Session, f: Fleet, into: HTMLElement): Promise<void> {
+  const n = (listReads.get(into) ?? 0) + 1, at = settled;
+  listReads.set(into, n);
   const r = await getJson<{ hosts?: { host: string; cert: string; grant_gen: number | null; revoked: boolean; expired_ms: number | null }[] }>("/api/fleet/v1/hosts");
-  const off = (r.status === 200 && Array.isArray(r.body?.hosts) ? r.body!.hosts! : []).filter((h) => !h.revoked && h.expired_ms === null && !h.grant_gen && typeof h.cert === "string");
-  if (!off.length) return;
+  if (listReads.get(into) !== n) return;
+  if (settled !== at) return machinesWithoutGrant(s, f, into);
+  const off = (r.status === 200 && Array.isArray(r.body?.hosts) ? r.body!.hosts! : []).filter((h) => !h.revoked && h.expired_ms === null && !h.grant_gen && typeof h.cert === "string" && !turning.has(h.host));
+  // (cleared here, as the newest answer is drawn, never before the read)
+  const busy = [...turning.values()].filter((row): row is HTMLElement => !!row && row.parentElement === into);
+  while (into.firstChild) into.firstChild.remove();
+  if (!off.length && !busy.length) return;
   const c = fleetCore();
-  into.append(el("h2", "Machines with notebooks and terminals off"));
+  into.append(el("h2", "Machines with notebooks and terminals off"), ...busy);
   for (const h of off) {
     let name = "a machine";
     try { const b = c.parseCanonical(new TextEncoder().encode(h.cert))?.body; if (typeof b?.name === "string" && b.name) name = b.name; } catch { continue; }
@@ -347,6 +368,7 @@ async function machinesWithoutGrant(s: Session, f: Fleet, into: HTMLElement) {
     into.append(row);
     go.onclick = async () => {
       go.disabled = true;
+      turning.set(h.host, row);
       try {
         const now = await session();
         if (!now || now.account !== s.account) { say("You're no longer signed in with this account. Reload the page."); return; }
@@ -357,13 +379,14 @@ async function machinesWithoutGrant(s: Session, f: Fleet, into: HTMLElement) {
         say(t.text);
         if (t.ok) row.remove(); else go.disabled = false;
       } catch (e) { say(`Not turned on: ${msg(e)}`); go.disabled = false; }
+      finally { settle(h.host, row); }
     };
   }
 }
 
-/** The machines-with-no-grant list in `into`, drawn again (a pairing that most likely went through shows up there). */
+/** The machines-with-no-grant list in `into`, read and drawn again (a pairing that most likely went through shows up
+ * there). The list on screen stays until the newest read's answer replaces it. */
 function refreshMachines(s: Session, f: Fleet, into: HTMLElement) {
-  while (into.firstChild) into.firstChild.remove();
   void machinesWithoutGrant(s, f, into).catch(() => { /* (a convenience: the form works without it) */ });
 }
 
@@ -426,6 +449,9 @@ async function showHost(s: Session, f: Fleet, lookup: PairLookup, into: HTMLElem
   into.append(ok);
   ok.onclick = async () => {
     ok.disabled = true;
+    let marked = false;
+    const done = () => { if (marked) { marked = false; settle(lookup.host, null); } };
+    const redraw = () => { done(); refresh(); };
     try {
       // (the sign-in as it is now (the Codex review, #5))
       const now = await session();
@@ -436,6 +462,9 @@ async function showHost(s: Session, f: Fleet, lookup: PairLookup, into: HTMLElem
       await syncChain(f);
       const a = await approveHostPair(f.fleet, lookup, { aud: f.aud, authTimeMs: s.reauth_ms as number });
       const td = new TextDecoder();
+      // (from the approval's POST until its grant's answer, no list read draws this machine as "off" (the Codex review
+      //  of a15b630a, #2); settled before the list is read again)
+      turning.set(lookup.host, null); marked = true;
       let r: { status: number; error: string | null };
       try { r = await post("/api/fleet/v1/pairings/approve", s, JSON.stringify({ pairing: lookup.pairing, approval: td.decode(a.approval), cert: td.decode(a.cert) })); } catch { r = { status: 0, error: null }; }
       if (r.status === 200) {
@@ -446,18 +475,18 @@ async function showHost(s: Session, f: Fleet, lookup: PairLookup, into: HTMLElem
         try { t = await turnOn(s, f, td.decode(a.cert), 1); } catch (e) { t = { ok: false, text: `Notebooks and terminals not turned on: ${msg(e)}` }; }
         say(t.ok ? `Approved: ${a.name} is now one of your machines, with notebooks and terminals on.` : `Approved: ${a.name} is now one of your machines. ${t.text}`);
         // (not turned on: the list offers the button to try again)
-        if (!t.ok) refresh();
+        if (t.ok) done(); else redraw();
         return;
       }
       // (no answer: the server may have paired it (the Codex review, #7); the machine's own screen says)
-      if (r.status === 0 || r.status >= 500 || r.status === 408) { unconfirmed.add(lookup.pairing); (unconfirmedCodes.get(lookup.pairing) ?? unconfirmedCodes.set(lookup.pairing, new Set()).get(lookup.pairing)!).add(code); say(UNCONFIRMED); ok.disabled = false; refresh(); return; }
+      if (r.status === 0 || r.status >= 500 || r.status === 408) { unconfirmed.add(lookup.pairing); (unconfirmedCodes.get(lookup.pairing) ?? unconfirmedCodes.set(lookup.pairing, new Set()).get(lookup.pairing)!).add(code); say(UNCONFIRMED); ok.disabled = false; redraw(); return; }
       // (most likely approved by the lost one: the machine's "Turn on notebooks and terminals" is offered in the list (Codex #7863, #4))
-      if (unconfirmed.has(lookup.pairing) && (r.status === 404 || r.error === "approval_used" || r.error === "replay")) { say(PROBABLY_DONE); refresh(); return; }
+      if (unconfirmed.has(lookup.pairing) && (r.status === 404 || r.error === "approval_used" || r.error === "replay")) { say(PROBABLY_DONE); redraw(); return; }
       say(`Not approved: the server refused (${r.error ?? r.status}).`); ok.disabled = false;
     } catch (e) {
       say(`Not approved: ${msg(e)}`);
       ok.disabled = false;
-    }
+    } finally { done(); }
   };
 }
 
