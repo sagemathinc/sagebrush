@@ -4339,18 +4339,95 @@ def lexsort(keys, axis=-1):
     # (a new array owning its data, as NumPy's)
     return array(moveaxis(order, -1, axis), dtype=int64, order="C")
 
+def _search_cmp(kind, side):
+    # (the comparison searchsorted and digitize search with, cmp(a[i], key), as NumPy 2.5.1's binsearch.cpp: left
+    # is Tag::less, right Tag::less_equal, not less(key, a[i]). Tag::less is NumPy's sort order: a float NaN after
+    # every number, +inf too; a complex number by real part, then imaginary part, as NumPy's [R + Rj, R + nanj,
+    # nan + Rj, nan + nanj]; ints by <. Strings, bytes and objects take the generic search's OBJECT_compare, -1,
+    # 0 or 1: a[i] < key asked first, then, unless true, a[i] > key, a[i] on the left both times and on either
+    # side, so an object lacking a comparison fails as in NumPy; left is compare < 0, right compare <= 0)
+    if kind == "O":
+        def compare(a, b):
+            if a < b:
+                return -1
+            return 1 if a > b else 0
+        if side == "left":
+            return lambda a, b: compare(a, b) < 0
+        return lambda a, b: compare(a, b) <= 0
+    if kind == "f":
+        def less(a, b):
+            return a < b or (b != b and a == a)
+    elif kind == "c":
+        def less(a, b):
+            if a.real < b.real:
+                return a.imag == a.imag or b.imag != b.imag
+            if a.real > b.real:
+                return b.imag != b.imag and a.imag == a.imag
+            if a.real == b.real or (a.real != a.real and b.real != b.real):
+                return a.imag < b.imag or (b.imag != b.imag and a.imag == a.imag)
+            return b.real != b.real
+    else:
+        def less(a, b):
+            return a < b
+    return less if side == "left" else (lambda a, b: not less(b, a))
+
+
 def searchsorted(a, v, side="left", sorter=None):
-    import bisect
     a = asarray(a)
     # (a sorted 1-D array, as NumPy's; any other depth refused in its words)
     if a.ndim != 1:
         raise ValueError("object of too small depth for desired array" if a.ndim == 0 else "object too deep for desired array")
-    a = a.tolist()
-    if sorter is not None:
-        a = [a[i] for i in asarray(sorter).tolist()]
-    f = bisect.bisect_left if side == "left" else bisect.bisect_right
     vv = asarray(v)
-    res = [f(a, x) for x in vv.ravel().tolist()]
+    kinds = (a.dtype.kind, vv.dtype.kind)
+    # (the common type's order, as NumPy's: an object or string side makes it the generic search)
+    kind = "O" if _builtins.any(k not in "biufc" for k in kinds) else "c" if "c" in kinds else "f" if "f" in kinds else "i"
+    cmp = _search_cmp(kind, side)
+    arr = a.tolist()
+    keys = vv.ravel().tolist()
+    if kind == "c":
+        arr, keys = [complex(x) for x in arr], [complex(x) for x in keys]
+    n = len(arr)
+    order = list(range(n)) if sorter is None else asarray(sorter).tolist()
+
+    def at(i):
+        j = order[i]
+        if j < 0 or j >= n:
+            raise ValueError("Sorter index out of range.")
+        return arr[j]
+    res = []
+    if kind in "ifc":
+        # (as NumPy's numeric binsearch (binsearch.cpp): each key's candidates [base, base + length] halved, the
+        # pivot at base + length // 2, then one last comparison; on an unsorted array or interior NaNs this gives
+        # NumPy's index, not bisect's)
+        for key in keys:
+            if n == 0:
+                res.append(0)
+                continue
+            base, length = 0, n
+            while length > 1:
+                half = length >> 1
+                length -= half
+                if cmp(at(base + half), key):
+                    base += half
+            res.append(base + cmp(at(base), key))
+    else:
+        # (as NumPy's generic npy_binsearch, strings, bytes and objects: a plain binary search whose range starts
+        # from the last key's, kept above it when the keys ascend, widened by one otherwise)
+        lo, hi = 0, n
+        last = keys[0] if keys else None
+        for key in keys:
+            if cmp(last, key):
+                hi = n
+            else:
+                lo, hi = 0, _builtins.min(hi + 1, n)
+            last = key
+            while lo < hi:
+                mid = lo + ((hi - lo) >> 1)
+                if cmp(at(mid), key):
+                    lo = mid + 1
+                else:
+                    hi = mid
+            res.append(lo)
     return array(res, dtype=int64).reshape(vv.shape) if vv.ndim else int64(res[0])
 
 
@@ -4794,13 +4871,40 @@ def bincount(x, weights=None, minlength=0):
     return array(res)
 
 
+def _monotonicity(b):
+    # (as NumPy's: 1 increasing, -1 decreasing, 0 neither. Leading repeats skipped, then the first step decides,
+    # compared with < and >, so a NaN edge never breaks it: [nan, 1, 0] is decreasing, [nan, nan] too)
+    n = len(b)
+    i = 1
+    while i < n and b[i] == b[0]:
+        i += 1
+    if i >= n:
+        return 1
+    up = b[i - 1] < b[i]
+    for j in range(i + 1, n):
+        if (b[j - 1] > b[j]) if up else (b[j - 1] < b[j]):
+            return 0
+    return 1 if up else -1
+
+
 def digitize(x, bins, right=False):
-    b = asarray(bins).tolist()
-    increasing = len(b) < 2 or b[1] >= b[0]
+    x, bins = asarray(x), asarray(bins)
+    if x.dtype.kind == "c":
+        raise TypeError("x may not be complex")
+    # (bins as a 1-D float64 array, as NumPy's _monotonicity: the rank checked first, then the safe cast, which
+    # refuses complex, object and string edges)
+    if bins.ndim != 1:
+        raise ValueError("object of too small depth for desired array" if bins.ndim == 0 else "object too deep for desired array")
+    if bins.dtype.kind not in "biuf":
+        raise TypeError(f"Cannot cast array data from {bins.dtype!r} to dtype('float64') according to the rule 'safe'")
+    mono = _monotonicity(bins.astype(float64).tolist())
+    if mono == 0:
+        raise ValueError("bins must be monotonically increasing or decreasing")
+    # (as NumPy's: the side is the same for decreasing bins, searched reversed and the result inverted)
     side = "left" if right else "right"
-    if increasing:
-        return searchsorted(b, x, side=side)
-    return len(b) - searchsorted(b[::-1], x, side="left" if side == "right" else "right")
+    if mono == -1:
+        return len(bins) - searchsorted(bins[::-1], x, side=side)
+    return searchsorted(bins, x, side=side)
 
 
 # ------------------------------------------------------------------ products
