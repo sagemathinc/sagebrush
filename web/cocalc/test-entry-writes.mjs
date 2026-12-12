@@ -490,6 +490,42 @@ async function openEntry({ writes = true, kv = memKv(), Bus, confirm = () => tru
   ok(t.nb.doc.cells[0].code === "x = 99" && t.nb.adopted.length === 0 && t.store.state === "diskChanged" && (await kv.get(t.store.drafts.key))?.doc.cells[0].code === "x = 99", "…and the newer x = 99 stays in the editor and the draft; nothing reloaded; the question stands");
   t.store.close();
 }
+// (#12690) two copy requests in flight that both succeed, landing in either order: each copy holds its own snapshot, and
+// only the one whose snapshot is still what the editor shows when it lands reloads the disk's version; the other keeps
+// the editor as it is
+for (const order of ["second first", "first first", "both at once"]) {
+  const t = await openEntry({});
+  t.nb.emit("change");
+  t.w.project.touch(PATH, nbText("x = 3"));
+  t.nb.doc = docOf("x = 2");
+  await t.store.save(t.nb.doc); await settle();
+  const g1 = gated(), g2 = gated(), create = t.w.project.files.create;
+  let n = 0;
+  t.w.project.files.create = async (...a) => { const k = ++n; await (k === 1 ? g1 : g2).gate; return create(...a); };
+  const first = buttons(t.dialogRoot).find((x) => x.textContent.startsWith("Save as copy")).onclick();   // (x = 2)
+  await settle();
+  // (another notebook, then this one again: the dialog is back with its choices, while the first copy is still out)
+  t.nb.store = { other: true }; t.nb.emit("active", "b1");
+  t.nb.store = t.store; t.nb.emit("active", "c1");
+  t.nb.emit("change"); t.nb.doc = docOf("x = 99");
+  await t.store.save(t.nb.doc).catch(() => {}); await settle();
+  const second = buttons(t.dialogRoot).find((x) => x.textContent.startsWith("Save as copy")).onclick();  // (x = 99)
+  await settle();
+  if (order === "second first") { g2.release(); await second; await settle(); g1.release(); await first; await settle(); }
+  else if (order === "first first") { g1.release(); await first; await settle(); g2.release(); await second; await settle(); }
+  else { g1.release(); g2.release(); await Promise.all([first, second]); await settle(); }
+  const names = (await t.w.project.files.list("hw")).map((x) => x.name).filter((x) => x.includes("my copy"));
+  const texts = await Promise.all(names.map(async (x) => new TextDecoder().decode((await t.w.project.files.read(`hw/${x}`)).bytes)));
+  const held = ["x = 2", "x = 99"].every((v) => texts.some((tx) => tx.includes(v)));
+  // (the x = 99 copy matches the editor when it lands, so it reloads; the x = 2 copy never does)
+  const reloaded = t.nb.adopted.length === 1 && t.nb.adopted[0].cells[0].code === "x = 3" && t.nb.doc.cells[0].code === "x = 3";
+  // (each copy's own status: the x = 2 one says the editor kept newer edits; the x = 99 one doesn't)
+  const pathOf = (v) => names.find((x, i) => texts[i].includes(v));
+  const said = (v) => t.statuses.filter((x) => x.includes(pathOf(v) ?? "\u0000"));
+  const own = said("x = 2").some((x) => /newer edits/.test(x)) && said("x = 99").length > 0 && !said("x = 99").some((x) => /newer edits/.test(x));
+  ok(names.length === 2 && held && reloaded && own, `two copies both succeeding (${order}): each holds its own snapshot (x = 2, x = 99), only the one matching the editor reloads (once, to x = 3), and each says its own outcome`, { names, reloaded: t.nb.adopted.map((d) => d.cells[0].code), own });
+  t.store.close();
+}
 // Codex final re-review: runs are counted against their own document (the event names the store)
 {
   const t = await openEntry();
