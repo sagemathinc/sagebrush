@@ -22,7 +22,7 @@ import { timsort } from "./listsort";
 import * as UC from "./unicodecs";
 import { admitHeap } from "./heap";
 import * as AC from "./argconv";
-import { repr, str, defaultRepr, dictRepr, setRepr, format, formatNative, formatSpecText, floatRepr, seqRepr, percentFormat, intDigits, admitDigits, parseDigits, strReprPrefix, bytesReprPrefix } from "./format";
+import { repr, str, defaultRepr, dictRepr, setRepr, format, formatConvert, formatNative, formatSpecText, floatRepr, seqRepr, percentFormat, intDigits, admitDigits, parseDigits, strReprPrefix, bytesReprPrefix } from "./format";
 
 // Store a builtin method (a JS function taking self first) in a type's dict.
 // (range: its positional counts, self included, when f's own parameter list doesn't say them)
@@ -2973,14 +2973,12 @@ export function strFormat(s: string, args: any[], kw: any): string | StrLayout {
         if (level > 0) raise(T.ValueError, "expected '}' before end of string");
         const m = /^([^!:]*)(?:!([rsa]))?(?::(.*))?$/s.exec(t.slice(i + 1, j - 1));
         if (m === null) raise(T.ValueError, "invalid format string");
-        let v = lookup(m[1]);
+        const v = formatConvert(lookup(m[1]), m[2] ?? null);
         let spec = m[3] ?? "";
         if (spec.includes("{")) {
           if (depth > 1) raise(T.ValueError, "Max string recursion exceeded");
           spec = expand(spec, depth + 1);
         }
-        if (m[2] === "r" || m[2] === "a") v = repr(v);
-        else if (m[2] === "s") v = str(v);
         // (a field's ends are seams: no lone surrogates joined)
         seams.push(r.length);
         const f = format(v, spec);
@@ -3375,7 +3373,7 @@ const viewTypes = ["dict_keys", "dict_values", "dict_items"].map((name, kind) =>
     };
     for (const [op, f] of [["__and__", "and"], ["__or__", "or"], ["__sub__", "sub"], ["__xor__", "xor"]] as const) {
       method(vt, op, (v: DictView, other: any) =>
-        f === "and" ? intersect(v, other) : f === "xor" && v.kind === 2 && other instanceof DictView && other.kind === 2 ? itemsXor(v, other) : O.setOp(O.newSet(O.dictIter(v.d, v.kind)), O.newSet(other), f));
+        f === "and" ? intersect(v, other) : f === "xor" && v.kind === 2 && other instanceof DictView && other.kind === 2 ? itemsXor(v, other) : O.setOp(O.newSet(O.dictIter(v.d, v.kind)), O.newSet(other), f === "xor" ? "ixor" : f));
       method(vt, "__r" + op.slice(2), (v: DictView, other: any) => reflected(v, other, f));
     }
     // (set-like comparisons, as CPython's dictview_richcompare: against a set, a frozenset or another keys or items
@@ -3521,28 +3519,124 @@ Object.defineProperty(O.PySet.prototype, "$cls", {
   },
 });
 const asSet = (x: any) => (x instanceof O.PySet ? x : O.newSet(x));
+// (CPython's setobject algorithms for the methods taking several operands: a set operand by its stored members (a
+// subclass's __iter__ unused) with their stored hashes; any other iterable item by item, each key hashed once, an
+// intersection or subset test stopping as soon as it knows, as CPython 3.14's)
+const isSetArg = (x: any) => x instanceof O.PySet;
+function setIntersect1(so: O.PySet, other: any): O.PySet {
+  const r = O.newSet(undefined, so.$frozen);
+  if (isSetArg(other)) return O.setOp(so, other, "and");
+  const n = so.$d.$m.size;
+  const it = O.iter(other);
+  for (let v = it.$next(), i = 1; v !== DONE; v = it.$next(), i++) {
+    if ((i & 1023) === 0) O.pollInterrupt();
+    const kh = dictKeyHash(so.$d, v);
+    if (dictGet(so.$d, v, kh) !== undefined) {
+      dictSet(r.$d, v, true, kh);
+      if (r.$d.$m.size === n) break;
+    }
+  }
+  return r;
+}
+// (so less other's members, in place, each removed as it is reached: CPython's set_difference_update_internal)
+function setDiscardAll(so: O.PySet, other: any): void {
+  if (other === so) return void dictClear(so.$d);
+  if (isSetArg(other)) {
+    // (an operand more than 8 times larger replaced by its intersection with so, as CPython's: so's members kept)
+    if (other.$d.$m.size >> 3 > so.$d.$m.size) other = O.setOp(so, other, "and");
+    for (const [k, h] of O.setEntries(other)) dictDelete(so.$d, k, h);
+    return;
+  }
+  const it = O.iter(other);
+  for (let v = it.$next(), i = 1; v !== DONE; v = it.$next(), i++) {
+    if ((i & 1023) === 0) O.pollInterrupt();
+    dictDelete(so.$d, v);
+  }
+}
+function setUnionInto(r: O.PySet, other: any): void {
+  if (isSetArg(other)) return O.setMergeInto(r, other);
+  O.forEach(other, (v) => O.setAdd(r, v));
+}
 const setMethods = (cls: PyType, mutable: boolean) => {
-  method(cls, "copy", (s: O.PySet) => O.setOp(s, O.newSet(), "or"));
+  method(cls, "copy", (s: O.PySet) => O.setCopy(s));
   // (each also as an array of its arguments, for s.union(*xs) of any length: BIG_CALL)
-  // (union and difference work on one copy: a copy per argument was quadratic)
-  const fold = (op: "or" | "and" | "sub") => (a: any[]) => {
-    let r = O.setOp(a[0], O.newSet(), "or");
+  const union = (a: any[]) => {
+    const r = O.setCopy(a[0]);
     for (let i = 1; i < a.length; i++) {
       if ((i & 1023) === 0) O.pollInterrupt(); // (Stop reaches a long argument list)
-      if (op === "or") O.forEach(a[i], (v) => O.setAdd(r, v));
-      else if (op === "sub") O.forEach(a[i], (v) => void dictDelete(r.$d, v));
-      else r = O.setOp(r, asSet(a[i]), "and");
+      setUnionInto(r, a[i]);
     }
     return r;
   };
-  for (const [name, op] of [["union", "or"], ["intersection", "and"], ["difference", "sub"]] as const) {
-    const f = fold(op);
+  const intersection = (a: any[]) => {
+    if (a.length === 1) return O.setCopy(a[0]);
+    let r: O.PySet = a[0];
+    for (let i = 1; i < a.length; i++) {
+      if ((i & 1023) === 0) O.pollInterrupt();
+      r = setIntersect1(r, a[i]);
+    }
+    return r;
+  };
+  const difference = (a: any[]) => {
+    const so: O.PySet = a[0];
+    if (a.length === 1) return O.setCopy(so);
+    // (the first operand a set: set_difference, which of the two it iterates by their sizes; then each further one
+    // removed from the result)
+    let r: O.PySet;
+    if (isSetArg(a[1])) r = O.setOp(so, a[1], "sub");
+    else {
+      r = O.setCopy(so);
+      setDiscardAll(r, a[1]);
+    }
+    for (let i = 2; i < a.length; i++) {
+      if ((i & 1023) === 0) O.pollInterrupt();
+      setDiscardAll(r, a[i]);
+    }
+    return r;
+  };
+  for (const [name, f] of [["union", union], ["intersection", intersection], ["difference", difference]] as const) {
     positionalArray(method(cls, name, (s: O.PySet, ...others: any[]) => f([s, ...others])), f);
   }
   method(cls, "symmetric_difference", (s: O.PySet, o: any) => O.setOp(s, asSet(o), "xor"));
-  method(cls, "issubset", (s: O.PySet, o: any) => O.setSubset(s, asSet(o)));
-  method(cls, "issuperset", (s: O.PySet, o: any) => O.setSubset(asSet(o), s));
-  method(cls, "isdisjoint", (s: O.PySet, o: any) => O.toArray(o).every((v) => dictGet(s.$d, v) === undefined));
+  // (a set by its members; another iterable until it is known: a subset once every member is found, not a superset
+  // at the first item missing, not disjoint at the first item shared)
+  method(cls, "issubset", (s: O.PySet, o: any) => {
+    if (isSetArg(o)) return O.setSubset(s, o);
+    const n = s.$d.$m.size, found = O.newSet();
+    const it = O.iter(o);
+    for (let v = it.$next(), i = 1; v !== DONE; v = it.$next(), i++) {
+      if ((i & 1023) === 0) O.pollInterrupt();
+      const kh = dictKeyHash(s.$d, v);
+      if (dictGet(s.$d, v, kh) !== undefined) {
+        dictSet(found.$d, v, true, kh);
+        if (found.$d.$m.size === n) return true;
+      }
+    }
+    return found.$d.$m.size === n;
+  });
+  method(cls, "issuperset", (s: O.PySet, o: any) => {
+    if (isSetArg(o)) return O.setSubset(o, s);
+    const it = O.iter(o);
+    for (let v = it.$next(), i = 1; v !== DONE; v = it.$next(), i++) {
+      if ((i & 1023) === 0) O.pollInterrupt();
+      if (dictGet(s.$d, v) === undefined) return false;
+    }
+    return true;
+  });
+  method(cls, "isdisjoint", (s: O.PySet, o: any) => {
+    // (an exact set or frozenset by its members; a subclass, as CPython's set_isdisjoint, through its iterator)
+    if (isSetArg(o) && (typeOf(o) === set || typeOf(o) === frozenset)) {
+      const [x, y] = o.$d.$m.size <= s.$d.$m.size ? [o, s] : [s, o];
+      for (const [k, h] of O.setEntries(x)) if (dictGet(y.$d, k, h) !== undefined) return false;
+      return true;
+    }
+    const it = O.iter(o);
+    for (let v = it.$next(), i = 1; v !== DONE; v = it.$next(), i++) {
+      if ((i & 1023) === 0) O.pollInterrupt();
+      if (dictGet(s.$d, v) !== undefined) return false;
+    }
+    return true;
+  });
   method(cls, "__len__", (s: O.PySet) => s.$d.$m.size);
   method(cls, "__contains__", (s: O.PySet, x: any) => dictGet(s.$d, x) !== undefined);
   method(cls, "__iter__", (s: O.PySet) => new O.SetIter(s.$d));
@@ -3582,23 +3676,24 @@ const setMethods = (cls: PyType, mutable: boolean) => {
     const s: O.PySet = a[0];
     for (let i = 1; i < a.length; i++) {
       if ((i & 1023) === 0) O.pollInterrupt();
-      O.forEach(a[i], (v) => O.setAdd(s, v));
+      setUnionInto(s, a[i]);
     }
     return null;
   };
   positionalArray(method(cls, "update", (s: O.PySet, ...others: any[]) => update([s, ...others])), update);
-  method(cls, "symmetric_difference_update", (s: O.PySet, o: any) => ((s.$d = O.setOp(s, asSet(o), "xor").$d), null));
-  for (const [name, f] of [["intersection_update", "and"], ["difference_update", "sub"]] as const) {
-    const g = (a: any[]) => {
-      const s: O.PySet = a[0];
-      for (let i = 1; i < a.length; i++) {
-        if ((i & 1023) === 0) O.pollInterrupt();
-        s.$d = O.setOp(s, asSet(a[i]), f).$d;
-      }
-      return null;
-    };
-    positionalArray(method(cls, name, (s: O.PySet, ...os: any[]) => g([s, ...os])), g);
-  }
+  method(cls, "symmetric_difference_update", (s: O.PySet, o: any) => (O.setReplace(s, O.setOp(s, asSet(o), "ixor")), null));
+  // (the receiver's contents replaced only once every operand is done, as CPython's: an error leaves it as it was)
+  const intersectionUpdate = (a: any[]) => (O.setReplace(a[0], intersection(a)), null);
+  positionalArray(method(cls, "intersection_update", (s: O.PySet, ...os: any[]) => intersectionUpdate([s, ...os])), intersectionUpdate);
+  // (each operand's members removed as they are reached, as CPython's set_difference_update)
+  const differenceUpdate = (a: any[]) => {
+    for (let i = 1; i < a.length; i++) {
+      if ((i & 1023) === 0) O.pollInterrupt();
+      setDiscardAll(a[0], a[i]);
+    }
+    return null;
+  };
+  positionalArray(method(cls, "difference_update", (s: O.PySet, ...os: any[]) => differenceUpdate([s, ...os])), differenceUpdate);
 };
 setMethods(set, true);
 setMethods(frozenset, false);
