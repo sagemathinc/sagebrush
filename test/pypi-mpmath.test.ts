@@ -97,7 +97,7 @@ test("mpmath's documented divergences from 1.3.0: eig and svd's correctly rounde
 });
 
 // The correctly rounded trig ruling (Sagebrush's math.sin/cos are correctly rounded, kept over glibc's by
-// @sagebrush's ruling; crmath.ts): fp.diff's contour quadrature sums those values, so its last bits differ from
+// the review ruling; crmath.ts): fp.diff's contour quadrature sums those values, so its last bits differ from
 // CPython's glibc-based ones (B1423's fourth finding). Pinned so that a change to the trig kernels shows here.
 test("mpmath fp.diff by contour quadrature uses the correctly rounded trig ruling's sin and cos", () => {
   const code = "from mpmath import fp\nprint(fp.diff(fp.exp, 0, method='quad'))";
