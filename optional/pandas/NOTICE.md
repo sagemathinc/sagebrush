@@ -14,7 +14,9 @@ Parts of this package are ported from pandas 3.1.0 (https://github.com/pandas-de
   - `pandas/_config/config.py`;
   - the validators of `pandas/core/config_init.py`.
 - **`py/pandas/_pd_frame.py`:** `DataFrame.assign`, from `pandas/core/frame.py`.
+- **`py/pandas/_pd_corr.py`:** `DataFrame.corr`, `DataFrame.cov`, `Series.corr` and `Series.cov`, from `pandas/core/frame.py`, `pandas/core/series.py` and `pandas/core/nanops.py`, with the steps of `nancorr` and `nancorr_spearman` (and `rank_1d`'s average ranks) of `pandas/_libs/algos.pyx`.
 
 **Reimplemented, not ported:** `py/pandas/_pd_csv.py`'s tokenizer follows the states of `pandas/_libs/src/parser/tokenizer.c`, and its type inference follows the behaviour of `pandas/_libs/parsers.pyx` as measured on the oracle. Neither file's code is copied.
+`py/pandas/_pd_corr.py`'s Kendall's tau-b gives the values of `pandas/_libs/algos.pyx`'s `nancorr_kendall` as measured on the oracle, from counts made its own way (sorting and a merge count).
 
 **Names:** `py/pandas/_pd_names.py` lists pandas 3.1.0's public names, taken from `dir()` on the oracle, so that a name outside the subset raises NotImplementedError.

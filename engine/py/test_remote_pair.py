@@ -1131,7 +1131,7 @@ def test_help():
     # sent; William's first try printed the general help, and `remote --help` used to be "unknown argument")
     import subprocess
     env = dict(os.environ, SAGEBRUSH_REMOTE_ORIGIN="https://127.0.0.1:9")  # (nothing listens there: a send would fail)
-    first = "usage: sagebrush remote [--jupyter [KERNEL]] [--serve-agents --agent-cmd COMMAND]\n"
+    first = "usage: sagebrush remote [--jupyter [KERNEL]] [--serve-agents --agent-cmd COMMAND] [--allow-agent-endpoint]\n"
     for args, want in ((["remote", "--help"], first), (["remote", "-h"], first),
                        (["remote", "login", "--help"], "usage: sagebrush remote login ")):
         r = subprocess.run([sys.executable, "-m", "sagebrush.cli", *args], capture_output=True, text=True, timeout=60, env=env)

@@ -1,0 +1,36 @@
+width int8 True <U4 [['-4'], ['1']]
+assignment int8 1234
+width int8 False <U4 [['-4'], ['1']]
+assignment int8 1234
+width int32 True <U11 [['-4'], ['1']]
+assignment int32 12345678901
+width int32 False <U11 [['-4'], ['1']]
+assignment int32 12345678901
+width int64 True <U21 [['-4'], ['1']]
+assignment int64 1234567890123456789
+width int64 False <U21 [['-4'], ['1']]
+assignment int64 1234567890123456789
+width float32 True <U32 [['0.1'], ['nan']]
+assignment float32 1234567890123456789
+width float32 False <U32 [['0.1'], ['nan']]
+assignment float32 1234567890123456789
+width float64 True <U32 [['0.1'], ['nan']]
+assignment float64 1234567890123456789
+width float64 False <U32 [['0.1'], ['nan']]
+assignment float64 1234567890123456789
+width bool True <U5 [['True'], ['False']]
+assignment bool 12345
+width bool False <U5 [['True'], ['False']]
+assignment bool 12345
+mixed int32 None <U19 [['1', '0.10000000149011612'], ['0', 'nan']]
+mixed int32 3.5 <U19 [['1', '0.10000000149011612'], ['0', '3.5']]
+mixed int32 missing <U19 [['1', '0.10000000149011612'], ['0', 'missing']]
+mixed int64 None <U19 [['1', '0.10000000149011612'], ['0', 'nan']]
+mixed int64 3.5 <U19 [['1', '0.10000000149011612'], ['0', '3.5']]
+mixed int64 missing <U19 [['1', '0.10000000149011612'], ['0', 'missing']]
+mixed float64 None <U19 [['1.0', '0.10000000149011612'], ['0.0', 'nan']]
+mixed float64 3.5 <U19 [['1.0', '0.10000000149011612'], ['0.0', '3.5']]
+mixed float64 missing <U19 [['1.0', '0.10000000149011612'], ['0.0', 'missing']]
+mixed bool None <U19 [['True', '0.10000000149011612'], ['False', 'nan']]
+mixed bool 3.5 <U19 [['True', '0.10000000149011612'], ['False', '3.5']]
+mixed bool missing <U19 [['True', '0.10000000149011612'], ['False', 'missing']]
