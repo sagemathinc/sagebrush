@@ -32,8 +32,11 @@ export const DEFAULTS = Object.freeze({
   imageFamily: "pretest-img",
   diskGb: 100,
   maxRunSeconds: 3 * 3600,
-  workers: 32,      // the 128 spot-vCPU quota (setup script SPOT_VCPUS) / 4
+  workers: 32,      // the 128 spot-vCPU quota (setup script SPOT_VCPUS) / 4; ci/pretest/app.json's "workers" overrides it
   dayUsd: 40,       // the $1200 monthly budget / 30
+  // (a day's own cap, by UTC day, over dayUsd: the coordinator's approval of $80 for the replay and the own-CI cutover,
+  //  UTC Dec 10 and 11 2026 only; every other day is dayUsd's)
+  dayUsdByDay: Object.freeze({ "2026-12-10": 80, "2026-12-11": 80 }),
   readyMs: 5 * 60_000,
 });
 // (us-central1 spot prices, USD per hour, read by hand from the pricing page Dec 4 2026: an over-estimate is safe here,
@@ -90,6 +93,10 @@ export function gcpWhy(r) {
 const OWN_IMAGE = /^global\/images\/([a-z](?:[-a-z0-9]{0,61}[a-z0-9])?)$/;
 export const ownImage = (sourceImage) => typeof sourceImage === "string" && OWN_IMAGE.exec(sourceImage)?.[1].startsWith("pretest-img-") === true;
 
+// (check-rules.sh's own names for its checks, as ssh-entry.py relays them: nothing else is believed)
+export const CHECK_ITEMS = Object.freeze(["resolver query failed", "v4 udp 53 drop missing", "v4 tcp 53 drop missing", "v4 reject missing", "v6 reject missing",
+  "resolv.conf isn't the stub", "resolv.conf names the metadata address", "a link's DNS is the metadata address", "resolved.conf isn't root's"]);
+export const checkItems = (out) => [...new Set(String(out ?? "").split("\n").map((l) => l.replace(/^check-rules: /, "").trim()).filter((l) => CHECK_ITEMS.includes(l)))];
 export class VmError extends Error {
   constructor(code, message) { super(`${code}: ${message}`); this.code = code; }
 }
@@ -201,7 +208,11 @@ export function pretestVm(opts = {}) {
   /** Spend today (UTC), from the ledger: started VMs counted to their delete, or to now while live. */
   function spentToday() {
     const day = new Date(now()).toISOString().slice(0, 10);
-    const start = Date.parse(`${day}T00:00:00Z`);
+    return spentSince(Date.parse(`${day}T00:00:00Z`));
+  }
+  // (the workers' spend since a moment, from the ledger, across days: a replay's window cap reads this, so neither a
+  //  new UTC day nor a restart resets it (cx16 on #9917))
+  function spentSince(start) {
     const runs = new Map();
     for (const l of ledgerLines()) {
       if (!Number.isFinite(l?.at)) throw new VmError("capacity", "a ledger record without a time: no budget");
@@ -219,7 +230,9 @@ export function pretestVm(opts = {}) {
 
   async function capacity() {
     const n = (await live()).length;
-    return { free: Math.max(0, o.workers - n), dayUsdLeft: Math.max(0, o.dayUsd - spentToday()) };
+    const day = new Date(now()).toISOString().slice(0, 10);
+    const cap = Object.hasOwn(o.dayUsdByDay ?? {}, day) ? o.dayUsdByDay[day] : o.dayUsd;
+    return { free: Math.max(0, o.workers - n), dayUsdLeft: Math.max(0, cap - spentToday()) };
   }
 
   /**
@@ -300,6 +313,9 @@ export function pretestVm(opts = {}) {
     if (cap.free < 1) throw new VmError("capacity", "no free worker");
     if (cap.dayUsdLeft <= 0) throw new VmError("capacity", "the day's budget is spent");
     const image = await newestImage();
+    // (a pinned image (a replay): the family's newest must be exactly it, so a re-bake mid-replay stops new workers
+    //  instead of mixing images)
+    if (o.pinImage && image !== o.pinImage) throw new VmError("image", `the newest image is ${image}, not the pinned ${o.pinImage}`);
     const { dir, pub } = await keyPair(name);
     try {
       let lastRefusal = "";
@@ -423,11 +439,17 @@ export function pretestVm(opts = {}) {
   }
 
   /** SEC D2 before each run: the image's rules are all present (check-rules.sh as root). true, or false for anything else. */
-  async function check(name) {
+  // (the primitive true when every check holds, else the primitive false: never an object, which would be truthy (sec2).
+  //  On a failure, onItems gets the names check-rules.sh gives each failed check, fixed text the worker relays
+  //  (ssh-entry.py) and only from CHECK_ITEMS, so the run's record says which step failed)
+  async function check(name, { onItems = null } = {}) {
     const v = vms.get(name);
     if (!v?.ip) return false;
-    const r = await run("ssh", sshArgs(v, ["check"]), 60_000);
-    return r.code === 0 && !r.timedOut;
+    // (its stdout read, at most 4 KB: the failed checks' names, which ssh-entry.py relays (Codex on #6509: ignored before))
+    const r = await run("ssh", sshArgs(v, ["check"]), 60_000, { maxOut: 4096 });
+    if (r.code === 0 && !r.timedOut) return true;
+    try { onItems?.(checkItems(r.out)); } catch { /* (a record never changes the check's answer) */ }
+    return false;
   }
 
   async function fetchFile(name, file, maxBytes) {
@@ -451,5 +473,5 @@ export function pretestVm(opts = {}) {
     if (v) { fs.rmSync(v.dir, { recursive: true, force: true }); vms.delete(name); }
   }
 
-  return { create, exec, check, fetch: fetchFile, destroy, capacity, live };
+  return { create, exec, check, fetch: fetchFile, destroy, capacity, live, newestImage, spentSince };
 }

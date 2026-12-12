@@ -46,6 +46,17 @@ let versionCounter = 1;
 // Builtin types, filled in as they are created.
 export const T: Record<string, PyType> = Object.create(null);
 
+// CPython's set_mro_error: the remaining lists' heads, each once, by name. Named by the name the class stores (a
+// str subclass's by its value), without running any of the classes' own code: a metaclass's __name__, __hash__ or
+// __eq__ could raise, or change the hierarchy while a __bases__ assignment is being undone.
+function mroError(seqs: PyType[][]): never {
+  const names = [...new Set(seqs.map((s) => s[0]))].map((c) => {
+    const n = unbox(c.$name);
+    return typeof n === "string" ? n : "?";
+  });
+  raise(T.TypeError, `Cannot create a consistent method resolution order (MRO) for bases ${names.join(", ")}`);
+}
+
 function c3Merge(seqs: PyType[][]): PyType[] {
   const out: PyType[] = [];
   seqs = seqs.map((s) => s.slice()).filter((s) => s.length);
@@ -58,7 +69,7 @@ function c3Merge(seqs: PyType[][]): PyType[] {
         break;
       }
     }
-    if (cand === undefined) raise(T.TypeError, "Cannot create a consistent method resolution order (MRO)");
+    if (cand === undefined) mroError(seqs);
     out.push(cand);
     seqs = seqs.map((s) => (s[0] === cand ? s.slice(1) : s)).filter((s) => s.length);
   }
@@ -442,8 +453,13 @@ export function bindArgs(name: string, s: Signature, pos: any[], names: string[]
       continue;
     }
     if (kwdict !== undefined) dictSet(kwdict, k, values[i]);
-    else if (j >= 0) raise(T.TypeError, `${name}() got some positional-only arguments passed as keyword arguments: '${k}'`);
-    else raise(T.TypeError, `${name}() got an unexpected keyword argument '${k}'`);
+    else {
+      // (a keyword no parameter takes: CPython's error names every positional-only parameter passed as a keyword, in
+      // the parameters' order, whichever keyword it met first; only where there are none, this one)
+      const posonly = s.args.slice(0, s.posonly).filter((x) => names.includes(x));
+      if (posonly.length) raise(T.TypeError, `${name}() got some positional-only arguments passed as keyword arguments: '${posonly.join(", ")}'`);
+      raise(T.TypeError, `${name}() got an unexpected keyword argument '${k}'`);
+    }
   }
   if (fn !== undefined) {
     if (pos.length > n && s.vararg === null) tooManyPositional(name, n, defaultsOf(fn), pos.length, kwonly.filter((v) => v !== undefined).length);

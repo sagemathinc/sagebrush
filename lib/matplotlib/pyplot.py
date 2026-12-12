@@ -1223,6 +1223,8 @@ def _snapshot(p):
     # (a legend's own handle has its own label only, '' for a 3-D collection's, as matplotlib's: legend(handles=
     # L.legend_handles) shows that, not the artist's)
     q.options.pop("entry_label", None)
+    if getattr(p, "_handle_linestyle", None) is not None:
+        q._style_spec = dict(getattr(p, "_style_spec", {}), linestyle=p._handle_linestyle)
     if p.kind == "quiver":
         # (a quiver's swatch: its color as of now, the first arrow's once drawn, as matplotlib's legend copies it)
         q.options["color"] = p.swatch
@@ -3241,6 +3243,9 @@ class Axes:
         # (an empty collection is an artist too: an undrawn line, out of the limits, carries its legend entry)
         prims = prims or [Line([], [], nodata=True)]
         prims[0].options["legend_role"] = "child"
+        # (its legend handle's style reads back '--' whatever the collection's, solid too, as matplotlib's
+        # LineCollection handler gives its line the collection's dashes)
+        prims[0]._handle_linestyle = "--"
         lc = _LineCollection(prims, n, None)
         lc.set_linestyle(linestyles)
         if colors is not None:
@@ -4027,7 +4032,8 @@ class Axes:
         or legend(labels), legend(handles, labels), legend(handles=...),
         as matplotlib's; its entries are those of the moment it is called,
         each artist as it is then.  fontsize= (points or a named size) or
-        prop={'size': ...} sizes the entries.  Returns the Legend
+        prop={'size': ...} sizes the entries, title_fontsize= or
+        title_fontproperties={'size': ...} the title.  Returns the Legend
         (matplotlib.legend)."""
         handles, labels = kw.pop("handles", None), kw.pop("labels", None)
         if len(args) == 1:
@@ -4051,6 +4057,10 @@ class Axes:
             entries = [(p, str(s)) for p, s in self._legend_handles() if s is not None and not str(s).startswith("_")]
         anchor, pad, title = kw.pop("bbox_to_anchor", None), kw.pop("borderaxespad", None), kw.pop("title", None)
         fontsize, prop = kw.pop("fontsize", None), kw.pop("prop", None)
+        title_fontsize, title_prop = kw.pop("title_fontsize", None), kw.pop("title_fontproperties", None)
+        if title_fontsize is not None and title_prop is not None:
+            raise ValueError("title_fontsize and title_fontproperties can't be specified at the same time. "
+                             "Only use one of them. ")
         if prop is not None and not (isinstance(prop, dict) and set(prop) <= {"size"}):
             # (font properties other than the size: refused, rather than drawn without them)
             kw["prop" if not isinstance(prop, dict) else "prop " + ", ".join(sorted(set(prop) - {"size"}))] = prop
@@ -4098,10 +4108,16 @@ class Axes:
         else:
             size = _font_size(fontsize if fontsize is not None else rcParams.get("legend.fontsize", "medium"))
         pad = None if pad is None else float(pad) * size * PT  # (in font sizes: the legend's own)
+        # (the title's size, as matplotlib's Legend takes it: title_fontproperties' size, title_fontsize, else
+        # rcParams["legend.title_fontsize"] (None: rcParams["font.size"]))
+        from matplotlib.legend import _title_size
+        default = rcParams.get("legend.title_fontsize")
+        tsize = _title_size(title_prop, default) if title_prop is not None else \
+            _font_size(title_fontsize if title_fontsize is not None else default)
         # (each artist as it is now: its swatch doesn't follow later changes, as matplotlib's handles are copies)
         from matplotlib.legend import Legend
         leg = Legend(self, [(_snapshot(p), s) for p, s in entries], title, loc,
-                     None if anchor is None else tuple(anchor), pad, size)
+                     None if anchor is None else tuple(anchor), pad, size, tsize)
         self.__dict__["_legend_obj"] = leg
         return leg
 
@@ -4249,8 +4265,9 @@ class Axes:
         W, H = self.figure._size
         _, _, w, h = self._rect
         if getattr(self, "_cb_exact", False):
-            # (a colorbar placed by its geometry: its length there now, the subplot parameters as they are when drawn)
-            b = self.get_position(original=True)
+            # (a colorbar placed by its geometry: its length there now, after its box aspect (a short bar's few ticks),
+            # the subplot parameters as they are when drawn)
+            b = self.get_position()
             w, h = b.width, b.height
         grid = getattr(self, "_grid", None)
         fig = self.figure
@@ -4672,6 +4689,11 @@ class Figure:
         self._subplotpars = pars
         try:
             for ax in self.axes:
+                # (a colorbar made with use_gridspec=False stays where it was made; its parent back in its own cell,
+                # as matplotlib's subplots_adjust puts it, whether or not the parameters changed)
+                for g in getattr(ax, "_cbs", None) or []:
+                    if g.get("frozen") is not None:
+                        g["released"] = True
                 cell = getattr(ax, "_grid_cell", None)
                 if cell is not None:
                     ax._rect, ax._bounds, ax._grid_cell = cell[0], None, None
@@ -4820,7 +4842,10 @@ class Figure:
         plot area, as matplotlib's); else as before."""
         p = ax._panel()
         # (a 3-D Axes places itself, its square box from these parameters too: its _draw_rect)
-        if self._subplotpars is not None and not getattr(ax, "_cbs", None) and getattr(ax, "_cb_of", None) is None \
+        # (a figure with a colorbar placed by matplotlib's geometry: its other grid Axes placed by it too, aligned with
+        # its parent as matplotlib's subplots are)
+        geometry = self._subplotpars is not None or any(getattr(a, "_cbs", None) for a in self.axes)
+        if geometry and not getattr(ax, "_cbs", None) and getattr(ax, "_cb_of", None) is None \
                 and getattr(ax, "name", None) != "3d" and not getattr(ax, "_cb_extend", None):
             from matplotlib._axes_geometry import position, _uses_grid
             if _uses_grid(ax):
@@ -5949,9 +5974,10 @@ class _ExtendTips(_Primitive):
     the color below the range at the 'min' end and above it at the 'max' end."""
     kind = "colorbar_extends"
 
-    def __init__(self, axis, extend, under, over, alpha=None):
+    def __init__(self, axis, extend, under, over, alpha=None, frac=(0.05, 0.05)):
         super().__init__(clip=False, legend_role="none")
         self.axis, self.extend, self.under, self.over, self.alpha = axis, extend, under, over, alpha
+        self.frac = frac  # (the 'min' and 'max' extensions' lengths, fractions of the axes' length: extendfrac)
 
     def bbox(self):
         return None
@@ -5964,7 +5990,10 @@ class _ExtendTips(_Primitive):
             if self.extend not in ("both", end):
                 continue
             start = (end == "min") == rising
-            base, tip = (0.0, -0.05) if start else (1.0, 1.05)
+            # (extendfrac's first length the start end's (bottom, left), its second the far end's, as matplotlib's
+            # locator reads them, whichever way the axis runs)
+            f = self.frac[0] if start else self.frac[1]
+            base, tip = (0.0, -f) if start else (1.0, 1.0 + f)
             pts = [(0.0, base), (0.5, tip), (1.0, base)]
             if self.axis == "y":
                 xy = [(P.left + a * P.w, P.top + P.h - f * P.h) for a, f in pts]
@@ -6077,7 +6106,7 @@ class Colorbar:
         if alpha is not None:
             # (an artist's alpha replaces the colors' own, as matplotlib's to_rgba(..., alpha))
             under, over = tuple(under[:3]) + (1.0,), tuple(over[:3]) + (1.0,)
-        self.ax._prims.append(_ExtendTips(self._long(), self.extend, under, over, alpha))
+        self.ax._prims.append(_ExtendTips(self._long(), self.extend, under, over, alpha, self._extendfrac))
 
 
     def set_label(self, label, *, loc=None, labelpad=None, **kw):
@@ -6122,6 +6151,7 @@ _NO_MAPPABLE = ("No mappable was found to use for colorbar creation. First defin
 
 
 def _colorbar(fig, mappable, cax, ax, **kw):
+    from matplotlib._axes_geometry import _extendfrac
     if mappable is None:
         mappable = getattr(fig, "_gci", None)
         if mappable is None:
@@ -6154,6 +6184,21 @@ def _colorbar(fig, mappable, cax, ax, **kw):
         # (get_position reports matplotlib's make_axes geometry: the
         # arguments kept, and the parent's box before any colorbar)
         g = colorbar_geometry(kw)
+        from matplotlib._axes_geometry import _uses_grid as _grid_now
+        kept = getattr(parent, "_grid_cell", None)
+        if g["use_gridspec"] and getattr(parent, "_bounds", None) is not None and _grid_now(parent, False):
+            # (a grid parent moved with set_position: a gridspec colorbar puts it back in its grid, as matplotlib's
+            # make_axes_gridspec gives it a new subplot spec)
+            parent._rect, parent._bounds, parent._grid_cell = kept[0], None, None
+            parent.__dict__.pop("_bounds_cbs", None)
+            if kept[1]:
+                parent._opts["exact"] = kept[1]
+            else:
+                parent._opts.pop("exact", None)
+        if not g["use_gridspec"]:
+            # (use_gridspec=False: placed once, in the parent's box as it is now, as matplotlib's make_axes)
+            from matplotlib._axes_geometry import position as _position
+            g["frozen"] = _position(parent, original=True)
         fx, fy, fw, fh = parent._rect
         if getattr(parent, "_cb_rect", None) is None:
             parent._cb_rect = parent._rect
@@ -6175,8 +6220,12 @@ def _colorbar(fig, mappable, cax, ax, **kw):
             cax = Axes(fig, (fx, fy, fw * g["fraction"], fh))
             cax._cb_exact = cax._cb_left = True
         else:
-            parent._rect = (fx, fy, fw * 0.82, fh)
-            cax = Axes(fig, (fx + fw * 0.85, fy + fh * 0.05, fw * 0.04, fh * 0.9))
+            # (right of the Axes, as matplotlib's make_axes: the Axes' width less the colorbar's fraction and pad, the
+            # colorbar drawn where its geometry puts it)
+            room = fw * (g["fraction"] + g["pad"])
+            parent._rect = (fx, fy, fw - room, fh)
+            cax = Axes(fig, (fx + fw - fw * g["fraction"], fy, fw * g["fraction"], fh))
+            cax._cb_exact = True
         # (a horizontal one's panel exactly its box, as a 3-D Axes' colorbar's)
         cax._opts["exact"] = parent._opts.get("exact", False) or getattr(cax, "_cb_exact", False)
         if getattr(parent, "name", None) == "3d":
@@ -6184,7 +6233,7 @@ def _colorbar(fig, mappable, cax, ax, **kw):
             cax._opts["exact"] = cax._cb_exact = True
         parent._cbs = getattr(parent, "_cbs", []) + [g]
         cax._cb_of = (parent, len(parent._cbs) - 1)
-        if g["location"] in ("bottom", "top", "left") and getattr(parent, "name", None) != "3d":
+        if getattr(parent, "name", None) != "3d":
             # (a 2-D Axes drawn in the box matplotlib's geometry leaves it: _placed; a 3-D one keeps its own square,
             # its _draw_rect)
             parent._cb_box = True
@@ -6197,11 +6246,22 @@ def _colorbar(fig, mappable, cax, ax, **kw):
     # matplotlib's)
     cb.set_label(kw.get("label", ""))
     cb.extend = extend
+    frac = _extendfrac(kw.get("extendfrac"))
+    if frac == "auto":
+        # (one boundary interval of the bar's interior: a contour set's bands, else its colormap's N entries)
+        if hasattr(mappable, "levels") and hasattr(mappable, "_band"):
+            n = max(1, len(mappable.levels) - 1)
+        else:
+            cm = mappable.get_cmap() if hasattr(mappable, "get_cmap") else None
+            n = int(getattr(_cmap_object(cm or _default_cmap()), "N", 256) or 256)
+        frac = (1.0 / n, 1.0 / n)
+    cb._extendfrac = frac
     if g is None and extend != "neither":
         # (an explicit cax: shortened for its extensions too, as matplotlib's locator does)
-        cax._cb_extend = (extend, cb._long() == "y")
+        cax._cb_extend = (extend, cb._long() == "y", frac)
     if g is not None:
         g["extend"] = extend
+        g["extendfrac"] = frac
     cb._add_extends()
     # (the long axis's ticks and labels its own, an explicit cax's earlier ones dropped, as matplotlib's colorbar
     # sets its locator and formatter)

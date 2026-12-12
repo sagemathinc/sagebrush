@@ -145,7 +145,8 @@ test("isosurface: MATLAB's forms and edge cases (no grid, [f, v], 'noshare', NaN
   // (an Inf or a -Inf is treated as a NaN: the same faces and vertices as the NaN row's, in the same order; MATLAB
   // gives 536 faces and 299 vertices with an Inf, NaN ones among them, a documented difference)
   assert.deepEqual(field(got, "infS"), ["529", "269", "1", "1"]);
-  assert.deepEqual(field(got, "colors"), ["[270 1]", "0", "faces vertices facevertexcdata"]);
+  // (the struct's fields as the page shows them, vertices before faces)
+  assert.deepEqual(field(got, "colors"), ["[270 1]", "0", "vertices faces facevertexcdata"]);
   assert.match(field(got, "defiso")[0], /give the isovalue/);
   assert.equal(field(got, "twod")[0], "V must be a 3-D array.");
   assert.match(field(got, "badopt")[0], /'noshare' and 'verbose'/);

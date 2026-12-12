@@ -12,8 +12,9 @@ on:
   push:
     branches: [master, "track/**"]
   pull_request:
-    # (labeled: adding the full-ci label reruns the pull request on the full tier)
-    types: [opened, synchronize, reopened, labeled]
+    # (labeled: adding the full-ci label reruns the pull request on the full tier; ready_for_review: a draft's queued
+    # runs are cancelled to keep the runner queue for ready PRs, so marking it ready runs CI at its head)
+    types: [opened, synchronize, reopened, labeled, ready_for_review]
   merge_group:
     types: [checks_requested]
   workflow_dispatch:
@@ -34,7 +35,8 @@ permissions:
 # run; cancelling in progress left no master commit with one: Nov 2, cloud #91's core
 # c26ead62).  The jobs that must stay newest-wins (wasm-publish, wasm-pins and the
 # Core API stamp, in shared job groups) skip in a run whose commit is no longer
-# master's head (the newest-* jobs).  The schedule and a dispatch are
+# master's head (the newest-* jobs; for wasm-pins, whose wasm source master's head
+# no longer has, Dec 9 2026).  The schedule and a dispatch are
 # groups of their own, so a merge never displaces them; a dispatch's group is
 # its commit's, so a dispatch on another commit (a release's, say) doesn't either.
 concurrency:
@@ -159,6 +161,15 @@ jobs:
         # "true"; a file in the checkout, not a repository variable, so a pull request from a fork reads it too.
         # William, Nov 23 2026; scripts/ci-paths.mjs prLight)
         run: CI_PR_LIGHT="$(head -n 1 .github/pr-ci-light 2>/dev/null | tr -d ' \t\r')" node scripts/ci-paths.mjs >> "$GITHUB_OUTPUT"
+      # (the path-aware plan, in shadow only: what a pull request's mapped paths would run and skip, logged next to what
+      #  really runs, so a skipped job's failures can be counted before any skip is live; William's merge-rate order, Dec 10)
+      - name: the path-aware plan, shadow only (scripts/ci-paths.mjs shadowPlan)
+        if: github.event_name == 'pull_request'
+        env:
+          SHADOW_PLAN: ${{ steps.paths.outputs.shadow_plan }}
+        # (shadow only: a summary that can't be written (a full disk) never fails changes or anything after it (Codex on #10082))
+        continue-on-error: true
+        run: echo "shadow_plan $SHADOW_PLAN" | tee -a "$GITHUB_STEP_SUMMARY" || true
 
   # (the limits census alone, in seconds and with no build: it must run on an
   # engine-only pull request too, whose node suites are path-skipped)
@@ -2170,7 +2181,13 @@ jobs:
       - name: every pin of this commit is served (a cold client)
         run: node scripts/wasm-pins.mjs --verify-published
 
-  # (newest-wins before wasm-pins' shared group too (newest-publish, above))
+  # (newest-wins before wasm-pins' shared group too (newest-publish, above), on a weaker rule for the pin (Dec 9 2026):
+  # master's head has this commit's wasm source (scripts/master-newest.mjs same-source), not only this commit.  With
+  # merges every few minutes and master's CI taking one to two hours, no run was still the head when it finished, so no
+  # pin was pushed and every commit's pins stayed pending.  The same source is the same build; a merge that changes the
+  # source still supersedes this run (its build is stale; the newer run pins).  The head's commit is fetched by its sha
+  # when the checkout lacks it; one that can't be read is another source.  No loop: a pin commit changes only
+  # wasm/pins.json, outside the source, and its own run finds nothing to commit (scripts/wasm-pin-commit.mjs))
   newest-pins:
     needs: wasm-publish
     if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.wasm-publish.result == 'success' && vars.SB_PINS_APP_CLIENT_ID != ''
@@ -2180,7 +2197,17 @@ jobs:
     outputs:
       newest: ${{ steps.head.outputs.newest }}
     steps:
-      - name: still master's head?
+      # (this run's commit, one deep; master's head is fetched by its sha below, from the public repository, with no
+      # credential kept in the checkout)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: master's head still this commit's wasm source?
         id: head
         env:
           GH_TOKEN: ${{ github.token }}
@@ -2192,8 +2219,8 @@ jobs:
           # leased anyway, scripts/master-newest.mjs)
           now=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha 2>/dev/null) || now=""
           if ! [[ "$now" =~ ^[0-9a-f]{40}$ ]]; then echo "newest=true" >> "$GITHUB_OUTPUT"; echo "::warning::master's head can't be read: going on as master did"
-          elif [ "$now" = "$GITHUB_SHA" ]; then echo "newest=true" >> "$GITHUB_OUTPUT"
-          else echo "newest=false" >> "$GITHUB_OUTPUT"; echo "::notice::master is now $now, not $GITHUB_SHA: the newer push's run does this"; fi
+          elif node scripts/master-newest.mjs same-source "$now" "$GITHUB_SHA"; then echo "newest=true" >> "$GITHUB_OUTPUT"
+          else echo "newest=false" >> "$GITHUB_OUTPUT"; echo "::notice::master is now $now, whose wasm source isn't $GITHUB_SHA's: the newer push's run pins"; fi
 
   # Master's pin commit (design/wasm-artifacts.md section 13): a pull request never carries a pin, so after a push to
   # master whose pins are pending (they record another source), this job commits wasm/pins.json for this run's build,
@@ -2432,7 +2459,9 @@ jobs:
     needs: [changes, engine-wasm, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.engine-wasm.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_full == 'true') }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 18
+    # (18 until Dec 7: master's runs took 18.0, 17.3, 14.4, 11.7 and 13.9 min, and #5366's passed every step, then hit
+    #  the limit in post-job cleanup)
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: detect CI CPU quota
@@ -2600,10 +2629,13 @@ jobs:
           python3 engine/py/test_sage_names.py
           python3 engine/py/test_limits.py
           python3 engine/py/test_engine_errors.py
+          python3 engine/py/test_bernoulli.py
           python3 engine/py/test_series_ops.py
+          python3 engine/py/test_partitions.py
           python3 engine/py/test_poly_mul.py
           python3 engine/py/test_modular_forms.py
           python3 engine/py/test_cusp_hecke.py
+          python3 engine/py/test_zz_gcd.py
       - name: limits, Ctrl-C, bench/core, the binary fields and Sage (part b)
         if: matrix.part == 'b'
         run: |
