@@ -1579,6 +1579,12 @@ def _parse(R, s, base=10):
     return _to_real(R, q)
 
 
+def _is_rr(o):
+    """Whether o is an element of RR (53 bits, the exponent range of MPFR),
+    not a Python float or an RDF element (the double's range)."""
+    return type(o).__name__ in ("RealNumber", "_RealLiteral")
+
+
 class RealNumberMP:
     """A real number of a RealField(prec).
 
@@ -1898,14 +1904,36 @@ class RealNumberMP:
 
     n = N = numerical_approx
 
-    def __hash__(self):
-        if self._R._prec > 53:
-            # (the hash of the double it rounds to, as Sage's: it equals that
-            # float, RealField(80)(1) + 2^-53 == 1.0, so the hashes agree and
-            # a dict keyed by one finds the other (audit B1590))
-            return hash(float(self))
+    def _nearest_double(self):
+        """self rounded to the nearest double (ties to even), +-infinity past
+        the largest and +-0.0 or a subnormal below the smallest, whatever the
+        field's rounding mode: the value Sage compares with a float or an RDF
+        element and hashes (audit B1590; Codex's review of #12798)."""
         if self._special:
+            return {"+inf": float("inf"), "-inf": float("-inf"), "nan": float("nan")}[self._special]
+        m, e = self._m, self._e
+        if not m:
+            return -0.0 if self._neg else 0.0
+        top = abs(m).bit_length() + e
+        if top > 1030:
+            return float("inf") if m > 0 else float("-inf")
+        if top < -1080:
+            return 0.0 if m > 0 else -0.0
+        try:
+            # (an int, or an int quotient, is rounded to nearest once)
+            return float(m << e) if e >= 0 else m / (1 << -e)
+        except OverflowError:
+            return float("inf") if m > 0 else float("-inf")
+
+    def __hash__(self):
+        # (the hash of the double it rounds to nearest, at every precision, as
+        # Sage's: equal values of two fields, and a value and the float it
+        # equals, hash equal, so a dict keyed by one finds the other (audit
+        # B1590, the hash contract ruled on #12799); RealField(80)(2)^2000 and
+        # RealField(40)(2)^2000 both hash as +infinity)
+        if self._special == "nan":
             return hash(self._special)
+        return hash(self._nearest_double())
         if _huge(self._m, self._e):
             # Python's hash of the rational m 2^e, without forming it
             P = (1 << 61) - 1
@@ -2215,22 +2243,24 @@ class RealNumberMP:
         if isinstance(o, RealNumberMP):
             a = self
             if o._R._prec != a._R._prec and min(o._R._prec, a._R._prec) >= 53:
-                # (two fields above 53 bits compare at the lower precision, as
-                # Sage: RealField(100)(1) + 2^-90 == RealField(80)(1), and both
-                # hash as their double (audit B1590); with one at 53 bits or
-                # below, exactly, as with a float above)
+                # (two fields of 53 bits or more compare at the lower
+                # precision, the finer rounded to nearest whatever its mode,
+                # with the exponent range kept, as Sage: RealField(100)(1) +
+                # 2^-90 == RealField(80)(1) (audit B1590; Codex's review of
+                # #12798); with one below 53 bits, exactly)
                 if a._R._prec > o._R._prec:
-                    a = o._R(a)
+                    a = RealField_(o._R._prec, "RNDN")(a)
                 else:
-                    o = a._R(o)
+                    o = RealField_(a._R._prec, "RNDN")(o)
             if o._special or a._special:
                 return _cmp_special(a._special, o._special)
             return _cmp_dyadic(a._m, a._e, o._m, o._e, 1)
         if isinstance(o, float) and (o != o or o in (float("inf"), float("-inf"))):
-            if self._R._prec > 53 and o == o and not self._special:
-                # (at the double's precision, as below: 2^2000 in RealField(80)
-                # rounds to the double +infinity, == float('inf') as in Sage)
-                d = float(self)
+            if self._R._prec > 53 and o == o and not self._special and not _is_rr(o):
+                # (against a float or RDF infinity, at the double: 2^2000 in
+                # RealField(80) rounds to +infinity, == float('inf') as in
+                # Sage; against RR's, with the exponent range kept, below it)
+                d = self._nearest_double()
                 return (d > o) - (d < o)
             return _cmp_special(self._special, "nan" if o != o else ("+inf" if o > 0 else "-inf"))
         try:
@@ -2240,13 +2270,17 @@ class RealNumberMP:
         if self._special:
             return _cmp_special(self._special, None)
         if isinstance(o, float) and self._R._prec > 53:
-            # (with a float, an RDF or an RR element, at the double's
-            # precision, as Sage: RealField(80)(1) + 2^-53 == 1.0, and its hash
-            # is the double's (audit B1590). Below 53 bits the comparison stays
-            # exact, a known difference by ruling: Sage's RealField(40)(1/3) ==
-            # 1/3. is True, but several doubles round to one 40-bit number and
-            # their hashes differ, so equal values could not hash equal)
-            d = float(self)
+            # (with a float or an RDF element at the double: RealField(80)(1) +
+            # 2^-53 == 1.0, and 2^-2000 == 0.0; with an RR element at 53 bits
+            # rounded to nearest, the exponent range kept: 2^-2000 > RR(0), as
+            # Sage (audit B1590; Codex's review of #12798). Below 53 bits the
+            # comparison stays exact, a known difference by ruling: Sage's
+            # RealField(40)(1/3) == 1/3. is True, but several doubles round to
+            # one 40-bit number and their hashes differ)
+            if _is_rr(o):
+                r = RealField_(53, "RNDN")(self)
+                return _cmp_dyadic(r._m, r._e, b.numerator, 0, b.denominator)
+            d = self._nearest_double()
             return (d > o) - (d < o)
         return _cmp_dyadic(self._m, self._e, b.numerator, 0, b.denominator)
 
@@ -3761,6 +3795,13 @@ class _RealLiteralMP(RealNumberMP):
         # (against a coarser real, in its precision, from the digits: Sage
         # compares after converting the literal there)
         mp = _rr_big_mp(o)
+        if isinstance(o, float) and mp is None and not _is_rr(o) and self._R._prec > 53:
+            # (a float or RDF element at the double, as Sage: the literal
+            # 1.2345678901234567e-400 == 0.0 (Codex's review of #12798))
+            if o != o:
+                return "nan"
+            d = RealNumberMP._nearest_double(self)
+            return (d > o) - (d < o)
         if mp is not None or (isinstance(o, float) and o == o and o not in (float("inf"), float("-inf"))):
             return RealNumberMP._cmpq(_to_real(RealField_(53, "RNDN"), self), o)
         if isinstance(o, RealNumberMP) and o._R._prec < self._R._prec:
