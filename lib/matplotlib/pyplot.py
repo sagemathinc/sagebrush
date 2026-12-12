@@ -4798,6 +4798,19 @@ class _AxesFraction:
     _axes_fraction = True
 
 
+def _axes_index(k):
+    """k as an index into a subplots array: a slice or an integer; numpy's boolean and fancy indexing are refused"""
+    if isinstance(k, slice):
+        return k
+    # (a bool is numpy's boolean mask, a[True] has shape (1, rows, cols), never row 1; a tuple, list or array
+    # inside the index is numpy's fancy indexing: neither is a row of this array)
+    if isinstance(k, bool) or type(k).__name__ in ("bool", "bool_") or not hasattr(type(k), "__index__"):
+        raise TypeError("sagebrush: a subplots array is indexed only by integers and slices here, not by %r"
+                        " (numpy's boolean or fancy indexing isn't supported)" % (k,))
+    # (an int, a subclass too, is its own value, as numpy's and a list's: its __index__ isn't called)
+    return k if isinstance(k, int) else k.__index__()
+
+
 class _AxesArray:
     """What subplots() returns for several axes: indexable like a numpy array."""
 
@@ -4812,14 +4825,40 @@ class _AxesArray:
 
     def __getitem__(self, i):
         if isinstance(i, tuple):
+            # (as numpy's: a[()] is the whole array, a view of it, and a[k,] is a[k])
+            if not i:
+                return _AxesArray(self._rows, self._1d, self._ncols)
+            if len(i) == 1:
+                return self[_axes_index(i[0])]
             return self._rows[i[0]][i[1]]
+        i = _axes_index(i)
         if self._1d:
+            # (a slice of a 1-D array is a 1-D array, as numpy's: b[::-2] has a shape and b[1:][()] works)
+            if isinstance(i, slice):
+                return _AxesArray([self._flat()[i]], True)
             return self._flat()[i]
         # (a 2-D grid's row is always a row, one Axes long too, as numpy's: subplots(1, 1, squeeze=False)[0]
         # has shape (1,); a slice of rows is a grid)
         if isinstance(i, slice):
             return _AxesArray(self._rows[i], False, self._ncols)
         return _AxesArray([self._rows[i]], True)
+
+    def __setitem__(self, i, v):
+        # (one item of a 1-D array, as numpy's tail[0] = ax; a row of a grid is a view of it, so the grid sees it)
+        if isinstance(i, tuple) and len(i) == 1:
+            i = i[0]
+        if not self._1d or isinstance(i, (slice, tuple)):
+            raise TypeError("sagebrush: only one item of a 1-D subplots array can be assigned here, a[k] = ax")
+        i = _axes_index(i)
+        n = len(self)
+        if not -n <= i < n:
+            raise IndexError("index %d is out of bounds for axis 0 with size %d" % (i, n))
+        i %= n
+        for r in self._rows:
+            if i < len(r):
+                r[i] = v
+                return
+            i -= len(r)
 
     def __iter__(self):
         if self._1d:
