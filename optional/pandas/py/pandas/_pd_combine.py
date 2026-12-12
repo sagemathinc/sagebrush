@@ -193,11 +193,17 @@ def kept_index(index, positions):
 
 def count_values(col, dropna):
     """Each distinct value's first position and count, in order of first
-    appearance; the missing values counted as one (where dropna is False)."""
+    appearance; the missing values counted as one (where dropna is False).
+    An object column's values are matched as pandas' hash table of Python
+    objects matches them (see _khash and _same_object)."""
     raw = col._pd_values if col.is_list else col._pd_values.tolist()
     missing = col.isna().tolist()
+    dropna = bool(dropna)  # (pandas' value_count takes it as a C bint: one truth test)
     first, counts, slot = [], [], {}
     na_slot = None
+    objects = col.dtype == "object"
+    if objects:
+        from decimal import Decimal
     for i, (v, m) in enumerate(zip(raw, missing)):
         if m:
             if dropna:
@@ -208,10 +214,108 @@ def count_values(col, dropna):
                 counts.append(0)
             counts[na_slot] += 1
             continue
-        k = slot.get(v)
-        if k is None:
-            k = slot[v] = len(first)
-            first.append(i)
-            counts.append(0)
+        if objects:
+            try:
+                h = _khash(v)
+            except TypeError:
+                # (an unhashable value, or one inside a tuple: master's TypeError for the whole value, as a dict key)
+                {}.get(v)
+                raise
+            same = slot.get(h)
+            k = next((j for j in same if _same_object(raw[first[j]], v, Decimal)), None) if same is not None else None
+            if k is None:
+                k = len(first)
+                slot.setdefault(h, []).append(k)
+                first.append(i)
+                counts.append(0)
+        else:
+            k = slot.get(v)
+            if k is None:
+                k = slot[v] = len(first)
+                first.append(i)
+                counts.append(0)
         counts[k] += 1
     return first, counts
+
+
+def _swallowed(e):
+    # (pandas' hash table clears whatever error a hash or a comparison raises, SystemExit and GeneratorExit too.
+    # Two still propagate here: KeyboardInterrupt, as which a user's Stop (Ctrl-C) can surface inside the == or
+    # the hash, and which must never be dropped silently (pandas drops it; known.json's value_divergences); and
+    # Sagebrush's memory guards' refusals (MemoryError), which pandas also clears (known.json too))
+    return not isinstance(e, (KeyboardInterrupt, MemoryError))
+
+
+def _items(v):
+    # (a tuple's items as pandas reads them, by position at C level: a subclass's own __iter__, __len__ or
+    # __getitem__ not called)
+    return [tuple.__getitem__(v, i) for i in range(tuple.__len__(v))]
+
+
+def _khash(v):
+    """A hash consistent with _same_object, as pandas' kh_python_hash_func
+    (khash_python.h): a float or complex NaN is 0, a tuple's (a subclass's,
+    a namedtuple's too) is made of its items' (so equal tuples of NaNs
+    meet), and a value whose hash raises is 0, compared with == then. A
+    hash that raises TypeError (an unhashable list, dict or set) raises
+    master's TypeError instead, as a dict key: pandas compares those with
+    Python's own == of lists and dicts, which in Sagebrush can differ from
+    CPython's (a Decimal against a NumPy integer, a NaN against another), so
+    no wrong count is given (backlog: pandas counts them). The hash is the
+    value's own, hash(v), as pandas takes it."""
+    t = type(v)
+    if t is float or t is complex:
+        return 0 if v != v else hash(v)
+    if isinstance(v, tuple):
+        return hash(tuple(_khash(x) for x in _items(v)))
+    try:
+        return hash(v)
+    except TypeError:
+        raise  # (count_values gives master's TypeError for the whole value)
+    except BaseException as e:
+        if not _swallowed(e):
+            raise
+        return 0
+
+
+def _same_object(stored, v, Decimal):
+    """Whether v joins the stored key, as pandas' pyobject_cmp decides
+    (khash_python.h): the same object; two floats or two complex numbers
+    equal or both NaN; two tuples of one type (namedtuples too) and length
+    whose items match so, item by item; otherwise the stored key on the left of ==, and a comparison
+    that raises (any exception, its truth test included) counts as unequal.
+    CPython's decimal raises TypeError when Decimal.__eq__ compares a
+    Decimal with a NumPy integer (which isn't an int there; in Sagebrush's
+    numpy it is, and the comparison succeeds), so that pair is unequal too:
+    pd.Series([Decimal(1), np.int32(1)], dtype=object) has two values, and
+    the reverse order (NumPy's == passes a Python int to the Decimal) one;
+    so do the tuples (Decimal(1),) and (np.int32(1),). A subclass's own
+    __eq__ is called as it is (_decimal_eq)."""
+    if stored is v:
+        return True
+    t = type(stored)
+    if t is type(v):
+        if t is float:
+            return stored == v or (stored != stored and v != v)
+        if t is complex:
+            return (stored.real == v.real or (stored.real != stored.real and v.real != v.real)) and \
+                (stored.imag == v.imag or (stored.imag != stored.imag and v.imag != v.imag))
+        if isinstance(stored, tuple):
+            a, b = _items(stored), _items(v)
+            return len(a) == len(b) and all(_same_object(x, y, Decimal) for x, y in zip(a, b))
+    if isinstance(v, np.integer) and isinstance(stored, Decimal) and _decimal_eq(t, Decimal):
+        return False
+    try:
+        return bool(stored == v)
+    except BaseException as e:
+        if not _swallowed(e):
+            raise
+        return False
+
+
+def _decimal_eq(cls, Decimal):
+    """Whether cls compares with Decimal's own __eq__ (inherited, or set to
+    it), looked up statically: a custom descriptor standing for __eq__ is
+    not invoked here, only by the comparison itself."""
+    from inspect import getattr_static
+    return getattr_static(cls, "__eq__", None) is getattr_static(Decimal, "__eq__")

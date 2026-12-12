@@ -119,12 +119,16 @@ def reduce_column(col, op, skipna):
     if skipna:
         vals = [x for x in vals if not is_missing(x)]
     elif any(is_missing(x) for x in vals):
-        return float("nan")
+        # (an object mean's NaN is NumPy's)
+        return np.float64(float("nan")) if op == "mean" else float("nan")
     if d is STR:
         if op == "mean":
             raise TypeError("Cannot perform reduction 'mean' with string dtype")
         if op == "sum":
             return "".join(vals)
+    if op == "mean" and not vals:
+        # (no values, or only missing ones: NaN, as for any other dtype)
+        return float("nan")
     if op == "mean":
         raise NotImplementedError("pandas.Series.mean of an object Series is not in Sagebrush's pandas 0.x subset")
     if not vals:

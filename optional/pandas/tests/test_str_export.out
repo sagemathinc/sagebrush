@@ -21,6 +21,58 @@
 == frame.mixed-values
 !! NotImplementedError: pandas.DataFrame.values of a frame mixing str and other columns (pandas gives an object array; Sagebrush's numpy has no object dtype yet) is not in Sagebrush's pandas 0.x subset
 == object.to_numpy
-!! NotImplementedError: pandas.Series.to_numpy() of an object column is not in Sagebrush's pandas 0.x subset
+array([1, 'a'], dtype=object)
 == index.to_numpy
 ('ndarray', '<U2', ['a', 'bc'])
+== object-series.na-value-0
+('int64', [1, 0])
+== object-series.na-value-0-str
+('<U21', ['1', '0'])
+== object-series.na-value-nan
+('float64', [1.0, nan])
+== object-series.na-value-none
+('float64', [1.0, nan])
+== object-series.all-none-na-value-0
+('int64', [0])
+== object-series.float-na-value-0
+('float64', [1.5, 0.0])
+== object-series.str-na-value
+('<U1', ['a', 'b'])
+== object-none-f32-i32.str-3
+('<U19', [['3', '0.10000000149011612', '5']])
+== object-none-int64.str-3
+('<U21', [['3', '5']])
+== object-none-bool.str-3
+('<U4', [['3', 'True']])
+== object-nan-int64.str-3
+('<U21', [['3', '5']])
+== object-none-f32-i32.str-3.5
+('<U19', [['3.5', '0.10000000149011612', '5']])
+== object-none-int64.str-3.5
+('<U3', [['3.5', '5']])
+== object-none-bool.str-3.5
+('<U4', [['3.5', 'True']])
+== object-nan-int64.str-3.5
+('<U3', [['3.5', '5']])
+== object-none-f32-i32.str-0
+('<U19', [['0', '0.10000000149011612', '5']])
+== object-none-int64.str-0
+('<U21', [['0', '5']])
+== object-none-bool.str-0
+('<U4', [['0', 'True']])
+== object-nan-int64.str-0
+('<U21', [['0', '5']])
+== value_counts.list
+!! TypeError: cannot use 'list' as a dict key (unhashable type: 'list')
+== value_counts.dict
+!! TypeError: cannot use 'dict' as a dict key (unhashable type: 'dict')
+== value_counts.lists
+!! TypeError: cannot use 'list' as a dict key (unhashable type: 'list')
+== value_counts.set
+!! TypeError: cannot use 'set' as a dict key (unhashable type: 'set')
+== value_counts.list-in-tuple
+!! TypeError: cannot use 'tuple' as a dict key (unhashable type: 'list')
+== value_counts.hash-type-error
+!! TypeError: cannot use 'HashTypeError' as a dict key (no hash)
+== value_counts.hash-none
+!! TypeError: cannot use 'NoHash' as a dict key (unhashable type: 'NoHash')

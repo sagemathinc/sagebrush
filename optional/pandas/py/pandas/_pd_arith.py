@@ -13,8 +13,11 @@ abs), as pandas 3.1 computes it over numpy:
 - bools: + is or, * is and, - is numpy's TypeError, and /, //, ** are
   pandas' NotImplementedError; a bool with a number is that number's type;
 - str: + concatenates and * an int repeats, a missing value staying
-  missing; anything else is Python's TypeError; object columns are refused
-  (pandas masks their missing values out, which this subset doesn't);
+  missing; anything else is Python's TypeError; object columns are refused,
+  but for those of Python numbers and missing values (as DataFrame(index=,
+  columns=) makes them): Python's operator value by value, as pandas' object
+  arithmetic, the missing values masked out where that raises TypeError,
+  the result object (see _object_numbers);
 - two Series with other labels align on the sorted union of their labels
   (missing values where one side has none); the name is kept when both
   names are the same.
@@ -222,6 +225,9 @@ def binary(col, right, op, reflected, owner, mask_zero=True):
     n = len(col)
     kind, rv = _right_values(right, n, reflected)
     if d == "object" or (kind == "col" and rv.dtype == "object"):
+        out = _object_numbers(col, kind, rv, op, reflected)
+        if out is not None:
+            return out
         # (pandas masks missing values out of an object column's arithmetic; not in the subset)
         raise _unsupported("%s of an object column" % owner)
     if d is DT or (kind == "col" and rv.dtype is DT):
@@ -269,6 +275,47 @@ def binary(col, right, op, reflected, owner, mask_zero=True):
     return column_from(out) if out else col.copy()
 
 
+def _plain_numbers(col, none=True):
+    # (an object column whose values are all Python numbers (bool, int, float; NaN among them), or None too)
+    return col.dtype == "object" and all(
+        (isinstance(v, (bool, int, float)) and not isinstance(v, np.generic)) or (v is None and none) for v in col.tolist())
+
+
+def _object_numbers(col, kind, rv, op, reflected):
+    """col <op> right where each object operand holds Python numbers (NaN
+    among them) or None, as DataFrame(index=, columns=) makes its cells, and
+    the other is a number, a str, or a numeric or bool column: pandas
+    applies Python's operator to the values (a NumPy number as its Python
+    value, as here); where that raises TypeError (None + 1, NaN * 'a') it
+    masks the missing values out (NaN there, Python's operator elsewhere);
+    other errors (NaN / 0) propagate. The result is object, its values
+    Python's (NaN ** 0 is 1.0). None when this doesn't apply (** with None
+    among the values too)."""
+    if col.dtype == "object":
+        if not _plain_numbers(col):
+            return None
+    elif not _numeric(col.dtype):
+        return None
+    if kind == "col":
+        if not (_plain_numbers(rv) if rv.dtype == "object" else _numeric(rv.dtype)):
+            return None
+        rights = rv.tolist()
+    elif kind == "weak" or (kind == "obj" and isinstance(rv, str)):
+        rights = [rv] * len(col)
+    else:
+        return None
+    f = OPS[op]
+    lefts = col.tolist()
+    try:
+        out = [f(b, a) if reflected else f(a, b) for a, b in zip(lefts, rights)]
+    except TypeError:
+        if op == "pow":
+            return None
+        out = [float("nan") if is_missing(a) or is_missing(b) else (f(b, a) if reflected else f(a, b))
+               for a, b in zip(lefts, rights)]
+    return Column("object", out)
+
+
 def unary(col, op):
     from . import _pd_category as CT
     if isinstance(col, CT.CatColumn):
@@ -283,6 +330,9 @@ def unary(col, op):
         v = col._pd_values
         out = -v if op == "neg" else v.copy() if op == "pos" else np.abs(v)
         return Column(d, out)
+    if d == "object" and _plain_numbers(col, False):
+        # (Python numbers, NaN among them: Python's -, + and abs of each, as pandas' object arrays)
+        return Column("object", [{"neg": operator.neg, "pos": operator.pos, "abs": abs}[op](v) for v in col.tolist()])
     if d == "object":
         raise _unsupported("Series.__%s__ of an object column" % op)
     f = {"neg": operator.neg, "pos": operator.pos, "abs": abs}[op]

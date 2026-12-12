@@ -91,6 +91,9 @@ class Series(object):
             raise _unsupported("Series(..., copy=False) with an ndarray")
         if isinstance(data, DataFrame):
             raise _unsupported("Series(DataFrame)")
+        if name is None and isinstance(data, (Index, Series)):
+            name = data.name
+        _check_name(name, type(self))
         if isinstance(data, Series):
             if index is not None:
                 col = data._pd_reindex(ensure_index(index))._pd_col
@@ -99,8 +102,6 @@ class Series(object):
                 col, idx = data._pd_col.copy(), data._pd_index.copy()
             if dtype is not None:
                 col = _astype(col, dtype)
-            if name is None:
-                name = data._pd_name
         elif isinstance(data, dict):
             keys = list(data.keys())
             if index is None:
@@ -164,6 +165,7 @@ class Series(object):
 
     @name.setter
     def name(self, value):
+        _check_name(value, type(self))
         self._pd_name = value
 
     @property
@@ -980,9 +982,7 @@ class Series(object):
         inplace = inplace_given(inplace, "Series.sort_values")
         if axis not in (0, "index", "rows") or key is not None:
             raise _unsupported("Series.sort_values(axis=, key=)")
-        flags = S.check_ascending(ascending)
-        if len(flags) != 1:
-            raise ValueError("Length of ascending (%d) must be 1 for Series" % len(flags))
+        flags = [S.series_ascending(ascending)]
         S.check_na_position(na_position)
         S.check_kind(kind)
         out = self._pd_take(S.sort_positions([self._pd_col], flags, na_position))
@@ -996,18 +996,38 @@ class Series(object):
     def value_counts(self, normalize=False, sort=True, ascending=False, bins=None, dropna=True):
         """Each distinct value's count (or share of all, normalize=True),
         most frequent first, ties in order of first appearance (pandas'
-        stable sort); the values become the index, named after the Series."""
+        stable sort); the values become the index, named after the Series
+        (its public name). Each flag is tested as often, and in the order,
+        as pandas 3.1 tests it: normalize for the name, then dropna (twice
+        for str and datetime64 values), sort (twice, but once for str) and
+        normalize again for the division."""
+        index_name = self.name
+        name = "proportion" if normalize else "count"
         if bins is not None:
             raise _unsupported("Series.value_counts(bins=) (an IntervalIndex)")
-        first, counts = CB.count_values(self._pd_col, dropna)
+        d = self._pd_col.dtype
+        if d is STR:
+            # (str: the missing values dropped first, then dropna given to the hash table again; either drops them)
+            drop = bool(dropna)
+            drop = bool(dropna) or drop
+        elif d is DT:
+            # (datetime64: tested twice, the second test decides)
+            bool(dropna)
+            drop = bool(dropna)
+        else:
+            drop = bool(dropna)
+        first, counts = CB.count_values(self._pd_col, drop)
         order = list(range(len(counts)))
+        if d is not STR:
+            not sort  # (tested once more first, the second test decides)
         if sort:
-            order.sort(key=lambda k: counts[k] if ascending else -counts[k])
-        index = Index(self._pd_col.take([first[k] for k in order]), name=self._pd_name)
+            asc = S.series_ascending(ascending)
+            order.sort(key=lambda k: counts[k] if asc else -counts[k])
+        index = Index(self._pd_col.take([first[k] for k in order]), name=index_name)
         n = np.array([counts[k] for k in order], dtype=np.int64)
         if normalize:
-            return Series._pd_new(Column("float64", n / n.sum() if len(n) else np.array([], dtype=np.float64)), index, "proportion")
-        return Series._pd_new(Column("int64", n), index, "count")
+            return Series._pd_new(Column("float64", n / n.sum() if len(n) else np.array([], dtype=np.float64)), index, name)
+        return Series._pd_new(Column("int64", n), index, name)
 
     def drop(self, labels=None, *, axis=0, index=None, columns=None, level=None, inplace=_INPLACE, errors="raise"):
         """Without the rows of labels (or index=; columns= is a frame's and
@@ -1129,6 +1149,15 @@ class Series(object):
         return _pd_repr.series_repr(self)
 
 
+def _check_name(name, cls):
+    """pandas' maybe_extract_name and validate_all_hashable: a Series' name
+    is hashable."""
+    try:
+        hash(name)
+    except TypeError:
+        raise TypeError("%s.name must be a hashable type" % cls.__name__)
+
+
 class _ObjectDtypeType(object):
     """numpy's dtype('O'), which Sagebrush's numpy lacks: prints as
     object, compares equal to object, 'O' and 'object'."""
@@ -1172,19 +1201,25 @@ def _export(col, what, readonly=True):
     """to_numpy()/.values of one column: a read-only copy of a numeric
     column (r7 §C3's table). A str column without missing values gives a
     '<U' array of its strings, where pandas gives an object array
-    (Sagebrush's numpy has no object dtype yet); object
-    columns and str with missing values are rejected, and so is a datetime
-    column: pandas gives a numpy datetime64 array, which Sagebrush's numpy
-    doesn't have yet (never the microsecond ints in its place)."""
+    (Sagebrush's numpy has no object dtype yet); an object column gives an
+    object array of its values; str with missing values are rejected, and so
+    is a datetime column: pandas gives a numpy datetime64 array, which
+    Sagebrush's numpy doesn't have yet (never the microsecond ints in its
+    place)."""
     if col.dtype is DT:
         raise _unsupported("%s of a datetime64[us] column (Sagebrush's numpy has no datetime64 yet)" % what)
     if col.dtype is STR:
         if any(is_missing(v) for v in col._pd_values):
             raise _unsupported("%s of a str column with missing values (pandas gives an object array; Sagebrush's numpy has no object dtype yet)" % what)
         return np.array(list(col._pd_values), dtype=str) if len(col) else np.array([], dtype="<U1")
-    if col.is_list:
-        raise _unsupported("%s of a%s %s column" % (what, "n" if col.dtype == "object" else "", col.dtype))
-    a = col._pd_values.copy()
+    if col.dtype == "object":
+        a = np.empty(len(col), dtype=object)
+        for i, v in enumerate(col._pd_values):
+            a[i] = v
+    elif col.is_list:
+        raise _unsupported("%s of a %s column" % (what, col.dtype))
+    else:
+        a = col._pd_values.copy()
     if readonly:
         a.flags.writeable = False
     return a
@@ -1222,6 +1257,13 @@ def _intp(v):
     if isinstance(v, (str, bool, int, float, np.integer, np.floating, np.bool_)):
         return int(v)
     raise TypeError("int() argument must be a string, a bytes-like object or a real number, not '%s'" % type(v).__name__)
+
+
+def object_filled(col, na_value):
+    """An object column with its missing values replaced by na_value, still
+    object (a frame's to_numpy() without dtype: pandas' object block, filled;
+    NaN as na_value too)."""
+    return Column("object", [na_value if m else v for v, m in zip(col.tolist(), col.isna().tolist())])
 
 
 def with_na_value(col, na_value):
