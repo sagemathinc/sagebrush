@@ -4846,6 +4846,10 @@ class ComplexNumberMP:
     def __eq__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: c == A as A == c)
+        if isinstance(o, (str, bytes)):
+            # (a string is never a number in a comparison: ComplexField(54)(1) == "1" is False, as Sage's, though
+            # ComplexField(54)("1") reads it, B1931)
+            return False
         o = self._c(o)
         return o is not None and self._re == o._re and self._im == o._im
 

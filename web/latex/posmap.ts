@@ -6,17 +6,20 @@
 //
 // A change set is a list of changes {from, to, insert}, in OLD-text coordinates (UTF-16 offsets), sorted by `from`,
 // non-overlapping (a change may touch the next: to === next.from): the text [from, to) is replaced by `insert`
-// characters. All the changes of a set are applied at once.
+// characters. All the changes of a set are applied at once, each its own change, in order: changes that touch are
+// not one region (CodeMirror's ChangeSet keeps them apart the same way: an insertion at a gap, then a deletion after
+// it, is mapped as that insertion and then that deletion).
 //
-// A position is a gap between two characters, and it follows them:
-//   - its left character kept: just after it (what follows it was deleted or inserted);
-//   - its left character deleted, its right one kept: just before the right one;
-//   - both kept with text inserted between them, or both deleted: by its bias, before (-1) or after (+1) the text
+// A position is a gap between two characters; through one change [from, to) -> insert characters:
+//   - before `from`, or at or after `to`: by the change's length difference (at `to`: after the inserted text);
+//   - at `from` of a change that deletes (to > from): before the inserted text, whatever its bias;
+//   - inside the deleted text, or at a pure insertion (from === to): by its bias, before (-1) or after (+1) the text
 //     inserted there.
-// (The document's ends count as characters always kept.) An item's range [start, end) maps its start with bias +1 and
-// its end with bias -1, so text typed at either edge of an item stays outside it; an item all of whose characters
-// were deleted maps to an empty range.
-// Pure: test-latex-posmap.mjs checks it against a reference that tracks each character's identity.
+// This is CodeMirror's mapPos (@codemirror/state, MIT, ChangeDesc.mapPos in MapMode.Simple) on this representation.
+// An item's range [start, end) maps its start with bias +1 and its end with bias -1, so text typed at either edge of an
+// item stays outside it; an item all of whose characters were deleted (by one change or by touching ones) maps to an
+// empty range, as CodeMirror's MapMode.TrackDel deletes it.
+// Pure: test-latex-posmap.mjs checks it against a reference that tracks each character's identity, change by change.
 
 export interface Change { from: number; to: number; insert: number }
 export type ChangeSet = readonly Change[];
@@ -33,31 +36,35 @@ export function validChanges(cs: ChangeSet, len: number): boolean {
   return true;
 }
 
-/** `pos` (a gap of the old text) in the new text. Changes that touch (one's `to` the next's `from`) are taken as one
- * region: a gap between them has no kept character on one side, so it is inside the region (by its bias), or at its
- * end (its right character kept: after everything inserted). */
+/** `pos` (a gap of the old text) in the new text, each change on its own (the rule above). */
 export function mapPos(pos: number, cs: ChangeSet, bias: Bias = -1): number {
-  let delta = 0, i = 0;
-  while (i < cs.length) {
-    const from = cs[i].from;
-    let to = cs[i].to, ins = cs[i].insert;
-    while (i + 1 < cs.length && cs[i + 1].from === to) { i++; to = cs[i].to; ins += cs[i].insert; }
-    i++;
+  let delta = 0;
+  for (const { from, to, insert } of cs) {
     if (from > pos) break;
-    if (to < pos) { delta += ins - (to - from); continue; }
-    if (from === to) return pos + delta + (bias > 0 ? ins : 0); // a pure insertion at the gap: by the bias
-    if (pos === from) return from + delta; // its left character kept: before the inserted text
-    if (pos === to) return from + delta + ins; // its right character kept: after it
-    return from + delta + (bias > 0 ? ins : 0); // inside the deleted text: by the bias
+    if (from === to) { if (from === pos && bias < 0) break; delta += insert; continue; } // a pure insertion: by the bias
+    if (to > pos) return from + delta + (pos === from || bias < 0 ? 0 : insert); // at its start, or inside what it deletes
+    delta += insert - (to - from); // at or after its end: after the inserted text
   }
   return pos + delta;
+}
+
+/** Whether every character of [start, end) (start < end) is deleted by `cs`: one change, or touching ones, cover it. */
+function deleted(start: number, end: number, cs: ChangeSet): boolean {
+  let at = start;
+  for (const c of cs) {
+    if (c.to <= at) continue;
+    if (c.from > at) return false;
+    at = c.to;
+    if (at >= end) return true;
+  }
+  return false;
 }
 
 /** A range [start, end) in the new text: start with bias +1, end with bias -1 (an edit at its edges stays outside);
  * empty (start === end) if all of it was deleted or it was empty. */
 export function mapRange(start: number, end: number, cs: ChangeSet): { start: number; end: number } {
   const s = mapPos(start, cs, 1), e = mapPos(end, cs, -1);
-  return e <= s ? { start: s, end: s } : { start: s, end: e };
+  return e <= s || (start < end && deleted(start, end, cs)) ? { start: s, end: s } : { start: s, end: e };
 }
 
 /** The text after the change set, given the inserted texts (one per change, in order). */

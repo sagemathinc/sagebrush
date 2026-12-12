@@ -611,7 +611,29 @@ if (outputs.deploy_gate) outputs.web_sync_shards = JSON.stringify(DEPLOY_GATE_SH
 // master (the coordinator, Dec 7 2026, #5838's gap).  The LaTeX group's inputs are full-tier paths for its size caps,
 // which light keeps in web-artifacts alone (latex_budget, #1702), so they don't count here.
 const lightKeepsFull = fullTierPaths.filter((re) => !latexBudgetPaths.includes(re));
-const prLight = event === "pull_request" && process.env.CI_PR_LIGHT === "true" && !labels.includes("full-ci") && !matches(lightKeepsFull);
+// (a train's pull request, a batch/* head, is never light: its run is the full path-selected set that gates the
+// train's merge, the coordinator's decision of Dec 11 2026 below)
+const headRef = process.env.GITHUB_HEAD_REF ?? "";
+const trainPr = event === "pull_request" && headRef.startsWith("batch/");
+const prLight = event === "pull_request" && !trainPr && process.env.CI_PR_LIGHT === "true" && !labels.includes("full-ci") && !matches(lightKeepsFull);
+// PR CI fast (the checked-in switch .github/pr-ci-fast, exactly "true"; ci.yml's changes job names the file in
+// CI_PR_FAST_FILE, so the replays in test/ci-paths.test.ts, which don't, keep today's selection): an ordinary pull
+// request runs only the gates (changes, census, records, checks, size-base and the size gate, the modules' build when
+// its changes need one) and one node-tests shard of five, and nothing else, full-tier paths included; every change
+// reaches master only inside a train (a batch/* pull request), whose run is the full path-selected set, and the hourly
+// run on next is the whole suite.  A pull request labelled full-ci still runs everything it selected.  (The
+// coordinator's decision, Dec 11 2026, under William's goal of 200 merges a day at under $100 a day: about 22 job-minutes
+// a head instead of about 176)
+const fastSwitch = (() => {
+  const f = process.env.CI_PR_FAST_FILE;
+  if (!f) return false;
+  // (exactly "true" on the first line, a CRLF ending allowed; no other spacing)
+  try { return readFileSync(f, "utf8").split("\n")[0].replace(/\r$/, "") === "true"; } catch { return false; }
+})();
+// (into master only: a pull request into another base (track/r, say) merges on its own run, so it keeps today's
+// selection; and a fast run reports its aggregate as ci-fast, never the required ci (ci.yml's ci job), so a fast pull
+// request can't be merged into master by anything but a train: the security review's condition on #12183, Dec 11 2026)
+const prFast = event === "pull_request" && process.env.GITHUB_BASE_REF === "master" && !trainPr && fastSwitch && !labels.includes("full-ci");
 if (prLight) {
   const checksRan = outputs.node === true || outputs.web === true || outputs.size_inputs === true;
   for (const key of ["full", "node", "web", "modes", "engine_smoke", "engine_full", "engine_cpython", "webkit", "web_runner", "web_export",
@@ -621,9 +643,16 @@ if (prLight) {
   // (checks and size-base run on size_inputs; where checks would have run, they still do, and the gate measures)
   outputs.size_inputs = checksRan;
 }
+if (prFast) {
+  const checksRan = outputs.node === true || outputs.web === true || outputs.size_inputs === true;
+  for (const key of ["full", "node", "web", "modes", "engine_smoke", "engine_full", "engine_cpython", "webkit", "web_runner", "web_export",
+    "web_lookalike", "web_share", "census", "unsafe_sweep", "slow_tests"]) outputs[key] = false;
+  Object.assign(outputs, { web_groups: "[]", web_matrix: "[]", examples_ids: "[]", examples_matrix: "[]", slow_scope: "" });
+  outputs.size_inputs = checksRan;
+}
 // (the LaTeX group's caps, checked only in web-artifacts: a pull request changing the group's inputs keeps that job,
 // light or not; elsewhere it follows the full tier, as before)
-outputs.latex_budget = event === "pull_request" && matches(latexBudgetPaths);
+outputs.latex_budget = event === "pull_request" && !prFast && matches(latexBudgetPaths);
 // node-tests on every pull request, whatever it changes and light or not (William, Dec 2 2026: node-tests and the former
 // engine-node, now one job (#3290), were 72% of the failed merge groups in a week, each a pull request whose
 // affected-only run had skipped them, e.g. #3307's deleted file another suite read; it runs on GitHub's runners, free
@@ -635,9 +664,13 @@ outputs.node_tests = outputs.node || outputs.engine_full || event === "pull_requ
 // temp-dir census refused, an allowed unsafe item changed without its inventory) had light CI not skipped it.
 if (event === "pull_request") outputs.census = true;
 outputs.pr_light = prLight;
+outputs.pr_fast = prFast;
+// (node-tests' shards: all five, or under PR CI fast the first alone, still 1 of 5 by the packed weights, so a fast
+// shard is the same files as shard 1 of a full run)
+outputs.node_tests_shards = JSON.stringify(prFast ? [1] : [1, 2, 3, 4, 5]);
 // engine-clippy's own flag: engine-cpython's selection, but never under PR CI light (light keeps engine-cpython for
 // its tests, #5267's lesson; clippy's lint passes stay with the master push, as before)
-outputs.engine_clippy = outputs.engine_cpython === true && !prLight;
+outputs.engine_clippy = outputs.engine_cpython === true && !prLight && !prFast;
 // The desktop app's build in app.yml (its page, then Linux, macOS and Windows: about 27 job-minutes) under PR CI light:
 // a light pull request builds it only when it changes the app itself (app/, the pins it bundles, app.yml); its merge
 // group always builds it, on all three, and gates the merge.  Every other run builds it as before.  (CI job cuts, cut
@@ -645,7 +678,12 @@ outputs.engine_clippy = outputs.engine_cpython === true && !prLight;
 // (and the self-test's in-page probe, web/workspace/persist-probe.ts: only the app's self-test runs it, so a change to it
 //  is tested only by the app build)
 const appBuildPaths = [/^app\//, /^wasm\/pins\.json$/, /^\.github\/workflows\/app\.yml$/, /^web\/workspace\/persist-probe\.ts$/];
-outputs.app_build = !prLight || matches(appBuildPaths);
+// (and under PR CI fast too, app.yml's paths step naming the same switch file, but only where light would skip it: a pull
+// request touching a full-tier path (lightKeepsFull: web/workspace/api.ts, say) keeps its desktop build under fast as it
+// does under light, so its app-ci is never a green earned by skipping the build (Codex on #12183); a train's batch/* run
+// and full-ci build it always)
+const appSkip = prLight || (prFast && !matches(lightKeepsFull));
+outputs.app_build = !appSkip || matches(appBuildPaths);
 // (the gates every pull request keeps whatever it changes: the plan, the census, checks and the size gate)
 // (always kept: the classifier, the gates every PR runs, and the required aggregate "ci" (Codex on #10082))
 export const SHADOW_ALWAYS = ["changes", "census", "checks", "size-base", "size-gate", "ci"];
