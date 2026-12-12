@@ -1274,6 +1274,23 @@ class _Artist:
         return "<matplotlib.%s object at 0x%x>" % (self._kind, id(self) & 0xffffffffffff)
 
 
+class _Annotation(_Artist):
+    """What ax.annotate returns: xy, the point annotated, read when drawn (set it to move the annotation)."""
+
+    @property
+    def xy(self):
+        return self._prim.options["_xy"][0]
+
+    @xy.setter
+    def xy(self, v):
+        from matplotlib._annotations import set_xy
+        set_xy(self._prim, v)
+
+    def set_position(self, xy):
+        from matplotlib._annotations import set_text_position
+        set_text_position(self._prim, xy)
+
+
 def _eb_item(v):
     """a NumPy scalar as Python's number (a float32 exactly, then added in doubles), anything else as it is"""
     import numpy as np
@@ -3352,7 +3369,8 @@ class Axes:
         return _Artist(self._add(Text(s, x, y, fontsize=size * PT, color=to_color(color),
                        horizontal_alignment=kw.get("horizontalalignment", ha),
                        vertical_alignment=kw.get("verticalalignment", va), rotation=rotation, no_bbox=True,
-                       coords=coords, clip=bool(kw.get("clip_on", False)), box=box, later=later)), "text.Text")
+                       coords=coords, clip=bool(kw.get("clip_on", False)), box=box, later=later,
+                       zorder=None if kw.get("zorder") is None else float(kw["zorder"]))), "text.Text")
 
     @property
     def transAxes(self):
@@ -3363,7 +3381,7 @@ class Axes:
         from matplotlib._annotations import annotation
         size = kw.get("size", kw.get("fontsize", 10))
         size_pt = _size_px(size, 10) / PT
-        return _Artist(self._add(annotation(
+        return _Annotation(self._add(annotation(
             text, xy, xytext, xycoords, textcoords, arrowprops, annotation_clip, kw, size_pt, fontsize=size_pt * PT,
             color=to_color(kw.get("color")), rotation=kw.get("rotation", 0),
             horizontal_alignment=kw.get("horizontalalignment", kw.get("ha", "left")),
@@ -4971,14 +4989,23 @@ class Figure:
         head, rest = svg.split(">", 1)
         vx, vy, vw, vh = (float(v) for v in _re.search(r'viewBox="([^"]*)"', head).group(1).split())
         dpi = float(dpi)
-        boxes = _ink_outside(svg, vx - vw, vy - vh, 3 * vw, 3 * vh, dpi)
-        box = _ink_box(svg, vx - vw, vy - vh, 3 * vw, 3 * vh, dpi)
+        # (the ink measured without the annotations that declare their box (data-tight), added below)
+        measured = _re.sub(r'<g data-tight="[^"]*">.*?<!--/tight--></g>', "", svg, flags=_re.S)
+        boxes = _ink_outside(measured, vx - vw, vy - vh, 3 * vw, 3 * vh, dpi)
+        box = _ink_box(measured, vx - vw, vy - vh, 3 * vw, 3 * vh, dpi)
         if box is not None and box[4] > 100.0 / dpi:
-            fine = _ink_box(svg, box[0] - 2 * box[4], box[1] - 2 * box[4], box[2] - box[0] + 4 * box[4],
+            fine = _ink_box(measured, box[0] - 2 * box[4], box[1] - 2 * box[4], box[2] - box[0] + 4 * box[4],
                             box[3] - box[1] + 4 * box[4], dpi)
             box = fine or box
         if box is not None:
             boxes.append(box[:4])
+        # (an annotation with an arrow: the box it declares, as matplotlib measures it, not its ink; none for one of
+        # no width or height; one past what a picture could hold left out)
+        for m in _re.finditer(r'<g data-tight="([^"]*)">', svg):
+            if m.group(1) != "none":
+                b = tuple(float(v) for v in m.group(1).split())
+                if max(b[2] - b[0], b[3] - b[1]) < 2 ** 23:
+                    boxes.append(b)
         # (each Axes' box counts, drawn or not, as matplotlib's Axes.get_tightbbox)
         for m in _re.finditer(r'<g class="sb-panel"[^>]*data-box="([^"]*)"', svg):
             x, y, w, h = (float(v) for v in m.group(1).split())

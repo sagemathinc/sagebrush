@@ -1461,6 +1461,11 @@ class Text(Primitive):
         # (what matplotlib refuses when it draws the annotation: kept as a
         # class and its arguments, a fresh exception each draw; "error"
         # before annotation_clip's check, "later" after it)
+        if "_xy" in o:  # (an annotation: its point read now, as matplotlib's; one not finite draws nothing)
+            from matplotlib._annotations import refresh_xy
+            refresh_xy(self)
+            if o.get("_xy_bad") and "offset" in o:  # (its text placed from that point: nothing drawn)
+                return ""
         if o.get("error") is not None:
             raise o["error"][0](*o["error"][1:])
         if o.get("only_inside") is not None and not _inside(P, _anchor(P, *o["only_inside"])):
@@ -1470,7 +1475,7 @@ class Text(Primitive):
         p = _anchor(P, self.x, self.y, o)
         if p is None:
             return ""
-        if o.get("box") or o.get("arrow"):
+        if o.get("box") or o.get("arrow") or o.get("clip_axes"):
             from matplotlib._annotations import annotation_svg  # (pyplot's bbox= and arrowprops=, loaded when used)
             return annotation_svg(self, P, p)
         return self._svg_at(P, p)
@@ -2935,9 +2940,16 @@ class Panel:
         free = []  # (what is drawn unclipped: matplotlib's text, unless clip_on=True)
         for p in self.primitives:
             if not p.options.get("under"):
-                (free if p.options.get("clip") is False else out).append(p.svg(P))
+                if p.options.get("clip") is False:
+                    free.append((p, p.svg(P)))
+                else:
+                    out.append(p.svg(P))
         out.append("</g>")
-        out += free
+        if any(p.options.get("zorder") is not None for p, _ in free):
+            # (an annotation's zorder: drawn in zorder order, the rest as added (text's default 3), as matplotlib's)
+            free.sort(key=lambda v: (3 if v[0].kind == "text" else 2) if v[0].options.get("zorder") is None
+                      else float(v[0].options["zorder"]))
+        out += [v for _, v in free]
         if grid and o.get("grid_above"):
             out.append(grid)
         if show_axes and frame and any(isinstance(p, Patches) for p in self.primitives):
@@ -3131,10 +3143,24 @@ class Panel:
                 # (a text on the Axes: its box, as matplotlib counts a Text's window extent; none for an annotation
                 # of a point outside the axes, which it doesn't draw)
                 o = p.options
+                if "_xy" in o:  # (an annotation's point read now)
+                    from matplotlib._annotations import refresh_xy
+                    refresh_xy(p)
+                    if o.get("_xy_bad") and "offset" in o:
+                        continue
                 if o.get("only_inside") is not None and not _inside(P, _anchor(P, *o["only_inside"])):
                     continue
                 a = _anchor(P, p.x, p.y, o) if p.x is not None and p.y is not None else None
-                if a is None or not p.string:
+                if a is None or (not p.string and not o.get("arrow")):
+                    continue
+                arrow = None
+                if o.get("arrow") and o.get("later") is None:
+                    # (an annotation's arrow: in its box, as matplotlib's Annotation.get_window_extent)
+                    from matplotlib._annotations import arrow_box
+                    arrow = arrow_box(p, P, a)
+                if not p.string:
+                    if arrow:
+                        boxes.append((min(arrow[0], a[0]), min(arrow[1], a[1]), max(arrow[2], a[0]), max(arrow[3], a[1])))
                     continue
                 x0, y0, x1, y1 = p._extent(a)
                 if self.options.get("text_measure") is not None:
@@ -3143,13 +3169,22 @@ class Panel:
                     x0 = {"left": a[0], "right": a[0] - w}.get(o.get("horizontal_alignment", "center"), a[0] - w / 2)
                     x1 = x0 + w
                 rot = float(o.get("rotation", 0) or 0)
-                if rot % 180:
+                if rot % 180 and self.options.get("text_measure") is not None:
+                    # (turned: matplotlib's layout of the turned text (_get_layout), y up there)
+                    from matplotlib._tight_layout import text_box
+                    b = text_box(p.string, p._px() * 0.72, 100, a[0], -a[1], o.get("horizontal_alignment", "center"),
+                                 o.get("vertical_alignment", "center"), rot)
+                    if b is not None:
+                        x0, y0, x1, y1 = b[0], -b[3], b[2], -b[1]
+                elif rot % 180:
                     # (turned: the box of the turned text, aligned by ha and va as a whole, as matplotlib's)
                     c, s = abs(math.cos(math.radians(rot))), abs(math.sin(math.radians(rot)))
                     tw, th = (x1 - x0) * c + (y1 - y0) * s, (x1 - x0) * s + (y1 - y0) * c
                     x0 = {"left": a[0], "right": a[0] - tw}.get(o.get("horizontal_alignment", "center"), a[0] - tw / 2)
                     y0 = {"top": a[1], "bottom": a[1] - th, "baseline": a[1] - th}.get(o.get("vertical_alignment", "center"), a[1] - th / 2)
                     x1, y1 = x0 + tw, y0 + th
+                if arrow:
+                    x0, y0, x1, y1 = min(x0, arrow[0]), min(y0, arrow[1]), max(x1, arrow[2]), max(y1, arrow[3])
                 boxes.append((x0, y0, x1, y1))
                 continue
             if isinstance(p, (Line, Points)) and np is not None:
