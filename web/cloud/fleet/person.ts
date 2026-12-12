@@ -22,6 +22,7 @@
 // The write gate (signer-session-gate-d1.md §3): the chain append is the signer origin's alone. It runs only under the
 // deps shareSession makes for the site's SignerGate (a 'signer' session; PersonDeps.signedWrites); on the public path it is 403 signer_required
 // before the session, the rate or the body is read. Reads stay on both origins.
+import { FRESH_MAX_MS } from "../auth/fresh-grant.ts";
 import { appendChainEntry, applyGrant, AUTH_MAX_AGE_MS, AUTH_SKEW_MS, type WriterCore } from "./writers.ts";
 import { bucket, candidatesRow, chainEntries, chainPage, hostCertBytes, type D1 } from "./store.ts";
 import { sessionResult, type Ctx, type ShareEnv } from "../share/server.ts";
@@ -33,7 +34,7 @@ import { isSignerContext, signerOf, type SignerContext } from "../share/signer.t
  * its identity row (share migration 0012), the person's WorkOS user id under this environment's issuer, or null (a
  * session with no identity, or an identity no longer the account's). Read only when asked (pairing.ts's attested approve).
  */
-export type PersonSession = { kind: "ok"; account: string; reauthMs: number | null; identity?: () => Promise<{ issuer: string; subject: string } | null> } | { kind: "none" } | { kind: "unavailable" };
+export type PersonSession = { kind: "ok"; account: string; reauthMs: number | null; freshUntil?: number | null; identity?: () => Promise<{ issuer: string; subject: string } | null> } | { kind: "none" } | { kind: "unavailable" };
 /**
  * What the mounting Worker supplies: the request's account session, read now from the primary (never a cache), and
  * `signedWrites`, true only for the deps shareSession makes under SignerGate's context (its session() then reads only a
@@ -61,7 +62,7 @@ export function shareSession(env: ShareEnv, ctx?: Ctx, given?: SignerContext): P
       // (this session's own sign-in: its row's identity, still the account's; never another identity of the account)
       const identity = () => db.prepare("SELECT i.issuer AS issuer, i.subject AS subject FROM sessions s JOIN identities i ON i.identity_id = s.identity_id" +
         " WHERE s.token_hash = ?1 AND s.account_id = ?2 AND i.account_id = ?2").bind(hash, account).first<{ issuer: string; subject: string }>();
-      return { kind: "ok", account, reauthMs: r.reauthMs, identity };
+      return { kind: "ok", account, reauthMs: r.reauthMs, freshUntil: r.freshUntil, identity };
     },
   };
 }
@@ -137,17 +138,20 @@ export async function handlePerson(req: Request, url: URL, env: PersonEnv, getCo
   const core = getCore();
   if (!(await bucket(db, `fleet-read:${s.account}`, PERSON_RATE.limit, PERSON_RATE.windowMs, Date.now(), core.newId())))
     return refusal("rate", { retry_after_s: Math.ceil(PERSON_RATE.windowMs / 1000) });
-  if (write && !grantPost) return append(req, core, db, env.FLEET_AUD, s.account, s.reauthMs);
+  if (write && !grantPost) return append(req, core, db, env.FLEET_AUD, s.account, s.reauthMs, s.freshUntil ?? null);
   // (the page's re-authentication state: Approve and every signed write need a re-authentication within fresh_ms)
   if (path === SESSION) {
     const r = s.reauthMs;
     if (r !== null && !(Number.isSafeInteger(r) && r >= 0)) return bare(500);
-    return json(200, { account: s.account, reauth_ms: r, now_ms: Date.now(), fresh_ms: AUTH_MAX_AGE_MS });
+    const f = s.freshUntil ?? null;
+    if (f !== null && !(Number.isSafeInteger(f) && f >= 0)) return bare(500);
+    // (fresh_ms: this session's own window, its grant (sessions.fresh_until) from its re-authentication; none, the default)
+    return json(200, { account: s.account, reauth_ms: r, now_ms: Date.now(), fresh_ms: r !== null && f !== null ? f - r : AUTH_MAX_AGE_MS, fresh_until: f });
   }
   const fleet = (await db.prepare("SELECT fleet FROM fleet_accounts WHERE account = ?1").bind(s.account).first<{ fleet: string }>())?.fleet ?? null;
   if (path === FLEET) return fleet ? json(200, { fleet, aud: env.FLEET_AUD }) : refusal("no_fleet");
   if (!fleet) return refusal("no_fleet");
-  if (grantPost) return postGrant(req, core, db, env.FLEET_AUD, fleet, decodeURIComponentSafe(grants![1]), s.account, s.reauthMs);
+  if (grantPost) return postGrant(req, core, db, env.FLEET_AUD, fleet, decodeURIComponentSafe(grants![1]), s.account, s.reauthMs, s.freshUntil ?? null);
   try {
     if (path === CHAIN) return await chain(core, db, fleet, url);
     if (path === HOSTS) return await hosts(db, fleet);
@@ -171,7 +175,7 @@ async function chain(core: PersonCore, db: D1, fleet: string, url: URL): Promise
 }
 
 /** POST /chain: one entry, appended under this account (a genesis binds the fleet to it, §1). */
-async function append(req: Request, core: PersonCore, db: D1, aud: string, account: string, reauthMs: number | null): Promise<Response> {
+async function append(req: Request, core: PersonCore, db: D1, aud: string, account: string, reauthMs: number | null, freshUntil: number | null): Promise<Response> {
   // (the page names the session it signed for: the account and the reauth_ms it read from GET /session. Either missing,
   //  or not this request's own session, is session_changed before the body is read: another sign-in replaced the one
   //  the page signed under, in this browser or by another tab)
@@ -188,8 +192,10 @@ async function append(req: Request, core: PersonCore, db: D1, aud: string, accou
     const fleet = entry?.fleet, authTime = entry?.auth_time_ms;
     if (typeof fleet !== "string" || !core.isId(fleet) || !Number.isSafeInteger(authTime)) return refusal("bad_form");
     const now = Date.now();
-    if (!reauthCovers(reauthMs, authTime as number, now)) return refusal("stale_auth");
-    const r = await appendChainEntry(db, core, { fleet, aud, bytes: body, now, account });
+    // (the session's own grant, checked here, unconditionally, right before the write: the core's fixed-age check of
+    //  the signed value is then off for this one path, sessionChecked)
+    if (!reauthCovers(reauthMs, freshUntil, authTime as number, now)) return refusal("stale_auth");
+    const r = await appendChainEntry(db, core, { fleet, aud, bytes: body, now, account, sessionChecked: true });
     return "ok" in r ? json(200, { seq: r.seq }) : refusal(r.refused);
   } catch (e) {
     const code = (e as { code?: unknown })?.code;
@@ -209,7 +215,7 @@ async function append(req: Request, core: PersonCore, db: D1, aud: string, accou
  * device of the fleet, cert hash, gen strictly higher or the same bytes again, lifetime, auth time) and stores it, ONE
  * batch; the host reads it with GET /host/grant.
  */
-async function postGrant(req: Request, core: PersonCore, db: D1, aud: string, fleet: string, host: string, account: string, reauthMs: number | null): Promise<Response> {
+async function postGrant(req: Request, core: PersonCore, db: D1, aud: string, fleet: string, host: string, account: string, reauthMs: number | null, freshUntil: number | null): Promise<Response> {
   if (reauthMs === null) return refusal("stale_auth");
   if (req.headers.get("x-fleet-expect-account") !== account || req.headers.get("x-fleet-expect-reauth-ms") !== String(reauthMs)) return refusal("session_changed");
   if (!core.isId(host)) return refusal("not_found");
@@ -225,7 +231,7 @@ async function postGrant(req: Request, core: PersonCore, db: D1, aud: string, fl
       || !Array.isArray(g.subscriptions) || g.subscriptions.length !== 0) return refusal("not_granted");
     if (!Number.isSafeInteger(g.auth_time_ms)) return refusal("bad_form");
     const now = Date.now();
-    if (!reauthCovers(reauthMs, g.auth_time_ms as number, now)) return refusal("stale_auth");
+    if (!reauthCovers(reauthMs, freshUntil, g.auth_time_ms as number, now)) return refusal("stale_auth");
     // (an engine-only grant never replaces one that lists agents: it would retire them, and they come only through the
     //  app's grants with their transfers. Such a host keeps its grant; the engine is turned on by the app's next one)
     const cur = await db.prepare("SELECT bytes FROM fleet_grants WHERE fleet = ?1 AND host = ?2 ORDER BY gen DESC LIMIT 1").bind(fleet, host).first<{ bytes: string }>();
@@ -233,7 +239,7 @@ async function postGrant(req: Request, core: PersonCore, db: D1, aud: string, fl
       const agents = (core.parseCanonical(new TextEncoder().encode(cur.bytes)) as { body?: { agents?: unknown } } | null)?.body?.agents;
       if (!Array.isArray(agents) || agents.length !== 0) return refusal("not_granted", { reason: "the host's grant lists agents" });
     }
-    const r = await applyGrant(db, core, { fleet, aud, grant: body, transfers: [], now, serviceKeys: [] });
+    const r = await applyGrant(db, core, { fleet, aud, grant: body, transfers: [], now, serviceKeys: [], sessionChecked: true });
     if ("refused" in r) return refusal(r.refused === "unknown_host" ? "not_found" : r.refused);
     return json(200, { gen: r.gen, reapply: r.reapply });
   } catch (e) {
@@ -243,15 +249,17 @@ async function postGrant(req: Request, core: PersonCore, db: D1, aud: string, fl
 }
 
 /**
- * The entry's signed sign-in time IS this session's own re-authentication (re-auth d2 §4): the session has one
- * (sessions.reauth_ms), it is fresh by the same window the core applies (AUTH_MAX_AGE_MS old, AUTH_SKEW_MS ahead) to the signed value, and the entry's
- * auth_time_ms is exactly it (the app signs the reauth_ms it reads from GET /session). The core checks only the signed
- * value, which a device could set to now under a session that last signed in long ago, or under another session; and
- * exact equality means an entry made for one sign-in can't be posted under another, even of the same account.
+ * The entry's signed sign-in time IS this session's own re-authentication (re-auth d2 §4; fresh-auth r1.2 §2): the
+ * session has one (sessions.reauth_ms) and a grant from it (sessions.fresh_until, set by the server at the callback from
+ * the sign-in's own method, never from a request), the grant hasn't ended and is at most FRESH_MAX_MS long, the sign-in
+ * isn't more than AUTH_SKEW_MS ahead, and the entry's auth_time_ms is exactly it (the app signs the reauth_ms it reads from
+ * GET /session). Exact equality binds an entry to this one sign-in: one made for another sign-in, even of the same
+ * account, can't be posted under this one. This replaces the core's fixed-age check of the signed value on the service's
+ * own paths (sessionChecked), and is stronger: it is this session's.
  */
-export function reauthCovers(reauthMs: number | null, authTimeMs: number, now: number): boolean {
-  if (reauthMs === null || !Number.isSafeInteger(reauthMs)) return false;
-  if (!(now - reauthMs <= AUTH_MAX_AGE_MS && reauthMs <= now + AUTH_SKEW_MS)) return false;
+export function reauthCovers(reauthMs: number | null, freshUntil: number | null, authTimeMs: number, now: number): boolean {
+  if (reauthMs === null || !Number.isSafeInteger(reauthMs) || freshUntil === null || !Number.isSafeInteger(freshUntil)) return false;
+  if (freshUntil > reauthMs + FRESH_MAX_MS || !(now <= freshUntil && reauthMs <= now + AUTH_SKEW_MS)) return false;
   return authTimeMs === reauthMs;
 }
 

@@ -149,7 +149,7 @@ export async function signerRow(db, { account = crypto.randomUUID(), reauthMs = 
   const token = randomBytes(32).toString("base64url");
   await db.prepare("INSERT OR IGNORE INTO accounts (account_id, created, last_login) VALUES (?1, ?2, ?2)").bind(account, at).run();
   const abs = at + 8 * 3600;
-  const row = { token_hash: sha(token), account_id: account, created: at, expires: Math.min(abs, lastUsed + 3600), kind, abs_expires: abs, validated: at, idle_s: 3600, last_used: lastUsed, reauth_ms: reauthMs, provider_sid: `session_${randomBytes(6).toString("hex")}`, ...set };
+  const row = { token_hash: sha(token), account_id: account, created: at, expires: Math.min(abs, lastUsed + 3600), kind, abs_expires: abs, validated: at, idle_s: 3600, last_used: lastUsed, reauth_ms: reauthMs, fresh_until: reauthMs === null || reauthMs === undefined ? null : reauthMs + 15 * 60_000, provider_sid: `session_${randomBytes(6).toString("hex")}`, ...set };
   const cols = Object.keys(row);
   await db.prepare(`INSERT INTO sessions (${cols.join(", ")}) VALUES (${cols.map((_, i) => `?${i + 1}`).join(", ")})`).bind(...cols.map((c) => row[c])).run();
   return { account, token, hash: row.token_hash, cookie: `${SIGNER_COOKIE}=${token}`, row };

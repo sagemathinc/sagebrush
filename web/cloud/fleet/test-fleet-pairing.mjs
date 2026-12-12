@@ -106,11 +106,14 @@ const approvalOf = async (f, h, pairing, { approval = core.newId(), at = NOW, au
 const certOf = async (f, h, extra = {}) => text(await core.seal("sb.host-cert.v1", f.sN, { fleet: f.fleet, aud: AUD, chain_seq: f.seq - 1, host: h.host, sign_key: core.b64(h.K.raw),
   enc_key: core.b64(h.encRaw), fingerprint: h.fingerprint, name: h.name, at_ms: NOW, ...extra }, f.N));
 /** `reauth`: the session's reauth_ms; by default the approval's own signed auth_time_ms, as the app signs it ("none": none). */
-async function approveAs(f, body, { now, seam, advance, reauth } = {}) {
+async function approveAs(f, body, { now, seam, advance, reauth, fresh, session } = {}) {
   const headers = { "x-test-account": f.account };
   let signed = NOW;
   try { signed = JSON.parse(body.approval).body.auth_time_ms; } catch { /* (not an approval: the row tests something else) */ }
   if (reauth !== "none") headers["x-test-reauth-ms"] = String(reauth ?? signed);
+  // (the session's grant end, sessions.fresh_until; absent, the default 15 minutes from reauth_ms; "null": ended)
+  if (fresh !== undefined) headers["x-test-fresh-until"] = String(fresh);
+  if (session !== undefined) headers["x-test-session"] = session;
   if (now !== undefined) headers["x-test-now"] = String(now);
   if (advance !== undefined) headers["x-test-advance-before-claim"] = String(advance);
   if (seam) headers["x-test-pairing"] = seam;
@@ -621,6 +624,26 @@ for (const order of ["B-first", "A-first"]) {
   // there, though it would be within it at the later claim)
   const ahead = await go({ at: NOW, auth: NOW + 300_001 }, 2);
   ok(ahead.r.status === 401 && ahead.r.json?.error === "stale_auth" && (await certs(ahead.g.h)) === 0, "T-4: a sign-in time 5 min + 1 ms ahead at the checks (the skew, not the 15-minute age): stale_auth, before the claim", ahead.r.json);
+  // (fresh auth 1a, the security review's pairing rulings: the approving session's own grant, as stored, at the claim;
+  //  and an approval is claimed promptly, whatever the grant. A long grant (8 h) doesn't stretch an approval's life)
+  {
+    const H = 3600_000;
+    const goF = async (o, advance, opts) => {
+      const f = await fleetOf(), g = await asked();
+      const r = await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing, o), cert: await certOf(f, g.h) }, { now: NOW, advance, ...opts });
+      return { r, g };
+    };
+    const long = await goF({ at: NOW, auth: NOW - 2 * H }, 1, { reauth: NOW - 2 * H, fresh: NOW + 6 * H });
+    ok(long.r.status === 200 && (await certs(long.g.h)) === 1, "FA-P1: an 8-hour grant, the sign-in 2 hours old: certified (the session's own grant, not 15 minutes)", long.r.json);
+    const late = await goF({ at: NOW, auth: NOW }, 15 * 60_000 + 1, { fresh: NOW + 8 * H });
+    ok(late.r.status === 403 && late.r.json?.error === "approval_stale" && (await certs(late.g.h)) === 0, "FA-P2: claimed more than 15 minutes after the approval, under an 8-hour grant: approval_stale, no certificate", late.r.json);
+    const ended = await goF({ at: NOW, auth: NOW }, 1, { fresh: "null" });
+    ok(ended.r.status === 401 && ended.r.json?.error === "stale_auth" && (await certs(ended.g.h)) === 0, "FA-P3: the approving session's grant ended (End now: fresh_until NULL): stale_auth, no certificate", ended.r.json);
+    const gone = await goF({ at: NOW, auth: NOW }, 1, { session: "none" });
+    ok(gone.r.status === 401 && (await certs(gone.g.h)) === 0, "FA-P4: the approving session signed out: refused, no certificate", gone.r.json);
+    const past = await goF({ at: NOW, auth: NOW - 2 * H }, 1, { reauth: NOW - 2 * H, fresh: NOW - 1 });
+    ok(past.r.status === 401 && past.r.json?.error === "stale_auth" && (await certs(past.g.h)) === 0, "FA-P5: the grant ended a millisecond before the checks: stale_auth, no certificate", past.r.json);
+  }
   const d = await go({}, 1000, "die-after-claim");
   const held = (await all("SELECT claim_until_ms FROM fleet_pairings WHERE pairing = ?1", d.g.pairing))[0];
   ok(held?.claim_until_ms === NOW + 1000 + P.PAIRING_CLAIM_MS, "T-5: the lease runs from the claim's sample", held);
@@ -779,7 +802,7 @@ for (const order of ["B-first", "A-first"]) {
   const head = f.seq - 1;
   const direct = async (f, g, seqOf) => {
     const stub = { ...core, verifyApproval: async (bytes, ctx) => { const a = await core.verifyApproval(bytes, ctx); return { ...a, chain_seq: seqOf(a.chain_seq) }; } };
-    const deps = { signedWrites: true, session: async () => ({ kind: "ok", account: f.account, reauthMs: NOW, identity: async () => null }) };
+    const deps = { signedWrites: true, session: async () => ({ kind: "ok", account: f.account, reauthMs: NOW, freshUntil: NOW + 15 * 60_000, identity: async () => null }) };
     const body = JSON.stringify({ pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing), cert: await certOf(f, g.h) });
     const req = new Request(SITE + "/api/fleet/v1/pairings/approve", { method: "POST", body, headers: { "cf-connecting-ip": "198.51.100.250" } });
     const r = await P.handlePairing(req, new URL(req.url), { FLEET_DB: db, FLEET_AUD: AUD, LEASE_KEY_SEED: core.b64(SEED) }, () => stub, deps, { now: () => NOW });
