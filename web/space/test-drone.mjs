@@ -44,6 +44,9 @@ const drone = `${ui("drone")}.getAttribute("aria-pressed") === "true"`;
 const bank = `Math.abs(${p}.clone().set(1,0,0).applyQuaternion(space3d.camera.quaternion).y)`;
 const speed = `Number(${ui("instruments")}.textContent.split(" ").at(-1))`;
 const frames = async (n) => until(`space3d.frames >= ${await ev("space3d.frames") + n}`);
+// The status appears before the first camera flight. Taking off cancels that flight,
+// so wait for the opening view instead of steering with the eye and target coincident.
+ok(await until(`${p}.z > ${target}.z`), "the opening view faces the space");
 if (!await ev("space3d.walking")) await tap("g");
 await ev(`${ui("q")}.focus()`);
 await tap("f"); await tap("1"); await tap("Escape");
