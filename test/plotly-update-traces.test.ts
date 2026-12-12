@@ -161,3 +161,132 @@ for kw in [dict(name=Reading(3.5)), dict(legendgroup=Reading(3.5)), dict(hoverte
     "",
   ].join("\n"));
 });
+
+test("update_traces: unusual key paths and which error comes first, as plotly 7.1.0's (#5135)", () => {
+  // (plotly drops an empty part of a dotted path; it checks line-width as line_width, so line.width, but sets it
+  // whole and finds no validator for it then (a TypeError), after mode is set; a line it builds checks its own
+  // properties, in its order, before a name it hasn't)
+  const out = py(`
+import plotly.express as px
+def run(*a, **kw):
+    f = px.line_3d(x=[1, 2], y=[3, 4], z=[5, 6])
+    t = f.data[0]
+    try:
+        f.update_traces(*a, **kw)
+        print("set", t.mode, t.line.to_plotly_json())
+    except Exception as e:
+        print(type(e).__name__, str(e).strip().splitlines()[0], "|", t.mode, t.line.to_plotly_json())
+run({"line..width": 8})
+run({".line.width.": 8, "line.": dict(dash="dot")})
+run({"mode": "markers", "line-width": 8})
+run({"mode": "markers", "line.wi-dth": 8})
+run(line=dict(width=-8, bogus=7), overwrite=True)
+run(line=dict(bogus=7, width=-8), overwrite=True)
+run(line=dict(width=-8, color="nocolor"), overwrite=True)
+run(line=dict(colorscale=None, width=3), overwrite=True)
+run(line=dict(width=-8, bogus=7))
+t = px.line_3d(x=[1, 2], y=[3, 4], z=[5, 6]).data[0]
+print("line..width" in t, t["line..width"], "line-width" in t)
+`);
+  assert.equal(out, [
+    "set lines {'color': '#636efa', 'dash': 'solid', 'width': 8}",
+    "set lines {'color': '#636efa', 'dash': 'dot', 'width': 8}",
+    "TypeError 'NoneType' object is not subscriptable | markers {'color': '#636efa', 'dash': 'solid'}",
+    "ValueError Invalid property specified for object of type plotly.graph_objs.scatter3d.Line: 'wi' | lines {'color': '#636efa', 'dash': 'solid'}",
+    "ValueError Invalid value of type 'builtins.int' received for the 'width' property of scatter3d.line | lines {'color': '#636efa', 'dash': 'solid'}",
+    "ValueError Invalid value of type 'builtins.int' received for the 'width' property of scatter3d.line | lines {'color': '#636efa', 'dash': 'solid'}",
+    "ValueError Invalid value of type 'builtins.str' received for the 'color' property of scatter3d.line | lines {'color': '#636efa', 'dash': 'solid'}",
+    "set lines {'width': 3}",
+    "ValueError Invalid property specified for object of type plotly.graph_objs.scatter3d.Line: 'bogus' | lines {'color': '#636efa', 'dash': 'solid'}",
+    "True None False",
+    "",
+  ].join("\n"));
+});
+
+test("update_traces: each key read as plotly 7.1.0 reads it for its check, its set, a merge and `in` (#5135)", () => {
+  // (Plotly.py 7.1.0's results, from the review of #10934)
+  const out = py(`
+import plotly.express as px
+def run(*a, **kw):
+    f = px.line_3d(x=[1, 2], y=[3, 4], z=[5, 6])
+    t = f.data[0]
+    try:
+        f.update_traces(*a, **kw)
+        print("set", t.mode, t.line.to_plotly_json())
+    except Exception as e:
+        print(type(e).__name__, (str(e).strip().splitlines() or [""])[0], "|", t.mode, t.line.to_plotly_json())
+f = px.line_3d(x=[1, 2], y=[3, 4], z=[5, 6]); t = f.data[0]
+f.update_traces(selector={".line-width.": None}, mode="markers")
+print(t.mode, ".line-width." in t, "." in t, t["."] is t)
+run({".line-width.": 8})
+run({".line-width.": 8}, overwrite=True)
+run({"line-width": 8, "line": {"width": 3}}, overwrite=True)
+run({"mode": "markers", "line": {"width": -8}}, overwrite=True)
+run(line={"width": -8, "cmin": 0}, overwrite=True)
+run({"line_width": 8, "line.": {"dash": "dot"}}, overwrite=True)
+run({"line.": {"width": 8}, "line": {"dash": "dot"}}, overwrite=True)
+run({"marker.line-width": 8})
+run(line={"colorscale.": None, "width": 3}, overwrite=True)
+run(line={"width": 3, "width.": None})
+run(line={"width": 3, "colorscale": None})
+run({"line_width": 3, "line.width": None})
+run({".": 8})
+run({".": 8}, overwrite=True)
+run({"line-.width": 8})
+run({"line__width": 8})
+run({"line.colorbar": {"title-text.": "x"}}, overwrite=True)
+run({"line.colorbar": {".": 3}}, overwrite=True)
+`);
+  const line = "{'color': '#636efa', 'dash': 'solid'}";
+  assert.equal(out, [
+    "lines False True True",
+    `TypeError 'NoneType' object is not subscriptable | lines ${line}`,
+    `ValueError Invalid property specified for object of type plotly.graph_objs.Scatter3d: 'line_width' | lines ${line}`,
+    `ValueError Invalid property specified for object of type plotly.graph_objs.Scatter3d: 'line-width' | lines ${line}`,
+    `ValueError Invalid value of type 'builtins.int' received for the 'width' property of scatter3d.line | markers ${line}`,
+    `ValueError Invalid value of type 'builtins.int' received for the 'width' property of scatter3d.line | lines ${line}`,
+    "set lines {'dash': 'dot', 'width': 8}",
+    "set lines {'dash': 'dot'}",
+    `TypeError 'NoneType' object is not subscriptable | lines ${line}`,
+    "set lines {'width': 3}",
+    "set lines {'color': '#636efa', 'dash': 'solid', 'width': 3}",
+    "set lines {'color': '#636efa', 'dash': 'solid', 'width': 3}",
+    "set lines {'color': '#636efa', 'dash': 'solid', 'width': 3}",
+    `IndexError tuple index out of range | lines ${line}`,
+    `KeyError '.' | lines ${line}`,
+    `ValueError Invalid property specified for object of type plotly.graph_objs.scatter3d.Line: '_' | lines ${line}`,
+    `ValueError Invalid property specified for object of type plotly.graph_objs.scatter3d.Line: '_width' | lines ${line}`,
+    `ValueError Invalid property specified for object of type plotly.graph_objs.scatter3d.line.Colorbar: 'title_text' | lines ${line}`,
+    `KeyError '.' | lines ${line}`,
+    "",
+  ].join("\n"));
+});
+
+test("update_traces: coordinates are always set, and clearing the scene is refused (#10934 review)", () => {
+  // (plotly 7.1.0 emits x=[1, None] and [9007199254740992, 2]; it clears the scene, which Sagebrush's plotly
+  // always draws in, so Sagebrush refuses that rather than report success)
+  const out = py(`
+import json, plotly.express as px
+f = px.line_3d(x=[1, None], y=[3, 4], z=[5, 6]); f.update_traces({"x": [9, 10]}, x=[1, None])
+print(json.dumps(f._figure()["data"][0]["x"]))
+f = px.line_3d(x=[9007199254740993, 2], y=[3, 4], z=[5, 6]); f.update_traces(x=[9007199254740992, 2])
+print(json.dumps(f._figure()["data"][0]["x"]))
+for ow in (False, True):
+    f = px.line_3d(x=[1, 2], y=[3, 4], z=[5, 6])
+    try:
+        f.update_traces(scene=None, overwrite=ow)
+        print("set")
+    except NotImplementedError as e:
+        print(e)
+    print(f.data[0].scene, f.data[0].mode)
+`);
+  assert.equal(out, [
+    "[1, null]",
+    "[9007199254740992, 2]",
+    "update_traces: scatter3d.scene is not in Sagebrush's plotly",
+    "scene lines",
+    "update_traces: scatter3d.scene is not in Sagebrush's plotly",
+    "scene lines",
+    "",
+  ].join("\n"));
+});
