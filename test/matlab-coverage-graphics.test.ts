@@ -84,3 +84,24 @@ test("graphics, final review: peaks returns X and Y as given; colors match exact
   ].join("\n"))).map((l) => l.trim()).filter((l) => !l.startsWith("Figure with"));
   assert.deepEqual(out, ["2     1     1     3     2     3", "0", "{'--'}    {'o'}", "0   0   0   0", "3     7     3     7     3     7"], out.join("\n"));
 });
+
+test("graphics, train review: new lines take LineStyleOrder, an empty order is refused and keeps the old one, close deletes the legend, linked axes' automatic limits cover all their data, peaks's one input is checked (Codex train review on #12733)", () => {
+  const out = lines(run([
+    "figure; ax = gca; hold on; ax.LineStyleOrder = {'--o'}; h = plot(1:3); disp({h.LineStyle, h.Marker})",
+    "ax.ColorOrder = [1 0 0]; ax.LineStyleOrder = {'--o',':'}; h2 = plot(2:4); h3 = plot(3:5,'r-.'); disp({h2.LineStyle, h2.Marker, h3.LineStyle})",
+    "close all; figure; plot(1:3); ax = gca; ax.LineStyleOrder = {'--'}; try, ax.LineStyleOrder = {}; disp('accepted'), catch e, disp(e.message), end; disp(ax.LineStyleOrder)",
+    "f = figure; plot(1:3); lg = legend('series'); close(f); disp([isvalid(lg) isgraphics(lg)])",
+    "figure; a = subplot(1,2,1); plot(10:20,1:11); b = subplot(1,2,2); plot(30:40,1:11); linkaxes([a b],'x'); xlim(a,[0 100]); xlim(a,'auto'); disp([a.XLim b.XLim])",
+    "for v = {[2 4; 5 8], 1, 2.5, 0}, try, peaks(v{1}); disp('accepted'), catch e, disp(e.message), end, end",
+    "disp([size(peaks(2)) size(peaks([1;2;3]))])",
+  ].join("\n"))).map((l) => l.trim()).filter((l) => !l.startsWith("Figure with"));
+  const bad = "peaks: the input must be a vector or an integer scalar greater than 1.";
+  assert.deepEqual(out, [
+    "{'--'}    {'o'}", "{':'}    {'none'}    {'-.'}",
+    "Invalid LineStyleOrder value: specify at least one line style and/or marker, such as '-' or '--o'.", "{'--'}",
+    "0   0",
+    "10    40    10    40",
+    bad, bad, bad, bad,
+    "2     2     3     3",
+  ], out.join("\n"));
+});

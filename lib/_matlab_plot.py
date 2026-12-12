@@ -199,6 +199,11 @@ def _invalidate(o):
         t = getattr(o, name, None)
         if isinstance(t, GObj):
             t.valid = False
+    # (its legend and colorbar too: closing a figure deletes them with their axes, Codex train review on #12733)
+    for name in ("legend", "colorbar"):
+        t = getattr(o, name, None)
+        if isinstance(t, GObj) and t is not o:
+            _invalidate(t)
 
 
 def _harr(objs):
@@ -390,30 +395,41 @@ class Axes(GObj):
             self.color_index = int(_f(value)) - 1
             return
         if k == "LineStyleOrder":
-            # (validated before it is installed: a rejected order leaves the previous one)
-            specs = [_m._text(e) for e in value.a] if type(value) is _m.Cell else [e for e in value.a] if type(value) is _m.StrArr else [_m._text(value)]
-            styles = []
-            for t in specs:
-                c, ls, mk = _linespec(t) if t else (None, None, None)
-                if c is not None or not (ls or mk):
-                    raise _m._err("Invalid LineStyleOrder value '%s': each element must be a line style and/or marker, such as '--' or ':o'." % t)
-                styles.append((ls, mk))
+            # (validated before it is installed: a rejected order, an empty one included, leaves the previous one,
+            # Codex train review on #12733)
+            _line_styles(value)
             self.props[k] = value
             # (lines already drawn with automatic styles take the new ones as MATLAB cycles them: through the colors
             # first, then the next line style, by each line's series index; a line given a style keeps it)
-            ncol = max(1, _m._dims(self.props["ColorOrder"])[0]) if _m._numel(self.props["ColorOrder"]) >= 3 else len(COLOR_ORDER)
             for ln in self.children:
-                if isinstance(ln, Line) and (ln.auto_style or ln.auto_marker):
-                    # (the line style and the marker each follow the order unless set on the line itself, as their
-                    # separate modes do, Codex final round on #8833)
-                    ls, mk = styles[(ln.series // ncol) % len(styles)]
-                    if ln.auto_style:
-                        ln.props["LineStyle"] = _m.Char(ls or ("none" if mk else "-"))
-                    if ln.auto_marker:
-                        ln.props["Marker"] = _m.Char(mk or "none")
+                if isinstance(ln, Line):
+                    self.restyle(ln)
             self.touch()
             return
+        if k in ("XLimMode", "YLimMode", "ZLimMode"):
+            self.props[k] = value
+            # (automatic limits on a linked axes: the axes it is linked to go automatic too, and all take the limits
+            # of their data together, Codex train review on #12733)
+            if _m._istext(value) and _m._text(value) == "auto":
+                for b in _linked(self, k[:4]):
+                    b.props[k] = _m.Char("auto")
+                    b.touch()
+            return
         self.props[k] = value
+
+    def restyle(self, ln):
+        """a line drawn with an automatic style or marker: the LineStyleOrder entry for its series index (the styles
+        advance after the colors cycle); the line style and the marker each follow the order unless set on the line
+        itself, as their separate modes do, Codex final round on #8833"""
+        if not (ln.auto_style or ln.auto_marker):
+            return
+        styles = _line_styles(self.props["LineStyleOrder"])
+        ncol = max(1, _m._dims(self.props["ColorOrder"])[0]) if _m._numel(self.props["ColorOrder"]) >= 3 else len(COLOR_ORDER)
+        ls, mk = styles[(ln.series // ncol) % len(styles)]
+        if ln.auto_style:
+            ln.props["LineStyle"] = _m.Char(ls or ("none" if mk else "-"))
+        if ln.auto_marker:
+            ln.props["Marker"] = _m.Char(mk or "none")
 
     def figure_colormap(self):
         f = self.figure()
@@ -469,12 +485,14 @@ class Axes(GObj):
     def auto_limits(self, axis):
         """MATLAB's automatic limits: the data's range widened to tick marks
         (images, contours and surfaces: exactly their extent)"""
-        r = self.data_range(axis)
-        if r is None:
+        # (axes linked by linkaxes: the limits of all their data, the same on each, Codex train review on #12733)
+        group = [self] + _linked(self, axis.upper() + "Lim")
+        rs = [r for r in (a.data_range(axis) for a in group) if r is not None]
+        if not rs:
             return np.array([[0.0], [1.0]])
-        lo, hi = r
+        lo, hi = min(r[0] for r in rs), max(r[1] for r in rs)
         tight = any(isinstance(c, Image) or (isinstance(c, Contour) and not (isinstance(c, Surface) and self.is3d())) or (type(c) is Bar and (axis.lower() == "x") != (_m._text(c.props["Horizontal"]) == "on"))
-                    for c in self.children)
+                    for a in group for c in a.children)
         if lo == hi:
             lo, hi = lo - 1, hi + 1
         elif not tight:
@@ -493,6 +511,20 @@ class Axes(GObj):
         if lo == hi:
             lo, hi = lo - 1, hi + 1
         return np.array([[lo], [hi]])
+
+
+def _line_styles(value):
+    """a LineStyleOrder value's (line style, marker) pairs; each element a line style and/or a marker, at least one"""
+    specs = [_m._text(e) for e in value.a] if type(value) is _m.Cell else [e for e in value.a] if type(value) is _m.StrArr else [_m._text(value)]
+    if not specs:
+        raise _m._err("Invalid LineStyleOrder value: specify at least one line style and/or marker, such as '-' or '--o'.")
+    styles = []
+    for t in specs:
+        c, ls, mk = _linespec(t) if t else (None, None, None)
+        if c is not None or not (ls or mk):
+            raise _m._err("Invalid LineStyleOrder value '%s': each element must be a line style and/or marker, such as '--' or ':o'." % t)
+        styles.append((ls, mk))
+    return styles
 
 
 def _nice_limits(lo, hi, log=False, ticint=5):
@@ -1056,6 +1088,8 @@ def _line_args(ax, args, cls=Line):
             ln.series = ax.series_index
             ax.series_index += 1
             ln.auto_style = ln.auto_marker = not ls and not marker
+            # (a new line with no style or marker given takes its LineStyleOrder entry, Codex train review on #12733)
+            ax.restyle(ln)
             _apply(ln, props)
             lines.append(ln)
     return lines
@@ -2858,8 +2892,8 @@ def axis_(nargout, args):
                         ax.props[k + "Mode"] = _m.Char("manual")
                         _sync_links(ax, k)
             elif t in ("auto", "normal", "fill"):
-                ax.props["XLimMode"] = _m.Char("auto")
-                ax.props["YLimMode"] = _m.Char("auto")
+                ax.set_prop("XLimMode", _m.Char("auto"))
+                ax.set_prop("YLimMode", _m.Char("auto"))
                 ax.props["DataAspectRatioMode"] = _m.Char("auto")
             elif t == "off":
                 ax.props["Visible"] = _m.Char("off")
@@ -2884,7 +2918,7 @@ def _lim(prop):
         if not args:
             return ax.get_prop(prop)
         if _m._istext(args[0]):
-            ax.props[prop + "Mode"] = _m.Char(_m._text(args[0]))
+            ax.set_prop(prop + "Mode", _m.Char(_m._text(args[0])))
         else:
             ax.mset(prop, args[0])
         ax.touch()
@@ -5086,11 +5120,18 @@ def peaks_(nargout, args):
         except ValueError:
             raise _m._err("Arrays have incompatible sizes for this operation.", "MATLAB:sizeDimensionsMustMatch")
     else:
+        # (the one input: a vector, or an integer scalar greater than 1; a matrix or a smaller count is refused,
+        # Codex train review on #12733)
         if args and _m._numel(args[0]) > 1:
+            d = _m._dims(args[0])
+            if len(d) > 2 or min(d) != 1:
+                raise _m._err("peaks: the input must be a vector or an integer scalar greater than 1.")
             # (a vector: the grid over its values, [X,Y] = meshgrid(v))
             v = np.array(_vec(args[0]))
             n = len(v)
         else:
+            if args and (_m._numel(args[0]) != 1 or not (_f(args[0]) > 1 and _f(args[0]) == math.floor(_f(args[0])))):
+                raise _m._err("peaks: the input must be a vector or an integer scalar greater than 1.")
             n = int(_f(args[0])) if args else 49
             v = np.linspace(-3.0, 3.0, n) if n > 1 else np.array([-3.0])
         X = np.tile(v.reshape((1, -1)), (n, 1)).T.copy()
