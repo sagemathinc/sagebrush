@@ -1891,6 +1891,61 @@ def _roots_of(f_int, T=AlgebraicNumber):
     return out
 
 
+def _gaussian_parts(re, im):
+    """Split A + I*B into a common real factor and coprime parts."""
+    P = _sa().QQ["x"]
+    a, b = P(re), P(im)
+    g = a.gcd(b)
+    return g, a.quo_rem(g)[0], b.quo_rem(g)[0]
+
+
+def _polynomial_roots(re, ring, im):
+    """Roots of a promoted polynomial with Gaussian rational coefficients."""
+    from _sage_matrix import numeric_roots, _collect_roots, _norm_member
+    from _sage_real import _cc_mp
+    if not any(im):
+        if ring is QQbar:
+            return _sa().QQ["x"](re).roots(QQbar)
+        return numeric_roots(re, ring)
+    # Switch algorithms before the degree of the norm makes arithmetic
+    # with algebraic numbers expensive.
+    small = len(re) - 1 <= 8
+    if not small and ring is not QQbar:
+        return numeric_roots(re, ring, im)
+    g, a, b = _gaussian_parts(re, im)
+    out = g.roots(QQbar)
+    # Each root of the norm belongs to exactly one conjugate factor.
+    norm = a * a + b * b
+    if small:
+        minus_i = _gaussian(0, -1)
+        for r, e in norm.roots(QQbar):
+            if a(r) / b(r) == minus_i:
+                out.append((r, e))
+    else:
+        # Pick the embeddings numerically before constructing exact values.
+        parts = a.list(), b.list()
+        for f, e in _factor(_primitive(norm.list())):
+            rs, d = _separated_roots(f, 60)
+            for z in rs:
+                take = _norm_member(parts, *z, 10**d)
+                if take is None:
+                    raise ArithmeticError("could not separate conjugate factors")
+                if take:
+                    gen = _Gen(f, z, d)
+                    out.append((AlgebraicNumber(gen, [0, 1], gen.civ), e))
+    if ring is QQbar:
+        # A root may occur both in the gcd and in the coprime part.
+        counts = {}
+        for r, e in out:
+            counts[r] = counts.get(r, 0) + e
+        return sorted(counts.items(), key=lambda t: (not t[0]._is_real_gen(), t[0]))
+    roots = []
+    for r, e in out:
+        v = _cc_mp()(r)
+        roots.append((v._re, v._im, e))
+    return _collect_roots(roots, ring)
+
+
 def _embed_nf(c, root):
     """The element c(z) (c rational coefficients, constant first) for z the
     generator of the algebraic number `root`; its display interval is

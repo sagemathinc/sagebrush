@@ -3938,17 +3938,19 @@ def _cc_mp():
     return _CCMP
 
 
-def _cc_from_mp(v):
+def _cc_from_mp(v, allow_wide=False):
     """The element of CC with the value of v (a number of _cc_mp()): a
     ComplexNumber when each part is exactly a double (a zero, an infinity,
     NaN, a normal double, a subnormal one with no bits under 2^-1074), else
     NotImplementedError (a part past the doubles, which Sage's CC holds and
-    a ComplexNumber doesn't)."""
+    a ComplexNumber doesn't). With allow_wide keep those parts in MP."""
     import _sage_matrix
     fs = []
     for x in (v._re, v._im):
         f = float(x)
         if not (x._special or not x._m or (abs(f) < math.inf and f != 0 and x._cmpq(f) == 0)):
+            if allow_wide:
+                return _WideComplex(v._C, v._re, v._im)
             raise NotImplementedError("%s in CC, past the double range, is not available in sagebrush yet (CC holds doubles)" % (v,))
         fs.append(f)
     return _sage_matrix.ComplexNumber(*fs)
@@ -5311,6 +5313,26 @@ class ComplexNumberMP:
             (True, True, False)
         """
         return self._re.is_NaN() or self._im.is_NaN()
+
+
+class _WideComplex(ComplexNumberMP):
+    """An element of CC whose components need the MP exponent range."""
+    __slots__ = ()
+
+    def parent(self):
+        return _sa().CC
+
+    def real(self):
+        from _sage_lang import _rr_from_mp
+        return _rr_from_mp(self._re)
+
+    real_part = real
+
+    def imag(self):
+        from _sage_lang import _rr_from_mp
+        return _rr_from_mp(self._im)
+
+    imag_part = imag
 
 
 # (ComplexNumberMP._double's answer for self past the doubles against a

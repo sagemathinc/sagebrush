@@ -34,6 +34,11 @@
   "owner": "Sage kernel",
   "reason": "a complex value past the doubles: CC's numbers are doubles in Sagebrush, so it is refused rather than given as NaN (an unsupported case, not a cap)"
  },
+ "lib/_sage_expr.py :: Expression.roots :: raise NotImplementedError(\"roots with non-Gaussian algebraic coefficients\") #0": {
+  "class": "coverage",
+  "owner": "symbolic engine",
+  "reason": "The polynomial norm method requires rational real and imaginary parts for each coefficient."
+ },
  "lib/_sage_expr.py :: _Latex.__call__ :: if _latex_frames and _latex_frames[-1][0] == _display_budget._depth[0]: #0": {
   "class": "none",
   "owner": "visualization/display",

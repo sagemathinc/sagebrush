@@ -1054,6 +1054,28 @@ class PolynomialInexact:
             cs = [c / (i + 1) for i, c in enumerate(self._c)]
         return PolynomialInexact(self._ring, [F(0)] + cs if cs else [])
 
+    def roots(self, ring=None, multiplicities=True):
+        """Roots in RR or CC, using the stored coefficients exactly.
+
+        EXAMPLES::
+
+            sage: t = polygen(RR)
+            sage: ((t - 1)^2 * (t + 2)).roots()
+            [(-2.00000000000000, 1), (1.00000000000000, 2)]
+            sage: (t^2 + 1).roots(CC, multiplicities=False)
+            [-1.00000000000000*I, 1.00000000000000*I]
+        """
+        sa = _sa()
+        base = self.base_ring()
+        R = base if ring is None else ring
+        if (base is not sa.RR and base is not sa.CC) or (R is not sa.RR and R is not sa.CC):
+            raise NotImplementedError("roots of inexact polynomials are available only over RR and CC")
+        from _sage_matrix import numeric_roots
+        re = [c.real().exact_rational() for c in self._c]
+        im = [c.imag().exact_rational() for c in self._c] if base is sa.CC else []
+        out = numeric_roots(re, R, im)
+        return out if multiplicities else [r for r, _ in out]
+
     def change_ring(self, R):
         """The polynomial over R, coefficient by coefficient.
 

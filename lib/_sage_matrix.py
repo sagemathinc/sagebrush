@@ -5624,6 +5624,10 @@ class ComplexField_:
             ...
             NotImplementedError: CC('1e-400j'): complex numbers beyond the range of doubles are not available in sagebrush yet
         """
+        if im is None and type(re).__name__ == "_WideComplex":
+            from _sage_real import _WideComplex
+            if type(re) is _WideComplex:
+                return re
         one = im is None
         if one:
             im = 0
@@ -5713,31 +5717,170 @@ def _numeric_field_kind(ring):
     return None
 
 
-def numeric_roots(coeffs, ring):
-    """The roots of a polynomial with rational coefficients (constant first)
-    in RR or CC, as Sage lists them: [(root, multiplicity)].
+def numeric_roots(coeffs, ring, imaginary=()):
+    """The roots in RR or CC, as Sage lists them: [(root, multiplicity)].
+    Coefficients are rational, constant first, with optional imaginary parts.
 
     EXAMPLES::
 
         sage: from _sage_matrix import numeric_roots  # sagebrush only
         sage: numeric_roots([1, 0, 1], CC)  # sagebrush only
         [(-1.00000000000000*I, 1), (1.00000000000000*I, 1)]
+
+    A known difference by the correctness rule (audit B1540): Sage 10.10
+    rounds a tiny constant of a monic binomial to zero, so its root of
+    x - 2^-125 is 0; the exact root is kept here::
+
+        sage: x = polygen(QQ); (x - QQ(1)/2^125).roots(ring=RR)  # sagebrush only
+        [(2.35098870164458e-38, 1)]
     """
-    import math
-    den = 1
-    for c in coeffs:
-        den = den * _F(c).denominator // math.gcd(den, _F(c).denominator)
-    f = [int(_F(c) * den) for c in coeffs]
-    from _sagebrush_lib import nf
-    # 25 digits, so that float() rounds the exact root correctly
-    rts = nf.complex_roots(f, 25)
-    RN = _sa().RealNumber
-    if ring is CC:
-        # Sage's order: the real roots, then the others (by real, imaginary part)
-        return [(ComplexNumber(complex(float(re), float(im))), m) for re, im, m in rts]
-    out = [(RN(float(re)), m) for re, im, m in rts if im == "0"]
-    out.sort(key=lambda t: float(t[0]))
+    from _sage_lang import _rr_mp
+    R = _rr_mp()
+    # Convert the coefficients to 53 bits first. Rounding can split an
+    # exact multiple root, or make distinct roots coincide.
+    re = [R(c)._q() for c in coeffs]
+    im = [R(c)._q() for c in imaginary]
+    if any(im):
+        from _sage_qqbar import _gaussian_parts
+        common, a, b = _gaussian_parts(re, im)
+        roots = _real_factors(common.list(), ring)
+        if ring is CC:
+            roots += _real_factors((a * a + b * b).list(), ring, (a.list(), b.list()))
+    else:
+        # (no numerical zero test: Sage 10.10 rounds a tiny constant term of
+        # a monic binomial to zero, so x - 2^-130 has the root 0 there and
+        # x^2 - 2^-2200 a double zero; the exact roots are kept here, a
+        # known difference by the correctness rule)
+        roots = _real_factors(re, ring)
+    return _collect_roots(roots, ring)
+
+
+def _collect_roots(roots, ring):
+    """Sort and merge in the target precision, before exporting to RR or CC."""
+    from _sage_lang import _rr_from_mp
+    from _sage_real import _cc_mp, _cc_from_mp, ComplexNumberMP
+    roots.sort(key=lambda t: (bool(t[1]), t[0], t[1]))
+    out = []
+    last = None
+    for x, y, e in roots:
+        if last == (x, y):
+            out[-1] = (out[-1][0], out[-1][1] + e)
+            continue
+        last = (x, y)
+        if ring is CC:
+            v = _cc_from_mp(ComplexNumberMP(_cc_mp(), x, y), allow_wide=True)
+        else:
+            v = _rr_from_mp(x)
+        out.append((v, e))
     return out
+
+
+def _real_factors(coeffs, ring, parts=None):
+    """Linear factors are exact. Isolate the rest numerically, once per factor."""
+    from _sage_lang import _rr_mp
+    from _sagebrush_lib import poly
+    R = _rr_mp()
+    k = 0
+    while k < len(coeffs) and not coeffs[k]:
+        k += 1
+    if k == len(coeffs):
+        raise ValueError("every value is a root of 0")
+    out = [(R(0), R(0), k)] if k else []
+    if len(coeffs) == k + 1:
+        return out
+    _, f = poly.qclear(coeffs[k:])
+    for g, e in ([(f, 1)] if len(f) == 2 else poly.factor(f)[1]):
+        if len(g) == 2:
+            out.append((R(_F(-g[0], g[1])), R(0), e))
+        else:
+            out.extend((x, y, e) for x, y in _factor_roots(g, ring, parts))
+    return out
+
+
+def _root_part(q, scale, bits, shift):
+    """Round a decimal component only if its error interval rounds alike."""
+    from _sage_real import _round_q, _round_int, RealNumberMP
+    from _sage_lang import _rr_mp
+    n, d = q.numerator, q.denominator
+    # One decimal ulp, plus the fixed-point isolation and truncation
+    # error (complex_roots uses coefficient bits + 40 guard bits).
+    err = 10 * abs(n) + (d >> bits) + 1
+    # Sage 10.10's numerical roots round as 64-bit significands
+    # converted to 53 bits (try sqrt(1 + 3/2^52) as a polynomial root).
+    # Certify the intermediate rounding too. Exact rationals bypass it.
+    lo = _round_q(n * scale - err, d * scale, 64, shift=shift)
+    hi = _round_q(n * scale + err, d * scale, 64, shift=shift)
+    if lo == hi:
+        return RealNumberMP(_rr_mp(), *_round_int(lo[0], lo[1], 53))
+    return None
+
+
+def _factor_roots(g, ring, parts):
+    """Round the roots of one irreducible nonlinear factor, refining as needed."""
+    from _sage_lang import _rr_mp
+    from _sage_qqbar import _rational_sqrt
+    from _sagebrush_lib import nf
+    R = _rr_mp()
+    shift = 0
+    if not any(g[1:-1]) and not parts:
+        # Balance a binomial before the solver chooses its starting
+        # values. Undo the power of two exactly in the final rounding.
+        n = len(g) - 1
+        shift = (abs(g[0]).bit_length() - abs(g[-1]).bit_length()) // n
+        q = _F(g[0] << max(0, -n * shift), g[-1] << max(0, n * shift))
+        g = [q.numerator] + g[1:-1] + [q.denominator]
+    bits = max(abs(c).bit_length() for c in g)
+    digits = 25
+    while True:
+        rs = [(_F(x), _F(y)) for x, y, _ in nf.complex_roots(g, digits)
+              if ring is CC or y == "0"]
+        scale = 10**digits
+        out = []
+        for x, y in rs:
+            if parts:
+                take = _norm_member(parts, x, y, scale)
+                if take is None:
+                    break
+                if not take:
+                    continue
+            re = _root_part(x, scale, bits, shift)
+            im = _root_part(y, scale, bits, shift) if y else R(0)
+            if y and len(g) == 3:
+                # A rational coordinate can be exactly on a midpoint.
+                c, b, a = g
+                re = R(_F(-b, 2 * a))
+                s = _rational_sqrt(_F(4 * a * c - b * b, 4 * a * a))
+                if s is not None:
+                    im = R((s if y > 0 else -s) * _F(2)**shift)
+            elif re is None and y and not any(g[1::2]):
+                # Reflection across the imaginary axis preserves an even
+                # factor. A unique root near its reflection is on the axis.
+                tol = 40 * max(1, abs(y)) / _F(scale)
+                if abs(x) < tol and sum(abs(u) < 2 * tol and abs(v - y) < tol for u, v in rs) == 1:
+                    re = R(0)
+            if re is None or im is None:
+                break
+            out.append((re, im))
+        else:
+            return out
+        digits *= 2
+
+
+def _norm_member(parts, x, y, scale):
+    """Which of A + I*B and A - I*B vanishes? Exclude one by Horner's
+    rule with an error bound, requesting more digits if inconclusive."""
+    a, b = parts
+    delta = 20 * max(1, abs(x), abs(y)) / _F(scale)
+    radius = abs(x) + abs(y) + delta
+    for sign in (1, -1):
+        re = im = err = _F(0)
+        for j in reversed(range(max(len(a), len(b)))):
+            err = err * radius + (abs(re) + abs(im)) * delta
+            re, im = (re * x - im * y + (a[j] if j < len(a) else 0),
+                      re * y + im * x + (sign * b[j] if j < len(b) else 0))
+        if abs(re) + abs(im) > err:
+            return sign < 0
+    return None
 
 
 _matrix_constructors()
