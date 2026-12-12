@@ -1254,6 +1254,12 @@ class _Artist:
 
     def set_text(self, s):
         self._prim.string = str(s)
+        # (a blank text hidden for being blank (a pie's) drawn once it has some, as matplotlib's)
+        if self._prim.string and self._prim.options.pop("_hidden_blank", False):
+            self._prim.options["hidden"] = False
+
+    def get_text(self):
+        return self._prim.string
 
     def set_position(self, xy):
         self._prim.x, self._prim.y = float(xy[0]), float(xy[1])
@@ -1269,9 +1275,53 @@ class _Artist:
 
     def set_visible(self, b):
         self._prim.options["hidden"] = not b
+        self._prim.options.pop("_hidden_blank", None)  # (its visibility set: kept, whatever text it gets)
 
     def __repr__(self):
         return "<matplotlib.%s object at 0x%x>" % (self._kind, id(self) & 0xffffffffffff)
+
+
+from matplotlib.patches import Wedge as _Wedge  # noqa: E402
+
+
+class _PieWedge(_Artist, _Wedge):
+    """a wedge of Axes.pie: matplotlib.patches.Wedge's center, r, theta1 and theta2, and its label"""
+
+    def get_label(self):
+        return self._label
+
+    def set_label(self, s):
+        # (the legend's entry too, as matplotlib's; an empty label none)
+        self._label = s
+        self._prim.options["label"] = str(s) if s is not None and str(s) != "" else None
+
+
+def _arc_points(eta1, eta2, per=8):
+    """the unit arc matplotlib 3.11's Path.arc makes from eta1 to eta2 (radians, as it gets them): its n cubic
+    Bezier segments, 2**ceil(sweep / (pi/2)), their control points from the tangents, as it computes them (a huge
+    angle's rounding too), each sampled at per points"""
+    import numpy as np
+    halfpi = np.pi * 0.5
+    d = eta2 - eta1
+    if not math.isfinite(d):
+        return [(math.cos(eta1), math.sin(eta1))] if math.isfinite(eta1) else []
+    n = int(2 ** np.ceil(d / halfpi))
+    n = max(n, 1)
+    deta = d / n
+    t = np.tan(0.5 * deta)
+    alpha = np.sin(deta) * (np.sqrt(4.0 + 3.0 * t * t) - 1) / 3.0
+    steps = np.linspace(eta1, eta2, n + 1, True)
+    c, s_ = np.cos(steps), np.sin(steps)
+    out = [(float(c[0]), float(s_[0]))]
+    for k in builtin_range(n):
+        x0, y0, x3, y3 = c[k], s_[k], c[k + 1], s_[k + 1]
+        x1, y1 = x0 - alpha * s_[k], y0 + alpha * c[k]
+        x2, y2 = x3 + alpha * s_[k + 1], y3 - alpha * c[k + 1]
+        for j in builtin_range(1, per + 1):
+            u = j / per
+            a, b, cc, dd = (1 - u) ** 3, 3 * u * (1 - u) ** 2, 3 * u * u * (1 - u), u ** 3
+            out.append((float(a * x0 + b * x1 + cc * x2 + dd * x3), float(a * y0 + b * y1 + cc * y2 + dd * y3)))
+    return out
 
 
 def _eb_item(v):
@@ -3436,25 +3486,112 @@ class Axes:
             vertical_alignment=kw.get("verticalalignment", kw.get("va", "baseline")))), "text.Text")
 
     def pie(self, x, labels=None, colors=None, autopct=None, startangle=0, **kw):
-        vals = [float(v) for v in _list(x)]
-        total = sum(vals)
-        a = math.radians(startangle)
-        for i, v in enumerate(vals):
-            b = a + 2 * math.pi * v / total
-            n = max(2, int(60 * (b - a) / math.pi))
-            pts = [(0.0, 0.0)] + [(math.cos(a + (b - a) * k / n), math.sin(a + (b - a) * k / n)) for k in builtin_range(n + 1)]
-            c = to_color(colors[i]) if colors else self._color(None, True)
-            self._add(Polygon([q[0] for q in pts], [q[1] for q in pts], color=c,
-                              label=labels[i] if labels else None, edgecolor="#ffffff", wedge=True))
-            mid = (a + b) / 2
-            if labels:
-                self._add(Text(labels[i], 1.15 * math.cos(mid), 1.15 * math.sin(mid), fontsize=11, no_bbox=True))
-            if autopct:
-                s = autopct % (100 * v / total) if isinstance(autopct, str) else autopct(100 * v / total)
-                self._add(Text(s, 0.6 * math.cos(mid), 0.6 * math.sin(mid), fontsize=10, color="#ffffff", no_bbox=True))
-            a = b
+        """A pie of the wedge sizes x, as matplotlib 3.11 draws it: each wedge's fraction of their sum (normalize),
+        or the sizes themselves (normalize=False, their sum at most 1: a partial pie), laid from startangle
+        counterclockwise (or clockwise), a wedge moved out by its explode along its middle, its label at
+        labeldistance and its autopct text at pctdistance (in radii) from its own center; a PieContainer back."""
+        import numpy as np
+        # (matplotlib's keyword-only options, read from the keywords)
+        explode, pctdistance = kw.get("explode"), kw.get("pctdistance", 0.6)
+        labeldistance, radius = kw.get("labeldistance", 1.1), kw.get("radius", 1)
+        counterclock, center, normalize = kw.get("counterclock", True), kw.get("center", (0, 0)), kw.get("normalize", True)
+        # (as matplotlib 3.11's, its arithmetic in the array's own type: float32 sizes summed and divided as float32,
+        # integers kept; checked for sign, finiteness and a zero sum, normalized or not)
+        big = None
+        try:
+            X = np.asarray(x)
+        except NotImplementedError:
+            # (integers past 2**53, which this numpy can't hold in int64: kept as Python's (an object array), their
+            # fractions as NumPy's int64 x / x.sum(): each and the exact sum as floats, divided)
+            big = [int(v) for v in (x.tolist() if hasattr(x, "tolist") else x)]
+            X = np.array([float(v) for v in big])
+        if X.dtype.kind not in "biuf":
+            X = np.asarray(_list(x) if not hasattr(x, "shape") else x, dtype=float)
+        if X.ndim > 1:
+            raise ValueError("x must be 1D")
+        if np.any(X < 0):
+            raise ValueError("Wedge sizes 'x' must be non negative values")
+        if not np.all(np.isfinite(X)):
+            raise ValueError("Wedge sizes must be finite numbers")
+        sx = X.sum() if big is None else sum(big)
+        if sx == 0:
+            raise ValueError("All wedge sizes are zero")
+        if normalize:
+            with np.errstate(all="ignore"):
+                fracs = X / sx if big is None else np.array([float(v) / float(sx) for v in big])
+        elif sx > 1:
+            raise ValueError("Cannot plot an unnormalized pie with sum(x) > 1")
+        else:
+            fracs = X
+        n = len(X)
+        labels = list(labels) if labels is not None else [""] * n
+        explode = list(explode) if explode is not None else [0] * n
+        if len(labels) != n:
+            raise ValueError("'labels' must be of length 'x', not %d" % len(labels))
+        if len(explode) != n:
+            raise ValueError("'explode' must be of length 'x', not %d" % len(explode))
+        import numbers
+        for name, v in (("radius", radius), ("startangle", startangle)):
+            if not isinstance(v, numbers.Real):
+                raise TypeError("%r must be an instance of numbers.Real, not a %s" % (name, type(v).__name__))
+        if radius <= 0:
+            raise ValueError("'radius' must be a positive number, not %s" % (radius,))
+        x_c, y_c = float(center[0]), float(center[1])
+        wedges, label_texts, pct_texts = [], [], []
+        radius = float(radius)
+        # (in turns, as matplotlib's: theta1 = startangle / 360, each wedge from theta1 to theta1 +- its fraction, in
+        # the fractions' own type)
+        theta1 = startangle / 360
+        for i, (frac, label, expl) in enumerate(zip(fracs, labels, explode)):
+            theta2 = (theta1 + frac) if counterclock else (theta1 - frac)
+            thetam = 2 * np.pi * 0.5 * (theta1 + theta2)
+            cx, cy = x_c + float(expl) * math.cos(thetam), y_c + float(expl) * math.sin(thetam)
+            d1, d2 = float(360. * min(theta1, theta2)), float(360. * max(theta1, theta2))
+            # (the arc as matplotlib 3.11's Wedge and Path.arc draw it: a whole turn (to 1e-12) the full circle; else
+            # from d1 to d2 less its whole turns (a whole number of them, to 1e-12, one turn); its angles in radians
+            # as they are, so a huge angle's arc collapses to a point as matplotlib's does)
+            t1, t2 = (0.0, 360.0) if abs((d2 - d1) - 360) <= 1e-12 else (d1, d2)
+            n_turns = (t2 - t1) / 360
+            nearest = float(np.rint(n_turns))
+            e2 = t1 + 360 if (nearest != 0 and abs(n_turns - nearest) <= 1e-12) else t2 - 360 * math.floor(n_turns)
+            r1, r2 = (float(v) for v in np.deg2rad([t1, e2]))
+            pts = [(cx, cy)] + [(cx + radius * u, cy + radius * v) for u, v in _arc_points(r1, r2)]
+            c = to_color(colors[i % len(colors)]) if colors else self._color(None, True)
+            prim = self._add(Polygon([q[0] for q in pts], [q[1] for q in pts], color=c,
+                                     label=label if label != "" else None, edgecolor="#ffffff", wedge=True))
+            w = _PieWedge(prim, "patches.Wedge")
+            w.theta1, w.theta2, w.center, w.r, w._label = d1, d2, (cx, cy), radius, label
+            thetam = 2 * math.pi * 0.5 * (d1 + d2) / 360  # (where the texts go, from the wedge's angles, as pie_label)
+            wedges.append(w)
+            if labeldistance is not None:
+                xt = cx + labeldistance * radius * math.cos(thetam)
+                yt = cy + labeldistance * radius * math.sin(thetam)
+                label_texts.append(_pie_text(self.text(xt, yt, str(label), ha="left" if xt > 0 else "right", va="center",
+                                                       size=_size_px(rcParams.get("xtick.labelsize", "medium"), 10) / PT)))
+            if autopct is not None:
+                xt = cx + pctdistance * radius * math.cos(thetam)
+                yt = cy + pctdistance * radius * math.sin(thetam)
+                if isinstance(autopct, str):
+                    # (a format string with no conversion is its own text, as matplotlib shows it)
+                    txt = autopct % (100. * frac) if "%" in autopct else autopct
+                elif callable(autopct):
+                    txt = autopct(100. * frac)
+                else:
+                    raise TypeError("autopct must be callable or a format string")
+                pct_texts.append(_pie_text(self.text(xt, yt, "" if txt is None else str(txt), color="#ffffff",
+                                                     ha="center", va="center")))
+            theta1 = theta2
         self._opts.pop("_axis_off", None)
-        self._opts.update({"aspect_ratio": 1, "axes": False, "xmin": -1.3, "xmax": 1.3, "ymin": -1.3, "ymax": 1.3, "xinvert": False, "yinvert": False})
+        # (the limits 1.25 either side of the center, as matplotlib's)
+        self._opts.update({"aspect_ratio": 1, "axes": False, "xmin": -1.25 + x_c, "xmax": 1.25 + x_c, "ymin": -1.25 + y_c,
+                           "ymax": 1.25 + y_c, "xinvert": False, "yinvert": False})
+        from matplotlib.container import PieContainer
+        values = X
+        if big is not None:
+            values = np.empty(len(big), dtype=object)
+            for k, v in enumerate(big):
+                values[k] = v
+        return PieContainer(wedges, label_texts, pct_texts, values, normalize, autopct is not None)
 
     def imshow(self, X, cmap=None, norm=None, aspect=None, interpolation=None, alpha=None, vmin=None, vmax=None,
                origin=None, extent=None, **kw):
@@ -6421,6 +6558,16 @@ class _ExtendTips(_Primitive):
 
     def describe(self):
         return "colorbar extensions"
+
+
+def _pie_text(t):
+    """a pie's text artist: an empty one not drawn, as matplotlib draws no text for '' (drawn once set_text gives it
+    some)"""
+    if t._prim.string == "":
+        t._prim.options["hidden"] = True
+        t._prim.options["_hidden_blank"] = True
+    return t
+
 
 
 class Colorbar:
