@@ -951,6 +951,8 @@ if (part("1")) {
   const mk = await cgate("marker", ck2.k);
   ok(mk.ok, `...so the marker commits as the first write after the restore (${JSON.stringify(mk)})`);
   ok((await cgate("recover")).ok, "(recover)");
+  // (the pin again: entering recovery probed the real chain)
+  await seam({ probe, bucket: "reset" });
   await recoverAll();
   ok((await cgate("resume")).ok, "(resumed)");
   await seam({ probe: { ok: true, R: probe.R } });
@@ -1170,6 +1172,8 @@ if (part("1")) {
     await cgate("probe");
     dense = await chainWindow();
   }
+  // (the pin again: the window was made by real probes, the last of which set the rate)
+  await seam({ probe, bucket: "reset" });
   console.log("D3 dense window", JSON.stringify(dense));
   ok(dense.count === 1000 && dense.max - dense.min + 1 === 1000 && dense.markers === 0, `D3 r2: a dense window first: 1,000 retained, contiguous, ordinary chain rows (${JSON.stringify(dense)})`);
   const d3Above = await d3Measure("above");
@@ -1497,7 +1501,7 @@ if (part("2")) {
     const { tmpdir } = await import("node:os");
     const runRunner = (env) => {
       const dir = mkdtempSync(join(tmpdir(), "rec-runner-"));
-      const r = spawnSync(process.execPath, [join(here, "vm-content-runs.mjs"), "recovery", "300"], { env: { ...process.env, CONTENT_RUN_DIR: dir, ...env }, encoding: "utf8", timeout: 600_000 });
+      const r = spawnSync(process.execPath, [join(here, "vm-content-runs.mjs"), "recovery", "300"], { env: { ...process.env, CONTENT_RUN_DIR: dir, CONTENT_RUN_PROBE_PIN: "29", ...env }, encoding: "utf8", timeout: 600_000 });
       let rep = null;
       try { rep = JSON.parse(rf(join(dir, "report-recovery.json"), "utf8")); } catch {}
       return { status: r.status, rep, tail: `${r.stdout ?? ""}${r.stderr ?? ""}`.slice(-1500) };
