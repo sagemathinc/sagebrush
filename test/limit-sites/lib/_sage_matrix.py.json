@@ -1,4 +1,9 @@
 {
+ "lib/_sage_matrix.py ::  :: _QQ_MODN_DENSE_MAX = 94906266 #0": {
+  "class": "none",
+  "owner": "rings and coercion",
+  "reason": "Sage's own boundary (its dense modn matrices' modulus limit): below it a dense rational matrix into GF(p) is over Zmod(p) in Sage; a reproduction of Sage's behavior, not a Sagebrush cap"
+ },
  "lib/_sage_matrix.py :: ComplexNumber :: NotImplementedError: -1.72184794563858e361*I in CC, past the double range, is not available in sagebrush yet (CC holds doubles) #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -187,6 +192,11 @@
   "class": "none",
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "Sage's TypeError for a sum, difference or product of matrices and vectors of incompatible shapes (Sage's parent wording); it was zipped or truncated, a wrong answer; refuses nothing Sage computes"
+ },
+ "lib/_sage_matrix.py :: Matrix.change_ring :: if n < _QQ_MODN_DENSE_MAX and not getattr(self, \"_sparse\", False): #0": {
+  "class": "none",
+  "owner": "rings and coercion",
+  "reason": "Sage's own boundary (its dense modn matrices' modulus limit): below it a dense rational matrix into GF(p) is over Zmod(p) in Sage; a reproduction of Sage's behavior, not a Sagebrush cap"
  },
  "lib/_sage_matrix.py :: Matrix.eigenmatrix_right :: NotImplementedError: generalized eigenvector decomposition is implemented for RDF and CDF, but not for Rational Field #0": {
   "class": "none",

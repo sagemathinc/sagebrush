@@ -1661,8 +1661,9 @@ class RealNumberMP:
             sage: RealField(20)(1/3).exact_rational()
             699051/2097152
         """
-        from _sage_poly import _norm
-        return _norm(self._q())
+        # (in QQ also when integral: RR(1).exact_rational() is 1 in the Rational Field, as Sage's)
+        f = self._q()
+        return _sa().Rational._from_coprime_ints(f.numerator, f.denominator)
 
     def is_zero(self):
         """Whether 0.
@@ -2192,6 +2193,10 @@ class RealNumberMP:
         number; infinities by their sign (a finite number, however large,
         is below +infinity: no float conversion)."""
         o = _rr_big_mp(o) or o
+        if isinstance(o, _F) and not isinstance(o, float) and o.denominator != 1:
+            # (a rational: into this field, rounded, as Sage's coercion compares them: RealField(100)(1)/3 ==
+            # QQ(1)/3 is True, the order of the operands no matter)
+            o = self._R(o)
         if isinstance(o, RealNumberMP):
             if o._special or self._special:
                 return _cmp_special(self._special, o._special)

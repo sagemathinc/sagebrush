@@ -19,6 +19,21 @@
   "owner": "ideals/varieties",
   "row": "inv-12"
  },
+ "lib/_sage_mpoly.py :: MPolynomial.__eq__ :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "rings and coercion",
+  "reason": "== of two modular polynomial rings with no common ring: unequal, as Sage's comparison; a fallback of equality, not a refusal"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial._over_mod :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "an undecided coercion is taken as none, so the pair is refused below; refuses nothing itself"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial._over_mod :: raise NotImplementedError(\"arithmetic of %s with %s is not supported yet\" % (R, oring)) #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials",
+  "reason": "arithmetic of polynomials over two modular rings neither coercing into the other (Sage's common quotient ring is not modelled) or with variables outside this ring"
+ },
  "lib/_sage_mpoly.py :: MPolynomial.squarefree_decomposition :: raise NotImplementedError(\"squarefree decomposition requires ZZ, QQ or GF(p)\") #0": {
   "class": "coverage",
   "owner": "multivariate polynomials"
@@ -107,6 +122,11 @@
   "class": "2",
   "owner": "multivariate polynomials",
   "row": "inv-11"
+ },
+ "lib/_sage_mpoly.py :: _mod_base :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials",
+  "reason": "an undecided coercion keeps the conversion path; refuses nothing itself"
  },
  "lib/_sage_mpoly.py :: _prime_gcd_lcm :: if \"too large to pack\" not in str(e): #0": {
   "class": "none",

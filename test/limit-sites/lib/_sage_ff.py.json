@@ -49,6 +49,11 @@
   "owner": "finite fields + configuration",
   "reason": "monics(max_degree=...) is Sage's argument: the caller's degree bound for the enumeration, not a size or work limit"
  },
+ "lib/_sage_ff.py :: Polynomial_ff.__eq__ :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "rings and coercion",
+  "reason": "== of two modular polynomial rings with no common ring: unequal, as Sage's comparison; a fallback of equality, not a refusal"
+ },
  "lib/_sage_ff.py :: Polynomial_ff._need_field :: raise NotImplementedError(\"%s over %r, which is not a field\" % (what, B)) #0": {
   "class": "none",
   "owner": "finite fields + configuration",
@@ -73,6 +78,11 @@
   "class": "none",
   "owner": "finite fields + configuration"
  },
+ "lib/_sage_ff.py :: _coerces_quietly :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage finite rings",
+  "reason": "an undecided coercion between two rings is taken as none (the pair keeps Sage's TypeError); refuses nothing itself"
+ },
  "lib/_sage_ff.py :: _ff_bounded :: return lambda: NotImplementedError(\"%s of elements of %r and %r is not supported yet (subfields are computed here only in fields of at most %s elements%s)\" % (what, A, B, _ffsub().embed_max_text(), _ffsub().work_clause())) #0": {
   "class": "3",
   "owner": "finite fields + configuration"
@@ -85,5 +95,15 @@
  "lib/_sage_ff.py :: _ff_subfields :: refuse = lambda: NotImplementedError(\"subfields of %r are not supported yet (computed here only for fields of at most %s elements%s)\" % (self, S.embed_max_text(), S.work_clause())) #0": {
   "class": "3",
   "owner": "finite fields + configuration"
+ },
+ "lib/_sage_ff.py :: _refuse_mod_scalar :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage finite rings",
+  "reason": "an undecided coercion between two modular rings keeps the conversion it had; refuses nothing itself"
+ },
+ "lib/_sage_ff.py :: _refuse_mod_scalar :: raise NotImplementedError(\"arithmetic of an element of %s with a polynomial over %s is not supported yet\" % (S, B)) #0": {
+  "class": "coverage",
+  "owner": "Sage finite rings",
+  "reason": "arithmetic of a modular element with a polynomial over a modular ring it does not coerce into (Sage computes over a common quotient ring, not modelled); the conversion lifted it, a wrong result"
  }
 }
