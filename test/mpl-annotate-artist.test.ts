@@ -188,3 +188,23 @@ start = float(re.search(r'<path d="M([0-9.]+) [0-9.]+Q', s).group(1))
 print(round(right * .72, 1), 1.5 <= (start - right) * .72 <= 3.0)`]);
   assert.equal(out, "109.8 True\n");
 });
+
+test("a boxed label turned at 45 and 30 degrees: its arrow starts at the turned box (its four corners), not at the turned text's upright extent", () => {
+  // (Matplotlib 3.11.1, item 7's input at 45 degrees: the shaft starts 2.53 pt along it from the box, at (106.17,
+  // 154.75) pt; clipped by the turned text's axis-aligned extent it started 26.6 pt away)
+  const out = run(["-c", fig + `import math
+for rot in (45, 30):
+    f = plt.figure(figsize=(4, 4), dpi=100)
+    ax = f.add_axes([.125, .125, .75, .75])
+    ax.annotate("Sales growth", (.5, .1), xytext=(.3, .5), xycoords="axes fraction", ha="center", va="center", rotation=rot, bbox=dict(facecolor="red"), arrowprops=dict(arrowstyle="->"))
+    s = f._svg(background=False)
+    r = re.search(r'<rect x="([0-9.]+)" y="([0-9.]+)" width="([0-9.]+)" height="([0-9.]+)"[^>]*transform="rotate\\((-?[0-9.]+) ([0-9.]+) ([0-9.]+)\\)"', s)
+    x, y, w, h, a, cx, cy = map(float, r.groups())
+    sx, sy = map(float, re.search(r'<path d="M([0-9.]+) ([0-9.]+)Q', s).groups())
+    t = math.radians(a)
+    dx, dy = sx - cx, sy - cy
+    ux, uy = cx + math.cos(t) * dx + math.sin(t) * dy, cy - math.sin(t) * dx + math.cos(t) * dy
+    gap = math.hypot(max(x - ux, 0, ux - x - w), max(y - uy, 0, uy - y - h)) * .72
+    print(rot, 1.0 <= gap <= 4.0)`]);
+  assert.equal(out, "45 True\n30 True\n");
+});

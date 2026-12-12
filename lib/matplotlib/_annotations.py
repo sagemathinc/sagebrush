@@ -274,10 +274,9 @@ def annotation_svg(t, P, p):
             cid, _fmt(P.left), _fmt(P.top), _fmt(P.w), _fmt(P.h), cid)] + out + ["</g>"]
     a = o.get("arrow")
     if a:
-        # (the arrow clipped by the box as turned with the text, about the turned text's extent, not the upright
-        # rectangle drawn under the turn)
-        clip = (x0 - b["pad"], y0 - b["pad"], x1 + b["pad"], y1 + b["pad"]) if b else None
-        arrow = _arrow_svg(a, P, (x0, y0, x1, y1), clip, t.string)
+        # (the arrow clipped by the box as drawn: the upright rectangle turned about the anchor, its four corners,
+        # as matplotlib clips it by the bbox patch)
+        arrow = _arrow_svg(a, P, (x0, y0, x1, y1), _box_clip(rect, rot, p), t.string)
         if arrow:
             out.insert(0, arrow)
         # (what a tight export measures of it, as matplotlib's Annotation.get_tightbbox: its text's box (the point,
@@ -293,6 +292,14 @@ def annotation_svg(t, P, p):
         ok = all(math.isfinite(v) for v in box) and box[2] > box[0] and box[3] > box[1]
         out = ['<g data-tight="%s">' % (" ".join(_fmt(v) for v in box) if ok else "none")] + out + ["<!--/tight--></g>"]
     return "".join(out)
+
+
+def _box_clip(rect, rot, p):
+    """what an arrow is clipped by for a box rect (pixels, y down) drawn upright and turned rot degrees about the
+    anchor p: the rectangle itself unturned, else (rect, rot, p)"""
+    if rect is None or not rot % 360:
+        return rect
+    return (rect, rot, p)
 
 
 def _measured_extent(t, p, upright=False):
@@ -399,8 +406,23 @@ def _arrow_paths(a, P, ext, rect, string):
         q = 2 * PT
         rect = (x0 - q, y0 - q, x1 + q, y1 + q)
     if rect is not None:
-        r = (rect[0], -rect[3], rect[2], -rect[1])
-        bez = _clip(bez, lambda x, y: r[0] <= x <= r[2] and r[1] <= y <= r[3], True)
+        if len(rect) == 3:
+            # (a turned box: (the upright rectangle, the turn in degrees, the anchor it turns about), a point inside
+            # when, turned back about the anchor, it is inside the rectangle; display coordinates, y up)
+            (u0, v0, u1, v1), rot, (px, py) = rect
+            th = math.radians(rot)
+            c, sn = math.cos(th), math.sin(th)
+            r = (u0, -v1, u1, -v0)
+            cx_, cy_ = px, -py
+
+            def inside(x, y):
+                dx, dy = x - cx_, y - cy_
+                ux, uy = cx_ + c * dx + sn * dy, cy_ - sn * dx + c * dy
+                return r[0] <= ux <= r[2] and r[1] <= uy <= r[3]
+            bez = _clip(bez, inside, True)
+        else:
+            r = (rect[0], -rect[3], rect[2], -rect[1])
+            bez = _clip(bez, lambda x, y: r[0] <= x <= r[2] and r[1] <= y <= r[3], True)
     if shrinkA:
         c = bez[0]
         bez = _clip(bez, lambda x, y: (x - c[0]) * (x - c[0]) + (y - c[1]) * (y - c[1]) < shrinkA * shrinkA, True)
@@ -640,9 +662,13 @@ def arrow_box(t, P, p):
         return None
     x0, y0, x1, y1 = _measured_extent(t, p)
     b = t.options.get("box")
-    rect = (x0 - b["pad"], y0 - b["pad"], x1 + b["pad"], y1 + b["pad"]) if b else None
+    clip = None
+    if b:
+        u0, v0, u1, v1 = _measured_extent(t, p, upright=True)
+        rot = float(t.options.get("rotation", 0) or 0)
+        clip = _box_clip((u0 - b["pad"], v0 - b["pad"], u1 + b["pad"], v1 + b["pad"]), rot, p)
     try:
-        return arrow_extents(_arrow_svg(a, P, (x0, y0, x1, y1), rect, t.string))
+        return arrow_extents(_arrow_svg(a, P, (x0, y0, x1, y1), clip, t.string))
     except (ValueError, ArithmeticError):
         return None
 
