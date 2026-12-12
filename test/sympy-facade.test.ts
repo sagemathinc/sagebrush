@@ -482,11 +482,11 @@ from sympy import Float
 print((X**Rational(1, 3)).subs(X, -8), (X**1.5).subs(X, 4), Integer(2)**Rational(1, 2), (X**0.5 + Y).subs(X, 4), (X**2).subs(X, -4))
 real = lambda c: (X**Rational(1, 2) - Y**Rational(1, 2) + c).subs([(X, -4), (Y, -4)])
 print(real(0.5), (X**0.5).subs(X, float("nan")), (Y + X**0.5 - X**0.5).subs(X, -4), Integer(4)**0.5, real(1.0) == 1, real(0.5) + 1)
-for f in (lambda: real(1e-200)**2, lambda: round(real(2.675), 2)):
+for f in (lambda: real(1e-200)**2, lambda: real(1e200)*1e200, lambda: round(real(2.675), 2)):
     try:
         f()
     except NotImplementedError:
-        print("NotImplementedError")  # (SymPy: 1.00000000000000e-400, 2.68; refused as before)
+        print("NotImplementedError")  # (SymPy: 1.00000000000000e-400, 1.00000000000000e+400, 2.68; refused as before)
 for f in (lambda: (X**0.5).subs(X, -4), lambda: (X**Rational(1, 2)).subs(X, -4), lambda: (X**1.5).subs(X, -1), lambda: (X**0.5 + Y).subs(X, -4),
           lambda: (Y*X**Rational(1, 2)).subs(X, -4), lambda: Integer(-4)**0.5, lambda: Float(-4)**0.5, lambda: (-4)**Float(0.5)):
     try:
@@ -497,6 +497,7 @@ for f in (lambda: (X**0.5).subs(X, -4), lambda: (X**Rational(1, 2)).subs(X, -4),
   assert.equal(out, [
     "2*(-1)**(1/3) 8.00000000000000 sqrt(2) Y + 2.0 16",
     "0.500000000000000 nan Y 2.00000000000000 False 1.50000000000000",
+    "NotImplementedError",
     "NotImplementedError",
     "NotImplementedError",
     "a complex number",
@@ -599,6 +600,7 @@ print(symbols("x:0, y"), symbols("y, x:0"), symbols("x,", seq=False), symbols("x
 print(symbols("x:1", seq=False), symbols("a:a", seq=False), symbols("x:0", seq=False), symbols("x:0, y", seq=False), symbols("y", seq=True), symbols("x(1:2)y", seq=False))
 b1, a, b2 = symbols("b a b")
 print(b1 == b2, b1 == a)
+print(type(symbols({"x"})).__name__, symbols({"x"}), symbols(frozenset(["y"])), symbols(("x", "y")), symbols({"x:2"}))
 for bad in ("", "x,,y", ",x", "x:"):
     try:
         symbols(bad)
@@ -620,6 +622,7 @@ print(Rational(2, None), Rational("1/3", None), Rational(0.5, q=None), type(Rati
     "y y x (x0, x1, x2) (z, A, B) () (x1y, x2y) (u0, u1)",
     "(x0,) (a,) () y (y,) (x1y,)",
     "True False",
+    "set {x} frozenset({y}) (x, y) {(x0, x1)}",
     "ValueError no symbols given",
     "ValueError missing symbol between commas",
     "ValueError missing symbol between commas",

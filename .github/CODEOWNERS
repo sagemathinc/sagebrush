@@ -2,7 +2,8 @@
 # owner's review, from his own account, with no bypass).  This file itself is listed, so its scope only changes with
 # his review too.  Every script a step holding a deploy secret runs, with its imports, is listed
 # (web/cloud/deploy/check-workflow.mjs checks it), and so are the two lockfiles the deploy jobs install the cf CLI
-# from.  (Only the cloud's own workflows: cloud-guard.yml refuses any other workflow that names a deploy environment
+# from, and the per-project entry Worker's directory (its code, its routes, and the lockfile cloud-entry.yml installs
+# wrangler from).  (Only the cloud's own workflows: cloud-guard.yml refuses any other workflow that names a deploy environment
 # or secret.  The repository's other lockfiles and the migrations aren't listed: they change daily, and pre-launch D1
 # migrations need no per-file review; the deploy's drift gate still stops on both for a person.)
 /.github/CODEOWNERS                    @williamstein
@@ -23,3 +24,4 @@
 /web/cloud/sync/size-fixture.mts       @williamstein
 /web/cloud/site/package-lock.json      @williamstein
 /web/cloud/files/package-lock.json     @williamstein
+/web/cocalc-entry-worker/              @williamstein
