@@ -593,6 +593,8 @@ test("the full tier on a pull request: the full-ci label, or a sync, sharing, se
     "web/build.ts", "web/build-articles.ts", "web/build-package-dir.mjs", "package.json", "pnpm-lock.yaml",
     // (the Miniflare dispatch helper: its consumers run only in web-sync.1 and web-sync.2)
     "web/miniflare-dispatch.mjs",
+    // (the runner's fetch broker, the page's side: its G4 and G10 rows run only in web-sync.2, #5928)
+    "web/stall-fetch.js", "web/notebook/runner-worker.js", "web/runner/index.html",
     // (a document's checkpoints, the client's side: its suite runs only in web-sync.1)
     "web/workspace/checkpoint.ts", "web/workspace/checkpoint-types.ts",
   ]) {
@@ -1035,7 +1037,7 @@ test("the pin's own merge queue group (its whole diff is wasm/pins.json): no tes
 test("a changed path with a UTF-8 name is classified by its own name, from a real git history", () => {
   const repo = mkdtempSync(join(tmpdir(), "ci-paths-utf8-"));
   const g = (...args: string[]) => {
-    const r = spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8" });
+    const r = spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.quotePath=true", ...args], { encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim();
   };
@@ -1058,9 +1060,49 @@ test("a changed path with a UTF-8 name is classified by its own name, from a rea
   };
   const pr = run({ GITHUB_EVENT_NAME: "pull_request", GITHUB_BASE_REF: "master", CI_PR_LIGHT: "true" });
   assert.deepEqual([pr.files, pr.full, pr.pr_light], ["1", "true", "false"]);
-  assert.equal(run({ GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/x", GITHUB_EVENT_BEFORE: before }).files, "1");
-  const first = run({ GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/x", GITHUB_EVENT_BEFORE: "0000000000000000000000000000000000000000" });
-  assert.equal(first.files, "1");
+  // (a push classifies it too: a fixture alone runs no engine smoke, mode or census job; read as the quoted name, an
+  // unknown path, it ran them all.  Each push branch: a before, the first push (all-zero before), an unreachable before)
+  for (const b of [before, "0000000000000000000000000000000000000000", "1".repeat(40)]) {
+    const push = run({ GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/x", GITHUB_EVENT_BEFORE: b });
+    assert.deepEqual([push.files, push.engine_smoke, push.modes, push.census, push.engine_cpython], ["1", "false", "false", "false", "false"], b);
+  }
+});
+
+// (Codex on #10364: with its one change in the tip commit, the unreachable-before row can't tell the branch's diff from
+// master's merge-base from the tip commit alone.  Here an earlier commit on the branch changes an engine source with a
+// UTF-8 name and the tip only a fixture: the fallback must see both, the reachable before and the first push only the tip)
+test("a push with an unreachable before classifies the whole branch since master's merge-base, not just its last commit", () => {
+  const repo = mkdtempSync(join(tmpdir(), "ci-paths-unreachable-"));
+  const g = (...args: string[]) => {
+    const r = spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.quotePath=true", ...args], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  g("init", "-q");
+  writeFileSync(join(repo, "README.md"), "a\n");
+  g("add", "-A"); g("commit", "-q", "-m", "one");
+  g("update-ref", "refs/remotes/origin/master", g("rev-parse", "HEAD"));
+  mkdirSync(join(repo, "engine", "poly", "src"), { recursive: true });
+  writeFileSync(join(repo, "engine", "poly", "src", "na\u00efve.rs"), "\n");
+  g("add", "-A"); g("commit", "-q", "-m", "two");
+  const mid = g("rev-parse", "HEAD");
+  mkdirSync(join(repo, "web", "cocalc", "fixtures"), { recursive: true });
+  writeFileSync(join(repo, "web", "cocalc", "fixtures", "a.ipynb"), "{}\n");
+  g("add", "-A"); g("commit", "-q", "-m", "three");
+  const sha = g("rev-parse", "HEAD");
+  const run = (before: string) => {
+    const r = spawnSync(process.execPath, [script], { cwd: repo, encoding: "utf8",
+      env: { ...process.env, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", CI_PR_LABELS: "", CI_PATHS_PINS: "current", GITHUB_SHA: sha,
+        GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/track/x", GITHUB_EVENT_BEFORE: before } });
+    assert.equal(r.status, 0, r.stderr);
+    return Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
+  };
+  const unreachable = run("1".repeat(40));
+  assert.deepEqual([unreachable.files, unreachable.size_inputs], ["2", "true"]);
+  for (const b of [mid, "0".repeat(40)]) {
+    const tip = run(b);
+    assert.deepEqual([tip.files, tip.size_inputs], ["1", "false"], b);
+  }
 });
 
 test("the pin group in a real repository: its diff from master's merge-base decides, not its diff from base_sha", () => {
@@ -1164,7 +1206,7 @@ test("latex_budget: a pull request changing the LaTeX group's inputs keeps web-a
   assert.equal(classify(["web/latex/split.ts"], "", { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).latex_budget, "false");
 });
 
-test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' and the size gate's inputs, the modules' build, its examples, web-browser groups and engine-cpython", () => {
+test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' and the size gate's inputs, the modules' build, its examples, web-browser groups, web-runner, web-export, web-lookalike and engine-cpython", () => {
   const files = ["src/compile.ts", "web/notebook/x.ts", "engine/poly/src/lib.rs", "magma-tests/x.m"];
   const off = classify(files);
   const on = classify(files, "", { CI_PR_LIGHT: "true" });
@@ -1174,7 +1216,8 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   // (node_tests: every pull request, light or not; William, Dec 2 2026)
   // (since batch merging, Dec 7 2026: no merge_group run follows, so the affected-only examples, web-browser groups and
   // engine-cpython stay, exactly as an ordinary pull request selects them)
-  const affected = ["examples_ids", "examples_matrix", "web_groups", "web_matrix", "engine_cpython"];
+  // (and web-runner, web-export and web-lookalike, each the only job of its `ci:` suites, #6039)
+  const affected = ["examples_ids", "examples_matrix", "web_groups", "web_matrix", "web_runner", "web_export", "web_lookalike", "engine_cpython"];
   const kept = new Set(["shadow_plan", "size_inputs", "wasm_build", "pr_light", "node_tests", "census", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long", ...affected]);
   for (const [k, v] of Object.entries(on)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([on.size_inputs, on.wasm_build], ["true", off.wasm_build]);
@@ -1189,6 +1232,23 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   assert.equal(classify(["engine/py/test_remote_fd.py"]).engine_clippy, "true");
   assert.notEqual(classify(["src/rename.ts"], "", { CI_PR_LIGHT: "true" }).examples_ids, "[]");
   assert.equal(classify(["design/x.md"], "", { CI_PR_LIGHT: "true" }).engine_cpython, "false");
+  // (#6039's case: the Gradescope print test, a web-runner suite, its sources or the build, each alone or together, keep
+  // web-runner under light, as without; a change selecting no web-runner suite still doesn't)
+  const gradescope = ["web/build.ts", "web/notebook/gradescope/test-gradescope-print.mjs", "web/notebook/gradescope/ui.ts"];
+  for (const f of [gradescope, ...gradescope.map((g) => [g])]) {
+    const o = classify(f, "", { CI_PR_LIGHT: "true" });
+    assert.deepEqual([o.pr_light, o.full, o.web_runner], ["true", "false", "true"], f.join());
+    assert.equal(classify(f).web_runner, "true", f.join());
+  }
+  for (const f of ["design/x.md", "engine/py/test_remote_fd.py", "examples/x.md"])
+    assert.equal(classify([f], "", { CI_PR_LIGHT: "true" }).web_runner, classify([f]).web_runner, f);
+  assert.equal(classify(["engine/py/test_remote_fd.py"], "", { CI_PR_LIGHT: "true" }).web_runner, "false");
+  // (the same for the workspace's export and lookalike jobs: the lookalike report's suite, or a workspace source, alone)
+  for (const f of ["web/workspace/test-workspace-lookalike.mjs", "web/workspace/agent-tags.ts"]) {
+    const o = classify([f], "", { CI_PR_LIGHT: "true" });
+    assert.deepEqual([o.pr_light, o.full, o.web_runner, o.web_export, o.web_lookalike], ["true", "false", "true", "true", "true"], f);
+  }
+  assert.deepEqual(["web_export", "web_lookalike"].map((k) => classify(["web/board/x.ts"], "", { CI_PR_LIGHT: "true" })[k]), ["false", "false"]);
   // (off: unset, "false", "1" or "TRUE" are no switch)
   for (const v of ["false", "1", "TRUE", ""]) assert.deepEqual(classify(files, "", { CI_PR_LIGHT: v }), off, String(v));
   // (a full-ci label, a queue group or a push ignores it)
@@ -1196,7 +1256,8 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   // (a full-tier path keeps the full tier under light, as the label does: one row per path family, Dec 7 2026, #5838)
   for (const f of ["web/sync/sync-client.ts", "web/journal/journal.ts", "web/notebook/merge3.ts", "web/share/dialog.ts", "web/csp.ts", "web/safe-html.ts",
     "web/cloud/share/worker.ts", "web/cloud/lti/tool.ts", "web/cloud/sync/server.ts", "web/cloud/keys/worker.ts", "web/cloud/fleet/attest-keys.ts", "web/cocalc/drafts.js", "web/cocalc-entry-worker/wrangler.jsonc",
-    "web/workspace/trash.ts", "web/workspace/export/zip.ts", "web/workspace/db.ts", "web/workspace/api.ts", "web/latex/save.ts"]) {
+    "web/workspace/trash.ts", "web/workspace/export/zip.ts", "web/workspace/db.ts", "web/workspace/api.ts", "web/latex/save.ts",
+    "web/stall-fetch.js", "web/notebook/runner-worker.js", "web/runner/index.html"]) {
     const o = classify([f], "", { CI_PR_LIGHT: "true" });
     assert.deepEqual([o.pr_light, o.full], ["false", "true"], f);
     assert.deepEqual(o, classify([f]), `${f}: as without light`);
@@ -1204,6 +1265,14 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   // (and beside other files too; a path outside every family stays light)
   assert.equal(classify(["src/compile.ts", "web/cloud/fleet/attest-keys.ts"], "", { CI_PR_LIGHT: "true" }).full, "true");
   assert.equal(classify(["web/cloud/fleetwood.ts"], "", { CI_PR_LIGHT: "true" }).pr_light, "true");
+  // (#5928's pull request: the fetch broker's sources and their two retry tests select web-sync, light or not)
+  for (const env of [{ CI_PR_LIGHT: "true" }, { CI_PR_LIGHT: "false" }]) {
+    const o = classify(["web/notebook/runner-worker.js", "web/stall-fetch.js", "web/test-stall-fetch-retry.mjs", "web/test-runner-chunk-retry.mjs"], "", env);
+    assert.deepEqual([o.full, o.web], ["true", "true"], JSON.stringify(env));
+  }
+  // (the broker's other files stay light: the interpreter's side has suites of its own outside the full tier)
+  for (const f of ["web/broker-fetch.ts", "web/stall-fetch.md", "web/notebook/runner-worker.test.js"])
+    assert.equal(classify([f], "", { CI_PR_LIGHT: "true" }).pr_light, "true", f);
   for (const f of ["web/cocalc-notes.ts", "web/cocalc-entry.ts", "web/cocalc-entry-workers/a.mjs", "web/test-cocalc.mjs"])
     assert.equal(classify([f], "", { CI_PR_LIGHT: "true" }).pr_light, "true", f);
   // (the LaTeX group's inputs are full-tier paths for its size caps only: light keeps web-artifacts for them, #1702)
